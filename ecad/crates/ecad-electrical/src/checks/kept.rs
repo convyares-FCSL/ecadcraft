@@ -144,7 +144,11 @@ impl Checks {
                     page: None,
                     at: None,
                     object: Object::None,
-                    which: if n == 1 { "1 wire number provisional".into() } else { format!("{n} wire numbers provisional") },
+                    said: if n == 1 {
+                        Sentence::new("1 wire number provisional")
+                    } else {
+                        Sentence::new("{n} wire numbers provisional").with("n", n)
+                    },
                     fix: Some(Fix::Finalise),
                 }
             } else {
@@ -153,7 +157,7 @@ impl Checks {
                     page: None,
                     at: None,
                     object: Object::None,
-                    which: if n == 1 { "1 net has no number".into() } else { format!("{n} nets have no number") },
+                    said: if n == 1 { Sentence::new("1 net has no number") } else { Sentence::new("{n} nets have no number").with("n", n) },
                     fix: Some(Fix::NumberThem),
                 }
             }
@@ -281,6 +285,11 @@ impl Checks {
         let mut places = Places::new(doc);
         for c in &devices {
             self.set(Key::Device(*c), component_checks_in(&mut places, *c, m));
+        }
+        // An arrow's tail and tip are two places for one wire: a wire landed or lifted at one re-checks the arrow.
+        let landed: BTreeSet<ecad_model::AidId> = points.iter().filter_map(|t| doc.connection_points().get(t)?.owner.aid()).collect();
+        for a in landed.iter().filter(|a| !scope.aids.contains(a)) {
+            self.set(Key::Aid(*a), aid_checks(doc, *a));
         }
         for a in &scope.aids {
             self.set(Key::Aid(*a), aid_checks(doc, *a));

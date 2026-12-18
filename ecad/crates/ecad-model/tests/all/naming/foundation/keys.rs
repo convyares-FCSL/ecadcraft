@@ -50,8 +50,6 @@ fn family_parts_are_whole_segments() {
         .find(|f| f.pattern == "text.{}.{}.style")
         .map(|f| (f.parse("text.ab.tag.style"), f.parse("text.tag.style"), f.parse("text.a.b.c.style"), f.build(&["a.b", "tag"])));
     assert_eq!(style, Some((Some(vec!["ab", "tag"]), None, None, None)));
-    let high = FAMILIES.iter().find(|f| f.pattern == "numbering.high.{}").map(|f| (f.parse("numbering.high.-K.A"), f.parse("numbering.high.")));
-    assert_eq!(high, Some((Some(vec!["-K.A"]), None)));
 }
 
 #[test]
@@ -62,8 +60,7 @@ fn areas_classify_by_first_word() {
         ("text.tag.height", Area::Text),
         ("strippage.columns", Area::StripPage),
         ("print.frame.style", Area::Print),
-        ("jumper_bar.3", Area::JumperBar),
-        ("numbering.high.-K", Area::Numbering),
+        ("numbering.provisional", Area::Numbering),
         ("text", Area::Free),
         ("my_own_field", Area::Free),
         ("printer.name", Area::Free),

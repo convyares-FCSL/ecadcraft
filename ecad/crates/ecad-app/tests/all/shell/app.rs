@@ -650,7 +650,7 @@ fn a_project_always_opens_on_draw() {
     use ecad_app::pages::project_panel::Action;
     use ecad_app::shell::state::{ShellState, Workspace};
     let mut t = new_app(None);
-    t.set_workspace(Workspace::Publish);
+    t.set_workspace(Workspace::Release);
     t.panel_action(Action::NewProject);
     assert_eq!(t.shell_state().workspace, Workspace::Draw);
     let stored = ShellState { workspace: Workspace::Devices, ..ShellState::default() }.to_stored();
@@ -666,7 +666,7 @@ fn a_project_always_opens_on_draw() {
     t.files.list_projects = ecad_files;
     edit(&mut t);
     save_via_dialog(&mut t, &path);
-    for (from, by_list) in [(Workspace::Draw, true), (Workspace::Devices, true), (Workspace::Wiring, false), (Workspace::Publish, false)] {
+    for (from, by_list) in [(Workspace::Draw, true), (Workspace::Devices, true), (Workspace::Wiring, false), (Workspace::Release, false)] {
         t.set_workspace(from);
         one_frame(&mut t, &ctx);
         t.panel_action(Action::OpenProject);
@@ -695,20 +695,25 @@ fn a_project_always_opens_on_draw() {
 /// the closed rail on Device, and a fresh profile starts with it closed.
 #[test]
 fn the_agent_panel_is_closed_at_the_start() {
+    use ecad_app::shell::cards::Card::Device;
     use ecad_app::shell::state::{RightTab, ShellState};
     let mut t = new_app(None);
     t.shell.load(None, None);
     assert!(!t.agent_panel_open(), "a fresh profile");
-    let stored = ShellState { right_tab: RightTab::Agent, right_collapsed: false, ..ShellState::default() }.to_stored();
+    let mut open = ShellState { right_tab: RightTab::Agent, ..ShellState::default() };
+    open.card_open.open[Device.index()] = true;
+    let stored = open.to_stored();
     let mut t = new_app(None);
     t.shell.load(Some(&stored), None);
     assert!(!t.agent_panel_open(), "a stored open Agent tab");
-    assert_eq!((t.shell_state().right_tab, t.shell_state().right_collapsed), (RightTab::Device, true));
-    // Another tab open is kept as it was.
-    let stored = ShellState { right_tab: RightTab::Checks, right_collapsed: false, ..ShellState::default() }.to_stored();
+    assert_eq!((t.shell_state().right_tab, t.card_is_open(Device)), (RightTab::Device, false));
+    // The Device card open on what is selected is kept as it was.
+    let mut open = ShellState::default();
+    open.card_open.open[Device.index()] = true;
+    let stored = open.to_stored();
     let mut t = new_app(None);
     t.shell.load(Some(&stored), None);
-    assert_eq!((t.shell_state().right_tab, t.shell_state().right_collapsed), (RightTab::Checks, false));
+    assert_eq!((t.shell_state().right_tab, t.card_is_open(Device)), (RightTab::Device, true));
 }
 
 /// The interface scale is remembered with the shell: Ctrl+= changes CADCraft's interface scale and the

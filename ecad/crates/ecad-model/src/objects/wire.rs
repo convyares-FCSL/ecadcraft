@@ -3,7 +3,7 @@
 //! # Semantics
 //! - [`Wire`] holds what a wire is in fields: its two ends, its size, its colours (an ordered list
 //!   of [`ConductorColour`]s, `GN/YE`), its wire number with its fixed flag, its potential, its
-//!   rating inputs ([`CircuitInputs`]), its load and its own wire type ([`StyleRef`]). Only display
+//!   rating inputs ([`CircuitInputs`]), its load, its own wire type ([`StyleRef`]) and the busbar it is a run of. Only display
 //!   choices (its label's text choices) stay in [`Wire::display`].
 //! - Every value is checked when it is made ([`WireSize::parse`], [`Colours::parse`],
 //!   [`CircuitInputs`]'s bounds) and again when it is read from a file: a stored value out of its
@@ -82,9 +82,10 @@ pub struct Wire {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(label = "wire number")]
     pub number: Option<WireNumber>,
-    /// The potential its net carries (`24V`), as the person chose it.
+    /// The potential its net carries (a row of the potentials table, `24V`), as the person chose it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub potential: Option<Text<MAX_VALUE_CHARS>>,
+    #[merge(show = crate::merge::shown::potential)]
+    pub potential: Option<crate::naming::id::PotentialId>,
     /// Its rating inputs.
     #[serde(default, skip_serializing_if = "CircuitInputs::is_empty")]
     #[merge(label = "rating inputs")]
@@ -95,6 +96,13 @@ pub struct Wire {
     /// The device named as its protection (`rating {protected_by}`), over the trace's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_by: Option<ProtectedBy>,
+    /// The busbar this wire is a run of: the bar joins its ends, so it is not a wire to cut and has no wire
+    /// number. Left out when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub busbar: Option<DeviceId>,
+    /// Its run length in metres (thousandths, as a cable's): what a volt drop uses. Left out when not given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length: Option<crate::objects::loose_part::Qty>,
     /// Display choices and defaults-registry values only.
     #[serde(default, skip_serializing_if = "Properties::is_empty")]
     #[merge(with = crate::merge::fields::props)]
@@ -118,6 +126,8 @@ impl Wire {
             rating: CircuitInputs::default(),
             load: None,
             protected_by: None,
+            busbar: None,
+            length: None,
             display: Properties::default(),
         }
     }
@@ -163,11 +173,6 @@ impl Wire {
         self.number.as_ref().is_some_and(WireNumber::fixed)
     }
 
-    /// Its potential's name, if it has one.
-    pub fn potential_name(&self) -> Option<&str> {
-        self.potential.as_ref().map(Text::as_str)
-    }
-
     /// Its own values in words, in a fixed order (`("wire number", "24V-07")`), the ones it sets:
     /// for change lists, diffs and the inspector.
     pub fn values(&self) -> Vec<(&'static str, String)> {
@@ -187,6 +192,7 @@ impl Wire {
         out.extend(self.colours.as_ref().map(|c| ("colours", c.to_string())));
         out.extend(self.rating.values());
         out.extend(self.load.map(|a| ("load", a.to_string())));
+        out.extend(self.busbar.map(|d| ("busbar", d.to_string())));
         out
     }
 }

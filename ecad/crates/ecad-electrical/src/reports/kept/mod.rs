@@ -46,14 +46,14 @@ pub struct ReportModels {
     article_conflicts: BTreeSet<PartKey>,
     /// Lines whose `for` names sub-items the device lacks.
     for_missing: BTreeSet<(DeviceId, u8)>,
-    /// `part.` keys ECAD does not read, per component.
-    bad_part_keys: BTreeMap<DeviceId, Vec<String>>,
+    /// Devices on the BOM with nothing bought: no main part, or a drawn connector half with none (Checks `no-part`).
+    no_part: BTreeSet<DeviceId>,
+    /// Enclosures, rails, trunking runs and busbars with nothing bought (Checks `no-part`), with their row's page and words.
+    panel_no_part: BTreeMap<Owner, PanelNoPart>,
     /// Uncovered fuses per device or strip, and lines that are fuse inserts (any `for`, or a line
     /// on a fuse terminal device), per component.
     fuse_gaps: BTreeMap<DeviceId, usize>,
     inserts: BTreeMap<DeviceId, usize>,
-    lines_no_part: usize,
-    items_no_part: usize,
     /// The report settings the tables use (`bom.column.article`, `bom.lines`).
     pub view: BomView,
     wires: BTreeMap<WireId, WireRow>,
@@ -67,10 +67,14 @@ pub struct ReportModels {
     colour_style: ecad_model::geometry::colour::ColourWords,
     /// Location box checks by page.
     box_checks: BTreeMap<PageId, Vec<Check>>,
-    no_part_number: usize,
-    no_location: usize,
-    /// Devices with no function (one count row when some device has one).
-    no_function: usize,
+    /// Blank counts of the fields the Checks list's `required-blank` rows read, and the project's rules.
+    pub(crate) blanks: crate::required_fields::blanks::Blanks,
+    /// The fields a level renamed, by the name shown (report headings, [`Table::with_names`]); worked out again
+    /// when the field rules change.
+    pub(crate) field_names: BTreeMap<ecad_model::objects::fields::FieldId, String>,
+    /// How many built-in symbols the project embeds in an older version than the library's (the
+    /// `starter-out-of-date` row); counted again when a definition changes.
+    pub(crate) stale_starters: usize,
     /// The terminal strips.
     pub strips: crate::terminal_strips::strip_model::Strips,
     /// The PLC racks and cards.
@@ -104,9 +108,6 @@ pub struct ReportModels {
     half_loc_rows: BTreeMap<LocKey, usize>,
     /// How many times the half rows were grouped (tests: an unrelated edit groups none).
     pub half_groupings: std::sync::Arc<std::sync::atomic::AtomicU64>,
-    /// Devices that are not strips but carry `jumper_bar.<n>` keys.
-    jumper_bars_off_strip: BTreeSet<DeviceId>,
-    jumper_bar_keys: BTreeMap<DeviceId, Vec<String>>,
     /// The `continuation-clash` rows, kept. Worked out again only
     /// when a page is added, removed or renumbered, an issue changes the revision list, or a kept
     /// generated page's sheet count moves.
@@ -165,6 +166,10 @@ impl ReportModels {
         for (_, c) in doc.tagged() {
             o.set_device(doc, c, &mut cache);
         }
+        // Sub-parts have no tag of their own.
+        for (c, _) in doc.devices().iter().filter(|(_, d)| d.part_of.is_some()) {
+            o.set_device(doc, *c, &mut cache);
+        }
         // Items (loose parts, on no page).
         for id in doc.loose_parts().keys() {
             o.set_loose(doc, *id);
@@ -193,6 +198,10 @@ impl ReportModels {
         static BUILDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         o.build_id = BUILDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         o.refresh_continuation(doc);
+        o.field_names = crate::required_fields::renamed(doc);
+        o.stale_starters = crate::symbols::starter_update::stale(doc).len();
+        o.blanks = crate::required_fields::blanks::Blanks::build(doc, &o.devices, o.wires.values().map(wire_blanks));
+        o.blanks.set_kept(o.cable_checks[2], &o.strips);
         o
     }
 
@@ -242,6 +251,7 @@ impl ReportModels {
             | Effect::Folder { .. }
             | Effect::Style { .. }
             | Effect::Standard { .. }
+            | Effect::FieldRule { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }
@@ -274,6 +284,7 @@ impl ReportModels {
             | Effect::Folder { .. }
             | Effect::Style { .. }
             | Effect::Standard { .. }
+            | Effect::FieldRule { .. }
             | Effect::Project { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
@@ -348,4 +359,19 @@ impl ReportModels {
         n.numbers |= Self::moves_page_number(effect);
         n.placed.extend(Self::placed_page(effect));
     }
+}
+
+/// A wire row's blank number, type, size, colours and potential (the required-blank counts). A core the project does
+/// not number has no number to miss.
+fn wire_blanks(r: &WireRow) -> [bool; 5] {
+    [r.takes_number && r.wire_number.is_none(), r.category.is_none(), r.cross_section.is_none(), r.colour.is_none(), r.potential.is_none()]
+}
+
+/// A panel object with nothing bought: its enclosure, and its Checks row's page (the enclosure's panel page) and
+/// words (`rail 2 on +CP1`), worked out again whenever anything of that enclosure changes, as run numbers can move.
+#[derive(Debug, Clone)]
+pub(super) struct PanelNoPart {
+    pub(super) enclosure: ecad_model::EnclosureId,
+    pub(super) page: Option<PageId>,
+    pub(super) said: crate::checks::Sentence,
 }

@@ -4,11 +4,11 @@
 //! At the top, the title bar (34 px) and under it the ribbon with the workspace tile at its left
 //! (100 px in two rows; 64 px in one row, in a window under [`TWO_ROW_MIN_H`] tall or when Preferences
 //! ▸ Layout asks for one row). The bottom bar is one line (36 px) floating 10 px in from the window's
-//! edges. The inspector's tabs float at the top right under the ribbon, and Properties (320 px) opens
-//! under them.
+//! edges. The selection cards (Page, Device, Symbol, Checks; 320 px) float at the top right under the
+//! ribbon.
 //!
-//! On a page (Draw, and Panels' layout) the canvas runs under the ribbon, the bottom bar and Properties
-//! to the window's edges, and they float over it; [`Slots::clear`] is the part no bar or panel covers,
+//! On a page (Draw, and Panels' layout) the canvas runs under the ribbon, the bottom bar and the selection
+//! cards to the window's edges, and they float over it; [`Slots::clear`] is the part no bar or panel covers,
 //! where Fit puts the sheet. The open left card (Browser, Devices or History) floats over the canvas at the
 //! left, which never moves for it. The table workspaces, Library and Publish keep clear of the bars and keep a
 //! column for the inspector (340 px) or their own right column; they have no panel slot.
@@ -54,10 +54,10 @@ pub const HALF_MIN: f32 = 360.0;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Slots {
     pub title_bar: Rect,
-    /// The six floating cards' headers, in [`Card::index`] order, wherever they sit (`Rect::NOTHING`
-    /// when not shown). The open left card's body is [`Slots::panel`], the open inspector card's
-    /// [`Slots::right`], each under its header.
-    pub card_heads: [Rect; 6],
+    /// The seven floating cards' headers, in [`Card::index`] order, wherever they sit (`Rect::NOTHING`
+    /// when not shown). Each open card's body is in [`Slots::bodies`], under its header; the Device card's
+    /// is also [`Slots::right`].
+    pub card_heads: [Rect; Card::N],
     /// Where the card being dragged would land, and the gap it would take in a column.
     pub drop: Option<(Drop, Option<Rect>)>,
     /// The right column's left edge while a card open in it covers the page.
@@ -68,9 +68,9 @@ pub struct Slots {
     pub ribbon: Rect,
     /// The ribbon shows one row.
     pub one_row: bool,
-    /// The panel slot at the left, while a panel is open (on a page only).
-    pub panel: Option<Rect>,
-    /// The open left card floats over the drawing, which does not move for it.
+    /// Each open card's body, in [`Card::index`] order.
+    pub bodies: [Option<Rect>; Card::N],
+    /// A navigation card is open: it floats over the drawing, which does not move for it.
     pub panel_floats: bool,
     /// The symbol builder's tool strip (Library only).
     pub tool_strip: Option<Rect>,
@@ -154,7 +154,7 @@ pub(crate) fn right_width(workspace: Workspace, builder: bool) -> f32 {
     match workspace {
         Workspace::Draw | Workspace::Panels => RIGHT_W,
         Workspace::Library if builder => RIGHT_W_BUILDER,
-        Workspace::Publish => RIGHT_W_PUBLISH,
+        Workspace::Release => RIGHT_W_PUBLISH,
         _ => RIGHT_W_WIDE,
     }
 }
@@ -171,16 +171,17 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     let builder = state.workspace == Workspace::Library && state.builder;
     let right_w = right_width(state.workspace, state.builder);
     let inset = size::FLOAT_INSET;
-    let mut panel_open = draw && !state.left.collapsed;
+    // Navigation cards show on a page only.
+    let mut panel_open = draw;
     // Library and Publish keep their own right column, with no inspector.
     let own_right = state.own_right();
-    // A table workspace: the table is a card, Properties beside it (at the left when swapped).
+    // A table workspace: the table is a card, the Device card beside it (at the left when swapped).
     let table = !draw && !own_right;
     let swapped = table && state.table_swapped;
-    // Beside a table Properties is always open (it says to select a row when none is).
-    let mut right_rail = !own_right && !table && state.right_collapsed && !state.text_panel;
+    // Beside a table the Device card is always open (it says to select a row when none is).
+    let mut right_rail = !own_right && !table && !Card::SELECTION.iter().any(|c| state.card_open.is_open(*c)) && !state.text_panel;
     let strip_w = if builder { bar_w } else { 0.0 };
-    // On a page Properties floats over the canvas; a table keeps the inspector's column clear.
+    // On a page the selection cards float over the canvas; a table keeps the inspector's column clear.
     let column = |_right_rail: bool| if own_right || draw { 0.0 } else { right_w + 2.0 * inset };
     // The left card floats over the drawing and takes no width from it.
     let main_w = |right_rail: bool| window.width() - strip_w - column(right_rail);
@@ -264,7 +265,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     } else {
         x
     };
-    // The six cards: Browser, Devices and History on a page only, Page, Layout and Checks wherever the
+    // The seven cards: Browser, Devices and History on a page only, the selection cards wherever the
     // inspector shows. On a page each sits where it was dropped (a column or free); elsewhere at home.
     let left_col = draw.then(|| {
         let x0 = window.left() + inset;
@@ -275,9 +276,19 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
         Column::Left => left_col,
         Column::Right => right_col,
     };
-    let left_open = panel_open.then(|| Card::of_left(state.left.tab));
-    let right_open = (!right_rail && !own_right).then(|| if draw { Card::of_right(state.right_tab) } else { Card::Page });
-    let is_open = |c: Card| Some(c) == left_open || Some(c) == right_open;
+    let is_open = |c: Card| {
+        if c.is_navigation() {
+            panel_open && state.card_open.is_open(c)
+        } else if right_rail || own_right {
+            false
+        } else if table {
+            // Beside a table the Device card (the selected row) is always open.
+            c == Card::Device
+        } else {
+            // The Text panel opens over the Device card.
+            state.card_open.is_open(c) || (state.text_panel && c == Card::Device)
+        }
+    };
     // The body height a card wants: all there is, the least, what its resize bar set, or what its
     // content asks for (all there is when it does not say).
     let want = |c: Card| match if draw { state.card_size[c.index()] } else { CardSize::Max } {
@@ -289,8 +300,8 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
             if asked > 0.0 { asked.max(MIN_BODY) } else { f32::INFINITY }
         }
     };
-    // A table shows only Properties (the Page card) beside it, as tall as there is room.
-    let shown = |c: Card| if c.is_left() { draw } else { !own_right && (draw || c == Card::Page) };
+    // A table shows only the Device card (its selected row) beside it, as tall as there is room.
+    let shown = |c: Card| if c.is_navigation() { draw } else { !own_right && (!table || c == Card::Device) };
     let mut places = if draw { state.cards.normalized() } else { CardPlaces::default() };
     let drag = state.card_drag.filter(|d| draw && shown(d.card));
     if let Some(d) = drag {
@@ -306,8 +317,8 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     };
     let entries = |col: Column| -> Vec<Option<Card>> { places.column(col).iter().copied().filter(|c| shown(*c)).map(Some).collect() };
     let drop = drag.map(|d| drop_at(&d, left_col, right_col, |c| stack_col(c, &entries(c)).into_iter().map(|(h, _)| h).collect()));
-    let mut card_heads = [Rect::NOTHING; 6];
-    let mut bodies: [Option<Rect>; 6] = [None; 6];
+    let mut card_heads = [Rect::NOTHING; Card::N];
+    let mut bodies: [Option<Rect>; Card::N] = [None; Card::N];
     let mut gap = None;
     let mut right_cover = None;
     let mut left_cover = None;
@@ -335,7 +346,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
         }
     }
     // A free card keeps its spot, kept inside the window; the dragged one follows the pointer.
-    let width = |c: Card| if c.is_left() { LEFT_FLOAT_W } else { right_w };
+    let width = |c: Card| if c.is_navigation() { LEFT_FLOAT_W } else { right_w };
     let free_at = |c: Card, at: Pos2| {
         let w = width(c);
         let x = at.x.clamp(window.left() + inset, (window.right() - inset - w).max(window.left() + inset));
@@ -366,7 +377,6 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
         card_heads[c.index()] = h;
         bodies[c.index()] = b;
     }
-    let panel = left_open.and_then(|c| bodies[c.index()]);
     let column_heads: Vec<Rect> =
         places.column(Column::Right).iter().filter(|c| shown(**c)).map(|c| card_heads[c.index()]).filter(|h| h.width() > 0.0).collect();
     let rail = if own_right {
@@ -377,7 +387,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
             .fold(None, |a: Option<Rect>, b| Some(a.map_or(*b, |a| a.union(*b))))
             .unwrap_or(Rect::from_min_size(pos2(rail.right(), rail.top()), vec2(0.0, 0.0)))
     };
-    let right = match right_open.and_then(|c| bodies[c.index()]) {
+    let right = match bodies[Card::Device.index()] {
         Some(b) if !own_right => b,
         _ if own_right => right,
         _ => Rect::from_min_max(pos2(rail.left(), rail.bottom()), pos2(rail.left(), rail.bottom())),
@@ -417,7 +427,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
         (head, list)
     });
     let (main, handle, companion) = split(view, state);
-    let panel_floats = panel.is_some();
+    let panel_floats = Card::ALL.iter().any(|c| c.is_navigation() && bodies[c.index()].is_some());
     Slots {
         card_heads,
         drop,
@@ -426,7 +436,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
         title_bar,
         ribbon,
         one_row,
-        panel,
+        bodies,
         panel_floats,
         tool_strip,
         main,

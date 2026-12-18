@@ -21,6 +21,15 @@
 //! | A terminal block it runs through is numbered `new_number` | the wires on the block's clamp 2 take a number of their own, from the potential's sequence |
 //! | Settings changed | nothing until Renumber Wires, except `wiring.number_by` (below) |
 //!
+//! **Automatic numbering** is the project property `wiring.number_auto` (absent: off; [`Numbering`]). Off, the pass
+//! never hands out a number: where a rule above says "the next free", the group is left unnumbered instead (its
+//! automatic number cleared), and a new net stays unnumbered until a numbering run ([`renumber`]). A wire joining a
+//! numbered net still takes the net's number, and fixed numbers follow their rules either way.
+//!
+//! **Cable cores** carry wire numbers only when `wiring.number_cores` is on: off (the default), [`units`] leaves every
+//! core out, so neither the pass nor a run numbers it, a net made only of cores has no number, and the pass takes the
+//! automatic number off a core in a net it touches (a wire that became a core). A typed (fixed) number stays.
+//!
 //! `wiring.number_by` says what one number counts: per net (the rules above), or
 //! per conductor, where each wire of a net is its own group ([`units`]) in net order and the
 //! rules apply to each group alone. Switching it renumbers every net in the same edit, keeping
@@ -36,7 +45,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Document;
 use crate::connectivity::{self, NetData, NetKey, Node, split_number};
-use crate::document::op::{ObjectRef, Op};
+use crate::document::op::Op;
 use crate::geometry::colour::ColourWords;
 use crate::naming::id::{PageId, WireId};
 use crate::naming::text::Text;
@@ -96,7 +105,9 @@ impl Scheme {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Merge3)]
 #[serde(deny_unknown_fields)]
 pub struct PotentialDef {
+    /// Its id: what wires, routes and wire types store ([`WiringSettings::new_potential_id`]). Renaming the row keeps it.
     #[merge(target)]
+    pub id: crate::naming::id::PotentialId,
     pub name: PotentialName,
     /// The number prefix; `None` numbers this potential's nets with no prefix.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -213,6 +224,19 @@ crate::word_enum! {
         Each,
     }
 }
+crate::word_enum! {
+    /// How a conductor label is drawn: all of it in one run above the wire, or inline, its number in a box across the
+    /// wire and its size and colour beside the box. The project's `wiring.label_form`, which a wire type may override.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum LabelForm {
+        /// One run above (or beside) the wire: `L1-04 2.5 BN`.
+        #[default]
+        Above,
+        /// The number in a box across the wire, size and colour beside it.
+        Inline,
+    }
+}
+
 /// The shortest labelled wire lengths a project may set, millimetres.
 pub const LABEL_MIN_LENGTHS: std::ops::RangeInclusive<f64> = 0.0..=100.0;
 
@@ -224,8 +248,64 @@ pub const COLOUR_STYLE_WORDS: &[&str] = <ColourWords as crate::naming::words::Wo
 /// The most digits a sequence is padded to.
 pub const MAX_DIGITS: u8 = 6;
 
+/// Project property: whether drawing wires numbers them (yes/no; absent is no). See [`Numbering`].
+pub const NUMBER_AUTO_KEY: &str = "wiring.number_auto";
+/// Project property: whether cable cores carry wire numbers (yes/no; absent is no). See [`Numbering`].
+pub const NUMBER_CORES_KEY: &str = "wiring.number_cores";
+/// Project property: where a numbering run goes on a page ([`NumberOrder`]; absent is `columns`).
+pub const NUMBER_ORDER_KEY: &str = "wiring.number_order";
+
+crate::word_enum! {
+    /// Where a numbering run goes on a page, after the potential and the page: the project's `wiring.number_order`.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum NumberOrder {
+        /// Down each column of the frame grid (top to bottom), then the next column to the right.
+        #[default]
+        Columns,
+        /// Along each row of the frame grid (left to right), then the next row down.
+        Rows,
+    }
+}
+
+/// How a project gives wire numbers: its three numbering properties, read together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Numbering {
+    /// Drawing a wire numbers it ([`NUMBER_AUTO_KEY`]); off, only a numbering run or a typed number does.
+    pub auto: bool,
+    /// Cable cores carry wire numbers ([`NUMBER_CORES_KEY`]).
+    pub cores: bool,
+    /// The run's order on a page ([`NUMBER_ORDER_KEY`]).
+    pub order: NumberOrder,
+}
+
+impl Numbering {
+    /// The project's numbering properties; a value that does not read is absent (off, `columns`).
+    pub fn of(doc: &Document) -> Numbering {
+        let flag = |k: &str| doc.display.get(k).and_then(|v| crate::naming::words::flag(v.as_str())).unwrap_or(false);
+        let order = doc.display.get(NUMBER_ORDER_KEY).and_then(|v| <NumberOrder as crate::Word>::parse(v.as_str().trim())).unwrap_or_default();
+        Numbering { auto: flag(NUMBER_AUTO_KEY), cores: flag(NUMBER_CORES_KEY), order }
+    }
+}
+
+/// The id a default-table row named `name` has (a built-in wire type names its potential by it).
+pub fn default_potential_id(name: &str) -> crate::naming::id::PotentialId {
+    named_id(name, 0)
+}
+
+/// The id made from potential name `name` and `salt` (FNV-1a, 128 bits): [`WiringSettings::new_potential_id`].
+fn named_id(name: &str, salt: u32) -> crate::naming::id::PotentialId {
+    const OFFSET: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
+    const PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
+    let mut h = OFFSET;
+    for b in name.trim().bytes().chain(salt.to_le_bytes()) {
+        h ^= u128::from(b);
+        h = h.wrapping_mul(PRIME);
+    }
+    crate::naming::id::PotentialId(h)
+}
+
 fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool, kind: PotentialKind) -> PotentialDef {
-    PotentialDef { name, prefix: Some(prefix), numbered, supply: None, kind: Some(kind), fed_by: None }
+    PotentialDef { id: named_id(name.as_str(), 0), name, prefix: Some(prefix), numbered, supply: None, kind: Some(kind), fed_by: None }
 }
 
 /// The default potentials table (IEC 60445 and 60204-1 practice), each with its kind. Their colours and cross-sections are the
@@ -260,6 +340,30 @@ impl Default for WiringSettings {
 }
 
 impl WiringSettings {
+    /// The row with id `id`.
+    pub fn by_id(&self, id: crate::naming::id::PotentialId) -> Option<&PotentialDef> {
+        self.potentials.iter().find(|p| p.id == id)
+    }
+
+    /// The name of the row with id `id`; `?` for an id no row has.
+    pub fn potential_name(&self, id: crate::naming::id::PotentialId) -> String {
+        self.by_id(id).map_or_else(|| "?".to_string(), |p| p.name.as_str().to_string())
+    }
+
+    /// The id a new row named `name` takes: made from the name (FNV-1a, 128 bits), so two branches that each add the
+    /// same potential make the same row and a merge keeps one; while an existing row (one renamed since) holds it, a
+    /// counter is mixed in. Stored once made: renaming the row keeps it.
+    pub fn new_potential_id(&self, name: &str) -> crate::naming::id::PotentialId {
+        let mut salt = 0u32;
+        loop {
+            let id = named_id(name, salt);
+            if self.by_id(id).is_none() {
+                return id;
+            }
+            salt = salt.wrapping_add(1);
+        }
+    }
+
     /// The label height the project chose, if it chose one in range ([`LABEL_HEIGHTS`]); `None`
     /// follows the built-in.
     pub fn label_height(&self) -> Option<f64> {
@@ -293,6 +397,8 @@ impl WiringSettings {
 pub struct NetPotential {
     /// The potential's name, `None` when the net has none.
     pub name: Option<String>,
+    /// Its row of the table, `None` when the net has none.
+    pub id: Option<crate::naming::id::PotentialId>,
     /// The name came from a continuation, not from the conductors.
     pub from_continuation: bool,
     /// The conductors carry more than one potential (Checks: mixed potentials).
@@ -308,7 +414,9 @@ pub struct NetPotential {
 pub fn net_potential(doc: &Document, net: &NetData) -> NetPotential {
     let w = &doc.settings.wiring;
     let mixed = net.potentials.len() > 1;
-    let carried = net.potentials.iter().max_by(|a, b| a.1.cmp(b.1).then(b.0.cmp(a.0))).map(|(k, _)| k.clone());
+    // The most carried; ties: the first by name.
+    let carried =
+        net.potentials.iter().map(|(id, n)| (w.potential_name(*id), *n)).max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0))).map(|(name, _)| name);
     let (name, from_continuation) = match carried {
         Some(n) => (Some(n), false),
         None => {
@@ -323,7 +431,7 @@ pub fn net_potential(doc: &Document, net: &NetData) -> NetPotential {
         (Some(n), None) => format!("{n}-"),
         (None, None) => w.unclassified_prefix.as_ref().map(ToString::to_string).unwrap_or_default(),
     };
-    NetPotential { numbered: row.is_none_or(|r| r.numbered), name, from_continuation, mixed, prefix }
+    NetPotential { numbered: row.is_none_or(|r| r.numbered), id: row.map(|r| r.id), name, from_continuation, mixed, prefix }
 }
 
 /// The number a net shows: its one fixed number; with two different fixed
@@ -395,7 +503,44 @@ pub(crate) fn first_wire(doc: &Document, net: &NetData) -> Option<WireId> {
 /// [`TerminalNumbering::NewNumber`](crate::objects::devices::TerminalNumbering) splits it: the wires on
 /// its clamp 2 are a group of their own ([`split_at_terminals`]). A wire's group keeps the net's
 /// potentials and continuation names, so its prefix is the net's.
+///
+/// With `wiring.number_cores` off ([`Numbering`]) every cable core is left out of its group, and a group left with no
+/// wire is no group.
 pub fn units<'a>(doc: &Document, net: &'a NetData) -> Vec<Cow<'a, NetData>> {
+    let all = units_all(doc, net);
+    if Numbering::of(doc).cores {
+        return all;
+    }
+    all.into_iter().filter_map(|u| without_cores(doc, u)).collect()
+}
+
+/// Whether wire `c` is a core of a cable.
+pub fn is_core(doc: &Document, c: WireId) -> bool {
+    !doc.cables_of(c).is_empty()
+}
+
+/// Group `u` without its cable cores, counted again; `None` when only cores were in it.
+fn without_cores<'a>(doc: &Document, u: Cow<'a, NetData>) -> Option<Cow<'a, NetData>> {
+    if !u.wires.iter().any(|c| is_core(doc, *c)) {
+        return Some(u);
+    }
+    let mut out = NetData { names: u.names.clone(), potentials: u.potentials.clone(), ..NetData::default() };
+    for c in u.wires.iter().filter(|c| !is_core(doc, **c)) {
+        let Some(w) = doc.wires.get(c) else { continue };
+        out.connection_points.extend(w.ends.iter().copied());
+        out.wires.insert(*c);
+        if let Some(n) = w.number_text() {
+            *out.numbers.entry(n.to_string()).or_default() += 1;
+            if w.number_fixed() {
+                *out.fixed.entry(n.to_string()).or_default() += 1;
+            }
+        }
+    }
+    (!out.wires.is_empty()).then_some(Cow::Owned(out))
+}
+
+/// [`units`] with every wire, cores included.
+fn units_all<'a>(doc: &Document, net: &'a NetData) -> Vec<Cow<'a, NetData>> {
     if doc.settings.wiring.number_by == NumberBy::Net || net.wires.len() < 2 {
         return split_at_terminals(doc, net);
     }
@@ -524,8 +669,11 @@ fn unit_of(net: &NetData, id: WireId, w: &crate::objects::wire::Wire) -> NetData
 }
 
 /// The number wire `c` shows: its net's ([`net_number`]), or its group's where a new-number terminal block splits the
-/// net ([`units`]), when numbering per net; its own when numbering per conductor.
+/// net ([`units`]), when numbering per net; its own when numbering per conductor. A busbar run has none.
 pub fn wire_number(doc: &Document, c: WireId) -> Option<String> {
+    if doc.wires.get(&c).is_some_and(|w| w.busbar.is_some()) {
+        return None;
+    }
     match doc.settings.wiring.number_by {
         NumberBy::Net => {
             let conn = doc.connectivity();
@@ -613,9 +761,27 @@ pub fn write_ops(doc: &Document, net: &NetData, number: &str, fixed: bool) -> Ve
     let mut ops = Vec::new();
     for c in &net.wires {
         let Some(cond) = doc.wires.get(c) else { continue };
+        // A busbar run is not a wire to cut: it carries no number.
+        if cond.busbar.is_some() {
+            continue;
+        }
         if cond.number.as_ref() != Some(&want) {
             let mut after = cond.clone();
             after.number = Some(want.clone());
+            ops.push(Op::ModifyWire { id: *c, before: cond.clone(), after });
+        }
+    }
+    ops
+}
+
+/// `ModifyWire` ops taking the automatic number off every wire of `net` that carries one (fixed numbers stay).
+pub fn clear_ops(doc: &Document, net: &NetData) -> Vec<Op> {
+    let mut ops = Vec::new();
+    for c in &net.wires {
+        let Some(cond) = doc.wires.get(c) else { continue };
+        if cond.number.is_some() && !cond.number_fixed() {
+            let mut after = cond.clone();
+            after.number = None;
             ops.push(Op::ModifyWire { id: *c, before: cond.clone(), after });
         }
     }
@@ -668,13 +834,23 @@ pub(crate) fn nets_touched(doc: &Document, ops: &[Op]) -> (BTreeSet<NetKey>, BTr
                 if before.potential != after.potential {
                     add(Node::Wire(*id), &mut potential);
                 }
-                if before.potential != after.potential || before.number != after.number {
+                if before.potential != after.potential || before.number != after.number || before.busbar != after.busbar {
                     add(Node::Wire(*id), &mut nets);
                 }
             }
             // A strip's numbering changed: the nets through its terminal blocks split or join.
             Op::ModifyDevice { id, before, after } if numbering_changed(before, after) => {
                 for (t, _) in doc.connection_points_of(*id) {
+                    add(Node::ConnectionPoint(t), &mut nets);
+                }
+            }
+            // A jumper bar edit touches the nets of its old and new terminals, so the
+            // numbering pass merges or splits their numbers in the same transaction.
+            Op::ModifyDevice { id, before, after } => {
+                let bars = crate::connectivity::jumper_bars::changed(before, after)
+                    .into_iter()
+                    .chain(crate::connectivity::jumper_bars::changed(after, before));
+                for t in crate::connectivity::jumper_bars::connection_points_named(doc, *id, bars) {
                     add(Node::ConnectionPoint(t), &mut nets);
                 }
             }
@@ -715,17 +891,6 @@ pub(crate) fn nets_touched(doc: &Document, ops: &[Op]) -> (BTreeSet<NetKey>, BTr
                 for k in [before, after].into_iter().filter_map(connectivity::continuation_key) {
                     add(Node::Name(k.clone()), &mut nets);
                     add(Node::Name(k), &mut potential);
-                }
-            }
-            // A link edit touches the nets of its old and new terminals, so the
-            // numbering pass merges or splits their numbers in the same transaction.
-            Op::SetProperty { object: ObjectRef::Device(c), key, before, after }
-                if crate::connectivity::jumper_bars::jumper_bar_number(key).is_some() =>
-            {
-                for v in [before, after] {
-                    for t in crate::connectivity::jumper_bars::connection_points_named(doc, *c, v.as_deref()) {
-                        add(Node::ConnectionPoint(t), &mut nets);
-                    }
                 }
             }
             // Switching what a number counts renumbers every net in the same edit.
@@ -796,17 +961,26 @@ pub(crate) fn assign_nets(doc: &Document, touched: &BTreeSet<NetKey>, potential_
     let mut alloc = Allocator::default();
     let mut out = Vec::new();
     let off = crate::document::sheet::checks_off_pages(doc);
+    let rules = Numbering::of(doc);
+    let auto = rules.auto;
     for (_, id) in order {
         let Some(net) = conn.net(id) else { continue };
         // A net drawn only on Plain pages is not numbered.
         if !off.is_empty() && only_on(doc, net, &off) {
             continue;
         }
+        // Cores carry no automatic number while cores are not numbered (a wire that became a core gives its up).
+        if !rules.cores {
+            let cores = NetData { wires: net.wires.iter().copied().filter(|c| is_core(doc, *c)).collect(), ..NetData::default() };
+            out.extend(clear_ops(doc, &cores));
+        }
         for unit in units(doc, net) {
-            if let Some((number, fixed)) = decide(doc, id, &unit, potential_changed.contains(&id), &mut alloc)
-                && !carries(&unit, &number, fixed)
-            {
-                out.extend(write_ops(doc, &unit, &number, fixed));
+            match decide(doc, id, &unit, potential_changed.contains(&id), auto, &mut alloc) {
+                Some(Decision::Number(number, fixed)) if !carries(&unit, &number, fixed) => {
+                    out.extend(write_ops(doc, &unit, &number, fixed));
+                }
+                Some(Decision::Clear) => out.extend(clear_ops(doc, &unit)),
+                _ => {}
             }
         }
     }
@@ -829,37 +1003,47 @@ fn only_on(doc: &Document, net: &NetData, pages: &std::collections::BTreeSet<cra
     any
 }
 
-/// The number `net` (net `id`, or one group of it, [`units`]) should carry, and whether fixed;
-/// `None` to leave it as it is.
-fn decide(doc: &Document, id: NetKey, net: &NetData, potential_changed: bool, alloc: &mut Allocator) -> Option<(String, bool)> {
+/// What the numbering pass does to one group.
+enum Decision {
+    /// It carries this number, fixed or not.
+    Number(String, bool),
+    /// Its automatic number comes off (automatic numbering off, where it would take the next free).
+    Clear,
+}
+
+/// What `net` (net `id`, or one group of it, [`units`]) should carry; `None` to leave it as it is. With `auto`
+/// off, a group that would take the next free number is cleared instead.
+fn decide(doc: &Document, id: NetKey, net: &NetData, potential_changed: bool, auto: bool, alloc: &mut Allocator) -> Option<Decision> {
     if net.wires.is_empty() {
         return None;
     }
     match net.fixed.len() {
         0 => {}
-        1 => return net.fixed.keys().next().map(|f| (f.clone(), true)),
+        1 => return net.fixed.keys().next().map(|f| Decision::Number(f.clone(), true)),
         _ => return None,
     }
     let pot = net_potential(doc, net);
     if !pot.numbered {
-        return Some((pot.prefix.clone(), false));
+        return Some(Decision::Number(pot.prefix.clone(), false));
     }
-    // With provisional tags on, a new net stays unnumbered (`24V-?`) until Finalise.
+    let mut next = || if auto { Decision::Number(alloc.next(doc, net, &pot), false) } else { Decision::Clear };
+    // With provisional tags on, or automatic numbering off, a new net stays unnumbered (`24V-?`) until Finalise or a
+    // numbering run.
     let Some(winner) = best_number(&net.numbers) else {
-        if crate::naming::numbering::provisional_on(doc) {
+        if !auto || crate::naming::numbering::provisional_on(doc) {
             return None;
         }
-        return Some((alloc.next(doc, net, &pot), false));
+        return Some(next());
     };
     if potential_changed && !has_prefix(doc, &winner, &pot.prefix) {
-        return Some((alloc.next(doc, net, &pot), false));
+        return Some(next());
     }
     // An unnumbered potential's shared number (`PE`) is never kept by a numbered net.
     let shared_exempt = doc.settings.wiring.potentials.iter().any(|p| !p.numbered && p.prefix.as_deref() == Some(winner.as_str()));
     if shared_exempt || !keeps(doc, id, net, &winner) {
-        return Some((alloc.next(doc, net, &pot), false));
+        return Some(next());
     }
-    Some((winner, false))
+    Some(Decision::Number(winner, false))
 }
 
 /// Renumber Wires: every net with no number (`all == false`),
@@ -867,6 +1051,17 @@ fn decide(doc: &Document, id: NetKey, net: &NetData, potential_changed: bool, al
 /// then top to bottom and left to right; [`crate::naming::numbering`]). Fixed numbers never change.
 pub fn renumber(doc: &Document, all: bool) -> Vec<Op> {
     let scope = if all { crate::naming::numbering::Scope::All } else { crate::naming::numbering::Scope::Provisional };
+    plan_ops(doc, scope, false)
+}
+
+/// Clear and renumber: every number taken off (fixed ones too), then every wire numbered as [`renumber`] numbers all,
+/// as one set of ops from `doc` (one `ModifyWire` per wire whose number changes).
+pub fn renumber_cleared(doc: &Document) -> Vec<Op> {
+    plan_ops(doc, crate::naming::numbering::Scope::All, true)
+}
+
+/// The numbering planner's ops for the wires in `scope`.
+fn plan_ops(doc: &Document, scope: crate::naming::numbering::Scope, clear_fixed: bool) -> Vec<Op> {
     let req = crate::naming::numbering::Request {
         kinds: [crate::naming::numbering::Kind::Wires].into_iter().collect(),
         scope,
@@ -874,6 +1069,7 @@ pub fn renumber(doc: &Document, all: bool) -> Vec<Op> {
         digits: None,
         strips: Default::default(),
         positions: Default::default(),
+        clear_fixed,
     };
     crate::naming::numbering::plan(doc, &req, &crate::naming::tag::HighWater::new()).map(|p| p.ops).unwrap_or_default()
 }
@@ -884,7 +1080,7 @@ pub(crate) fn unnumbered(doc: &Document, c: WireId) -> bool {
 
 /// How many nets with conductors carry no number at all (projects saved before numbering existed).
 pub fn unnumbered_nets(doc: &Document) -> usize {
-    doc.connectivity().nets().filter(|(_, n)| !n.wires.is_empty() && n.numbers.is_empty()).count()
+    doc.connectivity().nets().filter(|(_, n)| !n.wires.is_empty() && n.numbers.is_empty() && !units(doc, n).is_empty()).count()
 }
 
 /// A typed wire number, checked: trimmed, 1-24 characters, no spaces or
@@ -949,8 +1145,15 @@ pub enum ValueTextError {
 /// A conductor's label.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Label {
-    /// `<number> <cross-section> <colour>`, missing parts left out; `?` for no number yet.
+    /// `<number> <cross-section> <colour>`, missing parts left out; `?` for no number yet: the parts below in one run.
     pub text: String,
+    /// The number, with the potential when it shows (`11 24V`, `24V-01`); `?` for no number yet; empty when the wire
+    /// shows no number (automatic numbering off and none given, or a core when cores are not numbered).
+    pub number: String,
+    /// The cross-section, when it shows.
+    pub size: Option<String>,
+    /// The colour as the project writes it, when it shows.
+    pub colour: Option<String>,
     /// The net is in a number error (two nets share it, or two fixed numbers): drawn in
     /// `ecad.orphan`.
     pub error: bool,
@@ -962,7 +1165,9 @@ pub struct Label {
 /// The label of conductor `c`, the same everywhere it is shown: its net's number (never dropped; `?` when it has
 /// none), its net's potential unless the number came from that potential's sequence ([`NumberKind::AutoFrom`]),
 /// then its own cross-section and colour (`11 24V 0.5 BU`, `24V-01 0.5 BU`). A cable core shows its number and
-/// potential only. The app labels with [`label_with`] and the wire's
+/// potential only. A busbar run has no label. With automatic numbering off ([`Numbering`]) a wire with no number shows
+/// no number part (no `?`): its size and colour only, and no label when it has neither. A core when cores are not
+/// numbered shows no number part either, so no label. The app labels with [`label_with`] and the wire's
 /// category (its colour and cross-section when the conductor has none of its own).
 pub fn label(doc: &Document, c: WireId) -> Option<Label> {
     let w = doc.wires.get(&c)?;
@@ -973,11 +1178,20 @@ pub fn label(doc: &Document, c: WireId) -> Option<Label> {
 /// style) given by the caller, which resolves them (the wire category's).
 pub fn label_with(doc: &Document, c: WireId, cross_section: Option<String>, colour: Option<String>) -> Option<Label> {
     let cond = doc.wires.get(&c)?;
+    // A busbar run shows its busbar, not a wire label.
+    if cond.busbar.is_some() {
+        return None;
+    }
     let conn = doc.connectivity();
     let net = conn.net_of_conductor(c).and_then(|id| conn.net(id).map(|n| (id, n)));
     let number = wire_number(doc, c);
     // With provisional tags on, an unnumbered net shows its prefix and `?` (`24V-?`).
     let provisional = number.is_none() && crate::naming::numbering::provisional_on(doc);
+    let rules = Numbering::of(doc);
+    let core = !doc.cables_of(c).is_empty();
+    // A wire shows a number part when it has a number, or `?` while one is due: provisional, or drawn with automatic
+    // numbering on (a core only when cores are numbered).
+    let shows_number = (number.is_some() || provisional || rules.auto) && (rules.cores || !core);
     let unnumbered = match net {
         Some((_, n)) if provisional => {
             let pot = net_potential(doc, n);
@@ -986,17 +1200,25 @@ pub fn label_with(doc: &Document, c: WireId, cross_section: Option<String>, colo
         _ => "?".into(),
     };
     // Number, potential, size, colour: the potential once, left out when the number came from its sequence (its
-    // kind says so: never read from the number's text).
-    let mut words = vec![number.clone().unwrap_or(unnumbered)];
-    let said = cond.number.as_ref().map(|n| &n.kind);
-    if let Some(p) = net.and_then(|(_, n)| net_potential(doc, n).name)
-        && !matches!(said, Some(NumberKind::AutoFrom(from)) if from.as_str() == p)
-    {
-        words.push(p);
+    // kind says so) or begins with the potential's name (a hand-set `24V-00`): one rule for both kinds.
+    let mut words = Vec::new();
+    if shows_number {
+        words.push(number.clone().unwrap_or(unnumbered));
+        let said = cond.number.as_ref().map(|n| &n.kind);
+        if let Some(p) = net.and_then(|(_, n)| net_potential(doc, n).name)
+            && !matches!(said, Some(NumberKind::AutoFrom(from)) if from.as_str() == p)
+            && !number.as_deref().is_some_and(|n| n.len() >= p.len() && n.is_char_boundary(p.len()) && n[..p.len()].eq_ignore_ascii_case(&p))
+        {
+            words.push(p);
+        }
     }
-    if doc.cables_of(c).is_empty() {
-        words.extend(cross_section.filter(|v| !v.trim().is_empty()));
-        words.extend(colour.filter(|v| !v.trim().is_empty()).map(|c| doc.settings.wiring.colour(&c)));
+    let number_part = words.join(" ");
+    let (mut size, mut colour_part) = (None, None);
+    if !core {
+        size = cross_section.filter(|v| !v.trim().is_empty());
+        colour_part = colour.filter(|v| !v.trim().is_empty()).map(|c| doc.settings.wiring.colour(&c));
+        words.extend(size.clone());
+        words.extend(colour_part.clone());
     }
     let error = match (net, number.as_deref()) {
         (Some((id, n)), Some(num)) => match doc.settings.wiring.number_by {
@@ -1005,7 +1227,10 @@ pub fn label_with(doc: &Document, c: WireId, cross_section: Option<String>, colo
         },
         _ => false,
     };
-    Some(Label { text: words.join(" "), error, provisional })
+    if words.is_empty() {
+        return None;
+    }
+    Some(Label { text: words.join(" "), number: number_part, size, colour: colour_part, error, provisional })
 }
 
 /// Whether net `id` (showing `number`) is in a number error: two different fixed numbers, or
@@ -1041,7 +1266,7 @@ pub fn joined_potentials(doc: &Document, net: &NetData) -> Vec<String> {
     let w = &doc.settings.wiring;
     let mut named: BTreeSet<String> = net.names.iter().filter_map(|k| w.potential(k).map(|p| p.name.to_string())).collect();
     for p in net.potentials.keys() {
-        if let Some(r) = w.potential(p)
+        if let Some(r) = w.by_id(*p)
             && !named.is_empty()
         {
             named.insert(r.name.to_string());

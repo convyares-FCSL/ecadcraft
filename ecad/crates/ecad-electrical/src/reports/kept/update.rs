@@ -145,7 +145,7 @@ impl ReportModels {
         if strips.note_devices(doc, &scope.devices) {
             self.checks_changed += 1;
         }
-        let acc_only = strips.touched_acc(&scope.strip_keys, &which);
+        let acc_only = strips.touched_acc(doc, &scope.strip_keys, scope.strip_defaults.as_ref(), &which);
         if which.is_empty() {
             strips.last_work = 0;
             strips.last_changed.clear();
@@ -164,6 +164,35 @@ impl ReportModels {
             self.checks_changed += 1;
         }
         self.strips = strips;
+        // The required-blank counts of the types this commit touched.
+        if scope.definitions {
+            let n = crate::symbols::starter_update::stale(doc).len();
+            if n != self.stale_starters {
+                self.stale_starters = n;
+                self.checks_changed += 1;
+            }
+        }
+        let touched = crate::required_fields::blanks::Touched {
+            devices: !scope.devices.is_empty(),
+            items: !scope.loose.is_empty(),
+            panel: !scope.enclosures.is_empty() || !scope.panel_items.is_empty(),
+            cables: !scope.cables.is_empty() || scope.styles,
+            pages: !scope.pages.is_empty(),
+            designations: scope.lists,
+            rules: scope.rules,
+        };
+        let wires_touched = !scope.wires.is_empty() || scope.all_wires;
+        let wires = wires_touched.then(|| self.wires.values().map(super::wire_blanks));
+        let mut blanks = std::mem::take(&mut self.blanks);
+        if scope.rules {
+            self.field_names = crate::required_fields::renamed(doc);
+        }
+        let mut changed = blanks.recount(doc, touched, &self.devices, wires);
+        changed |= blanks.set_kept(self.cable_checks[2], &self.strips);
+        self.blanks = blanks;
+        if changed {
+            self.checks_changed += 1;
+        }
         self.last_work = work;
         self.revision += 1;
     }
@@ -187,10 +216,7 @@ impl ReportModels {
 
     pub(super) fn remove_device(&mut self, c: DeviceId) {
         self.remove_connector(c);
-        let Some(old) = self.devices.remove(&c) else { return };
-        self.no_part_number -= usize::from(old.part_number.is_none());
-        self.no_location -= usize::from(old.location.value.is_none());
-        self.no_function -= usize::from(old.function.key.is_none());
+        self.devices.remove(&c);
     }
 
     /// Take every entry of `c` (a device, or an item) out of the rows and counts.
@@ -214,10 +240,6 @@ impl ReportModels {
                 }
             } else {
                 count_down(&mut self.loc_lines, &lk);
-                self.lines_no_part -= usize::from(e.part_number.is_none());
-            }
-            if e.is_item() {
-                self.items_no_part -= usize::from(e.part_number.is_none());
             }
             if e.is_item() || e.line > 0 {
                 self.checks_changed += 1;
@@ -244,9 +266,6 @@ impl ReportModels {
             }
         }
         let Owner::Device(c) = c else { return };
-        if self.bad_part_keys.remove(&c).is_some() {
-            self.checks_changed += 1;
-        }
         if self.fuse_gaps.remove(&c).is_some() | self.inserts.remove(&c).is_some() {
             self.checks_changed += 1;
         }
@@ -277,10 +296,6 @@ impl ReportModels {
             group.insert(sort);
         } else {
             *self.loc_lines.entry(lk).or_default() += 1;
-            self.lines_no_part += usize::from(e.part_number.is_none());
-        }
-        if e.is_item() {
-            self.items_no_part += usize::from(e.part_number.is_none());
         }
         if e.is_item() || e.line > 0 {
             self.checks_changed += 1;
@@ -304,11 +319,7 @@ impl ReportModels {
     /// The entries of device `c` (its main part and part lines), and its fuse coverage.
     pub(super) fn set_entries(&mut self, doc: &Document, c: DeviceId, main: Option<Entry>) {
         let Some(comp) = doc.devices().get(&c) else { return };
-        let (lines, bad) = bom::lines(&comp.properties);
-        if !bad.is_empty() {
-            self.bad_part_keys.insert(c, bad);
-            self.checks_changed += 1;
-        }
+        let (lines, _) = bom::lines(&crate::reports::accessories::as_keys(&comp.accessories));
         let (tag, location) = match self.devices.get(&c) {
             Some(d) => (d.tag.clone(), d.location.value.clone()),
             None => (String::new(), None),
@@ -331,11 +342,14 @@ impl ReportModels {
                 owner: Owner::Device(c),
                 line: l.n,
                 tag: half.map_or_else(|| tag.clone(), |h| h.tag.clone()),
+                spans: Vec::new(),
                 location: half.map_or_else(|| location.clone(), |h| h.location.value.clone()),
                 description: l.description.clone(),
                 maker: l.maker.clone(),
                 part_number: l.part_number.clone(),
                 article_number: l.article_number.clone(),
+                supplier: l.supplier.clone(),
+                pack: l.pack,
                 ratings: Vec::new(),
                 qty: l.qty,
                 metres: l.metres,
@@ -392,11 +406,14 @@ impl ReportModels {
                 owner: Owner::Loose(id),
                 line: 0,
                 tag: String::new(),
+                spans: Vec::new(),
                 location: location.clone(),
                 description: clean(line.description),
                 maker: clean(line.manufacturer),
                 part_number: clean(line.part_number),
                 article_number: clean(line.article_number),
+                supplier: clean(line.supplier),
+                pack: line.pack,
                 ratings: Vec::new(),
                 qty: Qty(line.qty.0),
                 metres: line.unit == ItemUnit::Metres,
@@ -411,65 +428,98 @@ impl ReportModels {
     pub(super) fn set_enclosure(&mut self, doc: &Document, id: ecad_model::EnclosureId) {
         use crate::locations::designations::{Aspect, code_of};
         self.remove_entries(Owner::Enclosure(id));
-        let Some(e) = doc.enclosures().get(&id) else { return };
+        let Some(e) = doc.enclosures().get(&id) else {
+            self.set_panel_no_part(doc, Owner::Enclosure(id), None, false);
+            return;
+        };
+        if !e.part.is_bought() {
+            self.set_panel_no_part(doc, Owner::Enclosure(id), Some(id), true);
+            return;
+        }
+        self.set_panel_no_part(doc, Owner::Enclosure(id), Some(id), false);
         let location = code_of(doc, Aspect::Location, &e.location.hex());
         self.add_entry(panel_entry(Owner::Enclosure(id), location, crate::panel::enclosure_description(e), &e.part, Qty::ONE, false));
     }
 
-    /// A rail's or trunking run's entry: its part, in metres of its cut length, at its enclosure's
-    /// location. Cut-outs and dimensions have none.
+    /// Notes whether `owner` (an enclosure or panel item, of enclosure `at`; `None`: gone) has nothing bought. The
+    /// row words of every such object of its enclosure, before and now, are worked out again: run numbers move when
+    /// any run is added, moved or removed, and the enclosure's code with its location.
+    fn set_panel_no_part(&mut self, doc: &Document, owner: Owner, at: Option<ecad_model::EnclosureId>, unbought: bool) {
+        let before = self.panel_no_part.remove(&owner).map(|n| n.enclosure);
+        if let (Some(e), true) = (at, unbought) {
+            self.panel_no_part.insert(owner, PanelNoPart { enclosure: e, page: None, said: crate::checks::Sentence::new("") });
+        }
+        let touched: BTreeSet<_> = before.into_iter().chain(at).filter(|e| self.panel_no_part.values().any(|n| n.enclosure == *e)).collect();
+        if touched.is_empty() && before.is_none() {
+            return;
+        }
+        for e in touched {
+            let page = crate::panel::page_of(doc, e);
+            let code = doc.enclosures().get(&e).map_or_else(String::new, |enc| crate::panel::checks::code(doc, enc));
+            let names = crate::panel::checks::run_names(doc, e);
+            for (o, n) in self.panel_no_part.iter_mut().filter(|(_, n)| n.enclosure == e) {
+                n.page = page;
+                n.said = match o {
+                    Owner::PanelItem(id) => {
+                        let run = names.iter().find(|(i, _)| i == id).map_or_else(|| crate::checks::Sentence::new("a busbar"), |(_, n)| n.lower());
+                        crate::checks::Sentence::new("{run} on {code}").with("run", run).with("code", code.clone())
+                    }
+                    _ => crate::checks::Sentence::new("{code}'s enclosure").with("code", code.clone()),
+                };
+            }
+        }
+        self.checks_changed += 1;
+    }
+
+    /// A rail's, trunking run's or busbar's entry: its part, in metres of its cut length (a busbar's span), at its
+    /// enclosure's location, a busbar's tagged with the devices it spans. Cut-outs and dimensions have none.
     pub(super) fn set_panel_item(&mut self, doc: &Document, id: ecad_model::PanelItemId) {
         use crate::locations::designations::{Aspect, code_of};
         self.remove_entries(Owner::PanelItem(id));
-        let Some(it) = doc.panel_items().get(&id) else { return };
-        let (Some(description), Some(length), Some(part)) =
-            (crate::panel::bom_description(&it.kind), crate::panel::cut_length(&it.kind), crate::panel::run_part(&it.kind))
-        else {
+        let Some(it) = doc.panel_items().get(&id) else {
+            self.set_panel_no_part(doc, Owner::PanelItem(id), None, false);
             return;
         };
+        let (Some(description), Some(length), Some(part)) =
+            (crate::panel::bom_description(&it.kind), crate::panel::cut_length(doc, it), crate::panel::run_part(&it.kind))
+        else {
+            self.set_panel_no_part(doc, Owner::PanelItem(id), Some(it.enclosure), false);
+            return;
+        };
+        // Nothing bought: no row, a Checks row instead.
+        if !part.is_bought() {
+            self.set_panel_no_part(doc, Owner::PanelItem(id), Some(it.enclosure), true);
+            return;
+        }
+        self.set_panel_no_part(doc, Owner::PanelItem(id), Some(it.enclosure), false);
         let location = doc.enclosures().get(&it.enclosure).and_then(|e| code_of(doc, Aspect::Location, &e.location.hex()));
         let qty = Qty(length.max(0.0).round().min(bom::MAX_QTY_MILLI as f64) as u64);
-        self.add_entry(panel_entry(Owner::PanelItem(id), location, description, part, qty, true));
+        let spans = crate::panel::busbar_devices(doc, it)
+            .into_iter()
+            .map(|d| crate::devices::tags::tag_shown_of(doc, d).unwrap_or_else(|| "?".into()))
+            .collect();
+        self.add_entry(Entry { spans, ..panel_entry(Owner::PanelItem(id), location, description, part, qty, true) });
     }
 
     pub(super) fn set_device(&mut self, doc: &Document, c: DeviceId, cache: &mut BoxCache) {
         self.remove_device(c);
         self.remove_entries(Owner::Device(c));
-        // A jumper bar key on a device that is not a strip.
-        let misplaced = crate::terminal_strips::strip_of(doc, c).is_none()
-            && doc
-                .devices()
-                .get(&c)
-                .is_some_and(|x| x.properties.keys().any(|k| ecad_model::connectivity::jumper_bars::jumper_bar_number(k).is_some()));
-        if misplaced {
-            let keys = doc
-                .devices()
-                .get(&c)
-                .map(|x| x.properties.keys().filter(|k| ecad_model::connectivity::jumper_bars::jumper_bar_number(k).is_some()).cloned().collect())
-                .unwrap_or_default();
-            self.jumper_bar_keys.insert(c, keys);
-            self.jumper_bars_off_strip.insert(c);
-        } else if self.jumper_bars_off_strip.remove(&c) {
-            self.jumper_bar_keys.remove(&c);
-            self.checks_changed += 1;
-        }
-        if misplaced {
-            self.checks_changed += 1;
-        }
-        if !locations::is_device(doc, c) {
+        let Some(comp) = doc.devices().get(&c).filter(|_| locations::is_device(doc, c)) else {
+            if self.no_part.remove(&c) {
+                self.checks_changed += 1;
+            }
             return;
-        }
-        let Some(comp) = doc.devices().get(&c) else { return };
+        };
         let location = locations::resolve_with(doc, c, cache);
         let goto = crate::symbols::reps::goto(doc, c, None)
             .and_then(|rid| doc.representations().get(&rid).map(|r| (rid, r.page, locations::anchor(doc, r))));
         let row = DeviceRow {
             component: c,
-            tag: comp.tag_shown().unwrap_or_default(),
+            tag: crate::devices::tags::tag_shown_of(doc, c).unwrap_or_default(),
             description: clean(comp.description.as_ref().map(|t| t.as_str())),
-            maker: clean(comp.manufacturer.as_ref().map(|t| t.as_str())),
-            part_number: clean(comp.part_number.as_ref().map(|t| t.as_str())),
-            article_number: clean(comp.article_number.as_ref().map(|t| t.as_str())),
+            maker: clean(comp.manufacturer()),
+            part_number: clean(comp.part_number()),
+            article_number: clean(comp.article_number()),
             location,
             function: locations::resolve_function(doc, c),
             goto,
@@ -477,21 +527,46 @@ impl ReportModels {
         // A connector has one BOM row per drawn half, kept apart;
         // its part lines are entries, each under its half (`part.<n>.half`).
         let connector = crate::connectors::connector_of(doc, c).is_some_and(|x| x.mating);
+        // A BOM lists what is bought: a half or a main part that names nothing to buy has no row, and the device is a
+        // Checks row instead.
+        let mut unbought = false;
         if connector {
-            let rows = connector_rows(doc, c, cache);
+            let (rows, none): (Vec<BomRow>, Vec<BomRow>) =
+                connector_rows(doc, c, cache).into_iter().partition(|r| r.maker.is_some() || r.part_number.is_some());
+            unbought = !none.is_empty();
             self.set_connector(c, rows);
+        }
+        let strip = crate::terminal_strips::strip_of(doc, c).is_some();
+        let bought = comp.main.as_deref().is_some_and(ecad_model::objects::parts::PartLine::is_bought);
+        if !strip && !connector && !bought {
+            unbought = true;
+        }
+        if unbought != self.no_part.contains(&c) {
+            if unbought {
+                self.no_part.insert(c);
+            } else {
+                self.no_part.remove(&c);
+            }
+            self.checks_changed += 1;
         }
         // A strip has one BOM row per terminal type, from the strip model; its
         // part lines are entries like a device's.
-        let main = (crate::terminal_strips::strip_of(doc, c).is_none() && !connector).then(|| Entry {
+        let main = (!strip && !connector && bought).then(|| Entry {
             owner: Owner::Device(c),
             line: 0,
             tag: row.tag.clone(),
+            spans: Vec::new(),
             location: row.location.value.clone(),
-            description: row.description.clone(),
+            // The part's own words; with none, the device's description, else its symbol's name (worked out here,
+            // never stored).
+            description: clean(comp.main.as_deref().and_then(|m| m.description.as_ref()).map(|t| t.as_str()))
+                .or_else(|| row.description.clone())
+                .or_else(|| crate::devices::tags::symbol_name(doc, c)),
             maker: row.maker.clone(),
             part_number: row.part_number.clone(),
             article_number: row.article_number.clone(),
+            supplier: clean(comp.supplier()),
+            pack: None,
             ratings: comp.device_type.rating_parts(),
             qty: Qty::ONE,
             metres: false,
@@ -499,9 +574,6 @@ impl ReportModels {
             subs: Vec::new(),
             missing: Vec::new(),
         });
-        self.no_part_number += usize::from(row.part_number.is_none());
-        self.no_location += usize::from(row.location.value.is_none());
-        self.no_function += usize::from(row.function.key.is_none());
         self.devices.insert(c, row);
         self.set_entries(doc, c, main);
     }
@@ -562,7 +634,8 @@ impl ReportModels {
                 },
             );
         let mut ends = [self.end_cell(doc, Some(cond.end(End::A)), a_at, cx), self.end_cell(doc, Some(cond.end(End::B)), b_at, cx)];
-        if ends[1].order < ends[0].order {
+        let ends_swapped = ends[1].order < ends[0].order;
+        if ends_swapped {
             ends.swap(0, 1);
         }
         let [from, to] = ends;
@@ -606,14 +679,23 @@ impl ReportModels {
             Some(strip) if cable.is_empty() => format!("Bridge {}", crate::devices::tags::tag_shown_of(doc, strip).unwrap_or_else(|| "?".into())),
             _ => cable,
         };
+        // A busbar run is part of its busbar: listed by it, with no wire to cut.
+        let busbar = doc.wires().get(&w).and_then(|x| x.busbar);
+        let cable = match busbar {
+            Some(b) => format!("Busbar {}", crate::devices::tags::tag_shown_of(doc, b).unwrap_or_else(|| "?".into())),
+            None => cable,
+        };
+        let part = if busbar.is_some() { None } else { part };
         let page = mid.and_then(|(p, a)| cx.place(doc, p, a));
         let potential = pot.and_then(|p| p.name);
         self.by_potential.entry(potential.as_deref().unwrap_or("").trim().to_lowercase()).or_default().insert(w);
         self.wires.insert(
             w,
             WireRow {
+                ends_swapped,
                 conductor: w,
                 wire_number: ecad_model::connectivity::wiring::wire_number(doc, w),
+                takes_number: ecad_model::connectivity::wiring::Numbering::of(doc).cores || !ecad_model::connectivity::wiring::is_core(doc, w),
                 from,
                 to,
                 cross_section,
@@ -624,6 +706,7 @@ impl ReportModels {
                 cross_section_own,
                 part,
                 cable,
+                busbar,
                 page,
                 go: mid,
             },
@@ -658,49 +741,39 @@ impl ReportModels {
             return;
         };
         let p = |key: &str| clean(cab.get(key));
+        // A part line field as shown: the cable's own, else its cable type's.
+        let part = |f: crate::cables::CableField| clean(crate::cables::part_value(doc, k, f).map(|(v, _)| v).as_deref());
         // Cores are counted by chain; each chain is shown by its first member,
         // with the first stored label along it.
         let (heads, tails) = chain_heads(doc, k, cab);
-        let mut locs: BTreeSet<(LocKey, String)> = BTreeSet::new();
+        let o = crate::cables::ends(doc, k);
         let mut missing = false;
-        // The devices at the cores' ends, per location.
-        let mut at_loc: BTreeMap<String, BTreeSet<((String, u64, String), DeviceId)>> = BTreeMap::new();
-        for m in &cab.cores {
-            let Some(cond) = m.wire().and_then(|w| doc.wires().get(&w)) else { continue };
-            for t in &cond.ends {
-                let Some(c) = doc.connection_points().get(t).and_then(|x| x.device()) else { continue };
-                let (loc, tag) = match self.devices.get(&c) {
-                    Some(d) => (d.location.value.clone(), d.tag.clone()),
-                    None => (locations::resolve(doc, c).value, crate::devices::tags::tag_shown_of(doc, c).unwrap_or_else(|| "?".into())),
-                };
-                match loc {
-                    Some(l) => {
-                        at_loc.entry(l.clone()).or_default().insert((tag_key(&tag), c));
-                        locs.insert((loc_key(Some(&l)), l));
-                    }
-                    None => missing = true,
+        // The devices at the cores' ends, per location, at each end.
+        let mut at_end: [BTreeMap<(LocKey, String), BTreeSet<((String, u64, String), DeviceId)>>; 2] = [BTreeMap::new(), BTreeMap::new()];
+        for (c, side) in &o.side {
+            let (loc, tag) = match self.devices.get(c) {
+                Some(d) => (d.location.value.clone(), d.tag.clone()),
+                None => (locations::resolve(doc, *c).value, crate::devices::tags::tag_shown_of(doc, *c).unwrap_or_else(|| "?".into())),
+            };
+            match loc {
+                Some(l) => {
+                    at_end[side.slot()].entry((loc_key(Some(&l)), l)).or_default().insert((tag_key(&tag), *c));
                 }
+                None => missing = true,
             }
         }
-        let tags_at = |l: &Option<String>| -> Vec<String> {
-            let mut seen = BTreeSet::new();
-            l.iter()
-                .flat_map(|l| l.split(", "))
-                .flat_map(|l| at_loc.get(l).into_iter().flatten())
-                .filter(|(_, c)| seen.insert(*c))
-                .map(|((_, _, t), _)| t.clone())
-                .collect()
+        let places = |i: usize| -> Option<String> {
+            let v: Vec<&str> = at_end[i].keys().map(|(_, l)| l.as_str()).collect();
+            (!v.is_empty()).then(|| v.join(", "))
         };
-        let list: Vec<String> = locs.into_iter().map(|(_, l)| l).collect();
-        let (from, to, reason) = match (missing, list.as_slice()) {
+        let tags_at = |i: usize| -> Vec<String> { at_end[i].values().flatten().map(|((_, _, t), _)| t.clone()).collect() };
+        let (from, to, reason) = match (missing, o.side.is_empty()) {
             (true, _) => (None, None, Some("A device at one of its cores' ends has no location.".to_string())),
-            (false, []) => (None, None, Some("No core ends at a device.".to_string())),
-            (false, [one]) => (Some(one.clone()), Some(one.clone()), None),
-            (false, [a, rest @ ..]) => (Some(a.clone()), Some(rest.join(", ")), None),
+            (false, true) => (None, None, Some("No core ends at a device.".to_string())),
+            (false, false) => (places(0), places(1), None),
         };
-        // A cable whose ends were swapped reads them the other way round.
-        let [from, to] = cab.cabinet_end.order([from, to]);
-        let (from_devices, to_devices) = (tags_at(&from), tags_at(&to));
+        let (from_devices, to_devices) = (tags_at(0), tags_at(1));
+        let reversed: Vec<bool> = heads.iter().map(|m| m.wire().is_some_and(|w| o.reversed.contains(&w))).collect();
         let go = doc.representations_of(Subject::Cable(k)).find_map(|(_, r)| {
             let at = r.items.first().and_then(|i| doc.items().get(i)).and_then(|i| match &i.kind {
                 ecad_model::ItemKind::Primitive(ecad_model::Primitive::Line { a, .. }) => Some(*a),
@@ -714,13 +787,17 @@ impl ReportModels {
             CableRow {
                 cable: k,
                 tag: p("tag"),
-                kind: p("type"),
+                kind: crate::styles::cable::of(doc, k)
+                    .map(|id| ecad_model::registry::styles::name(doc, &crate::styles::cable::CATALOGUE, &id))
+                    .or_else(|| p("type")),
                 cores: heads.len(),
                 from_location: from,
                 to_location: to,
                 location_reason: reason,
-                maker: p("maker"),
-                length: p("length"),
+                maker: part(crate::cables::CableField::Maker),
+                description: clean(cab.description()).or_else(|| part(crate::cables::CableField::Description)),
+                part_number: part(crate::cables::CableField::PartNumber),
+                length: cab.length.map(|l| l.to_string()),
                 designation: p("designation"),
                 go,
                 // The chains' heads, then the stored cores with no wire (spare or on a loose line).
@@ -731,7 +808,7 @@ impl ReportModels {
                 members: heads.iter().filter_map(|m| m.wire()).collect(),
                 member_cores: heads.iter().map(|m| m.label_str().map(str::to_string)).collect(),
                 tails,
-                cabinet_end: cab.cabinet_end,
+                reversed,
                 from_devices,
                 to_devices,
                 drawn: crate::cables::is_drawn(doc, k),
@@ -789,17 +866,21 @@ impl ReportModels {
 
 /// The entry of something a panel layout draws.
 fn panel_entry(
-    owner: Owner, location: Option<String>, description: String, part: &ecad_model::objects::panel::PartFields, qty: Qty, metres: bool,
+    owner: Owner, location: Option<String>, description: String, part: &ecad_model::objects::parts::PartLine, qty: Qty, metres: bool,
 ) -> Entry {
     Entry {
         owner,
         line: 0,
         tag: String::new(),
+        spans: Vec::new(),
         location,
-        description: Some(description),
-        maker: clean(part.manufacturer.as_ref().map(|t| t.as_str())),
-        part_number: clean(part.part_number.as_ref().map(|t| t.as_str())),
-        article_number: clean(part.article_number.as_ref().map(|t| t.as_str())),
+        // Its part's own words win over the words worked out from its size or profile.
+        description: clean(part.description.as_ref().map(|t| t.as_str())).or(Some(description)),
+        maker: clean(part.maker()),
+        part_number: clean(part.part_number()),
+        article_number: clean(part.order_code()),
+        supplier: clean(part.supplier()),
+        pack: part.pack,
         ratings: Vec::new(),
         qty,
         metres,

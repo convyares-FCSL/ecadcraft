@@ -39,6 +39,13 @@ fn place(h: &mut H, symbol: &str, at: (f64, f64)) -> DeviceId {
     id(&r, "device")
 }
 
+/// [`place`], and bought: a part number of its own, so it has a BOM row of its own.
+fn bought(h: &mut H, symbol: &str, at: (f64, f64)) -> DeviceId {
+    let c = place(h, symbol, at);
+    h.run("partset", json!({"device": c.hex(), "made_by": {"part_number": format!("PN-{}", c.hex())}})).unwrap();
+    c
+}
+
 fn loc(doc: &Document, c: DeviceId) -> (Option<String>, &'static str) {
     let l = ecad_electrical::locations::resolve(doc, c);
     (l.value, l.source.word())
@@ -165,9 +172,9 @@ fn location_boxes_propose_to_unset_devices_and_the_innermost_wins() {
     assert_eq!(loc(&h.doc(), x), (s("+CP9"), "device"));
     let checks = ecad_engine::checks::all(&h.doc(), 1e-6);
     // `m` (+JB1, now inside +JB2) is flagged too; this is `x`'s row.
-    let own: Vec<_> = checks.iter().filter(|c| c.kind == Kind::LocationUnused && c.which.contains("+CP9")).collect();
+    let own: Vec<_> = checks.iter().filter(|c| c.kind == Kind::LocationUnused && c.which().contains("+CP9")).collect();
     assert_eq!(own.len(), 1, "{checks:?}");
-    assert!(own[0].which.contains("is +CP9, but none of its symbols is in +CP9"), "{}", own[0].which);
+    assert!(own[0].which().contains("is +CP9, but none of its symbols is in +CP9"), "{}", own[0].which());
     assert_eq!(own[0].fix, Some(Fix::UseContext(x, ecad_electrical::locations::designations::Aspect::Location)));
     same_as_built(&mut h);
     h.run("setprop", json!({"device": x.hex(), "key": "location", "value": null})).unwrap();
@@ -198,7 +205,7 @@ fn a_box_needs_room_and_a_closed_polyline() {
     let item = new_item(&mut h, &before);
     let made = h.run("locationbox", json!({"location": "+JB9", "item": item.hex()})).unwrap();
     let doc = h.doc();
-    assert_eq!(doc.items()[&item].style.linetype, "DASHED");
+    assert_eq!(doc.items()[&item].style.linetype, ecad_model::palette::line::DASHDOT);
     assert!(doc.aids().contains_key(&id::<ecad_model::AidId>(&made, "aid")));
     // The same outline again: it belongs to a box now.
     let e = h.run("locationbox", json!({"location": "+JB8", "item": item.hex()})).unwrap_err();
@@ -241,6 +248,8 @@ fn wire(h: &mut H, points: &[(f64, f64)]) -> WireId {
 /// Excel-safe.
 #[test]
 fn the_reports_keep_wires_off_the_bom_and_flag_missing_values() {
+    let tmp = tempfile::Builder::new().prefix("ecad-024-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let mut h = H::new(0x24_05);
     h.cfg(|p| {
         p.reports();
@@ -252,14 +261,15 @@ fn the_reports_keep_wires_off_the_bom_and_flag_missing_values() {
     // The project's location proposes; the devices store theirs.
     h.run("setlocation", json!({"devices": [a.hex(), b.hex()], "value": "+CP1"})).unwrap();
     let w = wire(&mut h, &[(0.0, 0.0), (60.0, 0.0)]);
-    h.run("setprop", json!({"device": a.hex(), "key": "maker", "value": "Phoenix"})).unwrap();
-    h.run("setprop", json!({"device": a.hex(), "key": "part_number", "value": "UT 2.5"})).unwrap();
+    h.run("partset", json!({"device": a.hex(), "made_by": {"company": "Phoenix", "part_number": "UT 2.5"}})).unwrap();
+    // X2 has a part number and no maker (with no part at all it would have no row).
+    h.run("partset", json!({"device": b.hex(), "made_by": {"part_number": "UT 4"}})).unwrap();
     same_as_built(&mut h);
     let bom = h.run("bom", json!({})).unwrap();
     let rows = bom["rows"].as_array().unwrap();
     assert_eq!(rows.len(), 2, "two devices, no wire: {bom}");
     assert!(rows.iter().all(|r| r["location"] == "+CP1"), "{bom}");
-    assert!(bom["flagged"].as_u64().unwrap() >= 2, "X2 has no maker or part number: {bom}");
+    assert!(bom["flagged"].as_u64().unwrap() >= 1, "X2 has no maker: {bom}");
     let doc = h.doc();
     let (ta, tb) =
         (ecad_electrical::devices::tags::tag_of(&doc, a).unwrap().to_string(), ecad_electrical::devices::tags::tag_of(&doc, b).unwrap().to_string());
@@ -289,7 +299,6 @@ fn the_reports_keep_wires_off_the_bom_and_flag_missing_values() {
     assert_eq!(c["spare_text"], Value::Null, "flagged ?: {c}");
     same_as_built(&mut h);
     // CSV, Excel-safe.
-    let dir = std::env::temp_dir().join(format!("ecad-024-{}", std::process::id()));
     let path = dir.join("bom.csv");
     let r = h.run("bom", json!({"path": path.to_string_lossy()})).unwrap();
     assert_eq!(r["rows"], 2);
@@ -298,7 +307,6 @@ fn the_reports_keep_wires_off_the_bom_and_flag_missing_values() {
     // A Unit column after Qty.
     assert!(text.contains(&format!("'+CP1,1,pcs,'{ta},")), "{text}");
     assert!(text.contains("\r\n"));
-    let _ = std::fs::remove_dir_all(&dir);
     // Nothing recorded by reading.
     let head = h.head();
     // By part, the first column lists the locations the part is in, keyed by what it shows.
@@ -316,7 +324,7 @@ fn generated_pages_follow_the_project_and_print() {
     ecad_engine::export::printbook::install_io();
     let mut h = H::new(0x24_06);
     h.run("projectprops", json!({"title": "Pump panel", "location": "+CP1"})).unwrap();
-    let mut coils = vec![place(&mut h, "coil", (100.0, 150.0))];
+    let mut coils = vec![bought(&mut h, "coil", (100.0, 150.0))];
     let head = h.head();
     let r = h.run("newpage", json!({"generated": "bom-location"})).unwrap();
     assert_eq!(h.head(), head + 1);
@@ -331,7 +339,7 @@ fn generated_pages_follow_the_project_and_print() {
     let first = h.first_page();
     h.activate(first);
     for i in 0..60 {
-        coils.push(place(&mut h, "coil", (20.0 + f64::from(i % 10) * 35.0, 60.0 + f64::from(i / 10) * 30.0)));
+        coils.push(bought(&mut h, "coil", (20.0 + f64::from(i % 10) * 35.0, 60.0 + f64::from(i / 10) * 30.0)));
     }
     // The project's location proposes; the devices store theirs.
     let hexes: Vec<String> = coils.iter().map(|c| c.hex()).collect();
@@ -630,8 +638,8 @@ fn fixture(seed: u64) -> Fx {
     let b = place(&mut h, "terminal_block", (160.0, 220.0));
     h.run("wire", json!({"points": pts(&[(60.0, 220.0), (160.0, 220.0)])})).unwrap();
     h.run("cableslash", json!({"from": [110, 230], "to": [110, 210]})).unwrap();
-    h.run("setprop", json!({"device": a.hex(), "key": "part_number", "value": "UT 2.5"})).unwrap();
-    h.run("setprop", json!({"device": b.hex(), "key": "part_number", "value": "UT 2.5"})).unwrap();
+    h.run("partset", json!({"device": a.hex(), "made_by": {"company": "Maker", "part_number": "UT 2.5"}})).unwrap();
+    h.run("partset", json!({"device": b.hex(), "made_by": {"company": "Maker", "part_number": "UT 2.5"}})).unwrap();
     let p2: PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
     for (x, y) in [(50.0, 80.0), (120.0, 150.0), (300.0, 200.0)] {
         place(&mut h, "coil", (x, y));
@@ -990,7 +998,7 @@ fn moving_pages_and_folders_keeps_the_models_equal_to_a_rebuild() {
 
 fn outline(doc: &Document, item: ItemId) -> (Vec<Pt>, bool) {
     match &doc.items()[&item].kind {
-        ItemKind::Primitive(Primitive::Polyline { vertices, closed }) => (vertices.clone(), *closed),
+        ItemKind::Primitive(Primitive::Polyline { vertices, closed, .. }) => (vertices.clone(), *closed),
         k => panic!("not a polyline: {k:?}"),
     }
 }
@@ -1030,7 +1038,7 @@ fn rotating_mirroring_and_scaling_a_box_with_its_devices_keeps_them_inside() {
         assert!(ecad_electrical::locations::box_values(&doc, bc).is_some(), "{cmd}: the box is still a box");
         let (v, closed) = outline(&doc, item);
         assert!(closed && v.len() >= 4, "{cmd}: still a closed outline: {v:?}");
-        assert_eq!(doc.items()[&item].style.linetype, "DASHED", "{cmd}");
+        assert_eq!(doc.items()[&item].style.linetype, ecad_model::palette::line::DASHDOT, "{cmd}");
         if res.is_ok() {
             for c in [k1, k2] {
                 assert_eq!(context(&doc, c).value, s("+JB1"), "{cmd} {params}: {c:?} still inside");
@@ -1140,18 +1148,17 @@ fn removing_box_vertices_down_to_a_line() {
 /// and parse back to the same cells.
 #[test]
 fn bom_csv_survives_hostile_values_end_to_end() {
+    let tmp = tempfile::Builder::new().prefix("ecad-t024-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let mut h = H::new(0x24_7301);
     keep_models(&mut h);
     let k = place(&mut h, "coil", (100.0, 100.0));
     let nasty = "=HYPERLINK(\"x\",\"y\"), \"quoted\"\nnext";
     h.run("setprop", json!({"device": k.hex(), "key": "description", "value": nasty})).ok();
-    h.run("setprop", json!({"device": k.hex(), "key": "maker", "value": "@evil"})).unwrap();
-    h.run("setprop", json!({"device": k.hex(), "key": "part_number", "value": "-1+2"})).unwrap();
-    let dir = std::env::temp_dir().join(format!("ecad-t024-{}", std::process::id()));
+    h.run("partset", json!({"device": k.hex(), "made_by": {"company": "@evil", "part_number": "-1+2"}})).unwrap();
     let path = dir.join("bom.csv");
     h.run("bom", json!({"path": path.to_string_lossy()})).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
     let rows = parse_csv(text.trim_start_matches('\u{feff}'));
     assert_eq!(rows.len(), 2, "{text:?}");
     for cell in &rows[1] {
@@ -1209,7 +1216,7 @@ fn bom_page_overflow_counts_sheets_and_loses_no_row() {
     h.activate(first);
     // 43 rows + 1 heading = 44: one sheet; one more device: two sheets.
     for i in 0..43 {
-        place(&mut h, "coil", (20.0 + f64::from(i % 10) * 35.0, 60.0 + f64::from(i / 10) * 30.0));
+        bought(&mut h, "coil", (20.0 + f64::from(i % 10) * 35.0, 60.0 + f64::from(i / 10) * 30.0));
     }
     let n = |h: &mut H| {
         let doc = h.doc();
@@ -1217,7 +1224,7 @@ fn bom_page_overflow_counts_sheets_and_loses_no_row() {
         (ecad_electrical::pages::generated::sheets_of(&doc, bom, Some(&o)), ecad_electrical::pages::generated::book_sheets_of(&doc, Some(&o)))
     };
     assert_eq!(n(&mut h), (1, 2));
-    place(&mut h, "coil", (20.0, 250.0));
+    bought(&mut h, "coil", (20.0, 250.0));
     assert_eq!(n(&mut h), (2, 3));
     verify(&mut h, "overflow");
     // A second location adds a heading row.
@@ -1254,7 +1261,8 @@ fn a_continued_bom_sheet_keeps_its_rows_inside_the_drawing_area() {
     // 1 heading + 88 rows: sheet 2 starts inside +CP1.
     for i in 0..88 {
         let at = json!([10.0 + f64::from(i % 12) * 30.0, 40.0 + f64::from(i / 12) * 30.0]);
-        h.s.execute("place", &json!({"symbol": "coil", "at": at})).unwrap();
+        let c = h.s.execute("place", &json!({"symbol": "coil", "at": at})).unwrap();
+        h.s.execute("partset", &json!({"device": c["device"], "made_by": {"part_number": format!("CT-{i}")}})).unwrap();
     }
     let doc = h.doc();
     let o = ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);

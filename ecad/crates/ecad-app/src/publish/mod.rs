@@ -1,4 +1,4 @@
-//! The Publish workspace (pick, order, print settings). Publish has no
+//! Release ▸ Publish (pick, order, print settings). Publish has no
 //! history; released revisions live in Draw's History panel.
 //!
 //! - **Left: output sets.** Today's single print is **Full booklet**; Panel builder pack,
@@ -62,16 +62,11 @@ pub const FORMAT: &str = "publish.format";
 pub const FORMAT_PDF: &str = "publish.format.pdf";
 pub const FORMAT_DXF: &str = "publish.format.dxf";
 /// DXF's folder and version.
-/// The page range that ticks only those pages, and its button.
-pub const RANGE: &str = "publish.range";
-pub const RANGE_TICK: &str = "publish.range.tick";
 pub const DXF_FOLDER: &str = "ecad.exportdxf.folder";
 /// What DXF's folder holds.
 pub const DXF_FOLDER_SPEC: crate::shell::pick::PathSpec = crate::shell::pick::PathSpec::folder(crate::shell::pick::OUTPUTS);
 pub const DXF_VERSION: &str = "publish.dxf.version";
 pub(crate) const LINEWEIGHTS: &str = "publish.lineweights";
-/// The Text weight choice (SemiBold or Regular) of the PDF and DXF output; remembered by the app.
-pub const TEXT_WEIGHT: &str = "publish.text_weight";
 pub(crate) const PREVIEW: &str = "publish.preview";
 /// The output sets; only the first exists today.
 pub(crate) const OUTPUT_SETS: [(&str, &str); 4] = [
@@ -409,11 +404,18 @@ impl App {
             } else {
                 resp.on_hover_text(tr!("publish.output_sets_come_later_each_remembers"));
             }
-            bar::text_at(ui, r.left() + space::M + 2.0, r.top() + 16.0, name, ui_type::BODY_EMPHASIS, c32(if on { s.text } else { s.text_2 }));
+            bar::text_at(
+                ui,
+                r.left() + space::M + 2.0,
+                r.top() + 16.0,
+                crate::text::label(name),
+                ui_type::BODY_EMPHASIS,
+                c32(if on { s.text } else { s.text_2 }),
+            );
             let sub = if on {
                 tr!("publish.included_of_total_pages_pdf", included = included.to_string(), total = total.to_string())
             } else {
-                (*about).to_string()
+                crate::text::label(about).to_string()
             };
             bar::text_at(ui, r.left() + space::M + 2.0, r.top() + 35.0, &sub, ui_type::SMALL, c32(s.text_3));
             y = r.bottom() + space::XS;
@@ -434,8 +436,8 @@ impl App {
                 if open {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let tick = ui.add(ecad_widgets::prim::Button::new(tr!("publish.tick_only_these")).small());
-                        tick.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, RANGE_TICK));
-                        let e = TextEntry::new(&mut self.publish.range, RANGE).placeholder("400-449").width(140.0).show(ui);
+                        tick.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr!("publish.tick_range")));
+                        let e = TextEntry::new(&mut self.publish.range, tr!("publish.page_range")).placeholder("400-449").width(140.0).show(ui);
                         ui.label(egui::RichText::new(tr!("developer.debugger.pages")).color(c32(s.text_2)));
                         if tick.clicked() || (e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
                             range_tick = true;
@@ -829,7 +831,7 @@ impl App {
                             // Sheet text as on screen (semi-bold), or the font's regular face: the output only.
                             let mut i = usize::from(d.regular_text);
                             let r = ecad_widgets::prim::segmented(ui, &mut i, &[tr!("publish.semibold"), tr!("publish.regular")]);
-                            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, TEXT_WEIGHT));
+                            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("publish.text_weight")));
                             d.regular_text = i == 1;
                         });
                         kv(ui, tr!("publish.version"), &mut |ui| {
@@ -867,7 +869,7 @@ impl App {
                                 // Sheet text as on screen (semi-bold), or the font's regular face: the output only.
                                 let mut i = usize::from(d.regular_text);
                                 let r = ecad_widgets::prim::segmented(ui, &mut i, &[tr!("publish.semibold"), tr!("publish.regular")]);
-                                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, TEXT_WEIGHT));
+                                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("publish.text_weight")));
                                 d.regular_text = i == 1;
                             });
                         },

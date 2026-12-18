@@ -47,7 +47,7 @@ fn is_size(s: &str) -> bool {
     WireSize::parse(s).is_some()
 }
 
-static FIELDS: [Field; 15] = [
+static FIELDS: [Field; 17] = [
     Field {
         key: "size",
         label: "Size",
@@ -77,6 +77,8 @@ static FIELDS: [Field; 15] = [
     Field { key: "part_number", label: "Part number", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field { key: "maker", label: "Maker", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field { key: "description", label: "Description", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
+    Field { key: "supplier", label: "Supplier", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
+    Field { key: "article_number", label: "Supplier Part No", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     // The cable's defaults.
     Field {
         key: TYPE_CORES,
@@ -208,7 +210,7 @@ pub fn offer_value(doc: &Document, cab: &ecad_model::Cable) -> Option<(CoreOffer
     if let Some(o) = ty.and_then(|id| type_offer(doc, id)) {
         return Some((o, crate::cables::cores::OfferSource::Cores));
     }
-    crate::cables::cores::cable_offer(&cab.properties)
+    crate::cables::cores::cable_offer(cab)
 }
 
 /// The core offer cable type `id` holds in its `cores` field.
@@ -219,10 +221,12 @@ pub fn type_offer(doc: &Document, id: &StyleRef) -> Option<CoreOffer> {
     }
 }
 
-/// The cross-section of core `core` of cable `cab`: the core's own, else its offer's, else its
-/// cable type's `size`, else its `type` notation's.
+/// The cross-section of core `core` of cable `cab`: its wire's own size (what the wire list shows and a technician
+/// builds from), else the core's own, else its offer's (its own, its cable type's or its type notation's), else its
+/// cable type's `size`.
 pub fn core_size(doc: &Document, cab: &ecad_model::Cable, core: &ecad_model::Core) -> Option<WireSize> {
-    core.size.or_else(|| offer_value(doc, cab).and_then(|(o, _)| o.size())).or_else(|| {
+    let wire = core.wire().and_then(|w| doc.wires().get(&w)).and_then(|w| w.size);
+    wire.or(core.size).or_else(|| offer_value(doc, cab).and_then(|(o, _)| o.size())).or_else(|| {
         cab.cable_type.as_ref().and_then(|id| ecad_model::registry::styles::field_of(doc, &CATALOGUE, id, "size", None)).and_then(|r| match r.value {
             Value::Size(s) => Some(s),
             _ => None,
@@ -310,12 +314,25 @@ pub fn core_colours(doc: &Document, k: CableId) -> Vec<String> {
 /// [`ecad_model::Purpose`]. An in-use core that is not connected at both ends is
 /// an open end (an error).
 pub(crate) const UNUSED_PREFIX: &str = "unused.";
+/// The `setprop` key word ticking core `<label>` as the cable's **Drain**:
+/// `drain.<label>` = `yes`. Like [`UNUSED_PREFIX`], it sets the core's [`ecad_model::Purpose`].
+pub(crate) const DRAIN_PREFIX: &str = "drain.";
 /// The longest core label read in an `unused.` key.
 pub const MAX_LABEL_CHARS: usize = ecad_model::MAX_CORE_LABEL;
 
 /// The `setprop` key ticking core `label` as spare.
 pub fn unused_key(label: &str) -> String {
     format!("{UNUSED_PREFIX}{}", label.trim().chars().take(MAX_LABEL_CHARS).collect::<String>())
+}
+
+/// The `setprop` key ticking core `label` as the cable's drain.
+pub fn drain_key(label: &str) -> String {
+    format!("{DRAIN_PREFIX}{}", label.trim().chars().take(MAX_LABEL_CHARS).collect::<String>())
+}
+
+/// Whether `key` ticks a core's purpose (`unused.<core>` or `drain.<core>`).
+pub(crate) fn is_purpose_key(key: &str) -> bool {
+    key.starts_with(UNUSED_PREFIX) || key.starts_with(DRAIN_PREFIX)
 }
 
 /// Whether core `label` of cable `k` is ticked **Spare**: a stored core of that label is
@@ -338,32 +355,37 @@ pub fn core_labels(doc: &Document, k: CableId) -> Vec<String> {
     out
 }
 
-/// The ops of `setprop unused.<core>` on cable `k`: the core is one
+/// The ops of `setprop unused.<core>` or `drain.<core>` on cable `k`: the core is one
 /// of the cable's ([`core_labels`]), named by 1 to [`MAX_LABEL_CHARS`] characters with no control
 /// characters; the value is `yes` (ticked) or `no` / null (not ticked). Ticking sets the purpose
-/// of the stored core of that label to Spare, storing the core unplaced when no line carries it
-/// yet; unticking sets it back to InUse, and an unplaced core stored only for that goes. Empty
-/// when nothing changes.
+/// of the stored core of that label to Spare (or Drain), storing the core unplaced when no line
+/// carries it yet; unticking sets it back to InUse, and an unplaced core stored only for that goes.
+/// Empty when nothing changes; unticking a core that has the other purpose changes nothing. A drain may name a core
+/// the cable does not have yet: it is stored, unplaced, after the others, so the next wire slashed takes it.
 ///
 /// # Errors
 /// In plain words, bounded: the core is not the cable's, or the value is not yes or no.
-pub(crate) fn unused_ops(doc: &Document, k: CableId, key: &str, value: Option<&str>) -> Result<Vec<ecad_model::Op>, CmdError> {
+pub(crate) fn purpose_ops(doc: &Document, k: CableId, key: &str, value: Option<&str>) -> Result<Vec<ecad_model::Op>, CmdError> {
     use ecad_model::{Core, CoreLabel, CorePosition, Op, Purpose};
-    let label = key.strip_prefix(UNUSED_PREFIX).unwrap_or_default();
+    let (label, ticked, word, prefix) = match key.strip_prefix(DRAIN_PREFIX) {
+        Some(l) => (l, Purpose::Drain, "Drain", DRAIN_PREFIX),
+        None => (key.strip_prefix(UNUSED_PREFIX).unwrap_or_default(), Purpose::Spare, "Spare", UNUSED_PREFIX),
+    };
     let tick = match value.map(str::trim) {
         None | Some("") => false,
-        Some(v) => ecad_model::naming::words::flag(v).ok_or_else(|| CmdError::refused("Spare is yes or no (or null to clear it)."))?,
+        Some(v) => ecad_model::naming::words::flag(v).ok_or_else(|| CmdError::refused(format!("{word} is yes or no (or null to clear it).")))?,
     };
     let Ok(text) = CoreLabel::new(label).map_err(|_| ()).and_then(|t| if t.as_str() == label { Ok(t) } else { Err(()) }) else {
         return Err(CmdError::refused(format!(
-            "Spare names a core of the cable: unused.<core>, the core 1 to {MAX_LABEL_CHARS} characters with no control characters."
+            "{word} names a core of the cable: {prefix}<core>, the core 1 to {MAX_LABEL_CHARS} characters with no control characters."
         )));
     };
     let cab = doc.cables().get(&k).ok_or_else(|| CmdError::refused("No cable with that ID."))?;
     // A core with no label is named by its place (`core_labels`): ticking it labels it so.
     let by_place = label.parse::<usize>().ok().and_then(|n| n.checked_sub(1)).filter(|i| cab.cores.get(*i).is_some_and(|m| m.label.is_none()));
     let stored = cab.cores.iter().position(|m| m.label.as_ref() == Some(&text)).or(by_place.filter(|_| tick));
-    if stored.is_none() && tick {
+    // A drain is beyond the offer (a screened pair cable's drain is not one of its pairs): it may name a new core.
+    if stored.is_none() && tick && ticked != Purpose::Drain {
         let cores = core_labels(doc, k);
         if !cores.iter().any(|c| c == label) {
             let shown: Vec<&str> = cores.iter().take(12).map(String::as_str).collect();
@@ -372,11 +394,13 @@ pub(crate) fn unused_ops(doc: &Document, k: CableId, key: &str, value: Option<&s
             return Err(CmdError::refused(format!("This cable has no core {label}; its cores are {list}.")));
         }
     }
-    let purpose = if tick { Purpose::Spare } else { Purpose::InUse };
+    let purpose = if tick { ticked } else { Purpose::InUse };
     let offered = offer(doc, k).is_some_and(|(o, _, _)| o.iter().any(|x| x.eq_ignore_ascii_case(label)));
     let mut after = cab.clone();
     match stored {
         Some(i) if after.cores.get(i).is_some_and(|m| m.purpose == purpose) => return Ok(Vec::new()),
+        // Unticking one purpose leaves the other as it is.
+        Some(i) if !tick && after.cores.get(i).is_some_and(|m| m.purpose != ticked) => return Ok(Vec::new()),
         // An unplaced core stored only for its tick goes; an offered one stays, in use again.
         Some(i) if !tick && !offered && after.cores.get(i).is_some_and(|m| m.position == CorePosition::Unplaced) => {
             after.cores.remove(i);
@@ -402,9 +426,14 @@ pub struct OpenCore {
 }
 
 impl OpenCore {
-    /// The check's message: `Core 3 is open at an end: connect it, or mark it spare.`
+    /// The check's sentence: `Core 3 is open at an end: connect it, or mark it spare.`
+    pub fn sentence(&self) -> crate::checks::Sentence {
+        crate::checks::Sentence::new("Core {label} is open at an end: connect it, or mark it spare.").with("label", self.label.clone())
+    }
+
+    /// [`OpenCore::sentence`] in English.
     pub fn message(&self) -> String {
-        format!("Core {} is open at an end: connect it, or mark it spare.", self.label)
+        self.sentence().english()
     }
 }
 
@@ -457,9 +486,11 @@ pub fn get<'a>(t: &'a CableType, key: &str) -> Option<Value<'a>> {
         "rated_at" => r.rated_at.map(|v| Value::Number(v.0)),
         CORE_COLOURS => t.core_colours.as_ref().map(Value::CoreColours),
         CORE_SCHEME => t.core_scheme.map(|v| Value::Choice(v.word())),
-        "part_number" => text(t.part_number.as_ref().map(|v| v.as_str())),
-        "maker" => text(t.maker.as_ref().map(|v| v.as_str())),
-        "description" => text(t.description.as_ref().map(|v| v.as_str())),
+        "part_number" => text(t.part.as_ref().and_then(|p| p.part_number())),
+        "maker" => text(t.part.as_ref().and_then(|p| p.maker())),
+        "description" => text(t.part.as_ref().and_then(|p| p.description.as_ref()).map(|v| v.as_str())),
+        "supplier" => text(t.part.as_ref().and_then(|p| p.supplier())),
+        "article_number" => text(t.part.as_ref().and_then(|p| p.order_code())),
         TYPE_CORES => t.cores.as_ref().map(Value::CoreOffer),
         TYPE_SHIELD => t.shield.map(|v| Value::Choice(v.word())),
         TYPE_GLAND => text(t.gland.as_ref().map(|v| v.as_str())),
@@ -480,6 +511,42 @@ fn text_of<const N: usize>(key: &str, v: &str) -> Result<ecad_model::naming::tex
 pub fn set(t: &mut CableType, key: &str, value: Option<&str>) -> Result<(), CmdError> {
     let bad = |what: &str| CmdError::refused(format!("{key} takes {what}, not {:?}.", value.unwrap_or_default()));
     let number = |v: &str| v.trim().parse::<f64>().ok().filter(|x| x.is_finite()).ok_or_else(|| bad("a number"));
+    // The part's fields, one at a time (any may be blank: completeness is a Check).
+    if matches!(key, "part_number" | "maker" | "description" | "supplier" | "article_number") {
+        let v = value.map(str::trim).filter(|v| !v.is_empty());
+        if key == "description" {
+            let description = v.map(|v| text_of(key, v)).transpose()?;
+            let mut part = t.part.take().unwrap_or_default();
+            part.description = description;
+            t.part = (!part.is_blank()).then_some(part);
+            return Ok(());
+        }
+        let v = v.map(|v| text_of::<64>(key, v)).transpose()?;
+        let mut part = t.part.take().unwrap_or_default();
+        let blank = || ecad_model::objects::parts::PartRef { company: None, part_number: None };
+        match key {
+            "maker" | "part_number" => {
+                let mut r = part.made_by.take().unwrap_or_else(blank);
+                if key == "maker" {
+                    r.company = v
+                } else {
+                    r.part_number = v
+                }
+                part.made_by = (!r.is_blank()).then_some(r);
+            }
+            _ => {
+                let mut r = part.bought_from.take().unwrap_or_else(blank);
+                if key == "supplier" {
+                    r.company = v
+                } else {
+                    r.part_number = v
+                }
+                part.bought_from = (!r.is_blank()).then_some(r);
+            }
+        }
+        t.part = (!part.is_blank()).then_some(part);
+        return Ok(());
+    }
     let r = &mut t.rating;
     match (key, value) {
         ("size", None) => t.size = None,
@@ -490,9 +557,6 @@ pub fn set(t: &mut CableType, key: &str, value: Option<&str>) -> Result<(), CmdE
         ("rated_at", None) => r.rated_at = None,
         (CORE_COLOURS, None) => t.core_colours = None,
         (CORE_SCHEME, None) => t.core_scheme = None,
-        ("part_number", None) => t.part_number = None,
-        ("maker", None) => t.maker = None,
-        ("description", None) => t.description = None,
         (TYPE_CORES, None) => t.cores = None,
         (TYPE_SHIELD, None) => t.shield = None,
         (TYPE_GLAND, None) => t.gland = None,
@@ -505,9 +569,6 @@ pub fn set(t: &mut CableType, key: &str, value: Option<&str>) -> Result<(), CmdE
         ("rated_at", Some(v)) => r.rated_at = Some(Celsius(number(v)?)),
         (CORE_COLOURS, Some(v)) => t.core_colours = Some(CoreColours::parse(v).ok_or_else(|| bad("a list of core colours"))?),
         (CORE_SCHEME, Some(v)) => t.core_scheme = Some(Word::parse(v).ok_or_else(|| bad(&<CoreScheme as Word>::WORDS.join(", ")))?),
-        ("part_number", Some(v)) => t.part_number = Some(text_of(key, v)?),
-        ("maker", Some(v)) => t.maker = Some(text_of(key, v)?),
-        ("description", Some(v)) => t.description = Some(text_of(key, v)?),
         (TYPE_CORES, Some(v)) => {
             t.cores = Some(crate::cables::cores::parse_core_offer(v)?);
         }

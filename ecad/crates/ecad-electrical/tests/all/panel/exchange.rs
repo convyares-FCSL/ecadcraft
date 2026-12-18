@@ -28,7 +28,12 @@ const GOLDEN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/all/panel/golde
 fn device(tag: &str, sheet: Datasheet, part: Option<&str>) -> Device {
     Device {
         tag: TagSlot::of_text(Some(tag), TagState::Fixed),
-        part_number: part.map(|p| PartText::new(p).unwrap()),
+        main: part.map(|p| {
+            Box::new(ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef {
+                company: Some(PartText::new("Maker").unwrap()),
+                part_number: Some(PartText::new(p).unwrap()),
+            }))
+        }),
         location: ecad_model::document::book::Place::manual(Some(LOC)),
         datasheet: Box::new(sheet),
         ..Device::default()
@@ -43,9 +48,12 @@ fn project() -> Document {
     doc.edit_parts(|p| {
         p.project.locations = vec![Location::new(LOC, ListCode::new("+CP1").unwrap())];
         p.enclosures.insert(ENC, Enclosure::new(LOC, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)));
-        p.pages.insert(PAGE, Page { kind: PageKind::PanelLayout { enclosure: ENC, scale: Scale::S4 }, ..Page::titled("Panel").unwrap() });
+        p.pages.insert(
+            PAGE,
+            Page { kind: PageKind::PanelLayout { enclosure: ENC, scale: Scale::S4, view: Default::default() }, ..Page::titled("Panel").unwrap() },
+        );
         p.page_order.push(PAGE);
-        let item = |kind| PanelItem { enclosure: ENC, face: Face::Plate, kind };
+        let item = |kind| PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None };
         p.panel_items.insert(
             RAIL,
             item(PanelItemKind::Rail {
@@ -81,6 +89,7 @@ fn project() -> Document {
         p.devices.insert(FAN, device("-E01", Datasheet { mounting: Some(Mounting::Elsewhere), ..Datasheet::default() }, None));
         let footprint = |d, face, at, rail| Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Device(d),
             page: PAGE,
             form: Form::Footprint(PanelPlacement { face, at, turn: QuarterTurn::R0, rail }),

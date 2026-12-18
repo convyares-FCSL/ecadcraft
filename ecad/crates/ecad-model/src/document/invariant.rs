@@ -27,7 +27,7 @@
 //! | I11 | A representation's page exists | representation → page | touched representations; representations on a touched page |
 //! | I12 | A representation's items exist and lie on its page | representation → items | touched representations; representations listing a touched item |
 //! | I13 | An item is listed once, by at most one representation | representation ↔ representation, through an item | touched representations (all listings of each of their items are counted); representations listing a touched item |
-//! | I14 | A symbol representation holds exactly one symbol instance and depicts a device; without connection points it shows that device's own definition (with them, any embedded definition) | representation → item, representation → device → definition | touched representations; representations listing a touched item; representations of a touched device |
+//! | I14 | A symbol representation holds exactly one symbol instance and depicts a device, a continuation or (role `cable-mark`) a cable, a cable mark showing an embedded definition with no connection points; without connection points it shows that device's own definition (with them, any embedded definition); only a device's symbol has a description | representation → item, representation → device → definition | touched representations; representations listing a touched item; representations of a touched device |
 //! | I15 | A drawn representation holds no symbol instance | representation → items | touched representations; representations listing a touched item |
 //! | I16 | Connection points belong to a device representation, name that device's connection points and are finite | representation → connection points → device | touched representations; representations placing a touched connection point; representations of a touched device |
 //! | I17 | Wire ends attach to existing connection points | conductor → connection point | touched conductors; conductors attached to a touched connection point |
@@ -228,6 +228,8 @@ impl Touched {
                 self.folders.insert(*id);
             }
             Effect::Style { .. } | Effect::Standard { .. } => self.styles = true,
+            // A rule is read by checks and reports only; no stored object refers to it.
+            Effect::FieldRule { .. } => {}
             Effect::Project { .. } => {
                 self.project = true;
                 // An enclosure's location entry may be gone (I27).
@@ -346,8 +348,14 @@ impl Document {
             if !self.enclosures.contains_key(&e) {
                 return bad(format!("panel layout page {id} shows a missing enclosure {e}"));
             }
-            if !shown.insert(e) {
-                return bad(format!("enclosure {e} has more than one panel layout page"));
+            let crate::PageKind::PanelLayout { view, .. } = p.kind else { continue };
+            if let Some(why) = view.problem() {
+                return bad(format!("panel layout page {id}: {why}"));
+            }
+            // One overview per enclosure (it holds the footprints); detail views as many as wanted. A rail
+            // or rails crop naming a rail that is gone is no breach: the view shows the face whole.
+            if view.is_overview() && !shown.insert(e) {
+                return bad(format!("enclosure {e} has more than one panel layout overview page"));
             }
         }
         for (id, it) in &self.panel_items {
@@ -433,6 +441,9 @@ impl Document {
             return bad(p);
         }
         if let Some(p) = self.settings.power.problem() {
+            return bad(p);
+        }
+        if let Some(p) = self.settings.strips.problem() {
             return bad(p);
         }
         for (id, d) in self.devices.iter().filter(|(_, d)| !d.user.is_empty()) {
@@ -711,6 +722,7 @@ impl Document {
         }
         match &item.kind {
             ItemKind::Primitive(p) if !p.is_finite() => bad(format!("item {id} has non-finite geometry")),
+            ItemKind::Primitive(p) if !p.bulges_fit() => bad(format!("item {id} has a bulge on a segment its polyline does not have")),
             ItemKind::Symbol(s) if !self.definitions.contains_key(&s.definition) => bad(format!("item {id} places a missing definition")),
             ItemKind::Symbol(s) if !s.placement.is_valid() => bad(format!("item {id} has an invalid placement")),
             _ => Ok(()),
@@ -767,6 +779,34 @@ impl Document {
         }
         if let Some(p) = c.device_type.problem() {
             return bad(format!("device {id}: {p}"));
+        }
+        // A sub-part is named by its parent: no tag of its own, never its own parent.
+        if let Some(p) = &c.part_of {
+            if !c.tag.is_none() {
+                return bad(format!("device {id} is a sub-part and has a tag of its own"));
+            }
+            if p.device == id {
+                return bad(format!("device {id} is a sub-part of itself"));
+            }
+            if let Some(why) = p.problem() {
+                return bad(format!("device {id}: {why}"));
+            }
+        }
+        // A symbol link joins 2 or more of the device's own symbols; a symbol is in one group at most.
+        let mut linked = std::collections::BTreeSet::new();
+        for l in &c.symbol_links {
+            if let Some(why) = l.problem() {
+                return bad(format!("device {id}: {why}"));
+            }
+            for r in &l.symbols {
+                let own = self.representations.get(r).is_some_and(|x| x.subject == crate::Subject::Device(id) && x.form == crate::Form::Symbol);
+                if !own {
+                    return bad(format!("device {id} links {r}, which is not one of its symbols"));
+                }
+                if !linked.insert(*r) {
+                    return bad(format!("device {id} links symbol {r} in two groups"));
+                }
+            }
         }
         // A protective device's ratings (a fuse bank's per output) and a
         // strip's fuse position ratings are fields.
@@ -849,7 +889,16 @@ impl Document {
                     }
                     // A continuation's arrow: an aid has no definition of its own.
                     Subject::Aid(a) if matches!(self.aids.get(&a), Some(crate::objects::aid::Aid::Continuation { .. })) => {}
-                    _ => return bad(format!("symbol representation {id} must depict a device or a continuation")),
+                    // A cable mark (a twist, a screen): an embedded definition with no connection points, so it never
+                    // touches a net.
+                    Subject::Cable(_) if r.role == crate::Role::CableMark => match self.definitions.get(&inst.definition) {
+                        None => return bad(format!("cable mark {id} shows a definition the project does not embed")),
+                        Some(d) if !d.connection_points.is_empty() => {
+                            return bad(format!("cable mark {id} shows a definition with connection points"));
+                        }
+                        Some(_) => {}
+                    },
+                    _ => return bad(format!("symbol representation {id} must depict a device, a continuation or a cable mark")),
                 }
             }
             Form::Drawn => {
@@ -858,6 +907,13 @@ impl Document {
                 }
             }
             Form::Footprint(at) => self.check_footprint(id, r, &at)?,
+        }
+        // A description says what a drawn device symbol is for (a contact: what it switches).
+        if r.description.is_some() && !(r.form == Form::Symbol && matches!(r.subject, Subject::Device(_))) {
+            return bad(format!("representation {id} has a description but is not a device's symbol"));
+        }
+        if r.role == crate::Role::CableMark && !(r.form == Form::Symbol && matches!(r.subject, Subject::Cable(_))) {
+            return bad(format!("representation {id} has the cable-mark role but is not a symbol of a cable"));
         }
         if r.role == crate::Role::Footprint && !matches!(r.form, Form::Footprint(_)) {
             return bad(format!("representation {id} has the footprint role but is not a footprint"));

@@ -160,9 +160,22 @@ pub fn tag_of(doc: &Document, c: DeviceId) -> Option<&str> {
     doc.devices().get(&c)?.tag()
 }
 
-/// A component's tag as drawn (a provisional one with its `?`).
+/// A component's tag as drawn: a provisional one with its `?`; a sub-part as its parent's tag, the
+/// sub-part separator and its own name (`-B07 X01`; `?` for a parent that is gone); a card the
+/// project names by its slot as its rack's tag and slot name ([`crate::plc::slot_tag`]). The one
+/// place a device's printed name is made: drawings, hover, reports and answers read it.
 pub fn tag_shown_of(doc: &Document, c: DeviceId) -> Option<String> {
-    doc.devices().get(&c)?.tag_shown()
+    let d = doc.devices().get(&c)?;
+    if let Some(p) = &d.part_of {
+        let parent = doc.devices().get(&p.device).and_then(ecad_model::Device::tag_shown).unwrap_or_else(|| "?".into());
+        return Some(format!("{parent}{}{}", crate::defaults::print::sub_separator(doc), p.name));
+    }
+    if matches!(d.device_type, ecad_model::DeviceType::PlcModule(_))
+        && let Some(t) = crate::plc::slot_tag(doc, c)
+    {
+        return Some(t);
+    }
+    d.tag_shown()
 }
 
 /// A component's tag as drawn, or `(no tag)`.
@@ -184,14 +197,21 @@ pub fn rep_definition<'a>(doc: &'a Document, r: &Representation) -> Option<(&'a 
     Some((doc.definitions().get(&inst.definition)?, inst.placement))
 }
 
-/// A device's description: its `description`, else its first symbol's name, else `no description`.
+/// A device's description: its `description`, else its symbol's name ([`symbol_name`]), else `no description`.
 pub fn description(doc: &Document, c: DeviceId) -> String {
     if let Some(d) = doc.devices().get(&c).and_then(|x| x.description.as_ref()) {
         return d.to_string();
     }
-    doc.representations_of(Subject::Device(c))
-        .find_map(|(_, r)| rep_definition(doc, r).map(|(d, _)| d.name.to_string()))
-        .unwrap_or_else(|| "no description".into())
+    symbol_name(doc, c).unwrap_or_else(|| "no description".into())
+}
+
+/// The name of `c`'s own symbol (the definition it was made from; a built-in symbol by its catalogue name), else of
+/// the first symbol it is drawn with: what a device with no description is shown as, worked out when shown and
+/// never stored.
+pub fn symbol_name(doc: &Document, c: DeviceId) -> Option<String> {
+    let named = |d: &Definition| symbols::catalogue::of_definition(d).map_or_else(|| d.name.to_string(), |s| s.name.to_string());
+    let own = doc.devices().get(&c).and_then(|x| x.definition).and_then(|d| doc.definitions().get(&d));
+    own.map(named).or_else(|| doc.representations_of(Subject::Device(c)).find_map(|(_, r)| rep_definition(doc, r).map(|(d, _)| named(d))))
 }
 
 /// 1-based page numbers a device is drawn on, in page order, each once.
@@ -271,6 +291,14 @@ pub fn cable_prefix(doc: &Document) -> String {
     doc.settings().cable_prefix.as_ref().map_or_else(|| "W".to_string(), |p| p.to_string())
 }
 
+/// The built-in prefix of busbar tags.
+pub const BUSBAR_PREFIX: &str = "WB";
+
+/// The prefix of new busbar tags: the project's `busbar_prefix`, else [`BUSBAR_PREFIX`].
+pub fn busbar_prefix(doc: &Document) -> String {
+    doc.settings().busbar_prefix.as_ref().map_or_else(|| BUSBAR_PREFIX.to_string(), |p| p.to_string())
+}
+
 /// The tag a new cable gets: `typed` as stored (normalised; `-W?` is the next
 /// provisional), else the next automatic one (`-W01`, or `-W?1` with provisional tags on).
 ///
@@ -315,25 +343,57 @@ pub(super) fn noun(s: &Starter) -> &'static str {
     }
 }
 
-/// The noun of head representation `h`, for "already has a …" and "has two …s".
-pub(crate) fn head_noun(doc: &Document, h: RepresentationId) -> &'static str {
-    doc.representations().get(&h).and_then(|r| rep_starter(doc, r)).map_or("head symbol", noun)
+/// The plural of [`noun`].
+pub(super) fn noun_plural(s: &Starter) -> &'static str {
+    match s.key {
+        K::Coil => "coils",
+        K::Mcb1 | K::Mcb2 => "MCBs",
+        K::Fuse => "fuses",
+        K::Psu => "power supplies",
+        K::Lamp => "lamps",
+        K::Motor3 | K::Motor1 => "motors",
+        K::Trafo => "transformers",
+        _ => "head symbols",
+    }
 }
 
-/// A device named by `t`: a hex ID (32 digits) of a device, else a tag.
+/// The plural noun of head representation `h`, for "has two …".
+pub(crate) fn head_nouns(doc: &Document, h: RepresentationId) -> &'static str {
+    doc.representations().get(&h).and_then(|r| rep_starter(doc, r)).map_or("head symbols", noun_plural)
+}
+
+/// The device printed as `t` where that is not its own tag ([`tag_shown_of`]): a sub-part (`-B07 X01`) or a
+/// card named by its slot (`-N01 Slot03`), case and a leading `-` ignored. A scan of those devices: for
+/// commands only.
+pub fn printed_named(doc: &Document, t: &str) -> Option<DeviceId> {
+    let bare = |s: &str| s.trim().trim_start_matches('-').to_lowercase();
+    let want = bare(t);
+    doc.devices()
+        .iter()
+        .filter(|(_, d)| d.part_of.is_some() || matches!(d.device_type, DeviceType::PlcModule(_)))
+        .map(|(id, _)| *id)
+        .find(|id| tag_shown_of(doc, *id).is_some_and(|s| bare(&s) == want))
+}
+
+/// A device named by `t`: a hex ID (32 digits) of a device, else any name the app prints for it
+/// ([`tag_shown_of`]): its own tag (a provisional `-K?3` included), a sub-part's `-B07 X01`, a slot card's
+/// `-N01 Slot03`. The one reader of a device typed into a command.
 ///
 /// # Errors
 /// No device of that name ("No device -A9."), or two devices with that tag ("Two devices are tagged
 /// -A9: name one by its ID.").
-pub(crate) fn device_named(doc: &Document, t: &str) -> Result<DeviceId, CmdError> {
+pub fn device_named(doc: &Document, t: &str) -> Result<DeviceId, CmdError> {
     let t = t.trim();
     if let Some(c) = DeviceId::parse(t).filter(|c| t.len() == 32 && doc.devices().contains_key(c)) {
         return Ok(c);
     }
-    let tag = ecad_model::naming::tag::normalise(t, crate::defaults::print::tag_style(doc)).unwrap_or_else(|_| t.to_string());
-    match doc.components_tagged(&tag).as_slice() {
-        [] => Err(CmdError::refused(format!("No device {tag}."))),
-        [one] => Ok(*one),
-        _ => Err(CmdError::refused(format!("Two devices are tagged {tag}: name one by its ID."))),
+    let style = crate::defaults::print::tag_style(doc);
+    if let Ok(tag::Entry::Tag(given)) = tag::enter(t, style) {
+        match doc.components_with(&given.key()).as_slice() {
+            [] => {}
+            [one] => return Ok(*one),
+            _ => return Err(CmdError::refused(format!("Two devices are tagged {}: name one by its ID.", given.shown()))),
+        }
     }
+    printed_named(doc, t).ok_or_else(|| CmdError::refused(format!("No device {}.", tag::normalise(t, style).unwrap_or_else(|_| t.to_string()))))
 }

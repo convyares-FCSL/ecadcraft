@@ -153,7 +153,20 @@ impl FrameInput {
             next_page,
             next: next_page.map_or_else(|| "-".to_string(), |n| book.number(doc, n)),
             total: book.order.len().to_string(),
-            revisions: issued.iter().take(rows).map(|r| rev_columns.iter().map(|c| r.get(&c.field).to_string()).collect()).collect(),
+            // Dates as the project prints them (`print.date_format`).
+            revisions: issued
+                .iter()
+                .take(rows)
+                .map(|r| {
+                    rev_columns
+                        .iter()
+                        .map(|c| match c.field.as_str() {
+                            "date" | "checked_date" | "approved_date" => crate::defaults::print::date_text(doc, r.get(&c.field)),
+                            _ => r.get(&c.field).to_string(),
+                        })
+                        .collect()
+                })
+                .collect(),
             rev_columns,
             pending: false,
             text,
@@ -213,6 +226,7 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
         // Switching one standard for another may change its frame records and
         // its `print.frame.style`.
         Effect::Standard { before, after } => before != after,
+        Effect::FieldRule { .. } => false,
         // An issue (the Rev box and the table), the project's info, the project's
         // default, or a code the block shows renamed
         Effect::Project { before, after } if crate::releases::revisions::issue_changed(before, after) || before.info != after.info => true,

@@ -7,22 +7,22 @@ use crate::common::H;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::reports::{BomRow, Group};
 use ecad_model::geometry::units::Mm;
-use ecad_model::objects::panel::{
-    Axis, CutOutShape, Enclosure, Face, FacePt, PanelItem, PanelItemKind, PartFields, RailProfile, Size2, Size3, TrunkingStyle,
-};
+use ecad_model::objects::panel::{Axis, CutOutShape, Enclosure, Face, FacePt, PanelItem, PanelItemKind, RailProfile, Size2, Size3, TrunkingStyle};
+use ecad_model::objects::parts::{PartLine, PartRef};
 use ecad_model::{EnclosureId, LocationId, Op, PanelItemId};
 use serde_json::json;
 
 const ENC: EnclosureId = EnclosureId(0x5e_01);
 
-fn part(pn: &str) -> PartFields {
-    PartFields { part_number: Some(pn.parse().unwrap()), manufacturer: Some("Generic".parse().unwrap()), article_number: None }
+fn part(pn: &str) -> PartLine {
+    PartLine::one(PartRef { company: Some("Generic".parse().unwrap()), part_number: Some(pn.parse().unwrap()) })
 }
 
 fn rail(length: f64, pn: Option<&str>) -> PanelItem {
     PanelItem {
         enclosure: ENC,
         face: Face::Plate,
+        note: None,
         kind: PanelItemKind::Rail {
             from: FacePt::new(20.0, 600.0),
             length: Mm(length),
@@ -37,6 +37,7 @@ fn trunking(length: f64) -> PanelItem {
     PanelItem {
         enclosure: ENC,
         face: Face::Plate,
+        note: None,
         kind: PanelItemKind::Trunking {
             from: FacePt::new(20.0, 100.0),
             length: Mm(length),
@@ -45,13 +46,14 @@ fn trunking(length: f64) -> PanelItem {
             depth: Mm(80.0),
             style: TrunkingStyle::Slotted,
             fill_limit: None,
-            part: PartFields::default(),
+            // A maker and no part number: bought, added up by what it is.
+            part: PartLine::one(PartRef { company: Some("Generic".parse().unwrap()), part_number: None }),
         },
     }
 }
 
 /// +CP1 with an enclosure (part ENC-1), two rails of part RAIL-35 (500 and 412.5 mm), two 60 × 80 trunking runs
-/// with no part number (640 and 100 mm) and a cut-out.
+/// with a maker and no part number (640 and 100 mm) and a cut-out.
 fn fixture(seed: u64) -> H {
     let mut h = H::new(seed);
     h.run("projectprops", json!({"location": "+CP1"})).unwrap();
@@ -60,7 +62,8 @@ fn fixture(seed: u64) -> H {
     let cut = PanelItem {
         enclosure: ENC,
         face: Face::Door,
-        kind: PanelItemKind::CutOut { at: FacePt::new(100.0, 100.0), shape: CutOutShape::Round { diameter: Mm(22.5) }, note: None },
+        note: None,
+        kind: PanelItemKind::CutOut { at: FacePt::new(100.0, 100.0), shape: CutOutShape::Round { diameter: Mm(22.5) } },
     };
     let ops = vec![
         Op::CreateEnclosure { id: ENC, enclosure },
@@ -99,8 +102,8 @@ fn kinds(h: &mut H, kind: &str) -> Vec<String> {
     rows.into_iter().filter(|r| r["kind"] == kind).map(|r| r.to_string()).collect()
 }
 
-/// The enclosure is one piece by its part; runs of one part add up in metres (case aside); runs with no part
-/// number add up by what they are; a cut-out is not on the BOM.
+/// The enclosure is one piece by its part; runs of one part add up in metres (case aside); runs with a maker and no
+/// part number add up by what they are; a cut-out is not on the BOM.
 #[test]
 fn drawn_runs_and_the_enclosure_are_bom_rows() {
     let mut h = fixture(0x5e_01);

@@ -21,8 +21,8 @@ These names hold in code as well as on screen.
 **In code and files** the connection point is `ConnectionPoint` / `ConnectionPointId`, its ops
 `AddConnectionPoint` and `RemoveConnectionPoint`, its file chunk `connection_point`, the command
 `addconnectionpoint`, and JSON parameters and answers say `connection_point(s)`. A terminal strip is a device
-whose type is `DeviceType::TerminalStrip`; its blocks are its positions, and its jumper bars are the keys
-`jumper_bar.<n>` and the parameter `jumper_bar`. Cross-references are `references` (commands `references`,
+whose type is `DeviceType::TerminalStrip`; its blocks are its positions, and its jumper bars are `TerminalStrip.jumper_bars`
+and the parameter `jumper_bar`. Cross-references are `references` (commands `references`,
 `cablereferences`). A device is `Device` / `DeviceId`, with the ops `CreateDevice`, `DeleteDevice`,
 `SetDeviceDefinition` and `ModifyDevice`; what it is lives in its `DeviceType`. A conductor is a `Wire` /
 `WireId` in code, its ops `CreateWire`, `DeleteWire` and `ModifyWire`, its file chunk `wire`; JSON parameters and
@@ -45,6 +45,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **fuse terminal block** | A fuse in a DIN-rail terminal housing, placed as a protection device of its own (protection type `FuseTerminalBlock`): `-F02`. A terminal strip can also hold fuse positions (terminal block type fuse), each with its own rating. |
 | **connector half** | The plug or the socket side of a connector, drawn as a body with one connection point per pin. Mated pins of the two halves are one net: `-X03:1`. |
 | **bulkhead** | A connector through a panel wall; each pin is one connection point that wires reach from both sides: `-X04:1`. |
+| **sub-part** | A device that belongs to another device and is named by it, with no tag of its own: a sensor's connector `X01` prints as `-B07 X01`. In code `PartOf` on the device. |
 | **card body** | The outline of a PLC card or CPU, with its supply points; its channels join it as PLC input and output symbols: `-A01:L+`. |
 
 ## Connections
@@ -167,7 +168,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **marker** | The label clipped onto one terminal block, bought as cards of several. |
 | **strip label** | The marker that carries the strip's tag, usually on an end stop. |
 | **gap** | Where a plate or stop sits: start, after a position, or end. |
-| **jumper bar** | A plug-in or screw bridge between terminal blocks of one strip: a part, not a wire. ECAD stores it on the strip as positions joined into one net (`1-4`, `7, 9, 11`, key `jumper_bar.<n>`) and draws it as a dashed line through the blocks on every page. |
+| **jumper bar** | A plug-in or screw bridge between terminal blocks of one strip: a part, not a wire. ECAD stores it on the strip as positions joined into one net (`1-4`, `7, 9, 11`, `TerminalStrip.jumper_bars`) and draws it as a dashed line through the blocks on every page. |
 | **bar** | One jumper bar as bought (10-way unless the strip or project says otherwise); a jumper bar needs span ÷ bar size, rounded up. |
 
 ## Multi-level terminal blocks
@@ -178,7 +179,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **level** | One deck of a position, with its clamps (two connection points; a fuse or disconnect level does not join them). Numbered 1… from the top deck. A level drawn with one clamp is a Checks error. |
 | **terminal block type** | What a position is: feed-through, PE, two-level, two-level bridged, three-level, L/N/PE, sensor, disconnect, fuse. |
 | **level name** | A level's short name in its label: `L`, `N`, `PE`; `S`, `+`, `-`; `1`, `2`, `3`. A default a project or strip can change. |
-| **terminal label** | What the page and the plan show for one level: the position, the separator and the level name (`1.L`), or the level's own label (key `block_label.<p>.<n>`). |
+| **terminal label** | What the page and the plan show for one level: the position, the separator and the level name (`1.L`), or the level's own label (`TerminalStrip.level_labels`). |
 | **internal bridge** | Levels of one position joined inside the block by its type (a bridged two-level terminal block). |
 | **free level** | A level of a drawn position that no symbol draws yet. |
 
@@ -190,7 +191,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **slot** | One physical device of a node, at a numbered place: slot 0 is the CPU or bus coupler, slots 1 and up are the modules (a 16-way digital output, a 4-way 4 to 20 mA analogue input, a power or communication module). A slot has a part number and symbols like any device. Its type comes from its card body. |
 | **slot type** | DI, DQ, AI, AO, RTD, IOL, PS, PM, CM. |
 | **channel** | One function of a slot, usually one to four connections: one analogue input, a two-wire digital output, a nine-pin serial port. It has one or more **channel points**, one per **role**. |
-| **role** | What a channel point is: `in`, `out`, `+`, `-`, `I+`, `S+`, `S-`, `I-`, `L+`, `C/Q`, `L-`. |
+| **role** | What a channel point is: `in`, `out`, `+`, `-`, `U+`, `U-`, `Uv`, `I+`, `S+`, `S-`, `I-`, `L+`, `C/Q`, `L-`. |
 | **pin** | The label printed at a channel point and typed after the tag (`-A02:4`): the point's connection point label. |
 | **channel number** | The channel's index shown from the slot's first number (0 or 1): `channel 3`. |
 | **address** | What the PLC program calls the channel: automatic by slot and channel (`I2.3`, `%IX2.3`, `I:3/03`), or typed. |

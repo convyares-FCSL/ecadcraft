@@ -259,7 +259,9 @@ pub fn problems(c: &Content, rules: &Rules<'_>) -> Vec<Problem> {
             }
         }
     }
-    let part = c.defaults.join == Some(ecad_model::Join::Part);
+    // A contact table's base symbol (`contact_no`…) is no device's: it needs no prefix.
+    let table = c.key().is_some_and(symbols::table_rows::is_table_key);
+    let part = table || c.defaults.join == Some(ecad_model::Join::Part);
     match c.defaults.prefix.as_ref().map(|p| p.as_str()) {
         Some(px) if crate::devices::valid_prefix(px).is_none() => {
             push(ProblemItem::Prefix, format!("{px} is not a tag prefix (letters only, for example B)."))
@@ -287,7 +289,8 @@ pub fn problems(c: &Content, rules: &Rules<'_>) -> Vec<Problem> {
     if aliases.len() > 8 || aliases.iter().map(|a| a.as_str().chars().count()).sum::<usize>() > 200 {
         push(ProblemItem::Other, "At most 8 aliases.".to_string());
     }
-    if c.points.is_empty() {
+    // A table's base symbol connects nothing.
+    if c.points.is_empty() && !table {
         push(ProblemItem::Point, "A symbol needs at least one connection point.".to_string());
     }
     if !part && !c.slots.iter().any(|s| s.text == ecad_model::SlotText::Tag) {
@@ -376,6 +379,10 @@ fn refuse_problems(c: &Content, rules: &Rules<'_>) -> Result<(), CmdError> {
 /// Its content hash could not be computed (not for checked content).
 pub(crate) fn version_definition(c: &Content, lineage: DefinitionId, seq: u64, derived_from: Option<Origin>) -> Result<Definition, CmdError> {
     let mut d = c.definition()?;
+    if seq == 1 && d.defaults.family.is_none() {
+        // A copy of a built-in takes its starter's type when it is made.
+        d.defaults.family = derived_from.as_ref().and_then(crate::symbols::project::starter_of_origin).map(|s| s.family);
+    }
     d.derived_from = derived_from;
     d.part_role = crate::symbols::project::project_part_role(&d);
     let content_hash = ecad_file::definition_hash(&d).map_err(|e| CmdError::refused(format!("The symbol could not be prepared ({e}).")))?;
@@ -552,7 +559,7 @@ pub fn impact(doc: &Document, defs: &[DefinitionId], new: &Definition) -> Vec<Ro
 
 /// The ops moving the copies of `rows` to definition `new_id` (`new`). The
 /// component's own definition follows when it was the copy's old version.
-fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], new_id: DefinitionId, new: &Definition) -> Result<Vec<Op>, CmdError> {
+pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], new_id: DefinitionId, new: &Definition) -> Result<Vec<Op>, CmdError> {
     const GONE: &str = "A copy is gone.";
     let mut ops = Vec::new();
     let mut set_def: BTreeSet<DeviceId> = BTreeSet::new();
@@ -972,7 +979,7 @@ pub fn shifted(p: &Primitive, o: Pt) -> Primitive {
     let m = |q: Pt| Pt::new(q.x - o.x, q.y - o.y);
     match p.clone() {
         Primitive::Line { a, b } => Primitive::Line { a: m(a), b: m(b) },
-        Primitive::Polyline { vertices, closed } => Primitive::Polyline { vertices: vertices.into_iter().map(m).collect(), closed },
+        Primitive::Polyline { vertices, closed, bulges } => Primitive::Polyline { vertices: vertices.into_iter().map(m).collect(), closed, bulges },
         Primitive::Arc { center, radius, start, end } => Primitive::Arc { center: m(center), radius, start, end },
         Primitive::Circle { center, radius } => Primitive::Circle { center: m(center), radius },
         Primitive::Text { at, height, rotation, value, halign, valign } => Primitive::Text { at: m(at), height, rotation, value, halign, valign },
@@ -1163,6 +1170,7 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
         id: new_rep,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Device(c),
             page: rep.page,
             form: Form::Symbol,
@@ -1190,6 +1198,11 @@ pub struct PlacedProject {
     pub component: DeviceId,
     pub representation: RepresentationId,
     pub tag: String,
+    /// Joined as an additional main symbol: the labels of the device's points it shows again.
+    pub additional: Option<Vec<String>>,
+    /// The symbol's connection points (definition key, label, point), in definition order, as a built-in
+    /// symbol's placement gives them.
+    pub connection_points: Vec<(PointKey, String, ConnectionPointId)>,
 }
 
 /// Plan placing version `def_id` (`def`) at `pl` on `page`: a new device (`join: device`), or a
@@ -1216,11 +1229,24 @@ pub fn plan_place(
                 return Err(CmdError::NotFound(Noun::Device));
             }
             // Unlabelled points count by their key.
-            let have: BTreeSet<String> = doc.connection_points_of(c).map(|(t, _)| crate::devices::merge::label_of(doc, t)).collect();
+            let have: BTreeMap<String, ConnectionPointId> =
+                doc.connection_points_of(c).map(|(t, _)| (crate::devices::merge::label_of(doc, t), t)).collect();
+            // A main symbol joining a device that has its main symbol is an additional one: a label the
+            // device has is that same point, shown again.
+            let additional = (def.part_role == ecad_model::PartRole::Head || symbols::project::join_of(def) == Join::Device)
+                && crate::symbols::reps::main_symbol(doc, c).is_some();
             let mut cps = BTreeMap::new();
+            let mut shared = Vec::new();
+            let mut placed = Vec::new();
             for td in &def.connection_points {
                 let label = td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string);
-                if have.contains(&label) {
+                if let (true, Some(t)) = (additional, have.get(&label)) {
+                    cps.insert(*t, td.at);
+                    placed.push((td.key.clone(), label.clone(), *t));
+                    shared.push(label);
+                    continue;
+                }
+                if have.contains_key(&label) {
                     return Err(CmdError::refused(format!("{} already has a connection point {label}.", crate::devices::tags::tag_words(doc, c))));
                 }
                 let t: ConnectionPointId = ids.fresh();
@@ -1237,30 +1263,40 @@ pub fn plan_place(
                     },
                 });
                 cps.insert(t, td.at);
+                placed.push((td.key.clone(), label, t));
             }
             ops.push(Op::AddItem { id: item, item: instance });
             ops.push(Op::LinkRepresentation {
                 id: representation,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Device(c),
                     page,
                     form: Form::Symbol,
-                    role: ecad_model::Role::Part(def.part_role),
+                    role: ecad_model::Role::Part(if additional { ecad_model::PartRole::Additional } else { def.part_role }),
                     items: vec![item],
                     connection_points: cps.clone(),
                 },
             });
             // Free line ends lying on its new points land on them.
             ops.extend(crate::wires::placing::land_free_ends(doc, page, &pl, cps.iter().map(|(t, at)| (*at, *t))).0);
-            Ok(PlacedProject { ops, component: c, representation, tag: crate::devices::tags::tag_words(doc, c) })
+            Ok(PlacedProject {
+                ops,
+                component: c,
+                representation,
+                tag: crate::devices::tags::tag_words(doc, c),
+                additional: additional.then_some(shared),
+                connection_points: placed,
+            })
         }
         (Join::Device, None) => {
             let prefix = field_value(doc, &key, def, Field::Prefix).unwrap_or_else(|| "X".into());
             let given = tag_high.given(ledger, tag, &prefix)?;
             let tag = given.shown();
             let c: DeviceId = ids.fresh();
-            let description = field_value(doc, &key, def, Field::Description).unwrap_or_else(|| def.name.to_string());
+            // A project's typed description for the symbol, if any; its name is no description.
+            let description = field_value(doc, &key, def, Field::Description);
             // The default rating is read by the group's reader; text it cannot
             // read (ambiguous since it was saved) is kept as the note, never guessed.
             let rating = field_value(doc, &key, def, Field::Rating);
@@ -1270,7 +1306,7 @@ pub fn plan_place(
                 id: c,
                 device: crate::devices::with_given(
                     Device {
-                        description: crate::devices::description_of(&description),
+                        description: description.as_deref().and_then(crate::devices::description_of),
                         rating_note,
                         definition: Some(def_id),
                         device_type: device_type.clone(),
@@ -1280,6 +1316,7 @@ pub fn plan_place(
                 )?,
             });
             let mut points = Vec::new();
+            let mut placed = Vec::new();
             for td in &def.connection_points {
                 let t: ConnectionPointId = ids.fresh();
                 ops.push(Op::AddConnectionPoint {
@@ -1297,12 +1334,14 @@ pub fn plan_place(
                     },
                 });
                 points.push((td.at, t));
+                placed.push((td.key.clone(), td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string), t));
             }
             ops.push(Op::AddItem { id: item, item: instance });
             ops.push(Op::LinkRepresentation {
                 id: representation,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Device(c),
                     page,
                     form: Form::Symbol,
@@ -1313,7 +1352,7 @@ pub fn plan_place(
             });
             // Free line ends lying on its new points land on them.
             ops.extend(crate::wires::placing::land_free_ends(doc, page, &pl, points).0);
-            Ok(PlacedProject { ops, component: c, representation, tag })
+            Ok(PlacedProject { ops, component: c, representation, tag, additional: None, connection_points: placed })
         }
     }
 }

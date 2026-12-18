@@ -101,12 +101,44 @@ fn bug_2_place_names_a_new_project_symbol_device_by_its_typed_tag() {
     // Without a tag: the next free number, as before.
     let b = placed(&mut h, json!({"symbol": "s1", "at": [120, 100]}));
     assert_ne!(tag(&h.doc(), b), "-B07");
-    // A tag a device holds is that device, as for built-in symbols: this symbol would join it, and
-    // its points 1 and 2 are taken there.
-    let e = h.run("place", json!({"symbol": "s1", "at": [140, 100], "tag": "b7"})).unwrap_err();
-    assert!(e.contains("-B07 already has a connection point"), "{e}");
+    // A tag a device holds is that device, as for built-in symbols: this symbol joins it as an
+    // additional main symbol, showing its points 1 and 2 again (no new points).
+    let before = h.doc().connection_points_of(a).count();
+    let r = h.run("place", json!({"symbol": "s1", "at": [140, 100], "tag": "b7"})).unwrap();
+    assert_eq!((id::<DeviceId>(&r, "device"), r["additional"].as_bool()), (a, Some(true)));
+    assert_eq!(h.doc().connection_points_of(a).count(), before);
     // `tag` and `device` together are refused.
     assert!(h.run("place", json!({"symbol": "s1", "at": [160, 100], "tag": "B9", "device": a.hex()})).is_err());
+}
+
+/// A pin on the edge of a box body is labelled outside the box, not over its contents; a pin at the end of a lead (the
+/// coil) keeps its label along the lead.
+#[test]
+fn a_pin_on_a_boxs_edge_is_labelled_outside_the_box() {
+    use ecad_electrical::devices::texts::TextOf;
+    let mut h = H::new(9107);
+    let page = h.first_page();
+    h.run(
+        "symbolnew",
+        json!({
+            "name": "Box", "key": "bx",
+            "graphics": [{"kind": "polyline", "vertices": [[-5, -5], [5, -5], [5, 5], [-5, 5]], "closed": true}],
+            "points": [{"key": "T", "label": "14", "at": [0, 5]}, {"key": "B", "label": "6", "at": [0, -5]}],
+            "slots": [{"text": "tag", "at": [-6, 4]}],
+            "defaults": {"prefix": "M"},
+        }),
+    )
+    .unwrap();
+    placed(&mut h, json!({"symbol": "bx", "at": [100, 100], "tag": "M1"}));
+    let d = h.doc();
+    let labels: Vec<(String, f64)> = ecad_engine::devices::draw::all_texts_on_page(&d, page)
+        .into_iter()
+        .filter(|t| matches!(t.text.of, TextOf::ConnectionPoint(_)))
+        .map(|t| (t.text.value, t.text.at.y))
+        .collect();
+    let y = |v: &str| labels.iter().find(|l| l.0 == v).map(|l| l.1).unwrap_or(f64::NAN);
+    assert!(y("14") > 105.0, "the top pin's label is above the box: {labels:?}");
+    assert!(y("6") < 95.0, "the bottom pin's label is below the box: {labels:?}");
 }
 
 // ---------------------------------------------------------------- bug 3
@@ -188,6 +220,61 @@ fn bug_4_tables_of_coils_drawn_close_together_do_not_overlap() {
     assert!(one.iter().all(|b| (b.0.x - (top - 10.0)).abs() < 1e-6), "{one:?} {top}");
     // The leftmost of the four keeps that same place: only the later ones move.
     assert!(boxes.iter().any(|b| (b.0.x - (top + 0.0 - 10.0)).abs() < 1e-6), "{boxes:?}");
+}
+
+/// An automatic table keeps off other drawing: a symbol under its coil moves it down past that symbol, still under the
+/// coil; a table the user placed (`at`) stays where it was put.
+#[test]
+fn an_automatic_table_keeps_off_the_drawing_under_its_coil() {
+    let mut h = H::new(9106);
+    let page = h.first_page();
+    let coil = placed(&mut h, json!({"symbol": "coil", "at": [100.0, 140.0]}));
+    h.run("place", json!({"symbol": "no", "at": [60.0, 150.0], "device": coil.hex()})).unwrap();
+    let alone = table_boxes(&mut h, page);
+    assert_eq!(alone.len(), 1);
+    // Another device drawn right under the coil, where the table would go.
+    let mid = (alone[0].0.x + alone[0].1.x) / 2.0;
+    let blocker = placed(&mut h, json!({"symbol": "coil", "at": [mid, (alone[0].0.y + alone[0].1.y) / 2.0]}));
+    let _ = blocker;
+    let moved = table_boxes(&mut h, page);
+    assert_eq!(moved.len(), 1, "still one table");
+    let (b, a) = (moved[0], alone[0]);
+    assert!(b.1.y < a.1.y - 1.0 || b.0.x > a.0.x + 1.0, "the table moved off the symbol: {a:?} -> {b:?}");
+    let hit = b.0.x <= mid && mid <= b.1.x && b.0.y <= (a.0.y + a.1.y) / 2.0 && (a.0.y + a.1.y) / 2.0 <= b.1.y;
+    assert!(!hit, "the symbol's centre is clear of the table: {b:?}");
+}
+
+/// Tables that spread under one another keep at least a title's text height of clear space above each title: a title
+/// reads apart from the last row of the table above it.
+#[test]
+fn a_title_keeps_a_text_height_clear_of_the_table_above() {
+    let mut h = H::new(9106);
+    let page = h.first_page();
+    let coils: Vec<DeviceId> = [370.0, 380.0, 390.0].iter().map(|x| placed(&mut h, json!({"symbol": "coil", "at": [x, 150.0]}))).collect();
+    h.run("newpage", json!({"title": "Contacts"})).unwrap();
+    for (i, k) in coils.iter().enumerate() {
+        let x = 60.0 + 30.0 * i as f64;
+        h.run("place", json!({"symbol": "no", "at": [x, 150.0], "device": k.hex()})).unwrap();
+        h.run("place", json!({"symbol": "nc", "at": [x, 100.0], "device": k.hex()})).unwrap();
+    }
+    let doc = h.doc();
+    let tag_h = ecad_model::look::Look::text_style(&ecad_engine::styles::draw::LOOK, &doc, ecad_model::look::TextKind::Tag).height;
+    let boxes = table_boxes(&mut h, page);
+    assert_eq!(boxes.len(), 3, "one table per coil");
+    // Text anchors are middles: a title's top is half its height above its anchor.
+    let mut stacked = 0;
+    for a in &boxes {
+        for b in &boxes {
+            let side_by_side = a.1.x <= b.0.x || b.1.x <= a.0.x;
+            if side_by_side || b.1.y >= a.1.y {
+                continue;
+            }
+            stacked += 1;
+            let clear = a.0.y - (b.1.y + tag_h / 2.0);
+            assert!(clear >= tag_h - 1e-6, "a title {clear} mm under the table above, less than its height {tag_h}: {a:?} over {b:?}");
+        }
+    }
+    assert!(stacked > 0, "the tables stack under one another: {boxes:?}");
 }
 
 // ---------------------------------------------------------------- bug 11
@@ -311,10 +398,14 @@ fn landed_on(h: &mut H, card: DeviceId, page: PageId, x: f64) -> Vec<String> {
 fn bug_6_a_multi_point_cell_spans_its_own_wires() {
     // (type, wires, the point keys landed on each wire left to right)
     let cases: [(&str, Vec<f64>, Vec<&str>); 3] = [
-        ("AI", vec![100.0, 110.0], vec![".0.+", ".0.-"]),
+        ("AI", vec![100.0, 110.0, 120.0, 130.0], vec![".0.U+", ".0.U-", ".0.Uv", ".0.I+"]),
         ("RTD", vec![100.0, 110.0, 120.0, 130.0], vec![".0.I+", ".0.S+", ".0.S-", ".0.I-"]),
-        // Two channels: two pairs, one cell width apart.
-        ("AI", vec![100.0, 110.0, 120.0, 130.0], vec![".0.+", ".0.-", ".1.+", ".1.-"]),
+        // Two channels: two groups, one cell width apart.
+        (
+            "AI",
+            vec![100.0, 110.0, 120.0, 130.0, 140.0, 150.0, 160.0, 170.0],
+            vec![".0.U+", ".0.U-", ".0.Uv", ".0.I+", ".1.U+", ".1.U-", ".1.Uv", ".1.I+"],
+        ),
     ];
     for (seed, (ty, xs, want)) in (9160..).zip(cases) {
         let mut h = H::new(seed);
@@ -329,13 +420,33 @@ fn bug_6_a_multi_point_cell_spans_its_own_wires() {
     }
     // Spaced as cells, not as points: one cell per wire, as before.
     let mut h = H::new(9169);
-    wires(&mut h, &[100.0, 120.0]);
-    let v = h.run("plcchannels", json!({"type": "AI", "from": [95, 200], "to": [125, 200]})).unwrap();
+    wires(&mut h, &[100.0, 140.0]);
+    let v = h.run("plcchannels", json!({"type": "AI", "from": [95, 200], "to": [145, 200]})).unwrap();
     assert_eq!(v["channels"], json!([0, 1]));
-    // Pairs closer than a cell width are still refused.
+    // Closer than a cell width, and not a cell's points: refused, saying both ways out.
     let mut h = H::new(9168);
-    wires(&mut h, &[100.0, 110.0, 115.0, 125.0]);
-    assert!(h.run("plcchannels", json!({"type": "AI", "from": [95, 200], "to": [130, 200]})).is_err());
+    wires(&mut h, &[100.0, 120.0]);
+    let e = h.run("plcchannels", json!({"type": "AI", "from": [95, 200], "to": [125, 200]})).unwrap_err();
+    assert!(e.contains("40 mm apart") && e.contains("4 wires 10 mm apart"), "{e}");
+}
+
+/// A thermocouple card's channels have its signal's points (`+ -`): its cell takes two wires, and
+/// an RTD cell does not join it.
+#[test]
+fn a_thermocouple_card_lands_two_wires_per_channel() {
+    let mut h = H::new(9170);
+    let page = h.first_page();
+    let v = h.run("place", json!({"symbol": "chtc", "at": [300, 100]})).unwrap();
+    let card: DeviceId = id(&v, "device");
+    let xs = [100.0, 110.0, 120.0, 130.0];
+    wires(&mut h, &xs);
+    let v = h.run("plcchannels", json!({"card": card.hex(), "from": [97, 200], "to": [133, 200]})).unwrap();
+    assert!(v["message"].as_str().is_some_and(|m| m.contains("channels 1\u{2013}2 on 4 wires")), "{v}");
+    let got: Vec<String> = xs.iter().flat_map(|x| landed_on(&mut h, card, page, *x)).collect();
+    assert_eq!(got, [".1.+", ".1.-", ".2.+", ".2.-"]);
+    let e = h.run("place", json!({"symbol": "chrtd", "at": [400, 100], "device": card.hex()})).unwrap_err();
+    assert!(e.contains("+ -") && e.contains("chtc"), "{e}");
+    h.check();
 }
 
 // ---------------------------------------------------------------- bug 8
@@ -370,20 +481,53 @@ fn bug_8_cells_on_wires_running_down_are_turned_with_their_frame_above() {
 // ---------------------------------------------------------------- bug 10
 
 #[test]
-fn bug_10_an_io_link_port_lands_c_q_by_default_and_point_chooses() {
+fn bug_10_an_io_link_port_lands_c_by_default_and_point_chooses() {
     let mut h = H::new(9110);
     let page = h.first_page();
     wires(&mut h, &[100.0]);
     let v = h.run("plcchannels", json!({"type": "IOL", "from": [94, 200], "to": [106, 200]})).unwrap();
-    assert_eq!(landed_on(&mut h, card_of(&v), page, 100.0), [".0.C/Q"]);
+    assert_eq!(landed_on(&mut h, card_of(&v), page, 100.0), [".0.C"]);
     // `point` chooses.
     let mut h = H::new(9111);
     let page = h.first_page();
     wires(&mut h, &[100.0]);
-    let v = h.run("plcchannels", json!({"type": "IOL", "point": "l+", "from": [94, 200], "to": [106, 200]})).unwrap();
-    assert_eq!(landed_on(&mut h, card_of(&v), page, 100.0), [".0.L+"]);
+    let v = h.run("plcchannels", json!({"type": "IOL", "point": "us", "from": [94, 200], "to": [106, 200]})).unwrap();
+    assert_eq!(landed_on(&mut h, card_of(&v), page, 100.0), [".0.US"]);
     let mut h = H::new(9112);
     wires(&mut h, &[100.0]);
     let e = h.run("plcchannels", json!({"type": "IOL", "point": "Q", "from": [94, 200], "to": [106, 200]})).unwrap_err();
-    assert!(e.contains("L+, C/Q, L-"), "{e}");
+    assert!(e.contains("C, RES, US, M"), "{e}");
+}
+
+// ---------------------------------------------------------------- jumper bar lines across levels
+
+/// A row drawn as 4.2, 4.3, 5.2, 5.3, 5.1 of a three-level strip, joined by bars by pairs (4.2-4.3 and 5.2-5.3, 5.1-5.2
+/// between levels of one position, 4.2-5.2 on level 2): every two terminals drawn side by side are joined, so one line
+/// runs from the first to the last, and nothing sticks out past either end.
+#[test]
+fn a_row_joined_across_levels_and_positions_is_one_line_through_every_terminal() {
+    let mut h = H::new(9120);
+    let page = h.first_page();
+    let row = [(100.0, "4", "2"), (120.0, "4", "3"), (140.0, "5", "2"), (160.0, "5", "3"), (180.0, "5", "1")];
+    wires(&mut h, &row.map(|r| r.0));
+    let mut strip: Option<DeviceId> = None;
+    for (x, position, level) in row {
+        let mut p = json!({"type": "x3", "level": level, "position": position, "from": [x - 5.0, 200], "to": [x + 5.0, 200]});
+        if let Some(c) = strip {
+            p["strip"] = json!(c.hex());
+        }
+        strip = Some(id(&h.run("terminalblocks", p).unwrap(), "strip"));
+    }
+    let strip = strip.expect("the strip");
+    for positions in ["4.2-4.3", "5.2-5.3", "5.1-5.2", "4.2, 5.2"] {
+        h.run("jumper", json!({"strip": strip.hex(), "positions": positions})).unwrap_or_else(|e| panic!("{positions}: {e}"));
+    }
+    let parts = h.p(|p| ecad_electrical::terminal_strips::jumper_bars::parts_on_page(p.ledger.document(), page));
+    let (first, last) = (row[0].0, row[row.len() - 1].0);
+    assert!(parts.iter().all(|p| (p.a.y - parts[0].a.y).abs() < 1e-6 && (p.b.y - p.a.y).abs() < 1e-6), "one row: {parts:?}");
+    let mut spans: Vec<(f64, f64)> = parts.iter().map(|p| (p.a.x.min(p.b.x), p.a.x.max(p.b.x))).collect();
+    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+    assert!(spans.iter().all(|s| s.0 >= first - 1e-6 && s.1 <= last + 1e-6), "nothing past the row's ends: {parts:?}");
+    let reach = spans.iter().fold(first, |end, s| if s.0 <= end + 1e-6 { end.max(s.1) } else { end });
+    assert!(reach >= last - 1e-6, "one line from {first} to {last}, it stops at {reach}: {parts:?}");
 }

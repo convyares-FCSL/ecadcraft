@@ -212,7 +212,7 @@ fn the_offer_spares_join_labels_and_too_many() {
     // An unreadable offer is refused; nothing changes.
     let head = x.h.head();
     let e = x.h.run("setprop", json!({"device": x.k1.hex(), "key": "contacts", "value": "3X"})).unwrap_err();
-    assert_eq!(e, "\"3X\" is not a contact list. Write it like 3P+1NO+1NC, or 13/14 NO, 21/22 NC.");
+    assert_eq!(e, "\"3X\" is not a contact list. Write it like 3P+1NO+1NC+1CO, or 13/14 NO, 21/22 NC, 11/12/14 CO.");
     assert_eq!(x.h.head(), head);
     index_matches(&mut x.h);
 }
@@ -260,6 +260,46 @@ fn moving_hiding_and_following_the_table() {
     assert!(e.contains("is not a table placement"), "{e}");
     let e = x.h.run("mirrormove", json!({"device": x.q1.hex()})).unwrap_err();
     assert!(e.contains("`at`"), "{e}");
+}
+
+/// A contact table carries its device's tag above it as its title, inside its box; one table hides its title on its
+/// own (`showtext` on the head symbol), its box no longer rising for it, and the other tables keep theirs.
+#[test]
+fn a_table_shows_its_device_tag_above_it_until_it_hides_it() {
+    let mut x = fixture();
+    let tag = |h: &mut H, c: DeviceId| ecad_electrical::devices::tags::tag_shown_of(&h.doc(), c).expect("a tag");
+    let (k1, q1) = (tag(&mut x.h, x.k1), tag(&mut x.h, x.q1));
+    let table = |h: &mut H, c: DeviceId| {
+        h.p(|p| {
+            let doc = p.ledger.document();
+            let dev = ecad_electrical::references::devices::classify::device(doc, c);
+            ecad_engine::references::draw::devices::table(doc, &mut ecad_electrical::references::devices::places::Places::new(doc), &dev)
+        })
+        .expect("a drawn table")
+    };
+    let title = |t: &ecad_electrical::references::devices::table::Table, value: &str| {
+        t.parts.iter().find_map(|p| match &p.shape {
+            ecad_electrical::references::devices::table::Shape::Text { kind: ecad_model::look::TextKind::Tag, at, value: v, .. } if v == value => {
+                Some(*at)
+            }
+            _ => None,
+        })
+    };
+    let box_of = |h: &mut H, t: &ecad_electrical::references::devices::table::Table| {
+        let doc = h.doc();
+        ecad_electrical::references::devices::table::table_box(&doc, t.head, t.top, &t.rows, &ecad_engine::styles::draw::LOOK)
+    };
+    let before = table(&mut x.h, x.k1);
+    let at = title(&before, &k1).expect("the table's title is its device's tag");
+    assert!(at.y > before.top.y, "the title sits above the table's bar");
+    let shown_box = box_of(&mut x.h, &before);
+    assert!(at.y < shown_box.1.y && at.x >= shown_box.0.x, "the title lies inside the table's box");
+    assert!(title(&table(&mut x.h, x.q1), &q1).is_some(), "every table has its title");
+    x.h.run("showtext", json!({"representation": x.coil.hex(), "kind": "table_header", "show": "no"})).unwrap();
+    let after = table(&mut x.h, x.k1);
+    assert!(title(&after, &k1).is_none(), "the table hides its title");
+    assert!(box_of(&mut x.h, &after).1.y < shown_box.1.y, "a hidden title takes no room");
+    assert!(title(&table(&mut x.h, x.q1), &q1).is_some(), "the other table keeps its title");
 }
 
 /// An MCB with an auxiliary NC: the NC shows the MCB's place, the MCB a one-row table.
@@ -362,9 +402,8 @@ fn save_and_reopen_keep_contacts_and_mirror() {
     assert_eq!(x.h.doc().settings().contact_mirror, ecad_model::ContactMirror::Off);
     let e = x.h.run("projectprops", json!({"contact_mirror": "sideways"})).unwrap_err();
     assert!(e.contains("contact_mirror"), "{e}");
-    let dir = std::env::temp_dir().join(format!("ecad-025-{}-{}", std::process::id(), ecad_store::disk::unique()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("x.ecad").to_string_lossy().into_owned();
+    let tmp = tempfile::Builder::new().prefix("ecad-025-").tempdir().unwrap();
+    let path = tmp.path().join("x.ecad").to_string_lossy().into_owned();
     x.h.cfg(|p| p.storage.persistence = Persistence::File);
     x.h.run("saveas", json!({"path": path})).unwrap();
     let live = x.h.doc();
@@ -382,7 +421,6 @@ fn save_and_reopen_keep_contacts_and_mirror() {
         (ecad_electrical::references::devices::parse::Placement::Right, true)
     );
     drop(h2);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Hostile values never panic: a long offer, too many poles, a bad offset, two heads, a
@@ -407,11 +445,11 @@ fn hostile_values() {
     }
     assert!(x.h.project.apply_ops(&mut x.h.s, "hostile", vec![Op::ModifyDevice { id: x.k1, before, after: far }]).is_err());
     assert_eq!(rows(&mut x.h, x.k1).len(), 5);
-    // A second head is refused by Place (a file may still hold one; the index takes the lower
-    // ID as the head, see `reference::device`).
+    // A second head placed is an additional main symbol, no second head (a file may still hold one; the index
+    // takes the lower ID as the head, see `reference::device`).
     x.h.activate(x.p105);
-    let e = x.h.run("place", json!({"symbol": "coil", "at": [10, 10], "device": x.k1.hex()})).unwrap_err();
-    assert!(e.contains("already has a coil"), "{e}");
+    let r = x.h.run("place", json!({"symbol": "coil", "at": [10, 10], "device": x.k1.hex()})).unwrap();
+    assert_eq!(r["additional"], true, "{r}");
     index_matches(&mut x.h);
     let groups: BTreeSet<Group> = x.h.p(|p| p.reference().groups().collect());
     assert!(groups.contains(&Group::Device(x.k1)) && groups.contains(&Group::Device(x.q1)));
@@ -999,7 +1037,8 @@ fn counts_orphans_and_duplicate_tags() {
 
 // ------------------------------------------------------------------ translate.rs
 
-/// Texts and tables are refused alone (move, rotate, mirror, erase, copy); they follow
+/// Texts and tables are refused alone (rotate, mirror, erase, copy, a table part moved on its own); a whole table
+/// moves as one object (`contact_description`); they follow
 /// a rotated or mirrored coil; a copy of a coil with its table copies no derived parts.
 #[test]
 fn parts_follow_their_owner_and_are_refused_alone() {
@@ -1010,7 +1049,6 @@ fn parts_follow_their_owner_and_are_refused_alone() {
     assert!(table.len() > 10, "{table:?}");
     let head = x.h.head();
     for (cmd, v) in [
-        ("move", json!({"handles": table, "delta": [5, 0]})),
         ("rotate", json!({"handles": table, "base": [75, 146], "angle": 90})),
         ("mirror", json!({"handles": table, "p1": [80, 0], "p2": [80, 10], "erase": true})),
         ("erase", json!({"handles": table})),

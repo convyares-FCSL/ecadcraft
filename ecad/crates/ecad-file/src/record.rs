@@ -53,7 +53,44 @@ use crate::records;
 ///   (`{"tag": {"place": {"anchor": "n"}}, "labels": {"A1": {"place": {"at": {"x": 1, "y": 2}, "justify": "lt"}}}}`), with
 ///   `shown: false` for a hidden one. A terminal level's connection points are its clamps, keyed
 ///   `.n.c` (level n, clamp c, both from 1; a built-in level has two); the keys `.n`, `.ni` and `.no` are gone.
-pub const SCHEMA_VERSION: u64 = 11;
+/// - 12: a device's `part_of` (left out when none): `{device, name}`, the device a sub-part belongs to and its name
+///   there; a sub-part has no tag of its own. A wire type's `label_form` (`project`, `above` or `inline`, left out when not
+///   set). A device's and an item's `supplier` (text, left out when none) and an item's `pack` (pieces per pack, 1 to
+///   10000, left out when none; its quantity then counts packs). A representation's role `additional`: the device's
+///   main symbol drawn again (an additional main symbol). A symbol representation's `description` (one line, at most
+///   40 characters, left out when none; only on a device's symbol): what that drawn contact switches. A contact offer's pole kind
+///   `co` (a change-over), with `changeover: [common, nc, no]` labels or a count. A switching device's
+///   `contact_table_descriptions` (`shown` or `hidden`, left out for the project's default). A definition's text slot may
+///   place `contact_label.1` to `.3` or `contact_place` (a contact table row's labels and place). A device type
+///   `busbar` (`{"busbar": {poles?, rated_current?}}`), a wire's `busbar` (the busbar device it is a run of, left out when
+///   none) and the settings' `busbar_prefix` (left out for the built-in `WB`). A terminal strip's typed
+///   data: `jumper_bars`, `accessories`, `parts`, `terminal_parts`, `offer`, `bar_length`, `marker_card` and
+///   `level_labels`; the project settings' `strips` defaults, replacing the free-text strip keys. What a fuse
+///   supplies (`serves`, left out when none): a fuse bank's by output number, a single fuse's or fuse terminal's
+///   beside its `rating` (`{rating, serves}`). A fuse bank's `marks` (by output number, left out when none): each output's own designation (`F01`, at most 16 characters). A part line's and a loose item's `description`: 1 to 255 characters. A polyline item's `bulges` (`{"<vertex>": <bulge>}`, left out while
+///   every segment is straight): its arc segments, as a revision cloud has. A PLC channel point's role (in its key,
+///   `.3.U+`) may be `U+`, `U-` or `Uv` (a voltage input, its return, a sensor supply) or `C`, `RES`, `US` or `M` (an IO-Link
+///   port's communication point, reserved point, supply and ground). A PLC station's `slots`
+///   (1 to 999), `first_slot` (`"0"` or `"1"`) and `start` (`{input?, output?}`, bytes 0 to 65535), and a PLC module's
+///   `first_channel` (`"0"` or `"1"`), `pins` (`role` or `channel`) and `channel_bytes` (1 to 32), each left out when it
+///   follows the project's, replacing the object-level `plc.*` property keys; a PLC module's own `address_style` (as a
+///   station's, left out when it follows its station's). A cable's `type_text` (its type as written,
+///   at most 64 characters) and `type_cores` (the core offer its notation names), replacing `type`. A wire's `length`
+///   (metres, as a cable's). A cable's `form` (`slash` or `text`, left out when it follows the project's): how it is
+///   drawn. A route's `label_at` (a list of millimetres along it from its first point, one per leg whose label was moved, left out for the automatic places): where
+///   its wire labels sit. A cable's `cabinet_end` is renamed `from_end`: the device (an id, left out when none) at the cable's From end; every other core's end is placed by what it lands on, not by its own direction.
+///   A device's `symbol_links` (left out while empty): `[{"symbols": [<representation id>, …]}]`, each a
+///   mechanical link joining 2 to 32 of the device's own symbols, the leading one first; a symbol in two groups, a symbol
+///   of another device or a group of one is a read error.
+///   A representation's `role` may be `cable-mark`: a mark drawn on a cable's cores (a twist, a screen), a symbol
+///   representation of the cable whose definition has no connection points; on anything else, or showing a definition
+///   with connection points, a read error.
+///   A `panel_layout` page's `view` may hold `cable_entry` (`hidden`; left out when shown). A panel item may be a
+///   `busbar` (`{"rail", "from", "to", "part"}`): a bar across the devices on one rail between its two end devices,
+///   its length read from their footprints.
+///   A `panel_layout` page's `view` `crop` may be `{"rails": {"first", "last"}}`: the band of the face holding two
+///   rails (and what lies between), worked out from where they are; one rail named twice is a read error.
+pub const SCHEMA_VERSION: u64 = 12;
 
 /// Longest string in a record (1 MiB).
 pub const MAX_STRING: usize = 1 << 20;

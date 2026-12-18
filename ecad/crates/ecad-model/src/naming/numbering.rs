@@ -9,12 +9,15 @@
 //!   grid, then top to bottom and left to right, then ID. Each item has one anchor: a device's
 //!   `main` representation (else its first in drawing order), a cable's first representation, a
 //!   net's first conductor's route start. An item with no anchor sorts last.
+//! - **Wires** are numbered potential by potential first (the potentials table's order, none last), then in drawing
+//!   order, read down columns or along rows as the project's `wiring.number_order` says
+//!   ([`crate::connectivity::wiring::NumberOrder`]).
 //! - **Numbers**: per tag prefix (devices and cables share one namespace) or per
 //!   wire-number scope, `start`, `start + 1`, … in drawing order, skipping every number taken by an
 //!   item not being renumbered (fixed, out of scope, the kind not chosen). A plan never produces a
 //!   duplicate: the duplicate rule holds on the transaction's end state, so exchanges such as
 //!   `-K01 ↔ -K02` are plain `SetProperty` ops.
-//! - **High-water reset**: last, one `SetProperty(Project, "numbering.high.<P>")` per prefix
+//! - **High-water reset**: last, one `ModifyProject` setting [`crate::Project::numbering_high`] of each prefix
 //!   whose tags changed, set to the highest number of `P` in use after the plan.
 //! - **Terminals**: the caller names the strips in scope
 //!   ([`Request::strips`]; this crate does not know the starter catalogue). Per strip, its drawn
@@ -106,6 +109,9 @@ pub struct Request {
     /// every connection point of a group the group's new label. A strip with no groups is numbered one
     /// connection point per group.
     pub positions: BTreeMap<DeviceId, Vec<Vec<ConnectionPointId>>>,
+    /// Clear and renumber ([`Kind::Wires`] only): every wire number is taken off first, fixed ones too, then every
+    /// wire is numbered, whatever [`Request::scope`] says.
+    pub clear_fixed: bool,
 }
 
 /// What a row does (row marks).
@@ -255,6 +261,41 @@ impl PartialEq for Order {
 }
 
 impl Eq for Order {}
+
+/// A drawing-order key read down columns ([`Order`]'s own order) or along rows: the page, then the frame grid's row
+/// and column, then left to right and top to bottom.
+#[derive(Debug, Clone, Copy)]
+struct PlaceKey {
+    order: Order,
+    rows_first: bool,
+}
+
+impl PlaceKey {
+    fn along_rows(&self, o: &PlaceKey) -> std::cmp::Ordering {
+        let (a, b) = (&self.order, &o.order);
+        (a.none, a.page, a.row, a.column).cmp(&(b.none, b.page, b.row, b.column)).then(a.x.total_cmp(&b.x)).then(a.ny.total_cmp(&b.ny))
+    }
+}
+
+impl Ord for PlaceKey {
+    fn cmp(&self, o: &PlaceKey) -> std::cmp::Ordering {
+        if self.rows_first { self.along_rows(o) } else { self.order.cmp(&o.order) }
+    }
+}
+
+impl PartialOrd for PlaceKey {
+    fn partial_cmp(&self, o: &PlaceKey) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(o))
+    }
+}
+
+impl PartialEq for PlaceKey {
+    fn eq(&self, o: &PlaceKey) -> bool {
+        self.cmp(o).is_eq()
+    }
+}
+
+impl Eq for PlaceKey {}
 
 /// Most numbers a run hands out per prefix before it gives up (bounded skipping of taken numbers).
 const MAX_SKIPS: u64 = 1_000_000;
@@ -491,7 +532,11 @@ pub fn plan_ranked(doc: &Document, req: &Request, high: &HighWater, rank: Rank<'
         plan_tags(doc, req, high, rank, &mut places, pages.as_ref(), &mut rows, &mut ops);
     }
     if req.kinds.contains(&Kind::Wires) {
-        plan_wires(doc, req, &mut places, pages.as_ref(), &mut rows, &mut ops);
+        if req.clear_fixed {
+            plan_wires_cleared(doc, req, pages.as_ref(), &mut rows, &mut ops);
+        } else {
+            plan_wires(doc, req, &mut places, pages.as_ref(), &mut rows, &mut ops);
+        }
     }
     if req.kinds.contains(&Kind::TerminalBlocks) {
         plan_terminal_blocks(doc, req, &mut places, pages.as_ref(), &mut rows, &mut ops);
@@ -544,7 +589,8 @@ fn plan_tags(
     for (id, c) in &doc.devices {
         let tag = c.tag().map(str::to_string);
         let has_reps = doc.representations_of(Subject::Device(*id)).next().is_some();
-        if tag.is_none() && !has_reps {
+        // A sub-part is named by its parent, never numbered.
+        if (tag.is_none() && !has_reps) || c.part_of.is_some() {
             continue;
         }
         items.push(Tagged {
@@ -700,19 +746,20 @@ fn plan_tags(
         }
         in_use_after.insert(p.clone(), top);
     }
-    // The mark of each prefix whose tags changed is the highest number now in use.
+    // The mark of each prefix whose tags changed is the highest number now in use, in one project change.
+    let before = doc.project().clone();
+    let mut after = before.clone();
     for p in changed_prefixes {
-        let n = in_use_after.get(&p).copied().unwrap_or(0);
-        let Some(key) = crate::naming::keys::NUMBERING_HIGH.build(&[p.as_str()]) else {
-            continue;
-        };
-        let before = doc.display.get(&key).cloned();
-        // Always written, also when the number is the stored one: the reset
-        // carries the mark it replaces and a newer generation (`tag::reset_value`).
-        let generation = before.as_deref().and_then(tag::parse_reset).map_or(0, |r| r.2).saturating_add(1);
+        let mark = in_use_after.get(&p).copied().unwrap_or(0);
+        // Always written, also when the number is the stored one: the reset carries the mark it replaces and a newer
+        // generation ([`crate::HighMark`]).
+        let generation = before.numbering_high.iter().find(|(k, _)| k.as_str() == p).map_or(0, |(_, m)| m.generation).saturating_add(1);
         let was = high.get(&p).copied().unwrap_or(0);
-        let after = Some(tag::reset_value(n, was, generation));
-        ops.push(Op::SetProperty { object: ObjectRef::Project, key, before, after });
+        let Ok(key) = crate::naming::text::Text::new(&p) else { continue };
+        after.numbering_high.insert(key, crate::HighMark { mark, was, generation });
+    }
+    if after != before {
+        ops.push(Op::ModifyProject { before, after });
     }
 }
 
@@ -823,6 +870,37 @@ fn row_of(places: &mut Places<'_>, it: &Tagged, old: String, new: String, mark: 
     Row { object: it.object, kind: it.kind, old, new, at, page, point, mark, connection_point: None, order }
 }
 
+/// [`plan_wires`] for clear and renumber: planned on a copy of `doc` with every wire number taken off, then read back
+/// as ops from `doc` (one `ModifyWire` per wire whose number changes) and rows whose old number is the one `doc` shows.
+fn plan_wires_cleared(doc: &Document, req: &Request, pages: Option<&BTreeSet<PageId>>, rows: &mut Vec<Row>, ops: &mut Vec<Op>) {
+    let mut scratch = doc.clone();
+    for (id, w) in doc.wires.iter().filter(|(_, w)| w.number.is_some()) {
+        let mut after = w.clone();
+        after.number = None;
+        // A wire of this document holds the recorded state: the op applies.
+        let _ = Op::ModifyWire { id: *id, before: w.clone(), after }.apply_unsettled(&mut scratch, false);
+    }
+    crate::document::op::settle(&mut scratch);
+    let all = Request { scope: Scope::All, clear_fixed: false, ..req.clone() };
+    let (mut planned_rows, mut planned_ops) = (Vec::new(), Vec::new());
+    plan_wires(&scratch, &all, &mut Places::new(&scratch), pages, &mut planned_rows, &mut planned_ops);
+    for op in planned_ops {
+        let _ = op.apply_unsettled(&mut scratch, false);
+    }
+    ops.extend(doc.wires.iter().filter_map(|(id, before)| {
+        let after = scratch.wires.get(id)?;
+        (after.number != before.number).then(|| Op::ModifyWire { id: *id, before: before.clone(), after: after.clone() })
+    }));
+    for mut r in planned_rows {
+        let ObjectRef::Wire(w) = r.object else { continue };
+        let before = doc.wires.get(&w);
+        r.old = before.and_then(|x| x.number_text()).map_or_else(|| "?".into(), str::to_string);
+        let fixed = before.is_some_and(|x| x.number_fixed());
+        r.mark = if r.old != r.new || fixed { Mark::Change } else { Mark::Same };
+        rows.push(r);
+    }
+}
+
 fn plan_wires(doc: &Document, req: &Request, places: &mut Places<'_>, pages: Option<&BTreeSet<PageId>>, rows: &mut Vec<Row>, ops: &mut Vec<Op>) {
     let conn = doc.connectivity();
     let fresh = !matches!(req.scope, Scope::Provisional);
@@ -873,8 +951,16 @@ fn plan_wires(doc: &Document, req: &Request, places: &mut Places<'_>, pages: Opt
             }
         }
     }
+    // Potential first (in the potentials table's order, none last), then the page and the place on it
+    // (`wiring.number_order`).
+    let rows_first = wiring::Numbering::of(doc).order == wiring::NumberOrder::Rows;
     let key = |a: &Option<(PageId, Pt, Order)>| a.map_or(Order { none: true, ..Order::default() }, |x| x.2);
-    chosen.sort_by(|a, b| key(&a.2).cmp(&key(&b.2)).then(wiring::first_wire(doc, &a.1).cmp(&wiring::first_wire(doc, &b.1))));
+    let pots = &doc.settings.wiring.potentials;
+    let pot_rank = |net: &NetData| {
+        let name = wiring::net_potential(doc, net).name;
+        name.and_then(|n| pots.iter().position(|p| p.name.as_str() == n)).unwrap_or(usize::MAX)
+    };
+    chosen.sort_by_cached_key(|u| (pot_rank(&u.1), PlaceKey { order: key(&u.2), rows_first }, wiring::first_wire(doc, &u.1)));
     let row = |places: &mut Places<'_>, net: &NetData, anchor: Option<(PageId, Pt, Order)>, old: String, new: String, mark: Mark| {
         let (page, point, order) = match anchor {
             Some((pg, at, o)) => (Some(pg), Some(at), o),
@@ -1003,6 +1089,7 @@ mod tests {
                 RepresentationId(7000 + id),
                 Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Device(DeviceId(*id)),
                     page: pg,
                     form: Form::Symbol,
@@ -1024,6 +1111,7 @@ mod tests {
             digits: None,
             strips: BTreeSet::new(),
             positions: BTreeMap::new(),
+            clear_fixed: false,
         }
     }
 
@@ -1056,7 +1144,7 @@ mod tests {
         assert_eq!(p.changes(), 3);
         // The high-water reset for K, last.
         assert!(
-            matches!(p.ops.last(), Some(Op::SetProperty { object: ObjectRef::Project, key, after: Some(v), .. }) if key == "numbering.high.K" && v.starts_with("4;"))
+            matches!(p.ops.last(), Some(Op::ModifyProject { after, .. }) if after.numbering_high.iter().any(|(p, m)| p.as_str() == "K" && m.mark == 4))
         );
         let mut high = HighWater::new();
         tag::note_ops(

@@ -193,7 +193,7 @@ pub struct App {
     pub ribbon: crate::shell::ribbon::RibbonState,
     /// The Library workspace (the browser, or the symbol builder).
     pub library: library::Library,
-    /// The Publish workspace.
+    /// The Release workspace.
     pub publish: publish::Publish,
     /// The ECAD section of CADCraft's Properties palette, shared with its closure.
     pub props: crate::settings::sheets::Shared,
@@ -449,7 +449,8 @@ impl App {
         cad.extra_tool_tabs = vec![crate::commands::tools::tab()];
         let props: crate::settings::sheets::Shared = Arc::default();
         cad.owner_properties = Some(crate::settings::sheets::section(Arc::clone(&props)));
-        let shell = shell::Shell::new(Arc::clone(&props));
+        let mut shell = shell::Shell::new(Arc::clone(&props));
+        shell.notes.extend(shell::keymap::load(&shell::host::host().settings));
         App {
             cad,
             project: None,
@@ -735,6 +736,7 @@ impl App {
         // `ecad_widgets::SHELL` colour drawn on this thread from here on.
         let theme = self.shell.state.theme.ui();
         ecad_widgets::set_theme(theme);
+        self.shell.state.long_lists.widget().install(ctx);
         let key = (self.cad.language(), self.cad.ui.theme, ctx.system_theme(), theme);
         if self.seen.ecad_style != Some(key) {
             ecad_widgets::fonts::install_with(ctx, cadcraft_ui_egui::theme::font_definitions(key.0), cadcraft_ui_egui::theme::load_fonts);
@@ -765,7 +767,7 @@ impl App {
     pub fn open_history_at(&mut self, seq: u64) {
         let Some(p) = self.project.clone() else { return };
         let Ok(branch) = p.read(&mut self.cad.session, |p, _| ecad_engine::history::current(p)) else { return };
-        self.panel.tab = crate::pages::project_panel::Tab::History;
+        self.open_card(crate::shell::cards::Card::History);
         self.panel.history.steps_open = true;
         self.panel.history.selected = Some(crate::history::panel::Sel { branch, seq, kind: ecad_file::history::NodeKind::Fork, name: None });
     }

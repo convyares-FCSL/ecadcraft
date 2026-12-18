@@ -180,6 +180,15 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
     crate::plc::rack::merge_into(doc, &mut ops, from, into);
     // Its links move to `into`.
     ops.extend(crate::devices::commands::device_links::repoint_ops(doc, from, into));
+    // Its sub-parts belong to `into` now (a name `into` already uses is a Checks row).
+    for s in doc.sub_parts_of(from) {
+        if let Some(d) = doc.devices().get(&s)
+            && let Some(p) = &d.part_of
+        {
+            let part_of = Some(Box::new(ecad_model::objects::sub_part::PartOf { device: into, name: p.name.clone() }));
+            ops.push(Op::ModifyDevice { id: s, before: d.clone(), after: ecad_model::Device { part_of, ..d.clone() } });
+        }
+    }
     ops.push(Op::DeleteDevice { id: from, device: from_c });
     Ok(ops)
 }
@@ -228,6 +237,8 @@ pub fn erase_followups(doc: &Document, erased: &[(RepresentationId, Representati
             ops.push(Op::DeleteAid { id: a, aid: aid.clone() });
         }
     }
+    // Devices this edit erases themselves: a parent's cascade leaves them to their own turn.
+    let erasing: BTreeSet<DeviceId> = by_component.keys().copied().collect();
     for (c, reps) in by_component {
         let Some(component) = doc.devices().get(&c) else { continue };
         let remaining: Vec<&Representation> =
@@ -245,7 +256,10 @@ pub fn erase_followups(doc: &Document, erased: &[(RepresentationId, Representati
                 .into_iter()
                 .collect()
         };
-        ops.extend(crate::wires::routes::free_points_ops(doc, drop.iter().copied()));
+        // A device going with its last symbol takes its sub-parts: all their routes end free in one pass.
+        let subs: Vec<DeviceId> = if remaining.is_empty() { doc.sub_parts_of(c).filter(|s| !erasing.contains(s)).collect() } else { Vec::new() };
+        let sub_points: Vec<ConnectionPointId> = subs.iter().flat_map(|s| doc.connection_points_of(*s).map(|(t, _)| t)).collect();
+        ops.extend(crate::wires::routes::free_points_ops(doc, drop.iter().copied().chain(sub_points)));
         for t in &drop {
             if let Some(term) = doc.connection_points().get(t) {
                 ops.push(Op::RemoveConnectionPoint { id: *t, connection_point: term.clone() });
@@ -261,7 +275,18 @@ pub fn erase_followups(doc: &Document, erased: &[(RepresentationId, Representati
             if n > 0 {
                 notes.push(format!("Deleted {who}; {}", crate::plc::rack::released_words(n)));
             }
-            notes.push(format!("Deleted {who} with its last symbol; U brings it back."));
+            if !subs.is_empty() {
+                let (sub_ops, _) = crate::devices::commands::devices::delete_devices_ops(doc, &subs, &gone);
+                for op in sub_ops {
+                    if !ops.contains(&op) {
+                        ops.push(op);
+                    }
+                }
+                let names: Vec<String> = subs.iter().map(|s| tag_words(doc, *s)).collect();
+                notes.push(format!("Deleted {who} with its last symbol and its sub-parts {}; U brings them back.", names.join(", ")));
+            } else {
+                notes.push(format!("Deleted {who} with its last symbol; U brings it back."));
+            }
             notes.extend(crate::circuits::trace::cleared_words(doc, c).map(|w| format!("{who}: {w}")));
         } else {
             // A level's own label and a fuse position's rating go with

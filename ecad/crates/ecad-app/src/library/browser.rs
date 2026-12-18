@@ -12,7 +12,8 @@
 use ecad_text_macros::tr;
 use std::collections::BTreeSet;
 
-use ecad_electrical::symbols::{self, Family, Starter};
+use ecad_electrical::symbols::{self, Starter};
+use ecad_model::SymbolFamily;
 use ecad_model::{Definition, DefinitionId, Document, Primitive, Pt};
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, pos2, vec2};
@@ -139,14 +140,15 @@ pub enum SourceFilter {
 }
 
 /// The families in tree order, with their names.
-pub const FAMILIES: [(Family, &str); 7] = [
-    (Family::Basic, "Basic"),
-    (Family::Contacts, "Contacts"),
-    (Family::Protection, "Protection"),
-    (Family::Sensors, "Sensors"),
-    (Family::Actuators, "Actuators"),
-    (Family::Connectors, "Connectors"),
-    (Family::Plc, "PLC"),
+pub const FAMILIES: [(SymbolFamily, &str); 8] = [
+    (SymbolFamily::Basic, "Basic"),
+    (SymbolFamily::Contacts, "Contacts"),
+    (SymbolFamily::Protection, "Protection"),
+    (SymbolFamily::Sensors, "Sensors"),
+    (SymbolFamily::Actuators, "Actuators"),
+    (SymbolFamily::Connectors, "Connectors"),
+    (SymbolFamily::Plc, "PLC"),
+    (SymbolFamily::Other, "Other"),
 ];
 
 /// The browser's state between frames.
@@ -188,7 +190,7 @@ pub struct Listing {
     pub entries: Vec<Entry>,
 }
 
-fn family_index(f: Family) -> u8 {
+fn family_index(f: SymbolFamily) -> u8 {
     FAMILIES.iter().position(|(x, _)| *x == f).map_or(0, |i| i as u8)
 }
 
@@ -211,7 +213,7 @@ impl Listing {
                     .derived_from
                     .as_ref()
                     .and_then(symbols::project::starter_of_origin)
-                    .map(|s| tr!("library.browser.from_name_built_in_v1", name = s.name.to_string()));
+                    .map(|s| tr!("library.browser.from_name_built_in_v1", name = crate::text::label(s.name).to_string()));
                 entries.push(Entry {
                     tile: Tile::Project(v.lineage),
                     name: v.def.name.to_string(),
@@ -244,7 +246,7 @@ impl Listing {
             let placed = doc.and_then(|d| symbols::catalogue::embedded(d, s).map(|id| d.items_using(id).len())).unwrap_or(0);
             entries.push(Entry {
                 tile: Tile::Builtin(s.key),
-                name: s.name.to_string(),
+                name: crate::text::label(s.name).to_string(),
                 key: s.key.to_string(),
                 source: tr!("library.browser.iec_built_in").into(),
                 def: s.definition().ok().cloned(),
@@ -305,7 +307,7 @@ fn group_of(e: &Entry) -> (u8, &'static str) {
     match (e.tile, e.family) {
         (Tile::Project(_), _) => (0, tr!("library.browser.this_project")),
         (Tile::Draft(_), _) => (1, tr!("library.browser.drafts")),
-        (Tile::Builtin(_), Some(f)) => (2 + f, FAMILIES.get(usize::from(f)).map_or(tr!("library.browser.other"), |x| x.1)),
+        (Tile::Builtin(_), Some(f)) => (2 + f, FAMILIES.get(usize::from(f)).map_or(tr!("library.browser.other"), |x| crate::text::label(x.1))),
         (Tile::Builtin(_), None) => (100, tr!("library.browser.other")),
     }
 }
@@ -340,7 +342,7 @@ pub(crate) fn paint_symbol(p: &egui::Painter, rect: Rect, d: &Definition, ink: C
             Primitive::Line { a, b } => {
                 p.line_segment([at(*a), at(*b)], st);
             }
-            Primitive::Polyline { vertices, closed } => {
+            Primitive::Polyline { vertices, closed, .. } => {
                 let pts: Vec<Pos2> = vertices.iter().map(|v| at(*v)).collect();
                 p.add(if *closed { egui::Shape::closed_line(pts, st) } else { egui::Shape::line(pts, st) });
             }
@@ -490,7 +492,7 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
             }
             divider(ui);
             filter_label(ui, tr!("library.browser.contact"));
-            for n in ["NO", "NC", tr!("library.browser.change_over")] {
+            for n in [crate::text::label("NO"), crate::text::label("NC"), tr!("library.browser.change_over")] {
                 chip(ui, n, false, false, later);
             }
             divider(ui);
@@ -555,7 +557,7 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
         }
         for (i, (_, name)) in FAMILIES.iter().enumerate() {
             let n = list.entries.iter().filter(|e| e.family == Some(i as u8)).count();
-            row(ui, b, Category::Builtin(i as u8), name, n);
+            row(ui, b, Category::Builtin(i as u8), crate::text::label(name), n);
         }
     });
     let src = Rect::from_min_max(pos2(tree.left(), tree.bottom() - sources_h), tree.max);
@@ -766,7 +768,7 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing) -> Vec<Act> {
     let kv = |ui: &mut egui::Ui, k: &'static str, v: &str| crate::workspace::detail::prop_row(ui, &crate::workspace::detail::read(k, v));
     fold(ui, tr!("commands.actions.symbol"), "", &mut |ui| {
         let category = match (e.tile, e.family) {
-            (Tile::Builtin(_), Some(f)) => FAMILIES.get(usize::from(f)).map_or("", |x| x.1).to_string(),
+            (Tile::Builtin(_), Some(f)) => FAMILIES.get(usize::from(f)).map_or("", |x| crate::text::label(x.1)).to_string(),
             (Tile::Project(_), _) => tr!("library.browser.this_project").into(),
             _ => tr!("library.browser.drafts").into(),
         };

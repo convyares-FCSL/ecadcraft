@@ -445,6 +445,7 @@ impl Command for Cablefan {
                             id: rid,
                             rep: Representation {
                                 texts: Default::default(),
+                                description: None,
                                 subject: Subject::Cable(cable),
                                 page,
                                 form: Form::Drawn,
@@ -469,17 +470,20 @@ impl Command for Cablefan {
 #[derive(Debug, Serialize, Deserialize, JsonSchema, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum ViewParam {
-    /// Every wire drawn.
+    /// Every wire drawn, with the slash.
     Traditional,
     /// The wires fanned from one trunk.
     Fan,
+    /// No slash: each core reads its cable, core and size along it. Recorded on the cable (its form).
+    Text,
 }
 
-impl From<ViewParam> for View {
-    fn from(v: ViewParam) -> View {
-        match v {
-            ViewParam::Traditional => View::Traditional,
+impl ViewParam {
+    /// The window's view of a slash-form cable (`text` is not one: it is the cable's form).
+    fn window(self) -> View {
+        match self {
             ViewParam::Fan => View::Fan,
+            ViewParam::Traditional | ViewParam::Text => View::Traditional,
         }
     }
 }
@@ -493,9 +497,10 @@ impl From<View> for ViewParam {
     }
 }
 
-/// Shows a cable traditional or fan; without `view` it toggles, without `cable` it lists every cable's view.
-/// Presentation only: nothing is recorded, and it is never refused because of the project's state (read-only, an
-/// unavailable page).
+/// Shows a cable traditional, fan or as text; without `view` it toggles traditional and fan (a text cable goes
+/// back to traditional), without `cable` it lists every cable's view. Traditional and fan are presentation only: nothing
+/// is recorded, and they are never refused because of the project's state. Text, and leaving it, changes how the
+/// cable is drawn for everyone: one recorded edit of its form.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CableviewParams {
@@ -546,15 +551,15 @@ impl Request for Cableview {
 
 impl Command for Cableview {
     fn run(params: CableviewParams, s: &mut Session) -> Result<CableviewReply, CmdError> {
-        let view = params.view.map(View::from);
-        if params.cable.is_none() && view.is_some() {
+        let asked = params.view;
+        if params.cable.is_none() && asked.is_some() {
             return Err(CmdError::input("`view` needs `cable`"));
         }
         let cable = params.cable;
         in_any_page(s, |p, pg| {
             let doc = p.ledger.document();
             let Some(k) = cable else {
-                return Ok(CableviewReply::All { views: doc.cables().keys().map(|k| (*k, p.view_of(*k).into())).collect() });
+                return Ok(CableviewReply::All { views: doc.cables().keys().map(|k| (*k, shown_view(doc, *k, p.view_of(*k)))).collect() });
             };
             if !doc.cables().contains_key(&k) {
                 return Err(CmdError::NotFound(ecad_model::Noun::Cable));
@@ -564,11 +569,26 @@ impl Command for Cableview {
                 return Err(CmdError::refused("injected view switch failure"));
             }
             let current = p.view_of(k);
-            let target = view.unwrap_or_else(|| current.toggled());
+            let text_now = ecad_electrical::defaults::wires::cable_form(doc, k) == ecad_model::CableForm::Text;
+            // Without a view: traditional and fan swap; a text cable goes back to traditional.
+            let asked = asked.unwrap_or(match (text_now, current) {
+                (true, _) | (false, View::Fan) => ViewParam::Traditional,
+                (false, View::Traditional) => ViewParam::Fan,
+            });
+            let target = asked.window();
             if target == View::Fan && current != View::Fan && !ecad_electrical::cables::layout::offers_fan(doc, k) {
                 return Err(CmdError::refused(format!("Cable {} {}", cable_title(doc, k), views::ONE_WIRE)));
             }
+            // The form: recorded when it changes.
+            let form = if asked == ViewParam::Text { ecad_model::CableForm::Text } else { ecad_model::CableForm::Slash };
+            let form_ops = ecad_electrical::cables::form_ops(doc, k, form);
+            let form_changed = !form_ops.is_empty();
+            if form_changed {
+                let label = if form == ecad_model::CableForm::Text { "Cable drawn as text" } else { "Cable drawn with a slash" };
+                p.apply_edit(pg, "cableview", label, form_ops)?;
+            }
             let (changed, stored) = p.set_view(pg, k, target);
+            let changed = changed || form_changed;
             let (mut reason, mut notice) = (None, None);
             let remembered = match (stored, p.display.view_settings.dir()) {
                 (Ok(()), Some(_)) => true,
@@ -584,8 +604,17 @@ impl Command for Cableview {
                     false
                 }
             };
-            Ok(CableviewReply::One { cable: k, view: target.into(), changed, remembered, reason, notice })
+            Ok(CableviewReply::One { cable: k, view: shown_view(p.ledger.document(), k, target), changed, remembered, reason, notice })
         })
+    }
+}
+
+/// The view cable `k` is shown in: text for a text-form cable, else the window's `view`.
+fn shown_view(doc: &ecad_model::Document, k: CableId, view: View) -> ViewParam {
+    match (ecad_electrical::defaults::wires::cable_form(doc, k), view) {
+        (ecad_model::CableForm::Text, _) => ViewParam::Text,
+        (ecad_model::CableForm::Slash, View::Traditional) => ViewParam::Traditional,
+        (ecad_model::CableForm::Slash, View::Fan) => ViewParam::Fan,
     }
 }
 

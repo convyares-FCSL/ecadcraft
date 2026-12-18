@@ -19,7 +19,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_electrical::panel::fill::Fill;
 use ecad_engine::cad::Handle;
 use ecad_model::Word;
-use ecad_model::objects::panel::{Axis, CutOutShape, Enclosure, PanelItem, PanelItemKind, PartFields, RailProfile, Scale, TrunkingStyle};
+use ecad_model::objects::panel::{Axis, CutOutShape, Enclosure, PanelItem, PanelItemKind, RailProfile, Scale, TrunkingStyle};
+use ecad_model::objects::parts::PartLine;
 use ecad_model::{PageId, PanelItemId};
 use ecad_widgets::control::{Select, TextEntry};
 use ecad_widgets::tokens::space;
@@ -68,6 +69,8 @@ pub struct PanelView {
     pub scale: Scale,
     /// The rail, trunking run or cut-out selected; `None` with nothing selected.
     pub item: Option<ItemView>,
+    /// The fields the project renamed (Settings ▸ Checks).
+    pub names: crate::reports::report::Names,
 }
 
 /// The tab's state.
@@ -77,7 +80,6 @@ pub struct PanelTab {
     /// The values being typed, by accessible name.
     edits: BTreeMap<String, String>,
     pub error: Option<String>,
-    pub folded: BTreeSet<String>,
 }
 
 /// The tab's copy for the open page, when it is a panel layout page with nothing selected or one rail, trunking
@@ -106,7 +108,7 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
     use ecad_engine::panel::draw::PanelObject;
     use ecad_engine::project::Mapped;
     let doc = p.ledger.document();
-    let ecad_model::PageKind::PanelLayout { enclosure: eid, scale } = doc.pages().get(&page)?.kind else { return None };
+    let ecad_model::PageKind::PanelLayout { enclosure: eid, scale, .. } = doc.pages().get(&page)?.kind else { return None };
     let enclosure = doc.enclosures().get(&eid)?.clone();
     let mut items = BTreeSet::new();
     if !selection.is_empty() {
@@ -128,10 +130,10 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
             if matches!(it.kind, PanelItemKind::Dimension { .. }) {
                 return None;
             }
-            let name = panel::checks::run_numbers(doc, eid)
+            let name = panel::checks::run_names(doc, eid)
                 .into_iter()
                 .find(|(i, _)| *i == id)
-                .map_or_else(|| tr!("commands.actions.cut_out").to_string(), |(_, n)| n);
+                .map_or_else(|| tr!("commands.actions.cut_out").to_string(), |(_, n)| crate::text::said(&n.sentence()));
             let used = panel::rail_use(doc, id).map(|u| {
                 tr!("inspector.panel_page.used_of_length_mm_n_devices", used = num(u.used), length = num(u.length), n = u.devices.to_string())
             });
@@ -141,15 +143,17 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
         }
         _ => return None,
     };
-    Some(PanelView { page, at, selection: selection.to_vec(), id: eid, code: panel::checks::code(doc, &enclosure), enclosure, scale, item })
-}
-
-/// The header's words: `+CP1` and `Enclosure 600 × 800 × 250 mm`, or the item's name and what it is.
-pub(crate) fn head_words(v: &PanelView) -> (String, String) {
-    match &v.item {
-        Some(i) => (i.name.clone(), ecad_electrical::panel::bom_description(&i.item.kind).unwrap_or_default()),
-        None => (v.code.clone(), ecad_electrical::panel::enclosure_description(&v.enclosure)),
-    }
+    Some(PanelView {
+        page,
+        at,
+        selection: selection.to_vec(),
+        id: eid,
+        code: panel::checks::code(doc, &enclosure),
+        enclosure,
+        scale,
+        item,
+        names: ecad_electrical::required_fields::renamed(doc),
+    })
 }
 
 /// Whether two sizes are the same to within a hundredth of a millimetre.
@@ -164,16 +168,14 @@ fn num(v: f64) -> String {
     if r.fract() == 0.0 { format!("{r:.0}") } else { format!("{r}") }
 }
 
-fn part_text(t: &Option<ecad_model::objects::devices::PartText>) -> String {
-    t.as_ref().map(|x| x.as_str().to_string()).unwrap_or_default()
-}
-
 /// What the tab asked for: a command and its JSON form.
 type Do = (&'static str, Value);
 
 /// The rows' editing: the values being typed and the edits committed this frame.
 struct Ed<'a> {
     edits: &'a mut BTreeMap<String, String>,
+    /// The fields the project renamed (Settings ▸ Checks): the part rows are labelled by those names.
+    names: &'a crate::reports::report::Names,
     writable: bool,
     /// A typed value that does not read, in words: shown, and nothing runs.
     bad: Option<String>,
@@ -243,14 +245,18 @@ impl Ed<'_> {
     }
 
     /// The three part rows (part number, maker, article number); `Some((field, text))` for the one changed.
-    fn part(&mut self, ui: &mut egui::Ui, name: &str, part: &PartFields) -> Option<(&'static str, String)> {
+    fn part(&mut self, ui: &mut egui::Ui, name: &str, part: &PartLine) -> Option<(&'static str, String)> {
         let mut out = None;
+        use ecad_model::objects::fields::FieldId as F;
+        let names = self.names;
+        let named = |f: F, own: &'static str| crate::reports::report::field_label(names, f, own).to_string();
         for (label, field, value) in [
-            (tr!("cables.editor.part_number"), "part_number", &part.part_number),
-            (tr!("cables.editor.maker"), "maker", &part.manufacturer),
-            (tr!("library.draft.article_number"), "article_number", &part.article_number),
+            (named(F::PanelNumber, tr!("cables.editor.part_number")), "part_number", part.part_number()),
+            (named(F::PanelMaker, tr!("cables.editor.maker")), "maker", part.maker()),
+            (named(F::PanelOrderCode, tr!("library.draft.article_number")), "article_number", part.order_code()),
         ] {
-            let current = part_text(value);
+            let label = label.as_str();
+            let current = value.unwrap_or_default().to_string();
             if let Some(t) = w::row(ui, label, |ui| self.entry(ui, label, &format!("{name}.{field}"), &current, None, ui.available_width())) {
                 out = Some((field, t));
             }
@@ -262,10 +268,10 @@ impl Ed<'_> {
 /// Draw the tab.
 pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PanelView, writable: bool, full: egui::Rangef) {
     let mut todo: Vec<Do> = Vec::new();
+    let mut folded = std::mem::take(&mut t.settings.inspector.folded);
     let tab = &mut t.settings.panel_tab;
-    let mut folded = std::mem::take(&mut tab.folded);
     let error = tab.error.clone();
-    let mut ed = Ed { edits: &mut tab.edits, writable, bad: None };
+    let mut ed = Ed { edits: &mut tab.edits, names: &v.names, writable, bad: None };
     // With nothing selected the enclosure is Properties' standard form (`panels::enclosure_detail`).
     if let Some(i) = &v.item {
         item(ui, &mut ed, &mut folded, full, i, &mut todo);
@@ -281,7 +287,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PanelView, writable: bool, full:
         let r = ui.add(egui::Label::new(w::rich(ui, e, ecad_widgets::tokens::ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error))).wrap());
         ecad_widgets::prim::author_id(&r, ERROR);
     }
-    t.settings.panel_tab.folded = folded;
+    t.settings.inspector.folded = folded;
     for (cmd, params) in todo {
         let r = t.run_value(cmd, params);
         let tab = &mut t.settings.panel_tab;
@@ -290,7 +296,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PanelView, writable: bool, full:
     }
 }
 
-fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, full: egui::Rangef, i: &ItemView, todo: &mut Vec<Do>) {
+fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::Rangef, i: &ItemView, todo: &mut Vec<Do>) {
     let id = i.id.hex();
     let with = |key: &str, value: Value| {
         let mut j = json!({"item": id});
@@ -394,7 +400,7 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, full:
                 }
             });
         }
-        PanelItemKind::CutOut { at, shape, note } => {
+        PanelItemKind::CutOut { at, shape } => {
             let size = match shape {
                 CutOutShape::Rect { width, height } => format!("{}x{}", num(width.0), num(height.0)),
                 CutOutShape::Round { diameter } => num(diameter.0),
@@ -411,14 +417,15 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, full:
                 {
                     todo.push(("cutout", with("at", json!(xy))));
                 }
-                let n = note.as_ref().map(|x| x.as_str().to_string()).unwrap_or_default();
+                let n = i.item.note.as_ref().map(|x| x.as_str().to_string()).unwrap_or_default();
                 let label = tr!("commands.actions.note");
                 if let Some(t) = w::row(ui, label, |ui| ed.entry(ui, label, &format!("ecad.{CUTOUT}.note"), &n, None, ui.available_width())) {
                     todo.push(("cutout", with("note", json!(t))));
                 }
             });
         }
-        PanelItemKind::Dimension { .. } => {}
+        // A busbar is changed with `panelbusbar` (no section yet).
+        PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => {}
     }
 }
 

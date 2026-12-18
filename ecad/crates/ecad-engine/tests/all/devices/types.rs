@@ -122,33 +122,43 @@ fn a_project_prefix_and_overrides_stay_with_a_renamed_symbol() {
     assert!(ecad_electrical::checks::words_check::check(&h.doc(), &ecad_drawing_style::REGISTRY).is_empty());
 }
 
-/// A device's description, part number, maker, article number and type text are written as one
-/// `ModifyDevice` (`setprop`, `article`, `bomitem`), never into its bag.
+/// A device's description and type text, and its main part, are written as one `ModifyDevice` (`setprop`, `partset`,
+/// `article`), never into its bag; the old part keys are refused, naming `partset`.
 #[test]
 fn text_fields_are_written_as_modify_device() {
     use ecad_model::{Op, TextField};
     let mut h = H::new(7202);
     let c: DeviceId = id(&crate::common::place(&mut h, "coil", (100.0, 100.0)), "device");
     let placed = h.doc().devices()[&c].clone();
-    assert_eq!(placed.text(TextField::Description), Some("Contactor / relay coil"), "placing writes the symbol's name as the description");
+    assert_eq!(placed.text(TextField::Description), None, "placing stores no description: the symbol's name is shown, not stored");
     for f in TextField::ALL {
         h.run("setprop", json!({"device": c.hex(), "key": f.key(), "value": format!("v-{}", f.key())})).unwrap();
         let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
         assert!(matches!(ops.as_slice(), [Op::ModifyDevice { .. }]), "{}: {ops:?}", f.key());
     }
+    // One field alone makes a part with the rest blank: completeness is a Check, not a refusal.
+    h.run("setprop", json!({"device": c.hex(), "key": "maker", "value": "Other"})).unwrap();
+    assert_eq!((h.doc().devices()[&c].manufacturer(), h.doc().devices()[&c].part_number()), (Some("Other"), None));
+    h.run("partset", json!({"device": c.hex(), "made_by": {"company": "Maker", "part_number": "v-part_number"}, "bought_from": {"company": "Shop", "part_number": "A-1"}})).unwrap();
+    let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
+    assert!(matches!(ops.as_slice(), [Op::ModifyDevice { .. }]), "{ops:?}");
     let d = h.doc().devices()[&c].clone();
     assert!(TextField::ALL.iter().all(|f| d.text(*f).is_some()) && d.properties.is_empty(), "{d:?}");
-    // `article` writes the device's article number on every part with that part number.
+    // With a part, one half is edited in place: the same rules as partset.
+    h.run("setprop", json!({"device": c.hex(), "key": "maker", "value": "Other"})).unwrap();
+    assert_eq!(h.doc().devices()[&c].manufacturer(), Some("Other"));
+    // `article` writes the supplier order code on every part with that part number.
     h.run("article", json!({"part_number": "v-part_number", "article_number": "A-77"})).unwrap();
-    assert_eq!(h.doc().devices()[&c].text(TextField::ArticleNumber), Some("A-77"));
-    // An item keeps its texts as fields, and its description can't be cleared.
+    assert_eq!(h.doc().devices()[&c].article_number(), Some("A-77"));
+    // An item keeps its texts as fields; its description clears like any other field.
     let item: ecad_model::LoosePartId = id(&h.run("bomitem", json!({"description": "Trunking", "qty": "2"})).unwrap(), "item");
-    assert_eq!(h.doc().loose_parts()[&item].description.as_str(), "Trunking");
+    assert_eq!(h.doc().loose_parts()[&item].description.as_ref().map(|d| d.as_str()), Some("Trunking"));
     h.run("bomitem", json!({"item": item.hex(), "set": {"maker": "Lapp"}})).unwrap();
-    assert_eq!(h.doc().loose_parts()[&item].manufacturer.as_ref().map(|t| t.as_str()), Some("Lapp"));
-    assert!(h.run("bomitem", json!({"item": item.hex(), "set": {"description": null}})).is_err());
+    assert_eq!(h.doc().loose_parts()[&item].part.maker(), Some("Lapp"));
+    h.run("bomitem", json!({"item": item.hex(), "set": {"description": null}})).unwrap();
+    assert!(h.doc().loose_parts()[&item].description.is_none());
     // Too long for the field: refused with its bound.
-    let e = h.run("setprop", json!({"device": c.hex(), "key": "part_number", "value": "9".repeat(65)})).unwrap_err();
+    let e = h.run("partset", json!({"device": c.hex(), "made_by": {"company": "Maker", "part_number": "9".repeat(65)}})).unwrap_err();
     assert!(e.contains("at most 64"), "{e}");
 }
 

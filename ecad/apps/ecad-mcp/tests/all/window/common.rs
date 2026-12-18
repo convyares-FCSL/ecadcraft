@@ -110,8 +110,7 @@ pub(crate) fn harness(opts: Opts) -> Harness<'static, App> {
         }
     };
     if opts.panels {
-        t.shell.state.left.collapsed = false;
-        t.shell.state.right_collapsed = false;
+        t.open_card(ecad_app::shell::cards::Card::Browser);
     }
     match opts.views {
         Views::Untouched => {}
@@ -207,6 +206,7 @@ pub(crate) fn points_at(t: &mut App, at: &[(f64, f64)]) -> Vec<ecad_model::Conne
             id: rep,
             rep: Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Device(device),
                 page,
                 form: Form::Drawn,
@@ -271,6 +271,7 @@ pub(crate) fn reference_end(t: &mut App, cable: ecad_model::CableId, page: ecad_
             id: rep,
             rep: Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Cable(cable),
                 page,
                 form: Form::Drawn,

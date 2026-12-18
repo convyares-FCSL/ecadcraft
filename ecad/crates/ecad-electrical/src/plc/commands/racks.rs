@@ -2,6 +2,8 @@
 //! command is generic ([`crate::commands::run`]), one definition each ([`Plcslot`], [`Plcadd`], [`Plcracks`], [`Plccardtype`]).
 
 use ecad_model::DeviceId;
+use ecad_model::Word;
+use ecad_model::objects::plc::Signal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, Serializer};
 
@@ -108,6 +110,13 @@ pub struct PlcaddParams {
     /// A card's slot, 0–999 (absent: the next free slot). Not for a node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slot: Option<TextOrNumber>,
+    /// A card's channel count, 1–256 (absent: the project's `plc.<type>.channels`). Not for a node.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels: Option<u32>,
+    /// The signal a card's channels carry, one its type's data lists (`thermocouple` on `plcrtd`, which then takes
+    /// `chtc` cells). Not for a node.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signal: Option<String>,
 }
 
 /// `plcadd`'s answer.
@@ -141,10 +150,15 @@ impl Generic for Plcadd {
         let starter = crate::devices::json::starter(&p.symbol)?;
         let ty = CardType::of_symbol(starter)
             .ok_or_else(|| CmdError::refused(format!("{} is not a PLC symbol: give a CPU, a bus coupler or a card (see `symbols`).", p.symbol)))?;
-        if ty.is_rack() && (p.rack.is_some() || p.slot.is_some()) {
-            return Err(CmdError::input("a node goes in no rack: leave out `rack` and `slot`"));
+        if ty.is_rack() && (p.rack.is_some() || p.slot.is_some() || p.channels.is_some() || p.signal.is_some()) {
+            return Err(CmdError::input("a node goes in no rack and has no channels: leave out `rack`, `slot`, `channels` and `signal`"));
         }
+        let signal = match p.signal.as_deref() {
+            Some(w) => Some(Signal::parse(w).ok_or_else(|| CmdError::refused(format!("`{w}` is not a signal (`thermocouple`, `rtd`).")))?),
+            None => None,
+        };
         let (device, tag, mut ops) = crate::devices::placing::plan_unplaced(cx.ledger, cx.ids, cx.tag_high, starter)?;
+        crate::plc::types::shape_new_card(&mut ops, device, crate::plc::types::NewCard { channels: p.channels, signal })?;
         let at = if ty.is_rack() {
             None
         } else {

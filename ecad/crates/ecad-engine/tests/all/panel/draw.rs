@@ -33,12 +33,13 @@ const F2: RepresentationId = RepresentationId(0x5d_52);
 const F3: RepresentationId = RepresentationId(0x5d_53);
 
 fn item(face: Face, kind: PanelItemKind) -> PanelItem {
-    PanelItem { enclosure: ENC, face, kind }
+    PanelItem { enclosure: ENC, face, kind, note: None }
 }
 
 fn footprint(d: DeviceId, face: Face, at: FacePt, rail: Option<PanelItemId>) -> Representation {
     Representation {
         texts: Default::default(),
+        description: None,
         subject: Subject::Device(d),
         page: PAGE,
         form: Form::Footprint(PanelPlacement { face, at, turn: QuarterTurn::R0, rail }),
@@ -56,7 +57,10 @@ fn project() -> Document {
     doc.edit_parts(|p| {
         p.project.locations = vec![Location::new(LOC, ListCode::new("+CP1").unwrap())];
         p.enclosures.insert(ENC, Enclosure::new(LOC, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)));
-        p.pages.insert(PAGE, Page { kind: PageKind::PanelLayout { enclosure: ENC, scale: Scale::S4 }, ..Page::titled("Panel").unwrap() });
+        p.pages.insert(
+            PAGE,
+            Page { kind: PageKind::PanelLayout { enclosure: ENC, scale: Scale::S4, view: Default::default() }, ..Page::titled("Panel").unwrap() },
+        );
         p.page_order.push(PAGE);
         let rail = PanelItemKind::Rail {
             from: FacePt::new(20.0, 600.0),
@@ -77,8 +81,7 @@ fn project() -> Document {
             part: Default::default(),
         };
         p.panel_items.insert(DUCT, item(Face::Plate, duct));
-        let fan =
-            PanelItemKind::CutOut { at: FacePt::new(265.0, 100.0), shape: CutOutShape::Rect { width: Mm(120.0), height: Mm(120.0) }, note: None };
+        let fan = PanelItemKind::CutOut { at: FacePt::new(265.0, 100.0), shape: CutOutShape::Rect { width: Mm(120.0), height: Mm(120.0) } };
         p.panel_items.insert(CUT, item(Face::Plate, fan));
         let dim = PanelItemKind::Dimension {
             a: Anchor::Face { face: Face::Door, point: ItemPoint::Left },
@@ -98,7 +101,11 @@ fn project() -> Document {
             ..Device::default()
         };
         let k1 = dev(Some(Size3::new(45.0, 90.0, 75.0)), Mounting::Rail, None);
-        p.devices.insert(K1, Device { part_number: Some("CT-9A".parse().unwrap()), ..k1 });
+        let main = ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef {
+            company: Some("Maker".parse().unwrap()),
+            part_number: Some("CT-9A".parse().unwrap()),
+        });
+        p.devices.insert(K1, Device { main: Some(Box::new(main)), ..k1 });
         p.devices.insert(K2, dev(None, Mounting::Rail, None));
         p.devices.insert(S1, dev(Some(Size3::new(30.0, 30.0, 50.0)), Mounting::Door, Some(CutOutShape::Round { diameter: Mm(22.5) })));
         p.representations.insert(F1, footprint(K1, Face::Plate, FacePt::new(62.5, 600.0), Some(RAIL)));
@@ -109,7 +116,7 @@ fn project() -> Document {
 }
 
 fn parts(doc: &Document) -> Vec<PanelPart> {
-    parts_on_page(doc, PAGE, &DrawStyles::new(doc, &ecad_model::palette::sheet::PAPER))
+    parts_on_page(doc, PAGE, &DrawStyles::new(doc, &ecad_model::palette::sheet::PAPER), None)
 }
 
 fn texts(parts: &[PanelPart]) -> Vec<String> {
@@ -185,7 +192,7 @@ fn a_typed_size_and_a_new_scale_redraw_and_a_lost_anchor_shows_a_question_mark()
     assert!((width_of(&parts(&doc), PanelObject::Footprint(F1)) - 90.0 / 4.0).abs() < 1e-9);
     doc.edit_parts(|p| {
         if let Some(x) = p.pages.get_mut(&PAGE) {
-            x.kind = PageKind::PanelLayout { enclosure: ENC, scale: Scale::S5 };
+            x.kind = PageKind::PanelLayout { enclosure: ENC, scale: Scale::S5, view: Default::default() };
         }
     });
     let p = parts(&doc);
@@ -277,7 +284,7 @@ fn a_full_height_plate_keeps_its_caption_out_of_the_title_block() {
         e.plate = Size2::new(530.0, plate_h);
         e.size = Size3::new(600.0, plate_h + 70.0, 250.0);
         e.door = None;
-        p.pages.get_mut(&PAGE).unwrap().kind = PageKind::PanelLayout { enclosure: ENC, scale: Scale::S5 };
+        p.pages.get_mut(&PAGE).unwrap().kind = PageKind::PanelLayout { enclosure: ENC, scale: Scale::S5, view: Default::default() };
     });
     let enc = doc.enclosures()[&ENC].clone();
     assert!(ecad_electrical::panel::layout::layout(&doc, PAGE, &enc).unwrap().fits, "it fits at 1:5");

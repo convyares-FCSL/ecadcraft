@@ -209,9 +209,10 @@ fn a_missing_value_is_boxed_on_screen_and_prints_as_a_black_question_mark() {
     printbook::install_io();
     let mut h = H::new(0x33_04);
     h.run("projectprops", json!({"location": "+CP1"})).unwrap();
-    let k: DeviceId = id(&place(&mut h, "coil", (100.0, 150.0)), "device"); // no maker, no part number: missing cells
-    // The project's location only proposes; the coil stores it, so the only `?` are the missing
-    // maker and part number.
+    // A part number and no maker: a missing cell (a coil with no part at all has no BOM row).
+    let k: DeviceId = id(&place(&mut h, "coil", (100.0, 150.0)), "device");
+    h.run("partset", json!({"device": k.hex(), "made_by": {"part_number": "CT-1"}})).unwrap();
+    // The project's location only proposes; the coil stores it, so the only `?` is the missing maker.
     h.run("setlocation", json!({"device": k.hex(), "value": "+CP1"})).unwrap();
     let bom: PageId = id(&h.run("newpage", json!({"generated": "bom-location"})).unwrap(), "page");
     let doc = h.doc();
@@ -378,7 +379,7 @@ fn long_plan(h: &mut H, number: &str) -> (PageId, usize) {
     }
     let v = h.run("terminalblocks", json!({"from": [90, 150], "to": [120, 150]})).unwrap();
     let strip: DeviceId = id(&v, "strip");
-    h.run("setprop", json!({"device": strip.hex(), "key": "terminal_blocks", "value": "120"})).unwrap();
+    h.run("strip", json!({"strip": strip.hex(), "offer": "120"})).unwrap();
     let page: PageId = id(&h.run("newpage", json!({"generated": "terminal_blocks", "number": number})).unwrap(), "page");
     let doc = h.doc();
     let n = ecad_electrical::pages::generated::sheets_of(&doc, page, Some(&ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK)));
@@ -456,8 +457,8 @@ fn continuation_numbers_are_taken_and_a_clash_is_a_warning() {
     // A page right after the last sheet, then the plan grows onto it.
     let next = (400 + n).to_string();
     h.run("pageprops", json!({"page": other.hex(), "number": next})).unwrap();
-    let strip = h.doc().devices().iter().find(|(_, c)| c.properties.contains_key("terminal_blocks")).map(|(k, _)| *k).unwrap();
-    h.run("setprop", json!({"device": strip.hex(), "key": "terminal_blocks", "value": "200"})).unwrap();
+    let strip = h.doc().devices().iter().find(|(_, c)| c.device_type.as_strip().is_some_and(|s| !s.offer.is_empty())).map(|(k, _)| *k).unwrap();
+    h.run("strip", json!({"strip": strip.hex(), "offer": "200"})).unwrap();
     let checks = h.run("checks", json!({})).unwrap().to_string();
     let doc = h.doc();
     let last =
@@ -672,7 +673,7 @@ fn table_and_hatch_are_refused_in_clean_words() {
     let e = refused(&mut h, "table", json!({"at": [50, 50], "rows": 2, "cols": 2}));
     assert_eq!(
         e,
-        "Tables can't be placed on ECAD pages yet. Draw it with lines and text, or add a generated page for lists (New Page \u{25b8} Generated)."
+        "Tables can't be placed on ECAD pages. Draw one as lines and text with DRAWTABLE, or add a generated page for lists (New Page \u{25b8} Generated)."
     );
     let e = refused(&mut h, "hatch", json!({"points": [[0, 40], [10, 40], [10, 50]]}));
     assert!(e.contains("Hatches can't be placed on ECAD pages yet."), "{e}");
@@ -769,7 +770,9 @@ fn hostile_settings_never_panic() {
 /// A project with one coil (no maker or part number: `?` in the BOM) and a BOM page.
 fn bom_with_missing() -> (H, PageId) {
     let mut h = H::new(0x33_03);
-    h.run("place", json!({"symbol": "coil", "at": [100, 150]})).unwrap();
+    // A part number and no maker: a missing cell.
+    let k = h.run("place", json!({"symbol": "coil", "at": [100, 150]})).unwrap()["device"].clone();
+    h.run("partset", json!({"device": k, "made_by": {"part_number": "CT-1"}})).unwrap();
     let bom: PageId = id(&h.run("newpage", json!({"generated": "bom-location"})).unwrap(), "page");
     (h, bom)
 }

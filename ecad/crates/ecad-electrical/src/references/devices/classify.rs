@@ -54,12 +54,15 @@ pub(super) fn raw_class(doc: &Document, r: &Representation) -> Class {
 #[derive(Debug, Clone, PartialEq)]
 pub struct DrawnPole {
     pub rep: RepresentationId,
-    pub labels: [String; 2],
+    /// Two labels, or three for a change-over (common, NC side, NO side).
+    pub labels: Vec<String>,
     pub kind: PoleKind,
     pub power: bool,
     pub page: PageId,
     /// Its symbol's anchor, when it can be located.
     pub at: Option<Pt>,
+    /// Its symbol's description (what that contact switches), printed beside its rows.
+    pub description: Option<String>,
 }
 
 /// A device as the reference rule sees it.
@@ -69,10 +72,29 @@ pub struct Device {
     /// Its head ([`crate::symbols::reps::head`]: the first head symbol in book order, then top-left; never
     /// by ID or placement order).
     pub head: Option<RepresentationId>,
+    /// A switch worked by hand: its lead block ([`crate::symbols::reps::lead`]), whose place its blocks on other
+    /// pages show. `None` when it has a head.
+    pub lead: Option<RepresentationId>,
     /// Its children, in ID order.
     pub children: Vec<RepresentationId>,
     /// Its drawn poles, children in ID order, each child's poles in its connection point order.
     pub poles: Vec<DrawnPole>,
+}
+
+impl Device {
+    /// Whose place child `rep`'s text shows: the head; else, for a block of a switch worked by hand on a page
+    /// other than its lead's, the lead (blocks drawn beside the lead need none).
+    pub fn shown_by(&self, doc: &Document, rep: RepresentationId) -> Option<RepresentationId> {
+        if !self.children.contains(&rep) {
+            return None;
+        }
+        if self.head.is_some() {
+            return self.head;
+        }
+        let lead = self.lead.filter(|l| *l != rep)?;
+        let page = |r: RepresentationId| doc.representations().get(&r).map(|x| x.page);
+        (page(lead)? != page(rep)?).then_some(lead)
+    }
 }
 
 /// The anchor of a representation: a symbol's insertion point, else the
@@ -133,12 +155,26 @@ pub fn device(doc: &Document, c: DeviceId) -> Device {
         let kinds = s.poles;
         let pts = crate::devices::merge::shown_connection_points(doc, c, r);
         let at = anchor(doc, r);
-        for (i, (kind, power)) in kinds.iter().enumerate() {
-            let label = |j: usize| pts.get(2 * i + j).map_or_else(|| "?".to_string(), |(t, _)| crate::devices::merge::label_of(doc, *t));
-            poles.push(DrawnPole { rep: rid, labels: [label(0), label(1)], kind: *kind, power: *power, page: r.page, at });
+        // Each pole takes its points in order: two, or three for a change-over (common, NC side, NO side).
+        let mut next = 0;
+        for (kind, power) in kinds {
+            let n = if *kind == PoleKind::Co { 3 } else { 2 };
+            let labels =
+                (next..next + n).map(|j| pts.get(j).map_or_else(|| "?".to_string(), |(t, _)| crate::devices::merge::label_of(doc, *t))).collect();
+            next += n;
+            poles.push(DrawnPole {
+                rep: rid,
+                labels,
+                kind: *kind,
+                power: *power,
+                page: r.page,
+                at,
+                description: r.description.as_ref().map(ToString::to_string),
+            });
         }
     }
-    Device { component: c, head, children, poles }
+    let lead = crate::symbols::reps::lead(doc, c);
+    Device { component: c, head, lead, children, poles }
 }
 
 /// The class of member `rid` of its group, as the index keeps it.

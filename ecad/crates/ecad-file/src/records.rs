@@ -124,6 +124,9 @@ pub enum Primitive {
     Polyline {
         vertices: Vec<Pt>,
         closed: bool,
+        /// The arc segments, by the vertex each starts at; left out while every segment is straight.
+        #[serde(default, skip_serializing_if = "m::Bulges::is_straight")]
+        bulges: m::Bulges,
     },
     Arc {
         center: Pt,
@@ -197,13 +200,26 @@ pub struct Device {
     pub tag: m::naming::tag::TagSlot,
     /// The text fields, validated on read.
     pub description: Option<m::objects::devices::Description>,
-    pub part_number: Option<m::objects::devices::PartText>,
-    pub manufacturer: Option<m::objects::devices::PartText>,
-    pub article_number: Option<m::objects::devices::PartText>,
+    /// Its main part; left out when none is chosen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub main: Option<Box<m::objects::parts::PartLine>>,
+    /// Its accessories; left out when none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub accessories: Vec<m::objects::parts::Accessory>,
     pub type_text: Option<m::objects::devices::PartText>,
     /// Ids of the project's lists, each with how it came to be.
     pub location: m::document::book::Place<m::LocationId>,
+    /// Where its parts are when not where it is, by part; left out when none.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub part_locations: std::collections::BTreeMap<m::PartPlace, m::LocationId>,
     pub function: m::document::book::Place<m::FunctionId>,
+    /// The device it belongs to and its name there, for a sub-part; left out when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part_of: Option<Box<m::objects::sub_part::PartOf>>,
+    /// Its mechanical links between its own symbols, each an ordered list of symbol ids, the leading one first; left
+    /// out while it has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub symbol_links: Vec<m::objects::symbol_link::SymbolLink>,
     /// Text that did not read as the group's typed rating.
     pub rating_note: Option<m::objects::devices::RatingNote>,
     pub properties: BTreeMap<String, String>,
@@ -255,7 +271,10 @@ pub struct Route {
     pub ends: [RouteEnd; 2],
     /// The potential chosen for a line with a free end; left out when there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub potential: Option<m::naming::text::Text<{ m::objects::wire::MAX_VALUE_CHARS }>>,
+    pub potential: Option<m::PotentialId>,
+    /// Where its wire labels sit, millimetres along it from its first point, one per leg moved; left out for the automatic places.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub label_at: Vec<f64>,
 }
 
 /// What one end of a route lands on.
@@ -288,6 +307,9 @@ pub struct Representation {
     /// A symbol's own text places: the model's strict type, left out while empty.
     #[serde(default, skip_serializing_if = "m::TextPlaces::is_empty")]
     pub texts: m::TextPlaces,
+    /// A device symbol's description (a contact's: what it switches); left out when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<m::SymbolDescription>,
 }
 
 /// A wire: its net, its conductor id, its place in the net's order, its two
@@ -310,13 +332,19 @@ pub struct Wire {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number: Option<m::objects::wire::WireNumber>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub potential: Option<m::naming::text::Text<{ m::objects::wire::MAX_VALUE_CHARS }>>,
+    pub potential: Option<m::PotentialId>,
     #[serde(default, skip_serializing_if = "m::objects::wire::CircuitInputs::is_empty")]
     pub rating: m::objects::wire::CircuitInputs,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub load: Option<m::geometry::units::Amps>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_by: Option<m::objects::wire::ProtectedBy>,
+    /// The busbar the wire is a run of; left out when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub busbar: Option<DeviceId>,
+    /// Its run length in metres; left out when not given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length: Option<m::objects::loose_part::Qty>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub display: BTreeMap<String, String>,
 }
@@ -345,6 +373,7 @@ pub struct Core {
 pub enum Purpose {
     InUse,
     Spare,
+    Drain,
 }
 
 impl From<m::Purpose> for Purpose {
@@ -352,6 +381,7 @@ impl From<m::Purpose> for Purpose {
         match p {
             m::Purpose::InUse => Purpose::InUse,
             m::Purpose::Spare => Purpose::Spare,
+            m::Purpose::Drain => Purpose::Drain,
         }
     }
 }
@@ -361,39 +391,7 @@ impl From<Purpose> for m::Purpose {
         match p {
             Purpose::InUse => m::Purpose::InUse,
             Purpose::Spare => m::Purpose::Spare,
-        }
-    }
-}
-
-/// Which end of its core wires a cable's cabinet end is, as written (`a` is left out).
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CableEnd {
-    #[default]
-    A,
-    B,
-}
-
-impl CableEnd {
-    fn is_a(&self) -> bool {
-        *self == CableEnd::A
-    }
-}
-
-impl From<m::CableEnd> for CableEnd {
-    fn from(e: m::CableEnd) -> Self {
-        match e {
-            m::CableEnd::A => CableEnd::A,
-            m::CableEnd::B => CableEnd::B,
-        }
-    }
-}
-
-impl From<CableEnd> for m::CableEnd {
-    fn from(e: CableEnd) -> Self {
-        match e {
-            CableEnd::A => m::CableEnd::A,
-            CableEnd::B => m::CableEnd::B,
+            Purpose::Drain => m::Purpose::Drain,
         }
     }
 }
@@ -451,8 +449,25 @@ pub struct Cable {
     pub load: Option<m::geometry::units::Amps>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_by: Option<m::objects::wire::ProtectedBy>,
-    #[serde(default, skip_serializing_if = "CableEnd::is_a")]
-    pub cabinet_end: CableEnd,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_end: Option<DeviceId>,
+    /// What is bought; left out when none is chosen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<Box<m::objects::parts::PartLine>>,
+    /// Its run length in metres; left out when not given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length: Option<m::objects::loose_part::Qty>,
+    #[serde(default, skip_serializing_if = "m::CableEnds::is_empty")]
+    pub ends: m::CableEnds,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub designation: Option<m::CableDesignation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub type_text: Option<m::document::doc::cable::CableTypeText>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub type_cores: Option<m::objects::styles::cable::CoreOffer>,
+    /// How it is drawn (`slash` or `text`); left out when it follows the project's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<m::document::doc::cable::CableForm>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -556,6 +571,9 @@ pub struct ProjectSettings {
     /// The cable tag prefix, written only when the project chose one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable_prefix: Option<m::naming::prefix::TagPrefix>,
+    /// The busbar tag prefix, written only when the project chose one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub busbar_prefix: Option<m::naming::prefix::TagPrefix>,
     /// Wire numbering and potential defaults: left out at its default, so a
     /// project that never changes them is written exactly as before.
     #[serde(default, skip_serializing_if = "is_default_wiring")]
@@ -576,6 +594,13 @@ pub struct ProjectSettings {
     /// The diversity groups, the model's strict record; left out while empty.
     #[serde(default, skip_serializing_if = "m::objects::power::PowerSettings::is_empty")]
     pub power: m::objects::power::PowerSettings,
+    /// What every terminal strip's blank part fields, bar length and marker card take, the model's strict record; left out
+    /// while empty.
+    #[serde(default, skip_serializing_if = "m::objects::devices::StripDefaults::is_empty")]
+    pub strips: m::objects::devices::StripDefaults,
+    /// The project's required-field rules and display names, the model's strict record; left out while empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fields: m::objects::fields::FieldRules,
 }
 
 /// Where contact mirror tables go by default.
@@ -614,6 +639,8 @@ pub enum Scheme {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PotentialDef {
+    /// What wires, routes and wire types name the row by. Required: a row without one is a read error.
+    pub id: m::PotentialId,
     pub name: m::connectivity::wiring::PotentialName,
     /// Left out when the potential's numbers have no prefix.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -679,6 +706,7 @@ impl From<&m::connectivity::wiring::WiringSettings> for WiringSettings {
                 .potentials
                 .iter()
                 .map(|p| PotentialDef {
+                    id: p.id,
                     name: p.name.clone(),
                     prefix: p.prefix.clone(),
                     numbered: p.numbered,
@@ -737,6 +765,7 @@ impl From<WiringSettings> for m::connectivity::wiring::WiringSettings {
                 .potentials
                 .into_iter()
                 .map(|p| m::connectivity::wiring::PotentialDef {
+                    id: p.id,
                     name: p.name,
                     prefix: p.prefix,
                     numbered: p.numbered,
@@ -1032,6 +1061,13 @@ pub enum Op {
         before: Option<StandardHeader>,
         after: Option<StandardHeader>,
     },
+    /// One level's rule for a field (`null`: no rule); the model's strict records.
+    SetFieldRule {
+        at: m::objects::fields::RuleLevel,
+        field: m::objects::fields::FieldId,
+        before: Option<m::objects::fields::FieldRule>,
+        after: Option<m::objects::fields::FieldRule>,
+    },
     /// The project's own data, the model's strict record.
     ModifyProject {
         before: m::Project,
@@ -1173,8 +1209,8 @@ impl From<&m::Primitive> for Primitive {
     fn from(p: &m::Primitive) -> Self {
         match p {
             m::Primitive::Line { a, b } => Primitive::Line { a: pt(*a), b: pt(*b) },
-            m::Primitive::Polyline { vertices, closed } => {
-                Primitive::Polyline { vertices: vertices.iter().copied().map(pt).collect(), closed: *closed }
+            m::Primitive::Polyline { vertices, closed, bulges } => {
+                Primitive::Polyline { vertices: vertices.iter().copied().map(pt).collect(), closed: *closed, bulges: bulges.clone() }
             }
             m::Primitive::Arc { center, radius, start, end } => Primitive::Arc { center: pt(*center), radius: *radius, start: *start, end: *end },
             m::Primitive::Circle { center, radius } => Primitive::Circle { center: pt(*center), radius: *radius },
@@ -1209,12 +1245,14 @@ impl From<&m::Device> for Device {
         Device {
             tag: c.tag.clone(),
             description: c.description.clone(),
-            part_number: c.part_number.clone(),
-            manufacturer: c.manufacturer.clone(),
-            article_number: c.article_number.clone(),
+            main: c.main.clone(),
+            accessories: c.accessories.clone(),
             type_text: c.type_text.clone(),
             location: c.location,
+            part_locations: c.part_locations.clone(),
             function: c.function,
+            part_of: c.part_of.clone(),
+            symbol_links: c.symbol_links.clone(),
             rating_note: c.rating_note.clone(),
             properties: c.properties.clone(),
             definition: c.definition,
@@ -1258,6 +1296,7 @@ impl From<&m::Representation> for Representation {
             items: r.items.clone(),
             connection_points: r.connection_points.iter().map(|(k, v)| (*k, pt(*v))).collect(),
             texts: r.texts.clone(),
+            description: r.description.clone(),
         }
     }
 }
@@ -1274,10 +1313,12 @@ impl From<&m::Wire> for Wire {
             size: c.size,
             colours: c.colours.clone(),
             number: c.number.clone(),
-            potential: c.potential.clone(),
+            potential: c.potential,
             rating: c.rating,
             load: c.load,
             protected_by: c.protected_by,
+            busbar: c.busbar,
+            length: c.length,
             display: c.display.clone(),
         }
     }
@@ -1290,7 +1331,13 @@ impl From<&m::Route> for Route {
             m::RouteEnd::On { route, at } => RouteEnd::On { route, at: pt(at) },
             m::RouteEnd::Free => RouteEnd::Free,
         };
-        Route { page: r.page, points: r.points.iter().map(|p| pt(*p)).collect(), ends: r.ends.map(end), potential: r.potential.clone() }
+        Route {
+            page: r.page,
+            points: r.points.iter().map(|p| pt(*p)).collect(),
+            ends: r.ends.map(end),
+            potential: r.potential,
+            label_at: r.label_at.clone(),
+        }
     }
 }
 
@@ -1301,7 +1348,13 @@ impl From<Route> for m::Route {
             RouteEnd::On { route, at } => m::RouteEnd::On { route, at: mpt(at) },
             RouteEnd::Free => m::RouteEnd::Free,
         };
-        m::Route { page: r.page, points: r.points.into_iter().map(mpt).collect(), ends: r.ends.map(end), potential: r.potential }
+        m::Route {
+            page: r.page,
+            points: r.points.into_iter().map(mpt).collect(),
+            ends: r.ends.map(end),
+            potential: r.potential,
+            label_at: r.label_at,
+        }
     }
 }
 
@@ -1332,7 +1385,14 @@ impl From<&m::Cable> for Cable {
             rating: c.rating,
             load: c.load,
             protected_by: c.protected_by,
-            cabinet_end: c.cabinet_end.into(),
+            from_end: c.from_end,
+            part: c.part.clone(),
+            length: c.length,
+            ends: c.ends.clone(),
+            designation: c.designation.clone(),
+            type_text: c.type_text.clone(),
+            type_cores: c.type_cores.clone(),
+            form: c.form,
         }
     }
 }
@@ -1414,6 +1474,7 @@ impl From<&m::ProjectSettings> for ProjectSettings {
             tag_padding: s.tag_padding,
             tag_prefixes: s.tag_prefixes.clone(),
             cable_prefix: s.cable_prefix.clone(),
+            busbar_prefix: s.busbar_prefix.clone(),
             wiring: WiringSettings::from(&s.wiring),
             sheet: s.sheet.as_ref().map(SheetSpec::from),
             page_number_step: s.page_number_step,
@@ -1429,6 +1490,8 @@ impl From<&m::ProjectSettings> for ProjectSettings {
                 m::ContactMirror::Off => ContactMirror::Off,
             },
             power: s.power.clone(),
+            strips: s.strips.clone(),
+            fields: s.fields.clone(),
         }
     }
 }
@@ -1490,6 +1553,9 @@ impl From<&m::Op> for Op {
                 Op::SetStyle { layer: layer(*l), catalogue: *catalogue, id: id.clone(), before: before.clone(), after: after.clone() }
             }
             m::Op::SetStandard { before, after } => Op::SetStandard { before: before.clone(), after: after.clone() },
+            m::Op::SetFieldRule { at, field, before, after } => {
+                Op::SetFieldRule { at: *at, field: *field, before: before.clone(), after: after.clone() }
+            }
             m::Op::ModifyProject { before, after } => Op::ModifyProject { before: before.clone(), after: after.clone() },
             m::Op::AddDeviceLink { id, link } => Op::AddDeviceLink { id: *id, link: *link },
             m::Op::RemoveDeviceLink { id, link } => Op::RemoveDeviceLink { id: *id, link: *link },
@@ -1561,7 +1627,9 @@ impl From<Primitive> for m::Primitive {
     fn from(p: Primitive) -> Self {
         match p {
             Primitive::Line { a, b } => m::Primitive::Line { a: mpt(a), b: mpt(b) },
-            Primitive::Polyline { vertices, closed } => m::Primitive::Polyline { vertices: vertices.into_iter().map(mpt).collect(), closed },
+            Primitive::Polyline { vertices, closed, bulges } => {
+                m::Primitive::Polyline { vertices: vertices.into_iter().map(mpt).collect(), closed, bulges }
+            }
             Primitive::Arc { center, radius, start, end } => m::Primitive::Arc { center: mpt(center), radius, start, end },
             Primitive::Circle { center, radius } => m::Primitive::Circle { center: mpt(center), radius },
             Primitive::Text { at, height, rotation, value, halign, valign } => {
@@ -1599,12 +1667,14 @@ impl From<Device> for m::Device {
         m::Device {
             tag: c.tag,
             description: c.description,
-            part_number: c.part_number,
-            manufacturer: c.manufacturer,
-            article_number: c.article_number,
+            main: c.main,
+            accessories: c.accessories,
             type_text: c.type_text,
             location: c.location,
+            part_locations: c.part_locations,
             function: c.function,
+            part_of: c.part_of,
+            symbol_links: c.symbol_links,
             rating_note: c.rating_note,
             properties: c.properties,
             definition: c.definition,
@@ -1641,6 +1711,7 @@ impl From<Representation> for m::Representation {
             items: r.items,
             connection_points: r.connection_points.into_iter().map(|(k, v)| (k, mpt(v))).collect(),
             texts: r.texts,
+            description: r.description,
         }
     }
 }
@@ -1661,6 +1732,8 @@ impl From<Wire> for m::Wire {
             rating: c.rating,
             load: c.load,
             protected_by: c.protected_by,
+            busbar: c.busbar,
+            length: c.length,
             display: c.display,
         }
     }
@@ -1693,7 +1766,14 @@ impl From<Cable> for m::Cable {
             rating: c.rating,
             load: c.load,
             protected_by: c.protected_by,
-            cabinet_end: c.cabinet_end.into(),
+            from_end: c.from_end,
+            part: c.part,
+            length: c.length,
+            ends: c.ends,
+            designation: c.designation,
+            type_text: c.type_text,
+            type_cores: c.type_cores,
+            form: c.form,
         }
     }
 }
@@ -1729,6 +1809,7 @@ impl From<ProjectSettings> for m::ProjectSettings {
             tag_padding: s.tag_padding,
             tag_prefixes: s.tag_prefixes,
             cable_prefix: s.cable_prefix,
+            busbar_prefix: s.busbar_prefix,
             wiring: s.wiring.into(),
             sheet: s.sheet.map(Into::into),
             page_number_step: s.page_number_step,
@@ -1744,6 +1825,8 @@ impl From<ProjectSettings> for m::ProjectSettings {
                 ContactMirror::Off => m::ContactMirror::Off,
             },
             power: s.power,
+            strips: s.strips,
+            fields: s.fields,
         }
     }
 }
@@ -1801,6 +1884,7 @@ impl TryFrom<Op> for m::Op {
             Op::ModifyFolder { id, before, after } => m::Op::ModifyFolder { id, before: before.into(), after: after.into() },
             Op::SetStyle { layer: l, catalogue, id, before, after } => m::Op::SetStyle { layer: mlayer(l), catalogue, id, before, after },
             Op::SetStandard { before, after } => m::Op::SetStandard { before, after },
+            Op::SetFieldRule { at, field, before, after } => m::Op::SetFieldRule { at, field, before, after },
             Op::ModifyProject { before, after } => m::Op::ModifyProject { before, after },
             Op::AddDeviceLink { id, link } => m::Op::AddDeviceLink { id, link },
             Op::RemoveDeviceLink { id, link } => m::Op::RemoveDeviceLink { id, link },

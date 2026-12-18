@@ -203,10 +203,7 @@ impl PlaceForm {
                 let planned = self.read(s, |doc| {
                     let placing = self.placing(doc)?;
                     let place = self.place_at(doc, &placing, face, at);
-                    let elsewhere = doc
-                        .devices()
-                        .get(&placing.device)
-                        .and_then(|d| d.location.id())
+                    let elsewhere = ecad_electrical::locations::location_id(doc, placing.device)
                         .filter(|l| *l != home)
                         .map(|l| doc.project().location(l).map_or_else(|| l.short(), |x| x.code.to_string()));
                     Some((placing.device, place, elsewhere))
@@ -253,7 +250,7 @@ impl Interactive for PlaceForm {
             Some(Ask::Location(_)) => {
                 let text = doc_read(&|doc| {
                     let p = self.placing(doc)?;
-                    let l = doc.devices().get(&p.device)?.location.id()?;
+                    let l = ecad_electrical::locations::location_id(doc, p.device)?;
                     let code = doc.project().location(l).map_or_else(|| l.short(), |x| x.code.to_string());
                     Some(format!("Location: {} is {code}. Move it to {}? [Move/Leave] <Leave>", p.tag, self.page.code))
                 });

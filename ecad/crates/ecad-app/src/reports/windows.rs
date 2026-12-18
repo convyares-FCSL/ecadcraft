@@ -41,13 +41,13 @@ impl App {
         }
     }
 
-    /// Show Publish on `tab`: Print Book's choices are Publish ▸ Output, the release Publish ▸ Revisions.
-    pub fn publish_view(&mut self, tab: shell::PublishTab) {
-        self.shell.publish = tab;
-        self.set_workspace(shell::Workspace::Publish);
+    /// Show Release on `tab`: Print Book's choices are Release ▸ Publish, the release Release ▸ Revisions.
+    pub fn release_view(&mut self, tab: shell::ReleaseTab) {
+        self.shell.release = tab;
+        self.set_workspace(shell::Workspace::Release);
         self.shell.state.set_tab(match tab {
-            shell::PublishTab::PrintBook => shell::Tab::Output,
-            shell::PublishTab::Release => shell::Tab::Revisions,
+            shell::ReleaseTab::Publish => shell::Tab::Publish,
+            shell::ReleaseTab::Revisions => shell::Tab::Revisions,
         });
     }
 
@@ -390,7 +390,7 @@ impl App {
             Some(crate::history::release_dialog::Out::SaveAs) => self.request_save_as(),
             Some(crate::history::release_dialog::Out::WriteIssued(rev)) => {
                 self.open_release(Some(rev));
-                self.publish_view(shell::PublishTab::Release);
+                self.release_view(shell::ReleaseTab::Revisions);
             }
             Some(crate::history::release_dialog::Out::Close) => self.dialogs.release = None,
             None => {}

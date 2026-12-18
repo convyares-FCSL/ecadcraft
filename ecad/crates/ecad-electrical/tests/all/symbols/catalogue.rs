@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_electrical::symbols::{anchors::*, catalogue::*, project::*, rules::*, *};
-use ecad_model::{Pt, Word};
+use ecad_model::{Pt, SymbolFamily, Word};
 
 /// The first definition id of the starter catalogue.
 const DEF_BASE: u128 = 0x0000_ecad_0018_5ea1_0000_0000_0001_0000;
@@ -46,6 +46,7 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("di", 0x0000_ecad_0018_5ea1_0000_0000_0001_0011),
     ("do", 0x0000_ecad_0018_5ea1_0000_0000_0001_0012),
     ("continuation", 0x0000_ecad_0018_5ea1_0000_0000_0001_0014),
+    ("continuation_filled", 0x0000_ecad_0018_5ea1_0000_0000_0001_0016),
     ("co", 0x0000_ecad_0018_5ea1_0000_0000_0001_0101),
     ("swco", 0x0000_ecad_0018_5ea1_0000_0000_0001_0102),
     ("power4", 0x0000_ecad_0018_5ea1_0000_0000_0001_0103),
@@ -105,6 +106,8 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("pinpair", 0x0000_ecad_0018_5ea1_0000_0000_0001_031c),
     ("pins", 0x0000_ecad_0018_5ea1_0000_0000_0001_031d),
     ("pinp", 0x0000_ecad_0018_5ea1_0000_0000_0001_031e),
+    ("twist", 0x0000_ecad_0018_5ea1_0000_0000_0001_031f),
+    ("screen", 0x0000_ecad_0018_5ea1_0000_0000_0001_0320),
     ("plccpu", 0x0000_ecad_0018_5ea1_0000_0000_0001_0401),
     ("plcps", 0x0000_ecad_0018_5ea1_0000_0000_0001_0402),
     ("plcdi", 0x0000_ecad_0018_5ea1_0000_0000_0001_0403),
@@ -133,6 +136,17 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("terminal_block_sensor", 0x0000_ecad_0018_5ea1_0000_0000_0001_0512),
     ("terminal_block_disconnect", 0x0000_ecad_0018_5ea1_0000_0000_0001_0513),
     ("terminal_block_fuse", 0x0000_ecad_0018_5ea1_0000_0000_0001_0514),
+    ("terminal_block_sensor2.1", 0x0000_ecad_0018_5ea1_0000_0000_0001_0515),
+    ("terminal_block_sensor2.2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0516),
+    ("terminal_block_sensor2.3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0517),
+    ("terminal_block_sensor2.4", 0x0000_ecad_0018_5ea1_0000_0000_0001_0518),
+    ("terminal_block_sensor2.5", 0x0000_ecad_0018_5ea1_0000_0000_0001_0519),
+    ("terminal_block_sensor2.6", 0x0000_ecad_0018_5ea1_0000_0000_0001_051a),
+    ("terminal_block_sensor2", 0x0000_ecad_0018_5ea1_0000_0000_0001_051b),
+    ("terminal_block3_bridged.1", 0x0000_ecad_0018_5ea1_0000_0000_0001_051c),
+    ("terminal_block3_bridged.2", 0x0000_ecad_0018_5ea1_0000_0000_0001_051d),
+    ("terminal_block3_bridged.3", 0x0000_ecad_0018_5ea1_0000_0000_0001_051e),
+    ("terminal_block3_bridged", 0x0000_ecad_0018_5ea1_0000_0000_0001_051f),
     ("plcim", 0x0000_ecad_0018_5ea1_0000_0000_0001_0409),
     ("plcpm", 0x0000_ecad_0018_5ea1_0000_0000_0001_040a),
     ("plccm", 0x0000_ecad_0018_5ea1_0000_0000_0001_040b),
@@ -142,6 +156,7 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("chao", 0x0000_ecad_0018_5ea1_0000_0000_0001_040f),
     ("chrtd", 0x0000_ecad_0018_5ea1_0000_0000_0001_0410),
     ("chiol", 0x0000_ecad_0018_5ea1_0000_0000_0001_0411),
+    ("chtc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0412),
 ];
 
 #[test]
@@ -164,7 +179,8 @@ fn every_starter_is_valid_and_on_the_grid() {
     for s in STARTERS {
         assert!(keys.insert(s.key) && ids.insert(s.id), "{} repeated", s.key);
         let d = s.definition().unwrap();
-        assert!(!d.graphics.is_empty() && !d.connection_points.is_empty(), "{}", s.key);
+        // A cable mark is drawn on cores and never touches a net: it has no connection points.
+        assert!(!d.graphics.is_empty() && d.connection_points.is_empty() == (s.kind == Kind::CableMark), "{}", s.key);
         for t in &d.connection_points {
             let on = |v: f64| (v / SYMBOL_GRID_MM - (v / SYMBOL_GRID_MM).round()).abs() < 1e-9;
             if t.key.edge().is_some() {
@@ -187,19 +203,19 @@ fn every_starter_is_valid_and_on_the_grid() {
         bare.origin = None;
         assert_eq!(ecad_file::definition_hash(&bare).unwrap(), o.content_hash);
     }
-    // The 20 basic symbols (with the continuation and the PE terminal block), the families'
-    // 18 + 11 + 27 + 8, the multi-level terminal blocks (20), connector pins (3), PLC modules (3)
-    // and channel cells (6).
-    assert_eq!(STARTERS.len(), 20 + 18 + 11 + 27 + 8 + 20 + 3 + 3 + 6);
+    // The 21 basic symbols (with the two continuations and the PE terminal block), the families'
+    // 18 + 11 + 27 + 8, the multi-level terminal blocks (31), connector pins (3), cable marks (2),
+    // PLC modules (3) and channel cells (7).
+    assert_eq!(STARTERS.len(), 21 + 18 + 11 + 27 + 8 + 31 + 3 + 2 + 3 + 7);
     // A family's definition IDs sit in its block.
-    for s in STARTERS.iter().filter(|s| s.family != Family::Basic) {
+    for s in STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic) {
         let n = s.id.0 - DEF_BASE;
         let block = match s.family {
-            Family::Contacts | Family::Protection => 0x100,
-            Family::Sensors | Family::Actuators => 0x200,
-            Family::Connectors => 0x300,
-            Family::Plc => 0x400,
-            Family::Basic => 0,
+            SymbolFamily::Contacts | SymbolFamily::Protection => 0x100,
+            SymbolFamily::Sensors | SymbolFamily::Actuators => 0x200,
+            SymbolFamily::Connectors => 0x300,
+            SymbolFamily::Plc => 0x400,
+            SymbolFamily::Basic | SymbolFamily::Other => 0,
         };
         assert!(n > block && n < block + 0x100, "{} id {n:#x} outside its block", s.key);
     }
@@ -278,14 +294,18 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("plccm", 20.0, 10.0, "P1/P2"),
     ("chdi", 20.0, 19.0, ".in"),
     ("chdq", 20.0, 19.0, ".out"),
-    ("chai", 20.0, 20.5, ".+/.-"),
+    ("chai", 40.0, 20.5, ".U+/.U-/.Uv/.I+"),
     ("chao", 20.0, 20.5, ".+/.-"),
     ("chrtd", 40.0, 19.0, ".I+/.S+/.S-/.I-"),
-    ("chiol", 30.0, 19.0, ".L+/.C/Q/.L-"),
+    ("chtc", 20.0, 19.0, ".+/.-"),
+    ("chiol", 40.0, 19.0, ".C/.RES/.US/.M"),
     // The definition keys are the side keys.
     ("pinpair", 3.0, 10.0, ".s/.p"),
     ("pins", 3.0, 5.0, ".s"),
     ("pinp", 1.0, 6.0, ".p"),
+    // Cable marks: drawn on two cores 5 apart, no connection points.
+    ("twist", 5.0, 6.0, ""),
+    ("screen", 8.0, 2.0, ""),
 ];
 
 #[test]
@@ -302,7 +322,7 @@ fn new_symbols_have_the_designed_box_and_labels() {
         let s = by_key(key).unwrap();
         assert_eq!(s.labels().join("/"), *labels, "{key}");
     }
-    assert_eq!(STARTERS.iter().filter(|s| s.family != Family::Basic).count(), NEW.len());
+    assert_eq!(STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic).count(), NEW.len());
 }
 
 /// The 21 basic starters keep their content hashes
@@ -329,12 +349,13 @@ fn the_basic_starters_keep_their_content_hashes() {
         ("terminal_block_pe", "e7f61dddc0138b367ab1f4b614403994c9cb5e770a8cf21e2d364d181c27ac05"),
         ("di", "ff9461723031db3de576373b4a19614c8b238fdb7c2a7fc3a35ddd8d3eaacc53"),
         ("do", "ae6fece507c338ee0e3ed27f84d1b3cf5a510c5e263208b20ed579572d76e485"),
-        ("continuation", "58ceca5bc4f3bcc85aa4e1d8df54dd141341da1f2b1af7ceb573f756d7db170a"),
+        ("continuation", "1c80f8710d762b34cb876923bafd024ed78b4c2a0ba36be2c5f35417f463b393"),
+        ("continuation_filled", "74e298999fc3dbe073a075f7f9af47104deed36024b811a7a3b2239c0b2c1164"),
     ];
     // The hashes pinned here are the basic starters'.
     let basic: Vec<_> = STARTERS
         .iter()
-        .filter(|s| s.family == Family::Basic && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(s.key))
+        .filter(|s| s.family == SymbolFamily::Basic && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(s.key))
         .collect();
     assert_eq!(basic.len(), want.len());
     let changed: Vec<String> = want
@@ -392,7 +413,7 @@ fn quiet_points_table() {
 fn every_tagged_starter_has_anchors() {
     for s in STARTERS {
         let a = anchors(s);
-        if s.kind == Kind::Tagless {
+        if matches!(s.kind, Kind::Tagless | Kind::CableMark) {
             assert!(a.is_empty(), "{}", s.key);
             continue;
         }
@@ -422,7 +443,7 @@ fn search_table() {
         keys("plc"),
         [
             "di", "do", "plccpu", "plcps", "plcdi", "plcdq", "plcai", "plcao", "plcrtd", "plciol", "plcim", "plcpm", "plccm", "chdi", "chdq", "chai",
-            "chao", "chrtd", "chiol"
+            "chao", "chrtd", "chtc", "chiol"
         ]
     );
     assert_eq!(keys("contact"), ["coil", "no", "nc", "power3", "co", "swco", "power4", "ssrin", "ssrout"]);

@@ -66,6 +66,13 @@ pub static CONTACT_TABLE_FALLBACK: Entry =
 pub static CONTACT_TABLE_CLEARANCE: Entry =
     entry("print.contact_table_clearance", "Contact table gap above the title block", Kind::Length { min: 0.0, max: 20.0 });
 
+/// Whether contact tables print their contacts' descriptions (a switching device may say otherwise).
+pub static CONTACT_TABLE_DESCRIPTIONS: Entry = entry(
+    "print.contact_table_descriptions",
+    "Contact table descriptions",
+    Kind::Choice(<ecad_model::objects::devices::TableDescriptions as ecad_model::Word>::WORDS),
+);
+
 /// Tags are written with a leading `-`.
 pub static TAG_DASH: Entry = Entry {
     key: ecad_model::naming::tag::DASH_KEY,
@@ -90,6 +97,64 @@ pub static TAG_CASE: Entry = Entry {
     project: ProjectSource::Property,
 };
 
+/// What prints between a sub-part's parent tag and its own name (`-B07 X01`): the word `space`, or 1 to 3
+/// characters that are not letters, digits, spaces, dots, colons or commas (`/`, `-`).
+pub static SUB_SEPARATOR: Entry = Entry {
+    key: SUB_SEPARATOR_KEY,
+    label: "Separator between a device and its sub-part",
+    group: "Tags",
+
+    kind: Kind::Parsed { max_chars: 5, parse: sub_separator_ok },
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+ecad_model::word_enum! {
+    /// How a symbol's tag prints on the drawing: with the function and location prefixed where the symbol's box or
+    /// page says otherwise (`=PUMP+CP1-K01`), or bare (`-K01`), the boxes and the title block showing where it is.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum TagDesignation {
+        #[default]
+        Prefixed,
+        Bare,
+    }
+}
+
+/// How a symbol's tag prints on the drawing ([`TagDesignation`]).
+pub static TAG_DESIGNATION: Entry = Entry {
+    key: "tags.designation",
+    label: "Tag on the drawing",
+    group: "Tags",
+
+    kind: Kind::Choice(<TagDesignation as ecad_model::Word>::WORDS),
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// The project's [`TAG_DESIGNATION`].
+pub fn tag_designation(doc: &ecad_model::Document) -> TagDesignation {
+    ecad_model::registry::resolve(doc, &TAG_DESIGNATION, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
+}
+
+/// The key of [`SUB_SEPARATOR`].
+pub const SUB_SEPARATOR_KEY: &str = "tags.sub.separator";
+/// The stored word for a space separator.
+pub const SPACE: &str = "space";
+
+fn sub_separator_ok(t: &str) -> bool {
+    let n = t.chars().count();
+    t == SPACE
+        || ((1..=3).contains(&n) && !t.chars().any(|c| c.is_alphanumeric() || c.is_whitespace() || c.is_control() || matches!(c, '.' | ':' | ',')))
+}
+
+/// The separator a sub-part prints with in `doc`: [`SUB_SEPARATOR`] with `space` read as one space.
+pub fn sub_separator(doc: &ecad_model::Document) -> String {
+    let t = ecad_model::registry::resolve(doc, &SUB_SEPARATOR, ecad_model::registry::Scope::project()).text();
+    if t == SPACE || !sub_separator_ok(&t) { " ".to_string() } else { t }
+}
+
 /// The revision table's columns: `field[:Header][@width], …`, widths in
 /// millimetres on A3; Description takes the rest.
 pub static REVISION_COLUMNS: Entry = Entry {
@@ -98,6 +163,19 @@ pub static REVISION_COLUMNS: Entry = Entry {
     group: "Revisions",
 
     kind: Kind::Parsed { max_chars: crate::releases::revisions::MAX_COLUMNS_CHARS, parse: crate::releases::revisions::columns_ok },
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// The revisions page's own columns, written as [`REVISION_COLUMNS`]; `same` (the built-in) uses the
+/// title block's.
+pub static REVISION_PAGE_COLUMNS: Entry = Entry {
+    key: crate::releases::revisions::PAGE_COLUMNS_KEY,
+    label: "Revisions page columns",
+    group: "Revisions",
+
+    kind: Kind::Parsed { max_chars: crate::releases::revisions::MAX_COLUMNS_CHARS, parse: crate::releases::revisions::page_columns_ok },
     slot: Slot::new(&crate::defaults::data::DATA),
     levels: SP,
     project: ProjectSource::Property,
@@ -197,17 +275,84 @@ pub fn mono_of(doc: &ecad_model::Document, colour: Option<PrintColour>) -> bool 
     colour.map_or_else(|| mono(doc), |c| c == PrintColour::Mono)
 }
 
+ecad_model::word_enum! {
+    /// How a printed date reads: `iso` YYYY-MM-DD, `dmy` DD/MM/YYYY, `mdy` MM/DD/YYYY.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum DateFormat {
+        #[default]
+        Iso,
+        Dmy,
+        Mdy,
+    }
+}
+
+/// How every printed date reads ([`DateFormat`]): the revisions page, the contents and the title block.
+pub static DATE_FORMAT: Entry = Entry {
+    key: "print.date_format",
+    label: "Printed dates",
+    group: "Print",
+
+    kind: Kind::Choice(<DateFormat as ecad_model::Word>::WORDS),
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// `text` (a `YYYY-MM-DD` date) as the project prints dates ([`DATE_FORMAT`]); any other text as it is.
+pub fn date_text(doc: &ecad_model::Document, text: &str) -> String {
+    let Ok(d) = chrono::NaiveDate::parse_from_str(text.trim(), "%Y-%m-%d") else { return text.to_string() };
+    let f: DateFormat = ecad_model::registry::resolve(doc, &DATE_FORMAT, ecad_model::registry::Scope::project()).choice().unwrap_or_default();
+    match f {
+        DateFormat::Iso => d.format("%Y-%m-%d").to_string(),
+        DateFormat::Dmy => d.format("%d/%m/%Y").to_string(),
+        DateFormat::Mdy => d.format("%m/%d/%Y").to_string(),
+    }
+}
+
+ecad_model::word_enum! {
+    /// Which revision the revisions page lists first.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum RevisionOrder {
+        #[default]
+        Newest,
+        Oldest,
+    }
+}
+
+/// Which revision the revisions page lists first ([`RevisionOrder`]).
+pub static REVISION_ORDER: Entry = Entry {
+    key: "revisions.page.order",
+    label: "Revisions page order",
+    group: "Revisions",
+
+    kind: Kind::Choice(<RevisionOrder as ecad_model::Word>::WORDS),
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// The project's [`REVISION_ORDER`].
+pub fn revision_order(doc: &ecad_model::Document) -> RevisionOrder {
+    ecad_model::registry::resolve(doc, &REVISION_ORDER, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
+}
+
 /// Every entry of this file, in the order `defaults` lists them.
 pub static ENTRIES: &[&Entry] = &[
     &TAG_DASH,
     &TAG_CASE,
+    &SUB_SEPARATOR,
+    &TAG_DESIGNATION,
     &REVISION_COLUMNS,
+    &REVISION_PAGE_COLUMNS,
     &REVISION_CUSTOM_WIDTH,
     &REVISION_PENDING,
+    &REVISION_ORDER,
+    &DATE_FORMAT,
     &CONTINUATION_NUMBERS,
     &MISSING_MARK,
     &MISSING_BOX_INSET,
     &CONTACT_TABLE_FALLBACK,
     &CONTACT_TABLE_CLEARANCE,
+    &CONTACT_TABLE_DESCRIPTIONS,
     &COLOUR,
 ];

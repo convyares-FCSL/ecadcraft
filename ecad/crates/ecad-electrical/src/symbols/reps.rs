@@ -60,6 +60,7 @@ pub fn part_words(p: PartRole) -> &'static str {
         PartRole::Half => "Connector half",
         PartRole::Pin => "Connector pin",
         PartRole::Other => "Other",
+        PartRole::Additional => "Additional main symbol",
     }
 }
 
@@ -138,6 +139,31 @@ pub fn heads(doc: &Document, c: DeviceId) -> Vec<RepresentationId> {
 /// placed after its contacts is the head as soon as it exists.
 pub fn head(doc: &Document, c: DeviceId) -> Option<RepresentationId> {
     heads(doc, c).into_iter().next()
+}
+
+/// The block a switch worked by hand (stored type: switching, manual operator) leads with: its first
+/// contact in book order, where its push button or lever is read from. `None` for any other device, and
+/// for a switch that has a head. A block of the switch on another page shows the lead's place, as a
+/// contact shows its coil's.
+pub fn lead(doc: &Document, c: DeviceId) -> Option<RepresentationId> {
+    use ecad_model::DeviceType;
+    use ecad_model::objects::devices::Operator;
+    let manual = matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(DeviceType::Switching(s)) if s.operator == Operator::Manual);
+    if !manual || head(doc, c).is_some() {
+        return None;
+    }
+    of_device(doc, c, View::Schematic, |r| rep_type(doc, r).is_child() && ecad_model::document::sheet::page_checks(doc, r.page)).into_iter().next()
+}
+
+/// Device `c`'s main symbol: its head, else its first symbol (in book order) with no part of its own
+/// ([`PartRole::Other`]: a project symbol that makes a device). Never an additional main symbol.
+pub fn main_symbol(doc: &Document, c: DeviceId) -> Option<RepresentationId> {
+    head(doc, c).or_else(|| of_device(doc, c, View::Schematic, |r| rep_type(doc, r) == PartRole::Other).into_iter().next())
+}
+
+/// Device `c`'s additional main symbols, in book order.
+pub fn additional(doc: &Document, c: DeviceId) -> Vec<RepresentationId> {
+    of_device(doc, c, View::Schematic, |r| rep_type(doc, r) == PartRole::Additional)
 }
 
 /// The parent of `rid`: its device's head in the same view, when `rid` is a contact, pole or

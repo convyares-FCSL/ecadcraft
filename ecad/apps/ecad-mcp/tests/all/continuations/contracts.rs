@@ -35,6 +35,13 @@ fn contcaption_and_place_with_a_caption_by_the_agent() {
     assert!(r.changed == 1 && r.caption.is_none(), "{r:?}");
     assert_one_labelled(&mut c, n, "Remove caption");
 
+    // A caption with a line break is one change with a one-line label.
+    let n = c.log().len();
+    let v: ContcaptionReply = as_reply(c.exec("contcaption", json!({"continuations": [hex(&a, "aid")], "caption": "To RF GEN\n[PROFIBUS]"})));
+    assert_eq!(v.caption.as_deref(), Some("To RF GEN\n[PROFIBUS]"), "{v:?}");
+    assert_one_labelled(&mut c, n, "Caption To RF GEN / [PROFIBUS]");
+    c.exec("contcaption", json!({"continuations": [hex(&a, "aid")], "caption": null}));
+
     // Reading: each arrow lists the other; Go to opens it. Nothing is recorded.
     let n = c.log().len();
     let v = c.exec("references", json!({"aid": hex(&a, "aid")}));
@@ -46,7 +53,7 @@ fn contcaption_and_place_with_a_caption_by_the_agent() {
     assert_eq!(c.log().len(), n, "reading records nothing");
 
     // Hostile captions: errors in words, nothing written.
-    for bad in [json!("x".repeat(10_000)), json!("A\nB"), json!(42)] {
+    for bad in [json!("x".repeat(10_000)), json!("A\u{7}B"), json!(42)] {
         let m = c.refused("execute", json!({"command": "contcaption", "params": {"continuations": [hex(&a, "aid")], "caption": bad}}));
         assert!(m.contains("caption"), "{m}");
     }

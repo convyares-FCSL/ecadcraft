@@ -55,5 +55,9 @@ ecad-model = { workspace = true, features = ["verify-invariants"] }
 ecad-engine = { path = "../../crates/ecad-engine", features = ["test-ops", "fault-injection"] }
 # The same version CADCraft's UI tests use, to click the Tool Sets panel headless.
 egui_kittest = "=0.37.0"
+# The print test reads the text a PDF page shows (its streams are deflated).
+flate2 = "1"
 # The tests name engine types beyond `ecad_engine::cad`; the library does not.
 cadcraft-engine = { path = "../../../crates/engine" }
+# Each test that writes files gets a folder of its own (removed when dropped).
+tempfile = { workspace = true }

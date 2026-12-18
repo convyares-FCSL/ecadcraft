@@ -12,6 +12,7 @@ line_colour = "wire"
 line_type = "continuous"
 line_weight = 0.25
 label_rule = "project"
+label_form = "project"
 allowance = 0.0
 
 [defaults.rating]

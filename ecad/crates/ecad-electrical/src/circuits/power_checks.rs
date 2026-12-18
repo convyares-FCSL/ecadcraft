@@ -23,7 +23,7 @@ use ecad_model::connectivity::wiring::PotentialKind;
 use ecad_model::document::effect::Effect;
 use ecad_model::{DeviceId, Document};
 
-use crate::checks::{Check, Fix, Kind, Object};
+use crate::checks::{Check, Fill, Fix, Kind, Object, Sentence};
 use crate::circuits::budget::{Budget, CurrentFrom, Options};
 use crate::circuits::load_tree::{self, LoadTree, SourceKey};
 use crate::panel::heat::EnclosureBudget;
@@ -47,6 +47,7 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
         | Effect::Prop { .. }
         | Effect::Settings { .. }
         | Effect::Standard { .. }
+        | Effect::FieldRule { .. }
         | Effect::Style { .. }
         | Effect::Project { .. }
         | Effect::Enclosure { .. } => true,
@@ -109,16 +110,19 @@ pub fn checks_with(doc: &Document, tree: &LoadTree) -> Vec<Check> {
 
 /// A value out of range in a file made elsewhere: not used, and said so.
 fn ignored_rows(doc: &Document, out: &mut Vec<Check>) {
-    let words = |fields: Vec<&str>| {
+    let words = |who: String, fields: Vec<&'static str>| {
         let n = fields.len();
-        let list = fields.join(", ");
-        if n == 1 { format!("{list} is out of range and is not used") } else { format!("{list} are out of range and are not used") }
+        if n == 1 {
+            Sentence::new("{who}'s {fields} is out of range and is not used").with("who", who).with("fields", Fill::Words(fields))
+        } else {
+            Sentence::new("{who}'s {fields} are out of range and are not used").with("who", who).with("fields", Fill::Words(fields))
+        }
     };
     for (c, d) in doc.devices().iter().filter(|(_, d)| !d.datasheet.power.is_empty()) {
         let fields = d.datasheet.power.ignored();
         if !fields.is_empty() {
             let tag = crate::devices::tags::tag_words(doc, *c);
-            out.push(device_row(doc, Kind::PowerValueIgnored, *c, format!("{tag}'s {}", words(fields))));
+            out.push(device_row(doc, Kind::PowerValueIgnored, *c, words(tag, fields)));
         }
     }
     for (e, x) in doc.enclosures() {
@@ -126,14 +130,14 @@ fn ignored_rows(doc: &Document, out: &mut Vec<Check>) {
         if !fields.is_empty() {
             let code = crate::circuits::heat_command::enclosure_code(doc, *e);
             let page = crate::panel::page_of(doc, *e);
-            let which = format!("{code}'s {}", words(fields));
-            out.push(Check { kind: Kind::PowerValueIgnored, page, at: None, object: Object::Enclosure(*e), which, fix: None });
+            let said = words(code, fields);
+            out.push(Check { kind: Kind::PowerValueIgnored, page, at: None, object: Object::Enclosure(*e), said, fix: None });
         }
     }
 }
 
 /// A row on device `c`, at its first symbol.
-fn device_row(doc: &Document, kind: Kind, c: DeviceId, which: String) -> Check {
+fn device_row(doc: &Document, kind: Kind, c: DeviceId, said: Sentence) -> Check {
     let (page, at) = crate::symbols::reps::goto_place(doc, c).map_or((None, None), |(p, a)| (Some(p), a));
     let fix = match kind {
         Kind::PowerOver | Kind::PowerAboveWarn | Kind::PowerPeakOver | Kind::PowerTwoSources | Kind::PowerNoCapacity | Kind::PowerLoop => {
@@ -141,13 +145,18 @@ fn device_row(doc: &Document, kind: Kind, c: DeviceId, which: String) -> Check {
         }
         _ => None,
     };
-    Check { kind, page, at, object: Object::Device(c), which, fix }
+    Check { kind, page, at, object: Object::Device(c), said, fix }
 }
 
 fn power_lacks_supply_side(doc: &Document, out: &mut Vec<Check>) {
     for c in doc.devices().keys().copied().filter(|c| load_tree::lacks_supply_side(doc, *c)) {
         let tag = crate::devices::tags::tag_words(doc, c);
-        out.push(device_row(doc, Kind::PowerNoSupplySide, c, format!("{tag} has no supply side: set its points' roles (pointrole)")));
+        out.push(device_row(
+            doc,
+            Kind::PowerNoSupplySide,
+            c,
+            Sentence::new("{tag} has no supply side: set its points' roles (pointrole)").with("tag", tag),
+        ));
     }
 }
 
@@ -164,22 +173,45 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
         match (b.capacity, b.used()) {
             (Some(cap), u) if u.is_some_and(|u| u > 1.0) || (cap <= 0.0 && b.running > 0.0) => {
                 let (runs, gives) = apart(b.running, cap);
-                out.push(device_row(doc, Kind::PowerOver, k.device, format!("{src} runs {runs} A; it gives {gives} A")));
+                out.push(device_row(
+                    doc,
+                    Kind::PowerOver,
+                    k.device,
+                    Sentence::new("{source} runs {runs} A; it gives {gives} A").with("source", src.clone()).with("runs", runs).with("gives", gives),
+                ));
             }
             (Some(cap), Some(u)) if u > warn => out.push(device_row(
                 doc,
                 Kind::PowerAboveWarn,
                 k.device,
-                format!("{src} runs {} A, {} % of {} A (warn at {} %)", n(b.running), percent(u, warn), n(cap), percent(warn, warn)),
+                Sentence::new("{source} runs {running} A, {percent} % of {rated} A (warn at {warn} %)")
+                    .with("source", src.clone())
+                    .with("running", n(b.running))
+                    .with("percent", percent(u, warn))
+                    .with("rated", n(cap))
+                    .with("warn", percent(warn, warn)),
             )),
             (None, _) if !b.loads.is_empty() => {
-                out.push(device_row(doc, Kind::PowerNoCapacity, k.device, format!("{src} has loads but no rated current")));
+                out.push(device_row(
+                    doc,
+                    Kind::PowerNoCapacity,
+                    k.device,
+                    Sentence::new("{source} has loads but no rated current").with("source", src.clone()),
+                ));
             }
             _ => {}
         }
         if let Some(limit) = b.peak_limit.filter(|l| b.peak > *l) {
             let (peaks, limit) = apart(b.peak, limit);
-            out.push(device_row(doc, Kind::PowerPeakOver, k.device, format!("{src} peaks at {peaks} A; its limit is {limit} A")));
+            out.push(device_row(
+                doc,
+                Kind::PowerPeakOver,
+                k.device,
+                Sentence::new("{source} peaks at {peak} A; its limit is {limit} A")
+                    .with("source", src.clone())
+                    .with("peak", peaks)
+                    .with("limit", limit),
+            ));
         }
         for d in b.branches.iter().filter(|d| d.from.is_missing()) {
             no_data.insert(d.key.device);
@@ -196,28 +228,40 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
             }
         }
         if let Some((_, walk)) = tree.sources.get(k).filter(|(_, w)| w.bounded) {
-            out.push(device_row(doc, Kind::PowerTraceBounded, k.device, format!("{src}'s trace stopped after {} nets", walk.nets.len())));
+            out.push(device_row(
+                doc,
+                Kind::PowerTraceBounded,
+                k.device,
+                Sentence::new("{source}'s trace stopped after {nets} nets").with("source", src.clone()).with("nets", walk.nets.len()),
+            ));
         }
     }
     for (k, back) in &budget.loops {
         let (src, other) = (words(k), words(back));
-        out.push(device_row(doc, Kind::PowerLoop, k.device, format!("{src} and {other} feed each other; {other}'s draw on {src} is left out")));
+        out.push(device_row(
+            doc,
+            Kind::PowerLoop,
+            k.device,
+            Sentence::new("{source} and {other} feed each other; {other}'s draw on {source} is left out").with("source", src).with("other", other),
+        ));
     }
     for m in motors {
         let tag = crate::devices::tags::tag_words(doc, m);
-        out.push(device_row(doc, Kind::PowerMotorNoCurrent, m, format!("{tag} has power but no rated current; type the plate current")));
+        out.push(device_row(
+            doc,
+            Kind::PowerMotorNoCurrent,
+            m,
+            Sentence::new("{tag} has power but no rated current; type the plate current").with("tag", tag),
+        ));
     }
     if !no_data.is_empty() {
         let count = no_data.len();
-        let s = if count == 1 { "load under a source has" } else { "loads under sources have" };
-        out.push(Check {
-            kind: Kind::PowerNoLoadData,
-            page: None,
-            at: None,
-            object: Object::None,
-            which: format!("{count} {s} no current, power or supply current"),
-            fix: None,
-        });
+        let said = if count == 1 {
+            Sentence::new("1 load under a source has no current, power or supply current")
+        } else {
+            Sentence::new("{n} loads under sources have no current, power or supply current").with("n", count)
+        };
+        out.push(Check { kind: Kind::PowerNoLoadData, page: None, at: None, object: Object::None, said, fix: None });
     }
     let loads: BTreeSet<DeviceId> = tree.sources.values().flat_map(|(_, w)| w.loads.keys().copied()).collect();
     for d in loads {
@@ -227,11 +271,15 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
             && !first.is_empty()
         {
             let tag = crate::devices::tags::tag_words(doc, d);
-            out.push(device_row(doc, Kind::PowerTwoSources, d, format!("{tag} is fed by {} and {last}", first.join(", "))));
+            out.push(device_row(
+                doc,
+                Kind::PowerTwoSources,
+                d,
+                Sentence::new("{tag} is fed by {first} and {last}").with("tag", tag).with("first", first.join(", ")).with("last", last.clone()),
+            ));
         }
     }
     for (name, nets) in &tree.unfed {
-        let s = if *nets == 1 { "net reaches" } else { "nets reach" };
         // Fed by a device that is there but feeds nothing: name it rather than ask for one.
         let not_source = doc
             .settings()
@@ -239,11 +287,17 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
             .potential(name)
             .and_then(|p| p.fed_by)
             .filter(|d| doc.devices().contains_key(d) && !tree.sources.keys().any(|k| k.device == *d));
-        let which = match not_source {
-            Some(d) => format!("{name}: {nets} {s} no supply; Fed by {}, which is not a source", crate::devices::tags::tag_words(doc, d)),
-            None => format!("{name}: {nets} {s} no supply; set Fed by"),
-        };
-        out.push(Check { kind: Kind::PowerPotentialUnfed, page: None, at: None, object: Object::None, which, fix: Some(Fix::OpenPotentials) });
+        let said = match (not_source, *nets == 1) {
+            (Some(d), true) => Sentence::new("{name}: 1 net reaches no supply; Fed by {source}, which is not a source")
+                .with("source", crate::devices::tags::tag_words(doc, d)),
+            (Some(d), false) => Sentence::new("{name}: {nets} nets reach no supply; Fed by {source}, which is not a source")
+                .with("source", crate::devices::tags::tag_words(doc, d)),
+            (None, true) => Sentence::new("{name}: 1 net reaches no supply; set Fed by"),
+            (None, false) => Sentence::new("{name}: {nets} nets reach no supply; set Fed by"),
+        }
+        .with("name", name.clone())
+        .with("nets", *nets);
+        out.push(Check { kind: Kind::PowerPotentialUnfed, page: None, at: None, object: Object::None, said, fix: Some(Fix::OpenPotentials) });
     }
     let fed: BTreeSet<String> = budget.sources.values().flat_map(|b| b.potentials.iter().cloned()).collect();
     for p in doc
@@ -258,7 +312,7 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
             page: None,
             at: None,
             object: Object::None,
-            which: format!("{} has no supply typed; power on its nets gives no current", p.name),
+            said: Sentence::new("{potential} has no supply typed; power on its nets gives no current").with("potential", p.name.to_string()),
             fix: Some(Fix::OpenPotentials),
         });
     }
@@ -273,7 +327,7 @@ fn potential_rows(doc: &Document, out: &mut Vec<Check>) {
                 page: None,
                 at: None,
                 object: Object::None,
-                which: format!("{} is fed by a device that is no longer in the project", p.name),
+                said: Sentence::new("{potential} is fed by a device that is no longer in the project").with("potential", p.name.to_string()),
                 fix: Some(Fix::OpenPotentials),
             });
         }
@@ -285,36 +339,61 @@ fn heat_rows(doc: &Document, b: &EnclosureBudget, out: &mut Vec<Check>) {
     let page = crate::panel::page_of(doc, b.enclosure);
     let e = b.enclosure;
     let no_entries = ecad_model::registry::styles::ids(doc, &crate::styles::heattransfer::CATALOGUE).is_empty();
-    let mut row = |kind: Kind, which: String| {
+    let mut row = |kind: Kind, said: Sentence| {
         let fix = match kind {
             Kind::HeatNoTransfer if no_entries => Fix::OpenPowerStandards,
             Kind::HeatNoTransfer => Fix::ChooseHeatTransfer(e),
             _ => Fix::ShowHeat(e),
         };
-        out.push(Check { kind, page, at: None, object: Object::Enclosure(e), which, fix: Some(fix) })
+        out.push(Check { kind, page, at: None, object: Object::Enclosure(e), said, fix: Some(fix) })
     };
     let warn = crate::defaults::power::warn_level(doc);
     if b.limit <= b.ambient {
-        row(Kind::HeatLimitBelowAmbient, format!("{code}'s limit {} °C is not above its {} °C ambient", n(b.limit), n(b.ambient)));
+        row(
+            Kind::HeatLimitBelowAmbient,
+            Sentence::new("{code}'s limit {limit} °C is not above its {ambient} °C ambient")
+                .with("code", code.clone())
+                .with("limit", n(b.limit))
+                .with("ambient", n(b.ambient)),
+        );
     } else if b.ua.is_none() {
-        row(Kind::HeatNoTransfer, format!("{code} has no heat transfer chosen"));
+        row(Kind::HeatNoTransfer, Sentence::new("{code} has no heat transfer chosen").with("code", code.clone()));
     } else if let (Some(u), Some(lose)) = (b.used(), b.can_lose()) {
         if u > 1.0 {
             let (makes, lose) = apart(b.heat_in, lose);
-            row(Kind::HeatOver, format!("{code} makes {makes} W; it can lose {lose} W at {} °C", n(b.limit)));
+            row(
+                Kind::HeatOver,
+                Sentence::new("{code} makes {makes} W; it can lose {lose} W at {limit} °C")
+                    .with("code", code.clone())
+                    .with("makes", makes)
+                    .with("lose", lose)
+                    .with("limit", n(b.limit)),
+            );
         } else if u > warn {
-            row(Kind::HeatAboveWarn, format!("{code} at {} % of what it can lose", percent(u, warn)));
+            row(
+                Kind::HeatAboveWarn,
+                Sentence::new("{code} at {percent} % of what it can lose").with("code", code.clone()).with("percent", percent(u, warn)),
+            );
         }
     }
     if let Some(need) = b.heater_needed().filter(|need| b.heating() < *need) {
         let heaters: Vec<String> = b.heaters.iter().map(|(c, _)| crate::devices::tags::tag_words(doc, *c)).collect();
-        let gives =
-            if heaters.is_empty() { "no heater is located there".to_string() } else { format!("{} gives {} W", heaters.join(", "), n(b.heating())) };
-        row(Kind::HeatHeaterShort, format!("{code} needs {} W of heating; {gives}", n(need)));
+        let said = if heaters.is_empty() {
+            Sentence::new("{code} needs {need} W of heating; no heater is located there")
+        } else {
+            Sentence::new("{code} needs {need} W of heating; {heaters} gives {heat} W")
+                .with("heaters", heaters.join(", "))
+                .with("heat", n(b.heating()))
+        };
+        row(Kind::HeatHeaterShort, said.with("code", code.clone()).with("need", n(need)));
     }
     let none = b.no_loss();
     if none > 0 {
-        let s = if none == 1 { "device has" } else { "devices have" };
-        row(Kind::HeatNoLoss, format!("{code}: {none} {s} no dissipation typed"));
+        let said = if none == 1 {
+            Sentence::new("{code}: 1 device has no dissipation typed")
+        } else {
+            Sentence::new("{code}: {n} devices have no dissipation typed").with("n", none)
+        };
+        row(Kind::HeatNoLoss, said.with("code", code.clone()));
     }
 }

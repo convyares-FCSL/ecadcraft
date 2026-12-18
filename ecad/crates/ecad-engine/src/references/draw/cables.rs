@@ -13,22 +13,22 @@ pub fn reference_at(doc: &ecad_model::Document, page: PageId, p: Pt, radius: f64
     ecad_electrical::references::cables::reference_at_measured(doc, page, p, radius, &LOOK)
 }
 
-/// `cableslash` with an existing cable's tag:
-/// a slash representation of `cable` on this page over cores it already has here. One
-/// transaction, `Cable slash`; no new cable, no new member.
+/// `cableslash` with an existing drawn cable's tag: a slash representation of `cable` on this page;
+/// crossed lines in no cable become its new cores
+/// ([`ecad_electrical::references::cables::plan_slash_continue`]). One transaction, `Cable slash`.
 ///
 /// # Errors
-/// A slash already here, none of the cable's wires on this page, a crossed core not the cable's;
-/// nothing is written then.
+/// A crossed line in another cable, more new lines than free cores; nothing is written then.
 pub(crate) fn run_slash_continue(
     p: &mut crate::project::Project, pg: &mut crate::access::Pages<'_>, page: PageId, cable: CableId, from: Pt, to: Pt,
     found: &ecad_electrical::cables::slash::Crossings,
 ) -> Result<crate::cables::commands::CableslashReply, ecad_electrical::CmdError> {
     let doc = p.ledger.document();
     let crossed: Vec<ecad_model::CorePosition> = found.members.iter().map(|m| m.position).collect();
-    let plan = ecad_electrical::references::cables::plan_slash_continue(doc, page, cable, &crossed)?;
+    let plan = ecad_electrical::references::cables::plan_slash_continue(doc, cable, &crossed)?;
     let (item, rep): (ItemId, RepresentationId) = (p.ids.fresh(), p.ids.fresh());
-    let mut ops = Vec::new();
+    let mut ops = plan.ops;
+    let plan = plan.crossed;
     let style = crate::commands::plain_style(p);
     ops.push(Op::AddItem {
         id: item,
@@ -38,6 +38,7 @@ pub(crate) fn run_slash_continue(
         id: rep,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Cable(cable),
             page,
             form: ecad_model::Form::Drawn,

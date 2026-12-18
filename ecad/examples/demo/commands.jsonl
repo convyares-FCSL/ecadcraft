@@ -6,6 +6,9 @@
 // Pages: power distribution, motor starter, control, field; the panel layout of +CP1; generated report pages.
 
 {"command":"projectprops","params":{"location":"+CP1"}}
+// The demo numbers its wires as they are drawn (Settings ▸ Wires and cables ▸ Wire numbers; new projects leave it
+// off and number with a numbering run).
+{"command":"setdefault","params":{"key":"wiring.number_auto","value":"yes"}}
 
 // ---------------------------------------------------------------- page 1: Power distribution
 // Incoming supply on -X01, the main isolator, the L1-L3, N and PE buses across the sheet, and the 24 V supply.
@@ -41,14 +44,11 @@
 {"command":"wire","params":{"points":[[255,135],[255,110]],"potential":"0V"}}
 {"command":"setprop","params":{"device":"$x1.device","key":"description","value":"Incoming supply 400 V 3~ N PE"}}
 {"command":"setprop","params":{"device":"$q1.device","key":"description","value":"Main isolator"}}
-{"command":"setprop","params":{"device":"$q1.device","key":"maker","value":"Generic"}}
-{"command":"setprop","params":{"device":"$q1.device","key":"part_number","value":"ISO-3P-25A"}}
+{"command":"partset","params":{"device":"$q1.device","made_by":{"company":"Generic","part_number":"ISO-3P-25A"}}}
 {"command":"setprop","params":{"device":"$q2.device","key":"description","value":"Control supply breaker"}}
-{"command":"setprop","params":{"device":"$q2.device","key":"maker","value":"Generic"}}
-{"command":"setprop","params":{"device":"$q2.device","key":"part_number","value":"MCB-2P-C6"}}
+{"command":"partset","params":{"device":"$q2.device","made_by":{"company":"Generic","part_number":"MCB-2P-C6"}}}
 {"command":"setprop","params":{"device":"$g1.device","key":"description","value":"Power supply 24 V DC"}}
-{"command":"setprop","params":{"device":"$g1.device","key":"maker","value":"Generic"}}
-{"command":"setprop","params":{"device":"$g1.device","key":"part_number","value":"PSU-24V-5A"}}
+{"command":"partset","params":{"device":"$g1.device","made_by":{"company":"Generic","part_number":"PSU-24V-5A"}}}
 {"command":"setprop","params":{"device":"$g1.device","key":"rating","value":"230 V AC / 24 V DC, 5 A, 120 W"}}
 
 // ---------------------------------------------------------------- page 2: Motor starter
@@ -75,12 +75,10 @@
 {"command":"cableslash","params":{"from":[38,128],"to":[62,132],"tag":"-W01"},"as":"w1"}
 {"command":"cablereference","params":{"cable":"$w1.cable","at":[50,100]}}
 {"command":"setprop","params":{"device":"$q11.device","key":"description","value":"Pump motor breaker"}}
-{"command":"setprop","params":{"device":"$q11.device","key":"maker","value":"Generic"}}
-{"command":"setprop","params":{"device":"$q11.device","key":"part_number","value":"MPCB-2.5-4A"}}
+{"command":"partset","params":{"device":"$q11.device","made_by":{"company":"Generic","part_number":"MPCB-2.5-4A"}}}
 {"command":"setprop","params":{"device":"$q11.device","key":"rating","value":"2.5–4 A, 50 kA"}}
 {"command":"setprop","params":{"device":"$k1.device","key":"description","value":"Pump contactor"}}
-{"command":"setprop","params":{"device":"$k1.device","key":"maker","value":"Generic"}}
-{"command":"setprop","params":{"device":"$k1.device","key":"part_number","value":"CT-9A-24VDC"}}
+{"command":"partset","params":{"device":"$k1.device","made_by":{"company":"Generic","part_number":"CT-9A-24VDC"}}}
 {"command":"setprop","params":{"device":"$k1.device","key":"function","value":"PUMP"}}
 {"command":"setprop","params":{"device":"$f11.device","key":"description","value":"Pump overload"}}
 {"command":"setprop","params":{"device":"$f11.device","key":"rating","value":"2.5–4 A, class 10"}}
@@ -117,8 +115,8 @@
 // ---------------------------------------------------------------- page 4: Field
 // -W01 continues here: its page-2 lines end loose at the reference; `cablecontinue` lands them on named points and
 // draws three stubs from this page's reference, which run on to -X02 in junction box +JB1 and the motor.
-// The contactor's NC contact, on this page, shows "pump stopped". -S01 is left without maker and part number, so
-// the BOM shows ?.
+// The contactor's NC contact, on this page, shows "pump stopped". -S01 is left without a part, so it has no BOM row
+// and Checks lists it (Device with no part).
 {"command":"newpage","params":{"title":"Field"}}
 {"command":"pageprops","params":{"location":"+FIELD"}}
 {"command":"cablecontinue","params":{"cable":"$w1.cable","at":[50,265],"toward":[50,245]}}
@@ -145,9 +143,14 @@
 {"command":"wire","params":{"points":[[145,195],[145,170]]}}
 {"command":"setprop","params":{"device":"$x2a.device","key":"description","value":"Motor terminals"}}
 {"command":"setprop","params":{"device":"$m1.device","key":"description","value":"Pump motor 0.75 kW"}}
-{"command":"setprop","params":{"device":"$m1.device","key":"maker","value":"Generic"}}
-{"command":"setprop","params":{"device":"$m1.device","key":"part_number","value":"MOT-075-4P"}}
+{"command":"partset","params":{"device":"$m1.device","made_by":{"company":"Generic","part_number":"MOT-075-4P"}}}
 {"command":"setprop","params":{"device":"$h2.device","key":"description","value":"Pump stopped"}}
+// The sump level sensor -B01 has its own M12 plug: the connector is the sensor's sub-part X01, so it prints -B01 X01.
+{"command":"place","params":{"symbol":"prox3","at":[220,230],"tag":"B01"},"as":"b1"}
+{"command":"setprop","params":{"device":"$b1.device","key":"description","value":"Sump level"}}
+{"command":"connector","params":{"halves":"plug","family":"m12","pins":4,"names":"numbers","layout":"row","at":[220,195]},"as":"xb1"}
+{"command":"subpart","params":{"device":"$xb1.device","of":"-B01","name":"X01"}}
+{"command":"setlocation","params":{"device":"$xb1.device","value":"+FIELD"}}
 
 // The project's cable types (Settings ▸ Standards ▸ Cable types): three common ones; -W01 is the 4G1.5 one, so its
 // cores, size and colours come from its type.

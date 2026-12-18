@@ -590,7 +590,9 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
         let options: Vec<&str> = names.iter().map(String::as_str).collect();
         let w_all = ui.available_width();
         ui.horizontal(|ui| {
-            ui.allocate_ui(vec2((w_all - space::XL - space::XS).max(0.0), ecad_widgets::tokens::size::CONTROL), |ui| {
+            // The selector and the book button share the width exactly: one more pixel and the row widens the panel.
+            let room = w_all - ecad_widgets::tokens::size::ICON_BUTTON - ui.spacing().item_spacing.x;
+            ui.allocate_ui(vec2(room.max(0.0), ecad_widgets::tokens::size::CONTROL), |ui| {
                 Select::new(&mut store.picked, &options, tr!("cables.editor.part")).author_id("ecad.project.detail.part").show(ui);
             });
             let l = &parts.lines[store.picked.min(parts.lines.len() - 1)];
@@ -662,7 +664,7 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
                 description: Some(Some(ecad_electrical::commands::input::TextOrNumber::Text(tr!("workspace.detail.new_part").to_string()))),
                 ..Default::default()
             };
-            let p = bom::PartlineParams { device: Some(c), add: Some(bom::AddParam::One(line)), ..Default::default() };
+            let p = bom::PartlineParams { device: Some(c), add: Some(bom::AddParam::One(Box::new(line))), ..Default::default() };
             ecad_engine::commands::line::<bom::Partline>(&p).ok().map(Out::Line)
         };
         ui.add_space(space::S);
@@ -946,7 +948,7 @@ pub(crate) fn rating_section(_t: &App, r: Option<&ecad_electrical::circuits::cir
     let methods = if methods.is_empty() { ecad_electrical::devices::ratings::dataset::METHODS.to_vec() } else { methods.to_vec() };
     Section {
         title: tr!("cables.detail.rating"),
-        hint: r.summary(),
+        hint: if r.iz.is_none() && r.voltdrop.is_none() { tr!("inspector.panel_page.no_data").to_string() } else { r.summary() },
         rating: Some(crate::wires::rating::Panel { rating: r.clone(), methods, writable: false }),
         ..Section::default()
     }

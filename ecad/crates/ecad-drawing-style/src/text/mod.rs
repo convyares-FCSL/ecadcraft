@@ -73,6 +73,9 @@ pub fn show_entry(kind: TextKind) -> Option<&'static Entry> {
         TextKind::ContinuationCaption => Some(&d::CONTINUATION_CAPTION_SHOW),
         TextKind::LocationLabel => Some(&d::LOCATION_SHOW),
         TextKind::WireLabel => Some(&d::WIRE_LABEL_SHOW),
+        TextKind::TableHeader => Some(&d::TABLE_HEADER_SHOW),
+        TextKind::ChannelNumber => Some(&d::CHANNEL_NUMBER_SHOW),
+        TextKind::CableLength => Some(&d::CABLE_LENGTH_SHOW),
         _ => None,
     }
 }
@@ -206,7 +209,9 @@ const KIND_STYLES: [(&str, &str); TextKind::ALL.len()] = [
     ("ECAD-COVER", "ECAD-COVER-BOLD"),
     ("ECAD-CHANNEL-TEXT", "ECAD-CHANNEL-TEXT-BOLD"),
     ("ECAD-ADDRESS", "ECAD-ADDRESS-BOLD"),
+    ("ECAD-CHANNEL-NUMBER", "ECAD-CHANNEL-NUMBER-BOLD"),
     ("ECAD-TERMINAL-TEXT", "ECAD-TERMINAL-TEXT-BOLD"),
+    ("ECAD-CABLE-LENGTH", "ECAD-CABLE-LENGTH-BOLD"),
 ];
 
 /// The style a kind with its own font names, for `weight`.
@@ -275,9 +280,9 @@ mod tests {
     use ecad_model::{Device, DeviceId, LengthUnit, Page, PageId, Representation, RepresentationId};
 
     /// The built-in table, written out here so a reader and its entry cannot drift.
-    const TABLE: [(TextKind, f64, Weight); 24] = [
+    const TABLE: [(TextKind, f64, Weight); 26] = [
         (TextKind::Tag, 2.0, Weight::Bold),
-        (TextKind::PointLabel, 1.5, Weight::Regular),
+        (TextKind::PointLabel, 1.8, Weight::Regular),
         (TextKind::Description, 2.0, Weight::Regular),
         (TextKind::PartNumber, 1.5, Weight::Regular),
         (TextKind::ContinuationName, 1.5, Weight::Regular),
@@ -299,7 +304,9 @@ mod tests {
         (TextKind::Cover, 10.0, Weight::Regular),
         (TextKind::ChannelText, 1.5, Weight::Regular),
         (TextKind::Address, 1.5, Weight::Regular),
-        (TextKind::TerminalText, 1.0, Weight::Regular),
+        (TextKind::ChannelNumber, 1.8, Weight::Regular),
+        (TextKind::TerminalText, 1.2, Weight::Regular),
+        (TextKind::CableLength, 1.5, Weight::Regular),
     ];
 
     #[test]
@@ -384,6 +391,7 @@ mod tests {
                 rep,
                 Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: ecad_model::Subject::Device(comp),
                     page,
                     form: ecad_model::Form::Symbol,

@@ -587,6 +587,9 @@ pub(crate) fn check_free_key(doc: &Document, key: &str) -> Result<(), CmdError> 
 
 /// The value free property `key` stores for `v` (`None` clears it).
 fn free_value(doc: &Document, key: &str, v: Option<&str>) -> Result<Option<String>, CmdError> {
+    if let Some(m) = crate::terminal_strips::parts::moved_project_key(key) {
+        return Err(CmdError::refused(m));
+    }
     let Some(t) = v else { return Ok(None) };
     // The cover's notes, one per line, bounded.
     if key == crate::pages::front::NOTES_KEY {
@@ -601,14 +604,10 @@ fn free_value(doc: &Document, key: &str, v: Option<&str>) -> Result<Option<Strin
         crate::pages::front::check_overrides(t)?;
         return Ok((!t.trim().is_empty()).then(|| t.trim_end().to_string()));
     }
-    // Strip accessory defaults are checked like the strip's.
-    Ok(match crate::terminal_strips::accessories::project_rule(doc, key, Some(t)) {
+    // The registry's terminal defaults (`""` on the separator is none).
+    Ok(match crate::defaults::terminal_blocks::setprop_value(key, Some(t)) {
         Some(r) => r?,
-        // The registry's terminal defaults (`""` on the separator is none).
-        None => match crate::defaults::terminal_blocks::setprop_value(key, Some(t)) {
-            Some(r) => r?,
-            None => value(doc, key, Some(t))?,
-        },
+        None => value(doc, key, Some(t))?,
     })
 }
 
@@ -630,6 +629,7 @@ pub struct ProjectChange {
     pub colour_style: Option<ecad_model::geometry::colour::ColourWords>,
     pub label_height: Option<f64>,
     pub revision_columns: Option<Option<String>>,
+    pub revision_page_columns: Option<Option<String>>,
     pub revision_pending: Option<revisions::PendingStyle>,
     /// The revision scheme (refused once anything is issued).
     pub rev_scheme: Option<ecad_model::RevScheme>,
@@ -685,15 +685,21 @@ pub(crate) fn tag_settings(
                 .ok_or_else(|| CmdError::refused(format!("`{padding_key}` must be a whole number from 1 to {}", tag::MAX_PADDING)))?,
         ),
     };
+    let mut busbar = None;
     let mut changes: Vec<(&'static str, Option<String>)> = Vec::new();
     for (k, v) in prefixes {
-        let symbol = crate::devices::json::starter(k)?;
         let prefix = match v {
             None => None,
             Some(t) => Some(crate::devices::valid_prefix(t).ok_or_else(|| {
                 CmdError::refused(format!("A prefix is 1 to {} letters, for example K or SR.", crate::devices::MAX_PREFIX_LETTERS))
             })?),
         };
+        // A busbar has no symbol: its prefix is a project setting of its own.
+        if k == crate::devices::commands::devices::BUSBAR_KEY {
+            busbar = Some(prefix);
+            continue;
+        }
+        let symbol = crate::devices::json::starter(k)?;
         changes.push((ecad_model::Word::word(symbol.key), prefix));
     }
     if let Some(n) = padding {
@@ -701,6 +707,9 @@ pub(crate) fn tag_settings(
     }
     for (k, v) in changes {
         crate::devices::set_starter_prefix(settings, k, v.as_deref());
+    }
+    if let Some(p) = busbar {
+        crate::devices::commands::devices::set_busbar_prefix(settings, p.as_deref());
     }
     Ok(())
 }
@@ -882,6 +891,17 @@ pub fn project_props(doc: &Document, ids: &mut IdAllocator, change: &ProjectChan
             }
         };
         ops.extend(set(ObjectRef::Project, Some(doc.display()), revisions::COLUMNS_KEY, t));
+    }
+    // The revisions page's own columns; `same` (or nothing) follows the title block's.
+    if let Some(v) = &change.revision_page_columns {
+        let t = match v.as_deref().map(str::trim) {
+            None | Some("") | Some(revisions::SAME) => None,
+            Some(t) => {
+                revisions::parse_columns(t)?;
+                Some(t.to_string())
+            }
+        };
+        ops.extend(set(ObjectRef::Project, Some(doc.display()), revisions::PAGE_COLUMNS_KEY, t));
     }
     if let Some(w) = change.revision_pending {
         ops.extend(set(ObjectRef::Project, Some(doc.display()), revisions::PENDING_KEY, Some(ecad_model::Word::word(w).to_string())));
@@ -1244,6 +1264,12 @@ pub struct PageReply {
     pub sheets: usize,
     /// Each sheet's number.
     pub sheet_numbers: Vec<String>,
+    /// A panel layout page's cable-entry list: shown or hidden.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cable_entry: Option<ecad_model::objects::panel::CableEntry>,
+    /// A panel layout page's notes it has no room for, one line each (`pageprops` only).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes_not_shown: Vec<String>,
     /// With a write: false when nothing changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changed: Option<bool>,
@@ -1279,6 +1305,11 @@ pub(crate) fn page_reply(doc: &Document, book: &Book, page: PageId, reports: Opt
         page_type: crate::styles::page::type_of(doc, page).text(),
         sheets: crate::pages::generated::sheets_of(doc, page, reports),
         sheet_numbers: crate::pages::generated::sheet_numbers(doc, book, page, reports),
+        cable_entry: match pg.map(|x| x.kind) {
+            Some(ecad_model::PageKind::PanelLayout { view, .. }) => Some(view.cable_entry),
+            _ => None,
+        },
+        notes_not_shown: Vec::new(),
         changed: None,
     }
 }
@@ -1432,6 +1463,8 @@ pub struct ProjectReply {
     pub revision_columns: Vec<RevisionColumn>,
     /// The revision columns as stored (none: the built-in ones).
     pub revision_columns_stored: Option<String>,
+    /// The revisions page's own columns as stored (none: the title block's).
+    pub revision_page_columns_stored: Option<String>,
     /// How the pending revision shows.
     pub revision_pending: revisions::PendingStyle,
     /// The revision scheme.
@@ -1504,6 +1537,7 @@ pub(crate) fn project_reply(doc: &Document, registry: &ecad_model::registry::dat
         tag_case: style.case,
         revision_columns: revisions::columns(doc).into_iter().map(|c| RevisionColumn { field: c.field, header: c.header, width: c.width }).collect(),
         revision_columns_stored: doc.display().get(revisions::COLUMNS_KEY).cloned(),
+        revision_page_columns_stored: doc.display().get(revisions::PAGE_COLUMNS_KEY).cloned(),
         revision_pending: revisions::PendingStyle::of(doc),
         rev_scheme: doc.project().rev_scheme.clone(),
         tag_prefixes,

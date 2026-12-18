@@ -39,6 +39,10 @@ pub enum SlotText {
     Location,
     /// The rating of the connection point labelled so.
     PointRating(String),
+    /// A contact table row's nth label (1 to 3: a change-over's common, NC side and NO side), `contact_label.2`.
+    ContactLabel(u8),
+    /// A contact table row's place: where that contact is drawn.
+    ContactPlace,
 }
 
 impl SlotText {
@@ -70,6 +74,8 @@ impl SlotText {
             SlotText::Function => "function",
             SlotText::Location => "location",
             SlotText::PointRating(l) => return Cow::Owned(format!("rating.{l}")),
+            SlotText::ContactLabel(n) => return Cow::Owned(format!("contact_label.{n}")),
+            SlotText::ContactPlace => "contact_place",
         })
     }
 
@@ -78,6 +84,12 @@ impl SlotText {
         if let Some(l) = word.strip_prefix("rating.") {
             let ok = !l.is_empty() && l.chars().count() <= Self::MAX_LABEL && !l.chars().any(char::is_control);
             return ok.then(|| SlotText::PointRating(l.to_string()));
+        }
+        if let Some(n) = word.strip_prefix("contact_label.") {
+            return n.parse::<u8>().ok().filter(|n| (1..=3).contains(n)).map(SlotText::ContactLabel);
+        }
+        if word == "contact_place" {
+            return Some(SlotText::ContactPlace);
         }
         SlotText::OWN.into_iter().find(|t| t.word() == word)
     }
@@ -158,6 +170,25 @@ pub enum SymbolDefaultError {
     /// A text value that is too long or holds a hidden character.
     #[error("The symbol's {which}: {error}.")]
     Text { which: &'static str, error: crate::naming::text::TextError },
+    /// A `family` that is none of the families' words.
+    #[error("A symbol's family is one of: {}.", <SymbolFamily as crate::naming::words::Word>::WORDS.join(", "))]
+    Family,
+}
+
+crate::word_enum! {
+    /// What kind of symbol it is: the type the Symbol library groups it under and Find symbol matches by its word.
+    /// Every built-in symbol has one of the first seven; `Other` is for a person's symbol that fits none of them.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum SymbolFamily {
+        Basic,
+        Contacts,
+        Protection,
+        Sensors,
+        Actuators,
+        Connectors,
+        Plc,
+        Other,
+    }
 }
 
 /// One of a symbol's own default values, by name.
@@ -246,7 +277,7 @@ pub struct SymbolDefaults {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aliases: Vec<Text<200>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub family: Option<Text<64>>,
+    pub family: Option<SymbolFamily>,
 }
 
 impl SymbolDefaults {
@@ -264,7 +295,7 @@ impl SymbolDefaults {
             SymbolDefault::Rating => self.rating.as_ref().map(Text::to_string),
             SymbolDefault::Join => self.join.map(|j| j.word().to_string()),
             SymbolDefault::Aliases => (!self.aliases.is_empty()).then(|| self.aliases.iter().map(Text::as_str).collect::<Vec<_>>().join(", ")),
-            SymbolDefault::Family => self.family.as_ref().map(Text::to_string),
+            SymbolDefault::Family => self.family.map(|f| crate::naming::words::Word::word(f).to_string()),
         }
     }
 
@@ -298,7 +329,10 @@ impl SymbolDefaults {
                     .map(|a| Text::new(a).map_err(|error| SymbolDefaultError::Text { which: which.word(), error }))
                     .collect::<std::result::Result<_, _>>()?;
             }
-            SymbolDefault::Family => self.family = text(which, v)?,
+            SymbolDefault::Family => {
+                self.family =
+                    if v.is_empty() { None } else { Some(<SymbolFamily as crate::naming::words::Word>::parse(v).ok_or(SymbolDefaultError::Family)?) };
+            }
         }
         Ok(())
     }

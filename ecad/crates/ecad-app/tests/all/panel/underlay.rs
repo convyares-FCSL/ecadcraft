@@ -113,6 +113,11 @@ fn the_panel_is_exported_and_its_drawing_placed_and_cropped_by_clicks() {
     h.run_steps(3);
     assert_eq!(head(&mut h), before + 1, "an unchanged reload records nothing");
     assert!(h.query_by_id(RESULT).is_some(), "and says so");
+    // Only the Page card open, so its rows have the column's room.
+    for c in ecad_app::shell::cards::Card::SELECTION {
+        h.state_mut().shell.state.card_open.open[c.index()] = c == ecad_app::shell::cards::Card::Page;
+    }
+    h.run_steps(3);
     click(&mut h, CROP);
     h.run_steps(3);
     assert_eq!(head(&mut h), before + 2, "the crop is one transaction");

@@ -1,5 +1,5 @@
 //! The data workspaces' tables (Devices, Terminals, PLC, Wiring's Wires and Cables, Calculations'
-//! Power and Publish ▸ Reports), the workspace's ribbon tab picking the table: each a full-width table
+//! Power and Release ▸ Reports), the workspace's ribbon tab picking the table: each a full-width table
 //! under one head (its name and count at the left; filter, Import, Export and "Open beside the page"
 //! at the right) and over one foot (what the colours mean, and the table's counts). The right panel shows only the
 //! selected item ([`crate::workspace::detail`]).
@@ -254,7 +254,13 @@ impl App {
                 }
             }
             ListsView::Checks => {
-                let acts = in_rect(ui, body_in, "ecad.project.checks", |ui| self.panel.checks.show(ui, writable));
+                // The Checks screen: which kinds are listed, then the table (its own search, severity chips and grouping).
+                let kinds_h = ecad_widgets::tokens::size::CONTROL + space::S;
+                let kinds = egui::Rect::from_min_size(body_in.min, vec2(body_in.width(), kinds_h));
+                let table = egui::Rect::from_min_max(egui::pos2(body_in.left(), kinds.bottom()), body_in.max);
+                let panel = &mut self.panel.checks;
+                in_rect(ui, kinds, "ecad.project.checks.kinds", |ui| crate::checks::panel::kinds_menu(ui, panel));
+                let acts = in_rect(ui, table, "ecad.project.checks", |ui| self.panel.checks.show(ui, writable));
                 for a in acts {
                     self.panel_action(a);
                 }
@@ -332,10 +338,7 @@ impl App {
         }
         // Selecting a row opens the right panel on it.
         if self.project_selection_changed() {
-            self.shell.state.right_collapsed = false;
-            if self.shell.state.right_tab == crate::shell::RightTab::Layout {
-                self.shell.state.right_tab = crate::shell::RightTab::Device;
-            }
+            self.open_card(crate::shell::cards::Card::Device);
         }
     }
 
@@ -375,7 +378,7 @@ impl App {
             self.goto_place(pg, at);
         }
         if self.project_selection_changed() {
-            self.shell.state.right_collapsed = false;
+            self.open_card(crate::shell::cards::Card::Device);
         }
     }
 
@@ -561,7 +564,7 @@ impl App {
                             r.wires.table.filter_field(ui, placeholder_text, w);
                             ui.add_space(space::S);
                             let mut g = r.wires.group;
-                            prim::segmented(ui, &mut g, &crate::wires::list::GROUPS);
+                            prim::segmented(ui, &mut g, &crate::wires::list::GROUPS.map(crate::text::label));
                             if g != r.wires.group {
                                 r.wires.set_group(g);
                             }
@@ -670,8 +673,7 @@ impl App {
                 }
             }
             ListAction::ChecksOf(c) => {
-                // The Check list has no Project tab; the card's checks show in the right
-                // panel's Checks, filtered to it.
+                // The card's checks: the Checks screen, filtered to it.
                 let tag = self
                     .project
                     .clone()
@@ -679,7 +681,7 @@ impl App {
                 if let Some(t) = tag {
                     self.panel.checks.table.query = t;
                 }
-                self.open_inspector(crate::shell::RightTab::Checks);
+                self.show_checks();
             }
             _ => {}
         }

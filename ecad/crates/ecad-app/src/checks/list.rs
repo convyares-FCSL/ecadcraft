@@ -31,8 +31,8 @@ pub fn columns() -> Vec<Column> {
     vec![
         Column::read(SEVERITY.0, en!("checks.list.severity"), Width::Initial(72.0)).groupable(),
         Column::read(MESSAGE.0, en!("checks.list.message"), Width::Remainder).groupable(),
-        Column::read(OBJECT.0, en!("checks.list.object"), Width::Initial(110.0)),
-        Column::read(PAGE.0, en!("cables.detail.page"), Width::Initial(64.0)),
+        Column::read(OBJECT.0, en!("checks.list.object"), Width::Initial(110.0)).groupable(),
+        Column::read(PAGE.0, en!("cables.detail.page"), Width::Initial(64.0)).groupable(),
         Column::read(FIX.0, en!("checks.list.fix"), Width::Initial(150.0)).align(Align::Right),
     ]
 }
@@ -55,6 +55,7 @@ pub fn fix_names(f: Fix) -> Vec<String> {
         match f {
             Fix::Join(_) => tr!("checks.panel.join"),
             Fix::NumberThem => crate::text::label(cp::NUMBER_THEM),
+            Fix::UpdateStarters => crate::text::label(cp::UPDATE_FROM_LIBRARY),
             Fix::Finalise => crate::text::label(cp::FINALISE),
             Fix::UseContext(..) => crate::text::label(cp::USE_CONTEXT),
             Fix::SetDesignation(_, ecad_electrical::locations::designations::Aspect::Location) => crate::text::label(cp::SET_LOCATION),
@@ -66,10 +67,9 @@ pub fn fix_names(f: Fix) -> Vec<String> {
             Fix::RenumberStrip(_) => crate::text::label(cp::RENUMBER_STRIP),
             Fix::SetCores(_) => crate::text::label(cp::SET_CORES),
             Fix::NextFreeCore(_) => crate::text::label(cp::NEXT_FREE_CORE),
-            Fix::AccessoryOrphan(..) | Fix::JumperBarAcrossPartition(..) | Fix::JumperBarOrphan(..) | Fix::JumperBarOnNonStrip(_) => {
-                crate::text::label(cp::REMOVE)
-            }
+            Fix::AccessoryOrphan(..) | Fix::JumperBarAcrossPartition(..) | Fix::JumperBarOrphan(..) => crate::text::label(cp::REMOVE),
             Fix::MoveTable(_) => crate::text::label(cp::MOVE_TABLE),
+            Fix::MainSymbol(_) => crate::text::label(cp::MAKE_MAIN_SYMBOL),
             Fix::RenumberPage(_) => crate::text::label(cp::RENUMBER_PAGE),
             Fix::Page(f) => f.label(),
             // Named by `PanelFix::labels` above.
@@ -87,6 +87,7 @@ pub fn fix_names(f: Fix) -> Vec<String> {
             Fix::IgnoreConnector(..) => crate::text::label(cp::IGNORE),
             Fix::UseArticle(..) => crate::text::label(cp::USE_FOR_ALL),
             Fix::DropMissingFor(..) => crate::text::label(cp::REMOVE),
+            Fix::ChoosePart(_) => tr!("checks.panel.choose_part"),
             Fix::ShowRating(_) => tr!("checks.list.show_rating"),
             Fix::UseSize(..) => tr!("checks.list.use_the_larger_size"),
             Fix::PickCableType(..) => tr!("cables.editor.change_cable_type"),
@@ -128,7 +129,7 @@ impl Default for ChecksSource {
 
 fn identity(r: &Row) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    format!("{:?}|{:?}|{:?}|{:?}|{}|{:?}", r.check.kind, r.check.page, r.check.at, r.check.object, r.check.which, r.check.fix).hash(&mut h);
+    format!("{:?}|{:?}|{:?}|{:?}|{}|{:?}", r.check.kind, r.check.page, r.check.at, r.check.object, r.check.which(), r.check.fix).hash(&mut h);
     r.locator.hash(&mut h);
     h.finish()
 }
@@ -212,11 +213,12 @@ impl TableSource for ChecksSource {
 
     fn chips(&self) -> &[&'static str] {
         // Names the table translates where it draws them.
-        const CHIPS: &[&str] = &["Errors"];
+        const CHIPS: &[&str] = &["Errors", "Warnings", "Notes"];
         CHIPS
     }
 
-    fn chip(&self, key: CheckKey, _chip: usize) -> bool {
-        self.rows.get(&key).is_some_and(|r| r.check.severity() == Severity::Error)
+    fn chip(&self, key: CheckKey, chip: usize) -> bool {
+        let want = [Severity::Error, Severity::Warning, Severity::Info].get(chip).copied();
+        self.rows.get(&key).is_some_and(|r| Some(r.check.severity()) == want)
     }
 }

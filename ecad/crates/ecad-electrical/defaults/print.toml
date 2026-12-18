@@ -6,6 +6,7 @@
 
 [values]
 "revisions.columns" = "rev@12, ecr:ECR@18, date@24, description, drawn@22, checked@22, approved@22"
+"revisions.page.columns" = "same"
 "revisions.custom_width" = 20.0
 "revisions.pending" = "star"
 "print.continuation_numbers" = "sequence"
@@ -13,4 +14,9 @@
 "print.missing_box_inset" = 0.5
 "print.contact_table_fallback" = "right_then_lift"
 "print.contact_table_clearance" = 2.0
+"print.contact_table_descriptions" = "shown"
 "print.colour" = "mono"
+"tags.sub.separator" = "space"
+"tags.designation" = "prefixed"
+"revisions.page.order" = "newest"
+"print.date_format" = "iso"

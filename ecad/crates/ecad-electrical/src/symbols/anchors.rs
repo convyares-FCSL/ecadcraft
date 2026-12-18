@@ -75,7 +75,7 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
             a(TextRole::Description, lo.x - ANCHOR_GAP, mid - 2.0 * ANCHOR_LINE, HAlign::Right, VAlign::Top),
         ],
         // A channel cell's texts in the cell's frame.
-        K::Chdi | K::Chdq | K::Chai | K::Chao | K::Chrtd | K::Chiol => {
+        K::Chdi | K::Chdq | K::Chai | K::Chao | K::Chrtd | K::Chtc | K::Chiol => {
             let h = cell_shape(s.key).map_or(5.0, |(w, _)| w / 2.0);
             vec![
                 tag,
@@ -101,6 +101,8 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         ],
         // A pin shows its half's tag only, beside it.
         K::Pinpair | K::Pins | K::Pinp => vec![a(TextRole::Tag, -2.5, 0.0, HAlign::Right, VAlign::Middle)],
+        // A cable mark shows no text.
+        K::Twist | K::Screen => Vec::new(),
         K::Socket2
         | K::Socket3
         | K::Socket4
@@ -152,6 +154,7 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         | K::Di
         | K::Do
         | K::Continuation
+        | K::ContinuationFilled
         | K::Co
         | K::Swco
         | K::Power4
@@ -180,6 +183,10 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         | K::TerminalBlock2BridgedL1
         | K::TerminalBlock2BridgedL2
         | K::TerminalBlock2Bridged
+        | K::TerminalBlock3BridgedL1
+        | K::TerminalBlock3BridgedL2
+        | K::TerminalBlock3BridgedL3
+        | K::TerminalBlock3Bridged
         | K::TerminalBlock3L1
         | K::TerminalBlock3L2
         | K::TerminalBlock3L3
@@ -192,6 +199,13 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         | K::TerminalBlockSensorL2
         | K::TerminalBlockSensorL3
         | K::TerminalBlockSensor
+        | K::TerminalBlockSensor2L1
+        | K::TerminalBlockSensor2L2
+        | K::TerminalBlockSensor2L3
+        | K::TerminalBlockSensor2L4
+        | K::TerminalBlockSensor2L5
+        | K::TerminalBlockSensor2L6
+        | K::TerminalBlockSensor2
         | K::TerminalBlockDisconnect
         | K::TerminalBlockFuse => vec![tag, description, rating],
     };
@@ -216,11 +230,19 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
 pub struct DefaultPlaces {
     pub tag: Option<ecad_model::Compass8>,
     pub label: Option<ecad_model::Compass8>,
+    /// A fuse terminal's rating (its position's): to the left of the symbol, at mid-height.
+    pub rating: Option<ecad_model::Compass8>,
 }
 
-/// The default places of `s`'s texts: a terminal block's tag above it and its label to its right; every other
-/// starter places its texts automatically.
+/// The default places of `s`'s texts: a terminal block's tag to its left at mid-height, clear of the wire through it,
+/// and its label to its right; a fuse terminal's rating to its left, with the tag above it (left of the symbol's top
+/// corner). Every other starter places its texts automatically.
 pub fn default_places(s: &Starter) -> DefaultPlaces {
     use ecad_model::Compass8;
-    if matches!(s.kind, Kind::TerminalBlock) { DefaultPlaces { tag: Some(Compass8::N), label: Some(Compass8::E) } } else { DefaultPlaces::default() }
+    if !matches!(s.kind, Kind::TerminalBlock) {
+        return DefaultPlaces::default();
+    }
+    let fuse = s.key == StarterKey::TerminalBlockFuse;
+    let tag = if fuse { Compass8::Nw } else { Compass8::W };
+    DefaultPlaces { tag: Some(tag), label: Some(Compass8::E), rating: fuse.then_some(Compass8::W) }
 }

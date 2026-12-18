@@ -285,7 +285,7 @@ fn caption_rules_and_wrapping() {
     f.h.activate(f.pages[2]);
     let e = f.h.run("contcaption", json!({"continuations": [c.hex()], "caption": "x".repeat(100)})).unwrap_err();
     assert_eq!(e, CAPTION_RULE);
-    let e = f.h.run("setprop", json!({"aids": [c.hex()], "key": CAPTION_KEY, "value": "A\nB"})).unwrap_err();
+    let e = f.h.run("setprop", json!({"aids": [c.hex()], "key": CAPTION_KEY, "value": "A\u{7}B"})).unwrap_err();
     assert_eq!(e, CAPTION_RULE);
     let coil = f.h.run("place", json!({"symbol": "coil", "at": [250, 150]})).unwrap();
     let k: DeviceId = id(&coil, "device");
@@ -460,19 +460,34 @@ fn references_on_a_name_of(m: usize) {
     let starter = ecad_electrical::wires::continuation_starter();
     let aid = ecad_electrical::wires::continuation_aid("BIG", None).unwrap();
     let pl = Placement { origin: Pt::new(20.125, 60.0), rotation: ecad_model::geometry::units::Radians(0.0), mirror: false, scale: 1.0 };
-    let t = ecad_electrical::wires::placing::plan_tagless(ledger.document(), &mut ids, pages[0], style, starter, pl, aid).unwrap();
+    let t = ecad_electrical::wires::placing::plan_tagless(
+        ledger.document(),
+        &mut ids,
+        pages[0],
+        style,
+        ecad_electrical::continuations::ArrowSymbol::Starter(starter),
+        pl,
+        aid,
+    )
+    .unwrap();
     ledger.commit(ecad_model::Author::User, "first", t.ops.clone()).unwrap();
     // The other arrows: the first one's ops with fresh IDs, place and page, in one transaction
     // (planning and settling each one in a debug build takes seconds; the subject is `references`).
     let template: Vec<String> =
         t.ops.iter().filter(|o| !matches!(o, Op::EmbedDefinition { .. })).map(|o| serde_json::to_string(o).unwrap()).collect();
-    let old = [t.aid.hex(), t.connection_point.hex(), t.item.hex(), t.representation.hex(), pages[0].hex()];
+    let tip = t.ops.iter().find_map(|o| match o {
+        Op::AddConnectionPoint { id, .. } if *id != t.connection_point => Some(*id),
+        _ => None,
+    });
+    let old =
+        [t.aid.hex(), t.connection_point.hex(), t.item.hex(), t.representation.hex(), pages[0].hex(), tip.expect("the arrow's tip point").hex()];
     let mut ops = Vec::new();
     for i in 1..m {
-        let fresh = [i as u128 * 4 + 0x7000_0000, i as u128 * 4 + 0x7000_0001, i as u128 * 4 + 0x7000_0002, i as u128 * 4 + 0x7000_0003];
+        let base = i as u128 * 5 + 0x7000_0000;
+        let fresh = [base, base + 1, base + 2, base + 3, base + 4];
         for json in &template {
             let mut j = json.clone();
-            for (o, n) in old.iter().zip(fresh) {
+            for (o, n) in old[..4].iter().zip(fresh).chain([(&old[5], fresh[4])]) {
                 j = j.replace(o.as_str(), &format!("{n:032x}"));
             }
             j = j.replace(old[4].as_str(), &pages[i % 100].hex()).replace("20.125", &format!("{}", 20.0 + (i / 100) as f64 * 15.0));

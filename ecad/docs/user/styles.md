@@ -49,7 +49,7 @@ Settings ▸ Standards lists the catalogues on the left under **All defaults**: 
 **Location boxes**, **Frames**, **Wire types**, **Cable types**, **Rating tables** and **Heat transfer**
 (the W/m²K entries [Power](power.md) uses for an enclosure; empty until you add one: type its name, then
 **New heat-transfer entry**, then its W/m²K and source). The Power defaults (warn level, ambient, inside
-limit, starts) are under **All defaults**, area Power. (Page types are in **Settings ▸ Pages and sheets**.)
+limit, starts) are under **All defaults**, area Power. (Page types are in **Settings ▸ Page types**.)
 
 Select a style to see each field's chain (Built-in → Standard → Project), change it at **Project**
 or **Standard** level, and **Reset** a level. **Used by** names what uses the style.
@@ -77,8 +77,8 @@ style of its kind. Change a style and every text of that kind follows.
 | Text | Built-in cap height | Weight |
 | --- | --- | --- |
 | Tag | 2 mm | bold |
-| Connection point label | 1.5 mm | regular |
-| Terminal text (a terminal block's `1`, `1.PE`) | 1 mm | regular |
+| Connection point label | 1.8 mm | regular |
+| Terminal text (a terminal block's `1`, `1.PE`) | 1.2 mm | regular |
 | Description, rating | 2 mm | regular |
 | Part number | 1.5 mm | regular |
 | Continuation name | 1.5 mm | regular |
@@ -117,8 +117,12 @@ sheets), `textstyle {"kind":"wire_label","height":null}` (back to "not chosen").
 
 Tags, connection point labels, descriptions and part numbers can be shown or hidden on one symbol,
 one device, one page or the whole project. Descriptions, part numbers and continuation names are
-hidden by default. A terminal strip's tag is drawn once per run of adjacent terminal blocks, and a
-PLC device's once per run of its channels.
+hidden by default. A PLC cell's channel number is a kind of its own (`channel_number`): hiding it leaves the
+cell's pin numbers. A terminal strip's tag is drawn once per run, beside the first block of each row or column
+of its blocks on a page, however far apart they are (another device's symbol between them starts a new run);
+a PLC device's once per run of its channels (at most `text.run.gap` apart). A terminal block prints its
+position number once: a block with two clamps (fuse, disconnect, each level of a multi-level block) beside clamp
+2, at its lower right; a feed-through or PE block beside its first side.
 
 - **Show or hide text** (type it in the search, or use the **Show or hide** slot of a selected
   text's wheel): click a tag or label to hide it; click a symbol to show its hidden texts. At the
@@ -156,12 +160,16 @@ The text then follows its symbol. Free text is moved with MOVE; texts ECAD deriv
 A tag or label can also be put on one of eight **anchors** around its symbol (a label: around its connection
 point): `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`. An anchor is a side of the symbol as it was drawn, so it turns
 and mirrors with the symbol: a tag on `e` of a contact sits above it once the contact is turned 90° counter-clockwise.
-The text itself always reads upright. A text can also be **hidden** on its own symbol: it is not drawn or printed,
+The text itself reads upright, or upwards when it is **turned** a quarter (`rotation: 90`): a turned tag takes its
+description and part number lines with it, side by side, and never reads upside down whatever way the symbol is turned.
+A symbol's own text slot drawn at 90° reads upwards the same way. A text can also be **hidden** on its own symbol: it is not drawn or printed,
 and reports, the wire list, search and `pagetexts` still list it.
 
 Typed: `textplace {"representation":"<id>","kind":"tag","anchor":"ne"}`;
 `{"representation":"<id>","at":[130,170],"justify":"lt"}` puts it at a page point (kept in the symbol's frame);
 `{"representation":"<id>","kind":"point_label","connection_point":"<id>","shown":false}` hides a label;
+`{"representation":"<id>","rotation":90}` turns the tag to read upwards (`0` turns it back);
+`{"representation":"<id>","kind":"rating","shown":false}` hides a fuse terminal's rating (only a fuse terminal has one);
 `"reset":true` puts it back at its default place. `pagetexts` marks a placed text `moved`.
 
 ## Wire types
@@ -169,7 +177,7 @@ Typed: `textplace {"representation":"<id>","kind":"tag","anchor":"ne"}`;
 A wire type gives a wire its **potential** (the type is that potential's default), **size**
 (`2.5` mm² or `18 AWG`), **colours** (an ordered list: `GN/YE` is one two-colour wire),
 **insulation** (`pvc`, `xlpe`, `epr`, `rubber`, `silicone`, `ptfe`, `lszh`), its drawn line (line
-colour: `wire` for the insulation colour, `ink`, or a colour code; line type; line weight), its
+colour: `wire` for the insulation colour, `ink`, or a colour code; line type `continuous`, `dashed` or `dashdot`, in ECAD's fine patterns that location boxes use too, short enough to read on a short wire; line weight), its
 **label rule** (`project`, `net`, `each`, `none`) and its BOM fields (part number, maker,
 description, **allowance** in metres per wire).
 
@@ -201,14 +209,15 @@ Typed: `styles {"catalogue":"wire"}`, `setstyle {"catalogue":"wire","id":"dc24",
 `category {"wire":"<id>","value":"Signal"}`, `category {"net":"<id of a wire on the net>","value":null}`,
 `wire {"points":[[10,150],[60,150]],"category":"24 V DC"}`.
 
-## Project defaults in Pages and sheets
+## Project defaults on the topic pages
 
-**Settings ▸ Pages and sheets ▸ Project sheet and numbering** holds the project's own rows:
-the sheet and its grid, the reference style, contact tables, tags (digits, case, **Leading - on
-tags**, prefixes), revisions (pending changes marker and the revision table's columns, see
-[releases.md](releases.md)), numbering (**Provisional tags until Finalise**) and wires (colour code
-style `BN BU GN/YE`, `BRN BLU GRN/YEL` or `Brown Blue Green/Yellow`, and **Label height**). A second
-tab holds **Page types**, a third **Text styles**.
+The project's own rows are on Settings' topic pages ([Projects](projects.md#project-info-and-project-settings)):
+the sheet and its grid on **Sheet and frame**; tags (digits, case, **Leading - on tags**, prefixes), **Provisional
+tags until Finalise** and the page number step on **Tags and numbering**; the reference style and contact tables on
+**References and contacts**; wires (colour code style `BN BU GN/YE`, `BRN BLU GRN/YEL` or `Brown Blue Green/Yellow`,
+and **Label height**) on **Wires and cables**; the revision scheme, pending changes marker and the revision table's
+columns on **Revisions** ([releases.md](releases.md)). **Page types** and **Text styles** are pages of their own.
+Each topic page also lists its defaults, set as in Standards.
 
 Turning off **Leading - on tags** rewrites every device and cable tag in one undoable step. Case
 **As typed** keeps the letters of tags typed from then on; existing tags stay as they are.

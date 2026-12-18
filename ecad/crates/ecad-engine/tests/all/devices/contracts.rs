@@ -118,7 +118,7 @@ fn a_every_starter_symbol_gets_its_prefix_and_the_next_number() {
         STARTERS
             .iter()
             .filter(|s| s.kind != ecad_electrical::symbols::Kind::Tagless
-                && s.family == ecad_electrical::symbols::Family::Basic
+                && s.family == ecad_model::SymbolFamily::Basic
                 // Level starters join strips as positions (`levels_contracts`).
                 && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(s.key))
             .count()
@@ -149,7 +149,7 @@ fn a_every_starter_symbol_gets_its_prefix_and_the_next_number() {
         .iter()
         .filter(|s| {
             s.kind != symbols::Kind::Tagless
-                && s.family == symbols::Family::Basic
+                && s.family == ecad_model::SymbolFamily::Basic
                 && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(s.key)
         })
         .collect();
@@ -325,7 +325,7 @@ fn next_number_is_the_highest_plus_one_and_deleted_tags_are_not_reused() {
 #[test]
 fn save_and_reopen_keep_tags_devices_and_embedded_definitions() {
     let mut f = k1();
-    f.h.run("setprop", json!({"device": f.k1.hex(), "key": "maker", "value": "Acme"})).unwrap();
+    f.h.run("partset", json!({"device": f.k1.hex(), "made_by": {"company": "Acme", "part_number": "P-1"}})).unwrap();
     f.h.cfg(|p| p.storage.persistence = ecad_engine::Persistence::File);
     let dir = std::env::temp_dir().join(format!("ecad-018-{}", ecad_store::disk::unique()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -411,7 +411,7 @@ fn typed_search_then_device_then_click_records_the_json_join() {
     typed(&mut h, "cont");
     assert!(h.s.log.iter().any(|l| l.starts_with("\"cont\" matches")), "several matches are listed");
     typed(&mut h, "no");
-    assert_eq!(prompt(&h), "Specify insertion point (new device -K02, rotation 0) or [Rotate/Mirror/Device/Tag]:");
+    assert_eq!(prompt(&h), "Specify insertion point (new device -K02, rotation 0) or [Rotate/Mirror/Device/Tag/Contacts]:");
     typed(&mut h, "D");
     assert_eq!(prompt(&h), "Enter device to join or [-K01/New] <-K01>:");
     typed(&mut h, "");
@@ -485,10 +485,15 @@ fn device_properties_renames_and_asks_before_merging() {
     let h = f.h.handle_of(f.p1, sym);
     f.h.s.input(Input::Pick(vec![h])).unwrap();
     assert!(f.h.s.log.iter().any(|l| l == "Tag: -K02"));
-    assert!(prompt(&f.h).starts_with("Enter property to change [Tag/Description/Maker/Part/Location/Function]"), "{}: {:?}", prompt(&f.h), f.h.s.log);
+    assert!(
+        prompt(&f.h).starts_with("Enter property to change [Tag/Description/Maker/Part/Location/Function/Contacts]"),
+        "{}: {:?}",
+        prompt(&f.h),
+        f.h.s.log
+    );
     typed(&mut f.h, "Maker");
     typed(&mut f.h, "Acme");
-    assert!(f.h.s.log.iter().any(|l| l == "Maker of -K02 set to \"Acme\"."));
+    assert!(f.h.s.log.iter().any(|l| l == "Maker of -K02 set to \"Acme\"."), "{:?}", f.h.s.log);
     typed(&mut f.h, "Tag");
     assert_eq!(prompt(&f.h), "New tag <-K02>:");
     let head = f.h.head();
@@ -513,7 +518,6 @@ fn refusals_say_why_and_write_nothing() {
     let mut f = k1();
     let head = f.h.head();
     let cases: Vec<(Value, &str)> = vec![
-        (json!({"symbol": "coil", "at": [0, 0], "device": f.k1.hex()}), "-K01 already has a coil."),
         (json!({"symbol": "xyz", "at": [0, 0]}), "No symbol \"xyz\". Type List to see them."),
         (json!({"symbol": "no", "at": [0, 0], "device": "00000000000000000000000000123456"}), "No such device."),
         (json!({"symbol": "no", "at": [0, 0], "device": f.k1.hex(), "tag": "-K9"}), "`tag` is for a new device"),
@@ -526,7 +530,7 @@ fn refusals_say_why_and_write_nothing() {
         let e = f.h.run("place", params.clone()).unwrap_err();
         assert!(e.contains(want), "{params}: {e}");
     }
-    let e = f.h.run("setprop", json!({"device": f.k1.hex(), "key": "maker", "value": "m".repeat(65)})).unwrap_err();
+    let e = f.h.run("partset", json!({"device": f.k1.hex(), "made_by": {"company": "m".repeat(65), "part_number": "P-1"}})).unwrap_err();
     assert!(e.contains("at most 64 characters"), "{e}");
     assert_eq!(f.h.head(), head);
     // Nine contacts at most.
@@ -617,10 +621,10 @@ fn moving_a_contact_moves_its_connection_points_and_copying_a_device_gives_the_n
 fn hover_lens_names_the_device_its_symbols_and_wires() {
     let mut f = k1();
     let rep = id::<ecad_model::RepresentationId>(&f.no, "representation");
-    f.h.run("setprop", json!({"device": f.k1.hex(), "key": "maker", "value": "Acme"})).unwrap();
+    f.h.run("partset", json!({"device": f.k1.hex(), "made_by": {"company": "Acme", "part_number": "P-1"}})).unwrap();
     let lines = f.h.p(|p| ecad_engine::devices::draw::hover_lines(p.ledger.document(), f.k1, rep));
     assert_eq!(lines[0], "Device -K01   Contactor / relay coil");
-    assert_eq!(lines[1], "Maker: Acme   Part number: ?");
+    assert_eq!(lines[1], "Maker: Acme   Part number: P-1");
     assert_eq!(lines[2], "This symbol: NO contact 13/14, page 2 \"Control\"");
     assert_eq!(lines[3], "Also: coil A1/A2 page 1 \"1\"; NC contact 21/22 page 2 \"Control\"");
     assert_eq!(lines[4], "  13 (not connected)        14 (not connected)");
@@ -738,4 +742,50 @@ fn place_without_a_symbol_never_takes_a_users_definition_named_two_point_coil() 
     assert_eq!(coil.connection_points.len(), 2, "the built-in coil, A1 and A2");
     assert!(coil.origin.is_some(), "the built-in coil has its fixed origin");
     assert_eq!(doc.definitions()[&mine].name, "Two-point coil", "left as it is");
+}
+
+/// Place Symbol's Contacts keyword gives the new device its offer, so its first contact takes the offer's numbers
+/// (as `place {contacts}`); unreadable text is refused at the prompt and asked again.
+#[test]
+fn place_symbols_contacts_keyword_gives_the_new_device_its_offer() {
+    let mut h = new_h();
+    h.s.start("place").unwrap();
+    typed(&mut h, "nc");
+    assert!(prompt(&h).contains("/Contacts]"), "{}", prompt(&h));
+    typed(&mut h, "C");
+    assert_eq!(prompt(&h), "Enter contacts the new device offers (3P+1NO, 13/14 NO, 1/2 NC):");
+    let head = h.head();
+    typed(&mut h, "3X");
+    assert!(h.s.log.iter().any(|l| l.contains("is not a contact list")), "unreadable text is refused: {:?}", h.s.log);
+    assert_eq!(h.head(), head);
+    assert!(prompt(&h).starts_with("Enter contacts the new device offers"), "and asked again: {}", prompt(&h));
+    typed(&mut h, "1/2 NC, 1/2 NC");
+    assert!(prompt(&h).starts_with("Specify insertion point"), "{}", prompt(&h));
+    typed(&mut h, "0,0");
+    typed(&mut h, "");
+    let doc = h.doc();
+    let (c, _) = doc.devices().iter().find(|(_, d)| d.tag() == Some("-K01")).expect("the new device");
+    let mut labels: Vec<String> = doc.connection_points_of(*c).filter_map(|(_, t)| t.label.as_ref().map(ToString::to_string)).collect();
+    labels.sort();
+    assert_eq!(labels, ["1", "2"], "the first contact follows the offer");
+    let offer = ecad_electrical::references::devices::parse::offer_of(&doc, *c).map(|(t, _)| t);
+    assert!(offer.as_deref().is_some_and(|t| t.contains("1/2 NC")), "{offer:?}");
+}
+
+/// Device Properties edits the offer too (Contacts), with the text `setprop contacts` takes.
+#[test]
+fn device_properties_sets_the_contacts_offered() {
+    let mut h = new_h();
+    let k1: DeviceId = id(&place(&mut h, "coil", [0.0, 0.0]), "device");
+    h.s.start("deviceprops").unwrap();
+    let sym = h.symbol_item(k1);
+    let page = h.first_page();
+    let handle = h.handle_of(page, sym);
+    h.s.input(Input::Pick(vec![handle])).unwrap();
+    assert!(prompt(&h).contains("/Contacts]"), "{}", prompt(&h));
+    typed(&mut h, "Contacts");
+    typed(&mut h, "1/2 NC, 1/2 NC");
+    let doc = h.doc();
+    let offer = ecad_electrical::references::devices::parse::offer_of(&doc, k1).map(|(t, _)| t);
+    assert!(offer.as_deref().is_some_and(|t| t.contains("1/2 NC")), "{offer:?} {:?}", h.s.log);
 }

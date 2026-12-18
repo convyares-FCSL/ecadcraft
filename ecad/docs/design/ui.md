@@ -15,7 +15,7 @@ How each screen is used is in the user guides ([`../user/workspace.md`](../user/
   the workspace's tabs, its tools in captioned groups) floats over the backdrop, and on a page over the
   canvas, which runs up to the title bar. The bottom bar is for status, pages and the view.
 - **One workspace per job.** Nine workspaces under four headings (Design: Draw, Panels; Data: Devices,
-  Terminals, PLC, Wiring, Calculations; Output: Publish; Library), each with its own ribbon tabs and every one
+  Terminals, PLC, Wiring, Calculations; Release: Release; Library), each with its own ribbon tabs and every one
   ending with View. The page decides the workspace: a panel layout page shows in Panels ▸ Layout, any other
   page in Draw.
 - **Every titled section in a side panel folds**, and a folded section shows a one-line summary of what is set.
@@ -55,7 +55,7 @@ The layout is pure arithmetic from the window's size and the shell state to a re
 | --- | --- | --- |
 | Title bar | 34 px | ECAD, Home, File, save, undo, redo, `project › page`, the agent icon, Preferences, Help, Report a bug, the version, the window's buttons |
 | Ribbon | 100 px in two rows, 64 px in one row (a window under 1080 px tall, or Preferences ▸ Layout) | The workspace tile (its switcher, Ctrl+1 to Ctrl+9), the tabs with Search commands (Ctrl+K) at the right, the tools in captioned groups; floats over the backdrop |
-| Left cards | one card wide | Browser, Devices and History: one open at a time, at the left, on a page |
+| Left cards | one card wide | Browser, Devices, Symbol library and History: one open at a time, at the left, on a page |
 | Canvas | the rest; on a page from the title bar down, under the ribbon | The sheet, fitted with frame and title block clear of the ribbon |
 | Right panel | 320 px on a page, wider in the table workspaces; a 56 px rail when closed | The selection; the Agent panel while agent access is on |
 | Bottom bar | 32 px | Status at the left, the page well in the centre, the view at the right |
@@ -116,7 +116,7 @@ actions. See [`interaction.md`](interaction.md) for how an interactive tool comm
 
 Every manager (Devices, Terminals, PLC, Wires, Cables, Reports, the Checks list) is a column set and a data
 source on one table component (`ecad-widgets` `table/`), never a panel of its own. The same table appears full
-width in its data workspace (Devices, Terminals, PLC, Wiring, Calculations, Publish ▸ Reports) and, with **Open beside the page**, beside the page in Draw.
+width in its data workspace (Devices, Terminals, PLC, Wiring, Calculations, Release ▸ Reports) and, with **Open beside the page**, beside the page in Draw.
 
 - **A row and its object are the same thing.** Rows are keyed by the object's ID, so selection, sorting and the
   change tint survive updates, and selecting a row selects the object on the page and back. There is nothing to

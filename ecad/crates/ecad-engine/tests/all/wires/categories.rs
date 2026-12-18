@@ -93,7 +93,7 @@ fn draw_category(h: &mut H, c: WireId) -> Option<String> {
 /// row shows Category "24 V DC".
 #[test]
 fn twelve_built_in_wire_types_and_a_24v_wire_is_dc24() {
-    let mut h = H::new(0x50b_1101);
+    let mut h = H::numbered(0x50b_1101);
     let rows = styles(&mut h, "wire");
     assert_eq!(rows.len(), 12, "{rows:?}");
     let mut part_numbers = Vec::new();
@@ -162,7 +162,7 @@ fn power_is_ink_at_0_35_and_pe_is_green_yellow() {
 /// own `colour`; Reset (clearing it) makes it follow the category again.
 #[test]
 fn a_category_colour_reaches_every_user_but_an_overridden_one() {
-    let mut h = H::new(0x50b_1201);
+    let mut h = H::numbered(0x50b_1201);
     let page = h.first_page();
     let a = wire_at(&mut h, 20.0, Some("24V"));
     let b = wire_at(&mut h, 40.0, Some("24V"));
@@ -190,7 +190,7 @@ fn a_category_colour_reaches_every_user_but_an_overridden_one() {
 /// marker on an overridden cell; the "No colour…" wording names the category.
 #[test]
 fn the_wire_report_shows_category_and_resolved_values() {
-    let mut h = H::new(0x50b_1202);
+    let mut h = H::numbered(0x50b_1202);
     let w = wire_at(&mut h, 20.0, Some("24V"));
     let r = wire_row(&mut h, w);
     assert_eq!((s(&r["colour"]), s(&r["cross_section"]), s(&r["category"])), ("BU".into(), "0.5".into(), "24 V DC".into()), "{r}");
@@ -209,7 +209,7 @@ fn the_wire_report_shows_category_and_resolved_values() {
 /// potential, the potential is never changed and the result says so.
 #[test]
 fn category_on_a_conductor_and_the_potential_rule() {
-    let mut h = H::new(0x50b_1301);
+    let mut h = H::numbered(0x50b_1301);
     let a = wire_at(&mut h, 20.0, Some("24V"));
     h.points_at(&[(30.0, 60.0)]);
     let b: WireId = id(&h.run("wire", json!({"points": pts(&[(30.0, 20.0), (30.0, 60.0)])})).unwrap(), "wire"); // a tee: its own conductor
@@ -248,7 +248,7 @@ fn category_on_a_conductor_and_the_potential_rule() {
 /// leaves conductors with their own category alone.
 #[test]
 fn a_potential_change_moves_only_unassigned_conductors() {
-    let mut h = H::new(0x50b_1302);
+    let mut h = H::numbered(0x50b_1302);
     let page = h.first_page();
     let a = wire_at(&mut h, 20.0, Some("24V"));
     h.points_at(&[(30.0, 60.0)]);
@@ -313,6 +313,7 @@ fn two_defaults_for_one_potential() {
     .unwrap();
     // Hostile: a file holding a second category for 24V. Built from a real record (`before` empty),
     // taken back, then injected with the potential changed.
+    let p24 = h.doc().settings().wiring.potentials.iter().find(|p| p.name.as_str() == "24V").map(|p| p.id).expect("the 24V row");
     h.run("setstyle", json!({"catalogue": "wire", "new": true, "name": "Second 24", "copy_of": "signal", "fields": {"potential": "47V"}})).unwrap();
     let mut tx = last_tx_json(&mut h);
     undo(&mut h);
@@ -321,7 +322,8 @@ fn two_defaults_for_one_potential() {
         .and_then(|b| b.get_mut("wire"))
         .and_then(Value::as_object_mut)
         .expect("the record's wire type");
-    rec.insert("potential".into(), json!("24V"));
+    // A record names a potential by its table row's id.
+    rec.insert("potential".into(), serde_json::to_value(p24).unwrap());
     let ops = decoded_ops(&tx);
     inject(&mut h, ops);
     let w = wire_at(&mut h, 20.0, Some("24V"));
@@ -396,6 +398,23 @@ fn wiresettings_refuses_potential_colours() {
     one_tx(&mut h, "wiresettings", json!({"potentials": [{"name": "24V", "prefix": "24V-", "numbered": true}]}));
 }
 
+/// A dashed and a dash-dot wire style print in ECAD's fine patterns, the same set as location boxes: each linetype is
+/// loaded on the printed sheet, and three repeats fit in 10 mm, so a short wire still reads as dashed or dash-dot.
+#[test]
+fn dashed_and_dash_dot_wires_repeat_within_a_short_run() {
+    let mut h = H::new(0x50b_1702);
+    let page = h.first_page();
+    wire_at(&mut h, 20.0, Some("24V"));
+    for word in ["dashed", "dashdot"] {
+        h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"line_type": word}})).unwrap();
+        let (sheet, _) = printbook::build_pending(&h.doc(), &[page], &Default::default(), 0.01, None, false).unwrap();
+        let name = ecad_electrical::styles::wire::linetype(word);
+        assert!(sheet.model.iter().any(|e| e.common.linetype == name), "{word}: a wire is drawn in {name}");
+        let period: f64 = sheet.linetype(name).map_or(0.0, |l| l.pattern.iter().map(|e| e.length.abs()).sum());
+        assert!(period > 0.0 && period * 3.0 <= 10.0, "{word}: {name} is loaded and repeats three times in 10 mm ({period} mm)");
+    }
+}
+
 // ------------------------------------------------------------- mono and colour print
 
 /// Mono print draws every wire in ink with no dashes but keeps line type and weight; colour print
@@ -434,7 +453,7 @@ fn mono_prints_ink_and_colour_prints_line_colours() {
         assert!(wired.iter().all(|e| e.common.color != c), "mono: every wire in ink");
     }
     assert!(wired.iter().any(|e| e.common.lineweight == Lineweight::Mm100(35)), "mono keeps the power weight");
-    assert!(wired.iter().any(|e| e.common.linetype.eq_ignore_ascii_case("DASHED")), "mono keeps the line type");
+    assert!(wired.iter().any(|e| e.common.linetype == ecad_model::palette::line::DASHED), "mono keeps the line type");
     let (colour, _) = printbook::build_in(&d, &[page], &fan, 0.01, None, false, true).unwrap();
     let cols: Vec<Color> = lines(&colour).iter().map(|e| e.common.color).collect();
     assert!(cols.contains(&code_colour("RD")), "48 V AC's line colour RD prints");

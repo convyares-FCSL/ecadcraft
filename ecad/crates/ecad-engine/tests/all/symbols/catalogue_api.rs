@@ -1,7 +1,8 @@
 //! The catalogue API: `Starter::quiet` is a `Quiet` enum read through `is_quiet`, `changeover_labels`
 //! takes a set, and the prefix is `Starter::prefix()`, read from the defaults registry.
 
-use ecad_electrical::symbols::{self, Family, Kind};
+use ecad_electrical::symbols::{self, Kind};
+use ecad_model::SymbolFamily;
 
 use ecad_electrical::symbols::anchors::{Anchor, HAlign, TextRole, VAlign};
 
@@ -47,13 +48,14 @@ fn families() {
         "di",
         "do",
         "continuation",
+        "continuation_filled",
         "terminal_block_pe",
     ];
     for k in old {
-        assert!(matches!(s(k).family, Family::Basic), "{k}");
+        assert!(matches!(s(k).family, SymbolFamily::Basic), "{k}");
     }
     for k in ["co", "swco", "power4", "ssrin", "ssrout"] {
-        assert!(matches!(s(k).family, Family::Contacts), "{k}");
+        assert!(matches!(s(k).family, SymbolFamily::Contacts), "{k}");
     }
     for k in [
         "rcbo2",
@@ -70,19 +72,19 @@ fn families() {
         "mpcb3",
         "overload3",
     ] {
-        assert!(matches!(s(k).family, Family::Protection), "{k}");
+        assert!(matches!(s(k).family, SymbolFamily::Protection), "{k}");
     }
     for k in ["prox3", "floatno", "floatnc", "rollerno", "rollernc", "interlocknc", "interlockno", "tc"] {
-        assert!(matches!(s(k).family, Family::Sensors), "{k}");
+        assert!(matches!(s(k).family, SymbolFamily::Sensors), "{k}");
     }
     for k in ["valve", "valve2", "heater"] {
-        assert!(matches!(s(k).family, Family::Actuators | Family::Sensors), "{k}");
+        assert!(matches!(s(k).family, SymbolFamily::Actuators | SymbolFamily::Sensors), "{k}");
     }
     for e in catalogue().iter().filter(|e| e.block == 0x300) {
-        assert!(matches!(s(&e.key).family, Family::Connectors), "{}", e.key);
+        assert!(matches!(s(&e.key).family, SymbolFamily::Connectors), "{}", e.key);
     }
     for e in catalogue().iter().filter(|e| e.block == 0x400) {
-        assert!(matches!(s(&e.key).family, Family::Plc), "{}", e.key);
+        assert!(matches!(s(&e.key).family, SymbolFamily::Plc), "{}", e.key);
     }
 }
 
@@ -198,7 +200,8 @@ fn changeover_rule() {
 fn anchors() {
     for st in STARTERS {
         let v = symbols::anchors::anchors(st);
-        if st.key.word() == "continuation" {
+        // The continuations and the cable marks carry no text.
+        if st.key.word().starts_with("continuation") || matches!(st.key.word(), "twist" | "screen") {
             assert!(v.is_empty(), "{}", st.key);
             continue;
         }
@@ -217,8 +220,8 @@ fn anchors() {
         let fam = st.family;
         let key = st.key.word();
         let breaker = matches!(key, "rcbo2" | "rcd2" | "rcd4");
-        let card = matches!(fam, Family::Plc);
-        let connector = matches!(fam, Family::Connectors);
+        let card = matches!(fam, SymbolFamily::Plc);
+        let connector = matches!(fam, SymbolFamily::Connectors);
         if card {
             assert!(close(tag.at.x, lo.x) && close(tag.at.y, hi.y + 2.0), "{key} tag {:?}", tag.at);
             assert!(matches!((tag.h, tag.v), (HAlign::Left, VAlign::Bottom)), "{key}");

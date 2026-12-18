@@ -368,7 +368,7 @@ pub(crate) fn cable_is_rated(doc: &Document, ctx: &Context, k: CableId) -> bool 
     if !x.rating.is_empty() || x.load.is_some() || x.protected_by().is_some() || cable::of(doc, k).is_some() {
         return true;
     }
-    ctx.table.is_some() && x.type_text().and_then(crate::cables::cores::notation_size).is_some()
+    ctx.table.is_some() && x.notation_size().is_some()
 }
 
 /// The panel temperature of a wire: the hottest of its ends' locations, else
@@ -432,7 +432,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
                 .as_ref()
                 .and_then(|id| ecad_model::registry::styles::field_of(doc, &crate::styles::cable::CATALOGUE, id, "size", None))
                 .and_then(|r| crate::devices::ratings::parse::cross_section(&r.text()));
-            let size = from_type.or_else(|| circuit.and_then(|c| c.type_text()).and_then(crate::cables::cores::notation_size));
+            let size = from_type.or_else(|| circuit.and_then(|c| c.notation_size()));
             (sh, size, ty.is_none())
         }
     };
@@ -451,14 +451,14 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
             let (t, from, at) = panel_temperature_at(doc, ctx, c);
             locations = at;
             let place = match &from {
-                FactorSource::Location(l) => l.clone(),
-                _ => "The panel".to_string(),
+                FactorSource::Location(l) => Fill::Text(l.clone()),
+                _ => Fill::Word("The panel"),
             };
             (t, from, place)
         }
         RatedSubject::Cable(_) => match inp.ambient.map(|c| c.0) {
-            Some(t) => (t, FactorSource::SetHere, s.words(doc)),
-            None => (project_number(doc, &defaults::rating::AMBIENT), default_source(doc, &defaults::rating::AMBIENT), s.words(doc)),
+            Some(t) => (t, FactorSource::SetHere, s.fill(doc)),
+            None => (project_number(doc, &defaults::rating::AMBIENT), default_source(doc, &defaults::rating::AMBIENT), s.fill(doc)),
         },
     };
     let temp_name = if is_cable { "ambient" } else { "panel" };
@@ -498,7 +498,9 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
             }
             Some((ecad_model::objects::wire::Bundling::Circuits(n), from)) => {
                 let Some(d) = data else {
-                    issues.push(Issue::NoTable(format!("{n} circuits need a rating table's grouping factor; no rating table chosen")));
+                    issues.push(Issue::NoTable(
+                        Sentence::new("{who}: {n} circuits need a rating table's grouping factor; no rating table chosen").with("n", u32::from(*n)),
+                    ));
                     return None;
                 };
                 match d.grouping(method, u32::from(*n)) {
@@ -510,7 +512,9 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
                         Some(k)
                     }
                     None => {
-                        issues.push(Issue::NoTable(format!("no grouping factor for {n} circuits, {method}")));
+                        issues.push(Issue::NoTable(
+                            Sentence::new("{who}: no grouping factor for {n} circuits, {method}").with("n", u32::from(*n)).with("method", method),
+                        ));
                         None
                     }
                 }
@@ -527,28 +531,13 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
         Basis::Manual => match inp.manual.map(|a| a.0) {
             Some(x) => Some(x),
             None => {
-                issues.push(Issue::NoData("no Manual value set".into()));
+                issues.push(Issue::NoData);
                 None
             }
         },
         Basis::Datasheet => match sh.rated {
             None => {
-                let why = match s {
-                    RatedSubject::Wire(c) => match ctx.draws.category(doc, c).0 {
-                        Some(id) => {
-                            format!("category {} has no rated current", ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, &id))
-                        }
-                        None => "no wire category".into(),
-                    },
-                    RatedSubject::Cable(k) => match cable::of(doc, k) {
-                        Some(id) => format!(
-                            "cable type {} has no rated current",
-                            ecad_model::registry::styles::name(doc, &crate::styles::cable::CATALOGUE, &id)
-                        ),
-                        None => "no cable type".into(),
-                    },
-                };
-                issues.push(Issue::NoData(why));
+                issues.push(Issue::NoData);
                 None
             }
             Some(r) => {
@@ -584,27 +573,32 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
             }
             Some(t) => {
                 table_used = Some((t.name.clone(), t.source.clone()));
-                let named = format!("Rating table '{}'", t.name);
                 match (size, Insulation::of_max(sh.max)) {
                     (None, _) => {
-                        issues.push(Issue::NoTable(format!("{named}: no size to look up")));
+                        issues.push(Issue::NoTable(
+                            Sentence::new("{who}: Rating table '{table}': no size to look up").with("table", t.name.to_string()),
+                        ));
                         None
                     }
-                    (Some(sz), None) => {
-                        issues.push(Issue::NoTable(format!(
-                            "No rating table column for a {} \u{b0}C conductor",
-                            crate::devices::ratings::dataset::fmt_num(sh.max)
-                        )));
-                        let _ = sz;
+                    (Some(_), None) => {
+                        issues.push(Issue::NoTable(
+                            Sentence::new("{who}: No rating table column for a {max} \u{b0}C conductor")
+                                .with("max", crate::devices::ratings::dataset::fmt_num(sh.max)),
+                        ));
                         None
                     }
                     (Some(sz), Some(ins)) => match t.data.capacity(method, ins, loaded, sz) {
                         None => {
-                            issues.push(Issue::NoTable(format!(
-                                "{named} has no capacity for {} mm\u{b2}, {method}, {}, {loaded} loaded",
-                                crate::devices::ratings::dataset::fmt_num(sz),
-                                ins.word()
-                            )));
+                            issues.push(Issue::NoTable(
+                                Sentence::new(
+                                    "{who}: Rating table '{table}' has no capacity for {size} mm\u{b2}, {method}, {insulation}, {loaded} loaded",
+                                )
+                                .with("table", t.name.to_string())
+                                .with("size", crate::devices::ratings::dataset::fmt_num(sz))
+                                .with("method", method)
+                                .with("insulation", ins.word())
+                                .with("loaded", u32::from(loaded)),
+                            ));
                             None
                         }
                         Some(cap) => {
@@ -613,11 +607,12 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
                                 match t.data.ambient(ins, theta) {
                                     Some((f, _)) => Some((round2(f), false)),
                                     None => {
-                                        issues.push(Issue::NoTable(format!(
-                                            "{named} has no ambient factor at {} \u{b0}C, {}",
-                                            crate::devices::ratings::dataset::fmt_num(theta),
-                                            ins.word()
-                                        )));
+                                        issues.push(Issue::NoTable(
+                                            Sentence::new("{who}: Rating table '{table}' has no ambient factor at {theta} \u{b0}C, {insulation}")
+                                                .with("table", t.name.to_string())
+                                                .with("theta", crate::devices::ratings::dataset::fmt_num(theta))
+                                                .with("insulation", ins.word()),
+                                        ));
                                         None
                                     }
                                 }
@@ -703,7 +698,7 @@ pub(super) fn volt_drop_of(
     doc: &Document, ctx: &Context, circuit: Option<&dyn Circuit>, inp: &CircuitInputs, cores: &super::supply::Cores, sh: &Sheet, size: Option<f64>,
     system: &str, load: Option<&Load>, device: Option<&Device>, issues: &mut Vec<Issue>,
 ) -> Option<VoltDrop> {
-    let metres = circuit.and_then(|c| c.length()).and_then(crate::devices::ratings::parse::length_m)?;
+    let metres = circuit.and_then(|c| c.length())?;
     let (amps, why) = match (load, device.and_then(|d| d.amps.map(|a| (a, d.tag.clone())))) {
         (Some(l), _) => (l.amps, if l.from == LoadFrom::Typed { "typed".to_string() } else { "from Power".to_string() }),
         (None, Some((a, tag))) => (a, format!("{tag} rating")),
@@ -715,24 +710,23 @@ pub(super) fn volt_drop_of(
     let size = size?;
     let t = ctx.table.as_ref()?;
     if size > 16.0 {
-        issues.push(Issue::NoTable("volt drop needs reactance above 16 mm\u{b2}; not computed".into()));
+        issues.push(Issue::NoTable(Sentence::new("{who}: volt drop needs reactance above 16 mm\u{b2}; not computed")));
         return None;
     }
     let Some(r20) = t.data.resistance(sh.class, size) else {
-        issues.push(Issue::NoTable(format!(
-            "Rating table '{}' has no resistance for {} mm\u{b2}, class {}",
-            t.name,
-            crate::devices::ratings::dataset::fmt_num(size),
-            sh.class
-        )));
+        issues.push(Issue::NoTable(
+            Sentence::new("{who}: Rating table '{table}' has no resistance for {size} mm\u{b2}, class {class}")
+                .with("table", t.name.to_string())
+                .with("size", crate::devices::ratings::dataset::fmt_num(size))
+                .with("class", sh.class.to_string()),
+        ));
         return None;
     };
     let (volts, supply_from) = match (inp.voltage.map(|v| v.0), cores.given_here(inp)) {
         (Some(v), _) => (v, SupplyFrom::SetHere),
         (None, Some((Some(v), _, names))) => (*v, SupplyFrom::Potentials(names.clone())),
         (None, Some((None, _, names))) => {
-            let of = cores.supply.map(|s| format!(" of {s}")).unwrap_or_default();
-            issues.push(Issue::SupplyNoVoltage(format!("{names}{of}")));
+            issues.push(Issue::SupplyNoVoltage(names.clone(), cores.supply.map(|s| s.to_string())));
             return None;
         }
         (None, None) => (project_number(doc, &defaults::rating::VOLTAGE), SupplyFrom::Default(default_from(doc, &defaults::rating::VOLTAGE))),

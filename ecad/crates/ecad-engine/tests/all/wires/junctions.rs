@@ -132,6 +132,8 @@ fn a_tee_draws_a_dot_that_follows_its_line() {
 #[test]
 fn a_tee_end_is_joined_not_open() {
     let (mut h, _, _, w) = small_project(0x72_db);
+    h.number_as_drawn();
+    h.run("renumberwires", json!({})).unwrap();
     let page = h.first_page();
     let (a, b) = h.route_ends(page, w);
     let mid = Pt::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
@@ -180,7 +182,7 @@ fn ink_beside_the_tee(h: &mut H, page: PageId) -> usize {
 /// Print Book draws its rings with the page.
 #[test]
 fn a_tee_dot_shows_in_the_raster_and_the_print() {
-    let mut h = H::new(0x72_dc);
+    let mut h = H::numbered(0x72_dc);
     let page = h.first_page();
     h.run("wire", json!({"points": pts(&[(0.0, 0.0), (60.0, 0.0)])})).unwrap();
     let circles = |h: &mut H| {

@@ -227,7 +227,7 @@ impl Request for PlaceFootprintCmd {
 /// The page device `d` goes on when none is given: its location's enclosure's.
 fn page_for(doc: &Document, d: DeviceId) -> Result<PageId, CmdError> {
     let none = || CmdError::refused(format!("Give `page`: {} is not at a location with a panel layout page.", tag(doc, d)));
-    let loc = doc.devices().get(&d).and_then(|x| x.location.id()).ok_or_else(none)?;
+    let loc = crate::locations::location_id(doc, d).ok_or_else(none)?;
     crate::panel::enclosure_at(doc, loc).and_then(|e| page_of(doc, e)).ok_or_else(none)
 }
 
@@ -249,6 +249,8 @@ impl Generic for PlaceFootprintCmd {
             None => page_for(doc, d)?,
         };
         let (e, enc) = enclosure_of_page(doc, page)?;
+        // A detail page shows the overview's footprints: a device placed on it goes on the overview.
+        let page = page_of(doc, e).unwrap_or(page);
         let face = p.face.unwrap_or_default();
         super::has_face(doc, e, face)?;
         let mut at = FacePt::new(p.at[0], p.at[1]);
@@ -272,6 +274,7 @@ impl Generic for PlaceFootprintCmd {
         let rep_id: RepresentationId = cx.ids.fresh();
         let rep = Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Device(d),
             page,
             form: Form::Footprint(place),
@@ -311,14 +314,14 @@ fn subject(doc: &Document, device: Option<&str>, item: Option<PanelItemId>) -> R
 }
 
 /// The op that gives footprint `f` the placement `place`.
-fn place_op(doc: &Document, f: &Footprint, place: PanelPlacement) -> Option<Op> {
+pub(super) fn place_op(doc: &Document, f: &Footprint, place: PanelPlacement) -> Option<Op> {
     let before = doc.representations().get(&f.rep)?.clone();
     let after = Representation { form: Form::Footprint(place), ..before.clone() };
     (after != before).then_some(Op::ModifyRepresentation { id: f.rep, before, after })
 }
 
 /// The footprints on rail `rail`.
-fn on_rail(doc: &Document, rail: PanelItemId) -> Vec<Footprint> {
+pub(super) fn on_rail(doc: &Document, rail: PanelItemId) -> Vec<Footprint> {
     doc.representations()
         .iter()
         .filter_map(|(rep, r)| match (&r.form, r.subject) {
@@ -380,6 +383,9 @@ fn move_item(doc: &Document, id: PanelItemId, before: PanelItem, by: [f64; 2], f
         PanelItemKind::CutOut { at, .. } => *at = shifted(*at, by),
         PanelItemKind::Dimension { .. } => {
             return Err(CmdError::refused("A dimension follows what it measures; change its offset with `dimension`."));
+        }
+        PanelItemKind::Busbar { .. } => {
+            return Err(CmdError::refused("A busbar follows its devices; move them, or change its ends with `panelbusbar`."));
         }
     }
     let mut ops = Vec::new();

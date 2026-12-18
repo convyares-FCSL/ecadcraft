@@ -219,6 +219,7 @@ pub(crate) fn points_at(t: &mut App, at: &[(f64, f64)]) -> Vec<ecad_model::Conne
             id: rep,
             rep: Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Device(device),
                 page,
                 form: Form::Drawn,
@@ -283,6 +284,7 @@ pub(crate) fn reference_end(t: &mut App, cable: ecad_model::CableId, page: ecad_
             id: rep,
             rep: Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Cable(cable),
                 page,
                 form: Form::Drawn,
@@ -299,7 +301,8 @@ pub(crate) fn reference_end(t: &mut App, cable: ecad_model::CableId, page: ecad_
 /// page, and a click meant for the page must land on it.
 pub(crate) fn off_cards(h: &Harness<'static, App>, p: Pos2) -> Pos2 {
     let Some(s) = h.state().shell.slots else { return p };
-    let covers: Vec<egui::Rect> = s.card_heads.iter().copied().chain(s.panel).chain([s.right]).filter(|r| r.width() > 0.0).collect();
+    let covers: Vec<egui::Rect> =
+        s.card_heads.iter().copied().chain(s.bodies.iter().flatten().copied()).chain([s.right]).filter(|r| r.width() > 0.0).collect();
     let mut p = p;
     while let Some(r) = covers.iter().find(|r| r.contains(p)) {
         p.x = r.right() + 20.0;
@@ -320,9 +323,13 @@ pub(crate) trait ById<'t, 'n, N: egui_kittest::kittest::NodeT<'t> + 't>: egui_ki
     fn query_by_id(&'n self, id: &str) -> Option<N> {
         self.query(by_id(id))
     }
-    /// The control with stable id `id`; panics when none is shown.
+    /// The control with stable id `id`; panics, naming it and the caller's line, when none is shown.
+    #[track_caller]
     fn get_by_id(&'n self, id: &str) -> N {
-        self.get(by_id(id))
+        match self.query(by_id(id)) {
+            Some(n) => n,
+            None => panic!("no control with stable id {id:?}"),
+        }
     }
     /// Every control with stable id `id`.
     fn query_all_by_id(&'n self, id: &str) -> impl Iterator<Item = N> + 't {

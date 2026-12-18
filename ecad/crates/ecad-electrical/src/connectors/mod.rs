@@ -31,8 +31,7 @@ use ecad_model::Word;
 use ecad_model::objects::devices::{Connector, ConnectorCheck, DeviceType, HalfPart};
 
 use crate::CmdError;
-use crate::checks::{Check, Fix, Kind as CheckKind, Object};
-use crate::defaults::{self};
+use crate::checks::{Check, Fill, Fix, Kind as CheckKind, Object, Sentence};
 use crate::locations::{BoxCache, Located};
 use crate::symbols::{self, Kind, PLUG_KEY, Side, Starter, StarterKey};
 use crate::terminal_strips::{self, connection_point_words};
@@ -152,7 +151,7 @@ impl FamilyRules for ConnectorFamily {
 /// The family of a connector starter (`None` for a pin, which has none, and for other symbols).
 pub fn family_of(s: &Starter) -> Option<ConnectorFamily> {
     let k = s.key;
-    if PIN_KEYS.contains(&k) || s.family != symbols::Family::Connectors {
+    if PIN_KEYS.contains(&k) || s.family != ecad_model::SymbolFamily::Connectors {
         return None;
     }
     use StarterKey as K;
@@ -656,6 +655,7 @@ pub fn symbol_ops(
         id: rep,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Device(c),
             page,
             form: Form::Symbol,
@@ -668,7 +668,7 @@ pub fn symbol_ops(
 }
 
 /// Plan a new connector made by `starter` (its definition `def`): `CreateDevice` with its tag
-/// (`tag`, else the next automatic one), the registry description and `pins`.
+/// (`tag`, else the next automatic one), no description (lists show the symbol's name) and `pins`.
 ///
 /// # Errors
 /// No tag number left.
@@ -679,7 +679,6 @@ pub fn create_ops(
     let doc = ledger.document();
     let tag = high.given(ledger, tag, &crate::devices::prefix_for(doc, starter))?;
     let c: DeviceId = ids.fresh();
-    let description = ecad_model::registry::resolve(doc, &defaults::connectors::DESCRIPTION, Scope::project()).text();
     let mut device_type = starter.device_type();
     if let DeviceType::Connector(x) = &mut device_type {
         x.pins = pins.and_then(|n| u8::try_from(n).ok()).and_then(ecad_model::objects::devices::PinCount::new);
@@ -687,10 +686,7 @@ pub fn create_ops(
     }
     ops.push(Op::CreateDevice {
         id: c,
-        device: crate::devices::with_given(
-            Device { description: crate::devices::description_of(&description), definition: Some(def), device_type, ..Device::default() },
-            &tag,
-        )?,
+        device: crate::devices::with_given(Device { definition: Some(def), device_type, ..Device::default() }, &tag)?,
     });
     Ok((c, tag.shown()))
 }
@@ -747,13 +743,28 @@ pub fn check_named_pin(doc: &Document, c: DeviceId, side: Side, name: &str, take
 }
 
 /// Plan landing a connector pin symbol, placed at `on.at`, on its route: a pin pair splits the route, the part towards
-/// `.s` ending on `.s` and the other on `.p`. A one-side pin takes the part towards its point; the other part ends
-/// free. The commit's rewrite makes the wires.
+/// `.s` ending on `.s` and the other on `.p`. A one-side pin (one half drawn) takes both parts on its
+/// one point, so the circuit runs on through it. The commit's rewrite makes the wires.
 ///
 /// # Errors
 /// [`crate::connectors::plan_land`]'s refusals.
 pub fn land_pin(
     doc: &Document, ids: &mut IdAllocator, on: crate::wires::placing::OnRoute, shown: &[Shown], placement: Placement,
+) -> Result<crate::connectors::Land, CmdError> {
+    let mut edits = crate::wires::routes::RouteEdits::new(doc);
+    let mut land = land_pin_in(doc, ids, on, shown, placement, &mut edits)?;
+    land.ops.extend(edits.ops());
+    Ok(land)
+}
+
+/// [`land_pin`] with its changes to existing routes added to `edits`, shared by the pins of one transaction (a wire
+/// teed onto two leads that both take a pin changes once); the caller adds `edits.ops()` after the pins' ops.
+///
+/// # Errors
+/// As [`land_pin`].
+pub(crate) fn land_pin_in(
+    doc: &Document, ids: &mut IdAllocator, on: crate::wires::placing::OnRoute, shown: &[Shown], placement: Placement,
+    edits: &mut crate::wires::routes::RouteEdits<'_>,
 ) -> Result<crate::connectors::Land, CmdError> {
     let first = shown.first().ok_or(CmdError::refused("The symbol has no connection point."))?;
     let before = doc.routes().get(&on.route).and_then(|r| r.points.get(on.segment).copied());
@@ -765,18 +776,14 @@ pub fn land_pin(
                 if keep_s { (s.connection_point, ps, p.connection_point, pp) } else { (p.connection_point, pp, s.connection_point, ps) };
             ((RouteEnd::Point(keep_t), keep_p), (RouteEnd::Point(rest_t), rest_p))
         }
+        // One half drawn (a socket or a plug pin alone): a half is drawing, never a break, so the wire runs on through
+        // its one point and both parts land on it.
         _ => {
-            let pt = placement.apply(first.local);
-            let away = Pt::new(2.0 * placement.origin.x - pt.x, 2.0 * placement.origin.y - pt.y);
-            let keep_attached = before.is_none_or(|b| b.dist(pt) <= b.dist(away));
-            if keep_attached {
-                ((RouteEnd::Point(first.connection_point), pt), (RouteEnd::Free, on.at))
-            } else {
-                ((RouteEnd::Free, on.at), (RouteEnd::Point(first.connection_point), pt))
-            }
+            let end = (RouteEnd::Point(first.connection_point), placement.apply(first.local));
+            (end, end)
         }
     };
-    crate::connectors::plan_land_ends(doc, ids, on, a, b)
+    crate::connectors::plan_land_ends_in(doc, ids, on, a, b, edits)
 }
 
 // ---------------------------------------------------------------- properties
@@ -999,7 +1006,7 @@ pub fn checks(doc: &Document, c: DeviceId) -> Vec<Check> {
                     page,
                     at,
                     object: Object::ConnectionPoint(second),
-                    which: format!("{}:{name} is drawn twice", half_tag(doc, c, side)),
+                    said: Sentence::new("{pin} is drawn twice").with("pin", format!("{}:{name}", half_tag(doc, c, side))),
                     fix: Some(Fix::ConnectorNextPin(second)),
                 });
             }
@@ -1012,13 +1019,18 @@ pub fn checks(doc: &Document, c: DeviceId) -> Vec<Check> {
         let (fs, fp) = (family_of(s), family_of(p));
         let (page, at) = rep_at(doc, Some(*rp));
         if fs != fp && !ignores(doc, c, CheckKind::ConnectorFamily) {
-            let words = |f: Option<ConnectorFamily>, side: Side| format!("{} {}", f.map_or("Plain", ConnectorFamily::name), side.word());
+            let family = |f: Option<ConnectorFamily>| f.map_or(Fill::Word("Plain"), |f| Fill::Text(f.name().to_string()));
             out.push(Check {
                 kind: CheckKind::ConnectorFamily,
                 page,
                 at,
                 object: Object::Device(c),
-                which: format!("{tag}'s halves differ: {}, {}", words(fs, Side::Socket), words(fp, Side::Plug)),
+                said: Sentence::new("{tag}'s halves differ: {socket_family} {socket}, {plug_family} {plug}")
+                    .with("tag", tag.clone())
+                    .with("socket_family", family(fs))
+                    .with("socket", Fill::Word(Side::Socket.word()))
+                    .with("plug_family", family(fp))
+                    .with("plug", Fill::Word(Side::Plug.word())),
                 fix: Some(Fix::IgnoreConnector(c, CheckKind::ConnectorFamily)),
             });
         }
@@ -1031,7 +1043,11 @@ pub fn checks(doc: &Document, c: DeviceId) -> Vec<Check> {
                 page,
                 at,
                 object: Object::Device(c),
-                which: format!("{} has {ns} pins, {} has {np}", half_tag(doc, c, Side::Socket), half_tag(doc, c, Side::Plug)),
+                said: Sentence::new("{socket} has {ns} pins, {plug} has {np}")
+                    .with("socket", half_tag(doc, c, Side::Socket))
+                    .with("plug", half_tag(doc, c, Side::Plug))
+                    .with("ns", ns)
+                    .with("np", np),
                 fix: Some(Fix::IgnoreConnector(c, CheckKind::ConnectorSize)),
             });
         }
@@ -1059,17 +1075,19 @@ pub fn checks(doc: &Document, c: DeviceId) -> Vec<Check> {
             let n = lone.len();
             let names: Vec<String> = lone.iter().take(8).map(|(w, _)| w.clone()).collect();
             let more = if n > 8 { ", …" } else { "" };
+            let pins = format!("{}{more}", names.join(", "));
             out.push(Check {
                 kind: CheckKind::ConnectorLonePin,
                 page,
                 at,
                 object: Object::Device(c),
-                which: format!(
-                    "{tag}: {n} pin{} {} no mate ({}{more})",
-                    if n == 1 { "" } else { "s" },
-                    if n == 1 { "has" } else { "have" },
-                    names.join(", ")
-                ),
+                said: if n == 1 {
+                    Sentence::new("{tag}: 1 pin has no mate ({pins})")
+                } else {
+                    Sentence::new("{tag}: {n} pins have no mate ({pins})").with("n", n)
+                }
+                .with("tag", tag.clone())
+                .with("pins", pins),
                 fix: lacking.map(|side| Fix::PlaceMates(c, side)),
             });
         }
@@ -1085,7 +1103,7 @@ pub fn checks(doc: &Document, c: DeviceId) -> Vec<Check> {
                 page,
                 at,
                 object: Object::Device(c),
-                which: format!("{tag} has pin {v} beyond its {n} pins"),
+                said: Sentence::new("{tag} has pin {v} beyond its {n} pins").with("tag", tag.clone()).with("v", v).with("n", n),
                 fix: u32::try_from(v).ok().map(|v| Fix::SetPins(c, v)),
             });
         }
@@ -1300,6 +1318,17 @@ pub fn plan_land(doc: &Document, ids: &mut IdAllocator, on: OnRoute, t: Connecti
     plan_land_ends(doc, ids, on, (RouteEnd::Point(t), on.at), (RouteEnd::Point(t), on.at))
 }
 
+/// [`plan_land`] with its changes to existing routes added to `edits`
+/// ([`crate::wires::placing::plan_split_in`]), for several terminals landed in one transaction.
+///
+/// # Errors
+/// As [`plan_land`].
+pub(crate) fn plan_land_in(
+    doc: &Document, ids: &mut IdAllocator, on: OnRoute, t: ConnectionPointId, edits: &mut crate::wires::routes::RouteEdits<'_>,
+) -> Result<Land, CmdError> {
+    plan_land_ends_in(doc, ids, on, (RouteEnd::Point(t), on.at), (RouteEnd::Point(t), on.at), edits)
+}
+
 /// Plan splitting `on.route` at `on.at` where a symbol lands: the first part ends on `first` (an
 /// end and the point drawn to), the second starts on `second`.
 ///
@@ -1307,6 +1336,21 @@ pub fn plan_land(doc: &Document, ids: &mut IdAllocator, on: OnRoute, t: Connecti
 /// The point at a route end, or a strip terminal already there; each says what to do instead.
 pub(crate) fn plan_land_ends(
     doc: &Document, ids: &mut IdAllocator, on: OnRoute, first: (RouteEnd, Pt), second: (RouteEnd, Pt),
+) -> Result<Land, CmdError> {
+    let mut edits = crate::wires::routes::RouteEdits::new(doc);
+    let mut land = plan_land_ends_in(doc, ids, on, first, second, &mut edits)?;
+    land.ops.extend(edits.ops());
+    Ok(land)
+}
+
+/// [`plan_land_ends`] with its changes to existing routes added to `edits`
+/// ([`crate::wires::placing::plan_split_in`]), for several pins landed in one transaction.
+///
+/// # Errors
+/// As [`plan_land_ends`].
+pub(crate) fn plan_land_ends_in(
+    doc: &Document, ids: &mut IdAllocator, on: OnRoute, first: (RouteEnd, Pt), second: (RouteEnd, Pt),
+    edits: &mut crate::wires::routes::RouteEdits<'_>,
 ) -> Result<Land, CmdError> {
     let route = doc.routes().get(&on.route).ok_or(CmdError::NotFound(Noun::Wire))?;
     if let Some(x) = strip_connection_point_at(doc, route.page, on.at) {
@@ -1325,7 +1369,7 @@ pub(crate) fn plan_land_ends(
             }
         }
     }
-    let split = crate::wires::placing::plan_split(doc, ids, &on, first, second)?;
+    let split = crate::wires::placing::plan_split_in(doc, ids, &on, first, second, edits)?;
     Ok(Land { ops: split.ops, route: split.route, new: split.new })
 }
 

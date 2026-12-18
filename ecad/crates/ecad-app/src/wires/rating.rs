@@ -248,7 +248,7 @@ pub(crate) fn show(ui: &mut egui::Ui, p: &Panel) -> Vec<RatingWrite> {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         label_w(ui, tr!("wires.rating.basis"), BASIS_LABEL_W);
-        prim::Segmented::new(&mut basis, &BASIS_WORDS)
+        prim::Segmented::new(&mut basis, &BASIS_WORDS.map(crate::text::label))
             .read_only(!p.writable)
             .name("ecad.project.detail.rating.basis")
             .hover_text(if p.writable { "" } else { tr!("wires.rating.this_project_is_read_only_here") })
@@ -263,7 +263,7 @@ pub(crate) fn show(ui: &mut egui::Ui, p: &Panel) -> Vec<RatingWrite> {
     // Method (cables).
     if cable && r.basis == Basis::Table {
         let current = r.table_value.map(|t| t.2).unwrap_or("E");
-        let words: Vec<String> = p.methods.iter().map(|m| format!("{m} \u{b7} {}", dataset::method_words(m))).collect();
+        let words: Vec<String> = p.methods.iter().map(|m| format!("{m} \u{b7} {}", crate::text::label(dataset::method_words(m)))).collect();
         let options: Vec<&str> = words.iter().map(String::as_str).collect();
         let mut chosen = p.methods.iter().position(|m| *m == current).unwrap_or(usize::MAX);
         ecad_widgets::control::row(ui, tr!("wires.rating.method"), |ui| {
@@ -599,17 +599,26 @@ fn value_row(ui: &mut egui::Ui, x: &Row, id: RatedSubject, writable: bool) -> Op
     let s = ecad_widgets::SHELL;
     let h = ecad_widgets::tokens::size::CONTROL;
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), egui::Sense::hover());
-    let small = ecad_widgets::fonts::font(ui.ctx(), ui_type::SMALL);
     let body = ecad_widgets::fonts::font(ui.ctx(), if x.strong { ui_type::BODY_EMPHASIS } else { ui_type::BODY });
     let p = ui.painter();
-    let label_font = if x.strong { ecad_widgets::fonts::font(ui.ctx(), ui_type::BODY_EMPHASIS) } else { small.clone() };
-    p.text(
-        pos2(rect.left(), rect.center().y),
-        egui::Align2::LEFT_CENTER,
-        x.label,
-        label_font,
-        ecad_widgets::color(if x.strong { s.text } else { s.text_2 }),
-    );
+    let label_ink = ecad_widgets::color(if x.strong { s.text } else { s.text_2 });
+    let label_style = if x.strong { ui_type::BODY_EMPHASIS } else { ui_type::SMALL };
+    // A longer word in another language wraps onto a second line, and a single word wider than the column is set smaller
+    // (never past the value that follows it).
+    let room = LABEL_W - space::S;
+    let one = |style: ui_type::TypeStyle| p.layout_no_wrap(x.label.to_string(), ecad_widgets::fonts::font(ui.ctx(), style), label_ink).size().x;
+    let widest = x
+        .label
+        .split_whitespace()
+        .map(|w| p.layout_no_wrap(w.to_string(), ecad_widgets::fonts::font(ui.ctx(), label_style), label_ink).size().x)
+        .fold(0.0, f32::max);
+    let style = if widest > room { ui_type::TypeStyle { size: (label_style.size * room / widest).max(8.0), ..label_style } } else { label_style };
+    let g = if one(style) <= room {
+        p.layout_no_wrap(x.label.to_string(), ecad_widgets::fonts::font(ui.ctx(), style), label_ink)
+    } else {
+        p.layout(x.label.to_string(), ecad_widgets::fonts::font(ui.ctx(), style), label_ink, room)
+    };
+    p.galley(pos2(rect.left(), rect.center().y - g.size().y / 2.0), g, label_ink);
     p.text(pos2(rect.left() + LABEL_W, rect.center().y), egui::Align2::LEFT_CENTER, &x.value, body, ecad_widgets::color(s.text));
     let note_x = rect.left() + LABEL_W + VALUE_W;
     let name = format!("{SECTION}.{}", x.label.to_ascii_lowercase().replace(' ', "_"));

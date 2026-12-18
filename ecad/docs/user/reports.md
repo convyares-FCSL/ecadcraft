@@ -33,7 +33,29 @@ same gaps (for example **Devices without a part number**); see [checks.md](check
 
 ## The BOM
 
-- Devices are listed with their quantity, tags, description, maker and part number.
+Every part has one shape: who makes it (manufacturer and manufacturer part number), who it is bought from (supplier
+and supplier part number), what it is, how many, in what unit, and the pack size. A device has a main part and
+accessories; a loose item, a cable and a cable type each have one. Any field may be blank while the design is being
+built: a blank shows as `?` on the BOM, so the gap is visible, and whether a part is complete is a Check (see
+[Fields](../reference/fields.md)).
+
+**What the BOM lists: what is bought.** A device, connector half, terminal type, strip accessory, enclosure, rail,
+trunking run or busbar is on the BOM once its part names something to buy: a manufacturer, a part number, a supplier
+or an article number (words alone name nothing to order). A device, connector half, enclosure, rail, trunking run or
+busbar with no such part has no row; it is a Checks row instead, **No part chosen** (`no-part`, a note), whose
+**Choose part…** goes to the device with its Parts (BOM) section open, or to the enclosure or run on its panel page,
+selected. Part lines and items are always listed: they are added on purpose. In **Lines under devices**, a part-less
+device's lines are listed under its tag.
+
+- Devices are listed with their quantity, tags, description, maker and part number. The description is the part's
+  own (`partset {"description": "Stack light, 1 segment"}`), which says what is bought; with none, the device's
+  description, else its symbol's name.
+- A device's main part is set with `partset {"device": "-K01", "made_by": {"company": "Generic", "part_number":
+  "CT-9A"}, "bought_from": {"company": "…", "part_number": "…"}}` (only the fields given change; `"remove": true`
+  clears the part), or one field at a time: `setprop {"device": "-K01", "key": "maker", "value": "Generic"}` (also
+  `part_number`, `supplier`, `article_number`). A device has one main part, so a second `partset` edits the same
+  line; its answer counts the device's accessories and names `partline`, which adds another line
+  ([Part lines](#part-lines)).
 - **Group** chooses **By location** (one block per location, the default) or **By part** (the
   whole project together).
 - **Columns ▾** adds **Article number**, **Rating ▸** (one column per rating field, such as Rated
@@ -46,9 +68,10 @@ same gaps (for example **Devices without a part number**); see [checks.md](check
 ### Part lines
 
 A device or terminal strip can carry more parts than its own: an auxiliary contact block, a
-memory card, fuse inserts. Each is a **part line** with a part number, maker, description, article
-number, quantity, unit, kit and, for a fuse bank or a strip, `for` (the fuses or positions it
-serves, such as `1-2`: its quantity is per fuse). The Properties panel's **Parts** section shows
+memory card, fuse inserts. Each is an **accessory** (a part line) with a part number, maker, description, supplier,
+supplier part number, pack, quantity, unit, kit and, for a fuse bank or a strip, `for` (the fuses or positions it
+serves, such as `1-2`: its quantity is per fuse). An accessory may come from another maker than the device's main
+part. Line `n` is the device's `n`th accessory: removing one closes the gap. The Properties panel's **Parts** section shows
 them read only. Renumbering terminal blocks rewrites a part line's `for` as it rewrites jumper bars.
 
 Typed: `partline {"device":"<id>","add":{"part_number":"AB-1NO","maker":"Generic","description":"Aux block 1NO"}}`;
@@ -59,7 +82,8 @@ Typed: `partline {"device":"<id>","add":{"part_number":"AB-1NO","maker":"Generic
 Material that belongs to no device (trunking and DIN rail in metres, crimps, cable ties) is an
 **item**: one part, a quantity, a unit (pieces or metres) and a location (its own, else the
 project's). It is on no page. In Devices ▸ Parts list, **Item** opens a line over the list: type what the
-item is and press Enter (or **Add**) to add it, one step; Esc or **Cancel** closes the line. Its quantity,
+item is and press Enter (or **Add**) to add it, one step (left blank, it is added without a description and Checks
+lists it with the required-blank row for an item's description until one is typed); Esc or **Cancel** closes the line. Its quantity,
 unit and location are set typed (`bomitem {"item":…, "set":{…}}`). A row's right-click **Delete item** removes
 it. Clicking an item row says
 `Items are on no page.`
@@ -69,9 +93,12 @@ Typed: `bomitem {…}`; `bomitem {"item":"<id>","delete":true}` removes one.
 ### What a panel layout draws
 
 An enclosure and the rails and trunking runs drawn on its panel layout page are on the BOM by
-themselves, as items at the enclosure's location: the enclosure by its part (`Enclosure 600 × 800 × 250`,
+themselves once their part names something to buy (with none, Checks lists them as **No part chosen**), as items at
+the enclosure's location: the enclosure by its part (`Enclosure 600 × 800 × 250`,
 one piece), and each rail or trunking run by its part in metres of its cut length (`DIN rail TS35 × 7.5`,
-`Trunking 60 × 80 slotted`). Runs of one part add up, to the millimetre; runs with no part number add up
+`Trunking 60 × 80 slotted`); a busbar is in metres of the devices it spans, tagged with them and named by its
+part's description (see [panel-layout.md](panel-layout.md)). Their part is a part line like an item's: the part number and maker are the
+manufacturer's, the article number the supplier's order code, each cleared on its own. Runs of one part add up, to the millimetre; runs with no part number (a supplier or article number only) add up
 by what they are. Cut-outs and dimensions are not on the BOM. Keep items for what is not drawn: an item
 with the part number of a drawn run or enclosure is counted twice, and Checks lists it as
 `loose-and-drawn`. In `bom {}` such a row's `entries` name the `enclosure` or the `panel_item`.
@@ -83,6 +110,18 @@ An article number can be set on a device, a part line or an item.
 at once. Terminal strip parts (terminal types, accessories, jumper bars) take article numbers the
 same way, read from the level their part number comes from.
 
+### Suppliers and packs
+
+A device, a part line or an item can name its **supplier** (who it is ordered from; the article number is the
+supplier's part number), and a part line or an item can come in **packs**: `pack` is the pieces per pack, and its
+quantity then counts packs (`2`, `pack of 10`). A pack is whole pieces, 1 to 10000, and never of metres. With
+**Article number** among the BOM's columns, a **Supplier** column shows beside it (and in the CSV); the CSV's Unit
+reads `pcs`, `m` or `pack of 10`.
+
+Typed: `setprop {"device":"<id>","key":"supplier","value":"Example Supplies"}`,
+`partline {"device":"<id>","add":{"part_number":"MS-10","qty":2,"supplier":"Example Supplies","pack":10}}`,
+`bomitem {"description":"Cable ties","qty":2,"supplier":"Example Supplies","pack":100}`.
+
 ### Wire by the metre
 
 A wire type with a part number adds one BOM row in metres per part number, colour and size: the
@@ -93,7 +132,7 @@ number of wires times the type's allowance, rounded up to 0.5 m, marked "estimat
 
 - **Wires** lists each wire with both ends (`-Q02:2`), their locations, size, colour, potential,
   wire type and cable. Size and colour are the resolved ones (the wire's own, else its type's).
-- **Cables** lists each cable with its type and ends. **Include not-drawn cables** adds cables
+- **Cables** lists each cable with its cable type, description, manufacturer and part number (its own, else its cable type's) and ends; a cable not drawn shows the ends it was planned with. **Include not-drawn cables** adds cables
   built in Project ▸ Cables that are not in the drawing yet.
 - **Terminals** shows the terminal plan, per strip or all; see
   [terminal-strips.md](terminal-strips.md).
@@ -116,7 +155,7 @@ the window.
 
 A report can be a page of the book, drawn by ECAD and kept up to date: in the Book panel, **New
 page ▾** lists the page kinds. Report pages are **BOM by location**, **Terminal plan**, **Cable
-schedule**, **PLC racks** and **I/O list**; front pages are **Cover**, **Contents** and **Revision
+schedule**, **Cable types**, **Fuses**, **PLC racks** and **I/O list**; front pages are **Cover**, **Contents** and **Revision
 history** (see [pages.md](pages.md)).
 
 - Nothing can be drawn on a report page: `Page 5 is generated (BOM by location). Draw on another
@@ -138,6 +177,71 @@ history** (see [pages.md](pages.md)).
 
 Typed: `newpage {"generated":"contents"}`, `openpage {"page":"<id>","sheet":2}` (1 for the first;
 the reply adds `sheet` and `sheets`; it records nothing).
+
+### Cable types and fuses
+
+**Cable types** (`newpage {"generated": "cable-types"}`) lists each cable type the project's cables take, by its name,
+with its description, maker, part number, the used length (the sum of its cables' typed lengths, in metres) and how
+many cables have it; cables with no type share a last row, `(no type)`. A cable with no typed length
+(`cableedit {"cable": "-W01", "set": {"length": 12}}`) is never summed as 0: the used length sums the lengths that are
+known and says how many cables it leaves out (`90 + 2 without length`; `2 without length` when none has one), and
+each such cable is a Checks row of its own (**Cable with no length**).
+
+**Fuses** (`newpage {"generated": "fuses"}`) lists every fuse: a single fuse or fuse terminal (`-F01`), and each output
+of a fuse bank (`-F11:1`, `-F11:2` …), with its **Description** (what it supplies), its **Type** (what the fuse insert is: its part line's description, else the device's description), its **Rating**, part number and
+location. What a fuse supplies is typed: `setprop {"device": "-F01", "key": "serves", "value": "Panel lights"}` on a
+single fuse or fuse terminal, `setprop {"device": "-F11", "key": "serves.1", "value": "PLC supply"}` on a bank's output
+(null clears it). A bank output may have a designation of its own, `setprop {"device": "-FB01", "key": "mark.1", "value": "F01"}`, which the list shows after the bank's tag (`-FB01 F01`). A bank output's Type and part are its insert's: the part line whose `for` names it (blank when none does). Location prints its code and description (`+CP9 - Control Panel`). The device's description is never read for Description. When nothing is typed, the
+cell shows the devices the fuse feeds, worked out from the wiring and marked so: `(feeds -K01, -H01)`, and stays empty
+when the wiring reaches none.
+
+The three lists name the part as the BOM page does: **Manufacturer** and **Manufacturer Part No**. **Supplier columns on
+the fuse list** (Settings ▸ Standards ▸ BOM, `bom.lists.supplier`, off by default) adds **Supplier** and **Supplier
+Part No** to the fuse list (its device's supplier and article number). The two cable lists take them as columns (below):
+a cable's are its own `supplier` and `article_number` (`cableedit {"cable": "-W01", "set": {"supplier": "…"}}`), else
+its cable type's.
+
+### Cable list columns
+
+The cable schedule and the cable-type list each print the columns the project chooses, in its order, as words
+separated by commas (Settings ▸ Standards ▸ BOM), as the BOM page does. Description is one of them and takes the room
+the others leave; each word once.
+
+- **Cable list columns** (`bom.cables.columns`): `tag` (**Tag**), `type` (**Type**), `description`, `maker`
+  (**Manufacturer**), `part_number` (**Manufacturer Part No**), `supplier`, `article` (**Supplier Part No**), `cores`,
+  `used`, `spare`, `from` and `to` (each end as its location and the devices there), `from_location` and
+  `to_location` (**From location**, **To location**: the location's code, then ` - ` and its description when the
+  location list has one, `+CP1 - Control panel`), `length` (**Length (m)**) and `designation`. Built in: `tag, type,
+  description, maker, part_number, cores, used, spare, from, to, length, designation`. A drawing pack's set:
+  `setdefault {"key": "bom.cables.columns", "value": "tag, description, from_location, to_location, maker,
+  part_number, length"}`.
+- **Cable type list columns** (`bom.cable_types.columns`): `type` (**Cable type**), `description`, `maker`,
+  `part_number`, `supplier`, `article`, `used_length` and `cables`. Built in: `type, description, maker, part_number,
+  used_length, cables`.
+
+**Spare** is the cable's cores less the ones it uses; it stays blank when its core count is unknown (set its cores or
+a type such as `7G1.5`). A text wider than its column (a description, an end) wraps onto more lines in that column,
+never shrunk and cut; the numbers stay on one line.
+
+### BOM page form
+
+The BOM page is a list (the default) or a **ruled** table as a drawing pack prints it: Settings ▸ Standards ▸ BOM ▸
+**BOM page form**. The ruled form gives each group a heading (a location's code, then ` - ` and its description when the
+list has one) and its own ruled table with a header row. A row lists one part with every tag that uses it; a long
+list of tags wraps onto more lines in its cell. A sub-part follows its device.
+
+- **BOM page columns:** the columns and their order, as words separated by commas. Built in: `tag, description,
+  maker, part_number, supplier, article, qty, unit` (**Tag**, **Description**, **Manufacturer**, **Manufacturer Part
+  No**, **Supplier**, **Article number**, **Qty**, **Unit**: `m`, `each`, `pack of 10`); `location` and `function`
+  can be added. Each word once, and `description` among them (it takes the width the others leave). A drawing pack's
+  set without supplier and unit: `tag, description, maker, part_number, article, qty`. The headings are English words
+  the translation system takes, and a field renamed in Settings ▸ Checks heads its column by that name (so
+  Manufacturer Part No can read Reference).
+- **BOM page grouped by:** `location` (the default), `function`, `type` (the device group) or `none` (one table).
+- **BOM page tags:** `each` (every tag) or `runs` (three or more tags of one prefix in a row read `-X01…-X05`).
+
+The BOM table and its CSV keep their own columns, with Supplier beside the article number ([Suppliers and packs](#suppliers-and-packs)). Typed:
+`setdefault {"key": "bom.page.form", "value": "ruled"}` (and `bom.page.columns`, `bom.page.group`, `bom.page.tags`).
 
 ## Limits
 

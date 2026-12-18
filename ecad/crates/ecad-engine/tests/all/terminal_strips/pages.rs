@@ -64,9 +64,8 @@ fn fixture(seed: u64) -> G {
     let f = h.run("terminalblocks", json!({"strip": x1.hex(), "type": "FUSE", "level": "All", "from": [330, 200], "to": [350, 200]})).unwrap();
     let fuse_label = f["connection_points"][0]["label"].as_str().unwrap_or("6").to_string();
     let s = x1.hex();
-    for (k, v) in [("terminal_blocks", "12+2PE+3LNPE+2FUSE"), ("jumper_bar.1", "1-4")] {
-        h.run("setprop", json!({"device": s, "key": k, "value": v})).unwrap();
-    }
+    h.run("strip", json!({"strip": s, "offer": "12+2PE+3LNPE+2FUSE"})).unwrap();
+    h.run("jumper", json!({"strip": s, "positions": "1-4"})).unwrap();
     h.run("setprop", json!({"device": s, "key": format!("rating.{fuse_label}"), "value": "2A"})).unwrap();
     h.run("bridge", json!({"from": terms[2].hex(), "to": terms[3].hex()})).unwrap();
     h.run("accessory", json!({"strip": s, "at": "start", "items": ["end_stop"]})).unwrap();
@@ -145,7 +144,8 @@ fn a_graphic_page_draws_the_strip_as_wired() {
     for r in &s.rows {
         assert!(texts(&p).iter().any(|(t, _)| t == &r.shown || t.starts_with(&format!("{} ", r.shown))), "label {} missing", r.shown);
     }
-    for want in ["-X01", "+CP1", "-K01:A2", "-M01:U1", "-W01", "YSLY-JZ 7G1.5", "-M01 Pump", "jumper bars \u{25b8}", "bridges \u{25b8}"] {
+    for want in ["-X01", "+CP1", "-K01:A2", "-M01:U1", "-W01", "YSLY-JZ 7G1.5", "-M01", "Pump", "+FIELD", "jumper bars \u{25b8}", "bridges \u{25b8}"]
+    {
         assert!(has(&p, want), "{want} not drawn: {:?}", texts(&p));
     }
     // Wire numbers on both clamps, and core labels on -W01's cores.
@@ -160,8 +160,8 @@ fn a_graphic_page_draws_the_strip_as_wired() {
     }
     // The fuse's rating beside its label.
     assert!(texts(&p).iter().any(|(t, _)| t.ends_with(" 2 A")), "fuse rating");
-    // The title names the strip.
-    let titles: Vec<String> = texts(&p).into_iter().map(|(t, _)| t).filter(|t| t.starts_with("Terminal strips: -X01")).collect();
+    // The title names the strip and counts its sheets.
+    let titles: Vec<String> = texts(&p).into_iter().map(|(t, _)| t).filter(|t| t.starts_with("-X01") && t.ends_with("(1/1)")).collect();
     assert!(!titles.is_empty(), "sheet title");
     same_as_built(&mut g.h);
 }
@@ -185,8 +185,8 @@ fn one_cable_bar_and_one_box_per_cable() {
 fn a_long_strip_runs_onto_a_second_sheet() {
     let mut g = fixture(0x46_03);
     let s = g.x1.hex();
-    g.h.run("setprop", json!({"device": s, "key": "terminal_blocks", "value": "45"})).unwrap();
-    g.h.run("setprop", json!({"device": s, "key": "jumper_bar.2", "value": "30-45"})).unwrap();
+    g.h.run("strip", json!({"strip": s, "offer": "45"})).unwrap();
+    g.h.run("jumper", json!({"strip": s, "positions": "30-45"})).unwrap();
     let page = strip_page(&mut g);
     let o = reports(&mut g.h);
     let doc = g.h.doc();
@@ -194,9 +194,9 @@ fn a_long_strip_runs_onto_a_second_sheet() {
     let before = ecad_electrical::pages::generated::book_sheets_of(&doc, Some(&o));
     assert_eq!(before, doc.page_order().len() + 1, "Total counts both sheets");
     let p = parts(&mut g.h, page);
-    // `<page title>: <tag> <description>`: each sheet is a page of the book with its own number, so no sheet count.
-    let titles: Vec<String> = texts(&p).into_iter().map(|(t, _)| t).filter(|t| t.starts_with("Terminal strips: -X01")).collect();
-    assert!(titles.len() == 2 && titles.iter().all(|t| !t.ends_with(')')), "{titles:?}");
+    // `<tag> <description> (k/n)`: each sheet is titled by its strip and which of the strip's sheets it is.
+    let titles: Vec<String> = texts(&p).into_iter().map(|(t, _)| t).filter(|t| t.starts_with("-X01") && t.ends_with("/2)")).collect();
+    assert!(titles.len() == 2 && titles[0].ends_with("(1/2)") && titles[1].ends_with("(2/2)"), "{titles:?}");
     // No position split: every position's levels are on one sheet (the layout is by block).
     let strip = o.strips.get(g.x1).unwrap();
     let geometry = ecad_electrical::terminal_strips::pages::Geometry::of(&doc);
@@ -244,7 +244,7 @@ fn the_shown_strip_page_redraws_only_for_its_strip() {
     let _ = other;
     let m2: DeviceId = id(&place(&mut g.h, "coil", (100.0, 200.0)), "device");
     g.h.activate(page);
-    let (n, named) = counted(&mut g.h, "setprop", json!({"device": m2.hex(), "key": "maker", "value": "Acme"}));
+    let (n, named) = counted(&mut g.h, "partset", json!({"device": m2.hex(), "made_by": {"company": "Acme", "part_number": "P-1"}}));
     assert_eq!(n, 0, "an edit no strip shows projected the strip page {n} time(s)");
     assert!(!named.expect("pages known").contains(&page));
     assert!(reports(&mut g.h).strip_pages.last_changed.is_empty());
@@ -264,7 +264,7 @@ fn the_shown_strip_page_redraws_only_for_its_strip() {
     // The far device's description.
     let (n, _) = counted(&mut g.h, "setprop", json!({"device": g.m1.hex(), "key": "description", "value": "Fan"}));
     assert_eq!(n, 1, "the strip page redraws for its far device's description");
-    assert!(has(&parts(&mut g.h, page), "-M01 Fan"));
+    assert!(has(&parts(&mut g.h, page), "Fan"));
     same_as_built(&mut g.h);
 }
 
@@ -301,7 +301,7 @@ fn style_is_only_for_a_terminal_block_plan_page() {
     assert_eq!(g.h.head(), head, "nothing recorded");
 }
 
-/// Print Book draws the same parts as the page (built fresh from the document), in ink.
+/// Print Book draws the same parts as the page (built fresh from the document), in ink but for PE's green and yellow.
 #[test]
 fn print_book_prints_what_the_page_shows() {
     let mut g = fixture(0x46_08);
@@ -311,9 +311,10 @@ fn print_book_prints_what_the_page_shows() {
     let printed = ecad_engine::pages::generated::parts_of(&doc, page, ecad_engine::project::engine_views().report_models(&doc).as_ref());
     assert_eq!(shown, printed);
     let content: Vec<Part> = shown.iter().filter(|p| p.layer == ecad_electrical::pages::generated::LAYER).cloned().collect();
-    let flagged = content.iter().filter(|p| p.aci.is_some()).count();
+    // PE positions are green and yellow (ACI 3 and 2); anything else coloured is a `?` mark.
+    let flagged = content.iter().filter(|p| p.aci.is_some_and(|a| a != 2 && a != 3)).count();
     let missing = texts(&content).iter().filter(|(t, _)| t == "?").count();
-    assert!(flagged <= missing * 2, "only `?` marks are coloured ({flagged} coloured, {missing} `?`)");
+    assert!(flagged <= missing * 2, "only PE and `?` marks are coloured ({flagged} coloured, {missing} `?`)");
 }
 
 /// A terminals page with no style stored still draws the table.
@@ -333,7 +334,7 @@ fn empty_and_hostile_states_draw_without_crashing() {
     let page: PageId = id(&h.run("newpage", json!({"generated": "terminal_blocks", "style": "graphic"})).unwrap(), "page");
     assert!(has(&parts(&mut h, page), ecad_electrical::terminal_strips::pages::NO_STRIPS));
     let mut g = fixture(0x46_0b);
-    g.h.run("setprop", json!({"device": g.x1.hex(), "key": "terminal_blocks", "value": "999"})).unwrap();
+    g.h.run("strip", json!({"strip": g.x1.hex(), "offer": "999"})).unwrap();
     let page = strip_page(&mut g);
     let o = reports(&mut g.h);
     let n = ecad_electrical::pages::generated::sheets_of(&g.h.doc(), page, Some(&o));
@@ -362,7 +363,7 @@ fn paginate_keeps_blocks_whole() {
 #[test]
 fn a_style_switch_moves_the_total_on_the_shown_page() {
     let mut g = fixture(0x46_0c);
-    g.h.run("setprop", json!({"device": g.x1.hex(), "key": "terminal_blocks", "value": "45"})).unwrap();
+    g.h.run("strip", json!({"strip": g.x1.hex(), "offer": "45"})).unwrap();
     // 20 mm columns: 18 a sheet, so the graphic page has more sheets than the table's two.
     g.h.run("setdefault", json!({"key": "strippage.pitch", "level": "project", "value": "20"})).unwrap();
     let plain: PageId = id(&g.h.run("newpage", json!({"generated": "terminal_blocks"})).unwrap(), "page");

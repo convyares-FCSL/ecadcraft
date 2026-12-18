@@ -1,24 +1,30 @@
-//! `rail`, `trunking`, `cutout` and `dimension` draw a panel item on a face of an enclosure, or change one
-//! (`item`); `deletepanelitem` deletes one.
+//! `rail`, `trunking`, `cutout`, `dimension` and `panelbusbar` draw a panel item on a face of an enclosure, or change
+//! one (`item`); `deletepanelitem` deletes one.
 //!
 //! # Semantics
 //! - A new item names its enclosure by `location` (`+CP1`) and its face (`plate` unless given); a change
 //!   names the `item` and sets only the fields it gives.
-//! - Deleting a rail leaves the footprints on it where they are, no longer on a rail, in the same
-//!   transaction.
+//! - A rail given a new start carries the footprints on it by as much (its busbars and dimensions follow them), in the
+//!   same transaction; turning one with devices on it is `panelrotate`'s.
+//! - Deleting a rail leaves the footprints on it where they are, no longer on a rail, and deletes its busbars, in the
+//!   same transaction.
+//! - A command that sets a note (or adds an item with one) answers with every note of the enclosure that does not fit
+//!   its page (`not_shown`), so no note goes missing without a word.
 
 use ecad_model::geometry::units::{Mm, Percent, number_text};
-use ecad_model::objects::panel::{Anchor, Axis, CutOutNote, CutOutShape, Face, FacePt, PartFields, RailProfile, TrunkingStyle, read_mm};
-use ecad_model::{Document, EnclosureId, Form, IdAllocator, Noun, Op, PanelItem, PanelItemId, PanelItemKind};
+use ecad_model::look::Look;
+use ecad_model::objects::panel::{Anchor, Axis, CutOutShape, Face, FacePt, ItemNote, RailProfile, TrunkingStyle, read_mm};
+use ecad_model::{DeviceId, Document, EnclosureId, Form, IdAllocator, Noun, Op, PanelItem, PanelItemId, PanelItemKind};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::enclosure::{location_of_code, part_text};
+use super::enclosure::{location_of_code, set_part};
 use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Cx, Generic, Outcome};
 use crate::error::CmdError;
 use crate::panel::checks::{code, run_numbers};
 use crate::panel::{enclosure_at, profile_text};
+use ecad_model::objects::parts::PartLine;
 
 /// The refusal of a trunking size that does not read.
 pub const TRUNKING_SIZE_WORDS: &str = "A trunking size is width x depth in mm, e.g. 60x80.";
@@ -36,6 +42,9 @@ pub struct PanelItemReply {
     pub changed: bool,
     /// What was done, in words.
     pub message: String,
+    /// The enclosure's notes that a page has no room for, one line each (`crate::panel::notes`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_shown: Vec<String>,
 }
 
 impl Reply for PanelItemReply {}
@@ -79,21 +88,28 @@ fn face_text(face: Face) -> &'static str {
     }
 }
 
-/// The name of item `id` in words (`rail 2`, `trunking 1`, `cut-out`, `dimension`).
-pub(super) fn item_name(doc: &Document, id: PanelItemId, it: &PanelItem) -> String {
+/// The name of item `id` in words (`rail 2`, `trunking 1`, `cut-out`, `dimension`, `busbar -Q1 to -Q3`).
+pub fn item_name(doc: &Document, id: PanelItemId, it: &PanelItem) -> String {
     run_numbers(doc, it.enclosure).into_iter().find(|(r, _)| *r == id).map_or_else(
-        || match it.kind {
+        || match &it.kind {
             PanelItemKind::CutOut { .. } => "cut-out".to_string(),
             PanelItemKind::Dimension { .. } => "dimension".to_string(),
             PanelItemKind::Rail { .. } => "rail".to_string(),
             PanelItemKind::Trunking { .. } => "trunking".to_string(),
+            PanelItemKind::Busbar { from, to, .. } => busbar_words(doc, *from, *to),
         },
         |(_, n)| n.to_lowercase(),
     )
 }
 
+/// `busbar -Q1 to -Q3`: a busbar by its end devices' tags.
+fn busbar_words(doc: &Document, from: DeviceId, to: DeviceId) -> String {
+    let tag = |d: DeviceId| crate::devices::tags::tag_words(doc, d);
+    format!("busbar {} to {}", tag(from), tag(to))
+}
+
 /// What a new item is, in words (`rail TS35 × 7.5, 500 mm`).
-fn new_words(kind: &PanelItemKind) -> String {
+fn new_words(doc: &Document, kind: &PanelItemKind) -> String {
     let mm = |v: f64| number_text(v, "mm");
     match kind {
         PanelItemKind::Rail { length, profile, .. } => format!("rail {}, {}", profile_text(*profile), mm(length.0)),
@@ -105,32 +121,60 @@ fn new_words(kind: &PanelItemKind) -> String {
             format!("cut-out {} \u{d7} {}", number_text(width.0, ""), mm(height.0))
         }
         PanelItemKind::Dimension { .. } => "dimension".to_string(),
+        PanelItemKind::Busbar { from, to, .. } => busbar_words(doc, *from, *to),
     }
 }
 
-/// The op that makes `t` into an item of `kind`, with the command's label and message; no op when nothing
-/// changes.
-fn finish(doc: &Document, t: Target, kind: PanelItemKind) -> Result<Outcome<PanelItemReply>, CmdError> {
-    let item = PanelItem { enclosure: t.enclosure, face: t.face, kind };
+/// Item `t` as `kind`, its note kept.
+fn finish(doc: &Document, look: &'static dyn Look, t: Target, kind: PanelItemKind) -> Result<Outcome<PanelItemReply>, CmdError> {
+    let note = t.before.as_ref().and_then(|b| b.note.clone());
+    finish_noted(doc, look, t, kind, note)
+}
+
+/// The reply `message` about item `id` of enclosure `e`, read once committed: with every note of `e` that a page has no
+/// room for, in its words and in `not_shown`.
+fn noted_reply(doc: &Document, look: &dyn Look, id: PanelItemId, e: EnclosureId, message: String) -> PanelItemReply {
+    let not_shown = crate::panel::notes::not_shown_words(doc, e, look);
+    let message = std::iter::once(message).chain(not_shown.iter().cloned()).collect::<Vec<_>>().join(" ");
+    PanelItemReply { item: id, changed: true, message, not_shown }
+}
+
+/// Item `t` as `kind` with `note`. One transaction; the answer names every note of the enclosure with no room on a page.
+fn finish_noted(
+    doc: &Document, look: &'static dyn Look, t: Target, kind: PanelItemKind, note: Option<ItemNote>,
+) -> Result<Outcome<PanelItemReply>, CmdError> {
+    finish_carrying(doc, look, t, kind, note, Vec::new())
+}
+
+/// [`finish_noted`] with `carried`: the ops that move the footprints a changed rail carries, in the same transaction.
+fn finish_carrying(
+    doc: &Document, look: &'static dyn Look, t: Target, kind: PanelItemKind, note: Option<ItemNote>, carried: Vec<Op>,
+) -> Result<Outcome<PanelItemReply>, CmdError> {
+    let item = PanelItem { enclosure: t.enclosure, face: t.face, kind, note };
     if let Some(why) = item.problem() {
         return Err(CmdError::refused(format!("It cannot be so: {why}.")));
     }
     let cp = doc.enclosures().get(&t.enclosure).map_or_else(String::new, |e| code(doc, e));
+    let (id, e) = (t.id, t.enclosure);
     match t.before {
         Some(before) => {
             let name = item_name(doc, t.id, &before);
             if before == item {
-                return Ok(Outcome::answer(PanelItemReply { item: t.id, changed: false, message: format!("The {name} on {cp} is already so.") }));
+                let message = format!("The {name} on {cp} is already so.");
+                return Ok(Outcome::answer(PanelItemReply { changed: false, ..noted_reply(doc, look, id, e, message) }));
             }
             let label = format!("Change {name} on {cp}");
-            let reply = PanelItemReply { item: t.id, changed: true, message: format!("Changed the {name} on {cp}.") };
-            Ok(Outcome::edit(label, vec![Op::ModifyPanelItem { id: t.id, before, after: item }], reply).echo_message())
+            let n = carried.len();
+            let with = if n > 0 { format!(" with {n} device{}", if n == 1 { "" } else { "s" }) } else { String::new() };
+            let message = format!("Changed the {name} on {cp}{with}.");
+            let mut ops = carried;
+            ops.push(Op::ModifyPanelItem { id, before, after: item });
+            Ok(Outcome::edit_then(label, ops, move |doc| noted_reply(doc, look, id, e, message)).echo_message())
         }
         None => {
-            let label = format!("Add {} on {cp} {}", new_words(&item.kind), face_text(item.face));
-            let reply =
-                PanelItemReply { item: t.id, changed: true, message: format!("Added {} on {cp}'s {}.", new_words(&item.kind), face_text(item.face)) };
-            Ok(Outcome::edit(label, vec![Op::CreatePanelItem { id: t.id, item }], reply).echo_message())
+            let label = format!("Add {} on {cp} {}", new_words(doc, &item.kind), face_text(item.face));
+            let message = format!("Added {} on {cp}'s {}.", new_words(doc, &item.kind), face_text(item.face));
+            Ok(Outcome::edit_then(label, vec![Op::CreatePanelItem { id, item }], move |doc| noted_reply(doc, look, id, e, message)).echo_message())
         }
     }
 }
@@ -139,16 +183,8 @@ fn point(p: [f64; 2]) -> FacePt {
     FacePt::new(p[0], p[1])
 }
 
-fn part(mut part: PartFields, number: Option<&str>, maker: Option<&str>, article: Option<&str>) -> Result<PartFields, CmdError> {
-    if let Some(v) = number {
-        part.part_number = part_text(v)?;
-    }
-    if let Some(v) = maker {
-        part.manufacturer = part_text(v)?;
-    }
-    if let Some(v) = article {
-        part.article_number = part_text(v)?;
-    }
+fn part(mut part: PartLine, number: Option<&str>, maker: Option<&str>, article: Option<&str>) -> Result<PartLine, CmdError> {
+    set_part(&mut part, number, maker, article)?;
     Ok(part)
 }
 
@@ -216,13 +252,29 @@ impl Generic for RailCmd {
         let (from0, length0, axis0, profile0, part0) = match t.before.as_ref().map(|b| &b.kind) {
             Some(PanelItemKind::Rail { from, length, axis, profile, part }) => (Some(*from), Some(*length), *axis, *profile, part.clone()),
             Some(_) => return Err(wrong_kind("rail")),
-            None => (None, None, Axis::default(), RailProfile::default(), PartFields::default()),
+            None => (None, None, Axis::default(), RailProfile::default(), PartLine::default()),
         };
         let from = p.from.map(point).or(from0).ok_or_else(|| needs("rail", "`from` and `length`"))?;
         let length = p.length.map(Mm).or(length0).ok_or_else(|| needs("rail", "`from` and `length`"))?;
         let part = part(part0, p.part_number.as_deref(), p.maker.as_deref(), p.article_number.as_deref())?;
-        let kind = PanelItemKind::Rail { from, length, axis: p.axis.unwrap_or(axis0), profile: p.profile.unwrap_or(profile0), part };
-        finish(cx.doc, t, kind)
+        let axis = p.axis.unwrap_or(axis0);
+        // A rail carries what is mounted on it: a new start moves its footprints by as much, in the same transaction
+        // (its busbars and the dimensions to its devices follow them).
+        let mut carried = Vec::new();
+        if let Some(old) = from0.filter(|o| *o != from) {
+            let on = super::footprints::on_rail(cx.doc, t.id);
+            if axis != axis0 && !on.is_empty() {
+                return Err(CmdError::refused("Turn a rail with devices on it with `panelrotate`, which turns them with it."));
+            }
+            let by = (from.x.0 - old.x.0, from.y.0 - old.y.0);
+            for f in on {
+                let place = ecad_model::PanelPlacement { at: FacePt::new(f.place.at.x.0 + by.0, f.place.at.y.0 + by.1), ..f.place };
+                carried.extend(super::footprints::place_op(cx.doc, &f, place));
+            }
+        }
+        let kind = PanelItemKind::Rail { from, length, axis, profile: p.profile.unwrap_or(profile0), part };
+        let note = t.before.as_ref().and_then(|b| b.note.clone());
+        finish_carrying(cx.doc, cx.look, t, kind, note, carried)
     }
 }
 
@@ -292,7 +344,7 @@ impl Generic for TrunkingCmd {
                 (Some(*from), Some(*length), *axis, (width.0, depth.0), *style, *fill_limit, part.clone())
             }
             Some(_) => return Err(wrong_kind("trunking run")),
-            None => (None, None, Axis::default(), first, TrunkingStyle::default(), None, PartFields::default()),
+            None => (None, None, Axis::default(), first, TrunkingStyle::default(), None, PartLine::default()),
         };
         let from = p.from.map(point).or(from0).ok_or_else(|| needs("trunking run", "`from` and `length`"))?;
         let length = p.length.map(Mm).or(length0).ok_or_else(|| needs("trunking run", "`from` and `length`"))?;
@@ -316,7 +368,7 @@ impl Generic for TrunkingCmd {
             fill_limit,
             part,
         };
-        finish(doc, t, kind)
+        finish(doc, cx.look, t, kind)
     }
 }
 
@@ -360,24 +412,63 @@ impl Generic for CutoutCmd {
 
     fn run(p: CutoutParams, cx: &mut Cx<'_>) -> Result<Outcome<PanelItemReply>, CmdError> {
         let t = target(cx.doc, cx.ids, p.item, p.location.as_deref(), p.face)?;
-        let (at0, shape0, note0) = match t.before.as_ref().map(|b| &b.kind) {
-            Some(PanelItemKind::CutOut { at, shape, note }) => (Some(*at), Some(*shape), note.clone()),
+        let note0 = t.before.as_ref().and_then(|b| b.note.clone());
+        let (at0, shape0) = match t.before.as_ref().map(|b| &b.kind) {
+            Some(PanelItemKind::CutOut { at, shape }) => (Some(*at), Some(*shape)),
             Some(_) => return Err(wrong_kind("cut-out")),
-            None => (None, None, None),
+            None => (None, None),
         };
         let at = p.at.map(point).or(at0).ok_or_else(|| needs("cut-out", "`at` and `size`"))?;
         let shape = match &p.size {
             Some(s) => CutOutShape::read(s).ok_or_else(|| CmdError::refused(CUT_OUT_SIZE_WORDS))?,
             None => shape0.ok_or_else(|| needs("cut-out", "`at` and `size`"))?,
         };
-        let note = match p.note.as_deref().map(str::trim) {
-            Some("") => None,
-            Some(v) => Some(v.parse::<CutOutNote>().map_err(|_| {
-                CmdError::refused(format!("A cut-out's note is one line of at most {} characters.", ecad_model::objects::panel::MAX_NOTE))
-            })?),
+        let note = match p.note.as_deref() {
+            Some(v) => read_note(v)?,
             None => note0,
         };
-        finish(cx.doc, t, PanelItemKind::CutOut { at, shape, note })
+        finish_noted(cx.doc, cx.look, t, PanelItemKind::CutOut { at, shape }, note)
+    }
+}
+
+/// A note as typed: an empty one clears it.
+fn read_note(v: &str) -> Result<Option<ItemNote>, CmdError> {
+    match v.trim() {
+        "" => Ok(None),
+        v => v
+            .parse::<ItemNote>()
+            .map(Some)
+            .map_err(|_| CmdError::refused(format!("A note is one line of at most {} characters.", ecad_model::objects::panel::MAX_NOTE))),
+    }
+}
+
+/// Sets the note of a rail, trunking run, cut-out or dimension (`{item, note}`): one line, printed beside every view
+/// of it with a leader. An empty note clears it. One transaction.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PanelnoteParams {
+    /// The rail, trunking run, cut-out or dimension.
+    pub item: PanelItemId,
+    /// What it is for (`Rail 1 - motor starters`); empty clears it.
+    pub note: String,
+}
+
+/// `panelnote`: a panel item's note.
+pub enum PanelnoteCmd {}
+impl Request for PanelnoteCmd {
+    const ID: &'static str = "panelnote";
+    type Params = PanelnoteParams;
+    type Reply = PanelItemReply;
+}
+
+impl Generic for PanelnoteCmd {
+    const TITLE: &'static str = "Panel item note";
+
+    fn run(p: PanelnoteParams, cx: &mut Cx<'_>) -> Result<Outcome<PanelItemReply>, CmdError> {
+        let t = target(cx.doc, cx.ids, Some(p.item), None, None)?;
+        let kind = t.before.as_ref().map(|b| b.kind.clone()).ok_or(CmdError::NotFound(Noun::Object))?;
+        let note = read_note(&p.note)?;
+        finish_noted(cx.doc, cx.look, t, kind, note)
     }
 }
 
@@ -463,12 +554,93 @@ impl Generic for DimensionCmd {
         let a = p.a.or(a0).ok_or_else(|| needs("dimension", "`a` and `b`"))?;
         let b = p.b.or(b0).ok_or_else(|| needs("dimension", "`a` and `b`"))?;
         let kind = PanelItemKind::Dimension { a, b, axis: p.axis.unwrap_or(axis0), offset: p.offset.map(Mm).unwrap_or(offset0) };
-        finish(cx.doc, t, kind)
+        finish(cx.doc, cx.look, t, kind)
     }
 }
 
-/// Deletes a rail, trunking run, cut-out or dimension (`{item}`). The footprints on a deleted rail stay where
-/// they are, no longer on a rail. One transaction.
+/// Lays a busbar across the devices side by side on one rail, or changes one (`{from, to, part_number?, maker?,
+/// article_number?, description?}` or `{item, …}`). One transaction.
+///
+/// `from` and `to` are the devices at its two ends, by tag or ID: both must be on the panel, on one rail. The busbar
+/// is on that rail; its length is theirs and follows them. `description` is its part in words, as the BOM lists it.
+/// An empty part field clears it.
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PanelbusbarParams {
+    /// The busbar to change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<PanelItemId>,
+    /// The device at one end: a tag or an ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// The device at the other end: a tag or an ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+    /// The part number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part_number: Option<String>,
+    /// The maker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maker: Option<String>,
+    /// The article number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub article_number: Option<String>,
+    /// Its part in words, as the BOM lists it; with none the BOM says `Busbar`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+/// `panelbusbar`: a busbar across devices on a rail.
+pub enum PanelbusbarCmd {}
+impl Request for PanelbusbarCmd {
+    const ID: &'static str = "panelbusbar";
+    type Params = PanelbusbarParams;
+    type Reply = PanelItemReply;
+}
+
+/// The rail device `d`'s footprint sits on, refused when it is not on the panel or on no rail.
+fn rail_of(doc: &Document, d: DeviceId) -> Result<PanelItemId, CmdError> {
+    let tag = crate::devices::tags::tag_words(doc, d);
+    let f = crate::panel::footprint_of(doc, d).ok_or_else(|| CmdError::refused(format!("{tag} is not on the panel; place it first.")))?;
+    f.place.rail.ok_or_else(|| CmdError::refused(format!("{tag} is on no rail; a busbar lies across devices on one rail.")))
+}
+
+impl Generic for PanelbusbarCmd {
+    const TITLE: &'static str = "Panel Busbar";
+
+    fn run(p: PanelbusbarParams, cx: &mut Cx<'_>) -> Result<Outcome<PanelItemReply>, CmdError> {
+        let doc = cx.doc;
+        let before = match p.item {
+            Some(id) => Some(doc.panel_items().get(&id).cloned().ok_or(CmdError::NotFound(Noun::Object))?),
+            None => None,
+        };
+        let (from0, to0, part0) = match before.as_ref().map(|b| &b.kind) {
+            Some(PanelItemKind::Busbar { from, to, part, .. }) => (Some(*from), Some(*to), part.clone()),
+            Some(_) => return Err(wrong_kind("busbar")),
+            None => (None, None, PartLine::default()),
+        };
+        let device = |t: &Option<String>| -> Result<Option<DeviceId>, CmdError> {
+            t.as_deref().map(|t| crate::connectors::commands::device(doc, Some(t))?.ok_or(CmdError::NotFound(Noun::Object))).transpose()
+        };
+        let from = device(&p.from)?.or(from0).ok_or_else(|| needs("busbar", "`from` and `to`"))?;
+        let to = device(&p.to)?.or(to0).ok_or_else(|| needs("busbar", "`from` and `to`"))?;
+        let rail = rail_of(doc, from)?;
+        if rail_of(doc, to)? != rail {
+            let tag = |d: DeviceId| crate::devices::tags::tag_words(doc, d);
+            return Err(CmdError::refused(format!("{} and {} are on different rails; a busbar lies across one rail.", tag(from), tag(to))));
+        }
+        let on = doc.panel_items().get(&rail).ok_or(CmdError::NotFound(Noun::Object))?;
+        let t = Target { id: p.item.unwrap_or_else(|| cx.ids.fresh()), enclosure: on.enclosure, face: on.face, before };
+        let mut part = part(part0, p.part_number.as_deref(), p.maker.as_deref(), p.article_number.as_deref())?;
+        if let Some(v) = p.description.as_deref() {
+            part.description = super::enclosure::part_text(v)?;
+        }
+        finish(doc, cx.look, t, PanelItemKind::Busbar { rail, from, to, part })
+    }
+}
+
+/// Deletes a rail, trunking run, cut-out, dimension or busbar (`{item}`). The footprints on a deleted rail stay where
+/// they are, no longer on a rail, and its busbars go with it. One transaction.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DeletePanelItemParams {
@@ -484,7 +656,7 @@ impl Request for DeletePanelItemCmd {
     type Reply = PanelItemReply;
 }
 
-/// The ops of deleting panel item `id`: the footprints on it taken off it, then the item.
+/// The ops of deleting panel item `id`: the footprints on it taken off it, its busbars deleted, then the item.
 ///
 /// # Errors
 /// No such item.
@@ -499,6 +671,9 @@ pub fn plan_delete_panel_item(doc: &Document, id: PanelItemId) -> Result<Vec<Op>
             ops.push(Op::ModifyRepresentation { id: *rep, before: r.clone(), after });
         }
     }
+    for (b, it) in doc.panel_items().iter().filter(|(_, it)| matches!(it.kind, PanelItemKind::Busbar { rail, .. } if rail == id)) {
+        ops.push(Op::DeletePanelItem { id: *b, item: it.clone() });
+    }
     ops.push(Op::DeletePanelItem { id, item });
     Ok(ops)
 }
@@ -512,7 +687,7 @@ impl Generic for DeletePanelItemCmd {
         let it = doc.panel_items().get(&p.item).ok_or(CmdError::NotFound(Noun::Object))?;
         let cp = doc.enclosures().get(&it.enclosure).map_or_else(String::new, |e| code(doc, e));
         let name = item_name(doc, p.item, it);
-        let reply = PanelItemReply { item: p.item, changed: true, message: format!("Deleted the {name} on {cp}.") };
+        let reply = PanelItemReply { item: p.item, changed: true, message: format!("Deleted the {name} on {cp}."), not_shown: Vec::new() };
         Ok(Outcome::edit(format!("Delete {name} on {cp}"), ops, reply).echo_message())
     }
 }

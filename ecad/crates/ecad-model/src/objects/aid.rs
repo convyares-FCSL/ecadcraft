@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::geometry::units::Celsius;
 use crate::naming::id::{FunctionId, LocationId};
-use crate::naming::text::Text;
+use crate::naming::text::{LongText, Text};
 use crate::objects::styles::StyleRef;
 
 /// Most characters of a continuation name.
@@ -26,8 +26,8 @@ pub(crate) const MAX_CAPTION: usize = 80;
 
 /// A continuation's name (`24V`): the net it carries.
 pub type ContinuationName = Text<MAX_NAME>;
-/// A continuation's caption: one line beside its run of arrows.
-pub type Caption = Text<MAX_CAPTION>;
+/// A continuation's caption beside its run of arrows: lines (`\n`) as typed.
+pub type Caption = LongText<MAX_CAPTION>;
 
 /// Something drawn to help read a page, not a device (stored intent).
 ///
@@ -70,6 +70,19 @@ pub struct LocationBox {
     /// Its own location style; `None`: the project's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<StyleRef>,
+    /// Where its label sits; `None`: inside its top-left corner, upright.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<BoxLabel>,
+}
+
+/// Where a location box's label sits: inside the box at a side or corner (`e`: along the right edge), and how it
+/// is turned (`90`: reading upwards, as along a side edge).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BoxLabel {
+    pub anchor: crate::Compass8,
+    #[serde(default, skip_serializing_if = "crate::TextTurn::is_upright")]
+    pub rotation: crate::TextTurn,
 }
 
 /// An aid's kind, without its data.

@@ -45,14 +45,6 @@ impl ReportModels {
         sheets
     }
 
-    /// The `jumper_bar.<n>` keys a device that is not a strip carries (kept per device, read on demand).
-    pub fn jumper_bar_keys_off_strip(&self, c: DeviceId) -> Vec<String> {
-        if !self.jumper_bars_off_strip.contains(&c) {
-            return Vec::new();
-        }
-        self.jumper_bar_keys.get(&c).cloned().unwrap_or_default()
-    }
-
     /// One device's row.
     pub fn device(&self, c: DeviceId) -> Option<&DeviceRow> {
         self.devices.get(&c)
@@ -67,8 +59,11 @@ impl ReportModels {
     /// in positions (a three-level terminal is one part), in catalogue order.
     pub(super) fn strip_bom(&self, s: &crate::terminal_strips::strip_model::StripData, location: Option<String>) -> Vec<BomRow> {
         let mut out = Vec::new();
+        if !s.on_bom {
+            return out;
+        }
         for t in &s.types {
-            if t.qty() == 0 {
+            if !t.on_bom() {
                 continue;
             }
             out.push(BomRow {
@@ -124,6 +119,7 @@ impl ReportModels {
             }
         }
         let article = agreed(&es, |e| e.article_number.as_deref(), "Article numbers differ");
+        let supplier = agreed(&es, |e| e.supplier.as_deref(), "Suppliers differ");
         let ratings = rating_cells(&es);
         BomRow {
             location,
@@ -135,6 +131,8 @@ impl ReportModels {
             maker: first.maker.clone(),
             part_number: first.part_number.clone(),
             article,
+            supplier,
+            pack: first.pack,
             ratings,
             entries: es.iter().map(|e| (e.owner, e.line)).collect(),
             item: es.iter().all(|e| e.is_item()),
@@ -167,6 +165,8 @@ impl ReportModels {
                     maker: e.maker.clone(),
                     part_number: e.part_number.clone(),
                     article: e.article_number.clone().map(Agreed::All),
+                    supplier: e.supplier.clone().map(Agreed::All),
+                    pack: e.pack,
                     entries: vec![(Owner::Device(c), e.line)],
                     line: Some(e.line),
                     kit: e.kit.clone(),
@@ -219,6 +219,8 @@ impl ReportModels {
                     maker,
                     part_number: Some(pn),
                     article: None,
+                    supplier: None,
+                    pack: None,
                     ratings: Vec::new(),
                     entries: Vec::new(),
                     item: true,
@@ -268,13 +270,18 @@ impl ReportModels {
                     let first = r.tags.first().map_or_else(|| tag_key(""), |t| tag_key(t));
                     let sort = (false, first, Owner::Device(r.devices.first().copied().unwrap_or(DeviceId(0))), 0);
                     let mut rows = Vec::new();
-                    if nested && r.part_number.is_none() {
+                    if nested {
                         for (c, tag) in r.devices.iter().zip(&r.tags) {
                             rows.extend(self.line_rows_of_half(*c, tag, &r.location));
                         }
                     }
                     rows.insert(0, r.clone());
                     v.push((loc_key(r.location.as_deref()), sort, rows));
+                }
+                // Nested, the part lines of a device (or connector half) with nothing bought of its own, which has
+                // no row to follow: each under its own tag.
+                if nested {
+                    v.extend(self.unheaded_lines());
                 }
                 v.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
                 v.into_iter().flat_map(|(_, _, r)| r).collect()
@@ -314,6 +321,26 @@ impl ReportModels {
         }
     }
 
+    /// Nested layout: the part lines with no row to follow (their device, or their connector half, buys nothing of its
+    /// own, so it has no row), each tagged with its device's or half's tag and sorted as that row would be.
+    fn unheaded_lines(&self) -> Vec<(LocKey, EntrySort, Vec<BomRow>)> {
+        let mut out = Vec::new();
+        for c in &self.no_part {
+            let o = Owner::Device(*c);
+            // A connector's lines under a half that has its row follow that row.
+            let headed: Vec<&str> = self.connectors.get(c).into_iter().flatten().flat_map(|r| r.tags.iter().map(String::as_str)).collect();
+            for (k, e) in self.entries.range((o, 1)..=(o, u8::MAX)) {
+                if headed.contains(&e.tag.as_str()) {
+                    continue;
+                }
+                let Some(mut r) = self.line_rows(*c, &e.location).into_iter().find(|r| r.line == Some(k.1)) else { continue };
+                r.tags = vec![e.tag.clone()];
+                out.push((e.loc_key(), (false, tag_key(&e.tag), o, k.1), vec![r]));
+            }
+        }
+        out
+    }
+
     /// One BOM entry.
     pub fn entry(&self, c: Owner, line: u8) -> Option<&Entry> {
         self.entries.get(&(c, line))
@@ -344,6 +371,11 @@ impl ReportModels {
         v
     }
 
+    /// The cable rows in no order, for a count (no sort).
+    pub fn cables_unordered(&self) -> impl Iterator<Item = &CableRow> {
+        self.cables.values()
+    }
+
     /// The cable rows, sorted by tag naturally.
     pub fn cables(&self) -> Vec<&CableRow> {
         self.sorts.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -355,6 +387,66 @@ impl ReportModels {
     /// One wire's row.
     pub fn wire(&self, w: WireId) -> Option<&WireRow> {
         self.wires.get(&w)
+    }
+
+    /// The ruled BOM page's rows, each with its group's heading (`None`: no heading, or the `?` group of rows whose
+    /// key is unknown), in group order then by first tag: one row per part with every tag that uses it.
+    /// By location the rows are the BOM by location's; by nothing, the BOM by part's; by function or device type,
+    /// each part's entries (a strip, a connector's halves) are split by their device's function or type.
+    pub fn bom_page(&self, doc: &Document, by: crate::defaults::bom::PageGroup) -> Vec<(Option<String>, BomRow)> {
+        use crate::defaults::bom::PageGroup;
+        let wires = self.wire_bom();
+        let key_of = |c: DeviceId| -> Option<String> {
+            match by {
+                PageGroup::Function => crate::locations::resolve_function(doc, c).value,
+                PageGroup::Type => doc.devices().get(&c).map(|d| d.device_type.group().label().to_string()),
+                PageGroup::None | PageGroup::Location => None,
+            }
+        };
+        match by {
+            PageGroup::Location => {
+                let rows = self.bom_rows_with(Group::Location, false);
+                rows.into_iter().map(|r| (r.location.clone(), r)).chain(wires.into_iter().map(|r| (None, r))).collect()
+            }
+            PageGroup::None => self.bom_rows_with(Group::Part, false).into_iter().chain(wires).map(|r| (None, r)).collect(),
+            PageGroup::Function | PageGroup::Type => {
+                let mut out: Vec<(Option<String>, EntrySort, BomRow)> = Vec::new();
+                for set in self.by_part.values() {
+                    let mut parts: BTreeMap<Option<String>, BTreeSet<EntrySort>> = BTreeMap::new();
+                    for e in set {
+                        let key = match e.2 {
+                            Owner::Device(c) => key_of(c),
+                            Owner::Loose(_) | Owner::Enclosure(_) | Owner::PanelItem(_) => None,
+                        };
+                        parts.entry(key).or_default().insert(e.clone());
+                    }
+                    for (key, subset) in parts {
+                        let Some(first) = subset.iter().next().cloned() else { continue };
+                        out.push((key, first, self.entry_row(&subset, None)));
+                    }
+                }
+                for s in self.strips.strips.values() {
+                    let key = key_of(s.component);
+                    for r in self.strip_bom(s, s.location.clone()) {
+                        out.push((key.clone(), (false, tag_key(&s.tag), Owner::Device(s.component), 0), r));
+                    }
+                }
+                let mut halves: BTreeMap<Option<String>, Vec<&BomRow>> = BTreeMap::new();
+                for (c, rows) in &self.connectors {
+                    halves.entry(key_of(*c)).or_default().extend(rows);
+                }
+                for (key, rows) in halves {
+                    for r in group_halves(rows.into_iter(), Group::Part) {
+                        let first = r.tags.first().map_or_else(|| tag_key(""), |t| tag_key(t));
+                        let c = r.devices.first().copied().unwrap_or(DeviceId(0));
+                        out.push((key.clone(), (false, first, Owner::Device(c), 0), r));
+                    }
+                }
+                // Keyed groups first in key order, then the unknown key's.
+                out.sort_by(|a, b| (a.0.is_none(), &a.0, &a.1).cmp(&(b.0.is_none(), &b.0, &b.1)));
+                out.into_iter().map(|(k, _, r)| (k, r)).chain(wires.into_iter().map(|r| (None, r))).collect()
+            }
+        }
     }
 }
 

@@ -1,7 +1,7 @@
 //! Merge corner cases through MCP: which side a merge renumbers or joins when one
 //! side renames an existing device into the other's new tag, Make them one for two cables,
 //! the two-transaction exception only for a line of one finalising `issuerevision`, and the
-//! internal `numbering.high.<P>` never merged as a property.
+//! internal high-water marks (`numbering_high`) never merged.
 
 use ecad_mcp::{EcadMcp, Options};
 use ecad_model::{CableId, DeviceId, Document, Subject};
@@ -128,7 +128,7 @@ fn an_edit_and_a_finalise_issue_with_nothing_provisional_is_refused() {
     assert!(c.doc().versions().is_empty(), "the issue was taken back");
 }
 
-/// Both sides renumber: `numbering.high.K` is internal, so no conflict row names it, and the
+/// Both sides renumber: the `K` high-water mark is internal, so no conflict row names it, and the
 /// merge leaves main's value (its mark is never lowered).
 #[test]
 fn numbering_high_is_not_merged_as_a_property() {
@@ -140,12 +140,12 @@ fn numbering_high_is_not_merged_as_a_property() {
     c.exec("renumber", json!({"kind": "devices", "scope": "all", "start": 20}));
     c.exec("switchbranch", json!({"branch": "main", "save": true}));
     c.exec("renumber", json!({"kind": "devices", "scope": "all", "start": 40}));
-    let main_high = c.doc().display().get("numbering.high.K").cloned();
+    let main_high = c.doc().project().numbering_high.iter().find(|(p, _)| p.as_str() == "K").map(|(_, m)| *m);
     assert!(main_high.is_some());
     let pv = c.exec("merge", json!({"from": "Option H", "preview": true}));
     let rows = pv["conflicts"].as_array().cloned().unwrap_or_default();
-    assert!(!rows.iter().any(|k| k.to_string().contains("numbering.high")), "{pv}");
-    assert!(!pv["changes"].to_string().to_ascii_lowercase().contains("numbering.high"), "{pv}");
+    assert!(!rows.iter().any(|k| k.to_string().contains("numbering")), "{pv}");
+    assert!(!pv["changes"].to_string().to_ascii_lowercase().contains("numbering"), "{pv}");
     let mut ch = serde_json::Map::new();
     for k in &rows {
         let first = k["choices"][0].clone();
@@ -153,5 +153,5 @@ fn numbering_high_is_not_merged_as_a_property() {
     }
     let r = c.exec("merge", json!({"from": "Option H", "choices": Value::Object(ch)}));
     assert_eq!(r["merged"], json!(true), "{r}");
-    assert_eq!(c.doc().display().get("numbering.high.K"), main_high.as_ref(), "main's mark stays");
+    assert_eq!(c.doc().project().numbering_high.iter().find(|(p, _)| p.as_str() == "K").map(|(_, m)| *m), main_high, "main's mark stays");
 }

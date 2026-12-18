@@ -311,7 +311,9 @@ pub(crate) fn search(t: &mut App, ui: &mut egui::Ui, row: Rect, left: f32) {
             .height(size::CONTROL_SMALL)
             .show(ui);
     });
-    keycap(ui, pos2(field.right() - space::S, field.center().y), tr!("settings.later.ctrl_k"), true);
+    if let Some(k) = crate::shell::keymap::first_words("search") {
+        keycap(ui, pos2(field.right() - space::S, field.center().y), &k, true);
+    }
     if t.search.query != was {
         t.search.open = true;
     }
@@ -326,13 +328,18 @@ fn keycap(ui: &egui::Ui, at: egui::Pos2, text: &str, right: bool) -> Rect {
 }
 
 /// A button's widget, with its translated label.
-fn widget<'a>(b: &'a Button, one_row: bool) -> ecad_widgets::ribbon::RibbonButton<'a> {
-    ecad_widgets::ribbon::RibbonButton::new(b.icon, crate::text::label(b.label)).key(b.key).one_row(one_row)
+/// A button's key cap: the first chord of the key it names, as bound now.
+fn key_text(b: &Button) -> Option<String> {
+    b.key.and_then(crate::shell::keymap::first_words)
+}
+
+fn widget<'a>(b: &'a Button, key: Option<&'a str>, one_row: bool) -> ecad_widgets::ribbon::RibbonButton<'a> {
+    ecad_widgets::ribbon::RibbonButton::new(b.icon, crate::text::label(b.label)).key(key).one_row(one_row)
 }
 
 /// A button's width: its label (or, in one row, its icon and label) with padding.
 fn button_width(ui: &egui::Ui, b: &Button, one_row: bool) -> f32 {
-    widget(b, one_row).width(ui)
+    widget(b, key_text(b).as_deref(), one_row).width(ui)
 }
 
 /// A group's width unfolded.
@@ -422,7 +429,7 @@ impl From<&str> for Greyed {
 }
 
 /// Whether button `b` can run now, and why not.
-fn enabled(t: &mut App, b: &Button) -> Result<(), Greyed> {
+pub(crate) fn enabled(t: &mut App, b: &Button) -> Result<(), Greyed> {
     match b.run {
         Run::Off(why) => Err(Greyed::from(crate::shell::title_bar::not_in_release(crate::text::label(why)))),
         Run::Action(id) => match actions::find(id) {
@@ -457,9 +464,11 @@ fn lit(t: &mut App, b: &Button) -> bool {
         Run::Action(id) => actions::find(id).is_some_and(|a| a.is_tool() && runs(a.command)),
         Run::Group(g) => g.tools().iter().any(|a| a.is_tool() && runs(a.command)),
         Run::Shell(ShellRun::Mode(m)) => crate::shell::toggles::is_on(&t.cad.session.drafting_settings(), t.toggle_view(), m),
-        Run::Shell(ShellRun::Panel(tab)) => !t.shell.state.left.collapsed && t.shell.state.left.tab == tab,
-        Run::Shell(ShellRun::Properties) => !t.shell.state.right_collapsed && t.shell.state.right_tab == crate::shell::RightTab::Device,
-        Run::Shell(ShellRun::Checks) => !t.shell.state.right_collapsed && t.shell.state.right_tab == crate::shell::RightTab::Checks,
+        Run::Shell(ShellRun::Panel(tab)) => t.card_is_open(crate::shell::cards::Card::of_left(tab)),
+        Run::Shell(ShellRun::Properties) => {
+            t.card_is_open(crate::shell::cards::Card::Device) && t.shell.state.right_tab == crate::shell::RightTab::Device
+        }
+        Run::Shell(ShellRun::Checks) => t.checks_shown(),
         Run::Shell(ShellRun::Split) => t.shell.state.companion.is_some(),
         Run::Shell(ShellRun::Parts(crate::commands::ribbon::PartsRun::Group)) => t.parts_by_part(),
         Run::Shell(ShellRun::TableGroup) => t.shell.lists == crate::shell::ListsView::Devices && t.panel.devices.table.view.group_by().is_some(),
@@ -478,7 +487,8 @@ fn lit(t: &mut App, b: &Button) -> bool {
 fn tool_button(t: &mut App, ui: &mut egui::Ui, r: Rect, b: &Button, one_row: bool) -> Option<Run> {
     let can = enabled(t, b);
     let on = lit(t, b);
-    let w = widget(b, one_row).enabled(can.is_ok()).on(on);
+    let key = key_text(b);
+    let w = widget(b, key.as_deref(), one_row).enabled(can.is_ok()).on(on);
     let name = w.name();
     let resp = w.show_at(ui, r, egui::Id::unique(("ecad.ribbon.button", b.label, b.run_key())));
     let resp = match &can {
@@ -614,7 +624,7 @@ fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, asks: &mut Ve
             ui.label(egui::RichText::new(crate::text::label(g.caption)).font(bar::font(ui, ui_type::CAPTION)).color(ecad_widgets::color(s.text_3)));
             for (b, can) in &rows {
                 let text = crate::text::label(b.label);
-                let button = match b.key {
+                let button = match key_text(b) {
                     Some(k) => egui::Button::new(text).shortcut_text(k),
                     None => egui::Button::new(text),
                 };
@@ -629,8 +639,8 @@ fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, asks: &mut Ve
                 ui.separator();
             }
             for (a, can) in &tools {
-                let button = match a.key {
-                    Some(k) => egui::Button::new(crate::text::label(a.label)).shortcut_text(k.words()),
+                let button = match a.key.and_then(|k| crate::shell::keymap::first_words(k.bind_id())) {
+                    Some(k) => egui::Button::new(crate::text::label(a.label)).shortcut_text(k),
                     None => egui::Button::new(crate::text::label(a.label)),
                 };
                 let resp = ui.add_enabled(can.is_ok(), button);
@@ -818,7 +828,7 @@ impl App {
                     self.apply_toggles(changes);
                 }
                 ShellRun::Properties => self.toggle_inspector(crate::shell::RightTab::Device),
-                ShellRun::Checks => self.open_inspector(crate::shell::RightTab::Checks),
+                ShellRun::Checks => self.show_checks(),
                 ShellRun::Fit => {
                     self.fit_sheet();
                 }
@@ -951,7 +961,7 @@ impl App {
                     };
                     self.plc_ribbon(a);
                 }
-                ShellRun::SheetSettings => self.open_settings(crate::settings::Section::Pages),
+                ShellRun::SheetSettings => self.open_settings(crate::settings::Section::Sheet),
                 ShellRun::TitleBlocks => {
                     self.set_workspace(Workspace::Library);
                     self.shell.state.set_tab(Tab::TitleBlocks);
@@ -961,6 +971,28 @@ impl App {
                     self.shell.state.set_tab(tab);
                 }
             },
+        }
+    }
+}
+
+/// Run the ribbon button of the tab shown whose key was pressed this frame: the keys that belong to a button
+/// ([`crate::shell::keymap::Entry::ribbon`]), as a click on it would, when it can run now. A plain letter counts
+/// only while the pointer is over the page, as every tool letter does.
+pub(crate) fn run_keyed(t: &mut App, ctx: &egui::Context, over_main: bool) {
+    let groups = ribbon::groups(t.shell.state.workspace, t.shell.state.tab(), t.page_type());
+    for b in groups.iter().flat_map(|g| g.buttons.iter()) {
+        let Some(id) = b.key.filter(|id| crate::shell::keymap::entry(id).is_some_and(|e| e.ribbon)) else { continue };
+        let plain = crate::shell::keymap::first(id).is_some_and(|c| c.typed_letter().is_some());
+        if plain && !over_main {
+            continue;
+        }
+        if let Some(c) = crate::shell::keymap::take_chord(ctx, id) {
+            if let Some(l) = c.typed_letter() {
+                crate::shell::keys::drop_typed(ctx, l);
+            }
+            if enabled(t, b).is_ok() {
+                t.ribbon_run(b.run);
+            }
         }
     }
 }

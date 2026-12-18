@@ -29,6 +29,29 @@ pub(crate) fn text_box(width: f64, height: f64, at: ecad_model::Pt, h: TextHAlig
     (ecad_model::Pt::new(x0, y0), ecad_model::Pt::new(x0 + width, y0 + height))
 }
 
+/// Where a text `width` long and `height` high goes when it is turned a quarter, so that its box on the page
+/// (`height` wide, `width` tall) sits at `at` with the page justification `h`, `v`: its alignment point and its own
+/// justification (left top: it reads upwards from the box's bottom, its top along the box's left edge).
+pub(crate) fn turned_at(width: f64, height: f64, at: ecad_model::Pt, h: TextHAlign, v: TextVAlign) -> (ecad_model::Pt, TextHAlign, TextVAlign) {
+    let (lo, _) = text_box(height, width, at, h, v);
+    (lo, TextHAlign::Left, TextVAlign::Top)
+}
+
+/// The box on the page of a text `width` long and `height` high at `at` with justification `h`, `v`, turned
+/// `turn` about its alignment point.
+pub(crate) fn turned_box(
+    width: f64, height: f64, at: ecad_model::Pt, h: TextHAlign, v: TextVAlign, turn: ecad_model::TextTurn,
+) -> (ecad_model::Pt, ecad_model::Pt) {
+    let (lo, hi) = text_box(width, height, at, h, v);
+    if turn.is_upright() {
+        return (lo, hi);
+    }
+    // A quarter turn counter-clockwise about `at`: (dx, dy) → (−dy, dx).
+    let (x0, x1) = (at.x - (hi.y - at.y), at.x - (lo.y - at.y));
+    let (y0, y1) = (at.y + (lo.x - at.x), at.y + (hi.x - at.x));
+    (ecad_model::Pt::new(x0, y0), ecad_model::Pt::new(x1, y1))
+}
+
 // ---------------------------------------------------------------- Symbol keys
 
 /// The prefix of a symbol's own text keys on its component: `text.<rep>.`.
@@ -273,6 +296,9 @@ pub struct Block {
     pub place: Option<Place>,
     /// Whether the place is stored on the symbol.
     pub stored: bool,
+    /// How its lines are turned: a turned block's `w` and `h` are its box on the page (its lines stacked left to
+    /// right, each reading upwards).
+    pub turn: ecad_model::TextTurn,
 }
 
 /// The obstacles of `page` that never move: symbol boxes, conductor routes inflated
@@ -448,7 +474,7 @@ fn moving_text(doc: &Document, rep: RepresentationId, kind: TextKind, key: Optio
     let measure = |t: &PageText| {
         let d = &t.text;
         let w = m.width(doc, d.kind, ecad_model::look::TextStyle { height: d.height, ..m.text_style(doc, d.kind) }, &d.value);
-        text_box(w, d.height, d.at, d.halign, d.valign)
+        turned_box(w, d.height, d.at, d.halign, d.valign, d.rotation)
     };
     // The texts that move together: a tag block's lines, or the one label.
     let point = |t: &ecad_model::ConnectionPointId| crate::devices::texts::point_key(doc, *t);
@@ -523,7 +549,7 @@ pub fn shown_text_boxes(doc: &Document, page: ecad_model::PageId, m: &dyn Look) 
         .map(|t| {
             let d = t.text;
             let w = m.width(doc, d.kind, ecad_model::look::TextStyle { height: d.height, ..m.text_style(doc, d.kind) }, &d.value);
-            let b = text_box(w, d.height, d.at, d.halign, d.valign);
+            let b = turned_box(w, d.height, d.at, d.halign, d.valign, d.rotation);
             (d.value, b)
         })
         .collect();
@@ -572,6 +598,8 @@ struct Placed {
     component: DeviceId,
     /// The run class: the same starter kind (strip terminals, PLC channels, or the starter itself).
     class: u64,
+    /// A terminal strip's terminal: its run spans any space, ending only at another device's symbol.
+    strip: bool,
     centre: (f64, f64),
     lo: (f64, f64),
     hi: (f64, f64),
@@ -580,7 +608,7 @@ struct Placed {
 /// The symbols of `page` that are the first of their run: leftmost of a row,
 /// topmost of a column, or a run of one. A run is a maximal set of symbols of one device, of one
 /// starter kind, whose centres are within `text.run.align` across the line, whose neighbouring
-/// boxes are at most `text.run.gap` apart along it, with no symbol of another device between
+/// boxes are at most `text.run.gap` apart along it (a terminal strip's terminals: any distance), with no symbol of another device between
 /// them. Rows are tried before columns.
 pub(crate) fn run_firsts(doc: &Document, page: PageId) -> std::collections::BTreeSet<RepresentationId> {
     use std::collections::BTreeSet;
@@ -594,6 +622,7 @@ pub(crate) fn run_firsts(doc: &Document, page: PageId) -> std::collections::BTre
         }
         let Some((def, pl)) = crate::devices::tags::rep_definition(doc, r) else { continue };
         let Some((lo, hi)) = crate::devices::texts::placed_box(def, &pl) else { continue };
+        let strip = crate::devices::texts::run_rule(doc, r) == RunRule::Strip && crate::connectors::run_class(doc, r).is_none();
         let class = match crate::devices::texts::run_rule(doc, r) {
             // A connector's pins run per half, so each half tag shows once per run.
             RunRule::Strip => crate::connectors::run_class(doc, r).unwrap_or(1),
@@ -605,7 +634,15 @@ pub(crate) fn run_firsts(doc: &Document, page: PageId) -> std::collections::BTre
                 3 + key
             }
         };
-        all.push(Placed { rep: rid, component: c, class, centre: ((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0), lo: (lo.x, lo.y), hi: (hi.x, hi.y) });
+        all.push(Placed {
+            rep: rid,
+            component: c,
+            class,
+            strip,
+            centre: ((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0),
+            lo: (lo.x, lo.y),
+            hi: (hi.x, hi.y),
+        });
     }
     if all.len() > MAX_RUN_SYMBOLS {
         return all.iter().map(|p| p.rep).collect();
@@ -620,6 +657,9 @@ pub(crate) fn run_firsts(doc: &Document, page: PageId) -> std::collections::BTre
     for axis in [Axis::Row, Axis::Column] {
         for members in groups.values() {
             let free: Vec<Placed> = members.iter().copied().filter(|p| !placed_in_row.contains(&p.rep)).collect();
+            // A strip's terminals drawn along one line are one run however far apart, as a strip drawn across its
+            // circuits prints its tag once; another device's symbol between them still ends the run.
+            let gap = if members.first().is_some_and(|p| p.strip) { f64::INFINITY } else { gap };
             for run in runs_along(&free, &all, axis, align, gap) {
                 if run.len() < 2 {
                     continue;

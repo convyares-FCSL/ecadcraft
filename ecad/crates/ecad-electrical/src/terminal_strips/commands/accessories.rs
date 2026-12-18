@@ -1,13 +1,14 @@
 //! The rules of the commands: `accessory` (end stops,
 //! end plates, partitions, strip labels and markers at places of a strip) and `jumper` (make a jumper bar,
-//! or edit one). Both write ordinary strip properties. Each function reads the document and returns
-//! the ops to commit and what to report; the commands are generic ([`crate::commands::run`]), one definition
+//! or edit one). Both change the strip's typed data in one `ModifyDevice`. Each function reads the document and
+//! returns the ops to commit and what to report; the commands are generic ([`crate::commands::run`]), one definition
 //! each ([`Accessory`], [`Jumper`]).
 
 use std::collections::BTreeSet;
 
-use ecad_model::connectivity::jumper_bars::{self, Positions};
-use ecad_model::{ConnectionPointId, DeviceId, Document, Noun, ObjectRef, Op};
+use ecad_model::connectivity::jumper_bars::{self, JumperBar, Positions};
+use ecad_model::objects::devices::TerminalStrip;
+use ecad_model::{ConnectionPointId, DeviceId, Document, Noun, Op};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -67,6 +68,21 @@ fn strip_of(doc: &Document, strip: Option<DeviceId>, connection_point: Option<Co
     Ok((c, label))
 }
 
+/// Strip `c`'s typed data, to change.
+fn strip_data(doc: &Document, c: DeviceId) -> TerminalStrip {
+    crate::terminal_strips::strip_of(doc, c).cloned().unwrap_or_default()
+}
+
+/// The `ModifyDevice` giving strip `c` the data `after`, when that changes it.
+pub(crate) fn strip_op(doc: &Document, c: DeviceId, after: TerminalStrip) -> Option<Op> {
+    let before = doc.devices().get(&c)?;
+    if before.device_type.as_strip() == Some(&after) {
+        return None;
+    }
+    let after = ecad_model::Device { device_type: ecad_model::DeviceType::TerminalStrip(after), ..before.clone() };
+    Some(Op::ModifyDevice { id: c, before: before.clone(), after })
+}
+
 /// `-X01 has no position 15; it has 1…12. Pick one of those, or start/end.`
 fn no_position(doc: &Document, c: DeviceId, label: &str, order: &[String]) -> CmdError {
     let has = match (order.first(), order.last()) {
@@ -91,10 +107,6 @@ fn item_list(given: Option<&Option<Words>>, on: bool) -> Result<Option<Vec<Acc>>
         }
         Some(Some(Words::Text(t))) => acc::parse_items(t, on).map(Some),
     }
-}
-
-fn read_items(doc: &Document, c: DeviceId, key: &str, on: bool) -> Vec<Acc> {
-    doc.devices().get(&c).and_then(|x| x.properties.get(key)).and_then(|v| acc::parse_items(v, on).ok()).unwrap_or_default()
 }
 
 fn plural(a: Acc, n: usize) -> String {
@@ -122,7 +134,8 @@ pub(crate) struct AccessoryInput {
     pub add: Option<Option<Words>>,
     /// Remove these items (`Some(None)`: none).
     pub remove: Option<Option<Words>>,
-    /// Placement keys emptied in the same transaction.
+    /// Places emptied in the same transaction, by label (with `on`, the markers on them; else the gaps after
+    /// them), even when the strip no longer has that position.
     pub clear: Option<Vec<String>>,
 }
 
@@ -130,21 +143,25 @@ pub(crate) struct AccessoryInput {
 #[derive(Debug, Clone)]
 pub struct AccessoryPlan {
     pub strip: DeviceId,
-    /// Per place: its key and its items after the call.
-    pub keys: Vec<(String, Vec<Acc>)>,
+    /// Per place: the place and its items after the call.
+    pub places: Vec<(Spot, Vec<Acc>)>,
     pub ops: Vec<Op>,
     /// The transaction's label.
     pub label: String,
     pub message: String,
 }
 
-/// Plan `accessory`: one `SetProperty` per place, all in one transaction.
+/// Plan `accessory`: one `ModifyDevice` of the strip.
 ///
 /// # Errors
 /// No such strip or terminal, a place or item that does not read, too many items at a place.
 pub(crate) fn plan_accessory(doc: &Document, input: AccessoryInput) -> Result<AccessoryPlan, CmdError> {
     let on = input.on;
     let (c, label) = strip_of(doc, input.strip, input.connection_point)?;
+    let clear = input.clear.unwrap_or_default();
+    if clear.len() > MAX_AT {
+        return Err(CmdError::refused(format!("`clear` names at most {MAX_AT} places.")));
+    }
     let at: Vec<String> = match input.at {
         Some(Words::Text(t)) => vec![t.trim().to_string()],
         Some(Words::List(a)) => {
@@ -153,13 +170,14 @@ pub(crate) fn plan_accessory(doc: &Document, input: AccessoryInput) -> Result<Ac
             }
             a.iter().map(|t| t.trim().to_string()).collect()
         }
+        None if !clear.is_empty() => Vec::new(),
         None => vec![label.ok_or(CmdError::input("`at` is required: \"start\", \"end\", a position label or a list of them"))?],
     };
-    if at.is_empty() {
+    if at.is_empty() && clear.is_empty() {
         return Err(CmdError::refused("`at` names no place."));
     }
     let (items, add, remove) = (item_list(input.items.as_ref(), on)?, item_list(input.add.as_ref(), on)?, item_list(input.remove.as_ref(), on)?);
-    if items.is_none() && add.is_none() && remove.is_none() {
+    if !at.is_empty() && items.is_none() && add.is_none() && remove.is_none() {
         return Err(CmdError::input("Give `items` (replace), `add` or `remove`."));
     }
     let order = acc::positions(doc, c);
@@ -180,17 +198,24 @@ pub(crate) fn plan_accessory(doc: &Document, input: AccessoryInput) -> Result<Ac
                 if on { Spot::On(a.clone()) } else { Spot::After(a.clone()) }
             }
         };
-        if seen.insert(spot.key()) {
+        if seen.insert(spot.clone()) {
             spots.push(spot);
         }
     }
-    let mut ops = Vec::new();
-    let mut keys: Vec<(String, Vec<Acc>)> = Vec::new();
+    let mut strip = strip_data(doc, c);
+    // `clear`: places emptied in the same transaction (the `accessory-orphan` fixes).
+    for l in &clear {
+        acc::check_label(l)?;
+        let spot = if on { Spot::On(l.clone()) } else { Spot::After(l.clone()) };
+        if !spots.contains(&spot) {
+            spot.put(&mut strip, &[])?;
+        }
+    }
+    let mut places: Vec<(Spot, Vec<Acc>)> = Vec::new();
     for spot in &spots {
-        let key = spot.key();
         let mut list = match &items {
             Some(v) => v.clone(),
-            None => read_items(doc, c, &key, on),
+            None => spot.items(&strip),
         };
         if let Some(a) = &add {
             list.extend(a.iter().copied());
@@ -202,29 +227,16 @@ pub(crate) fn plan_accessory(doc: &Document, input: AccessoryInput) -> Result<Ac
                 }
             }
         }
+        if on {
+            list.dedup();
+        }
         if list.len() > acc::MAX_ITEMS {
             return Err(CmdError::refused(format!("A place holds at most {} accessories.", acc::MAX_ITEMS)));
         }
-        let after = (!list.is_empty()).then(|| acc::items_text(&list));
-        let before = doc.devices().get(&c).and_then(|x| x.properties.get(&key)).cloned();
-        keys.push((key.clone(), list));
-        if before != after {
-            ops.push(Op::SetProperty { object: ObjectRef::Device(c), key, before, after });
-        }
+        spot.put(&mut strip, &list)?;
+        places.push((spot.clone(), list));
     }
-    // `clear`: placement keys emptied in the same transaction (the `accessory-orphan` fix,
-    // Move to end).
-    for k in input.clear.iter().flatten().take(MAX_AT) {
-        if !k.starts_with(acc::ACC_PREFIX) {
-            return Err(CmdError::refused(format!("`clear` takes placement keys (acc.…), not \"{k}\".")));
-        }
-        if keys.iter().any(|(x, _)| x == k) {
-            continue;
-        }
-        if let Some(before) = doc.devices().get(&c).and_then(|x| x.properties.get(k)).cloned() {
-            ops.push(Op::SetProperty { object: ObjectRef::Device(c), key: k.clone(), before: Some(before), after: None });
-        }
-    }
+    let ops: Vec<Op> = strip_op(doc, c, strip).into_iter().collect();
     let tag = strip_words(doc, c);
     let place = |s: &Spot| match s {
         Spot::Start => format!("at the start of {tag}"),
@@ -241,6 +253,7 @@ pub(crate) fn plan_accessory(doc: &Document, input: AccessoryInput) -> Result<Ac
         _ => tag.clone(),
     };
     let what = match (&items, &add, &remove) {
+        _ if spots.is_empty() => "Cleared".to_string(),
         (Some(v), _, _) if v.is_empty() => "Cleared".to_string(),
         (_, Some(v), _) | (Some(v), _, _) if !v.is_empty() => v.iter().map(|a| plural(*a, spots.len())).collect::<Vec<_>>().join(", "),
         (_, _, Some(v)) if !v.is_empty() => format!("Removed {}", v.iter().map(|a| a.words()).collect::<Vec<_>>().join(", ")),
@@ -248,18 +261,11 @@ pub(crate) fn plan_accessory(doc: &Document, input: AccessoryInput) -> Result<Ac
     };
     let message = format!("{what} {where_}.");
     let label = match spots.as_slice() {
-        [one] => format!(
-            "Accessory {tag} {}",
-            match one {
-                Spot::Start => "start".to_string(),
-                Spot::End => "end".to_string(),
-                Spot::After(l) => format!("after {l}"),
-                Spot::On(l) => format!("on {l}"),
-            }
-        ),
+        [one] => format!("Accessory {tag} {}", one.words()),
+        [] => format!("Accessories {tag} cleared"),
         many => format!("Accessories {tag} ({} places)", many.len()),
     };
-    Ok(AccessoryPlan { strip: c, keys, ops, label, message })
+    Ok(AccessoryPlan { strip: c, places, ops, label, message })
 }
 
 // ---------------------------------------------------------------- jumper
@@ -289,33 +295,9 @@ fn labels_of(text: &str, order: &[String]) -> Result<Vec<String>, CmdError> {
 }
 
 /// The next free jumper bar number on a strip.
-fn next_jumper_bar(doc: &Document, c: DeviceId) -> Option<u32> {
-    let props = &doc.devices().get(&c)?.properties;
-    let high = props
-        .range(jumper_bars::PREFIX.to_string()..)
-        .take_while(|(k, _)| k.starts_with(jumper_bars::PREFIX))
-        .filter_map(|(k, _)| {
-            let rest = k.strip_prefix(jumper_bars::PREFIX)?;
-            rest.split('.').next()?.parse::<u32>().ok()
-        })
-        .filter(|n| *n <= jumper_bars::MAX_JUMPER_BAR)
-        .max()
-        .unwrap_or(0);
+fn next_jumper_bar(strip: &TerminalStrip) -> Option<u32> {
+    let high = strip.jumper_bars.keys().copied().filter(|n| *n <= jumper_bars::MAX_JUMPER_BAR).max().unwrap_or(0);
     (high < jumper_bars::MAX_JUMPER_BAR).then_some(high + 1)
-}
-
-fn set_op(doc: &Document, c: DeviceId, key: String, after: Option<String>) -> Option<Op> {
-    let before = doc.devices().get(&c).and_then(|x| x.properties.get(&key)).cloned();
-    (before != after).then_some(Op::SetProperty { object: ObjectRef::Device(c), key, before, after })
-}
-
-/// The ops clearing a jumper bar and its own part keys.
-fn delete_ops(doc: &Document, c: DeviceId, n: u32) -> Vec<Op> {
-    let mut ops: Vec<Op> = set_op(doc, c, jumper_bars::key(n), None).into_iter().collect();
-    for f in acc::FIELDS {
-        ops.extend(set_op(doc, c, format!("{}.{f}", jumper_bars::key(n)), None));
-    }
-    ops
 }
 
 /// The positions from `a` to `b` in plan order (either way round).
@@ -357,6 +339,8 @@ pub(crate) struct JumperInput {
     pub drop_missing: bool,
     /// Edit: delete the jumper bar.
     pub delete: bool,
+    /// Draw the jumper bar's pieces (true) or leave them off (false); a hidden jumper bar still joins its nets.
+    pub shown: Option<bool>,
 }
 
 /// A planned `jumper` call.
@@ -373,47 +357,77 @@ pub struct JumperPlan {
     pub split: Option<(u32, String)>,
 }
 
-/// Plan `jumper`: make a jumper bar, or edit one.
+/// Jumper bar text read for storing: level names typed (`1.N-3.N`) become numbers.
+fn stored(doc: &Document, c: DeviceId, text: &str) -> Result<Positions, CmdError> {
+    let named = crate::terminal_strips::terminal_blocks::jumper_bar_names_to_numbers(doc, c, text);
+    Ok(jumper_bars::parse(&named)?)
+}
+
+/// Plan `jumper`: make a jumper bar, or edit one; one `ModifyDevice` of the strip.
 ///
 /// # Errors
 /// No such strip or terminal, positions that do not read, a jumper bar the rules refuse.
 pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPlan, CmdError> {
-    // The level the jumper bar runs on, or a cross-level jumper bar's text.
+    // The level the jumper bar runs on, or a cross-level jumper bar's positions.
     let mut level: u32 = 1;
     let mut point: Option<u8> = None;
-    let mut cross: Option<String> = None;
+    let mut cross: Option<Positions> = None;
     let (c, n, before_text, labels, label, extra) = if let Some(l) = &input.jumper_bar {
         let c = l.strip.ok_or(CmdError::input("`strip` (hex id) is required"))?;
         let (c, _) = strip_of(doc, Some(c), None)?;
         let n = l.n.and_then(|n| u32::try_from(n).ok()).filter(|n| (1..=jumper_bars::MAX_JUMPER_BAR).contains(n));
         let n = n.ok_or(CmdError::input("`jumper_bar.n` must be a whole number from 1 to 999"))?;
-        let key = jumper_bars::key(n);
-        let cur_text = doc.devices().get(&c).and_then(|x| x.properties.get(&key)).cloned();
-        let cur_text = cur_text.ok_or_else(|| CmdError::refused(format!("{} has no jumper bar {n}.", strip_words(doc, c))))?;
+        let strip = strip_data(doc, c);
+        let parsed = strip.jumper_bars.get(&n).map(|j| j.positions.clone());
+        let parsed = parsed.ok_or_else(|| CmdError::refused(format!("{} has no jumper bar {n}.", strip_words(doc, c))))?;
+        let cur_text = parsed.text();
         let order = acc::positions(doc, c);
-        let parsed = jumper_bars::parse(&cur_text).unwrap_or_default();
         level = parsed.level().unwrap_or(1);
         point = parsed.point().flatten();
         let cur = jumper_bar_labels(&parsed, &order);
         let tag = strip_words(doc, c);
-        if parsed.crosses_levels() && !input.delete {
-            return Err(CmdError::refused(format!(
-                "Jumper bar {tag} {cur_text} joins levels of one position; delete it and draw it again, or set jumper_bar.{n}."
-            )));
-        }
         if input.delete {
-            let ops = delete_ops(doc, c, n);
+            let mut after = strip.clone();
+            after.jumper_bars.remove(&n);
             return Ok(JumperPlan {
                 strip: c,
                 n,
-                ops,
+                ops: strip_op(doc, c, after).into_iter().collect(),
                 label: format!("Delete jumper bar {tag} {cur_text}"),
                 message: format!("Deleted jumper bar {tag} {cur_text}."),
                 split: None,
             });
         }
+        // Only `shown`: hide or show the jumper bar, nothing else changes.
+        let only_shown =
+            input.positions.is_none() && input.add.is_none() && input.remove.is_none() && input.split_at.is_none() && !input.drop_missing;
+        if let Some(shown) = input.shown.filter(|_| only_shown) {
+            let mut after = strip.clone();
+            let verb = if shown { "Show" } else { "Hide" };
+            if let Some(j) = after.jumper_bars.get_mut(&n) {
+                j.shown = shown;
+            }
+            let ops: Vec<Op> = strip_op(doc, c, after).into_iter().collect();
+            let message = match (ops.is_empty(), shown) {
+                (true, true) => format!("Jumper bar {tag} {cur_text} is already drawn."),
+                (true, false) => format!("Jumper bar {tag} {cur_text} is already hidden."),
+                (false, true) => format!("Jumper bar {tag} {cur_text} is drawn again."),
+                (false, false) => format!("Jumper bar {tag} {cur_text} is hidden; it still joins its positions."),
+            };
+            return Ok(JumperPlan { strip: c, n, ops, label: format!("{verb} jumper bar {tag} {cur_text}"), message, split: None });
+        }
+        // Typed positions on more than one level replace it as written; a jumper bar on more than one level is
+        // changed only that way (an edit by labels would put it all on one level).
+        let typed = input.positions.as_deref().map(|v| stored(doc, c, v)).transpose()?;
+        if let Some(t) = typed.filter(|t| t.level().is_none()) {
+            cross = Some(t);
+        } else if parsed.level().is_none() {
+            return Err(CmdError::refused(format!(
+                "Jumper bar {tag} {cur_text} joins more than one level; give all its positions, or delete it and draw it again."
+            )));
+        }
         let mut next = cur.clone();
-        if let Some(v) = &input.positions {
+        if let Some(v) = input.positions.as_deref().filter(|_| cross.is_none()) {
             next = labels_of(v, &order)?;
         }
         if let Some(v) = &input.add {
@@ -447,7 +461,7 @@ pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPl
                     one.join(", ")
                 )));
             }
-            let m = next_jumper_bar(doc, c).ok_or(CmdError::refused(JUMPER_BARS_FULL))?;
+            let m = next_jumper_bar(&strip).ok_or(CmdError::refused(JUMPER_BARS_FULL))?;
             next = first;
             extra = Some((m, rest));
         }
@@ -472,36 +486,11 @@ pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPl
         let (c, _) = strip_of(doc, Some(c), None)?;
         let order = acc::positions(doc, c);
         let mut labels: Vec<String> = Vec::new();
-        let mut prev: Option<String> = None;
-        // The first pick fixes the level; another level of the same position makes a
-        // cross-level jumper bar; another level elsewhere is refused.
-        if let Some(t) = picks.first() {
-            level = crate::terminal_strips::terminal_blocks::level_of(doc, *t).0;
-        }
-        let mut cross_levels: Vec<u32> = Vec::new();
+        // The picks as runs on one level each: consecutive picks on one level are a run (with the positions between
+        // them unless `skip`); a pick on another level starts a new run. A jumper bar names exactly the levels picked,
+        // never a level between two picked levels of one position.
+        let mut runs: Vec<(u32, Vec<String>)> = Vec::new();
         for t in picks {
-            let (lv, _) = crate::terminal_strips::terminal_blocks::level_of(doc, *t);
-            let pos = crate::terminal_strips::terminal_blocks::position_label(doc, *t);
-            if lv != level {
-                if prev.as_deref() == Some(pos.as_str()) && labels.len() == 1 {
-                    if cross_levels.is_empty() {
-                        cross_levels.push(level);
-                    }
-                    cross_levels.push(lv);
-                    continue;
-                }
-                let ty = crate::terminal_strips::terminal_blocks::type_of_connection_point(doc, *t);
-                return Err(CmdError::refused(format!(
-                    "{} is on level {}; this jumper bar is on level {}. Pick level {} terminals, or Enter to finish.",
-                    crate::terminal_strips::connection_point_words(doc, *t),
-                    crate::terminal_strips::terminal_blocks::level_name(doc, c, ty, lv),
-                    crate::terminal_strips::terminal_blocks::level_name(doc, c, ty, level),
-                    crate::terminal_strips::terminal_blocks::level_name(doc, c, ty, level)
-                )));
-            }
-            if !cross_levels.is_empty() {
-                return Err(CmdError::refused("A jumper bar between levels of one position ends there; Enter to finish."));
-            }
             let term = doc.connection_points().get(t).ok_or(CmdError::NotFound(Noun::TerminalBlock))?;
             if term.device() != Some(c) {
                 return Err(CmdError::refused(format!(
@@ -510,25 +499,43 @@ pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPl
                     strip_words(doc, c)
                 )));
             }
+            let (lv, _) = crate::terminal_strips::terminal_blocks::level_of(doc, *t);
             let l = crate::terminal_strips::terminal_blocks::position_label(doc, *t);
-            let add = match (&prev, input.skip) {
-                (Some(a), false) => range_between(&order, a, &l),
-                _ => vec![l.clone()],
-            };
-            for x in add {
-                if !labels.contains(&x) {
-                    labels.push(x);
+            match runs.last_mut() {
+                Some((n, run)) if *n == lv => {
+                    let add = match (run.last(), input.skip) {
+                        (Some(a), false) => range_between(&order, a, &l),
+                        _ => vec![l.clone()],
+                    };
+                    for x in add {
+                        if !run.contains(&x) {
+                            run.push(x);
+                        }
+                    }
                 }
+                _ => runs.push((lv, vec![l])),
             }
-            prev = Some(l);
+        }
+        if let [(n, run)] = runs.as_slice() {
+            level = *n;
+            labels.clone_from(run);
+        } else if !runs.is_empty() {
+            // Picks on several levels: each run written on its own level (`2.2, 2.5`), joined as one jumper bar.
+            if input.positions.is_some() {
+                return Err(CmdError::refused(
+                    "Picked terminals on several levels can't be combined with typed positions; pick them all, or type them all.",
+                ));
+            }
+            let text: Vec<String> = runs.iter().map(|(n, run)| canonical_of(run, &order, *n, None)).collect();
+            cross = Some(jumper_bars::parse(&text.join(", "))?);
         }
         if let Some(v) = &input.positions {
             // Typed positions keep their level and point (`1.3-4.3`); a typed
-            // cross-level jumper bar is kept as written.
-            let typed = jumper_bars::parse(v)?;
+            // cross-level jumper bar, or one whose items are on different levels, is kept as written.
+            let typed = stored(doc, c, v)?;
             if picks.is_empty() {
-                if typed.crosses_levels() {
-                    cross = Some(typed.text());
+                if typed.crosses_levels() || typed.level().is_none() {
+                    cross = Some(typed.clone());
                 }
                 level = typed.level().unwrap_or(1);
                 point = typed.point().flatten();
@@ -537,51 +544,54 @@ pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPl
                     "The typed positions are on another level than the picked terminals; type them on that level, or pick only.",
                 ));
             }
-            for l in labels_of(v, &order)? {
+            for l in jumper_bar_labels(&typed, &order) {
                 if !labels.contains(&l) {
                     labels.push(l);
                 }
             }
         }
-        if let (Some(lo), Some(hi), Some(pos)) = (cross_levels.iter().min(), cross_levels.iter().max(), labels.first()) {
-            // A cross-level jumper bar names both levels (`1.1-1.3`).
-            cross = Some(format!("{pos}.{lo}-{pos}.{hi}"));
-        }
-        let n = next_jumper_bar(doc, c).ok_or(CmdError::refused(JUMPER_BARS_FULL))?;
+        let n = next_jumper_bar(&strip_data(doc, c)).ok_or(CmdError::refused(JUMPER_BARS_FULL))?;
         (c, n, None, labels, format!("Jumper bar {}", strip_words(doc, c)), None)
     };
     let order = acc::positions(doc, c);
     let tag = strip_words(doc, c);
-    let mut ops = Vec::new();
-    let text = if let Some(t) = cross.clone() {
-        ops.extend(set_op(doc, c, jumper_bars::key(n), Some(t.clone())));
+    let mut strip = strip_data(doc, c);
+    let own_part = strip.jumper_bars.get(&n).and_then(|j| j.part.clone());
+    // Whether it is drawn: as asked, else as it was (a new jumper bar is drawn).
+    let shown = input.shown.unwrap_or_else(|| strip.jumper_bars.get(&n).is_none_or(|j| j.shown));
+    let set = |strip: &mut TerminalStrip, n: u32, p: Positions| {
+        let j = strip.jumper_bars.entry(n).or_insert_with(|| JumperBar::of(Positions::default()));
+        j.positions = p;
+        j.shown = shown;
+    };
+    let text = if let Some(p) = cross.clone() {
+        let t = p.text();
+        set(&mut strip, n, p);
         Some(t)
     } else if labels.len() < 2 {
         if before_text.is_none() {
             return Err(CmdError::refused("A jumper bar joins at least 2 positions. Pick another terminal, or type positions like 1-4."));
         }
-        ops.extend(delete_ops(doc, c, n));
+        strip.jumper_bars.remove(&n);
         None
     } else {
         let t = canonical_of(&labels, &order, level, point);
-        ops.extend(set_op(doc, c, jumper_bars::key(n), Some(t.clone())));
+        let p = jumper_bars::parse(&t)?;
+        let t = p.text();
+        set(&mut strip, n, p);
         Some(t)
     };
     let mut extra_text = None;
     if let Some((m, rest)) = &extra
         && rest.len() >= 2
     {
-        let t = canonical_of(rest, &order, level, point);
-        ops.extend(set_op(doc, c, jumper_bars::key(*m), Some(t.clone())));
+        let p = jumper_bars::parse(&canonical_of(rest, &order, level, point))?;
+        let t = p.text();
         // Both halves keep the jumper bar's own part.
-        for f in acc::FIELDS {
-            let own = doc.devices().get(&c).and_then(|x| x.properties.get(&format!("{}.{f}", jumper_bars::key(n)))).cloned();
-            if own.is_some() {
-                ops.extend(set_op(doc, c, format!("{}.{f}", jumper_bars::key(*m)), own));
-            }
-        }
+        strip.jumper_bars.insert(*m, JumperBar { positions: p, part: own_part, shown });
         extra_text = Some((*m, t));
     }
+    let ops: Vec<Op> = strip_op(doc, c, strip).into_iter().collect();
     let shown = text.clone().unwrap_or_else(|| "(removed)".into());
     let tx_label = match (&before_text, &extra_text) {
         (Some(b), Some((_, e))) => format!("{label} {b} \u{2192} {shown} + {e}"),
@@ -593,6 +603,20 @@ pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPl
         (Some(_), Some(_)) => format!("{tx_label}."),
         (None, _) => format!("Jumper bar {tag} {shown}."),
     };
+    // A range of levels joins every level from one end to the other: said, so it never joins one unseen.
+    let between: Vec<String> = cross
+        .iter()
+        .flat_map(Positions::spans)
+        .filter_map(|sp| match sp {
+            jumper_bars::Span::Levels { position, lo, hi } if hi > lo + 1 => {
+                let mid: Vec<String> = ((lo + 1)..hi).map(|l| format!("{position}.{l}")).collect();
+                let mid = mid.join(", ");
+                Some(format!("{position}.{lo}-{position}.{hi} also joins {mid}; to join only its two ends, write {position}.{lo}, {position}.{hi}"))
+            }
+            _ => None,
+        })
+        .collect();
+    let message = if between.is_empty() || text.is_none() { message } else { format!("{message} {}.", between.join("; ")) };
     Ok(JumperPlan { strip: c, n, ops, label: tx_label, message, split: extra_text })
 }
 
@@ -610,7 +634,8 @@ pub enum WordsParam {
 }
 
 /// Puts accessories on a strip's places (`strip` or a terminal, and `at`): replaces them (`items`), adds or
-/// removes some, or empties placement keys (`clear`). All in one transaction.
+/// removes some, or empties places by label (`clear`: the gaps after them, with `on` their markers), even a label
+/// the strip no longer has. All in one transaction.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AccessoryParams {
@@ -636,16 +661,18 @@ pub struct AccessoryParams {
     /// Items to remove.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub remove: Option<Option<WordsParam>>,
-    /// Placement keys (acc.…) emptied in the same transaction.
+    /// Places emptied in the same transaction, by position label (at most 999).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clear: Option<Vec<String>>,
 }
 
-/// A placement key and the accessories on it now.
+/// A place and the accessories on it now.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct PlacedKey {
-    /// The placement key (acc.…).
-    pub key: String,
+pub struct Placed {
+    /// "start", "end", or the position label (the gap after it, or with `on` the position itself).
+    pub at: String,
+    /// Whether it is a position's marker place.
+    pub on: bool,
     /// The accessories on it, in order.
     pub items: Vec<Acc>,
 }
@@ -655,8 +682,8 @@ pub struct PlacedKey {
 pub struct AccessoryReply {
     /// The strip.
     pub strip: DeviceId,
-    /// The placement keys written.
-    pub keys: Vec<PlacedKey>,
+    /// The places written.
+    pub places: Vec<Placed>,
     /// Whether anything changed.
     pub changed: bool,
     /// What to tell the person.
@@ -684,9 +711,10 @@ pub struct JumperBarParam {
     pub n: Option<u64>,
 }
 
-/// Makes a jumper bar (`{strip | connection_points, positions?, skip?}`: ranges between consecutive picks unless
-/// `skip`), or edits one (`{jumper_bar, add?, remove?, positions?, split_at?, drop_missing?, delete?}`). One
-/// transaction.
+/// Makes a jumper bar (`{strip | connection_points, positions?, skip?, shown?}`: ranges between consecutive picks on one
+/// level unless `skip`; picks on several levels join exactly the levels picked, never one between them), or edits one
+/// (`{jumper_bar, add?, remove?, positions?, split_at?, drop_missing?, delete?, shown?}`); `shown`
+/// alone hides or shows it. One transaction.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct JumperParams {
@@ -720,6 +748,10 @@ pub struct JumperParams {
     /// Edit: delete the jumper bar.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delete: Option<bool>,
+    /// Draw the jumper bar at its terminals (true, the default) or hide it (false). A hidden jumper bar still joins its
+    /// positions' nets and is still bought.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown: Option<bool>,
 }
 
 /// The jumper bar a split made.
@@ -740,6 +772,8 @@ pub struct JumperReply {
     pub jumper_bar: u32,
     /// Its positions now (none: it was removed).
     pub positions: Option<String>,
+    /// Whether it is drawn at its terminals (false: hidden, or removed).
+    pub shown: bool,
     /// How many bars it takes.
     pub bars: usize,
     /// Whether anything changed.
@@ -786,8 +820,8 @@ impl Generic for Accessory {
         };
         let done = plan_accessory(cx.doc, input)?;
         let changed = !done.ops.is_empty();
-        let keys = done.keys.iter().map(|(key, items)| PlacedKey { key: key.clone(), items: items.clone() }).collect();
-        let answer = AccessoryReply { strip: done.strip, keys, changed, message: done.message };
+        let places = done.places.iter().map(|(s, items)| Placed { at: s.gap(), on: s.is_on(), items: items.clone() }).collect();
+        let answer = AccessoryReply { strip: done.strip, places, changed, message: done.message };
         Ok(Outcome::edit_if_any(done.label, done.ops, answer).echo_message())
     }
 }
@@ -808,16 +842,26 @@ impl Generic for Jumper {
             split_at: p.split_at,
             drop_missing: p.drop_missing.unwrap_or(false),
             delete: p.delete.unwrap_or(false),
+            shown: p.shown,
         };
+        let typed = input.positions.clone().or_else(|| input.add.clone());
         let done = plan_jumper(cx.doc, input)?;
         let (c, n) = (done.strip, done.n);
         let changed = !done.ops.is_empty();
-        let (message, split) = (done.message, done.split);
+        // A position labelled like a level end (`2.1`) is read as the level: say how to write the position.
+        let note = typed.as_deref().and_then(|t| crate::terminal_strips::terminal_blocks::dotted_position_words(cx.doc, c, t));
+        let message = match note {
+            Some(w) => format!("{} {w}", done.message),
+            None => done.message,
+        };
+        let split = done.split;
         let answer = move |doc: &Document, views: &mut Views| {
-            let positions = doc.devices().get(&c).and_then(|x| x.properties.get(&jumper_bars::key(n))).cloned();
+            let bar = crate::terminal_strips::strip_of(doc, c).and_then(|s| s.jumper_bars.get(&n));
+            let positions = bar.map(|j| j.positions.text());
+            let shown = bar.is_some_and(|j| j.shown);
             let bars = views.reports(doc).strips.get(c).and_then(|d| d.acc.jumper_bars.iter().find(|l| l.n == n)).map_or(0, |l| l.bars);
             let split = split.map(|(jumper_bar, positions)| SplitOff { jumper_bar, positions });
-            JumperReply { strip: c, jumper_bar: n, positions, bars, changed, message, split }
+            JumperReply { strip: c, jumper_bar: n, positions, shown, bars, changed, message, split }
         };
         Ok(Outcome::edit_then_derived(done.label, done.ops, answer).echo_message())
     }

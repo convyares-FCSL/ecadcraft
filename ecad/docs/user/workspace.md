@@ -7,37 +7,44 @@ what it is for. Tools and keys are in [Drawing](drawing.md).
 
 From the left:
 
-- **The project name.** Its menu: New project, Open project…, Save, Save As…, Close project; Settings,
-  Standards ([Projects](projects.md)).
-- **The workspaces**, **Draw**, **Project**, **Library** and **Publish** (Ctrl+1 to Ctrl+4).
-- **Search** (Ctrl+K), centred: pages, tags, symbols and actions. Enter or a click on an action
-  runs it on the selection or starts its tool.
-- At the right: the agent icon, whose colour and mark say the state of agent access; click it to
-  open or close the Agent panel ([Agent access](agent-access.md)). Then **Share** (does nothing yet),
-  the light and dark switch, help and the account (both come later).
+- **The ECAD mark**, **Home** (F12: the start page over the project, [Projects](projects.md#home)) and **File**: New
+  project, Open project…, Save, Save As…, Close project; Release, Settings ([Projects](projects.md)). Then **Save**,
+  **Undo** and **Redo**, and the project and the page shown (`demo › 2 Motor starter`).
+- **Search commands** (Ctrl+Space, or Ctrl+K), centred: pages, tags, symbols and actions. Enter or a click on an
+  action runs it on the selection or starts its tool.
+- At the right: the agent icon, whose colour and mark say the state of agent access; click it (or F10) to open or
+  close the Agent panel ([Agent access](agent-access.md)). Then the light and dark switch, **Settings**, and **?**,
+  whose menu has **Help (F1)** (the guides), **Keyboard shortcuts** (Settings ▸ Shortcuts), **What's new** and
+  **About ECAD** (both on Home), **Report a bug** (greyed, not built yet) and the build (`v0.2.7 · build 1a2b3c4d5`).
 
-## The four workspaces
+## The workspaces
+
+The **Workspace** tile at the left of the ribbon opens the switcher; Ctrl+1 to Ctrl+9 go to the workspaces in its
+order: **Draw**, **Devices**, **Terminals**, **PLC**, **Wiring**, **Panels**, **Calculations**, **Library** and
+**Release**. Each line in the switcher says what the workspace is for and names its tabs.
 
 | Workspace | Shows |
 | --- | --- |
-| **Draw** | The page, with the tool strip, the panels and the inspector |
-| **Project** | Lists of the whole project, one tab each ([below](#the-project-workspace)) |
+| **Draw** | The page, with the tool strip and the panels |
+| **Devices**, **Terminals**, **PLC**, **Wiring**, **Calculations** | Lists of the whole project, one tab each ([below](#the-project-workspace)) |
+| **Panels** | Panel layout pages and the enclosure in 3D ([Panel layout](panel-layout.md)) |
 | **Library** | The symbol library and the symbol builder ([Library](library.md)) |
-| **Publish** | Output sets, the pages to print, and PDF export ([Publish](publish.md)) |
+| **Release** | **Publish** (output sets, the pages to print, PDF and DXF: [Publish](publish.md)), **Revisions** ([Releases](releases.md)) and **Checks** ([Checks](checks.md)) |
 
-Library and Publish have no inspector. In Project, Library and Publish the bottom bar keeps only
+Library and Release ▸ Publish keep their own right column. In the list workspaces, Library and Release the bottom bar keeps only
 its status.
 
-## Panels: Book, Devices, History
+## The panels: Browser, Devices, Symbol library, History and Properties
 
-The three buttons at the top of the tool strip open a panel beside it; pressing the button again,
-or the panel's close button, closes it.
+Five panels float over the page as cards. **Browser** (Book), **Devices**, **Symbol library** and **History** start in the left
+column; **Properties** starts in the right one. Open one from View ▸ Panels, the tool strip's buttons or its
+header; its header, the same button or its "…" menu closes it. Drag a card by the grip in its header to the
+other column or anywhere over the page; double-click the grip to send it home. Where each card sits is
+remembered. See [The panels](panels.md).
 
-- **Pinned** (the pin in the panel's header): the panel docks and the drawing moves over. One
-  panel is pinned at a time.
-- **Unpinned:** the panel floats over the drawing; starting to draw closes it.
-
-Book starts pinned, Devices and History unpinned; the pin is remembered.
+- **Auto-collapse** (on by default, Settings ▸ Appearance): opening a card folds the other cards in the same
+  column, whichever cards you put there. A card floating over the page folds nothing.
+- **Pin** (the pin in a card's header, or its "…" menu): a pinned card stays open when another opens.
 
 - **Book** lists the pages in folders, as thumbnails or a list, with **Find a page**, ticks for
   several pages, **New page** and **New folder** ([Pages](pages.md)).
@@ -46,35 +53,39 @@ Book starts pinned, Devices and History unpinned; the pin is remembered.
   eight devices, then "n more". A location or function group follows its entry: renamed, it keeps its
   place and its fold under the new code. A click goes to the device's first symbol and selects its symbols
   on that page. **Project →** opens Project ▸ Devices ([Devices](devices.md)).
+- **Symbol library** lists every symbol grouped by type (Basic, Contacts, Protection, Sensors, Actuators,
+  Connectors, PLC, Other), each heading with its count; one type is unfolded at a time. **Find a symbol** searches by
+  name, key, alias, type or tag letter and unfolds every type with a match. The **Built-in** and **Project** chips
+  under it show or hide the built-in symbols and the project's own (their newest versions; one given no type is
+  under Other). A tile shows the symbol, its name (the whole name on hover) and where it comes from; a click,
+  or Enter on the tile with the keyboard, starts placing it, as choosing it in the Place picker does. Tab reaches
+  the search, the chips, the headings and the tiles; the arrows move between tiles.
 - **History** shows the pending revision, branches, changes and named versions
   ([History](history.md)).
 
-Each panel opens at full height, as does the inspector's Device card; Layout and Checks take the height their content
-needs. The **?** at the top right opens Help (F1) and names the build: the version and the commit it is built at
-(`v0.2.6 · build 1a2b3c4d5`), as Home ▸ About ECAD does.
+An open card takes the height its content needs, up to the room there is; its "…" menu and its resize bar set
+another. The **?** menu at the top right ([above](#top-bar)) names the build: the version and the commit it is built
+at (`v0.2.7 · build 1a2b3c4d5`), as Home ▸ About ECAD does.
 
-## The inspector
+## Properties
 
-The rail at the right edge has one button each for **Device**, **Layout** and **Checks**; Checks
-carries a red dot when there are problems. While agent access is on, a fourth button, **Agent**,
-opens the Agent panel ([Agent access](agent-access.md#the-agent-panel)); its mark says the agent's
-state. Pressing one opens the inspector on that tab; pressing it again closes it. `]` or the close
-button folds it too.
+Four panels show what is selected, top to bottom ([The panels](panels.md)):
 
-- **Device** names what is selected in its header (tag, type, where it is), with a **Row** button
-  that opens its row in the Project workspace. Then a status line of its own checks and folding
-  sections. For a device: **Identity** (tag, description, function, location…), **Parts**,
-  **Where it is drawn** (a click goes to that symbol), **Connections**, and **Notes and
-  attributes**. A folded section shows a one-line summary. Wires and cables show their own
-  sections ([Wires](wires.md), [Cables](cables.md)); every editable field is described in
-  [Properties](properties.md).
-- **Layout**: **Placement** (position, rotation, mirror, read from the drawing), **Text on the
-  sheet** (each text's On box, where, and its text style), the **Contact table** (Below, Right,
-  Hidden) and **Line and colour**.
-- **Checks**: **This page** or **Project**, each check as a card with its fix and a go-to, then
-  "Elsewhere in the project" ([Checks](checks.md)).
+- **Page**: the open page, its fields and defaults. It folds itself while something is selected.
+- **Device**: the device's **Identity**, **Parts**, **Rating and datasheet**, **Notes and attributes**, how
+  many of its connections are wired and its **Symbols** (a click goes to that symbol), with a **Row** button
+  that opens its row in Project ▸ Devices. Wires and cables show their own fields here
+  ([Wires](wires.md), [Cables](cables.md)).
+- **Symbol**: this drawing of it: **Placement**, **Texts** (each text's On box, its position and its text
+  style), **Connections**, the **Contact table** and **Line and colour**.
+- **Checks**: the checks about the page, the device and the symbol, each once.
 
-With nothing selected, Device shows the page's properties and Layout its defaults.
+With nothing selected for a panel it says so in one line (`No device selected`). Every field is described in
+[Properties](properties.md). While agent access is on, the Agent panel opens in the Device panel (with Auto-collapse on, the other unpinned
+panels on its side fold, so it has their room)
+([Agent access](agent-access.md#the-agent-panel)). `]` closes the four panels, or opens them again.
+
+The project's checks are on Release ▸ **Checks**; the bottom bar's checks counter opens it ([Checks](checks.md)).
 
 ## The bottom bar
 
@@ -104,7 +115,7 @@ With nothing selected, Device shows the page's properties and Layout its default
   covered.
 - The foot says what the colours mean and gives the tab's counts; while a filter is on, Devices counts what
   it shows of all (`4 of 11 devices`). A filter that hides every row says `Nothing matches the filter.`
-- Click a row: the inspector shows that item only, with where it is drawn (a go-to), its own
+- Click a row: Properties shows that item only, with where it is drawn (a go-to), its own
   checks and its sections. Devices keeps the property editor (Tag, Description, Maker, Part
   number…), which runs the same commands as editing on the page.
 
@@ -117,8 +128,8 @@ read from the drawing is grey and, when it has a target, a click goes there. A c
 tints the changed cells for a moment.
 
 What each tab holds: [Devices](devices.md), [Terminal strips](terminal-strips.md), [PLC](plc.md),
-[Wires](wires.md), [Cables](cables.md#the-cable-manager), [Power](power.md), [Reports](reports.md). The check list is
-the inspector's Checks tab; a row's "1 check" opens it, filtered to that item.
+[Wires](wires.md), [Cables](cables.md#the-cable-manager), [Power](power.md), [Reports](reports.md). The project's
+checks are Release ▸ Checks; a row's "1 check" opens it, filtered to that item.
 
 ## Settings
 
@@ -127,14 +138,14 @@ Settings is a place you visit, opened from the project menu. It is described in
 
 ## What is remembered
 
-The panels, pins, the inspector and each page's zoom are kept per project in the program's own
+Where each panel sits, its pin, Auto-collapse and each page's zoom are kept per project in the program's own
 settings on this computer, not in the `.ecad` file. A setting that cannot be read starts with the
 default. A project always opens on **Draw**, whichever workspace was shown last.
 
 ## Limits
 
 - **Import** in the Project workspace is greyed: there is no importer yet.
-- **Share**, help, accounts and floating panels are not built yet.
+- **Report a bug** and accounts are not built yet.
 - Book's **Duplicate** does nothing yet, and its **Delete** removes generated pages and pages holding only a drawing from 3D.
 - Dropping a "Not on a page yet" device onto the sheet is not available yet.
 - The page thumbnails and the well's preview are sketches of a page, not renders of it.

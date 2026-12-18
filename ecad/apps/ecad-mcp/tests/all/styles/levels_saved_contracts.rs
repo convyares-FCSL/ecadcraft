@@ -1,8 +1,8 @@
 //! Terminal block levels through MCP: on a project saved
 //! at a path with spaces and non-ASCII letters, every new or changed write (`connection_points` with type
 //! and level, `place` of a level starter, `terminalblocklabel`, `toposition`, `jumper` with levels,
-//! `setprop` of `block_label.*`, `rating.*`, `part_number.<code>`, offers with codes, `link.*`
-//! with levels, `projectprops strip_<code>_part_number` and the registry keys) records one
+//! a level's own label, `setprop` of `rating.*`, `strippart` per terminal type, `strip` offers with codes, jumper
+//! bars with levels, the project's terminal part and the registry keys) records one
 //! transaction by `Author::Agent(<client>)`; hostile input is refused and records nothing;
 //! `stripplan`, `bom`, `checks` and `defaults {group: "Terminals"}` read and record nothing;
 //! reopened with writes off, every write is refused and the reads give what they gave before.
@@ -23,7 +23,8 @@ fn sets_key(ops: &[Op], key: &str) -> bool {
     // A fuse position's rating is the strip's typed field (a `ModifyDevice`).
     ops.iter().any(|o| match o {
         Op::SetProperty { key: k, .. } => k == key,
-        Op::ModifyDevice { before, after, .. } => before.value(key) != after.value(key),
+        Op::ModifyDevice { before, after, .. } => before.value(key) != after.value(key) || crate::common::changes_strip(std::slice::from_ref(o), key),
+        Op::SetProjectSettings { .. } => key == "project" && crate::common::changes_strip_defaults(std::slice::from_ref(o)),
         _ => false,
     })
 }
@@ -78,12 +79,12 @@ fn level_writes_by_the_agent_then_refused_with_writes_off() {
             ("terminalblocks", json!({"strip": x1, "type": "LNPE", "level": "N", "from": [190, 200], "to": [230, 200]}), &[]),
             ("place", json!({"symbol": "terminal_block_lnpe.3", "at": [300, 200], "device": x1}), &[]),
             ("terminalblocks", json!({"strip": x1, "type": "LNPE", "level": "PE", "position": "2", "from": [305, 200], "to": [315, 200]}), &[]),
-            ("setprop", json!({"device": x1, "key": "block_label.1.1", "value": "L1"}), &["block_label.1.1"]),
-            ("setprop", json!({"device": x1, "key": "part_number.terminal_block_lnpe", "value": "LNPE-1"}), &["part_number.terminal_block_lnpe"]),
-            ("setprop", json!({"device": x1, "key": "terminal_blocks", "value": "3LNPE+2x3"}), &["terminal_blocks"]),
-            ("setprop", json!({"device": x1, "key": "jumper_bar.1", "value": "1.2-3.2"}), &["jumper_bar.1"]),
+            ("terminalblocklabel", json!({"strip": x1, "at": "1", "level": 1, "text": "L1"}), &["block_label.1.1"]),
+            ("strippart", json!({"strip": x1, "item": "LNPE", "part_number": "LNPE-1"}), &["part_number.terminal_block_lnpe"]),
+            ("strip", json!({"strip": x1, "offer": "3LNPE+2x3"}), &["offer"]),
+            ("jumper", json!({"strip": x1, "positions": "1.2-3.2"}), &["jumper_bar.1"]),
             ("setprop", json!({"device": x1, "key": "terminal_block.level.separator", "value": "-"}), &["terminal_block.level.separator"]),
-            ("projectprops", json!({"props": {"strip_terminal_block_lnpe_part_number": "LNPE-P"}}), &["strip_terminal_block_lnpe_part_number"]),
+            ("strippart", json!({"project": true, "item": "LNPE", "part_number": "LNPE-P"}), &["project"]),
             (
                 "projectprops",
                 json!({"props": {"terminal_block.terminal_block_sensor.levels": "S,P,M"}}),
@@ -114,22 +115,23 @@ fn level_writes_by_the_agent_then_refused_with_writes_off() {
             let v = c.exec("terminalblocklabel", params.clone());
             assert_one_by_agent(&mut c, n, &format!("terminalblocklabel {params} → {v}"));
         }
-        // Jumper on two picked levels of one position: a cross-level link.
+        // Jumper on two picked levels of one position: it joins those two levels, never level 2 between them.
         let (a, b) = (level(&mut c, &x1, "1", ".1.1"), level(&mut c, &x1, "1", ".3.1"));
         let n = c.log().len();
         c.exec("jumper", json!({"connection_points": [a, b]}));
-        let ops = assert_one_by_agent(&mut c, n, "jumper 1.1 → 1.3").ops;
+        let ops = assert_one_by_agent(&mut c, n, "jumper 1.1, 1.3").ops;
         assert!(
             ops.iter()
-                .any(|o| matches!(o, Op::SetProperty { key, after: Some(v), .. } if key.starts_with("jumper_bar.") && ["1.1-1.3", "1-1.3"].contains(&v.replace(' ', "").as_str()))),
+                .any(|o| matches!(o, Op::ModifyDevice { after, .. } if after.device_type.as_strip().is_some_and(|s| s.jumper_bars.values().any(|j| ["1.1,1.3", "1,1.3"].contains(&j.positions.text().replace(' ', "").as_str()))))),
             "{ops:?}"
         );
         // Hostile input: refused through MCP, nothing recorded.
         let n = c.log().len();
         for (cmd, params) in [
-            ("setprop", json!({"device": x1, "key": "terminal_blocks", "value": "1000x2"})),
-            ("setprop", json!({"device": x1, "key": "terminal_blocks", "value": "6Q3"})),
-            ("setprop", json!({"device": x1, "key": "jumper_bar.2", "value": "1.1-4.2"})),
+            ("strip", json!({"strip": x1, "offer": "1000x2"})),
+            ("strip", json!({"strip": x1, "offer": "6Q3"})),
+            ("jumper", json!({"strip": x1, "positions": "1.1-4.2"})),
+            ("setprop", json!({"device": x1, "key": "terminal_blocks", "value": "6"})),
             ("terminalblocklabel", json!({"connection_point": t, "position": "x".repeat(10_000)})),
             ("terminalblocklabel", json!({"connection_point": t, "position": "1"})),
             ("toposition", json!({"device": x1, "strip": x2})),
@@ -170,12 +172,12 @@ fn level_writes_by_the_agent_then_refused_with_writes_off() {
         ("terminalblocklabel", json!({"connection_point": t, "text": "X"})),
         ("toposition", json!({"device": fuse, "strip": x2})),
         ("jumper", json!({"strip": x1, "positions": "1.3-2.3"})),
-        ("setprop", json!({"device": x1, "key": "block_label.1.2", "value": "N"})),
+        ("terminalblocklabel", json!({"strip": x1, "at": "1", "level": 2, "text": "N"})),
         ("setprop", json!({"device": x2, "key": "rating.3", "value": "6A"})),
-        ("setprop", json!({"device": x1, "key": "part_number.terminal_block_lnpe", "value": "X"})),
-        ("setprop", json!({"device": x1, "key": "terminal_blocks", "value": "4LNPE"})),
-        ("setprop", json!({"device": x1, "key": "jumper_bar.1", "value": "1.1-2.1"})),
-        ("projectprops", json!({"props": {"strip_terminal_block_lnpe_part_number": "X"}})),
+        ("strippart", json!({"strip": x1, "item": "LNPE", "part_number": "X"})),
+        ("strip", json!({"strip": x1, "offer": "4LNPE"})),
+        ("jumper", json!({"jumper_bar": {"strip": x1, "n": 1}, "positions": "1.1-2.1"})),
+        ("strippart", json!({"project": true, "item": "LNPE", "part_number": "X"})),
         ("projectprops", json!({"props": {"terminal_block.level.separator": ""}})),
         ("renumber", json!({"kind": "terminal_blocks", "start": 5})),
     ] {

@@ -548,12 +548,13 @@ fn a_valid_rewrite_of_a_snapshots_own_transaction_is_caught_at_that_snapshot() {
 fn a_rewrite_on_main_before_a_fork_is_found_by_the_chain_check_at_the_fork() {
     let f = build("m-before-fork");
     let mut log = log_of(&f.path, f.main);
-    let i = 29;
+    // Main's first line: the fixture's own transactions come before it.
+    let i = log.iter().position(|t| matches!(t.ops.as_slice(), [Op::AddItem { .. }])).unwrap();
     if let [Op::AddItem { item, .. }] = log[i].ops.as_mut_slice() {
         item.kind = ItemKind::Primitive(Primitive::Line { a: Pt::new(-1.0, -1.0), b: Pt::new(-2.0, -2.0) });
     }
     // Main alone re-chained; the branch keeps the old fork chain value.
-    rewrite(&f.path, f.main, 30, &log[i..]);
+    rewrite(&f.path, f.main, i as u64 + 1, &log[i..]);
     export(&f, "m-before-fork", "fork point");
     let c = verify_chain(&store(&f.path));
     assert!(!c.ok && has(&c.failures, "fork point"), "{:#?}", c.lines);

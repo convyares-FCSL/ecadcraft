@@ -23,7 +23,7 @@ fn adds(h: &mut H, label: &str) -> DeviceId {
 
 #[test]
 fn add_node_and_add_slot_make_devices_on_no_page() {
-    let (mut h, dir, _) = demo("plcadd");
+    let (_tmp, mut h, _) = demo("plcadd");
     h.state_mut().show_project_tab(ListsView::Plc);
     h.run_steps(6);
     let cpu = adds(&mut h, "Add node");
@@ -37,5 +37,4 @@ fn add_node_and_add_slot_make_devices_on_no_page() {
     let coupler = adds(&mut h, "Add node");
     assert_ne!(coupler, cpu);
     assert!(ecad_electrical::plc::rack::racks(&doc(&mut h)).contains(&coupler), "a second node");
-    let _ = std::fs::remove_dir_all(dir);
 }

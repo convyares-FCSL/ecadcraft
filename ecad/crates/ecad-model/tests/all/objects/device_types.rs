@@ -22,6 +22,7 @@ fn device_types_round_trip_as_their_words() -> Result<(), serde_json::Error> {
             "connector",
             "plc_rack",
             "plc_module",
+            "busbar",
             "general"
         ]
     );
@@ -141,23 +142,22 @@ fn the_text_fields_are_fields_not_properties() {
         assert!(matches!(l.commit(Author::User, "set", vec![op]), Err(ModelError::Precondition(_))), "{}", f.key());
     }
     let mut d = Device::default();
-    for (f, v) in TextField::ALL.into_iter().zip(["Main pump", "3RT2016", "Siemens", "A-0400", "UK 2,5"]) {
+    for (f, v) in TextField::ALL.into_iter().zip(["Main pump", "UK 2,5"]) {
         d.set_value(f.key(), Some(v)).unwrap();
         assert_eq!(d.text(f), Some(v));
         assert_eq!(d.get(f.key()), Some(v));
         assert_eq!(d.value(f.key()).as_deref(), Some(v));
     }
     assert!(d.properties.is_empty(), "set_value routes the keys to the fields");
-    assert_eq!(d.manufacturer.as_ref().map(|t| t.as_str()), Some("Siemens"), "`maker` is the manufacturer");
     assert_eq!(d.type_text.as_ref().map(|t| t.as_str()), Some("UK 2,5"), "`type` is the type text");
     // Too long, or a hidden character: refused; blank clears.
-    assert!(d.with_text(TextField::PartNumber, Some(&"9".repeat(65))).is_err());
+    assert!(d.with_text(TextField::TypeText, Some(&"9".repeat(65))).is_err());
     assert!(d.with_text(TextField::Description, Some(&"d".repeat(256))).is_ok());
     assert!(d.with_text(TextField::Description, Some(&"d".repeat(257))).is_err());
-    assert!(d.with_text(TextField::Manufacturer, Some("Sie\u{200b}mens")).is_err());
+    assert!(d.with_text(TextField::TypeText, Some("UK\u{200b}2,5")).is_err());
     assert_eq!(d.with_text(TextField::Description, Some("  ")).unwrap().description, None);
     let json = serde_json::to_value(&d).unwrap();
-    assert_eq!(json["manufacturer"], "Siemens");
+    assert_eq!(json["type_text"], "UK 2,5");
     let hidden = r#"{"tag":null,"tag_state":"automatic","description":"Pu\u202emp","properties":{},"definition":null,"device_type":"general"}"#;
     assert!(serde_json::from_str::<Device>(hidden).is_err(), "a bidi character in a description does not read");
 }
@@ -315,7 +315,10 @@ fn a_protective_device_s_rating_is_typed() {
     let mut ids = IdAllocator::seeded(15);
     let mut l = Ledger::new(15);
     let c: DeviceId = ids.fresh();
-    let wild = Protection::Fuse(Fuse { rated_current: Some(Amps(-1.0)), ..Fuse::default() });
+    let wild = Protection::Fuse(ecad_model::objects::devices::SingleFuse {
+        rating: Fuse { rated_current: Some(Amps(-1.0)), ..Fuse::default() },
+        serves: None,
+    });
     let bad = Device { device_type: DeviceType::Protection(wild), ..Device::default() };
     assert!(l.commit(Author::User, "wild", vec![Op::CreateDevice { id: c, device: bad }]).is_err());
     for key in ["rating", "rating.3"] {

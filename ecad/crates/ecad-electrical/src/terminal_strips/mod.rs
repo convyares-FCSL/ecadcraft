@@ -6,9 +6,10 @@
 //!   `terminal_block_pe`); each terminal block is one symbol with a connection point on each side of its circle (N and W
 //!   its clamp 1, S and E its clamp 2). A terminal block is PE when its connection points are protective earth points (stored on the point, set
 //!   from `terminal_block_pe` when it is placed); anything else is feed-through.
-//! - The strip's **offer** is its `terminal_blocks` property, `12` or `12+2PE`: feed-through
-//!   positions, then PE positions (`12+2PE` is 14 positions; a BOM of 12 feed-through and 2 PE).
-//!   Positions with no drawn terminal block are **spare**.
+//! - The strip's **offer** is its typed count per terminal type (`TerminalStrip::offer`), written and shown as
+//!   `12` or `12+2PE`: feed-through positions, then PE positions (`12+2PE` is 14 positions; a BOM of 12
+//!   feed-through and 2 PE). Positions with no drawn terminal block are **spare**. A type is named by its library
+//!   entry ([`terminal_blocks::type_ref`]); an entry this program's catalogue does not have offers nothing.
 //! - A conductor whose two ends are on two terminal blocks of one strip is a **bridge**. Every other
 //!   conductor on a terminal block is listed under the **clamp** it lands on, read from its connection point's key;
 //!   nothing about it is guessed from locations, cables or the drawing's directions.
@@ -29,9 +30,10 @@
 //! | a conductor (create, delete, attach, route, properties) and its net mates (wire numbers) | the strips it was on (kept) and is on now |
 //! | a cable (create, delete, members, properties) | the strips its members were on (kept) and are on now |
 //! | a page whose number or position changed (`SetProperty` number, book order, the sheet) | the strips with terminals on it (their Place) |
-//! | a strip's `block_label.*`, `terminal_block.*`, `part_number.<code>` (its own properties), and its fuse position ratings (its `ModifyDevice`): a device in scope | that strip |
+//! | a strip's typed data (jumper bars, accessories, parts, offer, level labels, fuse ratings: its `ModifyDevice`) or its `terminal_block.*` properties: a device in scope | that strip |
 //! | project `terminal_block.level.separator` or `terminal_block.<code>.levels` | the strips inheriting it (`inherits`, recorded only by strips with a multi-level position): rebuilt |
-//! | project `strip_<code>_*` or `terminal_block.<code>.description` | the strips inheriting it: their type part data and accessories only ([`strip_model::Strips::recompute_acc`]) |
+//! | project `terminal_block.<code>.description` | the strips inheriting it: their type part data and accessories only ([`strip_model::Strips::recompute_acc`]) |
+//! | `SetProjectSettings` changing the strip defaults (`ProjectSettings.strips`) | every strip: its type part data and accessories only |
 //! | a fuse terminal device created, changed or deleted | the `fuse-device` set ([`strip_model::Strips::note_devices`]) |
 //! | anything else | nothing |
 //!
@@ -44,6 +46,7 @@ pub(crate) mod hover;
 pub mod jumper_bars;
 pub mod numbering;
 pub mod pages;
+pub mod parts;
 pub mod strip_model;
 pub mod terminal_blocks;
 
@@ -55,11 +58,6 @@ use crate::CmdError;
 use crate::cables::cores::*;
 use strip_model::{BlockRow, StripData};
 
-/// The strip property that offers positions.
-pub(crate) const OFFER_KEY: &str = "terminal_blocks";
-/// The strip properties of its PE terminals' BOM row.
-pub(crate) const PE_PART_KEY: &str = "part_number.terminal_block_pe";
-pub(crate) const PE_MAKER_KEY: &str = "maker.terminal_block_pe";
 /// Most positions a strip offers.
 pub(crate) const MAX_POSITIONS: u32 = 999;
 /// The PE starter's key.
@@ -141,9 +139,24 @@ pub struct Offer {
 }
 
 impl Offer {
-    /// As stored: `12`, `12+2PE`, `12+2PE+4x3` (catalogue order).
+    /// As written: `12`, `12+2PE`, `12+2PE+4x3` (catalogue order).
     pub fn text(self) -> String {
         crate::terminal_strips::terminal_blocks::counts_text(&self.counts)
+    }
+
+    /// As stored: a count per terminal type it offers, in catalogue order.
+    pub fn entries(self) -> Vec<ecad_model::objects::devices::TypeCount> {
+        crate::terminal_strips::terminal_blocks::count_entries(&self.counts)
+    }
+
+    /// Of stored counts: the catalogue's types counted, an entry no catalogue type has left out.
+    pub fn of_entries(entries: &[ecad_model::objects::devices::TypeCount]) -> Option<Offer> {
+        if entries.is_empty() {
+            return None;
+        }
+        let counts = crate::terminal_strips::terminal_blocks::counts_of(entries);
+        let positions = counts.iter().fold(0u32, |a, b| a.saturating_add(*b));
+        Some(Offer { positions, pe: counts.get(1).copied().unwrap_or(0), counts })
     }
 
     /// Positions offered of type `t`.
@@ -164,18 +177,7 @@ pub fn parse_offer(text: &str) -> Result<Offer, CmdError> {
     Ok(Offer { positions, pe: counts.get(1).copied().unwrap_or(0), counts })
 }
 
-/// The `connection_points` value as stored (canonical `12+2PE`); empty clears it.
-///
-/// # Errors
-/// [`parse_offer`]'s.
-pub fn offer_value(value: Option<&str>) -> Result<Option<String>, CmdError> {
-    match value.map(str::trim).filter(|v| !v.is_empty()) {
-        None => Ok(None),
-        Some(v) => Ok(Some(parse_offer(v)?.text())),
-    }
-}
-
-/// The offer Checks' **Offer drawn** writes: every type at
+/// The offer Checks' **Offer drawn** writes, as written (`12+2PE`): every type at
 /// least its drawn positions; with no type codes, the plain rule (every drawn terminal, PE kept).
 pub fn offer_drawn_value(doc: &Document, c: DeviceId) -> String {
     use crate::terminal_strips::terminal_blocks as tt;
@@ -207,9 +209,9 @@ pub fn offer_drawn_value(doc: &Document, c: DeviceId) -> String {
     tt::counts_text(&counts)
 }
 
-/// A strip's stored offer, if readable.
+/// A strip's stored offer, if it has one.
 pub fn offer_of(doc: &Document, c: DeviceId) -> Option<Offer> {
-    doc.devices().get(&c)?.properties.get(OFFER_KEY).and_then(|v| parse_offer(v).ok())
+    Offer::of_entries(&strip_of(doc, c)?.offer)
 }
 
 /// The rows a generated `connection_points` sheet needs for `strip` (`None`: every strip): one heading per

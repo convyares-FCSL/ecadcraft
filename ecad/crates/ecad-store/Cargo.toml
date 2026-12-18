@@ -23,3 +23,7 @@ thiserror = { workspace = true }
 # File identity (device and inode on Unix, volume serial and file index on Windows) without
 # `unsafe` (BurntSushi, Unlicense OR MIT).
 same-file = "1.0.6"
+
+[dev-dependencies]
+# Each test that writes files gets a folder of its own (removed when dropped).
+tempfile = { workspace = true }

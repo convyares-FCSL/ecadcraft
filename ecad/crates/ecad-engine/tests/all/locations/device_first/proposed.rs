@@ -145,7 +145,7 @@ fn a_function_box_around_a_location_box_proposes_both() {
     assert!(v["message"].as_str().is_some_and(|m| m.starts_with("Function box =F1")), "{v}");
     h.run("locationbox", json!({"location": "+CP1", "corners": [[20, 100], [200, 220]]})).unwrap();
     let d = h.doc();
-    let labels: Vec<String> = ecad_electrical::locations::labels_on_page(&d, h.first_page()).into_iter().map(|(_, t, _)| t).collect();
+    let labels: Vec<String> = ecad_electrical::locations::labels_on_page(&d, h.first_page()).into_iter().map(|l| l.text).collect();
     assert!(labels.contains(&"=F1".to_string()) && labels.contains(&"+CP1".to_string()), "{labels:?}");
     let head = h.head();
     let (k, _) = place(&mut h, "coil", [75, 180]);
@@ -362,9 +362,11 @@ fn half_sets_only_that_half_and_undoes_exactly() {
     let before = h.doc();
     h.run("conflicts", json!({"answer": "half"})).unwrap();
     let after = h.doc();
-    let (b, a) = (&before.devices()[&x].properties, &after.devices()[&x].properties);
-    let changed: Vec<&String> = a.keys().chain(b.keys()).filter(|k| a.get(*k) != b.get(*k)).collect();
-    assert_eq!(changed, [&"location.plug".to_string()], "only the plug's location");
+    let (b, a) = (&before.devices()[&x], &after.devices()[&x]);
+    assert_eq!(b.properties, a.properties, "no property changes");
+    let changed: Vec<&ecad_model::PartPlace> =
+        a.part_locations.keys().chain(b.part_locations.keys()).filter(|k| a.part_locations.get(*k) != b.part_locations.get(*k)).collect();
+    assert_eq!(changed, [&ecad_model::PartPlace::Plug], "only the plug's location");
     assert_eq!(before.devices().len(), after.devices().len());
     undo_to(&mut h, 1, &before, "Half");
 }

@@ -25,10 +25,10 @@ fn tab(h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>, label:
 
 #[test]
 fn power_shows_the_demos_sources_and_a_source_in_the_right_panel() {
+    let tmp = tempfile::Builder::new().prefix("ecad-power-tab-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas);
-    let dir = std::env::temp_dir().join(format!("ecad-power-tab-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     project(&mut h, &dir);
     show(&mut h, ListsView::Power);
     let (keys, q03) = {
@@ -56,7 +56,7 @@ fn power_shows_the_demos_sources_and_a_source_in_the_right_panel() {
     // Selecting the row opens the right panel on it, with its sections.
     h.state_mut().dialogs.reports.as_mut().unwrap().power.table.selection.set([q03]);
     h.run_steps(4);
-    assert!(!h.state().shell.state.right_collapsed, "the panel opened");
+    assert!(h.state().card_is_open(ecad_app::shell::cards::Card::Device), "the panel opened");
     for title in ["Load", "Feeds"] {
         assert!(h.query_all_by_label(title).next().is_some(), "{title} in the panel");
     }
@@ -82,15 +82,14 @@ fn power_shows_the_demos_sources_and_a_source_in_the_right_panel() {
     h.run_steps(4);
     assert!(h.query_by_id("ecad.standards.catalogue.heattransfer").is_some(), "the Heat transfer catalogue");
     assert!(h.query_all_by_label_contains("New heat-transfer entry").next().is_some(), "a new entry is offered");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn heat_with_an_enclosure_shows_its_card_and_its_empty_table_from_its_tab() {
+    let tmp = tempfile::Builder::new().prefix("ecad-power-heat-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas);
-    let dir = std::env::temp_dir().join(format!("ecad-power-heat-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     project(&mut h, &dir);
     // +CP1's panel layout page makes its enclosure; no device in it has a dissipation typed.
     let k = h.state_mut().cad.run("place", serde_json::json!({"symbol": "coil", "at": [140, 100]})).unwrap();
@@ -118,7 +117,6 @@ fn heat_with_an_enclosure_shows_its_card_and_its_empty_table_from_its_tab() {
     h.state_mut().cad.run("enclosure", serde_json::json!({"location": "+CP1", "ambient": 30})).unwrap();
     h.run_steps(4);
     assert_eq!(h.get_by_label("Inside limit (\u{b0}C)").rect(), limit, "the fields stay where they were");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The Project workspace at `width` wide, as the app lays its window out, drawn in the interface
@@ -189,12 +187,12 @@ fn cut_text(h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>, area:
 
 #[test]
 fn the_head_never_covers_the_tabs_at_any_width() {
+    let tmp = tempfile::Builder::new().prefix("ecad-power-head-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     use cadcraft_ui_egui::i18n::Preference;
     let mut h = narrow(820.0);
-    let dir = std::env::temp_dir().join(format!("ecad-power-head-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     project(&mut h, &dir);
-    h.state_mut().shell.state.right_collapsed = false;
+    h.state_mut().open_card(ecad_app::shell::cards::Card::Device);
     // 820 px down to 640 px: each step stands for an inspector rail and tool strip that much wider
     // (the languages make them as wide as their words); then 820 px in German.
     for (width, language) in [(820.0, "en"), (760.0, "en"), (700.0, "en"), (640.0, "en"), (820.0, "de")] {
@@ -214,7 +212,6 @@ fn the_head_never_covers_the_tabs_at_any_width() {
             assert!(o.is_empty(), "{width} {language} {tab:?}: drawn over the tabs or the switch: {o:#?}");
         }
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -232,9 +229,9 @@ fn the_head_puts_a_part_that_does_not_fit_on_the_next_row() {
 
 #[test]
 fn a_heat_card_shows_each_line_whole() {
+    let tmp = tempfile::Builder::new().prefix("ecad-power-card-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let mut h = narrow(1100.0);
-    let dir = std::env::temp_dir().join(format!("ecad-power-card-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     project(&mut h, &dir);
     let k = h.state_mut().cad.run("place", serde_json::json!({"symbol": "coil", "at": [140, 100]})).unwrap();
     h.state_mut().cad.run("setprop", serde_json::json!({"device": k["device"], "key": "location", "value": "+CP1"})).unwrap();
@@ -251,18 +248,17 @@ fn a_heat_card_shows_each_line_whole() {
         assert!(said.iter().any(|t| t.contains(line)), "{line:?} on the card: {said:?}");
     }
     assert!(said.iter().any(|t| t.starts_with("Inside ") && !t.contains(" of \u{2014}") && !t.contains("\u{2014} of")), "{said:?}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn the_power_and_potentials_headings_follow_a_change_of_language() {
+    let tmp = tempfile::Builder::new().prefix("ecad-power-language-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     use ecad_app::power::list::PowerView;
     use ecad_app::settings::potentials::Potentials;
     use ecad_widgets::table::Column;
-    let titles = |c: &[Column]| c.iter().map(|c| c.title).collect::<Vec<_>>();
+    let titles = |c: &[Column]| c.iter().map(|c| c.title.to_string()).collect::<Vec<_>>();
     let mut h = narrow(1600.0);
-    let dir = std::env::temp_dir().join(format!("ecad-power-language-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     project(&mut h, &dir);
     show(&mut h, ListsView::Power);
     // French first: the tables are built in French.
@@ -303,5 +299,4 @@ fn the_power_and_potentials_headings_follow_a_change_of_language() {
         .filter_map(|n| egui_kittest::kittest::NodeT::accesskit_node(&n).label())
         .collect();
     assert!(drawn.iter().any(|t| t == "Typ") && !drawn.iter().any(|t| t == "Type"), "the sources' headings drawn in German: {drawn:?}");
-    let _ = std::fs::remove_dir_all(&dir);
 }

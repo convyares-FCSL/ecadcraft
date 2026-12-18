@@ -13,7 +13,7 @@
 
 use ecad_model::{DeviceId, Document, PageId, Subject};
 
-use crate::checks::{Fix, Object};
+use crate::checks::{Fix, Object, Sentence};
 use crate::plc::rack::{CardType, RackRef};
 use crate::plc::{CardData, PlcFix, RackData, kept::Plc};
 
@@ -85,6 +85,8 @@ pub struct Tile {
     /// The kind words at line 1's right (`16 outputs, relay`),
     /// and line 3: the card's description, else its type name (`Output card`).
     pub kind_words: String,
+    /// The kind words in the language shown.
+    pub kind_said: Sentence,
     pub title: String,
 }
 
@@ -205,32 +207,40 @@ pub(crate) fn range_words(doc: &Document, plc: &Plc, card: &CardData) -> String 
 /// `4 analogue in, 4–20 mA`, `CPU`, `power`, `comms, PROFINET, 2 ports`. The words after the comma
 /// are the module's signal, or a communication module's protocol and ports.
 pub fn kind_words(doc: &Document, card: &CardData) -> String {
+    kind_sentence(doc, card).english()
+}
+
+/// [`kind_words`] as a sentence, shown in the language chosen.
+pub fn kind_sentence(doc: &Document, card: &CardData) -> Sentence {
     let n = card.channels;
-    let plural = |one: &str, many: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {many}") };
+    let count = |one: &'static str, many: &'static str| Sentence::new(if n == 1 { one } else { many }).with("n", n);
     let base = match card.ty {
-        CardType::Cpu => "CPU".to_string(),
-        CardType::Im => "head module".to_string(),
-        CardType::Di => plural("input", "inputs"),
-        CardType::Dq => plural("output", "outputs"),
-        CardType::Ai => format!("{n} analogue in"),
-        CardType::Ao => format!("{n} analogue out"),
-        CardType::Rtd => format!("{n} RTD"),
-        CardType::Iol => format!("{n} IO-Link"),
-        CardType::Ps | CardType::Pm => "power".to_string(),
-        CardType::Cm => "comms".to_string(),
-        CardType::Module => crate::plc::edit::module_of(doc, card.id).map_or("module", |m| m.function.word()).replace('_', " "),
+        CardType::Cpu => Sentence::new("CPU"),
+        CardType::Im => Sentence::new("head module"),
+        CardType::Di => count("{n} input", "{n} inputs"),
+        CardType::Dq => count("{n} output", "{n} outputs"),
+        CardType::Ai => Sentence::new("{n} analogue in").with("n", n),
+        CardType::Ao => Sentence::new("{n} analogue out").with("n", n),
+        CardType::Rtd => Sentence::new("{n} RTD").with("n", n),
+        CardType::Iol => Sentence::new("{n} IO-Link").with("n", n),
+        CardType::Ps | CardType::Pm => Sentence::new("power"),
+        CardType::Cm => Sentence::new("comms"),
+        CardType::Module => match crate::plc::edit::module_of(doc, card.id) {
+            Some(m) => Sentence::new("{function}").with("function", m.function.word().replace('_', " ")),
+            None => Sentence::new("module"),
+        },
     };
     let Some(m) = crate::plc::edit::module_of(doc, card.id) else { return base };
     if let ecad_model::objects::plc::ModuleFunction::Communication(ecad_model::objects::plc::Communication::Link(c)) = &m.function {
-        let ports = match c.ports.len() {
-            0 => String::new(),
-            1 => ", 1 port".into(),
-            n => format!(", {n} ports"),
+        let with = |t| Sentence::new(t).with("base", base.clone()).with("protocol", c.protocol.label().to_string());
+        return match c.ports.len() {
+            0 => with("{base}, {protocol}"),
+            1 => with("{base}, {protocol}, 1 port"),
+            n => with("{base}, {protocol}, {n} ports").with("n", n),
         };
-        return format!("{base}, {}{ports}", c.protocol.label());
     }
     match m.signal_of(0) {
-        Some(s) if card.ty.has_channels() => format!("{base}, {}", s.label()),
+        Some(s) if card.ty.has_channels() => Sentence::new("{base}, {signal}").with("base", base).with("signal", s.label().to_string()),
         _ => base,
     }
 }
@@ -291,6 +301,7 @@ pub fn card_tile(doc: &Document, plc: &Plc, card: &CardData, head: String) -> Ti
         place: first_place(doc, card.id),
         drawn: if card.ty.has_channels() { card.chans.values().any(|c| !c.cells.is_empty()) } else { !pages_of(doc, card.id).is_empty() },
         kind_words: kind_words(doc, card),
+        kind_said: kind_sentence(doc, card),
         title: description(doc, card).unwrap_or_else(|| type_name(card.ty).to_string()),
     }
 }
@@ -310,6 +321,7 @@ fn free_tile(slot: u32) -> Tile {
         place: None,
         drawn: false,
         kind_words: String::new(),
+        kind_said: Sentence::none(),
         title: String::new(),
     }
 }
@@ -386,6 +398,7 @@ pub fn rack_tiles(doc: &Document, plc: &Plc, rack: &RackData) -> Vec<Tile> {
         place: first_place(doc, rack.id),
         drawn: true,
         kind_words: if rack.ty == CardType::Cpu { "CPU".into() } else { "head module".into() },
+        kind_said: Sentence::new(if rack.ty == CardType::Cpu { "CPU" } else { "head module" }),
         title: doc
             .devices()
             .get(&rack.id)

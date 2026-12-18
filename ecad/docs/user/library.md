@@ -45,7 +45,7 @@ circuit breaker) is 15 mm, an RCBO or RCD 20 mm, a motor Ø 12 mm and a terminal
 sits on the 5 mm grid. PLC cards and channels and connectors keep their 20 mm and 5 mm pitches.
 
 Each symbol brings its own tag prefix (a coil `K`, a fuse bank `F`). Change one in **Settings ▸
-Pages and sheets ▸ Tags** or with `tagsettings` ([Devices](devices.md#tag-settings)).
+Tags and numbering** or with `tagsettings` ([Devices](devices.md#tag-settings)).
 
 `symbols {"query":"-Q"}` in the command window lists the symbols and devices a search finds. Search knows the
 everyday words too: "isolator" or "main switch" finds the switch-disconnector, "motor breaker" or "MPCB" the motor
@@ -115,6 +115,19 @@ A copy left on the older version shows **update available** in the inspector, wi
 point follows it. A connection point label that was the old default takes the new one; a label set
 by hand stays.
 
+## Updating built-in symbols
+
+A project keeps its own copy of every built-in symbol it uses, so a drawing does not change when a newer ECAD draws a
+built-in differently. When the project's copy is older than the library's, the Symbol library shows **Update from
+library (n)** under its filters, with how many built-in symbols are older, and the Checks list has a
+**Built-in symbols older than the library** note with the same button (Ctrl+K: **Update built-in symbols from
+library**).
+
+The update moves every copy of those symbols to the library's version in one step; undo puts the older drawing back.
+Each copy keeps its place, its texts and its connection points, matched by key, so wires stay on. A symbol whose new
+version no longer has a point a copy uses is refused, naming the copy, as editing a project symbol is. Project symbols,
+and built-ins you edited into project symbols, are not touched: update those with **Update** in the inspector.
+
 ## Typed forms
 
 | Command | Does |
@@ -123,7 +136,13 @@ by hand stays.
 | `symboledit {definition, …, update: all \| selected \| none \| new, copies?}` | A new version, and the chosen placed copies updated |
 | `symbolimpact {definition, …}` | Read only: every placed copy, what changes and whether it clashes |
 | `symbolupdate {copies \| lineage, to?}` | Brings copies to the newest (or `to`) version; refused while one clashes |
+| `starterupdate {preview?, keys?}` | Lists the built-in symbols older than the library's (key, both content hashes, copies) and, without `preview`, updates them in one step; `keys` limits it to those built-ins |
 | `makesymbol {handles? \| component, name, key, …, replace?}` | A symbol from plain lines, arcs and texts, or from a drawn device |
+
+A symbol's `defaults` are `prefix`, `description`, `rating`, `join` (`device` or `part`), `aliases` and `family`: its type,
+one of `basic`, `contacts`, `protection`, `sensors`, `actuators`, `connectors`, `plc` or `other`; another word is
+refused and the reply lists these. A copy of a built-in (`symbolnew` with `from`) takes the built-in's type unless it is
+given one; a symbol with no type is listed under Other in the Symbol library.
 
 ## Limits
 

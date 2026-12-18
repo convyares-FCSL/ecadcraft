@@ -2328,9 +2328,11 @@ dependencies = [
  "eframe",
  "egui",
  "egui_kittest",
+ "flate2",
  "log",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
 ]
 
@@ -2346,6 +2348,7 @@ dependencies = [
  "ecad-model",
  "ecad-store",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
  "zstd",
 ]
@@ -2369,6 +2372,7 @@ dependencies = [
  "ron",
  "serde_json",
  "sys-locale",
+ "tempfile",
  "windows",
  "zbus",
 ]
@@ -2417,6 +2421,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
 ]
 
@@ -2470,6 +2475,7 @@ dependencies = [
  "egui",
  "egui_kittest",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -2505,6 +2511,7 @@ dependencies = [
  "chrono",
  "redb",
  "same-file",
+ "tempfile",
  "thiserror 2.0.21",
 ]
 
@@ -2533,6 +2540,7 @@ dependencies = [
  "calamine",
  "rust_xlsxwriter",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

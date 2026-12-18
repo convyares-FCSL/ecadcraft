@@ -66,12 +66,16 @@ impl StripAccessory {
             "r" | "remove" => {
                 let doc_items = read(s, |p, _| {
                     let doc = p.ledger.document();
-                    let key = if gap { format!("{}{at}", ecad_electrical::terminal_strips::accessories::AFTER_PREFIX) } else { format!("acc.{at}") };
-                    Ok(doc.devices().get(&c).and_then(|x| x.properties.get(&key)).cloned())
+                    use ecad_electrical::terminal_strips::accessories::Spot;
+                    let spot = match at.as_str() {
+                        "start" => Spot::Start,
+                        "end" => Spot::End,
+                        l => Spot::After(l.to_string()),
+                    };
+                    Ok(ecad_electrical::terminal_strips::strip_of(doc, c).map(|x| spot.items(x)).unwrap_or_default())
                 })
-                .ok()
-                .flatten();
-                match doc_items.and_then(|v| v.rsplit(',').next().map(str::to_string)) {
+                .unwrap_or_default();
+                match doc_items.last().map(|a| a.key()) {
                     Some(last) => json!({"strip": c.hex(), "at": at, "remove": [last]}),
                     None => json!({"strip": c.hex(), "at": at, "on": true, "items": null}),
                 }
@@ -147,10 +151,10 @@ impl Interactive for StripAccessory {
 // ---------------------------------------------------------------- Jumper
 
 /// `jumper`: a terminal (one already in a jumper bar extends it), then the next terminals; ranges
-/// between picks unless Skip; Enter writes one transaction, Esc nothing.
+/// between picks unless Skip; Hide makes or leaves the jumper bar hidden (it joins its positions, not drawn); Enter writes one transaction, Esc nothing.
 pub(crate) fn jumper(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
-    Ok(Box::new(Safe(Jumper { strip: None, extend: None, picks: Vec::new(), typed: Vec::new(), skip: false })))
+    Ok(Box::new(Safe(Jumper { strip: None, extend: None, picks: Vec::new(), typed: Vec::new(), skip: false, hide: false })))
 }
 
 struct Jumper {
@@ -161,6 +165,8 @@ struct Jumper {
     /// Labels typed at the prompt (positions on other pages).
     typed: Vec<String>,
     skip: bool,
+    /// Hide: the jumper bar joins its positions but is not drawn.
+    hide: bool,
 }
 
 impl Jumper {
@@ -186,12 +192,19 @@ impl Jumper {
                     prev = Some(l);
                 }
                 add.extend(self.typed.iter().cloned());
-                commit(s, "jumper", &json!({"jumper_bar": {"strip": c.hex(), "n": n}, "add": add.join(",")}))
+                let mut params = json!({"jumper_bar": {"strip": c.hex(), "n": n}, "add": add.join(",")});
+                if self.hide {
+                    params["shown"] = json!(false);
+                }
+                commit(s, "jumper", &params)
             }
             None => {
                 let mut params = json!({"strip": c.hex(), "connection_points": picks, "skip": self.skip});
                 if !self.typed.is_empty() {
                     params["positions"] = json!(self.typed.join(","));
+                }
+                if self.hide {
+                    params["shown"] = json!(false);
                 }
                 commit(s, "jumper", &params)
             }
@@ -210,9 +223,8 @@ impl Jumper {
                             let tag = ecad_electrical::devices::tags::tag_words(doc, c);
                             let order = ecad_electrical::terminal_strips::accessories::positions(doc, c);
                             let n = doc.devices().get(&c).and_then(|x| {
-                                ecad_model::connectivity::jumper_bars::of(&x.properties)
-                                    .into_iter()
-                                    .find(|(_, p)| p.select(&order).contains(&&label))
+                                ecad_model::connectivity::jumper_bars::of(x)
+                                    .find(|(_, j)| j.positions.select(&order).contains(&&label))
                                     .map(|(n, _)| n)
                             });
                             Ok((tag, n))
@@ -238,6 +250,10 @@ impl Jumper {
                 self.skip = !self.skip;
                 Ok(Step::Continue)
             }
+            Input::Keyword(k) if k.eq_ignore_ascii_case("hide") => {
+                self.hide = !self.hide;
+                Ok(Step::Continue)
+            }
             Input::Keyword(k) if k.eq_ignore_ascii_case("undo") => {
                 if self.typed.pop().is_none() {
                     self.picks.pop();
@@ -250,12 +266,7 @@ impl Jumper {
             }
             Input::Text(t) if self.strip.is_some() => {
                 let p = ecad_model::connectivity::jumper_bars::parse(&t).map_err(other)?;
-                for item in p.0 {
-                    match item {
-                        ecad_model::connectivity::jumper_bars::Item::One(l) => self.typed.push(l),
-                        ecad_model::connectivity::jumper_bars::Item::Range(a, b) => self.typed.push(format!("{a}-{b}")),
-                    }
-                }
+                self.typed.extend(p.0.iter().map(|item| item.text()));
                 Ok(Step::Continue)
             }
             Input::Text(t) => Err(crate::properties::forms::not_a_point(&t)),
@@ -272,12 +283,20 @@ impl Interactive for Jumper {
     fn prompt(&self, _s: &Session) -> Prompt {
         match (&self.strip, self.picks.last()) {
             (Some((_, tag)), Some((_, _, at))) => {
-                let mode = if self.skip { " (Skip on)" } else { "" };
+                let mode = match (self.skip, self.hide) {
+                    (true, true) => " (Skip on, Hide on)",
+                    (true, false) => " (Skip on)",
+                    (false, true) => " (Hide on)",
+                    (false, false) => "",
+                };
                 Prompt::new(format!("Next terminal of {tag}{mode} (Enter finishes)"), Accept { text: true, ..Accept::POINT })
-                    .kw(&["Skip", "Undo"])
+                    .kw(&["Skip", "Hide", "Undo"])
                     .base(v2(*at))
             }
-            _ => Prompt::new("Select first terminal", Accept::POINT).kw(&["Skip"]),
+            _ => {
+                let mode = if self.hide { " (Hide on)" } else { "" };
+                Prompt::new(format!("Select first terminal{mode}"), Accept::POINT).kw(&["Skip", "Hide"])
+            }
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {

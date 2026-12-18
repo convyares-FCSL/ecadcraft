@@ -187,6 +187,7 @@ pub fn scaling_of(ty: &DeviceType) -> Scaling {
         | DeviceType::Connector(_)
         | DeviceType::PlcRack(_)
         | DeviceType::PlcModule(_)
+        | DeviceType::Busbar(_)
         | DeviceType::General => Scaling::Fixed,
     }
 }
@@ -232,7 +233,7 @@ pub fn enclosure_budget(doc: &Document, e: EnclosureId, b: &Budget) -> Option<En
         has_heat_data: enc.heat.is_some(),
         heater_need: heat.heater.map(|h| (h.min_ambient.0, h.min_inside.0)),
     };
-    for (c, d) in doc.devices().iter().filter(|(_, d)| d.location.id() == Some(enc.location)) {
+    for (c, d) in doc.devices().iter().filter(|(c, _)| crate::locations::location_id(doc, **c) == Some(enc.location)) {
         match d.datasheet.power.usable().climate {
             Some(Climate::Fan { airflow }) => out.fans.push((*c, airflow, airflow * FAN_W_PER_K_PER_M3H)),
             Some(Climate::Heater { power }) => out.heaters.push((*c, power.0)),

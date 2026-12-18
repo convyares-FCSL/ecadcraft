@@ -16,6 +16,19 @@ fn rows(h: &mut H, c: DeviceId) -> Vec<(String, String, bool)> {
     s.rows.iter().filter(|r| r.key.starts_with("rating.")).map(|r| (r.key.clone(), r.value.clone(), r.editable)).collect()
 }
 
+/// A device of `symbol` placed at `at`; `busbar`, which has no symbol, is made from a run between two breakers.
+fn device(h: &mut H, symbol: &str, at: (f64, f64)) -> DeviceId {
+    if symbol != "busbar" {
+        return id(&crate::common::place(h, symbol, at), "device");
+    }
+    let (x, y) = at;
+    for dx in [0.0, 15.0] {
+        crate::common::place(h, "mcb1", (x + dx, y));
+    }
+    let w = h.run("wire", json!({"points": [[x, y + 10.0], [x + 15.0, y + 10.0]], "join": false})).unwrap();
+    id(&h.run("busbar", json!({"wires": [w["wire"]]})).unwrap(), "device")
+}
+
 /// Every field a placed device's kind has is a row; each one typed by itself takes its type's
 /// example, shows it, and clears again; one of another type is refused with the field's label.
 #[test]
@@ -40,11 +53,12 @@ fn every_rating_field_is_a_row_set_through_its_type() {
         "socket4",
         "plccpu",
         "plcdi",
+        "busbar",
     ]
     .into_iter()
     .enumerate()
     {
-        let c: DeviceId = id(&crate::common::place(&mut h, symbol, (40.0 + 40.0 * n as f64, 100.0)), "device");
+        let c = device(&mut h, symbol, (40.0 + 40.0 * n as f64, 100.0));
         let group = h.doc().devices()[&c].device_type.group();
         let shown = rows(&mut h, c);
         for f in group.rating_fields() {
@@ -130,10 +144,11 @@ fn the_rating_reader_fills_every_nameplate_field() {
     use ecad_model::objects::devices::FieldSource;
     let mut h = H::new(0x00d4_0403);
     let mut read = BTreeSet::new();
-    for (n, symbol) in
-        ["motor3", "lamp", "heater", "fuse", "mcb1", "rcd2", "rcbo2", "mpcb3", "overload3", "psu", "trafo", "coil", "prox3"].into_iter().enumerate()
+    for (n, symbol) in ["motor3", "lamp", "heater", "fuse", "mcb1", "rcd2", "rcbo2", "mpcb3", "overload3", "psu", "trafo", "coil", "prox3", "busbar"]
+        .into_iter()
+        .enumerate()
     {
-        let c: DeviceId = id(&crate::common::place(&mut h, symbol, (40.0 + 40.0 * n as f64, 160.0)), "device");
+        let c = device(&mut h, symbol, (40.0 + 40.0 * n as f64, 160.0));
         let group = h.doc().devices()[&c].device_type.group();
         let plate: Vec<_> = group.rating_fields().iter().filter(|f| f.source == FieldSource::Plate).collect();
         for f in &plate {

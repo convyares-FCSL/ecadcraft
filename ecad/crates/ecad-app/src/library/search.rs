@@ -6,7 +6,7 @@
 //! app's own, opened from the ECAD tab's Components group (**Find Symbol**); no CADCraft change.
 //! The same search is typed at the `place` prompt.
 //!
-//! It only reads the project, under the handle's short lock, and only when the query or the
+//! It only reads the project, under the handle's short loca.key.and_then(|k| crate::shell::keymap::first_words(k.bind_id())).map(|k| format!(" {k}")).unwrap_or_default(), and only when the query or the
 //! project's head changed.
 //!
 //! The same field also finds pages (by number or title) and actions (the
@@ -78,7 +78,7 @@ pub fn rows(doc: Option<&Document>, query: &str) -> (Vec<Row>, usize, Option<Str
         }
     }
     for a in crate::commands::actions::search(&q, MAX_ACTIONS) {
-        let key = a.key.map(|k| format!(" {}", k.words())).unwrap_or_default();
+        let key = a.key.and_then(|k| crate::shell::keymap::first_words(k.bind_id())).map(|k| format!(" {k}")).unwrap_or_default();
         out.push(Row {
             text: tr!("library.search.label_key_action", label = format!("{:<33}", a.label), key = key.to_string()),
             pick: Pick::Action(a.id),
@@ -168,6 +168,8 @@ pub fn choices(p: &ecad_engine::Project, pick: &Pick) -> Vec<Choice> {
                     !matches!(s.kind, symbols::Kind::Contact { .. } | symbols::Kind::ChangeOver)
                         || ecad_electrical::devices::placing::takes_contacts(doc, *c)
                 })
+                // A head is drawn again on a device by its tag (an additional main symbol), not offered here.
+                .filter(|c| !ecad_electrical::devices::placing::joins_as_additional(doc, *c, s))
                 .filter_map(|c| {
                     let labels = ecad_electrical::devices::placing::join_labels(doc, c, s, &none).ok()?;
                     let tag = ecad_electrical::devices::tags::tag_words(doc, c);
@@ -188,15 +190,14 @@ pub fn choices(p: &ecad_engine::Project, pick: &Pick) -> Vec<Choice> {
             out
         }
         Pick::Device(tag) => {
-            let Some(c) = ecad_model::naming::tag::enter_given(tag, ecad_electrical::defaults::print::tag_style(doc))
-                .ok()
-                .and_then(|g| ecad_electrical::devices::tags::holder_of(doc, &g.key(), None))
-            else {
+            let Some(c) = ecad_electrical::devices::tags::device_named(doc, tag).ok() else {
                 return Vec::new();
             };
             let own = ecad_model::naming::tag::parse(tag).map(|(px, _)| px).unwrap_or_default();
             let mut found: Vec<(u8, Choice)> = symbols::catalogue::STARTERS
                 .iter()
+                // A head is drawn again by placing it with the device's tag (an additional main symbol), not offered here.
+                .filter(|s| !ecad_electrical::devices::placing::joins_as_additional(doc, c, s))
                 .filter_map(|s| {
                     let labels = ecad_electrical::devices::placing::join_labels(doc, c, s, &none).ok()?;
                     let text = format!("{:<28} {}", s.name, labels.join("/"));
@@ -320,7 +321,9 @@ impl SymbolSearch {
         crate::shell::hosted(window, self.host).show(ctx, |ui| {
             if let Some(p) = &self.picked {
                 let what = match p {
-                    Pick::Symbol(k) => tr!("library.search.place_name_as", name = (symbols::catalogue::starter(*k).name).to_string()),
+                    Pick::Symbol(k) => {
+                        tr!("library.search.place_name_as", name = crate::text::label(symbols::catalogue::starter(*k).name).to_string())
+                    }
                     Pick::Device(t) => tr!("library.search.add_to_t", t = t.to_string()),
                     Pick::Page(_) | Pick::Action(_) | Pick::Project(_) => String::new(),
                 };

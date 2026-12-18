@@ -32,10 +32,9 @@ fn click(h: &mut H, label: &str) {
 
 #[test]
 fn the_release_dialog_checks_releases_and_asks_before_replacing() {
+    let tmp = tempfile::Builder::new().prefix("ecad-027-ui-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     ecad_engine::export::printbook::install_io();
-    let dir = std::env::temp_dir().join(format!("ecad-027-ui-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
     let path = demo_file(&dir);
     let deltas: Deltas = Arc::default();
     let mut h = harness_with(Some(deltas.clone()));
@@ -50,7 +49,7 @@ fn the_release_dialog_checks_releases_and_asks_before_replacing() {
     let w01 = crate::pages::project_panel::doc(&mut h).cables_tagged("-W01")[0];
     ok(&mut h, &format!(r#"setprop {{"cable": "{}", "key": "unused.GNYE", "value": "yes"}}"#, w01.hex()));
 
-    // Publish ▸ Revisions ▸ Release on the ribbon opens the dialog: Rev 1, its fields empty, Release
+    // Release ▸ Revisions ▸ Release on the ribbon opens the dialog: Rev 1, its fields empty, Release
     // disabled until Description and Drawn are filled.
     h.state_mut().open_revisions_tab();
     h.run_steps(3);
@@ -134,7 +133,6 @@ fn the_release_dialog_checks_releases_and_asks_before_replacing() {
         assert!(rows.iter().all(|(c, place)| c.page.is_none() || !place.is_empty()), "the shown rows are worded");
     }
     h.state_mut().warm.set_inline(true);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Ticking `Release with 1 error` takes the warning away but keeps its room: Release stays where the pointer

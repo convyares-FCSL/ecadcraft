@@ -291,10 +291,16 @@ impl OfferSource {
     }
 }
 
-/// A cable's core offer read from its `type` text, where it has no offer of its own or from its
-/// cable type.
-pub fn cable_offer(props: &ecad_model::Properties) -> Option<(CoreOffer, OfferSource)> {
-    Some((type_offer(props.get("type")?)?, OfferSource::Type))
+/// A cable's core offer from its type as written ([`ecad_model::Cable::type_cores`]), where it has no offer of
+/// its own or from its cable type.
+pub fn cable_offer(cab: &ecad_model::Cable) -> Option<(CoreOffer, OfferSource)> {
+    Some((cab.type_cores.clone()?, OfferSource::Type))
+}
+
+/// Set cable `cab`'s [`ecad_model::Cable::type_cores`] from its type as written: the offer its notation names, or
+/// none. Run by the commands that write the type; reading never parses it.
+pub fn set_type_cores(cab: &mut ecad_model::Cable) {
+    cab.type_cores = cab.type_text.as_ref().and_then(|t| type_offer(t.as_str()));
 }
 
 /// How one core of a cable stands against its offer.
@@ -370,7 +376,7 @@ impl CoreCount {
 
 /// Count a cable's stored cores against `offer` (read as stored, never
 /// matched by order). A placed core counts as the offered core of its label; a placed core with
-/// no label, a label the offer lacks, or a label an earlier core has is over. The spare cores are
+/// no label, a label the offer lacks, or a label an earlier core has is over; a drain core is neither. The spare cores are
 /// the stored cores on no line, in core order.
 pub fn count_cores(offer: Option<(Vec<String>, OfferSource, String)>, members: &[Core]) -> CoreCount {
     let placed = |m: &Core| m.position != ecad_model::CorePosition::Unplaced;
@@ -390,7 +396,8 @@ pub fn count_cores(offer: Option<(Vec<String>, OfferSource, String)>, members: &
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut matched: Vec<Option<String>> = vec![None; members.len()];
     let mut over = Vec::new();
-    for (i, m) in members.iter().enumerate().filter(|(_, m)| placed(m)) {
+    // A drain core is beyond the offer: never counted against it.
+    for (i, m) in members.iter().enumerate().filter(|(_, m)| placed(m) && !m.is_drain()) {
         let hit = label(m).and_then(|l| offer.iter().find(|o| o.eq_ignore_ascii_case(&l))).filter(|o| seen.insert(o.to_ascii_uppercase()));
         match (hit, matched.get_mut(i)) {
             (Some(o), Some(x)) => *x = Some(o.clone()),

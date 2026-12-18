@@ -17,8 +17,9 @@ use serde_json::{Value, json};
 use crate::common::free_port;
 use crate::mcp_contracts::{AGENT, Client, TempDir};
 
+/// `args` after the two automation roots every command line gives.
 fn os(args: &[&str]) -> Vec<std::ffi::OsString> {
-    args.iter().map(Into::into).collect()
+    ["--automation-read-root", ".", "--automation-write-root", "."].iter().chain(args).map(Into::into).collect()
 }
 
 /// The server `main.rs` starts for `ecad-mcp --connect PORT [--write]` with no project (headless
@@ -29,7 +30,9 @@ fn connect_server(port: u16, write: bool) -> EcadMcp {
     if write {
         args.push("--write");
     }
-    let Ok(Invocation::Serve { project, create, options, connect: Some(port), launch }) = parse_args(os(&args)) else { panic!("{args:?} parses") };
+    let Ok(Invocation::Serve { project, create, options, connect: Some(port), launch, .. }) = parse_args(os(&args)) else {
+        panic!("{args:?} parses")
+    };
     assert!(project.is_none() && !create && !launch);
     let opener = ecad_mcp::opener(project, create, options.write);
     EcadMcp::connect(port, launch, opener, options).unwrap()
@@ -222,6 +225,7 @@ fn stdio_connect_mode_answers_headless_and_exits_when_stdin_closes() {
     let settings = TempDir::new("t035 stdio");
     let port = free_port().to_string();
     let mut child = Command::new(env!("CARGO_BIN_EXE_ecad-mcp"))
+        .args(["--automation-read-root", &settings.file(""), "--automation-write-root", &settings.file("")])
         .args(["--connect", &port, "--write"])
         .env("ECAD_SETTINGS_DIR", settings.file(""))
         .stdin(Stdio::piped())

@@ -622,10 +622,21 @@ fn devices(d: &Document, detail: bool) -> Vec<Value> {
                 "points": points,
             });
             if detail {
-                // The device's text fields, then what is left in its bag.
+                // The device's text fields and its parts, then what is left in its bag.
                 for f in ecad_model::TextField::ALL {
                     row[f.key()] = json!(c.text(f));
                 }
+                // Its main part's fields, by the words the BOM uses.
+                for (k, v) in [
+                    ("maker", c.manufacturer()),
+                    ("part_number", c.part_number()),
+                    ("supplier", c.supplier()),
+                    ("article_number", c.article_number()),
+                ] {
+                    row[k] = json!(v);
+                }
+                row["main"] = json!(c.main);
+                row["accessories"] = json!(c.accessories);
                 row["properties"] = json!(c.properties);
             }
             (tag.unwrap_or_default().to_string(), row)
@@ -683,7 +694,7 @@ fn wires(d: &Document) -> Vec<Value> {
                 "size": w.size.map(|s| s.to_string()),
                 "colours": w.colours.as_ref().map(ToString::to_string),
                 "fixed": w.number_fixed(),
-                "potential": w.potential_name(),
+                "potential": w.potential.map(|p| d.settings().wiring.potential_name(p)),
                 "rating": w.rating.values().into_iter().map(|(k, v)| format!("{k}: {v}")).chain(w.load.map(|a| format!("load: {a}"))).collect::<Vec<_>>(),
                 "protected_by": w.protected_by.map(|p| protected_name(d, p)),
                 "cable": cable.map(|c| c.0.clone()),
@@ -751,7 +762,7 @@ fn cables(d: &Document) -> Vec<Value> {
                 "cable_type": k.cable_type.as_ref().map(ecad_model::StyleRef::text),
                 "shield": k.shield.map(ecad_model::naming::words::Word::word),
                 "protected_by": k.protected_by.map(|p| protected_name(d, p)),
-                "cabinet_end": ecad_model::naming::words::Word::word(k.cabinet_end),
+                "from_end": k.from_end.map(|d| d.hex()),
                 "members": members,
                 "ends": ends,
             })

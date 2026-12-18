@@ -31,7 +31,6 @@ pub mod designations;
 use std::collections::BTreeMap;
 
 use crate::CmdError;
-use ecad_model::document::book::LOCATION_KEY;
 use ecad_model::{
     Aid, AidId, Color, DeviceId, Document, Form, IdAllocator, Item, ItemId, ItemKind, Layer, LayerId, LocationBox, Op, PageId, Primitive, Pt,
     Representation, RepresentationId, Style, Subject,
@@ -45,7 +44,7 @@ pub(crate) const PANEL_TEMPERATURE_KEY: &str = "panel_temperature";
 pub(crate) const BOX_STYLE_KEY: &str = "style";
 /// The reserved layer of location boxes (`ecad.location-box`).
 pub const LAYER: &str = "ECAD-LOCATIONS";
-/// The linetype of a box outline.
+/// The CAD library's dashed linetype, drawn at a jumper bar's scale for its pieces.
 pub const LINETYPE: &str = "DASHED";
 /// How far the label sits inside the top-left vertex.
 pub(crate) const LABEL_INSET: f64 = 1.5;
@@ -79,12 +78,18 @@ pub struct LocBox {
     pub lo: Pt,
     pub hi: Pt,
     pub area: f64,
+    /// Its location's stored description, if the entry has one.
+    pub location_description: Option<String>,
+    /// Its function's stored description.
+    pub function_description: Option<String>,
+    /// Where its label sits (`None`: inside its top-left corner, upright).
+    pub label: Option<ecad_model::BoxLabel>,
 }
 
-/// A device in the sense of locations and the BOM: a device with a tag (a BOM
-/// item is a loose part).
+/// A device in the sense of locations and the BOM: a device with a tag, or a sub-part named by
+/// its parent (a BOM item is a loose part).
 pub fn is_device(doc: &Document, c: DeviceId) -> bool {
-    doc.devices().get(&c).is_some_and(|x| !x.tag.is_none())
+    doc.devices().get(&c).is_some_and(|x| !x.tag.is_none() || x.part_of.is_some())
 }
 
 /// Location box `a`'s values, when `a` is one.
@@ -93,7 +98,7 @@ pub fn box_values(doc: &Document, a: AidId) -> Option<&LocationBox> {
 }
 
 /// The box representation `r` (`rid`) stands for, if it is one with a drawable outline.
-pub(crate) fn box_of_rep(doc: &Document, rid: RepresentationId, r: &Representation) -> Option<LocBox> {
+pub fn box_of_rep(doc: &Document, rid: RepresentationId, r: &Representation) -> Option<LocBox> {
     let Subject::Aid(c) = r.subject else { return None };
     if r.form != Form::Drawn || r.role != ecad_model::Role::LocationBox {
         return None;
@@ -101,7 +106,7 @@ pub(crate) fn box_of_rep(doc: &Document, rid: RepresentationId, r: &Representati
     let values = box_values(doc, c)?;
     let item = *r.items.first()?;
     let vertices = match &doc.items().get(&item)?.kind {
-        ItemKind::Primitive(Primitive::Polyline { vertices, closed: true }) => vertices.clone(),
+        ItemKind::Primitive(Primitive::Polyline { vertices, closed: true, .. }) => vertices.clone(),
         _ => return None,
     };
     if vertices.len() < 3 || vertices.iter().any(|v| !v.is_finite()) {
@@ -117,6 +122,9 @@ pub(crate) fn box_of_rep(doc: &Document, rid: RepresentationId, r: &Representati
         page: r.page,
         location: designations::shown(doc, Aspect::Location, location_key.as_deref()),
         function: designations::shown(doc, Aspect::Function, function_key.as_deref()),
+        location_description: location_key.as_deref().and_then(|k| designations::description_of(doc, Aspect::Location, k)),
+        function_description: function_key.as_deref().and_then(|k| designations::description_of(doc, Aspect::Function, k)),
+        label: values.label,
         location_key,
         function_key,
         area: area(&vertices),
@@ -271,14 +279,17 @@ impl LocBox {
     }
 }
 
-/// Where a value comes from: stored ([`Source::Device`], [`Source::Override`]) or, for a context
-/// (a proposal), a box, a page or the project.
+/// Where a value comes from: stored ([`Source::Device`], [`Source::Override`]), its device's for a sub-part
+/// ([`Source::Parent`]) or, for a context (a proposal), a box, a page or the project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Source {
     /// The device's own value.
     Device,
     /// The device's override for a type of its symbols (`location.<type>`).
     Override,
+    /// The location of the device a sub-part belongs to (inherited): a sub-part is where its device is, unless one
+    /// is set on it by hand.
+    Parent(DeviceId),
     /// A location box on a page.
     Box { aid: AidId, page: PageId },
     /// A page's `location`.
@@ -295,6 +306,7 @@ impl Source {
         match self {
             Source::Device => "device",
             Source::Override => "override",
+            Source::Parent(_) => "parent",
             Source::Box { .. } => "box",
             Source::Page(_) => "page",
             Source::Project => "project",
@@ -333,6 +345,7 @@ impl Located {
             Source::Box { page, .. } => format!("(from box on {})", ecad_model::document::book::page_number(doc, page)),
             Source::Page(p) => format!("(from page {})", ecad_model::document::book::page_number(doc, p)),
             Source::Project => "(project)".into(),
+            Source::Parent(_) => "(inherited)".into(),
             Source::Device | Source::Override | Source::None => String::new(),
         }
     }
@@ -461,15 +474,38 @@ pub fn shared_context(doc: &Document, c: DeviceId, a: Aspect) -> Option<String> 
     shared.and_then(|s| s.value)
 }
 
-/// Device `c`'s stored value of aspect `a`: its own field, else none.
+/// Device `c`'s value of aspect `a`: its own field, else none; a sub-part's location is its device's unless one is
+/// set on it by hand ([`location_id`]).
 pub(crate) fn resolve_in(doc: &Document, c: DeviceId, a: Aspect) -> Located {
+    if a == Aspect::Location
+        && let Some(parent) = inherits_location(doc, c)
+    {
+        return Located { source: Source::Parent(parent), ..resolve_in(doc, parent, a) };
+    }
     match doc.devices().get(&c).and_then(|x| designations::device_key(x, a)) {
         Some(k) => Located::of(doc, a, &k, Source::Device),
         None => Located::none(),
     }
 }
 
-/// Device `c`'s location: its stored `location`, else none (no inheritance). `cache` is not
+/// The device whose location sub-part `c` takes: its device, when `c` has no location set by hand and its device
+/// has one. `None` for a device that is not a sub-part, or one with a location set on it on purpose (typed; a page or
+/// a box only proposes).
+fn inherits_location(doc: &Document, c: DeviceId) -> Option<DeviceId> {
+    let d = doc.devices().get(&c)?;
+    let parent = d.part_of.as_ref()?.device;
+    (!d.location.is_manual() && doc.devices().get(&parent)?.location.id().is_some()).then_some(parent)
+}
+
+/// Device `c`'s location entry: its own, but a sub-part's is its device's unless one is set on it by hand. The one
+/// rule every reader of a device's place uses (reports, panels, the tag prefix). A sub-part has no sub-parts of its
+/// own, so its device's is that device's own field.
+pub fn location_id(doc: &Document, c: DeviceId) -> Option<ecad_model::LocationId> {
+    let at = inherits_location(doc, c).unwrap_or(c);
+    doc.devices().get(&at)?.location.id()
+}
+
+/// Device `c`'s location: its stored `location` (a sub-part's, its device's unless set by hand), else none. `cache` is not
 /// read; it stays for callers that also read contexts.
 pub fn resolve_with(doc: &Document, c: DeviceId, _cache: &mut BoxCache) -> Located {
     resolve_in(doc, c, Aspect::Location)
@@ -485,22 +521,21 @@ pub fn resolve_function(doc: &Document, c: DeviceId) -> Located {
     resolve_in(doc, c, Aspect::Function)
 }
 
-/// The override property of representation `r`: `location.socket` or
-/// `location.plug` for a connector half or pin (a pin pair uses the socket's), else
-/// `location.<type>`; `None` for a head.
-pub(crate) fn override_key(doc: &Document, r: &Representation) -> Option<String> {
+/// The part of its device representation `r` is, for a location override: the socket or plug for a connector half or
+/// pin (a pin pair uses the socket's), else its part role; `None` for a head.
+pub(crate) fn override_part(doc: &Document, r: &Representation) -> Option<ecad_model::PartPlace> {
     use crate::symbols::Side;
     if let Some(side) = crate::connectors::rep_side(doc, r) {
-        return Some(format!("{LOCATION_KEY}.{}", if side == Side::Plug { "plug" } else { "socket" }));
+        return Some(if side == Side::Plug { ecad_model::PartPlace::Plug } else { ecad_model::PartPlace::Socket });
     }
     let t = crate::symbols::reps::rep_type(doc, r);
-    (t != ecad_model::PartRole::Head).then(|| format!("{LOCATION_KEY}.{}", ecad_model::Word::word(t)))
+    (t != ecad_model::PartRole::Head).then_some(ecad_model::PartPlace::Role(t))
 }
 
 /// Whether `t` may name an override: a type word other than `head`, or
 /// `socket` / `plug`.
 pub(crate) fn override_type_ok(t: &str) -> bool {
-    matches!(t, "socket" | "plug") || <ecad_model::PartRole as ecad_model::Word>::parse(t).is_some_and(|x| x != ecad_model::PartRole::Head)
+    ecad_model::PartPlace::parse(t).is_some()
 }
 
 /// Representation `r`'s location, first match wins: a strip's own (a strip has
@@ -509,19 +544,18 @@ pub fn rep_location(doc: &Document, c: DeviceId, r: &Representation) -> Located 
     if crate::terminal_strips::strip_of(doc, c).is_some() {
         return resolve(doc, c);
     }
-    let props = doc.devices().get(&c).map(|x| &x.properties);
-    if let Some(k) = override_key(doc, r).and_then(|key| props.and_then(|p| p.get(&key))) {
-        return Located::of(doc, Aspect::Location, k, Source::Override);
+    let own = doc.devices().get(&c).zip(override_part(doc, r)).and_then(|(d, p)| d.part_locations.get(&p));
+    if let Some(id) = own {
+        return Located::of(doc, Aspect::Location, &id.hex(), Source::Override);
     }
     resolve(doc, c)
 }
 
-/// The location of half `side` of connector `c`: `location.socket` /
-/// `location.plug`, else the connector's.
+/// The location of half `side` of connector `c`: its socket or plug override, else the connector's.
 pub fn half_location(doc: &Document, c: DeviceId, side: crate::symbols::Side) -> Located {
-    let key = format!("{LOCATION_KEY}.{}", if side == crate::symbols::Side::Plug { "plug" } else { "socket" });
-    match doc.devices().get(&c).and_then(|x| x.properties.get(&key)) {
-        Some(k) => Located::of(doc, Aspect::Location, k, Source::Override),
+    let part = if side == crate::symbols::Side::Plug { ecad_model::PartPlace::Plug } else { ecad_model::PartPlace::Socket };
+    match doc.devices().get(&c).and_then(|x| x.part_locations.get(&part)) {
+        Some(id) => Located::of(doc, Aspect::Location, &id.hex(), Source::Override),
         None => resolve(doc, c),
     }
 }
@@ -530,6 +564,10 @@ pub fn half_location(doc: &Document, c: DeviceId, side: crate::symbols::Side) ->
 /// the tag after the device's function and its representation's location, each where the
 /// symbol's context for that aspect differs (`=F1+CP1-K01`). Reads `r`'s page only.
 pub(crate) fn shown_tag(doc: &Document, c: DeviceId, r: &Representation, tag: &str, cache: &mut BoxCache) -> String {
+    // Bare: the boxes and the title block say where it is.
+    if crate::defaults::print::tag_designation(doc) == crate::defaults::print::TagDesignation::Bare {
+        return tag.to_string();
+    }
     let mut prefix = String::new();
     for a in Aspect::ALL {
         let own = match a {
@@ -561,8 +599,8 @@ pub fn label_of(b: &LocBox) -> (String, Pt) {
     (if text.is_empty() { "+?".into() } else { text }, Pt::new(tl.x + LABEL_INSET, tl.y - LABEL_INSET))
 }
 
-/// The style of box `b` on layer `layer`: dash-dot when it carries a function (`ecad.function-box.linetype`), else
-/// dashed.
+/// The style of box `b` on layer `layer`: ECAD's dash-dot when it carries a function (`ecad.function-box.linetype`),
+/// and a new box stores it too (a box is drawn in its location style either way).
 fn box_style_for(layer: LayerId, b: &LocationBox) -> Style {
     let mut s = box_style(layer);
     if b.function.is_some() {
@@ -571,15 +609,15 @@ fn box_style_for(layer: LayerId, b: &LocationBox) -> Style {
     s
 }
 
-/// The linetype of a box carrying a function (our own definition).
-pub(crate) const FUNCTION_LINETYPE: &str = "DASHDOT";
+/// The linetype of a box carrying a function: ECAD's dash-dot.
+pub(crate) const FUNCTION_LINETYPE: &str = ecad_model::palette::line::DASHDOT;
 
 /// The style of a box outline on layer `layer`.
 fn box_style(layer: LayerId) -> Style {
     Style {
         layer,
         color: Color::ByLayer,
-        linetype: ecad_model::text!(ecad_model::LinetypeName, LINETYPE),
+        linetype: ecad_model::text!(ecad_model::LinetypeName, ecad_model::palette::line::DASHDOT),
         lineweight: crate::cables::words::WIRE_WEIGHT as i16,
     }
 }
@@ -669,11 +707,15 @@ pub(crate) fn plan_box_with(
     let rep: RepresentationId = ids.fresh();
     let style = box_style_for(layer, &values);
     ops.push(Op::CreateAid { id: aid, aid: Aid::Box(values) });
-    ops.push(Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Primitive(Primitive::Polyline { vertices, closed: true }) } });
+    ops.push(Op::AddItem {
+        id: item,
+        item: Item { page, style, kind: ItemKind::Primitive(Primitive::Polyline { vertices, closed: true, bulges: ecad_model::Bulges::STRAIGHT }) },
+    });
     ops.push(Op::LinkRepresentation {
         id: rep,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Aid(aid),
             page,
             form: Form::Drawn,
@@ -704,7 +746,7 @@ pub(crate) fn plan_from_item_with(doc: &Document, ids: &mut IdAllocator, item: I
         return Err(CmdError::refused(format!("That outline belongs to {who}; draw a box instead.")));
     }
     let vertices = match &it.kind {
-        ItemKind::Primitive(Primitive::Polyline { vertices, closed: true }) => vertices.clone(),
+        ItemKind::Primitive(Primitive::Polyline { vertices, closed: true, .. }) => vertices.clone(),
         _ => return Err(CmdError::refused(NOT_CLOSED)),
     };
     check_outline(&vertices)?;
@@ -724,6 +766,7 @@ pub(crate) fn plan_from_item_with(doc: &Document, ids: &mut IdAllocator, item: I
         id: rep,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Aid(aid),
             page: it.page,
             form: Form::Drawn,
@@ -778,6 +821,9 @@ pub(crate) fn planned_box(doc: &Document, p: &Planned) -> Option<LocBox> {
         page,
         location: code(Aspect::Location, &location_key),
         function: code(Aspect::Function, &function_key),
+        location_description: None,
+        function_description: None,
+        label: None,
         location_key,
         function_key,
         area: area(&vertices),
@@ -795,7 +841,7 @@ pub fn reshape_refusal(doc: &Document, id: ItemId, after: &Item) -> Option<Strin
     if r.role != ecad_model::Role::LocationBox || box_values(doc, c).is_none() {
         return None;
     }
-    let ok = matches!(&after.kind, ItemKind::Primitive(Primitive::Polyline { vertices, closed: true }) if vertices.len() >= 3);
+    let ok = matches!(&after.kind, ItemKind::Primitive(Primitive::Polyline { vertices, closed: true, .. }) if vertices.len() >= 3);
     if ok {
         return None;
     }
@@ -859,15 +905,87 @@ pub fn natural_key(s: &str) -> Vec<(String, u64)> {
     out
 }
 
-/// The labels of the boxes on `page`: (box representation, text, top-left point).
-pub fn labels_on_page(doc: &Document, page: PageId) -> Vec<(RepresentationId, String, Pt)> {
-    boxes_on(doc, page)
-        .iter()
-        .map(|b| {
-            let (t, at) = label_of(b);
-            (b.rep, t, at)
+/// A box's label as drawn: what it says, its alignment point and justification, and its turn.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BoxLabelText {
+    pub rep: RepresentationId,
+    pub text: String,
+    pub at: Pt,
+    pub halign: ecad_model::TextHAlign,
+    pub valign: ecad_model::TextVAlign,
+    pub rotation: ecad_model::TextTurn,
+}
+
+/// The label of box `b` as drawn: each aspect's code with its entry's description after ` - ` (`+CP1 - Control
+/// panel`), inside the box at its stored anchor ([`LABEL_INSET`] in from the edges; default the top-left corner),
+/// upright or reading upwards. The anchor's side or corner of the box is where the text's box sits, so a label on
+/// the right edge turned a quarter runs up along that edge.
+pub fn drawn_label(b: &LocBox) -> BoxLabelText {
+    use ecad_model::{Compass8, TextHAlign as H, TextTurn, TextVAlign as V};
+    let part = |a: Aspect, description: &Option<String>| {
+        b.key(a).map(|_| {
+            let code = b.code(a).map_or_else(|| format!("{}?", a.sign()), str::to_string);
+            match description.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
+                Some(d) => format!("{code} - {d}"),
+                None => code,
+            }
         })
-        .collect()
+    };
+    let text = [part(Aspect::Function, &b.function_description), part(Aspect::Location, &b.location_description)]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("  ");
+    let text = if text.is_empty() { "+?".into() } else { text };
+    let Some(l) = b.label else {
+        let (_, at) = label_of(b);
+        return BoxLabelText { rep: b.rep, text, at, halign: H::Left, valign: V::Top, rotation: TextTurn::Upright };
+    };
+    let (dx, dy) = Compass8::step(l.anchor);
+    let x = match dx {
+        1 => b.hi.x - LABEL_INSET,
+        -1 => b.lo.x + LABEL_INSET,
+        _ => (b.lo.x + b.hi.x) / 2.0,
+    };
+    let y = match dy {
+        1 => b.hi.y - LABEL_INSET,
+        -1 => b.lo.y + LABEL_INSET,
+        _ => (b.lo.y + b.hi.y) / 2.0,
+    };
+    // The text's box goes inward from the point: (left, right, centre) × (top, bottom, middle) on the page, which
+    // for a text turned a quarter is its own (top, bottom, middle) × (right, left, centre).
+    let (halign, valign) = match l.rotation {
+        TextTurn::Upright => (
+            match dx {
+                1 => H::Right,
+                -1 => H::Left,
+                _ => H::Center,
+            },
+            match dy {
+                1 => V::Top,
+                -1 => V::Bottom,
+                _ => V::Middle,
+            },
+        ),
+        TextTurn::Quarter => (
+            match dy {
+                1 => H::Right,
+                -1 => H::Left,
+                _ => H::Center,
+            },
+            match dx {
+                1 => V::Bottom,
+                -1 => V::Top,
+                _ => V::Middle,
+            },
+        ),
+    };
+    BoxLabelText { rep: b.rep, text, at: Pt::new(x, y), halign, valign, rotation: l.rotation }
+}
+
+/// The labels of the boxes on `page`, as drawn.
+pub fn labels_on_page(doc: &Document, page: PageId) -> Vec<BoxLabelText> {
+    boxes_on(doc, page).iter().map(drawn_label).collect()
 }
 
 /// The polyline item on `page` whose outline passes within `tol` of `at` (any, closed or not:
@@ -877,7 +995,7 @@ pub fn outline_at(doc: &Document, page: ecad_model::PageId, at: ecad_model::Pt, 
         .iter()
         .filter(|(_, i)| i.page == page)
         .filter_map(|(id, i)| match &i.kind {
-            ecad_model::ItemKind::Primitive(ecad_model::Primitive::Polyline { vertices, closed }) => {
+            ecad_model::ItemKind::Primitive(ecad_model::Primitive::Polyline { vertices, closed, .. }) => {
                 let n = vertices.len();
                 let segs = if *closed { n } else { n.saturating_sub(1) };
                 let d = (0..segs)

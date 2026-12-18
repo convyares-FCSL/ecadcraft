@@ -29,14 +29,66 @@ The page is drawn from the project's records on a locked layer: the plate at the
 right, each with its overall dimensions (the plate's height on its left, the door's on its right, so the gap
 between them stays clear) and a caption (`Mounting plate 530 × 730`), all inside the frame's drawing area, clear
 of the title block. The frame has its grid references round it, as on a schematic page. Rails show their centre
-line, trunking its hatch and size (`60×80`), cut-outs a dashed outline with a centre cross. A device's
-footprint is its datasheet size, with its tag and part number; a device with no size is drawn dashed at the
+line, trunking its hatch and size (`60×80`, moved along the run clear of any text drafted over it), cut-outs a dashed outline with a centre cross. A device's
+footprint is its datasheet size, with its tag and part number (a tag too wide for its footprint is written in full
+above it, turned up to read from the left); a device with no size is drawn dashed at the
 standard's placeholder size with `size?`, and while the page has one a line under the plate's caption says so
 ("Dashed, size?: no size yet, drawn 45 × 90. Give the device its size to draw it to scale."). A door device with a
 cut-out draws its cut-out under it.
 
 CADCraft's own Move, grips and editing do not touch the page: the drawing follows the records, so a
 change to an enclosure, an item or a device's size redraws it at once.
+
+## Views
+
+An enclosure's first panel layout page is its **overview**: both faces, whole. Each rail can also have a **detail
+page**: its face cropped to a window round the rail and the devices on it, 15 mm past them, drawn at 1:2 (change
+the page's scale as on any panel layout page). `newpage {"location":"+CP1","rail":"<id>"}` adds it, titled with
+the rail's name (`Panel layout +CP1 Rail 1`), or opens it when the rail has one. A device placed on a detail page
+goes on the overview, which holds the footprints; both pages draw it.
+
+A page can also show **several rails**, as a printed pack puts two rails on each page:
+`newpage {"location":"+CP1","rails":["<id>","<id>"]}` shows the plate's whole width from halfway to the next rail
+above and its devices (or the plate's top) to halfway to the next rail and its devices below (or its bottom), so pages of rails 1/2, 3/4 and 5/6
+tile the plate; everything mounted in that band prints with them: trunking, cut-outs and devices fixed to the plate.
+A trunking run along the rails, between the two rails and the next rails, prints whole, never cut at the halfway line, so the
+runs above and below the two rails show on the page, and a run between two pages' rails shows whole on both.
+Or any rectangle of the plate: `newpage {"location":"+CP1","area":{"lo":{"x":0,"y":100},"hi":{"x":530,"y":400}}}`
+(millimetres from the plate's bottom-left corner; one that runs off the plate is refused). Both are drawn at 1:2,
+without the cable-entry list, and asking for the same view again opens its page. A page of rails keeps its top and
+bottom rail, not a rectangle, so it follows them: move or lengthen one and its band moves with it. A page of an area
+keeps its rectangle.
+
+- **Rail names.** Each rail is named above its left end (`Rail 1`, top to bottom). On the overview, a rail with a
+  detail page says which (`Rail 1 · detail: page 6`); a rail with none names the first page of several rails or of an
+  area that holds it. A rail's detail page names only its own rail; a page of an area names each rail in it.
+- **Device fronts.** On a detail page each device on the rail shows its terminals along its top and bottom edges,
+  each with its label. They are generated from the device's size and its connection points: a point above the
+  middle of its symbol goes on top, one below at the bottom. A terminal strip's front numbers its positions in strip order
+  (1, 2, 3 …) along both edges, however the schematics draw them, while its screws keep apart at the page's scale. Nothing is stored, and no device has its own drawn
+  picture here: those come with its library.
+- **Notes.** A rail, trunking run, cut-out, dimension or busbar can have a note (one line, up to 80 characters):
+  `panelnote {"item":"<id>","note":"Motor starters and incoming"}`, or an empty note to clear it. A cut-out's
+  `note` sets the same note. Every view that shows any of the item prints its note beside it, level with the item and
+  wrapped to fit, with a leader line to the item's nearer end: on a page of one face, in the margin nearer the item
+  (left of the view or right of it), on the overview in the column at the left of the faces. Notes in one column
+  never overlap; a note pushed down so its leader would run through a device leads to the item's edge level with it
+  instead. A trunking run's note also prints on each page that shows another run of the same size with no note of
+  its own, leading to that run, so `ALL TRUNKING 50x75 SLOTTED` prints on every page with trunking. On a page too
+  narrow for both columns at full width, each column narrows and its notes wrap to it. Notes come first
+  in the left column. A note that would run below the drawing area is not printed, and never without a word:
+  the command that set a note answers with every note of the enclosure that a page has no room for (`not_shown`),
+  `pageprops` names a page's, and Checks lists each (`panel-note-not-shown`) on its page.
+- **Cable entry.** A view of the plate lists, at the foot of the same column, each cable with an end at the
+  enclosure's location: its tag, type, gland and the far end (`-W01  H07RN-F 4G1.5  M20  to +JB1`). The overview
+  lists them; a rail's detail page does not until asked: `pageprops {"page":"<id>","cable_entry":"shown"}` (or
+  `"hidden"`) sets it page by page. The list keeps to its box beside the view: from the view's foot up to the lowest
+  note, else the top of the drawing area, left of the view, so on a rail's detail page it never runs down the rest
+  of the page. A list too tall for one column goes on in further columns to the left; when the box is full, its
+  last line counts the rest and names the cable schedule's page (`and 12 more: Cable schedule, page 8`).
+
+Deleting an enclosure deletes its overview and its detail pages. A detail page whose rail is deleted shows its face
+whole.
 
 ## Datasheet values
 
@@ -58,7 +110,7 @@ same page and records nothing. The page type alone does not make one: `newpage {
 the new page list on Panel layout's locations.
 
 `deleteenclosure {"location":"+CP1"}` deletes the enclosure with its footprints, rails, trunking, cut-outs,
-dimensions and page, in one transaction; the devices and their locations stay. A page with drawing on it
+dimensions and pages (its overview and detail pages), in one transaction; the devices and their locations stay. A page with drawing on it
 besides the layout (text, a line) is refused (`+CP1's panel layout page has drawing on it. Delete that first,
 then the enclosure.`) and writes nothing.
 
@@ -118,7 +170,9 @@ with the door taken away, `face: "door"` is refused (`+CP1 has no door.`).
   taken as typed, and Checks says so (`+CP1's mounting plate 700 × 900 is bigger than the enclosure 600 × 800`).
   Its heat conditions are keys of the same command ([power](power.md), "Heat").
 - `rail {"location":"+CP1","from":[20,600],"length":500}` draws a DIN rail; `axis` (`horizontal`,
-  `vertical`) and `profile` (`ts35x7.5`, `ts35x15`, `ts15`) are optional.
+  `vertical`) and `profile` (`ts35x7.5`, `ts35x15`, `ts15`) are optional. `rail {"item":…,"from":[20,560]}` moves a rail with
+  everything mounted on it: its devices go by as much, and its busbars and the dimensions to them follow, in one
+  transaction that one undo takes back. A rail with devices on it is turned with `panelrotate`, which turns them too.
 - `trunking {"location":"+CP1","from":[20,500],"length":400,"size":"60x80"}` draws a trunking run; `style`
   (`slotted`, `closed`, `tray`) and `fill_limit` (per cent, `0` for the standard's) are optional. With no
   `size` a new run takes the first of the standard's sizes.
@@ -129,7 +183,16 @@ with the door taken away, `face: "door"` is refused (`+CP1 has no door.`).
   or a footprint's (`{"footprint":{"rep":"<id>","point":"centre"}}`). Points are `start`, `end`, `centre`,
   `left`, `right`, `bottom`, `top` and the corners (`bottom-left`…). Both ends are on the dimension's own face
   of its enclosure: an end on the other face, or naming an item that is not there, is refused.
-- `deletepanelitem {"item":"<id>"}` deletes an item. The footprints on a deleted rail stay where they are.
+- `panelbusbar {"from":"-Q1","to":"-Q3","part_number":"BB-3P"}` lays a busbar across the devices side by side
+  on one rail, from one end device to the other (by tag or ID; both on the panel, on the same rail). It has no
+  position or length of its own: it is drawn over its devices as long as they span, as a box against their tops
+  (their right edges on an upright rail) holding `BUSBAR [part number]` over `CUT TO LENGTH`, and it moves and
+  stretches with them. On the BOM it is its part in metres of that span, tagged with every device it spans (in rail
+  order: `-Q01, -Q02, -Q03`, or `-Q01…-Q03` with **BOM page tags** `runs`) and named by its `description` (`"description":"Comb busbar 3-pole"`), or
+  `Busbar` without one. `{"item":"<id>", …}` changes its ends or part. An end device taken off the rail draws no bar and puts nothing on the BOM; Checks says so
+  (`busbar-off-rail`, **Delete**). Deleting the rail deletes its busbars.
+- `deletepanelitem {"item":"<id>"}` deletes an item. The footprints on a deleted rail stay where they are, and its
+  busbars go with it.
 
 ## Place devices
 

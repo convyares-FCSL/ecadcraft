@@ -31,6 +31,7 @@ fn fixture(syms: &[(u128, u128, &str, usize, f64, f64, &str)]) -> Document {
             parts.items.insert(item, Item { page: pg, style: style.clone(), kind });
             let rep = Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Device(DeviceId(*c)),
                 page: pg,
                 form: Form::Symbol,
@@ -52,6 +53,7 @@ fn req() -> Request {
         digits: None,
         strips: BTreeSet::new(),
         positions: BTreeMap::new(),
+        clear_fixed: false,
     }
 }
 

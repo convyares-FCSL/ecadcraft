@@ -136,7 +136,7 @@ fn the_painter_reads_the_project_only_when_its_key_moves() {
 #[test]
 fn nothing_is_painted_while_lists_library_or_publish_hide_the_page() {
     let mut h = harness();
-    for w in [Workspace::Library, Workspace::Publish] {
+    for w in [Workspace::Library, Workspace::Release] {
         h.state_mut().shell.state.workspace = w;
         h.run_steps(3);
         assert!(h.state().shell.page_rect.is_none());
@@ -168,10 +168,10 @@ fn a_new_page_first_opens_with_its_sheet_fitted() {
 /// It registers the sheet font, as the app does at start, so run it on its own.
 #[test]
 fn screenshots_of_the_canvas() {
+    let tmp = tempfile::Builder::new().prefix("ecad-040-shots-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let Some(out) = crate::pages::project_panel::shots() else { return };
     canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-040-shots-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let mut h = Harness::builder()

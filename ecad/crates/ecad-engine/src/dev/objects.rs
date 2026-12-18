@@ -81,6 +81,9 @@ pub fn op_view(op: &Op) -> OpView {
             val(&json!({"layer": layer, "catalogue": catalogue, "id": id, "record": after})),
         ),
         Op::SetStandard { before, after } => (val(before), val(after)),
+        Op::SetFieldRule { at, field, before, after } => {
+            (val(&json!({"at": at, "field": field, "rule": before})), val(&json!({"at": at, "field": field, "rule": after})))
+        }
         Op::ModifyProject { before, after } => (val(before), val(after)),
         Op::AddDeviceLink { link, .. } => (None, val(link)),
         Op::RemoveDeviceLink { link, .. } => (val(link), None),
@@ -208,7 +211,7 @@ pub(crate) fn op_targets(op: &Op) -> Vec<ObjectId> {
         // Folders are not among the debugger's objects yet.
         Op::AddFolder { .. } | Op::RemoveFolder { .. } | Op::ModifyFolder { .. } => {}
         // The standard and style records are project-wide, like the settings.
-        Op::SetStyle { .. } | Op::SetStandard { .. } => out.push(ObjectId::Settings),
+        Op::SetStyle { .. } | Op::SetStandard { .. } | Op::SetFieldRule { .. } => out.push(ObjectId::Settings),
     }
     let mut seen = BTreeSet::new();
     out.retain(|i| seen.insert(*i));
@@ -265,6 +268,8 @@ pub fn resolve(doc: &Document, mapped: Mapped) -> Resolved {
         Mapped::DeviceReference(rep) => r.representation = Some(rep),
         // A jumper bar's line stands for its strip.
         Mapped::JumperBar(..) => {}
+        // A symbol link's dash stands for its device.
+        Mapped::SymbolLink(..) => {}
         // A T's dot stands for the route that ends there.
         Mapped::Tee(_) => {}
         // A footprint's outline stands for its footprint; a face or panel item for nothing with items.
@@ -275,6 +280,7 @@ pub fn resolve(doc: &Document, mapped: Mapped) -> Resolved {
         Mapped::Fan(k) => Some(Subject::Cable(k)),
         Mapped::Label(c) => Some(Subject::Wire(c)),
         Mapped::JumperBar(c, _) => Some(Subject::Device(c)),
+        Mapped::SymbolLink(c, _) => Some(Subject::Device(c)),
         Mapped::Tee(r) => Some(Subject::Route(r)),
         _ => r.representation.and_then(|id| doc.representations().get(&id)).map(|rep| rep.subject),
     };
@@ -318,7 +324,14 @@ pub fn object_json(doc: &Document, id: ObjectId) -> Option<Value> {
         ObjectId::PanelItem(i) => doc.panel_items().get(&i).and_then(val),
         ObjectId::Underlay(i) => doc.underlays().get(&i).and_then(val),
         ObjectId::Definition(i) => doc.definitions().get(&i).and_then(val),
-        ObjectId::Settings => val(&doc.settings()),
+        // The project's settings, and its standard's field rules (the company's) when it has a standard.
+        ObjectId::Settings => {
+            let mut v = val(&doc.settings())?;
+            if let (Some(s), Some(o)) = (doc.standard(), v.as_object_mut()) {
+                o.insert("standard_fields".into(), val(&s.fields)?);
+            }
+            Some(v)
+        }
     }
 }
 
@@ -446,13 +459,14 @@ pub(crate) fn panel_item_label(it: &ecad_model::PanelItem) -> String {
         K::Trunking { length, width, depth, .. } => format!("trunking {}x{} {} mm", width.0, depth.0, length.0),
         K::CutOut { .. } => "cut-out".to_string(),
         K::Dimension { axis, .. } => format!("dimension {}", axis.word()),
+        K::Busbar { from, to, .. } => format!("busbar {} to {}", from.short(), to.short()),
     };
     format!("{what} on the {}", it.face.word())
 }
 
 fn subject_label(doc: &Document, s: Subject) -> String {
     let t = match s {
-        Subject::Device(c) => doc.devices().get(&c).and_then(|x| x.tag_shown()),
+        Subject::Device(c) => ecad_electrical::devices::tags::tag_shown_of(doc, c),
         Subject::Wire(c) => doc.wires().get(&c).and_then(|x| x.number_text()).map(str::to_string),
         Subject::Cable(c) => doc.cables().get(&c).and_then(|x| x.tag_shown()),
         Subject::Route(r) => doc.routes().get(&r).map(|x| format!("line on {}", x.page.short())),
@@ -492,7 +506,10 @@ pub fn object_label(doc: &Document, id: ObjectId) -> String {
         ObjectId::Cable(c) => subject_label(doc, Subject::Cable(c)),
         ObjectId::Route(r) => subject_label(doc, Subject::Route(r)),
         ObjectId::Aid(a) => subject_label(doc, Subject::Aid(a)),
-        ObjectId::LoosePart(i) => doc.loose_parts().get(&i).map_or_else(String::new, |p| format!("loose part {}", p.description)),
+        ObjectId::LoosePart(i) => doc
+            .loose_parts()
+            .get(&i)
+            .map_or_else(String::new, |p| format!("loose part {}", p.description.as_ref().map_or("", |d| d.as_str())).trim_end().to_string()),
         ObjectId::Enclosure(i) => doc.enclosures().get(&i).map_or_else(String::new, |e| enclosure_label(doc, e)),
         ObjectId::PanelItem(i) => doc.panel_items().get(&i).map_or_else(String::new, panel_item_label),
         ObjectId::Underlay(i) => doc.underlays().get(&i).map_or_else(String::new, |u| underlay_label(doc, u)),

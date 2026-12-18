@@ -32,9 +32,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::document::op::Op;
 use crate::geometry::geom::Pt;
 use crate::naming::id::{ConductorId, ConnectionPointId, IdAllocator, NetId, RouteId, WireId};
-use crate::naming::text::Text;
 use crate::objects::route::RouteEnd;
-use crate::objects::wire::MAX_VALUE_CHARS;
 use crate::{Cable, Core, CorePosition, Document, Wire};
 
 /// How a new point joins its net.
@@ -172,10 +170,14 @@ pub fn accepts(doc: &Document, t: ConnectionPointId) -> usize {
 /// - Seeds: the points and routes of every route `ops` add, remove or change (before and after),
 ///   the routes they land on, and every connection point `ops` remove.
 /// - Each wire net touching a seed is found again over the routes; its id goes to the old net
-///   with the most of its points there (ties: the lower id), else a new one; an old net keeps its
-///   id in one net only, the one holding most of its points.
+///   with the most of its points there (ties: the one drawn first), else a new one; an old net keeps
+///   its id in one net only, the one holding most of its points.
 /// - The kept net's order stays, points that left are cut out ([`Order::cut`]), other old nets
 ///   joining it follow in their order, and new points join by the drawing-order rule.
+/// - The same commands give the same wires: where the drawing leaves a choice (a new net with no
+///   drawn route starting at a point, the points still to join, a point's routes, two old nets
+///   alike), it goes by where things are drawn (page in book order, then top to bottom, then left
+///   to right) and then by point key and label, never by an id, which is new each build.
 /// - A pair already joined by a wire keeps that wire (its values, number and conductor id); a new
 ///   pair takes the values of a wire it replaces, else of a wire of its net. Wires of pairs no
 ///   longer wanted are deleted.
@@ -460,8 +462,22 @@ fn pair(ends: [ConnectionPointId; 2]) -> [ConnectionPointId; 2] {
     if ends[0] <= ends[1] { ends } else { [ends[1], ends[0]] }
 }
 
+/// Where something is drawn, for ordering without ids: its page in book order, then top to bottom, then left to
+/// right (micrometres). Ids are new each time a project is built, so the same commands would otherwise give nets that
+/// run the other way round.
+type Place = (usize, i64, i64);
+
+/// A connection point's order where the drawing ties: where its lines end at it, then its key and its label, then its
+/// id (two points alike in all of these).
+type PointOrder = (Place, Option<crate::geometry::point::PointKey>, Option<String>, ConnectionPointId);
+
+/// Nowhere drawn: after every drawn place.
+const UNDRAWN: Place = (usize::MAX, 0, 0);
+
 struct Rewrite<'a> {
     doc: &'a Document,
+    /// Each page's place in book order.
+    pages: BTreeMap<crate::naming::id::PageId, usize>,
     ids: IdAllocator,
     /// The routes `ops` add or change, each with the position of its first op: where a new net
     /// starts (drawing order).
@@ -490,17 +506,58 @@ impl<'a> Rewrite<'a> {
                 _ => None,
             })
             .collect();
-        Rewrite { doc, ids: IdAllocator::seeded(seed ^ ops.len() as u64), drawn, lifted }
+        let pages = doc.page_order().iter().enumerate().map(|(i, p)| (*p, i)).collect();
+        Rewrite { doc, pages, ids: IdAllocator::seeded(seed ^ ops.len() as u64), drawn, lifted }
     }
 
-    /// The potential chosen for a line of net `c` while it had a free end (the first such line, by ID), and the ops
-    /// clearing it on every line of `c` that keeps one: the net carries a wire now, so its wires hold the potential.
-    fn hand_over(&self, c: &Component, modifies: &mut Vec<Op>) -> Option<Text<MAX_VALUE_CHARS>> {
+    /// Where `at` on `page` is ([`Place`]).
+    fn place(&self, page: crate::naming::id::PageId, at: Pt) -> Place {
+        // Rounded to a micrometre: a drawing's coordinates are millimetres well inside i64.
+        let um = |v: f64| (v * 1000.0).round() as i64;
+        (self.pages.get(&page).copied().unwrap_or(usize::MAX), -um(at.y), um(at.x))
+    }
+
+    /// Point `t`'s [`PointOrder`]: the first place a line ends at it.
+    fn point_order(&self, t: ConnectionPointId) -> PointOrder {
+        let doc = self.doc;
+        let at = doc
+            .routes_at(t)
+            .filter_map(|r| {
+                let route = doc.routes.get(&r)?;
+                let end = route.ends.iter().position(|e| *e == RouteEnd::Point(t))?;
+                let p = if end == 0 { route.points.first() } else { route.points.last() }?;
+                Some(self.place(route.page, *p))
+            })
+            .min()
+            .unwrap_or(UNDRAWN);
+        let x = doc.connection_points.get(&t);
+        (at, x.and_then(|x| x.key.clone()), x.and_then(|x| x.label.as_ref().map(|l| l.as_str().to_string())), t)
+    }
+
+    /// Route `r`'s order: where its first point is, then its last, then its id.
+    fn route_order(&self, r: RouteId) -> (Place, Place, RouteId) {
+        match self.doc.routes.get(&r).and_then(|route| Some((route.page, route.end_points()?))) {
+            Some((page, [a, b])) => (self.place(page, a), self.place(page, b), r),
+            None => (UNDRAWN, UNDRAWN, r),
+        }
+    }
+
+    /// `routes` in [`Rewrite::route_order`].
+    fn in_drawing_order(&self, routes: impl Iterator<Item = RouteId>) -> Vec<RouteId> {
+        let mut v: Vec<RouteId> = routes.collect();
+        v.sort_by_cached_key(|r| self.route_order(*r));
+        v
+    }
+
+    /// The potential chosen for a line of net `c` while it had a free end (the first such line in drawing order), and
+    /// the ops clearing it on every line of `c` that keeps one: the net carries a wire now, so its wires hold the
+    /// potential.
+    fn hand_over(&self, c: &Component, modifies: &mut Vec<Op>) -> Option<crate::naming::id::PotentialId> {
         let mut handed = None;
-        for r in &c.routes {
+        for r in &self.in_drawing_order(c.routes.iter().copied()) {
             let Some(route) = self.doc.routes.get(r) else { continue };
-            let Some(p) = &route.potential else { continue };
-            handed.get_or_insert_with(|| p.clone());
+            let Some(p) = route.potential else { continue };
+            handed.get_or_insert(p);
             modifies.push(Op::ModifyRoute {
                 id: *r,
                 before: route.clone(),
@@ -615,16 +672,20 @@ impl<'a> Rewrite<'a> {
             seen_routes.extend(c.routes.iter().copied());
             comps.push(c);
         }
-        comps.sort_by_key(|c| c.points.first().copied());
-        // 2. Each old net's wires, in order.
+        // Every tie below goes by where things are drawn, never by an id (new each build).
+        comps.sort_by_cached_key(|c| c.points.iter().map(|p| self.point_order(*p)).min());
+        // 2. Each old net's wires, in order, and each old net's order where two tie: its first point's.
         let mut old: BTreeMap<NetId, Vec<(WireId, &Wire)>> = BTreeMap::new();
+        let mut net_order: BTreeMap<NetId, Option<PointOrder>> = BTreeMap::new();
         for n in &old_nets {
             let mut ws: Vec<(WireId, &Wire)> = doc.wires_of_net(*n).filter_map(|w| doc.wires.get(&w).map(|x| (w, x))).collect();
             ws.sort_by_key(|(w, x)| (x.net_order, *w));
+            net_order.insert(*n, ws.iter().flat_map(|(_, w)| w.ends).map(|p| self.point_order(p)).min());
             old.insert(*n, ws);
         }
+        let by_net = |a: &NetId, b: &NetId| net_order.get(a).cmp(&net_order.get(b)).then(a.cmp(b));
         // 3. Which net each old net's id goes to: the one holding most of its points (so most of
-        //    its wires once rewritten; ties: the first).
+        //    its wires once rewritten; ties: the one drawn first).
         // Indexed by point, so each net meets only the components and nets it shares points with
         // (a scan of every component and net per item would grow with the square of the nets).
         let mut comp_of: BTreeMap<ConnectionPointId, usize> = BTreeMap::new();
@@ -661,13 +722,15 @@ impl<'a> Rewrite<'a> {
         let mut pieces: BTreeMap<WireId, Vec<(WireId, [ConnectionPointId; 2])>> = BTreeMap::new();
         // The old net ids a net keeps (step 3's keepers).
         let taken: BTreeSet<NetId> =
-            claims.values().filter_map(|ks| ks.iter().max_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1))).map(|(_, n)| *n)).collect();
+            claims.values().filter_map(|ks| ks.iter().max_by(|a, b| a.0.cmp(&b.0).then(by_net(&b.1, &a.1))).map(|(_, n)| *n)).collect();
         for (i, c) in comps.iter().enumerate() {
             let mut keepers = claims.remove(&i).unwrap_or_default();
-            keepers.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+            keepers.sort_by(|a, b| b.0.cmp(&a.0).then(by_net(&a.1, &b.1)));
             let keeper = keepers.first().map(|(_, n)| *n);
-            // The old nets with a wire at one of this net's points, in net order.
-            let near: BTreeSet<NetId> = c.points.iter().filter_map(|p| nets_at.get(p)).flatten().copied().collect();
+            // The old nets with a wire at one of this net's points, in drawing order.
+            let mut near: Vec<NetId> =
+                c.points.iter().filter_map(|p| nets_at.get(p)).flatten().copied().collect::<BTreeSet<_>>().into_iter().collect();
+            near.sort_by(by_net);
             let nets_here: Vec<NetId> = near.iter().filter(|n| old.get(*n).is_some_and(|ws| ws.iter().any(|(_, w)| c.inside(w)))).copied().collect();
             // The potential chosen for a line of this net while it had a free end: once the net carries a wire,
             // the wires take it (when none has one) and the lines no longer keep it.
@@ -709,6 +772,7 @@ impl<'a> Rewrite<'a> {
             let others: Vec<Order> = nets_here.iter().copied().filter(|n| Some(*n) != keeper).map(trimmed).collect();
             let acc = |t: ConnectionPointId| accepts(doc, t);
             let mut pending: Vec<ConnectionPointId> = c.points.iter().copied().filter(|p| !o.has(*p)).collect();
+            pending.sort_by_cached_key(|p| self.point_order(*p));
             // A new net starts where its first drawn route starts (drawing order), not at the lower ID.
             if o.points().is_empty()
                 && let Some(first) = c
@@ -814,7 +878,7 @@ impl<'a> Rewrite<'a> {
             {
                 for op in new {
                     if let Op::CreateWire { wire, .. } = op {
-                        wire.potential = Some(p.clone());
+                        wire.potential = Some(p);
                     }
                 }
             }
@@ -957,7 +1021,7 @@ impl<'a> Rewrite<'a> {
     /// already in the order.
     fn join_for(&self, c: &Component, o: &Order, p: ConnectionPointId) -> Option<Join> {
         let doc = self.doc;
-        for r in doc.routes_at(p).filter(|r| c.routes.contains(r)) {
+        for r in self.in_drawing_order(doc.routes_at(p).filter(|r| c.routes.contains(r))) {
             let Some(route) = doc.routes.get(&r) else { continue };
             let Some(here) = route.ends.iter().position(|e| *e == RouteEnd::Point(p)) else { continue };
             match route.ends.get(1 - here).copied() {
@@ -981,7 +1045,7 @@ impl<'a> Rewrite<'a> {
                 Some(RouteEnd::Point(_) | RouteEnd::Free) | None => {}
             }
             // A route landing on this one from a point in the order.
-            for s in doc.tees_of(r) {
+            for s in self.in_drawing_order(doc.tees_of(r)) {
                 if let Some(q) = doc.routes.get(&s).and_then(|sr| sr.points_landed().find(|q| o.has(*q))) {
                     return Some(Join::From(q));
                 }
@@ -1033,6 +1097,33 @@ pub(crate) fn unprotect(doc: &Document, ops: &[Op]) -> Vec<Op> {
         if hit(c.protected_by) {
             out.extend(Op::modify_cable(*id, c, Cable { protected_by: None, ..c.clone() }));
         }
+    }
+    out
+}
+
+/// The symbol links that lost a symbol in `ops` (unlinked, or now another device's): each device's groups without it,
+/// a group left with one symbol gone ([`crate::objects::symbol_link`]). One `ModifyDevice` per device that changes.
+pub(crate) fn unlinked_symbols(doc: &Document, ops: &[Op]) -> Vec<Op> {
+    let touched: BTreeSet<crate::naming::id::RepresentationId> = ops
+        .iter()
+        .filter_map(|o| match o {
+            Op::UnlinkRepresentation { id, .. } | Op::ModifyRepresentation { id, .. } => Some(*id),
+            _ => None,
+        })
+        .collect();
+    if touched.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for (id, d) in doc.devices.iter().filter(|(_, d)| !d.symbol_links.is_empty()) {
+        let gone = |r: crate::naming::id::RepresentationId| {
+            touched.contains(&r) && doc.representations.get(&r).is_none_or(|x| x.subject != crate::Subject::Device(*id))
+        };
+        if !d.symbol_links.iter().flat_map(|l| &l.symbols).any(|r| gone(*r)) {
+            continue;
+        }
+        let after = crate::Device { symbol_links: crate::objects::symbol_link::without(&d.symbol_links, gone), ..d.clone() };
+        out.push(Op::ModifyDevice { id: *id, before: d.clone(), after });
     }
     out
 }

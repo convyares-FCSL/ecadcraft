@@ -130,19 +130,19 @@ impl PartsView {
             let tag = ecad_electrical::devices::tags::tag_of(doc, *id).unwrap_or_default().to_string();
             let size = d.datasheet.size.map(|s| s.words()).unwrap_or_default();
             let description = d.description.as_ref().map(ToString::to_string);
-            if !add(d.manufacturer.as_ref().map(ToString::to_string), d.part_number.as_ref().map(ToString::to_string), description, &tag, size) {
+            if !add(d.manufacturer().map(str::to_string), d.part_number().map(str::to_string), description, &tag, size) {
                 without += 1;
             }
             // Its further part lines (accessories, a kit's pieces).
-            for l in bom::lines(&d.properties).0 {
+            for l in bom::lines(&ecad_electrical::reports::accessories::as_keys(&d.accessories)).0 {
                 add(l.maker, l.part_number, l.description, &tag, String::new());
             }
         }
         for enc in doc.enclosures().values() {
             let code = ecad_electrical::panel::checks::code(doc, enc);
             add(
-                enc.part.manufacturer.as_ref().map(ToString::to_string),
-                enc.part.part_number.as_ref().map(ToString::to_string),
+                enc.part.maker().map(ToString::to_string),
+                enc.part.part_number().map(ToString::to_string),
                 Some(ecad_electrical::panel::enclosure_description(enc)),
                 &code,
                 String::new(),

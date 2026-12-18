@@ -50,51 +50,16 @@ impl CorePosition {
 /// - `InUse`: the core is meant to carry a conductor. One left [`CorePosition::Unplaced`] is an
 ///   open core (a check).
 /// - `Spare`: the core is ticked **Not used**; it may stay unplaced.
+/// - `Drain`: the core is the cable's drain, the bare conductor in contact with its screen; it
+///   carries a conductor like an in-use core (one left unplaced is an open core) and is drawn
+///   from the screen with the drain label (`wiring.cable_drain_label`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Purpose {
     #[default]
     InUse,
     Spare,
-}
-
-crate::word_enum! {
-    /// Which end of each core's wire a cable's cabinet end is: a wire runs from its end A to its end B, and
-    /// a cable's cores are read from their cabinet end to their field end.
-    ///
-    /// # Semantics
-    /// - `A` (`a`): the cabinet end is each core wire's end A, the field end its end B.
-    /// - `B` (`b`): the other way round (the person swapped the cable's ends).
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-    pub enum CableEnd {
-        #[default]
-        A,
-        B,
-    }
-}
-
-impl CableEnd {
-    /// Whether it is the default, end A.
-    pub fn is_a(&self) -> bool {
-        *self == CableEnd::A
-    }
-
-    /// The other end.
-    pub fn other(self) -> CableEnd {
-        match self {
-            CableEnd::A => CableEnd::B,
-            CableEnd::B => CableEnd::A,
-        }
-    }
-
-    /// `pair` (end A's value, end B's) in cabinet, field order.
-    pub fn order<T>(self, pair: [T; 2]) -> [T; 2] {
-        let [a, b] = pair;
-        match self {
-            CableEnd::A => [a, b],
-            CableEnd::B => [b, a],
-        }
-    }
+    Drain,
 }
 
 /// The longest core label.
@@ -154,6 +119,11 @@ impl Core {
         self.purpose == Purpose::Spare
     }
 
+    /// Whether the core is the cable's drain.
+    pub fn is_drain(&self) -> bool {
+        self.purpose == Purpose::Drain
+    }
+
     /// The core once its line is gone (a write rule, never a read): a labelled or spare core is one
     /// of the cable's core set and stays, unplaced; an unlabelled in-use core was only that line's
     /// membership and goes. `None` too when `others` already hold an unplaced core of that label.
@@ -179,6 +149,24 @@ impl Core {
 
 /// The style-choice index key of a cable's cable type ([`Cable::cable_type`]); never a property.
 pub const CABLE_TYPE_KEY: &str = "cable_type";
+/// A cable's designation, its field [`Cable::designation`].
+pub const DESIGNATION_KEY: &str = "designation";
+/// A cable's type as the person wrote it, its field [`Cable::type_text`].
+pub const TYPE_KEY: &str = "type";
+
+crate::word_enum! {
+    /// How a cable is drawn on its pages: a slash across its cores with its tag and type beside it, or as text, each
+    /// core reading its cable, core and size along it (`-W01 / BN1 / 1.5`) with no slash. The project's
+    /// `wiring.cable_form` gives a cable with none of its own.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum CableForm {
+        /// The slash (shown traditional or as a fan).
+        #[default]
+        Slash,
+        /// A line of text along each core.
+        Text,
+    }
+}
 
 /// A cable groups existing conductors.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Merge3)]
@@ -213,9 +201,120 @@ pub struct Cable {
     /// The device named as its protection (`rating {protected_by}`), over the trace's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_by: Option<crate::objects::wire::ProtectedBy>,
-    /// Which end of its core wires is its cabinet end (`cableedit {swap_ends}` flips it).
-    #[serde(default, skip_serializing_if = "CableEnd::is_a")]
-    pub cabinet_end: CableEnd,
+    /// The device at the cable's From end (`cableedit {swap_ends}` writes it); the other cores are placed by what they land
+    /// on. `None`, or a device no core lands on, leaves the end to the device whose tag sorts first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_end: Option<crate::DeviceId>,
+    /// What is bought (`None`: no part chosen yet; its cable type's then). Its quantity is the length ordered, in
+    /// metres, which may be more than [`Cable::length`] (a drum).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(skip)]
+    pub part: Option<Box<crate::objects::parts::PartLine>>,
+    /// Its run length in metres: what the cable-type list sums and a volt drop uses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(skip)]
+    pub length: Option<crate::objects::loose_part::Qty>,
+    /// What each end is planned to be: its gland and the location and function it is at; left out while none is set.
+    #[serde(default, skip_serializing_if = "CableEnds::is_empty")]
+    #[merge(show = cable_ends_shown)]
+    pub ends: CableEnds,
+    /// Its designation, as the cable list shows it (one line).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub designation: Option<CableDesignation>,
+    /// Its type as the person wrote it (`YSLY-JZ 7G1.5`), one line: shown on the cable list and beside its slash,
+    /// never read for meaning.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub type_text: Option<CableTypeText>,
+    /// The cores and cross-section [`Cable::type_text`]'s notation names (`7G1.5`), read once by the command
+    /// that wrote the text; `None` when it names none. The last source of its offer: after its own
+    /// [`Cable::offer`] and its cable type's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "cores from the type")]
+    pub type_cores: Option<crate::objects::styles::cable::CoreOffer>,
+    /// How it is drawn ([`CableForm`]); `None` follows the project's `wiring.cable_form`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "drawn as")]
+    pub form: Option<CableForm>,
+}
+
+/// Most characters of a cable end's gland (`M20`, `M25 EMC`).
+pub const MAX_GLAND: usize = 40;
+/// Most characters of a cable's designation.
+pub const MAX_DESIGNATION: usize = 100;
+/// A cable end's gland, one line.
+pub type Gland = crate::naming::text::Text<MAX_GLAND>;
+/// A cable's designation, one line.
+pub type CableDesignation = crate::naming::text::Text<MAX_DESIGNATION>;
+/// Most characters of a cable's type as written.
+pub const MAX_TYPE_TEXT: usize = 64;
+/// A cable's type as written, one line.
+pub type CableTypeText = crate::naming::text::Text<MAX_TYPE_TEXT>;
+
+/// What one end of a cable is planned to be.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EndPlan {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gland: Option<Gland>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<crate::naming::id::LocationId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub function: Option<crate::naming::id::FunctionId>,
+}
+
+impl EndPlan {
+    pub fn is_empty(&self) -> bool {
+        *self == EndPlan::default()
+    }
+}
+
+/// A cable's two ends as planned: `from` (its cabinet end) and `to`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CableEnds {
+    #[serde(default, skip_serializing_if = "EndPlan::is_empty")]
+    pub from: EndPlan,
+    #[serde(default, skip_serializing_if = "EndPlan::is_empty")]
+    pub to: EndPlan,
+}
+
+impl CableEnds {
+    pub fn is_empty(&self) -> bool {
+        self.from.is_empty() && self.to.is_empty()
+    }
+
+    /// The end a key names (`from`, `to`).
+    fn end_mut(&mut self, side: &str) -> Option<&mut EndPlan> {
+        match side {
+            "from" => Some(&mut self.from),
+            "to" => Some(&mut self.to),
+            _ => None,
+        }
+    }
+
+    fn end(&self, side: &str) -> Option<&EndPlan> {
+        match side {
+            "from" => Some(&self.from),
+            "to" => Some(&self.to),
+            _ => None,
+        }
+    }
+}
+
+/// A cable's planned ends in words, as a merge shows them.
+fn cable_ends_shown(e: &CableEnds, _: &[&crate::Document]) -> String {
+    let side = |p: &EndPlan| p.gland.as_ref().map_or_else(|| if p.is_empty() { "none".to_string() } else { "set".to_string() }, |g| g.to_string());
+    format!("from {}, to {}", side(&e.from), side(&e.to))
+}
+
+/// The end and the field a planned-end key names: `gland.from`, `end.to.location`.
+fn end_key(key: &str) -> Option<(&str, &str)> {
+    if let Some(side) = key.strip_prefix("gland.") {
+        return Some((side, "gland"));
+    }
+    let rest = key.strip_prefix("end.")?;
+    let (side, field) = rest.split_once('.')?;
+    matches!(field, "location" | "function").then_some((side, field))
 }
 
 impl Cable {
@@ -252,16 +351,33 @@ impl Cable {
     /// The text `setprop`'s key `key` names on this cable: its tag, its description, else the
     /// property. (The fixed flag is not text: [`Cable::value`].)
     pub fn get(&self, key: &str) -> Option<&str> {
+        use crate::objects::devices::{ARTICLE_KEY, MAKER_KEY, PART_NUMBER_KEY, SUPPLIER_KEY};
         match key {
             crate::naming::tag::TAG_KEY => self.tag(),
             crate::objects::devices::DESCRIPTION_KEY => self.description(),
+            // Its part's fields, by the words the lists use.
+            MAKER_KEY => self.part.as_ref().and_then(|p| p.maker()),
+            PART_NUMBER_KEY => self.part.as_ref().and_then(|p| p.part_number()),
+            SUPPLIER_KEY => self.part.as_ref().and_then(|p| p.supplier()),
+            ARTICLE_KEY => self.part.as_ref().and_then(|p| p.order_code()),
+            DESIGNATION_KEY => self.designation.as_ref().map(|d| d.as_str()),
+            TYPE_KEY => self.type_text.as_ref().map(|d| d.as_str()),
+            k if end_key(k).is_some_and(|(_, f)| f == "gland") => {
+                end_key(k).and_then(|(s, _)| self.ends.end(s)).and_then(|e| e.gland.as_ref()).map(|g| g.as_str())
+            }
+            // A planned end's location or function is an id: [`Cable::value`] gives it as text.
+            k if end_key(k).is_some() => None,
             _ => self.properties.get(key).map(String::as_str),
         }
     }
 
     /// The value key `key` names as stored text ([`Cable::get`]).
     pub fn value(&self, key: &str) -> Option<String> {
-        self.get(key).map(str::to_string)
+        match end_key(key) {
+            Some((s, "location")) => self.ends.end(s).and_then(|e| e.location).map(|id| id.hex()),
+            Some((s, "function")) => self.ends.end(s).and_then(|e| e.function).map(|id| id.hex()),
+            _ => self.get(key).map(str::to_string),
+        }
     }
 
     /// Set the value key `key` names (`None`, or text blank once trimmed, clears it): the tag (as
@@ -280,6 +396,23 @@ impl Cable {
             }
             crate::objects::devices::DESCRIPTION_KEY => {
                 self.description = trimmed.map(crate::objects::devices::Description::new).transpose()?;
+            }
+            DESIGNATION_KEY => {
+                self.designation = trimmed.map(CableDesignation::new).transpose()?;
+            }
+            TYPE_KEY => {
+                self.type_text = trimmed.map(CableTypeText::new).transpose()?;
+            }
+            k if end_key(k).is_some() => {
+                let Some((side, field)) = end_key(k) else { return Ok(()) };
+                let id = |t: &str| u128::from_str_radix(t, 16).ok();
+                let gland = if field == "gland" { trimmed.map(Gland::new).transpose()? } else { None };
+                let Some(e) = self.ends.end_mut(side) else { return Ok(()) };
+                match field {
+                    "gland" => e.gland = gland,
+                    "location" => e.location = trimmed.and_then(id).map(crate::naming::id::LocationId),
+                    _ => e.function = trimmed.and_then(id).map(crate::naming::id::FunctionId),
+                }
             }
             _ => {
                 match value {

@@ -18,6 +18,7 @@ use ecad_model::objects::underlay::{DrawingMap, MapText};
 use ecad_model::{DeviceId, Document, PageId, Primitive, Pt, Underlay, UnderlayId};
 
 use crate::CmdError;
+use crate::checks::Sentence;
 use crate::panel::exchange;
 
 /// The scales a new underlay is placed at (paper mm per sheet mm), largest first.
@@ -207,23 +208,28 @@ impl Status {
 
     /// What the page shows, in words; empty for a current underlay.
     pub fn words(&self, made_by: Option<&MapText>) -> String {
+        self.sentence(made_by).english()
+    }
+
+    /// What the page shows, as a sentence; none for a current underlay.
+    pub fn sentence(&self, made_by: Option<&MapText>) -> Sentence {
         match self {
-            Status::Current => String::new(),
+            Status::Current => Sentence::none(),
             Status::Changed => match made_by {
-                Some(m) => format!("Changed in {m}"),
-                None => "Changed in the 3D program".to_string(),
+                Some(m) => Sentence::new("Changed in {program}").with("program", m.to_string()),
+                None => Sentence::new("Changed in the 3D program"),
             },
-            Status::Missing => "File missing; showing the kept copy".to_string(),
-            Status::MapMissing => "Map file missing; showing the kept map".to_string(),
-            Status::EnclosureGone => "Out of date: its enclosure is gone".to_string(),
-            Status::Unchecked => "Cannot be checked: the enclosure is too large to export".to_string(),
-            Status::OutOfDate { devices: 0 } => "Out of date: the panel changed".to_string(),
-            Status::OutOfDate { devices: 1 } => "Out of date: 1 device changed".to_string(),
-            Status::OutOfDate { devices } => format!("Out of date: {devices} devices changed"),
-            Status::UnknownDevices(t) if t.len() == 1 => "1 device not in the project".to_string(),
-            Status::UnknownDevices(t) => format!("{} devices not in the project", t.len()),
-            Status::LinesOnly => "Lines only".to_string(),
-            Status::FromData => "Placed from data".to_string(),
+            Status::Missing => Sentence::new("File missing; showing the kept copy"),
+            Status::MapMissing => Sentence::new("Map file missing; showing the kept map"),
+            Status::EnclosureGone => Sentence::new("Out of date: its enclosure is gone"),
+            Status::Unchecked => Sentence::new("Cannot be checked: the enclosure is too large to export"),
+            Status::OutOfDate { devices: 0 } => Sentence::new("Out of date: the panel changed"),
+            Status::OutOfDate { devices: 1 } => Sentence::new("Out of date: 1 device changed"),
+            Status::OutOfDate { devices } => Sentence::new("Out of date: {n} devices changed").with("n", *devices),
+            Status::UnknownDevices(t) if t.len() == 1 => Sentence::new("1 device not in the project"),
+            Status::UnknownDevices(t) => Sentence::new("{n} devices not in the project").with("n", t.len()),
+            Status::LinesOnly => Sentence::new("Lines only"),
+            Status::FromData => Sentence::new("Placed from data"),
         }
     }
 }

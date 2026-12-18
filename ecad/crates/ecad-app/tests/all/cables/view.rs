@@ -519,3 +519,112 @@ fn child_app_reopen() {
     assert_eq!(v["format"], views::FORMAT);
     h.state_mut().save().unwrap();
 }
+
+/// The cable's wheel: Cable view lists Traditional, Fan and As text, and As text draws the cable as text in one
+/// recorded step; Ctrl+K's Draw cable with a slash brings the slash back through the same `cableview`.
+#[test]
+fn the_cable_wheel_and_ctrl_k_switch_a_cable_to_text_and_back() {
+    use ecad_electrical::devices::kinds::ObjectKind;
+    let out = std::env::var_os("ECAD_TESTER_SHOTS").map(PathBuf::from);
+    let settings = Tmp::new("wheel-text");
+    let deltas: Deltas = Arc::default();
+    let mut h = harness_with_views_at(&settings, Some(deltas.clone()));
+    // The ECAD window (the wheel is not offered under the CAD chrome).
+    h.state_mut().set_cad_chrome(false);
+    h.run_steps(3);
+    fixture_zoomed_to_drawing(&mut h);
+    let cable = views_of(&mut h).as_object().unwrap().keys().next().cloned().expect("C1");
+    // Right-click the slash: the cable's wheel.
+    let slash = screen(&h, 30.0, 7.5);
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerMoved(slash));
+        h.event(egui::Event::PointerButton { pos: slash, button: egui::PointerButton::Secondary, pressed, modifiers: egui::Modifiers::NONE });
+        h.run_steps(2);
+    }
+    let target = h.state().wheel_target().cloned().expect("the cable's wheel");
+    assert_eq!(target.kind, ObjectKind::Cable);
+    let (list, values) = {
+        let open = h.state().shell.tools.wheel.as_ref().unwrap();
+        let i = open.specs.iter().position(|s| s.as_ref().is_some_and(|s| s.label == "Cable view")).expect("the Cable view slot");
+        (open.specs[i].as_ref().and_then(|s| s.list.clone()), open.values[i].clone())
+    };
+    assert_eq!(list, Some(vec!["Traditional".to_string(), "Fan".into(), "As text".into()]));
+    let shoot = |h: &mut Harness<'static, App>, name: &str| {
+        if let Some(dir) = &out {
+            std::fs::create_dir_all(dir).unwrap();
+            h.run_steps(3);
+            let _ = shot(h, &deltas, &dir.join(name));
+        }
+    };
+    // The slot opens its list (the crop shows it).
+    let c = h.state().shell.tools.wheel.as_ref().unwrap().widget.center;
+    let r = ecad_widgets::tokens::wheel::OUTER_RADIUS;
+    let slot = h.get_all_by_label("Cable view").find(|n| (n.rect().center() - c).length() <= r).map(|n| n.rect().center());
+    if let Some(at) = slot {
+        h.event(egui::Event::PointerMoved(at));
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+        h.run_steps(3);
+    }
+    shoot(&mut h, "wirenum-wheel-cable-view.png");
+    // As text: the same path as choosing the list's row.
+    let before = head(&mut h);
+    let view = ecad_app::commands::actions::find("cable.view").unwrap();
+    h.state_mut().shell.tools.wheel = None;
+    h.state_mut().run_action(view, Some(&target), values.get(2).cloned()).unwrap();
+    h.run_steps(3);
+    assert_eq!(views_of(&mut h)[&cable], "text");
+    assert_eq!(head(&mut h), before + 1, "one recorded step");
+    let away = screen(&h, 40.0, 30.0);
+    pointer_to(&mut h, away);
+    shoot(&mut h, "wirenum-wheel-cable-as-text.png");
+    // A text cable has no slash: Ctrl+K's Draw cable with a slash acts on one of its cores.
+    let core = screen(&h, 10.0, 0.0);
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerMoved(core));
+        h.event(egui::Event::PointerButton { pos: core, button: egui::PointerButton::Secondary, pressed, modifiers: egui::Modifiers::NONE });
+        h.run_steps(2);
+    }
+    let on_core = h.state().wheel_target().cloned().expect("the core's wheel");
+    assert_eq!(on_core.kind, ObjectKind::Wire);
+    h.state_mut().shell.tools.wheel = None;
+    let slash_again = ecad_app::commands::actions::find("cable.asslash").unwrap();
+    h.state_mut().run_action(slash_again, Some(&on_core), None).unwrap();
+    h.run_steps(3);
+    assert_eq!(views_of(&mut h)[&cable], "traditional");
+    assert_eq!(head(&mut h), before + 2);
+    assert!(ecad_app::commands::actions::find("cable.astext").is_some_and(|a| a.matches("cable text")), "Ctrl+K finds it");
+}
+
+/// The demo's -W01 drawn as text: every core it draws reads all three parts, the cable's tag, the core's colour from
+/// its cable type, and the type's size (`-W01 / BN1 / 1.5`), not the tag alone.
+#[test]
+fn a_typed_cable_drawn_as_text_reads_tag_colour_and_size_on_each_core() {
+    use crate::pages::project_panel::doc;
+    let (_tmp, mut h, _) = crate::shell::on_the_demo::demo("cable-text-parts");
+    let d = doc(&mut h);
+    let (k, cores) = d
+        .cables()
+        .iter()
+        .find(|(_, c)| c.tag_shown().as_deref() == Some("-W01"))
+        .map(|(k, c)| (*k, c.cores.iter().filter_map(|m| m.wire()).collect::<Vec<_>>()))
+        .expect("-W01");
+    h.state_mut().cad.run("cableview", json!({"cable": k.hex(), "view": "text"})).unwrap();
+    h.run_steps(2);
+    let d = doc(&mut h);
+    let lines: Vec<String> = d
+        .page_order()
+        .iter()
+        .flat_map(|p| ecad_engine::wires::draw::labels_on_page(&d, *p))
+        .filter(|l| cores.contains(&l.conductor))
+        .map(|l| l.text)
+        .collect();
+    assert!(!lines.is_empty(), "the cores are drawn");
+    let colours = ["BN", "BK", "GY", "GNYE"];
+    for line in &lines {
+        let parts: Vec<&str> = line.split(" / ").collect();
+        assert_eq!(parts.len(), 3, "tag, colour, size: {line}");
+        assert_eq!((parts[0], parts[2]), ("-W01", "1.5"), "{line}");
+        assert!(colours.iter().any(|c| parts[1].starts_with(c)), "a colour of its type: {line}");
+    }
+}

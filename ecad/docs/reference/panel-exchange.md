@@ -64,7 +64,11 @@ stays exact.
       "description": null,
       "id": "cmp-00000000000000000000000000000053",
       "mounting": null,
-      "part": { "article_number": null, "manufacturer": null, "part_number": null },
+      "part": {
+        "article_number": null,
+        "manufacturer": null,
+        "part_number": null
+      },
       "pitch": null,
       "placement": null,
       "size": null,
@@ -76,27 +80,47 @@ stays exact.
       "description": null,
       "id": "cmp-00000000000000000000000000000051",
       "mounting": "rail",
-      "part": { "article_number": null, "manufacturer": null, "part_number": "3RT2016-1BB41" },
+      "part": {
+        "article_number": null,
+        "manufacturer": "Maker",
+        "part_number": "3RT2016-1BB41"
+      },
       "pitch": null,
       "placement": {
-        "at": [62.5, 600.0],
+        "at": [
+          62.5,
+          600.0
+        ],
         "face": "plate",
         "rail": "pni-00000000000000000000000000000040",
         "turn": 0
       },
-      "size": [45.0, 90.0, 75.0],
+      "size": [
+        45.0,
+        90.0,
+        75.0
+      ],
       "tag": "-K01",
       "type_text": null
     },
     {
-      "cut_out": { "round": 22.5 },
+      "cut_out": {
+        "round": 22.5
+      },
       "description": null,
       "id": "cmp-00000000000000000000000000000052",
       "mounting": "door",
-      "part": { "article_number": null, "manufacturer": null, "part_number": null },
+      "part": {
+        "article_number": null,
+        "manufacturer": null,
+        "part_number": null
+      },
       "pitch": null,
       "placement": {
-        "at": [300.0, 500.0],
+        "at": [
+          300.0,
+          500.0
+        ],
         "face": "door",
         "rail": null,
         "turn": 0
@@ -108,14 +132,28 @@ stays exact.
   ],
   "enclosure": {
     "description": null,
-    "door": [600.0, 800.0],
+    "door": [
+      600.0,
+      800.0
+    ],
     "id": "enc-00000000000000000000000000000020",
     "location": "+CP1",
-    "part": { "article_number": null, "manufacturer": null, "part_number": null },
-    "plate": [530.0, 730.0],
-    "size": [600.0, 800.0, 250.0]
+    "part": {
+      "article_number": null,
+      "manufacturer": null,
+      "part_number": null
+    },
+    "plate": [
+      530.0,
+      730.0
+    ],
+    "size": [
+      600.0,
+      800.0,
+      250.0
+    ]
   },
-  "fingerprint": "b4e205bdcc00a1f0104e545a73db40f53b43b3a45b8bd149594d84102b2cb877",
+  "fingerprint": "f84157edad6afa6d15c20d843d009385912566fe95bc71f76ef3eabbd9ed6190",
   "format": "ecad.panel-exchange",
   "frame": "x right, y up, z out of the plate towards the door; origin: the plate's bottom-left corner",
   "project": {
@@ -125,22 +163,36 @@ stays exact.
     {
       "axis": "horizontal",
       "face": "plate",
-      "from": [40.0, 600.0],
+      "from": [
+        40.0,
+        600.0
+      ],
       "id": "pni-00000000000000000000000000000040",
       "kind": "rail",
       "length": 450.0,
-      "part": { "article_number": null, "manufacturer": null, "part_number": null },
+      "part": {
+        "article_number": null,
+        "manufacturer": null,
+        "part_number": null
+      },
       "profile": "ts35x7.5"
     },
     {
       "axis": "horizontal",
       "depth": 80.0,
       "face": "plate",
-      "from": [40.0, 660.0],
+      "from": [
+        40.0,
+        660.0
+      ],
       "id": "pni-00000000000000000000000000000041",
       "kind": "trunking",
       "length": 450.0,
-      "part": { "article_number": null, "manufacturer": null, "part_number": null },
+      "part": {
+        "article_number": null,
+        "manufacturer": null,
+        "part_number": null
+      },
       "style": "slotted",
       "width": 60.0
     }

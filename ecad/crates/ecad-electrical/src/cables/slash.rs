@@ -126,7 +126,7 @@ fn hit(s0: Pt, s1: Pt, a: Pt, b: Pt, tol: f64) -> Option<Hit> {
 fn segments(prim: &Primitive) -> Option<(Vec<(Pt, Pt)>, Option<(Pt, Pt)>)> {
     match prim {
         Primitive::Line { a, b } => Some((vec![(*a, *b)], Some((*a, *b)))),
-        Primitive::Polyline { vertices, closed } => {
+        Primitive::Polyline { vertices, closed, .. } => {
             let mut segs: Vec<(Pt, Pt)> = vertices.windows(2).filter_map(|w| Some((*w.first()?, *w.get(1)?))).collect();
             if *closed
                 && vertices.len() > 2

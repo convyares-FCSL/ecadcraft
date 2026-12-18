@@ -3,7 +3,7 @@
 //! view at the right. Every group sits in its own bordered pill.
 //!
 //! - Status: the save state and time; the revision, "Rev C D*" (opens History); the checks
-//!   counter (opens the inspector's Checks tab).
+//!   counter (opens the Checks screen, Release ▸ Checks).
 //! - The page well, 880 px, centred: the page shown (number, "/ 09", title) at its centre between
 //!   `« ‹` and `› »`, a divider either side; the groups before and the pages before the one shown
 //!   left of it, the pages after it, the groups after (folded to a folder, a count and a ›) and +
@@ -524,7 +524,7 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         t.set_left_tab(crate::shell::LeftTab::History);
     }
     if open_checks {
-        t.open_inspector(crate::shell::state::RightTab::Checks);
+        t.show_checks();
     }
     if !draw {
         return;

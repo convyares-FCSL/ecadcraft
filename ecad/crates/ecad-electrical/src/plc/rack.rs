@@ -150,36 +150,22 @@ impl CardType {
         }
     }
 
-    /// The roles of one channel, in the cell's order; empty for a type without
-    /// channels.
-    pub fn roles(self) -> &'static [ChannelRole] {
-        use ChannelRole as R;
-        match self {
-            CardType::Di => &[R::In],
-            CardType::Dq => &[R::Out],
-            CardType::Ai | CardType::Ao => &[R::Plus, R::Minus],
-            CardType::Rtd => &[R::CurrentPlus, R::SensePlus, R::SenseMinus, R::CurrentMinus],
-            CardType::Iol => &[R::SupplyPlus, R::Cq, R::SupplyMinus],
-            _ => &[],
-        }
+    /// The points of one channel for the type's own signal, in the cell's order: its data
+    /// ([`crate::plc::points`]); empty for a type without channels. A card's are
+    /// [`crate::plc::points::card_points`], which also reads its signal.
+    pub fn points(self) -> &'static [ChannelRole] {
+        crate::plc::points::table().of(self, None)
     }
 
-    /// Its channel cell's starter; `None` for a type without channels.
+    /// Its channel cell's starter for the type's own signal; `None` for a type without channels.
+    /// A card's is [`crate::plc::points::cell_of_card`].
     pub fn cell(self) -> Option<StarterKey> {
-        match self {
-            CardType::Di => Some(StarterKey::Chdi),
-            CardType::Dq => Some(StarterKey::Chdq),
-            CardType::Ai => Some(StarterKey::Chai),
-            CardType::Ao => Some(StarterKey::Chao),
-            CardType::Rtd => Some(StarterKey::Chrtd),
-            CardType::Iol => Some(StarterKey::Chiol),
-            _ => None,
-        }
+        crate::plc::points::cell_for(self, None)
     }
 
     /// Whether it has channels.
     pub fn has_channels(self) -> bool {
-        !self.roles().is_empty()
+        !self.points().is_empty()
     }
 
     /// The registry entry of its built-in channel count (`plc.<type>.channels`).
@@ -237,14 +223,22 @@ pub(crate) fn slot_of(doc: &Document, c: DeviceId) -> Option<u32> {
     edit::module_of(doc, c).and_then(|m| m.slot).map(u32::from)
 }
 
-/// A rack's slot range: its first slot and how many (registry, rack level allowed).
+/// A rack's slot range: its first slot and how many, each its own, else the project's.
 pub(crate) fn slot_range(doc: &Document, rack: DeviceId) -> (u32, u32) {
-    let at = Scope { component: Some(rack), ..Scope::project() };
-    let n = ecad_model::registry::resolve(doc, &defaults::plc::SLOTS, at).number();
-    let first = ecad_model::registry::resolve(doc, &defaults::plc::SLOT_FIRST, at).word();
-    // The registry only returns values in range; the casts are of 1–999 and 0/1.
-    let n = if n.is_finite() && n >= 1.0 { (n as u32).min(MAX_SLOT) } else { 32 };
-    (if first == "0" { 0 } else { 1 }, n)
+    let own = edit::station_of(doc, rack);
+    let n = own.and_then(|s| s.slots).map_or_else(
+        || {
+            let n = ecad_model::registry::resolve(doc, &defaults::plc::SLOTS, Scope::project()).number();
+            // The registry only returns values in range; the cast is of 1–999.
+            if n.is_finite() && n >= 1.0 { n as u32 } else { 32 }
+        },
+        u32::from,
+    );
+    let first = own
+        .and_then(|s| s.first_slot)
+        .or_else(|| ecad_model::registry::resolve(doc, &defaults::plc::SLOT_FIRST, Scope::project()).choice())
+        .map_or(1, defaults::plc::FirstNumber::number);
+    (first, n.min(MAX_SLOT))
 }
 
 /// Card `c`'s channel count, over all its channel groups.

@@ -95,6 +95,12 @@ pub struct RenumberDialog {
     /// The selection's devices, cables and wires (hex IDs), when opened.
     pub selection: Vec<String>,
     pub provisional: usize,
+    /// The nets with no number (Which: Unnumbered, for wires).
+    pub unnumbered: usize,
+    /// Wires: take every number off first, fixed ones too (Which: All only).
+    pub clear_fixed: bool,
+    /// Where a wire run goes on a page after the potential and the page (the project's `wiring.number_order`).
+    pub wire_order: ecad_model::connectivity::wiring::NumberOrder,
     pub start: String,
     pub digits: String,
     pub new_tags: bool,
@@ -105,6 +111,16 @@ pub struct RenumberDialog {
 }
 
 impl RenumberDialog {
+    /// The order a run takes, as the Order row shows it.
+    pub fn order_words(&self) -> String {
+        use ecad_model::connectivity::wiring::NumberOrder;
+        match (self.what, self.wire_order) {
+            (What::Wires, NumberOrder::Columns) => tr!("devices.renumber_dialog.potential_page_columns").to_string(),
+            (What::Wires, NumberOrder::Rows) => tr!("devices.renumber_dialog.potential_page_rows").to_string(),
+            _ => tr!("devices.renumber_dialog.page_column_row").to_string(),
+        }
+    }
+
     /// A dialog with `choices` (from `ecad_electrical::numbering::commands::choices`), the selection's objects and the
     /// project's digits.
     pub fn new(choices: &ecad_electrical::numbering::commands::Choices, selection: Vec<String>, digits: u8, read_only: bool, finalise: bool) -> Self {
@@ -119,6 +135,9 @@ impl RenumberDialog {
             folder: 0,
             selection,
             provisional: choices.provisional,
+            unnumbered: choices.unnumbered,
+            wire_order: choices.wire_order,
+            clear_fixed: false,
             start: if finalise { "next".into() } else { "1".into() },
             digits: digits.to_string(),
             new_tags: false,
@@ -187,11 +206,17 @@ impl RenumberDialog {
             objects,
             start,
             digits: Some(u64::from(digits)),
+            clear_fixed: self.clears().then_some(true),
             digits_for_new: self.new_tags.then_some(true),
             preview,
             based_on,
             ..RenumberParams::default()
         }))
+    }
+
+    /// Whether the run takes every wire number off first: wires, all, Clear ticked.
+    fn clears(&self) -> bool {
+        self.clear_fixed && self.what == What::Wires && self.which == Which::All && !self.finalise
     }
 
     fn ask(&self) -> Option<Out> {
@@ -283,7 +308,12 @@ impl RenumberDialog {
                         self.which = Which::Selection;
                         changed = true;
                     }
-                    let prov = tr!("devices.renumber_dialog.provisional_provisional", provisional = self.provisional.to_string());
+                    // For wires the provisional ones are the nets with no number yet.
+                    let prov = if self.what == What::Wires {
+                        tr!("devices.renumber_dialog.unnumbered_n", n = self.unnumbered.to_string())
+                    } else {
+                        tr!("devices.renumber_dialog.provisional_provisional", provisional = self.provisional.to_string())
+                    };
                     let provisional = Radio::new(self.which == Which::Provisional, &prov).show(ui);
                     prim::author_id(&provisional, "ecad.renumber.scope.provisional");
                     if provisional.clicked() {
@@ -341,7 +371,7 @@ impl RenumberDialog {
             });
         });
         prim::property_row(ui, tr!("devices.renumber_dialog.order"), |ui| {
-            control::read_text(ui, tr!("devices.renumber_dialog.page_column_row"), Decor::default(), tr!("devices.renumber_dialog.order"))
+            control::read_text(ui, &self.order_words(), Decor::default(), tr!("devices.renumber_dialog.order"))
         });
         prim::property_row(ui, tr!("devices.renumber_dialog.start"), |ui| {
             let next = self.finalise || (self.which == Which::Provisional && self.start.trim() == "next");
@@ -372,6 +402,16 @@ impl RenumberDialog {
                 prim::author_id(&new_tags, "ecad.renumber.newtags");
             }
         });
+        if self.what == What::Wires && !self.finalise {
+            prim::property_row(ui, "", |ui| {
+                let all = self.which == Which::All;
+                let r = ui.add_enabled_ui(all, |ui| Checkbox::new(&mut self.clear_fixed, tr!("devices.renumber_dialog.clear_fixed")).show(ui)).inner;
+                prim::author_id(&r, "ecad.renumber.clearfixed");
+                if r.on_disabled_hover_text(tr!("devices.renumber_dialog.clear_fixed_needs_all")).changed() {
+                    changed = true;
+                }
+            });
+        }
         if let Err(e) = self.params(true) {
             prim::note(ui, &e.to_string(), Tone::Error);
         }
@@ -393,11 +433,8 @@ impl RenumberDialog {
             s.text_3,
         ));
         let total = p.rows.len() + p.skipped.len();
-        egui::ScrollArea::vertical().id_salt("ecad.renumber.rows").max_height(ROWS_HEIGHT).auto_shrink([false, true]).show_rows(
-            ui,
-            ROW_H,
-            total,
-            |ui, range| {
+        ui.allocate_ui(egui::vec2(ui.available_width(), ROWS_HEIGHT), |ui| {
+            ecad_widgets::paging::rows(ui, egui::Id::unique("ecad.renumber.rows"), total, ROW_H, None, |ui, range| {
                 for i in range {
                     // The numbered rows, then the ones left alone.
                     let (kind, old, new, mark, at, why, skipped, goto) = match p.rows.get(i) {
@@ -437,8 +474,8 @@ impl RenumberDialog {
                         out = Some(g);
                     }
                 }
-            },
-        );
+            });
+        });
         if p.more > 0 {
             prim::body(ui, &tr!("devices.renumber_dialog.more_more", more = p.more.to_string()), true);
         }

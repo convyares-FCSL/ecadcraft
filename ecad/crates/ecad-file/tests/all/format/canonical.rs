@@ -122,7 +122,7 @@ fn record_and_definition_hashes_are_pinned() {
     let want = [
         ("coil", "bb4d1a684aaf0e60e45df389ce4feab0a053c14e64bc5d223c386444b3603027"),
         ("d1", "bb4d1a684aaf0e60e45df389ce4feab0a053c14e64bc5d223c386444b3603027"),
-        ("d2", "07a2ac5ece005a559bd3731a052dfe1adec94820e426a43fc0f411dbb27711b4"),
+        ("d2", "644c2ecfb6126ce3e0efef056cc979353acc10e45882e62cf3f4f3badc6e8db0"),
         // The head covers device, wire, page and project records; wires drawn as routes; cable cores
         // with their position; the representation roles; a connection point's owner and protective
         // earth; ConnectionPoint ops, `connection_points` fields and `jumper_bar` keys; a cable's
@@ -139,8 +139,22 @@ fn record_and_definition_hashes_are_pinned() {
         // drawing map; a cable whose cabinet end is its wires' end B; a motor circuit breaker and an overload relay; a terminal's
         // point on one side of its circle; a revision scheme of two stages (P01 …, then letters with a dash first and
         // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
-        // a point).
-        ("head", "368b96a7127503be83e9225a04e3b0779af9e40d07318b90f6e074045c1a35c2"),
+        // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a rail's detail page (a view
+        // of the plate cropped round it) and a note on a panel item; an additional main symbol with a description; a change-over in a contact offer; a contact table hiding its descriptions; a cable-type and a fuse list
+        // page, what a fuse bank's output and a fuse terminal supply, a revision's checked and approved dates and a cable type's supplier. A tag high-water mark, a part location, a cable's designation and gland, and potentials by id.
+        // Every part in one shape: a device's main part and accessories, a loose item's, a cable's and a cable type's,
+        // an enclosure's and a rail's.
+        // A busbar (poles, rated current) with a run linked to it, and a busbar tag prefix.
+        // A terminal strip's typed data (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level
+        // labels) and the project's strip defaults. An AI card's channel points (U+, U-, Uv, I+).
+        // A revision cloud: a closed polyline whose segments bulge. A field rule in a standard and one in the project's
+        // settings. A PLC rack's own slots, first slot and starts and a card's own first channel, pins and bytes; a
+        // cable's type as written with the cores it names; a wire's run length. A symbol's family
+        // (`contacts`). A cable drawn as text (its form). A symbol's rating place (hidden, at an anchor). A route's wire label places (a list, one per leg moved).
+        // A device's two symbols joined by a symbol link, the first leading. A symbol tag turned a quarter, a location box
+        // whose label runs up its right edge, a hidden jumper bar, and a twist drawn as a cable mark. A route's wire label places are a list.
+        // A panel busbar and a page of a band of two rails. A cable's from_end; a fuse bank output's own designation.
+        ("head", "8e4a47e86bde1571e7d840cd2c6bba7e98885876b877ab0aa62b9dd4c03bb54e"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -162,6 +176,19 @@ fn record_and_definition_hashes_are_pinned() {
 // Version 6: a cable's cabinet end. Version 7: the motor circuit breaker and overload relay kinds. Version 8: a
 // terminal's points on the sides of its circle. Version 9: typed core offers. Version 10: a datasheet size's depth
 // and the revision scheme. Version 11: a symbol's text places and terminal clamps.
+// Version 12: a device's sub-part relation (`part_of`), a wire type's label form (`label_form`), a device's and an item's
+// `supplier`, an item's `pack`, a core's `drain` purpose, a panel layout page's `view` (one face, a crop round a rail),
+// a panel item's `note` (a cut-out's note moved there from its kind), the `additional` part role, the `cable-types`
+// and `fuses` page kinds, a fuse bank's `serves`, a revision's `checked_date` and `approved_date`, a cable type's
+// `supplier` and `article_number`, a symbol's `description`, an item stored with no `description`, and an enclosure's
+// and a rail's or trunking run's `part` as a part line. Also typed: the project's tag high-water marks (`numbering_high`), a
+// device's `part_locations`, a cable's planned `ends` and `designation`, and potentials by id (a table row's `id`; a
+// wire's, route's and wire type's `potential`); the offer's `co` pole kind, a switching device's
+// `contact_table_descriptions` and the slot texts `contact_label.n` and `contact_place`. A terminal strip's typed data
+// (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level labels) and the project's strip defaults; the
+// required-field rules (`fields`) of the standard and of the project's settings, and the `SetFieldRule` op. A symbol's
+// `family` as a typed word (`other` among them). A symbol's `texts.rating` (a fuse terminal's rating place and shown). A cable's `form`. A
+// route's `label_at`. A device's `symbol_links`. A representation role `cable-mark`.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -207,6 +234,11 @@ const SCHEMA_PINS: &[Pin] = &[
         version: 11,
         records: "368b96a7127503be83e9225a04e3b0779af9e40d07318b90f6e074045c1a35c2",
         snapshot: Some("4862dc59025932cd4ce213967124b2054460b59ff00a2c0dadb9ac7add97596a"),
+    },
+    Pin {
+        version: 12,
+        records: "8e4a47e86bde1571e7d840cd2c6bba7e98885876b877ab0aa62b9dd4c03bb54e",
+        snapshot: Some("aabdebf36d4b35af68311675ddd660a9e4d9497cd1326f0d20aaa045c7d03b38"),
     },
 ];
 

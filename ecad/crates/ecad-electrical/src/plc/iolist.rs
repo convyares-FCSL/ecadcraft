@@ -356,6 +356,18 @@ pub(crate) const PAGE_COLUMNS: [(&str, f64); 11] = [
     ("Place", 52.0),
 ];
 
+/// The channel field an I/O list column (page or CSV) shows, by its heading, for its display name.
+pub(crate) fn field_of(heading: &str) -> Option<ecad_model::objects::fields::FieldId> {
+    use ecad_model::objects::fields::FieldId as F;
+    match heading {
+        "Address" => Some(F::ChannelAddress),
+        "Tag" => Some(F::ChannelTag),
+        "Description" => Some(F::ChannelText),
+        "Safe" => Some(F::ChannelSafeState),
+        _ => None,
+    }
+}
+
 /// The release CSV, `None` when no card has channels.
 pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
     let cards = cards_in_order(plc);
@@ -388,28 +400,27 @@ pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
             ]);
         }
     }
-    Some(Table {
-        headers: vec![
-            "Rack",
-            "Slot",
-            "Card",
-            "Type",
-            "Channel",
-            "Address",
-            "Output address",
-            "Typed",
-            "Pins",
-            "Description",
-            "State",
-            "Drawn",
-            "Place",
-            "Wired to",
-            "Wire",
-            "Tag",
-            "Safe",
-        ],
-        rows,
-    })
+    let headers = vec![
+        "Rack",
+        "Slot",
+        "Card",
+        "Type",
+        "Channel",
+        "Address",
+        "Output address",
+        "Typed",
+        "Pins",
+        "Description",
+        "State",
+        "Drawn",
+        "Place",
+        "Wired to",
+        "Wire",
+        "Tag",
+        "Safe",
+    ];
+    let names = headers.iter().map(|h| field_of(h).and_then(|f| crate::required_fields::name_of(doc, f))).collect();
+    Some(Table { names, headers, rows })
 }
 
 /// The cards a change of device `d` (its tag) or conductor `w` (its number) touches through their

@@ -25,7 +25,7 @@ use ecad_model::document::book::{self, Book, MAX_FOLDER_DEPTH};
 use ecad_model::{Document, FolderId, ObjectRef, PageId, StyleRef};
 use serde_json::{Value, json};
 
-use crate::checks::{Check, Kind, Object};
+use crate::checks::{Check, Kind, Object, Sentence};
 use crate::pages::generated;
 use crate::reports::kept::ReportModels;
 use crate::styles::page as ptype;
@@ -92,11 +92,6 @@ fn fmt(n: u64, width: usize) -> String {
     format!("{n:0width$}")
 }
 
-/// The name of a run for words: the folder's name, or `The book`.
-fn run_name(doc: &Document, run: Option<FolderId>) -> String {
-    run.and_then(|f| doc.folders().get(&f)).map_or_else(|| "the book".to_string(), |f| format!("folder {}", f.name))
-}
-
 /// One run's pages in book order, with their sheet counts.
 type Runs = BTreeMap<Option<FolderId>, Vec<(PageId, usize)>>;
 
@@ -148,14 +143,16 @@ pub fn overlaps(doc: &Document, reports: Option<&ReportModels>) -> Vec<(Option<F
 }
 
 /// The overlap row's words: `Folder Schematic's numbers run into Terminal's.`
-pub(crate) fn overlap_words(doc: &Document, from: Option<FolderId>, into: Option<FolderId>, n: u64) -> String {
-    let mut a = run_name(doc, from);
-    if let Some(c) = a.get(..1) {
-        a = format!("{}{}", c.to_uppercase(), a.get(1..).unwrap_or_default());
-    }
-    let b = into.and_then(|f| doc.folders().get(&f)).map_or_else(|| "the book's".to_string(), |f| format!("{}'s", f.name));
+pub(crate) fn overlap_sentence(doc: &Document, from: Option<FolderId>, into: Option<FolderId>, n: u64) -> Sentence {
+    let name = |run: Option<FolderId>| run.and_then(|f| doc.folders().get(&f)).map(|f| f.name.to_string());
     let width = start_value(doc, into).1;
-    format!("{a}'s numbers run into {b} ({}).", fmt(n, width))
+    let said = match (name(from), name(into)) {
+        (Some(a), Some(b)) => Sentence::new("Folder {from}'s numbers run into {into}'s ({n}).").with("from", a).with("into", b),
+        (Some(a), None) => Sentence::new("Folder {from}'s numbers run into the book's ({n}).").with("from", a),
+        (None, Some(b)) => Sentence::new("The book's numbers run into {into}'s ({n}).").with("into", b),
+        (None, None) => Sentence::new("The book's numbers run into the book's ({n})."),
+    };
+    said.with("n", fmt(n, width))
 }
 
 /// What [`renumber`] would write: each page whose number changes, with its new number.
@@ -307,6 +304,7 @@ pub(crate) fn checks_changed(doc: &Document, effect: &ecad_model::document::effe
         | Effect::Folder { .. }
         | Effect::Style { .. }
         | Effect::Standard { .. }
+        | Effect::FieldRule { .. }
         | Effect::Project { .. }
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }
@@ -341,6 +339,7 @@ pub(crate) fn touches_checks(effect: &ecad_model::document::effect::Effect<'_>) 
         | Effect::Definition { .. }
         | Effect::Version { .. }
         | Effect::Standard { .. }
+        | Effect::FieldRule { .. }
         | Effect::Project { .. }
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }
@@ -355,7 +354,7 @@ pub(crate) fn touches_checks(effect: &ecad_model::document::effect::Effect<'_>) 
 /// that is not read, a folder start key that is not read, runs that overlap.
 pub fn check_rows(doc: &Document) -> Vec<Check> {
     let mut out = Vec::new();
-    let row = |kind, page, which: String| Check { kind, page, at: None, object: Object::None, which, fix: None };
+    let row = |kind, page, said: Sentence| Check { kind, page, at: None, object: Object::None, said, fix: None };
     // A `page.type` naming no type, through the style-choice index (explicit choices only).
     for (value, key, o) in doc.style_choices() {
         if key != ecad_model::document::sheet::PAGE_TYPE_KEY {
@@ -366,8 +365,11 @@ pub fn check_rows(doc: &Document) -> Vec<Check> {
             continue;
         }
         let used = ecad_model::registry::styles::name(doc, &crate::styles::page::CATALOGUE, &ptype::type_of(doc, p));
-        let which = format!("Page {}: page type {value:?} not found; drawn as {used}", book::page_number(doc, p));
-        let mut r = row(Kind::PageTypeUnknown, Some(p), which);
+        let said = Sentence::new("Page {page}: page type {value} not found; drawn as {used}")
+            .with("page", book::page_number(doc, p))
+            .with("value", format!("{value:?}"))
+            .with("used", used);
+        let mut r = row(Kind::PageTypeUnknown, Some(p), said);
         r.fix = Some(crate::checks::Fix::Page(PageFix::UseDerived(p)));
         out.push(r);
     }
@@ -376,7 +378,11 @@ pub fn check_rows(doc: &Document) -> Vec<Check> {
     // Folder start numbers that are not 1–6 digits (a page number is stored).
     for (id, f) in doc.folders() {
         if f.start.as_ref().is_some_and(|s| !is_start(s.as_str().trim())) {
-            let mut r = row(Kind::FolderStartUnknown, None, format!("Folder {}'s start number is not 1 to 6 digits", f.name));
+            let mut r = row(
+                Kind::FolderStartUnknown,
+                None,
+                Sentence::new("Folder {name}'s start number is not 1 to 6 digits").with("name", f.name.to_string()),
+            );
             r.fix = Some(crate::checks::Fix::Page(PageFix::RemoveStart(*id)));
             out.push(r);
         }
@@ -384,7 +390,7 @@ pub fn check_rows(doc: &Document) -> Vec<Check> {
     // Runs that reach each other.
     for (a, b, n) in overlaps(doc, None) {
         let page = runs_first_page(doc, b);
-        out.push(row(Kind::FolderRunsOverlap, page, overlap_words(doc, a, b, n)));
+        out.push(row(Kind::FolderRunsOverlap, page, overlap_sentence(doc, a, b, n)));
     }
     out
 }

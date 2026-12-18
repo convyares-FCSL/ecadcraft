@@ -20,15 +20,22 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> Vec<Check
             }
             None => (page, at, object),
         };
-        out.push(Check { kind: Kind::JoinsPotentials, page, at, object, which: joined.join(" and "), fix: None });
+        out.push(Check { kind: Kind::JoinsPotentials, page, at, object, said: Sentence::subject(joined.join(", ")), fix: None });
     }
     if net.fixed.len() > 1 {
-        out.push(Check { kind: Kind::TwoFixed, page, at, object, which: net.fixed.keys().cloned().collect::<Vec<_>>().join(", "), fix: None });
+        out.push(Check {
+            kind: Kind::TwoFixed,
+            page,
+            at,
+            object,
+            said: Sentence::subject(net.fixed.keys().cloned().collect::<Vec<_>>().join(", ")),
+            fix: None,
+        });
     }
     if let Some(number) = wiring::net_number(doc, net)
         && wiring::sharing(doc, &number).contains(&id)
     {
-        out.push(Check { kind: Kind::SharedNumber, page, at, object, which: number, fix: None });
+        out.push(Check { kind: Kind::SharedNumber, page, at, object, said: Sentence::subject(number), fix: None });
     }
     // A net with conductors, one connection point and no continuation.
     if !net.wires.is_empty() && net.connection_points.len() == 1 && net.names.is_empty() {
@@ -41,21 +48,22 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> Vec<Check
                 page: p,
                 at: a,
                 object: Object::ConnectionPoint(t),
-                which: wires::words::point_words(doc, t),
+                said: Sentence::subject(wires::words::point_words(doc, t)),
                 fix: None,
             });
         }
     }
     if net.potentials.len() > 1 {
         let main = wiring::net_potential(doc, net).name;
-        let odd = net.wires.iter().find(|c| doc.wires().get(c).and_then(|x| x.potential_name()).is_some_and(|p| Some(p) != main.as_deref()));
+        let w = &doc.settings().wiring;
+        let odd = net.wires.iter().find(|c| doc.wires().get(c).and_then(|x| x.potential).is_some_and(|p| Some(w.potential_name(p)) != main));
         let (p, a) = odd.map_or((page, at), |c| conductor_place(doc, *c, None));
         out.push(Check {
             kind: Kind::MixedPotentials,
             page: p,
             at: a,
             object: odd.map_or(object, |c| Object::Wire(*c)),
-            which: net.potentials.keys().cloned().collect::<Vec<_>>().join(", "),
+            said: Sentence::subject(net.potentials.keys().map(|p| w.potential_name(*p)).collect::<Vec<_>>().join(", ")),
             fix: None,
         });
     }
@@ -78,7 +86,7 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> Vec<Check
             }
             None => (page, at, object, key.clone()),
         };
-        out.push(Check { kind: Kind::UnknownName, page: p, at: a, object: o, which, fix: None });
+        out.push(Check { kind: Kind::UnknownName, page: p, at: a, object: o, said: Sentence::subject(which), fix: None });
     }
     out
 }
@@ -101,7 +109,7 @@ pub(super) fn looks_connected_fix(at: Pt) -> Fix {
 pub(crate) fn route_checks(doc: &Document, r: RouteId, grid: &Grid, tol: f64) -> Vec<Check> {
     let mut out = Vec::new();
     let Some(route) = doc.routes().get(&r) else { return out };
-    let which = route_words(doc, r);
+    let which = route_sentence(doc, r);
     let page = route.page;
     let v = &route.points;
     let loose: Vec<End> = End::BOTH.into_iter().zip(route.ends).filter(|(_, e)| *e == RouteEnd::Free).map(|(end, _)| end).collect();
@@ -117,19 +125,19 @@ pub(crate) fn route_checks(doc: &Document, r: RouteId, grid: &Grid, tol: f64) ->
     match loose.len() {
         2 => {
             let (page, at) = route_place(doc, r, None);
-            out.push(Check { kind: Kind::LooseWire, page, at, object: Object::Route(r), which: which.clone(), fix: None });
+            out.push(Check { kind: Kind::LooseWire, page, at, object: Object::Route(r), said: which.clone(), fix: None });
         }
         1 if feed => {}
         1 => {
             let (page, at) = route_place(doc, r, loose.first().copied());
-            out.push(Check { kind: Kind::OpenEnd, page, at, object: Object::Route(r), which: which.clone(), fix: None });
+            out.push(Check { kind: Kind::OpenEnd, page, at, object: Object::Route(r), said: which.clone(), fix: None });
         }
         _ => {}
     }
     // A line with a free end carries no wire yet: at its first free end (a feed's is where the supply goes on).
     if let Some(end) = loose.first().copied().filter(|_| !feed) {
         let (page, at) = route_place(doc, r, Some(end));
-        out.push(Check { kind: Kind::NoWireYet, page, at, object: Object::Route(r), which: which.clone(), fix: None });
+        out.push(Check { kind: Kind::NoWireYet, page, at, object: Object::Route(r), said: which.clone(), fix: None });
     }
     // Looks connected: a free end on another route's interior, or on another free end (reported
     // by the lower route ID only, so the pair is one row).
@@ -145,7 +153,7 @@ pub(crate) fn route_checks(doc: &Document, r: RouteId, grid: &Grid, tol: f64) ->
                 page: Some(page),
                 at: Some(at),
                 object: Object::Route(r),
-                which: which.clone(),
+                said: which.clone(),
                 fix: Some(looks_connected_fix(at)),
             });
         }
@@ -156,7 +164,7 @@ pub(crate) fn route_checks(doc: &Document, r: RouteId, grid: &Grid, tol: f64) ->
         if let Some(tp) = ecad_model::connectivity::derive::connection_point_position(doc, page, t)
             && !tp.near(*at, tol.max(1e-6))
         {
-            out.push(Check { kind: Kind::DrawnAway, page: Some(page), at: Some(*at), object: Object::Route(r), which: which.clone(), fix: None });
+            out.push(Check { kind: Kind::DrawnAway, page: Some(page), at: Some(*at), object: Object::Route(r), said: which.clone(), fix: None });
         }
     }
     out
@@ -169,11 +177,18 @@ pub(crate) fn conductor_checks(doc: &Document, draws: &crate::styles::wire::Wire
     if !doc.wires().contains_key(&c) {
         return out;
     }
-    let which = conductor_words(doc, c);
+    let which = conductor_sentence(doc, c);
     // A colour code the app cannot draw is drawn in ink and listed as information.
     if let Some(code) = crate::cables::words::conductor_colour_in(doc, draws, c).filter(|code| code.list().len() > 2) {
         let (page, at) = conductor_place(doc, c, None);
-        out.push(Check { kind: Kind::UnknownColour, page, at, object: Object::Wire(c), which: format!("{which} {code}"), fix: None });
+        out.push(Check {
+            kind: Kind::UnknownColour,
+            page,
+            at,
+            object: Object::Wire(c),
+            said: Sentence::new("{which} {code}").with("which", which).with("code", code.to_string()),
+            fix: None,
+        });
     }
     out
 }
@@ -185,8 +200,8 @@ pub fn page_checks(doc: &Document, page: PageId) -> Vec<Check> {
         return Vec::new();
     }
     let n = left.len();
-    let which = if n == 1 { "1 wire".to_string() } else { format!("{n} wires") };
-    vec![Check { kind: Kind::DashesLeftOut, page: Some(page), at: None, object: Object::None, which, fix: None }]
+    let said = if n == 1 { Sentence::new("1 wire") } else { Sentence::new("{n} wires").with("n", n) };
+    vec![Check { kind: Kind::DashesLeftOut, page: Some(page), at: None, object: Object::None, said, fix: None }]
 }
 
 /// Whether connection point `t` is one its symbol marks quiet: a
@@ -213,8 +228,11 @@ pub fn connection_point_checks(doc: &Document, t: ConnectionPointId) -> Vec<Chec
     let (wired, takes) = (doc.ends_at(t).len(), ecad_model::connectivity::wire_order::accepts(doc, t));
     if wired > takes {
         let (page, at) = connection_point_place(doc, t);
-        let which = format!("{} takes {takes} conductors; {wired} are connected", wires::words::point_words(doc, t));
-        out.push(Check { kind: Kind::OverCount, page, at, object: Object::ConnectionPoint(t), which, fix: None });
+        let said = Sentence::new("{point} takes {takes} conductors; {wired} are connected")
+            .with("point", wires::words::point_words(doc, t))
+            .with("takes", takes)
+            .with("wired", wired);
+        out.push(Check { kind: Kind::OverCount, page, at, object: Object::ConnectionPoint(t), said, fix: None });
     }
     if term.owner.aid().is_some() || doc.has_ends(t) || doc.routes_at(t).next().is_some() {
         return out;
@@ -240,7 +258,14 @@ pub fn connection_point_checks(doc: &Document, t: ConnectionPointId) -> Vec<Chec
         }
     }
     let (page, at) = connection_point_place(doc, t);
-    out.push(Check { kind: Kind::Unconnected, page, at, object: Object::ConnectionPoint(t), which: wires::words::point_words(doc, t), fix: None });
+    out.push(Check {
+        kind: Kind::Unconnected,
+        page,
+        at,
+        object: Object::ConnectionPoint(t),
+        said: Sentence::subject(wires::words::point_words(doc, t)),
+        fix: None,
+    });
     out
 }
 
@@ -252,14 +277,32 @@ pub(crate) fn aid_checks(doc: &Document, a: ecad_model::AidId) -> Vec<Check> {
         return box_checks(doc, a, b);
     }
     let Some(_) = crate::continuations::continuation(doc, a) else { return Vec::new() };
+    let mut out = Vec::new();
+    if let Some(t) = doc
+        .connection_points_of(a)
+        .map(|(t, _)| t)
+        .find(|t| doc.routes_at(*t).next().is_some() && crate::continuations::other_place_wired(doc, *t).is_some())
+    {
+        let (page, at) = connection_point_place(doc, t);
+        let said = Sentence::new("{arrow} has a wire on its tail and another on its tip").with("arrow", crate::continuations::display_name(doc, a));
+        out.push(Check { kind: Kind::ArrowLandedTwice, page, at, object: Object::ConnectionPoint(t), said, fix: None });
+    }
     let partners = crate::continuations::name_of(doc, a).map_or(0, |k| doc.continuations_named(&k).len());
     if partners >= 2 {
-        return Vec::new();
+        return out;
     }
     let t = doc.connection_points_of(a).next().map(|(t, _)| t);
     let (page, at) = t.map_or((None, None), |t| connection_point_place(doc, t));
     let object = t.map_or(Object::None, Object::ConnectionPoint);
-    vec![Check { kind: Kind::LonelyContinuation, page, at, object, which: crate::continuations::display_name(doc, a), fix: None }]
+    out.push(Check {
+        kind: Kind::LonelyContinuation,
+        page,
+        at,
+        object,
+        said: Sentence::subject(crate::continuations::display_name(doc, a)),
+        fix: None,
+    });
+    out
 }
 
 /// Box `a`'s rows: a stored function or location naming no entry. The row points at its outline.
@@ -274,7 +317,7 @@ pub(super) fn box_checks(doc: &Document, a: ecad_model::AidId, b: &ecad_model::L
             page,
             at,
             object: Object::Aid(a),
-            which: format!("A box's {} is no longer in the list", x.word()),
+            said: Sentence::new("A box's {aspect} is no longer in the list").with("aspect", Fill::Word(x.word())),
             fix: Some(Fix::ShowDesignations),
         })
         .collect()

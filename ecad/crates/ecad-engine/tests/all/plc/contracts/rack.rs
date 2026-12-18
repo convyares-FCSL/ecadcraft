@@ -156,7 +156,7 @@ fn slot_rows_appear_and_every_fix_works() {
     let rows = checks_of(&mut h, "slot-twice");
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(rows[0]["severity"], "error");
-    assert!(rows[0]["which"].as_str().unwrap().contains("-A01 slot 4 holds -A04 and -A05"), "{rows:?}");
+    assert!(rows[0]["which"].as_str().unwrap().contains("-A01 slot 4 holds -A04, -A05"), "{rows:?}");
     let c: DeviceId = DeviceId::parse(rows[0]["object"]["device"].as_str().unwrap()).unwrap();
     run_fix(&mut h, Fix::Plc(c, ecad_electrical::plc::PlcFix::NextFreeSlot), 0);
     assert!(checks_of(&mut h, "slot-twice").is_empty());
@@ -180,7 +180,7 @@ fn a_dangling_rack_id_is_a_rack_missing_row_with_two_fixes() {
     hand_made(&mut h, vec![op]);
     let rows = built_rows(&mut h, Kind::RackMissing);
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].which, "-A03 names a rack that is not in the project");
+    assert_eq!(rows[0].which(), "-A03 names a rack that is not in the project");
     // The kept model, rebuilt from the file as a reopen would.
     h.cfg(|p| p.forget_reports());
     run_fix(&mut h, Fix::Plc(a03, ecad_electrical::plc::PlcFix::RackMissing), 0);
@@ -429,7 +429,7 @@ fn place_symbol_asks_rack_and_slot_for_a_card_and_enter_takes_both() {
     let slots: Vec<(String, Option<String>, Option<String>)> = d
         .devices()
         .iter()
-        .filter(|(_, c)| c.get("description").is_some_and(|x| x.contains("digital input card")))
+        .filter(|(id, _)| ecad_electrical::devices::tags::description(&d, **id).contains("digital input card"))
         .map(|(id, c)| {
             let v = crate::common::plc_view(&d, *id);
             (c.tag_shown().unwrap_or_default(), v.get("plc.rack").cloned(), v.get("plc.slot").cloned())
@@ -629,7 +629,7 @@ fn slot_range_row_and_both_fixes() {
     assert!(!t.contains(&p.rack.hex()), "{t}");
     assert_eq!(rows[0]["severity"], "warning");
     rows_have_a_way_out(&mut p.h, "slot-range");
-    step(&mut p.h, "setdefault", json!({"key": "plc.slots", "level": "object", "device": p.rack.hex(), "value": 40}));
+    step(&mut p.h, "setprop", json!({"device": p.rack.hex(), "key": "plc.slots", "value": "40"}));
     assert!(checks_of(&mut p.h, "slot-range").is_empty());
     p.h.cmdline("u");
     assert_eq!(checks_of(&mut p.h, "slot-range").len(), 1);
@@ -683,7 +683,7 @@ fn slot_twice_row_and_fix() {
     let rows = checks_of(&mut h, "slot-twice");
     assert_eq!(rows.len(), 1, "{rows:?}");
     let t = rows[0].to_string();
-    assert!(t.contains("-A01 slot 3 holds -A04 and -A07"), "{t}");
+    assert!(t.contains("-A01 slot 3 holds -A04, -A07"), "{t}");
     assert_eq!(rows[0]["severity"], "error");
     rows_have_a_way_out(&mut h, "slot-twice");
     let a07 = by_tag(&h.doc(), "-A07");
@@ -840,8 +840,8 @@ fn history_labels_name_the_tag() {
 
 // ------------------------------------------------------------------------------- registry
 
-/// `defaults {group: "PLC"}` lists the a-entries; `plc.slots` and `plc.slot.first` at rack
-/// level change `plcracks` and the next free slot; a `plc.di.channels` project value changes the
+/// `defaults {group: "PLC"}` lists the a-entries; a rack's own `plc.slots` and `plc.slot.first` (`setprop`)
+/// change `plcracks` and the next free slot; a `plc.di.channels` project value changes the
 /// count of cards with no own value only.
 #[test]
 fn registry_a_entries() {
@@ -869,7 +869,7 @@ fn registry_a_entries() {
     let v = place_card(&mut p.h, "plcdi", 460.0, json!({}));
     assert_eq!(doc_prop(&p.h.doc(), id(&v, "device"), "plc.channels").as_deref(), Some("32"));
     assert_eq!(slot_row(&mut p.h, "-A04").and_then(|r| num(&r["channels"])), Some(8), "own value kept");
-    step(&mut p.h, "setdefault", json!({"key": "plc.slot.first", "level": "object", "device": p.rack.hex(), "value": "0"}));
+    step(&mut p.h, "setprop", json!({"device": p.rack.hex(), "key": "plc.slot.first", "value": "0"}));
     let v = place_card(&mut p.h, "plcdq", 500.0, json!({}));
     assert_eq!(doc_prop(&p.h.doc(), id(&v, "device"), "plc.slot").as_deref(), Some("0"), "slot 0 is free once slots start at 0");
 }
@@ -896,7 +896,7 @@ fn hostile_slots_racks_and_captions() {
         survives(&mut p.h, "setdefault", json!({"key": "plc.card.caption", "level": "project", "value": v}));
     }
     for v in [json!(0), json!(1000), json!(-5), json!("many")] {
-        survives(&mut p.h, "setdefault", json!({"key": "plc.slots", "level": "object", "device": p.rack.hex(), "value": v}));
+        survives(&mut p.h, "setprop", json!({"device": p.rack.hex(), "key": "plc.slots", "value": v}));
     }
     // A card naming itself; the largest slot and count the module holds.
     raw_setprop(&mut p.h, c["-A03"], "plc.rack", Some(&c["-A03"].hex()));

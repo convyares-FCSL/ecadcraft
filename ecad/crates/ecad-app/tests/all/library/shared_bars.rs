@@ -54,10 +54,13 @@ fn settings_sit_between_the_bars_and_a_workspace_leaves_them() {
     let mut h = window(None);
     h.state_mut().open_settings(Section::Project);
     h.run_steps(3);
-    let labels: Vec<&str> = Section::ALL.iter().map(|s| s.label()).collect();
-    assert_eq!(labels, ["Project info", "Standards", "Pages and sheets", "Agent access", "Appearance", "Shortcuts"]);
-    for s in Section::ALL {
-        assert!(h.query_by_id(s.name()).is_some(), "{}", s.name());
+    // Every group's heading, and only the open page's group unfolded.
+    for g in ecad_app::settings::Group::ALL {
+        assert!(h.query_by_id(g.name()).is_some(), "{}", g.name());
+        for s in g.sections() {
+            let open = g == Section::Project.group();
+            assert_eq!(h.query_by_id(s.name()).is_some(), open, "{}", s.name());
+        }
     }
     // Settings floats over the window under the title bar, centred across it, as Home does.
     let panel = h.get_by_label(ecad_app::settings::TITLE).rect();
@@ -67,10 +70,10 @@ fn settings_sit_between_the_bars_and_a_workspace_leaves_them() {
     assert!((panel.center().x - window.center().x).abs() < 2.0, "centred: {panel:?}");
     assert!(h.query_by_label(ecad_app::shell::title_bar::FILE_MENU).is_some(), "the top bar is still there");
     assert!(h.query_by_label("Workspace Draw").is_some(), "the workspace tile is still there");
-    // Pages and sheets holds the text styles on its second tab.
+    // Text styles is its own page, in the Drawing group, which opening it unfolds.
     h.state_mut().open_settings(Section::TextStyles);
     h.run_steps(2);
-    assert_eq!(h.state().settings.section.item(), Section::Pages);
+    assert!(h.query_by_id(Section::TextStyles.name()).is_some() && h.state().settings.unfolded == Some(ecad_app::settings::Group::Drawing));
     // The ribbon under the panel does not answer: its tile opens no switcher while Settings is open.
     click(&mut h, "Workspace Draw");
     assert!(h.query_by_label(Workspace::Library.label()).is_none() && h.state().shell.settings_open, "the ribbon is under the panel");
@@ -112,11 +115,11 @@ fn the_library_has_its_tabs_its_source_filter_and_no_rail() {
 /// Book's pages and the count follows.
 #[test]
 fn publish_ticks_choose_the_pages_print_book_prints() {
-    let dir = std::env::temp_dir().join(format!("ecad-uiv3f-publish-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-uiv3f-publish-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let mut h = window(None);
     demo(&mut h, &dir);
-    h.state_mut().set_workspace(Workspace::Publish);
+    h.state_mut().set_workspace(Workspace::Release);
     h.run_steps(4);
     let slots = h.state().shell.slots.expect("laid out");
     assert_eq!(slots.rail.width(), 0.0, "no inspector rail in Publish");
@@ -139,19 +142,18 @@ fn publish_ticks_choose_the_pages_print_book_prints() {
     // The ribbon's Tick all.
     click(&mut h, "Tick all");
     assert_eq!(h.state().dialogs.print_book.as_ref().map(|d| d.scope), Some(ecad_app::reports::panel::ScopeKind::All));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Publish's DXF: the format button shows the DXF settings, and Export DXF writes one file per
 /// ticked sheet into the folder, through `exportdxf`.
 #[test]
 fn publish_exports_the_ticked_pages_as_dxf() {
+    let tmp = tempfile::Builder::new().prefix("ecad-publish-dxf-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     use egui_kittest::kittest::Queryable;
-    let dir = std::env::temp_dir().join(format!("ecad-publish-dxf-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let mut h = window(None);
     demo(&mut h, &dir);
-    h.state_mut().set_workspace(Workspace::Publish);
+    h.state_mut().set_workspace(Workspace::Release);
     h.run_steps(4);
     assert!(h.query_by_id(ecad_app::publish::DXF_FOLDER).is_none(), "PDF first");
     click(&mut h, ecad_app::publish::FORMAT_DXF);
@@ -196,7 +198,6 @@ fn publish_exports_the_ticked_pages_as_dxf() {
     h.run_steps(2);
     assert!(!h.state().publish.dxf, "PDF chosen");
     assert!(h.state().publish.note.is_none() && h.state().dialogs.print_book.as_ref().is_some_and(|d| d.error.is_none()), "nothing left from DXF");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 fn run(h: &mut H, cmd: &str, params: Value) -> Value {
@@ -245,10 +246,10 @@ fn three_copies(h: &mut H) -> Vec<ecad_model::RepresentationId> {
 /// Boards 3.01–3.04, 4.01, 5.01 and 5.02 at 1920 × 1080, as `uiv3-F-<board>-ours.png`.
 #[test]
 fn screenshots_of_section_f() {
+    let tmp = tempfile::Builder::new().prefix("ecad-uiv3f-shots-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-uiv3f-shots-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let mut h = window(Some(deltas.clone()));
     let shot = |h: &H, board: &str| {
@@ -322,7 +323,7 @@ fn screenshots_of_section_f() {
     let _ = symbols::catalogue::STARTERS.len();
 
     // Publish.
-    h.state_mut().set_workspace(Workspace::Publish);
+    h.state_mut().set_workspace(Workspace::Release);
     h.run_steps(6);
     shot(&h, "4.01");
 
@@ -335,7 +336,6 @@ fn screenshots_of_section_f() {
     h.state_mut().open_settings(ecad_app::settings::Section::Standards);
     h.run_steps(4);
     shot(&h, "5.02");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Library ▸ Symbols' Place from a panel layout page: the symbol is placed in Draw on a schematic page, never on
@@ -378,7 +378,7 @@ fn browse_opens_the_symbols_and_a_picked_symbol_shows_in_properties() {
     crate::common::click(&mut h, tile);
     h.run_steps(4);
     assert_eq!(h.state().library.browser.selected, Some(browser::Tile::Builtin(ecad_electrical::symbols::StarterKey::Coil)));
-    assert!(!h.state().shell.state.right_collapsed, "Properties opens on the picked symbol");
+    assert!(h.state().card_is_open(ecad_app::shell::cards::Card::Device), "Properties opens on the picked symbol");
     assert_eq!(h.state().shell.state.right_tab, ecad_app::shell::RightTab::Device);
     let details = h.state().shell.slots.expect("the window's slots").right;
     assert!(h.query_all_by_label(name).any(|n| details.contains(n.rect().center())), "Properties names the coil");

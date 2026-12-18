@@ -31,6 +31,13 @@ use crate::terminal_strips::strip_model::{BlockRow, PlanItem, StripData, Strips}
 /// Gap between the tag box and the first column.
 pub const TAG_GAP_MM: f64 = 2.0;
 
+/// The layer of a PE position's green stripes (`ecad.strip.pe`). Its colour is a conductor colour:
+/// a colour print keeps it, a black or mono print draws the green stripes in ink as a hatch.
+pub const PE_LAYER: &str = "ecad.strip.pe";
+/// The layer of a PE position's yellow stripes, the second colour: a colour print keeps it, a black
+/// or mono print leaves it out (like a two-colour wire's dashes), so the hatch stays open.
+pub const PE_SECOND_LAYER: &str = "ecad.strip.pe-second";
+
 /// The default title of a graphic page (New page ▸ Terminal strips).
 pub const TITLE: &str = "Terminal strips";
 
@@ -226,7 +233,7 @@ impl Kept {
 /// What a transaction's effects name for the strip pages' redraw.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Named {
-    /// A layout setting (`strippage.*`) or the project's sheet changed.
+    /// A layout setting or display option (`strippage.*`) or the project's sheet changed.
     pub layout: bool,
     /// The project's `terminal_block.plan.style` changed.
     pub style: bool,
@@ -276,6 +283,7 @@ impl Named {
             | Effect::Folder { .. }
             | Effect::Style { .. }
             | Effect::Standard { .. }
+            | Effect::FieldRule { .. }
             | Effect::Project { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
@@ -352,7 +360,8 @@ impl StripPages {
     /// out which strips' drawing changed from what the effects named (`named`, see the module).
     pub fn update(&mut self, doc: &Document, named: Named, strips: &Strips) {
         let rebuilt = StripPages::build(doc, strips);
-        let layout_changed = rebuilt.geometry != self.geometry || (rebuilt.avail - self.avail).abs() > 1e-9;
+        // A display option draws differently with the same geometry: what the effects named counts too.
+        let layout_changed = named.layout || rebuilt.geometry != self.geometry || (rebuilt.avail - self.avail).abs() > 1e-9;
         let mut last_changed: BTreeSet<DeviceId> = if layout_changed { strips.strips.keys().copied().collect() } else { strips.last_changed.clone() };
         for k in &named.cables {
             for idx in [&self.by_cable, &rebuilt.by_cable] {
@@ -426,14 +435,57 @@ pub fn sheet_at<'o>(doc: &Document, page: PageId, o: &'o ReportModels, i: usize)
     Ok(None)
 }
 
-/// The words after a graphic sheet's page title: its strip, `-X01 Interface` (each sheet is a page of the book, with its own
-/// number, so no sheet count).
+/// A graphic sheet's title: its strip's tag and description and which of the strip's sheets it is,
+/// `-X01 Interface (2/5)`. It stands for the page's own title, as a printed terminal plan is titled by its strip.
 pub fn sheet_title(doc: &Document, page: PageId, o: &ReportModels, i: usize) -> Option<String> {
-    let (s, _, _) = sheet_at(doc, page, o, i).ok().flatten()?;
+    let (s, j, n) = sheet_at(doc, page, o, i).ok().flatten()?;
     let mut t = s.tag.clone();
     if let Some(d) = s.description.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
         t.push(' ');
         t.push_str(d);
     }
-    Some(t)
+    Some(format!("{t} ({}/{n})", j + 1))
+}
+
+/// What a graphic strip page shows besides the strip: each set for the project and changeable on one page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Shows {
+    /// Each cable's bar and box (`strippage.cable_box`, on by default).
+    pub cable_box: bool,
+    /// Each core lead's colour name (`strippage.core_colours`, on by default).
+    pub core_colours: bool,
+    /// The far device beyond each target: a box with its tag and place, one for neighbours going to the same device
+    /// (`strippage.end_devices`, off by default).
+    pub end_devices: bool,
+}
+
+/// What graphic strip page `page` shows: its own values, else the project's.
+pub fn shows_of(doc: &Document, page: PageId) -> Shows {
+    let on = |e| ecad_model::registry::resolve(doc, e, ecad_model::registry::Scope::page(page)).flag();
+    Shows { cable_box: on(&entries::CABLE_BOX), core_colours: on(&entries::CORE_COLOURS), end_devices: on(&entries::END_DEVICES) }
+}
+
+/// Where wire `w`'s end at device `far` is drawn, as its place (`3/C1`): the first page in book order that draws
+/// that end. `None` when it is not drawn, or the page has no grid there. Worked out as a sheet is drawn, for the leads
+/// on it, so building the strips never pays for it.
+pub fn far_place(doc: &Document, w: ecad_model::WireId, far: DeviceId, cx: &crate::reports::PageCx) -> Option<String> {
+    let wire = doc.wires().get(&w)?;
+    let ends = crate::reports::end_points(doc, w, cx);
+    let (_, at) = wire.ends.iter().zip(ends).find(|(t, _)| doc.connection_points().get(t).and_then(|x| x.device()) == Some(far))?;
+    let (page, at) = at?;
+    let grid = ecad_model::document::sheet::Grid::of(doc, page);
+    let place = ecad_model::connectivity::derive::place_on(&grid, cx.number(page)?, at)?;
+    Some(place.text(doc.settings().reference_style()))
+}
+
+/// A far device's stored location as printed under a cable's arrow: its code and, when the location has one, its
+/// description (`+JB1 Pump skid`). `None` when it stores none.
+pub fn far_location(doc: &Document, at: &crate::locations::Located) -> Option<String> {
+    use crate::locations::designations::{Aspect, description_of};
+    let code = at.value.as_deref().map(str::trim).filter(|c| !c.is_empty())?;
+    let desc = at.key.as_deref().and_then(|k| description_of(doc, Aspect::Location, k));
+    Some(match desc.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
+        Some(d) => format!("{code} {d}"),
+        None => code.to_string(),
+    })
 }

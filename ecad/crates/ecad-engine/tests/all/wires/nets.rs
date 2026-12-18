@@ -319,33 +319,45 @@ fn a_cable_is_shown_on_another_page_by_its_tag() {
     let _ = f.p100;
 }
 
-/// The refusals of a slash with an existing cable's tag. A crossed wire that is not one of its
-/// cores; a page that already has its slash; a page where none of its wires runs (no empty slash).
-/// Nothing is written.
+/// A slash with an existing drawn cable's tag on wires that are not its cores: free wires become its new
+/// cores, on another page, on a page where none of its wires ran, and as a second slash on one page; a
+/// wire in another cable is refused and nothing is written.
 #[test]
-fn showing_a_cable_by_its_tag_is_refused_with_the_reason() {
+fn showing_a_cable_by_its_tag_adds_free_wires_and_refuses_another_cables() {
     let mut f = pack();
-    // A wire on page 115 that is not a core of -W04.
+    let cores = |f: &mut Pack| f.h.doc().cables()[&f.cable].cores.iter().filter(|m| m.position != ecad_model::CorePosition::Unplaced).count();
+    let start = cores(&mut f);
+    // A wire on page 115 that is not a core of -W04 becomes one.
     f.h.points_at(&[(0.0, 40.0), (100.0, 40.0)]);
     wire(&mut f.h, &[(0.0, 40.0), (100.0, 40.0)], json!({}));
-    let head = f.h.head();
-    let m = f.h.run("cableslash", json!({"from": [50, -5], "to": [50, 45], "tag": "-W04"})).unwrap_err();
-    assert!(m.contains("is not a core of -W04."), "{m}");
-    assert_eq!(f.h.head(), head);
-    // Already slashed on page 100.
+    let r = f.h.run("cableslash", json!({"from": [50, 35], "to": [50, 45], "tag": "-W04"})).unwrap();
+    assert_eq!(r["how"], json!("continued"), "{r}");
+    assert_eq!(cores(&mut f), start + 1, "the crossed wire joined -W04");
+    // A second slash on page 100, where -W04 is already slashed.
     f.h.activate(f.p100);
-    let m = f.h.run("cableslash", json!({"from": [60, -5], "to": [60, 25], "cable": f.cable.hex()})).unwrap_err();
-    assert!(m.contains("-W04 already has a slash on this page."), "{m}");
-    // A page where none of -W04's wires runs.
+    let slashes = |f: &mut Pack, p: PageId| {
+        f.h.doc().representations_of(ecad_model::Subject::Cable(f.cable)).filter(|(_, r)| r.page == p && r.role == ecad_model::Role::Slash).count()
+    };
+    let p100 = f.p100;
+    let before = slashes(&mut f, p100);
+    f.h.run("cableslash", json!({"from": [60, -5], "to": [60, 25], "cable": f.cable.hex()})).unwrap();
+    assert_eq!(slashes(&mut f, p100), before + 1);
+    // A page where none of -W04's wires ran.
     let p116: PageId = id(&f.h.run("newpage", json!({"title": "116"})).unwrap(), "page");
     f.h.activate(p116);
     f.h.points_at(&[(0.0, 0.0), (100.0, 0.0)]);
     wire(&mut f.h, &[(0.0, 0.0), (100.0, 0.0)], json!({}));
+    f.h.run("cableslash", json!({"from": [50, -5], "to": [50, 5], "tag": "-W04"})).unwrap();
+    assert_eq!(slashes(&mut f, p116), 1);
+    assert_eq!(cores(&mut f), start + 2);
+    // A wire in another cable is refused; nothing is written.
+    f.h.points_at(&[(0.0, 20.0), (100.0, 20.0)]);
+    wire(&mut f.h, &[(0.0, 20.0), (100.0, 20.0)], json!({}));
+    f.h.run("cableslash", json!({"from": [20, 15], "to": [20, 25], "tag": "-W09"})).unwrap();
     let head = f.h.head();
-    let m = f.h.run("cableslash", json!({"from": [50, -5], "to": [50, 5], "tag": "-W04"})).unwrap_err();
-    assert!(m.contains("-W04 has no wire on this page"), "{m}");
+    let m = f.h.run("cableslash", json!({"from": [30, 15], "to": [30, 25], "tag": "-W04"})).unwrap_err();
+    assert!(m.contains("is a core of -W09."), "{m}");
     assert_eq!(f.h.head(), head);
-    assert_eq!(f.h.doc().representations_of(ecad_model::Subject::Cable(f.cable)).filter(|(_, r)| r.page == p116).count(), 0);
 }
 
 /// `cablecontinue` takes a core's loose line on to another page; a cable whose cores are each one
@@ -478,7 +490,7 @@ fn renaming_a_continuation_leaves_the_core_on_its_lines() {
 /// and their placement box is as wide as that font draws them.
 #[test]
 fn wire_labels_take_the_wire_label_text_style() {
-    let mut h = H::new(0x3216);
+    let mut h = H::numbered(0x3216);
     let page = h.first_page();
     h.points_at(&[(0.0, 0.0), (60.0, 0.0)]);
     wire(&mut h, &[(0.0, 0.0), (60.0, 0.0)], json!({}));

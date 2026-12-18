@@ -142,6 +142,7 @@ fn rail(e: ecad_model::EnclosureId, length: f64) -> ecad_model::PanelItem {
     ecad_model::PanelItem {
         enclosure: e,
         face: Face::Plate,
+        note: None,
         kind: PanelItemKind::Rail {
             from: FacePt::new(20.0, 600.0),
             length: ecad_model::geometry::units::Mm(length),
@@ -205,6 +206,7 @@ pub(crate) fn base() -> Base {
     let rep_sym = ids.fresh();
     let rep_sym_v = Representation {
         texts: Default::default(),
+        description: None,
         subject: Subject::Device(comp),
         page,
         form: Form::Symbol,
@@ -223,6 +225,7 @@ pub(crate) fn base() -> Base {
     let rep_wire = ids.fresh();
     let rep_wire_v = Representation {
         texts: Default::default(),
+        description: None,
         subject: Subject::Route(route),
         page,
         form: Form::Drawn,
@@ -441,6 +444,12 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
             after: Some(record()),
         },
         Op::SetStandard { before: None, after: Some(header(b)) },
+        Op::SetFieldRule {
+            at: ecad_model::objects::fields::RuleLevel::Project,
+            field: ecad_model::objects::fields::FieldId::PartOrderCode,
+            before: None,
+            after: Some(ecad_model::objects::fields::FieldRule { required: Some(true), name: None }),
+        },
         Op::ModifyProject { before: b.project_v.clone(), after: lists(b) },
         Op::AddDeviceLink { id: b.ids.fresh(), link: ecad_model::DeviceLink { kind: ecad_model::LinkKind::AuxiliaryBlock, ..b.link_v } },
         Op::RemoveDeviceLink { id: b.link, link: b.link_v },
@@ -564,6 +573,19 @@ fn failing(b: &mut Base) -> Vec<Op> {
             after: None,
         },
         Op::SetStandard { before: Some(header(b)), after: None },
+        // A company rule with no standard; a project rule with nothing in it.
+        Op::SetFieldRule {
+            at: ecad_model::objects::fields::RuleLevel::Standard,
+            field: ecad_model::objects::fields::FieldId::PartOrderCode,
+            before: None,
+            after: Some(ecad_model::objects::fields::FieldRule { required: Some(true), name: None }),
+        },
+        Op::SetFieldRule {
+            at: ecad_model::objects::fields::RuleLevel::Project,
+            field: ecad_model::objects::fields::FieldId::PartOrderCode,
+            before: None,
+            after: Some(ecad_model::objects::fields::FieldRule { required: None, name: None }),
+        },
         Op::ModifyProject { before: lists(b), after: ecad_model::Project::default() },
         // The same link again; a link that is not there.
         Op::AddDeviceLink { id: b.ids.fresh(), link: b.link_v },
@@ -929,6 +951,7 @@ impl Gen {
         {
             return Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Device(*cid),
                 page: it.page,
                 form: Form::Symbol,
@@ -949,6 +972,7 @@ impl Gen {
             connection_points.insert(t, Pt::new(0.0, 10.0));
             return Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Device(*cid),
                 page: it.page,
                 form: Form::Symbol,
@@ -990,6 +1014,7 @@ impl Gen {
         let form = if self.rng.chance(15) { Form::Symbol } else { Form::Drawn };
         Representation {
             texts: Default::default(),
+            description: None,
             subject,
             page,
             form,

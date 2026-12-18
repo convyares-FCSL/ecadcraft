@@ -230,6 +230,24 @@ impl App {
             crate::library::search::Pick::Symbol(k) => Some(*k),
             _ => None,
         };
+        // A cable mark (a twist, a screen) is drawn on a cable's cores, never placed as a device: its tile starts
+        // Cable mark with that mark chosen.
+        if let crate::library::search::Pick::Symbol(
+            k @ (ecad_electrical::symbols::StarterKey::Twist | ecad_electrical::symbols::StarterKey::Screen),
+        ) = pick
+        {
+            let mut r = self.cad.session.start("cablemark");
+            if r.is_ok() && k == ecad_electrical::symbols::StarterKey::Screen {
+                r = self.cad.session.input(ecad_engine::cad::Input::Keyword(ecad_electrical::cables::cable_marks::SCREEN_KEYWORD.into()));
+            }
+            let r = r.map_err(|e| e.to_string());
+            if let Err(e) = &r {
+                self.cad.session.echo(e.clone());
+            }
+            self.command.focus_drawing = true;
+            self.after_logic();
+            return r.map_err(AppError::refused);
+        }
         let text = match pick {
             crate::library::search::Pick::Symbol(k) => k.to_string(),
             crate::library::search::Pick::Device(tag) => tag,
@@ -474,7 +492,14 @@ impl App {
                     let _ = self.goto_symbol(rep);
                 }
             }
+            A::ChoosePart(c) => {
+                self.settings.inspector.folded.set_folded("parts", false, false);
+                self.panel_action(A::GoToDevice(c));
+            }
             A::ShowDesignations => self.open_settings(settings::Section::Project),
+            A::UpdateStarters => {
+                let _ = self.run_line("starterupdate {}");
+            }
             A::ShowReports => {
                 self.reports_view();
                 if let Some(r) = &mut self.dialogs.reports {
@@ -493,9 +518,8 @@ impl App {
                     .ok()
                 });
                 if let Some(v) = value {
-                    let _ = self.run_typed::<ecad_electrical::properties::commands::Setprop>(
-                        &ecad_electrical::properties::commands::SetpropParams::device(c, "terminal_blocks", Some(v)),
-                    );
+                    use ecad_electrical::terminal_strips::commands::strip::{Strip, StripParams};
+                    let _ = self.run_typed::<Strip>(&StripParams { strip: Some(c), offer: Some(Some(v)), ..StripParams::default() });
                 }
             }
             A::RenumberStrip(c) => {
@@ -573,11 +597,11 @@ impl App {
             A::ProjectDevices => self.show_list(shell::ListsView::Devices),
             A::PrintBook(folder) => {
                 self.open_print_book(folder);
-                self.publish_view(shell::PublishTab::PrintBook);
+                self.release_view(shell::ReleaseTab::Publish);
             }
             A::Release => {
                 self.open_release(None);
-                self.publish_view(shell::PublishTab::Release);
+                self.release_view(shell::ReleaseTab::Revisions);
             }
             A::NewGenerated(kind) => {
                 let folder = self.panel.target_folder();
@@ -713,7 +737,7 @@ impl App {
             self.history_action(crate::history::panel::Do::Run(crate::history::panel::Write::switch(branch.to_string(), false)));
             return;
         }
-        self.panel.tab = crate::pages::project_panel::Tab::History;
+        self.open_card(crate::shell::cards::Card::History);
         self.panel.history.dialog = Some(if read_only {
             crate::history::panel::Dialog::SwitchReadOnly
         } else {
@@ -941,7 +965,7 @@ impl App {
         Ok(())
     }
 
-    /// The Checks tab's go to: the row's page becomes the active page, the view is
+    /// A check's go to: the row's page becomes the active page, the view is
     /// centred on its point at the current zoom (kept between 60 and 600 mm high), its object is
     /// selected, and a ring in the row's severity colour marks the point until the next change, Esc
     /// or a click on empty space. Nothing is recorded.

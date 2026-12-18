@@ -28,15 +28,14 @@ pub struct Device {
     /// What it is for, in words (`setprop` key `description`).
     #[merge(skip)]
     pub description: Option<crate::objects::devices::Description>,
-    /// Its main part's number (`part_number`).
+    /// Its main part (`None`: no part chosen yet). Boxed: a device travels whole in every op that changes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(skip)]
-    pub part_number: Option<crate::objects::devices::PartText>,
-    /// Its main part's maker (`maker`).
+    pub main: Option<Box<crate::objects::parts::PartLine>>,
+    /// Its accessories, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[merge(skip)]
-    pub manufacturer: Option<crate::objects::devices::PartText>,
-    /// Its main part's article number (`article_number`).
-    #[merge(skip)]
-    pub article_number: Option<crate::objects::devices::PartText>,
+    pub accessories: Vec<crate::objects::parts::Accessory>,
     /// Its type text (`type`): a terminal strip's type notation reads it.
     #[merge(skip)]
     pub type_text: Option<crate::objects::devices::PartText>,
@@ -44,8 +43,22 @@ pub struct Device {
     /// (typed, or a box drawn around it: kept when a box around it changes), proposed (from its
     /// page or a box), or unset. One field: the state holds the entry.
     pub location: crate::document::book::Place<crate::naming::id::LocationId>,
+    /// Where its parts are when not where it is: one location per part role or connector half (an override), set by
+    /// hand; left out while it has none.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    #[merge(show = crate::objects::role::part_locations_shown)]
+    pub part_locations: std::collections::BTreeMap<crate::objects::role::PartPlace, crate::naming::id::LocationId>,
     /// Its function (an entry of the project's list), as [`Device::location`].
     pub function: crate::document::book::Place<crate::naming::id::FunctionId>,
+    /// The device it belongs to and its name there, for a sub-part (a connector on a sensor): it
+    /// then has no tag of its own and is named by its parent ([`crate::objects::sub_part`]). Boxed, as the datasheet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(show = crate::merge::shown::part_of_text)]
+    pub part_of: Option<Box<crate::objects::sub_part::PartOf>>,
+    /// Its mechanical links between its own symbols ([`crate::objects::symbol_link`]), each leading symbol first; left
+    /// out while it has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub symbol_links: Vec<crate::objects::symbol_link::SymbolLink>,
     /// Its rating note: text that did not read as its group's typed rating.
     #[merge(skip)]
     pub rating_note: Option<crate::objects::devices::RatingNote>,
@@ -104,8 +117,7 @@ impl Device {
     /// Whether `other` differs from this device in its text fields only ([`crate::TextField`]):
     /// what a view that reads none of them (rating, connectivity) can skip.
     pub fn only_text_differs(&self, other: &Device) -> bool {
-        let bare =
-            |d: &Device| Device { description: None, part_number: None, manufacturer: None, article_number: None, type_text: None, ..d.clone() };
+        let bare = |d: &Device| Device { description: None, main: None, accessories: Vec::new(), type_text: None, ..d.clone() };
         bare(self) == bare(other)
     }
 
@@ -158,11 +170,40 @@ impl Device {
         self.device_type.has_rating_fields() && self.device_type.rating().is_none()
     }
 
+    /// Its main part's manufacturer part number.
+    pub fn part_number(&self) -> Option<&str> {
+        self.main.as_ref().and_then(|m| m.part_number())
+    }
+
+    /// Its main part's manufacturer.
+    pub fn manufacturer(&self) -> Option<&str> {
+        self.main.as_ref().and_then(|m| m.maker())
+    }
+
+    /// Who its main part is bought from.
+    pub fn supplier(&self) -> Option<&str> {
+        self.main.as_ref().and_then(|m| m.supplier())
+    }
+
+    /// Its main part's supplier order code (Supplier Part No).
+    pub fn article_number(&self) -> Option<&str> {
+        self.main.as_ref().and_then(|m| m.order_code())
+    }
+
     /// The text `setprop`'s key `key` names on this device: its tag, a text field
     /// ([`crate::TextField`]), else the property. (The tag's fixed flag is not text: [`Device::value`].)
     pub fn get(&self, key: &str) -> Option<&str> {
         if key == crate::naming::tag::TAG_KEY {
             return self.tag();
+        }
+        // The main part's fields, by the words its columns and exports use.
+        use crate::objects::devices::{ARTICLE_KEY, MAKER_KEY, PART_NUMBER_KEY, SUPPLIER_KEY};
+        match key {
+            PART_NUMBER_KEY => return self.part_number(),
+            MAKER_KEY => return self.manufacturer(),
+            SUPPLIER_KEY => return self.supplier(),
+            ARTICLE_KEY => return self.article_number(),
+            _ => {}
         }
         match crate::TextField::of_key(key) {
             Some(f) => self.text(f),
@@ -175,9 +216,6 @@ impl Device {
         use crate::TextField as F;
         match f {
             F::Description => self.description.as_ref().map(|t| t.as_str()),
-            F::PartNumber => self.part_number.as_ref().map(|t| t.as_str()),
-            F::Manufacturer => self.manufacturer.as_ref().map(|t| t.as_str()),
-            F::ArticleNumber => self.article_number.as_ref().map(|t| t.as_str()),
             F::TypeText => self.type_text.as_ref().map(|t| t.as_str()),
         }
     }
@@ -193,9 +231,6 @@ impl Device {
         let part = |v: Option<&str>| v.map(PartText::new).transpose();
         match f {
             F::Description => self.description = value.map(Description::new).transpose()?,
-            F::PartNumber => self.part_number = part(value)?,
-            F::Manufacturer => self.manufacturer = part(value)?,
-            F::ArticleNumber => self.article_number = part(value)?,
             F::TypeText => self.type_text = part(value)?,
         }
         Ok(())

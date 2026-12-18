@@ -36,11 +36,51 @@ Every symbol of a device is equal: what it is for the device (head, contact, pol
 comes from the symbol, not from the order it was placed in. A device's **head** is its coil,
 actuator, breaker or PLC card body.
 
-- A device has one head. Joining a second coil is refused: `-K01 already has a coil.`
+- A device has one head. Joining a second head draws it as an **additional main symbol** (below).
 - A contact's reference text points at the head's page, and the contact table is drawn under the
   head, wherever the head was placed ([References](references.md)).
 - Change-over contacts join as `11/12/14`, then `21/22/24`; a NO contact after them as `33/34`.
 - Renumbering follows the head's place on the drawing.
+
+### Additional main symbols
+
+A device can be drawn more than once as a main symbol: a heater with its sensor drawn apart, a PLC CPU
+drawn apart from its rack, an earth bar drawn at several points. Place the second drawing with the
+device's tag (typed at the place prompt, or `place {"symbol": …, "tag": "-E01"}`): it becomes an **additional main symbol** of that device, and the
+command line says so.
+
+- The device stays one device: one tag, one BOM line. Its contacts, contact table, references and
+  numbering stay with the main symbol.
+- A connection point label the device already has is the **same point**, shown again: an earth bar's
+  `PE` drawn at three places is one point and one net. A new label adds a point (the sensor's own
+  terminals).
+- **Make main symbol** (Ctrl+K, or `mainsymbol {"representation": id}`) makes an additional main symbol
+  the main one; the main one it had becomes additional.
+- An additional main symbol never removes a drawing: a PLC CPU placed from the PLC list and then drawn
+  again with a symbol of your own is drawn twice. To keep only your symbol, delete the first drawing and
+  use **Make main symbol** on yours.
+- Like every placement, `place` answers with the new symbol's own points, in its order, by its keys
+  and labels.
+- If the main symbol is deleted, Checks lists *Additional main symbol without a main symbol*, with
+  **Make main symbol** as its fix.
+
+### Linking a device's symbols
+
+Two or more symbols of one device that work together, such as an emergency stop's two contacts drawn side by side,
+can be joined by a **mechanical link**: a dashed line between them, with the tag shown once.
+
+- **Link symbols** (Ctrl+K, or `linksymbols`): click the symbol that keeps the tag, then the others, then Enter. The
+  others' tags are hidden. `linksymbols {"symbols": [id, …]}` does the same, the first ID leading.
+- The line runs from one symbol's edge into the next one as far as its blade, straight across when they sit side by
+  side or one above the other, with one bend when they are offset both ways. It is drawn on the `ECAD-LINKS` layer
+  and follows the symbols when they move; it is never stored as drawing.
+- Linking from a symbol already leading a link adds the others to that link. A symbol in another link is refused:
+  unlink it first.
+- **Unlink symbols** (Ctrl+K, or `unlinksymbols {"representation": id}` with any symbol of the link), or erasing the
+  dashed line, removes the link and brings the tags back. Deleting a linked symbol takes it out of the link in the
+  same step; a link left with one symbol goes.
+- Symbols of different devices are not linked this way: that is `linkdevices`, a link between two devices (below).
+- Only symbols on one page are linked, at most 32 at a time.
 
 ## Tags
 
@@ -49,6 +89,11 @@ in Properties is written with the project's digits and says so under the field (
 have 2 digits`). A tag has no spaces: `-CONVEYOR MOTOR` is refused; put the words in the description.
 Any letters are accepted (`-SR01`, `-TB01`): IEC 81346 is the default, never the law. Devices and
 cables share one set of tags, so a device `-W01` and a cable `-W01` clash.
+
+**The tag on the drawing.** By default a symbol's tag carries its function and location where the symbol's box or
+page says otherwise (`=PUMP+CP1-K01`). Settings ▸ Standards ▸ Tags ▸ **Tag on the drawing** `bare` prints the tag
+alone (`-K01`) everywhere; the location and function boxes and the title block show where it is. Typed:
+`setdefault {"key": "tags.designation", "value": "bare"}` (`prefixed` goes back).
 
 **Change a tag** with F2 (the selected device), the device wheel's **Edit tag**, or the Tag field
 in the inspector or in Project ▸ Devices. Every symbol on every page follows; one undo puts it
@@ -60,6 +105,41 @@ the reason when the result would have two heads) and **Use -K0n** (the next free
 `setprop {"device":"<id>","key":"tag","value":"-K02","conflict":"swap"}` (or `"merge"`,
 `"next"`); `setprop` without `conflict` refuses and lists the ways forward.
 
+**Naming a device in a command.** Every command that takes a device by name (`device`, `card`, `rack`, `devices`, a
+placed symbol's `tag`) takes its ID or any tag ECAD prints for it: its own tag (`-K01`), a sub-part's `-B07 X01`, or
+a card named by its slot (`-N01 Slot03`, as `plcracks` lists it). Case and the leading `-` do not matter. The rule
+that a tag has no spaces is for a tag you give, not for one you name.
+
+## Sub-parts
+
+A **sub-part** is a device that belongs to another device and is named by it: a connector on a sensor, a plug on
+a cable-end device. Sensor `-B07`'s connector `X01` prints as `-B07 X01`, its plug half as `-B07 X01.P` and its pin
+3 as `-B07 X01.P:3`, on the drawing, in the hover, the BOM, the strip plan and every answer. Two sensors can each
+have an `X01`.
+
+- **Make one**: in the inspector's Identity, type the device it belongs to in **Part of**. It keeps its name
+  there, or is named by its own tag (`-X03` becomes `X03`); change it in **Name there**. Typed:
+  `subpart {"device": "-X03", "of": "-B07", "name": "X01"}`.
+- A sub-part has **no tag of its own**: a tag it had is dropped, its Tag field shows the full name and cannot be
+  typed, and Renumber leaves it alone. Rename its device and it follows.
+- A name is 1 to 16 characters with no spaces, dots or colons, and one device uses a name once (`x01` and `X01`
+  are the same). A sub-part has no sub-parts of its own and is never part of itself.
+- **Make it a device of its own again**: clear **Part of** (`subpart {"device": "-B07 X01"}`). It then has no tag
+  until one is given.
+- **Delete** its device and its sub-parts go with it, in one undo step: `Deleted -B07 with its sub-parts -B07 X01`.
+- Commands take a sub-part by its printed name (`"device": "-B07 X01"`) or its ID ([Tags](#tags)).
+- In the BOM a sub-part follows its device.
+- **Where it is**: a sub-part is where its device is. A plug drawn on a panel page, or inside a location box,
+  still lists its device's location in reports, cable lists and the tag it prints; Properties shows that location
+  faint, marked *inherited*. A location typed on the sub-part itself (in Properties or with `setlocation`) wins.
+
+Settings ▸ Standards ▸ Tags ▸ **Separator between a device and its sub-part** (`tags.sub.separator`): `space`
+(the default, `-B07 X01`) or 1 to 3 marks that are not letters, digits, dots, colons or commas (`/` gives
+`-B07/X01`). A PLC card can be named by its rack and slot the same way ([PLC](plc.md#racks-and-cards)).
+
+A terminal level (`-X01:1.L`) and a connector half (`-X10.S`) already print with their device: they are not
+sub-parts.
+
 ## Properties
 
 The inspector's **Device** tab shows the selected device: **Identity** (tag, description,
@@ -68,7 +148,10 @@ function, location…), **Parts**, **Where it is drawn** (a click goes to that s
 **Show row** opens its row in Project ▸ Devices. Fields are in [Properties](properties.md);
 function and location, and how boxes propose them, are in [Locations](locations.md).
 
-Typed: `setprop {"device":"<id>","key":"description","value":"Main contactor"}`.
+Typed: `setprop {"device":"<id>","key":"description","value":"Main contactor"}`. A new device has no
+description: its symbol's name is not typed data. Until one is typed, the device lists, the hover and the BOM
+show its symbol's name, and nothing is drawn for it on the page. A device with no part keeps its BOM row and is
+counted by the Checks row **Devices without a part number**.
 
 ## Find and list devices
 
@@ -93,6 +176,7 @@ Typed: `setprop {"device":"<id>","key":"description","value":"Main contactor"}`.
   still shown on page 1.`
 - Deleting a device's last symbol deletes the device: `Deleted -K01 with its last symbol; U brings
   it back.`
+- A device deleted either way takes its [sub-parts](#sub-parts) with it.
 
 Typed: `devicedelete {"device":"<id>"}` answers its message (`Deleted -K01.`).
 `ecaddelete` deletes a wire, device or cable (`wire`, `device` or `cable`); its answer
@@ -110,15 +194,19 @@ it as one undo step.
 
 - **Fixed.** Typing a tag fixes it: Renumber and Finalise never change it. The **Fixed** box beside
   Tag releases it (the tag stays). A fixed tag is marked `F` in the lists, never on the sheet.
+- **Wires.** Which's Provisional reads **Unnumbered**: the nets with no number yet, fixed numbers left alone.
+  **Clear fixed numbers too** (Which: All) takes every wire number off first, typed ones included, then numbers
+  every wire; the preview lists each fixed number it changes.
 - Typed: `renumber {"kind":"devices","scope":"all","preview":true}` previews;
-  `renumber {"kind":"devices","scope":{"prefix":"-K"},"start":1,"digits":2}` applies. The answer
+  `renumber {"kind":"devices","scope":{"prefix":"-K"},"start":1,"digits":2}` applies. `"clear_fixed":true` with
+  `"kind":"wires","scope":"all"` clears and renumbers the wires. The answer
   says which in `how`: `preview` (the rows, each with `old`, `new`, `at` and `change`: `change`,
   `fixed`, `same`; the counts; and `change_count`, which an Apply passes back as `based_on`),
   `renumbered` (how many devices, cables, wires and terminal blocks changed) or `unchanged`.
 
 ### Provisional tags
 
-**Settings ▸ Pages and sheets ▸ Numbering ▸ Provisional tags until Finalise** gives new devices
+**Settings ▸ Tags and numbering ▸ Provisional tags until Finalise** gives new devices
 `-K?1`, cables `-W?1` and new nets `24V-?` until you finalise. Checks lists each provisional tag
 and the provisional wire numbers, each with **Finalise**. **Finalise numbering** (Ctrl+K) numbers
 them after the highest number in use, in drawing order. Issuing a revision with provisional items
@@ -129,10 +217,11 @@ Typed: `numbering {"provisional":true}` (answers `provisional`, `padding` and `c
 
 ### Tag settings
 
-**Settings ▸ Pages and sheets ▸ Tags**: **Digits**, **Case** (Upper case or As typed), **Leading -
+**Settings ▸ Tags and numbering**: **Digits**, **Case** (Upper case or As typed), **Leading -
 on tags**, and each symbol's **Prefix**, with an example of how `k5` is written. Typed:
 `tagsettings {"padding":3,"prefixes":{"coil":"KA"}}` (`null` for a symbol goes back to its
-built-in prefix; `tagsettings {}` lists them).
+built-in prefix; `tagsettings {}` lists them). A busbar has no symbol: its prefix (built-in `WB`) is the key
+`busbar` (`tagsettings {"prefixes":{"busbar":"WS"}}`).
 
 ## Make a device from a drawing
 

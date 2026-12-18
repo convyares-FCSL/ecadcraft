@@ -79,21 +79,36 @@ pub static PROP_RULES: &[PropRule] = &[
         build: Build::Aspect,
     },
     PropRule { what: "tag", claims: |_, o, k| k == TAG_KEY && tagged(o), build: Build::Tag },
+    PropRule {
+        what: "sub-part",
+        claims: |_, o, k| {
+            is_component(o) && matches!(k, crate::devices::commands::sub_part::PART_OF_KEY | crate::devices::commands::sub_part::PART_NAME_KEY)
+        },
+        build: Build::Record(sub_part_record),
+    },
+    PropRule {
+        what: "a device's main part (partset's rules)",
+        claims: |_, o, k| is_component(o) && crate::reports::commands::parts::MAIN_KEYS.contains(&k),
+        build: Build::Record(|doc, o, k, v| match o {
+            ObjectRef::Device(c) => crate::reports::commands::parts::field_edit(doc, c, k, v),
+            _ => Err(CmdError::NotFound(ecad_model::Noun::Device)),
+        }),
+    },
+    PropRule {
+        what: "what a fuse supplies",
+        claims: |_, o, k| is_component(o) && crate::reports::fuses::is_serves_key(k),
+        build: Build::Record(crate::reports::fuses::serves_record),
+    },
+    PropRule {
+        what: "strip data",
+        claims: |_, o, k| is_component(o) && crate::terminal_strips::parts::moved_key(k).is_some(),
+        build: Build::Value(moved_value),
+    },
     PropRule { what: "device property", claims: |_, o, k| is_device_property(o, k), build: Build::Device(device_value) },
     PropRule {
         what: "wire, junction or continuation",
         claims: |doc, o, k| !matches!(crate::wires::commands::wires::setprop_rule(doc, o, k, None), Ok(None)),
         build: Build::Value(wire_value),
-    },
-    PropRule {
-        what: "strip offer",
-        claims: |doc, o, k| k == crate::terminal_strips::OFFER_KEY && strip(doc, o).is_some(),
-        build: Build::Value(offer_value),
-    },
-    PropRule {
-        what: "PE row part",
-        claims: |_, o, k| is_component(o) && (k == crate::terminal_strips::PE_PART_KEY || k == crate::terminal_strips::PE_MAKER_KEY),
-        build: Build::Value(pe_value),
     },
     PropRule {
         what: "connector",
@@ -106,11 +121,6 @@ pub static PROP_RULES: &[PropRule] = &[
         build: Build::Value(connection_point_default_value),
     },
     PropRule {
-        what: "level label",
-        claims: |doc, o, k| k.starts_with(crate::terminal_strips::terminal_blocks::LABEL_PREFIX) && strip(doc, o).is_some(),
-        build: Build::Value(level_label_value),
-    },
-    PropRule {
         what: "PLC card",
         claims: |doc, o, k| component(o).is_some_and(|c| crate::plc::setprop_rule(doc, c, k, None).is_some()),
         build: Build::Value(plc_value),
@@ -119,9 +129,12 @@ pub static PROP_RULES: &[PropRule] = &[
     PropRule {
         what: "parts and items",
         claims: |_, o, k| component(o).is_some() && crate::reports::bom::is_bom_key(k),
-        build: Build::Value(bom_value),
+        build: Build::Record(|doc, o, k, v| match component(o) {
+            Some(c) => crate::reports::accessories::key_record(doc, c, k, v),
+            None => Err(CmdError::NotFound(ecad_model::Noun::Device)),
+        }),
     },
-    PropRule { what: "strip accessories, or free text", claims: |_, o, _| is_component(o), build: Build::Value(accessory_value) },
+    PropRule { what: "free text", claims: |_, o, _| is_component(o), build: Build::Value(free_text) },
     FREE_TEXT,
 ];
 
@@ -150,6 +163,12 @@ fn component(o: ObjectRef) -> Option<DeviceId> {
         ObjectRef::Device(c) => Some(c),
         _ => None,
     }
+}
+
+/// `part_of` and `part_name`: the sub-part relation, as `subpart` sets it.
+fn sub_part_record(doc: &Document, o: ObjectRef, key: &str, typed: Option<&str>) -> Result<Option<Op>, CmdError> {
+    let c = component(o).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
+    crate::devices::commands::sub_part::setprop_plan(doc, c, key, typed)
 }
 
 fn strip(doc: &Document, o: ObjectRef) -> Option<DeviceId> {
@@ -182,18 +201,6 @@ fn wire_value(
     Ok(crate::wires::commands::wires::setprop_rule(doc, o, key, value)?.unwrap_or_else(|| value.map(str::to_string)))
 }
 
-fn offer_value(
-    _: &Document, _: &ecad_model::registry::data::Registry, _: ObjectRef, _: &str, value: Option<&str>,
-) -> Result<Option<String>, CmdError> {
-    crate::terminal_strips::offer_value(value)
-}
-
-fn pe_value(
-    doc: &Document, _: &ecad_model::registry::data::Registry, _: ObjectRef, key: &str, value: Option<&str>,
-) -> Result<Option<String>, CmdError> {
-    crate::devices::json::property_value(doc, key, value)
-}
-
 fn connector_value(
     doc: &Document, _: &ecad_model::registry::data::Registry, o: ObjectRef, key: &str, value: Option<&str>,
 ) -> Result<Option<String>, CmdError> {
@@ -212,19 +219,6 @@ fn connection_point_default_value(
     }
 }
 
-fn level_label_value(
-    _: &Document, _: &ecad_model::registry::data::Registry, _: ObjectRef, _: &str, value: Option<&str>,
-) -> Result<Option<String>, CmdError> {
-    use crate::terminal_strips::terminal_blocks::MAX_LABEL_CHARS;
-    match value.map(str::trim).filter(|v| !v.is_empty()) {
-        None => Ok(None),
-        Some(v) if v.chars().count() > MAX_LABEL_CHARS || v.chars().any(char::is_control) => {
-            Err(CmdError::refused(format!("A level's label is 1 to {MAX_LABEL_CHARS} characters, with no control characters.")))
-        }
-        Some(v) => Ok(Some(v.to_string())),
-    }
-}
-
 fn plc_value(
     doc: &Document, _: &ecad_model::registry::data::Registry, o: ObjectRef, key: &str, value: Option<&str>,
 ) -> Result<Option<String>, CmdError> {
@@ -240,23 +234,8 @@ fn rating_value(
     crate::symbols::rules::setprop_rule(doc, o, key, value)
 }
 
-fn bom_value(
-    doc: &Document, _: &ecad_model::registry::data::Registry, o: ObjectRef, key: &str, value: Option<&str>,
-) -> Result<Option<String>, CmdError> {
-    match component(o) {
-        Some(c) => crate::reports::bom::setprop_rule(doc, c, key, value),
-        None => Ok(value.map(str::to_string)),
-    }
-}
-
-fn accessory_value(
-    doc: &Document, _: &ecad_model::registry::data::Registry, o: ObjectRef, key: &str, value: Option<&str>,
-) -> Result<Option<String>, CmdError> {
-    let rule = match component(o) {
-        Some(c) => crate::terminal_strips::accessories::setprop_rule(doc, c, key, value)?,
-        None => None,
-    };
-    Ok(rule.unwrap_or_else(|| value.map(str::to_string)))
+fn moved_value(_: &Document, _: &ecad_model::registry::data::Registry, _: ObjectRef, key: &str, _: Option<&str>) -> Result<Option<String>, CmdError> {
+    Err(CmdError::refused(crate::terminal_strips::parts::moved_key(key).unwrap_or("That key is not written with `setprop`.")))
 }
 
 // ---------------------------------------------------------------- the key
@@ -340,13 +319,7 @@ pub(crate) fn plan_value(
     if before == after {
         return Ok(ValueSet { op: None, note: None });
     }
-    let note = match (object, &after) {
-        (ObjectRef::Device(c), Some(_)) if ecad_model::connectivity::jumper_bars::jumper_bar_number(key).is_some() => {
-            typed.and_then(|v| crate::terminal_strips::terminal_blocks::dotted_position_words(doc, c, v))
-        }
-        _ => None,
-    };
-    Ok(ValueSet { op: Some(Op::SetProperty { object, key: key.to_string(), before, after }), note })
+    Ok(ValueSet { op: Some(Op::SetProperty { object, key: key.to_string(), before, after }), note: None })
 }
 
 /// `setprop {devices: [id…], key, value}`: a property written to several devices in one
@@ -406,6 +379,9 @@ pub(crate) fn plan_device(
     typed: Option<&str>, merge: bool,
 ) -> Result<DeviceSet, CmdError> {
     let component = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
+    if key == TAG_KEY && component.part_of.is_some() && typed.is_some_and(|t| !t.trim().is_empty()) {
+        return Err(CmdError::refused(crate::devices::commands::sub_part::SUB_PART_TAG));
+    }
     let value = value(doc, registry, ObjectRef::Device(c), key, typed)?;
     let before = component.value(key);
     if key == TAG_KEY
@@ -582,6 +558,12 @@ pub(crate) fn plan_tag(
     doc: &Document, tag_high: &mut TagHigh, o: ObjectRef, typed: Option<&str>, conflict: Option<Conflict>,
 ) -> Result<TagSet, CmdError> {
     let before = tag_of(doc, o).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
+    if let ObjectRef::Device(c) = o
+        && doc.devices().get(&c).is_some_and(|d| d.part_of.is_some())
+        && typed.is_some_and(|t| !t.trim().is_empty())
+    {
+        return Err(CmdError::refused(crate::devices::commands::sub_part::SUB_PART_TAG));
+    }
     let value = match typed.map(str::trim).filter(|v| !v.is_empty()) {
         None => None,
         Some(v) => Some(match enter_tag_value(v, crate::defaults::print::tag_style(doc))? {

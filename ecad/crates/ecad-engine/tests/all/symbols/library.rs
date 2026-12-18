@@ -13,10 +13,11 @@ use common::{H, id};
 use ecad_electrical::checks::Kind as CheckKind;
 use ecad_electrical::checks::Object;
 use ecad_electrical::symbols::catalogue::STARTERS;
-use ecad_electrical::symbols::{self, Family, STARTER_LIBRARY};
+use ecad_electrical::symbols::{self, STARTER_LIBRARY};
 use ecad_engine::Persistence;
 use ecad_model::Document;
 use ecad_model::Pt;
+use ecad_model::SymbolFamily;
 use ecad_model::{ConnectionPointId, DeviceId, Op, Word};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -61,11 +62,11 @@ fn embeds(ops: &[Op]) -> usize {
 /// The symbols beyond the basic starters, with the tag their first placement in a fresh project gets.
 fn new_keys() -> Vec<&'static symbols::Starter> {
     // PLC channel cells join cards (`plc_contracts`).
-    STARTERS.iter().filter(|s| s.family != Family::Basic && ecad_electrical::plc::channels::cell_type(s).is_none()).collect()
+    STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic && ecad_electrical::plc::channels::cell_type(s).is_none()).collect()
 }
 
 #[test]
-fn every_new_symbol_places_with_its_prefix_labels_and_description() {
+fn every_new_symbol_places_with_its_prefix_and_labels_and_no_stored_description() {
     // A fresh project per symbol: the harness checks the whole page after each command, so one
     // page of every symbol would leave the fast set.
     for s in new_keys() {
@@ -74,16 +75,15 @@ fn every_new_symbol_places_with_its_prefix_labels_and_description() {
         assert_eq!(r["tag"], json!(format!("-{}01", s.prefix())), "{}", s.key);
         assert_eq!(r["joined"], json!(false), "{}", s.key);
         let c: DeviceId = id(&r, "device");
-        // A connector's description is the registry's `Connector` (each half's BOM description is its
-        // own); a pin's label is its pin name.
+        // No description is stored: a symbol's name is no typed data (each connector half's BOM description is
+        // its own); a pin's label is its pin name.
+        assert_eq!(prop(&mut h, c, "description"), None, "{}", s.key);
         if let symbols::Kind::ConnectorHalf { .. } = s.kind {
-            assert_eq!(prop(&mut h, c, "description").as_deref(), Some("Connector"), "{}", s.key);
             if !matches!(s.key.word(), "pinpair" | "pins" | "pinp") {
                 assert_eq!(labels(&r), s.labels(), "{}", s.key);
             }
         } else {
             assert_eq!(labels(&r), s.labels(), "{}", s.key);
-            assert_eq!(prop(&mut h, c, "description").as_deref(), Some(s.name), "{}", s.key);
         }
         let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
         assert_eq!(embeds(&ops), 1, "{}: embedded on first use", s.key);
@@ -131,9 +131,9 @@ fn ssr_input_and_outputs_are_one_device() {
     let out = join(&mut h, "ssrout", k, [30.0, 0.0]).unwrap();
     assert_eq!(labels(&out), ["1", "2"]);
     assert_eq!(join(&mut h, "ssrout", k, [60.0, 0.0]).unwrap_err(), "-K01 already has connection point 1.");
-    // A second head is refused with its name.
+    // A second head is an additional main symbol.
     let q: DeviceId = id(&place(&mut h, "rcbo2", [0.0, -60.0]), "device");
-    assert_eq!(join(&mut h, "rcd2", q, [40.0, -60.0]).unwrap_err(), "-Q01 already has a head symbol.");
+    assert_eq!(join(&mut h, "rcd2", q, [40.0, -60.0]).unwrap()["additional"], true);
 }
 
 #[test]
@@ -240,6 +240,7 @@ fn bom_has_one_row_per_device_and_contacts_add_none() {
     place(&mut h, "rcbo2", [0.0, -120.0]);
     place(&mut h, "fusebank6", [60.0, -120.0]);
     place(&mut h, "fuse_terminal_block", [200.0, -120.0]);
+    buy_all(&mut h);
     let v = h.run("bom", json!({})).unwrap();
     let rows: Vec<&Value> = v["rows"].as_array().unwrap().iter().filter(|r| r.get("accessory").is_none()).collect();
     let tags: Vec<String> = rows.iter().map(|r| r["tags"].as_str().unwrap_or_default().to_string()).collect();
@@ -262,9 +263,9 @@ fn a_limit_switch_is_two_symbols_of_one_device_and_sensors_take_their_prefixes()
     let tc: DeviceId = id(&place(&mut h, "tc", [180.0, -60.0]), "device");
     setprop(&mut h, tc, "rating", json!("K")).unwrap();
     assert_eq!(prop(&mut h, tc, "rating").as_deref(), Some("K"));
-    // A second head on a sensor is refused with its name.
+    // A second head on a sensor is an additional main symbol.
     let p: DeviceId = id(&place(&mut h, "prox3", [0.0, -120.0]), "device");
-    assert_eq!(join(&mut h, "tc", p, [40.0, -120.0]).unwrap_err(), "-B03 already has a head symbol.");
+    assert_eq!(join(&mut h, "tc", p, [40.0, -120.0]).unwrap()["additional"], true);
 }
 
 #[test]
@@ -589,10 +590,10 @@ pub(crate) fn catalogue() -> Vec<Sym> {
 }
 
 /// The PLC card and channel starters, which [`catalogue`] does not list.
-pub(crate) const PLC_CARD_STARTERS: &[&str] = &["plcim", "plcpm", "plccm", "chdi", "chdq", "chai", "chao", "chrtd", "chiol"];
+pub(crate) const PLC_CARD_STARTERS: &[&str] = &["plcim", "plcpm", "plccm", "chdi", "chdq", "chai", "chao", "chrtd", "chtc", "chiol"];
 
 /// The basic starters with their definition IDs and prefixes.
-const OLD: [(&str, u128, &str); 20] = [
+const OLD: [(&str, u128, &str); 21] = [
     ("coil", 1, "K"),
     ("no", 2, "K"),
     ("nc", 3, "K"),
@@ -612,6 +613,7 @@ const OLD: [(&str, u128, &str); 20] = [
     ("di", 17, "A"),
     ("do", 18, "A"),
     ("continuation", 20, ""),
+    ("continuation_filled", 22, ""),
     ("terminal_block_pe", 21, "X"),
 ];
 
@@ -771,7 +773,7 @@ fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
     assert_eq!(ids.len(), STARTERS.len(), "definition IDs unique");
     let keys: BTreeSet<&str> = STARTERS.iter().map(|s| s.key.word()).collect();
     assert_eq!(keys.len(), STARTERS.len(), "keys unique");
-    // The 20 multi-level terminal block starters are checked with the terminal strips.
+    // The 31 multi-level terminal block starters are checked with the terminal strips.
     let extra: Vec<&str> = STARTERS
         .iter()
         .map(|s| s.key)
@@ -781,12 +783,12 @@ fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
                 && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(*k)
                 && !PLC_CARD_STARTERS.contains(&k.word())
         })
-        // Connector pins.
-        .filter(|k| !matches!(k.word(), "pinpair" | "pins" | "pinp"))
+        // Connector pins and cable marks.
+        .filter(|k| !matches!(k.word(), "pinpair" | "pins" | "pinp" | "twist" | "screen"))
         .map(|k| k.word())
         .collect();
     assert!(extra.is_empty(), "starter keys in no family or listed group: {extra:?}");
-    assert_eq!(STARTERS.len(), 20 + cat.len() + 20 + 3 + STARTERS.iter().filter(|s| PLC_CARD_STARTERS.contains(&s.key.word())).count());
+    assert_eq!(STARTERS.len(), 21 + cat.len() + 31 + 3 + 2 + STARTERS.iter().filter(|s| PLC_CARD_STARTERS.contains(&s.key.word())).count());
 }
 
 /// Find Symbol finds by family word, prefix and alias.
@@ -988,12 +990,12 @@ fn fixed_and_contact_symbols_join_into_one_device() {
     refused(&mut h, "place", json!({"symbol": "power4", "at": [260, 150], "device": k2.hex()}), "already has connection point");
     refused(&mut h, "place", json!({"symbol": "power3", "at": [260, 150], "device": k2.hex()}), "already has connection point");
 
-    // Exclusive heads: a second head on the same device is refused with its words.
+    // Exclusive heads: a second head on the same device is an additional main symbol.
     let q1: DeviceId = id(&place_json(&mut h, "rcbo2", (50.0, 50.0)), "device");
-    refused(&mut h, "place", json!({"symbol": "rcbo2", "at": [100, 50], "device": q1.hex()}), "-Q01 already has a");
-    refused(&mut h, "place", json!({"symbol": "rcd2", "at": [100, 50], "device": q1.hex()}), "-Q01 already has");
+    for s in ["rcbo2", "rcd2"] {
+        assert_eq!(h.run("place", json!({"symbol": s, "at": [100, 50], "device": q1.hex()})).unwrap()["additional"], true, "{s}");
+    }
     let f1: DeviceId = id(&place_json(&mut h, "fusebank4", (200.0, 50.0)), "device");
-    refused(&mut h, "place", json!({"symbol": "fuse_terminal_block", "at": [300, 50], "device": f1.hex()}), "-F01 already has");
     // A fault-signal contact on the bank is 13/14.
     assert_eq!(labels_json(&join_json(&mut h, "no", (300.0, 50.0), f1).unwrap()), ["13", "14"]);
 
@@ -1185,6 +1187,7 @@ fn quiet_spare_points_are_not_flagged() {
 #[test]
 fn bom_one_row_per_device() {
     let mut h = fixture_all(0x7034_000e);
+    buy_all(&mut h);
     let d = h.doc();
     let devices: BTreeSet<DeviceId> = d.devices().iter().filter(|(_, c)| c.tag().is_some_and(|t| !t.is_empty())).map(|(id, _)| *id).collect();
     let bom = h.run("bom", json!({"limit": 5000})).unwrap();
@@ -1382,12 +1385,70 @@ fn old_starters_keep_their_content_hash() {
         ("terminal_block_pe", "e7f61dddc0138b367ab1f4b614403994c9cb5e770a8cf21e2d364d181c27ac05"),
         ("di", "ff9461723031db3de576373b4a19614c8b238fdb7c2a7fc3a35ddd8d3eaacc53"),
         ("do", "ae6fece507c338ee0e3ed27f84d1b3cf5a510c5e263208b20ed579572d76e485"),
-        ("continuation", "58ceca5bc4f3bcc85aa4e1d8df54dd141341da1f2b1af7ceb573f756d7db170a"),
+        ("continuation", "1c80f8710d762b34cb876923bafd024ed78b4c2a0ba36be2c5f35417f463b393"),
+        ("continuation_filled", "74e298999fc3dbe073a075f7f9af47104deed36024b811a7a3b2239c0b2c1164"),
     ];
-    assert_eq!(PINNED.len(), 20, "pin every old starter");
+    assert_eq!(PINNED.len(), 21, "pin every old starter");
     for (key, want) in PINNED {
         let s = symbols::catalogue::by_key(key).unwrap();
         let o = s.definition().unwrap().origin.clone().unwrap();
         assert_eq!(o.content_hash.hex(), *want, "{key}");
+    }
+}
+
+/// A symbol's type is one of the known words: another word is refused and the reply lists them;
+/// a copy of a built-in takes its starter's type when it is made, and a given type stays.
+#[test]
+fn a_symbols_type_is_a_known_word_and_a_copy_takes_its_starters() {
+    let mut h = new_h();
+    let content = |name: &str, key: &str, family: Option<&str>| {
+        let mut d = json!({"prefix": "K"});
+        if let Some(f) = family {
+            d["family"] = json!(f);
+        }
+        json!({
+            "name": name, "key": key,
+            "graphics": [{"kind": "line", "a": [-5, 0], "b": [5, 0]}],
+            "points": [{"key": "1", "label": null, "at": [-5, 0]}, {"key": "2", "label": null, "at": [5, 0]}],
+            "slots": [{"text": "tag", "at": [0, 4]}],
+            "defaults": d,
+        })
+    };
+    let refused = h.run("symbolnew", content("Odd", "odd1", Some("gadgets"))).unwrap_err();
+    for f in SymbolFamily::ALL {
+        assert!(refused.contains(f.word()), "the refusal lists {}: {refused}", f.word());
+    }
+    let no = STARTERS.iter().find(|s| s.family == SymbolFamily::Contacts).expect("a contact starter");
+    let mut copy = content("My contact", "mycontact", None);
+    copy["from"] = json!(no.id.hex());
+    h.run("symbolnew", copy).unwrap();
+    let mut own = content("My sensor", "mysensor", Some("sensors"));
+    own["from"] = json!(no.id.hex());
+    h.run("symbolnew", own).unwrap();
+    h.run("symbolnew", content("Plain", "plain1", None)).unwrap();
+    let families = h.cfg(|p| {
+        p.ledger
+            .document()
+            .definitions()
+            .values()
+            .filter_map(|d| d.origin.as_ref().map(|_| (d.name.to_string(), d.defaults.family)))
+            .collect::<BTreeMap<_, _>>()
+    });
+    assert_eq!(families.get("My contact"), Some(&Some(SymbolFamily::Contacts)));
+    assert_eq!(families.get("My sensor"), Some(&Some(SymbolFamily::Sensors)));
+    assert_eq!(families.get("Plain"), Some(&None));
+}
+
+/// Every device given a part number of its own (a connector's halves each one too), so each has its BOM row (a
+/// device with no part has none).
+fn buy_all(h: &mut H) {
+    for c in h.doc().devices().keys().copied().collect::<Vec<_>>() {
+        h.run("partset", json!({"device": c.hex(), "made_by": {"part_number": format!("PN-{}", c.hex())}})).unwrap();
+        if ecad_electrical::connectors::connector_of(&h.doc(), c).is_some_and(|x| x.mating) {
+            for half in ["s", "p"] {
+                h.run("setprop", json!({"device": c.hex(), "key": format!("half.{half}.part_number"), "value": format!("PN-{half}-{}", c.hex())}))
+                    .unwrap();
+            }
+        }
     }
 }

@@ -54,6 +54,8 @@ pub const IN_USE: &str = "In use";
 /// The catalogue list's width and the detail's.
 pub(crate) const CATALOGUE_LIST_W: f32 = 232.0;
 pub(crate) const DETAIL_W: f32 = 420.0;
+/// The detail's width in a short window.
+const DETAIL_MIN_W: f32 = 300.0;
 /// The standards cards: IEC in use; US and another standard come later.
 pub(crate) const CARD_IEC: &str = "ecad.standards.card.iec";
 /// The standard header and its parts.
@@ -209,7 +211,7 @@ impl StandardsView {
 }
 
 /// Bring the rows up to date (the update map, [`crate::settings::standards_list`]).
-fn sync(t: &mut App) {
+pub(crate) fn sync(t: &mut App) {
     let Some(p) = t.project.clone().filter(|p| p.is_attached(&t.cad.session)) else {
         let v = &mut t.settings.standards;
         if v.seen.is_some() {
@@ -413,7 +415,9 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
         t.settings.standards.style_detail = DetailState::default();
     }
     let rest = egui::Rect::from_min_max(egui::pos2(list.right(), below.top()), below.max);
-    let right = egui::Rect::from_min_max(egui::pos2(rest.right() - DETAIL_W, rest.top()), rest.max);
+    // The detail takes less of a short window (a laptop's), so the table keeps room for its columns.
+    let detail_w = (rest.width() * 0.36).clamp(DETAIL_MIN_W, DETAIL_W);
+    let right = egui::Rect::from_min_max(egui::pos2(rest.right() - detail_w, rest.top()), rest.max);
     ui.painter().vline(right.left() + 0.5, right.y_range(), line);
     let left = egui::Rect::from_min_max(rest.min, egui::pos2(right.left(), rest.bottom())).shrink2(egui::vec2(space::S, 0.0));
     let right = right.shrink2(egui::vec2(space::L, space::L));
@@ -421,7 +425,11 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
     let events = crate::settings::in_rect(ui, left, "ecad.standards.table", |ui| {
         let v = &mut t.settings.standards;
         match catalogue.checked_sub(1).and_then(|i| v.cats.get_mut(i)) {
-            None => v.table.show(ui, &v.defaults),
+            None => {
+                v.defaults.narrow = usize::from(left.width() < crate::settings::standards_list::NARROW)
+                    + usize::from(left.width() < crate::settings::standards_list::NARROWER);
+                v.table.show(ui, &v.defaults)
+            }
             Some((src, tb)) => tb.show(ui, src),
         }
     });
@@ -458,11 +466,17 @@ fn standard_cards(ui: &mut egui::Ui) {
         ("US", tr!("settings.standards.tags_cr1_m1_tb1_nfpa_79")),
         (tr!("settings.standards.another_standard"), tr!("settings.standards.open_a_standard_from_an_ecadlib")),
     ];
+    // A longer description (another language) makes every card taller, so the words stay inside the frame.
+    let tall = cards
+        .iter()
+        .map(|(_, body)| ui.painter().layout(body.to_string(), bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_2), w - 32.0).size().y)
+        .fold(0.0_f32, f32::max);
+    let card_h = CARD_H.max(40.0 + tall + space::M);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap;
         for (i, (title, body)) in cards.iter().enumerate() {
             let on = i == 0;
-            let (r, resp) = ui.allocate_exact_size(egui::vec2(w, CARD_H), egui::Sense::hover());
+            let (r, resp) = ui.allocate_exact_size(egui::vec2(w, card_h), egui::Sense::hover());
             if on {
                 resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, true, *title));
                 ecad_widgets::prim::author_id(&resp, CARD_IEC);

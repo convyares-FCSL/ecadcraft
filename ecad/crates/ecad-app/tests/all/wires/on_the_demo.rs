@@ -66,7 +66,7 @@ fn carries_l1(h: &mut H, wire: WireId) {
 /// Wire tool, Potential, `L1`, then -K09:A2 and -K10:A2: the wire carries L1 everywhere it is shown.
 #[test]
 fn a_potential_chosen_in_the_wire_tool_reaches_the_lists_and_the_sheet() {
-    let (mut h, dir, _) = demo("m1");
+    let (_tmp, mut h, _) = demo("m1");
     coils_on_page_one(&mut h);
     let before = doc(&mut h).wires().keys().copied().collect();
     wire_tool_with_l1(&mut h);
@@ -74,14 +74,13 @@ fn a_potential_chosen_in_the_wire_tool_reaches_the_lists_and_the_sheet() {
     let new = new_wires(&mut h, &before);
     assert_eq!(new.len(), 1, "one wire drawn: {:?}", h.state().cad.session.log.iter().rev().take(3).collect::<Vec<_>>());
     carries_l1(&mut h, new[0]);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Wire tool, Potential, `L1`, a free point then -K09:A1 (a line with a free end, no wire yet), then from that free
 /// end on to -K10:A1: the wire that forms carries L1.
 #[test]
 fn a_potential_chosen_for_a_free_line_reaches_the_wire_it_becomes() {
-    let (mut h, dir, _) = demo("m1f");
+    let (_tmp, mut h, _) = demo("m1f");
     coils_on_page_one(&mut h);
     let before = doc(&mut h).wires().keys().copied().collect();
     wire_tool_with_l1(&mut h);
@@ -95,7 +94,6 @@ fn a_potential_chosen_for_a_free_line_reaches_the_wire_it_becomes() {
     let new = new_wires(&mut h, &before);
     assert_eq!(new.len(), 1, "the wire forms: {:?}", h.state().cad.session.log.iter().rev().take(3).collect::<Vec<_>>());
     carries_l1(&mut h, new[0]);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Wire tool: -K09:A2 to -K10:A2 (the next wire starts at -K10:A2; a double-click there drops that start), then
@@ -103,7 +101,7 @@ fn a_potential_chosen_for_a_free_line_reaches_the_wire_it_becomes() {
 /// line there with an open end, and Esc with a line begun says it was dropped.
 #[test]
 fn the_wire_tool_stays_on_until_esc_and_a_double_click_ends_a_free_line() {
-    let (mut h, dir, _) = demo("b1");
+    let (_tmp, mut h, _) = demo("b1");
     coils_on_page_one(&mut h);
     let before = doc(&mut h).wires().keys().copied().collect();
     let routes = doc(&mut h).routes().len();
@@ -126,7 +124,6 @@ fn the_wire_tool_stays_on_until_esc_and_a_double_click_ends_a_free_line() {
     let said = h.state().cad.session.log.iter().rev().take(3).cloned().collect::<Vec<_>>();
     assert!(said.iter().any(|l| l.starts_with("The line not finished was dropped")), "{said:?}");
     assert_eq!(doc(&mut h).routes().len(), routes + 3, "nothing drawn for the dropped line");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// While a line is being drawn, Potential offers the project's potentials as chips in the intent line; a click on
@@ -134,7 +131,7 @@ fn the_wire_tool_stays_on_until_esc_and_a_double_click_ends_a_free_line() {
 #[test]
 fn a_potential_is_picked_from_its_chip_while_drawing() {
     use egui_kittest::kittest::{NodeT, Queryable};
-    let (mut h, dir, _) = demo("b2chips");
+    let (_tmp, mut h, _) = demo("b2chips");
     coils_on_page_one(&mut h);
     let before = doc(&mut h).wires().keys().copied().collect();
     button(&mut h, "Wire (W)");
@@ -163,15 +160,21 @@ fn a_potential_is_picked_from_its_chip_while_drawing() {
     clicks(&mut h, &[(180.0, 135.0)]);
     let new = new_wires(&mut h, &before);
     assert_eq!(new.len(), 1);
-    assert_eq!(doc(&mut h).wires()[&new[0]].potential.as_ref().map(ToString::to_string).as_deref(), Some("24V"));
-    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(
+        {
+            let d = doc(&mut h);
+            d.wires()[&new[0]].potential.map(|p| d.settings().wiring.potential_name(p))
+        }
+        .as_deref(),
+        Some("24V")
+    );
 }
 
 /// Power on the demo: the power supply -G01 feeds the 24 V side, so the coil -K01 and the lamp -H01 on page 2,
 /// reached over the demo's 24V and 0V continuations, are among its loads (through the branches it feeds).
 #[test]
 fn power_finds_the_loads_on_the_24v_side_of_the_demos_power_supply() {
-    let (mut h, dir, _) = demo("m2");
+    let (_tmp, mut h, _) = demo("m2");
     let (mut loads, mut todo, mut seen) = (Vec::new(), vec!["-G01".to_string()], Vec::new());
     while let Some(s) = todo.pop() {
         let r = h.state_mut().cad.run("power", json!({ "source": s })).unwrap();
@@ -188,7 +191,6 @@ fn power_finds_the_loads_on_the_24v_side_of_the_demos_power_supply() {
     for want in ["-K01", "-H01"] {
         assert!(loads.iter().any(|l| l.starts_with(want)), "{want} under -G01: {seen:?}");
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A line with a free end, drawn on page 2 of the demo with L1, is shown in Properties as a line: its potential, its two ends, and how it becomes a wire. Typing another
@@ -196,14 +198,21 @@ fn power_finds_the_loads_on_the_24v_side_of_the_demos_power_supply() {
 #[test]
 fn a_free_line_shows_its_potential_in_properties_and_takes_another() {
     use eframe::egui::{self, Key};
-    let (mut h, dir, _) = demo("b3line");
+    let (_tmp, mut h, _) = demo("b3line");
     let page2 = doc(&mut h).page_order()[1];
     h.state_mut().show_page(page2).unwrap();
     h.run_steps(3);
     // A line in free space on page 2, with L1.
     let r = h.state_mut().cad.run("wire", json!({"points": [[160, 100], [180, 100]], "potential": "L1"})).unwrap();
     let r = ecad_model::RouteId::parse(r["route"].as_str().unwrap()).unwrap();
-    assert_eq!(doc(&mut h).routes()[&r].potential.as_ref().map(ToString::to_string).as_deref(), Some("L1"));
+    assert_eq!(
+        {
+            let d = doc(&mut h);
+            d.routes()[&r].potential.map(|p| d.settings().wiring.potential_name(p))
+        }
+        .as_deref(),
+        Some("L1")
+    );
     let handle = {
         let t = h.state_mut();
         let p = t.project().unwrap().clone();
@@ -230,8 +239,14 @@ fn a_free_line_shows_its_potential_in_properties_and_takes_another() {
     h.key_press(Key::Enter);
     h.run_steps(4);
     assert_eq!(crate::pages::project_panel::head(&mut h), before + 1, "one step");
-    assert_eq!(doc(&mut h).routes()[&r].potential.as_ref().map(ToString::to_string).as_deref(), Some("L2"));
-    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(
+        {
+            let d = doc(&mut h);
+            d.routes()[&r].potential.map(|p| d.settings().wiring.potential_name(p))
+        }
+        .as_deref(),
+        Some("L2")
+    );
 }
 
 /// The Wire tool draws square: from -K09:A2 (under the coil) to a point further across than up, the line leaves A2
@@ -240,7 +255,7 @@ fn a_free_line_shows_its_potential_in_properties_and_takes_another() {
 #[test]
 fn wires_are_drawn_orthogonally_with_the_corner_picked_by_the_mouse() {
     use ecad_model::Pt;
-    let (mut h, dir, _) = demo("b1ortho");
+    let (_tmp, mut h, _) = demo("b1ortho");
     coils_on_page_one(&mut h);
     button(&mut h, "Wire (W)");
     clicks(&mut h, &[(150.0, 135.0)]);
@@ -260,7 +275,6 @@ fn wires_are_drawn_orthogonally_with_the_corner_picked_by_the_mouse() {
     assert!(prompt(&h).starts_with("Specify next point or"), "back to the first point alone: {}", prompt(&h));
     clicks(&mut h, &[(140.0, 170.0), (140.0, 170.0)]);
     assert_eq!(line(&mut h, Pt::new(150.0, 145.0)), Some(vec![Pt::new(150.0, 145.0), Pt::new(150.0, 170.0), Pt::new(140.0, 170.0)]));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// One label rule on the demo's page 1: number, potential, size, colour; the potential left out when the number came
@@ -269,7 +283,7 @@ fn wires_are_drawn_orthogonally_with_the_corner_picked_by_the_mouse() {
 #[test]
 fn the_label_rule_combines_number_potential_size_and_colour_the_same_way() {
     use ecad_model::objects::wire::NumberKind;
-    let (mut h, dir, _) = demo("b3label");
+    let (_tmp, mut h, _) = demo("b3label");
     coils_on_page_one(&mut h);
     let page = doc(&mut h).page_order()[0];
     let label = |h: &mut H, w: WireId| {
@@ -297,14 +311,13 @@ fn the_label_rule_combines_number_potential_size_and_colour_the_same_way() {
     ok(&mut h, &format!(r#"potential {{"wire":"{}","value":"24V"}}"#, b.hex()));
     assert_eq!(doc(&mut h).wires()[&b].number.as_ref().map(|n| n.kind.clone()), Some(NumberKind::Fixed));
     assert_eq!(label(&mut h, b), "11 24V 0.5 BU");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Wire tool on the demo's page 1: a free point below and left of the power supply -G01, then its L point on top of its
 /// body. The wire goes round -G01, never through it, and the next wire starts at L; Enter ends the tool.
 #[test]
 fn a_wire_to_a_point_on_the_far_side_of_a_body_goes_round_it_and_the_next_starts_there() {
-    let (mut h, dir, _) = demo("round");
+    let (_tmp, mut h, _) = demo("round");
     let d = doc(&mut h);
     let page = d.page_order()[0];
     let g01 = d.components_tagged("-G01")[0];
@@ -338,5 +351,673 @@ fn a_wire_to_a_point_on_the_far_side_of_a_body_goes_round_it_and_the_next_starts
     assert!(prompt(&h).starts_with("Specify next point"), "the next wire starts at -G01:L: {}", prompt(&h));
     type_enter(&mut h, "");
     assert!(h.state().cad.session.running.is_none(), "Enter there ends the tool");
-    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A terminal whose wire ends in a continuation names it as its destination in the terminal plan; a continuation
+/// with a counterpart shows the counterpart's reference instead.
+#[test]
+fn a_strip_terminal_wired_to_a_continuation_shows_its_name_as_the_destination() {
+    let (_tmp, mut h, _) = demo("strip-cont");
+    let page2 = doc(&mut h).page_order()[1];
+    h.state_mut().show_page(page2).unwrap();
+    h.run_steps(3);
+    let run = |h: &mut H, id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p).unwrap();
+    run(&mut h, "place", json!({"symbol": "coil", "at": [170, 120], "tag": "K09"}));
+    run(&mut h, "wire", json!({"points": [[170, 115], [170, 85]]}));
+    run(&mut h, "place", json!({"symbol": "continuation", "at": [170, 85], "name": "K06"}));
+    h.run_steps(3);
+    let r = run(&mut h, "terminalblocks", json!({"type": "x2", "level": "1", "from": [160, 100], "to": [180, 100]}));
+    let strip = r["strip"].as_str().unwrap().to_string();
+    let targets = |h: &mut H| -> Vec<Option<String>> {
+        let plan = run(h, "stripplan", json!({"strip": strip}));
+        let row = plan["strips"][0]["rows"].as_array().unwrap().iter().find(|r| r["level"] == 1).cloned().unwrap();
+        row["clamps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|c| c.as_array().cloned().unwrap_or_default())
+            .map(|c| c["target"].as_str().map(str::to_string))
+            .collect()
+    };
+    let t = targets(&mut h);
+    assert!(t.iter().flatten().any(|x| x.contains("K06")), "the continuation's name is a destination: {t:?}");
+    // The same name on another page, at a coil: the wire now runs to that coil, whose reference wins.
+    let page3 = doc(&mut h).page_order()[2];
+    h.state_mut().show_page(page3).unwrap();
+    h.run_steps(3);
+    run(&mut h, "place", json!({"symbol": "coil", "at": [170, 80], "tag": "K11"}));
+    run(&mut h, "wire", json!({"points": [[170, 85], [170, 95]]}));
+    run(&mut h, "place", json!({"symbol": "continuation", "at": [170, 95], "name": "K06"}));
+    h.run_steps(3);
+    let t = targets(&mut h);
+    assert!(
+        t.iter().flatten().any(|x| x.starts_with("-K11")) && !t.iter().flatten().any(|x| x.contains("K06")),
+        "a counterpart's reference wins: {t:?}"
+    );
+}
+
+/// Turning core numbering on and off: the kept wire rows (updated commit by commit) say at once whether each cable
+/// core takes a wire number, as a fresh build does, with no wire edit in between.
+#[test]
+fn the_kept_wire_rows_follow_core_numbering_as_a_fresh_build_does() {
+    let (_tmp, mut h, _) = demo("number-cores");
+    let rows = |h: &mut H| {
+        let p = h.state().project().cloned().unwrap();
+        let kept = p
+            .configure(&mut h.state_mut().cad.session, |p| {
+                p.reports();
+                p.kept_reports().map(|o| o.wires().into_iter().cloned().collect::<Vec<_>>()).unwrap_or_default()
+            })
+            .unwrap();
+        let d = doc(h);
+        let fresh: Vec<_> =
+            ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK).wires().into_iter().cloned().collect();
+        let cores = kept.iter().filter(|r| ecad_model::connectivity::wiring::is_core(&d, r.conductor)).map(|r| r.takes_number).collect::<Vec<_>>();
+        (kept, fresh, cores)
+    };
+    let (kept, fresh, cores) = rows(&mut h);
+    assert_eq!(kept, fresh);
+    assert!(!cores.is_empty() && cores.iter().all(|t| !t), "the demo's cores take no number: {cores:?}");
+    for (value, takes) in [("yes", true), ("no", false)] {
+        ok(&mut h, &format!(r#"setdefault {{"key":"wiring.number_cores","value":"{value}"}}"#));
+        let (kept, fresh, cores) = rows(&mut h);
+        assert_eq!(kept, fresh, "number_cores {value}");
+        assert!(cores.iter().all(|t| *t == takes), "number_cores {value}: {cores:?}");
+    }
+}
+
+/// A label shows its net's potential after the number only when the number does not already begin with it: a
+/// hand-set `24V-00` reads as it is typed, as a generated one does; a plain `11` still shows the potential.
+#[test]
+fn a_fixed_number_that_begins_with_its_potential_does_not_print_it_twice() {
+    let (_tmp, mut h, _) = demo("fixed-label");
+    let d = doc(&mut h);
+    let w = d
+        .wires()
+        .iter()
+        .find(|(id, _)| {
+            let conn = d.connectivity();
+            conn.net_of_conductor(**id)
+                .and_then(|n| conn.net(n))
+                .is_some_and(|n| ecad_model::connectivity::wiring::net_potential(&d, n).name.as_deref() == Some("24V"))
+        })
+        .map(|(id, _)| *id)
+        .expect("a 24V wire in the demo");
+    let label = |h: &mut H, v: &str| {
+        h.state_mut().cad.run("wirenumber", json!({"wire": w.hex(), "value": v})).unwrap();
+        let d = doc(h);
+        ecad_model::connectivity::wiring::label(&d, w).expect("a label").number
+    };
+    assert_eq!(label(&mut h, "24V-00"), "24V-00", "a number that begins with the potential stands alone");
+    assert!(label(&mut h, "900").ends_with("24V"), "a number that does not still shows its potential");
+}
+
+/// Two nets of the demo given one number: `merge` joins them with a continuation pair, which needs a free wire end
+/// on each net. Nets whose wires all run between two connection points have none, so the choice is not offered and
+/// the reason is the real one, not "draw a continuation there".
+#[test]
+fn merging_two_nets_is_only_offered_where_an_arrow_can_land() {
+    let (_tmp, mut h, _) = demo("merge-reason");
+    let d = doc(&mut h);
+    let conn = d.connectivity();
+    let mut seen = std::collections::BTreeSet::new();
+    let mut picks = Vec::new();
+    for id in d.wires().keys() {
+        if let Some(n) = conn.net_of_conductor(*id)
+            && let Some(net) = conn.net(n)
+            && ecad_model::connectivity::wiring::net_potential(&d, net).name.as_deref() == Some("24V")
+            && seen.insert(n)
+        {
+            picks.push(*id);
+        }
+    }
+    let run = |h: &mut H, w: ecad_model::WireId, merge: bool| {
+        let mut p = json!({"wire": w.hex(), "value": "24V-77"});
+        if merge {
+            p["conflict"] = json!("merge");
+        }
+        h.state_mut().cad.run("wirenumber", p).map_err(|e| e.to_string())
+    };
+    run(&mut h, picks[0], false).unwrap();
+    let asked = run(&mut h, picks[1], false).unwrap_err();
+    assert!(asked.contains("not \"merge\"") && asked.contains("free wire end"), "the offer says why merge is out: {asked}");
+    let merged = run(&mut h, picks[1], true).unwrap_err();
+    assert!(merged.contains("free wire end") && !merged.contains("draw a continuation"), "{merged}");
+}
+
+/// A wire's label can be placed along its own wire (`textplace` kind `wire_label`, `at` a page point): it stays on the
+/// wire, moves along it, and `reset` gives it back to the automatic place.
+#[test]
+fn a_wire_label_is_moved_along_its_wire_and_stays_on_it() {
+    use ecad_model::Pt;
+    let (_tmp, mut h, _) = demo("label-along");
+    let d = doc(&mut h);
+    let page = d.page_order()[0];
+    let mut labels = ecad_engine::wires::draw::labels_on_page(&d, page);
+    labels.sort_by_key(|l| (l.conductor, l.rep));
+    // A label on a wire long enough to move along.
+    let (l, route) = labels
+        .iter()
+        .find_map(|l| {
+            let r = d.routes_on(page).find(|r| d.representations_of(ecad_model::Subject::Route(*r)).any(|(rid, _)| rid == l.rep))?;
+            let route = d.routes().get(&r)?.clone();
+            let len = route.along(l.at)?.1;
+            (len > 40.0).then(|| (l.clone(), (r, route)))
+        })
+        .expect("a wire label on a long wire");
+    let (rid, route) = route;
+    let dist = |route: &ecad_model::Route, p: Pt| -> f64 {
+        route
+            .points
+            .windows(2)
+            .map(|w| {
+                let (a, b) = (w[0], w[1]);
+                let len2 = (b.x - a.x).powi(2) + (b.y - a.y).powi(2);
+                let t = if len2 > 0.0 { (((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / len2).clamp(0.0, 1.0) } else { 0.0 };
+                Pt::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t).dist(p)
+            })
+            .fold(f64::INFINITY, f64::min)
+    };
+    let before_s = route.along(l.at).unwrap().0;
+    let len = route.along(l.at).unwrap().1;
+    // Ask for a place a third of the wire further on (or back).
+    let target_s = if before_s + len / 3.0 < len { before_s + len / 3.0 } else { before_s - len / 3.0 };
+    let (_, _, want) = route.point_at(target_s).expect("a point on the wire");
+    h.state_mut().cad.run("textplace", json!({"representation": l.rep.hex(), "kind": "wire_label", "at": [want.x, want.y]})).unwrap();
+    let d = doc(&mut h);
+    let moved =
+        ecad_engine::wires::draw::labels_on_page(&d, page).into_iter().find(|x| x.conductor == l.conductor && x.rep == l.rep).expect("the label");
+    let r2 = d.routes().get(&rid).unwrap();
+    let s = r2.along(moved.at).unwrap().0;
+    assert!((s - target_s).abs() < 3.0, "the label moved to {target_s:.1} mm along the wire, it is at {s:.1}");
+    assert!((s - before_s).abs() > len / 6.0, "it moved along the wire");
+    assert!((dist(r2, moved.at) - dist(&route, l.at)).abs() < 3.0, "it stays as close to the wire as before");
+    // Reset: back to the automatic place.
+    h.state_mut().cad.run("textplace", json!({"representation": l.rep.hex(), "kind": "wire_label", "reset": true})).unwrap();
+    let d = doc(&mut h);
+    assert!(d.routes().get(&rid).unwrap().label_at.is_empty(), "reset clears the stored place");
+    let back = ecad_engine::wires::draw::labels_on_page(&d, page).into_iter().find(|x| x.conductor == l.conductor && x.rep == l.rep).unwrap();
+    assert!(back.at.dist(l.at) < 1e-6, "the automatic place is back");
+}
+
+/// A wire label picked and dragged along the canvas lands on its wire at the place it was dropped: one step, and it
+/// stays on the wire.
+#[test]
+fn dragging_a_wire_label_moves_it_along_its_wire() {
+    use crate::canvas::mouse::screen;
+    use crate::common::click;
+    let (_tmp, mut h, _) = demo("label-drag");
+    let d = doc(&mut h);
+    let page = d.page_order()[0];
+    let mut labels = ecad_engine::wires::draw::labels_on_page(&d, page);
+    labels.sort_by_key(|l| (l.conductor, l.rep));
+    let (l, route, rid) = labels
+        .iter()
+        .find_map(|l| {
+            let r = d.routes_on(page).find(|r| d.representations_of(ecad_model::Subject::Route(*r)).any(|(rid, _)| rid == l.rep))?;
+            let route = d.routes().get(&r)?.clone();
+            (route.along(l.at)?.1 > 40.0).then(|| (l.clone(), route, r))
+        })
+        .expect("a wire label on a long wire");
+    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [l.at.x - 40.0, l.at.y - 30.0], "p2": [l.at.x + 40.0, l.at.y + 30.0]})).unwrap();
+    h.run_steps(3);
+    let s0 = route.along(l.at).unwrap();
+    let to_s = if s0.0 + 15.0 < s0.1 { s0.0 + 15.0 } else { s0.0 - 15.0 };
+    let (_, _, want) = route.point_at(to_s).unwrap();
+    // Pick the label (a click on its text), then move it as a drag does: by the distance to the place on the wire.
+    let on = screen(&h, l.at.x, l.at.y + l.height / 2.0);
+    click(&mut h, on);
+    let picked: Vec<u64> = h.state().cad.session.selection().iter().map(|x| x.0).collect();
+    assert!(!picked.is_empty(), "the click picks the label");
+    let before = crate::canvas::mouse::head(&mut h);
+    ok(&mut h, &format!("move {{\"handles\":{},\"delta\":[{},{}]}}", serde_json::to_string(&picked).unwrap(), want.x - l.at.x, want.y - l.at.y));
+    assert_eq!(crate::canvas::mouse::head(&mut h), before + 1, "one change: the label's place");
+    h.run_steps(2);
+    let d = doc(&mut h);
+    let s = d.routes().get(&rid).and_then(|r| r.label_at.first().copied());
+    assert!(s.is_some_and(|s| (s - to_s).abs() < 4.0), "the label was dropped near {to_s:.1} mm along its wire: {s:?}");
+}
+
+/// The page-2 coil with an arrow named `name` above it, the wire running down from the arrow's tip to the coil;
+/// returns the route's id.
+fn wire_from_an_arrows_tip(h: &mut H, page: ecad_model::PageId, tag: &str, name: &str) -> ecad_model::RouteId {
+    let run = |h: &mut H, id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p).unwrap();
+    run(h, "place", json!({"symbol": "coil", "at": [170, 100], "tag": tag}));
+    run(h, "place", json!({"symbol": "continuation", "at": [170, 130], "name": name}));
+    run(h, "wire", json!({"points": [[170, 125], [170, 105]]}));
+    h.run_steps(3);
+    let d = doc(h);
+    d.routes_on(page)
+        .find(|r| d.routes()[r].points.first().is_some_and(|p| (p.x - 170.0).abs() < 0.01 && (p.y - 125.0).abs() < 0.01))
+        .expect("the wire's route")
+}
+
+/// An arrow at the top of a wire that runs down points down onto the wire: the wire lands on the arrow's tip, the arrow
+/// is not turned about, and the net reads as one with its partner on another page.
+#[test]
+fn a_wire_landed_on_an_arrows_tip_is_one_net_with_its_partner() {
+    let (_tmp, mut h, _) = demo("arrow-tip");
+    let (page2, page3) = (doc(&mut h).page_order()[1], doc(&mut h).page_order()[2]);
+    h.state_mut().show_page(page3).unwrap();
+    h.run_steps(3);
+    let other = wire_from_an_arrows_tip(&mut h, page3, "K11", "K06");
+    h.state_mut().show_page(page2).unwrap();
+    h.run_steps(3);
+    let route = wire_from_an_arrows_tip(&mut h, page2, "K09", "K06");
+    let d = doc(&mut h);
+    let r = &d.routes()[&route];
+    let t = r.ends[0].point().expect("the wire lands on a connection point");
+    assert!(d.connection_points()[&t].owner.aid().is_some(), "the point is the arrow's");
+    let (rid, _) = d.representations_of(ecad_model::Subject::Aid(d.connection_points()[&t].owner.aid().unwrap())).next().unwrap();
+    let item = d.representations()[&rid].items[0];
+    let ecad_model::ItemKind::Symbol(inst) = &d.items()[&item].kind else { panic!("a symbol") };
+    assert_eq!(inst.placement.rotation.0, 0.0, "the arrow was not turned");
+    // Its other end's text goes past the free end, the tail, so it never lies on the wire below the tip.
+    let a = ecad_electrical::continuations::arrow(&d, rid).unwrap();
+    assert_eq!(a.direction, ecad_electrical::continuations::Direction::Up);
+    let mut places = ecad_electrical::references::devices::places::Places::new(&d);
+    let parts = ecad_electrical::continuations::parts_on_page_measured(&d, &mut places, page2, &ecad_engine::styles::draw::LOOK);
+    let text = parts
+        .iter()
+        .filter(|p| p.rep == rid)
+        .find_map(|p| match &p.shape {
+            ecad_electrical::references::devices::table::Shape::Text { at, .. } => Some(*at),
+            _ => None,
+        })
+        .expect("the arrow's reference text");
+    let wire_top = r.points.iter().map(|p| p.y).fold(f64::NEG_INFINITY, f64::max);
+    assert!(text.y > wire_top, "the text starts past the arrow's tail, off the wire: {text:?} vs the wire's top {wire_top}");
+    assert!(ecad_model::connectivity::wire_order::wire_of_route(&d, route).is_some(), "the wire runs through the arrow to its partner's coil");
+    let _ = other;
+}
+
+/// An arrow placed with `tip` at a wire's start points into the wire: its head, not its tail, is at `at`, so a wire
+/// drawn from `at` lands on the tip and the arrow is not turned away; without `tip` the tail is at `at`.
+#[test]
+fn an_arrow_placed_by_its_tip_points_into_the_wire_that_starts_there() {
+    use ecad_electrical::continuations::Direction;
+    let (_tmp, mut h, _) = demo("arrow-by-tip");
+    let page2 = doc(&mut h).page_order()[1];
+    h.state_mut().show_page(page2).unwrap();
+    h.run_steps(3);
+    let run = |h: &mut H, id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p).unwrap();
+    run(&mut h, "place", json!({"symbol": "coil", "at": [170, 100], "tag": "K09"}));
+    // The arrow first, then the wire from the place the arrow points at.
+    run(&mut h, "place", json!({"symbol": "continuation", "at": [170, 125], "tip": true, "name": "K06"}));
+    run(&mut h, "wire", json!({"points": [[170, 125], [170, 105]]}));
+    h.run_steps(3);
+    let d = doc(&mut h);
+    let route = d.routes_on(page2).find(|r| d.routes()[r].points.first().is_some_and(|p| (p.y - 125.0).abs() < 0.01)).expect("the wire");
+    let t = d.routes()[&route].ends[0].point().expect("the wire lands on a point");
+    let owner = d.connection_points()[&t].owner.aid().expect("the arrow's point");
+    assert_eq!(d.connection_points()[&t].key.as_ref(), Some(&ecad_model::PointKey::def("2")), "on its tip");
+    let (rid, _) = d.representations_of(ecad_model::Subject::Aid(owner)).next().unwrap();
+    let a = ecad_electrical::continuations::arrow(&d, rid).unwrap();
+    assert_eq!(a.placement.rotation.0, 0.0, "pointing down into the wire (rotation 0), not turned away");
+    assert_eq!(a.direction, Direction::Up, "its text goes up, past its tail, off the wire");
+    assert!(a.placement.origin.y > 125.0 + 1.0, "its tail is above the wire's start: {:?}", a.placement.origin);
+}
+
+/// A wire lands on the tail or the tip of an arrow, never both: a second wire on the other place is refused in words,
+/// and the arrow keeps its one wire.
+#[test]
+fn a_second_wire_on_the_other_place_of_an_arrow_is_refused() {
+    let (_tmp, mut h, _) = demo("arrow-twice");
+    let page2 = doc(&mut h).page_order()[1];
+    h.state_mut().show_page(page2).unwrap();
+    h.run_steps(3);
+    wire_from_an_arrows_tip(&mut h, page2, "K09", "K06");
+    let before = doc(&mut h).routes_on(page2).count();
+    let err = h.state_mut().cad.run("wire", json!({"points": [[170, 130], [170, 150]]})).expect_err("the tail has the tip's wire already");
+    let said = err.to_string();
+    assert!(said.contains("already has a wire") && said.contains("tip"), "{said}");
+    h.run_steps(2);
+    assert_eq!(doc(&mut h).routes_on(page2).count(), before, "nothing was drawn");
+}
+
+/// A file that holds wires on both places of an arrow (written past the commands) is told by Checks, and the row goes
+/// when the second wire is lifted off.
+#[test]
+fn checks_list_an_arrow_with_wires_on_both_its_places() {
+    let (_tmp, mut h, _) = demo("arrow-checks");
+    let page2 = doc(&mut h).page_order()[1];
+    h.state_mut().show_page(page2).unwrap();
+    h.run_steps(3);
+    let first = wire_from_an_arrows_tip(&mut h, page2, "K09", "K06");
+    let d = doc(&mut h);
+    let tip = d.routes()[&first].ends[0].point().unwrap();
+    let aid = d.connection_points()[&tip].owner.aid().unwrap();
+    let tail = d.connection_points_of(aid).map(|(t, _)| t).find(|t| *t != tip).unwrap();
+    let rows = |h: &mut H| h.state_mut().cad.run("checks", json!({"kinds": ["arrow-landed-twice"]})).unwrap()["total"].as_u64().unwrap();
+    assert_eq!(rows(&mut h), 0);
+    // A second line, then its end set onto the tail by hand.
+    let v = h.state_mut().cad.run("wire", json!({"points": [[190, 130], [190, 150]]})).unwrap();
+    let id = v["route"].as_str().unwrap().to_string();
+    let rid = ecad_model::RouteId(u128::from_str_radix(id.rsplit('-').next().unwrap_or(&id), 16).unwrap());
+    let cfg = |h: &mut H, to: Option<ecad_model::ConnectionPointId>| {
+        let p = h.state().project().cloned().unwrap();
+        p.configure(&mut h.state_mut().cad.session, |p| {
+            let before = p.ledger.document().routes()[&rid].clone();
+            let mut after = before.clone();
+            after.ends[0] = to.map_or(ecad_model::RouteEnd::Free, ecad_model::RouteEnd::Point);
+            p.ledger.commit(ecad_model::Author::User, "by hand", vec![ecad_model::Op::ModifyRoute { id: rid, before, after }]).unwrap();
+        })
+        .unwrap();
+        h.run_steps(2);
+    };
+    cfg(&mut h, Some(tail));
+    assert_eq!(rows(&mut h), 1, "wires on the tip and the tail");
+    cfg(&mut h, None);
+    assert_eq!(rows(&mut h), 0, "lifted off again");
+}
+
+/// A wire's label is placed through the JSON form alone, naming the wire or its line (no representation id needed), and
+/// a call that names none or two of them is refused in words.
+#[test]
+fn a_wire_label_is_placed_by_the_wires_or_the_lines_id() {
+    let (_tmp, mut h, _) = demo("label-by-id");
+    let page2 = doc(&mut h).page_order()[1];
+    h.state_mut().show_page(page2).unwrap();
+    h.run_steps(3);
+    let run = |h: &mut H, id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p);
+    run(&mut h, "place", json!({"symbol": "coil", "at": [240, 130], "tag": "K21"})).unwrap();
+    run(&mut h, "place", json!({"symbol": "coil", "at": [240, 60], "tag": "K22"})).unwrap();
+    let w = run(&mut h, "wire", json!({"points": [[240, 125], [240, 65]]})).unwrap();
+    let (route, wire) = (w["route"].as_str().unwrap().to_string(), w["wire"].as_str().expect("the line carries a wire").to_string());
+    let y_of = |v: &serde_json::Value| v["at"][1].as_f64().unwrap();
+    let by_route = run(&mut h, "textplace", json!({"kind": "wire_label", "route": route, "at": [240, 90]})).unwrap();
+    assert!(by_route["stored"] == json!(true) && (y_of(&by_route) - 90.0).abs() < 3.0, "{by_route}");
+    let by_wire = run(&mut h, "textplace", json!({"kind": "wire_label", "wire": wire, "at": [240, 110]})).unwrap();
+    assert!((y_of(&by_wire) - 110.0).abs() < 3.0 && y_of(&by_wire) > y_of(&by_route), "the wire's label moved along: {by_wire}");
+    let reset = run(&mut h, "textplace", json!({"kind": "wire_label", "wire": wire, "reset": true})).unwrap();
+    assert_eq!(reset["stored"], json!(false), "{reset}");
+    for bad in [json!({"kind": "wire_label", "at": [240, 90]}), json!({"kind": "wire_label", "wire": wire, "route": route, "at": [240, 90]})] {
+        let e = run(&mut h, "textplace", bad).expect_err("one of representation, route and wire only").to_string();
+        assert!(e.contains("one of"), "{e}");
+    }
+}
+
+/// An arrow placed on the free end of a wire that runs on the way the arrow points lies along its wire: its other end's
+/// text and its group's caption go past the tail (the free end), never onto the wire.
+#[test]
+fn an_arrow_lying_along_its_wire_puts_its_texts_past_the_free_end() {
+    let (_tmp, mut h, _) = demo("arrow-along");
+    let page2 = doc(&mut h).page_order()[1];
+    h.state_mut().show_page(page2).unwrap();
+    h.run_steps(3);
+    let run = |h: &mut H, id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p).unwrap();
+    run(&mut h, "place", json!({"symbol": "coil", "at": [170, 100], "tag": "K09"}));
+    run(&mut h, "place", json!({"symbol": "coil", "at": [200, 100], "tag": "K10"}));
+    // Each wire first, with a free end at the top; the arrow is placed on that end, pointing down along the wire.
+    run(&mut h, "wire", json!({"points": [[170, 105], [170, 130]]}));
+    run(&mut h, "wire", json!({"points": [[200, 105], [200, 130]]}));
+    for x in [170, 200] {
+        run(&mut h, "place", json!({"symbol": "continuation", "at": [x, 130], "name": "K06", "caption": "230Vac"}));
+    }
+    h.run_steps(3);
+    let d = doc(&mut h);
+    let mut places = ecad_electrical::references::devices::places::Places::new(&d);
+    let parts = ecad_electrical::continuations::parts_on_page_measured(&d, &mut places, page2, &ecad_engine::styles::draw::LOOK);
+    let texts: Vec<f64> = parts
+        .iter()
+        .filter_map(|p| match &p.shape {
+            ecad_electrical::references::devices::table::Shape::Text { at, .. } if (at.x - 170.0).abs() < 40.0 && at.y > 100.0 => Some(at.y),
+            _ => None,
+        })
+        .collect();
+    assert!(texts.len() >= 3, "two references and a caption: {texts:?}");
+    assert!(texts.iter().all(|y| *y >= 130.0), "every text is past the arrows' tails (above the wires' free ends): {texts:?}");
+}
+
+/// An arrow's reference text is placed like a device's tag: `textplace` kind tag with an anchor puts it beside the
+/// arrow, `shown: false` hides it, `reset` gives the automatic place back.
+#[test]
+fn an_arrows_reference_text_is_placed_like_a_tag() {
+    let (_tmp, mut h, _) = demo("arrow-text");
+    let page2 = doc(&mut h).page_order()[1];
+    h.state_mut().show_page(page2).unwrap();
+    h.run_steps(3);
+    let run = |h: &mut H, id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p);
+    run(&mut h, "place", json!({"symbol": "coil", "at": [170, 100], "tag": "K09"})).unwrap();
+    run(&mut h, "wire", json!({"points": [[170, 105], [170, 130]]})).unwrap();
+    let placed = run(&mut h, "place", json!({"symbol": "continuation", "at": [170, 130], "name": "K06"})).unwrap();
+    // Its other end, on page 3, so there is a reference to show.
+    let page3 = doc(&mut h).page_order()[2];
+    h.state_mut().show_page(page3).unwrap();
+    run(&mut h, "place", json!({"symbol": "coil", "at": [170, 100], "tag": "K11"})).unwrap();
+    run(&mut h, "wire", json!({"points": [[170, 105], [170, 130]]})).unwrap();
+    run(&mut h, "place", json!({"symbol": "continuation", "at": [170, 130], "name": "K06"})).unwrap();
+    h.state_mut().show_page(page2).unwrap();
+    h.run_steps(3);
+    let rep = placed["representation"].as_str().unwrap().to_string();
+    let rid = ecad_model::RepresentationId(u128::from_str_radix(rep.rsplit('-').next().unwrap_or(&rep), 16).unwrap());
+    let text = |h: &mut H| {
+        let d = doc(h);
+        let mut places = ecad_electrical::references::devices::places::Places::new(&d);
+        ecad_electrical::continuations::parts_on_page_measured(&d, &mut places, page2, &ecad_engine::styles::draw::LOOK)
+            .into_iter()
+            .filter(|p| p.rep == rid)
+            .find_map(|p| match p.shape {
+                ecad_electrical::references::devices::table::Shape::Text { at, .. } => Some(at),
+                _ => None,
+            })
+    };
+    let auto = text(&mut h).expect("the automatic reference text");
+    assert!(auto.y >= 130.0, "automatic: past the tail, off the wire: {auto:?}");
+    run(&mut h, "textplace", json!({"representation": rep, "kind": "tag", "anchor": "e"})).unwrap();
+    let beside = text(&mut h).expect("placed");
+    assert!(beside.x > 170.0 && beside.y < auto.y, "an east anchor puts it beside the arrow: {beside:?}");
+    run(&mut h, "textplace", json!({"representation": rep, "kind": "tag", "shown": false})).unwrap();
+    assert!(text(&mut h).is_none(), "hidden");
+    run(&mut h, "textplace", json!({"representation": rep, "kind": "tag", "reset": true})).unwrap();
+    run(&mut h, "textplace", json!({"representation": rep, "kind": "tag", "shown": true})).unwrap();
+    let back = text(&mut h).expect("shown again");
+    assert!((back.y - auto.y).abs() < 1e-6, "reset gives the automatic place back: {back:?} vs {auto:?}");
+}
+
+/// Switching an arrow's symbol (`setprop` key `symbol`) keeps its aid, its points, its landing, its name and so its
+/// partner and its net.
+#[test]
+fn switching_an_arrows_symbol_keeps_its_partner_and_its_net() {
+    let (_tmp, mut h, _) = demo("arrow-switch");
+    let (page2, page3) = (doc(&mut h).page_order()[1], doc(&mut h).page_order()[2]);
+    h.state_mut().show_page(page3).unwrap();
+    h.run_steps(3);
+    wire_from_an_arrows_tip(&mut h, page3, "K11", "K06");
+    h.state_mut().show_page(page2).unwrap();
+    h.run_steps(3);
+    let route = wire_from_an_arrows_tip(&mut h, page2, "K09", "K06");
+    let d = doc(&mut h);
+    let tip = d.routes()[&route].ends[0].point().unwrap();
+    let aid = d.connection_points()[&tip].owner.aid().unwrap();
+    let points: Vec<_> = d.connection_points_of(aid).map(|(t, _)| t).collect();
+    let (rid, r) = d.representations_of(ecad_model::Subject::Aid(aid)).next().unwrap();
+    let item = r.items[0];
+    let def_of = |d: &ecad_model::Document| match &d.items()[&item].kind {
+        ecad_model::ItemKind::Symbol(i) => i.definition,
+        _ => panic!("a symbol"),
+    };
+    let before = def_of(&d);
+    h.state_mut().cad.run("setprop", json!({"aids": [aid.hex()], "key": "symbol", "value": "continuation_filled"})).unwrap();
+    let d = doc(&mut h);
+    assert_ne!(def_of(&d), before, "the arrow is drawn with the other symbol");
+    assert_eq!(d.connection_points_of(aid).map(|(t, _)| t).collect::<Vec<_>>(), points, "same points");
+    assert_eq!(d.routes()[&route].ends[0].point(), Some(tip), "still landed where it was");
+    assert_eq!(d.continuations_named("K06").len(), 2, "still paired by name");
+    assert!(ecad_model::connectivity::wire_order::wire_of_route(&d, route).is_some(), "the wire still runs through to the partner");
+    assert!(ecad_electrical::continuations::arrow(&d, rid).is_some());
+    // And back.
+    h.state_mut().cad.run("setprop", json!({"aids": [aid.hex()], "key": "symbol", "value": "continuation"})).unwrap();
+    assert_eq!(def_of(&doc(&mut h)), before);
+}
+
+/// The definition an arrow is drawn with.
+fn arrow_definition(h: &mut H, placed: &serde_json::Value) -> ecad_model::DefinitionId {
+    let d = doc(h);
+    let rep = placed["representation"].as_str().unwrap();
+    let rid = ecad_model::RepresentationId(u128::from_str_radix(rep.rsplit('-').next().unwrap_or(rep), 16).unwrap());
+    match &d.items()[&d.representations()[&rid].items[0]].kind {
+        ecad_model::ItemKind::Symbol(i) => i.definition,
+        _ => panic!("a symbol"),
+    }
+}
+
+/// `place {symbol: continuation}` draws the project's choice of arrow (`continuation.symbol`), `continuation_open` and
+/// `continuation_filled` name the built-in heads, and a project symbol made as a continuation is chosen by its key too.
+#[test]
+fn the_project_chooses_the_arrow_symbol_and_a_place_can_override_it() {
+    let (_tmp, mut h, _) = demo("arrow-symbols");
+    let page2 = doc(&mut h).page_order()[1];
+    h.state_mut().show_page(page2).unwrap();
+    h.run_steps(3);
+    let run = |h: &mut H, id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p);
+    let open = run(&mut h, "place", json!({"symbol": "continuation", "at": [100, 100], "name": "A1"})).unwrap();
+    let open_def = arrow_definition(&mut h, &open);
+    let filled = run(&mut h, "place", json!({"symbol": "continuation_filled", "at": [110, 100], "name": "A1"})).unwrap();
+    let filled_def = arrow_definition(&mut h, &filled);
+    assert_ne!(open_def, filled_def, "two heads, two symbols");
+    run(&mut h, "setdefault", json!({"key": "continuation.symbol", "value": "continuation_filled"})).unwrap();
+    let chosen = run(&mut h, "place", json!({"symbol": "continuation", "at": [120, 100], "name": "A1"})).unwrap();
+    assert_eq!(arrow_definition(&mut h, &chosen), filled_def, "the project's choice");
+    let forced = run(&mut h, "place", json!({"symbol": "continuation_open", "at": [130, 100], "name": "A1"})).unwrap();
+    assert_eq!(arrow_definition(&mut h, &forced), open_def, "a place can override the choice");
+    // A project symbol made as a continuation can be chosen too; one without the arrow's two points cannot.
+    run(
+        &mut h,
+        "symbolnew",
+        json!({
+            "name": "My arrow", "key": "myarrow",
+            "graphics": [{"kind": "line", "a": [0, 0], "b": [0, -5]}, {"kind": "polyline", "vertices": [[-2, -2], [0, -5], [2, -2]], "closed": false}],
+            "points": [{"key": "1", "label": "1", "at": [0, 0]}, {"key": "2", "label": "2", "at": [0, -5]}], "slots": [{"text": "tag", "at": [3, -2]}], "defaults": {"prefix": "X"},
+        }),
+    )
+    .unwrap();
+    let mine = run(&mut h, "place", json!({"symbol": "myarrow", "at": [140, 100], "name": "A1"})).unwrap();
+    let mine_def = arrow_definition(&mut h, &mine);
+    assert!(![open_def, filled_def].contains(&mine_def), "drawn with the project's own symbol");
+    run(&mut h, "symbolnew", json!({"name": "Not an arrow", "key": "notarrow", "graphics": [{"kind": "line", "a": [0, 0], "b": [0, -5]}], "points": [{"key": "1", "label": "1", "at": [0, 0]}], "slots": [{"text": "tag", "at": [3, -2]}], "defaults": {"prefix": "X"}}))
+        .unwrap();
+    // Placed, it is an ordinary device symbol, not an arrow.
+    let plain = run(&mut h, "place", json!({"symbol": "notarrow", "at": [150, 100]})).unwrap();
+    assert_eq!(plain["placed"], json!("project_symbol"));
+    let aid = open["aid"].as_str().unwrap();
+    run(&mut h, "setprop", json!({"aids": [aid], "key": "symbol", "value": "myarrow"})).unwrap();
+    assert_eq!(arrow_definition(&mut h, &open), mine_def, "switched to the project's symbol");
+    let e = run(&mut h, "setprop", json!({"aids": [aid], "key": "symbol", "value": "notarrow"})).expect_err("refused").to_string();
+    assert!(e.contains("no continuation symbol") || e.contains("two connection points"), "{e}");
+}
+
+/// A group caption with a line break (`\n`, typed or real) prints as separate lines, one under the other.
+#[test]
+fn a_caption_with_a_line_break_prints_as_separate_lines() {
+    use ecad_electrical::references::devices::table::Shape;
+    use ecad_engine::references::draw::devices::parts_on_page;
+    let (_tmp, mut h, _) = demo("caption-lines");
+    let page = doc(&mut h).page_order()[1];
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(3);
+    let run = |h: &mut H, p: serde_json::Value| h.state_mut().cad.run("place", p).unwrap();
+    // Typed as backslash-n, as on the command line, and as a real break.
+    run(&mut h, json!({"symbol": "continuation", "at": [100, 100], "name": "RF1", "caption": "To RF GEN\\n[PROFIBUS]"}));
+    run(&mut h, json!({"symbol": "continuation", "at": [105, 100], "name": "RF2", "caption": "To RF GEN\n[PROFIBUS]"}));
+    let d = doc(&mut h);
+    let lines: Vec<(String, f64)> = parts_on_page(&d, page)
+        .into_iter()
+        .filter(|p| p.index >= 4)
+        .filter_map(|p| match p.shape {
+            Shape::Text { value, at, .. } => Some((value, at.y)),
+            _ => None,
+        })
+        .collect();
+    let find = |t: &str| lines.iter().filter(|(v, _)| v == t).map(|(_, y)| *y).collect::<Vec<_>>();
+    // Different captions' runs: each caption string is its own run, so each prints its two lines.
+    assert!(!find("To RF GEN").is_empty() && !find("[PROFIBUS]").is_empty(), "two separate lines: {lines:?}");
+    assert!(find("To RF GEN")[0] > find("[PROFIBUS]")[0], "the second line is under the first (pointing down): {lines:?}");
+}
+
+/// A caption on two arrows on one line, one pointing each way (in and out of a box), prints once, turned to run along
+/// the line, beside it and between the arrows; arrows side by side keep their one flat caption under the run.
+#[test]
+fn a_caption_on_a_pair_of_arrows_on_one_line_prints_once_along_the_line() {
+    use ecad_electrical::references::devices::table::Shape;
+    use ecad_engine::references::draw::devices::parts_on_page;
+    let (_tmp, mut h, _) = demo("caption-pair");
+    let page = doc(&mut h).page_order()[1];
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(3);
+    let run = |h: &mut H, p: serde_json::Value| h.state_mut().cad.run("place", p).unwrap();
+    let a = run(&mut h, json!({"symbol": "continuation", "at": [100, 150], "name": "ISO", "caption": "Isolation Valve"}));
+    let b = run(&mut h, json!({"symbol": "continuation", "at": [100, 110], "rotation": 180, "name": "ISO", "caption": "Isolation Valve"}));
+    let _ = (a, b);
+    let d = doc(&mut h);
+    let texts: Vec<(String, f64, f64, f64)> = parts_on_page(&d, page)
+        .into_iter()
+        .filter(|p| p.index >= 4)
+        .filter_map(|p| match p.shape {
+            Shape::Text { value, at, rotation, .. } => Some((value, at.x, at.y, rotation)),
+            _ => None,
+        })
+        .collect();
+    let caps: Vec<_> = texts.iter().filter(|t| t.0.contains("Isolation")).collect();
+    assert_eq!(caps.len(), 1, "one caption for the pair: {texts:?}");
+    let c = caps[0];
+    assert!(c.3 != 0.0, "turned to follow the arrows: {c:?}");
+    assert!(c.1 > 100.0, "beside the line, not on it: {c:?}");
+    assert!(c.2 > 110.0 && c.2 < 150.0, "between the two arrows: {c:?}");
+}
+
+/// An arrow's tip is where its symbol's pin `2` is, not a fixed distance: a longer project arrow ends further on.
+#[test]
+fn an_arrows_tip_is_where_its_symbols_second_pin_is() {
+    let (_tmp, mut h, _) = demo("arrow-tip-pin");
+    let page = doc(&mut h).page_order()[1];
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(3);
+    let run = |h: &mut H, id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p).unwrap();
+    run(
+        &mut h,
+        "symbolnew",
+        json!({
+            "name": "Long arrow", "key": "longarrow",
+            "graphics": [{"kind": "line", "a": [0, 0], "b": [0, -10]}],
+            "points": [{"key": "1", "label": "1", "at": [0, 0]}, {"key": "2", "label": "2", "at": [0, -10]}],
+            "slots": [{"text": "tag", "at": [3, -2]}], "defaults": {"prefix": "X"},
+        }),
+    );
+    let short = run(&mut h, "place", json!({"symbol": "continuation", "at": [100, 100], "name": "T1"}));
+    let long = run(&mut h, "place", json!({"symbol": "longarrow", "at": [120, 100], "name": "T1"}));
+    let tip_y = |h: &mut H, placed: &serde_json::Value| {
+        let d = doc(h);
+        let rid = ecad_model::RepresentationId(u128::from_str_radix(placed["representation"].as_str().unwrap(), 16).unwrap());
+        ecad_electrical::continuations::arrow(&d, rid).unwrap().tip.y
+    };
+    let (s, l) = (tip_y(&mut h, &short), tip_y(&mut h, &long));
+    assert!(l < s - 1.0 || l > s + 1.0, "the longer symbol's tip is further from its tail: {s} vs {l}");
+    assert!(((s - 100.0).abs() - (l - 100.0).abs()).abs() > 2.0, "{s} {l}");
+}
+
+/// Two arrows one stem apart stand tip to tail (the first one's tip is the second one's tail). A line to the second
+/// arrow's tail lands on that arrow's tail every time, never on the first arrow's tip, whatever order the document's
+/// ids happen to have.
+#[test]
+fn a_line_to_an_arrow_standing_tip_to_tail_with_another_always_lands_on_its_own_tail() {
+    let (_tmp, mut h, _) = demo("arrows-in-a-row");
+    let run = |h: &mut H, id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p);
+    for round in 0..60 {
+        run(&mut h, "newpage", json!({"title": format!("Arrows {round}")})).unwrap();
+        let page = *doc(&mut h).page_order().last().unwrap();
+        h.state_mut().show_page(page).unwrap();
+        h.run_steps(1);
+        let first = run(&mut h, "place", json!({"symbol": "continuation", "at": [120, 230], "name": "A"})).unwrap();
+        let second = run(&mut h, "place", json!({"symbol": "continuation", "at": [120, 225], "name": "B"})).unwrap();
+        run(&mut h, "wire", json!({"points": [[95, 230], [120, 230]]})).unwrap();
+        let wire = run(&mut h, "wire", json!({"points": [[95, 225], [120, 225]]})).unwrap_or_else(|e| panic!("round {round}: {e}"));
+        let landed = wire["attached"].as_array().unwrap().iter().find(|a| a["end"] == "B").map(|a| a["connection_point"].clone());
+        assert_eq!(
+            landed,
+            Some(second["connection_point"].clone()),
+            "round {round}: the line lands on the second arrow's tail, not on {:?}",
+            first["connection_point"]
+        );
+    }
 }

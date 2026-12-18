@@ -37,7 +37,7 @@ pub(crate) const TERMINAL_RADIUS: f64 = 1.0;
 
 /// The fit of a kind not drawn anew.
 fn fit(s: &Starter) -> Fit {
-    if matches!(s.family, Family::Connectors | Family::Plc) || crate::plc::channels::cell_type(s).is_some() {
+    if matches!(s.family, ecad_model::SymbolFamily::Connectors | ecad_model::SymbolFamily::Plc) || crate::plc::channels::cell_type(s).is_some() {
         return AS_DRAWN;
     }
     let k = s.key;
@@ -79,7 +79,12 @@ pub(super) fn printed(s: &Starter) -> (Vec<Primitive>, Vec<ConnectionPointDef>) 
         .into_iter()
         .map(|p| match p {
             Primitive::Line { a, b } => Primitive::Line { a: m(a), b: m(b) },
-            Primitive::Polyline { vertices, closed } => Primitive::Polyline { vertices: vertices.into_iter().map(m).collect(), closed },
+            Primitive::Polyline { vertices, closed, bulges } => Primitive::Polyline {
+                vertices: vertices.into_iter().map(m).collect(),
+                closed,
+                // A fit that flips one axis is a mirror: the arcs turn the other way.
+                bulges: if f.sx * f.sy < 0.0 { bulges.mirrored() } else { bulges },
+            },
             Primitive::Circle { center, radius } => Primitive::Circle { center: m(center), radius: radius * k },
             Primitive::Arc { center, radius, start, end } => Primitive::Arc { center: m(center), radius: radius * k, start, end },
             Primitive::Text { at, height, rotation, value, halign, valign } => {
@@ -192,9 +197,12 @@ fn drawn_anew(key: StarterKey, c: &[ConnectionPointDef]) -> Option<(Vec<Primitiv
             vec![circle(0.0, 0.0, TERMINAL_RADIUS), line((1.8, -0.9), (1.8, 0.9)), line((2.4, -0.6), (2.4, 0.6)), line((3.0, -0.3), (3.0, 0.3))],
             edges(c),
         )
+    } else if key == K::ContinuationFilled {
+        // The same arrow with a solid head.
+        (super::graphics::filled_arrow(5.0, 1.25, 2.5), c.to_vec())
     } else if key == K::Continuation {
-        // An arrow 2.5 mm wide on a 3 mm stem, pointing away from its wire.
-        (vec![line((0.0, 0.0), (0.0, -3.0)), poly(&[(-1.25, -0.5), (0.0, -3.0), (1.25, -0.5)], false)], c.to_vec())
+        // An arrow 2.5 mm wide on a 5 mm stem (its tip is on the grid: the second place to land the point).
+        (vec![line((0.0, 0.0), (0.0, -5.0)), poly(&[(-1.25, -2.5), (0.0, -5.0), (1.25, -2.5)], false)], c.to_vec())
     } else {
         return None;
     };

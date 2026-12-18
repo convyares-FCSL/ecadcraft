@@ -333,11 +333,9 @@ pub(crate) fn clean_builds(args: &[String], ecad: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    fn temp(name: &str) -> PathBuf {
-        let p = std::env::temp_dir().join(format!("ecad-xtask-clean-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&p);
-        std::fs::create_dir_all(&p).unwrap();
-        p
+    /// A folder of its own for one test, removed when it is dropped.
+    fn temp(name: &str) -> tempfile::TempDir {
+        tempfile::Builder::new().prefix(&format!("ecad-xtask-clean-{name}-")).tempdir().unwrap()
     }
 
     fn file(p: &Path, bytes: usize) {
@@ -347,7 +345,8 @@ mod tests {
 
     #[test]
     fn it_finds_the_checkouts_and_deletes_their_build_folders() {
-        let root = temp("root");
+        let tmp = temp("root");
+        let root = tmp.path().to_path_buf();
         file(&root.join("a/ecad/target/debug/x.rlib"), 1000);
         file(&root.join("a/target/release/y"), 500);
         file(&root.join("_tmp/t-1/ecad/target/debug/z"), 200);
@@ -365,13 +364,13 @@ mod tests {
         }
         assert!(!t.exists() && !root.join("a/target").exists() && !root.join("_tmp/t-1/ecad/target").exists());
         assert!(root.join("b/src/keep.rs").is_file(), "only build folders go");
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[cfg(windows)]
     #[test]
     fn a_build_folder_whose_cargo_lock_is_held_is_skipped() {
-        let root = temp("busy");
+        let tmp = temp("busy");
+        let root = tmp.path().to_path_buf();
         let t = root.join("c/ecad/target");
         file(&t.join("debug/.cargo-lock"), 0);
         file(&t.join("debug/big"), 4000);
@@ -380,7 +379,6 @@ mod tests {
         assert!(t.join("debug/big").is_file());
         drop(held);
         assert_eq!(clean_target(&t, false), Outcome::Deleted(4000));
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// A build folder with any file held open deep inside is left as it was.
@@ -388,7 +386,8 @@ mod tests {
     #[test]
     fn a_build_folder_with_a_file_held_deep_inside_is_left_untouched() {
         use std::os::windows::fs::OpenOptionsExt;
-        let root = temp("held-deep");
+        let tmp = temp("held-deep");
+        let root = tmp.path().to_path_buf();
         let t = root.join("c/ecad/target");
         let deep = t.join("debug/deps/incremental/x/held.bin");
         file(&deep, 100);
@@ -401,7 +400,6 @@ mod tests {
         drop(held);
         assert_eq!(clean_target(&t, false), Outcome::Deleted(400));
         assert!(!t.exists() && leftovers(&root.join("c/ecad")).is_empty());
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     fn sh(dir: &Path, args: &[&str]) {
@@ -429,7 +427,8 @@ mod tests {
     /// Merged worktrees are removed only when nothing would be lost.
     #[test]
     fn merged_worktrees_are_kept_when_something_would_be_lost() {
-        let base = temp("worktrees");
+        let tmp = temp("worktrees");
+        let base = tmp.path().to_path_buf();
         let repo = base.join("repo");
         let wt = base.join("features");
         std::fs::create_dir_all(&repo).unwrap();
@@ -473,7 +472,6 @@ mod tests {
         let clean_w = merged.iter().find(|w| w.branch.as_deref() == Some("feature/clean")).unwrap();
         assert!(keep_reason(clean_w, &no_gh).is_some_and(|w| w.contains("gh is not available")));
         let _ = Command::new("git").args(["worktree", "prune"]).current_dir(&repo).output();
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

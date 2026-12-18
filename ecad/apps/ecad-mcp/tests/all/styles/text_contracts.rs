@@ -225,7 +225,7 @@ fn textplace_records_one_representation_change_by_the_agent_and_is_refused_with_
     let r = one_by_agent(&mut c, "textplace", json!({"representation": rep, "kind": "tag", "anchor": "ne"}));
     assert_eq!((r["changed"].as_bool(), r["anchor"].as_str(), r["stored"].as_bool()), (Some(true), Some("ne"), Some(true)), "{r}");
     assert_eq!(c.log().last().unwrap().label, "Place tag -K01");
-    assert_eq!(last_texts(&mut c).tag, Some(TextPlace { place: Some(Place::Anchor(Compass8::Ne)), shown: true }));
+    assert_eq!(last_texts(&mut c).tag, Some(TextPlace { place: Some(Place::Anchor(Compass8::Ne)), shown: true, ..TextPlace::default() }));
 
     // A page point is kept in the symbol's own frame, with its justification.
     one_by_agent(&mut c, "textplace", json!({"representation": rep, "at": [130, 170], "justify": "lb"}));
@@ -236,7 +236,7 @@ fn textplace_records_one_representation_change_by_the_agent_and_is_refused_with_
     let point: ecad_model::ConnectionPointId = serde_json::from_value(v["connection_points"][0]["connection_point"].clone()).unwrap();
     let key = c.doc().connection_points()[&point].key.clone().unwrap();
     one_by_agent(&mut c, "textplace", json!({"representation": rep, "kind": "point_label", "connection_point": point, "shown": false}));
-    assert_eq!(last_texts(&mut c).label(&key).copied(), Some(TextPlace { place: None, shown: false }));
+    assert_eq!(last_texts(&mut c).label(&key).copied(), Some(TextPlace { place: None, shown: false, ..TextPlace::default() }));
     assert!(matches!(key, PointKey::Def(_)), "{key:?}");
     let listed = c.exec("pagetexts", json!({}));
     let row = listed["texts"].as_array().unwrap().iter().find(|t| t["connection_point"] == json!(point)).cloned().unwrap();
@@ -254,7 +254,7 @@ fn textplace_records_one_representation_change_by_the_agent_and_is_refused_with_
     for (p, says) in [
         (json!({"representation": rep, "anchor": "n", "at": [1, 2]}), "Give an anchor or a point (at), not both."),
         (json!({"representation": rep, "justify": "lt"}), "justify goes with at."),
-        (json!({"representation": rep}), "Give an anchor, a point (at), shown or reset."),
+        (json!({"representation": rep}), "Give an anchor, a point (at), a rotation, shown or reset."),
         (json!({"representation": rep, "kind": "point_label", "anchor": "e"}), "point_label needs the connection point."),
         (json!({"representation": rep, "anchor": "up"}), "`anchor` must be one of \"n\", \"ne\""),
     ] {

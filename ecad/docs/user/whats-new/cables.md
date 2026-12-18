@@ -1,0 +1,5 @@
+## Cables
+
+- A slash with a drawn cable's tag shows that cable again on any page, and more than once on one page; wires in no cable that it crosses become new cores of the cable.
+- A core can be ticked as the cable's drain; a drain core on a cable with no screen is a check row.
+- A slash shows the cable's screen as dashed ovals, its drain as a grey line, its twisted pairs crossing, and its length.

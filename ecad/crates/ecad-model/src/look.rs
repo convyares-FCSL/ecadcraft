@@ -14,7 +14,7 @@ use crate::objects::styles::frame::BlockAt;
 use crate::objects::styles::text::Weight;
 use crate::objects::title_block::TitleBlockLayout;
 use crate::registry::Scope;
-use crate::{DeviceId, Document, PageId, RepresentationId, StyleRef, WireId, Word};
+use crate::{CableId, DeviceId, Document, PageId, RepresentationId, StyleRef, WireId, Word};
 
 /// The registry key of the wire label cap height (stored in the project settings).
 pub const WIRE_LABEL_HEIGHT_KEY: &str = "text.wire_label.height";
@@ -74,14 +74,18 @@ pub enum TextKind {
     ChannelText,
     /// A PLC channel's address inside its cell (`I0.3`).
     Address,
+    /// A PLC channel's number low on its cell's left (`0`…`15`), apart from the cell's pin numbers.
+    ChannelNumber,
     /// A terminal block's label (`1`, `1.PE`), smaller than a device's connection point labels.
     TerminalText,
+    /// A cable's length drawn beside its text cable (`LEN = 5m`).
+    CableLength,
 }
 }
 
 impl TextKind {
     /// Every kind, in the order of the style table.
-    pub const ALL: [TextKind; 24] = [
+    pub const ALL: [TextKind; 26] = [
         TextKind::Tag,
         TextKind::PointLabel,
         TextKind::Description,
@@ -105,7 +109,9 @@ impl TextKind {
         TextKind::Cover,
         TextKind::ChannelText,
         TextKind::Address,
+        TextKind::ChannelNumber,
         TextKind::TerminalText,
+        TextKind::CableLength,
     ];
 
     /// The built-in text style of this kind: its key word.
@@ -136,7 +142,10 @@ impl TextKind {
             TextKind::ContinuationCaption => "continuation captions",
             TextKind::LocationLabel => "location labels",
             TextKind::WireLabel => "wire labels",
+            TextKind::ChannelNumber => "channel numbers",
             TextKind::TerminalText => "terminal text",
+            TextKind::CableLength => "cable lengths",
+            TextKind::TableHeader => "table headers",
             k => k.word(),
         }
     }
@@ -253,6 +262,7 @@ pub struct TextTarget {
     pub component: Option<DeviceId>,
     pub representation: Option<RepresentationId>,
     pub conductor: Option<WireId>,
+    pub cable: Option<CableId>,
     /// The symbol's run rule (only for a tag).
     pub run: RunRule,
 }
@@ -266,7 +276,7 @@ impl TextTarget {
     /// A symbol: `rep`, its device and its page (looked up in `doc`), with its run rule.
     pub fn symbol(doc: &Document, rep: RepresentationId, run: RunRule) -> Self {
         let s = Scope::symbol(doc, rep);
-        TextTarget { page: s.page, component: s.component, representation: Some(rep), conductor: None, run }
+        TextTarget { page: s.page, component: s.component, representation: Some(rep), conductor: None, cable: None, run }
     }
 
     /// A conductor drawn on `page` (for wire labels).
@@ -274,9 +284,14 @@ impl TextTarget {
         TextTarget { page, conductor: Some(conductor), ..TextTarget::default() }
     }
 
+    /// A cable (for the length beside a text cable).
+    pub fn cable(cable: CableId) -> Self {
+        TextTarget { cable: Some(cable), ..TextTarget::default() }
+    }
+
     /// The levels a value for this target is read at.
     pub fn scope(self) -> Scope {
-        Scope { page: self.page, component: self.component, rep: self.representation, conductor: self.conductor }
+        Scope { page: self.page, component: self.component, rep: self.representation, conductor: self.conductor, cable: self.cable }
     }
 }
 

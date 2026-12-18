@@ -21,11 +21,14 @@ Build once, from `ecad/`: `cargo build --release -p ecad-mcp` (add `-p ecad-desk
 program is `target/release/ecad-mcp` (`ecad-mcp.exe` on Windows).
 
 ```
-ecad-mcp [--write] [--agent <name>] [--connect <port>] [--launch] [--create] [<project.ecad>]
+ecad-mcp --automation-read-root <dir> --automation-write-root <dir> [--write] [--agent <name>] [--connect <port>]
+         [--launch] [--create] [<project.ecad>]
 ```
 
 | Option | Does |
 | --- | --- |
+| `--automation-read-root <dir>` | required: the folder the agent's files may be read from |
+| `--automation-write-root <dir>` | required: the folder the agent's files may be written to. With `--write` or `--create` the project must lie in it; read-only, in either root. The server refuses to start without both roots, or with a project outside them |
 | `<project.ecad>` | the project to open headless; without one, a new project in memory that cannot be saved |
 | `--write` | let the agent change the project through ECAD commands and save it; without it the server is read-only |
 | `--create` | create `<project.ecad>` (it must not exist yet, and its folder must) and save it before serving |
@@ -37,17 +40,22 @@ ecad-mcp [--write] [--agent <name>] [--connect <port>] [--launch] [--create] [<p
 Register it with Claude Code, headless on one file:
 
 ```sh
-claude mcp add ecad -- <path to ecad-mcp> --write <project.ecad>
+claude mcp add ecad -- <path to ecad-mcp> --automation-read-root <folder> --automation-write-root <folder> --write <folder>/<project.ecad>
 ```
 
 or live, for every folder, with agent access turned on in the window (default port 47823):
 
 ```sh
-claude mcp add --scope user ecad -- <path to ecad-mcp> --connect 47823 --write
+claude mcp add --scope user ecad -- <path to ecad-mcp> --automation-read-root <folder> --automation-write-root <folder> --connect 47823 --write
 ```
 
 The same can go in a project's `.mcp.json`:
-`{"mcpServers": {"ecad": {"command": "<path to ecad-mcp>", "args": ["--write", "<project.ecad>"]}}}`.
+`{"mcpServers": {"ecad": {"command": "<path to ecad-mcp>", "args": ["--automation-read-root", "<folder>", "--automation-write-root", "<folder>", "--write", "<folder>/<project.ecad>"]}}}`.
+
+**What the agent is told.** The server's instructions (sent on `initialize`) give a workflow: plan the devices
+and their tags first (a terminal strip is one device: every terminal of `-X1` has the tag `-X1`), place and wire
+them, then run `checks` and fix every error and warning. A command that leaves new Checks errors or warnings lists
+them in its reply as `new_checks`, one line each (`Warning: -X1 has one terminal; …`), at most 20.
 
 A headless server holds the project file's writer lock, so the app opens that file read-only meanwhile. A live
 server opens its headless project only at the first headless call, and closes the file after every request until
@@ -136,7 +144,7 @@ serves headless and live, so the same project state gives the same reply text in
   (`ecad_engine::agent::upstream`), each marked read or write. Every other command is refused in every mode
   (`Refused: <COMMAND> is not available to agents. …`). The CADCraft commands offered:
   - read: `entities`, `texts`, `shapes`, `usage`, `loops`, `drawing.inspect`, `getvar`, `document.switch`;
-  - write: `line`, `pline`, `circle`, `arc`, `rectang`, `text`, `mtext`, `textedit`, `move`, `copy`, `rotate`,
+  - write: `line`, `pline`, `circle`, `arc`, `rectang`, `text`, `mtext`, `textedit`, `revcloud`, `move`, `copy`, `rotate`,
     `mirror`, `scale`, `stretch`, `erase`, `oops`, `explode`, `join`, `trim`, `extend`, `-array`, `u`, `undo`,
     `redo`, `mredo`.
   A test fails when an upstream sync adds a command nobody has classified (offered, never, or not offered).

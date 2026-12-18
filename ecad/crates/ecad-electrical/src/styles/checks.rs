@@ -21,7 +21,7 @@ use ecad_model::registry::data::Registry;
 use ecad_model::registry::styles::Catalogue;
 use ecad_model::{Document, ObjectRef, Properties};
 
-use crate::checks::{Check, Fix, Kind, Object};
+use crate::checks::{Check, Fill, Fix, Kind, Object, Sentence};
 
 /// Whether `effect` can change the style rows: its own rows ([`touches_own`]) or the page type and
 /// folder rows they include ([`crate::pages::page_types::touches_checks`]).
@@ -33,6 +33,7 @@ pub(crate) fn touches(effect: &Effect<'_>) -> bool {
 fn touches_own(effect: &Effect<'_>) -> bool {
     match effect {
         Effect::Style { .. } | Effect::Standard { .. } => true,
+        Effect::FieldRule { .. } => false,
         // A potential's name is shown in the category-potential-twice row.
         Effect::Settings { before, after } => before.wiring.potentials != after.wiring.potentials,
         Effect::Prop { key, .. } => is_choice_key(key.raw),
@@ -94,15 +95,18 @@ fn dangling(doc: &Document, cat: &Catalogue, value: &str) -> bool {
 }
 
 /// `Not found: drawn as Tag` words for a dangling choice of `key` of `cat`.
-fn words(doc: &Document, registry: &Registry, cat: &Catalogue, key: &str, value: &str, whose: &str) -> String {
+fn words(doc: &Document, registry: &Registry, cat: &Catalogue, key: &str, value: &str, whose: Fill) -> Sentence {
     let next = registry.find(key).map(|e| {
         let id = ecad_model::registry::styles::chosen(doc, e, ecad_model::registry::Scope::project());
         ecad_model::registry::styles::name(doc, cat, &id)
     });
     match next {
-        Some(n) => format!("{whose}: {} {value:?} not found; drawn as {n}", cat.one),
-        None => format!("{whose}: {} {value:?} not found", cat.one),
+        Some(n) => Sentence::new("{whose}: {kind} {value} not found; drawn as {used}").with("used", n),
+        None => Sentence::new("{whose}: {kind} {value} not found"),
     }
+    .with("whose", whose)
+    .with("kind", Fill::Word(cat.one))
+    .with("value", format!("{value:?}"))
 }
 
 /// The style rows as a [`crate::checks::CheckSource`]: kept on pages with checks off.
@@ -135,7 +139,7 @@ pub(crate) fn rows(doc: &Document, registry: &Registry) -> Vec<Check> {
             page: None,
             at: None,
             object: Object::None,
-            which: format!("Built-in defaults damaged ({first}): safe values used"),
+            said: Sentence::new("Built-in defaults damaged ({first}): safe values used").with("first", first.to_string()),
             fix: None,
         });
     }
@@ -148,7 +152,9 @@ pub(crate) fn rows(doc: &Document, registry: &Registry) -> Vec<Check> {
             page: None,
             at: None,
             object: Object::None,
-            which: format!("Two wire categories are the default for {shown} ({}); the first is used", names.join(", ")),
+            said: Sentence::new("Two wire categories are the default for {potential} ({names}); the first is used")
+                .with("potential", shown)
+                .with("names", names.join(", ")),
             fix: Some(Fix::OpenStandards(ecad_model::StyleCatalogue::Wire)),
         });
     }
@@ -162,7 +168,7 @@ pub(crate) fn rows(doc: &Document, registry: &Registry) -> Vec<Check> {
                 page: None,
                 at: None,
                 object: Object::None,
-                which: format!("Wire length not set for {} (set an allowance in Standards)", row.name),
+                said: Sentence::new("Wire length not set for {category} (set an allowance in Standards)").with("category", row.name.to_string()),
                 fix: Some(Fix::OpenStandards(ecad_model::StyleCatalogue::Wire)),
             });
         }
@@ -174,7 +180,7 @@ pub(crate) fn rows(doc: &Document, registry: &Registry) -> Vec<Check> {
                 && dangling(doc, &crate::styles::wire::CATALOGUE, value)
             {
                 let page = ecad_model::naming::numbering::rep_anchor_in(&mut places, ecad_model::Subject::Wire(c)).map(|(p, _)| p);
-                out.push(Check { kind: Kind::CategoryUnknown, page, at: None, object: Object::Wire(c), which: String::new(), fix: None });
+                out.push(Check { kind: Kind::CategoryUnknown, page, at: None, object: Object::Wire(c), said: Sentence::none(), fix: None });
             }
             continue;
         }
@@ -189,17 +195,19 @@ pub(crate) fn rows(doc: &Document, registry: &Registry) -> Vec<Check> {
         let (object, page, whose) = match o {
             ObjectRef::Device(c) => {
                 let page = crate::symbols::reps::goto_place_in(&mut places, c).map(|(p, _)| p);
-                (Object::Device(c), page, crate::devices::tags::tag_words(doc, c))
+                (Object::Device(c), page, Fill::Text(crate::devices::tags::tag_words(doc, c)))
             }
             ObjectRef::Wire(c) => {
                 let page = ecad_model::naming::numbering::rep_anchor_in(&mut places, ecad_model::Subject::Wire(c)).map(|(p, _)| p);
-                (Object::Wire(c), page, "Wire".to_string())
+                (Object::Wire(c), page, Fill::Word("Wire"))
             }
-            ObjectRef::Page(p) => (Object::None, Some(p), format!("Page {}", ecad_model::document::book::page_number(doc, p))),
-            ObjectRef::Cable(k) => (Object::Cable(k), None, crate::cables::cable_title(doc, k)),
+            ObjectRef::Page(p) => {
+                (Object::None, Some(p), Fill::from(Sentence::new("Page {page}").with("page", ecad_model::document::book::page_number(doc, p))))
+            }
+            ObjectRef::Cable(k) => (Object::Cable(k), None, Fill::Text(crate::cables::cable_title(doc, k))),
             _ => continue,
         };
-        out.push(Check { kind: Kind::StyleUnknown, page, at: None, object, which: words(doc, registry, cat, key, value, &whose), fix: None });
+        out.push(Check { kind: Kind::StyleUnknown, page, at: None, object, said: words(doc, registry, cat, key, value, whose), fix: None });
     }
     // A location box's own style naming no location style (boxes are few: one pass).
     let location = registry.catalogue(ecad_model::StyleCatalogue::Location);
@@ -207,11 +215,11 @@ pub(crate) fn rows(doc: &Document, registry: &Registry) -> Vec<Check> {
         let Some(value) = x.as_box().and_then(|b| b.style.as_ref()).map(StyleRef::text) else { continue };
         let Some(location) = location.filter(|c| dangling(doc, c, &value)) else { continue };
         let page = doc.representations_of(ecad_model::Subject::Aid(*a)).next().map(|(_, r)| r.page);
-        let which = words(doc, registry, location, "location.style", &value, "A location box");
-        out.push(Check { kind: Kind::StyleUnknown, page, at: None, object: Object::Aid(*a), which, fix: None });
+        let said = words(doc, registry, location, "location.style", &value, Fill::Word("A location box"));
+        out.push(Check { kind: Kind::StyleUnknown, page, at: None, object: Object::Aid(*a), said, fix: None });
     }
     // Dangling choices of the project and the standard.
-    let level = |props: &Properties, whose: &str, out: &mut Vec<Check>| {
+    let level = |props: &Properties, whose: &'static str, out: &mut Vec<Check>| {
         for (key, value) in props.iter().filter(|(k, _)| is_choice_key(k)) {
             let Some(cat) = catalogue_of(registry, key) else { continue };
             if dangling(doc, cat, value) {
@@ -220,7 +228,7 @@ pub(crate) fn rows(doc: &Document, registry: &Registry) -> Vec<Check> {
                     page: None,
                     at: None,
                     object: Object::None,
-                    which: words(doc, registry, cat, key, value, whose),
+                    said: words(doc, registry, cat, key, value, Fill::Word(whose)),
                     fix: Some(Fix::OpenStandards(cat.catalogue)),
                 });
             }
@@ -259,11 +267,15 @@ pub(crate) fn rows(doc: &Document, registry: &Registry) -> Vec<Check> {
             page: None,
             at: None,
             object: Object::None,
-            which: format!(
-                "{past} style record{} past the limits ignored ({}): at most {MAX_STYLES_PER_CATALOGUE} styles per catalogue, {MAX_FIELDS_PER_STYLE} fields, 64-character names, {MAX_FIELD_CHARS}-character values",
-                if past == 1 { "" } else { "s" },
-                cats.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
-            ),
+            said: if past == 1 {
+                Sentence::new("1 style record past the limits ignored ({catalogues}): at most {styles} styles per catalogue, {fields} fields, 64-character names, {chars}-character values")
+            } else {
+                Sentence::new("{n} style records past the limits ignored ({catalogues}): at most {styles} styles per catalogue, {fields} fields, 64-character names, {chars}-character values").with("n", past)
+            }
+            .with("catalogues", cats.iter().map(ToString::to_string).collect::<Vec<_>>().join(", "))
+            .with("styles", MAX_STYLES_PER_CATALOGUE)
+            .with("fields", MAX_FIELDS_PER_STYLE)
+            .with("chars", MAX_FIELD_CHARS),
             fix: Some(Fix::OpenStandards(first)),
         });
     }

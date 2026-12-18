@@ -17,19 +17,25 @@ use ecad_model::registry::Level;
 pub(crate) const SIZE: &str = "size";
 /// The `setprop` key of a wire's colours.
 pub(crate) const COLOURS: &str = "colours";
+/// The `setprop` key of a wire's run length, in metres.
+pub(crate) const LENGTH: &str = "length";
 
 /// The refusal of a key a wire does not have.
 pub(crate) fn no_such_key(key: &str) -> CmdError {
     let shown = crate::cables::clip(key);
     CmdError::refused(format!(
-        "A wire has no property {shown:?}: its values are size, colours and the rating inputs (`rating`); its number and potential belong to its net (`wirenumber`, `potential`)."
+        "A wire has no property {shown:?}: its values are size, colours, length and the rating inputs (`rating`); its number and potential belong to its net (`wirenumber`, `potential`)."
     ))
 }
 
 /// These rows, asked before [`crate::properties::commands::PROP_RULES`].
 pub(crate) static RULES: &[PropRule] = &[
     PropRule { what: "wire number and potential", claims: |_, o, k| is_wire(o) && is_net_key(k), build: Build::Value(net_key) },
-    PropRule { what: "wire size and colours", claims: |_, o, k| is_wire(o) && (k == SIZE || k == COLOURS), build: Build::Record(wire_value) },
+    PropRule {
+        what: "wire size and colours",
+        claims: |_, o, k| is_wire(o) && (k == SIZE || k == COLOURS || k == LENGTH),
+        build: Build::Record(wire_value),
+    },
     PropRule { what: "wire rating inputs", claims: |_, o, k| is_wire(o) && rating_key(k).is_some(), build: Build::Record(wire_rating) },
     PropRule {
         what: "wire type",
@@ -45,17 +51,31 @@ pub(crate) static RULES: &[PropRule] = &[
 ];
 
 /// A cable's value by `setprop`: one `ModifyCable`. `cores` stores the cores it
-/// offers, `unused.<label>` a core's purpose, `shield` and `cable_type` the typed fields; any other
+/// offers, `unused.<label>` and `drain.<label>` a core's purpose, `shield` and `cable_type` the typed fields; any other
 /// key is stored as typed.
 ///
 /// # Errors
 /// A cable that is not there; a bad offer; a shield that is not a word of [`ecad_model::objects::styles::cable::Shield`];
-/// an `unused.` key naming no core.
+/// an `unused.` or `drain.` key naming no core.
 pub(crate) fn cable_value(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
     let ObjectRef::Cable(k) = o else { return Err(CmdError::NotFound(ecad_model::Noun::Object)) };
     let cab = doc.cables().get(&k).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
-    if key.starts_with(crate::styles::cable::UNUSED_PREFIX) {
-        return Ok(crate::styles::cable::unused_ops(doc, k, key, value)?.into_iter().next());
+    if crate::styles::cable::is_purpose_key(key) {
+        return Ok(crate::styles::cable::purpose_ops(doc, k, key, value)?.into_iter().next());
+    }
+    // Its part's fields and its run length: cableedit's rules (a half of the part pairs with the other half it has).
+    {
+        use crate::cables::CableField as F;
+        let field = [F::Maker, F::PartNumber, F::Supplier, F::ArticleNumber, F::Length].into_iter().find(|f| f.key() == key);
+        if let Some(f) = field {
+            let text = value.map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
+            let mut set = crate::cables::commands::cables::CableInput::default();
+            *set.slot(f) = Some(text);
+            let mut ids = ecad_model::IdAllocator::seeded(0);
+            let mut high = crate::devices::tags::TagHigh::default();
+            let (ops, _, _) = crate::cables::commands::cables::edit_ops(doc, &mut ids, &mut high, k, &set, false)?;
+            return Ok(ops.into_iter().find(|o| matches!(o, Op::ModifyCable { .. })));
+        }
     }
     let value = value.map(str::trim).filter(|v| !v.is_empty());
     let mut after = cab.clone();
@@ -88,11 +108,23 @@ pub(crate) fn cable_value(doc: &Document, o: ObjectRef, key: &str, value: Option
         };
         return Ok(Op::modify_cable(k, cab, after));
     }
+    // A planned end's location or function is an entry of the project's list, set by its code with `cableedit`.
+    if [crate::cables::Side::From, crate::cables::Side::To]
+        .into_iter()
+        .any(|s| key == crate::cables::CableField::EndLocation(s).key() || key == crate::cables::CableField::EndFunction(s).key())
+    {
+        return Err(CmdError::refused(
+            "A cable end's location and function are set by their code with cableedit {\"from\": {\"location\": \"+CAB1\"}}.",
+        ));
+    }
     if key == crate::cables::cores::CORES_KEY {
         after.offer = value.map(str::trim).filter(|v| !v.is_empty()).map(crate::cables::cores::parse_core_offer).transpose()?;
     } else {
         // The description is a field; any other key is a property.
         after.set_value(key, value).map_err(|e| CmdError::refused(e.to_string()))?;
+    }
+    if key == crate::cables::CableField::Type.key() {
+        crate::cables::cores::set_type_cores(&mut after);
     }
     if key == crate::cables::cores::CORES_KEY || key == crate::cables::CableField::Type.key() {
         crate::styles::cable::sync_offered_cores(doc, cab, &mut after);
@@ -139,15 +171,30 @@ fn modify(c: WireId, before: &Wire, after: Wire) -> Option<Op> {
     (after != *before).then(|| Op::ModifyWire { id: c, before: before.clone(), after })
 }
 
-/// A wire's size or colours, checked.
+/// A wire's size, colours or run length, checked.
 ///
 /// # Errors
-/// A value that is not a size (`2.5`, `18 AWG`) or a colour list (`BU`, `GN/YE`).
+/// A value that is not a size (`2.5`, `18 AWG`), a colour list (`BU`, `GN/YE`) or a length in metres (a
+/// cable length's words and bounds).
 pub(crate) fn wire_value(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
     let (c, w) = wire_of(doc, o)?;
     let value = value.map(str::trim).filter(|v| !v.is_empty());
     let mut after = w.clone();
-    if key == SIZE {
+    if key == LENGTH {
+        after.length = match value {
+            None => None,
+            Some(v) => {
+                Some(crate::cables::length_of(v).map(|m| ecad_model::objects::loose_part::Qty((m * 1000.0).round() as u64)).ok_or_else(|| {
+                    CmdError::refused(format!(
+                        "{:?} is not a length: give metres from {} to {} (12.5, 12.5 m).",
+                        crate::cables::clip(v),
+                        crate::cables::MIN_LENGTH,
+                        crate::cables::MAX_LENGTH
+                    ))
+                })?)
+            }
+        };
+    } else if key == SIZE {
         after.size = match value {
             None => None,
             Some(v) => Some(WireSize::parse(v).ok_or_else(|| {

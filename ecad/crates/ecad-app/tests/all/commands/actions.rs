@@ -1,6 +1,6 @@
 //! The action table over the existing commands.
 
-use ecad_app::commands::actions::{self, ACTIONS, Key, PROGRAMMATIC_ONLY, Params, SHELL_KEYS, Slot, ToolGroup};
+use ecad_app::commands::actions::{self, ACTIONS, Key, PROGRAMMATIC_ONLY, Params, Slot, ToolGroup};
 use ecad_electrical::devices::kinds::ObjectKind;
 use ecad_widgets::tokens::Icon;
 use std::collections::{BTreeSet, HashSet};
@@ -16,15 +16,18 @@ const ECAD_COMMANDS: &[&str] = &[
     "wire",
     "connect",
     "connectpoints",
+    "contactdescription",
     "disconnect",
     "cableslash",
     "cableview",
+    "cablemark",
     "cablecore",
     "cablefan",
     "cablereference",
     "cablecontinue",
     "cablegoto",
     "cablereferences",
+    "drawtable",
     "ecaddelete",
     "setprop",
     "cableadd",
@@ -76,12 +79,16 @@ const ECAD_COMMANDS: &[&str] = &[
     "exportdxf",
     "reports",
     "locationbox",
+    "mainsymbol",
+    "busbar",
     "terminalblocks",
     "bridge",
     "stripplan",
     "cablecores",
     "accessory",
     "jumper",
+    "strippart",
+    "strip",
     "prerelease",
     "release",
     "pageprops",
@@ -107,6 +114,10 @@ const ECAD_COMMANDS: &[&str] = &[
     "terminalblocklabel",
     "toposition",
     "setdefault",
+    // Required fields (Settings ▸ Checks has no screen yet).
+    "fieldrules",
+    "fieldrule",
+    "applyfielddefaults",
     "canvassheet",
     // PLC racks, channels and the I/O list.
     "plcslot",
@@ -118,6 +129,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "iolist",
     // Parts and the bill of materials.
     "partline",
+    "partset",
     "bomitem",
     "article",
     // PLC pages.
@@ -135,6 +147,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "symboledit",
     "symbolimpact",
     "symbolupdate",
+    "starterupdate",
     "makesymbol",
     // Continuation captions.
     "contcaption",
@@ -176,17 +189,23 @@ const ECAD_COMMANDS: &[&str] = &[
     "userfield",
     "linkdevices",
     "unlinkdevices",
+    "linksymbols",
+    "unlinksymbols",
     // Power and the potentials table.
     "power",
     "heat",
     "powergroup",
     "renamepotential",
     "pointrole",
+    // Sub-parts.
+    "subpart",
     // Panel layout.
     "enclosure",
     "rail",
     "trunking",
     "cutout",
+    "panelnote",
+    "panelbusbar",
     "dimension",
     "deletepanelitem",
     "placefootprint",
@@ -246,8 +265,12 @@ fn action_ids_are_unique_and_no_two_share_a_key() {
     for a in ACTIONS {
         assert!(ids.insert(a.id), "{} twice", a.id);
         if let Some(k) = a.key {
-            assert!(keys.insert(k), "{} shares {}", a.id, k.words());
-            assert!(!SHELL_KEYS.contains(&k.words()), "{} takes the shell's {}", a.id, k.words());
+            assert!(keys.insert(k), "{} shares {:?}", a.id, k);
+            // The action's chords belong to it alone: no other binding of the shell has one of them.
+            let km = ecad_app::shell::keymap::Keymap::default();
+            for c in km.chords(k.bind_id()) {
+                assert!(km.holder(k.bind_id(), c).is_none(), "{} takes {}, which the shell uses", a.id, c.words());
+            }
         }
     }
 }

@@ -135,7 +135,7 @@ fn route_net(doc: &Document, r: RouteId) -> Option<&ecad_model::NetData> {
 pub fn line_potential(doc: &Document, r: RouteId) -> Option<String> {
     match route_net(doc, r) {
         Some(net) => ecad_model::connectivity::wiring::net_potential(doc, net).name,
-        None => doc.routes().get(&r).and_then(|x| x.potential.as_ref()).map(ToString::to_string),
+        None => doc.routes().get(&r).and_then(|x| x.potential).map(|p| doc.settings().wiring.potential_name(p)),
     }
 }
 
@@ -437,7 +437,12 @@ pub fn plan_wire(doc: &Document, ids: &mut IdAllocator, input: WireInput<'_>) ->
     let mut attached = Vec::new();
     for (end, m, at) in [(End::A, &ma, pa), (End::B, &mb, pb)] {
         match m {
-            Meets::Point(t) => attached.push((end, *t)),
+            Meets::Point(t) => {
+                if let Some(refused) = crate::continuations::second_landing(doc, *t) {
+                    return Err(refused);
+                }
+                attached.push((end, *t));
+            }
             Meets::On { route, others } => {
                 joined_ends.push((end, *route, JoinHow::On));
                 for (r, e) in others {
@@ -452,7 +457,15 @@ pub fn plan_wire(doc: &Document, ids: &mut IdAllocator, input: WireInput<'_>) ->
         edits.set_end(*r, *e, RouteEnd::On { route: holder, at: *q });
         landed.push((*q, *r));
     }
-    // 5. The tool's potential, on the wire between two connection points.
+    // 5. The tool's potential, on the wire between two connection points: the row of that name (added here when new).
+    let potential = match potential.map(str::trim).filter(|v| !v.is_empty()) {
+        Some(v) => {
+            let (id, row) = crate::wires::commands::potentials::potential_ref(doc, v)?;
+            ops.extend(row);
+            Some(id)
+        }
+        None => None,
+    };
     let mut wire = None;
     if created
         && let (Some(v), Meets::Point(a), Meets::Point(b)) = (potential, &ma, &mb)
@@ -461,21 +474,21 @@ pub fn plan_wire(doc: &Document, ids: &mut IdAllocator, input: WireInput<'_>) ->
     {
         let (id, net, conductor): (WireId, NetId, ConductorId) = (ids.fresh(), ids.fresh(), ids.fresh());
         let mut w = Wire::new(net, conductor, *a, *b);
-        w.potential = ecad_model::naming::text::Text::new(v).ok();
+        w.potential = Some(v);
         ops.push(Op::CreateWire { id, wire: w });
         wire = Some(id);
     }
     // A line that makes no wire here keeps the tool's potential until the wire it becomes takes it (the rewrite
     // pass hands it over); a line drawn on from a free end keeps the one it has.
     if wire.is_none()
-        && let Some(v) = potential.and_then(|v| ecad_model::naming::text::Text::new(v).ok())
+        && let Some(v) = potential
     {
         if created {
             for op in &mut ops {
                 if let Op::AddRoute { id, route } = op
                     && *id == holder
                 {
-                    route.potential = Some(v.clone());
+                    route.potential = Some(v);
                 }
             }
         } else if let Some(s) = edits.get(holder)
@@ -486,6 +499,19 @@ pub fn plan_wire(doc: &Document, ids: &mut IdAllocator, input: WireInput<'_>) ->
     }
     ops.extend(edits.ops());
     ops.extend(tail);
+    // The first wire to land on a continuation arrow that points at it turns the arrow to face away, in this
+    // transaction ([`crate::continuations::face_away`]).
+    for (end, t) in &attached {
+        let next = match end {
+            End::A => pts.get(1),
+            End::B => pts.len().checked_sub(2).and_then(|i| pts.get(i)),
+        };
+        if let Some(next) = next.copied()
+            && let Some((_, op)) = crate::continuations::face_away(doc, page, *t, next)
+        {
+            ops.push(op);
+        }
+    }
     Ok(WirePlan { ops, route: holder, item, created, joined: joined_ends, removed, attached, tees: landed, wire })
 }
 

@@ -60,10 +60,13 @@ pub struct PlaceParams {
     /// Without `symbol`: the definition to place (default: the built-in Two-point coil, A1 and A2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub definition: Option<DefinitionId>,
-    /// The device to add the symbol to, as a hex id (a connector: its id or tag).
+    /// The device to add the symbol to: its ID or any tag the app prints for it (`-K01`, a sub-part's `-B07 X01`, a
+    /// slot card's `-N01 Slot03`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<String>,
-    /// A new device's tag, or the device that has that tag.
+    /// A new device's tag, or the device that has that tag. A terminal strip is one device: placing a terminal
+    /// with an existing strip's tag (`-X1`) adds that strip's next position, and a new tag starts a new strip, so
+    /// give every terminal of one strip the same tag. For a row of terminals across wires use `terminalblocks`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tag: Option<String>,
     /// A continuation's name: the potential or signal it carries.
@@ -72,6 +75,11 @@ pub struct PlaceParams {
     /// A continuation's caption.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caption: Option<String>,
+    /// A continuation: `at` is where its tip goes, not its tail, so it points into a wire that starts at `at` (an
+    /// incoming arrow); a wire drawn from `at` then lands on its tip. Default: the tail is at `at`, and the first wire
+    /// onto it turns it to face away.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tip: Option<bool>,
     /// A terminal level: the strip position it goes at.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position: Option<String>,
@@ -94,6 +102,15 @@ pub struct PlaceParams {
     /// The location proposal: propose (the default), move, keep, half, or a code.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<String>,
+    /// A new device's contacts offered, as `setprop contacts` takes them (`1/2 NC, 1/2 NC`, `3P+1NO`): set on the
+    /// device this symbol makes, and a first contact takes its numbers from them. Refused with a device that exists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contacts: Option<String>,
+    /// A new PLC card made by its first channel cell: its channel count, 1–256 (absent: the project's
+    /// `plc.<type>.channels`), so its pins are numbered for that count from the first channel. Refused with a card that
+    /// exists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels: Option<u32>,
 }
 
 impl PlaceParams {
@@ -109,6 +126,7 @@ impl PlaceParams {
             tag: None,
             name: None,
             caption: None,
+            tip: None,
             position: None,
             pin: None,
             channel: None,
@@ -116,6 +134,8 @@ impl PlaceParams {
             slot: None,
             function: None,
             location: None,
+            contacts: None,
+            channels: None,
         }
     }
 
@@ -127,12 +147,12 @@ impl PlaceParams {
         Mode::both(self.function.as_deref(), self.location.as_deref())
     }
 
-    /// `device` read as a hex ID.
+    /// The device `device` names in `doc`: an ID or any tag the app prints for it.
     ///
     /// # Errors
-    /// Text that is not one.
-    pub(crate) fn device_id(&self) -> Result<Option<DeviceId>, CmdError> {
-        rules::device_id(self.device.as_deref())
+    /// It names no device, or two.
+    pub(crate) fn device_id(&self, doc: &ecad_model::Document) -> Result<Option<DeviceId>, CmdError> {
+        rules::device_id(doc, self.device.as_deref())
     }
 }
 
@@ -155,6 +175,9 @@ impl Command for Place {
 }
 
 /// `place {at, rotation?, mirror?, symbol, device?, tag?}`.
+/// The refusal of `contacts` with a symbol that is not a built-in device symbol.
+const CONTACTS_WITH_DEVICE_SYMBOL: &str = "`contacts` goes with a built-in device symbol (a coil, a contact, a switch); set a project symbol's device offer with setprop contacts once it is placed.";
+
 fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdError> {
     if params.definition.is_some() && params.symbol.is_some() {
         return Err(CmdError::refused("`symbol` and `definition` are mutually exclusive"));
@@ -163,9 +186,25 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
         .symbol
         .clone()
         .ok_or_else(|| CmdError::refused("`symbol` (a starter symbol key, see `symbols`) is required with `device` or `tag`"))?;
+    // A continuation arrow: the project's symbol for `continuation`, or the one named (open, filled, or a project symbol made as one).
+    let arrow = in_project(s, |p, _pg, _page| {
+        let doc = p.ledger.document();
+        if ecad_electrical::continuations::names_an_arrow_symbol(doc, &key) {
+            ecad_electrical::continuations::arrow_symbol(doc, &key).map(Some)
+        } else {
+            Ok(None)
+        }
+    })?;
+    if let Some(symbol) = arrow {
+        let at = params.at.0;
+        let degrees = params.rotation.unwrap_or_default();
+        let mirror = params.mirror.unwrap_or(false);
+        return Ok(PlaceReply::Continuation(Box::new(crate::wires::commands::place_tagless(s, &params, symbol, at, degrees, mirror)?)));
+    }
     // A project symbol's key places its newest version.
     let starter = match ecad_electrical::devices::json::starter(&key) {
         Ok(st) => st,
+        Err(_) if params.contacts.is_some() => return Err(CmdError::refused(CONTACTS_WITH_DEVICE_SYMBOL)),
         Err(e) => {
             return crate::symbols::commands::place_project_key(s, &params, &key)?.map(|x| PlaceReply::ProjectSymbol(Box::new(x))).ok_or(e);
         }
@@ -176,9 +215,27 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
     }
     let degrees = params.rotation.unwrap_or_default();
     let mirror = params.mirror.unwrap_or(false);
+    // Only a built-in device symbol takes an offer: terminals, channels, connector parts and continuations have none.
+    let own_path = starter.kind == ecad_electrical::symbols::Kind::Tagless
+        || ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(starter.key)
+        || ecad_electrical::plc::channels::cell_type(starter).is_some()
+        || matches!(starter.kind, ecad_electrical::symbols::Kind::ConnectorHalf { .. });
+    if own_path && params.contacts.is_some() {
+        return Err(CmdError::refused(CONTACTS_WITH_DEVICE_SYMBOL));
+    }
+    if params.channels.is_some() && ecad_electrical::plc::channels::cell_type(starter).is_none() {
+        return Err(CmdError::refused("`channels` goes with a new card's first channel cell; plcadd takes it for a card body."));
+    }
     // A continuation is a tagless component of its own.
     if starter.kind == ecad_electrical::symbols::Kind::Tagless {
-        return Ok(PlaceReply::Continuation(Box::new(crate::wires::commands::place_tagless(s, &params, starter, at, degrees, mirror)?)));
+        return Ok(PlaceReply::Continuation(Box::new(crate::wires::commands::place_tagless(
+            s,
+            &params,
+            ecad_electrical::continuations::ArrowSymbol::Starter(starter),
+            at,
+            degrees,
+            mirror,
+        )?)));
     }
     // A level, a whole terminal, a disconnect or fuse terminal joins a strip as a position.
     if ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(starter.key) {
@@ -192,14 +249,16 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
     if let ecad_electrical::symbols::Kind::ConnectorHalf { .. } = starter.kind {
         return Ok(PlaceReply::Half(Box::new(crate::connectors::commands::place_half(s, &params, starter, at, degrees, mirror)?)));
     }
-    let device = params.device_id()?;
-    rules::one_of(device.is_some(), params.tag.is_some(), "device")?;
+    rules::one_of(params.device.is_some(), params.tag.is_some(), "device")?;
     let modes = params.modes()?;
     let tag = params.tag.clone();
     let rack = params.rack.clone();
     let slot = params.slot.as_ref().map(TextOrNumber::text);
+    let contacts = params.contacts.clone();
+    let turn = params.rotation.is_none();
     let placed = in_project(s, |p, pg, page| {
         let doc = p.ledger.document();
+        let device = params.device_id(doc)?;
         let target = rules::device_target(doc, device, tag.as_deref())?;
         // A terminal clicked where a strip's terminal already is is refused, as on a wire.
         if starter.kind == ecad_electrical::symbols::Kind::TerminalBlock
@@ -215,7 +274,14 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
             .then(|| ecad_electrical::wires::placing::landing_point(doc, page, at))
             .flatten();
         let origin = landing.map_or(at, |on| on.at);
-        let placement = Placement { origin, rotation: Radians::from(degrees), mirror, scale: 1.0 };
+        let mut placement = Placement { origin, rotation: Radians::from(degrees), mirror, scale: 1.0 };
+        // A card body placed into its card near the line of the card's cells goes onto it: its L+ and M inside the
+        // card's one frame.
+        if let ecad_electrical::devices::placing::Target::Join(c) = &target
+            && ecad_electrical::plc::rack::CardType::of_symbol(starter).is_some_and(|t| !t.is_rack())
+        {
+            crate::plc::commands::channels::snap_to_card_line(doc, *c, page, starter, &mut placement, turn);
+        }
         let style = style(p);
         // A joined contact takes its part's next free offered labels.
         let offer_slot = match (&target, starter.kind) {
@@ -227,6 +293,9 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
         };
         let mut plan =
             ecad_electrical::devices::placing::plan_place(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, page, style, starter, placement, target)?;
+        if let Some(text) = contacts.as_deref() {
+            ecad_electrical::devices::placing::with_offer(starter, &mut plan, text)?;
+        }
         let land = match (landing, plan.connection_points.first()) {
             (Some(on), Some((_, _, t))) => {
                 // Each placed point with where its definition draws it: a terminal with a point on each side of its
@@ -286,6 +355,7 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
             symbol: starter.key.to_string(),
             tag: plan.tag.clone(),
             joined: plan.joined,
+            additional: plan.additional.is_some(),
             offer_slot,
             pages,
             connection_points,
@@ -295,6 +365,9 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
             message: None,
             proposed,
         };
+        if let Some(shared) = &plan.additional {
+            placed.message = Some(ecad_electrical::devices::placing::additional_words(&plan.tag, shared));
+        }
         if let Some((t, (r, slot))) = card_slot {
             let message = format!("Placed {} ({}) in {} slot {slot}.", plan.tag, t.noun(), ecad_electrical::devices::tags::tag_words(doc, r));
             placed.rack = Some(r);
@@ -370,6 +443,7 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, 
             id: r,
             rep: Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Device(c),
                 page,
                 form: Form::Symbol,

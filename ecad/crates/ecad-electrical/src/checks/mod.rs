@@ -48,6 +48,8 @@ pub(crate) mod devices;
 mod grid;
 pub mod kept;
 pub mod nets;
+mod sentence;
+pub use sentence::{English, Fill, Sentence, Tongue, placeholders};
 pub(crate) mod places;
 pub(crate) mod view;
 pub mod words_check;
@@ -171,6 +173,8 @@ check_kinds! {
     /// A connection point with more wires than it accepts.
     OverCount = "over-count", Error, "Connection point has more wires than it accepts";
     LonelyContinuation = "lonely-continuation", Info, "Continuation without partner";
+    /// An arrow with a wire on its tail and another on its tip (a wire lands on one place of an arrow, never both).
+    ArrowLandedTwice = "arrow-landed-twice", Warning, "Arrow with wires on both its tail and its tip";
     MixedPotentials = "mixed-potentials", Info, "Mixed potentials in one net";
     Unnumbered = "unnumbered", Info, "Unnumbered nets", count;
     UnknownName = "unknown-name", Warning, "Continuation name not a potential";
@@ -190,22 +194,22 @@ check_kinds! {
     TiedLocations = "symbol-tied-locations", Error, "Symbol tied to multiple locations";
     /// The same for its function.
     TiedFunctions = "symbol-tied-functions", Error, "Symbol tied to multiple functions";
-    /// Devices without a function (one count row, when some function is set).
-    NoFunction = "function-none", Info, "Devices without a function";
     /// A stored function or location names no entry of the project's list.
     DesignationMissing = "designation-missing", Warning, "Function or location no longer in the list";
     /// Two entries of one aspect share a code (only a branch merge makes them).
     DesignationDuplicate = "designation-duplicate", Warning, "Two entries share a code";
     /// A device with two heads (only a merge makes them).
     TwoHeads = "two-heads", Warning, "A device with two heads";
+    /// A device drawn with additional main symbols and no main symbol (its main symbol was deleted).
+    AdditionalAlone = "additional-alone", Warning, "Additional main symbol without a main symbol";
+    /// A busbar none of whose runs is drawn.
+    BusbarNotDrawn = "busbar-not-drawn", Info, "Busbar not drawn";
     /// A location box outline crosses itself.
     BoxCrosses = "box-crosses", Warning, "Location box outline crosses itself";
     /// Two location boxes overlap without nesting.
     BoxesOverlap = "boxes-overlap", Info, "Location boxes overlap without nesting";
-    /// Devices without a part number (one count row).
-    NoPartNumber = "no-part-number", Info, "Devices without a part number", count;
-    /// Devices without a location (one count row).
-    NoLocation = "no-location", Info, "Devices without a location", count;
+    /// Required fields left blank: one count row per field the project requires (Settings ▸ Checks).
+    RequiredBlank = "required-blank", Info, "Required fields left blank", count;
     /// A device with more contacts of a kind drawn than its part offers.
     TooManyContacts = "too-many-contacts", Warning, "More contacts than the part offers";
     /// A device whose group has typed rating fields, none
@@ -218,30 +222,30 @@ check_kinds! {
     SymbolMismatch = "symbol-mismatch", Warning, "Data differs from its symbol";
     /// A strip with more terminals drawn than it offers.
     TooManyTerminalBlocks = "too-many-terminal-blocks", Warning, "More terminals than the strip offers";
+    /// A terminal strip with one terminal drawn.
+    StripOnePosition = "strip-one-position", Warning, "Terminal strip with one terminal";
     /// Two terminals of one strip with one label.
     TerminalBlockTwice = "terminal-block-twice", Error, "Terminal drawn twice";
     /// A cable with more members than cores offered.
     TooManyCores = "too-many-cores", Warning, "More cores used than the cable offers";
     /// Two members of one cable with one core label.
     CoreTwice = "core-twice", Warning, "Core used by two wires";
-    /// Cables with no core count (one count row).
-    NoCoreCount = "no-core-count", Info, "Cables without a core count", count;
     /// A cable reference end with no other end.
     OrphanReference = "orphan-reference", Warning, "Cable reference with no other end";
     /// An accessory placed after or on a position the strip lacks.
     AccessoryOrphan = "accessory-orphan", Warning, "Accessory at a position the strip lacks";
-    /// Placed strip accessories without a part number (one count row).
-    NoAccessoryPart = "no-accessory-part", Info, "Strip accessories without a part number", count;
     /// A jumper bar spanning a partition.
     JumperBarAcrossPartition = "jumper-bar-across-partition", Warning, "Jumper bar crosses a partition";
     /// A jumper bar naming positions the strip does not have.
     JumperBarOrphan = "jumper-bar-orphan", Warning, "Jumper bar names positions the strip lacks";
-    /// A `jumper_bar.<n>` key on a device that is not a terminal strip.
-    JumperBarOnNonStrip = "jumper-bar-on-non-strip", Warning, "Jumper bar on a device that is not a strip";
     /// A contact table the user placed overlaps the title block.
     TableOverTitle = "table-over-title", Warning, "Contact table over the title block";
     /// A generated page grew onto another page's number.
     ContinuationClash = "continuation-clash", Warning, "Report pages run into another page's number";
+    /// A sub-part whose device no longer exists, or is itself a sub-part.
+    SubpartOrphan = "subpart-orphan", Error, "Sub-part without its device";
+    /// Two sub-parts of one device with one name.
+    SubpartTwice = "subpart-twice", Error, "Sub-part name used twice on one device";
     /// A level of a multi-level position drawn twice.
     LevelTwice = "level-twice", Error, "Terminal level drawn twice";
     /// A terminal level drawn with fewer than two clamps: where its conductors land cannot be told apart.
@@ -250,8 +254,12 @@ check_kinds! {
     PositionMixed = "position-mixed", Warning, "Position mixes terminal types";
     /// A jumper bar naming a level its position does not have.
     LevelMissing = "level-missing", Warning, "Jumper bar names a level the position lacks";
+    /// A strip whose offer or terminal parts name a terminal type the project's libraries do not have.
+    TerminalTypeUnknown = "terminal-type-unknown", Warning, "Strip names a terminal type no library has";
     /// Fuse terminals that are devices of their own (one count row).
     FuseDevice = "fuse-device", Info, "Fuse terminals that are devices of their own";
+    /// Built-in symbols the project embeds in an older version than the library's (one count row).
+    StarterOutOfDate = "starter-out-of-date", Info, "Built-in symbols older than the library", count;
     /// Fuse positions with no rating (one count row).
     NoFuseRating = "no-fuse-rating", Info, "Fuse positions without a rating";
     /// A wire or core colour code the app does not know (drawn in ink).
@@ -295,16 +303,17 @@ check_kinds! {
     ConnectorLonePin = "connector-lone-pin", Info, "Connector pins without a mate";
     /// A connector pin numbered beyond its `pins`.
     ConnectorOver = "connector-over", Info, "Connector pin beyond its pin count";
-    /// Items without a part number (one count row).
-    ItemNoPartNumber = "item-no-part-number", Info, "Items without a part number", count;
     /// Fuses (of banks, strips and fuse terminals) that no part line serves (one count row).
     FuseNoInsert = "fuse-no-insert", Info, "Fuses without an insert", count;
     /// One part number with two article numbers.
     ArticleConflict = "article-conflict", Warning, "One part number, two article numbers";
     /// A part line's `for` names a fuse or position the device does not have.
     PartForMissing = "part-for-missing", Warning, "Part line names a fuse or position the device lacks";
+    /// Something on the BOM with nothing bought: a device with no main part, a drawn connector half with none, or an
+    /// enclosure, rail, trunking run or busbar with none. A BOM lists what is bought, so it has no BOM row; this is
+    /// where it shows.
+    NoPart = "no-part", Info, "No part chosen";
     /// A `part.` key, or an item's `qty` or `unit`, ECAD does not read.
-    BadPartKey = "bad-part-key", Info, "Part line or item value ECAD does not read";
     /// An object's style choice names no style (drawn with the next level's).
     StyleUnknown = "style-unknown", Info, "Style not found; drawn without it";
     /// Style records past the bounds, ignored.
@@ -359,6 +368,9 @@ check_kinds! {
     /// A cable built in Project ▸ Cables that is not in the drawing yet
     /// (Info; Warning in the release check).
     CableNotDrawn = "cable-not-drawn", Info, "Cable not in the drawing yet";
+    /// A cable with no length (one row per cable) while the project requires one (`cable.length`): its cable type's
+    /// used length leaves it out.
+    CableNoLength = "cable-no-length", Info, "Cable with no length";
     /// A core on a line with one end landed: it moves onto a wire when
     /// the other end lands.
     CoreOneEnd = "core-one-end", Warning, "Core landed at one end only";
@@ -367,10 +379,14 @@ check_kinds! {
     CorePlaceStale = "core-place-stale", Error, "Core's stored place disagrees with the drawing";
     /// A drawn cable end differs from that end's planned location.
     CableEndOffPlan = "cable-end-off-plan", Warning, "Cable end drawn away from its plan";
+    /// A drawn cable whose cores land in more than one place at one end: a cable has two ends.
+    CableEndPlaces = "cable-end-places", Warning, "Cable cores reach more than two places";
     /// A drawn cable end with no gland size.
     NoGland = "no-gland", Info, "Cable end with no gland size";
     /// A cable value ECAD does not read (out of bounds); it is ignored.
     CableBadValue = "cable-bad-value", Warning, "Cable value ECAD does not read";
+    /// A cable with a drain core and no screen.
+    CableDrainUnshielded = "cable-drain-unshielded", Warning, "Drain core on a cable with no screen";
     /// Two channels of one PLC share a tag (without case).
     PlcTagTwice = "plc-tag-twice", Error, "PLC tag given twice in one PLC";
     /// A tag an export leaves out (a control character, too long).
@@ -402,6 +418,10 @@ check_kinds! {
     PlateTooBig = "plate-too-big", Warning, "Mounting plate bigger than its enclosure";
     /// A dimension whose anchor is gone.
     DimensionOrphan = "dimension-orphan", Info, "A dimension lost its end";
+    /// A busbar with an end device not on its rail: it draws nothing and counts 0 on the BOM.
+    BusbarOffRail = "busbar-off-rail", Warning, "Busbar not drawn: a device left its rail";
+    /// A panel item's note that a page showing the item has no room for (one row per page).
+    PanelNoteNotShown = "panel-note-not-shown", Warning, "Panel note does not fit its page";
     /// A loose part with the part number of a drawn rail, trunking run or enclosure: counted twice on
     /// the BOM.
     LooseAndDrawn = "loose-and-drawn", Info, "Loose part also drawn on a panel";
@@ -495,6 +515,8 @@ pub enum Fix {
     ShowDesignations,
     /// Open Reports on the BOM tab with Only ? on.
     ShowReports,
+    /// **Update from library**: `starterupdate`, every out-of-date built-in symbol.
+    UpdateStarters,
     /// Offer the drawn count (`setprop terminal_blocks`, PE kept): Offer 14.
     OfferDrawn(DeviceId),
     /// Renumber the strip's terminal blocks (`renumber {kind: "terminal_blocks"}`).
@@ -513,10 +535,10 @@ pub enum Fix {
     JumperBarAcrossPartition(DeviceId, u16, u16),
     /// Jumper bar `n` names missing positions: **Drop missing positions** or **Delete jumper bar**.
     JumperBarOrphan(DeviceId, u16),
-    /// **Remove** a jumper bar key from a device that is not a strip.
-    JumperBarOnNonStrip(DeviceId),
     /// **Move table…** starts `mirrormove` for the device.
     MoveTable(DeviceId),
+    /// **Make main symbol**: `mainsymbol` on this additional main symbol.
+    MainSymbol(ecad_model::RepresentationId),
     /// **Renumber…** opens this page's number field.
     RenumberPage(PageId),
     /// **Move to next free** (the level drawn twice, to the next position of its type
@@ -548,6 +570,9 @@ pub enum Fix {
     /// **Remove 9**: drop the names line `n`'s `for` lists that the device lacks
     /// (`partline set for`).
     DropMissingFor(DeviceId, u8),
+    /// **Choose part**: go to what has nothing bought (a device, with its Parts (BOM) section open; an enclosure, rail,
+    /// trunking run or busbar, on its panel page) to give it a part.
+    ChoosePart(crate::reports::Owner),
     /// **Go to** Settings ▸ Standards at this catalogue (`text`, `wire`…).
     OpenStandards(ecad_model::StyleCatalogue),
     /// A page type or folder start row's fix.
@@ -602,8 +627,9 @@ pub struct Check {
     pub page: Option<PageId>,
     pub at: Option<Pt>,
     pub object: Object,
-    /// Which net, wire or point, in words (`24V-01`, `-W01 3`, `-M01:PE`).
-    pub which: String,
+    /// What the row says of its own, or only which net, wire or point it names (`24V-01`, `-W01 3`, `-M01:PE`):
+    /// English with its values, shown in the language chosen ([`Sentence`]).
+    pub said: Sentence,
     pub fix: Option<Fix>,
 }
 
@@ -621,14 +647,19 @@ impl Check {
         }
     }
 
+    /// What the row says or names, in English (CSV, the agent, refusals).
+    pub fn which(&self) -> String {
+        self.said.english()
+    }
+
     /// The row's text: its own sentence, or its kind's words.
     pub fn what(&self) -> String {
-        self.own_sentence().map_or_else(|| self.kind.words().to_string(), str::to_string)
+        self.own_sentence().map_or_else(|| self.kind.words().to_string(), Sentence::english)
     }
 
     /// The row's own sentence (`which`), for a kind whose row says one: a connector row names its connector
     /// (`-X10's halves differ: …`), a rating row says its values. `None` for a row whose text is its kind's words.
-    pub fn own_sentence(&self) -> Option<&str> {
+    pub fn own_sentence(&self) -> Option<&Sentence> {
         match self.kind {
             Kind::ConnectorPinTwice
             | Kind::ConnectorFamily
@@ -647,8 +678,11 @@ impl Check {
             | Kind::TitleBindingUnknown
             | Kind::FrameSheetDiffers
             | Kind::CableEndOffPlan
+            | Kind::CableEndPlaces
             | Kind::NoGland
             | Kind::CableBadValue
+            | Kind::CableDrainUnshielded
+            | Kind::StripOnePosition
             | Kind::DefaultsDamaged
             | Kind::RailFull
             | Kind::RailOverlap
@@ -662,6 +696,8 @@ impl Check {
             | Kind::PanelTooBig
             | Kind::PlateTooBig
             | Kind::DimensionOrphan
+            | Kind::BusbarOffRail
+            | Kind::PanelNoteNotShown
             | Kind::LooseAndDrawn
             | Kind::PowerOver
             | Kind::PowerAboveWarn
@@ -685,12 +721,12 @@ impl Check {
             | Kind::HeatNoLoss
             | Kind::UnderlayOutOfDate
             | Kind::UnderlayUnknownDevice
-                if !self.which.is_empty() =>
+                if !self.said.is_empty() =>
             {
-                Some(&self.which)
+                Some(&self.said)
             }
             // Every rating row says its own sentence.
-            k if crate::circuits::rows::is_rating_kind(k) && !self.which.is_empty() => Some(&self.which),
+            k if crate::circuits::rows::is_rating_kind(k) && !self.said.is_empty() => Some(&self.said),
             _ => None,
         }
     }
@@ -736,7 +772,7 @@ impl Check {
             at: self.at.map(Point),
             object,
             text: self.what(),
-            which: self.which.clone(),
+            which: self.which(),
             place: self.locator(doc),
             fix: match self.fix {
                 Some(Fix::Page(f)) => {
@@ -945,10 +981,13 @@ impl Scope {
             Effect::Wire { id, before: Some(before), after: Some(after) } => {
                 node(self, Node::Wire(*id));
                 self.wires.insert(*id);
+                // A busbar's "not drawn" row follows its runs.
+                self.devices.extend([before.busbar, after.busbar].into_iter().flatten());
                 self.numbers.extend([before, after].into_iter().filter_map(|w| w.number_text().map(str::to_string)));
             }
             // Made or deleted.
             Effect::Wire { id, before, after } => {
+                self.devices.extend(before.iter().chain(after.iter()).filter_map(|w| w.busbar));
                 // A member's ends decide its cable's open cores.
                 self.cables.extend(doc.cables_of(*id));
                 self.wires.insert(*id);
@@ -975,6 +1014,19 @@ impl Scope {
             Effect::Device { id, before, after } => {
                 for device in before.iter().chain(after.iter()) {
                     self.tag_holders(doc, device.tag_key());
+                }
+                // A sub-part's rows read its device and its siblings' names; a device gone or made a
+                // sub-part, its own sub-parts' rows.
+                for p in before.iter().chain(after.iter()).filter_map(|d| d.part_of.as_ref()) {
+                    self.devices.insert(p.device);
+                    self.devices.extend(doc.sub_parts_of(p.device));
+                }
+                // A device moved: its sub-parts with no location of their own move with it.
+                if after.is_none()
+                    || before.map(|b| &b.part_of) != after.map(|a| &a.part_of)
+                    || before.map(|b| b.location) != after.map(|a| a.location)
+                {
+                    self.devices.extend(doc.sub_parts_of(*id));
                 }
                 self.component(doc, *id);
                 for (t, _) in doc.connection_points_of(*id) {
@@ -1178,7 +1230,7 @@ impl Scope {
                 self.cables.extend(crate::styles::cable::users(doc, id));
             }
             // Style records and the standard reach only the style rows (above).
-            Effect::Style { .. } | Effect::Standard { .. } => {}
+            Effect::Style { .. } | Effect::Standard { .. } | Effect::FieldRule { .. } => {}
         }
     }
 

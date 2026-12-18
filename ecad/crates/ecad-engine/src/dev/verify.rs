@@ -135,7 +135,11 @@ pub(crate) fn verify_page_pending(
         }
     }
     // Device tags and terminal labels, derived like the cable parts.
+    let mut labelled: BTreeSet<ecad_model::RepresentationId> = BTreeSet::new();
     for t in crate::devices::draw::all_texts_on_page(doc, page) {
+        if t.shown && matches!(t.text.of, ecad_electrical::devices::texts::TextOf::ConnectionPoint(_)) {
+            labelled.insert(t.text.rep);
+        }
         if !t.shown && !hidden_text {
             continue;
         }
@@ -156,18 +160,26 @@ pub(crate) fn verify_page_pending(
     for part in crate::plc::draw::card::parts_on_page(doc, page) {
         *fan_expected.entry(computed_key(&crate::project::device_reference_entity(&draw, &part, Handle(0)))).or_default() += 1;
     }
+    // Level ticks, derived the same way.
+    for part in ecad_electrical::terminal_strips::terminal_blocks::level_ticks(doc, page, &labelled) {
+        *fan_expected.entry(computed_key(&crate::project::device_reference_entity(&draw, &part, Handle(0)))).or_default() += 1;
+    }
     // Jumper bar lines, derived the same way.
     for part in ecad_electrical::terminal_strips::jumper_bars::parts_on_page(doc, page) {
         *fan_expected.entry(computed_key(&crate::project::jumper_bar_entity(&part, Handle(0)))).or_default() += 1;
     }
     // Location box labels, derived the same way.
-    for (rep, value, at) in ecad_electrical::locations::labels_on_page(doc, page) {
-        *fan_expected.entry(computed_key(&crate::locations::draw::styled_label_entity(doc, &draw, rep, &value, at, Handle(0)))).or_default() += 1;
+    for l in ecad_electrical::locations::labels_on_page(doc, page) {
+        *fan_expected.entry(computed_key(&crate::locations::draw::styled_label_entity(doc, &draw, &l, Handle(0)))).or_default() += 1;
     }
     // Wire labels, derived the same way, with the wire categories read once.
     let draws = ecad_electrical::styles::wire::WireDraws::new(doc);
     for l in crate::wires::draw::labels_on_page_with(doc, page, &hidden, &draws) {
-        *fan_expected.entry(computed_key(&crate::wires::draw::label_entity(&draw, &l, Handle(0)))).or_default() += 1;
+        for part in 0..l.parts() {
+            if let Some(e) = crate::wires::draw::label_part_entity(&draw, &l, part, Handle(0)) {
+                *fan_expected.entry(computed_key(&e)).or_default() += 1;
+            }
+        }
     }
     // The sheet frame, derived like the cable parts.
     // Generated pages and Total in sheets come from the same function.

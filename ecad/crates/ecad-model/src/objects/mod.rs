@@ -3,13 +3,17 @@
 
 pub mod aid;
 pub mod devices;
+pub mod fields;
 pub mod loose_part;
 pub mod panel;
+pub mod parts;
 pub mod plc;
 pub mod power;
 pub(crate) mod role;
 pub mod route;
 pub mod styles;
+pub mod sub_part;
+pub mod symbol_link;
 pub mod title_block;
 pub mod underlay;
 pub mod user;

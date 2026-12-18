@@ -93,13 +93,15 @@ fn run(from: FacePt, length: f64, axis: Axis, across: f64) -> Rect {
     }
 }
 
-/// The rectangle a panel item covers on its face; `None` for a dimension, which covers nothing.
+/// The rectangle a panel item covers on its face; `None` for a dimension, which covers nothing, and a busbar, which
+/// lies over its devices.
 pub fn item_rect(kind: &PanelItemKind) -> Option<Rect> {
     match kind {
         PanelItemKind::Rail { from, length, axis, profile, .. } => Some(run(*from, length.0, *axis, profile.width().0)),
         PanelItemKind::Trunking { from, length, axis, width, .. } => Some(run(*from, length.0, *axis, width.0)),
         PanelItemKind::CutOut { at, shape, .. } => Some(Rect::centred(*at, shape.extent())),
-        PanelItemKind::Dimension { .. } => None,
+        // A busbar lies over its devices: [`crate::panel::busbar_span`] reads it from them.
+        PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => None,
     }
 }
 
@@ -120,7 +122,7 @@ pub fn item_point(kind: &PanelItemKind, p: ItemPoint) -> Option<FacePt> {
     };
     let end = match kind {
         PanelItemKind::Rail { from, length, axis, .. } | PanelItemKind::Trunking { from, length, axis, .. } => ends(*from, length.0, *axis),
-        PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } => None,
+        PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => None,
     };
     end.or_else(|| item_rect(kind).map(|r| r.point(p)))
 }

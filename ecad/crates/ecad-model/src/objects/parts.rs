@@ -1,0 +1,282 @@
+//! Parts: what is bought for a device, a loose BOM item, a cable or a cable type, in one shape.
+//!
+//! # Semantics
+//! - Nothing is required to store but an object's identity: every field here may be blank while the design is
+//!   being built. Whether an item is complete is judged by Checks (the project's Required fields), never by the
+//!   data shape; a blank field of a bought part ([`PartLine::is_bought`]) shows as `?` on the BOM so the gap is
+//!   visible, and a device whose part names nothing to buy has no BOM row (a Checks row instead).
+//! - A [`PartRef`] is a company's code for an item: the manufacturer and its part number, or a supplier and its
+//!   order code (either may be blank; a user may type `generic`).
+//! - A [`PartLine`] is one thing to buy: who makes it (`made_by`), who it is bought from (`bought_from`), what it
+//!   is in words, how many and in what unit, and the pack size when it is bought in packs (the quantity then
+//!   counts packs).
+//! - A device has a main part (`None`: no part chosen yet, its own slot) and [`Accessory`] lines; an accessory may
+//!   come from another maker. There is no shared manufacturer at device level, and nothing fills a company in
+//!   silently.
+//! - **A part over a default.** Where a part has a default (a strip's accessory and terminal-type parts over the
+//!   project's, a jumper bar's over its strip's jumper part, a cable's over its cable type's), each blank field takes the default's field
+//!   ([`PartLine::over`]), and the panels show it as inherited ([`PartLine::inherits`]). One exception: the default's supplier,
+//!   order code and description name the default's part: a part with no part number of its own takes them (whether or
+//!   not the default has one); a part number of its own takes them only when the default has the same one. The defaults are stored apart; nothing copies
+//!   them into the part.
+//! - `company` is text; a typed company list may replace it later, in this one place.
+
+use serde::{Deserialize, Serialize};
+
+use crate::objects::devices::PartText;
+use crate::objects::loose_part::{ItemUnit, MAX_PACK, MAX_QTY_MILLI, Pack, Qty};
+
+/// The most characters a part's description has: room for a full catalogue description.
+pub const MAX_PART_DESCRIPTION: usize = 255;
+
+/// A part's description, when given: one line, 1 to [`MAX_PART_DESCRIPTION`] characters. Longer text is refused,
+/// never cut.
+pub type PartDescription = crate::naming::text::Text<MAX_PART_DESCRIPTION>;
+
+/// A company's code for an item: the manufacturer's part number or a supplier's order code.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PartRef {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub company: Option<PartText>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part_number: Option<PartText>,
+}
+
+impl PartRef {
+    /// Whether both are blank.
+    pub fn is_blank(&self) -> bool {
+        self.company.is_none() && self.part_number.is_none()
+    }
+}
+
+/// One thing to buy.
+///
+/// # Example
+/// ```
+/// use ecad_model::objects::parts::{PartLine, PartRef};
+/// let made_by = PartRef { company: Some("Maker".parse().unwrap()), part_number: Some("CT-9A".parse().unwrap()) };
+/// let l = PartLine::one(made_by);
+/// assert_eq!(serde_json::to_string(&l).unwrap(), r#"{"made_by":{"company":"Maker","part_number":"CT-9A"},"quantity":"1","unit":"pcs"}"#);
+/// assert!(serde_json::from_str::<PartLine>("{}").is_ok(), "every field may be blank");
+/// ```
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PartLine {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made_by: Option<PartRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bought_from: Option<PartRef>,
+    /// What it is, in words (a device's main part may leave it to the device's description).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<PartDescription>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quantity: Option<Qty>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<ItemUnit>,
+    /// Pieces per pack, when it is bought in packs: `quantity` then counts packs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pack: Option<Pack>,
+}
+
+impl PartLine {
+    /// One piece made by `made_by`.
+    pub fn one(made_by: PartRef) -> PartLine {
+        PartLine { made_by: Some(made_by), quantity: Some(Qty::ONE), unit: Some(ItemUnit::Pcs), ..PartLine::default() }
+    }
+
+    /// How many, for sums: its quantity, else one.
+    pub fn count(&self) -> Qty {
+        self.quantity.unwrap_or(Qty::ONE)
+    }
+
+    /// What it counts in, for sums: its unit, else pieces.
+    pub fn counted_in(&self) -> ItemUnit {
+        self.unit.unwrap_or_default()
+    }
+
+    /// The manufacturer, when given.
+    pub fn maker(&self) -> Option<&str> {
+        self.made_by.as_ref().and_then(|m| m.company.as_ref()).map(|t| t.as_str())
+    }
+
+    /// The manufacturer part number, when given.
+    pub fn part_number(&self) -> Option<&str> {
+        self.made_by.as_ref().and_then(|m| m.part_number.as_ref()).map(|t| t.as_str())
+    }
+
+    /// The supplier, when given.
+    pub fn supplier(&self) -> Option<&str> {
+        self.bought_from.as_ref().and_then(|m| m.company.as_ref()).map(|t| t.as_str())
+    }
+
+    /// The supplier order code (Supplier Part No), when given.
+    pub fn order_code(&self) -> Option<&str> {
+        self.bought_from.as_ref().and_then(|m| m.part_number.as_ref()).map(|t| t.as_str())
+    }
+
+    /// Whether it names something to buy: a maker, a part number, a supplier or an order code. A description,
+    /// quantity or pack alone names nothing a buyer can order, so a BOM leaves such a part out.
+    pub fn is_bought(&self) -> bool {
+        self.made_by.as_ref().is_some_and(|r| !r.is_blank()) || self.bought_from.as_ref().is_some_and(|r| !r.is_blank())
+    }
+
+    /// Whether every field is blank.
+    pub fn is_blank(&self) -> bool {
+        *self == PartLine::default()
+    }
+
+    /// This part over a default one, field by field: each blank field of its own takes the default's
+    /// ([`PartField`]: the maker and its part number, the supplier and its order code, the description, quantity,
+    /// unit and pack each count as one field). The one rule for every part with a default (a strip's accessory over
+    /// the project's); [`PartLine::inherits`] names the fields that came from the default.
+    ///
+    /// # Example
+    /// ```
+    /// use ecad_model::objects::parts::{PartField, PartLine, PartRef};
+    /// let own = PartLine { made_by: Some(PartRef { company: None, part_number: Some("ES-1".parse().unwrap()) }), ..PartLine::default() };
+    /// let project = PartLine { made_by: Some(PartRef { company: Some("Maker".parse().unwrap()), part_number: Some("ES-9".parse().unwrap()) }), ..PartLine::default() };
+    /// let line = own.over(&project);
+    /// assert_eq!((line.maker(), line.part_number()), (Some("Maker"), Some("ES-1")));
+    /// assert_eq!(own.inherits(&project), vec![PartField::Maker]);
+    /// // Another part number takes no order code from the default.
+    /// let coded = PartLine { bought_from: Some(PartRef { company: None, part_number: Some("A-1".parse().unwrap()) }), ..project.clone() };
+    /// assert_eq!(own.over(&coded).order_code(), None);
+    /// // A blank part number takes the default's supplier even when the default has no part number either.
+    /// let stocked = PartLine { bought_from: Some(PartRef { company: Some("Shop".parse().unwrap()), part_number: None }), ..PartLine::default() };
+    /// assert_eq!(PartLine::default().over(&stocked).supplier(), Some("Shop"));
+    /// ```
+    pub fn over(&self, default: &PartLine) -> PartLine {
+        // A blank part number takes every blank field; a part number of its own takes the default's supplier, order
+        // code and description only when the default has the same one.
+        let same = match (self.part_number(), default.part_number()) {
+            (None, _) => true,
+            (Some(a), Some(b)) => a == b,
+            (Some(_), None) => false,
+        };
+        let blank = PartLine::default();
+        let named = if same { default } else { &blank };
+        let side = |own: &Option<PartRef>, def: &Option<PartRef>| {
+            let r = PartRef {
+                company: own.as_ref().and_then(|r| r.company.clone()).or_else(|| def.as_ref().and_then(|r| r.company.clone())),
+                part_number: own.as_ref().and_then(|r| r.part_number.clone()).or_else(|| def.as_ref().and_then(|r| r.part_number.clone())),
+            };
+            (!r.is_blank()).then_some(r)
+        };
+        PartLine {
+            made_by: side(&self.made_by, &default.made_by),
+            bought_from: side(&self.bought_from, &named.bought_from),
+            description: self.description.clone().or_else(|| named.description.clone()),
+            quantity: self.quantity.or(default.quantity),
+            unit: self.unit.or(default.unit),
+            pack: self.pack.or(default.pack),
+        }
+    }
+
+    /// The fields [`PartLine::over`] takes from `default`: blank here, given there.
+    pub fn inherits(&self, default: &PartLine) -> Vec<PartField> {
+        let line = self.over(default);
+        <PartField as crate::naming::words::Word>::ALL.iter().copied().filter(|f| !self.has(*f) && line.has(*f)).collect()
+    }
+
+    /// Whether field `f` is given.
+    pub fn has(&self, f: PartField) -> bool {
+        match f {
+            PartField::Maker => self.maker().is_some(),
+            PartField::PartNumber => self.part_number().is_some(),
+            PartField::Supplier => self.supplier().is_some(),
+            PartField::OrderCode => self.order_code().is_some(),
+            PartField::Description => self.description.is_some(),
+            PartField::Quantity => self.quantity.is_some(),
+            PartField::Unit => self.unit.is_some(),
+            PartField::Pack => self.pack.is_some(),
+        }
+    }
+
+    /// Why it is not well formed, if it is not: a quantity out of range, pieces that are not whole, a pack too large
+    /// or not of pieces. (Blank fields are well formed: Checks judge completeness.)
+    pub fn problem(&self) -> Option<String> {
+        let unit = self.counted_in();
+        if let Some(q) = self.quantity {
+            if q.0 == 0 || q.0 > MAX_QTY_MILLI {
+                return Some(format!("quantity {q} is out of range (more than 0, at most 9999)"));
+            }
+            if unit == ItemUnit::Pcs && !q.whole() {
+                return Some(format!("quantity {q} pieces is not whole"));
+            }
+        }
+        if let Some(p) = self.pack
+            && (p.get() > MAX_PACK || unit != ItemUnit::Pcs)
+        {
+            return Some(format!("a pack of {p} is more than {MAX_PACK} pieces, or not of pieces"));
+        }
+        None
+    }
+}
+
+crate::word_enum! {
+    /// One field of a [`PartLine`], as [`PartLine::over`] inherits it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum PartField {
+        Maker,
+        PartNumber,
+        Supplier,
+        OrderCode,
+        Description,
+        Quantity,
+        Unit,
+        Pack,
+    }
+}
+
+/// The longest kit name.
+pub const MAX_KIT: usize = 64;
+/// A kit's name: the lines bought together under one heading.
+pub type KitName = crate::naming::text::Text<MAX_KIT>;
+/// The longest sub-item name (a strip label or a fuse number).
+pub const MAX_SUB: usize = 12;
+/// A sub-item an accessory is counted per: a strip position's label or a fuse number.
+pub type SubName = crate::naming::text::Text<MAX_SUB>;
+/// Most sub-items one accessory names.
+pub const MAX_SUBS: usize = 999;
+
+crate::word_enum! {
+    /// A connector's half.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum Half {
+        /// The socket half.
+        #[strum(serialize = "s")]
+        Socket,
+        /// The plug half.
+        #[strum(serialize = "p")]
+        Plug,
+    }
+}
+
+/// A device's accessory: an aux contact, a handle, a suppressor, a brake, end plates on a strip.
+///
+/// # Semantics
+/// - `applies_to`, when given, names the sub-items it is bought for (a strip's positions, a fuse bank's fuses): its
+///   quantity is per sub-item, and a sub-item the device lacks is a Checks row.
+/// - `half`: on a connector, the half it belongs to (its tag and location then follow that half).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Accessory {
+    pub line: PartLine,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kit: Option<KitName>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub applies_to: Vec<SubName>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub half: Option<Half>,
+}
+
+impl Accessory {
+    /// `line`, with no kit, sub-items or half.
+    pub fn of(line: PartLine) -> Accessory {
+        Accessory { line, kit: None, applies_to: Vec::new(), half: None }
+    }
+}
+
+/// Most accessories one device has.
+pub const MAX_ACCESSORIES: usize = 99;

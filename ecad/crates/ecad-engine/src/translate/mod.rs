@@ -52,6 +52,10 @@ pub(crate) struct Ctx<'a> {
 
 /// The History label of a symbol's tag or label moved on its own.
 pub(crate) const MOVE_TEXT: &str = "Move text";
+/// The label of a contact table dragged as one object.
+pub(crate) const MOVE_TABLE: &str = "Move contact table";
+/// The History label of a wire label moved along its wire.
+pub(crate) const MOVE_WIRE_LABEL: &str = "Move wire label";
 
 /// The result: ops plus the handles of objects the engine created.
 #[derive(Debug, Default)]
@@ -230,7 +234,7 @@ pub(crate) fn landing(doc: &Document, page: PageId, r: RouteId, at: Pt, found: O
 pub(crate) fn drawn_as(p: &Primitive, points: &[Pt]) -> Primitive {
     match (p, points) {
         (Primitive::Line { .. }, [a, b]) => Primitive::Line { a: *a, b: *b },
-        _ => Primitive::Polyline { vertices: points.to_vec(), closed: false },
+        _ => Primitive::Polyline { vertices: points.to_vec(), closed: false, bulges: ecad_model::Bulges::STRAIGHT },
     }
 }
 
@@ -249,8 +253,16 @@ fn dragged_text(
         let (rid, of) = cx.map.tag_text_of(*h)?;
         let (a, b) = (insert(before, h)?, insert(after, h)?);
         let by = Pt::new(b.x - a.x, b.y - a.y);
-        // A tag block's lines move as the tag.
-        let of = if matches!(of, TextOf::ConnectionPoint(_)) { of } else { TextOf::Tag };
+        // A tag block's lines move as the tag; a fuse terminal's rating moves on its own (a motor's rating line, which
+        // has no place of its own, moves its tag).
+        let own_rating = of == TextOf::Rating
+            && cx
+                .ledger
+                .document()
+                .representations()
+                .get(&rid)
+                .is_some_and(|r| ecad_electrical::devices::texts::shows_own_rating(cx.ledger.document(), r));
+        let of = if matches!(of, TextOf::ConnectionPoint(_)) || own_rating { of } else { TextOf::Tag };
         match found {
             None => found = Some((rid, of, by)),
             Some((r0, o0, b0)) if r0 == rid && o0 == of && (b0.x - by.x).abs() < 1e-9 && (b0.y - by.y).abs() < 1e-9 => {}
@@ -258,6 +270,64 @@ fn dragged_text(
         }
     }
     found.filter(|(_, _, by)| by.is_finite() && (by.x != 0.0 || by.y != 0.0))
+}
+
+/// A wire label dragged on its own: every changed handle is a part of one label, all moved by the same distance. The
+/// line's representation and that distance.
+fn dragged_wire_label(
+    cx: &Ctx<'_>, changed: &[Handle], before: &HashMap<Handle, &Arc<Entity>>, after: &HashMap<Handle, &Arc<Entity>>,
+) -> Option<(RepresentationId, Option<usize>, Pt)> {
+    use cadcraft_engine::doc::EntityKind as K;
+    let at = |m: &HashMap<Handle, &Arc<Entity>>, h: &Handle| match &m.get(h)?.kind {
+        K::Text(t) => Some(Pt::new(t.insert.x, t.insert.y)),
+        K::Line(l) => Some(Pt::new(l.a.x, l.a.y)),
+        _ => None,
+    };
+    let mut found: Option<(RepresentationId, Option<usize>, Pt)> = None;
+    for h in changed {
+        let (rid, leg) = cx.map.label_rep(*h)?;
+        let (a, b) = (at(before, h)?, at(after, h)?);
+        let by = Pt::new(b.x - a.x, b.y - a.y);
+        match found {
+            None => found = Some((rid, leg, by)),
+            Some((r0, l0, b0)) if r0 == rid && l0 == leg && (b0.x - by.x).abs() < 1e-9 && (b0.y - by.y).abs() < 1e-9 => {}
+            Some(_) => return None,
+        }
+    }
+    found.filter(|(_, _, by)| by.is_finite() && (by.x != 0.0 || by.y != 0.0))
+}
+
+/// A head's contact table dragged as one object: every changed handle is a part of the same head's table, all moved by
+/// the same distance. The head and that distance.
+fn dragged_table(
+    cx: &Ctx<'_>, changed: &[Handle], before: &HashMap<Handle, &Arc<Entity>>, after: &HashMap<Handle, &Arc<Entity>>,
+) -> Option<(RepresentationId, Pt)> {
+    use cadcraft_engine::doc::EntityKind as K;
+    let at = |m: &HashMap<Handle, &Arc<Entity>>, h: &Handle| match &m.get(h)?.kind {
+        K::Text(t) => Some(Pt::new(t.insert.x, t.insert.y)),
+        K::Line(l) => Some(Pt::new(l.a.x, l.a.y)),
+        _ => None,
+    };
+    let doc = cx.ledger.document();
+    let mut found: Option<(RepresentationId, Pt)> = None;
+    for h in changed {
+        let (rid, _) = cx.map.device_reference_part(*h)?;
+        let head = ecad_electrical::references::devices::classify::class_in(doc, rid)
+            .is_some_and(|(_, c)| c == ecad_electrical::references::devices::classify::Class::Head);
+        if !head {
+            return None;
+        }
+        let (a, b) = (at(before, h)?, at(after, h)?);
+        let by = Pt::new(b.x - a.x, b.y - a.y);
+        match found {
+            None => found = Some((rid, by)),
+            Some((r0, b0)) if r0 == rid && (b0.x - by.x).abs() < 1e-9 && (b0.y - by.y).abs() < 1e-9 => {}
+            Some(_) => return None,
+        }
+    }
+    // The whole table, never one of its parts alone.
+    let whole = found.is_some_and(|(rid, _)| (0u32..).map_while(|i| cx.map.reference(rid, i)).count() == changed.len());
+    found.filter(|(_, by)| whole && by.is_finite() && (by.x != 0.0 || by.y != 0.0))
 }
 
 pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
@@ -318,6 +388,9 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         // A jumper bar's line moved or copied with other objects is drawn again from its jumper bar.
         .chain(changed_handles.iter().copied().filter(|h| matches!(cx.map.get(*h), Some(Mapped::JumperBar(..)))))
         .chain(added_handles.iter().copied().filter(|h| copied_source(h, &|m, x| matches!(m.get(x), Some(Mapped::JumperBar(..))))))
+        // So is a symbol link's line, from its device's symbols.
+        .chain(changed_handles.iter().copied().filter(|h| matches!(cx.map.get(*h), Some(Mapped::SymbolLink(..)))))
+        .chain(added_handles.iter().copied().filter(|h| copied_source(h, &|m, x| matches!(m.get(x), Some(Mapped::SymbolLink(..))))))
         .chain(added_handles.iter().copied().filter(|h| copied_drawn(h)))
         .collect();
     // One symbol's tag or label moved on its own (dragged, or MOVE on the selected text): it snaps to the nearest
@@ -335,6 +408,50 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
             t.summary = label;
             t.label = Some(MOVE_TEXT);
         }
+        t.amended.extend(changed_handles.iter().copied());
+        return Ok(t);
+    }
+    // A wire label dragged on its own: it goes to the nearest place on its wire (`textplace`), stays on it, and keeps
+    // that place while the wire is drawn again.
+    if removed.is_empty()
+        && added_handles.is_empty()
+        && let Some((rid, leg, by)) = dragged_wire_label(cx, &changed_handles, &before, &after)
+    {
+        let doc = cx.ledger.document();
+        let label = crate::wires::draw::labels_on_page(doc, cx.page)
+            .into_iter()
+            .find(|l| l.rep == rid && l.leg == leg)
+            .ok_or(ProjectError::refused("That wire label is not drawn."))?;
+        let to = Pt::new(label.at.x + by.x, label.at.y + by.y);
+        if let Some(op) = ecad_electrical::styles::commands::text_places::wire_label_op(doc, rid, leg, Some(to))
+            .map_err(|e| ProjectError::refused(e.to_string()))?
+        {
+            t.ops.push(op);
+            t.summary = MOVE_WIRE_LABEL.to_string();
+            t.label = Some(MOVE_WIRE_LABEL);
+        }
+        t.amended.extend(changed_handles.iter().copied());
+        return Ok(t);
+    }
+    // A contact table dragged as one object: it keeps that place (`mirrormove` at its new top).
+    if removed.is_empty()
+        && added_handles.is_empty()
+        && let Some((head, by)) = dragged_table(cx, &changed_handles, &before, &after)
+    {
+        let doc = cx.ledger.document();
+        let Some(Subject::Device(c)) = doc.representations().get(&head).map(|r| r.subject) else {
+            return Err(ProjectError::refused(ecad_electrical::references::devices::read::TABLE_DERIVED));
+        };
+        let dev = ecad_electrical::references::devices::classify::device(doc, c);
+        let mut places = ecad_electrical::references::devices::places::Places::new(doc);
+        let top = crate::references::draw::devices::table(doc, &mut places, &dev)
+            .map(|tb| tb.top)
+            .ok_or(ProjectError::refused(ecad_electrical::references::devices::read::TABLE_DERIVED))?;
+        let m = ecad_electrical::references::commands::devices::plan_mirrormove(doc, c, Some(Pt::new(top.x + by.x, top.y + by.y)), None)
+            .map_err(|e| ProjectError::refused(e.to_string()))?;
+        t.ops.extend(m.ops);
+        t.summary = m.message;
+        t.label = Some(MOVE_TABLE);
         t.amended.extend(changed_handles.iter().copied());
         return Ok(t);
     }
@@ -363,6 +480,10 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         if skipped.iter().all(|h| jumper_bar(cx.map, *h) || copied_source(h, &jumper_bar)) {
             return Err(ProjectError::refused(ecad_electrical::terminal_strips::jumper_bars::JUMPER_BAR_DERIVED));
         }
+        let link = |m: &HandleMap, x: Handle| matches!(m.get(x), Some(Mapped::SymbolLink(..)));
+        if skipped.iter().all(|h| link(cx.map, *h) || copied_source(h, &link)) {
+            return Err(ProjectError::refused(ecad_electrical::devices::commands::symbol_links::LINK_DERIVED));
+        }
         // A T's dot alone.
         let tee = |m: &HandleMap, x: Handle| matches!(m.get(x), Some(Mapped::Tee(_)));
         if skipped.iter().all(|h| tee(cx.map, *h) || copied_source(h, &tee)) {
@@ -389,6 +510,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     // Reference texts erased: each erases its reference, after the loop.
     let mut erased_references: Vec<RepresentationId> = Vec::new();
     let mut erased_jumper_bars: BTreeSet<(ecad_model::DeviceId, u32)> = BTreeSet::new();
+    let mut erased_links: BTreeSet<(ecad_model::DeviceId, u32)> = BTreeSet::new();
     for (h, _) in &removed {
         match cx.map.get(*h) {
             Some(Mapped::Item(id)) => {
@@ -418,6 +540,10 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
             Some(Mapped::JumperBar(c, n)) => {
                 erased_jumper_bars.insert((c, n));
             }
+            // Erasing a symbol link's line unlinks its symbols.
+            Some(Mapped::SymbolLink(c, g)) => {
+                erased_links.insert((c, g));
+            }
             Some(Mapped::Frame(_)) => {}
             // Erasing a device's tag text or terminal label erases that symbol.
             Some(Mapped::Tag(rid)) => erased_references.push(rid),
@@ -433,16 +559,29 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     }
     // Erasing a reference's text erases the reference: its point goes too, unless
     // it was erased with it, and the emptied representation is removed below.
+    // One edit per strip: its erased jumper bars, with their own parts, go.
+    let mut by_strip: std::collections::BTreeMap<ecad_model::DeviceId, Vec<u32>> = std::collections::BTreeMap::new();
+    t.ops.extend(ecad_electrical::devices::commands::symbol_links::unlink_groups(cx.ledger.document(), &erased_links));
     for (c, n) in erased_jumper_bars {
-        let props = cx.ledger.document().devices().get(&c).map(|x| x.properties.clone()).unwrap_or_default();
-        let key = ecad_model::connectivity::jumper_bars::key(n);
-        if let Some(v) = props.get(&key) {
-            t.notes.push(format!("Deleted jumper bar {} {v}.", ecad_electrical::devices::tags::tag_words(cx.ledger.document(), c)));
-        }
-        for k in std::iter::once(key.clone()).chain(ecad_electrical::terminal_strips::accessories::FIELDS.iter().map(|f| format!("{key}.{f}"))) {
-            if let Some(before) = props.get(&k).cloned() {
-                t.ops.push(Op::SetProperty { object: ecad_model::ObjectRef::Device(c), key: k, before: Some(before), after: None });
+        by_strip.entry(c).or_default().push(n);
+    }
+    for (c, ns) in by_strip {
+        let doc = cx.ledger.document();
+        let Some(d) = doc.devices().get(&c) else { continue };
+        let Some(s) = d.device_type.as_strip() else { continue };
+        let mut s = s.clone();
+        for n in ns {
+            if let Some(j) = s.jumper_bars.remove(&n) {
+                t.notes.push(format!(
+                    "Deleted jumper bar {} {} (Hide, under Jumper, keeps a jumper bar and stops drawing it).",
+                    ecad_electrical::devices::tags::tag_words(doc, c),
+                    j.positions.text()
+                ));
             }
+        }
+        let after = ecad_model::Device { device_type: ecad_model::DeviceType::TerminalStrip(s), ..d.clone() };
+        if after != *d {
+            t.ops.push(Op::ModifyDevice { id: c, before: d.clone(), after });
         }
     }
     for rid in erased_references {
@@ -503,6 +642,8 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
             Some(Mapped::Frame(_)) => {}
             Some(Mapped::JumperBar(..)) if skipped.contains(h) => {}
             Some(Mapped::JumperBar(..)) => return Err(ProjectError::refused(ecad_electrical::terminal_strips::jumper_bars::JUMPER_BAR_DERIVED)),
+            Some(Mapped::SymbolLink(..)) if skipped.contains(h) => {}
+            Some(Mapped::SymbolLink(..)) => return Err(ProjectError::refused(ecad_electrical::devices::commands::symbol_links::LINK_DERIVED)),
             Some(Mapped::Tag(_)) if skipped.contains(h) => {}
             Some(Mapped::Tag(_)) => return Err(ProjectError::refused(ecad_electrical::devices::TAG_DERIVED)),
             Some(Mapped::Marker(rid, term)) => {
@@ -829,6 +970,7 @@ fn copy_batch(
             id: new_rep,
             rep: Representation {
                 texts: r.texts.clone(),
+                description: r.description.clone(),
                 subject: Subject::Device(new_comp),
                 page: cx.page,
                 form: r.form,
@@ -883,6 +1025,7 @@ fn copy_batch(
             id: new_rep,
             rep: Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Route(new_r),
                 page: cx.page,
                 form: Form::Drawn,

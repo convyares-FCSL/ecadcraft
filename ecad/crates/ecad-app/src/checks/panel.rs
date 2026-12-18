@@ -4,7 +4,7 @@
 //!
 //! The rows are a copy of [`ecad_electrical::checks::kept::Checks`], which the project builds whole on the
 //! tab's first show and then keeps from each transaction's ops; the copy is taken again only when
-//! that list's revision moved (or the project or the Show filter changed). Live: no refresh button.
+//! that list's revision moved (or the project, the Show filter or the language changed). Live: no refresh button.
 //! The rows are drawn by the one table ([`crate::checks::list`]), patched with the rows
 //! that appeared or went; this tab is its host until the shell places it.
 
@@ -25,6 +25,8 @@ pub(crate) const NO_PROBLEMS: &str = "No problems found.";
 /// The Looks connected row's fix (`joinwires {at}`).
 pub const JOIN: &str = "Join";
 pub(crate) const NUMBER_THEM: &str = "Number them";
+/// The out-of-date built-in symbols row's fix (`starterupdate`).
+pub(crate) const UPDATE_FROM_LIBRARY: &str = "Update from library";
 /// Opens Finalise numbering (the Renumber dialog), never a direct write.
 pub const FINALISE: &str = "Finalise";
 /// Fix buttons for location and function checks.
@@ -57,6 +59,8 @@ pub const GO_TO_OPEN_END: &str = "Go to the open end";
 pub const REMOVE: &str = "Remove";
 /// Start Move Mirror Table for a table over the title block.
 pub(crate) const MOVE_TABLE: &str = "Move table…";
+/// Make an additional main symbol its device's main symbol.
+pub(crate) const MAKE_MAIN_SYMBOL: &str = "Make main symbol";
 /// Open a page's number field (a continuation sheet took its number).
 pub(crate) const RENUMBER_PAGE: &str = "Renumber…";
 pub(crate) const SPLIT_JUMPER_BAR: &str = "Split jumper bar";
@@ -125,8 +129,9 @@ pub fn row_label(r: &Row) -> String {
 #[derive(Debug)]
 pub struct ChecksPanel {
     rows: Vec<Row>,
-    /// (project serial, list revision, filter) the copy was taken at.
-    seen: Option<(u64, u64, BTreeSet<Kind>)>,
+    /// (project serial, list revision, filter, the language shown) the copy was taken at: the table keeps each row's
+    /// words, so a new language copies it again.
+    seen: Option<(u64, u64, BTreeSet<Kind>, &'static str)>,
     /// Kinds unticked in Show (kept for the session).
     pub hidden: BTreeSet<Kind>,
     /// The row gone to last (highlighted).
@@ -203,11 +208,12 @@ impl ChecksPanel {
     /// Bring the copy up to date with the project's kept list (built on the first call).
     pub fn sync(&mut self, serial: u64, p: &mut ecad_engine::Project) {
         let hidden = self.hidden.clone();
+        let language = crate::text::current();
         // The location rows come from the report models, kept the same way.
         // Both are kept by now (the caller waits for the background build); never built here.
         let (Some(checks), Some(reports)) = (p.kept_checks(), p.kept_reports()) else { return };
         let revision = checks.revision.wrapping_mul(1_000_003).wrapping_add(reports.revision);
-        if self.seen.as_ref().is_some_and(|(s, r, h)| *s == serial && *r == revision && *h == hidden) {
+        if self.seen.as_ref().is_some_and(|(s, r, h, l)| *s == serial && *r == revision && *h == hidden && *l == language) {
             return;
         }
         // Built now if it was not; read without changing anything from here on.
@@ -227,7 +233,7 @@ impl ChecksPanel {
         );
         // The update map: a new project or Show filter rebuilds; otherwise only the rows that
         // appeared or went are patched.
-        let same_view = self.seen.as_ref().is_some_and(|(s, _, h)| *s == serial && *h == hidden);
+        let same_view = self.seen.as_ref().is_some_and(|(s, _, h, l)| *s == serial && *h == hidden && *l == language);
         let changed = self.source.set(&rows);
         let changed = if same_view { changed } else { ecad_widgets::table::Changed::All };
         self.table.update(&self.source, changed.clone());
@@ -236,7 +242,7 @@ impl ChecksPanel {
         if self.selected.is_some_and(|i| i >= self.rows.len()) {
             self.selected = None;
         }
-        self.seen = Some((serial, revision, hidden));
+        self.seen = Some((serial, revision, hidden, language));
         self.copies += 1;
     }
 
@@ -262,9 +268,13 @@ impl ChecksPanel {
         Some(match (f, r.check.page) {
             (Fix::Join(at), Some(page)) => Action::JoinWires(page, at),
             (Fix::NumberThem, _) => Action::NumberThem,
+            (Fix::UpdateStarters, _) => Action::UpdateStarters,
             (Fix::Finalise, _) => Action::Finalise,
             (Fix::UseContext(c, a), _) => Action::UseContext(c, a),
             (Fix::SetDesignation(c, _), _) => Action::GoToDevice(c),
+            (Fix::ChoosePart(ecad_electrical::reports::Owner::Device(c)), _) => Action::ChoosePart(c),
+            // An enclosure or panel item: its panel page, with it selected (the inspector shows its part).
+            (Fix::ChoosePart(_), _) => Action::GotoCheck(Box::new(r.check.clone())),
             (Fix::ShowDesignations, _) => Action::ShowDesignations,
             (Fix::ShowReports, _) => Action::ShowReports,
             (Fix::OfferDrawn(c), _) => Action::OfferDrawn(c),
@@ -286,8 +296,7 @@ impl ChecksPanel {
                 _,
             ) => Action::RatingFix(f),
             (
-                Fix::JumperBarOnNonStrip(_)
-                | Fix::MoveToNextFree(_)
+                Fix::MoveToNextFree(_)
                 | Fix::MoveToNewPosition(_)
                 | Fix::FuseDevices
                 | Fix::Plc(..)
@@ -304,6 +313,7 @@ impl ChecksPanel {
             ) => Action::AccessoryFix(f, 0),
             (Fix::PlaceMates(c, side), _) => Action::PlaceMates(c, side),
             (Fix::MoveTable(_), _) => Action::MoveTable(Box::new(r.check.clone())),
+            (Fix::MainSymbol(rep), _) => Action::RunLine(format!("mainsymbol {{\"representation\": \"{}\"}}", rep.hex())),
             (Fix::RenumberPage(page), _) => Action::RenumberPage(page),
             // Use its usual type, Reset, Remove.
             (Fix::Page(f), _) => Action::RunLine(f.line()),
@@ -346,7 +356,7 @@ impl ChecksPanel {
                 }
             });
             let (e, w) = self.counts;
-            ui.label(RichText::new(crate::inspector::checks_tab::count_words(e, w)).small().color(dim));
+            ui.label(RichText::new(crate::inspector::check_card::count_words(e, w)).small().color(dim));
         });
         let fixes = writable && !self.read_only;
         if self.source.fixes != fixes {
@@ -385,4 +395,24 @@ impl ChecksPanel {
         }
         out
     }
+}
+
+/// The Checks screen's kind filter: `Show: All kinds ▾`, a menu with a tick box per kind of check.
+pub(crate) fn kinds_menu(ui: &mut egui::Ui, panel: &mut ChecksPanel) {
+    ui.horizontal(|ui| {
+        let label = if panel.hidden.is_empty() { tr!("checks.panel.all_kinds") } else { tr!("checks.panel.some_kinds") };
+        ui.label(egui::RichText::new(tr!("checks.panel.show")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
+        ui.menu_button(egui::RichText::new(format!("{label} \u{25be}")).small(), |ui| {
+            for k in Kind::ALL {
+                let mut on = !panel.hidden.contains(&k);
+                if ui.checkbox(&mut on, crate::checks::kind_words(k)).changed() {
+                    if on {
+                        panel.hidden.remove(&k);
+                    } else {
+                        panel.hidden.insert(k);
+                    }
+                }
+            }
+        });
+    });
 }

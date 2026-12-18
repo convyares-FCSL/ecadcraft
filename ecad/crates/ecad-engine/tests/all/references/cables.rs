@@ -558,7 +558,7 @@ fn refusals_say_why_and_change_nothing() {
             third,
             "cablecontinue",
             json!({"cable": c2.hex(), "at": [0, 0], "toward": [10, 0]}),
-            "Cable -C02 has no reference to continue from; place one with Cable Reference on its page first.",
+            "Cable -C02 has no reference to continue from. To show it on other wires here, slash them with its tag; to carry its loose lines on, place a Cable Reference on its page first.",
         ),
     ];
     for (page, cmd, params, want) in cases {
@@ -711,6 +711,7 @@ fn hostile_documents_derive_without_panicking() {
                 RepresentationId::from(200 + i as u128),
                 Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Cable(cable),
                     page,
                     form: Form::Drawn,
@@ -761,6 +762,7 @@ fn hostile_documents_derive_without_panicking() {
                 RepresentationId::from(400 + i as u128),
                 Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Cable(cable),
                     page: pg,
                     form: Form::Drawn,
@@ -810,6 +812,7 @@ fn twenty_thousand_references_of_one_cable_stay_bounded_and_fast() {
                     RepresentationId::from(2_000_000 + i as u128),
                     Representation {
                         texts: Default::default(),
+                        description: None,
                         subject: Subject::Cable(cable),
                         page,
                         form: Form::Drawn,
@@ -950,6 +953,7 @@ fn a_ten_thousand_wire_cable_continues_in_bounded_time() {
             id: r,
             rep: Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Cable(cable),
                 page: supply,
                 form: Form::Drawn,
@@ -2114,6 +2118,7 @@ fn hostile_json_values_in_every_parameter_never_panic_or_prompt() {
 fn ref_rep(subject: Subject, page: PageId, items: Vec<ItemId>) -> Representation {
     Representation {
         texts: Default::default(),
+        description: None,
         subject,
         page,
         form: Form::Drawn,

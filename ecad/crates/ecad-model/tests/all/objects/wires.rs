@@ -104,7 +104,7 @@ fn a_wire_is_strict_on_reading() {
         size: WireSize::parse("1.5"),
         colours: Colours::parse("BU"),
         number: Some(WireNumber { text: Text::new("24V-07").unwrap(), kind: ecad_model::objects::wire::NumberKind::Fixed }),
-        potential: Text::new("24V").ok(),
+        potential: Some(ecad_model::connectivity::wiring::default_potential_id("24V")),
         load: Some(Amps(2.0)),
         ..Wire::new(NetId(1), ConductorId(2), ConnectionPointId(4), ConnectionPointId(5))
     };
@@ -512,6 +512,14 @@ fn number_by_switches_every_shown_number_between_net_and_conductor_in_one_edit()
     use ecad_model::connectivity::wiring::{self, NumberBy};
     let mut ids = IdAllocator::seeded(43);
     let mut l = Ledger::new(43);
+    // Numbers given as wires are drawn.
+    let on = Op::SetProperty {
+        object: ecad_model::ObjectRef::Project,
+        key: wiring::NUMBER_AUTO_KEY.into(),
+        before: None,
+        after: Some(ecad_model::naming::words::flag_word(true).to_string()),
+    };
+    l.commit(Author::User, "automatic numbering", vec![on]).unwrap();
     let (p, a, b) = page_with_points(&mut l, &mut ids);
     let (_, c, _) = page_with_points(&mut l, &mut ids);
     let (r1, r2): (ecad_model::RouteId, ecad_model::RouteId) = (ids.fresh(), ids.fresh());

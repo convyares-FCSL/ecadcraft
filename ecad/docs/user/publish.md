@@ -5,9 +5,9 @@ sheet with its frame and title block, in book order. The same pages can be expor
 file per page, for another CAD program. Printing and exporting read the project and record
 nothing. To issue a revision with its PDF and lists, use a release ([releases.md](releases.md)).
 
-## The Publish workspace
+## Release ▸ Publish
 
-Press **Publish** in the top bar (Ctrl+4).
+Choose **Release** in the workspace switcher (Ctrl+9); it opens on its **Publish** tab. The workspace's other tabs are **Revisions** ([Releases](releases.md)) and **Checks** ([Checks](checks.md)).
 
 - **Ribbon ▸ Output**: **Tick all** ticks every page again; **Release** opens the Release dialog for the
   pending revision (released revisions are in Draw ▸ History). **PDF** and **DXF** export the ticked pages, as
@@ -40,7 +40,8 @@ generated pages), where, and the file's size.
 - Every sheet of every page in scope, in book order, with its frame and title block. A report page
   that runs onto several sheets prints all of them.
 - **Black** prints everything in ink (a wire label still names the colour code), and the page previews show it so;
-  **Colour** prints wire colours and the colours of text styles. The default is the project's print setting.
+  **Colour** prints wire colours, a PE level's green and yellow and the colours of text styles. In black a PE level's
+  green stripes print as an ink hatch and its yellow ones are left out. The default is the project's print setting.
 - A missing value in a generated table prints as a black `?`, without the box that flags it on screen: no check
   highlight is ever printed or exported.
 - **Text weight**: **SemiBold** prints sheet text as the screen draws it; **Regular** prints it in the font's
@@ -76,8 +77,8 @@ lower-left corner at the origin, in the project's unit (millimetres or inches):
   free under the SIL Open Font Licence) where the DXF is opened, or the program shows another font.
   A style in another font (a project or text kind set to another family) names the family, not a
   file.
-- **Colour** works as in print: **Colour** keeps wire colours and text-style colours, everything
-  else is ink (colour 7, black on white and white on black); **Black** writes everything, and every
+- **Colour** works as in print: **Colour** keeps wire colours, PE green and yellow and text-style
+  colours, everything else is ink (colour 7, black on white and white on black); **Black** writes everything, and every
   layer, in ink, cable views and frame labels too.
 - **Layers** are ECAD's own, all on and unlocked. Line weights are on each line.
 - What never prints is not written: the marks of connection points and hidden texts.

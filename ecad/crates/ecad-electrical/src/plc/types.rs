@@ -6,16 +6,17 @@
 //!   `plcim` a station with a coupler; `plcdi` → `DigitalIn`, `plcdq` → `DigitalOut`, `plcai` →
 //!   `AnalogIn`, `plcao` → `AnalogOut`, `plcrtd` → `AnalogIn` with the RTD signal, `plciol` →
 //!   `Communication::IoLinkMaster` (its ports its channels), `plcps` and `plcpm` → `System`
-//!   (power supply, power feed), `plccm` → `Communication::Link`. The channel symbols declare their card's.
+//!   (power supply, power feed), `plccm` → `Communication::Link`. The channel symbols declare their card's;
+//!   `chtc` an RTD card's with the thermocouple signal.
 //! - A new module's channel count is the project's `plc.<type>.channels` at the moment it is made
 //!   ([`new_type`]); from then on the count is the module's own.
 //! - [`CardType::of_type`] reads the stored type; nothing is worked out from a symbol.
 
-use ecad_model::DeviceType;
 use ecad_model::objects::plc::{
     ChannelGroup, CommLink, CommRole, Communication, IoLinkMaster, ModuleFunction, PlcModule, PlcRack, Protocol, RackHead, Signal, SystemKind,
     SystemModule,
 };
+use ecad_model::{DeviceType, Word};
 
 use crate::plc::rack::CardType;
 use crate::symbols::StarterKey as K;
@@ -69,7 +70,7 @@ fn card_of_starter(key: K) -> Option<CardType> {
         K::Plcdq | K::Do | K::Chdq => CardType::Dq,
         K::Plcai | K::Chai => CardType::Ai,
         K::Plcao | K::Chao => CardType::Ao,
-        K::Plcrtd | K::Chrtd => CardType::Rtd,
+        K::Plcrtd | K::Chrtd | K::Chtc => CardType::Rtd,
         K::Plciol | K::Chiol => CardType::Iol,
         K::Plcps => CardType::Ps,
         K::Plcpm => CardType::Pm,
@@ -80,10 +81,15 @@ fn card_of_starter(key: K) -> Option<CardType> {
 
 /// What a device starter `key` begins is, with its data.
 pub(crate) fn starter_type(key: K) -> DeviceType {
-    match card_of_starter(key) {
-        Some(t) => of_card(t),
-        None => DeviceType::of_group(key.device_group()),
+    let Some(t) = card_of_starter(key) else { return DeviceType::of_group(key.device_group()) };
+    let mut d = of_card(t);
+    // A cell declaring a signal (`chtc`) begins a card whose channels carry it.
+    if let (Some((_, Some(signal))), DeviceType::PlcModule(m)) = (crate::plc::points::cell_of(key), &mut d) {
+        for g in m.function.groups_mut() {
+            g.signal = signal;
+        }
     }
+    d
 }
 
 /// The type a new device declared `declared` is made with in `doc`: a module's channel count is
@@ -142,7 +148,68 @@ impl CardType {
             | DeviceType::Indicator(_)
             | DeviceType::TerminalStrip(_)
             | DeviceType::Connector(_)
+            | DeviceType::Busbar(_)
             | DeviceType::General => None,
         }
     }
+}
+
+/// What a new card is made with besides its type: its channel count and the signal its channels carry.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct NewCard {
+    /// Its channels, 1–[`ecad_model::objects::plc::MAX_CHANNELS`] (absent: the project's `plc.<type>.channels`).
+    pub channels: Option<u32>,
+    /// A signal its type's data lists (`thermocouple` on an RTD card; absent: its type's own).
+    pub signal: Option<Signal>,
+}
+
+impl NewCard {
+    /// Nothing said.
+    pub fn is_none(&self) -> bool {
+        self.channels.is_none() && self.signal.is_none()
+    }
+}
+
+/// Gives the card `c` that `ops` create the count and signal of `new`, so its pins are numbered for that count
+/// from its first channel.
+///
+/// # Errors
+/// `c` is not a card with channels made in `ops`, a count out of range, or a signal its type's data does not list.
+pub fn shape_new_card(ops: &mut [ecad_model::Op], c: ecad_model::DeviceId, new: NewCard) -> Result<(), crate::CmdError> {
+    use crate::CmdError;
+    if new.is_none() {
+        return Ok(());
+    }
+    let max = u32::from(ecad_model::objects::plc::MAX_CHANNELS);
+    let made = ops.iter_mut().find_map(|op| match op {
+        ecad_model::Op::CreateDevice { id, device } if *id == c => Some(device),
+        _ => None,
+    });
+    let Some(device) = made else { return Err(CmdError::refused("`channels` and `signal` go with a new card.")) };
+    let t = CardType::of_type(&device.device_type).filter(|t| t.has_channels());
+    let (Some(t), DeviceType::PlcModule(m)) = (t, &mut device.device_type) else {
+        return Err(CmdError::refused("`channels` and `signal` go with a PLC card that has channels."));
+    };
+    if let Some(s) = new.signal {
+        let listed: Vec<Signal> =
+            crate::plc::points::table().entries().filter(|(ct, sig, _)| *ct == t && sig.is_some()).filter_map(|(_, s, _)| s).collect();
+        let own = m.function.groups().first().map(|g| g.signal);
+        if Some(s) != own && !listed.contains(&s) {
+            let words: Vec<&str> = own.into_iter().chain(listed).map(|s| s.word()).collect();
+            return Err(CmdError::refused(format!("A {} card's channels carry {}; `{}` is not one.", t.code(), words.join(" or "), s.word())));
+        }
+    }
+    if let Some(n) = new.channels
+        && !(1..=max).contains(&n)
+    {
+        return Err(CmdError::refused(format!("A card has 1–{max} channels, not {n}.")));
+    }
+    let [g] = m.function.groups_mut().try_into().map_err(|_| CmdError::refused("That card has several channel groups; set them in Properties."))?;
+    if let Some(s) = new.signal {
+        g.signal = s;
+    }
+    if let Some(n) = new.channels.and_then(|n| u16::try_from(n).ok()) {
+        g.count = n;
+    }
+    Ok(())
 }

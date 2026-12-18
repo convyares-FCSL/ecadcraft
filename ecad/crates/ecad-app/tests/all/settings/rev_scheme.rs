@@ -18,16 +18,15 @@ fn ok(h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>, line: &
 
 #[test]
 fn the_scheme_card_builds_stages_and_the_release_dialog_starts_the_next_or_reissues() {
-    let dir = std::env::temp_dir().join(format!("ecad-rev-scheme-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-rev-scheme-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = demo_file(&dir);
     let mut h = harness_with(None);
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
-    h.state_mut().open_settings(Section::Project);
+    h.state_mut().open_settings(Section::Revisions);
     h.run_steps(4);
     let run = |h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>| h.get_by_id(RUN).accesskit_node().label().unwrap_or_default();
     assert!(run(&h).starts_with("1, 2, 3"), "the default: {}", run(&h));
@@ -55,7 +54,7 @@ fn the_scheme_card_builds_stages_and_the_release_dialog_starts_the_next_or_reiss
 
     // Issued: the card shows the scheme fixed; after a change the dialog offers the re-issue.
     ok(&mut h, r#"issuerevision {"description": "First issue", "drawn": "CV", "provisional": "issue"}"#);
-    h.state_mut().open_settings(Section::Project);
+    h.state_mut().open_settings(Section::Revisions);
     h.run_steps(4);
     assert!(h.query_by_id(ADD).is_none(), "no + Stage once issued");
     assert!(h.query_by_label("Fixed: Rev 1 is issued.").is_some(), "the scheme is fixed");
@@ -63,10 +62,9 @@ fn the_scheme_card_builds_stages_and_the_release_dialog_starts_the_next_or_reiss
     ok(&mut h, r#"wire {"points": [[10, 10], [60, 10]]}"#);
     open_release(&mut h);
     assert!(h.query_by_id("ecad.release.reissue").is_some(), "a change since Rev 1: Re-issue Rev 1");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Publish ▸ Revisions ▸ Release, as the person opens it.
+/// Release ▸ Revisions ▸ Release, as the person opens it.
 fn open_release(h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>) {
     h.state_mut().open_revisions_tab();
     h.run_steps(3);

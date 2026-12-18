@@ -14,10 +14,10 @@
 //!   tables, symbol search and Release / Print Book; it splits for a companion view ([`mod@layout`]).
 //!   The page decides the workspace: a panel layout page shows in Panels ▸ Layout, any other page in
 //!   Draw;
-//! - the inspector at the right, a 56 px rail of its Device, Layout and Checks tabs when
-//!   collapsed ([`crate::inspector`]), with the Text panel over it (Ctrl+/; [`text_panel`]); the
-//!   rail's Agent tab is the Agent panel ([`crate::agent::panel`]) while agent access is on or a
-//!   finished session's record is kept, drawn over Library's and Publish's right column there;
+//! - the four floating cards ([`cards`]): Browser, Devices and History, and Properties ([`crate::inspector`]),
+//!   with the Text panel over Properties (Ctrl+/; [`text_panel`]); the Agent panel ([`crate::agent::panel`])
+//!   opens in the Properties card while agent access is on or a finished session's record is kept, drawn
+//!   over Library's and Publish's right column there;
 //! - the bottom bar: status, the page well and the view ([`status_bar`]);
 //! - the review drawer under the canvas, only while a symbol review or Compare shows
 //!   ([`drawer`]);
@@ -45,6 +45,7 @@ pub mod home;
 pub mod host;
 pub(crate) mod hover;
 pub mod intent;
+pub mod keymap;
 pub(crate) mod keys;
 pub mod layout;
 pub mod left;
@@ -55,6 +56,7 @@ pub mod placing;
 pub mod ribbon;
 pub mod state;
 pub mod status_bar;
+pub mod symbol_library;
 pub mod table_editor;
 pub(crate) mod text_panel;
 pub mod title_bar;
@@ -94,8 +96,7 @@ pub struct Visit {
 }
 
 /// The tables the data workspaces show ([`ListsView::home`]): Devices, Terminals, PLC, Wiring,
-/// Calculations and Publish ▸ Reports. The Check list is no tab (its checks are the right panel's
-/// Checks) but is still shown when asked for. While a workspace shows a view the left panel or the
+/// Calculations, Release ▸ Checks and Release ▸ Reports. While a workspace shows a view the left panel or the
 /// drawer also hosts, that one defers to it (one table is drawn once a frame).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ListsView {
@@ -113,13 +114,14 @@ pub enum ListsView {
 }
 
 impl ListsView {
-    /// The tabs (the Check list is none).
+    /// The tabs of the Project workspace strip (the Checks screen is Release's).
     pub const ALL: [ListsView; 7] = crate::workspace::frame::TABS;
 
     /// The workspace and tab that show it.
     pub fn home(self) -> (Workspace, Tab) {
         match self {
-            ListsView::Devices | ListsView::Checks => (Workspace::Devices, Tab::Devices),
+            ListsView::Devices => (Workspace::Devices, Tab::Devices),
+            ListsView::Checks => (Workspace::Release, Tab::Checks),
             ListsView::TerminalBlocks => (Workspace::Terminals, Tab::Strips),
             ListsView::Plc => (Workspace::Plc, Tab::Cards),
             ListsView::Wires => (Workspace::Wiring, Tab::Wires),
@@ -141,6 +143,8 @@ impl ListsView {
             (Workspace::Calculations, Tab::Power | Tab::Heat) => ListsView::Power,
             // The parts list is Devices' second view: one row per part, with how many.
             (Workspace::Devices, Tab::PartsList) => ListsView::Reports,
+            // The project's checks: a screen of their own beside Output and Revisions.
+            (Workspace::Release, Tab::Checks) => ListsView::Checks,
             _ => return None,
         })
     }
@@ -169,17 +173,15 @@ pub(crate) const LISTS_CABLES: &str = "Cables";
 pub(crate) const LISTS_POWER: &str = "Power";
 pub(crate) const LISTS_CHECKS: &str = "Check list";
 pub(crate) const LISTS_REPORTS: &str = "Reports";
-/// Said in the inspector's Checks tab while Lists shows the Check list.
-pub(crate) const CHECKS_IN_LISTS: &str = "The checks are shown in Project ▸ Check list.";
 /// Said in the left panel's Devices tab while Lists shows the same view.
 pub(crate) const DEVICES_IN_LISTS: &str = "The devices are shown in Project ▸ Devices.";
 
-/// Publish's two hosted bodies.
+/// Release's two hosted bodies: Revisions and Publish.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum PublishTab {
+pub enum ReleaseTab {
     #[default]
-    Release,
-    PrintBook,
+    Revisions,
+    Publish,
 }
 
 /// Build counters of the hosted views (a commit changing nothing a view shows leaves
@@ -215,7 +217,7 @@ pub struct Shell {
     /// The Cable slash tool's cable picker.
     pub slash_picker: crate::inspector::slash_picker::Picker,
     pub settings_open: bool,
-    pub publish: PublishTab,
+    pub release: ReleaseTab,
     /// The view Lists shows.
     pub lists: ListsView,
     /// The Project workspace's selected row last frame (a new one opens the right
@@ -262,7 +264,7 @@ pub struct Shell {
     pub panels: crate::panels::PanelsView,
     /// Devices ▸ Structure's two lists.
     pub structure: crate::devices::structure::StructureView,
-    /// Publish ▸ Revisions' table.
+    /// Release ▸ Revisions' table.
     pub revisions: crate::publish::revisions::RevisionsView,
     /// Library ▸ Parts' table.
     pub lib_parts: crate::library::parts::PartsView,
@@ -296,7 +298,7 @@ impl Shell {
             tools: tool_strip::ToolStrip::default(),
             slash_picker: crate::inspector::slash_picker::Picker::default(),
             settings_open: false,
-            publish: PublishTab::default(),
+            release: ReleaseTab::default(),
             lists: ListsView::default(),
             project_selected: None,
             head_rows: crate::workspace::frame::HeadRows::One,
@@ -337,7 +339,7 @@ impl Shell {
         self.state.workspace = Workspace::Draw;
         if self.state.right_tab == RightTab::Agent {
             self.state.right_tab = RightTab::Device;
-            self.state.right_collapsed = true;
+            self.state.card_open.close(crate::shell::cards::Card::Device);
         }
         self.state.cad_chrome |= cad_ui;
         self.views = views;
@@ -503,7 +505,7 @@ impl App {
             w if self.project_open() && w.group() == crate::shell::WorkspaceGroup::Data => self.open_reports(),
             // Publish shows Print Book's choices as its own view; Release
             // opens from its button (and History), floating.
-            Workspace::Publish if self.project_open() && self.dialogs.print_book.is_none() => self.open_print_book(None),
+            Workspace::Release if self.project_open() && self.dialogs.print_book.is_none() => self.open_print_book(None),
             _ => {}
         }
     }
@@ -530,7 +532,7 @@ impl App {
         (self.developer.open, self.shell.state.text_panel) = (open, open);
         // The review drawer shows while a review or Compare is open.
         self.shell.state.review = self.drawer_review_tab().is_some();
-        // A new workspace tab shows its table (the Check list, which is no tab, stays until then).
+        // A new workspace tab shows its table.
         let at = (self.shell.state.workspace, self.shell.state.tab());
         if self.shell.synced != Some(at) {
             self.shell.synced = Some(at);
@@ -538,10 +540,10 @@ impl App {
                 self.shell.lists = view;
             }
         }
-        // Publish ▸ Output is Print Book's choices, Publish ▸ Revisions the release.
+        // Release ▸ Publish is Print Book's choices, Release ▸ Revisions the release.
         match (self.shell.state.workspace, self.shell.state.tab()) {
-            (Workspace::Publish, Tab::Output) => self.shell.publish = PublishTab::PrintBook,
-            (Workspace::Publish, Tab::Revisions) => self.shell.publish = PublishTab::Release,
+            (Workspace::Release, Tab::Publish) => self.shell.release = ReleaseTab::Publish,
+            (Workspace::Release, Tab::Revisions) => self.shell.release = ReleaseTab::Revisions,
             _ => {}
         }
         let slots = layout::layout_with(ui.max_rect(), &self.shell.state, crate::shell::tool_strip::bar_width(ui));
@@ -599,7 +601,7 @@ impl App {
                 crate::agent::panel::show(self, ui, slots.right);
             }
             Workspace::Library if own_right && !self.shell.state.text_panel => self.library_panel(ui, slots.right),
-            Workspace::Publish if own_right && !self.shell.state.text_panel => self.publish_right(ui, slots.right),
+            Workspace::Release if own_right && !self.shell.state.text_panel => self.publish_right(ui, slots.right),
             _ => crate::inspector::show(self, ui, &slots),
         }
         drawer::show(self, ui, &slots);
@@ -680,8 +682,8 @@ impl App {
         match self.shell.state.workspace {
             _ if self.table_shown().is_some() => self.project_view(ui, slots.main),
             Workspace::Library => self.library_view(ui, slots.main),
-            Workspace::Publish if tab == Tab::Revisions && self.project_open() => self.revisions_view(ui, slots.main),
-            Workspace::Publish => self.publish_main(ui, slots.main),
+            Workspace::Release if tab == Tab::Revisions && self.project_open() => self.revisions_view(ui, slots.main),
+            Workspace::Release => self.publish_main(ui, slots.main),
             Workspace::Wiring if tab == Tab::Potentials && self.project_open() => self.potentials_view(ui, slots.main),
             Workspace::Panels if tab == Tab::PanelsManager && self.project_open() => self.panels_view(ui, slots.main),
             Workspace::Devices if tab == Tab::Structure && self.project_open() => self.structure_view(ui, slots.main),
@@ -697,9 +699,19 @@ impl App {
         self.table_shown().is_some() && self.shell.lists == ListsView::Devices
     }
 
-    /// Whether a workspace shows the Check list now (the drawer then defers to it).
+    /// Whether the Checks screen is shown now.
     pub fn lists_shows_checks(&self) -> bool {
         self.table_shown().is_some() && self.shell.lists == ListsView::Checks
+    }
+
+    /// Whether the Checks screen (Release ▸ Checks) is shown.
+    pub fn checks_shown(&self) -> bool {
+        self.lists_shows_checks()
+    }
+
+    /// Open the Checks screen: every check in the project (the bottom bar's counter, Home's Fix checks).
+    pub fn show_checks(&mut self) {
+        self.show_project_tab(ListsView::Checks);
     }
 
     /// Whether `at` is over the page shown, with no window or popup above it there.
@@ -776,7 +788,7 @@ impl App {
         let table = self.table_shown().is_some();
         match w {
             _ if table && self.project_open() => self.open_reports(),
-            Workspace::Publish if self.project_open() && self.dialogs.print_book.is_none() => self.open_print_book(None),
+            Workspace::Release if self.project_open() && self.dialogs.print_book.is_none() => self.open_print_book(None),
             _ => {}
         }
         // Project ▸ Reports hosts the window as its preview.
@@ -797,11 +809,11 @@ impl App {
         if w != Workspace::Library && std::mem::take(&mut self.shell.search_from_library) {
             self.search.open = false;
         }
-        // Release floats over Publish; Print Book's dialog is never drawn, Publish's
+        // The Release dialog floats over Release ▸ Publish; Print Book's dialog is never drawn, Publish's
         // own view sets its choices ([`crate::publish`]).
         if let Some(d) = &mut self.dialogs.release {
             d.host = None;
-            d.hidden = w != Workspace::Publish;
+            d.hidden = w != Workspace::Release;
         }
         if let Some(d) = &mut self.dialogs.print_book {
             d.host = None;

@@ -30,30 +30,34 @@ pub const MAX_OFFSET_MM: f64 = 2_000.0;
 pub type ContactLabel = crate::naming::text::Text<MAX_LABEL_CHARS>;
 
 crate::word_enum! {
-    /// Normally open or normally closed.
+    /// Normally open, normally closed, or a change-over (a common point that switches between an NC and an NO).
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub enum PoleKind {
         No,
         Nc,
+        Co,
     }
 }
 
 impl PoleKind {
-    /// `NO` or `NC`.
+    /// `NO`, `NC` or `CO`.
     pub fn upper(self) -> &'static str {
         match self {
             PoleKind::No => "NO",
             PoleKind::Nc => "NC",
+            PoleKind::Co => "CO",
         }
     }
 }
 
-/// The poles of one entry: a count, numbered when read, or one pole with its two labels.
+/// The poles of one entry: a count, numbered when read, one NO or NC pole with its two labels, or one
+/// change-over with its three (common, NC side, NO side: `11/12/14`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ContactPoles {
     Count(NonZeroU8),
     Labels([ContactLabel; 2]),
+    Changeover([ContactLabel; 3]),
 }
 
 /// One entry of an offer: `3P`, `1NO`, `13/14 NC`, `1/2 PNC`.
@@ -72,7 +76,7 @@ impl ContactEntry {
     pub fn len(&self) -> usize {
         match &self.poles {
             ContactPoles::Count(n) => usize::from(n.get()),
-            ContactPoles::Labels(_) => 1,
+            ContactPoles::Labels(_) | ContactPoles::Changeover(_) => 1,
         }
     }
 
@@ -87,6 +91,7 @@ impl ContactEntry {
             (true, PoleKind::Nc) => "PNC",
             (false, PoleKind::No) => "NO",
             (false, PoleKind::Nc) => "NC",
+            (_, PoleKind::Co) => "CO",
         }
     }
 }
@@ -96,6 +101,7 @@ impl fmt::Display for ContactEntry {
         match &self.poles {
             ContactPoles::Count(n) => write!(f, "{n}{}", self.suffix()),
             ContactPoles::Labels([a, b]) => write!(f, "{a}/{b} {}", self.suffix()),
+            ContactPoles::Changeover([a, b, c]) => write!(f, "{a}/{b}/{c} {}", self.suffix()),
         }
     }
 }
@@ -148,8 +154,10 @@ impl ContactSet {
         self.0
             .iter()
             .find(|e| match &e.poles {
-                ContactPoles::Labels(ls) => !ls.iter().all(ok),
-                ContactPoles::Count(_) => false,
+                ContactPoles::Labels(ls) => !ls.iter().all(ok) || e.kind == PoleKind::Co,
+                ContactPoles::Changeover(ls) => !ls.iter().all(ok) || e.kind != PoleKind::Co,
+                // A change-over is an auxiliary contact.
+                ContactPoles::Count(_) => e.kind == PoleKind::Co && e.power,
             })
             .map(|e| format!("\"{e}\" is not a contact"))
     }
@@ -191,5 +199,14 @@ impl ContactTable {
             }
             ContactTable::At { .. } | ContactTable::Auto | ContactTable::Below | ContactTable::Right | ContactTable::Off => None,
         }
+    }
+}
+
+crate::word_enum! {
+    /// Whether a contact table prints its contacts' descriptions.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum TableDescriptions {
+        Shown,
+        Hidden,
     }
 }

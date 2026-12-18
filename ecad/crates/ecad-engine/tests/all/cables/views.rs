@@ -1042,8 +1042,8 @@ fn json_form_results_and_errors_table() {
         (json!({"cable": "00000000000000000000000000000001"}), Err("No such cable.")),
         (json!({"cable": "not hex"}), Err("`cable` must be a hex id, or null")),
         (json!({"cable": 12}), Err("`cable` must be a hex id, or null")),
-        (json!({"cable": c1, "view": "Fan!"}), Err("`view` must be one of \"traditional\", \"fan\", or null")),
-        (json!({"cable": c1, "view": 1}), Err("`view` must be one of \"traditional\", \"fan\", or null")),
+        (json!({"cable": c1, "view": "Fan!"}), Err("`view` must be one of \"traditional\", \"fan\", \"text\", or null")),
+        (json!({"cable": c1, "view": 1}), Err("`view` must be one of \"traditional\", \"fan\", \"text\", or null")),
         (json!({"view": "fan"}), Err("`view` needs `cable`")),
         (json!({"cable": c1, "view": "fan"}), Ok(json!({"view": "fan"}))),
         (json!({"cable": c1, "view": "fan"}), Ok(json!({"changed": false, "view": "fan"}))),
@@ -1698,6 +1698,7 @@ fn degenerate_reference_routes_fall_back_without_panic() {
             ecad_model::Primitive::Polyline {
                 vertices: vec![Pt::new(0.0, 5.0), Pt::new(1.7e308, 5.0), Pt::new(-1.7e308, 5.0), Pt::new(60.0, 5.0)],
                 closed: false,
+                bulges: ecad_model::Bulges::STRAIGHT,
             },
             false,
         ),

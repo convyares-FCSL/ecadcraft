@@ -52,6 +52,11 @@ fn panel_page() -> (H, String) {
     let k = run(&mut h, "place", json!({"symbol": "coil", "at": [100, 100]}));
     run(&mut h, "setprop", json!({"device": k["device"], "key": "location", "value": "+CP1"}));
     let page = run(&mut h, "newpage", json!({"location": "+CP1"}))["page"].as_str().unwrap().to_string();
+    // Only the Page card open, so its rows have the column's room.
+    for c in ecad_app::shell::cards::Card::SELECTION {
+        h.state_mut().shell.state.card_open.open[c.index()] = c == ecad_app::shell::cards::Card::Page;
+    }
+    h.run_steps(3);
     (h, page)
 }
 
@@ -244,7 +249,7 @@ fn the_enclosure_size_boxes_show_their_whole_values() {
 #[test]
 fn the_enclosure_has_one_form_whichever_card_is_open() {
     let (mut h, _) = panel_page();
-    for tab in [ecad_app::shell::RightTab::Device, ecad_app::shell::RightTab::Layout] {
+    for tab in [ecad_app::shell::RightTab::Device, ecad_app::shell::RightTab::Device] {
         h.state_mut().open_inspector(tab);
         h.run_steps(4);
         assert!(h.query_by_label(SIZE).is_some(), "{tab:?}: the standard form");

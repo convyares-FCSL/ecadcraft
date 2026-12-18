@@ -180,7 +180,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                         for c in &titled {
                             let mut on = !hidden.contains(&c.id.0);
                             let last = on && shown <= 1;
-                            let title = crate::i18n::t(ui.ctx(), if c.long.is_empty() { c.title } else { c.long });
+                            let title = crate::i18n::t(ui.ctx(), if c.long.is_empty() { &c.title } else { c.long });
                             if ui.add_enabled(!last, egui::Checkbox::new(&mut on, title)).changed() {
                                 if on {
                                     hidden.retain(|h| *h != c.id.0);
@@ -489,7 +489,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             return;
         }
         let now = match self.view.group_by().and_then(|g| groupable.iter().find(|c| c.id == g)) {
-            Some(c) => crate::i18n::t(ui.ctx(), c.title),
+            Some(c) => crate::i18n::t(ui.ctx(), &c.title),
             None => crate::i18n::t(ui.ctx(), "None"),
         };
         let mut pick = None;
@@ -499,7 +499,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 pick = Some(None);
             }
             for c in &groupable {
-                if ui.button(crate::i18n::t(ui.ctx(), c.title)).clicked() {
+                if ui.button(crate::i18n::t(ui.ctx(), &c.title)).clicked() {
                     pick = Some(Some(c.id));
                 }
             }
@@ -517,27 +517,38 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         export::csv(src, src.columns(), &keys, self.view.words())
     }
 
-    /// The toolbar: search, chips, group, export, the row count.
+    /// The toolbar: search, chips, group, export, the row count. The row count and Copy as CSV keep the right end of the
+    /// first line; the filter, chips and group take the room left of them and wrap onto more lines when it is short, so
+    /// nothing draws over another.
     fn show_toolbar<S: TableSource<Key = K>>(&mut self, ui: &mut Ui, src: &S, out: &mut Vec<TableEvent<K>>) {
-        ui.horizontal(|ui| {
-            let filter = crate::i18n::t(ui.ctx(), "Filter");
-            self.filter_field(ui, filter, 220.0);
-            self.chip_row(ui, src);
-            self.group_menu(ui, src);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(prim::Button::new(crate::i18n::t(ui.ctx(), "Copy as CSV")).kind(Kind::Quiet).small()).clicked() {
-                    out.push(TableEvent::Export(self.csv(src)));
-                }
-                let n = self.view.item_count();
-                let g = cells::fitted(
-                    ui,
-                    &crate::i18n::count(ui.ctx(), n as u64, "{n} row", "{n} rows"),
-                    ui_type::SMALL,
-                    color(crate::SHELL.text_3),
-                    200.0,
-                );
-                let (r, _) = ui.allocate_exact_size(g.size(), Sense::hover());
-                ui.painter().galley(r.min, g, color(crate::SHELL.text_3));
+        let n = self.view.item_count();
+        let count = crate::i18n::count(ui.ctx(), n as u64, "{n} row", "{n} rows");
+        let copy = crate::i18n::t(ui.ctx(), "Copy as CSV");
+        let width_of = |ui: &Ui, text: &str, style: ui_type::TypeStyle| {
+            ui.painter().layout_no_wrap(text.to_string(), crate::fonts::font(ui.ctx(), style), egui::Color32::PLACEHOLDER).size().x
+        };
+        // What the right end takes: the count (at most 200 px), the button and the gaps.
+        let right_w =
+            width_of(ui, &count, ui_type::SMALL).min(200.0) + width_of(ui, copy, ui_type::SMALL) + 4.0 * space::M + 2.0 * ui.spacing().item_spacing.x;
+        let full = ui.available_width();
+        let left_w = (full - right_w).max(120.0);
+        let top = ui.cursor().min;
+        // The right end first: the left part, which may be taller, then sets where the table starts.
+        let first = Rect::from_min_max(pos2(top.x + full - right_w, top.y), pos2(top.x + full, top.y + size::CONTROL));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(first).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
+            if ui.add(prim::Button::new(copy).kind(Kind::Quiet).small()).clicked() {
+                out.push(TableEvent::Export(self.csv(src)));
+            }
+            let g = cells::fitted(ui, &count, ui_type::SMALL, color(crate::SHELL.text_3), 200.0);
+            let (r, _) = ui.allocate_exact_size(g.size(), Sense::hover());
+            ui.painter().galley(r.min, g, color(crate::SHELL.text_3));
+        });
+        ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(top, vec2(left_w, 4000.0))), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                let filter = crate::i18n::t(ui.ctx(), "Filter");
+                self.filter_field(ui, filter, 220.0f32.min(left_w));
+                self.chip_row(ui, src);
+                self.group_menu(ui, src);
             });
         });
     }
@@ -610,29 +621,62 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         // A column starts at least as wide as its heading (with its padding and the sort arrow's room),
         // so a longer heading in another language is not cut off.
         let heading = |c: &Column| {
-            let title = crate::i18n::t(ui.ctx(), c.title);
+            let title = crate::i18n::t(ui.ctx(), &c.title);
             let g = ui.painter().layout_no_wrap(title.to_string(), crate::fonts::font(ui.ctx(), ui_type::CAPTION), color(s.text_2));
             (g.size().x + 2.0 * space::M + size::ICON).ceil()
         };
         let starts: Vec<f32> = cols.iter().map(|c| if let Width::Initial(w) = c.width { w.max(heading(c)) } else { 0.0 }).collect();
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-        let mut builder = egui_extras::TableBuilder::new(ui)
+        // Long lists: Pages shows the rows that fit and a page bar under them; Scroll one scrolling column.
+        let paging = crate::paging::LongLists::shown(ui.ctx()) == crate::paging::LongLists::Pages;
+        let all_rows = self.view.rows().len();
+        let head_guess = if self.bands.is_empty() { size::ROW_TABLE } else { 2.0 * size::ROW_TABLE - space::M };
+        let jump = self.scroll_to.take().and_then(|k| self.view.row_of(k));
+        let mut pager = crate::paging::Pager::new(
+            all_rows,
+            crate::paging::rows_that_fit(ui.available_height() - head_guess, size::ROW_TABLE),
+            crate::paging::page(ui.ctx(), self.id),
+        );
+        if paging {
+            if let Some(i) = jump {
+                pager.page = pager.page_of(i);
+            }
+            match crate::paging::page_keys(ui, ui.available_rect_before_wrap(), focused) {
+                1 => pager.page = (pager.page + 1).min(pager.pages - 1),
+                -1 => pager.page = pager.page.saturating_sub(1),
+                _ => {}
+            }
+            crate::paging::set_page(ui.ctx(), self.id, pager.page);
+        }
+        // Pages: the table has the room of its rows and the page bar keeps its place under it, whatever the last page holds.
+        let room = paging.then(|| Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), head_guess + pager.per as f32 * size::ROW_TABLE)));
+        let mut child = room.map(|r| {
+            let mut c = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::top_down(egui::Align::Min)));
+            c.set_clip_rect(r.intersect(ui.clip_rect()));
+            c.spacing_mut().item_spacing = vec2(0.0, 0.0);
+            c
+        });
+        let table_ui: &mut Ui = match child.as_mut() {
+            Some(c) => c,
+            None => &mut *ui,
+        };
+        let mut builder = egui_extras::TableBuilder::new(table_ui)
             .id_salt((self.id, &hidden))
             .striped(false)
             .resizable(true)
-            .auto_shrink([false, false])
+            .auto_shrink([false, !paging])
+            .vscroll(!paging)
             .min_scrolled_height(0.0)
             .cell_layout(egui::Layout::left_to_right(egui::Align::Center));
         for (c, start) in cols.iter().zip(&starts) {
             builder = builder.column(match c.width {
                 Width::Fixed(w) => egui_extras::Column::exact(w),
                 Width::Initial(_) => egui_extras::Column::initial(*start).at_least(space::XXL).resizable(true).clip(true),
-                Width::Remainder => egui_extras::Column::remainder().at_least(space::XXL).resizable(true).clip(true),
+                // The room left, whatever it is now: a width kept from a wider window would run it past the table.
+                Width::Remainder => egui_extras::Column::remainder().at_least(space::XXL).resizable(false).clip(true),
             });
         }
-        if let Some(k) = self.scroll_to.take()
-            && let Some(i) = self.view.row_of(k)
-        {
+        if !paging && let Some(i) = jump {
             builder = builder.scroll_to_row(i, Some(egui::Align::Center));
         }
         let sort = self.view.sort();
@@ -670,7 +714,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                         }
                     }
                     let rect = Rect::from_min_max(pos2(full.left(), full.bottom() - size::ROW_TABLE), full.max);
-                    let title = crate::i18n::t(ui.ctx(), c.title);
+                    let title = crate::i18n::t(ui.ctx(), &c.title);
                     let r = ui.interact(rect, self.id.with(("head", c.id)), Sense::click());
                     if r.secondary_clicked() {
                         open_chooser = true;
@@ -729,7 +773,8 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             }
         });
         self.chooser_button = button_at;
-        let rows = self.view.rows();
+        let shown = if paging { pager.rows(all_rows) } else { 0..all_rows };
+        let rows = &self.view.rows()[shown];
         let grouped = self.view.group_by().is_some();
         let mut drawn = 0usize;
         let mut clicked: Option<(K, Option<ColumnId>, bool, Modifiers)> = None;
@@ -855,7 +900,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                         let label = crate::i18n::format(
                                             ui.ctx(),
                                             "Edit {column}",
-                                            &[("column", crate::i18n::t(ui.ctx(), c.title).to_string())],
+                                            &[("column", crate::i18n::t(ui.ctx(), &c.title).to_string())],
                                         );
                                         let mut child = ui.new_child(
                                             egui::UiBuilder::new()
@@ -883,7 +928,11 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                         }
                                     }
                                 } else {
-                                    let cell = src.cell(k, c.id);
+                                    let mut cell = src.cell(k, c.id);
+                                    // A choice's stored word is English; it is shown in the language shown.
+                                    if let (ColumnKind::Set(Editor::Choice(_)), Cell::Input(t)) = (&c.kind, &mut cell) {
+                                        *t = crate::i18n::t(ui.ctx(), t).to_string();
+                                    }
                                     let at_cursor = focused && selected && self.selection.cursor() == Some(k) && self.cursor_col == Some(c.id);
                                     let id = self.id.with(("cell", k, c.id));
                                     match cells::draw_with_id(ui, rect, &cell, c.align, at_cursor, id) {
@@ -940,6 +989,12 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             }
         });
         self.rows_drawn = drawn;
+        if let Some(r) = room {
+            ui.advance_cursor_after_rect(r);
+        }
+        if paging && pager.pages > 1 {
+            crate::paging::bar(ui, self.id, pager);
+        }
         if menu.is_some() {
             self.menu = menu;
         }

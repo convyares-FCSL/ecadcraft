@@ -42,6 +42,7 @@ pub(crate) mod label_grid;
 pub mod label_rule;
 pub mod labels;
 pub mod placing;
+pub mod router;
 pub mod routes;
 pub mod words;
 use self::{joining::*, label_rule::*, placing::*, routes::*};

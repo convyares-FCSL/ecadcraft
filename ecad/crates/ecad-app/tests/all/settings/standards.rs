@@ -60,8 +60,8 @@ fn settings_opens_from_the_menu_the_status_bar_and_a_badge_and_esc_returns() {
     // Project menu ▸ Settings.
     crate::pages::project_panel::project_menu(&mut h, ecad_app::shell::SETTINGS);
     assert!(h.state().shell.settings_open);
-    for s in Section::ALL {
-        assert!(h.query_by_id(s.name()).is_some(), "{}", s.name());
+    for g in ecad_app::settings::Group::ALL {
+        assert!(h.query_by_id(g.name()).is_some(), "{}", g.name());
     }
     // Esc: back where you were.
     h.key_press(Key::Escape);
@@ -84,9 +84,12 @@ fn settings_opens_from_the_menu_the_status_bar_and_a_badge_and_esc_returns() {
     assert_eq!((tag.from, tag.value.as_str(), tag.here), (Source::Builtin, "-K", None), "read here, not set");
     assert!(h.query_by_id("ecad.inspector.symbol.coil.prefix").is_some());
     save(&h, &deltas, "042-inspector.png");
-    // A badge opens Standards at that key (the Tag style row's, on the Layout tab under Text on the
+    // A badge opens Standards at that key (the Tag style row's, in the Symbol level's Texts under the
     // sheet).
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Layout);
+    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.run_steps(3);
+    // The Device card closed: the Symbol card's texts in view.
+    h.state_mut().close_card(ecad_app::shell::cards::Card::Device);
     h.run_steps(3);
     click(&mut h, "ecad.origin.text.tag.style");
     assert_eq!((h.state().shell.settings_open, h.state().settings.section), (true, Section::Standards));
@@ -185,7 +188,7 @@ fn the_inspector_sets_a_symbols_tag_shown_and_resets_it() {
     let row = h.state().settings.inspector.rows.iter().find(|r| r.key == "text.tag.show").cloned().unwrap();
     assert_eq!((row.from, row.value.as_str()), (Source::Symbol, "Hidden"));
     // The texts' rows are the Layout tab's.
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Layout);
+    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
     h.run_steps(3);
     h.get_by_id("ecad.inspector.reset.text.tag.show").scroll_to_me();
     h.run_steps(3);

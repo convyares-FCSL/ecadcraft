@@ -51,6 +51,11 @@ fn other_value(e: &Entry) -> Option<String> {
                 "-",
                 // A bundling factor.
                 "0.8",
+                // The BOM page's columns.
+                "tag, description, qty",
+                // The cable lists' columns.
+                "tag, description, length",
+                "description, cables",
                 // The BOM's rating columns.
                 "current, power",
                 // A panel size, a size list and an outer diameter table.

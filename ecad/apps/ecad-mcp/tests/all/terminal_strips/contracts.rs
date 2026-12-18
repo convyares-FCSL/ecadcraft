@@ -5,7 +5,7 @@
 //! nothing.
 
 use ecad_engine::agent::policy;
-use ecad_model::{Author, ObjectRef, Op};
+use ecad_model::{Author, Op};
 use serde_json::{Value, json};
 
 use crate::common::writer;
@@ -59,10 +59,9 @@ fn terminal_strip_commands_through_execute() {
     assert_eq!(label, "Renumber terminal blocks");
     assert!(ops.iter().any(|o| matches!(o, Op::AddConnectionPoint { connection_point, .. } if connection_point.label.as_deref() == Some("5"))));
     // The offers.
-    c.exec("setprop", json!({"device": strip, "key": "terminal_blocks", "value": "8+1PE"}));
-    assert!(
-        matches!(&last_by_agent(&mut c).1[..], [Op::SetProperty { object: ObjectRef::Device(_), key, after: Some(v), .. }] if key == "terminal_blocks" && v == "8+1PE")
-    );
+    c.exec("strip", json!({"strip": strip, "offer": "8+1PE"}));
+    let ops = last_by_agent(&mut c).1;
+    assert!(matches!(&ops[..], [Op::ModifyDevice { .. }]) && crate::common::changes_strip(&ops, "offer"), "{ops:?}");
     c.exec("setprop", json!({"cable": cable, "key": "cores", "value": "5G"}));
     assert!(
         matches!(&last_by_agent(&mut c).1[..], [Op::ModifyCable { after, .. }] if after.offer.as_ref().map(ToString::to_string).as_deref() == Some("5G"))
@@ -88,9 +87,11 @@ fn terminal_strip_commands_through_execute() {
     assert_eq!(cores["spare"], json!(["4", "GNYE"]));
     let list = c.exec("cablelist", json!({}));
     assert_eq!(list["rows"][0]["spare_text"], "2 (4, GNYE)", "{list}");
-    let checks =
-        c.exec("checks", json!({"kinds": ["too-many-terminal-blocks", "too-many-cores", "core-twice", "no-core-count", "terminal-block-twice"]}));
+    let checks = c.exec("checks", json!({"kinds": ["too-many-terminal-blocks", "too-many-cores", "core-twice", "terminal-block-twice"]}));
     assert_eq!(checks["checks"], json!([]), "{checks}");
+    // The cable's cores are typed, so no required-blank row counts a cable with no cores.
+    let blanks = c.exec("checks", json!({"kinds": ["required-blank"]}));
+    assert!(blanks["checks"].as_array().unwrap().iter().all(|r| r["which"] != json!("1 cable has no Cores")), "{blanks}");
     assert_eq!(c.log().len(), n, "reads record nothing");
 }
 
@@ -102,7 +103,7 @@ fn with_writes_off_the_strip_writes_are_refused_and_the_reads_work() {
         ("place", json!({"symbol": "terminal_block", "at": [0, 0]})),
         ("terminalblocks", json!({"from": [0, 0], "to": [10, 0]})),
         ("bridge", json!({"from": "00000000000000000000000000000001", "to": "00000000000000000000000000000002"})),
-        ("setprop", json!({"device": "00000000000000000000000000000001", "key": "terminal_blocks", "value": "12"})),
+        ("strip", json!({"strip": "00000000000000000000000000000001", "offer": "12"})),
         ("setprop", json!({"cable": "00000000000000000000000000000001", "key": "cores", "value": "7G"})),
         ("setprop", json!({"device": "00000000000000000000000000000001", "key": "numbering", "value": "new_number"})),
         ("newpage", json!({"generated": "terminal_blocks"})),
@@ -160,4 +161,31 @@ fn the_strip_commands_describe_and_answer_as_their_types() {
     assert_eq!(rows.iter().filter(|r| matches!(r, PlanRow::TerminalBlock(_))).count(), 3, "{rows:?}");
     let cores: CablecoresReply = read(c.exec("cablecores", json!({"cable": hex(&slash, "cable")})));
     assert_eq!(cores.cores.len() + cores.over.len(), 3, "{cores:?}");
+}
+
+/// A two-deck sensor terminal is labelled position, deck and potential (`2.1S`, `2.2+`), a one-deck one position
+/// and potential (`1.+`); an agent relabels a level with `terminalblocklabel`, and a name that is no command is
+/// refused as such, with the command it may mean.
+#[test]
+fn sensor_levels_are_labelled_by_deck_and_an_agent_relabels_them() {
+    let mut c = writer(WRITER_SEED);
+    for x in [100, 120, 140] {
+        c.wire_pp(json!({"points": [[x, 200], [x, 100]]}));
+    }
+    let one = c.exec("terminalblocks", json!({"type": "SEN", "level": "+", "position": "1", "from": [90, 170], "to": [110, 170]}));
+    assert_eq!(one["connection_points"][0]["label"], "1.+", "{one}");
+    let strip = hex(&one, "strip");
+    let s = c.exec("terminalblocks", json!({"strip": strip, "type": "SEN2", "level": "1S", "position": "2", "from": [115, 170], "to": [125, 170]}));
+    assert_eq!(s["connection_points"][0]["label"], "2.1S", "{s}");
+    let p = c.exec("terminalblocks", json!({"strip": strip, "type": "SEN2", "level": "2+", "position": "2", "from": [135, 170], "to": [145, 170]}));
+    assert_eq!(p["connection_points"][0]["label"], "2.2+", "{p}");
+    // The old name is no command; the refusal names the one that relabels.
+    let m = c.refused("execute", json!({"command": "termlabel", "params": {}}));
+    assert!(m.contains("not a command") && m.contains("Did you mean terminalblocklabel?"), "{m}");
+    let t = hex(&s["connection_points"][0], "connection_point");
+    c.exec("terminalblocklabel", json!({"connection_point": t, "text": "2.1SIG"}));
+    let doc = c.doc();
+    let id = serde_json::from_value(json!(t)).unwrap();
+    assert_eq!(ecad_electrical::terminal_strips::terminal_blocks::shown_label(&doc, id).as_deref(), Some("2.1SIG"));
+    assert!(!last_by_agent(&mut c).1.is_empty());
 }

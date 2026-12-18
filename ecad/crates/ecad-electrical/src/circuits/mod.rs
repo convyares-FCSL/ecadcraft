@@ -72,6 +72,7 @@ use ecad_model::objects::styles::wire::{ConductorClass, Material};
 use ecad_model::objects::wire::CircuitInputs;
 use ecad_model::{CableId, DeviceId, Document, NetKey, ObjectRef, Op, StyleRef, WireId, Word};
 
+use crate::checks::{Fill, Sentence};
 use crate::defaults;
 use crate::devices::ratings::dataset::{Dataset, Insulation};
 use crate::styles::{cable, ratingtable, wire};
@@ -182,15 +183,29 @@ impl RatedSubject {
 
     /// Its words in a row: the wire number (or `wire`), the cable tag.
     pub fn words(self, doc: &Document) -> String {
+        match self.fill(doc) {
+            crate::checks::Fill::Text(t) => t,
+            crate::checks::Fill::Word(w) => w.to_string(),
+            _ => String::new(),
+        }
+    }
+
+    /// What a screen sentence puts for it: the wire number or cable tag as written, else the word `wire`, which the
+    /// catalog translates.
+    pub fn fill(self, doc: &Document) -> crate::checks::Fill {
+        use crate::checks::Fill;
         match self {
-            RatedSubject::Wire(c) => doc.wires().get(&c).and_then(|x| x.number_text()).map(str::to_string).unwrap_or_else(|| {
-                let conn = doc.connectivity();
-                conn.net_of_conductor(c)
-                    .and_then(|n| conn.net(n))
-                    .and_then(|n| ecad_model::connectivity::wiring::net_number(doc, n))
-                    .unwrap_or_else(|| "wire".into())
-            }),
-            RatedSubject::Cable(k) => crate::cables::cable_title(doc, k),
+            RatedSubject::Wire(c) => doc
+                .wires()
+                .get(&c)
+                .and_then(|x| x.number_text())
+                .map(str::to_string)
+                .or_else(|| {
+                    let conn = doc.connectivity();
+                    conn.net_of_conductor(c).and_then(|n| conn.net(n)).and_then(|n| ecad_model::connectivity::wiring::net_number(doc, n))
+                })
+                .map_or(Fill::Word("wire"), Fill::Text),
+            RatedSubject::Cable(k) => Fill::Text(crate::cables::cable_title(doc, k)),
         }
     }
 }
@@ -200,23 +215,19 @@ impl RatedSubject {
 ///
 /// # Semantics
 /// [`evaluate`], the volt drop and the protection side read a subject only through this trait, so
-/// a wire and a cable are rated by the same code. `length` and `type` are a cable's properties
-/// until they get types of their own.
+/// a wire and a cable are rated by the same code.
 pub trait Circuit {
     /// Its own rating inputs; each overrides the project's.
     fn inputs(&self) -> &CircuitInputs;
     /// Its typed design current Ib, in A.
     fn load(&self) -> Option<f64>;
-    /// Its length as typed (`25 m`).
-    fn length(&self) -> Option<&str>;
-    /// Its free-text type (`4G2.5`), read for a size when it has no cable type.
-    fn type_text(&self) -> Option<&str>;
+    /// Its length in metres.
+    fn length(&self) -> Option<f64>;
+    /// The cross-section its type's notation names, in mm² (a cable's [`ecad_model::Cable::type_cores`]), used for a
+    /// size when it has no cable type; a wire's size is its own.
+    fn notation_size(&self) -> Option<f64>;
     /// The device it names as its protection, over the trace's.
     fn protected_by(&self) -> Option<ecad_model::objects::wire::ProtectedBy>;
-}
-
-fn named<'a>(p: &'a ecad_model::Properties, key: &str) -> Option<&'a str> {
-    p.get(key).map(String::as_str).filter(|v| !v.trim().is_empty())
 }
 
 impl Circuit for ecad_model::objects::wire::Wire {
@@ -226,11 +237,11 @@ impl Circuit for ecad_model::objects::wire::Wire {
     fn load(&self) -> Option<f64> {
         self.load.map(|a| a.0)
     }
-    fn length(&self) -> Option<&str> {
-        named(&self.display, "length")
+    fn length(&self) -> Option<f64> {
+        self.length.map(|l| l.0 as f64 / 1000.0)
     }
-    fn type_text(&self) -> Option<&str> {
-        named(&self.display, "type")
+    fn notation_size(&self) -> Option<f64> {
+        None
     }
     fn protected_by(&self) -> Option<ecad_model::objects::wire::ProtectedBy> {
         self.protected_by
@@ -244,11 +255,11 @@ impl Circuit for ecad_model::Cable {
     fn load(&self) -> Option<f64> {
         self.load.map(|a| a.0)
     }
-    fn length(&self) -> Option<&str> {
-        named(&self.properties, "length")
+    fn length(&self) -> Option<f64> {
+        self.length.map(|l| l.0 as f64 / 1000.0)
     }
-    fn type_text(&self) -> Option<&str> {
-        named(&self.properties, "type")
+    fn notation_size(&self) -> Option<f64> {
+        self.type_cores.as_ref().and_then(ecad_model::objects::styles::cable::CoreOffer::size).and_then(ecad_model::objects::wire::WireSize::mm2)
     }
     fn protected_by(&self) -> Option<ecad_model::objects::wire::ProtectedBy> {
         self.protected_by
@@ -279,14 +290,14 @@ pub enum Issue {
     },
     /// The panel or ambient is at or above θmax.
     TooHot {
-        place: String,
+        place: Fill,
         temp: f64,
         max: f64,
     },
     LoadOver,
     VoltDropOver,
     BundlingUnset,
-    /// `protected_by` names a device that is not there (read so from a file).
+    /// `protected_by` names a device that is not there (read so from a file): its ID.
     DeviceMissing(String),
     /// No device found (`true`: the trace stopped at its bound).
     NoDevice(bool),
@@ -294,16 +305,21 @@ pub enum Issue {
     /// A device whose rating does not read.
     DeviceUnread(DeviceId, String),
     NamedDevice(String),
-    NoData(String),
+    /// A subject with no rated current (counted project-wide; its row is the count's).
+    NoData,
     /// The basis is a rating table and none is chosen.
     NoTableChosen,
-    NoTable(String),
+    /// The rating table says why it cannot give a value; the sentence starts with `{who}`.
+    NoTable(Sentence),
+    /// The rating table itself has a bad row, or is too big (its own row in the list).
+    TableBad(Sentence),
+    /// The rating table has an odd pair (its own row in the list).
+    TableOdd(Sentence),
     Assumed,
     NoCurrent,
-    BadValue(&'static str, String),
     /// The cores' line potentials are on different supplies: `L1 (400/230 V 3~) and 24V (24 V DC)`.
     SupplyMixed(String),
     /// One line of a three-phase supply with a neutral core, and the supply has no line-to-neutral
     /// voltage typed: `L1 of 400 V 3~`.
-    SupplyNoVoltage(String),
+    SupplyNoVoltage(String, Option<String>),
 }

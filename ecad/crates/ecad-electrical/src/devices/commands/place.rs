@@ -21,14 +21,18 @@ use crate::error::CmdError;
 use crate::symbols::proposals::Proposed;
 use crate::symbols::{Side, Starter};
 
-/// `device` read as a hex ID (`None` when not given).
+/// The device `device` names: an ID or any tag the app prints for it ([`devices::tags::device_named`];
+/// `None` when not given).
 ///
 /// # Errors
-/// Text that is not a hex ID.
-pub fn device_id(device: Option<&str>) -> Result<Option<DeviceId>, CmdError> {
+/// It names no device (an ID of none: "No such device."), or two.
+pub fn device_id(doc: &Document, device: Option<&str>) -> Result<Option<DeviceId>, CmdError> {
     match device {
         None => Ok(None),
-        Some(t) => DeviceId::parse(t).map(Some).ok_or_else(|| CmdError::input("`device` must be a device ID (32 hex digits)")),
+        Some(t) if t.trim().len() == 32 && DeviceId::parse(t.trim()).is_some_and(|c| !doc.devices().contains_key(&c)) => {
+            Err(CmdError::NotFound(Noun::Device))
+        }
+        Some(t) => devices::tags::device_named(doc, t).map(Some),
     }
 }
 
@@ -65,6 +69,9 @@ pub fn device_target(doc: &Document, device: Option<DeviceId>, tag: Option<&str>
                     devices::tags::tag_words(doc, c)
                 )));
             }
+            if let Some(c) = devices::tags::printed_named(doc, t) {
+                return Ok(Target::Join(c));
+            }
             Ok(Target::New(Some(tag::enter(t, style(doc))?)))
         }
         (None, None) => Ok(Target::New(None)),
@@ -79,6 +86,9 @@ pub fn device_target(doc: &Document, device: Option<DeviceId>, tag: Option<&str>
 /// A tag that does not read, or a cable's.
 pub fn project_target(doc: &Document, device: Option<DeviceId>, tag: Option<&str>) -> Result<(Option<DeviceId>, Option<tag::Entry>), CmdError> {
     let Some(t) = tag else { return Ok((device, None)) };
+    if let Some(c) = devices::tags::printed_named(doc, t) {
+        return Ok((Some(c), None));
+    }
     free_or_held(doc, tag::enter(t, style(doc))?, "device")
 }
 
@@ -111,6 +121,9 @@ pub fn strip_target(doc: &Document, device: Option<DeviceId>, tag: Option<&str>)
         (Some(c), _) if crate::terminal_strips::strip_of(doc, c).is_none() => Err(not_strip(c)),
         (Some(c), _) => Ok((Some(c), None)),
         (None, Some(t)) => {
+            if let Some(c) = devices::tags::printed_named(doc, t) {
+                return if crate::terminal_strips::strip_of(doc, c).is_some() { Ok((Some(c), None)) } else { Err(not_strip(c)) };
+            }
             let typed = tag::enter(t, devices::padding(doc))?;
             if let tag::Entry::Tag(given) = &typed
                 && let Some(c) = devices::tags::holder_of(doc, &given.key(), None)
@@ -133,6 +146,9 @@ pub fn card_target(doc: &Document, device: Option<DeviceId>, tag: Option<&str>) 
         (Some(c), _) if doc.devices().contains_key(&c) => Ok((Some(c), None)),
         (Some(_), _) => Err(CmdError::NotFound(Noun::Device)),
         (None, Some(t)) => {
+            if let Some(c) = devices::tags::printed_named(doc, t) {
+                return Ok((Some(c), None));
+            }
             let typed = tag::enter(t, style(doc))?;
             Ok(match &typed {
                 tag::Entry::Tag(g) => match devices::tags::holder_of(doc, &g.key(), None) {
@@ -206,13 +222,13 @@ pub fn tagless(starter: &Starter, joins: bool, name: Option<&str>, caption: Opti
         Some(n) => Some(crate::wires::valid_name(n)?),
         None => None,
     };
-    if starter.key == crate::symbols::StarterKey::Continuation && name.is_none() {
+    if starter.key.is_continuation() && name.is_none() {
         return Err(CmdError::input("`name` is required for a continuation (the potential or signal it carries, e.g. 24V)"));
     }
     // A continuation may be placed with its caption.
     let caption = match caption {
         None => None,
-        Some(_) if starter.key != crate::symbols::StarterKey::Continuation => {
+        Some(_) if !starter.key.is_continuation() => {
             return Err(CmdError::refused(format!("Only continuation arrows have a caption; that is a {}.", starter.name.to_lowercase())));
         }
         Some(t) => crate::continuations::caption_text(Some(t))?,
@@ -304,6 +320,9 @@ pub struct PlacedSymbol {
     pub tag: String,
     /// Whether it joined a device that was there.
     pub joined: bool,
+    /// Whether it joined as an additional main symbol (the device's main symbol drawn again).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub additional: bool,
     /// Whether a joined contact took its part's next offered labels.
     pub offer_slot: bool,
     /// The pages the device is now drawn on, by position.
@@ -481,7 +500,10 @@ pub struct PlacedProjectSymbol {
     pub tag: String,
     /// Whether it joined a device that was there.
     pub joined: bool,
-    /// The device's connection points.
+    /// Whether it joined as an additional main symbol (the device's main symbol drawn again).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub additional: bool,
+    /// Its connection points, in definition order.
     pub connection_points: Vec<PlacedPoint>,
     /// What the place proposed for function and location.
     #[serde(flatten)]

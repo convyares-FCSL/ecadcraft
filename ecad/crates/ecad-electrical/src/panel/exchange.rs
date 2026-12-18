@@ -21,7 +21,7 @@
 
 use std::cmp::Ordering;
 
-use ecad_model::objects::panel::{Axis, CutOutShape, Face, MAX_MM, Mounting, PanelItemKind, PartFields, RailProfile, TrunkingStyle};
+use ecad_model::objects::panel::{Axis, CutOutShape, Face, MAX_MM, Mounting, PanelItemKind, RailProfile, TrunkingStyle};
 use ecad_model::{Device, DeviceId, Document, EnclosureId, PanelItemId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -69,11 +69,11 @@ pub struct Part {
 }
 
 impl Part {
-    fn of(p: &PartFields) -> Part {
+    fn of(p: &ecad_model::objects::parts::PartLine) -> Part {
         Part {
-            part_number: p.part_number.as_ref().map(|t| t.as_str().to_string()),
-            manufacturer: p.manufacturer.as_ref().map(|t| t.as_str().to_string()),
-            article_number: p.article_number.as_ref().map(|t| t.as_str().to_string()),
+            part_number: p.part_number().map(str::to_string),
+            manufacturer: p.maker().map(str::to_string),
+            article_number: p.order_code().map(str::to_string),
         }
     }
 }
@@ -296,9 +296,13 @@ fn exchange_device(doc: &Document, id: DeviceId, d: &Device) -> ExchangeDevice {
     });
     ExchangeDevice {
         id: device_text(id),
-        tag: d.tag_shown(),
+        tag: crate::devices::tags::tag_shown_of(doc, id),
         description: text_of(&d.description),
-        part: Part { part_number: text_of(&d.part_number), manufacturer: text_of(&d.manufacturer), article_number: text_of(&d.article_number) },
+        part: Part {
+            part_number: d.part_number().map(str::to_string),
+            manufacturer: d.manufacturer().map(str::to_string),
+            article_number: d.article_number().map(str::to_string),
+        },
         type_text: text_of(&d.type_text),
         // A 3D model needs the depth too: a size without one is left out and counted (`without_size`).
         size: sheet.size.and_then(|s| s.whole()).map(|s| [s.width.0, s.height.0, s.depth.0]),
@@ -320,8 +324,8 @@ pub fn export(doc: &Document, e: EnclosureId) -> Result<PanelExchange, CmdError>
     let mut ids: Vec<(DeviceId, Option<String>)> = doc
         .devices()
         .iter()
-        .filter(|(_, d)| d.location.id() == Some(enc.location) && d.datasheet.mounting != Some(Mounting::Elsewhere))
-        .map(|(id, d)| (*id, d.tag_shown()))
+        .filter(|(id, d)| crate::locations::location_id(doc, **id) == Some(enc.location) && d.datasheet.mounting != Some(Mounting::Elsewhere))
+        .map(|(id, _)| (*id, crate::devices::tags::tag_shown_of(doc, *id)))
         .collect();
     if ids.len() > MAX_DEVICES {
         return Err(CmdError::refused(format!("{code} has {} devices; a panel exchange file holds at most {MAX_DEVICES}.", ids.len())));
@@ -352,14 +356,15 @@ pub fn export(doc: &Document, e: EnclosureId) -> Result<PanelExchange, CmdError>
                 style: *style,
                 part: Part::of(part),
             }),
-            PanelItemKind::CutOut { at, shape, note } => cut_outs.push(ExchangeCutOut {
+            PanelItemKind::CutOut { at, shape } => cut_outs.push(ExchangeCutOut {
                 id: item_text(*id),
                 face: item.face,
                 at: [at.x.0, at.y.0],
                 shape: ExchangeShape::of(shape),
-                note: text_of(note),
+                note: text_of(&item.note),
             }),
-            PanelItemKind::Dimension { .. } => {}
+            // A busbar is not in the exchange format yet.
+            PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => {}
         }
     }
     if runs.len() > MAX_RUNS || cut_outs.len() > MAX_RUNS {

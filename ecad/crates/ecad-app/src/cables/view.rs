@@ -61,16 +61,6 @@ pub struct Drawing {
     pub glands: [String; 2],
 }
 
-/// The core colour of row `i` labelled `label`: the label itself when it is a colour code, else the
-/// cable type's colour at that place.
-pub(crate) fn core_colour(label: &str, i: usize, colours: &[String]) -> Option<String> {
-    let l = label.trim();
-    if l.chars().any(|c| c.is_ascii_alphabetic()) && ecad_electrical::cables::words::colour_code(l).is_some() {
-        return Some(l.to_ascii_uppercase());
-    }
-    colours.get(i).cloned()
-}
-
 /// The point part of `-X01:1` (`1`), or the whole text.
 fn pin(of: &str) -> &str {
     of.rsplit_once(':').map_or(of, |(_, p)| p)
@@ -122,7 +112,7 @@ impl crate::shell::app::App {
             let _ = self.run_value("setprop", json!({"cable": cable.hex(), "key": key, "value": "yes"}));
             return;
         }
-        let check = Check { kind: Kind::CoreOpen, page, at, object, which: label, fix: None };
+        let check = Check { kind: Kind::CoreOpen, page, at, object, said: ecad_electrical::checks::Sentence::subject(label), fix: None };
         self.panel_action(crate::pages::project_panel::Action::GotoCheck(Box::new(check)));
     }
 }
@@ -289,7 +279,7 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing) {
         let (l_wire, r_wire) = (&c.wire, &c.field_wire);
         let words = |wire: &String, pt: &String| match (wire.is_empty(), pt.is_empty()) {
             (_, true) if c.unused => tr!("cables.list.not_used_2").to_string(),
-            (_, true) => "open".to_string(),
+            (_, true) => crate::text::label("open").to_string(),
             (true, false) => pt.clone(),
             (false, false) => format!("{wire} \u{b7} {pt}"),
         };

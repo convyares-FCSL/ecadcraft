@@ -33,6 +33,17 @@ pub fn devices(doc: &Document, query: Option<&str>) -> Vec<DeviceId> {
         })
         .collect();
     v.sort();
+    // Sub-parts by their printed name (`-B07 X01`), after the tagged devices.
+    let bare = |s: &str| s.trim().trim_start_matches('-').to_lowercase();
+    let mut subs: Vec<(String, DeviceId)> = doc
+        .devices()
+        .iter()
+        .filter(|(_, d)| d.part_of.is_some())
+        .filter_map(|(id, _)| Some((crate::devices::tags::tag_shown_of(doc, *id)?, *id)))
+        .filter(|(t, _)| query.is_none_or(|q| bare(t).starts_with(&bare(q))))
+        .collect();
+    subs.sort();
+    v.extend(subs.into_iter().map(|(t, id)| (String::new(), u64::MAX, t, id)));
     // A typed half tag (`-X10.S`, `-X10.P:3`) finds its
     // connector.
     if v.is_empty()
@@ -200,7 +211,7 @@ pub struct DeviceSymbol {
     pub page_number: Option<usize>,
     /// What it is for the device.
     pub role: ecad_model::Role,
-    /// The starter symbol it was placed from.
+    /// The symbol it was placed from: a starter's key, or a project symbol's key (else its name).
     pub symbol: Option<String>,
     /// Its connection points' labels.
     pub connection_points: Vec<String>,
@@ -262,7 +273,11 @@ pub(crate) fn device_props(doc: &Document, c: DeviceId) -> DeviceProps {
                 page: r.page,
                 page_number: order.get(&r.page).copied(),
                 role: r.role,
-                symbol: rep_starter(doc, r).map(|s| s.key.to_string()),
+                // A starter by its key; a project symbol by its own key, else its name.
+                symbol: rep_starter(doc, r).map(|s| s.key.to_string()).or_else(|| {
+                    crate::devices::tags::rep_definition(doc, r)
+                        .map(|(d, _)| crate::symbols::project::registry_key(d).unwrap_or_else(|| d.name.to_string()))
+                }),
                 connection_points: labels,
                 context: crate::locations::rep_context(doc, r, &mut boxes).value,
                 location: crate::locations::rep_location(doc, c, r).value,
@@ -277,7 +292,7 @@ pub(crate) fn device_props(doc: &Document, c: DeviceId) -> DeviceProps {
     let loc = crate::locations::resolve_with(doc, c, &mut boxes);
     DeviceProps {
         device: c,
-        tag_shown: comp.tag_shown(),
+        tag_shown: crate::devices::tags::tag_shown_of(doc, c),
         description: shown("description"),
         maker: shown("maker"),
         part_number: shown("part_number"),

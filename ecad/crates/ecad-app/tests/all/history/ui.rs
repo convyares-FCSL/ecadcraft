@@ -53,8 +53,8 @@ fn last_label(h: &mut H) -> String {
 
 #[test]
 fn the_history_tab_makes_a_version_shows_it_and_branches_from_it() {
-    let dir = std::env::temp_dir().join(format!("ecad-020-ui-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-020-ui-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = demo_file(&dir);
     let deltas: Deltas = Arc::default();
     let mut h = harness_with(Some(deltas.clone()));
@@ -157,5 +157,4 @@ fn the_history_tab_makes_a_version_shows_it_and_branches_from_it() {
     h.run_steps(3);
     assert_eq!(h.state_mut().branch_info().unwrap().name, "Option Z");
     assert!(h.state_mut().window_title().contains("· Option Z"));
-    let _ = std::fs::remove_dir_all(&dir);
 }

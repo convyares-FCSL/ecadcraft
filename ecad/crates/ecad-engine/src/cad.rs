@@ -10,6 +10,8 @@
 //! rendering), and anything ECAD-specific.
 
 pub use cadcraft_engine::doc::{Drawing, EntityKind, Handle, Space, entity_bounds, extent_bounds};
+/// The folders an agent's files must lie in (`--automation-read-root`, `--automation-write-root`).
+pub use cadcraft_engine::file_access;
 pub use cadcraft_engine::fonts::ttf::installed as installed_fonts;
 pub use cadcraft_engine::geom::{Bounds2, Vec2};
 pub use cadcraft_engine::grips::GripMode;

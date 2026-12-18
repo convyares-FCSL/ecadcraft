@@ -53,6 +53,27 @@ beside the cursor.
   runs, a right-click is Enter and opens no wheel.
 - Ctrl+Z inside a tool takes back its last point (for example the last bend of a wire).
 
+## Revision clouds
+
+**Text ▸ Revision cloud** draws a cloud round a change: a rectangle by two corners, an outline point by point, a
+freehand line, or round an object you pick. The page keeps it as one closed polyline of arcs: it moves, copies,
+mirrors and erases as one object, and prints as drawn. The arc length it was drawn with is not kept, so editing it
+later changes the outline, not the arc size. Agents draw one with `revcloud` (see [MCP](../agents/mcp.md)).
+
+## Tables
+
+Type `drawtable` in the command window (agents run it too) to draw a table on the page: its top-left corner, each
+column's width, each row's height, and the cells' texts row by row, for example
+`drawtable {"at": [20, 200], "columns": [30, 60], "rows": [8, 8], "cells": [["Rev", "Change"], ["A", "First issue"]]}`.
+It draws, in one step you can undo, a line along every row and column edge and one single-line text per filled cell,
+left-aligned in its cell and centred on its row, in the free text style (or the `height` you give). A text that does
+not fit its cell is refused, so the printed table never runs one cell into the next.
+
+The result is plain lines and texts, **not an editable table**: nothing remembers they were a table. To change one,
+edit its lines and texts, or erase it and draw it again. A table pasted or imported from a drawing is refused
+(draw it with `drawtable`). Lists that follow the project (devices, cables, terminals) are generated pages
+(**New page ▸ Generated**), not drawn tables.
+
 ## The wheel
 
 With no tool running, right-click an object on the page: its wheel opens round the cursor with a
@@ -116,8 +137,8 @@ connection point follows it.
 
 | Key | Does |
 | --- | --- |
-| Ctrl+1 … Ctrl+4 | Draw, Project, Library, Publish |
-| Ctrl+K | Search pages, tags, symbols and actions; Enter or a click runs an action on the selection or starts its tool |
+| Ctrl+1 … Ctrl+9 | The workspaces, in switcher order (Draw, Devices, Terminals, PLC, Wiring, Panels, Calculations, Library, Release) |
+| Ctrl+Space, Ctrl+K | Search pages, tags, symbols and actions; Enter or a click runs an action on the selection or starts its tool |
 | Ctrl+/ | Open or close the command window (the Text panel) |
 | PgUp, PgDn | The previous or next page (a report's sheets in turn) |
 | Alt+Left, Alt+Right | Back and forward over pages and workspaces |
@@ -127,7 +148,7 @@ connection point follows it.
 | Esc | Close the wheel or a flyout; clear the selection |
 
 Single-letter keys count only while no text field has the keyboard, and, but for F, only while the pointer is over the
-page. **Settings ▸ Shortcuts** lists them.
+page. **Settings ▸ Shortcuts** lists every key, and **Change**, **Add** and **Reset** rebind it: press the new key (Esc cancels); a key another row has is refused and says which. Ctrl+=, Ctrl+- and Esc are fixed. The changes are a program setting for this computer, kept in `keys.json` in the settings folder (`%APPDATA%\ECAD` on Windows), which can be edited by hand: `{"format": "ecad-keys/1", "keys": {"search": ["Ctrl+Space", "Ctrl+K"]}}` lists only the keys that differ from the default; an empty list unbinds. A project never holds them.
 
 ## The canvas
 

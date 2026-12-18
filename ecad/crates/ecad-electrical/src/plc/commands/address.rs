@@ -11,7 +11,7 @@ use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
 use crate::plc::address::*;
 
-/// A PLC rack's addressing (`{rack, style?, input_start?, output_start?, fix?, clear?}`) or one card's (`{card,
+/// A PLC rack's addressing (`{rack, style?, input_start?, output_start?, fix?, clear?}`) or one card's (`{card, style?,
 /// start?, size?}`). One transaction.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -22,7 +22,7 @@ pub struct PlcaddressParams {
     /// The card (without `rack`): an ID or a tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card: Option<String>,
-    /// The rack's address style; null: the project's.
+    /// The rack's address style (null: the project's), or with `card` the card's own, over its rack's (null: the rack's).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none", serialize_with = "style_word")]
     pub style: Option<Option<Said<Style>>>,
     /// The rack's first input byte; null: the default.

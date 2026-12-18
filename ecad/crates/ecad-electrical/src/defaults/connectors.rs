@@ -6,7 +6,6 @@
 //!   is the connector's tag, the separator and the side name (`-X10.S`). Connector → project →
 //!   built-in. Side names equal to each other (ignoring case) count as absent at both levels: the
 //!   built-in `S` and `P` are used ([`crate::connectors::side_names`]).
-//! - `connector.description`: the description a new connector gets.
 //! - `connector.<family>.<side>.description`: a half's BOM description when it has none of its
 //!   own; `{n}` is its pin count.
 //! - `connector.maker.*`: the first answers of `connector`'s prompts and the JSON form's defaults.
@@ -114,17 +113,6 @@ pub static SIDE_PLUG: Entry = Entry {
     project: ProjectSource::Property,
 };
 
-pub static DESCRIPTION: Entry = Entry {
-    key: "connector.description",
-    label: "Description of a new connector",
-    group: GROUP,
-
-    kind: Kind::Text { max_chars: 64 },
-    slot: Slot::new(&crate::defaults::data::DATA),
-    levels: SP,
-    project: ProjectSource::Property,
-};
-
 macro_rules! descriptions {
     ($($name:ident = $family:literal, $side:literal, $builtin:literal;)*) => {
         $(
@@ -220,7 +208,6 @@ pub static ENTRIES: &[&Entry] = &[
     &SEPARATOR,
     &SIDE_SOCKET,
     &SIDE_PLUG,
-    &DESCRIPTION,
     &DESC_PLAIN_S,
     &DESC_PLAIN_P,
     &DESC_DSUB_S,

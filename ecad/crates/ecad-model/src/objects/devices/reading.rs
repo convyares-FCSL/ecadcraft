@@ -43,7 +43,7 @@ const MAX_ASKED: usize = 4;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Reading {
     /// The device's type with the fields the text gives (its other rating fields empty).
-    Rating(DeviceType),
+    Rating(Box<DeviceType>),
     /// Ambiguous or incomplete: what is missing, as a question (`the curve (B, C, D, K or Z)…`).
     Ask(String),
     /// A value this device does not have, given twice, or out of range.
@@ -175,7 +175,7 @@ pub fn read(t: &DeviceType, text: &str) -> Reading {
     }
     match missing(&out) {
         Some(q) => Reading::Ask(q.to_string()),
-        None => Reading::Rating(out),
+        None => Reading::Rating(Box::new(out)),
     }
 }
 
@@ -198,11 +198,19 @@ pub enum FuseReadError {
 /// # Errors
 /// [`FuseReadError`]: what [`read`] asks or refuses, or that the text is no fuse rating.
 pub fn read_fuse(text: &str) -> Result<Fuse, FuseReadError> {
-    match read(&DeviceType::Protection(Protection::Fuse(Fuse::default())), text) {
-        Reading::Rating(DeviceType::Protection(Protection::Fuse(f))) if f != Fuse::default() => Ok(f),
+    match read(&DeviceType::Protection(Protection::Fuse(super::SingleFuse::default())), text) {
+        Reading::Rating(t) => {
+            if let DeviceType::Protection(Protection::Fuse(f)) = *t
+                && f.rating != Fuse::default()
+            {
+                Ok(f.rating)
+            } else {
+                Err(FuseReadError::NotAFuse)
+            }
+        }
         Reading::Ask(q) => Err(FuseReadError::Ask(q)),
         Reading::Refused(m) => Err(FuseReadError::Refused(m)),
-        Reading::Rating(_) | Reading::NotARating => Err(FuseReadError::NotAFuse),
+        Reading::NotARating => Err(FuseReadError::NotAFuse),
     }
 }
 
@@ -375,7 +383,7 @@ fn missing(t: &DeviceType) -> Option<&'static str> {
     const AMPS: &str = "the rated current, for example 16 A";
     const RANGE: &str = "the current setting range, for example 2.5–4 A";
     match t {
-        DeviceType::Protection(Protection::Fuse(f) | Protection::FuseTerminalBlock(f)) => f.rated_current.is_none().then_some(AMPS),
+        DeviceType::Protection(Protection::Fuse(f) | Protection::FuseTerminalBlock(f)) => f.rating.rated_current.is_none().then_some(AMPS),
         DeviceType::Protection(Protection::Mcb(b)) if b.curve.is_none() => Some(CURVE),
         DeviceType::Protection(Protection::Mcb(b)) => b.rated_current.is_none().then_some(AMPS),
         DeviceType::Protection(Protection::Rcbo(b)) if b.curve.is_none() => Some(CURVE),
@@ -394,6 +402,7 @@ fn missing(t: &DeviceType) -> Option<&'static str> {
         | DeviceType::Connector(_)
         | DeviceType::PlcRack(_)
         | DeviceType::PlcModule(_)
+        | DeviceType::Busbar(_)
         | DeviceType::General => None,
     }
 }
@@ -414,6 +423,7 @@ fn who(t: &DeviceType) -> String {
         | DeviceType::Connector(_)
         | DeviceType::PlcRack(_)
         | DeviceType::PlcModule(_)
+        | DeviceType::Busbar(_)
         | DeviceType::General => t.group().label().to_lowercase(),
     }
 }
@@ -630,7 +640,7 @@ mod tests {
                 assert!((f.reads)(w), "{w} reads");
             }
         }
-        let mut bank = DeviceType::Protection(Protection::FuseBank(FuseBank { ways: 3, outputs: Default::default() }));
+        let mut bank = DeviceType::Protection(Protection::FuseBank(FuseBank { ways: 3, ..Default::default() }));
         let f = bank.group().rating_field("outputs").unwrap();
         assert!((f.set)(&mut bank, Some("1: 4 A; 3: 6,3 A T")).is_ok());
         assert_eq!((f.get)(&bank).as_deref(), Some("1: 4 A; 3: 6.3 A, T"));

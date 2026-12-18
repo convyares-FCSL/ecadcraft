@@ -334,7 +334,8 @@ impl PanelsView {
             picture.plate = (enc.plate.width.0, enc.plate.height.0);
             picture.door = enc.door.map(|d| (d.width.0, d.height.0));
             let fills = panel::fill::fills(doc, e);
-            let names = panel::checks::run_numbers(doc, e);
+            let names: Vec<(_, String)> =
+                panel::checks::run_names(doc, e).into_iter().map(|(id, n)| (id, crate::text::said(&n.sentence()))).collect();
             let mut cut_outs = 0;
             for (id, name) in &names {
                 let Some(it) = doc.panel_items().get(id) else { continue };
@@ -387,7 +388,8 @@ impl PanelsView {
                 }
             }
             for it in doc.panel_items().values().filter(|it| it.enclosure == e) {
-                if let PanelItemKind::CutOut { shape, note, .. } = &it.kind {
+                if let PanelItemKind::CutOut { shape, .. } = &it.kind {
+                    let note = &it.note;
                     cut_outs += 1;
                     items.push(Item {
                         kind: ecad_text_macros::tr!("commands.actions.cut_out"),

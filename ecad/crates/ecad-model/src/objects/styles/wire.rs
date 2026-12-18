@@ -39,6 +39,16 @@ crate::word_enum! {
 }
 
 crate::word_enum! {
+    /// How a wire type draws its labels: as the project does, above the wire, or inline in a box across it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum RouteLabelForm {
+        Project,
+        Above,
+        Inline,
+    }
+}
+
+crate::word_enum! {
     /// A conductor material.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum Material {
@@ -144,8 +154,6 @@ impl<'de> Deserialize<'de> for LineColour {
     }
 }
 
-/// The longest potential name.
-pub(crate) const MAX_POTENTIAL: usize = 24;
 /// The longest part number, maker or description.
 pub(crate) const MAX_PART_TEXT: usize = 64;
 
@@ -181,9 +189,9 @@ impl ConductorRating {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WireType {
-    /// The potential this type is the default for (one type per potential).
+    /// The potential this type is the default for (a row of the potentials table; one type per potential).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub potential: Option<Text<MAX_POTENTIAL>>,
+    pub potential: Option<crate::naming::id::PotentialId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<WireSize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -198,6 +206,9 @@ pub struct WireType {
     pub line_weight: Option<Mm>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label_rule: Option<RouteLabels>,
+    /// How its labels are drawn; left out when not set (the defaults say `project`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_form: Option<RouteLabelForm>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part_number: Option<Text<MAX_PART_TEXT>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

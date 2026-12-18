@@ -11,7 +11,7 @@ Words used here are in the [glossary](../reference/glossary.md).
 ## How a reference reads
 
 A reference names a page number and a zone of that page's frame. The project chooses the style in
-**Settings ▸ Pages and sheets ▸ Project sheet and numbering ▸ References ▸ Style**:
+**Settings ▸ References and contacts ▸ Style**:
 
 | Style | Example | Means |
 | --- | --- | --- |
@@ -26,25 +26,81 @@ column style). Changing the sheet's grid changes reference texts on every page; 
 The same setting from the command window: `projectprops {"reference_style": "page-column-row"}`
 (`page-zone`, `page-column-row` or `page-column`).
 
+**Lettered columns and numbered rows.** A sheet's grid can letter its columns and number its rows instead: the
+sheet `A3 letters numbers` (columns `A`–`H` across, rows `1`–`6` down). With the dashed style a reference then reads
+`110-B-5` (page 110, column B, row 5) on every symbol, contact table, continuation, cable reference, report page and
+command answer:
+
+```
+projectprops {"sheet": "A3 letters numbers", "reference_style": "page-column-row"}
+```
+
+A frame drawn for a sheet of its own (its **Frame** setting in the title block editor) gives that sheet's grid
+instead of the project's, so give it the same labels (`A3 letters numbers`).
+
 ## Contacts and coils
 
 A contact shows where its device's head is (its coil, actuator or breaker): the place sits under the
 contact, beside its lower connection point. The head shows a **contact table** under it: one row per
-pole, power poles first, then the auxiliary contacts, each with the place where it is drawn.
+pole, power poles first, then the auxiliary contacts, each with the place where it is drawn. Above it the table
+prints its device's tag (`K01`) as its title, in the tag's text style. A table hides its title through its head
+symbol (`showtext {"representation": head, "kind": "table_header", "show": "no"}`); a page or the project hides every
+title the same way.
+
+A solid state relay is one device in the same way: its input is the head and its output a contact with one
+normally-open power pole (`1/2`). Place the output with the input's device (`place {symbol: "ssrout", device}`) and it
+shows where its input is, while the input's table lists the output. A part whose output points are named otherwise
+offers them as one power pole, `L/T P`: the output then takes points `L` and `T`, joined or placed first with the offer.
 
 - **Contacts offered** (inspector, Device tab) is what the part has: `3P+1NO+1NC`, or contacts with
-  their own labels, `13/14 NO, 21/22 NC`. Poles the part offers that nobody has drawn yet show as grey
+  their own labels, `13/14 NO, 21/22 NC`. A change-over contact is `CO` (`1CO`, or `11/12/14 CO`: common, NC side, NO side):
+  it is one row in the table, with its three labels. Poles the part offers that nobody has drawn yet show as grey
   rows with `—`. A contact drawn beyond the offer shows as a red row, and Checks lists **More contacts
   than the part offers**. Text that does not read is refused under the field:
-  `"3X" is not a contact list. Write it like 3P+1NO+1NC, or 13/14 NO, 21/22 NC.`
+  `"3X" is not a contact list. Write it like 3P+1NO+1NC+1CO, or 13/14 NO, 21/22 NC, 11/12/14 CO.`
+  A contact joining the device takes the next offered contact of its kind with its numbers as offered: blocks
+  marked alike keep them, so an emergency stop offered `1/2 NC, 1/2 NC` is drawn 1-2 and 1-2. A contact past the
+  offer takes the next free numbers. The offer can come with the device's first symbol: `place {"symbol": "pbnc",
+  "contacts": "1/2 NC, 1/2 NC"}` makes the device with it, and that first contact takes its numbers from it. By hand: at
+  Place Symbol's insertion point choose **Contacts** and type the offer before clicking (it goes with the new device
+  only). Device Properties has **Contacts** too, for a device that exists, as the inspector's **Contacts offered**.
 - **Contact table** (inspector) places the table: Project default, Auto, Below, Right or Off. Off hides
-  the table; the places under the contacts stay. The project default is **Settings ▸ Pages and sheets ▸ Project sheet
-  and numbering ▸ References ▸ Contact tables**.
-- To put the table somewhere else, use **Move contact table** (search with Ctrl+K), pick the head, then
-  click the new place. The table moves with its head after that.
+  the table; the places under the contacts stay. The project default is **Settings ▸ References and contacts ▸
+  Contact tables**. An **Auto** table keeps off the drawing: where it would lie over a symbol, a wire or a location
+  box's edge it goes down from its coil, in line under it, until it is clear (else beside); Below, Right and a table you
+  placed are never moved for the drawing.
+- The table is **one object**: a click selects all of it, and dragging it (or MOVE) keeps it where it is dropped,
+  as **Move contact table** does (search with Ctrl+K, pick the head, then click the new place). One of its lines or
+  texts on its own cannot be moved. The table moves with its head after that.
 - Selecting the head lists its **Contacts** in the inspector, each with a **Go to** button; selecting a
   contact shows its **Coil** with **Go to coil**.
+- A switch worked by hand (a push button, an emergency stop, a selector) has no head: its contact blocks are the
+  device. Its first block in book order **leads**, and each block on another page prints the lead's place under it
+  (`12/B2` under the 13/14 block of an emergency stop drawn on page 14, its first block on page 12). Blocks on the
+  lead's own page print nothing: they are drawn beside it. The lead has no table.
 - Hovering a contact adds the coil's place to the hover text; hovering a head adds its contacts.
+
+### What a table is drawn with
+
+A contact table is built from four base symbols in the library: a **header** (`contact_header`) and one row
+symbol per kind of contact, `contact_no`, `contact_nc` and `contact_co`. The header's `tag` text slot places the title.
+Each row symbol says where the row's
+labels (`contact_label.1` to `.3`), its place (`contact_place`) and its description go with its text slots. A
+project symbol with one of those keys replaces the built-in one, so a company's own header or rows change
+the look of every table in the project. They need no tag prefix and no connection point.
+
+### Contact descriptions
+
+A drawn contact can say what it switches (`Kills supply 1`, `Stops the pump`): select the contact and type
+it in the Symbol card's **Description** (one line, at most 40 characters; clear it to remove it). The
+contact table prints it once to the right of the places, level with that contact's row (a three-pole
+contact: its middle row). It belongs to that drawn contact: it moves and copies with it, and goes when
+the contact is deleted. Spare rows have none. Hovering the row shows it, and `contacts` lists it as each
+row's `description`.
+
+A table can hide its descriptions (`setprop {"device": …, "key": "contact_descriptions", "value": "hidden"}`,
+`shown`, or null for the project's); the project default is **Contact table descriptions** in Settings
+(`print.contact_table_descriptions`).
 
 Neither the places nor the table can be edited or erased on their own: ECAD answers
 `The contact table is derived; move it with Move Mirror Table, or set it in Properties.`
@@ -55,6 +111,7 @@ Command window:
 setprop {"device": "<device id>", "key": "contacts", "value": "3P+1NO+1NC"}
 setprop {"device": "<device id>", "key": "mirror", "value": "below"}
 mirrormove {"device": "<device id>", "at": [x, y]}
+contactdescription {"representation": "<contact symbol id>", "text": "Stops the pump"}
 contacts {"device": "<device id>"}
 references {"device": "<device id>"}
 projectprops {"contact_mirror": "off"}
@@ -68,8 +125,10 @@ a `references` row says what it is in `kind` (`cable`, `contact`, `mirror`, `hal
 
 ## Cables across pages
 
-A cable can be drawn on two pages. A **cable reference** marks where it leaves one page, and the
-reference at the other end shows where it arrives.
+A cable reference carries the same wires over a page break: a **cable reference** marks where they
+leave one page, and the reference at the other end shows where they arrive. To show one cable on
+other wires of another page (its signal cores on one page, its power cores on another), you need no
+reference: slash those wires with the cable's tag ([Cables](cables.md#make-a-cable-with-a-slash)).
 
 1. Select the cable's slash and choose **Add reference** on its wheel (or search **Cable reference**).
    Click where the cable leaves the page. Until the other end exists the reference shows `?`.
@@ -137,7 +196,8 @@ refgoto {"source": "<representation id>"}
 - A cable has at most two references (one continuation). A third is refused; a chain over more pages
   is not possible yet.
 - A cable cannot be continued on a page it is already drawn on.
-- A wire attached at both ends is not continued; the reply names it.
+- A wire attached at both ends is not continued; the reply names it. To show the cable on such wires
+  of another page, slash them with its tag.
 - The contact table lists NO and NC poles only; the offer grammar has no change-over entry.
 - A contact's place sits at a fixed spot under it; only the whole table of a head can be moved.
 - The hover text of a cable reference is text, not a picture of the other page.

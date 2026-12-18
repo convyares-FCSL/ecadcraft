@@ -71,7 +71,7 @@ fn a_style_field_applies_in_one_transaction_and_patches_one_row() {
     let (text, _) = &v.cats[0];
     let tag = text.key_of(&StyleRef::Builtin("tag".into())).unwrap();
     let rows = ecad_widgets::table::TableSource::keys(text).len();
-    assert_eq!(rows, 24, "one row per text style");
+    assert_eq!(rows, ecad_model::look::TextKind::ALL.len(), "one row per text style");
     h.state_mut().settings.standards.style_focus = Some(tag);
     h.run_steps(3);
     assert!(h.query_by_id("ecad.standards.style.field.colour").is_some());
@@ -114,7 +114,7 @@ fn the_inspector_chooses_a_text_style_for_the_device() {
     assert!(style.styles.iter().any(|(_, n)| n == "Tag large"), "{:?}", style.styles);
     assert_eq!(style.value, "Tag");
     // The size list is on the Layout tab, under Text on the sheet.
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Layout);
+    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
     h.run_steps(3);
     assert!(h.query_by_id("ecad.inspector.style.text.tag.style").is_some());
     let large = style.styles.iter().find(|(_, n)| n == "Tag large").unwrap().0.clone();
@@ -252,6 +252,8 @@ fn assert_category_from_potential(h: &mut H, label: &str, category: &str) {
 #[test]
 fn a_selected_line_shows_its_wire_in_the_inspector() {
     let mut h = harness_with(None);
+    // Numbered as wires are drawn (new projects leave it off).
+    crate::canvas::mouse::ok(&mut h, r#"setdefault {"key":"wiring.number_auto","value":"yes"}"#);
     landed_wire(&mut h, 120.0, "24V");
     assert_category_from_potential(&mut h, "24V", "24 V DC");
 }

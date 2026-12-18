@@ -1,0 +1,32 @@
+{
+  "en": {
+    "shell.symbol_library.update_from_library_n": "Update from library ({n})",
+    "shell.symbol_library.update_from_library_hint": "Built-in symbols in this project are older than the library's. Updates every copy in one step; undo takes it back.",
+    "cmd.starterupdate": "Update Built-in Symbols",
+    "commands.actions.update_built_in_symbols_from_library": "Update built-in symbols from library",
+    "checks.panel.update_from_library": "Update from library",
+    "checks.kind.starter_out_of_date": "Built-in symbols older than the library",
+    "checks.which.1_built_in_symbol_is_older_than_the_library_s": "1 built-in symbol is older than the library's",
+    "checks.which.n_built_in_symbols_are_older_than_the_library_s": "{n} built-in symbols are older than the library's"
+  },
+  "fr": {
+    "shell.symbol_library.update_from_library_n": "Mettre à jour depuis la bibliothèque ({n})",
+    "shell.symbol_library.update_from_library_hint": "Des symboles intégrés de ce projet sont plus anciens que ceux de la bibliothèque. Met à jour chaque copie en une étape ; annuler revient en arrière.",
+    "cmd.starterupdate": "Mettre à jour les symboles intégrés",
+    "commands.actions.update_built_in_symbols_from_library": "Mettre à jour les symboles intégrés depuis la bibliothèque",
+    "checks.panel.update_from_library": "Mettre à jour depuis la bibliothèque",
+    "checks.kind.starter_out_of_date": "Symboles intégrés plus anciens que la bibliothèque",
+    "checks.which.1_built_in_symbol_is_older_than_the_library_s": "1 symbole intégré est plus ancien que celui de la bibliothèque",
+    "checks.which.n_built_in_symbols_are_older_than_the_library_s": "{n} symboles intégrés sont plus anciens que ceux de la bibliothèque"
+  },
+  "de": {
+    "shell.symbol_library.update_from_library_n": "Aus der Bibliothek aktualisieren ({n})",
+    "shell.symbol_library.update_from_library_hint": "Eingebaute Symbole in diesem Projekt sind älter als die der Bibliothek. Aktualisiert jede Kopie in einem Schritt; Rückgängig macht es rückgängig.",
+    "cmd.starterupdate": "Eingebaute Symbole aktualisieren",
+    "commands.actions.update_built_in_symbols_from_library": "Eingebaute Symbole aus der Bibliothek aktualisieren",
+    "checks.panel.update_from_library": "Aus der Bibliothek aktualisieren",
+    "checks.kind.starter_out_of_date": "Eingebaute Symbole älter als die Bibliothek",
+    "checks.which.1_built_in_symbol_is_older_than_the_library_s": "1 eingebautes Symbol ist älter als das der Bibliothek",
+    "checks.which.n_built_in_symbols_are_older_than_the_library_s": "{n} eingebaute Symbole sind älter als die der Bibliothek"
+  }
+}

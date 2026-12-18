@@ -90,10 +90,13 @@ fn lnpe_fences_fill_positions_and_label_each_level() {
     assert_eq!(rows[0]["type"], "lnpe");
     assert_eq!(rows[0]["state"], "drawn");
     assert_eq!(s["drawn"], 3, "three positions");
+    // Bought, so the type has its BOM row.
+    h.run("strippart", json!({"project": true, "item": "LNPE", "part_number": "LNPE-4"})).unwrap();
     let bom = h.run("bom", json!({})).unwrap();
     let x_rows: Vec<&Value> = bom["rows"].as_array().unwrap().iter().filter(|r| r["tags"] == "-X01").collect();
     assert_eq!(x_rows.len(), 1, "{bom}");
     assert_eq!((x_rows[0]["qty"].as_u64(), x_rows[0]["description"].as_str()), (Some(3), Some("L/N/PE terminal")));
+    h.run("undo", json!({})).unwrap(); // the part, so the next undo is the fence's
     // Hover and words show the shown label.
     let t = connection_points(&n)[1];
     assert_eq!(h.p(|p| ecad_electrical::terminal_strips::connection_point_words(p.ledger.document(), t)), "-X01:2.N");
@@ -116,16 +119,16 @@ fn jumper_bars_join_one_level_and_cross_level_jumper_bars_join_one_position() {
     let pe = fence(&mut h, Some(x1), "LNPE", "PE", 220.0);
     let (lt, nt, pt) = (connection_points(&l), connection_points(&n), connection_points(&pe));
     assert_ne!(net(&mut h, lt[0]), net(&mut h, lt[2]));
-    h.run("setprop", json!({"device": x1.hex(), "key": "jumper_bar.1", "value": "1-3"})).unwrap();
+    h.run("jumper", json!({"strip": x1.hex(), "positions": "1-3"})).unwrap();
     assert_eq!(net(&mut h, lt[0]), net(&mut h, lt[2]), "level L joined");
     assert_ne!(net(&mut h, nt[0]), net(&mut h, nt[2]), "level N not");
-    h.run("setprop", json!({"device": x1.hex(), "key": "jumper_bar.2", "value": "1.2-3.2"})).unwrap();
+    h.run("jumper", json!({"strip": x1.hex(), "positions": "1.2-3.2"})).unwrap();
     assert_eq!(net(&mut h, nt[0]), net(&mut h, nt[2]), "level N joined");
     assert_ne!(net(&mut h, nt[0]), net(&mut h, lt[0]));
-    h.run("setprop", json!({"device": x1.hex(), "key": "jumper_bar.3", "value": "1.1-1.3"})).unwrap();
+    h.run("jumper", json!({"strip": x1.hex(), "positions": "1.1-1.3"})).unwrap();
     assert_eq!(net(&mut h, lt[0]), net(&mut h, pt[0]), "cross-level jumper bar");
     assert_eq!(net(&mut h, lt[0]), net(&mut h, nt[0]));
-    let e = h.run("setprop", json!({"device": x1.hex(), "key": "jumper_bar.4", "value": "1.1-3.2"})).unwrap_err();
+    let e = h.run("jumper", json!({"strip": x1.hex(), "positions": "1.1-3.2"})).unwrap_err();
     assert!(e.contains("joins different levels at different positions"), "{e}");
     let s = plan(&mut h, x1);
     let jumper_bars = s["jumper_bars"].as_array().unwrap();
@@ -180,15 +183,15 @@ fn terminalblocklabel_relabels_a_position_and_sets_a_level_label() {
     let s1 = fence(&mut h, None, "SEN", "S", 20.0);
     let x1: DeviceId = id(&s1, "strip");
     fence(&mut h, Some(x1), "SEN", "+", 120.0);
-    h.run("setprop", json!({"device": x1.hex(), "key": "jumper_bar.1", "value": "1.2-3.2"})).unwrap();
-    h.run("setprop", json!({"device": x1.hex(), "key": "acc.on.2", "value": "marker"})).unwrap();
+    h.run("jumper", json!({"strip": x1.hex(), "positions": "1.2-3.2"})).unwrap();
+    h.run("accessory", json!({"strip": x1.hex(), "at": "2", "on": true, "items": ["marker"]})).unwrap();
     let t2 = connection_points(&s1)[1];
     let v = h.run("terminalblocklabel", json!({"connection_point": t2.hex(), "position": "2.1"})).unwrap();
     assert_eq!(v["message"], "-X01:2 is now -X01:2.1 (2 levels).", "{v}");
     let doc = h.doc();
-    let props = &doc.devices()[&x1].properties;
-    assert_eq!(props.get("acc.on.2.1").map(String::as_str), Some("marker"), "accessories follow");
-    assert_eq!(props.get("jumper_bar.1").map(String::as_str), Some("1.2-3.2"), "the jumper bar names the same positions in plan order");
+    let props = crate::common::StripView(doc.clone(), x1);
+    assert_eq!(props.get("on.2.1").as_deref(), Some("marker"), "accessories follow");
+    assert_eq!(props.get("jumper_bar.1").as_deref(), Some("1.2-3.2"), "the jumper bar names the same positions in plan order");
     let e = h.run("terminalblocklabel", json!({"connection_point": t2.hex(), "position": "3"})).unwrap_err();
     assert!(e.contains("already has a position 3"), "{e}");
     h.run("terminalblocklabel", json!({"connection_point": t2.hex(), "text": "2.1S"})).unwrap();
@@ -255,11 +258,15 @@ fn offers_by_type_give_spare_positions_and_bom_rows() {
     wires(&mut h, 0.0);
     let v = fence(&mut h, None, "Feedthrough", "1", 20.0);
     let x1: DeviceId = id(&v, "strip");
-    h.run("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "12+2PE+4x3"})).unwrap();
+    h.run("strip", json!({"strip": x1.hex(), "offer": "12+2PE+4x3"})).unwrap();
     let s = plan(&mut h, x1);
     assert_eq!(s["offered"], "12+2PE+4x3");
     let rows = s["rows"].as_array().unwrap();
     assert_eq!(rows.iter().filter(|r| r["state"] == "spare" && r["type"] == "x3").count(), 12, "4 spare three-level positions, 3 rows each");
+    // Every type bought, so each has its BOM row.
+    for item in ["feed-through", "PE", "x3"] {
+        h.run("strippart", json!({"project": true, "item": item, "part_number": format!("{item}-1")})).unwrap();
+    }
     let bom = h.run("bom", json!({})).unwrap();
     let qty: Vec<u64> = bom["rows"].as_array().unwrap().iter().filter(|r| r["tags"] == "-X01").map(|r| r["qty"].as_u64().unwrap()).collect();
     assert_eq!(qty, [12, 2, 4]);
@@ -312,9 +319,9 @@ fn nothing_is_lost_silently() {
     let item = h.doc().representations()[&rep].items[0];
     let handle = h.handle_of(page, item);
     h.run("erase", json!({"handles": [handle.hex()]})).unwrap();
-    assert_eq!(h.doc().devices()[&x1].properties.get("block_label.2.1"), None, "removed with its level");
+    assert_eq!(crate::common::strip_value(&h.doc(), x1, "level_label.2.1"), None, "removed with its level");
     h.run("undo", json!({})).unwrap();
-    assert_eq!(h.doc().devices()[&x1].properties.get("block_label.2.1").map(String::as_str), Some("2S"), "u brings it back");
+    assert_eq!(crate::common::strip_value(&h.doc(), x1, "level_label.2.1").as_deref(), Some("2S"), "u brings it back");
     same_as_built(&mut h);
     // A fixed wire number on a wire a fuse position splits: the out half's loss is reported.
     let w: WireId = id(&h.wire_pp(&[(100.0, 0.0), (100.0, 80.0)]).unwrap(), "wire");
@@ -324,15 +331,15 @@ fn nothing_is_lost_silently() {
     assert!(f["message"].as_str().unwrap().contains("no longer carry wire number 24V-07"), "{f}");
     // toposition lists what goes with the device.
     let dev: DeviceId = id(&h.run("place", json!({"symbol": "fuse_terminal_block", "at": [200, 100]})).unwrap(), "device");
-    h.run("setprop", json!({"device": dev.hex(), "key": "part_number", "value": "FT-4"})).unwrap();
+    h.run("partset", json!({"device": dev.hex(), "made_by": {"company": "Maker", "part_number": "FT-4"}})).unwrap();
     let v = h.run("toposition", json!({"device": dev.hex(), "strip": x1.hex()})).unwrap();
     let lost: Vec<&str> = v["lost"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
     assert!(lost.contains(&"part_number") && lost.contains(&"tag"), "{v}");
     h.check();
 }
 
-/// Relabelling a position moves every position-keyed property (one shared list) and
-/// rewrites the jumper bars naming it, in one transaction.
+/// Relabelling a position moves everything the strip keeps by position (a level's own label, the gap after it, its
+/// marker, its fuse rating) and rewrites the jumper bars naming it, in one transaction.
 #[test]
 fn relabel_moves_every_position_keyed_property() {
     let mut h = H::new(0x0360_000a);
@@ -340,35 +347,24 @@ fn relabel_moves_every_position_keyed_property() {
     let f = fence(&mut h, None, "FUSE", "1", 20.0);
     let x1: DeviceId = id(&f, "strip");
     let t2 = connection_points(&f)[1];
-    let suffix = |prefix: &str, p: &str| {
-        if prefix == ecad_electrical::terminal_strips::terminal_blocks::LABEL_PREFIX { format!("{p}.1") } else { p.to_string() }
-    };
-    let value = |prefix: &str| {
-        if prefix == ecad_electrical::terminal_strips::accessories::AFTER_PREFIX {
-            "partition"
-        } else if prefix == ecad_electrical::terminal_strips::accessories::ON_PREFIX {
-            "marker"
-        } else {
-            "2A"
-        }
-    };
-    for prefix in ecad_electrical::terminal_strips::terminal_blocks::POSITION_KEYED {
-        h.run("setprop", json!({"device": x1.hex(), "key": format!("{prefix}{}", suffix(prefix, "2")), "value": value(prefix)})).unwrap();
-    }
+    h.run("terminalblocklabel", json!({"connection_point": t2.hex(), "text": "2A"})).unwrap();
+    h.run("accessory", json!({"strip": x1.hex(), "at": "2", "add": ["partition"]})).unwrap();
+    h.run("accessory", json!({"strip": x1.hex(), "at": "2", "on": true, "items": ["marker"]})).unwrap();
     // A fuse position's rating is the strip's field and moves too.
     h.run("setprop", json!({"device": x1.hex(), "key": "rating.2", "value": "2A"})).unwrap();
-    h.run("setprop", json!({"device": x1.hex(), "key": "jumper_bar.1", "value": "1-2"})).unwrap();
+    h.run("jumper", json!({"strip": x1.hex(), "positions": "1-2"})).unwrap();
     let head = h.head();
     h.run("terminalblocklabel", json!({"connection_point": t2.hex(), "position": "7"})).unwrap();
     assert_eq!(h.head(), head + 1, "one transaction");
-    let props = h.doc().devices()[&x1].properties.clone();
-    for prefix in ecad_electrical::terminal_strips::terminal_blocks::POSITION_KEYED {
-        assert_eq!(props.get(&format!("{prefix}{}", suffix(prefix, "2"))), None, "{prefix} left on 2");
-        assert_eq!(props.get(&format!("{prefix}{}", suffix(prefix, "7"))).map(String::as_str), Some(value(prefix)), "{prefix} moved to 7");
-    }
-    assert_eq!(props.get("jumper_bar.1").map(String::as_str), Some("1, 7"));
     let doc = h.doc();
     let strip = &doc.devices()[&x1];
+    let s = strip.device_type.as_strip().unwrap();
+    assert_eq!((s.level_label("2", 1), s.level_label("7", 1).map(|l| l.as_str())), (None, Some("2A")), "the level label moved to 7");
+    let after = |l: &str| s.accessories.after.iter().find(|(k, _)| k.as_str() == l).map(|(_, v)| v.clone());
+    assert_eq!((after("2"), after("7").map(|v| v.len())), (None, Some(1)), "the partition moved to 7");
+    let marked: Vec<&str> = s.accessories.markers.iter().map(|k| k.as_str()).collect();
+    assert_eq!(marked, ["7"], "the marker moved to 7");
+    assert_eq!(s.jumper_bars.get(&1).map(|j| j.positions.text()).as_deref(), Some("1, 7"));
     assert_eq!((strip.value("rating.2"), strip.value("rating.7").as_deref()), (None, Some("2 A")), "the fuse rating moved to 7");
     same_as_built(&mut h);
 }
@@ -406,8 +402,8 @@ fn relabel_and_renumber_keep_mixed_and_cross_level_jumper_bars() {
         let a = fence(&mut h, None, "x2", "1", 20.0);
         let x1: DeviceId = id(&a, "strip");
         fence(&mut h, Some(x1), "x2", "2", 120.0);
-        h.run("setprop", json!({"device": x1.hex(), "key": "jumper_bar.1", "value": "1.2, 3.1"})).unwrap();
-        h.run("setprop", json!({"device": x1.hex(), "key": "jumper_bar.2", "value": "1.1-1.2, 2-3"})).unwrap();
+        h.run("jumper", json!({"strip": x1.hex(), "positions": "1.2, 3.1"})).unwrap();
+        h.run("jumper", json!({"strip": x1.hex(), "positions": "1.1-1.2, 2-3"})).unwrap();
         let (l1, l2) = if via_renumber {
             // Renumber from 7: positions 1, 2, 3 become 7, 8, 9.
             h.run("renumber", json!({"kind": "terminal_blocks", "scope": "selection", "strips": [x1.hex()], "start": 7})).unwrap();
@@ -416,9 +412,9 @@ fn relabel_and_renumber_keep_mixed_and_cross_level_jumper_bars() {
             h.run("terminalblocklabel", json!({"strip": x1.hex(), "at": "1", "position": "9"})).unwrap();
             ("9.2, 3", "9.1-9.2, 2-3")
         };
-        let props = h.doc().devices()[&x1].properties.clone();
-        assert_eq!(props.get("jumper_bar.1").map(String::as_str), Some(l1), "renumber {via_renumber}: levels kept per span");
-        assert_eq!(props.get("jumper_bar.2").map(String::as_str), Some(l2), "renumber {via_renumber}: the range keeps both ends");
+        let props = crate::common::StripView(h.doc(), x1);
+        assert_eq!(props.get("jumper_bar.1").as_deref(), Some(l1), "renumber {via_renumber}: levels kept per span");
+        assert_eq!(props.get("jumper_bar.2").as_deref(), Some(l2), "renumber {via_renumber}: the range keeps both ends");
         same_as_built(&mut h);
     }
 }
@@ -427,14 +423,14 @@ fn relabel_and_renumber_keep_mixed_and_cross_level_jumper_bars() {
 /// number and the clamp 1 cells keep theirs.
 #[test]
 fn a_jumper_bar_on_clamp_2_keeps_its_clamp() {
-    let mut h = H::new(0x0360_000d);
+    let mut h = H::numbered(0x0360_000d);
     for x in [10.0, 20.0, 30.0] {
         h.wire_pp(&[(x, 0.0), (x, 80.0)]).unwrap();
     }
     let f = h.run("terminalblocks", json!({"type": "FUSE", "from": [0, 40], "to": [40, 40]})).unwrap();
     let x1: DeviceId = id(&f, "strip");
-    h.run("setprop", json!({"device": x1.hex(), "key": "jumper_bar.1", "value": "1.1/2-3.1/2"})).unwrap();
-    assert_eq!(h.doc().devices()[&x1].properties.get("jumper_bar.1").map(String::as_str), Some("1.1/2-3.1/2"));
+    h.run("jumper", json!({"strip": x1.hex(), "positions": "1.1/2-3.1/2"})).unwrap();
+    assert_eq!(crate::common::strip_value(&h.doc(), x1, "jumper_bar.1").as_deref(), Some("1.1/2-3.1/2"));
     let s = plan(&mut h, x1);
     let rows = s["rows"].as_array().unwrap();
     let wire = |r: &Value, clamp: usize| r["clamps"][clamp][0]["wire_number"].as_str().map(str::to_string);
@@ -453,7 +449,7 @@ fn spare_only_multi_level_strips_inherit_the_separator() {
     wires(&mut h, 0.0);
     let v = fence(&mut h, None, "Feedthrough", "1", 20.0);
     let x1: DeviceId = id(&v, "strip");
-    h.run("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "3+2x3"})).unwrap();
+    h.run("strip", json!({"strip": x1.hex(), "offer": "3+2x3"})).unwrap();
     let labels = |h: &mut H| plan(h, x1)["rows"].as_array().unwrap().iter().map(|r| r["label"].as_str().unwrap().to_string()).collect::<Vec<_>>();
     assert!(labels(&mut h).contains(&"4.1".to_string()));
     h.run("projectprops", json!({"props": {"terminal_block.level.separator": "-"}})).unwrap();
@@ -472,10 +468,10 @@ fn a_typed_dotted_end_says_which_position_it_is() {
     let x1: DeviceId = id(&v, "strip");
     let t3 = connection_points(&v)[2];
     h.run("terminalblocklabel", json!({"connection_point": t3.hex(), "position": "2.1"})).unwrap();
-    let r = h.run("setprop", json!({"device": x1.hex(), "key": "jumper_bar.1", "value": "1, 2.1"})).unwrap();
-    assert_eq!(r["message"], "Jumper bar -X01 2.1 (position 2, level 1); position 2.1 is written 2.1.1.", "{r}");
-    let r = h.run("setprop", json!({"device": x1.hex(), "key": "jumper_bar.1", "value": "1, 2"})).unwrap();
-    assert!(r.get("message").is_none(), "{r}");
+    let r = h.run("jumper", json!({"strip": x1.hex(), "positions": "1, 2.1"})).unwrap();
+    assert!(r["message"].as_str().is_some_and(|m| m.ends_with("Jumper bar -X01 2.1 (position 2, level 1); position 2.1 is written 2.1.1.")), "{r}");
+    let r = h.run("jumper", json!({"strip": x1.hex(), "positions": "1, 2"})).unwrap();
+    assert!(r["message"].as_str().is_some_and(|m| !m.contains("is written")), "{r}");
 }
 
 // ------------------------------------------------------------------------------- helpers
@@ -525,7 +521,7 @@ fn positions(d: &Document, strip: DeviceId) -> BTreeMap<String, BTreeMap<String,
 }
 
 fn prop(h: &mut H, c: DeviceId, k: &str) -> Option<String> {
-    h.doc().devices().get(&c).and_then(|x| x.value(k))
+    crate::common::strip_value(&h.doc(), c, k)
 }
 
 fn squash(v: Option<String>) -> Option<String> {
@@ -698,7 +694,7 @@ const P_XS: [f64; 4] = [200.0, 210.0, 220.0, 230.0];
 const M_XS: [f64; 4] = [300.0, 310.0, 320.0, 330.0];
 
 fn fixture_m(seed: u64) -> M {
-    let mut h = H::new(seed);
+    let mut h = H::numbered(seed);
     let p1 = h.first_page();
     h.run("renamepage", json!({"page": p1.hex(), "title": "Supply"})).unwrap();
     drops(&mut h, &L_XS);
@@ -780,10 +776,12 @@ fn a_lnpe_fences_fill_positions_one_transaction_each() {
     let types = plan_levels["types"].as_array().cloned().unwrap_or_default();
     assert!(types.iter().any(|t| s(&t["code"]).eq_ignore_ascii_case("LNPE") && qty(&t["drawn"]) == 3), "strip types: {plan_levels}");
     // BOM: one row, 3 positions (never 9).
+    m.h.run("strippart", json!({"project": true, "item": "LNPE", "part_number": "LNPE-4"})).unwrap();
     let rows: Vec<Value> = bom(&mut m.h).into_iter().filter(|r| s(&r["tags"]).contains("-X01")).collect();
     let lnpe: Vec<&Value> = rows.iter().filter(|r| s(&r["description"]).contains("L/N/PE")).collect();
     assert_eq!(lnpe.len(), 1, "{rows:?}");
     assert_eq!(qty(&lnpe[0]["qty"]), 3, "{rows:?}");
+    m.h.cmdline("u"); // the part, so the next undo is the fence's
     // `u` undoes the PE fence only.
     m.h.cmdline("u");
     let pos = positions(&m.h.doc(), x1);
@@ -881,7 +879,7 @@ fn sensor_jumper_bars_per_level() {
     assert_eq!(&labels[..3], ["1.S", "1.+", "1.-"], "{labels:?}");
     step(&mut m.h, "jumper", json!({"connection_points": [lvl("1", ".2.1").hex(), lvl("4", ".2.1").hex()]}));
     assert_eq!(squash(prop(&mut m.h, x2, "jumper_bar.1")).as_deref(), Some("1.2-4.2"));
-    step(&mut m.h, "setprop", json!({"device": x2.hex(), "key": "jumper_bar.2", "value": "1.3-4.3"}));
+    step(&mut m.h, "jumper", json!({"strip": x2.hex(), "positions": "1.3-4.3"}));
     assert_eq!(squash(prop(&mut m.h, x2, "jumper_bar.2")).as_deref(), Some("1.3-4.3"));
     let plus: Vec<_> = ["1", "2", "3", "4"].iter().map(|p| net(&mut m.h, lvl(p, ".2.1"))).collect();
     let minus: Vec<_> = ["1", "2", "3", "4"].iter().map(|p| net(&mut m.h, lvl(p, ".3.1"))).collect();
@@ -892,7 +890,7 @@ fn sensor_jumper_bars_per_level() {
     let distinct: std::collections::BTreeSet<_> = ss.iter().collect();
     assert_eq!(distinct.len(), 4, "S levels four nets: {ss:?}");
     // Level names typed are stored as numbers.
-    step(&mut m.h, "setprop", json!({"device": x2.hex(), "key": "jumper_bar.3", "value": "1.S-2.S"}));
+    step(&mut m.h, "jumper", json!({"strip": x2.hex(), "positions": "1.S-2.S"}));
     assert_eq!(squash(prop(&mut m.h, x2, "jumper_bar.3")).as_deref(), Some("1-2"), "level 1 canonical: no level written");
     // A pick on another level of another position is not added.
     let head = m.h.head();
@@ -913,8 +911,8 @@ fn old_one_level_strip_reads_the_same() {
     let v = h.run("terminalblocks", json!({"from": [90, 200], "to": [140, 200]})).unwrap();
     let x1: DeviceId = id(&v, "strip");
     let t = ids(&v);
-    h.run("setprop", json!({"device": x1.hex(), "key": "part_number", "value": "FT-1"})).unwrap();
-    h.run("setprop", json!({"device": x1.hex(), "key": "jumper_bar.1", "value": "1-4"})).unwrap();
+    h.run("partset", json!({"device": x1.hex(), "made_by": {"company": "Maker", "part_number": "FT-1"}})).unwrap();
+    h.run("jumper", json!({"strip": x1.hex(), "positions": "1-4"})).unwrap();
     let d = h.doc();
     assert!(t.iter().all(|x| d.connection_points()[x].key.as_ref().is_none_or(|k| k.level().is_none())), "one-level terminals keep old keys");
     let nets: Vec<_> = t.iter().map(|x| net(&mut h, *x)).collect();
@@ -929,7 +927,7 @@ fn old_one_level_strip_reads_the_same() {
     }
     assert_eq!(bom_qty(&mut h, "FT-1"), 4);
     // Positions without a level mean level 1 (a jumper bar still spans at least 2 positions).
-    h.run("setprop", json!({"device": x1.hex(), "key": "jumper_bar.2", "value": "1, 3"})).unwrap();
+    h.run("jumper", json!({"strip": x1.hex(), "positions": "1, 3"})).unwrap();
     h.check();
 }
 
@@ -939,21 +937,21 @@ fn cross_level_jumper_bar_joins_one_positions_levels() {
     let (mut m, x1) = with_lnpe(0x7036_0007);
     let pos = positions(&m.h.doc(), x1);
     let before2: Vec<_> = [".1.1", ".2.1", ".3.1"].iter().map(|k| net(&mut m.h, pos["2"][*k])).collect();
-    step(&mut m.h, "setprop", json!({"device": x1.hex(), "key": "jumper_bar.2", "value": "1.1-1.3"}));
+    step(&mut m.h, "jumper", json!({"strip": x1.hex(), "positions": "1.1-1.3"}));
     let n1: Vec<_> = [".1.1", ".2.1", ".3.1"].iter().map(|k| net(&mut m.h, pos["1"][*k])).collect();
     assert!(n1.iter().all(|n| n.is_some() && *n == n1[0]), "position 1 one net: {n1:?}");
     let after2: Vec<_> = [".1.1", ".2.1", ".3.1"].iter().map(|k| net(&mut m.h, pos["2"][*k])).collect();
     assert_eq!(after2.iter().collect::<std::collections::BTreeSet<_>>().len(), 3, "position 2 untouched: {after2:?}");
     assert_eq!(before2.len(), after2.len());
     // `jumper_bar.1 = 1-3` on the same strip joins level L only.
-    m.h.run("setprop", json!({"device": x1.hex(), "key": "jumper_bar.2", "value": null})).unwrap();
-    m.h.run("setprop", json!({"device": x1.hex(), "key": "jumper_bar.1", "value": "1-3"})).unwrap();
+    m.h.run("jumper", json!({"jumper_bar": {"strip": x1.hex(), "n": 1}, "delete": true})).unwrap();
+    m.h.run("jumper", json!({"strip": x1.hex(), "positions": "1-3"})).unwrap();
     let ls: Vec<_> = ["1", "2", "3"].iter().map(|p| net(&mut m.h, pos[*p][".1.1"])).collect();
     let ns: Vec<_> = ["1", "2", "3"].iter().map(|p| net(&mut m.h, pos[*p][".2.1"])).collect();
     assert!(ls.iter().all(|n| *n == ls[0]), "L joined: {ls:?}");
     assert_eq!(ns.iter().collect::<std::collections::BTreeSet<_>>().len(), 3, "N not joined: {ns:?}");
     // `1.2-3.2` joins N.
-    m.h.run("setprop", json!({"device": x1.hex(), "key": "jumper_bar.3", "value": "1.2-3.2"})).unwrap();
+    m.h.run("jumper", json!({"strip": x1.hex(), "positions": "1.2-3.2"})).unwrap();
     let ns: Vec<_> = ["1", "2", "3"].iter().map(|p| net(&mut m.h, pos[*p][".2.1"])).collect();
     assert!(ns.iter().all(|n| *n == ns[0]), "N joined: {ns:?}");
     m.h.check();
@@ -1009,7 +1007,7 @@ fn fuse_and_disconnect_positions_break_the_net() {
     assert_eq!(p5[0]["breaks"], true);
     assert!(s(&p5[0]["type"]).eq_ignore_ascii_case("FUSE"));
     // A jumper bar never crosses clamp 1 → clamp 2: `5.1-5.1/2` is refused or joins nothing.
-    let r = m.h.run("setprop", json!({"device": x2.hex(), "key": "jumper_bar.9", "value": "5.1-5.1/2"}));
+    let r = m.h.run("jumper", json!({"strip": x2.hex(), "positions": "5.1-5.1/2"}));
     if r.is_ok() {
         assert_ne!(net(&mut m.h, i), net(&mut m.h, o), "jumper bar across a fuse joined in and out");
     }
@@ -1113,10 +1111,11 @@ fn offer_type_codes_spares_and_bom() {
     // `-X03`: one feed-through drawn.
     let v = m.h.run("terminalblocks", json!({"from": [95, 200], "to": [105, 200]})).unwrap();
     let x3: DeviceId = id(&v, "strip");
-    for (k, part) in [("part_number", "FT-1"), ("part_number.terminal_block_pe", "PE-1"), ("part_number.terminal_block3", "X3-1")] {
-        m.h.run("setprop", json!({"device": x3.hex(), "key": k, "value": part})).unwrap();
+    m.h.run("partset", json!({"device": x3.hex(), "made_by": {"company": "Maker", "part_number": "FT-1"}})).unwrap();
+    for (item, part) in [("PE", "PE-1"), ("x3", "X3-1")] {
+        m.h.run("strippart", json!({"strip": x3.hex(), "item": item, "part_number": part})).unwrap();
     }
-    step(&mut m.h, "setprop", json!({"device": x3.hex(), "key": "terminal_blocks", "value": "12+2PE+4x3"}));
+    step(&mut m.h, "strip", json!({"strip": x3.hex(), "offer": "12+2PE+4x3"}));
     let p = plan_levels(&mut m.h, x3);
     let rows = level_rows(&p);
     let positions_seen: std::collections::BTreeSet<String> = rows.iter().map(|r| s(&r["position"])).collect();
@@ -1135,18 +1134,18 @@ fn offer_type_codes_spares_and_bom() {
     let header = p.to_string();
     assert!(header.contains("18"), "{header}");
     // One-level offers unchanged; case-insensitive codes; a project part per type.
-    m.h.run("setprop", json!({"device": x3.hex(), "key": "terminal_blocks", "value": "12+2pe+4X3"})).unwrap();
+    m.h.run("strip", json!({"strip": x3.hex(), "offer": "12+2pe+4X3"})).unwrap();
     assert_eq!(bom_qty(&mut m.h, "X3-1"), 4);
-    m.h.run("setprop", json!({"device": x3.hex(), "key": "part_number.terminal_block3", "value": null})).unwrap();
-    step(&mut m.h, "projectprops", json!({"props": {"strip_terminal_block3_part_number": "X3-P"}}));
+    m.h.run("strippart", json!({"strip": x3.hex(), "item": "x3", "part_number": null})).unwrap();
+    step(&mut m.h, "strippart", json!({"project": true, "item": "terminal_block3", "part_number": "X3-P"}));
     assert_eq!(bom_qty(&mut m.h, "X3-P"), 4, "project part per type");
-    m.h.run("setprop", json!({"device": x3.hex(), "key": "terminal_blocks", "value": "12+2PE"})).unwrap();
+    m.h.run("strip", json!({"strip": x3.hex(), "offer": "12+2PE"})).unwrap();
     assert_eq!((bom_qty(&mut m.h, "FT-1"), bom_qty(&mut m.h, "PE-1")), (12, 2));
-    let e = refused(&mut m.h, "setprop", json!({"device": x3.hex(), "key": "terminal_blocks", "value": "6Q3"}), "\"6Q3\" is not a terminal count.");
+    let e = refused(&mut m.h, "strip", json!({"strip": x3.hex(), "offer": "6Q3"}), "\"6Q3\" is not a terminal count.");
     assert!(e.contains("LNPE") && e.contains("FUSE"), "{e}");
     // More drawn of a type than offered: too-many-terminals per type with Offer n.
     let (xl, _) = fence_levels(&mut m.h, None, "LNPE", "L", 190.0, 230.0);
-    m.h.run("setprop", json!({"device": xl.hex(), "key": "terminal_blocks", "value": "2LNPE"})).unwrap();
+    m.h.run("strip", json!({"strip": xl.hex(), "offer": "2LNPE"})).unwrap();
     let rows = checks_of(&mut m.h, "too-many-terminal-blocks");
     assert!(rows.iter().any(|r| s(&r["which"]).contains("3 L/N/PE terminals drawn, strip offers 2")), "{rows:?}");
     rows_have_a_way_out(&mut m.h, "too-many-terminal-blocks");
@@ -1164,9 +1163,9 @@ fn terminalblocklabel_position_and_level_text() {
     let x2 = with_sensor(&mut m);
     let pos = positions(&m.h.doc(), x2);
     let t2s = pos["2"][".1.1"];
-    m.h.run("setprop", json!({"device": x2.hex(), "key": "jumper_bar.1", "value": "1.2-4.2"})).unwrap();
+    m.h.run("jumper", json!({"strip": x2.hex(), "positions": "1.2-4.2"})).unwrap();
     m.h.run("accessory", json!({"strip": x2.hex(), "at": "2", "items": ["partition"]})).unwrap();
-    m.h.run("setprop", json!({"device": x2.hex(), "key": "block_label.2.3", "value": "MINUS2"})).unwrap();
+    m.h.run("terminalblocklabel", json!({"strip": x2.hex(), "at": "2", "level": 3, "text": "MINUS2"})).unwrap();
     let plus_net = net(&mut m.h, pos["1"][".2.1"]);
     let v = step_with(&mut m.h, "terminalblocklabel", json!({"connection_point": t2s.hex(), "position": "2.1"}), true);
     let d = m.h.doc();
@@ -1174,10 +1173,10 @@ fn terminalblocklabel_position_and_level_text() {
         assert_eq!(label(&d, pos["2"][k]), "2.1", "every level relabelled ({k}): {v}");
         assert_eq!(key(&d, pos["2"][k]), k, "same key");
     }
-    assert_eq!(prop(&mut m.h, x2, "acc.after.2.1").as_deref(), Some("partition"), "acc key moved");
-    assert_eq!(prop(&mut m.h, x2, "acc.after.2"), None);
-    assert_eq!(prop(&mut m.h, x2, "block_label.2.1.3").as_deref(), Some("MINUS2"), "block_label moved");
-    assert_eq!(prop(&mut m.h, x2, "block_label.2.3"), None);
+    assert_eq!(prop(&mut m.h, x2, "after.2.1").as_deref(), Some("partition"), "acc key moved");
+    assert_eq!(prop(&mut m.h, x2, "after.2"), None);
+    assert_eq!(prop(&mut m.h, x2, "level_label.2.1.3").as_deref(), Some("MINUS2"), "block_label moved");
+    assert_eq!(prop(&mut m.h, x2, "level_label.2.3"), None);
     let jumper_bar = squash(prop(&mut m.h, x2, "jumper_bar.1")).unwrap_or_default();
     assert!(!jumper_bar.is_empty(), "jumper bar kept");
     let pos_now = positions(&m.h.doc(), x2);
@@ -1195,12 +1194,12 @@ fn terminalblocklabel_position_and_level_text() {
     assert_eq!(labels[0], "2.1.S", "{labels:?}");
     // One level's text.
     step_with(&mut m.h, "terminalblocklabel", json!({"connection_point": t2s.hex(), "text": "2.1S"}), true);
-    assert_eq!(prop(&mut m.h, x2, "block_label.2.1.1").as_deref(), Some("2.1S"));
+    assert_eq!(prop(&mut m.h, x2, "level_label.2.1.1").as_deref(), Some("2.1S"));
     let r = level_rows(&plan_levels(&mut m.h, x2)).into_iter().find(|r| s(&r["position"]) == "2.1" && r["level"].as_u64() == Some(1)).unwrap();
     assert_eq!(s(&r["label"]), "2.1S");
     assert_eq!(r["label_overridden"], true);
     step_with(&mut m.h, "terminalblocklabel", json!({"connection_point": t2s.hex(), "text": null}), true);
-    assert_eq!(prop(&mut m.h, x2, "block_label.2.1.1"), None);
+    assert_eq!(prop(&mut m.h, x2, "level_label.2.1.1"), None);
     // A single one-level terminal reads `1.L` by an override.
     let (xf, tf) = {
         let v = m.h.run("terminalblocks", json!({"from": [495, 200], "to": [505, 200]})).unwrap();
@@ -1233,9 +1232,9 @@ fn renumber_moves_positions_and_their_keys() {
     let d = m.h.doc();
     let pos = positions(&d, x1);
     let p3: Vec<ConnectionPointId> = pos["3"].values().copied().collect();
-    m.h.run("setprop", json!({"device": x1.hex(), "key": "block_label.3.2", "value": "N3"})).unwrap();
+    m.h.run("terminalblocklabel", json!({"strip": x1.hex(), "at": "3", "level": 2, "text": "N3"})).unwrap();
     m.h.run("accessory", json!({"strip": x1.hex(), "at": "3", "on": true, "items": ["marker"]})).unwrap();
-    m.h.run("setprop", json!({"device": x1.hex(), "key": "jumper_bar.1", "value": "2.2-3.2"})).unwrap();
+    m.h.run("jumper", json!({"strip": x1.hex(), "positions": "2.2-3.2"})).unwrap();
     let (_, item, page) = symbol_of(&d, pos["3"][".1.1"]).expect("L symbol of 3");
     let hnd = m.h.handle_of(page, item);
     m.h.run("move", json!({"handles": [hnd.hex()], "delta": [-40, 0]})).unwrap();
@@ -1249,8 +1248,8 @@ fn renumber_moves_positions_and_their_keys() {
     let labels: std::collections::BTreeSet<String> = p3.iter().map(|t| label(&d, *t)).collect();
     assert_eq!(labels.len(), 1, "levels move together: {labels:?}");
     assert_eq!(labels.iter().next().map(String::as_str), Some("1"), "earliest symbol first");
-    assert_eq!(prop(&mut m.h, x1, "block_label.1.2").as_deref(), Some("N3"));
-    assert_eq!(prop(&mut m.h, x1, "acc.on.1").as_deref(), Some("marker"));
+    assert_eq!(prop(&mut m.h, x1, "level_label.1.2").as_deref(), Some("N3"));
+    assert_eq!(prop(&mut m.h, x1, "on.1").as_deref(), Some("marker"));
     // Old 2 → 3, old 3 → 1: `2.2-3.2` covered the N levels of old 2 and 3, now 3 and 1.
     let n_old2 = net(&mut m.h, pos["2"][".2.1"]);
     assert_eq!(net(&mut m.h, pos["3"][".2.1"]), n_old2, "jumper bar still joins the same terminals");
@@ -1265,11 +1264,14 @@ fn renumber_moves_positions_and_their_keys() {
 fn deleting_a_level_loses_nothing_silently() {
     let (mut m, x1) = with_lnpe(0x7036_0010);
     let pos = positions(&m.h.doc(), x1);
-    for (k, v) in [("block_label.2.1", "L2"), ("block_label.2.2", "N2"), ("jumper_bar.1", "1.1-3.1"), ("jumper_bar.2", "2.1-2.3")] {
-        m.h.run("setprop", json!({"device": x1.hex(), "key": k, "value": v})).unwrap();
+    for (level, text) in [(1, "L2"), (2, "N2")] {
+        m.h.run("terminalblocklabel", json!({"strip": x1.hex(), "at": "2", "level": level, "text": text})).unwrap();
+    }
+    for positions in ["1.1-3.1", "2.1-2.3"] {
+        m.h.run("jumper", json!({"strip": x1.hex(), "positions": positions})).unwrap();
     }
     m.h.run("accessory", json!({"strip": x1.hex(), "at": "2", "items": ["partition"]})).unwrap();
-    let props_before: BTreeMap<String, String> = m.h.doc().devices()[&x1].properties.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    let props_before = crate::common::StripView(m.h.doc(), x1);
     let d = m.h.doc();
     let (_, item, page) = symbol_of(&d, pos["2"][".2.1"]).unwrap();
     let hnd = m.h.handle_of(page, item);
@@ -1277,13 +1279,13 @@ fn deleting_a_level_loses_nothing_silently() {
     m.h.run("erase", json!({"handles": [hnd.hex()]})).unwrap();
     let d = m.h.doc();
     assert_eq!(label(&d, pos["2"][".1.1"]), "2", "position keeps its label");
-    let props_after: BTreeMap<String, String> = d.devices()[&x1].properties.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-    for k in ["block_label.2.1", "jumper_bar.1", "acc.after.2"] {
+    let props_after = crate::common::StripView(d.clone(), x1);
+    for k in ["level_label.2.1", "jumper_bar.1", "after.2"] {
         assert_eq!(props_after.get(k), props_before.get(k), "{k} kept");
     }
     // `block_label.2.2` may stay (free level) but must not silently vanish without a row.
     // Erasing a level removes its label, with a note.
-    assert!(!props_after.contains_key("block_label.2.2"), "the erased level's label goes with it");
+    assert!(props_after.get("level_label.2.2").is_none(), "the erased level's label goes with it");
     let echo = m.h.s.log.iter().rev().take(4).cloned().collect::<Vec<_>>().join(
         "
 ",
@@ -1329,13 +1331,13 @@ fn checks_rows_and_their_fixes() {
     let (mut m, x1) = with_lnpe(0x7036_0011);
     let pos = positions(&m.h.doc(), x1);
     // level-missing: jumper bar names 3.4 on a 3-level strip.
-    m.h.run("setprop", json!({"device": x1.hex(), "key": "jumper_bar.2", "value": "1.4-3.4"})).unwrap();
+    m.h.run("jumper", json!({"strip": x1.hex(), "positions": "1.4-3.4"})).unwrap();
     let rows = checks_of(&mut m.h, "level-missing");
     assert_eq!(rows.len(), 1, "{rows:?}");
-    assert!(s(&rows[0]["which"]).contains("-X01: jumper bar 2 names"), "{}", rows[0]);
+    assert!(s(&rows[0]["which"]).contains("-X01: jumper bar 1 names"), "{}", rows[0]);
     assert_eq!(rows[0]["severity"], "warning");
     rows_have_a_way_out(&mut m.h, "level-missing");
-    step(&mut m.h, "jumper", json!({"jumper_bar": {"strip": x1.hex(), "n": 2}, "delete": true}));
+    step(&mut m.h, "jumper", json!({"jumper_bar": {"strip": x1.hex(), "n": 1}, "delete": true}));
     assert!(checks_of(&mut m.h, "level-missing").is_empty());
     // fuse-device: an Info count row; the fix is toposition.
     let rows = checks_of(&mut m.h, "fuse-device");
@@ -1437,9 +1439,9 @@ fn save_and_reopen_keep_everything() {
     let (mut m, x1) = with_lnpe(0x7036_0014);
     let x2 = with_sensor(&mut m);
     m.h.run("jumper", json!({"strip": x2.hex(), "positions": "1.2-4.2"})).unwrap();
-    m.h.run("setprop", json!({"device": x1.hex(), "key": "jumper_bar.1", "value": "1.1-1.3"})).unwrap();
-    m.h.run("setprop", json!({"device": x1.hex(), "key": "block_label.2.1", "value": "L-zwei"})).unwrap();
-    m.h.run("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "3LNPE+2x3"})).unwrap();
+    m.h.run("jumper", json!({"strip": x1.hex(), "positions": "1.1-1.3"})).unwrap();
+    m.h.run("terminalblocklabel", json!({"strip": x1.hex(), "at": "2", "level": 1, "text": "L-zwei"})).unwrap();
+    m.h.run("strip", json!({"strip": x1.hex(), "offer": "3LNPE+2x3"})).unwrap();
     m.h.run("terminalblocks", json!({"strip": x2.hex(), "type": "FUSE", "level": "All", "from": [490, 200], "to": [510, 200]})).unwrap();
     m.h.run("setprop", json!({"device": x2.hex(), "key": "rating.5", "value": "2A"})).unwrap();
     m.h.run("toposition", json!({"device": m.fuse_dev.hex(), "strip": x2.hex()})).unwrap();
@@ -1469,12 +1471,12 @@ fn hostile_input_never_panics() {
     let (mut m, x1) = with_lnpe(0x7036_0016);
     let s1 = x1.hex();
     // Offers.
-    survives(&mut m.h, "setprop", json!({"device": s1, "key": "terminal_blocks", "value": "999x3"}));
-    refused(&mut m.h, "setprop", json!({"device": s1, "key": "terminal_blocks", "value": "1000x2"}), "");
+    survives(&mut m.h, "strip", json!({"strip": s1, "offer": "999x3"}));
+    refused(&mut m.h, "strip", json!({"strip": s1, "offer": "1000x2"}), "");
     for v in ["0x3", "x3", "+", "3+", "12+2PE+", "99999999999999999999x3", "3xx3", "3LNPE+3LNPE+999x2", "-1x3", "3\u{0}PE"] {
-        survives(&mut m.h, "setprop", json!({"device": s1, "key": "terminal_blocks", "value": v}));
+        survives(&mut m.h, "strip", json!({"strip": s1, "offer": v}));
     }
-    m.h.run("setprop", json!({"device": s1, "key": "terminal_blocks", "value": null})).unwrap();
+    m.h.run("strip", json!({"strip": s1, "offer": null})).unwrap();
     read_everything(&mut m.h);
     // Per-level keys for levels and positions that do not exist.
     for k in [
@@ -1492,10 +1494,10 @@ fn hostile_input_never_panics() {
     ] {
         survives(&mut m.h, "setprop", json!({"device": s1, "key": k, "value": "x"}));
     }
-    survives(&mut m.h, "setprop", json!({"device": s1, "key": "block_label.1.1", "value": "x".repeat(10_000)}));
+    survives(&mut m.h, "terminalblocklabel", json!({"strip": s1, "at": "1", "level": 1, "text": "x".repeat(10_000)}));
     read_everything(&mut m.h);
     // Jumper bar values.
-    refused(&mut m.h, "setprop", json!({"device": s1, "key": "jumper_bar.1", "value": "1.1-4.2"}), "joins different levels at different positions");
+    refused(&mut m.h, "jumper", json!({"strip": s1, "positions": "1.1-4.2"}), "joins different levels at different positions");
     for v in [
         "1.0",
         "1.99999999999999999999",
@@ -1511,10 +1513,10 @@ fn hostile_input_never_panics() {
         "1.L-3.Q",
         "1.".repeat(5000).as_str(),
     ] {
-        survives(&mut m.h, "setprop", json!({"device": s1, "key": "jumper_bar.1", "value": v}));
+        survives(&mut m.h, "jumper", json!({"strip": s1, "positions": v}));
         read_everything(&mut m.h);
     }
-    m.h.run("setprop", json!({"device": s1, "key": "jumper_bar.1", "value": null})).ok();
+    m.h.run("jumper", json!({"jumper_bar": {"strip": s1, "n": 1}, "delete": true})).ok();
     // Hand-made level keys.
     let pos = positions(&m.h.doc(), x1);
     relabel_raw(&mut m.h, pos["1"][".1.1"], None, Some(".0"));
@@ -1523,7 +1525,7 @@ fn hostile_input_never_panics() {
     relabel_raw(&mut m.h, pos["2"][".1.1"], None, Some("."));
     relabel_raw(&mut m.h, pos["2"][".2.1"], None, Some(".1x"));
     m.h = reload(m.h, "keys", 0x7036_0033);
-    m.h.run("setprop", json!({"device": s1, "key": "jumper_bar.1", "value": "1.1-2.3"})).ok();
+    m.h.run("jumper", json!({"strip": s1, "positions": "1.1-2.3"})).ok();
     read_everything(&mut m.h);
     // terminalblocklabel.
     let t = pos["3"][".1.1"];
@@ -1562,11 +1564,11 @@ fn kept_strips_equal_a_rebuild_through_level_edits() {
         p.reports();
     });
     let edits: Vec<(&str, Value)> = vec![
-        ("setprop", json!({"device": x1.hex(), "key": "block_label.1.1", "value": "A"})),
-        ("setprop", json!({"device": x2.hex(), "key": "jumper_bar.1", "value": "1.2-4.2"})),
-        ("setprop", json!({"device": x2.hex(), "key": "terminal_blocks", "value": "4SEN+2x2B"})),
-        ("setprop", json!({"device": x1.hex(), "key": "part_number.terminal_block_lnpe", "value": "LN-1"})),
-        ("projectprops", json!({"props": {"strip_terminal_block_sensor_part_number": "SEN-1"}})),
+        ("terminalblocklabel", json!({"strip": x1.hex(), "at": "1", "level": 1, "text": "A"})),
+        ("jumper", json!({"strip": x2.hex(), "positions": "1.2-4.2"})),
+        ("strip", json!({"strip": x2.hex(), "offer": "4SEN+2x2B"})),
+        ("strippart", json!({"strip": x1.hex(), "item": "terminal_block_lnpe", "part_number": "LN-1"})),
+        ("strippart", json!({"project": true, "item": "SEN", "part_number": "SEN-1"})),
         ("projectprops", json!({"props": {"terminal_block.level.separator": ":"}})),
         ("projectprops", json!({"props": {"terminal_block.terminal_block_sensor.description": "Sensorklemme"}})),
     ];
@@ -1602,4 +1604,55 @@ fn wire_report_follows_label_changes() {
     });
     step(&mut m.h, "terminalblocklabel", json!({"connection_point": t.hex(), "text": "2S"}));
     step(&mut m.h, "projectprops", json!({"props": {"terminal_block.level.separator": "none"}}));
+}
+
+/// A jumper bar between the levels of one position is a piece of a bar, however its positions are written (`1.1-1.3`
+/// or `1, 1.2, 1.3`): its pieces add up into bars of the strip's bar length, as the jumper bars along a level do.
+#[test]
+fn a_link_between_levels_is_a_piece_of_a_bar_however_it_is_written() {
+    let bought = |written: [&str; 3]| {
+        let (mut m, x1) = with_lnpe(0x7036_0020);
+        m.h.run("strip", json!({"strip": x1.hex(), "bar_length": 2})).unwrap();
+        m.h.run("strippart", json!({"strip": x1.hex(), "item": "jumper", "maker": "Maker", "part_number": "JB-2"})).unwrap();
+        for positions in written {
+            m.h.run("jumper", json!({"strip": x1.hex(), "positions": positions})).unwrap();
+        }
+        let bom = m.h.run("bom", json!({"limit": 500})).unwrap();
+        let rows = bom["rows"].as_array().unwrap().clone();
+        let row = rows.iter().find(|r| r["part_number"] == "JB-2").unwrap_or_else(|| panic!("a jumper row: {rows:#?}"));
+        row["qty"].as_f64().unwrap()
+    };
+    let ranges = bought(["1.1-1.3", "2.1-2.3", "3.1-3.3"]);
+    let points = bought(["1, 1.2, 1.3", "2, 2.2, 2.3", "3, 3.2, 3.3"]);
+    assert_eq!(ranges, points, "the same links, written two ways, buy the same bars");
+    assert!(ranges < 3.0, "three one-position pieces fit on fewer bars of two than one bar each: {ranges}");
+}
+
+/// A row of jumper bars longer than one bar is bought as whole bars of its own; the shorter links are cut from its
+/// offcut, and two rows' offcuts never share a bar (the pack's 24-position rows: 3 bars each). A row that fills its
+/// bars exactly leaves no offcut, so a link beside it buys a bar.
+#[test]
+fn rows_are_bought_whole_and_links_cut_from_their_offcuts() {
+    let bought = |bar: u32, written: &[&str]| {
+        let mut m = fixture_m(0x7036_0021);
+        let x2 = with_sensor(&mut m);
+        m.h.run("strip", json!({"strip": x2.hex(), "bar_length": bar})).unwrap();
+        m.h.run("strippart", json!({"strip": x2.hex(), "item": "jumper", "maker": "Maker", "part_number": "JB-R"})).unwrap();
+        for positions in written {
+            m.h.run("jumper", json!({"strip": x2.hex(), "positions": positions})).unwrap();
+        }
+        let bom = m.h.run("bom", json!({"limit": 500})).unwrap();
+        let rows = bom["rows"].as_array().unwrap().clone();
+        let row = rows.iter().find(|r| r["part_number"] == "JB-R").unwrap_or_else(|| panic!("a jumper row: {rows:#?}"));
+        row["qty"].as_f64().unwrap()
+    };
+    // Bars of 3: each 4-position row takes 2 bars and leaves an offcut of 2.
+    let rows = bought(3, &["1.2-4.2", "1.3-4.3"]);
+    assert_eq!(rows, 4.0, "each row's bars are its own; the two offcuts don't make a shared bar");
+    let with_link = bought(3, &["1.2-4.2", "1.3-4.3", "1.1-1.2"]);
+    assert_eq!(with_link, rows, "the link is cut from a row's offcut");
+    // Bars of 4: each row fills one bar exactly.
+    let exact = bought(4, &["1.2-4.2", "1.3-4.3"]);
+    let exact_link = bought(4, &["1.2-4.2", "1.3-4.3", "1.1-1.2"]);
+    assert!(exact_link > exact, "no offcut, so the link buys a bar: {exact} → {exact_link}");
 }

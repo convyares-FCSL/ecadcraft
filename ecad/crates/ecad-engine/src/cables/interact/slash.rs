@@ -1,6 +1,5 @@
 //! Cable Slash.
 
-use crate::ProjectError;
 use crate::pointer::pick::{can_start, in_range, pixel, pt, read, v2};
 use crate::pointer::preview::{ATTACHED_ACI, REFUSE_ACI, RING_PX, line_kind, preview_entity, preview_text, ring_kind};
 use crate::properties::forms::{R, Safe, commit, hex_of, not_a_point, other, paper_guard, safely};
@@ -9,7 +8,7 @@ use cadcraft_engine::geom::Vec2;
 use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_electrical::cables::slash;
 use ecad_electrical::commands::input::OUT_OF_RANGE;
-use ecad_model::{CableId, Pt, Subject, WireId};
+use ecad_model::{CableId, Pt, WireId};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
@@ -58,7 +57,8 @@ impl CableSlash {
             }
             let doc = p.ledger.document();
             let found = slash::crossings(doc, page, from, to, p.tolerance);
-            let blocked = slash::blocked(doc, &found.members);
+            // A drawn cable's own cores are shown again, never blocked.
+            let blocked: Vec<_> = slash::blocked(doc, &found.members).into_iter().filter(|(_, k)| Some(*k) != cable).collect();
             let blocking: BTreeSet<ecad_model::CorePosition> = blocked.iter().map(|(m, _)| m.position).collect();
             let (n, others) = (found.members.len(), found.ignored.len());
             let (text, refused) = if n > slash::MAX_CABLE_MEMBERS {
@@ -88,7 +88,11 @@ impl CableSlash {
                     }
                 }
                 Some(k) if !refused && doc.cables().contains_key(&k) => {
-                    (format!("{text}, continuing {}", ecad_electrical::cables::cable_title(doc, k)), false)
+                    let crossed: Vec<ecad_model::CorePosition> = found.members.iter().map(|m| m.position).collect();
+                    match ecad_electrical::references::cables::plan_slash_continue(doc, k, &crossed) {
+                        Ok(_) => (format!("{text}, continuing {}", ecad_electrical::cables::cable_title(doc, k)), false),
+                        Err(e) => (format!("-> refused: {e}"), true),
+                    }
                 }
                 _ => (text, refused),
             };
@@ -134,16 +138,12 @@ impl CableSlash {
         Ok(Step::Done)
     }
 
-    /// The cable `text` names for the picker: a tag (or ID) of a cable that is not
-    /// drawn yet, or drawn and not slashed on this page.
+    /// The cable `text` names for the picker: a tag (or ID) of any cable; a drawn one may be
+    /// slashed again, on this page too.
     fn pick(s: &Session, text: &str) -> R<CableId> {
-        read(s, |p, page| {
+        read(s, |p, _| {
             let doc = p.ledger.document();
-            let k = ecad_electrical::cables::commands::cables::cable_named(doc, text)?;
-            if doc.representations_of(Subject::Cable(k)).any(|(_, r)| r.page == page && r.role == ecad_model::Role::Slash) {
-                return Err(ProjectError::refused(format!("{} already has a slash on this page.", ecad_electrical::cables::cable_title(doc, k))));
-            }
-            Ok(k)
+            Ok(ecad_electrical::cables::commands::cables::cable_named(doc, text)?)
         })
         .map_err(other)
     }
@@ -156,7 +156,7 @@ impl CableSlash {
             Ok(match ecad_electrical::cables::cores::cable_cores(doc, k).and_then(|c| c.offer) {
                 Some(o) if !ecad_electrical::cables::is_drawn(doc, k) => format!("Slash the wires of {tag} ({} cores).", o.len()),
                 _ if !ecad_electrical::cables::is_drawn(doc, k) => format!("Slash the wires of {tag}."),
-                _ => format!("Slash the wires that continue {tag} here."),
+                _ => format!("Slash {tag}'s wires here, or free wires that join it."),
             })
         })
         .unwrap_or_default()

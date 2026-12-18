@@ -8,19 +8,74 @@ stored.
 ## Where to see them
 
 - **The bottom bar's checks counter** shows the number of errors (red) and warnings (yellow), or
-  `No problems`. Click it to open the Checks tab from anywhere.
-- **The Properties panel's Checks tab** (the **Checks** button on the right rail; it carries a dot
-  when there are problems). Choose **This page** or **Project**. Each check is a card with what was
-  found, where, its fix button when there is one, and an arrow that goes to it. On This page, the
-  checks on other pages follow under **Elsewhere in the project**.
-- **A device's own checks**: the status line at the top of its Device tab, and its cards at the end of the tab.
-- **Show:** at the foot of the Checks tab chooses which kinds are listed (**All kinds** or **Some
+  `No problems`. Click it to open the Checks screen from anywhere.
+- **The Checks screen** (Release ▸ **Checks**, beside Output and Revisions): every check in the project as a
+  table, with what was found, on what, where (a click goes there) and its fix buttons. Group the rows by
+  severity, message, object or page; show only **Errors**, **Warnings** or **Notes** with the chips; filter
+  by words with the search field; and choose which kinds are listed with **Show** (**All kinds** or **Some
   kinds**).
+- **Properties** shows only the checks about what is selected, each once, at the end of its level: the
+  page's under Page, the device's under Device, and the selected symbol's connection points' under Symbol.
 
 Selecting a check marks it on the page; going to one shows its page with the place ringed. On a
 report page of several sheets the right sheet is shown.
 
 The Release dialog shows the same checks grouped for a release; see [releases.md](releases.md).
+
+## Required fields
+
+Any field but an object's identity may be left blank while you work. Whether a complete object needs a
+field is a setting per field: **Required** (Settings ▸ Checks; typed `fieldrule`).
+
+Settings ▸ Checks lists the object types on the left, each with how many of its fields are required
+(`4/6`), and the chosen type's fields on the right: **Field**, its **Required** switch, **Shown as** (empty:
+the field's own name), **From** (Built-in, Standard or Project: the level the value comes from) and, on a
+field the project changes, **Reset** (the company's value applies again). The chips over the table show
+all fields, the required ones, the renamed ones, or the ones this project changes; Find narrows them by
+name. Under the table are the type's identity fields, always needed, so they have no switch. At the top
+the company line names the standard and how many fields the project changes; **Apply company
+defaults…** asks first, then removes every project change in one step (undo brings them back). Each
+switch, name and Reset is one step too. A revision open or writes off shows the screen read only. A required field that
+objects leave blank is one Checks row, `required-blank` (Note, count), worded with the field's name as
+the project shows it: `7 part lines have no Article No`, `3 devices have no Location`. A field that is
+not required lists nothing. A cable's length is the exception: each cable with none is a row of its own,
+`cable-no-length`, at the cable. The fields and their built-in choice are in
+[the field reference](../reference/fields.md).
+
+Each field may also be given the name it is shown by (a company may call Supplier part number
+"Article No"); the stored field keeps its own. The name is used wherever the field is a heading or a
+label: the Checks rows, the BOM, wire and cable reports and their CSV (the BOM's Maker, Part number,
+Supplier and Article number columns are the part line's fields; the cable report's Type, Cores, Maker,
+Length and Shield the cable's; the wire report's Wire number, Cross-section, Colour and Potential the
+wire's, also in the Wires tab), the PLC channel list's Address, Tag, Description and Safe columns (the tab,
+the I/O list page and its CSV), the generated BOM and cable pages, the device editor's Description, Maker,
+Part number, Location and Function, the cable editor's Cable type, Cores, Run length, Shield, End location
+and Gland, and a rail's or trunking run's Part number, Maker and Article number. A name is shown as typed,
+in every language.
+
+Both are kept at two levels: the company's, in the project's standard, and the project's own over
+them. `fieldrule {"field": "part.order_code", "required": "yes", "name": "Article No"}` sets the
+project's (`"level": "standard"` the company's, once the project has a standard; `"required": "inherit"`
+or `"name": ""` takes the level below's; `"reset": true` removes the level's rule).
+`fieldrules {}` lists every field as the project resolves it and which level said so.
+`applyfielddefaults {}` removes every rule the project set, in one step, so each field follows the
+company's again. Copying a standard from another project brings its rules.
+
+Every field is counted, by its object: devices, part lines and accessories, items, enclosures, rails and
+trunking runs, wires, cables, pages, terminal strips and their accessories, connectors, PLC cards and
+channels, and locations and functions. Some objects are counted in a particular way:
+
+- A **cable type** is counted once if any cable uses it; a type no cable uses buys nothing.
+- A **terminal strip**'s terminal manufacturer, part number, supplier and order code count when any terminal
+  type on it leaves them blank, and only for a strip on the BOM. Its label per level counts when any level
+  of a multi-level position has no label of its own.
+- A **connector**'s location per half counts when a half has no location of its own and the connector has
+  none either.
+- A **PLC channel** with no data of its own leaves every channel field blank.
+
+A device's rating has its own row per device (**Device with no rating**). A page's title, a connector's family
+(plain unless another is chosen) and a PLC card's function always hold a value, so requiring them lists
+nothing; the screen says so.
 
 ## Severities
 
@@ -34,12 +89,12 @@ Many cards carry a fix that does the usual thing in one undoable step, or opens 
 **Join** (wires that look connected), **Number them** (unnumbered nets), **Finalise** (opens
 Finalise numbering), **Use it**, **Set location**, **Set function**, **Show in Settings**, **Go to
 Standards**, **Edit block**, **Clear the page's sheet**, **Offer drawn**, **Renumber strip**,
-**Set cores…**, **Set pins**, **Place mates**, **Ignore**, and fixes named after their value (such
+**Set cores…**, **Set pins**, **Place mates**, **Ignore**, **Update from library**, and fixes named after their value (such
 as **Use A-0110 for all** on an article number conflict).
 
 ## Every check
 
-The words are what the Checks tab shows. `name` is the check's name in the `checks` command's
+The words are what the Checks screen shows. `name` is the check's name in the `checks` command's
 reply. "Count" rows show one line with a number rather than one line per place.
 
 ### Wires, nets and numbers
@@ -58,6 +113,7 @@ reply. "Count" rows show one line with a number rather than one line per place.
 | Connection point not connected | `unconnected` | Note | A device's connection point has no wire. |
 | Connection point has more wires than it accepts | `over-count` | Error | More wires land than the point allows. |
 | Continuation without partner | `lonely-continuation` | Note | A continuation has no other end with its name. |
+| Arrow with wires on both its tail and its tip | `arrow-landed-twice` | Warning | A wire lands on one place of an arrow, never both. |
 | Mixed potentials in one net | `mixed-potentials` | Note | |
 | Unnumbered nets | `unnumbered` | Note, count | Nets with no wire number (fix: **Number them**). |
 | Continuation name not a potential | `unknown-name` | Warning | |
@@ -74,17 +130,19 @@ reply. "Count" rows show one line with a number rather than one line per place.
 | --- | --- | --- | --- |
 | Two cables share a tag | `duplicate-tag` | Error | Two cables, or a cable and a device, share a tag. |
 | Provisional tag | `provisional-tag` | Warning | |
+| Sub-part without its device | `subpart-orphan` | Error | A sub-part's device no longer exists or is itself a sub-part (left by a merge or an import). |
+| Sub-part name used twice on one device | `subpart-twice` | Error | Two sub-parts of one device have one name. |
 | Location used by none of its symbols | `location-unused` | Warning | |
 | Function used by none of its symbols | `function-unused` | Warning | |
 | Symbol tied to multiple locations | `symbol-tied-locations` | Error | A device whose location was set by hand has a symbol in a location box of another location. |
 | Symbol tied to multiple functions | `symbol-tied-functions` | Error | The same for functions. |
-| Devices without a function | `function-none` | Note, count | Shown once some function is set. |
 | Function or location no longer in the list | `designation-missing` | Warning | |
 | Two entries share a code | `designation-duplicate` | Warning | Only a branch merge makes these. |
 | A device with two heads | `two-heads` | Warning | Only a merge makes these. |
+| Additional main symbol without a main symbol | `additional-alone` | Warning | Its main symbol was deleted; fix: **Make main symbol** ([Devices](devices.md#additional-main-symbols)). |
+| Busbar not drawn | `busbar-not-drawn` | Info | A busbar none of whose runs is drawn: it is in the BOM but on no page ([Wires](wires.md#busbars)). |
 | Location box outline crosses itself | `box-crosses` | Warning | |
 | Location boxes overlap without nesting | `boxes-overlap` | Note | |
-| Devices without a location | `no-location` | Note, count | |
 | More contacts than the part offers | `too-many-contacts` | Warning | |
 | Data differs from its symbol | `symbol-mismatch` | Warning | For example a fuse bank's ways. |
 | Contact table over the title block | `table-over-title` | Warning | A table placed by hand overlaps the title block. |
@@ -93,12 +151,10 @@ reply. "Count" rows show one line with a number rather than one line per place.
 
 | Shown as | Name | Severity | Means |
 | --- | --- | --- | --- |
-| Devices without a part number | `no-part-number` | Note, count | |
-| Items without a part number | `item-no-part-number` | Note, count | |
 | Fuses without an insert | `fuse-no-insert` | Note, count | Fuses that no part line serves. |
 | One part number, two article numbers | `article-conflict` | Warning | Fix: **Use … for all**. |
 | Part line names a fuse or position the device lacks | `part-for-missing` | Warning | |
-| Part line or item value ECAD does not read | `bad-part-key` | Note | |
+| No part chosen | `no-part` | Note | A device, connector half, enclosure, rail, trunking run or busbar whose part names nothing to buy: it has no BOM row. Fix: **Choose part…** (the device with Parts (BOM) open; an enclosure or run selected on its panel page). |
 
 ### Ratings
 
@@ -133,16 +189,16 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Shown as | Name | Severity |
 | --- | --- | --- |
 | More terminals than the strip offers | `too-many-terminal-blocks` | Warning |
+| Terminal strip with one terminal | `strip-one-position` | Warning |
 | Terminal drawn twice | `terminal-block-twice` | Error |
 | Terminal level drawn twice | `level-twice` | Error |
 | Terminal level with one clamp | `level-one-clamp` | Error |
 | Position mixes terminal types | `position-mixed` | Warning |
 | Jumper bar names a level the position lacks | `level-missing` | Warning |
+| Strip names a terminal type no library has | `terminal-type-unknown` | Warning |
 | Accessory at a position the strip lacks | `accessory-orphan` | Warning |
-| Strip accessories without a part number | `no-accessory-part` | Note, count |
 | Jumper bar crosses a partition | `jumper-bar-across-partition` | Warning |
 | Jumper bar names positions the strip lacks | `jumper-bar-orphan` | Warning |
-| Jumper bar on a device that is not a strip | `jumper-bar-on-non-strip` | Warning |
 | Fuse terminals that are devices of their own | `fuse-device` | Note |
 | Fuse positions without a rating | `no-fuse-rating` | Note |
 
@@ -152,15 +208,17 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | --- | --- | --- |
 | More cores used than the cable offers | `too-many-cores` | Warning |
 | Core used by two wires | `core-twice` | Warning |
-| Cables without a core count | `no-core-count` | Note, count |
 | Cable reference with no other end | `orphan-reference` | Warning |
 | Cable core open at an end (mark it spare if it is one) | `core-open` | Warning (a spare core is normal; it does not stop a release) |
 | Core landed at one end only | `core-one-end` | Warning |
 | Core's stored place disagrees with the drawing | `core-place-stale` | Error |
 | Cable not in the drawing yet | `cable-not-drawn` | Note (a warning in the release check) |
+| Cable with no length (its cable type's used length leaves it out) | `cable-no-length` | Note (one row per cable, while the project requires `cable.length`) |
 | Cable end drawn away from its plan | `cable-end-off-plan` | Warning |
+| Cable cores reach more than two places | `cable-end-places` | Warning |
 | Cable end with no gland size | `no-gland` | Note |
 | Cable value ECAD does not read | `cable-bad-value` | Warning |
+| Drain core on a cable with no screen | `cable-drain-unshielded` | Warning |
 
 ### PLC
 
@@ -196,6 +254,7 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 
 | Shown as | Name | Severity |
 | --- | --- | --- |
+| Built-in symbols older than the library ([Library](library.md#updating-built-in-symbols)) | `starter-out-of-date` | Note |
 | Report pages run into another page's number | `continuation-clash` | Warning |
 | Page type not found; drawn as its usual type | `page-type-unknown` | Warning |
 | Folder start number not read | `folder-start-unknown` | Note |
@@ -232,6 +291,8 @@ missing DXF file is its page's status, not a row ([Panel layout in 3D](panel-3d.
 | Panel does not fit the sheet at its scale | `panel-too-big` | Warning | **Use 1:5**: the first scale at which it fits |
 | Mounting plate bigger than its enclosure | `plate-too-big` | Warning | |
 | A dimension lost its end | `dimension-orphan` | Note | **Delete** |
+| Busbar not drawn: a device left its rail | `busbar-off-rail` | Warning | **Delete** |
+| Panel note does not fit its page | `panel-note-not-shown` | Warning | |
 | Loose part also drawn on a panel | `loose-and-drawn` | Note | |
 | Drawing from 3D out of date | `underlay-out-of-date` | Warning | |
 | Drawing from 3D names a device not in the project | `underlay-unknown-device` | Note | |
@@ -279,7 +340,5 @@ and works with an agent's writes off.
 
 ## Limits
 
-- The full table of every check is no tab of the Project workspace: use the Checks tab, or
+- Properties shows the checks about what is selected only; every check is on the Checks screen, or
   `checks {}`.
-- The Checks tab shows at most 100 cards, and 50 lines under "Elsewhere in the project"; the rest
-  are counted.

@@ -86,6 +86,21 @@ impl H {
         h
     }
 
+    /// [`H::new`] numbering wires as they are drawn (`wiring.number_auto` on; new projects start with it off), for
+    /// tests of what the numbering pass does as wires are drawn. The trail starts after the setting.
+    pub(crate) fn numbered(seed: u64) -> H {
+        let mut h = H::new(seed);
+        h.number_as_drawn();
+        h
+    }
+
+    /// Turn automatic wire numbering on (`wiring.number_auto`), restarting the trail there.
+    pub(crate) fn number_as_drawn(&mut self) {
+        self.run("setdefault", serde_json::json!({"key": ecad_model::connectivity::wiring::NUMBER_AUTO_KEY, "value": "yes"})).unwrap();
+        let d = self.doc();
+        self.trail = vec![d];
+    }
+
     /// Take over a project made by [`ecad_engine::dev::test_support::ProjectBuilder`], with its trail started
     /// at the built document and the harness checks run once.
     pub(crate) fn from_built(b: ecad_engine::dev::test_support::Built) -> H {
@@ -386,6 +401,7 @@ impl H {
                 id: rep,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Device(device),
                     page,
                     form: Form::Drawn,
@@ -431,6 +447,7 @@ impl H {
                 id: rep,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Cable(cable),
                     page,
                     form: Form::Drawn,
@@ -529,6 +546,7 @@ pub(crate) fn wired_lines(
         id: rep,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Device(device),
             page,
             form: Form::Drawn,
@@ -576,6 +594,7 @@ pub(crate) fn loose_lines(
         id: rep,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Device(device),
             page,
             form: Form::Drawn,
@@ -663,12 +682,26 @@ pub(crate) fn plc_view(doc: &Document, c: DeviceId) -> std::collections::BTreeMa
         put("plc.slot".into(), m.slot.map(|s| s.to_string()));
         put("plc.addr.start".into(), m.address.start.map(|s| s.to_string()));
         put("plc.addr.size".into(), m.address.size.map(|s| s.to_string()));
+        put("plc.channel.first".into(), m.first_channel.map(|s| ecad_model::Word::word(s).to_string()));
+        put("plc.pins".into(), m.pins.map(|s| ecad_model::Word::word(s).to_string()));
+        put("plc.channel_bytes".into(), m.channel_bytes.map(|s| s.to_string()));
         for (i, ch) in m.channels() {
             put(format!("plc.ch.{i}.text"), ch.text.as_ref().map(ToString::to_string));
             put(format!("plc.ch.{i}.address"), ch.address.as_ref().map(ToString::to_string));
             put(format!("plc.ch.{i}.tag"), ch.tag.as_ref().map(ToString::to_string));
             put(format!("plc.ch.{i}.safe"), ch.safe.as_ref().map(ToString::to_string));
         }
+    }
+    if let ecad_model::DeviceType::PlcRack(r) = &d.device_type {
+        let mut put = |k: &str, v: Option<String>| {
+            if let Some(v) = v {
+                out.insert(k.to_string(), v);
+            }
+        };
+        put("plc.slots", r.slots.map(|s| s.to_string()));
+        put("plc.slot.first", r.first_slot.map(|s| ecad_model::Word::word(s).to_string()));
+        put("plc.address.start.input", r.start.input.map(|s| s.to_string()));
+        put("plc.address.start.output", r.start.output.map(|s| s.to_string()));
     }
     out
 }
@@ -690,8 +723,18 @@ pub(crate) fn plc_value(doc: &Document, c: DeviceId, k: &str) -> Option<String> 
 pub(crate) fn plc_raw(doc: &Document, c: DeviceId, k: &str, value: Option<&str>) -> ecad_model::Op {
     let before = doc.devices()[&c].clone();
     let mut after = before.clone();
-    let ecad_model::DeviceType::PlcModule(m) = &mut after.device_type else { panic!("{c:?} is not a module") };
     let num = |v: Option<&str>| v.map(|t| t.parse::<u32>().unwrap());
+    if let ecad_model::DeviceType::PlcRack(r) = &mut after.device_type {
+        match k {
+            "plc.slots" => r.slots = num(value).map(|n| u16::try_from(n).unwrap()),
+            "plc.slot.first" => r.first_slot = value.map(|t| <ecad_model::objects::plc::FirstNumber as ecad_model::Word>::parse(t).unwrap()),
+            "plc.address.start.input" => r.start.input = num(value),
+            "plc.address.start.output" => r.start.output = num(value),
+            _ => panic!("not a station field: {k}"),
+        }
+        return ecad_model::Op::ModifyDevice { id: c, before, after };
+    }
+    let ecad_model::DeviceType::PlcModule(m) = &mut after.device_type else { panic!("{c:?} is not a module") };
     match k {
         "plc.rack" => m.rack = value.map(|t| DeviceId::parse(t).unwrap()),
         "plc.slot" => m.slot = num(value).map(|n| u16::try_from(n).unwrap()),
@@ -719,5 +762,54 @@ pub(crate) fn plc_station(doc: &Document, c: DeviceId) -> ecad_model::objects::p
     match &doc.devices()[&c].device_type {
         ecad_model::DeviceType::PlcRack(r) => r.clone(),
         other => panic!("{c:?} is not a station: {other:?}"),
+    }
+}
+
+/// Strip `c`'s typed data read back as the short text tests compare: `offer` (`12+2PE`), `jumper_bar.<n>` (its
+/// positions), `start`, `end`, `after.<label>` (the gap's items, `end_plate,end_stop`), `on.<label>` (`marker`),
+/// `level_label.<position>.<level>`, else the device's own value.
+pub(crate) fn strip_value(doc: &Document, c: DeviceId, key: &str) -> Option<String> {
+    use ecad_model::naming::words::Word;
+    let d = doc.devices().get(&c)?;
+    let Some(s) = d.device_type.as_strip() else { return d.value(key) };
+    let gaps = |v: &[ecad_model::objects::devices::GapItem]| (!v.is_empty()).then(|| v.iter().map(|g| g.word()).collect::<Vec<_>>().join(","));
+    if key == "offer" {
+        return ecad_electrical::terminal_strips::offer_of(doc, c).map(|o| o.text());
+    }
+    if let Some(rest) = key.strip_prefix("jumper_bar.") {
+        let (n, field) = rest.split_once('.').map_or((rest, None), |(n, f)| (n, Some(f)));
+        let j = s.jumper_bars.get(&n.parse::<u32>().ok()?)?;
+        let part = j.part.as_ref();
+        return match field {
+            None => Some(j.positions.text()),
+            Some("part_number") => part?.part_number().map(str::to_string),
+            Some("maker") => part?.maker().map(str::to_string),
+            Some("order_code") => part?.order_code().map(str::to_string),
+            Some(_) => None,
+        };
+    }
+    match key {
+        "start" => return gaps(&s.accessories.start),
+        "end" => return gaps(&s.accessories.end),
+        _ => {}
+    }
+    if let Some(l) = key.strip_prefix("after.") {
+        return s.accessories.after.iter().find(|(k, _)| k.as_str() == l).and_then(|(_, v)| gaps(v));
+    }
+    if let Some(l) = key.strip_prefix("on.") {
+        return s.accessories.markers.iter().any(|k| k.as_str() == l).then(|| "marker".to_string());
+    }
+    if let Some((p, n)) = key.strip_prefix("level_label.").and_then(|r| r.rsplit_once('.')) {
+        return s.level_label(p, n.parse().ok()?).map(|l| l.as_str().to_string());
+    }
+    d.value(key)
+}
+
+/// A strip's data read as [`strip_value`] reads it, by key.
+pub(crate) struct StripView(pub Document, pub DeviceId);
+
+impl StripView {
+    pub(crate) fn get(&self, key: &str) -> Option<String> {
+        strip_value(&self.0, self.1, key)
     }
 }

@@ -1158,7 +1158,8 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
     /// A UI file that styles locally fails `layers`, whichever file it is.
     #[test]
     fn a_ui_file_that_styles_locally_fails_layers() {
-        let root = std::env::temp_dir().join(format!("ecad-xtask-style-{}", std::process::id()));
+        let tmp = tempfile::Builder::new().prefix("ecad-xtask-style-").tempdir().unwrap();
+        let root = tmp.path().to_path_buf();
         let src = root.join("crates").join("ecad-app").join("src");
         std::fs::create_dir_all(&src).unwrap();
         std::fs::write(
@@ -1182,7 +1183,6 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
             "packages": [{"name": "ecad-app", "manifest_path": root.join("crates").join("ecad-app").join("Cargo.toml").to_string_lossy(), "dependencies": []}],
         });
         let v = source_violations(&meta).unwrap();
-        let _ = std::fs::remove_dir_all(&root);
         assert!(v.iter().any(|m| m.starts_with("crates/ecad-app/src/new_panel.rs:1:") && m.contains("no local styling")), "{v:?}");
         assert!(
             v.iter().any(|m| m.starts_with("crates/ecad-app/src/pages/preview.rs:1:") && m.contains("no local styling")),
@@ -1264,7 +1264,8 @@ ui.add_space(4.0);"
     /// Any UI file that uses `egui::TextEdit` or a `ComboBox` fails `layers`: no file is exempt.
     #[test]
     fn a_new_ui_file_with_a_raw_text_edit_fails_layers() {
-        let root = std::env::temp_dir().join(format!("ecad-xtask-raw-{}", std::process::id()));
+        let tmp = tempfile::Builder::new().prefix("ecad-xtask-raw-").tempdir().unwrap();
+        let root = tmp.path().to_path_buf();
         let src = root.join("crates").join("ecad-app").join("src");
         std::fs::create_dir_all(&src).unwrap();
         std::fs::write(src.join("new_panel.rs"), "fn f(ui: &mut egui::Ui, s: &mut String) { ui.add(egui::TextEdit::singleline(s)); }\n").unwrap();
@@ -1282,7 +1283,6 @@ ui.add_space(4.0);"
             "packages": [{"name": "ecad-app", "manifest_path": root.join("crates").join("ecad-app").join("Cargo.toml").to_string_lossy(), "dependencies": []}],
         });
         let v = source_violations(&meta).unwrap();
-        let _ = std::fs::remove_dir_all(&root);
         assert!(v.iter().any(|m| m.starts_with("crates/ecad-app/src/new_panel.rs:1:") && m.contains("no raw egui value controls")), "{v:?}");
         assert!(v.iter().any(|m| m.contains("library/search.rs:1:") && m.contains("raw egui value controls")), "no file is exempt: {v:?}");
         assert_eq!(

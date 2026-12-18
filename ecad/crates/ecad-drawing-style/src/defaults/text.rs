@@ -12,6 +12,8 @@ const GROUP: &str = "Text";
 const SP: &[Level] = &[Level::Standard, Level::Project];
 /// Standard, project, page.
 const SPG: &[Level] = &[Level::Standard, Level::Project, Level::Page];
+/// Standard, project, object (a cable).
+const SPO: &[Level] = &[Level::Standard, Level::Project, Level::Object];
 /// Standard, project, page, object (device, symbol, conductor).
 const SPGO: &[Level] = &[Level::Standard, Level::Project, Level::Page, Level::Object];
 /// The heights a project may set: cap heights (baseline to the top of a capital), millimetres
@@ -74,6 +76,13 @@ pub(crate) static CONTINUATION_CAPTION_SHOW: Entry = entry("text.continuation_ca
 pub(crate) static LOCATION_SHOW: Entry = entry("text.location.show", "Location labels shown", SHOW, SPG);
 /// Read for (conductor, page, project).
 pub(crate) static WIRE_LABEL_SHOW: Entry = entry("text.wire_label.show", "Wire labels shown", SHOW, SPGO);
+/// Read for (symbol, device, page, project): a contact table's title, its device's tag above it.
+pub(crate) static TABLE_HEADER_SHOW: Entry = entry("text.table_header.show", "Contact table titles shown", SHOW, SPGO);
+/// Read for (symbol, device, page, project): a PLC cell's channel number.
+pub(crate) static CHANNEL_NUMBER_SHOW: Entry = entry("text.channel_number.show", "PLC channel numbers shown", SHOW, SPGO);
+
+/// Read for (cable, project): a text cable's length beside its core line.
+pub(crate) static CABLE_LENGTH_SHOW: Entry = entry("text.cable_length.show", "Cable lengths shown", SHOW, SPO);
 
 /// The lineweight of bold text drawn in the stroke-font fallback.
 pub(crate) static BOLD_STROKE_WEIGHT: Entry =
@@ -93,5 +102,8 @@ pub static ENTRIES: &[&Entry] = &[
     &CONTINUATION_CAPTION_SHOW,
     &LOCATION_SHOW,
     &WIRE_LABEL_SHOW,
+    &TABLE_HEADER_SHOW,
+    &CHANNEL_NUMBER_SHOW,
+    &CABLE_LENGTH_SHOW,
     &BOLD_STROKE_WEIGHT,
 ];

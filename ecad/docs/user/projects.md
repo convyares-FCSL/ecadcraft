@@ -18,8 +18,8 @@ its cross, Esc or the house button again goes back.
 - **Recent**: **Pick up where you left** shows one project: the one picked in the table below, else the open
   one, else the newest. It has the page last shown (for a project that is not open, a sheet in outline),
   the page count, the file and the checks. **Carry on drawing** goes back to that page, or opens the file;
-  **Fix checks** opens Checks of the open project. **Lay out the panel** and **Issue a revision** are
-  greyed for now.
+  **Fix checks** opens Checks of the open project. **Lay out the panel** opens Panels, and **Release a revision** opens Release ▸ Revisions; both are
+  greyed while no project is open.
 - **Recent projects**: the project files opened or saved on this computer, newest first, at most 12, with
   the date (`30-Nov-2026`), the pages and the checks at the last save here (`—` until it is saved here).
   A click picks a row, a double click opens it. The list is kept with ECAD's own settings, never in a
@@ -40,7 +40,7 @@ drawing engine uses them for (command list, polar tracking, dynamic input).
 
 ## New, open, save, close
 
-All of these are in **File** in the title bar; New and Open are on Home too. **File** also has **Publish**
+All of these are in **File** in the title bar; New and Open are on Home too. **File** also has **Release**
 and **Settings**.
 
 | Item | Does |
@@ -149,35 +149,56 @@ Drives), OneDrive folders, Windows drives under `/mnt` in WSL, and macOS.
 ## Project info and project settings
 
 The **File** menu has one entry for each place: **Settings** holds the project's facts and settings, and
-the revisions are in **Publish ▸ Revisions** and in History.
+the revisions are in **Release ▸ Revisions** and in History.
 
 - **Settings ▸ Project info**: title, drawing number,
   customer, status, the default function and location, and other properties, with a preview of
   the title block. It also holds the project's list of functions and locations
   ([Locations](locations.md)). **Save** and **Cancel** at the foot.
-- **Settings ▸ Pages and sheets ▸ Project sheet and numbering**: the project's own rows. Its sections:
-  - the sheet and references (see [Pages](pages.md)), and contact tables;
-  - **Tags:** digits, upper case or as typed, the leading `-`, and each symbol's prefix
-    ([Devices](devices.md#tag-settings));
-  - **Revisions:** the pending-change marker and the revision columns ([Releases](releases.md));
-  - **Numbering:** **Provisional tags until Finalise** ([Devices](devices.md#provisional-tags));
-  - **Wires:** colour spelling, label height, which wires get a label, and wire numbers per net
-    or per wire ([Wires](wires.md#wire-settings)).
-
-  A second tab holds the text styles ([Styles](styles.md)).
-- **Settings ▸ Project info ▸ Revisions…** leaves Settings and goes to Publish ▸ Revisions
-  ([Releases](releases.md)).
+- **Topic pages**: each holds what an engineer looks for under its word, the project's own rows first (**OK** writes
+  what changed as one step, **Cancel** writes nothing; both stay at the foot) and then the topic's **Defaults**, each
+  with its value, where it comes from (built-in, standard, project) and **Reset**. A default applies on its own, as in
+  Standards; a choice is picked and a switch flipped, any other value is typed and set with **Apply** or Enter (a long
+  list of fields is typed in Standards). **Where it comes from** opens Standards at that default's chain: Standards
+  keeps every default in one place.
+  - **Sheet and frame:** the sheet size and grid (see [Pages](pages.md)), the cover and how pages print;
+  - **Page types** and **Text styles** ([Styles](styles.md));
+  - **Tags and numbering:** digits, upper case or as typed, the leading `-`, each symbol's prefix
+    ([Devices](devices.md#tag-settings)), **Provisional tags until Finalise** ([Devices](devices.md#provisional-tags))
+    and the page number step;
+  - **References and contacts:** the reference style, where contact tables go, and continuations;
+  - **Wires and cables:** colour spelling, label height, which wires get a label, and wire numbers per net or per wire
+    ([Wires](wires.md#wire-settings));
+  - **Terminals and connectors:** the project's strip defaults: what each accessory and terminal type is bought as
+    (maker, part number, supplier, order code, description; a strip's own field wins), the jumper bar length and
+    markers per card for a strip without its own ([Terminal strips](terminal-strips.md#accessories)); each box
+    writes when you leave it, Esc puts it back; then its defaults;
+  - **Parts list**, **PLC** and **Panel, power and ratings:** their defaults;
+  - **Revisions:** the revision scheme, the pending-change marker, the revision columns and how printed dates read
+    ([Releases](releases.md)).
 - **Project menu ▸ Settings** and **Standards** open Settings itself. Settings is a floating panel
-  over the workspace, the same size and frame as Home, with the workspace dimmed behind it; Esc or
-  **Back to Draw** leaves it, with the workspace, page and selection as they were. Its list: Project
-  info, Standards, Pages and sheets, Agent access; then, for this computer, Appearance and Shortcuts.
+  over the workspace, the same size and frame as Home, with the workspace dimmed behind it; Esc (in a text box, the
+  first Esc leaves the box) or **Back to Draw** leaves it, with the workspace, page and selection as they were. Its list has five folding groups,
+  each heading with its count of pages: **Project** (Project info, Standards, Agent access), **Drawing** (Sheet and
+  frame, Page types, Text styles, Tags and numbering, References and contacts), **Content** (Wires and cables,
+  Terminals and connectors, Parts list, PLC, Panel, power and ratings), **Release** (Revisions, Checks:
+  [required fields](checks.md#required-fields)) and **This computer** (Appearance, Shortcuts). Only the open page's
+  group is unfolded; a heading clicked unfolds it, or folds it. By keyboard: Up and Down move between the rows shown,
+  Right or Enter unfolds a heading and Right again goes to its first page, Enter opens a page, Left goes back to the
+  heading and folds it.
   The symbol sources are in Library ▸ Symbols and the potentials in Wiring ▸ Potentials. In Project
   info, **People and approval** is folded until it is clicked: nothing in it works yet.
 - Settings opens at **Project info** with a project open, or at the section used last if you choose that in
   **Settings ▸ Appearance ▸ Settings opens** (`ui.settingsopens project|last` in the Text panel's Commands tab does
   the same; kept for this computer). From Home, with no project, it opens at Appearance.
-- **Settings ▸ Shortcuts** lists the keys in two columns: F1 Help, F10 the agent panel, F12 Home, F8
-  Checks, Ctrl+1 to Ctrl+9 for the nine workspaces, then the drawing keys.
+- **Settings ▸ Shortcuts** lists every key, grouped: name, its key caps, and **Change**, **Add** (a second key) and
+  **Reset**; a key that cannot change says **Fixed**. The changes are kept for this computer in `keys.json` in the settings
+  folder, which you can edit too.
+- **Settings ▸ Appearance ▸ Lists ▸ Long lists** (`ui.longlists pages|scroll`, kept for this computer): **Pages** (the
+  default) shows as many rows as fit with a page bar under them (`‹ 1 2 3 ›`, "Page 2 of 5"); PgUp and PgDn turn a
+  page while the pointer is over the list, the arrows still move the selection a row at a time, and a selection or search
+  that lands on another page turns to it. **Scroll** shows one scrolling column. It applies to every list; printed pages
+  are not affected.
 - **Settings ▸ Standards**: pick a default and the right side shows it as Properties does: its name, what it
   is, and where its value comes from, level by level.
 - **Settings ▸ Appearance ▸ Interface language** picks the language of the whole interface: Auto (this

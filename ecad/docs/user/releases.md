@@ -8,9 +8,9 @@ can send, with the PDF book and every list stamped with that revision.
 Revisions are issued on main only (see [history.md](history.md)), and the project must have been
 saved once: `Save the project first, so the revision is kept with it and the folder has a place.`
 
-## Publish ▸ Revisions
+## Release ▸ Revisions
 
-**Publish ▸ Revisions** is the table of the project's revisions: the pending one first, marked `pending`,
+**Release ▸ Revisions** is the table of the project's revisions: the pending one first, marked `pending`,
 then every issued one, newest first (Rev, Date, Description, Drawn, Checked, Approved, State, Released
 to). The pending row's cells are typed in place, one undo step each; issued rows are read. **Properties**
 shows the picked revision: Identity, People, the project's own revision columns, and where it was
@@ -21,7 +21,7 @@ and **Open folder** for the picked issued revision, **History**, and **Compare**
 
 ## The Revisions window
 
-**Issue** in Publish ▸ Revisions opens it. The table lists every issued
+**Issue** in Release ▸ Revisions opens it. The table lists every issued
 revision (Rev, Date, Description, Drawn, Checked, Approved, **Folder**) and the pending one, whose
 fields you fill in place. Rev, Description and Drawn are needed: until they are filled, the issue
 buttons say `Fill in Rev, Description and Drawn first.`
@@ -42,7 +42,7 @@ fields; custom fields go in `"fields"`), `issuerevision {…}` (the same fields,
 ## Pending changes
 
 Once the drawing changes after the newest issue, the title block's revision box shows a marker.
-**Settings ▸ Pages and sheets ▸ Revisions ▸ Pending changes** chooses it: **D*** (the last rev with a
+**Settings ▸ Revisions ▸ Pending changes** chooses it: **D*** (the last rev with a
 star, the default), **E (draft)** (the next rev, marked draft) or **Off**. Undoing back to the
 issued state removes the marker; filling in the next revision's fields does not count as a change.
 
@@ -50,13 +50,18 @@ issued state removes the marker; filling in the next revision's fields does not 
 `rev, date, ecr:ECR, description, drawn` (each `field[:Header][@width]`). A list that does not read
 says why under the field and is not written. A custom field then has an input in the pending row.
 
+**Revisions page columns** gives the revisions page a column set of its own, written the same way, so the page can
+list more than the title block's band (`rev, date, description, validated:Validated, verified:Verified`). `same`
+(the default) uses the title block's columns.
+
 Typed: `projectprops {"revision_pending":"draft"}`,
 `projectprops {"revision_columns":"rev, date, ecr:ECR, description, drawn"}`,
+`projectprops {"revision_page_columns":"rev, date, description, verified:Verified"}`,
 `revision {"fields":{"ecr":"ECR-114"}}`.
 
 ## Release
 
-Open the Release dialog from **Publish ▸ Revisions ▸ Release** in the ribbon, the History
+Open the Release dialog from **Release ▸ Revisions ▸ Release** in the ribbon, the History
 panel's **Release B…**, or the Revisions window's **Release Rev B…**. The dialog `RELEASE REV B`
 shows:
 

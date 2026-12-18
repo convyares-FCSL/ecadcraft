@@ -152,6 +152,15 @@ impl<'a> ShownOnce<'a> {
             let score = |p: &Pt| if dx == 0.0 && dy == 0.0 { near(p) } else { facing(p) };
             return edges.iter().copied().max_by(|a, b| score(&a.1).total_cmp(&score(&b.1)));
         }
-        shown.iter().find(|(_, _, p)| p.near(at, tol)).map(|(t, _, p)| (*t, *p))
+        // Several points may lie within `tol` (two arrows stood tip to tail share a point): the nearest one, then one a
+        // wire can still land on (an arrow whose other place has a wire cannot take another), then a tail before a
+        // tip. The order of `shown` follows ids, so it must never decide.
+        let landable = |t: &ConnectionPointId| crate::continuations::other_place_wired(doc, *t).is_none();
+        let tip = |t: &ConnectionPointId| doc.connection_points().get(t).and_then(|x| x.key.as_ref()) == Some(&ecad_model::PointKey::def("2"));
+        shown
+            .iter()
+            .filter(|(_, _, p)| p.near(at, tol))
+            .min_by(|(a, _, pa), (b, _, pb)| pa.dist(at).total_cmp(&pb.dist(at)).then(landable(b).cmp(&landable(a))).then(tip(a).cmp(&tip(b))))
+            .map(|(t, _, p)| (*t, *p))
     }
 }

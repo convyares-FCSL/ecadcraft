@@ -34,6 +34,11 @@ crate::word_enum! {
         /// Anything else: a tagless symbol, no starter.
         #[default]
         Other,
+        /// An additional main symbol: the device's main symbol drawn again elsewhere (a heater's
+        /// sensor drawn apart, a CPU apart from its rack, an earth bar at another point). Set when
+        /// a main symbol joins a device that already has one; the main one keeps its own role, so
+        /// which drawing is the main one is stored, never read from book order.
+        Additional,
     }
 }
 
@@ -48,12 +53,14 @@ impl PartRole {
         matches!(self, PartRole::Contact | PartRole::Pole | PartRole::Channel)
     }
 
-    /// The numbering rank: head 0, everything else 1. A device is numbered
-    /// by its head's position, else by its first symbol in drawing order.
+    /// The numbering rank: head 0, an additional main symbol 2, everything else 1. A device is
+    /// numbered by its head's position, else by its first symbol in drawing order, never at an
+    /// additional main symbol while it has another.
     pub fn numbering_rank(self) -> u8 {
         match self {
             PartRole::Head => 0,
             PartRole::Contact | PartRole::Pole | PartRole::TerminalBlock | PartRole::Channel | PartRole::Half | PartRole::Pin | PartRole::Other => 1,
+            PartRole::Additional => 2,
         }
     }
 }
@@ -79,6 +86,9 @@ pub enum Role {
     Drawn,
     /// A device's outline on its enclosure's panel layout page (`footprint`).
     Footprint,
+    /// A mark drawn on a cable's cores (`cable-mark`): one library symbol with no connection points, a twist or a
+    /// screen, that never touches a net.
+    CableMark,
 }
 
 impl Default for Role {
@@ -99,7 +109,8 @@ impl Role {
             | Role::FanAnchor
             | Role::TerminalBlockFuse
             | Role::Drawn
-            | Role::Footprint => None,
+            | Role::Footprint
+            | Role::CableMark => None,
         }
     }
 }
@@ -114,6 +125,7 @@ impl Word for Role {
         Role::Part(PartRole::Half),
         Role::Part(PartRole::Pin),
         Role::Part(PartRole::Other),
+        Role::Part(PartRole::Additional),
         Role::Route,
         Role::Slash,
         Role::Reference,
@@ -122,6 +134,7 @@ impl Word for Role {
         Role::TerminalBlockFuse,
         Role::Drawn,
         Role::Footprint,
+        Role::CableMark,
     ];
     const WORDS: &'static [&'static str] = &[
         "head",
@@ -132,6 +145,7 @@ impl Word for Role {
         "half",
         "pin",
         "other",
+        "additional",
         "route",
         "slash",
         "reference",
@@ -140,6 +154,7 @@ impl Word for Role {
         "terminal_block_fuse",
         "drawn",
         "footprint",
+        "cable-mark",
     ];
 
     fn word(self) -> &'static str {
@@ -153,6 +168,7 @@ impl Word for Role {
             Role::TerminalBlockFuse => "terminal_block_fuse",
             Role::Drawn => "drawn",
             Role::Footprint => "footprint",
+            Role::CableMark => "cable-mark",
         }
     }
 
@@ -197,5 +213,57 @@ mod tests {
         }
         assert_eq!(Role::parse("coil"), None);
         assert_eq!(Role::parse("main"), None);
+    }
+}
+
+/// Where one part of a device may be set apart from the device: a part role other than the head (`contact`,
+/// `terminal_block`…), or one half of a connector (`socket`, `plug`). Stored as its word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PartPlace {
+    Role(PartRole),
+    Socket,
+    Plug,
+}
+
+impl PartPlace {
+    /// Its word: the role's, or `socket` / `plug`.
+    pub fn word(self) -> &'static str {
+        match self {
+            PartPlace::Role(r) => crate::Word::word(r),
+            PartPlace::Socket => "socket",
+            PartPlace::Plug => "plug",
+        }
+    }
+
+    /// The part a word names: `socket`, `plug`, or a role other than `head` (case ignored).
+    pub fn parse(text: &str) -> Option<PartPlace> {
+        match text.trim().to_ascii_lowercase().as_str() {
+            "socket" => Some(PartPlace::Socket),
+            "plug" => Some(PartPlace::Plug),
+            t => <PartRole as crate::Word>::parse(t).filter(|r| *r != PartRole::Head).map(PartPlace::Role),
+        }
+    }
+}
+
+impl serde::Serialize for PartPlace {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.word())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for PartPlace {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let text = <String as serde::Deserialize>::deserialize(d)?;
+        PartPlace::parse(&text)
+            .ok_or_else(|| <D::Error as serde::de::Error>::custom(format!("`{text}` is not socket, plug or a part role other than head")))
+    }
+}
+
+/// A device's part locations in words, as a merge shows them (`2 part locations`).
+pub(crate) fn part_locations_shown(m: &std::collections::BTreeMap<PartPlace, crate::naming::id::LocationId>, _: &[&crate::Document]) -> String {
+    match m.len() {
+        0 => "none".into(),
+        1 => "1 part location".into(),
+        n => format!("{n} part locations"),
     }
 }

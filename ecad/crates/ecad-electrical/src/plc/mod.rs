@@ -20,6 +20,7 @@ pub(crate) mod exchange;
 pub mod iolist;
 pub mod kept;
 pub mod overview;
+pub mod points;
 pub mod rack;
 pub mod sheets;
 pub mod signals;
@@ -287,6 +288,23 @@ pub(crate) fn pages_modified(
     racks.into_iter().flat_map(pages_of).collect()
 }
 
+/// Card `c`'s name when the project names cards by their slot (`plc.card.tag` is `slot`) and it is in a
+/// rack's slot: the rack's tag, the sub-part separator and the slot name (`-N01 Slot02`). `None` otherwise: the
+/// card is then named by its own tag.
+pub fn slot_tag(doc: &Document, c: DeviceId) -> Option<String> {
+    let p = ecad_model::registry::Scope::project();
+    if ecad_model::registry::resolve(doc, &crate::defaults::plc::CARD_TAG, p).choice() != Some(crate::defaults::plc::CardTag::Slot) {
+        return None;
+    }
+    let (rack::RackRef::Rack(r), Some(slot)) = (rack::rack_ref(doc, c), rack::slot_of(doc, c)) else { return None };
+    let rack_tag = doc.devices().get(&r).and_then(ecad_model::Device::tag_shown).unwrap_or_else(|| "?".into());
+    let name = ecad_model::registry::resolve(doc, &crate::defaults::plc::SLOT_NAME, p)
+        .text()
+        .replace("{slot:02}", &format!("{slot:02}"))
+        .replace("{slot}", &slot.to_string());
+    Some(format!("{rack_tag}{}{name}", crate::defaults::print::sub_separator(doc)))
+}
+
 /// Card `c`'s caption and whether it is shown: the registry pattern with the
 /// rack's tag and the slot, when the card is in a rack's slot; `None` otherwise. `plc.text.caption.show`
 /// is read at the card's level.
@@ -313,6 +331,10 @@ pub fn caption_text(
     if ty.is_rack() {
         return None;
     }
+    // A card named by its slot already says it on its name block.
+    if slot_tag(doc, c).is_some() {
+        return None;
+    }
     let (value, shown) = caption(doc, c)?;
     let anchor = crate::symbols::anchors::anchors(s).into_iter().find(|a| a.role == crate::symbols::anchors::TextRole::Caption)?;
     let at = pl.apply(anchor.at);
@@ -333,6 +355,7 @@ pub fn caption_text(
             aci: None,
             own: None,
             kind: crate::devices::texts::kind_of(crate::devices::texts::TextOf::Caption),
+            rotation: ecad_model::TextTurn::Upright,
         },
         shown,
         moved: false,
@@ -343,12 +366,10 @@ pub fn caption_text(
 // ---------------------------------------------------------------- Properties
 
 /// Properties ▸ Card and ▸ Rack rows of device `c`: a card's Rack (its tag,
-/// never the ID), Slot and Channels; a rack's Slots and First slot (registry values at object
-/// level, faint when inherited).
+/// never the ID), Slot and Channels; a rack's Slots and First slot (its own typed fields, faint when
+/// they follow the project's).
 pub(crate) fn props_rows(doc: &Document, c: DeviceId, rows: &mut Vec<crate::properties::Row>) {
     let Some(ty) = card_type_of(doc, c) else { return };
-    let props = doc.devices().get(&c).map(|x| &x.properties);
-    let own = |k: &str| props.and_then(|p| p.get(k)).cloned();
     let row = |key: &str, label: &str, value: String, inherited: bool, choices: Vec<String>| crate::properties::Row {
         kind: crate::properties::RowKind::Value,
         key: key.into(),
@@ -362,15 +383,17 @@ pub(crate) fn props_rows(doc: &Document, c: DeviceId, rows: &mut Vec<crate::prop
         proposal: None,
         tag_state: None,
         place: crate::properties::DevicePlace::Notes,
+        says: Vec::new(),
     };
     if ty.is_rack() {
         let (first, n) = rack::slot_range(doc, c);
-        rows.push(row(crate::defaults::plc::SLOTS.key, "Slots", n.to_string(), own(crate::defaults::plc::SLOTS.key).is_none(), Vec::new()));
+        let own = edit::station_of(doc, c);
+        rows.push(row(crate::defaults::plc::SLOTS.key, "Slots", n.to_string(), own.is_none_or(|s| s.slots.is_none()), Vec::new()));
         rows.push(row(
             crate::defaults::plc::SLOT_FIRST.key,
             "First slot",
             first.to_string(),
-            own(crate::defaults::plc::SLOT_FIRST.key).is_none(),
+            own.is_none_or(|s| s.first_slot.is_none()),
             vec!["0".into(), "1".into()],
         ));
         return;
@@ -492,7 +515,7 @@ pub(crate) fn channel_texts(
     let rotated =
         ecad_model::registry::resolve(doc, &crate::defaults::plc::ROTATION, at).choice() == Some(crate::defaults::plc::CardRotation::Quarter);
     let anchors = crate::symbols::anchors::anchors(s);
-    let label = m.text_style(doc, ecad_model::look::TextKind::PointLabel).height;
+    let number_h = m.text_style(doc, ecad_model::look::TextKind::ChannelNumber).height;
     // The two text styles of their own.
     let addr_h = m.text_style(doc, ecad_model::look::TextKind::Address).height;
     let desc_h = m.text_style(doc, ecad_model::look::TextKind::ChannelText).height;
@@ -549,18 +572,21 @@ pub(crate) fn channel_texts(
                 aci: None,
                 own: None,
                 kind: crate::devices::texts::kind_of(of),
+                // A channel description written across the cell reads upwards.
+                rotation: if role == TextRole::ChannelText && !horizontal { ecad_model::TextTurn::Quarter } else { ecad_model::TextTurn::Upright },
             },
             shown,
             moved: false,
             overlaps: false,
         });
     };
-    push(TextRole::ChannelNo, TextOf::ChannelNo, (i + first).to_string(), label, on(&crate::defaults::plc::CHANNEL_SHOW), false);
+    // Shown or hidden as its own kind of text (`text.channel_number.show`, applied by the caller), apart from the pins.
+    push(TextRole::ChannelNo, TextOf::ChannelNo, (i + first).to_string(), number_h, true, false);
     if let Some(a) = addr {
         push(TextRole::Address, TextOf::Address, a, addr_h, on(&crate::defaults::plc::ADDRESS_SHOW), false);
     }
     if let Some(d) = description {
-        push(TextRole::ChannelText, TextOf::ChannelText { rotated }, d, desc_h, true, !rotated);
+        push(TextRole::ChannelText, TextOf::ChannelText, d, desc_h, true, !rotated);
     }
     out
 }
@@ -606,6 +632,7 @@ pub(crate) fn channel_rows(
         proposal: None,
         tag_state: None,
         place: crate::properties::DevicePlace::Notes,
+        says: Vec::new(),
     };
     rows.push(row(format!("plc.channel#{i}"), "Channel", (i + first).to_string(), false, false));
     let own = edit::module_of(doc, c).and_then(|m| m.channel(i));

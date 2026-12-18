@@ -39,8 +39,8 @@ pub enum Workspace {
     Wiring,
     /// Power and heat.
     Calculations,
-    /// Output, reports and revisions.
-    Publish,
+    /// Publishing (PDF, DXF), revisions and the project's checks.
+    Release,
     Library,
 }
 
@@ -49,19 +49,19 @@ pub enum Workspace {
 pub enum WorkspaceGroup {
     Design,
     Data,
-    Output,
+    Release,
     Library,
 }
 
 impl WorkspaceGroup {
-    pub const ALL: [WorkspaceGroup; 4] = [WorkspaceGroup::Design, WorkspaceGroup::Data, WorkspaceGroup::Output, WorkspaceGroup::Library];
+    pub const ALL: [WorkspaceGroup; 4] = [WorkspaceGroup::Design, WorkspaceGroup::Data, WorkspaceGroup::Release, WorkspaceGroup::Library];
 
     /// Its heading in the switcher.
     pub fn label(self) -> &'static str {
         match self {
             WorkspaceGroup::Design => tr!("shell.workspace.group_design"),
             WorkspaceGroup::Data => tr!("shell.workspace.group_data"),
-            WorkspaceGroup::Output => tr!("reports.detail.output"),
+            WorkspaceGroup::Release => tr!("shell.workspace.release"),
             WorkspaceGroup::Library => tr!("shell.state.library"),
         }
     }
@@ -78,7 +78,7 @@ impl Workspace {
         Workspace::Panels,
         Workspace::Calculations,
         Workspace::Library,
-        Workspace::Publish,
+        Workspace::Release,
     ];
 
     /// Its name on the tile and in the switcher.
@@ -91,7 +91,7 @@ impl Workspace {
             Workspace::Plc => crate::text::label(crate::shell::LISTS_PLC),
             Workspace::Wiring => tr!("commands.tools.wiring"),
             Workspace::Calculations => tr!("shell.workspace.calculations"),
-            Workspace::Publish => tr!("shell.state.publish"),
+            Workspace::Release => tr!("shell.workspace.release"),
             Workspace::Library => tr!("shell.state.library"),
         }
     }
@@ -106,7 +106,7 @@ impl Workspace {
             Workspace::Plc => tr!("shell.switcher.plc_purpose"),
             Workspace::Wiring => tr!("shell.workspace.wiring_purpose"),
             Workspace::Calculations => tr!("shell.workspace.calculations_purpose"),
-            Workspace::Publish => tr!("shell.switcher.publish_purpose"),
+            Workspace::Release => tr!("shell.workspace.release_purpose"),
             Workspace::Library => tr!("shell.workspace.library_purpose"),
         }
     }
@@ -116,7 +116,7 @@ impl Workspace {
         match self {
             Workspace::Draw | Workspace::Panels => WorkspaceGroup::Design,
             Workspace::Devices | Workspace::Terminals | Workspace::Plc | Workspace::Wiring | Workspace::Calculations => WorkspaceGroup::Data,
-            Workspace::Publish => WorkspaceGroup::Output,
+            Workspace::Release => WorkspaceGroup::Release,
             Workspace::Library => WorkspaceGroup::Library,
         }
     }
@@ -132,7 +132,7 @@ impl Workspace {
             Workspace::Plc => Icon::Plc,
             Workspace::Wiring => Icon::WireBend,
             Workspace::Calculations => Icon::Power,
-            Workspace::Publish => Icon::WorkspacePublish,
+            Workspace::Release => Icon::WorkspaceRelease,
             Workspace::Library => Icon::WorkspaceLibrary,
         }
     }
@@ -156,7 +156,7 @@ impl Workspace {
             Workspace::Plc => &[Tab::Cards, Tab::Network, Tab::View],
             Workspace::Wiring => &[Tab::Wires, Tab::Cables, Tab::Potentials, Tab::View],
             Workspace::Calculations => &[Tab::Power, Tab::Heat, Tab::View],
-            Workspace::Publish => &[Tab::Output, Tab::Revisions, Tab::View],
+            Workspace::Release => &[Tab::Publish, Tab::Revisions, Tab::Checks, Tab::View],
             Workspace::Library => &[Tab::Symbols, Tab::Parts, Tab::TitleBlocks, Tab::View],
         }
     }
@@ -200,7 +200,9 @@ pub enum Tab {
     Potentials,
     Power,
     Heat,
-    Output,
+    Publish,
+    /// Release ▸ Checks: every check in the project.
+    Checks,
     /// Devices' parts list: one row per part with its quantity (the BOM).
     PartsList,
     Revisions,
@@ -231,7 +233,8 @@ impl Tab {
             Tab::Potentials => tr!("shell.workspace.potentials"),
             Tab::Power => crate::text::label(crate::shell::LISTS_POWER),
             Tab::Heat => tr!("shell.workspace.heat"),
-            Tab::Output => tr!("reports.detail.output"),
+            Tab::Publish => tr!("shell.state.publish"),
+            Tab::Checks => tr!("cables.list.checks"),
             Tab::PartsList => tr!("reports.list.parts_list"),
             Tab::Revisions => tr!("inspector.page.revisions"),
             Tab::Symbols => tr!("library.browser.symbols"),
@@ -249,16 +252,19 @@ pub enum LeftTab {
     Pages,
     Devices,
     History,
+    /// The Symbol library card: every symbol by type; a tile starts placing it.
+    SymbolLibrary,
 }
 
 impl LeftTab {
-    pub const ALL: [LeftTab; 3] = [LeftTab::Pages, LeftTab::Devices, LeftTab::History];
+    pub const ALL: [LeftTab; 4] = [LeftTab::Pages, LeftTab::Devices, LeftTab::SymbolLibrary, LeftTab::History];
 
     pub fn index(self) -> usize {
         match self {
             LeftTab::Pages => 0,
             LeftTab::Devices => 1,
             LeftTab::History => 2,
+            LeftTab::SymbolLibrary => 3,
         }
     }
 
@@ -267,12 +273,15 @@ impl LeftTab {
             LeftTab::Pages => crate::text::label(BOOK),
             LeftTab::Devices => crate::text::label(crate::pages::project_panel::DEVICES_TAB),
             LeftTab::History => crate::text::label(crate::history::panel::HISTORY_TAB),
+            LeftTab::SymbolLibrary => crate::text::label(SYMBOL_LIBRARY),
         }
     }
 }
 
 /// The Browser panel's name (the Project panel's Pages tab).
 pub(crate) const BOOK: &str = "Browser";
+/// The Symbol library card's name.
+pub(crate) const SYMBOL_LIBRARY: &str = "Symbol library";
 
 /// How the Book panel shows its pages: a thumbnail beside each row, or
 /// plain rows.
@@ -283,20 +292,17 @@ pub enum BookView {
     List,
 }
 
-/// The left cards' state: which one is open, if any, and how Book shows its pages.
+/// How Book shows its pages (which cards are open is [`crate::shell::cards::Cards`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LeftState {
-    pub tab: LeftTab,
-    /// No panel is open (the default, both sides closed).
-    pub collapsed: bool,
     /// Book's thumbnails or list.
     pub book_view: BookView,
 }
 
 impl Default for LeftState {
     fn default() -> Self {
-        LeftState { tab: LeftTab::Pages, collapsed: true, book_view: BookView::Thumbnails }
+        LeftState { book_view: BookView::Thumbnails }
     }
 }
 
@@ -315,27 +321,23 @@ impl Default for Companion {
     }
 }
 
-/// The inspector's tabs: one labelled button each on its collapsed rail.
+/// What the Properties card shows: what is selected, or the Agent panel.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RightTab {
     #[default]
     Device,
-    Layout,
-    Checks,
     /// The Agent panel: on the rail while agent access is on, a finished session's record is
     /// kept, or the panel is open; never open at the start.
     Agent,
 }
 
 impl RightTab {
-    /// The inspector's own tabs (the Agent tab joins them on the rail when it is shown).
-    pub const ALL: [RightTab; 3] = [RightTab::Device, RightTab::Layout, RightTab::Checks];
+    /// What is selected (the Agent panel takes the card only while it is open).
+    pub const ALL: [RightTab; 1] = [RightTab::Device];
 
     pub fn label(self) -> &'static str {
         match self {
             RightTab::Device => tr!("commands.actions.device"),
-            RightTab::Layout => tr!("shell.state.layout_panel"),
-            RightTab::Checks => tr!("cables.list.checks"),
             RightTab::Agent => tr!("widgets.tokens.icon.agent"),
         }
     }
@@ -371,7 +373,7 @@ pub struct ShellState {
     /// in a window under [`crate::shell::layout::TWO_ROW_MIN_H`] tall.
     pub ribbon_one_row: bool,
     pub left: LeftState,
-    /// Where the six floating panel cards sit on a page ([`crate::shell::cards`]).
+    /// Where the four floating panel cards sit on a page ([`crate::shell::cards`]).
     pub cards: crate::shell::cards::CardPlaces,
     /// A card being dragged by its grip. View state, never stored.
     #[serde(skip)]
@@ -379,7 +381,7 @@ pub struct ShellState {
     /// The body height each open card's content asks for, in [`crate::shell::cards::Card::index`]
     /// order (0: as tall as there is room). View state, read each frame, never stored.
     #[serde(skip)]
-    pub card_want: [f32; 6],
+    pub card_want: [f32; crate::shell::cards::Card::N],
     /// In the table workspaces the table sits at the right and Properties at the left.
     pub table_swapped: bool,
     /// How the PLC workspace's panels are arranged.
@@ -399,10 +401,10 @@ pub struct ShellState {
     #[serde(skip)]
     pub bar_drag: Option<crate::shell::cards::BarDrag>,
     /// How tall each open card is (its "…" menu and its resize bar).
-    pub card_size: [crate::shell::cards::CardSize; 6],
-    /// The inspector shows as its 56 px rail (the default).
-    pub right_collapsed: bool,
-    /// The inspector's tab.
+    pub card_size: [crate::shell::cards::CardSize; crate::shell::cards::Card::N],
+    /// Which cards are open and pinned, and Auto-collapse.
+    pub card_open: crate::shell::cards::Cards,
+    /// What the Properties card shows.
     pub right_tab: RightTab,
     pub companion: Option<Companion>,
     /// The Text panel over the right panel (Ctrl+/).
@@ -430,6 +432,8 @@ pub struct ShellState {
     /// Where Settings opens with a project open (`ui.settingsopens`, Settings ▸ Appearance), per computer. From Home,
     /// with no project, it opens Appearance.
     pub settings_opens: SettingsOpens,
+    /// How a list longer than its room is shown (`ui.longlists`, Settings ▸ Appearance), per computer.
+    pub long_lists: LongLists,
     /// The Library shows the symbol builder (its tool strip, and the 380 px right
     /// panel). View state, never stored.
     #[serde(skip)]
@@ -456,8 +460,9 @@ impl Default for ShellState {
             left: LeftState::default(),
             cards: crate::shell::cards::CardPlaces::default(),
             card_drag: None,
-            card_want: [0.0; 6],
-            card_size: [crate::shell::cards::CardSize::Auto; 6],
+            card_want: [0.0; crate::shell::cards::Card::N],
+            card_size: [crate::shell::cards::CardSize::Auto; crate::shell::cards::Card::N],
+            card_open: crate::shell::cards::Cards::default(),
             bar_place: crate::shell::cards::BarPlace::Bottom,
             table_swapped: false,
             plc_panels: PlcPanels::default(),
@@ -465,7 +470,6 @@ impl Default for ShellState {
             table_drag: None,
             table_export: false,
             bar_drag: None,
-            right_collapsed: true,
             right_tab: RightTab::Device,
             companion: None,
             text_panel: false,
@@ -479,6 +483,7 @@ impl Default for ShellState {
             interface_scale: 1.0,
             language: crate::languages::Language::Auto,
             settings_opens: SettingsOpens::ProjectInfo,
+            long_lists: LongLists::Pages,
             builder: false,
             review: false,
             compare: false,
@@ -499,8 +504,8 @@ impl ShellState {
         match self.workspace {
             // The symbol builder keeps its own right column; the browser and the title blocks use Properties.
             Workspace::Library => self.builder,
-            // Publish \u{25b8} Output has its own settings column; Revisions is a table with Properties.
-            Workspace::Publish => self.tab() != Tab::Revisions,
+            // Publish \u{25b8} Output has its own settings column; Revisions and Checks are tables with Properties.
+            Workspace::Release => !matches!(self.tab(), Tab::Revisions | Tab::Checks),
             _ => false,
         }
     }
@@ -676,6 +681,48 @@ impl PlcPanels {
     pub fn checked(self) -> Self {
         let each_once = |have: &[usize], want: &[usize]| want.iter().all(|w| have.iter().filter(|h| *h == w).count() == 1);
         if each_once(&self.order, &[0, 1, 2]) && each_once(&self.net_order, &[3, 4]) { self } else { Self::default() }
+    }
+}
+
+/// How a list longer than its room is shown: pages with a page bar, or one scrolling column.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LongLists {
+    #[default]
+    Pages,
+    Scroll,
+}
+
+impl LongLists {
+    pub const ALL: [LongLists; 2] = [LongLists::Pages, LongLists::Scroll];
+
+    /// The word `ui.longlists` takes.
+    pub fn word(self) -> &'static str {
+        match self {
+            LongLists::Pages => "pages",
+            LongLists::Scroll => "scroll",
+        }
+    }
+
+    /// `pages` or `scroll` (any case).
+    pub fn parse(w: &str) -> Option<LongLists> {
+        Self::ALL.into_iter().find(|s| s.word().eq_ignore_ascii_case(w.trim()))
+    }
+
+    /// Its name in Settings ▸ Appearance.
+    pub fn name(self) -> &'static str {
+        match self {
+            LongLists::Pages => tr!("developer.debugger.pages"),
+            LongLists::Scroll => tr!("settings.appearance.lists_scroll"),
+        }
+    }
+
+    /// The widgets' own value of it.
+    pub fn widget(self) -> ecad_widgets::paging::LongLists {
+        match self {
+            LongLists::Pages => ecad_widgets::paging::LongLists::Pages,
+            LongLists::Scroll => ecad_widgets::paging::LongLists::Scroll,
+        }
     }
 }
 

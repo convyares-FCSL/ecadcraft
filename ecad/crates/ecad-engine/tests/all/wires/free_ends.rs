@@ -232,7 +232,7 @@ fn a_fixed_device_in_a_box_of_another_location_is_tied_to_multiple_locations() {
     let pages: std::collections::BTreeSet<PageId> = rows.iter().filter_map(|r| r.page).collect();
     assert_eq!(pages, [p105, p110].into_iter().collect(), "{rows:?}");
     assert_eq!(rows.len(), 2, "{rows:?}");
-    assert!(rows.iter().all(|r| r.which == "-K01: Symbol tied to multiple locations" && r.at.is_some()), "{rows:?}");
+    assert!(rows.iter().all(|r| r.which() == "-K01: Symbol tied to multiple locations" && r.at.is_some()), "{rows:?}");
     assert_eq!(rows[0].kind.severity(), ecad_electrical::checks::Severity::Error);
     // The device typed as +FIELD: the box agrees, no row.
     h.run("setlocation", json!({"device": k.hex(), "aspect": "location", "value": "+FIELD"})).unwrap();
@@ -283,7 +283,7 @@ fn a_wire_runs_through_a_continuation_pair_from_device_point_to_device_point() {
     assert_eq!(wire_ends(&mut h), [want], "one wire, page 1's point to page 2's: {r}");
     let doc = h.doc();
     let t2 = doc.connection_points_of(k2).map(|(t, _)| t).next().unwrap();
-    assert_eq!(doc.named_points(t2).map(|g| g.len()), Some(2), "the pair's two points");
+    assert_eq!(doc.named_points(t2).map(|g| g.len()), Some(4), "the pair's two arrows, each with its tail and its tip");
     assert!(doc.ends_at(t2).is_empty(), "no wire ends at a continuation");
     let w: WireId = *doc.wires().keys().next().unwrap();
     assert!(

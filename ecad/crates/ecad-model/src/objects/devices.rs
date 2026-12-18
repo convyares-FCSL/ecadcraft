@@ -33,6 +33,7 @@ crate::word_enum! {
         Connector,
         PlcRack,
         PlcModule,
+        Busbar,
         General,
     }
 }
@@ -128,6 +129,7 @@ impl DeviceGroup {
             DeviceGroup::Connector => CONNECTOR_FIELDS,
             DeviceGroup::PlcRack => PLC_RACK_FIELDS,
             DeviceGroup::PlcModule => PLC_MODULE_FIELDS,
+            DeviceGroup::Busbar => busbar::FIELDS,
             DeviceGroup::TerminalStrip | DeviceGroup::General => &[],
         }
     }
@@ -157,6 +159,7 @@ impl DeviceGroup {
             | DeviceGroup::Connector
             | DeviceGroup::PlcRack
             | DeviceGroup::PlcModule
+            | DeviceGroup::Busbar
             | DeviceGroup::General => false,
         }
     }
@@ -175,6 +178,7 @@ impl DeviceGroup {
             DeviceGroup::Connector => "Connector",
             DeviceGroup::PlcRack => "PLC station",
             DeviceGroup::PlcModule => "PLC module",
+            DeviceGroup::Busbar => "Busbar",
             DeviceGroup::General => "General",
         }
     }
@@ -219,6 +223,8 @@ pub enum DeviceType {
     PlcRack(PlcRack),
     /// K: an I/O, power or other module in a station.
     PlcModule(PlcModule),
+    /// WB: a busbar joining terminals as one conductor.
+    Busbar(Busbar),
     /// Everything else: no fields and no methods of its own.
     #[default]
     General,
@@ -239,6 +245,7 @@ impl DeviceType {
             DeviceType::Connector(_) => DeviceGroup::Connector,
             DeviceType::PlcRack(_) => DeviceGroup::PlcRack,
             DeviceType::PlcModule(_) => DeviceGroup::PlcModule,
+            DeviceType::Busbar(_) => DeviceGroup::Busbar,
             DeviceType::General => DeviceGroup::General,
         }
     }
@@ -258,6 +265,7 @@ impl DeviceType {
             DeviceGroup::Connector => DeviceType::Connector(Box::default()),
             DeviceGroup::PlcRack => DeviceType::PlcRack(PlcRack::default()),
             DeviceGroup::PlcModule => DeviceType::PlcModule(PlcModule::default()),
+            DeviceGroup::Busbar => DeviceType::Busbar(Busbar::default()),
             DeviceGroup::General => DeviceType::General,
         }
     }
@@ -271,7 +279,7 @@ impl DeviceType {
             DeviceType::Switching(s) => s.operator_kind() != OperatorKind::Manual,
             // A contact or a thermocouple has no supply: only a powered sensor is warned about.
             DeviceType::Sensor(s) => s.output.is_powered(),
-            DeviceType::PowerSupply(_) | DeviceType::Motor(_) | DeviceType::Load(_) | DeviceType::Indicator(_) => true,
+            DeviceType::PowerSupply(_) | DeviceType::Motor(_) | DeviceType::Load(_) | DeviceType::Indicator(_) | DeviceType::Busbar(_) => true,
             DeviceType::TerminalStrip(_) | DeviceType::Connector(_) | DeviceType::PlcRack(_) | DeviceType::PlcModule(_) | DeviceType::General => {
                 false
             }
@@ -309,8 +317,14 @@ impl DeviceType {
             DeviceType::Load(l) => DeviceType::Load(l.unrated()),
             DeviceType::Indicator(i) => DeviceType::Indicator(i.unrated()),
             DeviceType::PowerSupply(p) => DeviceType::PowerSupply(p.unrated()),
-            // A strip's ratings are its fuse positions'.
-            DeviceType::TerminalStrip(_) => DeviceType::TerminalStrip(TerminalStrip::default()),
+            DeviceType::Busbar(_) => DeviceType::Busbar(Busbar::default()),
+            // A strip's ratings are its fuse positions'; its jumper bars, accessories, parts and offer stay.
+            DeviceType::TerminalStrip(s) => DeviceType::TerminalStrip(TerminalStrip {
+                fuses: Default::default(),
+                numbering: Default::default(),
+                numbering_at: Default::default(),
+                ..s.clone()
+            }),
             DeviceType::Connector(_) | DeviceType::PlcRack(_) | DeviceType::PlcModule(_) | DeviceType::General => self.clone(),
         }
     }
@@ -329,6 +343,7 @@ impl DeviceType {
             DeviceType::PowerSupply(p) => p.problem(),
             DeviceType::PlcRack(r) => r.problem(),
             DeviceType::PlcModule(m) => m.problem(),
+            DeviceType::Busbar(b) => b.problem(),
             DeviceType::General => None,
         }
     }
@@ -352,6 +367,7 @@ impl DeviceType {
             | DeviceType::Connector(_)
             | DeviceType::PlcRack(_)
             | DeviceType::PlcModule(_)
+            | DeviceType::Busbar(_)
             | DeviceType::General => None,
         }
     }
@@ -370,6 +386,7 @@ impl DeviceType {
             | DeviceType::TerminalStrip(_)
             | DeviceType::PlcRack(_)
             | DeviceType::PlcModule(_)
+            | DeviceType::Busbar(_)
             | DeviceType::General => None,
         }
     }
@@ -388,6 +405,7 @@ impl DeviceType {
             | DeviceType::Connector(_)
             | DeviceType::PlcRack(_)
             | DeviceType::PlcModule(_)
+            | DeviceType::Busbar(_)
             | DeviceType::General => None,
         }
     }
@@ -438,6 +456,7 @@ macro_rules! rating_field {
     };
 }
 
+pub mod busbar;
 pub mod contacts;
 pub mod fields;
 pub mod indicator;
@@ -451,13 +470,13 @@ pub mod reading;
 pub mod sensor;
 pub mod switching;
 pub(crate) mod terminal_strip;
-pub use contacts::{ContactEntry, ContactLabel, ContactPoles, ContactSet, ContactTable, PoleKind};
+pub use contacts::{ContactEntry, ContactLabel, ContactPoles, ContactSet, ContactTable, PoleKind, TableDescriptions};
 
 pub use power_supply::{PowerSupply, Psu, Transformer};
 
 pub use protection::{
     Breaker, CurrentRange, Fuse, FuseBank, FuseClass, FuseSize, MotorBreaker, Overload, Poles, Protection, ProtectionKind, Rcbo, Rcd, ResidualType,
-    TripClass, TripCurve,
+    SingleFuse, TripClass, TripCurve,
 };
 
 pub use switching::{Control, Operator, OperatorKind, Switching};
@@ -468,11 +487,16 @@ pub use motor::{DutyType, EfficiencyClass, InsulationClass, Motor, Phases, Start
 
 pub use load::Load;
 
+pub use busbar::Busbar;
+
 pub use indicator::{Indicator, IndicatorColour, SignalType};
 
 pub use ip_code::IpCode;
 
-pub use terminal_strip::{PositionLabel, TerminalNumbering, TerminalStrip};
+pub use terminal_strip::{
+    BAR_LENGTHS, CARD_SIZES, GapItem, LevelLabel, MAX_LEVEL_LABEL, MAX_OFFER, MAX_PLACE_ITEMS, PositionLabel, StripAccessories, StripDefaults,
+    StripPart, TerminalNumbering, TerminalStrip, TerminalTypeRef, TypeCount, TypePart,
+};
 
 /// A connector: its family, pins and the part of each half.
 ///
@@ -748,12 +772,14 @@ pub type PartText = crate::naming::text::Text<64>;
 
 /// The `setprop` key of a device's description.
 pub const DESCRIPTION_KEY: &str = "description";
-/// The `setprop` key of a device's part number.
-pub(crate) const PART_NUMBER_KEY: &str = "part_number";
+/// The word of a device's main part number (read with [`crate::Device::get`]; set with `partset`).
+pub const PART_NUMBER_KEY: &str = "part_number";
 /// The `setprop` key of a device's maker (its `manufacturer` field).
 pub const MAKER_KEY: &str = "maker";
 /// The `setprop` key of a device's article number.
 pub const ARTICLE_KEY: &str = "article_number";
+/// The `setprop` key of a device's supplier (who it is ordered from).
+pub const SUPPLIER_KEY: &str = "supplier";
 /// The `setprop` key of a device's type text (a strip's type notation reads it).
 pub(crate) const TYPE_KEY: &str = "type";
 
@@ -761,24 +787,17 @@ pub(crate) const TYPE_KEY: &str = "type";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TextField {
     Description,
-    PartNumber,
-    Manufacturer,
-    ArticleNumber,
     TypeText,
 }
 
 impl TextField {
     /// Every text field, in the device's order.
-    pub const ALL: [TextField; 5] =
-        [TextField::Description, TextField::PartNumber, TextField::Manufacturer, TextField::ArticleNumber, TextField::TypeText];
+    pub const ALL: [TextField; 2] = [TextField::Description, TextField::TypeText];
 
     /// The `setprop` key that names it.
     pub fn key(self) -> &'static str {
         match self {
             TextField::Description => DESCRIPTION_KEY,
-            TextField::PartNumber => PART_NUMBER_KEY,
-            TextField::Manufacturer => MAKER_KEY,
-            TextField::ArticleNumber => ARTICLE_KEY,
             TextField::TypeText => TYPE_KEY,
         }
     }
@@ -792,7 +811,7 @@ impl TextField {
     pub fn max_chars(self) -> usize {
         match self {
             TextField::Description => Description::MAX,
-            TextField::PartNumber | TextField::Manufacturer | TextField::ArticleNumber | TextField::TypeText => PartText::MAX,
+            TextField::TypeText => PartText::MAX,
         }
     }
 
@@ -800,9 +819,6 @@ impl TextField {
     pub fn label(self) -> &'static str {
         match self {
             TextField::Description => "description",
-            TextField::PartNumber => "part number",
-            TextField::Manufacturer => "maker",
-            TextField::ArticleNumber => "article number",
             TextField::TypeText => "type",
         }
     }

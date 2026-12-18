@@ -191,8 +191,9 @@ fn place_terminal_blocks_bridges_cores_and_the_plan() {
     assert_eq!(r["used"], 4);
     assert_eq!(r["spare"], json!(["5", "6", "GNYE"]));
     assert_eq!(r["spare_text"], "3 (5, 6, GNYE)");
-    assert_eq!(r["from_devices"], json!(["-X01"]), "{r}");
-    assert_eq!(r["to_devices"], json!(["-M01", "-S01"]), "{r}");
+    // One end is the strip, the other the field devices; which is From is the cable's to say.
+    let ends = [r["from_devices"].clone(), r["to_devices"].clone()];
+    assert!(ends.contains(&json!(["-X01"])) && ends.contains(&json!(["-M01", "-S01"])), "{r}");
     // A fifth wire added to -W01 takes core 5.
     let w5 = t.h.wire_pp(&[(300.0, 200.0), (300.0, 50.0)]).unwrap();
     let w5: WireId = id(&w5, "wire");
@@ -284,11 +285,14 @@ fn the_offer_gives_spares_and_the_bom_counts_per_terminal_block_type() {
     });
     let v = t.h.run("terminalblocks", json!({"from": [90, 170], "to": [260, 170]})).unwrap();
     let x1: DeviceId = id(&v, "strip");
-    let e = t.h.run("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "12X"})).unwrap_err();
+    let e = t.h.run("strip", json!({"strip": x1.hex(), "offer": "12X"})).unwrap_err();
     // The refusal names the type codes too.
     assert!(e.contains("\"12X\" is not a terminal count. Write 12, 12+2PE or 12+4x3"), "{e}");
-    t.h.run("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "12 + 2pe"})).unwrap();
-    assert_eq!(t.h.doc().devices()[&x1].properties["terminal_blocks"], "12+2PE");
+    t.h.run("strip", json!({"strip": x1.hex(), "offer": "12 + 2pe"})).unwrap();
+    assert_eq!(crate::common::strip_value(&t.h.doc(), x1, "offer").as_deref(), Some("12+2PE"));
+    // Both types bought (a type with no part has no row); the PE type has a maker and no part number.
+    t.h.run("strippart", json!({"strip": x1.hex(), "item": "feed-through", "part_number": "UT 2.5"})).unwrap();
+    t.h.run("strippart", json!({"strip": x1.hex(), "item": "PE", "maker": "Acme"})).unwrap();
     t.h.run("place", json!({"symbol": "terminal_block_pe", "at": [360, 250], "device": x1.hex()})).unwrap();
     same_as_built(&mut t.h);
     let bom = t.h.run("bom", json!({})).unwrap();
@@ -313,32 +317,56 @@ fn the_offer_gives_spares_and_the_bom_counts_per_terminal_block_type() {
     assert_eq!(spare.len(), 9);
     assert_eq!(spare.iter().filter(|(_, t)| *t == "pe").count(), 1, "{spare:?}");
     // More drawn than offered: a Checks row with Offer n.
-    t.h.run("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "2+1PE"})).unwrap();
+    t.h.run("strip", json!({"strip": x1.hex(), "offer": "2+1PE"})).unwrap();
     let rows = ecad_engine::checks::all(&t.h.doc(), 1e-6);
     let over: Vec<_> = rows.iter().filter(|c| c.kind == Kind::TooManyTerminalBlocks).collect();
     assert_eq!(over.len(), 1);
-    assert_eq!(over[0].which, "-X01: 5 terminals drawn, strip offers 3");
+    assert_eq!(over[0].which(), "-X01: 5 terminals drawn, strip offers 3");
     assert_eq!(over[0].fix, Some(Fix::OfferDrawn(x1)));
     same_as_built(&mut t.h);
+    // A stored offer naming a terminal type no library has (a file made elsewhere) is a Checks row, not a refusal.
+    let doc = t.h.doc();
+    let before = doc.devices()[&x1].clone();
+    let mut after = before.clone();
+    if let ecad_model::DeviceType::TerminalStrip(s) = &mut after.device_type {
+        let unknown = ecad_model::objects::devices::TerminalTypeRef(ecad_model::naming::prefix::SymbolId {
+            library: ecad_model::naming::id::LibraryId(0x5eed),
+            definition: ecad_model::naming::id::DefinitionId(0x5eed),
+        });
+        s.offer.push(ecad_model::objects::devices::TypeCount { terminal_type: unknown, count: 2 });
+    }
+    crate::styles::contracts::inject(&mut t.h, vec![Op::ModifyDevice { id: x1, before, after }]);
+    let rows = ecad_engine::checks::all(&t.h.doc(), 1e-6);
+    let unknown: Vec<_> = rows.iter().filter(|c| c.kind == Kind::TerminalTypeUnknown).collect();
+    assert_eq!(unknown.len(), 1, "{rows:?}");
+    assert!(unknown[0].which().starts_with("-X01:"), "{}", unknown[0].which());
+    same_as_built(&mut t.h);
+    // A blank offer clears it, as no offer does.
+    for blank in [json!("  "), json!(null)] {
+        t.h.run("strip", json!({"strip": x1.hex(), "offer": "2+1PE"})).unwrap();
+        t.h.run("strip", json!({"strip": x1.hex(), "offer": blank})).unwrap();
+        assert_eq!(crate::common::strip_value(&t.h.doc(), x1, "offer"), None, "{blank}");
+    }
 }
 
-/// The core-twice and no-core-count rows, and their fixes' targets.
+/// The core-twice row and the required-blank row of a cable with no core count, and their fixes' targets.
 #[test]
 fn core_rows_of_the_checks_list() {
     let mut t = fixture(0x28_05);
     let rows = ecad_engine::checks::all(&t.h.doc(), 1e-6);
-    assert!(rows.iter().all(|c| c.kind != Kind::NoCoreCount), "-W01 has a type");
+    let no_cores = |c: &&ecad_electrical::checks::Check| c.kind == Kind::RequiredBlank && c.which().ends_with("no Cores");
+    assert!(!rows.iter().any(|c| no_cores(&c)), "-W01 has a type");
     t.h.run("setprop", json!({"cable": t.cable.hex(), "key": "type", "value": null})).unwrap();
     let rows = ecad_engine::checks::all(&t.h.doc(), 1e-6);
-    let n: Vec<_> = rows.iter().filter(|c| c.kind == Kind::NoCoreCount).collect();
+    let n: Vec<_> = rows.iter().filter(no_cores).collect();
     assert_eq!(n.len(), 1);
-    assert_eq!(n[0].which, "1 cable has no core count");
+    assert_eq!(n[0].which(), "1 cable has no Cores");
     assert_eq!(n[0].fix, Some(Fix::ShowCables));
     t.h.run("cablecore", json!({"cable": t.cable.hex(), "cores": ["1", "1", null, null]})).unwrap();
     let rows = ecad_engine::checks::all(&t.h.doc(), 1e-6);
     let twice: Vec<_> = rows.iter().filter(|c| c.kind == Kind::CoreTwice).collect();
     assert_eq!(twice.len(), 1);
-    assert_eq!(twice[0].which, "-W01: core 1 is used by two wires");
+    assert_eq!(twice[0].which(), "-W01: core 1 is used by two wires");
     assert_eq!(twice[0].fix, Some(Fix::NextFreeCore(t.wires[1])));
     assert_eq!(ecad_electrical::cables::cores::next_free_label(&t.h.doc(), t.cable).as_deref(), Some("2"));
     // The offer labels the two unlabelled cores 2 and 3 and stores 4 and 5 on no line; the core used
@@ -455,7 +483,7 @@ fn hostile_strip_and_core_input_is_refused_with_a_way_forward() {
     let x1: DeviceId = id(&v, "strip");
     let terms: Vec<ConnectionPointId> = v["connection_points"].as_array().unwrap().iter().map(|x| id(x, "connection_point")).collect();
     let long = "9".repeat(10_000);
-    assert!(t.h.run("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": long})).is_err());
+    assert!(t.h.run("strip", json!({"strip": x1.hex(), "offer": long})).is_err());
     assert!(t.h.run("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": "1000"})).unwrap_err().contains("at most 100"));
     let e = t.h.run("bridge", json!({"from": terms[0].hex(), "to": terms[0].hex()})).unwrap_err();
     assert_eq!(e, "Pick two different terminal blocks: a bridge is a wire from one terminal block to another.");
@@ -482,7 +510,7 @@ fn hostile_strip_and_core_input_is_refused_with_a_way_forward() {
     let rows = ecad_engine::checks::all(&t.h.doc(), 1e-6);
     let twice: Vec<_> = rows.iter().filter(|c| c.kind == Kind::TerminalBlockTwice).collect();
     assert_eq!(twice.len(), 1, "{rows:?}");
-    assert_eq!(twice[0].which, "-X01:1 is drawn twice");
+    assert_eq!(twice[0].which(), "-X01:1 is drawn twice");
     assert_eq!(twice[0].fix, Some(Fix::RenumberStrip(x1)));
 }
 
@@ -568,7 +596,7 @@ fn generated_page_counts_need_no_walk_on_an_unrelated_edit() {
         t.h.activate(shown);
         let sorts = t.h.p(|p| p.kept_reports().unwrap().sorts.load(std::sync::atomic::Ordering::Relaxed));
         let builds = t.h.p(|p| p.counts.frame_builds);
-        t.h.run("setprop", json!({"device": far.hex(), "key": "part_number", "value": format!("K-{}", shown.hex())})).unwrap();
+        t.h.run("partset", json!({"device": far.hex(), "made_by": {"company": "Maker", "part_number": format!("K-{}", shown.hex())}})).unwrap();
         t.h.activate(shown);
         assert_eq!(t.h.p(|p| p.kept_reports().unwrap().sorts.load(std::sync::atomic::Ordering::Relaxed)), sorts, "no sort");
         assert_eq!(t.h.p(|p| p.counts.frame_builds), builds, "no frame rebuilt");
@@ -590,7 +618,7 @@ fn json_forms_leave_absent_keys_out_and_page_inside_a_strip() {
     let mut t = fixture(0x28_0d);
     let v = t.h.run("terminalblocks", json!({"from": [90, 170], "to": [260, 170]})).unwrap();
     let x1: DeviceId = id(&v, "strip");
-    t.h.run("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "10"})).unwrap();
+    t.h.run("strip", json!({"strip": x1.hex(), "offer": "10"})).unwrap();
     let a = t.h.run("stripplan", json!({"limit": 4})).unwrap();
     assert_eq!(a["total"], 10, "{a}");
     assert_eq!(a["next"], 4);
@@ -614,10 +642,12 @@ fn json_forms_leave_absent_keys_out_and_page_inside_a_strip() {
     assert!(cl["rows"][0].get("spare").is_none(), "unknown offer: no spare key: {cl}");
     let cores = t.h.run("cablecores", json!({"cable": t.cable.hex()})).unwrap();
     assert!(cores.get("offer").is_none() && cores.get("spare").is_none(), "{cores}");
-    // On a coil, `connection_points` is ordinary free text.
-    t.h.run("setprop", json!({"device": t.k1.hex(), "key": "terminal_blocks", "value": "see sheet 4"})).unwrap();
-    assert_eq!(t.h.doc().devices()[&t.k1].properties["terminal_blocks"], "see sheet 4");
-    let e = t.h.run("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "see sheet 4"})).unwrap_err();
+    // A coil offers no terminals; the old free-text key is refused in words, on any device.
+    let e = t.h.run("strip", json!({"strip": t.k1.hex(), "offer": "4"})).unwrap_err();
+    assert!(e.contains("is not a terminal strip"), "{e}");
+    let e = t.h.run("setprop", json!({"device": t.k1.hex(), "key": "terminal_blocks", "value": "see sheet 4"})).unwrap_err();
+    assert!(e.contains("`strip {strip, offer}`"), "{e}");
+    let e = t.h.run("strip", json!({"strip": x1.hex(), "offer": "see sheet 4"})).unwrap_err();
     assert!(e.contains("is not a terminal count"), "{e}");
 }
 
@@ -705,12 +735,10 @@ fn save_reopen_and_replay_keep_every_new_property() {
     let mut t = fixture_strips(0x7028_0001);
     let (x1, terms) = fence(&mut t.h, 170.0);
     t.h.run("bridge", json!({"from": terms[2].hex(), "to": terms[3].hex()})).unwrap();
-    t.h.run("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "12+2PE"})).unwrap();
+    t.h.run("strip", json!({"strip": x1.hex(), "offer": "12+2PE"})).unwrap();
     t.h.run("place", json!({"symbol": "terminal_block_pe", "at": [360, 250], "device": x1.hex()})).unwrap();
-    for (k, v) in [("part_number", "FT-2.5"), ("maker", "Acme"), ("part_number.terminal_block_pe", "PE-2.5"), ("maker.terminal_block_pe", "Acme PE")]
-    {
-        t.h.run("setprop", json!({"device": x1.hex(), "key": k, "value": v})).unwrap();
-    }
+    t.h.run("partset", json!({"device": x1.hex(), "made_by": {"company": "Acme", "part_number": "FT-2.5"}})).unwrap();
+    t.h.run("strippart", json!({"strip": x1.hex(), "item": "PE", "part_number": "PE-2.5", "maker": "Acme PE"})).unwrap();
     t.h.run("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": "BN,BK,GY,BU,GNYE"})).unwrap();
     t.h.run("renumber", json!({"kind": "terminal_blocks", "start": 3})).unwrap();
     let plan_page: PageId = id(&t.h.run("newpage", json!({"generated": "terminal_blocks", "strip": x1.hex()})).unwrap(), "page");
@@ -769,15 +797,15 @@ fn undo_and_redo_of_every_strip_write_are_exact() {
     let steps: Vec<(&str, Value)> = vec![
         ("terminalblocks", json!({"strip": x1.hex(), "from": [140, 170], "to": [260, 170]})),
         ("terminalblocks", json!({"strip": x1.hex(), "pe": true, "from": [90, 190], "to": [160, 190]})),
-        ("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "8+2PE"})),
-        ("setprop", json!({"device": x1.hex(), "key": "part_number.terminal_block_pe", "value": "PE-1"})),
-        ("setprop", json!({"device": x1.hex(), "key": "maker.terminal_block_pe", "value": "Acme"})),
+        ("strip", json!({"strip": x1.hex(), "offer": "8+2PE"})),
+        ("strippart", json!({"strip": x1.hex(), "item": "terminal_block_pe", "part_number": "PE-1"})),
+        ("strippart", json!({"strip": x1.hex(), "item": "terminal_block_pe", "maker": "Acme"})),
         ("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": "5X"})),
         ("renumber", json!({"kind": "terminal_blocks", "start": 7})),
         ("newpage", json!({"generated": "terminal_blocks"})),
         ("newpage", json!({"generated": "cables"})),
         ("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": null})),
-        ("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": null})),
+        ("strip", json!({"strip": x1.hex(), "offer": null})),
     ];
     for (cmd, params) in steps {
         let before = t.h.doc();
@@ -946,7 +974,7 @@ fn generated_pages_and_strips_follow_only_related_edits() {
     let x2_before = x2_plan(&mut t.h);
 
     // Unrelated: a part number of a coil that no strip touches.
-    t.h.run("setprop", json!({"device": far.hex(), "key": "part_number", "value": "K-99"})).unwrap();
+    t.h.run("partset", json!({"device": far.hex(), "made_by": {"company": "Maker", "part_number": "K-99"}})).unwrap();
     let strips_work = t.h.p(|p| p.kept_reports().unwrap().strips.last_work);
     assert_eq!(strips_work, 0, "an unrelated edit recomputes no strip");
     t.h.activate(plan_page);
@@ -954,7 +982,7 @@ fn generated_pages_and_strips_follow_only_related_edits() {
 
     // Related: the strip's offer adds spare rows on the page.
     let builds = t.h.p(|p| p.counts.frame_builds);
-    t.h.run("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "10"})).unwrap();
+    t.h.run("strip", json!({"strip": x1.hex(), "offer": "10"})).unwrap();
     assert_eq!(t.h.p(|p| p.kept_reports().unwrap().strips.last_work), 1, "only -X01");
     t.h.activate(plan_page);
     assert_eq!(t.h.p(|p| p.counts.frame_builds) - builds, 1, "the plan page rebuilds once for its strip");
@@ -982,7 +1010,7 @@ fn the_cable_schedule_page_follows_only_cable_edits() {
     let builds = t.h.p(|p| p.counts.frame_builds);
     t.h.activate(page);
     assert_eq!(t.h.p(|p| p.counts.frame_builds), builds, "control: no edit, no rebuild");
-    t.h.run("setprop", json!({"device": far.hex(), "key": "part_number", "value": "K-99"})).unwrap();
+    t.h.run("partset", json!({"device": far.hex(), "made_by": {"company": "Maker", "part_number": "K-99"}})).unwrap();
     t.h.activate(page);
     let unrelated = t.h.p(|p| p.counts.frame_builds) - builds;
     let builds = t.h.p(|p| p.counts.frame_builds);
@@ -1042,11 +1070,11 @@ fn hostile_strip_input_is_refused_or_checked_without_panic() {
     let (x1, terms) = fence(&mut t.h, 170.0);
     let head = t.h.head();
     let refused: Vec<(&str, Value)> = vec![
-        ("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "1000"})),
-        ("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "-1"})),
-        ("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "18446744073709551616"})),
+        ("strip", json!({"strip": x1.hex(), "offer": "1000"})),
+        ("strip", json!({"strip": x1.hex(), "offer": "-1"})),
+        ("strip", json!({"strip": x1.hex(), "offer": "18446744073709551616"})),
         // `2PE+3` is an offer (items in any order); an unknown code is not.
-        ("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "2PE+3Q"})),
+        ("strip", json!({"strip": x1.hex(), "offer": "2PE+3Q"})),
         ("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": "101"})),
         ("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": "0"})),
         ("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": "99999999999999999999G"})),
@@ -1067,7 +1095,7 @@ fn hostile_strip_input_is_refused_or_checked_without_panic() {
         assert_eq!(t.h.head(), head, "{cmd} {params}: nothing written");
     }
     // Accepted at the edge: 999 positions, 100 cores; reads with odd limits.
-    t.h.run("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "999"})).unwrap();
+    t.h.run("strip", json!({"strip": x1.hex(), "offer": "999"})).unwrap();
     let p = t.h.run("stripplan", json!({"limit": 5000})).unwrap();
     assert_eq!(p["strips"][0]["rows"].as_array().map(Vec::len), Some(999), "{}", p["strips"][0]["spare"]);
     let p = t.h.run("stripplan", json!({"limit": 0})).unwrap_or_else(|e| json!({"err": e}));

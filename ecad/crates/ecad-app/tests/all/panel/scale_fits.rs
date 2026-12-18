@@ -7,9 +7,8 @@ use serde_json::json;
 
 #[test]
 fn a_scale_at_which_the_plate_overflows_is_refused_naming_one_that_fits() {
-    let dir = std::env::temp_dir().join(format!("ecad-scale-fits-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-scale-fits-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut h = harness_with(None);
     h.state_mut().close_project();
@@ -25,19 +24,17 @@ fn a_scale_at_which_the_plate_overflows_is_refused_naming_one_that_fits() {
     assert!(e.contains("At 1:5 the plate does not fit") && e.contains("1:10"), "{e}");
     run(&mut h, "pageprops", json!({"page": page.hex(), "scale": "1:10"})).unwrap();
     let d = doc(&mut h);
-    let ecad_model::PageKind::PanelLayout { enclosure, scale } = d.pages()[&page].kind else { panic!() };
+    let ecad_model::PageKind::PanelLayout { enclosure, scale, .. } = d.pages()[&page].kind else { panic!() };
     assert_eq!(scale, ecad_model::objects::panel::Scale::S10);
     let enc = d.enclosures()[&enclosure].clone();
     assert!(ecad_electrical::panel::layout::layout(&d, page, &enc).unwrap().fits, "the plate is inside the drawing area at 1:10");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Rails are numbered in plate order, top to bottom, whatever order they were drawn in.
 #[test]
 fn rails_are_numbered_top_to_bottom() {
-    let dir = std::env::temp_dir().join(format!("ecad-rail-order-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-rail-order-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut h = harness_with(None);
     h.state_mut().close_project();
@@ -63,16 +60,14 @@ fn rails_are_numbered_top_to_bottom() {
     by_y.sort_by(|a, b| b.0.total_cmp(&a.0));
     let got: Vec<&str> = by_y.iter().map(|(_, id)| names[id].as_str()).collect();
     assert_eq!(got, ["Rail 1", "Rail 2", "Rail 3", "Rail 4", "Rail 5", "Rail 6"], "top to bottom");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A size from a front view, on the demo project: `45x90` is taken (no depth invented), the panel layout uses it,
 /// Properties shows it as typed, and the 3D export names the device as having no depth.
 #[test]
 fn a_size_without_a_depth_is_taken_and_the_3d_export_names_it() {
-    let dir = std::env::temp_dir().join(format!("ecad-size-no-depth-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-size-no-depth-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut h = harness_with(None);
     h.state_mut().close_project();
@@ -92,5 +87,4 @@ fn a_size_without_a_depth_is_taken_and_the_3d_export_names_it() {
     let message = reply["message"].as_str().unwrap_or_default().to_string();
     assert!(message.contains("no depth for -K01"), "{message}");
     assert_eq!(reply["without_depth"], json!(["-K01"]), "{reply}");
-    let _ = std::fs::remove_dir_all(&dir);
 }

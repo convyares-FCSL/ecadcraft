@@ -183,44 +183,56 @@ pub(crate) fn place_project_key(
     }
     let degrees = params.rotation.unwrap_or_default();
     let mirror = params.mirror.unwrap_or(false);
-    let device = params.device_id()?;
     // Pack re-run, bug 2: a typed tag names the new device, as for a built-in symbol.
     let tag = params.tag.clone();
-    ecad_electrical::devices::commands::place::one_of(device.is_some(), tag.is_some(), "device")?;
+    ecad_electrical::devices::commands::place::one_of(params.device.is_some(), tag.is_some(), "device")?;
     let modes = params.modes()?;
     let key = key.to_string();
     in_project(s, |p, pg, page| {
         let doc = p.ledger.document();
         let Some(v) = symbols::project::project_by_key(doc, &key) else { return Ok(None) };
         let (id, def) = (v.id, v.def.clone());
+        let device = params.device_id(doc)?;
         // A typed tag a device already holds is that device (a tag is an identity), as `place`
         // does for built-in symbols; devices and cables share one namespace.
         let (device, tag) = ecad_electrical::devices::commands::place::project_target(doc, device, tag.as_deref())?;
         let pl = Placement { origin: at, rotation: Radians::from(degrees), mirror, scale: 1.0 };
         let style = plain_style(p);
         let mut plan = rules::plan_place(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, page, style, id, &def, pl, device, tag)?;
-        let label = if device.is_some() { format!("Add symbol to {}", plan.tag) } else { "Place symbol".to_string() };
+        let label = if plan.additional.is_some() {
+            format!("Add main symbol to {}", plan.tag)
+        } else if device.is_some() {
+            format!("Add symbol to {}", plan.tag)
+        } else {
+            "Place symbol".to_string()
+        };
         // The place proposes.
         let proposed = crate::symbols::draw::plan_place(p, &plan.ops, modes, plan.component, page, at, None).map_err(CmdError::from)?;
         plan.ops.extend(proposed.ops.iter().cloned());
         p.apply_edit(pg, "place", &label, plan.ops)?;
-        let doc = p.ledger.document();
-        let connection_points = doc
-            .connection_points_of(plan.component)
-            .map(|(t, x)| ecad_electrical::devices::commands::place::PlacedPoint {
-                key: x.key.clone(),
-                label: x.label.as_ref().map(ToString::to_string),
-                connection_point: t,
+        // The symbol's own points, as a built-in symbol's place gives them (a joined device's other points are not
+        // this drawing's).
+        let connection_points = plan
+            .connection_points
+            .iter()
+            .map(|(k, l, t)| ecad_electrical::devices::commands::place::PlacedPoint {
+                key: Some(k.clone()),
+                label: Some(l.clone()),
+                connection_point: *t,
             })
             .collect();
         let joined = device.is_some();
         let proposed = crate::symbols::draw::finish_place(p, pg, plan.component, joined, &proposed);
+        if let Some(shared) = &plan.additional {
+            pg.echo(ecad_electrical::devices::placing::additional_words(&plan.tag, shared));
+        }
         Ok(Some(ecad_electrical::devices::commands::place::PlacedProjectSymbol {
             device: plan.component,
             representation: plan.representation,
             definition: id,
             tag: plan.tag,
             joined,
+            additional: plan.additional.is_some(),
             connection_points,
             proposed,
         }))

@@ -18,6 +18,9 @@
 "text.continuation_caption.show" = "yes"
 "text.location.show" = "yes"
 "text.wire_label.show" = "yes"
+"text.table_header.show" = "yes"
+"text.channel_number.show" = "yes"
+"text.cable_length.show" = "yes"
 "text.bold_stroke_weight" = 0.35
 
 [fields.text]
@@ -31,9 +34,10 @@ height = 2.0
 weight = "bold"
 
 [styles.text.point_label]
-height = 1.5
+height = 1.8
 weight = "regular"
 
+# A symbol's description and rating print the same size as its tag (about 2.75 mm on paper).
 [styles.text.description]
 height = 2.0
 weight = "regular"
@@ -119,6 +123,17 @@ weight = "regular"
 height = 1.5
 weight = "regular"
 
+# A PLC channel's number prints the size of the pin numbers beside it.
+[styles.text.channel_number]
+height = 1.8
+weight = "regular"
+
+# A terminal block's numbers print at the size the reference drawings print them (about 1.7 mm on paper).
 [styles.text.terminal_text]
-height = 1.0
+height = 1.2
+weight = "regular"
+
+# A cable's length drawn beside its text cable prints the size of the cable's own text.
+[styles.text.cable_length]
+height = 1.5
 weight = "regular"

@@ -16,6 +16,7 @@
 use ecad_model::geometry::units::Celsius;
 use ecad_model::objects::devices::PartText;
 use ecad_model::objects::panel::{Scale, Size2, Size3};
+use ecad_model::objects::parts::{PartLine, PartRef};
 use ecad_model::objects::power::{EnclosureHeat, HeatTransfer, HeaterNeed, SideFit, Stand};
 use ecad_model::{Document, Enclosure, EnclosureId, LocationId, Op, PageKind, Word};
 use schemars::JsonSchema;
@@ -218,12 +219,37 @@ pub fn new_enclosure(doc: &Document, location: LocationId) -> Enclosure {
     Enclosure { door: Some(size.front()), ..Enclosure::new(location, size, default_plate(doc, size)) }
 }
 
-pub(crate) fn part_text(v: &str) -> Result<Option<PartText>, CmdError> {
+pub(crate) fn part_text<const N: usize>(v: &str) -> Result<Option<ecad_model::naming::text::Text<N>>, CmdError> {
     let v = v.trim();
     if v.is_empty() {
         return Ok(None);
     }
-    v.parse::<PartText>().map(Some).map_err(|_| CmdError::refused(format!("A part field is one line of at most {} characters.", PartText::MAX)))
+    v.parse().map(Some).map_err(|_| CmdError::refused(format!("A part field is one line of at most {N} characters.")))
+}
+
+/// `part` with the given fields written (absent: kept; empty: cleared): the part number and maker are its
+/// manufacturer's code, the article number its supplier's order code. A half left blank is dropped.
+pub(crate) fn set_part(part: &mut PartLine, number: Option<&str>, maker: Option<&str>, article: Option<&str>) -> Result<(), CmdError> {
+    /// Half `r` with its code (`code`) or its company written; a half left blank is dropped.
+    fn half(r: &mut Option<PartRef>, code: bool, v: Option<PartText>) {
+        let mut x = r.take().unwrap_or(PartRef { company: None, part_number: None });
+        if code {
+            x.part_number = v;
+        } else {
+            x.company = v;
+        }
+        *r = (!x.is_blank()).then_some(x);
+    }
+    if let Some(v) = number {
+        half(&mut part.made_by, true, part_text(v)?);
+    }
+    if let Some(v) = maker {
+        half(&mut part.made_by, false, part_text(v)?);
+    }
+    if let Some(v) = article {
+        half(&mut part.bought_from, true, part_text(v)?);
+    }
+    Ok(())
 }
 
 /// The op of `enclosure` on `doc` (none when nothing changes) and the enclosure's id.
@@ -251,17 +277,7 @@ pub fn plan_enclosure(doc: &Document, ids: &mut ecad_model::IdAllocator, p: &Enc
     if let Some(s) = &p.door {
         e.door = if s.trim().eq_ignore_ascii_case("none") { None } else { Some(Size2::read(s).ok_or_else(|| CmdError::refused(FACE_SIZE_WORDS))?) };
     }
-    let mut part = e.part.clone();
-    if let Some(v) = &p.part_number {
-        part.part_number = part_text(v)?;
-    }
-    if let Some(v) = &p.maker {
-        part.manufacturer = part_text(v)?;
-    }
-    if let Some(v) = &p.article_number {
-        part.article_number = part_text(v)?;
-    }
-    e.part = part;
+    set_part(&mut e.part, p.part_number.as_deref(), p.maker.as_deref(), p.article_number.as_deref())?;
     with_heat(doc, &mut e, p)?;
     if let Some(why) = e.problem() {
         return Err(CmdError::refused(format!("The enclosure cannot be so: {why}.")));

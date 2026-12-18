@@ -38,7 +38,9 @@ fn three_sheets(seed: u64) -> (H, PageId) {
     h.activate(first);
     for i in 0..88 {
         let at = json!([10.0 + f64::from(i % 12) * 30.0, 40.0 + f64::from(i / 12) * 30.0]);
-        h.s.execute("place", &json!({"symbol": "coil", "at": at})).unwrap();
+        let c = h.s.execute("place", &json!({"symbol": "coil", "at": at})).unwrap();
+        // Bought, so each coil has its BOM row.
+        h.s.execute("partset", &json!({"device": c["device"], "made_by": {"part_number": format!("CT-{i}")}})).unwrap();
     }
     h.activate(bom);
     assert_eq!(h.p(|p| p.shown_sheet(bom)), (0, 3));

@@ -151,13 +151,13 @@ fn scene(h: &mut H, by_prompts: bool) {
         // The symbol first (Enter takes the default), then where.
         assert_eq!(prompt(h), "Enter symbol or [List/Rotate/Mirror] <coil>:");
         typed(h, "");
-        assert_eq!(prompt(h), "Specify insertion point (new device -K01, rotation 0) or [Rotate/Mirror/Device/Tag]:");
+        assert_eq!(prompt(h), "Specify insertion point (new device -K01, rotation 0) or [Rotate/Mirror/Device/Tag/Contacts]:");
         typed(h, "R");
-        assert_eq!(prompt(h), "Specify insertion point (new device -K01, rotation 90) or [Rotate/Mirror/Device/Tag]:");
+        assert_eq!(prompt(h), "Specify insertion point (new device -K01, rotation 90) or [Rotate/Mirror/Device/Tag/Contacts]:");
         typed(h, "100,0");
         typed(h, "M");
         typed(h, "R");
-        assert_eq!(prompt(h), "Specify insertion point (new device -K02, rotation 180, mirrored) or [Rotate/Mirror/Device/Tag]:");
+        assert_eq!(prompt(h), "Specify insertion point (new device -K02, rotation 180, mirrored) or [Rotate/Mirror/Device/Tag/Contacts]:");
         typed(h, "100,60");
         typed(h, "");
     } else {
@@ -553,6 +553,7 @@ fn hostile_input_is_refused_without_a_commit() {
 #[test]
 fn the_overlay_marks_connection_points_and_wire_ends_and_hover_names_them() {
     let mut h = new_h();
+    h.number_as_drawn();
     quick(&mut h);
     h.run("wire", json!({"points": [[40, 10], [70, 10], [70, 0], [95, 0]]})).unwrap();
     h.run("wire", json!({"points": [[0, 30], [20, 30]]})).unwrap();
@@ -621,7 +622,11 @@ fn a_click_lands_on_the_outline_nearest_the_cursor() {
     let line = Primitive::Line { a: Pt::new(0.0, 0.0), b: Pt::new(10.0, 0.0) };
     assert_eq!(ecad_model::geometry::geom::nearest_on(&line, Pt::new(4.0, 1.0)), Some(Pt::new(4.0, 0.0)));
     assert_eq!(ecad_model::geometry::geom::nearest_on(&line, Pt::new(-4.0, 1.0)), Some(Pt::new(0.0, 0.0)));
-    let square = Primitive::Polyline { vertices: vec![Pt::new(0.0, 0.0), Pt::new(10.0, 0.0), Pt::new(10.0, 10.0), Pt::new(0.0, 10.0)], closed: true };
+    let square = Primitive::Polyline {
+        vertices: vec![Pt::new(0.0, 0.0), Pt::new(10.0, 0.0), Pt::new(10.0, 10.0), Pt::new(0.0, 10.0)],
+        closed: true,
+        bulges: ecad_model::Bulges::STRAIGHT,
+    };
     assert_eq!(ecad_model::geometry::geom::nearest_on(&square, Pt::new(-1.0, 5.0)), Some(Pt::new(0.0, 5.0)), "the closing side");
     let circle = Primitive::Circle { center: Pt::new(0.0, 0.0), radius: 5.0 };
     assert_eq!(ecad_model::geometry::geom::nearest_on(&circle, Pt::new(0.0, 7.0)), Some(Pt::new(0.0, 5.0)));

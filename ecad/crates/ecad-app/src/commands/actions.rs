@@ -26,6 +26,7 @@
 use ecad_text_macros::tr;
 use ecad_widgets::Icon;
 
+use ecad_engine::cables::commands::ViewParam;
 use ecad_engine::pointer::kind::Target;
 
 /// A wheel slot, clockwise from the top.
@@ -230,24 +231,19 @@ pub enum Key {
     CtrlY,
 }
 
-/// The keys the shell itself takes (group letters, Esc, F, `]`, PgUp/PgDn, Ctrl+1–4, Ctrl+K, Ctrl+/,
-/// Alt+Left/Right), in words: an action may not use them.
-pub const SHELL_KEYS: &[&str] =
-    &["V", "D", "T", "W", "C", "F", "]", "Esc", "PgUp", "PgDn", "Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+K", "Ctrl+/"];
-
 impl Key {
-    /// Its name as a key cap shows it.
-    pub const fn words(self) -> &'static str {
+    /// Its binding id ([`crate::shell::keymap`]), whose chords a key cap shows.
+    pub const fn bind_id(self) -> &'static str {
         match self {
-            Key::Delete => "Del",
-            Key::F2 => "F2",
-            Key::R => "R",
-            Key::X => "X",
-            Key::CtrlC => "Ctrl+C",
-            Key::CtrlV => "Ctrl+V",
-            Key::CtrlD => "Ctrl+D",
-            Key::CtrlZ => "Ctrl+Z",
-            Key::CtrlY => "Ctrl+Y",
+            Key::Delete => "action.delete",
+            Key::F2 => "action.edit_tag",
+            Key::R => "action.rotate",
+            Key::X => "action.mirror",
+            Key::CtrlC => "action.copy",
+            Key::CtrlV => "action.paste",
+            Key::CtrlD => "action.duplicate",
+            Key::CtrlZ => "action.undo",
+            Key::CtrlY => "action.redo",
         }
     }
 }
@@ -263,6 +259,8 @@ pub enum IdOf {
     Cable,
     /// `{"source": representation id}` (a reference's go-to).
     Source,
+    /// `{"representation": id}`: the symbol itself.
+    Representation,
     /// `{"wires": [id]}`.
     Conductors,
     /// Whichever of component, conductor or cable the object is (`ecaddelete`).
@@ -288,6 +286,8 @@ pub enum App {
     CableRow,
     /// Select every drawn wire of the wire's net on this page.
     ShowNet,
+    /// Make the selected lines' wires the runs of a new busbar (`busbar {wires}`).
+    MakeBusbar,
     /// Go to the cable's reference on another page.
     CableReference,
     /// Preview a cable reference's other end without leaving the page.
@@ -313,6 +313,8 @@ pub enum App {
     /// The Renumber dialog (devices; wires; finalising).
     Renumber,
     RenumberWires,
+    /// A numbering run on the wires (`renumberwires`) at once, as one undoable step.
+    NumberWires(WireRun),
     Finalise,
     /// Open the Text panel's command field with a template for the object (no form exists yet).
     Template,
@@ -325,6 +327,8 @@ pub enum App {
     /// Bring a placed symbol to its newest version (`symbolupdate`), with the review in
     /// the drawer when it would clash.
     UpdateSymbol,
+    /// Bring the project's built-in symbols up to the library's current versions (`starterupdate`).
+    UpdateStarters,
     /// Project ▸ PLC (the rack overview).
     PlcRacks,
     /// Place Symbol with the continuation arrow (Wire ▸ Continuation).
@@ -334,6 +338,28 @@ pub enum App {
     /// A flyout item whose tool does not exist yet. It never runs: it
     /// is greyed, and its hover says so ([`COMING`]).
     Coming,
+}
+
+/// Which numbering run [`App::NumberWires`] makes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WireRun {
+    /// Number only the wires with no number.
+    Unnumbered,
+    /// Renumber every automatic number; typed (fixed) numbers stay.
+    All,
+    /// Take every number off, typed ones too, then number every wire.
+    Clear,
+}
+
+impl WireRun {
+    /// The `renumberwires` input it runs.
+    pub fn params(self) -> serde_json::Value {
+        match self {
+            WireRun::Unnumbered => serde_json::json!({"scope": "unnumbered"}),
+            WireRun::All => serde_json::json!({"scope": "all"}),
+            WireRun::Clear => serde_json::json!({"scope": "all", "clear_fixed": true}),
+        }
+    }
 }
 
 /// How an action runs its command on the object (or the selection).
@@ -356,6 +382,9 @@ pub enum Params {
     At,
     /// A short list of up to eight choices ([`Choices`]); the choice completes the JSON form.
     Choose(Choices),
+    /// Run `cableview` now on the object's cable with this view: one recorded edit when its form (slash or text)
+    /// changes.
+    CableView(ViewParam),
     /// Done by the window ([`App`]); `command` names what it reads, if anything.
     App(App),
 }
@@ -367,6 +396,8 @@ pub enum Choices {
     Potentials,
     /// The eight places beside a symbol a tag or label can go (`textplace {anchor}`).
     Anchors,
+    /// How a cable is drawn: traditional, fan, or as text (`cableview {cable, view}`).
+    CableViews,
 }
 
 /// Most choices a slot's list shows.
@@ -847,7 +878,7 @@ pub const ACTIONS: &[Action] = &[
     slot("terminal_block.row", "", Params::App(App::TerminalStripRow), "Show row", Icon::ShowRow, &[(K::TerminalBlock, S::BottomRight)], ok),
     slot("terminal_block.accessory", "accessory", Params::StartAt, "Accessory", Icon::TerminalBlock, &[(K::TerminalBlock, S::BottomLeft)], write),
     // ---- Cable.
-    slot("cable.view", "cableview", Params::Id(IdOf::Cable), "Cable view", Icon::Eye, &[(K::Cable, S::Top)], ok),
+    slot("cable.view", "cableview", Params::Choose(Choices::CableViews), "Cable view", Icon::Eye, &[(K::Cable, S::Top)], ok),
     slot("cable.continuehere", "cablecontinue", Params::Start, "Continue", Icon::GoTo, &[(K::Cable, S::TopRight)], write),
     slot("cable.goto", "cablegoto", Params::App(App::CableReference), "Go to reference", Icon::GoTo, &[(K::Cable, S::Right)], has_reference),
     slot("cable.row", "", Params::App(App::CableRow), "Show row", Icon::ShowRow, &[(K::Cable, S::BottomRight)], ok),
@@ -935,6 +966,23 @@ pub const ACTIONS: &[Action] = &[
         Icon::NewSymbol,
         &["update available", "newest version"],
     ),
+    search_only(
+        "symbol.updatestarters",
+        "starterupdate",
+        Params::App(App::UpdateStarters),
+        "Update built-in symbols from library",
+        Icon::NewSymbol,
+        &["update from library", "out of date", "built-in symbols"],
+    ),
+    // Drawn on a cable's cores: a twist or a screen (Twist / Screen at its prompt).
+    search_only(
+        "cable.mark",
+        "cablemark",
+        Params::Start,
+        "Cable mark (twist or screen)",
+        Icon::Cable,
+        &["twisted pair", "twist", "screen", "shield"],
+    ),
     // ---- Found with Ctrl+K only (no slot yet, or not about one object).
     Action {
         id: "find.symbol",
@@ -952,6 +1000,15 @@ pub const ACTIONS: &[Action] = &[
     search_only("component.convert", "convertcomponent", Params::Selected, "Make component", Icon::Devices, &["convert to component"]),
     search_only("component.addpoint", "addconnectionpoint", Params::Start, "Add connection point", Icon::Connect, &["terminal", "pin"]),
     search_only("device.mirrortable", "mirrormove", Params::Start, "Move contact table", Icon::Move, &["mirror table", "cross reference"]),
+    search_only(
+        "device.mainsymbol",
+        "mainsymbol",
+        Params::Id(IdOf::Representation),
+        "Make main symbol",
+        Icon::Devices,
+        &["main symbol", "additional main symbol"],
+    ),
+    search_only("wire.busbar", "busbar", Params::App(App::MakeBusbar), "Make busbar", Icon::Connect, &["busbar", "comb busbar", "bar"]),
     search_only("device.deleteany", "ecaddelete", Params::App(App::Template), "Delete electrical object", Icon::Delete, &["remove"]),
     search_only("object.setprop", "setprop", Params::App(App::Template), "Set property", Icon::Properties, &["tag", "description"]),
     search_only("wire.jointool", "joinwires", Params::Start, "Join wires", Icon::Junction, &["repair"]),
@@ -971,6 +1028,11 @@ pub const ACTIONS: &[Action] = &[
     ),
     search_only("terminal_block.toposition", "toposition", Params::Start, "Make strip position", Icon::TerminalBlock, &["fuse terminal"]),
     search_only("cable.viewtool", "cableview", Params::Start, "Cable view", Icon::Eye, &["fan", "traditional"]),
+    // A mechanical link between symbols of one device: pick the one keeping the tag, then the others.
+    search_only("device.linksymbols", "linksymbols", Params::Start, "Link symbols", Icon::Connect, &["mechanical link", "dashed line"]),
+    search_only("device.unlinksymbols", "unlinksymbols", Params::Id(IdOf::Representation), "Unlink symbols", Icon::Disconnect, &["mechanical link"]),
+    search_only("cable.astext", "cableview", Params::CableView(ViewParam::Text), "Draw cable as text", Icon::Cable, &["no slash", "core text"]),
+    search_only("cable.asslash", "cableview", Params::CableView(ViewParam::Traditional), "Draw cable with a slash", Icon::Cable, &["traditional"]),
     search_only("cable.corestool", "cablecore", Params::Start, "Core label", Icon::Number, &["core", "colour"]),
     search_only("cable.jointool", "cablefan", Params::Start, "Cable join", Icon::Junction, &["fan", "trunk"]),
     search_only("cable.referencetool", "cablereference", Params::Start, "Cable reference", Icon::GoTo, &["other page"]),
@@ -983,6 +1045,30 @@ pub const ACTIONS: &[Action] = &[
     search_only("device.deletetool", "devicedelete", Params::Start, "Delete device", Icon::Delete, &["remove"]),
     search_only("numbering.renumber", "renumber", Params::App(App::Renumber), "Renumber", Icon::Number, &["tags", "devices"]),
     search_only("numbering.wires", "renumberwires", Params::App(App::RenumberWires), "Renumber wires", Icon::Number, &["wire numbers"]),
+    search_only(
+        "numbering.wires.unnumbered",
+        "renumberwires",
+        Params::App(App::NumberWires(WireRun::Unnumbered)),
+        "Number unnumbered wires",
+        Icon::Number,
+        &["wire numbers", "unassigned"],
+    ),
+    search_only(
+        "numbering.wires.all",
+        "renumberwires",
+        Params::App(App::NumberWires(WireRun::All)),
+        "Renumber all wires",
+        Icon::Number,
+        &["wire numbers"],
+    ),
+    search_only(
+        "numbering.wires.clear",
+        "renumberwires",
+        Params::App(App::NumberWires(WireRun::Clear)),
+        "Clear and renumber wires",
+        Icon::Number,
+        &["wire numbers", "fixed"],
+    ),
     search_only("numbering.finalise", "finalise", Params::App(App::Finalise), "Finalise numbering", Icon::Number, &["provisional"]),
     // The card commands, found with Ctrl+K until a card wheel.
     group_app(
@@ -1081,18 +1167,29 @@ const fn search_only(
 /// ECAD commands no action shows, each with the reason (nothing is defined twice,
 /// and nothing a person needs is reachable only by typing).
 pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
+    // Settings ▸ Checks (Required fields) is not built yet.
+    ("fieldrules", "None yet: a read; commands and agents list the field rules"),
+    ("fieldrule", "None yet: commands and agents set a field's rule"),
+    ("applyfielddefaults", "None yet: commands and agents take the company's field rules again"),
     // Project ▸ Power shows the same rows; the Settings potentials table renames.
     ("power", "a read; Project \u{25b8} Power \u{25b8} Current shows the same rows"),
     ("heat", "a read; Project \u{25b8} Power \u{25b8} Heat shows the same cards and rows"),
     ("powergroup", "None yet: commands and agents set diversity groups"),
-    ("renamepotential", "Settings \u{25b8} Pages and sheets \u{25b8} Potentials: editing a name runs it"),
+    ("renamepotential", "Wiring \u{25b8} Potentials: editing a name runs it"),
     ("pointrole", "None yet: commands and agents set a point's role"),
+    ("subpart", "the device inspector's Part of and Name there fields set the same relation"),
+    ("partset", "the device inspector's part fields run it with the manufacturer and part number together"),
+    ("strip", "the Device panel's Terminals offered, Markers per card and Jumper bar length rows run it on a strip"),
+    ("strippart", "the Device panel's strip part rows run it on a strip; None yet for the project's defaults: commands and agents"),
+    ("contactdescription", "the Symbol panel's Description field sets it"),
     // No panel shows user fields or device links yet; until the device inspector does, commands and MCP only.
     ("userfield", "None yet: commands and agents set user fields"),
     ("linkdevices", "None yet: commands and agents link devices"),
     ("unlinkdevices", "None yet: commands and agents link devices"),
     ("enclosure", "+ Page \u{25b8} Panel layout makes one; the right panel's Enclosure section changes it"),
     ("deleteenclosure", "None yet: commands and agents delete an enclosure with its page"),
+    ("panelnote", "None yet: commands and agents set a panel item's note; a cut-out's Note field sets a cut-out's"),
+    ("panelbusbar", "None yet: commands and agents lay a busbar across devices on a rail"),
     ("closeup", "The Checks row's Close up runs it; commands and agents too"),
     ("modifyunderlay", "The drawing's right panel: Drawing from 3D (files, scale, crop)"),
     ("deleteunderlay", "None yet: deleting the page deletes it; commands and agents too"),
@@ -1130,8 +1227,9 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("agentaccess", "Settings ▸ Agent access"),
     ("agentsession", "the Agent panel"),
     ("cablereferences", "a read for agents and tests; the cable wheel's go-to uses the references"),
+    ("drawtable", "typed in the command window (no tool button yet); draws plain lines and texts"),
     ("devices", "a read; the Devices tab and Lists show it"),
-    ("tagsettings", "Settings ▸ Pages and sheets"),
+    ("tagsettings", "Settings ▸ Tags and numbering"),
     ("nets", "a read for agents"),
     ("checks", "a read; the Checks drawer shows it"),
     ("movepage", "the Pages tab (drag)"),
@@ -1151,16 +1249,16 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("reopenbranch", "the History tab"),
     ("merge", "the History tab's merge view"),
     ("undomerge", "the History tab"),
-    ("numbering", "Settings ▸ Pages and sheets"),
-    ("wiresettings", "Settings ▸ Pages and sheets ▸ Wires and Wiring ▸ Potentials"),
-    ("bom", "Publish and Lists ▸ Reports"),
-    ("wirelist", "Publish and Lists ▸ Reports"),
-    ("cablelist", "Publish and Lists ▸ Reports"),
-    ("printbook", "Publish ▸ Print Book"),
-    ("exportdxf", "Publish ▸ DXF"),
+    ("numbering", "Settings ▸ Tags and numbering"),
+    ("wiresettings", "Settings ▸ Wires and cables, and Wiring ▸ Potentials"),
+    ("bom", "Release and Lists ▸ Reports"),
+    ("wirelist", "Release and Lists ▸ Reports"),
+    ("cablelist", "Release and Lists ▸ Reports"),
+    ("printbook", "Release ▸ Publish ▸ Print Book"),
+    ("exportdxf", "Release ▸ Publish ▸ DXF"),
     ("reports", "Lists ▸ Reports"),
-    ("prerelease", "Publish ▸ Release"),
-    ("release", "Publish ▸ Release"),
+    ("prerelease", "Release ▸ Revisions ▸ Release"),
+    ("release", "Release ▸ Revisions ▸ Release"),
     ("projectprops", "Settings ▸ Project info"),
     ("renamefolder", "the Pages tab"),
     ("movefolder", "the Pages tab"),

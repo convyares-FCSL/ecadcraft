@@ -28,12 +28,73 @@ pub(crate) fn is_settings_opens_command(line: &str) -> bool {
     line.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case(SETTINGS_OPENS_COMMAND))
 }
 
+/// The command that sets how long lists are shown.
+pub(crate) const LONG_LISTS_COMMAND: &str = "ui.longlists";
+
+/// Whether `line` is the `ui.longlists` command.
+pub(crate) fn is_long_lists_command(line: &str) -> bool {
+    line.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case(LONG_LISTS_COMMAND))
+}
+
+/// The commands that set Auto-collapse and pin a panel, and the Auto-collapse switch's stable id.
+pub(crate) const AUTO_COLLAPSE_COMMAND: &str = "ui.autocollapse";
+pub(crate) const PIN_COMMAND: &str = "ui.pin";
+pub(crate) const AUTO_COLLAPSE_SWITCH: &str = "ecad.settings.auto-collapse";
+
+/// Whether `line` is the `ui.autocollapse` command.
+pub(crate) fn is_auto_collapse_command(line: &str) -> bool {
+    line.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case(AUTO_COLLAPSE_COMMAND))
+}
+
+/// Whether `line` is the `ui.pin` command.
+pub(crate) fn is_pin_command(line: &str) -> bool {
+    line.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case(PIN_COMMAND))
+}
+
 /// Whether `line` is the `ui.language` command.
 pub(crate) fn is_language_command(line: &str) -> bool {
     line.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case(LANGUAGE_COMMAND))
 }
 
 impl App {
+    /// `ui.autocollapse [on|off]`: whether opening a panel or a section folds its unpinned neighbours, saved for this
+    /// computer; without a word, the reply says which.
+    pub fn auto_collapse_command(&mut self, line: &str) {
+        if let Some(w) = line.split_whitespace().nth(1) {
+            match ecad_model::naming::words::flag(w) {
+                Some(on) => self.shell.state.card_open.auto_collapse = on,
+                None => {
+                    self.developer.reply = vec![tr!("settings.appearance.auto_collapse_refused", other = format!("{w:?}"))];
+                    return;
+                }
+            }
+        }
+        let state = if self.shell.state.card_open.auto_collapse { "on" } else { "off" };
+        self.developer.reply = vec![tr!("settings.appearance.auto_collapse_reply", state = state.to_string())];
+    }
+
+    /// `ui.pin <browser|devices|history|properties> [on|off]`: pin a panel (it never folds when another opens) or
+    /// unpin it; without on or off, the reply says which.
+    pub fn pin_command(&mut self, line: &str) {
+        let mut words = line.split_whitespace().skip(1);
+        let card = words.next().and_then(|w| crate::shell::cards::Card::ALL.into_iter().find(|c| c.word().eq_ignore_ascii_case(w)));
+        let Some(card) = card else {
+            self.developer.reply = vec![tr!("shell.cards.pin_refused", other = format!("{:?}", line.split_whitespace().nth(1).unwrap_or("")))];
+            return;
+        };
+        if let Some(w) = words.next() {
+            match ecad_model::naming::words::flag(w) {
+                Some(on) => self.pin_card(card, on),
+                None => {
+                    self.developer.reply = vec![tr!("settings.appearance.auto_collapse_refused", other = format!("{w:?}"))];
+                    return;
+                }
+            }
+        }
+        let state = if self.shell.state.card_open.is_pinned(card) { tr!("shell.cards.pinned") } else { tr!("shell.cards.unpinned") };
+        self.developer.reply = vec![tr!("shell.cards.pin_reply", name = card.word().to_string(), state = state.to_string())];
+    }
+
     /// `ui.settingsopens [project|last]`: where Settings opens with a project open, saved for this computer; without a
     /// word, the reply says which is chosen.
     pub fn settings_opens_command(&mut self, line: &str) {
@@ -47,6 +108,21 @@ impl App {
             }
         }
         self.developer.reply = vec![tr!("settings.appearance.opens_reply", chosen = self.shell.state.settings_opens.name())];
+    }
+
+    /// `ui.longlists [pages|scroll]`: how a list longer than its room is shown, in every list, saved for this computer;
+    /// without a word, the reply says which is chosen.
+    pub fn long_lists_command(&mut self, line: &str) {
+        if let Some(w) = line.split_whitespace().nth(1) {
+            match crate::shell::state::LongLists::parse(w) {
+                Some(l) => self.shell.state.long_lists = l,
+                None => {
+                    self.developer.reply = vec![tr!("settings.appearance.lists_refused", other = format!("{w:?}"))];
+                    return;
+                }
+            }
+        }
+        self.developer.reply = vec![tr!("settings.appearance.lists_reply", chosen = self.shell.state.long_lists.name())];
     }
 
     /// `ui.language [auto|en|fr|de]`: the interface language, saved for this computer; without a
@@ -135,6 +211,45 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         && let Some(o) = choices.get(at)
     {
         t.settings_opens_command(&format!("{SETTINGS_OPENS_COMMAND} {}", o.word()));
+    }
+    ui.add_space(space::L);
+    // How a list longer than its room is shown, in every list.
+    let choices = crate::shell::state::LongLists::ALL;
+    let names: Vec<&str> = choices.iter().map(|l| l.name()).collect();
+    let mut at = choices.iter().position(|l| *l == t.shell.state.long_lists).unwrap_or(0);
+    let before = at;
+    card(
+        ui,
+        tr!("settings.appearance.lists_title"),
+        |_| {},
+        |ui| {
+            let label = tr!("settings.appearance.long_lists");
+            row(ui, label, |ui| Select::new(&mut at, &names, label).show(ui));
+            ui.label(egui::RichText::new(tr!("settings.appearance.lists_note")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
+        },
+    );
+    if at != before
+        && let Some(l) = choices.get(at)
+    {
+        t.long_lists_command(&format!("{LONG_LISTS_COMMAND} {}", l.word()));
+    }
+    ui.add_space(space::L);
+    // Auto-collapse: opening a panel or a section folds its unpinned neighbours.
+    let mut on = t.shell.state.card_open.auto_collapse;
+    card(
+        ui,
+        tr!("settings.appearance.auto_collapse"),
+        |_| {},
+        |ui| {
+            let label = tr!("settings.appearance.auto_collapse");
+            row(ui, label, |ui| ecad_widgets::control::Toggle::new(&mut on, label).author_id(AUTO_COLLAPSE_SWITCH).show(ui));
+            ui.label(
+                egui::RichText::new(tr!("settings.appearance.auto_collapse_hint")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)),
+            );
+        },
+    );
+    if on != t.shell.state.card_open.auto_collapse {
+        t.auto_collapse_command(&format!("{AUTO_COLLAPSE_COMMAND} {}", if on { "on" } else { "off" }));
     }
     ui.add_space(space::L);
     card(ui, tr!("commands.tools.developer"), |_| {}, |ui| crate::settings::developer::show(t, ui));

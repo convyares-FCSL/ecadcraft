@@ -20,6 +20,13 @@ Words used here are in the [glossary](../reference/glossary.md).
 3. With **Pins**, draw a line across the wires: the intent line names the wires it cuts before you click.
    One pin pair lands on each wire. Each wire is split, and both parts keep one wire number, since they
    are one net through the mate. Enter ends the tool.
+   With one half (socket only or plug only), each wire runs through its pin: both parts land on the pin, so
+   the circuit and the wire list carry on past it. A half is drawing; it never breaks a circuit.
+
+A later group of pins on the same connector (give its tag at **Connector**, or `device`) takes the next free pins,
+or the names you give in order: `pin` and `names` `["7", "5", "2", "12"]` put 7, 5, 2 and 12 on the wires the
+line cuts, left to right. Fewer names than wires is refused. A wire teed onto two of the wires (two leads sharing a
+terminal) stays on both after they are split.
 
 To draw the second half on another page, run **Connector** again there and type the first half's tag at
 **Connector**: **Halves** then offers the missing half. A half that already exists is refused:
@@ -45,9 +52,12 @@ Single pins and pin pairs can also be placed from the symbol picker (`socket4`, 
   9-way`, `D-sub plug, 9-way`).
 
 Settings ▸ Standards ▸ **Connectors** holds the separator between the tag and the half (`.`), the names
-of the socket and plug halves (`S`, `P`), the description of a new connector and of each family's
+of the socket and plug halves (`S`, `P`), the description of each family's
 halves, and the answers the maker offers first. Changing a half name changes every half tag, the hover,
 the wire report and the BOM at once.
+
+A connector that belongs to a device (a sensor's own plug) is that device's [sub-part](devices.md#sub-parts):
+`subpart {"device": "<connector id>", "of": "-B07", "name": "X01"}` prints it `-B07 X01`, and its half `-B07 X01.P`.
 
 ## Checks
 
@@ -68,6 +78,7 @@ The family and size rows can be ignored per connector (`setprop` key `ignore.con
 connector {"halves": "both", "family": "m12", "pins": 4, "names": "numbers", "layout": "pins",
            "line": [[x, y], [x, y]]}
 connector {"device": "-X10", "halves": "plug", "layout": "row", "at": [x, y]}
+connector {"device": "-X10", "layout": "pins", "line": [[x, y], [x, y]], "pin": "7", "names": ["7", "5", "2", "12"]}
 place {"symbol": "pinpair", "device": "<connector id>", "pin": "3", "at": [x, y]}
 pinlabel {"device": "<connector id>", "pin": "3", "to": "PE"}
 setprop {"device": "<connector id>", "key": "pins", "value": "9"}

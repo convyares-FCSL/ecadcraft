@@ -127,7 +127,7 @@ fn a_location_boxs_own_style_through_mcp() {
 
 /// A BOM item is a loose part. `bomitem` through `execute` records one `CreateLoosePart` (no
 /// device), `{item, set}` one `ModifyLoosePart` and `{item, delete}` one `DeleteLoosePart`, all by
-/// the agent; `bom` names the item by its own id. A description longer than 200 characters is
+/// the agent; `bom` names the item by its own id. A description longer than the part limit is
 /// refused in words, never cut, with nothing recorded.
 #[test]
 fn bom_items_through_mcp_are_loose_parts() {
@@ -143,7 +143,7 @@ fn bom_items_through_mcp_are_loose_parts() {
     let (id, part) = made.unwrap_or_else(|| panic!("one CreateLoosePart: {ops:?}"));
     assert_eq!(id, item);
     assert_eq!(
-        (part.description.as_str(), part.qty.to_string(), part.unit),
+        (part.description.as_ref().map_or("", |d| d.as_str()), part.qty().to_string(), part.unit()),
         ("DIN rail 35x7.5", "1.5".to_string(), ecad_model::objects::loose_part::ItemUnit::Metres)
     );
     assert!(part.location.is_some(), "the typed location is an entry of the list");
@@ -154,7 +154,7 @@ fn bom_items_through_mcp_are_loose_parts() {
     assert_eq!(author, Author::Agent(AGENT.into()));
     match ops.as_slice() {
         [Op::ModifyLoosePart { after, .. }] => {
-            assert_eq!((after.part_number.as_ref().map(|t| t.as_str()), after.qty.to_string()), (Some("DR-35"), "2".to_string()))
+            assert_eq!((after.part.part_number(), after.qty().to_string()), (Some("DR-35"), "2".to_string()))
         }
         other => panic!("one ModifyLoosePart: {other:?}"),
     }
@@ -162,14 +162,15 @@ fn bom_items_through_mcp_are_loose_parts() {
     let rail = rows.iter().find(|r| r["part_number"] == "DR-35").unwrap_or_else(|| panic!("the item is on the BOM: {rows:?}"));
     assert_eq!(rail["entries"], json!([{"item": item}]));
 
+    let max = ecad_model::objects::loose_part::MAX_DESCRIPTION;
     let before = c.log();
-    let m = c.refused("execute", json!({"command": "bomitem", "params": {"description": "x".repeat(201)}}));
-    assert!(m.contains("description") && m.contains("200"), "{m}");
-    let m = c.refused("execute", json!({"command": "bomitem", "params": {"item": item, "set": {"description": "y".repeat(201)}}}));
-    assert!(m.contains("200"), "{m}");
+    let m = c.refused("execute", json!({"command": "bomitem", "params": {"description": "x".repeat(max + 1)}}));
+    assert!(m.contains("description") && m.contains(&max.to_string()), "{m}");
+    let m = c.refused("execute", json!({"command": "bomitem", "params": {"item": item, "set": {"description": "y".repeat(max + 1)}}}));
+    assert!(m.contains(&max.to_string()), "{m}");
     assert_eq!(c.log(), before, "nothing recorded");
-    c.exec("bomitem", json!({"description": "z".repeat(200)}));
-    assert_eq!(c.log().len(), before.len() + 1, "200 characters are taken");
+    c.exec("bomitem", json!({"description": "z".repeat(max)}));
+    assert_eq!(c.log().len(), before.len() + 1, "the limit itself is taken");
 
     c.exec("bomitem", json!({"item": item, "delete": true}));
     let (author, ops) = last_aid(&mut c);

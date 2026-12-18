@@ -9,9 +9,8 @@ use ecad_electrical::symbols::StarterKey;
 
 #[test]
 fn the_join_choices_offer_only_what_can_join() {
-    let dir = std::env::temp_dir().join(format!("ecad-join-demo-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-join-demo-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = demo_file(&dir);
     let mut h = harness_with(None);
     h.state_mut().close_project();
@@ -28,5 +27,4 @@ fn the_join_choices_offer_only_what_can_join() {
     assert!(!joins.contains(&"-M01"), "a motor takes no contact: {joins:?}");
     assert!(!q01.is_empty(), "the breaker takes some symbol");
     assert!(q01.iter().all(|c| !matches!(c.symbol, StarterKey::Motor3 | StarterKey::Motor1)), "no motor for -Q01: {q01:?}");
-    let _ = std::fs::remove_dir_all(&dir);
 }

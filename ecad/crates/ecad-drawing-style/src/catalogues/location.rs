@@ -1,6 +1,6 @@
 //! The location and box style catalogue (`location`).
 //!
-//! The built-in `box` ("Location box") is a dashed outline at the wire weight
+//! The built-in `box` ("Location box") is a short dash-dot outline at the wire weight
 //! in ink, labelled in the `location` text style. `fill` is a reserved field: it is stored and
 //! listed, and drawn as `none` (CADCraft draws no fill behind other entities on a layer yet; the
 //! quick start says so).
@@ -101,8 +101,8 @@ pub struct BoxDraw {
 pub fn linetype(word: &str) -> &'static str {
     match word {
         "continuous" => "CONTINUOUS",
-        "dashdot" => "DASHDOT",
-        _ => ecad_electrical::locations::LINETYPE,
+        "dashdot" => ecad_model::palette::line::DASHDOT,
+        _ => ecad_model::palette::line::DASHED,
     }
 }
 
@@ -128,7 +128,7 @@ pub(crate) fn own_style(doc: &Document, a: AidId) -> Option<&StyleRef> {
 /// The look of location style `id`.
 pub(crate) fn draw_of(doc: &Document, id: &StyleRef) -> BoxDraw {
     let f = |k: &str| ecad_model::registry::styles::field_of(doc, &crate::catalogues::location::CATALOGUE, id, k, None);
-    let lt = f("line_type").map(|r| r.word()).unwrap_or("dashed");
+    let lt = f("line_type").map(|r| r.word()).unwrap_or("dashdot");
     let mm = f("line_weight").map_or(0.25, |r| r.number());
     let lineweight = (mm * 100.0).round().clamp(0.0, 211.0) as i16;
     let colour = f("line_colour").map_or_else(|| "none".to_string(), |r| r.text());

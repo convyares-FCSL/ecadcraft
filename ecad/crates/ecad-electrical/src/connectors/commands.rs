@@ -28,22 +28,13 @@ use ecad_model::registry::Scope;
 /// The refusal of a `connector` call with nowhere to place.
 pub(crate) const NEEDS_AT: &str = "connector needs at for a row, or line or wire for pins.";
 
-/// The connector `device` names: a hex ID or a tag (`None`: none named).
+/// The device `device` names: a hex ID or any tag the app prints for it
+/// ([`crate::devices::tags::device_named`]; `None`: none named).
 ///
 /// # Errors
-/// A tag that does not read, or names no device.
+/// It names no device, or two.
 pub fn device(doc: &Document, device: Option<&str>) -> Result<Option<DeviceId>, CmdError> {
-    let Some(t) = device else { return Ok(None) };
-    let t = t.trim();
-    if let Some(c) = DeviceId::parse(t)
-        && doc.devices().contains_key(&c)
-    {
-        return Ok(Some(c));
-    }
-    let ecad_model::naming::tag::Entry::Tag(tag) = ecad_model::naming::tag::enter(t, crate::defaults::print::tag_style(doc))? else {
-        return Err(CmdError::refused(format!("No device {t}.")));
-    };
-    crate::devices::tags::holder_of(doc, &tag.key(), None).map(Some).ok_or_else(|| CmdError::refused(format!("No device {}.", tag.shown())))
+    device.map(|t| crate::devices::tags::device_named(doc, t)).transpose()
 }
 
 /// The page `page` names, else `active`.
@@ -522,8 +513,31 @@ fn place_pins(
             taken.insert((s, name.to_string()));
         }
     };
+    // A group of pins joining a connector with `names`: the crossings take them in order (`pin` first, when the list
+    // does not start with it).
+    let given: Option<Vec<String>> = match (new, names) {
+        (false, Names::List(v)) => {
+            let mut v = v.clone();
+            if let Some(p) = named.take()
+                && v.first() != Some(&p)
+            {
+                v.insert(0, p);
+            }
+            if v.len() < crossings.len() {
+                return Err(CmdError::refused(format!(
+                    "{} pin names given; the line crosses {} wires. Name a pin for each wire, or draw a shorter line.",
+                    v.len(),
+                    crossings.len()
+                )));
+            }
+            Some(v)
+        }
+        _ => None,
+    };
+    // The routes the pins change, planned together: a wire teed onto two leads changes once.
+    let mut edits = crate::wires::routes::RouteEdits::new(doc);
     for (i, on) in crossings.into_iter().enumerate() {
-        let name = match named.take() {
+        let name = match given.as_ref().and_then(|v| v.get(i)).cloned().or_else(|| named.take()) {
             Some(n) => {
                 if !new {
                     cn::check_named_pin(doc, component, halves, &n, &taken)?;
@@ -558,14 +572,16 @@ fn place_pins(
         let rotation = along_wire(doc, &on);
         let placement = Placement { origin: on.at, rotation, mirror: false, scale: 1.0 };
         let (_, _, shown) = cn::symbol_ops(ids, page, style.clone(), def, starter, component, std::slice::from_ref(&name), placement, &mut ops)?;
-        let land = cn::land_pin(doc, ids, on, &shown, placement).map_err(|e| match crate::wires::routes::wire_of_route(doc, on.route) {
-            Some(w) => CmdError::refused(format!("{e} (wire {})", crate::cables::slash::wire_name(doc, w))),
-            None => e,
-        })?;
+        let land =
+            cn::land_pin_in(doc, ids, on, &shown, placement, &mut edits).map_err(|e| match crate::wires::routes::wire_of_route(doc, on.route) {
+                Some(w) => CmdError::refused(format!("{e} (wire {})", crate::cables::slash::wire_name(doc, w))),
+                None => e,
+            })?;
         splits.push((land.route, land.new));
         ops.extend(land.ops);
         shown_all.extend(shown);
     }
+    ops.extend(edits.ops());
     Ok(Made { component, tag, new, shown: shown_all, splits, ops })
 }
 

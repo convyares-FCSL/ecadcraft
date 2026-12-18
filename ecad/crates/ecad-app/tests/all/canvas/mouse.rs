@@ -54,7 +54,7 @@ fn component_and_coil(h: &mut Harness<'static, App>) {
     assert!(h.state().cad.session.running.is_none(), "Enter finished Add Connection Point");
     button(h, "Place Symbol");
     type_enter(h, "R");
-    assert_eq!(prompt(h), "Specify insertion point (new device -K01, rotation 90) or [Rotate/Mirror/Device/Tag]:");
+    assert_eq!(prompt(h), "Specify insertion point (new device -K01, rotation 90) or [Rotate/Mirror/Device/Tag/Contacts]:");
     // The coil follows the cursor before the click.
     let at = screen(h, 100.0, 0.0);
     pointer_to(h, at);
@@ -156,6 +156,8 @@ fn esc_drops_a_wire_being_drawn_and_u_undoes_the_last_connection_point() {
 #[test]
 fn hovering_names_the_object_and_its_connections_and_writes_nothing() {
     let mut h = harness();
+    // Numbered as wires are drawn (new projects leave it off).
+    crate::canvas::mouse::ok(&mut h, r#"setdefault {"key":"wiring.number_auto","value":"yes"}"#);
     component_and_coil(&mut h);
     assert!(h.state_mut().submit_command(r#"wire {"points":[[40,10],[70,10],[70,0],[95,0]]}"#).is_none());
     // Nothing selected, nothing running: hovering shows the tooltip after the delay (0 here).
@@ -281,7 +283,7 @@ fn r6(v: f64) -> f64 {
 fn prim(p: &Primitive) -> String {
     match p {
         Primitive::Line { a, b } => format!("line {},{} {},{}", r6(a.x), r6(a.y), r6(b.x), r6(b.y)),
-        Primitive::Polyline { vertices, closed } => {
+        Primitive::Polyline { vertices, closed, .. } => {
             let v: Vec<String> = vertices.iter().map(|v| format!("{},{}", r6(v.x), r6(v.y))).collect();
             format!("polyline {v:?} closed {closed}")
         }

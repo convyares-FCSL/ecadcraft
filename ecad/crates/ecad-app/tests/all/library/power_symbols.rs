@@ -9,15 +9,13 @@ use ecad_model::objects::devices::{Operator, Protection};
 use serde_json::{Value, json};
 
 /// A fresh app with the demo open (the checked-in command list, as `ecad-demo` writes it).
-fn demo_app(tag: &str) -> (App, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!("ecad-power-symbols-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = crate::checks::ui::demo_file(&dir);
+fn demo_app(tag: &str) -> (tempfile::TempDir, App) {
+    let tmp = tempfile::Builder::new().prefix(&format!("ecad-power-symbols-{tag}-")).tempdir().unwrap();
+    let path = crate::checks::ui::demo_file(tmp.path());
     let mut t = App::new(None).unwrap();
     t.close_project();
     t.open_project(&path).unwrap();
-    (t, dir)
+    (tmp, t)
 }
 
 fn run(t: &mut App, cmd: &str, params: Value) -> Value {
@@ -52,7 +50,7 @@ fn device(t: &mut App, tag: &str) -> (ecad_model::DeviceId, DeviceType) {
 
 #[test]
 fn search_finds_the_power_symbols_by_everyday_words() {
-    let (mut t, dir) = demo_app("search");
+    let (_tmp, mut t) = demo_app("search");
     for (words, key) in [
         (&["isolator", "main isolator", "main switch", "switch-disconnector", "disconnector"][..], "isolator3"),
         (&["mcb", "breaker", "3-pole"][..], "mcb3"),
@@ -71,12 +69,11 @@ fn search_finds_the_power_symbols_by_everyday_words() {
         let labels: Vec<&str> = row["connection_points"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
         assert_eq!(labels, six, "{key}'s connection points");
     }
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
 fn each_power_symbol_places_as_a_device_of_its_own_kind() {
-    let (mut t, dir) = demo_app("place");
+    let (_tmp, mut t) = demo_app("place");
     let first = page(&mut t, 0);
     run(&mut t, "openpage", json!({"page": first}));
     for (key, tag, x) in [("isolator3", "Q90", 200), ("mcb3", "Q91", 240), ("mpcb3", "Q92", 280), ("overload3", "F90", 320)] {
@@ -89,12 +86,11 @@ fn each_power_symbol_places_as_a_device_of_its_own_kind() {
     assert!(matches!(device(&mut t, "-Q91").1, DeviceType::Protection(Protection::Mcb(_))), "a 3-pole MCB is an MCB");
     assert!(matches!(device(&mut t, "-Q92").1, DeviceType::Protection(Protection::MotorBreaker(_))), "a motor circuit breaker is its own kind");
     assert!(matches!(device(&mut t, "-F90").1, DeviceType::Protection(Protection::Overload(_))), "an overload relay is its own kind");
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
 fn a_motor_circuit_breakers_aux_contact_shows_where_its_poles_are() {
-    let (mut t, dir) = demo_app("aux");
+    let (_tmp, mut t) = demo_app("aux");
     let (first, second) = (page(&mut t, 0), page(&mut t, 1));
     run(&mut t, "openpage", json!({"page": first}));
     run(&mut t, "place", json!({"symbol": "mpcb3", "at": [280, 80], "tag": "Q92"}));
@@ -111,5 +107,4 @@ fn a_motor_circuit_breakers_aux_contact_shows_where_its_poles_are() {
         number(0)
     );
     assert!(rows.iter().any(|r| r["kind"] == "mirror" && r["labels"] == "13/14"), "the breaker's contact table lists the aux contact: {rows:?}");
-    let _ = std::fs::remove_dir_all(dir);
 }

@@ -54,7 +54,7 @@ pub fn route_vertices(doc: &Document, r: RouteId) -> Option<(ItemId, Item, Vec<P
 
 /// The polyline item drawing a route through `points` on `page`.
 pub fn route_drawing(page: PageId, style: Style, points: Vec<Pt>) -> Item {
-    Item { page, style, kind: ItemKind::Primitive(Primitive::Polyline { vertices: points, closed: false }) }
+    Item { page, style, kind: ItemKind::Primitive(Primitive::Polyline { vertices: points, closed: false, bulges: ecad_model::Bulges::STRAIGHT }) }
 }
 
 /// The ops that draw a new route on `page` through `points` with `ends`: the
@@ -68,6 +68,7 @@ pub fn add_route(ids: &mut IdAllocator, page: PageId, style: Style, points: Vec<
             id: rep,
             rep: Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Route(r),
                 page,
                 form: Form::Drawn,
@@ -187,7 +188,14 @@ impl<'a> RouteEdits<'a> {
             if before.points != after.points
                 && let Some((_, i, item)) = route_item(self.doc, r)
             {
-                let moved = Item { kind: ItemKind::Primitive(Primitive::Polyline { vertices: after.points.clone(), closed: false }), ..item.clone() };
+                let moved = Item {
+                    kind: ItemKind::Primitive(Primitive::Polyline {
+                        vertices: after.points.clone(),
+                        closed: false,
+                        bulges: ecad_model::Bulges::STRAIGHT,
+                    }),
+                    ..item.clone()
+                };
                 ops.push(Op::ModifyItem { id: i, before: item.clone(), after: moved });
             }
             ops.push(Op::ModifyRoute { id: r, before: before.clone(), after });

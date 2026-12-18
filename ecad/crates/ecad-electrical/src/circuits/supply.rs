@@ -108,14 +108,9 @@ pub(crate) fn of_cores(doc: &Document, k: CableId) -> Cores {
     Cores { given, mixed: Vec::new(), supply: Some(s) }
 }
 
-/// The mixed potentials in words: `L1 (400/230 V 3~) and 24V (24 V DC)`.
+/// The mixed potentials in words: `L1 (400/230 V 3~), 24V (24 V DC)`.
 pub(crate) fn mixed_words(mixed: &[(String, Supply)]) -> String {
-    let parts: Vec<String> = mixed.iter().map(|(n, s)| format!("{n} ({s})")).collect();
-    match parts.split_last() {
-        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
-        Some((last, _)) => last.clone(),
-        None => String::new(),
-    }
+    mixed.iter().map(|(n, s)| format!("{n} ({s})")).collect::<Vec<String>>().join(", ")
 }
 
 /// A supply in words from its voltage and system word: `400 V 3~`, `230 V 1~`, `24 V DC`.

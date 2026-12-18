@@ -82,7 +82,7 @@ fn touches(g: &Primitive, p: Pt) -> bool {
     };
     match g {
         Primitive::Line { a, b } => on_seg(*a, *b),
-        Primitive::Polyline { vertices, closed } => {
+        Primitive::Polyline { vertices, closed, .. } => {
             let n = vertices.len();
             let segs = if *closed { n } else { n.saturating_sub(1) };
             (0..segs).any(|k| match (vertices.get(k), vertices.get((k + 1) % n.max(1))) {

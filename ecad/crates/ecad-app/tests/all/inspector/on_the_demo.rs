@@ -21,7 +21,7 @@ fn description(d: &ecad_model::Document, tag: &str) -> Option<String> {
 /// canvas: -Q02's description is the typed text and -G01's is unchanged.
 #[test]
 fn a_typed_over_field_is_kept_when_another_object_is_clicked() {
-    let (mut h, dir, _) = demo("m4");
+    let (_tmp, mut h, _) = demo("m4");
     h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [180, 100], "p2": [320, 200]})).unwrap();
     h.run_steps(3);
     let g01_before = description(&doc(&mut h), "-G01");
@@ -49,7 +49,6 @@ fn a_typed_over_field_is_kept_when_another_object_is_clicked() {
     let d = doc(&mut h);
     assert_eq!(description(&d, "-Q02").as_deref(), Some("Isolator"), "-Q02 keeps the typed text");
     assert_eq!(description(&d, "-G01"), g01_before, "-G01 unchanged");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Typed in -Q02's Tag field: a tag with a space is refused, with the reason under the field, and nothing changes;
@@ -57,7 +56,7 @@ fn a_typed_over_field_is_kept_when_another_object_is_clicked() {
 #[test]
 fn a_tag_is_validated_and_the_digit_rule_is_said() {
     use eframe::egui::Key;
-    let (mut h, dir, _) = demo("m5");
+    let (_tmp, mut h, _) = demo("m5");
     h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [180, 100], "p2": [320, 200]})).unwrap();
     h.run_steps(3);
     let q02 = screen(&h, 245.0, 173.0);
@@ -82,14 +81,13 @@ fn a_tag_is_validated_and_the_digit_rule_is_said() {
     assert!(description(&doc(&mut h), "-Q07").is_some(), "written -Q07");
     let said = h.state().props.lock().unwrap().notes.get("tag").cloned().unwrap_or_default();
     assert!(said.starts_with("Tag -Q7 is written -Q07: tags here have 2 digits"), "the rule in words: {said:?}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// -Q02's and -G01's Properties: every rating row says its unit ("Rated current (A)"), the size says mm, and
 /// neither a breaker nor a power supply has the ambiguous "Supply current (A)" (their current is their rating's).
 #[test]
 fn device_ratings_say_their_units_and_no_supply_current_on_breakers_or_power_supplies() {
-    let (mut h, dir, _) = demo("b6");
+    let (_tmp, mut h, _) = demo("b6");
     h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [180, 100], "p2": [320, 200]})).unwrap();
     h.run_steps(3);
     for (at, tag, want) in [((245.0, 173.0), "-Q02", "Rated current (A)"), ((250.0, 142.5), "-G01", "Output current (A)")] {
@@ -106,14 +104,13 @@ fn device_ratings_say_their_units_and_no_supply_current_on_breakers_or_power_sup
         h.key_press(eframe::egui::Key::Escape);
         h.run_steps(2);
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Publish and Lists ▸ Reports ▸ BOM on the demo: Columns ▸ Rating offers the rating fields a device has a value
 /// for (-G01's voltages, current and power), not every field of every kind (no trip curve: no breaker has one).
 #[test]
 fn the_bom_offers_only_the_rating_columns_in_use() {
-    let (mut h, dir, _) = demo("b6bom");
+    let (_tmp, mut h, _) = demo("b6bom");
     h.state_mut().show_project_tab(ecad_app::shell::ListsView::Reports);
     h.run_steps(6);
     let in_use: Vec<&str> = h.state().dialogs.reports.as_ref().expect("the reports").ratings_in_use.iter().map(|(w, _)| *w).collect();
@@ -121,15 +118,14 @@ fn the_bom_offers_only_the_rating_columns_in_use() {
         assert!(in_use.contains(&want), "{want} in {in_use:?}");
     }
     assert!(!in_use.contains(&"curve"), "{in_use:?}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Draw's device panel keeps its fields still: a device's own check cards come at the end, under "Checks on <tag>",
-/// and the pill above the fields is one line whatever the checks. The first field, Tag, is at the same height for a
-/// device with no checks (-G01) and one with checks (a coil placed with no wires, -K09).
+/// The Device card keeps its fields still: the checks about the selection are the Checks card's, never above
+/// the fields. The first field, Tag, is at the same height for a device with no checks (-G01) and one with checks (a
+/// coil placed with no wires, -K09, whose open connection points are its symbol's).
 #[test]
 fn the_device_panel_keeps_its_fields_in_place_whatever_its_checks() {
-    let (mut h, dir, _) = demo("m3");
+    let (_tmp, mut h, _) = demo("m3");
     crate::pages::project_panel::ok(&mut h, r#"place {"symbol":"coil","at":[150,120],"tag":"K09"}"#);
     h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [100, 100], "p2": [300, 200]})).unwrap();
     h.run_steps(3);
@@ -140,10 +136,11 @@ fn the_device_panel_keeps_its_fields_in_place_whatever_its_checks() {
         h.get_by_id("ecad.props.device.tag").rect().top()
     };
     let without = tag_top(&mut h, (250.0, 142.5));
-    assert!(h.query_by_id("ecad.inspector.section.checks").is_none(), "no checks section on -G01");
+    let lists = |h: &crate::shell::on_the_demo::H| {
+        [h.query_by_id("ecad.inspector.checks.device").is_some(), h.query_by_id("ecad.inspector.checks.symbol").is_some()]
+    };
+    assert_eq!(lists(&h), [false, false], "no checks on -G01");
     let with = tag_top(&mut h, (150.0, 120.0));
     assert_eq!(without, with, "the field does not move with the checks");
-    let checks = h.query_by_id("ecad.inspector.section.checks").expect("-K09 checks, at the end").rect().top();
-    assert!(checks > with, "the checks come after the fields");
-    let _ = std::fs::remove_dir_all(&dir);
+    assert!(h.query_by_id("ecad.inspector.checks.symbol").is_some(), "-K09's symbol checks, in the Checks card");
 }

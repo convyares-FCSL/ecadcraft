@@ -7,8 +7,18 @@ use ecad_model::connectivity::wiring::{self, Scheme};
 use ecad_model::objects::aid::ContinuationName;
 use ecad_model::{
     Aid, AidId, Author, ConnectionPoint, ConnectionPointDef, ConnectionPointId, Connectivity, Definition, DefinitionId, Device, DeviceId, Document,
-    IdAllocator, Ledger, ObjectRef, Op, Page, PageId, Wire, WireId,
+    IdAllocator, Ledger, Op, Page, PageId, Wire, WireId,
 };
+
+/// The op turning the numbering property `key` on in a project that has never set it.
+fn on(key: &str) -> Op {
+    Op::SetProperty {
+        object: ecad_model::ObjectRef::Project,
+        key: key.into(),
+        before: None,
+        after: Some(ecad_model::naming::words::flag_word(true).to_string()),
+    }
+}
 
 /// A small project driven through the ledger, with the numbering pass as ECAD commits run it.
 struct P {
@@ -17,7 +27,15 @@ struct P {
 }
 
 impl P {
+    /// A project numbering its wires as they are drawn: the pass's rules below are written for it.
     fn new() -> Self {
+        let mut p = P::new_project();
+        p.commit(vec![on(wiring::NUMBER_AUTO_KEY)]);
+        p
+    }
+
+    /// A project as new projects start: automatic numbering off.
+    fn new_project() -> Self {
         let mut p = P { ledger: Ledger::new(7), ids: IdAllocator::seeded(11) };
         let page: PageId = p.ids.fresh();
         p.commit(vec![Op::AddPage { id: page, page: Page::titled("1").unwrap(), index: 0 }]);
@@ -40,6 +58,29 @@ impl P {
     /// A device with `n` terminals keyed `1`..`n`.
     fn device(&mut self, n: usize) -> (DeviceId, Vec<ConnectionPointId>) {
         self.device_with(n, Device::default())
+    }
+
+    /// A terminal strip with `n` terminals keyed and labelled `1`..`n`.
+    fn strip(&mut self, n: usize) -> (DeviceId, Vec<ConnectionPointId>) {
+        let d = Device { device_type: ecad_model::DeviceType::TerminalStrip(Default::default()), ..Device::default() };
+        self.device_with(n, d)
+    }
+
+    /// Strip `strip`'s jumper bar `n` set to the positions `text` names (`None`: deleted), in one `ModifyDevice`.
+    fn jumper(&mut self, strip: DeviceId, n: u32, text: Option<&str>) {
+        let before = self.doc().devices()[&strip].clone();
+        let mut after = before.clone();
+        let ecad_model::DeviceType::TerminalStrip(s) = &mut after.device_type else { panic!("a strip") };
+        match text {
+            Some(t) => {
+                let positions = ecad_model::connectivity::jumper_bars::parse(t).expect("jumper bar text");
+                s.jumper_bars.insert(n, ecad_model::connectivity::jumper_bars::JumperBar::of(positions));
+            }
+            None => {
+                s.jumper_bars.remove(&n);
+            }
+        }
+        self.commit(vec![Op::ModifyDevice { id: strip, before, after }]);
     }
 
     fn device_with(&mut self, n: usize, component: Device) -> (DeviceId, Vec<ConnectionPointId>) {
@@ -217,9 +258,9 @@ fn derived_nets_join_wire_ends_only_and_the_kept_nets_add_bridges_links_and_cont
     let (_, k) = p.device(3);
     let plain = [p.wire(k[0], k[1]), p.loose(k[1]), p.loose(k[2])];
     // A jumper bar between strip points 1 and 2.
-    let (strip, t) = p.device(2);
+    let (strip, t) = p.strip(2);
     let jumped = [p.loose(t[0]), p.loose(t[1])];
-    p.commit(vec![Op::SetProperty { object: ObjectRef::Device(strip), key: "jumper_bar.1".into(), before: None, after: Some("1-2".into()) }]);
+    p.jumper(strip, 1, Some("1-2"));
     // A definition bridge between points 1 and 2.
     let def: DefinitionId = p.ids.fresh();
     let definition = Definition {
@@ -270,6 +311,8 @@ fn derived_nets_join_wire_ends_only_and_the_kept_nets_add_bridges_links_and_cont
 #[test]
 fn a_cable_core_runs_its_net_through() {
     let mut p = P::new();
+    // Cores numbered: the core shows its net's number.
+    p.commit(vec![on(wiring::NUMBER_CORES_KEY)]);
     let (_, x) = p.device(2);
     let (_, m) = p.device(2);
     let core1 = p.wire(x[0], m[0]);
@@ -409,6 +452,70 @@ fn renumber_unnumbered_numbers_only_nets_without_a_number() {
     assert_eq!(p.number(w).as_deref(), Some("02"));
     assert_eq!(p.number(numbered).as_deref(), Some("01"));
     assert_eq!(wiring::unnumbered_nets(p.doc()), 0);
+}
+
+/// Automatic numbering off (how a project starts): drawing numbers nothing until a numbering run, and after it a wire
+/// joining a numbered net takes that net's number while a new net stays unnumbered.
+#[test]
+fn with_automatic_numbering_off_only_a_numbering_run_gives_numbers() {
+    let mut p = P::new_project();
+    let (_, k) = p.device(4);
+    let a = p.wire(k[0], k[1]);
+    assert_eq!(p.number(a), None);
+    assert_eq!(wiring::unnumbered_nets(p.doc()), 1);
+    let ops = wiring::renumber(p.doc(), false);
+    p.commit(ops);
+    let given = p.number(a);
+    assert!(given.is_some());
+    let joined = p.loose(k[1]);
+    assert_eq!(p.number(joined), given);
+    let new = p.wire(k[2], k[3]);
+    assert_eq!(p.number(new), None);
+    assert_eq!(p.number(a), given);
+}
+
+/// Cores not numbered (the default): a wire that becomes a core gives its number up, the plain wire of its net keeps
+/// one, and no run numbers the core.
+#[test]
+fn cable_cores_carry_no_number_unless_cores_are_numbered() {
+    let mut p = P::new();
+    let (_, x) = p.device(2);
+    let (_, m) = p.device(2);
+    let core = p.wire(x[0], m[0]);
+    assert!(p.number(core).is_some(), "a plain wire is numbered");
+    let cable: ecad_model::CableId = p.ids.fresh();
+    p.commit(vec![Op::CreateCable {
+        id: cable,
+        cable: ecad_model::Cable { cores: vec![ecad_model::Core::on_wire(core, None)], ..Default::default() },
+    }]);
+    let field = p.loose(x[0]);
+    assert!(p.same_net(core, field));
+    assert_eq!(p.number(core), None);
+    assert!(p.number(field).is_some());
+    let ops = wiring::renumber(p.doc(), true);
+    p.commit(ops);
+    assert_eq!(p.number(core), None);
+    assert!(p.number(field).is_some());
+}
+
+/// Renumber all keeps a typed number; clear and renumber takes it off and numbers every net anew.
+#[test]
+fn clear_and_renumber_takes_typed_numbers_off_too() {
+    let mut p = P::new();
+    let (_, k) = p.device(4);
+    let a = p.wire(k[0], k[1]);
+    let b = p.wire(k[2], k[3]);
+    p.fix(a, "50");
+    let ops = wiring::renumber(p.doc(), true);
+    p.commit(ops);
+    assert_eq!(p.number(a).as_deref(), Some("50"));
+    assert!(p.fixed(a));
+    let ops = wiring::renumber_cleared(p.doc());
+    p.commit(ops);
+    assert!(!p.fixed(a) && !p.fixed(b));
+    assert!(p.number(a).is_some() && p.number(b).is_some());
+    assert_ne!(p.number(a), p.number(b));
+    assert_ne!(p.number(a).as_deref(), Some("50"));
 }
 
 #[test]
@@ -571,20 +678,17 @@ fn unrelated_ops_change_no_net_and_number_nothing() {
     assert_eq!(p.doc().connectivity().differs_from(&before), None);
 }
 
-/// A strip's `jumper_bar.<n>` joins the nets of the terminals it
-/// names, in the same transaction as the numbering pass; changing or clearing it splits them;
-/// relabelling a terminal keeps the link on its label; the kept nets match a rebuild.
+/// A strip's jumper bars join the nets of the terminals they
+/// name, in the same transaction as the numbering pass; changing or deleting one splits them;
+/// relabelling a terminal keeps the jumper bar on its label; the kept nets match a rebuild; a jumper bar that is not
+/// well formed is refused.
 #[test]
 fn links_join_connection_points_by_label_and_number_in_the_same_transaction() {
     let mut p = P::new();
-    let (strip, t) = p.device(6);
+    let (strip, t) = p.strip(6);
     let w: Vec<WireId> = t.iter().map(|x| p.loose(*x)).collect();
     assert!(!p.same_net(w[0], w[3]));
-    let set = |p: &mut P, key: &str, value: Option<&str>| {
-        let before = p.doc().devices().get(&strip).unwrap().properties.get(key).cloned();
-        p.commit(vec![Op::SetProperty { object: ObjectRef::Device(strip), key: key.into(), before, after: value.map(Into::into) }]);
-    };
-    set(&mut p, "jumper_bar.1", Some("1-4"));
+    p.jumper(strip, 1, Some("1-4"));
     assert!(p.same_net(w[0], w[3]) && p.same_net(w[1], w[2]));
     assert!(!p.same_net(w[0], w[4]));
     assert_eq!(p.number(w[0]), p.number(w[3]), "one wire number for the linked net");
@@ -592,9 +696,9 @@ fn links_join_connection_points_by_label_and_number_in_the_same_transaction() {
     assert!(ops.len() > 1, "the numbering pass's ops are in the link's transaction");
     p.check();
     // A skip link beside it, then shortening link 1 splits 3-4 off.
-    set(&mut p, "jumper_bar.2", Some("5, 6"));
+    p.jumper(strip, 2, Some("5, 6"));
     assert!(p.same_net(w[4], w[5]) && !p.same_net(w[3], w[4]));
-    set(&mut p, "jumper_bar.1", Some("1-2"));
+    p.jumper(strip, 1, Some("1-2"));
     assert!(p.same_net(w[0], w[1]) && !p.same_net(w[0], w[2]) && !p.same_net(w[2], w[3]));
     assert_ne!(p.number(w[0]), p.number(w[2]));
     p.check();
@@ -605,14 +709,17 @@ fn links_join_connection_points_by_label_and_number_in_the_same_transaction() {
     p.commit(vec![Op::RemoveConnectionPoint { id: t[0], connection_point: old }, Op::AddConnectionPoint { id: t[0], connection_point: new }]);
     assert!(!p.same_net(w[0], w[1]));
     p.check();
-    // Undo of the link edit restores the joined net; clearing the key splits everything.
-    set(&mut p, "jumper_bar.2", None);
+    // Deleting a jumper bar splits its net.
+    p.jumper(strip, 2, None);
     assert!(!p.same_net(w[4], w[5]));
     p.check();
-    // Unreadable or non-link keys join nothing.
-    set(&mut p, "jumper_bar.0", Some("1-6"));
-    set(&mut p, "jumper_bar.3", Some("1-x-6"));
-    set(&mut p, "jumper_bar.4.part_number", Some("2-6"));
+    // A jumper bar numbered 0 is not well formed: refused, nothing joined.
+    let before = p.doc().devices()[&strip].clone();
+    let mut after = before.clone();
+    if let ecad_model::DeviceType::TerminalStrip(s) = &mut after.device_type {
+        s.jumper_bars.insert(0, ecad_model::connectivity::jumper_bars::JumperBar::of(ecad_model::connectivity::jumper_bars::parse("5-6").unwrap()));
+    }
+    assert!(p.try_commit(vec![Op::ModifyDevice { id: strip, before, after }]).is_err());
     assert!(!p.same_net(w[4], w[5]));
     p.check();
 }
@@ -623,14 +730,10 @@ fn links_join_connection_points_by_label_and_number_in_the_same_transaction() {
 #[ignore = "slow: 999 terminals, two incremental link commits (the build itself is timed below 5 s)"]
 fn a_999_terminal_strip_with_long_links_builds_quickly() {
     let mut p = P::new();
-    let (strip, t) = p.device(999);
+    let (strip, t) = p.strip(999);
     let skip: Vec<String> = (1..=999).step_by(2).map(|n| n.to_string()).collect();
-    let set = |p: &mut P, key: &str, value: &str| {
-        let before = p.doc().devices().get(&strip).unwrap().properties.get(key).cloned();
-        p.commit(vec![Op::SetProperty { object: ObjectRef::Device(strip), key: key.into(), before, after: Some(value.into()) }]);
-    };
-    set(&mut p, "jumper_bar.1", &skip.join(", "));
-    set(&mut p, "jumper_bar.2", "2-998");
+    p.jumper(strip, 1, Some(&skip.join(", ")));
+    p.jumper(strip, 2, Some("2-998"));
     let start = std::time::Instant::now();
     let built = Connectivity::build(p.doc());
     let took = start.elapsed();
@@ -657,7 +760,7 @@ fn put(w: &mut Wire, key: &str, value: Option<&str>) {
                 n.kind = if value.is_some() { NumberKind::Fixed } else { NumberKind::Auto };
             }
         }
-        "potential" => w.potential = value.and_then(|v| Text::new(v).ok()),
+        "potential" => w.potential = value.map(ecad_model::connectivity::wiring::default_potential_id),
         other => panic!("no wire value {other}"),
     }
 }

@@ -40,6 +40,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::document::effect::{Effect, Effects};
+use ecad_model::objects::fields::FieldId;
 use ecad_model::{CableId, DeviceId, Document, EnclosureId, LoosePartId, ObjectRef, Op, PageId, PanelItemId, Pt, RepresentationId, Subject, WireId};
 
 use crate::checks::{Check, Fix, Kind, Object};
@@ -47,8 +48,11 @@ use crate::error::CmdError;
 use crate::locations::{self, BoxCache, Located};
 use crate::reports::bom::Qty;
 
+pub mod accessories;
 pub mod bom;
+pub mod cable_types;
 pub mod commands;
+pub mod fuses;
 pub mod kept;
 pub(crate) mod view;
 
@@ -178,11 +182,16 @@ pub struct Entry {
     pub line: u8,
     /// The device's tag (empty for an item).
     pub tag: String,
+    /// An item's tags: the devices it lies across (a busbar's), in order; empty for anything else.
+    pub spans: Vec<String>,
     pub location: Option<String>,
     pub description: Option<String>,
     pub maker: Option<String>,
     pub part_number: Option<String>,
     pub article_number: Option<String>,
+    pub supplier: Option<String>,
+    /// Pieces per pack: `qty` counts packs.
+    pub pack: Option<ecad_model::objects::loose_part::Pack>,
     /// A device's main part: its set rating fields as shown, by field word.
     pub ratings: Vec<(&'static str, String)>,
     /// Per device, or per sub-item when `for` names some.
@@ -233,10 +242,10 @@ impl Entry {
     pub fn total(&self) -> Option<Qty> {
         if self.per_sub() { self.qty.checked_mul(self.subs.len()) } else { Some(self.qty) }
     }
-    /// The tags it shows: `-K03`, or `-F01:1, -F01:2` for a `for` line; none for an item.
+    /// The tags it shows: `-K03`, or `-F01:1, -F01:2` for a `for` line; for an item, the devices it spans.
     pub fn tags(&self) -> Vec<String> {
         if self.is_item() {
-            return Vec::new();
+            return self.spans.clone();
         }
         if !self.per_sub() {
             return vec![self.tag.clone()];
@@ -282,8 +291,14 @@ impl EndCell {
 pub struct WireRow {
     pub conductor: WireId,
     pub wire_number: Option<String>,
+    /// Whether it is given a wire number: false for a cable core while the project does not number cores
+    /// (`wiring.number_cores`), which is named by its cable and core instead.
+    pub takes_number: bool,
+    /// Its two ends in the list's order (the end that sorts first is `from`).
     pub from: EndCell,
     pub to: EndCell,
+    /// Whether `from` is the wire's end B (the ends were put in list order).
+    pub ends_swapped: bool,
     pub cross_section: Option<String>,
     /// The colour as stored (IEC code or free text); the table writes it in the colour style.
     pub colour: Option<String>,
@@ -297,6 +312,8 @@ pub struct WireRow {
     /// allowance in metres per wire), when the category has a part number.
     pub part: Option<(String, Option<String>, Option<String>, f64)>,
     pub cable: String,
+    /// The busbar it is a run of: no wire number, size, colour or cut length is asked of it.
+    pub busbar: Option<DeviceId>,
     /// Where its first route's midpoint is; the table writes it in the reference style.
     pub page: Option<ecad_model::connectivity::derive::Place>,
     /// Where to go: the midpoint of its first route.
@@ -315,6 +332,10 @@ pub struct CableRow {
     /// Why From/To is `?`, if it is.
     pub location_reason: Option<String>,
     pub maker: Option<String>,
+    /// Its own description, else its part line's (its own or its cable type's).
+    pub description: Option<String>,
+    /// Its part number (the cable's own `part_number`).
+    pub part_number: Option<String>,
     pub length: Option<String>,
     pub designation: Option<String>,
     pub go: Option<(PageId, Pt)>,
@@ -327,8 +348,8 @@ pub struct CableRow {
     pub member_cores: Vec<Option<String>>,
     /// The last member of each core chain (its To), aligned with `members`.
     pub tails: Vec<WireId>,
-    /// Which end of its core wires is its cabinet end: From and To follow it.
-    pub cabinet_end: ecad_model::CableEnd,
+    /// Per member, whether its wire runs From-last (its end B is the cable's From end).
+    pub reversed: Vec<bool>,
     /// The devices and strips at its cores' ends in its From and To locations.
     pub from_devices: Vec<String>,
     pub to_devices: Vec<String>,
@@ -398,6 +419,10 @@ pub struct BomRow {
     /// The article number: the one all its entries share, or which entries differ; `None` when
     /// no entry has one.
     pub article: Option<Agreed>,
+    /// The supplier: the one all its entries share, or which entries differ; `None` when no entry has one.
+    pub supplier: Option<Agreed>,
+    /// Pieces per pack, when its entries come in packs (the first entry's).
+    pub pack: Option<ecad_model::objects::loose_part::Pack>,
     /// Per rating field word any of its entries has: the value all of them share, or which differ.
     pub ratings: Vec<(&'static str, Agreed)>,
     /// The entries counted, `(component, line)`; empty for strip terminal and
@@ -414,6 +439,16 @@ pub struct BomRow {
 }
 
 impl BomRow {
+    /// What its quantity counts: `m`, a pack (`pack of 10`), else pieces (`pcs` in the CSV, `each` on the page).
+    pub fn unit_text(&self, csv: bool) -> String {
+        match (self.metres, self.pack) {
+            (true, _) => "m".into(),
+            (false, Some(p)) => format!("pack of {p}"),
+            (false, None) if csv => "pcs".into(),
+            (false, None) => "each".into(),
+        }
+    }
+
     /// The Qty cell as the window and the BOM page show it: `4`, `5.6 m`.
     pub fn qty_text(&self) -> String {
         if self.no_qty() {
@@ -463,6 +498,10 @@ impl BomView {
 pub struct Table {
     pub headers: Vec<&'static str>,
     pub rows: Vec<Vec<Cell>>,
+    /// Per column, the name the project shows its field by when a level renamed it (Settings ▸ Checks);
+    /// shorter than `headers`, or `None`, where the column keeps its own header. Shown in place of the
+    /// header by the app and the CSV ([`Table::heading`]); `headers` stays the column's identity.
+    pub names: Vec<Option<String>>,
 }
 
 /// One cell: its text and, when flagged (`?`), why.
@@ -494,6 +533,29 @@ impl Cell {
 }
 
 impl Table {
+    /// The heading column `i` is shown under: the project's name for its field, else its own header
+    /// (an English key, translated where shown).
+    pub fn heading(&self, i: usize) -> &str {
+        match self.names.get(i) {
+            Some(Some(n)) => n,
+            _ => self.headers.get(i).copied().unwrap_or_default(),
+        }
+    }
+
+    /// Whether column `i` shows a name the project gave (shown as typed, never translated).
+    pub fn named(&self, i: usize) -> bool {
+        matches!(self.names.get(i), Some(Some(_)))
+    }
+
+    /// The table with each of `columns`' fields that `names` renames shown by that name.
+    pub(crate) fn with_names<C: ReportColumn>(mut self, columns: &[C], names: &BTreeMap<FieldId, String>) -> Table {
+        self.names = columns.iter().map(|c| c.field().and_then(|f| names.get(&f).cloned())).collect();
+        if self.names.iter().all(Option::is_none) {
+            self.names.clear();
+        }
+        self
+    }
+
     /// How many flagged cells.
     pub fn flagged(&self) -> usize {
         self.rows.iter().flatten().filter(|c| c.flag.is_some()).count()
@@ -505,6 +567,7 @@ impl Table {
         Table {
             headers: columns.iter().map(|c| c.header()).collect(),
             rows: rows.into_iter().map(|r| columns.iter().map(|c| cell(*c, &r)).collect()).collect(),
+            names: Vec::new(),
         }
     }
 }
@@ -513,8 +576,12 @@ impl Table {
 /// `CableColumn`, the BOM's `BomColumn`). One list of them makes a table's headers and cells
 /// ([`Table::of_columns`]) and its rows' keys for an agent ([`rows`]).
 pub trait ReportColumn: Copy {
-    /// The header: the table, the CSV and the app show it.
+    /// The header: the table, the CSV and the app show it (unless the project renamed its field).
     fn header(self) -> &'static str;
+    /// The field the column shows, whose display name (Settings ▸ Checks) it is headed by when one is given.
+    fn field(self) -> Option<FieldId> {
+        None
+    }
     /// The key of its cell in an agent's JSON row.
     fn key(self) -> Cow<'static, str>;
     /// Whether the JSON row gives its cell as a number when the cell reads as one (a count, or metres).
@@ -524,7 +591,7 @@ pub trait ReportColumn: Copy {
 }
 
 /// What a transaction could change in the models (see the module's update map).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Scope {
     devices: BTreeSet<DeviceId>,
     /// Loose parts made, changed or removed (their BOM entries).
@@ -546,8 +613,10 @@ pub struct Scope {
     sheet: bool,
     /// Colour or reference style changed (no row work).
     styles: bool,
-    /// Project `strip_*` keys that changed (the strips inheriting them).
+    /// Project `terminal_block.*` registry keys that changed (the strips inheriting them).
     strip_keys: BTreeSet<String>,
+    /// The project's strip defaults before and after, when they changed (the strips reading what changed).
+    pub(crate) strip_defaults: Option<(ecad_model::objects::devices::StripDefaults, ecad_model::objects::devices::StripDefaults)>,
     /// Project `connector.*` keys that changed (the connectors inheriting them).
     connector_keys: BTreeSet<String>,
     /// A `bom.*` report setting changed (no row work: the view is re-read).
@@ -555,6 +624,16 @@ pub struct Scope {
     /// The project's or standard's wire category choice, or a category it resolves
     /// to, changed: every wire row.
     all_wires: bool,
+    /// Devices whose tag changed: their sub-parts and the cards named by their slot print it.
+    retagged: BTreeSet<DeviceId>,
+    /// How sub-parts or slot-named cards print changed: every such row.
+    all_named: bool,
+    /// A required-field rule or the standard changed: the required-blank rows read the rules again.
+    rules: bool,
+    /// The project's location or function list changed (the required-blank counts of its entries).
+    lists: bool,
+    /// A symbol definition was embedded, removed or changed (the out-of-date built-ins count).
+    definitions: bool,
 }
 
 impl Scope {
@@ -574,9 +653,15 @@ impl Scope {
             && !self.sheet
             && !self.styles
             && self.strip_keys.is_empty()
+            && self.strip_defaults.is_none()
             && self.connector_keys.is_empty()
             && !self.bom_view
             && !self.all_wires
+            && self.retagged.is_empty()
+            && !self.all_named
+            && !self.rules
+            && !self.lists
+            && !self.definitions
     }
 
     /// A drawing aid made, removed or changed: a box's pages.
@@ -626,7 +711,26 @@ impl Scope {
     /// Note what one effect names, looked up in `doc` (the state before or after it).
     pub fn note(&mut self, doc: &Document, effect: &Effect<'_>) {
         match effect {
-            Effect::Device { id, .. } | Effect::DeviceDefinition { id, .. } => {
+            Effect::Device { id, before, after } => {
+                self.devices.insert(*id);
+                if let (Some(b), Some(a)) = (before, after)
+                    && b.tag != a.tag
+                {
+                    self.retagged.insert(*id);
+                }
+                // A sub-part with no location set by hand is where its device is: it moves with it.
+                if before.map(|d| d.location) != after.map(|d| d.location) {
+                    self.devices.extend(doc.sub_parts_of(*id));
+                }
+                // A strip's own level labels name the wire rows ending on its terminals.
+                let labels = |d: Option<&ecad_model::Device>| d.and_then(|d| d.device_type.as_strip()).map(|s| s.level_labels.clone());
+                if labels(*before) != labels(*after) {
+                    for (t, _) in doc.connection_points_of(*id) {
+                        self.wires.extend(doc.ends_at(t).into_iter().map(|(w, _)| w));
+                    }
+                }
+            }
+            Effect::DeviceDefinition { id, .. } => {
                 self.devices.insert(*id);
             }
             Effect::Prop { object: ObjectRef::Device(c), .. } => {
@@ -665,6 +769,9 @@ impl Scope {
             Effect::Underlay { .. } => {}
             Effect::Project { before, after } => {
                 use crate::locations::designations::{Aspect, changed_codes, default_key};
+                if before.locations != after.locations || before.functions != after.functions {
+                    self.lists = true;
+                }
                 // An item without its own location shows the project's.
                 if default_key(before, Aspect::Location) != default_key(after, Aspect::Location) {
                     self.project_location = true;
@@ -682,8 +789,9 @@ impl Scope {
             Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } => {
                 let area = key.area;
                 let key = key.raw;
-                // The project's or standard's wire category reaches every wire row.
-                if key == ecad_model::connectivity::wiring::WIRE_CATEGORY {
+                // The project's or standard's wire category reaches every wire row, and so does whether cable cores
+                // take wire numbers.
+                if key == ecad_model::connectivity::wiring::WIRE_CATEGORY || key == ecad_model::connectivity::wiring::NUMBER_CORES_KEY {
                     self.all_wires = true;
                 }
                 // The registry's `terminal_block.*` defaults reach strips the same way.
@@ -698,6 +806,11 @@ impl Scope {
                 if area == ecad_model::naming::keys::Area::Bom {
                     self.bom_view = true;
                 }
+                // How sub-parts and slot-named cards print.
+                if [crate::defaults::print::SUB_SEPARATOR.key, crate::defaults::plc::CARD_TAG.key, crate::defaults::plc::SLOT_NAME.key].contains(&key)
+                {
+                    self.all_named = true;
+                }
             }
             // A wire category reaches the rows of the conductors
             // resolving to it: its explicit users, the wires of the potentials it names (before
@@ -709,8 +822,8 @@ impl Scope {
                     }
                 }
                 for r in before.iter().chain(after.iter()) {
-                    if let Some(pot) = r.body.wire().and_then(|w| w.potential.as_ref()) {
-                        self.potentials.insert(pot.as_str().to_lowercase());
+                    if let Some(pot) = r.body.wire().and_then(|w| w.potential) {
+                        self.potentials.insert(doc.settings().wiring.potential_name(pot).to_lowercase());
                     }
                 }
                 if let Some(r) = ecad_model::registry::styles::field_of(doc, &crate::styles::wire::CATALOGUE, id, "potential", None) {
@@ -726,7 +839,8 @@ impl Scope {
                 self.cables.extend(crate::styles::cable::users(doc, id));
             }
             // Other style records and the standard header change no report row.
-            Effect::Style { .. } | Effect::Standard { .. } => {}
+            Effect::Standard { .. } | Effect::FieldRule { .. } => self.rules = true,
+            Effect::Style { .. } => {}
             Effect::ConnectionPoint { id, before, after } => {
                 self.devices.extend(before.iter().chain(after.iter()).filter_map(|t| t.device()));
                 // A relabelled terminal (Remove + Add of one ID) renames its wires' ends.
@@ -769,6 +883,13 @@ impl Scope {
                     }
                 }
                 self.sheet |= before.sheet != after.sheet;
+                self.rules |= before.fields != after.fields;
+                if before.strips != after.strips {
+                    match &mut self.strip_defaults {
+                        Some((_, a)) => *a = after.strips.clone(),
+                        None => self.strip_defaults = Some((before.strips.clone(), after.strips.clone())),
+                    }
+                }
                 self.styles |= before.reference_style != after.reference_style || before.wiring.colour_style() != after.wiring.colour_style();
             }
             // A page changed in place; its number and title are where rows say
@@ -795,24 +916,20 @@ impl Scope {
                     }));
                 }
             }
-            Effect::Definition { .. } | Effect::Layer { .. } | Effect::Version { .. } | Effect::Folder { .. } => {}
+            Effect::Definition { .. } => self.definitions = true,
+            Effect::Layer { .. } | Effect::Version { .. } | Effect::Folder { .. } => {}
         }
     }
 
     /// Note what one effect names that only the state after reads (`doc`; call it there, after
-    /// [`Scope::note`]). A level's label, or a separator or level
-    /// names a strip reads, set on a strip changes the wire rows ending on its terminals (only the
-    /// position named by a `block_label.<p>.<n>` key). A connector naming key set on a
-    /// mating connector changes its pins' wire rows.
+    /// [`Scope::note`]). A separator or level names a strip reads, set on a strip, changes the wire rows ending on its
+    /// terminals. A connector naming key set on a mating connector changes its pins' wire rows.
     pub fn note_after(&mut self, doc: &Document, effect: &Effect<'_>) {
         let Effect::Prop { object: ObjectRef::Device(c), key, .. } = effect else { return };
         let key = key.raw;
-        let position = key.strip_prefix(crate::terminal_strips::terminal_blocks::LABEL_PREFIX).and_then(|r| r.rsplit_once('.')).map(|(p, _)| p);
-        if (position.is_some() || crate::defaults::terminal_blocks::is_label_key(key)) && crate::terminal_strips::strip_of(doc, *c).is_some() {
-            for (t, x) in doc.connection_points_of(*c) {
-                if position.is_none_or(|p| x.label.as_deref() == Some(p)) {
-                    self.wires.extend(doc.ends_at(t).into_iter().map(|(w, _)| w));
-                }
+        if crate::defaults::terminal_blocks::is_label_key(key) && crate::terminal_strips::strip_of(doc, *c).is_some() {
+            for (t, _) in doc.connection_points_of(*c) {
+                self.wires.extend(doc.ends_at(t).into_iter().map(|(w, _)| w));
             }
         }
         if crate::defaults::connectors::is_naming_key(key) && crate::connectors::connector_of(doc, *c).is_some_and(|x| x.mating) {
@@ -833,6 +950,23 @@ impl Scope {
             }
         }
         self.wires.extend(mates);
+        // A sub-part or a slot-named card prints its parent's or rack's tag: one pass for all of them.
+        if self.all_named || !self.retagged.is_empty() {
+            for (c, x) in doc.devices() {
+                let parent = match (&x.part_of, &x.device_type) {
+                    (Some(p), _) => Some(p.device),
+                    (None, ecad_model::DeviceType::PlcModule(m)) => m.rack,
+                    _ => None,
+                };
+                if parent.is_some_and(|p| self.all_named || self.retagged.contains(&p)) {
+                    self.devices.insert(*c);
+                }
+            }
+        }
+        // A busbar's length and tags are the devices it spans: any device moving, renamed or deleted reaches its row.
+        if !self.devices.is_empty() {
+            self.panel_items.extend(crate::panel::busbars(doc));
+        }
         // The users of a renamed entry, the one wide case.
         if !self.renamed.is_empty() {
             for (c, x) in doc.devices() {
@@ -1019,7 +1153,7 @@ pub fn csv(t: &Table, excel_safe: bool) -> String {
         if s.contains([',', '"', '\n', '\r']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s }
     };
     let mut out = String::from("\u{feff}");
-    out.push_str(&t.headers.iter().map(|h| cell(h)).collect::<Vec<_>>().join(","));
+    out.push_str(&(0..t.headers.len()).map(|i| cell(t.heading(i))).collect::<Vec<_>>().join(","));
     out.push_str("\r\n");
     for r in &t.rows {
         out.push_str(&r.iter().map(|c| cell(&c.text)).collect::<Vec<_>>().join(","));
@@ -1110,7 +1244,6 @@ pub fn accessory_fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, 
     match fix {
         Fix::AccessoryOrphan(..)
         | Fix::JumperBarAcrossPartition(..)
-        | Fix::JumperBarOnNonStrip(_)
         | Fix::JumperBarOrphan(..)
         | Fix::MoveToNextFree(_)
         | Fix::MoveToNewPosition(_)

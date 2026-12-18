@@ -77,8 +77,6 @@ pub struct PageTab {
     pub error: Option<String>,
     /// The table editor while it is open.
     pub editor: Option<crate::shell::table_editor::TableEditor>,
-    /// The sections folded.
-    pub folded: std::collections::BTreeSet<String>,
 }
 
 /// Read the tab's copy for `page`, when it is generated.
@@ -175,11 +173,6 @@ pub fn current(t: &mut App) -> Option<PageView> {
     Some(v)
 }
 
-/// The header's words: `Cover sheet · generated · page 01`.
-pub(crate) fn head_words(v: &PageView) -> (String, String) {
-    (v.title.clone(), tr!("inspector.page.type_name_generated_page_number", type_name = v.type_name.to_string(), number = v.number.to_string()))
-}
-
 /// What the tab asked for.
 enum Do {
     Block(Block, bool),
@@ -195,7 +188,7 @@ enum Do {
 pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PageView, writable: bool, full: egui::Rangef) {
     let mut todo = Vec::new();
     let s = ecad_widgets::SHELL;
-    let mut folded = std::mem::take(&mut t.settings.page_tab.folded);
+    let mut folded = std::mem::take(&mut t.settings.inspector.folded);
     if v.kind == GenKind::Cover {
         let on = v.blocks.iter().filter(|(_, o)| *o).count();
         let summary = tr!("inspector.page.on_of_count_blocks", on = on.to_string(), count = v.blocks.len().to_string());
@@ -261,12 +254,12 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PageView, writable: bool, full: 
         );
     }
     widgets::section(ui, &mut folded, full, "page.sheet", tr!("inspector.page.sheet"), tr!("inspector.page.from_page_type"), false, |ui| {
-        // The type with a small Edit… like the block rows: Settings ▸ Pages and sheets at it.
+        // The type with a small Edit… like the block rows: Settings ▸ Page types at it.
         widgets::row(ui, tr!("cables.editor.type"), |ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let b = ui
                     .add(ecad_widgets::prim::Button::new(tr!("inspector.page.edit")).small())
-                    .on_hover_text(tr!("commands.actions.settings_pages_and_sheets"));
+                    .on_hover_text(tr!("commands.actions.settings_page_types"));
                 ecad_widgets::prim::author_id(&b, GOTO_TYPE);
                 if b.clicked() {
                     todo.push(Do::Settings(v.type_id.clone()));
@@ -279,7 +272,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PageView, writable: bool, full: 
         });
         widgets::read(ui, tr!("inspector.page.title_block"), &v.title_block, "ecad.page.sheet.titleblock");
     });
-    t.settings.page_tab.folded = folded;
+    t.settings.inspector.folded = folded;
     // The shared table editor.
     if let Some(mut ed) = t.settings.page_tab.editor.take() {
         let what = ed.what;
@@ -437,7 +430,7 @@ fn act(t: &mut App, v: &PageView, d: Do) {
                 .map_err(|e| e.to_string())
         }
         Do::Settings(id) => {
-            t.open_settings(crate::settings::Section::Pages);
+            t.open_settings(crate::settings::Section::PageTypes);
             t.settings.pages.selected = Some(id);
             Ok(())
         }

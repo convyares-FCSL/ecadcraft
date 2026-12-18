@@ -21,7 +21,7 @@ use std::sync::OnceLock;
 
 use ecad_model::geometry::units::{Amps, Celsius, Metres, Mm};
 use ecad_model::objects::styles::wire::{ConductorRating, Insulation, LineColour, WireType};
-use ecad_model::objects::styles::wire::{LineType, RouteLabels};
+use ecad_model::objects::styles::wire::{LineType, RouteLabelForm, RouteLabels};
 use ecad_model::objects::wire::{Colours, WireSize};
 use ecad_model::{Document, StyleRef, WireId, Word};
 use serde::Deserialize;
@@ -55,7 +55,7 @@ const TEXT24: Kind = Kind::Parsed { max_chars: 24, parse: any_text };
 const TEXT64: Kind = Kind::Parsed { max_chars: 64, parse: any_text };
 
 /// The fields of a wire type, for the editor and the `style` command.
-pub static FIELDS: [Field; 17] = [
+pub static FIELDS: [Field; 18] = [
     Field { key: "potential", label: "Potential", kind: TEXT24, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field {
         key: "size",
@@ -103,6 +103,13 @@ pub static FIELDS: [Field; 17] = [
         key: "label_rule",
         label: "Label rule",
         kind: Kind::Choice(<RouteLabels as Word>::WORDS),
+        slot: Slot::new(&crate::defaults::data::DATA),
+        over: None,
+    },
+    Field {
+        key: "label_form",
+        label: "Label form",
+        kind: Kind::Choice(<RouteLabelForm as Word>::WORDS),
         slot: Slot::new(&crate::defaults::data::DATA),
         over: None,
     },
@@ -167,8 +174,12 @@ pub static CATALOGUE: Catalogue = Catalogue {
 };
 
 /// The value field `key` of a wire style record holds.
-fn body<'a>(_: &'a ecad_model::Document, b: &'a ecad_model::objects::styles::StyleBody, key: &str) -> Option<Value<'a>> {
+fn body<'a>(doc: &'a ecad_model::Document, b: &'a ecad_model::objects::styles::StyleBody, key: &str) -> Option<Value<'a>> {
     match b {
+        // Its potential by the row's name in this project.
+        ecad_model::objects::styles::StyleBody::Wire(t) if key == "potential" => {
+            t.potential.and_then(|id| doc.settings().wiring.by_id(id)).map(|p| Value::Text(p.name.as_str()))
+        }
         ecad_model::objects::styles::StyleBody::Wire(t) => get(t, key),
         _ => None,
     }
@@ -229,12 +240,35 @@ fn reach(doc: &Document, op: &ecad_model::Op, id: &StyleRef) -> ecad_model::regi
     if default || names_potential(before) || names_potential(after) { Reach::Every } else { Reach::Also(std::collections::BTreeSet::new()) }
 }
 
+/// The default potentials table, read once: a built-in wire type names its potential by its row.
+fn default_rows() -> &'static [ecad_model::connectivity::wiring::PotentialDef] {
+    static ROWS: OnceLock<Vec<ecad_model::connectivity::wiring::PotentialDef>> = OnceLock::new();
+    ROWS.get_or_init(ecad_model::connectivity::wiring::default_potentials)
+}
+
 #[cfg(test)]
 const DATA_FILE: &str = "wire_types.toml";
 
 /// The data's first problem (`wire_types.toml`'s field, value or syntax).
 pub(crate) fn read_data(text: &str) -> Result<Data, toml::de::Error> {
-    toml::from_str(text)
+    // The file names each type's potential (`24V`); a wire type stores the id the default table gives that name.
+    let mut v: toml::Value = toml::from_str(text)?;
+    let ids = |t: &mut toml::Value| {
+        if let Some(p) = t.get_mut("potential")
+            && let Some(name) = p.as_str()
+        {
+            *p = toml::Value::String(ecad_model::connectivity::wiring::default_potential_id(name).hex());
+        }
+    };
+    if let Some(d) = v.get_mut("defaults") {
+        ids(d);
+    }
+    if let Some(toml::Value::Table(types)) = v.get_mut("types") {
+        for (_, t) in types.iter_mut() {
+            ids(t);
+        }
+    }
+    v.try_into()
 }
 
 fn data() -> &'static Data {
@@ -259,7 +293,8 @@ pub fn get<'a>(w: &'a WireType, key: &str) -> Option<Value<'a>> {
     let r = &w.rating;
     let text = |t: Option<&'a str>| t.map(Value::Text);
     match key {
-        "potential" => text(w.potential.as_ref().map(|t| t.as_str())),
+        // A built-in's potential by the default table's name (a project's record reads through [`body`]).
+        "potential" => text(w.potential.and_then(|id| default_rows().iter().find(|p| p.id == id)).map(|p| p.name.as_str())),
         "size" => w.size.map(Value::Size),
         "colours" => w.colours.as_ref().map(Value::Colours),
         "insulation" => w.insulation.map(|v| Value::Choice(v.word())),
@@ -267,6 +302,7 @@ pub fn get<'a>(w: &'a WireType, key: &str) -> Option<Value<'a>> {
         "line_type" => w.line_type.map(|v| Value::Choice(v.word())),
         "line_weight" => w.line_weight.map(|v| Value::Length(v.0)),
         "label_rule" => w.label_rule.map(|v| Value::Choice(v.word())),
+        "label_form" => w.label_form.map(|v| Value::Choice(v.word())),
         "part_number" => text(w.part_number.as_ref().map(|t| t.as_str())),
         "maker" => text(w.maker.as_ref().map(|t| t.as_str())),
         "description" => text(w.description.as_ref().map(|t| t.as_str())),
@@ -317,6 +353,7 @@ pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdEr
             "line_type" => w.line_type = None,
             "line_weight" => w.line_weight = None,
             "label_rule" => w.label_rule = None,
+            "label_form" => w.label_form = None,
             "part_number" => w.part_number = None,
             "maker" => w.maker = None,
             "description" => w.description = None,
@@ -331,7 +368,12 @@ pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdEr
         return Ok(());
     };
     match key {
-        "potential" => w.potential = Some(text(t)?),
+        // An id: the style command turns a typed name into its row's id first.
+        "potential" => {
+            w.potential = Some(
+                ecad_model::naming::id::hex_id(t.trim()).map(ecad_model::PotentialId).ok_or_else(|| refused(format!("{t:?} is not a potential")))?,
+            )
+        }
         "size" => w.size = Some(WireSize::parse(t).ok_or_else(|| refused(format!("{t:?} is not a wire size")))?),
         "colours" => w.colours = Some(Colours::parse(t).ok_or_else(|| refused(format!("{t:?} is not a list of wire colours")))?),
         "insulation" => w.insulation = Some(word(key, t)?),
@@ -339,6 +381,7 @@ pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdEr
         "line_type" => w.line_type = Some(word(key, t)?),
         "line_weight" => w.line_weight = Some(Mm(number(key, t)?)),
         "label_rule" => w.label_rule = Some(word(key, t)?),
+        "label_form" => w.label_form = Some(word(key, t)?),
         "part_number" => w.part_number = Some(text(t)?),
         "maker" => w.maker = Some(text(t)?),
         "description" => w.description = Some(text(t)?),
@@ -386,6 +429,8 @@ pub struct WireDraw {
     pub line_weight: f64,
     /// `net`, `each` or `none` (the project's rule resolved).
     pub label_rule: String,
+    /// How its label is drawn: its type's form, else the project's.
+    pub label_form: ecad_model::connectivity::wiring::LabelForm,
 }
 
 impl WireDraw {
@@ -420,8 +465,8 @@ pub fn filled(r: &Resolved<'_>) -> Option<String> {
 /// The categories of a project read once, for many conductors (a page, a report).
 #[derive(Debug, Clone, Default)]
 pub struct WireDraws {
-    /// Potential (lower case) → the category that is its default, the first by ID.
-    by_potential: BTreeMap<String, StyleRef>,
+    /// Potential (a row of the table) → the category that is its default, the first by ID.
+    by_potential: BTreeMap<ecad_model::PotentialId, StyleRef>,
     /// Potentials named by two or more categories, with all of them (Checks).
     pub twice: BTreeMap<String, Vec<StyleRef>>,
 }
@@ -441,8 +486,8 @@ impl WireDraws {
         let mut twice = BTreeMap::new();
         for (p, mut ids) in all {
             ids.sort();
-            if let Some(first) = ids.first() {
-                by_potential.insert(p.clone(), first.clone());
+            if let (Some(first), Some(row)) = (ids.first(), doc.settings().wiring.potential(&p)) {
+                by_potential.insert(row.id, first.clone());
             }
             if ids.len() > 1 {
                 twice.insert(p, ids);
@@ -456,9 +501,9 @@ impl WireDraws {
         self.by_potential.values()
     }
 
-    /// The category that is the default for potential `name`, if any.
-    pub fn for_potential(&self, name: &str) -> Option<&StyleRef> {
-        self.by_potential.get(&name.trim().to_lowercase())
+    /// The category that is the default for potential `id`, if any.
+    pub fn for_potential(&self, id: ecad_model::PotentialId) -> Option<&StyleRef> {
+        self.by_potential.get(&id)
     }
 
     /// The category of conductor `c` and where it came from.
@@ -471,8 +516,8 @@ impl WireDraws {
         let conn = doc.connectivity();
         if let Some(net) = conn.net_of_conductor(c).and_then(|id| conn.net(id)) {
             let pot = ecad_model::connectivity::wiring::net_potential(doc, net);
-            if let Some(p) = pot.name
-                && let Some(id) = self.for_potential(&p)
+            if let (Some(p), Some(pid)) = (pot.name, pot.id)
+                && let Some(id) = self.for_potential(pid)
             {
                 return (Some(id.clone()), CategoryFrom::Potential(p));
             }
@@ -514,7 +559,10 @@ impl WireDraws {
             "project" | "" => crate::wires::label_rule::label_rule_word(doc).to_string(),
             other => other.to_string(),
         };
-        WireDraw { category, from, colour, cross_section, line_colour, line_type, line_weight, label_rule }
+        // The type's form, else (`project`) the project's.
+        // The type's form; `project` (or none) takes the project's.
+        let label_form = f("label_form").and_then(|r| ecad_model::Word::parse(r.word())).unwrap_or_else(|| crate::defaults::wires::label_form(doc));
+        WireDraw { category, from, colour, cross_section, line_colour, line_type, line_weight, label_rule, label_form }
     }
 }
 
@@ -527,8 +575,8 @@ pub fn wire_draw(doc: &Document, c: WireId) -> WireDraw {
 /// The CADCraft linetype of a `line_type` word.
 pub fn linetype(word: &str) -> &'static str {
     match word {
-        "dashed" => crate::locations::LINETYPE,
-        "dashdot" => "DASHDOT",
+        "dashed" => ecad_model::palette::line::DASHED,
+        "dashdot" => ecad_model::palette::line::DASHDOT,
         _ => "CONTINUOUS",
     }
 }
@@ -550,7 +598,7 @@ mod tests {
         }
         for (id, potential) in [("ac230_l", None), ("ac230_n", None), ("pe", Some("PE"))] {
             let t = &data.types[id];
-            assert_eq!(t.potential.as_ref().map(|p| p.as_str()), potential, "{id}");
+            assert_eq!(t.potential, potential.map(ecad_model::connectivity::wiring::default_potential_id), "{id}");
             assert!(t.size.is_some() && t.colours.is_some(), "{id}");
         }
         assert!(data.defaults.line_weight.is_some() && data.defaults.rating.max_temperature.is_some());
@@ -569,6 +617,7 @@ mod tests {
             ("line_type", "dashed"),
             ("line_weight", "0.35"),
             ("label_rule", "each"),
+            ("label_form", "inline"),
             ("part_number", "H07V-K 2.5"),
             ("maker", "Maker"),
             ("description", "Flexible wire"),
@@ -583,7 +632,9 @@ mod tests {
         let mut w = WireType::default();
         for (key, text) in samples {
             assert!(FIELDS.iter().any(|f| f.key == key), "{key}");
-            set(&mut w, key, Some(text)).unwrap();
+            // A potential is set by its row's id (the style command turns a name into it) and reads as the row's name.
+            let given = if key == "potential" { ecad_model::connectivity::wiring::default_potential_id(text).hex() } else { text.to_string() };
+            set(&mut w, key, Some(&given)).unwrap();
             let shown = get(&w, key).map(|value| Resolved { value, from: Source::Project }.text());
             assert_eq!(shown.as_deref(), Some(text), "{key}");
         }

@@ -7,7 +7,6 @@
 //! off; hostile lines are refused; the binary handles Windows paths, CRLF and a clean exit.
 
 use std::io::{BufRead, BufReader, Write};
-use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use cadcraft_engine::Session;
@@ -97,24 +96,16 @@ impl Direct {
     }
 }
 
-struct TempDir(PathBuf);
+/// A folder of its own for one test, removed when it is dropped.
+struct TempDir(tempfile::TempDir);
 
 impl TempDir {
     /// A folder whose name has spaces and non-ASCII characters, as Windows users' folders do.
     fn new(tag: &str) -> Self {
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let p = std::env::temp_dir().join(format!("ecad mcp tester {tag} Ünïcode {}-{nanos}", std::process::id()));
-        std::fs::create_dir_all(&p).unwrap();
-        TempDir(p)
+        TempDir(tempfile::Builder::new().prefix(&format!("ecad mcp tester {tag} Ünïcode ")).tempdir().unwrap())
     }
     fn file(&self, name: &str) -> String {
-        self.0.join(name).to_string_lossy().into_owned()
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        self.0.path().join(name).to_string_lossy().into_owned()
     }
 }
 
@@ -435,6 +426,30 @@ fn raw_cadcraft_edits_through_mcp_match_the_json_forms() {
     }
 }
 
+/// A revision cloud drawn by an agent through MCP is the person's: the same transaction, recorded as one bulged polyline
+/// by the agent, and undone in one step.
+#[test]
+fn an_agents_revision_cloud_is_the_persons() {
+    let mut d = Direct::new();
+    let mut c = writer();
+    let p = json!({"p1": [10, 10], "p2": [70, 40], "arcLength": 6});
+    d.s.execute("revcloud", &p).unwrap();
+    c.exec("revcloud", p);
+    let (dl, ml) = (d.log(), c.log());
+    let (a, b) = (dl.last().unwrap(), ml.last().unwrap());
+    assert_eq!((&a.label, &a.ops), (&b.label, &b.ops), "the same transaction");
+    assert_eq!(b.author, Author::Agent(AGENT.into()));
+    let clouds = |doc: &Document| {
+        doc.items()
+            .values()
+            .filter(|i| matches!(&i.kind, ecad_model::ItemKind::Primitive(ecad_model::Primitive::Polyline { closed: true, bulges, .. }) if !bulges.is_straight()))
+            .count()
+    };
+    assert_eq!(clouds(&c.doc()), 1, "one cloud on the page");
+    c.exec("u", json!({}));
+    assert_eq!(clouds(&c.doc()), 0, "undone in one step");
+}
+
 /// Every command ECAD refuses on its pages is refused for a person, and refused by the agent gate
 /// before it runs through MCP (none is offered to agents); nothing is recorded.
 #[test]
@@ -628,9 +643,11 @@ fn rpc(id: u64, method: &str, params: Value) -> String {
 /// Run the binary with `args`, feed `input` (raw bytes), close stdin; return the reply lines, the
 /// exit code and stderr.
 fn run_binary(args: &[&str], input: &[u8], settings: &TempDir) -> (Vec<Value>, Option<i32>, String) {
+    let root = settings.0.path().to_string_lossy().into_owned();
     let mut child = Command::new(env!("CARGO_BIN_EXE_ecad-mcp"))
+        .args(["--automation-read-root", &root, "--automation-write-root", &root])
         .args(args)
-        .env(ecad_engine::cables::views::SETTINGS_ENV, &settings.0)
+        .env(ecad_engine::cables::views::SETTINGS_ENV, settings.0.path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -753,9 +770,11 @@ fn stdio_a_backslash_path_and_a_second_server_on_a_held_file() {
     assert_eq!(std::fs::read(&path).unwrap(), bytes);
 
     // A first server holds the writer lock while a second one opens the file.
+    let root = dir.0.path().to_string_lossy().into_owned();
     let mut first = Command::new(env!("CARGO_BIN_EXE_ecad-mcp"))
+        .args(["--automation-read-root", &root, "--automation-write-root", &root])
         .args(["--write", &path])
-        .env(ecad_engine::cables::views::SETTINGS_ENV, &dir.0)
+        .env(ecad_engine::cables::views::SETTINGS_ENV, dir.0.path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

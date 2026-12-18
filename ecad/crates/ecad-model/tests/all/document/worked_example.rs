@@ -32,7 +32,11 @@ fn worked_example_replays_and_undoes() {
     let poly = |v: &[(f64, f64)]| Item {
         page: p1,
         style: style(layer),
-        kind: ItemKind::Primitive(Primitive::Polyline { vertices: v.iter().map(|p| Pt::new(p.0, p.1)).collect(), closed: false }),
+        kind: ItemKind::Primitive(Primitive::Polyline {
+            vertices: v.iter().map(|p| Pt::new(p.0, p.1)).collect(),
+            closed: false,
+            bulges: ecad_model::Bulges::STRAIGHT,
+        }),
     };
 
     // 1. Raw geometry.
@@ -44,6 +48,7 @@ fn worked_example_replays_and_undoes() {
     let (c1, r1) = (ids.fresh(), ids.fresh());
     let rep1 = Representation {
         texts: Default::default(),
+        description: None,
         subject: Subject::Device(c1),
         page: p1,
         form: Form::Drawn,
@@ -98,6 +103,7 @@ fn worked_example_replays_and_undoes() {
         id: r2,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Device(c2),
             page: p1,
             form: Form::Drawn,
@@ -123,6 +129,7 @@ fn worked_example_replays_and_undoes() {
                 id: r,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Route(rt),
                     page: p1,
                     form: Form::Drawn,

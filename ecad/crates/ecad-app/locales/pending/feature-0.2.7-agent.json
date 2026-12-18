@@ -1,0 +1,11 @@
+{
+  "en": {
+    "checks.kind.strip_one_position": "Terminal strip with one terminal"
+  },
+  "fr": {
+    "checks.kind.strip_one_position": "Bornier avec une seule borne"
+  },
+  "de": {
+    "checks.kind.strip_one_position": "Klemmleiste mit nur einer Klemme"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "en": {
+    "cmd.cablemark": "Cable Mark",
+    "commands.actions.cable_mark_twist_or_screen": "Cable mark (twist or screen)",
+    "symbols.name.twist": "Twisted pair",
+    "symbols.name.screen": "Cable screen"
+  },
+  "fr": {
+    "cmd.cablemark": "Repère de câble",
+    "commands.actions.cable_mark_twist_or_screen": "Repère de câble (paire torsadée ou blindage)",
+    "symbols.name.twist": "Paire torsadée",
+    "symbols.name.screen": "Blindage de câble"
+  },
+  "de": {
+    "cmd.cablemark": "Kabelmarkierung",
+    "commands.actions.cable_mark_twist_or_screen": "Kabelmarkierung (verdrillt oder Schirm)",
+    "symbols.name.twist": "Verdrilltes Paar",
+    "symbols.name.screen": "Kabelschirm"
+  }
+}

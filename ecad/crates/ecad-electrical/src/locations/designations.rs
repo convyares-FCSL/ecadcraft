@@ -21,6 +21,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::CmdError;
+use crate::checks::{Fill, Sentence};
 use ecad_model::document::book::{FUNCTION_KEY, LOCATION_KEY, Place};
 use ecad_model::{
     Aid, AidId, Device, Document, FunctionId, IdAllocator, Ledger, ListCode, ListDescription, ListEntry, LocationBox, LocationId, ObjectRef, Op,
@@ -292,10 +293,10 @@ pub(crate) fn with_box_key(b: &LocationBox, a: Aspect, key: Option<&str>) -> Loc
 }
 
 /// Every key device `d` stores, with the property it is under: its own location and function,
-/// and its location overrides (`location.<type>`, still in its bag).
+/// and its location overrides (`location.<part>`, [`Device::part_locations`]).
 pub(crate) fn device_keys(d: &Device) -> Vec<(String, String)> {
     let own = Aspect::ALL.into_iter().filter_map(|a| device_key(d, a).map(|k| (a.property().to_string(), k)));
-    let overrides = d.properties.iter().filter(|(k, _)| Aspect::of_property(k).is_some()).map(|(k, v)| (k.clone(), v.clone()));
+    let overrides = d.part_locations.iter().map(|(p, id)| (format!("{LOCATION_KEY}.{}", p.word()), id.hex()));
     own.chain(overrides).collect()
 }
 
@@ -553,30 +554,39 @@ impl Counts {
 
     /// `12 devices and 1 box`, for refusals and notes.
     pub fn words(&self) -> String {
+        self.sentence().english()
+    }
+
+    /// `12 devices and 1 box` as a sentence: what uses the entry, each kind with its count.
+    pub fn sentence(&self) -> Sentence {
         let mut parts = Vec::new();
-        let n = |k: usize, one: &str, many: &str| format!("{k} {}", if k == 1 { one } else { many });
-        if self.devices > 0 {
-            parts.push(n(self.devices, "device", "devices"));
+        match self.devices {
+            0 => {}
+            1 => parts.push(Sentence::new("1 device")),
+            n => parts.push(Sentence::new("{n} devices").with("n", n)),
         }
-        if self.overrides > 0 {
-            parts.push(n(self.overrides, "device part", "device parts"));
+        match self.overrides {
+            0 => {}
+            1 => parts.push(Sentence::new("1 device part")),
+            n => parts.push(Sentence::new("{n} device parts").with("n", n)),
         }
-        if self.boxes > 0 {
-            parts.push(n(self.boxes, "box", "boxes"));
+        match self.boxes {
+            0 => {}
+            1 => parts.push(Sentence::new("1 box")),
+            n => parts.push(Sentence::new("{n} boxes").with("n", n)),
         }
-        if self.pages > 0 {
-            parts.push(n(self.pages, "page", "pages"));
+        match self.pages {
+            0 => {}
+            1 => parts.push(Sentence::new("1 page")),
+            n => parts.push(Sentence::new("{n} pages").with("n", n)),
         }
         if self.project {
-            parts.push("the project".into());
+            parts.push(Sentence::new("the project"));
         }
-        match parts.len() {
-            0 => "nothing".into(),
-            1 => parts.remove(0),
-            _ => {
-                let last = parts.pop().unwrap_or_default();
-                format!("{} and {last}", parts.join(", "))
-            }
+        match parts.pop() {
+            None => Sentence::new("nothing"),
+            Some(last) if parts.is_empty() => last,
+            Some(last) => Sentence::new("{rest} and {last}").with("rest", Fill::Saids(parts)).with("last", last),
         }
     }
 }
@@ -847,4 +857,10 @@ impl Uses {
         c.overrides = overrides.iter().filter(|x| !devices.contains(x)).count();
         c
     }
+}
+
+/// The part a location override property names (`location.socket`, `location.contact`): `None` for any other
+/// property, the device's own `location` included.
+pub(crate) fn part_of_prop(prop: &str) -> Option<ecad_model::PartPlace> {
+    prop.strip_prefix(LOCATION_KEY).and_then(|r| r.strip_prefix('.')).and_then(ecad_model::PartPlace::parse)
 }

@@ -7,7 +7,7 @@ use crate::common::ById;
 use std::collections::BTreeSet;
 
 use crate::pages::project_panel::{active, click, doc, head, new_app, ok};
-use ecad_app::shell::state::{Companion, LeftTab, PageView, ShellState, Views, Workspace};
+use ecad_app::shell::state::{Companion, PageView, ShellState, Views, Workspace};
 use ecad_app::shell::{layout, layout::Slots, ribbon, title_bar, tool_strip};
 use eframe::egui::{Event, Key, Modifiers, Rect, pos2, vec2};
 use egui_kittest::Harness;
@@ -41,8 +41,10 @@ fn the_companion_keeps_360_px_a_half_or_closes() {
 
 #[test]
 fn the_shell_state_round_trips_and_a_corrupt_value_starts_with_defaults() {
-    let mut s = ShellState { workspace: Workspace::Publish, right_collapsed: false, cad_chrome: true, ..ShellState::default() };
-    s.left.tab = LeftTab::Devices;
+    let mut s = ShellState { workspace: Workspace::Release, cad_chrome: true, ..ShellState::default() };
+    s.card_open.open[ecad_app::shell::cards::Card::Devices.index()] = true;
+    s.card_open.pinned[ecad_app::shell::cards::Card::History.index()] = true;
+    s.card_open.auto_collapse = false;
     s.left.book_view = ecad_app::shell::state::BookView::List;
     let (back, line) = ShellState::from_stored(Some(&s.to_stored()));
     assert_eq!((back, line), (s, None));
@@ -134,7 +136,7 @@ fn workspaces_left_tabs_and_the_text_panel() {
     assert!(h.query_by_label(ecad_app::devices::panel::FILTER).is_some(), "Devices ▸ the Device list");
     ctrl_workspace(&mut h, Workspace::Library);
     assert!(h.query_by_id(ecad_app::library::browser::SEARCH).is_some(), "Library ▸ the browser");
-    ctrl_workspace(&mut h, Workspace::Publish);
+    ctrl_workspace(&mut h, Workspace::Release);
     assert!(h.state().dialogs.print_book.is_some());
     ctrl_workspace(&mut h, Workspace::Draw);
 
@@ -143,7 +145,7 @@ fn workspaces_left_tabs_and_the_text_panel() {
     click(&mut h, project_panel::DEVICES_TAB);
     assert!(h.query_by_label(ecad_app::devices::panel::FILTER).is_some(), "Devices");
     click(&mut h, ecad_app::history::panel::HISTORY_TAB);
-    assert_eq!(h.state().shell_state().left.tab, LeftTab::History);
+    assert!(h.state().card_is_open(ecad_app::shell::cards::Card::History));
     click(&mut h, project_panel::PAGES_TAB);
 
     // Ctrl+/ opens the Commands tab; a command typed there runs.
@@ -205,7 +207,8 @@ fn group_keys_start_tools_over_the_page_but_not_while_a_field_has_focus() {
     // The search field has the keyboard: the letters are typed, no tool starts.
     h.get_by_label(ribbon::SEARCH).click();
     h.run_steps(2);
-    for (letter, k) in tool_strip::GROUPS.iter().filter_map(|g| g.key) {
+    for (letter, k) in [('V', Key::V), ('D', Key::D), ('T', Key::T), ('W', Key::W), ('C', Key::C)] {
+        assert!(tool_strip::GROUPS.iter().any(|g| g.letter() == Some(letter)), "{letter} is a group key");
         h.event(Event::Text(letter.to_string()));
         h.key_press(k);
         h.run_steps(1);
@@ -240,7 +243,7 @@ fn nothing_from_the_old_panels_is_lost() {
     let mut h = shell_harness();
     // The Project panel header: file actions and popouts in the project menu.
     // (Settings is also the title bar's gear: the menu brings one more of it.)
-    let publish = ecad_app::shell::Workspace::Publish.label();
+    let publish = ecad_app::shell::Workspace::Release.label();
     let entries = [title_bar::NEW, title_bar::OPEN, title_bar::SAVE, title_bar::SAVE_AS, title_bar::CLOSE, publish, ecad_app::shell::SETTINGS];
     let before: Vec<usize> = entries.iter().map(|l| h.query_all_by_label(l).count()).collect();
     click(&mut h, title_bar::FILE_MENU);
@@ -255,7 +258,7 @@ fn nothing_from_the_old_panels_is_lost() {
     h.run_steps(2);
     // The page tools, the panels and the inspector's tabs (the strip opens the panels; Checks is
     // the inspector's tab).
-    // Reports and Print Book are the Project and Publish workspaces.
+    // Reports and Print Book are the Project and Release workspaces.
     for label in [project_panel::NEW_PAGE, project_panel::NEW_FOLDER, "ecad.project.newpage.kind"] {
         assert!(crate::common::has_key(&h, label), "Pages: {label}");
     }
@@ -267,8 +270,6 @@ fn nothing_from_the_old_panels_is_lost() {
         assert!(h.query_all_by_label(label).count() > n, "View ▸ Panels: {label}");
     }
     click(&mut h, "Schematic");
-    let checks = ecad_app::inspector::rail_label(ecad_app::shell::RightTab::Checks);
-    assert!(h.query_by_label(&checks).is_some(), "the inspector's Checks tab");
     assert!(h.query_by_label_contains(title_bar::CHECKS_PILL).is_some() && h.query_by_label_contains("Agent access").is_some());
     // The Developer fold: the Text panel's Commands tab.
     keys(&mut h, Modifiers::COMMAND, Key::Slash);
@@ -352,9 +353,9 @@ fn a_page_changed_elsewhere_gets_a_dot_without_a_rebuild_and_views_are_kept_per_
 /// exists; nothing is asserted about the pictures).
 #[test]
 fn screenshots_of_the_four_workspaces() {
+    let tmp = tempfile::Builder::new().prefix("ecad-038-shots-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let Some(out) = crate::pages::project_panel::shots() else { return };
-    let dir = std::env::temp_dir().join(format!("ecad-038-shots-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let mut h = Harness::builder()
@@ -378,7 +379,7 @@ fn screenshots_of_the_four_workspaces() {
     h.run_steps(3);
     h.state_mut().zoom_to_drawing();
     h.run_steps(5);
-    for (w, name) in [(Workspace::Draw, "draw"), (Workspace::Devices, "devices"), (Workspace::Library, "library"), (Workspace::Publish, "publish")] {
+    for (w, name) in [(Workspace::Draw, "draw"), (Workspace::Devices, "devices"), (Workspace::Library, "library"), (Workspace::Release, "publish")] {
         h.state_mut().set_workspace(w);
         h.run_steps(6);
         let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("038-{name}.png")));
@@ -404,7 +405,6 @@ fn screenshots_of_the_four_workspaces() {
     h.state_mut().set_cad_chrome(true);
     h.run_steps(6);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("038-developer.png"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 // ---------------------------------------------------------------- keys, views and hover over hosted views
@@ -512,7 +512,10 @@ fn lists_shows_the_device_list_at_the_main_views_width() {
     let filters: Vec<Rect> = h.query_all_by_label(ecad_app::devices::panel::FILTER).map(|n| n.rect()).collect();
     assert_eq!(filters.len(), 1, "one Devices view");
     assert!(filters.iter().all(|r| main.contains(r.center())), "in the main view");
-    assert!(h.state().shell.slots.unwrap().panel.is_none(), "a table workspace has no panel slot");
+    assert!(
+        h.state().shell.slots.unwrap().bodies[ecad_app::shell::cards::Card::Browser.index()].is_none(),
+        "a table workspace has no navigation card"
+    );
     assert!(h.state().dialogs.reports.as_ref().is_some_and(|r| r.hidden), "Reports is not drawn over it");
     ctrl_workspace(&mut h, Workspace::Terminals);
     assert_eq!(h.state().dialogs.reports.as_ref().map(|r| r.tab), Some(ecad_app::reports::panel::Tab::TerminalBlocks));

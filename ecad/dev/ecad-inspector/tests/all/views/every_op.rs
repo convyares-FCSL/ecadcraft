@@ -114,6 +114,7 @@ fn every_op_ledger() -> Ledger {
     let rep_sym: ecad_model::RepresentationId = ids.fresh();
     let rep_sym_v = Representation {
         texts: Default::default(),
+        description: None,
         subject: Subject::Device(comp),
         page,
         form: Form::Symbol,
@@ -132,6 +133,7 @@ fn every_op_ledger() -> Ledger {
     let rep_wire: ecad_model::RepresentationId = ids.fresh();
     let rep_wire_v = Representation {
         texts: Default::default(),
+        description: None,
         subject: Subject::Route(route),
         page,
         form: Form::Drawn,
@@ -204,6 +206,7 @@ fn every_op_ledger() -> Ledger {
     let din = |length: f64| PanelItem {
         enclosure,
         face: Face::Plate,
+        note: None,
         kind: PanelItemKind::Rail {
             from: FacePt::new(20.0, 600.0),
             length: ecad_model::geometry::units::Mm(length),
@@ -340,6 +343,16 @@ EOF
             after: Some(StyleRecord::new("Thin", ecad_model::objects::styles::StyleBody::empty(ecad_model::StyleCatalogue::Wire))),
         },
         Op::SetStandard { before: None, after: Some(header) },
+        // A project rule for a field: required, under the project's own name.
+        Op::SetFieldRule {
+            at: ecad_model::objects::fields::RuleLevel::Project,
+            field: ecad_model::objects::fields::FieldId::PartOrderCode,
+            before: None,
+            after: Some(ecad_model::objects::fields::FieldRule {
+                required: Some(true),
+                name: Some(ecad_model::objects::fields::FieldName::new("Article No").unwrap()),
+            }),
+        },
         // The project's lists changed.
         Op::ModifyProject {
             before: lists.clone(),
@@ -411,6 +424,7 @@ fn every_op_kind_renders_raw_and_readable() {
     let rows = ok(&rows)["rows"].as_array().unwrap().clone();
     assert_eq!(rows.len() as u64, ledger.head(), "one row per transaction");
     let mut readable_ops = BTreeSet::new();
+    let mut field_rule_seen = false;
     for r in &rows {
         let key = r["key"].as_str().unwrap();
         let readable = ask(s, json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
@@ -427,7 +441,19 @@ fn every_op_kind_renders_raw_and_readable() {
         let hex = raw["hex"].as_str().unwrap();
         assert_eq!(raw["form"], "raw");
         assert!(!hex.is_empty() && hex.len() == 2 * raw["size"].as_u64().unwrap() as usize && raw["truncated"] == false, "{key}: {raw:#}");
+        if let Some(rule) = record["ops"].as_array().into_iter().flatten().find(|o| o["op"] == "SetFieldRule") {
+            // Readable names the field, the level, and what the rule sets.
+            field_rule_seen = true;
+            assert!(
+                rule["field"] == "part.order_code"
+                    && rule["at"] == "project"
+                    && rule["after"]["required"] == true
+                    && rule["after"]["name"] == "Article No",
+                "{key}: {rule:#}"
+            );
+        }
     }
+    assert!(field_rule_seen, "the field rule's transaction is in the table");
     let readable_ops: BTreeSet<&str> = readable_ops.iter().map(String::as_str).collect();
     assert_eq!(readable_ops, all, "every op kind renders in Readable");
     // The op names follow the code (no "Terminal" op is left).

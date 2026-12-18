@@ -13,10 +13,9 @@ used last. The tool stays on until Esc.
    -K01" in the intent line). Click.
 2. Click where the wire bends. A wire is always drawn square: between two clicks it runs in a horizontal and a
    vertical leg, and the mouse picks the corner (further across than up: the horizontal leg first; further up:
-   the vertical leg first). The run keeps off the bodies of the symbols it starts and ends on: where the mouse's
-   corner would run through a symbol or along its edge, the other corner is taken, and a point on the far side of
-   a symbol is reached by going round it, in from the side the point is on. The preview shows the corner before
-   you click; Undo takes back a click and its corner.
+   the vertical leg first) when the run is clear; otherwise it goes round what is in its way (see
+   [How a new wire runs](#how-a-new-wire-runs)). The preview shows the run before you click; Undo takes back a
+   click and its corners.
 3. Click another connection point: the wire is finished, and the next wire starts there; carry on clicking, or
    double-click that point (or press Enter or Esc) to stop. A double-click, Enter or a right-click
    finishes it where you are: the line keeps an open end there. Esc drops a line not finished yet,
@@ -45,6 +44,46 @@ partner carries no wire. See [References](references.md).
 
 **How many wires a point takes.** A connection point accepts two wires unless its symbol says
 more. A point with more is an error in Checks: **Connection point has more wires than it accepts**.
+
+## How a new wire runs
+
+A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is already on the page:
+
+- It never lies along another wire, never passes through another wire's corner or end, and never goes through a
+  symbol. It may cross a wire at right angles (no dot: not joined).
+- It leaves a connection point straight out of its symbol, the way the point's lead points. When a wire already
+  leaves the point that way, the new one joins that wire a short step out, with a junction dot, and runs on from
+  there.
+- `connectpoints` reaches a terminal across the row it sits on: on its top or bottom (in its own frame), whichever
+  faces the other end, never along the row between the terminals, whichever of the terminal's sides is named. (The
+  Wire tool lands on the side you click.)
+- Of the runs that are clear it takes the one with the fewest corners, then the shortest; the mouse breaks a tie.
+  A clear straight run stays straight.
+- With nothing clear it draws the plain square run the mouse points at; it never refuses a wire. Clicks where the
+  wire bends, or `via` points for `connectpoints`, set the run yourself.
+- The first wire to land on a continuation arrow that points at it turns the arrow half a turn to face away, in the
+  same step (one undo puts both back), so the wire comes straight onto its point. An arrow that already has a wire,
+  or that you turned yourself, keeps its direction.
+- An arrow has two places to land one point: its tail (the arrow points away from the wire) and its tip (it points onto the
+  wire, as at the top of a wire that runs down). Put the wire's end on the tip and it lands there, the arrow is not turned.
+  `place {"symbol": "continuation", "at": [x, y], "tip": true}` puts the arrow's tip, not its tail, at `at`: place it where
+  the wire starts and draw the wire from there (an incoming arrow, pointing down into a wire that runs down).
+  A wire lands on one of the two, never both: a second wire on the other place is refused, and Checks lists an arrow
+  that a file holds with wires on both (`arrow-landed-twice`).
+  An arrow's other-end reference text and its group's caption go past the arrow's free end, never onto the wire: past the
+  tip normally, past the tail when the wire runs on the way the arrow points (it lands on the tip, or the arrow lies
+  along its wire). `textplace {"representation":"<arrow>","kind":"tag","anchor":"e"}` places the reference text beside
+  the arrow like a device's tag (`at`, `rotation`, `shown:false` and `reset` as for a tag); the caption follows its run.
+  An arrow's head is a symbol: the built-in `continuation` (open head) or `continuation_filled` (solid head), or a
+  project symbol made with the arrow's two points (`1`, the tail, at the origin; `2`, the tip, straight below it). The
+  project setting `continuation.symbol` names the one new arrows use (default `continuation`); `place {symbol:
+  "continuation"}` draws that one, `continuation_open`, `continuation_filled` or a project symbol's key override it, and
+  `setprop {aids, key:"symbol", value}` switches a placed arrow, keeping its pairing, name and landing.
+  The tip is where the symbol's pin `2` is, so a longer arrow made as a project symbol ends further on.
+  A caption can hold line breaks: type `\n` in the command or the prompt (a real new line in JSON works too), and the
+  caption prints as separate lines, each wrapped on its own.
+  Two arrows with one caption on one line, one pointing each way (in and out of a box), print it once for the pair: beside
+  the line, between the arrows, turned to run along it.
 
 ## Join, connect and disconnect
 
@@ -107,18 +146,40 @@ Typed: `wiresettings {"potentials": [...]}` writes the whole table; each row is
 A row that wires carry cannot be left out: `L1 is on 38 wires. Rename it into another potential, or
 set those wires first.` A wire type naming a row that goes is cleared in the same step.
 
-`renamepotential {"from": "24V", "to": "24VDC"}` renames a potential, every wire carrying it and the
-wire type that names it, in one undo step; the reply says how many wires changed. Continuation arrows
-named after the old potential keep their name, so their wires leave the potential: rename those arrows too. Renaming to a name
-already in the table merges the two, and is refused unless `"merge": true`: the existing row stays.
+`renamepotential {"from": "24V", "to": "24VDC"}` renames a potential's row, in one undo step. Wires, lines and wire
+types name a row by its id, so none of them changes: they read the new name. Continuation arrows named after the old
+potential keep their name, so their wires leave the potential: rename those arrows too. Renaming to a name already in
+the table merges the two, and is refused unless `"merge": true`: the existing row stays, and the wires and wire type of
+the other move to it (the reply says how many wires). A potential typed that the table has no row for gets its row in
+the same step.
 
 ## Wire numbers
 
+A wire number is the mark a technician puts on a real wire; the net carries it. Numbers come from a **numbering run**,
+which you start, or from a number you type (fixed). A new project does not number wires as they are drawn: turn
+**Number wires as they are drawn** on (below) to have every new wire numbered at once, as the demo project does.
+
+- **Number unnumbered wires** (Ctrl+K): numbers only the wires that have none.
+- **Renumber all wires**: every number again, in order; typed (fixed) numbers stay.
+- **Clear and renumber wires**: every number off, typed ones too, then every wire numbered.
+
+The Renumber dialog with **Wires** does the same with a preview: **Which** ▸ **Unnumbered** numbers only the wires
+with none, **All** renumbers every automatic number, and **Clear fixed numbers too** takes the typed ones off as well. Its **Order** row
+says the order the run takes (`potential · page · down each column`, or `… along each row`).
+
+A run goes potential by potential (in the Potentials table's order, wires with none last), then page by page in book
+order, then down each column of the page's frame grid and top to bottom (or along each row, left to right:
+**Numbering order**). Each potential keeps its own sequence and prefix, and the number's form follows the settings
+below. One run is one undo step.
+
+**Cable cores** carry no wire number unless **Number cable cores** is on: a core is named by its cable and core
+(see [Cables](cables.md)). A net that runs on through a core is numbered for its other wires.
+
 Every wire shows a label made the same way everywhere: its net's number (never left out; `?` until it has
-one), its potential, its cross-section and colour. The potential is left out when the number already comes from
-it: a wire numbered in 24V's sequence reads `24V-04 0.5 BU`, a fixed number on 24V reads `11 24V 0.5 BU`. Setting a
+one) (hovering a wire with no number says `Unnumbered` while numbering as you draw is off), its potential, its cross-section and colour. With numbering as you draw off, a wire with no number shows only
+its cross-section and colour (no `?`), and a core with no number shows no label. The potential is left out when the number already comes from its sequence or begins with its name: a wire numbered in 24V's sequence reads `24V-04 0.5 BU`, a fixed `24V-00` reads `24V-00 0.5 BU`, a fixed `11` on 24V reads `11 24V 0.5 BU`. Setting a
 potential on a wire with an automatic number numbers it in that potential's sequence and says so (`Wire 02 is now
-24V-01: …`), in the command line and under Properties' Potential field; vertical labels read bottom to top. Colours are IEC 60757 codes (`BN`, `BU`,
+24V-01: …`), in the command line and under Properties' Potential field; vertical labels read bottom to top. A label sits where the program puts it until you move it: drag it (or MOVE it) along its wire and it goes to the nearest place on the wire and stays there, a distance along the line that is kept while the line is drawn again; `textplace {"wire":"<the wire's id>","kind":"wire_label","at":[x,y]}` does the same by command (`route` names the line instead, `representation` its drawing; a wire drawn as several lines is refused until you name one) and `"reset":true` gives the place back to the program. If the wire is shortened so the place is no longer on it, the label goes back to the automatic place. Colours are IEC 60757 codes (`BN`, `BU`,
 `BK`, `GY`, `GNYE`). Numbers are stored on the wires once issued, so adding a wire never
 renumbers another net.
 
@@ -127,24 +188,50 @@ renumbers another net.
 - **A number another net has** asks `24V-50 is used by another net. Swap, use another or merge?`:
   Enter takes the next free number, **S** swaps the two numbers, **M** joins the nets with a pair
   of continuation arrows when that is electrically sensible, and says why not otherwise.
-- **Renumber wires:** Ctrl+K **Renumber wires**, or the Renumber dialog with **Wires**
+- **Renumber wires:** the runs above, or the Renumber dialog with **Wires** for a folder, pages or a potential
   ([Devices](devices.md#numbering-and-renumbering)); fixed numbers stay.
 - **Cross-section and colour** are set per wire in the inspector; empty returns to the potential's
   default, shown faint. A colour may also be free text.
 
-Typed: `wirenumber {"number":"24V-04","value":"24V-10"}`, `renumberwires {"scope":"all"}`,
+Typed: `wirenumber {"number":"24V-04","value":"24V-10"}`, `renumberwires {"scope":"unnumbered"}` (the default),
+`renumberwires {"scope":"all"}`, `renumberwires {"scope":"all","clear_fixed":true}`,
 `nets {"number":"24V-04"}` (read only),
-`setprop {"wire":"<id>","key":"colour","value":"Violet stripe"}`. `setprop` refuses
+`setprop {"wire":"<id>","key":"colour","value":"Violet stripe"}`,
+`setprop {"wire":"<id>","key":"length","value":"12.5"}` (its run length in metres, kept for the rating; the
+volt drop is computed for cables only). `setprop` refuses
 `wire_number` and `potential` on a wire: use `wirenumber` and `potential`, which change the net.
+
+**Label form.** A label is drawn **above** the wire, all of it in one run (the default), or **inline**: the number
+in a small box across the wire, the wire hidden inside the box, and the cross-section and colour in smaller text
+just below it (right of an upward-reading wire), the size towards the box's start and the colour towards its end.
+The box is 10 mm long, longer for a long number, and slides along the wire to stay clear of other labels, texts and
+wires. Settings ▸ Standards ▸ Wire labels ▸ **Wire label form** sets the project's; a wire type may set its own,
+which wins. Typed: `setdefault {"key": "wiring.label_form", "value": "inline"}`.
 
 **Wire colours on the page.** A wire with a colour is drawn in it; a two-colour code (`GNYE`,
 `GN/YE`) draws the first colour with dashes of the second. An unknown code draws in ink and adds
 the Checks row **Colour code not defined**. Prints are black by default, with the colour in the
 label; Print Book can print in colour ([Publish](publish.md)).
 
+## Busbars
+
+A **busbar** is a bought bar (a comb busbar over a row of breakers, an N or PE bar) that joins device
+terminals as **one conductor**. Nobody cuts a wire for it: it is ordered as one part and fitted.
+
+- **What it is:** a device of type *busbar*, with a tag (`-WB1`; the prefix `WB` is a tag setting like the
+  others), a pole count (1 to 4), a rated current and its part, as any device has.
+- **What goes in it:** the drawn runs it stands for. Each run is a line between terminals whose wire is
+  linked to the busbar; the terminals it joins are one net, as wires make them.
+- **What doesn't:** wire values. A busbar run has no wire number, size, colours or cut length, is not in the
+  wire list as a wire to cut and gets no wire label. The bar's own drawing (a comb symbol) and its length are
+  not worked out.
+
+Typed: `busbar {"wires": [id, …]}` makes the wires of those runs a new busbar (the next `-WB` tag, or
+`"tag"`); `"device": id` joins them to an existing busbar; `"device": null` turns them back into wires.
+
 ## Wire settings
 
-**Settings ▸ Pages and sheets ▸ Wires** holds the project's wire settings (a wire's own, its number, potential, size and
+**Settings ▸ Wires and cables** holds the project's wire settings (a wire's own, its number, potential, size and
 colour, are in Properties: the wire wheel's **Wire settings** opens them):
 
 | Setting | Choices |
@@ -154,13 +241,17 @@ colour, are in Properties: the wire wheel's **Wire settings** opens them):
 | **Labels** | **One per net per page** (default) or **Every wire** |
 | **Shortest wire** | with Every wire: wires shorter than this get no label |
 | **Wire numbers** | **One per net** (every wire shows the net's number) or **One per wire** (each its own, in the net's wire order; the first keeps the net's number) |
+| **Number wires as they are drawn** | off (default): only a numbering run or a typed number numbers a wire; on: every new net is numbered as it is drawn |
+| **Number cable cores** | off (default) or on |
+| **Numbering order** | **columns** (default: down each column, then the next to the right) or **rows** (along each row, then the next down) |
 
 Switching wire numbers renumbers every net in the same undo step; fixed numbers stay.
 
 Typed: `wiresettings` with `scheme` (`potential`: `24V-07`; `page`: `24V-105.03`; `page-column`:
 one sequence per page and column), `digits`, `colour_style` (`code2`, `code3`, `name`),
 `label_height`, `label_rule` (`net`, `each`), `label_min_length` and `number_by` (`net`,
-`conductor`).
+`conductor`). The three numbering switches are project settings: `setdefault {"key":"wiring.number_auto","value":"yes"}`,
+`wiring.number_cores` (`yes`, `no`) and `wiring.number_order` (`columns`, `rows`).
 
 ## Checks about wires
 

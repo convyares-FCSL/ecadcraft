@@ -247,13 +247,13 @@ fn no_table() {
 
 #[test]
 fn import_refuses_whole_and_bad_rows_in_a_file_are_counted() {
+    let tmp = tempfile::Builder::new().prefix("ecad-057-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let mut f = fixture();
     let before = f.h.head();
     let e = f.h.run("ratingtable", json!({"name": "Bad", "csv": "capacity,Q,pvc,3,1.5,20\n"})).unwrap_err();
     assert!(e.contains("line 1"), "{e}");
     assert_eq!(f.h.head(), before);
-    let dir = std::env::temp_dir().join(format!("ecad-057-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("synthetic.csv");
     std::fs::write(&path, SYNTHETIC).unwrap();
     let t = f.h.run("ratingtable", json!({"import": path.to_string_lossy()})).unwrap();
@@ -262,7 +262,6 @@ fn import_refuses_whole_and_bad_rows_in_a_file_are_counted() {
     f.h.run("ratingtable", json!({"export": out.to_string_lossy(), "name": "synthetic"})).unwrap();
     let back = dataset::parse_strict(&std::fs::read_to_string(&out).unwrap()).unwrap();
     assert_eq!(back.rows, dataset::parse(SYNTHETIC).rows);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -482,7 +481,7 @@ fn the_trace_bound_is_said_in_words() {
     r.issues = vec![circuits::Issue::NoDevice(true)];
     let rows = circuits::rows::rows(&doc, &r);
     assert_eq!(rows.len(), 1);
-    assert!(rows[0].which.ends_with("trace stopped after 64 nets; set Protected by"), "{}", rows[0].which);
+    assert!(rows[0].which().ends_with("trace stopped after 64 nets; set Protected by"), "{}", rows[0].which());
 }
 
 #[test]

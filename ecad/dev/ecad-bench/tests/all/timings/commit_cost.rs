@@ -34,13 +34,13 @@ fn time(runs: usize, mut f: impl FnMut()) -> f64 {
 
 #[test]
 fn whole_document_work_per_commit() {
+    let tmp = tempfile::Builder::new().prefix("ecad-r3-cost-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let Some(path) = std::env::var_os("ECAD_KEPT_PROJECT") else {
         eprintln!("ECAD_KEPT_PROJECT not set: probe skipped");
         return;
     };
     ecad_engine::install();
-    let dir = std::env::temp_dir().join(format!("ecad-r3-cost-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let copy = dir.join("cost.ecad");
     std::fs::copy(&path, &copy).unwrap();
     let mut s = Session::empty();
@@ -72,5 +72,4 @@ fn whole_document_work_per_commit() {
     );
     drop(project);
     drop(s);
-    let _ = std::fs::remove_dir_all(&dir);
 }

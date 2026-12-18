@@ -130,6 +130,11 @@ pub enum Effect<'a> {
         before: Option<&'a StandardHeader>,
         after: Option<&'a StandardHeader>,
     },
+    /// One level's rule for a field set, changed or removed (`SetFieldRule`).
+    FieldRule {
+        at: crate::objects::fields::RuleLevel,
+        field: crate::objects::fields::FieldId,
+    },
     /// The project's own data changed (`ModifyProject`).
     Project {
         before: &'a Project,
@@ -193,6 +198,7 @@ pub enum EffectKind {
     Folder,
     Style,
     Standard,
+    FieldRule,
     Project,
     DeviceLink,
     Aid,
@@ -204,7 +210,7 @@ pub enum EffectKind {
 
 impl EffectKind {
     /// Every kind, in declaration order.
-    pub const ALL: [EffectKind; 24] = [
+    pub const ALL: [EffectKind; 25] = [
         EffectKind::Page,
         EffectKind::Layer,
         EffectKind::Item,
@@ -229,6 +235,7 @@ impl EffectKind {
         EffectKind::Enclosure,
         EffectKind::PanelItem,
         EffectKind::Underlay,
+        EffectKind::FieldRule,
     ];
 
     fn bit(self) -> u32 {
@@ -305,6 +312,7 @@ impl Effect<'_> {
             Effect::Folder { .. } => EffectKind::Folder,
             Effect::Style { .. } => EffectKind::Style,
             Effect::Standard { .. } => EffectKind::Standard,
+            Effect::FieldRule { .. } => EffectKind::FieldRule,
             Effect::Project { .. } => EffectKind::Project,
             Effect::DeviceLink { .. } => EffectKind::DeviceLink,
             Effect::Aid { .. } => EffectKind::Aid,
@@ -462,6 +470,7 @@ fn classify(op: &Op) -> Effect<'_> {
             Effect::Style { layer: *layer, catalogue: *catalogue, id, before: before.as_ref(), after: after.as_ref() }
         }
         Op::SetStandard { before, after } => Effect::Standard { before: before.as_ref(), after: after.as_ref() },
+        Op::SetFieldRule { at, field, .. } => Effect::FieldRule { at: *at, field: *field },
         Op::ModifyProject { before, after } => Effect::Project { before, after },
         Op::AddDeviceLink { id, link } => Effect::DeviceLink { id: *id, before: None, after: Some(link) },
         Op::RemoveDeviceLink { id, link } => Effect::DeviceLink { id: *id, before: Some(link), after: None },
@@ -509,6 +518,7 @@ fn fold_key(e: &Effect<'_>, remove: bool) -> Option<Open> {
         | Effect::Folder { .. }
         | Effect::Style { .. }
         | Effect::Standard { .. }
+        | Effect::FieldRule { .. }
         | Effect::Project { .. }
         | Effect::DeviceLink { .. }
         | Effect::Aid { .. }

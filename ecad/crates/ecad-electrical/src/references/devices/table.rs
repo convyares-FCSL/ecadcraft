@@ -47,7 +47,8 @@ pub enum State {
 /// One row of a contact table.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Row {
-    pub labels: [String; 2],
+    /// Two labels, or three for a change-over (common, NC side, NO side).
+    pub labels: Vec<String>,
     pub kind: PoleKind,
     pub power: bool,
     pub state: State,
@@ -57,12 +58,14 @@ pub struct Row {
     pub at: Option<Pt>,
     /// Its place, or [`SPARE_PLACE`].
     pub place: String,
+    /// Its contact symbol's description, printed once beside that symbol's rows.
+    pub description: Option<String>,
 }
 
 impl Row {
     /// `13/14`.
     pub(crate) fn label_pair(&self) -> String {
-        format!("{}/{}", self.labels[0], self.labels[1])
+        self.labels.join("/")
     }
 
     /// `power` or `aux`.
@@ -90,6 +93,7 @@ pub fn rows(places: &mut Places<'_>, dev: &Device, offer: Option<&[OfferedPole]>
         page: Some(p.page),
         at: p.at,
         place: places.text(p.page, p.at),
+        description: p.description.clone(),
     };
     let mut out: Vec<Row> = Vec::new();
     match offer {
@@ -127,6 +131,7 @@ pub fn rows(places: &mut Places<'_>, dev: &Device, offer: Option<&[OfferedPole]>
                     page: None,
                     at: None,
                     place: SPARE_PLACE.into(),
+                    description: None,
                 });
             }
         }
@@ -161,11 +166,53 @@ pub fn kind_words(power: bool, kind: PoleKind) -> String {
 }
 
 /// The labels the next contact of kind `make` joining `c` takes from its offer: the first offered auxiliary pole of
-/// that kind whose labels are free. `None` when `c` has no readable offer or no such pole is free.
+/// that kind still free, its numbers as offered. Poles offered with the same numbers are blocks marked alike (an
+/// emergency stop's `1/2 NC, 1/2 NC`): the k-th of them is free while fewer than k points of `c` carry each of its
+/// labels. `used` adds labels given in the same transaction. `None` when `c` has no readable offer or no such pole
+/// is free.
 pub fn offer_labels(doc: &Document, c: DeviceId, make: bool, used: &BTreeSet<String>) -> Option<Vec<String>> {
     let (_, offer) = offer_of(doc, c)?;
     let kind = if make { PoleKind::No } else { PoleKind::Nc };
-    offer.iter().find(|o| !o.power && o.kind == kind && !used.contains(&o.labels[0]) && !used.contains(&o.labels[1])).map(|o| o.labels.to_vec())
+    let drawn = |l: &str| {
+        let n = doc.connection_points_of(c).filter(|(_, t)| t.label.as_ref().is_some_and(|x| x == l)).count();
+        if n == 0 && used.contains(l) { 1 } else { n }
+    };
+    let mut alike: BTreeMap<&[String], usize> = BTreeMap::new();
+    offer
+        .iter()
+        .filter(|o| !o.power && o.kind == kind)
+        .find(|o| {
+            let k = alike.entry(o.labels.as_slice()).or_default();
+            *k += 1;
+            o.labels.iter().all(|l| drawn(l) < *k)
+        })
+        .map(|o| o.labels.to_vec())
+}
+
+/// The labels a pole set (an SSR output, a starter declaring its poles) joining `c` takes from its offer: for each of
+/// its `poles` in order, the first offered pole of the same kind and power not yet drawn on `c` nor taken by an earlier
+/// one, its labels as offered (`L/T P` names an SSR output's points L and T). `used` adds labels given in the same
+/// transaction. `None` when `c` has no readable offer or one of the poles finds none.
+pub fn offer_pole_labels(doc: &Document, c: DeviceId, poles: &[(PoleKind, bool)], used: &BTreeSet<String>) -> Option<Vec<String>> {
+    let (_, offer) = offer_of(doc, c)?;
+    let drawn: BTreeSet<String> = doc.connection_points_of(c).filter_map(|(_, t)| t.label.as_ref().map(ToString::to_string)).collect();
+    pick_poles(&offer, poles, |l| drawn.contains(l) || used.contains(l))
+}
+
+/// For each of `poles` in order, the first pole of `offer` of that kind and power whose labels are all free (`taken`
+/// false, and not picked for an earlier pole): their labels, in order. `None` when one finds none.
+pub fn pick_poles(offer: &[OfferedPole], poles: &[(PoleKind, bool)], taken: impl Fn(&str) -> bool) -> Option<Vec<String>> {
+    let mut picked: Vec<String> = Vec::new();
+    for &(kind, power) in poles {
+        let pole = offer.iter().find(|o| o.kind == kind && o.power == power && o.labels.iter().all(|l| !taken(l) && !picked.contains(l)))?;
+        picked.extend(pole.labels.iter().cloned());
+    }
+    (!picked.is_empty()).then_some(picked)
+}
+
+/// Whether device `c`'s offer has an auxiliary contact (NO or NC) a contact joining it could take.
+pub fn offers_auxiliary(doc: &Document, c: DeviceId) -> bool {
+    offer_of(doc, c).is_some_and(|(_, o)| o.iter().any(|p| !p.power && matches!(p.kind, PoleKind::No | PoleKind::Nc)))
 }
 
 /// The echo after a join that went beyond the offer, if it did.
@@ -248,14 +295,11 @@ pub(super) fn unit(doc: &Document) -> f64 {
     }
 }
 
-/// The text under contact `rep` of device `dev`: its head's place, where it is
-/// drawn, and how it is aligned. `None` when the device has no head or the contact cannot be
-/// drawn.
+/// The text under contact `rep` of device `dev`: its head's place (a hand switch's block on another page: its
+/// lead's, [`Device::shown_by`]), where it is drawn, and how it is aligned. `None` when it shows no place or the
+/// contact cannot be drawn.
 pub fn contact_text(doc: &Document, places: &mut Places<'_>, dev: &Device, rep: RepresentationId, look: &dyn Look) -> Option<Part> {
-    let head = dev.head?;
-    if !dev.children.contains(&rep) {
-        return None;
-    }
+    let head = dev.shown_by(doc, rep)?;
     let h = doc.representations().get(&head)?;
     let value = places.text(h.page, anchor(doc, h));
     let r = doc.representations().get(&rep)?;
@@ -321,15 +365,42 @@ pub enum TableShown {
     Lifted,
 }
 
-/// The box of a table at `top` with `rows`: from −10 mm to 12 mm plus the widest
-/// place text across, 3 mm plus the rows and the power/auxiliary gap down. (lo, hi), drawing units.
-pub fn table_box(doc: &Document, top: Pt, rows: &[Row], m: &dyn Look) -> (Pt, Pt) {
+/// The title of head `head`'s table: its header symbol's `tag` slot (offset from the bar's centre, mm, and alignment)
+/// and its device's tag, or `None` when the header has no such slot, the device has no tag or the table hides its
+/// title (`text.table_header.show`).
+fn title(doc: &Document, head: RepresentationId, m: &dyn Look) -> Option<(Pt, HAlign, String)> {
+    use ecad_model::SlotText;
+    let r = doc.representations().get(&head)?;
+    let Subject::Device(c) = r.subject else { return None };
+    let target = ecad_model::look::TextTarget { page: Some(r.page), component: Some(c), representation: Some(head), ..Default::default() };
+    if m.shown(doc, target, ecad_model::look::TextKind::TableHeader) == ecad_model::look::Shown::Off {
+        return None;
+    }
+    let def = crate::symbols::table_rows::table_symbol(doc, crate::symbols::table_rows::TablePart::Header)?;
+    let slot = def.texts.iter().find(|s| s.text == SlotText::Tag)?;
+    let tag = crate::devices::tags::tag_shown_of(doc, c)?;
+    Some((slot.at, halign_of(slot.h), tag))
+}
+
+/// The box of head `head`'s table at `top` with `rows`: from −10 mm to 12 mm plus the widest
+/// place text across, 3 mm plus the rows and the power/auxiliary gap down, and up to the top of its title when it
+/// shows one. (lo, hi), drawing units.
+pub fn table_box(doc: &Document, head: RepresentationId, top: Pt, rows: &[Row], m: &dyn Look) -> (Pt, Pt) {
     let k = unit(doc);
     // The widest place text in the font and size it is drawn with (drawing units).
-    let widest = rows.iter().map(|r| m.text_width(doc, ecad_model::look::TextKind::Table, &r.place)).fold(0.0, f64::max);
+    let mut widest = widest_place(doc, rows, m);
+    // With descriptions: their column too.
+    let described =
+        rows.iter().filter_map(|r| r.description.as_deref()).map(|d| m.text_width(doc, ecad_model::look::TextKind::Table, d)).fold(0.0, f64::max);
+    if described > 0.0 {
+        widest += DESCRIPTION_GAP_MM * k + described;
+    }
     let gap = rows.windows(2).any(|w| w.first().is_some_and(|a| a.power) && w.get(1).is_some_and(|b| !b.power));
-    let height = 3.0 + ROW_PITCH_MM * rows.len() as f64 + if gap { GROUP_GAP_MM } else { 0.0 };
-    (Pt::new(top.x - 10.0 * k, top.y - height * k), Pt::new(top.x + 12.0 * k + widest, top.y))
+    let text_mm = m.text_style(doc, ecad_model::look::TextKind::Table).height / k;
+    let height = 3.0 + rows.iter().map(|r| row_pitch(doc, r.kind, text_mm)).sum::<f64>() + if gap { GROUP_GAP_MM } else { 0.0 };
+    // A title above the bar raises the box's top to the title's top.
+    let rise = title(doc, head, m).map_or(0.0, |(at, _, _)| at.y * k + m.text_style(doc, ecad_model::look::TextKind::Tag).height / 2.0);
+    (Pt::new(top.x - 10.0 * k, top.y - height * k), Pt::new(top.x + place_x(doc, rows) * k + widest, top.y + rise.max(0.0)))
 }
 
 /// The page's free area for tables: the frame's drawing area above the title
@@ -368,16 +439,16 @@ pub fn settle(doc: &Document, c: DeviceId, head: RepresentationId, placement: Pl
     }
     let Some(page) = doc.representations().get(&head).map(|r| r.page) else { return (top, TableShown::AsPlaced) };
     let free = free_area(doc, page);
-    if inside(table_box(doc, top, rows, m), free) {
+    if inside(table_box(doc, head, top, rows, m), free) {
         return (top, TableShown::AsPlaced);
     }
     if matches!(placement, Placement::Auto | Placement::Below)
         && let Some(right) = table_top(doc, c, head, Placement::Right)
-        && inside(table_box(doc, right, rows, m), free)
+        && inside(table_box(doc, head, right, rows, m), free)
     {
         return (right, TableShown::Right);
     }
-    let (lo, hi) = table_box(doc, top, rows, m);
+    let (lo, hi) = table_box(doc, head, top, rows, m);
     let mut at = top;
     if lo.y < free.0.y {
         at.y += free.0.y - lo.y;
@@ -482,15 +553,21 @@ pub fn table_measured(doc: &Document, places: &mut Places<'_>, dev: &Device, m: 
     let (placement, _) = placement_of(doc, dev.component);
     let top = table_top(doc, dev.component, head, placement)?;
     let page = doc.representations().get(&head)?.page;
-    let rows = rows(places, dev, offer.as_ref().map(|(_, o)| o.as_slice()));
+    let mut rows = rows(places, dev, offer.as_ref().map(|(_, o)| o.as_slice()));
+    // Hidden descriptions take no room either.
+    if !crate::references::devices::parse::descriptions_shown(doc, dev.component) {
+        rows.iter_mut().for_each(|r| r.description = None);
+    }
     let (top, shown) = settle(doc, dev.component, head, placement, top, &rows, m);
     let parts = table_parts(doc, head, top, &rows, m);
-    let bottom = table_box(doc, top, &rows, m).0.y;
+    let bottom = table_box(doc, head, top, &rows, m).0.y;
     Some(Table { head, page, top, placement, rows, parts, shown, bottom })
 }
 
 /// The lines and texts of a table at `top`.
 pub fn table_parts(doc: &Document, head: RepresentationId, top: Pt, rows: &[Row], look: &dyn Look) -> Vec<Part> {
+    use crate::symbols::table_rows::{TablePart, table_symbol};
+    use ecad_model::SlotText;
     let k = unit(doc);
     let at = |x: f64, y: f64| Pt::new(top.x + x * k, top.y + y * k);
     let mut parts = Vec::new();
@@ -498,46 +575,132 @@ pub fn table_parts(doc: &Document, head: RepresentationId, top: Pt, rows: &[Row]
         let index = u32::try_from(parts.len()).unwrap_or(u32::MAX);
         parts.push(Part { rep: head, index, shape, aci, row, bar });
     };
-    push(Shape::Line(at(-10.0, 0.0), at(10.0, 0.0)), None, None, true);
+    // The header symbol, then one row symbol per row: the library's base symbols.
+    if let Some(def) = table_symbol(doc, TablePart::Header) {
+        for (a, b) in segments(&def.graphics) {
+            push(Shape::Line(at(a.x, a.y), at(b.x, b.y)), None, None, true);
+        }
+    }
+    // The title, the device's tag in the tag's text style, where the header puts it.
+    if let Some((slot, halign, tag)) = title(doc, head, look) {
+        let kind = ecad_model::look::TextKind::Tag;
+        let height = look.text_style(doc, kind).height;
+        push(Shape::Text { kind, at: at(slot.x, slot.y), value: tag, height, halign, valign: VAlign::Middle, rotation: 0.0 }, None, None, false);
+    }
     // Contact-table rows are table text.
     let h = look.text_style(doc, ecad_model::look::TextKind::Table).height;
-    let mut y = -3.0;
+    let text = |p: Pt, value: &str, halign: HAlign| Shape::Text {
+        kind: ecad_model::look::TextKind::Table,
+        at: p,
+        value: value.to_string(),
+        height: h,
+        halign,
+        valign: VAlign::Middle,
+        rotation: 0.0,
+    };
+    let widest = widest_place(doc, rows, look) / k;
+    // Each row as tall as its symbol needs (a change-over's stacked labels take more), at least the pitch.
+    let pitches: Vec<f64> = rows.iter().map(|r| row_pitch(doc, r.kind, h / k)).collect();
+    let mut y = -3.0 - (pitches.first().copied().unwrap_or(ROW_PITCH_MM) - ROW_PITCH_MM) / 2.0;
+    let mut ys = Vec::with_capacity(rows.len());
+    let mut descriptions: Vec<(usize, Option<RepresentationId>, Pt, HAlign)> = Vec::new();
     let mut last_power = rows.first().map(|r| r.power);
     for (i, r) in rows.iter().enumerate() {
         if last_power == Some(true) && !r.power {
             y -= GROUP_GAP_MM;
         }
         last_power = Some(r.power);
+        ys.push(y);
         let aci = match r.state {
             State::Drawn => None,
             State::Spare => Some(SPARE_ACI),
             State::Over => Some(OVER_ACI),
         };
-        let text = |x: f64, value: &str, halign: HAlign| Shape::Text {
-            kind: ecad_model::look::TextKind::Table,
-            at: at(x, y),
-            value: value.to_string(),
-            height: h,
-            halign,
-            valign: VAlign::Middle,
-            rotation: 0.0,
-        };
-        push(text(-5.0, &r.labels[0], HAlign::Right), aci, Some(i), false);
-        let line = |a: (f64, f64), b: (f64, f64)| Shape::Line(at(a.0, y + a.1), at(b.0, y + b.1));
-        push(line((-4.0, 0.0), (-1.5, 0.0)), aci, Some(i), false);
-        match r.kind {
-            PoleKind::No => push(line((-1.5, 0.0), (1.5, 1.5)), aci, Some(i), false),
-            PoleKind::Nc => {
-                push(line((-1.5, 0.0), (2.0, -1.2)), aci, Some(i), false);
-                push(line((1.5, 0.0), (1.5, -1.2)), aci, Some(i), false);
+        if let Some(def) = table_symbol(doc, TablePart::Row(r.kind)) {
+            for (a, b) in segments(&def.graphics) {
+                push(Shape::Line(at(a.x, y + a.y), at(b.x, y + b.y)), aci, Some(i), false);
+            }
+            let place_x = def.texts.iter().find(|s| s.text == SlotText::ContactPlace).map_or(12.0, |s| s.at.x);
+            for s in &def.texts {
+                let value = match &s.text {
+                    SlotText::ContactLabel(n) => r.labels.get(usize::from(*n).saturating_sub(1)).cloned(),
+                    SlotText::ContactPlace => Some(r.place.clone()),
+                    SlotText::Description => {
+                        // Placed once per contact, after the rows: right of the widest place.
+                        let x = s.at.x.max(place_x + widest + DESCRIPTION_GAP_MM);
+                        descriptions.push((i, r.rep, Pt::new(x, s.at.y), halign_of(s.h)));
+                        None
+                    }
+                    _ => None,
+                };
+                if let Some(v) = value {
+                    push(text(at(s.at.x, y + s.at.y), &v, halign_of(s.h)), aci, Some(i), false);
+                }
             }
         }
-        push(line((1.5, 0.0), (4.0, 0.0)), aci, Some(i), false);
-        push(text(5.0, &r.labels[1], HAlign::Left), aci, Some(i), false);
-        push(text(12.0, &r.place, HAlign::Left), aci, Some(i), false);
-        y -= ROW_PITCH_MM;
+        y -= (pitches.get(i).copied().unwrap_or(ROW_PITCH_MM) + pitches.get(i + 1).copied().unwrap_or(ROW_PITCH_MM)) / 2.0;
+    }
+    // Each contact's description once, level with the middle of that contact's rows, unless the table (or the
+    // project) hides them.
+    let shown = match doc.representations().get(&head).map(|r| r.subject) {
+        Some(Subject::Device(c)) => crate::references::devices::parse::descriptions_shown(doc, c),
+        _ => true,
+    };
+    let mut done: BTreeSet<RepresentationId> = BTreeSet::new();
+    for (i, rep, offset, halign) in descriptions {
+        let (true, Some(rep), Some(value)) = (shown, rep, rows.get(i).and_then(|r| r.description.as_ref())) else { continue };
+        if !done.insert(rep) {
+            continue;
+        }
+        let mine: Vec<usize> = rows.iter().enumerate().filter(|(_, x)| x.rep == Some(rep)).map(|(j, _)| j).collect();
+        let middle = mine.get(mine.len() / 2).copied().unwrap_or(i);
+        let Some(y) = ys.get(middle).copied() else { continue };
+        push(text(at(offset.x, y + offset.y), value, halign), None, Some(middle), false);
     }
     parts
+}
+
+/// The table's alignment of a symbol's text slot.
+fn halign_of(h: ecad_model::TextHAlign) -> HAlign {
+    match h {
+        ecad_model::TextHAlign::Left => HAlign::Left,
+        ecad_model::TextHAlign::Center => HAlign::Center,
+        ecad_model::TextHAlign::Right => HAlign::Right,
+    }
+}
+
+/// Most straight pieces an arc or a circle of a table symbol is drawn with.
+const ARC_PIECES: usize = 24;
+
+/// The straight segments a base symbol's graphics draw: lines and polylines as they are, arcs and circles in short
+/// pieces; texts and points draw nothing in a table.
+fn segments(graphics: &[ecad_model::Primitive]) -> Vec<(Pt, Pt)> {
+    use ecad_model::Primitive as P;
+    let arc = |c: Pt, r: f64, a0: f64, a1: f64, out: &mut Vec<(Pt, Pt)>| {
+        let sweep = if a1 > a0 { a1 - a0 } else { a1 - a0 + std::f64::consts::TAU };
+        let p = |t: f64| Pt::new(c.x + r * t.cos(), c.y + r * t.sin());
+        for i in 0..ARC_PIECES {
+            let (t0, t1) = (a0 + sweep * i as f64 / ARC_PIECES as f64, a0 + sweep * (i + 1) as f64 / ARC_PIECES as f64);
+            out.push((p(t0), p(t1)));
+        }
+    };
+    let mut out = Vec::new();
+    for g in graphics {
+        match g {
+            P::Line { a, b } => out.push((*a, *b)),
+            P::Polyline { vertices, closed, .. } => {
+                out.extend(vertices.windows(2).filter_map(|w| Some((*w.first()?, *w.get(1)?))));
+                if *closed && let (Some(f), Some(l)) = (vertices.first(), vertices.last()) {
+                    out.push((*l, *f));
+                }
+            }
+            P::Arc { center, radius, start, end } => arc(*center, *radius, *start, *end, &mut out),
+            P::Circle { center, radius } => arc(*center, *radius, 0.0, std::f64::consts::TAU, &mut out),
+            P::Text { .. } | P::Point { .. } => {}
+        }
+    }
+    out.retain(|(a, b)| a.is_finite() && b.is_finite());
+    out
 }
 
 /// Most places one connector reference lists before `+n` (hover lists all).
@@ -617,7 +780,7 @@ pub fn parts_on_page_measured(doc: &Document, page: PageId, m: &dyn Look) -> Vec
             continue;
         }
         let dev = device(doc, c);
-        if dev.head.is_none() {
+        if dev.head.is_none() && dev.lead.is_none() {
             continue;
         }
         for rid in &here {
@@ -641,6 +804,37 @@ pub fn parts_on_page_measured(doc: &Document, page: PageId, m: &dyn Look) -> Vec
     out
 }
 
+/// What an automatic table keeps clear of on `page`: each symbol's body (with its representation, so a table's own head
+/// is let through), each wire's pieces and each location box's edges, the lines a little inflated.
+fn drawing_on(doc: &Document, page: PageId) -> Vec<(Option<RepresentationId>, (Pt, Pt))> {
+    let k = unit(doc);
+    let ink = 0.5 * k;
+    let mut out = Vec::new();
+    for (rid, r) in doc.representations_on(page) {
+        if let Some((def, pl)) = crate::devices::tags::rep_definition(doc, r)
+            && let Some(b) = crate::devices::texts::placed_box(def, &pl)
+            && r.form == Form::Symbol
+        {
+            out.push((Some(rid), b));
+        }
+    }
+    let line = |a: Pt, b: Pt| (Pt::new(a.x.min(b.x) - ink, a.y.min(b.y) - ink), Pt::new(a.x.max(b.x) + ink, a.y.max(b.y) + ink));
+    for id in doc.routes_on(page) {
+        let Some(r) = doc.routes().get(&id) else { continue };
+        out.extend(r.points.windows(2).filter_map(|w| if let [a, b] = w { Some((None, line(*a, *b))) } else { None }));
+    }
+    for b in crate::locations::boxes_on(doc, page) {
+        let n = b.vertices.len();
+        for (i, a) in b.vertices.iter().enumerate() {
+            if let Some(c) = b.vertices.get((i + 1) % n.max(1)) {
+                out.push((None, line(*a, *c)));
+            }
+        }
+    }
+    out.retain(|(_, b)| b.0.is_finite() && b.1.is_finite());
+    out
+}
+
 /// The most steps one table takes to clear the tables before it (hostile pages stay bounded).
 const MAX_SPREAD_STEPS: usize = 64;
 /// The gap kept between two tables spread apart, millimetres.
@@ -654,14 +848,16 @@ fn boxes_overlap(a: (Pt, Pt), b: (Pt, Pt)) -> bool {
 /// Spread one page's `tables` so that no two overlap (pack re-run, bug 4). A table the user placed
 /// (`at`) never moves. The others are taken left to right (then top down): each keeps its place
 /// when it clears the tables before it, else moves right past them; when that leaves the free
-/// area, it goes under them instead, if that stays in the free area, else stays. Deterministic,
+/// area, it goes under them instead (a titled table keeps its title a text height clear of the table above), if that
+/// stays in the free area, else stays. Deterministic,
 /// and each table moves only for tables before it.
 pub fn spread(doc: &Document, tables: &mut [Table], m: &dyn Look) {
     let Some(page) = tables.first().map(|t| t.page) else { return };
     let free = free_area(doc, page);
     let gap = SPREAD_GAP_MM * unit(doc);
+    let drawing = if tables.iter().any(|t| t.placement == Placement::Auto) { drawing_on(doc, page) } else { Vec::new() };
     let fixed = |t: &Table| matches!(t.placement, Placement::At(_) | Placement::Off);
-    let mut taken: Vec<(Pt, Pt)> = tables.iter().filter(|t| fixed(t)).map(|t| table_box(doc, t.top, &t.rows, m)).collect();
+    let mut taken: Vec<(Pt, Pt)> = tables.iter().filter(|t| fixed(t)).map(|t| table_box(doc, t.head, t.top, &t.rows, m)).collect();
     let mut order: Vec<usize> = (0..tables.len()).filter(|i| tables.get(*i).is_some_and(|t| !fixed(t))).collect();
     order.sort_by(|a, b| match (tables.get(*a), tables.get(*b)) {
         (Some(x), Some(y)) => x.top.x.total_cmp(&y.top.x).then(y.top.y.total_cmp(&x.top.y)).then(x.head.cmp(&y.head)),
@@ -669,35 +865,54 @@ pub fn spread(doc: &Document, tables: &mut [Table], m: &dyn Look) {
     });
     for i in order {
         let Some(t) = tables.get_mut(i) else { continue };
-        let first = table_box(doc, t.top, &t.rows, m);
+        let first = table_box(doc, t.head, t.top, &t.rows, m);
         let left = t.top.x - first.0.x;
         let height = t.top.y - first.0.y;
         // Right past the tables it meets.
         let mut right = t.top;
         for _ in 0..MAX_SPREAD_STEPS {
-            let b = table_box(doc, right, &t.rows, m);
+            let b = table_box(doc, t.head, right, &t.rows, m);
             let Some(edge) = taken.iter().filter(|o| boxes_overlap(b, **o)).map(|o| o.1.x).reduce(f64::max) else { break };
             right.x = edge + gap + left;
         }
         let mut top = right;
-        if !inside(table_box(doc, right, &t.rows, m), free) && inside(first, free) {
+        if !inside(table_box(doc, t.head, right, &t.rows, m), free) && inside(first, free) {
             // Under the tables it meets, from its own place; else where it was (never off the
             // free area it started in).
+            // A title above the bar reads apart from the table above it: at least its text height clear.
+            let above = if title(doc, t.head, m).is_some() { gap.max(m.text_style(doc, ecad_model::look::TextKind::Tag).height) } else { gap };
             let mut down = t.top;
             for _ in 0..MAX_SPREAD_STEPS {
-                let b = table_box(doc, down, &t.rows, m);
-                let Some(edge) = taken.iter().filter(|o| boxes_overlap(b, **o)).map(|o| o.0.y).reduce(f64::min) else { break };
-                down.y = edge - gap;
+                let b = table_box(doc, t.head, down, &t.rows, m);
+                let lifted = (b.0, Pt::new(b.1.x, b.1.y + above));
+                let Some(edge) = taken.iter().filter(|o| boxes_overlap(lifted, **o)).map(|o| o.0.y).reduce(f64::min) else { break };
+                // The box's top (its title's, when it shows one) goes `above` under that table.
+                down.y = edge - above - (b.1.y - down.y);
             }
-            top = if inside(table_box(doc, down, &t.rows, m), free) { down } else { t.top };
+            top = if inside(table_box(doc, t.head, down, &t.rows, m), free) { down } else { t.top };
         }
-        let b = table_box(doc, top, &t.rows, m);
+        // An automatic table keeps off the drawing too: down the way it started (lined up under its coil), else beside.
+        if t.placement == Placement::Auto {
+            let hit = |p: Pt| {
+                let b = table_box(doc, t.head, p, &t.rows, m);
+                taken.iter().any(|o| boxes_overlap(b, *o)) || drawing.iter().any(|(r, o)| *r != Some(t.head) && boxes_overlap(b, *o))
+            };
+            if hit(top) {
+                let step = 2.5 * unit(doc);
+                let down = (1..=MAX_SPREAD_STEPS).map(|i| Pt::new(top.x, top.y - step * i as f64));
+                let beside = (1..=MAX_SPREAD_STEPS).map(|j| Pt::new(top.x + 2.0 * step * j as f64, top.y));
+                if let Some(p) = down.chain(beside).find(|p| inside(table_box(doc, t.head, *p, &t.rows, m), free) && !hit(*p)) {
+                    top = p;
+                }
+            }
+        }
+        let b = table_box(doc, t.head, top, &t.rows, m);
         if top != t.top && top.is_finite() && taken.iter().all(|o| !boxes_overlap(b, *o)) {
             t.top = top;
             t.parts = table_parts(doc, t.head, top, &t.rows, m);
             t.bottom = top.y - height;
         }
-        taken.push(table_box(doc, t.top, &t.rows, m));
+        taken.push(table_box(doc, t.head, t.top, &t.rows, m));
     }
 }
 
@@ -738,7 +953,7 @@ pub(super) fn shown(doc: &Document, places: &mut Places<'_>, c: DeviceId, m: &dy
         return out;
     }
     let dev = device(doc, c);
-    if dev.head.is_none() {
+    if dev.head.is_none() && dev.lead.is_none() {
         return out;
     }
     for rid in &dev.children {
@@ -750,4 +965,34 @@ pub(super) fn shown(doc: &Document, places: &mut Places<'_>, c: DeviceId, m: &dy
         out.entry(t.page).or_default().extend(t.parts);
     }
     out
+}
+
+/// Millimetres between the place column and the descriptions.
+pub const DESCRIPTION_GAP_MM: f64 = 3.0;
+
+/// The widest place text of `rows`, in the font and size it is drawn with (drawing units).
+fn widest_place(doc: &Document, rows: &[Row], m: &dyn Look) -> f64 {
+    rows.iter().map(|r| m.text_width(doc, ecad_model::look::TextKind::Table, &r.place)).fold(0.0, f64::max)
+}
+
+/// The furthest place column of the row symbols `rows` use (millimetres from the table's top centre).
+fn place_x(doc: &Document, rows: &[Row]) -> f64 {
+    use crate::symbols::table_rows::{TablePart, table_symbol};
+    let kinds: BTreeSet<PoleKind> = rows.iter().map(|r| r.kind).collect();
+    kinds
+        .into_iter()
+        .filter_map(|k| table_symbol(doc, TablePart::Row(k)))
+        .filter_map(|d| d.texts.iter().find(|s| s.text == ecad_model::SlotText::ContactPlace).map(|s| s.at.x))
+        .fold(0.0, f64::max)
+}
+
+/// The height a row of kind `kind` takes (millimetres): its row symbol's own reach above and below its centre line,
+/// a text slot reaching half the table text's height `text_mm`, with a millimetre to spare; at least [`ROW_PITCH_MM`].
+fn row_pitch(doc: &Document, kind: PoleKind, text_mm: f64) -> f64 {
+    use crate::symbols::table_rows::{TablePart, table_symbol};
+    let Some(def) = table_symbol(doc, TablePart::Row(kind)) else { return ROW_PITCH_MM };
+    let lines = segments(&def.graphics).into_iter().flat_map(|(a, b)| [a.y.abs(), b.y.abs()]);
+    let texts = def.texts.iter().map(|s| s.at.y.abs() + text_mm / 2.0);
+    let reach = lines.chain(texts).filter(|v| v.is_finite()).fold(0.0, f64::max);
+    (2.0 * reach + 1.0).clamp(ROW_PITCH_MM, 4.0 * ROW_PITCH_MM)
 }

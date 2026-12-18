@@ -35,7 +35,8 @@ use ecad_model::look::Look;
 /// Most lines a hover description shows (the cable reference hover here and the engine's).
 pub const MAX_HOVER_LINES: usize = 12;
 
-/// `ecad.reference`: ACI 6, magenta (the colour of `ECAD-CABLES`, so a linked text is ByLayer).
+/// `ecad.reference`: ACI 6, magenta: a reference's preview while it is placed. A drawn linked text is in ink (ByLayer
+/// on `ECAD-CABLES`).
 pub const REFERENCE_ACI: u8 = 6;
 /// `ecad.orphan`: ACI 1, red.
 pub const ORPHAN_ACI: u8 = 1;
@@ -125,7 +126,7 @@ pub struct Marker {
     /// The derived text: `/<page>.<column>` of the other end, `/?` for an orphan (or an end that
     /// cannot be located).
     pub text: String,
-    /// Red (`ecad.orphan`) rather than magenta (`ecad.reference`).
+    /// Red (`ecad.orphan`) rather than the layer's ink.
     pub orphan: bool,
     /// The other end, when there is one.
     pub partner: Option<RepresentationId>,
@@ -272,7 +273,10 @@ pub(crate) fn no_wires_here(doc: &Document, cable: CableId) -> String {
 }
 /// R4.
 pub(crate) fn no_reference(doc: &Document, cable: CableId) -> String {
-    format!("{} has no reference to continue from; place one with Cable Reference on its page first.", cable_words(doc, cable))
+    format!(
+        "{} has no reference to continue from. To show it on other wires here, slash them with its tag; to carry its loose lines on, place a Cable Reference on its page first.",
+        cable_words(doc, cable)
+    )
 }
 /// R5.
 pub(crate) fn drawn_here(doc: &Document, cable: CableId) -> String {
@@ -673,7 +677,8 @@ pub fn cables_touched_by(doc: &Document, effect: &ecad_model::document::effect::
         // A page type's sheet that is not its own pages' (handled above) or any other catalogue
         // (the frame, one added later) and a standard, which may come to carry sheets.
         Effect::Style { .. } => return Touch::All("a style catalogue a reference may read (frame, one added later)"), // all
-        Effect::Standard { .. } => return Touch::All("a standard may carry sheets and grids"),                        // all
+        Effect::FieldRule { .. } => {}
+        Effect::Standard { .. } => return Touch::All("a standard may carry sheets and grids"), // all
         // The sheet, length unit or reference style (the guard above passed the other fields).
         Effect::Settings { .. } => return Touch::All("the sheet, length unit or reference style is read by every reference"), // all
         Effect::Prop { object: ObjectRef::Cable(k), .. } => {
@@ -852,7 +857,7 @@ fn connection_point_on(doc: &Document, shown: &BTreeSet<ecad_model::ConnectionPo
     }
     let term = doc.connection_points().get(&t)?;
     let c = term.device()?;
-    let comp = doc.devices().get(&c).and_then(|x| x.tag_shown()).unwrap_or_else(|| format!("{}…", c.hex().get(..8).unwrap_or_default()));
+    let comp = crate::devices::tags::tag_shown_of(doc, c).unwrap_or_else(|| format!("{}…", c.hex().get(..8).unwrap_or_default()));
     Some(format!("{comp}:{}", crate::terminal_strips::terminal_blocks::connection_point_name(doc, t)))
 }
 
@@ -904,31 +909,44 @@ pub struct Continued {
     pub core: Option<String>,
 }
 
-/// Plan `cableslash` with an existing cable's tag on `page` across `crossed`. Continuations and cable references are
-/// named points, so a core through them is one wire on every page it runs on: the slash shows `cable` where its wires
-/// already run and adds no member. Each crossed core must be one of `cable`'s.
+/// What a slash with an existing drawn cable's tag does: the cores it crosses, in crossing order,
+/// and the ops that make the crossed lines not yet in the cable its new cores.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SlashOnto {
+    pub crossed: Vec<Continued>,
+    pub ops: Vec<Op>,
+}
+
+/// Plan `cableslash` with an existing drawn cable's tag on `page` across `crossed`. A crossed core
+/// of `cable` is shown again; a crossed line in no cable becomes a new core of it: the offer's
+/// next free core, or an unlabelled core when it has no offer. So one cable can be marked on
+/// different wires on each page, and twice on one page.
 ///
 /// # Errors
-/// `cable` already has a slash on this page; none of its wires or lines runs on this page; a
-/// crossed wire or line is not one of its cores.
-pub fn plan_slash_continue(doc: &Document, page: PageId, cable: CableId, crossed: &[CorePosition]) -> Result<Vec<Continued>, CmdError> {
+/// A crossed line in another cable; more new lines than the offer's free cores; more cores
+/// placed than a cable holds. Nothing is written then.
+pub fn plan_slash_continue(doc: &Document, cable: CableId, crossed: &[CorePosition]) -> Result<SlashOnto, CmdError> {
     let c = doc.cables().get(&cable).ok_or(CmdError::NotFound(ecad_model::Noun::Cable))?;
     let tag = title(doc, cable);
-    if doc.representations_of(Subject::Cable(cable)).any(|(_, r)| r.page == page && r.role == ecad_model::Role::Slash) {
-        return Err(CmdError::refused(format!("{tag} already has a slash on this page.")));
-    }
-    if !c.cores.iter().any(|m| crate::cables::member_pages(doc, m).contains(&page)) {
-        return Err(CmdError::refused(no_wire_here(&tag)));
-    }
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(crossed.len());
+    let mut new = Vec::new();
     let mut not = Vec::new();
     for at in crossed {
-        match c.cores.iter().find(|m| m.position == *at && *at != CorePosition::Unplaced) {
-            Some(m) => out.push(Continued { position: *at, core: m.label_str().map(str::to_string) }),
-            None => not.push(match at {
-                CorePosition::Wire(w) => format!("Wire {} is not a core of {tag}.", crate::cables::slash::wire_name(doc, *w)),
-                CorePosition::Route { .. } | CorePosition::Unplaced => format!("A line it crosses is not a core of {tag}."),
+        if let Some(m) = c.cores.iter().find(|m| m.position == *at && *at != CorePosition::Unplaced) {
+            out.push(Continued { position: *at, core: m.label_str().map(str::to_string) });
+            continue;
+        }
+        match crate::cables::slash::cable_at(doc, *at) {
+            Some(other) => not.push(match at {
+                CorePosition::Wire(w) => {
+                    format!("Wire {} is a core of {}.", crate::cables::slash::wire_name(doc, *w), title(doc, other))
+                }
+                CorePosition::Route { .. } | CorePosition::Unplaced => format!("A line it crosses is a core of {}.", title(doc, other)),
             }),
+            None => {
+                new.push(out.len());
+                out.push(Continued { position: *at, core: None });
+            }
         }
     }
     if !not.is_empty() {
@@ -937,21 +955,32 @@ pub fn plan_slash_continue(doc: &Document, page: PageId, cable: CableId, crossed
         if more > 0 {
             lines.push(format!("+{more}"));
         }
-        lines.push(format!("A slash with {tag}'s tag shows it where its wires run; slash other wires with a new tag."));
-        return Err(CmdError::refused(lines.join(
-            "
-",
-        )));
+        lines.push(format!("Nothing was changed; a wire is a core of one cable only, so slash only {tag}'s wires and free ones."));
+        return Err(CmdError::refused(lines.join("\n")));
     }
-    Ok(out)
+    let mut ops = Vec::new();
+    if !new.is_empty() {
+        let placed = c.cores.iter().filter(|m| m.position != CorePosition::Unplaced).count();
+        if placed + new.len() > crate::cables::slash::MAX_CABLE_MEMBERS {
+            return Err(crate::cables::commands::cables::too_many());
+        }
+        let labels = match crate::cables::cores::cable_cores(doc, cable).and_then(|n| n.offer) {
+            Some(_) => crate::cables::commands::cables::assign_cores(doc, cable, new.len())?,
+            None => vec![None; new.len()],
+        };
+        let mut after = c.clone();
+        for (i, label) in new.iter().zip(labels) {
+            let Some(m) = out.get_mut(*i) else { continue };
+            crate::styles::cable::place_core(&mut after, label.as_deref().and_then(|l| ecad_model::CoreLabel::new(l).ok()), m.position);
+            m.core = label;
+        }
+        ops.extend(Op::modify_cable(cable, c, after));
+    }
+    Ok(SlashOnto { crossed: out, ops })
 }
 
-/// Refused: a slash with `tag` on a page where none of the cable's wires runs.
-pub(crate) fn no_wire_here(tag: &str) -> String {
-    format!(
-        "{tag} has no wire on this page: a slash with its tag shows it where its wires run. Continue it here with Continue cable, or slash these wires with a new tag."
-    )
-}
+/// How near a kept slash's line must pass a wire to cross it, in drawing units.
+const KEPT_SLASH_TOL: f64 = 1e-6;
 
 /// What erasing cable slashes adds to a drawing edit. `erased` are the representations
 /// the edit unlinks, read on the document before it. Erasing one of a cable's several slashes
@@ -974,9 +1003,22 @@ pub fn slash_erase_followups(doc: &Document, erased: &[(RepresentationId, Repres
         if !kept {
             continue;
         }
+        // A slash kept on one of those pages still marks the cores it crosses there.
+        let still: BTreeSet<CorePosition> = doc
+            .representations_of(Subject::Cable(k))
+            .filter(|(id, r)| r.role == ecad_model::Role::Slash && !gone.contains(id) && pages.contains(&r.page))
+            .flat_map(|(id, r)| {
+                crate::cables::slash::slashes_of(doc, r.page, k)
+                    .into_iter()
+                    .filter(|(item, _, _)| doc.representations().get(&id).is_some_and(|x| x.items.contains(item)))
+                    .flat_map(|(_, a, b)| crate::cables::slash::crossings(doc, r.page, a, b, KEPT_SLASH_TOL).members)
+                    .map(|m| m.position)
+                    .collect::<Vec<_>>()
+            })
+            .collect();
         let only_there = |m: &ecad_model::Core| {
             // A continued core runs on through its named points: it stays.
-            if !m.through.is_empty() {
+            if !m.through.is_empty() || still.contains(&m.position) {
                 return false;
             }
             let on = crate::cables::member_pages(doc, m);

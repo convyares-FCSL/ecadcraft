@@ -28,12 +28,14 @@
 "text.cover.style" = "cover"
 "text.channel_text.style" = "channel_text"
 "text.address.style" = "address"
+"text.channel_number.style" = "channel_number"
 "text.terminal_text.style" = "terminal_text"
+"text.cable_length.style" = "cable_length"
 "location.style" = "box"
 "print.frame.style" = "sheet"
 
 [fields.location]
-line_type = "dashed"
+line_type = "dashdot"
 line_weight = 0.25
 line_colour = "none"
 label_style = "location"

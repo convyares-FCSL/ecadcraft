@@ -124,7 +124,7 @@ fn closed_word_sets_are_listed() {
         ("connector", r#"layout?: "row"|"pins""#),
         ("agentaccess", r#"mode?: "off"|"read"|"write""#),
         ("symboledit", r#"update?: "all"|"selected"|"none"|"new""#),
-        ("terminalblocks", r#"type?: "Feedthrough"|"PE"|"x2"|"x2B"|"x3"|"LNPE"|"SEN"|"DIS"|"FUSE""#),
+        ("terminalblocks", r#"type?: "Feedthrough"|"PE"|"x2"|"x2B"|"x3"|"x3B"|"LNPE"|"SEN"|"SEN2"|"DIS"|"FUSE""#),
     ];
     for (id, words) in rows {
         let help = ecad_engine::commands::help_of(id);
@@ -137,7 +137,7 @@ fn closed_word_sets_are_listed() {
 fn every_terminal_block_type_has_its_listed_word() {
     use ecad_electrical::terminal_strips::terminal_blocks::{TYPE_WORDS, TYPES, by_word};
     assert_eq!(TYPE_WORDS.len(), TYPES.len());
-    for (w, t) in TYPE_WORDS.iter().zip(TYPES) {
+    for (w, t) in TYPE_WORDS.iter().zip(&TYPES) {
         assert!(by_word(w).is_some_and(|x| std::ptr::eq(x, t)), "{w} names {}", t.name);
     }
 }
@@ -408,7 +408,7 @@ fn the_text_commands_refuse_input_uniformly() {
         (
             "showtext",
             json!({"show": "on"}),
-            r#"`kind` (one of "tag", "point_label", "description", "part_number", "continuation_name", "reference", "continuation_caption", "wire_label", "cable_text", "location", "title_value", "title_caption", "title_main", "grid", "table", "table_header", "free", "title_page", "title_rev", "table_heading", "cover", "channel_text", "address", "terminal_text") is required"#,
+            r#"`kind` (one of "tag", "point_label", "description", "part_number", "continuation_name", "reference", "continuation_caption", "wire_label", "cable_text", "location", "title_value", "title_caption", "title_main", "grid", "table", "table_header", "free", "title_page", "title_rev", "table_heading", "cover", "channel_text", "address", "channel_number", "terminal_text", "cable_length") is required"#,
         ),
         ("showtext", json!({"kind": "tag"}), r#"`show` (one of "yes", "no", "first", or null) is required"#),
         ("textplace", json!({"at": [1, 2]}), "`representation` (hex id) is required"),
@@ -435,10 +435,10 @@ fn the_text_commands_keep_their_rule_words() {
         (
             "showtext",
             json!({"kind": "tag", "show": "on", "page": "00000000000000000000000000000001", "device": "00000000000000000000000000000002"}),
-            "Name at most one of representation, component, conductor and page.",
+            "Name at most one of representation, component, conductor, cable and page.",
         ),
         ("showtext", json!({"kind": "tag", "show": "on", "page": "00000000000000000000000000000001"}), "No page 00000000000000000000000000000001."),
-        ("textplace", json!({"representation": "00000000000000000000000000000001"}), "Give an anchor, a point (at), shown or reset."),
+        ("textplace", json!({"representation": "00000000000000000000000000000001"}), "Give an anchor, a point (at), a rotation, shown or reset."),
         (
             "textplace",
             json!({"representation": "00000000000000000000000000000001", "anchor": "up"}),
@@ -800,7 +800,7 @@ fn the_terminal_block_commands_refuse_input_uniformly() {
         (
             "terminalblocks",
             json!({"from": [0, 0], "to": [9, 9], "type": 2}),
-            r#"`type` must be one of "Feedthrough", "PE", "x2", "x2B", "x3", "LNPE", "SEN", "DIS", "FUSE", or null"#,
+            r#"`type` must be one of "Feedthrough", "PE", "x2", "x2B", "x3", "x3B", "LNPE", "SEN", "SEN2", "DIS", "FUSE", or null"#,
         ),
         ("terminalblocks", json!({"from": [0, 0], "to": [9, 9], "strip": "zz"}), "`strip` must be a hex id, or null"),
         ("bridge", json!({"from": "00000000000000000000000000000001"}), "`to` (hex id) is required"),
@@ -822,7 +822,7 @@ fn the_terminal_block_commands_keep_their_rule_words() {
         (
             "terminalblocks",
             json!({"from": [0, 0], "to": [9, 9], "type": "nope"}),
-            r#"`type` must be one of "Feedthrough", "PE", "x2", "x2B", "x3", "LNPE", "SEN", "DIS", "FUSE", or null"#,
+            r#"`type` must be one of "Feedthrough", "PE", "x2", "x2B", "x3", "x3B", "LNPE", "SEN", "SEN2", "DIS", "FUSE", or null"#,
         ),
         ("terminalblocks", json!({"from": [0, 0], "to": [0, 0]}), "`from` and `to` must differ"),
         ("terminalblocks", json!({"from": [0, 0], "to": [9, 9]}), "The line crosses no wire. Draw it across the wires to land."),
@@ -1048,7 +1048,7 @@ fn the_cable_manager_commands_refuse_input_uniformly() {
         (
             "cablenew",
             json!({"colour": 1}),
-            "`colour` is not a parameter of this command; it takes `cable_type`, `cores`, `description`, `from`, `length`, `maker`, `part_number`, `shield`, `tag`, `to`, `type`",
+            "`colour` is not a parameter of this command; it takes `article_number`, `cable_type`, `cores`, `description`, `from`, `length`, `maker`, `part_number`, `shield`, `supplier`, `tag`, `to`, `type`",
         ),
         ("cablenew", json!({"length": true}), "`length` must be text, or null"),
         ("cablenew", json!({"from": "+CAB1"}), "`from` must be an object, or null"),
@@ -1108,8 +1108,8 @@ fn the_typed_cable_manager_commands_still_work() {
     let edit = h.run("cableedit", json!({"cable": "-W01", "set": {"maker": "Lapp", "length": null}})).unwrap_or_else(|e| json!(e));
     assert_eq!((&edit["cable"], &edit["written"], &edit["changed"]), (&k, &json!(true), &json!(["maker", "length"])), "{edit}");
     let doc = h.doc();
-    let cable = doc.cables().values().next().map(|c| c.properties.clone()).unwrap_or_default();
-    assert_eq!(cable.get("maker").map(String::as_str), Some("Lapp"), "{cable:?}");
+    let cable = doc.cables().values().next().cloned().unwrap_or_default();
+    assert_eq!(cable.get("maker"), Some("Lapp"), "the part's maker alone: {cable:?}");
     let gone = h.run("cableremove", json!({"cable": k})).unwrap_or_else(|e| json!(e));
     assert_eq!(gone["removed"], json!(true), "{gone}");
 }
@@ -1229,7 +1229,6 @@ fn the_bom_commands_keep_their_rule_words() {
         ("partline", json!({"device": k, "add": {"part_number": " "}}), "A part line needs at least one field: part_number, maker or description."),
         ("partline", json!({"device": k}), "`line` (1 to 99) is required with `set` or `remove`, or give `add`"),
         ("partline", json!({"device": k, "line": 1}), "-K"),
-        ("bomitem", json!({"qty": "2"}), "An item needs a description."),
         ("bomitem", json!({"description": "x", "set": {}}), "`set` is not an item field. Use description,"),
         ("bomitem", json!({"item": k, "delete": true}), "is not an item."),
         ("article", json!({"part_number": " ", "article_number": "A"}), "`part_number` is required"),
@@ -1566,11 +1565,11 @@ fn the_typed_accessory_commands_still_work() {
     let f = h.run("terminalblocks", json!({"from": [-10, 50], "to": [50, 50]})).unwrap_or(Value::Null);
     let strip = f["strip"].clone();
     let a = h.run("accessory", json!({"strip": strip, "at": "start", "add": ["end_stop"]})).unwrap_or_else(|e| json!(e));
-    assert_eq!((a["changed"].clone(), a["keys"][0]["items"].clone()), (json!(true), json!(["end_stop"])), "{a}");
+    assert_eq!((a["changed"].clone(), a["places"][0]["items"].clone()), (json!(true), json!(["end_stop"])), "{a}");
     let m = h.run("accessory", json!({"strip": strip, "at": "all", "on": true, "items": ["marker"]})).unwrap_or_else(|e| json!(e));
-    assert_eq!(m["keys"].as_array().map(Vec::len), Some(3), "{m}");
+    assert_eq!(m["places"].as_array().map(Vec::len), Some(3), "{m}");
     let none = h.run("accessory", json!({"strip": strip, "at": "all", "on": true, "items": null})).unwrap_or_else(|e| json!(e));
-    assert_eq!(none["keys"][0]["items"], json!([]), "{none}");
+    assert_eq!(none["places"][0]["items"], json!([]), "{none}");
     let l = h.run("jumper", json!({"strip": strip, "positions": "1-3"})).unwrap_or_else(|e| json!(e));
     assert_eq!((l["jumper_bar"].clone(), l["changed"].clone()), (json!(1), json!(true)), "{l}");
     let e = h.run("jumper", json!({"jumper_bar": {"strip": strip, "n": 1}, "remove": ["3"]})).unwrap_or_else(|e| json!(e));
@@ -1702,7 +1701,7 @@ fn contcaption_refuses_input_uniformly_and_keeps_its_rule_words() {
     }
     let rules: &[(Value, &str)] = &[
         (json!({"continuations": [], "caption": "X"}), "Name at least one continuation arrow in `continuations`."),
-        (json!({"continuations": ["00000000000000000000000000000001"], "caption": "A\nB"}), ecad_electrical::continuations::CAPTION_RULE),
+        (json!({"continuations": ["00000000000000000000000000000001"], "caption": "A\u{7}B"}), ecad_electrical::continuations::CAPTION_RULE),
     ];
     for (params, says) in rules {
         let e = h.run("contcaption", params.clone()).err().unwrap_or_default();
@@ -1870,15 +1869,15 @@ fn setprop_on_one_and_on_several_refuse_alike_for_each_rule() {
         ("wire, junction or continuation", [&coil, &coil2], "caption", "Up"),
         ("contacts", [&coil, &coil2], "contacts", "??"),
         ("contact table", [&coil, &coil2], "mirror", "maybe"),
-        ("strip offer", [&strip, &strip2], "terminal_blocks", "lots"),
-        ("PE row part", [&coil, &coil2], "part_number.terminal_block_pe", &long),
+        ("strip data", [&strip, &strip2], "terminal_blocks", "lots"),
+        ("strip data", [&coil, &coil2], "part_number.terminal_block_pe", &long),
         ("connector fields", [&socket, &socket2], "pins", "99"),
         ("strip terminal defaults", [&strip, &strip2], "terminal_block.level.separator", "abcd"),
-        ("level label", [&strip, &strip2], "block_label.1", &long),
+        ("strip data", [&strip, &strip2], "block_label.1", &long),
         ("PLC module fields", [&card, &card2], "plc.addr.start", "x"),
         ("rating", [&coil, &coil2], "rating.1", "10A"),
         ("parts and items", [&coil, &coil2], "part.1.qty", "lots"),
-        ("strip accessories, or free text", [&strip, &strip2], "jumper_bar.1", "zz"),
+        ("strip data", [&strip, &strip2], "jumper_bar.1", "zz"),
     ];
     let doc = h.doc();
     for (what, [one, two], key, value) in rows {
@@ -1928,7 +1927,7 @@ fn place_keeps_its_rule_words() {
         (json!({"tag": "-K9", "at": [0, 0]}), "`symbol` (a starter symbol key, see `symbols`) is required with `device` or `tag`"),
         (json!({"symbol": "nope", "at": [0, 0]}), "No symbol \"nope\". Type List to see them."),
         (json!({"symbol": "coil", "at": [1e15, 0]}), ecad_electrical::commands::input::OUT_OF_RANGE),
-        (json!({"symbol": "coil", "at": [0, 0], "device": "zz"}), "`device` must be a device ID (32 hex digits)"),
+        (json!({"symbol": "coil", "at": [0, 0], "device": "zz"}), "No device -ZZ."),
         (json!({"symbol": "coil", "at": [0, 0], "device": coil, "tag": "-K9"}), "`tag` is for a new device; `device` joins an existing one"),
         (json!({"symbol": "coil", "at": [0, 0], "device": "000000000000000000000000000000ab"}), "No such device."),
         (json!({"symbol": "coil", "at": [0, 0], "location": " "}), "`location` is \"propose\", \"move\", \"keep\" or a code"),

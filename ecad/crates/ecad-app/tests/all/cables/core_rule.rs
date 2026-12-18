@@ -42,10 +42,9 @@ fn core_rows(h: &mut H) -> Vec<ecad_electrical::checks::Check> {
 
 #[test]
 fn core_fixes_go_to_the_cable_and_mark_spare_in_one_transaction() {
+    let tmp = tempfile::Builder::new().prefix("t057 core fixes ").tempdir().unwrap();
     let mut h = harness();
-    let dir = std::env::temp_dir().join(format!("t057 core fixes {}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = crate::checks::ui::demo_file(&dir);
+    let path = crate::checks::ui::demo_file(tmp.path());
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
@@ -101,5 +100,4 @@ fn core_fixes_go_to_the_cable_and_mark_spare_in_one_transaction() {
     assert!(d.cables()[&w90].cores.iter().any(|m| m.label_str() == Some(open.label.as_str()) && m.is_spare()), "the core is stored Spare");
     ok(&mut h, "u");
     assert_eq!(core_rows(&mut h).len(), n, "one undo brings it back");
-    let _ = std::fs::remove_dir_all(&dir);
 }

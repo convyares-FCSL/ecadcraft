@@ -60,7 +60,6 @@ pub(crate) const MAX_SUB_CHARS: usize = 12;
 pub(crate) const MAX_COMPONENTS: usize = crate::commands::input::MAX_HANDLES;
 
 /// Refusals, in words.
-pub const ITEM_NEEDS_DESCRIPTION: &str = "An item needs a description.";
 pub(crate) const PARTLINE_FOR_DEVICES: &str = "partline is for devices and strips.";
 
 /// One field of a part line.
@@ -70,6 +69,10 @@ pub enum Field {
     Maker,
     Description,
     ArticleNumber,
+    /// Who the line is ordered from.
+    Supplier,
+    /// Pieces per pack: the line's quantity then counts packs.
+    Pack,
     Qty,
     Unit,
     Kit,
@@ -79,8 +82,19 @@ pub enum Field {
 }
 
 impl Field {
-    pub const ALL: [Field; 9] =
-        [Field::PartNumber, Field::Maker, Field::Description, Field::ArticleNumber, Field::Qty, Field::Unit, Field::Kit, Field::For, Field::Half];
+    pub const ALL: [Field; 11] = [
+        Field::PartNumber,
+        Field::Maker,
+        Field::Description,
+        Field::ArticleNumber,
+        Field::Supplier,
+        Field::Pack,
+        Field::Qty,
+        Field::Unit,
+        Field::Kit,
+        Field::For,
+        Field::Half,
+    ];
 
     /// The key's last part (`part_number`).
     pub fn word(self) -> &'static str {
@@ -89,6 +103,8 @@ impl Field {
             Field::Maker => "maker",
             Field::Description => "description",
             Field::ArticleNumber => ARTICLE_KEY,
+            Field::Supplier => "supplier",
+            Field::Pack => "pack",
             Field::Qty => QTY_KEY,
             Field::Unit => UNIT_KEY,
             Field::Kit => "kit",
@@ -128,6 +144,17 @@ pub(crate) fn field_words() -> String {
 }
 
 // ---------------------------------------------------------------- quantities
+
+/// A pack size as typed: a whole number of pieces, 1 to [`ecad_model::objects::loose_part::MAX_PACK`].
+///
+/// # Errors
+/// Anything else, in words.
+pub fn parse_pack(text: &str) -> Result<ecad_model::objects::loose_part::Pack, CmdError> {
+    use ecad_model::objects::loose_part::MAX_PACK;
+    ecad_model::naming::words::uint_canonical(text.trim(), MAX_PACK)
+        .and_then(ecad_model::objects::loose_part::Pack::new)
+        .ok_or_else(|| CmdError::refused(format!("A pack is a whole number of pieces, 1 to {MAX_PACK}.")))
+}
 
 /// A quantity in thousandths: a count of pieces, or metres.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -219,14 +246,6 @@ pub(crate) fn parse_unit(text: &str) -> Result<bool, CmdError> {
 // ---------------------------------------------------------------- text values
 
 /// 1 to `max` characters, trimmed, no control characters; empty clears.
-/// An article number as stored (trimmed; empty clears it).
-///
-/// # Errors
-/// Longer than [`MAX_ARTICLE_CHARS`], or control characters.
-pub(crate) fn article_value(value: Option<&str>) -> Result<Option<String>, CmdError> {
-    plain(ARTICLE_KEY, value, MAX_ARTICLE_CHARS)
-}
-
 pub fn plain(key: &str, value: Option<&str>, max: usize) -> Result<Option<String>, CmdError> {
     let Some(v) = value.map(str::trim).filter(|v| !v.is_empty()) else { return Ok(None) };
     if v.chars().count() > max || v.chars().any(char::is_control) {
@@ -364,7 +383,7 @@ fn check_for(doc: &Document, c: DeviceId, text: &str) -> Result<Option<String>, 
 }
 
 /// The ops that keep strips' `part.<n>.for` lists on their positions when a renumber plan `ops`
-/// relabels their terminals (as it keeps `jumper_bar.<n>`), and the preview lines
+/// relabels their terminals (as it keeps the strips' jumper bars), and the preview lines
 /// (`-X05: part line 1 for 1, 5-6 → 1-2, 6`). A list naming no relabelled position is left as
 /// typed; names no terminal had stay.
 pub(crate) fn renumber_for_ops(doc: &Document, ops: &[Op]) -> (Vec<Op>, Vec<String>) {
@@ -410,6 +429,9 @@ pub struct Line {
     pub maker: Option<String>,
     pub description: Option<String>,
     pub article_number: Option<String>,
+    pub supplier: Option<String>,
+    /// Pieces per pack: `qty` counts packs.
+    pub pack: Option<ecad_model::objects::loose_part::Pack>,
     pub qty: Qty,
     pub metres: bool,
     pub kit: Option<String>,
@@ -424,9 +446,10 @@ fn clean(v: Option<impl AsRef<str>>) -> Option<String> {
     v.map(|s| s.as_ref().trim().to_string()).filter(|s| !s.is_empty())
 }
 
-/// The part lines of a component, in line order, and the `part.` keys ECAD does not read (a file
-/// made elsewhere; at most 20 kept). A stored value that does not parse reads as its default and
-/// its key is listed too.
+/// The part lines of numbered `part.` keys, in line order, and the keys that do not read (at most
+/// 20 kept). A value that does not parse reads as its default and its key is listed too. Stored
+/// accessories are typed, so only an edit's scratch keys can list one (`accessories::from_keys`
+/// refuses it).
 pub fn lines(props: &Properties) -> (Vec<Line>, Vec<String>) {
     let mut by_n: BTreeMap<u8, Line> = BTreeMap::new();
     let mut bad = Vec::new();
@@ -447,6 +470,11 @@ pub fn lines(props: &Properties) -> (Vec<Line>, Vec<String>) {
                     Field::Maker => line.maker = clean(Some(v)),
                     Field::Description => line.description = clean(Some(v)),
                     Field::ArticleNumber => line.article_number = clean(Some(v)),
+                    Field::Supplier => line.supplier = clean(Some(v)),
+                    Field::Pack => match parse_pack(v) {
+                        Ok(p) => line.pack = Some(p),
+                        Err(_) => note(k, &mut bad),
+                    },
                     Field::Kit => line.kit = clean(Some(v)),
                     Field::For => line.for_text = clean(Some(v)),
                     Field::Half => match v.trim() {
@@ -519,17 +547,17 @@ pub struct PartSetRow {
 /// shown).
 pub fn part_set(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
     let Some(comp) = doc.devices().get(&c) else { return Vec::new() };
-    let (lines, _) = lines(&comp.properties);
+    let (lines, _) = lines(&crate::reports::accessories::as_keys(&comp.accessories));
     if lines.is_empty() {
         return Vec::new();
     }
     let mut out = vec![PartSetRow {
         n: 0,
         qty: "1".into(),
-        maker: clean(comp.manufacturer.as_ref()),
-        part_number: clean(comp.part_number.as_ref()),
+        maker: clean(comp.manufacturer()),
+        part_number: clean(comp.part_number()),
         description: clean(comp.description.as_ref()),
-        article_number: clean(comp.article_number.as_ref()),
+        article_number: clean(comp.article_number()),
         note: None,
     }];
     for l in lines {
@@ -601,7 +629,12 @@ fn field_value(doc: &Document, c: DeviceId, f: Field, value: Option<&str>, metre
     let key = f.word();
     match f {
         Field::PartNumber | Field::Maker | Field::Description => crate::devices::json::property_value(doc, key, value),
-        Field::ArticleNumber => plain(key, value, MAX_ARTICLE_CHARS),
+        Field::ArticleNumber | Field::Supplier => plain(key, value, MAX_ARTICLE_CHARS),
+        Field::Pack => match value.map(str::trim).filter(|v| !v.is_empty()) {
+            None => Ok(None),
+            Some(_) if metres => Err(CmdError::refused("A line counted in metres comes in no pack.")),
+            Some(v) => parse_pack(v).map(|p| Some(p.to_string())),
+        },
         Field::Kit => plain(key, value, MAX_KIT_CHARS),
         Field::Qty => match value.map(str::trim).filter(|v| !v.is_empty()) {
             None => Ok(None),
@@ -684,6 +717,74 @@ pub(crate) fn rating_column_label(word: &str) -> &'static str {
     best.unwrap_or("Rating")
 }
 
+/// How the ruled BOM page is set up (`bom.page.*`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PageView {
+    pub form: defaults::bom::PageForm,
+    pub group: defaults::bom::PageGroup,
+    pub tags: defaults::bom::PageTags,
+    /// Its columns, in order (`bom.page.columns`).
+    pub columns: Vec<defaults::bom::PageColumn>,
+}
+
+impl PageView {
+    /// The project's settings.
+    pub fn of(doc: &Document) -> PageView {
+        let at = Scope::project();
+        let columns = ecad_model::registry::resolve(doc, &defaults::bom::PAGE_COLUMNS, at).text();
+        let builtin = || match defaults::bom::PAGE_COLUMNS.builtin() {
+            ecad_model::registry::Value::Text(t) => defaults::bom::page_columns_words(t).unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        PageView {
+            form: ecad_model::registry::resolve(doc, &defaults::bom::PAGE_FORM, at).choice().unwrap_or_default(),
+            group: ecad_model::registry::resolve(doc, &defaults::bom::PAGE_GROUP, at).choice().unwrap_or_default(),
+            tags: ecad_model::registry::resolve(doc, &defaults::bom::PAGE_TAGS, at).choice().unwrap_or_default(),
+            columns: defaults::bom::page_columns_words(&columns).unwrap_or_else(builtin),
+        }
+    }
+}
+
+/// `tags` written as the ruled BOM page writes them: each one, or with runs of three or more tags of one prefix and
+/// consecutive numbers consolidated (`-X01…-X05`). A tag not in the usual form (a sub-part, a half) stays as it is.
+///
+/// # Example
+/// ```
+/// use ecad_electrical::reports::bom::tag_runs;
+/// let t = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+/// assert_eq!(tag_runs(&t(&["-X01", "-X02", "-X03", "-X05", "-K01"]), true), "-X01…-X03, -X05, -K01");
+/// assert_eq!(tag_runs(&t(&["-X01", "-X02"]), true), "-X01, -X02");
+/// ```
+pub fn tag_runs(tags: &[String], runs: bool) -> String {
+    if !runs {
+        return tags.join(", ");
+    }
+    // A tag's shape: its prefix, number and printed width (so `-X9` and `-X10` of one padding run together).
+    let shape = |t: &str| {
+        let (p, n) = ecad_model::naming::tag::parse(t)?;
+        Some((t.starts_with('-'), p, n))
+    };
+    let mut out: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < tags.len() {
+        let mut j = i;
+        if let Some((dash, p, n)) = tags.get(i).and_then(|t| shape(t)) {
+            while let Some((d2, p2, n2)) = tags.get(j + 1).and_then(|t| shape(t)) {
+                if d2 != dash || p2 != p || n2 != n + (j + 1 - i) as u64 {
+                    break;
+                }
+                j += 1;
+            }
+        }
+        match (tags.get(i), tags.get(j)) {
+            (Some(a), Some(b)) if j >= i + 2 => out.push(format!("{a}\u{2026}{b}")),
+            _ => out.extend(tags.get(i..=j).unwrap_or_default().iter().cloned()),
+        }
+        i = j + 1;
+    }
+    out.join(", ")
+}
+
 /// Whether part lines are listed under their device (`bom.lines = nested`).
 pub(crate) fn lines_nested(doc: &Document) -> bool {
     ecad_model::registry::resolve(doc, &defaults::bom::LINES, Scope::project()).choice() == Some(defaults::bom::BomLines::Nested)
@@ -724,8 +825,8 @@ pub(crate) fn line_ops(doc: &Document, c: DeviceId, n: u8, fields: &[(Field, Opt
 
 /// `Slotted trunking 50x75, 3.6 m in +CP1` (the location's code from the list).
 pub(crate) fn item_words(doc: &Document, item: &LoosePart) -> String {
-    let unit = if item.unit == ecad_model::objects::loose_part::ItemUnit::Metres { " m" } else { "" };
-    let (d, q) = (item.description.as_str(), item.qty);
+    let unit = if item.unit() == ecad_model::objects::loose_part::ItemUnit::Metres { " m" } else { "" };
+    let (d, q) = (item.description.as_ref().map_or("(no description)", |d| d.as_str()), item.qty());
     match item.location.map(|l| crate::locations::designations::display(doc, "location", &l.hex())) {
         Some(l) => format!("{d}, {q}{unit} in {l}"),
         None => format!("{d}, {q}{unit}"),
@@ -743,6 +844,8 @@ pub(crate) enum ArticleTarget {
     /// A key of an object (a device's field or part line, a strip's part, the project's strip
     /// default) and what it is (`device`, `line`, `strip`).
     Key(ObjectRef, String, &'static str),
+    /// A strip's part slot, or the project's default for it, at the level its part number is stored at.
+    Strip(crate::terminal_strips::parts::Owner, crate::terminal_strips::parts::Slot),
     /// An item: its `article_number`.
     Item(LoosePartId),
 }
@@ -753,18 +856,19 @@ impl ArticleTarget {
         match self {
             ArticleTarget::Key(_, _, w) => w,
             ArticleTarget::Item(_) => "item",
+            ArticleTarget::Strip(..) => "strip",
         }
     }
 }
 
 /// The article keys `article` writes for part number `pn` (and maker `maker`) on `doc`. A strip's
 /// terminal, accessory and jumper parts are written at the level their part number is stored at:
-/// the strip's own key, or the project's `strip_<x>_article_number`.
+/// the strip's own line, else the project's default (a jumper bar's own part: else the strip's jumper part).
 pub(crate) fn article_targets(doc: &Document, pn: &str, maker: Option<&str>) -> Vec<ArticleTarget> {
     let mut out = Vec::new();
     for (id, p) in doc.loose_parts() {
-        let maker_ok = maker.is_none_or(|m| same(p.manufacturer.as_ref(), m));
-        if same(p.part_number.as_ref(), pn) && maker_ok {
+        let maker_ok = maker.is_none_or(|m| same(p.part.maker(), m));
+        if same(p.part.part_number(), pn) && maker_ok {
             out.push(ArticleTarget::Item(*id));
         }
     }
@@ -775,16 +879,16 @@ pub(crate) fn article_targets(doc: &Document, pn: &str, maker: Option<&str>) -> 
         }
         let maker_ok = |k: &str| maker.is_none_or(|m| same(comp.get(k), m));
         let strip = crate::terminal_strips::strip_of(doc, *c).is_some();
-        if same(comp.part_number.as_ref(), pn) && maker_ok(ecad_model::objects::devices::MAKER_KEY) && !strip {
+        if same(comp.part_number(), pn) && maker_ok(ecad_model::objects::devices::MAKER_KEY) && !strip {
             out.push(ArticleTarget::Key(ObjectRef::Device(*c), ARTICLE_KEY.to_string(), "device"));
         }
         if strip {
-            for (part, mk, article, project_maker) in strip_slots(props) {
-                // The maker as the BOM reads it: the strip's, else the project's.
-                let maker_here =
-                    comp.get(&mk).filter(|v| !v.trim().is_empty()).or_else(|| project_maker.and_then(|k| doc.display().get(&k)).map(String::as_str));
-                if same(comp.get(&part), pn) && maker.is_none_or(|m| same(maker_here, m)) {
-                    out.push(ArticleTarget::Key(ObjectRef::Device(*c), article, "strip"));
+            use crate::terminal_strips::parts::{self, Owner};
+            for slot in parts::slots_of(doc, *c) {
+                let own = parts::own(doc, Owner::Strip(*c), slot);
+                let line = parts::resolved(doc, *c, slot);
+                if own.part_number().is_some() && same(line.part_number(), pn) && maker.is_none_or(|m| same(line.maker(), m)) {
+                    out.push(ArticleTarget::Strip(Owner::Strip(*c), slot));
                 }
             }
         }
@@ -794,53 +898,12 @@ pub(crate) fn article_targets(doc: &Document, pn: &str, maker: Option<&str>) -> 
             }
         }
     }
-    // The project's strip part defaults (`strip_<code>_part_number`, `strip_<item>_part_number`).
-    for (part, mk, article) in project_strip_slots() {
-        if same(doc.display().get(&part), pn) && maker.is_none_or(|m| same(doc.display().get(&mk), m)) {
-            out.push(ArticleTarget::Key(ObjectRef::Project, article, "strip"));
+    // The project's strip part defaults.
+    for slot in crate::terminal_strips::parts::project_slots() {
+        let line = crate::terminal_strips::parts::own(doc, crate::terminal_strips::parts::Owner::Project, slot);
+        if same(line.part_number(), pn) && maker.is_none_or(|m| same(line.maker(), m)) {
+            out.push(ArticleTarget::Strip(crate::terminal_strips::parts::Owner::Project, slot));
         }
     }
     out
-}
-
-/// A strip's own part slots: (part number key, maker key, article key, the project's maker key)
-/// of each terminal type, each accessory and each jumper bar's own part
-/// (which has no project default of its own).
-fn strip_slots(props: &Properties) -> Vec<(String, String, String, Option<String>)> {
-    let mut v: Vec<(String, String, String, Option<String>)> = crate::terminal_strips::terminal_blocks::TYPES
-        .iter()
-        .map(|t| {
-            let k = |f: &str| crate::terminal_strips::strip_model::type_key(t, f);
-            (k("part_number"), k("maker"), k(ARTICLE_KEY), Some(format!("strip_{}_maker", t.key_word())))
-        })
-        .collect();
-    let item_keys = |pre: &str| (format!("{pre}.part_number"), format!("{pre}.maker"), format!("{pre}.{ARTICLE_KEY}"));
-    v.extend(crate::terminal_strips::accessories::PART_ITEMS.iter().map(|i| {
-        let (p, m, a) = item_keys(i);
-        let pm = crate::terminal_strips::accessories::project_key(&m);
-        (p, m, a, Some(pm))
-    }));
-    v.extend(ecad_model::connectivity::jumper_bars::of(props).into_iter().map(|(n, _)| {
-        let (p, m, a) = item_keys(&ecad_model::connectivity::jumper_bars::key(n));
-        (p, m, a, None)
-    }));
-    v
-}
-
-/// The project's strip part slots: (part number key, maker key, article key), terminal types as
-/// `strip_<code>_*` and accessories as `strip_<item>_*`.
-fn project_strip_slots() -> Vec<(String, String, String)> {
-    let mut v: Vec<(String, String, String)> = crate::terminal_strips::terminal_blocks::TYPES
-        .iter()
-        .map(|t| {
-            (format!("strip_{}_part_number", t.key_word()), format!("strip_{}_maker", t.key_word()), format!("strip_{}_{ARTICLE_KEY}", t.key_word()))
-        })
-        .collect();
-    let pk = crate::terminal_strips::accessories::project_key;
-    v.extend(
-        crate::terminal_strips::accessories::PART_ITEMS
-            .iter()
-            .map(|i| (pk(&format!("{i}.part_number")), pk(&format!("{i}.maker")), pk(&format!("{i}.{ARTICLE_KEY}")))),
-    );
-    v
 }

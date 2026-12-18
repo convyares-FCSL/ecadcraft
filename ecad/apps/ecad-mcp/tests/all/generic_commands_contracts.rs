@@ -149,12 +149,14 @@ type Params = fn(&mut Client, &Fx) -> Value;
 
 /// Wires, nets and cables.
 const WIRES_AND_CABLES: &[(&str, Params)] = &[
+    ("busbar", |_, f| json!({"wires": [f.conductor]})),
     ("cablecontinue", |c, f| {
         c.exec("cablereference", json!({"cable": f.cable, "at": [330, 65]}));
         c.exec("newpage", json!({"title": "Field"}));
         json!({"cable": f.cable, "at": [130, 150], "toward": [130, 130]})
     }),
     ("cableedit", |_, f| json!({"cable": f.cable, "set": {"length": "3.5", "description": "Pump feed"}})),
+    ("cablemark", |_, f| json!({"cable": f.cable, "symbol": "twist", "at": [325, 95]})),
     ("cablenew", |_, _| json!({"tag": "-W09", "cores": "3G"})),
     ("cablereference", |_, f| json!({"cable": f.cable, "at": [330, 65]})),
     // A cable drawn on a page is deleted there; one made in the cable manager is removed.
@@ -188,6 +190,7 @@ const DEVICES: &[(&str, Params)] = &[
     }),
     ("bomitem", |_, _| json!({"description": "DIN rail 35x7.5", "qty": "1.5", "unit": "m"})),
     ("devicedelete", |_, f| json!({"device": f.contact})),
+    ("drawtable", |_, _| json!({"at": [20, 250], "columns": [30, 40], "rows": [8], "cells": [["A", "B"]]})),
     ("ecaddelete", |_, f| json!({"device": f.contact})),
     ("finalise", |c, _| {
         c.exec("numbering", json!({"provisional": true}));
@@ -198,13 +201,30 @@ const DEVICES: &[(&str, Params)] = &[
         let other = s(&c.exec("place", json!({"symbol": "coil", "at": [60, 250]})), "device");
         json!({"kind": "mechanical_interlock", "devices": [f.coil, other]})
     }),
+    ("contactdescription", |c, f| {
+        let no = c.exec("place", json!({"symbol": "no", "at": [200, 250], "device": f.coil}));
+        json!({"representation": no["representation"], "text": "Stops the pump"})
+    }),
+    ("linksymbols", |c, f| {
+        let again = c.exec("place", json!({"symbol": "no", "at": [200, 250], "device": f.coil}));
+        json!({"symbols": [f.coil_rep, again["representation"]]})
+    }),
+    ("mainsymbol", |c, f| {
+        let again = c.exec("place", json!({"symbol": "coil", "at": [200, 250], "device": f.coil}));
+        json!({"representation": again["representation"]})
+    }),
     ("mirrormove", |c, f| {
         c.exec("place", json!({"symbol": "no", "at": [200, 250], "device": f.coil}));
         json!({"device": f.coil, "at": [75, 45]})
     }),
     ("numbering", |_, _| json!({"provisional": true})),
     ("partline", |_, f| json!({"device": f.coil, "add": {"part_number": "AB-1NO", "maker": "Generic"}})),
+    ("partset", |_, f| json!({"device": f.coil, "made_by": {"company": "Generic", "part_number": "CT-9A"}})),
     ("pointrole", |_, f| json!({"device": f.coil, "point": "A1", "role": "supply"})),
+    ("subpart", |c, f| {
+        let plug = s(&c.exec("connector", json!({"halves": "plug", "pins": 2, "layout": "row", "at": [60, 200]})), "device");
+        json!({"device": plug, "of": f.coil, "name": "X01"})
+    }),
     ("renumber", |_, _| json!({"kind": "terminal_blocks", "start": 3})),
     ("setfunction", |_, f| json!({"device": f.coil, "value": "=F1"})),
     ("setlocation", |_, f| json!({"device": f.coil, "value": "+CP1"})),
@@ -216,6 +236,10 @@ const DEVICES: &[(&str, Params)] = &[
         float_switch(json!({"definition": def, "points": moved, "update": "selected", "copies": [rep]}))
     }),
     ("symbolnew", |_, _| float_switch(json!({}))),
+    ("starterupdate", |c, _| {
+        older_coil(c);
+        json!({})
+    }),
     ("symbolupdate", |c, _| {
         let (def, rep) = float_switch_placed(c);
         let moved = json!([{"key": "1", "label": "BN", "at": [0, 10]}, {"key": "2", "label": "BU", "at": [0, -5]}]);
@@ -229,6 +253,11 @@ const DEVICES: &[(&str, Params)] = &[
         let link = c.exec("linkdevices", json!({"kind": "mechanical_interlock", "devices": [f.coil, other]}));
         json!({"link": s(&link, "link")})
     }),
+    ("unlinksymbols", |c, f| {
+        let again = c.exec("place", json!({"symbol": "no", "at": [200, 250], "device": f.coil}));
+        c.exec("linksymbols", json!({"symbols": [f.coil_rep, again["representation"]]}));
+        json!({"representation": again["representation"]})
+    }),
     ("userfield", |_, _| json!({"name": "Row", "kind": "number", "unit": "mm"})),
 ];
 
@@ -236,6 +265,8 @@ const DEVICES: &[(&str, Params)] = &[
 const PLC_AND_STRIPS: &[(&str, Params)] = &[
     ("accessory", |_, f| json!({"strip": f.strip, "at": "start", "items": ["end_stop"]})),
     ("jumper", |_, f| json!({"connection_points": [f.strip_points[0], f.strip_points[2]]})),
+    ("strippart", |_, f| json!({"strip": f.strip, "item": "end_stop", "part_number": "ES-1"})),
+    ("strip", |_, f| json!({"strip": f.strip, "offer": "12+2PE"})),
     ("plcadd", |_, f| json!({"symbol": "plcdq", "rack": f.rack, "slot": 4})),
     ("plcadd", |_, _| json!({"symbol": "plccpu"})),
     ("plcaddress", |_, f| json!({"rack": f.rack, "style": "iec"})),
@@ -307,6 +338,18 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         let b = json!({"face": {"face": "plate", "point": "bottom-right"}});
         json!({"location": "+CP1", "a": a, "b": b, "offset": 15})
     }),
+    ("panelnote", |c, _| {
+        enclosure(c);
+        let rail = c.exec("rail", json!({"location": "+CP1", "from": [20, 600], "length": 500}));
+        json!({"item": rail["item"], "note": "Motor starters"})
+    }),
+    ("panelbusbar", |c, f| {
+        let page = panel_page(c);
+        c.exec("rail", json!({"location": "+CP1", "from": [20, 600], "length": 500}));
+        c.exec("setprop", json!({"device": f.coil, "key": "mounting", "value": "rail"}));
+        c.exec("placefootprint", json!({"device": f.coil, "page": page, "at": [200, 600]}));
+        json!({"from": f.coil, "to": f.coil, "part_number": "BB-1"})
+    }),
     ("deletepanelitem", |c, _| {
         enclosure(c);
         let rail = c.exec("rail", json!({"location": "+CP1", "from": [20, 600], "length": 500}));
@@ -348,6 +391,11 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         c.exec("setdefault", json!({"key": "symbol.coil.prefix", "level": "project", "value": "Q"}));
         json!({"key": "symbol.coil.prefix"})
     }),
+    ("fieldrule", |_, _| json!({"field": "part.order_code", "name": "Article No"})),
+    ("applyfielddefaults", |c, _| {
+        c.exec("fieldrule", json!({"field": "part.order_code", "required": "yes"}));
+        json!({})
+    }),
     ("renamefolder", |_, f| json!({"folder": f.folder, "name": "Power"})),
     ("renamepage", |_, f| json!({"page": f.page, "title": "Supply"})),
     ("renumberpages", |c, f| {
@@ -364,6 +412,41 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         json!({"id": own["id"], "name": "Works frame"})
     }),
 ];
+
+/// Moves every coil onto an older copy of the built-in coil symbol (one graphic fewer, its own content hash), committed
+/// by the person: what a project made before the library's coil changed holds.
+fn older_coil(c: &mut Client) {
+    use ecad_model::{Author, DefinitionId, ItemKind, Op};
+    c.s.with_session(|s, p| {
+        p.configure(s, |p| {
+            let doc = p.ledger.document();
+            let current = ecad_electrical::symbols::catalogue::by_key("coil").and_then(|k| k.definition().ok()).unwrap();
+            let now = doc.definitions().iter().find(|(_, d)| d.origin == current.origin).map(|(id, _)| *id).unwrap();
+            let mut older = current.clone();
+            older.graphics.pop();
+            let hash = ecad_file::definition_hash(&older).unwrap();
+            if let Some(o) = older.origin.as_mut() {
+                o.content_hash = hash;
+            }
+            let old: DefinitionId = p.ids.fresh();
+            let mut ops = vec![Op::EmbedDefinition { id: old, definition: older }];
+            for i in doc.items_using(now) {
+                let before = doc.items().get(&i).unwrap().clone();
+                let mut after = before.clone();
+                if let ItemKind::Symbol(sym) = &mut after.kind {
+                    sym.definition = old;
+                }
+                ops.push(Op::ModifyItem { id: i, before, after });
+            }
+            for d in doc.components_using(now) {
+                ops.push(Op::SetDeviceDefinition { id: d, before: Some(now), after: Some(old) });
+            }
+            p.ledger.commit(Author::User, "older coil", ops).unwrap();
+        })
+        .unwrap()
+    })
+    .unwrap();
+}
 
 /// Every row.
 fn rows() -> impl Iterator<Item = &'static (&'static str, Params)> {

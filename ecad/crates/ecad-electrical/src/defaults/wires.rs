@@ -3,7 +3,8 @@
 //!
 //! Read them through `crate::wires::commands::wires::join_by_default`, `wires::label_rule::label_rule`, `wires::label_rule::label_rule_word` and
 //! `wires::label_rule::label_min_length`, not by key. Their built-ins are data (`defaults/wires.toml`, brief;
-//! a project's chosen value is its `settings.wiring` field, absent when it chose none.
+//! a project's chosen value is its `settings.wiring` field, absent when it chose none; `wiring.label_form` is a project
+//! property, read through [`label_form`].
 
 use ecad_model::registry::data::Slot;
 use ecad_model::registry::{Entry, Kind, Level, ProjectSource, Value};
@@ -30,8 +31,8 @@ const LABEL_RULES: &[&str] = <ecad_model::connectivity::wiring::LabelRule as eca
 /// The keys of the wire-label settings (the Standards screen's Wire labels group): how labels
 /// write colours, which wires get one and the shortest labelled wire. A wire's Properties lists
 /// them with its own values.
-pub fn wire_label_keys() -> [&'static str; 3] {
-    [crate::defaults::settings::COLOUR_STYLE.key, WIRING_LABEL_RULE.key, WIRING_LABEL_MIN_LENGTH.key]
+pub fn wire_label_keys() -> [&'static str; 4] {
+    [crate::defaults::settings::COLOUR_STYLE.key, WIRING_LABEL_RULE.key, WIRING_LABEL_MIN_LENGTH.key, WIRING_LABEL_FORM.key]
 }
 
 /// The label rule the project chose in `settings.wiring`, as a registered word; `None` when it
@@ -53,6 +54,24 @@ pub static WIRING_LABEL_RULE: Entry = Entry {
     project: ProjectSource::Settings(label_rule_setting),
 };
 
+/// `wiring.label_form`: how conductor labels are drawn, `above` (one run, the default) or `inline` (the number in a
+/// box across the wire); a wire type may say otherwise.
+pub static WIRING_LABEL_FORM: Entry = Entry {
+    key: "wiring.label_form",
+    label: "Wire label form",
+    group: "Wire labels",
+
+    kind: Kind::Choice(<ecad_model::connectivity::wiring::LabelForm as ecad_model::Word>::WORDS),
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// The project's label form ([`WIRING_LABEL_FORM`]).
+pub fn label_form(doc: &ecad_model::Document) -> ecad_model::connectivity::wiring::LabelForm {
+    ecad_model::registry::resolve(doc, &WIRING_LABEL_FORM, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
+}
+
 /// The shortest labelled wire the project chose, `None` when it chose none.
 fn label_min_length_setting(s: &ecad_model::ProjectSettings) -> Option<Value<'_>> {
     s.wiring.label_min_length.map(Value::Length)
@@ -73,5 +92,144 @@ pub static WIRING_LABEL_MIN_LENGTH: Entry = Entry {
     project: ProjectSource::Settings(label_min_length_setting),
 };
 
+/// The longest drain label.
+pub const MAX_DRAIN_LABEL: usize = 8;
+
+fn drain_label_ok(t: &str) -> bool {
+    let n = t.chars().count();
+    (1..=MAX_DRAIN_LABEL).contains(&n) && t.trim() == t && !t.chars().any(char::is_control)
+}
+
+/// `wiring.cable_drain_label`: what a drain core shows where a core label goes (`SLD`), 1 to
+/// [`MAX_DRAIN_LABEL`] characters.
+pub static CABLE_DRAIN_LABEL: Entry = Entry {
+    key: "wiring.cable_drain_label",
+    label: "Drain core label",
+    group: "Cables",
+
+    kind: Kind::Parsed { max_chars: MAX_DRAIN_LABEL, parse: drain_label_ok },
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// The project's drain label ([`CABLE_DRAIN_LABEL`]).
+pub fn drain_label(doc: &ecad_model::Document) -> String {
+    let t = ecad_model::registry::resolve(doc, &CABLE_DRAIN_LABEL, ecad_model::registry::Scope::project()).text();
+    if drain_label_ok(&t) { t } else { "SLD".to_string() }
+}
+
+ecad_model::word_enum! {
+    /// Whether a cable shows its length (`LEN = 2m`): under its tag at a slash, beside its core line when drawn as text.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum SlashLength {
+        #[default]
+        Show,
+        Hide,
+    }
+}
+
+/// `wiring.cable_length`: whether a cable shows its length, at its slash or drawn as text ([`SlashLength`]).
+pub static CABLE_SLASH_LENGTH: Entry = Entry {
+    key: "wiring.cable_length",
+    label: "Cable length at the slash",
+    group: "Cables",
+
+    kind: Kind::Choice(<SlashLength as ecad_model::Word>::WORDS),
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// The project's [`CABLE_SLASH_LENGTH`].
+pub fn slash_length(doc: &ecad_model::Document) -> SlashLength {
+    ecad_model::registry::resolve(doc, &CABLE_SLASH_LENGTH, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
+}
+
+/// `wiring.cable_form`: how a cable with no form of its own is drawn, `slash` or `text` ([`ecad_model::CableForm`]).
+pub static CABLE_FORM: Entry = Entry {
+    key: "wiring.cable_form",
+    label: "Cables drawn as",
+    group: "Cables",
+
+    kind: Kind::Choice(<ecad_model::CableForm as ecad_model::Word>::WORDS),
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// How cable `k` is drawn: its own form, else the project's ([`CABLE_FORM`]).
+pub fn cable_form(doc: &ecad_model::Document, k: ecad_model::CableId) -> ecad_model::CableForm {
+    doc.cables()
+        .get(&k)
+        .and_then(|c| c.form)
+        .unwrap_or_else(|| ecad_model::registry::resolve(doc, &CABLE_FORM, ecad_model::registry::Scope::project()).choice().unwrap_or_default())
+}
+
+/// The project only: the numbering pass in `ecad_model` reads these three from the project
+/// ([`ecad_model::connectivity::wiring::Numbering`]), so a standard may not set them.
+const PROJECT: &[Level] = &[Level::Project];
+
+/// `wiring.number_auto`: whether drawing wires numbers them; `no` (a numbering run numbers them).
+pub static WIRING_NUMBER_AUTO: Entry = Entry {
+    key: ecad_model::connectivity::wiring::NUMBER_AUTO_KEY,
+    label: "Number wires as they are drawn",
+    group: "Wire numbers",
+
+    kind: Kind::Flag,
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: PROJECT,
+    project: ProjectSource::Property,
+};
+
+/// `wiring.number_cores`: whether cable cores carry wire numbers; `no`.
+pub static WIRING_NUMBER_CORES: Entry = Entry {
+    key: ecad_model::connectivity::wiring::NUMBER_CORES_KEY,
+    label: "Number cable cores",
+    group: "Wire numbers",
+
+    kind: Kind::Flag,
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: PROJECT,
+    project: ProjectSource::Property,
+};
+
+/// `wiring.number_order`: where a numbering run goes on a page after the potential and the page, `columns` (top to
+/// bottom, then left to right) or `rows` (left to right, then down).
+pub static WIRING_NUMBER_ORDER: Entry = Entry {
+    key: ecad_model::connectivity::wiring::NUMBER_ORDER_KEY,
+    label: "Numbering order",
+    group: "Wire numbers",
+
+    kind: Kind::Choice(<ecad_model::connectivity::wiring::NumberOrder as ecad_model::Word>::WORDS),
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: PROJECT,
+    project: ProjectSource::Property,
+};
+
+/// `wire.cable_text.leg_min`: a text cable on a wire prints on each leg at least this long (millimetres); a wire with no
+/// such leg prints it once, on its longest.
+pub static CABLE_TEXT_LEG_MIN: Entry = Entry {
+    key: "wire.cable_text.leg_min",
+    label: "Shortest leg with its own cable text",
+    group: "Cables",
+    kind: Kind::Length { min: 1.0, max: 1000.0 },
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: &[Level::Standard, Level::Project],
+    project: ProjectSource::Property,
+};
+
 /// Every entry of this file, in the order `defaults` lists them.
-pub static ENTRIES: &[&Entry] = &[&WIRE_JOIN, &WIRING_LABEL_RULE, &WIRING_LABEL_MIN_LENGTH];
+pub static ENTRIES: &[&Entry] = &[
+    &WIRE_JOIN,
+    &WIRING_LABEL_RULE,
+    &WIRING_LABEL_MIN_LENGTH,
+    &WIRING_LABEL_FORM,
+    &WIRING_NUMBER_AUTO,
+    &WIRING_NUMBER_CORES,
+    &WIRING_NUMBER_ORDER,
+    &CABLE_FORM,
+    &CABLE_DRAIN_LABEL,
+    &CABLE_SLASH_LENGTH,
+    &CABLE_TEXT_LEG_MIN,
+];

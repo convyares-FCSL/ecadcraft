@@ -62,6 +62,7 @@ mod items {
         let rail = PanelItem {
             enclosure: EnclosureId(0x20),
             face: Face::Plate,
+            note: None,
             kind: PanelItemKind::Rail {
                 from: FacePt::new(20.0, 600.0),
                 length: Mm(500.0),
@@ -75,6 +76,7 @@ mod items {
             p.panel_items.insert(RAIL, rail);
             let r = Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Device(DeviceId(0x50)),
                 page: PageId(0x30),
                 form: Form::Footprint(place),

@@ -10,35 +10,30 @@
 //!   ([`ecad_model::connectivity::jumper_bars::level_of_key`]). A level drawn with one clamp is a Checks error.
 //! - A position's **type** is read from the starter of the symbols that draw it; the first drawn
 //!   level (lowest terminal ID) decides when they differ (`position-mixed`).
-//! - The **shown label** of level n of position p is the strip property `block_label.<p>.<n>`, else
-//!   `p` for a one-level type, else `p` + separator + level name (`1.L`). Separator and level names
-//!   are registry entries (`crate::defaults::terminal_blocks`), resolved strip → project → built-in.
+//! - The **shown label** of level n of position p is the strip's own level label
+//!   (`TerminalStrip::level_labels`), else `p` for a one-level type, else `p` + separator + level name (`1.L`).
+//!   Separator and level names are registry entries (`crate::defaults::terminal_blocks`), resolved strip → project →
+//!   built-in.
 //! - Types, codes, level counts, bridges and geometry are what a part *is*: catalogue code here,
-//!   never defaults.
+//!   never defaults. A project names a type by its library entry, the identity of its whole-terminal starter
+//!   ([`type_ref`]); everything keyed by a position label moves with it in one place
+//!   (`TerminalStrip::relabelled`).
 //!
 //! Nothing here changes a project.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::connectivity::jumper_bars::{level_of_key, natural_key};
+use ecad_model::objects::devices::{TerminalTypeRef, TypeCount};
 use ecad_model::{ConnectionPointDef, ConnectionPointId, DeviceId, Document, PointKey, Primitive, Pt, RepresentationId, Subject};
 
 use crate::CmdError;
 use crate::symbols::StarterKey;
 
-/// The strip property prefix of a level's own label: `block_label.<p>.<n>`.
-pub const LABEL_PREFIX: &str = "block_label.";
 /// The `setprop` key prefix of a fuse position's rating: `rating.<p>`. The rating is the
 /// strip's typed field ([`ecad_model::objects::devices::TerminalStrip::fuses`]), not a
 /// property.
 pub(crate) const RATING_PREFIX: &str = ecad_model::objects::devices::RATING_OF_PREFIX;
-/// Every strip property keyed by a position label: what renumbering and `terminalblocklabel`
-/// move with a position, in one list, so a prefix added later is never left behind. `acc.after.`
-/// and `acc.on.` are accessory placements, `block_label.` is a level label; `jumper_bar.` values name
-/// positions inside and are rewritten, not moved ([`crate::terminal_strips::accessories::renumber_ops`]). A fuse
-/// position's rating is the strip's field and moves with [`moved_fuses`].
-pub const POSITION_KEYED: &[&str] =
-    &[crate::terminal_strips::accessories::AFTER_PREFIX, crate::terminal_strips::accessories::ON_PREFIX, LABEL_PREFIX];
 
 /// Most characters of a position label (`terminalblocklabel {position}`).
 pub const MAX_POSITION_CHARS: usize = 16;
@@ -62,8 +57,12 @@ pub struct BlockType {
     pub name: &'static str,
     /// The words of the plan header (`three-level`).
     pub word: &'static str,
-    /// Built-in level names, one per level, top deck first.
+    /// Built-in level names of one deck, top first: on a type of one deck the level names, on a type of more the
+    /// role of each level in its deck (`S`, `+`, `-`).
     pub levels: &'static [&'static str],
+    /// How many decks repeat those levels, top deck first. With more than one, a level is named by its deck number
+    /// and its role (`1S`, `2-`): typed here, never read back from the name.
+    pub decks: u32,
     /// Levels joined inside the block, by level number (all their clamps are one net).
     pub bridges: &'static [&'static [u8]],
     /// Levels whose clamps are not joined: the block breaks the net between clamp 1 and clamp 2 (disconnect, fuse).
@@ -81,12 +80,26 @@ impl PartialEq for BlockType {
 impl BlockType {
     /// How many levels.
     pub fn count(&self) -> u32 {
-        u32::try_from(self.levels.len()).unwrap_or(1)
+        u32::try_from(self.levels.len()).unwrap_or(1).saturating_mul(self.decks.max(1))
     }
 
     /// Whether it has more than one level.
     pub fn multi(&self) -> bool {
-        self.levels.len() > 1
+        self.count() > 1
+    }
+
+    /// Every level's name, level 1 first, from the names of one deck (`roles`): the names themselves on a type of
+    /// one deck, else deck number and role, deck by deck (`1S`, `1+`, `1-`, `2S` …).
+    pub fn level_names_from(&self, roles: &[String]) -> Vec<String> {
+        if self.decks <= 1 {
+            return roles.to_vec();
+        }
+        (1..=self.decks).flat_map(|deck| roles.iter().map(move |r| format!("{deck}{r}"))).collect()
+    }
+
+    /// Every level's built-in name, level 1 first.
+    pub fn builtin_level_names(&self) -> Vec<String> {
+        self.level_names_from(&self.levels.iter().map(|x| x.to_string()).collect::<Vec<_>>())
     }
 
     /// The definition keys of level `n`: its two clamps (`.n.1`, `.n.2`).
@@ -132,8 +145,9 @@ impl BlockType {
 
 const NONE: &[&[u8]] = &[];
 
-/// The catalogue, in offer order. Adding a type is a row here and its starters.
-pub static TYPES: &[BlockType] = &[
+/// The catalogue, in offer order. Adding a type is a row here, its starters and one more in [`TYPE_COUNT`]
+/// (the array length makes a missed count a build error).
+pub static TYPES: [BlockType; TYPE_COUNT] = [
     BlockType {
         key: StarterKey::TerminalBlock,
         level_starters: &[],
@@ -141,6 +155,7 @@ pub static TYPES: &[BlockType] = &[
         name: "Feed-through terminal",
         word: "feed-through",
         levels: &["1"],
+        decks: 1,
         bridges: NONE,
         breaks: false,
         pe_level: None,
@@ -152,6 +167,7 @@ pub static TYPES: &[BlockType] = &[
         name: "PE terminal",
         word: "PE",
         levels: &["1"],
+        decks: 1,
         bridges: NONE,
         breaks: false,
         pe_level: Some(1),
@@ -163,6 +179,7 @@ pub static TYPES: &[BlockType] = &[
         name: "Two-level terminal",
         word: "two-level",
         levels: &["1", "2"],
+        decks: 1,
         bridges: NONE,
         breaks: false,
         pe_level: None,
@@ -174,6 +191,7 @@ pub static TYPES: &[BlockType] = &[
         name: "Two-level terminal, bridged",
         word: "two-level bridged",
         levels: &["1", "2"],
+        decks: 1,
         bridges: &[&[1, 2]],
         breaks: false,
         pe_level: None,
@@ -185,7 +203,21 @@ pub static TYPES: &[BlockType] = &[
         name: "Three-level terminal",
         word: "three-level",
         levels: &["1", "2", "3"],
+        decks: 1,
         bridges: NONE,
+        breaks: false,
+        pe_level: None,
+    },
+    // All three levels joined inside the block (a distribution terminal): one net, no jumper bar pieces.
+    BlockType {
+        key: StarterKey::TerminalBlock3Bridged,
+        level_starters: &[StarterKey::TerminalBlock3BridgedL1, StarterKey::TerminalBlock3BridgedL2, StarterKey::TerminalBlock3BridgedL3],
+        offer: "x3B",
+        name: "Three-level terminal, bridged",
+        word: "three-level bridged",
+        levels: &["1", "2", "3"],
+        decks: 1,
+        bridges: &[&[1, 2, 3]],
         breaks: false,
         pe_level: None,
     },
@@ -196,6 +228,7 @@ pub static TYPES: &[BlockType] = &[
         name: "L/N/PE terminal",
         word: "L/N/PE",
         levels: &["L", "N", "PE"],
+        decks: 1,
         bridges: NONE,
         breaks: false,
         pe_level: Some(3),
@@ -207,6 +240,26 @@ pub static TYPES: &[BlockType] = &[
         name: "Sensor terminal",
         word: "sensor",
         levels: &["S", "+", "-"],
+        decks: 1,
+        bridges: NONE,
+        breaks: false,
+        pe_level: None,
+    },
+    BlockType {
+        key: StarterKey::TerminalBlockSensor2,
+        level_starters: &[
+            StarterKey::TerminalBlockSensor2L1,
+            StarterKey::TerminalBlockSensor2L2,
+            StarterKey::TerminalBlockSensor2L3,
+            StarterKey::TerminalBlockSensor2L4,
+            StarterKey::TerminalBlockSensor2L5,
+            StarterKey::TerminalBlockSensor2L6,
+        ],
+        offer: "SEN2",
+        name: "Sensor terminal, two decks",
+        word: "two-deck sensor",
+        levels: &["S", "+", "-"],
+        decks: 2,
         bridges: NONE,
         breaks: false,
         pe_level: None,
@@ -218,6 +271,7 @@ pub static TYPES: &[BlockType] = &[
         name: "Disconnect terminal",
         word: "disconnect",
         levels: &["1"],
+        decks: 1,
         bridges: NONE,
         breaks: true,
         pe_level: None,
@@ -229,6 +283,7 @@ pub static TYPES: &[BlockType] = &[
         name: "Fuse terminal",
         word: "fuse",
         levels: &["1"],
+        decks: 1,
         bridges: NONE,
         breaks: true,
         pe_level: None,
@@ -236,7 +291,7 @@ pub static TYPES: &[BlockType] = &[
 ];
 
 /// How many types.
-pub(crate) const TYPE_COUNT: usize = 9;
+pub(crate) const TYPE_COUNT: usize = 11;
 
 /// The feed-through type.
 pub fn feedthrough() -> &'static BlockType {
@@ -253,13 +308,23 @@ pub fn by_key_word(word: &str) -> Option<&'static BlockType> {
     TYPES.iter().find(|t| t.key_word() == word)
 }
 
+/// A type's library entry: the identity of its whole-terminal starter (what a project stores for it).
+pub fn type_ref(t: &BlockType) -> TerminalTypeRef {
+    TerminalTypeRef(crate::symbols::catalogue::starter(t.key).symbol())
+}
+
+/// The type a library entry names, when the catalogue has it.
+pub fn by_type_ref(r: TerminalTypeRef) -> Option<&'static BlockType> {
+    TYPES.iter().find(|t| type_ref(t) == r)
+}
+
 /// The type whose offer code is `code` (case-insensitive; empty: feed-through).
 pub(crate) fn by_offer(code: &str) -> Option<&'static BlockType> {
     TYPES.iter().find(|t| t.offer.eq_ignore_ascii_case(code))
 }
 
 /// The words a prompt and the help list for the types, one per entry of [`TYPES`], in its order.
-pub const TYPE_WORDS: &[&str] = &["Feedthrough", "PE", "x2", "x2B", "x3", "LNPE", "SEN", "DIS", "FUSE"];
+pub const TYPE_WORDS: &[&str] = &["Feedthrough", "PE", "x2", "x2B", "x3", "x3B", "LNPE", "SEN", "SEN2", "DIS", "FUSE"];
 
 /// A type as a call names it ([`by_word`]).
 impl crate::commands::input::Words for &'static BlockType {
@@ -287,12 +352,7 @@ pub fn index_of(t: &BlockType) -> usize {
 /// A new terminal block's device, made from `starter` with definition `def` (no tag yet): its
 /// kind is seeded from the symbol it is made from, and stored from then on.
 pub fn new_block_device(starter: &crate::symbols::Starter, def: ecad_model::DefinitionId) -> ecad_model::Device {
-    ecad_model::Device {
-        description: crate::devices::description_of("Terminal"),
-        definition: Some(def),
-        device_type: starter.device_type(),
-        ..ecad_model::Device::default()
-    }
+    ecad_model::Device { definition: Some(def), device_type: starter.device_type(), ..ecad_model::Device::default() }
 }
 
 /// The type and level a starter draws: `terminal_block_lnpe.2` → (L/N/PE, level 2);
@@ -345,10 +405,10 @@ pub fn level_names(doc: &Document, c: DeviceId, t: &BlockType) -> Vec<String> {
         let v = ecad_model::registry::resolve(doc, e, ecad_model::registry::Scope::component(c)).text();
         let names: Vec<String> = v.split(',').map(|x| x.trim().to_string()).collect();
         if names.len() == t.levels.len() {
-            return names;
+            return t.level_names_from(&names);
         }
     }
-    t.levels.iter().map(|x| x.to_string()).collect()
+    t.builtin_level_names()
 }
 
 /// The name of level `n` of `t` on strip `c` (`N`).
@@ -357,56 +417,9 @@ pub fn level_name(doc: &Document, c: DeviceId, t: &BlockType, n: u32) -> String 
     level_names(doc, c, t).get(i).cloned().unwrap_or_else(|| n.to_string())
 }
 
-/// The key of a level's own label.
-pub fn label_key(position: &str, n: u32) -> String {
-    format!("{LABEL_PREFIX}{position}.{n}")
-}
-
 /// The key of a position's rating.
 pub(crate) fn rating_key(position: &str) -> String {
     format!("{RATING_PREFIX}{position}")
-}
-
-/// Whether strip `d` has a fuse position rating or a position's own numbering on a label `map` (old → new) moves.
-pub(crate) fn fuses_move(d: &ecad_model::Device, map: &BTreeMap<String, String>) -> bool {
-    match &d.device_type {
-        ecad_model::DeviceType::TerminalStrip(s) => s.fuses.keys().chain(s.numbering_at.keys()).any(|l| map.contains_key(l.as_str())),
-        _ => false,
-    }
-}
-
-/// Strip `d` with its fuse position ratings and positions' own numbering relabelled by `map` (old → new), and a preview line
-/// per move (`rating rating.2 → rating.7`). A rating whose new label is no valid position label
-/// stays where it is, and says so.
-pub(crate) fn moved_fuses(d: &ecad_model::Device, map: &BTreeMap<String, String>) -> (ecad_model::Device, Vec<String>) {
-    let ecad_model::DeviceType::TerminalStrip(s) = &d.device_type else { return (d.clone(), Vec::new()) };
-    let mut lines = Vec::new();
-    let mut fuses = BTreeMap::new();
-    for (l, f) in &s.fuses {
-        let label = match map.get(l.as_str()) {
-            Some(n) => match ecad_model::objects::devices::PositionLabel::new(n) {
-                Ok(nl) => {
-                    lines.push(format!("rating {} → {}", rating_key(l.as_str()), rating_key(nl.as_str())));
-                    nl
-                }
-                Err(_) => {
-                    let shown: String = n.chars().take(MAX_POSITION_CHARS).collect();
-                    lines.push(format!("rating {} stays: {shown} is no position label", rating_key(l.as_str())));
-                    l.clone()
-                }
-            },
-            None => l.clone(),
-        };
-        fuses.insert(label, f.clone());
-    }
-    // A position's own numbering moves with it.
-    let numbering_at = s
-        .numbering_at
-        .iter()
-        .map(|(l, n)| (map.get(l.as_str()).and_then(|x| ecad_model::objects::devices::PositionLabel::new(x).ok()).unwrap_or_else(|| l.clone()), *n))
-        .collect();
-    let strip = ecad_model::objects::devices::TerminalStrip { fuses, numbering_at, ..s.clone() };
-    (ecad_model::Device { device_type: ecad_model::DeviceType::TerminalStrip(strip), ..d.clone() }, lines)
 }
 
 /// The derived label of level `n` of position `p` of type `t` on strip `c` (no override).
@@ -423,28 +436,29 @@ pub fn shown_label(doc: &Document, t: ConnectionPointId) -> Option<String> {
     let p = term.label.as_ref()?.to_string();
     let (n, _) = level_of(doc, t);
     let c = term.device()?;
-    if let Some(v) = doc.devices().get(&c).and_then(|x| x.properties.get(&label_key(&p, n))) {
-        return Some(v.clone());
+    let strip = crate::terminal_strips::strip_of(doc, c);
+    if let Some(v) = strip.and_then(|s| s.level_label(&p, n)) {
+        return Some(v.to_string());
     }
     if !term.key.as_ref().is_some_and(|k| k.as_def().is_none()) {
         return Some(p);
     }
     // Only a strip's `.`-keys are levels; a connector pin (`.s`, `.p`) is named
     // by its half (`-X10.S:3`).
-    if crate::terminal_strips::strip_of(doc, c).is_none() {
+    if strip.is_none() {
         return Some(crate::connectors::pin_name(doc, t).unwrap_or(p));
     }
     Some(derived_label(doc, c, type_of_connection_point(doc, t), &p, n))
 }
 
-/// The ops removing strip `c`'s position-keyed properties that `dropped` terminals leave without
-/// a terminal (no silent data loss): `block_label.<p>.<n>` when level `n` of `p` has no
-/// terminal left, and the fuse rating of position `p` (the strip's field) when `p` has none; with
-/// a note for each.
+/// The op removing strip `c`'s position-keyed data that `dropped` terminals leave without a terminal (no silent data
+/// loss): a level's own label when that level of its position has no terminal left, and the fuse rating of a
+/// position when it has none; one `ModifyDevice`, with a note for each.
 pub(crate) fn orphaned_key_ops(doc: &Document, c: DeviceId, dropped: &[ConnectionPointId]) -> (Vec<ecad_model::Op>, Vec<String>) {
     let (mut ops, mut notes) = (Vec::new(), Vec::new());
-    let Some(props) = doc.devices().get(&c).map(|x| &x.properties) else { return (ops, notes) };
-    if dropped.is_empty() || crate::terminal_strips::strip_of(doc, c).is_none() {
+    let Some(d) = doc.devices().get(&c) else { return (ops, notes) };
+    let ecad_model::DeviceType::TerminalStrip(s) = &d.device_type else { return (ops, notes) };
+    if dropped.is_empty() {
         return (ops, notes);
     }
     let gone: BTreeSet<ConnectionPointId> = dropped.iter().copied().collect();
@@ -454,40 +468,31 @@ pub(crate) fn orphaned_key_ops(doc: &Document, c: DeviceId, dropped: &[Connectio
         .filter_map(|(t, x)| Some((x.label.as_ref().map(ToString::to_string)?, level_of(doc, t).0)))
         .collect();
     let tag = crate::devices::tags::tag_words(doc, c);
-    let remove = |key: String, ops: &mut Vec<ecad_model::Op>, notes: &mut Vec<String>| {
-        if let Some(v) = props.get(&key)
-            && !ops.iter().any(|o| matches!(o, ecad_model::Op::SetProperty { key: k, .. } if *k == key))
-        {
-            notes.push(format!("{tag}: {key} ({v}) removed with its terminal; U brings it back."));
-            ops.push(ecad_model::Op::SetProperty { object: ecad_model::ObjectRef::Device(c), key, before: Some(v.clone()), after: None });
-        }
-    };
+    let mut strip = s.clone();
     let mut gone_positions: BTreeSet<String> = BTreeSet::new();
     for t in dropped {
         let Some(p) = doc.connection_points().get(t).and_then(|x| x.label.as_ref().map(ToString::to_string)) else { continue };
         let n = level_of(doc, *t).0;
-        if !left.iter().any(|(l, m)| *l == p && *m == n) {
-            remove(label_key(&p, n), &mut ops, &mut notes);
+        if !left.iter().any(|(l, m)| *l == p && *m == n)
+            && let Some(m) = strip.level_labels.iter_mut().find(|(l, _)| l.as_str() == p).map(|(_, m)| m)
+            && let Some(v) = u8::try_from(n).ok().and_then(|k| m.remove(&k))
+        {
+            notes.push(format!("{tag}: the label {v} of {p} level {n} removed with its terminal; U brings it back."));
         }
         if !left.iter().any(|(l, _)| *l == p) {
             gone_positions.insert(p);
         }
     }
-    // A fuse position's rating is the strip's field; one `ModifyDevice`, first.
-    if let Some(d) = doc.devices().get(&c)
-        && let ecad_model::DeviceType::TerminalStrip(s) = &d.device_type
-    {
-        let mut strip = s.clone();
-        for (l, f) in &s.fuses {
-            if gone_positions.contains(l.as_str()) {
-                notes.push(format!("{tag}: {} ({f}) removed with its terminal; U brings it back.", rating_key(l.as_str())));
-                strip.fuses.remove(l);
-            }
+    strip.level_labels.retain(|_, m| !m.is_empty());
+    for (l, f) in &s.fuses {
+        if gone_positions.contains(l.as_str()) {
+            notes.push(format!("{tag}: {} ({f}) removed with its terminal; U brings it back.", rating_key(l.as_str())));
+            strip.fuses.remove(l);
         }
-        if strip != *s {
-            let after = ecad_model::Device { device_type: ecad_model::DeviceType::TerminalStrip(strip), ..d.clone() };
-            ops.insert(0, ecad_model::Op::ModifyDevice { id: c, before: d.clone(), after });
-        }
+    }
+    if strip != *s {
+        let after = ecad_model::Device { device_type: ecad_model::DeviceType::TerminalStrip(strip), ..d.clone() };
+        ops.push(ecad_model::Op::ModifyDevice { id: c, before: d.clone(), after });
     }
     (ops, notes)
 }
@@ -710,7 +715,7 @@ fn offer_refusal(text: &str) -> CmdError {
     let shown: String = text.chars().take(24).collect();
     let more = if text.chars().count() > 24 { "\u{2026}" } else { "" };
     CmdError::refused(format!(
-        "\"{shown}{more}\" is not a terminal count. Write 12, 12+2PE or 12+4x3 (types: PE, x2, x2B, x3, LNPE, SEN, DIS, FUSE)."
+        "\"{shown}{more}\" is not a terminal count. Write 12, 12+2PE or 12+4x3 (types: PE, x2, x2B, x3, x3B, LNPE, SEN, DIS, FUSE)."
     ))
 }
 
@@ -751,7 +756,24 @@ pub fn parse_counts(text: &str) -> Result<Counts, CmdError> {
     Ok(counts)
 }
 
-/// Counts as stored: `12+2PE+4x3`, in catalogue order; feed-through first and without a code.
+/// Counts as stored: one entry per type with positions, by its library entry, in catalogue order.
+pub fn count_entries(c: &Counts) -> Vec<TypeCount> {
+    TYPES.iter().zip(c.iter()).filter(|(_, n)| **n > 0).map(|(t, n)| TypeCount { terminal_type: type_ref(t), count: *n }).collect()
+}
+
+/// Stored counts read: the catalogue's types counted; an entry for a type the catalogue does not have counts
+/// nothing.
+pub fn counts_of(entries: &[TypeCount]) -> Counts {
+    let mut counts: Counts = [0; TYPE_COUNT];
+    for e in entries {
+        if let Some(c) = by_type_ref(e.terminal_type).and_then(|t| counts.get_mut(index_of(t))) {
+            *c = c.saturating_add(e.count);
+        }
+    }
+    counts
+}
+
+/// Counts as written: `12+2PE+4x3`, in catalogue order; feed-through first and without a code.
 pub fn counts_text(c: &Counts) -> String {
     let mut parts = Vec::new();
     for (t, n) in TYPES.iter().zip(c.iter()) {
@@ -822,22 +844,32 @@ pub(crate) fn jumper_bar_names_to_numbers(doc: &Document, c: DeviceId, text: &st
         return text.to_string();
     }
     let ps = positions(doc, c);
-    let end = |e: &str| -> String {
+    // An end by its level's name (`1.N` -> `1.2`); `None` when it names no level of a position.
+    let named = |e: &str| -> Option<String> {
         let e = e.trim();
-        let Some((pos, tail)) = e.rsplit_once('.') else { return e.to_string() };
+        let (pos, tail) = e.rsplit_once('.')?;
         if ecad_model::connectivity::jumper_bars::split_level(e).is_ok_and(|(_, l)| l.is_some()) {
-            return e.to_string();
+            return None;
         }
-        let Some(p) = ps.iter().find(|p| p.label == pos) else { return e.to_string() };
-        match level_names(doc, c, p.ty).iter().position(|n| n.eq_ignore_ascii_case(tail)) {
-            Some(i) => format!("{pos}.{}", i + 1),
-            None => e.to_string(),
-        }
+        let p = ps.iter().find(|p| p.label == pos)?;
+        level_names(doc, c, p.ty).iter().position(|n| n.eq_ignore_ascii_case(tail)).map(|i| format!("{pos}.{}", i + 1))
     };
+    let end = |e: &str| named(e).unwrap_or_else(|| e.trim().to_string());
     text.split(',')
-        .map(|item| match item.split_once('-') {
-            Some((a, b)) => format!("{}-{}", end(a), end(b)),
-            None => end(item),
+        .map(|item| {
+            // A level may itself be named `-` (a sensor terminal's `1.-`, `2.1-`), so the range sign is the `-` that
+            // leaves a level name on a side; a whole item that names a level has no range.
+            if let Some(n) = named(item) {
+                return n;
+            }
+            let cuts = || item.match_indices('-').map(|(i, _)| (&item[..i], &item[i + 1..]));
+            let cut = cuts()
+                .find(|(a, b)| !a.trim().is_empty() && !b.trim().is_empty() && (named(a).is_some() || named(b).is_some()))
+                .or_else(|| cuts().next());
+            match cut {
+                Some((a, b)) => format!("{}-{}", end(a), end(b)),
+                None => end(item),
+            }
         })
         .collect::<Vec<_>>()
         .join(", ")
@@ -846,17 +878,18 @@ pub(crate) fn jumper_bar_names_to_numbers(doc: &Document, c: DeviceId, text: &st
 /// When jumper bar value `text` on strip `c` names an end like `2.1` while a position labelled `2.1`
 /// exists: `Jumper bar -X01 2.1 (position 2, level 1); position 2.1 is written 2.1.1.`
 pub(crate) fn dotted_position_words(doc: &Document, c: DeviceId, text: &str) -> Option<String> {
-    let p = ecad_model::connectivity::jumper_bars::parse(text).ok()?;
+    ecad_model::connectivity::jumper_bars::parse(text).ok()?;
     let labels: BTreeSet<String> = doc.connection_points_of(c).filter_map(|(_, t)| t.label.as_ref().map(ToString::to_string)).collect();
     let mut words = Vec::new();
-    for item in &p.0 {
-        let ends: Vec<&String> = match item {
-            ecad_model::connectivity::jumper_bars::Item::One(x) => vec![x],
-            ecad_model::connectivity::jumper_bars::Item::Range(a, b) => vec![a, b],
+    // The ends as written: the text read is typed, and keeps no trace of a level written as `.1`.
+    for item in text.split(',') {
+        let ends: Vec<&str> = match item.split_once('-') {
+            Some((a, b)) => vec![a.trim(), b.trim()],
+            None => vec![item.trim()],
         };
         for e in ends {
             let Ok((pos, Some((n, _)))) = ecad_model::connectivity::jumper_bars::split_level(e) else { continue };
-            if labels.contains(e.as_str()) {
+            if labels.contains(e) {
                 words.push(format!("{e} (position {pos}, level {n}); position {e} is written {}", jumper_bar_end(e, 1, None)));
             }
         }
@@ -875,19 +908,21 @@ fn line(a: (f64, f64), b: (f64, f64)) -> Primitive {
 }
 
 fn rect(a: (f64, f64), b: (f64, f64)) -> Primitive {
-    Primitive::Polyline { vertices: vec![p(a.0, a.1), p(b.0, a.1), p(b.0, b.1), p(a.0, b.1)], closed: true }
+    Primitive::Polyline { vertices: vec![p(a.0, a.1), p(b.0, a.1), p(b.0, b.1), p(a.0, b.1)], closed: true, bulges: ecad_model::Bulges::STRAIGHT }
 }
 
 fn circle(c: (f64, f64), radius: f64) -> Primitive {
     Primitive::Circle { center: p(c.0, c.1), radius }
 }
 
-/// The earth mark beside a circle at height `y`.
+/// The earth mark beside a circle at height `y`: on a whole terminal's PE deck, and on a PE level only while its label
+/// is hidden ([`level_ticks`]).
 fn pe_mark(y: f64) -> Vec<Primitive> {
     vec![line((2.5, y - 1.2), (2.5, y + 1.2)), line((3.2, y - 0.8), (3.2, y + 0.8)), line((3.9, y - 0.4), (3.9, y + 0.4))]
 }
 
-/// The level tick of level `n`: n short strokes 0.8 mm long above the circle, 0.6 mm apart.
+/// The level tick of level `n`: n short strokes 0.8 mm long above the circle, 0.6 mm apart. Not part of the symbol: a
+/// level shows them only while its label, which names the level, is hidden ([`level_ticks`]).
 fn ticks(n: u32) -> Vec<Primitive> {
     let n = n.min(9);
     let w = 0.6 * f64::from(n.saturating_sub(1));
@@ -907,14 +942,9 @@ pub fn graphics(key: StarterKey) -> Option<Vec<Primitive>> {
         (StarterKey::TerminalBlockDisconnect, _) => {
             vec![rect((-3.5, -7.5), (3.5, 7.5)), line((0.0, 10.0), (0.0, 3.0)), line((0.0, 3.0), (2.5, -3.0)), line((0.0, -3.0), (0.0, -10.0))]
         }
-        (_, Some(n)) => {
-            let mut g = vec![circle((0.0, 0.0), 1.5)];
-            g.extend(ticks(n));
-            if t.pe_level == Some(n) {
-                g.extend(pe_mark(0.0));
-            }
-            g
-        }
+        // One level: its circle alone; its level ticks or earth mark are drawn only while its label is hidden
+        // ([`level_ticks`]).
+        (_, Some(_)) => vec![circle((0.0, 0.0), 1.5)],
         (_, None) => {
             let k = f64::from(t.count());
             let mut g = vec![rect((-2.5, 2.5), (2.5, 2.5 - 5.0 * k))];
@@ -994,4 +1024,39 @@ pub fn position_label(doc: &Document, t: ConnectionPointId) -> String {
         Some(l) => l,
         None => format!("connection point {}", short(&t.hex())),
     }
+}
+
+/// The first index of a level's tick parts among its symbol's derived parts (clear of its reference parts).
+pub const TICK_INDEX: u32 = 1 << 20;
+
+/// The level marks on `page`: for each symbol of one level of a terminal block whose level label is not shown (its
+/// symbol is not in `labelled`), the PE level's earth mark beside its circle, or another level of a multi-level
+/// block's n strokes above it, turned and mirrored with the symbol. A shown label names the level, so a labelled
+/// level (and any one-level terminal but PE) has none.
+pub fn level_ticks(doc: &Document, page: ecad_model::PageId, labelled: &BTreeSet<RepresentationId>) -> Vec<crate::references::devices::table::Part> {
+    use crate::references::devices::table::{Part, Shape};
+    let mut out = Vec::new();
+    for (rid, r) in doc.representations_on(page) {
+        if labelled.contains(&rid) || r.form != ecad_model::Form::Symbol {
+            continue;
+        }
+        let Some((t, Some(n))) = crate::devices::tags::rep_starter(doc, r).and_then(|s| of_starter(s.key)) else { continue };
+        let marks = if t.pe_level == Some(n) {
+            pe_mark(0.0)
+        } else if t.multi() {
+            ticks(n)
+        } else {
+            continue;
+        };
+        let Some((_, pl)) = crate::devices::tags::rep_definition(doc, r) else { continue };
+        for (i, g) in marks.into_iter().enumerate() {
+            let Primitive::Line { a, b } = g else { continue };
+            let (a, b) = (pl.apply(a), pl.apply(b));
+            if a.is_finite() && b.is_finite() {
+                let index = TICK_INDEX + u32::try_from(i).unwrap_or(0);
+                out.push(Part { rep: rid, index, shape: Shape::Line(a, b), aci: None, row: None, bar: false });
+            }
+        }
+    }
+    out
 }

@@ -157,11 +157,9 @@ pub fn session_seed() -> u64 {
     z ^ (z >> 31)
 }
 
-/// The reserved layer of cable fan views (`ecad.cable`, plots).
+/// The reserved layer of cable drawings (slash texts, fan views, references; plots), in the drawing's ink like a symbol.
 fn cables_layer() -> CLayer {
-    let mut l = CLayer::new(crate::cables::views::LAYER);
-    l.color = cadcraft_engine::doc::color::Color::Index(crate::cables::views::CABLE_ACI);
-    l
+    CLayer::new(crate::cables::views::LAYER)
 }
 
 /// One computed part of a cable's drawing as an entity on the reserved layer:
@@ -172,14 +170,20 @@ fn cables_layer() -> CLayer {
 pub(crate) fn part_entity(draw: &crate::styles::draw::DrawStyles, part: &ecad_electrical::cables::layout::Part, handle: Handle) -> Entity {
     use ecad_electrical::cables::layout::{Role, Shape, Weight};
     use ecad_model::look::TextKind;
-    let text_kind = if part.role == Role::ReferenceText { TextKind::Reference } else { TextKind::CableText };
+    let text_kind = match part.role {
+        Role::ReferenceText => TextKind::Reference,
+        Role::LengthBeside => TextKind::CableLength,
+        _ => TextKind::CableText,
+    };
     use ecad_model::Primitive;
     let kind = match &part.shape {
         Shape::Path { points, closed: false } if points.len() == 2 => match points.as_slice() {
             [a, b] => kind_for_primitive(&Primitive::Line { a: *a, b: *b }),
-            _ => kind_for_primitive(&Primitive::Polyline { vertices: points.clone(), closed: false }),
+            _ => kind_for_primitive(&Primitive::Polyline { vertices: points.clone(), closed: false, bulges: ecad_model::Bulges::STRAIGHT }),
         },
-        Shape::Path { points, closed } => kind_for_primitive(&Primitive::Polyline { vertices: points.clone(), closed: *closed }),
+        Shape::Path { points, closed } => {
+            kind_for_primitive(&Primitive::Polyline { vertices: points.clone(), closed: *closed, bulges: ecad_model::Bulges::STRAIGHT })
+        }
         Shape::Arc { center, radius, start, end } => {
             kind_for_primitive(&Primitive::Arc { center: *center, radius: *radius, start: *start, end: *end })
         }
@@ -253,6 +257,20 @@ pub(crate) fn jumper_bar_entity(part: &ecad_electrical::terminal_strips::jumper_
         common: Common {
             layer: ecad_electrical::terminal_strips::jumper_bars::LAYER.into(),
             linetype: ecad_electrical::locations::LINETYPE.into(),
+            ltscale: ecad_electrical::terminal_strips::jumper_bars::DASH_SCALE,
+            lineweight: Lineweight::Mm100(ecad_electrical::cables::words::WIRE_WEIGHT),
+            ..Common::default()
+        },
+        kind: kind_for_primitive(&ecad_model::Primitive::Line { a: part.a, b: part.b }),
+    }
+}
+
+/// A dash of a symbol link: a line in the wire weight on the link layer, in ink.
+pub(crate) fn symbol_link_entity(part: &ecad_electrical::devices::commands::symbol_links::LinkDash, handle: Handle) -> Entity {
+    Entity {
+        handle,
+        common: Common {
+            layer: ecad_electrical::devices::commands::symbol_links::LAYER.into(),
             lineweight: Lineweight::Mm100(ecad_electrical::cables::words::WIRE_WEIGHT),
             ..Common::default()
         },
@@ -340,7 +358,7 @@ pub fn project_page_with(
     doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>,
     colours: &'static ecad_model::palette::Sheet,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
-    project_page_framed(doc, page, base, prev, fan, tol, &crate::pages::generated::parts_of(doc, page, reports), colours)
+    project_page_framed(doc, page, base, prev, fan, tol, &crate::pages::generated::parts_of(doc, page, reports), reports, colours)
 }
 
 /// [`project_page_with`] with the sheet frame's parts already worked out (the project keeps them
@@ -351,9 +369,9 @@ pub fn project_page_with(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn project_page_framed(
     doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, frame: &[crate::pages::frame::Part],
-    colours: &'static ecad_model::palette::Sheet,
+    reports: Option<&ReportModels>, colours: &'static ecad_model::palette::Sheet,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
-    project_page_shown(doc, page, base, prev, fan, tol, frame, false, colours)
+    project_page_shown(doc, page, base, prev, fan, tol, frame, false, reports, colours)
 }
 
 /// [`project_page_with`] as the page window shows it: with Show Hidden Text, the project's pending
@@ -368,7 +386,7 @@ pub fn project_page_pending(
     sheet: usize, reports: Option<&ReportModels>, colours: &'static ecad_model::palette::Sheet,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
     let frame = crate::pages::generated::shown_parts(doc, page, reports, pending, sheet);
-    project_page_shown(doc, page, base, prev, fan, tol, &frame, hidden_text, colours)
+    project_page_shown(doc, page, base, prev, fan, tol, &frame, hidden_text, reports, colours)
 }
 
 /// [`project_page_framed`] with Show Hidden Text (see [`project_page_pending`]).
@@ -378,20 +396,22 @@ pub fn project_page_pending(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn project_page_shown(
     doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, frame: &[crate::pages::frame::Part],
-    hidden_text: bool, colours: &'static ecad_model::palette::Sheet,
+    hidden_text: bool, reports: Option<&ReportModels>, colours: &'static ecad_model::palette::Sheet,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
-    project_page_kept(doc, page, base, prev, fan, tol, frame, hidden_text, None, colours)
+    project_page_kept(doc, page, base, prev, fan, tol, frame, hidden_text, reports, colours)
 }
 
-/// [`project_page_shown`] with the kept PLC model, when built.
+/// [`project_page_shown`] with the kept report models, when built: a PLC page's addresses and a panel layout page's
+/// cable entry read them.
 ///
 /// # Errors
 /// As [`project_page`].
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn project_page_kept(
     doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, frame: &[crate::pages::frame::Part],
-    hidden_text: bool, plc: Option<&ecad_electrical::plc::kept::Plc>, colours: &'static ecad_model::palette::Sheet,
+    hidden_text: bool, kept: Option<&ReportModels>, colours: &'static ecad_model::palette::Sheet,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
+    let plc = kept.map(|o| &o.plc);
     let mut d = base.clone();
     for l in doc.layers().values() {
         if d.layer(&l.name).is_none() {
@@ -421,10 +441,19 @@ pub(crate) fn project_page_kept(
     if d.layer(ecad_electrical::terminal_strips::jumper_bars::LAYER).is_none() {
         d.layers.push(CLayer::new(ecad_electrical::terminal_strips::jumper_bars::LAYER));
     }
-    if d.layer(ecad_electrical::pages::generated::LAYER).is_none() {
-        let mut l = CLayer::new(ecad_electrical::pages::generated::LAYER);
-        l.locked = true;
-        d.layers.push(l);
+    if d.layer(ecad_electrical::devices::commands::symbol_links::LAYER).is_none() {
+        d.layers.push(CLayer::new(ecad_electrical::devices::commands::symbol_links::LAYER));
+    }
+    for name in [
+        ecad_electrical::pages::generated::LAYER,
+        ecad_electrical::terminal_strips::pages::PE_LAYER,
+        ecad_electrical::terminal_strips::pages::PE_SECOND_LAYER,
+    ] {
+        if d.layer(name).is_none() {
+            let mut l = CLayer::new(name);
+            l.locked = true;
+            d.layers.push(l);
+        }
     }
     if d.layer(crate::panel::draw::LAYER).is_none() {
         d.layers.push(crate::panel::draw::layer());
@@ -462,8 +491,15 @@ pub(crate) fn project_page_kept(
         }
         d.blocks.insert(name, Arc::new(b));
     }
-    let fans = crate::cables::views::drawings_on_page(doc, page, fan, tol);
-    let hidden: BTreeSet<ecad_model::ItemId> = fans.values().flat_map(|f| f.hidden.iter().copied()).collect();
+    // A cable drawn as text has no slash (and no fan): its cores read their core lines instead (wires::labels).
+    let text_cables: BTreeSet<CableId> =
+        doc.cables().keys().copied().filter(|k| ecad_electrical::defaults::wires::cable_form(doc, *k) == ecad_model::CableForm::Text).collect();
+    let fan: BTreeSet<CableId> = fan.difference(&text_cables).copied().collect();
+    let fans = crate::cables::views::drawings_on_page(doc, page, &fan, tol);
+    let mut hidden: BTreeSet<ecad_model::ItemId> = fans.values().flat_map(|f| f.hidden.iter().copied()).collect();
+    hidden.extend(text_cables.iter().flat_map(|k| ecad_electrical::cables::slash::slashes_of(doc, page, *k)).map(|(i, _, _)| i));
+    // A twisted pair's lines, drawn bent across each other (their stored routes stay as they are).
+    let bent: BTreeMap<ecad_model::ItemId, &Vec<ecad_model::Pt>> = fans.values().flat_map(|f| f.bent.iter().map(|(i, p)| (*i, p))).collect();
     let mut map = HandleMap::default();
     let mut ents: Vec<Entity> = Vec::new();
     // A drawing from 3D: from its read copy, under everything else on the page.
@@ -480,7 +516,14 @@ pub(crate) fn project_page_kept(
     }
     for (id, item) in doc.items_on(page).filter(|(id, _)| !hidden.contains(id)) {
         let h = prev.item(id).unwrap_or_else(|| d.new_handle());
-        let e = entity_for(doc, item, h).ok_or_else(|| format!("item {id} cannot be drawn")).map_err(ProjectError::refused)?;
+        let mut e = entity_for(doc, item, h).ok_or_else(|| format!("item {id} cannot be drawn")).map_err(ProjectError::refused)?;
+        if let Some(path) = bent.get(&id) {
+            e.kind = kind_for_primitive(&ecad_model::Primitive::Polyline {
+                vertices: (*path).clone(),
+                closed: false,
+                bulges: ecad_model::Bulges::STRAIGHT,
+            });
+        }
         ents.push(e);
         map.insert_item(id, h);
     }
@@ -492,6 +535,23 @@ pub(crate) fn project_page_kept(
     crate::wires::draw::style_routes(doc, page, &draws, &mut ents, |i| map.item(i));
     // Location box outlines in their location style.
     crate::locations::draw::style_boxes(doc, page, &mut ents, |i| map.item(i), colours);
+    // A core line under a twist mark is drawn broken across the mark, which draws the crossing: the line keeps its
+    // first piece, and each further piece is drawn as a copy of it (its colour and line type). Never stored.
+    for (item, pieces) in ecad_electrical::cables::cable_marks::breaks(doc, page) {
+        let Some(h) = map.item(item) else { continue };
+        let Some(at) = ents.iter().position(|e| e.handle == h) else { continue };
+        let mut pieces = pieces.into_iter();
+        let Some(e) = ents.get_mut(at) else { continue };
+        let template = e.clone();
+        e.kind = piece_kind(pieces.next().unwrap_or_default());
+        for (n, p) in (1_u32..).zip(pieces) {
+            let mut more = template.clone();
+            more.handle = prev.piece(item, n).unwrap_or_else(|| d.new_handle());
+            more.kind = piece_kind(p);
+            map.insert_piece(item, n, more.handle);
+            ents.push(more);
+        }
+    }
     let mut groups = Vec::new();
     for (rid, r) in doc.representations_on(page).filter(|(_, r)| r.form == Form::Drawn) {
         let mut members: Vec<Handle> = r.items.iter().filter_map(|i| map.item(*i)).collect();
@@ -510,6 +570,11 @@ pub(crate) fn project_page_kept(
     for (k, f) in &fans {
         map.quiet.extend(f.quiet.iter().copied());
         for (i, part) in f.parts.iter().enumerate() {
+            use ecad_electrical::cables::layout::Role;
+            // The slash's own texts and marks are not drawn for a cable drawn as text.
+            if text_cables.contains(k) && matches!(part.role, Role::CoreAtSlash | Role::TagAtSlash | Role::Shield | Role::Drain) {
+                continue;
+            }
             // A reference end's text (its live text) is mapped to its
             // reference, so hover, Go to Reference and erasing it act on the reference.
             if part.role == ecad_electrical::cables::layout::Role::ReferenceText
@@ -532,7 +597,12 @@ pub(crate) fn project_page_kept(
     if hidden_text {
         crate::styles::draw::add_hidden_layer(&mut d);
     }
+    // The symbols that show a connection point label: a level of a terminal block among them needs no level tick.
+    let mut labelled: BTreeSet<RepresentationId> = BTreeSet::new();
     for t in crate::devices::draw::all_texts_on_page_with(doc, page, plc) {
+        if t.shown && matches!(t.text.of, ecad_electrical::devices::texts::TextOf::ConnectionPoint(_)) {
+            labelled.insert(t.text.rep);
+        }
         if !t.shown && !hidden_text {
             continue;
         }
@@ -550,6 +620,9 @@ pub(crate) fn project_page_kept(
     }
     // Device cross-references: texts under contacts and tables under heads, derived
     // on every draw of the page, never stored.
+    // A head's contact table is one object: its parts are one selectable group, so a click picks the whole table and
+    // a drag moves it (`translate`).
+    let mut tables: BTreeMap<RepresentationId, Vec<Handle>> = BTreeMap::new();
     for part in crate::references::draw::devices::parts_on_page(doc, page) {
         let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
         let mut e = device_reference_entity(&draw, &part, h);
@@ -557,9 +630,23 @@ pub(crate) fn project_page_kept(
         crate::continuations::draw::colour(doc, &part, &mut e, colours);
         ents.push(e);
         map.insert_device_reference(part.rep, part.index, h);
+        if ecad_electrical::references::devices::classify::class_in(doc, part.rep)
+            .is_some_and(|(_, c)| c == ecad_electrical::references::devices::classify::Class::Head)
+        {
+            tables.entry(part.rep).or_default().push(h);
+        }
+    }
+    for (rid, members) in tables.into_iter().filter(|(_, m)| m.len() > 1) {
+        groups.push(Group { name: format!("{ECAD_PREFIX}table{:032x}", rid.0), description: String::new(), selectable: true, members });
     }
     // PLC card frames: derived on every draw, never stored; mapped like the device reference parts.
     for part in crate::plc::draw::card::parts_on_page(doc, page) {
+        let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
+        ents.push(device_reference_entity(&draw, &part, h));
+        map.insert_device_reference(part.rep, part.index, h);
+    }
+    // Level ticks of terminal block levels whose label is hidden: derived the same way.
+    for part in ecad_electrical::terminal_strips::terminal_blocks::level_ticks(doc, page, &labelled) {
         let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
         ents.push(device_reference_entity(&draw, &part, h));
         map.insert_device_reference(part.rep, part.index, h);
@@ -573,9 +660,18 @@ pub(crate) fn project_page_kept(
         map.insert_jumper_bar(part.strip, part.n, *i, h);
         *i += 1;
     }
+    // Symbol links: the dashed line between a device's linked symbols, derived on every draw, never stored.
+    let mut seen: BTreeMap<(DeviceId, u32), u32> = BTreeMap::new();
+    for part in ecad_electrical::devices::commands::symbol_links::parts_on_page(doc, page) {
+        let i = seen.entry((part.device, part.group)).or_default();
+        let h = prev.symbol_link(part.device, part.group, *i).unwrap_or_else(|| d.new_handle());
+        ents.push(symbol_link_entity(&part, h));
+        map.insert_symbol_link(part.device, part.group, *i, h);
+        *i += 1;
+    }
     // A panel layout page: drawn from its records on every draw, never stored.
     let mut seen: BTreeMap<crate::panel::draw::PanelObject, u32> = BTreeMap::new();
-    for part in crate::panel::draw::parts_on_page(doc, page, &draw) {
+    for part in crate::panel::draw::parts_on_page(doc, page, &draw, kept) {
         let i = seen.entry(part.of).or_default();
         let h = prev.panel(part.of, *i).unwrap_or_else(|| d.new_handle());
         ents.push(crate::panel::draw::entity(&draw, &part, h, colours));
@@ -603,12 +699,13 @@ pub(crate) fn project_page_kept(
         }
     }
     // Location box labels: derived on every draw, never stored.
-    for (rep, value, at) in ecad_electrical::locations::labels_on_page(doc, page) {
+    for l in ecad_electrical::locations::labels_on_page(doc, page) {
+        let rep = l.rep;
         let h = prev.tag_text(rep, ecad_electrical::devices::texts::TextOf::Tag).unwrap_or_else(|| d.new_handle());
         if let Some(f) = ecad_drawing_style::catalogues::location::label_family(doc, rep) {
             crate::styles::draw::install_family(&mut d, doc, &f);
         }
-        ents.push(crate::locations::draw::styled_label_entity(doc, &draw, rep, &value, at, h));
+        ents.push(crate::locations::draw::styled_label_entity(doc, &draw, &l, h));
         map.insert_tag_text(rep, ecad_electrical::devices::texts::TextOf::Tag, h);
     }
     // Looks-connected marks: derived with the page, after its quiet ends.
@@ -616,13 +713,27 @@ pub(crate) fn project_page_kept(
     // Wire labels: derived on every draw of the page, never stored.
     // A cable in fan view hides its members' routes, and their labels with them:
     // display only, nothing is written.
+    // An inline label's parts, by the route item they sit on: drawn just above their own wire, which the box hides.
+    let mut above_route: Vec<(ecad_model::ItemId, Vec<Handle>)> = Vec::new();
     for l in crate::wires::draw::labels_on_page_with(doc, page, &hidden, &draws) {
         if let Some(f) = l.own.as_ref().and_then(|o| o.family.as_deref()) {
             crate::styles::draw::install_family(&mut d, doc, f);
         }
-        let h = prev.label(l.rep).unwrap_or_else(|| d.new_handle());
-        ents.push(crate::wires::draw::label_entity(&draw, &l, h));
-        map.insert_label(l.rep, l.conductor, h);
+        let mut parts = Vec::new();
+        for part in 0..l.parts() {
+            let key = crate::project::HandleMap::label_key(l.leg, part);
+            let h = prev.label(l.rep, key).unwrap_or_else(|| d.new_handle());
+            if let Some(e) = crate::wires::draw::label_part_entity(&draw, &l, part, h) {
+                ents.push(e);
+                map.insert_label(l.rep, key, l.conductor, h);
+                parts.push(h);
+            }
+        }
+        if matches!(l.shape, ecad_electrical::wires::labels::LabelShape::Inline(_))
+            && let Some(item) = doc.representations().get(&l.rep).and_then(|r| r.items.first())
+        {
+            above_route.push((*item, parts));
+        }
     }
     ents.sort_by_key(|e| e.handle);
     let mut store = EntityStore::new();
@@ -638,6 +749,16 @@ pub(crate) fn project_page_kept(
     }
     for e in ents {
         store.push(e);
+    }
+    // An inline label just above its own wire (the order of what is drawn, not of what was made): its box hides the
+    // wire under it, and the model's last entity stays the last one made.
+    for (item, parts) in above_route {
+        let Some(mut under) = map.item(item) else { continue };
+        for h in parts {
+            if store.move_next_to(h, under, true) {
+                under = h;
+            }
+        }
     }
     d.model = store;
     d.groups.retain(|g| !g.name.starts_with(ECAD_PREFIX));
@@ -656,7 +777,11 @@ impl Project {
         if self.kept_reports().is_none() && ecad_electrical::plc::page_has_cells(self.ledger.document(), page) {
             self.reports();
         }
-        let plc = self.kept_reports().map(|o| &o.plc);
+        // A panel layout page lists the cables entering it from the kept cable rows.
+        if self.kept_reports().is_none() && crate::panel::draw::lists_cables(self.ledger.document(), page) {
+            self.reports();
+        }
+        let kept = self.kept_reports();
         project_page_kept(
             self.ledger.document(),
             page,
@@ -666,7 +791,7 @@ impl Project {
             self.tolerance,
             &parts,
             self.display.show_hidden_text,
-            plc,
+            kept,
             self.display.sheet,
         )
     }
@@ -1097,9 +1222,18 @@ impl Project {
                 }
             }
             if any {
-                out.push(kind_for_primitive(&ecad_model::Primitive::Polyline { vertices: points, closed: false }));
+                out.push(kind_for_primitive(&ecad_model::Primitive::Polyline {
+                    vertices: points,
+                    closed: false,
+                    bulges: ecad_model::Bulges::STRAIGHT,
+                }));
             }
         }
         out
     }
+}
+
+/// A piece of a broken core line as drawn: an open polyline.
+fn piece_kind(vertices: Vec<ecad_model::Pt>) -> cadcraft_engine::doc::EntityKind {
+    kind_for_primitive(&ecad_model::Primitive::Polyline { vertices, closed: false, bulges: ecad_model::Bulges::STRAIGHT })
 }

@@ -82,24 +82,46 @@ fn row(doc: &Document, entry: &'static Entry) -> Row {
     Row { entry, value: value_text(entry, &r), from: r.from }
 }
 
+/// The table's widths under which the Key column, then the Group column too, are left out, so the others keep the room
+/// they need.
+pub(crate) const NARROW: f32 = 640.0;
+pub(crate) const NARROWER: f32 = 480.0;
+/// The Setting column's first width when the table is that narrow.
+const SETTING_NARROW_W: f32 = 150.0;
+
 /// The defaults as a table source. Keys are the registry's order.
 #[derive(Debug)]
 pub struct DefaultsSource {
     cols: Vec<Column>,
+    /// The columns without Key (under [`NARROW`]) and without Group too (under [`NARROWER`]).
+    cols_narrow: [Vec<Column>; 2],
+    /// How many of those a table this wide shows: 0, 1 or 2 left out.
+    pub(crate) narrow: usize,
     keys: Vec<u16>,
     rows: Vec<Row>,
 }
 
 impl Default for DefaultsSource {
     fn default() -> Self {
+        let cols = vec![
+            Column::read(SETTING.0, en!("settings.standards_list.setting"), Width::Initial(220.0)),
+            Column::read(GROUP.0, en!("reports.panel.group"), Width::Initial(130.0)).groupable(),
+            Column::read(VALUE.0, en!("settings.sheets.value"), Width::Remainder),
+            Column::read(FROM.0, en!("cables.list.from"), Width::Initial(90.0)).groupable(),
+            Column::read(KEY.0, en!("library.browser.key"), Width::Initial(210.0)),
+        ];
         Self {
-            cols: vec![
-                Column::read(SETTING.0, en!("settings.standards_list.setting"), Width::Initial(220.0)),
-                Column::read(GROUP.0, en!("reports.panel.group"), Width::Initial(130.0)).groupable(),
-                Column::read(VALUE.0, en!("settings.sheets.value"), Width::Remainder),
-                Column::read(FROM.0, en!("cables.list.from"), Width::Initial(90.0)).groupable(),
-                Column::read(KEY.0, en!("library.browser.key"), Width::Initial(210.0)),
+            cols_narrow: [
+                cols.iter().filter(|c| c.id != KEY).cloned().collect(),
+                // Setting and Value alone share what is left of a short window beside the detail.
+                cols.iter()
+                    .filter(|c| c.id != KEY && c.id != GROUP)
+                    .cloned()
+                    .map(|c| if c.id == SETTING { Column { width: Width::Initial(SETTING_NARROW_W), ..c } } else { c })
+                    .collect(),
             ],
+            cols,
+            narrow: 0,
             keys: Vec::new(),
             rows: Vec::new(),
         }
@@ -142,6 +164,11 @@ impl DefaultsSource {
         self.rows.iter().position(|r| r.entry.key == registry_key).and_then(|i| u16::try_from(i).ok())
     }
 
+    /// The value of row `key` as the table shows it.
+    pub fn value(&self, key: u16) -> Option<&str> {
+        self.rows.get(usize::from(key)).map(|r| r.value.as_str())
+    }
+
     /// The source of row `key`'s value.
     pub fn from(&self, key: u16) -> Option<Source> {
         self.rows.get(usize::from(key)).map(|r| r.from)
@@ -152,7 +179,10 @@ impl TableSource for DefaultsSource {
     type Key = u16;
 
     fn columns(&self) -> &[Column] {
-        &self.cols
+        match self.narrow {
+            0 => &self.cols,
+            n => &self.cols_narrow[(n - 1).min(1)],
+        }
     }
 
     fn keys(&self) -> &[u16] {

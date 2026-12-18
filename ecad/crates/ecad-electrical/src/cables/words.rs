@@ -308,3 +308,23 @@ pub fn flag_box(at: Pt, w: f64, side: FlagSide, h: f64) -> (Pt, Pt) {
     let hi = f.outline.iter().fold(f.hi, |a, p| Pt::new(a.x.max(p.x), a.y.max(p.y)));
     (lo, hi)
 }
+
+/// The colour code of core `i` of a cable (in its core order) labelled `label`: the label itself when it is a
+/// colour code (`GNYE`), else the cable type's colour at that place (`colours`, from
+/// [`crate::styles::cable::core_colours`]). `None` when neither says one.
+///
+/// # Example
+/// ```
+/// use ecad_electrical::cables::words::core_colour;
+/// let type_colours = ["BN".to_string(), "BK".to_string()];
+/// assert_eq!(core_colour("2", 1, &type_colours).as_deref(), Some("BK"));
+/// assert_eq!(core_colour("gnye", 0, &type_colours).as_deref(), Some("GNYE"));
+/// assert_eq!(core_colour("5", 4, &type_colours), None);
+/// ```
+pub fn core_colour(label: &str, i: usize, colours: &[String]) -> Option<String> {
+    let l = label.trim();
+    if l.chars().any(|c| c.is_ascii_alphabetic()) && colour_code(l).is_some() {
+        return Some(l.to_ascii_uppercase());
+    }
+    colours.get(i).cloned()
+}

@@ -21,36 +21,47 @@ pub struct Tagless {
 /// # Errors
 /// The starter definition cannot be built (never expected).
 pub fn plan_tagless(
-    doc: &Document, ids: &mut IdAllocator, page: PageId, style: Style, s: &Starter, placement: Placement, aid: Aid,
+    doc: &Document, ids: &mut IdAllocator, page: PageId, style: Style, symbol: crate::continuations::ArrowSymbol, placement: Placement, aid: Aid,
 ) -> Result<Tagless, CmdError> {
+    use crate::continuations::ArrowSymbol;
     let mut ops = Vec::new();
-    let definition = match symbols::catalogue::embedded(doc, s) {
-        Some(d) => d,
-        None => {
-            let d: DefinitionId = ids.fresh();
-            ops.push(Op::EmbedDefinition { id: d, definition: s.definition()?.clone() });
-            d
-        }
+    let s = match symbol {
+        ArrowSymbol::Starter(s) => s,
+        ArrowSymbol::Project(_) => continuation_starter(),
     };
-    let (id, connection_point, item, representation): (AidId, ConnectionPointId, ItemId, RepresentationId) =
-        (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
-    ops.push(Op::CreateAid { id, aid });
-    ops.push(Op::AddConnectionPoint {
-        id: connection_point,
-        connection_point: ConnectionPoint {
-            owner: id.into(),
-            label: None,
-            key: Some(ecad_model::PointKey::def("1")),
-            accepts: Default::default(),
-            protective_earth: false,
-            role: None,
+    let definition = match symbol {
+        ArrowSymbol::Project(id) => id,
+        ArrowSymbol::Starter(s) => match symbols::catalogue::embedded(doc, s) {
+            Some(d) => d,
+            None => {
+                let d: DefinitionId = ids.fresh();
+                ops.push(Op::EmbedDefinition { id: d, definition: s.definition()?.clone() });
+                d
+            }
         },
-    });
+    };
+    let (id, connection_point, tip, item, representation): (AidId, ConnectionPointId, ConnectionPointId, ItemId, RepresentationId) =
+        (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
+    ops.push(Op::CreateAid { id, aid });
+    for (point, key) in [(connection_point, "1"), (tip, "2")] {
+        ops.push(Op::AddConnectionPoint {
+            id: point,
+            connection_point: ConnectionPoint {
+                owner: id.into(),
+                label: None,
+                key: Some(ecad_model::PointKey::def(key)),
+                accepts: Default::default(),
+                protective_earth: false,
+                role: None,
+            },
+        });
+    }
     ops.push(Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Symbol(SymbolInstance { definition, placement }) } });
     ops.push(Op::LinkRepresentation {
         id: representation,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Aid(id),
             page,
             form: Form::Symbol,
@@ -59,13 +70,46 @@ pub fn plan_tagless(
             connection_points: BTreeMap::new(),
         },
     });
-    let attached = loose_ends_at(doc, page, placement.origin, ON_WIRE);
+    let tip_local = arrow_tip_local(doc, symbol)?;
+    // Free ends at the tail land on it; when there are none, those at the tip land on the tip (a wire lands on one of the
+    // two places, never both).
+    let mut attached = loose_ends_at(doc, page, placement.origin, ON_WIRE);
+    let mut landing = connection_point;
+    if attached.is_empty() {
+        attached = loose_ends_at(doc, page, placement.apply(tip_local), ON_WIRE);
+        landing = tip;
+    }
     let mut edits = RouteEdits::new(doc);
     for (r, end) in &attached {
-        edits.set_end(*r, *end, RouteEnd::Point(connection_point));
+        edits.set_end(*r, *end, RouteEnd::Point(landing));
     }
     ops.extend(edits.ops());
     Ok(Tagless { ops, aid: id, connection_point, item, representation, definition, attached })
+}
+
+/// Where arrow `symbol`'s tip is in its own frame.
+///
+/// # Errors
+/// The starter definition cannot be built (never expected).
+pub fn arrow_tip_local(doc: &Document, symbol: crate::continuations::ArrowSymbol) -> Result<Pt, CmdError> {
+    use crate::continuations::ArrowSymbol;
+    Ok(match symbol {
+        ArrowSymbol::Project(id) => doc.definitions().get(&id).map_or(Pt::new(0.0, -5.0), crate::continuations::tip_local),
+        ArrowSymbol::Starter(s) => crate::continuations::tip_local(s.definition()?),
+    })
+}
+
+/// The origin that puts arrow `symbol`'s tip at `tip` when it is placed turned by `rotation` (mirrored or not): the arrow
+/// body sits behind the wire end it points into.
+///
+/// # Errors
+/// As [`arrow_tip_local`].
+pub fn origin_for_tip(
+    doc: &Document, symbol: crate::continuations::ArrowSymbol, tip: Pt, rotation: ecad_model::geometry::units::Radians, mirror: bool,
+) -> Result<Pt, CmdError> {
+    let local = arrow_tip_local(doc, symbol)?;
+    let offset = Placement { origin: Pt::new(0.0, 0.0), rotation, mirror, scale: 1.0 }.apply(local);
+    Ok(Pt::new(tip.x - offset.x, tip.y - offset.y))
 }
 
 /// The ops that land free route ends on a symbol just planned: each free end on `page` lying on
@@ -214,11 +258,15 @@ pub struct Split {
 /// Plan splitting route `on.route` at `on.at`: the route keeps
 /// its first end and ends on `first` (an end and the point it is drawn to); a new route starts on
 /// `second` and keeps the old last end. Routes landing on the second part land on the new route.
+/// The returned ops add the new route; the changes to existing routes (the route itself, and the routes teed onto it)
+/// go to `edits`, so that splits planned together change a route they share once: a wire teed onto two wires that
+/// are both split is one edit, not two recording the same value. The caller adds `edits.ops()` after every split's
+/// ops.
 ///
 /// # Errors
 /// No such route, or the point at one of its ends.
-pub(crate) fn plan_split(
-    doc: &Document, ids: &mut IdAllocator, on: &OnRoute, first: (RouteEnd, Pt), second: (RouteEnd, Pt),
+pub(crate) fn plan_split_in(
+    doc: &Document, ids: &mut IdAllocator, on: &OnRoute, first: (RouteEnd, Pt), second: (RouteEnd, Pt), edits: &mut RouteEdits<'_>,
 ) -> Result<Split, CmdError> {
     let r = on.route;
     let route = doc.routes().get(&r).ok_or(CmdError::NotFound(Noun::Wire))?;
@@ -239,9 +287,8 @@ pub(crate) fn plan_split(
     keep.push(first.1);
     rest.insert(0, second.1);
     let style = route_item(doc, r).map(|(_, _, i)| i.style.clone()).ok_or(CmdError::refused("The wire has no drawing on this page."))?;
-    let (new, new_item, mut ops) = add_route(ids, route.page, style, rest, [second.0, route.ends[1]]);
+    let (new, new_item, ops) = add_route(ids, route.page, style, rest, [second.0, route.ends[1]]);
     let split_at = route.along(on.at).map_or(0.0, |(s, _)| s);
-    let mut edits = RouteEdits::new(doc);
     // The routes landing on the second part land on the new route.
     for t in doc.tees_of(r).collect::<Vec<_>>() {
         if let Some(x) = edits.get(t) {
@@ -259,7 +306,6 @@ pub(crate) fn plan_split(
         x.points = keep;
         x.ends[1] = first.0;
     }
-    ops.extend(edits.ops());
     Ok(Split { ops, route: r, new, new_item })
 }
 
@@ -294,100 +340,4 @@ pub fn body_of(doc: &Document, page: PageId, t: ConnectionPointId) -> Option<(Pt
     let r = doc.representations().get(&rep)?;
     let (def, placement) = crate::devices::tags::rep_definition(doc, r)?;
     crate::devices::texts::placed_box(def, &placement)
-}
-
-/// The corners of a wire's run from `last` to `to`, the mouse at `mouse`, kept off the bodies of the symbols its ends
-/// are on (`start`: the body `last` is on, `end`: the body `to` is on).
-///
-/// # Semantics
-/// The run is orthogonal. Its corner is where the mouse picks it ([`elbow`]) unless that run would cross a body;
-/// then the other corner. Where both would (a point on the far side of its body), the run steps
-/// [`CLEAR_OF_BODY`] straight out of the side the point is on, and goes round from there. With no way clear of the
-/// bodies, the mouse's corner. A straight run (both points on one line) is kept as it is.
-///
-/// # Example
-/// ```
-/// use ecad_electrical::wires::placing::corners;
-/// use ecad_model::Pt;
-/// // A point on top of a 20 × 10 body, reached from below and to the left: round the body, in from above.
-/// let body = (Pt::new(0.0, 0.0), Pt::new(20.0, 10.0));
-/// let to = Pt::new(10.0, 10.0);
-/// let c = corners(Pt::new(-30.0, -20.0), to, to, None, Some(body));
-/// assert_eq!(c, vec![Pt::new(-30.0, 15.0), Pt::new(10.0, 15.0)]);
-/// ```
-pub fn corners(last: Pt, to: Pt, mouse: Pt, start: Option<(Pt, Pt)>, end: Option<(Pt, Pt)>) -> Vec<Pt> {
-    let bodies: Vec<(Pt, Pt)> = start.into_iter().chain(end).collect();
-    let preferred: Vec<Pt> = elbow(last, to, mouse).into_iter().collect();
-    // A straight run goes where it was pointed; only a corner is chosen.
-    if bodies.is_empty() || preferred.is_empty() {
-        return preferred;
-    }
-    let clear = |c: &[Pt]| {
-        let path: Vec<Pt> = std::iter::once(last).chain(c.iter().copied()).chain(std::iter::once(to)).collect();
-        path.windows(2).all(|w| bodies.iter().all(|b| !crosses(w[0], w[1], *b)))
-    };
-    // Both corners between two points, the mouse's first (one when they are on one line).
-    let both = |a: Pt, b: Pt| -> Vec<Vec<Pt>> {
-        match elbow(a, b, mouse) {
-            None => vec![Vec::new()],
-            Some(c) => {
-                let other = if c.x == b.x && c.y == a.y { Pt::new(a.x, b.y) } else { Pt::new(b.x, a.y) };
-                vec![vec![c], vec![other]]
-            }
-        }
-    };
-    let out_start = start.map(|b| step_out(last, b));
-    let out_end = end.map(|b| step_out(to, b));
-    let mut tries: Vec<Vec<Pt>> = both(last, to);
-    if let Some(e) = out_end {
-        tries.extend(both(last, e).into_iter().map(|mut c| {
-            c.push(e);
-            c
-        }));
-    }
-    if let Some(s) = out_start {
-        tries.extend(both(s, to).into_iter().map(|c| std::iter::once(s).chain(c).collect()));
-        if let Some(e) = out_end {
-            tries.extend(both(s, e).into_iter().map(|c| std::iter::once(s).chain(c).chain(std::iter::once(e)).collect()));
-        }
-    }
-    let mut found = tries.into_iter().find(|c| clear(c)).unwrap_or(preferred);
-    // No corner on an end, and none twice in a row.
-    found.dedup_by(|a, b| a.near(*b, 1e-9));
-    found.retain(|c| !c.near(last, 1e-9) && !c.near(to, 1e-9));
-    found
-}
-
-/// The point [`CLEAR_OF_BODY`] straight out of the side of body `b` that `p` is on (its nearest side).
-fn step_out(p: Pt, b: (Pt, Pt)) -> Pt {
-    let (lo, hi) = b;
-    let sides = [(p.x - lo.x, -1.0, 0.0), (hi.x - p.x, 1.0, 0.0), (p.y - lo.y, 0.0, -1.0), (hi.y - p.y, 0.0, 1.0)];
-    let (_, dx, dy) = sides.into_iter().min_by(|a, b| a.0.abs().total_cmp(&b.0.abs())).unwrap_or((0.0, 0.0, 1.0));
-    Pt::new(p.x + dx * CLEAR_OF_BODY, p.y + dy * CLEAR_OF_BODY)
-}
-
-/// Whether segment `a`-`b` runs through box `body` or along its edge: it may only come straight onto the edge (a
-/// point there), never pass through or along it.
-fn crosses(a: Pt, b: Pt, body: (Pt, Pt)) -> bool {
-    // The box grown by a margin: a run onto a point on the edge is inside it for the margin only.
-    const MARGIN: f64 = 0.5;
-    let (lo, hi) = (Pt::new(body.0.x - MARGIN, body.0.y - MARGIN), Pt::new(body.1.x + MARGIN, body.1.y + MARGIN));
-    // The part of the segment inside the box (Liang–Barsky).
-    let (dx, dy) = (b.x - a.x, b.y - a.y);
-    let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
-    for (p, q) in [(-dx, a.x - lo.x), (dx, hi.x - a.x), (-dy, a.y - lo.y), (dy, hi.y - a.y)] {
-        if p.abs() < 1e-12 {
-            if q <= 0.0 {
-                return false;
-            }
-        } else {
-            let r = q / p;
-            if p < 0.0 {
-                t0 = t0.max(r);
-            } else {
-                t1 = t1.min(r);
-            }
-        }
-    }
-    (t1 - t0) * dx.hypot(dy) > MARGIN + 1e-6
 }

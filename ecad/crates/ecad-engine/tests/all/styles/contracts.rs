@@ -64,7 +64,7 @@ fn a_new_project_uses_iec_and_lists_the_built_in_styles() {
     assert_eq!(h.run("standard", json!({})).unwrap(), json!({"name": "IEC (built in)", "id": null}));
     let text = h.run("styles", json!({"catalogue": "text"})).unwrap();
     // The PLC kinds `channel_text` and `address` are among them.
-    assert_eq!(text["styles"].as_array().unwrap().len(), 24, "one built-in style per 031/049 kind and 051's two");
+    assert_eq!(text["styles"].as_array().unwrap().len(), ecad_model::look::TextKind::ALL.len(), "one built-in style per kind");
     let tag = &text["styles"][0];
     assert_eq!((tag["id"].as_str(), tag["layer"].as_str()), (Some("tag"), Some("builtin")));
     assert_eq!(tag["fields"]["height"]["value"], json!(2.0));
@@ -216,7 +216,7 @@ fn a_location_style_restyles_boxes_and_a_page_frame_style_one_page() {
             .map(|e| (e.common.linetype.clone(), e.common.lineweight))
             .collect::<Vec<_>>()
     };
-    assert_eq!(boxes(&mut h).first().map(|b| b.0.as_str()), Some("DASHED"), "nothing moves on landing");
+    assert_eq!(boxes(&mut h).first().map(|b| b.0.as_str()), Some(ecad_model::palette::line::DASHDOT), "nothing moves on landing");
     h.run("setstyle", json!({"catalogue": "location", "id": "box", "fields": {"line_type": "continuous", "line_weight": 0.5}})).unwrap();
     let b = boxes(&mut h);
     assert_eq!(b.first().map(|b| b.0.as_str()), Some("CONTINUOUS"), "{b:?}");
@@ -265,7 +265,7 @@ fn checks_report_unknown_styles() {
     let rows = ecad_engine::checks::all(&doc, 0.01);
     let unknown: Vec<_> = rows.iter().filter(|c| c.kind == ecad_electrical::checks::Kind::StyleUnknown).collect();
     assert_eq!(unknown.len(), 1);
-    assert!(unknown[0].which.contains("not found; drawn as Tag"), "{}", unknown[0].which);
+    assert!(unknown[0].which().contains("not found; drawn as Tag"), "{}", unknown[0].which());
 }
 
 #[test]
@@ -335,7 +335,10 @@ fn a_hostile_style_document_opens_draws_and_reports() {
     });
     let doc = h.doc();
     let cat = &ecad_drawing_style::catalogues::text::CATALOGUE;
-    assert!(ecad_model::registry::styles::rows(&doc, cat).len() <= 24 + ecad_model::objects::styles::MAX_STYLES_PER_CATALOGUE);
+    assert!(
+        ecad_model::registry::styles::rows(&doc, cat).len()
+            <= ecad_model::look::TextKind::ALL.len() + ecad_model::objects::styles::MAX_STYLES_PER_CATALOGUE
+    );
     let rows = ecad_engine::checks::all(&doc, 0.01);
     assert!(rows.iter().any(|c| c.kind == ecad_electrical::checks::Kind::StyleLimits));
     assert!(rows.iter().filter(|c| c.kind == ecad_electrical::checks::Kind::StyleUnknown).count() >= 2);
@@ -708,7 +711,7 @@ pub(crate) fn find_obj_mut<'a>(v: &'a mut Value, k: &str) -> Option<&'a mut serd
 /// them exactly.
 pub(crate) const BUILTIN_TEXT: [(&str, f64, &str); 24] = [
     ("tag", 2.0, "bold"),
-    ("point_label", 1.5, "regular"),
+    ("point_label", 1.8, "regular"),
     ("description", 2.0, "regular"),
     ("part_number", 1.5, "regular"),
     ("continuation_name", 1.5, "regular"),
@@ -732,7 +735,7 @@ pub(crate) const BUILTIN_TEXT: [(&str, f64, &str); 24] = [
     // The PLC channel text and address.
     ("channel_text", 1.5, "regular"),
     ("address", 1.5, "regular"),
-    ("terminal_text", 1.0, "regular"),
+    ("terminal_text", 1.2, "regular"),
 ];
 
 fn near(a: f64, b: f64) -> bool {
@@ -759,7 +762,7 @@ fn a_new_project_is_iec_with_the_twenty_built_in_text_styles() {
     let d = h.doc();
     assert!(d.standard().is_none() && d.styles().is_empty(), "nothing stored for a new project");
     let rows = styles(&mut h, "text");
-    assert_eq!(rows.len(), 24, "{rows:?}");
+    assert_eq!(rows.len(), ecad_model::look::TextKind::ALL.len(), "{rows:?}");
     for (word, height, weight) in BUILTIN_TEXT {
         let r = rows.iter().find(|r| s(&r["id"]) == word).unwrap_or_else(|| panic!("built-in text style {word}"));
         assert_eq!(s(&r["layer"]), "builtin", "{word}");
@@ -784,7 +787,7 @@ fn location_and_frame_catalogues_ship_box_and_sheet() {
     let rows = styles(&mut h, "location");
     assert_eq!(rows.iter().map(|r| s(&r["id"])).collect::<Vec<_>>(), ["box"], "{rows:?}");
     let b = &rows[0];
-    assert_eq!(field_text(b, "line_type"), "dashed");
+    assert_eq!(field_text(b, "line_type"), "dashdot");
     assert!(near(field_num(b, "line_weight"), 0.25));
     assert_eq!(field_text(b, "line_colour"), "none");
     assert_eq!(field_text(b, "label_style"), "location");
@@ -826,13 +829,13 @@ fn built_in_styles_draw_todays_page() {
         assert!(weights.contains(&format!("{w:?}")), "frame weight {w:?} in {weights:?}");
     }
     let boxes: Vec<_> = ents.iter().filter(|e| e.common.layer == ecad_electrical::locations::LAYER).collect();
-    assert!(boxes.iter().any(|e| e.common.linetype.eq_ignore_ascii_case("DASHED")), "the box is dashed");
+    assert!(boxes.iter().any(|e| e.common.linetype == ecad_model::palette::line::DASHDOT), "the box is a fine dash-dot");
     let before: Vec<String> = ents.iter().chain(frame_ents.iter()).map(|e| format!("{:?}{:?}", e.common, e.kind)).collect();
     // The same values written as project records: nothing on the page moves.
     for (word, height, weight) in BUILTIN_TEXT {
         h.run("setstyle", json!({"catalogue": "text", "id": word, "fields": {"height": height, "weight": weight}})).unwrap();
     }
-    h.run("setstyle", json!({"catalogue": "location", "id": "box", "fields": {"line_type": "dashed", "line_weight": 0.25}})).unwrap();
+    h.run("setstyle", json!({"catalogue": "location", "id": "box", "fields": {"line_type": "dashdot", "line_weight": 0.25}})).unwrap();
     h.run("setstyle", json!({"catalogue": "frame", "id": "sheet", "fields": {"border_weight": 0.35, "inner_weight": 0.25}})).unwrap();
     reproject(&mut h);
     let after: Vec<String> = h
@@ -1375,7 +1378,7 @@ fn box_style_changes_every_box_and_a_page_frame_style_one_page() {
         h.activate(p);
         let boxes: Vec<_> =
             h.pv(|pr, pg| pg.entities_of(pr, p)).into_iter().filter(|e| e.common.layer == ecad_electrical::locations::LAYER).collect();
-        assert!(!boxes.is_empty() && boxes.iter().all(|e| !e.common.linetype.eq_ignore_ascii_case("DASHED")), "page {p}: continuous");
+        assert!(!boxes.is_empty() && boxes.iter().all(|e| e.common.linetype != ecad_model::palette::line::DASHDOT), "page {p}: continuous");
         assert!(boxes.iter().any(|e| e.common.lineweight == Lineweight::Mm100(50)), "page {p}: 0.5 mm");
     }
     // Frames: an own frame style chosen on page 2 only.
@@ -1548,7 +1551,7 @@ fn a_hostile_style_file_opens_draws_and_reports() {
     });
     inject(&mut h, ops);
     let rows = styles(&mut h, "text");
-    assert!(rows.len() <= 20 + 1000 + 5, "MAX_STYLES_PER_CATALOGUE bounds the listing: {}", rows.len());
+    assert!(rows.len() <= 20 + 1000 + 6, "MAX_STYLES_PER_CATALOGUE bounds the listing: {}", rows.len());
     let unk = rows.iter().find(|r| s(&r["name"]) == "Unknown field");
     if let Some(r) = unk {
         assert!(r["unknown_fields"].to_string().contains("wobble"), "unknown fields are listed: {r}");

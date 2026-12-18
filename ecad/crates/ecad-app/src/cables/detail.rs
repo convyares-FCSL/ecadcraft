@@ -23,7 +23,7 @@ pub(crate) fn cable(t: &App, k: usize) -> Option<Detail> {
     // Each open core, as an error, with its two fixes.
     let mut core_fixes = Vec::new();
     for (i, open) in v.source.open.get(k).into_iter().flatten().enumerate() {
-        checks.push((open.message(), Tone::Error));
+        checks.push((crate::text::said(&open.sentence()), Tone::Error));
         if let Some(cable) = v.ids.get(k) {
             core_fixes.push(ecad_electrical::checks::Fix::CoreOpen(*cable, u16::try_from(i).unwrap_or(u16::MAX)));
         }

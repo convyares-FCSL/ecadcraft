@@ -5,8 +5,8 @@
 use crate::common::{self, Opts};
 use crate::pages::project_panel::{doc, rev3_app as new_app};
 use ecad_app::commands::actions::ToolGroup;
-use ecad_app::inspector as right;
 use ecad_app::shell::app::App;
+use ecad_app::shell::cards::Card;
 use ecad_app::shell::state::{LeftTab, RightTab, ShellState, Workspace};
 use ecad_app::shell::{layout, ribbon, status_bar, title_bar, tool_strip};
 use eframe::egui::{Rect, pos2, vec2};
@@ -22,7 +22,9 @@ fn at(state: &ShellState, w: f32, h: f32) -> layout::Slots {
 /// takes the rest. (The sizes themselves are tokens, checked against `tokens.md`.)
 #[test]
 fn the_regions_stack_and_the_canvas_takes_the_rest() {
-    let s = ShellState::default();
+    // Every card closed (the selection cards start open).
+    let mut s = ShellState::default();
+    s.card_open.open = [false; Card::N];
     let win = Rect::from_min_size(pos2(0.0, 0.0), vec2(1920.0, 1080.0));
     let d = at(&s, win.width(), win.height());
     assert_eq!((d.title_bar.top(), d.title_bar.width()), (win.top(), win.width()), "the title bar spans the top");
@@ -31,7 +33,7 @@ fn the_regions_stack_and_the_canvas_takes_the_rest() {
     assert!(win.contains_rect(d.status) && d.status.bottom() < win.bottom(), "one bottom bar floating along the bottom edge");
     assert!(d.status.left() > win.left() && d.status.right() < win.right());
     assert!(d.tool_strip.is_none(), "the tools are on the ribbon");
-    assert!(d.panel.is_none() && d.right_rail && d.right.width() == 0.0, "both sides closed");
+    assert!(d.bodies.iter().all(Option::is_none) && d.right_rail && d.right.width() == 0.0, "both sides closed");
     assert!(d.rail.right() < win.right() && d.rail.top() > d.ribbon.bottom(), "the inspector's tabs float at the top right");
     assert_eq!(d.main, Rect::from_min_max(pos2(win.left(), d.title_bar.bottom()), win.max), "on a page the canvas runs under every bar");
     let clear = d.clear();
@@ -39,27 +41,28 @@ fn the_regions_stack_and_the_canvas_takes_the_rest() {
     // A left card opens at the left, over the canvas, which does not move for it.
     for tab in [LeftTab::Pages, LeftTab::Devices, LeftTab::History] {
         let mut o = s.clone();
-        o.left.tab = tab;
-        o.left.collapsed = false;
+        let places = o.cards.clone();
+        o.card_open.open(Card::of_left(tab), &places);
         let x = at(&o, win.width(), win.height());
-        let p = x.panel.expect("the panel is open");
+        let p = x.bodies[Card::of_left(tab).index()].expect("the card is open");
         assert!(p.left() >= win.left() && p.center().x < win.center().x, "{tab:?} at the left");
         assert!(p.top() >= d.ribbon.bottom(), "{tab:?} under the ribbon");
         assert_eq!(x.main, d.main, "{tab:?}: the canvas does not move");
     }
     // The inspector opens beside its rail and the canvas gives way; a table workspace has no panel slot
     // and a wider inspector.
-    let open = ShellState { right_collapsed: false, ..s.clone() };
+    let mut open = s.clone();
+    open.card_open.open[Card::Device.index()] = true;
     let o = at(&open, win.width(), win.height());
     assert!(
         o.right.top() > o.rail.top() && (o.right.left(), o.right.right()) == (o.rail.left(), o.rail.right()),
         "in the right column, under a head"
     );
     assert!(o.main.right() == win.right() && o.clear().right() < o.right.left(), "floating over the canvas, which Fit keeps clear");
-    let project =
-        ShellState { workspace: Workspace::Devices, left: ecad_app::shell::state::LeftState { collapsed: false, ..Default::default() }, ..open };
+    let mut project = ShellState { workspace: Workspace::Devices, ..open };
+    project.card_open.open[Card::Browser.index()] = true;
     let p = at(&project, win.width(), win.height());
-    assert!(p.panel.is_none() && p.tool_strip.is_none() && p.main.left() >= win.left());
+    assert!(p.bodies[Card::Browser.index()].is_none() && p.tool_strip.is_none() && p.main.left() >= win.left());
     assert!(p.main.top() >= p.ribbon.bottom(), "a table starts under the ribbon");
     assert!(p.main.bottom() < p.status.top() && p.main.right() < p.rail.left(), "and keeps clear of the bar and the inspector");
     assert!(p.right.width() > o.right.width(), "the table workspaces' inspector is wider");
@@ -77,21 +80,23 @@ fn the_ribbon_takes_one_row_in_a_short_window_or_when_asked() {
 }
 
 #[test]
-fn both_sides_start_closed_and_the_nine_workspaces_are_named() {
+fn the_left_starts_closed_the_right_open_and_the_nine_workspaces_are_named() {
     let s = ShellState::default();
-    assert!(s.left.collapsed && s.right_collapsed);
+    let open = Card::ALL.map(|c| s.card_open.is_open(c));
+    assert_eq!(open, Card::ALL.map(|c| !c.is_navigation()), "Browser, Devices and History closed; Page, Device, Symbol and Checks open");
+    assert!(s.card_open.auto_collapse, "Auto-collapse on");
     assert_eq!(s.right_tab, RightTab::Device);
     let labels: Vec<&str> = Workspace::ALL.iter().map(|w| w.label()).collect();
-    assert_eq!(labels, ["Draw", "Devices", "Terminals", "PLC", "Wiring", "Panels", "Calculations", "Library", "Publish"]);
+    assert_eq!(labels, ["Draw", "Devices", "Terminals", "PLC", "Wiring", "Panels", "Calculations", "Library", "Release"]);
     // A window too narrow for the canvas folds the inspector and closes the left card (both float over
     // the canvas, so a wider one keeps them).
     let mut o = s.clone();
-    o.left.collapsed = false;
-    o.right_collapsed = false;
+    o.card_open.open[Card::Browser.index()] = true;
+    o.card_open.open[Card::Device.index()] = true;
     let wide = at(&o, 900.0, 700.0);
-    assert!(!wide.right_rail && wide.panel.is_some());
+    assert!(!wide.right_rail && wide.bodies[Card::Browser.index()].is_some());
     let n = at(&o, 700.0, 700.0);
-    assert!(n.right_rail && n.panel.is_none(), "{:?}", n.panel);
+    assert!(n.right_rail && n.bodies[Card::Browser.index()].is_none(), "{:?}", n.bodies);
 }
 
 #[test]
@@ -103,7 +108,7 @@ fn the_strip_is_in_the_specs_order_with_five_keys() {
     let keys: String = tool_strip::GROUPS.iter().filter(|g| g.group.on_strip(false)).filter_map(|g| g.letter()).collect();
     assert_eq!(keys, "VDTWC", "P and B are dropped");
     let panels: Vec<&str> = tool_strip::PANELS.iter().map(|(t, _)| t.label()).collect();
-    assert_eq!(panels, ["Browser", "Devices", "History"]);
+    assert_eq!(panels, ["Browser", "Devices", "Symbol library", "History"]);
     let toggles: Vec<&str> = tool_strip::TOGGLES.iter().map(|t| t.0).collect();
     assert_eq!(toggles, ["Snap", "Grid", "Ortho"]);
     assert_eq!((ecad_widgets::tokens::size::TOOL_BUTTON_W, ecad_widgets::tokens::size::TOOL_BUTTON), (54.0, 44.0));
@@ -138,30 +143,27 @@ fn the_frame_shows_its_buttons_and_they_open_what_they_name() {
         };
         let at = button(&h);
         crate::common::click(&mut h, at);
-        assert!(!h.state().shell_state().left.collapsed && h.state().shell.slots.and_then(|s| s.panel).is_some());
+        assert!(h.state().card_is_open(Card::Browser) && h.state().shell.slots.and_then(|s| s.bodies[Card::Browser.index()]).is_some());
         let at = button(&h);
         crate::common::click(&mut h, at);
     }
-    assert!(h.state().shell_state().left.collapsed);
-    // The rail's Checks opens the inspector beside the rail on Checks; the rail's buttons are the
-    // only tabs (no selector in the panel); pressed again it closes, as Book on the strip.
-    h.get_by_label(&right::rail_label(RightTab::Checks)).click();
+    assert!(!h.state().card_is_open(Card::Browser));
+    // The Device card starts open; its header closes it, pressed again it opens.
+    let head =
+        |h: &Harness<'static, App>| h.state().shell.slots.map(|s| s.card_heads[Card::Device.index()].center()).expect("the Device card's header");
+    assert!(h.state().card_is_open(Card::Device) && h.state().shell_state().right_tab == RightTab::Device);
+    let at = head(&h);
+    crate::common::click(&mut h, at);
     h.run_steps(3);
-    assert!(!h.state().shell_state().right_collapsed);
-    assert_eq!(h.state().shell_state().right_tab, RightTab::Checks);
-    assert_eq!(h.query_all_by_label(&right::rail_label(RightTab::Device)).count(), 1, "no tab selector in the panel");
-    h.get_by_label(&right::rail_label(RightTab::Layout)).click();
+    assert!(!h.state().card_is_open(Card::Device), "pressed: closed");
+    let at = head(&h);
+    crate::common::click(&mut h, at);
     h.run_steps(3);
-    assert_eq!(h.state().shell_state().right_tab, RightTab::Layout, "another rail button switches the tab");
-    h.get_by_label(&right::rail_label(RightTab::Layout)).click();
-    h.run_steps(3);
-    assert!(h.state().shell_state().right_collapsed, "pressed again: closed");
-    // The bottom bar's checks counter opens the same tab.
-    h.state_mut().shell.state.right_collapsed = true;
-    h.run_steps(2);
+    assert!(h.state().card_is_open(Card::Device), "pressed again: open");
+    // The bottom bar's checks counter opens the Checks screen.
     h.get_by_label_contains(title_bar::CHECKS_PILL).click();
     h.run_steps(3);
-    assert!(!h.state().shell_state().right_collapsed && h.state().shell_state().right_tab == RightTab::Checks);
+    assert!(h.state().checks_shown() && h.state().shell_state().workspace == Workspace::Release);
 }
 
 #[test]
@@ -286,10 +288,10 @@ fn the_page_well_opens_the_shown_pages_group_and_folds_the_others() {
 /// demo project with a page open in the well.
 #[test]
 fn screenshots_of_the_window_on_start_and_with_the_inspector() {
+    let tmp = tempfile::Builder::new().prefix("ecad-uiv3-shots-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-uiv3-shots-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     // The whole window, as the app's root `Ui` (the harness keeps an 8 px margin round its own).
@@ -328,7 +330,6 @@ fn screenshots_of_the_window_on_start_and_with_the_inspector() {
     h.state_mut().fit_sheet();
     h.run_steps(4);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-1.01-r2-right.png"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Opening a saved project from inside the running app, by clicks, from Project: the project

@@ -178,7 +178,7 @@ pub(crate) fn rack_sheets(doc: &Document, page: PageId, plc: &Plc) -> usize {
 /// `-A01 · CPU · <part number> · 32 slots, 6 used`.
 pub fn rack_heading(doc: &Document, plc: &Plc, rack: &crate::plc::RackData) -> String {
     let mut parts = vec![rack.tag.clone(), rack.ty.code().to_string()];
-    if let Some(p) = doc.devices().get(&rack.id).and_then(|x| x.part_number.as_ref()).map(|v| v.as_str()).filter(|v| !v.is_empty()) {
+    if let Some(p) = doc.devices().get(&rack.id).and_then(|x| x.part_number()).filter(|v| !v.is_empty()) {
         parts.push(p.to_string());
     }
     parts.push(overview::rack_words(plc, rack));
@@ -247,6 +247,7 @@ impl RackPlaces {
             | Effect::Folder { .. }
             | Effect::Style { .. }
             | Effect::Standard { .. }
+            | Effect::FieldRule { .. }
             | Effect::Project { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
@@ -304,5 +305,5 @@ pub(crate) fn rack_csv(doc: &Document, plc: &Plc) -> Option<crate::reports::Tabl
     for t in overview::unracked_tiles(doc, plc) {
         push("", &t);
     }
-    Some(Table { headers: vec!["Rack", "Slot", "Tag", "Type", "Addresses", "Channels", "Used", "Reserved", "Place"], rows })
+    Some(Table { names: Vec::new(), headers: vec!["Rack", "Slot", "Tag", "Type", "Addresses", "Channels", "Used", "Reserved", "Place"], rows })
 }

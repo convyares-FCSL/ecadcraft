@@ -47,7 +47,7 @@ pub struct LiveFacts {
 
 fn label_of(doc: &Document, s: Subject) -> String {
     match s {
-        Subject::Device(c) => doc.devices().get(&c).and_then(|x| x.tag_shown()).unwrap_or_else(|| "untagged device".into()),
+        Subject::Device(c) => ecad_electrical::devices::tags::tag_shown_of(doc, c).unwrap_or_else(|| "untagged device".into()),
         Subject::Wire(c) => {
             doc.wires().get(&c).and_then(|x| x.number_text().map(|n| format!("wire {n}"))).unwrap_or_else(|| "unnumbered wire".into())
         }
@@ -106,7 +106,12 @@ fn index(doc: &Document) -> Vec<Value> {
         push("aid", format!("{:032x}", id.0), id.short(), label_of(doc, Subject::Aid(*id)));
     }
     for (id, p) in doc.loose_parts() {
-        push("loose_part", format!("{:032x}", id.0), id.short(), format!("loose part {}", p.description));
+        push(
+            "loose_part",
+            format!("{:032x}", id.0),
+            id.short(),
+            format!("loose part {}", p.description.as_ref().map_or("", |d| d.as_str())).trim_end().to_string(),
+        );
     }
     for (id, e) in doc.enclosures() {
         push("enclosure", format!("{:032x}", id.0), id.short(), crate::dev::objects::enclosure_label(doc, e));

@@ -8,8 +8,8 @@
 //! - A [`Face`] is the plate or the door. Every position on a panel layout page is a [`FacePt`]: millimetres
 //!   on one face from its bottom-left corner, never page coordinates, so changing the page's [`Scale`]
 //!   moves nothing stored.
-//! - A [`PanelItem`] is something drawn on a face that is not a device: a rail, a trunking run, a cut-out
-//!   or a dimension. Panel items are kept in `Document.panel_items` by [`PanelItemId`], made, changed and
+//! - A [`PanelItem`] is something drawn on a face that is not a device: a rail, a trunking run, a cut-out,
+//!   a dimension or a busbar. Panel items are kept in `Document.panel_items` by [`PanelItemId`], made, changed and
 //!   removed by `CreatePanelItem`, `ModifyPanelItem` and `DeletePanelItem`. Rails and trunking are straight
 //!   runs along an [`Axis`]; `from` is the run's left or bottom end, on its centre line.
 //! - A footprint is a device's representation on its enclosure's panel layout page
@@ -17,6 +17,10 @@
 //!   centre, the quarter turn and the rail it sits on. Its outline comes from the device's [`Datasheet`].
 //! - A dimension measures between two [`Anchor`]s and follows them; an anchor whose object is gone leaves
 //!   the dimension in place (an orphan, which Checks lists).
+//! - A busbar is a bar laid across devices side by side on one rail (a comb busbar cut to length): it names its
+//!   rail and the devices at its two ends. Its length runs from one end device's footprint to the other's, read
+//!   where they are now, so it moves and stretches with them. An end device not on the rail draws no bar (Checks
+//!   lists it).
 //! - [`Datasheet`] holds the typed values from a device's datasheet that the drawing needs: its size, how it
 //!   mounts, its door cut-out and, for a terminal strip, its pitch.
 //!
@@ -27,18 +31,18 @@ use ecad_merge_derive::Merge3;
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::units::{Mm, Percent};
-use crate::naming::id::{EnclosureId, LocationId, PanelItemId, RepresentationId};
+use crate::naming::id::{DeviceId, EnclosureId, LocationId, PanelItemId, RepresentationId};
 use crate::naming::text::Text;
-use crate::objects::devices::PartText;
+use crate::objects::parts::PartLine;
 
 /// The largest length on a panel, in millimetres (100 m): keeps sums far from overflow.
 pub const MAX_MM: f64 = 100_000.0;
 
-/// Most characters of a cut-out's note.
+/// Most characters of a panel item's note.
 pub const MAX_NOTE: usize = 80;
 
-/// A cut-out's note (`Fan`): one line.
-pub type CutOutNote = Text<MAX_NOTE>;
+/// A panel item's note (`Fan`, `Rail 1 - motor starters`): one line, wrapped where it prints.
+pub type ItemNote = Text<MAX_NOTE>;
 
 /// Whether `v` is a usable size: a number more than 0 and at most [`MAX_MM`].
 fn size_ok(v: Mm) -> bool {
@@ -221,6 +225,108 @@ crate::word_enum! {
     }
 }
 
+crate::word_enum! {
+    /// Which faces a panel layout page shows.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+    pub enum ViewFaces {
+        /// The plate at the left and the door at the right (the overview).
+        #[default]
+        Both,
+        /// The mounting plate alone.
+        Plate,
+        /// The door alone.
+        Door,
+    }
+}
+
+impl ViewFaces {
+    /// Whether it shows `face`.
+    pub fn shows(self, face: Face) -> bool {
+        match self {
+            ViewFaces::Both => true,
+            ViewFaces::Plate => face == Face::Plate,
+            ViewFaces::Door => face == Face::Door,
+        }
+    }
+}
+
+crate::word_enum! {
+    /// Whether a view prints the list of cables entering its enclosure in its side column.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+    pub enum CableEntry {
+        /// Printed (the default; `newpage` makes a rail's detail page with it hidden).
+        #[default]
+        Shown,
+        /// Not printed.
+        Hidden,
+    }
+}
+
+/// How much of its face a view shows.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Crop {
+    /// The whole face, with its overall dimensions and caption.
+    #[default]
+    Whole,
+    /// A rectangle round rail `PanelItemId` and the devices on it, drawn from the rail where it is now.
+    Rail(PanelItemId),
+    /// A band of the face across its whole width holding rails `first` to `last` (and anything between them): from
+    /// halfway to what the next rail above holds to halfway to what the next rail below holds (its bar and devices), or
+    /// the face's edge; worked out from the rails where they are now, so a moved or resized rail moves the band.
+    Rails { first: PanelItemId, last: PanelItemId },
+    /// A fixed rectangle of the face, face millimetres.
+    Rect { lo: FacePt, hi: FacePt },
+}
+
+/// What one panel layout page shows of its enclosure: the overview (both faces, whole) unless it says
+/// otherwise. Each page has one view; an enclosure may have several pages (the overview and a detail page
+/// per rail, say), each at its own scale. `cable_entry` says whether it prints the cable-entry list.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PanelView {
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub faces: ViewFaces,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub crop: Crop,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub cable_entry: CableEntry,
+}
+
+// A view's corners are numbers ([`PanelView::problem`] refuses any other), so equality is total.
+impl Eq for PanelView {}
+
+fn is_default<T: Default + PartialEq>(v: &T) -> bool {
+    *v == T::default()
+}
+
+impl PanelView {
+    /// Whether it is the overview: both faces, whole (listing cables or not).
+    pub fn is_overview(&self) -> bool {
+        self.faces == ViewFaces::Both && self.crop == Crop::Whole
+    }
+
+    /// Whether every field is its default (left out of the page's record).
+    pub fn is_default(&self) -> bool {
+        *self == PanelView::default()
+    }
+
+    /// Why it is not well formed, if it is not: a rectangle crop with an empty or unusable rectangle, a band of rails
+    /// naming one rail twice, or a crop
+    /// of both faces at once.
+    pub fn problem(&self) -> Option<&'static str> {
+        match self.crop {
+            Crop::Whole => None,
+            _ if self.faces == ViewFaces::Both => Some("a cropped view shows one face: plate or door"),
+            Crop::Rails { first, last } if first == last => Some("a band of rails names two rails; one rail is a rail crop"),
+            Crop::Rect { lo, hi } if !(lo.ok() && hi.ok() && hi.x.0 > lo.x.0 && hi.y.0 > lo.y.0) => {
+                Some("a view's rectangle needs a low corner below and left of its high corner, within 100 m")
+            }
+            _ => None,
+        }
+    }
+}
+
 /// A point on a face: millimetres from the face's bottom-left corner.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -375,25 +481,6 @@ impl DeviceSize {
     }
 }
 
-/// A part on the BOM: part number, maker and article number, each optional.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PartFields {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub part_number: Option<PartText>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub manufacturer: Option<PartText>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub article_number: Option<PartText>,
-}
-
-impl PartFields {
-    /// Whether no field is set (left out of records).
-    pub fn is_empty(&self) -> bool {
-        self.part_number.is_none() && self.manufacturer.is_none() && self.article_number.is_none()
-    }
-}
-
 /// The cabinet or box at one location entry (stored intent).
 ///
 /// # Example
@@ -416,9 +503,9 @@ pub struct Enclosure {
     pub plate: Size2,
     /// Its door; `None` for an enclosure without one.
     pub door: Option<Size2>,
-    /// Its own part, for the BOM.
-    #[serde(default, skip_serializing_if = "PartFields::is_empty")]
-    pub part: PartFields,
+    /// Its own part, for the BOM ([`PartLine`]: every field may be blank).
+    #[serde(default, skip_serializing_if = "PartLine::is_blank")]
+    pub part: PartLine,
     /// Its heat conditions, once any is typed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heat: Option<crate::objects::power::EnclosureHeat>,
@@ -427,7 +514,7 @@ pub struct Enclosure {
 impl Enclosure {
     /// An enclosure at `location` of outer size `size` with plate `plate` and a door the size of its front.
     pub fn new(location: LocationId, size: Size3, plate: Size2) -> Enclosure {
-        Enclosure { location, size, plate, door: Some(size.front()), part: PartFields::default(), heat: None }
+        Enclosure { location, size, plate, door: Some(size.front()), part: PartLine::default(), heat: None }
     }
 
     /// The size of `face`, if the enclosure has it.
@@ -509,8 +596,8 @@ pub enum PanelItemKind {
         length: Mm,
         axis: Axis,
         profile: RailProfile,
-        #[serde(default, skip_serializing_if = "PartFields::is_empty")]
-        part: PartFields,
+        #[serde(default, skip_serializing_if = "PartLine::is_blank")]
+        part: PartLine,
     },
     /// A wiring duct run.
     Trunking {
@@ -523,18 +610,22 @@ pub enum PanelItemKind {
         /// Its fill limit; `None` takes the standard's.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         fill_limit: Option<Percent>,
-        #[serde(default, skip_serializing_if = "PartFields::is_empty")]
-        part: PartFields,
+        #[serde(default, skip_serializing_if = "PartLine::is_blank")]
+        part: PartLine,
     },
     /// A hole drawn by hand, by its centre.
-    CutOut {
-        at: FacePt,
-        shape: CutOutShape,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        note: Option<CutOutNote>,
-    },
+    CutOut { at: FacePt, shape: CutOutShape },
     /// A dimension between two anchors, its line `offset` from the measured points.
     Dimension { a: Anchor, b: Anchor, axis: Axis, offset: Mm },
+    /// A busbar across the devices on rail `rail` from device `from` to device `to` (either order); its length is
+    /// theirs, read from their footprints.
+    Busbar {
+        rail: PanelItemId,
+        from: DeviceId,
+        to: DeviceId,
+        #[serde(default, skip_serializing_if = "PartLine::is_blank")]
+        part: PartLine,
+    },
 }
 
 /// Something drawn on a face that is not a device (stored intent).
@@ -546,6 +637,7 @@ pub enum PanelItemKind {
 /// let rail = PanelItem {
 ///     enclosure: ecad_model::EnclosureId(1),
 ///     face: Face::Plate,
+///     note: None,
 ///     kind: PanelItemKind::Rail { from: FacePt::new(20.0, 600.0), length: Mm(500.0), axis: Axis::Horizontal, profile: RailProfile::Ts35x7_5, part: Default::default() },
 /// };
 /// assert!(rail.problem().is_none());
@@ -560,6 +652,9 @@ pub struct PanelItem {
     /// The face it is on.
     pub face: Face,
     pub kind: PanelItemKind,
+    /// Its note (`Rail 1 - motor starters`), printed beside a view of it with a leader.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<ItemNote>,
 }
 
 impl PanelItem {
@@ -595,6 +690,7 @@ impl PanelItem {
                     return Some("a dimension's offset must be a number within 100 m".into());
                 }
             }
+            PanelItemKind::Busbar { .. } => {}
         }
         None
     }

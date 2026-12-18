@@ -64,9 +64,9 @@ fn a_new_project_draws_tags_bold_and_labels_small() {
     let fonts = h.p(|p| ecad_engine::styles::draw::Fonts::resolve(p.ledger.document()));
     let bold_lw = fonts.bold_lineweight.map_or(Lineweight::ByLayer, Lineweight::Mm100);
     assert_eq!(drawn(&mut h, page, &tag), vec![(2.0, STYLE_BOLD.to_string(), bold_lw)]);
-    // A coil's connection point labels: 1.5 mm, regular.
+    // A coil's connection point labels: 1.8 mm, regular.
     for l in ["A1", "A2"] {
-        assert_eq!(drawn(&mut h, page, l), vec![(1.5, STYLE_REGULAR.to_string(), Lineweight::ByLayer)], "{l}");
+        assert_eq!(drawn(&mut h, page, l), vec![(1.8, STYLE_REGULAR.to_string(), Lineweight::ByLayer)], "{l}");
     }
     // A location box label: 1.5 mm.
     h.run("locationbox", json!({"location": "+JB1", "corners": [[80, 80], [160, 130]]})).unwrap();
@@ -484,12 +484,12 @@ fn defaults_sizes_weights_and_one_tag_per_strip_run() {
         assert_eq!(t["weight"], "bold", "{t}");
         assert!(shown(t), "{t}");
     }
-    // A device's connection point labels are 1.5 mm; a terminal block's label is terminal text, 1.0 mm, and reads
+    // A device's connection point labels are 1.8 mm; a terminal block's label is terminal text, 1.2 mm, and reads
     // as that kind.
     let labels = of_kind(&rows, "point_label");
     let terminal = of_kind(&rows, "terminal_text");
     assert!(!labels.is_empty() && !terminal.is_empty(), "{labels:?} {terminal:?}");
-    for (l, h) in labels.iter().map(|l| (l, 1.5)).chain(terminal.iter().map(|l| (l, 1.0))) {
+    for (l, h) in labels.iter().map(|l| (l, 1.8)).chain(terminal.iter().map(|l| (l, 1.2))) {
         assert_eq!(num(&l["height"]), h, "{l}");
         assert_eq!(l["weight"], "regular", "{l}");
     }
@@ -517,7 +517,7 @@ fn defaults_sizes_weights_and_one_tag_per_strip_run() {
     let a1 = drawn_value(&mut h, page, "A1");
     assert!(!a1.is_empty());
     for (t, common) in a1 {
-        assert_eq!(t.height, 1.5);
+        assert_eq!(t.height, 1.8);
         assert!(t.style.eq_ignore_ascii_case("Standard"), "{t:?}");
         assert_ne!(common.lineweight, Lineweight::Mm100(35), "regular text is not drawn heavy");
     }
@@ -533,7 +533,7 @@ fn defaults_sizes_weights_and_one_tag_per_strip_run() {
 /// The defaults table: (kind, height, weight, shown).
 const DEFAULTS: &[(&str, f64, &str, &str)] = &[
     ("tag", 2.0, "bold", "yes"),
-    ("point_label", 1.5, "regular", "yes"),
+    ("point_label", 1.8, "regular", "yes"),
     ("description", 2.0, "regular", "no"),
     ("part_number", 1.5, "regular", "no"),
     ("continuation_name", 1.5, "regular", "no"),
@@ -564,7 +564,7 @@ fn textstyle_reads_the_defaults_of_every_kind() {
         assert_eq!(k["weight"], *weight, "{kind}: {k}");
         // Tags are `on` in general; the strip and PLC run rules are their own entries.
         // Only some kinds have visibility; the others report no `show`.
-        let no_visibility = ["cable_text", "title_value", "title_caption", "title_main", "grid", "table", "table_header"];
+        let no_visibility = ["cable_text", "title_value", "title_caption", "title_main", "grid", "table"];
         let ok = k["show"] == *show || (*kind == "tag" && k["show"] == "first") || (no_visibility.contains(kind) && k["show"].is_null());
         assert!(ok, "{kind}: {k}");
         assert_eq!(k["default"], json!(true), "{kind}: {k}");
@@ -829,7 +829,7 @@ fn levels_symbol_device_page_project_narrowest_wins() {
 fn description_and_part_number_hidden_by_default_and_stack_under_the_tag() {
     let mut f = fixture_c(0x7031_0502);
     f.h.run("setprop", json!({"device": f.k1.hex(), "key": "description", "value": "Pump contactor"})).unwrap();
-    f.h.run("setprop", json!({"device": f.k1.hex(), "key": "part_number", "value": "LC1D09"})).unwrap();
+    f.h.run("partset", json!({"device": f.k1.hex(), "made_by": {"company": "Maker", "part_number": "LC1D09"}})).unwrap();
     let rows = texts_json(&mut f.h, f.page);
     assert!(rows.iter().filter(|r| r["kind"] == "description" || r["kind"] == "part_number").all(|r| !shown(r)), "{rows:?}");
     assert!(drawn_value(&mut f.h, f.page, "Pump contactor").is_empty());
@@ -842,7 +842,8 @@ fn description_and_part_number_hidden_by_default_and_stack_under_the_tag() {
     assert!(shown(desc) && shown(part), "{desc} {part}");
     assert_eq!(desc["value"], "Pump contactor");
     assert_eq!(part["value"], "LC1D09");
-    assert_eq!(num(&desc["height"]), 2.0);
+    // The description prints the same size as the tag.
+    assert_eq!(num(&desc["height"]), num(&tag["height"]));
     // Stacked under the tag: each line lower than the one before, the same justification.
     assert!(at(desc).1 < at(tag).1 && at(part).1 < at(desc).1, "{tag} {desc} {part}");
     assert_eq!(desc["justify"], tag["justify"]);
@@ -887,23 +888,23 @@ fn showtext_refusals() {
 fn runs_once_per_run_symbol_override_and_another_device_splits() {
     let mut h = H::new(0x7031_0601);
     let page = h.first_page();
-    // Group A x 100…140, group B x 180…220 (40 mm between 140 and 180), one strip.
+    // Group A x 100…140, group B x 180…220 (40 mm between 140 and 180, nothing between), one strip: one run.
     let (x1, a) = strip_at(&mut h, &[100.0, 110.0, 120.0, 130.0, 140.0], 150.0, None);
     let (_, b) = strip_at(&mut h, &[180.0, 190.0, 200.0, 210.0, 220.0], 150.0, Some(x1));
     let rows = texts_json(&mut h, page);
     let s = shown_tags(&rows, "-X01");
-    assert_eq!(s.len(), 2, "{s:?}");
-    let firsts: BTreeSet<String> = [a[0], b[0]].iter().map(|t| rep_of_connection_point(&mut h, page, *t).hex()).collect();
-    assert_eq!(s.iter().map(|r| r["representation"].as_str().unwrap().to_string()).collect::<BTreeSet<_>>(), firsts);
-    // The fifth terminal (last of group A) set on: three.
+    assert_eq!(s.len(), 1, "{s:?}");
+    let a0 = rep_of_connection_point(&mut h, page, a[0]);
+    assert_eq!(s[0]["representation"], a0.hex(), "beside the first terminal");
+    // The fifth terminal set on: two.
     let fifth = rep_of_connection_point(&mut h, page, a[4]);
     one_tx(&mut h, "showtext", json!({"kind": "tag", "show": "on", "representation": fifth.hex()}));
-    assert_eq!(shown_tags(&texts_json(&mut h, page), "-X01").len(), 3);
-    // A symbol-level off on the first of group B hides that run's tag.
-    let b0 = rep_of_connection_point(&mut h, page, b[0]);
-    one_tx(&mut h, "showtext", json!({"kind": "tag", "show": "off", "representation": b0.hex()}));
     assert_eq!(shown_tags(&texts_json(&mut h, page), "-X01").len(), 2);
-    // Device on: every terminal of -X01 shows its tag except b0 (symbol off wins).
+    // A symbol-level off on the first hides the run's tag.
+    one_tx(&mut h, "showtext", json!({"kind": "tag", "show": "off", "representation": a0.hex()}));
+    assert_eq!(shown_tags(&texts_json(&mut h, page), "-X01").len(), 1);
+    let _ = b;
+    // Device on: every terminal of -X01 shows its tag except a0 (symbol off wins).
     one_tx(&mut h, "showtext", json!({"kind": "tag", "show": "on", "device": x1.hex()}));
     assert_eq!(shown_tags(&texts_json(&mut h, page), "-X01").len(), 9);
     h.check();
@@ -921,21 +922,29 @@ fn runs_once_per_run_symbol_override_and_another_device_splits() {
     h.check();
 }
 
-/// The gap rule (15 mm between boxes) and the alignment rule (1 mm across the line).
+/// The gap rule (15 mm between boxes) for a PLC device's channels; a strip's terminals ignore it.
 #[test]
 fn run_gap_and_alignment_bounds() {
     let mut h = H::new(0x7031_0602);
     let page = h.first_page();
-    // 12 mm apart: one run. 30 mm apart: two runs.
-    let (_, _) = strip_at(&mut h, &[100.0, 112.0, 124.0], 200.0, None);
-    let (_, _) = strip_at(&mut h, &[100.0, 130.0, 160.0], 120.0, None);
+    // Channels 20 mm apart: one run. 60 mm apart: three runs.
+    let near = place(&mut h, "di", (100.0, 200.0));
+    let a: DeviceId = id(&near, "device");
+    place_on(&mut h, "di", (120.0, 200.0), a);
+    place_on(&mut h, "di", (140.0, 200.0), a);
+    let far = place(&mut h, "di", (100.0, 120.0));
+    let b: DeviceId = id(&far, "device");
+    place_on(&mut h, "di", (160.0, 120.0), b);
+    place_on(&mut h, "di", (220.0, 120.0), b);
+    // A strip's terminals 30 mm apart with nothing between: one run.
+    let (x, _) = strip_at(&mut h, &[100.0, 130.0, 160.0], 40.0, None);
     let rows = texts_json(&mut h, page);
-    let tags: BTreeMap<String, usize> = rows.iter().filter(|r| r["kind"] == "tag" && shown(r)).fold(BTreeMap::new(), |mut m, r| {
-        *m.entry(r["value"].as_str().unwrap().to_string()).or_default() += 1;
-        m
-    });
-    let counts: Vec<usize> = tags.values().copied().collect();
-    assert_eq!(counts, vec![1, 3], "12 mm apart is one run, 30 mm apart three runs: {tags:?}");
+    let mut count = |c: DeviceId| {
+        let tag = h.doc().devices()[&c].tag_shown().unwrap();
+        shown_tags(&rows, &tag).len()
+    };
+    let counts = (count(a), count(b), count(x));
+    assert_eq!(counts, (1, 3, 1), "{rows:?}");
     h.check();
 }
 
@@ -968,8 +977,8 @@ fn plc_channels_in_a_row_show_the_tag_once() {
 fn hidden_text_is_still_data() {
     let mut f = fixture_c(0x7031_0701);
     let (x1, _) = strip_at(&mut f.h, &[100.0, 110.0, 120.0], 100.0, None);
-    f.h.run("setprop", json!({"device": f.k1.hex(), "key": "part_number", "value": "LC1D09"})).unwrap();
-    f.h.run("setprop", json!({"device": x1.hex(), "key": "part_number", "value": "UK5N"})).unwrap();
+    f.h.run("partset", json!({"device": f.k1.hex(), "made_by": {"company": "Maker", "part_number": "LC1D09"}})).unwrap();
+    f.h.run("partset", json!({"device": x1.hex(), "made_by": {"company": "Maker", "part_number": "UK5N"}})).unwrap();
     let reads = |h: &mut H| {
         json!({
             "devices": h.run("devices", json!({})).unwrap(),
@@ -981,7 +990,7 @@ fn hidden_text_is_still_data() {
         })
     };
     let before = reads(&mut f.h);
-    for kind in ["tag", "point_label", "description", "part_number"] {
+    for kind in ["tag", "point_label", "description", "part_number", "table_header"] {
         one_tx(&mut f.h, "showtext", json!({"kind": kind, "show": "off"}));
     }
     assert!(texts_json(&mut f.h, f.page).iter().all(|r| !shown(r)));
@@ -1246,7 +1255,7 @@ fn textplace_label_undo_redo_and_refusals() {
     let r = rep.hex();
     refused(&mut f.h, "textplace", json!({"representation": r, "kind": "tag", "at": ["a", 0]}), "`at` must be a point [x, y], or null");
     refused(&mut f.h, "textplace", json!({"representation": r, "kind": "tag", "at": [1]}), "`at` must be a point [x, y], or null");
-    refused(&mut f.h, "textplace", json!({"representation": r, "kind": "tag"}), "Give an anchor, a point (at), shown or reset.");
+    refused(&mut f.h, "textplace", json!({"representation": r, "kind": "tag"}), "Give an anchor, a point (at), a rotation, shown or reset.");
     refused(&mut f.h, "textplace", json!({"representation": r, "kind": "tag", "at": [1, 2], "justify": "ZZ"}), "`justify` must be one of");
     refused(&mut f.h, "textplace", json!({"representation": r, "kind": "tag", "at": [1, 2], "justify": "TL"}), "`justify` must be one of");
     refused(&mut f.h, "textplace", json!({"representation": r, "kind": "point_label", "at": [1, 2]}), "point_label needs the connection point.");
@@ -1475,7 +1484,7 @@ fn update_maps_name_only_the_pages_that_change() {
     assert!(all.as_ref().is_none_or(|s| [p1, p2, p3].iter().all(|p| s.contains(p))), "{all:?}");
     // An unrelated edit (a device on page 3) leaves page 1's texts where they were.
     let before = texts_json(&mut h, p1);
-    let s = changed(&mut h, "setprop", json!({"device": k2.hex(), "key": "part_number", "value": "X1"})).expect("pages known");
+    let s = changed(&mut h, "partset", json!({"device": k2.hex(), "made_by": {"company": "Maker", "part_number": "X1"}})).expect("pages known");
     assert!(!s.contains(&p1), "{s:?}");
     assert_eq!(texts_json(&mut h, p1), before);
     h.check();
@@ -1615,11 +1624,16 @@ fn run_gap_from_the_project_joins_two_groups() {
     let mut h = H::new(0x7031_1602);
     let page = h.first_page();
     let other = second_page(&mut h);
-    let (x1, _) = strip_at(&mut h, &[100.0, 110.0, 120.0, 130.0, 140.0], 150.0, None);
-    strip_at(&mut h, &[180.0, 190.0, 200.0, 210.0, 220.0], 150.0, Some(x1));
-    assert_eq!(shown_tags(&texts_json(&mut h, page), "-X01").len(), 2);
-    inject(&mut h, vec![set_project_prop("text.run.gap", "50", None)], page, other);
-    assert_eq!(shown_tags(&texts_raw(&mut h, page), "-X01").len(), 1);
+    // Two groups of a PLC device's channels, 80 mm between their starts.
+    let first = place(&mut h, "di", (100.0, 150.0));
+    let a: DeviceId = id(&first, "device");
+    place_on(&mut h, "di", (120.0, 150.0), a);
+    place_on(&mut h, "di", (200.0, 150.0), a);
+    place_on(&mut h, "di", (220.0, 150.0), a);
+    let tag = h.doc().devices()[&a].tag_shown().unwrap();
+    assert_eq!(shown_tags(&texts_json(&mut h, page), &tag).len(), 2);
+    inject(&mut h, vec![set_project_prop("text.run.gap", "100", None)], page, other);
+    assert_eq!(shown_tags(&texts_raw(&mut h, page), &tag).len(), 1);
     let r = h.s.execute("defaults", &json!({"key": "text.run.gap"})).unwrap()["defaults"][0].clone();
     assert_eq!(r["from"], "project", "{r}");
 }

@@ -25,7 +25,7 @@ macro_rules! as_written {
         })*
     };
 }
-as_written!(NetId, u16, WireSize, Colours, Amps, Watts, Mm, Celsius, crate::connectivity::supply::Supply);
+as_written!(NetId, u16, WireSize, Colours, Amps, Watts, Mm, Celsius, crate::connectivity::supply::Supply, crate::objects::loose_part::Qty);
 
 impl<const N: usize> Shown for Text<N> {
     fn shown(&self, _: &[&Document]) -> String {
@@ -43,7 +43,7 @@ macro_rules! by_word {
         })*
     };
 }
-by_word!(crate::objects::styles::cable::Shield, crate::CableEnd, Mounting, crate::connectivity::wiring::PotentialKind);
+by_word!(crate::objects::styles::cable::Shield, crate::CableForm, Mounting, crate::connectivity::wiring::PotentialKind);
 
 impl Shown for bool {
     fn shown(&self, _: &[&Document]) -> String {
@@ -203,6 +203,11 @@ impl Shown for HeaterNeed {
     }
 }
 
+/// A sub-part's parent and name (`-B07 X01`), or `(none)`.
+pub(crate) fn part_of_text(v: &Option<Box<crate::objects::sub_part::PartOf>>, docs: &[&Document]) -> String {
+    v.as_ref().map_or_else(|| "(none)".to_string(), |p| format!("{} {}", name_of(docs, Obj::Device(p.device)), p.name))
+}
+
 /// A value in quotes, or `(none)`: a page's number, type and title block, a folder's start number.
 pub(crate) fn quoted<T: std::fmt::Display>(v: &Option<T>, _: &[&Document]) -> String {
     shown_value(v.as_ref())
@@ -236,4 +241,36 @@ pub(crate) fn page_location(v: &Option<LocationId>, _: &[&Document]) -> String {
 /// A page's function: its short id, or `(project's)`.
 pub(crate) fn page_function(v: &Option<FunctionId>, _: &[&Document]) -> String {
     v.map_or_else(|| "(project's)".to_string(), FunctionId::short)
+}
+
+/// A wire's or route's potential by its name in the first state that has the row (`"24V"`), else `(none)`.
+pub(crate) fn potential(v: &Option<crate::naming::id::PotentialId>, docs: &[&Document]) -> String {
+    match v {
+        None => "(none)".into(),
+        Some(id) => {
+            let name = docs.iter().find_map(|d| d.settings().wiring.by_id(*id).map(|p| p.name.as_str().to_string()));
+            format!("\"{}\"", name.unwrap_or_else(|| "?".into()))
+        }
+    }
+}
+
+impl Shown for Vec<crate::objects::symbol_link::SymbolLink> {
+    /// A device's symbol links: how many symbols each joins (`2 + 3 symbols`), or `(none)`.
+    fn shown(&self, _: &[&Document]) -> String {
+        if self.is_empty() {
+            return "(none)".to_string();
+        }
+        let counts: Vec<String> = self.iter().map(|l| l.symbols.len().to_string()).collect();
+        format!("{} symbols", counts.join(" + "))
+    }
+}
+
+impl Shown for Vec<f64> {
+    /// A route's wire label places along it, in millimetres (`12.5 mm, 40.0 mm`), else `(automatic)`.
+    fn shown(&self, _: &[&Document]) -> String {
+        if self.is_empty() {
+            return "(automatic)".to_string();
+        }
+        self.iter().map(|s| format!("{s:.1} mm")).collect::<Vec<_>>().join(", ")
+    }
 }

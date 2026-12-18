@@ -72,7 +72,7 @@ fn columns_menu_writes_the_article_column_and_nested_layout() {
     h.run_steps(3);
     let t = table(&h);
     assert_eq!(t.headers.last(), Some(&"Article number"));
-    assert_eq!(t.rows.iter().find(|r| r[5].text == "AB-1NO").unwrap()[6].text, "A-0110");
+    assert_eq!(t.rows.iter().find(|r| r[5].text == "AB-1NO").unwrap()[7].text, "A-0110");
     save(&h, &deltas, "047-reports-article.png");
     // Columns ▸ Lines under devices: each device's line under it.
     click(&mut h, panel::COLUMNS);
@@ -107,7 +107,12 @@ fn add_item_takes_its_description_over_the_list_and_the_row_reads_metres() {
     assert_eq!(head(&mut h), n + 1, "one transaction");
     assert!(h.query_by_id(panel::ITEM_ENTRY).is_none(), "the line closes");
     // Its quantity in metres, typed.
-    let item = doc(&mut h).loose_parts().iter().find(|(_, p)| p.description.as_str() == "DIN rail 35x7.5").map(|(id, _)| *id).expect("the item");
+    let item = doc(&mut h)
+        .loose_parts()
+        .iter()
+        .find(|(_, p)| p.description.as_ref().is_some_and(|d| d.as_str() == "DIN rail 35x7.5"))
+        .map(|(id, _)| *id)
+        .expect("the item");
     ok(&mut h, &format!(r#"bomitem {{"item":"{}","set":{{"qty":"2","unit":"m"}}}}"#, item.hex()));
     h.run_steps(3);
     let t = table(&h);
@@ -141,7 +146,7 @@ fn the_inspector_lists_a_devices_part_set() {
     h.state_mut().dialogs.reports = None;
     let d = doc(&mut h);
     let k03 = d.components_tagged("-K03")[0];
-    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"part_number","value":"CT-9A"}}"#, k03.hex()));
+    ok(&mut h, &format!(r#"partset {{"device":"{}","made_by":{{"company":"Maker","part_number":"CT-9A"}}}}"#, k03.hex()));
     ok(
         &mut h,
         &format!(

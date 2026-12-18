@@ -509,6 +509,7 @@ impl CoverNote {
             | Effect::Settings { .. }
             | Effect::Folder { .. }
             | Effect::Standard { .. }
+            | Effect::FieldRule { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }
@@ -597,6 +598,7 @@ impl UsesNote {
             | Effect::Folder { .. }
             | Effect::Style { .. }
             | Effect::Standard { .. }
+            | Effect::FieldRule { .. }
             | Effect::Project { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
@@ -836,19 +838,19 @@ impl crate::checks::CheckSource for CoverRows {
 /// than are used, `cover-notes-cut` when the stored notes are past the bounds. Worked out on open
 /// and again only after a change [`touches`] names (the cover is laid out once for it).
 pub fn check_rows(doc: &Document, look: &dyn ecad_model::look::Look) -> Vec<crate::checks::Check> {
-    use crate::checks::{Check, Kind, Object};
+    use crate::checks::{Check, Kind, Object, Sentence};
     let cover_page = doc.page_order().iter().copied().find(|p| crate::pages::generated::kind_of(doc, *p) == Some(ecad_model::GenKind::Cover));
     let Some(page) = cover_page else { return Vec::new() };
     let mut out = Vec::new();
     if notes(doc).1 {
-        out.push(Check { kind: Kind::CoverNotesCut, page: Some(page), at: None, object: Object::None, which: String::new(), fix: None });
+        out.push(Check { kind: Kind::CoverNotesCut, page: Some(page), at: None, object: Object::None, said: Sentence::none(), fix: None });
     }
     let input = FrameInput::with(doc, page, &ecad_model::document::book::Book::of(doc), look, look.frame_text(doc).sizes());
     let cover_mm = ecad_model::document::sheet::height_mm(look.text_style(doc, TextKind::Cover).height, input.unit);
     let fit = layout(doc, &input, cover_mm).fit;
     if fit.shown < fit.all {
-        let which = format!("The cover's symbol legend shows {} of {} symbols.", fit.shown, fit.all);
-        out.push(Check { kind: Kind::CoverLegendCut, page: Some(page), at: None, object: Object::None, which, fix: None });
+        let said = Sentence::new("The cover's symbol legend shows {shown} of {all} symbols.").with("shown", fit.shown).with("all", fit.all);
+        out.push(Check { kind: Kind::CoverLegendCut, page: Some(page), at: None, object: Object::None, said, fix: None });
     }
     out
 }

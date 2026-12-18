@@ -7,8 +7,7 @@
 use std::collections::BTreeMap;
 
 use ecad_model::{
-    ConnectionPoint, ConnectionPointId, DeviceId, Document, IdAllocator, ItemKind, Noun, ObjectRef, Op, PointKey, Representation, RepresentationId,
-    Subject,
+    ConnectionPoint, ConnectionPointId, DeviceId, Document, IdAllocator, ItemKind, Noun, Op, PointKey, Representation, RepresentationId, Subject,
 };
 
 use schemars::JsonSchema;
@@ -165,21 +164,43 @@ pub(crate) fn plan_terminal_block_label(doc: &Document, input: Terminalblocklabe
     if let Some(t) = &text {
         // After a relabel the level's key is under the new position.
         let p_now = position.clone().filter(|_| move_to.is_none()).unwrap_or_else(|| pos.clone());
-        let key = tt::label_key(&p_now, n);
         if let Some(v) = t
             && (v.is_empty() || v.chars().count() > tt::MAX_LABEL_CHARS || v.chars().any(char::is_control))
         {
             return Err(CmdError::refused(format!("A level's label is 1 to {} characters, with no control characters.", tt::MAX_LABEL_CHARS)));
         }
-        let before = doc.devices().get(&c).and_then(|x| x.properties.get(&key)).cloned();
-        // A relabel above moved the old key; the new one is empty unless that move wrote it.
-        let moved = ops.iter().rev().find_map(|o| match o {
-            Op::SetProperty { key: k, after, .. } if *k == key => Some(after.clone()),
-            _ => None,
-        });
-        let before = moved.unwrap_or(before);
-        if before != *t {
-            ops.push(Op::SetProperty { object: ObjectRef::Device(c), key, before, after: t.clone() });
+        // A relabel above moved the strip's level labels: the label goes on the strip as those ops leave it.
+        let base = ops
+            .iter()
+            .rev()
+            .find_map(|o| match o {
+                Op::ModifyDevice { id, after, .. } if *id == c => Some(after.clone()),
+                _ => None,
+            })
+            .or_else(|| doc.devices().get(&c).cloned())
+            .ok_or(CmdError::NotFound(ecad_model::Noun::Strip))?;
+        if let Some(s) = base.device_type.as_strip() {
+            let mut s = s.clone();
+            let level = u8::try_from(n).map_err(|_| CmdError::refused(format!("{tag}:{p_now} has no level {n}.")))?;
+            let label = ecad_model::objects::devices::PositionLabel::new(&p_now).map_err(|e| CmdError::refused(format!("Position {p_now}: {e}.")))?;
+            match t.as_deref().map(ecad_model::objects::devices::LevelLabel::new).transpose() {
+                Err(e) => return Err(CmdError::refused(format!("A level's label: {e}."))),
+                Ok(Some(v)) => {
+                    s.level_labels.entry(label).or_default().insert(level, v);
+                }
+                Ok(None) => {
+                    if let Some(m) = s.level_labels.get_mut(&label) {
+                        m.remove(&level);
+                        if m.is_empty() {
+                            s.level_labels.remove(&label);
+                        }
+                    }
+                }
+            }
+            if base.device_type.as_strip() != Some(&s) {
+                let after = ecad_model::Device { device_type: ecad_model::DeviceType::TerminalStrip(s), ..base.clone() };
+                ops.push(Op::ModifyDevice { id: c, before: base, after });
+            }
         }
         let lvl = tt::level_name(doc, c, here.ty, n);
         let words = match t {
@@ -346,6 +367,7 @@ pub(crate) fn plan_toposition(
         id: new_rep,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Device(strip),
             page,
             form: rep.form,
@@ -367,9 +389,17 @@ pub(crate) fn plan_toposition(
     let typed = match &comp.device_type {
         ecad_model::DeviceType::Protection(
             ecad_model::objects::devices::Protection::Fuse(f) | ecad_model::objects::devices::Protection::FuseTerminalBlock(f),
-        ) if *f != ecad_model::objects::devices::Fuse::default() => Some(f),
+        ) if f.rating != ecad_model::objects::devices::Fuse::default() => Some(&f.rating),
         _ => None,
     };
+    // What the fuse supplies has no place on a strip position: it goes and is listed.
+    if let ecad_model::DeviceType::Protection(
+        ecad_model::objects::devices::Protection::Fuse(f) | ecad_model::objects::devices::Protection::FuseTerminalBlock(f),
+    ) = &comp.device_type
+        && f.serves.is_some()
+    {
+        lost.push("serves".to_string());
+    }
     let label = ecad_model::objects::devices::PositionLabel::new(&pos).ok();
     let sd = doc.devices().get(&strip);
     if let (Some(f), Some(label), Some(sd)) = (typed, label, sd)
@@ -387,10 +417,14 @@ pub(crate) fn plan_toposition(
         lost.push(ecad_model::naming::tag::TAG_KEY.into());
     }
     lost.extend(ecad_model::TextField::ALL.into_iter().filter(|f| comp.text(*f).is_some()).map(|f| f.key().to_string()));
+    // Its main part, by the word of its number.
+    if comp.main.is_some() {
+        lost.push(ecad_model::objects::devices::PART_NUMBER_KEY.into());
+    }
     lost.sort();
     let strip_part =
-        doc.devices().get(&strip).and_then(|x| x.properties.get(&crate::terminal_strips::strip_model::type_key(ty, "part_number"))).cloned();
-    let note = match (comp.part_number.as_ref().map(|t| t.to_string()), &strip_part) {
+        crate::terminal_strips::parts::resolved(doc, strip, crate::terminal_strips::parts::Slot::Type(ty)).part_number().map(str::to_string);
+    let note = match (comp.part_number().map(str::to_string), &strip_part) {
         (Some(a), Some(b)) if a != *b => {
             Some(format!("{tag}'s part {a} differs from {stag}'s fuse terminal part {b}; set {stag}'s part if {a} is right."))
         }

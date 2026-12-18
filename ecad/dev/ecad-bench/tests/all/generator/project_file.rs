@@ -21,10 +21,9 @@ struct Shape {
     document: Document,
 }
 
-fn dir(tag: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("ecad-bench-v2-{tag}-{}", std::process::id()));
-    std::fs::create_dir_all(&d).unwrap();
-    d
+/// A folder of its own for one test, removed when it is dropped.
+fn dir(tag: &str) -> tempfile::TempDir {
+    tempfile::Builder::new().prefix(&format!("ecad-bench-v2-{tag}-")).tempdir().unwrap()
 }
 
 fn shape(path: &Path) -> Shape {
@@ -43,35 +42,36 @@ fn direct(g: &Generated, dir: &Path) -> PathBuf {
 
 #[test]
 fn a_project_written_straight_to_the_file_matches_the_generated_one() {
-    let d = dir("tiny");
+    let tmp = dir("tiny");
+    let d = tmp.path();
     for variant in [Variant::Lean, Variant::Churned] {
         let g = generate(TINY, variant).unwrap();
-        let s = shape(&direct(&g, &d));
+        let s = shape(&direct(&g, d));
         let doc = g.ledger.document();
         assert_eq!((s.pages, s.devices, s.wires), (doc.pages().len(), doc.devices().len(), doc.wires().len()), "{}", variant.name());
         assert_eq!(s.history, g.ledger.head(), "{}: history entries", variant.name());
         assert!(&s.document == doc, "{}: the documents differ", variant.name());
     }
-    let _ = std::fs::remove_dir_all(&d);
 }
 
 #[test]
 fn every_transaction_written_straight_to_version_2_matches_the_generated_history() {
-    let d = dir("tx");
+    let tmp = dir("tx");
+    let d = tmp.path();
     let g = generate(TINY, Variant::Churned).unwrap();
-    let path = direct(&g, &d);
+    let path = direct(&g, d);
     let o = DiskProject::open(&path, 4, "bench").unwrap();
     let history = o.ledger.history().unwrap();
     for tx in g.ledger.log() {
         assert_eq!(&history.transaction(tx.seq).unwrap(), tx, "transaction {}", tx.seq);
     }
     drop(o);
-    let _ = std::fs::remove_dir_all(&d);
 }
 
 #[test]
 fn writing_over_a_stale_file_regenerates_it() {
-    let d = dir("stale");
+    let tmp = dir("stale");
+    let d = tmp.path();
     let path = d.join("tiny-lean.ecad");
     // Something else from an older build at the bench's file name.
     let g = generate(TINY, Variant::Lean).unwrap();
@@ -79,7 +79,6 @@ fn writing_over_a_stale_file_regenerates_it() {
     ecad_bench::container::write(&g, &path).unwrap();
     assert!(ecad_file::disk::starts_like_project(&path).unwrap());
     assert_eq!(shape(&path).history, g.ledger.head());
-    let _ = std::fs::remove_dir_all(&d);
 }
 
 /// The ccont row's own cable must not share a tag with a generated cable: on large, `-W932` was

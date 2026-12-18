@@ -101,7 +101,7 @@ fn textplace_refusals() {
     let (_, r) = place(&mut h, "no", [100.0, 150.0]);
     for (p, words) in [
         (json!({"representation": r.hex(), "kind": "tag", "at": [1]}), "`at` must be a point [x, y], or null"),
-        (json!({"representation": r.hex(), "kind": "tag"}), "Give an anchor, a point (at), shown or reset."),
+        (json!({"representation": r.hex(), "kind": "tag"}), "Give an anchor, a point (at), a rotation, shown or reset."),
         (json!({"representation": r.hex(), "kind": "tag", "at": [1, 2], "justify": "XX"}), "`justify` must be one of"),
         (json!({"representation": r.hex(), "kind": "tag", "anchor": "n", "at": [1, 2]}), "Give an anchor or a point (at), not both."),
         (json!({"representation": r.hex(), "kind": "tag", "anchor": "n", "reset": true}), "reset puts the text back"),
@@ -127,6 +127,7 @@ fn a_stored_place_must_be_finite() {
         after.texts.tag = Some(ecad_model::TextPlace {
             place: Some(ecad_model::Place::At { at: Pt::new(x, 0.0), justify: ecad_model::Justify::LeftTop }),
             shown: true,
+            rotation: ecad_model::TextTurn::Upright,
         });
         h.project.apply_ops(&mut h.s, "hostile", vec![ecad_model::Op::ModifyRepresentation { id: r, before, after }])
     };
@@ -177,13 +178,14 @@ fn an_anchor_turns_with_its_symbol_and_the_text_reads_upright() {
     h.check();
 }
 
-/// A terminal block's tag is above it and its label to its right by default; its four sides show the label once.
+/// A terminal block's tag is to its left (clear of the wire through it) and its label to its right by default; its four
+/// sides show the label once.
 #[test]
 fn a_terminals_tag_and_label_take_their_default_anchors() {
     let mut h = H::new(SEED);
     let page = h.first_page();
     let (_, r) = place(&mut h, "terminal_block", [100.0, 150.0]);
-    assert_eq!(side_of(&mut h, page, r), (false, false, true, false), "the tag is above the terminal");
+    assert_eq!(side_of(&mut h, page, r), (true, false, false, false), "the tag is left of the terminal");
     let v = h.run("pagetexts", json!({"page": page.hex()})).unwrap();
     let labels: Vec<Value> =
         v["texts"].as_array().unwrap().iter().filter(|t| t["representation"] == r.hex().as_str() && t["kind"] == "terminal_text").cloned().collect();

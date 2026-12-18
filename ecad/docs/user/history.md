@@ -54,7 +54,7 @@ Select a change or a checkpoint. Its details show what it is, on which branch, w
   state's pages, and clicking one opens a read-only preview. While it is shown nothing can be changed, by you
   or by an agent: an edit, a drawing, an undo or redo is refused in words (`… is open read-only, so nothing
   was changed`) until **Back to current**. **Restore…** is the one change it takes: it closes the view and
-  makes the project as it was there. A revision reopened from Publish ▸ Revisions is read-only the same way.
+  makes the project as it was there. A revision reopened from Release ▸ Revisions is read-only the same way.
 - **Branch from here…** starts a branch at that point (below).
 - **Restore…** makes the project on the branch shown as it was at that point. The question says how
   many objects change and on which pages, and that nothing is deleted from the history: it is one

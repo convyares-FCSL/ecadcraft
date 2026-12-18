@@ -10,7 +10,7 @@
 use ecad_model::Document;
 use ecad_model::registry::{Entry, Kind, Level, Scope, resolve, wire_value};
 
-pub(crate) mod bom;
+pub mod bom;
 pub mod connectors;
 pub(crate) mod continuations;
 pub mod data;
@@ -155,6 +155,7 @@ mod kind_tests {
             ("print.continuation_numbers", &["sequence"]),
             ("print.missing_mark", &["boxed"]),
             ("print.contact_table_fallback", &["right_then_lift"]),
+            ("print.contact_table_descriptions", &["shown", "hidden"]),
             (crate::releases::revisions::PENDING_KEY, &["star", "draft", "off"]),
             ("print.colour", &["mono", "colour"]),
             ("rating.system", &["ac1", "ac3", "dc"]),

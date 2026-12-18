@@ -200,13 +200,15 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         let table = r.table().clone();
         let widths = [150.0, 70.0, 220.0, 320.0, 150.0, 180.0];
         let p = &mut r.list.parts;
+        // A column whose field the project renamed is headed by that name (Settings ▸ Checks).
         p.source.cols = table
             .headers
             .iter()
             .enumerate()
             .map(|(i, h)| {
                 let w = if i + 1 == table.headers.len() { Width::Remainder } else { Width::Initial(widths.get(i).copied().unwrap_or(140.0)) };
-                Column::read(i as u16, h, w)
+                let title: std::borrow::Cow<'static, str> = if table.named(i) { table.heading(i).to_string().into() } else { (*h).into() };
+                Column::read(i as u16, title, w)
             })
             .collect();
         p.source.keys = (0..table.rows.len()).collect();
@@ -243,7 +245,8 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
             r.export = None;
         }
     }
-    // + Item: the new item's description is typed here; Enter or Add adds it (`bomitem`), one step.
+    // + Item: the new item's description is typed here; Enter or Add adds it (`bomitem`), one step. Left blank, the
+    // item is added without one (Checks names it).
     if let Some(text) = r.item.as_mut() {
         let (mut go, mut cancel) = (false, false);
         ui.horizontal(|ui| {
@@ -264,9 +267,10 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
                 || ui.input(|i| i.key_pressed(egui::Key::Escape));
         });
         let description = text.trim().to_string();
-        let adding = go && !description.is_empty();
+        let adding = go;
         if adding {
-            out = Some(crate::reports::panel::Out::Run(format!("bomitem {}", serde_json::json!({"description": description}))));
+            let params = if description.is_empty() { serde_json::json!({}) } else { serde_json::json!({"description": description}) };
+            out = Some(crate::reports::panel::Out::Run(format!("bomitem {params}")));
         }
         if cancel || adding {
             r.item = None;

@@ -346,7 +346,7 @@ impl Reports {
     /// form, the same rows.
     pub fn shown_table(&self) -> Table {
         let t = self.csv.as_ref().filter(|_| self.tab == Tab::Bom).unwrap_or(&self.table);
-        Table { headers: t.headers.clone(), rows: self.shown.iter().filter_map(|i| t.rows.get(*i).cloned()).collect() }
+        Table { names: t.names.clone(), headers: t.headers.clone(), rows: self.shown.iter().filter_map(|i| t.rows.get(*i).cloned()).collect() }
     }
 
     /// The BOM tab's Columns menu and + Item.
@@ -591,7 +591,13 @@ impl Reports {
                 // Header: click sorts, again reverses.
                 let (hr, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
                 let mut x = hr.left();
-                for (col, h) in self.table.headers.clone().iter().enumerate() {
+                for col in 0..self.table.headers.len() {
+                    // A renamed field's heading is the project's name, shown as typed.
+                    let h = if self.table.named(col) {
+                        self.table.heading(col).to_string()
+                    } else {
+                        crate::text::label(self.table.heading(col)).to_string()
+                    };
                     let w = widths.get(col).copied().unwrap_or(80.0);
                     let r = egui::Rect::from_min_size(pos2(x, hr.top()), vec2(w, ROW));
                     let resp = ui.interact(r, ui.scope_id().with(("hdr", col)), Sense::click());
@@ -603,7 +609,7 @@ impl Reports {
                     ui.painter().text(
                         pos2(x + 2.0, hr.center().y),
                         egui::Align2::LEFT_CENTER,
-                        format!("{}{arrow}", crate::text::label(h)),
+                        format!("{h}{arrow}"),
                         font.clone(),
                         ecad_widgets::color(s.text_2),
                     );
@@ -621,69 +627,62 @@ impl Reports {
                 let writable = self.writable;
                 let mut note = None;
                 let mut drawn = 0;
-                egui::ScrollArea::vertical().id_salt("ecad.reports.rows").auto_shrink([false, false]).show_rows(
-                    ui,
-                    ROW,
-                    self.shown.len(),
-                    |ui, range| {
-                        for i in range {
-                            let Some(row) = self.shown.get(i).and_then(|k| self.table.rows.get(*k)) else { continue };
-                            drawn += 1;
-                            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
-                            let p = ui.painter_at(rect);
-                            if resp.hovered() {
-                                p.rect_filled(rect, 0.0, ecad_widgets::color(s.hover));
-                            }
-                            let mut x = rect.left();
-                            let mut tip: Vec<String> = Vec::new();
-                            for (col, c) in row.iter().enumerate() {
-                                let w = widths.get(col).copied().unwrap_or(80.0);
-                                let colour = ecad_widgets::color(if c.flag.is_some() { s.warning } else { s.text });
-                                let text = cut(&c.text, w);
-                                p.text(pos2(x + 2.0, rect.center().y), egui::Align2::LEFT_CENTER, text, font.clone(), colour);
-                                if let Some(f) = &c.flag {
-                                    tip.push(f.clone());
-                                }
-                                x += w;
-                            }
-                            let label = format!("{}: {}", row.first().map_or("", |c| c.text.as_str()), row.get(1).map_or("", |c| c.text.as_str()));
-                            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
-                            prim::author_id(&resp, &format!("ecad.reports.{}.row.{i}", tab.name()));
-                            let resp = if tip.is_empty() { resp } else { resp.on_hover_text(tip.join("\n")) };
-                            // An item row has no page; its menu deletes it.
-                            let item = if tab == Tab::Bom { self.shown.get(i).and_then(|k| items.get(*k).copied().flatten()) } else { None };
-                            if let Some(c) = item {
-                                if resp.clicked() || resp.double_clicked() {
-                                    note = Some(crate::text::label(ITEM_NO_PAGE).to_string());
-                                }
-                                resp.context_menu(|ui| {
-                                    let d = ui
-                                        .add_enabled_ui(writable, |ui| {
-                                            ui.add(Button::new(tr!("reports.panel.delete_item")).kind(Kind::Danger).small())
-                                        })
-                                        .inner;
-                                    prim::author_id(&d, &format!("ecad.reports.bom.row.{i}.delete"));
-                                    if d.clicked() {
-                                        out = ecad_engine::commands::line::<ecad_electrical::reports::commands::bom::Bomitem>(
-                                            &ecad_electrical::reports::commands::bom::BomitemParams {
-                                                item: Some(c),
-                                                delete: Some(true),
-                                                ..Default::default()
-                                            },
-                                        )
-                                        .ok()
-                                        .map(Out::Run);
-                                        ui.close();
-                                    }
-                                });
-                            } else if resp.double_clicked() {
-                                out = Some(Out::Select(tab, i));
-                            } else if resp.clicked() {
-                                out = Some(Out::Goto(tab, i));
-                            }
+                ecad_widgets::paging::rows(ui, egui::Id::unique("ecad.reports.rows"), self.shown.len(), ROW, None, |ui, range| {
+                    for i in range {
+                        let Some(row) = self.shown.get(i).and_then(|k| self.table.rows.get(*k)) else { continue };
+                        drawn += 1;
+                        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+                        let p = ui.painter_at(rect);
+                        if resp.hovered() {
+                            p.rect_filled(rect, 0.0, ecad_widgets::color(s.hover));
                         }
-                    },
-                );
+                        let mut x = rect.left();
+                        let mut tip: Vec<String> = Vec::new();
+                        for (col, c) in row.iter().enumerate() {
+                            let w = widths.get(col).copied().unwrap_or(80.0);
+                            let colour = ecad_widgets::color(if c.flag.is_some() { s.warning } else { s.text });
+                            let text = cut(&c.text, w);
+                            p.text(pos2(x + 2.0, rect.center().y), egui::Align2::LEFT_CENTER, text, font.clone(), colour);
+                            if let Some(f) = &c.flag {
+                                tip.push(f.clone());
+                            }
+                            x += w;
+                        }
+                        let label = format!("{}: {}", row.first().map_or("", |c| c.text.as_str()), row.get(1).map_or("", |c| c.text.as_str()));
+                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+                        prim::author_id(&resp, &format!("ecad.reports.{}.row.{i}", tab.name()));
+                        let resp = if tip.is_empty() { resp } else { resp.on_hover_text(tip.join("\n")) };
+                        // An item row has no page; its menu deletes it.
+                        let item = if tab == Tab::Bom { self.shown.get(i).and_then(|k| items.get(*k).copied().flatten()) } else { None };
+                        if let Some(c) = item {
+                            if resp.clicked() || resp.double_clicked() {
+                                note = Some(crate::text::label(ITEM_NO_PAGE).to_string());
+                            }
+                            resp.context_menu(|ui| {
+                                let d = ui
+                                    .add_enabled_ui(writable, |ui| ui.add(Button::new(tr!("reports.panel.delete_item")).kind(Kind::Danger).small()))
+                                    .inner;
+                                prim::author_id(&d, &format!("ecad.reports.bom.row.{i}.delete"));
+                                if d.clicked() {
+                                    out = ecad_engine::commands::line::<ecad_electrical::reports::commands::bom::Bomitem>(
+                                        &ecad_electrical::reports::commands::bom::BomitemParams {
+                                            item: Some(c),
+                                            delete: Some(true),
+                                            ..Default::default()
+                                        },
+                                    )
+                                    .ok()
+                                    .map(Out::Run);
+                                    ui.close();
+                                }
+                            });
+                        } else if resp.double_clicked() {
+                            out = Some(Out::Select(tab, i));
+                        } else if resp.clicked() {
+                            out = Some(Out::Goto(tab, i));
+                        }
+                    }
+                });
                 self.items = items;
                 if note.is_some() {
                     self.note = note;

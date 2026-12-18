@@ -55,3 +55,5 @@ cadcraft-ui-egui = { path = "../../../crates/ui-egui" }
 ecad-engine = { path = ".", features = ["test-ops", "test-support"] }
 # The update-map tests count how often a page's texts are worked out.
 ecad-electrical = { workspace = true, features = ["test-counts"] }
+# Each test that writes files gets a folder of its own (removed when dropped).
+tempfile = { workspace = true }

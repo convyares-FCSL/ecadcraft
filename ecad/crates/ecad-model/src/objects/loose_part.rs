@@ -4,6 +4,8 @@
 //! - A [`LoosePart`] is a part that belongs to no device and is not drawn: trunking, DIN rail,
 //!   cable ties, crimps. It has no tag, no symbol and no connection point. It is listed on the BOM
 //!   with its quantity and unit, in its location and function.
+//! - Its identity is its id: every field may be blank while the design is built, the description too. A
+//!   missing description is a Checks row (`item-no-description`, on by default), never a refusal.
 //! - A quantity ([`Qty`]) is kept in thousandths and written as a decimal text (`"3.6"`): more
 //!   than 0, at most 9 999, at most three decimals, read only in the form it is written in. A count of pieces is whole; a length in metres
 //!   need not be.
@@ -23,12 +25,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::Device;
 use crate::naming::id::{FunctionId, LocationId};
-use crate::objects::devices::PartText;
 
 /// The most characters a loose part's description has.
-pub const MAX_DESCRIPTION: usize = 200;
+pub const MAX_DESCRIPTION: usize = crate::objects::parts::MAX_PART_DESCRIPTION;
 
-/// A loose part's description: one line, 1 to [`MAX_DESCRIPTION`] characters. Longer text is
+/// A loose part's description, when given: one line, 1 to [`MAX_DESCRIPTION`] characters. Longer text is
 /// refused, never cut.
 pub type LooseDescription = crate::naming::text::Text<MAX_DESCRIPTION>;
 
@@ -49,7 +50,8 @@ crate::word_enum! {
 }
 
 impl ItemUnit {
-    fn is_pcs(&self) -> bool {
+    /// Whether it counts pieces (the default, left out of records).
+    pub fn is_pcs(&self) -> bool {
         *self == ItemUnit::Pcs
     }
 }
@@ -129,34 +131,32 @@ impl<'de> Deserialize<'de> for Qty {
     }
 }
 
+/// Pieces per pack, 1 to [`MAX_PACK`]: an item bought in packs counts packs.
+pub type Pack = std::num::NonZeroU32;
+
+/// Most pieces in a pack.
+pub const MAX_PACK: u32 = 10_000;
+
 /// A part on the BOM that is no device (stored intent).
 ///
 /// # Example
 /// ```
 /// use ecad_model::objects::loose_part::{LooseDescription, LoosePart, Qty};
 /// let p = LoosePart::new(LooseDescription::new("DIN rail").unwrap(), Qty(2000));
-/// assert_eq!(serde_json::to_string(&p).unwrap(), r#"{"description":"DIN rail","qty":"2"}"#);
-/// assert!(serde_json::from_str::<LoosePart>(r#"{"description":"x","qty":"1","colour":"red"}"#).is_err());
+/// assert_eq!(serde_json::to_string(&p).unwrap(), r#"{"description":"DIN rail","part":{"quantity":"2","unit":"pcs"}}"#);
+/// assert!(serde_json::from_str::<LoosePart>(r#"{"description":"x","colour":"red"}"#).is_err());
+/// assert!(serde_json::from_str::<LoosePart>("{}").is_ok(), "a blank item is stored");
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LoosePart {
-    /// What it is, in words (always given: a BOM line needs it).
-    pub description: LooseDescription,
-    /// Its part number.
+    /// What it is, in words (`None`: not given yet, a Checks row).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub part_number: Option<PartText>,
-    /// Its maker.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub manufacturer: Option<PartText>,
-    /// Its article number (the supplier's order number).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub article_number: Option<PartText>,
-    /// How many, in [`LoosePart::unit`].
-    pub qty: Qty,
-    /// What [`LoosePart::qty`] counts.
-    #[serde(default, skip_serializing_if = "ItemUnit::is_pcs")]
-    pub unit: ItemUnit,
+    pub description: Option<LooseDescription>,
+    /// What is bought and how many ([`crate::objects::parts::PartLine`]): maker and part number, supplier and order
+    /// code, quantity, unit and pack.
+    #[serde(default, skip_serializing_if = "crate::objects::parts::PartLine::is_blank")]
+    pub part: crate::objects::parts::PartLine,
     /// Where it goes (an entry of the project's location list).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<LocationId>,
@@ -169,27 +169,27 @@ impl LoosePart {
     /// `qty` pieces of `description`, with no part, location or function.
     pub fn new(description: LooseDescription, qty: Qty) -> LoosePart {
         LoosePart {
-            description,
-            part_number: None,
-            manufacturer: None,
-            article_number: None,
-            qty,
-            unit: ItemUnit::Pcs,
+            description: Some(description),
+            part: crate::objects::parts::PartLine { quantity: Some(qty), unit: Some(ItemUnit::Pcs), ..Default::default() },
             location: None,
             function: None,
         }
     }
 
-    /// Why it is not well formed, if it is not: a quantity out of range, or a count of pieces
-    /// that is not whole. (Its description is never empty: [`LooseDescription`] holds no empty text.)
+    /// How many, for sums (one when blank).
+    pub fn qty(&self) -> Qty {
+        self.part.count()
+    }
+
+    /// What its quantity counts (pieces when blank).
+    pub fn unit(&self) -> ItemUnit {
+        self.part.counted_in()
+    }
+
+    /// Why it is not well formed, if it is not: its part's quantity, unit or pack
+    /// ([`crate::objects::parts::PartLine::problem`]).
     pub fn problem(&self) -> Option<String> {
-        if self.qty.0 == 0 || self.qty.0 > MAX_QTY_MILLI {
-            return Some(format!("quantity {} is out of range (more than 0, at most 9999)", self.qty));
-        }
-        if self.unit == ItemUnit::Pcs && !self.qty.whole() {
-            return Some(format!("quantity {} pieces is not whole", self.qty));
-        }
-        None
+        self.part.problem()
     }
 }
 
@@ -204,6 +204,10 @@ pub struct BomLine {
     pub manufacturer: Option<String>,
     /// The supplier's order number.
     pub article_number: Option<String>,
+    /// Who it is ordered from.
+    pub supplier: Option<String>,
+    /// Pieces per pack, when `qty` counts packs.
+    pub pack: Option<Pack>,
     /// How many, in `unit`.
     pub qty: Qty,
     /// What `qty` counts.
@@ -214,9 +218,9 @@ pub struct BomLine {
 ///
 /// # Semantics
 /// - A loose part gives one line: its description, part, quantity and unit.
-/// - A device gives its main part, one piece, when it names a part number or a description. Its
-///   part lines are still `part.<n>.*` properties until their typed move; ecad-electrical's
-///   `bom::lines` reads them.
+/// - A device gives one line, always: its main part ([`crate::objects::parts::PartLine`]), or its description while
+///   no part is chosen yet, or neither (a blank line the BOM names by its symbol); its accessories are lines of their
+///   own (ecad-electrical's `bom::lines`).
 ///
 /// # Example
 /// ```
@@ -236,29 +240,35 @@ fn text<const N: usize>(t: &Option<crate::naming::text::Text<N>>) -> Option<Stri
 
 impl Bom for LoosePart {
     fn bom_lines(&self) -> Vec<BomLine> {
+        let own = |v: Option<&str>| v.map(str::to_string);
         vec![BomLine {
-            description: Some(self.description.as_str().to_string()),
-            part_number: text(&self.part_number),
-            manufacturer: text(&self.manufacturer),
-            article_number: text(&self.article_number),
-            qty: self.qty,
-            unit: self.unit,
+            description: text(&self.description),
+            part_number: own(self.part.part_number()),
+            manufacturer: own(self.part.maker()),
+            article_number: own(self.part.order_code()),
+            supplier: own(self.part.supplier()),
+            pack: self.part.pack,
+            qty: self.qty(),
+            unit: self.unit(),
         }]
     }
 }
 
 impl Bom for Device {
     fn bom_lines(&self) -> Vec<BomLine> {
-        if self.part_number.is_none() && self.description.is_none() {
-            return Vec::new();
-        }
+        // A device with no part and no description still has its row: what it lacks is a Check, and it is shown
+        // by its symbol's name, which the model does not know.
+        let own = |v: Option<&str>| v.map(str::to_string);
+        let m = self.main.as_deref();
         vec![BomLine {
-            description: text(&self.description),
-            part_number: text(&self.part_number),
-            manufacturer: text(&self.manufacturer),
-            article_number: text(&self.article_number),
-            qty: Qty::ONE,
-            unit: ItemUnit::Pcs,
+            description: m.and_then(|m| m.description.as_ref()).map(|t| t.as_str().to_string()).or_else(|| text(&self.description)),
+            part_number: own(self.part_number()),
+            manufacturer: own(self.manufacturer()),
+            article_number: own(self.article_number()),
+            supplier: own(self.supplier()),
+            pack: m.and_then(|m| m.pack),
+            qty: m.map_or(Qty::ONE, |m| m.count()),
+            unit: m.map_or(ItemUnit::Pcs, |m| m.counted_in()),
         }]
     }
 }

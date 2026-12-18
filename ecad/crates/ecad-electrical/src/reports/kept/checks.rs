@@ -1,6 +1,7 @@
 //! The checks the kept models answer: boxes, strips, the BOM and their counts.
 
 use super::*;
+use crate::checks::Sentence;
 use crate::terminal_strips::checks::accessory_checks;
 
 impl ReportModels {
@@ -18,7 +19,7 @@ impl ReportModels {
                     page: Some(page),
                     at: b.vertices.first().copied(),
                     object: Object::Aid(b.aid),
-                    which: b.location.clone().unwrap_or_else(|| "+?".into()),
+                    said: Sentence::subject(b.location.clone().unwrap_or_else(|| "+?".into())),
                     fix: None,
                 });
             }
@@ -31,7 +32,9 @@ impl ReportModels {
                         page: Some(page),
                         at: Some(at),
                         object: Object::Aid(a.aid),
-                        which: format!("{} and {}", a.location.as_deref().unwrap_or("+?"), b.location.as_deref().unwrap_or("+?")),
+                        said: Sentence::new("{a} and {b}")
+                            .with("a", a.location.as_deref().unwrap_or("+?"))
+                            .with("b", b.location.as_deref().unwrap_or("+?")),
                         fix: None,
                     });
                 }
@@ -64,29 +67,9 @@ impl ReportModels {
     pub fn checks(&self) -> Vec<Check> {
         let mut out: Vec<Check> = self.box_checks.values().flatten().cloned().collect();
         out.extend(self.continuation.iter().cloned());
-        let (n, l) = (self.no_part_number, self.lines_no_part);
-        if n > 0 || l > 0 {
-            let devices = if n == 1 { "1 device".to_string() } else { format!("{n} devices") };
-            let lines = if l == 1 { "1 part line".to_string() } else { format!("{l} part lines") };
-            let which = match (n, l) {
-                (_, 0) => format!("{devices} {} no part number", if n == 1 { "has" } else { "have" }),
-                (0, _) => format!("{lines} {} no part number", if l == 1 { "has" } else { "have" }),
-                _ => format!("{devices} and {lines} have no part number"),
-            };
-            out.push(Check { kind: Kind::NoPartNumber, page: None, at: None, object: Object::None, which, fix: Some(Fix::ShowReports) });
-        }
         out.extend(self.bom_checks());
-        let n = self.no_location;
-        if n > 0 && n < self.devices.len() {
-            let which = if n == 1 { "1 device has no location".to_string() } else { format!("{n} devices have no location") };
-            out.push(Check { kind: Kind::NoLocation, page: None, at: None, object: Object::None, which, fix: Some(Fix::ShowReports) });
-        }
-        // `function-none`, as `location-none`.
-        let n = self.no_function;
-        if n > 0 && n < self.devices.len() {
-            let which = if n == 1 { "1 device has no function".to_string() } else { format!("{n} devices have no function") };
-            out.push(Check { kind: Kind::NoFunction, page: None, at: None, object: Object::None, which, fix: Some(Fix::ShowReports) });
-        }
+        out.extend(self.required_checks());
+        out.extend(self.no_length_checks());
         out.extend(self.strip_checks());
         out.extend(self.plc.checks());
         out
@@ -96,21 +79,36 @@ impl ReportModels {
     pub fn strip_checks(&self) -> Vec<Check> {
         let mut out = Vec::new();
         for s in self.strips.strips.values() {
+            // A strip of one terminal: often each terminal given its own tag (-X1, -X2 …) where one strip was meant.
+            if s.drawn + s.drawn_pe == 1 {
+                let go = s.highest().and_then(|r| r.go);
+                out.push(Check {
+                    kind: Kind::StripOnePosition,
+                    page: go.map(|(p, _)| p),
+                    at: go.map(|(_, a)| a),
+                    object: Object::Device(s.component),
+                    said: Sentence::new("{strip} has one terminal; a terminal placed with the same tag is the strip's next position")
+                        .with("strip", s.tag.clone()),
+                    fix: None,
+                });
+            }
             // Per type; with no type codes, the row for the whole strip.
             for (tc, offered) in s.over_offer() {
                 let legacy = s.offer.is_some_and(|o| o.counts.iter().skip(2).all(|n| *n == 0)) && s.types.iter().all(|t| t.ty.legacy());
                 let hi = if legacy { s.highest() } else { s.highest_of(tc.ty) };
-                let which = if legacy {
-                    format!("{}: {} terminals drawn, strip offers {offered}", s.tag, s.drawn)
+                let said = if legacy {
+                    Sentence::new("{strip}: {n} terminals drawn, strip offers {offered}").with("n", s.drawn)
                 } else {
-                    format!("{}: {} {} terminals drawn, strip offers {offered}", s.tag, tc.drawn, tc.ty.word)
-                };
+                    Sentence::new("{strip}: {n} {type} terminals drawn, strip offers {offered}").with("n", tc.drawn).with("type", tc.ty.word)
+                }
+                .with("strip", s.tag.clone())
+                .with("offered", offered);
                 out.push(Check {
                     kind: Kind::TooManyTerminalBlocks,
                     page: hi.and_then(|r| r.go).map(|(p, _)| p),
                     at: hi.and_then(|r| r.go).map(|(_, a)| a),
                     object: hi.and_then(|r| r.connection_point).map_or(Object::Device(s.component), Object::ConnectionPoint),
-                    which,
+                    said,
                     fix: Some(Fix::OfferDrawn(s.component)),
                 });
             }
@@ -124,7 +122,7 @@ impl ReportModels {
                     page: go.map(|(p, _)| p),
                     at: go.map(|(_, a)| a),
                     object: Object::ConnectionPoint(*t),
-                    which: format!("{}:{label} is drawn twice", s.tag),
+                    said: Sentence::new("{position} is drawn twice").with("position", format!("{}:{label}", s.tag)),
                     fix: Some(if multi { Fix::MoveToNextFree(*t) } else { Fix::RenumberStrip(s.component) }),
                 });
             }
@@ -135,7 +133,8 @@ impl ReportModels {
                     page: go.map(|(p, _)| p),
                     at: go.map(|(_, a)| a),
                     object: Object::ConnectionPoint(*t),
-                    which: format!("{}:{label} is drawn with one clamp; draw it with a symbol that has two", s.tag),
+                    said: Sentence::new("{position} is drawn with one clamp; draw it with a symbol that has two")
+                        .with("position", format!("{}:{label}", s.tag)),
                     fix: None,
                 });
             }
@@ -149,7 +148,10 @@ impl ReportModels {
                     page: go.map(|(p, _)| p),
                     at: go.map(|(_, a)| a),
                     object: Object::ConnectionPoint(*t),
-                    which: format!("{}:{pos} mixes {first} and {other} symbols", s.tag),
+                    said: Sentence::new("{position} mixes {first} and {other} symbols")
+                        .with("position", format!("{}:{pos}", s.tag))
+                        .with("first", first)
+                        .with("other", other),
                     fix: Some(Fix::MoveToNewPosition(*t)),
                 });
             }
@@ -163,14 +165,34 @@ impl ReportModels {
                     page: go.map(|(p, _)| p),
                     at: go.map(|(_, a)| a),
                     object: Object::Device(s.component),
-                    which: format!(
-                        "{}: jumper bar {n} names {}, but {}:{pos} has {levels} level{}",
-                        s.tag,
-                        items.join(", "),
-                        s.tag,
-                        if levels == 1 { "" } else { "s" }
-                    ),
+                    said: if levels == 1 {
+                        Sentence::new("{strip}: jumper bar {n} names {items}, but {strip}:{pos} has 1 level")
+                    } else {
+                        Sentence::new("{strip}: jumper bar {n} names {items}, but {strip}:{pos} has {levels} levels").with("levels", levels)
+                    }
+                    .with("strip", s.tag.clone())
+                    .with("n", *n)
+                    .with("items", items.join(", "))
+                    .with("pos", pos),
                     fix: Some(Fix::LevelMissing(s.component, u16::try_from(*n).unwrap_or(u16::MAX))),
+                });
+            }
+            if s.unknown_types > 0 {
+                let go = s.rows.iter().find(|r| r.go.is_some()).and_then(|r| r.go);
+                let n = s.unknown_types;
+                out.push(Check {
+                    kind: Kind::TerminalTypeUnknown,
+                    page: go.map(|(p, _)| p),
+                    at: go.map(|(_, a)| a),
+                    object: Object::Device(s.component),
+                    said: if n == 1 {
+                        Sentence::new("{strip}: 1 offer or part entry names a terminal type no library has; write the offer again with `strip`")
+                    } else {
+                        Sentence::new("{strip}: {n} offer or part entries name a terminal type no library has; write the offer again with `strip`")
+                            .with("n", n)
+                    }
+                    .with("strip", s.tag.clone()),
+                    fix: None,
                 });
             }
             out.extend(accessory_checks(s));
@@ -179,41 +201,35 @@ impl ReportModels {
         // rating: one Info row each.
         let fuses = self.strips.fuse_devices.len();
         if fuses > 0 {
-            let which = if fuses == 1 {
-                "1 fuse terminal is a device of its own".to_string()
+            let said = if fuses == 1 {
+                Sentence::new("1 fuse terminal is a device of its own")
             } else {
-                format!("{fuses} fuse terminals are devices of their own")
+                Sentence::new("{n} fuse terminals are devices of their own").with("n", fuses)
             };
-            out.push(Check { kind: Kind::FuseDevice, page: None, at: None, object: Object::None, which, fix: Some(Fix::FuseDevices) });
+            out.push(Check { kind: Kind::FuseDevice, page: None, at: None, object: Object::None, said, fix: Some(Fix::FuseDevices) });
+        }
+        if self.stale_starters > 0 {
+            let said = if self.stale_starters == 1 {
+                Sentence::new("1 built-in symbol is older than the library's")
+            } else {
+                Sentence::new("{n} built-in symbols are older than the library's").with("n", self.stale_starters)
+            };
+            out.push(Check { kind: Kind::StarterOutOfDate, page: None, at: None, object: Object::None, said, fix: Some(Fix::UpdateStarters) });
         }
         let unrated: usize = self.strips.strips.values().map(|s| s.no_rating).sum();
         if unrated > 0 {
-            let which = if unrated == 1 { "1 fuse position has no rating".to_string() } else { format!("{unrated} fuse positions have no rating") };
-            out.push(Check { kind: Kind::NoFuseRating, page: None, at: None, object: Object::None, which, fix: Some(Fix::ShowReports) });
+            let said = if unrated == 1 {
+                Sentence::new("1 fuse position has no rating")
+            } else {
+                Sentence::new("{n} fuse positions have no rating").with("n", unrated)
+            };
+            out.push(Check { kind: Kind::NoFuseRating, page: None, at: None, object: Object::None, said, fix: Some(Fix::ShowReports) });
         }
-        for c in &self.jumper_bars_off_strip {
-            let tag = self.devices.get(c).map_or_else(|| "?".to_string(), |d| d.tag.clone());
-            out.push(Check {
-                kind: Kind::JumperBarOnNonStrip,
-                page: None,
-                at: None,
-                object: Object::Device(*c),
-                which: format!("{tag} has jumper bar keys but is not a terminal strip"),
-                fix: Some(Fix::JumperBarOnNonStrip(*c)),
-            });
-        }
-        if self.strips.acc_no_part > 0 {
-            let n = self.strips.acc_no_part;
-            let which =
-                if n == 1 { "1 strip accessory has no part number".to_string() } else { format!("{n} strip accessories have no part number") };
-            out.push(Check { kind: Kind::NoAccessoryPart, page: None, at: None, object: Object::None, which, fix: Some(Fix::ShowReports) });
-        }
-        let mut unknown = 0;
         for r in self.cables.values() {
             let tag = r.tag.clone().unwrap_or_else(|| "?".into());
             let Some(offer) = &r.count.offer else {
-                // `cable-not-drawn` covers a cable not drawn yet.
-                unknown += usize::from(r.drawn);
+                // No core count: a required-blank row (`cable.cores`, counted in `cable_checks`; a cable not drawn is
+                // `cable-not-drawn`'s).
                 for i in &r.count.twice {
                     out.push(self.core_twice(r, &tag, *i));
                 }
@@ -231,17 +247,17 @@ impl ReportModels {
                     page: go.map(|(p, _)| p),
                     at: go.map(|(_, a)| a),
                     object: Object::Wire(*first),
-                    which: format!("{tag}: {} cores used, cable offers {} ({named})", r.members.len(), offer.len()),
+                    said: Sentence::new("{tag}: {used} cores used, cable offers {offered} ({named})")
+                        .with("tag", tag.clone())
+                        .with("used", r.members.len())
+                        .with("offered", offer.len())
+                        .with("named", named),
                     fix: Some(Fix::SetCores(r.cable)),
                 });
             }
             for i in &r.count.twice {
                 out.push(self.core_twice(r, &tag, *i));
             }
-        }
-        if unknown > 0 {
-            let which = if unknown == 1 { "1 cable has no core count".to_string() } else { format!("{unknown} cables have no core count") };
-            out.push(Check { kind: Kind::NoCoreCount, page: None, at: None, object: Object::None, which, fix: Some(Fix::ShowCables) });
         }
         out
     }
@@ -256,7 +272,7 @@ impl ReportModels {
             page: go.map(|(p, _)| p),
             at: go.map(|(_, a)| a),
             object: w.map_or(Object::None, Object::Wire),
-            which: format!("{tag}: core {core} is used by two wires"),
+            said: Sentence::new("{tag}: core {core} is used by two wires").with("tag", tag.to_string()).with("core", core),
             fix: w.map(Fix::NextFreeCore),
         }
     }
@@ -264,15 +280,10 @@ impl ReportModels {
     /// The BOM rows of the Checks list, from the kept counts and sets.
     pub fn bom_checks(&self) -> Vec<Check> {
         let mut out = Vec::new();
-        let n = self.items_no_part;
-        if n > 0 {
-            let which = if n == 1 { "1 item has no part number".to_string() } else { format!("{n} items have no part number") };
-            out.push(Check { kind: Kind::ItemNoPartNumber, page: None, at: None, object: Object::None, which, fix: Some(Fix::ShowReports) });
-        }
         let gaps = self.fuse_gap_count();
         if gaps > 0 {
-            let which = if gaps == 1 { "1 fuse has no insert".to_string() } else { format!("{gaps} fuses have no insert") };
-            out.push(Check { kind: Kind::FuseNoInsert, page: None, at: None, object: Object::None, which, fix: Some(Fix::ShowReports) });
+            let said = if gaps == 1 { Sentence::new("1 fuse has no insert") } else { Sentence::new("{n} fuses have no insert").with("n", gaps) };
+            out.push(Check { kind: Kind::FuseNoInsert, page: None, at: None, object: Object::None, said, fix: Some(Fix::ShowReports) });
         }
         for pk in &self.article_conflicts {
             let Some(set) = self.articles.get(pk) else { continue };
@@ -283,45 +294,66 @@ impl ReportModels {
             values.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
             let words: Vec<String> = values.iter().map(|(a, n)| format!("{a} ({n})")).collect();
             let pn = first.part_number.clone().unwrap_or_default();
-            let count = if values.len() == 2 { "two".to_string() } else { values.len().to_string() };
+
             out.push(Check {
                 kind: Kind::ArticleConflict,
                 page: None,
                 at: None,
                 object: first.owner.device().map_or(Object::None, Object::Device),
-                which: format!("{pn} has {count} article numbers: {}", words.join(", ")),
+                said: if values.len() == 2 {
+                    Sentence::new("{pn} has two article numbers: {articles}")
+                } else {
+                    Sentence::new("{pn} has {n} article numbers: {articles}").with("n", values.len())
+                }
+                .with("pn", pn)
+                .with("articles", words.join(", ")),
                 fix: Some(Fix::UseArticle(first.owner, first.line)),
             });
         }
         for (c, n) in &self.for_missing {
             let Some(e) = self.entries.get(&(Owner::Device(*c), *n)) else { continue };
             let main = self.devices.get(c).and_then(|d| d.goto);
-            let what = if self.strips.get(*c).is_some() { "position" } else { "fuse" };
-            let names = e.missing.join(", ");
-            let plural = if e.missing.len() == 1 { "" } else { "s" };
+            let strip = self.strips.get(*c).is_some();
+            let said = match (strip, e.missing.len() == 1) {
+                (true, true) => Sentence::new("{tag} line {n} names position {names}, which {tag} does not have"),
+                (true, false) => Sentence::new("{tag} line {n} names positions {names}, which {tag} does not have"),
+                (false, true) => Sentence::new("{tag} line {n} names fuse {names}, which {tag} does not have"),
+                (false, false) => Sentence::new("{tag} line {n} names fuses {names}, which {tag} does not have"),
+            }
+            .with("tag", e.tag.clone())
+            .with("n", *n)
+            .with("names", e.missing.join(", "));
             out.push(Check {
                 kind: Kind::PartForMissing,
                 page: main.map(|(_, p, _)| p),
                 at: main.and_then(|(_, _, a)| a),
                 object: Object::Device(*c),
-                which: format!("{} line {n} names {what}{plural} {names}, which {} does not have", e.tag, e.tag),
+                said,
                 fix: Some(Fix::DropMissingFor(*c, *n)),
             });
         }
-        for (c, keys) in &self.bad_part_keys {
-            let tag = self.devices.get(c).map_or_else(|| "?".to_string(), |d| d.tag.clone());
-            let main = self.devices.get(c).and_then(|d| d.goto);
-            let first = keys.first().cloned().unwrap_or_default();
-            let more = if keys.len() > 1 { format!(" (and {} more)", keys.len() - 1) } else { String::new() };
-            let which = format!("{tag} has {first}{more}, which ECAD does not read");
+        // Devices with nothing bought: the BOM leaves them out, so they show here.
+        for c in &self.no_part {
+            let d = self.devices.get(c);
+            let main = d.and_then(|d| d.goto);
             out.push(Check {
-                kind: Kind::BadPartKey,
+                kind: Kind::NoPart,
                 page: main.map(|(_, p, _)| p),
                 at: main.and_then(|(_, _, a)| a),
                 object: Object::Device(*c),
-                which,
-                fix: None,
+                said: Sentence::subject(d.map_or_else(|| "?".to_string(), |d| d.tag.clone())),
+                fix: Some(Fix::ChoosePart(Owner::Device(*c))),
             });
+        }
+        // Enclosures, rails, trunking runs and busbars with nothing bought, likewise.
+        for (o, n) in &self.panel_no_part {
+            let object = match o {
+                Owner::Enclosure(e) => Object::Enclosure(*e),
+                Owner::PanelItem(i) => Object::PanelItem(*i),
+                Owner::Device(c) => Object::Device(*c),
+                Owner::Loose(_) => Object::None,
+            };
+            out.push(Check { kind: Kind::NoPart, page: n.page, at: None, object, said: n.said.clone(), fix: Some(Fix::ChoosePart(*o)) });
         }
         out
     }
@@ -331,31 +363,76 @@ impl ReportModels {
         if self.inserts.is_empty() { 0 } else { self.fuse_gaps.values().sum() }
     }
 
+    /// The `cable-no-length` rows: the cables with no length, while the project requires one (the kept blank count).
+    fn no_length_rows(&self) -> usize {
+        use ecad_model::objects::fields::FieldId;
+        if self.blanks.requires(FieldId::CableLength) { self.blanks.count(FieldId::CableLength) } else { 0 }
+    }
+
     /// The check rows by severity: (errors, warnings, info), as [`ReportModels::checks`] would give
     /// them. O(1): kept by every change (the badge).
     pub fn check_counts(&self) -> (usize, usize, usize) {
         let info = self.box_counts[1]
-            + usize::from(self.strips.acc_no_part > 0)
-            + usize::from(self.no_part_number > 0 || self.lines_no_part > 0)
-            + usize::from(self.items_no_part > 0)
             + usize::from(self.fuse_gap_count() > 0)
-            + self.bad_part_keys.len()
-            + usize::from(self.no_location > 0 && self.no_location < self.devices.len())
-            + usize::from(self.no_function > 0 && self.no_function < self.devices.len())
-            + usize::from(self.cable_checks[2] > 0);
+            + self.blanks.rows().len()
+            + self.no_part.len()
+            + self.panel_no_part.len()
+            + self.no_length_rows();
         // The strips' and cables' rows, kept with them.
         let warnings = self.box_counts[0]
             + self.strips.check_warnings
             + self.cable_checks[0]
             + self.cable_checks[1]
-            + self.jumper_bars_off_strip.len()
             + self.article_conflicts.len()
             + self.for_missing.len();
         (self.strips.check_errors, warnings, info)
     }
 
-    /// What the check rows depend on besides [`ReportModels::checks_changed`]: the three count rows.
-    pub fn checks_key(&self) -> (u64, usize, usize, usize, usize) {
-        (self.checks_changed, self.no_part_number, self.no_location, self.no_function, self.devices.len())
+    /// The fields the project shows by another name (Settings ▸ Checks), with that name.
+    pub fn field_names(&self) -> &std::collections::BTreeMap<ecad_model::objects::fields::FieldId, String> {
+        &self.field_names
+    }
+
+    /// What the check rows depend on: [`ReportModels::checks_changed`] (the required-blank counts move it too).
+    pub fn checks_key(&self) -> u64 {
+        self.checks_changed
+    }
+
+    /// The required-blank rows: one per required field some object leaves blank.
+    pub fn required_checks(&self) -> Vec<Check> {
+        self.blanks
+            .rows()
+            .into_iter()
+            .map(|(f, said)| {
+                use ecad_model::objects::fields::Object as O;
+                // Where the objects are listed: cables, the cable types, the location and function lists, else the reports.
+                let fix = match f.object() {
+                    O::Cable => Fix::ShowCables,
+                    O::CableType => Fix::OpenStandards(ecad_model::StyleCatalogue::Cable),
+                    O::Designation => Fix::ShowDesignations,
+                    _ => Fix::ShowReports,
+                };
+                Check { kind: Kind::RequiredBlank, page: None, at: None, object: Object::None, said, fix: Some(fix) }
+            })
+            .collect()
+    }
+
+    /// While the project requires a cable's length: one `cable-no-length` row per cable with none, at the cable.
+    pub fn no_length_checks(&self) -> Vec<Check> {
+        if !self.blanks.requires(ecad_model::objects::fields::FieldId::CableLength) {
+            return Vec::new();
+        }
+        self.cables
+            .values()
+            .filter(|r| r.length.is_none())
+            .map(|r| Check {
+                kind: Kind::CableNoLength,
+                page: r.go.map(|(p, _)| p),
+                at: r.go.map(|(_, a)| a),
+                object: Object::Cable(r.cable),
+                said: Sentence::subject(r.tag.clone().unwrap_or_else(|| "?".into())),
+                fix: None,
+            })
+            .collect()
     }
 }

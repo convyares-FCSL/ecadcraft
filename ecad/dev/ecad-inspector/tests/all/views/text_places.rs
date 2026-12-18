@@ -1,12 +1,13 @@
-//! A symbol's text places (its representation's `texts`: an anchored tag, a hidden label at a point) show in the
-//! Readable view of the transaction that links the symbol, and the Raw view is the stored bytes.
+//! A symbol's text places (its representation's `texts`: an anchored tag turned a quarter, a hidden label at a point, a
+//! hidden rating at an anchor) show in the Readable view of the transaction that links the symbol, and the Raw view's
+//! stored bytes decode to the same.
 
 use std::time::Duration;
 
 use ecad_inspector::source::{FileSource, Source, VerifyState};
 use ecad_model::{
     Author, Color, Compass8, Definition, DefinitionId, Device, DeviceId, Form, IdAllocator, Item, ItemId, ItemKind, Justify, LayerId, Op, Place,
-    Placement, PointKey, Pt, Representation, RepresentationId, Style, Subject, SymbolInstance, TextPlace, TextPlaces,
+    Placement, PointKey, Pt, Representation, RepresentationId, Style, Subject, SymbolInstance, TextPlace, TextPlaces, TextTurn,
 };
 
 use crate::common::*;
@@ -23,10 +24,14 @@ fn a_symbols_text_places_are_shown_raw_and_readable() {
     let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
     let instance = Item { page, style, kind: ItemKind::Symbol(SymbolInstance { definition: d, placement: Placement::default() }) };
     let texts = TextPlaces {
-        tag: Some(TextPlace { place: Some(Place::Anchor(Compass8::Ne)), shown: true }),
-        labels: [(PointKey::def("A1"), TextPlace { place: Some(Place::At { at: Pt::new(3.0, -4.0), justify: Justify::RightTop }), shown: false })]
-            .into_iter()
-            .collect(),
+        tag: Some(TextPlace { place: Some(Place::Anchor(Compass8::Ne)), shown: true, rotation: TextTurn::Quarter }),
+        labels: [(
+            PointKey::def("A1"),
+            TextPlace { place: Some(Place::At { at: Pt::new(3.0, -4.0), justify: Justify::RightTop }), shown: false, rotation: TextTurn::Upright },
+        )]
+        .into_iter()
+        .collect(),
+        rating: Some(TextPlace { place: Some(Place::Anchor(Compass8::W)), shown: false, rotation: TextTurn::Upright }),
     };
     let rep = Representation {
         subject: Subject::Device(c),
@@ -36,6 +41,7 @@ fn a_symbols_text_places_are_shown_raw_and_readable() {
         items: vec![item],
         connection_points: Default::default(),
         texts,
+        description: None,
     };
     l.commit(
         Author::User,
@@ -58,9 +64,13 @@ fn a_symbols_text_places_are_shown_raw_and_readable() {
     let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
     let text = readable["ok"]["decoded"].to_string();
     assert!(text.contains(r#""texts":{"#), "the representation's texts in the readable record: {text}");
-    assert!(text.contains(r#""tag":{"place":{"anchor":"ne"}}"#), "the anchored tag: {text}");
+    assert!(text.contains(r#""tag":{"place":{"anchor":"ne"},"rotation":90}"#), "the anchored, turned tag: {text}");
     assert!(text.contains(r#""A1":{"place":{"at":{"#) && text.contains(r#""justify":"rt"}},"shown":false}"#), "the hidden label: {text}");
+    assert!(text.contains(r#""rating":{"place":{"anchor":"w"},"shown":false}"#), "the hidden rating: {text}");
     let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
-    assert!(raw["ok"]["hex"].as_str().is_some_and(|h| !h.is_empty()), "the raw row");
     assert_eq!(raw["ok"]["truncated"], false);
+    let hex = raw["ok"]["hex"].as_str().expect("the raw row");
+    let bytes: Vec<u8> = (0..hex.len() / 2).filter_map(|i| u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok()).collect();
+    let (_, decoded) = ecad_inspector::text::decode_raw("transactions", &bytes).expect("the raw row decodes");
+    assert!(decoded.to_string().contains(r#""rotation":90"#), "the turn in the raw row: {decoded}");
 }

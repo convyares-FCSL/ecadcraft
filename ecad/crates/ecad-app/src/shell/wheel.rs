@@ -14,6 +14,7 @@ use crate::AppError;
 use crate::commands::actions::{self, Action, App, Choices, Context, Enabled, IdOf, Params};
 use ecad_electrical::devices::kinds::ObjectKind;
 use ecad_electrical::wires::commands::nets::{Net, NetParams, Wiresettings, WiresettingsParams};
+use ecad_engine::cables::commands::{CableviewParams, ViewParam};
 use ecad_engine::cad::Input;
 use ecad_engine::cad::Vec2;
 use ecad_engine::pointer::kind::{self, Target};
@@ -191,6 +192,12 @@ impl crate::shell::app::App {
                 let vals = anchors.iter().map(|c| Value::String(ecad_model::Word::word(*c).to_string())).collect();
                 (names, vals)
             }
+            Choices::CableViews => {
+                let views = [ViewParam::Traditional, ViewParam::Fan, ViewParam::Text];
+                let names = views.iter().map(|v| view_label(*v)).collect();
+                let vals = views.iter().map(|v| serde_json::to_value(v).unwrap_or(Value::Null)).collect();
+                (names, vals)
+            }
         }
     }
 
@@ -253,6 +260,17 @@ impl crate::shell::app::App {
         // A point on the object, for a form that asks for a click on it.
         t.at = [on.x, on.y];
         Some(t)
+    }
+
+    /// The cable `t` names: its own (a slash, a fan, a reference), else the cable a wire of it is a core of (a cable
+    /// drawn as text has no slash: its cores stand for it).
+    fn cable_of(&mut self, t: &Target) -> Option<ecad_model::CableId> {
+        if let Some(k) = t.cable {
+            return Some(k);
+        }
+        let w = t.conductor?;
+        let p = self.project.clone()?;
+        p.read(&mut self.cad.session, |p, _| p.ledger.document().cables_of(w).first().copied()).ok().flatten()
     }
 
     /// The symbol whose tag or label is `t`'s first object, if it is one.
@@ -355,6 +373,17 @@ impl crate::shell::app::App {
                     .map(|_| ())
                     .map_err(|e| AppError::refused(e.to_string()))
             }
+            Params::Choose(Choices::CableViews) | Params::CableView(_) => {
+                let t = target.ok_or_else(need).map_err(AppError::refused)?;
+                let cable = self.cable_of(t).ok_or_else(need).map_err(AppError::refused)?;
+                // The wheel's list gives the view chosen; a Ctrl+K item names its own.
+                let view = match a.params {
+                    Params::CableView(v) => Some(v),
+                    _ => choice.and_then(|v| serde_json::from_value::<ViewParam>(v).ok()),
+                };
+                let params = serde_json::to_value(CableviewParams { cable: Some(cable), view }).map_err(|e| AppError::refused(e.to_string()))?;
+                (self.cad.run(a.command, params).map(|_| ())).map_err(AppError::refused)
+            }
             Params::App(app) => self.app_action(a, app, target),
         };
         self.after_logic();
@@ -402,7 +431,7 @@ impl crate::shell::app::App {
             App::Select => {}
             App::Properties => {
                 select(self);
-                self.shell.state.right_collapsed = false;
+                self.open_card(crate::shell::cards::Card::Device);
             }
             App::GotoOther => {
                 let t = target.ok_or(AppError::refused("no device"))?;
@@ -426,9 +455,39 @@ impl crate::shell::app::App {
                 });
             }
             // Wire ▸ Continuation places the continuation arrow, as Find symbol does.
-            App::Continuation => self.start_pick(crate::library::search::Pick::Symbol(ecad_electrical::symbols::StarterKey::Continuation))?,
+            App::Continuation => {
+                // The arrow the project chose (`continuation.symbol`); a project symbol made as an arrow is placed by `place`.
+                let key = self.project.clone().and_then(|p| {
+                    p.read(&mut self.cad.session, |p, _| {
+                        match ecad_electrical::continuations::arrow_symbol(p.ledger.document(), ecad_electrical::continuations::PROJECT_CHOICE) {
+                            Ok(ecad_electrical::continuations::ArrowSymbol::Starter(s)) => Some(s.key),
+                            _ => None,
+                        }
+                    })
+                    .ok()
+                    .flatten()
+                });
+                self.start_pick(crate::library::search::Pick::Symbol(key.unwrap_or(ecad_electrical::symbols::StarterKey::Continuation)))?
+            }
             App::Coming => return Err(AppError::refused(actions::COMING)),
             App::AgentPanel => self.set_agent_panel(true),
+            App::MakeBusbar => {
+                // Every selected line's wire, as the wheel classifies each.
+                let sel = self.cad.session.selection();
+                let uid = self.cad.session.state().map_err(|e| AppError::refused(e.to_string()))?.uid;
+                let cursor = self.cad.session.cursor;
+                let p = self.project.clone().ok_or(AppError::refused("no ECAD project is open"))?;
+                let wires = p.read(&mut self.cad.session, |p, _| {
+                    sel.iter()
+                        .filter_map(|h| kind::classify(p, uid, cursor, 0.0, Some(*h), &[*h], false).conductor)
+                        .collect::<std::collections::BTreeSet<_>>()
+                })?;
+                if wires.is_empty() {
+                    return Err(AppError::refused(tr!("shell.wheel.select_busbar_lines")));
+                }
+                let ids: Vec<String> = wires.iter().map(|w| w.hex()).collect();
+                self.cad.run("busbar", json!({"wires": ids})).map_err(AppError::refused)?;
+            }
             App::ShowNet => {
                 let t = target.ok_or(AppError::refused("no wire"))?;
                 let w = t.conductor.ok_or(AppError::refused("no wire"))?;
@@ -498,11 +557,10 @@ impl crate::shell::app::App {
                     self.show_page(pg)?;
                 }
                 self.cad.session.set_selection(Vec::new());
-                self.shell.state.right_collapsed = false;
+                self.open_card(crate::shell::cards::Card::Device);
             }
             App::PageRow => {
-                self.shell.state.left.tab = LeftTab::Pages;
-                self.shell.state.left.collapsed = false;
+                self.set_left_tab(LeftTab::Pages);
                 if let Some(pg) = page {
                     self.panel.reveal(pg);
                 }
@@ -531,6 +589,9 @@ impl crate::shell::app::App {
             }
             App::Renumber => self.open_renumber(false, false, None),
             App::RenumberWires => self.open_renumber(false, true, None),
+            App::NumberWires(run) => {
+                let _ = self.run_line(&format!("renumberwires {}", run.params()));
+            }
             App::Finalise => self.open_renumber(true, false, None),
             // New symbol.
             App::NewSymbol => self.new_symbol(),
@@ -542,6 +603,9 @@ impl crate::shell::app::App {
             App::UpdateSymbol => {
                 let rep = target.and_then(|t| t.representation).ok_or(AppError::refused("Update symbol needs a placed symbol: select one."))?;
                 self.update_symbol(rep)?;
+            }
+            App::UpdateStarters => {
+                let _ = self.run_line("starterupdate {}");
             }
             App::Template => {
                 let line = template(a, target, &self.picked());
@@ -555,6 +619,15 @@ impl crate::shell::app::App {
     }
 }
 
+/// A cable view's row in the wheel's Cable view list.
+fn view_label(v: ViewParam) -> String {
+    match v {
+        ViewParam::Traditional => tr!("shell.wheel.cable_view_traditional").to_string(),
+        ViewParam::Fan => tr!("shell.wheel.cable_view_fan").to_string(),
+        ViewParam::Text => tr!("shell.wheel.cable_view_text").to_string(),
+    }
+}
+
 /// The JSON form's parameters for an [`Params::Id`] action on `t`.
 fn id_params(of: IdOf, t: &Target) -> Option<Value> {
     Some(match of {
@@ -562,6 +635,7 @@ fn id_params(of: IdOf, t: &Target) -> Option<Value> {
         IdOf::Wire => json!({"wire": t.conductor?.hex()}),
         IdOf::Cable => json!({"cable": t.cable?.hex()}),
         IdOf::Source => json!({"source": t.representation?.hex()}),
+        IdOf::Representation => json!({"representation": t.representation?.hex()}),
         IdOf::Conductors => json!({"wires": [t.conductor?.hex()]}),
         IdOf::End => json!({"route": t.route?.hex(), "end": match t.end? { ecad_model::End::A => "A", ecad_model::End::B => "B" }}),
         IdOf::Electrical => match (t.cable, t.conductor, t.component) {

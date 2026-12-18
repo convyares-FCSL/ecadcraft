@@ -197,6 +197,109 @@ pub struct Style {
     pub lineweight: i16,
 }
 
+/// How far one polyline segment bows out of its chord into an arc: the tangent of a quarter of the arc's sweep.
+/// Positive bows to the right of the direction of travel, so the arc turns anticlockwise from the segment's start;
+/// negative turns clockwise. Never zero (a straight segment has no bulge) and always finite.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "f64", into = "f64")]
+pub struct Bulge(f64);
+
+impl Bulge {
+    /// The bulge `b`, or `None` for a straight segment (zero) or an unusable value.
+    #[must_use]
+    pub fn new(b: f64) -> Option<Bulge> {
+        (b.is_finite() && b != 0.0).then_some(Bulge(b))
+    }
+    #[must_use]
+    pub fn value(self) -> f64 {
+        self.0
+    }
+    /// The same arc seen in a mirror: it turns the other way.
+    #[must_use]
+    pub fn mirrored(self) -> Bulge {
+        Bulge(-self.0)
+    }
+}
+
+/// Why a stored bulge was refused.
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+pub enum BadBulge {
+    #[error("a bulge must be a finite number other than 0, not {0}")]
+    Value(f64),
+    #[error("a bulge is keyed by a vertex number, not `{0}`")]
+    Key(String),
+}
+
+impl TryFrom<f64> for Bulge {
+    type Error = BadBulge;
+    fn try_from(b: f64) -> Result<Self, Self::Error> {
+        Bulge::new(b).ok_or(BadBulge::Value(b))
+    }
+}
+
+impl From<Bulge> for f64 {
+    fn from(b: Bulge) -> f64 {
+        b.0
+    }
+}
+
+/// The arc segments of a polyline, by the index of the vertex each starts at (the closing segment of a closed
+/// polyline starts at the last vertex). A segment not listed is straight.
+/// Written as a map from the vertex number in words (`{"0": 0.52}`), as JSON keys are.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "BTreeMap<String, Bulge>", into = "BTreeMap<String, Bulge>")]
+pub struct Bulges(BTreeMap<u32, Bulge>);
+
+impl TryFrom<BTreeMap<String, Bulge>> for Bulges {
+    type Error = BadBulge;
+    fn try_from(m: BTreeMap<String, Bulge>) -> Result<Self, Self::Error> {
+        m.into_iter()
+            .map(|(k, b)| match k.parse::<u32>() {
+                Ok(i) if i.to_string() == k => Ok((i, b)),
+                _ => Err(BadBulge::Key(crate::naming::text::clip(&k, 16))),
+            })
+            .collect::<Result<_, _>>()
+            .map(Bulges)
+    }
+}
+
+impl From<Bulges> for BTreeMap<String, Bulge> {
+    fn from(b: Bulges) -> Self {
+        b.0.into_iter().map(|(i, b)| (i.to_string(), b)).collect()
+    }
+}
+
+impl Bulges {
+    /// Every segment straight.
+    pub const STRAIGHT: Bulges = Bulges(BTreeMap::new());
+
+    /// The bulges of segments in order, one per segment; zeros are straight segments.
+    #[must_use]
+    pub fn from_values(values: impl IntoIterator<Item = f64>) -> Bulges {
+        Bulges(values.into_iter().enumerate().filter_map(|(i, b)| Some((u32::try_from(i).ok()?, Bulge::new(b)?))).collect())
+    }
+    #[must_use]
+    pub fn is_straight(&self) -> bool {
+        self.0.is_empty()
+    }
+    /// The bulge of the segment starting at vertex `i`, 0 when it is straight.
+    #[must_use]
+    pub fn at(&self, i: usize) -> f64 {
+        u32::try_from(i).ok().and_then(|i| self.0.get(&i)).map_or(0.0, |b| b.0)
+    }
+    /// Every arc turned the other way, as a mirror shows them.
+    #[must_use]
+    pub fn mirrored(&self) -> Bulges {
+        Bulges(self.0.iter().map(|(i, b)| (*i, b.mirrored())).collect())
+    }
+    /// Whether every listed segment exists on a polyline of `vertices` points.
+    #[must_use]
+    pub fn fit(&self, vertices: usize, closed: bool) -> bool {
+        let segments = if closed { vertices } else { vertices.saturating_sub(1) };
+        self.0.keys().next_back().is_none_or(|i| (*i as usize) < segments)
+    }
+}
+
 /// A drawn primitive in the ECAD-owned schema. Angles are radians.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Primitive {
@@ -204,10 +307,14 @@ pub enum Primitive {
         a: Pt,
         b: Pt,
     },
-    /// Straight segments only.
+    /// Segments between `vertices`, the last back to the first when `closed`. A segment is straight unless
+    /// `bulges` gives it an arc (a revision cloud is a closed polyline whose every segment bulges); `bulges`
+    /// is left out of the file while every segment is straight.
     Polyline {
         vertices: Vec<Pt>,
         closed: bool,
+        #[serde(default, skip_serializing_if = "Bulges::is_straight")]
+        bulges: Bulges,
     },
     Arc {
         center: Pt,
@@ -242,7 +349,7 @@ impl Primitive {
     pub fn path_ends(&self) -> Option<(Pt, Pt)> {
         match self {
             Primitive::Line { a, b } => Some((*a, *b)),
-            Primitive::Polyline { vertices, closed: false } => Some((*vertices.first()?, *vertices.last()?)),
+            Primitive::Polyline { vertices, closed: false, .. } => Some((*vertices.first()?, *vertices.last()?)),
             _ => None,
         }
     }
@@ -251,13 +358,21 @@ impl Primitive {
     pub fn with_path_end(&self, end: End, to: Pt) -> Option<Primitive> {
         match self {
             Primitive::Line { a, b } => Some(if end == End::A { Primitive::Line { a: to, b: *b } } else { Primitive::Line { a: *a, b: to } }),
-            Primitive::Polyline { vertices, closed: false } => {
+            Primitive::Polyline { vertices, closed: false, bulges } => {
                 let mut v = vertices.clone();
                 let slot = if end == End::A { v.first_mut()? } else { v.last_mut()? };
                 *slot = to;
-                Some(Primitive::Polyline { vertices: v, closed: false })
+                Some(Primitive::Polyline { vertices: v, closed: false, bulges: bulges.clone() })
             }
             _ => None,
+        }
+    }
+
+    /// Whether every bulge of a polyline is on one of its segments (true for other kinds).
+    pub(crate) fn bulges_fit(&self) -> bool {
+        match self {
+            Primitive::Polyline { vertices, closed, bulges } => bulges.fit(vertices.len(), *closed),
+            _ => true,
         }
     }
 
@@ -372,4 +487,13 @@ pub struct Representation {
     /// out of records) while every text takes its default.
     #[serde(default, skip_serializing_if = "TextPlaces::is_empty")]
     pub texts: TextPlaces,
+    /// A device symbol's description: what this drawn contact switches (`Kills supply 1`), printed beside its rows
+    /// in the contact table. One line, at most [`MAX_DESCRIPTION`] characters; only on a device's symbol (I14).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<SymbolDescription>,
 }
+
+/// Most characters of a symbol's description.
+pub const MAX_DESCRIPTION: usize = 40;
+/// A symbol's description: one line of text.
+pub type SymbolDescription = crate::naming::text::Text<MAX_DESCRIPTION>;

@@ -194,7 +194,7 @@ Tool icons echo the schematic.
 | `icon.workspace_draw` | Draw workspace | A page with a wire on it |
 | `icon.workspace_lists` | Lists workspace | Rows with bullets |
 | `icon.workspace_library` | Library workspace | Shelves of symbols |
-| `icon.workspace_publish` | Publish workspace | A printer with a sheet coming out |
+| `icon.workspace_release` | Release workspace | A printer with a sheet coming out |
 | `icon.search` | Search | A lens |
 | `icon.checks` | Checks | A tick in a ring |
 | `icon.agent` | Agent | A ring with two eyes |
@@ -520,7 +520,7 @@ All ink (ACI 7): a terminal strip page prints in mono like every generated page.
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `ecad.strip.pe-hatch` | ink, 0.13 mm, 45°, 1 mm pitch | PE levels |
+| `ecad.strip.pe` | green and yellow (ACI 3 and 2), 45° stripes of four 0.35 mm strokes each, a clear channel for the number | PE levels |
 | `ecad.strip.accessory` | ink, solid fill | End stops, end plates, partitions |
 | `ecad.strip.lane-gap` | 2 mm jumper bars, 2.5 mm cable bars | Lane spacing |
 

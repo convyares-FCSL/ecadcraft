@@ -184,8 +184,9 @@ pub struct BlockPlan {
 /// One wire on a clamp of a terminal block.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SideCellPlan {
-    /// The wire.
-    pub wire: WireId,
+    /// The wire; absent for a line ending in a continuation with no counterpart, which carries none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wire: Option<WireId>,
     /// Where it goes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
@@ -325,8 +326,8 @@ fn jumper_bar(l: &JumperBarInfo) -> JumperBarPlan {
         bars: l.bars,
         level: l.level,
         levels: l.cross.map(|(lo, hi)| [lo, hi]),
-        part_number: l.part_number.clone(),
-        maker: l.maker.clone(),
+        part_number: l.part_number(),
+        maker: l.part.maker().map(str::to_string),
     }
 }
 
@@ -356,7 +357,7 @@ pub(crate) fn strip_plan(s: &StripData, style: ecad_model::ReferenceStyle, first
                 accessory: *acc,
                 gap: (*gap).to_string(),
                 part_number: s.acc.gap_part(*acc, crate::terminal_strips::checks::gap_pe(s, gap)).cloned(),
-                maker: s.acc.makers.get(acc.key()).cloned(),
+                maker: s.acc.makers.get(&acc.part(crate::terminal_strips::checks::gap_pe(s, gap))).cloned(),
             }),
             PlanItem::Block(i, r) => {
                 let mut b = block_plan(r, style);

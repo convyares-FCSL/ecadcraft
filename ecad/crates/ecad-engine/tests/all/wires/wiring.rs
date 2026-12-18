@@ -62,7 +62,7 @@ fn connection_point(h: &mut H, at: (f64, f64), tag: &str) -> ecad_model::Connect
 }
 
 fn rows(doc: &Document, ch: &Checks) -> Vec<String> {
-    ch.sorted(doc).iter().map(|c| format!("{:?} {:?} {} {}", c.kind, c.object, c.which, c.locator(doc))).collect()
+    ch.sorted(doc).iter().map(|c| format!("{:?} {:?} {} {}", c.kind, c.object, c.which(), c.locator(doc))).collect()
 }
 
 /// A T drawn with join off is a line with a free end and a Checks row with Join; joined (the row's
@@ -114,7 +114,7 @@ fn a_tee_needs_a_junction_and_a_crossing_never_connects() {
 /// at 0, 90, 180, 270, 45 and 135°.
 #[test]
 fn every_wire_shows_its_number_cross_section_and_colour_never_upside_down() {
-    let mut h = H::new(0x22_02);
+    let mut h = H::numbered(0x22_02);
     let page = h.first_page();
     let mut ws = Vec::new();
     for (i, (dx, dy)) in [(20.0, 0.0), (0.0, 20.0), (-20.0, 0.0), (0.0, -20.0), (20.0, 20.0), (-20.0, 20.0)].into_iter().enumerate() {
@@ -152,7 +152,7 @@ fn every_wire_shows_its_number_cross_section_and_colour_never_upside_down() {
 /// number survives adds, deletes, merges and undo; a used number is refused.
 #[test]
 fn adding_a_wire_never_renumbers_and_a_fixed_number_survives() {
-    let mut h = H::new(0x22_03);
+    let mut h = H::numbered(0x22_03);
     let t: Vec<_> = (0..6).map(|i| connection_point(&mut h, (20.0 * i as f64, 0.0), "X1")).collect();
     let _ = &t;
     let a = wire(&mut h, &[(0.0, 0.0), (20.0, 0.0)], json!({}));
@@ -265,7 +265,11 @@ fn each_seeded_fault_appears_once_where_it_is() {
         }
         let route = doc.routes()[&r].clone();
         let after = ecad_model::Item {
-            kind: ecad_model::ItemKind::Primitive(ecad_model::Primitive::Polyline { vertices: points.clone(), closed: false }),
+            kind: ecad_model::ItemKind::Primitive(ecad_model::Primitive::Polyline {
+                vertices: points.clone(),
+                closed: false,
+                bulges: ecad_model::Bulges::STRAIGHT,
+            }),
             ..before.clone()
         };
         let moved = ecad_model::Route { points, ..route.clone() };
@@ -341,8 +345,8 @@ fn an_unknown_continuation_name_is_a_warning_never_a_refusal() {
     let r = h.run("place", json!({"symbol": "continuation", "at": [0, 30], "name": "Motor-run"})).unwrap();
     // A continuation is a named point, an aid: a line to a lonely one carries no wire.
     line(&mut h, &[(0.0, 0.0), (0.0, 30.0)], json!({}));
-    assert!(kept(&mut h).iter().any(|c| c.which == "Motor-run"), "the name is not in the table");
-    let row = kept(&mut h).into_iter().find(|c| c.which == "Motor-run").unwrap();
+    assert!(kept(&mut h).iter().any(|c| c.which() == "Motor-run"), "the name is not in the table");
+    let row = kept(&mut h).into_iter().find(|c| c.which() == "Motor-run").unwrap();
     assert_eq!(row.severity(), ecad_electrical::checks::Severity::Warning);
     assert!(matches!(row.object, ecad_electrical::checks::Object::ConnectionPoint(_)), "the arrow's point: {r}");
     assert!(row.page.is_some() && row.at.is_some());
@@ -450,7 +454,7 @@ fn the_kept_checks_list_follows_every_edit_and_equals_a_fresh_build() {
 fn a_wires_properties_show_and_edit_its_net() {
     use ecad_electrical::properties::{PropsView, edit_line};
     use ecad_engine::properties::props;
-    let mut h = H::new(0x22_07);
+    let mut h = H::numbered(0x22_07);
     let page = h.first_page();
     h.run("place", json!({"symbol": "continuation", "at": [0, 0], "name": "24V"})).unwrap();
     connection_point(&mut h, (60.0, 0.0), "X1");
@@ -515,7 +519,7 @@ fn a_wires_properties_show_and_edit_its_net() {
 /// three-letter (`BLU`, `BRN`, `GRN/YEL`), and free text stays as typed.
 #[test]
 fn colours_are_iec_codes_or_three_letter_and_free_text_stays() {
-    let mut h = H::new(0x22_08);
+    let mut h = H::numbered(0x22_08);
     let page = h.first_page();
     let a = wire(&mut h, &[(0.0, 0.0), (40.0, 0.0)], json!({"potential": "24V"}));
     let b = wire(&mut h, &[(0.0, 20.0), (40.0, 20.0)], json!({"potential": "PE"}));
@@ -569,11 +573,70 @@ fn labels_are_small_and_never_touch() {
     assert!(h.run("wiresettings", json!({"label_height": 50})).is_err());
 }
 
+/// A cable drawn as text has no slash: each core reads its cable, core and size along it, whatever its number. Drawing
+/// it as text is one recorded edit; back to traditional the slash returns and the cores lose their core lines.
+#[test]
+fn a_cable_drawn_as_text_reads_along_each_core_with_no_slash() {
+    let mut h = H::new(0x22_0b);
+    let page = h.first_page();
+    let cores: Vec<WireId> = (0..3).map(|i| wire(&mut h, &[(10.0 * f64::from(i), 0.0), (10.0 * f64::from(i), 60.0)], json!({}))).collect();
+    let k = h.run("cableslash", json!({"from": [-5, 30], "to": [25, 32], "tag": "-W05"})).unwrap();
+    let cable: CableId = id(&k, "cable");
+    let slash_drawn = |h: &mut H| {
+        let doc = h.doc();
+        let slashes = ecad_electrical::cables::slash::slashes_of(&doc, page, cable);
+        !slashes.is_empty() && slashes.iter().all(|(i, _, _)| h.p(|p| p.pages[&page].map.item(*i)).is_some())
+    };
+    let core_lines = |h: &mut H| {
+        let doc = h.doc();
+        ecad_engine::wires::draw::labels_on_page(&doc, page)
+            .into_iter()
+            .filter(|l| cores.contains(&l.conductor) && l.text.starts_with("-W05"))
+            .count()
+    };
+    assert!(slash_drawn(&mut h));
+    assert_eq!(core_lines(&mut h), 0);
+    let head = h.head();
+    let r = h.run("cableview", json!({"cable": cable.hex(), "view": "text"})).unwrap();
+    assert_eq!(r["view"], json!("text"), "{r}");
+    assert_eq!(h.head(), head + 1, "drawn as text is recorded");
+    assert!(!slash_drawn(&mut h), "no slash");
+    assert_eq!(core_lines(&mut h), cores.len(), "every core reads its line");
+    assert_eq!(h.run("cableview", json!({})).unwrap()["views"][cable.hex()], json!("text"));
+    h.run("cableview", json!({"cable": cable.hex(), "view": "traditional"})).unwrap();
+    assert!(slash_drawn(&mut h));
+    assert_eq!(core_lines(&mut h), 0);
+    h.cmdline("u");
+    assert!(!slash_drawn(&mut h), "undo draws it as text again");
+    h.check();
+}
+
+/// A core of a cable with no size of its own (no type, no offer) reads its wire's own size, the one the wire list
+/// shows: drawn as text, `-W06 / BK1 / 1.5`.
+#[test]
+fn a_text_core_reads_its_wires_own_size_when_the_cable_has_none() {
+    let mut h = H::new(0x22_0d);
+    let page = h.first_page();
+    let cores: Vec<WireId> = (0..2).map(|i| wire(&mut h, &[(10.0 * f64::from(i), 0.0), (10.0 * f64::from(i), 60.0)], json!({}))).collect();
+    let k = h.run("cableslash", json!({"from": [-5, 30], "to": [15, 32], "tag": "-W06"})).unwrap();
+    let cable: CableId = id(&k, "cable");
+    h.run("cableview", json!({"cable": cable.hex(), "view": "text"})).unwrap();
+    // Sized after the cable is drawn as text: the line follows.
+    h.run("setprop", json!({"wire": cores[0].hex(), "key": "size", "value": "1.5"})).unwrap();
+    let doc = h.doc();
+    let line = ecad_engine::wires::draw::labels_on_page(&doc, page).into_iter().find(|l| l.conductor == cores[0]).map(|l| l.text).unwrap();
+    assert!(line.starts_with("-W06") && line.ends_with("/ 1.5"), "{line}");
+    let other = ecad_engine::wires::draw::labels_on_page(&doc, page).into_iter().find(|l| l.conductor == cores[1]).map(|l| l.text).unwrap();
+    assert!(!other.contains("1.5"), "a wire with no size reads none: {other}");
+}
+
 /// A cable in fan view hides its members' labels with their routes; back in traditional view they
 /// return. Display only: nothing is recorded.
 #[test]
 fn a_fan_view_hides_its_members_labels() {
-    let mut h = H::new(0x22_0a);
+    let mut h = H::numbered(0x22_0a);
+    // Cores numbered, so each core has a label to hide.
+    h.run("setdefault", json!({"key": ecad_model::connectivity::wiring::NUMBER_CORES_KEY, "value": "yes"})).unwrap();
     let page = h.first_page();
     for i in 0..3 {
         let x = 10.0 * i as f64;
@@ -721,7 +784,7 @@ fn undo_is_one_step(h: &mut H, before: &Document) {
 /// one net.
 #[test]
 fn end_to_end_is_one_conductor_one_net() {
-    let mut h = H::new(0x7032_0001);
+    let mut h = H::numbered(0x7032_0001);
     let page = h.first_page();
     let (_, t1, _) = connection_point_json(&mut h, (0.0, 0.0), "X1");
     let (_, t2, _) = connection_point_json(&mut h, (50.0, -20.0), "X2");
@@ -1197,42 +1260,34 @@ fn continue_by_cable_id() {
     assert_eq!(f.h.doc().cables()[&f.cable].cores.len(), 3, "F5: no new member");
 }
 
-/// The refusals of continuing a cable, each tested; nothing written.
+/// Continuing a cable by its tag: a second slash on a page, and free wires crossed, are taken; a
+/// wire in another cable is refused and nothing is written.
 #[test]
 fn continue_refusals() {
-    // A second slash on the same page.
+    // A second slash on the same page shows the same cores, adding none.
     let mut f = w04(0x7032_0132);
     f.h.run("cableslash", json!({"from": [90, 70], "to": [150, 70], "tag": "-W04"})).unwrap();
-    let head = f.h.head();
-    let m = f.h.run("cableslash", json!({"from": [90, 60], "to": [150, 60], "tag": "-W04"})).unwrap_err();
-    assert!(m.contains("-W04 already has a slash on this page."), "{m}");
-    assert_eq!(f.h.head(), head);
-    // On page 1 itself (its wires are the cable's own members): also already slashed there.
-    f.h.activate(f.p1);
-    let m = f.h.run("cableslash", json!({"from": [90, 60], "to": [150, 60], "tag": "-W04"})).unwrap_err();
-    assert!(m.contains("already"), "{m}");
+    let n = f.h.doc().cables()[&f.cable].cores.len();
+    let r = f.h.run("cableslash", json!({"from": [90, 60], "to": [150, 60], "tag": "-W04"})).unwrap();
+    assert_eq!(r["how"], json!("continued"), "{r}");
+    assert_eq!(f.h.doc().cables()[&f.cable].cores.len(), n, "no new core");
 
-    // A crossed wire that is not one of -W04's cores.
+    // A crossed free wire becomes a core of -W04.
     let mut f = w04(0x7032_0133);
     f.h.points_at(&[(170.0, 100.0), (170.0, 40.0)]);
     let stray = cid(&wire_answer(&mut f.h, &[(170.0, 100.0), (170.0, 40.0)], json!({})));
-    let head = f.h.head();
-    let m = f.h.run("cableslash", json!({"from": [90, 70], "to": [180, 70], "tag": "-W04"})).unwrap_err();
-    assert!(m.contains("is not a core of -W04"), "{m}");
-    assert_eq!(f.h.head(), head);
-    let _ = stray;
+    f.h.run("cableslash", json!({"from": [90, 70], "to": [180, 70], "tag": "-W04"})).unwrap();
+    assert!(f.h.doc().cables()[&f.cable].cores.iter().any(|m| m.wire() == Some(stray)), "the free wire joined -W04");
 
-    // A wire on from a core's terminal is not the core.
+    // A wire in another cable is refused.
     let mut f = w04(0x7032_0134);
-    let doc = f.h.doc();
-    let x51 = doc.wires()[&f.w[0]].ends.iter().copied().find(|t| {
-        ecad_electrical::devices::tags::tag_of(&doc, doc.connection_points()[t].device().unwrap()).is_some_and(|g| g.to_string().starts_with("-X5"))
-    });
-    let tp = x51.map(|t| f.h.connection_point_pos(f.p2, t)).expect("X51's point");
-    f.h.points_at(&[(tp.x, tp.y + 40.0)]);
-    wire_answer(&mut f.h, &[(tp.x, tp.y), (tp.x, tp.y + 40.0)], json!({}));
-    let m = f.h.run("cableslash", json!({"from": [tp.x - 5.0, tp.y + 20.0], "to": [tp.x + 5.0, tp.y + 20.0], "tag": "-W04"})).unwrap_err();
-    assert!(m.contains("is not a core of -W04"), "{m}");
+    f.h.points_at(&[(170.0, 100.0), (170.0, 40.0)]);
+    wire_answer(&mut f.h, &[(170.0, 100.0), (170.0, 40.0)], json!({}));
+    f.h.run("cableslash", json!({"from": [165, 70], "to": [175, 70], "tag": "-W09"})).unwrap();
+    let head = f.h.head();
+    let m = f.h.run("cableslash", json!({"from": [90, 72], "to": [180, 72], "tag": "-W04"})).unwrap_err();
+    assert!(m.contains("is a core of -W09"), "{m}");
+    assert_eq!(f.h.head(), head);
 
     // A new cable over a wire already in -W04 is refused.
     let mut f = w04(0x7032_0136);
@@ -1244,16 +1299,14 @@ fn continue_refusals() {
     let m = f.h.run("cableslash", json!({"from": [90, 70], "to": [150, 70], "tag": "-X51"})).unwrap_err();
     assert!(!m.is_empty());
 
-    // A page where none of -W04's wires runs gets no empty slash.
+    // On a page where none of -W04's wires ran, the crossed wire becomes its core there.
     let mut f = w04(0x7032_0135);
     let p3: PageId = id(&f.h.run("newpage", json!({"title": "Three"})).unwrap(), "page");
     f.h.activate(p3);
     f.h.points_at(&[(100.0, 100.0), (100.0, 40.0)]);
-    wire_answer(&mut f.h, &[(100.0, 100.0), (100.0, 40.0)], json!({}));
-    let head = f.h.head();
-    let m = f.h.run("cableslash", json!({"from": [90, 70], "to": [110, 70], "tag": "-W04"})).unwrap_err();
-    assert!(m.contains("-W04 has no wire on this page"), "{m}");
-    assert_eq!(f.h.head(), head);
+    let w = cid(&wire_answer(&mut f.h, &[(100.0, 100.0), (100.0, 40.0)], json!({})));
+    f.h.run("cableslash", json!({"from": [90, 70], "to": [110, 70], "tag": "-W04"})).unwrap();
+    assert!(f.h.doc().cables()[&f.cable].cores.iter().any(|m| m.wire() == Some(w)));
 }
 
 /// Lines that run only between continuations make a loop of named points with no device point (L–L
@@ -1371,7 +1424,7 @@ fn label_rule_on_a_bus_with_short_drops() {
 /// A net drawn on two pages is labelled on each.
 #[test]
 fn a_net_on_two_pages_is_labelled_on_each() {
-    let mut h = H::new(0x7032_0151);
+    let mut h = H::numbered(0x7032_0151);
     let p1 = h.first_page();
     // A wire runs between two connection points.
     h.points_at(&[(0.0, 0.0)]);
@@ -1392,7 +1445,7 @@ fn a_net_on_two_pages_is_labelled_on_each() {
 /// `H::check` compares against a fresh projection).
 #[test]
 fn update_map_nets_joined_on_another_page_reproject_labels() {
-    let mut h = H::new(0x7032_0170);
+    let mut h = H::numbered(0x7032_0170);
     let p1 = h.first_page();
     // A wire runs between two connection points.
     h.points_at(&[(0.0, 0.0), (0.0, 50.0)]);
@@ -1660,3 +1713,28 @@ fn hostile_input_refused_without_panic() {
 }
 
 // ---------- save helpers ----------
+
+/// Renumbering goes potential by potential in the potentials table's order before the place on the page: two
+/// potentials sharing one prefix (one sequence), the later one's wire drawn first and leftmost, number the earlier
+/// potential's wire first. Reordering the table reorders the numbers.
+#[test]
+fn renumbering_takes_the_potentials_in_table_order_before_the_place() {
+    let mut h = H::new(0x22_0c);
+    let mut table: Vec<Value> = h.run("wiresettings", json!({})).unwrap()["potentials"].as_array().unwrap().clone();
+    table.push(json!({"name": "ALPHA", "prefix": "Q"}));
+    table.push(json!({"name": "BETA", "prefix": "Q"}));
+    h.run("wiresettings", json!({"potentials": table.clone()})).unwrap();
+    let beta = wire(&mut h, &[(0.0, 0.0), (0.0, 40.0)], json!({"potential": "BETA"}));
+    let alpha = wire(&mut h, &[(100.0, 0.0), (100.0, 40.0)], json!({"potential": "ALPHA"}));
+    let seq = |h: &mut H, w: WireId| {
+        let n = ecad_model::connectivity::wiring::wire_number(&h.doc(), w).unwrap_or_default();
+        n.trim_start_matches(|c: char| !c.is_ascii_digit()).parse::<u64>().unwrap_or_else(|_| panic!("a number: {n}"))
+    };
+    h.run("renumberwires", json!({"scope": "all"})).unwrap();
+    assert!(seq(&mut h, alpha) < seq(&mut h, beta), "ALPHA comes first in the table");
+    let n = table.len();
+    table.swap(n - 2, n - 1);
+    h.run("wiresettings", json!({"potentials": table})).unwrap();
+    h.run("renumberwires", json!({"scope": "all"})).unwrap();
+    assert!(seq(&mut h, beta) < seq(&mut h, alpha), "BETA first once the table says so");
+}

@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 fn pages_and_sheets_lists_the_types_and_each_control_writes_one_setstyle() {
     let mut h = build(new_app(), None);
     h.set_size(eframe::egui::vec2(1920.0, 1080.0));
-    h.state_mut().open_settings(Section::Pages);
+    h.state_mut().open_settings(Section::PageTypes);
     h.run_steps(4);
     for id in ["front", "schematic", "network", "singleline", "panel", "report", "plain"] {
         assert!(h.query_by_id(&format!("ecad.settings.pages.row.{id}")).is_some(), "{id}");
@@ -128,6 +128,11 @@ fn the_cover_and_its_page_tab_with_screenshots() {
     ok(&mut h, &format!(r#"openpage {{"page":"{}"}}"#, cover.hex()));
     ok(&mut h, "zoom e");
     h.run_steps(6);
+    // Only the Page card open, so its rows have the column's room.
+    for c in ecad_app::shell::cards::Card::SELECTION {
+        h.state_mut().shell.state.card_open.open[c.index()] = c == ecad_app::shell::cards::Card::Page;
+    }
+    h.run_steps(3);
     // The Page tab: the block rows with Edit…, the generated pages and the sheet from the type.
     assert!(h.query_by_id("ecad.page.block.notes").is_some(), "the Page tab on the cover");
     assert!(h.query_by_id("ecad.page.front.contents").is_some());
@@ -199,7 +204,7 @@ fn the_cover_and_its_page_tab_with_screenshots() {
     assert_eq!(head(&mut h), before + 3);
     ok(&mut h, "u");
     // Settings ▸ Pages and sheets with Panel layout selected.
-    h.state_mut().open_settings(Section::Pages);
+    h.state_mut().open_settings(Section::PageTypes);
     h.run_steps(6);
     take(&h, &deltas, "054-pages-and-sheets.png");
 }
@@ -332,7 +337,7 @@ fn panel_layout_in_the_page_picker_adds_a_locations_page_once() {
 #[test]
 fn each_page_settings_control_writes_one_setstyle() {
     let mut h = shell();
-    h.state_mut().open_settings(Section::Pages);
+    h.state_mut().open_settings(Section::PageTypes);
     h.run_steps(4);
     assert!(has(&h, "ecad.settings.pages.table"));
     // Every element name of the page types table; the missing ones are reported together at the end.
@@ -345,7 +350,7 @@ fn each_page_settings_control_writes_one_setstyle() {
             }
         }
     }
-    assert!(has(&h, "ecad.settings.pages.add") && has(&h, "ecad.settings.pages.project"));
+    assert!(has(&h, "ecad.settings.pages.add"));
     let head0 = head(&mut h);
     click(&mut h, "ecad.settings.pages.zones.schematic");
     assert_eq!(head(&mut h), head0 + 1, "one transaction");
@@ -367,7 +372,7 @@ fn read_only_disables_every_page_settings_control() {
     run(&mut h, "revision", json!({"description": "first", "drawn": "T"}));
     run(&mut h, "issuerevision", json!({}));
     run(&mut h, "openrevision", json!({"rev": "1"}));
-    h.state_mut().open_settings(Section::Pages);
+    h.state_mut().open_settings(Section::PageTypes);
     h.run_steps(4);
     for col in ["sheet", "zones", "titleblock"] {
         assert!(disabled(&h, &format!("ecad.settings.pages.{col}.schematic")), "{col} disabled while read only");

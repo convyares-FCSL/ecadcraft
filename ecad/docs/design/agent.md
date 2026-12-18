@@ -193,3 +193,24 @@ is refused in the gate's words and records nothing; with writes on it records ex
 `Author::Agent(<client name>)`. A new generic command fails the table until its row is added. Session
 commands, and a generic command's own edges, get an MCP contract test that drives the command through
 `execute`. See [`../developer/testing.md`](../developer/testing.md).
+
+## Everything the window does, an agent can do
+
+Each window action, in the action table and on the ribbon, has a reach (`ecad-app` `commands/reach.rs`): the
+command an agent runs for the same result, why only the window does it (a view, a go-to, a selection, an
+editor's own state, the operating system's file manager), or a listed gap waiting for a command. A test fails
+when a named command is not offered to agents, an action names no command and gives no reason, or a listed
+action has become reachable. The window's own actions are matched whole, so a new one does not build until its
+reach is written. Why: an agent should never meet a feature it can see a person use but cannot reach; a list
+that fails closed finds it when the button is added, not when an agent needs it.
+
+Inside the window's cards, panels, Settings pages and dialogs, a button or an edit changes the project only by
+running a registered command. A second test reads `ecad-app`'s sources for the commands they run (an id given to
+the run calls, a command line's first word, a typed request) and the parameters they write out, and fails when an
+agent is not offered such a command or is refused such a parameter, unless `WINDOW_COMMANDS` or `WINDOW_PARAMS`
+says why (agent access is the person's; snap and grid are pointer aids; saving is the `save` tool; a path on disk
+is passed as data by an agent). A third fails when a source file changes the open project's state outside a
+command (`ProjectHandle::configure`) without a `CONFIGURE` row saying what it changes: the view, the window's
+questions, kept copies, never the design. Rows that stop being true fail as stale. The scan sees ids written
+out in those forms; an id kept in a variable is seen only where one of those forms writes it. Why: the house rule is that every
+panel action works without the GUI, and this keeps it true as cards grow.

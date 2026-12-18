@@ -26,7 +26,7 @@ pub(super) fn part_of_kind(k: Kind) -> PartRole {
         Kind::TerminalBlock => PartRole::TerminalBlock,
         Kind::Channel(_) => PartRole::Channel,
         Kind::ConnectorHalf { .. } => PartRole::Half,
-        Kind::Tagless => PartRole::Other,
+        Kind::Tagless | Kind::CableMark => PartRole::Other,
     }
 }
 
@@ -208,7 +208,7 @@ pub fn search(query: &str) -> Vec<&'static Starter> {
         .filter(|s| {
             s.key.word() == q
                 || s.name.to_lowercase().contains(&q)
-                || (!s.family.word().is_empty() && s.family.word().contains(q.as_str()))
+                || (s.family != ecad_model::SymbolFamily::Basic && ecad_model::Word::word(s.family).contains(q.as_str()))
                 || s.aliases.iter().any(|a| a.contains(q.as_str()))
                 || (!bare.is_empty() && s.prefix().eq_ignore_ascii_case(bare))
         })

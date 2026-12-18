@@ -248,17 +248,26 @@ pub(crate) fn quiet_ends(p: &Project, page: PageId) -> Vec<Pt> {
 /// drawing aid, part of `place`
 /// ([`crate::devices::commands::PlaceParams`]).
 pub(crate) fn place_tagless(
-    s: &mut Session, params: &crate::devices::commands::PlaceParams, starter: &'static Starter, at: Pt, degrees: Degrees, mirror: bool,
+    s: &mut Session, params: &crate::devices::commands::PlaceParams, symbol: ecad_electrical::continuations::ArrowSymbol, at: Pt, degrees: Degrees,
+    mirror: bool,
 ) -> Result<ecad_electrical::devices::commands::place::PlacedContinuation, CmdError> {
     use ecad_electrical::devices::commands::place::{Attached, PlacedContinuation};
+    let starter: &'static Starter = match symbol {
+        ecad_electrical::continuations::ArrowSymbol::Starter(s) => s,
+        ecad_electrical::continuations::ArrowSymbol::Project(_) => ecad_electrical::wires::continuation_starter(),
+    };
     let joins = params.device.is_some() || params.tag.is_some();
     let (name, caption) = ecad_electrical::devices::commands::place::tagless(starter, joins, params.name.as_deref(), params.caption.as_deref())?;
     in_project(s, |p, pg, page| {
         let style = plain_style(p);
         let doc = p.ledger.document();
         let aid = ecad_electrical::wires::continuation_aid(name.as_deref().unwrap_or_default(), caption.as_deref())?;
-        let placement = Placement { origin: at, rotation: Radians::from(degrees), mirror, scale: 1.0 };
-        let t = ecad_electrical::wires::placing::plan_tagless(doc, &mut p.ids, page, style, starter, placement, aid)?;
+        let rotation = Radians::from(degrees);
+        // `tip`: `at` is where the arrow's head goes (an arrow pointing into the wire that starts there), not its tail.
+        let origin =
+            if params.tip.unwrap_or(false) { ecad_electrical::wires::placing::origin_for_tip(doc, symbol, at, rotation, mirror)? } else { at };
+        let placement = Placement { origin, rotation, mirror, scale: 1.0 };
+        let t = ecad_electrical::wires::placing::plan_tagless(doc, &mut p.ids, page, style, symbol, placement, aid)?;
         p.apply_edit(pg, "place", starter.name, t.ops.clone())?;
         if let Some(n) = &name {
             p.defaults.last_continuation = Some(n.clone());

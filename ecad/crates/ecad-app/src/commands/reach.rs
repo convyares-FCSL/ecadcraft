@@ -1,0 +1,264 @@
+//! Reach: what an agent runs to do what a window action does. The window offers actions in two
+//! tables, the action table ([`crate::commands::actions::ACTIONS`]) and the ribbon
+//! ([`crate::commands::ribbon`]); each says here which command does the same, so an agent (MCP,
+//! headless or bridged) can do everything a person can.
+//!
+//! # Semantics
+//! - [`Reach::Command`] names the command an agent runs for the same result: the one the action runs, or
+//!   the one whose reply holds what the action shows. A test checks every named command is one an agent
+//!   is offered (`ecad_engine::agent::policy::offered`).
+//! - [`Reach::Window`] is an action only the window needs, on purpose: a view (a tab, a panel, a column,
+//!   a filter, the zoom), a go-to, a selection, the state of an editor or a form, or the operating
+//!   system's file manager. Its reason says why, and where an agent reads the same thing.
+//! - [`Reach::Gap`] is an action an agent should be able to do and cannot yet: listed in [`GAPS`] with what
+//!   is missing, until a command reaches it (the list then fails as stale).
+//! - The window's own reasons are its own: nothing here is translated or shown.
+//! - [`App`] and [`ShellRun`] are matched whole, so a new window action does not build until its reach is
+//!   written here; a new action-table row whose command agents are not offered, or naming none, fails a test
+//!   until it names one, or [`WINDOW_ONLY`] or [`GAPS`] lists it.
+//!
+//! # Inside cards, panels, Settings pages and dialogs
+//! A button or an edit inside a card or a panel changes the project only by running a registered command (its
+//! JSON form, a typed request or a command line). A test reads `ecad-app`'s sources and checks:
+//! - every command the window names there is offered to agents, or [`WINDOW_COMMANDS`] says why not;
+//! - every parameter the window gives such a command is one an agent may give too, or [`WINDOW_PARAMS`] says
+//!   why not (a path on disk: an agent passes the data instead);
+//! - every source file that changes the open project's state outside a command (`ProjectHandle::configure`)
+//!   is in [`CONFIGURE`], with what it changes there: the view, the window's own questions or kept copies,
+//!   never the design.
+//!
+//! A row that is no longer true fails as stale.
+//!
+//! This module is data and pure functions: no UI toolkit, no project reads.
+
+use crate::commands::actions::{Action, App, Params};
+use crate::commands::ribbon::{CableRun, CalcRun, LibraryRun, PanelsRun, PartsRun, PlcRun, PublishRun, RevisionRun, Run, ShellRun, StructureRun};
+use crate::shell::Tab;
+
+/// How an agent does what a window action does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    /// The command an agent runs for the same result.
+    Command(&'static str),
+    /// Only the window does it, on purpose: why.
+    Window(&'static str),
+    /// An agent cannot do it yet: what is missing ([`GAPS`]).
+    Gap(&'static str),
+}
+
+/// Action-table rows only the window does on purpose, by action id, with why.
+pub const WINDOW_ONLY: &[(&str, &str)] = &[
+    ("edit.copy", "the operating system's clipboard; an agent copies objects with copy"),
+    ("edit.paste", "the operating system's clipboard; an agent copies objects with copy"),
+];
+
+/// Action-table rows an agent cannot do yet, by action id, with what is missing.
+pub const GAPS: &[(&str, &str)] = &[];
+
+/// Commands the window runs from a card, a panel, a Settings page or a dialog that agents are not offered,
+/// by id, with why.
+pub const WINDOW_COMMANDS: &[(&str, &str)] = &[
+    ("agentaccess", "the person turns agent access on or off; an agent never changes its own access"),
+    ("agentsession", "the person starts or ends an agent's session; an agent reads its own with its status"),
+    ("dsettings", "the pointer's snap and grid steps, a drafting aid; an agent gives exact points"),
+    ("snap", "snaps the pointer, a drafting aid; an agent gives exact points"),
+    ("qsave", "saving the file; an agent saves with the save tool"),
+    ("zoom", "the zoom; an agent renders a page with ui.render"),
+];
+
+/// Why a path parameter is the window's alone: agents never name files.
+const FILE: &str = "a path on disk, which agents never name; an agent passes the same drawing as data, or gets it back as data";
+
+/// Parameters the window gives a command that agents are refused, as (command, parameter, why).
+pub const WINDOW_PARAMS: &[(&str, &str, &str)] =
+    &[("modifyunderlay", "dxf_path", FILE), ("modifyunderlay", "map_path", FILE), ("panelexport", "path", FILE), ("underlay", "path", FILE)];
+
+/// Why a file's `configure` calls change no design: what they set.
+const KEPT: &str = "builds and reads the kept copies a list or a dialog shows; changes nothing stored";
+
+/// Source files under `ecad-app/src` that call `ProjectHandle::configure`, with what they change there. A
+/// design change never goes through it: that is a command.
+pub const CONFIGURE: &[(&str, &str)] = &[
+    ("agent/mod.rs", "the agent bridge's questions and its status as the window shows them"),
+    ("canvas/mod.rs", "the page's sheet colours and whether connection points show: the view"),
+    ("commands/run.rs", "reads the accessory fixes and the sheet under a point; the go-to ring: the view"),
+    ("publish/mod.rs", KEPT),
+    ("reports/windows.rs", "builds and reads the kept report copies; takes the open-reports question"),
+    ("settings/designations.rs", KEPT),
+    ("settings/sheets_window.rs", "clears the window's undo-issue question"),
+    ("shell/app.rs", KEPT),
+    ("shell/dialogs.rs", "drops a cancelled merge's kept plan and clears the window's merge question"),
+    ("shell/files.rs", "the view settings of a new project and whether the window stays open: the view"),
+];
+
+/// Why a view needs no command: what it shows comes from read commands an agent runs itself.
+const VIEW: &str = "a view of the window: an agent reads the same rows from the list's own command";
+/// Why a go-to needs no command: an agent names the page or object in the command it runs.
+const GO_TO: &str = "a go-to in the window: the reply of the list's command names the page";
+/// Why a greyed item needs no command: the window cannot do it either.
+const NOT_BUILT: &str = "not built: greyed in the window too";
+/// Why an editor's state needs no command: only what it saves is a change, and that is a command.
+const EDITOR: &str = "the editor's own state: what it saves runs its command";
+
+/// The reach of action `a`.
+pub fn of_action(a: &Action) -> Reach {
+    if let Some((_, why)) = WINDOW_ONLY.iter().find(|(id, _)| *id == a.id) {
+        return Reach::Window(why);
+    }
+    if let Some((_, what)) = GAPS.iter().find(|(id, _)| *id == a.id) {
+        return Reach::Gap(what);
+    }
+    match a.params {
+        // A template opens the command field with the command it names.
+        Params::App(App::Template) => Reach::Command(a.command),
+        Params::App(app) => of_app(app),
+        _ => Reach::Command(a.command),
+    }
+}
+
+/// The reach of what the window does for an [`App`] action.
+pub const fn of_app(app: App) -> Reach {
+    use Reach::{Command, Window};
+    match app {
+        App::Select => Window("ends the person's running command; an agent runs JSON forms, which prompt for nothing"),
+        App::Properties => Command("deviceprops"),
+        App::GotoOther => Command("contacts"),
+        App::DeviceRow => Command("devices"),
+        App::TerminalStripRow => Command("stripplan"),
+        App::CableRow => Command("cablelist"),
+        App::ShowNet => Command("net"),
+        App::MakeBusbar => Command("busbar"),
+        App::CableReference => Command("cablegoto"),
+        App::PreviewReference => Command("refgoto"),
+        App::EditText => Command("textedit"),
+        App::PageProperties => Command("pageprops"),
+        App::PageRow => Window("selects the page's row in the Pages card; `project` lists the pages"),
+        App::OpenPage => Command("openpage"),
+        App::NewPage => Command("newpage"),
+        App::RenamePage => Command("renamepage"),
+        App::PreviewPage => Window("a preview in the window; an agent renders a page with ui.render"),
+        App::NewFolder => Command("newfolder"),
+        App::FindSymbol => Command("symbols"),
+        App::Renumber => Command("renumber"),
+        App::RenumberWires | App::NumberWires(_) => Command("renumberwires"),
+        App::Finalise => Command("finalise"),
+        // The action names the command its template types: [`of_action`] reads it.
+        App::Template => Window("types the action's own command in the command field"),
+        App::NewSymbol => Command("symbolnew"),
+        App::EditSymbol => Command("symboledit"),
+        App::MakeSymbol => Command("makesymbol"),
+        App::UpdateSymbol => Command("symbolupdate"),
+        App::UpdateStarters => Command("starterupdate"),
+        App::PlcRacks => Command("plcracks"),
+        App::Continuation => Command("place"),
+        App::AgentPanel => Window("the person's view of agent sessions; an agent reads its own with agentsession"),
+        App::Coming => Window(NOT_BUILT),
+    }
+}
+
+/// The reach of a ribbon button's run: an action's, a tool group's tools', or the window's own.
+pub fn of_run(run: Run) -> Vec<Reach> {
+    match run {
+        Run::Action(id) => crate::commands::actions::find(id).map_or_else(|| vec![Reach::Command("")], |a| vec![of_action(a)]),
+        Run::Group(g) => g.tools().into_iter().map(of_action).collect(),
+        Run::Shell(s) => vec![of_shell(s)],
+        // Greyed in place, as a flyout item not built yet is.
+        Run::Off(_) => vec![of_app(App::Coming)],
+    }
+}
+
+/// The reach of what the window does for a [`ShellRun`] button.
+pub const fn of_shell(s: ShellRun) -> Reach {
+    use Reach::{Command, Window};
+    match s {
+        ShellRun::Panel(_) => Window(VIEW),
+        ShellRun::Mode(m) => match m.as_bytes() {
+            b"grid" | b"points" => Window("shows the grid or the connection points: a view"),
+            b"snap" | b"ortho" => Window("a drafting aid for the pointer; an agent gives exact points"),
+            // Any other mode names no command, and the test says so.
+            _ => Command(""),
+        },
+        ShellRun::Properties => Command("deviceprops"),
+        ShellRun::Checks => Command("checks"),
+        ShellRun::Fit => Window("the zoom; an agent renders a page with ui.render"),
+        ShellRun::Split => Window(VIEW),
+        ShellRun::NewPage => Command("newpage"),
+        ShellRun::NewFolder => Command("newfolder"),
+        ShellRun::RenamePage => Command("renamepage"),
+        ShellRun::DeletePage => Command("deletepage"),
+        ShellRun::MovePage(_) => Command("movepage"),
+        ShellRun::RenumberPages => Command("renumberpages"),
+        ShellRun::SheetSettings => Command("projectprops"),
+        ShellRun::TitleBlocks => Command("titleblocks"),
+        ShellRun::Calculations(tab) => match tab {
+            Tab::Heat => Command("heat"),
+            Tab::Power => Command("power"),
+            _ => Command(""),
+        },
+        ShellRun::Renumber => Command("renumber"),
+        ShellRun::TableExport => Window("copies the shown rows to the clipboard; the list's own command answers them"),
+        ShellRun::TableAddPage => Command("newpage"),
+        ShellRun::TableColumns | ShellRun::TableGroup => Window(VIEW),
+        ShellRun::Plc(p) => match p {
+            PlcRun::AddNode => Command("plcadd"),
+            PlcRun::AddSlot => Command("plcslot"),
+            PlcRun::MakePage => Command("plcpage"),
+            PlcRun::GoPage => Window(GO_TO),
+            PlcRun::ImportIo => Command("plcimport"),
+            PlcRun::ExportTags => Command("plcexport"),
+            PlcRun::MakeTags => Command("plcmaketags"),
+        },
+        ShellRun::Calc(c) => match c {
+            CalcRun::Peak | CalcRun::Diversity => Command("power"),
+            CalcRun::AboveWarn => Window("a filter of the shown rows; power answers every row with its level"),
+            CalcRun::GoPage | CalcRun::GoPanel => Window(GO_TO),
+        },
+        ShellRun::Publish(p) => match p {
+            PublishRun::TickAll => Window("ticks the pages to print; printbook and exportdxf take the pages"),
+            PublishRun::Release => Command("release"),
+            PublishRun::ExportPdf => Command("printbook"),
+            PublishRun::ExportDxf => Command("exportdxf"),
+        },
+        ShellRun::WirePage => Window(GO_TO),
+        ShellRun::Cable(c) => match c {
+            CableRun::New => Command("cablenew"),
+            CableRun::Assign => Command("cableslash"),
+            CableRun::Swap | CableRun::AddCore => Command("cableedit"),
+            CableRun::GoPage => Window(GO_TO),
+            CableRun::Remove => Command("cableremove"),
+            CableRun::Spare => Command("setprop"),
+        },
+        ShellRun::Potential(_) => Command("wiresettings"),
+        ShellRun::Panels(p) => match p {
+            PanelsRun::Manager | PanelsRun::Drawing | PanelsRun::Layout => Window(VIEW),
+            PanelsRun::OnItsPage => Window(GO_TO),
+            PanelsRun::Enclosure => Command("enclosure"),
+            PanelsRun::Page => Command("newpage"),
+            PanelsRun::Export => Command("panelexport"),
+            PanelsRun::Place => Command("underlay"),
+            PanelsRun::Update => Command("reloadunderlay"),
+        },
+        ShellRun::Library(l) => match l {
+            LibraryRun::Edit => Command("symboledit"),
+            LibraryRun::Place => Command("place"),
+            LibraryRun::Tool(_) | LibraryRun::Sample | LibraryRun::Snap | LibraryRun::Frame => Window(EDITOR),
+            LibraryRun::NewBlock => Command("titleblock"),
+            LibraryRun::ImportDxf => Command("titleblockimport"),
+        },
+        ShellRun::Revision(r) => match r {
+            RevisionRun::Issue => Command("issuerevision"),
+            RevisionRun::Reopen => Command("openrevision"),
+            RevisionRun::OpenFolder => Window("opens the release folder in the operating system's file manager"),
+            RevisionRun::Tab => Window(VIEW),
+        },
+        ShellRun::Parts(p) => match p {
+            PartsRun::Group | PartsRun::Export => Command("bom"),
+            PartsRun::Item => Command("bomitem"),
+        },
+        ShellRun::Structure(r) => match r {
+            StructureRun::AddLocation | StructureRun::AddFunction => Command("designationadd"),
+            StructureRun::Remove | StructureRun::RemoveUnused => Command("designationremove"),
+            StructureRun::Merge => Command("designationmerge"),
+        },
+    }
+}

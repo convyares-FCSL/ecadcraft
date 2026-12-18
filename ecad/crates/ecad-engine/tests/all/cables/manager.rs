@@ -83,7 +83,7 @@ fn cablenew_makes_a_cable_that_is_not_drawn_in_one_transaction() {
     assert_eq!(rows[0]["severity"], json!("info"));
     assert_eq!(rows[0]["which"], json!("-W01"), "{rows:?}");
     assert!(checks_of(&mut h, "core-open").is_empty(), "no core-open for a cable not drawn");
-    assert!(checks_of(&mut h, "no-core-count").is_empty());
+    assert!(checks_of(&mut h, "required-blank").iter().all(|c| !c.to_string().contains("no Cores")));
     // Warning in the release check.
     let c =
         ecad_electrical::checks::cables::cable_checks(&doc, k).into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::CableNotDrawn).unwrap();
@@ -167,12 +167,12 @@ fn a_cable_type_fills_type_only_when_empty_or_its_own() {
     let b = h.run("setstyle", json!({"catalogue": "cable", "new": true, "name": "Synth B", "fields": {"cores": "7G", "size": "2.5"}})).unwrap();
     let k = new_cable(&mut h, json!({}));
     h.run("cableedit", json!({"cable": k.hex(), "set": {"cable_type": a["id"]}})).unwrap();
-    assert_eq!(h.doc().cables()[&k].properties.get("type").map(String::as_str), Some("4G1.5"));
+    assert_eq!(h.doc().cables()[&k].get("type"), Some("4G1.5"));
     h.run("cableedit", json!({"cable": k.hex(), "set": {"cable_type": b["id"]}})).unwrap();
-    assert_eq!(h.doc().cables()[&k].properties.get("type").map(String::as_str), Some("7G2.5"), "came from the old type");
+    assert_eq!(h.doc().cables()[&k].get("type"), Some("7G2.5"), "came from the old type");
     h.run("cableedit", json!({"cable": k.hex(), "set": {"type": "Hand typed"}})).unwrap();
     h.run("cableedit", json!({"cable": k.hex(), "set": {"cable_type": a["id"]}})).unwrap();
-    assert_eq!(h.doc().cables()[&k].properties.get("type").map(String::as_str), Some("Hand typed"), "a hand-typed type stays");
+    assert_eq!(h.doc().cables()[&k].get("type"), Some("Hand typed"), "a hand-typed type stays");
     // The cable type's cores are the offer.
     let doc = h.doc();
     assert_eq!(cables::cores_shown(&doc, k).map(|c| c.0).as_deref(), Some("4G"));
@@ -355,14 +355,13 @@ fn swapping_ends_writes_from_and_to_and_undo_puts_them_back() {
     let head = h.head();
     let v = h.run("cableedit", json!({"cable": k.hex(), "set": {}, "swap_ends": true})).unwrap();
     assert_eq!(h.head(), head + 1, "one transaction");
-    assert!(v["changed"].as_array().is_some_and(|c| c.iter().any(|x| x == "cabinet_end")), "{v}");
-    assert!(v["message"].as_str().is_some_and(|m| m.contains("its wires' end b")), "the end in its word: {v}");
-    assert_eq!(h.doc().cables()[&k].cabinet_end, ecad_model::CableEnd::B, "written to the project");
+    assert!(v["changed"].as_array().is_some_and(|c| c.iter().any(|x| x == "from_end")), "{v}");
+    assert!(h.doc().cables()[&k].from_end.is_some(), "the device at the new From end is written to the project");
     assert_eq!(core_ends(&mut h), (to.clone(), from.clone()), "the core's From and To are swapped");
     assert_eq!(glands(&mut h), [Some("M25".to_string()), Some("M20".to_string())], "the glands go with their ends");
     assert!(checks_of(&mut h, "cable-end-off-plan").is_empty(), "each end's plan goes with it");
     h.cmdline("u");
-    assert_eq!(h.doc().cables()[&k].cabinet_end, ecad_model::CableEnd::A);
+    assert!(h.doc().cables()[&k].from_end.is_none());
     assert_eq!(core_ends(&mut h), (from, to), "one undo puts them back");
     assert_eq!(glands(&mut h), [Some("M20".to_string()), Some("M25".to_string())]);
 }
@@ -371,9 +370,10 @@ fn swapping_ends_writes_from_and_to_and_undo_puts_them_back() {
 fn hostile_cable_values_are_ignored_and_reported() {
     let mut h = H::new(5911);
     let k = new_cable(&mut h, json!({}));
-    for (key, v) in [("length", "abc".to_string()), ("gland.to", "x".repeat(300)), ("end.from.location", "nokey".to_string())] {
-        h.run("setprop", json!({"cable": k.hex(), "key": key, "value": v})).unwrap();
-    }
+    // The length, a gland and a planned end are typed: a value they cannot hold is refused at once, never stored.
+    assert!(h.run("setprop", json!({"cable": k.hex(), "key": "length", "value": "abc"})).is_err());
+    assert!(h.run("setprop", json!({"cable": k.hex(), "key": "gland.to", "value": "x".repeat(300)})).is_err());
+    assert!(h.run("setprop", json!({"cable": k.hex(), "key": "end.from.location", "value": "nokey"})).is_err());
     // The shield is a typed field; no property can hold a word it does not read.
     assert!(h.run("setprop", json!({"cable": k.hex(), "key": "shield", "value": "lead"})).is_err());
     let doc = h.doc();
@@ -382,8 +382,7 @@ fn hostile_cable_values_are_ignored_and_reported() {
     assert!(cables::shield(&doc, k).is_none());
     assert!(cables::plan_words(&doc, k, Side::From).is_none());
     let rows = checks_of(&mut h, "cable-bad-value");
-    assert_eq!(rows.len(), 3, "{rows:?}");
-    assert!(rows.iter().any(|r| r["text"].as_str().unwrap_or_default().contains("length \"abc\" is not a number of metres")), "{rows:?}");
+    assert!(rows.is_empty(), "nothing can be stored out of bounds: {rows:?}");
 }
 
 #[test]
@@ -464,9 +463,9 @@ fn wires_at(h: &mut H, x0: f64, n: usize) {
 }
 
 /// The picker lists cables not drawn first, those planned on this page's location before the
-/// rest, then drawn cables not slashed on this page; a cable slashed here is left out.
+/// rest, then the drawn cables, a cable slashed here too (it may be slashed again).
 #[test]
-fn the_picker_lists_cables_not_drawn_first_and_leaves_out_those_slashed_here() {
+fn the_picker_lists_cables_not_drawn_first_then_drawn_ones_slashed_here_too() {
     let mut h = H::new(5915);
     wires(&mut h, 1);
     let drawn: CableId = id(&slash(&mut h, None).unwrap(), "cable");
@@ -477,8 +476,8 @@ fn the_picker_lists_cables_not_drawn_first_and_leaves_out_those_slashed_here() {
     let doc = h.doc();
     let items = ecad_electrical::cables::commands::cables::picker(&doc, page);
     let order: Vec<CableId> = items.iter().map(|i| i.cable).collect();
-    assert!(!order.contains(&drawn), "slashed on this page: absent");
-    assert_eq!(order.len(), 2);
+    assert_eq!(order.len(), 3);
+    assert_eq!(order.last(), Some(&drawn), "slashed on this page: listed last, with the drawn cables");
     assert!(order.contains(&a) && order.contains(&b));
     if items.iter().any(|i| i.matches) {
         assert_eq!(order.first(), Some(&b), "a planned match first");
@@ -629,8 +628,8 @@ fn type_cores_length_maker_and_part_come_from_the_type_and_are_overridden_per_ca
     );
     let k = new_cable_json(&mut h, json!({"cable_type": ty, "length": 12.5}));
     let doc = h.doc();
-    let props = &doc.cables()[&k].properties;
-    assert!(props.get("type").is_some(), "the type's notation fills `type`: {props:?}");
+    let cab = &doc.cables()[&k];
+    assert!(cab.get("type").is_some(), "the type's notation fills `type`: {:?}", cab.type_text);
     assert_eq!(cables::cores_shown(&doc, k).map(|c| (c.0, c.1)), Some(("4G".to_string(), Source::Type)));
     assert_eq!(cables::part_value(&doc, k, CableField::Maker), Some(("Synthmaker".into(), Source::Type)));
     assert_eq!(cables::part_value(&doc, k, CableField::PartNumber), Some(("SYN-0004".into(), Source::Type)));
@@ -650,7 +649,7 @@ fn type_cores_length_maker_and_part_come_from_the_type_and_are_overridden_per_ca
     assert_eq!(cables::part_value(&doc, k, CableField::Maker), Some(("Othermaker".into(), Source::Here)));
     assert_eq!(cables::part_value(&doc, k, CableField::PartNumber), Some(("OTH-7".into(), Source::Here)));
     assert_eq!(cables::shield(&doc, k).map(|s| s.1), Some(Source::Here));
-    assert_eq!(doc.cables()[&k].properties.get("type").map(String::as_str), Some("Hand 7G1.5"));
+    assert_eq!(doc.cables()[&k].get("type"), Some("Hand 7G1.5"));
     // null clears back to the type's value.
     h.run("cableedit", json!({"cable": k.hex(), "set": {"cores": null, "maker": null}})).unwrap();
     let doc = h.doc();
@@ -784,6 +783,26 @@ fn reducing_cores_below_those_assigned_is_refused_naming_them() {
     h.run("cableedit", json!({"cable": k.hex(), "set": {"cores": "BN,BK,GY,GNYE,WH"}})).unwrap();
 }
 
+/// Two wires on cores labelled BK1 and BK2, offered "2X1.5" (cores 1 and 2): as many cores as in use, but the
+/// offer does not name those labels. The refusal says so and how to go on; labelled as the offer names them, the
+/// same offer is taken.
+#[test]
+fn an_offer_with_enough_cores_but_other_labels_is_refused_naming_the_labels() {
+    let mut h = H::new(59_303);
+    wires(&mut h, 2);
+    let k = new_cable_json(&mut h, json!({}));
+    slash_across(&mut h, (-5.0, 25.0), (15.0, 25.0), Some(k)).unwrap();
+    h.run("cablecore", json!({"cable": k.hex(), "cores": ["BK1", "BK2"]})).unwrap();
+    for set in [json!({"cores": "2X1.5"}), json!({"cores": "2G1.5"}), json!({"type": "2X1.5"})] {
+        let e = refused(&mut h, "cableedit", json!({"cable": k.hex(), "set": set}));
+        assert!(e.contains("has wires on cores BK1 and BK2"), "{set}: {e}");
+        assert!(e.contains("does not name BK1 and BK2"), "the labels, not the count: {e}");
+        assert!(e.contains("Core labels"), "the way on: {e}");
+    }
+    h.run("cablecore", json!({"cable": k.hex(), "cores": ["1", "2"]})).unwrap();
+    h.run("cableedit", json!({"cable": k.hex(), "set": {"cores": "2X1.5"}})).unwrap();
+}
+
 #[test]
 fn a_cable_not_drawn_may_take_any_offer() {
     let mut h = H::new(59_302);
@@ -914,19 +933,20 @@ fn cableadd_onto_a_cable_not_drawn_takes_its_free_cores_in_order() {
 }
 
 #[test]
-fn a_cable_not_drawn_skips_core_open_and_a_drawn_cable_slashed_twice_here_is_refused() {
+fn a_cable_not_drawn_skips_core_open_and_a_drawn_cable_slashed_twice_here_shows_its_cores_again() {
     let mut h = H::new(59_604);
     wires(&mut h, 2);
     let k = new_cable_json(&mut h, json!({"cores": "5G"}));
     assert!(checks_of(&mut h, "core-open").is_empty());
-    assert!(checks_of(&mut h, "no-core-count").is_empty());
+    assert!(checks_of(&mut h, "required-blank").iter().all(|c| !c.to_string().contains("no Cores")));
     slash_across(&mut h, (-5.0, 25.0), (15.0, 25.0), Some(k)).unwrap();
     let open = checks_of(&mut h, "core-open");
     let spare: Vec<&str> = open.iter().filter(|c| text(c).contains("not assigned")).filter_map(|c| c["which"].as_str()).collect();
     assert_eq!(spare, ["-W01 3", "-W01 4", "-W01 GNYE"], "the 3 cores not wired read not assigned: {open:?}");
-    // Now drawn: a second slash on this page is continue mode, refused here.
-    let e = refused(&mut h, "cableslash", json!({"from": [-5, 40], "to": [15, 40], "cable": k.hex()}));
-    bounded(&e, "slash again");
+    // Now drawn: a second slash on this page over the same wires shows them again and adds no core.
+    let n = h.doc().cables()[&k].cores.len();
+    h.run("cableslash", json!({"from": [-5, 40], "to": [15, 40], "cable": k.hex()})).unwrap();
+    assert_eq!(h.doc().cables()[&k].cores.len(), n);
 }
 
 // ---------------------------------------------------------------- typed params, hostile input
@@ -1108,28 +1128,25 @@ fn a_file_with_hostile_cable_values_reads_as_absent_without_a_panic() {
     let mut h = H::new(59_704);
     let k = new_cable_json(&mut h, json!({}));
     let big = "x".repeat(100_000);
-    for (key, v) in [
-        ("length", "1e400".to_string()),
-        ("length", "-0".to_string()),
-        ("cores", "4X1.5".to_string()),
-        ("type", big.clone()),
-        ("maker", big.clone()),
-        ("part_number", "a\u{0000}b".to_string()),
-        ("gland.from", "\u{202e}M20".to_string()),
-        ("end.to.function", big.clone()),
-        ("cable_type", "#ffffffffffffffffffffffffffffffff".to_string()),
-    ] {
+    for (key, v) in [("cores", "4X1.5".to_string()), ("cable_type", "#ffffffffffffffffffffffffffffffff".to_string())] {
         h.run("setprop", json!({"cable": k.hex(), "key": key, "value": v})).unwrap();
     }
+    // Its type as written is a typed field: text too long for it is refused, never stored.
+    assert!(h.run("setprop", json!({"cable": k.hex(), "key": "type", "value": big.clone()})).is_err());
     // The shield is a typed field, never a property; a word it is not is refused.
     assert!(h.run("setprop", json!({"cable": k.hex(), "key": "shield", "value": "tartan"})).is_err());
+    // A part's maker and number, a gland and a planned end are typed: hostile values are refused, never stored.
+    assert!(h.run("setprop", json!({"cable": k.hex(), "key": "maker", "value": big.clone()})).is_err());
+    assert!(h.run("setprop", json!({"cable": k.hex(), "key": "part_number", "value": "a\u{0000}b"})).is_err());
+    assert!(h.run("setprop", json!({"cable": k.hex(), "key": "gland.from", "value": "\u{202e}M20"})).is_err());
+    assert!(h.run("setprop", json!({"cable": k.hex(), "key": "end.to.function", "value": big.clone()})).is_err());
     assert!(!h.doc().cables()[&k].properties.contains_key("shield"));
     let doc = h.doc();
     assert!(cables::read(&doc, k, CableField::Length).is_none());
     assert!(cables::part_value(&doc, k, CableField::Maker).is_none());
     assert!(cables::plan_words(&doc, k, Side::To).is_none());
+    // Every hostile value above was refused, so any row left is bounded.
     let rows = checks_of(&mut h, "cable-bad-value");
-    assert!(!rows.is_empty());
     for r in &rows {
         bounded(&text(r), "cable-bad-value row");
     }
@@ -1350,10 +1367,10 @@ fn page_at(h: &mut H, page: ecad_model::PageId, code: &str) {
 }
 
 #[test]
-fn the_picker_lists_not_drawn_first_matches_marked_then_drawn_not_slashed_here() {
+fn the_picker_lists_not_drawn_first_matches_marked_then_drawn() {
     let mut h = H::new(59_902);
     let p1 = h.first_page();
-    // A drawn cable slashed on page 1 (absent from page 1's picker), and one on page 2.
+    // A drawn cable slashed on page 1, and one on page 2: both listed after the cables not drawn.
     wires(&mut h, 2);
     let here: CableId = id(&slash_across(&mut h, (-5.0, 25.0), (15.0, 25.0), None).unwrap(), "cable");
     let p2: ecad_model::PageId = id(&h.run("newpage", json!({"title": "Other"})).unwrap(), "page");
@@ -1368,18 +1385,19 @@ fn the_picker_lists_not_drawn_first_matches_marked_then_drawn_not_slashed_here()
     page_at(&mut h, p1, "+CAB1");
     let items = ecad_electrical::cables::commands::cables::picker(&h.doc(), p1);
     let order: Vec<CableId> = items.iter().map(|i| i.cable).collect();
-    assert!(!order.contains(&here), "a cable slashed on this page is absent: {items:?}");
-    assert_eq!(order, vec![b, c, a, elsewhere], "matches, then other not drawn, then drawn: {items:?}");
+    assert_eq!(order[..3], [b, c, a], "matches, then other not drawn: {items:?}");
+    let drawn: std::collections::BTreeSet<CableId> = order[3..].iter().copied().collect();
+    assert_eq!(drawn, std::collections::BTreeSet::from([here, elsewhere]), "then the drawn cables, the one slashed here too: {items:?}");
     assert!(items[0].matches && items[1].matches && !items[2].matches && !items[3].matches, "{items:?}");
-    assert!(!items[0].drawn && !items[2].drawn && items[3].drawn);
+    assert!(!items[0].drawn && !items[2].drawn && items[3].drawn && items[4].drawn);
     assert!(items[1].line.contains("Synth 4G1") && items[1].line.contains("+CAB1"), "{:?}", items[1].line);
-    // A cable once assigned here leaves the picker of this page.
+    // A cable once assigned here moves to the drawn cables.
     for x in [200.0, 210.0] {
         h.wire_pp(&[(x, 0.0), (x, 50.0)]).unwrap();
     }
     slash_across(&mut h, (195.0, 25.0), (215.0, 25.0), Some(a)).unwrap();
     let items = ecad_electrical::cables::commands::cables::picker(&h.doc(), p1);
-    assert!(!items.iter().any(|i| i.cable == a), "slashed here now: absent");
+    assert!(items.iter().any(|i| i.cable == a && i.drawn), "slashed here now: listed as drawn");
 }
 
 fn typed(h: &mut H, tokens: &[&str]) {
@@ -1563,4 +1581,73 @@ fn no_gland_is_info_for_a_drawn_cable_only() {
     assert!(rows.iter().all(|r| r["severity"] == json!("info")), "{rows:?}");
     h.run("cableedit", json!({"cable": k.hex(), "set": {"from": {"gland": "M20"}, "to": {"gland": "M20"}}})).unwrap();
     assert!(checks_of(&mut h, "no-gland").is_empty());
+}
+
+// ---------------------------------------------------------------- which end is which
+
+/// Two devices in one place, two cores drawn in opposite directions between them: each end of the cable is one
+/// device, and each core's From is the end the cable's From is, whichever way its wire was drawn.
+#[test]
+fn a_cable_has_two_ends_though_its_cores_are_drawn_in_opposite_directions() {
+    let mut h = H::new(59_601);
+    let a = id::<DeviceId>(&h.run("place", json!({"symbol": "lamp", "at": [0, 100], "tag": "K51"})).unwrap(), "device");
+    let b = id::<DeviceId>(&h.run("place", json!({"symbol": "lamp", "at": [0, -100], "tag": "K52"})).unwrap(), "device");
+    for d in [a, b] {
+        h.run("setlocation", json!({"device": d.hex(), "value": "+CAB1"})).unwrap();
+    }
+    let doc = h.doc();
+    let page = h.first_page();
+    let tp = ecad_model::connectivity::derive::connection_point_positions(&doc, page);
+    let points = |c: DeviceId| {
+        let (rid, _) = doc.representations_of(ecad_model::Subject::Device(c)).next().unwrap();
+        let mut v: Vec<_> = tp.iter().filter(|(_, r, _)| *r == rid).map(|(_, _, p)| *p).collect();
+        v.sort_by(|p, q| p.x.total_cmp(&q.x));
+        v
+    };
+    let (pa, pb) = (points(a), points(b));
+    assert!(pa.len() >= 2 && pb.len() >= 2, "the placed symbol has two points");
+    // Core 1 from a to b; core 2 from b to a.
+    h.run("wire", json!({"points": pts(&[(pa[0].x, pa[0].y), (pb[0].x, pb[0].y)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(pb[1].x, pb[1].y), (pa[1].x, pa[1].y)])})).unwrap();
+    let k = new_cable_json(&mut h, json!({}));
+    slash_across(&mut h, (pa[0].x - 5.0, 0.0), (pa[1].x + 5.0, 0.0), Some(k)).unwrap();
+    assert_eq!(h.doc().cables()[&k].cores.iter().filter(|c| c.wire().is_some()).count(), 2, "both cores are on wires");
+    let list = h.run("cablelist", json!({})).unwrap();
+    let row = list["rows"].as_array().unwrap().iter().find(|r| r["cable"] == json!(k.hex())).cloned().unwrap_or_else(|| panic!("no row: {list}"));
+    let (ta, tb) = (ecad_electrical::devices::tags::tag_shown_of(&doc, a).unwrap(), ecad_electrical::devices::tags::tag_shown_of(&doc, b).unwrap());
+    assert_eq!(row["from_devices"], json!([ta.clone()]), "one device at the From end: {row}");
+    assert_eq!(row["to_devices"], json!([tb.clone()]), "the other at the To end: {row}");
+    let v = h.run("cablecores", json!({"cable": k.hex()})).unwrap();
+    for c in v["cores"].as_array().unwrap() {
+        assert!(c["from"].as_str().unwrap().contains(&ta) && c["to"].as_str().unwrap().contains(&tb), "each core runs From to To: {c}");
+    }
+}
+
+/// Cores that land in three places make one end reach two: a cable has two ends, so it is a Checks row.
+#[test]
+fn a_cable_whose_cores_land_in_more_than_two_places_is_a_checks_row() {
+    let mut h = H::new(59_602);
+    let mut at = |tag: &str, x: f64, y: f64, loc: &str| {
+        let d = id::<DeviceId>(&h.run("place", json!({"symbol": "lamp", "at": [x, y], "tag": tag})).unwrap(), "device");
+        h.run("setlocation", json!({"device": d.hex(), "value": loc})).unwrap();
+        d
+    };
+    let (a, b, c) = (at("K61", 0.0, 100.0, "+CAB1"), at("K62", 0.0, -100.0, "+CAB2"), at("K63", 200.0, -100.0, "+CAB3"));
+    let doc = h.doc();
+    let tp = ecad_model::connectivity::derive::connection_point_positions(&doc, h.first_page());
+    let points = |d: DeviceId| {
+        let (rid, _) = doc.representations_of(ecad_model::Subject::Device(d)).next().unwrap();
+        let mut v: Vec<_> = tp.iter().filter(|(_, r, _)| *r == rid).map(|(_, _, p)| *p).collect();
+        v.sort_by(|p, q| p.x.total_cmp(&q.x));
+        v
+    };
+    let (pa, pb, pc) = (points(a), points(b), points(c));
+    h.run("wire", json!({"points": pts(&[(pa[0].x, pa[0].y), (pb[0].x, pb[0].y)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(pa[1].x, pa[1].y), (pa[1].x, 0.0), (pc[0].x, 0.0), (pc[0].x, pc[0].y)])})).unwrap();
+    assert!(checks_of(&mut h, "cable-end-places").is_empty(), "no cable yet");
+    let k = new_cable_json(&mut h, json!({}));
+    slash_across(&mut h, (pa[0].x - 5.0, 50.0), (pa[1].x + 5.0, 50.0), Some(k)).unwrap();
+    let rows = checks_of(&mut h, "cable-end-places");
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(text(&rows[0]).contains("+CAB2") && text(&rows[0]).contains("+CAB3"), "the places are named: {rows:?}");
 }

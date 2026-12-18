@@ -111,6 +111,7 @@ fn merge_settings(
         let mut x = x.clone();
         x.power = crate::objects::power::PowerSettings::default();
         x.wiring.potentials = Vec::new();
+        x.fields = crate::objects::fields::FieldRules::new();
         x
     };
     let mut out = field(ctx, obj, "settings", "Project settings · changed on both".into(), &rest(a), &rest(t), &rest(s), &|_| "its settings".into());
@@ -128,19 +129,50 @@ fn merge_settings(
         });
         out.power.groups.extend(v);
     }
-    for name in names(sides.iter().flat_map(|x| x.wiring.potentials.iter().map(|p| p.name.as_str()))) {
-        let get = |x: &crate::ProjectSettings| x.wiring.potentials.iter().find(|p| p.name.as_str() == name).cloned();
-        let id = |f: &str| format!("potential.{name}.{f}");
+    // The potentials by id (a renamed row is the same row; two branches adding the same new potential made the same
+    // id), the target's first, then the source's, then the ancestor's.
+    let mut seen = BTreeSet::new();
+    let ids: Vec<crate::naming::id::PotentialId> =
+        sides.iter().flat_map(|x| x.wiring.potentials.iter().map(|p| p.id)).filter(|id| seen.insert(*id)).collect();
+    for pid in ids {
+        let get = |x: &crate::ProjectSettings| x.wiring.potentials.iter().find(|p| p.id == pid).cloned();
+        let name = [t, s, a].iter().find_map(|x| get(x).map(|p| p.name.as_str().to_string())).unwrap_or_default();
+        let id = |f: &str| format!("potential.{}.{f}", pid.hex());
         let v = match (get(a), get(t), get(s)) {
             (Some(a), Some(t), Some(s)) => {
                 let what = format!("Project settings · potential {name}");
-                Some(Merge3::merge3(&mut Fields::new(ctx, obj, &what, format!("potential.{name}.")), &a, &t, &s))
+                Some(Merge3::merge3(&mut Fields::new(ctx, obj, &what, format!("potential.{}.", pid.hex())), &a, &t, &s))
             }
             (a, t, s) => {
                 field(ctx, obj, &id("row"), format!("Project settings · potential {name}"), &a, &t, &s, &|x| opt_text(x, |_| "its row".into()))
             }
         };
         out.wiring.potentials.extend(v);
+    }
+    out.fields = merge_field_rules(ctx, obj, "Project settings", &a.fields, &t.fields, &s.fields);
+    out
+}
+
+/// Merge one level's field rules: each field's rule on its own.
+fn merge_field_rules(
+    ctx: &mut Ctx<'_, '_>, obj: Obj, level: &str, a: &crate::objects::fields::FieldRules, t: &crate::objects::fields::FieldRules,
+    s: &crate::objects::fields::FieldRules,
+) -> crate::objects::fields::FieldRules {
+    let mut out = crate::objects::fields::FieldRules::new();
+    let ids: BTreeSet<crate::objects::fields::FieldId> = a.keys().chain(t.keys()).chain(s.keys()).copied().collect();
+    for f in ids {
+        let get = |x: &crate::objects::fields::FieldRules| x.get(&f).cloned();
+        let what = format!("{level} · field {}", f.word());
+        let v = field(ctx, obj, &format!("{}.field.{}", level.to_lowercase().replace(' ', "_"), f.word()), what, &get(a), &get(t), &get(s), &|r| {
+            opt_text(r, |r| {
+                let req = r.required.map(|b| if b { "required" } else { "not required" });
+                let name = r.name.as_ref().map(|n| format!("shown as {n}"));
+                [req.map(str::to_string), name].into_iter().flatten().collect::<Vec<_>>().join(", ")
+            })
+        });
+        if let Some(v) = v {
+            out.insert(f, v);
+        }
     }
     out
 }
@@ -235,6 +267,39 @@ pub(super) fn merge_device_type(
                     &s.backplane_current,
                     &|x| words(&|| x.map(|v| v.to_string())),
                 ),
+                first_channel: field(
+                    ctx,
+                    obj,
+                    "plc.channel.first",
+                    format!("{what} · first channel"),
+                    &a.first_channel,
+                    &t.first_channel,
+                    &s.first_channel,
+                    &|x| words(&|| x.map(|v| crate::Word::word(v).to_string())),
+                ),
+                pins: field(ctx, obj, "plc.pins", format!("{what} · pin layout"), &a.pins, &t.pins, &s.pins, &|x| {
+                    words(&|| x.map(|v| crate::Word::word(v).to_string()))
+                }),
+                channel_bytes: field(
+                    ctx,
+                    obj,
+                    "plc.channel_bytes",
+                    format!("{what} · bytes a channel"),
+                    &a.channel_bytes,
+                    &t.channel_bytes,
+                    &s.channel_bytes,
+                    &|x| words(&|| x.map(|n| n.to_string())),
+                ),
+                address_style: field(
+                    ctx,
+                    obj,
+                    "plc.card.address.style",
+                    format!("{what} · address style"),
+                    &a.address_style,
+                    &t.address_style,
+                    &s.address_style,
+                    &|x| words(&|| x.map(|v| crate::Word::word(v).to_string())),
+                ),
             })
         }
         (T::PlcRack(a), T::PlcRack(t), T::PlcRack(s)) => T::PlcRack(crate::objects::plc::PlcRack {
@@ -269,6 +334,17 @@ pub(super) fn merge_device_type(
                 &|x| words(&|| x.map(|v| v.to_string())),
             ),
             power: field(ctx, obj, "plc.power", format!("{what} · power"), &a.power, &t.power, &s.power, &|x| words(&|| x.map(|v| v.to_string()))),
+            slots: field(ctx, obj, "plc.slots", format!("{what} · slots"), &a.slots, &t.slots, &s.slots, &|x| words(&|| x.map(|n| n.to_string()))),
+            first_slot: field(ctx, obj, "plc.slot.first", format!("{what} · first slot"), &a.first_slot, &t.first_slot, &s.first_slot, &|x| {
+                words(&|| x.map(|v| crate::Word::word(v).to_string()))
+            }),
+            start: field(ctx, obj, "plc.address.start", format!("{what} · first input and output byte"), &a.start, &t.start, &s.start, &|x| {
+                format!(
+                    "{} / {}",
+                    x.input.map_or_else(|| "(none)".into(), |n| n.to_string()),
+                    x.output.map_or_else(|| "(none)".into(), |n| n.to_string())
+                )
+            }),
         }),
         _ => field(ctx, obj, "device_type", format!("{what} · type"), a, t, s, &|d| d.group().label().into()),
     }
@@ -546,6 +622,9 @@ pub(super) fn merge_project(
         user_fields: field(ctx, obj, "user_fields", "Project · user fields".into(), &a.user_fields, &t.user_fields, &s.user_fields, &|x| {
             format!("{} user fields", x.len())
         }),
+        // The tag high-water resets are internal and never merged: the target's stay, so its marks are never lowered,
+        // and the merge's own tag ops raise them to every tag brought in (no conflict row for them either).
+        numbering_high: t.numbering_high.clone(),
         revisions: if let Some(take_source) = clash {
             if take_source { s.revisions.clone() } else { t.revisions.clone() }
         } else if (ctx.inp.keep_project_key)(crate::document::project::REVISIONS_KEY) {
@@ -632,7 +711,12 @@ pub(super) fn merge_standard(ctx: &mut Ctx<'_, '_>, m: &mut Document, obj: Obj) 
     }
     let std_styles = merge_style_layer(ctx, StyleLayer::Standard, std_cats(a, &no_cats), std_cats(t, &no_cats), std_cats(s, &no_cats));
     m.styles = merge_style_layer(ctx, StyleLayer::Project, &a.styles, &t.styles, &s.styles);
-    m.standard = head.map(|header| Standard { header, values: merged_values, styles: std_styles });
+    let no_rules = crate::objects::fields::FieldRules::new();
+    fn std_rules<'d>(d: &'d Document, none: &'d crate::objects::fields::FieldRules) -> &'d crate::objects::fields::FieldRules {
+        d.standard.as_ref().map_or(none, |x| &x.fields)
+    }
+    let fields = merge_field_rules(ctx, obj, "Standard", std_rules(a, &no_rules), std_rules(t, &no_rules), std_rules(s, &no_rules));
+    m.standard = head.map(|header| Standard { header, values: merged_values, styles: std_styles, fields });
 }
 
 /// A style record's name in texts: `Text style "Tag large"` (`Wire category "24 V DC"`).

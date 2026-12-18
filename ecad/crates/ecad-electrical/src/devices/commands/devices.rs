@@ -24,12 +24,17 @@ use crate::error::CmdError;
 
 // ---------------------------------------------------------------- tagsettings
 
+/// The `tagsettings` prefix key of busbars, which have no symbol.
+pub const BUSBAR_KEY: &str = "busbar";
+
 /// Tag settings to write: the padding, and per starter symbol key the prefix (`None`: back to the
 /// built-in one).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct TagSettings {
     pub padding: Option<u8>,
     pub prefixes: Vec<(String, Option<String>)>,
+    /// The busbar prefix, when given (`Some(None)`: back to the built-in one).
+    pub busbar: Option<Option<String>>,
 }
 
 /// The tag settings `tagsettings` is given: `padding` digits,
@@ -50,8 +55,8 @@ pub(crate) fn tag_settings(padding: Option<u64>, prefixes: impl IntoIterator<Ite
         ),
     };
     let mut changes = Vec::new();
+    let mut busbar = None;
     for (k, v) in prefixes {
-        let symbol = devices::json::starter(&k)?;
         let prefix = match v {
             None => None,
             Some(t) => Some(
@@ -59,9 +64,15 @@ pub(crate) fn tag_settings(padding: Option<u64>, prefixes: impl IntoIterator<Ite
                     .ok_or_else(|| CmdError::refused(format!("A prefix is 1 to {} letters, for example K or SR.", devices::MAX_PREFIX_LETTERS)))?,
             ),
         };
+        // A busbar has no symbol: its prefix is a project setting of its own.
+        if k == BUSBAR_KEY {
+            busbar = Some(prefix);
+            continue;
+        }
+        let symbol = devices::json::starter(&k)?;
         changes.push((symbol.key.to_string(), prefix));
     }
-    Ok(TagSettings { padding, prefixes: changes })
+    Ok(TagSettings { padding, prefixes: changes, busbar })
 }
 
 /// Apply tag settings read by [`tag_settings`] to `after`: a prefix equal to the built-in one is
@@ -73,6 +84,15 @@ pub(crate) fn apply_tag_settings(after: &mut ProjectSettings, settings: TagSetti
     for (k, v) in settings.prefixes {
         crate::devices::set_starter_prefix(after, &k, v.as_deref());
     }
+    if let Some(p) = settings.busbar {
+        set_busbar_prefix(after, p.as_deref());
+    }
+}
+
+/// Set (with `None` remove) the project's busbar prefix in `s`: the built-in one, or text that is not a prefix, is
+/// stored as none.
+pub(crate) fn set_busbar_prefix(s: &mut ProjectSettings, prefix: Option<&str>) {
+    s.busbar_prefix = prefix.filter(|p| *p != devices::tags::BUSBAR_PREFIX).and_then(ecad_model::naming::prefix::TagPrefix::stored);
 }
 
 // ---------------------------------------------------------------- ecaddelete
@@ -112,6 +132,37 @@ fn remove_representations(doc: &Document, subject: Subject) -> Vec<Op> {
         }
     }
     ops
+}
+
+/// The ops deleting devices `cs` with their symbols (but those in `gone`, which the edit already
+/// unlinks) and connection points; their links go and a rack's cards leave it. Their routes are
+/// the caller's: it frees every doomed point in one pass, so no route is edited twice. Also how many
+/// cards were released.
+pub(crate) fn delete_devices_ops(doc: &Document, cs: &[DeviceId], gone: &std::collections::BTreeSet<RepresentationId>) -> (Vec<Op>, usize) {
+    let (mut ops, mut released) = (Vec::new(), 0);
+    for c in cs {
+        let Some(component) = doc.devices().get(c) else { continue };
+        for (rid, r) in doc.representations_of(Subject::Device(*c)).filter(|(rid, _)| !gone.contains(rid)) {
+            ops.push(Op::UnlinkRepresentation { id: rid, rep: r.clone() });
+            ops.extend(r.items.iter().filter_map(|i| doc.items().get(i).map(|item| Op::RemoveItem { id: *i, item: item.clone() })));
+        }
+        for (t, term) in doc.connection_points_of(*c) {
+            ops.push(Op::RemoveConnectionPoint { id: t, connection_point: term.clone() });
+        }
+        if crate::plc::edit::station_of(doc, *c).is_some() {
+            let (r, n) = crate::plc::rack::release_cards(doc, *c);
+            ops.extend(r);
+            released += n;
+        }
+        // A link between two doomed devices goes once.
+        for op in crate::devices::commands::device_links::unlink_ops(doc, *c) {
+            if !ops.contains(&op) {
+                ops.push(op);
+            }
+        }
+        ops.push(Op::DeleteDevice { id: *c, device: component.clone() });
+    }
+    (ops, released)
 }
 
 fn kept_words(n: usize) -> String {
@@ -177,20 +228,25 @@ pub(crate) fn plan_delete(doc: &Document, doomed: Doomed) -> Result<Deleted, Cmd
             Ok(Deleted { ops: remove_routes(doc, &[r]), released: 0, kept: None, message: None })
         }
         Doomed::Device(c) => {
-            let component = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
-            ops.extend(crate::wires::routes::free_points_ops(doc, doc.connection_points_of(c).map(|(t, _)| t)));
-            ops.extend(remove_representations(doc, Subject::Device(c)));
-            for (t, term) in doc.connection_points_of(c) {
-                ops.push(Op::RemoveConnectionPoint { id: t, connection_point: term.clone() });
+            if !doc.devices().contains_key(&c) {
+                return Err(CmdError::NotFound(ecad_model::Noun::Device));
             }
-            // A rack's cards leave it in the same transaction.
-            let (released_ops, released) =
-                if crate::plc::edit::station_of(doc, c).is_some() { crate::plc::rack::release_cards(doc, c) } else { (Vec::new(), 0) };
-            ops.extend(released_ops);
-            ops.extend(crate::devices::commands::device_links::unlink_ops(doc, c));
-            ops.push(Op::DeleteDevice { id: c, device: component.clone() });
+            // Its sub-parts go with it, in the same transaction.
+            let subs: Vec<DeviceId> = doc.sub_parts_of(c).collect();
+            let all: Vec<DeviceId> = std::iter::once(c).chain(subs.iter().copied()).collect();
+            let points: Vec<ConnectionPointId> = all.iter().flat_map(|d| doc.connection_points_of(*d).map(|(t, _)| t)).collect();
+            ops.extend(crate::wires::routes::free_points_ops(doc, points));
+            let (deleted, released) = delete_devices_ops(doc, &all, &std::collections::BTreeSet::new());
+            ops.extend(deleted);
             let mut message =
                 (released > 0).then(|| format!("Deleted {}; {}", devices::tags::tag_words(doc, c), crate::plc::rack::released_words(released)));
+            if !subs.is_empty() {
+                message = Some(format!(
+                    "{} with its sub-parts {}",
+                    message.unwrap_or_else(|| format!("Deleted {}", devices::tags::tag_words(doc, c))),
+                    subs.iter().map(|s| devices::tags::tag_words(doc, *s)).collect::<Vec<_>>().join(", ")
+                ));
+            }
             if let Some(cleared) = crate::circuits::trace::cleared_words(doc, c) {
                 message = Some(format!("{}; {cleared}", message.unwrap_or_else(|| format!("Deleted {}", devices::tags::tag_words(doc, c)))));
             }
@@ -229,6 +285,7 @@ pub fn plan_convert(ids: &mut IdAllocator, page: PageId, items: Vec<ItemId>) -> 
             id: representation,
             rep: Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Device(component),
                 page,
                 form: Form::Drawn,
@@ -279,6 +336,7 @@ pub(crate) fn prefixes(doc: &ecad_model::Document) -> BTreeMap<String, String> {
         // Junctions and continuations have no tag.
         .filter(|s| s.kind != crate::symbols::Kind::Tagless)
         .map(|s| (s.key.to_string(), format!("-{}", devices::prefix_for(doc, s))))
+        .chain(std::iter::once((BUSBAR_KEY.to_string(), format!("-{}", devices::tags::busbar_prefix(doc)))))
         .collect()
 }
 
@@ -464,10 +522,12 @@ impl Generic for Devicedelete {
 
     fn run(p: DevicedeleteParams, cx: &mut Cx<'_>) -> Result<Outcome<DevicedeleteReply>, CmdError> {
         let tag = devices::tags::tag_words(cx.doc, p.device);
+        let subs: Vec<String> = cx.doc.sub_parts_of(p.device).map(|s| devices::tags::tag_words(cx.doc, s)).collect();
         let done = plan_delete(cx.doc, Doomed::Device(p.device))?;
         // A rack's release is also echoed.
         let echo = done.message.filter(|_| done.kept.is_none());
-        Ok(Outcome::edit("Delete", done.ops, DevicedeleteReply { message: format!("Deleted {tag}.") }).echo(echo))
+        let message = if subs.is_empty() { format!("Deleted {tag}.") } else { format!("Deleted {tag} with its sub-parts {}.", subs.join(", ")) };
+        Ok(Outcome::edit("Delete", done.ops, DevicedeleteReply { message }).echo(echo))
     }
 }
 

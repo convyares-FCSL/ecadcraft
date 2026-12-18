@@ -117,7 +117,7 @@ fn a_capacity_of_0_with_a_load_is_over() {
     let b = budget::budget(&d, &t, Options::default(), &|_| None);
     assert_eq!(power_command::check_word(&b.sources[&key(1)], 0.8, false), "over");
     let rows = power_checks::checks_with(&d, &t);
-    assert!(rows.iter().any(|c| c.kind == Kind::PowerOver && c.which.ends_with("runs 1 A; it gives 0 A")), "{rows:?}");
+    assert!(rows.iter().any(|c| c.kind == Kind::PowerOver && c.which().ends_with("runs 1 A; it gives 0 A")), "{rows:?}");
 }
 
 #[test]
@@ -151,7 +151,7 @@ fn a_value_out_of_range_from_a_file_made_elsewhere_is_not_used_and_is_a_row() {
     let rows = power_checks::checks_with(&d, &t);
     let r: Vec<_> = rows.iter().filter(|c| c.kind == Kind::PowerValueIgnored).collect();
     assert_eq!(r.len(), 1, "{rows:?}");
-    assert!(r[0].which.ends_with("peak current is out of range and is not used"), "{}", r[0].which);
+    assert!(r[0].which().ends_with("peak current is out of range and is not used"), "{}", r[0].which());
 }
 
 #[test]
@@ -163,6 +163,7 @@ fn a_potential_fed_by_a_device_that_is_not_a_source_names_it() {
     let mut d = doc(vec![(1, psu(Some(5.0))), (10, lamp)]);
     d.edit_parts(|parts| {
         parts.settings.wiring.potentials.push(PotentialDef {
+            id: ecad_model::connectivity::wiring::default_potential_id("TEST1"),
             name: "TEST1".parse().unwrap(),
             prefix: None,
             numbered: true,
@@ -176,5 +177,5 @@ fn a_potential_fed_by_a_device_that_is_not_a_source_names_it() {
     let rows = power_checks::checks_with(&d, &t);
     let r: Vec<_> = rows.iter().filter(|c| c.kind == Kind::PowerPotentialUnfed).collect();
     assert_eq!(r.len(), 1, "{rows:?}");
-    assert!(r[0].which.ends_with("Fed by -P01, which is not a source"), "{}", r[0].which);
+    assert!(r[0].which().ends_with("Fed by -P01, which is not a source"), "{}", r[0].which());
 }

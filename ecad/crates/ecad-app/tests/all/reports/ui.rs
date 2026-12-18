@@ -60,9 +60,9 @@ fn main_symbol(h: &mut H, tag: &str) -> ecad_model::RepresentationId {
 
 #[test]
 fn the_demo_locations_reports_generated_pages_and_print_book() {
+    let tmp = tempfile::Builder::new().prefix("ecad-024-ui-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     ecad_engine::export::printbook::install_io();
-    let dir = std::env::temp_dir().join(format!("ecad-024-ui-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = demo_file(&dir);
     let deltas: Deltas = Arc::default();
     let mut h = harness_with(Some(deltas.clone()));
@@ -148,26 +148,27 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     let d = doc(&mut h);
     assert_eq!(ecad_electrical::locations::resolve(&d, x2).source.word(), "device");
 
-    // 4. Reports: the BOM has devices only, -S01 flagged; wires; cables.
+    // 4. Reports: the BOM lists what is bought (the devices with a part, and the strips' terminals with one), no wire;
+    // -S01 has no part, so it is a Checks row and not a BOM row.
     h.state_mut().panel_action(project_panel::Action::Reports);
     h.run_steps(4);
     let r = h.state().dialogs.reports.as_ref().unwrap();
     let bom = r.table().clone();
     assert_eq!(bom.headers[0], "Location");
-    // The demo's devices, no wire; strips -X01 and -X02 count their terminals. The panel layout's enclosure, rail
-    // and trunking are rows with no tag.
+    // The panel layout's enclosure, rail and trunking are rows with no tag.
     let qty: usize = bom.rows.iter().filter(|row| !row[2].text.is_empty()).map(|row| row[1].text.parse::<usize>().unwrap()).sum();
     let d = doc(&mut h);
     let o = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
-    let terminals: usize = o.strips.strips.values().map(|s| s.drawn).sum();
-    assert_eq!(qty, d.devices().len() - o.strips.len() + terminals, "the demo's devices and terminals, no wire");
-    assert!(bom.rows.iter().any(|row| row[2].text == "-S01" && row[4].flag.is_some()));
+    let bought = d.devices().values().filter(|x| x.main.as_deref().is_some_and(ecad_model::objects::parts::PartLine::is_bought)).count();
+    let terminals: usize = o.strips.strips.values().flat_map(|s| s.types.iter()).filter(|t| t.on_bom()).map(|t| t.qty()).sum();
+    assert_eq!(qty, bought + terminals, "the demo's bought devices and terminals, no wire");
+    assert!(!bom.rows.iter().any(|row| row[2].text == "-S01"), "-S01 has no part");
     save(&h, &deltas, "024-reports-bom.png");
     // Export CSV, Excel-safe.
     let csv = dir.join("demo-bom.csv");
     h.state_mut().export_report(&csv.to_string_lossy());
     let text = std::fs::read_to_string(&csv).unwrap();
-    assert!(text.contains("'-S01") && text.contains("'+CP1"), "{text}");
+    assert!(text.contains("'-K01") && text.contains("'+CP1"), "{text}");
     // The wire and cable reports are Wiring's tables.
     h.state_mut().show_list(ecad_app::shell::ListsView::Wires);
     h.run_steps(4);
@@ -238,5 +239,4 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     if let Some(shots) = out() {
         let _ = std::fs::copy(&pdf, shots.join("024-demo.pdf"));
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }

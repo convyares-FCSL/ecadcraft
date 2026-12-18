@@ -1,5 +1,5 @@
 //! `connectpoints`: one wire between two connection points, from their IDs alone. The route is
-//! worked out from where the points are shown (straight, or one bend), drawn as `wire` draws a
+//! worked out from where the points are shown, clear of the page's symbols and wires ([`crate::wires::router`]), drawn as `wire` draws a
 //! line whose ends land on connection points, and refused where joining the two nets would not
 //! be electrically sensible.
 //!
@@ -29,8 +29,11 @@ pub const SHORT_WAY_OUT: &str = "Nothing was changed. Connect points of one pote
 pub const FIXED_WAY_OUT: &str = "Nothing was changed. Change one net's number first (`wirenumber`).";
 
 /// One wire between two connection points shown on one page. The route runs from `from` to
-/// `to`: through the `via` points when given, else straight when they line up, else with one
-/// bend (across first, then up or down). Refused when the points are the same, are already
+/// `to`: through the `via` points when given, else clear of the page's symbols and wires (never along another wire
+/// or through a symbol), straight when it can be, with as few bends as it can, across first among equals; a point
+/// whose wire already leaves it straight out is joined by a tee on that wire a step out. A terminal is reached across
+/// the row it sits on: on its top or bottom (in its own frame), whichever faces the other end, whichever of its sides
+/// is named. Refused when the points are the same, are already
 /// joined by a wire, are not shown on one page, or carry different potentials or fixed numbers.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -83,7 +86,11 @@ impl Generic for Connectpoints {
         let label = format!("Connect {} to {}", point_words(cx.doc, p.from), point_words(cx.doc, p.to));
         let (from, to) = (p.from, p.to);
         Ok(Outcome::edit_then(label, ops, move |doc| {
-            let wire = wire_between(doc, from, to);
+            // A terminal's sides are one point: the wire may end on another side than the one named.
+            let sides = |t: ConnectionPointId| -> Vec<ConnectionPointId> {
+                std::iter::once(t).chain(doc.connection_points().keys().copied().filter(|x| *x != t && same_terminal(doc, *x, t))).collect()
+            };
+            let wire = sides(from).into_iter().flat_map(|a| sides(to).into_iter().map(move |b| (a, b))).find_map(|(a, b)| wire_between(doc, a, b));
             let conn = doc.connectivity();
             let net = wire.and_then(|w| conn.net_of_conductor(w)).and_then(|n| conn.net(n));
             let number = net.and_then(|n| net_number(doc, n));
@@ -132,27 +139,70 @@ pub fn plan(doc: &Document, ids: &mut ecad_model::IdAllocator, drawn: &Drawn, as
     let (Some(pa), Some(pb)) = (connection_point_position(doc, page, from), connection_point_position(doc, page, to)) else {
         return Err(CmdError::refused(format!("{a} and {b} are not both shown on that page. Nothing was changed.")));
     };
-    let mut points = vec![pa];
-    if via.is_empty() {
-        let lined_up = (pa.x - pb.x).abs() <= drawn.tol || (pa.y - pb.y).abs() <= drawn.tol;
-        if !lined_up {
-            points.push(Pt::new(pb.x, pa.y));
+    // A terminal is reached across its row, on the side facing the other end; `via` points set the run as given.
+    let ((from, pa), (to, pb)) =
+        if via.is_empty() { (across_the_row(doc, page, from, pa, pb), across_the_row(doc, page, to, pb, pa)) } else { ((from, pa), (to, pb)) };
+    // Clear of the page's symbols and wires, across first among equals; an end whose pin already has its wire leaving
+    // straight out joins that wire a step out (a junction).
+    let (points, joins) = if via.is_empty() {
+        let body = |t| crate::wires::placing::body_of(doc, page, t);
+        let mut o = crate::wires::router::Obstacles::of_page(doc, page);
+        // An arrow this wire turns to face away (the first wire to land on it): the run goes where its body will be.
+        let (mut bf, mut bt) = (body(from), body(to));
+        for (t, at, other, b) in [(from, pa, pb, &mut bf), (to, pb, pa, &mut bt)] {
+            if crate::continuations::face_away(doc, page, t, other).is_some()
+                && let Some(old) = *b
+            {
+                let new = crate::continuations::turned_box(old, at);
+                if let Some(x) = o.bodies.iter_mut().find(|x| **x == old) {
+                    *x = new;
+                }
+                *b = Some(new);
+            }
         }
+        let run = crate::wires::router::run(pa, pb, Pt::new(pb.x, pa.y), bf, bt, &o, true);
+        let joins = [!run.start.near(pa, 1e-9), !run.end.near(pb, 1e-9)];
+        (std::iter::once(run.start).chain(run.corners).chain(std::iter::once(run.end)).collect::<Vec<Pt>>(), joins)
     } else {
-        points.extend(via);
-    }
-    points.push(pb);
+        (std::iter::once(pa).chain(via).chain(std::iter::once(pb)).collect(), [false, false])
+    };
     let max_points = ecad_model::objects::route::MAX_POINTS;
-    let input = WireInput { page, style: drawn.style.clone(), points, potential: None, join: false, tol: drawn.tol, quiet: &[], max_points };
+    let join = joins.iter().any(|j| *j);
+    let input = WireInput { page, style: drawn.style.clone(), points, potential: None, join, tol: drawn.tol, quiet: &[], max_points };
     let plan = plan_wire(doc, ids, input)?;
-    // A terminal's side facing the other end counts as the terminal: its four sides are one point.
-    let lands = |end: End, want: ConnectionPointId| plan.attached.iter().any(|(e, t)| *e == end && (*t == want || same_terminal(doc, *t, want)));
+    // A terminal's side facing the other end counts as the terminal: its four sides are one point. An end at a junction
+    // lands on the wire leaving its point.
+    let at_point = |end: End, want: ConnectionPointId| plan.attached.iter().any(|(e, t)| *e == end && (*t == want || same_terminal(doc, *t, want)));
+    let on_its_wire = |end: End, want: ConnectionPointId| {
+        plan.joined.iter().any(|(e, r, _)| *e == end && doc.routes().get(r).is_some_and(|x| x.ends.iter().any(|q| q.point() == Some(want))))
+    };
+    let lands = |end: End, want: ConnectionPointId| at_point(end, want) || (joins[usize::from(end == End::B)] && on_its_wire(end, want));
     if !lands(End::A, from) || !lands(End::B, to) {
         return Err(CmdError::refused(format!(
             "The wire's ends would not land on {a} and {b} (another point is shown at the same place). Nothing was changed."
         )));
     }
     Ok((page, plan.ops, plan.route))
+}
+
+/// Where a wire from `other` reaches the point `t` shown at `at` on `page`: for a terminal (points on the sides of its
+/// circle), its top or bottom point in its own frame (the clamps across the row it sits on), whichever lies further
+/// towards `other`, so the wire never runs along the row between the terminals; any other point is itself.
+fn across_the_row(doc: &Document, page: PageId, t: ConnectionPointId, at: Pt, other: Pt) -> (ConnectionPointId, Pt) {
+    use ecad_model::geometry::point::Compass;
+    let Some(cp) = doc.connection_points().get(&t) else { return (t, at) };
+    if cp.key.as_ref().and_then(|k| k.edge()).is_none() {
+        return (t, at);
+    }
+    let side = |c: Compass| {
+        doc.connection_points_of(cp.owner)
+            .find(|(_, x)| x.label == cp.label && x.key.as_ref().and_then(|k| k.edge()) == Some(c))
+            .and_then(|(x, _)| connection_point_position(doc, page, x).map(|p| (x, p)))
+    };
+    let (Some(n), Some(s)) = (side(Compass::N), side(Compass::S)) else { return (t, at) };
+    let mid = Pt::new((n.1.x + s.1.x) / 2.0, (n.1.y + s.1.y) / 2.0);
+    let towards = |p: Pt| (p.x - mid.x) * (other.x - mid.x) + (p.y - mid.y) * (other.y - mid.y);
+    if towards(s.1) > towards(n.1) { s } else { n }
 }
 
 /// Whether `a` and `b` are two sides of one terminal: points on the sides of its circle (`PointKey::Edge`) of one

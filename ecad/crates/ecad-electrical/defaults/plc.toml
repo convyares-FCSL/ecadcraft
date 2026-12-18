@@ -15,6 +15,8 @@
 "plc.iol.channels" = 4.0
 "plc.card.caption" = "{rack} slot {slot}"
 "plc.text.caption.show" = "yes"
+"plc.card.tag" = "own"
+"plc.card.slot_name" = "Slot{slot:02}"
 "plc.plcim.prefix" = "A"
 "plc.plcpm.prefix" = "A"
 "plc.plccm.prefix" = "A"
@@ -26,7 +28,6 @@
 "plc.address.analog.bytes" = 2.0
 "plc.address.iol.bytes" = 2.0
 "plc.spare.text" = "Spare"
-"plc.text.channel.show" = "yes"
 "plc.text.address.show" = "yes"
 "plc.text.channel.rotation" = "90"
 "plc.references.table" = "no"
@@ -35,6 +36,7 @@
 "plc.chai.prefix" = "A"
 "plc.chao.prefix" = "A"
 "plc.chrtd.prefix" = "A"
+"plc.chtc.prefix" = "A"
 "plc.chiol.prefix" = "A"
 "plc.frame.show" = "yes"
 "plc.page.title" = "{tag} {type} {channels}"

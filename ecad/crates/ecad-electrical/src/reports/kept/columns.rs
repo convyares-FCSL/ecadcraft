@@ -7,6 +7,7 @@
 use std::borrow::Cow;
 
 use ecad_model::Word;
+use ecad_model::objects::fields::FieldId;
 
 use super::ReportModels;
 use crate::reports::{BomRow, BomView, CableRow, Cell, EndCell, Group, ReportColumn, WireRow, ends_text};
@@ -55,6 +56,10 @@ impl WireColumn {
             (_, Some(l)) => Cell::ok(l.clone()),
             (None, None) => Cell::default(),
         };
+        // A busbar run is not a wire to cut: no number, size or colour is asked of it.
+        if r.busbar.is_some() && matches!(self, WireColumn::WireNumber | WireColumn::CrossSection | WireColumn::Colour | WireColumn::Category) {
+            return Cell::default();
+        }
         match self {
             WireColumn::WireNumber => Cell::opt(&r.wire_number, || "The wire has no number.".into()),
             WireColumn::From => Cell::opt(&r.from.text(style), || "Loose end.".into()),
@@ -77,6 +82,15 @@ impl WireColumn {
 impl ReportColumn for WireColumn {
     fn header(self) -> &'static str {
         WireColumn::header(self)
+    }
+    fn field(self) -> Option<FieldId> {
+        match self {
+            WireColumn::WireNumber => Some(FieldId::WireNumber),
+            WireColumn::CrossSection => Some(FieldId::WireSize),
+            WireColumn::Colour => Some(FieldId::WireColours),
+            WireColumn::Potential => Some(FieldId::WirePotential),
+            _ => None,
+        }
     }
     fn key(self) -> Cow<'static, str> {
         Cow::Borrowed(self.word())
@@ -193,6 +207,16 @@ impl ReportColumn for CableColumn {
     fn header(self) -> &'static str {
         CableColumn::header(self)
     }
+    fn field(self) -> Option<FieldId> {
+        match self {
+            CableColumn::Type => Some(FieldId::CableType),
+            CableColumn::Cores => Some(FieldId::CableCores),
+            CableColumn::Maker => Some(FieldId::CableMaker),
+            CableColumn::Length => Some(FieldId::CableLength),
+            CableColumn::Shield => Some(FieldId::CableShield),
+            _ => None,
+        }
+    }
     fn key(self) -> Cow<'static, str> {
         Cow::Borrowed(self.word())
     }
@@ -249,6 +273,8 @@ ecad_model::word_enum! {
         Description,
         Maker,
         PartNumber,
+        /// Who the part is ordered from (shown with the article number).
+        Supplier,
         ArticleNumber,
     }
 }
@@ -267,6 +293,7 @@ impl BomField {
             BomField::Maker => "Maker",
             BomField::PartNumber => "Part number",
             BomField::ArticleNumber => "Article number",
+            BomField::Supplier => "Supplier",
         }
     }
 
@@ -278,7 +305,7 @@ impl BomField {
             BomField::Locations => group == Group::Part,
             BomField::Unit => csv,
             BomField::Line => csv && view.nested && group == Group::Location,
-            BomField::ArticleNumber => view.article,
+            BomField::ArticleNumber | BomField::Supplier => view.article,
             BomField::Qty | BomField::Tags | BomField::Description | BomField::Maker | BomField::PartNumber => true,
         }
     }
@@ -313,7 +340,7 @@ impl BomColumn {
                 };
                 if r.overflow { Cell { text: qty, flag: Some("The quantity is too large to add up.".into()) } } else { Cell::ok(qty) }
             }
-            BomColumn::Field(BomField::Unit) => Cell::ok(if r.metres { "m" } else { "pcs" }),
+            BomColumn::Field(BomField::Unit) => Cell::ok(r.unit_text(true)),
             BomColumn::Field(BomField::Tags) => Cell::ok(r.tags.join(", ")),
             BomColumn::Field(BomField::Line) => Cell::ok(match (r.line, r.item) {
                 (Some(n), _) => n.to_string(),
@@ -327,6 +354,7 @@ impl BomColumn {
             BomColumn::Field(BomField::Maker) => Cell::opt(&r.maker, || format!("{who} has no maker.")),
             BomColumn::Field(BomField::PartNumber) => Cell::opt(&r.part_number, || format!("{who} has no part number.")),
             BomColumn::Field(BomField::ArticleNumber) => Cell::agreed(r.article.as_ref()),
+            BomColumn::Field(BomField::Supplier) => Cell::agreed(r.supplier.as_ref()),
             BomColumn::Rating(w) => Cell::agreed(r.ratings.iter().find(|(x, _)| *x == w).map(|(_, v)| v)),
         }
     }
@@ -337,6 +365,17 @@ impl ReportColumn for BomColumn {
         match self {
             BomColumn::Field(f) => f.header(),
             BomColumn::Rating(w) => crate::reports::bom::rating_column_label(w),
+        }
+    }
+    /// The BOM's part columns are headed by the part line's fields (a loose item's and a cable's lines
+    /// sit under the same headings).
+    fn field(self) -> Option<FieldId> {
+        match self {
+            BomColumn::Field(BomField::Maker) => Some(FieldId::PartMaker),
+            BomColumn::Field(BomField::PartNumber) => Some(FieldId::PartNumber),
+            BomColumn::Field(BomField::Supplier) => Some(FieldId::PartSupplier),
+            BomColumn::Field(BomField::ArticleNumber) => Some(FieldId::PartOrderCode),
+            _ => None,
         }
     }
     fn key(self) -> Cow<'static, str> {

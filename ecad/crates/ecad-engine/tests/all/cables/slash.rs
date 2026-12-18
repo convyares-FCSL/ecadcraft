@@ -612,7 +612,7 @@ fn wire_crossing(h: &mut H, pts: &[(f64, f64)]) -> WireId {
 }
 
 fn fixture_crossing(seed: u64) -> FCrossing {
-    let mut h = H::new(seed);
+    let mut h = H::numbered(seed);
     h.s.viewport_px = (1280.0, 800.0);
     let w0 = wire_crossing(&mut h, &[(0.0, 0.0), (60.0, 0.0)]);
     let w5 = wire_crossing(&mut h, &[(0.0, 5.0), (60.0, 5.0)]);

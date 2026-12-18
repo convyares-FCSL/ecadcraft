@@ -57,7 +57,7 @@ A page's type is its own, else its generated kind's (a cover, revision history o
 sheet page; a BOM, terminal plan, cable schedule, PLC racks or I/O list page is a Report page), else
 Schematic.
 
-**Project menu ▸ Settings ▸ Pages and sheets** lists the types with their sheet, frame, title block,
+**Project menu ▸ Settings ▸ Page types** lists the types with their sheet, frame, title block,
 zones and page count. The right panel edits the selected type. **+ Page type** copies it. **Checks and
 references** off means the type's pages get no electrical checks, no cross-references and no device or
 wire numbering; the built-in **Plain** type, for imported drawings and notes, has it off. The project's
@@ -71,8 +71,8 @@ four sides. The zones run over the whole frame, title block included. References
 [References](references.md)).
 
 Sheets: A3, A2, A1 and A0 (each with its own grid: A2 is 12 × 8) or a custom size in millimetres, each
-with columns and rows numbered or lettered. Set the project's sheet in **Settings ▸ Pages and sheets ▸ Project sheet
-and numbering**, a type's in Pages and sheets, or one page's in its page properties. Changing the grid changes
+with columns and rows numbered or lettered. Set the project's sheet in **Settings ▸ Sheet and frame**, a type's in **Settings ▸ Page
+types**, or one page's in its page properties. Changing the grid changes
 reference texts on every page.
 
 The frame and title block are derived: a click on a frame line selects nothing and says how to change it.
@@ -98,6 +98,12 @@ properties; nothing is drawn by hand.
 - **Line** takes two clicks, start then end, as in the symbol builder (a drag draws one too; Shift draws a
   rectangle). **Field** and **Logo** place by a box: drag it where the item goes (a plain click says so). Logos are
   vector drawings from a DXF, fitted to their box.
+
+A drawing-pack frame is made with these alone: a low block with a **revision table** whose columns are the project's
+([Releases](releases.md): drawn, checked and approved, and custom fields for their dates), the **Status** field in
+red (a text's colour in Properties), **Page number**, **Next page** and **Total pages** for this/next/total, the
+company and project fields, and a **Logo**. Its **Frame** sheet sets the grid too (`A3 letters numbers` for
+lettered columns: see [References](references.md#how-a-reference-reads)).
 
 Checks: **A value is cut in the title block**, **Title block fields this build cannot fill**, **Page
 sheet differs from its frame's; the frame wins** (with **Clear the page's sheet**).
@@ -127,14 +133,16 @@ The kinds:
 | Kind | Shows |
 | --- | --- |
 | Cover | The project title, customer and site, Notes, Wire colours, Symbol legend, Revisions, Structure codes |
-| Contents | Every page in book order, a report's every sheet on a line of its own (its own number) |
-| Revision history | The issued revisions |
+| Contents | Every page in book order with its Rev and Date (the book's newest issued revision), title and folder; a report's every sheet on a line of its own (its own number) |
+| Revision history | The issued revisions, newest first, or oldest first with **Revisions page order** (`revisions.page.order`) |
 | BOM by location | The BOM, one block per location (see [Reports](reports.md)) |
 | Terminal plan, Terminal strips | See [Terminal strips](terminal-strips.md#strip-pages) |
-| Cable schedule | See [Cables](cables.md) |
+| Cable schedule | See [Cables](cables.md) and [the cable list form](reports.md#cable-list-form) |
+| Cable types, Fuses | See [Reports](reports.md#cable-types-and-fuses) |
 | PLC racks, I/O list | See [PLC](plc.md#plc-pages-and-lists) |
 
-Drawing on a generated page is refused. A generated page that does not fit on one sheet continues on
+Drawing on a generated page is refused, except on the cover: what you draw there (your own notes, an example built
+from library symbols) is kept with the cover's blocks. A generated page that does not fit on one sheet continues on
 more sheets of the same page. Each sheet is a page of the book: its own row in the Book (`401  Terminal plan`), its own
 number and title block (the report's title, with no sheet count) and its own line in Contents; the page bar counts
 it (`402 · 8 of 14`). One sheet shows at a time; PgUp and PgDn step through the sheets before moving to the page
@@ -148,6 +156,12 @@ Contents on or off: off removes the page, undo brings it back) and **Sheet** (th
 **Edit…** opens the table editor: Notes are typed (add, remove, reorder); Wire colours and Symbol legend
 are generated rows you can hide, reorder or relabel; Revisions are read only here. The symbol legend lists
 only the symbols placed. On screen each derived block has a dashed outline that does not print.
+
+**Dates** print as **Printed dates** says (`print.date_format`: `iso` YYYY-MM-DD, `dmy` DD/MM/YYYY, `mdy`
+MM/DD/YYYY). A revision may also carry the checker's and the approver's dates, typed YYYY-MM-DD: `revision {"fields":
+{"checked_date": "<date>", "approved_date": "<date>"}}`. Name them in the revisions page's columns with your own headings,
+`checked:Validated by, checked_date:Validation date, approved:Verified by, approved_date:Verified on`; a signature
+or its date not given prints `---`.
 
 Checks: **The cover's symbol legend does not show every symbol**, **The cover's notes are past 40 notes of
 400 characters**, **Report pages run into another page's number**, **Page type not found**, **Folder start

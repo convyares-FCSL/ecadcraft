@@ -404,7 +404,7 @@ fn paint_logo(p: &egui::Painter, v: View, at: &BRect, prims: &[Primitive], ink: 
             Primitive::Line { a, b } => {
                 p.line_segment([q(a), q(b)], st);
             }
-            Primitive::Polyline { vertices, closed } => {
+            Primitive::Polyline { vertices, closed, .. } => {
                 let pts: Vec<Pos2> = vertices.iter().map(q).collect();
                 p.add(if *closed { Shape::closed_line(pts, st) } else { Shape::line(pts, st) });
             }
@@ -502,7 +502,7 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     p.text(
         pos2(paper.center().x, paper.bottom() + 14.0),
         Align2::CENTER_CENTER,
-        crate::title_blocks::CAPTION,
+        crate::text::label(crate::title_blocks::CAPTION),
         bar::font(ui, ui_type::SMALL),
         c32(s.text_3),
     );

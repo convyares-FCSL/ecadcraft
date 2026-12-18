@@ -31,13 +31,13 @@ fn an_unrelated_commit_does_not_redraw_the_active_page() {
     let there = place(&mut h, "coil", [100.0, 200.0]);
     h.activate(p1);
 
-    let (n, named) = counted(&mut h, "setprop", json!({"device": there.hex(), "key": "maker", "value": "Acme"}));
+    let (n, named) = counted(&mut h, "partset", json!({"device": there.hex(), "made_by": {"company": "Acme", "part_number": "P-1"}}));
     let named = named.expect("pages known");
     assert!(named.contains(&p2) && !named.contains(&p1), "{named:?}");
     assert_eq!(n, 0, "an edit on page 2 re-projected page 1 {n} time(s)");
     h.check();
 
-    let (n, named) = counted(&mut h, "setprop", json!({"device": here.hex(), "key": "maker", "value": "Acme"}));
+    let (n, named) = counted(&mut h, "partset", json!({"device": here.hex(), "made_by": {"company": "Acme", "part_number": "P-1"}}));
     assert!(named.expect("pages known").contains(&p1));
     assert_eq!(n, 1, "an edit on page 1 re-projects it once");
     h.check();
@@ -57,12 +57,12 @@ fn a_shown_generated_page_redraws_when_its_content_changes() {
     let plan: PageId = id(&h.run("newpage", json!({"generated": "terminal_blocks"})).unwrap(), "page");
     h.activate(plan);
 
-    let (n, named) = counted(&mut h, "setprop", json!({"device": far.hex(), "key": "part_number", "value": "K-99"}));
+    let (n, named) = counted(&mut h, "partset", json!({"device": far.hex(), "made_by": {"company": "Maker", "part_number": "K-99"}}));
     assert!(!named.expect("pages known").contains(&plan));
     assert_eq!(n, 0, "an edit no strip shows re-projected the plan page {n} time(s)");
     h.check();
 
-    let (n, named) = counted(&mut h, "setprop", json!({"device": strip.hex(), "key": "terminal_blocks", "value": "10"}));
+    let (n, named) = counted(&mut h, "strip", json!({"strip": strip.hex(), "offer": "10"}));
     let named = named.expect("pages known");
     assert!(named.contains(&plan), "the plan page is named when its strip changes: {named:?}");
     assert_eq!(n, 1, "the plan page re-projects once for its strip");

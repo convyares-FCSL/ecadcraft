@@ -146,12 +146,9 @@ fn unused_after(doc: &Document, id: DefinitionId, effects: &Effects<'_>) -> bool
 
 /// Whether a project property write of `key` is drawn on no page (`false`: on every page).
 fn project_key_drawn_nowhere(key: ecad_model::document::effect::Key<'_>) -> bool {
-    let (area, key) = (key.area, key.raw);
-    ecad_model::naming::keys::NUMBERING_HIGH.parse(key).is_some()
-        // A connector default's pages come from `ConnectorsView`.
-        || area == ecad_model::naming::keys::Area::Connector
-        // Strip accessory defaults (the plan page is a generated page, kept by its own rule).
-        || crate::terminal_strips::accessories::strip_key_of_project(key).is_some()
+    let area = key.area;
+    // A connector default's pages come from `ConnectorsView`.
+    area == ecad_model::naming::keys::Area::Connector
 }
 
 /// What a change of the project's data redraws, read in `doc`
@@ -212,7 +209,7 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
         Effect::Aid { id, .. } => extend(out, subject_pages(doc, Subject::Aid(*id))),
         // A loose part is drawn on no page.
         Effect::LoosePart { .. } => {}
-        // An enclosure or a panel item is drawn on its enclosure's panel layout page.
+        // An enclosure or a panel item is drawn on its enclosure's panel layout pages (`every_view` adds the detail views).
         Effect::Enclosure { id, .. } => extend(out, crate::panel::page_of(doc, *id)),
         Effect::PanelItem { before, after, .. } => {
             extend(out, before.iter().chain(after.iter()).filter_map(|it| crate::panel::page_of(doc, it.enclosure)));
@@ -268,6 +265,10 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
             extend(out, subject_pages(doc, Subject::Device(*c)));
             if b.tag != a.tag {
                 extend(out, crate::plc::pages_touched(doc, None, *c, ecad_model::naming::tag::TAG_KEY, a.tag()));
+                // A sub-part prints its parent's tag.
+                for s in doc.sub_parts_of(*c) {
+                    extend(out, subject_pages(doc, Subject::Device(s)));
+                }
             }
             if crate::plc::is_plc(b) || crate::plc::is_plc(a) {
                 extend(out, crate::plc::pages_modified(doc, None, *c, b, a));
@@ -310,7 +311,7 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
                 None => *out = PageSet::All,
             }
         }
-        Effect::Standard { .. } => {}
+        Effect::Standard { .. } | Effect::FieldRule { .. } => {}
         Effect::Page { .. }
         | Effect::Layer { .. }
         | Effect::Device { .. }
@@ -353,6 +354,7 @@ fn extension(doc: &Document, effect: &Effect<'_>, out: &mut PageSet) {
         | Effect::Folder { .. }
         | Effect::Style { .. }
         | Effect::Standard { .. }
+        | Effect::FieldRule { .. }
         | Effect::Project { .. }
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }
@@ -373,6 +375,7 @@ impl<'i> DerivedView<Inputs<'i>> for PagesView {
                 scope.seen += 1;
                 if !scope.is_all() {
                     before(cx.doc, self.registry, cx.effects, effect, scope);
+                    every_view(cx.doc, &mut scope.pages);
                 } else if let Effect::Item { before, after, .. } = effect {
                     scope.named.extend(before.iter().chain(after.iter()).map(|i| i.page));
                 } else if let Effect::Rep { before, after, .. } = effect {
@@ -395,5 +398,15 @@ impl<'i> DerivedView<Inputs<'i>> for PagesView {
 
     fn verify(&self, _doc: &Document, _cx: &Inputs<'i>) -> Option<String> {
         None
+    }
+}
+
+/// `pages` with every view of each enclosure one of them shows: an enclosure's panel layout pages (its overview and
+/// its detail views) all draw from the same records, so redrawing one redraws them all.
+fn every_view(doc: &Document, pages: &mut PageSet) {
+    let Some(set) = pages.as_option() else { return };
+    let enclosures: BTreeSet<_> = set.iter().filter_map(|p| doc.pages().get(p).and_then(|x| x.kind.enclosure())).collect();
+    for e in enclosures {
+        extend(pages, crate::panel::pages_of(doc, e).collect::<Vec<_>>());
     }
 }

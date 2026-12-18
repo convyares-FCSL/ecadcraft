@@ -135,6 +135,8 @@ enum Do {
     Settings,
     CarryOn,
     FixChecks,
+    LayOut,
+    Issue,
 }
 
 /// What the pick-up card shows.
@@ -156,6 +158,12 @@ impl App {
     /// Whether Home is shown.
     pub fn home_shown(&self) -> bool {
         self.shell.home.open || !self.project_open()
+    }
+
+    /// Show Home over the project at `view` (the Help menu's What's new and About ECAD).
+    pub fn open_home_at(&mut self, view: View) {
+        self.shell.home.view = view;
+        self.shell.home.open = true;
     }
 
     /// Show Home over the open project, or go back to the project.
@@ -239,7 +247,16 @@ impl App {
             }
             Do::FixChecks => {
                 self.shell.home.open = false;
-                self.open_inspector(crate::shell::state::RightTab::Checks);
+                self.show_checks();
+            }
+            Do::LayOut => {
+                self.shell.home.open = false;
+                self.set_workspace(crate::shell::Workspace::Panels);
+            }
+            Do::Issue => {
+                self.shell.home.open = false;
+                self.set_workspace(crate::shell::Workspace::Release);
+                self.shell.state.set_tab(crate::shell::Tab::Revisions);
             }
         }
     }
@@ -719,10 +736,13 @@ fn pick_up_card(t: &mut App, ui: &mut egui::Ui, w: f32, p: &PickUp, todo: &mut V
     if next_step(ui, step(), Icon::Checks, tr!("shell.home.fix_checks"), &checks, false, no_checks) {
         todo.push(Do::FixChecks);
     }
-    let lay_out = title_bar::not_in_release(tr!("shell.home.why_lay_out"));
-    next_step(ui, step(), Icon::Cube, tr!("shell.home.lay_out"), "", false, Some(&lay_out));
-    let issue = title_bar::not_in_release(tr!("shell.home.why_issue"));
-    next_step(ui, step(), Icon::Share, tr!("shell.home.issue"), "", false, Some(&issue));
+    let needs_open = (!p.open).then_some(tr!("shell.home.why_open"));
+    if next_step(ui, step(), Icon::Cube, tr!("shell.home.lay_out"), "", false, needs_open) {
+        todo.push(Do::LayOut);
+    }
+    if next_step(ui, step(), Icon::Share, tr!("shell.home.issue"), "", false, needs_open) {
+        todo.push(Do::Issue);
+    }
 }
 
 /// A button row: an icon, what it does and a fact at the right. `main` is the filled one; `why`

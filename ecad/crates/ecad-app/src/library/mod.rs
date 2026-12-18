@@ -93,7 +93,7 @@ impl App {
         self.library.builder = Some(Builder::new(draft));
         self.library.compare = None;
         self.shell.state.builder = true;
-        self.shell.state.right_collapsed = false;
+        self.open_card(crate::shell::cards::Card::Device);
         self.set_workspace(crate::shell::Workspace::Library);
     }
 

@@ -406,19 +406,29 @@ const CLOSE_ROOM: f32 = 28.0;
 
 /// A symbol drawn in `r` on a light tile (the sheet's paper), or a plain tile.
 fn thumb(ui: &egui::Ui, r: Rect, sym: Option<&symbols::Starter>) {
+    thumb_of(ui, r, sym.and_then(|s| s.definition().ok()));
+}
+
+/// Definition `def` drawn in `r` on a light tile, or a plain tile.
+fn thumb_of(ui: &egui::Ui, r: Rect, def: Option<&ecad_model::Definition>) {
     let paper = ecad_widgets::color(ecad_model::palette::sheet::PAPER.sheet);
     ui.painter().rect_filled(r, ecad_widgets::style::corner(radius::CHIP), paper);
-    if let Some(d) = sym.and_then(|s| s.definition().ok()) {
+    if let Some(d) = def {
         crate::library::browser::paint_symbol(ui.painter(), r.shrink(space::XS), d, ecad_widgets::color(ecad_model::palette::sheet::PAPER.ink), None);
     }
 }
 
-/// One tile: the symbol, its name on one line (cut short with `…`, the whole name on hover) and,
-/// under it, where it comes from.
-fn tile(ui: &mut egui::Ui, sym: &symbols::Starter, w: f32, on: bool) -> egui::Response {
+/// One tile of a built-in symbol ([`symbol_tile`]).
+pub(crate) fn tile(ui: &mut egui::Ui, sym: &symbols::Starter, w: f32, on: bool) -> egui::Response {
+    symbol_tile(ui, crate::text::label(sym.name), tr!("library.browser.iec_built_in"), sym.definition().ok(), w, on)
+}
+
+/// One tile: the symbol, its name on one line (cut short with `…`, the whole name on hover and as its accessible
+/// name) and, under it, where it comes from (`source`). A tile with the keyboard is outlined.
+pub(crate) fn symbol_tile(ui: &mut egui::Ui, name: &str, source: &str, def: Option<&ecad_model::Definition>, w: f32, on: bool) -> egui::Response {
     let s = ecad_widgets::SHELL;
     let (r, resp) = ui.allocate_exact_size(vec2(w, TILE_H), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, crate::text::label(sym.name)));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
     let fill = if on {
         s.accent_soft
     } else if resp.hovered() {
@@ -426,17 +436,18 @@ fn tile(ui: &mut egui::Ui, sym: &symbols::Starter, w: f32, on: bool) -> egui::Re
     } else {
         s.raised
     };
-    let stroke = if on { s.accent } else { s.line };
+    let stroke = if on || resp.has_focus() { s.accent } else { s.line };
+    let width = if resp.has_focus() { 2.0 * ecad_widgets::tokens::line::HAIRLINE_PX } else { ecad_widgets::tokens::line::HAIRLINE_PX };
     ui.painter().rect(
         r,
         ecad_widgets::style::corner(radius::TILE),
         ecad_widgets::color(fill),
-        egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(stroke)),
+        egui::Stroke::new(width, ecad_widgets::color(stroke)),
         egui::StrokeKind::Inside,
     );
-    thumb(ui, Rect::from_min_size(r.min + vec2(space::XS, space::XS), vec2(w - 2.0 * space::XS, TILE_PICTURE_H)), Some(sym));
+    thumb_of(ui, Rect::from_min_size(r.min + vec2(space::XS, space::XS), vec2(w - 2.0 * space::XS, TILE_PICTURE_H)), def);
     let mut job = egui::text::LayoutJob::single_section(
-        crate::text::label(sym.name).to_string(),
+        name.to_string(),
         egui::TextFormat { font_id: bar::font(ui, ui_type::SMALL), color: ecad_widgets::color(s.text), ..Default::default() },
     );
     job.wrap = egui::text::TextWrapping { max_width: w - 2.0 * space::XS, max_rows: 1, break_anywhere: false, overflow_character: Some('\u{2026}') };
@@ -446,11 +457,11 @@ fn tile(ui: &mut egui::Ui, sym: &symbols::Starter, w: f32, on: bool) -> egui::Re
     ui.painter().text(
         pos2(r.center().x, y + text.size().y + space::XXS),
         egui::Align2::CENTER_TOP,
-        tr!("library.browser.iec_built_in"),
+        source,
         bar::font(ui, ui_type::CAPTION),
         ecad_widgets::color(s.text_3),
     );
-    if text.elided { resp.on_hover_text(crate::text::label(sym.name)) } else { resp }
+    if text.elided { resp.on_hover_text(name) } else { resp }
 }
 
 #[cfg(test)]

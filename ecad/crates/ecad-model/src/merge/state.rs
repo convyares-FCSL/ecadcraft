@@ -426,7 +426,7 @@ pub fn name_of(docs: &[&Document], obj: Obj) -> String {
             Some(crate::objects::aid::Aid::Box(_)) | None => format!("Box {}", x.short()),
         },
         Obj::LoosePart(x) => match docs.iter().find_map(|d| d.loose_parts.get(&x)) {
-            Some(p) => format!("Loose part \"{}\"", p.description),
+            Some(p) => p.description.as_ref().map_or_else(|| "Loose part".to_string(), |d| format!("Loose part \"{d}\"")),
             None => format!("Loose part {}", x.short()),
         },
         Obj::Enclosure(x) => format!("Enclosure {}", x.short()),
@@ -434,6 +434,7 @@ pub fn name_of(docs: &[&Document], obj: Obj) -> String {
             Some(crate::objects::panel::PanelItemKind::Rail { .. }) => format!("Rail {}", x.short()),
             Some(crate::objects::panel::PanelItemKind::Trunking { .. }) => format!("Trunking {}", x.short()),
             Some(crate::objects::panel::PanelItemKind::CutOut { .. }) => format!("Cut-out {}", x.short()),
+            Some(crate::objects::panel::PanelItemKind::Busbar { .. }) => format!("Busbar {}", x.short()),
             Some(crate::objects::panel::PanelItemKind::Dimension { .. }) | None => format!("Dimension {}", x.short()),
         },
         Obj::Underlay(x) => format!("Drawing from 3D {}", x.short()),

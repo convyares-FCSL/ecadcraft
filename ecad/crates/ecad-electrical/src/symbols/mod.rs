@@ -33,6 +33,8 @@ pub mod project;
 pub mod proposals;
 pub mod reps;
 pub mod rules;
+pub mod starter_update;
+pub mod table_rows;
 use self::{catalogue::*, cells::*, graphics::*, project::*, rules::*};
 use ecad_model::geometry::units::Radians;
 use std::collections::{BTreeMap, BTreeSet};
@@ -72,6 +74,9 @@ pub enum Kind {
     /// connection points are written as the side keys `.s` / `.p` with the pin names as labels,
     /// and it joins a connector by [`crate::connectors`]' rules. Catalogue code, never stored.
     ConnectorHalf { side: Side },
+    /// A mark drawn on a cable's cores (a twist, a screen): no connection points, never a device; placed by
+    /// `cablemark` ([`crate::cables::cable_marks`]).
+    CableMark,
 }
 
 /// Which half of a connector a symbol draws.
@@ -163,6 +168,7 @@ ecad_model::word_enum! {
         Di,
         Do,
         Continuation,
+        ContinuationFilled,
         Co,
         Swco,
         Power4,
@@ -222,6 +228,8 @@ ecad_model::word_enum! {
         Pinpair,
         Pins,
         Pinp,
+        Twist,
+        Screen,
         Plccpu,
         Plcps,
         Plcdi,
@@ -250,6 +258,14 @@ ecad_model::word_enum! {
         TerminalBlock3L3,
         #[strum(serialize = "terminal_block3")]
         TerminalBlock3,
+        #[strum(serialize = "terminal_block3_bridged.1")]
+        TerminalBlock3BridgedL1,
+        #[strum(serialize = "terminal_block3_bridged.2")]
+        TerminalBlock3BridgedL2,
+        #[strum(serialize = "terminal_block3_bridged.3")]
+        TerminalBlock3BridgedL3,
+        #[strum(serialize = "terminal_block3_bridged")]
+        TerminalBlock3Bridged,
         #[strum(serialize = "terminal_block_lnpe.1")]
         TerminalBlockLnpeL1,
         #[strum(serialize = "terminal_block_lnpe.2")]
@@ -264,6 +280,19 @@ ecad_model::word_enum! {
         #[strum(serialize = "terminal_block_sensor.3")]
         TerminalBlockSensorL3,
         TerminalBlockSensor,
+        #[strum(serialize = "terminal_block_sensor2.1")]
+        TerminalBlockSensor2L1,
+        #[strum(serialize = "terminal_block_sensor2.2")]
+        TerminalBlockSensor2L2,
+        #[strum(serialize = "terminal_block_sensor2.3")]
+        TerminalBlockSensor2L3,
+        #[strum(serialize = "terminal_block_sensor2.4")]
+        TerminalBlockSensor2L4,
+        #[strum(serialize = "terminal_block_sensor2.5")]
+        TerminalBlockSensor2L5,
+        #[strum(serialize = "terminal_block_sensor2.6")]
+        TerminalBlockSensor2L6,
+        TerminalBlockSensor2,
         TerminalBlockDisconnect,
         TerminalBlockFuse,
         Plcim,
@@ -274,6 +303,7 @@ ecad_model::word_enum! {
         Chai,
         Chao,
         Chrtd,
+        Chtc,
         Chiol,
     }
 }
@@ -281,6 +311,11 @@ ecad_model::word_enum! {
 use StarterKey as K;
 
 impl StarterKey {
+    /// Whether it is a continuation arrow (any head).
+    pub const fn is_continuation(self) -> bool {
+        matches!(self, K::Continuation | K::ContinuationFilled)
+    }
+
     /// The group a device this starter begins belongs to: what the starter
     /// declares in its definition's [`Definition::device_type`]. Continuations are
     /// `General` for now: they are not drawing aids yet.
@@ -317,6 +352,10 @@ impl StarterKey {
             | K::TerminalBlock2BridgedL1
             | K::TerminalBlock2BridgedL2
             | K::TerminalBlock2Bridged
+            | K::TerminalBlock3BridgedL1
+            | K::TerminalBlock3BridgedL2
+            | K::TerminalBlock3BridgedL3
+            | K::TerminalBlock3Bridged
             | K::TerminalBlock3L1
             | K::TerminalBlock3L2
             | K::TerminalBlock3L3
@@ -329,6 +368,13 @@ impl StarterKey {
             | K::TerminalBlockSensorL2
             | K::TerminalBlockSensorL3
             | K::TerminalBlockSensor
+            | K::TerminalBlockSensor2L1
+            | K::TerminalBlockSensor2L2
+            | K::TerminalBlockSensor2L3
+            | K::TerminalBlockSensor2L4
+            | K::TerminalBlockSensor2L5
+            | K::TerminalBlockSensor2L6
+            | K::TerminalBlockSensor2
             | K::TerminalBlockDisconnect
             | K::TerminalBlockFuse => DeviceGroup::TerminalStrip,
             K::Socket2
@@ -361,6 +407,8 @@ impl StarterKey {
             | K::Pinpair
             | K::Pins
             | K::Pinp => DeviceGroup::Connector,
+            // A cable mark is never a device; its group is never read.
+            K::Twist | K::Screen => DeviceGroup::General,
             K::Plccpu | K::Plcim => DeviceGroup::PlcRack,
             K::Plcps
             | K::Plcpm
@@ -378,8 +426,9 @@ impl StarterKey {
             | K::Chai
             | K::Chao
             | K::Chrtd
+            | K::Chtc
             | K::Chiol => DeviceGroup::PlcModule,
-            K::Continuation => DeviceGroup::General,
+            K::Continuation | K::ContinuationFilled => DeviceGroup::General,
         }
     }
 
@@ -415,6 +464,7 @@ impl StarterKey {
             | K::Di
             | K::Do
             | K::Continuation
+            | K::ContinuationFilled
             | K::Co
             | K::Swco
             | K::Power4
@@ -465,6 +515,8 @@ impl StarterKey {
             | K::Pinpair
             | K::Pins
             | K::Pinp
+            | K::Twist
+            | K::Screen
             | K::Plccpu
             | K::Plcps
             | K::Plcdi
@@ -479,6 +531,10 @@ impl StarterKey {
             | K::TerminalBlock2BridgedL1
             | K::TerminalBlock2BridgedL2
             | K::TerminalBlock2Bridged
+            | K::TerminalBlock3BridgedL1
+            | K::TerminalBlock3BridgedL2
+            | K::TerminalBlock3BridgedL3
+            | K::TerminalBlock3Bridged
             | K::TerminalBlock3L1
             | K::TerminalBlock3L2
             | K::TerminalBlock3L3
@@ -491,6 +547,13 @@ impl StarterKey {
             | K::TerminalBlockSensorL2
             | K::TerminalBlockSensorL3
             | K::TerminalBlockSensor
+            | K::TerminalBlockSensor2L1
+            | K::TerminalBlockSensor2L2
+            | K::TerminalBlockSensor2L3
+            | K::TerminalBlockSensor2L4
+            | K::TerminalBlockSensor2L5
+            | K::TerminalBlockSensor2L6
+            | K::TerminalBlockSensor2
             | K::TerminalBlockDisconnect
             | K::TerminalBlockFuse
             | K::Plcim
@@ -501,6 +564,7 @@ impl StarterKey {
             | K::Chai
             | K::Chao
             | K::Chrtd
+            | K::Chtc
             | K::Chiol => None,
         }
     }
@@ -544,6 +608,7 @@ pub fn seeds_role(ty: Option<&ecad_model::DeviceType>, label: &str) -> Option<ec
         | DeviceType::Connector(_)
         | DeviceType::PlcRack(_)
         | DeviceType::PlcModule(_)
+        | DeviceType::Busbar(_)
         | DeviceType::General => return None,
     };
     Some(if supply { PointRole::Supply } else { PointRole::Output })
@@ -562,42 +627,13 @@ pub struct Starter {
     /// Its fixed definition ID inside [`STARTER_LIBRARY`].
     pub id: DefinitionId,
     /// The family Find Symbol groups it in and also matches by its word.
-    pub family: Family,
+    pub family: ecad_model::SymbolFamily,
     /// Its connection points that may stay unwired without an `Unconnected` check:
     /// spare connector pins, spare fuse outputs, a card's supply points.
     pub quiet: Quiet,
     /// The contact poles it draws, in order: normally open or closed, and whether a power pole.
     /// A contact's one pole follows from its kind; a pole set declares its own.
     pub poles: &'static [(ecad_model::objects::devices::PoleKind, bool)],
-}
-
-/// A catalogue family.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Family {
-    /// The 21 basic symbols.
-    Basic,
-    Contacts,
-    Protection,
-    Sensors,
-    Actuators,
-    Connectors,
-    Plc,
-}
-
-impl Family {
-    /// The word a search matches (`contacts`, `protection`…); empty for [`Family::Basic`], which no
-    /// word finds.
-    pub fn word(self) -> &'static str {
-        match self {
-            Family::Basic => "",
-            Family::Contacts => "contacts",
-            Family::Protection => "protection",
-            Family::Sensors => "sensors",
-            Family::Actuators => "actuators",
-            Family::Connectors => "connectors",
-            Family::Plc => "plc",
-        }
-    }
 }
 
 /// Which connection points of a symbol are quiet.
@@ -632,6 +668,7 @@ impl Starter {
         // A connector half's bridge joins the side keys written at placement.
         let bridges = match self.kind {
             Kind::ConnectorHalf { .. } => vec![vec![SOCKET_KEY, PLUG_KEY]],
+            Kind::CableMark => Vec::new(),
             Kind::Contact { .. } | Kind::TerminalBlock | Kind::Channel(_) | Kind::ChangeOver | Kind::Fixed { .. } | Kind::Tagless => {
                 printed::bridges(self.key).unwrap_or_else(|| crate::terminal_strips::terminal_blocks::bridges(self.key))
             }
@@ -670,7 +707,8 @@ impl Starter {
             | Kind::TerminalBlock
             | Kind::Channel(_)
             | Kind::ChangeOver
-            | Kind::Tagless) => part_of_kind(k),
+            | Kind::Tagless
+            | Kind::CableMark) => part_of_kind(k),
         }
     }
 
@@ -776,6 +814,7 @@ impl Starter {
             | Kind::ChangeOver
             | Kind::Fixed { .. }
             | Kind::Tagless
+            | Kind::CableMark
             | Kind::ConnectorHalf { .. } => 1,
         }
     }
@@ -784,7 +823,13 @@ impl Starter {
     pub fn side(&self) -> Option<Side> {
         match self.kind {
             Kind::ConnectorHalf { side } => Some(side),
-            Kind::Contact { .. } | Kind::TerminalBlock | Kind::Channel(_) | Kind::ChangeOver | Kind::Fixed { .. } | Kind::Tagless => None,
+            Kind::Contact { .. }
+            | Kind::TerminalBlock
+            | Kind::Channel(_)
+            | Kind::ChangeOver
+            | Kind::Fixed { .. }
+            | Kind::Tagless
+            | Kind::CableMark => None,
         }
     }
 
@@ -805,10 +850,12 @@ impl Starter {
         connection_points(self.key).into_iter().map(|t| t.key.to_string()).collect()
     }
 
-    /// Its box (width, height) in millimetres.
+    /// Its box (width, height) in millimetres; a PLC channel cell is as wide as its cell (its share of its card,
+    /// whose frame draws the edge).
     pub fn size(&self) -> (f64, f64) {
         let Ok(d) = self.definition() else { return (0.0, 0.0) };
         let (lo, hi) = bounds(d);
-        ((hi.x - lo.x).max(0.0), (hi.y - lo.y).max(0.0))
+        let w = cells::cell_shape(self.key).map_or((hi.x - lo.x).max(0.0), |(w, _)| w);
+        (w, (hi.y - lo.y).max(0.0))
     }
 }

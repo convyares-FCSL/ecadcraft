@@ -65,7 +65,14 @@ impl crate::shell::app::App {
                     ecad_model::naming::numbering::rep_anchor(p.ledger.document(), ecad_model::Subject::Cable(cable))
                 });
                 let (page, at) = at.ok().flatten().map_or((None, None), |(p, a)| (Some(p), Some(a)));
-                let check = Check { kind: Kind::CableEndOffPlan, page, at, object: Object::Cable(cable), which: String::new(), fix: None };
+                let check = Check {
+                    kind: Kind::CableEndOffPlan,
+                    page,
+                    at,
+                    object: Object::Cable(cable),
+                    said: ecad_electrical::checks::Sentence::none(),
+                    fix: None,
+                };
                 self.panel_action(crate::pages::project_panel::Action::GotoCheck(Box::new(check)));
             }
             (Fix::ShowCableField(cable, _), _) => self.show_rating(ecad_electrical::circuits::RatedSubject::Cable(cable)),

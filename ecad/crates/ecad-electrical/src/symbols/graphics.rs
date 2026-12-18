@@ -12,7 +12,7 @@ pub(super) fn line(a: (f64, f64), b: (f64, f64)) -> Primitive {
 }
 
 pub(super) fn poly(v: &[(f64, f64)], closed: bool) -> Primitive {
-    Primitive::Polyline { vertices: v.iter().map(|(x, y)| p(*x, *y)).collect(), closed }
+    Primitive::Polyline { vertices: v.iter().map(|(x, y)| p(*x, *y)).collect(), closed, bulges: ecad_model::Bulges::STRAIGHT }
 }
 
 pub(super) fn rect(a: (f64, f64), b: (f64, f64)) -> Primitive {
@@ -33,7 +33,7 @@ fn shifted(prims: Vec<Primitive>, dx: f64) -> Vec<Primitive> {
         .into_iter()
         .map(|g| match g {
             Primitive::Line { a, b } => Primitive::Line { a: m(&a), b: m(&b) },
-            Primitive::Polyline { vertices, closed } => Primitive::Polyline { vertices: vertices.iter().map(m).collect(), closed },
+            Primitive::Polyline { vertices, closed, bulges } => Primitive::Polyline { vertices: vertices.iter().map(m).collect(), closed, bulges },
             Primitive::Circle { center, radius } => Primitive::Circle { center: m(&center), radius },
             other @ (Primitive::Arc { .. } | Primitive::Text { .. } | Primitive::Point { .. }) => other,
         })
@@ -193,6 +193,7 @@ impl Connector {
             | K::Di
             | K::Do
             | K::Continuation
+            | K::ContinuationFilled
             | K::Co
             | K::Swco
             | K::Power4
@@ -221,6 +222,8 @@ impl Connector {
             | K::Pinpair
             | K::Pins
             | K::Pinp
+            | K::Twist
+            | K::Screen
             | K::Plccpu
             | K::Plcps
             | K::Plcdi
@@ -235,6 +238,10 @@ impl Connector {
             | K::TerminalBlock2BridgedL1
             | K::TerminalBlock2BridgedL2
             | K::TerminalBlock2Bridged
+            | K::TerminalBlock3BridgedL1
+            | K::TerminalBlock3BridgedL2
+            | K::TerminalBlock3BridgedL3
+            | K::TerminalBlock3Bridged
             | K::TerminalBlock3L1
             | K::TerminalBlock3L2
             | K::TerminalBlock3L3
@@ -247,6 +254,13 @@ impl Connector {
             | K::TerminalBlockSensorL2
             | K::TerminalBlockSensorL3
             | K::TerminalBlockSensor
+            | K::TerminalBlockSensor2L1
+            | K::TerminalBlockSensor2L2
+            | K::TerminalBlockSensor2L3
+            | K::TerminalBlockSensor2L4
+            | K::TerminalBlockSensor2L5
+            | K::TerminalBlockSensor2L6
+            | K::TerminalBlockSensor2
             | K::TerminalBlockDisconnect
             | K::TerminalBlockFuse
             | K::Plcim
@@ -257,6 +271,7 @@ impl Connector {
             | K::Chai
             | K::Chao
             | K::Chrtd
+            | K::Chtc
             | K::Chiol => return None,
         })
     }
@@ -399,6 +414,22 @@ fn sized_connection_points(key: StarterKey, t: &dyn Fn(&str, f64, f64) -> Connec
 /// A socket pin: its lead from (0, 5) and a cup, open downwards, centre (0, 0).
 fn socket_pin() -> Vec<Primitive> {
     vec![line((0.0, 5.0), (0.0, 1.5)), half_circle_up((0.0, 0.0), 1.5, 6)]
+}
+
+/// A twisted pair's mark: two cores 5 mm apart (x = ±2.5, running along y) that cross once over 6 mm: an X. The cores
+/// under it are drawn broken across its extent, so only the crossing shows ([`crate::cables::cable_marks`]).
+fn twist() -> Vec<Primitive> {
+    vec![line((-2.5, -3.0), (2.5, 3.0)), line((2.5, -3.0), (-2.5, 3.0))]
+}
+
+/// A cable screen's mark: a dashed oval round two cores 5 mm apart (x = ±2.5); the cores run on through it.
+fn screen() -> Vec<Primitive> {
+    let n = 24;
+    let at = |k: usize| {
+        let a = std::f64::consts::TAU * k as f64 / n as f64;
+        (4.0 * a.cos(), 1.0 * a.sin())
+    };
+    (0..n).step_by(2).map(|k| line(at(k), at(k + 1))).collect()
 }
 
 /// A plug pin: its lead from (0, −5) and the pin.
@@ -575,6 +606,7 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
         }
         // An arrow pointing away from its wire.
         K::Continuation => vec![line((0.0, 0.0), (0.0, -5.0)), poly(&[(-1.5, -3.5), (0.0, -5.0), (1.5, -3.5)], false)],
+        K::ContinuationFilled => filled_arrow(5.0, 1.5, 1.5),
         K::Di => vec![rect((-7.5, -2.5), (7.5, 2.5)), text((-2.5, -1.25), 2.5, "DI"), line((0.0, 2.5), (0.0, 10.0))],
         K::Do => vec![rect((-7.5, -2.5), (7.5, 2.5)), text((-2.5, -1.25), 2.5, "DO"), line((0.0, -2.5), (0.0, -10.0))],
         // ---- Contacts and protection.
@@ -692,7 +724,7 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
         K::Plccpu | K::Plcdi | K::Plcdq | K::Plcai | K::Plcao | K::Plcrtd | K::Plciol | K::Plcim | K::Plcpm => {
             card_body(&[(-5.0, 25.0), (5.0, 25.0)])
         }
-        k @ (K::Chdi | K::Chdq | K::Chai | K::Chao | K::Chrtd | K::Chiol) => cell_graphics(k),
+        k @ (K::Chdi | K::Chdq | K::Chai | K::Chao | K::Chrtd | K::Chtc | K::Chiol) => cell_graphics(k),
         // ---- Connector pins: a cup and a pin, no body.
         K::Pinpair => {
             let mut g = socket_pin();
@@ -701,6 +733,8 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
         }
         K::Pins => socket_pin(),
         K::Pinp => plug_pin(),
+        K::Twist => twist(),
+        K::Screen => screen(),
         K::Fusebank4
         | K::Fusebank6
         | K::Fusebank8
@@ -739,6 +773,10 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
         | K::TerminalBlock2BridgedL1
         | K::TerminalBlock2BridgedL2
         | K::TerminalBlock2Bridged
+        | K::TerminalBlock3BridgedL1
+        | K::TerminalBlock3BridgedL2
+        | K::TerminalBlock3BridgedL3
+        | K::TerminalBlock3Bridged
         | K::TerminalBlock3L1
         | K::TerminalBlock3L2
         | K::TerminalBlock3L3
@@ -751,6 +789,13 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
         | K::TerminalBlockSensorL2
         | K::TerminalBlockSensorL3
         | K::TerminalBlockSensor
+        | K::TerminalBlockSensor2L1
+        | K::TerminalBlockSensor2L2
+        | K::TerminalBlockSensor2L3
+        | K::TerminalBlockSensor2L4
+        | K::TerminalBlockSensor2L5
+        | K::TerminalBlockSensor2L6
+        | K::TerminalBlockSensor2
         | K::TerminalBlockDisconnect
         | K::TerminalBlockFuse => crate::terminal_strips::terminal_blocks::graphics(key).unwrap_or_else(|| sized_graphics(key)),
     }
@@ -787,8 +832,12 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         K::Motor1 => vec![t("U1", -5.0, 15.0), t("U2", 5.0, 15.0), t("PE", 20.0, 15.0)],
         K::Trafo => vec![t("1U1", -5.0, 15.0), t("1U2", 5.0, 15.0), t("2U1", -5.0, -15.0), t("2U2", 5.0, -15.0)],
         K::TerminalBlock | K::TerminalBlockPe => vec![t("1", 0.0, 0.0)],
-        // No label: a continuation shows no connection point name.
-        K::Continuation => vec![ConnectionPointDef { key: PointKey::def("1"), label: None, at: p(0.0, 0.0), accepts: Default::default() }],
+        // No label: a continuation shows no connection point name. Its tail and its tip are two places to land one point:
+        // a wire runs into the tail of an arrow that points away from it, and onto the tip of one that points at it.
+        K::Continuation | K::ContinuationFilled => vec![
+            ConnectionPointDef { key: PointKey::def("1"), label: None, at: p(0.0, 0.0), accepts: Default::default() },
+            ConnectionPointDef { key: PointKey::def("2"), label: None, at: p(0.0, -5.0), accepts: Default::default() },
+        ],
         // A channel symbol's point is keyed by its role; the label is what it shows.
         K::Di => vec![ConnectionPointDef {
             key: PointKey::Role(ecad_model::ChannelRole::In),
@@ -840,17 +889,14 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         K::Plccm => vec![t("P1", -5.0, -25.0), t("P2", 5.0, -25.0)],
         // A cell's points are keyed by role; the pin is the
         // label given when it joins a card.
-        k @ (K::Chdi | K::Chdq | K::Chai | K::Chao | K::Chrtd | K::Chiol) => cell_shape(k)
+        k @ (K::Chdi | K::Chdq | K::Chai | K::Chao | K::Chrtd | K::Chtc | K::Chiol) => cell_shape(k)
             .map(|(_, pts)| {
                 pts.iter()
-                    .filter_map(|(role, x)| {
-                        let role = ecad_model::ChannelRole::exact(role)?;
-                        Some(ConnectionPointDef {
-                            key: PointKey::Role(role),
-                            label: ecad_model::PointLabel::new(role.word()).ok(),
-                            at: p(*x, 5.0),
-                            accepts: Default::default(),
-                        })
+                    .map(|(role, x)| ConnectionPointDef {
+                        key: PointKey::Role(*role),
+                        label: ecad_model::PointLabel::new(role.word()).ok(),
+                        at: p(*x, 5.0),
+                        accepts: Default::default(),
                     })
                     .collect()
             })
@@ -859,6 +905,8 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         K::Pinpair => vec![side(SOCKET_KEY, 0.0, 5.0), side(PLUG_KEY, 0.0, -5.0)],
         K::Pins => vec![side(SOCKET_KEY, 0.0, 5.0)],
         K::Pinp => vec![side(PLUG_KEY, 0.0, -5.0)],
+        // A cable mark has no connection points: it never touches a net.
+        K::Twist | K::Screen => Vec::new(),
         K::Fusebank4
         | K::Fusebank6
         | K::Fusebank8
@@ -897,6 +945,10 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         | K::TerminalBlock2BridgedL1
         | K::TerminalBlock2BridgedL2
         | K::TerminalBlock2Bridged
+        | K::TerminalBlock3BridgedL1
+        | K::TerminalBlock3BridgedL2
+        | K::TerminalBlock3BridgedL3
+        | K::TerminalBlock3Bridged
         | K::TerminalBlock3L1
         | K::TerminalBlock3L2
         | K::TerminalBlock3L3
@@ -909,6 +961,13 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         | K::TerminalBlockSensorL2
         | K::TerminalBlockSensorL3
         | K::TerminalBlockSensor
+        | K::TerminalBlockSensor2L1
+        | K::TerminalBlockSensor2L2
+        | K::TerminalBlockSensor2L3
+        | K::TerminalBlockSensor2L4
+        | K::TerminalBlockSensor2L5
+        | K::TerminalBlockSensor2L6
+        | K::TerminalBlockSensor2
         | K::TerminalBlockDisconnect
         | K::TerminalBlockFuse => crate::terminal_strips::terminal_blocks::connection_points(key).unwrap_or_else(|| sized_connection_points(key, &t)),
     }
@@ -971,6 +1030,21 @@ pub fn side_word(side: Side) -> &'static str {
         Side::Plug => "Plug",
         Side::Both => "Both",
     }
+}
+
+/// An arrow of stem `length` whose head is a triangle `half` wide each side and `head` long, filled: drawn as the
+/// triangle's outline and the same triangle shrunk about its centre in steps, so it reads as solid at any lineweight
+/// (the way a T's dot is drawn).
+pub(super) fn filled_arrow(length: f64, half: f64, head: f64) -> Vec<Primitive> {
+    let (base, tip) = (-(length - head), -length);
+    let centre = (0.0, (base + base + tip) / 3.0);
+    let mut out = vec![line((0.0, 0.0), (0.0, tip))];
+    for i in 0..10 {
+        let k = 1.0 - 0.1 * f64::from(i);
+        let at = |x: f64, y: f64| (centre.0 + (x - centre.0) * k, centre.1 + (y - centre.1) * k);
+        out.push(poly(&[at(-half, base), at(0.0, tip), at(half, base)], true));
+    }
+    out
 }
 
 #[cfg(test)]

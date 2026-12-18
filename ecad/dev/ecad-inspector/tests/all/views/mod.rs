@@ -1,5 +1,6 @@
 //! What the inspector's Readable and Raw views show of each op and record, one module per file.
 mod aids;
+mod box_label;
 mod cables;
 mod devices;
 mod every_op;
@@ -9,7 +10,10 @@ mod power;
 mod project_lists;
 mod protection;
 mod rev_scheme;
+mod revision_cloud;
+mod symbol_family;
 mod terminal_sides;
+mod terminal_strip;
 mod text_places;
 mod underlay;
 mod unknown_meta;

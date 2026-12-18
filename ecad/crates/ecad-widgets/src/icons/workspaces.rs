@@ -28,8 +28,8 @@ pub(crate) fn library(p: &mut Pen) {
     p.poly(&[(8.5, 12.5), (10.5, 9.0), (12.5, 12.5)], true);
 }
 
-/// Publish: a printer with a sheet coming out.
-pub(crate) fn publish(p: &mut Pen) {
+/// Release: a printer with a sheet coming out.
+pub(crate) fn release(p: &mut Pen) {
     p.rect(5.0, 1.5, 11.0, 5.5);
     p.rect(1.5, 5.5, 14.5, 11.0);
     p.poly(&[(5.0, 11.0), (5.0, 14.5), (11.0, 14.5), (11.0, 11.0)], false);

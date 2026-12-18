@@ -22,13 +22,22 @@ fn potential_on_a_line_through_mcp_is_one_transaction_by_the_agent_and_refused_w
     assert_eq!(reply["potential"], json!("24V"), "{reply}");
     let t = assert_one_by_agent(&mut c, before, "potential on a free line");
     assert!(
-        t.ops.iter().any(|op| matches!(op, Op::ModifyRoute { after, .. } if after.potential.as_ref().is_some_and(|p| *p == "24V"))),
+        t.ops.iter().any(
+            |op| matches!(op, Op::ModifyRoute { after, .. } if after.potential == Some(ecad_model::connectivity::wiring::default_potential_id("24V")))
+        ),
         "{:?}",
         t.ops
     );
     assert!(t.ops.iter().all(|op| !matches!(op, Op::CreateWire { .. } | Op::ModifyWire { .. })), "no wire: {:?}", t.ops);
     let r = RouteId::parse(&line).unwrap();
-    assert_eq!(c.doc().routes()[&r].potential.as_ref().map(ToString::to_string).as_deref(), Some("24V"));
+    assert_eq!(
+        {
+            let d = c.doc();
+            d.routes()[&r].potential.map(|p| d.settings().wiring.potential_name(p))
+        }
+        .as_deref(),
+        Some("24V")
+    );
     // Neither `wire` nor `line`: refused in words.
     let m = c.refused("execute", json!({"command": "potential", "params": {"value": "24V"}}));
     assert!(m.contains("`wire` or `line`"), "{m}");
