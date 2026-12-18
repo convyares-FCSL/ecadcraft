@@ -298,6 +298,8 @@ pub enum Role {
     Shield,
     /// The drain's dashed line from the screen to its core, and its dot (traditional view).
     Drain,
+    /// A line tying a cable's screen marks together (the join between ovals, the drain), drawn in either view.
+    ScreenLink,
     /// A cable drawn as text: its length (`LEN = 1m`) beside its first core's line.
     LengthBeside,
 }
@@ -934,6 +936,7 @@ fn cable_unfiltered(
             out.bent = marks.bent;
         }
     }
+    out.parts.extend(crate::cables::cable_marks::screen_joins(doc, idx, cable, crate::cables::marks::scale(doc)));
     // Stored fan joins are not drawn: the trunk shows where the cable joins.
     out.hidden.extend(idx.cable_reps(cable).iter().filter(|(_, r)| r.role == ecad_model::Role::FanAnchor).flat_map(|(_, r)| r.items.iter().copied()));
     for (m, (flag, _)) in markers.iter().zip(&flags) {

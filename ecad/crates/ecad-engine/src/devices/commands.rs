@@ -60,7 +60,8 @@ pub struct PlaceParams {
     /// Without `symbol`: the definition to place (default: the built-in Two-point coil, A1 and A2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub definition: Option<DefinitionId>,
-    /// The device to add the symbol to, as a hex id (a connector: its id or tag).
+    /// The device to add the symbol to: its ID or any tag the app prints for it (`-K01`, a sub-part's `-B07 X01`, a
+    /// slot card's `-N01 Slot03`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<String>,
     /// A new device's tag, or the device that has that tag. A terminal strip is one device: placing a terminal
@@ -146,12 +147,12 @@ impl PlaceParams {
         Mode::both(self.function.as_deref(), self.location.as_deref())
     }
 
-    /// `device` read as a hex ID.
+    /// The device `device` names in `doc`: an ID or any tag the app prints for it.
     ///
     /// # Errors
-    /// Text that is not one.
-    pub(crate) fn device_id(&self) -> Result<Option<DeviceId>, CmdError> {
-        rules::device_id(self.device.as_deref())
+    /// It names no device, or two.
+    pub(crate) fn device_id(&self, doc: &ecad_model::Document) -> Result<Option<DeviceId>, CmdError> {
+        rules::device_id(doc, self.device.as_deref())
     }
 }
 
@@ -248,8 +249,7 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
     if let ecad_electrical::symbols::Kind::ConnectorHalf { .. } = starter.kind {
         return Ok(PlaceReply::Half(Box::new(crate::connectors::commands::place_half(s, &params, starter, at, degrees, mirror)?)));
     }
-    let device = params.device_id()?;
-    rules::one_of(device.is_some(), params.tag.is_some(), "device")?;
+    rules::one_of(params.device.is_some(), params.tag.is_some(), "device")?;
     let modes = params.modes()?;
     let tag = params.tag.clone();
     let rack = params.rack.clone();
@@ -258,6 +258,7 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
     let turn = params.rotation.is_none();
     let placed = in_project(s, |p, pg, page| {
         let doc = p.ledger.document();
+        let device = params.device_id(doc)?;
         let target = rules::device_target(doc, device, tag.as_deref())?;
         // A terminal clicked where a strip's terminal already is is refused, as on a wire.
         if starter.kind == ecad_electrical::symbols::Kind::TerminalBlock

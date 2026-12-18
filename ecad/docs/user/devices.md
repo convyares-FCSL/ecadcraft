@@ -105,6 +105,11 @@ the reason when the result would have two heads) and **Use -K0n** (the next free
 `setprop {"device":"<id>","key":"tag","value":"-K02","conflict":"swap"}` (or `"merge"`,
 `"next"`); `setprop` without `conflict` refuses and lists the ways forward.
 
+**Naming a device in a command.** Every command that takes a device by name (`device`, `card`, `rack`, `devices`, a
+placed symbol's `tag`) takes its ID or any tag ECAD prints for it: its own tag (`-K01`), a sub-part's `-B07 X01`, or
+a card named by its slot (`-N01 Slot03`, as `plcracks` lists it). Case and the leading `-` do not matter. The rule
+that a tag has no spaces is for a tag you give, not for one you name.
+
 ## Sub-parts
 
 A **sub-part** is a device that belongs to another device and is named by it: a connector on a sensor, a plug on
@@ -122,7 +127,7 @@ have an `X01`.
 - **Make it a device of its own again**: clear **Part of** (`subpart {"device": "-B07 X01"}`). It then has no tag
   until one is given.
 - **Delete** its device and its sub-parts go with it, in one undo step: `Deleted -B07 with its sub-parts -B07 X01`.
-- Commands take a sub-part by its printed name (`"device": "-B07 X01"`) or its ID.
+- Commands take a sub-part by its printed name (`"device": "-B07 X01"`) or its ID ([Tags](#tags)).
 - In the BOM a sub-part follows its device.
 
 Settings ▸ Standards ▸ Tags ▸ **Separator between a device and its sub-part** (`tags.sub.separator`): `space`

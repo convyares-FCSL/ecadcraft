@@ -416,13 +416,14 @@ pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPl
             };
             return Ok(JumperPlan { strip: c, n, ops, label: format!("{verb} jumper bar {tag} {cur_text}"), message, split: None });
         }
-        // Typed positions that join levels of one position replace it as written.
+        // Typed positions on more than one level replace it as written; a jumper bar on more than one level is
+        // changed only that way (an edit by labels would put it all on one level).
         let typed = input.positions.as_deref().map(|v| stored(doc, c, v)).transpose()?;
-        if let Some(t) = typed.filter(|t| t.crosses_levels()) {
+        if let Some(t) = typed.filter(|t| t.level().is_none()) {
             cross = Some(t);
-        } else if parsed.crosses_levels() {
+        } else if parsed.level().is_none() {
             return Err(CmdError::refused(format!(
-                "Jumper bar {tag} {cur_text} joins levels of one position; delete it and draw it again, or give its positions."
+                "Jumper bar {tag} {cur_text} joins more than one level; give all its positions, or delete it and draw it again."
             )));
         }
         let mut next = cur.clone();
@@ -485,36 +486,11 @@ pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPl
         let (c, _) = strip_of(doc, Some(c), None)?;
         let order = acc::positions(doc, c);
         let mut labels: Vec<String> = Vec::new();
-        let mut prev: Option<String> = None;
-        // The first pick fixes the level; another level of the same position makes a
-        // cross-level jumper bar; another level elsewhere is refused.
-        if let Some(t) = picks.first() {
-            level = crate::terminal_strips::terminal_blocks::level_of(doc, *t).0;
-        }
-        let mut cross_levels: Vec<u32> = Vec::new();
+        // The picks as runs on one level each: consecutive picks on one level are a run (with the positions between
+        // them unless `skip`); a pick on another level starts a new run. A jumper bar names exactly the levels picked,
+        // never a level between two picked levels of one position.
+        let mut runs: Vec<(u32, Vec<String>)> = Vec::new();
         for t in picks {
-            let (lv, _) = crate::terminal_strips::terminal_blocks::level_of(doc, *t);
-            let pos = crate::terminal_strips::terminal_blocks::position_label(doc, *t);
-            if lv != level {
-                if prev.as_deref() == Some(pos.as_str()) && labels.len() == 1 {
-                    if cross_levels.is_empty() {
-                        cross_levels.push(level);
-                    }
-                    cross_levels.push(lv);
-                    continue;
-                }
-                let ty = crate::terminal_strips::terminal_blocks::type_of_connection_point(doc, *t);
-                return Err(CmdError::refused(format!(
-                    "{} is on level {}; this jumper bar is on level {}. Pick level {} terminals, or Enter to finish.",
-                    crate::terminal_strips::connection_point_words(doc, *t),
-                    crate::terminal_strips::terminal_blocks::level_name(doc, c, ty, lv),
-                    crate::terminal_strips::terminal_blocks::level_name(doc, c, ty, level),
-                    crate::terminal_strips::terminal_blocks::level_name(doc, c, ty, level)
-                )));
-            }
-            if !cross_levels.is_empty() {
-                return Err(CmdError::refused("A jumper bar between levels of one position ends there; Enter to finish."));
-            }
             let term = doc.connection_points().get(t).ok_or(CmdError::NotFound(Noun::TerminalBlock))?;
             if term.device() != Some(c) {
                 return Err(CmdError::refused(format!(
@@ -523,17 +499,35 @@ pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPl
                     strip_words(doc, c)
                 )));
             }
+            let (lv, _) = crate::terminal_strips::terminal_blocks::level_of(doc, *t);
             let l = crate::terminal_strips::terminal_blocks::position_label(doc, *t);
-            let add = match (&prev, input.skip) {
-                (Some(a), false) => range_between(&order, a, &l),
-                _ => vec![l.clone()],
-            };
-            for x in add {
-                if !labels.contains(&x) {
-                    labels.push(x);
+            match runs.last_mut() {
+                Some((n, run)) if *n == lv => {
+                    let add = match (run.last(), input.skip) {
+                        (Some(a), false) => range_between(&order, a, &l),
+                        _ => vec![l.clone()],
+                    };
+                    for x in add {
+                        if !run.contains(&x) {
+                            run.push(x);
+                        }
+                    }
                 }
+                _ => runs.push((lv, vec![l])),
             }
-            prev = Some(l);
+        }
+        if let [(n, run)] = runs.as_slice() {
+            level = *n;
+            labels.clone_from(run);
+        } else if !runs.is_empty() {
+            // Picks on several levels: each run written on its own level (`2.2, 2.5`), joined as one jumper bar.
+            if input.positions.is_some() {
+                return Err(CmdError::refused(
+                    "Picked terminals on several levels can't be combined with typed positions; pick them all, or type them all.",
+                ));
+            }
+            let text: Vec<String> = runs.iter().map(|(n, run)| canonical_of(run, &order, *n, None)).collect();
+            cross = Some(jumper_bars::parse(&text.join(", "))?);
         }
         if let Some(v) = &input.positions {
             // Typed positions keep their level and point (`1.3-4.3`); a typed
@@ -555,10 +549,6 @@ pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPl
                     labels.push(l);
                 }
             }
-        }
-        if let (Some(lo), Some(hi), Some(pos)) = (cross_levels.iter().min(), cross_levels.iter().max(), labels.first()) {
-            // A cross-level jumper bar names both levels (`1.1-1.3`).
-            cross = Some(jumper_bars::parse(&format!("{pos}.{lo}-{pos}.{hi}"))?);
         }
         let n = next_jumper_bar(&strip_data(doc, c)).ok_or(CmdError::refused(JUMPER_BARS_FULL))?;
         (c, n, None, labels, format!("Jumper bar {}", strip_words(doc, c)), None)
@@ -613,6 +603,20 @@ pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPl
         (Some(_), Some(_)) => format!("{tx_label}."),
         (None, _) => format!("Jumper bar {tag} {shown}."),
     };
+    // A range of levels joins every level from one end to the other: said, so it never joins one unseen.
+    let between: Vec<String> = cross
+        .iter()
+        .flat_map(Positions::spans)
+        .filter_map(|sp| match sp {
+            jumper_bars::Span::Levels { position, lo, hi } if hi > lo + 1 => {
+                let mid: Vec<String> = ((lo + 1)..hi).map(|l| format!("{position}.{l}")).collect();
+                let mid = mid.join(", ");
+                Some(format!("{position}.{lo}-{position}.{hi} also joins {mid}; to join only its two ends, write {position}.{lo}, {position}.{hi}"))
+            }
+            _ => None,
+        })
+        .collect();
+    let message = if between.is_empty() || text.is_none() { message } else { format!("{message} {}.", between.join("; ")) };
     Ok(JumperPlan { strip: c, n, ops, label: tx_label, message, split: extra_text })
 }
 
@@ -707,8 +711,9 @@ pub struct JumperBarParam {
     pub n: Option<u64>,
 }
 
-/// Makes a jumper bar (`{strip | connection_points, positions?, skip?, shown?}`: ranges between consecutive picks unless
-/// `skip`), or edits one (`{jumper_bar, add?, remove?, positions?, split_at?, drop_missing?, delete?, shown?}`); `shown`
+/// Makes a jumper bar (`{strip | connection_points, positions?, skip?, shown?}`: ranges between consecutive picks on one
+/// level unless `skip`; picks on several levels join exactly the levels picked, never one between them), or edits one
+/// (`{jumper_bar, add?, remove?, positions?, split_at?, drop_missing?, delete?, shown?}`); `shown`
 /// alone hides or shows it. One transaction.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

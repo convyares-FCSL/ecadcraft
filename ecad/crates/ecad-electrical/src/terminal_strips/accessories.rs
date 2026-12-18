@@ -597,7 +597,8 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
             cross,
         });
     }
-    // Lanes: greedy by first position, then jumper bar number (stable); per level (jumper bars on
+    // Lanes: greedy by first position, then jumper bar number (stable); a bar that starts where a lane's last bar ends
+    // meets it in that position (they join there), so it takes that lane; per level (jumper bars on
     // different levels run through different symbols), cross-level jumper bars in lane 0.
     let mut by_first: Vec<usize> = (0..infos.len()).collect();
     by_first.sort_by_key(|i| infos.get(*i).map(|l| (l.level, l.first, l.n)));
@@ -611,7 +612,7 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
             lanes.clear();
             lane_level = Some(l.level);
         }
-        match lanes.iter().position(|end| *end < l.first) {
+        match lanes.iter().position(|end| *end <= l.first) {
             Some(k) => {
                 l.lane = k;
                 if let Some(e) = lanes.get_mut(k) {

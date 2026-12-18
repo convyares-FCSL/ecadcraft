@@ -62,14 +62,14 @@ pub(crate) fn place_level(
     mirror: bool,
 ) -> Result<ecad_electrical::devices::commands::place::PlacedLevel, CmdError> {
     let (ty, level) = tt::of_starter(starter.key).ok_or_else(|| CmdError::refused("That symbol is not a terminal level."))?;
-    let device = params.device_id()?;
     let tag = params.tag.clone();
     let position = params.position.clone();
-    ecad_electrical::devices::commands::place::one_of(device.is_some(), tag.is_some(), "strip")?;
+    ecad_electrical::devices::commands::place::one_of(params.device.is_some(), tag.is_some(), "strip")?;
     let modes = params.modes()?;
     let placed = in_project(s, |p, pg, page| {
         let style = plain_style(p);
         let doc = p.ledger.document();
+        let device = params.device_id(doc)?;
         let (strip, new_tag) = ecad_electrical::devices::commands::place::strip_target(doc, device, tag.as_deref())?;
         let mut ops = Vec::new();
         let def = definition_for(doc, &mut p.ids, starter, &mut ops)?;

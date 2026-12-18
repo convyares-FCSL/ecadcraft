@@ -3,6 +3,7 @@ pub(crate) mod connector_pins_on_the_demo;
 pub(crate) mod estop_on_the_demo;
 pub(crate) mod numbering;
 pub(crate) mod offer_on_the_demo;
+pub(crate) mod printed_tags_on_the_demo;
 pub(crate) mod reads;
 pub(crate) mod ssr_on_the_demo;
 pub(crate) mod sub_parts;

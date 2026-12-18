@@ -300,7 +300,7 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("pins", 3.0, 5.0, ".s"),
     ("pinp", 1.0, 6.0, ".p"),
     // Cable marks: drawn on two cores 5 apart, no connection points.
-    ("twist", 5.0, 12.0, ""),
+    ("twist", 5.0, 6.0, ""),
     ("screen", 8.0, 2.0, ""),
 ];
 

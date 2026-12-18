@@ -115,14 +115,14 @@ fn level_writes_by_the_agent_then_refused_with_writes_off() {
             let v = c.exec("terminalblocklabel", params.clone());
             assert_one_by_agent(&mut c, n, &format!("terminalblocklabel {params} → {v}"));
         }
-        // Jumper on two picked levels of one position: a cross-level link.
+        // Jumper on two picked levels of one position: it joins those two levels, never level 2 between them.
         let (a, b) = (level(&mut c, &x1, "1", ".1.1"), level(&mut c, &x1, "1", ".3.1"));
         let n = c.log().len();
         c.exec("jumper", json!({"connection_points": [a, b]}));
-        let ops = assert_one_by_agent(&mut c, n, "jumper 1.1 → 1.3").ops;
+        let ops = assert_one_by_agent(&mut c, n, "jumper 1.1, 1.3").ops;
         assert!(
             ops.iter()
-                .any(|o| matches!(o, Op::ModifyDevice { after, .. } if after.device_type.as_strip().is_some_and(|s| s.jumper_bars.values().any(|j| ["1.1-1.3", "1-1.3"].contains(&j.positions.text().replace(' ', "").as_str()))))),
+                .any(|o| matches!(o, Op::ModifyDevice { after, .. } if after.device_type.as_strip().is_some_and(|s| s.jumper_bars.values().any(|j| ["1.1,1.3", "1,1.3"].contains(&j.positions.text().replace(' ', "").as_str()))))),
             "{ops:?}"
         );
         // Hostile input: refused through MCP, nothing recorded.

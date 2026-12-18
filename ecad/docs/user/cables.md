@@ -101,10 +101,12 @@ the wire list stay exactly as they were, and the cores still list under the cabl
   between the two cores. **Twist** and **Screen** at the prompt switch between them; the tool stays on until Enter.
 - **Which cores:** the two it sits on. Where the cable's cores are grouped in pairs (a type such as `2x2x0.5`), the pair
   of the nearest core; with no groups, the two nearest. The mark is laid onto them, sized to their spacing.
-- **Twist:** the two cores cross, open and cross again under it. Each core line is drawn broken across the mark, so
+- **Twist:** the two cores cross once under it, an X; the cores stay straight at their own spacing on either side. Each core line is drawn broken across the mark, so
   only the crossing shows; the break is worked out from the mark's place each time the page is drawn, and the wires
   keep their own lines.
-- **Screen:** a dashed oval round the two cores; the cores run on through it.
+- **Screen:** a dashed oval round the two cores; the cores run on through it. The ovals of one cable that stand at one
+  end are joined by a line, and a grey drain line stands out from the outer oval and runs along the cable to the other
+  marked end (one marked end: a short stub). Which end is earthed is not stored, so the drain joins both marked ends.
 - **Remove one:** select it and erase it, or undo.
 
 In the command window: `cablemark {cable?, symbol: "twist" | "screen", at: [x, y], degrees?}` (the cable by tag or ID,

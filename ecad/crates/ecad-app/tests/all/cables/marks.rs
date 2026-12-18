@@ -136,3 +136,37 @@ fn the_symbol_library_twist_starts_cable_mark_and_a_click_draws_it() {
     assert_eq!(marks(&mut h, k), 0, "the mark is gone");
     assert_eq!(doc(&mut h).cables()[&k].cores, cores, "the cable keeps its cores");
 }
+
+/// The screens of one cable's pairs are joined by a line at each end, and a drain line stands out from the outer oval
+/// and runs along the cable to the other end; the ovals themselves stay one per pair.
+#[test]
+fn the_screens_of_one_cables_pairs_are_joined_and_drain_along_the_cable() {
+    let (_tmp, mut h, _) = demo("cable-marks-joined");
+    let page = doc(&mut h).page_order()[0];
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(2);
+    let xs = [150.0, 155.0, 165.0, 170.0];
+    let pts: Vec<(f64, f64)> = xs.iter().flat_map(|x| [(*x, 150.0), (*x, 175.0)]).collect();
+    crate::common::points_at(h.state_mut(), &pts);
+    let before: Vec<WireId> = doc(&mut h).wires().keys().copied().collect();
+    for x in xs {
+        ok(&mut h, &format!(r#"wire {{"points":[[{x},150],[{x},175]]}}"#));
+    }
+    let new: Vec<String> = doc(&mut h).wires().keys().filter(|w| !before.contains(w)).map(|w| w.hex()).collect();
+    let cables_before: Vec<CableId> = doc(&mut h).cables().keys().copied().collect();
+    h.state_mut().cad.run("cableadd", json!({"wires": new})).unwrap();
+    let k = doc(&mut h).cables().keys().find(|c| !cables_before.contains(c)).copied().unwrap();
+    h.state_mut().cad.run("cableview", json!({"cable": k.hex(), "view": "text"})).unwrap();
+    for y in [170.0, 155.0] {
+        for x in [152.5, 167.5] {
+            h.state_mut().cad.run("cablemark", json!({"cable": k.hex(), "symbol": "screen", "at": [x, y]})).unwrap();
+        }
+    }
+    h.run_steps(3);
+    assert!(drawn_through(&mut h, page, Pt::new(160.0, 170.0)), "the two ovals at one end are joined by a line");
+    assert!(drawn_through(&mut h, page, Pt::new(160.0, 155.0)), "and at the other end");
+    assert!(
+        drawn_through(&mut h, page, Pt::new(143.5, 162.5)) || drawn_through(&mut h, page, Pt::new(143.5, 163.0)),
+        "the drain runs along the cable"
+    );
+}
