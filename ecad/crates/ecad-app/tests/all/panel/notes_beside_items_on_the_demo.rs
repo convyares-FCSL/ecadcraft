@@ -142,12 +142,15 @@ fn scene(tag: &str) -> Scene {
     let third = item_of(&run(&mut h, "rail", json!({"location": "+CP1", "from": [50, 250], "length": 450})));
     // Between the lower two rails, across the line halfway between them.
     let lower = item_of(&run(&mut h, "trunking", json!({"location": "+CP1", "from": [30, 350], "length": 490, "size": "40x60"})));
-    let left =
-        item_of(&run(&mut h, "cutout", json!({"location": "+CP1", "at": [12, 650], "size": "16x80", "note": "LEFT CUT-OUT FOR CABLE ACCESS"})));
+    let left = item_of(&run(
+        &mut h,
+        "cutout",
+        json!({"location": "+CP1", "at": [12, 650], "size": "16x80", "note": "LEFT CUT-OUT IN THE BASE OF THE TRUNKING TO ALLOW FOR CABLE ACCESS"}),
+    ));
     let right = item_of(&run(
         &mut h,
         "cutout",
-        json!({"location": "+CP1", "at": [width - 12.0, 650], "size": "16x80", "note": "RIGHT CUT-OUT FOR CABLE ACCESS"}),
+        json!({"location": "+CP1", "at": [width - 12.0, 650], "size": "16x80", "note": "RIGHT CUT-OUT IN THE BASE OF THE TRUNKING TO ALLOW FOR CABLE ACCESS"}),
     ));
     Scene { _tmp: tmp, h, rails: [first, second, third], trunking: [upper, lower], cuts: [left, right] }
 }
@@ -164,11 +167,17 @@ fn a_note_sits_beside_its_item_and_its_leader_crosses_no_device() {
     let win = window_on_page(&l);
     let cut = parts(&mut s.h, page);
     let [left, right] = s.cuts;
-    let l_note = note_texts(&cut, left, "LEFT");
-    let r_note = note_texts(&cut, right, "RIGHT");
-    assert!(!l_note.is_empty() && !r_note.is_empty(), "both cut-out notes print");
+    let l_note = note_texts(&cut, left, "");
+    let r_note = note_texts(&cut, right, "");
+    assert!(l_note.len() > 1 && r_note.len() > 1, "both cut-out notes print, wrapped");
     assert!(l_note.iter().all(|t| text_box(t).1.x <= win.0.x + 1e-6), "the left cut-out's note is in the left margin");
     assert!(r_note.iter().all(|t| text_box(t).0.x >= win.1.x - 1e-6), "the right cut-out's note is in the right margin");
+    // Both margins fit the drawing area: a note wraps narrower rather than run off the page.
+    let (left_edge, right_edge) = (l.paper(l.area.0), l.paper(l.area.2));
+    for t in l_note.iter().chain(&r_note) {
+        let (lo, hi) = text_box(t);
+        assert!(lo.x >= left_edge - 1e-6 && hi.x <= right_edge + 1e-6, "{} stays inside the drawing area", t.value);
+    }
     // Every footprint on the page, as the page draws it.
     let d = doc(&mut s.h);
     let e = *d.enclosures().keys().next().unwrap();

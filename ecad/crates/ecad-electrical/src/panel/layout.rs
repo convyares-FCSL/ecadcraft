@@ -12,7 +12,7 @@
 
 use ecad_model::Pt;
 use ecad_model::document::sheet::{keep_out, margins_of, sheet_of, unit_scale};
-use ecad_model::objects::panel::{CableEntry, Crop, Face, FacePt, PanelView, Scale, Size2, ViewFaces};
+use ecad_model::objects::panel::{Axis, CableEntry, Crop, Face, FacePt, PanelView, Scale, Size2, ViewFaces};
 use ecad_model::{Document, Enclosure, PageId, PageKind, PanelItemKind, Word};
 
 use crate::panel::notes::Side;
@@ -105,7 +105,8 @@ pub fn rail_window(doc: &Document, enc: &Enclosure, rail: ecad_model::PanelItemI
 /// The window a view of a band of rails shows ([`Crop::Rails`]): the face's whole width, from halfway between what the
 /// two rails hold (their bars and devices) and what the next rail above holds (or the face's top) to halfway to what the
 /// next rail below holds (or its bottom), so bands of neighbouring rails tile the face. It reaches further to take in whole
-/// each trunking run lying between what the neighbouring rails hold, so a run between two bands prints whole on both.
+/// each trunking run along the rails lying between them and the neighbouring rails' bars, so a run between two bands
+/// prints whole on both.
 /// `None` when either rail is gone or they are on different faces.
 pub fn rails_window(doc: &Document, enc: &Enclosure, first: ecad_model::PanelItemId, last: ecad_model::PanelItemId) -> Option<Window> {
     let (a, b) = (rail_window(doc, enc, first)?, rail_window(doc, enc, last)?);
@@ -119,22 +120,25 @@ pub fn rails_window(doc: &Document, enc: &Enclosure, first: ecad_model::PanelIte
     let others = doc.panel_items().iter().filter(|(id, it)| it.enclosure == e && it.is_rail() && it.face == a.face && **id != first && **id != last);
     // Halfway between what the two rails hold and what the next rail holds: its devices, not only its bar.
     let (in0, in1) = (y0 + CROP_MARGIN, y1 - CROP_MARGIN);
-    // Where what the nearest rails above and below hold begins: the face's edges with none.
+    // The bars of the nearest rails above and below: the face's edges with none.
     let (mut above, mut below) = (size.height.0, 0.0_f64);
     for (id, it) in others {
         let (Some(r), Some(w)) = (crate::panel::geometry::item_rect(&it.kind), rail_window(doc, enc, *id)) else { continue };
         let (lo, hi) = (w.lo.y.0 + CROP_MARGIN, w.hi.y.0 - CROP_MARGIN);
         if r.y0 >= in1 {
             top = top.min((in1 + lo) / 2.0);
-            above = above.min(lo);
+            above = above.min(r.y0);
         } else if r.y1 <= in0 {
             bottom = bottom.max((in0 + hi) / 2.0);
-            below = below.max(hi);
+            below = below.max(r.y1);
         }
     }
-    // A trunking run between what the neighbouring rails hold prints whole, as a pack draws the runs above and below its
-    // two rails: the band reaches past halfway to take it in.
-    let runs = doc.panel_items().values().filter(|it| it.enclosure == e && it.face == a.face && matches!(it.kind, PanelItemKind::Trunking { .. }));
+    // A trunking run along the rails between them and the next rails' bars prints whole, as a pack draws the runs above
+    // and below its two rails: the band reaches past halfway to take it in. A run across the rails is cut as before.
+    let runs = doc
+        .panel_items()
+        .values()
+        .filter(|it| it.enclosure == e && it.face == a.face && matches!(it.kind, PanelItemKind::Trunking { axis: Axis::Horizontal, .. }));
     for r in runs.filter_map(|it| crate::panel::geometry::item_rect(&it.kind)) {
         if r.y0 >= below - 1e-9 && r.y1 <= above + 1e-9 {
             bottom = bottom.min(r.y0);
@@ -179,9 +183,16 @@ pub fn layout(doc: &Document, page: PageId, enc: &Enclosure) -> Option<FaceLayou
             .find(|(_, x)| x.location == enc.location)
             .map(|(e, _)| crate::panel::notes::targets(doc, e, view.faces, Some(w)))
             .unwrap_or_default();
-        let left = if lists(doc, view) || sides.iter().any(|t| t.side == Side::Left) { NOTE_ROOM } else { 0.0 };
-        let right = if sides.iter().any(|t| t.side == Side::Right) { NOTE_ROOM + LEFT_OF_FACES } else { 0.0 };
+        let has_left = lists(doc, view) || sides.iter().any(|t| t.side == Side::Left);
+        let has_right = sides.iter().any(|t| t.side == Side::Right);
         let (ww, wh) = ((w.hi.x.0 - w.lo.x.0) / n, (w.hi.y.0 - w.lo.y.0) / n);
+        // Each column takes its full room when the drawing area has it, else an even share of what is left beside the
+        // view, so the notes wrap narrower and stay on the page.
+        let columns = f64::from(u8::from(has_left) + u8::from(has_right));
+        let free = a.2 - a.0 - ww - LEFT_OF_FACES - if has_right { LEFT_OF_FACES } else { 0.0 };
+        let room = if columns > 0.0 { NOTE_ROOM.min(free / columns).max(0.0) } else { 0.0 };
+        let left = if has_left { room } else { 0.0 };
+        let right = if has_right { room + LEFT_OF_FACES } else { 0.0 };
         let (bw, bh) = (ww + LEFT_OF_FACES + left + right, wh + BELOW_FACES);
         let x = (a.0 + a.2 - bw) / 2.0 + LEFT_OF_FACES + left;
         let y = (a.1 + a.3) / 2.0 + BELOW_FACES / 2.0 - wh / 2.0;
@@ -290,6 +301,15 @@ impl FaceLayout {
     pub fn column_left(&self) -> Option<f64> {
         let w = self.shown?;
         Some(self.to_page(w.face, w.hi)?.x + self.paper(LEFT_OF_FACES + 2.0))
+    }
+
+    /// How wide a note column is, page units: [`NOTE_ROOM`] less its gaps, or less where the drawing area is narrower
+    /// (`left`: the left column, else the right one).
+    pub fn column_width(&self, left: bool) -> f64 {
+        let full = self.paper(NOTE_ROOM - 6.0);
+        let room =
+            if left { self.column_right().map(|r| r - self.paper(self.area.0)) } else { self.column_left().map(|l| self.paper(self.area.2) - l) };
+        room.map_or(full, |r| full.min(r - self.paper(2.0)).max(0.0))
     }
 
     /// The shown part of the view, page units (low and high corners): its window, else its faces.

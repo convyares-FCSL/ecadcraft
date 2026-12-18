@@ -51,7 +51,7 @@ A page can also show **several rails**, as a printed pack puts two rails on each
 `newpage {"location":"+CP1","rails":["<id>","<id>"]}` shows the plate's whole width from halfway to the next rail
 above and its devices (or the plate's top) to halfway to the next rail and its devices below (or its bottom), so pages of rails 1/2, 3/4 and 5/6
 tile the plate; everything mounted in that band prints with them: trunking, cut-outs and devices fixed to the plate.
-A trunking run between the two rails and what the next rails hold prints whole, never cut at the halfway line, so the
+A trunking run along the rails, between the two rails and the next rails, prints whole, never cut at the halfway line, so the
 runs above and below the two rails show on the page, and a run between two pages' rails shows whole on both.
 Or any rectangle of the plate: `newpage {"location":"+CP1","area":{"lo":{"x":0,"y":100},"hi":{"x":530,"y":400}}}`
 (millimetres from the plate's bottom-left corner; one that runs off the plate is refused). Both are drawn at 1:2,
@@ -74,7 +74,8 @@ keeps its rectangle.
   (left of the view or right of it), on the overview in the column at the left of the faces. Notes in one column
   never overlap; a note pushed down so its leader would run through a device leads to the item's edge level with it
   instead. A trunking run's note also prints on each page that shows another run of the same size with no note of
-  its own, leading to that run, so `ALL TRUNKING 50x75 SLOTTED` prints on every page with trunking. Notes come first
+  its own, leading to that run, so `ALL TRUNKING 50x75 SLOTTED` prints on every page with trunking. On a page too
+  narrow for both columns at full width, each column narrows and its notes wrap to it. Notes come first
   in the left column. A note that would run below the drawing area is not printed, and never without a word:
   the command that set a note answers with every note of the enclosure that a page has no room for (`not_shown`),
   `pageprops` names a page's, and Checks lists each (`panel-note-not-shown`) on its page.
