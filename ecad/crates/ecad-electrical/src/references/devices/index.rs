@@ -40,7 +40,7 @@ impl RefIndex {
         }
         let mut idx = RefIndex::default();
         for (g, list) in groups {
-            idx.insert_group(g, list);
+            idx.insert_group(doc, g, list);
         }
         // Connectors' members and edges.
         for c in doc.devices().keys() {
@@ -52,7 +52,7 @@ impl RefIndex {
         let names: BTreeSet<&str> = doc.continuation_names().map(|(k, _)| k).collect();
         for k in names {
             if let Some((g, list)) = crate::continuations::group_named(doc, k) {
-                idx.insert_group(g, list.into_iter().map(|r| (r, Class::Arrow)).collect());
+                idx.insert_group(doc, g, list.into_iter().map(|r| (r, Class::Arrow)).collect());
             }
         }
         idx
@@ -110,7 +110,7 @@ impl RefIndex {
             let Some(name) = crate::continuations::name_of(doc, c) else { return };
             if let Some((key, list)) = crate::continuations::group_named(doc, &name) {
                 self.remove(key);
-                self.insert_group(key, list.into_iter().map(|r| (r, Class::Arrow)).collect());
+                self.insert_group(doc, key, list.into_iter().map(|r| (r, Class::Arrow)).collect());
             }
             return;
         }
@@ -144,11 +144,11 @@ impl RefIndex {
             }
             Group::Continuation(_) => Vec::new(),
         };
-        self.insert_group(g, list);
+        self.insert_group(doc, g, list);
     }
 
     /// Add group `g` with its members `list` (classes decided) and its edges.
-    fn insert_group(&mut self, g: Group, list: Vec<(RepresentationId, Class)>) {
+    fn insert_group(&mut self, doc: &Document, g: Group, list: Vec<(RepresentationId, Class)>) {
         if list.is_empty() {
             return;
         }
@@ -163,11 +163,17 @@ impl RefIndex {
                     }
                 }
             }
-            Group::Device(_) => {
+            Group::Device(c) => {
                 if let Some((h, _)) = list.iter().find(|(_, c)| *c == Class::Head) {
                     for (ch, _) in list.iter().filter(|(_, c)| *c == Class::Child) {
                         edges.push((*ch, *h));
                         edges.push((*h, *ch));
+                    }
+                } else if let Some(lead) = crate::symbols::reps::lead(doc, c) {
+                    // A hand switch's blocks on other pages show its lead's place (one way: the lead has no table).
+                    let page = |r: &RepresentationId| doc.representations().get(r).map(|x| x.page);
+                    for (ch, _) in list.iter().filter(|(r, k)| *k == Class::Child && *r != lead && page(r) != page(&lead)) {
+                        edges.push((*ch, lead));
                     }
                 }
             }

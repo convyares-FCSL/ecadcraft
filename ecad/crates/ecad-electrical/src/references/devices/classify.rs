@@ -72,10 +72,29 @@ pub struct Device {
     /// Its head ([`crate::symbols::reps::head`]: the first head symbol in book order, then top-left; never
     /// by ID or placement order).
     pub head: Option<RepresentationId>,
+    /// A switch worked by hand: its lead block ([`crate::symbols::reps::lead`]), whose place its blocks on other
+    /// pages show. `None` when it has a head.
+    pub lead: Option<RepresentationId>,
     /// Its children, in ID order.
     pub children: Vec<RepresentationId>,
     /// Its drawn poles, children in ID order, each child's poles in its connection point order.
     pub poles: Vec<DrawnPole>,
+}
+
+impl Device {
+    /// Whose place child `rep`'s text shows: the head; else, for a block of a switch worked by hand on a page
+    /// other than its lead's, the lead (blocks drawn beside the lead need none).
+    pub fn shown_by(&self, doc: &Document, rep: RepresentationId) -> Option<RepresentationId> {
+        if !self.children.contains(&rep) {
+            return None;
+        }
+        if self.head.is_some() {
+            return self.head;
+        }
+        let lead = self.lead.filter(|l| *l != rep)?;
+        let page = |r: RepresentationId| doc.representations().get(&r).map(|x| x.page);
+        (page(lead)? != page(rep)?).then_some(lead)
+    }
 }
 
 /// The anchor of a representation: a symbol's insertion point, else the
@@ -154,7 +173,8 @@ pub fn device(doc: &Document, c: DeviceId) -> Device {
             });
         }
     }
-    Device { component: c, head, children, poles }
+    let lead = crate::symbols::reps::lead(doc, c);
+    Device { component: c, head, lead, children, poles }
 }
 
 /// The class of member `rid` of its group, as the index keeps it.

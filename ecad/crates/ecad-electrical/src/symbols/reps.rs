@@ -141,6 +141,20 @@ pub fn head(doc: &Document, c: DeviceId) -> Option<RepresentationId> {
     heads(doc, c).into_iter().next()
 }
 
+/// The block a switch worked by hand (stored type: switching, manual operator) leads with: its first
+/// contact in book order, where its push button or lever is read from. `None` for any other device, and
+/// for a switch that has a head. A block of the switch on another page shows the lead's place, as a
+/// contact shows its coil's.
+pub fn lead(doc: &Document, c: DeviceId) -> Option<RepresentationId> {
+    use ecad_model::DeviceType;
+    use ecad_model::objects::devices::Operator;
+    let manual = matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(DeviceType::Switching(s)) if s.operator == Operator::Manual);
+    if !manual || head(doc, c).is_some() {
+        return None;
+    }
+    of_device(doc, c, View::Schematic, |r| rep_type(doc, r).is_child() && ecad_model::document::sheet::page_checks(doc, r.page)).into_iter().next()
+}
+
 /// Device `c`'s main symbol: its head, else its first symbol (in book order) with no part of its own
 /// ([`PartRole::Other`]: a project symbol that makes a device). Never an additional main symbol.
 pub fn main_symbol(doc: &Document, c: DeviceId) -> Option<RepresentationId> {

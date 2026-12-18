@@ -10,6 +10,8 @@
 //! - [`execute`] runs one command through `Session::execute` (never `CadApp::run`, so UI-only
 //!   commands stay unknown) after [`crate::agent::policy::check`], with the project told how many
 //!   transactions the call may still record; a call that records more is taken back and refused.
+//!   A name that is no command is refused as such, naming up to three offered commands it may mean
+//!   ([`crate::agent::policy::near_commands`]).
 //! - With `dry_run`, [`execute`] runs a generic command as a dry run: it answers what the command
 //!   would record and records nothing, so it runs with writes off too (the allowlist and the file
 //!   refusals still apply). A session command refuses it ([`dry_run_refused`]).
@@ -293,7 +295,10 @@ fn set_dry_run(s: &mut Session, p: &ProjectHandle, dry: bool) -> Result<(), Proj
 pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Value) -> Result<Value, ProjectError> {
     let given = req.get("command").and_then(Value::as_str).ok_or(ProjectError::refused("missing `command`"))?.to_string();
     let params = req.get("params").cloned().filter(|v| !v.is_null()).unwrap_or_else(|| json!({}));
-    let id = crate::cad::find_command(&given).map_or_else(|| given.to_ascii_lowercase(), |c| c.id.to_string());
+    let Some(id) = crate::cad::find_command(&given).map(|c| c.id.to_string()) else {
+        let near = policy::near_commands(&given, cadcraft_engine::command_specs().iter().map(|c| c.id));
+        return Err(ProjectError::refused(policy::no_such_command(&given, &near)));
+    };
     let dry = dry_run_of(req)?;
     if dry && policy::offered(&id).is_some() && !crate::commands::is_generic(&id) {
         return Err(ProjectError::refused(dry_run_refused(&id)));

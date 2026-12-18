@@ -317,6 +317,34 @@ pub fn not_offered(id: &str) -> String {
     )
 }
 
+/// Said when `id` names no command at all, with the offered commands it may mean (`near`).
+pub fn no_such_command(id: &str, near: &[&str]) -> String {
+    let hint = match near {
+        [] => String::new(),
+        [one] => format!(" Did you mean {one}?"),
+        many => format!(" Did you mean one of {}?", many.join(", ")),
+    };
+    format!("Refused: {} is not a command.{hint} list_commands shows the commands agents run. Nothing was changed.", id.to_ascii_uppercase())
+}
+
+/// The offered command ids `id` may mean: those holding its letters in order (`termlabel` →
+/// `terminalblocklabel`), shortest first, at most three. Ids under three letters match nothing.
+pub fn near_commands<'a>(id: &str, ids: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
+    let want = id.to_ascii_lowercase();
+    if want.chars().count() < 3 {
+        return Vec::new();
+    }
+    let holds = |c: &str| {
+        let mut rest = c.chars();
+        want.chars().all(|w| rest.any(|x| x == w))
+    };
+    let mut near: Vec<&str> = ids.into_iter().filter(|c| offered(c).is_some() && holds(c)).collect();
+    near.sort_by_key(|c| (c.len(), *c));
+    near.dedup();
+    near.truncate(3);
+    near
+}
+
 /// Said when the project opened read-only (`why` from the file layer).
 pub(crate) fn project_read_only(why: &str) -> String {
     format!("Refused: the project opened read-only ({why}). Nothing was changed.")

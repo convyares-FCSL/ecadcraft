@@ -7,7 +7,9 @@
 //!   ([`index::RefIndex`]'s edges) decides which members of a group point at which:
 //!   every cable reference end at every other end of its cable; every **child** (a symbol with
 //!   contact poles) of a device at its **head** (its exclusive symbol: coil, MCB, motor…) and the
-//!   head at every child. A device without a head has no references.
+//!   head at every child. A switch worked by hand has no head: each of its blocks on a page other than its **lead**
+//!   (its first block in book order, [`crate::symbols::reps::lead`]) shows the lead's place. Any other device
+//!   without a head has no references.
 //! - Everything here is derived from the document and never stored: the index ([`index::RefIndex`]), the
 //!   text under a contact (its head's place, [`table::contact_text`]) and the **contact mirror table**
 //!   under a head (`table`): one row per pole, NO or NC, power or auxiliary, its labels and its
