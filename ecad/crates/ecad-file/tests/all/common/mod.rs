@@ -1,6 +1,6 @@
 //! A deterministic project history exercising every kind of record value: awkward numbers,
 //! non-ASCII property keys, embedded definitions (two instances of one, a second version), one
-//! device of every device type with each field set, conductors (a busbar run among them), PLC channel points, a panel busbar, cables, settings, a named version,
+//! device of every device type with each field set, conductors (a busbar run among them), PLC channel points, a panel busbar, a page of a band of rails, cables, settings, a named version,
 //! undo and redo.
 
 #![allow(dead_code)]
@@ -604,6 +604,30 @@ pub(crate) fn fixture() -> Fixture {
         };
         let id = f.ids.fresh();
         f.commit("Busbar", vec![Op::CreatePanelItem { id, item }]);
+    }
+    // A second rail and a page of the band holding both rails.
+    {
+        use ecad_model::geometry::units::Mm;
+        use ecad_model::objects::panel::{Axis, Crop, FacePt, PanelView, RailProfile, Scale, ViewFaces};
+        let doc = f.ledger.document();
+        let (rail, enclosure) = doc.panel_items().iter().find(|(_, it)| it.is_rail()).map(|(id, it)| (*id, it.enclosure)).unwrap();
+        let index = doc.page_order().len();
+        let (second, band): (PanelItemId, PageId) = (f.ids.fresh(), f.ids.fresh());
+        let item = PanelItem {
+            enclosure,
+            face: ecad_model::objects::panel::Face::Plate,
+            kind: ecad_model::objects::panel::PanelItemKind::Rail {
+                from: FacePt::new(20.0, 400.0),
+                length: Mm(500.0),
+                axis: Axis::Horizontal,
+                profile: RailProfile::Ts35x7_5,
+                part: Default::default(),
+            },
+            note: None,
+        };
+        let view = PanelView { faces: ViewFaces::Plate, crop: Crop::Rails { first: rail, last: second }, cable_entry: Default::default() };
+        let page = Page { kind: PageKind::PanelLayout { enclosure, scale: Scale::S2, view }, ..Page::titled("Panel +CP1 rails 1, 2").unwrap() };
+        f.commit("Rail band page", vec![Op::CreatePanelItem { id: second, item }, Op::AddPage { id: band, page, index }]);
     }
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
     for (key, value) in [("note", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {

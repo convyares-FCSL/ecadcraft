@@ -6,6 +6,7 @@
 mod devices;
 mod first_location;
 mod footprint_select;
+mod rail_pairs_on_the_demo;
 mod right_panel;
 mod scale_fits;
 mod strip;

@@ -271,6 +271,10 @@ pub enum Crop {
     Whole,
     /// A rectangle round rail `PanelItemId` and the devices on it, drawn from the rail where it is now.
     Rail(PanelItemId),
+    /// A band of the face across its whole width holding rails `first` to `last` (and anything between them): from
+    /// halfway to the next rail above to halfway to the next rail below, or the face's edge; worked out from the rails
+    /// where they are now, so a moved or resized rail moves the band.
+    Rails { first: PanelItemId, last: PanelItemId },
     /// A fixed rectangle of the face, face millimetres.
     Rect { lo: FacePt, hi: FacePt },
 }
@@ -307,12 +311,14 @@ impl PanelView {
         *self == PanelView::default()
     }
 
-    /// Why it is not well formed, if it is not: a rectangle crop with an empty or unusable rectangle, or a crop
+    /// Why it is not well formed, if it is not: a rectangle crop with an empty or unusable rectangle, a band of rails
+    /// naming one rail twice, or a crop
     /// of both faces at once.
     pub fn problem(&self) -> Option<&'static str> {
         match self.crop {
             Crop::Whole => None,
             _ if self.faces == ViewFaces::Both => Some("a cropped view shows one face: plate or door"),
+            Crop::Rails { first, last } if first == last => Some("a band of rails names two rails; one rail is a rail crop"),
             Crop::Rect { lo, hi } if !(lo.ok() && hi.ok() && hi.x.0 > lo.x.0 && hi.y.0 > lo.y.0) => {
                 Some("a view's rectangle needs a low corner below and left of its high corner, within 100 m")
             }

@@ -1,4 +1,4 @@
-//! An enclosure, its panel items (one with a note), its panel layout page and a rail's detail page, a device's datasheet values and its footprint are shown
+//! An enclosure, its panel items (one with a note), its panel layout page, a rail's detail page and a page of a band of two rails, a device's datasheet values and its footprint are shown
 //! in the Readable view of their transactions, the Raw view is the stored bytes, and the snapshot holding them
 //! (their own `model:enclosure:` and `model:panel_item:` chunks) reads back.
 
@@ -25,6 +25,7 @@ fn panel_records_are_shown_raw_and_readable() {
     let (loc, e, page, rail, device, fp): (LocationId, EnclosureId, PageId, PanelItemId, DeviceId, RepresentationId) =
         (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
     let detail: PageId = ids.fresh();
+    let (rail2, band): (PanelItemId, PageId) = (ids.fresh(), ids.fresh());
     let before = l.document().project().clone();
     let mut after = before.clone();
     after.locations.push(Location::new(loc, ListCode::new("+CP1").unwrap()));
@@ -73,6 +74,38 @@ fn panel_records_are_shown_raw_and_readable() {
                     ..Page::titled("Panel +CP1 rail").unwrap()
                 },
                 index: index + 1,
+            },
+            Op::CreatePanelItem {
+                id: rail2,
+                item: PanelItem {
+                    enclosure: e,
+                    face: Face::Plate,
+                    note: None,
+                    kind: PanelItemKind::Rail {
+                        from: FacePt::new(20.0, 400.0),
+                        length: Mm(500.0),
+                        axis: Axis::Horizontal,
+                        profile: RailProfile::Ts35x7_5,
+                        part: Default::default(),
+                    },
+                },
+            },
+            // A page of the band holding both rails.
+            Op::AddPage {
+                id: band,
+                page: Page {
+                    kind: PageKind::PanelLayout {
+                        enclosure: e,
+                        scale: Scale::S2,
+                        view: ecad_model::objects::panel::PanelView {
+                            faces: ecad_model::objects::panel::ViewFaces::Plate,
+                            crop: ecad_model::objects::panel::Crop::Rails { first: rail, last: rail2 },
+                            ..Default::default()
+                        },
+                    },
+                    ..Page::titled("Panel +CP1 rails 1, 2").unwrap()
+                },
+                index: index + 2,
             },
             Op::CreateDevice {
                 id: device,
@@ -139,6 +172,8 @@ fn panel_records_are_shown_raw_and_readable() {
         "\"faces\":\"plate\"",
         "\"crop\":{\"rail\"",
         &rail.hex(),
+        "\"crop\":{\"rails\":{\"first\"",
+        &rail2.hex(),
     ] {
         assert!(text.contains(want), "{want} in the readable record: {text}");
     }

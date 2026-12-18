@@ -137,6 +137,29 @@ fn a_busbar_spans_its_devices_and_follows_them() {
     assert_eq!(checks_of(&mut h, "busbar-off-rail"), 1);
 }
 
+/// A busbar's BOM row is tagged with every device it spans, in rail order, middle ones included, and named by its
+/// part's description; renaming a middle device reaches the row (the kept model equal to a rebuild).
+#[test]
+fn a_busbar_row_names_the_devices_it_spans() {
+    let (mut h, _page, _rail, k) = panel(0x5f_03);
+    let tags = |h: &mut H| {
+        let doc = h.doc();
+        k.iter().take(3).map(|d| ecad_electrical::devices::tags::tag_shown_of(&doc, *d).unwrap()).collect::<Vec<_>>()
+    };
+    let words = "Comb busbar 3-pole";
+    h.run("panelbusbar", json!({"from": k[2].hex(), "to": k[0].hex(), "part_number": "BB-9", "description": words})).unwrap();
+    let row = |h: &mut H| bom(h).into_iter().find(|r| r.part_number.as_deref() == Some("BB-9")).expect("the busbar's row");
+    let r = row(&mut h);
+    assert_eq!(r.description.as_deref(), Some(words), "the row is named by its part's description");
+    assert_eq!(r.tags, tags(&mut h), "every device it spans, in rail order");
+    same_as_built(&mut h);
+
+    h.run("setprop", json!({"device": k[1].hex(), "key": "tag", "value": "-Q9"})).unwrap();
+    assert_eq!(row(&mut h).tags, tags(&mut h), "a renamed middle device reaches the row");
+    assert!(!r.tags.contains(&tags(&mut h)[1]), "the middle device's tag changed");
+    same_as_built(&mut h);
+}
+
 /// A busbar's end devices must be on the panel, on one rail; deleting the rail deletes its busbar.
 #[test]
 fn a_busbar_lies_on_one_rail_and_goes_with_it() {

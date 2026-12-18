@@ -353,7 +353,7 @@ impl Document {
                 return bad(format!("panel layout page {id}: {why}"));
             }
             // One overview per enclosure (it holds the footprints); detail views as many as wanted. A rail
-            // crop naming a rail that is gone is no breach: the view shows the face whole.
+            // or rails crop naming a rail that is gone is no breach: the view shows the face whole.
             if view.is_overview() && !shown.insert(e) {
                 return bad(format!("enclosure {e} has more than one panel layout overview page"));
             }
