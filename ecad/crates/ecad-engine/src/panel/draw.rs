@@ -297,6 +297,16 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles, kept: Opti
             device.and_then(|d| d.part_number()).map(|p| (p.to_string(), TextKind::PartNumber, Tone::Ink))
         };
         let c = r.centre();
+        // A tag the footprint is too narrow for is written in full above it, turned up to read from the left.
+        let (shown, _) = ecad_electrical::pages::frames::fit(&tag, draw.style(TextKind::Tag).height, Some(l.face(width)));
+        if shown != tag {
+            let gap = pen.on_face(TAG_ABOVE);
+            pen.text(FacePt::new(c.x.0, r.y1 + gap), &tag, TextKind::Tag, HAlign::Left, VAlign::Middle, 90.0, tone, None);
+            if let Some((value, kind, t)) = under {
+                pen.text(c, &value, kind, HAlign::Center, VAlign::Middle, 0.0, t, Some(width));
+            }
+            continue;
+        }
         match under {
             // Tag above the centre, the second line under it, when both fit the height.
             Some((value, kind, t)) if r.height() >= 2.6 * tag_h => {
@@ -431,6 +441,8 @@ fn item(doc: &Document, enc: &Enclosure, it: &ecad_model::PanelItem, pen: &mut P
 /// A terminal screw on a generated device front, paper millimetres: its diameter and its distance in from the edge.
 const SCREW: f64 = 1.4;
 const SCREW_IN: f64 = 2.2;
+/// The gap between a footprint's top and a tag written above it, paper millimetres.
+const TAG_ABOVE: f64 = 1.0;
 /// Most terminals drawn along one edge of a generated device front.
 const MAX_SCREWS: usize = 24;
 
@@ -596,12 +608,20 @@ fn cable_entry(
 }
 
 /// A device front drawn from its size and its connection points: its terminals along the top and bottom edges, each
-/// with its label, the side each is on read from its symbol (a point above the symbol's middle is on top). Nothing is
-/// stored: a device's own picture comes from its library.
+/// with its label, the side each is on read from its symbol (a point above the symbol's middle is on top). A terminal
+/// strip's front is its positions in strip order (1, 2, 3 …) along both edges, however the schematics draw them.
+/// Nothing is stored: a device's own picture comes from its library.
 fn device_front(doc: &Document, f: &ecad_electrical::panel::Footprint, pen: &mut Pen<'_>) {
     let r = footprint_area(doc, f);
-    let (mut top, mut bottom): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
-    for (_, rep) in doc.representations_of(ecad_model::Subject::Device(f.device)).filter(|(_, r)| r.form == ecad_model::Form::Symbol) {
+    let strip = ecad_electrical::terminal_strips::strip_of(doc, f.device).is_some();
+    let (mut top, mut bottom): (Vec<String>, Vec<String>) = if strip {
+        let order = ecad_electrical::terminal_strips::accessories::positions(doc, f.device);
+        (order.clone(), order)
+    } else {
+        (Vec::new(), Vec::new())
+    };
+    let symbols = doc.representations_of(ecad_model::Subject::Device(f.device)).filter(|(_, r)| !strip && r.form == ecad_model::Form::Symbol);
+    for (_, rep) in symbols {
         let points = ecad_electrical::references::devices::classify::connection_point_points(doc, f.device, rep);
         let (lo, hi) = points.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (_, p)| (lo.min(p.y), hi.max(p.y)));
         let mid = (lo + hi) / 2.0;
@@ -624,10 +644,11 @@ fn device_front(doc: &Document, f: &ecad_electrical::panel::Footprint, pen: &mut
     let inset = pen.on_face(SCREW_IN);
     let d = pen.on_face(SCREW);
     for (labels, y, v) in [(&top, r.y1 - inset, VAlign::Top), (&bottom, r.y0 + inset, VAlign::Bottom)] {
-        if labels.is_empty() || labels.len() > MAX_SCREWS {
+        // A strip numbers every position while its screws keep apart; another device draws up to MAX_SCREWS.
+        let step = r.width() / labels.len().max(1) as f64;
+        if labels.is_empty() || (!strip && labels.len() > MAX_SCREWS) || (strip && step < 1.5 * d) {
             continue;
         }
-        let step = r.width() / labels.len() as f64;
         for (i, label) in labels.iter().enumerate() {
             let x = r.x0 + step * (i as f64 + 0.5);
             pen.circle(FacePt::new(x, y), d, THIN_WEIGHT, CONTINUOUS, Tone::Ink);

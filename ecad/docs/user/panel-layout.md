@@ -30,7 +30,8 @@ right, each with its overall dimensions (the plate's height on its left, the doo
 between them stays clear) and a caption (`Mounting plate 530 × 730`), all inside the frame's drawing area, clear
 of the title block. The frame has its grid references round it, as on a schematic page. Rails show their centre
 line, trunking its hatch and size (`60×80`), cut-outs a dashed outline with a centre cross. A device's
-footprint is its datasheet size, with its tag and part number; a device with no size is drawn dashed at the
+footprint is its datasheet size, with its tag and part number (a tag too wide for its footprint is written in full
+above it, turned up to read from the left); a device with no size is drawn dashed at the
 standard's placeholder size with `size?`, and while the page has one a line under the plate's caption says so
 ("Dashed, size?: no size yet, drawn 45 × 90. Give the device its size to draw it to scale."). A door device with a
 cut-out draws its cut-out under it.
@@ -46,11 +47,22 @@ the page's scale as on any panel layout page). `newpage {"location":"+CP1","rail
 the rail's name (`Panel layout +CP1 Rail 1`), or opens it when the rail has one. A device placed on a detail page
 goes on the overview, which holds the footprints; both pages draw it.
 
+A page can also show **several rails**, as a printed pack puts two rails on each page:
+`newpage {"location":"+CP1","rails":["<id>","<id>"]}` shows the plate's whole width from halfway to the next rail
+above (or the plate's top) to halfway to the next rail below (or its bottom), so pages of rails 1/2, 3/4 and 5/6
+tile the plate; everything mounted in that band prints with them: trunking, cut-outs and devices fixed to the plate.
+Or any rectangle of the plate: `newpage {"location":"+CP1","area":{"lo":{"x":0,"y":100},"hi":{"x":530,"y":400}}}`
+(millimetres from the plate's bottom-left corner; one that runs off the plate is refused). Both are drawn at 1:2,
+without the cable-entry list, and asking for the same view again opens its page. The band is fixed when the page
+is made: a rail moved later is not followed, so make the page again after moving rails.
+
 - **Rail names.** Each rail is named above its left end (`Rail 1`, top to bottom). On the overview, a rail with a
-  detail page says which (`Rail 1 · detail: page 6`). A detail page names only its own rail.
+  detail page says which (`Rail 1 · detail: page 6`); a rail with none names the first page of several rails or of an
+  area that holds it. A rail's detail page names only its own rail; a page of an area names each rail in it.
 - **Device fronts.** On a detail page each device on the rail shows its terminals along its top and bottom edges,
   each with its label. They are generated from the device's size and its connection points: a point above the
-  middle of its symbol goes on top, one below at the bottom. Nothing is stored, and no device has its own drawn
+  middle of its symbol goes on top, one below at the bottom. A terminal strip's front numbers its positions in strip order
+  (1, 2, 3 …) along both edges, however the schematics draw them, while its screws keep apart at the page's scale. Nothing is stored, and no device has its own drawn
   picture here: those come with its library.
 - **Notes.** A rail, trunking run, cut-out, dimension or busbar can have a note (one line, up to 80 characters):
   `panelnote {"item":"<id>","note":"Motor starters and incoming"}`, or an empty note to clear it. A cut-out's
