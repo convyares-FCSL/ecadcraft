@@ -1,0 +1,14 @@
+{
+  "en": {
+    "checks.kind.no_part": "Device with no part",
+    "checks.panel.choose_part": "Choose part…"
+  },
+  "fr": {
+    "checks.kind.no_part": "Appareil sans référence",
+    "checks.panel.choose_part": "Choisir la référence…"
+  },
+  "de": {
+    "checks.kind.no_part": "Gerät ohne Artikel",
+    "checks.panel.choose_part": "Artikel wählen…"
+  }
+}

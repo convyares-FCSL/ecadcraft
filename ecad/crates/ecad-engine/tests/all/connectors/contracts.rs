@@ -56,6 +56,14 @@ fn row(h: &mut H, extra: Value) -> Value {
     h.run("connector", p).unwrap()
 }
 
+/// Both halves of connector `c` given a part number, so the BOM lists them (a half with no part has no row).
+fn bought(h: &mut H, c: DeviceId) {
+    for half in ["s", "p"] {
+        h.run("setprop", json!({"device": c.hex(), "key": format!("half.{half}.part_number"), "value": format!("PN-{}", half.to_uppercase())}))
+            .unwrap();
+    }
+}
+
 /// Three vertical wires at x 100, 120, 140 from y 250 to y 150.
 fn three_wires(h: &mut H) -> Vec<WireId> {
     [100.0, 120.0, 140.0].iter().map(|x| id(&h.wire_pp(&[(*x, 250.0), (*x, 150.0)]).unwrap(), "wire")).collect()
@@ -213,6 +221,7 @@ fn half_tags_follow_the_registry_at_project_and_connector_level() {
     let v = row(&mut h, json!({}));
     let c: DeviceId = id(&v, "device");
     let tag = v["tag"].as_str().unwrap().to_string();
+    bought(&mut h, c);
     h.run("setdefault", json!({"key": "connector.side.socket", "value": "F"})).unwrap();
     h.run("setdefault", json!({"key": "connector.side.plug", "value": "M"})).unwrap();
     let d = h.doc();
@@ -252,6 +261,7 @@ fn typed_names_resolve_and_ambiguous_ones_are_refused() {
 fn bom_has_one_row_per_drawn_half() {
     let mut h = H::new(4409);
     let c: DeviceId = id(&row(&mut h, json!({})), "device");
+    bought(&mut h, c);
     h.run("setprop", json!({"device": c.hex(), "key": "half.s.part_number", "value": "SKT-4"})).unwrap();
     h.run("setprop", json!({"device": c.hex(), "key": "half.s.location", "value": "+FIELD"})).unwrap();
     let rows = h.run("bom", json!({"limit": 500})).unwrap()["rows"].as_array().cloned().unwrap();
@@ -264,6 +274,7 @@ fn bom_has_one_row_per_drawn_half() {
     let e = h.run("setprop", json!({"device": c.hex(), "key": "half.x.maker", "value": "ACME"})).unwrap_err();
     assert!(e.contains("has no half \"x\""), "{e}");
     let lone: DeviceId = id(&h.run("place", json!({"symbol": "dsub9p", "at": [200, 50]})).unwrap(), "device");
+    bought(&mut h, lone);
     let rows = h.run("bom", json!({"limit": 500})).unwrap()["rows"].as_array().cloned().unwrap();
     let n = rows.iter().filter(|r| r["devices"].as_array().is_some_and(|a| a.contains(&json!(lone.hex())))).count();
     assert_eq!(n, 1);
@@ -399,6 +410,7 @@ fn a_half_location_is_its_override_else_the_connector_not_its_page() {
     let p2: PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
     h.activate(p2);
     row(&mut h, json!({"halves": "plug", "device": c.hex()}));
+    bought(&mut h, c);
     let half_location = |h: &mut H, end: &str| -> Value {
         let rows = h.run("bom", json!({"limit": 500})).unwrap()["rows"].as_array().cloned().unwrap();
         rows.into_iter().find(|r| r["tags"].as_str().is_some_and(|t| t.ends_with(end))).map(|r| r["location"].clone()).unwrap_or(Value::Null)
@@ -543,6 +555,7 @@ fn pin_names_and_ignore_keys_round_trip() {
 fn part_lines_go_under_their_half() {
     let mut h = H::new(4427);
     let c: DeviceId = id(&row(&mut h, json!({})), "device");
+    bought(&mut h, c);
     h.run("setprop", json!({"device": c.hex(), "key": "half.p.location", "value": "+FIELD"})).unwrap();
     h.run("partline", json!({"device": c.hex(), "add": {"part_number": "CRIMP-1", "description": "Crimp contact", "qty": "4"}})).unwrap();
     h.run("setprop", json!({"device": c.hex(), "key": "part.1.half", "value": "p"})).unwrap();
@@ -1488,6 +1501,8 @@ fn side_names_and_separator_from_the_registry() {
     let mut c = fixture_c(0x7044_0060);
     let x1 = with_x01(&mut c);
     let (x2, _) = with_x02(&mut c);
+    bought(&mut c.h, x1);
+    bought(&mut c.h, x2);
     let d = c.h.doc();
     let (s3, p3) = (pin_json(&d, x1, ".s", "3"), pin_json(&d, x1, ".p", "3"));
     wire_out(&mut c.h, c.p101, x1, s3);
@@ -1568,6 +1583,7 @@ fn registry_area_and_description_defaults() {
         assert!(keys.iter().any(|x| x == k), "registry lists {k}: {keys:?}");
     }
     let x = with_x01(&mut c);
+    bought(&mut c.h, x);
     let rows = bom_rows(&mut c.h, "-X01.S");
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(s(&rows[0]["description"]), "Socket, 4-pin");
@@ -1597,16 +1613,19 @@ fn bom_one_row_per_drawn_half() {
     let x1 = with_x01(&mut c);
     // The +FIELD box on page 101 only proposes; the connector stores its location.
     step(&mut c.h, "setlocation", json!({"device": x1.hex(), "value": "+FIELD"}));
-    let (_x2, _) = with_x02(&mut c);
+    let (x2, _) = with_x02(&mut c);
     step(&mut c.h, "setprop", json!({"device": x1.hex(), "key": "half.s.part_number", "value": "SKT-4"}));
     step(&mut c.h, "setprop", json!({"device": x1.hex(), "key": "half.s.maker", "value": "Acme"}));
     step(&mut c.h, "partset", json!({"device": x1.hex(), "made_by": {"company": "Maker", "part_number": "WHOLE"}}));
     let sr = bom_rows(&mut c.h, "-X01.S");
     let pr = bom_rows(&mut c.h, "-X01.P");
-    assert_eq!((sr.len(), pr.len()), (1, 1), "{sr:?} {pr:?}");
+    assert_eq!((sr.len(), pr.len()), (1, 0), "a half with no part has no row: {sr:?} {pr:?}");
     assert_eq!((s(&sr[0]["part_number"]), s(&sr[0]["maker"]), s(&sr[0]["location"])), ("SKT-4".into(), "Acme".into(), "+FIELD".into()));
     assert_eq!(qty(&sr[0]["qty"]), 1);
-    assert!(s(&pr[0]["part_number"]).trim_matches('?').is_empty(), "plug part empty (amber): {pr:?}");
+    assert!(checks_of(&mut c.h, "no-part").iter().any(|r| r.to_string().contains("-X01")), "Checks names it instead");
+    step(&mut c.h, "setprop", json!({"device": x1.hex(), "key": "half.p.part_number", "value": "PLG-4"}));
+    assert_eq!(bom_rows(&mut c.h, "-X01.P").len(), 1, "with a part, the plug half has its row");
+    bought(&mut c.h, x2);
     assert!(!bom(&mut c.h).iter().any(|r| s(&r["part_number"]) == "WHOLE"), "the connector's own part is not used while it has a half");
     assert!(bom_rows(&mut c.h, "-X01").is_empty(), "no whole-device row");
     assert_eq!(bom_rows(&mut c.h, "-X02.S").len(), 1);
@@ -1618,6 +1637,7 @@ fn bom_one_row_per_drawn_half() {
             .unwrap(),
     );
     let lt = tag(&c.h.doc(), lone);
+    bought(&mut c.h, lone);
     step(&mut c.h, "setlocation", json!({"device": lone.hex(), "value": "+CP1"}));
     assert_eq!(bom_rows(&mut c.h, &format!("{lt}.P")).len(), 1);
     assert!(bom_rows(&mut c.h, &format!("{lt}.S")).is_empty());
@@ -1626,6 +1646,7 @@ fn bom_one_row_per_drawn_half() {
     // A bulkhead: one row, its own tag.
     let b = conn_of(&c.h.run("connector", json!({"family": "rj45", "at": [250, 100], "page": c.p102.hex()})).unwrap());
     let bt = tag(&c.h.doc(), b);
+    c.h.run("partset", json!({"device": b.hex(), "made_by": {"part_number": "RJ45-BH"}})).unwrap();
     assert_eq!(bom_rows(&mut c.h, &bt).len(), 1, "bulkhead one row");
     assert!(bom_rows(&mut c.h, &format!("{bt}.S")).is_empty());
     same_as_built(&mut c.h);
@@ -1640,6 +1661,7 @@ fn a_half_location_is_its_override_else_the_connector() {
     let x = conn_of(&c.h.run("connector", json!({"halves": "socket", "pins": 4, "layout": "row", "at": [100, 100], "page": c.p101.hex()})).unwrap());
     c.h.activate(c.p102);
     c.h.run("connector", json!({"device": x.hex(), "halves": "plug", "layout": "row", "at": [100, 100], "page": c.p102.hex()})).unwrap();
+    bought(&mut c.h, x);
     assert_eq!(s(&bom_rows(&mut c.h, "-X01.S")[0]["location"]), "", "nothing typed: no location");
     assert_eq!(s(&bom_rows(&mut c.h, "-X01.P")[0]["location"]), "");
     let d = c.h.doc();
@@ -1835,6 +1857,7 @@ fn bulkheads_stay_one_piece() {
             let n = ecad_electrical::terminal_strips::terminal_blocks::connection_point_name(&d, t);
             assert!(!n.contains(".S") && !n.contains(".P"), "{fam}: bulkhead pin {bt}:{n}");
         }
+        c.h.run("partset", json!({"device": b.hex(), "made_by": {"part_number": format!("{fam}-BH")}})).unwrap();
         assert_eq!(bom_rows(&mut c.h, &bt).len(), 1, "{fam}: one BOM row");
         // The bulkhead definition, unchanged: version 1, no bridges, still `Fixed`.
         let st = ecad_electrical::symbols::catalogue::by_key(fam).unwrap();

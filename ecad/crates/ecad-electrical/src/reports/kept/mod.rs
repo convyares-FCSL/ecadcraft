@@ -46,6 +46,8 @@ pub struct ReportModels {
     article_conflicts: BTreeSet<PartKey>,
     /// Lines whose `for` names sub-items the device lacks.
     for_missing: BTreeSet<(DeviceId, u8)>,
+    /// Devices on the BOM with nothing bought: no main part, or a drawn connector half with none (Checks `no-part`).
+    no_part: BTreeSet<DeviceId>,
     /// Uncovered fuses per device or strip, and lines that are fuse inserts (any `for`, or a line
     /// on a fuse terminal device), per component.
     fuse_gaps: BTreeMap<DeviceId, usize>,

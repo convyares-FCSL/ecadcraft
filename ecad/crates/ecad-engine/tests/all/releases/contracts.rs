@@ -770,8 +770,11 @@ fn hashes_match(out: &Path) {
 
 fn provisional(h: &mut H) {
     h.run("numbering", json!({"provisional": true})).unwrap();
-    h.run("place", json!({"symbol": "coil", "at": [250, 150]})).unwrap();
-    h.run("place", json!({"symbol": "coil", "at": [300, 150]})).unwrap();
+    for x in [250, 300] {
+        let c = h.run("place", json!({"symbol": "coil", "at": [x, 150]})).unwrap();
+        // Bought, so the BOM lists it.
+        h.run("partset", json!({"device": c["device"], "made_by": {"part_number": "CT-1"}})).unwrap();
+    }
 }
 
 fn labels_since(h: &mut H, head: u64) -> Vec<String> {

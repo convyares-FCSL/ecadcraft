@@ -12,6 +12,5 @@
 "bom.page.form" = "list"
 "bom.page.group" = "location"
 "bom.page.tags" = "each"
-"bom.page.column.location" = "no"
-"bom.page.column.function" = "no"
+"bom.page.columns" = "tag, description, maker, part_number, supplier, article, qty, unit"
 "bom.lists.supplier" = "no"

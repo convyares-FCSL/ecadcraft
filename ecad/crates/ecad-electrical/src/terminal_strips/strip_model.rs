@@ -134,6 +134,12 @@ impl TypeCount {
     pub fn qty(&self) -> usize {
         self.drawn + self.spare
     }
+
+    /// Whether it is on the BOM: some positions, and a part that names something to buy (a maker, part number,
+    /// supplier or order code).
+    pub fn on_bom(&self) -> bool {
+        self.qty() > 0 && (self.maker.is_some() || self.part_number.is_some() || self.supplier.is_some() || self.article_number.is_some())
+    }
 }
 
 /// One strip's derived data.
@@ -1066,7 +1072,7 @@ impl StripData {
     /// Its kept sheet and BOM row counts, from its rows and accessories.
     fn finish(&mut self) {
         self.lines = plan_lines(self);
-        self.bom_rows = if self.on_bom { self.types.iter().filter(|t| t.qty() > 0).count() + self.acc.bom.len() } else { 0 };
+        self.bom_rows = if self.on_bom { self.types.iter().filter(|t| t.on_bom()).count() + self.acc.bom.len() } else { 0 };
     }
 
     /// Recompute its part data per type (a project default changed).

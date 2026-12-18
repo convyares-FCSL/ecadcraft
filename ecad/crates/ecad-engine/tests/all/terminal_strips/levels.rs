@@ -90,10 +90,13 @@ fn lnpe_fences_fill_positions_and_label_each_level() {
     assert_eq!(rows[0]["type"], "lnpe");
     assert_eq!(rows[0]["state"], "drawn");
     assert_eq!(s["drawn"], 3, "three positions");
+    // Bought, so the type has its BOM row.
+    h.run("strippart", json!({"project": true, "item": "LNPE", "part_number": "LNPE-4"})).unwrap();
     let bom = h.run("bom", json!({})).unwrap();
     let x_rows: Vec<&Value> = bom["rows"].as_array().unwrap().iter().filter(|r| r["tags"] == "-X01").collect();
     assert_eq!(x_rows.len(), 1, "{bom}");
     assert_eq!((x_rows[0]["qty"].as_u64(), x_rows[0]["description"].as_str()), (Some(3), Some("L/N/PE terminal")));
+    h.run("undo", json!({})).unwrap(); // the part, so the next undo is the fence's
     // Hover and words show the shown label.
     let t = connection_points(&n)[1];
     assert_eq!(h.p(|p| ecad_electrical::terminal_strips::connection_point_words(p.ledger.document(), t)), "-X01:2.N");
@@ -260,6 +263,10 @@ fn offers_by_type_give_spare_positions_and_bom_rows() {
     assert_eq!(s["offered"], "12+2PE+4x3");
     let rows = s["rows"].as_array().unwrap();
     assert_eq!(rows.iter().filter(|r| r["state"] == "spare" && r["type"] == "x3").count(), 12, "4 spare three-level positions, 3 rows each");
+    // Every type bought, so each has its BOM row.
+    for item in ["feed-through", "PE", "x3"] {
+        h.run("strippart", json!({"project": true, "item": item, "part_number": format!("{item}-1")})).unwrap();
+    }
     let bom = h.run("bom", json!({})).unwrap();
     let qty: Vec<u64> = bom["rows"].as_array().unwrap().iter().filter(|r| r["tags"] == "-X01").map(|r| r["qty"].as_u64().unwrap()).collect();
     assert_eq!(qty, [12, 2, 4]);
@@ -769,10 +776,12 @@ fn a_lnpe_fences_fill_positions_one_transaction_each() {
     let types = plan_levels["types"].as_array().cloned().unwrap_or_default();
     assert!(types.iter().any(|t| s(&t["code"]).eq_ignore_ascii_case("LNPE") && qty(&t["drawn"]) == 3), "strip types: {plan_levels}");
     // BOM: one row, 3 positions (never 9).
+    m.h.run("strippart", json!({"project": true, "item": "LNPE", "part_number": "LNPE-4"})).unwrap();
     let rows: Vec<Value> = bom(&mut m.h).into_iter().filter(|r| s(&r["tags"]).contains("-X01")).collect();
     let lnpe: Vec<&Value> = rows.iter().filter(|r| s(&r["description"]).contains("L/N/PE")).collect();
     assert_eq!(lnpe.len(), 1, "{rows:?}");
     assert_eq!(qty(&lnpe[0]["qty"]), 3, "{rows:?}");
+    m.h.cmdline("u"); // the part, so the next undo is the fence's
     // `u` undoes the PE fence only.
     m.h.cmdline("u");
     let pos = positions(&m.h.doc(), x1);

@@ -289,6 +289,9 @@ fn the_offer_gives_spares_and_the_bom_counts_per_terminal_block_type() {
     assert!(e.contains("\"12X\" is not a terminal count. Write 12, 12+2PE or 12+4x3"), "{e}");
     t.h.run("strip", json!({"strip": x1.hex(), "offer": "12 + 2pe"})).unwrap();
     assert_eq!(crate::common::strip_value(&t.h.doc(), x1, "offer").as_deref(), Some("12+2PE"));
+    // Both types bought (a type with no part has no row); the PE type has a maker and no part number.
+    t.h.run("strippart", json!({"strip": x1.hex(), "item": "feed-through", "part_number": "UT 2.5"})).unwrap();
+    t.h.run("strippart", json!({"strip": x1.hex(), "item": "PE", "maker": "Acme"})).unwrap();
     t.h.run("place", json!({"symbol": "terminal_block_pe", "at": [360, 250], "device": x1.hex()})).unwrap();
     same_as_built(&mut t.h);
     let bom = t.h.run("bom", json!({})).unwrap();

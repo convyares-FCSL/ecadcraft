@@ -602,6 +602,10 @@ fn a_rename_redraws_its_users_pages_and_no_other() {
     let other = page(h, "120");
     let q = place(h, "coil", (75.0, 180.0));
     h.run("setlocation", json!({"device": q.hex(), "value": "+CP2"})).unwrap();
+    // Every device bought, so the BOM lists them.
+    for c in h.doc().devices().keys().copied().collect::<Vec<_>>() {
+        h.run("partset", json!({"device": c.hex(), "made_by": {"part_number": "PN-1"}})).unwrap();
+    }
     let bom: PageId = id(&h.run("newpage", json!({"generated": "bom-location"})).unwrap(), "page");
     h.activate(bom);
     // Not the project default: that would touch every page by design.
@@ -823,14 +827,16 @@ fn a_box_location_style_is_not_a_missing_location() {
 #[test]
 fn the_bom_page_flags_its_question_mark_heading() {
     let mut h = H::new(0x52_7601);
-    place(&mut h, "coil", (100.0, 150.0)); // no location
+    // No location, a part number and no maker.
+    let k = place(&mut h, "coil", (100.0, 150.0));
+    h.run("partset", json!({"device": k.hex(), "made_by": {"part_number": "CT-1"}})).unwrap();
     let bom: PageId = id(&h.run("newpage", json!({"generated": "bom-location"})).unwrap(), "page");
     let doc = h.doc();
     let parts = ecad_engine::pages::generated::parts_of(&doc, bom, Some(&ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK)));
     let qs: Vec<_> =
         parts.iter().filter(|p| matches!(&p.kind, EntityKind::Text(t) if t.value == ecad_electrical::pages::generated::MISSING)).collect();
-    // The heading `?`, the maker `?` and the part number `?`.
-    assert!(qs.len() >= 3, "{} `?` texts", qs.len());
+    // The heading `?` and the maker `?`.
+    assert!(qs.len() >= 2, "{} `?` texts", qs.len());
     let plain: Vec<_> = qs.iter().filter(|p| p.aci != Some(ecad_electrical::pages::generated::FLAGGED_ACI)).collect();
     assert!(plain.is_empty(), "{} `?` drawn unflagged (the `?` location heading)", plain.len());
     let boxes =

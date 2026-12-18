@@ -153,6 +153,7 @@ reply. "Count" rows show one line with a number rather than one line per place.
 | Fuses without an insert | `fuse-no-insert` | Note, count | Fuses that no part line serves. |
 | One part number, two article numbers | `article-conflict` | Warning | Fix: **Use … for all**. |
 | Part line names a fuse or position the device lacks | `part-for-missing` | Warning | |
+| Device with no part | `no-part` | Note | A device or connector half whose part names nothing to buy: it has no BOM row. Fix: **Choose part…** (the device, Parts (BOM) open). |
 
 ### Ratings
 

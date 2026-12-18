@@ -281,6 +281,8 @@ fn jumper_bars_make_one_net_and_count_bars() {
     assert_eq!(bars(&mut f), 2);
     f.h.run("strip", json!({"strip": f.strip.hex(), "bar_length": 4})).unwrap();
     assert_eq!(bars(&mut f), 3);
+    // The strip's jumper part (with none, jumper bar 1 names nothing to buy and has no row).
+    f.h.run("strippart", json!({"strip": f.strip.hex(), "item": "jumper", "part_number": "JB-10"})).unwrap();
     f.h.run("strippart", json!({"strip": f.strip.hex(), "jumper_bar": 2, "part_number": "JB-10-BU"})).unwrap();
     let rows: Vec<Value> = f.bom().into_iter().filter(|r| r["accessory"] == "jumper").collect();
     assert_eq!(rows.len(), 2, "a jumper bar's own part gives its own row: {rows:?}");

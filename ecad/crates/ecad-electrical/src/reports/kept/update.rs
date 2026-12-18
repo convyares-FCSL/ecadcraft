@@ -450,10 +450,12 @@ impl ReportModels {
     pub(super) fn set_device(&mut self, doc: &Document, c: DeviceId, cache: &mut BoxCache) {
         self.remove_device(c);
         self.remove_entries(Owner::Device(c));
-        if !locations::is_device(doc, c) {
+        let Some(comp) = doc.devices().get(&c).filter(|_| locations::is_device(doc, c)) else {
+            if self.no_part.remove(&c) {
+                self.checks_changed += 1;
+            }
             return;
-        }
-        let Some(comp) = doc.devices().get(&c) else { return };
+        };
         let location = locations::resolve_with(doc, c, cache);
         let goto = crate::symbols::reps::goto(doc, c, None)
             .and_then(|rid| doc.representations().get(&rid).map(|r| (rid, r.page, locations::anchor(doc, r))));
@@ -471,19 +473,40 @@ impl ReportModels {
         // A connector has one BOM row per drawn half, kept apart;
         // its part lines are entries, each under its half (`part.<n>.half`).
         let connector = crate::connectors::connector_of(doc, c).is_some_and(|x| x.mating);
+        // A BOM lists what is bought: a half or a main part that names nothing to buy has no row, and the device is a
+        // Checks row instead.
+        let mut unbought = false;
         if connector {
-            let rows = connector_rows(doc, c, cache);
+            let (rows, none): (Vec<BomRow>, Vec<BomRow>) =
+                connector_rows(doc, c, cache).into_iter().partition(|r| r.maker.is_some() || r.part_number.is_some());
+            unbought = !none.is_empty();
             self.set_connector(c, rows);
+        }
+        let strip = crate::terminal_strips::strip_of(doc, c).is_some();
+        let bought = comp.main.as_deref().is_some_and(ecad_model::objects::parts::PartLine::is_bought);
+        if !strip && !connector && !bought {
+            unbought = true;
+        }
+        if unbought != self.no_part.contains(&c) {
+            if unbought {
+                self.no_part.insert(c);
+            } else {
+                self.no_part.remove(&c);
+            }
+            self.checks_changed += 1;
         }
         // A strip has one BOM row per terminal type, from the strip model; its
         // part lines are entries like a device's.
-        let main = (crate::terminal_strips::strip_of(doc, c).is_none() && !connector).then(|| Entry {
+        let main = (!strip && !connector && bought).then(|| Entry {
             owner: Owner::Device(c),
             line: 0,
             tag: row.tag.clone(),
             location: row.location.value.clone(),
-            // With no description typed, the row is named by its symbol, worked out here and never stored.
-            description: row.description.clone().or_else(|| crate::devices::tags::symbol_name(doc, c)),
+            // The part's own words; with none, the device's description, else its symbol's name (worked out here,
+            // never stored).
+            description: clean(comp.main.as_deref().and_then(|m| m.description.as_ref()).map(|t| t.as_str()))
+                .or_else(|| row.description.clone())
+                .or_else(|| crate::devices::tags::symbol_name(doc, c)),
             maker: row.maker.clone(),
             part_number: row.part_number.clone(),
             article_number: row.article_number.clone(),

@@ -39,7 +39,16 @@ accessories; a loose item, a cable and a cable type each have one. Any field may
 built: a blank shows as `?` on the BOM, so the gap is visible, and whether a part is complete is a Check (see
 [Fields](../reference/fields.md)).
 
-- Devices are listed with their quantity, tags, description, maker and part number.
+**What the BOM lists: what is bought.** A device, connector half, terminal type or strip accessory is on the BOM
+once its part names something to buy: a manufacturer, a part number, a supplier or an article number (words alone
+name nothing to order). A device or connector half with no such part has no row; it is a Checks row instead,
+**Device with no part** (`no-part`, a note), whose **Choose part…** goes to the device with its Parts (BOM) section
+open. Part lines and items are always listed: they are added on purpose. In **Lines under devices**, a part-less
+device's lines are listed under its tag.
+
+- Devices are listed with their quantity, tags, description, maker and part number. The description is the part's
+  own (`partset {"description": "Stack light, 1 segment"}`), which says what is bought; with none, the device's
+  description, else its symbol's name.
 - A device's main part is set with `partset {"device": "-K01", "made_by": {"company": "Generic", "part_number":
   "CT-9A"}, "bought_from": {"company": "…", "part_number": "…"}}` (only the fields given change; `"remove": true`
   clears the part), or one field at a time: `setprop {"device": "-K01", "key": "maker", "value": "Generic"}` (also
@@ -196,18 +205,21 @@ the cable's manufacturer and part number: Settings ▸ Standards ▸ Cables ▸ 
 
 The BOM page is a list (the default) or a **ruled** table as a drawing pack prints it: Settings ▸ Standards ▸ BOM ▸
 **BOM page form**. The ruled form gives each group a heading (a location's code, then ` - ` and its description when the
-list has one) and its own ruled table with a header row, and has the columns **Tag**, **Description**,
-**Manufacturer**, **Manufacturer Part No**, **Supplier**, **Supplier Part No** (the article number), **Qty** and
-**Unit** (`m`, `each`, `pack of 10`). A row lists one part with every tag that uses it; a long list of tags wraps onto more lines in
-its cell. A sub-part follows its device.
+list has one) and its own ruled table with a header row. A row lists one part with every tag that uses it; a long
+list of tags wraps onto more lines in its cell. A sub-part follows its device.
 
+- **BOM page columns:** the columns and their order, as words separated by commas. Built in: `tag, description,
+  maker, part_number, supplier, article, qty, unit` (**Tag**, **Description**, **Manufacturer**, **Manufacturer Part
+  No**, **Supplier**, **Article number**, **Qty**, **Unit**: `m`, `each`, `pack of 10`); `location` and `function`
+  can be added. Each word once, and `description` among them (it takes the width the others leave). A drawing pack's
+  set without supplier and unit: `tag, description, maker, part_number, article, qty`. The headings are English words
+  the translation system takes, and a field renamed in Settings ▸ Checks heads its column by that name (so
+  Manufacturer Part No can read Reference).
 - **BOM page grouped by:** `location` (the default), `function`, `type` (the device group) or `none` (one table).
 - **BOM page tags:** `each` (every tag) or `runs` (three or more tags of one prefix in a row read `-X01…-X05`).
-- **BOM page Location column** and **BOM page Function column** add those columns (off by default).
 
 The BOM table and its CSV keep their own columns, with Supplier beside the article number ([Suppliers and packs](#suppliers-and-packs)). Typed:
-`setdefault {"key": "bom.page.form", "value": "ruled"}` (and `bom.page.group`, `bom.page.tags`,
-`bom.page.column.location`, `bom.page.column.function`).
+`setdefault {"key": "bom.page.form", "value": "ruled"}` (and `bom.page.columns`, `bom.page.group`, `bom.page.tags`).
 
 ## Limits
 

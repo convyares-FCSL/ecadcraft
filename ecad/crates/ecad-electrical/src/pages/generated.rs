@@ -388,7 +388,7 @@ fn heading_field(kind: GenKind, heading: &str) -> Option<ecad_model::objects::fi
         (GenKind::BomLocation, "Maker" | "Manufacturer") => Some(F::PartMaker),
         (GenKind::BomLocation, "Part number" | "Manufacturer Part No") => Some(F::PartNumber),
         (GenKind::BomLocation, "Supplier") => Some(F::PartSupplier),
-        (GenKind::BomLocation, "Article" | "Supplier Part No") => Some(F::PartOrderCode),
+        (GenKind::BomLocation, "Article" | "Article number" | "Supplier Part No") => Some(F::PartOrderCode),
         (GenKind::Cables, "Type") => Some(F::CableType),
         (GenKind::Cables, "Description") => Some(F::CableDescription),
         (GenKind::Cables, "Cores") => Some(F::CableCores),
@@ -470,28 +470,14 @@ const TABLE_CHAR_MM: f64 = 1.45;
 
 /// The ruled BOM page: per group (`bom.page.group`) its heading, then a ruled table with its own header row; one row
 /// per part with every tag that uses it (`bom.page.tags` may consolidate runs), a long list of tags wrapping onto more
-/// lines in its cell. Columns as a drawing pack's: Tag, Description, Manufacturer, Manufacturer Part No, Supplier,
-/// Supplier Part No, Qty, Unit, and Location and Function when the project adds them.
+/// lines in its cell. Its columns are the project's list, in its order (`bom.page.columns`: a drawing pack's Tag,
+/// Description, Manufacturer, Manufacturer Part No, Supplier, Article number, Qty and Unit built in; Location and
+/// Function can be added).
 fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView) -> (Vec<(&'static str, f64)>, Vec<TRow>) {
-    use crate::defaults::bom::{PageGroup, PageTags};
-    let mut cols: Vec<(&'static str, f64)> = vec![
-        ("Tag", 50.0),
-        ("Description", 0.0),
-        ("Manufacturer", 35.0),
-        ("Manufacturer Part No", 45.0),
-        ("Supplier", 30.0),
-        ("Supplier Part No", 35.0),
-        ("Qty", 15.0),
-        ("Unit", 20.0),
-    ];
-    if pv.location {
-        cols.push(("Location", 22.0));
-    }
-    if pv.function {
-        cols.push(("Function", 22.0));
-    }
+    use crate::defaults::bom::{PageColumn as C, PageGroup, PageTags};
+    let mut cols: Vec<(&'static str, f64)> = pv.columns.iter().map(|c| (c.heading(), c.width().unwrap_or(0.0))).collect();
     let fixed: f64 = cols.iter().map(|(_, w)| w).sum();
-    if let Some(d) = cols.get_mut(1) {
+    if let Some(d) = pv.columns.iter().position(|c| *c == C::Description).and_then(|i| cols.get_mut(i)) {
         d.1 = (A3_AREA - fixed).max(40.0);
     }
     let names: Vec<String> = cols.iter().map(|(n, _)| shown_heading(doc, GenKind::BomLocation, n)).collect();
@@ -511,7 +497,10 @@ fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView
         described.map_or_else(|| k.clone(), |d| format!("{k} - {d}"))
     };
     let q = |v: &Option<String>| v.clone().unwrap_or_else(|| MISSING.into());
-    let per_line = ((cols.first().map_or(50.0, |c| c.1) - 2.0) / TABLE_CHAR_MM).floor().max(4.0) as usize;
+    // The tag cell's lines wrap at its width; they go in its column.
+    let tag_at = pv.columns.iter().position(|c| *c == C::Tag);
+    let tag_width = tag_at.and_then(|i| cols.get(i)).map_or(50.0, |c| c.1);
+    let per_line = ((tag_width - 2.0) / TABLE_CHAR_MM).floor().max(4.0) as usize;
     let mut rows: Vec<TRow> = Vec::new();
     let mut last: Option<Option<String>> = None;
     for (key, r) in o.bom_page(doc, pv.group) {
@@ -525,39 +514,46 @@ fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView
             last = Some(key.clone());
         }
         let tags = crate::reports::bom::tag_runs(&r.tags, pv.tags == PageTags::Runs);
-        let lines = wrap_list(&tags, per_line);
+        let lines = if tag_at.is_some() { wrap_list(&tags, per_line) } else { vec![tags] };
         let (qty, unit) = if r.no_qty() { (String::new(), String::new()) } else { (r.qty.to_string(), r.unit_text(false)) };
-        let mut cells = vec![
-            lines.first().cloned().unwrap_or_default(),
-            q(&r.description_text()),
-            q(&r.maker),
-            q(&r.part_number),
-            r.supplier.as_ref().map_or("", crate::reports::Agreed::text).to_string(),
-            r.article.as_ref().map_or("", crate::reports::Agreed::text).to_string(),
-            qty,
-            unit,
-        ];
-        if pv.location {
-            cells.push(r.location.clone().unwrap_or_default());
-        }
-        if pv.function {
-            let mut fs: Vec<String> = r.devices.iter().filter_map(|c| crate::locations::resolve_function(doc, *c).value).collect();
-            fs.dedup();
-            cells.push(fs.join(", "));
-        }
-        let more = lines.len() > 1;
-        rows.push(ruled(cells, false, more));
-        for (k, line) in lines.iter().enumerate().skip(1) {
-            let mut cells = vec![String::new(); names.len()];
-            if let Some(c) = cells.first_mut() {
-                c.clone_from(line);
+        let cell = |c: C| -> String {
+            match c {
+                C::Tag => lines.first().cloned().unwrap_or_default(),
+                C::Description => q(&r.description_text()),
+                C::Maker => q(&r.maker),
+                C::PartNumber => q(&r.part_number),
+                C::Supplier => r.supplier.as_ref().map_or("", crate::reports::Agreed::text).to_string(),
+                C::Article => r.article.as_ref().map_or("", crate::reports::Agreed::text).to_string(),
+                C::Qty => qty.clone(),
+                C::Unit => unit.clone(),
+                C::Location => r.location.clone().unwrap_or_default(),
+                C::Function => {
+                    let mut fs: Vec<String> = r.devices.iter().filter_map(|c| crate::locations::resolve_function(doc, *c).value).collect();
+                    fs.dedup();
+                    fs.join(", ")
+                }
             }
-            rows.push(ruled(cells, false, k + 1 < lines.len()));
+        };
+        let cells: Vec<String> = pv.columns.iter().map(|c| cell(*c)).collect();
+        let more = tag_at.is_some() && lines.len() > 1;
+        rows.push(ruled(cells, false, more));
+        if let Some(t) = tag_at {
+            for (k, line) in lines.iter().enumerate().skip(1) {
+                let mut cells = vec![String::new(); names.len()];
+                if let Some(c) = cells.get_mut(t) {
+                    c.clone_from(line);
+                }
+                rows.push(ruled(cells, false, k + 1 < lines.len()));
+            }
         }
     }
     if rows.is_empty() {
         rows.push(ruled(names.clone(), true, false));
-        rows.push(ruled(vec![String::new(), "No devices yet.".into()], false, false));
+        let mut cells = vec![String::new(); names.len()];
+        if let Some(c) = pv.columns.iter().position(|c| *c == C::Description).and_then(|i| cells.get_mut(i)) {
+            "No devices yet.".clone_into(c);
+        }
+        rows.push(ruled(cells, false, false));
     }
     (cols, rows)
 }

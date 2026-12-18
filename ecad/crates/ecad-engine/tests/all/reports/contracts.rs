@@ -39,6 +39,13 @@ fn place(h: &mut H, symbol: &str, at: (f64, f64)) -> DeviceId {
     id(&r, "device")
 }
 
+/// [`place`], and bought: a part number of its own, so it has a BOM row of its own.
+fn bought(h: &mut H, symbol: &str, at: (f64, f64)) -> DeviceId {
+    let c = place(h, symbol, at);
+    h.run("partset", json!({"device": c.hex(), "made_by": {"part_number": format!("PN-{}", c.hex())}})).unwrap();
+    c
+}
+
 fn loc(doc: &Document, c: DeviceId) -> (Option<String>, &'static str) {
     let l = ecad_electrical::locations::resolve(doc, c);
     (l.value, l.source.word())
@@ -255,12 +262,14 @@ fn the_reports_keep_wires_off_the_bom_and_flag_missing_values() {
     h.run("setlocation", json!({"devices": [a.hex(), b.hex()], "value": "+CP1"})).unwrap();
     let w = wire(&mut h, &[(0.0, 0.0), (60.0, 0.0)]);
     h.run("partset", json!({"device": a.hex(), "made_by": {"company": "Phoenix", "part_number": "UT 2.5"}})).unwrap();
+    // X2 has a part number and no maker (with no part at all it would have no row).
+    h.run("partset", json!({"device": b.hex(), "made_by": {"part_number": "UT 4"}})).unwrap();
     same_as_built(&mut h);
     let bom = h.run("bom", json!({})).unwrap();
     let rows = bom["rows"].as_array().unwrap();
     assert_eq!(rows.len(), 2, "two devices, no wire: {bom}");
     assert!(rows.iter().all(|r| r["location"] == "+CP1"), "{bom}");
-    assert!(bom["flagged"].as_u64().unwrap() >= 2, "X2 has no maker or part number: {bom}");
+    assert!(bom["flagged"].as_u64().unwrap() >= 1, "X2 has no maker: {bom}");
     let doc = h.doc();
     let (ta, tb) =
         (ecad_electrical::devices::tags::tag_of(&doc, a).unwrap().to_string(), ecad_electrical::devices::tags::tag_of(&doc, b).unwrap().to_string());
@@ -315,7 +324,7 @@ fn generated_pages_follow_the_project_and_print() {
     ecad_engine::export::printbook::install_io();
     let mut h = H::new(0x24_06);
     h.run("projectprops", json!({"title": "Pump panel", "location": "+CP1"})).unwrap();
-    let mut coils = vec![place(&mut h, "coil", (100.0, 150.0))];
+    let mut coils = vec![bought(&mut h, "coil", (100.0, 150.0))];
     let head = h.head();
     let r = h.run("newpage", json!({"generated": "bom-location"})).unwrap();
     assert_eq!(h.head(), head + 1);
@@ -330,7 +339,7 @@ fn generated_pages_follow_the_project_and_print() {
     let first = h.first_page();
     h.activate(first);
     for i in 0..60 {
-        coils.push(place(&mut h, "coil", (20.0 + f64::from(i % 10) * 35.0, 60.0 + f64::from(i / 10) * 30.0)));
+        coils.push(bought(&mut h, "coil", (20.0 + f64::from(i % 10) * 35.0, 60.0 + f64::from(i / 10) * 30.0)));
     }
     // The project's location proposes; the devices store theirs.
     let hexes: Vec<String> = coils.iter().map(|c| c.hex()).collect();
@@ -1207,7 +1216,7 @@ fn bom_page_overflow_counts_sheets_and_loses_no_row() {
     h.activate(first);
     // 43 rows + 1 heading = 44: one sheet; one more device: two sheets.
     for i in 0..43 {
-        place(&mut h, "coil", (20.0 + f64::from(i % 10) * 35.0, 60.0 + f64::from(i / 10) * 30.0));
+        bought(&mut h, "coil", (20.0 + f64::from(i % 10) * 35.0, 60.0 + f64::from(i / 10) * 30.0));
     }
     let n = |h: &mut H| {
         let doc = h.doc();
@@ -1215,7 +1224,7 @@ fn bom_page_overflow_counts_sheets_and_loses_no_row() {
         (ecad_electrical::pages::generated::sheets_of(&doc, bom, Some(&o)), ecad_electrical::pages::generated::book_sheets_of(&doc, Some(&o)))
     };
     assert_eq!(n(&mut h), (1, 2));
-    place(&mut h, "coil", (20.0, 250.0));
+    bought(&mut h, "coil", (20.0, 250.0));
     assert_eq!(n(&mut h), (2, 3));
     verify(&mut h, "overflow");
     // A second location adds a heading row.
@@ -1252,7 +1261,8 @@ fn a_continued_bom_sheet_keeps_its_rows_inside_the_drawing_area() {
     // 1 heading + 88 rows: sheet 2 starts inside +CP1.
     for i in 0..88 {
         let at = json!([10.0 + f64::from(i % 12) * 30.0, 40.0 + f64::from(i / 12) * 30.0]);
-        h.s.execute("place", &json!({"symbol": "coil", "at": at})).unwrap();
+        let c = h.s.execute("place", &json!({"symbol": "coil", "at": at})).unwrap();
+        h.s.execute("partset", &json!({"device": c["device"], "made_by": {"part_number": format!("CT-{i}")}})).unwrap();
     }
     let doc = h.doc();
     let o = ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);

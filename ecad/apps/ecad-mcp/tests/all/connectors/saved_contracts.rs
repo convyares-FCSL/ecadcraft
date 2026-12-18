@@ -111,6 +111,7 @@ fn connector_writes_by_the_agent_then_refused_with_writes_off() {
             ("pinlabel", json!({"device": x1, "pin": "3", "to": "PE"})),
             ("pinlabel", json!({"connection_point": s3, "to": "GND"})),
             ("setprop", json!({"device": x1, "key": "half.s.part_number", "value": "SKT-4"})),
+            ("setprop", json!({"device": x1, "key": "half.p.part_number", "value": "PLG-4"})),
             ("setprop", json!({"device": x1, "key": "half.p.location", "value": "+CP1"})),
             ("setprop", json!({"device": x2, "key": "pins", "value": "5"})),
             ("setdefault", json!({"key": "connector.side.socket", "level": "project", "value": "F"})),

@@ -180,14 +180,23 @@ fn the_demo_nets_and_wire_numbers() {
             "NoRating 4/B5 -B01 has no rating",
             "NoRating 4/B3 -H02 has no rating",
             "NoRating 4/C1 -M01 has no rating",
+            // The demo buys parts for its supply, motor and starter only; the rest have none, so no BOM row.
+            "NoPart 2/C1 -F11",
             // -W01's cable type gives its glands; a typed cable is rated, and the demo has chosen no rating table.
             "RatingNoTable 2/D1 -W01: No rating table chosen",
+            "NoPart 3/A1 -Q03",
             // A source of the demo has a capacity, so Power's rows show: -Q03 feeds loads with no rated current.
             "PowerNoCapacity 3/A1 -Q03 has loads but no rated current",
+            "NoPart 3/B1 -S01",
+            "NoPart 3/B1 -S02",
+            "NoPart 3/C2 -H01",
             // The motor's PE and the sump sensor's pins are not drawn on.
             "Unconnected 4/B5 -B01:1",
+            "NoPart 4/B5 -B01",
             "Unconnected 4/B5 -B01:3",
             "Unconnected 4/B5 -B01:4",
+            "NoPart 4/B3 -H02",
+            "NoPart 4/C5 -B01 X01",
             "Unconnected 4/C2 -M01:PE",
             // The panel's trunking: the demo's wires have no outer diameter.
             "TrunkingFillNoData 5/B3 Trunking 1 on +CP1: no outer diameter for 0.5, 2.5, none mm²",
@@ -269,13 +278,14 @@ fn the_demo_locations_reports_and_generated_pages() {
     // Reports: no wire on the BOM; the cable row.
     let o = ecad_electrical::reports::kept::ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
     let bom = o.bom(ecad_electrical::reports::Group::Location);
-    // A strip counts its terminals, so -X01 and -X02 add their other terminals. The panel layout's enclosure, rail and
-    // trunking are rows of their own, with no device.
-    let connection_points: usize = o.strips.strips.values().map(|s| s.drawn).sum();
+    // A strip counts its terminals of a bought type; the demo's strips buy none. The panel layout's enclosure, rail and
+    // trunking are rows of their own, with no device. A device with no part has no row (Checks lists it).
+    let bought = doc.devices().values().filter(|d| d.main.as_deref().is_some_and(ecad_model::objects::parts::PartLine::is_bought)).count();
+    let terminals: usize = o.strips.strips.values().flat_map(|s| s.types.iter()).filter(|t| t.on_bom()).map(|t| t.qty()).sum();
     assert_eq!(
         bom.iter().filter(|r| !r.devices.is_empty()).map(|r| usize::try_from(r.qty.0 / 1000).unwrap()).sum::<usize>(),
-        doc.devices().len() - o.strips.len() + connection_points,
-        "the devices and terminals: {bom:#?}"
+        bought + terminals,
+        "the bought devices and terminals: {bom:#?}"
     );
     let panel: Vec<&str> = bom.iter().filter(|r| r.devices.is_empty()).filter_map(|r| r.description.as_deref()).collect();
     assert_eq!(panel.len(), 3, "the enclosure, the rail and the trunking: {panel:?}");
@@ -284,8 +294,8 @@ fn the_demo_locations_reports_and_generated_pages() {
     // Cores is the offer read from the type (4G). -W01 continues on page 4, so each
     // core is a wire from -F11 (+CP1) to -X02 (+JB1): 3 used, GNYE spare.
     assert_eq!(row[..7], ["-W01", "H07RN-F 4G1.5", "4", "+CP1", "+JB1", "3", "1 (GNYE)"], "{row:?}");
-    let s01 = o.bom_table(ecad_electrical::reports::Group::Location);
-    assert!(s01.rows.iter().any(|r| r[2].text == "-S01" && r[4].text == "?" && r[4].flag.is_some()), "-S01 has no maker");
+    let table = o.bom_table(ecad_electrical::reports::Group::Location);
+    assert!(!table.rows.iter().any(|r| r[2].text == "-S01"), "-S01 has no part, so no row");
     // The generated pages.
     let kinds: Vec<_> = doc.page_order().iter().filter_map(|p| ecad_electrical::pages::generated::kind_of(&doc, *p)).collect();
     assert_eq!(

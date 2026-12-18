@@ -240,6 +240,7 @@ fn bom_has_one_row_per_device_and_contacts_add_none() {
     place(&mut h, "rcbo2", [0.0, -120.0]);
     place(&mut h, "fusebank6", [60.0, -120.0]);
     place(&mut h, "fuse_terminal_block", [200.0, -120.0]);
+    buy_all(&mut h);
     let v = h.run("bom", json!({})).unwrap();
     let rows: Vec<&Value> = v["rows"].as_array().unwrap().iter().filter(|r| r.get("accessory").is_none()).collect();
     let tags: Vec<String> = rows.iter().map(|r| r["tags"].as_str().unwrap_or_default().to_string()).collect();
@@ -1186,6 +1187,7 @@ fn quiet_spare_points_are_not_flagged() {
 #[test]
 fn bom_one_row_per_device() {
     let mut h = fixture_all(0x7034_000e);
+    buy_all(&mut h);
     let d = h.doc();
     let devices: BTreeSet<DeviceId> = d.devices().iter().filter(|(_, c)| c.tag().is_some_and(|t| !t.is_empty())).map(|(id, _)| *id).collect();
     let bom = h.run("bom", json!({"limit": 5000})).unwrap();
@@ -1435,4 +1437,18 @@ fn a_symbols_type_is_a_known_word_and_a_copy_takes_its_starters() {
     assert_eq!(families.get("My contact"), Some(&Some(SymbolFamily::Contacts)));
     assert_eq!(families.get("My sensor"), Some(&Some(SymbolFamily::Sensors)));
     assert_eq!(families.get("Plain"), Some(&None));
+}
+
+/// Every device given a part number of its own (a connector's halves each one too), so each has its BOM row (a
+/// device with no part has none).
+fn buy_all(h: &mut H) {
+    for c in h.doc().devices().keys().copied().collect::<Vec<_>>() {
+        h.run("partset", json!({"device": c.hex(), "made_by": {"part_number": format!("PN-{}", c.hex())}})).unwrap();
+        if ecad_electrical::connectors::connector_of(&h.doc(), c).is_some_and(|x| x.mating) {
+            for half in ["s", "p"] {
+                h.run("setprop", json!({"device": c.hex(), "key": format!("half.{half}.part_number"), "value": format!("PN-{half}-{}", c.hex())}))
+                    .unwrap();
+            }
+        }
+    }
 }

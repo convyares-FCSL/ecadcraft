@@ -28,6 +28,10 @@ fn the_tree_lists_a_report_pages_sheets_and_a_go_to_shows_the_right_one() {
     for i in 0..50 {
         ok(&mut h, &format!("place {}", json!({"symbol": "coil", "at": [10 + (i % 12) * 30, 40 + (i / 12) * 30]})));
     }
+    // Each bought, so each has its BOM row.
+    for (i, c) in doc(&mut h).devices().keys().copied().collect::<Vec<_>>().into_iter().enumerate() {
+        ok(&mut h, &format!("partset {}", json!({"device": c.hex(), "made_by": {"part_number": format!("CT-{i}")}})));
+    }
     // Each sheet is a page of the Book, its own row by its own number, shown or not.
     h.run_steps(3);
     let numbers = h.state().panel.report_sheets(bom).map(<[String]>::to_vec).unwrap_or_default();

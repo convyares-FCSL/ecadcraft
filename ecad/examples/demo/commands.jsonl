@@ -115,8 +115,8 @@
 // ---------------------------------------------------------------- page 4: Field
 // -W01 continues here: its page-2 lines end loose at the reference; `cablecontinue` lands them on named points and
 // draws three stubs from this page's reference, which run on to -X02 in junction box +JB1 and the motor.
-// The contactor's NC contact, on this page, shows "pump stopped". -S01 is left without maker and part number, so
-// the BOM shows ?.
+// The contactor's NC contact, on this page, shows "pump stopped". -S01 is left without a part, so it has no BOM row
+// and Checks lists it (Device with no part).
 {"command":"newpage","params":{"title":"Field"}}
 {"command":"pageprops","params":{"location":"+FIELD"}}
 {"command":"cablecontinue","params":{"cable":"$w1.cable","at":[50,265],"toward":[50,245]}}

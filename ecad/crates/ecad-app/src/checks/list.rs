@@ -87,6 +87,7 @@ pub fn fix_names(f: Fix) -> Vec<String> {
             Fix::IgnoreConnector(..) => crate::text::label(cp::IGNORE),
             Fix::UseArticle(..) => crate::text::label(cp::USE_FOR_ALL),
             Fix::DropMissingFor(..) => crate::text::label(cp::REMOVE),
+            Fix::ChoosePart(_) => tr!("checks.panel.choose_part"),
             Fix::ShowRating(_) => tr!("checks.list.show_rating"),
             Fix::UseSize(..) => tr!("checks.list.use_the_larger_size"),
             Fix::PickCableType(..) => tr!("cables.editor.change_cable_type"),

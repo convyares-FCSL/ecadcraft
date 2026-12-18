@@ -272,6 +272,7 @@ impl ChecksPanel {
             (Fix::Finalise, _) => Action::Finalise,
             (Fix::UseContext(c, a), _) => Action::UseContext(c, a),
             (Fix::SetDesignation(c, _), _) => Action::GoToDevice(c),
+            (Fix::ChoosePart(c), _) => Action::ChoosePart(c),
             (Fix::ShowDesignations, _) => Action::ShowDesignations,
             (Fix::ShowReports, _) => Action::ShowReports,
             (Fix::OfferDrawn(c), _) => Action::OfferDrawn(c),

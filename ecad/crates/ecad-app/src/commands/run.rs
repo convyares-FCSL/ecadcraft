@@ -492,6 +492,10 @@ impl App {
                     let _ = self.goto_symbol(rep);
                 }
             }
+            A::ChoosePart(c) => {
+                self.settings.inspector.folded.set_folded("parts", false, false);
+                self.panel_action(A::GoToDevice(c));
+            }
             A::ShowDesignations => self.open_settings(settings::Section::Project),
             A::UpdateStarters => {
                 let _ = self.run_line("starterupdate {}");

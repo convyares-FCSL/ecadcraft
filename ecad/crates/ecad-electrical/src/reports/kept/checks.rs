@@ -331,6 +331,19 @@ impl ReportModels {
                 fix: Some(Fix::DropMissingFor(*c, *n)),
             });
         }
+        // Devices with nothing bought: the BOM leaves them out, so they show here.
+        for c in &self.no_part {
+            let d = self.devices.get(c);
+            let main = d.and_then(|d| d.goto);
+            out.push(Check {
+                kind: Kind::NoPart,
+                page: main.map(|(_, p, _)| p),
+                at: main.and_then(|(_, _, a)| a),
+                object: Object::Device(*c),
+                said: Sentence::subject(d.map_or_else(|| "?".to_string(), |d| d.tag.clone())),
+                fix: Some(Fix::ChoosePart(*c)),
+            });
+        }
         out
     }
 
@@ -342,7 +355,7 @@ impl ReportModels {
     /// The check rows by severity: (errors, warnings, info), as [`ReportModels::checks`] would give
     /// them. O(1): kept by every change (the badge).
     pub fn check_counts(&self) -> (usize, usize, usize) {
-        let info = self.box_counts[1] + usize::from(self.fuse_gap_count() > 0) + self.blanks.rows().len();
+        let info = self.box_counts[1] + usize::from(self.fuse_gap_count() > 0) + self.blanks.rows().len() + self.no_part.len();
         // The strips' and cables' rows, kept with them.
         let warnings = self.box_counts[0]
             + self.strips.check_warnings

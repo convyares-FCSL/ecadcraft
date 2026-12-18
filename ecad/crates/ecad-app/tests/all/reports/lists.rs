@@ -170,7 +170,7 @@ fn items_undescribed(h: &mut H) -> Vec<Value> {
 }
 
 #[test]
-fn a_placed_device_stores_no_description_yet_keeps_its_bom_row_and_its_name() {
+fn a_placed_device_stores_no_description_yet_its_bom_row_has_its_name() {
     let (_tmp, mut h, _) = demo("lists-unseeded");
     page(&mut h, json!({"title": "Unseeded"}));
     let before = rows_of(&mut h, "required-blank");
@@ -180,12 +180,14 @@ fn a_placed_device_stores_no_description_yet_keeps_its_bom_row_and_its_name() {
     // Lists and hover still name it, from its symbol, when shown.
     let shown = ecad_electrical::devices::tags::description(&d, lamp);
     assert!(!shown.is_empty() && shown != "no description", "{shown}");
-    // A device with no part and no description keeps its BOM row, named the same way.
+    // Checks name the missing part.
+    assert_ne!(rows_of(&mut h, "required-blank"), before, "the part-less device is counted");
+    assert!(rows_of(&mut h, "no-part").iter().any(|r| r.to_string().contains("H30")), "and named in a no-part row");
+    // Once it has a part with no words of its own, its BOM row is named the same way.
+    run(&mut h, "partset", json!({"device": lamp.hex(), "made_by": {"company": "Generic", "part_number": "LAMP-24"}})).unwrap();
     let bom = run(&mut h, "bom", json!({"limit": 5000})).unwrap()["rows"].as_array().cloned().unwrap_or_default();
     let row = bom.iter().find(|r| r["tags"].as_str().unwrap_or_default().split([',', ' ']).any(|t| t.trim() == "-H30")).expect("-H30 row");
     assert_eq!(row["description"].as_str(), Some(shown.as_str()), "{row}");
-    // Checks name the missing part.
-    assert_ne!(rows_of(&mut h, "required-blank"), before, "the part-less device is counted");
 }
 
 #[test]

@@ -389,6 +389,8 @@ pub struct StripAcc {
     pub inherits: BTreeSet<String>,
     /// Bar size in use.
     pub bar: usize,
+    /// The bars its jumper bars are cut from: links meeting in a lane are one run, runs cut from whole bars.
+    pub bar_count: usize,
     /// The part number each placed gap item shows (`end_plate_pe` when an end plate follows a PE
     /// position and that part is known).
     pub parts: BTreeMap<StripPart, String>,
@@ -428,9 +430,9 @@ impl StripAcc {
         self.orphans.len() + self.jumper_bars.iter().map(|l| usize::from(!l.missing.is_empty()) + l.crosses.len()).sum::<usize>()
     }
 
-    /// The bars of every jumper bar.
+    /// The bars its jumper bars are cut from ([`StripAcc::bar_count`]).
     pub fn bars(&self) -> usize {
-        self.jumper_bars.iter().map(|l| l.bars).sum()
+        self.bar_count
     }
 
     /// `2 end stops, 1 end plate, 1 partition, 12 markers, 2 jumper bars (3 bars)`; empty with nothing.
@@ -649,6 +651,10 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
         if part.0.is_none() {
             *no_part += qty;
         }
+        // A BOM lists what is bought: an accessory whose part names nothing to buy has no row.
+        if part.0.is_none() && part.1.is_none() && part.3.is_none() {
+            return;
+        }
         bom.push(AccBom {
             accessory,
             description: part.2.unwrap_or_else(|| words.to_string()),
@@ -691,32 +697,93 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
             },
         }
     }
-    // Jumper bars, summed per part.
-    let mut jumpers: Vec<AccBom> = Vec::new();
+    // Jumper bars, bought as whole bars per part: links that meet in a lane on one level are one run, cut from bars
+    // of `a.bar` positions (whole bars, then the remainders packed onto as few bars as fit); a cross-level jumper bar is
+    // one bridge each.
+    type PartKey = (Option<String>, Option<String>);
+    let mut runs: BTreeMap<(PartKey, Option<u32>, usize), Vec<(usize, usize)>> = BTreeMap::new();
+    let mut bridges: BTreeMap<PartKey, usize> = BTreeMap::new();
+    let mut shown: BTreeMap<PartKey, Part> = BTreeMap::new();
     for l in &a.jumper_bars {
         if l.bars == 0 {
             continue;
         }
-        let (pn, mk, ds, ar) = shown_part(&l.part);
+        let p = shown_part(&l.part);
+        let key = (p.0.clone(), p.1.clone());
+        shown.entry(key.clone()).or_insert(p);
+        if l.cross.is_some() {
+            *bridges.entry(key).or_default() += l.bars;
+        } else {
+            runs.entry((key, l.level, l.lane)).or_default().push((l.first, l.last));
+        }
+    }
+    let mut spans: BTreeMap<PartKey, Vec<usize>> = BTreeMap::new();
+    for ((key, level, _), mut links) in runs {
+        links.sort_unstable();
+        let mut merged: Vec<(usize, usize)> = Vec::new();
+        for (f, l) in links {
+            match merged.last_mut() {
+                Some(m) if f <= m.1 => m.1 = m.1.max(l),
+                _ => merged.push((f, l)),
+            }
+        }
+        let n = level.unwrap_or(1);
+        for (f, l) in merged {
+            let span = order.get(f..=l).map_or(0, |run| run.iter().filter(|x| levels_at.get(x.as_str()).is_some_and(|v| v.contains(&n))).count());
+            spans.entry(key.clone()).or_default().push(span);
+        }
+    }
+    let mut jumpers: Vec<AccBom> = Vec::new();
+    a.bar_count = 0;
+    for (key, (pn, mk, ds, ar)) in shown {
+        let qty = bars_for(spans.get(&key).map_or(&[][..], Vec::as_slice), a.bar) + bridges.get(&key).copied().unwrap_or(0);
+        if qty == 0 {
+            continue;
+        }
+        a.bar_count += qty;
         if pn.is_none() {
-            no_part += l.bars;
+            no_part += qty;
         }
-        match jumpers.iter_mut().find(|j| j.part_number == pn && j.maker == mk) {
-            Some(j) => j.qty += l.bars,
-            None => jumpers.push(AccBom {
-                accessory: "jumper",
-                description: ds.unwrap_or_else(|| format!("Jumper bar \u{d7}{}", a.bar)),
-                part_number: pn,
-                maker: mk,
-                article_number: ar,
-                qty: l.bars,
-            }),
+        if pn.is_none() && mk.is_none() && ar.is_none() {
+            continue;
         }
+        jumpers.push(AccBom {
+            accessory: "jumper",
+            description: ds.unwrap_or_else(|| format!("Jumper bar \u{d7}{}", a.bar)),
+            part_number: pn,
+            maker: mk,
+            article_number: ar,
+            qty,
+        });
     }
     bom.extend(jumpers);
     a.bom = bom;
     a.no_part = no_part;
     a
+}
+
+/// How many bars of `bar` positions the runs `spans` (positions each) are cut from: a run longer than a bar takes
+/// whole bars and leaves its remainder; the remainders go onto as few bars as fit (largest first, each onto the first
+/// bar with room).
+fn bars_for(spans: &[usize], bar: usize) -> usize {
+    let bar = bar.max(1);
+    let mut whole = 0;
+    let mut rest: Vec<usize> = Vec::new();
+    for s in spans {
+        whole += s / bar;
+        if s % bar > 0 {
+            rest.push(s % bar);
+        }
+    }
+    rest.sort_unstable_by(|a, b| b.cmp(a));
+    let mut room: Vec<usize> = Vec::new();
+    for r in rest {
+        match room.iter_mut().find(|left| **left >= r) {
+            Some(left) => *left -= r,
+            None => room.push(bar - r),
+        }
+    }
+    whole + room.len()
 }
 
 // ---------------------------------------------------------------- renumbering

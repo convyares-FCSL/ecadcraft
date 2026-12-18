@@ -718,27 +718,29 @@ pub(crate) fn rating_column_label(word: &str) -> &'static str {
 }
 
 /// How the ruled BOM page is set up (`bom.page.*`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PageView {
     pub form: defaults::bom::PageForm,
     pub group: defaults::bom::PageGroup,
     pub tags: defaults::bom::PageTags,
-    /// The optional Location and Function columns.
-    pub location: bool,
-    pub function: bool,
+    /// Its columns, in order (`bom.page.columns`).
+    pub columns: Vec<defaults::bom::PageColumn>,
 }
 
 impl PageView {
     /// The project's settings.
     pub fn of(doc: &Document) -> PageView {
         let at = Scope::project();
-        let flag = |e: &ecad_model::registry::Entry| ecad_model::registry::resolve(doc, e, at).flag();
+        let columns = ecad_model::registry::resolve(doc, &defaults::bom::PAGE_COLUMNS, at).text();
+        let builtin = || match defaults::bom::PAGE_COLUMNS.builtin() {
+            ecad_model::registry::Value::Text(t) => defaults::bom::page_columns_words(t).unwrap_or_default(),
+            _ => Vec::new(),
+        };
         PageView {
             form: ecad_model::registry::resolve(doc, &defaults::bom::PAGE_FORM, at).choice().unwrap_or_default(),
             group: ecad_model::registry::resolve(doc, &defaults::bom::PAGE_GROUP, at).choice().unwrap_or_default(),
             tags: ecad_model::registry::resolve(doc, &defaults::bom::PAGE_TAGS, at).choice().unwrap_or_default(),
-            location: flag(&defaults::bom::PAGE_COLUMN_LOCATION),
-            function: flag(&defaults::bom::PAGE_COLUMN_FUNCTION),
+            columns: defaults::bom::page_columns_words(&columns).unwrap_or_else(builtin),
         }
     }
 }

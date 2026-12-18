@@ -3,7 +3,8 @@
 //! # Semantics
 //! - Nothing is required to store but an object's identity: every field here may be blank while the design is
 //!   being built. Whether an item is complete is judged by Checks (the project's Required fields), never by the
-//!   data shape; a blank shows as `?` on the BOM so the gap is visible.
+//!   data shape; a blank field of a bought part ([`PartLine::is_bought`]) shows as `?` on the BOM so the gap is
+//!   visible, and a device whose part names nothing to buy has no BOM row (a Checks row instead).
 //! - A [`PartRef`] is a company's code for an item: the manufacturer and its part number, or a supplier and its
 //!   order code (either may be blank; a user may type `generic`).
 //! - A [`PartLine`] is one thing to buy: who makes it (`made_by`), who it is bought from (`bought_from`), what it
@@ -105,6 +106,12 @@ impl PartLine {
     /// The supplier order code (Supplier Part No), when given.
     pub fn order_code(&self) -> Option<&str> {
         self.bought_from.as_ref().and_then(|m| m.part_number.as_ref()).map(|t| t.as_str())
+    }
+
+    /// Whether it names something to buy: a maker, a part number, a supplier or an order code. A description,
+    /// quantity or pack alone names nothing a buyer can order, so a BOM leaves such a part out.
+    pub fn is_bought(&self) -> bool {
+        self.made_by.as_ref().is_some_and(|r| !r.is_blank()) || self.bought_from.as_ref().is_some_and(|r| !r.is_blank())
     }
 
     /// Whether every field is blank.

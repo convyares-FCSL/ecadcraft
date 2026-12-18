@@ -877,7 +877,9 @@ fn openpage_with_a_sheet_shows_that_sheet_and_records_nothing() {
     c.exec("openpage", json!({"page": first.hex()}));
     // One heading and 50 rows: two sheets.
     for i in 0..50 {
-        c.exec("place", json!({"symbol": "coil", "at": [10 + (i % 12) * 30, 40 + (i / 12) * 30]}));
+        let d = c.exec("place", json!({"symbol": "coil", "at": [10 + (i % 12) * 30, 40 + (i / 12) * 30]}));
+        // Bought, so each coil has its BOM row.
+        c.exec("partset", json!({"device": d["device"], "made_by": {"part_number": format!("CT-{i}")}}));
     }
     let before = c.log();
     let reply = c.exec("openpage", json!({"page": bom, "sheet": 2}));

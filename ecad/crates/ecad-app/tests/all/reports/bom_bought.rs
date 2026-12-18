@@ -1,0 +1,120 @@
+//! A BOM lists what is bought (docs/user/reports.md, "What the BOM lists"), on the demo: a device or connector half
+//! with no part prints no row and is a Checks row instead; a device's row reads its part's own description; the ruled
+//! page's columns are the project's list, in its order; a strip's jumper bars count the bars bought, not the links.
+
+use ecad_electrical::checks::{Fix, Kind, Object};
+use ecad_electrical::pages::generated::TRow;
+use serde_json::{Value, json};
+
+use crate::shell::on_the_demo::{H, demo};
+
+fn run(h: &mut H, id: &str, params: Value) -> Value {
+    let r = h.state_mut().cad.run(id, params).unwrap_or_else(|e| panic!("{id}: {e}"));
+    h.run_steps(2);
+    r
+}
+
+/// The ruled BOM page's laid rows and column names.
+fn laid(h: &mut H) -> (Vec<String>, Vec<TRow>) {
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    p.read(&mut t.cad.session, |p, _| {
+        let d = p.ledger.document();
+        let page =
+            *d.page_order().iter().find(|x| ecad_electrical::pages::generated::kind_of(d, **x) == Some(ecad_model::GenKind::BomLocation)).unwrap();
+        let l = ecad_electrical::pages::generated::Laid::of(d, page, ecad_model::GenKind::BomLocation, p.kept_reports());
+        (l.cols.iter().map(|(n, _)| n.clone()).collect(), l.rows)
+    })
+    .unwrap()
+}
+
+/// The part rows (ruled, not a header).
+fn part_rows(rows: &[TRow]) -> Vec<&TRow> {
+    rows.iter().filter(|r| r.marks.ruled && !r.marks.header && r.cells.iter().any(|c| !c.is_empty())).collect()
+}
+
+fn checks(h: &mut H) -> Vec<ecad_electrical::checks::Check> {
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    p.configure(&mut t.cad.session, |p| {
+        let mut rows: Vec<_> = p.checks().rows().cloned().collect();
+        rows.extend(p.reports().checks());
+        rows
+    })
+    .unwrap()
+}
+
+fn device(h: &mut H, tag: &str) -> ecad_model::DeviceId {
+    crate::pages::project_panel::doc(h).components_tagged(tag)[0]
+}
+
+#[test]
+fn a_device_with_no_part_is_a_checks_row_and_not_a_bom_row() {
+    let (_tmp, mut h, _) = demo("bom-bought");
+    run(&mut h, "setdefault", json!({"key": "bom.page.form", "value": "ruled"}));
+    let s01 = device(&mut h, "-S01");
+    let (cols, rows) = laid(&mut h);
+    let col = |n: &str| cols.iter().position(|c| c == n).unwrap();
+    let parts = part_rows(&rows);
+    let tag_of = |r: &TRow| r.cells.first().cloned().unwrap_or_default();
+    assert!(!parts.iter().any(|r| tag_of(r) == "-S01"), "-S01 has no part: no BOM row");
+    for r in parts.iter().filter(|r| !tag_of(r).is_empty()) {
+        let (maker, number) = (&r.cells[col("Manufacturer")], &r.cells[col("Manufacturer Part No")]);
+        assert!(maker != "?" || number != "?", "every device row names something bought: {:?}", r.cells);
+    }
+    // Checks names it, with a way to choose its part.
+    let row = checks(&mut h).into_iter().find(|c| c.kind == Kind::NoPart && c.object == Object::Device(s01)).expect("a no-part row for -S01");
+    assert_eq!(row.fix, Some(Fix::ChoosePart(s01)));
+
+    // Given a part with a description of its own, -S01 has a row, and it reads the part's words, not its function.
+    run(
+        &mut h,
+        "partset",
+        json!({"device": s01.hex(), "made_by": {"company": "Generic", "part_number": "PB-22-NO"}, "description": "Pushbutton, 22 mm, 1 NO"}),
+    );
+    let (cols, rows) = laid(&mut h);
+    let col = |n: &str| cols.iter().position(|c| c == n).unwrap();
+    let parts = part_rows(&rows);
+    let s = parts.iter().find(|r| tag_of(r) == "-S01").expect("-S01's row once it has a part");
+    assert_eq!(s.cells[col("Description")], "Pushbutton, 22 mm, 1 NO");
+    assert!(!checks(&mut h).iter().any(|c| c.kind == Kind::NoPart && c.object == Object::Device(s01)), "the row leaves Checks");
+}
+
+#[test]
+fn the_ruled_bom_page_takes_the_projects_columns_in_its_order() {
+    let (_tmp, mut h, _) = demo("bom-columns");
+    run(&mut h, "setdefault", json!({"key": "bom.page.form", "value": "ruled"}));
+    run(&mut h, "setdefault", json!({"key": "bom.page.columns", "value": "tag, description, maker, part_number, article, qty"}));
+    let (cols, rows) = laid(&mut h);
+    assert_eq!(cols, ["Tag", "Description", "Manufacturer", "Manufacturer Part No", "Article number", "Qty"]);
+    assert!(part_rows(&rows).iter().all(|r| r.cells.len() <= cols.len()), "no cell beyond the columns");
+    // Another order, and a word the list does not know is refused.
+    run(&mut h, "setdefault", json!({"key": "bom.page.columns", "value": "qty, tag, description"}));
+    assert_eq!(laid(&mut h).0, ["Qty", "Tag", "Description"]);
+    let e = h.state_mut().cad.run("setdefault", json!({"key": "bom.page.columns", "value": "tag, colour"})).unwrap_err().to_string();
+    assert!(e.contains("bom.page.columns") || e.contains("colour"), "{e}");
+}
+
+#[test]
+fn jumper_links_that_meet_are_bought_as_whole_bars() {
+    let (_tmp, mut h, _) = demo("bom-bars");
+    let x02 = device(&mut h, "-X02").hex();
+    run(&mut h, "strip", json!({"strip": x02, "offer": "24"}));
+    run(
+        &mut h,
+        "strippart",
+        json!({"strip": x02, "item": "jumper", "part_number": "JB-10", "maker": "Generic", "description": "Jumper bar, 10-way"}),
+    );
+    // Nineteen links, 1-2 to 19-20, on one level: one run of 20 positions, two 10-way bars.
+    for n in 1..20 {
+        run(&mut h, "jumper", json!({"strip": x02, "positions": format!("{n}-{}", n + 1)}));
+    }
+    let bom = run(&mut h, "bom", json!({"limit": 500})).to_string();
+    let rows: Value = serde_json::from_str(&bom).unwrap();
+    let qty = rows["rows"]
+        .as_array()
+        .and_then(|a| a.iter().find(|r| r.to_string().contains("JB-10")))
+        .map(|r| r["qty"].clone())
+        .unwrap_or_else(|| panic!("a jumper bar row in {bom}"));
+    assert!(qty == json!(2) || qty == json!("2"), "20 positions joined end to end are 2 bars of 10, not 19 links: {qty}");
+}

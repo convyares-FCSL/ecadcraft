@@ -63,7 +63,7 @@ impl ReportModels {
             return out;
         }
         for t in &s.types {
-            if t.qty() == 0 {
+            if !t.on_bom() {
                 continue;
             }
             out.push(BomRow {
@@ -270,13 +270,18 @@ impl ReportModels {
                     let first = r.tags.first().map_or_else(|| tag_key(""), |t| tag_key(t));
                     let sort = (false, first, Owner::Device(r.devices.first().copied().unwrap_or(DeviceId(0))), 0);
                     let mut rows = Vec::new();
-                    if nested && r.part_number.is_none() {
+                    if nested {
                         for (c, tag) in r.devices.iter().zip(&r.tags) {
                             rows.extend(self.line_rows_of_half(*c, tag, &r.location));
                         }
                     }
                     rows.insert(0, r.clone());
                     v.push((loc_key(r.location.as_deref()), sort, rows));
+                }
+                // Nested, the part lines of a device (or connector half) with nothing bought of its own, which has
+                // no row to follow: each under its own tag.
+                if nested {
+                    v.extend(self.unheaded_lines());
                 }
                 v.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
                 v.into_iter().flat_map(|(_, _, r)| r).collect()
@@ -314,6 +319,26 @@ impl ReportModels {
                 v.into_iter().map(|(_, r)| r).collect()
             }
         }
+    }
+
+    /// Nested layout: the part lines with no row to follow (their device, or their connector half, buys nothing of its
+    /// own, so it has no row), each tagged with its device's or half's tag and sorted as that row would be.
+    fn unheaded_lines(&self) -> Vec<(LocKey, EntrySort, Vec<BomRow>)> {
+        let mut out = Vec::new();
+        for c in &self.no_part {
+            let o = Owner::Device(*c);
+            // A connector's lines under a half that has its row follow that row.
+            let headed: Vec<&str> = self.connectors.get(c).into_iter().flatten().flat_map(|r| r.tags.iter().map(String::as_str)).collect();
+            for (k, e) in self.entries.range((o, 1)..=(o, u8::MAX)) {
+                if headed.contains(&e.tag.as_str()) {
+                    continue;
+                }
+                let Some(mut r) = self.line_rows(*c, &e.location).into_iter().find(|r| r.line == Some(k.1)) else { continue };
+                r.tags = vec![e.tag.clone()];
+                out.push((e.loc_key(), (false, tag_key(&e.tag), o, k.1), vec![r]));
+            }
+        }
+        out
     }
 
     /// One BOM entry.

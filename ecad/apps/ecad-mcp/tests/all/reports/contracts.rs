@@ -17,6 +17,10 @@ fn locations_boxes_and_generated_pages_record_as_the_agent_and_reports_read_with
     let mut c = writer(WRITER_SEED);
     let k = c.exec("place", json!({"symbol": "coil", "at": [100, 100]}));
     let q = c.exec("place", json!({"symbol": "coil", "at": [150, 100]}));
+    // Bought, each its own part number, so each has its BOM row.
+    for (d, pn) in [(&k, "CT-1"), (&q, "CT-2")] {
+        c.exec("partset", json!({"device": d["device"], "made_by": {"part_number": pn}}));
+    }
     let (k, q) = (k["device"].as_str().unwrap().to_string(), q["device"].as_str().unwrap().to_string());
     let steps = vec![
         ("setprop", json!({"device": k, "key": "location", "value": "+CP2"})),
@@ -37,7 +41,7 @@ fn locations_boxes_and_generated_pages_record_as_the_agent_and_reports_read_with
     // Reading records nothing.
     let before = c.log().len();
     let bom = c.exec("bom", json!({}));
-    assert_eq!(bom["rows"].as_array().unwrap().len(), 2, "two coils with no part number: one row each: {bom}");
+    assert_eq!(bom["rows"].as_array().unwrap().len(), 2, "two coils of two parts: one row each: {bom}");
     c.exec("wirelist", json!({}));
     c.exec("cablelist", json!({}));
     let pdf = c.exec("printbook", json!({}));

@@ -139,8 +139,10 @@ To keep a jumper bar but stop drawing it, hide it: **Hide** in the Jumper tool b
 
 On a multi-level strip a jumper bar joins one level across positions (the `+` levels of a sensor strip,
 for example) or the levels of one position. On a fuse or disconnect level a jumper bar is on clamp 1 unless its
-positions say clamp 2: `1.1/2-4.1/2`. The BOM counts jumper bars as bought: span divided by the
-bar size (10 unless the strip or project says otherwise), rounded up.
+positions say clamp 2: `1.1/2-4.1/2`. The BOM counts jumper bars as bought: jumper bars that meet in a lane on one
+level are one run, and each part's runs are cut from bars of the bar size (10 unless the strip or project says
+otherwise): whole bars, then the short pieces fitted onto as few bars as hold them. A jumper bar between the levels
+of one position is one bridge.
 
 A jumper bar is strip data: typed positions may name a level that no page draws. To link 2.1 on one page to 3.2 on
 another through 3.1, which is drawn nowhere, type `jumper {"strip": ..., "positions": "2-3, 3.1-3.2"}`, or make
