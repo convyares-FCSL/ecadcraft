@@ -489,6 +489,94 @@ fn runs<'a>(doc: &'a Document, arrows: &[Arrow], run_gap: f64) -> Vec<(&'a str, 
     out
 }
 
+/// The captions of arrows that face each other or leave one another along one line (an arrow in and one out of a box):
+/// same caption, same axis, tips on one line, at least two directions. Each is one caption for the pair, not a run per
+/// direction. The arrows that belong to no pair are returned as they were.
+fn pairs<'a>(doc: &'a Document, arrows: &[Arrow]) -> (Vec<(&'a str, Vec<Arrow>)>, Vec<Arrow>) {
+    const SAME_LINE: f64 = 0.5;
+    let mut by: BTreeMap<(&'a str, bool), Vec<Arrow>> = BTreeMap::new();
+    for a in arrows {
+        if let Some(c) = caption_of(doc, a.aid) {
+            by.entry((c.trim(), a.direction.vertical())).or_default().push(*a);
+        }
+    }
+    let mut paired: Vec<(&'a str, Vec<Arrow>)> = Vec::new();
+    let mut taken: BTreeSet<RepresentationId> = BTreeSet::new();
+    for ((caption, vertical), list) in by {
+        let across = |a: &Arrow| if vertical { a.tip.x } else { a.tip.y };
+        let mut lines: Vec<Vec<Arrow>> = Vec::new();
+        for a in list {
+            match lines.iter_mut().find(|l| l.first().is_some_and(|f| (across(f) - across(&a)).abs() <= SAME_LINE)) {
+                Some(l) => l.push(a),
+                None => lines.push(vec![a]),
+            }
+        }
+        for l in lines {
+            if l.iter().any(|a| a.direction != l[0].direction) {
+                taken.extend(l.iter().map(|a| a.rep));
+                paired.push((caption, l));
+            }
+        }
+    }
+    let rest = arrows.iter().filter(|a| !taken.contains(&a.rep)).copied().collect();
+    (paired, rest)
+}
+
+/// One caption for a pair of arrows on one line: beside the line, between the arrows, turned to run along it, as parts
+/// of the lowest-ID arrow. A vertical pair's caption reads upward on the right of the line; a horizontal pair's reads
+/// across below it.
+fn pair_parts(doc: &Document, cache: &mut Cache<'_>, caption: &str, pair: &[Arrow], page: PageId) -> Vec<Part> {
+    let Some(owner) = pair.iter().map(|a| a.rep).min() else { return Vec::new() };
+    let Some(first) = pair.first() else { return Vec::new() };
+    if cache.m.shown(doc, TextTarget::page(page), TextKind::ContinuationCaption) == ecad_model::look::Shown::Off {
+        return Vec::new();
+    }
+    let s = cache.settings;
+    let vertical = first.direction.vertical();
+    let (along, across): (Vec<f64>, f64) =
+        if vertical { (pair.iter().map(|a| a.tip.y).collect(), first.tip.x) } else { (pair.iter().map(|a| a.tip.x).collect(), first.tip.y) };
+    let lo = along.iter().copied().fold(f64::INFINITY, f64::min);
+    let hi = along.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let mid = (lo + hi) / 2.0;
+    let lines = wrap(doc, cache, caption, (hi - lo).max(s.min_wrap));
+    let h = s.caption_height;
+    let pitch = h * 1.6;
+    let mut out = Vec::new();
+    for (i, line) in lines.into_iter().enumerate() {
+        let off = s.text_gap + i as f64 * pitch;
+        let (at, halign, valign, rotation) = if vertical {
+            (Pt::new(across + off, mid), HAlign::Center, VAlign::Top, std::f64::consts::FRAC_PI_2)
+        } else {
+            (Pt::new(mid, across - off), HAlign::Center, VAlign::Top, 0.0)
+        };
+        if at.is_finite() {
+            let index = CAPTION_INDEX.saturating_add(u32::try_from(i).unwrap_or(u32::MAX));
+            out.push(Part {
+                rep: owner,
+                index,
+                shape: Shape::Text { kind: TextKind::ContinuationCaption, at, value: line, height: h, halign, valign, rotation },
+                aci: None,
+                row: None,
+                bar: false,
+            });
+        }
+    }
+    out
+}
+
+/// Every caption part of `arrows` (one page): a pair's one caption, then each run's bracket and caption.
+fn caption_parts(doc: &Document, places: &mut Places<'_>, cache: &mut Cache<'_>, arrows: &[Arrow], page: PageId) -> Vec<Part> {
+    let (paired, rest) = pairs(doc, arrows);
+    let mut out = Vec::new();
+    for (caption, pair) in &paired {
+        out.extend(pair_parts(doc, cache, caption, pair, page));
+    }
+    for (caption, run) in runs(doc, &rest, cache.settings.run_gap) {
+        out.extend(run_parts(doc, places, cache, caption, &run, page));
+    }
+    out
+}
+
 /// A caption wrapped to `width` at word breaks, at most [`MAX_CAPTION_LINES`] lines, the last
 /// ending with `…` when the caption is longer.
 fn wrap(doc: &Document, cache: &mut Cache<'_>, caption: &str, width: f64) -> Vec<String> {
@@ -596,9 +684,7 @@ fn page_parts(doc: &Document, places: &mut Places<'_>, cache: &mut Cache<'_>, pa
             out.push(reference_part(a, value, &cache.settings));
         }
     }
-    for (caption, run) in runs(doc, arrows, cache.settings.run_gap) {
-        out.extend(run_parts(doc, places, cache, caption, &run, page));
-    }
+    out.extend(caption_parts(doc, places, cache, arrows, page));
     out
 }
 
@@ -624,10 +710,8 @@ pub fn shown_measured(doc: &Document, places: &mut Places<'_>, names: &BTreeSet<
     }
     for page in pages {
         let arrows: Vec<Arrow> = arrows_on(doc, page).into_iter().filter(|a| caption_of(doc, a.aid).is_some()).collect();
-        for (caption, run) in runs(doc, &arrows, cache.settings.run_gap) {
-            let parts = run_parts(doc, places, &mut cache, caption, &run, page);
-            out.entry(page).or_default().extend(parts);
-        }
+        let parts = caption_parts(doc, places, &mut cache, &arrows, page);
+        out.entry(page).or_default().extend(parts);
     }
     out
 }

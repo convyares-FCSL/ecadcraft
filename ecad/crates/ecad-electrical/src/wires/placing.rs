@@ -70,10 +70,7 @@ pub fn plan_tagless(
             connection_points: BTreeMap::new(),
         },
     });
-    let tip_local = match symbol {
-        ArrowSymbol::Project(id) => doc.definitions().get(&id).map_or(Pt::new(0.0, -5.0), crate::continuations::tip_local),
-        ArrowSymbol::Starter(s) => crate::continuations::tip_local(s.definition()?),
-    };
+    let tip_local = arrow_tip_local(doc, symbol)?;
     // Free ends at the tail land on it; when there are none, those at the tip land on the tip (a wire lands on one of the
     // two places, never both).
     let mut attached = loose_ends_at(doc, page, placement.origin, ON_WIRE);
@@ -88,6 +85,31 @@ pub fn plan_tagless(
     }
     ops.extend(edits.ops());
     Ok(Tagless { ops, aid: id, connection_point, item, representation, definition, attached })
+}
+
+/// Where arrow `symbol`'s tip is in its own frame.
+///
+/// # Errors
+/// The starter definition cannot be built (never expected).
+pub fn arrow_tip_local(doc: &Document, symbol: crate::continuations::ArrowSymbol) -> Result<Pt, CmdError> {
+    use crate::continuations::ArrowSymbol;
+    Ok(match symbol {
+        ArrowSymbol::Project(id) => doc.definitions().get(&id).map_or(Pt::new(0.0, -5.0), crate::continuations::tip_local),
+        ArrowSymbol::Starter(s) => crate::continuations::tip_local(s.definition()?),
+    })
+}
+
+/// The origin that puts arrow `symbol`'s tip at `tip` when it is placed turned by `rotation` (mirrored or not): the arrow
+/// body sits behind the wire end it points into.
+///
+/// # Errors
+/// As [`arrow_tip_local`].
+pub fn origin_for_tip(
+    doc: &Document, symbol: crate::continuations::ArrowSymbol, tip: Pt, rotation: ecad_model::geometry::units::Radians, mirror: bool,
+) -> Result<Pt, CmdError> {
+    let local = arrow_tip_local(doc, symbol)?;
+    let offset = Placement { origin: Pt::new(0.0, 0.0), rotation, mirror, scale: 1.0 }.apply(local);
+    Ok(Pt::new(tip.x - offset.x, tip.y - offset.y))
 }
 
 /// The ops that land free route ends on a symbol just planned: each free end on `page` lying on

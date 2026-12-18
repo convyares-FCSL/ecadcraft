@@ -66,6 +66,8 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   or that you turned yourself, keeps its direction.
 - An arrow has two places to land one point: its tail (the arrow points away from the wire) and its tip (it points onto the
   wire, as at the top of a wire that runs down). Put the wire's end on the tip and it lands there, the arrow is not turned.
+  `place {"symbol": "continuation", "at": [x, y], "tip": true}` puts the arrow's tip, not its tail, at `at`: place it where
+  the wire starts and draw the wire from there (an incoming arrow, pointing down into a wire that runs down).
   A wire lands on one of the two, never both: a second wire on the other place is refused, and Checks lists an arrow
   that a file holds with wires on both (`arrow-landed-twice`).
   An arrow's other-end reference text and its group's caption go past the arrow's free end, never onto the wire: past the
@@ -80,6 +82,8 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   The tip is where the symbol's pin `2` is, so a longer arrow made as a project symbol ends further on.
   A caption can hold line breaks: type `\n` in the command or the prompt (a real new line in JSON works too), and the
   caption prints as separate lines, each wrapped on its own.
+  Two arrows with one caption on one line, one pointing each way (in and out of a box), print it once for the pair: beside
+  the line, between the arrows, turned to run along it.
 
 ## Join, connect and disconnect
 

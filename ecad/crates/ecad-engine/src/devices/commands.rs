@@ -74,6 +74,11 @@ pub struct PlaceParams {
     /// A continuation's caption.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caption: Option<String>,
+    /// A continuation: `at` is where its tip goes, not its tail, so it points into a wire that starts at `at` (an
+    /// incoming arrow); a wire drawn from `at` then lands on its tip. Default: the tail is at `at`, and the first wire
+    /// onto it turns it to face away.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tip: Option<bool>,
     /// A terminal level: the strip position it goes at.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position: Option<String>,
@@ -115,6 +120,7 @@ impl PlaceParams {
             tag: None,
             name: None,
             caption: None,
+            tip: None,
             position: None,
             pin: None,
             channel: None,
