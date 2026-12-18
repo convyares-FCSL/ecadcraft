@@ -86,7 +86,7 @@ fn face_text(face: Face) -> &'static str {
     }
 }
 
-/// The name of item `id` in words (`rail 2`, `trunking 1`, `cut-out`, `dimension`, `busbar -Q1--Q3`).
+/// The name of item `id` in words (`rail 2`, `trunking 1`, `cut-out`, `dimension`, `busbar -Q1 to -Q3`).
 pub fn item_name(doc: &Document, id: PanelItemId, it: &PanelItem) -> String {
     run_numbers(doc, it.enclosure).into_iter().find(|(r, _)| *r == id).map_or_else(
         || match &it.kind {
@@ -100,10 +100,10 @@ pub fn item_name(doc: &Document, id: PanelItemId, it: &PanelItem) -> String {
     )
 }
 
-/// `busbar -Q1--Q3`: a busbar by its end devices' tags.
+/// `busbar -Q1 to -Q3`: a busbar by its end devices' tags.
 fn busbar_words(doc: &Document, from: DeviceId, to: DeviceId) -> String {
     let tag = |d: DeviceId| crate::devices::tags::tag_words(doc, d);
-    format!("busbar {}-{}", tag(from), tag(to))
+    format!("busbar {} to {}", tag(from), tag(to))
 }
 
 /// What a new item is, in words (`rail TS35 × 7.5, 500 mm`).
