@@ -289,13 +289,15 @@ impl ReportModels {
 
     /// The From and To of core `i` of cable row `r` (a core chain runs from its
     /// first member's outer end to its last member's), in reference style `style`: the other way round when
-    /// the cable's cabinet end is its wires' end B.
+    /// the core's wire runs From-last ([`crate::cables::Ends::reversed`]).
     pub fn chain_ends(&self, r: &CableRow, i: usize, style: ecad_model::ReferenceStyle) -> (Option<String>, Option<String>) {
-        let [from, to] = r.cabinet_end.order(<[Option<String>; 2]>::from(self.wire_ends(r, i, style)));
-        (from, to)
+        let (from, to) = self.wire_ends(r, i, style);
+        // `wire_ends` is in list order; the cable's From is the wire's end A unless it runs From-last.
+        let swapped = r.members.get(i).and_then(|w| self.wires.get(w)).is_some_and(|w| w.ends_swapped);
+        if r.reversed.get(i).copied().unwrap_or(false) != swapped { (to, from) } else { (from, to) }
     }
 
-    /// The ends of core `i` of cable row `r` from its wires' end A to end B ([`ReportModels::chain_ends`]).
+    /// The ends of core `i` of cable row `r` in the list's order, the end that sorts first first ([`ReportModels::chain_ends`] puts them From, To).
     fn wire_ends(&self, r: &CableRow, i: usize, style: ecad_model::ReferenceStyle) -> (Option<String>, Option<String>) {
         let w = r.members.get(i).and_then(|w| self.wires.get(w));
         let tail = r.tails.get(i).filter(|t| Some(**t) != r.members.get(i).copied()).and_then(|t| self.wires.get(t));

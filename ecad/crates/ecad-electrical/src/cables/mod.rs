@@ -6,6 +6,7 @@
 pub mod cable_marks;
 pub mod commands;
 pub mod cores;
+pub mod ends;
 pub mod hover;
 pub mod layout;
 pub mod marks;
@@ -15,6 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::{CableId, Document, ItemKind, PageId, Primitive, StyleRef, Subject};
 
+pub use crate::cables::ends::{Ends, ends};
 use crate::cables::slash::MAX_CABLE_MEMBERS;
 use crate::checks::{Check, Fill, Fix, Kind, Object, Sentence};
 use crate::locations::designations::{self, Aspect};
@@ -470,9 +472,7 @@ pub fn drawn_pages(doc: &Document, k: CableId) -> Vec<(PageId, String)> {
 }
 
 /// One end of a drawn cable as drawn: the functions and locations (codes) of the devices at that
-/// end of its cores. The cabinet end is where each core chain starts (its first wire's end A), the
-/// field end where it finishes (its last wire's end B), as the core table reads them. Wire-only
-/// items (`wires::kind_of`) do not count.
+/// end of its cores, as [`ends`] places them. Wire-only items (`wires::kind_of`) do not count.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct DrawnEnd {
     pub locations: BTreeSet<String>,
@@ -491,37 +491,22 @@ impl DrawnEnd {
     }
 }
 
-/// Cable `k`'s two ends as drawn, cabinet then field (see [`DrawnEnd`]; a cable whose ends were swapped
-/// has its cabinet end at its wires' end B). Bounded by the cable's member bound.
+/// Cable `k`'s two ends as drawn, From then To (see [`DrawnEnd`] and [`ends`]). Bounded by the cable's member bound.
 pub(crate) fn drawn_ends(doc: &Document, k: CableId) -> [DrawnEnd; 2] {
-    let ends = wire_ends(doc, k);
-    match doc.cables().get(&k) {
-        Some(c) => c.cabinet_end.order(ends),
-        None => ends,
-    }
-}
-
-/// Cable `k`'s two ends as drawn at its wires' end A, then end B.
-fn wire_ends(doc: &Document, k: CableId) -> [DrawnEnd; 2] {
     let mut out = [DrawnEnd::default(), DrawnEnd::default()];
-    // Each core is one wire, through any named points.
-    let wires: Vec<ecad_model::WireId> = doc.cables().get(&k).map(|c| c.cores.iter().filter_map(|m| m.wire()).collect()).unwrap_or_default();
-    for w in wires.iter().take(MAX_CABLE_MEMBERS) {
-        let ends = doc.wires().get(w).map(|c| c.ends).map_or([None, None], |[a, b]| [Some(a), Some(b)]);
-        for (slot, t) in out.iter_mut().zip(ends) {
-            let Some(c) = t.and_then(|t| doc.connection_points().get(&t)).and_then(|x| x.device()) else { continue };
-            match crate::locations::resolve(doc, c).value {
-                Some(l) => {
-                    slot.locations.insert(l);
-                }
-                None => slot.no_location = true,
+    for (c, side) in ends(doc, k).side {
+        let slot = &mut out[side.slot()];
+        match crate::locations::resolve(doc, c).value {
+            Some(l) => {
+                slot.locations.insert(l);
             }
-            match crate::locations::resolve_function(doc, c).value {
-                Some(x) => {
-                    slot.functions.insert(x);
-                }
-                None => slot.no_function = true,
+            None => slot.no_location = true,
+        }
+        match crate::locations::resolve_function(doc, c).value {
+            Some(x) => {
+                slot.functions.insert(x);
             }
+            None => slot.no_function = true,
         }
     }
     out
@@ -604,6 +589,20 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
     }
     let anchor = ecad_model::naming::numbering::rep_anchor(doc, Subject::Cable(k));
     let (page, at) = anchor.map_or((None, None), |(p, a)| (Some(p), Some(a)));
+    let placed = ends(doc, k);
+    let places: BTreeSet<String> = Side::BOTH.into_iter().flat_map(|side| placed.places(doc, side)).collect();
+    if Side::BOTH.into_iter().any(|side| placed.places(doc, side).len() > 1) {
+        out.push(Check {
+            kind: Kind::CableEndPlaces,
+            page,
+            at,
+            object: Object::Cable(k),
+            said: Sentence::new("{name}'s cores land in more than two places: {places}.")
+                .with("name", name.clone())
+                .with("places", places.into_iter().collect::<Vec<_>>().join(", ")),
+            fix: None,
+        });
+    }
     for o in off_plan(doc, k) {
         let (side, drawn_at) = (o.side, o.drawn.words());
         let plan = plan_words(doc, k, side).unwrap_or_default();

@@ -213,6 +213,7 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Core's stored place disagrees with the drawing | `core-place-stale` | Error |
 | Cable not in the drawing yet | `cable-not-drawn` | Note (a warning in the release check) |
 | Cable end drawn away from its plan | `cable-end-off-plan` | Warning |
+| Cable cores reach more than two places | `cable-end-places` | Warning |
 | Cable end with no gland size | `no-gland` | Note |
 | Cable value ECAD does not read | `cable-bad-value` | Warning |
 | Drain core on a cable with no screen | `cable-drain-unshielded` | Warning |

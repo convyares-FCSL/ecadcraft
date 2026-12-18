@@ -159,6 +159,28 @@ fn the_fuse_page_types_a_fuse_by_its_part_description_and_rates_it_apart() {
     assert_eq!(cell(&cols, &rows, "-F23", "Rating"), rating, "the rating has its own column");
 }
 
+/// A fuse bank's output is typed by its own insert (the part line whose `for` names it), never by the bank's part;
+/// the location prints with its description.
+#[test]
+fn a_bank_output_takes_its_insert_s_type_and_part_and_the_location_shows_its_description() {
+    let (_tmp, mut h, _) = demo("lists-fuse-insert");
+    page(&mut h, json!({"title": "Fuses inserts"}));
+    let bank = DeviceId(id(&run(&mut h, "place", json!({"symbol": "fusebank4", "at": [100, 200], "tag": "F20"})).unwrap(), "device"));
+    run(&mut h, "partset", json!({"device": "-F20", "description": "Fuse bank with LEDs", "made_by": {"part_number": "BANK-1"}})).unwrap();
+    run(&mut h, "partline", json!({"device": bank.hex(), "add": {"description": "5 A cartridge fuse", "part_number": "INS-5", "for": "1,2"}}))
+        .unwrap();
+    run(&mut h, "partline", json!({"device": bank.hex(), "add": {"description": "2 A cartridge fuse", "part_number": "INS-2", "for": "3"}})).unwrap();
+    run(&mut h, "designationadd", json!({"aspect": "location", "code": "+CP9", "description": "Control Panel"})).unwrap();
+    run(&mut h, "setlocation", json!({"device": bank.hex(), "value": "+CP9"})).unwrap();
+    let p = page(&mut h, json!({"generated": "fuses"}));
+    let (cols, rows) = laid(&mut h, p, GenKind::Fuses);
+    assert_eq!(cell(&cols, &rows, "-F20:1", "Type"), "5 A cartridge fuse");
+    assert_eq!(cell(&cols, &rows, "-F20:1", "Manufacturer Part No"), "INS-5");
+    assert_eq!(cell(&cols, &rows, "-F20:3", "Manufacturer Part No"), "INS-2");
+    assert_eq!(cell(&cols, &rows, "-F20:4", "Manufacturer Part No"), "", "an output with no insert shows no part, not the bank's");
+    assert_eq!(cell(&cols, &rows, "-F20:1", "Location"), "+CP9 - Control Panel");
+}
+
 /// Rows of check `kind`.
 fn rows_of(h: &mut H, kind: &str) -> Vec<Value> {
     run(h, "checks", json!({"kinds": [kind], "limit": 500})).unwrap()["checks"].as_array().cloned().unwrap_or_default()

@@ -1,5 +1,7 @@
 {
   "en": {
+    "checks.kind.cable_end_places": "Cable cores reach more than two places",
+    "checks.which.name_s_cores_land_in_more_than_two_places_places": "{name}'s cores land in more than two places: {places}.",
     "properties.value.net_summary": "{wires} · {points} · {pages}",
     "keys.name.properties": "Collapse or expand Properties",
     "keys.name.forward": "Forward",
@@ -398,6 +400,8 @@
     "settings.text_styles.cable_length": "Cable length"
   },
   "fr": {
+    "checks.kind.cable_end_places": "Conducteurs de câble arrivant en plus de deux endroits",
+    "checks.which.name_s_cores_land_in_more_than_two_places_places": "Les conducteurs de {name} arrivent en plus de deux endroits : {places}.",
     "properties.value.net_summary": "{wires} · {points} · {pages}",
     "keys.name.properties": "Replier ou déplier les propriétés",
     "keys.name.forward": "Avancer",
@@ -796,6 +800,8 @@
     "settings.text_styles.cable_length": "Longueur de câble"
   },
   "de": {
+    "checks.kind.cable_end_places": "Kabeladern enden an mehr als zwei Orten",
+    "checks.which.name_s_cores_land_in_more_than_two_places_places": "Die Adern von {name} enden an mehr als zwei Orten: {places}.",
     "properties.value.net_summary": "{wires} · {points} · {pages}",
     "keys.name.properties": "Eigenschaften ein- oder ausklappen",
     "keys.name.forward": "Vor",

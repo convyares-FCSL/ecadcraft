@@ -294,8 +294,11 @@ pub struct WireRow {
     /// Whether it is given a wire number: false for a cable core while the project does not number cores
     /// (`wiring.number_cores`), which is named by its cable and core instead.
     pub takes_number: bool,
+    /// Its two ends in the list's order (the end that sorts first is `from`).
     pub from: EndCell,
     pub to: EndCell,
+    /// Whether `from` is the wire's end B (the ends were put in list order).
+    pub ends_swapped: bool,
     pub cross_section: Option<String>,
     /// The colour as stored (IEC code or free text); the table writes it in the colour style.
     pub colour: Option<String>,
@@ -345,8 +348,8 @@ pub struct CableRow {
     pub member_cores: Vec<Option<String>>,
     /// The last member of each core chain (its To), aligned with `members`.
     pub tails: Vec<WireId>,
-    /// Which end of its core wires is its cabinet end: From and To follow it.
-    pub cabinet_end: ecad_model::CableEnd,
+    /// Per member, whether its wire runs From-last (its end B is the cable's From end).
+    pub reversed: Vec<bool>,
     /// The devices and strips at its cores' ends in its From and To locations.
     pub from_devices: Vec<String>,
     pub to_devices: Vec<String>,

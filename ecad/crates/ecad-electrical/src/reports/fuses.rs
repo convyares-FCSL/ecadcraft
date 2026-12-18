@@ -9,6 +9,8 @@
 //!   `(feeds -K01, -H01)`: the brackets and the word mark it as worked out, so a printed list never passes it off
 //!   as typed text. The device's description says what the fuse is, never what it supplies, so the list never
 //!   reads it.
+//! - A bank output's Type, part and supplier are its fuse insert's: the part line whose `for` names the output.
+//!   An output with no insert line leaves them blank; the bank's own part is the bank, never the fuse.
 //! - Rows are in tag order, a bank's outputs in output order.
 
 use ecad_model::objects::devices::protection::{FuseBank, Protection, Serves};
@@ -70,7 +72,8 @@ pub fn rows_with(doc: &Document, tree: Option<&LoadTree>) -> Vec<FuseRow> {
             d.main.as_ref().and_then(|m| m.description.as_ref()).map_or_else(|| crate::devices::tags::description(doc, c), ToString::to_string);
         let supplier = d.supplier().unwrap_or_default().to_string();
         let supplier_part = d.get(ecad_model::objects::devices::ARTICLE_KEY).unwrap_or_default().to_string();
-        let location = crate::locations::resolve(doc, c).value.unwrap_or_default();
+        let location = crate::locations::resolve(doc, c).value.map(|code| with_description(doc, code)).unwrap_or_default();
+        let inserts = crate::reports::bom::lines(&crate::reports::accessories::as_keys(&d.accessories)).0;
         let mut fed = |output: Option<String>| -> String {
             let t = match tree {
                 Some(t) => t,
@@ -87,16 +90,19 @@ pub fn rows_with(doc: &Document, tree: Option<&LoadTree>) -> Vec<FuseRow> {
                         None => (fed(Some(n.to_string())), true),
                     };
                     let rating = b.outputs.get(&n).map(ToString::to_string).unwrap_or_default();
+                    // The output's own insert: the part line that names it, never the bank's part.
+                    let insert = inserts.iter().find(|l| l.subs.iter().any(|s| *s == n.to_string()));
+                    let said = |v: Option<&String>| v.cloned().unwrap_or_default();
                     out.push(FuseRow {
                         device: c,
                         fuse: format!("{tag}:{n}"),
                         derived: derived && !supplies.is_empty(),
                         supplies,
-                        kind: kind.clone(),
+                        kind: said(insert.and_then(|l| l.description.as_ref())),
                         rating,
-                        part_number: part_number.clone(),
-                        supplier: supplier.clone(),
-                        supplier_part: supplier_part.clone(),
+                        part_number: said(insert.and_then(|l| l.part_number.as_ref())),
+                        supplier: said(insert.and_then(|l| l.supplier.as_ref())),
+                        supplier_part: said(insert.and_then(|l| l.article_number.as_ref())),
                         location: location.clone(),
                     });
                 }
@@ -124,6 +130,15 @@ pub fn rows_with(doc: &Document, tree: Option<&LoadTree>) -> Vec<FuseRow> {
         }
     }
     out
+}
+
+/// A location code with its entry's description after ` - ` (`+CP1 - Control panel`); the code alone when it has none.
+fn with_description(doc: &Document, code: String) -> String {
+    use crate::locations::designations::{Aspect, find};
+    match find(doc, Aspect::Location, &code).and_then(|e| e.description).map(|d| d.trim().to_string()).filter(|d| !d.is_empty()) {
+        Some(d) => format!("{code} - {d}"),
+        None => code,
+    }
 }
 
 /// `(feeds -K01, -H01)`: the loads source `key` feeds, by tag; empty when it feeds none.
