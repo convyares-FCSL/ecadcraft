@@ -290,6 +290,16 @@ pub(super) fn merge_device_type(
                     &s.channel_bytes,
                     &|x| words(&|| x.map(|n| n.to_string())),
                 ),
+                address_style: field(
+                    ctx,
+                    obj,
+                    "plc.card.address.style",
+                    format!("{what} · address style"),
+                    &a.address_style,
+                    &t.address_style,
+                    &s.address_style,
+                    &|x| words(&|| x.map(|v| crate::Word::word(v).to_string())),
+                ),
             })
         }
         (T::PlcRack(a), T::PlcRack(t), T::PlcRack(s)) => T::PlcRack(crate::objects::plc::PlcRack {

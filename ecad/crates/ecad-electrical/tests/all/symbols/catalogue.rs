@@ -294,7 +294,7 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("chao", 20.0, 20.5, ".+/.-"),
     ("chrtd", 40.0, 19.0, ".I+/.S+/.S-/.I-"),
     ("chtc", 20.0, 19.0, ".+/.-"),
-    ("chiol", 30.0, 19.0, ".L+/.C/Q/.L-"),
+    ("chiol", 40.0, 19.0, ".C/.RES/.US/.M"),
     // The definition keys are the side keys.
     ("pinpair", 3.0, 10.0, ".s/.p"),
     ("pins", 3.0, 5.0, ".s"),

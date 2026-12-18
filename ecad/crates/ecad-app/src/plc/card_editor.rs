@@ -136,7 +136,7 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
         let (rack, rule) = match card.rack {
             RackRef::Rack(r) => (
                 plc.racks.get(&r).map(|x| x.tag.clone()),
-                match ecad_electrical::plc::address::Style::of(doc, r) {
+                match ecad_electrical::plc::address::Style::of_card(doc, r, c) {
                     ecad_electrical::plc::address::Style::Iec => "IEC",
                     ecad_electrical::plc::address::Style::Percent => "%",
                     ecad_electrical::plc::address::Style::ByteBit => "byte.bit",

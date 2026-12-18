@@ -735,7 +735,7 @@ impl IoView {
     fn add_card(&self, slot: u32) -> Option<ListAction> {
         let rack = self.node()?;
         let slot = Some(TextOrNumber::Number(slot.into()));
-        run(command_line::<Plcadd>(&PlcaddParams { symbol: NEW_CARD.into(), rack: Some(Some(rack.hex())), slot }))
+        run(command_line::<Plcadd>(&PlcaddParams { symbol: NEW_CARD.into(), rack: Some(Some(rack.hex())), slot, channels: None, signal: None }))
     }
 
     /// The node shown: the picked chip's head device.
@@ -1719,7 +1719,7 @@ impl IoView {
             ListAction::AddRack => {
                 // The first node is a CPU, every later one a bus coupler (a remote station).
                 let symbol = if self.chips.iter().any(|c| matches!(c, Chip::Rack(..))) { NEW_COUPLER } else { NEW_CPU };
-                run(command_line::<Plcadd>(&PlcaddParams { symbol: symbol.into(), rack: None, slot: None }))
+                run(command_line::<Plcadd>(&PlcaddParams { symbol: symbol.into(), rack: None, slot: None, channels: None, signal: None }))
             }
             ListAction::AddSlot => {
                 let slot = self.tiles.iter().find(|t| t.kind == TileKind::Free).and_then(|t| t.slot)?;

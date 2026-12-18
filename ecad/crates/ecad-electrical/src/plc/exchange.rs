@@ -35,7 +35,7 @@ fn card_addresses(doc: &Document, plc: &Plc, card: &CardData, idx: &[u32]) -> Ve
     use crate::plc::address;
     let auto: Option<(address::Style, &address::Block, u32, u32)> = match (card.rack, plc.blocks.get(&card.id), card.slot) {
         (crate::plc::rack::RackRef::Rack(r), Some(b), Some(slot)) => {
-            Some((address::Style::of(doc, r), b, slot, address::word_size(doc, card.id, card.ty)))
+            Some((address::Style::of_card(doc, r, card.id), b, slot, address::word_size(doc, card.id, card.ty)))
         }
         _ => None,
     };

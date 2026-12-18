@@ -481,22 +481,22 @@ fn bug_8_cells_on_wires_running_down_are_turned_with_their_frame_above() {
 // ---------------------------------------------------------------- bug 10
 
 #[test]
-fn bug_10_an_io_link_port_lands_c_q_by_default_and_point_chooses() {
+fn bug_10_an_io_link_port_lands_c_by_default_and_point_chooses() {
     let mut h = H::new(9110);
     let page = h.first_page();
     wires(&mut h, &[100.0]);
     let v = h.run("plcchannels", json!({"type": "IOL", "from": [94, 200], "to": [106, 200]})).unwrap();
-    assert_eq!(landed_on(&mut h, card_of(&v), page, 100.0), [".0.C/Q"]);
+    assert_eq!(landed_on(&mut h, card_of(&v), page, 100.0), [".0.C"]);
     // `point` chooses.
     let mut h = H::new(9111);
     let page = h.first_page();
     wires(&mut h, &[100.0]);
-    let v = h.run("plcchannels", json!({"type": "IOL", "point": "l+", "from": [94, 200], "to": [106, 200]})).unwrap();
-    assert_eq!(landed_on(&mut h, card_of(&v), page, 100.0), [".0.L+"]);
+    let v = h.run("plcchannels", json!({"type": "IOL", "point": "us", "from": [94, 200], "to": [106, 200]})).unwrap();
+    assert_eq!(landed_on(&mut h, card_of(&v), page, 100.0), [".0.US"]);
     let mut h = H::new(9112);
     wires(&mut h, &[100.0]);
     let e = h.run("plcchannels", json!({"type": "IOL", "point": "Q", "from": [94, 200], "to": [106, 200]})).unwrap_err();
-    assert!(e.contains("L+, C/Q, L-"), "{e}");
+    assert!(e.contains("C, RES, US, M"), "{e}");
 }
 
 // ---------------------------------------------------------------- jumper bar lines across levels

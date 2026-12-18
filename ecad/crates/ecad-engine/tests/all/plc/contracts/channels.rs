@@ -552,7 +552,7 @@ fn ai_pins_channel_layout_and_never_rewritten() {
     assert_eq!(channel_points(&p.h.doc(), a05), before, "drawn pins stay");
 }
 
-/// RTD and IO-Link cells carry their four and three roles, role layout pins.
+/// RTD and IO-Link cells carry their four roles each, role layout pins.
 #[test]
 fn rtd_and_iolink_roles() {
     let (mut p, c) = with_cards(0x7045_1e003);
@@ -560,13 +560,13 @@ fn rtd_and_iolink_roles() {
     p.h.run("place", json!({"symbol": "chiol", "at": [100, 200], "device": c["-A06"].hex()})).unwrap();
     let d = p.h.doc();
     let keys: Vec<String> = channel_points(&d, c["-A06"]).keys().cloned().collect();
-    assert_eq!(keys.len(), 3, "{keys:?}");
-    for k in [".0.L+", ".0.C/Q", ".0.L-"] {
+    assert_eq!(keys.len(), 4, "{keys:?}");
+    for k in [".0.C", ".0.RES", ".0.US", ".0.M"] {
         assert!(keys.iter().any(|x| x == k), "{k}: {keys:?}");
     }
     assert_eq!(
-        [pin(&d, c["-A06"], 0, "L+"), pin(&d, c["-A06"], 0, "C/Q"), pin(&d, c["-A06"], 0, "L-")],
-        [Some("1".to_string()), Some("5".to_string()), Some("9".to_string())]
+        [pin(&d, c["-A06"], 0, "C"), pin(&d, c["-A06"], 0, "RES"), pin(&d, c["-A06"], 0, "US"), pin(&d, c["-A06"], 0, "M")],
+        [Some("1".to_string()), Some("5".to_string()), Some("9".to_string()), Some("13".to_string())]
     );
     // An RTD card in no rack, placed by its first cell.
     let v = p.h.run("place", json!({"symbol": "chrtd", "at": [200, 200]})).unwrap();

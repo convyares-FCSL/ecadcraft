@@ -153,7 +153,7 @@ fn record_and_definition_hashes_are_pinned() {
         // (`contacts`). A cable drawn as text (its form). A symbol's rating place (hidden, at an anchor). A route's wire label places (a list, one per leg moved).
         // A device's two symbols joined by a symbol link, the first leading. A symbol tag turned a quarter, a location box
         // whose label runs up its right edge, a hidden jumper bar, and a twist drawn as a cable mark. A route's wire label places are a list.
-        ("head", "d216e408cf7d5209994f56fa35af6fbc48a749d3801d15302096bfe7c4d1591b"),
+        ("head", "51cc950667c93abfb160a7a850ad0af0fd77caaec39e8753b291778ac484de8b"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -236,8 +236,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "d216e408cf7d5209994f56fa35af6fbc48a749d3801d15302096bfe7c4d1591b",
-        snapshot: Some("78d4be04a9e9b54daf05871513899f7afa176cc41218b76359a2df81bdb3acfa"),
+        records: "51cc950667c93abfb160a7a850ad0af0fd77caaec39e8753b291778ac484de8b",
+        snapshot: Some("f7dedcc3bd2a22bd93eb52b06b4b6f3ece9fdda32a28a084988e7cdc53702cac"),
     },
 ];
 

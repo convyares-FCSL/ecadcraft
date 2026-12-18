@@ -40,9 +40,19 @@ pub(crate) fn place_channel(
         let mut ops = Vec::new();
         let def = ecad_electrical::terminal_strips::commands::terminal_strips::definition_for(doc, &mut p.ids, starter, &mut ops)?;
         let (card, card_tag, new) = match card {
-            Some(c) => (c, ecad_electrical::devices::tags::tag_words(doc, c), false),
+            Some(c) => {
+                let who = ecad_electrical::devices::tags::tag_words(doc, c);
+                if params.channels.is_some() {
+                    return Err(CmdError::refused(format!(
+                        "`channels` sets a new card's count; {who} has its own: change it with setprop channels."
+                    )));
+                }
+                (c, who, false)
+            }
             None => {
                 let (c, t2) = new_card_ops(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, starter, def, new_tag, &mut ops)?;
+                let shape = ecad_electrical::plc::types::NewCard { channels: params.channels, signal: None };
+                ecad_electrical::plc::types::shape_new_card(&mut ops, c, shape)?;
                 (c, t2, true)
             }
         };
@@ -66,28 +76,9 @@ pub(crate) fn place_channel(
             join(doc, card, starter, named, &BTreeSet::new(), &BTreeSet::new())?
         };
         let mut pl = Placement { origin: at, rotation: Radians::from(degrees), mirror, scale: 1.0 };
-        // Pack re-run, bug 5: a cell placed near the line of its card's cells on this page goes onto
-        // that line, so the card keeps one frame.
-        // With no rotation given it also takes the rotation of that line's cells, so it joins their frame.
+        // A cell placed near the line of its card's cells joins it: [`snap_to_card_line`].
         if !new {
-            let runs = ecad_electrical::plc::draw::runs_of_card(doc, card, page);
-            let tries: Vec<Degrees> = if params.rotation.is_some() { vec![degrees] } else { vec![degrees, Degrees(degrees.0 + 180.0)] };
-            let mut best: Option<(f64, Radians, f64, Pt)> = None;
-            for deg in tries {
-                let trial = Placement { rotation: Radians::from(deg), ..pl };
-                let Some(q) = first_point(starter, &trial) else { continue };
-                let dir = if (deg.0.rem_euclid(360.0) - 180.0).abs() < 0.5 { 1.0 } else { -1.0 };
-                for r in runs.iter().filter(|r| r.dir == dir && r.top.is_finite() && (r.top - q.y).abs() <= SNAP_TO_LINE) {
-                    let d = (r.top - q.y).abs();
-                    if best.is_none_or(|b| d < b.0) {
-                        best = Some((d, trial.rotation, r.top, q));
-                    }
-                }
-            }
-            if let Some((_, rotation, y, q)) = best {
-                pl.rotation = rotation;
-                pl.origin.y += y - q.y;
-            }
+            snap_to_card_line(doc, card, page, starter, &mut pl, params.rotation.is_none());
         }
         // On a wire: its first point lands there, the symbol shifted onto it.
         let landing = first_point(starter, &pl).and_then(|q| ecad_electrical::wires::placing::landing_point(doc, page, q).map(|on| (q, on)));
@@ -143,9 +134,34 @@ pub(crate) fn place_channel(
     Ok(placed)
 }
 
+/// A cell or card body placed near the line of its card's cells on `page` goes onto that line, so the card keeps one
+/// frame; with no rotation given (`turn`) it also takes the rotation of that line's pieces.
+pub(crate) fn snap_to_card_line(
+    doc: &ecad_model::Document, card: DeviceId, page: ecad_model::PageId, starter: &Starter, pl: &mut Placement, turn: bool,
+) {
+    let runs = ecad_electrical::plc::draw::runs_of_card(doc, card, page);
+    let degrees = Degrees::from(pl.rotation);
+    let tries: Vec<Degrees> = if turn { vec![degrees, Degrees(degrees.0 + 180.0)] } else { vec![degrees] };
+    let mut best: Option<(f64, Radians, f64, Pt)> = None;
+    for deg in tries {
+        let trial = Placement { rotation: Radians::from(deg), ..*pl };
+        let Some(q) = first_point(starter, &trial) else { continue };
+        let dir = if (deg.0.rem_euclid(360.0) - 180.0).abs() < 0.5 { 1.0 } else { -1.0 };
+        for r in runs.iter().filter(|r| r.dir == dir && r.top.is_finite() && (r.top - q.y).abs() <= SNAP_TO_LINE) {
+            let d = (r.top - q.y).abs();
+            if best.is_none_or(|b| d < b.0) {
+                best = Some((d, trial.rotation, r.top, q));
+            }
+        }
+    }
+    if let Some((_, rotation, y, q)) = best {
+        pl.rotation = rotation;
+        pl.origin.y += y - q.y;
+    }
+}
 /// Draws PLC channel cells, in one transaction: one cell on each wire the line from `from` to `to` crosses, in
 /// order (at most 256; a cell with several points spans its own wires when they are spaced as its points; turned
-/// 180° where the wires run down), or with `{card, rest: true, at?}` every channel not drawn yet as cells in a
+/// 180° where the wires run down), or with `{card, rest: true, at?, pitch?}` every channel not drawn yet as cells in a
 /// row, without wires.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -174,6 +190,10 @@ pub struct PlcchannelsParams {
     /// With `rest`: the first cell's place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<Point>,
+    /// With `rest`: from one cell's centre to the next, mm (absent: as the card's last two cells on the line, else
+    /// the cell's own width).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pitch: Option<f64>,
 }
 
 /// A new card's type written as its code, which reads back as the same type.
@@ -224,7 +244,7 @@ impl Command for Plcchannels {
                     Some(q) if bad(q.0) => return Err(CmdError::input("`at` must be a point [x, y] on the sheet")),
                     other => other.map(|q| q.0),
                 };
-                rules::plan_rest(doc, &mut p.ids, page, style, c, t, at)?
+                rules::plan_rest(doc, &mut p.ids, page, style, c, t, rules::RestAt { at, pitch: params.pitch })?
             } else {
                 let from = params.from.ok_or(CmdError::input("`from` [x,y] is required"))?.0;
                 let to = params.to.ok_or(CmdError::input("`to` [x,y] is required"))?.0;

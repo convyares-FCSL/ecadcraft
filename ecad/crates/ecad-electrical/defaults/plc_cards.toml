@@ -3,9 +3,10 @@
 # instead of being ignored.
 #
 # [<card>] is a card type by its code (`di`, `ai`, `rtd`). `points` are one channel's points, in the
-# order its cell draws them (left to right, 10 mm apart); each is a channel point role (`in`, `U+`, `I+`, `C/Q`).
+# order its cell draws them (left to right, 10 mm apart); each is a channel point role (`in`, `U+`, `I+`, `C`).
 # [<card>.signals] gives other points for a signal the card's channels carry (`thermocouple`); a signal
-# not listed takes the card's `points`. A card type not listed has no channels.
+# not listed takes the card's `points`. A cell lands its first point on a single
+# wire, so a card lists its signal point first. A card type not listed has no channels.
 
 [di]
 points = ["in"]
@@ -26,4 +27,4 @@ points = ["I+", "S+", "S-", "I-"]
 thermocouple = ["+", "-"]
 
 [iol]
-points = ["L+", "C/Q", "L-"]
+points = ["C", "RES", "US", "M"]

@@ -552,6 +552,34 @@ pub(crate) fn fixture() -> Fixture {
             ],
         );
     }
+    // An IO-Link port's points: C, RES, US, M.
+    {
+        let iol: DeviceId = f.ids.fresh();
+        let module = ecad_model::objects::plc::PlcModule::new(ecad_model::objects::plc::ModuleFunction::Communication(
+            ecad_model::objects::plc::Communication::IoLinkMaster(ecad_model::objects::plc::IoLinkMaster {
+                channels: ecad_model::objects::plc::ChannelGroup::new(ecad_model::objects::plc::Signal::IoLink, 1),
+            }),
+        ));
+        let mut ops = vec![Op::CreateDevice { id: iol, device: Device { device_type: DeviceType::PlcModule(module), ..Device::default() } }];
+        for (n, role) in
+            [ecad_model::ChannelRole::Comm, ecad_model::ChannelRole::Reserved, ecad_model::ChannelRole::PortSupply, ecad_model::ChannelRole::Ground]
+                .into_iter()
+                .enumerate()
+        {
+            ops.push(Op::AddConnectionPoint {
+                id: f.ids.fresh(),
+                connection_point: ConnectionPoint {
+                    owner: iol.into(),
+                    label: Some((4 * n + 1).to_string().parse().unwrap()),
+                    key: Some(ecad_model::PointKey::Channel { index: 0, role }),
+                    accepts: Default::default(),
+                    protective_earth: false,
+                    role: None,
+                },
+            });
+        }
+        f.commit("IO-Link port points", ops);
+    }
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
     for (key, value) in [("note", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {
         f.commit("Set property", vec![Op::SetProperty { object: ObjectRef::Device(c1), key: key.into(), before: None, after: Some(value.into()) }]);
@@ -628,6 +656,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 first_channel: Some(ecad_model::objects::plc::FirstNumber::One),
                 pins: Some(ecad_model::objects::plc::PinLayout::Channel),
                 channel_bytes: Some(4),
+                address_style: Some(ecad_model::objects::plc::AddressStyle::Slot),
             }),
         ),
         (
