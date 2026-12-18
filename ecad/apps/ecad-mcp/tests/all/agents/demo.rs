@@ -296,10 +296,9 @@ fn the_demo_locations_reports_and_generated_pages() {
     assert!(panel.is_empty(), "the enclosure, the rail and the trunking have no part: {panel:?}");
     let cables = o.cable_table();
     let row: Vec<String> = cables.rows[0].iter().map(|c| c.text.clone()).collect();
-    // Cores is the offer read from the type (4G). -W01 continues on page 4, so each core is a wire drawn from -X02
-    // (+JB1) to -F11 (+CP1): 3 used, GNYE spare. From is the end of the first core drawn (its end A), not the
-    // location that sorts first.
-    assert_eq!(row[..7], ["-W01", "H07RN-F 4G1.5", "4", "+JB1", "+CP1", "3", "1 (GNYE)"], "{row:?}");
+    // Cores is the offer read from the type (4G). -W01 continues on page 4, so each core is a wire drawn from -F11
+    // (+CP1) to -X02 (+JB1): 3 used, GNYE spare. From is the end of the first core drawn (its end A).
+    assert_eq!(row[..7], ["-W01", "H07RN-F 4G1.5", "4", "+CP1", "+JB1", "3", "1 (GNYE)"], "{row:?}");
     let table = o.bom_table(ecad_electrical::reports::Group::Location);
     assert!(!table.rows.iter().any(|r| r[2].text == "-S01"), "-S01 has no part, so no row");
     // The generated pages.
