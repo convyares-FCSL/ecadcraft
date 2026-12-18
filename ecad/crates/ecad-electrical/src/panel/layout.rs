@@ -98,9 +98,10 @@ pub fn rail_window(doc: &Document, enc: &Enclosure, rail: ecad_model::PanelItemI
     (hi.x.0 > lo.x.0 && hi.y.0 > lo.y.0).then_some(Window { face: it.face, lo, hi })
 }
 
-/// The window a view of a band of rails shows ([`Crop::Rails`]): the face's whole width, from halfway to the next rail
-/// above the two rails' windows (or the face's top) to halfway to the next rail below (or its bottom), so bands of
-/// neighbouring rails tile the face. `None` when either rail is gone or they are on different faces.
+/// The window a view of a band of rails shows ([`Crop::Rails`]): the face's whole width, from halfway between what the
+/// two rails hold (their bars and devices) and what the next rail above holds (or the face's top) to halfway to what the
+/// next rail below holds (or its bottom), so bands of neighbouring rails tile the face. `None` when either rail is gone or
+/// they are on different faces.
 pub fn rails_window(doc: &Document, enc: &Enclosure, first: ecad_model::PanelItemId, last: ecad_model::PanelItemId) -> Option<Window> {
     let (a, b) = (rail_window(doc, enc, first)?, rail_window(doc, enc, last)?);
     if a.face != b.face {
@@ -111,12 +112,15 @@ pub fn rails_window(doc: &Document, enc: &Enclosure, first: ecad_model::PanelIte
     let e = doc.panel_items().get(&first)?.enclosure;
     let (mut top, mut bottom) = (size.height.0, 0.0_f64);
     let others = doc.panel_items().iter().filter(|(id, it)| it.enclosure == e && it.is_rail() && it.face == a.face && **id != first && **id != last);
-    for (_, it) in others {
-        let Some(r) = crate::panel::geometry::item_rect(&it.kind) else { continue };
-        if r.y0 >= y1 {
-            top = top.min((y1 + r.y0) / 2.0);
-        } else if r.y1 <= y0 {
-            bottom = bottom.max((y0 + r.y1) / 2.0);
+    // Halfway between what the two rails hold and what the next rail holds: its devices, not only its bar.
+    let (in0, in1) = (y0 + CROP_MARGIN, y1 - CROP_MARGIN);
+    for (id, it) in others {
+        let (Some(r), Some(w)) = (crate::panel::geometry::item_rect(&it.kind), rail_window(doc, enc, *id)) else { continue };
+        let (lo, hi) = (w.lo.y.0 + CROP_MARGIN, w.hi.y.0 - CROP_MARGIN);
+        if r.y0 >= in1 {
+            top = top.min((in1 + lo) / 2.0);
+        } else if r.y1 <= in0 {
+            bottom = bottom.max((in0 + hi) / 2.0);
         }
     }
     let (lo, hi) = (FacePt::new(0.0, bottom.max(0.0)), FacePt::new(size.width.0, top.min(size.height.0)));

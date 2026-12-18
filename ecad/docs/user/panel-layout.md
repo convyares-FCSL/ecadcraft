@@ -49,7 +49,7 @@ goes on the overview, which holds the footprints; both pages draw it.
 
 A page can also show **several rails**, as a printed pack puts two rails on each page:
 `newpage {"location":"+CP1","rails":["<id>","<id>"]}` shows the plate's whole width from halfway to the next rail
-above (or the plate's top) to halfway to the next rail below (or its bottom), so pages of rails 1/2, 3/4 and 5/6
+above and its devices (or the plate's top) to halfway to the next rail and its devices below (or its bottom), so pages of rails 1/2, 3/4 and 5/6
 tile the plate; everything mounted in that band prints with them: trunking, cut-outs and devices fixed to the plate.
 Or any rectangle of the plate: `newpage {"location":"+CP1","area":{"lo":{"x":0,"y":100},"hi":{"x":530,"y":400}}}`
 (millimetres from the plate's bottom-left corner; one that runs off the plate is refused). Both are drawn at 1:2,

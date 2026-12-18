@@ -68,7 +68,7 @@ pub struct NewpageParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rail: Option<ecad_model::PanelItemId>,
     /// With `location`: one page of these rails of one face (two rails per page, say): the face's whole width, from
-    /// halfway to the next rail above (or the face's top) to halfway to the next rail below (or its bottom), with
+    /// halfway to what the next rail above holds (or the face's top) to halfway to what the next rail below holds (or its bottom), with
     /// everything mounted there, at 1:2; opened when it has one. Not with `rail` or `area`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rails: Option<Bounded<ecad_model::PanelItemId, 1, MAX_RAILS>>,
