@@ -49,7 +49,7 @@ goes on the overview, which holds the footprints; both pages draw it.
 
 A page can also show **several rails**, as a printed pack puts two rails on each page:
 `newpage {"location":"+CP1","rails":["<id>","<id>"]}` shows the plate's whole width from halfway to the next rail
-above (or the plate's top) to halfway to the next rail below (or its bottom), so pages of rails 1/2, 3/4 and 5/6
+above and its devices (or the plate's top) to halfway to the next rail and its devices below (or its bottom), so pages of rails 1/2, 3/4 and 5/6
 tile the plate; everything mounted in that band prints with them: trunking, cut-outs and devices fixed to the plate.
 Or any rectangle of the plate: `newpage {"location":"+CP1","area":{"lo":{"x":0,"y":100},"hi":{"x":530,"y":400}}}`
 (millimetres from the plate's bottom-left corner; one that runs off the plate is refused). Both are drawn at 1:2,
@@ -163,7 +163,9 @@ with the door taken away, `face: "door"` is refused (`+CP1 has no door.`).
   taken as typed, and Checks says so (`+CP1's mounting plate 700 × 900 is bigger than the enclosure 600 × 800`).
   Its heat conditions are keys of the same command ([power](power.md), "Heat").
 - `rail {"location":"+CP1","from":[20,600],"length":500}` draws a DIN rail; `axis` (`horizontal`,
-  `vertical`) and `profile` (`ts35x7.5`, `ts35x15`, `ts15`) are optional.
+  `vertical`) and `profile` (`ts35x7.5`, `ts35x15`, `ts15`) are optional. `rail {"item":…,"from":[20,560]}` moves a rail with
+  everything mounted on it: its devices go by as much, and its busbars and the dimensions to them follow, in one
+  transaction that one undo takes back. A rail with devices on it is turned with `panelrotate`, which turns them too.
 - `trunking {"location":"+CP1","from":[20,500],"length":400,"size":"60x80"}` draws a trunking run; `style`
   (`slotted`, `closed`, `tray`) and `fill_limit` (per cent, `0` for the standard's) are optional. With no
   `size` a new run takes the first of the standard's sizes.

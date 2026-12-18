@@ -34,8 +34,8 @@ pub enum PanelPage {
 pub enum DetailOf {
     /// One rail and the devices on it.
     Rail(PanelItemId),
-    /// A band of the face across its whole width holding these rails: from halfway to the next rail above (or the
-    /// face's top) to halfway to the next rail below (or its bottom), so pages of neighbouring rails tile the face.
+    /// A band of the face across its whole width holding these rails: from halfway to what the next rail above holds
+    /// (or the face's top) to halfway to what the next rail below holds (or its bottom), so pages of neighbouring rails tile the face.
     /// Everything mounted in the band prints (trunking, cut-outs, plate-mounted devices).
     Rails(Vec<PanelItemId>),
     /// A rectangle of the mounting plate, face millimetres from its bottom-left corner.

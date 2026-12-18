@@ -272,8 +272,8 @@ pub enum Crop {
     /// A rectangle round rail `PanelItemId` and the devices on it, drawn from the rail where it is now.
     Rail(PanelItemId),
     /// A band of the face across its whole width holding rails `first` to `last` (and anything between them): from
-    /// halfway to the next rail above to halfway to the next rail below, or the face's edge; worked out from the rails
-    /// where they are now, so a moved or resized rail moves the band.
+    /// halfway to what the next rail above holds to halfway to what the next rail below holds (its bar and devices), or
+    /// the face's edge; worked out from the rails where they are now, so a moved or resized rail moves the band.
     Rails { first: PanelItemId, last: PanelItemId },
     /// A fixed rectangle of the face, face millimetres.
     Rect { lo: FacePt, hi: FacePt },
