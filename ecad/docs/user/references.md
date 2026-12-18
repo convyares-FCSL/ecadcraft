@@ -72,6 +72,10 @@ offers them as one power pole, `L/T P`: the output then takes points `L` and `T`
   texts on its own cannot be moved. The table moves with its head after that.
 - Selecting the head lists its **Contacts** in the inspector, each with a **Go to** button; selecting a
   contact shows its **Coil** with **Go to coil**.
+- A switch worked by hand (a push button, an emergency stop, a selector) has no head: its contact blocks are the
+  device. Its first block in book order **leads**, and each block on another page prints the lead's place under it
+  (`12/B2` under the 13/14 block of an emergency stop drawn on page 14, its first block on page 12). Blocks on the
+  lead's own page print nothing: they are drawn beside it. The lead has no table.
 - Hovering a contact adds the coil's place to the hover text; hovering a head adds its contacts.
 
 ### What a table is drawn with

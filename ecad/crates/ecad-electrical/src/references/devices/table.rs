@@ -295,14 +295,11 @@ pub(super) fn unit(doc: &Document) -> f64 {
     }
 }
 
-/// The text under contact `rep` of device `dev`: its head's place, where it is
-/// drawn, and how it is aligned. `None` when the device has no head or the contact cannot be
-/// drawn.
+/// The text under contact `rep` of device `dev`: its head's place (a hand switch's block on another page: its
+/// lead's, [`Device::shown_by`]), where it is drawn, and how it is aligned. `None` when it shows no place or the
+/// contact cannot be drawn.
 pub fn contact_text(doc: &Document, places: &mut Places<'_>, dev: &Device, rep: RepresentationId, look: &dyn Look) -> Option<Part> {
-    let head = dev.head?;
-    if !dev.children.contains(&rep) {
-        return None;
-    }
+    let head = dev.shown_by(doc, rep)?;
     let h = doc.representations().get(&head)?;
     let value = places.text(h.page, anchor(doc, h));
     let r = doc.representations().get(&rep)?;
@@ -783,7 +780,7 @@ pub fn parts_on_page_measured(doc: &Document, page: PageId, m: &dyn Look) -> Vec
             continue;
         }
         let dev = device(doc, c);
-        if dev.head.is_none() {
+        if dev.head.is_none() && dev.lead.is_none() {
             continue;
         }
         for rid in &here {
@@ -909,7 +906,7 @@ pub(super) fn shown(doc: &Document, places: &mut Places<'_>, c: DeviceId, m: &dy
         return out;
     }
     let dev = device(doc, c);
-    if dev.head.is_none() {
+    if dev.head.is_none() && dev.lead.is_none() {
         return out;
     }
     for rid in &dev.children {
