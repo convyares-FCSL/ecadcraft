@@ -178,7 +178,7 @@ fn oval(a: Pt, u: Pt, v: Pt, lo: f64, hi: f64, half: f64, k: f64) -> Vec<Part> {
 }
 
 /// `path` cut into dashes `dash` long with `gap` between them.
-fn dashes(path: &[Pt], dash: f64, gap: f64) -> Vec<Vec<Pt>> {
+pub(crate) fn dashes(path: &[Pt], dash: f64, gap: f64) -> Vec<Vec<Pt>> {
     let mut out = Vec::new();
     if !(dash.is_finite() && gap.is_finite() && dash > 0.0 && gap >= 0.0) {
         return out;
