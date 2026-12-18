@@ -218,6 +218,98 @@ pub fn breaks(doc: &Document, page: PageId) -> BTreeMap<ItemId, Vec<Vec<Pt>>> {
     out
 }
 
+/// Half the screen symbol's oval along its width, in the symbol's frame.
+const OVAL_HALF_WIDTH: f64 = 4.0;
+/// How far the drain line stands out from the outer oval before it runs along the cable, millimetres on paper.
+const DRAIN_OUT: f64 = 5.0;
+/// Screen marks of one cable whose places along the cores differ by less than this share an end, millimetres on paper.
+const SAME_END: f64 = 3.0;
+
+/// The lines that tie one cable's screen marks together: at each end the ovals of its pairs are joined by a line, and
+/// a grey drain line runs from the outer oval of one end out and along the cable to the outer oval of the other end
+/// (with one end marked, a stub out from it). Computed each time the page is drawn; nothing is stored, so the end
+/// that is earthed is not known: the drain joins both marked ends, or stands out from the one marked.
+pub(crate) fn screen_joins(doc: &Document, idx: &PageIndex<'_>, cable: CableId, k: f64) -> Vec<crate::cables::layout::Part> {
+    use crate::cables::layout::{Part, Role as PartRole, Shape, Weight};
+    // Each screen mark: its place, the way across the cores, and the two ends of its oval.
+    struct Oval {
+        along: f64,
+        across: f64,
+        left: Pt,
+        right: Pt,
+    }
+    let mut ovals: Vec<Oval> = Vec::new();
+    let mut axis: Option<(Pt, Pt)> = None;
+    for (_, r) in idx.cable_reps(cable) {
+        if r.role != Role::CableMark {
+            continue;
+        }
+        let Some(item) = r.items.first().and_then(|i| doc.items().get(i)) else { continue };
+        let ItemKind::Symbol(s) = &item.kind else { continue };
+        if !doc.definitions().get(&s.definition).and_then(crate::symbols::catalogue::of_definition).is_some_and(|x| x.key == StarterKey::Screen) {
+            continue;
+        }
+        let pl = &s.placement;
+        let (o, x, y) = (pl.origin, pl.apply(Pt::new(1.0, 0.0)), pl.apply(Pt::new(0.0, 1.0)));
+        let unit = |p: Pt| {
+            let (dx, dy) = (p.x - o.x, p.y - o.y);
+            let l = dx.hypot(dy);
+            (l.is_finite() && l > 0.0).then(|| Pt::new(dx / l, dy / l))
+        };
+        let (Some(across), Some(along)) = (unit(x), unit(y)) else { continue };
+        let (across, along) = *axis.get_or_insert((across, along));
+        let (left, right) = (pl.apply(Pt::new(-OVAL_HALF_WIDTH, 0.0)), pl.apply(Pt::new(OVAL_HALF_WIDTH, 0.0)));
+        ovals.push(Oval { along: o.x * along.x + o.y * along.y, across: o.x * across.x + o.y * across.y, left, right });
+    }
+    let Some((across, along)) = axis else { return Vec::new() };
+    let _ = along;
+    ovals.sort_by(|a, b| a.along.total_cmp(&b.along).then(a.across.total_cmp(&b.across)));
+    let mut ends: Vec<Vec<Oval>> = Vec::new();
+    for o in ovals {
+        match ends.last_mut() {
+            Some(e) if e.first().is_some_and(|f| (o.along - f.along).abs() <= SAME_END * k) => e.push(o),
+            _ => ends.push(vec![o]),
+        }
+    }
+    let part = |role: PartRole, points: Vec<Pt>, color: Option<u8>| {
+        let mut p = Part::new(role, Shape::Path { points, closed: false }, Weight::Wire);
+        p.color = color;
+        p
+    };
+    let mut out = Vec::new();
+    let mut outer: Vec<Pt> = Vec::new();
+    for e in &mut ends {
+        e.sort_by(|a, b| a.across.total_cmp(&b.across));
+        for w in e.windows(2) {
+            if let [a, b] = w
+                && a.right.dist(b.left) > 0.5 * k
+            {
+                out.push(part(PartRole::ScreenLink, vec![a.right, b.left], None));
+            }
+        }
+        if let Some(first) = e.first() {
+            outer.push(first.left);
+        }
+    }
+    let stand = |p: Pt, d: f64| Pt::new(p.x - across.x * d, p.y - across.y * d);
+    let drain = match outer.as_slice() {
+        [] => Vec::new(),
+        [a] => vec![*a, stand(*a, DRAIN_OUT * k)],
+        [a, .., b] => {
+            let pos = |p: Pt| p.x * across.x + p.y * across.y;
+            let to = pos(*a).min(pos(*b)) - DRAIN_OUT * k;
+            let shift = |p: Pt| stand(p, pos(p) - to);
+            vec![*a, shift(*a), shift(*b), *b]
+        }
+    };
+    if drain.len() >= 2 {
+        for dash in crate::cables::marks::dashes(&drain, 0.8 * k, 0.5 * k) {
+            out.push(part(PartRole::ScreenLink, dash, Some(crate::cables::marks::DRAIN_ACI)));
+        }
+    }
+    out
+}
+
 /// The bounding box of a symbol's drawing in its own frame.
 fn extent(graphics: &[Primitive]) -> Option<(Pt, Pt)> {
     ecad_model::geometry::geom::extents(graphics)

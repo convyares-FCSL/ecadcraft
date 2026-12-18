@@ -412,11 +412,10 @@ fn socket_pin() -> Vec<Primitive> {
     vec![line((0.0, 5.0), (0.0, 1.5)), half_circle_up((0.0, 0.0), 1.5, 6)]
 }
 
-/// A twisted pair's mark: two cores 5 mm apart (x = ±2.5, running along y) that cross, open and cross again over
-/// 12 mm. The cores under it are drawn broken across its extent, so only the crossing shows
-/// ([`crate::cables::cable_marks`]).
+/// A twisted pair's mark: two cores 5 mm apart (x = ±2.5, running along y) that cross once over 6 mm: an X. The cores
+/// under it are drawn broken across its extent, so only the crossing shows ([`crate::cables::cable_marks`]).
 fn twist() -> Vec<Primitive> {
-    vec![poly(&[(-2.5, -6.0), (2.5, 0.0), (-2.5, 6.0)], false), poly(&[(2.5, -6.0), (-2.5, 0.0), (2.5, 6.0)], false)]
+    vec![line((-2.5, -3.0), (2.5, 3.0)), line((2.5, -3.0), (-2.5, 3.0))]
 }
 
 /// A cable screen's mark: a dashed oval round two cores 5 mm apart (x = ±2.5); the cores run on through it.
