@@ -28,14 +28,29 @@ fn new_page(h: &mut H) -> PageId {
     page
 }
 
-/// The frame's straight lines of card `c` on `page`: (horizontal at the top, vertical from the top); the cells' own
-/// shares of the edge are their symbols'.
-fn edge_and_dividers(h: &mut H, c: DeviceId, page: PageId) -> (Vec<(f64, f64)>, Vec<f64>) {
+/// The frame's straight lines of card `c` on `page`: (horizontal at the top, vertical from the top), and the frame's
+/// ends. No cell's symbol draws a line along that top edge: the edge is the frame's, one weight end to end.
+fn edge_and_dividers(h: &mut H, c: DeviceId, page: PageId) -> (Vec<(f64, f64)>, Vec<f64>, (f64, f64)) {
     let d = doc(h);
     let runs = ecad_electrical::plc::draw::runs_of_card(&d, c, page);
     assert_eq!(runs.len(), 1, "one frame");
     let top = runs[0].top;
     let reps: Vec<_> = d.representations_of(ecad_model::Subject::Device(c)).map(|(r, _)| r).collect();
+    for (_, r) in d.representations_of(ecad_model::Subject::Device(c)) {
+        let (Some(s), Some((_, pl))) = (ecad_electrical::devices::tags::rep_starter(&d, r), ecad_electrical::devices::tags::rep_definition(&d, r))
+        else {
+            continue;
+        };
+        if ecad_electrical::plc::channels::cell_type(s).is_none() {
+            continue;
+        }
+        for g in &s.definition().unwrap().graphics {
+            if let ecad_model::Primitive::Line { a, b } = g {
+                let (a, b) = (pl.apply(*a), pl.apply(*b));
+                assert!(!((a.y - top).abs() < 1e-6 && (b.y - top).abs() < 1e-6), "a cell draws its own piece of the top edge: {a:?}–{b:?}");
+            }
+        }
+    }
     let (mut edge, mut dividers) = (Vec::new(), Vec::new());
     for part in ecad_engine::plc::draw::card::parts_on_page(&d, page).into_iter().filter(|p| reps.contains(&p.rep)) {
         if let Shape::Line(a, b) = part.shape {
@@ -46,7 +61,7 @@ fn edge_and_dividers(h: &mut H, c: DeviceId, page: PageId) -> (Vec<(f64, f64)>, 
             }
         }
     }
-    (edge, dividers)
+    (edge, dividers, (runs[0].left, runs[0].right))
 }
 
 /// Whether the top edge's lines cover x from `a` to `b`.
@@ -82,11 +97,8 @@ fn cells_at_a_wider_pitch_share_one_edge_and_one_divider_between_two() {
         .collect();
     xs.sort_by(f64::total_cmp);
     assert!(xs.windows(2).all(|w| (w[1] - w[0] - 50.0).abs() < 1e-6), "the spare keeps the cells' pitch: {xs:?}");
-    let (mut edge, dividers) = edge_and_dividers(&mut h, card, page);
-    // Each cell draws its own 40 mm share of the edge; the frame carries it across the gaps.
-    edge.extend(xs.iter().map(|x| (x - 20.0, x + 20.0)));
-    let (l, r) = (xs[0] - 20.0, xs[3] + 20.0);
-    assert!(covers(&edge, l, r), "one top edge across the cells and the gaps: {edge:?}");
+    let (edge, dividers, (l, r)) = edge_and_dividers(&mut h, card, page);
+    assert!(covers(&edge, l, r), "one unbroken top edge from end to end: {edge:?}");
     for w in xs.windows(2) {
         let between = dividers.iter().filter(|x| **x > w[0] + 20.0 - 1e-6 && **x < w[1] - 20.0 + 1e-6).count();
         assert_eq!(between, 1, "one divider between cells at {} and {}: {dividers:?}", w[0], w[1]);
@@ -108,6 +120,8 @@ fn a_body_placed_after_the_cells_near_their_line_sits_in_the_cards_frame() {
     let runs = ecad_electrical::plc::draw::runs_of_card(&d, card, page);
     assert_eq!(runs.len(), 1, "the body joins the cells' frame, no second one beside it");
     assert!(runs[0].spans.iter().any(|s| !s.2), "the body is a piece of that frame: {:?}", runs[0].spans);
+    let (edge, _, (l, r)) = edge_and_dividers(&mut h, card, page);
+    assert!(covers(&edge, l, r), "one unbroken top edge over the cells and the body: {edge:?}");
 }
 
 #[test]

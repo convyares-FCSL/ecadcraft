@@ -504,7 +504,7 @@ pub fn plan_rest(
     let starter = crate::plc::points::cell_of_card(doc, c, t)
         .map(crate::symbols::catalogue::starter)
         .ok_or(CmdError::refused("No channel symbol for that type."))?;
-    let width = crate::plc::points::cell_shape(starter.key).map_or_else(|| starter.size().0, |(w, _)| w);
+    let width = starter.size().0;
     if let Some(p) = place.pitch
         && !(p.is_finite() && p >= width - 1e-6 && p <= MAX_PITCH)
     {
@@ -823,7 +823,7 @@ pub fn plan_page_contents(
             .map(crate::symbols::catalogue::starter)
             .ok_or(CmdError::refused("No channel symbol for that type."))?;
         let def = crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, starter, ops)?;
-        let w = crate::plc::points::cell_shape(starter.key).map_or_else(|| starter.size().0, |(w, _)| w);
+        let w = starter.size().0;
         let per_row = (((r - l - LEFT_MM) / w).floor() as usize).max(1);
         let roles = roles_of(starter);
         let mut used = crate::devices::placing::labels_of(doc, card);

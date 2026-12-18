@@ -63,7 +63,7 @@ and a per-channel choice of signal (the card's signal decides for all its channe
 Channels are drawn as cells: `chdi`, `chdq`, `chai`, `chao`, `chrtd`, `chtc` (thermocouple), `chiol`, or
 the compact `di` and `do`. Cells of one card on one line read as the card: they form one box (across a gap too, unless another card's
 cells sit in it), with the card's name
-block bottom left and its type (`DI 16`) bottom right. The box carries its top edge across gaps and draws one divider
+block bottom left and its type (`DI 16`) bottom right. The box draws its top edge as one line from end to end and one divider
 midway between two cells, whatever their pitch; a cell outside any box (turned 90°, or with the frame hidden) draws its
 own share. A card body is one power cell with `L+` and `M`;
 placed at the end of the cells it closes the box.

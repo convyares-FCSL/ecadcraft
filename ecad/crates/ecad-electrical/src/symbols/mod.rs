@@ -834,10 +834,12 @@ impl Starter {
         connection_points(self.key).into_iter().map(|t| t.key.to_string()).collect()
     }
 
-    /// Its box (width, height) in millimetres.
+    /// Its box (width, height) in millimetres; a PLC channel cell is as wide as its cell (its share of its card,
+    /// whose frame draws the edge).
     pub fn size(&self) -> (f64, f64) {
         let Ok(d) = self.definition() else { return (0.0, 0.0) };
         let (lo, hi) = bounds(d);
-        ((hi.x - lo.x).max(0.0), (hi.y - lo.y).max(0.0))
+        let w = cells::cell_shape(self.key).map_or((hi.x - lo.x).max(0.0), |(w, _)| w);
+        (w, (hi.y - lo.y).max(0.0))
     }
 }
