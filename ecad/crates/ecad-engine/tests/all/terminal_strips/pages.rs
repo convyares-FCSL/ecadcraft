@@ -144,7 +144,8 @@ fn a_graphic_page_draws_the_strip_as_wired() {
     for r in &s.rows {
         assert!(texts(&p).iter().any(|(t, _)| t == &r.shown || t.starts_with(&format!("{} ", r.shown))), "label {} missing", r.shown);
     }
-    for want in ["-X01", "+CP1", "-K01:A2", "-M01:U1", "-W01", "YSLY-JZ 7G1.5", "-M01 Pump", "jumper bars \u{25b8}", "bridges \u{25b8}"] {
+    for want in ["-X01", "+CP1", "-K01:A2", "-M01:U1", "-W01", "YSLY-JZ 7G1.5", "-M01", "Pump", "+FIELD", "jumper bars \u{25b8}", "bridges \u{25b8}"]
+    {
         assert!(has(&p, want), "{want} not drawn: {:?}", texts(&p));
     }
     // Wire numbers on both clamps, and core labels on -W01's cores.
@@ -159,8 +160,8 @@ fn a_graphic_page_draws_the_strip_as_wired() {
     }
     // The fuse's rating beside its label.
     assert!(texts(&p).iter().any(|(t, _)| t.ends_with(" 2 A")), "fuse rating");
-    // The title names the strip.
-    let titles: Vec<String> = texts(&p).into_iter().map(|(t, _)| t).filter(|t| t.starts_with("Terminal strips: -X01")).collect();
+    // The title names the strip and counts its sheets.
+    let titles: Vec<String> = texts(&p).into_iter().map(|(t, _)| t).filter(|t| t.starts_with("-X01") && t.ends_with("(1/1)")).collect();
     assert!(!titles.is_empty(), "sheet title");
     same_as_built(&mut g.h);
 }
@@ -193,9 +194,9 @@ fn a_long_strip_runs_onto_a_second_sheet() {
     let before = ecad_electrical::pages::generated::book_sheets_of(&doc, Some(&o));
     assert_eq!(before, doc.page_order().len() + 1, "Total counts both sheets");
     let p = parts(&mut g.h, page);
-    // `<page title>: <tag> <description>`: each sheet is a page of the book with its own number, so no sheet count.
-    let titles: Vec<String> = texts(&p).into_iter().map(|(t, _)| t).filter(|t| t.starts_with("Terminal strips: -X01")).collect();
-    assert!(titles.len() == 2 && titles.iter().all(|t| !t.ends_with(')')), "{titles:?}");
+    // `<tag> <description> (k/n)`: each sheet is titled by its strip and which of the strip's sheets it is.
+    let titles: Vec<String> = texts(&p).into_iter().map(|(t, _)| t).filter(|t| t.starts_with("-X01") && t.ends_with("/2)")).collect();
+    assert!(titles.len() == 2 && titles[0].ends_with("(1/2)") && titles[1].ends_with("(2/2)"), "{titles:?}");
     // No position split: every position's levels are on one sheet (the layout is by block).
     let strip = o.strips.get(g.x1).unwrap();
     let geometry = ecad_electrical::terminal_strips::pages::Geometry::of(&doc);
@@ -263,7 +264,7 @@ fn the_shown_strip_page_redraws_only_for_its_strip() {
     // The far device's description.
     let (n, _) = counted(&mut g.h, "setprop", json!({"device": g.m1.hex(), "key": "description", "value": "Fan"}));
     assert_eq!(n, 1, "the strip page redraws for its far device's description");
-    assert!(has(&parts(&mut g.h, page), "-M01 Fan"));
+    assert!(has(&parts(&mut g.h, page), "Fan"));
     same_as_built(&mut g.h);
 }
 
