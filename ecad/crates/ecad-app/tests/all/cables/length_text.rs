@@ -46,6 +46,15 @@ fn a_text_cable_shows_its_length_beside_its_core_line_until_the_project_hides_le
     let [(_, lx)] = line.as_slice() else { panic!("the core line: {line:?}") };
     assert!((len[0].1 - 150.0) * (lx - 150.0) < 0.0, "the length sits on the other side of the wire from the core line: {len:?} {line:?}");
 
+    // One cable's length text can be hidden alone: its core lines stay, another cable's length stays.
+    h.state_mut().cad.run("showtext", json!({"kind": "cable_length", "show": "no", "cable": k.hex()})).unwrap();
+    h.run_steps(2);
+    assert!(texts(&mut h, page, "LEN").is_empty(), "hidden for the cable");
+    assert_eq!(texts(&mut h, page, "-W73").len(), 1, "the core line stays");
+    h.state_mut().cad.run("showtext", json!({"kind": "cable_length", "show": null, "cable": k.hex()})).unwrap();
+    h.run_steps(2);
+    assert_eq!(texts(&mut h, page, "LEN").len(), 1, "back when the cable inherits again");
+
     // The project's Cable length setting hides it too.
     h.state_mut().cad.run("setdefault", json!({"key": "wiring.cable_length", "value": "hide"})).unwrap();
     h.run_steps(2);

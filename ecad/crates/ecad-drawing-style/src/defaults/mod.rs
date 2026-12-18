@@ -66,7 +66,7 @@ mod tests {
         doc.edit_parts(|parts| {
             parts.devices.insert(comp, Device::default());
         });
-        let at = Scope { page: Some(page), component: Some(comp), rep: Some(rep), conductor: None };
+        let at = Scope { page: Some(page), component: Some(comp), rep: Some(rep), conductor: None, cable: None };
         assert_eq!(resolve(&doc, show, at).from, Source::Builtin);
         doc.edit_parts(|parts| {
             parts.display.insert(show.key.into(), "no".into());

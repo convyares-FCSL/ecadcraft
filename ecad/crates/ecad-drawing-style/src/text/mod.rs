@@ -75,6 +75,7 @@ pub fn show_entry(kind: TextKind) -> Option<&'static Entry> {
         TextKind::WireLabel => Some(&d::WIRE_LABEL_SHOW),
         TextKind::TableHeader => Some(&d::TABLE_HEADER_SHOW),
         TextKind::ChannelNumber => Some(&d::CHANNEL_NUMBER_SHOW),
+        TextKind::CableLength => Some(&d::CABLE_LENGTH_SHOW),
         _ => None,
     }
 }
@@ -210,6 +211,7 @@ const KIND_STYLES: [(&str, &str); TextKind::ALL.len()] = [
     ("ECAD-ADDRESS", "ECAD-ADDRESS-BOLD"),
     ("ECAD-CHANNEL-NUMBER", "ECAD-CHANNEL-NUMBER-BOLD"),
     ("ECAD-TERMINAL-TEXT", "ECAD-TERMINAL-TEXT-BOLD"),
+    ("ECAD-CABLE-LENGTH", "ECAD-CABLE-LENGTH-BOLD"),
 ];
 
 /// The style a kind with its own font names, for `weight`.
@@ -278,7 +280,7 @@ mod tests {
     use ecad_model::{Device, DeviceId, LengthUnit, Page, PageId, Representation, RepresentationId};
 
     /// The built-in table, written out here so a reader and its entry cannot drift.
-    const TABLE: [(TextKind, f64, Weight); 25] = [
+    const TABLE: [(TextKind, f64, Weight); 26] = [
         (TextKind::Tag, 2.0, Weight::Bold),
         (TextKind::PointLabel, 1.8, Weight::Regular),
         (TextKind::Description, 2.0, Weight::Regular),
@@ -304,6 +306,7 @@ mod tests {
         (TextKind::Address, 1.5, Weight::Regular),
         (TextKind::ChannelNumber, 1.8, Weight::Regular),
         (TextKind::TerminalText, 1.2, Weight::Regular),
+        (TextKind::CableLength, 1.5, Weight::Regular),
     ];
 
     #[test]

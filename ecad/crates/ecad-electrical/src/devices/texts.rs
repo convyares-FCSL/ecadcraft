@@ -269,7 +269,8 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
         // A continuation (a drawing aid) shows its name and its other places
         // instead, in the project's styles for those kinds.
         if let Subject::Aid(a) = r.subject {
-            let target = TextTarget { page: Some(page), component: None, representation: Some(rid), conductor: None, run: run_rule(doc, r) };
+            let target =
+                TextTarget { page: Some(page), component: None, representation: Some(rid), conductor: None, cable: None, run: run_rule(doc, r) };
             for mut t in crate::wires::labels::continuation_texts(doc, a, rid, &pl, m).unwrap_or_default() {
                 let kind = kind_of(t.of);
                 t.height = m.text_style(doc, kind).height;
@@ -284,7 +285,8 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
         }
         let Subject::Device(c) = r.subject else { continue };
         let labels = by_rep.remove(&rid).unwrap_or_default();
-        let target = TextTarget { page: Some(page), component: Some(c), representation: Some(rid), conductor: None, run: run_rule(doc, r) };
+        let target =
+            TextTarget { page: Some(page), component: Some(c), representation: Some(rid), conductor: None, cable: None, run: run_rule(doc, r) };
         // A symbol linked behind its device's leading symbol shows no tag: the leader's names them all.
         let follows = crate::devices::commands::symbol_links::follows(doc, c, rid);
         let shown = |kind: TextKind| match m.shown(doc, target, kind) {

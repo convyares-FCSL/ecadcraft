@@ -23,7 +23,7 @@ pub mod styles;
 
 use crate::registry::data::Slot;
 use crate::registry::styles::Catalogue;
-use crate::{DeviceId, Document, LengthUnit, PageId, ProjectSettings, RepresentationId, Subject, WireId};
+use crate::{CableId, DeviceId, Document, LengthUnit, PageId, ProjectSettings, RepresentationId, Subject, WireId};
 
 /// The areas a key may start with: the words of [`crate::naming::keys::Area::REGISTRY`], in its
 /// order.
@@ -221,6 +221,8 @@ pub struct Scope {
     pub component: Option<DeviceId>,
     pub rep: Option<RepresentationId>,
     pub conductor: Option<WireId>,
+    /// A cable: its own property, at the object level.
+    pub cable: Option<CableId>,
 }
 
 impl Scope {
@@ -247,7 +249,7 @@ impl Scope {
             Subject::Device(c) => Some(c),
             _ => None,
         });
-        Scope { page: r.map(|r| r.page), component, rep: Some(rep), conductor: None }
+        Scope { page: r.map(|r| r.page), component, rep: Some(rep), conductor: None, cable: None }
     }
 }
 
@@ -473,6 +475,9 @@ pub fn resolve<'a>(doc: &'a Document, entry: &Entry, at: Scope) -> Resolved<'a> 
         if let Some(value) = at.conductor.and_then(|c| doc.wires().get(&c)).and_then(|c| wire_value(doc, entry, c)) {
             return Resolved { value, from: Source::Object };
         }
+        if let Some(value) = at.cable.and_then(|c| doc.cables().get(&c)).and_then(|c| stored(&c.properties, entry.key)) {
+            return Resolved { value, from: Source::Object };
+        }
     }
     if entry.allows(Level::Page)
         && let Some(value) = at.page.and_then(|p| doc.pages().get(&p)).and_then(|p| page_value(doc, entry, p))
@@ -550,7 +555,8 @@ pub fn chain<'a>(doc: &'a Document, entry: &Entry, at: Scope) -> Vec<(Source, Op
     let symbol = component.zip(at.rep).and_then(|(c, rep)| stored(&c.properties, &symbol_key(entry.key, rep)));
     let object = component
         .and_then(|c| stored(&c.properties, entry.key))
-        .or_else(|| at.conductor.and_then(|c| doc.wires().get(&c)).and_then(|c| wire_value(doc, entry, c)));
+        .or_else(|| at.conductor.and_then(|c| doc.wires().get(&c)).and_then(|c| wire_value(doc, entry, c)))
+        .or_else(|| at.cable.and_then(|c| doc.cables().get(&c)).and_then(|c| stored(&c.properties, entry.key)));
     if entry.allows(Level::Object) || object.is_some() {
         out.push((Source::Object, object.filter(|_| entry.allows(Level::Object))));
     }

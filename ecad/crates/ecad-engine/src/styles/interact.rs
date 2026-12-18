@@ -107,7 +107,7 @@ impl ShowText {
             ShowLevelWord::Symbol => ShownAt::Symbol,
             ShowLevelWord::Device => ShownAt::Device,
             ShowLevelWord::Page => ShownAt::Page(v.target.as_deref().and_then(PageId::parse)),
-            ShowLevelWord::Wire | ShowLevelWord::Project => ShownAt::Elsewhere,
+            ShowLevelWord::Wire | ShowLevelWord::Cable | ShowLevelWord::Project => ShownAt::Elsewhere,
         };
         let words =
             read(s, |p, _| Ok(ecad_electrical::styles::commands::text::showtext_echo(p.ledger.document(), at, v.changed, kind, show, component)))

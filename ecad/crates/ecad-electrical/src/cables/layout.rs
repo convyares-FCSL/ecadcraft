@@ -792,12 +792,14 @@ fn slash_tag(doc: &Document, idx: &PageIndex<'_>, cable: CableId, look: &dyn eca
 }
 /// A cable drawn as text shows its length (`LEN = 1m`, from its typed length) once a page, beside the line of its first
 /// core drawn there: on the other side of the wire from the core line, at the middle of its longest segment, reading the
-/// same way. None while it has no length or while the project's Cable length is hidden.
+/// same way. None while it has no length of its own, while the project's Cable length is hidden, or while the cable's
+/// own length text is hidden (`showtext` kind `cable_length` at the cable).
 fn length_beside(
     doc: &Document, cable: CableId, members: &[Member], measure: &dyn Fn(&str) -> f64, look: &dyn ecad_model::look::Look,
 ) -> Option<Part> {
     if crate::defaults::wires::cable_form(doc, cable) != ecad_model::CableForm::Text
         || crate::defaults::wires::slash_length(doc) != crate::defaults::wires::SlashLength::Show
+        || look.shown(doc, ecad_model::look::TextTarget::cable(cable), ecad_model::look::TextKind::CableLength) == ecad_model::look::Shown::Off
     {
         return None;
     }
@@ -807,7 +809,7 @@ fn length_beside(
     let theta = crate::wires::labels::reading_angle(a, b);
     let (d, n) = (Pt::new(theta.cos(), theta.sin()), Pt::new(-theta.sin(), theta.cos()));
     let value = format!("LEN = {}m", crate::cables::marks::metres(m));
-    let h = label_height(doc, look);
+    let h = look.text_style(doc, ecad_model::look::TextKind::CableLength).height;
     let w = measure(&value) * h;
     // The core line sits above the wire (its gap); this text's baseline is a gap and a text height below it.
     let off = -(crate::wires::gap(h) + h);

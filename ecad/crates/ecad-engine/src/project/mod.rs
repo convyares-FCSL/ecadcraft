@@ -170,7 +170,11 @@ fn cables_layer() -> CLayer {
 pub(crate) fn part_entity(draw: &crate::styles::draw::DrawStyles, part: &ecad_electrical::cables::layout::Part, handle: Handle) -> Entity {
     use ecad_electrical::cables::layout::{Role, Shape, Weight};
     use ecad_model::look::TextKind;
-    let text_kind = if part.role == Role::ReferenceText { TextKind::Reference } else { TextKind::CableText };
+    let text_kind = match part.role {
+        Role::ReferenceText => TextKind::Reference,
+        Role::LengthBeside => TextKind::CableLength,
+        _ => TextKind::CableText,
+    };
     use ecad_model::Primitive;
     let kind = match &part.shape {
         Shape::Path { points, closed: false } if points.len() == 2 => match points.as_slice() {
