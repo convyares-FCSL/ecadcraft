@@ -110,13 +110,34 @@ pub fn busbar_span(doc: &Document, item: &PanelItem) -> Option<BusbarSpan> {
     Some(BusbarSpan { over, axis, length: e - s })
 }
 
-/// The busbars with one of `devices` at an end.
-pub fn busbars_of(doc: &Document, devices: &std::collections::BTreeSet<DeviceId>) -> Vec<PanelItemId> {
-    doc.panel_items()
-        .iter()
-        .filter(|(_, it)| matches!(&it.kind, PanelItemKind::Busbar { from, to, .. } if devices.contains(from) || devices.contains(to)))
-        .map(|(id, _)| *id)
-        .collect()
+/// The devices busbar `item` spans, in order along its rail: those on its rail whose footprint's middle lies within its
+/// span, its end devices included. Empty when it is not drawn ([`busbar_span`] is `None`).
+pub fn busbar_devices(doc: &Document, item: &PanelItem) -> Vec<DeviceId> {
+    let (PanelItemKind::Busbar { rail, .. }, Some(span)) = (&item.kind, busbar_span(doc, item)) else { return Vec::new() };
+    let (s, e) = span.over.along(span.axis);
+    let mut on: Vec<(f64, DeviceId)> = footprints(doc, item.enclosure)
+        .into_iter()
+        .filter(|f| f.place.rail == Some(*rail))
+        .filter_map(|f| {
+            let (a, b) = footprint_area(doc, &f).along(span.axis);
+            let mid = (a + b) / 2.0;
+            (s..=e).contains(&mid).then_some((mid, f.device))
+        })
+        .collect();
+    on.sort_by(|x, y| x.0.total_cmp(&y.0));
+    let mut out: Vec<DeviceId> = Vec::new();
+    for (_, d) in on {
+        if !out.contains(&d) {
+            out.push(d);
+        }
+    }
+    out
+}
+
+/// Every busbar. Its length and the devices it spans follow any device on its rail, so a device change reaches them
+/// all (a panel has few).
+pub fn busbars(doc: &Document) -> Vec<PanelItemId> {
+    doc.panel_items().iter().filter(|(_, it)| matches!(it.kind, PanelItemKind::Busbar { .. })).map(|(id, _)| *id).collect()
 }
 
 /// An enclosure in words: `Enclosure 600 × 800 × 250`.

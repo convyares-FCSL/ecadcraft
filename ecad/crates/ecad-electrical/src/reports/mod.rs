@@ -182,6 +182,8 @@ pub struct Entry {
     pub line: u8,
     /// The device's tag (empty for an item).
     pub tag: String,
+    /// An item's tags: the devices it lies across (a busbar's), in order; empty for anything else.
+    pub spans: Vec<String>,
     pub location: Option<String>,
     pub description: Option<String>,
     pub maker: Option<String>,
@@ -240,10 +242,10 @@ impl Entry {
     pub fn total(&self) -> Option<Qty> {
         if self.per_sub() { self.qty.checked_mul(self.subs.len()) } else { Some(self.qty) }
     }
-    /// The tags it shows: `-K03`, or `-F01:1, -F01:2` for a `for` line; none for an item.
+    /// The tags it shows: `-K03`, or `-F01:1, -F01:2` for a `for` line; for an item, the devices it spans.
     pub fn tags(&self) -> Vec<String> {
         if self.is_item() {
-            return Vec::new();
+            return self.spans.clone();
         }
         if !self.per_sub() {
             return vec![self.tag.clone()];
@@ -954,8 +956,10 @@ impl Scope {
                 }
             }
         }
-        // A busbar's length is its end devices' span: their footprints moving or changing size reach its row.
-        self.panel_items.extend(crate::panel::busbars_of(doc, &self.devices));
+        // A busbar's length and tags are the devices it spans: any device moving, renamed or deleted reaches its row.
+        if !self.devices.is_empty() {
+            self.panel_items.extend(crate::panel::busbars(doc));
+        }
         // The users of a renamed entry, the one wide case.
         if !self.renamed.is_empty() {
             for (c, x) in doc.devices() {
