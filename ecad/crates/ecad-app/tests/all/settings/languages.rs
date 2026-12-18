@@ -910,10 +910,14 @@ fn exported_reports_and_the_printed_book_are_the_same_in_every_ui_language() {
     use ecad_app::pages::project_panel;
     ecad_engine::export::printbook::install_io();
     let mut written: Vec<(String, Vec<u8>, Vec<u8>)> = Vec::new();
+    // One demo for every language: a demo built again records its changes at a later time, which the book prints.
+    let built = tempfile::Builder::new().prefix("ecad-print-lang-demo-").tempdir().unwrap();
+    let demo = crate::checks::ui::demo_file(built.path());
     for language in ["en", "de", "fr"] {
         let tmp = tempfile::Builder::new().prefix(&format!("ecad-print-lang-{language}-")).tempdir().unwrap();
         let dir = tmp.path().to_path_buf();
-        let path = crate::checks::ui::demo_file(&dir);
+        let path = dir.join("demo.ecad").to_string_lossy().into_owned();
+        std::fs::copy(&demo, &path).unwrap();
         let mut h = harness_with(None);
         h.state_mut().set_cad_chrome(false);
         h.state_mut().language_command(&format!("ui.language {language}"));
