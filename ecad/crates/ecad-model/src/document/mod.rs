@@ -10,7 +10,6 @@ pub mod ledger;
 pub mod op;
 pub mod page;
 pub mod project;
-pub(crate) mod rebase;
 pub mod rev;
 pub mod sheet;
 pub mod strict;

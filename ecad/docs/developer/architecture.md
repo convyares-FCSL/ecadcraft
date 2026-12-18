@@ -441,12 +441,6 @@ Transaction { id, seq, author, label, kind, time_ms, ops }
 - **Atomic and checked.** The document's invariants are checked for what the transaction touched; apply is all
   or nothing, with rollback.
 - **Replay checks preconditions.** A `before` that does not match means the history is damaged (see above).
-- **Two changes to one object in one edit.** A command may plan two ops on one object from the document before
-  the edit, so the second's `before` is stale by the first. An edit (never a merge or a replay) then rebases the
-  second: its `before` becomes the object as the edit has left it, its `after` the field-by-field merge of both
-  changes (maps by key; lists and plain values whole), and the transaction records the rebased op. Both changing one
-  field differently is refused as before; a command that changes one list twice (two splits of one route) shares
-  its changes while planning. A `before` made stale outside the edit is still refused.
 
 ### Undo, redo and merge
 
