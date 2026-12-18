@@ -129,16 +129,43 @@ pub fn texts_for(
         if !at.is_finite() {
             continue;
         }
+        // Along its lead, toward the symbol's middle; a pin on the edge of a closed body (a box) would put it over the
+        // body's contents, so it goes the other way, outside.
+        let in_body = |p: Pt| inside_body(def, pl, p);
         let (p, h, v) = if vert {
             let dy = if at.y > centre.y { -2.5 } else { 2.5 };
-            (Pt::new(at.x + 1.0, at.y + dy), HAlign::Left, VAlign::Middle)
+            let p = Pt::new(at.x + 1.0, at.y + dy);
+            let p = if in_body(p) { Pt::new(at.x + 1.0, at.y - dy) } else { p };
+            (p, HAlign::Left, VAlign::Middle)
         } else {
             let dx = if at.x > centre.x { -2.5 } else { 2.5 };
-            (Pt::new(at.x + dx, at.y + 1.0), HAlign::Center, VAlign::Bottom)
+            let p = Pt::new(at.x + dx, at.y + 1.0);
+            let p = if in_body(p) { Pt::new(at.x - dx, at.y + 1.0) } else { p };
+            (p, HAlign::Center, VAlign::Bottom)
         };
         out.push((*of, label.clone(), p, sizes.label, h, v));
     }
     out
+}
+
+/// Whether page point `p` of a symbol at `pl` lies inside one of its closed polylines (a box body).
+fn inside_body(def: &Definition, pl: &Placement, p: Pt) -> bool {
+    let Some(q) = crate::devices::text_place::to_local(pl, p) else { return false };
+    def.graphics.iter().any(|g| match g {
+        ecad_model::Primitive::Polyline { vertices, closed: true, .. } if vertices.len() >= 3 => {
+            let mut inside = false;
+            let mut j = vertices.len() - 1;
+            for (i, a) in vertices.iter().enumerate() {
+                let b = vertices[j];
+                if (a.y > q.y) != (b.y > q.y) && q.x < (b.x - a.x) * (q.y - a.y) / (b.y - a.y) + a.x {
+                    inside = !inside;
+                }
+                j = i;
+            }
+            inside
+        }
+        _ => false,
+    })
 }
 
 /// Every derived text shown on `page` (what the page draws and prints): `all_texts_on_page`'s
