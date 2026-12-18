@@ -511,7 +511,16 @@ pub struct FuseBank {
     pub outputs: BTreeMap<u8, Fuse>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub serves: BTreeMap<u8, Serves>,
+    /// Each output's own designation (`F01`), shown after the bank's tag (`FB01 F01`); left out when none.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub marks: BTreeMap<u8, FuseMark>,
 }
+
+/// The longest designation of a fuse bank output.
+pub const MAX_FUSE_MARK: usize = 16;
+
+/// A fuse bank output's designation, one line.
+pub type FuseMark = crate::naming::text::Text<MAX_FUSE_MARK>;
 
 /// The longest text of what a fuse supplies.
 pub const MAX_SERVES: usize = 64;

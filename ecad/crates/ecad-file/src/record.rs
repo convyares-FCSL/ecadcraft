@@ -67,7 +67,7 @@ use crate::records;
 ///   data: `jumper_bars`, `accessories`, `parts`, `terminal_parts`, `offer`, `bar_length`, `marker_card` and
 ///   `level_labels`; the project settings' `strips` defaults, replacing the free-text strip keys. What a fuse
 ///   supplies (`serves`, left out when none): a fuse bank's by output number, a single fuse's or fuse terminal's
-///   beside its `rating` (`{rating, serves}`). A polyline item's `bulges` (`{"<vertex>": <bulge>}`, left out while
+///   beside its `rating` (`{rating, serves}`). A fuse bank's `marks` (by output number, left out when none): each output's own designation (`F01`, at most 16 characters). A polyline item's `bulges` (`{"<vertex>": <bulge>}`, left out while
 ///   every segment is straight): its arc segments, as a revision cloud has. A PLC channel point's role (in its key,
 ///   `.3.U+`) may be `U+`, `U-` or `Uv` (a voltage input, its return, a sensor supply) or `C`, `RES`, `US` or `M` (an IO-Link
 ///   port's communication point, reserved point, supply and ground). A PLC station's `slots`
@@ -78,7 +78,7 @@ use crate::records;
 ///   at most 64 characters) and `type_cores` (the core offer its notation names), replacing `type`. A wire's `length`
 ///   (metres, as a cable's). A cable's `form` (`slash` or `text`, left out when it follows the project's): how it is
 ///   drawn. A route's `label_at` (a list of millimetres along it from its first point, one per leg whose label was moved, left out for the automatic places): where
-///   its wire labels sit. A cable's `cabinet_end` (`a` or `b`, left out when `a`) now says which end of its first
+///   its wire labels sit. A cable's `cabinet_end` is renamed `from_end` (`a` or `b`, left out when `a`) and now says which end of its first
 ///   core's wire is the cable's From end; every other core's end is placed by what it lands on, not by its own direction.
 ///   A device's `symbol_links` (left out while empty): `[{"symbols": [<representation id>, …]}]`, each a
 ///   mechanical link joining 2 to 32 of the device's own symbols, the leading one first; a symbol in two groups, a symbol

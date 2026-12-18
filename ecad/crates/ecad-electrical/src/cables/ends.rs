@@ -4,7 +4,7 @@
 //! - A cable has two ends, [`Side::From`] and [`Side::To`]. An end is the set of devices its cores land on at
 //!   that end; a core is drawn either way round, so its wire's end A may be the cable's From or its To.
 //! - The cable stores one fact: which end of its **first** drawn core's wire is its From end
-//!   ([`ecad_model::Cable::cabinet_end`], `cableedit {swap_ends}` flips it). Every other core is placed by what it
+//!   ([`ecad_model::Cable::from_end`], `cableedit {swap_ends}` flips it). Every other core is placed by what it
 //!   lands on: a device sits at one end, so a core that lands on a device already placed puts its other end's
 //!   device at the opposite end. A core that meets nothing placed lands where its location already is, else
 //!   follows the first core's direction.
@@ -74,7 +74,7 @@ pub fn ends(doc: &Document, k: CableId) -> Ends {
             Some((w, dev(a), dev(b)))
         })
         .collect();
-    let anchored_b = cab.cabinet_end == CableEnd::B;
+    let anchored_b = cab.from_end == CableEnd::B;
     // How a core is read when nothing placed tells: its end A is the first core's end A.
     let (a_side, b_side) = if anchored_b { (Side::To, Side::From) } else { (Side::From, Side::To) };
     let mut placed = vec![false; edges.len()];

@@ -762,7 +762,7 @@ fn cables(d: &Document) -> Vec<Value> {
                 "cable_type": k.cable_type.as_ref().map(ecad_model::StyleRef::text),
                 "shield": k.shield.map(ecad_model::naming::words::Word::word),
                 "protected_by": k.protected_by.map(|p| protected_name(d, p)),
-                "cabinet_end": ecad_model::naming::words::Word::word(k.cabinet_end),
+                "from_end": ecad_model::naming::words::Word::word(k.from_end),
                 "members": members,
                 "ends": ends,
             })

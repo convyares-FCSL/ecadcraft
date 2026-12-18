@@ -191,7 +191,7 @@ each such cable is a Checks row of its own (**Cable with no length**).
 of a fuse bank (`-F11:1`, `-F11:2` …), with its **Description** (what it supplies), its **Type** (what the fuse insert is: its part line's description, else the device's description), its **Rating**, part number and
 location. What a fuse supplies is typed: `setprop {"device": "-F01", "key": "serves", "value": "Panel lights"}` on a
 single fuse or fuse terminal, `setprop {"device": "-F11", "key": "serves.1", "value": "PLC supply"}` on a bank's output
-(null clears it). The device's description is never read for Description. When nothing is typed, the
+(null clears it). A bank output may have a designation of its own, `setprop {"device": "-FB01", "key": "mark.1", "value": "F01"}`, which the list shows after the bank's tag (`-FB01 F01`). A bank output's Type and part are its insert's: the part line whose `for` names it (blank when none does). Location prints its code and description (`+CP9 - Control Panel`). The device's description is never read for Description. When nothing is typed, the
 cell shows the devices the fuse feeds, worked out from the wiring and marked so: `(feeds -K01, -H01)`, and stays empty
 when the wiring reaches none.
 

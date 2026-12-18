@@ -255,7 +255,7 @@ pub(crate) fn fixture() -> Fixture {
                 id: cable,
                 cable: Cable {
                     cores: vec![Core::on_wire(w, ecad_model::CoreLabel::new("1").ok())],
-                    cabinet_end: ecad_model::CableEnd::B,
+                    from_end: ecad_model::CableEnd::B,
                     // Drawn as text: a typed field.
                     form: Some(ecad_model::CableForm::Text),
                     ..Cable::default()
@@ -780,6 +780,8 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 outputs: [(1, fuse()), (2, fuse())].into_iter().collect(),
                 // What output 1 supplies.
                 serves: [(1, "PLC supply".parse().unwrap())].into_iter().collect(),
+                // Output 1's own designation.
+                marks: [(1, "F01".parse().unwrap())].into_iter().collect(),
             })),
         ),
         (

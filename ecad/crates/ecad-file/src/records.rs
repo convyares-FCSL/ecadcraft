@@ -483,7 +483,7 @@ pub struct Cable {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_by: Option<m::objects::wire::ProtectedBy>,
     #[serde(default, skip_serializing_if = "CableEnd::is_a")]
-    pub cabinet_end: CableEnd,
+    pub from_end: CableEnd,
     /// What is bought; left out when none is chosen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<Box<m::objects::parts::PartLine>>,
@@ -1418,7 +1418,7 @@ impl From<&m::Cable> for Cable {
             rating: c.rating,
             load: c.load,
             protected_by: c.protected_by,
-            cabinet_end: c.cabinet_end.into(),
+            from_end: c.from_end.into(),
             part: c.part.clone(),
             length: c.length,
             ends: c.ends.clone(),
@@ -1799,7 +1799,7 @@ impl From<Cable> for m::Cable {
             rating: c.rating,
             load: c.load,
             protected_by: c.protected_by,
-            cabinet_end: c.cabinet_end.into(),
+            from_end: c.from_end.into(),
             part: c.part,
             length: c.length,
             ends: c.ends,

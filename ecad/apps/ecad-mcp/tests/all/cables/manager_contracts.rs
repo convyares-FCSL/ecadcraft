@@ -55,7 +55,7 @@ fn the_cable_manager_commands_are_agent_transactions_and_refused_with_writes_off
         let (_, ops) = one_by_agent(&mut c, "cableedit", json!({"cable": k, "swap_ends": true}), "Edit cable");
         assert!(
             matches!(ops.as_slice(), [Op::ModifyCable { before, after, .. }]
-                if before.cabinet_end == ecad_model::CableEnd::A && after.cabinet_end == ecad_model::CableEnd::B
+                if before.from_end == ecad_model::CableEnd::A && after.from_end == ecad_model::CableEnd::B
                     && after.get("gland.from") == Some("M20") && after.ends.to.gland.is_none()),
             "{ops:?}"
         );

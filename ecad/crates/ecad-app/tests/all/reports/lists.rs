@@ -172,8 +172,11 @@ fn a_bank_output_takes_its_insert_s_type_and_part_and_the_location_shows_its_des
     run(&mut h, "partline", json!({"device": bank.hex(), "add": {"description": "2 A cartridge fuse", "part_number": "INS-2", "for": "3"}})).unwrap();
     run(&mut h, "designationadd", json!({"aspect": "location", "code": "+CP9", "description": "Control Panel"})).unwrap();
     run(&mut h, "setlocation", json!({"device": bank.hex(), "value": "+CP9"})).unwrap();
+    run(&mut h, "setprop", json!({"device": bank.hex(), "key": "mark.2", "value": "F02"})).unwrap();
+    assert!(run(&mut h, "setprop", json!({"device": bank.hex(), "key": "mark.9", "value": "F09"})).is_err(), "an output the bank lacks");
     let p = page(&mut h, json!({"generated": "fuses"}));
     let (cols, rows) = laid(&mut h, p, GenKind::Fuses);
+    assert_eq!(cell(&cols, &rows, "-F20 F02", "Type"), "5 A cartridge fuse", "an output with its own designation is named by it");
     assert_eq!(cell(&cols, &rows, "-F20:1", "Type"), "5 A cartridge fuse");
     assert_eq!(cell(&cols, &rows, "-F20:1", "Manufacturer Part No"), "INS-5");
     assert_eq!(cell(&cols, &rows, "-F20:3", "Manufacturer Part No"), "INS-2");

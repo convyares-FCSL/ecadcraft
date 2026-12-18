@@ -11,6 +11,8 @@
 //!   reads it.
 //! - A bank output's Type, part and supplier are its fuse insert's: the part line whose `for` names the output.
 //!   An output with no insert line leaves them blank; the bank's own part is the bank, never the fuse.
+//! - A bank output's own designation (`setprop mark.<n>`) names its row after the bank's tag (`-FB01 F01`); with none it is
+//!   `-FB01:1`.
 //! - Rows are in tag order, a bank's outputs in output order.
 
 use ecad_model::objects::devices::protection::{FuseBank, Protection, Serves};
@@ -23,6 +25,8 @@ use crate::error::CmdError;
 pub const SERVES_KEY: &str = "serves";
 /// The `setprop` key prefix of what a bank output supplies: `serves.<n>`.
 pub const SERVES_PREFIX: &str = "serves.";
+/// The `setprop` key prefix of a bank output's designation: `mark.<n>`.
+pub const MARK_PREFIX: &str = "mark.";
 /// Most devices a worked-out Description cell names.
 const MAX_FED: usize = 4;
 
@@ -95,7 +99,7 @@ pub fn rows_with(doc: &Document, tree: Option<&LoadTree>) -> Vec<FuseRow> {
                     let said = |v: Option<&String>| v.cloned().unwrap_or_default();
                     out.push(FuseRow {
                         device: c,
-                        fuse: format!("{tag}:{n}"),
+                        fuse: b.marks.get(&n).map_or_else(|| format!("{tag}:{n}"), |m| format!("{tag} {m}")),
                         derived: derived && !supplies.is_empty(),
                         supplies,
                         kind: said(insert.and_then(|l| l.description.as_ref())),
@@ -158,7 +162,7 @@ fn feeds(doc: &Document, tree: &LoadTree, key: &SourceKey) -> String {
 
 /// Whether `key` is a `setprop` key of what a fuse supplies: `serves` or `serves.<n>`.
 pub(crate) fn is_serves_key(key: &str) -> bool {
-    key == SERVES_KEY || key.starts_with(SERVES_PREFIX)
+    key == SERVES_KEY || key.starts_with(SERVES_PREFIX) || key.starts_with(MARK_PREFIX)
 }
 
 /// `setprop {device, key: "serves", value}` on a single fuse or fuse terminal, `"serves.<n>"` on output `n` of a
@@ -170,6 +174,9 @@ pub(crate) fn is_serves_key(key: &str) -> bool {
 pub(crate) fn serves_record(doc: &Document, o: ObjectRef, key: &str, typed: Option<&str>) -> Result<Option<Op>, CmdError> {
     let ObjectRef::Device(c) = o else { return Err(CmdError::NotFound(ecad_model::Noun::Device)) };
     let d = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
+    if key.starts_with(MARK_PREFIX) {
+        return mark_record(doc, c, key, typed);
+    }
     let text = typed.map(str::trim).filter(|t| !t.is_empty());
     let value = match text {
         Some(t) => Some(Serves::new(t).map_err(|_| {
@@ -219,4 +226,46 @@ fn bank_serves(b: &FuseBank, key: &str, value: Option<Serves>) -> Result<Option<
         }
     }
     Ok((bank != *b).then_some(bank))
+}
+
+/// `setprop {device, key: "mark.<n>", value}` on output `n` of a fuse bank: its own designation (`F01`; null or empty
+/// clears it), which the fuse list shows after the bank's tag.
+///
+/// # Errors
+/// Not a fuse bank; `n` not one of its outputs; text past [`ecad_model::objects::devices::protection::MAX_FUSE_MARK`]
+/// characters.
+fn mark_record(doc: &Document, c: DeviceId, key: &str, typed: Option<&str>) -> Result<Option<Op>, CmdError> {
+    let d = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
+    let DeviceType::Protection(Protection::FuseBank(b)) = &d.device_type else {
+        return Err(CmdError::refused("Only a fuse bank's output has a designation of its own: mark.<n>."));
+    };
+    let n = key
+        .strip_prefix(MARK_PREFIX)
+        .and_then(|n| n.trim().parse::<u8>().ok())
+        .filter(|n| (1..=b.ways).contains(n))
+        .ok_or_else(|| CmdError::refused(format!("mark.<n> names an output of the bank, 1 to {}.", b.ways)))?;
+    let value = match typed.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(t) => Some(ecad_model::objects::devices::protection::FuseMark::new(t).map_err(|_| {
+            CmdError::refused(format!(
+                "A fuse designation is 1 to {} characters on one line.",
+                ecad_model::objects::devices::protection::MAX_FUSE_MARK
+            ))
+        })?),
+        None => None,
+    };
+    let mut bank = b.clone();
+    match value {
+        Some(v) => {
+            bank.marks.insert(n, v);
+        }
+        None => {
+            bank.marks.remove(&n);
+        }
+    }
+    if bank == *b {
+        return Ok(None);
+    }
+    let mut after = d.clone();
+    after.device_type = DeviceType::Protection(Protection::FuseBank(bank));
+    Ok(Some(Op::ModifyDevice { id: c, before: d.clone(), after }))
 }

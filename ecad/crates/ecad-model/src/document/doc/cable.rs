@@ -240,9 +240,9 @@ pub struct Cable {
     /// The device named as its protection (`rating {protected_by}`), over the trace's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_by: Option<crate::objects::wire::ProtectedBy>,
-    /// Which end of its core wires is its cabinet end (`cableedit {swap_ends}` flips it).
+    /// Which end of its first core's wire is the cable's From end (`cableedit {swap_ends}` flips it); the other cores are placed by what they land on.
     #[serde(default, skip_serializing_if = "CableEnd::is_a")]
-    pub cabinet_end: CableEnd,
+    pub from_end: CableEnd,
     /// What is bought (`None`: no part chosen yet; its cable type's then). Its quantity is the length ordered, in
     /// metres, which may be more than [`Cable::length`] (a drum).
     #[serde(default, skip_serializing_if = "Option::is_none")]

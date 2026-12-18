@@ -581,7 +581,7 @@ pub(crate) fn edit_ops(
     let mut cable = take_fields(ecad_model::Cable { properties: after, ..cab.clone() }, state);
     take_part(&mut cable, cab)?;
     if swap_ends {
-        cable.cabinet_end = cab.cabinet_end.other();
+        cable.from_end = cab.from_end.other();
     }
     crate::styles::cable::sync_offered_cores(doc, cab, &mut cable);
     ops.extend(Op::modify_cable(k, cab, cable));
@@ -937,7 +937,7 @@ pub struct CableeditParams {
 pub const SET_OR_SWAP: &str = "`set` (object) is required, or `swap_ends`: true to swap the ends only";
 
 /// The key `cableedit`'s answer lists as changed when the ends were swapped.
-pub const CABINET_END: &str = "cabinet_end";
+pub const FROM_END: &str = "from_end";
 
 /// `cableedit`'s answer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -1081,9 +1081,9 @@ impl Generic for Cableedit {
             message = Some(message.map_or_else(|| w.clone(), |m| format!("{m} {w}")));
         }
         if p.swap_ends {
-            changed.push(CABINET_END.to_string());
+            changed.push(FROM_END.to_string());
             // `cx.doc` is the project before the edit.
-            let now = cx.doc.cables().get(&k).map_or(ecad_model::CableEnd::B, |c| c.cabinet_end.other());
+            let now = cx.doc.cables().get(&k).map_or(ecad_model::CableEnd::B, |c| c.from_end.other());
             let swapped = format!(
                 "{}'s ends are swapped: its cabinet end is now its wires' end {}. Undo with Ctrl Z.",
                 crate::cables::cable_title(cx.doc, k),
