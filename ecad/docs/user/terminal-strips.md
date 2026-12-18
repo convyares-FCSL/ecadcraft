@@ -165,9 +165,11 @@ Add a generated page from **New page ▾** in the Book (see [Pages](pages.md#gen
   partitions) are columns of their own, drawn only where the strip has them; markers are small boxes on top.
   A cable is drawn on the side its cores land on, clamp 1's or clamp 2's: each core's lead names its colour
   (`BN`, from the core itself, a colour-code label, or its cable type in core order) and runs on to the
-  cable's bar, and a box past the bar holds the cable's tag, type and part number, with an arrow on to the
-  devices at its far end and their descriptions. Long strips run onto further sheets, never splitting a position;
-  each sheet is a page of the book with its own number, titled `Terminal strips: -X01 <description>`.
+  cable's bar; a core with no wire number prints its colour and far end only. A box past the bar holds the cable's
+  tag, part number and description (its own, else its cable type's), with an arrow on to the devices at its far
+  end, each with its tag, description and location. Long strips run onto further sheets, never splitting a
+  position: a sheet takes as many columns as fit its width (11 mm a column by default). Each sheet is a page of
+  the book with its own number, titled by its strip and which of the strip's sheets it is: `-X01 <description> (2/5)`.
 
 A terminal plan page's style is `table` or `graphic`: Settings ▸ Standards ▸ **Terminal strip pages ▸
 Terminal plan style**, for the project or one page. The same group holds the layout lengths. Text sizes

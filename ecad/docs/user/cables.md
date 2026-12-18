@@ -246,11 +246,19 @@ Typed: `cablenew {"cores":"4G","to":{"location":"+FIELD","gland":"M20"}}`,
 `cableedit {"cable":"-W01","set":{"length":12,"shield":"overall"}}` (`null` clears a field),
 `cableremove {"cable":"-W01"}`.
 
+## Which end is which
+
+A cable has two ends, From and To, each the devices its cores land on at that end; the cable lists show each end
+as its location and those devices. A core can be drawn either way round, so its wire's direction does not decide:
+the cable remembers which end of its first core's wire is its From end (**Swap ends** flips it), and every other
+core is placed by the devices it lands on. If one end reaches more than one place, **Cable cores reach more than
+two places** is raised: a cable has two ends.
+
 ## Checks about cables
 
 Among the rows ([Checks](checks.md)): **Two cables share a tag**, **More cores used than the cable
 offers**, **Core used by two wires**, **Cables without a core count**, **Cable reference with no
-other end**, **Drain core on a cable with no screen**, a cable not in the drawing yet (Info), a core not assigned, a core landed at one end
+other end**, **Drain core on a cable with no screen**, **Cable cores reach more than two places**, a cable not in the drawing yet (Info), a core not assigned, a core landed at one end
 only, a drawn end with no gland size (with **Set gland**), and **Style not found** for a cable whose
 type is not in the project.
 
@@ -287,7 +295,7 @@ right (**Move up**, **Move down**, **Fold**). The order and the folds are rememb
   where what is missing shows; a core left open on purpose is marked **Spare** (the same as **Mark spare**).
 
 The ribbon: **Add cable** (a new cable, picked at once); **Assign** (assign the picked cable, when it is not
-drawn yet, in the drawing); **Swap ends** (swap the picked cable's cabinet end and field end in the project: each core's From and To, and each end's plan and gland, go with them, in one step that Undo takes back; typed, `cableedit {"cable":"-W01","swap_ends":true}`) and **Its page**;
+drawn yet, in the drawing); **Swap ends** (swap the picked cable's From and To end in the project: each core's From and To, and each end's plan and gland, go with them, in one step that Undo takes back; typed, `cableedit {"cable":"-W01","swap_ends":true}`) and **Its page**;
 **Columns**; **Import** (greyed, not built yet) and **Export** (every cable, as CSV, whatever page is shown); and in **Report**, **Add to project** (the cable list as a page of the book:
 this is the cable report). **Properties** shows the picked cable, laid out as every bought thing is: **Identity** (tag, cable type, cores,
 length, shield), **Parts (BOM)** (its manufacturer, part number and description), **Rating**, **Ends** and

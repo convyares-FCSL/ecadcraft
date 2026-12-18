@@ -1583,3 +1583,72 @@ fn no_gland_is_info_for_a_drawn_cable_only() {
     h.run("cableedit", json!({"cable": k.hex(), "set": {"from": {"gland": "M20"}, "to": {"gland": "M20"}}})).unwrap();
     assert!(checks_of(&mut h, "no-gland").is_empty());
 }
+
+// ---------------------------------------------------------------- which end is which
+
+/// Two devices in one place, two cores drawn in opposite directions between them: each end of the cable is one
+/// device, and each core's From is the end the cable's From is, whichever way its wire was drawn.
+#[test]
+fn a_cable_has_two_ends_though_its_cores_are_drawn_in_opposite_directions() {
+    let mut h = H::new(59_601);
+    let a = id::<DeviceId>(&h.run("place", json!({"symbol": "lamp", "at": [0, 100], "tag": "K51"})).unwrap(), "device");
+    let b = id::<DeviceId>(&h.run("place", json!({"symbol": "lamp", "at": [0, -100], "tag": "K52"})).unwrap(), "device");
+    for d in [a, b] {
+        h.run("setlocation", json!({"device": d.hex(), "value": "+CAB1"})).unwrap();
+    }
+    let doc = h.doc();
+    let page = h.first_page();
+    let tp = ecad_model::connectivity::derive::connection_point_positions(&doc, page);
+    let points = |c: DeviceId| {
+        let (rid, _) = doc.representations_of(ecad_model::Subject::Device(c)).next().unwrap();
+        let mut v: Vec<_> = tp.iter().filter(|(_, r, _)| *r == rid).map(|(_, _, p)| *p).collect();
+        v.sort_by(|p, q| p.x.total_cmp(&q.x));
+        v
+    };
+    let (pa, pb) = (points(a), points(b));
+    assert!(pa.len() >= 2 && pb.len() >= 2, "the placed symbol has two points");
+    // Core 1 from a to b; core 2 from b to a.
+    h.run("wire", json!({"points": pts(&[(pa[0].x, pa[0].y), (pb[0].x, pb[0].y)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(pb[1].x, pb[1].y), (pa[1].x, pa[1].y)])})).unwrap();
+    let k = new_cable_json(&mut h, json!({}));
+    slash_across(&mut h, (pa[0].x - 5.0, 0.0), (pa[1].x + 5.0, 0.0), Some(k)).unwrap();
+    assert_eq!(h.doc().cables()[&k].cores.iter().filter(|c| c.wire().is_some()).count(), 2, "both cores are on wires");
+    let list = h.run("cablelist", json!({})).unwrap();
+    let row = list["rows"].as_array().unwrap().iter().find(|r| r["cable"] == json!(k.hex())).cloned().unwrap_or_else(|| panic!("no row: {list}"));
+    let (ta, tb) = (ecad_electrical::devices::tags::tag_shown_of(&doc, a).unwrap(), ecad_electrical::devices::tags::tag_shown_of(&doc, b).unwrap());
+    assert_eq!(row["from_devices"], json!([ta.clone()]), "one device at the From end: {row}");
+    assert_eq!(row["to_devices"], json!([tb.clone()]), "the other at the To end: {row}");
+    let v = h.run("cablecores", json!({"cable": k.hex()})).unwrap();
+    for c in v["cores"].as_array().unwrap() {
+        assert!(c["from"].as_str().unwrap().contains(&ta) && c["to"].as_str().unwrap().contains(&tb), "each core runs From to To: {c}");
+    }
+}
+
+/// Cores that land in three places make one end reach two: a cable has two ends, so it is a Checks row.
+#[test]
+fn a_cable_whose_cores_land_in_more_than_two_places_is_a_checks_row() {
+    let mut h = H::new(59_602);
+    let mut at = |tag: &str, x: f64, y: f64, loc: &str| {
+        let d = id::<DeviceId>(&h.run("place", json!({"symbol": "lamp", "at": [x, y], "tag": tag})).unwrap(), "device");
+        h.run("setlocation", json!({"device": d.hex(), "value": loc})).unwrap();
+        d
+    };
+    let (a, b, c) = (at("K61", 0.0, 100.0, "+CAB1"), at("K62", 0.0, -100.0, "+CAB2"), at("K63", 200.0, -100.0, "+CAB3"));
+    let doc = h.doc();
+    let tp = ecad_model::connectivity::derive::connection_point_positions(&doc, h.first_page());
+    let points = |d: DeviceId| {
+        let (rid, _) = doc.representations_of(ecad_model::Subject::Device(d)).next().unwrap();
+        let mut v: Vec<_> = tp.iter().filter(|(_, r, _)| *r == rid).map(|(_, _, p)| *p).collect();
+        v.sort_by(|p, q| p.x.total_cmp(&q.x));
+        v
+    };
+    let (pa, pb, pc) = (points(a), points(b), points(c));
+    h.run("wire", json!({"points": pts(&[(pa[0].x, pa[0].y), (pb[0].x, pb[0].y)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(pa[1].x, pa[1].y), (pa[1].x, 0.0), (pc[0].x, 0.0), (pc[0].x, pc[0].y)])})).unwrap();
+    assert!(checks_of(&mut h, "cable-end-places").is_empty(), "no cable yet");
+    let k = new_cable_json(&mut h, json!({}));
+    slash_across(&mut h, (pa[0].x - 5.0, 50.0), (pa[1].x + 5.0, 50.0), Some(k)).unwrap();
+    let rows = checks_of(&mut h, "cable-end-places");
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(text(&rows[0]).contains("+CAB2") && text(&rows[0]).contains("+CAB3"), "the places are named: {rows:?}");
+}

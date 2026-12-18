@@ -307,12 +307,12 @@ fn sheets_parts(doc: &Document, page: PageId, input: &FrameInput, reports: Optio
     };
     for i in which {
         let mut inp = input.clone();
-        // Each sheet is a page of the book with its own number: its title is the report's (a graphic plan's names
-        // its strip), with no sheet count.
+        // Each sheet is a page of the book with its own number; a graphic plan's sheet is titled by its strip and
+        // which of the strip's sheets it is.
         if let Some(o) = graphic
             && let Some(t) = ecad_electrical::terminal_strips::pages::sheet_title(doc, page, o, i)
         {
-            inp.page_title = format!("{}: {t}", input.page_title);
+            inp.page_title = t;
         }
         if n > 1 {
             // Each sheet its own number; Next is the next sheet's.

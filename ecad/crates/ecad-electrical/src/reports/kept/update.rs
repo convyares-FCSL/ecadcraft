@@ -634,7 +634,8 @@ impl ReportModels {
                 },
             );
         let mut ends = [self.end_cell(doc, Some(cond.end(End::A)), a_at, cx), self.end_cell(doc, Some(cond.end(End::B)), b_at, cx)];
-        if ends[1].order < ends[0].order {
+        let ends_swapped = ends[1].order < ends[0].order;
+        if ends_swapped {
             ends.swap(0, 1);
         }
         let [from, to] = ends;
@@ -691,6 +692,7 @@ impl ReportModels {
         self.wires.insert(
             w,
             WireRow {
+                ends_swapped,
                 conductor: w,
                 wire_number: ecad_model::connectivity::wiring::wire_number(doc, w),
                 takes_number: ecad_model::connectivity::wiring::Numbering::of(doc).cores || !ecad_model::connectivity::wiring::is_core(doc, w),
@@ -744,46 +746,34 @@ impl ReportModels {
         // Cores are counted by chain; each chain is shown by its first member,
         // with the first stored label along it.
         let (heads, tails) = chain_heads(doc, k, cab);
-        let mut locs: BTreeSet<(LocKey, String)> = BTreeSet::new();
+        let o = crate::cables::ends(doc, k);
         let mut missing = false;
-        // The devices at the cores' ends, per location.
-        let mut at_loc: BTreeMap<String, BTreeSet<((String, u64, String), DeviceId)>> = BTreeMap::new();
-        for m in &cab.cores {
-            let Some(cond) = m.wire().and_then(|w| doc.wires().get(&w)) else { continue };
-            for t in &cond.ends {
-                let Some(c) = doc.connection_points().get(t).and_then(|x| x.device()) else { continue };
-                let (loc, tag) = match self.devices.get(&c) {
-                    Some(d) => (d.location.value.clone(), d.tag.clone()),
-                    None => (locations::resolve(doc, c).value, crate::devices::tags::tag_shown_of(doc, c).unwrap_or_else(|| "?".into())),
-                };
-                match loc {
-                    Some(l) => {
-                        at_loc.entry(l.clone()).or_default().insert((tag_key(&tag), c));
-                        locs.insert((loc_key(Some(&l)), l));
-                    }
-                    None => missing = true,
+        // The devices at the cores' ends, per location, at each end.
+        let mut at_end: [BTreeMap<(LocKey, String), BTreeSet<((String, u64, String), DeviceId)>>; 2] = [BTreeMap::new(), BTreeMap::new()];
+        for (c, side) in &o.side {
+            let (loc, tag) = match self.devices.get(c) {
+                Some(d) => (d.location.value.clone(), d.tag.clone()),
+                None => (locations::resolve(doc, *c).value, crate::devices::tags::tag_shown_of(doc, *c).unwrap_or_else(|| "?".into())),
+            };
+            match loc {
+                Some(l) => {
+                    at_end[side.slot()].entry((loc_key(Some(&l)), l)).or_default().insert((tag_key(&tag), *c));
                 }
+                None => missing = true,
             }
         }
-        let tags_at = |l: &Option<String>| -> Vec<String> {
-            let mut seen = BTreeSet::new();
-            l.iter()
-                .flat_map(|l| l.split(", "))
-                .flat_map(|l| at_loc.get(l).into_iter().flatten())
-                .filter(|(_, c)| seen.insert(*c))
-                .map(|((_, _, t), _)| t.clone())
-                .collect()
+        let places = |i: usize| -> Option<String> {
+            let v: Vec<&str> = at_end[i].keys().map(|(_, l)| l.as_str()).collect();
+            (!v.is_empty()).then(|| v.join(", "))
         };
-        let list: Vec<String> = locs.into_iter().map(|(_, l)| l).collect();
-        let (from, to, reason) = match (missing, list.as_slice()) {
+        let tags_at = |i: usize| -> Vec<String> { at_end[i].values().flatten().map(|((_, _, t), _)| t.clone()).collect() };
+        let (from, to, reason) = match (missing, o.side.is_empty()) {
             (true, _) => (None, None, Some("A device at one of its cores' ends has no location.".to_string())),
-            (false, []) => (None, None, Some("No core ends at a device.".to_string())),
-            (false, [one]) => (Some(one.clone()), Some(one.clone()), None),
-            (false, [a, rest @ ..]) => (Some(a.clone()), Some(rest.join(", ")), None),
+            (false, true) => (None, None, Some("No core ends at a device.".to_string())),
+            (false, false) => (places(0), places(1), None),
         };
-        // A cable whose ends were swapped reads them the other way round.
-        let [from, to] = cab.cabinet_end.order([from, to]);
-        let (from_devices, to_devices) = (tags_at(&from), tags_at(&to));
+        let (from_devices, to_devices) = (tags_at(0), tags_at(1));
+        let reversed: Vec<bool> = heads.iter().map(|m| m.wire().is_some_and(|w| o.reversed.contains(&w))).collect();
         let go = doc.representations_of(Subject::Cable(k)).find_map(|(_, r)| {
             let at = r.items.first().and_then(|i| doc.items().get(i)).and_then(|i| match &i.kind {
                 ecad_model::ItemKind::Primitive(ecad_model::Primitive::Line { a, .. }) => Some(*a),
@@ -818,7 +808,7 @@ impl ReportModels {
                 members: heads.iter().filter_map(|m| m.wire()).collect(),
                 member_cores: heads.iter().map(|m| m.label_str().map(str::to_string)).collect(),
                 tails,
-                cabinet_end: cab.cabinet_end,
+                reversed,
                 from_devices,
                 to_devices,
                 drawn: crate::cables::is_drawn(doc, k),
