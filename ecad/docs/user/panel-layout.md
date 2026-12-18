@@ -53,8 +53,9 @@ above (or the plate's top) to halfway to the next rail below (or its bottom), so
 tile the plate; everything mounted in that band prints with them: trunking, cut-outs and devices fixed to the plate.
 Or any rectangle of the plate: `newpage {"location":"+CP1","area":{"lo":{"x":0,"y":100},"hi":{"x":530,"y":400}}}`
 (millimetres from the plate's bottom-left corner; one that runs off the plate is refused). Both are drawn at 1:2,
-without the cable-entry list, and asking for the same view again opens its page. The band is fixed when the page
-is made: a rail moved later is not followed, so make the page again after moving rails.
+without the cable-entry list, and asking for the same view again opens its page. A page of rails keeps its top and
+bottom rail, not a rectangle, so it follows them: move or lengthen one and its band moves with it. A page of an area
+keeps its rectangle.
 
 - **Rail names.** Each rail is named above its left end (`Rail 1`, top to bottom). On the overview, a rail with a
   detail page says which (`Rail 1 · detail: page 6`); a rail with none names the first page of several rails or of an

@@ -122,33 +122,32 @@ fn plan_detail_page(doc: &Document, loc: ecad_model::LocationId, location: &str,
     })
 }
 
-/// A detail page of several rails or of an area of the plate: its face cropped to a rectangle, at [`DETAIL_SCALE`].
+/// A detail page of a band of rails or of an area of the plate, at [`DETAIL_SCALE`]: a band stores its top and bottom
+/// rails, so it follows them; an area stores its rectangle.
 fn plan_window_page(doc: &Document, loc: ecad_model::LocationId, location: &str, ty: Option<&str>, detail: &DetailOf) -> Result<PanelPage, CmdError> {
     let code = location.trim();
     let enclosure = enclosure_at(doc, loc).ok_or_else(|| CmdError::refused(format!("{code} has no enclosure.")))?;
     let enc = doc.enclosures().get(&enclosure).ok_or(CmdError::NotFound(Noun::Object))?;
-    let names = crate::panel::checks::run_numbers(doc, enclosure);
-    let (face, lo, hi, what) = match detail {
-        DetailOf::Rails(rails) => {
-            let (face, lo, hi) = rails_band(doc, enc, enclosure, rails, code)?;
-            let what: Vec<String> = rails.iter().filter_map(|r| names.iter().find(|(x, _)| x == r).map(|(_, n)| n.clone())).collect();
-            (face, lo, hi, what.join(", "))
+    let (face, crop, what) = match detail {
+        DetailOf::Rails(rails) => rails_crop(doc, enclosure, rails, code)?,
+        DetailOf::Area { lo, hi } => {
+            let size = enc.face(Face::Plate).ok_or(CmdError::NotFound(Noun::Object))?;
+            if hi.x.0 > size.width.0 + 1e-6 || hi.y.0 > size.height.0 + 1e-6 {
+                let (w, h) =
+                    (ecad_model::geometry::units::number_text(size.width.0, ""), ecad_model::geometry::units::number_text(size.height.0, ""));
+                return Err(CmdError::refused(format!("That area runs off {code}'s mounting plate, {w} \u{d7} {h} mm. Give corners within it.")));
+            }
+            (Face::Plate, Crop::Rect { lo: *lo, hi: *hi }, "detail".to_string())
         }
-        DetailOf::Area { lo, hi } => (Face::Plate, *lo, *hi, "detail".to_string()),
         DetailOf::Rail(_) => return Err(CmdError::input("one rail is a rail's detail page")),
     };
-    let size = enc.face(face).ok_or(CmdError::NotFound(Noun::Object))?;
-    if hi.x.0 > size.width.0 + 1e-6 || hi.y.0 > size.height.0 + 1e-6 {
-        let (w, h) = (ecad_model::geometry::units::number_text(size.width.0, ""), ecad_model::geometry::units::number_text(size.height.0, ""));
-        return Err(CmdError::refused(format!("That area runs off {code}'s mounting plate, {w} \u{d7} {h} mm. Give corners within it.")));
-    }
     let faces = match face {
         Face::Plate => ViewFaces::Plate,
         Face::Door => ViewFaces::Door,
     };
-    let view = PanelView { faces, crop: Crop::Rect { lo, hi }, cable_entry: ecad_model::objects::panel::CableEntry::Hidden };
+    let view = PanelView { faces, crop, cable_entry: ecad_model::objects::panel::CableEntry::Hidden };
     if let Some(why) = view.problem() {
-        return Err(CmdError::refused(format!("That area is not one a page can show: {why}.")));
+        return Err(CmdError::refused(format!("That is not a view a page can show: {why}.")));
     }
     // The same view again: its page opens.
     if let Some(page) = crate::panel::pages_of(doc, enclosure)
@@ -167,37 +166,29 @@ fn plan_window_page(doc: &Document, loc: ecad_model::LocationId, location: &str,
     })
 }
 
-/// The band of a face that rails `rails` of enclosure `e` take ([`DetailOf::Rails`]): their face and the band's
-/// corners.
-fn rails_band(
-    doc: &Document, enc: &ecad_model::objects::panel::Enclosure, e: EnclosureId, rails: &[PanelItemId], code: &str,
-) -> Result<(Face, FacePt, FacePt), CmdError> {
+/// The band crop of rails `rails` of enclosure `e` ([`DetailOf::Rails`]): their face, the crop naming the top and
+/// bottom rail of them as they lie now (the band holds what is between), and their names for the page's title.
+fn rails_crop(doc: &Document, e: EnclosureId, rails: &[PanelItemId], code: &str) -> Result<(Face, Crop, String), CmdError> {
     let not_one = || CmdError::refused(format!("That is not a rail of {code}'s enclosure."));
     let mut face = None;
-    let (mut y0, mut y1) = (f64::INFINITY, f64::NEG_INFINITY);
+    let mut by_height: Vec<(f64, PanelItemId)> = Vec::new();
     for r in rails {
         let item = doc.panel_items().get(r).filter(|it| it.enclosure == e && it.is_rail()).ok_or_else(not_one)?;
         if face.is_some_and(|f| f != item.face) {
             return Err(CmdError::refused("Those rails are on different faces; a page shows rails of one face."));
         }
         face = Some(item.face);
-        let w = crate::panel::layout::rail_window(doc, enc, *r).ok_or_else(not_one)?;
-        (y0, y1) = (y0.min(w.lo.y.0), y1.max(w.hi.y.0));
+        let rect = crate::panel::geometry::item_rect(&item.kind).ok_or_else(not_one)?;
+        by_height.push((rect.y1, *r));
     }
     let face = face.ok_or_else(|| CmdError::input("`rails` names no rail"))?;
-    let size = enc.face(face).ok_or(CmdError::NotFound(Noun::Object))?;
-    // Halfway to the next rail of the face above and below, else the face's edge.
-    let (mut top, mut bottom) = (size.height.0, 0.0_f64);
-    let others = doc.panel_items().iter().filter(|(id, it)| it.enclosure == e && it.is_rail() && it.face == face && !rails.contains(id));
-    for (_, it) in others {
-        let Some(r) = crate::panel::geometry::item_rect(&it.kind) else { continue };
-        if r.y0 >= y1 {
-            top = top.min((y1 + r.y0) / 2.0);
-        } else if r.y1 <= y0 {
-            bottom = bottom.max((y0 + r.y1) / 2.0);
-        }
-    }
-    Ok((face, FacePt::new(0.0, bottom.max(0.0)), FacePt::new(size.width.0, top.min(size.height.0))))
+    // Top first, as the rails are numbered.
+    by_height.sort_by(|a, b| b.0.total_cmp(&a.0));
+    by_height.dedup_by_key(|x| x.1);
+    let (Some((_, first)), Some((_, last))) = (by_height.first(), by_height.last()) else { return Err(not_one()) };
+    let names = crate::panel::checks::run_numbers(doc, e);
+    let what: Vec<String> = by_height.iter().filter_map(|(_, r)| names.iter().find(|(x, _)| x == r).map(|(_, n)| n.clone())).collect();
+    Ok((face, Crop::Rails { first: *first, last: *last }, what.join(", ")))
 }
 
 /// `ops`' added page given the panel layout `kind` and `page_type`.

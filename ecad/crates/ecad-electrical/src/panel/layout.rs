@@ -98,6 +98,31 @@ pub fn rail_window(doc: &Document, enc: &Enclosure, rail: ecad_model::PanelItemI
     (hi.x.0 > lo.x.0 && hi.y.0 > lo.y.0).then_some(Window { face: it.face, lo, hi })
 }
 
+/// The window a view of a band of rails shows ([`Crop::Rails`]): the face's whole width, from halfway to the next rail
+/// above the two rails' windows (or the face's top) to halfway to the next rail below (or its bottom), so bands of
+/// neighbouring rails tile the face. `None` when either rail is gone or they are on different faces.
+pub fn rails_window(doc: &Document, enc: &Enclosure, first: ecad_model::PanelItemId, last: ecad_model::PanelItemId) -> Option<Window> {
+    let (a, b) = (rail_window(doc, enc, first)?, rail_window(doc, enc, last)?);
+    if a.face != b.face {
+        return None;
+    }
+    let (y0, y1) = (a.lo.y.0.min(b.lo.y.0), a.hi.y.0.max(b.hi.y.0));
+    let size = enc.face(a.face)?;
+    let e = doc.panel_items().get(&first)?.enclosure;
+    let (mut top, mut bottom) = (size.height.0, 0.0_f64);
+    let others = doc.panel_items().iter().filter(|(id, it)| it.enclosure == e && it.is_rail() && it.face == a.face && **id != first && **id != last);
+    for (_, it) in others {
+        let Some(r) = crate::panel::geometry::item_rect(&it.kind) else { continue };
+        if r.y0 >= y1 {
+            top = top.min((y1 + r.y0) / 2.0);
+        } else if r.y1 <= y0 {
+            bottom = bottom.max((y0 + r.y1) / 2.0);
+        }
+    }
+    let (lo, hi) = (FacePt::new(0.0, bottom.max(0.0)), FacePt::new(size.width.0, top.min(size.height.0)));
+    (hi.y.0 > lo.y.0).then_some(Window { face: a.face, lo, hi })
+}
+
 /// Whether a view of enclosure `enc` shows a note: any of its items has one.
 fn has_notes(doc: &Document, enc: &Enclosure) -> bool {
     let id = crate::panel::enclosures(doc).find(|(_, x)| x.location == enc.location).map(|(id, _)| id);
@@ -124,6 +149,7 @@ pub fn layout(doc: &Document, page: PageId, enc: &Enclosure) -> Option<FaceLayou
         let window = match view.crop {
             Crop::Whole => None,
             Crop::Rail(r) => rail_window(doc, enc, r),
+            Crop::Rails { first, last } => rails_window(doc, enc, first, last),
             Crop::Rect { lo, hi } => Some(Window { face, lo, hi }),
         };
         let w = window.unwrap_or(whole);

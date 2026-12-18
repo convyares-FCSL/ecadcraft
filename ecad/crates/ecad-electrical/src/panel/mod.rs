@@ -145,8 +145,8 @@ pub fn pages_of(doc: &Document, e: EnclosureId) -> impl Iterator<Item = PageId> 
     doc.page_order().iter().copied().filter(move |p| doc.pages().get(p).is_some_and(|x| x.kind.enclosure() == Some(e)))
 }
 
-/// The detail page of rail `rail`, if it has one: a view cropped round it, else the first view cropped to a rectangle
-/// of its face that holds the whole rail.
+/// The detail page of rail `rail`, if it has one: a view cropped round it, else the first view of a band of rails that
+/// names it or holds it, or of a rectangle of its face that holds the whole rail.
 pub fn detail_page_of(doc: &Document, rail: PanelItemId) -> Option<PageId> {
     use ecad_model::objects::panel::Crop;
     let it = doc.panel_items().get(&rail)?;
@@ -159,6 +159,12 @@ pub fn detail_page_of(doc: &Document, rail: PanelItemId) -> Option<PageId> {
         let r = geometry::item_rect(&it.kind)?;
         pages_of(doc, it.enclosure).find(|p| {
             view_of(p).is_some_and(|v| match v.crop {
+                Crop::Rails { first, last } if first == rail || last == rail => true,
+                Crop::Rails { first, last } => doc
+                    .enclosures()
+                    .get(&it.enclosure)
+                    .and_then(|enc| layout::rails_window(doc, enc, first, last))
+                    .is_some_and(|w| w.face == it.face && w.lo.y.0 <= r.y0 && r.y1 <= w.hi.y.0),
                 Crop::Rect { lo, hi } => v.faces.shows(it.face) && lo.x.0 <= r.x0 && r.x1 <= hi.x.0 && lo.y.0 <= r.y0 && r.y1 <= hi.y.0,
                 _ => false,
             })

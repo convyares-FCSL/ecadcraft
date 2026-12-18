@@ -75,7 +75,8 @@ fn three_rails(h: &mut H) -> (PageId, [PanelItemId; 3], PanelItemId) {
     (overview, [first, second, third], trunking)
 }
 
-/// One page of two rails shows both, with the trunking between them, and not the rail below; the overview names that
+/// One page of two rails shows both, with the trunking between them, and not the rail below, and follows a rail that
+/// moves; the overview names that
 /// page for each of the two; asking again opens it.
 #[test]
 fn a_page_of_two_rails_shows_their_band_of_the_plate() {
@@ -92,6 +93,18 @@ fn a_page_of_two_rails_shows_their_band_of_the_plate() {
     assert_eq!(texts(&parts(&mut h, overview)).iter().filter(|t| t.contains(&words)).count(), 2, "the overview names it for both rails");
     let again = run(&mut h, "newpage", json!({"location": "+CP1", "rails": [first.hex(), second.hex()]}));
     assert_eq!(page_of(&again), page, "the same rails open the same page");
+    // The page follows its rails: moving the lower one down past where the band ended keeps it on the page, and the
+    // band grows down with it.
+    let bottom = |h: &mut H| {
+        let d = doc(h);
+        let enc = d.enclosures().values().next().unwrap().clone();
+        ecad_electrical::panel::layout::layout(&d, page, &enc).and_then(|l| l.window).map(|w| w.lo.y.0).unwrap()
+    };
+    let before = bottom(&mut h);
+    run(&mut h, "rail", json!({"item": second.hex(), "from": [50, 250]}));
+    assert!(bottom(&mut h) < before, "the band reaches down to the moved rail");
+    assert!(drawn(&parts(&mut h, page), PanelObject::Item(second)), "the moved rail is still on its page");
+    assert!(!drawn(&parts(&mut h, page), PanelObject::Item(third)), "the rail below is still another page's");
     // A rectangle of the plate: the lowest rail alone, by its area.
     let low = page_of(&run(&mut h, "newpage", json!({"location": "+CP1", "area": {"lo": {"x": 0, "y": 100}, "hi": {"x": 500, "y": 200}}})));
     let cut = parts(&mut h, low);

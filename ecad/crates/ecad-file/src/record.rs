@@ -88,6 +88,8 @@ use crate::records;
 ///   A `panel_layout` page's `view` may hold `cable_entry` (`hidden`; left out when shown). A panel item may be a
 ///   `busbar` (`{"rail", "from", "to", "part"}`): a bar across the devices on one rail between its two end devices,
 ///   its length read from their footprints.
+///   A `panel_layout` page's `view` `crop` may be `{"rails": {"first", "last"}}`: the band of the face holding two
+///   rails (and what lies between), worked out from where they are; one rail named twice is a read error.
 pub const SCHEMA_VERSION: u64 = 12;
 
 /// Longest string in a record (1 MiB).
