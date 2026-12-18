@@ -124,7 +124,7 @@ fn closed_word_sets_are_listed() {
         ("connector", r#"layout?: "row"|"pins""#),
         ("agentaccess", r#"mode?: "off"|"read"|"write""#),
         ("symboledit", r#"update?: "all"|"selected"|"none"|"new""#),
-        ("terminalblocks", r#"type?: "Feedthrough"|"PE"|"x2"|"x2B"|"x3"|"LNPE"|"SEN"|"SEN2"|"DIS"|"FUSE""#),
+        ("terminalblocks", r#"type?: "Feedthrough"|"PE"|"x2"|"x2B"|"x3"|"x3B"|"LNPE"|"SEN"|"SEN2"|"DIS"|"FUSE""#),
     ];
     for (id, words) in rows {
         let help = ecad_engine::commands::help_of(id);
@@ -137,7 +137,7 @@ fn closed_word_sets_are_listed() {
 fn every_terminal_block_type_has_its_listed_word() {
     use ecad_electrical::terminal_strips::terminal_blocks::{TYPE_WORDS, TYPES, by_word};
     assert_eq!(TYPE_WORDS.len(), TYPES.len());
-    for (w, t) in TYPE_WORDS.iter().zip(TYPES) {
+    for (w, t) in TYPE_WORDS.iter().zip(&TYPES) {
         assert!(by_word(w).is_some_and(|x| std::ptr::eq(x, t)), "{w} names {}", t.name);
     }
 }
@@ -800,7 +800,7 @@ fn the_terminal_block_commands_refuse_input_uniformly() {
         (
             "terminalblocks",
             json!({"from": [0, 0], "to": [9, 9], "type": 2}),
-            r#"`type` must be one of "Feedthrough", "PE", "x2", "x2B", "x3", "LNPE", "SEN", "SEN2", "DIS", "FUSE", or null"#,
+            r#"`type` must be one of "Feedthrough", "PE", "x2", "x2B", "x3", "x3B", "LNPE", "SEN", "SEN2", "DIS", "FUSE", or null"#,
         ),
         ("terminalblocks", json!({"from": [0, 0], "to": [9, 9], "strip": "zz"}), "`strip` must be a hex id, or null"),
         ("bridge", json!({"from": "00000000000000000000000000000001"}), "`to` (hex id) is required"),
@@ -822,7 +822,7 @@ fn the_terminal_block_commands_keep_their_rule_words() {
         (
             "terminalblocks",
             json!({"from": [0, 0], "to": [9, 9], "type": "nope"}),
-            r#"`type` must be one of "Feedthrough", "PE", "x2", "x2B", "x3", "LNPE", "SEN", "SEN2", "DIS", "FUSE", or null"#,
+            r#"`type` must be one of "Feedthrough", "PE", "x2", "x2B", "x3", "x3B", "LNPE", "SEN", "SEN2", "DIS", "FUSE", or null"#,
         ),
         ("terminalblocks", json!({"from": [0, 0], "to": [0, 0]}), "`from` and `to` must differ"),
         ("terminalblocks", json!({"from": [0, 0], "to": [9, 9]}), "The line crosses no wire. Draw it across the wires to land."),

@@ -857,6 +857,8 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
                 r.shown = over.unwrap_or(derived);
                 r.free = true;
                 r.rating = rating.clone();
+                // A level the block joins inside is joined whether or not it is drawn.
+                r.internal_bridge = ty.bridges.iter().position(|g| g.iter().any(|m| u32::from(*m) == n)).map(|i| i + 1);
                 rows.push(r);
                 continue;
             }

@@ -183,6 +183,10 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         | K::TerminalBlock2BridgedL1
         | K::TerminalBlock2BridgedL2
         | K::TerminalBlock2Bridged
+        | K::TerminalBlock3BridgedL1
+        | K::TerminalBlock3BridgedL2
+        | K::TerminalBlock3BridgedL3
+        | K::TerminalBlock3Bridged
         | K::TerminalBlock3L1
         | K::TerminalBlock3L2
         | K::TerminalBlock3L3

@@ -145,8 +145,9 @@ impl BlockType {
 
 const NONE: &[&[u8]] = &[];
 
-/// The catalogue, in offer order. Adding a type is a row here and its starters.
-pub static TYPES: &[BlockType] = &[
+/// The catalogue, in offer order. Adding a type is a row here, its starters and one more in [`TYPE_COUNT`]
+/// (the array length makes a missed count a build error).
+pub static TYPES: [BlockType; TYPE_COUNT] = [
     BlockType {
         key: StarterKey::TerminalBlock,
         level_starters: &[],
@@ -204,6 +205,19 @@ pub static TYPES: &[BlockType] = &[
         levels: &["1", "2", "3"],
         decks: 1,
         bridges: NONE,
+        breaks: false,
+        pe_level: None,
+    },
+    // All three levels joined inside the block (a distribution terminal): one net, no jumper bar pieces.
+    BlockType {
+        key: StarterKey::TerminalBlock3Bridged,
+        level_starters: &[StarterKey::TerminalBlock3BridgedL1, StarterKey::TerminalBlock3BridgedL2, StarterKey::TerminalBlock3BridgedL3],
+        offer: "x3B",
+        name: "Three-level terminal, bridged",
+        word: "three-level bridged",
+        levels: &["1", "2", "3"],
+        decks: 1,
+        bridges: &[&[1, 2, 3]],
         breaks: false,
         pe_level: None,
     },
@@ -277,7 +291,7 @@ pub static TYPES: &[BlockType] = &[
 ];
 
 /// How many types.
-pub(crate) const TYPE_COUNT: usize = 10;
+pub(crate) const TYPE_COUNT: usize = 11;
 
 /// The feed-through type.
 pub fn feedthrough() -> &'static BlockType {
@@ -310,7 +324,7 @@ pub(crate) fn by_offer(code: &str) -> Option<&'static BlockType> {
 }
 
 /// The words a prompt and the help list for the types, one per entry of [`TYPES`], in its order.
-pub const TYPE_WORDS: &[&str] = &["Feedthrough", "PE", "x2", "x2B", "x3", "LNPE", "SEN", "SEN2", "DIS", "FUSE"];
+pub const TYPE_WORDS: &[&str] = &["Feedthrough", "PE", "x2", "x2B", "x3", "x3B", "LNPE", "SEN", "SEN2", "DIS", "FUSE"];
 
 /// A type as a call names it ([`by_word`]).
 impl crate::commands::input::Words for &'static BlockType {
@@ -701,7 +715,7 @@ fn offer_refusal(text: &str) -> CmdError {
     let shown: String = text.chars().take(24).collect();
     let more = if text.chars().count() > 24 { "\u{2026}" } else { "" };
     CmdError::refused(format!(
-        "\"{shown}{more}\" is not a terminal count. Write 12, 12+2PE or 12+4x3 (types: PE, x2, x2B, x3, LNPE, SEN, DIS, FUSE)."
+        "\"{shown}{more}\" is not a terminal count. Write 12, 12+2PE or 12+4x3 (types: PE, x2, x2B, x3, x3B, LNPE, SEN, DIS, FUSE)."
     ))
 }
 

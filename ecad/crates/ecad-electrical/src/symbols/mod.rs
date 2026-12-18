@@ -258,6 +258,14 @@ ecad_model::word_enum! {
         TerminalBlock3L3,
         #[strum(serialize = "terminal_block3")]
         TerminalBlock3,
+        #[strum(serialize = "terminal_block3_bridged.1")]
+        TerminalBlock3BridgedL1,
+        #[strum(serialize = "terminal_block3_bridged.2")]
+        TerminalBlock3BridgedL2,
+        #[strum(serialize = "terminal_block3_bridged.3")]
+        TerminalBlock3BridgedL3,
+        #[strum(serialize = "terminal_block3_bridged")]
+        TerminalBlock3Bridged,
         #[strum(serialize = "terminal_block_lnpe.1")]
         TerminalBlockLnpeL1,
         #[strum(serialize = "terminal_block_lnpe.2")]
@@ -344,6 +352,10 @@ impl StarterKey {
             | K::TerminalBlock2BridgedL1
             | K::TerminalBlock2BridgedL2
             | K::TerminalBlock2Bridged
+            | K::TerminalBlock3BridgedL1
+            | K::TerminalBlock3BridgedL2
+            | K::TerminalBlock3BridgedL3
+            | K::TerminalBlock3Bridged
             | K::TerminalBlock3L1
             | K::TerminalBlock3L2
             | K::TerminalBlock3L3
@@ -519,6 +531,10 @@ impl StarterKey {
             | K::TerminalBlock2BridgedL1
             | K::TerminalBlock2BridgedL2
             | K::TerminalBlock2Bridged
+            | K::TerminalBlock3BridgedL1
+            | K::TerminalBlock3BridgedL2
+            | K::TerminalBlock3BridgedL3
+            | K::TerminalBlock3Bridged
             | K::TerminalBlock3L1
             | K::TerminalBlock3L2
             | K::TerminalBlock3L3

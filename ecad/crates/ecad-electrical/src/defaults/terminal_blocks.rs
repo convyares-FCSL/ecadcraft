@@ -117,6 +117,10 @@ prefixes! {
     TERMINAL_BLOCK2_BRIDGED_1 = TerminalBlock2BridgedL1 "terminal_block2_bridged.1", "Two-level terminal, bridged, level 1";
     TERMINAL_BLOCK2_BRIDGED_2 = TerminalBlock2BridgedL2 "terminal_block2_bridged.2", "Two-level terminal, bridged, level 2";
     TERMINAL_BLOCK2_BRIDGED = TerminalBlock2Bridged "terminal_block2_bridged", "Two-level terminal, bridged";
+    TERMINAL_BLOCK3_BRIDGED_1 = TerminalBlock3BridgedL1 "terminal_block3_bridged.1", "Three-level terminal, bridged, level 1";
+    TERMINAL_BLOCK3_BRIDGED_2 = TerminalBlock3BridgedL2 "terminal_block3_bridged.2", "Three-level terminal, bridged, level 2";
+    TERMINAL_BLOCK3_BRIDGED_3 = TerminalBlock3BridgedL3 "terminal_block3_bridged.3", "Three-level terminal, bridged, level 3";
+    TERMINAL_BLOCK3_BRIDGED = TerminalBlock3Bridged "terminal_block3_bridged", "Three-level terminal, bridged";
     TERMINAL_BLOCK3_1 = TerminalBlock3L1 "terminal_block3.1", "Three-level terminal, level 1";
     TERMINAL_BLOCK3_2 = TerminalBlock3L2 "terminal_block3.2", "Three-level terminal, level 2";
     TERMINAL_BLOCK3_3 = TerminalBlock3L3 "terminal_block3.3", "Three-level terminal, level 3";
@@ -169,6 +173,7 @@ levels! {
     LEVELS_TERMINAL_BLOCK2 = "terminal_block2", names2_ok, "Level names: two-level terminal";
     LEVELS_TERMINAL_BLOCK2_BRIDGED = "terminal_block2_bridged", names2_ok, "Level names: two-level terminal, bridged";
     LEVELS_TERMINAL_BLOCK3 = "terminal_block3", names3_ok, "Level names: three-level terminal";
+    LEVELS_TERMINAL_BLOCK3_BRIDGED = "terminal_block3_bridged", names3_ok, "Level names: three-level terminal, bridged";
     LEVELS_TERMINAL_BLOCK_LNPE = "terminal_block_lnpe", names3_ok, "Level names: L/N/PE terminal";
     LEVELS_TERMINAL_BLOCK_SENSOR = "terminal_block_sensor", names3_ok, "Level names: sensor terminal";
     LEVELS_TERMINAL_BLOCK_SENSOR2 = "terminal_block_sensor2", names3_ok, "Level names: sensor terminal, two decks (each deck)";
@@ -199,10 +204,11 @@ macro_rules! descriptions {
 
         /// Every entry of this file, in the order `defaults` lists them.
         pub(crate) static ENTRIES: &[&Entry] = &[
-            &SEPARATOR, &LEVELS_TERMINAL_BLOCK2, &LEVELS_TERMINAL_BLOCK2_BRIDGED, &LEVELS_TERMINAL_BLOCK3, &LEVELS_TERMINAL_BLOCK_LNPE, &LEVELS_TERMINAL_BLOCK_SENSOR, &LEVELS_TERMINAL_BLOCK_SENSOR2, $(&$name,)*
+            &SEPARATOR, &LEVELS_TERMINAL_BLOCK2, &LEVELS_TERMINAL_BLOCK2_BRIDGED, &LEVELS_TERMINAL_BLOCK3, &LEVELS_TERMINAL_BLOCK3_BRIDGED, &LEVELS_TERMINAL_BLOCK_LNPE, &LEVELS_TERMINAL_BLOCK_SENSOR, &LEVELS_TERMINAL_BLOCK_SENSOR2, $(&$name,)*
             &TERMINAL_BLOCK2_1, &TERMINAL_BLOCK2_2, &TERMINAL_BLOCK2,
             &TERMINAL_BLOCK2_BRIDGED_1, &TERMINAL_BLOCK2_BRIDGED_2, &TERMINAL_BLOCK2_BRIDGED,
             &TERMINAL_BLOCK3_1, &TERMINAL_BLOCK3_2, &TERMINAL_BLOCK3_3, &TERMINAL_BLOCK3,
+            &TERMINAL_BLOCK3_BRIDGED_1, &TERMINAL_BLOCK3_BRIDGED_2, &TERMINAL_BLOCK3_BRIDGED_3, &TERMINAL_BLOCK3_BRIDGED,
             &TERMINAL_BLOCK_LNPE_1, &TERMINAL_BLOCK_LNPE_2, &TERMINAL_BLOCK_LNPE_3, &TERMINAL_BLOCK_LNPE,
             &TERMINAL_BLOCK_SENSOR_1, &TERMINAL_BLOCK_SENSOR_2, &TERMINAL_BLOCK_SENSOR_3, &TERMINAL_BLOCK_SENSOR,
             &TERMINAL_BLOCK_SENSOR2_1, &TERMINAL_BLOCK_SENSOR2_2, &TERMINAL_BLOCK_SENSOR2_3,
@@ -218,6 +224,7 @@ descriptions! {
     DESC_TERMINAL_BLOCK2 = "terminal_block2", "Two-level terminal";
     DESC_TERMINAL_BLOCK2_BRIDGED = "terminal_block2_bridged", "Two-level terminal, bridged";
     DESC_TERMINAL_BLOCK3 = "terminal_block3", "Three-level terminal";
+    DESC_TERMINAL_BLOCK3_BRIDGED = "terminal_block3_bridged", "Three-level terminal, bridged";
     DESC_TERMINAL_BLOCK_LNPE = "terminal_block_lnpe", "L/N/PE terminal";
     DESC_TERMINAL_BLOCK_SENSOR = "terminal_block_sensor", "Sensor terminal";
     DESC_TERMINAL_BLOCK_SENSOR2 = "terminal_block_sensor2", "Sensor terminal, two decks";
@@ -263,7 +270,7 @@ mod tests {
 
     #[test]
     fn every_type_has_its_entries() {
-        for t in TYPES {
+        for t in &TYPES {
             assert!(description_entry(t.key_word()).is_some(), "{}", t.key_word());
             assert_eq!(levels_entry(t.key_word()).is_some(), t.multi(), "{}", t.key_word());
             if let Some(e) = levels_entry(t.key_word()) {

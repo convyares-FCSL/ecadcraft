@@ -773,7 +773,7 @@ fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
     assert_eq!(ids.len(), STARTERS.len(), "definition IDs unique");
     let keys: BTreeSet<&str> = STARTERS.iter().map(|s| s.key.word()).collect();
     assert_eq!(keys.len(), STARTERS.len(), "keys unique");
-    // The 27 multi-level terminal block starters are checked with the terminal strips.
+    // The 31 multi-level terminal block starters are checked with the terminal strips.
     let extra: Vec<&str> = STARTERS
         .iter()
         .map(|s| s.key)
@@ -788,7 +788,7 @@ fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
         .map(|k| k.word())
         .collect();
     assert!(extra.is_empty(), "starter keys in no family or listed group: {extra:?}");
-    assert_eq!(STARTERS.len(), 21 + cat.len() + 27 + 3 + 2 + STARTERS.iter().filter(|s| PLC_CARD_STARTERS.contains(&s.key.word())).count());
+    assert_eq!(STARTERS.len(), 21 + cat.len() + 31 + 3 + 2 + STARTERS.iter().filter(|s| PLC_CARD_STARTERS.contains(&s.key.word())).count());
 }
 
 /// Find Symbol finds by family word, prefix and alias.

@@ -39,10 +39,14 @@ number pass through as before, and the terminal plan shows the block as one row.
 click or line is one step of undo. A strip with no function or location takes the ones where it is placed (the page's, or a location box's
 there), as a placed device does; a value it already has is kept.
 
-Types: feed-through, PE, two-level, two-level bridged, three-level, L/N/PE, sensor, two-deck sensor, disconnect, fuse.
+Types: feed-through, PE, two-level, two-level bridged, three-level, three-level bridged, L/N/PE, sensor, two-deck
+sensor, disconnect, fuse. A bridged type (`x2B`, `x3B`) joins its levels inside the block: they are one net, need no
+jumper bar, and the plan marks them joined.
 For a multi-level type, place each level with its own line: for example `LNPE` with level `L` across the
 L wires, then `N`, then `PE`. One strip results, with labels `1.L`, `1.N`, `1.PE` and so on. The
-separator between position and level is a project default (`terminal_block.level.separator`, `.`).
+separator between position and level is a project default (`terminal_block.level.separator`, `.`). The levels of
+one position may be drawn on different pages, each where its wires are (`2.1` on one page, `2.3` on another): give
+the same `position` and each its `level`. They are one terminal in the plan and on the BOM.
 A level's label names its level, so a level is drawn as its circle alone. Where a level's labels are hidden, short
 ticks above its circle show the level instead (one for level 1, two for level 2, …).
 A **two-deck sensor** terminal (`SEN2`, a double-deck 3-wire sensor terminal) has six levels: each deck's S, +

@@ -143,6 +143,10 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("terminal_block_sensor2.5", 0x0000_ecad_0018_5ea1_0000_0000_0001_0519),
     ("terminal_block_sensor2.6", 0x0000_ecad_0018_5ea1_0000_0000_0001_051a),
     ("terminal_block_sensor2", 0x0000_ecad_0018_5ea1_0000_0000_0001_051b),
+    ("terminal_block3_bridged.1", 0x0000_ecad_0018_5ea1_0000_0000_0001_051c),
+    ("terminal_block3_bridged.2", 0x0000_ecad_0018_5ea1_0000_0000_0001_051d),
+    ("terminal_block3_bridged.3", 0x0000_ecad_0018_5ea1_0000_0000_0001_051e),
+    ("terminal_block3_bridged", 0x0000_ecad_0018_5ea1_0000_0000_0001_051f),
     ("plcim", 0x0000_ecad_0018_5ea1_0000_0000_0001_0409),
     ("plcpm", 0x0000_ecad_0018_5ea1_0000_0000_0001_040a),
     ("plccm", 0x0000_ecad_0018_5ea1_0000_0000_0001_040b),
@@ -200,9 +204,9 @@ fn every_starter_is_valid_and_on_the_grid() {
         assert_eq!(ecad_file::definition_hash(&bare).unwrap(), o.content_hash);
     }
     // The 21 basic symbols (with the two continuations and the PE terminal block), the families'
-    // 18 + 11 + 27 + 8, the multi-level terminal blocks (27), connector pins (3), cable marks (2),
+    // 18 + 11 + 27 + 8, the multi-level terminal blocks (31), connector pins (3), cable marks (2),
     // PLC modules (3) and channel cells (7).
-    assert_eq!(STARTERS.len(), 21 + 18 + 11 + 27 + 8 + 27 + 3 + 2 + 3 + 7);
+    assert_eq!(STARTERS.len(), 21 + 18 + 11 + 27 + 8 + 31 + 3 + 2 + 3 + 7);
     // A family's definition IDs sit in its block.
     for s in STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic) {
         let n = s.id.0 - DEF_BASE;

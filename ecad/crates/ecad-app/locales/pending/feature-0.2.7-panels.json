@@ -98,7 +98,11 @@
     "settings.strip_defaults.not_set": "Not set",
     "shell.symbol_library.name": "Symbol library",
     "shell.symbol_library.no_symbol_matches": "No symbol matches",
-    "shell.symbol_library.family_count": "{family}, {n} symbols"
+    "shell.symbol_library.family_count": "{family}, {n} symbols",
+    "symbols.name.terminal_block3_bridged": "Three-level terminal, bridged",
+    "symbols.name.terminal_block3_bridged_1": "Three-level terminal, bridged, level 1",
+    "symbols.name.terminal_block3_bridged_2": "Three-level terminal, bridged, level 2",
+    "symbols.name.terminal_block3_bridged_3": "Three-level terminal, bridged, level 3"
   },
   "fr": {
     "shell.workspace.release": "Diffusion",
@@ -195,7 +199,11 @@
     "settings.strip_defaults.not_set": "Non défini",
     "shell.symbol_library.name": "Bibliothèque de symboles",
     "shell.symbol_library.no_symbol_matches": "Aucun symbole ne correspond",
-    "shell.symbol_library.family_count": "{family}, {n} symboles"
+    "shell.symbol_library.family_count": "{family}, {n} symboles",
+    "symbols.name.terminal_block3_bridged": "Borne à trois étages, pontée",
+    "symbols.name.terminal_block3_bridged_1": "Borne à trois étages, pontée, étage 1",
+    "symbols.name.terminal_block3_bridged_2": "Borne à trois étages, pontée, étage 2",
+    "symbols.name.terminal_block3_bridged_3": "Borne à trois étages, pontée, étage 3"
   },
   "de": {
     "shell.workspace.release": "Freigabe",
@@ -292,6 +300,10 @@
     "settings.strip_defaults.not_set": "Nicht gesetzt",
     "shell.symbol_library.name": "Symbolbibliothek",
     "shell.symbol_library.no_symbol_matches": "Kein Symbol passt",
-    "shell.symbol_library.family_count": "{family}, {n} Symbole"
+    "shell.symbol_library.family_count": "{family}, {n} Symbole",
+    "symbols.name.terminal_block3_bridged": "Dreistockklemme, gebrückt",
+    "symbols.name.terminal_block3_bridged_1": "Dreistockklemme, gebrückt, Etage 1",
+    "symbols.name.terminal_block3_bridged_2": "Dreistockklemme, gebrückt, Etage 2",
+    "symbols.name.terminal_block3_bridged_3": "Dreistockklemme, gebrückt, Etage 3"
   }
 }

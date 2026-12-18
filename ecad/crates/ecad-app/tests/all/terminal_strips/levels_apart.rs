@@ -1,14 +1,18 @@
 //! One terminal drawn in two places, as a printed pack draws a three-level terminal: on the demo, level 1 of position
 //! 2 is placed on one page and level 3 of the same position on another. They are one position labelled `2.1` and
-//! `2.3`, the plan lists its three levels (level 2 undrawn), and the BOM counts the terminal once.
+//! `2.3`, the plan lists its three levels (level 2 undrawn), and the BOM counts the terminal once. A bridged
+//! three-level terminal (`x3B`) joins its levels inside the block: one net across them, and no jumper bar pieces.
 
 use crate::canvas::mouse::{doc, harness_with, ok};
 use crate::checks::ui::demo_file;
 use ecad_electrical::terminal_strips::terminal_blocks::positions;
+use ecad_model::DeviceId;
 use serde_json::json;
 
-#[test]
-fn a_terminals_levels_drawn_on_two_pages_are_one_position() {
+type H = egui_kittest::Harness<'static, ecad_app::shell::app::App>;
+
+/// The demo with a terminal of type `ty` at position 2: level 1 on a new page, level 3 on another; the labels placed.
+fn levels_apart(ty: &str) -> (tempfile::TempDir, H, DeviceId, Vec<String>) {
     let tmp = tempfile::Builder::new().prefix("ecad-levels-apart-").tempdir().unwrap();
     let path = demo_file(tmp.path());
     let mut h = harness_with(None);
@@ -24,17 +28,40 @@ fn a_terminals_levels_drawn_on_two_pages_are_one_position() {
         h.state_mut().show_page(page).unwrap();
         h.run_steps(2);
         ok(&mut h, r#"wire {"points":[[100,100],[100,300]]}"#);
-        let mut p = json!({"type": "x3", "level": level, "position": "2", "from": [90, 200], "to": [110, 200]});
+        let mut p = json!({"type": ty, "level": level, "position": "2", "from": [90, 200], "to": [110, 200]});
         if let Some(s) = &strip {
             p["strip"] = s.clone();
         }
-        let r = h.state_mut().cad.run("terminalblocks", p).unwrap_or_else(|e| panic!("level {level} on {title}: {e}"));
+        let r = h.state_mut().cad.run("terminalblocks", p).unwrap_or_else(|e| panic!("{ty} level {level} on {title}: {e}"));
         labels.push(r["connection_points"][0]["label"].as_str().unwrap_or_default().to_string());
         strip.get_or_insert(r["strip"].clone());
         h.run_steps(2);
     }
+    let s: DeviceId = serde_json::from_value(strip.unwrap()).unwrap();
+    (tmp, h, s, labels)
+}
+
+/// The strip's kept model.
+fn strip_data(h: &mut H, s: DeviceId) -> ecad_electrical::terminal_strips::strip_model::StripData {
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    p.configure(&mut t.cad.session, |p| p.reports().strips.get(s).cloned()).unwrap().expect("the strip")
+}
+
+/// Whether the drawn points of level 1 and level 3 of position 2 are one net.
+fn levels_joined(h: &mut H, s: DeviceId) -> bool {
+    let d = doc(h);
+    let ps = positions(&d, s);
+    let at = |n: u32| ps[0].levels.get(&n).and_then(|v| v.first()).copied().unwrap();
+    let c = d.connectivity();
+    let (a, b) = (c.net_of_connection_point(at(1)), c.net_of_connection_point(at(3)));
+    a.is_some() && a == b
+}
+
+#[test]
+fn a_terminals_levels_drawn_on_two_pages_are_one_position() {
+    let (_tmp, mut h, s, labels) = levels_apart("x3");
     assert_eq!(labels, ["2.1", "2.3"], "each drawing is labelled with its position and level");
-    let s: ecad_model::DeviceId = serde_json::from_value(strip.unwrap()).unwrap();
     let d = doc(&mut h);
     let ps = positions(&d, s);
     assert_eq!(ps.len(), 1, "one position");
@@ -43,10 +70,21 @@ fn a_terminals_levels_drawn_on_two_pages_are_one_position() {
     let rows: Vec<String> = plan["strips"][0]["rows"].as_array().unwrap().iter().filter_map(|r| r["label"].as_str().map(String::from)).collect();
     assert_eq!(rows, ["2.1", "2.2", "2.3"], "the plan lists every level of the position");
     // The BOM: one three-level terminal.
-    let t = h.state_mut();
-    let p = t.project().unwrap().clone();
-    let qty: Vec<usize> = p
-        .configure(&mut t.cad.session, |p| p.reports().strips.get(s).map(|x| x.types.iter().map(|t| t.qty()).collect()).unwrap_or_default())
-        .unwrap();
+    let qty: Vec<usize> = strip_data(&mut h, s).types.iter().map(|t| t.qty()).collect();
     assert_eq!(qty, [1], "one terminal of one type");
+    assert!(!levels_joined(&mut h, s), "a plain three-level terminal keeps its levels apart");
+}
+
+#[test]
+fn a_bridged_three_level_terminal_is_one_net_with_no_jumper_pieces() {
+    let (_tmp, mut h, s, labels) = levels_apart("x3B");
+    assert_eq!(labels, ["2.1", "2.3"]);
+    assert!(levels_joined(&mut h, s), "the levels are joined inside the block, on two pages");
+    let data = strip_data(&mut h, s);
+    assert_eq!(data.acc.bar_count, 0, "no jumper bar pieces");
+    assert!(data.acc.bom.iter().all(|a| a.accessory != "jumper"), "no jumper bar on the BOM");
+    // The plan marks every level of the position as bridged inside, the drawn ones and the one not drawn.
+    let bridged: Vec<(String, Option<usize>)> = data.rows.iter().map(|r| (r.shown.clone(), r.internal_bridge)).collect();
+    assert_eq!(bridged.len(), 3, "{bridged:?}");
+    assert!(bridged.iter().all(|(_, b)| *b == Some(1)), "{bridged:?}");
 }
