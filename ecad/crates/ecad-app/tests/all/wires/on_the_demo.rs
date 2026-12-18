@@ -995,3 +995,29 @@ fn an_arrows_tip_is_where_its_symbols_second_pin_is() {
     assert!(l < s - 1.0 || l > s + 1.0, "the longer symbol's tip is further from its tail: {s} vs {l}");
     assert!(((s - 100.0).abs() - (l - 100.0).abs()).abs() > 2.0, "{s} {l}");
 }
+
+/// Two arrows one stem apart stand tip to tail (the first one's tip is the second one's tail). A line to the second
+/// arrow's tail lands on that arrow's tail every time, never on the first arrow's tip, whatever order the document's
+/// ids happen to have.
+#[test]
+fn a_line_to_an_arrow_standing_tip_to_tail_with_another_always_lands_on_its_own_tail() {
+    let (_tmp, mut h, _) = demo("arrows-in-a-row");
+    let run = |h: &mut H, id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p);
+    for round in 0..60 {
+        run(&mut h, "newpage", json!({"title": format!("Arrows {round}")})).unwrap();
+        let page = *doc(&mut h).page_order().last().unwrap();
+        h.state_mut().show_page(page).unwrap();
+        h.run_steps(1);
+        let first = run(&mut h, "place", json!({"symbol": "continuation", "at": [120, 230], "name": "A"})).unwrap();
+        let second = run(&mut h, "place", json!({"symbol": "continuation", "at": [120, 225], "name": "B"})).unwrap();
+        run(&mut h, "wire", json!({"points": [[95, 230], [120, 230]]})).unwrap();
+        let wire = run(&mut h, "wire", json!({"points": [[95, 225], [120, 225]]})).unwrap_or_else(|e| panic!("round {round}: {e}"));
+        let landed = wire["attached"].as_array().unwrap().iter().find(|a| a["end"] == "B").map(|a| a["connection_point"].clone());
+        assert_eq!(
+            landed,
+            Some(second["connection_point"].clone()),
+            "round {round}: the line lands on the second arrow's tail, not on {:?}",
+            first["connection_point"]
+        );
+    }
+}

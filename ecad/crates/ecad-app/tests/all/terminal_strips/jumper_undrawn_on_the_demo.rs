@@ -160,3 +160,19 @@ fn a_jumper_bar_between_decks_joins_only_the_levels_it_names() {
     }
     one_line_through(&mut h, &plus);
 }
+
+/// A level named `-` is typed like any other: `2.1-` is the `-` level of deck 1 and `2.1-, 2.2-` joins that level of
+/// both decks, though `-` is also the range sign.
+#[test]
+fn a_level_named_minus_can_be_typed_in_a_jumper_bar() {
+    let tmp = tempfile::Builder::new().prefix("ecad-jumper-minus-").tempdir().unwrap();
+    let path = demo_file(tmp.path());
+    let mut h = opened(&path);
+    let (strip, plus, others) = sensor_rows(&mut h);
+    let [s1, minus1, _s2, minus2] = others[..] else { panic!("{others:?}") };
+    let r = h.state_mut().cad.run("jumper", json!({"strip": strip, "positions": "2.1-, 2.2-"}));
+    assert!(r.is_ok(), "{r:?}");
+    h.run_steps(2);
+    assert!(joined(&mut h, minus1, minus2), "the - levels of both decks are one net");
+    assert!(!joined(&mut h, minus1, s1) && !joined(&mut h, minus1, plus[0]), "no other level joins");
+}
