@@ -191,8 +191,9 @@ fn place_terminal_blocks_bridges_cores_and_the_plan() {
     assert_eq!(r["used"], 4);
     assert_eq!(r["spare"], json!(["5", "6", "GNYE"]));
     assert_eq!(r["spare_text"], "3 (5, 6, GNYE)");
-    assert_eq!(r["from_devices"], json!(["-X01"]), "{r}");
-    assert_eq!(r["to_devices"], json!(["-M01", "-S01"]), "{r}");
+    // One end is the strip, the other the field devices; which is From is the cable's to say.
+    let ends = [r["from_devices"].clone(), r["to_devices"].clone()];
+    assert!(ends.contains(&json!(["-X01"])) && ends.contains(&json!(["-M01", "-S01"])), "{r}");
     // A fifth wire added to -W01 takes core 5.
     let w5 = t.h.wire_pp(&[(300.0, 200.0), (300.0, 50.0)]).unwrap();
     let w5: WireId = id(&w5, "wire");

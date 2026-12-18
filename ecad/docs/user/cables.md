@@ -250,8 +250,8 @@ Typed: `cablenew {"cores":"4G","to":{"location":"+FIELD","gland":"M20"}}`,
 
 A cable has two ends, From and To, each the devices its cores land on at that end; the cable lists show each end
 as its location and those devices. A core can be drawn either way round, so its wire's direction does not decide:
-the cable remembers which end of its first core's wire is its From end (**Swap ends** flips it), and every other
-core is placed by the devices it lands on. If one end reaches more than one place, **Cable cores reach more than
+the cable remembers the device at its From end (**Swap ends** writes it; with none stored, the device whose tag sorts
+first is at From), and every other core is placed by the devices it lands on. If one end reaches more than one place, **Cable cores reach more than
 two places** is raised: a cable has two ends.
 
 ## Checks about cables

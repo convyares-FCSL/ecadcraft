@@ -62,45 +62,6 @@ pub enum Purpose {
     Drain,
 }
 
-crate::word_enum! {
-    /// Which end of each core's wire a cable's cabinet end is: a wire runs from its end A to its end B, and
-    /// a cable's cores are read from their cabinet end to their field end.
-    ///
-    /// # Semantics
-    /// - `A` (`a`): the cabinet end is each core wire's end A, the field end its end B.
-    /// - `B` (`b`): the other way round (the person swapped the cable's ends).
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-    pub enum CableEnd {
-        #[default]
-        A,
-        B,
-    }
-}
-
-impl CableEnd {
-    /// Whether it is the default, end A.
-    pub fn is_a(&self) -> bool {
-        *self == CableEnd::A
-    }
-
-    /// The other end.
-    pub fn other(self) -> CableEnd {
-        match self {
-            CableEnd::A => CableEnd::B,
-            CableEnd::B => CableEnd::A,
-        }
-    }
-
-    /// `pair` (end A's value, end B's) in cabinet, field order.
-    pub fn order<T>(self, pair: [T; 2]) -> [T; 2] {
-        let [a, b] = pair;
-        match self {
-            CableEnd::A => [a, b],
-            CableEnd::B => [b, a],
-        }
-    }
-}
-
 /// The longest core label.
 pub const MAX_CORE_LABEL: usize = 32;
 
@@ -240,9 +201,10 @@ pub struct Cable {
     /// The device named as its protection (`rating {protected_by}`), over the trace's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_by: Option<crate::objects::wire::ProtectedBy>,
-    /// Which end of its first core's wire is the cable's From end (`cableedit {swap_ends}` flips it); the other cores are placed by what they land on.
-    #[serde(default, skip_serializing_if = "CableEnd::is_a")]
-    pub from_end: CableEnd,
+    /// The device at the cable's From end (`cableedit {swap_ends}` writes it); the other cores are placed by what they land
+    /// on. `None`, or a device no core lands on, leaves the end to the device whose tag sorts first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_end: Option<crate::DeviceId>,
     /// What is bought (`None`: no part chosen yet; its cable type's then). Its quantity is the length ordered, in
     /// metres, which may be more than [`Cable::length`] (a drum).
     #[serde(default, skip_serializing_if = "Option::is_none")]

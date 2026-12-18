@@ -581,7 +581,10 @@ pub(crate) fn edit_ops(
     let mut cable = take_fields(ecad_model::Cable { properties: after, ..cab.clone() }, state);
     take_part(&mut cable, cab)?;
     if swap_ends {
-        cable.from_end = cab.from_end.other();
+        // The end now at To becomes the From end: the device there that sorts first.
+        let ends = crate::cables::ends(doc, k);
+        let to = ends.devices(crate::cables::Side::To).min_by_key(|d| (crate::devices::tags::tag_shown_of(doc, *d).unwrap_or_default(), *d));
+        cable.from_end = to.or(cab.from_end);
     }
     crate::styles::cable::sync_offered_cores(doc, cab, &mut cable);
     ops.extend(Op::modify_cable(k, cab, cable));
@@ -1083,12 +1086,8 @@ impl Generic for Cableedit {
         if p.swap_ends {
             changed.push(FROM_END.to_string());
             // `cx.doc` is the project before the edit.
-            let now = cx.doc.cables().get(&k).map_or(ecad_model::CableEnd::B, |c| c.from_end.other());
-            let swapped = format!(
-                "{}'s ends are swapped: its cabinet end is now its wires' end {}. Undo with Ctrl Z.",
-                crate::cables::cable_title(cx.doc, k),
-                now.word()
-            );
+            let swapped =
+                format!("{}'s ends are swapped: what was its To end is now its From end. Undo with Ctrl Z.", crate::cables::cable_title(cx.doc, k));
             message = Some(message.map_or_else(|| swapped.clone(), |w| format!("{w} {swapped}")));
         }
         Ok(Outcome::edit("Edit cable", ops, CableeditReply { cable: k, changed, written: true, inherited, message }).echo_message())

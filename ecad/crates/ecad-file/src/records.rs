@@ -396,39 +396,6 @@ impl From<Purpose> for m::Purpose {
     }
 }
 
-/// Which end of its core wires a cable's cabinet end is, as written (`a` is left out).
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CableEnd {
-    #[default]
-    A,
-    B,
-}
-
-impl CableEnd {
-    fn is_a(&self) -> bool {
-        *self == CableEnd::A
-    }
-}
-
-impl From<m::CableEnd> for CableEnd {
-    fn from(e: m::CableEnd) -> Self {
-        match e {
-            m::CableEnd::A => CableEnd::A,
-            m::CableEnd::B => CableEnd::B,
-        }
-    }
-}
-
-impl From<CableEnd> for m::CableEnd {
-    fn from(e: CableEnd) -> Self {
-        match e {
-            CableEnd::A => m::CableEnd::A,
-            CableEnd::B => m::CableEnd::B,
-        }
-    }
-}
-
 /// Where a cable core is: stored as written.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
@@ -482,8 +449,8 @@ pub struct Cable {
     pub load: Option<m::geometry::units::Amps>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_by: Option<m::objects::wire::ProtectedBy>,
-    #[serde(default, skip_serializing_if = "CableEnd::is_a")]
-    pub from_end: CableEnd,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_end: Option<DeviceId>,
     /// What is bought; left out when none is chosen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<Box<m::objects::parts::PartLine>>,
@@ -1418,7 +1385,7 @@ impl From<&m::Cable> for Cable {
             rating: c.rating,
             load: c.load,
             protected_by: c.protected_by,
-            from_end: c.from_end.into(),
+            from_end: c.from_end,
             part: c.part.clone(),
             length: c.length,
             ends: c.ends.clone(),
@@ -1799,7 +1766,7 @@ impl From<Cable> for m::Cable {
             rating: c.rating,
             load: c.load,
             protected_by: c.protected_by,
-            from_end: c.from_end.into(),
+            from_end: c.from_end,
             part: c.part,
             length: c.length,
             ends: c.ends,

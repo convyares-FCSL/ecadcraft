@@ -37,9 +37,7 @@ pub mod registry;
 pub use crate::connectivity::{Connectivity, NetData, NetKey, Node};
 pub use crate::document::book::PageNo;
 pub use crate::document::doc::Properties;
-pub use crate::document::doc::cable::{
-    Cable, CableDesignation, CableEnd, CableEnds, CableForm, Core, CoreLabel, CorePosition, MAX_CORE_LABEL, Purpose,
-};
+pub use crate::document::doc::cable::{Cable, CableDesignation, CableEnds, CableForm, Core, CoreLabel, CorePosition, MAX_CORE_LABEL, Purpose};
 pub use crate::document::doc::definition::{
     Definition, DefinitionName, Join, MAX_DEFINITION_NAME, NotASlotText, SlotText, SymbolDefault, SymbolDefaultError, SymbolDefaults, SymbolFamily,
     TextSlot,

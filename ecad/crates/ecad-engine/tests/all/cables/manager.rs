@@ -356,13 +356,12 @@ fn swapping_ends_writes_from_and_to_and_undo_puts_them_back() {
     let v = h.run("cableedit", json!({"cable": k.hex(), "set": {}, "swap_ends": true})).unwrap();
     assert_eq!(h.head(), head + 1, "one transaction");
     assert!(v["changed"].as_array().is_some_and(|c| c.iter().any(|x| x == "from_end")), "{v}");
-    assert!(v["message"].as_str().is_some_and(|m| m.contains("its wires' end b")), "the end in its word: {v}");
-    assert_eq!(h.doc().cables()[&k].from_end, ecad_model::CableEnd::B, "written to the project");
+    assert!(h.doc().cables()[&k].from_end.is_some(), "the device at the new From end is written to the project");
     assert_eq!(core_ends(&mut h), (to.clone(), from.clone()), "the core's From and To are swapped");
     assert_eq!(glands(&mut h), [Some("M25".to_string()), Some("M20".to_string())], "the glands go with their ends");
     assert!(checks_of(&mut h, "cable-end-off-plan").is_empty(), "each end's plan goes with it");
     h.cmdline("u");
-    assert_eq!(h.doc().cables()[&k].from_end, ecad_model::CableEnd::A);
+    assert!(h.doc().cables()[&k].from_end.is_none());
     assert_eq!(core_ends(&mut h), (from, to), "one undo puts them back");
     assert_eq!(glands(&mut h), [Some("M20".to_string()), Some("M25".to_string())]);
 }

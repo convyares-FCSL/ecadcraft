@@ -51,11 +51,11 @@ fn the_cable_manager_commands_are_agent_transactions_and_refused_with_writes_off
         let k = v["cable"].as_str().unwrap().to_string();
         let (_, ops) = one_by_agent(&mut c, "cableedit", json!({"cable": k, "set": {"length": 12}}), "Edit cable");
         assert_eq!(ops.len(), 1, "{ops:?}");
-        // Swapping the ends is one ModifyCable that flips the cabinet end and takes the gland to the other end.
+        // Swapping the ends is one ModifyCable that swaps the plan and takes the gland to the other end.
         let (_, ops) = one_by_agent(&mut c, "cableedit", json!({"cable": k, "swap_ends": true}), "Edit cable");
         assert!(
             matches!(ops.as_slice(), [Op::ModifyCable { before, after, .. }]
-                if before.from_end == ecad_model::CableEnd::A && after.from_end == ecad_model::CableEnd::B
+                if before.from_end.is_none() && after.from_end.is_none()
                     && after.get("gland.from") == Some("M20") && after.ends.to.gland.is_none()),
             "{ops:?}"
         );

@@ -3,20 +3,21 @@
 //! # Semantics
 //! - A cable has two ends, [`Side::From`] and [`Side::To`]. An end is the set of devices its cores land on at
 //!   that end; a core is drawn either way round, so its wire's end A may be the cable's From or its To.
-//! - The cable stores one fact: which end of its **first** drawn core's wire is its From end
-//!   ([`ecad_model::Cable::from_end`], `cableedit {swap_ends}` flips it). Every other core is placed by what it
-//!   lands on: a device sits at one end, so a core that lands on a device already placed puts its other end's
-//!   device at the opposite end. A core that meets nothing placed lands where its location already is, else
-//!   follows the first core's direction.
+//! - The cable stores one fact: the device at its From end ([`ecad_model::Cable::from_end`], `cableedit {swap_ends}`
+//!   writes it); with none, a device at the planned From location or function, else the device whose tag sorts first, is at From. Every other core is placed by what it lands on:
+//!   a device sits at one end, so a core that lands on a device already placed puts its other end's device at the
+//!   opposite end. A core that meets nothing placed lands where its location already is, else the device that sorts
+//!   first goes to From. Nothing reads a wire's own A and B, so rewriting the wires keeps the ends.
 //! - A device that lands cores at both ends is listed in [`Ends::both`]; the places of an end are read by
 //!   [`Ends::places`], and an end that reaches more than one place is a Checks row.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_model::{CableEnd, CableId, DeviceId, Document, WireId};
+use ecad_model::{CableId, DeviceId, Document, WireId};
 
 use super::Side;
 use super::slash::MAX_CABLE_MEMBERS;
+use crate::locations::designations::Aspect;
 
 /// A cable's two ends: which side each device its cores land on is at.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -74,9 +75,25 @@ pub fn ends(doc: &Document, k: CableId) -> Ends {
             Some((w, dev(a), dev(b)))
         })
         .collect();
-    let anchored_b = cab.from_end == CableEnd::B;
-    // How a core is read when nothing placed tells: its end A is the first core's end A.
-    let (a_side, b_side) = if anchored_b { (Side::To, Side::From) } else { (Side::From, Side::To) };
+    // A device's sort key: its tag, then its id, so nothing depends on the order the project was built in.
+    let key = |d: DeviceId| (crate::devices::tags::tag_shown_of(doc, d).unwrap_or_default(), d);
+    let all: BTreeSet<DeviceId> = edges.iter().flat_map(|(_, a, b)| a.iter().chain(b)).copied().collect();
+    // The From end: the device the cable stores, else the one whose tag sorts first.
+    // With none stored, a device at the planned From location or function, else the first by tag.
+    let planned = |d: DeviceId| {
+        let is = |aspect, have: Option<String>| {
+            super::planned(doc, k, Side::From, aspect).is_some_and(|p| have.is_some_and(|h| h.eq_ignore_ascii_case(&p)))
+        };
+        is(Aspect::Location, crate::locations::resolve(doc, d).value) || is(Aspect::Function, crate::locations::resolve_function(doc, d).value)
+    };
+    let seed = cab
+        .from_end
+        .filter(|d| all.contains(d))
+        .or_else(|| all.iter().copied().filter(|d| planned(*d)).min_by_key(|d| key(*d)))
+        .or_else(|| all.iter().copied().min_by_key(|d| key(*d)));
+    if let Some(d) = seed {
+        out.side.insert(d, Side::From);
+    }
     let mut placed = vec![false; edges.len()];
     let mut location_side: BTreeMap<String, Option<Side>> = BTreeMap::new();
     loop {
@@ -123,7 +140,10 @@ pub fn ends(doc: &Document, k: CableId) -> Ends {
         let (sa, sb) = match (by_place(da), by_place(db)) {
             (Some(s), _) => (s, s.other()),
             (None, Some(t)) => (t.other(), t),
-            (None, None) => (a_side, b_side),
+            (None, None) => match (da, db) {
+                (Some(x), Some(y)) if key(*y) < key(*x) => (Side::To, Side::From),
+                _ => (Side::From, Side::To),
+            },
         };
         if let Some(d) = da {
             out.side.entry(*d).or_insert(sa);
@@ -138,7 +158,7 @@ pub fn ends(doc: &Document, k: CableId) -> Ends {
         let reversed = match (at(da), at(db)) {
             (Some(Side::To), _) | (_, Some(Side::From)) => true,
             (Some(Side::From), _) | (_, Some(Side::To)) => false,
-            (None, None) => anchored_b,
+            (None, None) => false,
         };
         if reversed {
             out.reversed.insert(*w);

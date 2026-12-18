@@ -137,7 +137,8 @@ fn a_from_end_is_shown_raw_and_readable_and_on_the_cable_row() {
     let k: CableId = ids.fresh();
     let made = Cable::default();
     l.commit(Author::User, "new", vec![Op::CreateCable { id: k, cable: made.clone() }]).unwrap();
-    let after = Cable { from_end: ecad_model::CableEnd::B, ..made.clone() };
+    let end: ecad_model::DeviceId = ids.fresh();
+    let after = Cable { from_end: Some(end), ..made.clone() };
     l.commit(Author::User, "swap", Op::modify_cable(k, &made, after).into_iter().collect()).unwrap();
     let path = written(&dir, &l);
     let f = FileSource::from_path(&path);
@@ -152,11 +153,11 @@ fn a_from_end_is_shown_raw_and_readable_and_on_the_cable_row() {
         assert!(text.contains(want), "{want} in the readable records: {text}");
     }
     let unquoted = text.replace('\\', "");
-    assert!(unquoted.contains(r#""from_end":"b""#), "the after side's From end: {text}");
+    assert!(unquoted.contains(&format!("\"from_end\":\"{}\"", end.hex())), "the after side's From end: {text}");
     let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
     assert!(raw["ok"]["hex"].as_str().is_some_and(|h| !h.is_empty()), "the raw row");
     let cables = ask(s, serde_json::json!({"op": "cables"}));
-    assert_eq!(cables["ok"]["rows"][0]["from_end"], "b", "{cables}");
+    assert_eq!(cables["ok"]["rows"][0]["from_end"], end.hex(), "{cables}");
 }
 
 /// A fuse bank output's own designation (`marks`) is in the Readable view and in the stored bytes.

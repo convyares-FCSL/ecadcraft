@@ -43,7 +43,7 @@ macro_rules! by_word {
         })*
     };
 }
-by_word!(crate::objects::styles::cable::Shield, crate::CableEnd, crate::CableForm, Mounting, crate::connectivity::wiring::PotentialKind);
+by_word!(crate::objects::styles::cable::Shield, crate::CableForm, Mounting, crate::connectivity::wiring::PotentialKind);
 
 impl Shown for bool {
     fn shown(&self, _: &[&Document]) -> String {
