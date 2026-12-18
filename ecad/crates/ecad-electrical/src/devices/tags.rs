@@ -362,28 +362,38 @@ pub(crate) fn head_nouns(doc: &Document, h: RepresentationId) -> &'static str {
     doc.representations().get(&h).and_then(|r| rep_starter(doc, r)).map_or("head symbols", noun_plural)
 }
 
-/// A device named by `t`: a hex ID (32 digits) of a device, else a tag.
+/// The device printed as `t` where that is not its own tag ([`tag_shown_of`]): a sub-part (`-B07 X01`) or a
+/// card named by its slot (`-N01 Slot03`), case and a leading `-` ignored. A scan of those devices: for
+/// commands only.
+pub fn printed_named(doc: &Document, t: &str) -> Option<DeviceId> {
+    let bare = |s: &str| s.trim().trim_start_matches('-').to_lowercase();
+    let want = bare(t);
+    doc.devices()
+        .iter()
+        .filter(|(_, d)| d.part_of.is_some() || matches!(d.device_type, DeviceType::PlcModule(_)))
+        .map(|(id, _)| *id)
+        .find(|id| tag_shown_of(doc, *id).is_some_and(|s| bare(&s) == want))
+}
+
+/// A device named by `t`: a hex ID (32 digits) of a device, else any name the app prints for it
+/// ([`tag_shown_of`]): its own tag (a provisional `-K?3` included), a sub-part's `-B07 X01`, a slot card's
+/// `-N01 Slot03`. The one reader of a device typed into a command.
 ///
 /// # Errors
 /// No device of that name ("No device -A9."), or two devices with that tag ("Two devices are tagged
 /// -A9: name one by its ID.").
-/// The sub-part printed as `t` (`-B07 X01`, case and a leading `-` ignored), if one is. A scan of the
-/// sub-parts: for commands only.
-fn sub_part_named(doc: &Document, t: &str) -> Option<DeviceId> {
-    let bare = |s: &str| s.trim().trim_start_matches('-').to_lowercase();
-    let want = bare(t);
-    doc.devices().iter().filter(|(_, d)| d.part_of.is_some()).map(|(id, _)| *id).find(|id| tag_shown_of(doc, *id).is_some_and(|s| bare(&s) == want))
-}
-
-pub(crate) fn device_named(doc: &Document, t: &str) -> Result<DeviceId, CmdError> {
+pub fn device_named(doc: &Document, t: &str) -> Result<DeviceId, CmdError> {
     let t = t.trim();
     if let Some(c) = DeviceId::parse(t).filter(|c| t.len() == 32 && doc.devices().contains_key(c)) {
         return Ok(c);
     }
-    let tag = ecad_model::naming::tag::normalise(t, crate::defaults::print::tag_style(doc)).unwrap_or_else(|_| t.to_string());
-    match doc.components_tagged(&tag).as_slice() {
-        [] => sub_part_named(doc, t).ok_or_else(|| CmdError::refused(format!("No device {tag}."))),
-        [one] => Ok(*one),
-        _ => Err(CmdError::refused(format!("Two devices are tagged {tag}: name one by its ID."))),
+    let style = crate::defaults::print::tag_style(doc);
+    if let Ok(tag::Entry::Tag(given)) = tag::enter(t, style) {
+        match doc.components_with(&given.key()).as_slice() {
+            [] => {}
+            [one] => return Ok(*one),
+            _ => return Err(CmdError::refused(format!("Two devices are tagged {}: name one by its ID.", given.shown()))),
+        }
     }
+    printed_named(doc, t).ok_or_else(|| CmdError::refused(format!("No device {}.", tag::normalise(t, style).unwrap_or_else(|_| t.to_string()))))
 }

@@ -263,7 +263,7 @@ pub fn named(doc: &Document, text: &str) -> Option<(DeviceId, Option<String>)> {
         Some((a, b)) if !b.is_empty() => (a.to_string(), Some(b.to_string())),
         _ => (t.clone(), None),
     };
-    let c = doc.components_tagged(&tag).into_iter().next()?;
+    let c = crate::devices::tags::device_named(doc, &tag).ok()?;
     if let Some(f) = &fuse {
         let has = crate::terminal_strips::terminal_blocks::positions(doc, c).iter().any(|p| &p.label == f && p.ty.key == crate::symbols::StarterKey::TerminalBlockFuse)
             || doc.connection_points_of(c).any(|(_, x)| x.label.as_deref() == Some(f.as_str()))

@@ -25,17 +25,17 @@ pub(crate) fn place_channel(
     s: &mut Session, params: &crate::devices::commands::PlaceParams, starter: &'static Starter, at: Pt, degrees: Degrees, mirror: bool,
 ) -> Result<ecad_electrical::devices::commands::place::PlacedChannel, CmdError> {
     cell_type(starter).ok_or_else(|| CmdError::refused("That symbol is not a PLC channel."))?;
-    let device = params.device_id()?;
     let tag = params.tag.clone();
     let named = match &params.channel {
         None => None,
         Some(v) => Some(rules::channel_number(&v.text())?),
     };
-    ecad_electrical::devices::commands::place::one_of(device.is_some(), tag.is_some(), "card")?;
+    ecad_electrical::devices::commands::place::one_of(params.device.is_some(), tag.is_some(), "card")?;
     let modes = params.modes()?;
     let placed = in_project(s, |p, pg, page| {
         let style = plain_style(p);
         let doc = p.ledger.document();
+        let device = params.device_id(doc)?;
         let (card, new_tag) = ecad_electrical::devices::commands::place::card_target(doc, device, tag.as_deref())?;
         let mut ops = Vec::new();
         let def = ecad_electrical::terminal_strips::commands::terminal_strips::definition_for(doc, &mut p.ids, starter, &mut ops)?;

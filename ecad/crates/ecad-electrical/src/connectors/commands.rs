@@ -28,22 +28,13 @@ use ecad_model::registry::Scope;
 /// The refusal of a `connector` call with nowhere to place.
 pub(crate) const NEEDS_AT: &str = "connector needs at for a row, or line or wire for pins.";
 
-/// The connector `device` names: a hex ID or a tag (`None`: none named).
+/// The device `device` names: a hex ID or any tag the app prints for it
+/// ([`crate::devices::tags::device_named`]; `None`: none named).
 ///
 /// # Errors
-/// A tag that does not read, or names no device.
+/// It names no device, or two.
 pub fn device(doc: &Document, device: Option<&str>) -> Result<Option<DeviceId>, CmdError> {
-    let Some(t) = device else { return Ok(None) };
-    let t = t.trim();
-    if let Some(c) = DeviceId::parse(t)
-        && doc.devices().contains_key(&c)
-    {
-        return Ok(Some(c));
-    }
-    let ecad_model::naming::tag::Entry::Tag(tag) = ecad_model::naming::tag::enter(t, crate::defaults::print::tag_style(doc))? else {
-        return Err(CmdError::refused(format!("No device {t}.")));
-    };
-    crate::devices::tags::holder_of(doc, &tag.key(), None).map(Some).ok_or_else(|| CmdError::refused(format!("No device {}.", tag.shown())))
+    device.map(|t| crate::devices::tags::device_named(doc, t)).transpose()
 }
 
 /// The page `page` names, else `active`.

@@ -183,16 +183,16 @@ pub(crate) fn place_project_key(
     }
     let degrees = params.rotation.unwrap_or_default();
     let mirror = params.mirror.unwrap_or(false);
-    let device = params.device_id()?;
     // Pack re-run, bug 2: a typed tag names the new device, as for a built-in symbol.
     let tag = params.tag.clone();
-    ecad_electrical::devices::commands::place::one_of(device.is_some(), tag.is_some(), "device")?;
+    ecad_electrical::devices::commands::place::one_of(params.device.is_some(), tag.is_some(), "device")?;
     let modes = params.modes()?;
     let key = key.to_string();
     in_project(s, |p, pg, page| {
         let doc = p.ledger.document();
         let Some(v) = symbols::project::project_by_key(doc, &key) else { return Ok(None) };
         let (id, def) = (v.id, v.def.clone());
+        let device = params.device_id(doc)?;
         // A typed tag a device already holds is that device (a tag is an identity), as `place`
         // does for built-in symbols; devices and cables share one namespace.
         let (device, tag) = ecad_electrical::devices::commands::place::project_target(doc, device, tag.as_deref())?;

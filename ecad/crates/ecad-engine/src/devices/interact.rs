@@ -218,9 +218,7 @@ impl Place {
         }
         let device = read(s, |p, _| {
             let doc = p.ledger.document();
-            Ok(ecad_model::naming::tag::enter_given(t, ecad_electrical::defaults::print::tag_style(doc))
-                .ok()
-                .and_then(|g| ecad_electrical::devices::tags::holder_of(doc, &g.key(), None)))
+            Ok(ecad_electrical::devices::tags::device_named(doc, t).ok())
         })
         .ok()
         .flatten();
@@ -454,6 +452,10 @@ impl Place {
                     let sym = self.symbol();
                     let (holder, normal) = read(s, |p, _| {
                         let doc = p.ledger.document();
+                        if let Some(c) = ecad_electrical::devices::tags::printed_named(doc, &t) {
+                            ecad_electrical::devices::placing::join_labels(doc, c, sym, &Default::default())?;
+                            return Ok((Some(c), ecad_electrical::devices::tags::tag_words(doc, c)));
+                        }
                         let given = ecad_model::naming::tag::enter_given(&t, ecad_electrical::defaults::print::tag_style(doc))?;
                         let holder = ecad_electrical::devices::tags::holder_of(doc, &given.key(), None);
                         let normal = given.shown();
@@ -482,6 +484,9 @@ impl Place {
                 Input::Text(t) => {
                     let (holder, normal) = read(s, |p, _| {
                         let doc = p.ledger.document();
+                        if let Some(c) = ecad_electrical::devices::tags::printed_named(doc, &t) {
+                            return Ok((Some(c), ecad_electrical::devices::tags::tag_words(doc, c)));
+                        }
                         let given = ecad_model::naming::tag::enter_given(&t, ecad_electrical::defaults::print::tag_style(doc))?;
                         Ok((ecad_electrical::devices::tags::holder_of(doc, &given.key(), None), given.shown()))
                     })
