@@ -28,6 +28,8 @@ pub struct WireLabel {
     /// How it is drawn: one run (`at` is its baseline centre), or inline (`at` is the centre of the number's box, on
     /// the wire).
     pub shape: LabelShape,
+    /// The leg of its line it sits on, when the line carries one text on each long leg (a text cable); `None` for the one label.
+    pub leg: Option<usize>,
 }
 
 impl WireLabel {
@@ -271,7 +273,8 @@ pub fn labels_measured(
     // Every route on the page (through the page index): (representation, wire, points).
     let mut routes: Vec<(RepresentationId, WireId, Vec<Pt>)> = Vec::new();
     // Where a person placed each route's label: the segment and the point on it, while that point is still on the route.
-    let mut anchors: Vec<Option<(Pt, Pt, Pt)>> = Vec::new();
+    let mut anchors: Vec<Vec<f64>> = Vec::new();
+    let mut legs_of: Vec<Vec<(Pt, Pt, f64)>> = Vec::new();
     for r in doc.routes_on(page) {
         let (Some(route), Some((rid, item, _))) = (doc.routes().get(&r), route_item(doc, r)) else { continue };
         if hidden.contains(&item) {
@@ -279,14 +282,15 @@ pub fn labels_measured(
         }
         if let Some(c) = wire_of_route(doc, r) {
             routes.push((rid, c, route.points.clone()));
-            anchors.push(route.label_at.and_then(|s| route.point_at(s)));
+            anchors.push(route.label_at.clone());
+            legs_of.push(route.legs());
         }
     }
     // Which routes get a label (the project's rule; a wire whose label the text style's
     // getter hides is left out, so its net's next route takes the label).
     let conn = doc.connectivity();
     let mut routes_in: Vec<LabelCandidate> = Vec::new();
-    let mut texts: Vec<(usize, ecad_model::connectivity::wiring::Label)> = Vec::new();
+    let mut texts: Vec<(usize, ecad_model::connectivity::wiring::Label, Option<usize>)> = Vec::new();
     // Each wire's category gives its label's cross-section and
     // colour and its label rule.
     let mut rules: Vec<String> = Vec::new();
@@ -309,7 +313,7 @@ pub fn labels_measured(
                     error: false,
                     provisional: false,
                 };
-                texts.push((i, label));
+                texts.push((i, label, None));
                 rules.push(ALWAYS_RULE.to_string());
                 forms.push(ecad_model::connectivity::wiring::LabelForm::Above);
             }
@@ -326,19 +330,26 @@ pub fn labels_measured(
             if m.shown(doc, target, ecad_model::look::TextKind::WireLabel) == ecad_model::look::Shown::Off {
                 continue;
             }
-            always_chosen.push(routes_in.len());
-            routes_in.push(LabelCandidate { rep: *rid, conductor: *c, net: None, text: line.clone(), longest: a.dist(b) });
-            let label = ecad_model::connectivity::wiring::Label {
-                text: line.clone(),
-                number: line,
-                size: None,
-                colour: None,
-                error: false,
-                provisional: false,
-            };
-            texts.push((i, label));
-            rules.push(ALWAYS_RULE.to_string());
-            forms.push(ecad_model::connectivity::wiring::LabelForm::Above);
+            // On each leg at least `wire.cable_text.leg_min` long; a wire with none that long prints it once, on its longest.
+            let min = cable_text_leg_min(doc);
+            let long: Vec<usize> =
+                legs_of.get(i).map(|l| l.iter().enumerate().filter(|(_, (p, q, _))| p.dist(*q) >= min).map(|(k, _)| k).collect()).unwrap_or_default();
+            let per_leg: Vec<Option<usize>> = if long.is_empty() { vec![None] } else { long.into_iter().map(Some).collect() };
+            for leg in per_leg {
+                always_chosen.push(routes_in.len());
+                routes_in.push(LabelCandidate { rep: *rid, conductor: *c, net: None, text: line.clone(), longest: a.dist(b) });
+                let label = ecad_model::connectivity::wiring::Label {
+                    text: line.clone(),
+                    number: line.clone(),
+                    size: None,
+                    colour: None,
+                    error: false,
+                    provisional: false,
+                };
+                texts.push((i, label, leg));
+                rules.push(ALWAYS_RULE.to_string());
+                forms.push(ecad_model::connectivity::wiring::LabelForm::Above);
+            }
             continue;
         }
         let draw = draws.draw(doc, *c);
@@ -355,7 +366,7 @@ pub fn labels_measured(
             continue;
         }
         routes_in.push(LabelCandidate { rep: *rid, conductor: *c, net: conn.net_of_conductor(*c), text: label.text.clone(), longest: a.dist(b) });
-        texts.push((i, label));
+        texts.push((i, label, None));
         rules.push(draw.label_rule);
         forms.push(draw.label_form);
     }
@@ -374,8 +385,8 @@ pub fn labels_measured(
         chosen_ix.extend(labelled(&subset, r).into_iter().filter_map(|j| keep.get(j).copied()));
     }
     chosen_ix.sort_unstable();
-    let chosen: Vec<(usize, ecad_model::connectivity::wiring::Label, ecad_model::connectivity::wiring::LabelForm)> =
-        chosen_ix.into_iter().filter_map(|k| Some((texts.get(k)?.0, texts.get(k)?.1.clone(), *forms.get(k)?))).collect();
+    let chosen: Vec<(usize, ecad_model::connectivity::wiring::Label, ecad_model::connectivity::wiring::LabelForm, Option<usize>)> =
+        chosen_ix.into_iter().filter_map(|k| Some((texts.get(k)?.0, texts.get(k)?.1.clone(), *forms.get(k)?, texts.get(k)?.2))).collect();
     // The page's line segments and the labels placed so far, by cell: a place tried for a label
     // is checked against what lies near it only.
     let mut segments: Grid<(usize, Pt, Pt)> = Grid::default();
@@ -411,7 +422,7 @@ pub fn labels_measured(
         .collect();
     let mut placed: Grid<Bbox> = Grid::default();
     let mut out = Vec::new();
-    for (i, label, form) in chosen {
+    for (i, label, form, leg) in chosen {
         let Some((rid, c, v)) = routes.get(i) else { continue };
         let is_bar = doc.wires().get(c).is_some_and(|x| x.busbar.is_some());
         // A conductor's own wire label style (height, weight, colour, font); a busbar's tag is a device tag, in the tag style.
@@ -425,7 +436,9 @@ pub fn labels_measured(
             })
         };
         let h = own.as_ref().map_or(h, |o| o.style.height);
-        let Some((a, b)) = longest_segment(v) else { continue };
+        let Some((a, b)) = leg.and_then(|k| legs_of.get(i).and_then(|l| l.get(k)).map(|(p, q, _)| (*p, *q))).or_else(|| longest_segment(v)) else {
+            continue;
+        };
         let theta = reading_angle(a, b);
         if !theta.is_finite() {
             continue;
@@ -457,7 +470,12 @@ pub fn labels_measured(
             }
         };
         // A place the person gave (the label moved along its wire) is used as it is, read along the segment it lies on.
-        let given = anchors.get(i).copied().flatten().filter(|(sa, sb, p)| p.is_finite() && sa.dist(*sb) > 0.0);
+        // A text cable on a leg takes the place stored for that leg; a line's one label, the first stored.
+        let stored = anchors.get(i).and_then(|v| match leg {
+            Some(k) => v.iter().copied().find(|s| legs_of.get(i).is_some_and(|l| leg_at(l, *s) == Some(k))),
+            None => v.first().copied(),
+        });
+        let given = stored.and_then(|s| point_on(legs_of.get(i)?, s)).filter(|(sa, sb, p)| p.is_finite() && sa.dist(*sb) > 0.0);
         let theta = given.map_or(theta, |(sa, sb, _)| reading_angle(sa, sb));
         let tried: Vec<(Pt, Bbox)> = match (given, &shape) {
             (Some((_, _, p)), LabelShape::Above) => {
@@ -517,9 +535,28 @@ pub fn labels_measured(
             },
             own,
             shape,
+            leg,
         });
     }
     out
+}
+
+/// The leg (index into `legs`) a place `s` along the route lies on.
+fn leg_at(legs: &[(Pt, Pt, f64)], s: f64) -> Option<usize> {
+    legs.iter().position(|(a, b, start)| s >= *start && s <= start + a.dist(*b))
+}
+
+/// The point `s` along the route, with the leg it lies on.
+fn point_on(legs: &[(Pt, Pt, f64)], s: f64) -> Option<(Pt, Pt, Pt)> {
+    let (a, b, start) = *legs.get(leg_at(legs, s)?)?;
+    let t = (s - start) / a.dist(b);
+    Some((a, b, Pt::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)))
+}
+
+/// The shortest leg of a text cable that gets its own text, millimetres (`wire.cable_text.leg_min`).
+fn cable_text_leg_min(doc: &Document) -> f64 {
+    let v = ecad_model::registry::resolve(doc, &crate::defaults::wires::CABLE_TEXT_LEG_MIN, ecad_model::registry::Scope::project()).length(doc);
+    if v.is_finite() && v > 0.0 { v } else { 60.0 }
 }
 
 // ---------------------------------------------------------------- continuation texts

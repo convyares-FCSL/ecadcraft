@@ -535,7 +535,7 @@ fn a_wire_label_is_moved_along_its_wire_and_stays_on_it() {
     // Reset: back to the automatic place.
     h.state_mut().cad.run("textplace", json!({"representation": l.rep.hex(), "kind": "wire_label", "reset": true})).unwrap();
     let d = doc(&mut h);
-    assert_eq!(d.routes().get(&rid).unwrap().label_at, None, "reset clears the stored place");
+    assert!(d.routes().get(&rid).unwrap().label_at.is_empty(), "reset clears the stored place");
     let back = ecad_engine::wires::draw::labels_on_page(&d, page).into_iter().find(|x| x.conductor == l.conductor && x.rep == l.rep).unwrap();
     assert!(back.at.dist(l.at) < 1e-6, "the automatic place is back");
 }
@@ -574,7 +574,7 @@ fn dragging_a_wire_label_moves_it_along_its_wire() {
     assert_eq!(crate::canvas::mouse::head(&mut h), before + 1, "one change: the label's place");
     h.run_steps(2);
     let d = doc(&mut h);
-    let s = d.routes().get(&rid).and_then(|r| r.label_at);
+    let s = d.routes().get(&rid).and_then(|r| r.label_at.first().copied());
     assert!(s.is_some_and(|s| (s - to_s).abs() < 4.0), "the label was dropped near {to_s:.1} mm along its wire: {s:?}");
 }
 

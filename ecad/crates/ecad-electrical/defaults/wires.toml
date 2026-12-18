@@ -16,3 +16,4 @@
 "wiring.cable_drain_label" = "SLD"
 "wiring.cable_length" = "show"
 "wiring.cable_list_ends" = "device"
+"wire.cable_text.leg_min" = 60.0

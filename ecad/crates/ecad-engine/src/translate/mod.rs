@@ -276,25 +276,25 @@ fn dragged_text(
 /// line's representation and that distance.
 fn dragged_wire_label(
     cx: &Ctx<'_>, changed: &[Handle], before: &HashMap<Handle, &Arc<Entity>>, after: &HashMap<Handle, &Arc<Entity>>,
-) -> Option<(RepresentationId, Pt)> {
+) -> Option<(RepresentationId, Option<usize>, Pt)> {
     use cadcraft_engine::doc::EntityKind as K;
     let at = |m: &HashMap<Handle, &Arc<Entity>>, h: &Handle| match &m.get(h)?.kind {
         K::Text(t) => Some(Pt::new(t.insert.x, t.insert.y)),
         K::Line(l) => Some(Pt::new(l.a.x, l.a.y)),
         _ => None,
     };
-    let mut found: Option<(RepresentationId, Pt)> = None;
+    let mut found: Option<(RepresentationId, Option<usize>, Pt)> = None;
     for h in changed {
-        let rid = cx.map.label_rep(*h)?;
+        let (rid, leg) = cx.map.label_rep(*h)?;
         let (a, b) = (at(before, h)?, at(after, h)?);
         let by = Pt::new(b.x - a.x, b.y - a.y);
         match found {
-            None => found = Some((rid, by)),
-            Some((r0, b0)) if r0 == rid && (b0.x - by.x).abs() < 1e-9 && (b0.y - by.y).abs() < 1e-9 => {}
+            None => found = Some((rid, leg, by)),
+            Some((r0, l0, b0)) if r0 == rid && l0 == leg && (b0.x - by.x).abs() < 1e-9 && (b0.y - by.y).abs() < 1e-9 => {}
             Some(_) => return None,
         }
     }
-    found.filter(|(_, by)| by.is_finite() && (by.x != 0.0 || by.y != 0.0))
+    found.filter(|(_, _, by)| by.is_finite() && (by.x != 0.0 || by.y != 0.0))
 }
 
 /// A head's contact table dragged as one object: every changed handle is a part of the same head's table, all moved by
@@ -415,16 +415,16 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     // that place while the wire is drawn again.
     if removed.is_empty()
         && added_handles.is_empty()
-        && let Some((rid, by)) = dragged_wire_label(cx, &changed_handles, &before, &after)
+        && let Some((rid, leg, by)) = dragged_wire_label(cx, &changed_handles, &before, &after)
     {
         let doc = cx.ledger.document();
         let label = crate::wires::draw::labels_on_page(doc, cx.page)
             .into_iter()
-            .find(|l| l.rep == rid)
+            .find(|l| l.rep == rid && l.leg == leg)
             .ok_or(ProjectError::refused("That wire label is not drawn."))?;
         let to = Pt::new(label.at.x + by.x, label.at.y + by.y);
-        if let Some(op) =
-            ecad_electrical::styles::commands::text_places::wire_label_op(doc, rid, Some(to)).map_err(|e| ProjectError::refused(e.to_string()))?
+        if let Some(op) = ecad_electrical::styles::commands::text_places::wire_label_op(doc, rid, leg, Some(to))
+            .map_err(|e| ProjectError::refused(e.to_string()))?
         {
             t.ops.push(op);
             t.summary = MOVE_WIRE_LABEL.to_string();
