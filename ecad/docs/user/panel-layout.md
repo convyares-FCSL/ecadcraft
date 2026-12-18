@@ -178,7 +178,7 @@ with the door taken away, `face: "door"` is refused (`+CP1 has no door.`).
   position or length of its own: it is drawn over its devices as long as they span, as a box against their tops
   (their right edges on an upright rail) holding `BUSBAR [part number]` over `CUT TO LENGTH`, and it moves and
   stretches with them. On the BOM it is its part in metres of that span, tagged with every device it spans (in rail
-  order, so `-Q1…-Q3` on a printed BOM) and named by its `description` (`"description":"Pin busbar 2-phase"`), or
+  order: `-Q01, -Q02, -Q03`, or `-Q01…-Q03` with **BOM page tags** `runs`) and named by its `description` (`"description":"Comb busbar 3-pole"`), or
   `Busbar` without one. `{"item":"<id>", …}` changes its ends or part. An end device taken off the rail draws no bar and puts nothing on the BOM; Checks says so
   (`busbar-off-rail`, **Delete**). Deleting the rail deletes its busbars.
 - `deletepanelitem {"item":"<id>"}` deletes an item. The footprints on a deleted rail stay where they are, and its

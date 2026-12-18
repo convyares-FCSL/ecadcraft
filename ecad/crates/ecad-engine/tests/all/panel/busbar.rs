@@ -146,7 +146,7 @@ fn a_busbar_row_names_the_devices_it_spans() {
         let doc = h.doc();
         k.iter().take(3).map(|d| ecad_electrical::devices::tags::tag_shown_of(&doc, *d).unwrap()).collect::<Vec<_>>()
     };
-    let words = "Pin busbar 10 mm2, 2-phase";
+    let words = "Comb busbar 3-pole";
     h.run("panelbusbar", json!({"from": k[2].hex(), "to": k[0].hex(), "part_number": "BB-9", "description": words})).unwrap();
     let row = |h: &mut H| bom(h).into_iter().find(|r| r.part_number.as_deref() == Some("BB-9")).expect("the busbar's row");
     let r = row(&mut h);
