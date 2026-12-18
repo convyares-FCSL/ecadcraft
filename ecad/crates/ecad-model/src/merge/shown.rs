@@ -265,7 +265,12 @@ impl Shown for Vec<crate::objects::symbol_link::SymbolLink> {
     }
 }
 
-/// A wire label's place along its route, in millimetres (`12.5 mm`), else `(automatic)`.
-pub(crate) fn label_place(v: &Option<f64>, _docs: &[&Document]) -> String {
-    v.map_or_else(|| "(automatic)".to_string(), |s| format!("{s:.1} mm"))
+impl Shown for Vec<f64> {
+    /// A route's wire label places along it, in millimetres (`12.5 mm, 40.0 mm`), else `(automatic)`.
+    fn shown(&self, _: &[&Document]) -> String {
+        if self.is_empty() {
+            return "(automatic)".to_string();
+        }
+        self.iter().map(|s| format!("{s:.1} mm")).collect::<Vec<_>>().join(", ")
+    }
 }

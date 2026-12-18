@@ -446,3 +446,36 @@ fn bug_10_an_io_link_port_lands_c_q_by_default_and_point_chooses() {
     let e = h.run("plcchannels", json!({"type": "IOL", "point": "Q", "from": [94, 200], "to": [106, 200]})).unwrap_err();
     assert!(e.contains("L+, C/Q, L-"), "{e}");
 }
+
+// ---------------------------------------------------------------- jumper bar lines across levels
+
+/// A row drawn as 4.2, 4.3, 5.2, 5.3, 5.1 of a three-level strip, joined by bars by pairs (4.2-4.3 and 5.2-5.3, 5.1-5.2
+/// between levels of one position, 4.2-5.2 on level 2): every two terminals drawn side by side are joined, so one line
+/// runs from the first to the last, and nothing sticks out past either end.
+#[test]
+fn a_row_joined_across_levels_and_positions_is_one_line_through_every_terminal() {
+    let mut h = H::new(9120);
+    let page = h.first_page();
+    let row = [(100.0, "4", "2"), (120.0, "4", "3"), (140.0, "5", "2"), (160.0, "5", "3"), (180.0, "5", "1")];
+    wires(&mut h, &row.map(|r| r.0));
+    let mut strip: Option<DeviceId> = None;
+    for (x, position, level) in row {
+        let mut p = json!({"type": "x3", "level": level, "position": position, "from": [x - 5.0, 200], "to": [x + 5.0, 200]});
+        if let Some(c) = strip {
+            p["strip"] = json!(c.hex());
+        }
+        strip = Some(id(&h.run("terminalblocks", p).unwrap(), "strip"));
+    }
+    let strip = strip.expect("the strip");
+    for positions in ["4.2-4.3", "5.2-5.3", "5.1-5.2", "4.2, 5.2"] {
+        h.run("jumper", json!({"strip": strip.hex(), "positions": positions})).unwrap_or_else(|e| panic!("{positions}: {e}"));
+    }
+    let parts = h.p(|p| ecad_electrical::terminal_strips::jumper_bars::parts_on_page(p.ledger.document(), page));
+    let (first, last) = (row[0].0, row[row.len() - 1].0);
+    assert!(parts.iter().all(|p| (p.a.y - parts[0].a.y).abs() < 1e-6 && (p.b.y - p.a.y).abs() < 1e-6), "one row: {parts:?}");
+    let mut spans: Vec<(f64, f64)> = parts.iter().map(|p| (p.a.x.min(p.b.x), p.a.x.max(p.b.x))).collect();
+    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+    assert!(spans.iter().all(|s| s.0 >= first - 1e-6 && s.1 <= last + 1e-6), "nothing past the row's ends: {parts:?}");
+    let reach = spans.iter().fold(first, |end, s| if s.0 <= end + 1e-6 { end.max(s.1) } else { end });
+    assert!(reach >= last - 1e-6, "one line from {first} to {last}, it stops at {reach}: {parts:?}");
+}

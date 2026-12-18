@@ -717,10 +717,11 @@ pub(crate) fn project_page_kept(
         }
         let mut parts = Vec::new();
         for part in 0..l.parts() {
-            let h = prev.label(l.rep, part).unwrap_or_else(|| d.new_handle());
+            let key = crate::project::HandleMap::label_key(l.leg, part);
+            let h = prev.label(l.rep, key).unwrap_or_else(|| d.new_handle());
             if let Some(e) = crate::wires::draw::label_part_entity(&draw, &l, part, h) {
                 ents.push(e);
-                map.insert_label(l.rep, part, l.conductor, h);
+                map.insert_label(l.rep, key, l.conductor, h);
                 parts.push(h);
             }
         }

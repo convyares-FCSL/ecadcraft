@@ -122,12 +122,13 @@ ECAD adds nothing by a rule. They appear in the terminal plan in position order 
 ## Jumper bars
 
 A jumper bar joins positions of one strip into one net. It is a part owned by the strip, not a wire,
-and is drawn, on every page, at its terminals: each terminal in the bar draws a short dashed piece at its centre
-height, toward the position before it and the one after it that the bar joins it to. Terminals drawn beside each
-other on a row (nothing of that level between them) join into one dashed line through their centres; a terminal whose
-joined neighbour is drawn elsewhere (another row or page) shows just a stub toward that side. Nothing is drawn between
-rows or across the sheet. On a row with a line each position's label sits below right of its circle, clear of the line
-(unless it was placed by hand).
+and is drawn, on every page, at its terminals, as a dashed line at their centre height. Two terminals of the strip
+drawn side by side on a row, of any level, that the strip's jumper bars join (across positions, or between the levels
+of one position, directly or through other bars) have the line run between them, so a row joined end to end is one
+line. A terminal joined to one drawn elsewhere (another row or page, or past a terminal the bars do not join) shows
+just a stub toward that side: toward the position before or after it, or to the right for another level of its
+position. Nothing is drawn between rows or across the sheet. On a row with a line each position's label sits below
+right of its circle, clear of the line (unless it was placed by hand).
 
 To keep a jumper bar but stop drawing it, hide it: **Hide** in the Jumper tool before you finish, or `jumper {"jumper_bar": {...}, "shown": false}`. A hidden jumper bar still joins its positions into one net and is still on the parts list. Erasing a drawn jumper bar line deletes the jumper bar.
 
