@@ -29,15 +29,13 @@ pub(crate) const FRAME_DEPTH: f64 = HEADER_BAND + MARK_BAND + NAME_BAND;
 /// The height of a role name drawn under its pin, mm (`point_label`'s built-in).
 const ROLE_H: f64 = 1.5;
 
-/// A cell's graphics: its share of the card's top edge through its
-/// points, its two dividers down the header band (adjacent cells draw theirs on one line), the role
-/// names under the pins of a multi-point cell, and its mark at the centre of the mark band. No
-/// bottom edge and no leads: the card's frame closes the box.
+/// A cell's graphics: its share of the card's top edge through its points, the role names under the pins of a
+/// multi-point cell, and its mark at the centre of the mark band. The dividers and the edge across gaps between cells
+/// are its card's frame's ([`crate::plc::draw`]): one divider between two cells at whatever pitch they are placed.
 pub(super) fn cell_graphics(key: StarterKey) -> Vec<Primitive> {
     let Some((w, points)) = cell_shape(key) else { return Vec::new() };
     let h = w / 2.0;
-    let div = CELL_TOP - HEADER_BAND;
-    let mut g = vec![line((-h, CELL_TOP), (h, CELL_TOP)), line((-h, CELL_TOP), (-h, div)), line((h, CELL_TOP), (h, div))];
+    let mut g = vec![line((-h, CELL_TOP), (h, CELL_TOP))];
     if points.len() > 1 {
         for (role, x) in points {
             // Under the pin label, which sits right of the point, 2.5 under the edge.

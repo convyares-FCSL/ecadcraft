@@ -748,7 +748,31 @@ fn an_ai_channels_points_read_raw_and_readable() {
     assert!(shown.contains(".0.Uv"), "the record holds the roles");
 }
 
-/// A PLC rack's own slots and a card's own pin layout, a cable's type as written with the cores its notation
+/// An IO-Link port's points (`C`, `RES`, `US`, `M`) read in the inspector's Readable view by their roles, and the
+/// stored record decodes and holds them (Raw).
+#[test]
+fn an_io_link_ports_points_read_raw_and_readable() {
+    let d = TempDir::new("iol_points");
+    let (mut h, _c1, _c2, _w) = small_project(54);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("iol.ecad")})).unwrap();
+    h.run("place", json!({"symbol": "chiol", "at": [300, 100]})).unwrap();
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    let seq = panel.log.iter().rev().find(|t| t.ops.iter().any(|o| matches!(o, ecad_model::Op::AddConnectionPoint { .. }))).expect("the cell").seq;
+    let points: Vec<String> =
+        panel.tx(seq).ops.iter().map(op_view).filter(|v| v.name == "AddConnectionPoint").filter_map(|v| v.after.map(|a| a.to_string())).collect();
+    for role in [".0.C\"", ".0.RES", ".0.US", ".0.M\""] {
+        assert!(points.iter().any(|p| p.contains(role)), "{role} in {points:?}");
+    }
+    let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+    assert_eq!(rec.check, Ok(()));
+    assert!(objects::printable(&rec.shown).contains(".0.RES"), "the record holds the roles");
+}
+
+/// A PLC rack's own slots and a card's own pin layout and address style, a cable's type as written with the cores its notation
 /// names, and a wire's run length read in the inspector's Raw and Readable views as typed fields, and the stored
 /// records hold them.
 #[test]
@@ -761,6 +785,7 @@ fn typed_plc_cable_and_wire_values_read_raw_and_readable() {
     let card: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "plcai", "at": [360, 100]})).unwrap(), "device");
     h.run("setprop", json!({"device": rack.hex(), "key": "plc.slots", "value": "12"})).unwrap();
     h.run("setprop", json!({"device": card.hex(), "key": "plc.pins", "value": "channel"})).unwrap();
+    h.run("plcaddress", json!({"card": card.hex(), "style": "slot"})).unwrap();
     h.run("cablenew", json!({"type": "YSLY-JZ 7G1.5"})).unwrap();
     h.run("setprop", json!({"wire": w.hex(), "key": "length", "value": "12.5"})).unwrap();
     h.run("qsave", Value::Null).unwrap();
@@ -771,6 +796,7 @@ fn typed_plc_cable_and_wire_values_read_raw_and_readable() {
     for (field, op) in [
         ("\"slots\":12", "ModifyDevice"),
         ("\"pins\":\"channel\"", "ModifyDevice"),
+        ("\"address_style\":\"slot\"", "ModifyDevice"),
         ("\"type_cores\"", "CreateCable"),
         ("\"length\":\"12.5\"", "ModifyWire"),
     ] {

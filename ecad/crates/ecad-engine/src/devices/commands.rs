@@ -100,6 +100,11 @@ pub struct PlaceParams {
     /// device this symbol makes, and a first contact takes its numbers from them. Refused with a device that exists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contacts: Option<String>,
+    /// A new PLC card made by its first channel cell: its channel count, 1–256 (absent: the project's
+    /// `plc.<type>.channels`), so its pins are numbered for that count from the first channel. Refused with a card that
+    /// exists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels: Option<u32>,
 }
 
 impl PlaceParams {
@@ -123,6 +128,7 @@ impl PlaceParams {
             function: None,
             location: None,
             contacts: None,
+            channels: None,
         }
     }
 
@@ -210,6 +216,9 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
     if own_path && params.contacts.is_some() {
         return Err(CmdError::refused(CONTACTS_WITH_DEVICE_SYMBOL));
     }
+    if params.channels.is_some() && ecad_electrical::plc::channels::cell_type(starter).is_none() {
+        return Err(CmdError::refused("`channels` goes with a new card's first channel cell; plcadd takes it for a card body."));
+    }
     // A continuation is a tagless component of its own.
     if starter.kind == ecad_electrical::symbols::Kind::Tagless {
         return Ok(PlaceReply::Continuation(Box::new(crate::wires::commands::place_tagless(
@@ -240,6 +249,7 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
     let rack = params.rack.clone();
     let slot = params.slot.as_ref().map(TextOrNumber::text);
     let contacts = params.contacts.clone();
+    let turn = params.rotation.is_none();
     let placed = in_project(s, |p, pg, page| {
         let doc = p.ledger.document();
         let target = rules::device_target(doc, device, tag.as_deref())?;
@@ -257,7 +267,14 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
             .then(|| ecad_electrical::wires::placing::landing_point(doc, page, at))
             .flatten();
         let origin = landing.map_or(at, |on| on.at);
-        let placement = Placement { origin, rotation: Radians::from(degrees), mirror, scale: 1.0 };
+        let mut placement = Placement { origin, rotation: Radians::from(degrees), mirror, scale: 1.0 };
+        // A card body placed into its card near the line of the card's cells goes onto it: its L+ and M inside the
+        // card's one frame.
+        if let ecad_electrical::devices::placing::Target::Join(c) = &target
+            && ecad_electrical::plc::rack::CardType::of_symbol(starter).is_some_and(|t| !t.is_rack())
+        {
+            crate::plc::commands::channels::snap_to_card_line(doc, *c, page, starter, &mut placement, turn);
+        }
         let style = style(p);
         // A joined contact takes its part's next free offered labels.
         let offer_slot = match (&target, starter.kind) {

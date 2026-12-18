@@ -52,6 +52,18 @@ crate::word_enum! {
         Cq,
         #[strum(serialize = "L-")]
         SupplyMinus,
+        /// An IO-Link port's communication point.
+        #[strum(serialize = "C")]
+        Comm,
+        /// A port's reserved point.
+        #[strum(serialize = "RES")]
+        Reserved,
+        /// A port's sensor supply.
+        #[strum(serialize = "US")]
+        PortSupply,
+        /// A port's ground.
+        #[strum(serialize = "M")]
+        Ground,
     }
 }
 

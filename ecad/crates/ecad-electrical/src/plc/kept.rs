@@ -256,7 +256,7 @@ impl Plc {
         let RackRef::Rack(r) = card.rack else { return None };
         let b = self.blocks.get(&c)?;
         let slot = card.slot?;
-        let style = address::Style::of(doc, r);
+        let style = address::Style::of_card(doc, r, c);
         let shown = i.saturating_add(channels::first_number(doc, c));
         address::automatic(style, card.ty, b, slot, i, shown, address::word_size(doc, c, card.ty), output)
     }

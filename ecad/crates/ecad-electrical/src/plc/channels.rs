@@ -353,14 +353,10 @@ pub(crate) fn role_named(s: &Starter, word: &str) -> Result<ChannelRole, CmdErro
     })
 }
 
-/// The point a cell lands on a single wire by default (pack re-run, bug 10): an IO-Link port's
-/// C/Q (its signal; L+ and L- are its supply), else its first point.
+/// The point a cell lands on a single wire by default: its first, which its card type's data lists first as its
+/// signal point (an IO-Link port's `C`, not its supply).
 pub(crate) fn landing_role(s: &Starter) -> Option<ChannelRole> {
-    let roles = roles_of(s);
-    if cell_type(s) == Some(CardType::Iol) && roles.contains(&ChannelRole::Cq) {
-        return Some(ChannelRole::Cq);
-    }
-    roles.first().copied()
+    roles_of(s).first().copied()
 }
 
 /// Whether the wire crossed at `m` runs mostly down from the crossing (pack re-run, bug 8): its

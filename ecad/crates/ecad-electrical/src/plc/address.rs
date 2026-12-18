@@ -56,6 +56,14 @@ impl Style {
         }
     }
 
+    /// Card `c`'s style in rack `r`: the card's own, else the rack's ([`Style::of`]).
+    pub fn of_card(doc: &Document, r: DeviceId, c: DeviceId) -> Style {
+        match crate::plc::edit::module_of(doc, c).and_then(|m| m.address_style) {
+            Some(s) => Style::of_stored(s),
+            None => Style::of(doc, r),
+        }
+    }
+
     /// The style a station stores.
     pub(crate) fn of_stored(s: ecad_model::objects::plc::AddressStyle) -> Style {
         use ecad_model::objects::plc::AddressStyle as A;
@@ -324,7 +332,7 @@ pub(crate) fn of_channel(
     };
     let Some(b) = b else { return (None, None) };
     let b = &b;
-    let style = Style::of(doc, r);
+    let style = Style::of_card(doc, r, c);
     let shown_no = i.saturating_add(crate::plc::channels::first_number(doc, c));
     let word = word_size(doc, c, ty);
     let main = automatic(style, ty, b, slot, i, shown_no, word, shows_output(ty));

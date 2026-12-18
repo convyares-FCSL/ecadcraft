@@ -50,10 +50,11 @@ least). The built-in card types:
 | AO | any | `+` `-` |
 | RTD | RTD | `I+` `S+` `S-` `I-` |
 | RTD | thermocouple | `+` `-` |
-| IOL | IO-Link | `L+` `C/Q` `L-` |
+| IOL | IO-Link | `C` `RES` `US` `M` |
 
 `U+` is the voltage input, `U-` its return, `Uv` the sensor supply, `I+` the current input; `S+` and `S-`
-sense an RTD that `I+` and `I-` feed. A point's role is stored with it (its key, `.3.U+`); its pin comes from
+sense an RTD that `I+` and `I-` feed; an IO-Link port's `C` is its communication point, `RES` reserved, `US` its
+supply and `M` its ground. A cell lands its first point on a single wire. A point's role is stored with it (its key, `.3.U+`); its pin comes from
 the card's pin layout, below. Not channel points: the card body's own supply (`L+`, `M`), the pins' numbers
 and a per-channel choice of signal (the card's signal decides for all its channels).
 
@@ -62,22 +63,29 @@ and a per-channel choice of signal (the card's signal decides for all its channe
 Channels are drawn as cells: `chdi`, `chdq`, `chai`, `chao`, `chrtd`, `chtc` (thermocouple), `chiol`, or
 the compact `di` and `do`. Cells of one card on one line read as the card: they form one box (across a gap too, unless another card's
 cells sit in it), with the card's name
-block bottom left and its type (`DI 16`) bottom right. A card body is one power cell with `L+` and `M`;
+block bottom left and its type (`DI 16`) bottom right. The box carries its top edge across gaps and draws one divider
+midway between two cells, whatever their pitch; a cell outside any box (turned 90°, or with the frame hidden) draws its
+own share. A card body is one power cell with `L+` and `M`;
 placed at the end of the cells it closes the box.
 
 - **Channel…** (PLC group in the tool strip) places channels as a fence: a line across wires puts the
   card's next channels on them. A cell with N points takes N consecutive wires crossed, one per point, when
   they are 10 mm apart (its point pitch); otherwise each wire gets a cell of its own, landed on its signal
-  point (`C/Q` for IO-Link, else its first), or on the point named with `point`. Cells closer together than
+  point (its first: `C` for IO-Link), or on the point named with `point`. Cells closer together than
   a cell is wide (20 mm for DI and DQ, 40 mm for AI and RTD) are refused before anything is written, saying
   both ways out: the cell's width between wires, or N wires at the pitch per cell. The same tool draws a card's remaining channels as spares,
-  continuing the line of its cells on the page, turned as they are, inside the same box.
+  continuing the line of its cells on the page, turned as they are, inside the same box, spaced as its last two cells
+  are, or at the `pitch` given (`plcchannels {"card": "-A02", "rest": true, "pitch": 50}`; at least a cell's width).
 - Cells are turned 180° (the box above them) where their wires run down, so an output card's texts stay clear
   of its wires. A cell placed into a card without a rotation takes the rotation and line of that card's cells
   near it, so it joins their box.
 - Each cell shows its channel number, its address and its description written upwards under it; a
   drawn spare reads `Spare`. The channel number hides on its own, leaving the pins, on a cell, a card, a page or
   the project: `showtext {"kind": "channel_number", "show": "no", "device": "<card id>"}`.
+- A card made by its first cell takes its channel count then, so its pins are numbered for it from the first channel:
+  `place {"symbol": "chtc", "at": [40, 95], "channels": 8}` numbers channel 0 `1`/`9`. `plcadd` takes `channels` and the
+  `signal` its channels carry: `plcadd {"symbol": "plcrtd", "signal": "thermocouple", "channels": 8}` makes an RTD card
+  drawn with `chtc` cells.
 - A channel point's label is its **pin** (`-A02:4`), given once and never renumbered: role by role, or
   channel by channel with the project default **Pin layout of a card**, or the card's own
   (`setprop {"device": "-A02", "key": "plc.pins", "value": "channel"}`).
@@ -95,6 +103,9 @@ Addresses are automatic by slot and channel, per rack, in the project's **Addres
 | `percent` | `%I0.0`, `%IW64` |
 | `slot` | `I:3/04` |
 | `none` | no address |
+
+A card can have its own style over its rack's, so one card prints its addresses where the rest show none:
+`plcaddress {"card": "-A05", "style": "slot"}` (`null` follows the rack's again).
 
 A typed address wins and shows `*` in lists. Fixing a whole rack's addresses keeps them where they are
 when cards move. The first input and output byte, bytes per analogue channel and per IO-Link port are
@@ -200,10 +211,11 @@ n channels**, **Clear the typed address**, …).
 plcslot {"card": "<id>", "rack": "-A01", "slot": 5}
 plcracks {}
 plcchannels {"card": "-A02", "from": [x0, y], "to": [x1, y]}
-plcchannels {"card": "-A02", "rest": true}
+plcchannels {"card": "-A02", "rest": true, "pitch": 50}
 plcchannel {"card": "-A02", "channel": 3, "text": "Pump 1 run", "tag": "Pump_1_run", "safe": "off"}
 plcaddress {"rack": "-A01", "style": "iec"}
 plcaddress {"rack": "-A01", "fix": true}
+plcaddress {"card": "-A05", "style": "slot"}
 plccardtype {"card": "<id>", "type": "dq"}
 plcmaketags {"card": "<id>"}
 plcexport {"rack": "-A01", "path": "C:/tmp/tags.csv"}

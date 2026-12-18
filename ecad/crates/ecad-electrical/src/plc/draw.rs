@@ -73,6 +73,8 @@ pub struct Run {
     /// Its leftmost and rightmost pieces are cells (not the body).
     pub left_cell: bool,
     pub right_cell: bool,
+    /// Its pieces' spans along the top line, left to right: (left, right, a cell rather than the body).
+    pub spans: Vec<(f64, f64, bool)>,
 }
 
 /// Whether the frame of card `c` is drawn (`plc.frame.show`).
@@ -209,6 +211,7 @@ fn make_run(card: DeviceId, dir: f64, pieces: &[Piece]) -> Run {
         last,
         left_cell: pieces.first().is_some_and(|p| p.channel.is_some()),
         right_cell: pieces.last().is_some_and(|p| p.channel.is_some()),
+        spans: pieces.iter().map(|p| (p.left, p.right, p.channel.is_some())).collect(),
     }
 }
 
@@ -260,7 +263,28 @@ pub fn parts_on_page_measured(doc: &Document, page: PageId, m: &dyn Look) -> Vec
     for run in runs_on_page(doc, page) {
         frame_parts(doc, &run, m, &mut out);
     }
+    for (rid, r) in doc.representations_on(page) {
+        lone_cell_parts(doc, rid, r, &mut out);
+    }
     out
+}
+
+/// A cell outside any frame (turned 90°, or its card's frame hidden) draws its own two dividers down the header band,
+/// closing its share of the edge.
+fn lone_cell_parts(doc: &Document, rid: RepresentationId, r: &ecad_model::Representation, out: &mut Vec<Part>) {
+    let Subject::Device(c) = r.subject else { return };
+    let Some(s) = crate::devices::tags::rep_starter(doc, r) else { return };
+    let Some((w, _)) = crate::symbols::cells::cell_shape(s.key) else { return };
+    if framed(doc, c, rid, r) {
+        return;
+    }
+    let Some((_, pl)) = crate::devices::tags::rep_definition(doc, r) else { return };
+    let (h, div) = (w / 2.0, CELL_TOP - HEADER_BAND);
+    let lines = [((-h, CELL_TOP), (-h, div)), ((h, CELL_TOP), (h, div))];
+    for (k, (a, b)) in (0u32..).zip(lines) {
+        let shape = Shape::Line(pl.apply(Pt::new(a.0, a.1)), pl.apply(Pt::new(b.0, b.1)));
+        out.push(Part { rep: rid, index: INDEX_BASE + k, shape, aci: None, row: None, bar: false });
+    }
 }
 
 fn frame_parts(doc: &Document, run: &Run, m: &dyn Look, out: &mut Vec<Part>) {
@@ -294,8 +318,25 @@ fn frame_parts(doc: &Document, run: &Run, m: &dyn Look, out: &mut Vec<Part>) {
         k += 1;
     };
     let p = Pt::new;
+    // The top edge across the gaps between pieces (each piece draws its own share), so pieces at any pitch share one
+    // edge; on past the last piece to `r` when widened.
+    for w in run.spans.windows(2) {
+        if let [(_, ar, _), (bl, _, _)] = w
+            && *bl > ar + ABUT
+        {
+            push(Shape::Line(p(*ar, run.top), p(*bl, run.top)), out);
+        }
+    }
     if widened {
         push(Shape::Line(p(run.right, run.top), p(r, run.top)), out);
+    }
+    // One divider between two neighbouring cells, midway, down the header band (the body has its own at its edges).
+    let div = run.top + run.dir * HEADER_BAND;
+    for w in run.spans.windows(2) {
+        if let [(_, ar, true), (bl, _, true)] = w {
+            let x = (ar + bl) / 2.0;
+            push(Shape::Line(p(x, run.top), p(x, div)), out);
+        }
     }
     push(Shape::Line(p(l, run.top), p(l - sl, bottom)), out);
     push(Shape::Line(p(r, run.top), p(r + sr, bottom)), out);

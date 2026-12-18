@@ -349,6 +349,10 @@ pub struct PlcModule {
     /// `plc.address.analog.bytes` / `plc.address.iol.bytes`.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "channel_bytes_in_range")]
     pub channel_bytes: Option<u8>,
+    /// How its channels are addressed; `None` follows its station's `address_style`, else the project's
+    /// `plc.address.style`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address_style: Option<AddressStyle>,
 }
 
 impl Default for PlcModule {
@@ -811,6 +815,7 @@ impl PlcModule {
             first_channel: None,
             pins: None,
             channel_bytes: None,
+            address_style: None,
         }
     }
 
