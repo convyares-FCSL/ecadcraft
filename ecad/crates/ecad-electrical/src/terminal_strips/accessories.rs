@@ -555,11 +555,15 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
     for (n, j) in &strip.jumper_bars {
         let p = &j.positions;
         // A jumper bar runs on one level (positions without it are skipped); a cross-level
-        // jumper bar joins levels of one position and is one bridge.
-        let cross = p.spans().into_iter().find_map(|sp| match sp {
-            jumper_bars::Span::Levels { lo, hi, .. } => Some((lo, hi)),
-            jumper_bars::Span::Positions { .. } => None,
-        });
+        // jumper bar joins levels of one position, written as a range (`1.1-1.3`) or as its points (`1, 1.2, 1.3`).
+        let cross = p
+            .spans()
+            .into_iter()
+            .find_map(|sp| match sp {
+                jumper_bars::Span::Levels { lo, hi, .. } => Some((lo, hi)),
+                jumper_bars::Span::Positions { .. } => None,
+            })
+            .or_else(|| one_position_levels(&p.spans()));
         let level = if cross.is_some() { None } else { Some(p.level().unwrap_or(1)) };
         let labels: Vec<String> = p
             .select_keyed(&order, &keys)
@@ -699,10 +703,10 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
     }
     // Jumper bars, bought as whole bars per part: links that meet in a lane on one level are one run, cut from bars
     // of `a.bar` positions (whole bars, then the remainders packed onto as few bars as fit); a cross-level jumper bar is
-    // one bridge each.
+    // a piece one position long, cut from the same bars.
     type PartKey = (Option<String>, Option<String>);
     let mut runs: BTreeMap<(PartKey, Option<u32>, usize), Vec<(usize, usize)>> = BTreeMap::new();
-    let mut bridges: BTreeMap<PartKey, usize> = BTreeMap::new();
+    let mut pieces: BTreeMap<PartKey, usize> = BTreeMap::new();
     let mut shown: BTreeMap<PartKey, Part> = BTreeMap::new();
     for l in &a.jumper_bars {
         if l.bars == 0 {
@@ -712,12 +716,12 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
         let key = (p.0.clone(), p.1.clone());
         shown.entry(key.clone()).or_insert(p);
         if l.cross.is_some() {
-            *bridges.entry(key).or_default() += l.bars;
+            *pieces.entry(key).or_default() += l.bars;
         } else {
             runs.entry((key, l.level, l.lane)).or_default().push((l.first, l.last));
         }
     }
-    let mut spans: BTreeMap<PartKey, Vec<usize>> = BTreeMap::new();
+    let mut spans: BTreeMap<PartKey, Vec<usize>> = pieces.into_iter().map(|(key, n)| (key, vec![1; n])).collect();
     for ((key, level, _), mut links) in runs {
         links.sort_unstable();
         let mut merged: Vec<(usize, usize)> = Vec::new();
@@ -736,7 +740,7 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
     let mut jumpers: Vec<AccBom> = Vec::new();
     a.bar_count = 0;
     for (key, (pn, mk, ds, ar)) in shown {
-        let qty = bars_for(spans.get(&key).map_or(&[][..], Vec::as_slice), a.bar) + bridges.get(&key).copied().unwrap_or(0);
+        let qty = bars_for(spans.get(&key).map_or(&[][..], Vec::as_slice), a.bar);
         if qty == 0 {
             continue;
         }
@@ -760,6 +764,23 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
     a.bom = bom;
     a.no_part = no_part;
     a
+}
+
+/// The lowest and highest level a jumper bar written as points of one position joins (`1, 1.2, 1.3`: 1 and 3): a
+/// cross-level jumper bar as its range form (`1.1-1.3`) is. `None` when its items name more than one position, a
+/// range, or one level only.
+fn one_position_levels(spans: &[jumper_bars::Span]) -> Option<(u32, u32)> {
+    let mut at: Option<&str> = None;
+    let (mut lo, mut hi) = (u32::MAX, 0);
+    for sp in spans {
+        let jumper_bars::Span::Positions { a, b, level, .. } = sp else { return None };
+        if a != b || at.is_some_and(|p| p != a.as_str()) {
+            return None;
+        }
+        at = Some(a.as_str());
+        (lo, hi) = (lo.min(*level), hi.max(*level));
+    }
+    (at.is_some() && lo < hi).then_some((lo, hi))
 }
 
 /// How many bars of `bar` positions the runs `spans` (positions each) are cut from: a run longer than a bar takes

@@ -142,7 +142,8 @@ for example) or the levels of one position. On a fuse or disconnect level a jump
 positions say clamp 2: `1.1/2-4.1/2`. The BOM counts jumper bars as bought: jumper bars that meet in a lane on one
 level are one run, and each part's runs are cut from bars of the bar size (10 unless the strip or project says
 otherwise): whole bars, then the short pieces fitted onto as few bars as hold them. A jumper bar between the levels
-of one position is one bridge.
+of one position, written as a range (`1.1-1.3`) or as its points (`1, 1.2, 1.3`), is a piece one position long cut
+from the same bars.
 
 A jumper bar is strip data: typed positions may name a level that no page draws. To link 2.1 on one page to 3.2 on
 another through 3.1, which is drawn nowhere, type `jumper {"strip": ..., "positions": "2-3, 3.1-3.2"}`, or make

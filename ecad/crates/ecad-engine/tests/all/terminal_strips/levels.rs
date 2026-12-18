@@ -1605,3 +1605,25 @@ fn wire_report_follows_label_changes() {
     step(&mut m.h, "terminalblocklabel", json!({"connection_point": t.hex(), "text": "2S"}));
     step(&mut m.h, "projectprops", json!({"props": {"terminal_block.level.separator": "none"}}));
 }
+
+/// A jumper bar between the levels of one position is a piece of a bar, however its positions are written (`1.1-1.3`
+/// or `1, 1.2, 1.3`): its pieces add up into bars of the strip's bar length, as the jumper bars along a level do.
+#[test]
+fn a_link_between_levels_is_a_piece_of_a_bar_however_it_is_written() {
+    let bought = |written: [&str; 3]| {
+        let (mut m, x1) = with_lnpe(0x7036_0020);
+        m.h.run("strip", json!({"strip": x1.hex(), "bar_length": 2})).unwrap();
+        m.h.run("strippart", json!({"strip": x1.hex(), "item": "jumper", "maker": "Maker", "part_number": "JB-2"})).unwrap();
+        for positions in written {
+            m.h.run("jumper", json!({"strip": x1.hex(), "positions": positions})).unwrap();
+        }
+        let bom = m.h.run("bom", json!({"limit": 500})).unwrap();
+        let rows = bom["rows"].as_array().unwrap().clone();
+        let row = rows.iter().find(|r| r["part_number"] == "JB-2").unwrap_or_else(|| panic!("a jumper row: {rows:#?}"));
+        row["qty"].as_f64().unwrap()
+    };
+    let ranges = bought(["1.1-1.3", "2.1-2.3", "3.1-3.3"]);
+    let points = bought(["1, 1.2, 1.3", "2, 2.2, 2.3", "3, 3.2, 3.3"]);
+    assert_eq!(ranges, points, "the same links, written two ways, buy the same bars");
+    assert!(ranges < 3.0, "three one-position pieces fit on fewer bars of two than one bar each: {ranges}");
+}

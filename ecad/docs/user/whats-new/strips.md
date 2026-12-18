@@ -6,3 +6,4 @@
 - PE positions are green and yellow, on screen and in a colour print or DXF; printed black, the green stripes are an ink hatch. The text stays in ink.
 - Terminal numbers and other connection point labels are 1.8 mm high.
 - An option shows each far end device beyond the targets: neighbouring positions to the same device share one box with its tag and place (off by default, per project or page).
+- The BOM counts a jumper bar between the levels of one position as a piece one position long, cut from the same bars as the jumper bars along a level, whether its positions are written as a range (`1.1-1.3`) or as points (`1, 1.2, 1.3`).
