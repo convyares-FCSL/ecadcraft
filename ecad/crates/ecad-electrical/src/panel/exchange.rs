@@ -363,7 +363,8 @@ pub fn export(doc: &Document, e: EnclosureId) -> Result<PanelExchange, CmdError>
                 shape: ExchangeShape::of(shape),
                 note: text_of(&item.note),
             }),
-            PanelItemKind::Dimension { .. } => {}
+            // A busbar is not in the exchange format yet.
+            PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => {}
         }
     }
     if runs.len() > MAX_RUNS || cut_outs.len() > MAX_RUNS {

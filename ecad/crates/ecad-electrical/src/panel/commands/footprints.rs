@@ -384,6 +384,9 @@ fn move_item(doc: &Document, id: PanelItemId, before: PanelItem, by: [f64; 2], f
         PanelItemKind::Dimension { .. } => {
             return Err(CmdError::refused("A dimension follows what it measures; change its offset with `dimension`."));
         }
+        PanelItemKind::Busbar { .. } => {
+            return Err(CmdError::refused("A busbar follows its devices; move them, or change its ends with `panelbusbar`."));
+        }
     }
     let mut ops = Vec::new();
     if before.is_rail() {

@@ -49,6 +49,10 @@ pub struct PagepropsParams {
     /// A panel layout page's scale (`1:4`): nothing stored moves, the page redraws.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scale: Option<ecad_model::objects::panel::Scale>,
+    /// Whether a panel layout page prints its cable-entry list (`shown` or `hidden`; a rail's detail page starts
+    /// hidden): nothing stored moves, the page redraws.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cable_entry: Option<ecad_model::objects::panel::CableEntry>,
     /// What a new function or location does to the page's device symbols: propose (default),
     /// move or keep.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -324,21 +328,26 @@ impl Generic for Pageprops {
             return Err(CmdError::NotFound(ecad_model::Noun::Page));
         }
         let scale = p.scale.map(|s| panel_scale(doc, page, s)).transpose()?;
-        if !change.writes() && scale.is_none() {
-            return Ok(Outcome::answer(page_reply(doc, &Book::of(doc), page, cx.derived.kept_reports())));
+        if p.cable_entry.is_some() && doc.pages().get(&page).and_then(|x| x.kind.enclosure()).is_none() {
+            return Err(CmdError::refused(CABLE_ENTRY_PANEL_ONLY));
+        }
+        let look = cx.look;
+        // A panel layout page's answer names the notes it has no room for.
+        let with_notes = move |doc: &Document, r: PageReply| PageReply { notes_not_shown: crate::panel::notes::page_words(doc, page, look), ..r };
+        if !change.writes() && scale.is_none() && p.cable_entry.is_none() {
+            return Ok(Outcome::answer(with_notes(doc, page_reply(doc, &Book::of(doc), page, cx.derived.kept_reports()))));
         }
         change.mode = proposal_mode(p.proposal);
         let mut plan = if change.writes() { page_props(doc, cx.ids, page, &change, cx.derived.kept_reports())? } else { PropsPlan::default() };
-        if let Some(scale) = scale {
-            with_scale(doc, page, scale, &mut plan.ops);
+        if scale.is_some() || p.cable_entry.is_some() {
+            with_view(doc, page, scale, p.cable_entry, &mut plan.ops);
         }
         if plan.ops.is_empty() {
             let reply = PageReply { changed: Some(false), ..page_reply(doc, &Book::of(doc), page, cx.derived.kept_reports()) };
-            return Ok(Outcome::answer(reply));
+            return Ok(Outcome::answer(with_notes(doc, reply)));
         }
-        Ok(props_outcome(doc, "Page properties", plan, &mut cx.state, move |doc, views| PageReply {
-            changed: Some(true),
-            ..page_reply(doc, &Book::of(doc), page, views.kept_reports())
+        Ok(props_outcome(doc, "Page properties", plan, &mut cx.state, move |doc, views| {
+            with_notes(doc, PageReply { changed: Some(true), ..page_reply(doc, &Book::of(doc), page, views.kept_reports()) })
         }))
     }
 }
@@ -365,11 +374,19 @@ fn panel_scale(doc: &Document, page: PageId, scale: ecad_model::objects::panel::
     }
 }
 
-/// `ops` with `page`'s scale set: in the page's own `ModifyPage` when they hold one, else in one of its own.
-fn with_scale(doc: &Document, page: PageId, scale: ecad_model::objects::panel::Scale, ops: &mut Vec<Op>) {
+/// The refusal of `cable_entry` on a page that is not a panel layout.
+pub const CABLE_ENTRY_PANEL_ONLY: &str = "Only a panel layout page has a cable-entry list.";
+
+/// `ops` with `page`'s scale and cable-entry list set (those given): in the page's own `ModifyPage` when they hold one,
+/// else in one of its own.
+fn with_view(
+    doc: &Document, page: PageId, scale: Option<ecad_model::objects::panel::Scale>, cable_entry: Option<ecad_model::objects::panel::CableEntry>,
+    ops: &mut Vec<Op>,
+) {
     let set = |kind: &mut ecad_model::PageKind| {
-        if let ecad_model::PageKind::PanelLayout { scale: s, .. } = kind {
-            *s = scale;
+        if let ecad_model::PageKind::PanelLayout { scale: s, view, .. } = kind {
+            *s = scale.unwrap_or(*s);
+            view.cable_entry = cable_entry.unwrap_or(view.cable_entry);
         }
     };
     for op in ops.iter_mut() {

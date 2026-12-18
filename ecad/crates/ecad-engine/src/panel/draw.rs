@@ -16,7 +16,8 @@ use cadcraft_engine::doc::color::Color;
 use cadcraft_engine::doc::{Common, Entity, EntityKind, HAlign, Handle, Lineweight, Text, VAlign};
 use cadcraft_engine::geom::Vec3;
 use ecad_electrical::panel::geometry::{Rect, item_point, item_rect};
-use ecad_electrical::panel::layout::{FaceLayout, NOTE_ROOM, layout};
+use ecad_electrical::panel::layout::{FaceLayout, layout};
+use ecad_electrical::panel::notes::NOTE_LINE;
 use ecad_electrical::panel::{anchor_point, footprint_area, footprint_size, footprints};
 use ecad_model::geometry::units::number_text;
 use ecad_model::look::TextKind;
@@ -220,7 +221,40 @@ impl Pen<'_> {
         self.line(FacePt::new(at.x.0 - dx, at.y.0), FacePt::new(at.x.0 + dx, at.y.0), THIN_WEIGHT, CONTINUOUS, Tone::Ink);
         self.line(FacePt::new(at.x.0, at.y.0 - dy), FacePt::new(at.x.0, at.y.0 + dy), THIN_WEIGHT, CONTINUOUS, Tone::Ink);
     }
+
+    /// A busbar over its devices: a box as long as they span, against their top edge (their right edge on an upright
+    /// rail), holding `BUSBAR [part number]` over `CUT TO LENGTH`.
+    fn busbar(&mut self, span: &ecad_electrical::panel::BusbarSpan, part_number: Option<&str>) {
+        let th = self.text_height(TextKind::Description);
+        let deep = BUSBAR_DEPTH * th;
+        let r = span.over;
+        let (bar, rotation, along) = match span.axis {
+            Axis::Horizontal => (Rect { x0: r.x0, y0: r.y1, x1: r.x1, y1: r.y1 + deep }, 0.0, r.width()),
+            Axis::Vertical => (Rect { x0: r.x1, y0: r.y0, x1: r.x1 + deep, y1: r.y1 }, 90.0, r.height()),
+        };
+        self.rect(&bar, FOOTPRINT_WEIGHT, CONTINUOUS, Tone::Ink);
+        let first = match part_number.map(str::trim).filter(|p| !p.is_empty()) {
+            Some(p) => format!("{BUSBAR_WORD} [{p}]"),
+            None => BUSBAR_WORD.to_string(),
+        };
+        // The two lines either side of the box's middle, across the bar.
+        let c = bar.centre();
+        let off = 0.7 * th;
+        let (a, b) = match span.axis {
+            Axis::Horizontal => (FacePt::new(c.x.0, c.y.0 + off), FacePt::new(c.x.0, c.y.0 - off)),
+            Axis::Vertical => (FacePt::new(c.x.0 - off, c.y.0), FacePt::new(c.x.0 + off, c.y.0)),
+        };
+        let room = Some(along * 0.95);
+        self.text(a, &first, TextKind::Description, HAlign::Center, VAlign::Middle, rotation, Tone::Ink, room);
+        self.text(b, CUT_TO_LENGTH, TextKind::Description, HAlign::Center, VAlign::Middle, rotation, Tone::Ink, room);
+    }
 }
+
+/// A busbar's box, across the bar, in text heights: two lines and the room round them.
+const BUSBAR_DEPTH: f64 = 3.2;
+/// What a busbar's box says, the part number after the first word.
+const BUSBAR_WORD: &str = "BUSBAR";
+const CUT_TO_LENGTH: &str = "CUT TO LENGTH";
 
 /// Every part of panel layout page `page`, in drawing order (faces, items, footprints); empty for any
 /// other page. The cable-entry list reads the cable rows of `kept`, the kept report models (none: no list).
@@ -233,7 +267,7 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles, kept: Opti
     faces(enclosure, enc, &l, draw, &mut out, l.window.is_none());
     for (id, it) in doc.panel_items().iter().filter(|(_, it)| it.enclosure == enclosure) {
         let mut pen = Pen { l: &l, draw, face: it.face, of: PanelObject::Item(*id), out: &mut out };
-        item(doc, enc, &it.kind, &mut pen);
+        item(doc, enc, it, &mut pen);
     }
     for f in footprints(doc, enclosure) {
         let mut pen = Pen { l: &l, draw, face: f.place.face, of: PanelObject::Footprint(f.rep), out: &mut out };
@@ -313,8 +347,11 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles, kept: Opti
         page_text(&mut out, draw, PanelObject::Face(enclosure, w.face), at, &caption, TextKind::Description, HAlign::Center, VAlign::Top);
     }
     rail_names(doc, enclosure, &l, draw, &mut out);
-    let floor = cable_entry(doc, enc, &l, draw, &mut out, kept, PanelObject::Face(enclosure, Face::Plate));
-    notes(doc, enclosure, &l, draw, &mut out, floor);
+    // Notes first; the cable-entry list fills the column below the lowest one.
+    let plan = ecad_electrical::panel::notes::plan(doc, enclosure, &l, draw.style(TextKind::Description).height);
+    notes(&plan, &l, draw, &mut out);
+    let ceiling = plan.bottom().map(|b| b - l.paper(NOTE_LINE));
+    cable_entry(doc, enc, &l, draw, &mut out, kept, PanelObject::Face(enclosure, Face::Plate), ceiling);
     out
 }
 
@@ -344,8 +381,9 @@ fn faces(e: EnclosureId, enc: &Enclosure, l: &FaceLayout, draw: &DrawStyles, out
     }
 }
 
-/// A rail, trunking run, cut-out or dimension.
-fn item(doc: &Document, enc: &Enclosure, kind: &PanelItemKind, pen: &mut Pen<'_>) {
+/// A rail, trunking run, cut-out, dimension or busbar.
+fn item(doc: &Document, enc: &Enclosure, it: &ecad_model::PanelItem, pen: &mut Pen<'_>) {
+    let kind = &it.kind;
     match kind {
         PanelItemKind::Rail { from, .. } => {
             let Some(r) = item_rect(kind) else { return };
@@ -382,11 +420,14 @@ fn item(doc: &Document, enc: &Enclosure, kind: &PanelItemKind, pen: &mut Pen<'_>
                 (None, None) => {}
             }
         }
+        PanelItemKind::Busbar { part, .. } => {
+            if let Some(span) = ecad_electrical::panel::busbar_span(doc, it) {
+                pen.busbar(&span, part.part_number());
+            }
+        }
     }
 }
 
-/// Paper millimetres between a note's lines and between notes.
-const NOTE_LINE: f64 = 1.5;
 /// A terminal screw on a generated device front, paper millimetres: its diameter and its distance in from the edge.
 const SCREW: f64 = 1.4;
 const SCREW_IN: f64 = 2.2;
@@ -425,21 +466,6 @@ fn page_line(out: &mut Vec<PanelPart>, of: PanelObject, a: Pt, b: Pt) {
     });
 }
 
-/// `text` broken at spaces into lines of at most `width` characters.
-fn wrap(text: &str, width: usize) -> Vec<String> {
-    let mut lines: Vec<String> = Vec::new();
-    for word in text.split_whitespace() {
-        match lines.last_mut() {
-            Some(l) if l.chars().count() + 1 + word.chars().count() <= width => {
-                l.push(' ');
-                l.push_str(word);
-            }
-            _ => lines.push(word.to_string()),
-        }
-    }
-    lines
-}
-
 /// Each rail's name above its left end; on a view showing the whole face, the page that shows it in detail. A rail's
 /// detail page names only its rail.
 fn rail_names(doc: &Document, e: EnclosureId, l: &FaceLayout, draw: &DrawStyles, out: &mut Vec<PanelPart>) {
@@ -466,64 +492,36 @@ fn rail_names(doc: &Document, e: EnclosureId, l: &FaceLayout, draw: &DrawStyles,
     }
 }
 
-/// Each shown item's note in the side column, level with the item, with a leader to it; notes never overlap.
-fn notes(doc: &Document, e: EnclosureId, l: &FaceLayout, draw: &DrawStyles, out: &mut Vec<PanelPart>, floor: f64) {
-    let Some(right) = l.column_right() else { return };
-    let height = draw.style(TextKind::Description).height;
-    let line = height + l.paper(NOTE_LINE);
-    // Characters a line holds: the column's width over a character's (about 0.62 of the height).
-    let width = ((l.paper(NOTE_ROOM - 6.0)) / (height * 0.62)).floor().max(10.0) as usize;
-    let mut items: Vec<(PanelItemId, Pt, String)> = doc
-        .panel_items()
-        .iter()
-        .filter(|(_, it)| it.enclosure == e)
-        .filter_map(|(id, it)| {
-            let note = it.note.as_ref()?;
-            let r = item_rect(&it.kind)?;
-            let anchor = FacePt::new(r.x0, (r.y0 + r.y1) / 2.0);
-            if l.window.is_some_and(|w| w.face != it.face || anchor.x.0 < w.lo.x.0 || anchor.y.0 < w.lo.y.0 || anchor.y.0 > w.hi.y.0) {
-                return None;
-            }
-            Some((*id, l.to_page(it.face, anchor)?, note.as_str().to_string()))
-        })
-        .collect();
-    // Top down: each note starts level with its item, or under the note above it.
-    items.sort_by(|a, b| b.1.y.total_cmp(&a.1.y));
-    let mut next = f64::INFINITY;
-    for (id, anchor, note) in items {
-        let lines = wrap(&note, width);
-        let top = (anchor.y + height / 2.0).min(next);
-        if top - line * (lines.len() as f64) < floor {
-            continue;
-        }
-        for (i, text) in lines.iter().enumerate() {
-            let y = top - line * i as f64;
-            page_text(out, draw, PanelObject::Item(id), Pt::new(right, y), text, TextKind::Description, HAlign::Right, VAlign::Top);
+/// The notes the view prints ([`ecad_electrical::panel::notes`]): each in the side column with a leader to its item.
+fn notes(plan: &ecad_electrical::panel::notes::NotePlan, l: &FaceLayout, draw: &DrawStyles, out: &mut Vec<PanelPart>) {
+    for n in &plan.placed {
+        for (i, text) in n.lines.iter().enumerate() {
+            let y = n.top - plan.line * i as f64;
+            page_text(out, draw, PanelObject::Item(n.item), Pt::new(plan.right, y), text, TextKind::Description, HAlign::Right, VAlign::Top);
         }
         // The leader: from the note's first line to the item.
-        let from = Pt::new(right + l.paper(1.0), top - height / 2.0);
-        page_line(out, PanelObject::Item(id), from, anchor);
-        next = top - line * lines.len() as f64 - l.paper(NOTE_LINE);
+        let from = Pt::new(plan.right + l.paper(1.0), n.top - plan.height / 2.0);
+        page_line(out, PanelObject::Item(n.item), from, n.anchor);
     }
 }
 
 /// The cables with an end at the enclosure's location, in the side column beside the view: `Cable entry`, then one line
-/// each (tag, type, gland, the far end). The list keeps to its box: from the view's foot up to the top of the drawing
-/// area, left of the view to the drawing area's left edge. Rows too many for one column go on in further columns to the
+/// each (tag, type, gland, the far end), when the view lists cables. The list keeps to its box: from the view's foot up
+/// to `ceiling` (under the notes, which come first) or else the top of the drawing area, left of the view to the drawing
+/// area's left edge; with no room for its heading and a line it prints nothing. Rows too many for one column go on in further columns to the
 /// left, all as wide as the widest row; rows too many for the box end in one line counting the rest and naming the
-/// cable schedule's page (`and 12 more: Cable schedule, page 08`). Returns the list's top (the floor the notes keep
-/// to).
+/// cable schedule's page (`and 12 more: Cable schedule, page 08`).
 #[allow(clippy::too_many_arguments)]
 fn cable_entry(
     doc: &Document, enc: &Enclosure, l: &FaceLayout, draw: &DrawStyles, out: &mut Vec<PanelPart>,
-    kept: Option<&ecad_electrical::reports::kept::ReportModels>, of: PanelObject,
-) -> f64 {
-    let (Some(right), Some((lo, _))) = (l.column_right(), l.shown_rect(enc)) else { return f64::NEG_INFINITY };
-    if !l.view.faces.shows(Face::Plate) {
-        return f64::NEG_INFINITY;
+    kept: Option<&ecad_electrical::reports::kept::ReportModels>, of: PanelObject, ceiling: Option<f64>,
+) {
+    let (Some(right), Some((lo, _))) = (l.column_right(), l.shown_rect(enc)) else { return };
+    if !l.view.faces.shows(Face::Plate) || l.view.cable_entry == ecad_model::objects::panel::CableEntry::Hidden {
+        return;
     }
     let code = ecad_electrical::panel::checks::code(doc, enc);
-    let Some(reports) = kept else { return f64::NEG_INFINITY };
+    let Some(reports) = kept else { return };
     let rows: Vec<String> = reports
         .cables()
         .into_iter()
@@ -546,15 +544,19 @@ fn cable_entry(
         })
         .collect();
     if rows.is_empty() {
-        return f64::NEG_INFINITY;
+        return;
     }
     let height = draw.style(TextKind::Description).height;
     let line = height + l.paper(NOTE_LINE);
-    let (left, ceiling) = (l.paper(l.area.0), l.paper(l.area.3));
+    let left = l.paper(l.area.0);
+    let ceiling = ceiling.unwrap_or(f64::INFINITY).min(l.paper(l.area.3));
     // The box's floor is the view's foot: below it the list would run down the rest of the page.
     let base = lo.y;
     // How many rows a column holds from the floor up, with the heading above them, below the ceiling.
-    let per = (((ceiling - base - height) / line).floor().max(0.0) as usize).saturating_sub(1).max(1);
+    let per = (((ceiling - base - height) / line).floor().max(0.0) as usize).saturating_sub(1);
+    if per == 0 {
+        return;
+    }
     let gap = l.paper(4.0);
     let schedule = doc
         .page_order()
@@ -591,7 +593,6 @@ fn cable_entry(
         }
         column_right -= widest + gap;
     }
-    base + line * (shown.len().min(per) as f64 + 2.0)
 }
 
 /// A device front drawn from its size and its connection points: its terminals along the top and bottom edges, each

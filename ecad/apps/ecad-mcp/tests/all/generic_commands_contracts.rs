@@ -343,6 +343,13 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         let rail = c.exec("rail", json!({"location": "+CP1", "from": [20, 600], "length": 500}));
         json!({"item": rail["item"], "note": "Motor starters"})
     }),
+    ("panelbusbar", |c, f| {
+        let page = panel_page(c);
+        c.exec("rail", json!({"location": "+CP1", "from": [20, 600], "length": 500}));
+        c.exec("setprop", json!({"device": f.coil, "key": "mounting", "value": "rail"}));
+        c.exec("placefootprint", json!({"device": f.coil, "page": page, "at": [200, 600]}));
+        json!({"from": f.coil, "to": f.coil, "part_number": "BB-1"})
+    }),
     ("deletepanelitem", |c, _| {
         enclosure(c);
         let rail = c.exec("rail", json!({"location": "+CP1", "from": [20, 600], "length": 500}));

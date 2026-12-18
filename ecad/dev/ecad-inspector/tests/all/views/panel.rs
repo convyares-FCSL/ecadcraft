@@ -67,6 +67,7 @@ fn panel_records_are_shown_raw_and_readable() {
                         view: ecad_model::objects::panel::PanelView {
                             faces: ecad_model::objects::panel::ViewFaces::Plate,
                             crop: ecad_model::objects::panel::Crop::Rail(rail),
+                            ..Default::default()
                         },
                     },
                     ..Page::titled("Panel +CP1 rail").unwrap()

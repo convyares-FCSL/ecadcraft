@@ -409,6 +409,10 @@ check_kinds! {
     PlateTooBig = "plate-too-big", Warning, "Mounting plate bigger than its enclosure";
     /// A dimension whose anchor is gone.
     DimensionOrphan = "dimension-orphan", Info, "A dimension lost its end";
+    /// A busbar with an end device not on its rail: it draws nothing and counts 0 on the BOM.
+    BusbarOffRail = "busbar-off-rail", Warning, "Busbar not drawn: a device left its rail";
+    /// A panel item's note that a page showing the item has no room for (one row per page).
+    PanelNoteNotShown = "panel-note-not-shown", Warning, "Panel note does not fit its page";
     /// A loose part with the part number of a drawn rail, trunking run or enclosure: counted twice on
     /// the BOM.
     LooseAndDrawn = "loose-and-drawn", Info, "Loose part also drawn on a panel";
@@ -679,6 +683,8 @@ impl Check {
             | Kind::PanelTooBig
             | Kind::PlateTooBig
             | Kind::DimensionOrphan
+            | Kind::BusbarOffRail
+            | Kind::PanelNoteNotShown
             | Kind::LooseAndDrawn
             | Kind::PowerOver
             | Kind::PowerAboveWarn

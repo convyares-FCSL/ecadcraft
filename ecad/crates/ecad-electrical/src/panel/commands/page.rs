@@ -87,7 +87,11 @@ fn plan_detail_page(doc: &Document, loc: ecad_model::LocationId, location: &str,
     let name = crate::panel::checks::run_numbers(doc, enclosure).into_iter().find(|(r, _)| *r == rail).map_or_else(|| "Rail".to_string(), |(_, n)| n);
     Ok(PanelPage::New {
         ops: Vec::new(),
-        kind: PageKind::PanelLayout { enclosure, scale: DETAIL_SCALE, view: PanelView { faces, crop: Crop::Rail(rail) } },
+        kind: PageKind::PanelLayout {
+            enclosure,
+            scale: DETAIL_SCALE,
+            view: PanelView { faces, crop: Crop::Rail(rail), cable_entry: ecad_model::objects::panel::CableEntry::Hidden },
+        },
         page_type,
         title: format!("Panel layout {shown} {name}"),
         scale: ecad_model::Word::word(DETAIL_SCALE).to_string(),

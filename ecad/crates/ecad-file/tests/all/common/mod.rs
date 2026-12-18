@@ -1,6 +1,6 @@
 //! A deterministic project history exercising every kind of record value: awkward numbers,
 //! non-ASCII property keys, embedded definitions (two instances of one, a second version), one
-//! device of every device type with each field set, conductors (a busbar run among them), PLC channel points, cables, settings, a named version,
+//! device of every device type with each field set, conductors (a busbar run among them), PLC channel points, a panel busbar, cables, settings, a named version,
 //! undo and redo.
 
 #![allow(dead_code)]
@@ -580,6 +580,31 @@ pub(crate) fn fixture() -> Fixture {
         }
         f.commit("IO-Link port points", ops);
     }
+    // A busbar across the device on the rail (one device: at both ends), with its part and a note.
+    {
+        let doc = f.ledger.document();
+        let (rail, enclosure) = doc.panel_items().iter().find(|(_, it)| it.is_rail()).map(|(id, it)| (*id, it.enclosure)).unwrap();
+        let device = doc
+            .representations()
+            .values()
+            .find_map(|r| match (&r.form, r.subject) {
+                (Form::Footprint(_), Subject::Device(d)) => Some(d),
+                _ => None,
+            })
+            .unwrap();
+        let part = ecad_model::objects::parts::PartLine {
+            made_by: Some(ecad_model::objects::parts::PartRef { company: None, part_number: Some("BB-1".parse().unwrap()) }),
+            ..Default::default()
+        };
+        let item = PanelItem {
+            enclosure,
+            face: ecad_model::objects::panel::Face::Plate,
+            kind: ecad_model::objects::panel::PanelItemKind::Busbar { rail, from: device, to: device, part },
+            note: Some("Busbar".parse().unwrap()),
+        };
+        let id = f.ids.fresh();
+        f.commit("Busbar", vec![Op::CreatePanelItem { id, item }]);
+    }
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
     for (key, value) in [("note", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {
         f.commit("Set property", vec![Op::SetProperty { object: ObjectRef::Device(c1), key: key.into(), before: None, after: Some(value.into()) }]);
@@ -1147,7 +1172,11 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         Op::AddPage {
             id: detail,
             page: Page {
-                kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S2, view: PanelView { faces: ViewFaces::Plate, crop: Crop::Rail(rail) } },
+                kind: PageKind::PanelLayout {
+                    enclosure: e,
+                    scale: Scale::S2,
+                    view: PanelView { faces: ViewFaces::Plate, crop: Crop::Rail(rail), cable_entry: ecad_model::objects::panel::CableEntry::Hidden },
+                },
                 ..Page::titled("Panel +CP1 rail").unwrap()
             },
             index: index + 1,

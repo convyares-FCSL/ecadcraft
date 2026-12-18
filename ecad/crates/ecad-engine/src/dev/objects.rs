@@ -459,6 +459,7 @@ pub(crate) fn panel_item_label(it: &ecad_model::PanelItem) -> String {
         K::Trunking { length, width, depth, .. } => format!("trunking {}x{} {} mm", width.0, depth.0, length.0),
         K::CutOut { .. } => "cut-out".to_string(),
         K::Dimension { axis, .. } => format!("dimension {}", axis.word()),
+        K::Busbar { from, to, .. } => format!("busbar {} to {}", from.short(), to.short()),
     };
     format!("{what} on the {}", it.face.word())
 }

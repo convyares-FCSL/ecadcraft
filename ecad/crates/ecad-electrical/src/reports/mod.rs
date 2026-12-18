@@ -954,6 +954,8 @@ impl Scope {
                 }
             }
         }
+        // A busbar's length is its end devices' span: their footprints moving or changing size reach its row.
+        self.panel_items.extend(crate::panel::busbars_of(doc, &self.devices));
         // The users of a renamed entry, the one wide case.
         if !self.renamed.is_empty() {
             for (c, x) in doc.devices() {

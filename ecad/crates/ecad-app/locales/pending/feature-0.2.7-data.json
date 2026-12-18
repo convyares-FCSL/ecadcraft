@@ -19,7 +19,12 @@
     "symbols.name.terminal_block_sensor2_4": "Sensor terminal, two decks, level 2S",
     "symbols.name.terminal_block_sensor2_5": "Sensor terminal, two decks, level 2+",
     "symbols.name.terminal_block_sensor2_6": "Sensor terminal, two decks, level 2-",
-    "settings.text_styles.plc_channel_number": "PLC channel number"
+    "settings.text_styles.plc_channel_number": "PLC channel number",
+    "cmd.panelbusbar": "Panel Busbar",
+    "checks.kind.busbar_off_rail": "Busbar not drawn: a device left its rail",
+    "checks.kind.panel_note_not_shown": "Panel note does not fit its page",
+    "checks.which.a_busbar_on_code_is_not_drawn_tag_is_not_on_its_rail": "A busbar on {code} is not drawn: {tag} is not on its rail",
+    "checks.which.the_note_of_the_item_on_code_does_not_fit_this_page": "The note of the {item} on {code} does not fit this page; shorten it or the notes above it"
   },
   "fr": {
     "cmd.mainsymbol": "Symbole principal",
@@ -41,7 +46,12 @@
     "symbols.name.terminal_block_sensor2_4": "Borne capteur, deux étages, étage 2S",
     "symbols.name.terminal_block_sensor2_5": "Borne capteur, deux étages, étage 2+",
     "symbols.name.terminal_block_sensor2_6": "Borne capteur, deux étages, étage 2-",
-    "settings.text_styles.plc_channel_number": "Numéro de voie automate"
+    "settings.text_styles.plc_channel_number": "Numéro de voie automate",
+    "cmd.panelbusbar": "Jeu de barres d'armoire",
+    "checks.kind.busbar_off_rail": "Jeu de barres non dessiné : un appareil a quitté son rail",
+    "checks.kind.panel_note_not_shown": "Note d'armoire trop longue pour sa page",
+    "checks.which.a_busbar_on_code_is_not_drawn_tag_is_not_on_its_rail": "Un jeu de barres sur {code} n'est pas dessiné : {tag} n'est pas sur son rail",
+    "checks.which.the_note_of_the_item_on_code_does_not_fit_this_page": "La note de {item} sur {code} ne tient pas sur cette page ; raccourcissez-la ou les notes au-dessus"
   },
   "de": {
     "cmd.mainsymbol": "Hauptsymbol",
@@ -63,6 +73,11 @@
     "symbols.name.terminal_block_sensor2_4": "Sensorklemme, zweistöckig, Etage 2S",
     "symbols.name.terminal_block_sensor2_5": "Sensorklemme, zweistöckig, Etage 2+",
     "symbols.name.terminal_block_sensor2_6": "Sensorklemme, zweistöckig, Etage 2-",
-    "settings.text_styles.plc_channel_number": "SPS-Kanalnummer"
+    "settings.text_styles.plc_channel_number": "SPS-Kanalnummer",
+    "cmd.panelbusbar": "Schaltschrank-Sammelschiene",
+    "checks.kind.busbar_off_rail": "Sammelschiene nicht gezeichnet: ein Gerät hat seine Schiene verlassen",
+    "checks.kind.panel_note_not_shown": "Schaltschrank-Notiz passt nicht auf ihre Seite",
+    "checks.which.a_busbar_on_code_is_not_drawn_tag_is_not_on_its_rail": "Eine Sammelschiene auf {code} ist nicht gezeichnet: {tag} ist nicht auf ihrer Tragschiene",
+    "checks.which.the_note_of_the_item_on_code_does_not_fit_this_page": "Die Notiz von {item} auf {code} passt nicht auf diese Seite; kürzen Sie sie oder die Notizen darüber"
   }
 }

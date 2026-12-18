@@ -209,7 +209,7 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
         Effect::Aid { id, .. } => extend(out, subject_pages(doc, Subject::Aid(*id))),
         // A loose part is drawn on no page.
         Effect::LoosePart { .. } => {}
-        // An enclosure or a panel item is drawn on its enclosure's panel layout page.
+        // An enclosure or a panel item is drawn on its enclosure's panel layout pages (`every_view` adds the detail views).
         Effect::Enclosure { id, .. } => extend(out, crate::panel::page_of(doc, *id)),
         Effect::PanelItem { before, after, .. } => {
             extend(out, before.iter().chain(after.iter()).filter_map(|it| crate::panel::page_of(doc, it.enclosure)));
@@ -375,6 +375,7 @@ impl<'i> DerivedView<Inputs<'i>> for PagesView {
                 scope.seen += 1;
                 if !scope.is_all() {
                     before(cx.doc, self.registry, cx.effects, effect, scope);
+                    every_view(cx.doc, &mut scope.pages);
                 } else if let Effect::Item { before, after, .. } = effect {
                     scope.named.extend(before.iter().chain(after.iter()).map(|i| i.page));
                 } else if let Effect::Rep { before, after, .. } = effect {
@@ -397,5 +398,15 @@ impl<'i> DerivedView<Inputs<'i>> for PagesView {
 
     fn verify(&self, _doc: &Document, _cx: &Inputs<'i>) -> Option<String> {
         None
+    }
+}
+
+/// `pages` with every view of each enclosure one of them shows: an enclosure's panel layout pages (its overview and
+/// its detail views) all draw from the same records, so redrawing one redraws them all.
+fn every_view(doc: &Document, pages: &mut PageSet) {
+    let Some(set) = pages.as_option() else { return };
+    let enclosures: BTreeSet<_> = set.iter().filter_map(|p| doc.pages().get(p).and_then(|x| x.kind.enclosure())).collect();
+    for e in enclosures {
+        extend(pages, crate::panel::pages_of(doc, e).collect::<Vec<_>>());
     }
 }

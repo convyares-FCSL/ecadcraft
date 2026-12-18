@@ -216,7 +216,7 @@ fn many_cables(h: &mut H, n: usize) {
     }
 }
 
-/// The cable-entry list keeps to its box beside the view on the overview and on a rail's detail page, with as many
+/// The cable-entry list keeps to its box beside the view on the overview and on a rail's detail page (asked to list), with as many
 /// cables as a large panel has: every row inside the drawing area (the frame, above the title block), none over the
 /// lines the view draws, none below the view's foot (a rail's detail view is a band across the page: the list must not
 /// run down the rest of it), and every cable either listed or counted on a last line that names the cable schedule's
@@ -227,6 +227,8 @@ fn the_cable_entry_list_keeps_to_its_box_beside_the_view() {
     let (_tmp, mut h, overview, rail) = demo("entry-clear");
     many_cables(&mut h, 60);
     let (detail_page, _) = detail(&mut h, rail);
+    // A rail's detail page lists cables only when asked.
+    run(&mut h, "pageprops", json!({"page": detail_page, "cable_entry": "shown"}));
     let d = doc(&mut h);
     let reports = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
     let tags: Vec<String> = reports
@@ -317,4 +319,61 @@ fn a_rail_detail_page_names_only_its_rail() {
     for id in &others {
         assert!(!named(&cut, *id), "rail {id:?} is named on another rail's detail page: {:?}", texts(&cut));
     }
+}
+
+/// A rail's detail page starts with its cable-entry list hidden; `pageprops {cable_entry}` shows it there and hides it
+/// on the overview.
+#[test]
+fn a_rail_page_lists_cables_only_when_asked() {
+    let (_tmp, mut h, overview, rail) = demo("entry-switch");
+    let (page, _) = detail(&mut h, rail);
+    let listed = |h: &mut H, p: PageId| texts(&parts(h, p)).iter().any(|t| t == "Cable entry");
+    assert!(listed(&mut h, overview) && !listed(&mut h, page), "the overview lists cables, the rail page does not");
+    let v = run(&mut h, "pageprops", json!({"page": page, "cable_entry": "shown"}));
+    assert_eq!(v["cable_entry"], "shown", "{v}");
+    run(&mut h, "pageprops", json!({"page": overview, "cable_entry": "hidden"}));
+    assert!(!listed(&mut h, overview) && listed(&mut h, page), "each page as asked");
+    let first = doc(&mut h).page_order()[0];
+    let err = h.state_mut().cad.run("pageprops", json!({"page": first, "cable_entry": "hidden"})).unwrap_err();
+    assert!(err.to_string().contains("panel layout"), "{err}");
+}
+
+/// Notes come before the cable-entry list: with a list long enough to fill the column, every rail's note still prints
+/// on the overview, and the list still lists or counts every cable.
+#[test]
+fn notes_print_before_the_cable_entry_list() {
+    let (_tmp, mut h, overview, _) = demo("notes-first");
+    many_cables(&mut h, 60);
+    let d = doc(&mut h);
+    let rails: Vec<PanelItemId> = d.panel_items().iter().filter(|(_, it)| it.is_rail()).map(|(id, _)| *id).collect();
+    assert!(!rails.is_empty());
+    for (i, r) in rails.iter().enumerate() {
+        run(&mut h, "panelnote", json!({"item": r.hex(), "note": format!("Rail note {i}")}));
+    }
+    let t = texts(&parts(&mut h, overview));
+    for i in 0..rails.len() {
+        assert!(t.iter().any(|x| *x == format!("Rail note {i}")), "rail note {i} prints: {t:?}");
+    }
+    assert!(t.iter().any(|x| x.starts_with("and ") && x.contains("Cable schedule, page")), "the list counts what it has no room for");
+}
+
+/// A note no page has room for is named in the answer of the command that set it and in Checks, never dropped without
+/// a word.
+#[test]
+fn a_note_with_no_room_is_named_in_the_answer_and_in_checks() {
+    let (_tmp, mut h, overview, _) = demo("note-room");
+    let long = "Cable access cut-out for the field cables coming in from the left hand side of the machine";
+    let mut last = Value::Null;
+    for i in 0..8 {
+        last = run(&mut h, "cutout", json!({"location": "+CP1", "at": [60 + 40 * i, 30], "size": "20", "note": &long[..long.len().min(80)]}));
+    }
+    let not_shown = last["not_shown"].as_array().cloned().unwrap_or_default();
+    assert!(!not_shown.is_empty(), "the answer names the notes with no room: {last}");
+    assert!(last["message"].as_str().is_some_and(|m| m.contains("does not fit")), "{last}");
+    let printed = texts(&parts(&mut h, overview)).iter().filter(|t| long.starts_with(t.as_str()) || long.contains(t.as_str())).count();
+    assert!(printed > 0, "the notes with room still print");
+    let v = run(&mut h, "checks", json!({}));
+    let rows = v["rows"].as_array().or_else(|| v["checks"].as_array()).cloned().unwrap_or_default();
+    let noted = rows.iter().filter(|r| r["kind"] == "panel-note-not-shown").count();
+    assert_eq!(noted, not_shown.len(), "one Checks row per note with no room: {rows:?}");
 }

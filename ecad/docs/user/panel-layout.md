@@ -52,16 +52,20 @@ goes on the overview, which holds the footprints; both pages draw it.
   each with its label. They are generated from the device's size and its connection points: a point above the
   middle of its symbol goes on top, one below at the bottom. Nothing is stored, and no device has its own drawn
   picture here: those come with its library.
-- **Notes.** A rail, trunking run, cut-out or dimension can have a note (one line, up to 80 characters):
+- **Notes.** A rail, trunking run, cut-out, dimension or busbar can have a note (one line, up to 80 characters):
   `panelnote {"item":"<id>","note":"Motor starters and incoming"}`, or an empty note to clear it. A cut-out's
   `note` sets the same note. Every view that shows the item prints its note in a column at the left of the faces,
-  level with the item and wrapped to fit, with a leader line to the item's left end; notes never overlap.
+  level with the item and wrapped to fit, with a leader line to the item's left end; notes never overlap. Notes
+  come first in the column. A note that would run below the drawing area is not printed, and never without a word:
+  the command that set a note answers with every note of the enclosure that a page has no room for (`not_shown`),
+  `pageprops` names a page's, and Checks lists each (`panel-note-not-shown`) on its page.
 - **Cable entry.** A view of the plate lists, at the foot of the same column, each cable with an end at the
-  enclosure's location: its tag, type, gland and the far end (`-W01  H07RN-F 4G1.5  M20  to +JB1`). The list keeps
-  to its box beside the view: from the view's foot up to the top of the drawing area, left of the view, so on a
-  rail's detail page it never runs down the rest of the page. A list too tall for one column goes on in further
-  columns to the left; when the box is full, its last line counts the rest and names the cable schedule's page
-  (`and 12 more: Cable schedule, page 8`).
+  enclosure's location: its tag, type, gland and the far end (`-W01  H07RN-F 4G1.5  M20  to +JB1`). The overview
+  lists them; a rail's detail page does not until asked: `pageprops {"page":"<id>","cable_entry":"shown"}` (or
+  `"hidden"`) sets it page by page. The list keeps to its box beside the view: from the view's foot up to the lowest
+  note, else the top of the drawing area, left of the view, so on a rail's detail page it never runs down the rest
+  of the page. A list too tall for one column goes on in further columns to the left; when the box is full, its
+  last line counts the rest and names the cable schedule's page (`and 12 more: Cable schedule, page 8`).
 
 Deleting an enclosure deletes its overview and its detail pages. A detail page whose rail is deleted shows its face
 whole.
@@ -157,7 +161,15 @@ with the door taken away, `face: "door"` is refused (`+CP1 has no door.`).
   or a footprint's (`{"footprint":{"rep":"<id>","point":"centre"}}`). Points are `start`, `end`, `centre`,
   `left`, `right`, `bottom`, `top` and the corners (`bottom-left`…). Both ends are on the dimension's own face
   of its enclosure: an end on the other face, or naming an item that is not there, is refused.
-- `deletepanelitem {"item":"<id>"}` deletes an item. The footprints on a deleted rail stay where they are.
+- `panelbusbar {"from":"-Q1","to":"-Q3","part_number":"BB-3P"}` lays a busbar across the devices side by side
+  on one rail, from one end device to the other (by tag or ID; both on the panel, on the same rail). It has no
+  position or length of its own: it is drawn over its devices as long as they span, as a box against their tops
+  (their right edges on an upright rail) holding `BUSBAR [part number]` over `CUT TO LENGTH`, and it moves and
+  stretches with them. On the BOM it is `Busbar`, its part in metres of that span. `{"item":"<id>", …}` changes its
+  ends or part. An end device taken off the rail draws no bar and puts nothing on the BOM; Checks says so
+  (`busbar-off-rail`, **Delete**). Deleting the rail deletes its busbars.
+- `deletepanelitem {"item":"<id>"}` deletes an item. The footprints on a deleted rail stay where they are, and its
+  busbars go with it.
 
 ## Place devices
 

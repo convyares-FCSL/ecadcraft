@@ -8,8 +8,8 @@
 //! - A [`Face`] is the plate or the door. Every position on a panel layout page is a [`FacePt`]: millimetres
 //!   on one face from its bottom-left corner, never page coordinates, so changing the page's [`Scale`]
 //!   moves nothing stored.
-//! - A [`PanelItem`] is something drawn on a face that is not a device: a rail, a trunking run, a cut-out
-//!   or a dimension. Panel items are kept in `Document.panel_items` by [`PanelItemId`], made, changed and
+//! - A [`PanelItem`] is something drawn on a face that is not a device: a rail, a trunking run, a cut-out,
+//!   a dimension or a busbar. Panel items are kept in `Document.panel_items` by [`PanelItemId`], made, changed and
 //!   removed by `CreatePanelItem`, `ModifyPanelItem` and `DeletePanelItem`. Rails and trunking are straight
 //!   runs along an [`Axis`]; `from` is the run's left or bottom end, on its centre line.
 //! - A footprint is a device's representation on its enclosure's panel layout page
@@ -17,6 +17,10 @@
 //!   centre, the quarter turn and the rail it sits on. Its outline comes from the device's [`Datasheet`].
 //! - A dimension measures between two [`Anchor`]s and follows them; an anchor whose object is gone leaves
 //!   the dimension in place (an orphan, which Checks lists).
+//! - A busbar is a bar laid across devices side by side on one rail (a comb busbar cut to length): it names its
+//!   rail and the devices at its two ends. Its length runs from one end device's footprint to the other's, read
+//!   where they are now, so it moves and stretches with them. An end device not on the rail draws no bar (Checks
+//!   lists it).
 //! - [`Datasheet`] holds the typed values from a device's datasheet that the drawing needs: its size, how it
 //!   mounts, its door cut-out and, for a terminal strip, its pitch.
 //!
@@ -27,7 +31,7 @@ use ecad_merge_derive::Merge3;
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::units::{Mm, Percent};
-use crate::naming::id::{EnclosureId, LocationId, PanelItemId, RepresentationId};
+use crate::naming::id::{DeviceId, EnclosureId, LocationId, PanelItemId, RepresentationId};
 use crate::naming::text::Text;
 use crate::objects::parts::PartLine;
 
@@ -246,6 +250,18 @@ impl ViewFaces {
     }
 }
 
+crate::word_enum! {
+    /// Whether a view prints the list of cables entering its enclosure in its side column.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+    pub enum CableEntry {
+        /// Printed (the default; `newpage` makes a rail's detail page with it hidden).
+        #[default]
+        Shown,
+        /// Not printed.
+        Hidden,
+    }
+}
+
 /// How much of its face a view shows.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
@@ -261,7 +277,7 @@ pub enum Crop {
 
 /// What one panel layout page shows of its enclosure: the overview (both faces, whole) unless it says
 /// otherwise. Each page has one view; an enclosure may have several pages (the overview and a detail page
-/// per rail, say), each at its own scale.
+/// per rail, say), each at its own scale. `cable_entry` says whether it prints the cable-entry list.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PanelView {
@@ -269,6 +285,8 @@ pub struct PanelView {
     pub faces: ViewFaces,
     #[serde(default, skip_serializing_if = "is_default")]
     pub crop: Crop,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub cable_entry: CableEntry,
 }
 
 // A view's corners are numbers ([`PanelView::problem`] refuses any other), so equality is total.
@@ -279,8 +297,13 @@ fn is_default<T: Default + PartialEq>(v: &T) -> bool {
 }
 
 impl PanelView {
-    /// Whether it is the overview: both faces, whole.
+    /// Whether it is the overview: both faces, whole (listing cables or not).
     pub fn is_overview(&self) -> bool {
+        self.faces == ViewFaces::Both && self.crop == Crop::Whole
+    }
+
+    /// Whether every field is its default (left out of the page's record).
+    pub fn is_default(&self) -> bool {
         *self == PanelView::default()
     }
 
@@ -588,6 +611,15 @@ pub enum PanelItemKind {
     CutOut { at: FacePt, shape: CutOutShape },
     /// A dimension between two anchors, its line `offset` from the measured points.
     Dimension { a: Anchor, b: Anchor, axis: Axis, offset: Mm },
+    /// A busbar across the devices on rail `rail` from device `from` to device `to` (either order); its length is
+    /// theirs, read from their footprints.
+    Busbar {
+        rail: PanelItemId,
+        from: DeviceId,
+        to: DeviceId,
+        #[serde(default, skip_serializing_if = "PartLine::is_blank")]
+        part: PartLine,
+    },
 }
 
 /// Something drawn on a face that is not a device (stored intent).
@@ -652,6 +684,7 @@ impl PanelItem {
                     return Some("a dimension's offset must be a number within 100 m".into());
                 }
             }
+            PanelItemKind::Busbar { .. } => {}
         }
         None
     }

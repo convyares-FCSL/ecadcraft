@@ -864,3 +864,50 @@ fn a_cable_mark_reads_raw_and_readable() {
     assert_eq!(rec.check, Ok(()));
     assert!(objects::printable(&rec.shown).contains("cable-mark"), "the record holds it");
 }
+
+/// A panel busbar and a rail page's hidden cable-entry list read in the debugger: the edits' Readable views show the
+/// busbar's rail and end devices and the page's `cable_entry`, and the saved records decode and hold them (Raw).
+#[test]
+fn a_panel_busbar_and_a_hidden_cable_entry_list_read_raw_and_readable() {
+    let d = TempDir::new("panel-busbar");
+    let (mut h, _c1, _c2, _w) = small_project(53);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("panel-busbar.ecad")})).unwrap();
+    let k: Vec<String> = (0..2)
+        .map(|i| {
+            let v = common::place(&mut h, "coil", (300.0 + 40.0 * i as f64, 100.0));
+            let dev = v["device"].as_str().unwrap().to_string();
+            for (key, value) in [("location", "+CP1"), ("size", "45x90x75"), ("mounting", "rail")] {
+                h.run("setprop", json!({"device": dev, "key": key, "value": value})).unwrap();
+            }
+            dev
+        })
+        .collect();
+    let page = h.run("newpage", json!({"location": "+CP1"})).unwrap()["page"].as_str().unwrap().to_string();
+    let rail = h.run("rail", json!({"location": "+CP1", "from": [20, 600], "length": 400})).unwrap()["item"].as_str().unwrap().to_string();
+    for (i, dev) in k.iter().enumerate() {
+        h.run("placefootprint", json!({"device": dev, "page": page, "at": [100.0 + 45.0 * i as f64, 600], "rail": rail})).unwrap();
+    }
+    h.run("newpage", json!({"location": "+CP1", "rail": rail})).unwrap();
+    h.run("panelbusbar", json!({"from": k[0], "to": k[1], "part_number": "BB-9"})).unwrap();
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    let store = snap.store_arc().expect("a version 2 file");
+    let made = |op: fn(&ecad_model::Op) -> bool| panel.log.iter().rev().find(|t| t.ops.iter().any(op)).expect("the edit").seq;
+    let bar = made(|o| matches!(o, ecad_model::Op::CreatePanelItem { item, .. } if matches!(item.kind, ecad_model::PanelItemKind::Busbar { .. })));
+    let after = panel.tx(bar).ops.iter().map(op_view).find(|v| v.name == "CreatePanelItem").and_then(|v| v.after).expect("the busbar");
+    assert!(after.to_string().contains("\"busbar\"") && after.to_string().contains(&k[0]) && after.to_string().contains(&rail), "{after}");
+    let rec = read_row(&store, bar, Some(panel.tx(bar))).unwrap();
+    assert_eq!(rec.check, Ok(()));
+    assert!(objects::printable(&rec.shown).contains("busbar"), "the record holds it");
+    let detail = made(
+        |o| matches!(o, ecad_model::Op::AddPage { page, .. } if matches!(page.kind, ecad_model::PageKind::PanelLayout { view, .. } if !view.is_overview())),
+    );
+    let after = panel.tx(detail).ops.iter().map(op_view).find(|v| v.name == "AddPage").and_then(|v| v.after).expect("the rail page");
+    assert!(after.to_string().contains("\"cable_entry\":\"hidden\""), "{after}");
+    let rec = read_row(&store, detail, Some(panel.tx(detail))).unwrap();
+    assert_eq!(rec.check, Ok(()));
+    assert!(objects::printable(&rec.shown).contains("cable_entry"), "the record holds it");
+}

@@ -2,8 +2,9 @@
 //! footprints overlapping, trunking fill over its limit or with no data, anything off its face,
 //! footprints overlapping each other or a run, a footprint whose device has another location, a placed
 //! device with no size, devices still to place, faces too big for the sheet, a mounting plate bigger than its
-//! enclosure, dimensions that lost an end, loose parts that carry the part number of something drawn (counted
-//! twice on the BOM), and drawings from 3D out of date or naming devices the project lacks.
+//! enclosure, dimensions that lost an end, busbars whose device left their rail, notes a page has no room for,
+//! loose parts that carry the part number of something drawn (counted twice on the BOM), and drawings
+//! from 3D out of date or naming devices the project lacks.
 //!
 //! # Semantics
 //! - Rails and trunking runs are named by their number on their enclosure (`Rail 2 on +CP1`): their
@@ -95,7 +96,7 @@ pub fn run_names(doc: &Document, e: EnclosureId) -> Vec<(PanelItemId, RunName)> 
                 runs += 1;
                 out.push((*id, RunName::Trunking(runs)));
             }
-            PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } => {}
+            PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => {}
         }
     }
     out
@@ -112,8 +113,10 @@ impl CheckSource for PanelRows {
     fn touched(&self, scope: &Scope) -> bool {
         scope.panel
     }
-    fn checks(&self, doc: &Document, _registry: &ecad_model::registry::data::Registry, _look: &dyn ecad_model::look::Look) -> Vec<Check> {
-        checks(doc)
+    fn checks(&self, doc: &Document, _registry: &ecad_model::registry::data::Registry, look: &dyn ecad_model::look::Look) -> Vec<Check> {
+        let mut out = checks(doc);
+        note_rows(doc, look, &mut out);
+        out
     }
 }
 
@@ -343,6 +346,14 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
             };
             row(Kind::DimensionOrphan, None, Object::PanelItem(*id), said);
         }
+        if let PanelItemKind::Busbar { rail, from, to, .. } = &it.kind
+            && crate::panel::busbar_span(doc, it).is_none()
+        {
+            let off = [*from, *to].into_iter().find(|d| crate::panel::footprint_of(doc, *d).is_none_or(|f| f.place.rail != Some(*rail)));
+            let tag = off.map_or_else(String::new, |d| tag_words(doc, d));
+            let said = Sentence::new("A busbar on {code} is not drawn: {tag} is not on its rail").with("code", cp.clone()).with("tag", tag);
+            row(Kind::BusbarOffRail, None, Object::PanelItem(*id), said);
+        }
     }
 
     let mut suggested: Vec<(PanelItemId, (f64, f64))> = Vec::new();
@@ -488,6 +499,7 @@ fn fix_of(doc: &Document, c: &Check, page: Option<PageId>, enc: &Enclosure, sugg
     match (c.kind, c.object) {
         (Kind::PanelTooBig, _) => page.and_then(|p| scale_that_fits(doc, p, enc).map(|s| PanelFix::UseScale(p, s))),
         (Kind::DimensionOrphan, Object::PanelItem(id)) => Some(PanelFix::Delete(id)),
+        (Kind::BusbarOffRail, Object::PanelItem(id)) => Some(PanelFix::Delete(id)),
         (Kind::TrunkingFill, Object::PanelItem(id)) => suggested.iter().find(|(r, _)| *r == id).map(|(_, (w, d))| PanelFix::UseSize(id, *w, *d)),
         (Kind::FootprintLocation, Object::Device(d)) => Some(PanelFix::FootprintLocation(d)),
         (Kind::RailOverlap, Object::Device(d)) => crate::panel::footprint_of(doc, d).and_then(|f| f.place.rail).map(PanelFix::CloseUp),
@@ -549,5 +561,24 @@ fn anchor_exists(doc: &Document, a: &Anchor) -> bool {
         Anchor::Face { .. } => true,
         Anchor::Item { item, .. } => doc.panel_items().contains_key(item),
         Anchor::Footprint { rep, .. } => doc.representations().contains_key(rep),
+    }
+}
+
+/// One row per note a panel layout page has no room for (`crate::panel::notes`), on that page.
+fn note_rows(doc: &Document, look: &dyn ecad_model::look::Look, out: &mut Vec<Check>) {
+    for (item, page) in crate::panel::notes::not_shown(doc, look) {
+        let Some(it) = doc.panel_items().get(&item) else { continue };
+        let name = crate::panel::commands::item_name(doc, item, it);
+        let cp = doc.enclosures().get(&it.enclosure).map_or_else(String::new, |e| code(doc, e));
+        out.push(Check {
+            kind: Kind::PanelNoteNotShown,
+            page: Some(page),
+            at: None,
+            object: Object::PanelItem(item),
+            said: Sentence::new("The note of the {item} on {code} does not fit this page; shorten it or the notes above it")
+                .with("item", name)
+                .with("code", cp),
+            fix: None,
+        });
     }
 }

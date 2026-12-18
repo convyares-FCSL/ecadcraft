@@ -215,7 +215,7 @@ impl Blanks {
                 line(&mut c, &e.part, f);
             }
             for i in doc.panel_items().values() {
-                if let PanelItemKind::Rail { part, .. } | PanelItemKind::Trunking { part, .. } = &i.kind {
+                if let PanelItemKind::Rail { part, .. } | PanelItemKind::Trunking { part, .. } | PanelItemKind::Busbar { part, .. } = &i.kind {
                     line(&mut c, part, f);
                 }
             }

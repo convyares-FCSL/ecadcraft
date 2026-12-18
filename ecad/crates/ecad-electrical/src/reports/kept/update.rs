@@ -431,14 +431,14 @@ impl ReportModels {
         self.add_entry(panel_entry(Owner::Enclosure(id), location, crate::panel::enclosure_description(e), &e.part, Qty::ONE, false));
     }
 
-    /// A rail's or trunking run's entry: its part, in metres of its cut length, at its enclosure's
-    /// location. Cut-outs and dimensions have none.
+    /// A rail's, trunking run's or busbar's entry: its part, in metres of its cut length (a busbar's span), at its
+    /// enclosure's location. Cut-outs and dimensions have none.
     pub(super) fn set_panel_item(&mut self, doc: &Document, id: ecad_model::PanelItemId) {
         use crate::locations::designations::{Aspect, code_of};
         self.remove_entries(Owner::PanelItem(id));
         let Some(it) = doc.panel_items().get(&id) else { return };
         let (Some(description), Some(length), Some(part)) =
-            (crate::panel::bom_description(&it.kind), crate::panel::cut_length(&it.kind), crate::panel::run_part(&it.kind))
+            (crate::panel::bom_description(&it.kind), crate::panel::cut_length(doc, it), crate::panel::run_part(&it.kind))
         else {
             return;
         };

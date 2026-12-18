@@ -9,7 +9,8 @@
 //!   wide and its size's height high. A device with no size is placed at the standard's placeholder size
 //!   (`panel.placeholder`) and [`FootprintSize::placeholder`] says so.
 //! - On the BOM an enclosure is `Enclosure 600 × 800 × 250` (one piece) and a run `DIN rail TS35 × 7.5` or
-//!   `Trunking 60 × 80 slotted`, in metres of its cut length ([`bom_description`], [`cut_length`]).
+//!   `Trunking 60 × 80 slotted`, in metres of its cut length ([`bom_description`], [`cut_length`]); a busbar is
+//!   `Busbar`, in metres of the length its devices span ([`busbar_span`]).
 //! - Rail use is the footprints on the rail measured along it, from the rail's start: the furthest end
 //!   reached and the sum of their widths.
 //!
@@ -32,6 +33,7 @@ pub mod fill;
 pub mod geometry;
 pub mod heat;
 pub mod layout;
+pub mod notes;
 pub mod pick;
 pub mod underlay;
 
@@ -39,7 +41,9 @@ use ecad_model::Word;
 use ecad_model::geometry::units::number_text;
 use ecad_model::objects::devices::DeviceType;
 use ecad_model::objects::panel::{Axis, Face, Mounting, PanelItemKind, PanelPlacement, RailProfile, Size2};
-use ecad_model::{DeviceId, Document, Enclosure, EnclosureId, Form, LocationId, PageId, PageKind, PanelItemId, RepresentationId, Role, Subject};
+use ecad_model::{
+    DeviceId, Document, Enclosure, EnclosureId, Form, LocationId, PageId, PageKind, PanelItem, PanelItemId, RepresentationId, Role, Subject,
+};
 
 use crate::panel::geometry::{Rect, footprint_rect, item_rect};
 
@@ -52,32 +56,67 @@ pub fn profile_text(p: RailProfile) -> &'static str {
     }
 }
 
-/// What a rail or trunking run is, in words: `DIN rail TS35 × 7.5`, `Trunking 60 × 80 slotted`; `None`
-/// for cut-outs and dimensions.
+/// What a rail, trunking run or busbar is, in words: `DIN rail TS35 × 7.5`, `Trunking 60 × 80 slotted`, `Busbar`;
+/// `None` for cut-outs and dimensions.
 pub fn bom_description(kind: &PanelItemKind) -> Option<String> {
     match kind {
         PanelItemKind::Rail { profile, .. } => Some(format!("DIN rail {}", profile_text(*profile))),
         PanelItemKind::Trunking { width, depth, style, .. } => {
             Some(format!("Trunking {} \u{d7} {} {}", number_text(width.0, ""), number_text(depth.0, ""), style.word()))
         }
+        PanelItemKind::Busbar { .. } => Some("Busbar".to_string()),
         PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } => None,
     }
 }
 
-/// A run's cut length in mm, as drawn; `None` for cut-outs and dimensions.
-pub fn cut_length(kind: &PanelItemKind) -> Option<f64> {
-    match kind {
+/// A run's cut length in mm, as drawn, or a busbar's span; `None` for cut-outs, dimensions and a busbar with an end
+/// device off its rail (it is not drawn, so it is not bought).
+pub fn cut_length(doc: &Document, item: &PanelItem) -> Option<f64> {
+    match &item.kind {
         PanelItemKind::Rail { length, .. } | PanelItemKind::Trunking { length, .. } => Some(length.0),
+        PanelItemKind::Busbar { .. } => busbar_span(doc, item).map(|s| s.length),
         PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } => None,
     }
 }
 
-/// A run's part fields; `None` for cut-outs and dimensions.
+/// A run's or busbar's part fields; `None` for cut-outs and dimensions.
 pub fn run_part(kind: &PanelItemKind) -> Option<&ecad_model::objects::parts::PartLine> {
     match kind {
-        PanelItemKind::Rail { part, .. } | PanelItemKind::Trunking { part, .. } => Some(part),
+        PanelItemKind::Rail { part, .. } | PanelItemKind::Trunking { part, .. } | PanelItemKind::Busbar { part, .. } => Some(part),
         PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } => None,
     }
+}
+
+/// Where a busbar lies on its face.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BusbarSpan {
+    /// Its two end devices' footprints and everything between them, as one rectangle.
+    pub over: Rect,
+    /// Its rail's direction.
+    pub axis: Axis,
+    /// Its length along the rail, mm: from one end device's outer edge to the other's.
+    pub length: f64,
+}
+
+/// Where busbar `item` lies, read from its end devices' footprints; `None` when it is not a busbar, its rail is gone or
+/// an end device has no footprint on that rail.
+pub fn busbar_span(doc: &Document, item: &PanelItem) -> Option<BusbarSpan> {
+    let PanelItemKind::Busbar { rail, from, to, .. } = &item.kind else { return None };
+    let PanelItemKind::Rail { axis, .. } = doc.panel_items().get(rail)?.kind else { return None };
+    let on = |d: &DeviceId| footprint_of(doc, *d).filter(|f| f.place.rail == Some(*rail)).map(|f| footprint_area(doc, &f));
+    let (a, b) = (on(from)?, on(to)?);
+    let over = Rect { x0: a.x0.min(b.x0), y0: a.y0.min(b.y0), x1: a.x1.max(b.x1), y1: a.y1.max(b.y1) };
+    let (s, e) = over.along(axis);
+    Some(BusbarSpan { over, axis, length: e - s })
+}
+
+/// The busbars with one of `devices` at an end.
+pub fn busbars_of(doc: &Document, devices: &std::collections::BTreeSet<DeviceId>) -> Vec<PanelItemId> {
+    doc.panel_items()
+        .iter()
+        .filter(|(_, it)| matches!(&it.kind, PanelItemKind::Busbar { from, to, .. } if devices.contains(from) || devices.contains(to)))
+        .map(|(id, _)| *id)
+        .collect()
 }
 
 /// An enclosure in words: `Enclosure 600 × 800 × 250`.

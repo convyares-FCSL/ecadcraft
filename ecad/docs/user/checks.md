@@ -287,6 +287,8 @@ missing DXF file is its page's status, not a row ([Panel layout in 3D](panel-3d.
 | Panel does not fit the sheet at its scale | `panel-too-big` | Warning | **Use 1:5**: the first scale at which it fits |
 | Mounting plate bigger than its enclosure | `plate-too-big` | Warning | |
 | A dimension lost its end | `dimension-orphan` | Note | **Delete** |
+| Busbar not drawn: a device left its rail | `busbar-off-rail` | Warning | **Delete** |
+| Panel note does not fit its page | `panel-note-not-shown` | Warning | |
 | Loose part also drawn on a panel | `loose-and-drawn` | Note | |
 | Drawing from 3D out of date | `underlay-out-of-date` | Warning | |
 | Drawing from 3D names a device not in the project | `underlay-unknown-device` | Note | |

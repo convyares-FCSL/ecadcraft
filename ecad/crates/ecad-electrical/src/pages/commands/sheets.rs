@@ -1264,6 +1264,12 @@ pub struct PageReply {
     pub sheets: usize,
     /// Each sheet's number.
     pub sheet_numbers: Vec<String>,
+    /// A panel layout page's cable-entry list: shown or hidden.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cable_entry: Option<ecad_model::objects::panel::CableEntry>,
+    /// A panel layout page's notes it has no room for, one line each (`pageprops` only).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes_not_shown: Vec<String>,
     /// With a write: false when nothing changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changed: Option<bool>,
@@ -1299,6 +1305,11 @@ pub(crate) fn page_reply(doc: &Document, book: &Book, page: PageId, reports: Opt
         page_type: crate::styles::page::type_of(doc, page).text(),
         sheets: crate::pages::generated::sheets_of(doc, page, reports),
         sheet_numbers: crate::pages::generated::sheet_numbers(doc, book, page, reports),
+        cable_entry: match pg.map(|x| x.kind) {
+            Some(ecad_model::PageKind::PanelLayout { view, .. }) => Some(view.cable_entry),
+            _ => None,
+        },
+        notes_not_shown: Vec::new(),
         changed: None,
     }
 }

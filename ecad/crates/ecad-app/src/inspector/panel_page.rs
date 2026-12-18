@@ -424,7 +424,8 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
                 }
             });
         }
-        PanelItemKind::Dimension { .. } => {}
+        // A busbar is changed with `panelbusbar` (no section yet).
+        PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => {}
     }
 }
 

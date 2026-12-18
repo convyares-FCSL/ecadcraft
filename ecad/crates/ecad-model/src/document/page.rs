@@ -123,7 +123,7 @@ pub enum PageKind {
     PanelLayout {
         enclosure: EnclosureId,
         scale: Scale,
-        #[serde(default, skip_serializing_if = "PanelView::is_overview")]
+        #[serde(default, skip_serializing_if = "PanelView::is_default")]
         view: PanelView,
     },
 }

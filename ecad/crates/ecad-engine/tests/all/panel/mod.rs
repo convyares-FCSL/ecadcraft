@@ -3,6 +3,7 @@
 
 mod bom;
 mod box_inside;
+mod busbar;
 mod draw;
 mod edits;
 mod forms;

@@ -12,7 +12,7 @@
 
 use ecad_model::Pt;
 use ecad_model::document::sheet::{keep_out, margins_of, sheet_of, unit_scale};
-use ecad_model::objects::panel::{Crop, Face, FacePt, PanelView, Scale, Size2, ViewFaces};
+use ecad_model::objects::panel::{CableEntry, Crop, Face, FacePt, PanelView, Scale, Size2, ViewFaces};
 use ecad_model::{Document, Enclosure, PageId, PageKind, Word};
 
 /// Paper millimetres between the plate and the door.
@@ -109,7 +109,7 @@ pub fn layout(doc: &Document, page: PageId, enc: &Enclosure) -> Option<FaceLayou
     let PageKind::PanelLayout { scale, view, .. } = doc.pages().get(&page)?.kind else { return None };
     let a = drawing_area(doc, page);
     // The side column holds the notes and, beside the plate, the cable-entry list.
-    let notes = if has_notes(doc, enc) || (view.faces.shows(Face::Plate) && !doc.cables().is_empty()) { NOTE_ROOM } else { 0.0 };
+    let notes = if has_notes(doc, enc) || lists(doc, view) { NOTE_ROOM } else { 0.0 };
     let unit = unit_scale(doc.settings().length_unit);
     let n = scale.n();
     // One face: whole, or the window a crop shows.
@@ -247,9 +247,14 @@ impl FaceLayout {
     }
 }
 
-/// Whether panel layout page `page` lists the cables entering its enclosure: it shows the plate and the project has
-/// cables.
+/// Whether panel layout page `page` lists the cables entering its enclosure: its view shows the plate and lists
+/// cables, and the project has cables.
 pub fn lists_cables(doc: &Document, page: PageId) -> bool {
-    matches!(doc.pages().get(&page).map(|p| p.kind), Some(PageKind::PanelLayout { view, .. }) if view.faces.shows(Face::Plate))
-        && !doc.cables().is_empty()
+    matches!(doc.pages().get(&page).map(|p| p.kind), Some(PageKind::PanelLayout { view, .. }) if lists(doc, view))
+}
+
+/// Whether `view` lists the cables entering its enclosure: it shows the plate, its cable-entry list is shown and the
+/// project has cables.
+fn lists(doc: &Document, view: PanelView) -> bool {
+    view.faces.shows(Face::Plate) && view.cable_entry == CableEntry::Shown && !doc.cables().is_empty()
 }

@@ -85,6 +85,9 @@ use crate::records;
 ///   A representation's `role` may be `cable-mark`: a mark drawn on a cable's cores (a twist, a screen), a symbol
 ///   representation of the cable whose definition has no connection points; on anything else, or showing a definition
 ///   with connection points, a read error.
+///   A `panel_layout` page's `view` may hold `cable_entry` (`hidden`; left out when shown). A panel item may be a
+///   `busbar` (`{"rail", "from", "to", "part"}`): a bar across the devices on one rail between its two end devices,
+///   its length read from their footprints.
 pub const SCHEMA_VERSION: u64 = 12;
 
 /// Longest string in a record (1 MiB).

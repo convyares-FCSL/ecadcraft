@@ -232,7 +232,8 @@ fn an_enclosure_has_one_panel_layout_overview_and_any_views() {
     let msg = err(&mut f.l, vec![Op::AddPage { id: q, page: panel_page(e), index: 2 }]);
     assert!(msg.contains("more than one panel layout overview page"), "{msg}");
     // A view of one face cropped round a rail is a page of its own; a crop of both faces is not well formed.
-    let view = |faces| ecad_model::objects::panel::PanelView { faces, crop: ecad_model::objects::panel::Crop::Rail(PanelItemId(77)) };
+    let view =
+        |faces| ecad_model::objects::panel::PanelView { faces, crop: ecad_model::objects::panel::Crop::Rail(PanelItemId(77)), ..Default::default() };
     let detail = |faces| Page { kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S2, view: view(faces) }, ..panel_page(e) };
     let msg = err(&mut f.l, vec![Op::AddPage { id: q, page: detail(ecad_model::objects::panel::ViewFaces::Both), index: 2 }]);
     assert!(msg.contains("one face"), "{msg}");
