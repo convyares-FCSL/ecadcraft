@@ -92,9 +92,7 @@ impl Ledger {
         let stacks = &self.stacks;
         let committed = Committed { log: &self.log, base: self.base, history: self.history.as_ref() };
         let admit = |_: &Document, _: &[Op]| stacks.admit_kind(kind, "the new transaction");
-        let (more, ()) = apply_tx_extended(&mut self.doc, &ops, self.verify, Some(committed), &mut self.health, extend, admit, Finish::Keep)?;
-        let mut ops = ops;
-        ops.extend(more);
+        let (ops, ()) = apply_tx_extended(&mut self.doc, &ops, self.verify, Some(committed), &mut self.health, extend, admit, Finish::Keep)?;
         let id: TxId = self.ids.fresh();
         let tx = Transaction { id, seq, author, label, kind, time_ms, ops };
         self.stacks.push(&tx);
@@ -123,13 +121,11 @@ impl Ledger {
         let kind = TxKind::Edit;
         let stacks = &self.stacks;
         let committed = Committed { log: &self.log, base: self.base, history: self.history.as_ref() };
-        let then = |doc: &Document, more: &[Op]| {
+        let then = |doc: &Document, all: &[Op]| {
             stacks.admit_kind(kind, "the new transaction")?;
-            let all: Vec<Op> = ops.iter().chain(more).cloned().collect();
-            let r = read(doc, &all);
-            Ok((all, r))
+            Ok(read(doc, all))
         };
-        let (_, (all, r)) = apply_tx_extended(&mut self.doc, ops, self.verify, Some(committed), &mut self.health, extend, then, Finish::Revert)?;
+        let (all, r) = apply_tx_extended(&mut self.doc, ops, self.verify, Some(committed), &mut self.health, extend, then, Finish::Revert)?;
         Ok((all, r))
     }
 

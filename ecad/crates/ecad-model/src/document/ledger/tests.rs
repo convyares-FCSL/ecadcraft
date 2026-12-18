@@ -326,3 +326,56 @@ fn verify_mode_can_check_every_nth_commit() {
     assert!(crate::dev::verifying(false), "every commit again");
     assert!(crate::dev::verifying(true), "a ledger in verify mode of its own always checks");
 }
+
+// --------------------------------------------------------------- two changes to one object in one edit
+
+/// Device 3 as the setup leaves it, with property `k` set to `v`.
+fn device_with(l: &Ledger, k: &str, v: &str) -> Device {
+    let mut d = l.document().devices.get(&DeviceId(3)).unwrap().clone();
+    d.properties.insert(k.into(), v.into());
+    d
+}
+
+/// Two changes to one device planned from the document before the edit, to different fields: both land, the log
+/// records the second rebased onto the first, and one undo takes both back.
+#[test]
+fn two_changes_to_one_device_planned_from_before_the_edit_both_land() {
+    let mut l = ledger();
+    let before = l.document().devices.get(&DeviceId(3)).unwrap().clone();
+    let a = Op::ModifyDevice { id: DeviceId(3), before: before.clone(), after: device_with(&l, "a", "1") };
+    let b = Op::ModifyDevice { id: DeviceId(3), before: before.clone(), after: device_with(&l, "b", "2") };
+    l.commit(Author::User, "two", vec![a, b]).unwrap();
+    let now = l.document().devices.get(&DeviceId(3)).unwrap().clone();
+    assert_eq!((now.properties.get("a"), now.properties.get("b")), (Some(&"1".to_string()), Some(&"2".to_string())));
+    let recorded = l.undo_top().unwrap().ops.clone();
+    assert!(matches!(recorded.get(1), Some(Op::ModifyDevice { before: b, .. }) if b.properties.contains_key("a")), "{recorded:?}");
+    l.undo(Author::User).unwrap();
+    assert_eq!(l.document().devices.get(&DeviceId(3)), Some(&before));
+    l.redo(Author::User).unwrap();
+    assert_eq!(l.document().devices.get(&DeviceId(3)), Some(&now));
+}
+
+/// The same field changed two ways in one edit is a conflict: refused, nothing changes.
+#[test]
+fn two_changes_to_one_field_in_one_edit_are_refused() {
+    let mut l = ledger();
+    let (doc, head) = (json(l.document()), l.head());
+    let before = l.document().devices.get(&DeviceId(3)).unwrap().clone();
+    let a = Op::ModifyDevice { id: DeviceId(3), before: before.clone(), after: device_with(&l, "a", "1") };
+    let b = Op::ModifyDevice { id: DeviceId(3), before, after: device_with(&l, "a", "2") };
+    let e = l.commit(Author::User, "two", vec![a, b]).unwrap_err();
+    assert!(matches!(e, ModelError::Precondition(_)), "{e:?}");
+    assert_unchanged(&l, &doc, head);
+}
+
+/// A value made stale outside the edit (an earlier edit changed it) is still refused: only an edit's own ops rebase.
+#[test]
+fn a_change_recorded_before_an_earlier_edit_is_still_refused() {
+    let mut l = ledger();
+    let before = l.document().devices.get(&DeviceId(3)).unwrap().clone();
+    l.commit(Author::User, "a", vec![Op::ModifyDevice { id: DeviceId(3), before: before.clone(), after: device_with(&l, "a", "1") }]).unwrap();
+    let mut after = before.clone();
+    after.properties.insert("b".into(), "2".into());
+    let e = l.commit(Author::User, "b", vec![Op::ModifyDevice { id: DeviceId(3), before, after }]).unwrap_err();
+    assert!(matches!(e, ModelError::Precondition(_)), "{e:?}");
+}

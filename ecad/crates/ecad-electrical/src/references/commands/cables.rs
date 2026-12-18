@@ -111,7 +111,8 @@ pub(crate) fn continue_cable(
     let mut reference = reference_ops(ids, page, style.clone(), cable, at);
     let mut source_after = source.clone();
     let mut cable_after = c.clone();
-    let mut lines = Vec::new();
+    // The lines the stubs land on, each changed once (two stubs may end one line).
+    let mut lines: BTreeMap<RouteId, ecad_model::Route> = BTreeMap::new();
     let mut routes = Vec::with_capacity(plan.stubs.len());
     let mut stub_ops = Vec::new();
     for stub in &plan.stubs {
@@ -124,11 +125,10 @@ pub(crate) fn continue_cable(
             core.through = points.to_vec();
         }
         if let Some(line) = doc.routes().get(&stub.line) {
-            let mut after = line.clone();
+            let after = lines.entry(stub.line).or_insert_with(|| line.clone());
             if let Some(e) = after.ends.get_mut(stub.line_end) {
                 *e = RouteEnd::Point(points[0]);
             }
-            lines.push(Op::ModifyRoute { id: stub.line, before: line.clone(), after });
         }
         let (r, i, add) =
             crate::wires::routes::add_route(ids, page, style.clone(), vec![stub.a, stub.b], [RouteEnd::Point(points[1]), RouteEnd::Free]);
@@ -138,7 +138,7 @@ pub(crate) fn continue_cable(
     let mut ops = reference.ops.clone();
     ops.extend(Op::modify_cable(cable, c, cable_after));
     ops.push(Op::ModifyRepresentation { id: plan.source, before: source.clone(), after: source_after });
-    ops.extend(lines);
+    ops.extend(lines.into_iter().filter_map(|(id, after)| doc.routes().get(&id).map(|before| Op::ModifyRoute { id, before: before.clone(), after })));
     ops.extend(stub_ops);
     let (slash_item, slash_rep): (ItemId, RepresentationId) = (ids.fresh(), ids.fresh());
     ops.push(Op::AddItem {

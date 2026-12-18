@@ -21,11 +21,12 @@ chrono = { version = "0.4.45", default-features = false, features = ["std", "ser
 rayon = { workspace = true }
 # Command parameters' JSON Schemas: a type description, no I/O.
 schemars = { workspace = true }
+# Two changes to one object in one edit merge field by field through their JSON form (`document::rebase`).
+serde_json = { workspace = true }
 # The built-in project settings are TOML data (`defaults/settings.toml`).
 toml = { version = "1.1.8", default-features = false, features = ["std", "parse", "serde"] }
 
 [dev-dependencies]
-serde_json = { workspace = true }
 proptest = { workspace = true }
 # Turns on this crate's verify mode for its own tests (see the `verify-invariants` feature).
 ecad-model = { path = ".", features = ["verify-invariants"] }

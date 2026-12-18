@@ -75,11 +75,13 @@ pub(super) struct Journal<'a> {
     pub(super) history: Option<Committed<'a>>,
     pub(super) health: &'a mut Health,
     pub(super) open: bool,
+    /// An edit: an op whose recorded value an earlier op of it made stale is rebased ([`crate::document::rebase`]).
+    pub(super) rebase: bool,
 }
 
 impl<'a> Journal<'a> {
     pub(super) fn new(doc: &'a mut Document, ops: &'a [Op], history: Option<Committed<'a>>, health: &'a mut Health) -> Self {
-        Self { doc, ops: std::borrow::Cow::Borrowed(ops), applied: 0, history, health, open: true }
+        Self { doc, ops: std::borrow::Cow::Borrowed(ops), applied: 0, history, health, open: true, rebase: false }
     }
 
     /// Apply every op in order; what they touched.
@@ -102,15 +104,30 @@ impl<'a> Journal<'a> {
     /// settled once at the end.
     pub(super) fn apply_rest(&mut self, touched: &mut Touched) -> Result<()> {
         // Disjoint borrows: the ops stay in place, so a panic part-way still rolls them back.
-        let Journal { doc, ops, applied, .. } = self;
-        for op in ops.get(*applied..).unwrap_or(&[]) {
+        let Journal { doc, ops, applied, rebase, .. } = self;
+        while let Some(op) = ops.get(*applied) {
             #[cfg(test)]
             hooks::maybe_panic(*applied);
-            if let Err(e) = op.apply_unsettled(doc, true) {
+            let mut r = op.apply_unsettled(doc, true);
+            // Stale by an earlier op of this edit: the op as rebased onto the edit so far, recorded so.
+            if let Err(ModelError::Precondition(_)) = r
+                && *rebase
+                && let Some(new) = crate::document::rebase::rebased(doc, ops.get(..*applied).unwrap_or(&[]), op)
+            {
+                r = new.apply_unsettled(doc, true);
+                if r.is_ok()
+                    && let Some(x) = ops.to_mut().get_mut(*applied)
+                {
+                    *x = new;
+                }
+            }
+            if let Err(e) = r {
                 crate::document::op::settle(doc);
                 return Err(e);
             }
-            touched.add(op);
+            if let Some(op) = ops.get(*applied) {
+                touched.add(op);
+            }
             *applied += 1;
         }
         crate::document::op::settle(doc);
@@ -239,16 +256,23 @@ pub(super) enum Finish {
 /// [`apply_tx`] with a numbering pass: after `ops`, `extend` sees the document and
 /// returns more ops for the same transaction, applied before the end state is checked. Then
 /// `then` reads the document as the transaction leaves it, with those extra ops; with
-/// [`Finish::Revert`] the transaction is reverted afterwards, also when it succeeded. Returns the
-/// extra ops and what `then` read.
+/// [`Finish::Revert`] the transaction is reverted afterwards, also when it succeeded. `then` and the result get
+/// every op the transaction records: `ops` (rebased where the edit made one stale, [`crate::document::rebase`]),
+/// then the passes'. Returns those and what `then` read.
 pub(super) fn apply_tx_extended<R>(
     doc: &mut Document, ops: &[Op], verify: bool, history: Option<Committed<'_>>, health: &mut Health,
     extend: impl FnOnce(&Document, &[Op]) -> Vec<Op>, then: impl FnOnce(&Document, &[Op]) -> Result<R>, finish: Finish,
 ) -> Result<(Vec<Op>, R)> {
     let mut journal = Journal::new(doc, ops, history, health);
+    journal.rebase = true;
     let mut touched = Touched::default();
-    let mut more = Vec::new();
     let applied = journal.apply_rest(&mut touched).and_then(|()| {
+        // The passes read the ops as recorded: rebased where the edit made one stale.
+        let given: std::borrow::Cow<'_, [Op]> = match &journal.ops {
+            std::borrow::Cow::Owned(v) => std::borrow::Cow::Owned(v.clone()),
+            std::borrow::Cow::Borrowed(_) => std::borrow::Cow::Borrowed(ops),
+        };
+        let ops: &[Op] = &given;
         // The wires of every net whose points changed, in the same transaction.
         let mut wires = crate::connectivity::wire_order::rewrite(journal.doc, ops);
         if !wires.is_empty() {
@@ -278,15 +302,15 @@ pub(super) fn apply_tx_extended<R>(
             let all: Vec<Op> = ops.iter().cloned().chain(wires.iter().cloned()).collect();
             extend(journal.doc, &all)
         };
-        more = wires;
-        more.extend(extra.iter().cloned());
         journal.extend(extra, &mut touched)
     });
     let (result, disagreement) = match applied {
         Ok(()) => validate(journal.doc, &touched, verify),
         Err(e) => (Err(e), None),
     };
-    let result = result.and_then(|()| then(journal.doc, &more));
+    // The ops recorded: the given ones (rebased where the edit made them stale) and the passes'.
+    let all = journal.ops.to_vec();
+    let result = result.and_then(|()| then(journal.doc, &all));
     let rollback_failure = match (&result, finish) {
         (Ok(_), Finish::Keep) => {
             journal.commit();
@@ -303,7 +327,7 @@ pub(super) fn apply_tx_extended<R>(
     match (result, rollback_failure) {
         // A trial whose revert failed and whose document could not be rebuilt from the log either.
         (Ok(_), Some(f)) if finish == Finish::Revert && health.broken => Err(ModelError::CorruptLog(format!("{f}; reopen the project"))),
-        (Ok(r), _) => Ok((more, r)),
+        (Ok(r), _) => Ok((all, r)),
         (Err(e), _) => Err(e),
     }
 }
