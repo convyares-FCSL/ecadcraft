@@ -26,6 +26,13 @@ use serde::{Deserialize, Serialize};
 use crate::objects::devices::PartText;
 use crate::objects::loose_part::{ItemUnit, MAX_PACK, MAX_QTY_MILLI, Pack, Qty};
 
+/// The most characters a part's description has: room for a full catalogue description.
+pub const MAX_PART_DESCRIPTION: usize = 255;
+
+/// A part's description, when given: one line, 1 to [`MAX_PART_DESCRIPTION`] characters. Longer text is refused,
+/// never cut.
+pub type PartDescription = crate::naming::text::Text<MAX_PART_DESCRIPTION>;
+
 /// A company's code for an item: the manufacturer's part number or a supplier's order code.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -62,7 +69,7 @@ pub struct PartLine {
     pub bought_from: Option<PartRef>,
     /// What it is, in words (a device's main part may leave it to the device's description).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description: Option<PartText>,
+    pub description: Option<PartDescription>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quantity: Option<Qty>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

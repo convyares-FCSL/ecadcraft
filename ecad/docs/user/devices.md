@@ -129,6 +129,9 @@ have an `X01`.
 - **Delete** its device and its sub-parts go with it, in one undo step: `Deleted -B07 with its sub-parts -B07 X01`.
 - Commands take a sub-part by its printed name (`"device": "-B07 X01"`) or its ID ([Tags](#tags)).
 - In the BOM a sub-part follows its device.
+- **Where it is**: a sub-part is where its device is. A plug drawn on a panel page, or inside a location box,
+  still lists its device's location in reports, cable lists and the tag it prints; Properties shows that location
+  faint, marked *inherited*. A location typed on the sub-part itself (in Properties or with `setlocation`) wins.
 
 Settings ▸ Standards ▸ Tags ▸ **Separator between a device and its sub-part** (`tags.sub.separator`): `space`
 (the default, `-B07 X01`) or 1 to 3 marks that are not letters, digits, dots, colons or commas (`/` gives

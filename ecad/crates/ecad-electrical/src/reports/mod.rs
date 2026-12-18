@@ -718,6 +718,10 @@ impl Scope {
                 {
                     self.retagged.insert(*id);
                 }
+                // A sub-part with no location set by hand is where its device is: it moves with it.
+                if before.map(|d| d.location) != after.map(|d| d.location) {
+                    self.devices.extend(doc.sub_parts_of(*id));
+                }
                 // A strip's own level labels name the wire rows ending on its terminals.
                 let labels = |d: Option<&ecad_model::Device>| d.and_then(|d| d.device_type.as_strip()).map(|s| s.level_labels.clone());
                 if labels(*before) != labels(*after) {

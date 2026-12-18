@@ -429,11 +429,10 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
                     .with("h", Fill::number(size.size.height.0)),
             );
         }
-        if let Some(dev) = doc.devices().get(&f.device)
-            && dev.location.id() != Some(enc.location)
-        {
-            let other =
-                dev.location.id().and_then(|l| doc.project().location(l)).map_or(Fill::Word("no location"), |l| Fill::Text(l.code.to_string()));
+        if doc.devices().contains_key(&f.device) && crate::locations::location_id(doc, f.device) != Some(enc.location) {
+            let other = crate::locations::location_id(doc, f.device)
+                .and_then(|l| doc.project().location(l))
+                .map_or(Fill::Word("no location"), |l| Fill::Text(l.code.to_string()));
             row(
                 Kind::FootprintLocation,
                 here,

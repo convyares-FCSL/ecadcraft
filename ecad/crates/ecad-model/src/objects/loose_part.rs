@@ -27,7 +27,7 @@ use crate::Device;
 use crate::naming::id::{FunctionId, LocationId};
 
 /// The most characters a loose part's description has.
-pub const MAX_DESCRIPTION: usize = 200;
+pub const MAX_DESCRIPTION: usize = crate::objects::parts::MAX_PART_DESCRIPTION;
 
 /// A loose part's description, when given: one line, 1 to [`MAX_DESCRIPTION`] characters. Longer text is
 /// refused, never cut.

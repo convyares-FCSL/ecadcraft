@@ -279,14 +279,17 @@ impl LocBox {
     }
 }
 
-/// Where a value comes from: stored ([`Source::Device`], [`Source::Override`]) or, for a context
-/// (a proposal), a box, a page or the project.
+/// Where a value comes from: stored ([`Source::Device`], [`Source::Override`]), its device's for a sub-part
+/// ([`Source::Parent`]) or, for a context (a proposal), a box, a page or the project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Source {
     /// The device's own value.
     Device,
     /// The device's override for a type of its symbols (`location.<type>`).
     Override,
+    /// The location of the device a sub-part belongs to (inherited): a sub-part is where its device is, unless one
+    /// is set on it by hand.
+    Parent(DeviceId),
     /// A location box on a page.
     Box { aid: AidId, page: PageId },
     /// A page's `location`.
@@ -303,6 +306,7 @@ impl Source {
         match self {
             Source::Device => "device",
             Source::Override => "override",
+            Source::Parent(_) => "parent",
             Source::Box { .. } => "box",
             Source::Page(_) => "page",
             Source::Project => "project",
@@ -341,6 +345,7 @@ impl Located {
             Source::Box { page, .. } => format!("(from box on {})", ecad_model::document::book::page_number(doc, page)),
             Source::Page(p) => format!("(from page {})", ecad_model::document::book::page_number(doc, p)),
             Source::Project => "(project)".into(),
+            Source::Parent(_) => "(inherited)".into(),
             Source::Device | Source::Override | Source::None => String::new(),
         }
     }
@@ -469,15 +474,38 @@ pub fn shared_context(doc: &Document, c: DeviceId, a: Aspect) -> Option<String> 
     shared.and_then(|s| s.value)
 }
 
-/// Device `c`'s stored value of aspect `a`: its own field, else none.
+/// Device `c`'s value of aspect `a`: its own field, else none; a sub-part's location is its device's unless one is
+/// set on it by hand ([`location_id`]).
 pub(crate) fn resolve_in(doc: &Document, c: DeviceId, a: Aspect) -> Located {
+    if a == Aspect::Location
+        && let Some(parent) = inherits_location(doc, c)
+    {
+        return Located { source: Source::Parent(parent), ..resolve_in(doc, parent, a) };
+    }
     match doc.devices().get(&c).and_then(|x| designations::device_key(x, a)) {
         Some(k) => Located::of(doc, a, &k, Source::Device),
         None => Located::none(),
     }
 }
 
-/// Device `c`'s location: its stored `location`, else none (no inheritance). `cache` is not
+/// The device whose location sub-part `c` takes: its device, when `c` has no location set by hand and its device
+/// has one. `None` for a device that is not a sub-part, or one with a location set on it on purpose (typed; a page or
+/// a box only proposes).
+fn inherits_location(doc: &Document, c: DeviceId) -> Option<DeviceId> {
+    let d = doc.devices().get(&c)?;
+    let parent = d.part_of.as_ref()?.device;
+    (!d.location.is_manual() && doc.devices().get(&parent)?.location.id().is_some()).then_some(parent)
+}
+
+/// Device `c`'s location entry: its own, but a sub-part's is its device's unless one is set on it by hand. The one
+/// rule every reader of a device's place uses (reports, panels, the tag prefix). A sub-part has no sub-parts of its
+/// own, so its device's is that device's own field.
+pub fn location_id(doc: &Document, c: DeviceId) -> Option<ecad_model::LocationId> {
+    let at = inherits_location(doc, c).unwrap_or(c);
+    doc.devices().get(&at)?.location.id()
+}
+
+/// Device `c`'s location: its stored `location` (a sub-part's, its device's unless set by hand), else none. `cache` is not
 /// read; it stays for callers that also read contexts.
 pub fn resolve_with(doc: &Document, c: DeviceId, _cache: &mut BoxCache) -> Located {
     resolve_in(doc, c, Aspect::Location)

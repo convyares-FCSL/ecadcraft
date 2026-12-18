@@ -219,12 +219,12 @@ pub fn new_enclosure(doc: &Document, location: LocationId) -> Enclosure {
     Enclosure { door: Some(size.front()), ..Enclosure::new(location, size, default_plate(doc, size)) }
 }
 
-pub(crate) fn part_text(v: &str) -> Result<Option<PartText>, CmdError> {
+pub(crate) fn part_text<const N: usize>(v: &str) -> Result<Option<ecad_model::naming::text::Text<N>>, CmdError> {
     let v = v.trim();
     if v.is_empty() {
         return Ok(None);
     }
-    v.parse::<PartText>().map(Some).map_err(|_| CmdError::refused(format!("A part field is one line of at most {} characters.", PartText::MAX)))
+    v.parse().map(Some).map_err(|_| CmdError::refused(format!("A part field is one line of at most {N} characters.")))
 }
 
 /// `part` with the given fields written (absent: kept; empty: cleared): the part number and maker are its

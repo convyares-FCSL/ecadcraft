@@ -6,7 +6,7 @@
 //! Every way of setting a main part (the inspector, an agent, a script) runs these rules: `setprop` on one field
 //! (`maker`, `part_number`, `supplier`, `article_number`) sets that field ([`field_edit`]).
 
-use ecad_model::objects::devices::PartText;
+use ecad_model::naming::text::Text;
 use ecad_model::objects::loose_part::{ItemUnit, Qty};
 use ecad_model::objects::parts::{PartLine, PartRef};
 use ecad_model::{DeviceId, Document, Op};
@@ -124,10 +124,10 @@ impl Request for Partset {
     type Reply = PartsetReply;
 }
 
-fn text(field: &str, v: Option<&str>) -> Result<Option<PartText>, CmdError> {
+fn text<const N: usize>(field: &str, v: Option<&str>) -> Result<Option<Text<N>>, CmdError> {
     v.map(str::trim)
         .filter(|v| !v.is_empty())
-        .map(|v| PartText::new(v).map_err(|e| CmdError::refused(format!("The {field} is refused ({e}): one line of at most 64 characters."))))
+        .map(|v| Text::new(v).map_err(|e| CmdError::refused(format!("The {field} is refused ({e}): one line of at most {N} characters."))))
         .transpose()
 }
 

@@ -375,7 +375,7 @@ pub fn type_part(doc: &Document, id: &StyleRef) -> PartLine {
     PartLine {
         made_by: side("maker", "part_number"),
         bought_from: side("supplier", "article_number"),
-        description: text("description"),
+        description: cable::type_text(doc, id, "description").and_then(|v| v.parse().ok()),
         ..PartLine::default()
     }
 }

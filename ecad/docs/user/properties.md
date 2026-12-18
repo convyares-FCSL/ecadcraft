@@ -130,7 +130,8 @@ ID), `unlinkdevices {"link":"<id>"}` removes it.
 
 A device's tag, description, part number, maker, article number and type text are fields of the
 device: a part number, maker, article number or type text is at most 64 characters, a description
-at most 256.
+at most 256, and a part's own description (on the BOM, a strip part, a cable type or a loose item)
+at most 255.
 
 ## Limits
 

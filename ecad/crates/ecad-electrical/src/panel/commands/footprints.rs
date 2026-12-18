@@ -227,7 +227,7 @@ impl Request for PlaceFootprintCmd {
 /// The page device `d` goes on when none is given: its location's enclosure's.
 fn page_for(doc: &Document, d: DeviceId) -> Result<PageId, CmdError> {
     let none = || CmdError::refused(format!("Give `page`: {} is not at a location with a panel layout page.", tag(doc, d)));
-    let loc = doc.devices().get(&d).and_then(|x| x.location.id()).ok_or_else(none)?;
+    let loc = crate::locations::location_id(doc, d).ok_or_else(none)?;
     crate::panel::enclosure_at(doc, loc).and_then(|e| page_of(doc, e)).ok_or_else(none)
 }
 

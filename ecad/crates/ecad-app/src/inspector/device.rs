@@ -165,13 +165,18 @@ fn generic(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section) {
     }
 }
 
-/// The hint beside an Identity row, in the language shown: a tag's state (`fixed`, else `auto`), `device` for an override
+/// The hint beside an Identity row, in the language shown: a tag's state (`fixed`, else `auto`), `inherited` for a
+/// sub-part's Location showing its device's, `device` for an override
 /// showing the device's own location, `?` for an unset function or location (stored on the
-/// device or nothing; never inherited).
+/// device or nothing).
 fn identity_hint(row: &Row) -> &'static str {
     if row.key == ecad_model::naming::tag::TAG_KEY {
         let word = if row.tag_state == Some(ecad_model::naming::tag::TagState::Fixed) { "fixed" } else { "auto" };
         return crate::text::label(word);
+    }
+    // A sub-part's own Location row shows its device's: inherited. An override row shows the device's own.
+    if row.inherited && row.key == ecad_model::document::book::LOCATION_KEY {
+        return crate::text::label("inherited");
     }
     if row.inherited {
         return crate::text::label("device");

@@ -168,3 +168,42 @@ fn a_card_named_by_its_slot_prints_as_its_station_and_slot() {
 fn says(e: String, words: &str) {
     assert!(e.contains(words), "{e:?} says {words:?}");
 }
+
+#[test]
+fn a_sub_part_is_where_its_device_is_unless_set_by_hand() {
+    let (_tmp, mut h, _) = demo("sub-part-location");
+    let d = doc(&mut h);
+    let (b, x) = (shown(&d, "-B01").unwrap(), shown(&d, "-B01 X01").unwrap());
+    let located = |h: &mut H, c: DeviceId| ecad_electrical::locations::resolve(&doc(h), c);
+    let row = |h: &mut H| {
+        let d = doc(h);
+        let s = ecad_electrical::properties::device_section(&d, &ecad_drawing_style::REGISTRY, None, &std::collections::BTreeSet::from([x]), None);
+        s.rows.into_iter().find(|r| r.key == "location").expect("a Location row")
+    };
+    // The plug drawn inside a box that proposes the panel, as a plug drawn on a panel page is.
+    run(&mut h, "setlocation", json!({"device": x.hex(), "value": null})).unwrap();
+    let d = doc(&mut h);
+    let page = d.representations_of(ecad_model::Subject::Device(x)).map(|(_, r)| r.page).next().unwrap();
+    let at: Vec<_> = d.representations_of(ecad_model::Subject::Device(x)).filter_map(|(_, r)| ecad_electrical::locations::anchor(&d, r)).collect();
+    let (lo, hi) =
+        at.iter().fold(((f64::MAX, f64::MAX), (f64::MIN, f64::MIN)), |(l, u), p| ((l.0.min(p.x), l.1.min(p.y)), (u.0.max(p.x), u.1.max(p.y))));
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(2);
+    run(&mut h, "locationbox", json!({"location": "+CP1", "corners": [[lo.0 - 6.0, lo.1 - 6.0], [hi.0 + 6.0, hi.1 + 6.0]]})).unwrap();
+    assert!(doc(&mut h).devices()[&x].location.is_proposed(), "the box proposes the panel for the plug");
+    // Its device is in the field: the plug is where its device is.
+    run(&mut h, "setlocation", json!({"device": b.hex(), "value": "+SUMP"})).unwrap();
+    let plug = located(&mut h, x);
+    assert_eq!((plug.value.as_deref(), plug.source), (Some("+SUMP"), ecad_electrical::locations::Source::Parent(b)), "{plug:?}");
+    let r = row(&mut h);
+    assert!(r.inherited && r.value.contains("+SUMP"), "shown as its device's: {r:?}");
+    // The device moves: its plug follows.
+    run(&mut h, "setlocation", json!({"device": b.hex(), "value": "+PUMP"})).unwrap();
+    assert_eq!(located(&mut h, x).value.as_deref(), Some("+PUMP"));
+    // One set on the plug by hand wins.
+    run(&mut h, "setlocation", json!({"device": x.hex(), "value": "+CP1"})).unwrap();
+    let plug = located(&mut h, x);
+    assert_eq!((plug.value.as_deref(), plug.source), (Some("+CP1"), ecad_electrical::locations::Source::Device));
+    let r = row(&mut h);
+    assert!(!r.inherited && r.value.contains("+CP1"), "its own: {r:?}");
+}

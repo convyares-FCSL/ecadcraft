@@ -2,7 +2,8 @@
 //! marker card size), on a strip or as the project's default. The slots are [`crate::terminal_strips::parts`]; each
 //! command is generic ([`crate::commands::run`]).
 
-use ecad_model::objects::devices::{BAR_LENGTHS, CARD_SIZES, PartText, TerminalStrip};
+use ecad_model::naming::text::Text;
+use ecad_model::objects::devices::{BAR_LENGTHS, CARD_SIZES, TerminalStrip};
 use ecad_model::objects::parts::{PartLine, PartRef};
 use ecad_model::{DeviceId, Document, Op};
 use schemars::JsonSchema;
@@ -109,16 +110,16 @@ fn owner_words(doc: &Document, o: Owner) -> String {
 }
 
 /// One text field: `None` kept, `Some(None)` cleared, `Some(Some)` set.
-fn text(field: &str, v: Option<Option<String>>, now: Option<PartText>) -> Result<Option<PartText>, CmdError> {
+fn text<const N: usize>(field: &str, v: Option<Option<String>>, now: Option<Text<N>>) -> Result<Option<Text<N>>, CmdError> {
     match v {
         None => Ok(now),
         Some(None) => Ok(None),
         Some(Some(t)) if t.trim().is_empty() => Ok(None),
         Some(Some(t)) => t
             .trim()
-            .parse::<PartText>()
+            .parse::<Text<N>>()
             .map(Some)
-            .map_err(|_| CmdError::refused(format!("The {field} can be at most 64 characters, with no control characters."))),
+            .map_err(|_| CmdError::refused(format!("The {field} can be at most {N} characters, with no control characters."))),
     }
 }
 

@@ -1021,7 +1021,11 @@ impl Scope {
                     self.devices.insert(p.device);
                     self.devices.extend(doc.sub_parts_of(p.device));
                 }
-                if after.is_none() || before.map(|b| &b.part_of) != after.map(|a| &a.part_of) {
+                // A device moved: its sub-parts with no location of their own move with it.
+                if after.is_none()
+                    || before.map(|b| &b.part_of) != after.map(|a| &a.part_of)
+                    || before.map(|b| b.location) != after.map(|a| a.location)
+                {
                     self.devices.extend(doc.sub_parts_of(*id));
                 }
                 self.component(doc, *id);

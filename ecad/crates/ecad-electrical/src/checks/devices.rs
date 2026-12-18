@@ -175,6 +175,10 @@ pub(super) fn designation_checks(places: &mut Places<'_>, c: DeviceId, out: &mut
     let mut cache = crate::locations::BoxCache::default();
     for a in Aspect::ALL {
         let own = crate::locations::resolve_in(doc, c, a);
+        // A sub-part drawn away from its device (a plug on a panel page) is still where its device is.
+        if matches!(own.source, crate::locations::Source::Parent(_)) {
+            continue;
+        }
         let (Some(key), Some(code)) = (own.key.clone(), own.value.clone()) else { continue };
         let contexts: Vec<crate::locations::Located> = reps.iter().map(|r| crate::locations::rep_context_in(doc, a, r, &mut cache)).collect();
         if contexts.iter().any(|x| x.key.as_deref() == Some(key.as_str())) {

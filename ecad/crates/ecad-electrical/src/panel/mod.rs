@@ -231,7 +231,7 @@ pub fn unplaced(doc: &Document, e: EnclosureId) -> Vec<DeviceId> {
     let Some(enc) = doc.enclosures().get(&e) else { return Vec::new() };
     doc.devices()
         .iter()
-        .filter(|(_, d)| d.location.id() == Some(enc.location))
+        .filter(|(id, _)| crate::locations::location_id(doc, **id) == Some(enc.location))
         .map(|(id, _)| *id)
         .filter(|id| footprint_of(doc, *id).is_none())
         .collect()
@@ -247,7 +247,7 @@ pub fn to_place(doc: &Document, e: EnclosureId) -> Vec<DeviceId> {
 pub fn nothing_to_place(doc: &Document, e: EnclosureId) -> String {
     let Some(enc) = doc.enclosures().get(&e) else { return String::new() };
     let code = checks::code(doc, enc);
-    if doc.devices().values().any(|d| d.location.id() == Some(enc.location)) {
+    if doc.devices().keys().any(|c| crate::locations::location_id(doc, *c) == Some(enc.location)) {
         format!("All devices of {code} are on the panel.")
     } else {
         format!(

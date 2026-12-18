@@ -513,11 +513,18 @@ pub fn set(t: &mut CableType, key: &str, value: Option<&str>) -> Result<(), CmdE
     let number = |v: &str| v.trim().parse::<f64>().ok().filter(|x| x.is_finite()).ok_or_else(|| bad("a number"));
     // The part's fields, one at a time (any may be blank: completeness is a Check).
     if matches!(key, "part_number" | "maker" | "description" | "supplier" | "article_number") {
-        let v = value.map(str::trim).filter(|v| !v.is_empty()).map(|v| text_of::<64>(key, v)).transpose()?;
+        let v = value.map(str::trim).filter(|v| !v.is_empty());
+        if key == "description" {
+            let description = v.map(|v| text_of(key, v)).transpose()?;
+            let mut part = t.part.take().unwrap_or_default();
+            part.description = description;
+            t.part = (!part.is_blank()).then_some(part);
+            return Ok(());
+        }
+        let v = v.map(|v| text_of::<64>(key, v)).transpose()?;
         let mut part = t.part.take().unwrap_or_default();
         let blank = || ecad_model::objects::parts::PartRef { company: None, part_number: None };
         match key {
-            "description" => part.description = v,
             "maker" | "part_number" => {
                 let mut r = part.made_by.take().unwrap_or_else(blank);
                 if key == "maker" {

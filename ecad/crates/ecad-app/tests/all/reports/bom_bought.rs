@@ -151,3 +151,27 @@ fn a_panel_item_with_no_part_is_a_checks_row_and_not_a_bom_row() {
     assert!(no_part(&mut h, Object::PanelItem(rail)).is_none(), "the rail leaves Checks");
     assert!(no_part(&mut h, Object::Enclosure(enc)).is_some(), "the enclosure, still with no part, stays");
 }
+
+#[test]
+fn a_catalogue_description_longer_than_a_part_number_is_kept_whole() {
+    let (_tmp, mut h, _) = demo("bom-long-description");
+    // Longer than a part number may be (64), as a catalogue's descriptions are.
+    let long = |what: &str| format!("{what}, {}", "screw terminal, grey, rated 800 V 24 A, for 35 mm rail, ".repeat(3)).trim_end().to_string();
+    let (main, extra, strip, item) = (long("Contactor"), long("Auxiliary block"), long("Jumper bar"), long("Cable ties"));
+    let x02 = device(&mut h, "-X02").hex();
+    run(&mut h, "partset", json!({"device": "-K01", "made_by": {"company": "Generic", "part_number": "CT-9A"}, "description": main}));
+    let k = device(&mut h, "-K01").hex();
+    run(&mut h, "partline", json!({"device": k, "add": {"part_number": "AB-1NO", "maker": "Generic", "description": extra}}));
+    run(&mut h, "strippart", json!({"strip": x02, "item": "jumper", "part_number": "JB-10", "maker": "Generic", "description": strip}));
+    run(&mut h, "jumper", json!({"strip": x02, "positions": "1-2"}));
+    run(&mut h, "bomitem", json!({"qty": 2, "part_number": "TIE-100", "maker": "Generic", "description": item}));
+    let bom = run(&mut h, "bom", json!({"limit": 500}));
+    let printed: Vec<&str> = bom["rows"].as_array().unwrap().iter().filter_map(|r| r["description"].as_str()).collect();
+    for want in [&main, &extra, &strip, &item] {
+        assert!(want.chars().count() > 64);
+        assert!(printed.contains(&want.as_str()), "{want:?} whole on the BOM: {printed:#?}");
+    }
+    // Past the limit is refused, never cut.
+    let e = h.state_mut().cad.run("partset", json!({"device": "-K01", "description": "x".repeat(256)})).unwrap_err().to_string();
+    assert!(e.contains("255"), "{e}");
+}

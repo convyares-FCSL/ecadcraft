@@ -67,7 +67,7 @@ use crate::records;
 ///   data: `jumper_bars`, `accessories`, `parts`, `terminal_parts`, `offer`, `bar_length`, `marker_card` and
 ///   `level_labels`; the project settings' `strips` defaults, replacing the free-text strip keys. What a fuse
 ///   supplies (`serves`, left out when none): a fuse bank's by output number, a single fuse's or fuse terminal's
-///   beside its `rating` (`{rating, serves}`). A fuse bank's `marks` (by output number, left out when none): each output's own designation (`F01`, at most 16 characters). A polyline item's `bulges` (`{"<vertex>": <bulge>}`, left out while
+///   beside its `rating` (`{rating, serves}`). A fuse bank's `marks` (by output number, left out when none): each output's own designation (`F01`, at most 16 characters). A part line's and a loose item's `description`: 1 to 255 characters. A polyline item's `bulges` (`{"<vertex>": <bulge>}`, left out while
 ///   every segment is straight): its arc segments, as a revision cloud has. A PLC channel point's role (in its key,
 ///   `.3.U+`) may be `U+`, `U-` or `Uv` (a voltage input, its return, a sensor supply) or `C`, `RES`, `US` or `M` (an IO-Link
 ///   port's communication point, reserved point, supply and ground). A PLC station's `slots`

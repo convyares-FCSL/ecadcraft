@@ -324,7 +324,7 @@ pub fn export(doc: &Document, e: EnclosureId) -> Result<PanelExchange, CmdError>
     let mut ids: Vec<(DeviceId, Option<String>)> = doc
         .devices()
         .iter()
-        .filter(|(_, d)| d.location.id() == Some(enc.location) && d.datasheet.mounting != Some(Mounting::Elsewhere))
+        .filter(|(id, d)| crate::locations::location_id(doc, **id) == Some(enc.location) && d.datasheet.mounting != Some(Mounting::Elsewhere))
         .map(|(id, _)| (*id, crate::devices::tags::tag_shown_of(doc, *id)))
         .collect();
     if ids.len() > MAX_DEVICES {
