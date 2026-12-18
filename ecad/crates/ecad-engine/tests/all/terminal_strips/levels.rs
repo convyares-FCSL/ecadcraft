@@ -1627,3 +1627,32 @@ fn a_link_between_levels_is_a_piece_of_a_bar_however_it_is_written() {
     assert_eq!(ranges, points, "the same links, written two ways, buy the same bars");
     assert!(ranges < 3.0, "three one-position pieces fit on fewer bars of two than one bar each: {ranges}");
 }
+
+/// A row of jumper bars longer than one bar is bought as whole bars of its own; the shorter links are cut from its
+/// offcut, and two rows' offcuts never share a bar (the pack's 24-position rows: 3 bars each). A row that fills its
+/// bars exactly leaves no offcut, so a link beside it buys a bar.
+#[test]
+fn rows_are_bought_whole_and_links_cut_from_their_offcuts() {
+    let bought = |bar: u32, written: &[&str]| {
+        let mut m = fixture_m(0x7036_0021);
+        let x2 = with_sensor(&mut m);
+        m.h.run("strip", json!({"strip": x2.hex(), "bar_length": bar})).unwrap();
+        m.h.run("strippart", json!({"strip": x2.hex(), "item": "jumper", "maker": "Maker", "part_number": "JB-R"})).unwrap();
+        for positions in written {
+            m.h.run("jumper", json!({"strip": x2.hex(), "positions": positions})).unwrap();
+        }
+        let bom = m.h.run("bom", json!({"limit": 500})).unwrap();
+        let rows = bom["rows"].as_array().unwrap().clone();
+        let row = rows.iter().find(|r| r["part_number"] == "JB-R").unwrap_or_else(|| panic!("a jumper row: {rows:#?}"));
+        row["qty"].as_f64().unwrap()
+    };
+    // Bars of 3: each 4-position row takes 2 bars and leaves an offcut of 2.
+    let rows = bought(3, &["1.2-4.2", "1.3-4.3"]);
+    assert_eq!(rows, 4.0, "each row's bars are its own; the two offcuts don't make a shared bar");
+    let with_link = bought(3, &["1.2-4.2", "1.3-4.3", "1.1-1.2"]);
+    assert_eq!(with_link, rows, "the link is cut from a row's offcut");
+    // Bars of 4: each row fills one bar exactly.
+    let exact = bought(4, &["1.2-4.2", "1.3-4.3"]);
+    let exact_link = bought(4, &["1.2-4.2", "1.3-4.3", "1.1-1.2"]);
+    assert!(exact_link > exact, "no offcut, so the link buys a bar: {exact} → {exact_link}");
+}
