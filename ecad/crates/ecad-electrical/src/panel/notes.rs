@@ -22,7 +22,7 @@ use ecad_model::objects::panel::{FacePt, ViewFaces};
 use ecad_model::{Document, Enclosure, EnclosureId, Face, PageId, PageKind, PanelItemId, PanelItemKind, Pt};
 
 use crate::panel::geometry::{Rect, item_rect};
-use crate::panel::layout::{FaceLayout, NOTE_ROOM, Window, layout};
+use crate::panel::layout::{FaceLayout, Window, layout};
 
 /// Paper millimetres between a note's lines and between notes.
 pub const NOTE_LINE: f64 = 1.5;
@@ -177,7 +177,7 @@ pub fn plan(doc: &Document, e: EnclosureId, l: &FaceLayout, height: f64) -> Note
     let line = height + l.paper(NOTE_LINE);
     let mut plan = NotePlan { right, left: l.column_left(), height, gap: l.paper(1.0), line, ..NotePlan::default() };
     // Characters a line holds: the column's width over a character's.
-    let width = ((l.paper(NOTE_ROOM - 6.0)) / (height * CHAR_WIDTH)).floor().max(10.0) as usize;
+    let width = |left: bool| (l.column_width(left) / (height * CHAR_WIDTH)).floor().max(10.0) as usize;
     // The devices a leader must not run through, page units.
     let devices: Vec<(Pt, Pt)> = crate::panel::footprints(doc, e)
         .iter()
@@ -198,12 +198,11 @@ pub fn plan(doc: &Document, e: EnclosureId, l: &FaceLayout, height: f64) -> Note
     let floor = l.paper(l.area.1);
     let (mut next_left, mut next_right) = (f64::INFINITY, f64::INFINITY);
     for (t, mid) in items {
-        let (column, next) = match (t.side, plan.left) {
-            (Side::Right, Some(x)) => (x, &mut next_right),
-            _ => (right, &mut next_left),
+        let (side, next) = match (t.side, plan.left) {
+            (Side::Right, Some(_)) => (Side::Right, &mut next_right),
+            _ => (Side::Left, &mut next_left),
         };
-        let side = if column == right { Side::Left } else { Side::Right };
-        let lines = wrap(&t.note, width);
+        let lines = wrap(&t.note, width(side == Side::Left));
         let top = (mid.y + height / 2.0).min(*next);
         if top - line * (lines.len() as f64) < floor {
             plan.not_shown.push(t.item);

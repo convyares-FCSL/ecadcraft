@@ -393,8 +393,8 @@ fn faces(e: EnclosureId, enc: &Enclosure, l: &FaceLayout, draw: &DrawStyles, out
 }
 
 /// Where along a trunking run `r` its size label `value` (at most `room` face millimetres long) goes: the middle of the
-/// run's shown part, else the first of a few places along it, outwards from the middle, where the label's box is clear
-/// of every text drafted on the page (`drafted`, page boxes); the middle when none is.
+/// run's shown part, else the place along it nearest the middle (a quarter of the label apart) where the label's box is clear
+/// of every text drafted on the page (`drafted`, page boxes) by the label's height; the middle when none is.
 fn size_label_at(r: &Rect, axis: Axis, value: &str, room: f64, drafted: &[(Pt, Pt)], pen: &Pen<'_>) -> FacePt {
     let mut span = *r;
     if let Some(w) = pen.l.window.filter(|w| w.face == pen.face) {
@@ -413,13 +413,20 @@ fn size_label_at(r: &Rect, axis: Axis, value: &str, room: f64, drafted: &[(Pt, P
             Axis::Vertical => (h / 2.0, long / 2.0),
         };
         let (Some(a), Some(b)) = (pen.pt(FacePt::new(at.x.0 - dx, at.y.0 - dy)), pen.pt(FacePt::new(at.x.0 + dx, at.y.0 + dy))) else { return true };
-        let (a, b) = (Pt::new(a.x.min(b.x), a.y.min(b.y)), Pt::new(a.x.max(b.x), a.y.max(b.y)));
+        // Kept its own height clear of a drafted text all round: a drafted text in a heavy font prints wider than measured.
+        let pad = pen.draw.style(TextKind::Description).height;
+        let (a, b) = (Pt::new(a.x.min(b.x) - pad, a.y.min(b.y) - pad), Pt::new(a.x.max(b.x) + pad, a.y.max(b.y) + pad));
         drafted.iter().all(|(p, q)| a.x >= q.x || p.x >= b.x || a.y >= q.y || p.y >= b.y)
     };
+    // Places a quarter of the label apart, outwards from the middle, both ways in turn, to the run's ends.
     let half = long / 2.0;
-    [0.5, 0.35, 0.65, 0.2, 0.8, 0.08, 0.92]
-        .into_iter()
-        .map(|f| (lo + half + (hi - lo - long).max(0.0) * f).clamp(lo, hi))
+    let (first, last) = (lo + half, (hi - half).max(lo + half));
+    let mid = (first + last) / 2.0;
+    let step = (long / 4.0).max(1e-3);
+    let steps = ((last - first) / 2.0 / step).ceil() as i64;
+    (0..=steps)
+        .flat_map(|i| [mid + i as f64 * step, mid - i as f64 * step])
+        .map(|t| t.clamp(first, last))
         .map(|t| match axis {
             Axis::Horizontal => FacePt::new(t, c.y.0),
             Axis::Vertical => FacePt::new(c.x.0, t),
