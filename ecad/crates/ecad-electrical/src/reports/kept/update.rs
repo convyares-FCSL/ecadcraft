@@ -342,6 +342,7 @@ impl ReportModels {
                 owner: Owner::Device(c),
                 line: l.n,
                 tag: half.map_or_else(|| tag.clone(), |h| h.tag.clone()),
+                spans: Vec::new(),
                 location: half.map_or_else(|| location.clone(), |h| h.location.value.clone()),
                 description: l.description.clone(),
                 maker: l.maker.clone(),
@@ -405,6 +406,7 @@ impl ReportModels {
                 owner: Owner::Loose(id),
                 line: 0,
                 tag: String::new(),
+                spans: Vec::new(),
                 location: location.clone(),
                 description: clean(line.description),
                 maker: clean(line.manufacturer),
@@ -432,7 +434,7 @@ impl ReportModels {
     }
 
     /// A rail's, trunking run's or busbar's entry: its part, in metres of its cut length (a busbar's span), at its
-    /// enclosure's location. Cut-outs and dimensions have none.
+    /// enclosure's location, a busbar's tagged with the devices it spans. Cut-outs and dimensions have none.
     pub(super) fn set_panel_item(&mut self, doc: &Document, id: ecad_model::PanelItemId) {
         use crate::locations::designations::{Aspect, code_of};
         self.remove_entries(Owner::PanelItem(id));
@@ -444,7 +446,11 @@ impl ReportModels {
         };
         let location = doc.enclosures().get(&it.enclosure).and_then(|e| code_of(doc, Aspect::Location, &e.location.hex()));
         let qty = Qty(length.max(0.0).round().min(bom::MAX_QTY_MILLI as f64) as u64);
-        self.add_entry(panel_entry(Owner::PanelItem(id), location, description, part, qty, true));
+        let spans = crate::panel::busbar_devices(doc, it)
+            .into_iter()
+            .map(|d| crate::devices::tags::tag_shown_of(doc, d).unwrap_or_else(|| "?".into()))
+            .collect();
+        self.add_entry(Entry { spans, ..panel_entry(Owner::PanelItem(id), location, description, part, qty, true) });
     }
 
     pub(super) fn set_device(&mut self, doc: &Document, c: DeviceId, cache: &mut BoxCache) {
@@ -481,6 +487,7 @@ impl ReportModels {
             owner: Owner::Device(c),
             line: 0,
             tag: row.tag.clone(),
+            spans: Vec::new(),
             location: row.location.value.clone(),
             // With no description typed, the row is named by its symbol, worked out here and never stored.
             description: row.description.clone().or_else(|| crate::devices::tags::symbol_name(doc, c)),
@@ -804,6 +811,7 @@ fn panel_entry(
         owner,
         line: 0,
         tag: String::new(),
+        spans: Vec::new(),
         location,
         // Its part's own words win over the words worked out from its size or profile.
         description: clean(part.description.as_ref().map(|t| t.as_str())).or(Some(description)),

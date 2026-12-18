@@ -531,10 +531,11 @@ impl Generic for DimensionCmd {
 }
 
 /// Lays a busbar across the devices side by side on one rail, or changes one (`{from, to, part_number?, maker?,
-/// article_number?}` or `{item, …}`). One transaction.
+/// article_number?, description?}` or `{item, …}`). One transaction.
 ///
 /// `from` and `to` are the devices at its two ends, by tag or ID: both must be on the panel, on one rail. The busbar
-/// is on that rail; its length is theirs and follows them. An empty part field clears it.
+/// is on that rail; its length is theirs and follows them. `description` is its part in words, as the BOM lists it.
+/// An empty part field clears it.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct PanelbusbarParams {
@@ -556,6 +557,9 @@ pub struct PanelbusbarParams {
     /// The article number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub article_number: Option<String>,
+    /// Its part in words, as the BOM lists it; with none the BOM says `Busbar`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
 }
 
 /// `panelbusbar`: a busbar across devices on a rail.
@@ -599,7 +603,10 @@ impl Generic for PanelbusbarCmd {
         }
         let on = doc.panel_items().get(&rail).ok_or(CmdError::NotFound(Noun::Object))?;
         let t = Target { id: p.item.unwrap_or_else(|| cx.ids.fresh()), enclosure: on.enclosure, face: on.face, before };
-        let part = part(part0, p.part_number.as_deref(), p.maker.as_deref(), p.article_number.as_deref())?;
+        let mut part = part(part0, p.part_number.as_deref(), p.maker.as_deref(), p.article_number.as_deref())?;
+        if let Some(v) = p.description.as_deref() {
+            part.description = super::enclosure::part_text(v)?;
+        }
         finish(doc, cx.look, t, PanelItemKind::Busbar { rail, from, to, part })
     }
 }
