@@ -148,14 +148,11 @@ fn draw_lane(c: DeviceId, here: &BTreeMap<Key, Pt>, joins: &[&Join], off: f64, o
         for (i, (k, p)) in r.iter().enumerate() {
             if let Some((l, q)) = i.checked_sub(1).and_then(|i| r.get(i)) {
                 if joined(l) && joined(k) && root(&group, l) == root(&group, k) {
-                    // Two neighbours joined: a line between them, one piece when one bar joins them, else half each.
-                    let y = p.y + off;
-                    if let Some(n) = joins.iter().find(|j| j.from == **l && j.to == **k).map(|j| j.n) {
-                        out.push(JumperBarPart { strip: c, n, a: Pt::new(q.x, y), b: Pt::new(p.x, y) });
-                    } else if let (Some(a), Some(b)) = (bar_of(l), bar_of(k)) {
-                        let mid = (q.x + p.x) / 2.0;
-                        out.push(JumperBarPart { strip: c, n: a, a: Pt::new(q.x, y), b: Pt::new(mid, y) });
-                        out.push(JumperBarPart { strip: c, n: b, a: Pt::new(mid, y), b: Pt::new(p.x, y) });
+                    // Two neighbours joined: a line between them, of the bar that joins them, else of the left one's bar, so
+                    // it carries on the line before it with its dashes unbroken.
+                    let direct = joins.iter().find(|j| j.from == **l && j.to == **k).map(|j| j.n);
+                    if let Some(n) = direct.or_else(|| bar_of(l)) {
+                        out.push(JumperBarPart { strip: c, n, a: Pt::new(q.x, p.y + off), b: Pt::new(p.x, p.y + off) });
                     }
                     lined.insert((l, true));
                     lined.insert((k, false));
