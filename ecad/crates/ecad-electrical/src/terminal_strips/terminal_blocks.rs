@@ -844,22 +844,32 @@ pub(crate) fn jumper_bar_names_to_numbers(doc: &Document, c: DeviceId, text: &st
         return text.to_string();
     }
     let ps = positions(doc, c);
-    let end = |e: &str| -> String {
+    // An end by its level's name (`1.N` -> `1.2`); `None` when it names no level of a position.
+    let named = |e: &str| -> Option<String> {
         let e = e.trim();
-        let Some((pos, tail)) = e.rsplit_once('.') else { return e.to_string() };
+        let (pos, tail) = e.rsplit_once('.')?;
         if ecad_model::connectivity::jumper_bars::split_level(e).is_ok_and(|(_, l)| l.is_some()) {
-            return e.to_string();
+            return None;
         }
-        let Some(p) = ps.iter().find(|p| p.label == pos) else { return e.to_string() };
-        match level_names(doc, c, p.ty).iter().position(|n| n.eq_ignore_ascii_case(tail)) {
-            Some(i) => format!("{pos}.{}", i + 1),
-            None => e.to_string(),
-        }
+        let p = ps.iter().find(|p| p.label == pos)?;
+        level_names(doc, c, p.ty).iter().position(|n| n.eq_ignore_ascii_case(tail)).map(|i| format!("{pos}.{}", i + 1))
     };
+    let end = |e: &str| named(e).unwrap_or_else(|| e.trim().to_string());
     text.split(',')
-        .map(|item| match item.split_once('-') {
-            Some((a, b)) => format!("{}-{}", end(a), end(b)),
-            None => end(item),
+        .map(|item| {
+            // A level may itself be named `-` (a sensor terminal's `1.-`, `2.1-`), so the range sign is the `-` that
+            // leaves a level name on a side; a whole item that names a level has no range.
+            if let Some(n) = named(item) {
+                return n;
+            }
+            let cuts = || item.match_indices('-').map(|(i, _)| (&item[..i], &item[i + 1..]));
+            let cut = cuts()
+                .find(|(a, b)| !a.trim().is_empty() && !b.trim().is_empty() && (named(a).is_some() || named(b).is_some()))
+                .or_else(|| cuts().next());
+            match cut {
+                Some((a, b)) => format!("{}-{}", end(a), end(b)),
+                None => end(item),
+            }
         })
         .collect::<Vec<_>>()
         .join(", ")
