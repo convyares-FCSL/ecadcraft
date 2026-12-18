@@ -80,6 +80,12 @@ fn the_cable_lists_take_the_projects_columns_and_name_each_location() {
     let mut ends = [w01.cells[col(&cols, "From location")].clone(), w01.cells[col(&cols, "To location")].clone()];
     ends.sort();
     assert_eq!(ends, ["+CP1 - Control panel", "+JB1 - Junction box"]);
+    // A cable not drawn yet names its planned locations the same way.
+    run(&mut h, "cablenew", json!({"tag": "-W44", "from": {"location": "+CP1"}, "to": {"location": "+JB1"}}));
+    let (cols, rows, _) = laid(&mut h, cables, GenKind::Cables);
+    let w44 = &rows[row_of(&rows, "-W44")];
+    assert_eq!(w44.cells[col(&cols, "From location")], "+CP1 - Control panel");
+    assert_eq!(w44.cells[col(&cols, "To location")], "+JB1 - Junction box");
 
     // The cable-type list likewise; a word neither list knows is refused.
     let types = page(&mut h, GenKind::CableTypes, "cable-types");

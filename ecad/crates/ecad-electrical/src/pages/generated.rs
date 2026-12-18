@@ -819,7 +819,9 @@ impl CableListLayout {
         // device with none.
         let location = |l: &Option<String>, planned: &Option<String>| match (l, planned) {
             (Some(l), _) => described_locations(doc, l),
-            (None, Some(p)) if r.from_devices.is_empty() && r.to_devices.is_empty() => p.clone(),
+            (None, Some(p)) if r.from_devices.is_empty() && r.to_devices.is_empty() => {
+                p.split(' ').map(|w| described_locations(doc, w)).collect::<Vec<_>>().join(" ")
+            }
             (None, _) => MISSING.into(),
         };
         let cell = |c: C| -> String {
