@@ -269,8 +269,8 @@ pub fn parts_on_page_measured(doc: &Document, page: PageId, m: &dyn Look) -> Vec
     out
 }
 
-/// A cell outside any frame (turned 90°, or its card's frame hidden) draws its own two dividers down the header band,
-/// closing its share of the edge.
+/// A cell outside any frame (turned 90°, or its card's frame hidden) draws its own share of a card's edge: its top
+/// edge through its points and its two dividers down the header band.
 fn lone_cell_parts(doc: &Document, rid: RepresentationId, r: &ecad_model::Representation, out: &mut Vec<Part>) {
     let Subject::Device(c) = r.subject else { return };
     let Some(s) = crate::devices::tags::rep_starter(doc, r) else { return };
@@ -280,7 +280,7 @@ fn lone_cell_parts(doc: &Document, rid: RepresentationId, r: &ecad_model::Repres
     }
     let Some((_, pl)) = crate::devices::tags::rep_definition(doc, r) else { return };
     let (h, div) = (w / 2.0, CELL_TOP - HEADER_BAND);
-    let lines = [((-h, CELL_TOP), (-h, div)), ((h, CELL_TOP), (h, div))];
+    let lines = [((-h, CELL_TOP), (h, CELL_TOP)), ((-h, CELL_TOP), (-h, div)), ((h, CELL_TOP), (h, div))];
     for (k, (a, b)) in (0u32..).zip(lines) {
         let shape = Shape::Line(pl.apply(Pt::new(a.0, a.1)), pl.apply(Pt::new(b.0, b.1)));
         out.push(Part { rep: rid, index: INDEX_BASE + k, shape, aci: None, row: None, bar: false });
@@ -318,18 +318,9 @@ fn frame_parts(doc: &Document, run: &Run, m: &dyn Look, out: &mut Vec<Part>) {
         k += 1;
     };
     let p = Pt::new;
-    // The top edge across the gaps between pieces (each piece draws its own share), so pieces at any pitch share one
-    // edge; on past the last piece to `r` when widened.
-    for w in run.spans.windows(2) {
-        if let [(_, ar, _), (bl, _, _)] = w
-            && *bl > ar + ABUT
-        {
-            push(Shape::Line(p(*ar, run.top), p(*bl, run.top)), out);
-        }
-    }
-    if widened {
-        push(Shape::Line(p(run.right, run.top), p(r, run.top)), out);
-    }
+    // The top edge: one line from end to end in the frame's weight, through the cells, the gaps and the body (whose
+    // own thinner edge lies under it), so the card's edge prints unbroken at any pitch.
+    push(Shape::Line(p(l, run.top), p(r, run.top)), out);
     // One divider between two neighbouring cells, midway, down the header band (the body has its own at its edges).
     let div = run.top + run.dir * HEADER_BAND;
     for w in run.spans.windows(2) {
