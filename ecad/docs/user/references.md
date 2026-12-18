@@ -66,7 +66,9 @@ offers them as one power pole, `L/T P`: the output then takes points `L` and `T`
   only). Device Properties has **Contacts** too, for a device that exists, as the inspector's **Contacts offered**.
 - **Contact table** (inspector) places the table: Project default, Auto, Below, Right or Off. Off hides
   the table; the places under the contacts stay. The project default is **Settings ▸ References and contacts ▸
-  Contact tables**.
+  Contact tables**. An **Auto** table keeps off the drawing: where it would lie over a symbol, a wire or a location
+  box's edge it goes down from its coil, in line under it, until it is clear (else beside); Below, Right and a table you
+  placed are never moved for the drawing.
 - The table is **one object**: a click selects all of it, and dragging it (or MOVE) keeps it where it is dropped,
   as **Move contact table** does (search with Ctrl+K, pick the head, then click the new place). One of its lines or
   texts on its own cannot be moved. The table moves with its head after that.
