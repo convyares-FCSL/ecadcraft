@@ -8,7 +8,8 @@
 //!   `.markers` holds the positions with a marker; at most [`MAX_ITEMS`] items a place. Nothing is placed by a rule.
 //! - Part data: each [`StripPart`]'s part is the strip's over the project's ([`PartLine::over`]: each blank field takes
 //!   the project's); a jumper bar's own part is over that. Bars per jumper bar `ceil(span / bar)`, bar from the
-//!   strip's `bar_length`, else the project's, else [`DEFAULT_BAR`].
+//!   strip's `bar_length`, else the project's, else [`DEFAULT_BAR`]. Bars bought per part: each row (a run longer
+//!   than a bar) whole, the shorter pieces cut from the rows' offcuts and then from new bars.
 //! - Nothing here refuses because of a check; orphans and crossings are Checks rows.
 //!
 //! This module excludes drawing (`jumper_bar_lines`) and commands (`ecad_engine::terminal_strips::commands`).
@@ -702,8 +703,8 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
         }
     }
     // Jumper bars, bought as whole bars per part: links that meet in a lane on one level are one run, cut from bars
-    // of `a.bar` positions (whole bars, then the remainders packed onto as few bars as fit); a cross-level jumper bar is
-    // a piece one position long, cut from the same bars.
+    // of `a.bar` positions: a run longer than a bar is a row, bought whole; shorter runs and cross-level jumper bars
+    // (a piece one position long) are cut from the rows' offcuts, then from new bars ([`bars_for`]).
     type PartKey = (Option<String>, Option<String>);
     let mut runs: BTreeMap<(PartKey, Option<u32>, usize), Vec<(usize, usize)>> = BTreeMap::new();
     let mut pieces: BTreeMap<PartKey, usize> = BTreeMap::new();
@@ -783,28 +784,36 @@ fn one_position_levels(spans: &[jumper_bars::Span]) -> Option<(u32, u32)> {
     (at.is_some() && lo < hi).then_some((lo, hi))
 }
 
-/// How many bars of `bar` positions the runs `spans` (positions each) are cut from: a run longer than a bar takes
-/// whole bars and leaves its remainder; the remainders go onto as few bars as fit (largest first, each onto the first
-/// bar with room).
+/// How many bars of `bar` positions the runs `spans` (positions each) are cut from. A row (a run longer than a bar) is
+/// bought as whole bars of its own, `ceil(span / bar)`, and its offcut stays with it: two rows' offcuts never share a
+/// bar, and a row that fills its bars exactly has none. The pieces (runs of a bar or less) are cut from the rows'
+/// offcuts first, then from as few new bars as hold them (largest first, each onto the first bar with room).
 fn bars_for(spans: &[usize], bar: usize) -> usize {
     let bar = bar.max(1);
     let mut whole = 0;
-    let mut rest: Vec<usize> = Vec::new();
-    for s in spans {
-        whole += s / bar;
-        if s % bar > 0 {
-            rest.push(s % bar);
-        }
-    }
-    rest.sort_unstable_by(|a, b| b.cmp(a));
     let mut room: Vec<usize> = Vec::new();
-    for r in rest {
-        match room.iter_mut().find(|left| **left >= r) {
-            Some(left) => *left -= r,
-            None => room.push(bar - r),
+    let mut pieces: Vec<usize> = Vec::new();
+    for &s in spans {
+        if s > bar {
+            let n = s.div_ceil(bar);
+            whole += n;
+            room.push(n * bar - s);
+        } else if s > 0 {
+            pieces.push(s);
         }
     }
-    whole + room.len()
+    pieces.sort_unstable_by(|a, b| b.cmp(a));
+    let mut new = 0;
+    for p in pieces {
+        match room.iter_mut().find(|left| **left >= p) {
+            Some(left) => *left -= p,
+            None => {
+                new += 1;
+                room.push(bar - p);
+            }
+        }
+    }
+    whole + new
 }
 
 // ---------------------------------------------------------------- renumbering

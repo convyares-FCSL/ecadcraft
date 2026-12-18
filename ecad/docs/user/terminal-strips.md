@@ -145,9 +145,11 @@ On a multi-level strip a jumper bar joins one level across positions (the `+` le
 for example) or the levels of one position. On a fuse or disconnect level a jumper bar is on clamp 1 unless its
 positions say clamp 2: `1.1/2-4.1/2`. The BOM counts jumper bars as bought: jumper bars that meet in a lane on one
 level are one run, and each part's runs are cut from bars of the bar size (10 unless the strip or project says
-otherwise): whole bars, then the short pieces fitted onto as few bars as hold them. A jumper bar between the levels
-of one position, written as a range (`1.1-1.3`) or as its points (`1, 1.2, 1.3`), is a piece one position long cut
-from the same bars.
+otherwise). A run longer than a bar is a row, bought as whole bars of its own (a 24-position row takes 3 bars of
+10); its offcut stays with it, and two rows' offcuts never share a bar. The shorter runs are pieces, cut from the
+rows' offcuts first, then from as few new bars as hold them. A row that fills its bars exactly leaves no offcut. A
+jumper bar between the levels of one position, written as a range (`1.1-1.3`) or as its points (`1, 1.2, 1.3`), is a
+piece one position long.
 
 A jumper bar is strip data: typed positions may name a level that no page draws. To link 2.1 on one page to 3.2 on
 another through 3.1, which is drawn nowhere, type `jumper {"strip": ..., "positions": "2-3, 3.1-3.2"}`, or make
