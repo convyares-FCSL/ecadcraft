@@ -19,6 +19,7 @@
 "text.location.show" = "yes"
 "text.wire_label.show" = "yes"
 "text.table_header.show" = "yes"
+"text.channel_number.show" = "yes"
 "text.bold_stroke_weight" = 0.35
 
 [fields.text]
@@ -119,6 +120,11 @@ weight = "regular"
 
 [styles.text.address]
 height = 1.5
+weight = "regular"
+
+# A PLC channel's number prints the size of the pin numbers beside it.
+[styles.text.channel_number]
+height = 1.8
 weight = "regular"
 
 # A terminal block's numbers print at the size the reference drawings print them (about 1.7 mm on paper).

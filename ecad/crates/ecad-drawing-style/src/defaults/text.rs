@@ -76,6 +76,8 @@ pub(crate) static LOCATION_SHOW: Entry = entry("text.location.show", "Location l
 pub(crate) static WIRE_LABEL_SHOW: Entry = entry("text.wire_label.show", "Wire labels shown", SHOW, SPGO);
 /// Read for (symbol, device, page, project): a contact table's title, its device's tag above it.
 pub(crate) static TABLE_HEADER_SHOW: Entry = entry("text.table_header.show", "Contact table titles shown", SHOW, SPGO);
+/// Read for (symbol, device, page, project): a PLC cell's channel number.
+pub(crate) static CHANNEL_NUMBER_SHOW: Entry = entry("text.channel_number.show", "PLC channel numbers shown", SHOW, SPGO);
 
 /// The lineweight of bold text drawn in the stroke-font fallback.
 pub(crate) static BOLD_STROKE_WEIGHT: Entry =
@@ -96,5 +98,6 @@ pub static ENTRIES: &[&Entry] = &[
     &LOCATION_SHOW,
     &WIRE_LABEL_SHOW,
     &TABLE_HEADER_SHOW,
+    &CHANNEL_NUMBER_SHOW,
     &BOLD_STROKE_WEIGHT,
 ];

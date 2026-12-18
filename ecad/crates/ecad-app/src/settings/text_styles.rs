@@ -91,6 +91,7 @@ fn label_of(k: TextKind) -> &'static str {
         TextKind::Cover => tr!("settings.text_styles.cover_title"),
         TextKind::ChannelText => tr!("settings.text_styles.plc_channel_text"),
         TextKind::Address => tr!("settings.text_styles.plc_address"),
+        TextKind::ChannelNumber => tr!("settings.text_styles.plc_channel_number"),
         TextKind::TerminalText => tr!("settings.text_styles.terminal_text"),
     }
 }

@@ -117,7 +117,8 @@ sheets), `textstyle {"kind":"wire_label","height":null}` (back to "not chosen").
 
 Tags, connection point labels, descriptions and part numbers can be shown or hidden on one symbol,
 one device, one page or the whole project. Descriptions, part numbers and continuation names are
-hidden by default. A terminal strip's tag is drawn once per run, beside the first block of each row or column
+hidden by default. A PLC cell's channel number is a kind of its own (`channel_number`): hiding it leaves the
+cell's pin numbers. A terminal strip's tag is drawn once per run, beside the first block of each row or column
 of its blocks on a page, however far apart they are (another device's symbol between them starts a new run);
 a PLC device's once per run of its channels (at most `text.run.gap` apart). A terminal block prints its
 position number once: a block with two clamps (fuse, disconnect, each level of a multi-level block) beside clamp

@@ -18,7 +18,8 @@
     "symbols.name.terminal_block_sensor2_3": "Sensor terminal, two decks, level 1-",
     "symbols.name.terminal_block_sensor2_4": "Sensor terminal, two decks, level 2S",
     "symbols.name.terminal_block_sensor2_5": "Sensor terminal, two decks, level 2+",
-    "symbols.name.terminal_block_sensor2_6": "Sensor terminal, two decks, level 2-"
+    "symbols.name.terminal_block_sensor2_6": "Sensor terminal, two decks, level 2-",
+    "settings.text_styles.plc_channel_number": "PLC channel number"
   },
   "fr": {
     "cmd.mainsymbol": "Symbole principal",
@@ -39,7 +40,8 @@
     "symbols.name.terminal_block_sensor2_3": "Borne capteur, deux étages, étage 1-",
     "symbols.name.terminal_block_sensor2_4": "Borne capteur, deux étages, étage 2S",
     "symbols.name.terminal_block_sensor2_5": "Borne capteur, deux étages, étage 2+",
-    "symbols.name.terminal_block_sensor2_6": "Borne capteur, deux étages, étage 2-"
+    "symbols.name.terminal_block_sensor2_6": "Borne capteur, deux étages, étage 2-",
+    "settings.text_styles.plc_channel_number": "Numéro de voie automate"
   },
   "de": {
     "cmd.mainsymbol": "Hauptsymbol",
@@ -60,6 +62,7 @@
     "symbols.name.terminal_block_sensor2_3": "Sensorklemme, zweistöckig, Etage 1-",
     "symbols.name.terminal_block_sensor2_4": "Sensorklemme, zweistöckig, Etage 2S",
     "symbols.name.terminal_block_sensor2_5": "Sensorklemme, zweistöckig, Etage 2+",
-    "symbols.name.terminal_block_sensor2_6": "Sensorklemme, zweistöckig, Etage 2-"
+    "symbols.name.terminal_block_sensor2_6": "Sensorklemme, zweistöckig, Etage 2-",
+    "settings.text_styles.plc_channel_number": "SPS-Kanalnummer"
   }
 }

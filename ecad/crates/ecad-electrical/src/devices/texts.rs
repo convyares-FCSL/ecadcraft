@@ -102,7 +102,7 @@ pub fn kind_of(of: TextOf) -> ecad_model::look::TextKind {
         TextOf::Caption => TextKind::PartNumber,
         TextOf::ChannelText => TextKind::ChannelText,
         TextOf::Address => TextKind::Address,
-        TextOf::ChannelNo => TextKind::PointLabel,
+        TextOf::ChannelNo => TextKind::ChannelNumber,
         TextOf::PartNumber => TextKind::PartNumber,
         TextOf::Slot(_) | TextOf::Rating => TextKind::Description,
     }
@@ -363,8 +363,14 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
         if !framed && let Some(text) = crate::plc::caption_text(doc, c, rid, r, &pl, m) {
             out.push(text);
         }
-        // A channel cell's number, address and description.
-        out.extend(crate::plc::channel_texts(doc, c, rid, r, &pl, plc, &mut plc_blocks, m));
+        // A channel cell's number (shown as its own kind, at this symbol), address and description.
+        let number = shown(TextKind::ChannelNumber);
+        out.extend(crate::plc::channel_texts(doc, c, rid, r, &pl, plc, &mut plc_blocks, m).into_iter().map(|mut t| {
+            if t.text.of == TextOf::ChannelNo {
+                t.shown = number;
+            }
+            t
+        }));
         if framed {
             continue;
         }

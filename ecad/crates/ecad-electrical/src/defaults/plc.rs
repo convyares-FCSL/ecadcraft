@@ -337,17 +337,6 @@ pub static SPARE_TEXT: Entry = Entry {
     project: ProjectSource::Property,
 };
 
-pub static CHANNEL_SHOW: Entry = Entry {
-    key: "plc.text.channel.show",
-    label: "Show channel numbers",
-    group: GROUP,
-
-    kind: Kind::Flag,
-    slot: Slot::new(&crate::defaults::data::DATA),
-    levels: SPO,
-    project: ProjectSource::Property,
-};
-
 pub static ADDRESS_SHOW: Entry = Entry {
     key: "plc.text.address.show",
     label: "Show addresses on channels",
@@ -473,7 +462,6 @@ pub static ENTRIES: &[&Entry] = &[
     &ANALOG_BYTES,
     &IOL_BYTES,
     &SPARE_TEXT,
-    &CHANNEL_SHOW,
     &ADDRESS_SHOW,
     &ROTATION,
     &REFERENCE_TABLE,

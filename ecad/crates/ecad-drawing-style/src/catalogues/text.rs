@@ -50,7 +50,7 @@ const fn style(id: &'static str, name: &'static str) -> Builtin {
 }
 
 /// Each kind's cap height and weight.
-static BUILTINS: [Builtin; 24] = [
+static BUILTINS: [Builtin; 25] = [
     style("tag", "Tag"),
     style("point_label", "Connection point label"),
     style("description", "Description"),
@@ -74,6 +74,7 @@ static BUILTINS: [Builtin; 24] = [
     style("cover", "Cover title"),
     style("channel_text", "PLC channel text"),
     style("address", "PLC address"),
+    style("channel_number", "PLC channel number"),
     style("terminal_text", "Terminal text"),
 ];
 

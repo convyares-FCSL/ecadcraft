@@ -28,7 +28,6 @@
 "plc.address.analog.bytes" = 2.0
 "plc.address.iol.bytes" = 2.0
 "plc.spare.text" = "Spare"
-"plc.text.channel.show" = "yes"
 "plc.text.address.show" = "yes"
 "plc.text.channel.rotation" = "90"
 "plc.references.table" = "no"

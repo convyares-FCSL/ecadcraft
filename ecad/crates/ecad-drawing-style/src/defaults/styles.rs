@@ -51,6 +51,7 @@ pub(crate) static TABLE_HEADING: Entry = text("text.table_heading.style", "Table
 pub(crate) static COVER: Entry = text("text.cover.style", "Cover title style");
 pub(crate) static CHANNEL_TEXT: Entry = text("text.channel_text.style", "PLC channel text style");
 pub(crate) static ADDRESS: Entry = text("text.address.style", "PLC address style");
+pub(crate) static CHANNEL_NUMBER: Entry = text("text.channel_number.style", "PLC channel number style");
 pub(crate) static TERMINAL_TEXT: Entry = text("text.terminal_text.style", "Terminal text style");
 
 /// Every text style choice, in the order of `TextKind::ALL`.
@@ -78,6 +79,7 @@ pub(crate) static TEXT: &[&Entry] = &[
     &COVER,
     &CHANNEL_TEXT,
     &ADDRESS,
+    &CHANNEL_NUMBER,
     &TERMINAL_TEXT,
 ];
 
@@ -130,6 +132,7 @@ pub(crate) static ENTRIES: &[&Entry] = &[
     &COVER,
     &CHANNEL_TEXT,
     &ADDRESS,
+    &CHANNEL_NUMBER,
     &TERMINAL_TEXT,
     &LOCATION,
     &FRAME,

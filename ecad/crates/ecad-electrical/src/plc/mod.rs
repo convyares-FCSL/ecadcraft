@@ -515,7 +515,7 @@ pub(crate) fn channel_texts(
     let rotated =
         ecad_model::registry::resolve(doc, &crate::defaults::plc::ROTATION, at).choice() == Some(crate::defaults::plc::CardRotation::Quarter);
     let anchors = crate::symbols::anchors::anchors(s);
-    let label = m.text_style(doc, ecad_model::look::TextKind::PointLabel).height;
+    let number_h = m.text_style(doc, ecad_model::look::TextKind::ChannelNumber).height;
     // The two text styles of their own.
     let addr_h = m.text_style(doc, ecad_model::look::TextKind::Address).height;
     let desc_h = m.text_style(doc, ecad_model::look::TextKind::ChannelText).height;
@@ -580,7 +580,8 @@ pub(crate) fn channel_texts(
             overlaps: false,
         });
     };
-    push(TextRole::ChannelNo, TextOf::ChannelNo, (i + first).to_string(), label, on(&crate::defaults::plc::CHANNEL_SHOW), false);
+    // Shown or hidden as its own kind of text (`text.channel_number.show`, applied by the caller), apart from the pins.
+    push(TextRole::ChannelNo, TextOf::ChannelNo, (i + first).to_string(), number_h, true, false);
     if let Some(a) = addr {
         push(TextRole::Address, TextOf::Address, a, addr_h, on(&crate::defaults::plc::ADDRESS_SHOW), false);
     }

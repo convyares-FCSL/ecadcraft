@@ -76,7 +76,8 @@ placed at the end of the cells it closes the box.
   of its wires. A cell placed into a card without a rotation takes the rotation and line of that card's cells
   near it, so it joins their box.
 - Each cell shows its channel number, its address and its description written upwards under it; a
-  drawn spare reads `Spare`.
+  drawn spare reads `Spare`. The channel number hides on its own, leaving the pins, on a cell, a card, a page or
+  the project: `showtext {"kind": "channel_number", "show": "no", "device": "<card id>"}`.
 - A channel point's label is its **pin** (`-A02:4`), given once and never renumbered: role by role, or
   channel by channel with the project default **Pin layout of a card**, or the card's own
   (`setprop {"device": "-A02", "key": "plc.pins", "value": "channel"}`).

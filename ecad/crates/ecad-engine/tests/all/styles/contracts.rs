@@ -64,7 +64,7 @@ fn a_new_project_uses_iec_and_lists_the_built_in_styles() {
     assert_eq!(h.run("standard", json!({})).unwrap(), json!({"name": "IEC (built in)", "id": null}));
     let text = h.run("styles", json!({"catalogue": "text"})).unwrap();
     // The PLC kinds `channel_text` and `address` are among them.
-    assert_eq!(text["styles"].as_array().unwrap().len(), 24, "one built-in style per 031/049 kind and 051's two");
+    assert_eq!(text["styles"].as_array().unwrap().len(), ecad_model::look::TextKind::ALL.len(), "one built-in style per kind");
     let tag = &text["styles"][0];
     assert_eq!((tag["id"].as_str(), tag["layer"].as_str()), (Some("tag"), Some("builtin")));
     assert_eq!(tag["fields"]["height"]["value"], json!(2.0));
@@ -335,7 +335,10 @@ fn a_hostile_style_document_opens_draws_and_reports() {
     });
     let doc = h.doc();
     let cat = &ecad_drawing_style::catalogues::text::CATALOGUE;
-    assert!(ecad_model::registry::styles::rows(&doc, cat).len() <= 24 + ecad_model::objects::styles::MAX_STYLES_PER_CATALOGUE);
+    assert!(
+        ecad_model::registry::styles::rows(&doc, cat).len()
+            <= ecad_model::look::TextKind::ALL.len() + ecad_model::objects::styles::MAX_STYLES_PER_CATALOGUE
+    );
     let rows = ecad_engine::checks::all(&doc, 0.01);
     assert!(rows.iter().any(|c| c.kind == ecad_electrical::checks::Kind::StyleLimits));
     assert!(rows.iter().filter(|c| c.kind == ecad_electrical::checks::Kind::StyleUnknown).count() >= 2);
@@ -759,7 +762,7 @@ fn a_new_project_is_iec_with_the_twenty_built_in_text_styles() {
     let d = h.doc();
     assert!(d.standard().is_none() && d.styles().is_empty(), "nothing stored for a new project");
     let rows = styles(&mut h, "text");
-    assert_eq!(rows.len(), 24, "{rows:?}");
+    assert_eq!(rows.len(), ecad_model::look::TextKind::ALL.len(), "{rows:?}");
     for (word, height, weight) in BUILTIN_TEXT {
         let r = rows.iter().find(|r| s(&r["id"]) == word).unwrap_or_else(|| panic!("built-in text style {word}"));
         assert_eq!(s(&r["layer"]), "builtin", "{word}");
