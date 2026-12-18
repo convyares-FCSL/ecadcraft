@@ -46,13 +46,14 @@ fn trunking(length: f64) -> PanelItem {
             depth: Mm(80.0),
             style: TrunkingStyle::Slotted,
             fill_limit: None,
-            part: PartLine::default(),
+            // A maker and no part number: bought, added up by what it is.
+            part: PartLine::one(PartRef { company: Some("Generic".parse().unwrap()), part_number: None }),
         },
     }
 }
 
 /// +CP1 with an enclosure (part ENC-1), two rails of part RAIL-35 (500 and 412.5 mm), two 60 × 80 trunking runs
-/// with no part number (640 and 100 mm) and a cut-out.
+/// with a maker and no part number (640 and 100 mm) and a cut-out.
 fn fixture(seed: u64) -> H {
     let mut h = H::new(seed);
     h.run("projectprops", json!({"location": "+CP1"})).unwrap();
@@ -101,8 +102,8 @@ fn kinds(h: &mut H, kind: &str) -> Vec<String> {
     rows.into_iter().filter(|r| r["kind"] == kind).map(|r| r.to_string()).collect()
 }
 
-/// The enclosure is one piece by its part; runs of one part add up in metres (case aside); runs with no part
-/// number add up by what they are; a cut-out is not on the BOM.
+/// The enclosure is one piece by its part; runs of one part add up in metres (case aside); runs with a maker and no
+/// part number add up by what they are; a cut-out is not on the BOM.
 #[test]
 fn drawn_runs_and_the_enclosure_are_bom_rows() {
     let mut h = fixture(0x5e_01);

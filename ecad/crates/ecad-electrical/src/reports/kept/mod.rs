@@ -48,6 +48,8 @@ pub struct ReportModels {
     for_missing: BTreeSet<(DeviceId, u8)>,
     /// Devices on the BOM with nothing bought: no main part, or a drawn connector half with none (Checks `no-part`).
     no_part: BTreeSet<DeviceId>,
+    /// Enclosures, rails, trunking runs and busbars with nothing bought (Checks `no-part`), with their row's page and words.
+    panel_no_part: BTreeMap<Owner, PanelNoPart>,
     /// Uncovered fuses per device or strip, and lines that are fuse inserts (any `for`, or a line
     /// on a fuse terminal device), per component.
     fuse_gaps: BTreeMap<DeviceId, usize>,
@@ -363,4 +365,13 @@ impl ReportModels {
 /// not number has no number to miss.
 fn wire_blanks(r: &WireRow) -> [bool; 5] {
     [r.takes_number && r.wire_number.is_none(), r.category.is_none(), r.cross_section.is_none(), r.colour.is_none(), r.potential.is_none()]
+}
+
+/// A panel object with nothing bought: its enclosure, and its Checks row's page (the enclosure's panel page) and
+/// words (`rail 2 on +CP1`), worked out again whenever anything of that enclosure changes, as run numbers can move.
+#[derive(Debug, Clone)]
+pub(super) struct PanelNoPart {
+    pub(super) enclosure: ecad_model::EnclosureId,
+    pub(super) page: Option<PageId>,
+    pub(super) said: crate::checks::Sentence,
 }

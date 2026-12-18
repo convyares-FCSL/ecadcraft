@@ -111,6 +111,7 @@ const WIRE_LIST: &[&str] = &[
 const CHECKS: &[&str] = &[
     "core-open -W01 GNYE",
     "function-unused -K01 is =PUMP, but none of its symbols is in =PUMP",
+    "no-part +CP1's enclosure",
     "no-part -B01",
     "no-part -B01 X01",
     "no-part -F11",
@@ -119,6 +120,8 @@ const CHECKS: &[&str] = &[
     "no-part -Q03",
     "no-part -S01",
     "no-part -S02",
+    "no-part rail 1 on +CP1",
+    "no-part trunking 1 on +CP1",
     "no-rating -B01 has no rating",
     "no-rating -H01 has no rating",
     "no-rating -H02 has no rating",

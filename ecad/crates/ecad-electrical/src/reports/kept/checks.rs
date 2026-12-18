@@ -341,8 +341,18 @@ impl ReportModels {
                 at: main.and_then(|(_, _, a)| a),
                 object: Object::Device(*c),
                 said: Sentence::subject(d.map_or_else(|| "?".to_string(), |d| d.tag.clone())),
-                fix: Some(Fix::ChoosePart(*c)),
+                fix: Some(Fix::ChoosePart(Owner::Device(*c))),
             });
+        }
+        // Enclosures, rails, trunking runs and busbars with nothing bought, likewise.
+        for (o, n) in &self.panel_no_part {
+            let object = match o {
+                Owner::Enclosure(e) => Object::Enclosure(*e),
+                Owner::PanelItem(i) => Object::PanelItem(*i),
+                Owner::Device(c) => Object::Device(*c),
+                Owner::Loose(_) => Object::None,
+            };
+            out.push(Check { kind: Kind::NoPart, page: n.page, at: None, object, said: n.said.clone(), fix: Some(Fix::ChoosePart(*o)) });
         }
         out
     }
@@ -355,7 +365,8 @@ impl ReportModels {
     /// The check rows by severity: (errors, warnings, info), as [`ReportModels::checks`] would give
     /// them. O(1): kept by every change (the badge).
     pub fn check_counts(&self) -> (usize, usize, usize) {
-        let info = self.box_counts[1] + usize::from(self.fuse_gap_count() > 0) + self.blanks.rows().len() + self.no_part.len();
+        let info =
+            self.box_counts[1] + usize::from(self.fuse_gap_count() > 0) + self.blanks.rows().len() + self.no_part.len() + self.panel_no_part.len();
         // The strips' and cables' rows, kept with them.
         let warnings = self.box_counts[0]
             + self.strips.check_warnings

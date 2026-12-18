@@ -200,6 +200,10 @@ fn the_demo_nets_and_wire_numbers() {
             "Unconnected 4/C2 -M01:PE",
             // The panel's trunking: the demo's wires have no outer diameter.
             "TrunkingFillNoData 5/B3 Trunking 1 on +CP1: no outer diameter for 0.5, 2.5, none mm²",
+            // The panel's enclosure, rail and trunking have no part either: no BOM rows.
+            "NoPart 5 +CP1's enclosure",
+            "NoPart 5 trunking 1 on +CP1",
+            "NoPart 5 rail 1 on +CP1",
             // Counts: required fields left blank (one row per field), wires and cables with no rating data,
             // loads with no current data, potentials with no supply typed.
             "RequiredBlank  1 device has no Description",
@@ -278,8 +282,8 @@ fn the_demo_locations_reports_and_generated_pages() {
     // Reports: no wire on the BOM; the cable row.
     let o = ecad_electrical::reports::kept::ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
     let bom = o.bom(ecad_electrical::reports::Group::Location);
-    // A strip counts its terminals of a bought type; the demo's strips buy none. The panel layout's enclosure, rail and
-    // trunking are rows of their own, with no device. A device with no part has no row (Checks lists it).
+    // A strip counts its terminals of a bought type; the demo's strips buy none. A device with no part has no row
+    // (Checks lists it), nor have the panel layout's enclosure, rail and trunking, which have none either.
     let bought = doc.devices().values().filter(|d| d.main.as_deref().is_some_and(ecad_model::objects::parts::PartLine::is_bought)).count();
     let terminals: usize = o.strips.strips.values().flat_map(|s| s.types.iter()).filter(|t| t.on_bom()).map(|t| t.qty()).sum();
     assert_eq!(
@@ -288,7 +292,7 @@ fn the_demo_locations_reports_and_generated_pages() {
         "the bought devices and terminals: {bom:#?}"
     );
     let panel: Vec<&str> = bom.iter().filter(|r| r.devices.is_empty()).filter_map(|r| r.description.as_deref()).collect();
-    assert_eq!(panel.len(), 3, "the enclosure, the rail and the trunking: {panel:?}");
+    assert!(panel.is_empty(), "the enclosure, the rail and the trunking have no part: {panel:?}");
     let cables = o.cable_table();
     let row: Vec<String> = cables.rows[0].iter().map(|c| c.text.clone()).collect();
     // Cores is the offer read from the type (4G). -W01 continues on page 4, so each

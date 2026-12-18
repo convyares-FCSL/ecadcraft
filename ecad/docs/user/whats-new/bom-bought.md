@@ -1,8 +1,8 @@
 ## Reports
 
-- The BOM lists what is bought. A device or connector half whose part names nothing to buy (no manufacturer, part
-  number, supplier or article number) no longer prints a row of `?`; Checks lists it as **Device with no part**, with
-  **Choose part…**. See [What the BOM lists](../reports.md#the-bom).
+- The BOM lists what is bought. A device, connector half, enclosure, rail, trunking run or busbar whose part names
+  nothing to buy (no manufacturer, part number, supplier or article number) no longer prints a row of `?`; Checks
+  lists it as **No part chosen**, with **Choose part…**. See [What the BOM lists](../reports.md#the-bom).
 - A device's BOM row reads its part's own description (`partset {"description": …}`), which says what is bought,
   rather than the device's function text.
 - The ruled BOM page's columns and their order are a project setting, **BOM page columns** (`bom.page.columns`), and

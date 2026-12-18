@@ -39,11 +39,12 @@ accessories; a loose item, a cable and a cable type each have one. Any field may
 built: a blank shows as `?` on the BOM, so the gap is visible, and whether a part is complete is a Check (see
 [Fields](../reference/fields.md)).
 
-**What the BOM lists: what is bought.** A device, connector half, terminal type or strip accessory is on the BOM
-once its part names something to buy: a manufacturer, a part number, a supplier or an article number (words alone
-name nothing to order). A device or connector half with no such part has no row; it is a Checks row instead,
-**Device with no part** (`no-part`, a note), whose **Choose part…** goes to the device with its Parts (BOM) section
-open. Part lines and items are always listed: they are added on purpose. In **Lines under devices**, a part-less
+**What the BOM lists: what is bought.** A device, connector half, terminal type, strip accessory, enclosure, rail,
+trunking run or busbar is on the BOM once its part names something to buy: a manufacturer, a part number, a supplier
+or an article number (words alone name nothing to order). A device, connector half, enclosure, rail, trunking run or
+busbar with no such part has no row; it is a Checks row instead, **No part chosen** (`no-part`, a note), whose
+**Choose part…** goes to the device with its Parts (BOM) section open, or to the enclosure or run on its panel page,
+selected. Part lines and items are always listed: they are added on purpose. In **Lines under devices**, a part-less
 device's lines are listed under its tag.
 
 - Devices are listed with their quantity, tags, description, maker and part number. The description is the part's
@@ -92,11 +93,12 @@ Typed: `bomitem {…}`; `bomitem {"item":"<id>","delete":true}` removes one.
 ### What a panel layout draws
 
 An enclosure and the rails and trunking runs drawn on its panel layout page are on the BOM by
-themselves, as items at the enclosure's location: the enclosure by its part (`Enclosure 600 × 800 × 250`,
+themselves once their part names something to buy (with none, Checks lists them as **No part chosen**), as items at
+the enclosure's location: the enclosure by its part (`Enclosure 600 × 800 × 250`,
 one piece), and each rail or trunking run by its part in metres of its cut length (`DIN rail TS35 × 7.5`,
 `Trunking 60 × 80 slotted`); a busbar is in metres of the devices it spans, tagged with them and named by its
 part's description (see [panel-layout.md](panel-layout.md)). Their part is a part line like an item's: the part number and maker are the
-manufacturer's, the article number the supplier's order code, each cleared on its own. Runs of one part add up, to the millimetre; runs with no part number add up
+manufacturer's, the article number the supplier's order code, each cleared on its own. Runs of one part add up, to the millimetre; runs with no part number (a supplier or article number only) add up
 by what they are. Cut-outs and dimensions are not on the BOM. Keep items for what is not drawn: an item
 with the part number of a drawn run or enclosure is counted twice, and Checks lists it as
 `loose-and-drawn`. In `bom {}` such a row's `entries` name the `enclosure` or the `panel_item`.

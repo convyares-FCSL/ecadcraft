@@ -428,9 +428,47 @@ impl ReportModels {
     pub(super) fn set_enclosure(&mut self, doc: &Document, id: ecad_model::EnclosureId) {
         use crate::locations::designations::{Aspect, code_of};
         self.remove_entries(Owner::Enclosure(id));
-        let Some(e) = doc.enclosures().get(&id) else { return };
+        let Some(e) = doc.enclosures().get(&id) else {
+            self.set_panel_no_part(doc, Owner::Enclosure(id), None, false);
+            return;
+        };
+        if !e.part.is_bought() {
+            self.set_panel_no_part(doc, Owner::Enclosure(id), Some(id), true);
+            return;
+        }
+        self.set_panel_no_part(doc, Owner::Enclosure(id), Some(id), false);
         let location = code_of(doc, Aspect::Location, &e.location.hex());
         self.add_entry(panel_entry(Owner::Enclosure(id), location, crate::panel::enclosure_description(e), &e.part, Qty::ONE, false));
+    }
+
+    /// Notes whether `owner` (an enclosure or panel item, of enclosure `at`; `None`: gone) has nothing bought. The
+    /// row words of every such object of its enclosure, before and now, are worked out again: run numbers move when
+    /// any run is added, moved or removed, and the enclosure's code with its location.
+    fn set_panel_no_part(&mut self, doc: &Document, owner: Owner, at: Option<ecad_model::EnclosureId>, unbought: bool) {
+        let before = self.panel_no_part.remove(&owner).map(|n| n.enclosure);
+        if let (Some(e), true) = (at, unbought) {
+            self.panel_no_part.insert(owner, PanelNoPart { enclosure: e, page: None, said: crate::checks::Sentence::new("") });
+        }
+        let touched: BTreeSet<_> = before.into_iter().chain(at).filter(|e| self.panel_no_part.values().any(|n| n.enclosure == *e)).collect();
+        if touched.is_empty() && before.is_none() {
+            return;
+        }
+        for e in touched {
+            let page = crate::panel::page_of(doc, e);
+            let code = doc.enclosures().get(&e).map_or_else(String::new, |enc| crate::panel::checks::code(doc, enc));
+            let names = crate::panel::checks::run_names(doc, e);
+            for (o, n) in self.panel_no_part.iter_mut().filter(|(_, n)| n.enclosure == e) {
+                n.page = page;
+                n.said = match o {
+                    Owner::PanelItem(id) => {
+                        let run = names.iter().find(|(i, _)| i == id).map_or_else(|| crate::checks::Sentence::new("a busbar"), |(_, n)| n.lower());
+                        crate::checks::Sentence::new("{run} on {code}").with("run", run).with("code", code.clone())
+                    }
+                    _ => crate::checks::Sentence::new("{code}'s enclosure").with("code", code.clone()),
+                };
+            }
+        }
+        self.checks_changed += 1;
     }
 
     /// A rail's, trunking run's or busbar's entry: its part, in metres of its cut length (a busbar's span), at its
@@ -438,12 +476,22 @@ impl ReportModels {
     pub(super) fn set_panel_item(&mut self, doc: &Document, id: ecad_model::PanelItemId) {
         use crate::locations::designations::{Aspect, code_of};
         self.remove_entries(Owner::PanelItem(id));
-        let Some(it) = doc.panel_items().get(&id) else { return };
+        let Some(it) = doc.panel_items().get(&id) else {
+            self.set_panel_no_part(doc, Owner::PanelItem(id), None, false);
+            return;
+        };
         let (Some(description), Some(length), Some(part)) =
             (crate::panel::bom_description(&it.kind), crate::panel::cut_length(doc, it), crate::panel::run_part(&it.kind))
         else {
+            self.set_panel_no_part(doc, Owner::PanelItem(id), Some(it.enclosure), false);
             return;
         };
+        // Nothing bought: no row, a Checks row instead.
+        if !part.is_bought() {
+            self.set_panel_no_part(doc, Owner::PanelItem(id), Some(it.enclosure), true);
+            return;
+        }
+        self.set_panel_no_part(doc, Owner::PanelItem(id), Some(it.enclosure), false);
         let location = doc.enclosures().get(&it.enclosure).and_then(|e| code_of(doc, Aspect::Location, &e.location.hex()));
         let qty = Qty(length.max(0.0).round().min(bom::MAX_QTY_MILLI as f64) as u64);
         let spans = crate::panel::busbar_devices(doc, it)

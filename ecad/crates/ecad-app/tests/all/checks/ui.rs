@@ -247,9 +247,10 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     // trunking's fill. -W01 continues on page 4: no orphan reference, no loose
     // lines, every core landed at both ends. Seven `no-rating` rows, for the demo's devices with no typed rating (as
     // the MCP demo test lists). Six power rows: -Q03 has loads and no rated current, its loads have no current data,
-    // and L1, L2, L3 and 24V have no supply typed. Eight `no-part` rows: the demo buys parts for its supply, motor and
-    // starter only, so -B01 and its plug, -F11, -H01, -H02, -Q03, -S01 and -S02 have none (and no BOM row).
-    assert_eq!(rows.len(), 48, "{rows:?}");
+    // and L1, L2, L3 and 24V have no supply typed. Eleven `no-part` rows: the demo buys parts for its supply, motor and
+    // starter only, so -B01 and its plug, -F11, -H01, -H02, -Q03, -S01 and -S02 have none (and no BOM row), nor do
+    // +CP1's enclosure, rail and trunking.
+    assert_eq!(rows.len(), 51, "{rows:?}");
     assert_eq!(rows.iter().filter(|r| r.check.kind.name().starts_with("power-")).count(), 6, "{rows:?}");
     // Their fixes: Show in Power on the source, Open potentials on the potential.
     assert!(

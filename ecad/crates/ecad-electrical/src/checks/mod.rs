@@ -309,9 +309,10 @@ check_kinds! {
     ArticleConflict = "article-conflict", Warning, "One part number, two article numbers";
     /// A part line's `for` names a fuse or position the device does not have.
     PartForMissing = "part-for-missing", Warning, "Part line names a fuse or position the device lacks";
-    /// A device on the BOM with nothing bought: no main part, or a drawn connector half with none. A BOM lists what is
-    /// bought, so it has no BOM row; this is where it shows.
-    NoPart = "no-part", Info, "Device with no part";
+    /// Something on the BOM with nothing bought: a device with no main part, a drawn connector half with none, or an
+    /// enclosure, rail, trunking run or busbar with none. A BOM lists what is bought, so it has no BOM row; this is
+    /// where it shows.
+    NoPart = "no-part", Info, "No part chosen";
     /// A `part.` key, or an item's `qty` or `unit`, ECAD does not read.
     /// An object's style choice names no style (drawn with the next level's).
     StyleUnknown = "style-unknown", Info, "Style not found; drawn without it";
@@ -564,8 +565,9 @@ pub enum Fix {
     /// **Remove 9**: drop the names line `n`'s `for` lists that the device lacks
     /// (`partline set for`).
     DropMissingFor(DeviceId, u8),
-    /// **Choose part**: go to the device with its Parts (BOM) section open.
-    ChoosePart(DeviceId),
+    /// **Choose part**: go to what has nothing bought (a device, with its Parts (BOM) section open; an enclosure, rail,
+    /// trunking run or busbar, on its panel page) to give it a part.
+    ChoosePart(crate::reports::Owner),
     /// **Go to** Settings ▸ Standards at this catalogue (`text`, `wire`…).
     OpenStandards(ecad_model::StyleCatalogue),
     /// A page type or folder start row's fix.

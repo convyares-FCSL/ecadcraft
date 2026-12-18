@@ -42,13 +42,16 @@ fn the_ruled_bom_page_has_the_pack_form() {
     assert!(rows.iter().all(|r| !r.marks.ruled), "the list is the default");
     assert!(cols.iter().any(|c| c == "Part number"));
     run(&mut h, "setdefault", json!({"key": "bom.page.form", "value": "ruled"}));
-    // The sensor and its plug, bought (a part-less device has no row).
+    // The sensor and its plug, bought (a part-less device or run has no row).
     let doc = crate::pages::project_panel::doc(&mut h);
     let b01 = doc.components_tagged("-B01")[0];
     let plug = doc.sub_parts_of(b01).next().expect("-B01's plug").hex();
     let b01 = b01.hex();
     run(&mut h, "partset", json!({"device": b01, "made_by": {"company": "Generic", "part_number": "PROX-M12"}}));
     run(&mut h, "setprop", json!({"device": plug, "key": "half.p.part_number", "value": "M12-PLUG-4"}));
+    // And a rail, bought by the metre.
+    let rail = crate::pages::project_panel::doc(&mut h).panel_items().iter().find(|(_, it)| it.is_rail()).map(|(id, _)| id.hex()).unwrap();
+    run(&mut h, "rail", json!({"item": rail, "part_number": "TS35-2M", "maker": "Generic"}));
     let (cols, rows) = laid(&mut h);
     for c in ["Tag", "Description", "Manufacturer", "Manufacturer Part No", "Supplier", "Article number", "Qty", "Unit"] {
         assert!(cols.iter().any(|x| x == c), "{c} in {cols:?}");

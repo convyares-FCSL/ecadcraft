@@ -1,9 +1,11 @@
-//! A BOM lists what is bought (docs/user/reports.md, "What the BOM lists"), on the demo: a device or connector half
-//! with no part prints no row and is a Checks row instead; a device's row reads its part's own description; the ruled
-//! page's columns are the project's list, in its order; a strip's jumper bars count the bars bought, not the links.
+//! A BOM lists what is bought (docs/user/reports.md, "What the BOM lists"), on the demo: a device, connector half,
+//! enclosure, rail, trunking run or busbar with no part prints no row and is a Checks row instead; a device's row
+//! reads its part's own description; the ruled page's columns are the project's list, in its order; a strip's jumper
+//! bars count the bars bought, not the links.
 
 use ecad_electrical::checks::{Fix, Kind, Object};
 use ecad_electrical::pages::generated::TRow;
+use ecad_electrical::reports::Owner;
 use serde_json::{Value, json};
 
 use crate::shell::on_the_demo::{H, demo};
@@ -58,13 +60,13 @@ fn a_device_with_no_part_is_a_checks_row_and_not_a_bom_row() {
     let parts = part_rows(&rows);
     let tag_of = |r: &TRow| r.cells.first().cloned().unwrap_or_default();
     assert!(!parts.iter().any(|r| tag_of(r) == "-S01"), "-S01 has no part: no BOM row");
-    for r in parts.iter().filter(|r| !tag_of(r).is_empty()) {
+    for r in &parts {
         let (maker, number) = (&r.cells[col("Manufacturer")], &r.cells[col("Manufacturer Part No")]);
-        assert!(maker != "?" || number != "?", "every device row names something bought: {:?}", r.cells);
+        assert!(maker != "?" || number != "?", "every row names something bought: {:?}", r.cells);
     }
     // Checks names it, with a way to choose its part.
     let row = checks(&mut h).into_iter().find(|c| c.kind == Kind::NoPart && c.object == Object::Device(s01)).expect("a no-part row for -S01");
-    assert_eq!(row.fix, Some(Fix::ChoosePart(s01)));
+    assert_eq!(row.fix, Some(Fix::ChoosePart(Owner::Device(s01))));
 
     // Given a part with a description of its own, -S01 has a row, and it reads the part's words, not its function.
     run(
@@ -117,4 +119,35 @@ fn jumper_links_that_meet_are_bought_as_whole_bars() {
         .map(|r| r["qty"].clone())
         .unwrap_or_else(|| panic!("a jumper bar row in {bom}"));
     assert!(qty == json!(2) || qty == json!("2"), "20 positions joined end to end are 2 bars of 10, not 19 links: {qty}");
+}
+
+#[test]
+fn a_panel_item_with_no_part_is_a_checks_row_and_not_a_bom_row() {
+    let (_tmp, mut h, _) = demo("bom-panel-bought");
+    run(&mut h, "setdefault", json!({"key": "bom.page.form", "value": "ruled"}));
+    let (enc, rail) = {
+        let d = crate::pages::project_panel::doc(&mut h);
+        let enc = *d.enclosures().keys().next().expect("+CP1's enclosure");
+        let rail = d.panel_items().iter().find(|(_, it)| it.is_rail()).map(|(id, _)| *id).expect("the demo's rail");
+        (enc, rail)
+    };
+    let described = |h: &mut H, words: &str| {
+        let (cols, rows) = laid(h);
+        let col = cols.iter().position(|c| c == "Description").unwrap();
+        part_rows(&rows).iter().any(|r| r.cells[col].starts_with(words))
+    };
+    assert!(!described(&mut h, "DIN rail"), "the demo's rail has no part: no BOM row");
+    assert!(!described(&mut h, "Enclosure"), "the demo's enclosure has no part: no BOM row");
+    let no_part = |h: &mut H, o: Object| checks(h).into_iter().find(|c| c.kind == Kind::NoPart && c.object == o);
+    let row = no_part(&mut h, Object::PanelItem(rail)).expect("a no-part row for the rail");
+    assert_eq!(row.fix, Some(Fix::ChoosePart(Owner::PanelItem(rail))));
+    assert!(row.page.is_some(), "the row goes to the enclosure's panel page");
+    let row = no_part(&mut h, Object::Enclosure(enc)).expect("a no-part row for the enclosure");
+    assert_eq!(row.fix, Some(Fix::ChoosePart(Owner::Enclosure(enc))));
+
+    // Given a part, the rail is on the BOM and leaves Checks.
+    run(&mut h, "rail", json!({"item": rail.hex(), "part_number": "TS35-2M", "maker": "Generic"}));
+    assert!(described(&mut h, "DIN rail"), "the rail's row once it has a part");
+    assert!(no_part(&mut h, Object::PanelItem(rail)).is_none(), "the rail leaves Checks");
+    assert!(no_part(&mut h, Object::Enclosure(enc)).is_some(), "the enclosure, still with no part, stays");
 }
