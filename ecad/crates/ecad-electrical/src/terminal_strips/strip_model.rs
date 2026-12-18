@@ -863,7 +863,22 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
             // One row per drawing of the level: the points one symbol shows are its clamps.
             for (k, points) in tt::drawings(doc, &terms).into_iter().enumerate() {
                 let mut points = points;
-                points.sort_by_key(|x| (tt::level_of(doc, *x).1, *x));
+                // Clamp 1 first; points on one clamp top to bottom, then left to right where drawn (an id is new each
+                // build, so it only settles points drawn at one place).
+                points.sort_by(|a, b| {
+                    let at = |x: &ConnectionPointId| shown_at.get(x).and_then(|s| s.2);
+                    let (pa, pb) = (at(a), at(b));
+                    tt::level_of(doc, *a)
+                        .1
+                        .cmp(&tt::level_of(doc, *b).1)
+                        .then_with(|| match (pa, pb) {
+                            (Some(p), Some(q)) => q.y.total_cmp(&p.y).then(p.x.total_cmp(&q.x)),
+                            (Some(_), None) => std::cmp::Ordering::Less,
+                            (None, Some(_)) => std::cmp::Ordering::Greater,
+                            (None, None) => std::cmp::Ordering::Equal,
+                        })
+                        .then(a.cmp(b))
+                });
                 let Some(t) = points.first().copied() else { continue };
                 let (rid, pe, at) = match points.iter().find_map(|x| shown_at.get(x)) {
                     Some((rid, pe, at)) => (Some(*rid), *pe, *at),
