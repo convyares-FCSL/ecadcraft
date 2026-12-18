@@ -9,6 +9,7 @@
 
 use cadcraft_engine::Session;
 use ecad_electrical::CmdError;
+use ecad_electrical::commands::input::Bounded;
 use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::pages::commands::sheets as rules;
 use ecad_electrical::panel::commands as panel_rules;
@@ -66,10 +67,30 @@ pub struct NewpageParams {
     /// devices, at 1:2), opened when it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rail: Option<ecad_model::PanelItemId>,
+    /// With `location`: one page of these rails of one face (two rails per page, say): the face's whole width, from
+    /// halfway to the next rail above (or the face's top) to halfway to the next rail below (or its bottom), with
+    /// everything mounted there, at 1:2; opened when it has one. Not with `rail` or `area`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rails: Option<Bounded<ecad_model::PanelItemId, 1, MAX_RAILS>>,
+    /// With `location`: one page of this rectangle of the mounting plate (millimetres from its bottom-left corner)
+    /// with everything mounted in it, at 1:2; opened when it has one. Not with `rail` or `rails`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<PlateArea>,
     /// A new top-level folder for the page, made in the same transaction (one undo removes both); not with
     /// `folder` or `after`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub new_folder: Option<NewFolder>,
+}
+
+/// Most rails `newpage {rails}` names.
+pub const MAX_RAILS: usize = 99;
+
+/// A rectangle of a mounting plate: its low (bottom-left) and high (top-right) corners.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub struct PlateArea {
+    pub lo: ecad_model::objects::panel::FacePt,
+    pub hi: ecad_model::objects::panel::FacePt,
 }
 
 /// The new folder `newpage {new_folder}` makes for its page, in the same transaction.
@@ -105,8 +126,8 @@ impl Request for Newpage {
 
 impl Command for Newpage {
     fn run(params: NewpageParams, s: &mut Session) -> Result<NewpageReply, CmdError> {
-        if params.rail.is_some() && params.location.is_none() {
-            return Err(CmdError::input("`rail` is for a panel layout detail page; give its `location` too"));
+        if (params.rail.is_some() || params.rails.is_some() || params.area.is_some()) && params.location.is_none() {
+            return Err(CmdError::input("`rail`, `rails` and `area` are for a panel layout detail page; give its `location` too"));
         }
         if let Some(location) = params.location.clone() {
             return panel_page(params, &location, s);
@@ -151,9 +172,16 @@ fn panel_page(params: NewpageParams, location: &str, s: &mut Session) -> Result<
     if params.generated.is_some() || params.strip.is_some() || params.style.is_some() {
         return Err(CmdError::input("`location` is for a panel layout page; leave out `generated`, `strip` and `style`"));
     }
+    let detail = match (params.rail, params.rails.clone(), params.area) {
+        (None, None, None) => None,
+        (Some(r), None, None) => Some(panel_rules::DetailOf::Rail(r)),
+        (None, Some(rails), None) => Some(panel_rules::DetailOf::Rails(rails.0)),
+        (None, None, Some(a)) => Some(panel_rules::DetailOf::Area { lo: a.lo, hi: a.hi }),
+        _ => return Err(CmdError::input("give one of `rail`, `rails` and `area`")),
+    };
     let (page, number) = in_project(s, |p, pg, _| {
         let doc = p.ledger.document();
-        match panel_rules::plan_panel_page(doc, &mut p.ids, location, params.ty.as_deref(), params.rail)? {
+        match panel_rules::plan_panel_page(doc, &mut p.ids, location, params.ty.as_deref(), detail.clone())? {
             panel_rules::PanelPage::Open(page) => Ok((page, ecad_model::document::book::Book::of(doc).number(doc, page))),
             panel_rules::PanelPage::New { mut ops, kind, page_type, title, scale } => {
                 let title = params.title.unwrap_or(title);
