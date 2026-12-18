@@ -127,7 +127,7 @@ fn a_location_boxs_own_style_through_mcp() {
 
 /// A BOM item is a loose part. `bomitem` through `execute` records one `CreateLoosePart` (no
 /// device), `{item, set}` one `ModifyLoosePart` and `{item, delete}` one `DeleteLoosePart`, all by
-/// the agent; `bom` names the item by its own id. A description longer than 200 characters is
+/// the agent; `bom` names the item by its own id. A description longer than the part limit is
 /// refused in words, never cut, with nothing recorded.
 #[test]
 fn bom_items_through_mcp_are_loose_parts() {
@@ -162,14 +162,15 @@ fn bom_items_through_mcp_are_loose_parts() {
     let rail = rows.iter().find(|r| r["part_number"] == "DR-35").unwrap_or_else(|| panic!("the item is on the BOM: {rows:?}"));
     assert_eq!(rail["entries"], json!([{"item": item}]));
 
+    let max = ecad_model::objects::loose_part::MAX_DESCRIPTION;
     let before = c.log();
-    let m = c.refused("execute", json!({"command": "bomitem", "params": {"description": "x".repeat(201)}}));
-    assert!(m.contains("description") && m.contains("200"), "{m}");
-    let m = c.refused("execute", json!({"command": "bomitem", "params": {"item": item, "set": {"description": "y".repeat(201)}}}));
-    assert!(m.contains("200"), "{m}");
+    let m = c.refused("execute", json!({"command": "bomitem", "params": {"description": "x".repeat(max + 1)}}));
+    assert!(m.contains("description") && m.contains(&max.to_string()), "{m}");
+    let m = c.refused("execute", json!({"command": "bomitem", "params": {"item": item, "set": {"description": "y".repeat(max + 1)}}}));
+    assert!(m.contains(&max.to_string()), "{m}");
     assert_eq!(c.log(), before, "nothing recorded");
-    c.exec("bomitem", json!({"description": "z".repeat(200)}));
-    assert_eq!(c.log().len(), before.len() + 1, "200 characters are taken");
+    c.exec("bomitem", json!({"description": "z".repeat(max)}));
+    assert_eq!(c.log().len(), before.len() + 1, "the limit itself is taken");
 
     c.exec("bomitem", json!({"item": item, "delete": true}));
     let (author, ops) = last_aid(&mut c);
