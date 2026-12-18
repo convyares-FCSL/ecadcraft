@@ -314,14 +314,14 @@ fn subject(doc: &Document, device: Option<&str>, item: Option<PanelItemId>) -> R
 }
 
 /// The op that gives footprint `f` the placement `place`.
-fn place_op(doc: &Document, f: &Footprint, place: PanelPlacement) -> Option<Op> {
+pub(super) fn place_op(doc: &Document, f: &Footprint, place: PanelPlacement) -> Option<Op> {
     let before = doc.representations().get(&f.rep)?.clone();
     let after = Representation { form: Form::Footprint(place), ..before.clone() };
     (after != before).then_some(Op::ModifyRepresentation { id: f.rep, before, after })
 }
 
 /// The footprints on rail `rail`.
-fn on_rail(doc: &Document, rail: PanelItemId) -> Vec<Footprint> {
+pub(super) fn on_rail(doc: &Document, rail: PanelItemId) -> Vec<Footprint> {
     doc.representations()
         .iter()
         .filter_map(|(rep, r)| match (&r.form, r.subject) {

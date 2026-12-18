@@ -182,3 +182,45 @@ fn a_tag_too_wide_for_its_footprint_is_written_above_it() {
     }
     assert!(above > 0, "at 1:10 some footprint is too narrow for its tag");
 }
+
+/// A rail carries what is mounted on it: moving the demo's rail with `rail {item, from}` moves every device on it by
+/// the same distance, in one transaction, and one undo puts the rail and its devices back.
+#[test]
+fn a_moved_rail_carries_its_devices() {
+    let (_tmp, mut h) = opened("carry");
+    let (_, [rail, ..], _) = three_rails(&mut h);
+    let on_rail = |h: &mut H| {
+        let d = doc(h);
+        let mut v: Vec<(ecad_model::DeviceId, f64, f64)> = d
+            .representations()
+            .values()
+            .filter_map(|r| match (&r.form, r.subject) {
+                (ecad_model::Form::Footprint(p), ecad_model::Subject::Device(dev)) if p.rail == Some(rail) => Some((dev, p.at.x.0, p.at.y.0)),
+                _ => None,
+            })
+            .collect();
+        v.sort_by_key(|x| x.0);
+        v
+    };
+    let rail_y = |h: &mut H| match &doc(h).panel_items()[&rail].kind {
+        ecad_model::PanelItemKind::Rail { from, .. } => from.y.0,
+        _ => panic!("a rail"),
+    };
+    let before = on_rail(&mut h);
+    assert!(before.len() >= 2, "the demo's rail holds its devices: {before:?}");
+    let y0 = rail_y(&mut h);
+    let n = doc(&mut h).panel_items().len();
+    let r = run(&mut h, "rail", json!({"item": rail.hex(), "from": [50, 600]}));
+    assert!(r["message"].as_str().unwrap().contains("device"), "the answer says the devices went with it: {r}");
+    let dy = rail_y(&mut h) - y0;
+    assert!(dy.abs() > 1.0, "the rail moved");
+    let after = on_rail(&mut h);
+    assert_eq!(after.len(), before.len(), "every device stays on the rail");
+    for ((d, x0, y0), (_, x1, y1)) in before.iter().zip(&after) {
+        assert!((x1 - x0).abs() < 1e-6 && (y1 - y0 - dy).abs() < 1e-6, "{d:?} moved with its rail");
+    }
+    assert_eq!(doc(&mut h).panel_items().len(), n, "nothing added or lost");
+    run(&mut h, "undo", json!({}));
+    assert_eq!(on_rail(&mut h), before, "one undo puts every device back");
+    assert!((rail_y(&mut h) - y0).abs() < 1e-6, "and the rail");
+}

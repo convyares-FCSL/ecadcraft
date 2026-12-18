@@ -4,6 +4,8 @@
 //! # Semantics
 //! - A new item names its enclosure by `location` (`+CP1`) and its face (`plate` unless given); a change
 //!   names the `item` and sets only the fields it gives.
+//! - A rail given a new start carries the footprints on it by as much (its busbars and dimensions follow them), in the
+//!   same transaction; turning one with devices on it is `panelrotate`'s.
 //! - Deleting a rail leaves the footprints on it where they are, no longer on a rail, and deletes its busbars, in the
 //!   same transaction.
 //! - A command that sets a note (or adds an item with one) answers with every note of the enclosure that does not fit
@@ -141,6 +143,13 @@ fn noted_reply(doc: &Document, look: &dyn Look, id: PanelItemId, e: EnclosureId,
 fn finish_noted(
     doc: &Document, look: &'static dyn Look, t: Target, kind: PanelItemKind, note: Option<ItemNote>,
 ) -> Result<Outcome<PanelItemReply>, CmdError> {
+    finish_carrying(doc, look, t, kind, note, Vec::new())
+}
+
+/// [`finish_noted`] with `carried`: the ops that move the footprints a changed rail carries, in the same transaction.
+fn finish_carrying(
+    doc: &Document, look: &'static dyn Look, t: Target, kind: PanelItemKind, note: Option<ItemNote>, carried: Vec<Op>,
+) -> Result<Outcome<PanelItemReply>, CmdError> {
     let item = PanelItem { enclosure: t.enclosure, face: t.face, kind, note };
     if let Some(why) = item.problem() {
         return Err(CmdError::refused(format!("It cannot be so: {why}.")));
@@ -155,9 +164,12 @@ fn finish_noted(
                 return Ok(Outcome::answer(PanelItemReply { changed: false, ..noted_reply(doc, look, id, e, message) }));
             }
             let label = format!("Change {name} on {cp}");
-            let message = format!("Changed the {name} on {cp}.");
-            Ok(Outcome::edit_then(label, vec![Op::ModifyPanelItem { id, before, after: item }], move |doc| noted_reply(doc, look, id, e, message))
-                .echo_message())
+            let n = carried.len();
+            let with = if n > 0 { format!(" with {n} device{}", if n == 1 { "" } else { "s" }) } else { String::new() };
+            let message = format!("Changed the {name} on {cp}{with}.");
+            let mut ops = carried;
+            ops.push(Op::ModifyPanelItem { id, before, after: item });
+            Ok(Outcome::edit_then(label, ops, move |doc| noted_reply(doc, look, id, e, message)).echo_message())
         }
         None => {
             let label = format!("Add {} on {cp} {}", new_words(doc, &item.kind), face_text(item.face));
@@ -245,8 +257,24 @@ impl Generic for RailCmd {
         let from = p.from.map(point).or(from0).ok_or_else(|| needs("rail", "`from` and `length`"))?;
         let length = p.length.map(Mm).or(length0).ok_or_else(|| needs("rail", "`from` and `length`"))?;
         let part = part(part0, p.part_number.as_deref(), p.maker.as_deref(), p.article_number.as_deref())?;
-        let kind = PanelItemKind::Rail { from, length, axis: p.axis.unwrap_or(axis0), profile: p.profile.unwrap_or(profile0), part };
-        finish(cx.doc, cx.look, t, kind)
+        let axis = p.axis.unwrap_or(axis0);
+        // A rail carries what is mounted on it: a new start moves its footprints by as much, in the same transaction
+        // (its busbars and the dimensions to its devices follow them).
+        let mut carried = Vec::new();
+        if let Some(old) = from0.filter(|o| *o != from) {
+            let on = super::footprints::on_rail(cx.doc, t.id);
+            if axis != axis0 && !on.is_empty() {
+                return Err(CmdError::refused("Turn a rail with devices on it with `panelrotate`, which turns them with it."));
+            }
+            let by = (from.x.0 - old.x.0, from.y.0 - old.y.0);
+            for f in on {
+                let place = ecad_model::PanelPlacement { at: FacePt::new(f.place.at.x.0 + by.0, f.place.at.y.0 + by.1), ..f.place };
+                carried.extend(super::footprints::place_op(cx.doc, &f, place));
+            }
+        }
+        let kind = PanelItemKind::Rail { from, length, axis, profile: p.profile.unwrap_or(profile0), part };
+        let note = t.before.as_ref().and_then(|b| b.note.clone());
+        finish_carrying(cx.doc, cx.look, t, kind, note, carried)
     }
 }
 
