@@ -107,7 +107,8 @@ jumper bar (the bar is bought for them); only drawn blocks join nets.
 
 **Drawn, never stored.** On every page that shows blocks of a jumper bar, a dashed line is drawn
 between them in plan order (from circle to circle, edge to edge, never inside a terminal's circle), derived on each draw and never editable as geometry. Overlapping and skip
-bars run in **lanes** (greedy by first position, then number), offset so they never cross; the plan's
+bars run in **lanes** (greedy by first position, then number; a bar starting where another ends meets it and shares
+its lane), offset so they never cross; the plan's
 jumper bar column uses the same lanes, so the page and the plan agree. Where a bar continues past the
 blocks shown on a page, a short stub runs on, as the reference convention does. Erasing a line deletes
 its jumper bar, saying so.

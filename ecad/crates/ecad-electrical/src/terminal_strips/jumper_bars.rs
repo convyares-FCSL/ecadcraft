@@ -11,7 +11,9 @@
 //!   the right for another level of its position; none on a side its line already runs. No elbows, and no line
 //!   between rows or pages.
 //! - Lane `k` (from the strip's jumper bars on one level, greedy by first position then number, as the plan's) is
-//!   offset `k × 1.5 mm` up, a bar on more than one level on lane 0; each lane joins and draws only its own bars.
+//!   offset `k × 1.5 mm` up, a bar on more than one level on lane 0; each lane joins and draws only its own bars. A
+//!   bar that starts at the position where a lane's last bar ends meets it there and takes that lane, so a chain of
+//!   bars from one terminal to the next draws as one line.
 //! - A bar joins and draws only the levels it names: one naming the + level of both decks of a sensor terminal
 //!   (`2.2, 2.5`) leaves the levels between them out, so a row of those + levels draws as one line.
 //!
@@ -225,7 +227,7 @@ fn lanes(found: &[(u32, &jumper_bars::Positions)], order: &[String]) -> BTreeMap
     let mut out = BTreeMap::new();
     for (level, first, last, n) in spans {
         let ends = ends.entry(level).or_default();
-        let lane = match ends.iter().position(|e| *e < first) {
+        let lane = match ends.iter().position(|e| *e <= first) {
             Some(k) => {
                 if let Some(e) = ends.get_mut(k) {
                     *e = last;

@@ -65,14 +65,14 @@ fn jumper_bars_meeting_in_a_level_no_page_draws_join_through_it() {
 }
 
 /// Two-deck sensor terminals (SEN2) with the + level of both decks drawn in one row and the other levels elsewhere.
-/// Returns the strip, the + row's points (2.1+, 2.2+, 3.1+, 3.2+, left to right) and position 2's other levels
+/// Returns the strip, the + row's points (2.1+, 2.2+, 3.1+, 3.2+, 4.1+, 4.2+, left to right) and position 2's other levels
 /// (2.1S, 2.1-, 2.2S, 2.2-).
 fn sensor_rows(h: &mut H) -> (Value, Vec<ConnectionPointId>, Vec<ConnectionPointId>) {
     ok(h, r#"newpage {"title":"Sensor decks"}"#);
     let page = *doc(h).page_order().last().unwrap();
     h.state_mut().show_page(page).unwrap();
     h.run_steps(2);
-    for x in [100, 120, 140, 160, 220, 240, 260, 280] {
+    for x in [100, 120, 140, 160, 180, 200, 260, 280, 300, 320] {
         ok(h, &format!(r#"wire {{"points":[[{x},220],[{x},80]]}}"#));
     }
     let mut strip = Value::Null;
@@ -85,8 +85,13 @@ fn sensor_rows(h: &mut H) -> (Value, Vec<ConnectionPointId>, Vec<ConnectionPoint
         strip = r["strip"].clone();
         point(&r)
     };
-    let plus = vec![place(h, 100, "2", "1+"), place(h, 120, "2", "2+"), place(h, 140, "3", "1+"), place(h, 160, "3", "2+")];
-    let others = vec![place(h, 220, "2", "1S"), place(h, 240, "2", "1-"), place(h, 260, "2", "2S"), place(h, 280, "2", "2-")];
+    let mut plus = Vec::new();
+    for (i, position) in ["2", "3", "4"].into_iter().enumerate() {
+        let x = 100 + 40 * i32::try_from(i).unwrap();
+        plus.push(place(h, x, position, "1+"));
+        plus.push(place(h, x + 20, position, "2+"));
+    }
+    let others = vec![place(h, 260, "2", "1S"), place(h, 280, "2", "1-"), place(h, 300, "2", "2S"), place(h, 320, "2", "2-")];
     h.run_steps(2);
     (strip, plus, others)
 }
@@ -130,24 +135,26 @@ fn a_jumper_bar_between_decks_joins_only_the_levels_it_names() {
     let mut h = opened(&path);
     let (strip, plus, others) = sensor_rows(&mut h);
     let [s1, minus1, s2, minus2] = others[..] else { panic!("{others:?}") };
-    // One bar per deck along the + row, then one between the decks of position 2.
-    h.state_mut().cad.run("jumper", json!({"connection_points": [plus[0], plus[2]]})).unwrap();
-    h.state_mut().cad.run("jumper", json!({"connection_points": [plus[1], plus[3]]})).unwrap();
+    // Per deck, one bar from each + terminal to the next (bars that meet at a terminal), then one between the decks
+    // of position 2.
+    for (a, b) in [(0, 2), (2, 4), (1, 3), (3, 5)] {
+        h.state_mut().cad.run("jumper", json!({"connection_points": [plus[a], plus[b]]})).unwrap();
+    }
     h.state_mut().cad.run("jumper", json!({"connection_points": [plus[0], plus[1]], "skip": true})).unwrap();
     h.run_steps(2);
-    assert!(joined(&mut h, plus[0], plus[3]), "the + levels of both decks are one net");
+    assert!(joined(&mut h, plus[0], plus[5]), "the + levels of both decks are one net");
     for t in [s1, minus1, s2, minus2] {
         assert!(!joined(&mut h, plus[0], t), "a level between 2.1+ and 2.2+ stays out of the + net");
     }
     assert!(!joined(&mut h, minus1, s2), "the levels between are not joined to each other either");
     one_line_through(&mut h, &plus);
     // The same row as one bar picked along it.
-    for n in [1, 2, 3] {
+    for n in 1..=5 {
         h.state_mut().cad.run("jumper", json!({"jumper_bar": {"strip": strip, "n": n}, "delete": true})).unwrap();
     }
     h.state_mut().cad.run("jumper", json!({"connection_points": plus})).unwrap();
     h.run_steps(2);
-    assert!(joined(&mut h, plus[0], plus[3]));
+    assert!(joined(&mut h, plus[0], plus[5]));
     for t in [s1, minus1, s2, minus2] {
         assert!(!joined(&mut h, plus[0], t), "picked + levels join no other level");
     }
