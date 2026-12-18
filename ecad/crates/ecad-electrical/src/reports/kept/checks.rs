@@ -69,6 +69,7 @@ impl ReportModels {
         out.extend(self.continuation.iter().cloned());
         out.extend(self.bom_checks());
         out.extend(self.required_checks());
+        out.extend(self.no_length_checks());
         out.extend(self.strip_checks());
         out.extend(self.plc.checks());
         out
@@ -362,11 +363,21 @@ impl ReportModels {
         if self.inserts.is_empty() { 0 } else { self.fuse_gaps.values().sum() }
     }
 
+    /// The `cable-no-length` rows: the cables with no length, while the project requires one (the kept blank count).
+    fn no_length_rows(&self) -> usize {
+        use ecad_model::objects::fields::FieldId;
+        if self.blanks.requires(FieldId::CableLength) { self.blanks.count(FieldId::CableLength) } else { 0 }
+    }
+
     /// The check rows by severity: (errors, warnings, info), as [`ReportModels::checks`] would give
     /// them. O(1): kept by every change (the badge).
     pub fn check_counts(&self) -> (usize, usize, usize) {
-        let info =
-            self.box_counts[1] + usize::from(self.fuse_gap_count() > 0) + self.blanks.rows().len() + self.no_part.len() + self.panel_no_part.len();
+        let info = self.box_counts[1]
+            + usize::from(self.fuse_gap_count() > 0)
+            + self.blanks.rows().len()
+            + self.no_part.len()
+            + self.panel_no_part.len()
+            + self.no_length_rows();
         // The strips' and cables' rows, kept with them.
         let warnings = self.box_counts[0]
             + self.strips.check_warnings
@@ -402,6 +413,25 @@ impl ReportModels {
                     _ => Fix::ShowReports,
                 };
                 Check { kind: Kind::RequiredBlank, page: None, at: None, object: Object::None, said, fix: Some(fix) }
+            })
+            .collect()
+    }
+
+    /// While the project requires a cable's length: one `cable-no-length` row per cable with none, at the cable.
+    pub fn no_length_checks(&self) -> Vec<Check> {
+        if !self.blanks.requires(ecad_model::objects::fields::FieldId::CableLength) {
+            return Vec::new();
+        }
+        self.cables
+            .values()
+            .filter(|r| r.length.is_none())
+            .map(|r| Check {
+                kind: Kind::CableNoLength,
+                page: r.go.map(|(p, _)| p),
+                at: r.go.map(|(_, a)| a),
+                object: Object::Cable(r.cable),
+                said: Sentence::subject(r.tag.clone().unwrap_or_else(|| "?".into())),
+                fix: None,
             })
             .collect()
     }

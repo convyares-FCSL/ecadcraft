@@ -166,33 +166,6 @@ pub fn cable_form(doc: &ecad_model::Document, k: ecad_model::CableId) -> ecad_mo
         .unwrap_or_else(|| ecad_model::registry::resolve(doc, &CABLE_FORM, ecad_model::registry::Scope::project()).choice().unwrap_or_default())
 }
 
-ecad_model::word_enum! {
-    /// What the cable list page shows at each end of a cable: its devices (with their location) or its location only.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-    pub enum CableListEnds {
-        #[default]
-        Device,
-        Location,
-    }
-}
-
-/// `wiring.cable_list_ends`: what the cable list page's From and To show ([`CableListEnds`]).
-pub static CABLE_LIST_ENDS: Entry = Entry {
-    key: "wiring.cable_list_ends",
-    label: "Cable list ends",
-    group: "Cables",
-
-    kind: Kind::Choice(<CableListEnds as ecad_model::Word>::WORDS),
-    slot: Slot::new(&crate::defaults::data::DATA),
-    levels: SP,
-    project: ProjectSource::Property,
-};
-
-/// The project's [`CABLE_LIST_ENDS`].
-pub fn cable_list_ends(doc: &ecad_model::Document) -> CableListEnds {
-    ecad_model::registry::resolve(doc, &CABLE_LIST_ENDS, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
-}
-
 /// The project only: the numbering pass in `ecad_model` reads these three from the project
 /// ([`ecad_model::connectivity::wiring::Numbering`]), so a standard may not set them.
 const PROJECT: &[Level] = &[Level::Project];
@@ -258,6 +231,5 @@ pub static ENTRIES: &[&Entry] = &[
     &CABLE_FORM,
     &CABLE_DRAIN_LABEL,
     &CABLE_SLASH_LENGTH,
-    &CABLE_LIST_ENDS,
     &CABLE_TEXT_LEG_MIN,
 ];

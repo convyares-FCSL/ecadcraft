@@ -13,4 +13,6 @@
 "bom.page.group" = "location"
 "bom.page.tags" = "each"
 "bom.page.columns" = "tag, description, maker, part_number, supplier, article, qty, unit"
+"bom.cables.columns" = "tag, type, description, maker, part_number, cores, used, spare, from, to, length, designation"
+"bom.cable_types.columns" = "type, description, maker, part_number, used_length, cables"
 "bom.lists.supplier" = "no"

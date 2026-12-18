@@ -1,0 +1,11 @@
+{
+  "en": {
+    "checks.kind.cable_no_length": "Cable with no length"
+  },
+  "fr": {
+    "checks.kind.cable_no_length": "Câble sans longueur"
+  },
+  "de": {
+    "checks.kind.cable_no_length": "Kabel ohne Länge"
+  }
+}

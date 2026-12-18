@@ -234,8 +234,9 @@ fn content(
         if y < b {
             break;
         }
-        // A ruled table draws its own rules; a list rules off each row (a BOM location heading with the frame's weight).
-        if !ruled {
+        // A ruled table draws its own rules; a list rules off each row (a BOM location heading with the frame's weight),
+        // but not inside a row whose text wraps onto the next.
+        if !ruled && !row.marks.continues {
             if bom && row.heading {
                 d.rule((l, y), (r, y), input.draw.border);
             } else {

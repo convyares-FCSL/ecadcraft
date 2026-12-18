@@ -182,8 +182,10 @@ the reply adds `sheet` and `sheets`; it records nothing).
 
 **Cable types** (`newpage {"generated": "cable-types"}`) lists each cable type the project's cables take, by its name,
 with its description, maker, part number, the used length (the sum of its cables' typed lengths, in metres) and how
-many cables have it; cables with no type share a last row, `(no type)`. When a cable of the row has no typed length
-(`cableedit {"cable": "-W01", "set": {"length": 12}}`), the used length is missing (`?`), not a sum that leaves it out.
+many cables have it; cables with no type share a last row, `(no type)`. A cable with no typed length
+(`cableedit {"cable": "-W01", "set": {"length": 12}}`) is never summed as 0: the used length sums the lengths that are
+known and says how many cables it leaves out (`90 + 2 without length`; `2 without length` when none has one), and
+each such cable is a Checks row of its own (**Cable with no length**).
 
 **Fuses** (`newpage {"generated": "fuses"}`) lists every fuse: a single fuse or fuse terminal (`-F01`), and each output
 of a fuse bank (`-F11:1`, `-F11:2` …), with its **Description** (what it supplies), its **Type** (what the fuse insert is: its part line's description, else the device's description), its **Rating**, part number and
@@ -194,15 +196,32 @@ cell shows the devices the fuse feeds, worked out from the wiring and marked so:
 when the wiring reaches none.
 
 The three lists name the part as the BOM page does: **Manufacturer** and **Manufacturer Part No**. **Supplier columns on
-the lists** (Settings ▸ Standards ▸ BOM, `bom.lists.supplier`, off by default) adds **Supplier** and **Supplier Part
-No** to the fuse, cable-type and cable lists: a fuse's are its device's supplier and article number; a cable's are its
-own `supplier` and `article_number` (`cableedit {"cable": "-W01", "set": {"supplier": "…"}}`), else its cable type's.
+the fuse list** (Settings ▸ Standards ▸ BOM, `bom.lists.supplier`, off by default) adds **Supplier** and **Supplier
+Part No** to the fuse list (its device's supplier and article number). The two cable lists take them as columns (below):
+a cable's are its own `supplier` and `article_number` (`cableedit {"cable": "-W01", "set": {"supplier": "…"}}`), else
+its cable type's.
 
-### Cable list form
+### Cable list columns
 
-The cable schedule shows each end as its devices with their location (the default), or as the location only with
-the cable's manufacturer and part number: Settings ▸ Standards ▸ Cables ▸ **Cable list ends**, or
-`setdefault {"key": "wiring.cable_list_ends", "value": "location"}`.
+The cable schedule and the cable-type list each print the columns the project chooses, in its order, as words
+separated by commas (Settings ▸ Standards ▸ BOM), as the BOM page does. Description is one of them and takes the room
+the others leave; each word once.
+
+- **Cable list columns** (`bom.cables.columns`): `tag` (**Tag**), `type` (**Type**), `description`, `maker`
+  (**Manufacturer**), `part_number` (**Manufacturer Part No**), `supplier`, `article` (**Supplier Part No**), `cores`,
+  `used`, `spare`, `from` and `to` (each end as its location and the devices there), `from_location` and
+  `to_location` (**From location**, **To location**: the location's code, then ` - ` and its description when the
+  location list has one, `+CP1 - Control panel`), `length` (**Length (m)**) and `designation`. Built in: `tag, type,
+  description, maker, part_number, cores, used, spare, from, to, length, designation`. A drawing pack's set:
+  `setdefault {"key": "bom.cables.columns", "value": "tag, description, from_location, to_location, maker,
+  part_number, length"}`.
+- **Cable type list columns** (`bom.cable_types.columns`): `type` (**Cable type**), `description`, `maker`,
+  `part_number`, `supplier`, `article`, `used_length` and `cables`. Built in: `type, description, maker, part_number,
+  used_length, cables`.
+
+**Spare** is the cable's cores less the ones it uses; it stays blank when its core count is unknown (set its cores or
+a type such as `7G1.5`). A text wider than its column (a description, an end) wraps onto more lines in that column,
+never shrunk and cut; the numbers stay on one line.
 
 ### BOM page form
 

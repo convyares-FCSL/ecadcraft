@@ -371,6 +371,11 @@ impl ReportModels {
         v
     }
 
+    /// The cable rows in no order, for a count (no sort).
+    pub fn cables_unordered(&self) -> impl Iterator<Item = &CableRow> {
+        self.cables.values()
+    }
+
     /// The cable rows, sorted by tag naturally.
     pub fn cables(&self) -> Vec<&CableRow> {
         self.sorts.fetch_add(1, std::sync::atomic::Ordering::Relaxed);

@@ -184,6 +184,8 @@ fn the_demo_nets_and_wire_numbers() {
             "NoPart 2/C1 -F11",
             // -W01's cable type gives its glands; a typed cable is rated, and the demo has chosen no rating table.
             "RatingNoTable 2/D1 -W01: No rating table chosen",
+            // -W01 has no length: its own row (the cable type's used length leaves it out).
+            "CableNoLength 2/D1 -W01",
             "NoPart 3/A1 -Q03",
             // A source of the demo has a capacity, so Power's rows show: -Q03 feeds loads with no rated current.
             "PowerNoCapacity 3/A1 -Q03 has loads but no rated current",
@@ -214,7 +216,6 @@ fn the_demo_nets_and_wire_numbers() {
             "RequiredBlank  6 parts have no Unit",
             "RequiredBlank  3 wires have no Size",
             "RequiredBlank  3 wires have no Colours",
-            "RequiredBlank  1 cable has no Run length",
             "RequiredBlank  1 cable has no Manufacturer",
             "RequiredBlank  1 cable has no Manufacturer part number",
             "RequiredBlank  1 cable has no End location",

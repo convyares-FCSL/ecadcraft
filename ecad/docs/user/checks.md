@@ -38,7 +38,8 @@ defaults…** asks first, then removes every project change in one step (undo br
 switch, name and Reset is one step too. A revision open or writes off shows the screen read only. A required field that
 objects leave blank is one Checks row, `required-blank` (Note, count), worded with the field's name as
 the project shows it: `7 part lines have no Article No`, `3 devices have no Location`. A field that is
-not required lists nothing. The fields and their built-in choice are in
+not required lists nothing. A cable's length is the exception: each cable with none is a row of its own,
+`cable-no-length`, at the cable. The fields and their built-in choice are in
 [the field reference](../reference/fields.md).
 
 Each field may also be given the name it is shown by (a company may call Supplier part number
@@ -212,6 +213,7 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Core landed at one end only | `core-one-end` | Warning |
 | Core's stored place disagrees with the drawing | `core-place-stale` | Error |
 | Cable not in the drawing yet | `cable-not-drawn` | Note (a warning in the release check) |
+| Cable with no length (its cable type's used length leaves it out) | `cable-no-length` | Note (one row per cable, while the project requires `cable.length`) |
 | Cable end drawn away from its plan | `cable-end-off-plan` | Warning |
 | Cable end with no gland size | `no-gland` | Note |
 | Cable value ECAD does not read | `cable-bad-value` | Warning |

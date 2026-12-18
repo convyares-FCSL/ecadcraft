@@ -328,12 +328,18 @@ impl Blanks {
         self.counts.get(&field).copied().unwrap_or(0)
     }
 
+    /// Whether the project requires `field`, as last read.
+    pub fn requires(&self, field: FieldId) -> bool {
+        self.rules.iter().any(|(f, _)| *f == field)
+    }
+
     /// One sentence per required field some object leaves blank: `7 part lines have no Article No`.
     pub fn rows(&self) -> Vec<(FieldId, Sentence)> {
         let mut out = Vec::new();
         for (f, name) in &self.rules {
             let n = self.count(*f);
-            if n == 0 {
+            // A cable with no length has a row of its own (`cable-no-length`), not a count.
+            if n == 0 || *f == FieldId::CableLength {
                 continue;
             }
             let said = match (f.object(), n == 1) {
