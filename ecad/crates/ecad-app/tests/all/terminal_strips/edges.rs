@@ -109,6 +109,7 @@ const WIRE_LIST: &[&str] = &[
     "PE: -G01:PE -X01:5",
 ];
 const CHECKS: &[&str] = &[
+    "cable-no-length -W01",
     "core-open -W01 GNYE",
     "function-unused -K01 is =PUMP, but none of its symbols is in =PUMP",
     "no-part +CP1's enclosure",
@@ -140,7 +141,6 @@ const CHECKS: &[&str] = &[
     "required-blank 1 cable has no End location",
     "required-blank 1 cable has no Manufacturer",
     "required-blank 1 cable has no Manufacturer part number",
-    "required-blank 1 cable has no Run length",
     "required-blank 1 cable type has no Cores offered",
     "required-blank 1 cable type has no Manufacturer",
     "required-blank 1 cable type has no Manufacturer part number",

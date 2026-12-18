@@ -52,19 +52,19 @@ fn the_cable_type_list_counts_the_demo_cable_by_its_type() {
     let rows = ecad_electrical::reports::cable_types::rows(&doc(&mut h));
     let typed = rows.iter().find(|r| r.cable_type.is_some()).expect("-W01's type has a row");
     assert_eq!(typed.cables, 1);
-    assert!(typed.length.is_some_and(|l| l > 11.0), "its typed length is summed: {typed:?}");
+    assert!(typed.length > 11.0 && typed.without_length == 0, "its typed length is summed: {typed:?}");
 }
 
 #[test]
-fn the_cable_type_page_names_each_type_and_leaves_an_unknown_length_open() {
+fn the_cable_type_page_names_each_type_and_counts_a_cable_with_no_length() {
     let (_tmp, mut h, _) = demo("lists-type-names");
     run(&mut h, "setstyle", json!({"catalogue": "cable", "name": "H07RN-F 4G1.5", "fields": {"description": "Rubber flex, 4 core"}})).unwrap();
     let p = page(&mut h, json!({"generated": "cable-types"}));
     let (cols, rows) = laid(&mut h, p, GenKind::CableTypes);
     // The type by its name and description, never its stored id.
     assert_eq!(cell(&cols, &rows, "H07RN-F 4G1.5", "Description"), "Rubber flex, 4 core");
-    // -W01 has no typed length: the length is missing, not 0.
-    assert_eq!(cell(&cols, &rows, "H07RN-F 4G1.5", "Used length (m)"), "?");
+    // -W01 has no typed length: it is counted as without one, never summed as 0.
+    assert_eq!(cell(&cols, &rows, "H07RN-F 4G1.5", "Used length (m)"), "1 without length");
     run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"length": 12}})).unwrap();
     let (cols, rows) = laid(&mut h, p, GenKind::CableTypes);
     assert_eq!(cell(&cols, &rows, "H07RN-F 4G1.5", "Used length (m)"), "12");

@@ -4,8 +4,9 @@
 //! - A row per cable type a cable takes (its `cable_type`), by the type's name, with its description, maker and part
 //!   number, the used length (the sum of its cables' typed lengths, metres) and how many cables have it. Cables with
 //!   no type share one last row, `(no type)`.
-//! - The used length is known only when every cable of the row has a typed length; otherwise it is missing (`?` on the
-//!   page), never a sum that leaves cables out.
+//! - The used length sums the lengths that are known and counts the cables that have none: the page prints
+//!   `90 + 2 without length`, never a sum that hides the cables it leaves out. Each cable with no length is a Checks
+//!   row of its own.
 
 use std::collections::BTreeMap;
 
@@ -25,24 +26,41 @@ pub struct CableTypeRow {
     /// Who it is ordered from, and its number there.
     pub supplier: String,
     pub supplier_part: String,
-    /// Metres; `None` when a cable of the row has no typed length.
-    pub length: Option<f64>,
+    /// Metres: the sum of the typed lengths of its cables that have one.
+    pub length: f64,
+    /// How many of its cables have no typed length.
+    pub without_length: usize,
     pub cables: usize,
+}
+
+impl CableTypeRow {
+    /// The Used length cell: the sum in metres (`12.5`), then `+ 2 without length` when cables have none; only
+    /// `2 without length` when none has one.
+    pub fn used_length_text(&self) -> String {
+        match (self.without_length, self.cables.saturating_sub(self.without_length)) {
+            (0, _) => crate::cables::marks::metres(self.length),
+            (n, 0) => format!("{n} without length"),
+            (n, _) => format!("{} + {n} without length", crate::cables::marks::metres(self.length)),
+        }
+    }
 }
 
 /// The cable types of `doc`, by name, then the cables with no type.
 pub fn rows(doc: &Document) -> Vec<CableTypeRow> {
-    let mut by: BTreeMap<Option<StyleRef>, (Vec<CableId>, Option<f64>)> = BTreeMap::new();
+    let mut by: BTreeMap<Option<StyleRef>, (Vec<CableId>, f64, usize)> = BTreeMap::new();
     for k in doc.cables().keys() {
         let ty = crate::styles::cable::of(doc, *k);
         let len = crate::cables::read(doc, *k, CableField::Length).as_deref().and_then(crate::cables::length_of);
-        let e = by.entry(ty).or_insert_with(|| (Vec::new(), Some(0.0)));
+        let e = by.entry(ty).or_insert_with(|| (Vec::new(), 0.0, 0));
         e.0.push(*k);
-        e.1 = e.1.zip(len).map(|(a, b)| a + b);
+        match len {
+            Some(l) => e.1 += l,
+            None => e.2 += 1,
+        }
     }
     let mut out: Vec<CableTypeRow> = by
         .into_iter()
-        .map(|(ty, (cables, length))| {
+        .map(|(ty, (cables, length, without_length))| {
             let first = cables.first().copied();
             let part = |f: CableField| first.and_then(|k| crate::cables::part_value(doc, k, f)).map(|(v, _)| v).unwrap_or_default();
             let (supplier, supplier_part) = first.map(|k| crate::cables::supplier_of(doc, k)).unwrap_or_default();
@@ -55,6 +73,7 @@ pub fn rows(doc: &Document) -> Vec<CableTypeRow> {
                 supplier,
                 supplier_part,
                 length,
+                without_length,
                 cables: cables.len(),
             }
         })

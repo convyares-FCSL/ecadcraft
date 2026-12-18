@@ -368,6 +368,9 @@ check_kinds! {
     /// A cable built in Project ▸ Cables that is not in the drawing yet
     /// (Info; Warning in the release check).
     CableNotDrawn = "cable-not-drawn", Info, "Cable not in the drawing yet";
+    /// A cable with no length (one row per cable) while the project requires one (`cable.length`): its cable type's
+    /// used length leaves it out.
+    CableNoLength = "cable-no-length", Info, "Cable with no length";
     /// A core on a line with one end landed: it moves onto a wire when
     /// the other end lands.
     CoreOneEnd = "core-one-end", Warning, "Core landed at one end only";
