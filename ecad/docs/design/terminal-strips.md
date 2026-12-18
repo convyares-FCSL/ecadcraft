@@ -87,7 +87,8 @@ wire**. It is the strip's data (`TerminalStrip.jumper_bars`, by number), typed:
   fields, never as text to split.
 - An endpoint may name a level (`4.2`); a range whose two ends share a position joins levels of that
   position (`1.1-1.3`, a cross-level bar); any other range joins one level across positions
-  (`1.2-8.2`).
+  (`1.2-8.2`). A level range joins every level between its ends; to join only some levels of a position, name
+  each (`2.2, 2.5`: the + level of both decks of a two-deck sensor terminal, not the levels between).
 - A bar may have its own part (a red bar for 24 V, a blue one for 0 V); each field it leaves blank takes the
   strip's jumper part's, then the project's (`PartLine::over`).
 - `<n>` is given when the bar is made (highest + 1 on the strip) and is never reused while the bar
@@ -112,7 +113,8 @@ blocks shown on a page, a short stub runs on, as the reference convention does. 
 its jumper bar, saying so.
 
 **Made where you draw.** The Jumper tool (`jumper`) feels like drawing a wire: each pick adds the
-positions from the previous pick (or only the pick, with Skip), and a first pick on an existing bar
+positions from the previous pick on its level (or only the pick, with Skip); a pick on another level adds only
+that level, never the levels between, and a first pick on an existing bar
 extends it. The same `jumper` command takes typed positions too, so scripts and agents make the same
 bar. Making bars only from a table was considered and rejected: the designer could not make or
 see a bar where they draw.

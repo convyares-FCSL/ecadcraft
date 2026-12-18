@@ -11,7 +11,9 @@
 //!   the right for another level of its position; none on a side its line already runs. No elbows, and no line
 //!   between rows or pages.
 //! - Lane `k` (from the strip's jumper bars on one level, greedy by first position then number, as the plan's) is
-//!   offset `k × 1.5 mm` up, a bar between levels on lane 0; each lane joins and draws only its own bars.
+//!   offset `k × 1.5 mm` up, a bar on more than one level on lane 0; each lane joins and draws only its own bars.
+//! - A bar joins and draws only the levels it names: one naming the + level of both decks of a sensor terminal
+//!   (`2.2, 2.5`) leaves the levels between them out, so a row of those + levels draws as one line.
 //!
 //! # Update map
 //! The lines of a page are part of its projection, which is redrawn when an op touches the page
@@ -74,32 +76,20 @@ pub fn parts_on_page(doc: &Document, page: PageId) -> Vec<JumperBarPart> {
         }
         let here: BTreeMap<(String, u32), Pt> = drawn.iter().map(|(k, v)| (k.clone(), centre(v))).collect();
         let out_start = out.len();
-        // What each bar joins, terminal to terminal: a bar on one level its positions in strip order, each to the next
-        // (the later one to the right); a bar between levels of one position every level to every other (to the right).
+        // What each bar joins, terminal to terminal: the ends it names (each item's positions on its own level, or its
+        // levels of one position) in strip order, then level, each to the next. The later one is to the right, and
+        // another level of one position is to the right both ways.
         let mut joins: Vec<Join> = Vec::new();
         for (n, p) in &found {
-            if p.crosses_levels() {
-                for sp in p.spans() {
-                    let jumper_bars::Span::Levels { position, lo, hi } = sp else { continue };
-                    for a in lo..=hi {
-                        for b in lo..=hi {
-                            if a != b {
-                                joins.push(Join { n: *n, from: (position.clone(), a), to: (position.clone(), b), right: true });
-                            }
-                        }
-                    }
-                }
-                continue;
-            }
-            let level = p.level().unwrap_or(1);
-            let sel: Vec<&String> = p.select(&order);
-            for w in sel.windows(2) {
-                let (a, b) = ((w[0].clone(), level), (w[1].clone(), level));
+            let ends = named_ends(p, &order);
+            for w in ends.windows(2) {
+                let (a, b) = (w[0].clone(), w[1].clone());
+                let back_right = a.0 == b.0;
                 joins.push(Join { n: *n, from: a.clone(), to: b.clone(), right: true });
-                joins.push(Join { n: *n, from: b, to: a, right: false });
+                joins.push(Join { n: *n, from: b, to: a, right: back_right });
             }
         }
-        // Each lane draws its own bars: a bar on one level its lane, a bar between levels lane 0.
+        // Each lane draws its own bars: a bar on one level its lane, a bar on more than one level lane 0.
         let lane = lanes(&found, &order);
         let mut by_lane: BTreeMap<usize, Vec<&Join>> = BTreeMap::new();
         for j in &joins {
@@ -190,6 +180,24 @@ struct Join {
     right: bool,
 }
 
+/// The terminals a jumper bar names, as position and level, in strip order then level, each once: a run's positions
+/// on its own level, a range of levels each level of its position. Never a level the bar does not name.
+fn named_ends(p: &jumper_bars::Positions, order: &[String]) -> Vec<Key> {
+    let mut ends: Vec<Key> = Vec::new();
+    for (item, sp) in p.0.iter().zip(p.spans()) {
+        match sp {
+            jumper_bars::Span::Levels { position, lo, hi } => ends.extend((lo..=hi).map(|l| (position.clone(), l))),
+            jumper_bars::Span::Positions { level, .. } => {
+                let one = jumper_bars::Positions(vec![item.clone()]);
+                ends.extend(one.select(order).into_iter().map(|l| (l.clone(), level)));
+            }
+        }
+    }
+    ends.sort_by_key(|(l, lv)| (order.iter().position(|o| o == l).unwrap_or(usize::MAX), *lv));
+    ends.dedup();
+    ends
+}
+
 /// The group `k` is in: follow `group` to its root.
 fn root(group: &BTreeMap<Key, Key>, k: &Key) -> Key {
     let mut at = k;
@@ -200,11 +208,11 @@ fn root(group: &BTreeMap<Key, Key>, k: &Key) -> Key {
 }
 
 /// Each bar on one level's lane over the whole strip, as the plan's: greedy by level, first position, then number; a
-/// bar between levels takes lane 0.
+/// bar on more than one level takes lane 0.
 fn lanes(found: &[(u32, &jumper_bars::Positions)], order: &[String]) -> BTreeMap<u32, usize> {
     let mut spans: Vec<(u32, usize, usize, u32)> = found
         .iter()
-        .filter(|(_, p)| !p.crosses_levels())
+        .filter(|(_, p)| p.level().is_some())
         .filter_map(|(n, p)| {
             let sel = p.select(order);
             let first = order.iter().position(|o| Some(&o) == sel.first())?;
