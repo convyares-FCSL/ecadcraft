@@ -12,7 +12,9 @@
 //!   ([`natural_key`]), both on one level. `from` is never after `to`; a range is never written for one end. A
 //!   stored range that breaks these is not well formed ([`Positions::problem`]).
 //! - [`crate::connectivity`] joins the connection points of the strip whose labels a jumper bar names (code, not
-//!   format). A label the strip does not have joins nothing; it is never an error here (a Checks row).
+//!   format). A label the strip does not have joins nothing; it is never an error here (a Checks row). Two jumper
+//!   bars that name one end (a level and clamp of a position) join through it, whether or not a page draws that end:
+//!   a strip's plan may link a level no page shows.
 //! - **Text.** People write a jumper bar as text (`1-4`, `7, 9, 11`, `1.2-8.2`, `7.1/2`, `1.1-1.3`): an end whose text
 //!   ends in `.` + digits (+ an optional `/` and a clamp) names a level of a position. [`parse`] reads that text into
 //!   [`Positions`] and [`Positions::text`] writes it back; the text is never stored.
@@ -288,9 +290,9 @@ pub fn parse(text: &str) -> Result<Positions, ParseError> {
                 }
                 let (ea, eb) = (end_of(&a)?, end_of(&b)?);
                 if ea.position != eb.position && ea.level() != eb.level() {
-                    let (pa, pb) = (&ea.position, &eb.position);
+                    let (pa, pb, la, lb) = (&ea.position, &eb.position, ea.level(), eb.level());
                     return Err(jumper_bar(format!(
-                        "\"{a}-{b}\" joins different levels at different positions. Write {pa}.1-{pb}.1, or {pa}.1-{pa}.2 for levels of one position."
+                        "\"{a}-{b}\" joins different levels at different positions. Write it as a run on one level and a run of levels, such as {pa}.{la}-{pb}.{la}, {pb}.{la}-{pb}.{lb}; a level no page draws may be named."
                     )));
                 }
                 items.push(match order_of(&ea, &eb) {
@@ -589,19 +591,72 @@ pub fn plan_order(labels: impl IntoIterator<Item = String>) -> Vec<String> {
     v.into_iter().map(|(_, l)| l).collect()
 }
 
-/// The terminals of `component` joined to `t` by its jumper bars (not `t` itself), level by level.
-/// One pass over the component's terminals per jumper bar that names `t`.
+/// The ends a jumper bar's items write: position, level and clamp.
+fn written(p: &Positions) -> Vec<(&str, u32, u8)> {
+    p.0.iter().flat_map(Item::ends).map(|e| (e.position.as_str(), e.level(), e.clamp())).collect()
+}
+
+/// Whether two jumper bars name one end (a level and clamp of a position), drawn on a page or not. Every end two
+/// items share has its position, level and clamp among the ones the two bars write, so those are all tried.
+fn share_an_end(a: (&Positions, &Matcher), b: (&Positions, &Matcher)) -> bool {
+    let w: Vec<(&str, u32, u8)> = written(a.0).into_iter().chain(written(b.0)).collect();
+    w.iter().any(|(p, _, _)| w.iter().any(|(_, l, _)| w.iter().any(|(_, _, c)| a.1.matches_level(p, *l, *c) && b.1.matches_level(p, *l, *c))))
+}
+
+/// Jumper bars of one strip as they join, by index into `bars`: two bars in one terminal level join through it
+/// whether or not a page draws that level (a strip's plan may link levels no page shows), so each group is the bars
+/// joined that way. A bar alone is a group of one.
+fn grouped(bars: &[(&Positions, Matcher)]) -> Vec<Vec<usize>> {
+    let mut group: Vec<usize> = (0..bars.len()).collect();
+    fn root(g: &[usize], mut i: usize) -> usize {
+        while let Some(&p) = g.get(i).filter(|p| **p != i) {
+            i = p;
+        }
+        i
+    }
+    for (i, a) in bars.iter().enumerate() {
+        for (j, b) in bars.iter().enumerate().skip(i + 1) {
+            let (ri, rj) = (root(&group, i), root(&group, j));
+            if ri != rj
+                && share_an_end((a.0, &a.1), (b.0, &b.1))
+                && let Some(x) = group.get_mut(rj)
+            {
+                *x = ri;
+            }
+        }
+    }
+    let mut out: std::collections::BTreeMap<usize, Vec<usize>> = Default::default();
+    for i in 0..bars.len() {
+        out.entry(root(&group, i)).or_default().push(i);
+    }
+    out.into_values().collect()
+}
+
+/// A strip's jumper bars as they join ([`grouped`]): each group as one matcher per bar.
+pub(crate) fn groups(d: &crate::Device) -> Vec<Vec<Matcher>> {
+    let bars: Vec<(&Positions, Matcher)> = of(d).map(|(_, j)| (&j.positions, Matcher::of(&j.positions))).collect();
+    let gs = grouped(&bars);
+    let mut ms: Vec<Option<Matcher>> = bars.into_iter().map(|(_, m)| Some(m)).collect();
+    gs.into_iter().map(|g| g.into_iter().filter_map(|i| ms.get_mut(i).and_then(Option::take)).collect()).collect()
+}
+
+/// Whether a group of jumper bars names the terminal `t`.
+pub(crate) fn group_names(g: &[Matcher], t: &crate::ConnectionPoint) -> bool {
+    g.iter().any(|m| m.matches_connection_point(t))
+}
+
+/// The terminals of `component` joined to `t` by its jumper bars (not `t` itself), level by level, also through a
+/// level no page draws. One pass over the component's terminals per group of jumper bars that names `t`.
 pub fn linked(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
     let Some(term) = doc.connection_points.get(&t) else { return Vec::new() };
     let Some(comp) = term.device().and_then(|d| doc.devices.get(&d)) else { return Vec::new() };
     let mut out = std::collections::BTreeSet::new();
-    for (_, j) in of(comp) {
-        let m = Matcher::of(&j.positions);
-        if !m.matches_connection_point(term) {
+    for g in groups(comp) {
+        if !group_names(&g, term) {
             continue;
         }
         for (id, x) in doc.connection_points_of(term.owner) {
-            if id != t && m.matches_connection_point(x) {
+            if id != t && group_names(&g, x) {
                 out.insert(id);
             }
         }
@@ -609,14 +664,19 @@ pub fn linked(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
     out.into_iter().collect()
 }
 
-/// The terminals of `component` that jumper bars `bars` name.
+/// The terminals of `component` that jumper bars `bars` name, with those of the bars `component` has on `doc` that
+/// join them ([`grouped`]).
 pub(crate) fn connection_points_named<'a>(
     doc: &Document, component: DeviceId, bars: impl IntoIterator<Item = &'a JumperBar>,
 ) -> Vec<ConnectionPointId> {
-    let ms: Vec<Matcher> = bars.into_iter().map(|j| Matcher::of(&j.positions)).collect();
-    if ms.is_empty() {
+    let given: Vec<&Positions> = bars.into_iter().map(|j| &j.positions).collect();
+    if given.is_empty() {
         return Vec::new();
     }
+    let has = doc.devices.get(&component).into_iter().flat_map(of).map(|(_, j)| &j.positions);
+    let all: Vec<(&Positions, Matcher)> = given.iter().copied().chain(has).map(|p| (p, Matcher::of(p))).collect();
+    let ms: Vec<&Matcher> =
+        grouped(&all).into_iter().filter(|g| g.iter().any(|i| *i < given.len())).flatten().filter_map(|i| all.get(i).map(|x| &x.1)).collect();
     doc.connection_points_of(component).filter(|(_, x)| ms.iter().any(|m| m.matches_connection_point(x))).map(|(id, _)| id).collect()
 }
 

@@ -340,10 +340,9 @@ impl Connectivity {
         // Link edges, worked out once per component with links (a chain per link).
         let mut link_edges: HashMap<ConnectionPointId, Vec<ConnectionPointId>> = HashMap::new();
         for (id, comp) in &doc.devices {
-            for (_, j) in crate::connectivity::jumper_bars::of(comp) {
-                let m = crate::connectivity::jumper_bars::Matcher::of(&j.positions);
+            for g in crate::connectivity::jumper_bars::groups(comp) {
                 let members: Vec<ConnectionPointId> =
-                    doc.connection_points_of(*id).filter(|(_, x)| m.matches_connection_point(x)).map(|(t, _)| t).collect();
+                    doc.connection_points_of(*id).filter(|(_, x)| crate::connectivity::jumper_bars::group_names(&g, x)).map(|(t, _)| t).collect();
                 for w in members.windows(2) {
                     if let (Some(a), Some(b)) = (w.first(), w.get(1)) {
                         link_edges.entry(*a).or_default().push(*b);
