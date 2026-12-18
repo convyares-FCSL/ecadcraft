@@ -441,6 +441,11 @@ Transaction { id, seq, author, label, kind, time_ms, ops }
 - **Atomic and checked.** The document's invariants are checked for what the transaction touched; apply is all
   or nothing, with rollback.
 - **Replay checks preconditions.** A `before` that does not match means the history is damaged (see above).
+- **An edit checks them too.** Within one session nothing changes the document between a command's plan and its
+  commit, so a stale `before` there is a planner bug: two changes to one object built from the document before the
+  call. The ledger refuses it; the planner shares its changes instead (as a fence's route edits do). The app test
+  `commands::stale_changes_on_the_demo` runs every command's JSON form on the demo, and the forms that change several
+  objects in one call, and names any command refused so.
 
 ### Undo, redo and merge
 
