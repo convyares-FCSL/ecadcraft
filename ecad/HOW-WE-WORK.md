@@ -6,8 +6,8 @@ rule changes, change it here, in the same commit as the change of practice.
 
 ## Release shape
 
-- **Lanes start in steps, at most three at once.** Each lane is a linked session with its own worktree and one fixed
-  build folder.
+- **Lanes start in steps, at most three at once.** Each lane has its own worktree and one fixed build folder. On the PC
+  a lane is a linked session (desktop app); on the Thor it is a `worker` subagent that the overseer starts.
 - **First wave:** each lane works on its own feature branch.
 - **Finish:** the rest of a release goes on **one branch, `release/<version>-finish`**, one item at a time, with one PR
   into `dev`. Parallel PRs that touch the same files cost more in re-merging than they save.
