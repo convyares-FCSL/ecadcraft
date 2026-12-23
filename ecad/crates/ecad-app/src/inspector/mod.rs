@@ -254,8 +254,8 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     let mut panel_acts = Vec::new();
     let mut row = false;
     let device = t.settings.inspector.device.as_ref().and_then(|d| d.component);
-    // A section opened in this card folds the card's other unpinned sections.
-    t.settings.inspector.folded.begin(t.shell.state.card_open.auto_collapse);
+    // A section opened in this card folds the card's other unpinned sections; the shell keeps the pins.
+    t.settings.inspector.folded.begin(t.shell.state.card_open.auto_collapse, &t.shell.state.pinned_sections);
     let page = t.panel.active;
     let salt = format!("ecad.shell.right.scroll.{}", card.word());
     let content_h = Some(crate::shell::in_rect(ui, body, &format!("ecad.shell.right.body.{}", card.word()), |ui| {
@@ -328,6 +328,9 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
             .y
     }));
     t.settings.inspector.folded.end();
+    if t.shell.state.pinned_sections != t.settings.inspector.folded.pinned {
+        t.shell.state.pinned_sections = t.settings.inspector.folded.pinned.clone();
+    }
     drop(sh);
     // The card asks for its content's height (up to the room there is).
     if let Some(h) = content_h {
@@ -381,20 +384,28 @@ fn level_words(insp: &Inspector, sh: &crate::settings::sheets::PropsShared) -> (
     }
 }
 
-/// Fold the Page card when something is selected and open it when nothing is, once per new selection, unless it
-/// is pinned.
+/// Fold the Page card when something is selected and open it again when nothing is, once per new selection, unless
+/// it is pinned. A Page card that was closed already stays closed.
 fn page_auto_fold(t: &mut App) {
     let insp = &mut t.settings.inspector;
+    let cards = &mut t.shell.state.card_open;
+    if cards.is_open(Card::Page) {
+        insp.page_folded = false;
+    }
     if insp.page_fold_for == Some(insp.what) {
         return;
     }
     insp.page_fold_for = Some(insp.what);
-    let cards = &mut t.shell.state.card_open;
     if cards.is_pinned(Card::Page) {
         return;
     }
     let selected = !matches!(insp.what, None | Some(What::Page(_)));
-    cards.open[Card::Page.index()] = !selected;
+    if selected && cards.is_open(Card::Page) {
+        cards.close(Card::Page);
+        insp.page_folded = true;
+    } else if !selected && std::mem::take(&mut insp.page_folded) {
+        cards.open[Card::Page.index()] = true;
+    }
 }
 
 /// The word for what the properties panel shows:
@@ -698,6 +709,8 @@ pub struct Inspector {
     pub table: bool,
     /// The selection the Page level last folded or opened for (it folds while something is selected).
     page_fold_for: Option<Option<What>>,
+    /// The Page card was open and folded itself for the selection: it opens again with nothing selected.
+    page_folded: bool,
 }
 
 /// The kinds of a symbol's own texts.

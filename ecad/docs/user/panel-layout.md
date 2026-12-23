@@ -239,7 +239,7 @@ door after the door is taken away is listed too (`-S01 is on the door, which +CP
 
 ## The right panel
 
-With nothing selected on a panel layout page the right panel shows the enclosure, whichever card is open, as it does in Panels ▸ Panels
+With nothing selected on a panel layout page the right panel's **Page** shows the enclosure, as the details beside Panels ▸ Panels do
 and in Calculations ▸ Heat: **Identity** (its location, W × H × D, the plate's W × H, **Door** (Has a door or No door) and, with a door, its W × H), **Parts (BOM)** (its one part line, typed there: Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No and Pack size) and **Page** (the
 page's **Scale**). Select a rail, trunking run or cut-out to see its section:
 

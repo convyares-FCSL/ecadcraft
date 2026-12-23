@@ -444,8 +444,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | UI-8 | Drop a project file on the window to open it | Not built | Design |
 | UI-9 | Previews that show the real page | Sketches | Design |
 | UI-10 | Ctrl+N, Ctrl+O and Ctrl+, for New, Open and Settings | Not built | Design |
-| UI-11 | Panel sections stay pinned after a restart | For the session | Use |
-| UI-19 | The right panel starts closed, as the left ones do, showing only its rail; it starts open only when one of its panels is pinned, and a pin is kept after a restart | Page, Symbol and Device start open whether pinned or not | Owner |
+| UI-20 | Picking a row in a list leaves Draw's Device panel as it was | It is open when you go back to Draw | Review |
 | UI-12 | The first page reads clearly on a laptop, and nothing overlaps in a small window | To check | Review |
 | UI-13 | Report a problem that goes somewhere | Greyed | Review |
 | UI-14 | Guides with pictures and links between them | Text and search | Design |

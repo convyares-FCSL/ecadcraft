@@ -707,12 +707,14 @@ fn the_agent_panel_is_closed_at_the_start() {
     t.shell.load(Some(&stored), None);
     assert!(!t.agent_panel_open(), "a stored open Agent tab");
     assert_eq!((t.shell_state().right_tab, t.card_is_open(Device)), (RightTab::Device, false));
-    // The Device card open on what is selected is kept as it was.
-    let mut open = ShellState::default();
+    // The Device card pinned open starts open, on what is selected.
+    let mut open = ShellState { right_tab: RightTab::Agent, ..ShellState::default() };
     open.card_open.open[Device.index()] = true;
+    open.card_open.set_pinned(Device, true);
     let stored = open.to_stored();
     let mut t = new_app(None);
     t.shell.load(Some(&stored), None);
+    assert!(!t.agent_panel_open(), "a stored open Agent tab, pinned");
     assert_eq!((t.shell_state().right_tab, t.card_is_open(Device)), (RightTab::Device, true));
 }
 

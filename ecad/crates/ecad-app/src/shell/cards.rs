@@ -3,8 +3,9 @@
 //! column, the right column or anywhere over the page (free). A column stacks its cards from the top in
 //! the order they were dropped; a free card keeps its spot. Double-clicking the grip sends a card home.
 //!
-//! Which cards are open, and which are pinned, is [`Cards`]: opening a card with Auto-collapse on folds the
-//! other unpinned cards in the column it sits in now, whichever cards those are; a free card folds nothing.
+//! Which cards are open, and which are pinned, is [`Cards`]. Page, Device, Symbol and Checks start closed unless
+//! pinned. Opening a card with Auto-collapse on folds the other unpinned cards in the column it sits in now,
+//! whichever cards those are; a free card folds nothing.
 //! Nothing here decides by which side a card starts on: that is only its home.
 //!
 //! Places are per person (with the [`crate::shell::ShellState`], never in the `.ecad` file) and apply on
@@ -95,7 +96,7 @@ impl Card {
 pub struct Cards {
     /// Open, in [`Card::index`] order.
     pub open: [bool; Card::N],
-    /// Pinned: never folded by opening another card.
+    /// Pinned: never folded by opening another card, and open at the start.
     pub pinned: [bool; Card::N],
     /// Auto-collapse (`ui.autocollapse`): opening a card folds the other unpinned cards in its column.
     pub auto_collapse: bool,
@@ -103,11 +104,18 @@ pub struct Cards {
 
 impl Default for Cards {
     fn default() -> Self {
-        Cards { open: Card::ALL.map(|c| !c.is_navigation()), pinned: [false; Card::N], auto_collapse: true }
+        Cards { open: [false; Card::N], pinned: [false; Card::N], auto_collapse: true }
     }
 }
 
 impl Cards {
+    /// The app starts: of the cards about what is selected only the pinned ones are open, however they were left.
+    pub fn start(&mut self) {
+        for c in Card::SELECTION {
+            self.open[c.index()] = self.is_pinned(c);
+        }
+    }
+
     pub fn is_open(&self, c: Card) -> bool {
         self.open[c.index()]
     }

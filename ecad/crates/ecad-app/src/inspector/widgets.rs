@@ -59,12 +59,13 @@ pub fn section_name(id: &str) -> String {
 }
 
 /// Which sections of the Properties card are folded and which are pinned, and Auto-collapse: opening a section
-/// folds the other unpinned sections drawn in the card. One per card, kept with the inspector.
+/// folds the other unpinned sections drawn in the card. Kept with the inspector; the pins also with the shell's
+/// state, so they outlast a restart.
 #[derive(Debug, Clone, Default)]
 pub struct Folds {
     /// Folded section ids; a section that starts folded is held as `!id` once opened.
     folded: BTreeSet<String>,
-    /// Pinned section ids: never folded by opening another.
+    /// Pinned section ids: never folded by opening another, kept with the shell's state.
     pub pinned: BTreeSet<String>,
     /// Auto-collapse, from the shell's setting, read each frame.
     pub auto: bool,
@@ -93,8 +94,14 @@ impl Folds {
         self.pinned.contains(id)
     }
 
-    /// Start a frame: nothing drawn yet; `auto` is the shell's Auto-collapse.
-    pub fn begin(&mut self, auto: bool) {
+    /// Start a frame: nothing drawn yet; `auto` is the shell's Auto-collapse, `kept` the pins it keeps. A pin kept
+    /// from an earlier run opens its section.
+    pub fn begin(&mut self, auto: bool, kept: &BTreeSet<String>) {
+        for id in kept {
+            if self.pinned.insert(id.clone()) {
+                self.set_folded(id, true, false);
+            }
+        }
         self.drawn.clear();
         self.opened = None;
         self.auto = auto;
