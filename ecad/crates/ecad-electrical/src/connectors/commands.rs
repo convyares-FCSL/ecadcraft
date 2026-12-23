@@ -37,6 +37,38 @@ pub fn device(doc: &Document, device: Option<&str>) -> Result<Option<DeviceId>, 
     device.map(|t| crate::devices::tags::device_named(doc, t)).transpose()
 }
 
+/// The connector (or other device) `device` names, for symbols of half `side`: a half's tag names that half.
+///
+/// # Errors
+/// As [`device`], and the other half's tag.
+pub fn device_for(doc: &Document, device: Option<&str>, side: Side) -> Result<Option<DeviceId>, CmdError> {
+    let Some(t) = device else { return Ok(None) };
+    let of = crate::devices::tags::device_or_half_named(doc, t)?;
+    if let Some(h) = of.half {
+        check_half(doc, t, of.device, h.into(), side)?;
+    }
+    Ok(Some(of.device))
+}
+
+/// Refuse the typed half `t` (half `h` of `c`) for symbols of the other half.
+///
+/// # Errors
+/// `side` is the other half.
+pub(crate) fn check_half(doc: &Document, t: &str, c: DeviceId, h: Side, side: Side) -> Result<(), CmdError> {
+    if side == Side::Both || h == side {
+        return Ok(());
+    }
+    let tag = crate::devices::tags::tag_words(doc, c);
+    Err(CmdError::refused(format!(
+        "{} is the {} half of {tag}; this symbol is a {} half. Name -{}'s {} half, or Enter for a new connector.",
+        t.trim(),
+        h.word(),
+        side.word(),
+        tag.trim_start_matches('-'),
+        side.word()
+    )))
+}
+
 /// The page `page` names, else `active`.
 ///
 /// # Errors
@@ -239,13 +271,18 @@ pub fn plan_connector(
 ) -> Result<Connector, CmdError> {
     let doc = ledger.document();
     let page = page(doc, input.page, active)?;
-    let device = device(doc, input.device.as_deref())?;
+    // A half's tag says which half, when the call does not.
+    let named = input.device.as_deref().map(|t| crate::devices::tags::device_or_half_named(doc, t)).transpose()?.and_then(|d| d.half);
+    let halves = match (named, input.halves) {
+        (Some(h), None) => Side::from(h),
+        _ => halves(doc, input.halves)?,
+    };
+    let device = device_for(doc, input.device.as_deref(), halves)?;
     if let Some(c) = device
         && !cn::connector_of(doc, c).is_some_and(|x| x.mating)
     {
         return Err(CmdError::refused(cn::not_a_connector(doc, c)));
     }
-    let halves = halves(doc, input.halves)?;
     let family = match device {
         Some(c) if input.family.is_none() => cn::half_family(doc, c, Side::Socket),
         _ => family(doc, input.family),

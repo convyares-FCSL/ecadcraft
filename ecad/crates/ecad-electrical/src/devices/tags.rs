@@ -1,6 +1,7 @@
 //! Tag numbering and the words about a device.
 
 use super::*;
+use crate::commands::names::DeviceOrHalf;
 
 /// The highest number each tag prefix has had, from the project's history.
 ///
@@ -378,15 +379,23 @@ pub fn printed_named(doc: &Document, t: &str) -> Option<DeviceId> {
 /// A device named by `t`: a hex ID (32 digits) of a device, else any name the app prints for it
 /// ([`tag_shown_of`]): its own tag (a provisional `-K?3` included), a sub-part's `-B07 X01`, a slot card's
 /// `-N01 Slot03`, a connector's half (`-X10.S`), each also with its function and location in front
-/// (`=F1+CP1-K01`). The one reader of a device typed into a command.
+/// (`=F1+CP1-K01`). The one reader of a device typed into a command ([`device_or_half_named`] keeps the half).
 ///
 /// # Errors
 /// No device of that name ("No device -A9."; one in another place than typed included), or two devices with
 /// that tag ("Two devices are tagged -A9: name one by its ID.").
 pub fn device_named(doc: &Document, t: &str) -> Result<DeviceId, CmdError> {
+    device_or_half_named(doc, t).map(|d| d.device)
+}
+
+/// [`device_named`], with the half when `t` is a connector half's name: for a command with a value per half.
+///
+/// # Errors
+/// As [`device_named`].
+pub fn device_or_half_named(doc: &Document, t: &str) -> Result<DeviceOrHalf, CmdError> {
     let t = t.trim();
-    if let Some(c) = DeviceId::parse(t).filter(|c| t.len() == 32 && doc.devices().contains_key(c)) {
-        return Ok(c);
+    if let Some(d) = DeviceOrHalf::parse(t).filter(|d| doc.devices().contains_key(&d.device)) {
+        return Ok(d);
     }
     let style = crate::defaults::print::tag_style(doc);
     if let Some(c) = tagged(doc, t)? {
@@ -397,7 +406,7 @@ pub fn device_named(doc: &Document, t: &str) -> Result<DeviceId, CmdError> {
         for (i, _) in t.match_indices('-') {
             let (place, tag) = t.split_at(i);
             if let Some(c) = tagged(doc, tag)?
-                && printed_place(doc, c, place)
+                && printed_place(doc, c.device, place)
             {
                 return Ok(c);
             }
@@ -407,19 +416,19 @@ pub fn device_named(doc: &Document, t: &str) -> Result<DeviceId, CmdError> {
 }
 
 /// The device with tag, printed name or connector half `t`, no place in front.
-fn tagged(doc: &Document, t: &str) -> Result<Option<DeviceId>, CmdError> {
+fn tagged(doc: &Document, t: &str) -> Result<Option<DeviceOrHalf>, CmdError> {
     if let Ok(tag::Entry::Tag(given)) = tag::enter(t, crate::defaults::print::tag_style(doc)) {
         match doc.components_with(&given.key()).as_slice() {
             [] => {}
-            [one] => return Ok(Some(*one)),
+            [one] => return Ok(Some((*one).into())),
             _ => return Err(CmdError::refused(format!("Two devices are tagged {}: name one by its ID.", given.shown()))),
         }
     }
     if let Some(c) = printed_named(doc, t) {
-        return Ok(Some(c));
+        return Ok(Some(c.into()));
     }
     Ok(match crate::connectors::resolve(doc, t) {
-        Some(Ok((c, Some(_), None))) => Some(c),
+        Some(Ok((device, Some(side), None))) => Some(DeviceOrHalf { device, half: side.key().and_then(|k| k.side()) }),
         _ => None,
     })
 }

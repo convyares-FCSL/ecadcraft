@@ -194,7 +194,7 @@ fn describe(root: &Value, s: &Value) -> ((String, String), bool) {
         (format!("one of {}", words.join(", ")), format!("one of {}", words.join(", ")))
     } else if let Some(named) = Named::of(s) {
         match named {
-            Named::Device => pair("tag or hex id", "a tag or a hex id"),
+            Named::Device | Named::DeviceOrHalf => pair("tag or hex id", "a tag or a hex id"),
             Named::Point => pair("pin name or hex id", "a pin name (-K01:A1) or a hex id"),
         }
     } else if s["format"] == "hex-id" {

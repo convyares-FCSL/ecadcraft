@@ -6,7 +6,7 @@
 //! commits the ops, keeps the conflicts a box's new value leaves
 //! ([`crate::commands::run::State::Conflicts`]) until `conflicts` moves them, and answers in JSON.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::{Aid, AidId, DeviceId, Document, IdAllocator, Op};
 use schemars::JsonSchema;
@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::commands::input::MAX_HANDLES;
 use crate::commands::input::{Bounded, OrNull, nullable};
+use crate::commands::names::DeviceOrHalf;
 use crate::commands::run::{Cx, Generic, Outcome, Pages, Reply, Request, Slot, State};
 use crate::error::CmdError;
 use crate::locations::designations::{self, Aspect};
@@ -56,7 +57,7 @@ pub(crate) fn property_for(a: Aspect, ty: Option<&str>) -> Result<String, CmdErr
 ///
 /// # Errors
 /// Neither given.
-pub fn objects(component: Option<DeviceId>, devices: Option<Vec<DeviceId>>) -> Result<Vec<DeviceId>, CmdError> {
+pub fn objects(component: Option<DeviceOrHalf>, devices: Option<Vec<DeviceOrHalf>>) -> Result<Vec<DeviceOrHalf>, CmdError> {
     if let Some(cs) = devices {
         let mut seen = BTreeSet::new();
         return Ok(cs.into_iter().filter(|c| seen.insert(*c)).collect());
@@ -89,12 +90,12 @@ fn stored_key(
 }
 
 /// The ops setting property `prop` (an aspect property) of devices `objects` to the code `text`
-/// (`None` clears it). A location box's values are its aid's ([`plan_box_set`]).
+/// (`None` clears it); a connector's half takes a location of its own. A location box's values are its aid's ([`plan_box_set`]).
 ///
 /// # Errors
 /// No such device (a location box is named as one); an override on a function or a strip; an override type that is not one; a code
 /// that is not valid.
-pub fn plan(doc: &Document, ids: &mut IdAllocator, objects: &[DeviceId], prop: &str, text: Option<&str>) -> Result<Planned, CmdError> {
+pub fn plan(doc: &Document, ids: &mut IdAllocator, objects: &[DeviceOrHalf], prop: &str, text: Option<&str>) -> Result<Planned, CmdError> {
     // The type's own refusals first: `location.head` and `location.<bogus>` are no aspect
     // property at all.
     if let Some(t) = prop.strip_prefix("location.") {
@@ -107,14 +108,30 @@ pub fn plan(doc: &Document, ids: &mut IdAllocator, objects: &[DeviceId], prop: &
     }
     let a = Aspect::of_property(prop).ok_or(CmdError::refused("not a function or location property"))?;
     // A location box is a drawing aid: named, not "no such device".
-    if let Some(c) = objects.iter().find(|c| !doc.devices().contains_key(c) && crate::locations::box_values(doc, AidId(c.0)).is_some()) {
+    if let Some(c) =
+        objects.iter().map(|o| o.device).find(|c| !doc.devices().contains_key(c) && crate::locations::box_values(doc, AidId(c.0)).is_some())
+    {
         return Err(CmdError::refused(format!("{} is a location box; edit it with setprop {{aids}}", c.hex())));
     }
     let mut out = Planned::default();
     let mut pending = designations::Pending::default();
     let key = stored_key(doc, ids, a, text, &mut pending, &mut out)?;
-    for c in objects {
-        let comp = doc.devices().get(c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
+    // Each device once, however many of its halves are named.
+    let mut planned: Vec<(DeviceId, ecad_model::Device)> = Vec::new();
+    let mut at: BTreeMap<DeviceId, usize> = BTreeMap::new();
+    for o in objects {
+        let c = &o.device;
+        let prop = crate::connectors::key_of(doc, *o, prop)?;
+        let i = match at.get(c) {
+            Some(i) => *i,
+            None => {
+                let d = doc.devices().get(c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
+                planned.push((*c, d.clone()));
+                at.insert(*c, planned.len() - 1);
+                planned.len() - 1
+            }
+        };
+        let Some((_, comp)) = planned.get_mut(i) else { continue };
         if prop != a.property() && crate::terminal_strips::strip_of(doc, *c).is_some() {
             return Err(CmdError::refused(
                 "A strip's positions and levels are where the strip is; set the strip's location (a split strip is two strips).",
@@ -122,26 +139,23 @@ pub fn plan(doc: &Document, ids: &mut IdAllocator, objects: &[DeviceId], prop: &
         }
         if prop == a.property() {
             // A typed value is set by hand: fixed.
-            let after = designations::with_device_key(comp, a, key.as_deref(), true);
-            if after != *comp {
-                out.ops.push(Op::ModifyDevice { id: *c, before: comp.clone(), after });
-                out.changed += 1;
-            }
+            *comp = designations::with_device_key(comp, a, key.as_deref(), true);
             continue;
         }
         // A part's override: the device's `part_locations`.
-        let Some(part) = designations::part_of_prop(prop) else { continue };
-        let mut after = comp.clone();
+        let Some(part) = designations::part_of_prop(&prop) else { continue };
         match key.as_deref().and_then(designations::raw).map(ecad_model::LocationId) {
             Some(id) => {
-                after.part_locations.insert(part, id);
+                comp.part_locations.insert(part, id);
             }
             None => {
-                after.part_locations.remove(&part);
+                comp.part_locations.remove(&part);
             }
         }
-        if after != *comp {
-            out.ops.push(Op::ModifyDevice { id: *c, before: comp.clone(), after });
+    }
+    for (id, after) in planned {
+        if let Some(before) = doc.devices().get(&id).filter(|d| **d != after) {
+            out.ops.push(Op::ModifyDevice { id, before: before.clone(), after });
             out.changed += 1;
         }
     }
@@ -191,7 +205,7 @@ pub(crate) struct SetPlan {
 ///
 /// # Errors
 /// [`plan`]'s refusals.
-pub(crate) fn plan_set(doc: &Document, ids: &mut IdAllocator, objects: &[DeviceId], prop: &str, text: Option<&str>) -> Result<SetPlan, CmdError> {
+pub(crate) fn plan_set(doc: &Document, ids: &mut IdAllocator, objects: &[DeviceOrHalf], prop: &str, text: Option<&str>) -> Result<SetPlan, CmdError> {
     let a = aspect_of(prop)?;
     let mut planned = plan(doc, ids, objects, prop, text)?;
     let out =
@@ -456,7 +470,7 @@ pub(crate) fn conflicts_slot<'s, 'a>(state: &'s mut Slot<'a>) -> Result<(&'a [Co
 }
 
 /// The aspect, objects and property a `setlocation` sets.
-fn setlocation_target(p: &SetlocationParams) -> Result<(Aspect, Vec<DeviceId>, String), CmdError> {
+fn setlocation_target(p: &SetlocationParams) -> Result<(Aspect, Vec<DeviceOrHalf>, String), CmdError> {
     let a = p.aspect.unwrap_or(Aspect::Location);
     let objects = objects(p.device, p.devices.as_ref().map(|c| c.0.clone()))?;
     let prop = property_for(a, p.r#type.as_deref())?;
@@ -464,16 +478,17 @@ fn setlocation_target(p: &SetlocationParams) -> Result<(Aspect, Vec<DeviceId>, S
 }
 
 /// Sets a device's location or function (`device`, or several `devices`) to a code of the project's list; null
-/// clears it. A code not in the list adds its entry. One transaction.
+/// clears it. A connector's half (`-X10.P`) takes a location of its own; its function is the connector's. A code not
+/// in the list adds its entry. One transaction.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SetlocationParams {
     /// One device.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub device: Option<DeviceId>,
+    pub device: Option<DeviceOrHalf>,
     /// Several (at most 10000; one named twice is set once).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub devices: Option<Bounded<DeviceId, 0, MAX_DEVICES>>,
+    pub devices: Option<Bounded<DeviceOrHalf, 0, MAX_DEVICES>>,
     /// The code, such as +CP1, or null to clear it.
     #[serde(deserialize_with = "nullable")]
     #[schemars(required, with = "OrNull<String>")]
@@ -492,10 +507,10 @@ pub struct SetlocationParams {
 pub struct SetfunctionParams {
     /// One device.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub device: Option<DeviceId>,
+    pub device: Option<DeviceOrHalf>,
     /// Several (at most 10000; one named twice is set once).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub devices: Option<Bounded<DeviceId, 0, MAX_DEVICES>>,
+    pub devices: Option<Bounded<DeviceOrHalf, 0, MAX_DEVICES>>,
     /// The code, such as =F1, or null to clear it.
     #[serde(deserialize_with = "nullable")]
     #[schemars(required, with = "OrNull<String>")]

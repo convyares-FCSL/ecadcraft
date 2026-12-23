@@ -12,6 +12,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::commands::input::{Bounded, OrNull, Said, TextOrNumber, Words, nullable};
+use crate::commands::names::DeviceOrHalf;
 use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Cx, Generic, Outcome};
 use crate::error::CmdError;
@@ -108,7 +109,9 @@ pub(crate) fn partline_reply(rows: &[(DeviceId, Vec<u8>)], message: Option<&str>
 ///
 /// # Errors
 /// None named, an empty list, no such component, or one that takes no part lines.
-pub(crate) fn partline_targets(doc: &Document, component: Option<DeviceId>, devices: Option<Vec<DeviceId>>) -> Result<Vec<DeviceId>, CmdError> {
+pub(crate) fn partline_targets(
+    doc: &Document, component: Option<DeviceOrHalf>, devices: Option<Vec<DeviceOrHalf>>,
+) -> Result<Vec<DeviceOrHalf>, CmdError> {
     let cs = match (devices, component) {
         (Some(cs), _) => cs,
         (None, Some(c)) => vec![c],
@@ -117,7 +120,7 @@ pub(crate) fn partline_targets(doc: &Document, component: Option<DeviceId>, devi
     if cs.is_empty() {
         return Err(CmdError::input("`devices` is empty"));
     }
-    for c in &cs {
+    for DeviceOrHalf { device: c, .. } in &cs {
         if !doc.devices().contains_key(c) {
             return Err(CmdError::refused(format!("No component {}.", c.hex())));
         }
@@ -129,12 +132,12 @@ pub(crate) fn partline_targets(doc: &Document, component: Option<DeviceId>, devi
 }
 
 /// `partline {device | devices, add | line + set | line + remove}`: the ops on every
-/// device named, in one transaction.
+/// device named, in one transaction. A line added to a connector's half is that half's.
 ///
 /// # Errors
 /// [`partline_targets`]'s refusals, a line that does not read, a device with no room or without
 /// that line.
-pub(crate) fn plan_partline(doc: &Document, cs: &[DeviceId], change: PartlineChange) -> Result<PartlinePlan, CmdError> {
+pub(crate) fn plan_partline(doc: &Document, cs: &[DeviceOrHalf], change: PartlineChange) -> Result<PartlinePlan, CmdError> {
     let mut ops = Vec::new();
     let mut rows = Vec::new();
     let no_component = || CmdError::NotFound(ecad_model::Noun::Device);
@@ -154,12 +157,15 @@ pub(crate) fn plan_partline(doc: &Document, cs: &[DeviceId], change: PartlineCha
                 return Err(not_a_line_field(f.word()));
             }
             let lines: Vec<LineFields> = lines.into_iter().map(sorted).collect();
-            for c in cs {
+            // The lines used, per device: both halves of a connector may be named.
+            let mut lines_of: BTreeMap<DeviceId, _> = BTreeMap::new();
+            for of in cs {
+                let c = &of.device;
                 let props = doc.devices().get(c).map(|x| &x.properties).ok_or_else(no_component)?;
-                let mut used = used_lines(props);
+                let used = lines_of.entry(*c).or_insert_with(|| used_lines(props));
                 let mut ns = Vec::new();
                 for fields in &lines {
-                    let n = next_line(&used).ok_or_else(|| {
+                    let n = next_line(used).ok_or_else(|| {
                         CmdError::refused(format!("{} has {MAX_LINES} part lines; remove one first.", crate::devices::tags::tag_words(doc, *c)))
                     })?;
                     used.insert(n);
@@ -170,6 +176,20 @@ pub(crate) fn plan_partline(doc: &Document, cs: &[DeviceId], change: PartlineCha
                     if fields.iter().all(|(_, v)| v.as_deref().is_none_or(|t| t.trim().is_empty())) {
                         return Err(CmdError::refused("A part line needs at least one field: part_number, maker or description."));
                     }
+                    if let Some(half) = of.half.map(crate::symbols::Side::from) {
+                        let letter = half.letter().map(String::from);
+                        match fields.iter().find(|(f, _)| *f == Field::Half) {
+                            Some((_, Some(said))) if !said.trim().eq_ignore_ascii_case(letter.as_deref().unwrap_or_default()) => {
+                                let tag = crate::connectors::half_tag(doc, *c, half);
+                                return Err(CmdError::refused(format!("{tag} is the {} half: leave the line's `half` out.", half.word())));
+                            }
+                            Some((_, Some(_))) => {}
+                            _ => {
+                                fields.retain(|(f, _)| *f != Field::Half);
+                                fields.push((Field::Half, letter));
+                            }
+                        }
+                    }
                     ops.extend(line_ops(doc, *c, n, &fields)?);
                     ns.push(n);
                 }
@@ -177,7 +197,7 @@ pub(crate) fn plan_partline(doc: &Document, cs: &[DeviceId], change: PartlineCha
             }
             let lines_words = if lines.len() == 1 { "a part line".to_string() } else { format!("{} part lines", lines.len()) };
             let to = match cs {
-                [one] => crate::devices::tags::tag_words(doc, *one),
+                [one] => one.words(doc),
                 _ => format!("{} devices", cs.len()),
             };
             match (&kit, lines.len()) {
@@ -190,7 +210,7 @@ pub(crate) fn plan_partline(doc: &Document, cs: &[DeviceId], change: PartlineCha
             let n = line.and_then(|n| u8::try_from(n).ok()).filter(|n| (1..=MAX_LINES).contains(n));
             let n = n.ok_or_else(|| CmdError::input(format!("`line` (1 to {MAX_LINES}) is required with `set` or `remove`, or give `add`")))?;
             let set = set.map(sorted);
-            for c in cs {
+            for c in &whole(cs) {
                 let props = doc.devices().get(c).map(|x| &x.properties).ok_or_else(no_component)?;
                 if !used_lines(props).contains(&n) {
                     return Err(CmdError::refused(format!("{} has no part line {n}.", crate::devices::tags::tag_words(doc, *c))));
@@ -215,6 +235,12 @@ pub(crate) fn plan_partline(doc: &Document, cs: &[DeviceId], change: PartlineCha
         }
     };
     Ok(PartlinePlan { ops, rows, label, message })
+}
+
+/// The devices of `cs`, each once: a line is found by its number on the whole connector.
+fn whole(cs: &[DeviceOrHalf]) -> Vec<DeviceId> {
+    let mut seen = std::collections::BTreeSet::new();
+    cs.iter().map(|c| c.device).filter(|c| seen.insert(*c)).collect()
 }
 
 /// A line's fields in field order: unit before qty, so the qty is checked against the line's new
@@ -565,12 +591,12 @@ pub enum AddParam {
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct PartlineParams {
-    /// The device or strip.
+    /// The device or strip. A line added to a connector's half (-X10.P) is that half's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub device: Option<DeviceId>,
+    pub device: Option<DeviceOrHalf>,
     /// Several devices or strips.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub devices: Option<Bounded<DeviceId, 0, MAX_COMPONENTS>>,
+    pub devices: Option<Bounded<DeviceOrHalf, 0, MAX_COMPONENTS>>,
     /// The line to add, or a list of lines (at most 20).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub add: Option<AddParam>,
@@ -756,7 +782,7 @@ impl Generic for Partline {
                 return Err(CmdError::input("Give `repeats` with `device` and `line` alone."));
             }
             let cs = partline_targets(cx.doc, p.device, p.devices.map(|c| c.0))?;
-            return one_line(cx.doc, &cs, p.line, what);
+            return one_line(cx.doc, &whole(&cs), p.line, what);
         }
         let change = match p.add {
             Some(add) => {
@@ -771,7 +797,7 @@ impl Generic for Partline {
         let doc = cx.doc;
         let cs = partline_targets(doc, p.device, p.devices.map(|c| c.0))?;
         // The part-line rules read numbered keys: planned on the keyed copy, read back into accessories.
-        let scratch = crate::reports::accessories::keyed(doc, Some(&cs));
+        let scratch = crate::reports::accessories::keyed(doc, Some(&whole(&cs)));
         let mut plan = plan_partline(&scratch, &cs, change)?;
         plan.ops = crate::reports::accessories::fold(doc, &scratch, plan.ops)?;
         if plan.ops.is_empty() {

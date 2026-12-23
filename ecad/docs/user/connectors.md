@@ -84,13 +84,14 @@ connector {"device": "-X10", "layout": "pins", "line": [[x, y], [x, y]], "pin": 
 place {"symbol": "pinpair", "device": "<connector id>", "pin": "3", "at": [x, y]}
 pinlabel {"device": "<connector id>", "pin": "3", "to": "PE"}
 setprop {"device": "<connector id>", "key": "pins", "value": "9"}
-setprop {"device": "<connector id>", "key": "half.s.maker", "value": "Example Ltd"}
+partset {"device": "-X10.S", "made_by": {"company": "Example Ltd", "part_number": "EX-9S"}}
+setlocation {"device": "-X10.P", "value": "+FIELD"}
 setprop {"device": "<connector id>", "key": "rating.current", "value": "16 A"}
 ```
 
 `connector` also takes `rotation`, `swap` (a row's halves swapped), `wire` (the one wire a pin lands on)
-and `page`. A half's field is `description`, `maker` or `part_number`; any other word is refused. Each
-call is one transaction.
+and `page`. A half's tag (`-X10.P`) sets that half alone: its location, and its part's description, manufacturer and
+manufacturer part number; a supplier, a quantity or a pack size is refused there. Each call is one transaction.
 
 ## Limits
 

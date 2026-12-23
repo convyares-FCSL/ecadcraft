@@ -633,7 +633,7 @@ fn part_cmd(c: DeviceId, n: u8, key: &'static str, v: &str) -> Result<String, ec
         _ => set.description = value,
     }
     ecad_engine::commands::line::<bom::Partline>(&bom::PartlineParams {
-        device: Some(c),
+        device: Some(c.into()),
         line: Some(u64::from(n)),
         set: Some(set),
         ..Default::default()
@@ -822,7 +822,7 @@ fn part_buttons(ui: &mut egui::Ui, c: DeviceId, lines: &[PartLine], words: (&str
                 description: Some(Some(ecad_electrical::commands::input::TextOrNumber::Text(tr!("workspace.detail.new_part").to_string()))),
                 ..Default::default()
             };
-            out.push(run(&bom::PartlineParams { device: Some(c), add: Some(bom::AddParam::One(Box::new(line))), ..Default::default() }));
+            out.push(run(&bom::PartlineParams { device: Some(c.into()), add: Some(bom::AddParam::One(Box::new(line))), ..Default::default() }));
             store.pick(lines.len());
         }
         ui.add(prim::Button::new(catalogue).small().disabled(why));
@@ -830,7 +830,7 @@ fn part_buttons(ui: &mut egui::Ui, c: DeviceId, lines: &[PartLine], words: (&str
         if let Some(l) = lines.get(store.picked).filter(|l| l.n != 0)
             && ui.add_enabled(can, prim::Button::new(tr!("cables.editor.remove")).small()).clicked()
         {
-            out.push(run(&bom::PartlineParams { device: Some(c), line: Some(u64::from(l.n)), remove: Some(true), ..Default::default() }));
+            out.push(run(&bom::PartlineParams { device: Some(c.into()), line: Some(u64::from(l.n)), remove: Some(true), ..Default::default() }));
             store.pick(0);
         }
     });

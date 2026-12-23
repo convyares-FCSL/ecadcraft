@@ -136,11 +136,16 @@ fn a_connector_on_its_device_and_its_pins_are_named_as_printed() {
     assert!(printed.starts_with("-B01 X01"), "{printed}");
     let half = printed.split(':').next().unwrap().to_string();
 
-    for name in ["-B01 X01", "b01 x01", half.as_str()] {
+    for name in ["-B01 X01", "b01 x01"] {
         run(&mut h, "setprop", json!({"device": name, "key": "description", "value": format!("Plug by {name}")})).unwrap();
         let said = doc(&mut h).devices()[&plug].description.as_ref().map(ToString::to_string);
         assert_eq!(said, Some(format!("Plug by {name}")), "setprop by {name}");
     }
+    // The half has a description of its own.
+    run(&mut h, "setprop", json!({"device": half, "key": "description", "value": "The half"})).unwrap();
+    let side = ecad_electrical::connectors::side_of(&doc(&mut h), pin).unwrap();
+    assert_eq!(ecad_electrical::connectors::half_prop(&doc(&mut h), plug, side, "description").as_deref(), Some("The half"));
+    assert_eq!(doc(&mut h).devices()[&plug].description.as_ref().map(ToString::to_string), Some("Plug by b01 x01".into()));
     let found = ecad_electrical::devices::tags::point_named(&d, &printed.to_lowercase());
     assert_eq!(found, Ok(pin), "{printed} in lower case");
 
@@ -158,4 +163,70 @@ fn a_connector_on_its_device_and_its_pins_are_named_as_printed() {
     let e = run(&mut h, "net", json!({"connection_point": "-B01 X01:99"})).unwrap_err();
     assert!(e.contains("99"), "{e}");
     assert_eq!(doc(&mut h).devices(), &before);
+}
+
+/// A connector's half named by its own tag, in a command with a value per half, is that half alone: its location, its
+/// part and a part line added to it. The other half and the connector keep theirs. A command with nothing per half
+/// takes the connector.
+#[test]
+fn a_connector_half_named_by_its_tag_is_that_half_alone() {
+    use ecad_electrical::symbols::Side;
+    let (_tmp, mut h, _) = demo("named-halves");
+    run(&mut h, "newpage", json!({"title": "Pump"})).unwrap();
+    let made = run(&mut h, "connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [100, 100]})).unwrap();
+    let tag = made["tag"].as_str().unwrap().to_string();
+    let c = DeviceId::parse(made["device"].as_str().unwrap()).unwrap();
+    let (socket, plug) = (format!("{tag}.S"), format!("{tag}.P"));
+    let at = |h: &mut H, side| ecad_electrical::locations::half_location(&doc(h), c, side).value;
+    let part = |h: &mut H, side, field| ecad_electrical::connectors::half_prop(&doc(h), c, side, field);
+
+    run(&mut h, "setlocation", json!({"device": tag, "value": "+CP1"})).unwrap();
+    run(&mut h, "setlocation", json!({"device": plug, "value": "+FIELD"})).unwrap();
+    assert_eq!((at(&mut h, Side::Socket), at(&mut h, Side::Plug)), (Some("+CP1".into()), Some("+FIELD".into())), "setlocation");
+    run(&mut h, "setprop", json!({"device": socket, "key": "location", "value": "+CP2"})).unwrap();
+    assert_eq!((at(&mut h, Side::Socket), at(&mut h, Side::Plug)), (Some("+CP2".into()), Some("+FIELD".into())), "setprop");
+    // Both halves, and the connector with one of them, in one list.
+    run(&mut h, "setlocation", json!({"devices": [socket, plug], "value": "+CP3"})).unwrap();
+    assert_eq!((at(&mut h, Side::Socket), at(&mut h, Side::Plug)), (Some("+CP3".into()), Some("+CP3".into())), "a list of halves");
+    run(&mut h, "setprop", json!({"devices": [plug, "-B01"], "key": "location", "value": null})).unwrap();
+    assert_eq!(
+        (at(&mut h, Side::Socket), at(&mut h, Side::Plug)),
+        (Some("+CP3".into()), Some("+CP1".into())),
+        "the plug follows the connector again"
+    );
+
+    run(&mut h, "setprop", json!({"device": plug, "key": "maker", "value": "Example Ltd"})).unwrap();
+    run(&mut h, "setprop", json!({"devices": [plug], "key": "description", "value": "Field plug"})).unwrap();
+    run(&mut h, "partset", json!({"device": plug, "made_by": {"part_number": "EX-2P"}})).unwrap();
+    for (field, value) in [("maker", "Example Ltd"), ("description", "Field plug"), ("part_number", "EX-2P")] {
+        assert_eq!(part(&mut h, Side::Plug, field), Some(value.into()), "{field}");
+        assert_eq!(part(&mut h, Side::Socket, field), None, "{field}");
+    }
+    assert!(doc(&mut h).devices()[&c].main.is_none() && doc(&mut h).devices()[&c].description.is_none(), "the connector has no part of its own");
+
+    run(&mut h, "partline", json!({"device": plug, "add": {"part_number": "HOOD-1"}})).unwrap();
+    let line = doc(&mut h).devices()[&c].accessories[0].clone();
+    assert_eq!(line.half, Some(ecad_model::objects::parts::Half::Plug), "the part line is the plug's");
+
+    // Pins added to a half are that half's.
+    run(&mut h, "wire", json!({"points": [[200, 200], [200, 100]]})).unwrap();
+    let r = run(&mut h, "connector", json!({"device": plug, "layout": "pins", "line": [[195, 150], [205, 150]]})).unwrap();
+    let sides: Vec<_> = r["connection_points"].as_array().unwrap().iter().map(|p| p["side"].clone()).collect();
+    assert_eq!(sides, [json!("plug")], "{r}");
+
+    // What a half does not have is refused, and so is a half other than the one named; nothing changes.
+    let before = doc(&mut h).devices().clone();
+    for (id, p) in [
+        ("partset", json!({"device": plug, "bought_from": {"company": "Example Supplies"}})),
+        ("setprop", json!({"device": plug, "key": "supplier", "value": "Example Supplies"})),
+        ("setlocation", json!({"device": plug, "type": "socket", "value": "+CP1"})),
+        ("setprop", json!({"device": plug, "key": "half.s.maker", "value": "Example Ltd"})),
+    ] {
+        let e = run(&mut h, id, p.clone()).unwrap_err();
+        assert!(e.contains(&tag), "{id} {p}: {e}");
+    }
+    assert_eq!(doc(&mut h).devices(), &before);
+    // Nothing per half: the connector.
+    run(&mut h, "setfunction", json!({"device": plug, "value": "=F7"})).unwrap();
+    assert_eq!(ecad_electrical::locations::resolve_function(&doc(&mut h), c).value.as_deref(), Some("=F7"));
 }

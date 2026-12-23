@@ -139,23 +139,32 @@ impl PlaceConnector {
         }
         let found = read(s, |p, _| {
             let doc = p.ledger.document();
-            let c = ecad_electrical::devices::tags::device_named(doc, t)
+            let named = ecad_electrical::devices::tags::device_or_half_named(doc, t)
                 .map_err(|e| ProjectError::refused(format!("{e} Type a connector's tag, or Enter for a new one.")))?;
+            let c = named.device;
             if !cn::connector_of(doc, c).is_some_and(|x| x.mating) {
                 return Err(ProjectError::refused(cn::not_a_connector(doc, c)));
             }
             let d = cn::drawn(doc, c);
-            Ok((c, ecad_electrical::devices::tags::tag_words(doc, c), cn::half_family(doc, c, Side::Socket), cn::pin_count(doc, c, &d), d))
+            Ok((
+                c,
+                ecad_electrical::devices::tags::tag_words(doc, c),
+                cn::half_family(doc, c, Side::Socket),
+                cn::pin_count(doc, c, &d),
+                d,
+                named.half,
+            ))
         })
         .map_err(other)?;
-        let (c, tag, family, pins, d) = found;
+        let (c, tag, family, pins, d, half) = found;
         self.device = Some((c, tag));
         self.family = family;
         self.pins = pins;
-        // Only the sides it lacks, or Both for pins.
-        self.halves = match (d.socket.is_empty(), d.plug.is_empty()) {
-            (true, false) => Side::Socket,
-            (false, true) => Side::Plug,
+        // The half named, else only the sides it lacks, or Both for pins.
+        self.halves = match (half, d.socket.is_empty(), d.plug.is_empty()) {
+            (Some(h), ..) => h.into(),
+            (None, true, false) => Side::Socket,
+            (None, false, true) => Side::Plug,
             _ => Side::Both,
         };
         self.stage = Stage::Halves;
