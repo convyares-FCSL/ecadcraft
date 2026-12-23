@@ -19,10 +19,25 @@ What is being built now, so a contributor can see what is taken before starting.
 each feature is one long-lived `feature/<name>` branch with one draft pull request. This section changes only
 when a feature starts or lands.
 
-**0.2.7, full parity** (below): the brief is being written from the 0.2.6 drawing-pack run. `dev` carries `0.2.7-dev`.
+**0.2.7, full parity** (below): built and on `dev`, not tagged. What is left is making its drawings trustworthy
+([what is left before the tag](briefs/release-0.2.7.md#before-the-tag)). `dev` carries `0.2.7-dev`.
 
-**Next:** 0.2.7, full parity (below). Work that is planned but not started is in the
-releases below and in [briefs](briefs/README.md); if you want to take one on, ask in Discussions › Proposals first.
+**Next:** 0.2.8, the format release (below). Work that is planned but not started is in the releases below and in
+[briefs](briefs/README.md); if you want to take one on, ask in Discussions › Proposals first.
+
+## Who it is for
+
+A small production team, or one electrical designer, who has to design and release a panel without the resources a
+mechanical department has. The promise: a small panel, drawn, checked and issued in a day, with a drawing the
+workshop can trust. Draw first and choose the parts later; one file; no database and no server.
+
+What follows from it:
+
+- **Right before broad.** A drawing that is wired wrong and looks right is the worst fault the app can have. Circuit
+  checks are a main feature.
+- **Real jobs lead.** The owner draws real jobs in it, and what slows them down goes to the top of this list.
+- **No public release before 0.4.0**, when the libraries hold the common manufacturers' parts and cables. From the
+  first public release on, every version opens the files of every earlier public one.
 
 ## What we aim for
 
@@ -81,8 +96,8 @@ Tagged `ecad-v0.2.0` on `main`. That build still reports `0.1.0-dev`; versions f
 ## Next: v0.3.0, the functional core
 
 The ladder to 0.3.0: 0.2.4 tidy-up → 0.2.5 features → 0.2.6 drawing and UI → 0.2.7 full parity → 0.2.8 the format
-release (more 0.2.x releases, up to 0.2.15, if parity needs them) →
-0.3.0, the functional core done well: good structure, a good build checked against the reference drawing
+release → 0.2.9 issue and share → 0.2.10 new name, theme and first impression (more 0.2.x releases, up to 0.2.15, if
+real jobs need them) → 0.3.0, the functional core done well: good structure, a good build checked against the reference drawing
 pack, and the solid foundation the `.ecadlib` libraries build on. Datasheet values (ratings, dissipation,
 sizes) are typed on a device's part set until the parts catalogue arrives in 0.4.0. Each release from 0.2.4
 has a release brief in [briefs/](briefs/README.md).
@@ -148,13 +163,45 @@ show it; then cables made up in their cores, paged reports and the locations edi
 A person through the UI and an agent through MCP can each recreate the reference drawing pack faithfully. It
 starts with a re-run of the drawing-pack test; the gaps it finds are the work. Also the panels defined before
 they are rebuilt (page, device, symbol, checks), languages translated at the source, and shortcuts listed and
-rebindable in Settings. Brief: [release-0.2.7.md](briefs/release-0.2.7.md) (approved).
+rebindable in Settings. Before the tag: a redraw is compared with the reference pack as circuits, not only as
+pictures, and the traps that make a wrong drawing are closed. Brief: [release-0.2.7.md](briefs/release-0.2.7.md)
+(approved).
 
 ### 0.2.8: the format release
 
 Saving without Save (a short buffer and autosave into the file), the codec decision, migration, snapshots
 apart from the model, versioned built-in defaults, field-level ops and the written freeze statement; locations
-and functions as trees (`+SITE+ROOM+CP1`). Brief: [release-0.2.8.md](briefs/release-0.2.8.md).
+and functions as trees (`+SITE+ROOM+CP1`). Brief: [release-0.2.8.md](briefs/release-0.2.8.md). Added to it:
+
+- **Autosave in a syncing folder.** Tested on OneDrive and on a network drive before saving without Save is built,
+  because many small writes to one file can make conflict copies there.
+- **An older file is called older**, never "damaged".
+- **0.2.8 opens 0.2.7 files**, so the first real jobs carry over (proposed; it is the first case for migration).
+
+### 0.2.9: issue and share
+
+What a small team does with a finished drawing. It follows 0.2.8 because comparing and joining need the settled
+stored form.
+
+- **Compare two revisions:** what changed between revision A and B, as a list and marked on the pages.
+- **Join two copies** of a project that two people worked on, with the conflicts shown. Merge takes only a branch in
+  the same file today.
+- **Shared folders:** what works on OneDrive and network drives, said plainly in the app and the guide.
+- **A door and plate drawing at true size:** a DXF whose holes measure what they are. Today it exports at the page's
+  scale, so a 22.5 mm hole on a 1:4 page comes out at 5.6 mm.
+- **Wire labels for the ferrule printer:** a label list to export.
+- **Print the whole book quickly**, and Print from the app itself.
+
+### 0.2.10: new name, theme and first impression
+
+- **The rebrand:** a new name and a new theme together. It comes before the freeze, so the old name is not frozen
+  into the file format.
+- **Two or three ready-made styles** (a UK and EU panel first): pick one, add a logo and draw. The full list of
+  settings moves behind Advanced.
+- **No dead buttons:** what is not built is not shown.
+- **A first drawing that feels quick:** a clear sheet on a laptop screen, search that finds a symbol by its everyday
+  name ("emergency"), saving to Documents, and Report a problem that goes somewhere.
+
 
 ### 0.3.0: release
 
@@ -194,10 +241,11 @@ Features planned before the tidy-up releases, waiting for their place in the fea
 
 ## Later (headlines)
 
+- **DWG import and export:** expected to be the first thing outside users ask for; to be decided before 0.4.0.
 - **An in-app agent chat:** a chat section in the Agent panel that calls a model through an API. MCP stays
   the way agents connect.
 
-### v0.4.0: libraries, parts and standards as data
+### v0.4.0: libraries, parts and standards as data, and the first public release
 
 - **The `.ecadlib` library format:** readable text (a folder of small TOML files, CSV for large tables),
   easy for anyone to write and review, validated by a checker, versioned by content. Projects keep
@@ -208,7 +256,10 @@ Features planned before the tidy-up releases, waiting for their place in the fea
 - **Symbols reviewed group by group** against real drawings, keeping what engineers use. All symbols are
   independently authored; no standards database is reproduced.
 - **Symbols on an abstract grid**, so inch and mm standards both get correctly proportioned symbols and text.
-- **The parts catalogue**, which gives ratings, power, heat and panel layout real data.
+- **The parts catalogue**, which gives ratings, power, heat and panel layout real data: the common manufacturers'
+  parts, cables included. Parts live in separate `.ecadlib` files (EU, US, a company's own), never built in; where
+  each manufacturer's data comes from, and whether it may be shipped, is settled first.
+- **Everyday symbols still missing:** emergency stop, safety relay, drive and plain earth.
 - **Calculations from first principles** (volt drop, current rating) where possible, validated against
   licensed tables rather than shipping them.
 - **Image logos** in title blocks.
@@ -221,10 +272,17 @@ Features planned before the tidy-up releases, waiting for their place in the fea
   - a safety circuit;
   - a motor circuit with its terminal strip.
 
+- **The first public release**, marked as a preview, once the rest of this list is in:
+  - an installer built on GitHub, tried on a PC with no developer tools, with nothing of the builder's machine in it
+    and the licences of everything inside listed;
+  - a one-page website: a good drawing, a one-minute video, who it is for and what it does not do;
+  - three short videos: a first circuit, a cable and a terminal strip, issuing the PDF;
+  - three people outside the project draw a page first, and what stops them is fixed.
+
 ### v0.5.0: manufacturer data
 
 - PLC exchange formats beyond CSV (for example TIA Portal and TwinCAT tag tables).
-- Manufacturer part data and device templates.
+- Wider manufacturer part data and device templates.
 
 Out of scope on purpose: hazardous areas, functional-safety calculations, 3D and automatic wire routing. 3D panel
 layout is done in SolidCraft, through the panel exchange file.
