@@ -57,7 +57,7 @@ fn the_parameters_text_is_made_from_the_schema() {
     let spec = specs().into_iter().find(|s| s.id == "connect").unwrap_or_else(|| panic!("connect is registered"));
     assert_eq!(spec.params, ecad_engine::commands::help_of("connect"));
     assert!(
-        spec.params.starts_with(r#"{route: hex id, end: "A"|"B", connection_point: hex id} Lands a route's end on a connection point"#),
+        spec.params.starts_with(r#"{route: hex id, end: "A"|"B", connection_point: pin name or hex id} Lands a route's end on a connection point"#),
         "{}",
         spec.params
     );
@@ -736,7 +736,7 @@ fn the_reference_commands_refuse_input_uniformly() {
         ("references", json!({"limit": "x"}), "`limit` must be a whole number, or null"),
         ("references", json!({"after": -1}), "`after` must be a whole number, or null"),
         ("references", json!({"cable": "zz"}), "`cable` must be a hex id, or null"),
-        ("contacts", json!({}), "`device` (hex id) is required"),
+        ("contacts", json!({}), "`device` (tag or hex id) is required"),
         ("refgoto", json!({"target": "00000000000000000000000000000001"}), "`source` (hex id) is required"),
         ("mirrormove", json!({"device": "00000000000000000000000000000001", "at": [1]}), "`at` must be a point [x, y], or null"),
         (
@@ -802,8 +802,8 @@ fn the_terminal_block_commands_refuse_input_uniformly() {
             json!({"from": [0, 0], "to": [9, 9], "type": 2}),
             r#"`type` must be one of "Feedthrough", "PE", "x2", "x2B", "x3", "x3B", "LNPE", "SEN", "SEN2", "DIS", "FUSE", or null"#,
         ),
-        ("terminalblocks", json!({"from": [0, 0], "to": [9, 9], "strip": "zz"}), "`strip` must be a hex id, or null"),
-        ("bridge", json!({"from": "00000000000000000000000000000001"}), "`to` (hex id) is required"),
+        ("terminalblocks", json!({"from": [0, 0], "to": [9, 9], "strip": "zz"}), "No device -ZZ."),
+        ("bridge", json!({"from": "00000000000000000000000000000001"}), "`to` (pin name or hex id) is required"),
         ("stripplan", json!({"limit": "x"}), "`limit` must be a whole number, or null"),
         ("stripplan", json!({"accessories": 1}), "`accessories` must be true or false, or null"),
         ("cablecores", json!({}), "`cable` (hex id) is required"),
@@ -995,7 +995,7 @@ fn the_numbering_commands_keep_their_rule_words() {
             "`scope` must be \"all\", \"selection\", \"provisional\", {prefix}, {folder} or {pages}, not \"some\"",
         ),
         ("renumber", json!({"scope": "selection"}), "`objects` (array of hex ids) is required with scope \"selection\""),
-        ("renumber", json!({"scope": "selection", "objects": ["zz"]}), "`\"zz\"` in `objects` is not an ID (32 hex digits)"),
+        ("renumber", json!({"scope": "selection", "objects": ["zz"]}), "No device -ZZ. `objects` takes devices, cables and wires."),
         (
             "renumber",
             json!({"scope": "selection", "objects": ["000000000000000000000000000000ab"]}),
@@ -1196,7 +1196,7 @@ fn the_typed_rating_commands_still_work() {
 #[test]
 fn the_bom_commands_refuse_input_uniformly() {
     let rows: &[(&str, Value, &str)] = &[
-        ("partline", json!({"device": "zz"}), "`device` must be a hex id, or null"),
+        ("partline", json!({"device": "zz"}), "No device -ZZ."),
         ("partline", json!({"device": "00000000000000000000000000000001", "add": 5}), "`add` must be a list of objects, or null"),
         ("partline", json!({"device": "00000000000000000000000000000001", "line": "x"}), "`line` must be a whole number, or null"),
         ("partline", json!({"device": "00000000000000000000000000000001", "remove": "yes"}), "`remove` must be true or false, or null"),
@@ -1271,7 +1271,7 @@ fn the_location_commands_refuse_input_uniformly() {
     let rows: &[(&str, Value, &str)] = &[
         ("setlocation", json!({"device": "00000000000000000000000000000001"}), "`value` (text, or null) is required"),
         ("setlocation", json!({"device": "00000000000000000000000000000001", "value": 5}), "`value` must be text, or null"),
-        ("setlocation", json!({"devices": "1", "value": null}), "`devices` must be a list of hex ids, or null"),
+        ("setlocation", json!({"devices": "1", "value": null}), "`devices` must be a list of tag or hex ids, or null"),
         ("setlocation", json!({"device": "00000000000000000000000000000001", "value": null, "type": 3}), "`type` must be text, or null"),
         (
             "setfunction",
@@ -1279,7 +1279,7 @@ fn the_location_commands_refuse_input_uniformly() {
             "`aspect` is not a parameter of this command; it takes ",
         ),
         ("conflicts", json!({"answer": 1}), r#"`answer` must be one of "move", "half", "leave", or null"#),
-        ("conflicts", json!({"devices": ["zz"]}), "`devices` must be a list of hex ids, or null"),
+        ("conflicts", json!({"devices": ["zz"]}), "No device -ZZ."),
     ];
     let mut h = H::new(7045);
     for (cmd, params, says) in rows {
@@ -1524,10 +1524,10 @@ fn the_typed_connector_commands_still_work() {
 #[test]
 fn the_accessory_commands_refuse_input_uniformly() {
     let rows: &[(&str, Value, &str)] = &[
-        ("accessory", json!({"strip": "zz"}), "`strip` must be a hex id, or null"),
+        ("accessory", json!({"strip": "zz"}), "No device -ZZ."),
         ("accessory", json!({"strip": "00000000000000000000000000000001", "on": "yes"}), "`on` must be true or false, or null"),
         ("accessory", json!({"strip": "00000000000000000000000000000001", "clear": "acc.start"}), "`clear` must be a list of texts, or null"),
-        ("jumper", json!({"connection_points": "1"}), "`connection_points` must be a list of hex ids, or null"),
+        ("jumper", json!({"connection_points": "1"}), "`connection_points` must be a list of pin name or hex ids, or null"),
         ("jumper", json!({"strip": "00000000000000000000000000000001", "skip": 1}), "`skip` must be true or false, or null"),
         ("jumper", json!({"jumper_bar": 5}), "`jumper_bar` must be an object, or null"),
     ];
@@ -1636,7 +1636,7 @@ fn the_level_commands_refuse_input_uniformly() {
             json!({"connection_point": "00000000000000000000000000000001", "move_to": "far"}),
             "`move_to` must be one of \"next\", \"new\", or null",
         ),
-        ("toposition", json!({}), "`device` (hex id) is required"),
+        ("toposition", json!({}), "`device` (tag or hex id) is required"),
         ("toposition", json!({"device": "00000000000000000000000000000001", "position": 3}), "`position` must be text, or null"),
     ];
     let mut h = H::new(7063);
@@ -1719,7 +1719,7 @@ fn setdefault_refuses_input_uniformly_and_keeps_its_rule_words() {
         (json!({"key": "text.run.gap", "value": true}), "`value` must be text, or null"),
         (json!({"key": "text.run.gap", "value": 3, "reset": "yes"}), "`reset` must be true or false, or null"),
         (json!({"key": "text.run.gap", "level": 2, "value": 3}), r#"`level` must be one of "standard", "project", "page", "object", or null"#),
-        (json!({"key": "text.tag.show", "level": "object", "device": "zz", "value": "off"}), "`device` must be a hex id, or null"),
+        (json!({"key": "text.tag.show", "level": "object", "device": "zz", "value": "off"}), "No device -ZZ."),
         (
             json!({"key": "text.run.gap", "level": "sideways", "value": 3}),
             "`level` must be one of \"standard\", \"project\", \"page\", \"object\", or null",
@@ -1784,8 +1784,8 @@ fn setprop_refuses_input_uniformly() {
         (json!({"device": "00000000000000000000000000000001", "value": "x"}), "`key` (text) is required"),
         (json!({"device": "00000000000000000000000000000001", "key": "description"}), "`value` (text, or null) is required"),
         (json!({"device": "00000000000000000000000000000001", "key": "description", "value": 3}), "`value` must be text, or null"),
-        (json!({"device": "zz", "key": "description", "value": "x"}), "`device` must be a hex id, or null"),
-        (json!({"devices": ["zz"], "key": "description", "value": "x"}), "`devices` must be a list of hex ids, or null"),
+        (json!({"device": "zz", "key": "description", "value": "x"}), "No device -ZZ."),
+        (json!({"devices": ["zz"], "key": "description", "value": "x"}), "No device -ZZ."),
         (
             json!({"device": "00000000000000000000000000000001", "key": "tag", "value": "-K1", "merge": "yes"}),
             "`merge` must be true or false, or null",
@@ -1975,9 +1975,9 @@ fn the_device_commands_refuse_input_uniformly() {
     let rows: &[(&str, Value, &str)] = &[
         ("symbols", json!({"query": 3}), "`query` must be text, or null"),
         ("devices", json!({"tag": 3}), "`tag` must be text, or null"),
-        ("deviceprops", json!({}), "`device` (hex id) is required"),
-        ("deviceprops", json!({"device": "zz"}), "`device` must be a hex id"),
-        ("devicedelete", json!({}), "`device` (hex id) is required"),
+        ("deviceprops", json!({}), "`device` (tag or hex id) is required"),
+        ("deviceprops", json!({"device": "zz"}), "No device -ZZ."),
+        ("devicedelete", json!({}), "`device` (tag or hex id) is required"),
         ("ecaddelete", json!({"wire": "zz"}), "`wire` must be a hex id, or null"),
         ("tagsettings", json!({"padding": "x"}), "`padding` must be a whole number, or null"),
         ("tagsettings", json!({"prefixes": {"coil": 5}}), "`prefixes` must be an object, or null"),

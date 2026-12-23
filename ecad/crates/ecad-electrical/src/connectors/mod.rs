@@ -262,25 +262,30 @@ pub(crate) fn run_class(doc: &Document, r: &Representation) -> Option<u64> {
     })
 }
 
-/// A typed connector name: `-X10.S`, `-X10.P:3`, or `-X10:3` on a connector.
+/// Most characters of a typed connector name read: a tag, a sub-part's name, a side and a pin.
+const MAX_NAME_READ: usize = 160;
+
+/// A typed connector name: `-X10.S`, `-X10.P:3`, or `-X10:3` on a connector; a connector on its device by its
+/// printed name (`-B07 X01.P:3`), case and the leading `-` ignored.
 /// `None` when `text` names no connector; `Some(Err)` when it names one ambiguously.
 ///
 /// # Errors
 /// `-X10:3` on a connector with pin 3 on both halves, and a pin the half does not have.
 pub fn resolve(doc: &Document, text: &str) -> Option<Result<(DeviceId, Option<Side>, Option<ConnectionPointId>), CmdError>> {
-    let text: String = text.trim().chars().take(64).collect();
+    let text: String = text.trim().chars().take(MAX_NAME_READ).collect();
     let (head, pin) = match text.split_once(':') {
         Some((h, p)) => (h.to_string(), Some(p.to_string())),
         None => (text.clone(), None),
     };
     // The connector and side: a tag as is, else a tag followed by the separator and a side name.
+    let head = head.trim().trim_start_matches('-');
     let found = doc.devices().keys().copied().find_map(|c| {
         if !connector_of(doc, c).is_some_and(|x| x.mating) {
             return None;
         }
-        // A provisional connector is named with its `?`, which no half name carries.
-        let t = crate::devices::tags::tag_of(doc, c).filter(|_| doc.devices().get(&c).is_some_and(|d| !d.is_provisional()))?;
-        if t.eq_ignore_ascii_case(&head) {
+        let shown = crate::devices::tags::tag_shown_of(doc, c)?;
+        let t = shown.trim_start_matches('-');
+        if t.eq_ignore_ascii_case(head) {
             return Some((c, None));
         }
         let rest = head.get(..t.len()).filter(|h| h.eq_ignore_ascii_case(t)).and_then(|_| head.get(t.len()..))?;

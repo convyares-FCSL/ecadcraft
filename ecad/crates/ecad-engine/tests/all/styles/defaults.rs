@@ -219,7 +219,7 @@ fn refusals_say_why_and_name_the_allowed_levels() {
         (json!({"key": "symbol.coil.prefix", "value": "K1"}), "A prefix is 1 to"),
         (json!({"key": "symbol.coil.prefix", "value": &"x".repeat(10_000)}), "letters"),
         (json!({"key": "text.font", "value": "a\u{7}b"}), "control characters"),
-        (json!({"key": "text.tag.show", "level": "object", "device": "zz", "value": "off"}), "hex id"),
+        (json!({"key": "text.tag.show", "level": "object", "device": "zz", "value": "off"}), "No device"),
     ] {
         let m = h.run("setdefault", params.clone()).unwrap_err();
         assert!(m.contains(words), "{params}: {m}");

@@ -188,7 +188,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-13 | Linked devices seen, edited and used | Command only, and nothing reads a link | Design |
 | DEV-15 | Set the contacts while placing a device | Afterwards, in the panel | Use |
 | DEV-16 | Merge two connectors that each hold one half | Not built | Owner |
-| DEV-17 | Printed names accepted everywhere, a connector on its device and a pin included | Partly: device tags | Use |
 | DEV-18 | Sub-parts follow their device's function as well as its location, and can nest | Partly: location, one level | Use |
 | DEV-19 | A connector's own location, and its plug direction taken from the drawing | To check | Use |
 | DEV-20 | A part's fields have the same names in commands and in the file as on the screen: manufacturer, manufacturer part no, supplier, supplier part no, qty, unit, pack size | `maker`, `article_number`, `order_code` and `pcs` | Use |
@@ -203,6 +202,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-29 | Sensors for pressure, flow, level, light and gas, with 4-20 mA, 0-10 V, RTD, IO-Link and safety outputs and a measuring range | Proximity, float, limit, interlock and temperature only | Review |
 | DEV-30 | Every stored device and cable value is a typed field, and Type text is renamed or gone; before FIL-9 | Some values are kept as free text keys | Review |
 | DEV-31 | Your own fields on cables, enclosures, loose items and pages, and as report columns; with DEV-12 | Devices only, never exported. Your decision first. | Review |
+| DEV-32 | A command takes a cable or a wire by its printed tag or number, as it takes a device or a pin | By ID; a renumber takes a cable's tag | Use |
 
 **Terminals**
 

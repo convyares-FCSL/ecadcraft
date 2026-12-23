@@ -804,6 +804,51 @@ fn card_problems(h: &mut egui_kittest::Harness<'_, ecad_app::shell::app::App>, p
     out
 }
 
+/// The names of a part's fields read at one size in the right-hand panel, in every language: none is made smaller than
+/// `Manufacturer` to fit its column.
+#[test]
+fn a_parts_field_names_read_at_one_size_in_every_language() {
+    use ecad_app::shell::cards::Card;
+    fn sizes(shape: &egui::Shape, name: &str, out: &mut Vec<f32>) {
+        match shape {
+            egui::Shape::Text(t) if t.galley.text() == name => out.extend(t.galley.job.sections.iter().map(|s| s.format.font_id.size)),
+            egui::Shape::Vec(v) => v.iter().for_each(|s| sizes(s, name, out)),
+            _ => {}
+        }
+    }
+    for language in ["en", "de", "fr"] {
+        let tmp = tempfile::Builder::new().prefix(&format!("ecad-part-names-{language}-")).tempdir().unwrap();
+        let path = crate::checks::ui::demo_file(tmp.path());
+        let mut h = harness_with(None);
+        h.state_mut().set_cad_chrome(false);
+        h.state_mut().language_command(&format!("ui.language {language}"));
+        h.run_steps(2);
+        h.state_mut().close_project();
+        h.run_steps(2);
+        h.state_mut().open_project(&path).unwrap();
+        h.run_steps(3);
+        let d = crate::canvas::mouse::doc(&mut h);
+        let k01 = d.components_tagged("-K01")[0];
+        let rep = ecad_electrical::symbols::reps::goto(&d, k01, None).unwrap();
+        h.state_mut().goto_symbols(&[rep]).unwrap();
+        for c in [Card::Page, Card::Symbol, Card::Checks] {
+            h.state_mut().shell.state.card_open.close(c);
+        }
+        h.state_mut().settings.inspector.folded.set_folded("identity", false, true);
+        h.run_steps(6);
+        let size = |id: &str| {
+            let name = ecad_app::text::scope(language, || ecad_app::text::by_id(id));
+            let mut out = Vec::new();
+            h.output().shapes.iter().for_each(|c| sizes(&c.shape, name, &mut out));
+            out.into_iter().reduce(f32::min).unwrap_or_else(|| panic!("{language}: {name} is not shown"))
+        };
+        let full = size("checks.which.field_manufacturer");
+        for id in ["checks.which.field_manufacturer_part_no", "checks.which.field_supplier_part_no"] {
+            assert!(size(id) >= full, "{language}: {id} reads at {} beside {full}", size(id));
+        }
+    }
+}
+
 /// The right-hand panel for a device of each tag prefix, in German and French: no word cut, past the edge or over
 /// another, beyond what the English panel does too (a project's own long text is not the language's doing).
 #[test]

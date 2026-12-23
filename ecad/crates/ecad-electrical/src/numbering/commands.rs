@@ -105,11 +105,6 @@ pub(crate) const CLEAR_FIXED_NEEDS: &str = "`clear_fixed` takes every wire numbe
 /// Most pages a `{pages}` scope reads.
 const MAX_PAGES: usize = 100_000;
 
-/// The ID hex `t` writes, else the refusal naming it in `list`.
-fn hex(t: &str, list: &str) -> Result<u128, CmdError> {
-    ecad_model::hex_id(t).ok_or_else(|| CmdError::input(format!("`{t:?}` in `{list}` is not an ID (32 hex digits)")))
-}
-
 /// The scope of a renumber.
 ///
 /// # Errors
@@ -136,7 +131,17 @@ pub(crate) fn scope(doc: &Document, input: &RenumberInput, max_objects: usize) -
                 }
                 let (mut devices, mut cables, mut conductors) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
                 for t in list {
-                    let n = hex(t, "objects")?;
+                    let n = match ecad_model::hex_id(t) {
+                        Some(n) => n,
+                        None => match crate::references::cables::cable_tagged(doc, t) {
+                            Some(k) => k.0,
+                            None => {
+                                devices::tags::device_named(doc, t)
+                                    .map_err(|e| CmdError::refused(format!("{e} `objects` takes devices, cables and wires.")))?
+                                    .0
+                            }
+                        },
+                    };
                     if doc.devices().contains_key(&DeviceId(n)) {
                         devices.insert(DeviceId(n));
                     } else if doc.cables().contains_key(&CableId(n)) {
@@ -202,10 +207,15 @@ pub fn strips(doc: &Document, named: &[String], scope: &Scope) -> Result<BTreeSe
         Scope::Selection { devices, .. } => {
             let mut out: BTreeSet<DeviceId> = devices.iter().copied().filter(|c| crate::terminal_strips::strip_of(doc, *c).is_some()).collect();
             for t in named {
-                let n = hex(t, "strips")?;
-                let c = match doc.connection_points().get(&ConnectionPointId(n)) {
-                    Some(t) => t.device(),
-                    None => Some(DeviceId(n)),
+                let c = match ecad_model::hex_id(t) {
+                    Some(n) => match doc.connection_points().get(&ConnectionPointId(n)) {
+                        Some(t) => t.device(),
+                        None => Some(DeviceId(n)),
+                    },
+                    None if t.contains(':') => {
+                        doc.connection_points().get(&devices::tags::point_named(doc, t)?).and_then(ecad_model::ConnectionPoint::device)
+                    }
+                    None => Some(devices::tags::device_named(doc, t)?),
                 };
                 let Some(c) = c.filter(|c| crate::terminal_strips::strip_of(doc, *c).is_some()) else {
                     return Err(CmdError::refused(format!("{t} in `strips` is not a terminal strip or one of its terminal blocks.")));
@@ -674,13 +684,13 @@ pub struct RenumberParams {
     /// and wires); the singular and `dev`, `cbl` and `trm` read too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<Said<RenumberKind>>,
-    /// Terminal blocks with scope "selection": the strips (or terminal blocks of them), as hex ids.
+    /// Terminal blocks with scope "selection": the strips (or terminal blocks of them), as printed or as hex ids.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub strips: Option<Option<Vec<String>>>,
     /// "all", "selection", "provisional", `{prefix}`, `{folder: id}` or `{pages: [id]}`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<ScopeParam>,
-    /// With scope "selection": the devices, cables or wires, as hex ids.
+    /// With scope "selection": the devices, cables or wires: tags (not for wires) or hex ids.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub objects: Option<Option<Vec<String>>>,
     /// The first number.
