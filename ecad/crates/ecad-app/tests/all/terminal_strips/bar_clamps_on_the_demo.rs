@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 
 /// The demo with one strip of a terminal per entry of `types` (`""`: feed-through), each on a wire of its own that runs
 /// on to a strip above and one below, a rating of `6.3A` on every fuse, and a jumper bar for each of `bars`.
-fn strip(tag: &str, types: &[&str], bars: &[&str]) -> (tempfile::TempDir, H, DeviceId) {
+pub(super) fn strip(tag: &str, types: &[&str], bars: &[&str]) -> (tempfile::TempDir, H, DeviceId) {
     let (tmp, mut h, _) = demo(tag);
     ok(&mut h, r#"newpage {"title":"Fused outputs"}"#);
     let page = *doc(&mut h).page_order().last().unwrap();
