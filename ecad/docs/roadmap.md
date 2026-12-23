@@ -453,6 +453,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | UI-14 | Guides with pictures and links between them | Text and search | Design |
 | UI-15 | Every control named for a screen reader, checked by using one | Partly | Review |
 | UI-16 | French and German checked by people who speak them, guides included, with no English left on the screens | Drafts | Owner |
+| UI-21 | Checks shows its **Show** filter once, and its Page column is wide enough for a reference | **Show** stands twice over the table; `11/B2` breaks over two lines | Use |
 
 **Settings**
 
@@ -649,6 +650,7 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | WIR-16 | A continuation-arrow report, and an arrow that shows direction | Not built | Owner |
+| WIR-44 | The project says its incoming supply once: picked from a list of the usual ones (400/230 V 3~ 50 Hz, 415/240, 480/277 and 208/120 V 60 Hz, 120/240 V split phase and others) or typed, with a company default and its frequency. L1, L2, L3 and N take it unless a potential has its own, and volt drop, ratings, motors and Checks all read it; no voltage is fixed in the app. After WIR-43 | A supply typed on each potential, and a separate project default of 400 V three-phase used where none is typed | Owner |
 
 **Reports and issue**
 
