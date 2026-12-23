@@ -26,8 +26,8 @@ own word. Don't reuse one id for both.
 | release | a verb: issue the documents | diffuser | freigeben | the noun |
 | current | electric current (amperes) | courant | Strom | up to date |
 | current | up to date: the current revision | actuel, actuelle | aktuell | electric current |
-| part number | the maker's number for a part | référence | Teilenummer | the article number |
-| article number | the supplier's or stock number for a part | numéro d'article | Artikelnummer | the part number |
+| Manufacturer Part No | the manufacturer's number for a part | référence | Teilenummer | the supplier's number |
+| Supplier Part No | the supplier's or stock number for a part | numéro d'article | Artikelnummer | the manufacturer's number |
 
 Where English that two ids share is read by its English (a label kept in a table, or a word CADCraft draws),
 `rekey-map.json` names the id it takes: "Current" reads as electric current, because the revision rows read
@@ -92,7 +92,7 @@ their own id.
 | theme | thème | Design | |
 | coil / contact / change-over contact | bobine / contact / contact inverseur | Spule / Kontakt / Wechsler | |
 | fuse | fusible | Sicherung | |
-| maker / part number | fabricant / référence | Hersteller / Teilenummer | the article number is numéro d'article / Artikelnummer |
+| Manufacturer / Manufacturer Part No | fabricant / référence | Hersteller / Teilenummer | Supplier Part No is numéro d'article / Artikelnummer; the English names are the list in [Fields](fields.md#shown-names) |
 | part (in a device's part set) | article | Artikel | |
 | box (a function or location box) | cadre | Rahmen | the same words as the page frame for now; a checker may choose words that keep the two apart |
 | description | désignation | Beschreibung | |

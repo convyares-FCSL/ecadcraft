@@ -18,6 +18,27 @@ no rule for a field takes the one below, down to the built-in below. **Apply com
 removes the project's rules in one step. Fields are named by a fixed word (`part.order_code`; `fieldrules` lists
 them).
 
+## Shown names
+
+**This list is the one source for the words a person sees.** Every panel, table, printed page, CSV heading, Checks row
+and guide uses the shown name, and a new field is named here first. The stored and typed words (`maker`,
+`article_number`, `part.order_code`) are ids, not names, and are never shown as one.
+
+| Shown name | What it is | Never shown as |
+| --- | --- | --- |
+| Tag | The device's own designation, `-K01` | Name, Reference |
+| Description | What it is, in words | |
+| Manufacturer | Who makes the part | Maker |
+| Manufacturer Part No | The manufacturer's number for it | Part number, on its own |
+| Supplier | Who it is bought from | |
+| Supplier Part No | The supplier's number for it | Article number, Order code |
+| Qty | How many, or what length | Quantity |
+| Unit | What Qty counts: pieces or metres | |
+| Pack size | Pieces in one pack | Pack |
+
+A sentence may write them out ("the manufacturer part number is blank"). A project's display name replaces the shown
+name wherever the field appears.
+
 "Required" below is the built-in: **yes** (listed in Checks when blank), **no** (offered, off), or
 **identity** (always required, not a Check).
 
@@ -41,11 +62,11 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | Field | Kind | Required |
 | --- | --- | --- |
 | Manufacturer | typed | yes |
-| Manufacturer part number | typed | yes |
+| Manufacturer Part No | typed | yes |
 | Supplier | typed | no |
-| Supplier part number (order code) | typed | no |
+| Supplier Part No | typed | no |
 | Description | typed (a main part may use the device's) | no (yes for an accessory) |
-| Quantity | typed | yes |
+| Qty | typed | yes |
 | Unit (pcs, m) | typed | yes |
 | Pack size | typed | no |
 | Kit, sub-items, half (accessory) | typed | no |
@@ -56,7 +77,7 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | --- | --- | --- |
 | Item id | identity | identity |
 | Description | typed | yes |
-| Part (as above: manufacturer, part number, supplier, order code, quantity, unit, pack) | typed | manufacturer, part number, quantity, unit: yes |
+| Part (as above: manufacturer, manufacturer part number, supplier, supplier part number, quantity, unit, pack) | typed | manufacturer, manufacturer part number, quantity, unit: yes |
 | Location, function | typed | no |
 
 ## Enclosure, rail and trunking run
@@ -64,7 +85,7 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | Field | Kind | Required |
 | --- | --- | --- |
 | Enclosure: its location entry; run: its id | identity | identity |
-| Part (manufacturer, part number, supplier, order code, description, pack) | typed | no |
+| Part (manufacturer, manufacturer part number, supplier, supplier part number, description, pack) | typed | no |
 
 The BOM row's words come from the size or profile unless the part has its own description.
 
@@ -90,7 +111,7 @@ The BOM row's words come from the size or profile unless the part has its own de
 | Cores offered, cores | typed | yes |
 | Shield | typed | no |
 | Run length (metres) | typed | yes |
-| Part (manufacturer, part number, supplier, order code; quantity is the length ordered) | typed | manufacturer and part number: yes (each blank field from the cable type; with a part number of its own, the type's supplier, order code and description only when it is the type's) |
+| Part (manufacturer, manufacturer part number, supplier, supplier part number; quantity is the length ordered) | typed | manufacturer and manufacturer part number: yes (each blank field from the cable type; with a manufacturer part number of its own, the type's supplier, supplier part number and description only when it is the type's) |
 | Ends: planned location, function, gland | typed | location: yes; gland: no |
 | Rating inputs, load, protected by | typed | no |
 | User fields | user | no |
@@ -100,7 +121,7 @@ The BOM row's words come from the size or profile unless the part has its own de
 | Field | Kind | Required |
 | --- | --- | --- |
 | Name | identity | identity |
-| Part (manufacturer, part number, supplier, order code, description) | typed | manufacturer and part number: yes |
+| Part (manufacturer, manufacturer part number, supplier, supplier part number, description) | typed | manufacturer and manufacturer part number: yes |
 | Size, cores offered, core colours or scheme | typed | yes |
 | Shield, gland, outer diameter | typed | no |
 | Rating (material, temperature, conductor class, current, rated at) | typed | no |
@@ -111,7 +132,7 @@ The BOM row's words come from the size or profile unless the part has its own de
 | --- | --- | --- |
 | Strip tag | typed (identity) | identity |
 | Offer (positions and types) | typed | no |
-| Terminal part per type, PE part (manufacturer, part number, supplier, order code) | typed | manufacturer and part number: yes |
+| Terminal part per type, PE part (manufacturer, manufacturer part number, supplier, supplier part number) | typed | manufacturer and manufacturer part number: yes |
 | Accessories (end plates, markers, jumper bars) and their parts | typed | accessory part number (`strip.accessory_part_number`): yes; others no |
 | Terminal: position label, level | typed | identity |
 | Terminal: label per level | typed | no |

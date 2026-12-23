@@ -33,7 +33,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 
 | Word | Means |
 | --- | --- |
-| **device** | A real part with a tag (`-K01`), its properties (description, maker, part number, location `+`, function `=`), its type (`DeviceType`: power supply, protection, switching, …) and its connection points. A device without a tag (an outline converted with **Convert to Component**) is listed under "No tag". In code: `Device`. |
+| **device** | A real part with a tag (`-K01`), its properties (description, manufacturer, manufacturer part number, location `+`, function `=`), its type (`DeviceType`: power supply, protection, switching, …) and its connection points. A device without a tag (an outline converted with **Convert to Component**) is listed under "No tag". In code: `Device`. |
 | **symbol** | The drawing of a device, or part of one, on a page: a coil, a contact, a terminal block. One device can be drawn by several symbols on several pages (`-K01`'s coil on page 2, its contacts on pages 2 and 3). |
 | **representation** | The model's link between a subject (a device, a conductor, a cable) and what draws it on one page: a symbol, a drawn outline, a wire's route, a cable's slash or reference. |
 | **definition** | A symbol's shape and its connection points, embedded in the project (81 symbols come built in). |
@@ -155,7 +155,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **power values** | `PowerValues` | The power part of a device's datasheet values: dissipation, supply current, peak current, peak limit, derating, a fan's airflow or a heater's power, its diversity group. |
 | **dissipation** | `PowerValues::dissipation` | The heat a device gives off at its rated load, in watts, from its datasheet. |
 | **installation** | `Installation` | How an enclosure stands: on a wall or free-standing, each side free or against a neighbour or wall. Not a device's **mounting**. |
-| **heat transfer** | `HeatTransfer` | What an enclosure loses per kelvin: an entry of the project's heat-transfer table (W/m²K, from the enclosure maker) times its free surface, or typed for the whole enclosure (W/K). |
+| **heat transfer** | `HeatTransfer` | What an enclosure loses per kelvin: an entry of the project's heat-transfer table (W/m²K, from the enclosure's manufacturer) times its free surface, or typed for the whole enclosure (W/K). |
 
 ## Terminal strip accessories
 
@@ -188,7 +188,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | Word | Means |
 | --- | --- |
 | **node** | A physical collection of PLC devices in one location with one function: a CPU or a bus coupler with its I/O, power and communication modules. It usually has one or more network connections. The node **is** its head device (slot 0): no new object. |
-| **slot** | One physical device of a node, at a numbered place: slot 0 is the CPU or bus coupler, slots 1 and up are the modules (a 16-way digital output, a 4-way 4 to 20 mA analogue input, a power or communication module). A slot has a part number and symbols like any device. Its type comes from its card body. |
+| **slot** | One physical device of a node, at a numbered place: slot 0 is the CPU or bus coupler, slots 1 and up are the modules (a 16-way digital output, a 4-way 4 to 20 mA analogue input, a power or communication module). A slot has a part and symbols like any device. Its type comes from its card body. |
 | **slot type** | DI, DQ, AI, AO, RTD, IOL, PS, PM, CM. |
 | **channel** | One function of a slot, usually one to four connections: one analogue input, a two-wire digital output, a nine-pin serial port. It has one or more **channel points**, one per **role**. |
 | **role** | What a channel point is: `in`, `out`, `+`, `-`, `U+`, `U-`, `Uv`, `I+`, `S+`, `S-`, `I-`, `L+`, `C/Q`, `L-`. |
