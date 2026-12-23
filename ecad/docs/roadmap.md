@@ -184,7 +184,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-11 | Add, duplicate and delete rows from the ribbon in every list, and go to a row's page or its place on the panel | Greyed; some lists have their own | Design |
 | DEV-12 | Your own fields on a device, shown and typed in its panel | Command only | Design |
 | DEV-13 | Linked devices seen, edited and used | Command only, and nothing reads a link | Design |
-| DEV-14 | A breaker's own rated current in the Devices list | The column shows what a device draws | Design |
 | DEV-15 | Set the contacts while placing a device | Afterwards, in the panel | Use |
 | DEV-16 | Merge two connectors that each hold one half | Not built | Owner |
 | DEV-17 | Printed names accepted everywhere, a connector on its device and a pin included | Partly: device tags | Use |

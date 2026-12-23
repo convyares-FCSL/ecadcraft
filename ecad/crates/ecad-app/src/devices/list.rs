@@ -1,7 +1,8 @@
 //! Devices as a column set: tag and description set here (inline edits run
 //! `setprop`, the same command, transaction and refusal as on the page); function, location
 //! ("from box" where a box gives it), symbol, pages placed (a go-to), part and state read. Filter
-//! chips: Provisional, Not on a page yet. The search also finds a whole location or function code (`+CP1`).
+//! chips: Provisional, Not on a page yet. The search also finds a whole location or function code (`+CP1`)
+//! and a protective device's rated current (`16 A`).
 //!
 //! **Update map.** The rows are the Devices list's entries ([`ecad_engine::reports::device_list`]) plus
 //! each device's resolved location. On each sync the project's device feed
@@ -15,6 +16,7 @@ use ecad_text_macros::{en, tr};
 use std::collections::{BTreeSet, HashMap};
 
 use ecad_electrical::devices::device_list::DeviceEntry;
+use ecad_electrical::devices::ratings::{RatedAt, rated_at};
 use ecad_model::DeviceId;
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, TableSource, Width};
@@ -34,7 +36,8 @@ pub const MAKER: ColumnId = ColumnId(9);
 /// Whether the device is left out of the BOM (a virtual item): no data yet.
 pub const EXCLUDE: ColumnId = ColumnId(10);
 
-/// The heat the device gives off at its rated load, the current it draws, and whether it is in its panel.
+/// The heat the device gives off at its rated load, the current it draws (a protective device: what it is rated at),
+/// and whether it is in its panel.
 pub const LOSS: ColumnId = ColumnId(11);
 pub const CURRENT: ColumnId = ColumnId(12);
 pub const PANEL: ColumnId = ColumnId(13);
@@ -86,7 +89,7 @@ pub fn columns() -> Vec<Column> {
         Column::read(PART.0, en!("cables.editor.part_number"), Width::Initial(150.0)).groupable(),
         Column::read(PARTS.0, en!("devices.detail.parts"), Width::Initial(56.0)).align(ecad_widgets::table::Align::Right),
         Column::read(EXCLUDE.0, en!("workspace.detail.exclude_from_bom"), Width::Initial(120.0)),
-        Column::read(CURRENT.0, en!("electrical.current"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
+        Column::read(CURRENT.0, en!("electrical.current"), Width::Initial(120.0)).align(ecad_widgets::table::Align::Right),
         Column::read(LOSS.0, en!("devices.list.loss"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
         Column::read(PANEL.0, en!("wires.rating.panel"), Width::Initial(90.0)).groupable(),
         Column::read(SYMBOL.0, en!("commands.actions.symbol"), Width::Initial(160.0)).groupable(),
@@ -113,6 +116,8 @@ pub struct DeviceRow {
     /// Its datasheet's dissipation, watts, and the current it draws, amperes.
     pub loss: Option<f64>,
     pub current: Option<f64>,
+    /// A protective device's rated current or setting range with its curve or class; shown in place of `current`.
+    pub rated: Vec<RatedAt>,
     pub panel: InPanel,
 }
 
@@ -162,8 +167,19 @@ fn row(doc: &ecad_model::Document, e: &DeviceEntry, cache: &mut ecad_electrical:
         parts: if set > 0 { set } else { usize::from(main) },
         loss: power.dissipation.map(|w| w.0),
         current: power.supply_current.map(|a| a.0),
+        rated: doc.devices().get(&e.id).map(|d| rated_at(&d.device_type)).unwrap_or_default(),
         panel,
     }
+}
+
+/// `curve B, 16 A`; `2 A; 4 A`: each rating with its curve or trip class in the interface's language.
+fn rated_text(rated: &[RatedAt]) -> String {
+    let part = |(word, text): &(&'static str, String)| match (*word, text.rsplit_once(' ')) {
+        ("curve", Some((_, curve))) => tr!("devices.list.trip_curve", curve = curve.to_string()),
+        ("trip_class", Some((_, class))) => tr!("devices.list.trip_class", class = class.to_string()),
+        _ => text.clone(),
+    };
+    rated.iter().map(|r| r.parts.iter().map(part).collect::<Vec<_>>().join(", ")).collect::<Vec<_>>().join("; ")
 }
 
 impl DevicesSource {
@@ -254,6 +270,11 @@ impl TableSource for DevicesSource {
             }
             PARTS => Cell::Number(r.parts as f64, ""),
             LOSS => r.loss.map_or_else(|| Cell::read(crate::reports::report::DASH), |w| Cell::Number(w, "W")),
+            CURRENT if !r.rated.is_empty() => match r.rated.iter().filter_map(|x| x.amps).max_by(f64::total_cmp) {
+                Some(value) => Cell::Quantity { value, text: rated_text(&r.rated) },
+                // A curve or class typed without its current.
+                None => Cell::read(rated_text(&r.rated)),
+            },
             CURRENT => r.current.map_or_else(|| Cell::read(crate::reports::report::DASH), |a| Cell::Number(a, "A")),
             PANEL => match r.panel {
                 InPanel::Placed => Cell::read(tr!("power.list.placed")),
@@ -303,12 +324,12 @@ impl TableSource for DevicesSource {
         }
         // A whole location or function code (`+CP1`, `=PUMP`) finds the devices that have it.
         let q = query.trim();
+        let close = |t: &str| t.to_lowercase().replace(' ', "");
+        let rated = |r: &DeviceRow| close(&rated_text(&r.rated)).contains(&close(q));
         let code = |e: &Option<(String, String)>| e.as_ref().is_some_and(|(_, c)| c.eq_ignore_ascii_case(q));
-        Some(
-            self.rows.get(&key).is_some_and(|r| {
-                ecad_electrical::devices::device_list::matches(&r.entry, query) || code(&r.location_entry) || code(&r.function_entry)
-            }),
-        )
+        Some(self.rows.get(&key).is_some_and(|r| {
+            ecad_electrical::devices::device_list::matches(&r.entry, query) || code(&r.location_entry) || code(&r.function_entry) || rated(r)
+        }))
     }
 }
 

@@ -160,6 +160,11 @@ pub enum Cell {
     Text(String),
     /// A number with a unit, right-aligned; sorts by value.
     Number(f64, &'static str),
+    /// A value in words around a number (`curve B, 16 A`): drawn like a number, sorts by `value` among them.
+    Quantity {
+        value: f64,
+        text: String,
+    },
     /// A value set here: drawn as a field, edited in place (only in a [`ColumnKind::Set`] column).
     Input(String),
     /// A value read from the drawing: grey text; `go` makes it a go-to.
@@ -255,7 +260,7 @@ impl Cell {
     pub fn text<'a>(&'a self, words: &'a Words) -> Cow<'a, str> {
         match self {
             Cell::Text(t) | Cell::Input(t) | Cell::Provisional(t) | Cell::Badge(t, _) => Cow::Borrowed(t),
-            Cell::Read { text, .. } => Cow::Borrowed(text),
+            Cell::Read { text, .. } | Cell::Quantity { text, .. } => Cow::Borrowed(text),
             Cell::Number(v, unit) => Cow::Owned(number_text(*v, unit)),
             Cell::Lanes(l) => Cow::Borrowed(&l.text),
             Cell::Tree { text, .. } => Cow::Borrowed(text),
