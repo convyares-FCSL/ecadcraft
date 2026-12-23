@@ -46,7 +46,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **connector half** | The plug or the socket side of a connector, drawn as a body with one connection point per pin. Mated pins of the two halves are one net: `-X03:1`. |
 | **bulkhead** | A connector through a panel wall; each pin is one connection point that wires reach from both sides: `-X04:1`. |
 | **sub-part** | A device that belongs to another device and is named by it, with no tag of its own: a sensor's connector `X01` prints as `-B07 X01`. In code `PartOf` on the device. |
-| **card body** | The outline of a PLC card or CPU, with its supply points; its channels join it as PLC input and output symbols: `-A01:L+`. |
+| **card body** | The outline of a PLC slot, a CPU included, with its supply points; its channels join it as PLC input and output symbols: `-A01:L+`. |
 
 ## Connections
 
@@ -144,7 +144,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | Word | In code | Means |
 | --- | --- | --- |
 | **source** | — | A device that feeds others and has a capacity: a fuse, MCB, RCBO or motor circuit breaker, one output of a fuse bank, a fuse position of a terminal strip, a power supply's output. |
-| **load** | — | A device that draws current from a source: a load, motor, indicator, sensor, a coil, a PLC station, a power supply's input, or any device with a typed supply current. |
+| **load** | — | A device that draws current from a source: a load, motor, indicator, sensor, a coil, a PLC node, a power supply's input, or any device with a typed supply current. |
 | **load tree** | — | Each source and what it feeds, traced from the drawing. A source fed by another (an MCB feeding a power supply) is a **branch** of it. |
 | **capacity** | — | What a source may deliver continuously: its rated current, derated where typed. |
 | **running**, **peak**, **spare** | — | The current a source's loads draw together after diversity; running plus the largest start; capacity minus running. |
@@ -185,12 +185,14 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 
 ## PLC nodes, slots and channels
 
+The full definitions and their rules are in [PLC](../design/plc.md).
+
 | Word | Means |
 | --- | --- |
-| **node** | A physical collection of PLC devices in one location with one function: a CPU or a bus coupler with its I/O, power and communication modules. It usually has one or more network connections. The node **is** its head device (slot 0): no new object. |
-| **slot** | One physical device of a node, at a numbered place: slot 0 is the CPU or bus coupler, slots 1 and up are the modules (a 16-way digital output, a 4-way 4 to 20 mA analogue input, a power or communication module). A slot has a part and symbols like any device. Its type comes from its card body. |
-| **slot type** | DI, DQ, AI, AO, RTD, IOL, PS, PM, CM. |
-| **channel** | One function of a slot, usually one to four connections: one analogue input, a two-wire digital output, a nine-pin serial port. It has one or more **channel points**, one per **role**. |
+| **node** | A collection of slots headed by a CPU or a bus coupler, or one device on a fieldbus or Ethernet network, which may have no slots: `N01`. Not "rack" or "station". |
+| **slot** | One collection of terminals in a node, normally one part and one type: a "16x DI", a "2x AI", a CPU, a supply. It carries the tag: `N01S05`. Not "card" or "module". |
+| **PLC type** | What a slot is: CPU, coupler, DI, DQ, AI, AO, mixed, IO-Link, communication, supply, safety. |
+| **channel** | One signal of a slot, or one IO-Link port, usually with one to four connections. It has one or more **channel points**, one per **role**. |
 | **role** | What a channel point is: `in`, `out`, `+`, `-`, `U+`, `U-`, `Uv`, `I+`, `S+`, `S-`, `I-`, `L+`, `C/Q`, `L-`. |
 | **pin** | The label printed at a channel point and typed after the tag (`-A02:4`): the point's connection point label. |
 | **channel number** | The channel's index shown from the slot's first number (0 or 1): `channel 3`. |

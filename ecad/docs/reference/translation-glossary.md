@@ -11,8 +11,8 @@ own word. Don't reuse one id for both.
 
 | English | Meaning | French | German | Not to confuse with |
 | --- | --- | --- | --- | --- |
-| slot | a text slot in a symbol | emplacement de texte | Feld | a PLC card slot |
-| slot | a PLC card slot in a rack | emplacement de carte | Steckplatz | a text slot |
+| slot | a text slot in a symbol | emplacement de texte | Feld | a PLC slot |
+| slot | a PLC slot in a node | emplacement de carte | Steckplatz | a text slot |
 | panel | a part of the window | panneau | Bereich | the cabinet |
 | panel / enclosure | the cabinet or box the devices are built into | armoire (coffret for a small wall box) | Gehäuse (Schaltschrank for a floor-standing cabinet) | a part of the window; never "enveloppe" |
 | panel | the cabinet that holds the devices | armoire | Schaltschrank | a part of the window |
@@ -75,7 +75,7 @@ their own id.
 | wire report / cable report | liste des fils / liste des câbles | Drahtliste / Kabelliste | |
 | I/O list | liste des E/S | E/A-Liste | |
 | PLC | automate | SPS | |
-| rack / card / channel | rack / carte / voie | Baugruppenträger / Baugruppe / Kanal | for slot, see above |
+| node / channel (PLC) | nœud / voie | Knoten / Kanal | for slot, see above |
 | revision | révision | Revision | |
 | approved | approuvé | genehmigt | not the same as released |
 | check (the Checks list) | vérification | Prüfung | |
@@ -116,7 +116,7 @@ not read as an adjective.
 ## Kept as written
 
 `{placeholders}`, device tags and references, `Ctrl`/`Shift`/`Alt` shortcuts (not `Strg`), units, file names
-and types (`PDF`, `CSV`, `DXF`, `JSON`), PLC card types (`DI`, `DQ`, `AI`, `AO`), command words and the options
+and types (`PDF`, `CSV`, `DXF`, `JSON`), PLC types (`DI`, `DQ`, `AI`, `AO`), command words and the options
 in a tool prompt's square brackets, ids with dots, product names. A trailing `…` and edge spaces stay.
 
 ## Style

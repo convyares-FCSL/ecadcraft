@@ -37,7 +37,9 @@ and guide uses the shown name, and a new field is named here first. The stored a
 | Pack size | Pieces in one pack | Pack |
 | Function | What an object is for, the IEC 81346 `=` aspect; nothing else is a function | |
 | Location | Where it is, the IEC 81346 `+` aspect | |
-| Device type, Cable type, Wire type, PLC type | Always in full; PLC type is what a PLC card is (`DI`, `DQ`, `AI` …) | Type, on its own; Card type, Card function |
+| Device type, Cable type, Wire type, PLC type | Always in full; PLC type is what a PLC slot is (`CPU`, `DI`, `AI` …) | Type, on its own; Card type, Slot type, Card function |
+| Node | A collection of PLC slots, or one device on a network ([PLC](../design/plc.md)) | Rack, Station |
+| Slot | One collection of terminals in a node: a "16x DI" | Card, Module |
 | PLC variable | The name a channel has in the PLC program | PLC tag, Tag |
 
 A part is described the same way whatever it belongs to: a terminal, a PE terminal, an accessory, a cable, an
@@ -156,13 +158,15 @@ The BOM row's words come from the size or profile unless the part has its own de
 | Family, size, location per half | typed | no |
 | Main part, accessories | typed (as Device) | as Device |
 
-## PLC rack, card and channel
+## PLC node, slot and channel
+
+What each one is: [PLC](../design/plc.md).
 
 | Field | Kind | Required |
 | --- | --- | --- |
-| Rack: network, address, head, address style, supply, backplane budget, power | typed | no |
-| Card: rack, slot | typed | yes |
-| Card: PLC type, attributes, address, start, size, supply, backplane current | typed | PLC type: yes; others no |
+| Node: network, address, head, address style, supply, backplane budget, power | typed | no |
+| Slot: node, number | typed | yes |
+| Slot: PLC type, attributes, address, start, size, supply, backplane current | typed | PLC type: yes; others no |
 | Channel: number | typed (identity) | identity |
 | Channel: text, address, PLC variable, safe state | typed | text: yes; others no |
 

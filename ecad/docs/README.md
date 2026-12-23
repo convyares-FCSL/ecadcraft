@@ -93,5 +93,5 @@ docs below and the brief moves to the archive.
 - Why each part works the way it does: [agent access](design/agent.md), [cables](design/cables.md),
   [defaults](design/defaults.md), [devices](design/devices.md), [history](design/history.md),
   [interaction](design/interaction.md), [nets](design/nets.md), [numbering](design/numbering.md),
-  [object model](design/object-model.md), [references](design/references.md), [styles](design/styles.md),
+  [object model](design/object-model.md), [PLC](design/plc.md), [references](design/references.md), [styles](design/styles.md),
   [terminal strips](design/terminal-strips.md), [UI](design/ui.md), [views](design/views.md).
