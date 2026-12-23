@@ -128,7 +128,7 @@ text tool, so the cloud and the note are only in the caption's menu, and the sym
 | --- | --- | --- | --- |
 | Draw | Line, Rectangle, Circle, Fill | Polyline, Arc, Polygon | Schematic, Single-line, Panel layout, Symbols, Title blocks |
 | Modify | Move, Rotate, Mirror, Edit, as today | Copy, Align, Array, Offset, Chamfer, Fillet, Trim, Extend, Break, Join, Lengthen, Match properties | The same as Draw |
-| Annotate | Text, Note, Cloud, Rev mark; Location or Dimension as today | | Schematic, Single-line, Panel layout |
+| Annotate | Text, Note; on pages also Cloud, Rev mark, and Location or Dimension as today | | The same as Draw |
 | Measure | Distance, Area | | The same as Draw |
 
 - The order is Draw, Modify, Annotate, Measure (owner), the same on every tab. A tab's own groups, such as Place and
