@@ -360,6 +360,11 @@ impl JumperBarInfo {
         self.ends.range((i, 0)..=(i, u8::MAX)).next().is_some()
     }
 
+    /// The clamps it joins of the terminal of plan row `i`, lowest first.
+    pub fn clamps_at(&self, i: usize) -> impl Iterator<Item = u8> + '_ {
+        self.ends.range((i, 0)..=(i, u8::MAX)).map(|(_, clamp)| *clamp)
+    }
+
     /// Whether it names level `n` of any position.
     pub fn names_level(&self, n: u32) -> bool {
         self.levels.contains(&n)

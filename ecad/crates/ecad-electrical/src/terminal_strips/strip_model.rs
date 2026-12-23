@@ -313,8 +313,54 @@ impl StripData {
         self.acc.jumper_bars.iter().filter(|l| passes(l)).map(|l| (l, l.joins(i))).collect()
     }
 
+    /// What jumper bar `l`'s line goes through, in plan order: each terminal it joins (its plan row) and the side it is
+    /// on there. A terminal that breaks the net is joined on the side of the clamp named, on both when both are; at any
+    /// other terminal, whose clamps are one piece of metal, the line keeps the side it is on.
+    pub fn bar_points(&self, l: &crate::terminal_strips::accessories::JumperBarInfo) -> Vec<(usize, BarSide)> {
+        let Some((first, last)) = l.rows() else { return Vec::new() };
+        let named = |i: usize| -> Vec<BarSide> {
+            let mut sides: Vec<BarSide> = if self.rows.get(i).is_some_and(BlockRow::breaks) {
+                l.clamps_at(i).map(|c| if c < 2 { BarSide::Clamp1 } else { BarSide::Clamp2 }).collect()
+            } else {
+                Vec::new()
+            };
+            sides.dedup();
+            sides
+        };
+        let mut side = (first..=last).find_map(|i| named(i).first().copied()).unwrap_or(BarSide::Clamp1);
+        let mut out = Vec::new();
+        for i in (first..=last).filter(|i| l.joins(*i)) {
+            let mut at = named(i);
+            if at.is_empty() {
+                at.push(side);
+            } else if at.first() != Some(&side) {
+                at.reverse();
+            }
+            for s in at {
+                side = s;
+                out.push((i, s));
+            }
+        }
+        out
+    }
+
+    /// The clamps the jumper bars on plan row `i` are on, where its terminal breaks the net, bar by bar in lane order:
+    /// `1`, `2` (once when all are on the same), `1, 2`; `1+2` for one bar on both. `None` on any other terminal, and on one no bar joins.
+    pub fn bar_clamps(&self, i: usize) -> Option<String> {
+        self.rows.get(i).filter(|r| r.breaks())?;
+        let mut on: Vec<_> = self.acc.jumper_bars.iter().filter(|l| l.joins(i)).collect();
+        on.sort_by_key(|l| l.lane);
+        let clamps = |l: &crate::terminal_strips::accessories::JumperBarInfo| l.clamps_at(i).map(|c| c.to_string()).collect::<Vec<_>>().join("+");
+        let mut each: Vec<String> = on.into_iter().map(clamps).collect();
+        // All on the same: said once.
+        if each.iter().all(|c| Some(c) == each.first()) {
+            each.truncate(1);
+        }
+        (!each.is_empty()).then(|| each.join(", "))
+    }
+
     /// The Bridge cell of a terminal row: `● n`, then one mark per jumper bar
-    /// lane: `●` on a terminal it joins, `┆` past one it does not.
+    /// lane: `●` on a terminal it joins, `┆` past one it does not; then the clamps joined where it breaks the net.
     pub fn bridge_cell(&self, i: usize) -> String {
         let mut text = self.rows.get(i).and_then(|r| r.bridge_group).map_or_else(String::new, |g| format!("\u{25cf} {g}"));
         let at = self.jumper_bars_at(i);
@@ -331,8 +377,18 @@ impl StripData {
             }
             text.extend(marks);
         }
+        if let Some(clamps) = self.bar_clamps(i) {
+            text.push_str(&format!(" clamp {clamps}"));
+        }
         text
     }
+}
+
+/// The side of a terminal's break a jumper bar is on: clamp 1's, or that of clamp 2 and any after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BarSide {
+    Clamp1,
+    Clamp2,
 }
 
 /// One row of a strip's plan in physical order.

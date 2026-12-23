@@ -53,7 +53,7 @@ fn strip(tag: &str, bars: &[&str]) -> (tempfile::TempDir, H, DeviceId) {
 }
 
 /// The entities of strip `s`'s graphic page, opened new.
-fn strip_page(h: &mut H, s: DeviceId) -> Vec<EntityKind> {
+pub(super) fn strip_page(h: &mut H, s: DeviceId) -> Vec<EntityKind> {
     ok(h, &format!(r#"newpage {{"generated":"terminal_blocks","style":"graphic","strip":"{}"}}"#, s.hex()));
     let page = *doc(h).page_order().last().unwrap();
     h.state_mut().show_page(page).unwrap();

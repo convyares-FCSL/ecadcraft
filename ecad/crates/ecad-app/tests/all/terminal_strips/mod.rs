@@ -1,3 +1,4 @@
+mod bar_clamps_on_the_demo;
 pub(crate) mod edges;
 pub(crate) mod jumper_undrawn_on_the_demo;
 pub(crate) mod levels_apart;

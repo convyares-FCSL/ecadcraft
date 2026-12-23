@@ -144,7 +144,8 @@ To keep a jumper bar but stop drawing it, hide it: **Hide** in the Jumper tool b
 
 On a multi-level strip a jumper bar joins one level across positions (the `+` levels of a sensor strip,
 for example) or the levels of one position. On a fuse or disconnect level a jumper bar is on clamp 1 unless its
-positions say clamp 2: `1.1/2-4.1/2`. The BOM counts jumper bars as bought: jumper bars that meet in a lane on one
+positions say clamp 2: `1.1/2-4.1/2`, or `1, 2.1/2` for clamp 1 of terminal 1 and clamp 2 of terminal 2. The terminal
+plan, the Reports table and the CSV name the clamp on such a terminal (`clamp 2`). The BOM counts jumper bars as bought: jumper bars that meet in a lane on one
 level are one run, and each part's runs are cut from bars of the bar size (10 unless the strip or project says
 otherwise). A run longer than a bar is a row, bought as whole bars of its own (a 24-position row takes 3 bars of
 10); its offcut stays with it, and two rows' offcuts never share a bar. The shorter runs are pieces, cut from the
@@ -172,7 +173,9 @@ Add a generated page from **New page ▾** in the Book (see [Pages](pages.md#gen
   beside its label. PE levels are green and yellow, spare positions dashed, a fuse shows its break mark and
   rating. Each jumper bar is a line of its own, on whatever level it runs, with a dot on every terminal it joins and
   none where it only passes; bars that meet on one terminal read as one line. It is dashed where it skips a terminal
-  of its level. The name of the potential a terminal carries stands over it, once for a group of neighbours on the same potential, with a line on to the last of
+  of its level. On a fuse or disconnect terminal the dot is on the side of the break its clamp is on: above it for clamp 1,
+  below it for clamp 2. A bar that joins clamp 1 of one terminal and clamp 2 of another steps from one side to the other
+  between them. The name of the potential a terminal carries stands over it, once for a group of neighbours on the same potential, with a line on to the last of
   them; terminals with none have no name, and a net that joins two potentials names both (`L1 + L3`). Where a fuse's or
   disconnect's clamp 2 carries another potential, that one stands below. Accessories (end plates, end stops,
   partitions) are columns of their own, drawn only where the strip has them; markers are small boxes on top.
