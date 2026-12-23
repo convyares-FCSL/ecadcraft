@@ -71,6 +71,51 @@ pub fn register_sheet_font() -> bool {
     cadcraft_engine::fonts::ttf::register_faces(&SHEET_FACES).is_ok() || !cadcraft_engine::fonts::ttf::embedder_faces().is_empty()
 }
 
+/// What a page shows for a sign ECAD writes that its font lacks: the sheet font has no arrows, ticks or Greek phi, and
+/// a font's missing sign prints as an empty box. `None`: a sign with no stand-in.
+fn stand_in(sign: char) -> Option<&'static str> {
+    Some(match sign {
+        '\u{25b8}' | '\u{2192}' => ">",
+        '\u{21b3}' => "\u{2013}",
+        '\u{2713}' => "\u{221a}",
+        '\u{21bb}' => "*",
+        '\u{2298}' => "\u{d7}",
+        '\u{3c6}' => "phi",
+        _ => return None,
+    })
+}
+
+/// `text` as it is drawn in `font`: each sign the font lacks as its [`stand_in`].
+fn in_font<'a>(font: &cadcraft_engine::fonts::TextFont, text: &'a str) -> std::borrow::Cow<'a, str> {
+    let cadcraft_engine::fonts::TextFont::Outline(face) = font else { return text.into() };
+    let lacks = |c: char| stand_in(c).filter(|_| !face.has_glyph(c));
+    if !text.chars().any(|c| lacks(c).is_some()) {
+        return text.into();
+    }
+    text.chars()
+        .fold(String::with_capacity(text.len()), |mut out, c| {
+            match lacks(c) {
+                Some(s) => out.push_str(s),
+                None => out.push(c),
+            }
+            out
+        })
+        .into()
+}
+
+/// Write a text ECAD draws with the signs its style's font has ([`in_font`]); `d` holds the text styles.
+pub(crate) fn printable(d: &cadcraft_engine::doc::Drawing, e: &mut cadcraft_engine::doc::Entity) {
+    let cadcraft_engine::doc::EntityKind::Text(t) = &mut e.kind else { return };
+    if !t.value.chars().any(|c| stand_in(c).is_some()) {
+        return;
+    }
+    let Some(style) = d.text_styles.iter().find(|s| s.name.eq_ignore_ascii_case(&t.style)) else { return };
+    let font = cadcraft_engine::fonts::TextFont::resolve(&style.font);
+    if let std::borrow::Cow::Owned(value) = in_font(&font, &t.value) {
+        t.value = value;
+    }
+}
+
 /// CADCraft's fonts as the rules' [`TextMetrics`]: a font is found when CADCraft's font table
 /// has it, and a text's width is CADCraft's measure of it in that font.
 #[derive(Debug, Clone, Copy, Default)]
@@ -83,7 +128,7 @@ impl TextMetrics for EngineMetrics {
 
     fn width(&self, name: &str, text: &str, height: f64) -> f64 {
         let font = cadcraft_engine::fonts::TextFont::resolve(name);
-        cadcraft_engine::fonts::text_width(&font, text, height, 1.0)
+        cadcraft_engine::fonts::text_width(&font, &in_font(&font, text), height, 1.0)
     }
 
     fn stroke_font(&self) -> &str {

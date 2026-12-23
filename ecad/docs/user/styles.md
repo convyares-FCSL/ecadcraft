@@ -100,7 +100,8 @@ font's **SemiBold** face where it has one, on screen and in print, so small text
 the font's Bold face, else that SemiBold. Publish's **Text weight** can print and export in the regular face
 instead ([Publish](publish.md)). A font the
 computer does not have falls back to ECAD's stroke font, where bold is drawn as a heavier line; the
-project's stored font name is kept.
+project's stored font name is kept. A sign ECAD writes that the font lacks is drawn, on screen and on paper, with signs it
+has: an arrow as `>`, `cos φ` as `cos phi`. Text you draw on a page yourself is left as you wrote it.
 
 To change the font and each kind's height, bold and shown state in one step: **Settings ▸ Pages and
 sheets ▸ Text styles**. **OK** writes every change as one undoable step; Cancel or Esc writes

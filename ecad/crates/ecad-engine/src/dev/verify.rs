@@ -122,6 +122,12 @@ pub(crate) fn verify_page_pending(
     sheet: usize, reports: Option<&ReportModels>, colours: &'static ecad_model::palette::Sheet,
 ) -> Verification {
     let mut v = Verification::default();
+    // A text's signs as the page draws them, on both sides.
+    let computed_key = |e: &Entity| {
+        let mut e = e.clone();
+        crate::styles::draw::printable(drawing, &mut e);
+        computed_key(&e)
+    };
     let fans = crate::cables::views::drawings_on_page(doc, page, fan, tol);
     let hidden: BTreeSet<ItemId> = fans.values().flat_map(|f| f.hidden.iter().copied()).collect();
     let mut fan_shown: BTreeMap<String, usize> = BTreeMap::new();
