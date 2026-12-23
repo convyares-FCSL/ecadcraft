@@ -142,7 +142,7 @@ nets are numbered, and, when typed:
 `earth`; none is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each: select
 a cell and type (or Enter, F2 or a double-click first), then Enter. A refusal shows under the cell. Editing a name renames the
 potential (below); a name already in the table asks `24V is a potential already. Merge 24VDC into it?` with
-**Merge** and **Cancel**. The ribbon's **Add potential** opens a name field: Enter adds the row (numbered, no prefix), Esc
+**Merge** and **Cancel**, and says that arrows of the two names become one net. The ribbon's **Add potential** opens a name field: Enter adds the row (numbered, no prefix), Esc
 or a click elsewhere adds nothing. **Remove** drops the selected row and leaves nothing selected. When the
 project cannot be changed here (a release, or writes off), the table is read only and the ribbon's Add
 potential and Remove say why. A Checks row about a potential's supply offers **Open
@@ -154,10 +154,13 @@ A row that wires carry cannot be left out: `L1 is on 38 wires. Rename it into an
 set those wires first.` A wire type naming a row that goes is cleared in the same step.
 
 `renamepotential {"from": "24V", "to": "24VDC"}` renames a potential's row, in one undo step. Wires, lines and wire
-types name a row by its id, so none of them changes: they read the new name. Continuation arrows named after the old
-potential keep their name, so their wires leave the potential: rename those arrows too. Renaming to a name already in
-the table merges the two, and is refused unless `"merge": true`: the existing row stays, and the wires and wire type of
-the other move to it (the reply says how many wires). A potential typed that the table has no row for gets its row in
+types name a row by its id, so none of them changes: they read the new name. Continuation arrows named after the
+potential take the new name in the same step, on every page; an arrow with another name (a signal) keeps it. When
+arrows of another net have the new name already, the rename is refused, as it would join the two nets: rename those
+arrows first. Renaming to a name already in the table merges the two, and is refused unless `"merge": true`: the
+existing row stays, and the wires, wire type and arrows of the other move to it (the reply says how many wires and
+arrows). Arrows of the two names are one net from then on; the command line says so. The merge is refused when those
+nets carry different potentials or have different wire numbers fixed by hand. A potential typed that the table has no row for gets its row in
 the same step.
 
 ## Wire numbers
