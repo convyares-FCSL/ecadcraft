@@ -15,6 +15,7 @@
 //! | --- | --- |
 //! | `CreateWire` / `DeleteWire` (the commit's wire rewrite included) | that conductor; the connection points at its ends; their nets (before and after) and the nets sharing their numbers |
 //! | any op that changes a net | the wiring rows ([`miswired`]) of the devices with two points on it, and of those that had such a row |
+//! | the same | the supplies that go nowhere: at the devices touched, and at those whose last trace visited a net it changed (the nets are kept) |
 //! | `AddRoute` / `RemoveRoute` / `ModifyRoute` | that route (open end, loose route, looks connected, drawn away); free route ends near its old and new path; the connection points it lands on before and after |
 //! | `AddConnectionPoint` / `RemoveConnectionPoint` / `ModifyConnectionPoint` (its role) | that point, its device and its net |
 //! | `CreateDevice` / `DeleteDevice` / `SetProperty` component | that component (its contact count against its part's `contacts`); its points' nets; continuations with its name (partners) |
@@ -178,6 +179,8 @@ check_kinds! {
     LoadShorted = "load-shorted", Error, "Load with both sides on one net";
     /// A pole of a contact or protective device with both sides on one net.
     ContactBypassed = "contact-bypassed", Warning, "Contact with both sides on one net";
+    /// A pole wired on one side only, whose supply comes to no load.
+    SupplyDeadEnd = "supply-dead-end", Warning, "Supply that goes nowhere";
     LonelyContinuation = "lonely-continuation", Info, "Continuation without partner";
     /// An arrow with a wire on its tail and another on its tip (a wire lands on one place of an arrow, never both).
     ArrowLandedTwice = "arrow-landed-twice", Warning, "Arrow with wires on both its tail and its tip";
@@ -732,6 +735,7 @@ impl Check {
             | Kind::HeatNoLoss
             | Kind::UnderlayOutOfDate
             | Kind::LoadShorted
+            | Kind::SupplyDeadEnd
             | Kind::ContactBypassed
             | Kind::UnderlayUnknownDevice
                 if !self.said.is_empty() =>
@@ -877,6 +881,8 @@ pub enum Key {
     Device(DeviceId),
     /// A device's wiring rows: a load shorted, a contact bypassed ([`miswired`]).
     Miswired(DeviceId),
+    /// A device's poles where a supply goes nowhere ([`miswired`]).
+    DeadEnd(DeviceId),
     /// A continuation's rows (no partner).
     Aid(ecad_model::AidId),
     /// The reference ends of a cable (orphans).

@@ -11,7 +11,10 @@
     "checks.kind.contact_bypassed": "Contact with both sides on one net",
     "checks.which.tag_a_and_b_are_on_one_net": "{tag}: {a} and {b} are on one net",
     "checks.which.tag_a_and_b_are_on_one_net_so_it_can_never_work": "{tag}: {a} and {b} are on one net, so it can never work",
-    "checks.which.tag_a_b_is_bypassed_both_sides_are_on_one_net": "{tag}:{a}-{b} is bypassed: both sides are on one net"
+    "checks.which.tag_a_b_is_bypassed_both_sides_are_on_one_net": "{tag}:{a}-{b} is bypassed: both sides are on one net",
+    "checks.kind.supply_dead_end": "Supply that goes nowhere",
+    "checks.which.the_line_into_point_feeds_nothing_far_has_no_wire": "The line into {point} feeds nothing: {far} has no wire",
+    "checks.which.the_line_into_point_feeds_nothing_far_have_no_wire": "The line into {point} feeds nothing: {far} have no wire"
   },
   "fr": {
     "checks.panel.remove_the_repeat": "Supprimer la répétition",
@@ -25,7 +28,10 @@
     "checks.kind.contact_bypassed": "Contact dont les deux côtés sont sur un même réseau",
     "checks.which.tag_a_and_b_are_on_one_net": "{tag} : {a} et {b} sont sur un même réseau",
     "checks.which.tag_a_and_b_are_on_one_net_so_it_can_never_work": "{tag} : {a} et {b} sont sur un même réseau, il ne peut donc jamais fonctionner",
-    "checks.which.tag_a_b_is_bypassed_both_sides_are_on_one_net": "{tag}:{a}-{b} est court-circuité : les deux côtés sont sur un même réseau"
+    "checks.which.tag_a_b_is_bypassed_both_sides_are_on_one_net": "{tag}:{a}-{b} est court-circuité : les deux côtés sont sur un même réseau",
+    "checks.kind.supply_dead_end": "Alimentation qui ne mène nulle part",
+    "checks.which.the_line_into_point_feeds_nothing_far_has_no_wire": "La ligne vers {point} n'alimente rien : {far} n'a pas de fil",
+    "checks.which.the_line_into_point_feeds_nothing_far_have_no_wire": "La ligne vers {point} n'alimente rien : {far} n'ont pas de fil"
   },
   "de": {
     "checks.panel.remove_the_repeat": "Wiederholung entfernen",
@@ -39,6 +45,9 @@
     "checks.kind.contact_bypassed": "Kontakt mit beiden Seiten an einem Netz",
     "checks.which.tag_a_and_b_are_on_one_net": "{tag}: {a} und {b} liegen an einem Netz",
     "checks.which.tag_a_and_b_are_on_one_net_so_it_can_never_work": "{tag}: {a} und {b} liegen an einem Netz, er kann also nie arbeiten",
-    "checks.which.tag_a_b_is_bypassed_both_sides_are_on_one_net": "{tag}:{a}-{b} ist überbrückt: beide Seiten liegen an einem Netz"
+    "checks.which.tag_a_b_is_bypassed_both_sides_are_on_one_net": "{tag}:{a}-{b} ist überbrückt: beide Seiten liegen an einem Netz",
+    "checks.kind.supply_dead_end": "Einspeisung, die nirgendwo hinführt",
+    "checks.which.the_line_into_point_feeds_nothing_far_has_no_wire": "Die Leitung an {point} speist nichts: {far} hat keinen Draht",
+    "checks.which.the_line_into_point_feeds_nothing_far_have_no_wire": "Die Leitung an {point} speist nichts: {far} haben keinen Draht"
   }
 }

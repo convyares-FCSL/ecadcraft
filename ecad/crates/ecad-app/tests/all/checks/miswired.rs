@@ -116,3 +116,62 @@ fn poles_in_parallel_or_in_series_are_not_bypassed() {
     assert!(d.rows(Kind::ContactBypassed).is_empty());
     assert!(d.rows(Kind::LoadShorted).is_empty());
 }
+
+/// Two poles of -K94, fed from the terminals above them. The first goes on to a lamp; the second has no wire yet.
+fn two_poles(d: &mut Drawn) {
+    for x in [100.0, 130.0] {
+        d.place("terminal_block", "X94", [x, 230.0]);
+        d.place("no", "K94", [x, 200.0]);
+    }
+    d.place("lamp", "H94", [100.0, 170.0]);
+    d.live(&[[100.0, 230.0], [100.0, 205.0]], "24V");
+    d.live(&[[100.0, 195.0], [100.0, 175.0]], "24V");
+}
+
+#[test]
+fn a_supply_into_a_pole_with_nothing_after_it_is_a_warning() {
+    let mut d = Drawn::new("dead-end");
+    assert!(d.rows(Kind::SupplyDeadEnd).is_empty(), "the demo is wired right");
+    two_poles(&mut d);
+    assert!(d.rows(Kind::SupplyDeadEnd).is_empty(), "a spare pole with no wire at all is a spare");
+    d.live(&[[130.0, 230.0], [130.0, 205.0]], "24V");
+    let rows = d.rows(Kind::SupplyDeadEnd);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(rows[0].contains("feeds nothing") && rows[0].contains("-K94:23") && rows[0].contains("-K94:24"), "{rows:?}");
+    // A load after it: the supply goes somewhere.
+    d.place("lamp", "H95", [130.0, 170.0]);
+    d.wire(&[[130.0, 195.0], [130.0, 175.0]]);
+    assert!(d.rows(Kind::SupplyDeadEnd).is_empty());
+    d.run("u", json!({}));
+    assert_eq!(d.rows(Kind::SupplyDeadEnd).len(), 1);
+}
+
+/// A change on the far side of the terminal the line comes from is seen at the pole.
+#[test]
+fn a_dead_end_follows_changes_far_from_the_pole() {
+    let mut d = Drawn::new("dead-end-far");
+    two_poles(&mut d);
+    d.live(&[[130.0, 230.0], [130.0, 205.0]], "24V");
+    d.place("terminal_block", "X95", [160.0, 230.0]);
+    d.live(&[[130.0, 230.0], [130.0, 240.0], [160.0, 240.0], [160.0, 230.0]], "24V");
+    assert_eq!(d.rows(Kind::SupplyDeadEnd).len(), 1);
+    d.place("lamp", "H97", [160.0, 200.0]);
+    d.live(&[[160.0, 230.0], [160.0, 205.0]], "24V");
+    assert!(d.rows(Kind::SupplyDeadEnd).is_empty());
+}
+
+/// A line drawn on with a free end is on its way somewhere, and a line that already feeds something is not wasted.
+#[test]
+fn a_pole_still_being_drawn_or_whose_line_feeds_a_load_is_quiet() {
+    let mut d = Drawn::new("dead-end-quiet");
+    two_poles(&mut d);
+    d.live(&[[130.0, 230.0], [130.0, 205.0]], "24V");
+    assert_eq!(d.rows(Kind::SupplyDeadEnd).len(), 1);
+    d.wire(&[[130.0, 195.0], [130.0, 180.0]]);
+    assert!(d.rows(Kind::SupplyDeadEnd).is_empty(), "a free line end");
+    d.run("u", json!({}));
+    assert_eq!(d.rows(Kind::SupplyDeadEnd).len(), 1);
+    d.place("lamp", "H96", [160.0, 215.0]);
+    d.live(&[[130.0, 205.0], [130.0, 220.0], [160.0, 220.0]], "24V");
+    assert!(d.rows(Kind::SupplyDeadEnd).is_empty(), "the line feeds a lamp before the pole");
+}

@@ -106,12 +106,17 @@ right.** What each one does not see is listed under the table.
 | --- | --- | --- | --- |
 | Load with both sides on one net | `load-shorted` | Error | Both points of a coil, a lamp or another two-point load are joined, so it can never work, or two winding points of a three-lead motor are. The earth point does not count. |
 | Contact with both sides on one net | `contact-bypassed` | Warning | Both sides of one pole of a contact, breaker, fuse or overload relay are joined, so opening it changes nothing. Poles in series or in parallel are not this. |
+| Supply that goes nowhere | `supply-dead-end` | Warning | A pole has a wire on one side and nothing on the other, while another pole of the same device is wired through, and the line into it comes to no load. The row names the point with no wire. |
 
 What they do not see:
 
 - A load with more than two points (a two-colour lamp, a valve with two coils) and a motor with more than three winding
   points: two of them may belong together, so none is reported.
 - A pole bypassed through another device, such as a second contact left closed across it.
+- A supply that goes nowhere at a device none of whose poles is wired through: it looks like a device still being drawn.
+- A supply that goes nowhere when the same line also feeds something else, ends in a free line, an arrow with no partner
+  or a plug with no mate, or comes to a sensor, a PLC card, a breaker or a general device: the check can't tell what
+  those need, so it stays quiet.
 
 ### Wires, nets and numbers
 
