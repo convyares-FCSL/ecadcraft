@@ -20,7 +20,7 @@ by topic; a brief gets a number when it is approved.
 | Brief | What | Release | Status |
 | --- | --- | --- | --- |
 | [058 Paged reports](058-paged-reports.md), [design](058-paged-reports-design.md) | Each report sheet a page of its own, updated per sheet | 0.2.6 | Draft |
-| [Leaving CADCraft](leaving-cadcraft.md) | Outputs and shell onto `craft-libs`, one canvas crate of our own for pages, symbols and title blocks | beside 0.2.x, merged in 0.3.0 | Draft |
+| [Leaving CADCraft](leaving-cadcraft.md) | Outputs and shell onto `craft-libs`, one canvas crate of our own for pages, symbols and title blocks | beside 0.2.x, merged in 0.3.0 | Approved, not started |
 | [Upstream sync policy](upstream-sync-policy.md) | Path categories and a sync script for upstream merges | with the 0.2.4 sync | Draft |
 | [EEP-0003: compact binary encoding](eep-0003-binary-encoding.md) | A `bin/1` codec; the seed of the codec decision | 0.2.8 | Draft |
 | [Versioned built-in defaults](versioned-defaults.md) | Numbered built-in sets a project names | 0.2.8 | Draft |

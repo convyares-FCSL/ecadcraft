@@ -1,6 +1,6 @@
 # Leaving CADCraft: one canvas of our own
 
-Status: Draft, not started
+Status: Approved (owner, 2026-12-23), not started: work waits for the owner's word
 Release: its own branch, worked on beside the 0.2.x releases; the outputs go into `dev` when they work, the rest is merged
 last, as part of 0.3.0 ([roadmap](../roadmap.md))
 
@@ -19,6 +19,7 @@ and should not carry that.
 - The exception is the outputs (steps 1 and 2): they stand alone, so they go into `dev` as soon as they work.
 - CADCraft's commands are reviewed for ones ECAD needs and has not connected (below).
 - Needed, mostly for making symbols: filled shapes, chamfer, multi-line text.
+- **Fill is solid and hatch patterns, both.** Hatching is used a lot, panel layouts above all.
 - **Drawing tools are common, not one set per editor.** Drawing is drawing, wherever it happens. Plain drawing with no
   electrical meaning (a note on the page, a rectangle round something) is a normal use, not a side case.
 
@@ -58,7 +59,7 @@ One canvas for pages, the symbol builder and the title block editor, so a tool i
 
 | Tools | Where |
 | --- | --- |
-| **Common:** select, move, copy, rotate, mirror, delete, undo; line, polyline, rectangle, circle, arc, polygon, text, note, filled; trim, extend, chamfer, fillet, offset, break, join, array; measure; snap, grid, ortho | all three, with the same names, keys and behaviour |
+| **Common:** select, move, copy, rotate, mirror, delete, undo; line, polyline, rectangle, circle, arc, polygon, text, note, fill (solid or hatch); trim, extend, chamfer, fillet, offset, break, join, array; measure; snap, grid, ortho | all three, with the same names, keys and behaviour |
 | **Page only:** device, terminal, wire, cable, location, PLC, revision cloud | pages |
 | **Symbol only:** connection point, text slot, origin | symbol builder |
 | **Title block only:** field, logo | title block editor |
@@ -101,13 +102,18 @@ the interactive prompts were not tested.
 
 | What | Today | Proposal |
 | --- | --- | --- |
-| Filled shapes | Solid hatch, donut and wide polyline all refused | A "filled" setting on a closed polyline and a circle, in the shape's own colour. No hatch patterns |
+| Fill, solid and hatched | Solid hatch, donut and wide polyline all refused; panel trunking has one fixed 45° hatch, drawn in code | A fill on a closed polyline and a circle: none, solid, or a pattern with its angle, spacing and colour. It belongs to the shape, so it moves, copies and scales with it |
+| Fill on panel items | Only trunking, and it can't be changed | Trunking, cut-outs, footprints and the plate take a fill from their style, with today's trunking hatch as the default |
 | Multi-line text | Refused, though the tool strip has **Note** and agents are offered `mtext` | One text with line breaks, one height and style. No mixed formatting |
 | Plain shapes in a title block | A title block has its own list (`BlockItem`): lines and texts, no rectangle, circle, arc or polyline | The same shapes as a page and a symbol, beside its fields, logo and revision table |
 
-A symbol's drawing is already the same list of shapes as a page's (`Primitive`), so one change covers both. All three
+A symbol's drawing is already the same list of shapes as a page's (`Primitive`), so one change covers both. These
 rows change the file format, so they belong to the format work of [0.2.8](release-0.2.8.md), before the freeze; this
 branch then only draws and edits them.
+
+Hatching starts from CADCraft's pattern library (`crates/doc/src/library.rs`) and hatch drawing, which come with the
+canvas. Spacing is in paper millimetres, so a hatch looks the same on a 1:1 page and a 1:10 panel. A hatch exports as
+a real hatch in DXF and as lines in PDF.
 
 **Not needed**
 
@@ -137,7 +143,7 @@ Agree the look of any new tool on screen before writing its tests.
 
 | Other work | Where it meets this | Rule |
 | --- | --- | --- |
-| 0.2.8: field-level operations, the three format changes of section 3 | `translate/`, `convert.rs` | 0.2.8 lands first; step 4 starts after it |
+| 0.2.8: field-level operations, the format changes of section 3 | `translate/`, `convert.rs` | 0.2.8 lands first; step 4 starts after it |
 | 0.2.8: saving without Save | CADCraft's save and close prompts | Built in ECAD's own code, not as another CADCraft patch |
 | 0.2.9: door drawing at true size, printing | `export/` | The same files as step 2: agree who does it before either starts |
 | 0.2.10: theme | `cadcraft-ui-egui` theme | After step 3, or on its own tokens only |
@@ -157,8 +163,3 @@ Agree the look of any new tool on screen before writing its tests.
 - Opening, drawing and editing the large project is no slower on the bench.
 - Copyright notices, `ATTRIBUTION.md` and `NOTICE` are checked against every copied file.
 - `docs/design/decisions.md` (Upstream CADCraft), `architecture.md` and the layer table describe the new shape.
-
-## Question for the owner
-
-1. **Is "filled" enough, or are hatch patterns needed too?** Filled covers symbols. Patterns are much more work to store,
-   edit and print. Recommended: filled only.
