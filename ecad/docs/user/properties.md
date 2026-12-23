@@ -22,8 +22,9 @@ Select a symbol of a device. **Page** folds to one line, and **Device** shows wh
 the device:
 
 - **Identity**: Tag, Function, Location, Description, the symbol type and its tag prefix;
-- **Parts**: Maker, Part number and **Qty** (how many of its main part the device takes: `2`, or `2.5 m` for a
-  length), and the device's part lines read only (see [reports.md](reports.md));
+- **Parts**: Maker, Part number, **Qty** (how many of its main part the device takes: `2`, or `2.5 m` for a
+  length), Supplier, Article number and Pack. **+ Accessory** adds a part line; with accessories, a click on a
+  line's card shows its fields to type in, and **Remove** takes it off (see [reports.md](reports.md#part-lines));
 - **Rating and datasheet** (folded): size, mounting, cut-out, a strip's pitch and the power values;
 - **Notes and attributes** (folded): the device's other values, such as its user fields;
 - **Connections**: how many of its connection points are wired, and **On the symbol**, which goes to the
@@ -136,8 +137,8 @@ at most 255.
 
 ## Limits
 
-- No panel yet for user fields, device links or part lines: they are commands.
-- **+ Accessory** and **From catalogue** under Parts, **Variant** and **Lock** under Placement, and the
+- No panel yet for user fields or device links: they are commands.
+- **From catalogue** under Parts, **Variant** and **Lock** under Placement, and the
   contact table's **Used only / All contacts** are shown but do nothing yet.
 - A contact not drawn yet shows as "not used yet", with no button to place it.
 - Nothing reads a device link yet.

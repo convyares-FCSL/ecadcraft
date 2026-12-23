@@ -274,6 +274,7 @@ pub(crate) fn enclosure(t: &App, c: usize) -> Option<Detail> {
             description: v.size_words(*id),
             maker: card.map(|c| c.maker.clone()).unwrap_or_default(),
             part_number: card.map(|c| c.part_number.clone()).unwrap_or_default(),
+            ..PartLine::default()
         }],
     }));
     Some(Detail {

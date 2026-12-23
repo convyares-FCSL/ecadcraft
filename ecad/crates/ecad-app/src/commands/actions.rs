@@ -1286,8 +1286,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("plcimport", "Project ▸ PLC ▸ Import an I/O list"),
     ("plccardtype", "Project ▸ PLC ▸ the card's Type in the right panel"),
     ("plcadd", "Project ▸ PLC ▸ Add node, Add slot and a free slot's Add a card"),
-    // No part-set panel until 2.3's catalogue.
-    ("partline", "the command line until 2.3's part-set editor; the inspector's Parts section shows them"),
+    ("partline", "Parts in Draw's Device card, and Project ▸ Devices' right panel"),
     ("bomitem", "Lists ▸ Reports ▸ BOM ▸ + Item"),
     ("article", "the command line and Checks' Use … for all until 2.3's catalogue"),
     // The builder's Save and the review drawer.

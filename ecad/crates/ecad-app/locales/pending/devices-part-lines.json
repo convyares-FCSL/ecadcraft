@@ -1,0 +1,7 @@
+{
+  "en": {
+    "workspace.detail.supplier": "Supplier",
+    "workspace.detail.pack": "Pack",
+    "workspace.detail.pack_counts": "Pieces per pack: the quantity then counts packs."
+  }
+}

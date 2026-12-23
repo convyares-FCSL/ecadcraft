@@ -541,6 +541,9 @@ pub struct PartSetRow {
     pub part_number: Option<String>,
     pub description: Option<String>,
     pub article_number: Option<String>,
+    pub supplier: Option<String>,
+    /// Pieces per pack: `qty` then counts packs.
+    pub pack: Option<String>,
     /// `kit Starter set`, `for 1,2,4`.
     pub note: Option<String>,
 }
@@ -568,6 +571,8 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
         part_number: clean(comp.part_number()),
         description: clean(comp.description.as_ref()),
         article_number: clean(comp.article_number()),
+        supplier: clean(main.and_then(|m| m.supplier())),
+        pack: main.and_then(|m| m.pack).map(|p| p.to_string()),
         note: None,
     }];
     for l in lines {
@@ -588,6 +593,8 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
             part_number: l.part_number,
             description: l.description,
             article_number: l.article_number,
+            supplier: l.supplier,
+            pack: l.pack.map(|p| p.to_string()),
             note,
         });
     }

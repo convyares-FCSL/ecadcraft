@@ -631,6 +631,8 @@ pub enum InspectorAction {
     Placements(Vec<RepresentationId>),
     /// Run this command line (a connector row's edit), or say why it could not be written.
     RunLine(Result<String, AppError>),
+    /// Run this command line of a part line, or say why what was typed is refused (under the line's fields).
+    Part(Result<String, AppError>),
     /// Bring this copy to its symbol's newest version (the review shows when it clashes).
     UpdateSymbol(RepresentationId),
     /// The drawer row of this copy against the newest version, no save.
@@ -657,12 +659,13 @@ pub struct Inspector {
     pub errors: BTreeMap<&'static str, String>,
     /// Full builds of the rows (tests: the update map).
     pub rebuilds: u64,
-    /// The selected device's part set, read only; empty when it has
-    /// no part lines.
+    /// The selected device's part set, as its cards; empty when it has no part lines.
     pub parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
     /// How many of its main part the selected device takes, in words (`2`, `2.5 m`); `None` for no device and for a
     /// terminal strip, which is bought by its terminals.
     main_qty: Option<String>,
+    /// The selected device's part lines (the main part always among them), the one picked and what is being typed.
+    pub part_store: crate::workspace::detail::FieldStore,
     /// "update available" for the selected symbol.
     pub symbol_update: Option<SymbolUpdate>,
     /// The selected symbol's own texts (its Texts section).
@@ -746,6 +749,7 @@ struct Built {
     connector: Vec<ConnectorRow>,
     parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
     main_qty: Option<String>,
+    lines: (Option<ecad_model::DeviceId>, Vec<ecad_electrical::reports::bom::PartSetRow>),
     update: Option<SymbolUpdate>,
     device: Option<DeviceDetails>,
     page_words: Option<(String, String)>,
@@ -894,14 +898,13 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
         _ => Vec::new(),
     };
     // The part set reads the device's own properties (already a dependency).
-    let parts = match what {
-        What::Symbol(c, _) => ecad_electrical::reports::bom::part_set(doc, c),
-        _ => Vec::new(),
+    let lines = match what {
+        What::Symbol(c, _) => (Some(c), ecad_electrical::reports::bom::part_rows(doc, c)),
+        _ => (None, Vec::new()),
     };
+    let parts = if lines.1.len() > 1 { lines.1.clone() } else { Vec::new() };
     let main_qty = match what {
-        What::Symbol(c, _) if ecad_electrical::terminal_strips::strip_of(doc, c).is_none() => {
-            ecad_electrical::reports::bom::part_rows(doc, c).into_iter().next().map(|r| r.qty)
-        }
+        What::Symbol(c, _) if ecad_electrical::terminal_strips::strip_of(doc, c).is_none() => lines.1.first().map(|r| r.qty.clone()),
         _ => None,
     };
     let update = match what {
@@ -923,7 +926,7 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
         What::Symbol(c, rep) => symbol_texts(doc, c, rep),
         _ => None,
     };
-    Built { rows, deps, placements, connector, parts, main_qty, update, device, page_words, texts }
+    Built { rows, deps, placements, connector, parts, main_qty, lines, update, device, page_words, texts }
 }
 
 /// Bring the inspector's rows up to date (its update map).
@@ -977,7 +980,7 @@ fn sync(t: &mut App) {
             i.what = what;
             let b = rows.unwrap_or_default();
             (i.rows, i.deps, i.placements, i.connector, i.parts, i.symbol_update) = (b.rows, b.deps, b.placements, b.connector, b.parts, b.update);
-            (i.texts, i.main_qty) = (b.texts, b.main_qty);
+            (i.texts, i.main_qty, i.part_store.part_lines) = (b.texts, b.main_qty, b.lines);
             (i.device, i.page_words) = (b.device, words.or(b.page_words));
             i.connector_edits.clear();
             i.rebuilds += 1;
@@ -1160,6 +1163,8 @@ impl Inspector {
 
 /// The stable id (author id) of the main part's quantity field, and its key in the edits and refusals.
 pub const MAIN_QTY: &str = "ecad.inspector.parts.qty";
+/// The stable id (author id) of the picked part line's fields: `<id>.<n>.<key>` (0 the main part).
+pub const PART: &str = "ecad.inspector.part";
 
 impl Inspector {
     /// How many of its main part device `c` takes, typed here.
@@ -1283,6 +1288,10 @@ impl App {
                 if let Some(e) = line.map_or_else(|e| Some(e.to_string()), |line| self.run_line(&line)) {
                     self.cad.session.echo(e.to_string());
                 }
+            }
+            InspectorAction::Part(line) => {
+                let refusal = line.map_or_else(|e| Some(e.to_string()), |line| self.run_line(&line));
+                self.settings.inspector.part_store.ran(refusal);
             }
             InspectorAction::UpdateSymbol(rep) => {
                 if let Err(e) = self.update_symbol(rep) {

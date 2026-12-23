@@ -217,27 +217,40 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
     let parts = insp.parts.clone();
     let summary = parts_summary(parts.len(), find(s, "maker").map(|r| r.value.as_str()), find(s, "part_number").map(|r| r.value.as_str()));
     w::section(ui, &mut folded, full, "parts", tr!("devices.detail.parts_bom"), &summary, false, |ui| {
+        let picked = d.component.map_or(0, |c| insp.part_store.picked_of(c, parts.len().max(1)));
         if !parts.is_empty() {
             let group = ui
                 .scope(|ui| {
-                    for p in &parts {
-                        part_card(ui, p);
+                    for (i, p) in parts.iter().enumerate() {
+                        if part_card(ui, p, i == picked) {
+                            insp.part_store.pick(i);
+                        }
                     }
                 })
                 .response;
             group.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, tr!("devices.detail.parts_bom")));
             ecad_widgets::prim::author_id(&group, crate::inspector::PARTS);
         }
-        for row in s.rows.iter().filter(|r| r.place == DevicePlace::Parts) {
-            fields::prop(ui, sh, target, "device", row, &row.label, if parts.is_empty() { "" } else { tr!("devices.detail.main_part") });
+        // The picked line's fields. The main part's maker, part number and quantity are the card's own rows.
+        if picked == 0 {
+            for row in s.rows.iter().filter(|r| r.place == DevicePlace::Parts) {
+                fields::prop(ui, sh, target, "device", row, &row.label, if parts.is_empty() { "" } else { tr!("devices.detail.main_part") });
+            }
+            if let Some(c) = d.component {
+                insp.show_main_qty(ui, c, cx.writable, out);
+            }
         }
         if let Some(c) = d.component {
-            insp.show_main_qty(ui, c, cx.writable, out);
+            // A terminal strip is bought by its terminals: its own part has no supplier or pack here.
+            let skip: &[&str] = match (picked, insp.main_qty.is_some()) {
+                (0, true) => &["maker", "part_number", "description", "qty"],
+                (0, false) => &["maker", "part_number", "description", "qty", "supplier", "article_number", "pack"],
+                _ => &[],
+            };
+            let lines = crate::workspace::detail::part_lines(("", "", ""), &insp.part_store.part_lines.1);
+            let asked = crate::workspace::detail::device_part(ui, c, lines, skip, &mut insp.part_store, cx.writable);
+            out.extend(asked.into_iter().map(|line| InspectorAction::Part(line.map_err(crate::AppError::from))));
         }
-        ui.horizontal(|ui| {
-            w::button(ui, tr!("devices.detail.accessory"), false, Some(crate::text::label(NOT_YET)));
-            w::button(ui, tr!("devices.detail.from_catalogue"), false, Some(crate::text::label(NOT_YET)));
-        });
     });
     // Rating and datasheet: size, mounting, door cut-out (and a strip's pitch), then the power values that
     // apply to its group, folded.
@@ -332,16 +345,21 @@ pub(crate) fn parts_summary(lines: usize, maker: Option<&str>, part_number: Opti
 }
 
 /// A part line as a card: a dot (blue for the main part), its words, its maker and number, and
-/// the quantity in a box.
-pub(crate) fn part_card(ui: &mut egui::Ui, p: &ecad_electrical::reports::bom::PartSetRow) {
+/// the quantity in a box. The `picked` one is outlined: its fields are below. Returns whether it was clicked.
+pub(crate) fn part_card(ui: &mut egui::Ui, p: &ecad_electrical::reports::bom::PartSetRow, picked: bool) -> bool {
     let s = ecad_widgets::SHELL;
     let width = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, PART_CARD_H), Sense::hover());
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, PART_CARD_H), Sense::click());
     let title = p.description.clone().or_else(|| p.part_number.clone()).unwrap_or_else(|| tr!("cables.editor.part").into());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &title));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, &title));
     ecad_widgets::prim::author_id(&resp, &format!("{}.row.{}", crate::inspector::PARTS, p.n));
     let painter = ui.painter();
-    painter.rect_filled(rect, ecad_widgets::style::corner(radius::INSET_CARD), ecad_widgets::color(s.raised));
+    painter.rect_filled(rect, ecad_widgets::style::corner(radius::INSET_CARD), ecad_widgets::color(if resp.hovered() { s.hover } else { s.raised }));
+    if picked || resp.has_focus() {
+        let ink = ecad_widgets::color(if resp.has_focus() { s.text } else { s.accent });
+        let line = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink);
+        painter.rect_stroke(rect, ecad_widgets::style::corner(radius::INSET_CARD), line, egui::StrokeKind::Inside);
+    }
     let dot = if p.n == 0 { ecad_widgets::color(s.accent_text) } else { w::text_3() };
     painter.circle_filled(pos2(rect.left() + 13.0, rect.top() + 15.0), 3.5, dot);
     painter.text(
@@ -376,6 +394,7 @@ pub(crate) fn part_card(ui: &mut egui::Ui, p: &ecad_electrical::reports::bom::Pa
     );
     painter.text(q.center(), egui::Align2::CENTER_CENTER, &p.qty, w::font(ui, ui_type::BODY), w::text());
     ui.add_space(space::XS);
+    resp.clicked()
 }
 
 /// The go-to mark's side on a "Where it is drawn" row.
