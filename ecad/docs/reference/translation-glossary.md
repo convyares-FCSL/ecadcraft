@@ -26,8 +26,8 @@ own word. Don't reuse one id for both.
 | release | a verb: issue the documents | diffuser | freigeben | the noun |
 | current | electric current (amperes) | courant | Strom | up to date |
 | current | up to date: the current revision | actuel, actuelle | aktuell | electric current |
-| Manufacturer Part No | the manufacturer's number for a part | référence fabricant | Herstellerteilenummer | the supplier's number |
-| Supplier Part No | the supplier's or stock number for a part | référence fournisseur | Lieferantenteilenummer | the manufacturer's number |
+| Manufacturer Part No | the manufacturer's number for a part | référence fabricant | Herstellerteilenummer; the field's name is Herst.-Teilenr. | the supplier's number |
+| Supplier Part No | the supplier's or stock number for a part | référence fournisseur | Lieferantenteilenummer; the field's name is Lief.-Teilenr. | the manufacturer's number |
 
 Where English that two ids share is read by its English (a label kept in a table, or a word CADCraft draws),
 `rekey-map.json` names the id it takes: "Current" reads as electric current, because the revision rows read

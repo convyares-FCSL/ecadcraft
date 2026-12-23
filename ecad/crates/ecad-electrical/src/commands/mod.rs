@@ -8,5 +8,6 @@
 
 pub mod dry_run;
 pub mod input;
+pub mod names;
 pub mod request;
 pub mod run;

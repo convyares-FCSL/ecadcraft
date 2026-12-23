@@ -377,23 +377,106 @@ pub fn printed_named(doc: &Document, t: &str) -> Option<DeviceId> {
 
 /// A device named by `t`: a hex ID (32 digits) of a device, else any name the app prints for it
 /// ([`tag_shown_of`]): its own tag (a provisional `-K?3` included), a sub-part's `-B07 X01`, a slot card's
-/// `-N01 Slot03`. The one reader of a device typed into a command.
+/// `-N01 Slot03`, a connector's half (`-X10.S`), each also with its function and location in front
+/// (`=F1+CP1-K01`). The one reader of a device typed into a command.
 ///
 /// # Errors
-/// No device of that name ("No device -A9."), or two devices with that tag ("Two devices are tagged
-/// -A9: name one by its ID.").
+/// No device of that name ("No device -A9."; one in another place than typed included), or two devices with
+/// that tag ("Two devices are tagged -A9: name one by its ID.").
 pub fn device_named(doc: &Document, t: &str) -> Result<DeviceId, CmdError> {
     let t = t.trim();
     if let Some(c) = DeviceId::parse(t).filter(|c| t.len() == 32 && doc.devices().contains_key(c)) {
         return Ok(c);
     }
     let style = crate::defaults::print::tag_style(doc);
-    if let Ok(tag::Entry::Tag(given)) = tag::enter(t, style) {
+    if let Some(c) = tagged(doc, t)? {
+        return Ok(c);
+    }
+    // The place in front of a tag ends at one of its `-` (a location may hold others).
+    if t.starts_with(['=', '+']) {
+        for (i, _) in t.match_indices('-') {
+            let (place, tag) = t.split_at(i);
+            if let Some(c) = tagged(doc, tag)?
+                && printed_place(doc, c, place)
+            {
+                return Ok(c);
+            }
+        }
+    }
+    Err(CmdError::refused(format!("No device {}.", tag::normalise(t, style).unwrap_or_else(|_| t.to_string()))))
+}
+
+/// The device with tag, printed name or connector half `t`, no place in front.
+fn tagged(doc: &Document, t: &str) -> Result<Option<DeviceId>, CmdError> {
+    if let Ok(tag::Entry::Tag(given)) = tag::enter(t, crate::defaults::print::tag_style(doc)) {
         match doc.components_with(&given.key()).as_slice() {
             [] => {}
-            [one] => return Ok(*one),
+            [one] => return Ok(Some(*one)),
             _ => return Err(CmdError::refused(format!("Two devices are tagged {}: name one by its ID.", given.shown()))),
         }
     }
-    printed_named(doc, t).ok_or_else(|| CmdError::refused(format!("No device {}.", tag::normalise(t, style).unwrap_or_else(|_| t.to_string()))))
+    if let Some(c) = printed_named(doc, t) {
+        return Ok(Some(c));
+    }
+    Ok(match crate::connectors::resolve(doc, t) {
+        Some(Ok((c, Some(_), None))) => Some(c),
+        _ => None,
+    })
+}
+
+/// Whether `place` is what the drawing may print in front of `c`'s tag: its function, the location of the
+/// device or of one of its symbols, or both ([`crate::locations`]).
+fn printed_place(doc: &Document, c: DeviceId, place: &str) -> bool {
+    let function = crate::locations::resolve_function(doc, c).value.unwrap_or_default();
+    let mut locations = vec![String::new()];
+    locations.extend(crate::locations::resolve(doc, c).value);
+    locations.extend(doc.representations_of(Subject::Device(c)).filter_map(|(_, r)| crate::locations::rep_location(doc, c, r).value));
+    let want = place.trim().to_lowercase();
+    locations.iter().any(|l| want == l.to_lowercase() || want == format!("{function}{l}").to_lowercase())
+}
+
+/// A connection point named by `t`: its hex ID, else the name the app prints for it: `-K01:A1`, a terminal's
+/// `-X01:3` (`-X01:3.L` for a level), a connector pin's `-X10.S:3`, on a sub-part too (`-B07 X01.P:3`). The
+/// sides of one terminal print one name, which gives its first side.
+///
+/// # Errors
+/// No device or connection point of that name, or two that print it.
+pub fn point_named(doc: &Document, t: &str) -> Result<ConnectionPointId, CmdError> {
+    let t = t.trim();
+    if let Some(p) = ConnectionPointId::parse(t).filter(|p| doc.connection_points().contains_key(p)) {
+        return Ok(p);
+    }
+    if let Some(named) = crate::connectors::resolve(doc, t)
+        && let (_, _, Some(p)) = named?
+    {
+        return Ok(p);
+    }
+    let Some((device, name)) = t.split_once(':') else {
+        return Err(CmdError::refused(format!("No connection point {t}: name one by its device and point, such as -K01:A1.")));
+    };
+    let (c, name) = (device_named(doc, device)?, name.trim());
+    let printed = |p: ConnectionPointId| crate::terminal_strips::terminal_blocks::connection_point_name(doc, p);
+    let stored = |p: ConnectionPointId| crate::devices::merge::label_of(doc, p);
+    let lower = name.to_lowercase();
+    // As printed, then as stored (a terminal's position, a point's key), then either in another case.
+    let ways: [&dyn Fn(ConnectionPointId) -> bool; 4] =
+        [&|p| printed(p) == name, &|p| stored(p) == name, &|p| printed(p).to_lowercase() == lower, &|p| stored(p).to_lowercase() == lower];
+    let points = |is: &dyn Fn(ConnectionPointId) -> bool| -> Vec<ConnectionPointId> {
+        doc.connection_points_of(c).map(|(p, _)| p).filter(|p| is(*p)).collect()
+    };
+    let mut found = ways.into_iter().map(points).find(|v| !v.is_empty()).unwrap_or_default();
+    if crate::terminal_strips::strip_of(doc, c).is_some() {
+        // The sides of one drawn terminal level print one name; a level drawn twice is two terminals.
+        let blocks = crate::terminal_strips::terminal_blocks::drawings(doc, &found);
+        let levels: BTreeSet<u32> = found.iter().map(|p| crate::terminal_strips::terminal_blocks::level_of(doc, *p).0).collect();
+        if blocks.len() == 1 && levels.len() == 1 {
+            found.sort_by_key(|p| doc.connection_points().get(p).and_then(|x| x.key.clone()));
+            found.truncate(1);
+        }
+    }
+    match found.as_slice() {
+        [one] => Ok(*one),
+        [] => Err(CmdError::refused(format!("{} has no connection point {name}.", tag_words(doc, c)))),
+        _ => Err(CmdError::refused(format!("{} has more than one connection point {name}: name one by its ID.", tag_words(doc, c)))),
+    }
 }

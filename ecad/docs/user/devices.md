@@ -106,10 +106,13 @@ the reason when the result would have two heads) and **Use -K0n** (the next free
 `setprop {"device":"<id>","key":"tag","value":"-K02","conflict":"swap"}` (or `"merge"`,
 `"next"`); `setprop` without `conflict` refuses and lists the ways forward.
 
-**Naming a device in a command.** Every command that takes a device by name (`device`, `card`, `rack`, `devices`, a
-placed symbol's `tag`) takes its ID or any tag ECAD prints for it: its own tag (`-K01`), a sub-part's `-B07 X01`, or
-a card named by its slot (`-N01 Slot03`, as `plcracks` lists it). Case and the leading `-` do not matter. The rule
-that a tag has no spaces is for a tag you give, not for one you name.
+**Naming a device or a pin in a command.** Every command that takes a device, or a list of devices, takes its ID or any
+tag ECAD prints for it: its own tag (`-K01`), a sub-part's `-B07 X01`, a card named by its slot (`-N01 Slot03`, as
+`plcracks` lists it), and any of them with its function and location in front (`=F1+CP1-K01`). A connector half's tag
+(`-X10.P`) names the whole connector. A connection point goes the same way: `-K01:A1`, a terminal `-X01:3`, a connector
+pin `-X10.P:3` or `-B07 X01.P:3`. A terminal's sides share one name, which gives its first side; give the ID for
+another side. Case and the leading `-` do not matter. A name the project does not have, or one that two points share, is
+refused and nothing changes. The rule that a tag has no spaces is for a tag you give, not for one you name.
 
 ## Sub-parts
 

@@ -87,3 +87,75 @@ fn a_slot_card_and_a_sub_part_are_found_by_their_printed_tags() {
         found(id, plug, &r);
     }
 }
+
+/// Every device and every connection point of the demo is found by the name the app prints for it, by commands
+/// that take one by its ID.
+#[test]
+fn every_device_and_pin_of_the_demo_is_found_by_its_printed_name() {
+    let (_tmp, mut h, _) = demo("printed-names");
+    let d = doc(&mut h);
+    let mut missed = Vec::new();
+    for c in d.devices().keys() {
+        let Some(name) = ecad_electrical::devices::tags::tag_shown_of(&d, *c) else { continue };
+        match run(&mut h, "deviceprops", json!({"device": name})) {
+            Ok(r) if r["device"] == json!(c.hex()) => {}
+            r => missed.push(format!("{name}: {r:?}")),
+        }
+    }
+    assert!(missed.is_empty(), "devices not found by name: {missed:#?}");
+    let (mut asked, mut strips, mut connectors) = (0, 0, 0);
+    for (t, x) in d.connection_points() {
+        let Some(c) = x.device() else { continue };
+        if ecad_electrical::devices::tags::tag_shown_of(&d, c).is_none() {
+            continue;
+        }
+        let name = ecad_electrical::terminal_strips::connection_point_words(&d, *t);
+        asked += 1;
+        strips += usize::from(ecad_electrical::terminal_strips::strip_of(&d, c).is_some());
+        connectors += usize::from(ecad_electrical::connectors::pin_name(&d, *t).is_some());
+        // The sides of one terminal print one name, so the net, not the point, is compared.
+        let (by_name, by_id) = (run(&mut h, "net", json!({"connection_point": name})), run(&mut h, "net", json!({"connection_point": t.hex()})));
+        if by_name != by_id {
+            missed.push(format!("{name}: {by_name:?}, by ID {by_id:?}"));
+        }
+    }
+    assert!(asked > 0 && strips > 0 && connectors > 0, "the demo has devices, strips and connectors: {asked} {strips} {connectors}");
+    assert!(missed.is_empty(), "{} of {asked} connection points not found by name: {missed:#?}", missed.len());
+}
+
+/// The demo sensor's plug, a connector on its device: a command that takes an ID takes its printed name, its half's
+/// and its pin's; so does a list of devices, and a name with its function and location in front.
+#[test]
+fn a_connector_on_its_device_and_its_pins_are_named_as_printed() {
+    let (_tmp, mut h, _) = demo("printed-pins");
+    let d = doc(&mut h);
+    let plug = ecad_electrical::devices::tags::device_named(&d, "-B01 X01").unwrap();
+    let sensor = ecad_electrical::devices::tags::device_named(&d, "-B01").unwrap();
+    let (pin, printed) =
+        d.connection_points_of(plug).find_map(|(t, _)| Some((t, ecad_electrical::connectors::pin_name(&d, t)?))).expect("the plug has a drawn pin");
+    assert!(printed.starts_with("-B01 X01"), "{printed}");
+    let half = printed.split(':').next().unwrap().to_string();
+
+    for name in ["-B01 X01", "b01 x01", half.as_str()] {
+        run(&mut h, "setprop", json!({"device": name, "key": "description", "value": format!("Plug by {name}")})).unwrap();
+        let said = doc(&mut h).devices()[&plug].description.as_ref().map(ToString::to_string);
+        assert_eq!(said, Some(format!("Plug by {name}")), "setprop by {name}");
+    }
+    let found = ecad_electrical::devices::tags::point_named(&d, &printed.to_lowercase());
+    assert_eq!(found, Ok(pin), "{printed} in lower case");
+
+    // A list of devices, and the tag as it prints outside its location's box.
+    run(&mut h, "setlocation", json!({"devices": ["-B01"], "value": "+CP7"})).unwrap();
+    run(&mut h, "setprop", json!({"device": "+CP7-B01", "key": "description", "value": "Sensor by its place"})).unwrap();
+    assert_eq!(doc(&mut h).devices()[&sensor].description.as_ref().map(ToString::to_string), Some("Sensor by its place".into()));
+
+    // A name the project does not have, or a device named in another place, is refused by that name and changes nothing.
+    let before = doc(&mut h).devices().clone();
+    for wrong in ["-B99", "+CP8-B01", "-B01 X99"] {
+        let e = run(&mut h, "setprop", json!({"device": wrong, "key": "description", "value": "Wrong"})).unwrap_err();
+        assert!(e.contains(wrong), "{wrong}: {e}");
+    }
+    let e = run(&mut h, "net", json!({"connection_point": "-B01 X01:99"})).unwrap_err();
+    assert!(e.contains("99"), "{e}");
+    assert_eq!(doc(&mut h).devices(), &before);
+}
