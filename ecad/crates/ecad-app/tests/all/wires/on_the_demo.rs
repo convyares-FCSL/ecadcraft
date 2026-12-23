@@ -1021,3 +1021,36 @@ fn a_line_to_an_arrow_standing_tip_to_tail_with_another_always_lands_on_its_own_
         );
     }
 }
+
+/// Wire tool: -K10:A2 to -K09:A2, then -K09:A1, the coil's other point: no wire is drawn across the coil, a new one
+/// starts at A1 and goes on to -K10:A1. A wire begun on a point of its own still links two points of one device.
+#[test]
+fn the_wire_tool_does_not_carry_on_across_the_symbol_it_reached() {
+    let (_tmp, mut h, _) = demo("across");
+    coils_on_page_one(&mut h);
+    let before = doc(&mut h).wires().keys().copied().collect();
+    button(&mut h, "Wire (W)");
+    clicks(&mut h, &[(180.0, 135.0), (150.0, 135.0)]);
+    assert_eq!(new_wires(&mut h, &before).len(), 1);
+    let over = cadcraft_engine::geom::Vec2::new(150.0, 145.0);
+    assert!(h.state().cad.session.running.as_ref().is_some_and(|r| r.machine.preview(&h.state().cad.session, over).is_empty()), "no run is shown");
+    clicks(&mut h, &[(150.0, 145.0)]);
+    assert_eq!(new_wires(&mut h, &before).len(), 1, "nothing drawn across the coil");
+    assert!(prompt(&h).starts_with("Specify next point"), "a new wire starts there: {}", prompt(&h));
+    clicks(&mut h, &[(180.0, 145.0)]);
+    let new = new_wires(&mut h, &before);
+    assert_eq!(new.len(), 2, "-K09:A1 to -K10:A1");
+    let d = doc(&mut h);
+    let devices = |w: &WireId| -> std::collections::BTreeSet<_> {
+        d.routes()
+            .iter()
+            .filter(|(r, _)| ecad_electrical::wires::routes::wire_of_route(&d, **r) == Some(*w))
+            .flat_map(|(_, r)| r.points_landed())
+            .filter_map(|p| d.connection_points().get(&p).map(|p| p.owner))
+            .collect()
+    };
+    assert!(new.iter().all(|w| devices(w).len() == 2), "each wire joins the two coils");
+    // A link: the start left on -K10:A1 is dropped (a double-click), then a wire of its own from A1 to A2.
+    clicks(&mut h, &[(180.0, 145.0), (180.0, 145.0), (180.0, 135.0)]);
+    assert_eq!(new_wires(&mut h, &before).len(), 3, "a wire between two points of one device");
+}
