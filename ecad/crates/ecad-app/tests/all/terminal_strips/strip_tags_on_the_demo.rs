@@ -10,10 +10,10 @@ use ecad_model::{DeviceId, Document, PageId, Primitive, Pt, RepresentationId, Su
 use egui_kittest::Harness;
 use serde_json::{Value, json};
 
-type Box2 = (Pt, Pt);
+pub(super) type Box2 = (Pt, Pt);
 
 /// The demo open on a new page.
-fn demo_page() -> (tempfile::TempDir, Harness<'static, App>, PageId) {
+pub(super) fn demo_page() -> (tempfile::TempDir, Harness<'static, App>, PageId) {
     let tmp = tempfile::Builder::new().prefix("ecad-strip-tags-").tempdir().unwrap();
     let path = demo_file(tmp.path());
     let mut h = harness_with(None);
@@ -28,14 +28,14 @@ fn demo_page() -> (tempfile::TempDir, Harness<'static, App>, PageId) {
     (tmp, h, page)
 }
 
-fn wires(h: &mut Harness<'static, App>, lines: &[[i32; 4]]) {
+pub(super) fn wires(h: &mut Harness<'static, App>, lines: &[[i32; 4]]) {
     for [x0, y0, x1, y1] in lines {
         ok(h, &format!(r#"wire {{"points":[[{x0},{y0}],[{x1},{y1}]]}}"#));
     }
 }
 
 /// Terminals across the wires from `from` to `to`; the strip they are on.
-fn terminals(h: &mut Harness<'static, App>, from: [i32; 2], to: [i32; 2], extra: Value) -> DeviceId {
+pub(super) fn terminals(h: &mut Harness<'static, App>, from: [i32; 2], to: [i32; 2], extra: Value) -> DeviceId {
     let mut p = json!({"from": from, "to": to});
     p.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
     let placed = h.state_mut().cad.run("terminalblocks", p).unwrap();
@@ -44,7 +44,7 @@ fn terminals(h: &mut Harness<'static, App>, from: [i32; 2], to: [i32; 2], extra:
 }
 
 /// A strip's shown tag on a page: its strip, its symbol, its box and whether it reads upwards.
-struct Tag {
+pub(super) struct Tag {
     strip: DeviceId,
     rep: RepresentationId,
     at: Box2,
@@ -52,7 +52,7 @@ struct Tag {
 }
 
 /// The shown texts of `page` with their boxes; the strips' tags among them come first in the pair.
-fn texts(d: &Document, page: PageId) -> (Vec<Tag>, Vec<(String, Box2)>) {
+pub(super) fn texts(d: &Document, page: PageId) -> (Vec<Tag>, Vec<(String, Box2)>) {
     let (mut tags, mut others) = (Vec::new(), Vec::new());
     for t in ecad_electrical::devices::texts::texts_on_page_measured(d, page, &LOOK) {
         let style = ecad_model::look::TextStyle { height: t.height, ..ecad_model::look::Look::text_style(&LOOK, d, t.kind) };
@@ -98,12 +98,12 @@ fn up(v: ecad_model::TextVAlign) -> f64 {
     }
 }
 
-fn overlap(a: &Box2, b: &Box2) -> bool {
+pub(super) fn overlap(a: &Box2, b: &Box2) -> bool {
     a.0.x < b.1.x && b.0.x < a.1.x && a.0.y < b.1.y && b.0.y < a.1.y
 }
 
 /// The lines drawn on `page` that a tag must not touch: wires, cable slashes and jumper bars.
-fn lines(d: &Document, page: PageId) -> Vec<Box2> {
+pub(super) fn lines(d: &Document, page: PageId) -> Vec<Box2> {
     let mut out: Vec<Box2> = Vec::new();
     for (_, r) in d.representations_on(page).filter(|(_, r)| matches!(r.subject, Subject::Route(_) | Subject::Cable(_))) {
         for i in &r.items {
@@ -128,7 +128,7 @@ fn middle(d: &Document, page: PageId, rep: RepresentationId) -> Pt {
 }
 
 /// What is wrong with the strips' tags on `page`: one line each.
-fn faults(d: &Document, page: PageId) -> Vec<String> {
+pub(super) fn faults(d: &Document, page: PageId) -> Vec<String> {
     let (tags, others) = texts(d, page);
     let lines = lines(d, page);
     let left_edge = ecad_model::document::sheet::Grid::of(d, page).frame_left();

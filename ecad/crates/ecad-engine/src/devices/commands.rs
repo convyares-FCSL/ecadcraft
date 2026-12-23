@@ -48,7 +48,7 @@ pub(crate) const TYPED: &[Typed] = &[Typed::of::<Place>(), Typed::of::<Convertco
 pub struct PlaceParams {
     /// Where the symbol goes, [x, y].
     pub at: Point,
-    /// The rotation in degrees.
+    /// The rotation in degrees. A terminal or pin at 0 on a wire lies along the wire.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rotation: Option<Degrees>,
     /// Mirrored.
@@ -275,6 +275,9 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
             .flatten();
         let origin = landing.map_or(at, |on| on.at);
         let mut placement = Placement { origin, rotation: Radians::from(degrees), mirror, scale: 1.0 };
+        if let Some(on) = &landing {
+            placement = ecad_electrical::terminal_strips::commands::terminal_strips::on_the_wire(doc, starter, on, placement).0;
+        }
         // A card body placed into its card near the line of the card's cells goes onto it: its L+ and M inside the
         // card's one frame.
         if let ecad_electrical::devices::placing::Target::Join(c) = &target

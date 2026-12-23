@@ -23,6 +23,11 @@ Place Terminals asks, in order: the strip (Enter for the last strip, or a new on
 wires. A terminal block placed on a wire splits it; both halves land on the block and keep one wire
 number.
 
+On a wire that runs across the page the block lies along the wire, clamp 1 on the left and clamp 2 on the right, and its
+number is below the wire. This holds for every type, for one block or many, and with **Place Symbol** too, unless you
+turn the symbol yourself first. A whole multi-level block has its clamps left and right, so it is not turned. Blocks
+already placed stay as they are; to turn one, select it and use **Rotate** by 90° about its middle: its wires follow.
+
 The strip's tag prints once per row or column of its blocks on a page, to the left of the first one (the leftmost of
 a row, the top one of a column), clear of wires, jumper lines and other text: at mid-height, else a little above or
 below, and reading upwards where a neighbouring wire or the page's edge leaves no room. A fuse strip's tag sits above
