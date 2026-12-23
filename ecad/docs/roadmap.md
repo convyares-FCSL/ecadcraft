@@ -233,13 +233,13 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-9 | Cable screens: a shield per pair or group, which end is earthed, a drain tick, one mark round several cores | Partly: two cores or the whole cable | Owner |
 | WIR-10 | Cable text and stubs: move the length text, a stub for each core, one label per route, a cable mark button | Partly | Use |
 | WIR-11 | Potentials table: line pattern, the load against its supply, and the name at open ends | Columns show a dash | Design |
-| WIR-12 | Continuation arrows take the new name when a potential is renamed | They keep the old one | Use |
 | WIR-13 | A connection point's supply or load role, and how many wires it takes, set in a panel and the symbol builder | Command only; always two wires | Design |
 | WIR-14 | A gland chosen for the cable's diameter | Free text | Design |
 | WIR-15 | Volt drop for single wires, and added up from the incoming supply | One cable at a time | Use |
 | WIR-19 | A wire's number shown at more than one place on a page, and a plain answer when it can't print where asked | Once a page; the command says shown when nothing prints | Use |
 | WIR-20 | A cable screen drawn as a tee listed with its own two ends in the wire list | Paired with the far connector, so part of it prints another number | Use |
 | WIR-21 | A net split into two equal halves gives the same half its old number every time | Either half, from run to run | Use |
+| WIR-22 | Merging two potentials takes everything with it: a wire type into a potential that has none, and lines with a free end | The merge is refused with "potential is 1 to 24 characters"; such a line loses its potential | Use |
 
 **Checks**
 

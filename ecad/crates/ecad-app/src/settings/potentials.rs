@@ -306,6 +306,7 @@ impl Potentials {
         if let Some((from, to)) = self.merge.clone() {
             ui.horizontal(|ui| {
                 let q = tr!("settings.potentials.to_is_a_potential_already_merge", to = to.clone(), from = from.clone());
+                let q = format!("{q} {}", tr!("settings.potentials.merge_joins_arrows"));
                 ecad_widgets::prim::note(ui, &q, ecad_widgets::prim::Tone::Warning);
                 let r = ui.add(ecad_widgets::prim::Button::new(tr!("agent.busy.merge")).small());
                 ecad_widgets::prim::author_id(&r, MERGE);
