@@ -22,6 +22,13 @@ enum Picked {
     Accessory { gap: String, acc: ecad_electrical::terminal_strips::accessories::Acc },
 }
 
+/// What a picked row of the strip's table is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TerminalRow {
+    Terminal,
+    Accessory,
+}
+
 impl crate::shell::app::App {
     /// The strip the terminal manager shows, and the row picked in it.
     fn picked_position(&self) -> Option<(DeviceId, Option<(BlockKey, Picked)>)> {
@@ -95,9 +102,8 @@ impl crate::shell::app::App {
             (TerminalsRun::Link, Some((strip, _))) if self.picked_blocks(strip).len() < 2 => no(tr!("terminal_strips.edit.pick_two_to_link")),
             (TerminalsRun::Link, Some(_)) => Ok(()),
             (TerminalsRun::Unlink, Some((strip, _))) => self.picked_bar(strip).map(|_| ()).or_else(no),
-            (TerminalsRun::Delete, Some((_, Some(_)))) => Ok(()),
             (TerminalsRun::MoveUp | TerminalsRun::MoveDown, Some((_, Some((_, Picked::Position(_)))))) => Ok(()),
-            (TerminalsRun::Delete | TerminalsRun::MoveUp | TerminalsRun::MoveDown, Some(_)) => no(tr!("terminal_strips.edit.pick_a_terminal_first")),
+            (TerminalsRun::MoveUp | TerminalsRun::MoveDown, Some(_)) => no(tr!("terminal_strips.edit.pick_a_terminal_first")),
         }
     }
 
@@ -117,7 +123,6 @@ impl crate::shell::app::App {
             TerminalsRun::New => return,
             TerminalsRun::Renumber => return self.open_renumber_strip(strip),
             TerminalsRun::Insert => PositionEdit::Insert,
-            TerminalsRun::Delete => PositionEdit::Delete,
             TerminalsRun::MoveUp => PositionEdit::Up,
             TerminalsRun::MoveDown => PositionEdit::Down,
             TerminalsRun::Accessory => {
@@ -134,6 +139,26 @@ impl crate::shell::app::App {
                 return self.link_edited(picked.map(|(k, _)| k), JumperParams { jumper_bar, delete: Some(true), ..JumperParams::default() });
             }
         };
+        self.edit_position(strip, picked, edit);
+    }
+
+    /// Whether the last pick in Terminals is a row of the strip's table (a terminal or an accessory).
+    pub(crate) fn terminal_row_picked(&self) -> Option<TerminalRow> {
+        match self.picked_position()?.1?.1 {
+            Picked::Position(_) => Some(TerminalRow::Terminal),
+            Picked::Accessory { .. } => Some(TerminalRow::Accessory),
+        }
+    }
+
+    /// Insert a spare like the picked terminal after it, or delete the picked terminal or accessory.
+    pub(crate) fn edit_picked_position(&mut self, edit: PositionEdit) {
+        if let Some((strip, picked)) = self.picked_position() {
+            self.edit_position(strip, picked, edit);
+        }
+    }
+
+    /// Run `edit` on strip `strip` at the row picked; a refusal shows at the row.
+    fn edit_position(&mut self, strip: DeviceId, picked: Option<(BlockKey, Picked)>, edit: PositionEdit) {
         let at = match &picked {
             // An accessory is deleted from its gap; a position goes in after the terminal the gap follows.
             Some((_, Picked::Accessory { gap, acc })) if edit == PositionEdit::Delete => {
@@ -152,6 +177,9 @@ impl crate::shell::app::App {
         };
         match self.call::<Stripposition>(StrippositionParams { strip, edit, at, ty: None }) {
             Ok(done) => {
+                if edit == PositionEdit::Delete {
+                    self.ribbon.said = Some(done.message);
+                }
                 if let (Some(r), Some(l)) = (self.dialogs.reports.as_mut(), done.position) {
                     r.connection_points.pick = Some((strip, l));
                 }

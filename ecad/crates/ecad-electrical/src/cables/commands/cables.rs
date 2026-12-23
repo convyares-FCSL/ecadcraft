@@ -54,7 +54,7 @@ fn said(words: String) -> CmdError {
 }
 
 /// `a, b and c`.
-fn and_list(v: &[String]) -> String {
+pub(crate) fn and_list(v: &[String]) -> String {
     match v {
         [] => String::new(),
         [one] => one.clone(),

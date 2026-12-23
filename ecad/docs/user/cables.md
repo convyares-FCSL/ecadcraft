@@ -313,7 +313,7 @@ right (**Move up**, **Move down**, **Fold**). The order and the folds are rememb
   cores than fit. This is
   where what is missing shows; a core left open on purpose is marked **Spare** (the same as **Mark spare**).
 
-The ribbon: **Add cable** (a new cable, picked at once); **Assign** (assign the picked cable, when it is not
+The ribbon: **Add cable** (a new cable, picked at once); **Duplicate** (another cable of the same type, part and length, with the next tag, on no page yet and with none of its cores in use; a cable with no cable type is copied without cores); **Assign** (assign the picked cable, when it is not
 drawn yet, in the drawing); **Swap ends** (swap the picked cable's From and To end in the project: each core's From and To, and each end's plan and gland, go with them, in one step that Undo takes back; typed, `cableedit {"cable":"-W01","swap_ends":true}`) and **Its page**;
 **Columns**; **Import** (greyed, not built yet) and **Export** (every cable, as CSV, whatever page is shown); and in **Report**, **Add to project** (the cable list as a page of the book:
 this is the cable report). **Properties** shows the picked cable, laid out as every bought thing is: **Identity** (tag, cable type, cores,

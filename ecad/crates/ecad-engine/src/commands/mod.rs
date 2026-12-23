@@ -180,6 +180,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::references::commands::cables::Cablecontinue>().interactive(crate::references::interact::cables::cablecontinue),
     Entry::of::<ecad_electrical::references::commands::cables::Cablereferences>(),
     Entry::of::<device::Ecaddelete>(),
+    Entry::of::<ecad_electrical::devices::commands::duplicate::Ecadduplicate>(),
     Entry::of::<device::Symbols>(),
     Entry::of::<device::Devices>(),
     Entry::of::<device::Tagsettings>(),

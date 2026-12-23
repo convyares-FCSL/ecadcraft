@@ -9,6 +9,7 @@
 //! - [`crate::plc::list`]: Lists ▸ PLC: rack chips, tiles, the channel table.
 //! - [`crate::wires::list`], [`crate::cables::list`]: the Project ▸ Wires and Cables tabs over the report models
 //!   ([`crate::reports::report`]); [`crate::reports::list`]: Project ▸ Reports' list round today's Reports window.
+//! - [`rows`]: the ribbon's Rows and Go to, on the row picked in whichever list is shown.
 //! - [`frame`]: the Project workspace: the tab strip, the head's
 //!   actions, each tab's body and the foot; [`detail`]: its right panel, the selected item.
 //!
@@ -22,6 +23,7 @@
 pub mod detail;
 pub mod frame;
 pub(crate) mod panels;
+pub(crate) mod rows;
 
 use crate::pages::project_panel::Action;
 

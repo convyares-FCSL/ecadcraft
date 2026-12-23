@@ -113,9 +113,11 @@ The ribbon edits the strip shown and the terminal picked in the table. Each is o
   positions it offers in Properties; draw its terminals on their wires later.
 - **Insert** adds a spare after the picked terminal, of the same type. The numbers after it count up as far as the
   first gap.
-- **Delete** takes the picked terminal off the strip and its symbols off every page; the message names
-  the pages. Its wires stay, with an open end that Checks lists. The numbers after it count down. On an accessory's
-  row it removes the accessory.
+- **Duplicate** does the same as Insert: a terminal's wires are its own.
+- **Its page** and **On panel** go to where the picked terminal is drawn and to its strip on the panel.
+- **Delete** with the strip picked in the upper list deletes the strip. With a terminal picked, it takes the terminal
+  off the strip and its symbols off every page; the message names the pages. Its wires stay, with an open end that
+  Checks lists. The numbers after it count down. On an accessory's row it removes the accessory.
 - **Move up** and **Move down** change places with the terminal before or after.
 - **Renumber** opens the Renumber dialog for this strip.
 - **Link** joins the terminals picked with a jumper bar: hold Ctrl or Shift and click two or more. It joins exactly

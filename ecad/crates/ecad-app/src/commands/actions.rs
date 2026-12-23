@@ -1327,6 +1327,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     // The cable manager on Wiring ▸ Cables.
     ("cablenew", "Wiring ▸ Cables: the ribbon's Add cable"),
     ("cableedit", "Wiring ▸ Cables: Properties' boxes and the ribbon's Add core"),
+    ("ecadduplicate", "Devices and Wiring ▸ Cables: the ribbon's Duplicate"),
     ("cableremove", "Wiring ▸ Cables: the ribbon's Remove (refused for a drawn cable)"),
     // The Recover unsaved work? dialog when a project opens.
     ("recoverjournal", "the Recover unsaved work? dialog: Recover"),
