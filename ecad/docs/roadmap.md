@@ -36,8 +36,9 @@ What follows from it:
 - **Right before broad.** A drawing that is wired wrong and looks right is the worst fault the app can have. Circuit
   checks are a main feature.
 - **Real jobs lead.** The owner draws real jobs in it, and what slows them down goes to the top of this list.
-- **No public release before 0.4.0**, when the libraries hold the common manufacturers' parts and cables. From the
-  first public release on, every version opens the files of every earlier public one.
+- **The first public release is most likely 0.5.0**, once the libraries hold the common manufacturers' parts and
+  cables. From that release on, every version opens the files of every earlier public one. Before it there is no
+  backward compatibility, so the base stays clean.
 
 ## What we aim for
 
@@ -176,7 +177,6 @@ and functions as trees (`+SITE+ROOM+CP1`). Brief: [release-0.2.8.md](briefs/rele
 - **Autosave in a syncing folder.** Tested on OneDrive and on a network drive before saving without Save is built,
   because many small writes to one file can make conflict copies there.
 - **An older file is called older**, never "damaged".
-- **0.2.8 opens 0.2.7 files**, so the first real jobs carry over (proposed; it is the first case for migration).
 
 ### 0.2.9: issue and share
 
@@ -245,11 +245,12 @@ Features planned before the tidy-up releases, waiting for their place in the fea
 
 ## Later (headlines)
 
-- **DWG import and export:** expected to be the first thing outside users ask for; to be decided before 0.4.0.
+- **DWG import and export:** expected to be the first thing outside users ask for; to be decided before the first
+  public release.
 - **An in-app agent chat:** a chat section in the Agent panel that calls a model through an API. MCP stays
   the way agents connect.
 
-### v0.4.0: libraries, parts and standards as data, and the first public release
+### v0.4.0: libraries, parts and standards as data
 
 - **The `.ecadlib` library format:** readable text (a folder of small TOML files, CSV for large tables),
   easy for anyone to write and review, validated by a checker, versioned by content. Projects keep
@@ -276,17 +277,16 @@ Features planned before the tidy-up releases, waiting for their place in the fea
   - a safety circuit;
   - a motor circuit with its terminal strip.
 
-- **The first public release**, marked as a preview, once the rest of this list is in:
+### v0.5.0: manufacturer data and the first public release
+
+- PLC exchange formats beyond CSV (for example TIA Portal and TwinCAT tag tables).
+- Wider manufacturer part data and device templates.
+- **The first public release**, marked as a preview, most likely here:
   - an installer built on GitHub, tried on a PC with no developer tools, with nothing of the builder's machine in it
     and the licences of everything inside listed;
   - a one-page website: a good drawing, a one-minute video, who it is for and what it does not do;
   - three short videos: a first circuit, a cable and a terminal strip, issuing the PDF;
   - three people outside the project draw a page first, and what stops them is fixed.
-
-### v0.5.0: manufacturer data
-
-- PLC exchange formats beyond CSV (for example TIA Portal and TwinCAT tag tables).
-- Wider manufacturer part data and device templates.
 
 Out of scope on purpose: hazardous areas, functional-safety calculations, 3D and automatic wire routing. 3D panel
 layout is done in SolidCraft, through the panel exchange file.
