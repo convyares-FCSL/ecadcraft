@@ -83,7 +83,7 @@ fn wire_intent_names_the_connection_point_under_the_cursor() {
     let s = h.p(|p| intent::sentence(p, u, "wire", Vec2::new(p2.x, p2.y), 0.5, None));
     assert_eq!(s.as_deref(), Some("joins A2 of -K01"));
     let wire = ecad_electrical::wires::words::wire_called(&doc, w);
-    assert!(wire.starts_with("wire "), "{wire}");
+    assert!(!wire.contains(&w.hex()[..8]), "no internal id: {wire}");
     let s = h.p(|p| intent::sentence(p, u, "wire", Vec2::new(p1.x, p1.y), 0.5, None));
     assert_eq!(s, Some(format!("joins A1 of -K01 to {wire}")));
     let s = h.p(|p| intent::sentence(p, u, "line", Vec2::new(p1.x, p1.y), 0.5, None));

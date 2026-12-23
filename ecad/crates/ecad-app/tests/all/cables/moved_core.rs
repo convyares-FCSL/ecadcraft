@@ -131,8 +131,7 @@ fn a_core_of_the_demo_cable_moved_to_another_place_is_said_and_checked() {
             let shown = run(&mut h, "checks", json!({"kinds": ["cable-end-places"]}));
             assert_eq!(shown["checks"][0]["page"], json!("4"), "{location}: the row goes to the end that moved: {shown}");
             let [line] = said.as_slice() else { panic!("{location}: one core is named: {said:?}") };
-            let wire = ecad_electrical::wires::words::wire_called(&doc(&mut h), wire_of(&mut h, k, "1"));
-            for word in ["-W01 core 1", &wire, "-F11:2 (+CP1)", "-H77:", &format!("({location})"), "+CP1 to +JB1", "back", "off the cable"] {
+            for word in ["-W01 core 1", "-F11:2 (+CP1)", "-H77:", &format!("({location})"), "+CP1 to +JB1", "back", "off the cable"] {
                 assert!(line.contains(word), "{location}: {word:?} in {line}");
             }
         } else {
@@ -161,6 +160,24 @@ fn moving_the_core_back_or_drawing_its_wire_again_clears_it() {
     run(&mut h, "ecaddelete", json!({"wire": w.hex()}));
     run(&mut h, "wire", json!({"points": [[120.0, 230.0], [170.0, 150.0]]}));
     assert_eq!((cores(&mut h, k), told(&h).len(), rows(&mut h, k).len()), (2, 2, 0), "drawn again, the wire is on no cable");
+}
+
+/// The line names the wire by its number, and leaves it out when it has none: a person never reads an internal id.
+#[test]
+fn the_line_names_the_wire_by_its_number_or_not_at_all() {
+    let (_tmp, mut h, _) = demo("moved-core-number");
+    let b = bench(&mut h);
+    let k = cable(&mut h, 3);
+    let line = end_at(&mut h, 120.0, 150.0);
+    connect(&mut h, line, b.third[2]);
+    let w = wire_of(&mut h, k, "3");
+    let said = told(&h).pop().unwrap();
+    assert!(said.contains("core 3 runs") && !said.contains(&w.hex()[..8]), "{said}");
+    run(&mut h, "wirenumber", json!({"wire": w.hex(), "value": "77"}));
+    connect(&mut h, line, b.far[2]);
+    connect(&mut h, line, b.third[2]);
+    let said = told(&h).pop().unwrap();
+    assert!(said.contains("core 3, wire 77, runs"), "{said}");
 }
 
 /// The wire's end dragged by its grip rather than moved by `connect`: the command line says it as well.

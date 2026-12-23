@@ -268,7 +268,7 @@ between the same two places** is raised: a cable has two ends.
 Move one end of a core's wire to a device in another location and the core no longer runs where its cable goes. The move
 is made and the cable keeps the core, but the command line and the line at the top of the drawing say so at once:
 `-W01 core 1, wire 24V-05, runs -F11:2 (+CP1) to -H02:X1 (+FIELD); the cable's other cores run +CP1 to +JB1. Move it
-back, or erase and redraw it to take it off the cable.` Checks shows the same, at the end that is out of place, under **Cable cores do not run between the same
+back, or erase and redraw it to take it off the cable.` A wire with no number is left out of the line. Checks shows the same, at the end that is out of place, under **Cable cores do not run between the same
 two places** until it is put right (with only two cores it can't tell which one moved, so it lists the places instead).
 Another device in the same location, or in another place the cable's cores already go to, is no warning; nor is a cable
 with one core. A device with no location is not judged.
