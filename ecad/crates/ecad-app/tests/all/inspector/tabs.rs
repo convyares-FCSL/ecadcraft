@@ -43,12 +43,13 @@ fn harness(deltas: Option<crate::canvas::mouse::Deltas>) -> (tempfile::TempDir, 
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
+    crate::pages::project_panel::open_right(h.state_mut());
     h.run_steps(4);
     (tmp, h, guard)
 }
 
 /// The demo's -K01 coil (page 2).
-fn coil(h: &mut H) -> RepresentationId {
+pub(crate) fn coil(h: &mut H) -> RepresentationId {
     let d = doc(h);
     let k1 = d.devices().iter().find(|(_, c)| c.tag().is_some_and(|t| t.ends_with("K01"))).map(|(id, _)| *id).expect("-K01");
     d.representations_of(Subject::Device(k1))

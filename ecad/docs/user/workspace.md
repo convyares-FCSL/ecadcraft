@@ -44,7 +44,8 @@ remembered. See [The panels](panels.md).
 
 - **Auto-collapse** (on by default, Settings ▸ Appearance): opening a card folds the other cards in the same
   column, whichever cards you put there. A card floating over the page folds nothing.
-- **Pin** (the pin in a card's header, or its "…" menu): a pinned card stays open when another opens.
+- **Pin** (the pin in a card's header, or its "…" menu): a pinned card stays open when another opens. Properties'
+  panels start closed, showing their headers, except the pinned ones.
 
 - **Book** lists the pages in folders, as thumbnails or a list, with **Find a page**, ticks for
   several pages, **New page** and **New folder** ([Pages](pages.md)).
@@ -71,7 +72,7 @@ at (`v0.2.7 · build 1a2b3c4d5`), as Home ▸ About ECAD does.
 
 Four panels show what is selected, top to bottom ([The panels](panels.md)):
 
-- **Page**: the open page, its fields and defaults. It folds itself while something is selected.
+- **Page**: the open page, its fields and defaults. Open, it folds itself while something is selected.
 - **Device**: the device's **Identity**, **Parts**, **Rating and datasheet**, **Notes and attributes**, how
   many of its connections are wired and its **Symbols** (a click goes to that symbol), with a **Row** button
   that opens its row in Project ▸ Devices. Wires and cables show their own fields here
@@ -151,9 +152,10 @@ Settings is a place you visit, opened from the project menu. It is described in
 
 ## What is remembered
 
-Where each panel sits, its pin, Auto-collapse and each page's zoom are kept per project in the program's own
-settings on this computer, not in the `.ecad` file. A setting that cannot be read starts with the
-default. A project always opens on **Draw**, whichever workspace was shown last.
+Where each panel sits, its pin, the pins of the sections in it, Auto-collapse and each project's page zooms are
+kept in the program's own settings on this computer, not in the `.ecad` file. At the start the right panel is
+closed but for its pinned panels, however it was left; the left panels are as you left them. A setting that
+cannot be read starts with the default. A project always opens on **Draw**, whichever workspace was shown last.
 
 ## Limits
 

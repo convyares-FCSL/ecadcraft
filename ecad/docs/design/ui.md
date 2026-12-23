@@ -62,6 +62,8 @@ The layout is pure arithmetic from the window's size and the shell state to a re
 
 - **Cards float and stay open.** The left cards float over the drawing with a shadow; the drawing never moves for
   them. A card stays open while you draw until you close it (its header, View ▸ Panels or its "…" menu).
+- **The right panel starts closed.** At the start only its pinned cards are open, however it was left, and no page
+  shown or symbol picked opens it; a pin, a card's or a section's, outlasts a restart.
 - **The right panel is details only, never navigation.** Its rail has one labelled button per tab (Device,
   Layout, Checks); Checks carries a dot when there are problems. While a symbol is being placed, the panel
   describes the device about to be placed and what the click changes.

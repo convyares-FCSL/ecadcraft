@@ -328,19 +328,18 @@ impl Shell {
 
     /// Take the stored shell state and views (eframe storage); an unreadable value starts with
     /// the default and leaves one line for the command history. The project always opens on
-    /// Draw, whichever workspace was shown when the app last closed, and the Agent panel is never
-    /// open at the start (it never opens by itself): a stored Agent tab starts as the closed rail
-    /// on Device.
+    /// Draw, whichever workspace was shown when the app last closed. The right panel starts closed but for its
+    /// pinned cards ([`crate::shell::cards::Cards::start`]), without the Text panel over it, and the Agent panel is
+    /// never open at the start (it never opens by itself): a stored Agent tab starts on Device.
     pub fn load(&mut self, shell: Option<&str>, views: Option<&str>) {
         let (state, a) = ShellState::from_stored(shell);
         let (views, b) = Views::from_stored(views);
         let cad_ui = self.state.cad_chrome;
         self.state = state;
         self.state.workspace = Workspace::Draw;
-        if self.state.right_tab == RightTab::Agent {
-            self.state.right_tab = RightTab::Device;
-            self.state.card_open.close(crate::shell::cards::Card::Device);
-        }
+        self.state.right_tab = RightTab::Device;
+        self.state.card_open.start();
+        self.state.text_panel = false;
         self.state.cad_chrome |= cad_ui;
         self.views = views;
         self.notes.extend(a.into_iter().chain(b));

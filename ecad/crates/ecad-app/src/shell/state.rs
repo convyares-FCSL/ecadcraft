@@ -404,6 +404,8 @@ pub struct ShellState {
     pub card_size: [crate::shell::cards::CardSize; crate::shell::cards::Card::N],
     /// Which cards are open and pinned, and Auto-collapse.
     pub card_open: crate::shell::cards::Cards,
+    /// The pinned sections of the selection cards, by section id ([`crate::inspector`]).
+    pub pinned_sections: std::collections::BTreeSet<String>,
     /// What the Properties card shows.
     pub right_tab: RightTab,
     pub companion: Option<Companion>,
@@ -463,6 +465,7 @@ impl Default for ShellState {
             card_want: [0.0; crate::shell::cards::Card::N],
             card_size: [crate::shell::cards::CardSize::Auto; crate::shell::cards::Card::N],
             card_open: crate::shell::cards::Cards::default(),
+            pinned_sections: std::collections::BTreeSet::new(),
             bar_place: crate::shell::cards::BarPlace::Bottom,
             table_swapped: false,
             plc_panels: PlcPanels::default(),
