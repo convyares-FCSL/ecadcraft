@@ -650,7 +650,7 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | WIR-16 | A continuation-arrow report, and an arrow that shows direction | Not built | Owner |
-| WIR-44 | The project says its incoming supply once: picked from a list of the usual ones (400/230 V 3~ 50 Hz, 415/240, 480/277 and 208/120 V 60 Hz, 120/240 V split phase and others) or typed, with a company default and its frequency. L1, L2, L3 and N take it unless a potential has its own, and volt drop, ratings, motors and Checks all read it; no voltage is fixed in the app. After WIR-43 | A supply typed on each potential, and a separate project default of 400 V three-phase used where none is typed | Owner |
+| WIR-44 | **Wiring ▸ Potentials** is the one place for voltages. The project's incoming supply is picked at its top from the usual ones (400/230 V 3~ 50 Hz, 415/240, 480/277 and 208/120 V 60 Hz, 120/240 V split phase and others) or typed, with a company default, and fills L1, L2, L3 and N; each potential's voltage can be changed in its row. A **Check** tick per potential, on unless cleared, leaves that potential out of the checks on supplies and joins (its short circuits, voltage and volt drop), and the table shows which are left out. Volt drop, ratings, motors and Checks read the voltages from here; none is fixed in the app. After WIR-43; the tick is a new field in the file, made with the other file changes and with CHK-8 | The table has a supply and a kind per potential; a separate project default of 400 V three-phase is used where none is typed; no way to leave one out | Owner |
 
 **Reports and issue**
 
