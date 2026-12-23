@@ -207,15 +207,23 @@ fn plan_position(doc: &Document, c: DeviceId, edit: PositionEdit, at: Option<&st
             let points: BTreeSet<ConnectionPointId> =
                 tt::positions(doc, c).iter().filter(|p| p.label == a).flat_map(tt::Position::connection_points).collect();
             let open: usize = points.iter().map(|t| doc.routes_at(*t).count()).sum();
-            ops.extend(remove_points(doc, c, &points));
+            let (off, pages) = remove_points(doc, c, &points);
+            ops.extend(off);
             // The position that takes its place, else the next one, else the one before it.
             let follows = moves.map.values().any(|n| *n == a).then(|| a.clone());
             let next = index(&a).and_then(|i| order.get(i + 1)).cloned();
-            let words = match open {
-                0 => format!("Deleted {tag}:{a}."),
-                1 => format!("Deleted {tag}:{a}. The wire end on it stays, open; Checks lists it."),
-                n => format!("Deleted {tag}:{a}. The {n} wire ends on it stay, open; Checks lists them."),
-            };
+            let mut words = format!("Deleted {tag}:{a}.");
+            // The table does not show the drawing, so the pages that lose a symbol are named.
+            match pages.as_slice() {
+                [] => {}
+                [page] => words.push_str(&format!(" Its symbol is off page {page} too.")),
+                many => words.push_str(&format!(" Its symbols are off pages {} too.", many.join(", "))),
+            }
+            match open {
+                0 => {}
+                1 => words.push_str(" The wire end on the terminal stays, open; Checks lists it."),
+                n => words.push_str(&format!(" The {n} wire ends on the terminal stay, open; Checks lists them.")),
+            }
             (format!("Delete position {tag}:{a}"), words, follows.or(next).or_else(|| before.cloned()))
         }
     };
@@ -302,10 +310,13 @@ fn drop_position(strip: &mut TerminalStrip, label: &str, before: Option<&str>) -
 }
 
 /// The ops taking `points` of strip `c` off: their routes end free, the symbols showing them go, then the points.
-fn remove_points(doc: &Document, c: DeviceId, points: &BTreeSet<ConnectionPointId>) -> Vec<Op> {
+/// Also the numbers of the pages that lose a symbol, in book order.
+fn remove_points(doc: &Document, c: DeviceId, points: &BTreeSet<ConnectionPointId>) -> (Vec<Op>, Vec<String>) {
+    let mut pages = BTreeSet::new();
     let mut ops = crate::wires::routes::free_points_ops(doc, points.iter().copied());
     for (rid, r) in doc.representations_of(Subject::Device(c)) {
         if crate::devices::merge::shown_connection_points(doc, c, r).iter().any(|(t, _)| points.contains(t)) {
+            pages.insert(r.page);
             ops.push(Op::UnlinkRepresentation { id: rid, rep: r.clone() });
             ops.extend(r.items.iter().filter_map(|i| doc.items().get(i).map(|item| Op::RemoveItem { id: *i, item: item.clone() })));
         }
@@ -315,7 +326,8 @@ fn remove_points(doc: &Document, c: DeviceId, points: &BTreeSet<ConnectionPointI
             ops.push(Op::RemoveConnectionPoint { id: *t, connection_point: x.clone() });
         }
     }
-    ops
+    let numbers = doc.page_order().iter().filter(|p| pages.contains(p)).map(|p| crate::references::cables::page_number(doc, *p)).collect();
+    (ops, numbers)
 }
 
 // ---------------------------------------------------------------------------------------------

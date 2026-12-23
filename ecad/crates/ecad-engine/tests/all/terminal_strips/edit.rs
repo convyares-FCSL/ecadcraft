@@ -103,6 +103,7 @@ fn a_deleted_position_goes_from_the_page_and_leaves_its_wires_open() {
     let (routes, items) = (f.h.doc().routes().len(), f.h.doc().items().len());
     let v = f.edit("delete", "3");
     assert!(v["message"].as_str().unwrap().contains("open"), "{v}");
+    assert!(v["message"].as_str().unwrap().contains("off page 1 "), "it names the page the symbol went from: {v}");
     assert_eq!(f.labels(), "1 2 - 3 4 5");
     assert_eq!(f.held("offer").as_deref(), Some("7"));
     assert_eq!(f.held("jumper_bar.1").as_deref(), Some("1-3"));
@@ -113,7 +114,8 @@ fn a_deleted_position_goes_from_the_page_and_leaves_its_wires_open() {
     assert_eq!(f.net(0).map(|n| n.len()), Some(3), "the bar still joins the other three");
 
     // A spare goes too, and a jumper bar left with one position goes with the other.
-    f.edit("delete", "7");
+    let v = f.edit("delete", "7");
+    assert!(!v["message"].as_str().unwrap().contains("page"), "a spare has no symbol: {v}");
     assert_eq!(f.held("offer").as_deref(), Some("6"));
     f.edit("delete", "1");
     f.edit("delete", "1");
