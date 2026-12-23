@@ -3,8 +3,10 @@
 //! smallest that fits, in the cable list, Properties, the plate's Cable entry and Checks.
 
 use ecad_app::cables::editor;
+use ecad_app::shell::ListsView;
 use ecad_electrical::cables::{CableField, Side};
 use ecad_model::CableId;
+use eframe::egui::{Rect, Shape};
 use serde_json::{Value, json};
 
 use crate::pages::project_panel::doc;
@@ -122,5 +124,50 @@ fn a_gland_list_that_does_not_read_is_refused() {
     for bad in ["M20", "M20=12-7", "M20=7", "M20=7-12, m20=8-13", "=7-12", "M20=a-b", "M20=-7-12"] {
         let r = h.state_mut().cad.run("setdefault", json!({"key": GLANDS, "value": bad}));
         assert!(r.is_err(), "{bad}: {r:?}");
+    }
+}
+
+/// Every text painted in the last frame that contains one of `words`, with where it is.
+fn painted(h: &H, words: &[&str]) -> Vec<(String, Rect)> {
+    fn walk(shape: &Shape, words: &[&str], out: &mut Vec<(String, Rect)>) {
+        match shape {
+            Shape::Text(t) if words.iter().any(|w| t.galley.text().contains(w)) => {
+                out.push((t.galley.text().to_string(), t.galley.rect.translate(t.pos.to_vec2())));
+            }
+            Shape::Vec(v) => v.iter().for_each(|s| walk(s, words, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    h.output().shapes.iter().for_each(|s| walk(&s.shape, words, &mut out));
+    out
+}
+
+/// Under Cables' Detail drawing, -W01's gland sizes and its open ends' words stay apart, however long either is.
+#[test]
+fn a_gland_size_never_touches_the_open_end_beside_it() {
+    let (_tmp, mut h, _) = demo("gland-words");
+    h.state_mut().show_project_tab(ListsView::Cables);
+    h.run_steps(6);
+    let k = w01(&mut h);
+    let r = h.state_mut().dialogs.reports.as_mut().unwrap();
+    let i = r.cables.ids.iter().position(|c| *c == k).unwrap();
+    r.cables.table.selection.set([i]);
+    for (language, open) in [("en", "open end"), ("fr", "extrémité libre"), ("de", "offenes Ende")] {
+        h.state_mut().language_command(&format!("ui.language {language}"));
+        for g in ["M20", "M63x1.5", "PG 13.5 long nut"] {
+            run(&mut h, "cableedit", json!({"cable": k.hex(), "set": {"from": {"gland": g}, "to": {"gland": g}}}));
+            h.run_steps(4);
+            let ends = painted(&h, &[open]);
+            assert!(ends.len() >= 2, "{language}: the open ends of the PE core: {ends:?}");
+            // The drawing's gland words, not the table's cell: on the open ends' level.
+            let glands: Vec<_> = painted(&h, &[g]).into_iter().filter(|(_, r)| (r.top() - ends[0].1.top()).abs() < 40.0).collect();
+            assert_eq!(glands.len(), 2, "{language} {g}: {glands:?} beside {ends:?}");
+            for (a, ra) in &glands {
+                for (b, rb) in &ends {
+                    assert!(!ra.expand(2.0).intersects(*rb), "{language}: {a:?} at {ra:?} touches {b:?} at {rb:?}");
+                }
+            }
+        }
     }
 }
