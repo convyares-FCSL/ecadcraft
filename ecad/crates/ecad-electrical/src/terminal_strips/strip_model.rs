@@ -385,7 +385,7 @@ impl StripData {
 }
 
 /// The side of a terminal's break a jumper bar is on: clamp 1's, or that of clamp 2 and any after it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum BarSide {
     Clamp1,
     Clamp2,

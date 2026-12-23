@@ -160,7 +160,16 @@ of one position, directly or through other bars) have the line run between them,
 line. A terminal joined to one drawn elsewhere (another row or page, or past a terminal the bars do not join) shows
 just a stub toward that side: toward the position before or after it, or to the right for another level of its
 position. Nothing is drawn between rows or across the sheet. On a row with a line each position's label sits below
-right of its circle, clear of the line (unless it was placed by hand).
+right of its circle, clear of the line (unless it was placed by hand). Terminals turned with wires that run across the
+page have their line down the page.
+
+On a fuse or disconnect terminal the line is at the clamp the bar joins, never across the break. A bar from clamp 1 of
+one terminal to clamp 2 of another shows a stub at each.
+
+Bars that meet on one terminal and clamp are joined and read as one line. Bars that are not joined never share a line:
+where several run along one row (L, N and PE, for example), each has a line of its own beside the terminals, with a dot on
+exactly the terminals it joins. A line that crosses a wire without a dot does not join it. Two bars side by side are
+drawn at different heights.
 
 To keep a jumper bar but stop drawing it, hide it: **Hide** in the Jumper tool before you finish, or `jumper {"jumper_bar": {...}, "shown": false}`. A hidden jumper bar still joins its positions into one net and is still on the parts list. Erasing a drawn jumper bar line deletes the jumper bar.
 
