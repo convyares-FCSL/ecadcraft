@@ -63,8 +63,8 @@ pub fn columns() -> Vec<Column> {
         // The strip drawn: each terminal with its rings, its levels, PE in green and yellow; its links;
         // its part number.
         Column::set(POSITION.0, en!("commands.actions.terminal"), Width::Initial(140.0)).align(Align::Center),
-        Column::read(JUMPER_BARS.0, en!("terminal_strips.plan.link"), Width::Initial(48.0)),
-        Column::read(TYPE.0, en!("cables.editor.part_number"), Width::Initial(160.0)).groupable(),
+        Column::read(JUMPER_BARS.0, en!("terminal_strips.plan.link"), Width::Initial(80.0)),
+        Column::read(TYPE.0, en!("cables.editor.part_number"), Width::Initial(128.0)).groupable(),
         Column::read(ACCESSORY.0, en!("commands.actions.accessory"), Width::Initial(120.0)),
         Column::read(OUT_WIRE.0, en!("cables.list.wire"), Width::Initial(80.0)).long(en!("terminal_strips.plan.to_wire")),
         Column::read(CORE.0, en!("cables.list.core"), Width::Initial(70.0)).long(en!("terminal_strips.plan.to_core")),
@@ -167,7 +167,9 @@ fn plan_rows(s: &StripData, accessories: bool, style: ecad_model::ReferenceStyle
                         *slot = Some(Lane { on: *on, up: l.rows().is_some_and(|r| i > r.0), down: l.rows().is_some_and(|r| i < r.1) });
                     }
                 }
-                let text = r.bridge_group.map_or_else(String::new, |g| format!("\u{25cf} {g}"));
+                // The bridge group; where the terminal breaks the net, the clamp each bar is on.
+                let clamps = s.bar_clamps(i).map(|clamps| tr!("terminal_strips.plan.on_clamp", clamps = clamps));
+                let text = r.bridge_group.map(|g| format!("\u{25cf} {g}")).into_iter().chain(clamps).collect::<Vec<_>>().join(" ");
                 out.push(PlanRow::Block {
                     tag: s.tag.clone(),
                     bars: at.iter().filter(|(_, on)| *on).map(|(l, _)| l.n).collect(),

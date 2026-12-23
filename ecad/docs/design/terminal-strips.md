@@ -110,7 +110,9 @@ between them in plan order (from circle to circle, edge to edge, never inside a 
 bars run in **lanes** (greedy by first position, then number; a bar starting where another ends meets it and shares
 its lane), offset so they never cross. The plan's
 jumper bar column and the strip page lane them the same way over their own rows, which list every level: two bars that
-pass one row are on two lanes whatever levels they are on, so a bar's dots are its own. Where a bar continues past the
+pass one row are on two lanes whatever levels they are on, so a bar's dots are its own. On a strip page, a bar past a
+terminal that breaks the net runs along the edge of the clamp it joins, with the break and the number between the two
+sides. Where a bar continues past the
 blocks shown on a page, a short stub runs on, as the reference convention does. Erasing a line deletes
 its jumper bar, saying so.
 
