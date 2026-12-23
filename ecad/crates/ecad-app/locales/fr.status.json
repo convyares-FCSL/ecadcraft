@@ -5900,15 +5900,15 @@
     "status": "draft"
   },
   "prompt.connectors.interact.line_across_the_wires_first_point": {
-    "en": "Line across the wires, first point (or click one wire)",
+    "en": "Line across the wires, first point, or click one wire (R turns, X swaps the halves)",
     "status": "draft"
   },
   "prompt.connectors.interact.next_line_across_the_wires_first": {
-    "en": "Next line across the wires, first point (Enter ends)",
+    "en": "Next line across the wires, first point (R turns, X swaps the halves, Enter ends)",
     "status": "draft"
   },
   "prompt.connectors.interact.second_point_enter_just_this_wire": {
-    "en": "Second point (Enter: just this wire)",
+    "en": "Second point (R turns, X swaps the halves, Enter: just this wire)",
     "status": "draft"
   },
   "prompt.continuations.interact.select_continuation_arrows": {
