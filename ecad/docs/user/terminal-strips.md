@@ -124,8 +124,8 @@ The ribbon edits the strip shown and the terminal picked in the table. Each is o
 - **Move up** and **Move down** change places with the terminal before or after.
 - **Renumber** opens the Renumber dialog for this strip.
 - **Link** joins the terminals picked with a jumper bar: hold Ctrl or Shift and click two or more. It joins exactly
-  those picked, not one between them. As on the page, a link between two potentials is made, and Checks lists it as
-  **Mixed potentials in one net**.
+  those picked, not one between them. As on the page, a link between two potentials is made, and Checks says so:
+  an error when it is a short circuit ([Two potentials joined on a strip](checks.md#two-potentials-joined-on-a-strip)).
 - **Unlink** takes off the jumper bar on the terminals picked. Where several meet, pick every terminal of the one to
   take off.
 - **Accessory** opens a menu: a partition, end plate, end stop or strip label after the picked terminal, a marker on
@@ -202,7 +202,9 @@ across both positions and levels (`2.1-3.2` is refused), because it would not sa
 
 Checks: **Jumper bar crosses a partition** (fix: **Split jumper bar at** or **Remove partition**),
 **Jumper bar names positions the strip lacks** (**Drop missing positions** or **Delete jumper bar**),
-**Jumper bar names a level the position lacks** (**Drop missing levels** or **Delete jumper bar**).
+**Jumper bar names a level the position lacks** (**Drop missing levels** or **Delete jumper bar**). A jumper bar, a wire
+bridge or a link between levels that joins two potentials, such as L1 to L3, is an error at its terminals, or a warning
+where the two may be one supply: see [Two potentials joined on a strip](checks.md#two-potentials-joined-on-a-strip).
 
 ## Strip pages
 

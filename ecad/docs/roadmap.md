@@ -217,7 +217,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-13 | A terminal plan printed as a table as well as a drawn strip | Partly: the drawn strip | Owner |
 | TER-14 | The terminal types a project offers, as a list in the project | Not built | Use |
 | TER-18 | The Reports window's Accessory menu in French and German: the command it runs is translated, so nothing is placed | To check | Use |
-| TER-19 | A jumper bar that joins two potentials (L1 to L3, say) stands out in Checks | Listed as information, not as an error | Use |
 | TER-21 | Each terminal is kept as an item of its strip, in order, with its type, part, fuse, marker and labels; before TER-2, TER-3, TER-5, TER-8 and TER-14 | Five lists keyed by the terminal's label; the strip's main part means feed-through. Your decision first. | Review |
 | TER-22 | Jumper bar, bridge and link each mean one thing in the lists, the printed plan and the CSV | Three words used for each other | Review |
 | TER-23 | A strip's parts typed under a heading per item, with supplier, pack and description; terminal type and part number as two columns in the plan | "End stop maker"; two fields only | Review |
@@ -269,6 +268,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | CHK-8 | Every check can be turned off in Settings ▸ Checks, for the company or the project, and every row in Checks has **Ignore**, with a reason if wanted. An ignored row leaves the counters and does not stop a release; it stays listed under **Ignored**, where it can be put back, and it comes back by itself when what it was about changes | The Checks screen can hide a kind from its own list; one row cannot be ignored, and a release has errors accepted all at once. Agreed: the ignored rows and the switches are kept in the file, made with the other file changes | Owner |
 | CHK-9 | The circuit checks reach further: a supply with every pole left open, loads with more than two points, strips that feed only sensors or PLC cards, a dead end on a line that also feeds a load, a pole bypassed through another device, and joined outputs on a supply with more than two | Left out, so an unfinished drawing is not full of warnings | Use |
 | CHK-10 | Checks say Note, not Info, and their words match the settled names | Info, note and old names | Review |
+| CHK-11 | Two lines joined by a plain wire (L1 to L3, no terminal strip) stand out as they do at a jumper bar | A note: Mixed potentials in one net | Use |
 
 ## Release 0.2.10: PLC, network and tests
 

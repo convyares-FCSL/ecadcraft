@@ -223,7 +223,7 @@ fn name_of_connection_point(doc: &Document, t: ConnectionPointId) -> Option<Stri
 /// A connector pin (key `.s` or `.p`) uses the same rule: its half's definition
 /// bridges `.s` with `.p`, so pin `n` of the socket half joins pin `n` of the plug half, and only
 /// that.
-fn bridged(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
+pub fn bridged(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
     let Some(term) = doc.connection_points.get(&t) else { return Vec::new() };
     let Some(key) = term.key.as_ref() else { return Vec::new() };
     if key.as_def().is_none() {
@@ -340,12 +340,7 @@ impl Connectivity {
         // Link edges, worked out once per component with links (a chain per link).
         let mut link_edges: HashMap<ConnectionPointId, Vec<ConnectionPointId>> = HashMap::new();
         for (id, comp) in &doc.devices {
-            for g in crate::connectivity::jumper_bars::groups(comp) {
-                let members: Vec<ConnectionPointId> = doc
-                    .connection_points_of(*id)
-                    .filter(|(t, x)| crate::connectivity::jumper_bars::group_names(doc, &g, *t, x))
-                    .map(|(t, _)| t)
-                    .collect();
+            for members in crate::connectivity::jumper_bars::joined(doc, *id, comp) {
                 for w in members.windows(2) {
                     if let (Some(a), Some(b)) = (w.first(), w.get(1)) {
                         link_edges.entry(*a).or_default().push(*b);

@@ -9,13 +9,13 @@ use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
 
 /// The demo with a new page to draw on.
-struct Drawn {
+pub(super) struct Drawn {
     _tmp: tempfile::TempDir,
-    h: H,
+    pub(super) h: H,
 }
 
 impl Drawn {
-    fn new(tag: &str) -> Drawn {
+    pub(super) fn new(tag: &str) -> Drawn {
         let (tmp, mut h, _) = demo(tag);
         let before = doc(&mut h).page_order().to_vec();
         h.state_mut().cad.run("newpage", json!({"type": "schematic"})).unwrap();
@@ -25,28 +25,28 @@ impl Drawn {
         Drawn { _tmp: tmp, h }
     }
 
-    fn run(&mut self, id: &str, params: Value) -> Value {
+    pub(super) fn run(&mut self, id: &str, params: Value) -> Value {
         let r = self.h.state_mut().cad.run(id, params.clone()).unwrap_or_else(|e| panic!("{id} {params}: {e}"));
         self.h.run_steps(1);
         r
     }
 
     /// Symbol `symbol` of the device tagged `tag` (made when there is none).
-    fn place(&mut self, symbol: &str, tag: &str, at: [f64; 2]) -> Value {
+    pub(super) fn place(&mut self, symbol: &str, tag: &str, at: [f64; 2]) -> Value {
         self.run("place", json!({"symbol": symbol, "at": at, "tag": tag}))
     }
 
-    fn wire(&mut self, points: &[[f64; 2]]) -> Value {
+    pub(super) fn wire(&mut self, points: &[[f64; 2]]) -> Value {
         self.run("wire", json!({"points": points}))
     }
 
     /// A wire carrying potential `potential`.
-    fn live(&mut self, points: &[[f64; 2]], potential: &str) -> Value {
+    pub(super) fn live(&mut self, points: &[[f64; 2]], potential: &str) -> Value {
         self.run("wire", json!({"points": points, "potential": potential}))
     }
 
     /// What the rows of `kind` say, as kept from commit to commit; the same as worked out from scratch.
-    fn rows(&mut self, kind: Kind) -> Vec<String> {
+    pub(super) fn rows(&mut self, kind: Kind) -> Vec<String> {
         let t = self.h.state_mut();
         let p = t.project().unwrap().clone();
         let said = |rows: Vec<Check>| {
@@ -246,28 +246,11 @@ fn a_bar_across_a_supplys_outputs_is_an_error_named_or_not() {
     let mut d = Drawn::new("supply-shorted-named");
     let (joins, mixed) = (d.rows(Kind::JoinsPotentials).len(), d.rows(Kind::MixedPotentials).len());
     joined_by_a_bar(&mut d, Some(["24V", "0V"]));
-    assert_eq!(d.rows(Kind::SupplyShorted).len(), 1);
     let rows = d.rows(Kind::JoinsPotentials);
     assert_eq!(rows.len(), joins + 1, "{rows:?}");
-    assert!(rows.iter().any(|r| r.contains("24V") && r.contains("0V")), "{rows:?}");
+    assert!(rows.iter().any(|r| r.contains("-X98") && r.contains("1 (24V)") && r.contains("2 (0V)")), "{rows:?}");
+    assert_eq!(d.rows(Kind::SupplyShorted).len(), 0, "said once, at the bar");
     assert_eq!(d.rows(Kind::MixedPotentials).len(), mixed, "said once, as the error");
-}
-
-/// Two lines in one net, or a return at earth, may be meant: a note, as before.
-#[test]
-fn two_lines_or_an_earthed_return_in_one_net_stay_a_note() {
-    for (tag, pair) in [("two-lines", ["L1", "L2"]), ("earthed-return", ["0V", "PE"])] {
-        let mut d = Drawn::new(tag);
-        let (joins, mixed) = (d.rows(Kind::JoinsPotentials).len(), d.rows(Kind::MixedPotentials).len());
-        let strip = d.place("terminal_block", "X99", [100.0, 230.0])["device"].clone();
-        d.place("terminal_block", "X99", [125.0, 230.0]);
-        for (x, p) in [(100.0, pair[0]), (125.0, pair[1])] {
-            d.place("lamp", &format!("H{x}"), [x, 200.0]);
-            d.live(&[[x, 230.0], [x, 205.0]], p);
-        }
-        d.run("jumper", json!({"strip": strip, "positions": "1-2"}));
-        assert_eq!((d.rows(Kind::JoinsPotentials).len(), d.rows(Kind::MixedPotentials).len()), (joins, mixed + 1), "{pair:?}");
-    }
 }
 
 /// The line into the open pole also goes to a breaker: the pole is still a dead end.

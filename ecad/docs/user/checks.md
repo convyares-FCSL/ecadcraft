@@ -108,7 +108,7 @@ right.** What each one does not see is listed under the table.
 | Load with both sides on one net | `load-shorted` | Error | Both points of a coil, a lamp or another two-point load are joined, so it can never work, or two winding points of a three-lead motor are. The earth point does not count. |
 | Contact with both sides on one net | `contact-bypassed` | Warning | Both sides of one pole of a contact, breaker, fuse or overload relay are joined, so opening it changes nothing. Poles in series or in parallel are not this. |
 | Supply that goes nowhere | `supply-dead-end` | Warning | A pole has a wire on one side and nothing on the other, while another pole of the same device is wired through, and the line into it comes to no load. The row names the point with no wire. |
-| Supply with its outputs joined | `supply-shorted` | Error | The two outputs of a power supply, battery or transformer (such as + and -) are on one net, whether or not the wires name a potential. |
+| Supply with its outputs joined | `supply-shorted` | Error | The two outputs of a power supply, battery or transformer (such as + and -) are on one net, whether or not the wires name a potential. Joined on a terminal strip with its potentials named, the bar has the row instead. |
 | Terminals of one potential not linked | `strip-not-linked` | Warning | Two groups of terminals on one strip carry the same potential and no jumper bar or wire joins them; one is fed and nothing feeds the other, which goes to loads. The row names the terminals nothing feeds. An earth is left out, and so are groups with a fuse of their own or with different wire numbers fixed by hand. |
 
 What they do not see:
@@ -132,7 +132,8 @@ drawn straight to the terminals. Give the two supplies different potential names
 
 | Shown as | Name | Severity | Means |
 | --- | --- | --- | --- |
-| Net joins two potentials | `joins-potentials` | Error | One net carries two potential names from its arrows, or its wires carry a line and a return or an earth (24V and 0V, L1 and PE), by the kinds given in the potentials table. A jumper bar that does this is placed and reported here, not refused. |
+| Net joins two potentials | `joins-potentials` | Error | A terminal strip joins two potentials that make a short circuit ([below](#two-potentials-joined-on-a-strip)), one net carries two potential names from its arrows (two returns, or a return and an earth, are a note), or its wires carry a line and a return or an earth (24V and 0V, L1 and PE), by the kinds given in the potentials table. |
+| Terminals of two potentials joined | `potentials-to-check` | Warning | A terminal strip joins two potentials that may be one supply ([below](#two-potentials-joined-on-a-strip)). |
 | Two nets share a number | `shared-number` | Error | Two separate nets have the same wire number. |
 | One net, two fixed numbers | `two-fixed` | Error | Two wire numbers were fixed by hand on one net. |
 | Open end | `open-end` | Warning | A wire ends on nothing. A supply's line (one end free, the other on a connection point whose wires carry a potential) is where the supply goes on: no open end and no "no wire yet". |
@@ -145,7 +146,7 @@ drawn straight to the terminals. Give the two supplies different potential names
 | Connection point has more wires than it accepts | `over-count` | Error | More wires land than the point allows. |
 | Continuation without partner | `lonely-continuation` | Note | A continuation has no other end with its name. |
 | Arrow with wires on both its tail and its tip | `arrow-landed-twice` | Warning | A wire lands on one place of an arrow, never both. |
-| Mixed potentials in one net | `mixed-potentials` | Note | Any other mix, such as two lines, or a return at earth. |
+| Mixed potentials in one net | `mixed-potentials` | Note | Any other mix: two lines joined by wires alone, two returns, or a return at earth. |
 | Unnumbered nets | `unnumbered` | Note, count | Nets with no wire number (fix: **Number them**). |
 | Continuation name not a potential | `unknown-name` | Warning | |
 | Wire numbers provisional | `provisional-wires` | Warning, count | Nets without a number while provisional tags are on. |
@@ -154,6 +155,30 @@ drawn straight to the terminals. Give the two supplies different potential names
 | Wire category not found; drawn without one | `category-unknown` | Note | A wire's own wire type names none. |
 | Two wire categories are the default for one potential | `category-potential-twice` | Warning | The first by ID is used. |
 | Wire length not set (set an allowance in Standards) | `wire-allowance` | Note | A wire type with a manufacturer part number has no allowance, so its BOM row has no length. |
+
+#### Two potentials joined on a strip
+
+A jumper bar, a wire bridge or a link between levels that joins two potentials is placed, never refused, and Checks says
+so at the place: `-X1: a jumper bar joins 1 (L1) to 3 (L3): a short circuit`. **Go to** shows the terminal. There is one
+row per bar (bars that meet count as one) or per bridge. A terminal type that joins its own levels has its own row too.
+
+What the potentials are comes from **Kind** and **Supply** in the potentials table, not from their names:
+
+| Joined | Row |
+| --- | --- |
+| A line and a return or an earth (24V and 0V, L1 and PE) | Error: a short circuit |
+| Two lines (L1 and L3, 24V and 230V) | Error: a short circuit |
+| Two lines that are both DC of one voltage in the table | Warning: two supplies in parallel, or two parts of one |
+| Two lines that come from one line through fuses, breakers or contacts | Warning: the bar goes round the fuse |
+| Two lines, each behind a relay or contactor of its own (the motor side of a reversing starter) | Warning: a short circuit only if both close together |
+| A potential with no kind and no supply in the table | Warning: ECAD can't tell |
+| Two returns (two supplies' 0V), or a return and an earth | Note, **Mixed potentials in one net**: often meant |
+| One potential, or a potential and a net with none | None |
+
+A bar straight across a fuse, breaker or contact is said once, as **Contact with both sides on one net**. While a bar joins
+a line to a return, the supply and the loads on that net have no row of their own.
+
+Two DC supplies of one voltage are an error until both have their supply typed in the potentials table.
 
 ### Devices, tags, locations and functions
 

@@ -663,6 +663,12 @@ pub(crate) fn group_names(doc: &Document, g: &[Matcher], id: ConnectionPointId, 
     g.iter().any(|m| m.matches_connection_point(t) || m.matches_inside(doc, id, t))
 }
 
+/// The terminals of strip `c` (its record `d`) that its jumper bars join, one list per group of bars that meet: each
+/// list is one conductor.
+pub fn joined(doc: &Document, c: DeviceId, d: &crate::Device) -> Vec<Vec<ConnectionPointId>> {
+    groups(d).iter().map(|g| doc.connection_points_of(c).filter(|(t, x)| group_names(doc, g, *t, x)).map(|(t, _)| t).collect()).collect()
+}
+
 /// The terminals of `component` joined to `t` by its jumper bars (not `t` itself), level by level, also through a
 /// level no page draws. One pass over the component's terminals per group of jumper bars that names `t`.
 pub fn linked(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {

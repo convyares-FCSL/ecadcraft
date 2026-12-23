@@ -56,7 +56,7 @@ impl Checks {
         }
         let conn = doc.connectivity();
         for (id, net) in conn.nets() {
-            ch.set(Key::Net(id), net_checks(doc, id, net));
+            ch.set_traced(Key::Net(id), net_checks(doc, id, net));
             if !net.wires.is_empty() && net.numbers.is_empty() {
                 ch.unnumbered.insert(id);
             }
@@ -250,7 +250,7 @@ impl Checks {
         for id in scope.old_nets.iter().chain(nets.iter()) {
             match conn.net(*id) {
                 Some(net) => {
-                    self.set(Key::Net(*id), net_checks(doc, *id, net));
+                    self.set_traced(Key::Net(*id), net_checks(doc, *id, net));
                     if !net.wires.is_empty() && net.numbers.is_empty() {
                         self.unnumbered.insert(*id);
                     } else {
@@ -258,7 +258,7 @@ impl Checks {
                     }
                 }
                 None => {
-                    self.set(Key::Net(*id), Vec::new());
+                    self.set_traced(Key::Net(*id), Default::default());
                     self.unnumbered.remove(id);
                 }
             }
@@ -314,6 +314,11 @@ impl Checks {
         traced.extend(nets.iter().filter_map(|id| conn.net(*id)).flat_map(|n| strips_on(doc, n)).map(Key::StripLinks));
         for key in traced {
             match key {
+                Key::Net(id) => {
+                    if let Some(net) = conn.net(id) {
+                        self.set_traced(key, net_checks(doc, id, net));
+                    }
+                }
                 Key::DeadEnd(c) => self.set_traced(key, dead_ends(doc, c)),
                 Key::StripLinks(c) => self.set_traced(key, strip_links(doc, c)),
                 _ => {}
