@@ -1,6 +1,6 @@
 # Release 0.2.7: full parity
 
-Status: Approved 2026-12-13, not started
+Status: Approved 2026-12-13; built and on `dev`; the items in "Before the tag" are open
 Release ladder: [0.2.4 tidy-up](../archive/plans/release-0.2.4.md) → [0.2.5 features](release-0.2.5.md) →
 [0.2.6 drawing and UI](release-0.2.6.md) → 0.2.7 full parity → [0.2.8 format release](release-0.2.8.md) →
 (more 0.2.x releases, up to 0.2.15, if parity needs them) → 0.3.0 ([roadmap](../roadmap.md)).
@@ -21,6 +21,27 @@ Sources:
 - the owner's decisions of 2026-12-12 and 2026-12-13 (ladder, panels, checks, shortcuts, languages, measure).
 
 Sizes: **S** is up to 1 day, **M** 2–4 days, **L** 5 days or more, for one worker.
+
+## Before the tag
+
+An independent review found that the latest redraw of the reference pack looks right and is wired wrong in places,
+and that the app's checks said nothing above a note. In this order:
+
+1. **Compare circuits, not only pictures (M).** The reference pack is written down once as data (which connection
+   points join, the strip links, the BOM quantities; private), and a redraw that differs fails.
+2. **Close the traps (S each).** Enter in the symbol search takes the match shown, not the last symbol; the wire tool
+   does not carry on across a contact of the device it has just reached; an 8-channel thermocouple card numbers its
+   connection points as such whichever cell comes first; the same part listed twice on one device is reported.
+3. **Circuit checks (M).** A contact, coil or load with both sides on one net; a supply that goes nowhere; terminal
+   blocks that share a potential with no link between them; a power supply's two outputs joined. They are listed above
+   the notes.
+4. **The full suite is green.** The slow tests and the large bench had fallen behind the product code; they run on the
+   release branch before its pull request.
+5. **Memory of the app's own tests.** A run with six threads is thought to have filled 32 GB; measure it, and fix it if
+   the app keeps memory it should release.
+6. **Redraw the pack again**, compared by circuit, then the owner's trial.
+
+The owner's first real job starts once 1 to 3 are in the build, and is kept with the exact build that drew it.
 
 ## Decided
 
