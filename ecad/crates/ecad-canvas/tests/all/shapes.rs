@@ -7,7 +7,7 @@ use ecad_canvas::doc::{
     Arc, Block, Circle, Common, Drawing, Entity, EntityKind, HAlign, Handle, Insert, Line, LwPolyline, Point, Solid, Space, Text, VAlign, Wipeout,
 };
 use ecad_canvas::geom::{PolyVertex, Vec2, Vec3};
-use ecad_canvas::own::compare::differences;
+use ecad_canvas::own::compare::{differences, grip_differences, snap_differences};
 
 fn v(x: f64, y: f64) -> Vec3 {
     Vec3::new(x, y, 0.0)
@@ -79,11 +79,10 @@ fn simple() -> Vec<EntityKind> {
     out
 }
 
-/// Every awkward shape on the page, in a block, and that block placed turned, mirrored, stretched and inside another.
-#[test]
-fn awkward_shapes_are_the_same_in_both_canvases() {
+/// `shapes` on the page, in a block, and that block placed turned, mirrored and inside another; with `uneven` also with a
+/// scale of its own each way.
+fn awkward(shapes: &[EntityKind], uneven: bool) -> Drawing {
     let mut d = Drawing::new_metric();
-    let shapes: Vec<EntityKind> = [simple(), polylines(), texts()].concat();
     for (layer, on, frozen) in [("Off", false, false), ("Frozen", true, true)] {
         d.ensure_layer(layer);
         let l = d.layer_mut(layer).unwrap();
@@ -120,11 +119,39 @@ fn awkward_shapes_are_the_same_in_both_canvases() {
     }
     for block in ["Inner", "OUTER", "Empty", "Nowhere"] {
         for (scale, rotation) in [(v(1.0, 1.0), 0.0), (v(-1.0, 1.0), 0.7), (v(0.5, 3.0), 4.0), (v(0.0, 1.0), 0.0)] {
+            if !uneven && scale.x.abs() != scale.y {
+                continue;
+            }
             d.add(&Space::Model, on("0"), placed(block, scale, rotation)).unwrap();
         }
     }
-    let found = differences(&d);
-    assert!(found.is_empty(), "{} differences:\n{}", found.len(), found.iter().take(20).cloned().collect::<Vec<_>>().join("\n"));
+    d
+}
+
+fn every_shape() -> Vec<EntityKind> {
+    [simple(), polylines(), texts()].concat()
+}
+
+fn none(found: &[String]) {
+    assert!(found.is_empty(), "{} differences:\n{}", found.len(), found.iter().take(12).cloned().collect::<Vec<_>>().join("\n"));
+}
+
+#[test]
+fn awkward_shapes_are_the_same_in_both_canvases() {
+    none(&differences(&awkward(&every_shape(), true)));
+}
+
+#[test]
+fn awkward_shapes_have_the_same_grips_in_both_canvases() {
+    none(&grip_differences(&awkward(&every_shape(), true)));
+}
+
+/// Without unevenly placed blocks: there ours follows a circle as short lines, and CADCraft as an ellipse. And with
+/// fewer shapes: both look for crossings among the first 200 pieces only, and CADCraft counts a text's point as one.
+#[test]
+fn awkward_shapes_snap_the_same_in_both_canvases() {
+    let some = |shapes: Vec<EntityKind>, every: usize| shapes.into_iter().step_by(every).collect::<Vec<_>>();
+    none(&snap_differences(&awkward(&[simple(), some(polylines(), 3), some(texts(), 30)].concat(), false), 150));
 }
 
 /// The comparison itself: a shape our canvas has no kind for is told, not passed over.

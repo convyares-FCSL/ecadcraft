@@ -7,6 +7,8 @@
 //!
 //! - [`geom`]: points, boxes, transforms, lines, arcs, circles and where they cross.
 //! - [`doc`]: a page's drawing: its shapes, layers, line types, text styles, blocks and groups.
+//! - [`snap`]: the point a click means near a shape, ortho, polar and the grid.
+//! - [`grips`]: what dragging a shape's grips does.
 //! - `compare`: a CADCraft drawing read into ours, for the comparison tests (the `compare` feature).
 //!
 //! Excluded: what an ECAD page never holds. Layouts and viewports, 3D, splines and ellipses, dimensions, leaders,
@@ -14,6 +16,8 @@
 
 pub mod doc;
 pub mod geom;
+pub mod grips;
+pub mod snap;
 
 #[cfg(feature = "compare")]
 pub mod compare;

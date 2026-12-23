@@ -190,10 +190,11 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
 | Piece | What | Waits for 0.2.8 |
 | --- | --- | --- |
 | A | **Shapes and geometry:** line, polyline, arc, circle, text, point and placed symbol, with their styles, blocks and layers. **Done** | no |
-| B | **Finding things:** picking, window and fence selection, object snaps, grips | no |
+| B1 | **Finding points:** object snaps, ortho, polar and the grid, grips. **Done** | no |
+| B2 | **Picking:** a click, a window, a fence. After E: a placed symbol and a text are picked by what is drawn | no |
 | C | **Working:** the session, prompts, typed distances and points, one-step undo, the owner hooks as ordinary parts | no |
 | D | **Commands in use today** (list below) | no |
-| E | **The picture:** the display list and the image made from it, for the window, PDF and agents | no |
+| E | **The picture:** text, the display list and the image made from it, for the window, PDF and agents. Next after B1 | no |
 | F | **Commands to add,** agreed in section 3 | no; their ribbon buttons come in step 6 |
 | G | **Fill and multi-line text** | yes: the file must hold them first |
 | H | **The translator** (`convert.rs`, `translate/`) and the switch, with the page view of step 5 | yes |
@@ -202,6 +203,15 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
   the shapes after a command, what a click picks, which snap wins, the picture. The input is the demo project and awkward
   cases. A difference is a fault, or is agreed and written down. These tests go at the switch, with CADCraft; each piece
   keeps ordinary tests of its own.
+- **Text, in piece E.** CADCraft lays text out with a crate of its own (`crates/fonts`, about 9,000 lines). Most of that is
+  in craft-libs already, so it is used from there and not copied: `craft-font-catalog` finds the installed fonts and a
+  stand-in for a missing letter, and gives a letter's outline and the shaping of a run; `craft-text` orders right-to-left
+  text. FontCraft, the font manager, is an application built on the same crates and has no code for us to use; fonts
+  installed with it are found through the catalog. What becomes ours is small: the line font, and placing a text by its
+  height, alignment and width. Every text of the demo must keep its width and outline.
+- **Where our snaps differ from CADCraft's, agreed:** a circle in a symbol placed with a different scale each way is
+  followed as short lines, so it has no centre or quadrants (ECAD places every symbol evenly); and a point or a text does
+  not use up one of the 200 pieces searched for crossings.
 - **Two shapes more than the list, in piece A.** ECAD draws them already: the filled four-corner shape (a wire colour on
   the panel's front) and the wipeout (the box behind a wire number).
 - **What our drawing has no place for:** layouts, 3D, splines and ellipses, dimensions, leaders, tables, attributes,

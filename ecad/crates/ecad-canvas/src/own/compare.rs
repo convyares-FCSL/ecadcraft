@@ -9,8 +9,10 @@ use std::sync::Arc as Shared;
 
 use super::doc::{self, EntityKind as Kind, Prim, color};
 use super::geom::{self, Mat3, PolyVertex, Vec2, Vec3};
+use super::grips::{self, GripAction, GripMode};
+use super::snap::{self, Look, SnapCurve, SnapHit, mode};
 use crate::doc as old;
-use cadcraft_engine::geom as old_geom;
+use cadcraft_engine::{geom as old_geom, grips as old_grips, snap as old_snap};
 
 /// What ours has no place for, as it is found.
 struct Lost(Vec<String>);
@@ -280,6 +282,142 @@ pub fn differences(d: &old::Drawing) -> Vec<String> {
                 a.transform(&back(m));
                 b.transform(m);
                 same(what(&format!("after move {i}")), format!("{:?}", kind(&a, &mut Lost(Vec::new()))), format!("{:?}", Some(b)));
+            }
+        }
+    }
+    out
+}
+
+fn snap_hit(h: &old_snap::SnapHit) -> SnapHit {
+    let deferred = h.deferred.map(|d| snap::Deferred {
+        mode: d.mode,
+        curve: match d.curve {
+            old_snap::SnapCurve::Circle { center, radius } => SnapCurve::Circle { center: v2(center), radius },
+            old_snap::SnapCurve::Arc { center, radius, start, end } => SnapCurve::Arc { center: v2(center), radius, start, end },
+            old_snap::SnapCurve::Line { a, b } => SnapCurve::Line { a: v2(a), b: v2(b) },
+        },
+        at: v2(d.at),
+    });
+    SnapHit { point: v2(h.point), mode: h.mode, name: h.name, deferred }
+}
+
+/// The kinds of snap looked for: each alone, the usual ones together, and all of them.
+fn kinds() -> Vec<u32> {
+    let every = mode::ALL.iter().fold(0, |all, (m, _)| all | m);
+    let usual = mode::END | mode::CEN | mode::INT | mode::EXT;
+    mode::ALL.iter().map(|(m, _)| *m).chain([usual, usual | mode::MID | mode::PER | mode::NEA, every]).collect()
+}
+
+/// Where the snaps near `d`'s shapes differ, best one and whole list, looked for at up to `most` places spread over the
+/// drawing: at the shapes' grips, a little beside them, and on the sides of their boxes.
+pub fn snap_differences(d: &old::Drawing, most: usize) -> Vec<String> {
+    let (ours, mut out) = drawing(d);
+    let mut at: Vec<old_geom::Vec2> = Vec::new();
+    for e in d.model.iter() {
+        let b = old::entity_bounds(d, e, 0);
+        at.extend(e.kind.grips().into_iter().chain(b.corners()).chain([b.min.mid(b.max)]));
+    }
+    at.retain(|p| p.is_finite());
+    let step = at.len().div_ceil(most.max(1)).max(1);
+    let places: Vec<(usize, old_geom::Vec2)> = at.into_iter().step_by(step).enumerate().collect();
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
+    std::thread::scope(|s| {
+        let parts: Vec<_> = places
+            .chunks(places.len().div_ceil(threads).max(1))
+            .map(|part| {
+                let ours = &ours;
+                s.spawn(move || part.iter().flat_map(|(i, p)| snaps_at(d, ours, *i, *p)).collect::<Vec<_>>())
+            })
+            .collect();
+        for part in parts {
+            out.extend(part.join().unwrap_or_else(|_| vec!["a look for snaps panicked".into()]));
+        }
+    });
+    out
+}
+
+fn texts(hits: &[SnapHit]) -> Vec<String> {
+    hits.iter().map(|h| format!("{h:?}")).collect()
+}
+
+/// The differences near place number `i`, `p`: its number chooses how far beside it to look and how wide.
+fn snaps_at(d: &old::Drawing, ours: &super::doc::Drawing, i: usize, p: old_geom::Vec2) -> Vec<String> {
+    let mut out = Vec::new();
+    let aside = 0.35 * (i % 4) as f64;
+    let cursor = old_geom::Vec2::new(p.x + aside, p.y - aside / 3.0);
+    let aperture = [0.5, 2.0, 6.0][i % 3];
+    let from = old_geom::Vec2::new(p.x - 31.0, p.y + 17.0);
+    for osmode in kinds() {
+        for (base, deferred) in [(None, false), (None, true), (Some(from), false), (Some(from), true)] {
+            let look = Look { cursor: v2(cursor), aperture, osmode, base: base.map(v2), deferred };
+            let space = old::Space::Model;
+            let best = old_snap::osnap(d, &space, cursor, aperture, osmode, base, deferred).map(|h| snap_hit(&h));
+            let all: Vec<_> = old_snap::osnap_all(d, &space, cursor, aperture, osmode, base, deferred).iter().map(snap_hit).collect();
+            let (own, own_all) = (snap::osnap(ours, &look), snap::osnap_all(ours, &look));
+            if format!("{best:?}") != format!("{own:?}") {
+                out.push(format!("best snap, {look:?}: CADCraft {best:?}, ours {own:?}"));
+            }
+            let (all, own_all) = (texts(&all), texts(&own_all));
+            if let Some(at) = (0..all.len().max(own_all.len())).find(|i| all.get(*i) != own_all.get(*i)) {
+                out.push(format!("snap {at} of {}, {look:?}: CADCraft {:?}, ours {:?}", all.len(), all.get(at), own_all.get(at)));
+            }
+        }
+    }
+    out
+}
+
+fn old_action(a: GripAction) -> old_grips::GripAction {
+    use old_grips::GripAction as O;
+    match a {
+        GripAction::AddVertex => O::AddVertex,
+        GripAction::RemoveVertex => O::RemoveVertex,
+        GripAction::ToArc => O::ToArc,
+        GripAction::ToLine => O::ToLine,
+        GripAction::Lengthen => O::Lengthen,
+        GripAction::Radius => O::Radius,
+    }
+}
+
+/// Where dragging the grips of `d`'s shapes differs: every grip, stretched, with each entry of its menu, and as the
+/// base of the other modes.
+pub fn grip_differences(d: &old::Drawing) -> Vec<String> {
+    let mut out = Vec::new();
+    let made = |k: Option<old::EntityKind>| k.map(|k| kind(&k, &mut Lost(Vec::new())));
+    for e in d.model.iter() {
+        let Some(own) = kind(&e.kind, &mut Lost(Vec::new())) else { continue };
+        // One past the last: refused by both.
+        for i in 0..=own.grips().len() {
+            let grip = own.grips().get(i).copied().unwrap_or_default();
+            let mut same = |what: String, a: String, b: String| {
+                if a != b {
+                    out.push(format!("{} {} grip {i}, {what}: CADCraft {a}, ours {b}", e.kind.type_name(), e.handle.hex()));
+                }
+            };
+            for by in [Vec2::new(3.0, -1.5), Vec2::ZERO, Vec2::new(f64::NAN, 0.0)] {
+                let to = grip + by;
+                let old_to = old_geom::Vec2::new(to.x, to.y);
+                let stretched = grips::stretch_grip(&own, i, to).map(Some);
+                same(format!("to {to:?}"), format!("{:?}", made(old_grips::stretch_grip(&e.kind, i, old_to))), format!("{stretched:?}"));
+                let actions = grips::grip_actions(&own, i);
+                same("menu".into(), format!("{:?}", old_grips::grip_actions(&e.kind, i)), format!("{actions:?}"));
+                for a in actions {
+                    for value in [None, Some(1.25), Some(-1e6)] {
+                        let theirs = made(old_grips::grip_action(&e.kind, i, old_action(a), Some(old_to), value));
+                        let ours = grips::grip_action(&own, i, a, Some(to), value).map(Some);
+                        same(format!("{a:?} {to:?} {value:?}"), format!("{theirs:?}"), format!("{ours:?}"));
+                    }
+                }
+                let old_grip = old_geom::Vec2::new(grip.x, grip.y);
+                for (m, o) in [
+                    (GripMode::Stretch, old_grips::GripMode::Stretch),
+                    (GripMode::Move, old_grips::GripMode::Move),
+                    (GripMode::Rotate, old_grips::GripMode::Rotate),
+                    (GripMode::Scale, old_grips::GripMode::Scale),
+                    (GripMode::Mirror, old_grips::GripMode::Mirror),
+                ] {
+                    let theirs = old_grips::mode_matrix(o, old_grip, old_to);
+                    same(format!("{m:?} {to:?}"), format!("{theirs:?}"), format!("{:?}", grips::mode_matrix(m, grip, to)));
+                }
             }
         }
     }
