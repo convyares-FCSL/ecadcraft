@@ -185,8 +185,8 @@ Agree the look of any new tool on screen before writing its tests.
 | --- | --- | --- |
 | 0.2.8: field-level operations, the format changes of section 3 | `translate/`, `convert.rs` | 0.2.8 lands first; step 4 starts after it |
 | 0.2.8: saving without Save | CADCraft's save and close prompts | Built in ECAD's own code, not as another CADCraft patch |
-| 0.2.9: door drawing at true size, printing | `export/` | Goes ahead in `dev`: the scale is ECAD's own code, above the DXF writer. The branch takes it in |
-| 0.2.10: theme | `cadcraft-ui-egui` theme | On ECAD's own tokens, in `dev`; the branch takes it in |
+| 0.2.12 and 0.2.13: door drawing at true size, printing | `export/` | Goes ahead in `dev`: the scale is ECAD's own code, above the DXF writer. The branch takes it in |
+| 0.2.14: theme | `cadcraft-ui-egui` theme | On ECAD's own tokens, in `dev`; the branch takes it in |
 
 - Merge `dev` into the branch at least weekly.
 - No more full CADCraft syncs. A single fix is copied when ECAD needs it.
