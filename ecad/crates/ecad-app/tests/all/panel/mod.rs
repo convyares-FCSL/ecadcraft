@@ -8,7 +8,7 @@ mod first_location;
 mod footprint_select;
 mod notes_beside_items_on_the_demo;
 mod rail_pairs_on_the_demo;
-mod right_panel;
+pub(crate) mod right_panel;
 mod scale_fits;
 mod strip;
 mod three_d_layout_card;

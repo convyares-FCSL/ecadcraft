@@ -50,7 +50,8 @@ Length and Shield the cable's; the wire report's Wire number, Cross-section, Col
 wire's, also in the Wires tab), the PLC channel list's Address, Tag, Description and Safe columns (the tab,
 the I/O list page and its CSV), the generated BOM and cable pages, the device editor's Description, Maker,
 Part number, Location and Function, the cable editor's Cable type, Cores, Run length, Shield, End location
-and Gland, and a rail's or trunking run's Part number, Maker and Article number. A name is shown as typed,
+and Gland, and a rail's or trunking run's Maker, Part number,
+Description, Supplier and Article number. A name is shown as typed,
 in every language.
 
 Both are kept at two levels: the company's, in the project's standard, and the project's own over

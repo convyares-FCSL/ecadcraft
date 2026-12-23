@@ -82,7 +82,7 @@ pub fn columns() -> Vec<Column> {
         Column::set(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(210.0)),
         Column::read(FUNCTION.0, en!("cables.editor.function"), Width::Initial(90.0)).groupable(),
         Column::read(LOCATION.0, en!("cables.editor.location"), Width::Initial(130.0)).groupable(),
-        Column::read(MAKER.0, en!("workspace.detail.manufacturer"), Width::Initial(110.0)).groupable(),
+        Column::read(MAKER.0, en!("cables.editor.maker"), Width::Initial(110.0)).groupable(),
         Column::read(PART.0, en!("cables.editor.part_number"), Width::Initial(150.0)).groupable(),
         Column::read(PARTS.0, en!("devices.detail.parts"), Width::Initial(56.0)).align(ecad_widgets::table::Align::Right),
         Column::read(EXCLUDE.0, en!("workspace.detail.exclude_from_bom"), Width::Initial(120.0)),

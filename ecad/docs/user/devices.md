@@ -158,7 +158,7 @@ counted by the Checks row **Devices without a part number**.
 
 - The **Devices** panel (tool strip): search, grouping by **None**, **Location**, **Function** or
   **Type**, and **Not on a page yet** first. A click goes to the device's first symbol.
-- **Devices ▸ Devices**: one row per device with Tag, Description, Function, Location, Manufacturer, Part
+- **Devices ▸ Devices**: one row per device with Tag, Description, Function, Location, Maker, Part
   number, Parts, Current (what it draws), Loss (its heat at rated load), Panel (Placed, To place, or a dash
   when its location has no enclosure), Symbol and On page ("not yet" for a device on no page). The chips
   over the table each say how many rows they hold: **All**, **Provisional**, **Not on a page yet**, **No

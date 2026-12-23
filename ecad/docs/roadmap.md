@@ -176,7 +176,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | --- | --- | --- | --- |
 | DEV-1 | Leave a device, part, accessory or cable out of the BOM | Greyed | Owner |
 | DEV-3 | Choose each part line's type, beyond main and accessory | Greyed | Owner |
-| DEV-5 | Supplier, description and pack typed on enclosures, rails and trunking | Stored, no field to type them | Use |
 | DEV-6 | The parts work reviewed end to end, from typing a part to its BOM line | Not built | Owner |
 | DEV-7 | Place a device, or its next symbol, from the Devices list by click or drag | Partly: some rows | Owner |
 | DEV-8 | Place a contact that is not drawn yet from the device's contact list | Not built | Design |
@@ -195,6 +194,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-21 | Jump from a hand switch's contact block to its lead, and "also drawn on" for a second main symbol | Not built | Use |
 | DEV-22 | Turn or swap a wire connector while placing it | The command takes `swap` and `rotation` and ignores both | Use |
 | DEV-23 | A tag on a loose BOM item (rail, trunking, cable tray, end brackets) | No field for it | Use |
+| DEV-24 | A part line's kit and what it serves (its `for` list), and a length turned back into pieces, set in the device's panel | Command only | Use |
 
 **Terminals**
 

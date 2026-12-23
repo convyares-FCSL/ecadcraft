@@ -458,3 +458,104 @@ fn a_length_is_typed_as_it_is_shown() {
         assert_eq!(read(&h), shown, "typed {typed}");
     }
 }
+
+/// +CP1's panel layout page open in the demo with nothing selected, so Properties shows its enclosure; and the
+/// enclosure's id.
+fn enclosure_in_panels(h: &mut H) -> ecad_model::EnclosureId {
+    let made = run(h, "enclosure", json!({"location": "+CP1"}));
+    run(h, "newpage", json!({"location": "+CP1"}));
+    h.run_steps(6);
+    ecad_model::EnclosureId::parse(made["enclosure"].as_str().unwrap()).unwrap()
+}
+
+/// Field `key` of an enclosure's one part line.
+fn enclosure_field(key: &str) -> String {
+    format!("ecad.project.detail.part.0.{key}")
+}
+
+/// An enclosure's part number may be all digits: it is a text, not a number.
+#[test]
+fn an_enclosures_part_number_may_be_all_digits() {
+    let (_tmp, mut h, _) = demo("enclosure-digits");
+    enclosure_in_panels(&mut h);
+    type_into(&mut h, &enclosure_field("part_number"), "1054000");
+    assert_eq!(h.state().panel.devices.store.refusal(), None);
+    assert_eq!(bom_row(&mut h, "1054000")["qty"].as_u64(), Some(1));
+}
+
+/// An emptied maker or part number of an enclosure is cleared, and leaves the BOM.
+#[test]
+fn an_enclosures_part_is_cleared_by_emptying_its_fields() {
+    let (_tmp, mut h, _) = demo("enclosure-cleared");
+    let id = enclosure_in_panels(&mut h);
+    run(&mut h, "enclosure", json!({"location": "+CP1", "part_number": "ES-9", "maker": "Boxes"}));
+    h.run_steps(4);
+    assert_eq!(bom_row(&mut h, "ES-9")["maker"], "Boxes");
+    type_into(&mut h, &enclosure_field("maker"), "");
+    assert_eq!(doc(&mut h).enclosures()[&id].part.maker(), None);
+    assert!(!bom_row(&mut h, "ES-9").to_string().contains("Boxes"));
+    type_into(&mut h, &enclosure_field("part_number"), "");
+    assert_eq!(doc(&mut h).enclosures()[&id].part.part_number(), None);
+    assert!(bought(&mut h, "ES-9").is_empty(), "nothing bought: no row");
+}
+
+/// Every field of an enclosure's part is typed in its Parts (BOM) and reaches its BOM row; emptied, it leaves it. With
+/// no description of its own the row says its size. A pack that is no whole number is refused in words.
+#[test]
+fn an_enclosures_supplier_description_and_pack_reach_the_bom() {
+    let (_tmp, mut h, _) = demo("enclosure-bought");
+    let id = enclosure_in_panels(&mut h);
+    run(&mut h, "setdefault", json!({"key": "bom.column.article", "value": "on"}));
+    run(&mut h, "enclosure", json!({"location": "+CP1", "part_number": "ES-9"}));
+    h.run_steps(4);
+    let own = bom_row(&mut h, "ES-9")["description"].clone();
+    let typed = [("supplier", "Shop A"), ("article_number", "1001"), ("description", "Steel box, grey"), ("pack", "10")];
+    for (key, value) in typed {
+        type_into(&mut h, &enclosure_field(key), value);
+        assert_eq!(h.state().panel.devices.store.refusal(), None, "{key}");
+    }
+    let row = bom_row(&mut h, "ES-9");
+    let words = row.to_string();
+    assert_eq!(row["description"], "Steel box, grey");
+    assert!(["Shop A", "1001", "pack of 10"].iter().all(|v| words.contains(v)), "{words}");
+    type_into(&mut h, &enclosure_field("pack"), "ten");
+    assert!(h.state().panel.devices.store.refusal().is_some_and(|e| e.contains("whole number")));
+    assert!(bom_row(&mut h, "ES-9").to_string().contains("pack of 10"), "nothing written");
+    for (key, _) in typed {
+        type_into(&mut h, &enclosure_field(key), "");
+    }
+    let row = bom_row(&mut h, "ES-9");
+    let words = row.to_string();
+    assert_eq!(row["description"], own, "its size again");
+    assert!(!["Shop A", "1001", "pack of"].iter().any(|v| words.contains(v)), "{words}");
+    let part = doc(&mut h).enclosures()[&id].part.clone();
+    assert_eq!((part.supplier(), part.order_code(), &part.description, part.pack), (None, None, &None, None));
+}
+
+/// A rail's and a trunking run's supplier and description are typed beside their part number, reach the BOM row, which
+/// counts metres, and leave it when emptied. A pack is not offered: a length comes in none.
+#[test]
+fn a_rails_and_a_trunking_runs_supplier_and_description_reach_the_bom() {
+    use crate::common::has_key;
+    let (_tmp, mut h, _) = demo("runs-bought");
+    enclosure_in_panels(&mut h);
+    run(&mut h, "setdefault", json!({"key": "bom.column.article", "value": "on"}));
+    for (cmd, pn, y) in [("rail", "2005", 31.0), ("trunking", "TR-60", 11.0)] {
+        let made = run(&mut h, cmd, json!({"location": "+CP1", "from": [20.0, y], "length": 300}));
+        crate::panel::right_panel::select_item(&mut h, made["item"].as_str().unwrap());
+        let field = |key: &str| format!("ecad.panel.{cmd}.part.{key}");
+        type_into(&mut h, &field("part_number"), pn);
+        let own = bom_row(&mut h, pn)["description"].clone();
+        type_into(&mut h, &field("supplier"), "Shop B");
+        type_into(&mut h, &field("description"), "Cut on site");
+        let row = bom_row(&mut h, pn);
+        assert_eq!((&row["description"], &row["unit"]), (&json!("Cut on site"), &json!("m")), "{row}");
+        assert!(row.to_string().contains("Shop B"), "{row}");
+        assert!(!has_key(&h, &field("pack")));
+        type_into(&mut h, &field("supplier"), "");
+        type_into(&mut h, &field("description"), "");
+        let row = bom_row(&mut h, pn);
+        assert_eq!(row["description"], own, "its own words again");
+        assert!(!row.to_string().contains("Shop B"), "{row}");
+    }
+}

@@ -793,7 +793,7 @@ pub(crate) fn door_fields(id: EnclosureId, code: &str, typed: &str, door: &str) 
 pub(crate) fn enclosure_detail(
     id: EnclosureId, code: &str, enc: &ecad_model::Enclosure, page: Option<(PageId, ecad_model::objects::panel::Scale)>, go: Option<PageId>,
 ) -> crate::workspace::detail::Detail {
-    use crate::workspace::detail::{Detail, FieldEdit, FieldOn, Go, PartLine, Parts, PartsOwner, Section, kind_line, parts_section, read};
+    use crate::workspace::detail::{Detail, FieldEdit, FieldOn, Go, Parts, PartsOwner, Section, kind_line, parts_section, read};
     use ecad_model::Word;
     let card = crate::power::list::CardSize::of(enc);
     let on = FieldOn::Enclosure(id, code.to_string());
@@ -811,17 +811,7 @@ pub(crate) fn enclosure_detail(
         .collect(),
         ..Section::default()
     }];
-    sections.push(parts_section(Parts {
-        owner: PartsOwner::Enclosure(id, code.to_string()),
-        lines: vec![PartLine {
-            n: 0,
-            qty: "1".into(),
-            description: card.words(),
-            maker: card.maker.clone(),
-            part_number: card.part_number.clone(),
-            ..PartLine::default()
-        }],
-    }));
+    sections.push(parts_section(Parts { owner: PartsOwner::Enclosure(id, code.to_string()), lines: vec![card.part.clone()] }));
     if let Some((pg, scale)) = page {
         sections.push(Section {
             title: ecad_text_macros::tr!("cables.detail.page"),

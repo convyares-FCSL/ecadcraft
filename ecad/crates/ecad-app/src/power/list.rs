@@ -328,25 +328,34 @@ pub struct CardSize {
     pub dims: String,
     /// The size as the `enclosure` command takes it: `600x800x250`.
     pub typed: String,
-    /// Its plate and its door as that command takes them (`530x730`; the door `none` without one), and its
-    /// own manufacturer and part number.
+    /// Its plate and its door as that command takes them (`530x730`; the door `none` without one).
     pub plate: String,
     pub door: String,
-    pub maker: String,
-    pub part_number: String,
+    /// Its one part line.
+    pub(crate) part: crate::workspace::detail::PartLine,
     pub stand: ecad_model::objects::power::Stand,
 }
 
 impl CardSize {
     pub(crate) fn of(e: &ecad_model::objects::panel::Enclosure) -> Self {
         let n = |v: ecad_model::geometry::units::Mm| ecad_model::geometry::units::number_text(v.0, "");
+        let own = |v: Option<&str>| v.unwrap_or_default().to_string();
         Self {
             dims: format!("{} \u{d7} {} \u{d7} {}", n(e.size.width), n(e.size.height), n(e.size.depth)),
             typed: format!("{}x{}x{}", n(e.size.width), n(e.size.height), n(e.size.depth)),
             plate: format!("{}x{}", n(e.plate.width), n(e.plate.height)),
             door: e.door.map_or_else(|| "none".to_string(), |d| format!("{}x{}", n(d.width), n(d.height))),
-            maker: e.part.maker().map(ToString::to_string).unwrap_or_default(),
-            part_number: e.part.part_number().map(ToString::to_string).unwrap_or_default(),
+            part: crate::workspace::detail::PartLine {
+                n: 0,
+                qty: "1".into(),
+                description: own(e.part.description.as_ref().map(|d| d.as_str())),
+                described: ecad_electrical::panel::enclosure_description(e),
+                maker: own(e.part.maker()),
+                part_number: own(e.part.part_number()),
+                supplier: own(e.part.supplier()),
+                article_number: own(e.part.order_code()),
+                pack: e.part.pack.map(|p| p.to_string()).unwrap_or_default(),
+            },
             stand: e.heat.as_ref().map(|h| h.installation.stand).unwrap_or_default(),
         }
     }

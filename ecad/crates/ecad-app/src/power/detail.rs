@@ -265,17 +265,10 @@ pub(crate) fn enclosure(t: &App, c: usize) -> Option<Detail> {
         ],
         ..Section::default()
     });
-    // An enclosure is a thing that is bought: its one part line is its own manufacturer and part number.
+    // An enclosure is a thing that is bought: its one part line is its own.
     sections.push(parts_section(Parts {
         owner: PartsOwner::Enclosure(*id, row.enclosure.clone()),
-        lines: vec![PartLine {
-            n: 0,
-            qty: "1".into(),
-            description: v.size_words(*id),
-            maker: card.map(|c| c.maker.clone()).unwrap_or_default(),
-            part_number: card.map(|c| c.part_number.clone()).unwrap_or_default(),
-            ..PartLine::default()
-        }],
+        lines: card.map(|c| c.part.clone()).into_iter().collect(),
     }));
     Some(Detail {
         group: false,
