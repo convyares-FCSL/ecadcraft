@@ -4,7 +4,7 @@ Every current doc, one line each. They describe ECAD as it is now; open work is 
 starts, discussions, reviews and plans, as written) is in the [archive](archive/README.md). Where a new doc
 goes is in "Where docs go" in [`../CLAUDE.md`](../CLAUDE.md).
 
-- [roadmap.md](roadmap.md): what is in progress, the plan release by release, the format freeze, and the deferred work.
+- [roadmap.md](roadmap.md): **the one list** of what is planned, open or put off, numbered, release by release.
 - Contributing: [`../../CONTRIBUTING.md`](../../CONTRIBUTING.md), how to build, test and get a pull request reviewed.
 - [images/](images/): the screenshots the repository README shows, made from the demo project.
 
