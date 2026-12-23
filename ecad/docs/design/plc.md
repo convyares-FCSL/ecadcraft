@@ -1,6 +1,6 @@
 # PLC: nodes, slots and channels
 
-What each thing in a PLC is. The owner agreed these on 2026-12-23, checked against the manuals of the main makers
+What each thing in a PLC is. The owner agreed these, checked against the manuals of the main makers
 (Beckhoff, Siemens, Schneider, WAGO, Phoenix Contact, Rockwell, Omron, ABB, Mitsubishi). Every panel, page, list,
 command, check and the file follow them. What the app does not do yet is on the [roadmap](../roadmap.md), as `PLC-` rows.
 
