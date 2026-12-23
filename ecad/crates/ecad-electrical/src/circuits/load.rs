@@ -11,13 +11,14 @@
 //! loads. A net crossed by walks from two sources takes the larger. A net whose loads give no current
 //! has none. A wire carries its net's current; a cable the largest of its cores' nets.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use ecad_model::{DeviceId, Document, NetKey};
 
 use super::budget::{self, Options};
-use super::load_tree::{LoadTree, SourceKey};
+use super::load_tree::{LoadTree, SourceKey, SourceType};
+use super::supply::{self, Given};
 use crate::circuits::RatedSubject;
 
 /// Where a load came from.
@@ -52,16 +53,81 @@ impl LoadSource for TypedLoads {
     }
 }
 
-/// The running current through each net, from the load tree (A).
+/// What the load tree says of each net: the running current through it, whether that is all of it, and the supply its
+/// loads are connected to.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct NetLoads(BTreeMap<NetKey, f64>);
+pub struct NetLoads {
+    /// The running current (A).
+    amps: BTreeMap<NetKey, f64>,
+    /// Nets with a load past them whose current is not known: the current here is not all of it.
+    partial: BTreeSet<NetKey>,
+    /// Each different supply the loads past a net are connected to (none: the potentials of one do not say).
+    supplies: BTreeMap<NetKey, Vec<Option<Given>>>,
+}
+
+/// Whether a load past source `key` has no known current; each source once.
+fn missing_past(b: &budget::Budget, key: &SourceKey, seen: &mut BTreeSet<SourceKey>) -> bool {
+    seen.insert(key.clone())
+        && b.sources.get(key).is_some_and(|s| {
+            s.loads.iter().any(|l| l.from.is_missing()) || s.branches.iter().any(|d| d.from.is_missing() || missing_past(b, &d.key, seen))
+        })
+}
+
+/// The supply each load and each power supply's or transformer's input is connected to: the potentials of the nets
+/// it was reached on, by every source, and its returns.
+fn connected(doc: &Document, tree: &LoadTree) -> BTreeMap<DeviceId, Option<Given>> {
+    let mut nets: BTreeMap<DeviceId, BTreeSet<NetKey>> = BTreeMap::new();
+    for (_, walk) in tree.sources.values() {
+        for (d, on) in &walk.loads {
+            nets.entry(*d).or_default().extend(on);
+        }
+        for (k, on) in &walk.branch_nets {
+            if tree.sources.get(k).is_some_and(|(ty, _)| !ty.passes_through()) {
+                nets.entry(k.device).or_default().extend(on);
+            }
+        }
+    }
+    let conn = doc.connectivity();
+    nets.into_iter()
+        .map(|(d, mut on)| {
+            // A power supply's output return says nothing of its input.
+            let input = doc.connection_points_of(d).filter(|(_, p)| p.role != Some(ecad_model::PointRole::Output));
+            on.extend(input.filter_map(|(t, _)| conn.net_of(&ecad_model::Node::ConnectionPoint(t))).filter(|n| supply::is_return(doc, *n)));
+            (d, supply::of_nets(doc, on).given)
+        })
+        .collect()
+}
+
+/// The supplies of what source `key` feeds, through the breakers and fuses below it; each source once.
+fn fed(tree: &LoadTree, of: &BTreeMap<DeviceId, Option<Given>>, key: &SourceKey, seen: &mut BTreeSet<SourceKey>) -> Vec<Option<Given>> {
+    let mut out = Vec::new();
+    let Some((ty, walk)) = tree.sources.get(key) else { return out };
+    if !SourceType::passes_through(*ty) {
+        add(&mut out, of.get(&key.device).cloned().flatten());
+        return out;
+    }
+    if seen.insert(key.clone()) {
+        walk.loads.keys().for_each(|d| add(&mut out, of.get(d).cloned().flatten()));
+        for k in &walk.branches {
+            fed(tree, of, k, seen).into_iter().for_each(|g| add(&mut out, g));
+        }
+    }
+    out
+}
+
+fn add(to: &mut Vec<Option<Given>>, g: Option<Given>) {
+    if !to.contains(&g) {
+        to.push(g);
+    }
+}
 
 impl NetLoads {
     /// The currents of `tree` on `doc`, diversity applied.
     pub fn of(doc: &Document, tree: &LoadTree) -> NetLoads {
         let opts = Options::default();
         let b = budget::budget(doc, tree, opts, &|_| None);
-        let mut out: BTreeMap<NetKey, f64> = BTreeMap::new();
+        let mut out = NetLoads::default();
+        let of = connected(doc, tree);
         for (key, (_, walk)) in &tree.sources {
             let Some(sb) = b.sources.get(key) else { continue };
             // Per net, each load and branch once, however many of its nets lead there.
@@ -71,13 +137,23 @@ impl NetLoads {
                 for n in walk.loads.get(&l.device).into_iter().flatten() {
                     for m in walk.chain(*n) {
                         per.entry(m).or_default().0.insert(l.device, (l.amps, l.group.as_deref()));
+                        if l.from.is_missing() {
+                            out.partial.insert(m);
+                        }
+                        add(out.supplies.entry(m).or_default(), of.get(&l.device).cloned().flatten());
                     }
                 }
             }
             for d in &sb.branches {
+                let missing = d.from.is_missing() || missing_past(&b, &d.key, &mut BTreeSet::new());
+                let supplies = fed(tree, &of, &d.key, &mut BTreeSet::new());
                 for n in walk.branch_nets.get(&d.key).into_iter().flatten() {
                     for m in walk.chain(*n) {
                         per.entry(m).or_default().1.insert(&d.key, d.amps);
+                        if missing {
+                            out.partial.insert(m);
+                        }
+                        supplies.iter().for_each(|g| add(out.supplies.entry(m).or_default(), g.clone()));
                     }
                 }
             }
@@ -85,24 +161,36 @@ impl NetLoads {
                 let (running, _) = budget::diversified(doc, loads.into_values(), opts);
                 let amps = running + branches.values().sum::<f64>();
                 if amps > 0.0 {
-                    let e = out.entry(n).or_insert(amps);
+                    let e = out.amps.entry(n).or_insert(amps);
                     *e = e.max(amps);
                 }
             }
         }
-        NetLoads(out)
+        out
+    }
+
+    /// Whether a load past net `n` has no known current, so [`NetLoads::net`] is not all of it.
+    pub(crate) fn is_partial(&self, n: NetKey) -> bool {
+        self.partial.contains(&n)
+    }
+
+    /// Each different supply the loads past net `n` are connected to.
+    pub(crate) fn supplies(&self, n: NetKey) -> &[Option<Given>] {
+        self.supplies.get(&n).map_or(&[], Vec::as_slice)
     }
 
     /// The current through net `n`.
     pub fn net(&self, n: NetKey) -> Option<f64> {
-        self.0.get(&n).copied()
+        self.amps.get(&n).copied()
     }
 
-    /// The nets whose current differs between `self` and `other`.
+    /// The nets of which `self` and `other` say something different.
     pub fn changed(&self, other: &NetLoads) -> Vec<NetKey> {
-        let mut out: Vec<NetKey> = self.0.iter().filter(|(n, a)| other.0.get(n) != Some(a)).map(|(n, _)| *n).collect();
-        out.extend(other.0.keys().filter(|n| !self.0.contains_key(n)));
-        out
+        let nets: BTreeSet<NetKey> =
+            [self, other].into_iter().flat_map(|l| l.amps.keys().chain(&l.partial).chain(l.supplies.keys())).copied().collect();
+        let differs =
+            |n: &NetKey| self.net(*n) != other.net(*n) || self.is_partial(*n) != other.is_partial(*n) || self.supplies(*n) != other.supplies(*n);
+        nets.into_iter().filter(differs).collect()
     }
 
     /// The current through rated subject `s`.

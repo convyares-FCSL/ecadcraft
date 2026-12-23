@@ -1,7 +1,7 @@
 # Circuits: ratings, sizing and volt drop
 
 ECAD checks that every panel wire and field cable with rating data is big enough for the device that
-protects it, and that a cable's volt drop is within its limit. The results are rows in the Checks list,
+protects it, and that the volt drop of each is within its limit. The results are rows in the Checks list,
 with the usual counter, go-to and fixes. There is no calculator screen.
 
 Words used here are in the [glossary](../reference/glossary.md).
@@ -26,15 +26,17 @@ Checks rows:
 | Wire or cable rated below its protective device (error) | Iz < In: `… carries 18.8 A; -Q01 is 20 A` |
 | Load above the protective device's rating | Ib > In |
 | Conductor at or above its maximum temperature (error) | the panel or ambient temperature reaches the insulation's limit |
-| Cable volt drop over its limit | `… drops 6.0 % at 0.5 A; limit 5 % (1 mm² would drop 4.5 %)` |
+| Volt drop over its limit | `… drops 6.0 % at 0.5 A; limit 5 % (1 mm² would drop 4.5 %)` |
 
 Where ECAD can work out a larger size that passes, the error offers it as the fix. Other rows say what
 data is missing: no protective device upstream, two devices feeding one subject, a device rating with
 no readable current, no rating data, no rating table chosen, no table value for the subject, panel wires
 with no bundling factor (× 1.00 used), cables with no cable type (Cu, 70 °C, class 5 assumed), cables
-with no load and no device (no volt drop), table rows not read or out of order.
+with no load and no device (no volt drop), wires with no volt drop (one row for each value missing, with
+the number of wires), table rows not read or out of order.
 
-A wire or cable with no rating data makes no rows, so a project that does not rate wires is not nagged.
+A wire or cable with no rating data makes no rows, so a project that does not rate wires is not nagged. A
+length typed on a wire is enough for its volt drop.
 
 ## Current from Power
 
@@ -43,8 +45,8 @@ A wire or cable with no load typed carries the running current of the loads Powe
 block, a connector), with the source's diversity groups applied to just those loads, plus the input
 current of any source fed from there. A net fed by two sources takes the larger. A cable carries its
 most loaded core. The **Load** row shows it as `from Power`; a load you type wins (`typed`). A net whose
-loads give no current (none typed, no power, no supply) has none: the volt drop then uses the protective
-device's In, as before.
+loads give no current (none typed, no power, no supply) has none: a cable's volt drop then uses the protective
+device's In, and a wire has no volt drop.
 
 ## Where Iz comes from: the basis
 
@@ -93,12 +95,33 @@ More about device ratings: [Devices](devices.md).
 
 ## Volt drop
 
+Worked out for each cable and each panel wire on its own, not added up along the circuit.
+
 For a cable with a length, a size the table has a resistance for, and a current: the drop at the load
 (or, with no load, at the protective device's In), single-phase or three-phase from the cable's supply,
 against the cable's limit (5 % unless the project or the cable says otherwise). The resistance is
 the table's value at 20 °C corrected to the conductor's maximum temperature.
 
-The supply is, in order:
+With resistance R in Ω/km, current I and length L in metres, the drop in volts is 2 × R × I × L / 1000 for
+single-phase and DC (out and back) and √3 × R × I × L / 1000 for three-phase.
+
+**A panel wire** is worked out the same way, against the project's limit. Type its **Length** in the Rating
+section. The figure counts the way back as a wire of the same length and size, so a wire on a return potential
+(`N`, `0V`) has none of its own and reads `counted with its line wire`; an earth has none. Nothing is assumed:
+with a value missing there is no figure, **Volt drop** shows a dash and what is missing, and Checks counts the
+wires for each missing value:
+
+| Shown | What to do |
+| --- | --- |
+| no length | type the wire's Length |
+| load current not known | give every load past the wire its current, or type the wire's **Load**; the protective device's rating is not used |
+| no wire size | give the wire or its type a cross-section |
+| no rating table, no resistance in the rating table | choose a table with a resistance for the size |
+| above 16 mm²: not worked out | the reactance counts too above that size |
+| no potential, no supply typed for the potential, no line-to-neutral voltage typed | complete the potential in **Wiring ▸ Potentials**; the project's default supply is not used |
+| single- or three-phase not known | on a three-phase supply the loads past the wire say it: three lines, or one line and the neutral. Loads of both kinds, or none found, give no figure |
+
+A cable's supply is, in order:
 
 1. the cable's own **voltage** and **system** (`rating`), each when typed;
 2. what the potentials of its cores' wires give, from the supplies typed in the potentials table
@@ -110,14 +133,14 @@ The supply is, in order:
 3. the project's defaults.
 
 The Rating section's **Supply** row shows the supply used and where it came from: `set here`, `from
-L1–L3`, `project default`.
+L1–L3`, `project default`. A wire's shows the potentials it came from.
 
 ## The Rating section
 
 **Project ▸ Wires** and **Project ▸ Cables** show a **Rating** section in the right panel for the
 selected wire or cable: **Basis**, the rated or table value, the temperature and bundling or grouping
 factors (an unset factor shows `not set: × 1.00 assumed`), **Carries** with the protective device and a
-tick or a warning, **Load**, and for cables **Method**, **Supply** and **Volt drop**. Each value you type there is one
+tick or a warning, **Supply**, **Volt drop** and **Load**; for cables **Method**, for wires **Length**. Each value you type there is one
 step of undo. A Checks row's **Show rating** fix selects the subject.
 
 ## Rating tables
@@ -173,6 +196,6 @@ subjects at once); each call is one transaction and `null` clears a value. `rati
 ## Limits
 
 - No fault-protection check (earth fault loop impedance, adiabatic k²S²).
-- Volt drop is per cable, not summed from the origin of the installation.
+- Volt drop is per cable and per wire, not summed from the incoming supply.
 - Loads are typed only; they are not worked out from the devices.
 - The `rating` command has no prompt sequence at the command window; its JSON form works.

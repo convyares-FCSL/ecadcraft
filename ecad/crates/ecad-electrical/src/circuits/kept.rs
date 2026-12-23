@@ -11,6 +11,14 @@ pub struct Tally {
     pub no_data: usize,
     pub assumed: usize,
     pub no_current: usize,
+    /// Panel wires with no volt drop, by each thing missing.
+    pub no_drop: BTreeMap<circuit::NoDrop, usize>,
+}
+
+/// What is missing for a panel wire's volt drop (a cable has rows of its own).
+fn missing_of(r: &Rating) -> impl Iterator<Item = circuit::NoDrop> + '_ {
+    let wire = matches!(r.subject, RatedSubject::Wire(_));
+    r.voltdrop.as_ref().err().into_iter().flatten().copied().filter(move |w| wire && w.is_missing())
 }
 
 /// What an op reaches (collected on the state before and after, as `checks::Scope` does).
@@ -275,6 +283,11 @@ impl Kept {
 
     pub(super) fn untally(&mut self, r: &Rating) {
         let t = &mut self.tally;
+        for w in missing_of(r) {
+            if let Some(n) = t.no_drop.get_mut(&w) {
+                *n = n.saturating_sub(1);
+            }
+        }
         for i in &r.issues {
             match i {
                 Issue::BundlingUnset => t.bundling_unset = t.bundling_unset.saturating_sub(1),
@@ -297,6 +310,9 @@ impl Kept {
 
     pub(super) fn tally(&mut self, r: &Rating) {
         let t = &mut self.tally;
+        for w in missing_of(r) {
+            *t.no_drop.entry(w).or_default() += 1;
+        }
         for i in &r.issues {
             match i {
                 Issue::BundlingUnset => t.bundling_unset += 1,

@@ -1,0 +1,233 @@
+//! The volt drop of a single panel wire on the demo project (docs/user/circuits.md, "Volt drop"): worked out as a
+//! cable's is, from the wire's length, size, current and supply; with any of them missing, no figure, and the Rating
+//! section, `ratings` and Checks say which.
+//!
+//! **Every resistance here is made up**: 40 Ω/km for 0.5 mm² and 8 Ω/km for 2.5 mm² at 20 °C. At the wire's 70 °C they
+//! are × (1 + 0.00393 × 50) = 1.1965: 47.86 and 9.572 Ω/km.
+
+use ecad_app::shell::ListsView;
+use ecad_model::{DeviceId, WireId};
+use eframe::egui::Key;
+use egui_kittest::kittest::Queryable;
+use serde_json::{Value, json};
+
+use super::rating::{H, harness, show};
+use crate::canvas::mouse::Deltas;
+use crate::common::ById;
+use crate::pages::project_panel::doc;
+
+fn run(h: &mut H, id: &str, p: Value) -> Value {
+    let r = h.state_mut().cad.run(id, p.clone()).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
+    h.run_steps(2);
+    r
+}
+
+fn device(h: &mut H, tag: &str) -> DeviceId {
+    let d = doc(h);
+    d.devices().iter().find(|(_, c)| c.tag().is_some_and(|t| t.trim_start_matches('-') == tag)).map(|(id, _)| *id).unwrap()
+}
+
+/// The demo's wire between two points, each `tag:label`.
+fn wire(h: &mut H, a: &str, b: &str) -> WireId {
+    let d = doc(h);
+    let at = |t: &ecad_model::ConnectionPointId| {
+        let p = &d.connection_points()[t];
+        let tag = p.device().and_then(|c| d.devices()[&c].tag()).map(|t| t.trim_start_matches('-').to_string()).unwrap_or_default();
+        format!("{tag}:{}", p.label.as_deref().unwrap_or_default())
+    };
+    d.wires()
+        .iter()
+        .find(|(_, w)| {
+            let ends: Vec<String> = w.ends.iter().map(at).collect();
+            ends.iter().any(|e| e == a) && ends.iter().any(|e| e == b)
+        })
+        .map(|(id, _)| *id)
+        .unwrap_or_else(|| panic!("a wire {a} to {b}"))
+}
+
+fn length(h: &mut H, w: WireId, metres: Option<&str>) {
+    run(h, "setprop", json!({"wire": w.hex(), "key": "length", "value": metres}));
+}
+
+/// Every line of wire `w` erased from its page.
+fn erase(h: &mut H, w: WireId) {
+    let d = doc(h);
+    let lines: Vec<_> = ecad_electrical::wires::routes::routes_of_wire(&d, w)
+        .into_iter()
+        .map(|r| (d.routes()[&r].page, ecad_electrical::wires::routes::route_item(&d, r).unwrap().1))
+        .collect();
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    let handles: Vec<String> =
+        p.read(&mut t.cad.session, |p, _| lines.iter().map(|(page, item)| p.pages[page].map.item(*item).unwrap().hex()).collect()).unwrap();
+    run(h, "erase", json!({"handles": handles}));
+}
+
+fn draws(h: &mut H, tag: &str, amps: Option<&str>) {
+    let c = device(h, tag);
+    run(h, "setprop", json!({"device": c.hex(), "key": "supply_current", "value": amps}));
+}
+
+/// The wire's volt drop: volts, percent as shown, supply and why its current; else what is missing.
+fn drop_of(h: &mut H, w: WireId) -> Result<(f64, String, String, String), Vec<String>> {
+    let r = run(h, "ratings", json!({"wire": w.hex()}))["ratings"][0].clone();
+    let s = |v: &Value| v.as_str().unwrap_or_default().to_string();
+    match &r["voltdrop"] {
+        Value::Null => Err(r["no_voltdrop"].as_array().unwrap_or_else(|| panic!("why there is none: {r}")).iter().map(s).collect()),
+        v => Ok((v["volts"].as_f64().unwrap(), s(&v["shown"]), s(&v["supply"]), s(&v["why"]))),
+    }
+}
+
+fn rows(h: &mut H, kind: &str) -> Vec<String> {
+    let v = run(h, "checks", json!({"kinds": [kind], "limit": 500}));
+    v["checks"].as_array().unwrap().iter().map(|c| c["which"].as_str().unwrap_or_default().to_string()).collect()
+}
+
+/// The supplies of the demo's potentials, as Wiring ▸ Potentials takes them.
+fn supplies(h: &mut H, set: &[(&str, &str)]) {
+    let mut rows = run(h, "wiresettings", json!({}))["potentials"].clone();
+    for r in rows.as_array_mut().unwrap() {
+        let r = r.as_object_mut().unwrap();
+        r.retain(|_, v| !v.is_null());
+        r.entry("prefix").or_insert(json!(""));
+        if let Some((_, s)) = set.iter().find(|(n, _)| r["name"] == json!(n)) {
+            r.insert("supply".into(), json!(s));
+        }
+    }
+    run(h, "wiresettings", json!({"potentials": rows}));
+}
+
+/// The demo opened, with the made-up resistances as its rating table.
+fn demo(deltas: Deltas) -> (tempfile::TempDir, H) {
+    let tmp = tempfile::Builder::new().prefix("ecad-volt-drop-").tempdir().unwrap();
+    let path = crate::checks::ui::demo_file(tmp.path());
+    let mut h = harness(deltas);
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(3);
+    let t = run(&mut h, "ratingtable", json!({"name": "Made up", "csv": "resistance,5,0.5,40\nresistance,5,1.5,12\nresistance,5,2.5,8\n"}));
+    run(&mut h, "setdefault", json!({"key": "rating.table", "level": "project", "value": t["id"]}));
+    (tmp, h)
+}
+
+const THREE: &str = "400/230 V 3~ 50 Hz";
+
+fn all_supplies(h: &mut H) {
+    supplies(h, &[("L1", THREE), ("L2", THREE), ("L3", THREE), ("24V", "24 V DC")]);
+}
+
+fn close(got: f64, want: f64) {
+    assert!((got - want).abs() < 1e-4, "{got} V, worked out by hand {want} V");
+}
+
+/// The 24 V wire from -Q03 feeds the coil -K01 and the lamp -H01. Each value it needs is asked for until it is there.
+#[test]
+fn a_wire_says_what_is_missing_until_its_drop_can_be_worked_out() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let w = wire(&mut h, "Q03:2", "S01:11");
+    assert!(rows(&mut h, "voltdrop-missing").is_empty(), "a project that rates no wire is not nagged");
+    length(&mut h, w, Some("10"));
+    assert_eq!(drop_of(&mut h, w), Err(vec!["current".into(), "supply".into()]));
+    all_supplies(&mut h);
+    draws(&mut h, "K01", Some("0.2"));
+    assert_eq!(drop_of(&mut h, w), Err(vec!["current".into()]), "the lamp's current is not known, so the coil's alone is not the wire's");
+    assert_eq!(rows(&mut h, "voltdrop-missing"), ["Wires with no volt drop, current not known: 1"]);
+    draws(&mut h, "H01", Some("0.3"));
+    // DC, out and back: 2 × 47.86 Ω/km × 0.5 A × 10 m / 1000 = 0.4786 V; of 24 V, 1.99 %.
+    let (volts, shown, supply, why) = drop_of(&mut h, w).unwrap();
+    close(volts, 0.4786);
+    assert_eq!((shown.as_str(), supply.as_str(), why.as_str()), ("2.0 %", "24 V DC", "from Power"));
+    assert!(rows(&mut h, "voltdrop-missing").is_empty() && rows(&mut h, "voltdrop-over").is_empty());
+    // 40 m: four times that, 7.98 %, over the 5 % limit; 1.5 mm² (12 × 1.1965 = 14.358 Ω/km) would drop 2.39 %.
+    length(&mut h, w, Some("40"));
+    let over = rows(&mut h, "voltdrop-over");
+    assert!(
+        matches!(over.as_slice(), [r] if r.contains("drops 8.0 % at 0.5 A; limit 5 %") && r.contains("1.5 mm\u{b2} would drop 2.4 %")),
+        "{over:?}"
+    );
+    // A load typed on the wire wins; no length, no figure.
+    run(&mut h, "rating", json!({"wire": w.hex(), "load": "0.1"}));
+    assert_eq!(drop_of(&mut h, w).unwrap().3, "typed");
+    length(&mut h, w, None);
+    assert_eq!(drop_of(&mut h, w), Err(vec!["length".into()]));
+    // The 0 V wire is in its line's figure already, and nothing is missing.
+    let back = wire(&mut h, "K01:A2", "H01:X2");
+    length(&mut h, back, Some("10"));
+    assert_eq!(drop_of(&mut h, back), Err(vec!["return".into()]));
+    assert_eq!(rows(&mut h, "voltdrop-missing"), ["Wires with no volt drop, no length: 1"]);
+}
+
+/// On a three-phase supply the wire's loads say how it is counted: the motor on L1, L2 and L3 at 400 V, the power supply
+/// on L1 and N at 230 V. Above both, neither.
+#[test]
+fn a_mains_wire_is_counted_as_its_loads_are_connected() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    all_supplies(&mut h);
+    draws(&mut h, "M01", Some("3"));
+    let motor = wire(&mut h, "Q11:2", "K01:1");
+    length(&mut h, motor, Some("5"));
+    // √3 × 9.572 Ω/km × 3 A × 5 m / 1000 = 0.24869 V; of 400 V, 0.062 %.
+    let (volts, shown, supply, _) = drop_of(&mut h, motor).unwrap();
+    close(volts, 0.24869);
+    assert_eq!((shown.as_str(), supply.as_str()), ("0.06 %", "400 V 3~"));
+
+    let psu = wire(&mut h, "Q02:2", "G01:L");
+    length(&mut h, psu, Some("5"));
+    run(&mut h, "rating", json!({"wire": psu.hex(), "load": "2"}));
+    // 2 × 9.572 Ω/km × 2 A × 5 m / 1000 = 0.19144 V; of 230 V, 0.083 %.
+    let (volts, shown, supply, _) = drop_of(&mut h, psu).unwrap();
+    close(volts, 0.19144);
+    assert_eq!((shown.as_str(), supply.as_str()), ("0.08 %", "230 V 1~"));
+
+    let above = wire(&mut h, "Q01:2", "Q11:1");
+    length(&mut h, above, Some("5"));
+    run(&mut h, "rating", json!({"wire": above.hex(), "load": "5"}));
+    assert_eq!(drop_of(&mut h, above), Err(vec!["phases".into()]), "no default stands in for it");
+    // The neutral cut off the power supply: its potentials no longer say (the 0 V is its output's), and the kept result
+    // follows.
+    let n = wire(&mut h, "Q02:4", "G01:N");
+    erase(&mut h, n);
+    assert_eq!(drop_of(&mut h, psu), Err(vec!["phases".into()]));
+    let missing = rows(&mut h, "voltdrop-missing");
+    assert!(missing.contains(&"Wires with no volt drop, single- or three-phase not known: 2".to_string()), "{missing:?}");
+}
+
+/// Wiring ▸ Wires, the Rating section: the length is typed there, and the figure or what is missing for it is shown.
+#[test]
+fn the_rating_section_takes_the_length_and_shows_the_figure() {
+    let deltas = Deltas::default();
+    let (_tmp, mut h) = demo(deltas.clone());
+    all_supplies(&mut h);
+    draws(&mut h, "K01", Some("0.2"));
+    draws(&mut h, "H01", Some("0.3"));
+    // The 24 V wire type given a rated current: its wires show a Rating section.
+    run(&mut h, "setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"rated_current": "7"}}));
+    let w = wire(&mut h, "Q03:2", "S01:11");
+    show(&mut h, ListsView::Wires);
+    let r = h.state_mut().dialogs.reports.as_mut().unwrap();
+    let k = r.wires.source.ids.iter().position(|c| *c == w).unwrap();
+    r.wires.table.selection.set([k]);
+    r.wires.table.reveal(&[k]);
+    h.run_steps(8);
+    let shot = |h: &H, name: &str| {
+        if let Some(out) = crate::pages::project_panel::shots() {
+            let _ = crate::canvas::mouse::shot(h, &deltas, &out.join(name));
+        }
+    };
+    shot(&h, "wir15-1.png");
+    assert!(h.query_by_label("Volt drop: \u{2014} no length").is_some(), "no figure without a length");
+    let field = h.get_by_id("ecad.project.detail.rating.run_length");
+    field.click();
+    h.run_steps(2);
+    h.key_press_modifiers(eframe::egui::Modifiers::COMMAND, Key::A);
+    h.get_by_id("ecad.project.detail.rating.run_length").type_text("10");
+    h.run_steps(2);
+    h.key_press(Key::Enter);
+    h.run_steps(6);
+    shot(&h, "wir15-2.png");
+    assert_eq!(doc(&mut h).wires()[&w].length.map(|l| l.0), Some(10_000));
+    assert!(h.query_by_label_contains("Length: 10 m").is_some(), "the length it rests on");
+    assert!(h.query_by_label_contains("Supply: 24 V DC from 24V").is_some(), "the supply it rests on");
+    assert!(h.query_by_label_contains("Volt drop: 2.0 %").is_some(), "the figure");
+}

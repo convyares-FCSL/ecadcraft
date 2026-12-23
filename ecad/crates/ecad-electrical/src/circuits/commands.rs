@@ -489,7 +489,7 @@ pub struct LoadRow {
     pub from: circuits::load::LoadFrom,
 }
 
-/// A cable's volt drop.
+/// A wire's or cable's volt drop.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct VoltdropRow {
     /// The drop (V).
@@ -498,6 +498,8 @@ pub struct VoltdropRow {
     pub percent: f64,
     /// The drop as shown (`2.1 %`).
     pub shown: String,
+    /// The length it is worked out for (m), one way.
+    pub length: f64,
     /// The current it is worked out for (A).
     pub amps: f64,
     /// Why this current (`typed`, `from Power`, `-Q01 rating`).
@@ -551,10 +553,12 @@ pub struct RatingRow {
     #[serde(deserialize_with = "Option::deserialize")]
     #[schemars(required)]
     pub load: Option<LoadRow>,
-    /// A cable's volt drop.
+    /// The volt drop of this wire or cable alone.
     #[serde(deserialize_with = "Option::deserialize")]
     #[schemars(required)]
     pub voltdrop: Option<VoltdropRow>,
+    /// With no volt drop: everything that is missing for one, or `return` (counted in its line's figure) or `earth`.
+    pub no_voltdrop: Vec<circuits::circuit::NoDrop>,
     /// The cross-section used (mm\²).
     #[serde(deserialize_with = "Option::deserialize")]
     #[schemars(required)]
@@ -585,7 +589,9 @@ pub(crate) fn rating_row(doc: &Document, r: &circuits::circuit::Rating) -> Ratin
         summary: r.summary(),
         device: r.device.as_ref().map(|d| ProtectingDevice { tag: d.tag.clone(), amps: d.amps, how: d.how }),
         load: r.load.map(|l| LoadRow { amps: l.amps, from: l.from }),
-        voltdrop: r.voltdrop.as_ref().map(|v| VoltdropRow {
+        no_voltdrop: r.voltdrop.as_ref().err().cloned().unwrap_or_default(),
+        voltdrop: r.voltdrop.as_ref().ok().map(|v| VoltdropRow {
+            length: v.metres,
             volts: v.volts,
             percent: v.percent,
             shown: format!("{} %", circuits::circuit::fmt_percent(v.percent)),

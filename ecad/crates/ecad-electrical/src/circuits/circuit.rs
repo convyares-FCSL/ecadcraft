@@ -117,9 +117,50 @@ impl FactorSource {
     }
 }
 
-/// A cable's volt drop.
+ecad_model::word_enum! {
+    /// Why a wire or cable has no volt drop: what is not known, or whose figure it is counted in.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+    pub enum NoDrop {
+        /// No length.
+        Length,
+        /// No current: none typed, and Power gives none or not every load's.
+        Current,
+        /// No cross-section.
+        Size,
+        /// No rating table chosen, so no resistance.
+        Table,
+        /// The rating table has no resistance for the size and class.
+        Resistance,
+        /// Above 16 mm², where the reactance counts too.
+        Reactance,
+        /// A wire with no potential.
+        Potential,
+        /// The potential has no supply typed.
+        Supply,
+        /// The three-phase supply has no line-to-neutral voltage typed.
+        #[strum(serialize = "neutral_voltage")]
+        NeutralVoltage,
+        /// Its loads do not say whether they are single- or three-phase, or are of both.
+        Phases,
+        /// A return: counted in its line's figure.
+        Return,
+        /// An earth: it carries no load current.
+        Earth,
+    }
+}
+
+impl NoDrop {
+    /// Whether something is missing (a return or an earth has no figure of its own, and nothing is missing).
+    pub fn is_missing(self) -> bool {
+        !matches!(self, NoDrop::Return | NoDrop::Earth)
+    }
+}
+
+/// A wire's or cable's volt drop.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VoltDrop {
+    /// The length it is worked out for (m), one way.
+    pub metres: f64,
     pub volts: f64,
     pub percent: f64,
     pub amps: f64,
@@ -153,7 +194,10 @@ pub struct Rating {
     pub iz: Option<f64>,
     pub device: Option<Device>,
     pub load: Option<Load>,
-    pub voltdrop: Option<VoltDrop>,
+    /// Its length (m).
+    pub metres: Option<f64>,
+    /// The volt drop of this wire or cable alone, or everything that is missing for it.
+    pub voltdrop: Result<VoltDrop, Vec<NoDrop>>,
     /// The cross-section used.
     pub size: Option<f64>,
     /// A wire's ends' locations as entry keys (the `at` index); the first is the one whose
@@ -173,7 +217,7 @@ impl Rating {
             (Some(iz), None) => format!("{} A", fmt_amps(iz, None)),
             (None, _) => "no data".into(),
         };
-        if let Some(v) = &self.voltdrop {
+        if let Ok(v) = &self.voltdrop {
             s.push_str(&format!(" \u{b7} {} %", fmt_percent(v.percent)));
         }
         s
@@ -354,6 +398,16 @@ pub(crate) fn wire_is_rated(doc: &Document, ctx: &Context, c: WireId) -> bool {
     if !is_panel_wire(doc, c) {
         return false;
     }
+    let Some(x) = doc.wires().get(&c) else { return false };
+    // A length is typed for the volt drop alone.
+    if x.length.is_some() {
+        return true;
+    }
+    wire_has_rating(doc, ctx, c)
+}
+
+/// Whether panel wire `c` has rating data: its type's rated current, or a rating, load or protection of its own.
+fn wire_has_rating(doc: &Document, ctx: &Context, c: WireId) -> bool {
     let Some(x) = doc.wires().get(&c) else { return false };
     if !x.rating.is_empty() || x.load.is_some() || x.protected_by().is_some() {
         return true;
@@ -662,9 +716,29 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
     {
         issues.push(Issue::LoadOver);
     }
-    // Volt drop (cables only).
-    let voltdrop =
-        if is_cable { volt_drop_of(doc, ctx, circuit, &inp, &cores, &sh, size, system, load.as_ref(), device.as_ref(), &mut issues) } else { None };
+    // A wire rated only for its volt drop is not nagged about the rest; a protected one still counts as having no data.
+    if let RatedSubject::Wire(c) = s
+        && !wire_has_rating(doc, ctx, c)
+    {
+        let protected = device.is_some();
+        issues.retain(|i| protected && matches!(i, Issue::NoData));
+    }
+    let on = match s {
+        RatedSubject::Wire(c) => DropSupply::Wire(super::supply::of_wire(doc, c, &ctx.loads.power.0)),
+        RatedSubject::Cable(_) => DropSupply::Cable(&cores, system),
+    };
+    // A wire's current is what flows in it, or not known: never its protective device's rating, and never some of its
+    // loads' for all of them.
+    let current = match s {
+        RatedSubject::Wire(c) => {
+            let partial = doc.connectivity().net_of_conductor(c).is_some_and(|n| ctx.loads.power.0.is_partial(n));
+            load.filter(|l| l.from == LoadFrom::Typed || !partial).map(|l| (l.amps, load_words(l.from)))
+        }
+        RatedSubject::Cable(_) => {
+            load.map(|l| (l.amps, load_words(l.from))).or_else(|| device.as_ref().and_then(|d| d.amps.map(|a| (a, format!("{} rating", d.tag)))))
+        }
+    };
+    let voltdrop = volt_drop_of(doc, ctx, circuit, &inp, on, &sh, size, current, &mut issues);
     Rating {
         subject: s,
         basis,
@@ -676,6 +750,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
         iz,
         device,
         load,
+        metres: circuit.and_then(|c| c.length()),
         voltdrop,
         size,
         locations,
@@ -693,50 +768,110 @@ pub(super) fn larger_size(ctx: &Context, size: Option<f64>, method: &str, max: f
     t.data.capacity_sizes(method, ins, loaded).into_iter().find(|(s, cap)| *s > size + 1e-9 && cap * k >= i_n).map(|(s, _)| s)
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn volt_drop_of(
-    doc: &Document, ctx: &Context, circuit: Option<&dyn Circuit>, inp: &CircuitInputs, cores: &super::supply::Cores, sh: &Sheet, size: Option<f64>,
-    system: &str, load: Option<&Load>, device: Option<&Device>, issues: &mut Vec<Issue>,
-) -> Option<VoltDrop> {
-    let metres = circuit.and_then(|c| c.length())?;
-    let (amps, why) = match (load, device.and_then(|d| d.amps.map(|a| (a, d.tag.clone())))) {
-        (Some(l), _) => (l.amps, if l.from == LoadFrom::Typed { "typed".to_string() } else { "from Power".to_string() }),
-        (None, Some((a, tag))) => (a, format!("{tag} rating")),
-        (None, None) => {
-            issues.push(Issue::NoCurrent);
-            return None;
-        }
-    };
-    let size = size?;
-    let t = ctx.table.as_ref()?;
-    if size > 16.0 {
-        issues.push(Issue::NoTable(Sentence::new("{who}: volt drop needs reactance above 16 mm\u{b2}; not computed")));
-        return None;
+/// Why a load's current is what it is, in words.
+fn load_words(from: LoadFrom) -> String {
+    match from {
+        LoadFrom::Typed => "typed".to_string(),
+        LoadFrom::Power => "from Power".to_string(),
     }
-    let Some(r20) = t.data.resistance(sh.class, size) else {
-        issues.push(Issue::NoTable(
-            Sentence::new("{who}: Rating table '{table}' has no resistance for {size} mm\u{b2}, class {class}")
-                .with("table", t.name.to_string())
-                .with("size", crate::devices::ratings::dataset::fmt_num(size))
-                .with("class", sh.class.to_string()),
-        ));
-        return None;
-    };
-    let (volts, supply_from) = match (inp.voltage.map(|v| v.0), cores.given_here(inp)) {
-        (Some(v), _) => (v, SupplyFrom::SetHere),
-        (None, Some((Some(v), _, names))) => (*v, SupplyFrom::Potentials(names.clone())),
-        (None, Some((None, _, names))) => {
-            issues.push(Issue::SupplyNoVoltage(names.clone(), cores.supply.map(|s| s.to_string())));
-            return None;
+}
+
+/// The supply a subject's volt drop is worked out on.
+enum DropSupply<'a> {
+    /// A wire's, or why it has none: never a default.
+    Wire(Result<super::supply::Given, NoDrop>),
+    /// What a cable's cores give, and its system: its own values come first, the project's defaults last.
+    Cable(&'a super::supply::Cores, &'static str),
+}
+
+/// The volt drop of a wire or a cable at `current` (A, and why that), or everything missing for one. A cable's
+/// first missing value is also an issue; a wire's are counted ([`super::kept::Kept`]'s tally).
+#[allow(clippy::too_many_arguments)]
+fn volt_drop_of(
+    doc: &Document, ctx: &Context, circuit: Option<&dyn Circuit>, inp: &CircuitInputs, on: DropSupply<'_>, sh: &Sheet, size: Option<f64>,
+    current: Option<(f64, String)>, issues: &mut Vec<Issue>,
+) -> Result<VoltDrop, Vec<NoDrop>> {
+    if let DropSupply::Wire(Err(why @ (NoDrop::Return | NoDrop::Earth))) = on {
+        return Err(vec![why]);
+    }
+    let is_cable = matches!(on, DropSupply::Cable(..));
+    let mut no: Vec<NoDrop> = Vec::new();
+    let mut lacks = |why: NoDrop, issue: Option<Issue>| {
+        if is_cable && no.is_empty() {
+            issues.extend(issue);
         }
-        (None, None) => (project_number(doc, &defaults::rating::VOLTAGE), SupplyFrom::Default(default_from(doc, &defaults::rating::VOLTAGE))),
+        no.push(why);
+    };
+    let metres = circuit.and_then(|c| c.length());
+    if metres.is_none() {
+        lacks(NoDrop::Length, None);
+    }
+    if current.is_none() {
+        lacks(NoDrop::Current, Some(Issue::NoCurrent));
+    }
+    if size.is_none() {
+        lacks(NoDrop::Size, None);
+    }
+    let table = ctx.table.as_ref();
+    if table.is_none() {
+        lacks(NoDrop::Table, None);
+    }
+    let r20 = match (size, table) {
+        (Some(size), Some(_)) if size > 16.0 => {
+            lacks(NoDrop::Reactance, Some(Issue::NoTable(Sentence::new("{who}: volt drop needs reactance above 16 mm\u{b2}; not computed"))));
+            None
+        }
+        (Some(size), Some(t)) => {
+            let r = t.data.resistance(sh.class, size);
+            if r.is_none() {
+                lacks(
+                    NoDrop::Resistance,
+                    Some(Issue::NoTable(
+                        Sentence::new("{who}: Rating table '{table}' has no resistance for {size} mm\u{b2}, class {class}")
+                            .with("table", t.name.to_string())
+                            .with("size", crate::devices::ratings::dataset::fmt_num(size))
+                            .with("class", sh.class.to_string()),
+                    )),
+                );
+            }
+            r
+        }
+        _ => None,
+    };
+    let supply = match on {
+        DropSupply::Wire(Ok((Some(v), system, names))) => Some((v, system, SupplyFrom::Potentials(names))),
+        DropSupply::Wire(Ok((None, ..))) => {
+            lacks(NoDrop::NeutralVoltage, None);
+            None
+        }
+        DropSupply::Wire(Err(why)) => {
+            lacks(why, None);
+            None
+        }
+        DropSupply::Cable(cores, system) => match (inp.voltage.map(|v| v.0), cores.given_here(inp)) {
+            (Some(v), _) => Some((v, system, SupplyFrom::SetHere)),
+            (None, Some((Some(v), _, names))) => Some((*v, system, SupplyFrom::Potentials(names.clone()))),
+            (None, Some((None, _, names))) => {
+                lacks(NoDrop::NeutralVoltage, Some(Issue::SupplyNoVoltage(names.clone(), cores.supply.map(|s| s.to_string()))));
+                None
+            }
+            (None, None) => {
+                let from = SupplyFrom::Default(default_from(doc, &defaults::rating::VOLTAGE));
+                Some((project_number(doc, &defaults::rating::VOLTAGE), system, from))
+            }
+        },
+    };
+    let (Some(metres), Some((amps, why)), Some(size), Some(t), Some(r20), Some((volts, system, supply_from))) =
+        (metres, current, size, table, r20, supply)
+    else {
+        return Err(no);
     };
     let (limit, limit_from) = match inp.vd_limit.map(|p| p.0) {
         Some(v) => (v, "set here"),
         None => (project_number(doc, &defaults::rating::VD_LIMIT), default_from(doc, &defaults::rating::VD_LIMIT)),
     };
     let three = system == "ac3";
-    let (du, pc) = volt_drop(r20, sh.max, three, amps, metres, volts)?;
+    let (du, pc) = volt_drop(r20, sh.max, three, amps, metres, volts).ok_or(no)?;
     let mut larger = None;
     if pc > limit {
         issues.push(Issue::VoltDropOver);
@@ -748,7 +883,18 @@ pub(super) fn volt_drop_of(
             .filter_map(|x| t.data.resistance(sh.class, x).and_then(|r| volt_drop(r, sh.max, three, amps, metres, volts)).map(|(_, p)| (x, p)))
             .find(|(_, p)| *p <= limit);
     }
-    Some(VoltDrop { volts: du, percent: pc, amps, why, limit, limit_from, larger, supply: super::supply::supply_words(volts, system), supply_from })
+    Ok(VoltDrop {
+        metres,
+        volts: du,
+        percent: pc,
+        amps,
+        why,
+        limit,
+        limit_from,
+        larger,
+        supply: super::supply::supply_words(volts, system),
+        supply_from,
+    })
 }
 
 /// Every rated subject of `doc`.

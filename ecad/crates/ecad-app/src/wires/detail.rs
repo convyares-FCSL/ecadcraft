@@ -78,7 +78,6 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
                 props: vec![
                     later(tr!("wires.detail.ferrules"), crate::text::label(CABLE_MANAGER_COMES)),
                     later(tr!("wires.detail.marker"), crate::text::label(CABLE_MANAGER_COMES)),
-                    later(tr!("cables.editor.length"), crate::text::label(CABLE_MANAGER_COMES)),
                 ],
                 ..Section::default()
             },

@@ -149,7 +149,7 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("rating-under", "Wire or cable rated below its protective device", Severity::Error),
     ("rating-too-hot", "Conductor at or above its maximum temperature", Severity::Error),
     ("rating-load-over", "Load above the protective device's rating", Severity::Warning),
-    ("voltdrop-over", "Cable volt drop over its limit", Severity::Warning),
+    ("voltdrop-over", "Volt drop over its limit", Severity::Warning),
     ("rating-bundling-unset", "Panel wires with no bundling factor", Severity::Warning),
     ("rating-device-missing", "Protected by names no device", Severity::Warning),
     ("rating-no-device", "Rated wires and cables with no protective device", Severity::Info),
