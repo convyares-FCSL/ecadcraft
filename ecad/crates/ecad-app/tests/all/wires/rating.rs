@@ -12,13 +12,13 @@ use egui_kittest::kittest::Queryable;
 use crate::canvas::mouse::{Collect, Deltas};
 use crate::pages::project_panel::{doc, ok, rev3_app as new_app};
 
-type H = Harness<'static, App>;
+pub(super) type H = Harness<'static, App>;
 
 /// The synthetic rating table (not from any standard).
 const SYNTHETIC: &str =
     "# synthetic values for tests; not from any standard\\ncapacity,E,pvc,3,1.5,20\\ngrouping,E,3,0.90\\nresistance,5,1.5,10.0\\n";
 
-fn harness(deltas: Deltas) -> H {
+pub(super) fn harness(deltas: Deltas) -> H {
     let mut h = Harness::builder()
         .with_context_setup(cadcraft_ui_egui::framework::install_headless)
         .with_size(vec2(1920.0, 1080.0))
@@ -39,7 +39,7 @@ fn harness(deltas: Deltas) -> H {
     h
 }
 
-fn show(h: &mut H, v: ListsView) {
+pub(super) fn show(h: &mut H, v: ListsView) {
     h.state_mut().show_project_tab(v);
     h.run_steps(6);
 }

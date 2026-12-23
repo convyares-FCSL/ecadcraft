@@ -347,7 +347,7 @@ check_kinds! {
     RatingUnder = "rating-under", Error, "Wire or cable rated below its protective device";
     RatingTooHot = "rating-too-hot", Error, "Conductor at or above its maximum temperature";
     RatingLoadOver = "rating-load-over", Warning, "Load above the protective device's rating";
-    VoltdropOver = "voltdrop-over", Warning, "Cable volt drop over its limit";
+    VoltdropOver = "voltdrop-over", Warning, "Volt drop over its limit";
     RatingBundlingUnset = "rating-bundling-unset", Warning, "Panel wires with no bundling factor";
     RatingDeviceMissing = "rating-device-missing", Warning, "Protected by names no device";
     RatingNoDevice = "rating-no-device", Info, "Rated wires and cables with no protective device";
@@ -360,6 +360,8 @@ check_kinds! {
     RatingTableOdd = "rating-table-odd", Info, "Rating table values out of order";
     RatingAssumed = "rating-assumed", Info, "Cables with no cable type (values assumed)";
     RatingNoCurrent = "rating-no-current", Info, "Cables with no load and no device (no volt drop)";
+    /// Rated panel wires whose volt drop cannot be worked out: one row for each thing missing.
+    VoltdropMissing = "voltdrop-missing", Info, "Wires with no volt drop (a value is missing)";
     /// A cable whose cores' line potentials are on different supplies.
     RatingSupplyMixed = "rating-supply-mixed", Info, "Cable cores on different supplies";
     /// A cable on one line of a three-phase supply with no line-to-neutral voltage typed (no volt drop).

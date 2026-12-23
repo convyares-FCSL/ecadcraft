@@ -255,8 +255,9 @@ As in [`layout.md`](layout.md), and:
 
 - **ECAD ships no IEC or BS 7671 table values.** Rating tables are entered by the user or imported from a source
   they are licensed to use; the only rows in the repository are synthetic test fixtures.
-- Every rated wire and cable is checked against **Ib ≤ In ≤ Iz**, and a cable's volt drop against its limit:
-  5 % by default, settable from 0.5 to 20 %.
+- Every rated wire and cable is checked against **Ib ≤ In ≤ Iz**, and its volt drop against its limit:
+  5 % by default, settable from 0.5 to 20 %. A panel wire's volt drop assumes nothing: a missing length, current,
+  size, resistance or supply is named and no figure is shown.
 - Calculations are checks, not tools: every result is a row in the Checks list. A project that does not rate wires
   makes no rows.
 

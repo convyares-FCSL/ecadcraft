@@ -244,7 +244,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-10 | Cable text and stubs: move the length text, a stub for each core, one label per route, a cable mark button | Partly | Use |
 | WIR-11 | Potentials table: line pattern, the load against its supply, and the name at open ends | Columns show a dash | Design |
 | WIR-13 | A connection point's side (supply or output) kept in a symbol of your own, so every copy starts with it | Set on each device in Properties; a new copy takes it from the point's marking. Agreed: a new field on a symbol's stored point, made with the other file changes. | Design |
-| WIR-15 | Volt drop for single wires, and added up from the incoming supply | One cable at a time | Use |
+| WIR-15 | Volt drop added up from the incoming supply to each load, starting again at a power supply or transformer | Each cable and each wire on its own. Above the first breaker Power gives no current, so those wires need a typed load | Use |
 | WIR-19 | A wire's number shown at more than one place on a page, and a plain answer when it can't print where asked | Once a page; the command says shown when nothing prints | Use |
 | WIR-21 | A net split into two equal halves gives the same half its old number every time | Either half, from run to run | Use |
 | WIR-22 | Merging two potentials takes everything with it: a wire type into a potential that has none, and lines with a free end | The merge is refused with "potential is 1 to 24 characters"; such a line loses its potential | Use |
@@ -266,6 +266,8 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-38 | Hover cards, refusals and command answers never show part of an internal id for a wire, line or cable with no number | `wire 999d8e8d…` in the hover card of a device or a cable, and in some refusals | Use |
 | WIR-39 | A gland typed by hand checked against the cable's diameter | Any text is taken; only a gland the app chooses fits for sure | Use |
 | WIR-40 | A required gland counts as filled when the cable type gives it or it is chosen for the diameter | Counted blank unless typed on the cable at both ends | Use |
+| WIR-42 | A wire carries the current of the loads past it, not its whole net's: a feed looped from terminal to terminal | Every wire of a net carries the net's current, so the rating and the volt drop read high | Use |
+| WIR-43 | A cable's volt drop assumes nothing either: no 400 V three-phase for a single line with no neutral core, no current that leaves out loads with none given | The project's default supply and the known loads are used; the drop can read low | Use |
 
 **Checks**
 

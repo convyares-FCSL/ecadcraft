@@ -210,8 +210,8 @@ Typed: `wirenumber {"number":"24V-04","value":"24V-10"}`, `renumberwires {"scope
 `renumberwires {"scope":"all"}`, `renumberwires {"scope":"all","clear_fixed":true}`,
 `nets {"number":"24V-04"}` (read only),
 `setprop {"wire":"<id>","key":"colour","value":"Violet stripe"}`,
-`setprop {"wire":"<id>","key":"length","value":"12.5"}` (its run length in metres, kept for the rating; the
-volt drop is computed for cables only). `setprop` refuses
+`setprop {"wire":"<id>","key":"length","value":"12.5"}` (its run length in metres, used for its volt
+drop, [Circuits](circuits.md), "Volt drop"; it is typed too as **Length** in the wire's Rating section). `setprop` refuses
 `wire_number` and `potential` on a wire: use `wirenumber` and `potential`, which change the net.
 
 **Label form.** A label is drawn **above** the wire, all of it in one run (the default), or **inline**: the number

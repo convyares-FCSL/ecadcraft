@@ -183,7 +183,7 @@ What they do not see:
 | Wire or cable rated below its protective device | `rating-under` | Error |
 | Conductor at or above its maximum temperature | `rating-too-hot` | Error |
 | Load above the protective device's rating | `rating-load-over` | Warning |
-| Cable volt drop over its limit | `voltdrop-over` | Warning |
+| Volt drop over its limit | `voltdrop-over` | Warning |
 | Panel wires with no bundling factor | `rating-bundling-unset` | Warning |
 | Protected by names no device | `rating-device-missing` | Warning |
 | Rated wires and cables with no protective device | `rating-no-device` | Note |
@@ -196,6 +196,7 @@ What they do not see:
 | Rating table values out of order | `rating-table-odd` | Note |
 | Cables with no cable type (values assumed) | `rating-assumed` | Note |
 | Cables with no load and no device (no volt drop) | `rating-no-current` | Note |
+| Wires with no volt drop (a value is missing) | `voltdrop-missing` | Note |
 | Cable cores on different supplies | `rating-supply-mixed` | Note |
 | Cable supply with no line-to-neutral voltage | `rating-supply-no-voltage` | Note |
 | Rating value ECAD does not read | `rating-bad-value` | Note |

@@ -25,6 +25,7 @@ pub(crate) fn is_rating_kind(k: CheckKind) -> bool {
             | CheckKind::RatingTableOdd
             | CheckKind::RatingAssumed
             | CheckKind::RatingNoCurrent
+            | CheckKind::VoltdropMissing
             | CheckKind::RatingBadValue
             | CheckKind::RatingSupplyMixed
             | CheckKind::RatingSupplyNoVoltage
@@ -97,7 +98,7 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                 );
             }
             Issue::VoltDropOver => {
-                let Some(v) = &r.voltdrop else { continue };
+                let Ok(v) = &r.voltdrop else { continue };
                 let said = match v.larger {
                     Some((sz, p)) => Sentence::new("{who} drops {percent} % at {amps} A; limit {limit} % ({size} mm\u{b2} would drop {then} %)")
                         .with("size", crate::devices::ratings::dataset::fmt_num(sz))
@@ -179,6 +180,28 @@ pub(super) fn has_datasheet(doc: &Document, s: RatedSubject) -> bool {
     }
 }
 
+/// What Checks says of the wires with no volt drop for want of `why`, and where to put it right; none when nothing
+/// is missing.
+fn no_drop_said(why: super::circuit::NoDrop) -> Option<(Sentence, Fix)> {
+    use super::circuit::NoDrop;
+    Some(match why {
+        NoDrop::Length => (Sentence::new("Wires with no volt drop, no length: {n}"), Fix::ShowRatedWires),
+        NoDrop::Current => (Sentence::new("Wires with no volt drop, current not known: {n}"), Fix::ShowRatedWires),
+        NoDrop::Size => (Sentence::new("Wires with no volt drop, no wire size: {n}"), Fix::ShowRatedWires),
+        NoDrop::Table => (Sentence::new("Wires with no volt drop, no rating table chosen: {n}"), Fix::ChooseRatingTable),
+        NoDrop::Resistance => (
+            Sentence::new("Wires with no volt drop, the rating table has no resistance for the size: {n}"),
+            Fix::OpenStandards(ecad_model::StyleCatalogue::RatingTable),
+        ),
+        NoDrop::Reactance => (Sentence::new("Wires with no volt drop, above 16 mm\u{b2}: {n}"), Fix::ShowRatedWires),
+        NoDrop::Potential => (Sentence::new("Wires with no volt drop, no potential: {n}"), Fix::ShowRatedWires),
+        NoDrop::Supply => (Sentence::new("Wires with no volt drop, no supply typed for the potential: {n}"), Fix::OpenPotentials),
+        NoDrop::NeutralVoltage => (Sentence::new("Wires with no volt drop, no line-to-neutral voltage typed: {n}"), Fix::OpenPotentials),
+        NoDrop::Phases => (Sentence::new("Wires with no volt drop, single- or three-phase not known: {n}"), Fix::ShowRatedWires),
+        NoDrop::Return | NoDrop::Earth => return None,
+    })
+}
+
 /// The project-wide rows: the count kinds, each unread device once, and the
 /// rating table's own rows. Built from [`Kept`]'s tallies; nothing is rescanned.
 pub(crate) fn summary_rows(doc: &Document, k: &Kept) -> Vec<Check> {
@@ -226,6 +249,11 @@ pub(crate) fn summary_rows(doc: &Document, k: &Kept) -> Vec<Check> {
             Sentence::new("{n} cables have no load and no device; no volt drop").with("n", t.no_current)
         };
         row(CheckKind::RatingNoCurrent, said, None);
+    }
+    for (why, n) in t.no_drop.iter().filter(|(_, n)| **n > 0) {
+        if let Some((said, fix)) = no_drop_said(*why) {
+            row(CheckKind::VoltdropMissing, said.with("n", *n), Some(fix));
+        }
     }
     for (c, text) in k.unread() {
         let tag = crate::devices::tags::tag_words(doc, c);
