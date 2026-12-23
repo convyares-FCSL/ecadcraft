@@ -262,11 +262,8 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
     let pitch = ecad_model::registry::resolve(doc, &crate::defaults::text::LINE_PITCH, ecad_model::registry::Scope::project()).number();
     let firsts = crate::devices::text_place::run_firsts(doc, page);
     // The page's strip lines across a row: a terminal on one puts its label below right, clear of the line.
-    let rows: Vec<(Pt, Pt)> = crate::terminal_strips::jumper_bars::parts_on_page(doc, page)
-        .into_iter()
-        .filter(|p| (p.a.y - p.b.y).abs() < 1e-6)
-        .map(|p| (p.a, p.b))
-        .collect();
+    let jumper_lines: Vec<(Pt, Pt)> = crate::terminal_strips::jumper_bars::parts_on_page(doc, page).into_iter().map(|p| (p.a, p.b)).collect();
+    let rows: Vec<(Pt, Pt)> = jumper_lines.iter().copied().filter(|(a, b)| (a.y - b.y).abs() < 1e-6).collect();
     // Location prefixes read this page's boxes once.
     let mut boxes = crate::locations::BoxCache::default();
     // The racks' address blocks, worked out once per draw.
@@ -483,17 +480,14 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
                 place: tag_own.place,
                 stored: tag_own.stored,
                 turn,
+                turn_kept: tag_own.any,
             },
             lines,
         });
     }
-    let placed = crate::devices::text_place::place_blocks(
-        doc,
-        page,
-        &pending.iter().filter(|p| p.lines.iter().any(|l| l.3)).map(|p| p.block.clone()).collect::<Vec<_>>(),
-        &fixed,
-        m,
-    );
+    let blocks: Vec<Block> = pending.iter().filter(|p| p.lines.iter().any(|l| l.3)).map(|p| p.block.clone()).collect();
+    let marks = if blocks.iter().any(|b| b.place.is_some() && !b.stored) { page_marks(doc, page, &jumper_lines, &out, m) } else { Vec::new() };
+    let placed = crate::devices::text_place::place_blocks(doc, page, &blocks, &fixed, &marks, m);
     for p in pending {
         let place = placed.get(&p.block.rep).copied().unwrap_or_else(|| {
             // Nothing shown: its place, else the first candidate, for Show Hidden Text only.
@@ -504,9 +498,9 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
                 Some((at, h, v)) => (crate::devices::text_place::block_rect(at, b.w, b.h, h, v), h),
                 None => crate::devices::text_place::candidates(b.lo, b.hi, b.vertical, b.w, b.h, gap)[0],
             };
-            crate::devices::text_place::BlockPlace { rect, halign, moved: b.stored && at.is_some(), overlaps: false }
+            crate::devices::text_place::BlockPlace { rect, halign, turn: b.turn, moved: b.stored && at.is_some(), overlaps: false }
         });
-        let turn = p.block.turn;
+        let turn = place.turn;
         // A turned block below its symbol ends its lines at the top of its box, next to the symbol; any other starts
         // them at the bottom.
         let (start, halign) = match (turn.is_upright(), place.rect.1.y <= p.block.lo.y + 1e-9) {
@@ -539,6 +533,39 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
             left += pitch * height;
         }
     }
+    out
+}
+
+/// What a strip's tag keeps clear of on `page` besides wires, symbols and point labels: jumper bar lines, cable slashes,
+/// location box outlines and labels, continuation arrows, drafted texts and the texts placed so far (`texts`).
+fn page_marks(doc: &Document, page: PageId, jumper_lines: &[(Pt, Pt)], texts: &[PageText], m: &dyn Look) -> Vec<(Pt, Pt)> {
+    use crate::devices::text_place::turned_box;
+    use ecad_model::look::{TextKind, TextStyle};
+    let clear = ecad_model::registry::resolve(doc, &crate::defaults::text::WIRE_CLEARANCE, ecad_model::registry::Scope::project()).length(doc);
+    let line = |a: Pt, b: Pt| (Pt::new(a.x.min(b.x) - clear, a.y.min(b.y) - clear), Pt::new(a.x.max(b.x) + clear, a.y.max(b.y) + clear));
+    let mut out: Vec<(Pt, Pt)> = jumper_lines.iter().map(|(a, b)| line(*a, *b)).collect();
+    for (_, r) in doc.representations_on(page) {
+        match r.subject {
+            Subject::Cable(_) => out.extend(r.items.iter().filter_map(|i| match doc.items().get(i).map(|x| &x.kind) {
+                Some(ecad_model::ItemKind::Primitive(ecad_model::Primitive::Line { a, b })) => Some(line(*a, *b)),
+                _ => None,
+            })),
+            Subject::Aid(_) if r.form == Form::Symbol => out.extend(rep_definition(doc, r).and_then(|(def, pl)| placed_box(def, &pl))),
+            _ => {}
+        }
+    }
+    for b in crate::locations::boxes_on(doc, page) {
+        out.extend(b.vertices.iter().zip(b.vertices.iter().cycle().skip(1)).map(|(p, q)| line(*p, *q)));
+        let l = crate::locations::drawn_label(&b);
+        let style = m.text_style(doc, TextKind::LocationLabel);
+        out.push(turned_box(m.width(doc, TextKind::LocationLabel, style, &l.text), style.height, l.at, l.halign, l.valign, l.rotation));
+    }
+    out.extend(crate::panel::notes::drafted_texts(doc, page));
+    out.extend(texts.iter().filter(|t| t.shown).map(|t| {
+        let d = &t.text;
+        let w = m.width(doc, d.kind, TextStyle { height: d.height, ..m.text_style(doc, d.kind) }, &d.value);
+        turned_box(w, d.height, d.at, d.halign, d.valign, d.rotation)
+    }));
     out
 }
 
