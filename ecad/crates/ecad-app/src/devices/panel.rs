@@ -510,8 +510,10 @@ impl DevicesPanel {
                             let pr = p.text(pos2(edge, y), egui::Align2::RIGHT_CENTER, &place, body.clone(), c(s.text_3));
                             let dx = x + 52.0;
                             let mut room = (pr.left() - dx - 6.0).max(0.0);
-                            // What it draws next, before the click; its description takes the room left.
-                            if let Some(w) = crate::devices::place::row_words(&e.next) {
+                            // What a device drawn in part draws next; its description takes the room left. One on no page
+                            // is known by its description: the symbol it places is in the tooltip.
+                            let undrawn = e.symbols.is_empty();
+                            if let Some(w) = crate::devices::place::row_words(&e.next).filter(|_| !undrawn) {
                                 let small = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL);
                                 let w = crate::pages::project_panel::cut_text(ui, &format!("+ {w}"), &small, room);
                                 let ink = if ready.is_ok() { c(s.accent_text) } else { c(s.text_3) };
@@ -526,12 +528,13 @@ impl DevicesPanel {
                                 p.text(pos2(dx, y), egui::Align2::LEFT_CENTER, desc, body, c(s.text_2));
                                 resp
                             };
+                            let resp = if undrawn && ready.is_ok() { resp.on_hover_text(&name) } else { resp };
                             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, &label));
                             // A drag of the row, or of its button, takes the symbol to the page.
                             if ready.is_ok() && (resp.drag_started() || button.drag_started()) {
                                 ui.ctx().stop_dragging();
                                 next = Some((e.id, true));
-                            } else if ready.is_ok() && (button.clicked() || (resp.clicked() && e.symbols.is_empty())) {
+                            } else if ready.is_ok() && (button.clicked() || (resp.clicked() && undrawn)) {
                                 next = Some((e.id, false));
                             } else if resp.clicked() {
                                 goto = Some(e.id);

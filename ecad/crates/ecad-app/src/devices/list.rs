@@ -88,7 +88,6 @@ pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
         Column::set(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(210.0)),
         Column::read(FUNCTION.0, en!("cables.editor.function"), Width::Initial(90.0)).groupable(),
         Column::read(LOCATION.0, en!("cables.editor.location"), Width::Initial(130.0)).groupable(),
-        Column::read(TO_DRAW.0, en!("devices.list.to_draw"), Width::Initial(150.0)),
         Column::read(MAKER.0, FieldId::PartMaker.label(), Width::Initial(110.0)).groupable(),
         Column::read(PART.0, FieldId::PartNumber.label(), Width::Initial(150.0)).groupable(),
         Column::read(PARTS.0, en!("devices.detail.parts"), Width::Initial(56.0)).align(ecad_widgets::table::Align::Right),
@@ -97,7 +96,8 @@ pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
         Column::read(LOSS.0, en!("devices.list.loss"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
         Column::read(PANEL.0, en!("wires.rating.panel"), Width::Initial(90.0)).groupable(),
         Column::read(SYMBOL.0, en!("commands.actions.symbol"), Width::Initial(160.0)).groupable(),
-        Column::read(PAGES.0, en!("devices.list.on_page"), Width::Remainder),
+        Column::read(PAGES.0, en!("devices.list.on_page"), Width::Initial(130.0)),
+        Column::read(TO_DRAW.0, en!("devices.list.to_draw"), Width::Remainder),
     ];
     crate::reports::report::named_columns(cols, &FIELDS, names)
 }

@@ -37,7 +37,7 @@ or `definition`), with the device, its tag and its connection points.
 
 A device made with **Add** or **Duplicate**, or by an import, waits under **Not on a page yet** in Draw's **Devices**
 panel. Click its row, then the page, or drag the row onto the page: its own symbol goes there, with its tag, parts and
-location as they are. It is one undo step, and Esc, or letting go off the page, leaves everything as it was.
+location as they are. Rest the pointer on the row to read which symbol. It is one undo step, and Esc, or letting go off the page, leaves everything as it was.
 
 - A device drawn in part shows what comes next after a plus (`+ NO 13/14`, or a connector's other half). The button at
   the right of the row places it, by click, drag, or Tab and Enter; a click on the row itself goes to the device.
@@ -181,9 +181,9 @@ counted by the Checks row **No part chosen**.
 - The **Devices** panel (tool strip): search, grouping by **None**, **Location**, **Function** or
   **Type**, and **Not on a page yet** first. A click goes to the device's first symbol, or places a device that has none
   ([Place a device from the Devices list](#place-a-device-from-the-devices-list)).
-- **Devices ▸ Devices**: one row per device with Tag, Description, Function, Location, To draw (what **Place** draws next), Manufacturer, Manufacturer Part
+- **Devices ▸ Devices**: one row per device with Tag, Description, Function, Location, Manufacturer, Manufacturer Part
   number, Parts, Current, Loss (its heat at rated load), Panel (Placed, To place, or a dash
-  when its location has no enclosure), Symbol and On page ("not yet" for a device on no page). Current is what
+  when its location has no enclosure), Symbol, On page ("not yet" for a device on no page) and To draw (what **Place** draws next). Current is what
   the device draws; for a breaker, a fuse or an overload relay it is the rated current or setting range with its
   curve or class (`curve B, 16 A`), and the filter finds it (`16 A`). The chips
   over the table each say how many rows they hold: **All**, **Provisional**, **Not on a page yet**, **No

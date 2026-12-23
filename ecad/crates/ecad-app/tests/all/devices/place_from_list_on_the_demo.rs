@@ -165,6 +165,19 @@ fn a_drag_places_as_the_clicks_do_and_esc_or_a_drop_elsewhere_changes_nothing() 
     assert!(drawn(&mut h, "-K02").is_empty(), "one step");
 }
 
+/// The row of a device on no page says what it is; the symbol a click places is read by resting the pointer on it.
+#[test]
+fn resting_on_an_undrawn_device_says_which_symbol_it_places() {
+    let (_t, mut h) = with_a_copy("place-rest");
+    let r = row(&h, "-K02");
+    let words = "Place -K02: Contactor / relay coil A1/A2";
+    let said = |h: &H| h.query_all_by_label(words).filter(|n| n.accesskit_node().role() != eframe::egui::accesskit::Role::Button).count();
+    assert_eq!(said(&h), 0);
+    at(&mut h, r);
+    h.run_steps(60);
+    assert_eq!(said(&h), 1);
+}
+
 /// A contactor offers its part's next contact and says which; with two that could be next the choice opens; with none
 /// left its button is greyed and says why, and a click on the row still goes to it.
 #[test]
