@@ -535,6 +535,8 @@ pub struct PartSetRow {
     pub n: u8,
     /// `1`, `3`, `2.5 m`; a `for` line's total (per sub-item × names).
     pub qty: String,
+    /// The line's own quantity, as stored and edited, when `qty` is a total that differs from it.
+    pub each: Option<String>,
     pub maker: Option<String>,
     pub part_number: Option<String>,
     pub description: Option<String>,
@@ -557,6 +559,7 @@ pub fn part_set(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
     let mut out = vec![PartSetRow {
         n: 0,
         qty: if metres { format!("{qty} m") } else { qty.to_string() },
+        each: None,
         maker: clean(comp.manufacturer()),
         part_number: clean(comp.part_number()),
         description: clean(comp.description.as_ref()),
@@ -566,6 +569,7 @@ pub fn part_set(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
     for l in lines {
         let n_subs = l.subs.len();
         let total = if l.for_text.is_some() { l.qty.checked_mul(n_subs).unwrap_or(l.qty) } else { l.qty };
+        let words = |q: Qty| if l.metres { format!("{q} m") } else { q.to_string() };
         let note = match (&l.kit, &l.for_text) {
             (Some(k), Some(f)) => Some(format!("kit {k}, for {f}")),
             (Some(k), None) => Some(format!("kit {k}")),
@@ -574,7 +578,8 @@ pub fn part_set(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
         };
         out.push(PartSetRow {
             n: l.n,
-            qty: if l.metres { format!("{total} m") } else { total.to_string() },
+            qty: words(total),
+            each: (total != l.qty).then(|| words(l.qty)),
             maker: l.maker,
             part_number: l.part_number,
             description: l.description,
