@@ -107,6 +107,54 @@ fn partset_edits_the_main_part_and_points_to_partline_for_more_lines() {
     assert!(d.main.is_some(), "the main part is kept");
 }
 
+/// A line counted per fuse shows and takes its own quantity in Project ▸ Devices' right panel, with what the BOM buys
+/// in all beside it.
+#[test]
+fn a_line_counted_per_fuse_is_typed_per_fuse() {
+    use crate::common::{ById as _, get_by_key, has_key};
+    use eframe::egui::{Key, Modifiers};
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+    let (_tmp, mut h, _) = demo("quantity-per-fuse");
+    run(&mut h, "newpage", json!({"title": "Fuse bank"}));
+    run(&mut h, "place", json!({"symbol": "fusebank4", "at": [100, 200], "tag": "F20"}));
+    let bank = doc(&mut h).components_tagged("-F20")[0];
+    run(&mut h, "partline", json!({"device": bank.hex(), "add": {"part_number": "INS-5", "for": "1-3"}}));
+    run(&mut h, "partline", json!({"device": bank.hex(), "add": {"part_number": "LABEL-1", "qty": 2}}));
+    assert_eq!(bought(&mut h, "INS-5")[0].1, "3", "one insert for each of three fuses");
+
+    h.state_mut().show_project_tab(ecad_app::shell::ListsView::Devices);
+    h.run_steps(4);
+    h.state_mut().show_device_row(bank);
+    h.run_steps(6);
+    let pick = |h: &mut H, part: &str| {
+        h.get_by_id("ecad.project.detail.part").click();
+        h.run_steps(4);
+        h.get_by_label(&format!("Accessory \u{b7} {part}")).click();
+        h.run_steps(4);
+    };
+    let read = |h: &H, id: &str| get_by_key(h, id).accesskit_node().value().unwrap_or_default();
+    let (field, total) = ("ecad.project.detail.part.1.qty", "ecad.project.detail.part.1.total");
+    pick(&mut h, "INS-5");
+    assert_eq!(read(&h, field), "1", "the line's own quantity");
+    assert!(read(&h, total).contains('3'), "and what is bought: {}", read(&h, total));
+
+    get_by_key(&h, field).focus();
+    h.run_steps(1);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    get_by_key(&h, field).type_text("2");
+    h.run_steps(1);
+    h.key_press(Key::Enter);
+    h.run_steps(4);
+    assert_eq!(bought(&mut h, "INS-5")[0].1, "6", "two for each of three fuses");
+    assert_eq!(read(&h, field), "2", "the field keeps what was typed");
+    assert!(read(&h, total).contains('6'), "{}", read(&h, total));
+
+    // A line for the whole device buys what its field says: no total beside it.
+    pick(&mut h, "LABEL-1");
+    assert_eq!(read(&h, "ecad.project.detail.part.2.qty"), "2");
+    assert!(!has_key(&h, "ecad.project.detail.part.2.total"));
+}
+
 /// A part line repeating the main part (or another line) is a mistake as often as a wish: Checks says to give one
 /// line quantity 2, above a note.
 #[test]

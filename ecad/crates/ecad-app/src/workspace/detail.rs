@@ -664,6 +664,13 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
                 }
             }
         }
+        // A line counted per fuse or position: what the BOM buys in all.
+        let stored = store.part_lines.1.iter().find(|r| device.is_some() && store.part_lines.0 == device && r.n == l.n);
+        if let Some((each, all)) = stored.and_then(|r| Some((r.each.as_ref()?, &r.qty))) {
+            let words = tr!("workspace.detail.qty_each_in_all", each = each.to_string(), all = all.to_string());
+            let r = w::row(ui, "", |ui| ui.label(egui::RichText::new(&words).size(ui_type::SMALL.size).color(ecad_widgets::color(s.text_2))));
+            ecad_widgets::prim::author_id(&r, &format!("ecad.project.detail.part.{}.total", l.n));
+        }
         // Left out of the BOM: nothing stores it yet.
         let mut excluded = false;
         w::row(ui, tr!("workspace.detail.bom"), |ui| {
@@ -979,7 +986,8 @@ pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::repo
     std::iter::once(PartLine { n: 0, qty, description: description.into(), maker: maker.into(), part_number: part_number.into() })
         .chain(rows.iter().filter(|r| r.n != 0).map(|r| PartLine {
             n: r.n,
-            qty: r.qty.clone(),
+            // What is typed is the line's own quantity; `parts_rows` says the total beside it.
+            qty: r.each.clone().unwrap_or_else(|| r.qty.clone()),
             description: own(&r.description),
             maker: own(&r.maker),
             part_number: own(&r.part_number),
