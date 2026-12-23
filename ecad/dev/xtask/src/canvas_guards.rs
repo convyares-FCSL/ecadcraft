@@ -19,7 +19,7 @@ use super::*;
 const DOORWAY: &str = "ecad-canvas";
 
 /// How many CADCraft names the doorway hands on.
-const APPROVED_NAMES: usize = 162;
+const APPROVED_NAMES: usize = 142;
 
 /// The lines of `text` (the source file `rel`) that reach CADCraft directly, as `rel:line: text`.
 fn cadcraft_places(rel: &str, text: &str) -> Vec<String> {
@@ -102,7 +102,7 @@ mod tests {
             ("pub use cadcraft_io;", 1),
             ("fn f(e: &cadcraft_engine::doc::Entity) {}", 1),
             ("let v = cadcraft_ui_egui::now_ms();", 1),
-            ("#[path = \"../../../../apps/cadcraft/src/control_server.rs\"]", 1),
+            ("#[path = \"../../../../apps/cadcraft/src/system_animations.rs\"]", 1),
             ("use ecad_canvas::doc::Handle;", 0),
             ("// use cadcraft_engine::doc::Handle;", 0),
             ("fn raw_cadcraft_commands_are_refused() {}", 0),

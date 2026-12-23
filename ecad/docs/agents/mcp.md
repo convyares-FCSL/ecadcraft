@@ -1,9 +1,9 @@
 # ecad-mcp: ECAD for agents
 
 `ecad-mcp` lets an AI agent such as Claude Code read and change an ECAD project through the Model Context Protocol
-(JSON-RPC on stdin and stdout; logs go to stderr). It runs CADCraft's MCP server with the ECAD commands installed
-and one ECAD project open, and adds a write gate and agent authorship. An agent's edits are the same checked
-transactions a person makes, recorded as the agent's.
+(JSON-RPC on stdin and stdout; logs go to stderr). It has the ECAD commands and one ECAD project open, behind a write
+gate and with agent authorship. An agent's edits are the same checked transactions a person makes, recorded as the
+agent's.
 
 It runs in one of two ways:
 

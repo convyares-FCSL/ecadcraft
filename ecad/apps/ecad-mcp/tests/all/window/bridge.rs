@@ -39,7 +39,8 @@ use std::time::{Duration, Instant};
 
 pub(crate) type H = Harness<'static, App>;
 
-/// An app with agent access on (Read and change) at a free port, its listener started.
+/// An app with agent access on (Read and change) at a free port, its listener started and its token file written:
+/// Windows starts other programs to make that file, which is no part of how long a reply takes.
 pub(crate) fn live_app() -> (H, u16) {
     ecad_engine::install();
     let mut t = App::new(None).unwrap();
@@ -47,7 +48,7 @@ pub(crate) fn live_app() -> (H, u16) {
     t.agent.control_flag(port);
     t.agent.hold = Duration::from_millis(400);
     let mut h = Harness::builder()
-        .with_context_setup(ecad_canvas::view::framework::install_headless)
+        .with_context_setup(ecad_app::shell::runtime::install_headless)
         .with_size(eframe::egui::vec2(1280.0, 800.0))
         .build_ui_state(
             |ui, t: &mut App| {
@@ -58,6 +59,7 @@ pub(crate) fn live_app() -> (H, u16) {
         );
     h.run_steps(3);
     assert!(matches!(h.state().agent.listen(), agent::Listen::Listening(p) if p == port), "{:?}", h.state().agent.listen());
+    token(port);
     (h, port)
 }
 
@@ -367,7 +369,7 @@ fn raw(h: &mut H, port: u16, lines: Vec<Value>) -> Vec<Value> {
 #[test]
 fn raw_methods_are_refused_and_change_nothing_and_a_request_without_the_token_is_unauthorized() {
     let (mut h, port) = live_app();
-    let token = ecad_canvas::mcp::control_token::read(port).unwrap();
+    let token = token(port);
     let before = log_len(&mut h);
     let reqs: Vec<Value> = [
         ("cmdline.input", json!({"text": "line 0,0 1,1"})),
@@ -449,7 +451,7 @@ fn headless_until_a_window_answers_then_bridged_and_headless_sticks_after_a_chan
     ecad_engine::install();
     let mut t = App::new(None).unwrap();
     t.agent.control_flag(port);
-    let mut h: H = Harness::builder().with_context_setup(ecad_canvas::view::framework::install_headless).build_ui_state(
+    let mut h: H = Harness::builder().with_context_setup(ecad_app::shell::runtime::install_headless).build_ui_state(
         |ui, t: &mut App| {
             t.logic(&ui.ctx().clone());
             t.ui(ui);
@@ -487,7 +489,7 @@ fn with_no_preference_and_no_control_flag_nothing_listens() {
     ecad_engine::install();
     let mut t = App::new(None).unwrap();
     t.agent.use_settings(ecad_engine::cables::views::Settings::at(&dir));
-    let mut h: H = Harness::builder().with_context_setup(ecad_canvas::view::framework::install_headless).build_ui_state(
+    let mut h: H = Harness::builder().with_context_setup(ecad_app::shell::runtime::install_headless).build_ui_state(
         |ui, t: &mut App| {
             t.logic(&ui.ctx().clone());
             t.ui(ui);
@@ -579,7 +581,7 @@ fn a_headless_read_leaves_the_file_for_the_window_and_the_bridged_write_is_recor
     assert!(t.notice().is_none(), "{:?}", t.notice());
     assert_eq!(t.status().unwrap().file.read_only, None, "the window has the file writable");
     t.agent.control_flag(port);
-    let mut h: H = Harness::builder().with_context_setup(ecad_canvas::view::framework::install_headless).build_ui_state(
+    let mut h: H = Harness::builder().with_context_setup(ecad_app::shell::runtime::install_headless).build_ui_state(
         |ui, t: &mut App| {
             t.logic(&ui.ctx().clone());
             t.ui(ui);
@@ -960,8 +962,16 @@ impl Agent {
 
 // ---------- raw control lines over the socket ----------
 
+/// The window's token. The window writes it just after it takes the port.
 fn token(port: u16) -> String {
-    ecad_canvas::mcp::control_token::read(port).unwrap()
+    let start = Instant::now();
+    loop {
+        if let Some(t) = ecad_engine::agent::channel::token(port) {
+            return t;
+        }
+        assert!(start.elapsed() < Duration::from_secs(20), "no token file for port {port}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 /// Send `lines` on one connection from another thread; collect one reply per line while pumping.
@@ -1760,7 +1770,7 @@ fn bridged_sticks_and_a_closed_window_is_said_in_words() {
     assert!(m.contains("The ECAD window at") || m.contains("check ecad_history"), "{m} | full reply: {r}");
     assert!(!m.contains("CADCraft at"), "reworded: {m}");
     // The next call after a real close (the process gone, the socket closed) cannot be made
-    // in-process: upstream's listener thread outlives the dropped window. By hand.
+    // in-process: the listener thread outlives the dropped window. By hand.
     assert_eq!(a.connection(None)["mode"], json!("bridged"));
     a.close(None);
 }

@@ -9,9 +9,8 @@ names stay.
 
 ## Contents
 - `lib.rs`: the drawing engine's names, in CADCraft's own module layout (`doc`, `geom`, `fonts`, `cmd`, `ext`).
-- `mcp.rs`: the agent server.
-- `view.rs`: the window and the page view, behind the `view` feature. It also builds CADCraft's control server and its
-  reader of the system's animation setting from their own sources.
+- `view.rs`: the page view and what it shares with the window (language, theme and the closing question), behind the
+  `view` feature.
 
 ## Must not depend on
 Canvas rules: no other ECAD crate. A window or UI toolkit only through the `view` feature, which only the app and the
@@ -21,7 +20,4 @@ desktop program turn on (and tests). No glob re-exports: each name is listed, an
 `Session`, `doc::Drawing`, `doc::Entity`, `ext::DocumentOwner`, `view::CadApp`.
 
 ## How to test
-```bash
-cargo test -p ecad-canvas --features view
-```
-The tests are CADCraft's own, in the two sources `view.rs` builds. The drawing itself is tested through `ecad-engine`.
+It has no tests of its own: the drawing is tested through `ecad-engine`, the page view through `ecad-app`.

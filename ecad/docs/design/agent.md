@@ -54,10 +54,9 @@ project, and a damaged or unknown preference reads as Off. `--control PORT` on t
 turns access on as Read and change for one run and writes nothing. No environment variable turns it on: one
 is too easy to inherit without noticing.
 
-The transport is CADCraft's own control server, used unchanged: loopback only, token-checked, bounded. Its
-requests never reach the drawing app directly. The window answers ECAD's own methods (`ecad.hello`,
-`ecad.execute`, `ecad.tool`, `ecad.bye`), forwards a short list of reads (screenshot, render, inspect) and
-refuses everything else without running it.
+The transport is craft-libs' `craft-control`: loopback only, token-checked, bounded. The window answers ECAD's own
+methods (`ecad.hello`, `ecad.execute`, `ecad.tool`, `ecad.bye`) and a short list of reads (screenshot, render,
+inspect), and refuses everything else without running it.
 
 `ecad-mcp --connect <port>` starts undecided. Each call probes the port: when the window answers, the server
 is **bridged** and stays bridged; when nothing answers, the call runs headless. Headless sticks once it has

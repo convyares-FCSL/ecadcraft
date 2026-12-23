@@ -11,5 +11,4 @@ Commit: `e07c3f0c11f5bf5e6c1101c3f6fc6f41cafd1236` (CADCraft main, "Add Finnish 
 
 Each upstream sync PR (`upstream-sync/<date>`) updates the `Commit:` line, and
 `cargo xtask patches` (run from `ecad/`) checks every file changed since this commit outside
-`ecad/` against [`UPSTREAM-PATCHES.md`](UPSTREAM-PATCHES.md). That file also names the upstream files
-ECAD compiles unchanged by `#[path]` (upstream's control server), which the sync checks too.
+`ecad/` against [`UPSTREAM-PATCHES.md`](UPSTREAM-PATCHES.md).

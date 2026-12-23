@@ -54,6 +54,7 @@ pub mod new_page;
 pub mod pick;
 pub mod placing;
 pub mod ribbon;
+pub mod runtime;
 pub mod state;
 pub mod status_bar;
 pub mod symbol_library;

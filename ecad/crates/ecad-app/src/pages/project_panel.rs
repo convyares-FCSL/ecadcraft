@@ -15,7 +15,6 @@ use ecad_text_macros::tr;
 use ecad_widgets::control::InPlace as InPlaceField;
 use std::collections::BTreeSet;
 
-use ecad_canvas::view::icons::{self, Icon};
 use ecad_engine::{PageRow, TreeRow};
 use ecad_model::{FolderId, PageId};
 use eframe::egui::{self, Color32, Key, Modifiers, Rect, RichText, Sense, Stroke, pos2, vec2};
@@ -1206,7 +1205,7 @@ impl ProjectPanel {
         }
         if previewed {
             let r = Rect::from_center_size(pos2(rect.right() - 10.0, y), egui::Vec2::splat(ecad_widgets::tokens::space::L));
-            icons::paint(&p, r, Icon::Preview, true);
+            ecad_widgets::icons::paint(&p, r, ecad_widgets::tokens::Icon::Eye, t.text_dim);
         }
 
         if self.number_edit.as_ref().is_some_and(|r| r.of == row.id) {

@@ -1,4 +1,4 @@
-//! The program's command line: [`parse_args`] and [`USAGE`]. The default projects folder it names is
+//! The program's command line: [`parse_args`] and [`USAGE`], and its on/off environment variables ([`switch`]). The default projects folder it names is
 //! [`crate::folder::DEFAULT_FOLDER`].
 
 use std::ffi::OsString;
@@ -62,4 +62,14 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation
         }
     }
     Ok(Invocation::Run { snapshots, project, control, cad_ui })
+}
+
+/// The environment variable `name`'s `value` as on or off; `None` when it is unset, blank or neither (logged).
+pub fn switch(name: &str, value: Option<&str>) -> Option<bool> {
+    let value = value.filter(|v| !v.trim().is_empty())?;
+    let on = ecad_model::naming::words::flag(value);
+    if on.is_none() {
+        log::warn!("{name}={value:?} is neither on nor off; using the default");
+    }
+    on
 }

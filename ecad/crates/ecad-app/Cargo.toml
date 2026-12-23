@@ -22,7 +22,7 @@ ecad-electrical = { workspace = true }
 ecad-drawing-style = { workspace = true }
 # The style, fonts and primitives of ECAD's interface.
 ecad-widgets = { path = "../../crates/ecad-widgets" }
-# CADCraft's window, canvas and control server, through the doorway.
+# CADCraft's page view, through the doorway.
 ecad-canvas = { workspace = true, features = ["view"] }
 # The same eframe build as CADCraft's desktop app (system clipboard included); `persistence`
 # remembers the window's size and position.
@@ -37,6 +37,8 @@ ecad-text-macros = { path = "../../crates/ecad-text-macros" }
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
 # The system's file pickers, as a service the program installs (craft-dialogs on the desktop;
 # none by default); `ScriptedFiles` answers them in tests.
+craft-ui = { workspace = true }
+craft-window = { workspace = true }
 craft-host = { git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
 
 [build-dependencies]

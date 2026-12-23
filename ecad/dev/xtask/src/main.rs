@@ -995,15 +995,13 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
         }
     }
 
-    /// The Engine's sources name no view and no agent server, `ecad-mcp`'s no view, ecad-electrical's no drawing
+    /// The Engine's sources name no view, nor do `ecad-mcp`'s, ecad-electrical's no drawing
     /// crate at all; comments and longer names do not count, and the app and the desktop program are free.
     #[test]
     fn forbidden_paths_are_found_in_app_programs_and_the_rules() {
         let rows: &[(&str, &str, usize)] = &[
             ("ecad-engine", "use ecad_canvas::view::CadApp;", 1),
-            ("ecad-engine", "fn f(b: &ecad_canvas::mcp::Backend) {}", 1),
             ("ecad-mcp", "use ecad_canvas::view::CadApp;", 1),
-            ("ecad-mcp", "use ecad_canvas::mcp::Server;", 0),
             ("ecad-engine", "// ecad_canvas::view::CadApp in a comment", 0),
             ("ecad-app", "use ecad_canvas::view::CadApp;", 0),
             ("ecad-desktop", "use ecad_canvas::view::CadApp;", 0),

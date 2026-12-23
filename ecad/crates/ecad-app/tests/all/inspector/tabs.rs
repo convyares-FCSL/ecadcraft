@@ -23,7 +23,7 @@ fn harness(deltas: Option<crate::canvas::mouse::Deltas>) -> (tempfile::TempDir, 
     ecad_app::canvas::register_sheet_faces();
     let tmp = tempfile::Builder::new().prefix("ecad-uiv3-b-").tempdir().unwrap();
     let path = crate::checks::ui::demo_file(tmp.path());
-    let mut b = Harness::builder().with_context_setup(ecad_canvas::view::framework::install_headless).with_size(vec2(1920.0, 1080.0));
+    let mut b = Harness::builder().with_context_setup(ecad_app::shell::runtime::install_headless).with_size(vec2(1920.0, 1080.0));
     if let Some(d) = deltas {
         b = b.renderer(crate::canvas::mouse::Collect(d));
     }

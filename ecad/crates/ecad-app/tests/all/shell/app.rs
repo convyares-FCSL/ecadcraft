@@ -722,7 +722,7 @@ fn the_agent_panel_is_closed_at_the_start() {
 fn the_interface_scale_is_stored_and_comes_back() {
     use eframe::egui::{Event, Key, Modifiers, RawInput};
     let ctx = eframe::egui::Context::default();
-    ecad_canvas::view::framework::install_headless(&ctx);
+    ecad_app::shell::runtime::install_headless(&ctx);
     let mut t = new_app(None);
     one_frame(&mut t, &ctx);
     let before = t.cad.options.interface_scale;
@@ -740,7 +740,7 @@ fn the_interface_scale_is_stored_and_comes_back() {
     let shell = shell.expect("the scale change is stored");
     // The next start applies it.
     let ctx = eframe::egui::Context::default();
-    ecad_canvas::view::framework::install_headless(&ctx);
+    ecad_app::shell::runtime::install_headless(&ctx);
     let mut t = new_app(None);
     t.shell.load(Some(&shell), None);
     for _ in 0..2 {

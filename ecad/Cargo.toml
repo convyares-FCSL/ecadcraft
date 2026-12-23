@@ -39,10 +39,15 @@ zstd = "=0.13.4"
 # MIT OR Apache-2.0, the version CADCraft's `cadcraft-render` already links. Results come back in
 # input order; closures return `Result` and never panic.
 rayon = "1.12"
-# DXF files and PDFs: the shared Craft libraries. They have no numbered releases, so each is held to one exact
+# DXF files, PDFs, the agents' channel and MCP: the shared Craft libraries. They have no numbered releases, so each is held to one exact
 # commit of their main branch, the same for every crate of theirs here and in [patch.crates-io] below
 # (`cargo xtask layers` refuses another). Moving to a newer commit is a change of its own.
 craft-dxf = { version = "=0.1.0", git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
+craft-control = { version = "=0.1.0", git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
+craft-mcp-server = { version = "=0.1.0", git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
+craft-ui = { version = "=0.1.0", git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
+craft-window = { version = "=0.1.0", git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e", features = ["ui"] }
+craft-platform = { version = "=0.1.0", git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e", features = ["appearance"] }
 craft-pdf = { version = "=0.1.0", git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e", default-features = false, features = ["write"] }
 # Property tests (dev-dependency only): MIT OR Apache-2.0. Default features off: no fork or
 # timeout runner, failures persist in each crate's `proptest-regressions`.

@@ -36,6 +36,8 @@ ecad-canvas = { workspace = true }
 # Reading and writing DXF, and writing PDF.
 craft-dxf = { workspace = true }
 craft-pdf = { workspace = true }
+# The loopback channel between an ECAD window and `ecad-mcp`.
+craft-control = { workspace = true }
 # The background pool: checks run off the UI thread, on copies.
 rayon = { workspace = true }
 serde = { workspace = true }

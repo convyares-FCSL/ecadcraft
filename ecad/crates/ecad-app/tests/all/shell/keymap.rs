@@ -9,7 +9,7 @@ use eframe::egui::{Key, Modifiers, vec2};
 use egui_kittest::Harness;
 
 fn shell_harness() -> Harness<'static, App> {
-    let mut h = Harness::builder().with_context_setup(ecad_canvas::view::framework::install_headless).with_size(vec2(1920.0, 1080.0)).build_ui_state(
+    let mut h = Harness::builder().with_context_setup(ecad_app::shell::runtime::install_headless).with_size(vec2(1920.0, 1080.0)).build_ui_state(
         |ui, t: &mut App| {
             t.logic(&ui.ctx().clone());
             t.ui(ui);

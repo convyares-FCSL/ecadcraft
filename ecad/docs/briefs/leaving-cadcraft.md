@@ -1,6 +1,6 @@
 # Leaving CADCraft: one canvas of our own
 
-Status: Approved (owner, 2026-12-23), not started: work waits for the owner's word
+Status: Approved (owner, 2026-12-23), under way: steps 0 to 3 are done on the branch; step 4, the canvas, waits for 0.2.8
 Release: the doorway (step 0) in `dev` before 0.2.8; the rest on its own branch beside the 0.2.x releases, merged last, as
 part of 0.3.0 ([roadmap](../roadmap.md))
 

@@ -23,17 +23,7 @@ const WORKSPACE_KEYS: [&str; 9] =
 use crate::shell::app::App;
 use crate::shell::{Slots, Workspace};
 
-/// Whether Escape was pressed this frame: egui's key while a widget has the keyboard, otherwise the
-/// window's cancel, which the UI runtime keeps out of egui's input. Leaves it for later readers.
-pub(crate) fn escape_pressed(ctx: &egui::Context) -> bool {
-    ecad_canvas::view::framework::escape_pressed(ctx)
-}
-
-/// Takes Escape, the key and the window's cancel, so CADCraft's command line does not act on it too.
-/// Whether there was one.
-pub(crate) fn take_escape(ctx: &egui::Context) -> bool {
-    ecad_canvas::view::framework::take_escape(ctx)
-}
+pub(crate) use crate::shell::runtime::{escape_pressed, take_escape};
 
 /// The function keys that work everywhere, Home included, taken before the drawing engine sees them
 /// (it has its own use for each): F12 shows Home or goes back to the project, F10 opens or closes

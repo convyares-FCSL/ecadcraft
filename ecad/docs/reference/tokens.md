@@ -230,6 +230,7 @@ Tool icons echo the schematic.
 | `icon.junction` | Junction | A dot where a line meets a line (an action) |
 | `icon.cloud` | Revision cloud | Scallops round a box (an action) |
 | `icon.eye` | Show or hide | An eye (an action) |
+| `icon.lock` | Locked | A closed padlock (a preview's bar) |
 | `icon.connector` | Connector | A socket's cup over a plug's pin, each on its lead (Place ▸ Connector) |
 | `icon.new_symbol` | New symbol | A symbol box on two leads, a plus at its top right (Library ▸ New symbol) |
 | `icon.connection_point` | Connection point | A hollow ring at a lead's end (the builder's C tool) |

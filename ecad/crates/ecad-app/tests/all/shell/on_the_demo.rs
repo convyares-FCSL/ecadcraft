@@ -21,7 +21,7 @@ pub(crate) fn demo(tag: &str) -> (tempfile::TempDir, H, String) {
     let tmp = tempfile::Builder::new().prefix(&format!("ecad-on-demo-{tag}-")).tempdir().unwrap();
     let path = crate::checks::ui::demo_file(tmp.path());
     let mut h = Harness::builder()
-        .with_context_setup(ecad_canvas::view::framework::install_headless)
+        .with_context_setup(ecad_app::shell::runtime::install_headless)
         .with_size(vec2(1920.0, 1080.0))
         .with_step_dt(1.0 / 60.0)
         .build_ui_state(

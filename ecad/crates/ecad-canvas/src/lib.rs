@@ -7,13 +7,11 @@
 //! added on purpose, in review (`cargo xtask layers` counts them).
 //!
 //! - The drawing engine: this module, [`doc`], [`geom`], [`fonts`], [`cmd`], [`ext`] and the rest.
-//! - [`mcp`]: the agent server.
-//! - `view`: the window and the page view, behind the `view` feature, so programs without a window
+//! - `view`: the page view, behind the `view` feature, so programs without a window
 //!   build without one.
 //!
 //! Excluded: files (DXF and PDF are written and read by `ecad-engine`), anything ECAD-specific, and any CADCraft name ECAD does not use.
 
-pub mod mcp;
 #[cfg(feature = "view")]
 pub mod view;
 
@@ -111,7 +109,8 @@ pub mod render {
 
     /// The software renderer.
     pub mod raster {
-        pub use cadcraft_engine::render::raster::{RasterOptions, View, render};
+        pub use cadcraft_engine::render::raster::{RasterOptions, View, render, render_png};
+        pub use cadcraft_engine::render_look::RenderLook;
     }
 }
 

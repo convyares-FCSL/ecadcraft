@@ -11,6 +11,7 @@ use crate::developer::debugger::Debugger;
 use crate::pages::preview::Preview;
 use crate::pages::project_panel::{Header, ProjectPanel};
 use crate::{agent, developer, library, publish, settings, shell};
+use craft_ui::shell::embed::{self, CloseDecision};
 use ecad_canvas::Session;
 use ecad_canvas::doc::Handle;
 use ecad_canvas::view::closing::Closing;
@@ -666,7 +667,7 @@ impl App {
         }
         // The UI runtime keeps the close request out of egui's input and asks here: the app's quit (the project
         // closes with its window, asking about unsaved work) decides whether the window waits.
-        ecad_canvas::view::framework::close_path_with(ctx, || self.request_quit());
+        embed::logic(ctx, || if self.request_quit() { CloseDecision::Hold } else { CloseDecision::Close });
     }
 
     /// Files dropped on the window are taken before CADCraft's frame, which would open a drawing in place of the
@@ -739,7 +740,7 @@ impl App {
         self.shell.state.long_lists.widget().install(ctx);
         let key = (self.cad.language(), self.cad.ui.theme, ctx.system_theme(), theme);
         if self.seen.ecad_style != Some(key) {
-            ecad_widgets::fonts::install_with(ctx, ecad_canvas::view::theme::font_definitions(key.0), ecad_canvas::view::theme::load_fonts);
+            ecad_widgets::fonts::install_with(ctx, ecad_canvas::view::theme::font_definitions(key.0), craft_ui::fonts::load);
             // The widgets' words (their own, and the column titles the app hands them) through ECAD's
             // catalog alone, held in this context: a word already in the language shown is not taken for
             // a CADCraft English word ("Last", the load, is not CADCraft's "Last").

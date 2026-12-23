@@ -42,7 +42,7 @@ fn page_of(v: &Value) -> PageId {
 fn continuation_arrows_draw_their_other_ends_and_captions() {
     let deltas: crate::canvas::mouse::Deltas = Arc::default();
     let mut h = Harness::builder()
-        .with_context_setup(ecad_canvas::view::framework::install_headless)
+        .with_context_setup(ecad_app::shell::runtime::install_headless)
         .with_size(vec2(1920.0, 1080.0))
         .renderer(crate::canvas::mouse::Collect(deltas.clone()))
         .build_ui_state(

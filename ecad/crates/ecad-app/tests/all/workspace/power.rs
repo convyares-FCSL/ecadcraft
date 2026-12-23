@@ -123,7 +123,7 @@ fn heat_with_an_enclosure_shows_its_card_and_its_empty_table_from_its_tab() {
 /// language the app is set to (as the desktop window draws it).
 fn narrow(width: f32) -> egui_kittest::Harness<'static, ecad_app::shell::app::App> {
     let mut h = egui_kittest::Harness::builder()
-        .with_context_setup(ecad_canvas::view::framework::install_headless)
+        .with_context_setup(ecad_app::shell::runtime::install_headless)
         .with_size(egui::vec2(width, 900.0))
         .with_step_dt(1.0 / 60.0)
         .build_ui_state(

@@ -101,7 +101,7 @@ These rules apply to normal dependencies in `Cargo.toml`:
 | --- | --- | --- |
 | Core | Core crates before it in the order; crates.io crates | any UI toolkit or `ecad-widgets`, Canvas, Engine, App, Programs |
 | Canvas | the `cadcraft-*` crates; a UI toolkit only through its `view` feature | every other ECAD crate |
-| Engine | Core; Canvas without its view or its agent server | any UI toolkit or `ecad-widgets`, App, Programs |
+| Engine | Core; Canvas without its view | any UI toolkit or `ecad-widgets`, App, Programs |
 | UI kit | `egui`, `epaint`, `egui_extras` and `ecad-model` (the canvas palette), nothing else | every other crate, ECAD's or CADCraft's |
 | App | Core, Canvas and its view, Engine, UI kit | Programs |
 | Programs | anything in the product, other Programs included | the Canvas's view, except in `ecad-desktop` |
@@ -131,8 +131,7 @@ More rules, in the same guard:
   by default (`ecad-app` is the one crate allowed to have it on by default, for the desktop app's debugger).
   The details are in [`debugger.md`](debugger.md#the-developer-tool-tree).
 - **Source checks.** No source outside `ecad-canvas`, tests included, names a `cadcraft_` path or builds one of
-  CADCraft's files. The Engine's sources never name the Canvas's view or its agent server, nor `ecad-mcp`'s its view:
-  Cargo alone is not enough, because building the whole workspace turns the view on for every crate.
+  CADCraft's files. The Engine's sources and `ecad-mcp`'s never name the Canvas's view: Cargo alone is not enough, because building the whole workspace turns the view on for every crate.
   `ecad-electrical`'s sources name no drawing crate at all.
 - **Core reaches no OS, except `ecad-store`.** Outside their test modules, the other Core crates do not use the
   file system, the environment, processes, the network, the clock or OS randomness (`std::fs`, `std::env`,

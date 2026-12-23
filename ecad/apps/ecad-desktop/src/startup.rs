@@ -22,7 +22,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use ecad_canvas::view::switch::Switch;
+use crate::args::switch;
 use serde_json::json;
 
 /// The environment variable that switches timing on.
@@ -30,7 +30,7 @@ pub const ENV: &str = "ECAD_STARTUP_TIMING";
 
 /// Whether `value` (of [`ENV`]) switches timing on: `1/on/true/yes`; off when unset or anything else.
 pub fn enabled(value: Option<&str>) -> bool {
-    Switch::parse(ENV, value).or(false)
+    switch(ENV, value).unwrap_or(false)
 }
 
 /// A start-up step, in the order the app reaches them.

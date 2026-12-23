@@ -34,8 +34,7 @@ with them. [`architecture.md`](architecture.md#the-layers) gives the rules in fu
 - **A library not held to one commit.** Every git dependency in an ECAD `Cargo.toml` comes from a `storytold`
   repository and names its commit in full (`rev`), never a branch or a tag, and all of `craft-libs` is at one commit
   (`pin_guards.rs`).
-- **A window where there is none.** The Engine's sources may not name the Canvas's view or agent server, nor
-  `ecad-mcp`'s its view, because a workspace build turns the view on for every crate. `ecad-electrical`'s sources may
+- **A window where there is none.** The Engine's sources and `ecad-mcp`'s may not name the Canvas's view, because a workspace build turns the view on for every crate. `ecad-electrical`'s sources may
   name no drawing crate.
 - **OS access in Core, the engine and the app.** Core crates other than `ecad-store` may not reach the file system
   (`std::fs`, and a path's own `is_file()`, `exists()`, `metadata()` and the like), environment, processes, network,

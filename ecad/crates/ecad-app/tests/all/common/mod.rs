@@ -110,7 +110,7 @@ pub(crate) fn context(ctx: &egui::Context) {
             drop(held);
         }
     }
-    ecad_canvas::view::framework::install_headless(ctx);
+    ecad_app::shell::runtime::install_headless(ctx);
     ctx.add_plugin(Release);
 }
 
