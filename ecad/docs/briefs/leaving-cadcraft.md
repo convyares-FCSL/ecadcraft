@@ -1,8 +1,8 @@
 # Leaving CADCraft: one canvas of our own
 
 Status: Approved (owner, 2026-12-23), not started: work waits for the owner's word
-Release: its own branch, worked on beside the 0.2.x releases; the outputs go into `dev` when they work, the rest is merged
-last, as part of 0.3.0 ([roadmap](../roadmap.md))
+Release: the doorway (step 0) in `dev` before 0.2.8; the rest on its own branch beside the 0.2.x releases, merged last, as
+part of 0.3.0 ([roadmap](../roadmap.md))
 
 ## Goal
 
@@ -16,7 +16,8 @@ and should not carry that.
 - Not only switch and remove: move to `craft-libs` and others wherever they fit, and keep only the canvas.
 - The canvas is named after the product: `ecad-canvas` until there is a new name.
 - It is a separate branch beside the other work. The merge and the repository restructure come last, in 0.3.0.
-- The exception is the outputs (steps 1 and 2): they stand alone, so they go into `dev` as soon as they work.
+- Nothing of the rewrite goes into `dev` before that. The one exception is the doorway (step 0), which changes no behaviour.
+- When both the 0.2.x releases and the rewrite are done: one reorganisation, full testing, then the release.
 - CADCraft's commands are reviewed for ones ECAD needs and has not connected (below).
 - Needed, mostly for making symbols: filled shapes, chamfer, multi-line text.
 - **Fill is solid and hatched, both.** Hatching is used a lot, panel layouts above all. The hatches are the few ECAD
@@ -33,6 +34,10 @@ Measured at `7cd5b8b34`, source lines without test folders.
 - CADCraft is named in 103 files of `ecad-engine`, 41 of `ecad-app`, 4 of `ecad-desktop` and 3 of `ecad-mcp`.
 - Underneath are ten CADCraft crates, about 257,000 lines, 119,000 of them in its engine. 683 commands are registered,
   ECAD's own included.
+- **The boundary is one crate, but not a thin one.** `cargo xtask layers` makes sure that only `ecad-engine` uses CADCraft's
+  engine in the product, and the app reaches it through a short list, `ecad_engine::cad`. Inside `ecad-engine` nothing
+  limits it: 104 of 155 source files name CADCraft, mostly the same few types (`Handle`, `Entity`, `EntityKind`,
+  `Drawing`). The app names CADCraft's window crate directly, and `ecad-bench` its engine.
 - **ECAD has three drawing surfaces.** Pages use CADCraft's canvas. The symbol builder (`library/builder.rs`) and the
   title block editor (`title_blocks/canvas.rs`) are each written by hand, with their own picking, snapping and tools. A
   tool added to one is not in the others: chamfer works on a page and does not exist in the symbol builder.
@@ -153,14 +158,29 @@ text tool, so the cloud and the note are only in the caption's menu, and the sym
 
 ## 4. Order of work
 
+0. **The doorway.** One small crate, `ecad-canvas`, becomes the only one that may depend on a `cadcraft-*` crate. For now
+   it holds the approved list: plain re-exports of the types and functions ECAD uses. Later its inside is replaced by our
+   own code, so the rest of ECAD keeps the names it uses. One PR into `dev`, after the 0.2.7 fixes and before 0.2.8:
+   - every other crate takes these names from the doorway, `ecad-engine`, `ecad-app`, the programs and `ecad-bench`
+     included; `ecad_engine::cad` goes;
+   - the window and view part is separate, so headless programs still build without a window;
+   - `cargo xtask layers` refuses a `cadcraft-*` dependency or path anywhere else, and the list can shrink but only grows
+     on purpose, in review;
+   - only moves and renames: no change in behaviour, no test weakened. `architecture.md` and `ecad/CLAUDE.md` say the new
+     rule in the same PR.
 1. **Prove the outputs.** One page to DXF and to PDF through `craft-dxf` and `craft-pdf`, compared with today's files.
-2. **Outputs moved:** DXF in and out, PDF, the Print Book. `cadcraft-io` gone from `ecad-engine`. Its own PR into `dev`.
+2. **Outputs moved:** DXF in and out, PDF, the Print Book. `cadcraft-io` gone from the doorway.
 3. **The shell off `cadcraft-ui-egui`,** except the canvas: window, dialogs, keys, theme, fonts, control channel.
 4. **The canvas, headless:** objects, geometry, selection, snaps, prompts and the kept commands. `ecad-engine` and
    `ecad-mcp` run on it.
 5. **The canvas view:** pages first, then the symbol builder, then the title block editor. Their own canvases go.
 6. **The common tools** (sections 2 and 3) on all three, with their ribbon buttons.
-7. **In 0.3.0:** merge, delete the CADCraft tree, move `ecad/` to the repository root, end the fork.
+7. **In 0.3.0, once the 0.2.x releases and this branch are both done:** merge, then one reorganisation. The seam and the
+   CADCraft tree go, with its documents, workflows and brand files; `ecad/` moves to the repository root; the fork ends.
+   Copyright notices, `ATTRIBUTION.md` and `NOTICE` stay. Then full testing, then the release.
+
+Since nothing reaches `dev` until the end, steps 2 to 6 each finish with the demo project's outputs and screenshots and a
+reference-pack run on the branch, compared with `dev`.
 
 Agree the look of any new tool on screen before writing its tests.
 
@@ -170,8 +190,8 @@ Agree the look of any new tool on screen before writing its tests.
 | --- | --- | --- |
 | 0.2.8: field-level operations, the format changes of section 3 | `translate/`, `convert.rs` | 0.2.8 lands first; step 4 starts after it |
 | 0.2.8: saving without Save | CADCraft's save and close prompts | Built in ECAD's own code, not as another CADCraft patch |
-| 0.2.9: door drawing at true size, printing | `export/` | The same files as step 2: agree who does it before either starts |
-| 0.2.10: theme | `cadcraft-ui-egui` theme | After step 3, or on its own tokens only |
+| 0.2.9: door drawing at true size, printing | `export/` | Goes ahead in `dev`: the scale is ECAD's own code, above the DXF writer. The branch takes it in |
+| 0.2.10: theme | `cadcraft-ui-egui` theme | On ECAD's own tokens, in `dev`; the branch takes it in |
 
 - Merge `dev` into the branch at least weekly.
 - No more full CADCraft syncs. A single fix is copied when ECAD needs it.
