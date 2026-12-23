@@ -264,9 +264,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-36 | Take one wire off its cable, from the wire's wheel and by command | Erase the wire and draw it again | Use |
 | WIR-37 | Moving the end of a core's line keeps its wire along that line when a drain lands on it | The core is listed between the two points of the device at its other end | Use |
 | WIR-38 | Hover cards, refusals and command answers never show part of an internal id for a wire, line or cable with no number | `wire 999d8e8d…` in the hover card of a device or a cable, and in some refusals | Use |
-| WIR-39 | A gland typed by hand checked against the cable's diameter | Any text is taken; only a gland the app chooses fits for sure | Use |
-| WIR-40 | A required gland counts as filled when the cable type gives it or it is chosen for the diameter | Counted blank unless typed on the cable at both ends | Use |
-| WIR-41 | The standard gland sizes come with the app, metric (M12 to M63) and PG (PG7 to PG48), to pick from, each with the cable diameters that every maker compared takes; a project changes them to its own maker's | No sizes until a list is typed; the Gland box is free text. The diameters differ by maker, so the ones shipped are where several makers' published ranges overlap, with their sources recorded | Owner |
+| WIR-41 | A gland is a type with fields, as a cable type has its Outer diameter and a breaker its current: **Gland size** (`M20`, `PG16`), **Cable diameter** from and to, and the part fields. The standard sizes come with the app, M12 to M63 and PG7 to PG48, each with the diameters every maker compared takes. Each cable end picks one or has it chosen for the cable's Outer diameter, Checks compares the two, and glands with a part are on the BOM. Replaces the typed list of WIR-14, and covers WIR-39 and WIR-40 | Text on each cable end, and one typed list of sizes and diameters. Agreed: new fields in the file, made with the other file changes | Owner |
 
 **Checks**
 
