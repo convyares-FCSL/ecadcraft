@@ -90,9 +90,10 @@ Select a terminal block or its strip:
 - **Numbering** says how its blocks number the wires through them: **pass_through** (one number on both clamps,
   the default) or **new_number** (the wires on each block's clamp 2, its bottom or right, take a number of
   their own from the potential's sequence; clamp 1 keeps the net's: `L1-01` on top, `L1-02` below). The
-  terminal plan shows each wire under the clamp it lands on. One position can differ from the strip:
-  `setprop {"device":"<strip>","key":"numbering.3","value":"new_number"}` (empty goes back to the strip's).
-  Each change is one undo step, with the wire numbers it moves.
+  terminal plan shows each wire under the clamp it lands on. One position can differ from the strip: select its
+  terminal and set **This terminal's numbering** (**as_strip** goes back to the strip's), or type
+  `setprop {"device":"<strip>","key":"numbering.3","value":"new_number"}`. A fuse or disconnect terminal has no such
+  row: its two clamps have their own numbers anyway. Each change is one undo step, with the wire numbers it moves.
 - **Show plan** opens the strip's terminal plan.
 
 A terminal block's wheel (right-click) has **Edit label**, **Jumper**, **Go to strip plan**, **Show row**
@@ -196,7 +197,11 @@ Add a generated page from **New page ▾** in the Book (see [Pages](pages.md#gen
 - **Terminal strips**: a picture of each strip as wired on the rail. One column per level, clamp 1's
   conductors up to their targets (a line ending in a continuation with no other arrow of its name shows the continuation's own name, `NAME >`; a counterpart's reference wins), clamp 2's down, each with its wire number; the terminal block's own place
   beside its label. PE levels are green and yellow, spare positions dashed, a fuse shows its break mark and
-  rating. Jumper bars run in lanes with a dot on each level they join; accessories (end plates, end stops,
+  rating. Each jumper bar is a line of its own, on whatever level it runs, with a dot on every terminal it joins and
+  none where it only passes; bars that meet on one terminal read as one line. It is dashed where it skips a terminal
+  of its level. The name of the potential a terminal carries stands over it, once for a group of neighbours on the same potential, with a line on to the last of
+  them; terminals with none have no name, and a net that joins two potentials names both (`L1 + L3`). Where a fuse's or
+  disconnect's clamp 2 carries another potential, that one stands below. Accessories (end plates, end stops,
   partitions) are columns of their own, drawn only where the strip has them; markers are small boxes on top.
   A cable is drawn on the side its cores land on, clamp 1's or clamp 2's: each core's lead names its colour
   (`BN`, from the core itself, a colour-code label, or its cable type in core order) and runs on to the

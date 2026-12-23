@@ -217,8 +217,8 @@ impl ReportModels {
         let opt = |v: Option<&String>| Cell::ok(v.cloned().unwrap_or_default());
         for s in self.strips.sorted() {
             for item in s.plan(true) {
-                let r = match item {
-                    crate::terminal_strips::strip_model::PlanItem::Block(_, r) => r,
+                let (ri, r) = match item {
+                    crate::terminal_strips::strip_model::PlanItem::Block(i, r) => (i, r),
                     crate::terminal_strips::strip_model::PlanItem::Gap { gap, acc } => {
                         let mut row =
                             vec![Cell::ok(s.tag.clone()), opt(s.location.as_ref()), Cell::ok(s.offer.map(|o| o.text()).unwrap_or_default())];
@@ -231,7 +231,7 @@ impl ReportModels {
                     }
                 };
                 let marker = if s.acc.markers.contains(&r.label) { "yes" } else { "" };
-                let jumper_bars: Vec<&str> = s.acc.jumper_bars.iter().filter(|l| l.labels.contains(&r.label)).map(|l| l.text.as_str()).collect();
+                let jumper_bars: Vec<&str> = s.acc.jumper_bars.iter().filter(|l| l.joins(ri)).map(|l| l.text.as_str()).collect();
                 let lines = r.lines();
                 for i in 0..lines {
                     let (c1, c2) = (r.clamp(1).get(i), r.clamp(2).get(i));

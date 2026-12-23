@@ -219,13 +219,14 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-12 | Wires on each side of every level, and a third clamp column | Partly: two clamps a level | Use |
 | TER-13 | A terminal plan printed as a table as well as a drawn strip | Partly: the drawn strip | Owner |
 | TER-14 | The terminal types a project offers, as a list in the project | Not built | Use |
-| TER-15 | A new-number choice per position, bars on several levels listed right, and a potential's name over its terminals | To check | Use |
 | TER-18 | The Reports window's Accessory menu in French and German: the command it runs is translated, so nothing is placed | To check | Use |
 | TER-19 | A jumper bar that joins two potentials (L1 to L3, say) stands out in Checks | Listed as information, not as an error | Use |
 | TER-20 | Terminals placed on wires that run across the page are turned with the wire, and their numbers print clear of it | A fuse terminal stays upright, so its wires slant; a number sits on the wire | Use |
 | TER-21 | Each terminal is kept as an item of its strip, in order, with its type, part, fuse, marker and labels; before TER-2, TER-3, TER-5, TER-8 and TER-14 | Five lists keyed by the terminal's label; the strip's main part means feed-through. Your decision first. | Review |
 | TER-22 | Jumper bar, bridge and link each mean one thing in the lists, the printed plan and the CSV | Three words used for each other | Review |
 | TER-23 | A strip's parts typed under a heading per item, with supplier, pack and description; terminal type and part number as two columns in the plan | "End stop maker"; two fields only | Review |
+| TER-24 | The small arrow after "jumper bars" and "bridges" on a strip page prints as an arrow | It prints as an empty box: the printed font has no such sign | Use |
+| TER-25 | On a strip page, a jumper bar on a fuse or disconnect terminal shows which clamp it is on, clear of the terminal's number | One on clamp 2 is drawn above the fuse, as one on clamp 1 is, and the bars run through the numbers | Use |
 
 **Wires and cables**
 

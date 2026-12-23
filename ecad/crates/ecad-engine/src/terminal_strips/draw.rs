@@ -38,6 +38,10 @@ pub(crate) const MAX_LEADS_PER_SIDE: usize = 2;
 pub(crate) const MAX_FAR_DEVICES: usize = 3;
 /// Lane spacing (`ecad.strip.lane-gap`): jumper bars, cable bars.
 const JUMPER_BAR_LANE_MM: f64 = 2.0;
+/// The first jumper bar's height above the band's centre line, clear of the terminals' numbers.
+const JUMPER_BAR_FIRST_MM: f64 = 3.0;
+/// A potential's name's distance from the band.
+const POTENTIAL_GAP_MM: f64 = 1.6;
 const CABLE_LANE_MM: f64 = 2.5;
 /// `ecad.jumper bar-stub`: a jumper bar's continuation past the sheet's first or last column.
 const JUMPER_BAR_STUB_MM: f64 = 4.0;
@@ -99,6 +103,10 @@ impl Pen {
             self.line((a.0 + ux * s, a.1 + uy * s), (a.0 + ux * e, a.1 + uy * e));
             s += 2.5;
         }
+    }
+    /// A line, dashed when `skips`.
+    fn run(&mut self, a: (f64, f64), b: (f64, f64), skips: bool) {
+        if skips { self.dashed(a, b) } else { self.line(a, b) }
     }
     fn rect(&mut self, a: (f64, f64), b: (f64, f64)) {
         let v = vec![self.p(a.0, a.1), self.p(b.0, a.1), self.p(b.0, b.1), self.p(a.0, b.1)];
@@ -327,7 +335,8 @@ fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64
                     (Some(rt), true) => format!("{} {rt}", r.shown),
                     _ => r.shown.clone(),
                 };
-                let mid = if r.breaks() { yc + up + g.body * 0.2 } else { yc + up };
+                // Every level's label at one height, below the jumper bars.
+                let mid = if r.breaks() { yc + up + g.body * 0.2 } else { yc };
                 pen.text((cx - 1.2, mid), lk.point, &label, HAlign::Center, true, Some(g.body * if r.breaks() { 0.55 } else { 0.9 }));
                 if let Some(place) = &r.place {
                     pen.text((cx + 2.0, mid), lk.reference, &place.text(style), HAlign::Center, true, Some(g.body * 0.55));
@@ -369,7 +378,9 @@ fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64
         }
     }
     level_boxes(pen, &placed, g, yc);
-    jumper_bars(pen, &placed, s, yc);
+    jumper_bars(pen, &placed, s, g, yc);
+    potentials(pen, &placed, true, g, yc, lk);
+    potentials(pen, &placed, false, g, yc, lk);
     bridges(pen, &placed, g, yc, lk);
     if fr.shows.end_devices {
         let cx = ecad_electrical::reports::PageCx::of(doc);
@@ -523,43 +534,84 @@ fn level_boxes(pen: &mut Pen, placed: &[Placed<'_>], g: &Geometry, yc: f64) {
     }
 }
 
-/// Jumper bars in lanes in the band's upper half, with continuation stubs at the sheet's edges.
-fn jumper_bars(pen: &mut Pen, placed: &[Placed<'_>], s: &StripData, yc: f64) {
-    let positions: Vec<usize> = placed.iter().filter_map(|p| if let Col::Block(i, _) = p.col { Some(s.position_index(i)) } else { None }).collect();
-    let (Some(lo), Some(hi)) = (positions.iter().min().copied(), positions.iter().max().copied()) else { return };
-    for l in s.acc.jumper_bars.iter().filter(|l| l.span > 0 && l.last >= lo && l.first <= hi) {
-        let y = yc + 3.0 + l.lane.min(4) as f64 * JUMPER_BAR_LANE_MM;
-        let pts: Vec<(f64, bool)> = placed
-            .iter()
-            .filter_map(|p| match p.col {
-                Col::Block(i, r) => {
-                    let pi = s.position_index(i);
-                    (l.first <= pi && pi <= l.last && l.runs_on(r.level)).then(|| (p.cx(), l.labels.contains(&r.label) && l.names_level(r.level)))
+/// Jumper bars, each on a line of its own in the band's upper half with a dot on every terminal it joins: solid past
+/// other levels, dashed past a skipped terminal of a level it names, with a stub where it runs on to another sheet.
+fn jumper_bars(pen: &mut Pen, placed: &[Placed<'_>], s: &StripData, g: &Geometry, yc: f64) {
+    let blocks: Vec<(usize, u32, f64)> =
+        placed.iter().filter_map(|p| if let Col::Block(i, r) = p.col { Some((i, r.level, p.cx())) } else { None }).collect();
+    let (Some(lo), Some(hi)) = (blocks.first(), blocks.last()) else { return };
+    // The lanes share the room between the labels and the body's top edge.
+    let lanes = s.acc.jumper_bars.iter().map(|l| l.lane).max().unwrap_or(0);
+    let room = (g.body / 2.0 - 1.0 - JUMPER_BAR_FIRST_MM).max(1.0);
+    let pitch = JUMPER_BAR_LANE_MM.min(room / lanes.max(1) as f64);
+    for l in &s.acc.jumper_bars {
+        let Some((first, last)) = l.rows().filter(|(first, last)| *last >= lo.0 && *first <= hi.0) else { continue };
+        let y = yc + JUMPER_BAR_FIRST_MM + l.lane as f64 * pitch;
+        // Where the line starts, whether it has skipped a terminal since, and where it has got to.
+        let (mut from, mut skips) = (if first < lo.0 { lo.2 - JUMPER_BAR_STUB_MM } else { lo.2 }, false);
+        for (i, level, x) in blocks.iter().filter(|(i, ..)| first <= *i && *i <= last) {
+            if l.joins(*i) {
+                if *i > first {
+                    pen.run((from, y), (*x, y), skips);
                 }
-                Col::Gap(_) => None,
-            })
-            .collect();
-        let (Some(first), Some(last)) = (pts.first(), pts.last()) else { continue };
-        for w in pts.windows(2) {
-            if let [a, b] = w {
-                if a.1 && b.1 {
-                    pen.line((a.0, y), (b.0, y));
-                } else {
-                    pen.dashed((a.0, y), (b.0, y));
-                }
-            }
-        }
-        for (x, on) in &pts {
-            if *on {
                 pen.dot((*x, y), DOT_MM);
+                (from, skips) = (*x, false);
+            } else if l.names_level(*level) {
+                skips = true;
             }
         }
-        if l.first < lo {
-            pen.line((first.0 - JUMPER_BAR_STUB_MM, y), (first.0, y));
+        if last > hi.0 {
+            pen.run((from, y), (hi.2 + JUMPER_BAR_STUB_MM, y), skips);
         }
-        if l.last > hi {
-            pen.line((last.0, y), (last.0 + JUMPER_BAR_STUB_MM, y));
+    }
+}
+
+/// The potential's name over each run of neighbouring terminals that carry it (`up`: clamp 1's, above the band), a line
+/// from the name to the run's last terminal. Below the band, only where clamp 2 carries another potential than clamp 1.
+fn potentials(pen: &mut Pen, placed: &[Placed<'_>], up: bool, g: &Geometry, yc: f64, lk: &Draws) {
+    let raise = |p: &Placed<'_>| if let Col::Block(_, r) = p.col { ecad_electrical::terminal_strips::raise(r) } else { 0.0 };
+    let clear = lk.wire.mm / 2.0 + POTENTIAL_GAP_MM;
+    let y = if up { yc + g.body / 2.0 + placed.iter().map(raise).fold(0.0, f64::max) + clear } else { yc - g.body / 2.0 - clear };
+    let named = |p: &Placed<'_>| match p.col {
+        Col::Block(_, r) if up => r.potentials[0].clone(),
+        Col::Block(_, r) => r.potentials[1].clone().filter(|p| r.potentials[0].as_ref() != Some(p)),
+        Col::Gap(_) => None,
+    };
+    // The space between a column's leads (with the wire number left of each) and the next column's.
+    let leads = |p: &Placed<'_>| match p.col {
+        Col::Block(_, r) if r.clamp(if up { 1 } else { 2 }).len() > 1 => LEAD_OFFSET_MM,
+        _ => 0.0,
+    };
+    let after = |p: &Placed<'_>| p.cx() + leads(p) + 0.8;
+    let before = |p: &Placed<'_>| p.cx() - leads(p) - 1.4 - lk.wire.mm / 2.0;
+    let mut i = 0;
+    while let Some(p) = placed.get(i) {
+        let Some(name) = named(p) else {
+            i += 1;
+            continue;
+        };
+        let run = placed.get(i..).unwrap_or_default().iter().take_while(|q| named(q).as_ref() == Some(&name)).count();
+        let room = (p.x + p.w).max(after(p) + 1.0) - after(p) + (p.cx() - p.x - 1.4 - lk.wire.mm / 2.0).max(0.0);
+        pen.text((after(p), y), lk.wire, &name, HAlign::Left, false, Some(room));
+        // The line on from the name, open at each lead so that it never reads as joined to one.
+        let wide = (name.chars().count() as f64 * lk.wire.mm * ecad_electrical::pages::frames::CHAR_WIDTH).min(room);
+        for (k, w) in placed.get(i..i + run).unwrap_or_default().windows(2).enumerate() {
+            if let [a, b] = w {
+                let from = if k == 0 { after(a) + wide + 0.6 } else { after(a) };
+                if before(b) > from {
+                    pen.line((from, y), (before(b), y));
+                }
+            }
         }
+        if run > 1
+            && let Some(z) = placed.get(i + run - 1)
+        {
+            // It ends in a tick past the last terminal's leads.
+            let x = after(z) + 1.5;
+            pen.line((after(z), y), (x, y));
+            pen.line((x, y), (x, if up { y - 1.0 } else { y + 1.0 }));
+        }
+        i += run;
     }
 }
 

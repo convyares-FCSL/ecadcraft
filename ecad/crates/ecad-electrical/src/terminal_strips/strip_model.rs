@@ -51,6 +51,8 @@ pub struct BlockRow {
     pub pe: bool,
     /// A fuse position's rating (`rating.<p>`).
     pub rating: Option<String>,
+    /// The potential each clamp's net carries (clamp 1, clamp 2), as one text; several joined in one net are all named.
+    pub potentials: [Option<String>; 2],
     /// The internal bridge group of the position's type this level is in (1…).
     pub internal_bridge: Option<usize>,
     /// The conductors on each clamp: `clamps[0]` is clamp 1. As many entries as the level's highest clamp drawn.
@@ -106,6 +108,7 @@ impl BlockRow {
             free: false,
             pe: ty.pe_level == Some(level),
             rating: None,
+            potentials: [None, None],
             internal_bridge: None,
             clamps: Vec::new(),
             bridge_group: None,
@@ -303,22 +306,15 @@ impl StripData {
         out
     }
 
-    /// The jumper bars through plan row `i`: (jumper bar, whether its level of its position is one the jumper bar
-    /// names). A jumper bar runs on its own level; a cross-level jumper bar only through the
-    /// levels of its position.
+    /// The jumper bars whose lines pass plan row `i`: (jumper bar, whether it joins that row's terminal). One that
+    /// passes without joining skips the terminal, or is on another level of its position.
     pub fn jumper_bars_at(&self, i: usize) -> Vec<(&crate::terminal_strips::accessories::JumperBarInfo, bool)> {
-        let Some(r) = self.rows.get(i) else { return Vec::new() };
-        let pi = self.position_index(i);
-        self.acc
-            .jumper_bars
-            .iter()
-            .filter(|l| l.span > 0 && l.first <= pi && pi <= l.last && l.runs_on(r.level))
-            .map(|l| (l, l.labels.contains(&r.label) && l.names_level(r.level)))
-            .collect()
+        let passes = |l: &crate::terminal_strips::accessories::JumperBarInfo| l.rows().is_some_and(|(a, z)| a <= i && i <= z);
+        self.acc.jumper_bars.iter().filter(|l| passes(l)).map(|l| (l, l.joins(i))).collect()
     }
 
     /// The Bridge cell of a terminal row: `● n`, then one mark per jumper bar
-    /// lane: `●` on a position it joins, `┆` past a skipped one.
+    /// lane: `●` on a terminal it joins, `┆` past one it does not.
     pub fn bridge_cell(&self, i: usize) -> String {
         let mut text = self.rows.get(i).and_then(|r| r.bridge_group).map_or_else(String::new, |g| format!("\u{25cf} {g}"));
         let at = self.jumper_bars_at(i);
@@ -663,6 +659,16 @@ fn far_cell(doc: &Document, o: &ReportModels, w: WireId, far: End, cx: &PageCx) 
     (cell.text(doc.settings().reference_style()), comp)
 }
 
+/// The potential of the net connection point `t` is on; where a jumper bar or wire joins several, all of them.
+fn potential_at(doc: &Document, t: ConnectionPointId) -> Option<String> {
+    let conn = doc.connectivity();
+    let net = conn.net(conn.net_of_connection_point(t)?)?;
+    let w = &doc.settings().wiring;
+    let mut names: BTreeSet<String> = net.potentials.keys().map(|id| w.potential_name(*id)).collect();
+    names.extend(ecad_model::connectivity::wiring::net_potential(doc, net).name);
+    (!names.is_empty()).then(|| names.into_iter().collect::<Vec<_>>().join(" + "))
+}
+
 fn clean(v: Option<impl AsRef<str>>) -> Option<String> {
     v.map(|s| s.as_ref().trim().to_string()).filter(|s| !s.is_empty())
 }
@@ -942,6 +948,12 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
                 let drawn_clamps: BTreeSet<u8> = points.iter().map(|x| tt::level_of(doc, *x).1).collect();
                 if drawn_clamps.len() < 2 {
                     d.one_clamp.push((row.shown.clone(), t));
+                }
+                for x in &points {
+                    let clamp = usize::from(tt::level_of(doc, *x).1.max(1)) - 1;
+                    if let Some(p) = row.potentials.get_mut(clamp).filter(|p| p.is_none()) {
+                        *p = potential_at(doc, *x);
+                    }
                 }
                 row.points = points;
                 if k > 0 || !seen_levels.insert(n) {
