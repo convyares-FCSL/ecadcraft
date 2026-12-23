@@ -177,7 +177,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-8 | Place a contact that is not drawn yet from the device's contact list | Not built | Design |
 | DEV-9 | Contact table: used contacts only or all, with change-over contacts listed | Shown, does nothing | Design |
 | DEV-10 | Import a device list or I/O list from CSV or Excel and draw from it | Tags onto existing PLC channels only | Owner |
-| DEV-11 | Add, duplicate and delete rows from the ribbon in every list, and go to a row's page or its place on the panel | Greyed; some lists have their own | Design |
+| DEV-11 | Add, duplicate and delete rows from the ribbon in every list, and go to a row's page or its place on the panel | Devices, Terminals, Wires, Cables and Checks have it. Left: PLC ▸ PLC (Duplicate, Delete, On panel; Add node and Add slot are there) and duplicating a whole terminal strip | Design |
 | DEV-12 | Your own fields on a device, shown and typed in its panel | Command only | Design |
 | DEV-13 | Linked devices seen, edited and used | Command only, and nothing reads a link | Design |
 | DEV-15 | Set the contacts while placing a device | Afterwards, in the panel | Use |
@@ -199,6 +199,8 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-33 | The Symbol card's header names what is selected | A power supply's reads "coil L–N–PE–+–-", and it is offered a contact table | Use |
 | DEV-34 | A single connector pin placed with a rotation (Symbol, or `place`) lies along its wire | `place` with a `pinpair` at 180 on a wire across the page leaves the pin upright and draws the wire slanted to it | Use |
 | DEV-35 | What the connector tool says at the cursor (the wires it cuts) can be read while a line is drawn | The point prompt covers it | Use |
+| DEV-36 | Delete or duplicate several picked rows in one undo step | Greyed with "pick one" | Use |
+| DEV-37 | Show plan opens Terminals at its strip the first time too | With Terminals not opened yet, the list shows its first strip | Use |
 
 **Terminals**
 

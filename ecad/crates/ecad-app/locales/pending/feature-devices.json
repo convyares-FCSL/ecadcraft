@@ -22,7 +22,55 @@
     "checks.which.tag_lists_pn_on_n_lines_keep_one_line_with_qty": "{tag} lists {pn} on {n} lines: keep one line with Qty {qty}",
     "prompt.connectors.interact.line_across_the_wires_first_point": "Line across the wires, first point, or click one wire (R turns, X swaps the halves)",
     "prompt.connectors.interact.next_line_across_the_wires_first": "Next line across the wires, first point (R turns, X swaps the halves, Enter ends)",
-    "prompt.connectors.interact.second_point_enter_just_this_wire": "Second point (R turns, X swaps the halves, Enter: just this wire)"
+    "prompt.connectors.interact.second_point_enter_just_this_wire": "Second point (R turns, X swaps the halves, Enter: just this wire)",
+    "workspace.rows.pick_one_row": "Several rows are picked. Pick one.",
+    "workspace.rows.row_out_of_sight": "The picked row is hidden by the filter or a folded group.",
+    "workspace.rows.pick_a_device_first": "Pick a device first.",
+    "workspace.rows.pick_a_check_first": "Pick a check first.",
+    "workspace.rows.a_wire_is_drawn": "A wire is drawn on a page, with Wire in Draw.",
+    "workspace.rows.a_wire_is_not_duplicated": "A wire joins two connection points: it is drawn, not duplicated.",
+    "workspace.rows.a_wire_is_on_no_panel": "A wire is not drawn on a panel layout page.",
+    "workspace.rows.a_cable_is_on_no_panel": "A cable is not drawn on a panel layout page.",
+    "workspace.rows.a_check_is_found": "A check is found in the project: put right what it names and it goes.",
+    "workspace.rows.a_strip_is_not_duplicated": "Duplicating a terminal strip comes later. New strip makes an empty one.",
+    "workspace.rows.an_accessory_is_not_duplicated": "An accessory is added with Accessory.",
+    "workspace.rows.a_sub_part_is_not_duplicated": "It belongs to another device. Duplicate that device: its sub-parts are copied with it.",
+    "workspace.rows.a_busbar_is_not_duplicated": "A busbar is made on the terminals it joins.",
+    "workspace.rows.plc_is_not_duplicated": "PLC hardware is added in PLC, which gives it its slot and channels.",
+    "workspace.rows.no_numbered_tag": "Its tag has no number to count on from. Give it a numbered tag first.",
+    "workspace.rows.device_not_drawn": "It is not on a page yet.",
+    "workspace.rows.terminal_not_drawn": "This terminal is not on a page yet.",
+    "workspace.rows.not_on_a_panel": "It is not placed on a panel.",
+    "workspace.rows.its_place_on_the_panel": "its place on the panel",
+    "workspace.rows.its_sub_parts": "its sub-parts {tags}",
+    "workspace.rows.its_core_in": "its core in {tags}",
+    "workspace.rows.n_symbols_on_pages": {
+      "one": "{n} symbol (page {pages})",
+      "other": "{n} symbols (pages {pages})"
+    },
+    "workspace.rows.n_wires_end_free": {
+      "one": "{n} wire is left with a free end",
+      "other": "{n} wires are left with a free end"
+    },
+    "workspace.rows.n_slots_on_no_node": {
+      "one": "{n} slot is left on no node",
+      "other": "{n} slots are left on no node"
+    },
+    "workspace.rows.also_goes": "With it: {what}",
+    "workspace.rows.made_a_copy": "Made {tag}. It is not on a page yet.",
+    "workspace.rows.the_wire": "The wire",
+    "workspace.rows.deleted": "Deleted: {what}. Undo brings it back.",
+    "workspace.rows.deleted_with": "Deleted: {what}. With it: {with}. Undo brings it back.",
+    "workspace.rows.n_joined_end_free": {
+      "one": "{n} line joined to it is left with a free end",
+      "other": "{n} lines joined to it are left with a free end"
+    },
+    "workspace.rows.pick_a_strip_first": "Pick a terminal strip first.",
+    "workspace.rows.n_lose_their_protection": {
+      "one": "{n} wire or cable loses its Protected by",
+      "other": "{n} wires and cables lose their Protected by"
+    },
+    "cmd.ecadduplicate": "Duplicate Device or Cable"
   },
   "fr": {
     "devices.list.trip_curve": "courbe {curve}",
@@ -46,7 +94,55 @@
     "checks.which.tag_lists_pn_on_n_lines_keep_one_line_with_qty": "{tag} indique {pn} sur {n} lignes : gardez une seule ligne avec Qté {qty}",
     "prompt.connectors.interact.line_across_the_wires_first_point": "Ligne à travers les fils, premier point, ou cliquez sur un fil (R fait pivoter, X inverse les moitiés)",
     "prompt.connectors.interact.next_line_across_the_wires_first": "Ligne suivante à travers les fils, premier point (R fait pivoter, X inverse les moitiés, Enter termine)",
-    "prompt.connectors.interact.second_point_enter_just_this_wire": "Second point (R fait pivoter, X inverse les moitiés, Enter : ce fil seulement)"
+    "prompt.connectors.interact.second_point_enter_just_this_wire": "Second point (R fait pivoter, X inverse les moitiés, Enter : ce fil seulement)",
+    "workspace.rows.pick_one_row": "Plusieurs lignes sont choisies. Choisissez-en une.",
+    "workspace.rows.row_out_of_sight": "La ligne choisie est masquée par le filtre ou un groupe replié.",
+    "workspace.rows.pick_a_device_first": "Choisissez d'abord un appareil.",
+    "workspace.rows.pick_a_check_first": "Choisissez d'abord un contrôle.",
+    "workspace.rows.a_wire_is_drawn": "Un fil se dessine sur une page, avec Fil dans Dessin.",
+    "workspace.rows.a_wire_is_not_duplicated": "Un fil relie deux points de connexion : il se dessine, il ne se duplique pas.",
+    "workspace.rows.a_wire_is_on_no_panel": "Un fil n'est pas dessiné sur une page d'implantation.",
+    "workspace.rows.a_cable_is_on_no_panel": "Un câble n'est pas dessiné sur une page d'implantation.",
+    "workspace.rows.a_check_is_found": "Un contrôle est trouvé dans le projet : corrigez ce qu'il nomme et il disparaît.",
+    "workspace.rows.a_strip_is_not_duplicated": "La duplication d'un bornier viendra plus tard. Nouveau bornier en crée un vide.",
+    "workspace.rows.an_accessory_is_not_duplicated": "Un accessoire s'ajoute avec Accessoire.",
+    "workspace.rows.a_sub_part_is_not_duplicated": "Il appartient à un autre appareil. Dupliquez cet appareil : ses sous-parties sont copiées avec lui.",
+    "workspace.rows.a_busbar_is_not_duplicated": "Un jeu de barres se crée sur les bornes qu'il relie.",
+    "workspace.rows.plc_is_not_duplicated": "Le matériel API s'ajoute dans API, qui lui donne son emplacement et ses voies.",
+    "workspace.rows.no_numbered_tag": "Son repère n'a pas de numéro à incrémenter. Donnez-lui d'abord un repère numéroté.",
+    "workspace.rows.device_not_drawn": "Il n'est pas encore sur une page.",
+    "workspace.rows.terminal_not_drawn": "Cette borne n'est pas encore sur une page.",
+    "workspace.rows.not_on_a_panel": "Il n'est pas placé dans une armoire.",
+    "workspace.rows.its_place_on_the_panel": "sa place dans l'armoire",
+    "workspace.rows.its_sub_parts": "ses sous-parties {tags}",
+    "workspace.rows.its_core_in": "son conducteur dans {tags}",
+    "workspace.rows.n_symbols_on_pages": {
+      "one": "{n} symbole (page {pages})",
+      "other": "{n} symboles (pages {pages})"
+    },
+    "workspace.rows.n_wires_end_free": {
+      "one": "{n} fil garde une extrémité libre",
+      "other": "{n} fils gardent une extrémité libre"
+    },
+    "workspace.rows.n_slots_on_no_node": {
+      "one": "{n} emplacement reste sans nœud",
+      "other": "{n} emplacements restent sans nœud"
+    },
+    "workspace.rows.also_goes": "Avec : {what}",
+    "workspace.rows.made_a_copy": "{tag} créé. Il n'est pas encore sur une page.",
+    "workspace.rows.the_wire": "Le fil",
+    "workspace.rows.deleted": "Supprimé : {what}. Annuler le rétablit.",
+    "workspace.rows.deleted_with": "Supprimé : {what}. Avec : {with}. Annuler le rétablit.",
+    "workspace.rows.n_joined_end_free": {
+      "one": "{n} ligne raccordée à lui garde une extrémité libre",
+      "other": "{n} lignes raccordées à lui gardent une extrémité libre"
+    },
+    "workspace.rows.pick_a_strip_first": "Choisissez d'abord un bornier.",
+    "workspace.rows.n_lose_their_protection": {
+      "one": "{n} fil ou câble perd sa protection",
+      "other": "{n} fils et câbles perdent leur protection"
+    },
+    "cmd.ecadduplicate": "Dupliquer un appareil ou un câble"
   },
   "de": {
     "devices.list.trip_curve": "Kurve {curve}",
@@ -70,6 +166,54 @@
     "checks.which.tag_lists_pn_on_n_lines_keep_one_line_with_qty": "{tag} führt {pn} in {n} Zeilen auf: eine Zeile mit Menge {qty} behalten",
     "prompt.connectors.interact.line_across_the_wires_first_point": "Linie über die Drähte, erster Punkt, oder einen Draht anklicken (R dreht, X tauscht die Hälften)",
     "prompt.connectors.interact.next_line_across_the_wires_first": "Nächste Linie über die Drähte, erster Punkt (R dreht, X tauscht die Hälften, Enter beendet)",
-    "prompt.connectors.interact.second_point_enter_just_this_wire": "Zweiter Punkt (R dreht, X tauscht die Hälften, Enter: nur dieser Draht)"
+    "prompt.connectors.interact.second_point_enter_just_this_wire": "Zweiter Punkt (R dreht, X tauscht die Hälften, Enter: nur dieser Draht)",
+    "workspace.rows.pick_one_row": "Mehrere Zeilen sind gewählt. Wählen Sie eine.",
+    "workspace.rows.row_out_of_sight": "Die gewählte Zeile ist durch den Filter oder eine eingeklappte Gruppe verborgen.",
+    "workspace.rows.pick_a_device_first": "Wählen Sie zuerst ein Gerät.",
+    "workspace.rows.pick_a_check_first": "Wählen Sie zuerst eine Prüfung.",
+    "workspace.rows.a_wire_is_drawn": "Ein Draht wird auf einer Seite gezeichnet, mit Draht in Zeichnen.",
+    "workspace.rows.a_wire_is_not_duplicated": "Ein Draht verbindet zwei Anschlusspunkte: Er wird gezeichnet, nicht dupliziert.",
+    "workspace.rows.a_wire_is_on_no_panel": "Ein Draht wird auf keiner Aufbauseite gezeichnet.",
+    "workspace.rows.a_cable_is_on_no_panel": "Ein Kabel wird auf keiner Aufbauseite gezeichnet.",
+    "workspace.rows.a_check_is_found": "Eine Prüfung ergibt sich aus dem Projekt: Beheben Sie, was sie nennt, und sie verschwindet.",
+    "workspace.rows.a_strip_is_not_duplicated": "Eine Klemmenleiste zu duplizieren kommt später. Neue Leiste legt eine leere an.",
+    "workspace.rows.an_accessory_is_not_duplicated": "Ein Zubehörteil wird mit Zubehör hinzugefügt.",
+    "workspace.rows.a_sub_part_is_not_duplicated": "Es gehört zu einem anderen Gerät. Duplizieren Sie dieses Gerät: Seine Unterteile werden mitkopiert.",
+    "workspace.rows.a_busbar_is_not_duplicated": "Eine Sammelschiene wird auf den Klemmen angelegt, die sie verbindet.",
+    "workspace.rows.plc_is_not_duplicated": "SPS-Hardware wird unter SPS hinzugefügt und erhält dort Steckplatz und Kanäle.",
+    "workspace.rows.no_numbered_tag": "Sein Kennzeichen hat keine Nummer zum Weiterzählen. Geben Sie ihm zuerst ein nummeriertes Kennzeichen.",
+    "workspace.rows.device_not_drawn": "Es ist noch auf keiner Seite.",
+    "workspace.rows.terminal_not_drawn": "Diese Klemme ist noch auf keiner Seite.",
+    "workspace.rows.not_on_a_panel": "Es ist in keinem Schaltschrank platziert.",
+    "workspace.rows.its_place_on_the_panel": "sein Platz im Schaltschrank",
+    "workspace.rows.its_sub_parts": "seine Unterteile {tags}",
+    "workspace.rows.its_core_in": "seine Ader in {tags}",
+    "workspace.rows.n_symbols_on_pages": {
+      "one": "{n} Symbol (Seite {pages})",
+      "other": "{n} Symbole (Seiten {pages})"
+    },
+    "workspace.rows.n_wires_end_free": {
+      "one": "{n} Draht behält ein freies Ende",
+      "other": "{n} Drähte behalten ein freies Ende"
+    },
+    "workspace.rows.n_slots_on_no_node": {
+      "one": "{n} Steckplatz bleibt ohne Knoten",
+      "other": "{n} Steckplätze bleiben ohne Knoten"
+    },
+    "workspace.rows.also_goes": "Mit dabei: {what}",
+    "workspace.rows.made_a_copy": "{tag} angelegt. Es ist noch auf keiner Seite.",
+    "workspace.rows.the_wire": "Der Draht",
+    "workspace.rows.deleted": "Gelöscht: {what}. Rückgängig holt es zurück.",
+    "workspace.rows.deleted_with": "Gelöscht: {what}. Mit dabei: {with}. Rückgängig holt es zurück.",
+    "workspace.rows.n_joined_end_free": {
+      "one": "{n} daran angeschlossene Linie behält ein freies Ende",
+      "other": "{n} daran angeschlossene Linien behalten ein freies Ende"
+    },
+    "workspace.rows.pick_a_strip_first": "Wählen Sie zuerst eine Klemmenleiste.",
+    "workspace.rows.n_lose_their_protection": {
+      "one": "{n} Draht oder Kabel verliert seine Absicherung",
+      "other": "{n} Drähte und Kabel verlieren ihre Absicherung"
+    },
+    "cmd.ecadduplicate": "Gerät oder Kabel duplizieren"
   }
 }

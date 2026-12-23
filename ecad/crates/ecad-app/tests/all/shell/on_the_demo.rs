@@ -64,17 +64,19 @@ fn core_row(h: &mut H, core: &str) {
     h.run_steps(4);
 }
 
+/// The button called `label`, with or without its key's words after it (`Delete (Del)`).
+pub(crate) fn button<'a>(h: &'a H, label: &'a str) -> egui_kittest::Node<'a> {
+    let named = |l: String| l.strip_prefix(label).is_some_and(|rest| rest.is_empty() || rest.starts_with(" ("));
+    h.query_all_by_role(Role::Button).find(|n| n.accesskit_node().label().is_some_and(named)).unwrap_or_else(|| panic!("{label}"))
+}
+
 pub(crate) fn ribbon(h: &mut H, label: &str) {
-    h.query_all_by_label(label).find(|n| n.accesskit_node().role() == Role::Button).unwrap_or_else(|| panic!("{label}")).click();
+    button(h, label).click();
     h.run_steps(6);
 }
 
 pub(crate) fn ribbon_greyed(h: &H, label: &str) -> bool {
-    h.query_all_by_label(label)
-        .find(|n| n.accesskit_node().role() == Role::Button)
-        .unwrap_or_else(|| panic!("{label}"))
-        .accesskit_node()
-        .is_disabled()
+    button(h, label).accesskit_node().is_disabled()
 }
 
 fn refusal(h: &H) -> String {

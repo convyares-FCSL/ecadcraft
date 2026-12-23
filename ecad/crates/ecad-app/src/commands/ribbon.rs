@@ -71,8 +71,8 @@ pub enum ShellRun {
     Calc(CalcRun),
     /// One of Publish's own actions.
     Publish(PublishRun),
-    /// Go to where the picked wire is drawn.
-    WirePage,
+    /// Something done to the row picked in the list shown, the same in every list.
+    Row(RowRun),
     /// The Renumber dialog on the picked wires, or on every wire with none picked.
     RenumberWires,
     /// One of Wiring ▸ Cables' own actions.
@@ -93,6 +93,21 @@ pub enum ShellRun {
     Parts(PartsRun),
     /// One of Devices \u{25b8} Structure's own actions.
     Structure(StructureRun),
+}
+
+/// What a button does to the row picked in the list shown ([`crate::workspace::rows`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowRun {
+    /// Add a row: draw a device, or make a strip or a cable that is not drawn yet.
+    Add,
+    /// Another row like the one picked.
+    Duplicate,
+    /// Delete what the row is, in one undo step.
+    Delete,
+    /// Go to the page it is drawn on.
+    ItsPage,
+    /// Go to its place on the panel layout page.
+    OnPanel,
 }
 
 /// What a Devices \u{25b8} Structure ribbon button does.
@@ -182,18 +197,12 @@ pub enum PanelsRun {
 /// What a Cables ribbon button does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CableRun {
-    /// A new cable.
-    New,
     /// Assign the picked cable, which is not drawn yet, in the drawing.
     Assign,
     /// Draw the picked cable with its ends the other way round.
     Swap,
-    /// Go to the page the picked cable is drawn on.
-    GoPage,
     /// Add the next core the picked cable's type offers.
     AddCore,
-    /// Remove the picked cable, or the picked core of a cable with no type.
-    Remove,
     /// Mark the picked core of a cable with a type spare (it stays one of the type's cores).
     Spare,
 }
@@ -207,8 +216,6 @@ pub enum TerminalsRun {
     Renumber,
     /// A spare position after the picked terminal.
     Insert,
-    /// Delete the picked position or accessory.
-    Delete,
     MoveUp,
     MoveDown,
     /// Join the picked terminals with a jumper bar.
@@ -335,10 +342,10 @@ pub const WHY_WINDOWS: &str = "Editors in their own window come later.";
 pub const WHY_PRESETS: &str = "Layout presets come later.";
 pub const WHY_SINGLE_LINE: &str = "Single-line as a second picture of the devices comes later.";
 pub const WHY_GENERATED: &str = "Generated pages in the book come later.";
+pub const WHY_LIST: &str = "This list's own tools come later; the table's head has its actions.";
 pub const WHY_PANELS: &str = "The Panels manager comes later.";
 pub const WHY_SOLIDCRAFT: &str = "The SolidCraft link's update and compare come later.";
 pub const WHY_RAILS: &str = "Rails and trunking as devices come later.";
-pub const WHY_LIST: &str = "This list's own tools come later; the table's head has its actions.";
 pub const WHY_STRUCTURE: &str = "The structure tree comes later.";
 pub const WHY_NETWORK: &str = "Networks, their connections and addresses come with the network step of this release.";
 pub const WHY_COMPARE: &str = "Comparing two revisions comes later.";
@@ -609,9 +616,11 @@ const VIEW: &[Group] = &[
     ),
 ];
 
-/// A table workspace's row tools: drawn in place, the table's head keeps their actions for now.
-const ROWS: Group =
-    g("Rows", 4, &[off("Add", Icon::Plus, WHY_LIST), off("Duplicate", Icon::Duplicate, WHY_LIST), off("Delete", Icon::Delete, WHY_LIST)], &[]);
+const ADD_ROW: Button = b("Add", Icon::Plus, None, Run::Shell(ShellRun::Row(RowRun::Add)));
+const DUPLICATE_ROW: Button = b("Duplicate", Icon::Duplicate, Some("action.duplicate"), Run::Shell(ShellRun::Row(RowRun::Duplicate)));
+const DELETE_ROW: Button = b("Delete", Icon::Delete, Some("action.delete"), Run::Shell(ShellRun::Row(RowRun::Delete)));
+/// A list's row tools, on the row picked in it.
+const ROWS: Group = g("Rows", 4, &[ADD_ROW, DUPLICATE_ROW, DELETE_ROW], &[]);
 const SHOW: Group = g(
     "Show",
     3,
@@ -621,7 +630,15 @@ const SHOW: Group = g(
 const DATA: Group = g("Data", 2, &[off("Import", Icon::Folder, WHY_IMPORT), b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))], &[]);
 /// Why the tables' Import is greyed.
 const WHY_IMPORT: &str = "Importing a list comes later.";
-const GO_TO: Group = g("Go to", 1, &[off("Its page", Icon::GoTo, WHY_LIST), off("On panel", Icon::Rectangle, WHY_LIST)], &[]);
+const GO_TO: Group = g(
+    "Go to",
+    1,
+    &[
+        b("Its page", Icon::GoTo, None, Run::Shell(ShellRun::Row(RowRun::ItsPage))),
+        b("On panel", Icon::Rectangle, None, Run::Shell(ShellRun::Row(RowRun::OnPanel))),
+    ],
+    &[],
+);
 /// A table as a page of the book: this is its report.
 const REPORT_GROUP: Group = g("Report", 1, &[b("Add to project", Icon::NewPage, None, Run::Shell(ShellRun::TableAddPage))], &[]);
 const TABLE: &[Group] = &[ROWS, SHOW, DATA, REPORT_GROUP, GO_TO, EDITORS];
@@ -663,7 +680,8 @@ pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group
 /// Why Promote and Demote are greyed.
 const WHY_TERMINALS: &str = "Making a terminal a level of its neighbour, and back, comes later.";
 
-/// Terminals ▸ Strips: the strip, its positions, its links and accessories, then the tables' own.
+/// Terminals ▸ Strips: a new strip, the row picked (a strip or a terminal of it), its links and accessories, then the
+/// tables' own.
 const TERMINALS: &[Group] = &[
     g(
         "Strip",
@@ -675,11 +693,12 @@ const TERMINALS: &[Group] = &[
         &[],
     ),
     g(
-        "Positions",
+        "Rows",
         4,
         &[
             b("Insert", Icon::Plus, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Insert))),
-            b("Delete", Icon::Delete, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Delete))),
+            DUPLICATE_ROW,
+            DELETE_ROW,
             b("Move up", Icon::ChevronUp, None, Run::Shell(ShellRun::Terminals(TerminalsRun::MoveUp))),
             b("Move down", Icon::ChevronDown, None, Run::Shell(ShellRun::Terminals(TerminalsRun::MoveDown))),
             off("Promote", Icon::ChevronsLeft, WHY_TERMINALS),
@@ -722,13 +741,14 @@ const PARTS_LIST: &[Group] = &[
     EDITORS,
 ];
 
-/// Wiring ▸ Wires: wires are drawn, not added here, so the ribbon numbers, shows, exports and goes.
+/// Wiring ▸ Wires: wires are drawn, not added here, so Add and Duplicate are greyed and say so.
 const WIRES: &[Group] = &[
+    ROWS,
     g("Number", 4, &[b("Renumber", Icon::Number, None, Run::Shell(ShellRun::RenumberWires))], &[]),
     g("Show", 3, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
     g("Data", 2, &[b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))], &[]),
     REPORT_GROUP,
-    g("Go to", 1, &[b("Its page", Icon::GoTo, None, Run::Shell(ShellRun::WirePage)), off("On panel", Icon::Rectangle, WHY_LIST)], &[]),
+    GO_TO,
     EDITORS,
 ];
 
@@ -738,26 +758,20 @@ const CABLES: &[Group] = &[
         "Cable",
         4,
         &[
-            b("Add cable", Icon::Plus, None, Run::Shell(ShellRun::Cable(CableRun::New))),
+            b("Add cable", Icon::Plus, None, Run::Shell(ShellRun::Row(RowRun::Add))),
+            DUPLICATE_ROW,
             b("Assign", Icon::CableBundle, None, Run::Shell(ShellRun::Cable(CableRun::Assign))),
             b("Add core", Icon::Plus, None, Run::Shell(ShellRun::Cable(CableRun::AddCore))),
-            b("Remove", Icon::Delete, None, Run::Shell(ShellRun::Cable(CableRun::Remove))),
+            b("Remove", Icon::Delete, Some("action.delete"), Run::Shell(ShellRun::Row(RowRun::Delete))),
             b("Mark spare", Icon::Minus, None, Run::Shell(ShellRun::Cable(CableRun::Spare))),
         ],
         &[],
     ),
-    g(
-        "Detail",
-        3,
-        &[
-            b("Swap ends", Icon::Mirror, None, Run::Shell(ShellRun::Cable(CableRun::Swap))),
-            b("Its page", Icon::GoTo, None, Run::Shell(ShellRun::Cable(CableRun::GoPage))),
-        ],
-        &[],
-    ),
+    g("Detail", 3, &[b("Swap ends", Icon::Mirror, None, Run::Shell(ShellRun::Cable(CableRun::Swap)))], &[]),
     g("Show", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
     g("Data", 1, &[off("Import", Icon::Folder, WHY_IMPORT), b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))], &[]),
     REPORT_GROUP,
+    GO_TO,
     EDITORS,
 ];
 

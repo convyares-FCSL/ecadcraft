@@ -88,6 +88,10 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     if !t.shell.state.cad_chrome && t.project.is_some() && !text_box_has_keyboard(ctx) && !library_builder_owns(t, ctx, slots) {
         history_keys(t, ctx);
     }
+    // Delete and Duplicate act on the row picked in a list, also while its table has the keys.
+    if !t.shell.state.workspace.shows_page(t.shell.state.tab()) && t.project.is_some() && list_has_keys(t, ctx, slots) {
+        crate::shell::ribbon::run_row_keys(t, ctx);
+    }
     if typing {
         return;
     }
@@ -170,6 +174,16 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
 /// Whether a text box has the keyboard (its own Ctrl+Z undoes its text). A focused table or the drawing is not one.
 pub(crate) fn text_box_has_keyboard(ctx: &egui::Context) -> bool {
     ctx.memory(|m| m.focused()).is_some_and(|id| egui::text_edit::TextEditState::load(ctx, id).is_some())
+}
+
+/// Whether a list shown takes the row keys: not while text is typed, a prompt runs, or a dialog or the page beside the
+/// list is where the person works.
+fn list_has_keys(t: &App, ctx: &egui::Context, slots: &Slots) -> bool {
+    let elsewhere = ctx.pointer_hover_pos().is_some_and(|p| {
+        slots.companion.is_some_and(|c| c.contains(p))
+            || (slots.main.contains(p) && ctx.layer_id_at(p).is_some_and(|l| l.order != egui::Order::Background))
+    });
+    !elsewhere && !text_box_has_keyboard(ctx) && !t.cad.session.prompting() && ctx.memory(|m| m.top_modal_layer().is_none())
 }
 
 /// Whether the symbol builder takes Ctrl+Z for its draft: the pointer is over it in the Library.

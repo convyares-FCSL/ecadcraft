@@ -292,7 +292,9 @@ nets**.
   Category, Rating (what the wire may carry, when it has been rated), Ferrules and Length (not kept yet),
   Page and Status (a tick when fine, else `check`, `provisional` or what its rating found).
 - **Ribbon**: **Columns**; **Export** (the rows shown, as CSV) and **Add to project** (the wire list as a page
-  of the book: this is the wire report); **Its page** goes to where the picked wire is drawn. **Renumber**
+  of the book: this is the wire report); **Its page** goes to where the picked wire is drawn. **Delete**
+  deletes the picked wire when it is drawn as one line between its two points; a line joined to it is left with a free
+  end. **Add**, **Duplicate** and **On panel** are greyed: a wire is drawn on a page. **Renumber**
   opens the Renumber dialog on the picked rows' wires (Ctrl-click or Shift-click for several), or on every wire with no
   row picked: see [Wire numbers](#wire-numbers). A number fixed by hand is kept, and the preview marks it `F`.
 - **Properties** of the picked wire: Identity, Made as (its category gives its colour and size), Rating when

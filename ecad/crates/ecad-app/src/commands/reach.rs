@@ -33,7 +33,7 @@
 
 use crate::commands::actions::{Action, App, Params};
 use crate::commands::ribbon::{
-    CableRun, CalcRun, LibraryRun, PanelsRun, PartsRun, PlcRun, PublishRun, RevisionRun, Run, ShellRun, StructureRun, TerminalsRun,
+    CableRun, CalcRun, LibraryRun, PanelsRun, PartsRun, PlcRun, PublishRun, RevisionRun, RowRun, Run, ShellRun, StructureRun, TerminalsRun,
 };
 use crate::shell::Tab;
 
@@ -222,20 +222,25 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             PublishRun::ExportPdf => Command("printbook"),
             PublishRun::ExportDxf => Command("exportdxf"),
         },
-        ShellRun::WirePage => Window(GO_TO),
+        ShellRun::Row(r) => match r {
+            // A cable is `cablenew`, a strip `stripnew`.
+            RowRun::Add => Command("place"),
+            // A terminal is `stripposition`.
+            RowRun::Duplicate => Command("ecadduplicate"),
+            // A cable is `cableremove`, a terminal `stripposition`.
+            RowRun::Delete => Command("ecaddelete"),
+            RowRun::ItsPage | RowRun::OnPanel => Window(GO_TO),
+        },
         ShellRun::RenumberWires => Command("renumber"),
         ShellRun::Cable(c) => match c {
-            CableRun::New => Command("cablenew"),
             CableRun::Assign => Command("cableslash"),
             CableRun::Swap | CableRun::AddCore => Command("cableedit"),
-            CableRun::GoPage => Window(GO_TO),
-            CableRun::Remove => Command("cableremove"),
             CableRun::Spare => Command("setprop"),
         },
         ShellRun::Terminals(t) => match t {
             TerminalsRun::New => Command("stripnew"),
             TerminalsRun::Renumber => Command("renumber"),
-            TerminalsRun::Insert | TerminalsRun::Delete | TerminalsRun::MoveUp | TerminalsRun::MoveDown => Command("stripposition"),
+            TerminalsRun::Insert | TerminalsRun::MoveUp | TerminalsRun::MoveDown => Command("stripposition"),
             TerminalsRun::Link | TerminalsRun::Unlink => Command("jumper"),
             TerminalsRun::Accessory => Command("accessory"),
         },
