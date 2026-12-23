@@ -6,7 +6,12 @@
     "checks.which.tag_lists_pn_on_n_lines_with_different_article_numbers_values": "{tag} lists {pn} on {n} lines with different article numbers ({values})",
     "checks.which.tag_lists_pn_on_n_lines_with_different_descriptions_values": "{tag} lists {pn} on {n} lines with different descriptions ({values})",
     "checks.which.tag_lists_pn_on_n_lines_with_different_pack_sizes_values": "{tag} lists {pn} on {n} lines with different pack sizes ({values})",
-    "checks.which.tag_lists_pn_on_n_lines_together_more_than_one_line_holds": "{tag} lists {pn} on {n} lines, together more than one line holds"
+    "checks.which.tag_lists_pn_on_n_lines_together_more_than_one_line_holds": "{tag} lists {pn} on {n} lines, together more than one line holds",
+    "checks.kind.load_shorted": "Load with both sides on one net",
+    "checks.kind.contact_bypassed": "Contact with both sides on one net",
+    "checks.which.tag_a_and_b_are_on_one_net": "{tag}: {a} and {b} are on one net",
+    "checks.which.tag_a_and_b_are_on_one_net_so_it_can_never_work": "{tag}: {a} and {b} are on one net, so it can never work",
+    "checks.which.tag_a_b_is_bypassed_both_sides_are_on_one_net": "{tag}:{a}-{b} is bypassed: both sides are on one net"
   },
   "fr": {
     "checks.panel.remove_the_repeat": "Supprimer la répétition",
@@ -15,7 +20,12 @@
     "checks.which.tag_lists_pn_on_n_lines_with_different_article_numbers_values": "{tag} indique {pn} sur {n} lignes avec des numéros d'article différents ({values})",
     "checks.which.tag_lists_pn_on_n_lines_with_different_descriptions_values": "{tag} indique {pn} sur {n} lignes avec des descriptions différentes ({values})",
     "checks.which.tag_lists_pn_on_n_lines_with_different_pack_sizes_values": "{tag} indique {pn} sur {n} lignes avec des conditionnements différents ({values})",
-    "checks.which.tag_lists_pn_on_n_lines_together_more_than_one_line_holds": "{tag} indique {pn} sur {n} lignes, au total plus qu'une ligne ne peut contenir"
+    "checks.which.tag_lists_pn_on_n_lines_together_more_than_one_line_holds": "{tag} indique {pn} sur {n} lignes, au total plus qu'une ligne ne peut contenir",
+    "checks.kind.load_shorted": "Charge dont les deux bornes sont sur un même réseau",
+    "checks.kind.contact_bypassed": "Contact dont les deux côtés sont sur un même réseau",
+    "checks.which.tag_a_and_b_are_on_one_net": "{tag} : {a} et {b} sont sur un même réseau",
+    "checks.which.tag_a_and_b_are_on_one_net_so_it_can_never_work": "{tag} : {a} et {b} sont sur un même réseau, il ne peut donc jamais fonctionner",
+    "checks.which.tag_a_b_is_bypassed_both_sides_are_on_one_net": "{tag}:{a}-{b} est court-circuité : les deux côtés sont sur un même réseau"
   },
   "de": {
     "checks.panel.remove_the_repeat": "Wiederholung entfernen",
@@ -24,6 +34,11 @@
     "checks.which.tag_lists_pn_on_n_lines_with_different_article_numbers_values": "{tag} führt {pn} in {n} Zeilen mit verschiedenen Artikelnummern auf ({values})",
     "checks.which.tag_lists_pn_on_n_lines_with_different_descriptions_values": "{tag} führt {pn} in {n} Zeilen mit verschiedenen Beschreibungen auf ({values})",
     "checks.which.tag_lists_pn_on_n_lines_with_different_pack_sizes_values": "{tag} führt {pn} in {n} Zeilen mit verschiedenen Packungsgrößen auf ({values})",
-    "checks.which.tag_lists_pn_on_n_lines_together_more_than_one_line_holds": "{tag} führt {pn} in {n} Zeilen auf, zusammen mehr als eine Zeile fasst"
+    "checks.which.tag_lists_pn_on_n_lines_together_more_than_one_line_holds": "{tag} führt {pn} in {n} Zeilen auf, zusammen mehr als eine Zeile fasst",
+    "checks.kind.load_shorted": "Verbraucher mit beiden Seiten an einem Netz",
+    "checks.kind.contact_bypassed": "Kontakt mit beiden Seiten an einem Netz",
+    "checks.which.tag_a_and_b_are_on_one_net": "{tag}: {a} und {b} liegen an einem Netz",
+    "checks.which.tag_a_and_b_are_on_one_net_so_it_can_never_work": "{tag}: {a} und {b} liegen an einem Netz, er kann also nie arbeiten",
+    "checks.which.tag_a_b_is_bypassed_both_sides_are_on_one_net": "{tag}:{a}-{b} ist überbrückt: beide Seiten liegen an einem Netz"
   }
 }
