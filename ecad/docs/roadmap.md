@@ -179,6 +179,8 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-19 | A connector's own location, and its plug direction taken from the drawing | To check | Use |
 | DEV-20 | One name for the order code in commands and files: supplier part number | Partly: shown names only | Use |
 | DEV-21 | Jump from a hand switch's contact block to its lead, and "also drawn on" for a second main symbol | Not built | Use |
+| DEV-22 | Turn or swap a wire connector while placing it | The command takes `swap` and `rotation` and ignores both | Use |
+| DEV-23 | A tag on a loose BOM item (rail, trunking, cable tray, end brackets) | No field for it | Use |
 
 **Terminals**
 
@@ -199,6 +201,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-13 | A terminal plan printed as a table as well as a drawn strip | Partly: the drawn strip | Owner |
 | TER-14 | The terminal types a project offers, as a list in the project | Not built | Use |
 | TER-15 | A new-number choice per position, bars on several levels listed right, and a potential's name over its terminals | To check | Use |
+| TER-16 | A strip's tag printed clear of the wires, left of its first terminal | It can cross a wire | Use |
 
 **Wires and cables**
 
@@ -219,6 +222,17 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-13 | A connection point's supply or load role, and how many wires it takes, set in a panel and the symbol builder | Command only; always two wires | Design |
 | WIR-14 | A gland chosen for the cable's diameter | Free text | Design |
 | WIR-15 | Volt drop for single wires, and added up from the incoming supply | One cable at a time | Use |
+| WIR-18 | Joining two numbered wires keeps the same number every time, and says which | Either one, from run to run | Use |
+| WIR-19 | A wire's number shown at more than one place on a page, and a plain answer when it can't print where asked | Once a page; the command says shown when nothing prints | Use |
+| WIR-20 | A cable screen drawn as a tee listed with its own two ends in the wire list | Paired with the far connector, so part of it prints another number | Use |
+
+**Checks**
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| CHK-7 | A check for one connector pin drawn on two pages with different wires | Not built | Use |
+| CHK-8 | Accept one row in Checks, with a reason, when it is meant | A whole kind can be hidden, not one row | Use |
+| CHK-9 | The circuit checks reach further: a supply with every pole left open, loads with more than two points, and strips that feed only sensors or PLC cards | Left out, so an unfinished drawing is not full of warnings | Use |
 
 ## Release 0.2.10: PLC, network and tests
 
@@ -283,6 +297,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-25 | Title blocks and frames built from ready elements (revision, field, notice, logo), with shapes as on a page | Partly: an editor | Owner |
 | DRW-26 | PNG and JPEG logos | DXF logos only | Owner |
 | DRW-27 | Portrait and A4 sheets | A3 to A0 landscape | Design |
+| DRW-29 | Choose what lies on top where shapes overlap, once they can be filled | Refused: a page keeps no draw order | Use |
 
 **Libraries and symbols**
 
@@ -291,6 +306,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | SYM-1 | The everyday symbols still missing: emergency stop, safety relay, drive and plain earth | Not built | Review |
 | SYM-2 | Search finds a symbol by its everyday name | Partly: the words exist, the symbols do not | Review |
 | SYM-3 | Connector maker: more families, hoods and housings, pin descriptions, saving a type | Greyed | Design |
+| SYM-23 | An earth rail, an earth point with several screws, and a coaxial connector | Not built | Use |
 
 ## Release 0.2.12: panel, power and 3D
 
