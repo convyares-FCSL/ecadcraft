@@ -98,6 +98,25 @@ impl<'a> Journal<'a> {
         self.apply_rest(touched)
     }
 
+    /// Run the screens pass ([`crate::connectivity::wire_order::screens`]) until it changes nothing: a cable's screen
+    /// that lands on another line runs between the cable's own ends. `ops` are the transaction's and `more` those of the
+    /// passes before it, which its own join.
+    fn screens(&mut self, ops: &[Op], more: &mut Vec<Op>, touched: &mut Touched) -> Result<()> {
+        // Nothing to look at unless a cable changed (the pass's own test, before any op is copied).
+        if !ops.iter().chain(more.iter()).any(|op| matches!(op, Op::CreateCable { .. } | Op::ModifyCable { .. })) {
+            return Ok(());
+        }
+        loop {
+            let all: Vec<Op> = ops.iter().chain(more.iter()).cloned().collect();
+            let next = crate::connectivity::wire_order::screens(self.doc, &all);
+            if next.is_empty() {
+                return Ok(());
+            }
+            self.extend(next.clone(), touched)?;
+            more.extend(next);
+        }
+    }
+
     /// Apply the ops not applied yet, in order, adding what they touch to `touched`; the nets are
     /// settled once at the end.
     pub(super) fn apply_rest(&mut self, touched: &mut Touched) -> Result<()> {
@@ -260,6 +279,7 @@ pub(super) fn apply_tx_extended<R>(
             journal.extend(cores.clone(), &mut touched)?;
             wires.extend(cores);
         }
+        journal.screens(ops, &mut wires, &mut touched)?;
         // A deleted device's `protected_by`s are cleared.
         let unprotected = crate::connectivity::wire_order::unprotect(journal.doc, ops);
         if !unprotected.is_empty() {
@@ -323,7 +343,8 @@ pub(super) fn applied_then_reverted<R>(
         rewritten = crate::connectivity::wire_order::rewrite(journal.doc, ops);
         journal.extend(rewritten.clone(), &mut touched)?;
         let cores = crate::connectivity::wire_order::cores(journal.doc, ops);
-        journal.extend(cores, &mut touched)?;
+        journal.extend(cores.clone(), &mut touched)?;
+        journal.screens(ops, &mut rewritten.iter().cloned().chain(cores).collect(), &mut touched)?;
         let unlinked = crate::connectivity::wire_order::unlinked_symbols(journal.doc, ops);
         journal.extend(unlinked, &mut touched)
     });

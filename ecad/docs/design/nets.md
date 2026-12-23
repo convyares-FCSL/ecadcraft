@@ -15,6 +15,10 @@ Three things are kept apart:
   same step. Nets whose points did not change keep their wires untouched, even when their routes are redrawn.
 - A **net** is everything electrically joined. It is derived, never stored.
 
+A route landing on another (a T) pairs its point with the nearer end of the wire it lands on. A cable's drain core is
+the exception: its wire goes to the device the cable's other cores go to, because a screen is terminated where its
+cable is, not where the line was drawn to meet another.
+
 Why: what a person draws (a line with a T in it) and what an electrician installs (wires from point to point,
 each landing on a connection point) are different things. Keeping routes as drawing lets the drawing be tidy
 while the wire list, wire numbers and terminal plan stay true to the installation.

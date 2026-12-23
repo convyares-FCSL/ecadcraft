@@ -244,10 +244,12 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-14 | A gland chosen for the cable's diameter | Free text | Design |
 | WIR-15 | Volt drop for single wires, and added up from the incoming supply | One cable at a time | Use |
 | WIR-19 | A wire's number shown at more than one place on a page, and a plain answer when it can't print where asked | Once a page; the command says shown when nothing prints | Use |
-| WIR-20 | A cable screen drawn as a tee listed with its own two ends in the wire list | Paired with the far connector, so part of it prints another number | Use |
 | WIR-21 | A net split into two equal halves gives the same half its old number every time | Either half, from run to run | Use |
 | WIR-22 | Merging two potentials takes everything with it: a wire type into a potential that has none, and lines with a free end | The merge is refused with "potential is 1 to 24 characters"; such a line loses its potential | Use |
 | WIR-23 | The Cables table keeps the same cable picked when a rename or a deletion moves the rows | The highlight stays on the row, so another cable is picked | Use |
+| WIR-24 | Add to cable takes the core picked, not only the cable | The cable's next spare core; `cableadd` takes none | Use |
+| WIR-25 | A cable's drain core listed as its drain in the core table and the cable list | Listed as a core over the offer | Use |
+| WIR-26 | A cable slashed only on the line between an arrow and a T gives its core both ends | The core is listed with no ends; slash the line on the connector's side of the arrow | Use |
 | WIR-27 | Renaming a potential leaves its wire labels as they were | Labels gain the new name: `24V-07` becomes `24V-07 24V DC` | Review |
 | WIR-28 | Wire type everywhere, with a full part, and its looks kept apart as a wire style; cable type, rating table, heat transfer and page type kept as types, not styles | "Category" in lists, checks and CSV; looks and data in one style. Your decision first. | Review |
 | WIR-29 | A cable has one type, picked or made from what you type | A type, a text, and a core count read from the text. Your decision first. | Review |
@@ -500,6 +502,7 @@ A real job from the first page to an issued book and a tested panel, with no hal
 | TOOL-9 | Small code follow-ups that keep the crates apart ([brief](briefs/code-follow-ups.md)) | Not built | Design |
 | TOOL-6 | A licence check on every dependency | Not built | Design |
 | TOOL-11 | The agent server's window tests free their window when they end, and the cause reported to `craft-libs` | Partly: the app's own tests do | Use |
+| TOOL-12 | The wheel's screenshot helper runs again (`shell::wheel::screenshots_for_the_owner`, with `ECAD_TESTER_SHOTS` set) | Fails: it looks for a **Draw (D)** button that is no longer there | Use |
 | TOOL-13 | The field reference lists every stored field and the settled words, and a test keeps the two together | Ten objects missing, four lines wrong | Review |
 
 **Files, history and format**
