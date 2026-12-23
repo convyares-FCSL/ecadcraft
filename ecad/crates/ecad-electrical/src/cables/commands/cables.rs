@@ -760,6 +760,10 @@ pub struct PickItem {
     pub tag: String,
     /// `-W03  H07RN-F 4G1.5 · +CAB1 → +FIELD`.
     pub line: String,
+    /// `H07RN-F 4G1.5`, when the cable has a type.
+    pub kind: Option<String>,
+    /// How many cores are spare; `None` for a cable that does not say its cores (it takes any number of wires).
+    pub spare: Option<usize>,
     pub drawn: bool,
     /// A cable not drawn whose planned end location is this page's (or one of its location boxes').
     pub matches: bool,
@@ -786,11 +790,13 @@ pub fn picker(doc: &Document, page: PageId) -> Vec<PickItem> {
             plan_words(doc, *k, Side::From).unwrap_or_else(|| dash.into()),
             plan_words(doc, *k, Side::To).unwrap_or_else(|| dash.into())
         );
-        let line = match read(doc, *k, CableField::Type) {
+        let kind = read(doc, *k, CableField::Type);
+        let line = match &kind {
             Some(t) => format!("{tag}  {t} \u{b7} {ends}"),
             None => format!("{tag}  {ends}"),
         };
-        out.push(PickItem { cable: *k, tag, line, drawn, matches });
+        let spare = crate::cables::cores::cable_cores(doc, *k).and_then(|c| c.spare_count());
+        out.push(PickItem { cable: *k, tag, line, kind, spare, drawn, matches });
     }
     out.sort_by(|a, b| (a.drawn, !a.matches).cmp(&(b.drawn, !b.matches)).then_with(|| crate::locations::natural_cmp(&a.tag, &b.tag)));
     out

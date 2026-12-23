@@ -462,6 +462,12 @@ pub(crate) fn already_in_cable(doc: &Document, blocked: &[(CorePosition, CableId
     }
 }
 
+/// Why wire `w` cannot join a cable: it is in one already. `None` when it is in none.
+pub fn in_a_cable(doc: &Document, w: ecad_model::WireId) -> Option<String> {
+    let k = *doc.cables_of(w).first()?;
+    Some(already_in_cable(doc, &[(CorePosition::Wire(w), k)], "").trim_end().to_string())
+}
+
 /// `cable C1` for a tagged cable, else `cable 8a3f19c0…`.
 fn cable_label(doc: &Document, k: CableId) -> String {
     match doc.cables().get(&k).and_then(|x| x.tag_shown()) {

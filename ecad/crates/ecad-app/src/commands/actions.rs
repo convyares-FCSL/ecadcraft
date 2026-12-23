@@ -378,6 +378,9 @@ pub enum Params {
     Selected,
     /// Run the JSON form now with the object's id: one transaction.
     Id(IdOf),
+    /// Run the JSON form now with the object's id, as [`Params::Id`] does; the slot's list beside it offers what the id
+    /// can be joined to, and a choice there completes the form.
+    IdOrChoose(IdOf, Choices),
     /// Run the JSON form now with `{"at": [x, y]}`, the point the wheel opened at.
     At,
     /// A short list of up to eight choices ([`Choices`]); the choice completes the JSON form.
@@ -389,7 +392,7 @@ pub enum Params {
     App(App),
 }
 
-/// A slot's short list (one list of up to eight choices, never a second wheel).
+/// A slot's list (one list, never a second wheel; a long one scrolls).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Choices {
     /// The project's potentials (`potential {wire, value}`), and "None".
@@ -398,6 +401,8 @@ pub enum Choices {
     Anchors,
     /// How a cable is drawn: traditional, fan, or as text (`cableview {cable, view}`).
     CableViews,
+    /// The project's cables, each with its type and spare cores (`cableadd {wires, cable}`).
+    Cables,
 }
 
 /// Most choices a slot's list shows.
@@ -859,7 +864,15 @@ pub const ACTIONS: &[Action] = &[
     },
     // ---- Wire and wire end.
     slot("wire.fixnumber", "wirenumber", Params::StartAt, "Fix number", Icon::Number, &[(K::Wire, S::Top)], write),
-    slot("wire.addtocable", "cableadd", Params::Id(IdOf::Conductors), "Add to cable", Icon::Cable, &[(K::Wire, S::TopRight)], write),
+    slot(
+        "wire.addtocable",
+        "cableadd",
+        Params::IdOrChoose(IdOf::Conductors, Choices::Cables),
+        "Add to cable",
+        Icon::Cable,
+        &[(K::Wire, S::TopRight)],
+        write,
+    ),
     slot("wire.net", "net", Params::App(App::ShowNet), "Show net", Icon::GoTo, &[(K::Wire, S::Right), (K::WireEnd, S::Right)], ok),
     slot(
         "wire.delete",

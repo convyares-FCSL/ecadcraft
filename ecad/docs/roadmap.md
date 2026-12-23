@@ -227,7 +227,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-4 | Other wire-numbering styles: point to point, or the customer's own | Not built | Owner |
 | WIR-5 | Choose what a wire label and a cable tag show | Partly: one rule and form | Use |
 | WIR-6 | Import a cable or wire list | Greyed | Design |
-| WIR-7 | Add to cable lets you choose the cable | Always the next spare core | Design |
 | WIR-8 | A warning when a moved wire leaves its cable | Not built | Design |
 | WIR-9 | Cable screens: a shield per pair or group, which end is earthed, a drain tick, one mark round several cores | Partly: two cores or the whole cable | Owner |
 | WIR-10 | Cable text and stubs: move the length text, a stub for each core, one label per route, a cable mark button | Partly | Use |
