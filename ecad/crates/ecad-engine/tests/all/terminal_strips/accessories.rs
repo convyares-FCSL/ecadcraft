@@ -164,7 +164,7 @@ fn placed_accessories_in_the_plan_and_on_the_bom() {
     f.h.run("strippart", json!({"project": true, "item": "marker", "part_number": null})).unwrap();
     assert!(f.bom_row("marker").is_none(), "markers only with a part number");
     let checks = f.h.run("checks", json!({"kinds": ["required-blank"]})).unwrap();
-    assert!(checks.to_string().contains("12 strip accessories have no Accessory part number"), "{checks}");
+    assert!(checks.to_string().contains("12 strip accessories have no Manufacturer Part No"), "{checks}");
     f.same_as_built();
 }
 
@@ -632,7 +632,10 @@ fn checks_of(h: &mut H, kind: &str) -> Vec<Value> {
 /// Every Checks row of `kind` carries a fix or a go-to (an object it points at).
 /// The required-blank row of strip accessories without a part number.
 fn accessory_rows(h: &mut H) -> Vec<Value> {
-    checks_of(h, "required-blank").into_iter().filter(|r| r.to_string().contains("no Accessory part number")).collect()
+    checks_of(h, "required-blank")
+        .into_iter()
+        .filter(|r| r.to_string().contains("strip accessor") && r.to_string().contains("no Manufacturer Part No"))
+        .collect()
 }
 
 fn rows_have_a_way_out(h: &mut H, kind: &str) {

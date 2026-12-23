@@ -372,7 +372,7 @@ fn article_numbers_column_command_and_conflict() {
     assert_eq!(v["message"], "Set A-0110 on 4 parts (4 lines).");
     assert_eq!(row(&bom(&mut f.h, json!({})), "AB-1NO")["article_number"], "A-0110");
     let t = f.h.cfg(|p| p.reports().bom_table(Group::Location));
-    assert_eq!(t.headers.last(), Some(&"Article number"));
+    assert_eq!(t.headers.last(), Some(&"Supplier Part No"));
     same_as_built(&mut f.h);
     // A second value on one entry: flagged, checked, fixed.
     f.h.run("setprop", json!({"device": f.k[2].hex(), "key": "part.1.article_number", "value": "A-0111"})).unwrap();
@@ -382,10 +382,10 @@ fn article_numbers_column_command_and_conflict() {
     let t = f.h.cfg(|p| p.reports().bom_table(Group::Location));
     let cell = t.rows.iter().find(|c| c[5].text == "AB-1NO").unwrap()[7].clone();
     assert_eq!(cell.text, "?", "a value only when all agree");
-    assert_eq!(cell.flag.as_deref(), Some("Article numbers differ: A-0110 (-K03, -K04, -K06), A-0111 (-K05)."));
+    assert_eq!(cell.flag.as_deref(), Some("Supplier Part No differs: A-0110 (-K03, -K04, -K06), A-0111 (-K05)."));
     let c = checks(&mut f.h, "article-conflict");
     assert_eq!(c.len(), 1);
-    assert_eq!(c[0]["which"], "AB-1NO has two article numbers: A-0110 (3), A-0111 (1)");
+    assert_eq!(c[0]["which"], "AB-1NO has two supplier part numbers: A-0110 (3), A-0111 (1)");
     assert_eq!(c[0]["severity"], "warning");
     same_as_built(&mut f.h);
     let fixes = f.h.cfg(|p| {
@@ -410,11 +410,11 @@ fn article_numbers_column_command_and_conflict() {
     let path = dir.join("bom.csv");
     f.h.run("bom", json!({"path": path.to_string_lossy()})).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(text.starts_with("\u{feff}Location,Qty,Unit,Tags,Description,Maker,Part number,Supplier,Article number\r\n"), "{text}");
+    assert!(text.starts_with("\u{feff}Location,Qty,Unit,Tags,Description,Manufacturer,Manufacturer Part No,Supplier,Supplier Part No\r\n"), "{text}");
     f.h.run("setdefault", json!({"key": "bom.column.article", "level": "project", "value": "off"})).unwrap();
     f.h.run("bom", json!({"path": path.to_string_lossy()})).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(text.starts_with("\u{feff}Location,Qty,Unit,Tags,Description,Maker,Part number\r\n"), "{text}");
+    assert!(text.starts_with("\u{feff}Location,Qty,Unit,Tags,Description,Manufacturer,Manufacturer Part No\r\n"), "{text}");
     same_as_built(&mut f.h);
 }
 
@@ -636,10 +636,10 @@ fn the_bom_page_shows_units_articles_and_nested_lines() {
     };
     let t = texts(&mut f.h);
     assert!(t.contains(&"2.5 m".to_string()), "{t:?}");
-    assert!(!t.contains(&"Article".to_string()) && !t.contains(&"A-0301".to_string()), "{t:?}");
+    assert!(!t.contains(&"Supplier Part No".to_string()) && !t.contains(&"A-0301".to_string()), "{t:?}");
     f.h.run("setdefault", json!({"key": "bom.column.article", "level": "project", "value": "on"})).unwrap();
     let t = texts(&mut f.h);
-    assert!(t.contains(&"Article".to_string()) && t.contains(&"A-0301".to_string()), "{t:?}");
+    assert!(t.contains(&"Supplier Part No".to_string()) && t.contains(&"A-0301".to_string()), "{t:?}");
     f.h.run("setdefault", json!({"key": "bom.lines", "level": "project", "value": "nested"})).unwrap();
     let t = texts(&mut f.h);
     assert!(t.iter().any(|x| x.contains("\u{21b3} Suppressor (kit: Starter set)")), "{t:?}");

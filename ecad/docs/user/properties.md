@@ -22,8 +22,8 @@ Select a symbol of a device. **Page** folds to one line, and **Device** shows wh
 the device:
 
 - **Identity**: Tag, Function, Location, Description, the symbol type and its tag prefix;
-- **Parts**: Maker, Part number, **Qty** (how many of its main part the device takes: `2`, or `2.5 m` for a
-  length), Supplier, Article number and Pack size. **+ Accessory** adds a part line; with accessories, a click on a
+- **Parts**: Manufacturer, Manufacturer Part No, **Qty** (how many of its main part the device takes: `2`, or `2.5 m` for a
+  length), Supplier, Supplier Part No and Pack size. **+ Accessory** adds a part line; with accessories, a click on a
   line's card shows its fields to type in, and **Remove** takes it off (see [reports.md](reports.md#part-lines));
 - **Rating and datasheet** (folded): size, mounting, cut-out, a strip's pitch and the power values;
 - **Notes and attributes** (folded): the device's other values, such as its user fields;
@@ -38,7 +38,7 @@ the device:
 
 - the symbol and its library update;
 - **Placement**: position, rotation and mirror, read from the drawing;
-- **Texts**: for each text (the tag, the pin labels, the description, the part number) its **On** box, its
+- **Texts**: for each text (the tag, the pin labels, the description, the Manufacturer Part No) its **On** box, its
   **Position** and its size as a text style ([styles.md](styles.md)). The position is one box that names
   where the text is now: `Auto` (the symbol's place), one of the eight places around it (`Above right`), or
   `Moved by hand` after you drag it away from them. Click it to pick another place. Under the pin labels,
@@ -130,8 +130,8 @@ ID), `unlinkdevices {"link":"<id>"}` removes it.
 - `pageprops {"page":"<id>"}` reads a page's properties; add fields to set them.
 - `projectprops {}` reads the project's; add fields to set them.
 
-A device's tag, description, part number, maker, article number and type text are fields of the
-device: a part number, maker, article number or type text is at most 64 characters, a description
+A device's tag, description, manufacturer part number, manufacturer, supplier part number and type text are fields of the
+device: a part number, manufacturer or type text is at most 64 characters, a description
 at most 256, and a part's own description (on the BOM, a strip part, a cable type or a loose item)
 at most 255.
 

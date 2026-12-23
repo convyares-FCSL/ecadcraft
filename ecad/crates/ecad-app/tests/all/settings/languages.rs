@@ -285,7 +285,7 @@ fn a_table_shown_before_a_language_change_follows_it() {
 }
 
 /// Every accessible name and painted text on screen.
-fn all_words(h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>) -> std::collections::BTreeSet<String> {
+pub(crate) fn all_words(h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>) -> std::collections::BTreeSet<String> {
     fn painted(shape: &egui::Shape, out: &mut Vec<String>) {
         match shape {
             egui::Shape::Text(t) => out.push(t.galley.text().to_string()),

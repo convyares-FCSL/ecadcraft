@@ -12,6 +12,7 @@
 //! other commit: nothing. Full rebuild only on first show, a new project, or a feed that rolled
 //! over.
 
+use ecad_model::objects::fields::FieldId;
 use ecad_text_macros::{en, tr};
 use std::collections::{BTreeSet, HashMap};
 
@@ -79,14 +80,14 @@ pub fn column_of(key: &str) -> Option<ColumnId> {
 /// The columns, in order. The state (provisional, not on a page yet,
 /// fixed) is no column of its own: the tag shows a provisional one, On page says "not yet", and
 /// the chips still filter by both.
-pub fn columns() -> Vec<Column> {
-    vec![
+pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
+    let cols = vec![
         Column::set(TAG.0, en!("cables.editor.tag"), Width::Initial(90.0)),
         Column::set(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(210.0)),
         Column::read(FUNCTION.0, en!("cables.editor.function"), Width::Initial(90.0)).groupable(),
         Column::read(LOCATION.0, en!("cables.editor.location"), Width::Initial(130.0)).groupable(),
-        Column::read(MAKER.0, en!("cables.editor.maker"), Width::Initial(110.0)).groupable(),
-        Column::read(PART.0, en!("cables.editor.part_number"), Width::Initial(150.0)).groupable(),
+        Column::read(MAKER.0, FieldId::PartMaker.label(), Width::Initial(110.0)).groupable(),
+        Column::read(PART.0, FieldId::PartNumber.label(), Width::Initial(150.0)).groupable(),
         Column::read(PARTS.0, en!("devices.detail.parts"), Width::Initial(56.0)).align(ecad_widgets::table::Align::Right),
         Column::read(EXCLUDE.0, en!("workspace.detail.exclude_from_bom"), Width::Initial(120.0)),
         Column::read(CURRENT.0, en!("electrical.current"), Width::Initial(120.0)).align(ecad_widgets::table::Align::Right),
@@ -94,8 +95,18 @@ pub fn columns() -> Vec<Column> {
         Column::read(PANEL.0, en!("wires.rating.panel"), Width::Initial(90.0)).groupable(),
         Column::read(SYMBOL.0, en!("commands.actions.symbol"), Width::Initial(160.0)).groupable(),
         Column::read(PAGES.0, en!("devices.list.on_page"), Width::Remainder),
-    ]
+    ];
+    crate::reports::report::named_columns(cols, &FIELDS, names)
 }
+
+/// The columns that show a field a project may rename.
+const FIELDS: [(ColumnId, FieldId); 5] = [
+    (DESCRIPTION, FieldId::DeviceDescription),
+    (FUNCTION, FieldId::DeviceFunction),
+    (LOCATION, FieldId::DeviceLocation),
+    (MAKER, FieldId::PartMaker),
+    (PART, FieldId::PartNumber),
+];
 
 /// What the Main part column says of a device with no part.
 pub(crate) const NO_PARTS: &str = "No parts yet";
@@ -133,7 +144,7 @@ pub struct DevicesSource {
 
 impl Default for DevicesSource {
     fn default() -> Self {
-        Self { cols: columns(), keys: Vec::new(), rows: HashMap::new(), search: true }
+        Self { cols: columns(&Default::default()), keys: Vec::new(), rows: HashMap::new(), search: true }
     }
 }
 
@@ -185,6 +196,11 @@ fn rated_text(rated: &[RatedAt]) -> String {
 impl DevicesSource {
     pub fn row(&self, c: DeviceId) -> Option<&DeviceRow> {
         self.rows.get(&c)
+    }
+
+    /// Head the columns by the names the project gives their fields.
+    pub(crate) fn name_columns(&mut self, names: &crate::reports::report::Names) {
+        self.cols = columns(names);
     }
 
     /// Whether `c` is a row.

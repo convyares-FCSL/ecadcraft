@@ -53,9 +53,9 @@ impl BomItem {
             (2, Some(u)) => {
                 let w = u.to_ascii_lowercase();
                 self.metres = match w.as_str() {
-                    "p" | "pieces" | "pcs" => false,
+                    "e" | "each" | "p" | "pieces" | "pcs" => false,
                     "m" | "metres" | "meters" => true,
-                    _ => return Err(other("Choose Pieces or Metres.")),
+                    _ => return Err(other("Choose Each or Metres.")),
                 };
             }
             (2, None) => {}
@@ -95,12 +95,11 @@ impl Interactive for BomItem {
     fn prompt(&self, _s: &Session) -> Prompt {
         match self.step {
             0 => Prompt::new("Item description", Accept::TEXT),
-            1 => Prompt::new("Quantity <1>", Accept::TEXT),
-            2 => Prompt::new(format!("Unit [Pieces/Metres] <{}>", if self.metres { "Metres" } else { "Pieces" }), Accept::TEXT)
-                .kw(&["Pieces", "Metres"]),
+            1 => Prompt::new("Qty <1>", Accept::TEXT),
+            2 => Prompt::new(format!("Unit [Each/Metres] <{}>", if self.metres { "Metres" } else { "Each" }), Accept::TEXT).kw(&["Each", "Metres"]),
             3 => Prompt::new(format!("Location <{}>", self.location.as_deref().unwrap_or("none")), Accept::TEXT),
-            4 => Prompt::new("Part number <none>", Accept::TEXT),
-            _ => Prompt::new("Maker <none>", Accept::TEXT),
+            4 => Prompt::new("Manufacturer Part No <none>", Accept::TEXT),
+            _ => Prompt::new("Manufacturer <none>", Accept::TEXT),
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {

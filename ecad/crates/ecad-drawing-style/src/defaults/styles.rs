@@ -30,7 +30,7 @@ const fn text(key: &'static str, label: &'static str) -> Entry {
 pub(crate) static TAG: Entry = text("text.tag.style", "Tag style");
 pub(crate) static POINT_LABEL: Entry = text("text.point_label.style", "Connection point label style");
 pub(crate) static DESCRIPTION: Entry = text("text.description.style", "Description style");
-pub(crate) static PART_NUMBER: Entry = text("text.part_number.style", "Part number style");
+pub(crate) static PART_NUMBER: Entry = text("text.part_number.style", "Manufacturer Part No style");
 pub(crate) static CONTINUATION_NAME: Entry = text("text.continuation_name.style", "Continuation name style");
 pub(crate) static REFERENCE: Entry = text("text.reference.style", "Reference style");
 /// Continuation caption, a built-in text style.

@@ -6,6 +6,7 @@
 //! and is not an entry; the guards (99 lines, 999 sub-items, 10 000 items…) are constants in
 //! `bom.rs`.
 
+use ecad_model::objects::fields::FieldId;
 use ecad_model::registry::data::Slot;
 use ecad_model::registry::{Entry, Kind, Level, ProjectSource};
 
@@ -28,7 +29,7 @@ const fn entry(key: &'static str, label: &'static str, kind: Kind) -> Entry {
 
 /// `bom.column.article`: the Article number column of the BOM window, BOM page and CSV:
 /// off until the user adds it.
-pub(crate) static COLUMN_ARTICLE: Entry = entry("bom.column.article", "Article number column", Kind::Flag);
+pub(crate) static COLUMN_ARTICLE: Entry = entry("bom.column.article", "Supplier Part No column", Kind::Flag);
 
 /// `bom.column.rating`: the rating columns of the BOM window, BOM page and CSV, as rating field
 /// words separated by commas (`current, power`), or `none` (built in).
@@ -114,14 +115,28 @@ impl PageColumn {
         match self {
             PageColumn::Tag => "Tag",
             PageColumn::Description => "Description",
-            PageColumn::Maker => "Manufacturer",
-            PageColumn::PartNumber => "Manufacturer Part No",
-            PageColumn::Supplier => "Supplier",
-            PageColumn::Article => "Article number",
-            PageColumn::Qty => "Qty",
-            PageColumn::Unit => "Unit",
+            PageColumn::Maker => FieldId::PartMaker.label(),
+            PageColumn::PartNumber => FieldId::PartNumber.label(),
+            PageColumn::Supplier => FieldId::PartSupplier.label(),
+            PageColumn::Article => FieldId::PartOrderCode.label(),
+            PageColumn::Qty => FieldId::PartQuantity.label(),
+            PageColumn::Unit => FieldId::PartUnit.label(),
             PageColumn::Location => "Location",
             PageColumn::Function => "Function",
+        }
+    }
+
+    /// The part line's field it shows, whose display name (Settings ▸ Checks) heads it when one is given.
+    pub fn field(self) -> Option<FieldId> {
+        match self {
+            PageColumn::Description => Some(FieldId::PartDescription),
+            PageColumn::Qty => Some(FieldId::PartQuantity),
+            PageColumn::Unit => Some(FieldId::PartUnit),
+            PageColumn::Maker => Some(FieldId::PartMaker),
+            PageColumn::PartNumber => Some(FieldId::PartNumber),
+            PageColumn::Supplier => Some(FieldId::PartSupplier),
+            PageColumn::Article => Some(FieldId::PartOrderCode),
+            _ => None,
         }
     }
 
@@ -203,12 +218,12 @@ impl CableListColumn {
     pub fn heading(self) -> &'static str {
         match self {
             CableListColumn::Tag => "Tag",
-            CableListColumn::Type => "Type",
-            CableListColumn::Description => "Description",
-            CableListColumn::Maker => "Manufacturer",
-            CableListColumn::PartNumber => "Manufacturer Part No",
-            CableListColumn::Supplier => "Supplier",
-            CableListColumn::Article => "Supplier Part No",
+            CableListColumn::Type => FieldId::CableType.label(),
+            CableListColumn::Description => FieldId::CableDescription.label(),
+            CableListColumn::Maker => FieldId::CableMaker.label(),
+            CableListColumn::PartNumber => FieldId::CableNumber.label(),
+            CableListColumn::Supplier => FieldId::CableSupplier.label(),
+            CableListColumn::Article => FieldId::CableOrderCode.label(),
             CableListColumn::Cores => "Cores",
             CableListColumn::Used => "Used",
             CableListColumn::Spare => "Spare",
@@ -221,13 +236,29 @@ impl CableListColumn {
         }
     }
 
+    /// The cable's field it shows, whose display name (Settings ▸ Checks) heads it when one is given.
+    pub fn field(self) -> Option<FieldId> {
+        match self {
+            CableListColumn::Type => Some(FieldId::CableType),
+            CableListColumn::Description => Some(FieldId::CableDescription),
+            CableListColumn::Maker => Some(FieldId::CableMaker),
+            CableListColumn::PartNumber => Some(FieldId::CableNumber),
+            CableListColumn::Supplier => Some(FieldId::CableSupplier),
+            CableListColumn::Article => Some(FieldId::CableOrderCode),
+            CableListColumn::Cores => Some(FieldId::CableCores),
+            CableListColumn::Length => Some(FieldId::CableLength),
+            _ => None,
+        }
+    }
+
     /// Its width on A3 in millimetres; Description takes what is left.
     pub fn width(self) -> Option<f64> {
         match self {
             CableListColumn::Tag => Some(20.0),
             CableListColumn::Type => Some(35.0),
             CableListColumn::Description => None,
-            CableListColumn::Maker | CableListColumn::PartNumber | CableListColumn::Supplier | CableListColumn::Article => Some(30.0),
+            CableListColumn::PartNumber => Some(35.0),
+            CableListColumn::Maker | CableListColumn::Supplier | CableListColumn::Article => Some(30.0),
             CableListColumn::Cores | CableListColumn::Used => Some(12.0),
             CableListColumn::Spare => Some(14.0),
             CableListColumn::From | CableListColumn::To | CableListColumn::FromLocation | CableListColumn::ToLocation => Some(55.0),
@@ -264,14 +295,26 @@ impl CableTypeColumn {
     /// Its heading, in English.
     pub fn heading(self) -> &'static str {
         match self {
-            CableTypeColumn::Type => "Cable type",
-            CableTypeColumn::Description => "Description",
-            CableTypeColumn::Maker => "Manufacturer",
-            CableTypeColumn::PartNumber => "Manufacturer Part No",
-            CableTypeColumn::Supplier => "Supplier",
-            CableTypeColumn::Article => "Supplier Part No",
+            CableTypeColumn::Type => FieldId::CableType.label(),
+            CableTypeColumn::Description => FieldId::TypeDescription.label(),
+            CableTypeColumn::Maker => FieldId::TypeMaker.label(),
+            CableTypeColumn::PartNumber => FieldId::TypeNumber.label(),
+            CableTypeColumn::Supplier => FieldId::TypeSupplier.label(),
+            CableTypeColumn::Article => FieldId::TypeOrderCode.label(),
             CableTypeColumn::UsedLength => "Used length (m)",
             CableTypeColumn::Cables => "Cables",
+        }
+    }
+
+    /// The cable type's field it shows, whose display name (Settings ▸ Checks) heads it when one is given.
+    pub fn field(self) -> Option<FieldId> {
+        match self {
+            CableTypeColumn::Description => Some(FieldId::TypeDescription),
+            CableTypeColumn::Maker => Some(FieldId::TypeMaker),
+            CableTypeColumn::PartNumber => Some(FieldId::TypeNumber),
+            CableTypeColumn::Supplier => Some(FieldId::TypeSupplier),
+            CableTypeColumn::Article => Some(FieldId::TypeOrderCode),
+            _ => None,
         }
     }
 

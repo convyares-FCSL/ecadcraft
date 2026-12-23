@@ -88,7 +88,7 @@ fn the_ruled_bom_page_takes_the_projects_columns_in_its_order() {
     run(&mut h, "setdefault", json!({"key": "bom.page.form", "value": "ruled"}));
     run(&mut h, "setdefault", json!({"key": "bom.page.columns", "value": "tag, description, maker, part_number, article, qty"}));
     let (cols, rows) = laid(&mut h);
-    assert_eq!(cols, ["Tag", "Description", "Manufacturer", "Manufacturer Part No", "Article number", "Qty"]);
+    assert_eq!(cols, ["Tag", "Description", "Manufacturer", "Manufacturer Part No", "Supplier Part No", "Qty"]);
     assert!(part_rows(&rows).iter().all(|r| r.cells.len() <= cols.len()), "no cell beyond the columns");
     // Another order, and a word the list does not know is refused.
     run(&mut h, "setdefault", json!({"key": "bom.page.columns", "value": "qty, tag, description"}));

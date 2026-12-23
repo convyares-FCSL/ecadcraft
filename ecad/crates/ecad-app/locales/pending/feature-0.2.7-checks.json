@@ -1,9 +1,8 @@
 {
   "en": {
     "checks.panel.remove_the_repeat": "Remove the repeat",
-    "checks.list.merge_quantity": "Merge, quantity {qty}",
+    "checks.list.merge_quantity": "Merge, Qty {qty}",
     "checks.which.tag_lists_pn_on_n_lines_with_different_suppliers_values": "{tag} lists {pn} on {n} lines with different suppliers ({values})",
-    "checks.which.tag_lists_pn_on_n_lines_with_different_article_numbers_values": "{tag} lists {pn} on {n} lines with different article numbers ({values})",
     "checks.which.tag_lists_pn_on_n_lines_with_different_descriptions_values": "{tag} lists {pn} on {n} lines with different descriptions ({values})",
     "checks.which.tag_lists_pn_on_n_lines_with_different_pack_sizes_values": "{tag} lists {pn} on {n} lines with different pack sizes ({values})",
     "checks.which.tag_lists_pn_on_n_lines_together_more_than_one_line_holds": "{tag} lists {pn} on {n} lines, together more than one line holds",
@@ -15,9 +14,8 @@
   },
   "fr": {
     "checks.panel.remove_the_repeat": "Supprimer la répétition",
-    "checks.list.merge_quantity": "Fusionner, quantité {qty}",
+    "checks.list.merge_quantity": "Fusionner, Qté {qty}",
     "checks.which.tag_lists_pn_on_n_lines_with_different_suppliers_values": "{tag} indique {pn} sur {n} lignes avec des fournisseurs différents ({values})",
-    "checks.which.tag_lists_pn_on_n_lines_with_different_article_numbers_values": "{tag} indique {pn} sur {n} lignes avec des numéros d'article différents ({values})",
     "checks.which.tag_lists_pn_on_n_lines_with_different_descriptions_values": "{tag} indique {pn} sur {n} lignes avec des descriptions différentes ({values})",
     "checks.which.tag_lists_pn_on_n_lines_with_different_pack_sizes_values": "{tag} indique {pn} sur {n} lignes avec des conditionnements différents ({values})",
     "checks.which.tag_lists_pn_on_n_lines_together_more_than_one_line_holds": "{tag} indique {pn} sur {n} lignes, au total plus qu'une ligne ne peut contenir",
@@ -31,7 +29,6 @@
     "checks.panel.remove_the_repeat": "Wiederholung entfernen",
     "checks.list.merge_quantity": "Zusammenführen, Menge {qty}",
     "checks.which.tag_lists_pn_on_n_lines_with_different_suppliers_values": "{tag} führt {pn} in {n} Zeilen mit verschiedenen Lieferanten auf ({values})",
-    "checks.which.tag_lists_pn_on_n_lines_with_different_article_numbers_values": "{tag} führt {pn} in {n} Zeilen mit verschiedenen Artikelnummern auf ({values})",
     "checks.which.tag_lists_pn_on_n_lines_with_different_descriptions_values": "{tag} führt {pn} in {n} Zeilen mit verschiedenen Beschreibungen auf ({values})",
     "checks.which.tag_lists_pn_on_n_lines_with_different_pack_sizes_values": "{tag} führt {pn} in {n} Zeilen mit verschiedenen Packungsgrößen auf ({values})",
     "checks.which.tag_lists_pn_on_n_lines_together_more_than_one_line_holds": "{tag} führt {pn} in {n} Zeilen auf, zusammen mehr als eine Zeile fasst",

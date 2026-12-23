@@ -234,10 +234,10 @@ are on the ribbon.
 type's. A type in use cannot be deleted. See [Styles](styles.md).
 
 **Part.** A cable takes its part from its cable type field by field, the way a strip's part takes the project's.
-A blank **Maker** or **Part number** fills from the type, shown `inherited`. The type's supplier, supplier part
+A blank **Manufacturer** or **Manufacturer Part No** fills from the type, shown `inherited`. The type's supplier, supplier part
 number and description describe the type's part: a cable with no part number of its own takes them, even
 when the type has no part number either; one with its own part number takes them only when it is the type's. Type another part number and they stay blank until typed on the cable;
-the type's maker still fills. The cable stores only what is typed on it: the
+the type's manufacturer still fills. The cable stores only what is typed on it: the
 inspector's Readable view shows that record, and clearing a field (`null`) shows the type's again.
 `cablenew` and `cableedit` answer with `inherited`, the fields taken from the type
 (`maker`, `part_number`, `supplier`, `order_code`, `description`).
@@ -301,7 +301,7 @@ The ribbon: **Add cable** (a new cable, picked at once); **Assign** (assign the 
 drawn yet, in the drawing); **Swap ends** (swap the picked cable's From and To end in the project: each core's From and To, and each end's plan and gland, go with them, in one step that Undo takes back; typed, `cableedit {"cable":"-W01","swap_ends":true}`) and **Its page**;
 **Columns**; **Import** (greyed, not built yet) and **Export** (every cable, as CSV, whatever page is shown); and in **Report**, **Add to project** (the cable list as a page of the book:
 this is the cable report). **Properties** shows the picked cable, laid out as every bought thing is: **Identity** (tag, cable type, cores,
-length, shield), **Parts (BOM)** (its manufacturer, part number and description), **Rating**, **Ends** and
+length, shield), **Parts (BOM)** (its manufacturer, manufacturer part number and description), **Rating**, **Ends** and
 where it is drawn. Its cores are its own, else its cable type's; **Add core** and **Remove** are in the ribbon. A slash
 clicked in Draw shows the same panel. The
 head has one check line; when there are more, **Checks** at the foot lists them with their go-tos.

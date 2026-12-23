@@ -303,8 +303,10 @@ impl DevicesPanel {
             ecad_widgets::table::Changed::Keys(_) => self.source.patch(doc, &self.list.entries, &touched),
             ecad_widgets::table::Changed::Nothing => {}
         }
-        self.table.update(&self.source, changed);
         self.names = ecad_electrical::required_fields::renamed(doc);
+        self.store.names.clone_from(&self.names);
+        self.source.name_columns(&self.names);
+        self.table.update(&self.source, changed);
         if self.selected.is_some_and(|c| !self.source.contains_key(c)) {
             self.selected = None;
         }

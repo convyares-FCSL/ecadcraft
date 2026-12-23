@@ -174,7 +174,7 @@ fn the_same_part_twice_on_one_device_is_a_check_until_it_is_one_line() {
     let row = now.iter().find(|c| c["which"].as_str().unwrap().starts_with("-K01")).expect("a row on -K01");
     assert_eq!(row["severity"], "warning", "above a note");
     let said = row["which"].as_str().unwrap();
-    assert!(said.contains("CT-9A") && said.contains("quantity 2"), "{said}");
+    assert!(said.contains("CT-9A") && said.contains("Qty 2"), "{said}");
     run(&mut h, "u", json!({}));
     assert_eq!(rows(&mut h).len(), before, "one line, no row");
     run(&mut h, "partline", json!({"device": k.hex(), "add": {"part_number": "CT-9B", "maker": "Generic", "qty": 2}}));

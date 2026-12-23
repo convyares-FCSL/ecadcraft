@@ -17,6 +17,7 @@
 pub mod commands;
 pub(crate) mod view;
 use crate::checks::{Fill, Sentence};
+use ecad_model::objects::fields::FieldId;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::Word;
@@ -519,6 +520,12 @@ pub fn device_section(
     let mut rows = Vec::new();
     for key in DEVICE_TAB {
         let Some(&(key, label)) = crate::devices::PROPERTIES.iter().find(|(k, _)| *k == key) else { continue };
+        // A part's fields read by the name the project shows them by.
+        let label = match key {
+            "maker" => crate::required_fields::heading(doc, FieldId::PartMaker, label),
+            "part_number" => crate::required_fields::heading(doc, FieldId::PartNumber, label),
+            _ => label.to_string(),
+        };
         // A tag is shown as drawn, with the `?` of a provisional one, a sub-part's with its device's.
         let read = |c: &DeviceId| if key == "tag" { crate::devices::tags::tag_shown_of(doc, *c) } else { doc.devices().get(c)?.value(key) };
         let values: BTreeSet<Option<String>> = devices.iter().map(read).collect();
@@ -531,7 +538,7 @@ pub fn device_section(
             values.into_iter().next().flatten().map(|v| crate::locations::designations::display(doc, key, &v)).unwrap_or_default()
         };
         // A sub-part's tag is its device's and its name: set them below.
-        let mut r = if key == "tag" && (!one || sub_part) { Row::ro(key, label, value) } else { Row::rw(key, label, value) };
+        let mut r = if key == "tag" && (!one || sub_part) { Row::ro(key, &label, value) } else { Row::rw(key, &label, value) };
         r.varies = varies;
         // A sub-part with no location set by hand is where its device is: its device's, shown as inherited.
         if key == LOCATION_KEY
@@ -882,11 +889,12 @@ fn strip_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>, buttons: &mut Ve
         let line = parts::resolved(doc, c, slot);
         let inherited = parts::inherited(doc, c, slot);
         let words = slot.words();
-        for (field, label, v) in [
-            (ecad_model::objects::parts::PartField::PartNumber, "part number", line.part_number()),
-            (ecad_model::objects::parts::PartField::Maker, "maker", line.maker()),
+        for (field, name, v) in [
+            (ecad_model::objects::parts::PartField::PartNumber, FieldId::PartNumber, line.part_number()),
+            (ecad_model::objects::parts::PartField::Maker, FieldId::PartMaker, line.maker()),
         ] {
-            let mut label = format!("{words} {label}");
+            // The rows have no heading of their own: each names its item, then the field.
+            let mut label = format!("{words}: {}", crate::required_fields::heading(doc, name, name.label()));
             if let Some(f) = label.get_mut(0..1) {
                 f.make_ascii_uppercase();
             }
@@ -1320,14 +1328,14 @@ pub fn jumper_bar_section(doc: &Document, c: DeviceId, n: u32, bars: Option<usiz
     let slot = Slot::Jumper(n);
     let line = parts::resolved(doc, c, slot);
     let inherited = parts::inherited(doc, c, slot);
-    let part = |field: PartField, label: &str, v: Option<&str>| Row {
+    let part = |field: PartField, name: FieldId, v: Option<&str>| Row {
         inherited: inherited.contains(&field),
-        ..Row::rw(&parts::part_row(slot, field), label, v.unwrap_or_default().to_string())
+        ..Row::rw(&parts::part_row(slot, field), &crate::required_fields::heading(doc, name, name.label()), v.unwrap_or_default().to_string())
     };
     let rows = vec![
         Row::rw(&parts::jumper_row(n), "Positions", positions.clone()),
-        part(PartField::PartNumber, "Part number", line.part_number()),
-        part(PartField::Maker, "Maker", line.maker()),
+        part(PartField::PartNumber, FieldId::PartNumber, line.part_number()),
+        part(PartField::Maker, FieldId::PartMaker, line.maker()),
         Row::ro("jumper_bar.bars", "Bars", bars.map_or_else(String::new, |b| b.to_string())),
     ];
     Section {

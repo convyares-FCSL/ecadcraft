@@ -82,7 +82,7 @@ Select a terminal block or its strip:
   by type, `12+4x3`. Text that does not read is refused under the field. **Terminals** then reads, for
   example, `3 drawn, 6 spare`. Drawing more than the offer gives the Checks row **More terminals than
   the strip offers**, with **Offer drawn**.
-- **PE part number**, **PE maker**, **Accessories placed**, and a part number and maker for each kind of
+- **PE terminal: Manufacturer Part No**, **PE terminal: Manufacturer**, **Accessories placed**, and the same two fields, named by the item, for each kind of
   accessory, **markers per card** and **jumper bar size**. Where the strip has none, the project's value (Settings ▸
   Terminals and connectors) shows faint.
 - **Numbering** says how its blocks number the wires through them: **pass_through** (one number on both clamps,
@@ -144,9 +144,9 @@ ECAD adds nothing by a rule. They appear in the terminal plan in position order 
 - Parts: what each accessory and each terminal type is bought as, on the strip in the Device panel, or for every
   strip of the project in **Settings ▸ Terminals and connectors** (`strippart {"project": true, "item": "end_stop",
   "part_number": "ES-1"}`). A field the strip leaves blank takes the project's, one field at a time, and the Device panel marks it as inherited. The
-  project's supplier, order code and description come with its part number only: a strip with a part number of
-  its own takes none of them. An accessory without a part number is counted in Checks (**Strip accessories
-  without a part number**) and left off the BOM.
+  project's supplier, supplier part number and description come with its manufacturer part number only: a strip with a part number of
+  its own takes none of them. An accessory without one is counted in Checks (**strip accessories
+  have no Manufacturer Part No**) and left off the BOM.
 
 ## Jumper bars
 
@@ -199,7 +199,7 @@ Add a generated page from **New page ▾** in the Book (see [Pages](pages.md#gen
   A cable is drawn on the side its cores land on, clamp 1's or clamp 2's: each core's lead names its colour
   (`BN`, from the core itself, a colour-code label, or its cable type in core order) and runs on to the
   cable's bar; a core with no wire number prints its colour and far end only. A box past the bar holds the cable's
-  tag, part number and description (its own, else its cable type's), with an arrow on to the devices at its far
+  tag, manufacturer part number and description (its own, else its cable type's), with an arrow on to the devices at its far
   end, each with its tag, description and location. Long strips run onto further sheets, never splitting a
   position: a sheet takes as many columns as fit its width (11 mm a column by default). Each sheet is a page of
   the book with its own number, titled by its strip and which of the strip's sheets it is: `-X01 <description> (2/5)`.

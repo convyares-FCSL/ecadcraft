@@ -131,7 +131,7 @@ impl CableColumn {
     pub fn header(self) -> &'static str {
         match self {
             CableColumn::Tag => "Tag",
-            CableColumn::Type => "Type",
+            CableColumn::Type => FieldId::CableType.label(),
             CableColumn::Cores => "Cores",
             CableColumn::FromLocation => "From location",
             CableColumn::ToLocation => "To location",
@@ -139,7 +139,7 @@ impl CableColumn {
             CableColumn::Spare => "Spare",
             CableColumn::From => "From",
             CableColumn::To => "To",
-            CableColumn::Maker => "Maker",
+            CableColumn::Maker => FieldId::CableMaker.label(),
             CableColumn::Length => "Length",
             CableColumn::Designation => "Designation",
             CableColumn::Glands => "Glands",
@@ -273,7 +273,7 @@ ecad_model::word_enum! {
         Description,
         Maker,
         PartNumber,
-        /// Who the part is ordered from (shown with the article number).
+        /// Who the part is ordered from (shown with its number for the part).
         Supplier,
         ArticleNumber,
     }
@@ -285,15 +285,15 @@ impl BomField {
         match self {
             BomField::Location => "Location",
             BomField::Locations => "Locations",
-            BomField::Qty => "Qty",
-            BomField::Unit => "Unit",
+            BomField::Qty => FieldId::PartQuantity.label(),
+            BomField::Unit => FieldId::PartUnit.label(),
             BomField::Tags => "Tags",
             BomField::Line => "Line",
-            BomField::Description => "Description",
-            BomField::Maker => "Maker",
-            BomField::PartNumber => "Part number",
-            BomField::ArticleNumber => "Article number",
-            BomField::Supplier => "Supplier",
+            BomField::Description => FieldId::PartDescription.label(),
+            BomField::Maker => FieldId::PartMaker.label(),
+            BomField::PartNumber => FieldId::PartNumber.label(),
+            BomField::ArticleNumber => FieldId::PartOrderCode.label(),
+            BomField::Supplier => FieldId::PartSupplier.label(),
         }
     }
 
@@ -340,7 +340,7 @@ impl BomColumn {
                 };
                 if r.overflow { Cell { text: qty, flag: Some("The quantity is too large to add up.".into()) } } else { Cell::ok(qty) }
             }
-            BomColumn::Field(BomField::Unit) => Cell::ok(r.unit_text(true)),
+            BomColumn::Field(BomField::Unit) => Cell::ok(r.unit_text()),
             BomColumn::Field(BomField::Tags) => Cell::ok(r.tags.join(", ")),
             BomColumn::Field(BomField::Line) => Cell::ok(match (r.line, r.item) {
                 (Some(n), _) => n.to_string(),
@@ -351,8 +351,8 @@ impl BomColumn {
                 let description = if csv { r.description.clone() } else { r.description_text() };
                 Cell::opt(&description, || format!("{who} has no description."))
             }
-            BomColumn::Field(BomField::Maker) => Cell::opt(&r.maker, || format!("{who} has no maker.")),
-            BomColumn::Field(BomField::PartNumber) => Cell::opt(&r.part_number, || format!("{who} has no part number.")),
+            BomColumn::Field(BomField::Maker) => Cell::opt(&r.maker, || format!("{who} has no {}.", FieldId::PartMaker.label())),
+            BomColumn::Field(BomField::PartNumber) => Cell::opt(&r.part_number, || format!("{who} has no {}.", FieldId::PartNumber.label())),
             BomColumn::Field(BomField::ArticleNumber) => Cell::agreed(r.article.as_ref()),
             BomColumn::Field(BomField::Supplier) => Cell::agreed(r.supplier.as_ref()),
             BomColumn::Rating(w) => Cell::agreed(r.ratings.iter().find(|(x, _)| *x == w).map(|(_, v)| v)),
@@ -371,6 +371,9 @@ impl ReportColumn for BomColumn {
     /// sit under the same headings).
     fn field(self) -> Option<FieldId> {
         match self {
+            BomColumn::Field(BomField::Description) => Some(FieldId::PartDescription),
+            BomColumn::Field(BomField::Qty) => Some(FieldId::PartQuantity),
+            BomColumn::Field(BomField::Unit) => Some(FieldId::PartUnit),
             BomColumn::Field(BomField::Maker) => Some(FieldId::PartMaker),
             BomColumn::Field(BomField::PartNumber) => Some(FieldId::PartNumber),
             BomColumn::Field(BomField::Supplier) => Some(FieldId::PartSupplier),

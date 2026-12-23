@@ -1,17 +1,14 @@
 {
   "en": {
     "checks.kind.part_twice": "Same part listed twice on one device",
-    "checks.which.tag_lists_pn_on_n_lines_keep_one_line_with_quantity_qty": "{tag} lists {pn} on {n} lines: keep one line with quantity {qty}",
     "commands.actions.a_page_keeps_no_multi_line": "A page can't keep multi-line text yet. Use Text, one line at a time."
   },
   "fr": {
     "checks.kind.part_twice": "Même article indiqué deux fois sur un appareil",
-    "checks.which.tag_lists_pn_on_n_lines_keep_one_line_with_quantity_qty": "{tag} indique {pn} sur {n} lignes : gardez une seule ligne avec la quantité {qty}",
     "commands.actions.a_page_keeps_no_multi_line": "Une page ne peut pas encore contenir de texte sur plusieurs lignes. Utilisez Texte, une ligne à la fois."
   },
   "de": {
     "checks.kind.part_twice": "Gleiches Teil an einem Betriebsmittel doppelt aufgeführt",
-    "checks.which.tag_lists_pn_on_n_lines_keep_one_line_with_quantity_qty": "{tag} führt {pn} in {n} Zeilen auf: eine Zeile mit der Menge {qty} behalten",
     "commands.actions.a_page_keeps_no_multi_line": "Eine Seite kann noch keinen mehrzeiligen Text speichern. Verwenden Sie Text, eine Zeile nach der anderen."
   }
 }

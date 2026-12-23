@@ -42,6 +42,7 @@ pub(crate) mod widgets;
 use crate::AppError;
 pub use details::{ConnRow, DeviceDetails};
 pub use device::{CONNECTIONS_LINK, DRAWN_ROW};
+use ecad_model::objects::fields::FieldId;
 use ecad_text_macros::tr;
 pub use placing_view::CHANGES;
 use std::collections::{BTreeMap, BTreeSet};
@@ -480,7 +481,7 @@ pub struct ConnectorRow {
     pub key: String,
     /// A sub-heading (a half's tag) shown before this row, if any.
     pub heading: Option<String>,
-    pub label: &'static str,
+    pub label: std::borrow::Cow<'static, str>,
     pub value: String,
     /// The origin words: `set here`, `from standard`, `from project`, `from box`…
     pub origin: &'static str,
@@ -532,10 +533,13 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
         return Vec::new();
     }
     let d = cn::drawn(doc, c);
+    // A half's part has the fields every part has, by the names the project shows them by.
+    let names = ecad_electrical::required_fields::renamed(doc);
+    let field = |f| crate::reports::report::field_name(&names, f);
     let mut out = vec![ConnectorRow {
         key: "pins".into(),
         heading: None,
-        label: tr!("commands.run.pins"),
+        label: tr!("commands.run.pins").into(),
         value: cn::pin_count(doc, c, &d).to_string(),
         origin: if cn::pins_prop(doc, c).is_some() { tr!("cables.editor.set_here") } else { tr!("inspector.from_symbols") },
         set: Some(ConnectorSet::Property { component: c, key: cn::PINS_KEY.to_string() }),
@@ -545,15 +549,18 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
     for h in cn::half_rows(doc, c, &mut cache) {
         let Some(letter) = h.side.letter() else { continue };
         let own = |f: &str| cn::half_prop(doc, c, h.side, f).is_some();
-        let row = |field: &'static str, label: &'static str, value: Option<String>, origin: &'static str, heading: Option<String>| ConnectorRow {
-            key: format!("half.{letter}.{field}"),
-            heading,
-            label,
-            value: value.unwrap_or_else(|| "?".into()),
-            origin,
-            set: Some(ConnectorSet::Property { component: c, key: format!("half.{letter}.{field}") }),
-            goto: Vec::new(),
-        };
+        let row =
+            |field: &'static str, label: std::borrow::Cow<'static, str>, value: Option<String>, origin: &'static str, heading: Option<String>| {
+                ConnectorRow {
+                    key: format!("half.{letter}.{field}"),
+                    heading,
+                    label,
+                    value: value.unwrap_or_else(|| "?".into()),
+                    origin,
+                    set: Some(ConnectorSet::Property { component: c, key: format!("half.{letter}.{field}") }),
+                    goto: Vec::new(),
+                }
+            };
         let desc_origin = if own("description") {
             tr!("cables.editor.set_here")
         } else if doc
@@ -571,22 +578,22 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
             ecad_electrical::locations::Source::Device => tr!("inspector.from_device"),
             _ => "none",
         };
-        out.push(row("description", tr!("cables.editor.description"), h.description.clone(), desc_origin, Some(h.tag.clone())));
+        out.push(row("description", tr!("cables.editor.description").into(), h.description.clone(), desc_origin, Some(h.tag.clone())));
         out.push(row(
             "maker",
-            tr!("cables.editor.maker"),
+            field(FieldId::PartMaker).into(),
             h.maker.clone(),
             if own("maker") { tr!("cables.editor.set_here") } else { tr!("properties.none") },
             None,
         ));
         out.push(row(
             "part_number",
-            tr!("cables.editor.part_number"),
+            field(FieldId::PartNumber).into(),
             h.part_number.clone(),
             if own("part_number") { tr!("cables.editor.set_here") } else { tr!("properties.none") },
             None,
         ));
-        out.push(row("location", tr!("cables.editor.location"), h.location.value.clone(), loc_origin, None));
+        out.push(row("location", tr!("cables.editor.location").into(), h.location.value.clone(), loc_origin, None));
     }
     // A pin symbol: its pin, and where its mate is.
     let Some(r) = doc.representations().get(&rep) else { return out };
@@ -596,7 +603,7 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
         out.push(ConnectorRow {
             key: "pin".into(),
             heading: None,
-            label: tr!("inspector.pin"),
+            label: tr!("inspector.pin").into(),
             value: name.clone(),
             origin: tr!("cables.editor.set_here"),
             set: Some(ConnectorSet::PinName { component: c, pin: name.clone() }),
@@ -613,7 +620,15 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
                 }
                 None => (tr!("inspector.side_has_no_mate", side = (cn::half_tag(doc, c, side)).to_string()), Vec::new()),
             };
-            out.push(ConnectorRow { key: "mate".into(), heading: None, label: tr!("inspector.mate"), value, origin: "derived", set: None, goto });
+            out.push(ConnectorRow {
+                key: "mate".into(),
+                heading: None,
+                label: tr!("inspector.mate").into(),
+                value,
+                origin: "derived",
+                set: None,
+                goto,
+            });
         }
     }
     out
@@ -750,6 +765,8 @@ struct Built {
     parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
     main_qty: Option<String>,
     lines: (Option<ecad_model::DeviceId>, Vec<ecad_electrical::reports::bom::PartSetRow>),
+    /// The fields the project shows by another name.
+    names: crate::reports::report::Names,
     update: Option<SymbolUpdate>,
     device: Option<DeviceDetails>,
     page_words: Option<(String, String)>,
@@ -926,7 +943,20 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
         What::Symbol(c, rep) => symbol_texts(doc, c, rep),
         _ => None,
     };
-    Built { rows, deps, placements, connector, parts, main_qty, lines, update, device, page_words, texts }
+    Built {
+        rows,
+        deps,
+        placements,
+        connector,
+        parts,
+        main_qty,
+        lines,
+        names: ecad_electrical::required_fields::renamed(doc),
+        update,
+        device,
+        page_words,
+        texts,
+    }
 }
 
 /// Bring the inspector's rows up to date (its update map).
@@ -981,6 +1011,7 @@ fn sync(t: &mut App) {
             let b = rows.unwrap_or_default();
             (i.rows, i.deps, i.placements, i.connector, i.parts, i.symbol_update) = (b.rows, b.deps, b.placements, b.connector, b.parts, b.update);
             (i.texts, i.main_qty, i.part_store.part_lines) = (b.texts, b.main_qty, b.lines);
+            i.part_store.names = b.names;
             (i.device, i.page_words) = (b.device, words.or(b.page_words));
             i.connector_edits.clear();
             i.rebuilds += 1;
@@ -1170,7 +1201,7 @@ impl Inspector {
     /// How many of its main part device `c` takes, typed here.
     pub(super) fn show_main_qty(&mut self, ui: &mut egui::Ui, c: ecad_model::DeviceId, writable: bool, out: &mut Vec<InspectorAction>) {
         let Some(stored) = self.main_qty.clone() else { return };
-        let label = tr!("reports.headers.qty");
+        let label = &crate::reports::report::field_name(&self.part_store.names, FieldId::PartQuantity);
         if !writable {
             widgets::read(ui, label, &stored, MAIN_QTY);
             return;
@@ -1209,7 +1240,7 @@ impl Inspector {
                 ui.label(RichText::new(h).strong());
             }
             ui.horizontal(|ui| {
-                ui.label(RichText::new(row.label).small().color(weak));
+                ui.label(RichText::new(row.label.as_ref()).small().color(weak));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ecad_widgets::prim::badge(ui, row.origin, ecad_widgets::prim::Tone::Neutral);
                 });
@@ -1220,14 +1251,14 @@ impl Inspector {
                 (Some(set), true) => {
                     let start = if row.value == "?" { String::new() } else { row.value.clone() };
                     let buf = self.connector_edits.entry(row.key.clone()).or_insert(start);
-                    let r = TextEntry::new(buf, row.label).author_id(&id).width(width).show(ui);
+                    let r = TextEntry::new(buf, &row.label).author_id(&id).width(width).show(ui);
                     if r.lost_focus() && buf.trim() != row.value.trim() {
                         out.push(InspectorAction::RunLine(set.line(buf).map_err(AppError::from)));
                     }
                 }
                 _ => {
                     let r = ui.add(egui::Label::new(RichText::new(&row.value).color(weak)).sense(egui::Sense::click()));
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, row.label));
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, row.label.as_ref()));
                     ecad_widgets::prim::author_id(&r, &id);
                     if r.clicked() && !row.goto.is_empty() {
                         out.push(InspectorAction::Placements(row.goto.clone()));

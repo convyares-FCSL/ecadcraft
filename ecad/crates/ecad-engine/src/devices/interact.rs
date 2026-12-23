@@ -763,7 +763,7 @@ struct Props {
 const KEYWORDS: [(&str, &str); 7] = [
     ("Tag", "tag"),
     ("Description", "description"),
-    ("Maker", "maker"),
+    ("Manufacturer", "maker"),
     ("Part", "part_number"),
     ("Location", "location"),
     ("Function", "function"),

@@ -2,7 +2,7 @@
 
 Power shows whether every supply in the panel is big enough for what it feeds, and whether every
 enclosure can lose the heat its devices make. It works from values you type from datasheets and from
-your enclosure maker's data: ECAD ships no table values from any standard or catalogue. Every number
+your enclosure manufacturer's data: ECAD ships no table values from any standard or catalogue. Every number
 on this page is made up to show the arithmetic.
 
 The **Calculations** workspace has two tabs in the ribbon, **Power** and **Heat**: they choose what the
@@ -127,7 +127,7 @@ layout is drawn.
   floor when free-standing, less each side against a neighbour. An 800 × 1200 × 300 enclosure on a wall
   with both sides free has 2.16 m².
 - **Heat transfer** is an entry of the **heat-transfer** table (W/m²K times the free surface) or W/K
-  typed for the whole enclosure. The table starts empty: add entries from your enclosure maker's data,
+  typed for the whole enclosure. The table starts empty: add entries from your enclosure manufacturer's data,
   `setstyle {"catalogue": "heattransfer", "id": "steel", "fields": {"name": "Test steel (made up)", "k":
   "5.5", "source": "made up"}}`. A 5.5 W/m²K entry on 2.16 m² gives 11.88 W/K.
 - Each **fan** (a device with an airflow typed) removes 0.335 W/K per m³/h, the heat capacity of air near

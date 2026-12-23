@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Access, Cx, Generic, Io, Outcome, Pages};
 use crate::error::CmdError;
-use crate::reports::kept::{BomColumn, ReportModels, WireColumn};
+use crate::reports::kept::{BomColumn, BomField, ReportModels, WireColumn};
 use crate::reports::{self, Group, ReportColumn, Row, Table};
 use ecad_model::{CableId, DeviceId, LoosePartId, WireId, Word};
 
@@ -313,13 +313,20 @@ impl Generic for Bom {
         // The report settings for this call only.
         let columns = bom_columns(p.columns.as_deref())?;
         let lines = p.lines.map(|l| l == Lines::Nested);
+        let to_file = p.path.is_some();
         let pg = Paging::of(p.limit, p.after, p.excel_safe, p.path);
         let o = cx.derived.reports(cx.doc);
         let (article, ratings) = columns.unwrap_or_else(|| (o.view.article, o.view.ratings.clone()));
         let view = reports::BomView { article, ratings, nested: lines.unwrap_or(o.view.nested) };
         let nested = view.nested && group == Group::Location;
         let columns = BomColumn::columns(group, &view, true);
-        let t = o.bom_table_with(group, view, true);
+        let mut t = o.bom_table_with(group, view, true);
+        // An answer's `unit` is the word `bomitem` and `partline` take; the file has the word people read.
+        if !to_file && let Some(unit) = columns.iter().position(|c| *c == BomColumn::Field(BomField::Unit)) {
+            for cell in t.rows.iter_mut().filter_map(|r| r.get_mut(unit)).filter(|c| c.text == reports::EACH) {
+                cell.text = Word::word(ecad_model::objects::loose_part::ItemUnit::Pcs).to_string();
+            }
+        }
         let ids = bom_ids(o, group, nested);
         report_result(&t, &columns, ids, pg, "BOM")
     }

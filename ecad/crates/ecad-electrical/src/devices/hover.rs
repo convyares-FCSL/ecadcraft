@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::hover::HoverLine;
+use ecad_model::objects::fields::FieldId;
 
 /// A symbol's short name in the lens: `coil`, `NO contact`…
 fn short_name(s: &Starter) -> &'static str {
@@ -34,7 +35,8 @@ pub fn hover_lines_measured(doc: &Document, c: DeviceId, here: RepresentationId,
         Some(t) => format!("Device {t}   {}", description(doc, c)),
         None => format!("Device (no tag)   {}", description(doc, c)),
     };
-    let mut lines = vec![head, format!("Maker: {}   Part number: {}", get("maker"), get("part_number"))];
+    let name = |f| crate::required_fields::heading(doc, f, f.label());
+    let mut lines = vec![head, format!("{}: {}   {}: {}", name(FieldId::PartMaker), get("maker"), name(FieldId::PartNumber), get("part_number"))];
     // A connector half says where its mate is.
     if let Some(side) = doc.representations().get(&here).and_then(|r| crate::connectors::rep_side(doc, r)) {
         let sides: &[crate::symbols::Side] = match side {

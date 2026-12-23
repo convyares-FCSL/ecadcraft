@@ -103,7 +103,7 @@ pub(crate) enum Go {
 /// One labelled value.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Prop {
-    pub(crate) label: &'static str,
+    pub(crate) label: std::borrow::Cow<'static, str>,
     pub(crate) value: String,
     /// Where it comes from (`from page`, `auto`), at the right.
     pub(crate) hint: String,
@@ -149,17 +149,27 @@ pub(crate) fn swatch(code: &str) -> Option<(ecad_model::palette::Color, Option<e
     ecad_model::objects::wire::Colours::parse(code).and_then(|c| ecad_electrical::cables::words::wire_colours(&c, sheet)).map(|c| (c.solid, c.dashes))
 }
 
-pub(crate) fn read(label: &'static str, value: impl Into<String>) -> Prop {
-    Prop { label, value: value.into(), hint: String::new(), set: false, later: None, unit: "", bold: false, swatch: None, choice: false }
+pub(crate) fn read(label: impl Into<std::borrow::Cow<'static, str>>, value: impl Into<String>) -> Prop {
+    Prop {
+        label: label.into(),
+        value: value.into(),
+        hint: String::new(),
+        set: false,
+        later: None,
+        unit: "",
+        bold: false,
+        swatch: None,
+        choice: false,
+    }
 }
 
 pub(crate) fn set(label: &'static str, value: impl Into<String>, hint: impl Into<String>) -> Prop {
-    Prop { label, value: value.into(), hint: hint.into(), set: true, later: None, unit: "", bold: false, swatch: None, choice: false }
+    Prop { label: label.into(), value: value.into(), hint: hint.into(), set: true, later: None, unit: "", bold: false, swatch: None, choice: false }
 }
 
 pub(crate) fn later(label: &'static str, why: &'static str) -> Prop {
     Prop {
-        label,
+        label: label.into(),
         value: crate::reports::report::DASH.into(),
         hint: String::new(),
         set: false,
@@ -326,6 +336,8 @@ pub struct FieldStore {
     pub(crate) error: Option<String>,
     /// The part line picked in Parts (BOM), by its place in the list.
     picked: usize,
+    /// The fields the project shows by another name (Settings ▸ Checks).
+    pub(crate) names: crate::reports::report::Names,
     /// The device whose part lines were last read, and the lines.
     pub(crate) part_lines: (Option<DeviceId>, Vec<ecad_electrical::reports::bom::PartSetRow>),
 }
@@ -454,7 +466,7 @@ pub(crate) fn prop_row(ui: &mut egui::Ui, p: &Prop) {
         (false, false) => panel::ValueKind::Read,
     };
     let decor = ecad_widgets::control::Decor { hint: &p.hint, unit: p.unit, bold: p.bold, swatch: p.swatch };
-    let resp = panel::value_row(ui, p.label, &p.value, decor, kind, p.choice);
+    let resp = panel::value_row(ui, &p.label, &p.value, decor, kind, p.choice);
     if let Some(why) = p.later {
         resp.on_hover_text(why);
     }
@@ -721,19 +733,33 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
         PartsOwner::Device(c) => Some(*c),
         _ => None,
     };
-    let rows: [(&'static str, &str, &str); 7] = [
-        ("maker", tr!("cables.editor.maker"), l.maker.as_str()),
-        ("part_number", tr!("cables.editor.part_number"), l.part_number.as_str()),
-        ("description", tr!("cables.editor.description"), l.description.as_str()),
-        ("qty", tr!("reports.headers.qty"), l.qty.as_str()),
-        ("supplier", tr!("checks.which.field_supplier"), l.supplier.as_str()),
-        ("article_number", tr!("library.draft.article_number"), l.article_number.as_str()),
-        ("pack", tr!("checks.which.field_pack_size"), l.pack.as_str()),
+    use ecad_model::objects::fields::FieldId as F;
+    // Each owner's part has the same fields by the same names; a display name the project gave is its own.
+    let fields = match &parts.owner {
+        PartsOwner::Device(_) => [F::PartMaker, F::PartNumber, F::PartDescription, F::PartQuantity, F::PartSupplier, F::PartOrderCode, F::PartPack],
+        PartsOwner::Cable(_) => {
+            [F::CableMaker, F::CableNumber, F::CableDescription, F::PartQuantity, F::CableSupplier, F::CableOrderCode, F::PartPack]
+        }
+        PartsOwner::Enclosure(..) => {
+            [F::PanelMaker, F::PanelNumber, F::PanelDescription, F::PartQuantity, F::PanelSupplier, F::PanelOrderCode, F::PanelPack]
+        }
+        PartsOwner::Read => [F::StripMaker, F::StripNumber, F::PartDescription, F::PartQuantity, F::StripSupplier, F::StripOrderCode, F::PartPack],
+    };
+    let names = fields.map(|f| crate::reports::report::field_name(&store.names, f));
+    let values: [(&'static str, &str); 7] = [
+        ("maker", &l.maker),
+        ("part_number", &l.part_number),
+        ("description", &l.description),
+        ("qty", &l.qty),
+        ("supplier", &l.supplier),
+        ("article_number", &l.article_number),
+        ("pack", &l.pack),
     ];
+    let rows = values.into_iter().zip(&names).map(|((key, value), name)| (key, name.as_str(), value));
     // A cable's one line has its maker, part number and description only; its command writes the rest.
     let bought = device.is_some() || matches!(parts.owner, PartsOwner::Enclosure(..));
     let shown = |key: &str| !skip.contains(&key) && (bought || !matches!(key, "supplier" | "article_number" | "pack"));
-    for (key, label, value) in rows.into_iter().filter(|(key, ..)| shown(key)) {
+    for (key, label, value) in rows.filter(|(key, ..)| shown(key)) {
         let name = format!("{ids}.{}.{key}", l.n);
         match parts.owner.fields() {
             // Every value is a field typed here. The main part's description is the device's own.

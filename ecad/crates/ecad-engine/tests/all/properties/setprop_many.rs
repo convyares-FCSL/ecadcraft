@@ -134,7 +134,7 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("connector-lone-pin", "Connector pins without a mate", Severity::Info),
     ("connector-over", "Connector pin beyond its pin count", Severity::Info),
     ("fuse-no-insert", "Fuses without an insert", Severity::Info),
-    ("article-conflict", "One part number, two article numbers", Severity::Warning),
+    ("article-conflict", "One part, two Supplier Part Nos", Severity::Warning),
     ("part-for-missing", "Part line names a fuse or position the device lacks", Severity::Warning),
     ("style-unknown", "Style not found; drawn without it", Severity::Info),
     ("style-limits", "Style records past the limits are ignored", Severity::Info),

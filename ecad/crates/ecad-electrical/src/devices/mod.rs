@@ -32,6 +32,7 @@ pub mod texts;
 pub mod traits;
 pub(crate) mod view;
 use self::{merge::*, placing::*, tags::*, texts::*};
+use ecad_model::objects::fields::FieldId;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::CmdError;
@@ -199,8 +200,8 @@ pub const MAX_LISTED: usize = 500;
 pub const PROPERTIES: [(&str, &str); 6] = [
     ("tag", "Tag"),
     ("description", "Description"),
-    ("maker", "Maker"),
-    ("part_number", "Part number"),
+    ("maker", FieldId::PartMaker.label()),
+    ("part_number", FieldId::PartNumber.label()),
     ("location", "Location"),
     ("function", "Function"),
 ];

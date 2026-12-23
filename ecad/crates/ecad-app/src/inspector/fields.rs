@@ -16,6 +16,7 @@ use crate::settings::sheets::PropsShared;
 /// right (`auto`, `from page`); empty for none.
 pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Target>, kind: &str, row: &Row, label: &str, hint: &str) {
     let name = format!("ecad.props.{kind}.{}", row.key);
+    let label = &crate::text::item_label(label);
     let error = sh.errors.get(&row.key).cloned();
     let writable = sh.writable && row.editable && target.is_some();
     if !writable {

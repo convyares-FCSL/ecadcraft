@@ -42,16 +42,16 @@ not required lists nothing. A cable's length is the exception: each cable with n
 `cable-no-length`, at the cable. The fields and their built-in choice are in
 [the field reference](../reference/fields.md).
 
-Each field may also be given the name it is shown by (a company may call Supplier part number
+Each field may also be given the name it is shown by (a company may call Supplier Part No
 "Article No"); the stored field keeps its own. The name is used wherever the field is a heading or a
-label: the Checks rows, the BOM, wire and cable reports and their CSV (the BOM's Maker, Part number,
-Supplier and Article number columns are the part line's fields; the cable report's Type, Cores, Maker,
+label: the Checks rows, the BOM, wire and cable reports and their CSV (the BOM's Description, Qty, Unit, Manufacturer,
+Manufacturer Part No, Supplier and Supplier Part No columns are the part line's fields; the cable report's Cable type, Cores, Manufacturer,
 Length and Shield the cable's; the wire report's Wire number, Cross-section, Colour and Potential the
 wire's, also in the Wires tab), the PLC channel list's Address, Tag, Description and Safe columns (the tab,
-the I/O list page and its CSV), the generated BOM and cable pages, the device editor's Description, Maker,
-Part number, Location and Function, the cable editor's Cable type, Cores, Run length, Shield, End location
-and Gland, and a rail's or trunking run's Maker, Part number,
-Description, Supplier and Article number. A name is shown as typed,
+the I/O list page and its CSV), the generated BOM and cable pages, the Devices list and device editor's Description, Manufacturer,
+Manufacturer Part No, Location and Function, the cable editor's Cable type, Cores, Run length, Shield, End location
+and Gland, and a rail's or trunking run's Manufacturer, Manufacturer Part No,
+Description, Supplier and Supplier Part No. A name is shown as typed,
 in every language.
 
 Both are kept at two levels: the company's, in the project's standard, and the project's own over
@@ -67,7 +67,7 @@ trunking runs, wires, cables, pages, terminal strips and their accessories, conn
 channels, and locations and functions. Some objects are counted in a particular way:
 
 - A **cable type** is counted once if any cable uses it; a type no cable uses buys nothing.
-- A **terminal strip**'s terminal manufacturer, part number, supplier and order code count when any terminal
+- A **terminal strip**'s terminals' Manufacturer, Manufacturer Part No, Supplier and Supplier Part No count when any terminal
   type on it leaves them blank, and only for a strip on the BOM. Its label per level counts when any level
   of a multi-level position has no label of its own.
 - A **connector**'s location per half counts when a half has no location of its own and the connector has
@@ -90,8 +90,8 @@ Many cards carry a fix that does the usual thing in one undoable step, or opens 
 **Join** (wires that look connected), **Number them** (unnumbered nets), **Finalise** (opens
 Finalise numbering), **Use it**, **Set location**, **Set function**, **Show in Settings**, **Go to
 Standards**, **Edit block**, **Clear the page's sheet**, **Offer drawn**, **Renumber strip**,
-**Set cores…**, **Set pins**, **Place mates**, **Ignore**, **Update from library**, **Merge, quantity …**, **Remove the repeat**, and fixes named after their value (such
-as **Use A-0110 for all** on an article number conflict).
+**Set cores…**, **Set pins**, **Place mates**, **Ignore**, **Update from library**, **Merge, Qty …**, **Remove the repeat**, and fixes named after their value (such
+as **Use A-0110 for all** on a supplier part number conflict).
 
 ## Every check
 
@@ -139,7 +139,7 @@ What they do not see:
 | Two-colour wires drawn in one colour (too many dashes on the page) | `dashes-left-out` | Warning | One row per page. |
 | Wire category not found; drawn without one | `category-unknown` | Note | A wire's own wire type names none. |
 | Two wire categories are the default for one potential | `category-potential-twice` | Warning | The first by ID is used. |
-| Wire length not set (set an allowance in Standards) | `wire-allowance` | Note | A wire type with a part number has no allowance, so its BOM row has no length. |
+| Wire length not set (set an allowance in Standards) | `wire-allowance` | Note | A wire type with a manufacturer part number has no allowance, so its BOM row has no length. |
 
 ### Devices, tags, locations and functions
 
@@ -169,9 +169,9 @@ What they do not see:
 | Shown as | Name | Severity | Means |
 | --- | --- | --- | --- |
 | Fuses without an insert | `fuse-no-insert` | Note, count | Fuses that no part line serves. |
-| One part number, two article numbers | `article-conflict` | Warning | Fix: **Use … for all**. |
+| One part, two Supplier Part Nos | `article-conflict` | Warning | Fix: **Use … for all**. |
 | Part line names a fuse or position the device lacks | `part-for-missing` | Warning | |
-| Same part listed twice on one device | `part-twice` | Warning | One maker and part number on two or more lines of a device, its main part included. Two of a part is quantity 2 on one line. Fixes: **Merge, quantity …** (one line with the quantities added up) and **Remove the repeat** (one line with its own quantity). The main part is the line kept when it is one of them, else the first; its blank fields are filled from the others. Lines that give a different supplier, article number, description or pack size offer no fix: the row says what differs. Lines for another fuse, position, connector half or kit are not repeats, nor are lengths. |
+| Same part listed twice on one device | `part-twice` | Warning | One manufacturer and manufacturer part number on two or more lines of a device, its main part included. Two of a part is quantity 2 on one line. Fixes: **Merge, Qty …** (one line with the quantities added up) and **Remove the repeat** (one line with its own quantity). The main part is the line kept when it is one of them, else the first; its blank fields are filled from the others. Lines that give a different supplier, article number, description or pack size offer no fix: the row says what differs. Lines for another fuse, position, connector half or kit are not repeats, nor are lengths. |
 | No part chosen | `no-part` | Note | A device, connector half, enclosure, rail, trunking run or busbar whose part names nothing to buy: it has no BOM row. A connector with a part of its own needs none on its halves. Fix: **Choose part…** (the device with Parts (BOM) open; an enclosure or run selected on its panel page). |
 
 ### Ratings

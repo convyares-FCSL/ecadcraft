@@ -39,7 +39,7 @@ fn a_required_field_left_blank_is_one_row_named_as_the_project_shows_it() {
     let (kept, fresh) = rows(&mut h);
     assert_eq!(kept, fresh);
     // Built in, a supplier part number is not required: nothing about it is listed.
-    assert!(!kept.iter().any(|w| w.contains("Supplier part number")), "{kept:?}");
+    assert!(!kept.iter().any(|w| w.contains("Supplier Part No")), "{kept:?}");
 
     // Required and renamed in the project: one row, in the project's word.
     let r = run(&mut h, "fieldrule", json!({"field": "part.order_code", "required": "yes", "name": "Article No"}));
@@ -104,16 +104,19 @@ fn bom_headings(h: &mut H) -> (Vec<String>, String, Vec<String>) {
 fn a_renamed_field_heads_the_bom_its_csv_and_its_page_until_reset() {
     let (_tmp, mut h, _) = demo("required-names");
     let (heads, csv, page) = bom_headings(&mut h);
-    assert!(heads.iter().any(|x| x == "Maker") && csv.contains("Maker") && page.iter().any(|x| x == "Maker"), "{heads:?} {csv} {page:?}");
+    assert!(
+        heads.iter().any(|x| x == "Manufacturer") && csv.contains("Manufacturer") && page.iter().any(|x| x == "Manufacturer"),
+        "{heads:?} {csv} {page:?}"
+    );
     run(&mut h, "fieldrule", json!({"field": "part.maker", "name": "Brand"}));
     let (heads, csv, page) = bom_headings(&mut h);
     for (what, has) in [("table", heads.iter().any(|x| x == "Brand")), ("csv", csv.contains("Brand")), ("page", page.iter().any(|x| x == "Brand"))] {
         assert!(has, "the {what} is headed by the project's name: {heads:?} {csv} {page:?}");
     }
-    assert!(!heads.iter().any(|x| x == "Maker") && !csv.contains("Maker"), "the own heading is gone: {heads:?} {csv}");
+    assert!(!heads.iter().any(|x| x == "Manufacturer") && !csv.split(',').any(|x| x == "Manufacturer"), "the own heading is gone: {heads:?} {csv}");
     run(&mut h, "fieldrule", json!({"field": "part.maker", "reset": true}));
     let (heads, _, page) = bom_headings(&mut h);
-    assert!(heads.iter().any(|x| x == "Maker") && page.iter().any(|x| x == "Maker"), "reset: its own heading again");
+    assert!(heads.iter().any(|x| x == "Manufacturer") && page.iter().any(|x| x == "Manufacturer"), "reset: its own heading again");
 }
 
 /// The count a required-blank row gives (`7 parts have no X`: 7; `1 part has no X`: 1), or 0 when no row says `words`.

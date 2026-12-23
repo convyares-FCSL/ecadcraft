@@ -175,6 +175,8 @@ pub struct Reports {
     /// add-item button are greyed when not), each BOM row's item when it lists one item only, and
     /// the BOM as CSV (Qty a number, a Unit column), row for row with the shown table.
     pub view: BomView,
+    /// The fields the project shows by another name (Settings ▸ Checks).
+    pub(crate) names: crate::reports::report::Names,
     pub writable: bool,
     pub items: Vec<Option<ecad_model::LoosePartId>>,
     csv: Option<Table>,
@@ -273,6 +275,7 @@ impl Reports {
         }
         self.gos.clear();
         self.view = o.view.clone();
+        self.names.clone_from(o.field_names());
         self.ratings_in_use = o.ratings_in_use();
         self.items.clear();
         self.csv = None;
@@ -355,7 +358,8 @@ impl Reports {
         let r = ui.add_enabled_ui(writable, |ui| {
             let columns = ui.menu_button(tr!("reports.panel.columns"), |ui| {
                 let mut article = self.view.article;
-                let r = Checkbox::new(&mut article, tr!("library.draft.article_number")).show(ui);
+                let name = crate::reports::report::field_name(&self.names, ecad_model::objects::fields::FieldId::PartOrderCode);
+                let r = Checkbox::new(&mut article, &name).show(ui);
                 prim::author_id(&r, COLUMN_ARTICLE);
                 if r.changed() {
                     let v = ecad_model::naming::words::flag_word(article);
