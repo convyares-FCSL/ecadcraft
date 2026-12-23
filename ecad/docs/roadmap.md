@@ -203,7 +203,8 @@ stored form.
 
 ### In parallel: leaving CADCraft
 
-A long-lived branch of its own, worked on beside the 0.2.x releases, that ends ECAD's life as a CADCraft fork:
+A long-lived branch of its own, worked on beside the 0.2.x releases, that ends ECAD's life as a CADCraft fork
+([brief](briefs/leaving-cadcraft.md)). The outputs go into `dev` as soon as they work; the rest is merged in 0.3.0:
 
 - **Outputs first:** DXF, PDF and printing move onto the shared `craft-libs` crates.
 - **An ECAD canvas crate** of our own, based on CADCraft's work with our changes: the drawing, snaps, grips, selection,
