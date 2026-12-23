@@ -196,14 +196,15 @@ pub fn bridge_key_ok(d: &Definition, k: &PointKey) -> bool {
 pub const MAX_QUERY: usize = 60;
 
 /// The symbols matching `query`: a substring of the key, name or an alias, or the
-/// tag prefix with or without `-`. An empty query lists every symbol, in table order.
+/// tag prefix with or without `-`. The symbol whose key is the query comes first, the rest in table order. An empty
+/// query lists every symbol, in table order.
 pub fn search(query: &str) -> Vec<&'static Starter> {
     let q: String = query.trim().chars().take(MAX_QUERY).collect::<String>().to_lowercase();
     if q.is_empty() {
         return STARTERS.iter().collect();
     }
     let bare = q.trim_start_matches('-');
-    STARTERS
+    let mut found: Vec<&'static Starter> = STARTERS
         .iter()
         .filter(|s| {
             s.key.word() == q
@@ -212,5 +213,7 @@ pub fn search(query: &str) -> Vec<&'static Starter> {
                 || s.aliases.iter().any(|a| a.contains(q.as_str()))
                 || (!bare.is_empty() && s.prefix().eq_ignore_ascii_case(bare))
         })
-        .collect()
+        .collect();
+    found.sort_by_key(|s| s.key.word() != q);
+    found
 }

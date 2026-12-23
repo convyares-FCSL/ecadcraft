@@ -341,7 +341,9 @@ pub(crate) fn plan_many(
         let o = ObjectRef::Device(*c);
         match rule_for(doc, o, &key).build {
             Build::Record(plan) => {
-                ops.extend(plan(doc, o, &key, typed)?);
+                if let Some(op) = plan(doc, o, &key, typed)? {
+                    ops.extend(crate::plc::channels::with_pins(doc, op)?);
+                }
                 continue;
             }
             Build::Aspect | Build::Tag | Build::Device(_) | Build::Value(_) => {}
@@ -1042,7 +1044,9 @@ impl Generic for Setprop {
                 let changed = op.is_some();
                 // Every way in shows what a rating read as.
                 let answer = move |doc: &Document| record_answer(doc, object, &key, changed);
-                let out = Outcome::edit_then("Set property", op.into_iter().collect(), answer);
+                // A card's count also says how its pins are numbered.
+                let ops = op.map(|op| crate::plc::channels::with_pins(doc, op)).transpose()?.unwrap_or_default();
+                let out = Outcome::edit_then("Set property", ops, answer);
                 Ok(if changed { out.echo_message() } else { out })
             }
         }

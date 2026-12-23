@@ -12,6 +12,12 @@ pub const REFUSED_COMMANDS: &[&str] = &["bedit", "bsave", "bsaveas", "bclose", "
 /// routine keeps an undo step of its own.
 pub const LISP_REFUSED: &str = "LISP is not available on ECAD pages: it changes the drawing outside the commands ECAD records";
 
+/// The commands that only change which object is drawn over another, by the part of their ID before any `.`.
+const DRAW_ORDER_COMMANDS: &[&str] = &["draworder", "texttofront", "hatchtoback"];
+
+/// Why they are refused: a page draws its objects in an order of its own and stores no other.
+const DRAW_ORDER_REFUSED: &str = "A page keeps no draw order: nothing was moved in front or behind. Move or resize the objects that overlap";
+
 impl DocumentOwner for Project {
     fn refuse_start(&self, _s: &Session, uid: u64, start: Start<'_>) -> Option<String> {
         self.page_of(uid)?;
@@ -19,6 +25,7 @@ impl DocumentOwner for Project {
             Start::Lisp => Some(LISP_REFUSED.into()),
             Start::Command("appload" | "lisp") => Some(LISP_REFUSED.into()),
             Start::Command("oops") => self.page_of(uid).and_then(|page| self.oops.refuse_start(uid, page)),
+            Start::Command(id) if id.split('.').next().is_some_and(|c| DRAW_ORDER_COMMANDS.contains(&c)) => Some(DRAW_ORDER_REFUSED.into()),
             Start::Command(id) if REFUSED_COMMANDS.contains(&id) => {
                 Some(format!("{} is not available on ECAD pages: it edits blocks outside the commands ECAD records", id.to_ascii_uppercase()))
             }
@@ -102,8 +109,8 @@ impl DocumentOwner for Project {
         }
         if t.ops.is_empty() {
             // Only differences that are not recorded (header variables such as the current layer).
-            // A new draw order (TEXTTOFRONT, DRAWORDER) is not recorded either: the page is drawn
-            // in the projection's order again (derived texts are on every page).
+            // A new order of the objects is not recorded either: the page is drawn in the projection's
+            // order again (derived texts are on every page).
             let reordered = !now.model.iter().map(|e| e.handle).eq(last.model.iter().map(|e| e.handle));
             if let Some(v) = self.pages.get_mut(&page) {
                 v.last = Some(now);

@@ -10,7 +10,8 @@ points are in [Wires](wires.md).
 
 1. Hover **Device** on the tool strip and choose **Symbol**. The picker opens at the top left of
    the page: **Symbol | Connector**, a search, and the symbols as tiles.
-2. Type a few letters (`coil`, `cont`, `fuse`, `protection`) and click a tile. The picker then
+2. Type a few letters (`coil`, `cont`, `fuse`, `protection`) and click a tile, or press Enter for the first one
+   shown. With no match, Enter places nothing and the symbol used before leaves the cursor. The picker then
    offers what the symbol can be placed as: **New device (-K02)** first, then the devices that can
    take it (a contact lists the devices with a coil first, and only devices that carry contacts: switching gear,
    protection, sensors, a part that offers contacts, or a device that has one already; never a motor or a lamp).

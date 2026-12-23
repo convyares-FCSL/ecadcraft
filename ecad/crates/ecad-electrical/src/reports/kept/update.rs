@@ -261,7 +261,7 @@ impl ReportModels {
                     self.checks_changed += 1;
                 }
             }
-            if k.0.device().is_some_and(|d| self.for_missing.remove(&(d, k.1))) {
+            if k.0.device().is_some_and(|d| self.for_missing.remove(&(d, k.1)) | self.part_twice.remove(&(d, k.1)).is_some()) {
                 self.checks_changed += 1;
             }
         }
@@ -370,12 +370,36 @@ impl ReportModels {
         if let Some(m) = main {
             self.add_entry(m);
         }
+        self.find_repeats(c);
         if gaps > 0 {
             self.fuse_gaps.insert(c, gaps);
             self.checks_changed += 1;
         }
         if inserts > 0 {
             self.inserts.insert(c, inserts);
+            self.checks_changed += 1;
+        }
+    }
+
+    /// The parts device `c` lists on more than one line, from its entries. Lines are the same when they give one part to
+    /// one place: another connector half, kit or `for` is another use of it, and lengths are cut one by one.
+    fn find_repeats(&mut self, c: DeviceId) {
+        let low = |v: &Option<String>| v.as_deref().unwrap_or("").to_lowercase();
+        let mut seen: BTreeMap<_, (u8, PartTwice)> = BTreeMap::new();
+        for ((_, line), e) in self.entries.range((Owner::Device(c), 0)..=(Owner::Device(c), u8::MAX)) {
+            if e.part_number.is_none() || e.metres {
+                continue;
+            }
+            let same = (low(&e.maker), low(&e.part_number), e.tag.clone(), e.kit.clone(), e.subs.clone(), e.missing.clone());
+            seen.entry(same)
+                .and_modify(|(_, t)| {
+                    t.lines += 1;
+                    t.qty = t.qty.checked_add(e.qty).unwrap_or(t.qty);
+                })
+                .or_insert((*line, PartTwice { lines: 1, qty: e.qty }));
+        }
+        for (line, t) in seen.into_values().filter(|(_, t)| t.lines > 1) {
+            self.part_twice.insert((c, line), t);
             self.checks_changed += 1;
         }
     }
