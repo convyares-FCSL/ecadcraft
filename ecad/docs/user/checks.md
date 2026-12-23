@@ -119,8 +119,8 @@ What they do not see:
 - A pole bypassed through another device, such as a second contact left closed across it.
 - A supply that goes nowhere at a device none of whose poles is wired through: it looks like a device still being drawn.
 - A supply that goes nowhere when the same line also feeds something else, ends in a free line, an arrow with no partner
-  or a plug with no mate, or comes to a sensor, a PLC card, a breaker or a general device: the check can't tell what
-  those need, so it stays quiet.
+  or a plug with no mate, or comes to a sensor, a PLC card or a general device: the check can't tell what those
+  need, so it stays quiet. A line that also goes on to a breaker is still reported.
 - Terminals not linked that go to a sensor, a PLC card, a breaker or a general device, and terminals with no wire or no
   potential.
 

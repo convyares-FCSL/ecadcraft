@@ -183,8 +183,11 @@ struct Reach {
     fed: bool,
     /// A load, or a supply's own input.
     load: bool,
-    /// Something the trace can't judge: a sensor, a PLC card, a general device, the line side of a breaker, a plug with no
-    /// mate, an arrow with no partner, or more nets than a trace visits.
+    /// Another point of a fuse or breaker, such as its line side: the supply goes on from here, so it is neither a feed nor
+    /// a load.
+    protection: bool,
+    /// Something the trace can't judge: a sensor, a PLC card, a general device, a plug with no mate, an arrow with no
+    /// partner, or more nets than a trace visits.
     unknown: bool,
     /// A line drawn on with a free end.
     free_end: bool,
@@ -222,6 +225,7 @@ fn reach(doc: &Document, start: NetKey) -> Reach {
                         Some(PointRole::Supply) => r.load = true,
                         _ => r.unknown = true,
                     },
+                    DeviceType::Protection(_) => r.protection = true,
                     DeviceType::Load(_) | DeviceType::Motor(_) | DeviceType::Indicator(_) => r.load = true,
                     DeviceType::Switching(s) if s.operator != Operator::Manual => r.load = true,
                     _ => r.unknown = true,
@@ -276,9 +280,9 @@ pub(super) fn dead_ends(doc: &Document, c: DeviceId) -> (Vec<Check>, BTreeSet<Ne
         }
         let name = |t: &ConnectionPointId| wires::words::point_words(doc, *t);
         let said = if far.len() == 1 {
-            Sentence::new("The line into {point} feeds nothing: {far} has no wire")
+            Sentence::new("The line into {point} stops there: {far} has no wire")
         } else {
-            Sentence::new("The line into {point} feeds nothing: {far} have no wire")
+            Sentence::new("The line into {point} stops there: {far} have no wire")
         };
         let said = said.with("point", name(near)).with("far", far.iter().map(name).collect::<Vec<_>>().join(", "));
         let (page, at) = connection_point_place(doc, *near);
@@ -349,11 +353,12 @@ pub(super) fn strip_links(doc: &Document, c: DeviceId) -> (Vec<Check>, BTreeSet<
             }
             groups.push(Group { points, reach, fixed });
         }
-        let fed: Vec<&Group> = groups.iter().filter(|g| g.reach.fed).collect();
+        // A group that touches a fuse or breaker at all is on the supply's side of the loads.
+        let fed: Vec<&Group> = groups.iter().filter(|g| g.reach.fed || g.reach.protection).collect();
         if fed.is_empty() {
             continue;
         }
-        for g in groups.iter().filter(|g| !g.reach.fed && g.reach.load && !g.reach.unknown) {
+        for g in groups.iter().filter(|g| !g.reach.fed && !g.reach.protection && g.reach.load && !g.reach.unknown) {
             // Numbers fixed by hand that differ: two circuits on purpose.
             if !g.fixed.is_empty() && fed.iter().all(|f| !f.fixed.is_empty() && f.fixed.is_disjoint(&g.fixed)) {
                 continue;

@@ -137,7 +137,7 @@ fn a_supply_into_a_pole_with_nothing_after_it_is_a_warning() {
     d.live(&[[130.0, 230.0], [130.0, 205.0]], "24V");
     let rows = d.rows(Kind::SupplyDeadEnd);
     assert_eq!(rows.len(), 1, "{rows:?}");
-    assert!(rows[0].contains("feeds nothing") && rows[0].contains("-K94:23") && rows[0].contains("-K94:24"), "{rows:?}");
+    assert!(rows[0].contains("stops there") && rows[0].contains("-K94:23") && rows[0].contains("-K94:24"), "{rows:?}");
     // A load after it: the supply goes somewhere.
     d.place("lamp", "H95", [130.0, 170.0]);
     d.wire(&[[130.0, 195.0], [130.0, 175.0]]);
@@ -268,4 +268,32 @@ fn two_lines_or_an_earthed_return_in_one_net_stay_a_note() {
         d.run("jumper", json!({"strip": strip, "positions": "1-2"}));
         assert_eq!((d.rows(Kind::JoinsPotentials).len(), d.rows(Kind::MixedPotentials).len()), (joins, mixed + 1), "{pair:?}");
     }
+}
+
+/// The line into the open pole also goes to a breaker: the pole is still a dead end.
+#[test]
+fn a_tap_to_a_breaker_does_not_hide_a_dead_end() {
+    let mut d = Drawn::new("dead-end-tap");
+    two_poles(&mut d);
+    d.place("mcb1", "Q94", [160.0, 200.0]);
+    d.live(&[[130.0, 230.0], [130.0, 205.0]], "24V");
+    d.live(&[[130.0, 230.0], [130.0, 240.0], [160.0, 240.0], [160.0, 210.0]], "24V");
+    let rows = d.rows(Kind::SupplyDeadEnd);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+}
+
+/// A strip whose supply shows only as the breaker it goes on to: the terminal nothing feeds is still found.
+#[test]
+fn a_terminal_going_on_to_a_breaker_shows_the_strip_is_fed() {
+    let mut d = Drawn::new("not-linked-breaker");
+    d.place("terminal_block", "X96", [100.0, 230.0]);
+    d.place("terminal_block", "X96", [130.0, 230.0]);
+    d.place("mcb1", "Q96", [100.0, 200.0]);
+    d.place("lamp", "H96", [130.0, 200.0]);
+    d.live(&[[130.0, 230.0], [130.0, 205.0]], "24V");
+    assert!(d.rows(Kind::StripNotLinked).is_empty());
+    d.live(&[[100.0, 230.0], [100.0, 210.0]], "24V");
+    let rows = d.rows(Kind::StripNotLinked);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(rows[0].contains("-X96: 2 (24V)"), "{rows:?}");
 }
