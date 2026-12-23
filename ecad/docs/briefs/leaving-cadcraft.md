@@ -1,6 +1,6 @@
 # Leaving CADCraft: one canvas of our own
 
-Status: Approved (owner, 2026-12-23), under way: steps 0 to 3 are done on the branch; step 4, the canvas, waits for 0.2.8
+Status: Approved (owner, 2026-12-23), under way: steps 0 to 3 are done on the branch; step 4, the canvas, is next, and only its translator and switch wait for 0.2.8
 Release: the doorway (step 0) in `dev` before 0.2.8; the rest on its own branch beside the 0.2.x releases, merged last, as
 part of 0.3.0 ([roadmap](../roadmap.md))
 
@@ -168,9 +168,10 @@ text tool, so the cloud and the note are only in the caption's menu, and the sym
 1. **Prove the outputs.** One page to DXF and to PDF through `craft-dxf` and `craft-pdf`, compared with today's files.
 2. **Outputs moved:** DXF in and out, PDF, the Print Book. `cadcraft-io` gone from the doorway.
 3. **The shell off `cadcraft-ui-egui`,** except the canvas: window, dialogs, keys, theme, fonts, control channel.
-4. **The canvas, headless:** objects, geometry, selection, snaps, prompts and the kept commands. `ecad-engine` and
-   `ecad-mcp` run on it.
-5. **The canvas view:** pages first, then the symbol builder, then the title block editor. Their own canvases go.
+4. **The canvas, headless:** objects, geometry, selection, snaps, prompts and the kept commands, built beside CADCraft's
+   and tested against it ([the plan](#step-4-in-pieces)). Nothing in ECAD runs on it yet.
+5. **The canvas view, and the switch:** the page view, then `ecad-engine`, `ecad-mcp` and the app go over to the new canvas
+   together, after 0.2.8. Then the symbol builder, then the title block editor. Their own canvases go.
 6. **The common tools** (sections 2 and 3) on all three, with their ribbon buttons.
 7. **In 0.3.0, once the 0.2.x releases and this branch are both done:** merge, then one reorganisation. The seam and the
    CADCraft tree go, with its documents, workflows and brand files; `ecad/` moves to the repository root; the fork ends.
@@ -181,11 +182,42 @@ reference-pack run on the branch, compared with `dev`.
 
 Agree the look of any new tool on screen before writing its tests.
 
+### Step 4 in pieces
+
+The engine and the page view hold the same live drawing (`Session`), so they can't change canvas one at a time. The new
+canvas is therefore built complete beside the old one, inside `ecad-canvas`, and ECAD switches to it once.
+
+| Piece | What | Waits for 0.2.8 |
+| --- | --- | --- |
+| A | **Shapes and geometry:** line, polyline, arc, circle, text, point and placed symbol, with their styles, blocks and layers | no |
+| B | **Finding things:** picking, window and fence selection, object snaps, grips | no |
+| C | **Working:** the session, prompts, typed distances and points, one-step undo, the owner hooks as ordinary parts | no |
+| D | **Commands in use today** (list below) | no |
+| E | **The picture:** the display list and the image made from it, for the window, PDF and agents | no |
+| F | **Commands to add,** agreed in section 3 | no; their ribbon buttons come in step 6 |
+| G | **Fill and multi-line text** | yes: the file must hold them first |
+| H | **The translator** (`convert.rs`, `translate/`) and the switch, with the page view of step 5 | yes |
+
+- **How each piece is proved.** The same input goes to CADCraft's canvas and to ours, and the results are compared:
+  the shapes after a command, what a click picks, which snap wins, the picture. The input is the demo project and awkward
+  cases. A difference is a fault, or is agreed and written down. These tests go at the switch, with CADCraft; each piece
+  keeps ordinary tests of its own.
+- **Commands in use today, all kept:** line, polyline, rectangle, circle, arc, text, edit text, revision cloud; move, copy,
+  rotate, mirror, scale, stretch, erase, oops, explode, join, trim, extend, array; undo, redo; cut, copy, paste, select,
+  select all; zoom and pan; snap, grid, ortho, polar; and the reads agents use (`entities`, `texts`, `shapes`, `usage`,
+  `loops`, `drawing.inspect`, `getvar`).
+- **Added in F:** the first table of section 3, nothing else.
+- **Everything else is not copied.** It stops being available when ECAD switches, CADCraft's own interface (`--cad-ui`)
+  included.
+- **Size.** CADCraft's drawing engine is about 108,000 lines without its tests, 79,000 of them commands. The pieces above
+  come from about 40,000 to 45,000 lines of it and of the crates beside it, before trimming (an estimate).
+- **Not touched before the switch:** any other crate. The doorway's list stays as it is until then.
+
 ## 5. Beside the other work
 
 | Other work | Where it meets this | Rule |
 | --- | --- | --- |
-| 0.2.8: field-level operations, the format changes of section 3 | `translate/`, `convert.rs` | 0.2.8 lands first; step 4 starts after it |
+| 0.2.8: field-level operations, the format changes of section 3 | `translate/`, `convert.rs` | 0.2.8 lands first; pieces G and H start after it, A to F don't wait |
 | 0.2.8: saving without Save | CADCraft's save and close prompts | Built in ECAD's own code, not as another CADCraft patch |
 | 0.2.12 and 0.2.13: door drawing at true size, printing | `export/` | Goes ahead in `dev`: the scale is ECAD's own code, above the DXF writer. The branch takes it in |
 | 0.2.14: theme | `cadcraft-ui-egui` theme | On ECAD's own tokens, in `dev`; the branch takes it in |
