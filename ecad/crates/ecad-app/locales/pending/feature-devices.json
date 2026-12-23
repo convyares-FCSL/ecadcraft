@@ -1,5 +1,15 @@
 {
   "en": {
-    "workspace.detail.one_piece": "It is one piece."
+    "workspace.detail.one_piece": "It is one piece.",
+    "devices.list.trip_curve": "curve {curve}",
+    "devices.list.trip_class": "class {class}"
+  },
+  "fr": {
+    "devices.list.trip_curve": "courbe {curve}",
+    "devices.list.trip_class": "classe {class}"
+  },
+  "de": {
+    "devices.list.trip_curve": "Kurve {curve}",
+    "devices.list.trip_class": "Klasse {class}"
   }
 }

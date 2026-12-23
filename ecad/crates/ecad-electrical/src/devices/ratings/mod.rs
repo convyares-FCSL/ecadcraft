@@ -191,6 +191,39 @@ pub fn line(doc: &ecad_model::Document, d: &Device) -> Option<String> {
     d.device_type.rating_line(&words)
 }
 
+/// The fields of [`rated_at`]: a protective device's current or setting range, and its curve or class.
+const RATED_AT: &[&str] = &["curve", "current", "current_range", "trip_class", "class"];
+
+/// One rated current for a list: the parts of the rating line that say it (each field's word and its text, `curve B`
+/// then `16 A`, or `2.5–4 A` then `class 10`), and the current it sorts by, in amperes (a range's top).
+#[derive(Debug, Clone, PartialEq)]
+pub struct RatedAt {
+    pub parts: Vec<(&'static str, String)>,
+    pub amps: Option<f64>,
+}
+
+/// What a protective device is rated at: one [`RatedAt`], or for a fuse bank one for each different fuse rating.
+/// Empty for any other device, and when neither a current nor a curve or class is set.
+pub fn rated_at(t: &DeviceType) -> Vec<RatedAt> {
+    let DeviceType::Protection(p) = t else { return Vec::new() };
+    let Protection::FuseBank(bank) = p else {
+        let mut parts = t.rating_parts();
+        parts.retain(|(word, _)| RATED_AT.contains(word));
+        let rated = RatedAt { parts, amps: p.rated_current(None).map(|a| a.0) };
+        return Some(rated).filter(|r| !r.parts.is_empty()).into_iter().collect();
+    };
+    let mut out: Vec<RatedAt> = Vec::new();
+    for rating in bank.outputs.values() {
+        let fuse = Protection::Fuse(ecad_model::objects::devices::SingleFuse { rating: rating.clone(), serves: None });
+        for r in rated_at(&DeviceType::Protection(fuse)) {
+            if !out.contains(&r) {
+                out.push(r);
+            }
+        }
+    }
+    out
+}
+
 /// What a command that set `key` on `d` says it read: `Read: curve B, 16 A.`, or that the text
 /// was kept as a note; `None` for any other key, or nothing set.
 pub fn echo(d: &Device, key: &str) -> Option<String> {

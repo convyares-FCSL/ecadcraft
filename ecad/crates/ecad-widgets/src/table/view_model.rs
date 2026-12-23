@@ -41,7 +41,7 @@ enum SortVal {
 impl SortVal {
     fn of(cell: &Cell, words: &Words) -> SortVal {
         match cell {
-            Cell::Number(v, _) | Cell::Meter { value: v, .. } => SortVal::Num(*v),
+            Cell::Number(v, _) | Cell::Quantity { value: v, .. } | Cell::Meter { value: v, .. } => SortVal::Num(*v),
             Cell::Toggle(on) | Cell::Check(on) => SortVal::Num(f64::from(u8::from(*on))),
             Cell::Empty => SortVal::Text(String::new()),
             c => SortVal::Text(c.text(words).into_owned()),

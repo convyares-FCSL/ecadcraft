@@ -208,6 +208,7 @@ pub(crate) fn draw_with_id(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, f
     match cell {
         Cell::Text(t) => text(ui, rect, t, color(s.text), align),
         Cell::Number(v, unit) => text(ui, rect, &crate::table::source::number_text(*v, unit), color(s.text), Align::Right),
+        Cell::Quantity { text: t, .. } => text(ui, rect, t, color(s.text), Align::Right),
         Cell::Input(t) => input_draw(ui, rect, t, align, focused),
         Cell::Read { text: t, go: false } => text(ui, rect, t, color(s.text_2), align),
         Cell::Read { text: t, go: true } => {
