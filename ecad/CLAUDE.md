@@ -3,6 +3,9 @@
 This folder holds all ECAD code as a Cargo workspace of its own. CADCraft (the parent directory's
 `crates/`, `apps/`, `xtask/`) is the upstream drawing platform and is used by path dependency.
 
+- **Start here: [`HOW-WE-WORK.md`](HOW-WE-WORK.md)** (beside this file) says how work runs: lanes, builds, tests, pull requests and
+  releases. Read it before starting anything. Where the steps here differ, that page wins. The work itself is listed in
+  [`docs/roadmap.md`](docs/roadmap.md), and nowhere else.
 - **Reading.** `docs/developer/architecture.md` holds the fixed principles, the crates and layers and the
   document model; read it once. In `docs/design/decisions.md` (the binding decisions, by topic) read the
   topics for your area rather than the whole log. Libraries, checkpoints and migration rewriting must not be
@@ -42,8 +45,8 @@ This folder holds all ECAD code as a Cargo workspace of its own. CADCraft (the p
     of its own. A feature reaches `dev` by **one PR** when it works; the owner may take it in more
     than one PR if it grows large.
   - **Roadmap items run as a rolling wave** (`HOW-WE-WORK.md`, "Release shape"): a lane keeps its
-    worktree and build, its context is cleared after each item, and items are merged locally into one branch, one PR for the wave, its wider checks run once. Where the
-    steps for workers and branches here differ, that page wins.
+    worktree and build, and its context is cleared after each item. Items are merged locally into one
+    branch, checked once, and go up as one PR.
   - **Release:** the owner tries a stamped build of `dev`, and tags that commit. No PR into `main` and no
     full suite: the last fixes have had the quick check and the tests of the code they touch. Only
     wrong wiring, a wrong BOM or lost work holds a tag; anything else goes on the roadmap.
