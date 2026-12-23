@@ -660,6 +660,9 @@ pub struct Inspector {
     /// The selected device's part set, read only; empty when it has
     /// no part lines.
     pub parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
+    /// How many of its main part the selected device takes, in words (`2`, `2.5 m`); `None` for no device and for a
+    /// terminal strip, which is bought by its terminals.
+    main_qty: Option<String>,
     /// "update available" for the selected symbol.
     pub symbol_update: Option<SymbolUpdate>,
     /// The selected symbol's own texts (its Texts section).
@@ -742,6 +745,7 @@ struct Built {
     placements: Vec<RepresentationId>,
     connector: Vec<ConnectorRow>,
     parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
+    main_qty: Option<String>,
     update: Option<SymbolUpdate>,
     device: Option<DeviceDetails>,
     page_words: Option<(String, String)>,
@@ -894,6 +898,12 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
         What::Symbol(c, _) => ecad_electrical::reports::bom::part_set(doc, c),
         _ => Vec::new(),
     };
+    let main_qty = match what {
+        What::Symbol(c, _) if ecad_electrical::terminal_strips::strip_of(doc, c).is_none() => {
+            ecad_electrical::reports::bom::part_rows(doc, c).into_iter().next().map(|r| r.qty)
+        }
+        _ => None,
+    };
     let update = match what {
         What::Symbol(_, rep) => {
             ecad_electrical::symbols::graphics::update_available(doc, rep).map(|(_, shown, newest)| SymbolUpdate { rep, shown, newest })
@@ -913,7 +923,7 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
         What::Symbol(c, rep) => symbol_texts(doc, c, rep),
         _ => None,
     };
-    Built { rows, deps, placements, connector, parts, update, device, page_words, texts }
+    Built { rows, deps, placements, connector, parts, main_qty, update, device, page_words, texts }
 }
 
 /// Bring the inspector's rows up to date (its update map).
@@ -967,7 +977,7 @@ fn sync(t: &mut App) {
             i.what = what;
             let b = rows.unwrap_or_default();
             (i.rows, i.deps, i.placements, i.connector, i.parts, i.symbol_update) = (b.rows, b.deps, b.placements, b.connector, b.parts, b.update);
-            i.texts = b.texts;
+            (i.texts, i.main_qty) = (b.texts, b.main_qty);
             (i.device, i.page_words) = (b.device, words.or(b.page_words));
             i.connector_edits.clear();
             i.rebuilds += 1;
@@ -1144,6 +1154,35 @@ impl Inspector {
             if r.clicked() {
                 out.push(InspectorAction::Placements(self.placements.clone()));
             }
+        }
+    }
+}
+
+/// The stable id (author id) of the main part's quantity field, and its key in the edits and refusals.
+pub const MAIN_QTY: &str = "ecad.inspector.parts.qty";
+
+impl Inspector {
+    /// How many of its main part device `c` takes, typed here.
+    pub(super) fn show_main_qty(&mut self, ui: &mut egui::Ui, c: ecad_model::DeviceId, writable: bool, out: &mut Vec<InspectorAction>) {
+        let Some(stored) = self.main_qty.clone() else { return };
+        let label = tr!("reports.headers.qty");
+        if !writable {
+            widgets::read(ui, label, &stored, MAIN_QTY);
+            return;
+        }
+        let invalid = self.errors.contains_key(MAIN_QTY);
+        let buf = self.edits.entry(MAIN_QTY).or_insert_with(|| stored.clone());
+        let id = ui.make_persistent_id((MAIN_QTY, c));
+        let r = widgets::row(ui, label, |ui| widgets::input(ui, buf, ("", "", label, MAIN_QTY), id, invalid));
+        let typed = buf.trim().to_string();
+        if r.lost_focus() && !crate::shell::keys::take_escape(ui.ctx()) && typed != stored {
+            out.push(InspectorAction::Run(MAIN_QTY, crate::workspace::detail::main_qty_line(c, &typed).map_err(AppError::from)));
+        } else if !r.has_focus() {
+            // Not being typed in: it follows the stored value.
+            self.edits.remove(MAIN_QTY);
+        }
+        if let Some(e) = self.errors.get(MAIN_QTY) {
+            ui.label(widgets::rich(ui, e, ecad_widgets::tokens::ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error)));
         }
     }
 }

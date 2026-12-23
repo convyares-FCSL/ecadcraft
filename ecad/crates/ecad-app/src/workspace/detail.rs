@@ -528,11 +528,24 @@ const FIELD_LINE: u8 = u8::MAX;
 /// The room kept beside the head's check line for how many more there are.
 const MORE_W: f32 = 64.0;
 
+/// The command that sets how many of its main part device `c` takes, as typed: `2`, or `2.5 m` for a length (a bare
+/// number keeps the unit it has). Empty is one.
+pub(crate) fn main_qty_line(c: DeviceId, typed: &str) -> Result<String, ecad_electrical::CmdError> {
+    use ecad_electrical::reports::commands::parts::{Partset, PartsetParams};
+    let t = typed.trim();
+    let (number, unit) = t.strip_suffix('m').map_or((t, None), |n| (n.trim_end(), Some("m".to_string())));
+    let quantity = Some(if t.is_empty() { "1" } else { number }.to_string());
+    ecad_engine::commands::line::<Partset>(&PartsetParams { device: c.hex(), quantity, unit, ..Default::default() })
+}
+
 /// The command that writes `key` of part line `n` of device `c`: the main part's maker and part number are
-/// the device's own properties; a further line is a part line.
+/// the device's own properties, its quantity the part's; a further line is a part line.
 fn part_cmd(c: DeviceId, n: u8, key: &str, v: &str) -> Option<String> {
     use ecad_electrical::commands::input::TextOrNumber;
     use ecad_electrical::reports::commands::bom;
+    if n == 0 && key == "qty" {
+        return main_qty_line(c, v).ok();
+    }
     if n == 0 {
         return crate::plc::card_editor::field_line(c, key, v);
     }
@@ -621,17 +634,17 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
         for (key, label, value) in rows {
             let name = format!("ecad.project.detail.part.{}.{key}", l.n);
             match owner {
-                // Every value is a field typed here. The main part's description is the device's own; its
-                // quantity is one piece of the device, so that field is shown but not open yet.
+                // Every value is a field typed here. The main part's description is the device's own.
                 Some(o) => {
-                    // An enclosure keeps a maker and a part number only.
+                    // An enclosure keeps a maker and a part number only; it and a cable are one piece each.
                     let no_field = matches!(parts.owner, PartsOwner::Enclosure(..)) && key == "description";
-                    let fixed = (l.n == 0 && key == "qty") || no_field;
+                    let one = !matches!(parts.owner, PartsOwner::Device(_)) && key == "qty";
+                    let fixed = one || no_field;
                     let e = store.text(o, l.n, key, value);
                     let r = w::row(ui, label, |ui| {
                         ui.add_enabled_ui(can && !fixed, |ui| TextEntry::new(&mut e.1, label).author_id(&name).show(ui)).inner
                     });
-                    let r = if fixed { r.on_disabled_hover_text(tr!("workspace.detail.main_qty_later")) } else { r };
+                    let r = if one { r.on_disabled_hover_text(tr!("workspace.detail.one_piece")) } else { r };
                     let done = r.lost_focus() || (r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
                     if done && e.1.trim() != e.0.trim() {
                         match &parts.owner {
@@ -751,7 +764,7 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
     };
     let part_lines = owner
         .zip(t.project.clone())
-        .and_then(|(c, p)| p.read(&mut t.cad.session, |p, _| ecad_electrical::reports::bom::part_set(p.ledger.document(), c)).ok())
+        .and_then(|(c, p)| p.read(&mut t.cad.session, |p, _| ecad_electrical::reports::bom::part_rows(p.ledger.document(), c)).ok())
         .unwrap_or_default();
     t.panel.devices.store.part_lines = (owner, part_lines);
     let mut slot_edit = None;
@@ -962,7 +975,8 @@ pub(crate) const MAIN: &str = "Main";
 pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::reports::bom::PartSetRow]) -> Vec<PartLine> {
     let (maker, part_number, description) = main;
     let own = |v: &Option<String>| v.clone().unwrap_or_default();
-    std::iter::once(PartLine { n: 0, qty: "1".into(), description: description.into(), maker: maker.into(), part_number: part_number.into() })
+    let qty = rows.iter().find(|r| r.n == 0).map_or_else(|| "1".to_string(), |r| r.qty.clone());
+    std::iter::once(PartLine { n: 0, qty, description: description.into(), maker: maker.into(), part_number: part_number.into() })
         .chain(rows.iter().filter(|r| r.n != 0).map(|r| PartLine {
             n: r.n,
             qty: r.qty.clone(),

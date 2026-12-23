@@ -13,6 +13,18 @@ fn run(h: &mut H, id: &str, p: Value) -> Value {
     r
 }
 
+/// Type `text` into the field with the stable id `id`, replacing what is there, and press Enter.
+fn type_into(h: &mut H, id: &str, text: &str) {
+    use eframe::egui::{Key, Modifiers};
+    crate::common::get_by_key(h, id).focus();
+    h.run_steps(1);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    crate::common::get_by_key(h, id).type_text(text);
+    h.run_steps(1);
+    h.key_press(Key::Enter);
+    h.run_steps(4);
+}
+
 /// The BOM rows that buy part number `pn`: each row's tag cell and quantity cell.
 fn bought(h: &mut H, pn: &str) -> Vec<(String, String)> {
     let bom = run(h, "bom", json!({"limit": 500}));
@@ -204,4 +216,43 @@ fn repeats_that_disagree_offer_no_button_and_say_what_differs() {
     // Too many for one line: only the merge goes.
     run(&mut h, "partline", json!({"device": k.hex(), "line": 1, "set": {"pack": null, "qty": 9999}}));
     assert_eq!(twice(&mut h, "-K01")[0].1.len(), 1);
+}
+
+/// The main part's quantity is a field in both of the device's panels (Draw's Device card, and Project ▸ Devices'
+/// right panel): what is typed is what the BOM buys, one undo step each, and a value that does not read is refused.
+#[test]
+fn the_main_parts_quantity_is_typed_in_the_devices_panel() {
+    use crate::pages::project_panel::head;
+    use ecad_app::shell::{ListsView, Workspace};
+    let (_tmp, mut h, _) = demo("main-quantity-typed");
+    let k = doc(&mut h).components_tagged("-K01")[0];
+    run(&mut h, "partset", json!({"device": "-K01", "made_by": {"company": "Generic", "part_number": "CT-9Q"}}));
+
+    // Its first symbol on a schematic page: a footprint shows on the panel's own page.
+    let rep = ecad_electrical::symbols::reps::goto(&doc(&mut h), k, None).unwrap();
+    h.state_mut().set_workspace(Workspace::Draw);
+    h.state_mut().goto_symbols(&[rep]).unwrap();
+    h.run_steps(6);
+    let before = head(&mut h);
+    let field = ecad_app::inspector::MAIN_QTY;
+    type_into(&mut h, field, "3");
+    assert_eq!(bought(&mut h, "CT-9Q")[0].1, "3");
+    assert_eq!(head(&mut h), before + 1, "one transaction");
+    type_into(&mut h, field, "1.5");
+    assert_eq!(head(&mut h), before + 1, "part of a piece writes nothing");
+    assert!(h.state().settings.inspector.errors.contains_key(field), "and says why");
+
+    h.state_mut().show_project_tab(ListsView::Devices);
+    h.run_steps(4);
+    h.state_mut().show_device_row(k);
+    h.run_steps(6);
+    let field = "ecad.project.detail.part.0.qty";
+    type_into(&mut h, field, "4");
+    assert_eq!(bought(&mut h, "CT-9Q")[0].1, "4");
+    type_into(&mut h, field, "2.5 m");
+    let main = doc(&mut h).devices()[&k].main.clone().unwrap();
+    assert_eq!(main.counted_in(), ecad_model::objects::loose_part::ItemUnit::Metres);
+    type_into(&mut h, field, "3.5");
+    let main = doc(&mut h).devices()[&k].main.clone().unwrap();
+    assert_eq!((main.count().to_string().as_str(), main.counted_in()), ("3.5", ecad_model::objects::loose_part::ItemUnit::Metres), "still a length");
 }

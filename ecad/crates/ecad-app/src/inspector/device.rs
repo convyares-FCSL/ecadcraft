@@ -231,6 +231,9 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
         for row in s.rows.iter().filter(|r| r.place == DevicePlace::Parts) {
             fields::prop(ui, sh, target, "device", row, &row.label, if parts.is_empty() { "" } else { tr!("devices.detail.main_part") });
         }
+        if let Some(c) = d.component {
+            insp.show_main_qty(ui, c, cx.writable, out);
+        }
         ui.horizontal(|ui| {
             w::button(ui, tr!("devices.detail.accessory"), false, Some(crate::text::label(NOT_YET)));
             w::button(ui, tr!("devices.detail.from_catalogue"), false, Some(crate::text::label(NOT_YET)));

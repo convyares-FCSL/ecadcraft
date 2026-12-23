@@ -22,7 +22,8 @@ Select a symbol of a device. **Page** folds to one line, and **Device** shows wh
 the device:
 
 - **Identity**: Tag, Function, Location, Description, the symbol type and its tag prefix;
-- **Parts**: Maker, Part number, and the device's part lines read only (see [reports.md](reports.md));
+- **Parts**: Maker, Part number and **Qty** (how many of its main part the device takes: `2`, or `2.5 m` for a
+  length), and the device's part lines read only (see [reports.md](reports.md));
 - **Rating and datasheet** (folded): size, mounting, cut-out, a strip's pitch and the power values;
 - **Notes and attributes** (folded): the device's other values, such as its user fields;
 - **Connections**: how many of its connection points are wired, and **On the symbol**, which goes to the
