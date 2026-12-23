@@ -31,7 +31,6 @@ pub(crate) const UPSTREAM_COMMANDS: &[(&str, Offered)] = &[
     ("arc", Offered::Write),
     ("rectang", Offered::Write),
     ("text", Offered::Write),
-    ("mtext", Offered::Write),
     ("textedit", Offered::Write),
     // Revision clouds, ordinary content of a revised drawing; the page keeps one as a bulged polyline.
     ("revcloud", Offered::Write),
@@ -71,6 +70,7 @@ mod tests {
     /// blocks, selection and view state, the clipboard, settings and the interface. Refused as
     /// any unlisted command is; listed so that a new upstream command shows up in review.
     const NOT_OFFERED: &[&str] = &[
+        "mtext",
         "ucs",
         "ucs.3point",
         "ucs.origin",
