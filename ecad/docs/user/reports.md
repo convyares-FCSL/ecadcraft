@@ -75,7 +75,7 @@ serves, such as `1-2`: its quantity is per fuse). An accessory may come from ano
 part. Line `n` is the device's `n`th accessory: removing one closes the gap. The Properties panel's **Parts** section shows
 them read only, each with its total. In Project ▸ Devices' right panel they are edited: **Qty** is the line's own quantity
 (per fuse for a `for` line), and the total the BOM buys is shown under it when the two differ (`1 each, 3 in all`).
-Renumbering terminal blocks rewrites a part line's `for` as it rewrites jumper bars.
+A terminal given another number, typed or by Renumber, keeps its place in a part line's `for`, as in a jumper bar.
 
 Typed: `partline {"device":"<id>","add":{"part_number":"AB-1NO","maker":"Generic","description":"Aux block 1NO"}}`;
 `"set"` or `"remove"` with the line's number edits or removes one. `partline {"device":"<id>","line":0,"repeats":"merge"}`
