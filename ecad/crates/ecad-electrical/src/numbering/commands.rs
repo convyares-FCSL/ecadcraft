@@ -826,15 +826,7 @@ fn renumber_with(cx: &mut Cx<'_>, input: Option<&RenumberInput>, how: How) -> Re
     let plan = plan_for(cx.ledger, cx.tag_high, &req)?;
     let doc = cx.doc;
     let count = cx.change_count;
-    // Accessories and jumper bars follow their relabelled terminal blocks.
-    let (mut acc_ops, mut acc_lines) = crate::terminal_strips::accessories::renumber_ops(doc, &plan.ops);
-    // A strip's part lines keep naming the positions they serve.
-    // (planned on the keyed copy, read back into accessories).
-    let scratch = crate::reports::accessories::keyed(doc, None);
-    let (for_ops, for_lines) = crate::reports::bom::renumber_for_ops(&scratch, &plan.ops);
-    let for_ops = crate::reports::accessories::fold(doc, &scratch, for_ops)?;
-    acc_ops.extend(for_ops);
-    acc_lines.extend(for_lines);
+    let (follow, acc_lines) = crate::terminal_strips::accessories::follow_ops(doc, &plan.ops)?;
     if how.preview {
         return Ok(Outcome::answer(RenumberReply::Preview(Box::new(Preview::of(doc, &plan, count, acc_lines)))));
     }
@@ -844,7 +836,7 @@ fn renumber_with(cx: &mut Cx<'_>, input: Option<&RenumberInput>, how: How) -> Re
         return Err(CmdError::refused(STALE));
     }
     let mut ops = plan.ops.clone();
-    ops.extend(acc_ops);
+    ops.extend(follow);
     if how.for_new
         && let Some(d) = req.digits
     {

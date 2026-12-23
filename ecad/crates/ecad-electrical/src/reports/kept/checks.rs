@@ -340,12 +340,8 @@ impl ReportModels {
                 page: main.map(|(_, p, _)| p),
                 at: main.and_then(|(_, _, a)| a),
                 object: Object::Device(*c),
-                said: Sentence::new("{tag} lists {pn} on {n} lines: keep one line with quantity {qty}")
-                    .with("tag", e.tag.clone())
-                    .with("pn", e.part_number.clone().unwrap_or_default())
-                    .with("n", t.lines)
-                    .with("qty", t.qty.to_string()),
-                fix: None,
+                said: t.said(&e.tag, e.part_number.as_deref().unwrap_or_default()),
+                fix: t.kept.is_ok().then_some(Fix::PartTwice(*c, *line, t.sum)),
             });
         }
         // Devices with nothing bought: the BOM leaves them out, so they show here.

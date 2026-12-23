@@ -1437,12 +1437,13 @@ fn a_symbols_type_is_a_known_word_and_a_copy_takes_its_starters() {
     assert_eq!(families.get("Plain"), Some(&None));
 }
 
-/// Every device given a part number of its own (a connector's halves each one too), so each has its BOM row (a
-/// device with no part has none).
+/// Every device given a part number of its own (a connector by its halves), so each has its BOM row (a device with no
+/// part has none).
 fn buy_all(h: &mut H) {
     for c in h.doc().devices().keys().copied().collect::<Vec<_>>() {
-        h.run("partset", json!({"device": c.hex(), "made_by": {"part_number": format!("PN-{}", c.hex())}})).unwrap();
-        if ecad_electrical::connectors::connector_of(&h.doc(), c).is_some_and(|x| x.mating) {
+        if !ecad_electrical::connectors::connector_of(&h.doc(), c).is_some_and(|x| x.mating) {
+            h.run("partset", json!({"device": c.hex(), "made_by": {"part_number": format!("PN-{}", c.hex())}})).unwrap();
+        } else {
             for half in ["s", "p"] {
                 h.run("setprop", json!({"device": c.hex(), "key": format!("half.{half}.part_number"), "value": format!("PN-{half}-{}", c.hex())}))
                     .unwrap();
