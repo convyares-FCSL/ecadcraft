@@ -238,7 +238,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-4 | Other wire-numbering styles: point to point, or the customer's own | Not built | Owner |
 | WIR-5 | Choose what a wire label and a cable tag show | Partly: one rule and form | Use |
 | WIR-6 | Import a cable or wire list | Greyed | Design |
-| WIR-8 | A warning when a moved wire leaves its cable | Not built | Design |
 | WIR-9 | Cable screens: a shield per pair or group, which end is earthed, a drain tick, one mark round several cores | Partly: two cores or the whole cable | Owner |
 | WIR-10 | Cable text and stubs: move the length text, a stub for each core, one label per route, a cable mark button | Partly | Use |
 | WIR-11 | Potentials table: line pattern, the load against its supply, and the name at open ends | Columns show a dash | Design |
@@ -261,6 +260,8 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-33 | Rating inputs kept apart for wires and cables, and "protected by" able to name any fused terminal; after TER-21 | One shared set; a position is a number only | Review |
 | WIR-34 | A merge says when two people changed a wire's length or protection | It shows a conflict without the reason | Review |
 | WIR-35 | A potential's kind is asked for when it is made, and its supply has one name; with WIR-11 | A blank kind is treated as a line, unsaid | Review |
+| WIR-36 | Take one wire off its cable, from the wire's wheel and by command | Erase the wire and draw it again | Use |
+| WIR-37 | Moving the end of a core's line keeps its wire along that line when a drain lands on it | The core is listed between the two points of the device at its other end | Use |
 
 **Checks**
 

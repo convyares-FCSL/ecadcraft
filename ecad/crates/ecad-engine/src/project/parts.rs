@@ -170,6 +170,8 @@ pub struct AppAsks {
     pub confirm_merge_undo: bool,
     /// The question an undo across a merge is waiting on, for the desktop app's popup.
     pub merge_undo_question: Option<String>,
+    /// The core the last edit to move one moved away from its cable, for the desktop app to say (it clears this).
+    pub core_apart: Option<ecad_electrical::cables::apart::Apart>,
 }
 
 /// Who is calling, and what the call may record.

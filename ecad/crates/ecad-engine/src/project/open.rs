@@ -126,6 +126,7 @@ impl Project {
                 issue_undo_question: None,
                 confirm_merge_undo: false,
                 merge_undo_question: None,
+                core_apart: None,
             },
             caller: super::parts::Caller { author: Author::User, tx_budget: None, dry_run: false },
         }));
@@ -227,6 +228,7 @@ impl Project {
                 issue_undo_question: None,
                 confirm_merge_undo: false,
                 merge_undo_question: None,
+                core_apart: None,
             },
             caller: super::parts::Caller { author: Author::User, tx_budget: None, dry_run: false },
         }));
@@ -390,6 +392,7 @@ impl Project {
                 issue_undo_question: None,
                 confirm_merge_undo: false,
                 merge_undo_question: None,
+                core_apart: None,
             },
             caller: super::parts::Caller { author: Author::User, tx_budget: None, dry_run: false },
         }));

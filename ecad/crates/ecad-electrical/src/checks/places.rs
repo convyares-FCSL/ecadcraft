@@ -40,7 +40,7 @@ pub(super) fn route_sentence(doc: &Document, r: RouteId) -> Sentence {
 }
 
 /// Where a connection point is shown first (book order).
-pub(super) fn connection_point_place(doc: &Document, t: ConnectionPointId) -> (Option<PageId>, Option<Pt>) {
+pub(crate) fn connection_point_place(doc: &Document, t: ConnectionPointId) -> (Option<PageId>, Option<Pt>) {
     // A device's point or a drawing aid's (a continuation's).
     let Some(owner) = doc.connection_points().get(&t).map(|x| x.owner.subject()) else { return (None, None) };
     for page in doc.page_order() {

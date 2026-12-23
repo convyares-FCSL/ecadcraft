@@ -417,7 +417,20 @@ impl Project {
         if let Some(kept) = numbers.kept(self.ledger.document()) {
             pg.echo(kept.message);
         }
+        self.say_moved_cores(pg);
         Ok(tx)
+    }
+
+    /// Says on the command line, and to the desktop app, which cores the transaction just committed moved away from the rest of their cable.
+    pub(super) fn say_moved_cores(&mut self, pg: &mut Pages<'_>) {
+        let ops = self.ledger.log().last().map(|t| t.ops.as_slice()).unwrap_or_default();
+        let moved = ecad_electrical::cables::apart::moved(self.ledger.document(), ops);
+        for core in &moved {
+            pg.echo(core.said.english());
+        }
+        if let Some(core) = moved.into_iter().next() {
+            self.asks.core_apart = Some(core);
+        }
     }
 
     /// The After phase and the views' updates on the transaction just committed.

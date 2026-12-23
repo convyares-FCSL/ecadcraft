@@ -291,6 +291,15 @@ fn reached_through(doc: &Document, r: RouteId, end: usize) -> BTreeSet<Connectio
     found
 }
 
+/// The device points route `r` leads to, both ways along it: its own, and those reached through the lines it meets at a
+/// T and beyond arrows and cable references. Where there are more than two, the drawing leaves a choice of which two
+/// the wire on `r` joins.
+pub fn points_of_line(doc: &Document, r: RouteId) -> BTreeSet<ConnectionPointId> {
+    let mut points = reached_through(doc, r, 0);
+    points.extend(reached_through(doc, r, 1));
+    points
+}
+
 /// Where a core on route `r` belongs: on the wire the route carries
 /// once both ends have landed, else on the route with the one end that has landed.
 /// [`CorePosition::Unplaced`] when the route is gone.

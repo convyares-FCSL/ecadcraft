@@ -3,6 +3,7 @@
 //! ends, off-plan ends and value checks). Pure rules over the document; the commands that write
 //! them are `ecad_engine::commands::cable`.
 
+pub mod apart;
 pub mod cable_marks;
 pub mod commands;
 pub mod cores;
@@ -593,18 +594,19 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
     let anchor = ecad_model::naming::numbering::rep_anchor(doc, Subject::Cable(k));
     let (page, at) = anchor.map_or((None, None), |(p, a)| (Some(p), Some(a)));
     let placed = ends(doc, k);
-    let places: BTreeSet<String> = Side::BOTH.into_iter().flat_map(|side| placed.places(doc, side)).collect();
-    if Side::BOTH.into_iter().any(|side| placed.places(doc, side).len() > 1) {
-        out.push(Check {
-            kind: Kind::CableEndPlaces,
-            page,
-            at,
-            object: Object::Cable(k),
-            said: Sentence::new("{name}'s cores land in more than two places: {places}.")
+    let split = || {
+        let places: BTreeSet<String> = Side::BOTH.into_iter().flat_map(|side| placed.places(doc, side)).collect();
+        Side::BOTH.into_iter().any(|side| placed.places(doc, side).len() > 1).then(|| {
+            Sentence::new("{name}'s cores do not all run between the same two places: {places}.")
                 .with("name", name.clone())
-                .with("places", places.into_iter().collect::<Vec<_>>().join(", ")),
-            fix: None,
-        });
+                .with("places", places.into_iter().collect::<Vec<_>>().join(", "))
+        })
+    };
+    let kind = Kind::CableEndPlaces;
+    if let Some(core) = apart::odd(doc, k) {
+        out.push(Check { kind, page: core.page, at: core.at, object: Object::Cable(k), said: core.said, fix: None });
+    } else if let Some(said) = split() {
+        out.push(Check { kind, page, at, object: Object::Cable(k), said, fix: None });
     }
     for o in off_plan(doc, k) {
         let (side, drawn_at) = (o.side, o.drawn.words());

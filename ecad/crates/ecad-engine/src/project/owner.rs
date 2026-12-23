@@ -165,6 +165,7 @@ impl DocumentOwner for Project {
         if let Some(kept) = numbers.kept(self.ledger.document()) {
             pg.echo(kept.message);
         }
+        self.say_moved_cores(pg);
         self.move_follow_up(pg, &moved, &label);
         self.sync_saved(pg);
         Verdict::Accept

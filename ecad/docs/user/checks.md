@@ -233,7 +233,7 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Cable not in the drawing yet | `cable-not-drawn` | Note (a warning in the release check) |
 | Cable with no length (its cable type's used length leaves it out) | `cable-no-length` | Note (one row per cable, while the project requires `cable.length`) |
 | Cable end drawn away from its plan | `cable-end-off-plan` | Warning |
-| Cable cores reach more than two places | `cable-end-places` | Warning |
+| Cable cores do not run between the same two places | `cable-end-places` | Warning |
 | Cable end with no gland size | `no-gland` | Note |
 | Cable value ECAD does not read | `cable-bad-value` | Warning |
 | Drain core on a cable with no screen | `cable-drain-unshielded` | Warning |
