@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_model::{Cable, CableId, ConnectionPointId, Core, CorePosition, Document, Op, PageId, Pt, WireId};
 
 use crate::checks::Sentence;
-use crate::wires::words::{point_words, wire_called};
+use crate::wires::words::{number_known, point_words};
 
 /// The two locations a wire runs between, sorted.
 type Run = [String; 2];
@@ -86,12 +86,18 @@ fn said(doc: &Document, k: CableId, i: usize, w: WireId, with: &Run) -> Option<A
     at.sort_by_key(|(l, p, t)| (!with.contains(l), device(*t).is_none_or(|d| !shared.contains(&d)), l.clone(), p.clone()));
     let [(from_place, from, _), (to_place, to, point)] = at;
     let [a, b] = if with[1] == from_place { [&with[1], &with[0]] } else { [&with[0], &with[1]] };
-    let said = Sentence::new(
-        "{name} core {core}, {wire}, runs {from} ({from_place}) to {to} ({to_place}); the cable's other cores run {a} to {b}. Move it back, or erase and redraw it to take it off the cable.",
-    )
+    // A wire with no number has no name a person knows, so it is left out.
+    let said = match number_known(doc, w) {
+        Some(number) => Sentence::new(
+            "{name} core {core}, {wire}, runs {from} ({from_place}) to {to} ({to_place}); the cable's other cores run {a} to {b}. Move it back, or erase and redraw it to take it off the cable.",
+        )
+        .with("wire", format!("wire {number}")),
+        None => Sentence::new(
+            "{name} core {core} runs {from} ({from_place}) to {to} ({to_place}); the cable's other cores run {a} to {b}. Move it back, or erase and redraw it to take it off the cable.",
+        ),
+    }
     .with("name", super::cable_title(doc, k))
     .with("core", core_name(i, core))
-    .with("wire", wire_called(doc, w))
     .with("from", from)
     .with("from_place", from_place)
     .with("to", to)

@@ -7,5 +7,6 @@ pub mod devices;
 pub mod main_symbol;
 pub mod place;
 pub mod point_role;
+pub mod point_wires;
 pub mod sub_part;
 pub mod symbol_links;

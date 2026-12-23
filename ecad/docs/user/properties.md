@@ -44,6 +44,8 @@ the device:
   `Moved by hand` after you drag it away from them. Click it to pick another place. Under the pin labels,
   each labelled point has its own On box and Position. **Reset to standard** clears what is set here;
 - **Connections**: each connection point of this symbol, its wire and what else is on that wire;
+- **Connection points** (folded): how many wires each point **Takes** ([wires.md](wires.md)) and, on a power supply or a
+  transformer, its **Side**: Supply side, Output or Not set ([power.md](power.md));
 - the **Contact table** under a coil (Below, Right, Hidden; [references.md](references.md));
 - **Line and colour** (folded), from the symbol;
 - the checks about this symbol's connection points.

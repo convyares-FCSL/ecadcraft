@@ -72,7 +72,7 @@ its current setting range and breaking capacity (`2.5–4 A, 50 kA`), the overlo
    heading.
 3. **Connection point** (C): click where a wire lands, usually a lead's end. A point goes on the
    5 mm grid; a click off it is refused at the cursor. Type a label (`L+`, `PE`) or press Enter
-   for none.
+   for none. In Details, each point's row also says how many wires it takes (two unless you change it).
 4. **Text slot** (S): where a device text goes on each placed copy (tag, description, rating,
    manufacturer part number, manufacturer, function, location…). With a slot selected, **R** turns it 90° and **H**
    and **V** step its alignment.
@@ -112,8 +112,8 @@ update and **Save**: the new version and the updates are one undo step.
 
 A copy left on the older version shows **update available** in the inspector, with **Update** and
 **Compare**. An update keeps every device, connection point and wire ID; a wire end on a moved
-point follows it. A connection point label that was the old default takes the new one; a label set
-by hand stays.
+point follows it. A connection point label, or a number of wires, that was the old default takes the new one; one set
+by hand on the device stays.
 
 ## Updating built-in symbols
 
@@ -139,6 +139,8 @@ and built-ins you edited into project symbols, are not touched: update those wit
 | `starterupdate {preview?, keys?}` | Lists the built-in symbols older than the library's (key, both content hashes, copies) and, without `preview`, updates them in one step; `keys` limits it to those built-ins |
 | `makesymbol {handles? \| component, name, key, …, replace?}` | A symbol from plain lines, arcs and texts, or from a drawn device |
 
+Each of `points` is `{key, label?, at, wires?}`; `wires` is how many wires it takes, two when left out.
+
 A symbol's `defaults` are `prefix`, `description`, `rating`, `join` (`device` or `part`), `aliases` and `family`: its type,
 one of `basic`, `contacts`, `protection`, `sensors`, `actuators`, `connectors`, `plc` or `other`; another word is
 refused and the reply lists these. A copy of a built-in (`symbolnew` with `from`) takes the built-in's type unless it is
@@ -150,4 +152,5 @@ given one; a symbol with no type is listed under Other in the Symbol library.
   made it.
 - There is no part catalogue yet: Parts only lists what the project uses, and **Part** is greyed.
 - Snippets and Makers are not built and are not shown.
-- The builder cannot yet set how many wires a connection point accepts (two).
+- The builder cannot set which side of a power supply or a transformer a point is on: each copy takes it from the point's
+  marking ([power.md](power.md)), and Properties changes it on the device.

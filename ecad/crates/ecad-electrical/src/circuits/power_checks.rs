@@ -155,7 +155,7 @@ fn power_lacks_supply_side(doc: &Document, out: &mut Vec<Check>) {
             doc,
             Kind::PowerNoSupplySide,
             c,
-            Sentence::new("{tag} has no supply side: set its points' roles (pointrole)").with("tag", tag),
+            Sentence::new("{tag} has no supply side: set the side of its points in Properties, Symbol, Connection points").with("tag", tag),
         ));
     }
 }
