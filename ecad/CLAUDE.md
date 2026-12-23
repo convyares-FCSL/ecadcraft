@@ -219,14 +219,17 @@ row in `docs/archive/README.md` saying where their facts went ("facts now in …
 files are otherwise never edited. A brief still in `docs/briefs/` whose `Status:` line says
 it is finished (done, delivered, finished, merged) fails `cargo xtask layers`.
 
-## Working home and platforms (owner decision, 2026-10-31)
+## Working home and platforms (owner decisions, 2026-10-31 and 2026-12-23)
 
-- Claude Code runs from `ecad/` in the Windows clone (the main checkout, `ecadcraft`), branch `dev`. The parent
+- ECAD is worked on from two machines, the Windows PC and the Thor (Linux, Arm), each with its own clone. One machine
+  works on a branch at a time, and pushes it before the other picks it up. GitHub is the only way code moves between
+  them.
+- Claude Code runs from `ecad/` in the machine's main checkout (`ecadcraft`), branch `dev`. The parent
   CADCraft folder is readable through `.claude/settings.json`. The root `CLAUDE.md` and `AGENTS.md`
   are upstream CADCraft's: where they conflict with this file (for example "push to `main`"), this
   file wins for all ECAD work.
-- ECAD must build, test and run natively on **Windows and Linux**. Linux is checked by CI and by a
-  pull-only WSL clone; never edit in two clones. `core.autocrlf` is `false`; files are LF.
+- ECAD must build, test and run natively on **Windows and Linux**. Linux is checked by CI (x86-64)
+  and on the Thor (Arm), Windows by CI and on the PC. `core.autocrlf` is `false`; files are LF.
 - `private/` holds the owner's local chat history and handover notes. It is git-ignored. Read it for
   context; never copy its contents into committed files, and never commit anything from it.
 
