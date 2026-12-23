@@ -307,6 +307,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-20 | Text and references: move one contact reference on its own, one arrow's style by right-click, unlink from the wheel, ratings placed like other text | Partly | Use |
 | DRW-21 | Shorter, cleaner wire routes on a crowded page | Partly | Use |
 | DRW-22 | A heading over a group of pins on a black-box device | Not built | Use |
+| DRW-30 | Labels that keep clear of wires, symbols and each other without tidying them by hand | Placed by rule, moved by hand; they can overlap on a crowded page | Review |
 | DRW-23 | Three-pole symbols that line up | To check | Review |
 | DRW-24 | Single-line page as a second picture of the same devices, with its tools | Greyed | Owner |
 | DRW-25 | Title blocks and frames built from ready elements (revision, field, notice, logo), with shapes as on a page | Partly: an editor | Owner |
@@ -544,8 +545,9 @@ Real makers' data, and the app given to people we don't know, marked as a previe
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| TOOL-7 | An installer built on GitHub and tried on a PC with no developer tools, with nothing of the builder's machine in it and every licence listed | A release build command | Review |
-| TOOL-8 | A one-page website (who it is for, what it does not do), three short videos (a first circuit, a cable and a strip, issuing the PDF), and three outside people who draw a page first | Not built | Review |
+| TOOL-7 | An installer built on GitHub and tried on a PC with no developer tools, with nothing of the builder's machine in it, the Microsoft runtime it needs included, every licence listed, and signed if a free signing scheme accepts it | A release build command | Review |
+| TOOL-8 | A one-page website (who it is for, what it does not do, how it differs from other free tools, how AI is used and checked), three short videos (a first circuit, a cable and a strip, issuing the PDF), and three outside people who draw a page first | Not built | Review |
+| TOOL-10 | The same real page drawn here and in another free electrical CAD, timed and compared for clarity | Not built | Review |
 
 **Files, history and format**
 
