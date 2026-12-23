@@ -16,7 +16,8 @@ use serde_json::{Value, json};
 /// `wire`: click points; each run between clicks is orthogonal, its corner picked by the mouse and kept off the bodies
 /// of the symbols its ends are on; an end on a connection point attaches. A click on a connection point after the
 /// first point commits the wire and starts the next one there; a double-click or Enter commits it with an open end.
-/// A double-click on the connection point the next one starts from drops that start; Enter there, or Esc, ends.
+/// A double-click on the connection point the next one starts from drops that start; Enter there, or Esc, ends. The next
+/// wire never runs across the symbol it starts on: clicking another of that symbol's points starts a wire there instead.
 pub(crate) fn wire(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
     // Joining starts on (the registered default) every time the tool starts.
@@ -46,6 +47,10 @@ struct Wire {
     category: Option<String>,
 }
 
+/// Said when a click goes on from a point just reached to another point of the same symbol.
+const ACROSS: &str =
+    "A new wire starts here: a wire does not go on across the symbol it reached. To link two points of one symbol, start a wire on the first.";
+
 /// The page's quiet ends (cable reference ends): never joined.
 fn quiet_on(p: &crate::project::Project, page: ecad_model::PageId) -> Vec<Pt> {
     crate::wires::commands::quiet_ends(p, page)
@@ -57,6 +62,19 @@ fn wire_potential(s: &Session) -> Option<String> {
 }
 
 impl Wire {
+    /// Whether `target` is on the symbol the last wire ended on, while the tool goes on from there: a wire to it would run
+    /// across that symbol. A wire the person started on a point of its own may link two points of one symbol.
+    fn back_across(&self, s: &Session, target: Option<ecad_model::ConnectionPointId>) -> bool {
+        let (true, Some(from), Some(to)) = (self.chained, self.first_point, target) else { return false };
+        read(s, |p, page| {
+            let doc = p.ledger.document();
+            let shown = ecad_model::connectivity::derive::connection_point_positions(doc, page);
+            let on = |t| shown.iter().filter(move |(x, _, _)| *x == t).map(|(_, r, _)| *r);
+            Ok(on(from).any(|a| on(to).any(|b| a == b)))
+        })
+        .unwrap_or(false)
+    }
+
     /// The open end of another wire within the pick radius of `p`.
     fn open_end(&self, s: &Session, p: Vec2) -> Option<Pt> {
         let tol = crate::pointer::pick::pick_radius(s).unwrap_or(ecad_electrical::wires::ON_WIRE).max(ecad_electrical::wires::ON_WIRE);
@@ -248,6 +266,15 @@ impl Wire {
                     }
                     return Ok(Step::Continue);
                 }
+                if self.back_across(s, target) {
+                    self.restart();
+                    self.points.push(q);
+                    self.corner.push(false);
+                    self.first_on_connection_point = true;
+                    self.first_point = target;
+                    s.echo(ACROSS);
+                    return Ok(Step::Continue);
+                }
                 if self.points.len() >= MAX_WIRE_POINTS {
                     s.echo(format!("A wire has at most {MAX_WIRE_POINTS} points; press Enter to finish."));
                     return Ok(Step::Continue);
@@ -392,6 +419,10 @@ impl Interactive for Wire {
             && in_range(cursor)
         {
             let captured = capture_at(s, cursor);
+            // The click would start a wire there: no run to it.
+            if self.back_across(s, captured.as_ref().map(|c| c.connection_point)) {
+                return Vec::new();
+            }
             let to = captured.as_ref().map_or(pt(cursor), |c| c.at);
             let run = self.corners(s, *last, to, pt(cursor), captured.map(|c| c.connection_point));
             let path: Vec<Pt> = std::iter::once(run.start).chain(run.corners).chain(std::iter::once(run.end)).collect();

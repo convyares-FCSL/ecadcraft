@@ -24,6 +24,12 @@ use ecad_electrical::devices::commands::place::{PlaceReply, PlacedPoint};
 use ecad_electrical::devices::texts::TextOf;
 use ecad_electrical::symbols::{self, Starter};
 
+/// The answer of a symbol search that found nothing: Place Symbol goes back to asking for a symbol and offers none, so
+/// nothing follows the cursor and a click places nothing until a symbol is chosen.
+pub const NO_SYMBOL: &str = "No symbol";
+/// The refusal of a click or Enter while no symbol is offered.
+const CHOOSE_FIRST: &str = "No symbol is chosen. Type its name, or List to see them.";
+
 /// A prompt that takes a typed text or a click.
 const TEXT_OR_POINT: Accept = Accept { point: true, number: false, text: true, select: false, enter: true };
 
@@ -63,6 +69,7 @@ pub(crate) fn place(s: &Session) -> R<Box<dyn Interactive>> {
     Ok(Box::new(Safe(Place {
         stage: Stage::Symbol,
         default,
+        offered: true,
         symbol: None,
         rotation: 0,
         mirror: false,
@@ -102,6 +109,8 @@ enum Stage {
 struct Place {
     stage: Stage,
     default: &'static Starter,
+    /// Whether `default` is offered: not after a search that found nothing.
+    offered: bool,
     symbol: Option<&'static Starter>,
     /// Degrees counter-clockwise: 0, 90, 180 or 270.
     rotation: u16,
@@ -138,13 +147,38 @@ impl Place {
     }
 
     /// Take the default (starter) symbol, leaving any project symbol chosen before.
-    fn take_default(&mut self) {
+    ///
+    /// # Errors
+    /// It is not offered: a search found nothing.
+    fn take_default(&mut self) -> R<()> {
+        if !self.offered {
+            return Err(other(CHOOSE_FIRST));
+        }
         self.symbol = Some(self.default);
         self.project = None;
+        Ok(())
     }
 
-    /// The definition the next click places: the project symbol's, else the starter's.
+    /// Ask for a symbol again, offering none ([`NO_SYMBOL`]).
+    fn offer_none(&mut self) {
+        self.stage = Stage::Symbol;
+        self.offered = false;
+        self.symbol = None;
+        self.project = None;
+        self.join = None;
+    }
+
+    /// The symbol Enter takes at the symbol prompts.
+    fn offer(&self) -> Option<String> {
+        self.offered.then(|| self.default.key.to_string())
+    }
+
+    /// The definition the next click places: the project symbol's, else the starter's; none while no symbol is
+    /// chosen and none is offered.
     fn definition(&self) -> Option<&ecad_model::Definition> {
+        if self.stage == Stage::Symbol && !self.offered {
+            return None;
+        }
         match &self.project {
             Some(p) => Some(&p.def),
             None => self.symbol().definition().ok(),
@@ -255,7 +289,10 @@ impl Place {
                     self.stage = Stage::DeviceSymbol(c);
                     Ok(Step::Continue)
                 }
-                None => Err(other(format!("No symbol \"{t}\". Type List to see them."))),
+                None => {
+                    self.offered = false;
+                    Err(other(format!("No symbol \"{t}\". Type List to see them.")))
+                }
             },
             many => {
                 // By their names, as the library shows them.
@@ -346,6 +383,10 @@ impl Place {
     }
 
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
+        if matches!(&i, Input::Keyword(k) if k == NO_SYMBOL) {
+            self.offer_none();
+            return Ok(Step::Continue);
+        }
         match self.stage.clone() {
             Stage::Symbol | Stage::DeviceSymbol(_) => {
                 let device = match &self.stage {
@@ -360,17 +401,17 @@ impl Place {
                     // Rotate and Mirror take the default symbol and turn it (Place Symbol, R, as
                     // it always did).
                     Input::Keyword(k) if device.is_none() && (k == "Rotate" || k == "Mirror") => {
+                        self.take_default()?;
                         if k == "Rotate" {
                             self.rotation = (self.rotation + 90) % 360;
                         } else {
                             self.mirror = !self.mirror;
                         }
-                        self.take_default();
                         self.go_to_point(s);
                         Ok(Step::Continue)
                     }
                     Input::Enter => {
-                        self.take_default();
+                        self.take_default()?;
                         self.join = device;
                         self.go_to_point(s);
                         Ok(Step::Continue)
@@ -395,7 +436,7 @@ impl Place {
                     }
                     // A click takes the default symbol and places it there (click-first).
                     Input::Point(p) if device.is_none() => {
-                        self.take_default();
+                        self.take_default()?;
                         self.go_to_point(s);
                         self.place_at(s, p)
                     }
@@ -573,10 +614,10 @@ impl Interactive for Place {
     }
     fn prompt(&self, s: &Session) -> Prompt {
         match &self.stage {
-            Stage::Symbol => prompt("Enter symbol", TEXT_OR_POINT, &["List", "Rotate", "Mirror"], Some(self.default.key.to_string())),
+            Stage::Symbol => prompt("Enter symbol", TEXT_OR_POINT, &["List", "Rotate", "Mirror"], self.offer()),
             Stage::DeviceSymbol(c) => {
                 let t = read(s, |p, _| Ok(ecad_electrical::devices::tags::tag_words(p.ledger.document(), *c))).unwrap_or_default();
-                prompt(format!("Enter symbol to add to {t}"), Accept::TEXT, &["List"], Some(self.default.key.to_string()))
+                prompt(format!("Enter symbol to add to {t}"), Accept::TEXT, &["List"], self.offer())
             }
             Stage::Point => {
                 let rot = format!("rotation {}{}", self.rotation, if self.mirror { ", mirrored" } else { "" });

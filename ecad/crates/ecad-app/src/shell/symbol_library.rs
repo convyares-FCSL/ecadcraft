@@ -185,6 +185,7 @@ pub fn family_word(f: SymbolFamily) -> &'static str {
 pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let s = ecad_widgets::SHELL;
     let mut pick = None;
+    let mut entered = false;
     let mut update = false;
     let count = t.change_count();
     if t.shell.tools.symbol_library.project.as_ref().is_none_or(|(n, _)| *n != count) {
@@ -211,6 +212,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             .width(ui.available_width())
             .show(ui);
         ecad_widgets::prim::author_id(&r, SEARCH);
+        entered = crate::shell::placing::searched(ui, &r) && !st.query.trim().is_empty();
         ui.add_space(space::S);
         ui.horizontal(|ui| {
             for src in Source::ALL {
@@ -234,6 +236,10 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         let searching = !st.query.trim().is_empty();
         let mut open_now = st.open;
         let found = entries(st);
+        if entered {
+            // The first tile shown: the types in their order, each type's symbols in theirs.
+            pick = FAMILIES.iter().find_map(|(f, _)| found.iter().find(|e| e.family == *f)).map(|e| e.pick.clone());
+        }
         let w = (ui.available_width() - space::S * (COLUMNS as f32 - 1.0)) / COLUMNS as f32;
         egui::ScrollArea::vertical().id_salt("ecad.symbol_library.scroll").auto_shrink([false, false]).show(ui, |ui| {
             if found.is_empty() {
@@ -282,6 +288,9 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     });
     if let Some(p) = pick {
         let _ = t.start_pick(p);
+    } else if entered && t.cad.session.running.as_ref().is_some_and(|r| r.id.eq_ignore_ascii_case("place")) {
+        // Nothing found: the symbol being placed does not stay on the cursor as if it had been.
+        t.cad.session.cancel();
     }
     if update {
         t.panel_action(crate::pages::project_panel::Action::UpdateStarters);

@@ -21,7 +21,9 @@ used last. The tool stays on until Esc.
    finishes it where you are: the line keeps an open end there. Esc drops a line not finished yet,
    draws nothing and says so. Once a segment is drawn the prompt says so: `Specify next point
    (double-click or Enter: end the line here; Esc: drop it)`. Enter with no line begun ends the tool, as
-   Esc does.
+   Esc does. The next wire never goes on across the symbol just reached: click its other point (A2 after A1, the far
+   side of a contact) and a new wire starts there, so a rung is drawn device by device. To link two points of one
+   symbol, start a wire on the first: double-click the point reached to drop its start, then click the two points.
 
 Typed: `wire {"points":[[40,10],[70,10],[70,0],[95,0]]}`; an end exactly on a connection point
 attaches to it.

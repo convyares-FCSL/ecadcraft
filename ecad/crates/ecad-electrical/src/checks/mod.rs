@@ -309,6 +309,8 @@ check_kinds! {
     ArticleConflict = "article-conflict", Warning, "One part number, two article numbers";
     /// A part line's `for` names a fuse or position the device does not have.
     PartForMissing = "part-for-missing", Warning, "Part line names a fuse or position the device lacks";
+    /// A device lists one part on two or more lines that serve the same thing: two of a part is quantity 2 on one line.
+    PartTwice = "part-twice", Warning, "Same part listed twice on one device";
     /// Something on the BOM with nothing bought: a device with no main part, a drawn connector half with none, or an
     /// enclosure, rail, trunking run or busbar with none. A BOM lists what is bought, so it has no BOM row; this is
     /// where it shows.

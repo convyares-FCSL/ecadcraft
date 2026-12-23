@@ -388,3 +388,13 @@ fn ctrl_k_finds_the_3d_link_by_its_words() {
         assert!(found.contains(&command), "{words}: {found:?}");
     }
 }
+
+/// Note is greyed with its reason and offers Text: a page stores no multi-line text.
+#[test]
+fn note_is_greyed_with_its_reason_until_a_page_stores_one() {
+    let note = actions::ACTIONS.iter().find(|a| a.id == "text.note").unwrap();
+    let cx = actions::Context { target: None, writable: true };
+    let actions::Enabled::Greyed { why, next } = (note.enabled)(&cx) else { panic!("Note runs a command a page refuses") };
+    assert!(why.contains("Text"), "{why}");
+    assert_eq!(next, Some("text.text"));
+}

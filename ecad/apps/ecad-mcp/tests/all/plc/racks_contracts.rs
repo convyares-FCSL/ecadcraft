@@ -336,3 +336,32 @@ fn the_plc_commands_describe_and_answer_as_their_types() {
     let page: PlcpageReply = read(c.exec("plcpage", json!({"card": ids.ai})));
     assert!(!page.channels.is_empty() && page.card.hex() == ids.ai, "{page:?}");
 }
+
+/// A card an agent grows is numbered as one made that long, in the step that grows it: by a channel beyond its count,
+/// or by its count.
+#[test]
+fn a_card_grown_by_an_agent_is_renumbered_in_the_same_step() {
+    let mut c = Client::new(EcadMcp::in_memory("mcp pins", 0x7045_0002, Options { write: true, agent: None }).unwrap());
+    let pins = |c: &mut Client, card: &str| -> Vec<String> {
+        let id = ecad_model::DeviceId(ecad_model::hex_id(card.rsplit('-').next().unwrap()).unwrap());
+        c.doc()
+            .connection_points_of(id)
+            .filter(|(_, p)| p.key.as_ref().is_some_and(|k| k.channel().is_some()))
+            .filter_map(|(_, p)| p.label.as_ref().map(ToString::to_string))
+            .collect()
+    };
+    let sorted = |mut v: Vec<String>| {
+        v.sort();
+        v
+    };
+    let card = hex(&c.exec("place", json!({"symbol": "chtc", "at": [100, 300]})), "device");
+    let n = c.log().len();
+    let v = c.exec("place", json!({"symbol": "chtc", "at": [300, 300], "device": card, "channel": 7}));
+    assert_one_by_agent(&mut c, n, "place a channel beyond the count");
+    assert!(v["message"].as_str().unwrap().contains("renumbered"), "{v}");
+    assert_eq!(sorted(pins(&mut c, &card)), ["1", "16", "8", "9"]);
+    let n = c.log().len();
+    c.exec("setprop", json!({"device": card, "key": "plc.channels", "value": "16"}));
+    assert_one_by_agent(&mut c, n, "setprop plc.channels");
+    assert_eq!(sorted(pins(&mut c, &card)), ["1", "17", "24", "8"]);
+}
