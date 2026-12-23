@@ -7,7 +7,7 @@
 //! count it doesn't offer gives one sample, logged once; the window still opens. `ECAD_SAMPLES=1` asks for one sample
 //! (to compare frame times, or where a driver draws multisampled windows badly).
 //!
-//! This module excludes the canvas pipelines, which `cadcraft_ui_egui::gpu::install_with_samples` builds with the
+//! This module excludes the canvas pipelines, which `ecad_canvas::view::gpu::install_with_samples` builds with the
 //! chosen count.
 
 use eframe::egui_wgpu::{WgpuSetup, wgpu};
@@ -65,7 +65,7 @@ pub fn choose(setup: &WgpuSetup, stencil: Option<wgpu::TextureFormat>) -> u32 {
         }
     };
     let formats: Vec<wgpu::TextureFormat> = COLOUR_FORMATS.into_iter().chain(stencil).collect();
-    let samples = cadcraft_ui_egui::gpu::supported_samples(&adapter, &formats, wanted);
+    let samples = ecad_canvas::view::gpu::supported_samples(&adapter, &formats, wanted);
     if samples == wanted {
         log::info!("multisampling: {samples} samples per pixel on {}", adapter.get_info().name);
     } else {

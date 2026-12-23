@@ -169,7 +169,7 @@ fn an_anchor_turns_with_its_symbol_and_the_text_reads_upright() {
     let row = tag_row(&mut h, page, r);
     assert_eq!(row["justify"], json!("CT"), "centred above: {row}");
     let upright = h.pv(|p, pg| pg.entities_of(p, page)).iter().all(|e| match &e.kind {
-        cadcraft_engine::doc::EntityKind::Text(t) if e.common.layer == ecad_electrical::devices::TAG_LAYER => {
+        ecad_canvas::doc::EntityKind::Text(t) if e.common.layer == ecad_electrical::devices::TAG_LAYER => {
             t.rotation == 0.0 && !t.backwards && !t.upside_down
         }
         _ => true,
@@ -217,7 +217,7 @@ fn a_hidden_tag_is_listed_but_not_drawn() {
     let drawn = |h: &mut H| {
         h.pv(|p, pg| pg.entities_of(p, page))
             .iter()
-            .any(|e| matches!(&e.kind, cadcraft_engine::doc::EntityKind::Text(t) if e.common.layer == ecad_electrical::devices::TAG_LAYER && t.value.starts_with('-')))
+            .any(|e| matches!(&e.kind, ecad_canvas::doc::EntityKind::Text(t) if e.common.layer == ecad_electrical::devices::TAG_LAYER && t.value.starts_with('-')))
     };
     assert!(drawn(&mut h));
     h.run("textplace", json!({"representation": r.hex(), "shown": false})).unwrap();
@@ -251,7 +251,7 @@ fn a_tag_stays_upright_when_its_symbol_rotates() {
         .pv(|p, pg| pg.entities_of(p, page))
         .iter()
         .filter_map(|e| match &e.kind {
-            cadcraft_engine::doc::EntityKind::Text(t) if e.common.layer == ecad_electrical::devices::TAG_LAYER && t.value.starts_with('-') => {
+            ecad_canvas::doc::EntityKind::Text(t) if e.common.layer == ecad_electrical::devices::TAG_LAYER && t.value.starts_with('-') => {
                 Some((t.value.clone(), t.rotation))
             }
             _ => None,
@@ -284,7 +284,7 @@ fn a_moved_tag_survives_save_and_reopen() {
     while !h.s.docs.is_empty() {
         h.s.execute("close", &json!({"index": 0})).unwrap();
     }
-    let mut s = cadcraft_engine::Session::empty();
+    let mut s = ecad_canvas::Session::empty();
     let (project, _) = ecad_engine::ProjectHandle::open_file(&mut s, &format!("{path}.ecad"), 0x31_06).unwrap();
     let mut h = H { s, project, trail: Vec::new() };
     let after = tag_row(&mut h, page, r);
@@ -297,7 +297,7 @@ fn a_moved_tag_survives_save_and_reopen() {
 /// style name (with a kind's own font) and, for bold in the stroke font, the bold lineweight.
 #[test]
 fn apply_styles_an_entity_like_the_page_does() {
-    use cadcraft_engine::doc::{Entity, EntityKind, HAlign, Handle, Lineweight, VAlign};
+    use ecad_canvas::doc::{Entity, EntityKind, HAlign, Handle, Lineweight, VAlign};
     use ecad_model::look::TextKind;
     let mut doc = ecad_model::Document::default();
     let mut e: Entity = ecad_engine::devices::draw::text_entity_with("X", Pt::new(0.0, 0.0), 9.0, HAlign::Left, VAlign::Top, Handle(1), "0");

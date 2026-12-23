@@ -21,9 +21,9 @@ use ecad_text_macros::tr;
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use ecad_canvas::Session;
 use ecad_engine::ProjectHandle;
 use ecad_engine::background::{At, Jobs};
-use ecad_engine::cad::Session;
 use ecad_engine::dev::checks::{self, Check, RecordBytes};
 use ecad_engine::dev::debug::{DebugSnapshot, ObjectId, RecordState, TxCursor};
 use ecad_engine::dev::objects::{self, Resolved, op_view, resolve};

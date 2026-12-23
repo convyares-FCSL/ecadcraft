@@ -13,7 +13,7 @@
 
 use std::time::Instant;
 
-use cadcraft_engine::Session;
+use ecad_canvas::Session;
 use ecad_engine::ProjectHandle;
 use ecad_model::{DeviceId, PageId};
 use serde_json::json;

@@ -2,9 +2,9 @@
 //! the run follows the axis nearer the cursor), a cut-out (its size, then its centre) and a dimension (two
 //! anchors, then where its line goes). Each form repeats until Enter or Esc.
 
-use cadcraft_engine::doc::{Entity, EntityKind};
-use cadcraft_engine::geom::Vec2;
-use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::doc::{Entity, EntityKind};
+use ecad_canvas::geom::Vec2;
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_electrical::panel::geometry::Rect;
 use ecad_electrical::panel::pick::{anchor_near, run_towards};
 use ecad_model::Word;

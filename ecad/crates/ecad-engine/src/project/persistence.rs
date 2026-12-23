@@ -273,7 +273,7 @@ impl Project {
     }
 
     /// Save or Save As to disk (`Persistence::File`), as the `qsave` and `saveas` commands reply.
-    pub(super) fn save_file(&mut self, pg: &mut Pages<'_>, path: Option<&str>, save_as: bool) -> cadcraft_engine::Result<Value> {
+    pub(super) fn save_file(&mut self, pg: &mut Pages<'_>, path: Option<&str>, save_as: bool) -> ecad_canvas::Result<Value> {
         self.save_to_file(pg, path, save_as).map_err(|e| EngineError::Other(format!("{} was not saved: {e}", self.name)))
     }
 

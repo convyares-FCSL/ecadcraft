@@ -16,7 +16,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use cadcraft_engine::Session;
+use ecad_canvas::Session;
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::input::Point;
 use ecad_electrical::commands::request::{Reply, Request};

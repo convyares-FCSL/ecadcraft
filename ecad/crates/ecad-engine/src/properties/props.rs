@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use cadcraft_engine::doc::Handle;
+use ecad_canvas::doc::Handle;
 use ecad_electrical::properties::{
     PropsView, Section, box_section, cable_section, device_section, jumper_bar_section, page_section, reference_section, wire_section,
 };

@@ -1,7 +1,7 @@
 //! The engine side of the Devices tab: the kept list read from a live project, and
 //! "Go to" a symbol selects its drawn handles.
 
-use cadcraft_engine::doc::Handle;
+use ecad_canvas::doc::Handle;
 use ecad_model::{PageId, Pt, RepresentationId};
 
 use crate::project::Project;

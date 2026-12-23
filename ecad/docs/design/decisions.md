@@ -42,8 +42,8 @@ command ids use the same words.
   `Registry`, and the engine passes it to commands and views.
 - The canvas palette (`Color`, sheet colours, markers, wire colours and dashes, line weights, the sheet font) is
   `ecad_model::palette`, so the UI kit uses `ecad-model` and nothing else of ours.
-- No Core crate depends on a `cadcraft-*` crate. Only `ecad-engine` touches the drawing engine; App and Programs
-  reach it through `ecad_engine::cad`.
+- Only `ecad-canvas` depends on a `cadcraft-*` crate: it is the one doorway to CADCraft, an approved list of names that
+  the engine, the app and the programs use. No Core crate uses it.
 - No Core crate except `ecad-store` touches the OS: no files, environment, processes, network, clocks or
   randomness; the caller passes them in. Threads are allowed.
 - Dependencies: `anyhow` only in Programs, `ecad-bench` and `xtask` (libraries return their own error type); no

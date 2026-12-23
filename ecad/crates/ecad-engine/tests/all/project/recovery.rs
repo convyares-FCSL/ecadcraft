@@ -11,8 +11,8 @@ use crate::common;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use cadcraft_engine::doc::{Drawing, EntityKind, Space};
 use common::{H, small_project};
+use ecad_canvas::doc::{Drawing, EntityKind, Space};
 use ecad_engine::dev::verify::verify_page;
 use ecad_engine::history::event_log::EventKind;
 use ecad_engine::{HandleMap, project_page};
@@ -63,7 +63,7 @@ fn a_rebuilt_page_is_verified_by_content_not_handles() {
     // Independent comparison: a projection with completely different handle numbers shows the
     // same content per stable ID.
     let mut far = Drawing::new_metric();
-    far.bump_handseed(cadcraft_engine::doc::Handle(0x7000));
+    far.bump_handseed(ecad_canvas::doc::Handle(0x7000));
     let (other, other_map) =
         project_page(&doc, page, &far, &HandleMap::default(), ecad_engine::project::engine_views().report_models(&doc).as_ref()).unwrap();
     assert!(other_map.handles().all(|x| map.handles().all(|y| x != y)), "no handle in common");
@@ -113,7 +113,7 @@ fn verification_catches_each_kind_of_disagreement() {
         f(&mut x);
         verify_page(&doc, page, &x, &map, ecad_engine::project::engine_views().report_models(&doc).as_ref())
     };
-    let edit = |x: &mut Drawing, h: cadcraft_engine::doc::Handle, f: &dyn Fn(&mut cadcraft_engine::doc::Entity)| {
+    let edit = |x: &mut Drawing, h: ecad_canvas::doc::Handle, f: &dyn Fn(&mut ecad_canvas::doc::Entity)| {
         let mut e = (**x.model.get(h).unwrap()).clone();
         f(&mut e);
         x.model.replace(e);
@@ -134,7 +134,7 @@ fn verification_catches_each_kind_of_disagreement() {
                 })
             }),
         ),
-        ("style", tamper(&|x| edit(x, line, &|e| e.common.color = cadcraft_engine::doc::color::Color::Index(1)))),
+        ("style", tamper(&|x| edit(x, line, &|e| e.common.color = ecad_canvas::doc::color::Color::Index(1)))),
         (
             "symbol placement",
             tamper(&|x| {

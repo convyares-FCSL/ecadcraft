@@ -6,8 +6,8 @@
 
 use crate::common::{H, id, place};
 
-use cadcraft_engine::Input;
-use cadcraft_engine::geom::Vec2;
+use ecad_canvas::Input;
+use ecad_canvas::geom::Vec2;
 use ecad_electrical::panel::layout::{FaceLayout, layout};
 use ecad_electrical::panel::{footprint_of, to_place};
 use ecad_model::objects::panel::{Anchor, Axis, CutOutShape, Face, FacePt, ItemPoint, PanelItemKind};

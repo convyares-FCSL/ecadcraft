@@ -1,4 +1,4 @@
-//! The crate-map rules: the layer table (Core, Engine, UI kit, App, Programs, Dev, and the build-time Macro crate) and what each layer may
+//! The crate-map rules: the layer table (Core, Canvas, Engine, UI kit, App, Programs, Dev, and the build-time Macro crate) and what each layer may
 //! depend on, in `Cargo.toml` and in its sources; Core reaches no OS except `ecad-store`, and the app none but
 //! a monotonic clock for UI timing; the crate rules
 //! (`anyhow`, `tokio`, `rayon`); and developer tools kept apart from product code (dev features read only in
@@ -18,19 +18,20 @@ pub(crate) enum Class {
     /// no UI toolkit or UI kit, no Engine, App or Programs crate, and only Core crates before it
     /// in [`CORE_ORDER`].
     Core,
-    /// The link to CADCraft (`ecad-engine`): Core and [`ENGINE_CADCRAFT`]; no UI toolkit or UI
-    /// kit, no App or Programs crate.
+    /// The one doorway to CADCraft (`ecad-canvas`), and the only crate that may depend on a `cadcraft-*`
+    /// crate: no other ECAD crate, and a window or UI toolkit only through its [`VIEW`] feature.
+    Canvas,
+    /// The link between a project and its drawing (`ecad-engine`): Core and the Canvas without its view; no
+    /// UI toolkit or UI kit, no App or Programs crate.
     Engine,
     /// ECAD's interface kit: may use egui, epaint and
     /// egui_extras and ecad-model (the canvas palette), but no `cadcraft-*`
     /// crate and no other ECAD crate, so the widgets stay swappable and test without wgpu.
     UiKit,
-    /// The application (`ecad-app`): Core, Engine, UI kit and CADCraft's window crates, but never
-    /// `cadcraft-engine` directly and no Programs crate.
+    /// The application (`ecad-app`): Core, Canvas and its view, Engine and UI kit, but no Programs crate.
     App,
     /// Things a person or agent starts, one `main` each (`ecad-desktop`, `ecad-mcp`):
-    /// anything in the product (other programs too), but never `cadcraft-engine`
-    /// directly.
+    /// anything in the product (other programs too); the Canvas's view only in [`VIEW_OK`].
     Programs,
     /// A developer or test tool under `ecad/dev/`, never shipped: may use anything, and no
     /// product crate may depend on it except through its own `dev` feature.
@@ -51,6 +52,7 @@ pub(crate) const TABLE: &[(&str, Class)] = &[
     ("ecad-merge-derive", Class::Macro),
     ("ecad-store", Class::Core),
     ("ecad-file", Class::Core),
+    ("ecad-canvas", Class::Canvas),
     ("ecad-engine", Class::Engine),
     // The electrical rules.
     ("ecad-electrical", Class::Core),
@@ -67,13 +69,17 @@ pub(crate) const TABLE: &[(&str, Class)] = &[
     ("ecad-xtask", Class::Exempt),
 ];
 
-/// The CADCraft crates the Engine may use.
-pub(crate) const ENGINE_CADCRAFT: &[&str] = &["cadcraft-engine", "cadcraft-io"];
+/// The Canvas's feature that brings in the window and the page view.
+pub(crate) const VIEW: &str = "view";
+
+/// The crates that may turn [`VIEW`] on, tests aside: every other one builds without a window.
+pub(crate) const VIEW_OK: &[&str] = &["ecad-app", "ecad-desktop"];
 
 /// The layer's name as a README's `Layer:` line writes it; `xtask` counts as Dev.
 pub(crate) fn layer_name(class: Class) -> &'static str {
     match class {
         Class::Core => "Core",
+        Class::Canvas => "Canvas",
         Class::Engine => "Engine",
         Class::UiKit => "UI kit",
         Class::App => "App",
@@ -115,14 +121,14 @@ pub(crate) const DEV_FEATURE_HOOKS: (&[&str], &str) = (
 );
 
 /// Paths a layer's sources (`src/`, outside `//` comments) must not name, each matched where it
-/// starts a name. Cargo alone is not enough for App and Programs, because
-/// `cadcraft-ui-egui` and `cadcraft-mcp` can hand engine types through; for ecad-electrical the
-/// check repeats Cargo's rule with a clearer message. Dev tools such as `ecad-bench` may use the
-/// engine directly.
+/// starts a name. Cargo alone is not enough for the Engine and `ecad-mcp`, because a workspace build turns
+/// the Canvas's view on for every crate; for ecad-electrical the check repeats Cargo's rule with a clearer
+/// message. That no crate but the Canvas names CADCraft is [`super::canvas_guards`].
 pub(crate) fn forbidden_paths(name: &str, class: Class) -> &'static [&'static str] {
     match class {
-        Class::App | Class::Programs => &["cadcraft_engine"],
-        Class::Core if name == "ecad-electrical" => &["cadcraft_"],
+        Class::Engine => &["ecad_canvas::view", "ecad_canvas::mcp"],
+        Class::Programs if !VIEW_OK.contains(&name) => &["ecad_canvas::view"],
+        Class::Core if name == "ecad-electrical" => &["cadcraft_", "ecad_canvas"],
         _ => &[],
     }
 }
@@ -269,6 +275,12 @@ pub(crate) fn enabling_features(p: &Value, dep: &str) -> Vec<String> {
     p["features"].as_object().into_iter().flatten().filter(|(k, v)| enables(v) || k.as_str() == dep).map(|(k, _)| k.clone()).collect()
 }
 
+/// Whether the Canvas (package `p`) takes `dep` (its entry `d`) only through its [`VIEW`] feature, off by default.
+fn only_by_view(p: &Value, d: &Value, dep: &str) -> bool {
+    let by_default = p["features"]["default"].as_array().is_some_and(|f| f.iter().any(|x| x.as_str() == Some(VIEW)));
+    d["optional"].as_bool() == Some(true) && !by_default && enabling_features(p, dep).iter().all(|f| f == VIEW)
+}
+
 pub(crate) fn layer_violations(meta: &Value) -> Result<Vec<String>, String> {
     let pkgs = meta["packages"].as_array().ok_or("cargo metadata: no packages")?;
     let root = meta["workspace_root"].as_str().unwrap_or_default();
@@ -296,24 +308,27 @@ pub(crate) fn layer_violations(meta: &Value) -> Result<Vec<String>, String> {
             // dev-dependencies included.
             let rank = |c: Class| match c {
                 Class::Macro | Class::Core => Some(0),
-                Class::Engine | Class::UiKit => Some(1),
+                Class::Canvas | Class::Engine | Class::UiKit => Some(1),
                 Class::App => Some(2),
                 Class::Programs => Some(3),
                 Class::Dev | Class::Exempt => None,
             };
             let above = dev && matches!((rank(class), dep_class.and_then(rank)), (Some(own), Some(theirs)) if theirs > own);
+            let view = dep_class == Some(Class::Canvas) && d["features"].as_array().is_some_and(|f| f.iter().any(|x| x.as_str() == Some(VIEW)));
             let bad = above
+                || cadcraft && class != Class::Canvas
                 || !dev
                     && match class {
                         Class::Core => {
                             let before = |c: &str| CORE_ORDER.iter().position(|x| *x == c);
                             let out_of_order = dep_class == Some(Class::Core) && !matches!((before(dep), before(name)), (Some(d), Some(n)) if d < n);
-                            cadcraft || ui || out_of_order || dep_class == Some(Class::Engine) || above_engine
+                            ui || out_of_order || matches!(dep_class, Some(Class::Canvas | Class::Engine)) || above_engine
                         }
-                        Class::Engine => ui || (cadcraft && !ENGINE_CADCRAFT.contains(&dep)) || above_engine,
+                        Class::Canvas => dep_class.is_some() || (ui && !only_by_view(p, d, dep)),
+                        Class::Engine => ui || view || above_engine,
                         Class::UiKit => !UIKIT_ALLOWED.contains(&dep),
-                        Class::App => dep == "cadcraft-engine" || dep_class == Some(Class::Programs),
-                        Class::Programs => dep == "cadcraft-engine",
+                        Class::App => dep_class == Some(Class::Programs),
+                        Class::Programs => view && !VIEW_OK.contains(&name),
                         Class::Macro => !MACRO_ALLOWED.contains(&dep),
                         Class::Dev | Class::Exempt => false,
                     };
@@ -326,7 +341,7 @@ pub(crate) fn layer_violations(meta: &Value) -> Result<Vec<String>, String> {
             if dep_class == Some(Class::Macro) && !dev && !calls(p["manifest_path"].as_str().unwrap_or_default(), call) {
                 out.push(format!("{name} depends on {dep} but makes no `{call}` call: only the crates that use the macro depend on it"));
             }
-            let product = matches!(class, Class::Core | Class::Engine | Class::App | Class::Programs | Class::UiKit);
+            let product = matches!(class, Class::Core | Class::Canvas | Class::Engine | Class::App | Class::Programs | Class::UiKit);
             if product
                 && class_of(dep) == Some(Class::Dev)
                 && let Some(why) = dev_dependency_problem(p, d, dep)
@@ -374,7 +389,7 @@ pub(crate) fn forbidden_path_places(name: &str, class: Class, rel: &str, text: &
     name_places(rel, text, &lines, forbidden_paths(name, class))
 }
 
-/// The layer table's source checks for App, Programs and ecad-electrical ([`forbidden_paths`]): the
+/// The layer table's source checks for the Engine, Programs and ecad-electrical ([`forbidden_paths`]): the
 /// lines of their `src/` that name a forbidden path. A hard rule: no allowlist.
 pub(crate) fn path_violations(meta: &Value) -> Result<Vec<String>, String> {
     let root = PathBuf::from(meta["workspace_root"].as_str().ok_or("cargo metadata: no workspace root")?);
@@ -390,8 +405,8 @@ pub(crate) fn path_violations(meta: &Value) -> Result<Vec<String>, String> {
             let text = std::fs::read_to_string(&f).map_err(|e| format!("{}: {e}", f.display()))?;
             let rel = f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
             out.extend(forbidden_path_places(name, class, &rel, &text).into_iter().map(|p| match class {
-                Class::Core => format!("{p} (ecad-electrical reads a Document and returns data or ops: no CADCraft crate)"),
-                _ => format!("{p} (the engine is reached only through ecad-engine, e.g. ecad_engine::cad)"),
+                Class::Core => format!("{p} (ecad-electrical reads a Document and returns data or ops: no drawing crate)"),
+                _ => format!("{p} (this crate builds without a window and the engine without an agent server)"),
             }));
         }
     }
@@ -414,7 +429,7 @@ pub(crate) fn os_violations(meta: &Value) -> Result<Vec<String>, String> {
             Class::Core if name != CORE_OS_OK => CORE_WHY,
             Class::App => APP_WHY,
             Class::Engine => ENGINE_WHY,
-            Class::Core | Class::UiKit | Class::Programs | Class::Macro | Class::Dev | Class::Exempt => continue,
+            Class::Core | Class::Canvas | Class::UiKit | Class::Programs | Class::Macro | Class::Dev | Class::Exempt => continue,
         };
         for d in p["dependencies"].as_array().into_iter().flatten() {
             let dep = d["name"].as_str().unwrap_or_default();
@@ -565,7 +580,7 @@ pub(crate) fn source_violations(meta: &Value) -> Result<Vec<String>, String> {
     for p in meta["packages"].as_array().ok_or("cargo metadata: no packages")? {
         let name = p["name"].as_str().unwrap_or_default();
         let class = class_of(name);
-        if !matches!(class, Some(Class::Core | Class::Engine | Class::App | Class::Programs | Class::UiKit)) {
+        if !matches!(class, Some(Class::Core | Class::Canvas | Class::Engine | Class::App | Class::Programs | Class::UiKit)) {
             continue;
         }
         let Some(dir) = p["manifest_path"].as_str().map(PathBuf::from).and_then(|m| m.parent().map(Path::to_path_buf)) else { continue };

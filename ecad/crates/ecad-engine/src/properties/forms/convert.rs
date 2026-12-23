@@ -3,10 +3,10 @@
 use super::{R, Safe, other, paper_guard, safely};
 use crate::commands::MAX_HANDLES;
 use crate::pointer::pick::can_start;
-use cadcraft_engine::doc::color::{Color as CColor, Rgb};
-use cadcraft_engine::doc::{Entity, Handle};
-use cadcraft_engine::geom::Vec2;
-use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::doc::color::{Color as CColor, Rgb};
+use ecad_canvas::doc::{Entity, Handle};
+use ecad_canvas::geom::Vec2;
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
 use std::collections::BTreeSet;
 
 /// `convertcomponent`: the current selection at once, else "Select objects", then one

@@ -421,7 +421,7 @@ fn reload(mut h: H, seed: u64) -> H {
         h.s.execute("close", &json!({"index": 0})).unwrap();
     }
     drop(h);
-    let mut s = cadcraft_engine::Session::empty();
+    let mut s = ecad_canvas::Session::empty();
     let (project, _) = ecad_engine::ProjectHandle::open_file(&mut s, &path, seed).unwrap();
     let mut h = H { s, project, trail: Vec::new() };
     let d = h.doc();

@@ -3,9 +3,9 @@
 //! check for an unknown code), overlay never printed, `print.colour`, the sheet each project is
 //! shown on, and text heights as cap heights in the sheet font.
 
-use cadcraft_engine::doc::EntityKind;
-use cadcraft_engine::doc::color::{Color, Rgb};
-use cadcraft_engine::ext::MarkShape;
+use ecad_canvas::doc::EntityKind;
+use ecad_canvas::doc::color::{Color, Rgb};
+use ecad_canvas::ext::MarkShape;
 use ecad_electrical::checks::Kind;
 use ecad_engine::cables::draw::{self, Painted};
 use ecad_engine::export::printbook;
@@ -154,7 +154,7 @@ fn a_gnye_wire_draws_both_colours_and_prints_mono_or_colour() {
     let printed = |c: Color| colour.model.iter().filter(|e| e.common.color == c).count();
     assert_eq!(printed(yellow), dashes.len(), "the dashes print");
     assert_eq!(printed(green), 1, "the route prints green");
-    let wire = |e: &&std::sync::Arc<cadcraft_engine::doc::Entity>| e.common.color == green || e.common.color == yellow;
+    let wire = |e: &&std::sync::Arc<ecad_canvas::doc::Entity>| e.common.color == green || e.common.color == yellow;
     assert!(colour.model.iter().filter(|e| !wire(e)).all(|e| e.common.color == Color::Index(7)), "the rest in ink");
     // Mono (the default): the wire in ink, no dashes; the label carries the code.
     let (mono, _) = printbook::build_pending(&doc, &[page], &fan, 0.01, None, false).unwrap();
@@ -277,7 +277,7 @@ fn overlay_never_prints() {
 /// SemiBold. `ecad_engine::install` registers the sheet font, so every project here draws in it.
 #[test]
 fn a_tag_is_its_height_from_baseline_to_cap_in_the_sheet_font() {
-    use cadcraft_engine::fonts::ttf;
+    use ecad_canvas::fonts::ttf;
     let mut h = H::new(0x40_0005);
     let v = h.run("textstyle", json!({})).unwrap();
     assert_eq!((v["font"].as_str(), v["height_is"].as_str()), (Some("Barlow Semi Condensed"), Some("cap height")));
@@ -357,10 +357,9 @@ fn a_headless_print_draws_in_the_sheet_font() {
     let printed =
         printbook::print(&doc, &[page], &Default::default(), &Default::default(), 0.01, None, printbook::Options::default(), None, &mut |_, _| true);
     assert!(printed.is_ok_and(|p| p.files.iter().any(|f| f.2 > 0)), "a PDF was made");
-    assert!(!cadcraft_engine::fonts::ttf::embedder_faces().is_empty(), "the sheet font is registered");
+    assert!(!ecad_canvas::fonts::ttf::embedder_faces().is_empty(), "the sheet font is registered");
     let (mut scratch, _) = printbook::build_pending(&doc, &[page], &Default::default(), 0.01, None, false).unwrap();
-    let font =
-        |d: &cadcraft_engine::doc::Drawing, name: &str| d.text_styles.iter().find(|s| s.name.eq_ignore_ascii_case(name)).map(|s| s.font.clone());
+    let font = |d: &ecad_canvas::doc::Drawing, name: &str| d.text_styles.iter().find(|s| s.name.eq_ignore_ascii_case(name)).map(|s| s.font.clone());
     assert_eq!(font(&scratch, "Standard").as_deref(), Some("Barlow Semi Condensed SemiBold"), "sheet text is semi-bold");
     assert_eq!(font(&scratch, "ECAD-BOLD").as_deref(), Some("Barlow Semi Condensed SemiBold"));
     ecad_engine::styles::draw::plain_text(&mut scratch, &doc);

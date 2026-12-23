@@ -1,12 +1,12 @@
 //! The interface languages ECAD offers: a per-computer choice, [`Language`], kept in the shell
-//! state. On-screen text goes through CADCraft's display-time lookup (`cadcraft_ui_egui::i18n`) in
+//! state. On-screen text goes through CADCraft's display-time lookup (`ecad_canvas::view::i18n`) in
 //! the language shown; the app draws everything inside that language's scope.
 //!
 //! Only English, French and German are offered, the languages ECAD is translated into.
 //!
 //! This module holds no UI: the choice is drawn in Settings ▸ Appearance and set by `ui.language`.
 
-use cadcraft_ui_egui::i18n::Preference;
+use ecad_canvas::view::i18n::Preference;
 use ecad_text_macros::tr;
 use serde::{Deserialize, Serialize};
 

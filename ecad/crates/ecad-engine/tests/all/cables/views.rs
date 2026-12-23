@@ -23,11 +23,11 @@
 //!   refusal message and leave the head and the drawing unchanged.
 
 use crate::common;
-use cadcraft_engine::doc::{Entity, EntityKind, Handle};
-use cadcraft_engine::ext::MarkShape;
-use cadcraft_engine::geom::Vec2;
-use cadcraft_engine::{Input, Session};
 use common::{H, id};
+use ecad_canvas::doc::{Entity, EntityKind, Handle};
+use ecad_canvas::ext::MarkShape;
+use ecad_canvas::geom::Vec2;
+use ecad_canvas::{Input, Session};
 use ecad_engine::Project;
 use ecad_engine::cables::views::{self, FAN_REFUSED, FanOnPage, Settings, View};
 use ecad_engine::pointer::hover::hover_lines;
@@ -332,10 +332,10 @@ fn edits_on_the_fan_are_refused_and_json_forms_still_work() {
         g.page,
         &Entity {
             handle: Handle(0x99999),
-            common: cadcraft_engine::doc::Common { layer: views::LAYER.into(), ..Default::default() },
-            kind: EntityKind::Line(cadcraft_engine::doc::Line {
-                a: cadcraft_engine::geom::Vec3::new(0.0, 0.0, 0.0),
-                b: cadcraft_engine::geom::Vec3::new(1.0, 1.0, 0.0),
+            common: ecad_canvas::doc::Common { layer: views::LAYER.into(), ..Default::default() },
+            kind: EntityKind::Line(ecad_canvas::doc::Line {
+                a: ecad_canvas::geom::Vec3::new(0.0, 0.0, 0.0),
+                b: ecad_canvas::geom::Vec3::new(1.0, 1.0, 0.0),
             }),
         },
     )
@@ -1723,7 +1723,7 @@ fn degenerate_reference_routes_fall_back_without_panic() {
         let r = ecad_engine::project_page_with(
             &d,
             g.page,
-            &cadcraft_engine::doc::Drawing::new_metric(),
+            &ecad_canvas::doc::Drawing::new_metric(),
             &Default::default(),
             &set,
             1e-6,
@@ -1734,7 +1734,7 @@ fn degenerate_reference_routes_fall_back_without_panic() {
         let traditional = ecad_engine::project_page_with(
             &d,
             g.page,
-            &cadcraft_engine::doc::Drawing::new_metric(),
+            &ecad_canvas::doc::Drawing::new_metric(),
             &Default::default(),
             &BTreeSet::new(),
             1e-6,
@@ -1833,7 +1833,7 @@ fn edits_of_the_fan_are_refused_and_change_nothing() {
             map.core_of(**h).is_none()
                 && es.iter().any(|e| {
                     e.handle == **h
-                        && e.common.lineweight == cadcraft_engine::doc::Lineweight::Mm100(70)
+                        && e.common.lineweight == ecad_canvas::doc::Lineweight::Mm100(70)
                         && path_of(e).windows(2).all(|w| (w[0].y - w[1].y).abs() < 1e-9)
                 })
         })

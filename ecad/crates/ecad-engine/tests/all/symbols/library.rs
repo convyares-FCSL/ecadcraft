@@ -399,7 +399,7 @@ fn save_close_and_reopen_keep_the_library_devices() {
     while !h.s.docs.is_empty() {
         h.s.execute("close", &json!({"index": 0})).unwrap();
     }
-    let mut s = cadcraft_engine::Session::empty();
+    let mut s = ecad_canvas::Session::empty();
     let (project, _) = ecad_engine::ProjectHandle::open_file(&mut s, &path, 77).unwrap();
     let mut h2 = H { s, project, trail: Vec::new() };
     let doc = h2.doc();

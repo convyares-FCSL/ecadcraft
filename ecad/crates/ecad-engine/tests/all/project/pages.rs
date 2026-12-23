@@ -81,7 +81,7 @@ fn switching_pages_uses_one_window_and_remembers_each_pages_view() {
     let name = h.p(|p| p.name.clone());
     assert_eq!(h.s.docs[0].title, format!("{name} - page 2: Field"));
     h.activate(p1);
-    let view = cadcraft_engine::View { center: cadcraft_engine::geom::Vec2::new(123.0, 45.0), height: 77.0, twist: 0.0 };
+    let view = ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(123.0, 45.0), height: 77.0, twist: 0.0 };
     assert!(h.s.state_mut().unwrap().set_view(view));
     h.activate(p2);
     assert_eq!((h.s.docs.len(), h.s.docs[0].uid), (1, uid), "the same document");
@@ -117,7 +117,7 @@ fn unsupported_undo_options_are_reported_on_ecad_pages() {
 #[test]
 fn a_project_handle_only_works_with_its_own_session() {
     let (mut h, ..) = small_project(44);
-    let mut other = cadcraft_engine::Session::empty();
+    let mut other = ecad_canvas::Session::empty();
     assert_eq!(h.project.read(&mut other, |_, _| ()).err(), Some(ecad_engine::ProjectError::NotAttached));
     assert_eq!(h.project.snapshot(&mut other, None).err(), Some(ecad_engine::ProjectError::NotAttached));
     assert!(h.project.read(&mut h.s, |p, _| p.ledger.head()).is_ok());
@@ -128,7 +128,7 @@ fn without_persistence_save_reports_unavailable_and_changes_nothing() {
     let tmp = tempfile::Builder::new().prefix("ecad-pages-save-").tempdir().unwrap();
     let dir = tmp.path().join("never");
     ecad_engine::install();
-    let mut s = cadcraft_engine::Session::empty();
+    let mut s = ecad_canvas::Session::empty();
     let project = ecad_engine::Project::create_with(&mut s, "Pages", 9, ecad_engine::Persistence::Unavailable).unwrap();
     // A new, untouched project has nothing to lose.
     assert!(!s.doc_unsaved(0) && !s.close_needs_prompt(0));

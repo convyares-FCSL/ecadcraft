@@ -32,13 +32,6 @@ pub mod panel;
 pub mod status;
 pub mod undo_session;
 
-// Upstream's loopback control server, unchanged: the same bounds, token and
-// replies as CADCraft's own, so its `pub` items stay as upstream wrote them.
-// `#[path]` is relative to this file's folder (`src/agent`).
-#[path = "../../../../../apps/cadcraft/src/control_server.rs"]
-#[allow(unreachable_pub)]
-mod control_server;
-
 use crate::AppError;
 use ecad_engine::ProjectError;
 use ecad_text_macros::tr;
@@ -46,7 +39,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::mpsc::{Receiver, SyncSender, TryRecvError};
 use std::time::{Duration, Instant};
 
-use cadcraft_ui_egui::{ControlRequest, PendingReply};
+use ecad_canvas::view::{ControlRequest, PendingReply, control_server};
 use ecad_engine::agent::access::{self, Mode, Preference, Status};
 use ecad_engine::agent::gate::{self, Call, OwnedSteps};
 use ecad_engine::agent::{agent_name, bridge, policy, tools};
@@ -449,7 +442,7 @@ impl Agent {
     /// Revoke the token file (the app is exiting).
     pub fn shut_down(&mut self) {
         if let (Some(port), false) = (self.listen_port, self.bind_failed) {
-            cadcraft_mcp::control_token::revoke(port);
+            ecad_canvas::mcp::control_token::revoke(port);
         }
     }
 

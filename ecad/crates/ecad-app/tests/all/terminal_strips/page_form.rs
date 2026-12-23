@@ -3,7 +3,7 @@
 //! strip running onto further sheets without splitting a position. (See `docs/user/terminal-strips.md`, "Strip
 //! pages".) The tests check what is drawn and where it is relative to the strip, never the layout's numbers.
 
-use cadcraft_engine::doc::{EntityKind, color::Color};
+use ecad_canvas::doc::{EntityKind, color::Color};
 use ecad_model::PageId;
 use serde_json::json;
 

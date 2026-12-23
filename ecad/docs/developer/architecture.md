@@ -33,19 +33,21 @@ These hold for every crate. A change that would bend one goes to the owner first
   reaches a project only through an explicit edit.
 - **History is preserved.** Nothing drops a transaction needed to rebuild the current state or a named version.
 - **ECAD code is separate from CADCraft.** The document, its history and the electrical rules have no
-  dependency on CADCraft. Only `ecad-engine` touches both.
+  dependency on CADCraft. Only `ecad-canvas` uses CADCraft's crates, and only `ecad-engine` joins the document to a
+  drawing.
 
 ## The layers
 
-ECAD is its own Cargo workspace in `ecad/` (`crates/`, `apps/`, `dev/`). Every crate belongs to one of six
-layers. The table, and the rules below it, are what `cargo xtask layers` enforces (`TABLE`, `CORE_ORDER`,
+ECAD is its own Cargo workspace in `ecad/` (`crates/`, `apps/`, `dev/`). Every crate belongs to one of the layers
+below. The table, and the rules below it, are what `cargo xtask layers` enforces (`TABLE`, `CORE_ORDER`,
 `UIKIT_ALLOWED` and the checks in `ecad/dev/xtask/src/layers.rs`). A crate that is not in the table fails the
 guard.
 
 | Layer | What it is | Crates |
 | --- | --- | --- |
 | **Core** | What a project is and means, with no screen and no drawing engine | `ecad-model`, `ecad-store`, `ecad-file`, `ecad-electrical`, `ecad-drawing-style` |
-| **Engine** | The link to CADCraft: draws pages from the model, turns edits into transactions, runs commands | `ecad-engine` |
+| **Canvas** | The one doorway to CADCraft: the approved list of drawing types and functions, with the window and page view behind its `view` feature | `ecad-canvas` |
+| **Engine** | The link between the project and its drawing: draws pages from the model, turns edits into transactions, runs commands | `ecad-engine` |
 | **UI kit** | ECAD's widgets and screen tokens; knows nothing about projects | `ecad-widgets` |
 | **App** | The ECAD user interface: shell, panels, lists, editors and UI state | `ecad-app` |
 | **Programs** | Things a person or agent starts, one `main` each | `ecad-desktop`, `ecad-mcp` |
@@ -59,6 +61,7 @@ App         ecad-app
              /      \
 Engine  ecad-engine   UI kit: ecad-widgets          Engine and UI kit are siblings: neither uses the other
              \      /
+        ecad-canvas                                 (CADCraft, for Engine, App, Programs and Dev; uses no ECAD crate)
 Core    model -> store -> file -> electrical -> drawing-style
 Macro   ecad-text-macros                            (used by the crates that call tr!; uses no workspace crate)
         ecad-merge-derive                           (used by ecad-model, whose stored structs derive Merge3)
@@ -96,13 +99,16 @@ These rules apply to normal dependencies in `Cargo.toml`:
 
 | Layer | May use | Must not use |
 | --- | --- | --- |
-| Core | Core crates before it in the order; crates.io crates | any `cadcraft-*` crate, any UI toolkit or `ecad-widgets`, Engine, App, Programs |
-| Engine | Core; `cadcraft-engine` and `cadcraft-io` | any other `cadcraft-*` crate, any UI toolkit or `ecad-widgets`, App, Programs |
+| Core | Core crates before it in the order; crates.io crates | any UI toolkit or `ecad-widgets`, Canvas, Engine, App, Programs |
+| Canvas | the `cadcraft-*` crates; a UI toolkit only through its `view` feature | every other ECAD crate |
+| Engine | Core; Canvas without its view or its agent server | any UI toolkit or `ecad-widgets`, App, Programs |
 | UI kit | `egui`, `epaint`, `egui_extras` and `ecad-model` (the canvas palette), nothing else | every other crate, ECAD's or CADCraft's |
-| App | Core, Engine, UI kit, CADCraft's window crates | `cadcraft-engine` directly, Programs |
-| Programs | anything in the product, other Programs included | `cadcraft-engine` directly |
+| App | Core, Canvas and its view, Engine, UI kit | Programs |
+| Programs | anything in the product, other Programs included | the Canvas's view, except in `ecad-desktop` |
 | Macro | `proc-macro2`, `quote`, `syn`, `serde_json` | every other crate, ECAD's, CADCraft's or crates.io's |
-| Dev | anything | — |
+| Dev | anything but a `cadcraft-*` crate | — |
+
+No crate but `ecad-canvas` depends on a `cadcraft-*` crate, not even in its tests.
 
 The UI toolkits the guard knows are `cadcraft-ui-egui`, `craft-ui`, `egui`, `epaint`, `egui_extras`, `eframe`,
 `egui-wgpu`, `wgpu`, `winit`, `rfd` and `ecad-widgets` itself (`UI_CRATES`). Core and Engine use none of them,
@@ -124,9 +130,10 @@ More rules, in the same guard:
   depend on a Dev crate only as an optional dependency that its own `dev` feature enables, and `dev` is not on
   by default (`ecad-app` is the one crate allowed to have it on by default, for the desktop app's debugger).
   The details are in [`debugger.md`](debugger.md#the-developer-tool-tree).
-- **Source checks.** App and Programs sources never name `cadcraft_engine`: Cargo alone is not enough, because
-  `cadcraft-ui-egui` and `cadcraft-mcp` can hand engine types through. `ecad-electrical`'s sources never name a
-  `cadcraft_` path.
+- **Source checks.** No source outside `ecad-canvas`, tests included, names a `cadcraft_` path or builds one of
+  CADCraft's files. The Engine's sources never name the Canvas's view or its agent server, nor `ecad-mcp`'s its view:
+  Cargo alone is not enough, because building the whole workspace turns the view on for every crate.
+  `ecad-electrical`'s sources name no drawing crate at all.
 - **Core reaches no OS, except `ecad-store`.** Outside their test modules, the other Core crates do not use the
   file system, the environment, processes, the network, the clock or OS randomness (`std::fs`, `std::env`,
   `std::process`, `std::net`, `SystemTime`, `Instant::now`, `RandomState`, `chrono::Local`, `Utc::now`,
@@ -155,7 +162,8 @@ together. Layers are a recorded decision, so the owner agrees first.
 | `ecad-file` | Core | The `.ecad` format: records, canonical JSON, the history chain, snapshots, branches, Verify, Save and Save As |
 | `ecad-electrical` | Core | The electrical rules, one folder per feature, and the generic command declarations |
 | `ecad-drawing-style` | Core | The look of a page: built-in title blocks and frames, text styles, fonts and text widths (`FontLook`), `REGISTRY` |
-| `ecad-engine` | Engine | The session over CADCraft: drawing, interaction, the generic command runner, session commands, undo, save, export |
+| `ecad-canvas` | Canvas | The one doorway to CADCraft: plain re-exports of the drawing types and functions ECAD uses; no ECAD knowledge |
+| `ecad-engine` | Engine | The session over the drawing: drawing, interaction, the generic command runner, session commands, undo, save, export |
 | `ecad-widgets` | UI kit | Generic controls and screen tokens (the `tokens` module); no ECAD knowledge |
 | `ecad-app` | App | Screens, panels, lists, editors and UI state; turns user actions into commands and shows their results |
 | `ecad-desktop` | Programs | The process, the window, OS integration, wiring the app to the engine |
@@ -180,12 +188,11 @@ is the SolidCraft plugin, built to [the panel exchange file](../reference/panel-
 
 CADCraft is the upstream drawing platform. It lives in the parent directory and ECAD uses its crates by path.
 
-- **Only `ecad-engine` touches CADCraft's engine.** It may use `cadcraft-engine` and `cadcraft-io`. No Core
-  crate depends on any `cadcraft-*` crate.
-- **App and Programs reach the engine through `ecad_engine::cad`.** That module is a list of plain re-exports
-  of the CADCraft engine types and functions they may name. A new type the App needs is added there on purpose,
-  in review. They may use CADCraft's window crates (for example `cadcraft-ui-egui`) but never `cadcraft-engine`
-  directly, in `Cargo.toml` or in their sources.
+- **`ecad-canvas` is the one doorway.** It alone depends on `cadcraft-*` crates. It is a list of plain re-exports,
+  name by name, in CADCraft's own module layout: `ecad_canvas::doc::Handle` is `cadcraft_engine::doc::Handle`. The list
+  may shrink. A new name is added on purpose, in review: `cargo xtask layers` counts them (`APPROVED_NAMES`).
+- **The view is a feature.** CADCraft's window, canvas and theme are in `ecad_canvas::view`, behind the `view` feature.
+  Only `ecad-app` and `ecad-desktop` turn it on (and tests), so the engine and `ecad-mcp` build without a window.
 - **The engine is the adapter.** It draws each page from the model (each feature's `draw` module and
   `convert.rs`), turns CADCraft commits into ECAD ops (`translate/`), runs the commands and owns undo, redo and
   save. It holds no electrical rules: a function that needs nothing the engine has belongs in a Core crate, and a

@@ -166,15 +166,15 @@ impl DocumentOwner for Project {
         Verdict::Accept
     }
 
-    fn undo(&mut self, s: &mut Session, _uid: u64) -> cadcraft_engine::Result<Option<String>> {
+    fn undo(&mut self, s: &mut Session, _uid: u64) -> ecad_canvas::Result<Option<String>> {
         self.history(&mut Pages(s), true)
     }
 
-    fn redo(&mut self, s: &mut Session, _uid: u64) -> cadcraft_engine::Result<Option<String>> {
+    fn redo(&mut self, s: &mut Session, _uid: u64) -> ecad_canvas::Result<Option<String>> {
         self.history(&mut Pages(s), false)
     }
 
-    fn save(&mut self, s: &mut Session, _uid: u64, path: Option<&str>, save_as: bool) -> cadcraft_engine::Result<Value> {
+    fn save(&mut self, s: &mut Session, _uid: u64, path: Option<&str>, save_as: bool) -> ecad_canvas::Result<Value> {
         let pg = &mut Pages(s);
         let head = self.ledger.head();
         if self.storage.persistence == Persistence::File {
@@ -244,7 +244,7 @@ impl DocumentOwner for Project {
         done
     }
 
-    fn drag_extra(&self, s: &Session, uid: u64, drag: &cadcraft_engine::Drag) -> Vec<cadcraft_engine::doc::EntityKind> {
+    fn drag_extra(&self, s: &Session, uid: u64, drag: &ecad_canvas::Drag) -> Vec<ecad_canvas::doc::EntityKind> {
         let Some(page) = self.page_of(uid) else { return Vec::new() };
         let Some(view) = self.pages.get(&page) else { return Vec::new() };
         if drag.clipboard {
@@ -265,7 +265,7 @@ impl DocumentOwner for Project {
                 Some(Form::Footprint(_)) | None => false,
             };
             if carried {
-                let p = drag.matrix.apply(cadcraft_engine::geom::Vec2::new(at.x, at.y));
+                let p = drag.matrix.apply(ecad_canvas::geom::Vec2::new(at.x, at.y));
                 moved.insert(t, Pt::new(p.x, p.y));
             }
         }
@@ -280,8 +280,8 @@ impl DocumentOwner for Project {
     /// Only while the Model tab is shown: the marks are at model positions, and a paper-space
     /// layout (also while working in one of its viewports) shows the page at another place and
     /// scale, or not at all.
-    fn overlay(&self, s: &Session, uid: u64) -> Vec<cadcraft_engine::ext::Mark> {
-        if s.layout_space() != cadcraft_engine::doc::Space::Model {
+    fn overlay(&self, s: &Session, uid: u64) -> Vec<ecad_canvas::ext::Mark> {
+        if s.layout_space() != ecad_canvas::doc::Space::Model {
             return Vec::new();
         }
         crate::pointer::marks::overlay_marks(self, uid)
@@ -322,7 +322,7 @@ impl Project {
         self.history(pg, true).map(|_| ()).map_err(|e| ProjectError::refused(e.to_string()))
     }
 
-    fn history(&mut self, pg: &mut Pages<'_>, undo: bool) -> cadcraft_engine::Result<Option<String>> {
+    fn history(&mut self, pg: &mut Pages<'_>, undo: bool) -> ecad_canvas::Result<Option<String>> {
         let command = if undo { "undo" } else { "redo" };
         if let Some(m) = self.recovery_refusal() {
             return Err(EngineError::Other(m.into()));

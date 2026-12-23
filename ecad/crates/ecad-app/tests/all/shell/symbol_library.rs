@@ -25,7 +25,7 @@ fn demo() -> (tempfile::TempDir, H) {
         });
     };
     let mut h = Harness::builder()
-        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_context_setup(ecad_canvas::view::framework::install_headless)
         .with_size(vec2(1920.0, 1080.0))
         .build_ui_state(app, new_app());
     h.run_steps(5);

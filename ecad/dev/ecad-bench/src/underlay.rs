@@ -18,7 +18,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::time::Instant;
 
-use cadcraft_engine::Session;
+use ecad_canvas::Session;
 use ecad_engine::ProjectHandle;
 use serde_json::{Value, json};
 

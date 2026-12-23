@@ -20,8 +20,10 @@ type H = Harness<'static, App>;
 
 /// The whole window as the app's root `Ui` (the harness keeps an 8 px margin round its own).
 fn window(deltas: Option<crate::canvas::mouse::Deltas>) -> H {
-    let mut b =
-        Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(vec2(1920.0, 1080.0)).with_step_dt(1.0 / 60.0);
+    let mut b = Harness::builder()
+        .with_context_setup(ecad_canvas::view::framework::install_headless)
+        .with_size(vec2(1920.0, 1080.0))
+        .with_step_dt(1.0 / 60.0);
     if let Some(d) = deltas {
         b = b.renderer(crate::canvas::mouse::Collect(d));
     }
@@ -280,7 +282,7 @@ fn screenshots_of_section_f() {
         [((0.0, -10.0), (0.0, -5.0)), ((-5.0, -5.0), (5.0, -5.0)), ((5.0, -5.0), (5.0, 5.0)), ((5.0, 5.0), (-5.0, 5.0)), ((-5.0, 5.0), (-5.0, -5.0))]
     {
         let v = run(&mut h, "line", json!({"points": [[a.0 + 300.0, a.1 + 100.0], [b.0 + 300.0, b.1 + 100.0]]}));
-        if let Some(x) = v["handles"][0].as_str().and_then(cadcraft_engine::doc::Handle::parse_hex) {
+        if let Some(x) = v["handles"][0].as_str().and_then(ecad_canvas::doc::Handle::parse_hex) {
             hs.push(x);
         }
     }
@@ -292,7 +294,7 @@ fn screenshots_of_section_f() {
                 .flatten()
                 .chain(v.get("handle"))
                 .filter_map(|x| x.as_str())
-                .filter_map(cadcraft_engine::doc::Handle::parse_hex),
+                .filter_map(ecad_canvas::doc::Handle::parse_hex),
         );
     }
     h.state_mut().cad.session.set_selection(hs);

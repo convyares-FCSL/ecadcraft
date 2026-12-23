@@ -123,7 +123,7 @@ pub(crate) fn harness(opts: Opts) -> Harness<'static, App> {
             p.configure(&mut t.cad.session, move |p| p.display.view_settings = Settings::at(dir)).unwrap();
         }
     }
-    let mut b = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(opts.size);
+    let mut b = Harness::builder().with_context_setup(ecad_canvas::view::framework::install_headless).with_size(opts.size);
     if let Some(d) = opts.deltas {
         b = b.renderer(Collect(d));
     }
@@ -371,7 +371,7 @@ pub(crate) fn shot<S>(h: &Harness<'static, S>, deltas: &Deltas, path: &std::path
         }
     }
     let image = egui::ColorImage { size: [w, hgt], pixels, source_size: egui::vec2(w as f32, hgt as f32) };
-    let r = cadcraft_ui_egui::control::save_screenshot(&image, Some(&path.display().to_string()), 0);
+    let r = ecad_canvas::view::control::save_screenshot(&image, Some(&path.display().to_string()), 0);
     assert_eq!(r["ok"], true, "{r}");
     Some(image)
 }

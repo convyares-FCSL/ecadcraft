@@ -44,7 +44,7 @@ fn fixture(deltas: Option<Deltas>) -> (H, ecad_model::RepresentationId) {
     (h, rep)
 }
 
-fn selection(h: &H) -> Vec<cadcraft_engine::doc::Handle> {
+fn selection(h: &H) -> Vec<ecad_canvas::doc::Handle> {
     h.state().cad.session.selection()
 }
 

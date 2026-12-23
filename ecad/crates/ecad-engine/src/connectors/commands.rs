@@ -16,7 +16,7 @@ use ecad_electrical::defaults::connectors::{ConnectorSide, MakerLayout};
 use ecad_model::geometry::units::{Degrees, Radians};
 use std::collections::BTreeSet;
 
-use cadcraft_engine::{CommandSpec, Session};
+use ecad_canvas::{CommandSpec, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::run::Request;
 use ecad_electrical::connectors::commands::{self as rules, ConnectorInput, ConnectorReply, NamesInput, PinlabelInput, PinlabelReply};

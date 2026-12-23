@@ -7,9 +7,9 @@
 //! literally (the JSON form's own end resolution still applies to them).
 
 use crate::ProjectError;
-use cadcraft_engine::doc::Handle;
-use cadcraft_engine::geom::Vec2;
-use cadcraft_engine::{EngineError, Session};
+use ecad_canvas::doc::Handle;
+use ecad_canvas::geom::Vec2;
+use ecad_canvas::{EngineError, Session};
 use ecad_electrical::commands::input::MAX_COORD;
 use ecad_electrical::terminal_strips::terminal_blocks::connection_point_name;
 use ecad_model::connectivity::derive::connection_point_positions;
@@ -27,7 +27,7 @@ pub(crate) const PAPER_SPACE: &str = "Switch to the Model tab to draw ECAD objec
 /// Whether the Model tab is shown: not a paper-space layout, nor a viewport of one (where
 /// `Session::space` reports model space but the canvas shows the sheet).
 pub(crate) fn model_space(s: &Session) -> bool {
-    s.layout_space() == cadcraft_engine::doc::Space::Model
+    s.layout_space() == ecad_canvas::doc::Space::Model
 }
 
 pub(crate) fn pt(v: Vec2) -> Pt {
@@ -61,7 +61,7 @@ pub(crate) fn read<R>(s: &Session, f: impl FnOnce(&Project, PageId) -> Result<R,
 }
 
 /// The check every interactive form makes before its first prompt.
-pub(crate) fn can_start(s: &Session) -> cadcraft_engine::Result<()> {
+pub(crate) fn can_start(s: &Session) -> ecad_canvas::Result<()> {
     read(s, |_, _| Ok(())).map_err(|e| EngineError::Other(e.to_string()))
 }
 

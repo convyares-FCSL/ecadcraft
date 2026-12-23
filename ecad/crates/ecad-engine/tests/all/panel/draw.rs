@@ -4,7 +4,7 @@
 
 use crate::common::H;
 
-use cadcraft_engine::doc::EntityKind;
+use ecad_canvas::doc::EntityKind;
 use ecad_engine::Mapped;
 use ecad_engine::panel::draw::{LAYER, PanelObject, PanelPart, Tone, parts_on_page};
 use ecad_engine::styles::draw::DrawStyles;

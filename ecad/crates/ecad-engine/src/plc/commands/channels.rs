@@ -1,7 +1,7 @@
 //! `plcchannels` and placing a channel cell: channels
 //! on the page. The rules are [`ecad_electrical::plc::channels`].
 
-use cadcraft_engine::Session;
+use ecad_canvas::Session;
 use ecad_electrical::CmdError;
 use ecad_electrical::plc::commands as rules;
 use ecad_model::geometry::units::{Degrees, Radians};

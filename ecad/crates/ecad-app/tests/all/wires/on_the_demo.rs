@@ -263,7 +263,7 @@ fn wires_are_drawn_orthogonally_with_the_corner_picked_by_the_mouse() {
     let to = screen(&h, 185.0, 120.0);
     crate::common::pointer_to(&mut h, to);
     let cursor = h.state().cad.canvas.cursor.unwrap();
-    let legs = h.state().cad.session.preview(cursor).iter().filter(|e| matches!(e.kind, cadcraft_engine::doc::EntityKind::Line(_))).count();
+    let legs = h.state().cad.session.preview(cursor).iter().filter(|e| matches!(e.kind, ecad_canvas::doc::EntityKind::Line(_))).count();
     assert_eq!(legs, 2, "the preview shows the corner");
     clicks(&mut h, &[(185.0, 120.0), (185.0, 120.0)]);
     let line = |h: &mut H, from: Pt| doc(h).routes().values().find(|r| r.points.first() == Some(&from)).map(|r| r.points.clone());
@@ -1032,7 +1032,7 @@ fn the_wire_tool_does_not_carry_on_across_the_symbol_it_reached() {
     button(&mut h, "Wire (W)");
     clicks(&mut h, &[(180.0, 135.0), (150.0, 135.0)]);
     assert_eq!(new_wires(&mut h, &before).len(), 1);
-    let over = cadcraft_engine::geom::Vec2::new(150.0, 145.0);
+    let over = ecad_canvas::geom::Vec2::new(150.0, 145.0);
     assert!(h.state().cad.session.running.as_ref().is_some_and(|r| r.machine.preview(&h.state().cad.session, over).is_empty()), "no run is shown");
     clicks(&mut h, &[(150.0, 145.0)]);
     assert_eq!(new_wires(&mut h, &before).len(), 1, "nothing drawn across the coil");

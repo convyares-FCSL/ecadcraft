@@ -6,7 +6,7 @@
 //! Each command is a thin shim: the rules in [`ecad_drawing_style::text::commands`] decide, and the
 //! shim commits the ops and answers with its reply.
 
-use cadcraft_engine::{CommandSpec, Session};
+use ecad_canvas::{CommandSpec, Session};
 use ecad_drawing_style::text::commands::{self as rules, ShowLevel, ShowTarget};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::request::{Reply, Request};

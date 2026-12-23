@@ -10,7 +10,7 @@
 //! [`ecad_electrical::terminal_strips::commands::terminal_strips`] decide, and it commits the ops and answers with its
 //! typed reply. The level form of `place` answers with `place`'s reply.
 
-use cadcraft_engine::{CommandSpec, Session};
+use ecad_canvas::{CommandSpec, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::terminal_strips::commands::terminal_strips::{self as rules, Bridge};

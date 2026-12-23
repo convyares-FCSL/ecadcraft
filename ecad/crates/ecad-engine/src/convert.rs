@@ -5,10 +5,10 @@
 //! rather than silently simplified.
 
 use crate::ProjectError;
-use cadcraft_engine::doc::{
+use ecad_canvas::doc::{
     Arc as CArc, Circle, Common, Entity, EntityKind, HAlign, Handle, Insert, Line, Lineweight, LwPolyline, Point as CPoint, Text, VAlign,
 };
-use cadcraft_engine::geom::{PolyVertex, Vec2, Vec3};
+use ecad_canvas::geom::{PolyVertex, Vec2, Vec3};
 use ecad_model::geometry::units::Radians;
 use ecad_model::{
     Bulges, Color, DefinitionId, Document, Item, ItemKind, LayerId, PageId, Placement, Primitive, Pt, Style, SymbolInstance, TextHAlign, TextVAlign,
@@ -36,18 +36,18 @@ fn pt(v: Vec3) -> Pt {
     Pt::new(v.x, v.y)
 }
 
-fn color_to(c: Color) -> cadcraft_engine::doc::color::Color {
-    use cadcraft_engine::doc::color::Color as C;
+fn color_to(c: Color) -> ecad_canvas::doc::color::Color {
+    use ecad_canvas::doc::color::Color as C;
     match c {
         Color::ByLayer => C::ByLayer,
         Color::ByBlock => C::ByBlock,
         Color::Index(i) => C::Index(i),
-        Color::Rgb(v) => C::True(cadcraft_engine::doc::color::Rgb::from_u32(v)),
+        Color::Rgb(v) => C::True(ecad_canvas::doc::color::Rgb::from_u32(v)),
     }
 }
 
-fn color_from(c: cadcraft_engine::doc::color::Color) -> Color {
-    use cadcraft_engine::doc::color::Color as C;
+fn color_from(c: ecad_canvas::doc::color::Color) -> Color {
+    use ecad_canvas::doc::color::Color as C;
     match c {
         C::ByLayer => Color::ByLayer,
         C::ByBlock => Color::ByBlock,

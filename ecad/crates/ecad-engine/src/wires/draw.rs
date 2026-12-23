@@ -2,8 +2,8 @@
 //! conductor labels as text entities in the page's text styles, the label layout measured with
 //! CADCraft's fonts, and the quiet ends of the cables drawn on a page.
 
-use cadcraft_engine::doc::{Common, Entity, EntityKind, HAlign, Handle, Text, VAlign};
-use cadcraft_engine::geom::Vec3;
+use ecad_canvas::doc::{Common, Entity, EntityKind, HAlign, Handle, Text, VAlign};
+use ecad_canvas::geom::Vec3;
 use ecad_model::{Document, Form, ItemId, PageId, Pt, Subject};
 
 use crate::styles::draw::{DrawApply as _, LOOK};
@@ -26,16 +26,16 @@ pub fn labels_on_page_with(
 /// page is projected for. An unknown code leaves the route in ink.
 /// Derived on every projection of the page, never stored.
 pub(crate) fn colour_routes(
-    doc: &Document, page: PageId, d: &mut cadcraft_engine::doc::Drawing, ents: &mut Vec<Entity>, map: &mut crate::project::HandleMap,
+    doc: &Document, page: PageId, d: &mut ecad_canvas::doc::Drawing, ents: &mut Vec<Entity>, map: &mut crate::project::HandleMap,
     prev: &crate::project::HandleMap, sheet: &ecad_model::palette::Sheet, draws: &ecad_electrical::styles::wire::WireDraws,
 ) {
-    use cadcraft_engine::doc::color::Color;
+    use ecad_canvas::doc::color::Color;
     let routes = crate::cables::draw::coloured_routes(doc, page, Some(map), sheet, draws);
     if routes.is_empty() {
         return;
     }
     if d.layer(DASH_LAYER).is_none() {
-        d.layers.push(cadcraft_engine::doc::Layer::new(DASH_LAYER));
+        d.layers.push(ecad_canvas::doc::Layer::new(DASH_LAYER));
     }
     let index: std::collections::HashMap<Handle, usize> = ents.iter().enumerate().map(|(i, e)| (e.handle, i)).collect();
     // The page's dash budget: past it a two-colour wire keeps its first colour only (Checks says).
@@ -79,7 +79,7 @@ pub(crate) fn style_routes(
         if doc.wires().get(&c).is_some_and(|w| w.busbar.is_some()) {
             let Some(e) = r.items.first().and_then(|i| item_handle(*i)).and_then(|h| index.get(&h)).and_then(|i| ents.get_mut(*i)) else { continue };
             e.common.linetype = ecad_model::palette::wire::BUSBAR_LINETYPE.into();
-            e.common.lineweight = cadcraft_engine::doc::Lineweight::Mm100(ecad_model::palette::wire::BUSBAR_WEIGHT);
+            e.common.lineweight = ecad_canvas::doc::Lineweight::Mm100(ecad_model::palette::wire::BUSBAR_WEIGHT);
             continue;
         }
         let draw = draws.draw(doc, c);
@@ -91,7 +91,7 @@ pub(crate) fn style_routes(
         if draw.line_type != "continuous" {
             e.common.linetype = ecad_electrical::styles::wire::linetype(draw.line_type).into();
         }
-        e.common.lineweight = cadcraft_engine::doc::Lineweight::Mm100(weight);
+        e.common.lineweight = ecad_canvas::doc::Lineweight::Mm100(weight);
     }
 }
 
@@ -99,7 +99,7 @@ pub(crate) fn style_routes(
 /// off lines on [`DASH_LAYER`], with the route entity's `common` otherwise (its lineweight).
 /// None for a one-colour route. Also what the page check expects ([`crate::dev::verify`]).
 pub(crate) fn route_dashes(r: &crate::cables::draw::ColouredRoute, route: &Common) -> Vec<Entity> {
-    use cadcraft_engine::doc::color::Color;
+    use ecad_canvas::doc::color::Color;
     let Some(second) = r.colours.dashes else { return Vec::new() };
     let (on, off) = (f64::from(ecad_model::palette::wire::DASH_ON_MM), f64::from(ecad_model::palette::wire::DASH_OFF_MM));
     let common = Common { layer: DASH_LAYER.into(), color: Color::True(crate::cables::draw::rgb(second)), ..route.clone() };
@@ -108,7 +108,7 @@ pub(crate) fn route_dashes(r: &crate::cables::draw::ColouredRoute, route: &Commo
         .map(|(a, b)| Entity {
             handle: Handle::default(),
             common: common.clone(),
-            kind: EntityKind::Line(cadcraft_engine::doc::Line { a: Vec3::new(a.x, a.y, 0.0), b: Vec3::new(b.x, b.y, 0.0) }),
+            kind: EntityKind::Line(ecad_canvas::doc::Line { a: Vec3::new(a.x, a.y, 0.0), b: Vec3::new(b.x, b.y, 0.0) }),
         })
         .collect()
 }
@@ -141,9 +141,8 @@ pub fn label_part_entity(draw: &crate::styles::draw::DrawStyles, l: &WireLabel, 
             let corners = [at(-hl, -ha), at(hl, -ha), at(hl, ha), at(-hl, ha)];
             let mut e = label_entity(draw, l, handle);
             // A wipeout: it hides the wire under the box (labels are drawn last), and its frame is the box.
-            e.kind = EntityKind::Wipeout(cadcraft_engine::doc::Wipeout {
-                boundary: corners.iter().map(|c| cadcraft_engine::geom::Vec2::new(c.x, c.y)).collect(),
-            });
+            e.kind =
+                EntityKind::Wipeout(ecad_canvas::doc::Wipeout { boundary: corners.iter().map(|c| ecad_canvas::geom::Vec2::new(c.x, c.y)).collect() });
             Some(e)
         }
         1 => Some(text_entity(draw, l, &i.number, at(0.0, 0.0), l.height, HAlign::Center, VAlign::Middle, handle)),
@@ -161,11 +160,11 @@ fn text_entity(
 ) -> Entity {
     let p = Vec3::new(at.x, at.y, 0.0);
     let color = if l.error {
-        cadcraft_engine::doc::color::Color::Index(ecad_electrical::references::cables::ORPHAN_ACI)
+        ecad_canvas::doc::color::Color::Index(ecad_electrical::references::cables::ORPHAN_ACI)
     } else if l.provisional {
-        cadcraft_engine::doc::color::Color::Index(ecad_electrical::devices::PROVISIONAL_ACI)
+        ecad_canvas::doc::color::Color::Index(ecad_electrical::devices::PROVISIONAL_ACI)
     } else {
-        cadcraft_engine::doc::color::Color::ByLayer
+        ecad_canvas::doc::color::Color::ByLayer
     };
     let mut e = Entity {
         handle,

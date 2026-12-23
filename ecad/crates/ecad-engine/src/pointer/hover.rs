@@ -2,8 +2,8 @@
 //! the pointer. The words come from ecad-electrical; the engine adds what only the session knows
 //! (a cable's view on this page) and caps the lines.
 
-use cadcraft_engine::doc::Handle;
-use cadcraft_engine::geom::Vec2;
+use ecad_canvas::doc::Handle;
+use ecad_canvas::geom::Vec2;
 use ecad_electrical::cables::hover as cable_hover;
 use ecad_electrical::devices::hover::with_device_references;
 use ecad_electrical::references::cables::MAX_HOVER_LINES;

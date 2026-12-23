@@ -3,7 +3,7 @@
 
 use crate::common::{H, id};
 
-use cadcraft_engine::geom::Vec2;
+use ecad_canvas::geom::Vec2;
 use ecad_electrical::devices::kinds::ObjectKind;
 use ecad_engine::pointer::{intent, kind};
 use ecad_model::{DeviceId, End, PageId, WireId};
@@ -21,7 +21,7 @@ fn uid(h: &H) -> u64 {
     h.s.state().unwrap().uid
 }
 
-fn classify(h: &mut H, at: (f64, f64), picked: Option<cadcraft_engine::doc::Handle>, selection: &[cadcraft_engine::doc::Handle]) -> kind::Target {
+fn classify(h: &mut H, at: (f64, f64), picked: Option<ecad_canvas::doc::Handle>, selection: &[ecad_canvas::doc::Handle]) -> kind::Target {
     let u = uid(h);
     let sel = selection.to_vec();
     h.p(|p| kind::classify(p, u, Vec2::new(at.0, at.1), 0.5, picked, &sel, false))

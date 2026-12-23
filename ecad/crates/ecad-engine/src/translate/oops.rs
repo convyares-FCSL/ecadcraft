@@ -20,7 +20,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use cadcraft_engine::doc::{Drawing, Handle};
+use ecad_canvas::doc::{Drawing, Handle};
 use ecad_model::{Document, Op, PageId};
 
 use crate::project::HandleMap;

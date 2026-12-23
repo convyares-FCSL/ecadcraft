@@ -202,7 +202,7 @@ impl std::fmt::Display for SaveAsError {
 /// # Errors
 /// [`SaveAsError::Refused`] before anything is written, or [`SaveAsError::Failed`] when `saveas` fails.
 pub fn save_project_as(
-    session: &mut cadcraft_engine::Session, target: &std::path::Path, own: Option<&std::path::Path>, replace: bool,
+    session: &mut ecad_canvas::Session, target: &std::path::Path, own: Option<&std::path::Path>, replace: bool,
 ) -> Result<serde_json::Value, SaveAsError> {
     let is_own = own.is_some_and(|o| same_path(target, o));
     if !replace && !is_own && ecad_store::disk::exists(target) {

@@ -29,8 +29,8 @@ the other areas are `pub` only for this crate's tests and the agent-bridge tests
   [`docs/developer/localization.md`](../../docs/developer/localization.md).
 
 ## Must not depend on
-App rules: Core, Engine and UI kit crates, `ecad-text-macros`, `cadcraft-ui-egui`, `eframe`, `egui`, and `craft-host` (the picker service only; the native dialogs are the program's). Never
-`cadcraft-engine` directly (go through `ecad-engine`), and no Programs or Dev crate (except
+App rules: Core, Engine and UI kit crates, `ecad-canvas` with its view, `ecad-text-macros`, `eframe`, `egui`, and `craft-host` (the picker service only; the native dialogs are the program's). Never
+a `cadcraft-*` crate directly, and no Programs or Dev crate (except
 through a `dev` feature). Panels and dialogs use only `ecad-widgets` components for values.
 
 ## Key types

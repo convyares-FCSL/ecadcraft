@@ -3,9 +3,9 @@
 use crate::pointer::pick::{can_start, in_range, pixel, pt, read, v2};
 use crate::pointer::preview::{ATTACHED_ACI, REFUSE_ACI, RING_PX, line_kind, preview_entity, preview_text, ring_kind};
 use crate::properties::forms::{R, Safe, commit, hex_of, not_a_point, other, paper_guard, safely};
-use cadcraft_engine::doc::{Entity, EntityKind};
-use cadcraft_engine::geom::Vec2;
-use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::doc::{Entity, EntityKind};
+use ecad_canvas::geom::Vec2;
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_electrical::cables::slash;
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_model::{CableId, Pt, WireId};

@@ -1,8 +1,8 @@
 //! The engine half of [`ecad_electrical::pages::front`]: the cover's blocks drawn as parts in paper millimetres, in
 //! the places [`ecad_electrical::pages::front::layout`] works out.
 
-use cadcraft_engine::doc::{EntityKind, HAlign, Solid};
-use cadcraft_engine::geom::Vec3;
+use ecad_canvas::doc::{EntityKind, HAlign, Solid};
+use ecad_canvas::geom::Vec3;
 use ecad_model::{DefinitionId, Document, Primitive, Pt};
 
 use crate::convert::kind_for_primitive;
@@ -73,7 +73,7 @@ fn title(d: &mut Draw, r: R, text: &str, draw: TextDraw, s: f64) -> f64 {
 fn swatch(d: &mut Draw, at: (f64, f64), w: f64, h: f64, colours: Option<&ecad_model::objects::wire::Colours>) {
     let rgb = |c: ecad_model::geometry::colour::ConductorColour| {
         let c = crate::cables::draw::rgb(ecad_electrical::cables::words::drawn(c, &ecad_model::palette::sheet::PAPER));
-        Some(cadcraft_engine::doc::color::nearest_aci(c))
+        Some(ecad_canvas::doc::color::nearest_aci(c))
     };
     let fill = |d: &mut Draw, x0: f64, x1: f64, aci: Option<u8>| {
         let (a, b) = (d.p(x0, at.1 - h / 2.0), d.p(x1, at.1 + h / 2.0));

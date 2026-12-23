@@ -1679,7 +1679,7 @@ fn core03_an_old_projects_spare_core_is_a_clear_warning() {
         h.s.execute("close", &json!({"index": 0})).unwrap();
     }
     drop(h);
-    let mut s = cadcraft_engine::Session::empty();
+    let mut s = ecad_canvas::Session::empty();
     let (project, _) = ecad_engine::ProjectHandle::open_file(&mut s, &path, 5733).unwrap();
     let mut h = H { s, project, trail: Vec::new() };
     let head = h.head();
@@ -1695,7 +1695,7 @@ fn core03_an_old_projects_spare_core_is_a_clear_warning() {
     let old = dir.join("golden.ecad");
     std::fs::copy(&src, &old).unwrap();
     let v2 = old.display().to_string();
-    let mut s = cadcraft_engine::Session::empty();
+    let mut s = ecad_canvas::Session::empty();
     let (project, _) = ecad_engine::ProjectHandle::open_file(&mut s, &v2, 5734).unwrap();
     let mut g = H { s, project, trail: Vec::new() };
     for r in checks_of(&mut g, "core-open") {

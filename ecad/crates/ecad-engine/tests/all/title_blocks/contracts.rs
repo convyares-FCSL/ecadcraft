@@ -2,7 +2,7 @@
 //! their update map, sheet resolution through the frame, the checks, DXF logos and import, and
 //! hostile bodies.
 
-use cadcraft_engine::doc::EntityKind;
+use ecad_canvas::doc::EntityKind;
 use ecad_engine::pages::frame::{self, FrameInput};
 use ecad_model::document::book::Book;
 use ecad_model::document::sheet::{self, SheetSpec};
@@ -19,7 +19,7 @@ fn texts(h: &mut H, page: PageId) -> Vec<(String, Option<u8>, f64, f64)> {
         .filter_map(|e| match &e.kind {
             EntityKind::Text(t) => {
                 let aci = match e.common.color {
-                    cadcraft_engine::doc::color::Color::Index(i) => Some(i),
+                    ecad_canvas::doc::color::Color::Index(i) => Some(i),
                     _ => None,
                 };
                 let at = t.align_pt.unwrap_or(t.insert);

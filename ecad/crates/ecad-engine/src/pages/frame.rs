@@ -12,7 +12,7 @@
 //!
 //! This module has no UI and records nothing.
 
-use cadcraft_engine::doc::{Common, Entity, EntityKind, Handle, Lineweight, color::Color};
+use ecad_canvas::doc::{Common, Entity, EntityKind, Handle, Lineweight, color::Color};
 use ecad_model::document::book::Book;
 use ecad_model::document::sheet::unit_scale;
 use ecad_model::{Document, PageId};
@@ -23,8 +23,8 @@ use ecad_electrical::pages::frames::{FRAME_ACI, LAYER};
 use ecad_model::look::Look as _;
 
 /// The layer as the projection adds it.
-pub fn layer() -> cadcraft_engine::doc::Layer {
-    let mut l = cadcraft_engine::doc::Layer::new(LAYER);
+pub fn layer() -> ecad_canvas::doc::Layer {
+    let mut l = ecad_canvas::doc::Layer::new(LAYER);
     l.color = Color::Index(FRAME_ACI);
     l.locked = true;
     l
@@ -34,7 +34,7 @@ pub fn layer() -> cadcraft_engine::doc::Layer {
 /// (selecting the frame is refused; CADCraft selects objects on locked layers). Returns `true`
 /// when the selection held nothing else, so the caller can say why it is empty. Cheap: reads the
 /// selection only.
-pub fn drop_from_selection(s: &mut cadcraft_engine::Session) -> bool {
+pub fn drop_from_selection(s: &mut ecad_canvas::Session) -> bool {
     let sel = s.selection();
     if sel.is_empty() {
         return false;
@@ -76,13 +76,13 @@ pub fn entity(part: &Part, handle: Handle) -> Entity {
 }
 
 /// The frame style's line colour of `page` as drawn on `sheet`, or `None` for ink.
-pub fn line_colour(doc: &Document, page: PageId, sheet: &ecad_model::palette::Sheet) -> Option<cadcraft_engine::doc::color::Rgb> {
+pub fn line_colour(doc: &Document, page: PageId, sheet: &ecad_model::palette::Sheet) -> Option<ecad_canvas::doc::color::Rgb> {
     crate::cables::draw::colour_rgb(&ecad_drawing_style::catalogues::frame::frame_draw(doc, page).colour, sheet)
 }
 
 /// [`entity`] in the frame style's line colour `rgb`: the frame's own lines take it;
 /// texts and parts with a colour of their own keep theirs.
-pub(crate) fn styled_entity(part: &Part, handle: Handle, rgb: Option<cadcraft_engine::doc::color::Rgb>) -> Entity {
+pub(crate) fn styled_entity(part: &Part, handle: Handle, rgb: Option<ecad_canvas::doc::color::Rgb>) -> Entity {
     let mut e = entity(part, handle);
     if let Some(rgb) = rgb
         && part.layer == LAYER

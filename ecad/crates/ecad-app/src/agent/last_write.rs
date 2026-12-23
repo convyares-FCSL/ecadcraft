@@ -19,8 +19,8 @@
 
 use ecad_text_macros::tr;
 
+use ecad_canvas::geom::Bounds2;
 use ecad_electrical::checks::Object;
-use ecad_engine::cad::Bounds2;
 use ecad_model::palette::Color;
 use ecad_model::palette::sheet;
 use ecad_model::{ObjectRef, PageId, TxId};
@@ -232,11 +232,11 @@ pub(crate) fn boxes_of(p: &ecad_engine::Project, pages: &ecad_engine::PagesRef<'
         let mut b = Bounds2::EMPTY;
         for h in ecad_engine::checks::handles_of(p, page, object) {
             if let Some(e) = drawing.entity(h) {
-                b = b.union(&ecad_engine::cad::entity_bounds(&drawing, e, 0));
+                b = b.union(&ecad_canvas::doc::entity_bounds(&drawing, e, 0));
             }
         }
         if !b.is_empty() && b.min.is_finite() && b.max.is_finite() {
-            let m = ecad_engine::cad::Vec2::new(MARGIN_MM, MARGIN_MM);
+            let m = ecad_canvas::geom::Vec2::new(MARGIN_MM, MARGIN_MM);
             boxes.push(Bounds2 { min: b.min - m, max: b.max + m });
         }
     }

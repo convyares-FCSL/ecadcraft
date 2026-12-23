@@ -3,7 +3,7 @@
 
 use crate::pointer::pick::{can_start, in_range, pt};
 use crate::properties::forms::{R, Safe, commit, not_a_point, other, paper_guard, safely};
-use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_electrical::cables::cable_marks::{MarkSymbol, SCREEN_KEYWORD, TWIST_KEYWORD};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use serde_json::json;

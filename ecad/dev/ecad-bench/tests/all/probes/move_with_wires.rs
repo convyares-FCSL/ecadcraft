@@ -8,9 +8,9 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use cadcraft_engine::doc::Handle;
-use cadcraft_engine::geom::Vec2;
-use cadcraft_engine::{Input, Session};
+use ecad_canvas::doc::Handle;
+use ecad_canvas::geom::Vec2;
+use ecad_canvas::{Input, Session};
 use ecad_engine::{Mapped, ProjectHandle};
 use ecad_model::connectivity::derive::connection_point_positions;
 use ecad_model::{DeviceId, Document, PageId, Subject};

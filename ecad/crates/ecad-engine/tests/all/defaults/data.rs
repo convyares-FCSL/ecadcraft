@@ -418,7 +418,7 @@ fn drawn_heights(h: &mut H, page: ecad_model::PageId, value: &str) -> Vec<f64> {
     h.pv(|p, pg| pg.entities_of(p, page))
         .iter()
         .filter_map(|e| match &e.kind {
-            cadcraft_engine::doc::EntityKind::Text(t) if t.value == value => Some(t.height),
+            ecad_canvas::doc::EntityKind::Text(t) if t.value == value => Some(t.height),
             _ => None,
         })
         .collect()

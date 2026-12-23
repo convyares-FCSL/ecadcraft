@@ -9,7 +9,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 
-use cadcraft_engine::Session;
+use ecad_canvas::Session;
 use ecad_engine::agent::MAX_REQUEST_BYTES;
 use ecad_engine::agent::policy;
 use ecad_engine::{Persistence, Project, ProjectHandle};
@@ -299,7 +299,7 @@ fn with_writes_off_every_catalogued_command_but_the_read_ones_is_refused_and_not
     let doc = c.doc();
     let never_msg = |id: &str| policy::never(id);
     let mut checked = 0;
-    for spec in cadcraft_engine::command_specs() {
+    for spec in ecad_canvas::command_specs() {
         let id = spec.id;
         // `pageprops {}` and `projectprops {}` only read.
         if policy::is_read_command(id) || policy::reads_only(id, &json!({})) {

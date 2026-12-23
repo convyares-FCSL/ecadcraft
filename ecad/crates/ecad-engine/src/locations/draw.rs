@@ -8,8 +8,8 @@ use {ecad_electrical::locations::LAYER, ecad_electrical::locations::LINETYPE, ec
 
 /// A box label as an entity on [`LAYER`], justified and turned as drawn, in the location label style of `draw`.
 pub(crate) fn label_entity(
-    draw: &crate::styles::draw::DrawStyles, l: &ecad_electrical::locations::BoxLabelText, handle: cadcraft_engine::doc::Handle,
-) -> cadcraft_engine::doc::Entity {
+    draw: &crate::styles::draw::DrawStyles, l: &ecad_electrical::locations::BoxLabelText, handle: ecad_canvas::doc::Handle,
+) -> ecad_canvas::doc::Entity {
     use ecad_model::look::TextKind;
     let h = draw.style(TextKind::LocationLabel).height;
     let mut e = crate::devices::draw::text_entity_with(
@@ -21,7 +21,7 @@ pub(crate) fn label_entity(
         handle,
         LAYER,
     );
-    if let cadcraft_engine::doc::EntityKind::Text(t) = &mut e.kind {
+    if let ecad_canvas::doc::EntityKind::Text(t) = &mut e.kind {
         t.rotation = l.rotation.radians();
     }
     draw.apply(&mut e, TextKind::LocationLabel);
@@ -31,8 +31,8 @@ pub(crate) fn label_entity(
 /// A box label in its box's label style when that is not the
 /// location text kind's own style: the style's height, weight and colour.
 pub(crate) fn styled_label_entity(
-    doc: &Document, draw: &crate::styles::draw::DrawStyles, l: &ecad_electrical::locations::BoxLabelText, handle: cadcraft_engine::doc::Handle,
-) -> cadcraft_engine::doc::Entity {
+    doc: &Document, draw: &crate::styles::draw::DrawStyles, l: &ecad_electrical::locations::BoxLabelText, handle: ecad_canvas::doc::Handle,
+) -> ecad_canvas::doc::Entity {
     use ecad_model::look::TextKind;
     let mut e = label_entity(draw, l, handle);
     let Some(c) = doc.representations().get(&l.rep).and_then(|r| match r.subject {
@@ -48,7 +48,7 @@ pub(crate) fn styled_label_entity(
     // The label style as a whole (height, weight, font, colour), never a literal
     // style name; a font of its own is installed by the page (`install_family`).
     let own = ecad_drawing_style::text::own_style_of(doc, &label);
-    if let cadcraft_engine::doc::EntityKind::Text(t) = &mut e.kind {
+    if let ecad_canvas::doc::EntityKind::Text(t) = &mut e.kind {
         t.height = own.style.height;
     }
     draw.apply_own(&mut e, TextKind::LocationLabel, &own);
@@ -59,21 +59,21 @@ pub(crate) fn styled_label_entity(
 /// (line type, weight and colour on `sheet`) instead of the stored item style. `item_handle` finds
 /// a box item's entity among `ents`.
 pub(crate) fn style_boxes(
-    doc: &Document, page: PageId, ents: &mut [cadcraft_engine::doc::Entity], item_handle: impl Fn(ItemId) -> Option<cadcraft_engine::doc::Handle>,
+    doc: &Document, page: PageId, ents: &mut [ecad_canvas::doc::Entity], item_handle: impl Fn(ItemId) -> Option<ecad_canvas::doc::Handle>,
     sheet: &ecad_model::palette::Sheet,
 ) {
     let boxes = boxes_on(doc, page);
     if boxes.is_empty() {
         return;
     }
-    let index: std::collections::HashMap<cadcraft_engine::doc::Handle, usize> = ents.iter().enumerate().map(|(i, e)| (e.handle, i)).collect();
+    let index: std::collections::HashMap<ecad_canvas::doc::Handle, usize> = ents.iter().enumerate().map(|(i, e)| (e.handle, i)).collect();
     for b in boxes {
         let draw = ecad_drawing_style::catalogues::location::box_draw(doc, b.aid);
         let Some(e) = item_handle(b.item).and_then(|h| index.get(&h)).and_then(|i| ents.get_mut(*i)) else { continue };
         e.common.linetype = draw.linetype.into();
-        e.common.lineweight = cadcraft_engine::doc::Lineweight::Mm100(u16::try_from(draw.lineweight).unwrap_or(25));
+        e.common.lineweight = ecad_canvas::doc::Lineweight::Mm100(u16::try_from(draw.lineweight).unwrap_or(25));
         if let Some(rgb) = crate::cables::draw::colour_rgb(&draw.colour, sheet) {
-            e.common.color = cadcraft_engine::doc::color::Color::True(rgb);
+            e.common.color = ecad_canvas::doc::color::Color::True(rgb);
         }
     }
 }
@@ -81,8 +81,8 @@ pub(crate) fn style_boxes(
 /// Load ECAD's own linetypes into `d` when they are missing: the fine dashed and dash-dot that wire and location box
 /// styles draw, and the busbar runs' short dashes; and [`LINETYPE`] (a jumper bar's pieces) and the library dash-dot (a
 /// panel view's centre lines) from CADCraft's standard linetypes.
-pub(crate) fn add_linetype(d: &mut cadcraft_engine::doc::Drawing) {
-    use cadcraft_engine::doc::Linetype;
+pub(crate) fn add_linetype(d: &mut ecad_canvas::doc::Drawing) {
+    use ecad_canvas::doc::Linetype;
     use ecad_model::palette::line::{DASHDOT, DASHDOT_DASH_MM, DASHDOT_GAP_MM, DASHED, DASHED_OFF_MM, DASHED_ON_MM};
     use ecad_model::palette::wire::{BUSBAR_DASH_OFF_MM, BUSBAR_DASH_ON_MM, BUSBAR_LINETYPE};
     let own = [
@@ -99,7 +99,7 @@ pub(crate) fn add_linetype(d: &mut cadcraft_engine::doc::Drawing) {
         if d.linetype(name).is_some() {
             continue;
         }
-        if let Some(lt) = cadcraft_engine::doc::library::standard_linetypes_for(d).into_iter().find(|l| l.name == name) {
+        if let Some(lt) = ecad_canvas::doc::library::standard_linetypes_for(d).into_iter().find(|l| l.name == name) {
             d.linetypes.push(lt);
         }
     }

@@ -6,8 +6,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use cadcraft_ui_egui::Services;
 use ecad_app::shell::host::Host;
+use ecad_canvas::view::Services;
 
 /// The host for this platform.
 #[must_use]

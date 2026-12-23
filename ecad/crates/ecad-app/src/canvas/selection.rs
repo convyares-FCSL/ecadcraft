@@ -3,8 +3,8 @@
 //! outline, [`crate::canvas::markers`]) and lists the rest ([`Related::elsewhere`], which the inspector
 //! shows with a go-to). The selection itself stays CADCraft's; nothing here selects.
 
+use ecad_canvas::doc::Handle;
 use ecad_engine::Project;
-use ecad_engine::cad::Handle;
 use ecad_engine::project::Mapped;
 use ecad_model::{DeviceId, PageId, RepresentationId, Subject};
 

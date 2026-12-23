@@ -482,7 +482,7 @@ impl App {
             self.cad.session.echo(e.to_string());
             return;
         }
-        if let Err(e) = self.cad.session.input(ecad_engine::cad::Input::Text(key.to_string())) {
+        if let Err(e) = self.cad.session.input(ecad_canvas::Input::Text(key.to_string())) {
             self.cad.session.echo(e.to_string());
         }
     }

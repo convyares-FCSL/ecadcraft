@@ -2,8 +2,8 @@
 //! commit it patches only the cards whose rows changed, and a commit touching no PLC data patches
 //! nothing.
 
-use cadcraft_engine::Session;
 use ecad_app::plc::list::IoView;
+use ecad_canvas::Session;
 use ecad_engine::{Project, ProjectHandle};
 use ecad_widgets::table::TableSource;
 use serde_json::json;

@@ -5,8 +5,8 @@
 //! (`ecad_engine::wires::draw::labels_on_page`, `draw::coloured_routes`, the route's entity) and
 //! the prints, and use `styles::wire::wire_draw`.
 
-use cadcraft_engine::doc::color::Color;
-use cadcraft_engine::doc::{EntityKind, Lineweight};
+use ecad_canvas::doc::color::Color;
+use ecad_canvas::doc::{EntityKind, Lineweight};
 use ecad_model::palette::sheet::PAPER;
 use ecad_model::{Op, PageId, WireId};
 use serde_json::{Value, json};
@@ -59,7 +59,7 @@ fn route_colour(h: &mut H, page: PageId, c: WireId) -> Option<Color> {
     routes.iter().find(|r| r.conductor == c).map(|r| Color::True(crate::styles::contracts::rgb(r.colours.solid)))
 }
 
-fn route_entity(h: &mut H, page: PageId, c: WireId) -> std::sync::Arc<cadcraft_engine::doc::Entity> {
+fn route_entity(h: &mut H, page: PageId, c: WireId) -> std::sync::Arc<ecad_canvas::doc::Entity> {
     let route = h.route_handle(page, c);
     h.pv(|p, pg| pg.entities_of(p, page)).into_iter().find(|e| e.handle == route).expect("the route is drawn")
 }
@@ -441,7 +441,7 @@ fn mono_prints_ink_and_colour_prints_line_colours() {
     let fan = Default::default();
     let (mono, _) = printbook::build_pending(&d, &[page], &fan, 0.01, None, false).unwrap();
     assert!(mono.model.iter().all(|e| e.common.layer != ecad_electrical::wires::DASH_LAYER), "no dashes in mono");
-    let lines = |m: &cadcraft_engine::doc::Drawing| {
+    let lines = |m: &ecad_canvas::doc::Drawing| {
         m.model
             .iter()
             .filter(|e| matches!(e.kind, EntityKind::LwPolyline(_) | EntityKind::Line(_)) && e.common.layer != ecad_electrical::pages::frames::LAYER)

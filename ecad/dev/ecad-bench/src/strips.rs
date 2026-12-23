@@ -54,7 +54,7 @@
 use std::path::Path;
 use std::time::Instant;
 
-use cadcraft_engine::Session;
+use ecad_canvas::Session;
 use ecad_engine::ProjectHandle;
 use ecad_model::{Author, CableId, ConnectionPointId, Core, CorePosition, DeviceId, Op, PageId, Pt, RouteEnd, RouteId, Subject};
 use serde_json::json;

@@ -4,9 +4,9 @@
 //! and templates fill the Command field without running their placeholders.
 
 use crate::common::{self, Opts};
-use cadcraft_engine::doc::{EntityKind, Handle};
 use ecad_app::commands::tools::{self, Kind, TOOLS};
 use ecad_app::shell::app::App;
+use ecad_canvas::doc::{EntityKind, Handle};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
@@ -60,7 +60,7 @@ fn the_group_lists_only_implemented_commands_with_namespaced_ids() {
         assert!(!t.label.is_empty() && !t.tooltip.is_empty());
         let line = match t.kind {
             Kind::Start(command) => {
-                let spec = cadcraft_engine::find_command(command).unwrap();
+                let spec = ecad_canvas::find_command(command).unwrap();
                 assert!(spec.interactive.is_some(), "{} starts an interactive form", t.id);
                 command.to_string()
             }

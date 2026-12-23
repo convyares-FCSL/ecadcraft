@@ -3,7 +3,7 @@
 //! command; this holds the card's answers and reads them.
 
 use crate::ProjectError;
-use cadcraft_engine::{Accept, Input, Prompt, Session};
+use ecad_canvas::{Accept, Input, Prompt, Session};
 use ecad_electrical::commands::input::TextOrNumber;
 use ecad_electrical::plc::rack;
 use ecad_electrical::symbols::Starter;

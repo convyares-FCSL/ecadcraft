@@ -6,7 +6,7 @@ use crate::commands::MAX_HANDLES;
 use crate::pointer::pick::{can_start, in_range, pick, read};
 use crate::project::Mapped;
 use crate::properties::forms::{R, Safe, commit, not_a_point, other, paper_guard, safely};
-use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_electrical::cables::slash;
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_model::{CableId, Subject};

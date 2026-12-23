@@ -14,10 +14,10 @@
 
 use crate::common;
 
-use cadcraft_engine::Input;
-use cadcraft_engine::doc::{EntityKind, Handle};
-use cadcraft_engine::geom::Vec2;
 use common::H;
+use ecad_canvas::Input;
+use ecad_canvas::doc::{EntityKind, Handle};
+use ecad_canvas::geom::Vec2;
 use ecad_model::{ConnectionPointId, DeviceId, Document, PageId, Transaction};
 use serde_json::json;
 
@@ -607,7 +607,7 @@ fn the_prompt_names_the_default_connection_point_name_that_is_used() {
 /// Attached ends green, loose ends a neutral colour (not red); terminals cyan.
 #[test]
 fn loose_ends_are_neutral_not_red_and_marks_keep_token_sizes() {
-    use cadcraft_engine::ext::MarkShape;
+    use ecad_canvas::ext::MarkShape;
     let mut h = new_h();
     base(&mut h);
     let marks = h.s.owner_overlay();
@@ -657,7 +657,7 @@ fn built_by_prompts_saved_and_reopened_keeps_everything_and_still_captures() {
     while !h.s.docs.is_empty() {
         h.s.execute("close", &json!({"index": 0})).unwrap();
     }
-    let mut s = cadcraft_engine::Session::empty();
+    let mut s = ecad_canvas::Session::empty();
     let (project, _) = ecad_engine::ProjectHandle::open_file(&mut s, &path, 99).unwrap();
     let mut h2 = H { s, project, trail: Vec::new() };
     h2.s.viewport_px = (1280.0, 800.0);
@@ -767,7 +767,7 @@ fn a_panic_while_an_interactive_form_commits_is_contained() {
     typed(&mut h, "30,300");
     let before = (h.head(), h.doc());
     h.cfg(|p| p.faults.panic_in_command = true);
-    let _ = h.s.input(cadcraft_engine::Input::Enter);
+    let _ = h.s.input(ecad_canvas::Input::Enter);
     h.s.cancel();
     assert_eq!((h.head(), h.doc() == before.1), (before.0, true));
     h.check();

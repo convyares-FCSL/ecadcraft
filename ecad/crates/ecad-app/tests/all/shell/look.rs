@@ -24,7 +24,7 @@ fn window(w: f32, h: f32, deltas: Deltas) -> H {
         });
     };
     let mut h = Harness::builder()
-        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_context_setup(ecad_canvas::view::framework::install_headless)
         .with_size(vec2(w, h))
         .renderer(Collect(deltas))
         .build_ui_state(app, new_app());

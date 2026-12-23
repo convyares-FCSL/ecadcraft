@@ -332,7 +332,7 @@ impl App {
                 if let Some(closing) = closing {
                     // Saved: let CADCraft carry on closing (its Save finds nothing left to write).
                     self.cad.closing = Some(closing);
-                    self.cad.answer_close(cadcraft_ui_egui::closing::Choice::Save);
+                    self.cad.answer_close(ecad_canvas::view::closing::Choice::Save);
                     self.after_logic();
                 }
             }

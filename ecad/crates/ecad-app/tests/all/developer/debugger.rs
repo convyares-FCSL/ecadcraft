@@ -4,9 +4,9 @@
 
 use std::path::PathBuf;
 
-use cadcraft_engine::Session;
 use ecad_app::developer::debugger::{Action, CheckKind, View, saved_summary};
 use ecad_app::shell::app::App;
+use ecad_canvas::Session;
 use ecad_engine::ProjectError;
 use ecad_engine::dev::debug::{ObjectId, RecordState};
 use serde_json::Value;

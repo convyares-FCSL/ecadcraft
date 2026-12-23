@@ -21,7 +21,7 @@ pub(crate) fn demo(tag: &str) -> (tempfile::TempDir, H, String) {
     let tmp = tempfile::Builder::new().prefix(&format!("ecad-on-demo-{tag}-")).tempdir().unwrap();
     let path = crate::checks::ui::demo_file(tmp.path());
     let mut h = Harness::builder()
-        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_context_setup(ecad_canvas::view::framework::install_headless)
         .with_size(vec2(1920.0, 1080.0))
         .with_step_dt(1.0 / 60.0)
         .build_ui_state(
@@ -194,7 +194,7 @@ fn the_demo_slash_shows_the_cable_panel_and_its_tag() {
     h.run_steps(6);
     let _ = h.state_mut().zoom_to_drawing();
     h.run_steps(4);
-    let at = h.state().cad.canvas.xf.expect("canvas laid out").to_screen(cadcraft_engine::geom::Vec2::new(mid.0, mid.1));
+    let at = h.state().cad.canvas.xf.expect("canvas laid out").to_screen(ecad_canvas::geom::Vec2::new(mid.0, mid.1));
     h.event(egui::Event::PointerMoved(at));
     for pressed in [true, false] {
         h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });

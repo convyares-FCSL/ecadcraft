@@ -10,8 +10,8 @@
 use ecad_model::geometry::units::{Degrees, Radians};
 use std::collections::BTreeMap;
 
-use cadcraft_engine::Session;
-use cadcraft_engine::doc::Handle;
+use ecad_canvas::Session;
+use ecad_canvas::doc::Handle;
 use ecad_electrical::CmdError;
 use ecad_electrical::devices::commands::devices as device_rules;
 use ecad_electrical::devices::commands::place as rules;

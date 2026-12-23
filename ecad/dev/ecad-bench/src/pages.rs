@@ -17,7 +17,7 @@
 use std::path::Path;
 use std::time::Instant;
 
-use cadcraft_engine::Session;
+use ecad_canvas::Session;
 use ecad_engine::ProjectHandle;
 use ecad_model::PageId;
 use serde_json::json;

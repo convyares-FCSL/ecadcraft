@@ -6,8 +6,8 @@ use crate::common;
 use std::path::PathBuf;
 
 use crate::common::close_all;
-use cadcraft_engine::Session;
 use common::{H, pts, small_project};
+use ecad_canvas::Session;
 use ecad_engine::{Persistence, ProjectFileError, ProjectHandle, normalize};
 use ecad_model::Pt;
 use serde_json::{Value, json};
@@ -342,7 +342,7 @@ fn a_justified_text_saves_and_reopens_aligned() {
     let page = h.first_page();
     h.activate(page);
     let centred = h.pv(|p, pg| pg.entities_of(p, page)).iter().any(|e| {
-        matches!(&e.kind, cadcraft_engine::doc::EntityKind::Text(t) if t.value == "MID" && t.halign == cadcraft_engine::doc::HAlign::Center && t.valign == cadcraft_engine::doc::VAlign::Middle)
+        matches!(&e.kind, ecad_canvas::doc::EntityKind::Text(t) if t.value == "MID" && t.halign == ecad_canvas::doc::HAlign::Center && t.valign == ecad_canvas::doc::VAlign::Middle)
     });
     assert!(centred, "drawn centred after reopening");
 }

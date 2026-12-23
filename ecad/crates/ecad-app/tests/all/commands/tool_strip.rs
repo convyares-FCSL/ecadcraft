@@ -24,7 +24,7 @@ fn hover(h: &mut H, at: Pos2) {
 
 /// The whole window at 1920 × 1080 as the app's root `Ui`, with a renderer for screenshots.
 fn window(deltas: Option<crate::canvas::mouse::Deltas>) -> H {
-    let b = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(vec2(1920.0, 1080.0));
+    let b = Harness::builder().with_context_setup(ecad_canvas::view::framework::install_headless).with_size(vec2(1920.0, 1080.0));
     let app = |ui: &mut egui::Ui, t: &mut App| {
         let r = ui.ctx().content_rect();
         ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
@@ -89,7 +89,7 @@ fn lamp(h: &mut H) -> Pos2 {
         .session
         .selection()
         .iter()
-        .filter_map(|s| cad.entity(*s).map(|e| ecad_engine::cad::extent_bounds(cad, e)))
+        .filter_map(|s| cad.entity(*s).map(|e| ecad_canvas::doc::extent_bounds(cad, e)))
         .map(|b| egui::Rect::from_two_pos(xf.to_screen(b.min), xf.to_screen(b.max)))
         .reduce(|a, b| a.union(b))
         .expect("-H01 is drawn")
@@ -309,7 +309,7 @@ fn the_connector_maker_lays_out_its_questions_and_its_chips_answer_them() {
         assert!(h.query_by_label(title).is_some(), "section {title}");
     }
     // New connector, then Plug and socket: the form moves on to its Type question.
-    h.state_mut().cad.session.input(cadcraft_engine::Input::Keyword("New".into())).unwrap();
+    h.state_mut().cad.session.input(ecad_canvas::Input::Keyword("New".into())).unwrap();
     h.run_steps(3);
     h.get_by_label("Plug and socket").click();
     h.run_steps(3);
@@ -419,7 +419,7 @@ fn screenshots_of_the_flyouts_the_picker_the_connector_maker_and_the_wheel() {
     h.state_mut().start_tool(ecad_app::commands::actions::find("place.connector").unwrap());
     h.run_steps(3);
     for k in ["New", "Both"] {
-        let _ = h.state_mut().cad.session.input(cadcraft_engine::Input::Keyword(k.into()));
+        let _ = h.state_mut().cad.session.input(ecad_canvas::Input::Keyword(k.into()));
         h.run_steps(3);
     }
     hover(&mut h, Pos2::new(700.0, 560.0));
@@ -447,7 +447,7 @@ fn screenshots_of_the_flyouts_the_picker_the_connector_maker_and_the_wheel() {
 fn type_answer(h: &mut H, text: &str) {
     h.state_mut().cad.cmd.buffer = text.to_string();
     h.run_steps(1);
-    h.state_mut().cad.session.input(cadcraft_engine::Input::Text(text.to_string())).unwrap();
+    h.state_mut().cad.session.input(ecad_canvas::Input::Text(text.to_string())).unwrap();
     h.state_mut().cad.cmd.buffer.clear();
     h.run_steps(2);
 }
@@ -461,7 +461,7 @@ fn the_p_key_does_not_open_the_picker_while_a_tag_is_being_typed() {
     demo(&mut h, dir.path());
     h.state_mut().start_pick(ecad_app::library::search::Pick::Symbol(ecad_electrical::symbols::StarterKey::Lamp)).unwrap();
     h.run_steps(3);
-    h.state_mut().cad.session.input(cadcraft_engine::Input::Keyword("Tag".into())).unwrap();
+    h.state_mut().cad.session.input(ecad_canvas::Input::Keyword("Tag".into())).unwrap();
     h.run_steps(2);
     assert!(h.state().cad.session.current_prompt().unwrap().message.starts_with("Enter tag"));
     hover(&mut h, Pos2::new(1100.0, 400.0));
@@ -497,7 +497,7 @@ fn the_maker_records_answers_typed_at_the_command_line() {
     demo(&mut h, dir.path());
     h.state_mut().start_tool(ecad_app::commands::actions::find("place.connector").unwrap());
     h.run_steps(3);
-    h.state_mut().cad.session.input(cadcraft_engine::Input::Keyword("New".into())).unwrap();
+    h.state_mut().cad.session.input(ecad_canvas::Input::Keyword("New".into())).unwrap();
     h.run_steps(2);
     type_answer(&mut h, "Socket");
     type_answer(&mut h, "m12");

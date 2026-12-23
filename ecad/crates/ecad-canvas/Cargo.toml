@@ -1,0 +1,47 @@
+[package]
+name = "ecad-canvas"
+description = "The one doorway to CADCraft: the approved list of drawing types and functions the rest of ECAD uses"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+# The window and the page view (`view`). Only the app and the desktop program turn it on, so the
+# engine and the MCP server build without a window.
+view = [
+    "dep:cadcraft-ui-egui",
+    "dep:egui",
+    "dep:log",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:zbus",
+    "dep:windows",
+    "dep:objc2-app-kit",
+]
+
+[dependencies]
+cadcraft-engine = { path = "../../../crates/engine" }
+cadcraft-io = { path = "../../../crates/io" }
+cadcraft-mcp = { path = "../../../crates/mcp" }
+cadcraft-ui-egui = { path = "../../../crates/ui-egui", optional = true }
+# CADCraft's control server, built here from its own source, names these directly (eframe's versions).
+egui = { version = "0.37", default-features = false, optional = true }
+log = { version = "0.4", optional = true }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+
+# Whether the system asks for reduced motion, read by CADCraft's own source (`system_animations.rs`);
+# already in Cargo.lock, the versions CADCraft uses.
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+zbus = { version = "=5.19.0", default-features = false, features = ["async-io", "blocking-api"], optional = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.62", features = ["UI_ViewManagement"], optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace", "NSAccessibility"], optional = true }

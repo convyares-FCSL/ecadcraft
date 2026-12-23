@@ -30,7 +30,7 @@ pub(crate) mod sheet;
 use ecad_text_macros::tr;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use ecad_engine::cad::Handle;
+use ecad_canvas::doc::Handle;
 use eframe::egui::{self, Rect};
 use serde::{Deserialize, Serialize};
 
@@ -143,7 +143,7 @@ pub fn paint(t: &mut App, ui: &mut egui::Ui, page_rect: Option<Rect>) {
         return;
     }
     let (Some(rect), Some(xf)) = (t.cad.canvas.rect, t.cad.canvas.xf) else { return };
-    if t.cad.session.layout_space() != ecad_engine::cad::Space::Model {
+    if t.cad.session.layout_space() != ecad_canvas::doc::Space::Model {
         return;
     }
     let picked = refresh(t, &mut st);
@@ -243,7 +243,7 @@ fn refresh(t: &mut App, st: &mut State) -> bool {
 }
 
 /// A leader from the companion's edge to the selected objects on the page, if they show.
-fn leader_to_selection(t: &App, xf: &cadcraft_ui_egui::canvas::Xf, companion: Rect, now: f64) -> Option<leader::Leader> {
+fn leader_to_selection(t: &App, xf: &ecad_canvas::view::canvas::Xf, companion: Rect, now: f64) -> Option<leader::Leader> {
     let d = t.cad.session.doc().ok()?;
     let to = t
         .cad
@@ -251,7 +251,7 @@ fn leader_to_selection(t: &App, xf: &cadcraft_ui_egui::canvas::Xf, companion: Re
         .selection()
         .iter()
         .take(selection::MAX_LOOKED_AT)
-        .filter_map(|h| d.entity(*h).map(|e| ecad_engine::cad::extent_bounds(d, e)))
+        .filter_map(|h| d.entity(*h).map(|e| ecad_canvas::doc::extent_bounds(d, e)))
         .map(|b| Rect::from_two_pos(xf.to_screen(b.min), xf.to_screen(b.max)))
         .filter(|r| r.is_finite())
         .reduce(|a, b| a.union(b))?

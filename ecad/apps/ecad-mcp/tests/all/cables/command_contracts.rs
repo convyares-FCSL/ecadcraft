@@ -12,7 +12,7 @@
 
 use crate::mcp_contracts::TempDir;
 
-use cadcraft_engine::Session;
+use ecad_canvas::Session;
 use ecad_engine::agent::policy;
 use ecad_engine::{Persistence, Project, ProjectHandle};
 use ecad_mcp::{EcadMcp, Options};

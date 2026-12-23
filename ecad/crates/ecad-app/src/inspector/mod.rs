@@ -645,7 +645,7 @@ pub struct Inspector {
     deps: BTreeSet<ObjectRef>,
     /// (project serial, change count, page, selection, the language shown): the rows are built in words of that
     /// language, so a new one rebuilds them.
-    seen: Option<(u64, u64, Option<PageId>, Vec<ecad_engine::cad::Handle>, &'static str)>,
+    seen: Option<(u64, u64, Option<PageId>, Vec<ecad_canvas::doc::Handle>, &'static str)>,
     /// The device's placements (its symbols), for "Select all placements".
     placements: Vec<RepresentationId>,
     /// A connector's Halves group and the selected pin's rows.
@@ -977,7 +977,7 @@ fn sync(t: &mut App) {
 }
 
 /// Whether the selection on `page` is a head's contact table and nothing else (its parts, one group).
-fn table_selected(p: &ecad_engine::Project, page: PageId, selection: &[ecad_engine::cad::Handle]) -> bool {
+fn table_selected(p: &ecad_engine::Project, page: PageId, selection: &[ecad_canvas::doc::Handle]) -> bool {
     use ecad_electrical::references::devices::classify::{Class, class_in};
     let doc = p.ledger.document();
     let Some(map) = p.pages.get(&page).map(|v| &v.map) else { return false };
@@ -991,7 +991,7 @@ fn table_selected(p: &ecad_engine::Project, page: PageId, selection: &[ecad_engi
 /// What the selection on `page` is, for the inspector: nothing selected is the page; one symbol
 /// (or its tag text) is that symbol; one wire (its line or its label) is that wire; anything else
 /// shows no defaults.
-fn what_of(p: &ecad_engine::Project, page: PageId, selection: &[ecad_engine::cad::Handle]) -> Option<What> {
+fn what_of(p: &ecad_engine::Project, page: PageId, selection: &[ecad_canvas::doc::Handle]) -> Option<What> {
     if selection.is_empty() {
         return Some(What::Page(page));
     }

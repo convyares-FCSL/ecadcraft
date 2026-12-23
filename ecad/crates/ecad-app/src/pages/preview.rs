@@ -13,9 +13,9 @@
 use ecad_text_macros::tr;
 use std::sync::Arc;
 
-use cadcraft_ui_egui::icons::{self, Icon};
+use ecad_canvas::doc::Drawing;
+use ecad_canvas::view::icons::{self, Icon};
 use ecad_engine::ProjectHandle;
-use ecad_engine::cad::Drawing;
 use ecad_engine::pages::preview::{PREVIEW_SPAN_MM, PreviewView, preview_drawing, rasterise};
 use ecad_model::{PageId, Pt};
 use eframe::egui::{self, Rect, RichText, Sense, Stroke, pos2, vec2};
@@ -114,7 +114,7 @@ impl Preview {
 
     /// Bring the projection up to date (only when a change could have touched the page). Returns
     /// `false` when the page no longer exists.
-    pub fn update(&mut self, project: &ProjectHandle, s: &mut ecad_engine::cad::Session) -> bool {
+    pub fn update(&mut self, project: &ProjectHandle, s: &mut ecad_canvas::Session) -> bool {
         let page = self.page;
         if let Some((doc, name)) = self.revision.clone() {
             // A frozen copy: projected once.

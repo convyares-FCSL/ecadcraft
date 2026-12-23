@@ -4,7 +4,7 @@
 
 use crate::common::{H, id, place};
 
-use cadcraft_engine::doc::EntityKind;
+use ecad_canvas::doc::EntityKind;
 use ecad_electrical::panel::{footprint_area, footprint_of};
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::reports::{BomRow, Group};

@@ -1,6 +1,6 @@
 //! The release commands ([`Prerelease`], [`Release`]); the release itself is [`crate::releases::release`].
 
-use cadcraft_engine::{CommandSpec, Session};
+use ecad_canvas::{CommandSpec, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::checks::CheckRow;
 use ecad_electrical::commands::input::Said;

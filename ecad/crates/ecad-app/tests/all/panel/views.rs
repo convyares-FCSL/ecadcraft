@@ -5,7 +5,7 @@
 
 use crate::canvas::mouse::{doc, harness_with};
 use crate::checks::ui::demo_file;
-use cadcraft_engine::doc::EntityKind;
+use ecad_canvas::doc::EntityKind;
 use ecad_engine::panel::draw::{PanelObject, PanelPart};
 use ecad_model::{PageId, PanelItemId};
 use serde_json::{Value, json};
@@ -264,13 +264,13 @@ fn the_cable_entry_list_keeps_to_its_box_beside_the_view() {
             let x = t.align_pt.map_or(t.insert.x, |a| a.x);
             let y = t.align_pt.map_or(t.insert.y, |a| a.y);
             let (x0, x1) = match t.halign {
-                cadcraft_engine::doc::HAlign::Right => (x - w, x),
-                cadcraft_engine::doc::HAlign::Center => (x - w / 2.0, x + w / 2.0),
+                ecad_canvas::doc::HAlign::Right => (x - w, x),
+                ecad_canvas::doc::HAlign::Center => (x - w / 2.0, x + w / 2.0),
                 _ => (x, x + w),
             };
             let (y0, y1) = match t.valign {
-                cadcraft_engine::doc::VAlign::Top => (y - t.height, y),
-                cadcraft_engine::doc::VAlign::Middle => (y - t.height / 2.0, y + t.height / 2.0),
+                ecad_canvas::doc::VAlign::Top => (y - t.height, y),
+                ecad_canvas::doc::VAlign::Middle => (y - t.height / 2.0, y + t.height / 2.0),
                 _ => (y, y + t.height),
             };
             let (al, ab, ar, at) = ecad_electrical::panel::layout::drawing_area(&d, page);

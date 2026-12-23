@@ -18,9 +18,9 @@
 //!
 //! The tokens are the Underlay section of `docs/reference/tokens.md`.
 
-use cadcraft_engine::doc::color::Color;
-use cadcraft_engine::doc::{Common, Entity, EntityKind, Handle, Lineweight};
-use cadcraft_engine::geom::{Mat3, Vec2};
+use ecad_canvas::doc::color::Color;
+use ecad_canvas::doc::{Common, Entity, EntityKind, Handle, Lineweight};
+use ecad_canvas::geom::{Mat3, Vec2};
 use ecad_model::{Document, PageId, Pt, Underlay, UnderlayId};
 
 use crate::convert::kind_for_primitive;
@@ -126,16 +126,16 @@ pub fn entity(part: &UnderlayPart, handle: Handle, sheet: &ecad_model::palette::
 }
 
 /// The layer [`LAYER`]: locked, so CADCraft's own edits and grips never touch the drawing.
-pub fn layer() -> cadcraft_engine::doc::Layer {
-    let mut l = cadcraft_engine::doc::Layer::new(LAYER);
+pub fn layer() -> ecad_canvas::doc::Layer {
+    let mut l = ecad_canvas::doc::Layer::new(LAYER);
     l.locked = true;
     l
 }
 
 /// Add the dashed linetype the underlay draws with, when the drawing lacks it.
-pub fn add_linetype(d: &mut cadcraft_engine::doc::Drawing) {
+pub fn add_linetype(d: &mut ecad_canvas::doc::Drawing) {
     if d.linetype(DASHED).is_none()
-        && let Some(lt) = cadcraft_engine::doc::library::standard_linetypes_for(d).into_iter().find(|l| l.name == DASHED)
+        && let Some(lt) = ecad_canvas::doc::library::standard_linetypes_for(d).into_iter().find(|l| l.name == DASHED)
     {
         d.linetypes.push(lt);
     }

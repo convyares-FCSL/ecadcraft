@@ -353,7 +353,7 @@ fn generated_pages_follow_the_project_and_print() {
     let texts: Vec<String> = parts
         .iter()
         .filter_map(|p| match &p.kind {
-            cadcraft_engine::doc::EntityKind::Text(t) => Some(t.value.clone()),
+            ecad_canvas::doc::EntityKind::Text(t) => Some(t.value.clone()),
             _ => None,
         })
         .collect();
@@ -388,7 +388,7 @@ fn cover_contents_and_revision_list_show_the_project() {
         ecad_engine::pages::generated::parts_of(&doc, p, reports.as_ref())
             .into_iter()
             .filter_map(|p| match p.kind {
-                cadcraft_engine::doc::EntityKind::Text(t) => Some(t.value),
+                ecad_canvas::doc::EntityKind::Text(t) => Some(t.value),
                 _ => None,
             })
             .collect()
@@ -561,7 +561,7 @@ fn texts(doc: &Document, page: PageId) -> Vec<String> {
     ecad_engine::pages::generated::parts_of(doc, page, ecad_engine::project::engine_views().report_models(doc).as_ref())
         .into_iter()
         .filter_map(|p| match p.kind {
-            cadcraft_engine::doc::EntityKind::Text(t) => Some(t.value),
+            ecad_canvas::doc::EntityKind::Text(t) => Some(t.value),
             _ => None,
         })
         .collect()
@@ -1085,7 +1085,7 @@ fn erasing_the_box_label_alone_leaves_no_half_box() {
     let label = h
         .pv(|p, pg| pg.entities_of(p, page))
         .into_iter()
-        .find(|e| matches!(&e.kind, cadcraft_engine::doc::EntityKind::Text(t) if t.value == "+JB1"))
+        .find(|e| matches!(&e.kind, ecad_canvas::doc::EntityKind::Text(t) if t.value == "+JB1"))
         .map(|e| e.handle);
     let Some(label) = label else { panic!("no +JB1 label drawn") };
     let res = h.run("erase", json!({"handles": [label.hex()]}));
@@ -1272,7 +1272,7 @@ fn a_continued_bom_sheet_keeps_its_rows_inside_the_drawing_area() {
         .into_iter()
         .filter(|p| p.layer == ecad_electrical::pages::generated::LAYER)
         .filter_map(|p| match p.kind {
-            cadcraft_engine::doc::EntityKind::Text(t) if t.insert.x > 470.0 && t.insert.x < 890.0 => Some(t.insert.y - 2.5),
+            ecad_canvas::doc::EntityKind::Text(t) if t.insert.x > 470.0 && t.insert.x < 890.0 => Some(t.insert.y - 2.5),
             _ => None,
         })
         .fold(f64::INFINITY, f64::min);

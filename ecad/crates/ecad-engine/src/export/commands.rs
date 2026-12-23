@@ -1,7 +1,7 @@
 //! `exportdxf`: the project's pages as DXF files ([`super::dxf`]), one per page, into a folder or
 //! returned as data. It reads the project and records nothing.
 
-use cadcraft_engine::{CommandSpec, Session};
+use ecad_canvas::{CommandSpec, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::request::{Reply, Request};
 use schemars::JsonSchema;
