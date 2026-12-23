@@ -204,6 +204,8 @@ pub fn part_rows(
         part_number,
         description: Some(what),
         article_number: None,
+        supplier: None,
+        pack: None,
         note: Some(crate::text::label(MAIN_PART).into()),
     };
     std::iter::once(main)

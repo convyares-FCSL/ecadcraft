@@ -176,7 +176,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | --- | --- | --- | --- |
 | DEV-1 | Leave a device, part, accessory or cable out of the BOM | Greyed | Owner |
 | DEV-3 | Choose each part line's type, beyond main and accessory | Greyed | Owner |
-| DEV-4 | Add accessories and other part lines to a device in its panel | Command only | Owner |
 | DEV-5 | Supplier, description and pack typed on enclosures, rails and trunking | Stored, no field to type them | Use |
 | DEV-6 | The parts work reviewed end to end, from typing a part to its BOM line | Not built | Owner |
 | DEV-7 | Place a device, or its next symbol, from the Devices list by click or drag | Partly: some rows | Owner |

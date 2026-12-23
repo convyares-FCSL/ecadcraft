@@ -813,7 +813,14 @@ pub(crate) fn enclosure_detail(
     }];
     sections.push(parts_section(Parts {
         owner: PartsOwner::Enclosure(id, code.to_string()),
-        lines: vec![PartLine { n: 0, qty: "1".into(), description: card.words(), maker: card.maker.clone(), part_number: card.part_number.clone() }],
+        lines: vec![PartLine {
+            n: 0,
+            qty: "1".into(),
+            description: card.words(),
+            maker: card.maker.clone(),
+            part_number: card.part_number.clone(),
+            ..PartLine::default()
+        }],
     }));
     if let Some((pg, scale)) = page {
         sections.push(Section {

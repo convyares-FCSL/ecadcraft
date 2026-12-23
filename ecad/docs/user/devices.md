@@ -267,4 +267,4 @@ which turns the drawing into a project symbol you can place again ([Library](lib
   `unlinkdevices`); no panel shows them yet.
 - Placing a device from the Devices panel's **Not on a page yet** is not available yet. On a panel layout page, its
   **Not in panel yet** rows place footprints; see [Panel layout](panel-layout.md#place-devices).
-- The inspector's **+ Accessory** and **From catalogue** under Parts do nothing yet.
+- The inspector's **From catalogue** under Parts does nothing yet.

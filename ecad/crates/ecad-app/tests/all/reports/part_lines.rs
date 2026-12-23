@@ -19,6 +19,7 @@ fn type_into(h: &mut H, id: &str, text: &str) {
     crate::common::get_by_key(h, id).focus();
     h.run_steps(1);
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.key_press(Key::Backspace);
     crate::common::get_by_key(h, id).type_text(text);
     h.run_steps(1);
     h.key_press(Key::Enter);
@@ -303,4 +304,157 @@ fn the_main_parts_quantity_is_typed_in_the_devices_panel() {
     type_into(&mut h, field, "3.5");
     let main = doc(&mut h).devices()[&k].main.clone().unwrap();
     assert_eq!((main.count().to_string().as_str(), main.counted_in()), ("3.5", ecad_model::objects::loose_part::ItemUnit::Metres), "still a length");
+}
+
+/// The one BOM row that buys part number `pn`.
+fn bom_row(h: &mut H, pn: &str) -> Value {
+    let bom = run(h, "bom", json!({"limit": 500}));
+    let rows: Vec<Value> = bom["rows"].as_array().unwrap().iter().filter(|r| r["part_number"] == pn).cloned().collect();
+    assert_eq!(rows.len(), 1, "{pn}: {rows:?}");
+    rows[0].clone()
+}
+
+/// A click on the button named `name`.
+fn press(h: &mut H, name: &str) {
+    use egui_kittest::kittest::Queryable as _;
+    h.get_by_role_and_label(eframe::egui::accesskit::Role::Button, name).click();
+    h.run_steps(5);
+}
+
+/// Draw with a symbol of `-K01` selected, its main part chosen.
+fn k01_in_draw(h: &mut H) -> ecad_model::DeviceId {
+    let k = doc(h).components_tagged("-K01")[0];
+    run(h, "partset", json!({"device": "-K01", "made_by": {"company": "Generic", "part_number": "CT-9Q"}}));
+    let rep = ecad_electrical::symbols::reps::goto(&doc(h), k, None).unwrap();
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Draw);
+    h.state_mut().goto_symbols(&[rep]).unwrap();
+    // The Device card alone, open at Parts, so what is clicked is in sight.
+    use ecad_app::shell::cards::Card;
+    for c in [Card::Page, Card::Symbol, Card::Checks] {
+        h.state_mut().shell.state.card_open.close(c);
+    }
+    h.state_mut().settings.inspector.folded.set_folded("identity", false, true);
+    h.run_steps(6);
+    k
+}
+
+/// Project ▸ Devices with device `c` picked.
+fn in_devices(h: &mut H, c: ecad_model::DeviceId) {
+    h.state_mut().show_project_tab(ecad_app::shell::ListsView::Devices);
+    h.run_steps(4);
+    h.state_mut().show_device_row(c);
+    h.run_steps(6);
+}
+
+/// Draw's Device card adds an accessory, types it and takes it off; the BOM buys what was typed.
+#[test]
+fn an_accessory_is_added_typed_and_removed_in_draws_device_card() {
+    use crate::common::{get_by_key, has_key};
+    use crate::pages::project_panel::head;
+    let (_tmp, mut h, _) = demo("accessory-in-draw");
+    let k = k01_in_draw(&mut h);
+    let before = head(&mut h);
+    press(&mut h, "+ Accessory");
+    assert_eq!(doc(&mut h).devices()[&k].accessories.len(), 1);
+    assert_eq!(head(&mut h), before + 1, "one transaction");
+    // The new line is the one picked: its fields are there to type in.
+    type_into(&mut h, "ecad.inspector.part.1.part_number", "AB-1NO");
+    type_into(&mut h, "ecad.inspector.part.1.qty", "2");
+    let row = bom_row(&mut h, "AB-1NO");
+    assert_eq!((row["qty"].as_u64(), row["tags"].to_string().contains("K01")), (Some(2), true), "{row}");
+    // A card picks its line; the main part's own rows come back.
+    get_by_key(&h, "ecad.inspector.parts.row.0").click();
+    h.run_steps(4);
+    assert!(!has_key(&h, "ecad.inspector.part.1.qty") && has_key(&h, ecad_app::inspector::MAIN_QTY));
+    get_by_key(&h, "ecad.inspector.parts.row.1").click();
+    h.run_steps(4);
+    press(&mut h, "Remove");
+    assert!(doc(&mut h).devices()[&k].accessories.is_empty());
+    assert!(bought(&mut h, "AB-1NO").is_empty());
+    assert_eq!(bought(&mut h, "CT-9Q").len(), 1, "the main part stays");
+}
+
+/// Supplier, article number and pack are fields of every line, main or accessory, in both of the device's panels. A
+/// pack that is no whole number is refused in words and Esc writes nothing.
+#[test]
+fn supplier_article_number_and_pack_are_typed_on_a_line_in_both_panels() {
+    use crate::common::{ById as _, get_by_key};
+    use crate::pages::project_panel::head;
+    use eframe::egui::Key;
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+    let (_tmp, mut h, _) = demo("bought-from");
+    let k = k01_in_draw(&mut h);
+    run(&mut h, "setdefault", json!({"key": "bom.column.article", "value": "on"}));
+    run(&mut h, "partline", json!({"device": k.hex(), "add": {"part_number": "MS-10"}}));
+    h.run_steps(4);
+    let bought_from = |h: &mut H, pn: &str, supplier: &str, article: &str, pack: &str| {
+        let row = bom_row(h, pn).to_string();
+        for v in [supplier, article, &format!("pack of {pack}")] {
+            assert!(row.contains(v), "{v} in {row}");
+        }
+    };
+    let fill = |h: &mut H, field: &str, supplier: &str, article: &str, pack: &str| {
+        type_into(h, &format!("{field}.supplier"), supplier);
+        type_into(h, &format!("{field}.article_number"), article);
+        type_into(h, &format!("{field}.pack"), pack);
+    };
+    fill(&mut h, "ecad.inspector.part.0", "Shop A", "1001", "10");
+    bought_from(&mut h, "CT-9Q", "Shop A", "1001", "10");
+    get_by_key(&h, "ecad.inspector.parts.row.1").click();
+    h.run_steps(4);
+    fill(&mut h, "ecad.inspector.part.1", "Shop B", "2002", "20");
+    bought_from(&mut h, "MS-10", "Shop B", "2002", "20");
+
+    in_devices(&mut h, k);
+    fill(&mut h, "ecad.project.detail.part.0", "Shop C", "3003", "30");
+    bought_from(&mut h, "CT-9Q", "Shop C", "3003", "30");
+    let before = head(&mut h);
+    type_into(&mut h, "ecad.project.detail.part.0.pack", "ten");
+    assert_eq!(head(&mut h), before, "nothing written");
+    assert!(h.state().panel.devices.store.refusal().is_some_and(|e| e.contains("whole number")));
+    let field = "ecad.project.detail.part.0.supplier";
+    get_by_key(&h, field).focus();
+    h.run_steps(1);
+    get_by_key(&h, field).type_text("Nobody");
+    h.run_steps(1);
+    h.key_press(Key::Escape);
+    h.run_steps(4);
+    assert_eq!(head(&mut h), before, "Esc writes nothing");
+    assert_eq!(get_by_key(&h, field).accesskit_node().value().as_deref(), Some("Shop C"));
+
+    h.get_by_id("ecad.project.detail.part").click();
+    h.run_steps(4);
+    h.get_by_label("Accessory \u{b7} MS-10").click();
+    h.run_steps(4);
+    fill(&mut h, "ecad.project.detail.part.1", "Shop D", "4004", "40");
+    bought_from(&mut h, "MS-10", "Shop D", "4004", "40");
+    // Emptied, each is cleared.
+    fill(&mut h, "ecad.project.detail.part.1", "", "", "");
+    let line = doc(&mut h).devices()[&k].accessories[0].line.clone();
+    assert_eq!((line.supplier(), line.order_code(), line.pack), (None, None, None));
+}
+
+/// A line counted in metres shows `2.5 m`, and takes the same form typed back.
+#[test]
+fn a_length_is_typed_as_it_is_shown() {
+    use crate::common::{ById as _, get_by_key};
+    use ecad_model::objects::loose_part::ItemUnit;
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+    let (_tmp, mut h, _) = demo("length-typed");
+    let k = doc(&mut h).components_tagged("-K01")[0];
+    run(&mut h, "partline", json!({"device": k.hex(), "add": {"part_number": "SLEEVE-1", "qty": "2.5", "unit": "m"}}));
+    in_devices(&mut h, k);
+    h.get_by_id("ecad.project.detail.part").click();
+    h.run_steps(4);
+    h.get_by_label("Accessory \u{b7} SLEEVE-1").click();
+    h.run_steps(4);
+    let field = "ecad.project.detail.part.1.qty";
+    let read = |h: &H| get_by_key(h, field).accesskit_node().value().unwrap_or_default();
+    assert_eq!(read(&h), "2.5 m");
+    for (typed, bom, shown) in [("3 m", "3", "3 m"), ("4", "4", "4 m"), ("1.5m", "1.5", "1.5 m")] {
+        type_into(&mut h, field, typed);
+        assert_eq!(bought(&mut h, "SLEEVE-1")[0].1, bom, "typed {typed}");
+        assert_eq!(doc(&mut h).devices()[&k].accessories[0].line.counted_in(), ItemUnit::Metres);
+        assert_eq!(read(&h), shown, "typed {typed}");
+    }
 }
