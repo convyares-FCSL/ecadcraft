@@ -119,6 +119,13 @@ impl<K: Copy + Ord> Selection<K> {
         }
     }
 
+    /// Follow rows whose keys moved: each key becomes what `to` gives, or is dropped.
+    pub fn remap(&mut self, mut to: impl FnMut(K) -> Option<K>) {
+        self.keys = self.keys.iter().filter_map(|k| to(*k)).collect();
+        self.anchor = self.anchor.and_then(&mut to);
+        self.cursor = self.cursor.and_then(&mut to);
+    }
+
     pub fn clear(&mut self) {
         *self = Self::default();
     }

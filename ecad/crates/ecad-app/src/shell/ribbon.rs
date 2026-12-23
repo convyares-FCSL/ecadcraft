@@ -780,7 +780,7 @@ impl App {
                 }
                 _ => Ok(()),
             }),
-            ShellRun::NewPage | ShellRun::NewFolder | ShellRun::RenumberPages | ShellRun::Renumber => {
+            ShellRun::NewPage | ShellRun::NewFolder | ShellRun::RenumberPages | ShellRun::Renumber | ShellRun::RenumberWires => {
                 need(open).and_then(|()| if self.writable() { Ok(()) } else { Err(Greyed::from(crate::text::label(actions::READ_ONLY))) })
             }
             ShellRun::RenamePage | ShellRun::DeletePage | ShellRun::MovePage(_) => need(open && self.panel.active.is_some())
@@ -865,6 +865,10 @@ impl App {
                 }
                 ShellRun::RenumberPages => self.panel_action(P::RenumberPages(None)),
                 ShellRun::Renumber => self.panel_action(P::Renumber),
+                ShellRun::RenumberWires => {
+                    let picked = self.dialogs.reports.as_ref().map(|r| r.wires.picked()).unwrap_or_default();
+                    self.open_renumber_wires(&picked);
+                }
                 ShellRun::TableExport => self.shell.state.table_export = true,
                 ShellRun::TableAddPage => self.open_add_page(self.shell.lists),
                 ShellRun::TableColumns => self.open_columns(),

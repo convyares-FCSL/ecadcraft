@@ -1178,3 +1178,91 @@ fn renaming_a_potential_never_joins_two_nets_silently() {
     assert_eq!(arrow_names(&mut h).get("48V"), None);
     assert!(h.state().cad.session.log.iter().any(|l| l.contains("48VDC") && l.contains("joined")), "said on the command line");
 }
+
+/// The wires on the rows picked in the Wires table.
+fn picked_wires(h: &H) -> std::collections::BTreeSet<WireId> {
+    let w = &h.state().dialogs.reports.as_ref().unwrap().wires;
+    w.table.selection.keys().iter().map(|k| w.source.ids[*k]).collect()
+}
+
+/// A click on the ribbon's Renumber over the Wires table.
+fn renumber_from_the_table(h: &mut H) {
+    use egui_kittest::kittest::{NodeT, Queryable};
+    h.query_all_by_label("Renumber").find(|n| n.accesskit_node().role() == eframe::egui::accesskit::Role::Button).expect("the button").click();
+    h.run_steps(6);
+}
+
+/// Whether the radio button `id` is the chosen one.
+fn chosen(h: &H, id: &str) -> bool {
+    use egui_kittest::kittest::NodeT;
+    h.get_by_id(id).accesskit_node().toggled() == Some(eframe::egui::accesskit::Toggled::True)
+}
+
+/// Wiring ▸ Wires ▸ Renumber opens the Renumber dialog on the picked rows' wires: Apply numbers those alone, keeps the
+/// one fixed by hand and says so, in one undo step, and the same wires stay picked though the rows move. With no row
+/// picked it opens on every wire, as from the page.
+#[test]
+fn renumber_in_the_wires_table_takes_the_picked_rows() {
+    use ecad_model::connectivity::wiring::wire_number;
+    let (_tmp, mut h, _) = demo("wire-table-renumber");
+    let d = doc(&mut h);
+    let mut nets = std::collections::BTreeMap::new();
+    for w in d.wires().keys() {
+        if let Some(n) = wire_number(&d, *w) {
+            nets.entry(n).or_insert(*w);
+        }
+    }
+    let wires: Vec<WireId> = nets.into_values().take(3).collect();
+    let [auto, fixed, other] = wires[..] else { panic!("three numbered nets") };
+    for (w, number) in [(auto, "914"), (fixed, "915"), (other, "916")] {
+        h.state_mut().cad.run("wirenumber", json!({"wire": w.hex(), "value": number})).unwrap();
+        if w != fixed {
+            // Released: it stays as an automatic number.
+            h.state_mut().cad.run("wirenumber", json!({"wire": w.hex(), "value": null})).unwrap();
+        }
+    }
+    h.state_mut().show_project_tab(ListsView::Wires);
+    h.run_steps(6);
+
+    renumber_from_the_table(&mut h);
+    assert!(h.state().dialogs.renumber.is_some(), "the Renumber dialog opens");
+    assert!(chosen(&h, "ecad.renumber.scope.all"), "nothing picked: every wire");
+    h.state_mut().dialogs.renumber = None;
+    h.run_steps(2);
+
+    let table = &mut h.state_mut().dialogs.reports.as_mut().unwrap().wires;
+    let rows: Vec<usize> = (0..table.source.ids.len()).filter(|k| [auto, fixed].contains(&table.source.ids[*k])).collect();
+    table.table.selection.set(rows);
+    h.run_steps(4);
+    let picked = picked_wires(&h);
+    assert_eq!(picked, [auto, fixed].into());
+    let numbers = |h: &mut H| -> std::collections::BTreeMap<WireId, Option<String>> {
+        let d = doc(h);
+        d.wires().keys().map(|w| (*w, wire_number(&d, *w))).collect()
+    };
+    let before = numbers(&mut h);
+    renumber_from_the_table(&mut h);
+    assert!(chosen(&h, "ecad.renumber.scope.selection"), "the picked rows");
+    let d = h.state().dialogs.renumber.as_ref().expect("the Renumber dialog opens");
+    assert_eq!((d.preview.changes, d.preview.fixed), (1, 1), "{}", d.preview.summary);
+    h.get_by_id("ecad.renumber.apply").click();
+    h.run_steps(6);
+    assert!(h.state().dialogs.renumber.is_none(), "applied");
+
+    let after = numbers(&mut h);
+    assert_ne!(after[&auto], before[&auto], "the picked wire has a new number");
+    for (w, n) in &before {
+        // The net of the picked wire shares its number.
+        if *n != before[&auto] {
+            assert_eq!(after[w], *n, "a wire that was not picked, or is fixed, keeps its number");
+        }
+    }
+    let log = &h.state().cad.session.log;
+    assert!(log.iter().any(|l| l.contains("1 fixed kept")), "said on the command line: {:?}", log.iter().rev().take(3).collect::<Vec<_>>());
+    assert_eq!(picked_wires(&h), picked, "the same wires stay picked");
+
+    h.state_mut().cad.run("undo", json!({})).unwrap();
+    h.run_steps(4);
+    assert_eq!(numbers(&mut h), before, "one undo step");
+    assert_eq!(picked_wires(&h), picked);
+}
