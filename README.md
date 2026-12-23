@@ -123,7 +123,7 @@ engine's, not ECAD's).
 
 ECADCraft is open source under the MIT License or the Apache License 2.0, at your option. That is why there are two licence files, `LICENSE-MIT` and `LICENSE-APACHE`; you can use either.
 
-ECADCraft is built on CADCraft. CADCraft's copyright notice ("ArtCraft Team and the CADCraft contributors") stays in both files and in `NOTICE`, as its licence requires. The ECADCraft layer (the `ecad/` directory and the upstream changes listed in `ecad/UPSTREAM-PATCHES.md`) is Copyright (c) 2026 Fuel Cell Systems Ltd and the ECADCraft contributors.
+ECADCraft is built on CADCraft. CADCraft's copyright notice ("ArtCraft Team and the CADCraft contributors") stays in both files and in `NOTICE`, as its licence requires. The ECADCraft layer (the `ecad/` directory and the upstream changes listed in `ecad/UPSTREAM-PATCHES.md`) is Copyright (c) 2026 Carl von Ayres and the ECADCraft contributors.
 
 Contributions are accepted under the same dual licence. Third-party notices are in `NOTICE` and `ATTRIBUTION.md`.
 
