@@ -105,12 +105,13 @@ This folder holds all ECAD code as a Cargo workspace of its own. CADCraft (the p
     pushes to `main` and by hand (`workflow_dispatch`), with the large bench; CI splits it into
     `cargo xtask lint` and sharded cargo-nextest jobs (`.config/nextest.toml`), and Windows leaves
     out the in-memory slow tests named there.
-- **Builds (owner decision, 2026-12-12; `HOW-WE-WORK.md`, "Builds, disk and memory"):** each lane builds into
+- **Builds (owner decisions, 2026-12-12 and 2026-12-23; `HOW-WE-WORK.md`, "Builds, disk and memory"):** each lane builds into
   **one fixed folder of its own**, `CARGO_TARGET_DIR=<features folder>/_tmp/target-<lane>`, so builds running at the
-  same time never mix, and deletes it when its PR merges. Every cargo command also sets `CARGO_BUILD_JOBS=4
-  CARGO_INCREMENTAL=0 RUSTC_WRAPPER=sccache CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0`: the incremental
-  cache and debug info are what filled the disk, and sccache shares compiled dependencies between lanes. Never make a
-  second build folder. Release builds for the owner's hand tests come only from the clean release checkout. The
+  same time never mix, and deletes it when its PR merges. Never make a second build folder.
+  The other settings differ by machine. On the PC every cargo command also sets `CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0
+  RUSTC_WRAPPER=sccache CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0`: the incremental cache and debug info are
+  what filled its disk. On the Thor `~/dev/.cargo/config.toml` holds them, with incremental on and no `sccache`, and a
+  lane starts from a copy of a built folder. Release builds for the owner's hand tests come only from the clean release checkout. The
   CADCraft root workspace uses its own `target`.
   **Cleaning (owner, 2026-11-12):** `cargo xtask clean-builds --root <features folder>` deletes
   `ecad/target` and `target` in every feature folder and in `_tmp`, skipping any folder a cargo or
@@ -129,7 +130,9 @@ This folder holds all ECAD code as a Cargo workspace of its own. CADCraft (the p
 
 ```sh
 # worker (from ecad/ in its feature folder)
-export CARGO_TARGET_DIR=<features folder>/_tmp/target-<lane> CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0 RUSTC_WRAPPER=sccache
+export CARGO_TARGET_DIR=<features folder>/_tmp/target-<lane>
+# on the PC only; the Thor's own configuration sets the rest
+export CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0 RUSTC_WRAPPER=sccache
 export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
 cargo fmt --all -- --check        # before each commit
 cargo xtask test-changed          # before each commit: fast tests of the crates not pushed yet
