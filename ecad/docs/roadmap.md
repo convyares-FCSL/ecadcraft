@@ -465,6 +465,7 @@ A real job from the first page to an issued book and a tested panel, with no hal
 | TOOL-5 | Typed errors in every crate | To check | Design |
 | TOOL-9 | Small code follow-ups that keep the crates apart ([brief](briefs/code-follow-ups.md)) | Not built | Design |
 | TOOL-6 | A licence check on every dependency | Not built | Design |
+| TOOL-11 | The agent server's window tests free their window when they end, and the cause reported to `craft-libs` | Partly: the app's own tests do | Use |
 
 **Files, history and format**
 

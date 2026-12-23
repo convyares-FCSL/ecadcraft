@@ -18,16 +18,13 @@ mod hover_and_marks {
         ecad_engine::install();
         let mut t = App::new(None).unwrap();
         t.hover.delay = 0.0;
-        let mut h = Harness::builder()
-            .with_context_setup(cadcraft_ui_egui::framework::install_headless)
-            .with_size(egui::vec2(1920.0, 1200.0))
-            .build_ui_state(
-                |ui, t: &mut App| {
-                    t.logic(&ui.ctx().clone());
-                    t.ui(ui);
-                },
-                t,
-            );
+        let mut h = Harness::builder().with_context_setup(crate::common::context).with_size(egui::vec2(1920.0, 1200.0)).build_ui_state(
+            |ui, t: &mut App| {
+                t.logic(&ui.ctx().clone());
+                t.ui(ui);
+            },
+            t,
+        );
         // These tests drive CADCraft's Tool Sets (the ECAD tab), layout tabs and typed
         // command line, which sit behind the shell's developer switch now.
         h.state_mut().set_cad_chrome(true);
@@ -323,16 +320,13 @@ mod layout_refusals {
         ecad_engine::install();
         let mut t = App::new(None).unwrap();
         t.hover.delay = 0.0;
-        let mut h = Harness::builder()
-            .with_context_setup(cadcraft_ui_egui::framework::install_headless)
-            .with_size(egui::vec2(1920.0, 1200.0))
-            .build_ui_state(
-                |ui, t: &mut App| {
-                    t.logic(&ui.ctx().clone());
-                    t.ui(ui);
-                },
-                t,
-            );
+        let mut h = Harness::builder().with_context_setup(crate::common::context).with_size(egui::vec2(1920.0, 1200.0)).build_ui_state(
+            |ui, t: &mut App| {
+                t.logic(&ui.ctx().clone());
+                t.ui(ui);
+            },
+            t,
+        );
         // These tests drive CADCraft's Tool Sets (the ECAD tab), layout tabs and typed
         // command line, which sit behind the shell's developer switch now.
         h.state_mut().set_cad_chrome(true);
