@@ -68,6 +68,10 @@ From `ecad/Cargo.toml`:
 | dev and test | `opt-level = 0`, `debug = "line-tables-only"` (file and line in backtraces) | `opt-level = 2`, `debug = false` |
 | release | Cargo's defaults | Cargo's defaults |
 
+**A build for someone else.** `cargo xtask release` builds `ecad-desktop` and `ecad-mcp` into the release folder. A
+plain `cargo build --release` writes the full path of every source file into the program, your user name included; this
+command gives those folders neutral names, and fails when a program still holds your user folder or the checkout's.
+
 ECAD's crates build unoptimised so a change recompiles quickly. Dependencies are optimised once and cached, which
 keeps egui and wgpu usable in tests and in the dev app. A test that is too slow at this level goes in the slow set
 ([`testing.md`](testing.md#the-fast-set-and-the-slow-set)); it is not optimised.

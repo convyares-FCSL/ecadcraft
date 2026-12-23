@@ -20,6 +20,7 @@ never shipped.
 - `doc`: the API docs, private items included, with every rustdoc warning an error (not in `lint` or `ci`).
 - `test-changed`: fast tests of the crates not pushed yet (`--with-dependents` adds their dependents).
 - `bench`, `demo`: the load benchmark and the demo session.
+- `release` (`src/release.rs`): the programs to give to other people, without the builder's user folder in them.
 - `clean-builds` (`src/clean.rs`): deletes build folders and merged worktrees.
 
 ## Must not depend on
