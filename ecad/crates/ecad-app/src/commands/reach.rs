@@ -91,6 +91,7 @@ pub const CONFIGURE: &[(&str, &str)] = &[
     ("shell/app.rs", KEPT),
     ("shell/dialogs.rs", "drops a cancelled merge's kept plan and clears the window's merge question"),
     ("shell/files.rs", "the view settings of a new project and whether the window stays open: the view"),
+    ("shell/intent.rs", "takes the message about a core moved off its cable, to show it at the top of the drawing"),
 ];
 
 /// Why a view needs no command: what it shows comes from read commands an agent runs itself.
