@@ -451,9 +451,7 @@ fn mismatched_quotes_never_panic() {
         let _ = save_as(&mut t, typed);
         if let Some(p) = t.status().unwrap().file.path {
             assert!(Path::new(&p).is_file(), "{typed} -> {p} (banner names a missing file)");
-            // A row with no folder lands in the current one, which `d` does not clean up.
-            drop(t);
-            std::fs::remove_file(&p).unwrap();
+            assert!(!Path::new(&p).file_name().unwrap().to_string_lossy().contains('"'), "{typed} -> {p}");
         }
     }
     assert!(!d.0.join("~").exists());
