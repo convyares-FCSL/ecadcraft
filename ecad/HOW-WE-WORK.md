@@ -19,14 +19,22 @@ rule changes, change it here, in the same commit as the change of practice.
 
 ## Builds, disk and memory
 
-- **Every cargo command:**
-  `CARGO_TARGET_DIR=<the lane's build folder> CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0 RUSTC_WRAPPER=sccache CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0`.
+- **Every cargo command** sets `CARGO_TARGET_DIR=<the lane's build folder>`. The rest depends on the machine:
+  - **Windows PC,** short of disk: also `CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0 RUSTC_WRAPPER=sccache
+    CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0`.
+  - **Thor,** with disk to spare: nothing more. `~/dev/.cargo/config.toml` holds four jobs, no debug data and the faster
+    linker (`lld`). Incremental stays on and there is no `sccache`; don't set either. Start a lane with
+    `~/dev/ecad-tools/start-lane <lane>`, which copies a built folder, and run `~/dev/ecad-tools/refresh-base` after a
+    merge into `dev`.
+  - **Why they differ:** measured on the Thor (2026-12-23), rebuilding all tests after a small change takes 34 s this way
+    and 158 s with the PC's settings; a new lane is built in 2 minutes from a copy, and in nearly 5 with `sccache`. A
+    lane's folder starts at about 12 GB instead of 6, and grows.
 - **One build folder per lane.** Delete it when the lane's PR merges. Never make a second one.
 - **Disk:** a folder can reach 10–77 GB. While lanes run, check free space at each overseer turn. Before deleting a
   build folder, check that no cargo, rustc or ECAD process is using it and nothing was written there in the last 15
   minutes.
-- **RAM (32 GB):** four or five cargo runs at four jobs each is the ceiling, and three while the owner is working in
-  other apps.
+- **RAM (the PC, 32 GB):** four or five cargo runs at four jobs each is the ceiling, and three while the owner is working in
+  other apps. The Thor has 122 GB and 14 cores: three lanes at four jobs each.
 
 ## Lean working
 
