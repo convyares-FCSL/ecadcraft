@@ -846,6 +846,25 @@ pub(crate) fn renumber_ops(doc: &Document, ops: &[Op]) -> (Vec<Op>, Vec<String>)
     (out, lines)
 }
 
+/// The ops that keep everything a strip holds by position on its terminals when `ops` relabel them: its part lines'
+/// `for` lists, then what [`renumber_ops`] moves, on the strip as `ops` and the part lines leave it. With the preview
+/// lines.
+///
+/// # Errors
+/// A part line that does not read.
+pub(crate) fn follow_ops(doc: &Document, ops: &[Op]) -> Result<(Vec<Op>, Vec<String>), CmdError> {
+    // The part-line rules read numbered keys: planned on the keyed copy, read back into accessories.
+    let strips: Vec<DeviceId> = relabels(ops).into_keys().collect();
+    let scratch = crate::reports::accessories::keyed(doc, Some(&strips));
+    let (for_ops, for_lines) = crate::reports::bom::renumber_for_ops(&scratch, ops);
+    let mut follow = crate::reports::accessories::fold(doc, &scratch, for_ops)?;
+    let planned: Vec<Op> = ops.iter().chain(&follow).cloned().collect();
+    let (moved, mut lines) = renumber_ops(doc, &planned);
+    follow.extend(moved);
+    lines.extend(for_lines);
+    Ok((follow, lines))
+}
+
 /// How one edit moves a strip's positions.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Moves {

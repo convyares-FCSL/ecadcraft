@@ -78,7 +78,7 @@ Device card (**+ Accessory** under Parts; a click on a line's card shows its fie
 (**+ Blank**; the list at the top of Parts picks the line). **Qty** is the line's own quantity (per fuse for a `for`
 line; `2.5 m` counts metres, and a bare number keeps the unit), and the total the BOM buys is shown under it when the
 two differ (`1 each, 3 in all`).
-Renumbering terminal blocks rewrites a part line's `for` as it rewrites jumper bars.
+A terminal given another number, typed or by Renumber, keeps its place in a part line's `for`, as in a jumper bar.
 
 Typed: `partline {"device":"<id>","add":{"part_number":"AB-1NO","maker":"Generic","description":"Aux block 1NO"}}`;
 `"set"` or `"remove"` with the line's number edits or removes one. `partline {"device":"<id>","line":0,"repeats":"merge"}`

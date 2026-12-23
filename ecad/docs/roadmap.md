@@ -215,7 +215,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-14 | The terminal types a project offers, as a list in the project | Not built | Use |
 | TER-15 | A new-number choice per position, bars on several levels listed right, and a potential's name over its terminals | To check | Use |
 | TER-16 | A strip's tag printed clear of the wires, left of its first terminal | It can cross a wire | Use |
-| TER-17 | A part line that is for some terminals follows them when one is renumbered by typing its number | It keeps the old number; the Renumber dialog and the strip's ribbon move it | Use |
 
 **Wires and cables**
 
