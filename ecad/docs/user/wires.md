@@ -44,8 +44,11 @@ the same name, on any page. A line from `-G01:-` to the `0V` arrow on page 1 and
 `0V` arrow on page 2 to `-K01:A2` make one wire from `-G01:-` to `-K01:A2`. An arrow with no
 partner carries no wire. See [References](references.md).
 
-**How many wires a point takes.** A connection point accepts two wires unless its symbol says
-more. A point with more is an error in Checks: **Connection point has more wires than it accepts**.
+**How many wires a point takes.** A connection point takes two wires unless it is set otherwise. Set one device's point
+in **Properties ▸ Symbol ▸ Connection points**, under **Takes** (1 to 64), or type
+`pointwires {"device": "-X01", "point": "PE", "wires": 6}`; set every new copy of a symbol of your own in the
+[symbol builder](library.md). The wires already on the point stay. A point with more wires than it takes is an error in
+Checks: **Connection point has more wires than it accepts**.
 
 ## How a new wire runs
 

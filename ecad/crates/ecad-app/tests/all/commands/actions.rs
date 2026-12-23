@@ -199,6 +199,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "powergroup",
     "renamepotential",
     "pointrole",
+    "pointwires",
     // Sub-parts.
     "subpart",
     // Panel layout.

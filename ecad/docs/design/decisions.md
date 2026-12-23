@@ -139,7 +139,8 @@ As in [`layout.md`](layout.md), and:
   device's point, never read from its name afterwards. It is seeded from the terminal marking when the point is
   made from a symbol (a power supply's `L`, `L1`–`L3`, `N`, `PE` and a transformer's `1…` primary are its supply
   side, its other points its outputs), as `protective_earth` is, and changed per device by
-  `ModifyConnectionPoint`, which changes only the role. Connector pins and points added later start with none; a
+  `ModifyConnectionPoint`, which changes only the role. How many wires a point takes, like its label, is changed by
+  taking the point off and putting it back under its own id in one transaction, so its wires stay. Connector pins and points added later start with none; a
   power supply or transformer with no role on any point is a Checks row where the load tree needs one, never a
   guess.
 - One device has any number of representations, of any embedded definitions, each with its own role; a

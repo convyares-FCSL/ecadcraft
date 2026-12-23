@@ -52,6 +52,9 @@ pub struct PointParam {
     /// Where it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<Point>,
+    /// How many wires it takes, 1 to 64 (default two).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wires: Option<u64>,
 }
 
 /// A slot's horizontal alignment.
@@ -124,6 +127,7 @@ impl ContentFields {
             }),
             label: p.label,
             at: p.at.map(|a| a.0),
+            wires: p.wires,
         });
         let slots = self.slots.map(|b| b.0).unwrap_or_default().into_iter().map(|s| SlotInput {
             text: s.text,

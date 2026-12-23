@@ -29,6 +29,16 @@ pub struct ConnRow {
     pub on_symbol: bool,
 }
 
+/// One row of the Symbol level's "Connection points": a point drawn on the selected symbol, and what is set on it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PointRow {
+    /// Its label (its key when it has none): what the commands call it.
+    pub name: String,
+    /// How many wires it takes.
+    pub takes: usize,
+    pub role: Option<ecad_model::PointRole>,
+}
+
 /// The selected symbol's placement, read from the drawing.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Placed {
@@ -58,6 +68,10 @@ pub struct DeviceDetails {
     /// How many rows of [`DeviceDetails::drawn`] are drawn.
     pub drawn_count: usize,
     pub connections: Vec<ConnRow>,
+    /// The points drawn on the selected symbol, each once.
+    pub points: Vec<PointRow>,
+    /// It passes power from a supply side to its outputs (a power supply, a transformer), so its points have a side.
+    pub has_sides: bool,
     pub placed: Option<Placed>,
     /// The device's connection points (its own checks are about these or the device).
     pub connection_points: BTreeSet<ConnectionPointId>,
@@ -126,6 +140,7 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: RepresentationId, kinds: &
     let (drawn, drawn_count) = crate::references::drawn::rows(doc, c, rep, &dev, &mut places, deps);
     d.drawn = drawn;
     d.drawn_count = drawn_count;
+    d.has_sides = doc.devices().get(&c).is_some_and(|x| matches!(x.device_type, ecad_model::DeviceType::PowerSupply(_)));
     // Connections: each connection point, its net's wire number and the other points on it, and whether it is
     // drawn on the selected symbol.
     let conn = doc.connectivity();
@@ -147,6 +162,11 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: RepresentationId, kinds: &
         let on_symbol = on_rep.contains(&t);
         if on_symbol {
             d.on_symbol.insert(t);
+            let name = ecad_electrical::devices::merge::label_of(doc, t);
+            // A terminal shows one point on several sides.
+            if let Some(x) = doc.connection_points().get(&t).filter(|_| !d.points.iter().any(|p| p.name == name)) {
+                d.points.push(PointRow { name, takes: x.accepts.get(), role: x.role });
+            }
         }
         let Some(net) = net else {
             d.connections.push(ConnRow { pin, wire: tr!("inspector.details.not_connected").into(), open: true, others: String::new(), on_symbol });

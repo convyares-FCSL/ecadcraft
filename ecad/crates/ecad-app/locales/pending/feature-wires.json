@@ -6,14 +6,41 @@
     "shell.wheel.n_spare": "{count} spare",
     "shell.wheel.no_spare_core": "{tag} has no spare core. Add a core to it first, or choose another cable.",
     "checks.which.name_core_wire_runs_apart_from_the_cable": "{name} core {core}, {wire}, runs {from} ({from_place}) to {to} ({to_place}); the cable's other cores run {a} to {b}. Move it back, or erase and redraw it to take it off the cable.",
-    "checks.which.name_core_runs_apart_from_the_cable": "{name} core {core} runs {from} ({from_place}) to {to} ({to_place}); the cable's other cores run {a} to {b}. Move it back, or erase and redraw it to take it off the cable."
+    "checks.which.name_core_runs_apart_from_the_cable": "{name} core {core} runs {from} ({from_place}) to {to} ({to_place}); the cable's other cores run {a} to {b}. Move it back, or erase and redraw it to take it off the cable.",
+    "cmd.pointwires": "Point Wires",
+    "inspector.points.side": "Side",
+    "inspector.points.takes": "Takes",
+    "inspector.points.wires_of": "Wires {point} takes",
+    "inspector.points.side_of": "Side of {point}",
+    "inspector.points.supply_side": "Supply side",
+    "inspector.points.output": "Output",
+    "inspector.points.not_a_number": "{point} takes a whole number of wires, not {typed}.",
+    "library.draft.point_key": "Point {key}"
   },
   "fr": {
     "checks.which.name_core_wire_runs_apart_from_the_cable": "{name} conducteur {core}, {wire}, va de {from} ({from_place}) à {to} ({to_place}) ; les autres conducteurs du câble vont de {a} à {b}. Remettez-le en place, ou effacez-le et redessinez-le pour le retirer du câble.",
-    "checks.which.name_core_runs_apart_from_the_cable": "{name} conducteur {core} va de {from} ({from_place}) à {to} ({to_place}) ; les autres conducteurs du câble vont de {a} à {b}. Remettez-le en place, ou effacez-le et redessinez-le pour le retirer du câble."
+    "checks.which.name_core_runs_apart_from_the_cable": "{name} conducteur {core} va de {from} ({from_place}) à {to} ({to_place}) ; les autres conducteurs du câble vont de {a} à {b}. Remettez-le en place, ou effacez-le et redessinez-le pour le retirer du câble.",
+    "cmd.pointwires": "Fils du point",
+    "inspector.points.side": "Côté",
+    "inspector.points.takes": "Accepte",
+    "inspector.points.wires_of": "Fils acceptés par {point}",
+    "inspector.points.side_of": "Côté de {point}",
+    "inspector.points.supply_side": "Côté alimentation",
+    "inspector.points.output": "Sortie",
+    "inspector.points.not_a_number": "{point} accepte un nombre entier de fils, pas {typed}.",
+    "library.draft.point_key": "Point {key}"
   },
   "de": {
     "checks.which.name_core_wire_runs_apart_from_the_cable": "{name} Ader {core}, {wire}, verläuft von {from} ({from_place}) nach {to} ({to_place}); die anderen Adern des Kabels verlaufen von {a} nach {b}. Zurücksetzen, oder löschen und neu zeichnen, um sie vom Kabel zu nehmen.",
-    "checks.which.name_core_runs_apart_from_the_cable": "{name} Ader {core} verläuft von {from} ({from_place}) nach {to} ({to_place}); die anderen Adern des Kabels verlaufen von {a} nach {b}. Zurücksetzen, oder löschen und neu zeichnen, um sie vom Kabel zu nehmen."
+    "checks.which.name_core_runs_apart_from_the_cable": "{name} Ader {core} verläuft von {from} ({from_place}) nach {to} ({to_place}); die anderen Adern des Kabels verlaufen von {a} nach {b}. Zurücksetzen, oder löschen und neu zeichnen, um sie vom Kabel zu nehmen.",
+    "cmd.pointwires": "Drähte des Punkts",
+    "inspector.points.side": "Seite",
+    "inspector.points.takes": "Nimmt auf",
+    "inspector.points.wires_of": "Drähte, die {point} aufnimmt",
+    "inspector.points.side_of": "Seite von {point}",
+    "inspector.points.supply_side": "Einspeiseseite",
+    "inspector.points.output": "Ausgang",
+    "inspector.points.not_a_number": "{point} nimmt eine ganze Zahl von Drähten auf, nicht {typed}.",
+    "library.draft.point_key": "Punkt {key}"
   }
 }

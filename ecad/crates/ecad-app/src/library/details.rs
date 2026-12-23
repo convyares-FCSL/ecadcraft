@@ -23,6 +23,8 @@ const WARNING_PX: f32 = 1.3;
 
 /// The width of a point's label entry.
 const LABEL_WIDTH: f32 = 120.0;
+/// The width of the entry for how many wires a point takes.
+const WIRES_WIDTH: f32 = 64.0;
 
 /// Stable ids (author ids); the panel's own is its area's id.
 pub const DETAILS: &str = "library.details";
@@ -214,6 +216,17 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
             let e = ui.add_enabled_ui(!fixed, |ui| entry.width(LABEL_WIDTH).show(ui)).inner;
             if e.changed() {
                 b.draft.set_label(i, &label);
+            }
+            let stored = p.accepts.get().to_string();
+            let wires_id = format!("library.details.points.wires.{}", p.key);
+            let typed = ui
+                .add_enabled_ui(!fixed, |ui| {
+                    let name = tr!("inspector.points.wires_of", point = p.key.to_string());
+                    crate::inspector::points::wires_entry(ui, (&name, &wires_id), &stored, WIRES_WIDTH, true)
+                })
+                .inner;
+            if let Some(typed) = typed {
+                b.refusal = b.draft.set_wires(i, &typed).err().map(|e| e.to_string());
             }
             ui.label(RichText::new(format!("{}, {}", draft::fmt_mm(p.at.x), draft::fmt_mm(p.at.y))).small().color(c32(s.text_3)));
             if !fixed

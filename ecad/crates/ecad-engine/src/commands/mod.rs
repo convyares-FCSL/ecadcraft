@@ -184,6 +184,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<device::Devices>(),
     Entry::of::<device::Tagsettings>(),
     Entry::of::<ecad_electrical::devices::commands::point_role::Pointrole>(),
+    Entry::of::<ecad_electrical::devices::commands::point_wires::Pointwires>(),
     Entry::of::<ecad_electrical::devices::commands::main_symbol::Mainsymbol>(),
     Entry::of::<ecad_electrical::devices::commands::busbar::Busbar>(),
     Entry::of::<ecad_electrical::devices::commands::contact_description::Contactdescription>(),

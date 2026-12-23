@@ -105,12 +105,13 @@ impl Content {
     }
 }
 
-/// A connection point as given: its key, label and position.
+/// A connection point as given: its key, label, position and how many wires it takes.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct PointInput {
     pub key: Option<String>,
     pub label: Option<String>,
     pub at: Option<Pt>,
+    pub wires: Option<u64>,
 }
 
 /// A text slot as given.
@@ -139,7 +140,7 @@ pub(crate) struct ContentInput {
 /// Shapes and sizes are bounded; [`problems`] applies the rules.
 ///
 /// # Errors
-/// A name or polyline over its limit, a point without a key or position, a slot without a text
+/// A name or polyline over its limit, a point without a key or position or with a number of wires no point takes, a slot without a text
 /// or position, or too many defaults, in words.
 pub(crate) fn content(input: ContentInput) -> Result<Content, CmdError> {
     let name = input.name.unwrap_or_default().trim().to_string();
@@ -155,7 +156,8 @@ pub(crate) fn content(input: ContentInput) -> Result<Content, CmdError> {
         let key = PointKey::parse(&key).map_err(|e| CmdError::refused(format!("{e}.")))?;
         let label = p.label.as_deref().map(str::trim).filter(|l| !l.is_empty()).map(crate::devices::point_label).transpose()?;
         let at = p.at.ok_or_else(|| CmdError::refused(format!("Point {key} needs `at` [x, y].")))?;
-        c.points.push(ConnectionPointDef { key, label, at, accepts: Default::default() });
+        let accepts = p.wires.map(|n| crate::devices::commands::point_wires::wires_taken(&format!("Point {key}"), n)).transpose()?;
+        c.points.push(ConnectionPointDef { key, label, at, accepts: accepts.unwrap_or_default() });
     }
     for s in input.slots {
         let word = s.text.map(|t| t.trim().to_string()).ok_or(CmdError::refused("Each slot needs a `text`."))?;
@@ -501,6 +503,9 @@ fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId
                         None => changes.push(format!("{k} moves {} mm", mm(d))),
                     }
                 }
+                if nd.accepts != td.accepts && t.and_then(|t| doc.connection_points().get(&t)).is_some_and(|x| x.accepts == td.accepts) {
+                    changes.push(format!("{k} takes {}", crate::cables::slash::wires(nd.accepts.get())));
+                }
                 if nd.label != td.label {
                     let (a, b) = (
                         td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string),
@@ -564,6 +569,8 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
     let mut ops = Vec::new();
     let mut set_def: BTreeSet<DeviceId> = BTreeSet::new();
     let mut moved_routes = crate::wires::routes::RouteEdits::new(doc);
+    // A device drawn twice shows the same point in both copies; it is changed once.
+    let mut rewritten: BTreeSet<ConnectionPointId> = BTreeSet::new();
     for row in rows {
         if let Some(clash) = &row.clash {
             return Err(CmdError::refused(format!(
@@ -597,9 +604,13 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
                     cps.remove(&t);
                 }
                 Some(nd) => {
-                    if nd.label != td.label && term.label == td.label && r.connection_points.is_empty() {
+                    // A label or a number of wires set on the device itself stays.
+                    let label = if term.label == td.label && r.connection_points.is_empty() { &nd.label } else { &term.label };
+                    let accepts = if term.accepts == td.accepts { nd.accepts } else { term.accepts };
+                    if (*label != term.label || accepts != term.accepts) && rewritten.insert(t) {
+                        let after = ConnectionPoint { label: label.clone(), accepts, ..term.clone() };
                         ops.push(Op::RemoveConnectionPoint { id: t, connection_point: term.clone() });
-                        ops.push(Op::AddConnectionPoint { id: t, connection_point: ConnectionPoint { label: nd.label.clone(), ..term.clone() } });
+                        ops.push(Op::AddConnectionPoint { id: t, connection_point: after });
                     }
                     if !nd.at.near(td.at, TOL) {
                         if cps.contains_key(&t) {
@@ -1131,12 +1142,7 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
         if term.key.as_ref() != Some(&key) {
             rekey.push((*t, key.clone()));
         }
-        points.push(ConnectionPointDef {
-            key,
-            label: term.label.clone(),
-            at: Pt::new(at.x - origin.x, at.y - origin.y),
-            accepts: Default::default(),
-        });
+        points.push(ConnectionPointDef { key, label: term.label.clone(), at: Pt::new(at.x - origin.x, at.y - origin.y), accepts: term.accepts });
     }
     content.points = points;
     for sl in &mut content.slots {

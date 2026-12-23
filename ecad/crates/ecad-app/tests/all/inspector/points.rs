@@ -1,0 +1,138 @@
+//! The Symbol level's Connection points on the demo project (docs/user/wires.md, "How many wires a point takes";
+//! docs/user/power.md): how many wires each point takes, and which side of a power supply it is on, set there.
+
+use ecad_app::inspector;
+use ecad_app::shell::cards::Card;
+use ecad_app::shell::state::RightTab;
+use ecad_model::connectivity::derive::connection_point_positions;
+use ecad_model::{ConnectionPoint, ConnectionPointId, DeviceId, PointRole, Subject};
+use eframe::egui::{Key, Modifiers, vec2};
+use egui_kittest::kittest::{NodeT, Queryable};
+use serde_json::json;
+
+use crate::common::ById;
+use crate::pages::project_panel::{doc, head};
+use crate::shell::on_the_demo::{H, demo};
+
+const POINTS: &str = "ecad.inspector.points";
+
+/// The device tagged `tag` selected by the symbol that shows its point `label`, with the Symbol card's Connection points open.
+fn points_of(h: &mut H, tag: &str, label: &str) -> DeviceId {
+    h.set_size(vec2(1920.0, 1400.0));
+    let d = doc(h);
+    let c = d.components_tagged(tag)[0];
+    let t = d.connection_points_of(c).find(|(_, x)| x.label.as_deref() == Some(label)).unwrap().0;
+    let shows = |page| connection_point_positions(&d, page).into_iter().find(|(p, _, _)| *p == t);
+    let rep = d.representations_of(Subject::Device(c)).find_map(|(_, r)| shows(r.page)).unwrap().1;
+    h.state_mut().goto_symbols(&[rep]).unwrap();
+    h.state_mut().open_inspector(RightTab::Device);
+    for x in Card::SELECTION {
+        h.state_mut().shell.state.card_open.open[x.index()] = x == Card::Symbol;
+    }
+    h.run_steps(5);
+    if h.query_by_id(&format!("{POINTS}.{label}.wires")).is_none() {
+        h.get_by_id(&inspector::section_name("points")).click();
+        h.run_steps(3);
+    }
+    c
+}
+
+fn point(h: &mut H, c: DeviceId, label: &str) -> (ConnectionPointId, ConnectionPoint) {
+    doc(h).connection_points_of(c).find(|(_, x)| x.label.as_deref() == Some(label)).map(|(t, x)| (t, x.clone())).unwrap()
+}
+
+fn shown(h: &H, id: &str) -> String {
+    h.get_by_id(id).accesskit_node().value().unwrap_or_default()
+}
+
+/// Type `n` over the wires the point `label` takes, and leave the field with Enter.
+fn takes(h: &mut H, label: &str, n: &str) {
+    let id = format!("{POINTS}.{label}.wires");
+    h.get_by_id(&id).focus();
+    h.run_steps(1);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.get_by_id(&id).type_text(n);
+    h.run_steps(1);
+    h.key_press(Key::Enter);
+    h.run_steps(4);
+}
+
+fn over_count(h: &mut H) -> usize {
+    let v = h.state_mut().cad.run("checks", json!({"kinds": ["over-count"], "limit": 500})).unwrap();
+    v["checks"].as_array().unwrap().len()
+}
+
+/// The supply's `+`: the wires on it stay, with their numbers, whatever it takes; Checks counts against what was set;
+/// one undo puts it back, and the field follows.
+#[test]
+fn how_many_wires_a_point_takes_is_set_in_properties() {
+    let (_tmp, mut h, _) = demo("point-takes");
+    let c = points_of(&mut h, "-G01", "+");
+    let (t, was) = point(&mut h, c, "+");
+    let field = format!("{POINTS}.+.wires");
+    assert_eq!(shown(&h, &field), was.accepts.get().to_string());
+    let wires = doc(&mut h).wires().clone();
+    let (landed, faults, before) = (doc(&mut h).ends_at(t).len(), over_count(&mut h), head(&mut h));
+    assert!(landed > 0, "the demo's supply is wired");
+    takes(&mut h, "+", "4");
+    assert_eq!(head(&mut h), before + 1, "one step");
+    let now = point(&mut h, c, "+");
+    assert_eq!((now.0, now.1.accepts.get()), (t, 4), "the same point takes four");
+    assert_eq!((now.1.role, now.1.label), (was.role, was.label.clone()), "nothing else about it changes");
+    assert_eq!(*doc(&mut h).wires(), wires, "every wire stays as it was");
+    assert_eq!(over_count(&mut h), faults);
+    // Fewer than are on it: kept, and Checks says so. A third wire's worth is put on by two more devices.
+    let (x, y) = {
+        let d = doc(&mut h);
+        let mut shown = d.representations_of(Subject::Device(c)).flat_map(|(_, r)| connection_point_positions(&d, r.page));
+        let at = shown.find(|(p, _, _)| *p == t).unwrap().2;
+        (at.x, at.y)
+    };
+    let extra = crate::common::points_at(h.state_mut(), &[(x + 200.0, y), (x + 200.0, y + 10.0)]);
+    for e in &extra {
+        h.state_mut().cad.run("connectpoints", json!({"from": t.hex(), "to": e.hex()})).unwrap();
+    }
+    h.run_steps(3);
+    assert!(doc(&mut h).ends_at(t).len() > 2, "a point that takes four fans out");
+    assert_eq!(over_count(&mut h), faults, "within what it takes");
+    h.state_mut().cad.run("undo", json!({"count": 4})).unwrap();
+    h.run_steps(4);
+    assert_eq!(point(&mut h, c, "+").1, was, "undone");
+    assert_eq!(shown(&h, &field), was.accepts.get().to_string(), "the field follows");
+}
+
+/// A number no point can take is refused under the list, and nothing is recorded.
+#[test]
+fn a_point_that_takes_no_wire_is_refused_where_it_was_typed() {
+    let (_tmp, mut h, _) = demo("point-refused");
+    points_of(&mut h, "-K01", "A1");
+    let before = head(&mut h);
+    for wrong in ["0", "many"] {
+        takes(&mut h, "A1", wrong);
+        assert_eq!(head(&mut h), before, "{wrong}");
+        let said = h.get_by_id(&format!("{POINTS}.refusal")).accesskit_node().value().unwrap_or_default();
+        assert!(said.contains(wrong), "{said}");
+    }
+    takes(&mut h, "A1", "3");
+    assert_eq!(head(&mut h), before + 1);
+    assert!(h.query_by_id(&format!("{POINTS}.refusal")).is_none(), "gone once it is right");
+}
+
+/// Which side a power supply's point is on is picked beside it; a coil passes no power on, so it is offered none.
+#[test]
+fn a_supplys_point_is_put_on_its_other_side_in_properties() {
+    let (_tmp, mut h, _) = demo("point-side");
+    let c = points_of(&mut h, "-G01", "+");
+    let side = format!("{POINTS}.+.side");
+    assert_eq!(point(&mut h, c, "+").1.role, Some(PointRole::Output));
+    assert_eq!(shown(&h, &side), "Output");
+    let before = head(&mut h);
+    h.get_by_id(&side).click();
+    h.run_steps(3);
+    h.get_by_label("Supply side").click();
+    h.run_steps(4);
+    assert_eq!(point(&mut h, c, "+").1.role, Some(PointRole::Supply));
+    assert_eq!((head(&mut h), shown(&h, &side).as_str()), (before + 1, "Supply side"));
+    points_of(&mut h, "-K01", "A1");
+    assert!(h.query_by_id(&format!("{POINTS}.A1.wires")).is_some() && h.query_by_id(&format!("{POINTS}.A1.side")).is_none());
+}

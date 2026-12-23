@@ -301,6 +301,24 @@ impl Draft {
         }
     }
 
+    /// Set how many wires point `i` takes.
+    ///
+    /// # Errors
+    /// Text that is not a whole number, or a number no point takes.
+    pub fn set_wires(&mut self, i: usize, text: &str) -> Result<(), AppError> {
+        let Some(p) = self.shape.points.get(i) else { return Ok(()) };
+        let name = tr!("library.draft.point_key", key = p.key.to_string());
+        let accepts = crate::inspector::points::typed_wires(&name, text)
+            .and_then(|n| ecad_electrical::devices::commands::point_wires::wires_taken(&name, n).map_err(AppError::from))?;
+        if p.accepts != accepts {
+            self.step();
+            if let Some(p) = self.shape.points.get_mut(i) {
+                p.accepts = accepts;
+            }
+        }
+        Ok(())
+    }
+
     /// The slot texts already used (greyed in the chips).
     pub fn used_slot_texts(&self) -> Vec<&str> {
         self.shape
@@ -559,7 +577,8 @@ impl Draft {
     /// The JSON form's content fields (`name`, `key`, `graphics`, `points`, `slots`, `defaults`).
     pub fn params(&self) -> Value {
         let graphics: Vec<ecad_file::records::Primitive> = self.shape.graphics.iter().map(ecad_file::records::Primitive::from).collect();
-        let points: Vec<Value> = self.shape.points.iter().map(|p| json!({"key": p.key, "label": p.label, "at": [p.at.x, p.at.y]})).collect();
+        let points: Vec<Value> =
+            self.shape.points.iter().map(|p| json!({"key": p.key, "label": p.label, "at": [p.at.x, p.at.y], "wires": p.accepts.get()})).collect();
         let slots: Vec<Value> = self
             .shape
             .slots
