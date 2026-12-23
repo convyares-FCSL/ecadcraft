@@ -88,9 +88,10 @@ Select a terminal block or its strip:
 - **Numbering** says how its blocks number the wires through them: **pass_through** (one number on both clamps,
   the default) or **new_number** (the wires on each block's clamp 2, its bottom or right, take a number of
   their own from the potential's sequence; clamp 1 keeps the net's: `L1-01` on top, `L1-02` below). The
-  terminal plan shows each wire under the clamp it lands on. One position can differ from the strip:
-  `setprop {"device":"<strip>","key":"numbering.3","value":"new_number"}` (empty goes back to the strip's).
-  Each change is one undo step, with the wire numbers it moves.
+  terminal plan shows each wire under the clamp it lands on. One position can differ from the strip: select its
+  terminal and set **This terminal's numbering** (**as_strip** goes back to the strip's), or type
+  `setprop {"device":"<strip>","key":"numbering.3","value":"new_number"}`. A fuse or disconnect terminal has no such
+  row: its two clamps have their own numbers anyway. Each change is one undo step, with the wire numbers it moves.
 - **Show plan** opens the strip's terminal plan.
 
 A terminal block's wheel (right-click) has **Edit label**, **Jumper**, **Go to strip plan**, **Show row**
@@ -132,7 +133,16 @@ of one position, directly or through other bars) have the line run between them,
 line. A terminal joined to one drawn elsewhere (another row or page, or past a terminal the bars do not join) shows
 just a stub toward that side: toward the position before or after it, or to the right for another level of its
 position. Nothing is drawn between rows or across the sheet. On a row with a line each position's label sits below
-right of its circle, clear of the line (unless it was placed by hand).
+right of its circle, clear of the line (unless it was placed by hand). Terminals turned with wires that run across the
+page have their line down the page.
+
+On a fuse or disconnect terminal the line is at the clamp the bar joins, never across the break. A bar from clamp 1 of
+one terminal to clamp 2 of another shows a stub at each.
+
+Bars that meet on one terminal and clamp are joined and read as one line. Bars that are not joined never share a line:
+where several run along one row (L, N and PE, for example), each has a line of its own beside the terminals, with a dot on
+exactly the terminals it joins. A line that crosses a wire without a dot does not join it. Two bars side by side are
+drawn at different heights.
 
 To keep a jumper bar but stop drawing it, hide it: **Hide** in the Jumper tool before you finish, or `jumper {"jumper_bar": {...}, "shown": false}`. A hidden jumper bar still joins its positions into one net and is still on the parts list. Erasing a drawn jumper bar line deletes the jumper bar.
 
@@ -143,7 +153,8 @@ To keep a jumper bar but stop drawing it, hide it: **Hide** in the Jumper tool b
 
 On a multi-level strip a jumper bar joins one level across positions (the `+` levels of a sensor strip,
 for example) or the levels of one position. On a fuse or disconnect level a jumper bar is on clamp 1 unless its
-positions say clamp 2: `1.1/2-4.1/2`. The BOM counts jumper bars as bought: jumper bars that meet in a lane on one
+positions say clamp 2: `1.1/2-4.1/2`, or `1, 2.1/2` for clamp 1 of terminal 1 and clamp 2 of terminal 2. The terminal
+plan, the Reports table and the CSV name the clamp on such a terminal (`clamp 2`). The BOM counts jumper bars as bought: jumper bars that meet in a lane on one
 level are one run, and each part's runs are cut from bars of the bar size (10 unless the strip or project says
 otherwise). A run longer than a bar is a row, bought as whole bars of its own (a 24-position row takes 3 bars of
 10); its offcut stays with it, and two rows' offcuts never share a bar. The shorter runs are pieces, cut from the
@@ -169,7 +180,13 @@ Add a generated page from **New page ▾** in the Book (see [Pages](pages.md#gen
 - **Terminal strips**: a picture of each strip as wired on the rail. One column per level, clamp 1's
   conductors up to their targets (a line ending in a continuation with no other arrow of its name shows the continuation's own name, `NAME >`; a counterpart's reference wins), clamp 2's down, each with its wire number; the terminal block's own place
   beside its label. PE levels are green and yellow, spare positions dashed, a fuse shows its break mark and
-  rating. Jumper bars run in lanes with a dot on each level they join; accessories (end plates, end stops,
+  rating. Each jumper bar is a line of its own, on whatever level it runs, with a dot on every terminal it joins and
+  none where it only passes; bars that meet on one terminal read as one line. It is dashed where it skips a terminal
+  of its level. On a fuse or disconnect terminal the dot is on the side of the break its clamp is on: above it for clamp 1,
+  below it for clamp 2. A bar that joins clamp 1 of one terminal and clamp 2 of another steps from one side to the other
+  between them. The name of the potential a terminal carries stands over it, once for a group of neighbours on the same potential, with a line on to the last of
+  them; terminals with none have no name, and a net that joins two potentials names both (`L1 + L3`). Where a fuse's or
+  disconnect's clamp 2 carries another potential, that one stands below. Accessories (end plates, end stops,
   partitions) are columns of their own, drawn only where the strip has them; markers are small boxes on top.
   A cable is drawn on the side its cores land on, clamp 1's or clamp 2's: each core's lead names its colour
   (`BN`, from the core itself, a colour-code label, or its cable type in core order) and runs on to the

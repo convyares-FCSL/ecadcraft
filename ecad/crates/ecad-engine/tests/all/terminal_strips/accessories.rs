@@ -385,18 +385,23 @@ fn jumper_bar_lines_are_drawn_from_the_jumper_bar() {
     // Side by side on one row (40 mm apart, nothing between): their pieces join into one line, 1 to 4.
     assert_eq!(v.len(), 1, "one line through 1-4, no stub: {v:?}");
     assert!(v.iter().all(|s| (s.a.y - s.b.y).abs() < 1e-9), "a horizontal row");
-    // 5-8: 5 and 6 are drawn here, 7 and 8 are spare: a stub past 6, in lane 0 (no overlap).
+    // 5-8: 5 and 6 are drawn here, 7 and 8 are spare: a stub past 6, on another line than 1-4, which ends beside 5.
     f.jumper(json!({"strip": f.strip.hex(), "positions": "5-8"}));
     let v = parts(&mut f);
-    let two: Vec<_> = v.iter().filter(|s| s.n == 2).collect();
+    let two: Vec<_> = v.iter().filter(|s| s.n == 2 && s.dot.is_none()).collect();
     assert_eq!(two.len(), 1, "5-6 and the stub past 6, one line: {two:?}");
     let x6 = centre(&mut f.h, page, f.terms[5]).x;
+    assert!(v.iter().filter(|s| s.n == 1).all(|s| (s.a.y - two[0].a.y).abs() > 1.0), "1-4 and 5-8 never read as one bar: {v:?}");
     assert!(two.iter().any(|s| (s.b.x - (x6 + ecad_electrical::terminal_strips::jumper_bars::STUB_MM)).abs() < 1e-6), "{two:?}");
-    // A skip jumper bar over 1-4 runs in lane 1, offset up.
+    // A skip jumper bar over 1-4 runs on a line of its own above the row, with a dot on 2 and 4 alone.
     f.jumper(json!({"strip": f.strip.hex(), "positions": "2, 4", "skip": true}));
     let v = parts(&mut f);
-    let y = centre(&mut f.h, page, f.terms[1]).y;
-    assert!(v.iter().filter(|s| s.n == 3).all(|s| (s.a.y - (y + ecad_electrical::terminal_strips::jumper_bars::LANE_MM)).abs() < 1e-6), "{v:?}");
+    let (at2, at4) = (centre(&mut f.h, page, f.terms[1]), centre(&mut f.h, page, f.terms[3]));
+    let three: Vec<_> = v.iter().filter(|s| s.n == 3).collect();
+    assert!(three.iter().all(|s| s.a.y == s.b.y && s.a.y > at2.y + 1.0), "{v:?}");
+    assert!(three.iter().filter(|s| s.dot.is_none()).all(|s| v.iter().all(|o| o.n == 3 || o.a.y != s.a.y || o.a.x > at4.x)), "{v:?}");
+    let dots: std::collections::BTreeSet<i64> = three.iter().filter(|s| s.dot.is_some()).map(|s| s.a.x.round() as i64).collect();
+    assert_eq!(dots, [at2.x, at4.x].map(|x| x.round() as i64).into(), "{v:?}");
     // The page as projected shows them, and verify mode agrees.
     f.h.check();
     let lines = f.h.p(|p| p.pages.get(&page).map(|v| v.map.clone()));
@@ -1073,7 +1078,7 @@ fn jumper_tool_range_skip_and_wire_numbers() {
     let (x0, y0, x1, y1) = extent(&lines);
     assert!(near(x0, line_at[0].x) && near(x1, line_at[3].x), "through 1..4, centre to centre, no stub: {x0}..{x1}");
     assert!(near(y0, line_at[0].y) && near(y1, line_at[0].y), "lane 0 through the centres: {y0}..{y1}");
-    // A skip jumper bar 1, 3 overlaps: lane 1, 1.5 mm off the row (2 lies between, so 1 and 3 show stubs).
+    // A skip jumper bar 1, 3 overlaps: lane 1 of the plan, and on the page a line of its own off the row.
     a.h.run("jumper", json!({"connection_points": [a.t[0].hex(), a.t[2].hex()], "skip": true})).unwrap();
     assert_eq!(squash(prop(&mut a.h, a.x1, "jumper_bar.2")).as_deref(), Some("1,3"));
     let p = plan(&mut a.h, a.x1);
@@ -1084,7 +1089,7 @@ fn jumper_tool_range_skip_and_wire_numbers() {
     let ys: std::collections::BTreeSet<i64> =
         lines.iter().flat_map(|d| d.pts.windows(2).filter(|w| near(w[0].1, w[1].1)).map(|w| (w[0].1 * 100.0).round() as i64)).collect();
     let base = (line_at[0].y * 100.0).round() as i64;
-    assert!(ys.contains(&base) && (ys.contains(&(base + 150)) || ys.contains(&(base - 150))), "two lanes 1.5 mm apart: {ys:?}");
+    assert!(ys.len() == 2 && ys.contains(&base) && ys.iter().all(|y| *y == base || (y - base).abs() >= 150), "two lines clear of each other: {ys:?}");
     a.h.check();
 }
 

@@ -30,6 +30,8 @@ use crate::terminal_strips::strip_model::{BlockRow, PlanItem, StripData, Strips}
 
 /// Gap between the tag box and the first column.
 pub const TAG_GAP_MM: f64 = 2.0;
+/// Lane spacing (`ecad.strip.lane-gap`) of jumper bars and wire bridges.
+pub const JUMPER_BAR_LANE_MM: f64 = 2.0;
 
 /// The layer of a PE position's green stripes (`ecad.strip.pe`). Its colour is a conductor colour:
 /// a colour print keeps it, a black or mono print draws the green stripes in ink as a hatch.
@@ -111,6 +113,11 @@ impl Geometry {
             margin: n(&entries::MARGIN),
             tag_scale: n(&entries::TAG_SCALE),
         }
+    }
+
+    /// The lanes a strip's wire bridges share in the band's lower half.
+    pub fn bridge_lanes(&self) -> usize {
+        ((self.body / 2.0 - 4.0) / JUMPER_BAR_LANE_MM).floor().max(1.0) as usize
     }
 
     /// The width of a gap column.

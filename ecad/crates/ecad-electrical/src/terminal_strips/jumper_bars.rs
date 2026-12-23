@@ -3,17 +3,23 @@
 //! bar.
 //!
 //! # Semantics
-//! - Local to each row, never routed: the terminals of a strip drawn at one height, left to right, of any level. Two
-//!   drawn side by side (nothing of the strip drawn between them) whose terminals are joined through its jumper bars,
-//!   across positions or across the levels of one position, have the line run between their centres.
+//! - Local to each row, never routed: the terminals of a strip drawn in one line, of any level, left to right (top to
+//!   bottom for turned ones, whose wires run across the page). Two drawn side by side (nothing of the strip drawn
+//!   between them) whose terminals are joined through its jumper bars, across positions or across the levels of one
+//!   position, have the line run between them.
+//! - The line is at the terminal's centre. A terminal that breaks the net (fuse, disconnect) is two: a bar is at the
+//!   point of the clamp it names, wherever the symbol's turn puts it, and never at the other. Clamps at two heights are
+//!   two rows, so a bar from clamp 1 of one terminal to clamp 2 of the next shows a stub at each.
 //! - A terminal joined to one not drawn in its run of the row (another row or page, or past a terminal the bars do
 //!   not join) shows a [`STUB_MM`] stub toward that side: toward the position before or after it in strip order, to
 //!   the right for another level of its position; none on a side its line already runs. No elbows, and no line
 //!   between rows or pages.
-//! - Lane `k` (from the strip's jumper bars on one level, greedy by first position then number, as the plan's) is
-//!   offset `k × 1.5 mm` up, a bar on more than one level on lane 0; each lane joins and draws only its own bars. A
-//!   bar that starts at the position where a lane's last bar ends meets it there and takes that lane, so a chain of
-//!   bars from one terminal to the next draws as one line.
+//! - Bars of one lane ([`lanes`]) that meet at a terminal and clamp are one **unit** and read as one line; lane `k` is
+//!   `k × 1.5 mm` out from the terminal, away from its break. A bar that starts at the position where a lane's last bar
+//!   ends takes that lane.
+//! - Two units never read as one: a unit that shares its row and passes, or has a stub toward, a terminal it does not
+//!   join is **raised** to a line of its own clear of the terminals, over all of its terminals in the row, with a dot
+//!   on exactly those. So is one that would end on another's line with no terminal between them, whatever strip that is of.
 //! - A bar joins and draws only the levels it names: one naming the + level of both decks of a sensor terminal
 //!   (`2.2, 2.5`) leaves the levels between them out, so a row of those + levels draws as one line.
 //!
@@ -27,6 +33,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_model::connectivity::jumper_bars;
 use ecad_model::{DeviceId, Document, PageId, Pt, Subject};
 
+use crate::terminal_strips::strip_model::BarSide;
+
 /// Lane spacing and stub length, in millimetres (`ecad.jumper_bar`, `ecad.jumper bar-stub`).
 pub const LANE_MM: f64 = 1.5;
 pub const STUB_MM: f64 = 6.0;
@@ -38,13 +46,15 @@ pub const LAYER: &str = "ecad.jumper_bar";
 /// Said when a jumper bar line is moved or stretched.
 pub const JUMPER_BAR_DERIVED: &str = "A jumper bar line is drawn from its jumper bar: select it and use Extend, Shorten, Split, Hide or Delete (Jumper). Erasing it deletes the jumper bar; to keep the jumper bar and only stop drawing it, use Hide.";
 
-/// One segment of a jumper bar line.
+/// One piece of a drawn jumper bar: a segment of its line, or a ring of the dot on a terminal it joins.
 #[derive(Debug, Clone, PartialEq)]
 pub struct JumperBarPart {
     pub strip: DeviceId,
     pub n: u32,
     pub a: Pt,
     pub b: Pt,
+    /// A ring of a dot, its radius, round `a` (`b` is the same point); the rings are a wire T's.
+    pub dot: Option<f64>,
 }
 
 /// The jumper bar lines of every strip shown on `page`.
@@ -58,7 +68,8 @@ pub fn parts_on_page(doc: &Document, page: PageId) -> Vec<JumperBarPart> {
         .collect();
     strips.sort();
     strips.dedup();
-    let mut out = Vec::new();
+    let mut rows: Vec<Row> = Vec::new();
+    let mut units: Vec<Unit> = Vec::new();
     for c in strips {
         let Some(comp) = doc.devices().get(&c) else { continue };
         // A hidden jumper bar draws nothing (it still joins its nets).
@@ -66,112 +77,305 @@ pub fn parts_on_page(doc: &Document, page: PageId) -> Vec<JumperBarPart> {
         if found.is_empty() || crate::terminal_strips::strip_of(doc, c).is_none() {
             continue;
         }
-        let order = crate::terminal_strips::accessories::positions(doc, c);
-        // Each level's symbols, at the centre of their clamps; a level that breaks the net (fuse, disconnect) stands at
-        // its clamp 1.
-        let mut drawn: BTreeMap<(String, u32), Vec<Pt>> = BTreeMap::new();
-        for (t, _, p, at) in crate::terminal_strips::drawn_points(doc, c) {
-            let (level, clamp) = crate::terminal_strips::terminal_blocks::level_of(doc, t);
-            if p == page && (clamp == 1 || !crate::terminal_strips::terminal_blocks::type_of_connection_point(doc, t).breaks) {
-                drawn.entry((crate::terminal_strips::terminal_blocks::position_label(doc, t), level)).or_default().push(at);
+        add_to_rows(doc, page, c, &mut rows);
+        units.extend(units_of(doc, c, &found));
+    }
+    for r in &mut rows {
+        r.cells.sort_by(|a, b| a.at.total_cmp(&b.at));
+    }
+    let mut out = Vec::new();
+    for l in lines(&rows, &units) {
+        let (Some(row), Some(unit)) = (rows.get(l.row), units.get(l.unit)) else { continue };
+        let point = |at: f64, off: f64| row.point(at, row.v + row.out * off);
+        for p in &l.pieces {
+            out.push(JumperBarPart { strip: unit.strip, n: p.n, a: point(p.from, l.off), b: point(p.to, l.off), dot: None });
+        }
+        for cell in row.cells.iter().filter(|c| l.raised && unit.has(c)) {
+            let Some(n) = unit.bar_of(&cell.key) else { continue };
+            let at = point(cell.at, l.off);
+            out.extend(crate::wires::TEE_DOT_RADII.map(|r| JumperBarPart { strip: unit.strip, n, a: at, b: at, dot: Some(r) }));
+            // The dot is on the terminal's wire; where no wire runs there, a lead takes it to the clamp.
+            if !on_a_wire(doc, page, at) {
+                out.push(JumperBarPart { strip: unit.strip, n, a: point(cell.at, row.clear), b: at, dot: None });
             }
         }
-        let here: BTreeMap<(String, u32), Pt> = drawn.iter().map(|(k, v)| (k.clone(), centre(v))).collect();
-        let out_start = out.len();
-        // What each bar joins, terminal to terminal: the ends it names (each item's positions on its own level, or its
-        // levels of one position) in strip order, then level, each to the next. The later one is to the right, and
-        // another level of one position is to the right both ways.
-        let mut joins: Vec<Join> = Vec::new();
-        for (n, p) in &found {
-            let ends = named_ends(p, &order);
-            for w in ends.windows(2) {
-                let (a, b) = (w[0].clone(), w[1].clone());
-                let back_right = a.0 == b.0;
-                joins.push(Join { n: *n, from: a.clone(), to: b.clone(), right: true });
-                joins.push(Join { n: *n, from: b, to: a, right: back_right });
-            }
+    }
+    out.sort_by(|p, q| {
+        (p.strip, p.n, p.dot.is_some())
+            .cmp(&(q.strip, q.n, q.dot.is_some()))
+            .then(p.a.y.total_cmp(&q.a.y))
+            .then(p.a.x.total_cmp(&q.a.x))
+            .then(p.b.x.total_cmp(&q.b.x))
+    });
+    out
+}
+
+/// Whether a wire drawn on `page` passes through `at`.
+fn on_a_wire(doc: &Document, page: PageId, at: Pt) -> bool {
+    let through = |w: &[Pt]| {
+        let [a, b] = w else { return false };
+        ((a.x - at.x).hypot(a.y - at.y) + (b.x - at.x).hypot(b.y - at.y) - (a.x - b.x).hypot(a.y - b.y)).abs() < 1e-6
+    };
+    doc.representations_on(page).filter(|(_, r)| matches!(r.subject, Subject::Route(_))).flat_map(|(_, r)| &r.items).any(|i| {
+        match doc.items().get(i).map(|x| &x.kind) {
+            Some(ecad_model::ItemKind::Primitive(ecad_model::Primitive::Line { a, b })) => through(&[*a, *b]),
+            Some(ecad_model::ItemKind::Primitive(ecad_model::Primitive::Polyline { vertices, .. })) => vertices.windows(2).any(through),
+            _ => false,
         }
-        // Each lane draws its own bars: a bar on one level its lane, a bar on more than one level lane 0.
-        let lane = lanes(&found, &order);
-        let mut by_lane: BTreeMap<usize, Vec<&Join>> = BTreeMap::new();
+    })
+}
+
+/// A terminal of a strip: its position label and level, and the side of its break where it breaks the net (`None`: its
+/// clamps are one piece of metal).
+type Key = (String, u32, Option<BarSide>);
+
+/// The terminals of the page's strips drawn in one line, in order along it. A turned terminal's wires run across the page,
+/// so its row runs down it.
+struct Row {
+    turned: bool,
+    /// Where the row is across its own direction, and which way is out from the terminals (1 or -1).
+    v: f64,
+    out: f64,
+    /// How far out the terminals' clamps reach from the row.
+    clear: f64,
+    cells: Vec<Cell>,
+}
+
+struct Cell {
+    strip: DeviceId,
+    key: Key,
+    at: f64,
+}
+
+impl Row {
+    fn point(&self, along: f64, across: f64) -> Pt {
+        if self.turned { Pt::new(across, -along) } else { Pt::new(along, across) }
+    }
+}
+
+/// Adds strip `c`'s terminals drawn on `page` to `rows`: each at the centre of its clamps, one that breaks the net at each.
+fn add_to_rows(doc: &Document, page: PageId, c: DeviceId, rows: &mut Vec<Row>) {
+    use crate::terminal_strips::terminal_blocks as tt;
+    let mut drawn: BTreeMap<Key, (bool, Vec<Pt>)> = BTreeMap::new();
+    for (t, rid, p, at) in crate::terminal_strips::drawn_points(doc, c) {
+        if p != page {
+            continue;
+        }
+        let (level, clamp) = tt::level_of(doc, t);
+        let side = tt::type_of_connection_point(doc, t).breaks.then(|| side_of(clamp));
+        let turned = doc.representations().get(&rid).filter(|r| r.form == ecad_model::Form::Symbol).is_some_and(|r| {
+            crate::devices::tags::rep_definition(doc, r).is_some_and(|(_, pl)| {
+                let (o, up) = (pl.apply(Pt::new(0.0, 0.0)), pl.apply(Pt::new(0.0, 1.0)));
+                (up.x - o.x).abs() > (up.y - o.y).abs()
+            })
+        });
+        drawn.entry((tt::position_label(doc, t), level, side)).or_insert((turned, Vec::new())).1.push(at);
+    }
+    for (key, (turned, points)) in &drawn {
+        let turned = *turned;
+        let frame = |p: Pt| if turned { (-p.y, p.x) } else { (p.x, p.y) };
+        let (at, v) = frame(centre(points));
+        // Out from a break is away from the terminal's other clamp; from any other terminal, up or left, as its label is
+        // below right.
+        let up = if turned { -1.0 } else { 1.0 };
+        let out = match key.2 {
+            None => up,
+            Some(side) => {
+                let other = if side == BarSide::Clamp1 { BarSide::Clamp2 } else { BarSide::Clamp1 };
+                let away = drawn.get(&(key.0.clone(), key.1, Some(other))).map_or(0.0, |(_, o)| v - frame(centre(o)).1);
+                match (away.abs() > 1e-6, side) {
+                    (true, _) => away.signum(),
+                    (false, BarSide::Clamp1) => up,
+                    (false, BarSide::Clamp2) => -up,
+                }
+            }
+        };
+        let clear = points.iter().map(|p| out * (frame(*p).1 - v)).fold(0.0, f64::max);
+        let cell = Cell { strip: c, key: key.clone(), at };
+        match rows.iter_mut().find(|r| r.turned == turned && (r.v - v).abs() < 1e-6 && r.out == out) {
+            Some(r) => {
+                r.clear = r.clear.max(clear);
+                r.cells.push(cell);
+            }
+            None => rows.push(Row { turned, v, out, clear, cells: vec![cell] }),
+        }
+    }
+}
+
+fn side_of(clamp: u8) -> BarSide {
+    if clamp < 2 { BarSide::Clamp1 } else { BarSide::Clamp2 }
+}
+
+/// Bars of one strip and lane that meet at a terminal and clamp: they are joined, and read as one line.
+struct Unit {
+    strip: DeviceId,
+    lane: usize,
+    joins: Vec<Join>,
+}
+
+impl Unit {
+    /// The bar of this unit at `key`.
+    fn bar_of(&self, key: &Key) -> Option<u32> {
+        self.joins.iter().find(|j| &j.from == key).map(|j| j.n)
+    }
+
+    fn has(&self, c: &Cell) -> bool {
+        c.strip == self.strip && self.bar_of(&c.key).is_some()
+    }
+}
+
+/// The units of strip `c`'s jumper bars `found`.
+fn units_of(doc: &Document, c: DeviceId, found: &[(u32, &jumper_bars::Positions)]) -> Vec<Unit> {
+    let order = crate::terminal_strips::accessories::positions(doc, c);
+    let breaks: BTreeMap<String, bool> =
+        crate::terminal_strips::terminal_blocks::positions(doc, c).into_iter().map(|p| (p.label, p.ty.breaks)).collect();
+    let named: Vec<(u32, &jumper_bars::Positions, Vec<Key>)> = found.iter().map(|(n, p)| (*n, *p, named_ends(p, &order, &breaks))).collect();
+    let lane = lanes(&named, &order);
+    // What each bar joins, terminal to terminal: the ends it names (each item's positions on its own level, or its
+    // levels of one position) in strip order, then level, each to the next. The later one is to the right, and
+    // another level of one position is to the right both ways.
+    let mut by_lane: BTreeMap<usize, Vec<Join>> = BTreeMap::new();
+    for (n, _, ends) in &named {
+        let joins = by_lane.entry(lane.get(n).copied().unwrap_or(0)).or_default();
+        for w in ends.windows(2) {
+            let [a, b] = w else { continue };
+            joins.push(Join { n: *n, from: a.clone(), to: b.clone(), right: true });
+            joins.push(Join { n: *n, from: b.clone(), to: a.clone(), right: a.0 == b.0 });
+        }
+    }
+    let mut out = Vec::new();
+    for (lane, joins) in by_lane {
+        // Terminals joined through any of these bars are one group.
+        let mut group: BTreeMap<Key, Key> = BTreeMap::new();
         for j in &joins {
-            by_lane.entry(lane.get(&j.n).copied().unwrap_or(0)).or_default().push(j);
+            let (a, b) = (root(&group, &j.from), root(&group, &j.to));
+            if a != b {
+                group.insert(a, b);
+            }
         }
-        for (k, joins) in by_lane {
-            draw_lane(c, &here, &joins, k as f64 * LANE_MM, &mut out);
+        let mut units: BTreeMap<Key, Vec<Join>> = BTreeMap::new();
+        for j in joins {
+            units.entry(root(&group, &j.from)).or_default().push(j);
         }
-        // Pieces that meet on a row become one line, so its dashes run unbroken.
-        let mut mine = out.split_off(out_start);
-        mine.sort_by(|p, q| p.n.cmp(&q.n).then(p.a.y.total_cmp(&q.a.y)).then(p.a.x.total_cmp(&q.a.x)));
-        out.extend(straight_runs(mine));
-        out.retain(|p| (p.a.x - p.b.x).hypot(p.a.y - p.b.y) > 1e-9);
+        out.extend(units.into_values().map(|joins| Unit { strip: c, lane, joins }));
     }
     out
 }
 
-/// The line pieces of one lane's `joins` among the strip's terminals drawn `here`, `off` above their centres: a line
-/// between every two neighbours on a row joined through these bars, and a stub toward a joined terminal drawn elsewhere.
-fn draw_lane(c: DeviceId, here: &BTreeMap<Key, Pt>, joins: &[&Join], off: f64, out: &mut Vec<JumperBarPart>) {
-    // Terminals joined through any of these bars are one group.
-    let mut group: BTreeMap<Key, Key> = BTreeMap::new();
-    for j in joins {
-        let (a, b) = (root(&group, &j.from), root(&group, &j.to));
-        if a != b {
-            group.insert(a, b);
+/// A segment of a unit's line along its row, `from` before `to`.
+struct Piece {
+    n: u32,
+    from: f64,
+    to: f64,
+}
+
+/// One unit's line in one row, `off` out from the row; raised, it has a dot on each terminal it joins.
+struct UnitLine {
+    row: usize,
+    unit: usize,
+    off: f64,
+    raised: bool,
+    pieces: Vec<Piece>,
+    /// How far the line claims its row: to the terminals it ends at, without end on the side of a stub.
+    from: f64,
+    to: f64,
+    /// The first terminal of the row after `to`: another line starts only past it.
+    next: f64,
+}
+
+/// Every unit's line in every row it has a terminal in, each where no other reads as part of it.
+fn lines(rows: &[Row], units: &[Unit]) -> Vec<UnitLine> {
+    let mut placed: Vec<UnitLine> = Vec::new();
+    let mut raised: Vec<UnitLine> = Vec::new();
+    let mut level: Vec<UnitLine> = Vec::new();
+    for (r, row) in rows.iter().enumerate() {
+        let here: Vec<(usize, &Unit)> = units.iter().enumerate().filter(|(_, u)| row.cells.iter().any(|c| u.has(c))).collect();
+        for (u, unit) in &here {
+            let cells: Vec<&Cell> = row.cells.iter().filter(|c| c.strip == unit.strip).collect();
+            let pieces = pieces(&cells, unit);
+            let mine: Vec<f64> = cells.iter().filter(|c| unit.has(c)).map(|c| c.at).collect();
+            let (Some(first), Some(last)) = (mine.first().copied(), mine.last().copied()) else { continue };
+            let from = if pieces.iter().any(|p| p.from < first - 1e-6) { f64::NEG_INFINITY } else { first };
+            let to = if pieces.iter().any(|p| p.to > last + 1e-6) { f64::INFINITY } else { last };
+            let next = row.cells.iter().map(|c| c.at).find(|at| *at > to + 1e-6).unwrap_or(to);
+            let line = UnitLine { row: r, unit: *u, off: unit.lane as f64 * LANE_MM, raised: false, pieces, from, to, next };
+            let passes = row.cells.iter().any(|c| from < c.at && c.at < to && !unit.has(c));
+            if here.len() > 1 && passes { raised.push(line) } else { level.push(line) }
         }
     }
-    let joined = |k: &Key| joins.iter().any(|j| &j.from == k);
-    let bar_of = |a: &Key| joins.iter().find(|j| &j.from == a).map(|j| j.n);
-    // Rows: the terminals drawn at one height, left to right, cut into runs where two neighbours are not joined.
-    let mut rows: Vec<Vec<(&Key, Pt)>> = Vec::new();
-    let mut points: Vec<(&Key, Pt)> = here.iter().map(|(k, p)| (k, *p)).collect();
-    points.sort_by(|a, b| a.1.y.total_cmp(&b.1.y).then(a.1.x.total_cmp(&b.1.x)));
-    for (k, p) in points {
-        match rows.last_mut() {
-            Some(r) if r.last().is_some_and(|(_, q)| (q.y - p.y).abs() < 1e-6) => r.push((k, p)),
-            _ => rows.push(vec![(k, p)]),
-        }
+    let meets = |a: &UnitLine, b: &UnitLine| {
+        let (Some(p), Some(q)) = (rows.get(a.row), rows.get(b.row)) else { return false };
+        let apart = (p.v + p.out * a.off) - (q.v + q.out * b.off);
+        p.turned == q.turned && apart.abs() < LANE_MM / 2.0 && a.from <= b.next && b.from <= a.next
+    };
+    let order = |a: &UnitLine, b: &UnitLine| a.off.total_cmp(&b.off).then(a.from.total_cmp(&b.from)).then(a.to.total_cmp(&b.to));
+    level.sort_by(order);
+    for l in level {
+        if placed.iter().any(|p| meets(p, &l)) { raised.push(l) } else { placed.push(l) }
     }
+    raised.sort_by(order);
+    for mut l in raised {
+        let (Some(row), Some(unit)) = (rows.get(l.row), units.get(l.unit)) else { continue };
+        l.raised = true;
+        l.pieces = pieces(&row.cells.iter().filter(|c| unit.has(c)).collect::<Vec<_>>(), unit);
+        l.off = LANE_MM;
+        while l.off < row.clear + LANE_MM / 2.0 - 1e-6 || placed.iter().any(|p| meets(p, &l)) {
+            l.off += LANE_MM;
+        }
+        placed.push(l);
+    }
+    placed
+}
+
+/// The pieces of `unit`'s line among `cells` of one row: a line between every two neighbours it joins, and a stub toward
+/// a joined terminal drawn elsewhere. Pieces of one bar that meet are one, so its dashes run unbroken.
+fn pieces(cells: &[&Cell], unit: &Unit) -> Vec<Piece> {
+    let mut out: Vec<Piece> = Vec::new();
     let mut run_of: BTreeMap<&Key, usize> = BTreeMap::new();
     let mut lined: BTreeSet<(&Key, bool)> = BTreeSet::new();
     let mut run = 0;
-    for r in &rows {
-        run += 1;
-        for (i, (k, p)) in r.iter().enumerate() {
-            if let Some((l, q)) = i.checked_sub(1).and_then(|i| r.get(i)) {
-                if joined(l) && joined(k) && root(&group, l) == root(&group, k) {
-                    // Two neighbours joined: a line between them, of the bar that joins them, else of the left one's bar, so
-                    // it carries on the line before it with its dashes unbroken.
-                    let direct = joins.iter().find(|j| j.from == **l && j.to == **k).map(|j| j.n);
-                    if let Some(n) = direct.or_else(|| bar_of(l)) {
-                        out.push(JumperBarPart { strip: c, n, a: Pt::new(q.x, p.y + off), b: Pt::new(p.x, p.y + off) });
-                    }
-                    lined.insert((l, true));
-                    lined.insert((k, false));
-                } else {
-                    run += 1;
+    let mut before: Option<&Cell> = None;
+    for &c in cells {
+        match before {
+            Some(l) if unit.has(l) && unit.has(c) => {
+                // Two neighbours joined: a line between them, of the bar that joins them, else of the left one's bar, so
+                // it carries on the line before it with its dashes unbroken.
+                let direct = unit.joins.iter().find(|j| j.from == l.key && j.to == c.key).map(|j| j.n);
+                if let Some(n) = direct.or_else(|| unit.bar_of(&l.key)) {
+                    out.push(Piece { n, from: l.at, to: c.at });
                 }
+                lined.insert((&l.key, true));
+                lined.insert((&c.key, false));
             }
-            run_of.insert(k, run);
+            _ => run += 1,
         }
+        run_of.insert(&c.key, run);
+        before = Some(c);
     }
     // A terminal joined to one not drawn in its run: a stub toward that side, unless its line already runs there.
     let mut stubs: BTreeMap<(&Key, bool), u32> = BTreeMap::new();
-    for j in joins {
+    for j in &unit.joins {
         let Some(at) = run_of.get(&j.from) else { continue };
         if run_of.get(&j.to) != Some(at) && !lined.contains(&(&j.from, j.right)) {
             stubs.entry((&j.from, j.right)).or_insert(j.n);
         }
     }
     for ((k, right), n) in stubs {
-        let Some(p) = here.get(k) else { continue };
-        let (y, to) = (p.y + off, if right { p.x + STUB_MM } else { p.x - STUB_MM });
-        out.push(JumperBarPart { strip: c, n, a: Pt::new(p.x.min(to), y), b: Pt::new(p.x.max(to), y) });
+        let Some(c) = cells.iter().find(|c| &c.key == k) else { continue };
+        let to = if right { c.at + STUB_MM } else { c.at - STUB_MM };
+        out.push(Piece { n, from: c.at.min(to), to: c.at.max(to) });
     }
+    out.sort_by(|p, q| p.n.cmp(&q.n).then(p.from.total_cmp(&q.from)));
+    let mut whole: Vec<Piece> = Vec::with_capacity(out.len());
+    for p in out {
+        match whole.last_mut() {
+            Some(l) if l.n == p.n && (l.to - p.from).abs() < 1e-6 => l.to = p.to,
+            _ => whole.push(p),
+        }
+    }
+    whole.retain(|p| p.to - p.from > 1e-9);
+    whole
 }
-
-/// A terminal of a strip: its position label and level.
-type Key = (String, u32);
 
 /// One terminal a jumper bar joins to another, and the side of `from` the line leaves toward `to` when `to` is not
 /// drawn beside it.
@@ -182,20 +386,22 @@ struct Join {
     right: bool,
 }
 
-/// The terminals a jumper bar names, as position and level, in strip order then level, each once: a run's positions
-/// on its own level, a range of levels each level of its position. Never a level the bar does not name.
-fn named_ends(p: &jumper_bars::Positions, order: &[String]) -> Vec<Key> {
+/// The terminals a jumper bar names, as position, level and side of the break, in strip order then level, each once: a
+/// run's positions on its own level and clamp, a range of levels each level of its position. Never a level the bar does
+/// not name. A position no page draws may be of any type (absent from `breaks`), so its clamps are kept apart.
+fn named_ends(p: &jumper_bars::Positions, order: &[String], breaks: &BTreeMap<String, bool>) -> Vec<Key> {
+    let key = |l: &String, level: u32, clamp: u8| (l.clone(), level, breaks.get(l).is_none_or(|b| *b).then(|| side_of(clamp)));
     let mut ends: Vec<Key> = Vec::new();
     for (item, sp) in p.0.iter().zip(p.spans()) {
         match sp {
-            jumper_bars::Span::Levels { position, lo, hi } => ends.extend((lo..=hi).map(|l| (position.clone(), l))),
-            jumper_bars::Span::Positions { level, .. } => {
+            jumper_bars::Span::Levels { position, lo, hi } => ends.extend((lo..=hi).map(|l| key(&position, l, 1))),
+            jumper_bars::Span::Positions { level, point, .. } => {
                 let one = jumper_bars::Positions(vec![item.clone()]);
-                ends.extend(one.select(order).into_iter().map(|l| (l.clone(), level)));
+                ends.extend(one.select(order).into_iter().map(|l| key(l, level, point.unwrap_or(1))));
             }
         }
     }
-    ends.sort_by_key(|(l, lv)| (order.iter().position(|o| o == l).unwrap_or(usize::MAX), *lv));
+    ends.sort_by_key(|(l, lv, side)| (order.iter().position(|o| o == l).unwrap_or(usize::MAX), *lv, *side));
     ends.dedup();
     ends
 }
@@ -209,72 +415,41 @@ fn root(group: &BTreeMap<Key, Key>, k: &Key) -> Key {
     at.clone()
 }
 
-/// Each bar on one level's lane over the whole strip, as the plan's: greedy by level, first position, then number; a
-/// bar on more than one level takes lane 0.
-fn lanes(found: &[(u32, &jumper_bars::Positions)], order: &[String]) -> BTreeMap<u32, usize> {
-    let mut spans: Vec<(u32, usize, usize, u32)> = found
+/// Each bar on one level's lane over the whole strip: greedy by level, first position, then number, a lane whose last bar
+/// ends where it starts before any other. Bars on different clamps of the terminals that break the net are apart already and
+/// share a lane. A bar on more than one level takes lane 0.
+fn lanes(named: &[(u32, &jumper_bars::Positions, Vec<Key>)], order: &[String]) -> BTreeMap<u32, usize> {
+    let mut spans: Vec<(u32, usize, usize, u32, BTreeSet<Option<BarSide>>)> = named
         .iter()
-        .filter(|(_, p)| p.level().is_some())
-        .filter_map(|(n, p)| {
-            let sel = p.select(order);
-            let first = order.iter().position(|o| Some(&o) == sel.first())?;
-            let last = order.iter().position(|o| Some(&o) == sel.last())?;
-            Some((p.level().unwrap_or(1), first, last, *n))
+        .filter_map(|(n, p, ends)| {
+            let at = |k: &Key| order.iter().position(|o| *o == k.0);
+            Some((p.level()?, at(ends.first()?)?, at(ends.last()?)?, *n, ends.iter().map(|k| k.2).collect()))
         })
         .collect();
-    spans.sort_by_key(|(lv, f, _, n)| (*lv, *f, *n));
-    let mut ends: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
+    spans.sort_by_key(|(lv, f, _, n, _)| (*lv, *f, *n));
+    // Per level and lane: where the last bar on each side ends.
+    let mut taken: BTreeMap<u32, Vec<BTreeMap<Option<BarSide>, usize>>> = BTreeMap::new();
     let mut out = BTreeMap::new();
-    for (level, first, last, n) in spans {
-        let ends = ends.entry(level).or_default();
-        let lane = match ends.iter().position(|e| *e <= first) {
-            Some(k) => {
-                if let Some(e) = ends.get_mut(k) {
-                    *e = last;
-                }
-                k
-            }
-            None => {
-                ends.push(last);
-                ends.len() - 1
-            }
-        };
+    for (level, first, last, n, sides) in spans {
+        let taken = taken.entry(level).or_default();
+        let free = |l: &BTreeMap<Option<BarSide>, usize>| sides.iter().all(|s| l.get(s).is_none_or(|e| *e <= first));
+        let meets = |l: &BTreeMap<Option<BarSide>, usize>| sides.iter().any(|s| l.get(s) == Some(&first));
+        let lane = taken.iter().position(|l| free(l) && meets(l)).or_else(|| taken.iter().position(free)).unwrap_or(taken.len());
+        if lane == taken.len() {
+            taken.push(BTreeMap::new());
+        }
+        if let Some(l) = taken.get_mut(lane) {
+            l.extend(sides.into_iter().map(|s| (s, last)));
+        }
         out.insert(n, lane);
     }
     out
 }
+
 /// The mean of `pts`: a four-sided terminal's circle centre, or a one-point terminal's point.
 fn centre(pts: &[Pt]) -> Pt {
     let n = pts.len().max(1) as f64;
     Pt::new(pts.iter().map(|p| p.x).sum::<f64>() / n, pts.iter().map(|p| p.y).sum::<f64>() / n)
-}
-
-/// `parts` with each segment that carries on another of the same jumper bar in the same direction joined to it.
-fn straight_runs(parts: Vec<JumperBarPart>) -> Vec<JumperBarPart> {
-    let mut out: Vec<JumperBarPart> = Vec::with_capacity(parts.len());
-    for p in parts {
-        if let Some(last) = out.last_mut()
-            && last.strip == p.strip
-            && last.n == p.n
-            && same(last.b, p.a)
-            && in_line(last.a, last.b, p.b)
-        {
-            last.b = p.b;
-            continue;
-        }
-        out.push(p);
-    }
-    out
-}
-
-fn same(a: Pt, b: Pt) -> bool {
-    (a.x - b.x).abs() < 1e-6 && (a.y - b.y).abs() < 1e-6
-}
-
-/// Whether `c` carries on the segment `a`–`b` in its direction.
-fn in_line(a: Pt, b: Pt, c: Pt) -> bool {
-    let (dx, dy, ex, ey) = (b.x - a.x, b.y - a.y, c.x - b.x, c.y - b.y);
-    (dx * ey - dy * ex).abs() < 1e-6 && dx * ex + dy * ey > 0.0
 }
 
 /// The hover line of a jumper bar: `-X01 jumper bar 1-4 (4 positions, 1 bar JB-10)`.

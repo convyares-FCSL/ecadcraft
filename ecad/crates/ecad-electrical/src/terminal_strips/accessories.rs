@@ -322,7 +322,15 @@ pub struct JumperBarInfo {
     pub first: usize,
     pub last: usize,
     pub span: usize,
+    /// Its line beside the terminals, from 0: two jumper bars that pass one plan row are on two lanes, whatever levels
+    /// they are on.
     pub lane: usize,
+    /// Which run of its level it is part of, for the bars bought: jumper bars that meet end to end are one.
+    run: usize,
+    /// The ends it joins: each a plan row and a clamp of it.
+    ends: BTreeSet<(usize, u8)>,
+    /// The levels it names.
+    levels: BTreeSet<u32>,
     pub bars: usize,
     /// Its part: its own over the strip's jumper part over the project's.
     pub part: PartLine,
@@ -342,19 +350,24 @@ impl JumperBarInfo {
         self.part.part_number().map(str::to_string)
     }
 
-    /// Whether the jumper bar runs through rows of level `n` (its level; a cross-level jumper bar through its
-    /// levels).
-    pub fn runs_on(&self, n: u32) -> bool {
-        match (self.level, self.cross) {
-            (Some(l), _) => l == n,
-            (None, Some((lo, hi))) => lo <= n && n <= hi,
-            (None, None) => true,
-        }
+    /// The first and last plan row it joins; `None` when the strip has none of the terminals it names.
+    pub fn rows(&self) -> Option<(usize, usize)> {
+        Some((self.ends.first()?.0, self.ends.last()?.0))
     }
 
-    /// Whether the jumper bar names level `n` of the positions it names.
+    /// Whether it joins the terminal of plan row `i`.
+    pub fn joins(&self, i: usize) -> bool {
+        self.ends.range((i, 0)..=(i, u8::MAX)).next().is_some()
+    }
+
+    /// The clamps it joins of the terminal of plan row `i`, lowest first.
+    pub fn clamps_at(&self, i: usize) -> impl Iterator<Item = u8> + '_ {
+        self.ends.range((i, 0)..=(i, u8::MAX)).map(|(_, clamp)| *clamp)
+    }
+
+    /// Whether it names level `n` of any position.
     pub fn names_level(&self, n: u32) -> bool {
-        self.runs_on(n)
+        self.levels.contains(&n)
     }
 }
 
@@ -552,6 +565,10 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
     let jumper_part = strip_part(strip, defaults, StripPart::Jumper);
     let partitions: Vec<usize> =
         a.after.iter().filter(|(_, v)| v.contains(&Acc::Partition)).filter_map(|(l, _)| index.get(l.as_str()).copied()).collect();
+    let mut rows_at: BTreeMap<(&str, u32), Vec<usize>> = BTreeMap::new();
+    for (i, r) in rows.iter().enumerate() {
+        rows_at.entry((r.label.as_str(), r.level)).or_default().push(i);
+    }
     let mut lanes: Vec<usize> = Vec::new();
     let mut infos: Vec<JumperBarInfo> = Vec::new();
     let keys: Vec<Vec<(u8, u128, String)>> =
@@ -599,6 +616,16 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
             last,
             span,
             lane: 0,
+            run: 0,
+            levels: p
+                .spans()
+                .iter()
+                .flat_map(|sp| match sp {
+                    jumper_bars::Span::Levels { lo, hi, .. } => *lo..=*hi,
+                    jumper_bars::Span::Positions { level, .. } => *level..=*level,
+                })
+                .collect(),
+            ends: ends_of(p, &order, &keys, &rows_at),
             bars: if cross.is_some() { usize::from(span > 0) } else { span.div_ceil(a.bar) },
             part,
             missing,
@@ -607,9 +634,9 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
             cross,
         });
     }
-    // Lanes: greedy by first position, then jumper bar number (stable); a bar that starts where a lane's last bar ends
-    // meets it in that position (they join there), so it takes that lane; per level (jumper bars on
-    // different levels run through different symbols), cross-level jumper bars in lane 0.
+    set_lanes(&mut infos);
+    // Runs, for the bars bought: greedy by first position, then jumper bar number (stable); a bar that starts where a
+    // run's last bar ends meets it in that position (they join there), so it carries that run on; per level.
     let mut by_first: Vec<usize> = (0..infos.len()).collect();
     by_first.sort_by_key(|i| infos.get(*i).map(|l| (l.level, l.first, l.n)));
     let mut lane_level: Option<Option<u32>> = None;
@@ -624,13 +651,13 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
         }
         match lanes.iter().position(|end| *end <= l.first) {
             Some(k) => {
-                l.lane = k;
+                l.run = k;
                 if let Some(e) = lanes.get_mut(k) {
                     *e = l.last;
                 }
             }
             None => {
-                l.lane = lanes.len();
+                l.run = lanes.len();
                 lanes.push(l.last);
             }
         }
@@ -706,7 +733,7 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
             },
         }
     }
-    // Jumper bars, bought as whole bars per part: links that meet in a lane on one level are one run, cut from bars
+    // Jumper bars, bought as whole bars per part: links that meet on one level are one run, cut from bars
     // of `a.bar` positions: a run longer than a bar is a row, bought whole; shorter runs and cross-level jumper bars
     // (a piece one position long) are cut from the rows' offcuts, then from new bars ([`bars_for`]).
     type PartKey = (Option<String>, Option<String>);
@@ -723,7 +750,7 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
         if l.cross.is_some() {
             *pieces.entry(key).or_default() += l.bars;
         } else {
-            runs.entry((key, l.level, l.lane)).or_default().push((l.first, l.last));
+            runs.entry((key, l.level, l.run)).or_default().push((l.first, l.last));
         }
     }
     let mut spans: BTreeMap<PartKey, Vec<usize>> = pieces.into_iter().map(|(key, n)| (key, vec![1; n])).collect();
@@ -770,6 +797,52 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
     a.bom = bom;
     a.no_part = no_part;
     a
+}
+
+/// The ends jumper bar `p` joins on a strip whose positions are `order` (natural keys `keys`) and whose plan rows are at
+/// `rows_at` by position and level: each a plan row and the clamp named on it.
+fn ends_of(
+    p: &jumper_bars::Positions, order: &[String], keys: &[Vec<(u8, u128, String)>], rows_at: &BTreeMap<(&str, u32), Vec<usize>>,
+) -> BTreeSet<(usize, u8)> {
+    let mut ends = BTreeSet::new();
+    let mut add = |label: &str, level: u32, clamp: u8| {
+        ends.extend(rows_at.get(&(label, level)).into_iter().flatten().map(|i| (*i, clamp)));
+    };
+    for (item, span) in p.0.iter().zip(p.spans()) {
+        match span {
+            jumper_bars::Span::Levels { position, lo, hi } => (lo..=hi).for_each(|n| add(&position, n, 1)),
+            jumper_bars::Span::Positions { a, b, level, point } if a == b => add(&a, level, point.unwrap_or(1)),
+            jumper_bars::Span::Positions { level, point, .. } => {
+                for l in jumper_bars::Positions(vec![item.clone()]).select_keyed(order, keys) {
+                    add(l, level, point.unwrap_or(1));
+                }
+            }
+        }
+    }
+    ends
+}
+
+/// Give each jumper bar its lane: by first plan row, then number, on the first lane whose last bar ends before it, or
+/// ends on the very terminal and clamp it starts on (they join there, so they read as one line).
+fn set_lanes(infos: &mut [JumperBarInfo]) {
+    let mut by_first: Vec<usize> = (0..infos.len()).collect();
+    by_first.sort_by_key(|i| infos.get(*i).map(|l| (l.rows(), l.n)).map(|(rows, n)| (rows.map(|r| r.0), n)));
+    // Each lane's last end.
+    let mut lanes: Vec<(usize, u8)> = Vec::new();
+    for i in by_first {
+        let Some(l) = infos.get_mut(i) else { continue };
+        let (Some(first), Some(last)) = (l.ends.first().copied(), l.ends.last().copied()) else { continue };
+        match lanes.iter_mut().enumerate().find(|(_, end)| end.0 < first.0 || **end == first) {
+            Some((k, end)) => {
+                l.lane = k;
+                *end = last;
+            }
+            None => {
+                l.lane = lanes.len();
+                lanes.push(last);
+            }
+        }
+    }
 }
 
 /// The lowest and highest level a jumper bar written as points of one position joins (`1, 1.2, 1.3`: 1 and 3): a
