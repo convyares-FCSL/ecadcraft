@@ -119,6 +119,25 @@ library, pattern files, gradients or free angles. Spacing is in paper millimetre
 page and a 1:10 panel. A black print keeps a grey fill grey, so text over it stays readable. In DXF a fill is a real
 hatch, which `craft-dxf` writes with our own spacing (R12 has none, so it gets lines).
 
+**On the ribbon**
+
+Every tool this brief adds has a place on the ribbon. Today **Annotate** has one **Text** button that starts the last-used
+text tool, so the cloud and the note are only in the caption's menu, and the symbol builder has no drawing tools there.
+
+| Group | Buttons | In the caption's menu too | Tabs |
+| --- | --- | --- | --- |
+| Annotate | Text, Note, Cloud, Rev mark; Location or Dimension as today | | Schematic, Single-line, Panel layout |
+| Draw | Line, Rectangle, Circle, Fill | Polyline, Arc, Polygon | The same, and Symbols and Title blocks |
+| Modify | Move, Rotate, Mirror, Edit, as today | Copy, Align, Array, Offset, Chamfer, Fillet, Trim, Extend, Break, Join, Lengthen, Match properties | The same as Draw |
+| Measure | Distance, Area | | View |
+
+- **Fill** opens its three choices with the colour and spacing. It fills the selected shapes, or the next one drawn.
+- **Rev mark** and **Cloud** start on the pending revision; the revision is changed in the object's properties.
+- Draw and Modify are defined once and used by every tab that shows them, like the tools themselves.
+- Each tool is one row of the action table, so Ctrl+K finds it and it can have a key. Chamfer, fillet, fill and match
+  properties are also on the wheel of a plain shape, since they act on something already drawn.
+- A narrow window folds a group into its caption, as today: nothing is cut.
+
 **Not needed**
 
 - Dimensions: panel layouts have their own, tied to the panel. Leaders: a line and a text until someone asks.
@@ -138,7 +157,7 @@ hatch, which `craft-dxf` writes with our own spacing (R12 has none, so it gets l
 4. **The canvas, headless:** objects, geometry, selection, snaps, prompts and the kept commands. `ecad-engine` and
    `ecad-mcp` run on it.
 5. **The canvas view:** pages first, then the symbol builder, then the title block editor. Their own canvases go.
-6. **The common tools** (sections 2 and 3) on all three.
+6. **The common tools** (sections 2 and 3) on all three, with their ribbon buttons.
 7. **In 0.3.0:** merge, delete the CADCraft tree, move `ecad/` to the repository root, end the fork.
 
 Agree the look of any new tool on screen before writing its tests.
@@ -163,6 +182,7 @@ Agree the look of any new tool on screen before writing its tests.
 - The reference-pack run scores no lower than the last one.
 - Pages, the symbol builder and the title block editor use the same canvas, picking and snaps, and offer the same common
   tools with the same keys. No editor has its own copy of one.
+- Every tool added is on the ribbon where section 3 says, and Ctrl+K finds it.
 - Every command added for agents has its MCP contract test: the transaction, its author, refused with writes off.
 - Opening, drawing and editing the large project is no slower on the bench.
 - Copyright notices, `ATTRIBUTION.md` and `NOTICE` are checked against every copied file.
