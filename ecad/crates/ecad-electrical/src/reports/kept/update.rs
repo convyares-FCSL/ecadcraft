@@ -575,7 +575,7 @@ impl ReportModels {
         }
         // A strip has one BOM row per terminal type, from the strip model; its
         // part lines are entries like a device's.
-        let main = (!strip && !connector && bought).then(|| Entry {
+        let main = comp.main.as_deref().filter(|_| !strip && !connector && bought).map(|part| Entry {
             owner: Owner::Device(c),
             line: 0,
             tag: row.tag.clone(),
@@ -583,17 +583,17 @@ impl ReportModels {
             location: row.location.value.clone(),
             // The part's own words; with none, the device's description, else its symbol's name (worked out here,
             // never stored).
-            description: clean(comp.main.as_deref().and_then(|m| m.description.as_ref()).map(|t| t.as_str()))
+            description: clean(part.description.as_ref().map(|t| t.as_str()))
                 .or_else(|| row.description.clone())
                 .or_else(|| crate::devices::tags::symbol_name(doc, c)),
             maker: row.maker.clone(),
             part_number: row.part_number.clone(),
             article_number: row.article_number.clone(),
             supplier: clean(comp.supplier()),
-            pack: None,
+            pack: part.pack,
             ratings: comp.device_type.rating_parts(),
-            qty: Qty::ONE,
-            metres: false,
+            qty: Qty(part.count().0),
+            metres: part.counted_in() == ecad_model::objects::loose_part::ItemUnit::Metres,
             kit: None,
             subs: Vec::new(),
             missing: Vec::new(),

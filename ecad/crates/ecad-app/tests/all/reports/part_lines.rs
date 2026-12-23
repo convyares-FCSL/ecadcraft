@@ -13,6 +13,40 @@ fn run(h: &mut H, id: &str, p: Value) -> Value {
     r
 }
 
+/// The BOM rows that buy part number `pn`: each row's tag cell and quantity cell.
+fn bought(h: &mut H, pn: &str) -> Vec<(String, String)> {
+    let bom = run(h, "bom", json!({"limit": 500}));
+    let text = |v: &Value| v.as_str().map_or_else(|| v.to_string(), str::to_string);
+    let rows = bom["rows"].as_array().unwrap().iter().filter(|r| r["part_number"] == pn);
+    rows.map(|r| (text(&r["tags"]), text(&r["qty"]))).collect()
+}
+
+/// A main part's own quantity and unit are what the BOM buys and the Properties panel shows, as an accessory's are.
+#[test]
+fn a_main_part_counts_its_own_quantity_on_the_bom() {
+    let (_tmp, mut h, _) = demo("main-quantity");
+    let k = doc(&mut h).components_tagged("-K01")[0];
+    let set = |h: &mut H, more: Value| {
+        let mut p = json!({"device": "-K01", "made_by": {"company": "Generic", "part_number": "CT-9Q"}});
+        p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        run(h, "partset", p);
+    };
+    set(&mut h, json!({}));
+    assert_eq!(bought(&mut h, "CT-9Q")[0].1, "1", "no quantity given is one");
+    set(&mut h, json!({"quantity": "2"}));
+    assert_eq!(bought(&mut h, "CT-9Q")[0].1, "2");
+    run(&mut h, "partline", json!({"device": k.hex(), "add": {"part_number": "AB-1NO"}}));
+    assert_eq!(ecad_electrical::reports::bom::part_set(&doc(&mut h), k)[0].qty, "2", "the panel's main line says the same");
+    // A pack and a length, as on any other line.
+    set(&mut h, json!({"pack": 10}));
+    let row = |h: &mut H| {
+        run(h, "bom", json!({"limit": 500}))["rows"].as_array().unwrap().iter().find(|r| r["part_number"] == "CT-9Q").unwrap().to_string()
+    };
+    assert!(row(&mut h).contains("pack of 10"), "{}", row(&mut h));
+    set(&mut h, json!({"pack": null, "unit": "m", "quantity": "1.5"}));
+    assert!(bought(&mut h, "CT-9Q")[0].1.starts_with("1.5"), "{}", row(&mut h));
+}
+
 #[test]
 fn partset_edits_the_main_part_and_points_to_partline_for_more_lines() {
     let (_tmp, mut h, _) = demo("part-lines");

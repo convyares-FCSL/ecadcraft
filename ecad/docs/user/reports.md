@@ -53,7 +53,8 @@ device's lines are listed under its tag.
 - A device's main part is set with `partset {"device": "-K01", "made_by": {"company": "Generic", "part_number":
   "CT-9A"}, "bought_from": {"company": "…", "part_number": "…"}}` (only the fields given change; `"remove": true`
   clears the part), or one field at a time: `setprop {"device": "-K01", "key": "maker", "value": "Generic"}` (also
-  `part_number`, `supplier`, `article_number`). A device has one main part, so a second `partset` edits the same
+  `part_number`, `supplier`, `article_number`). `"quantity": "2"`, `"unit": "m"` and `"pack": 10` say how many of it
+  the device takes, as on a part line; with none given, one. A device has one main part, so a second `partset` edits the same
   line; its answer counts the device's accessories and names `partline`, which adds another line
   ([Part lines](#part-lines)).
 - **Group** chooses **By location** (one block per location, the default) or **By part** (the
