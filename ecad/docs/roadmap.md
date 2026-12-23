@@ -242,7 +242,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | --- | --- | --- | --- |
 | CHK-7 | A check for one connector pin drawn on two pages with different wires | Not built | Use |
 | CHK-8 | Accept one row in Checks, with a reason, when it is meant | A whole kind can be hidden, not one row | Use |
-| CHK-9 | The circuit checks reach further: a supply with every pole left open, loads with more than two points, and strips that feed only sensors or PLC cards | Left out, so an unfinished drawing is not full of warnings | Use |
+| CHK-9 | The circuit checks reach further: a supply with every pole left open, loads with more than two points, strips that feed only sensors or PLC cards, a dead end on a line that also feeds a load, a pole bypassed through another device, and joined outputs on a supply with more than two | Left out, so an unfinished drawing is not full of warnings | Use |
 
 ## Release 0.2.10: PLC, network and tests
 
