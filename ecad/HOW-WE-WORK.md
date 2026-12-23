@@ -27,8 +27,9 @@ rule changes, change it here, in the same commit as the change of practice.
     `~/dev/ecad-tools/start-lane <lane>`, which copies a built folder, and run `~/dev/ecad-tools/refresh-base` after a
     merge into `dev`.
   - **Why they differ:** measured on the Thor (2026-12-23), rebuilding all tests after a small change takes 34 s this way
-    and 158 s with the PC's settings; a new lane is built in 2 minutes from a copy, and in nearly 5 with `sccache`. A
-    lane's folder starts at about 12 GB instead of 6, and grows.
+    and 158 s with the PC's settings; a new lane is built in 2 minutes from a copy, and in nearly 5 with `sccache`,
+    both at 12 jobs. So add `-j 12` to a lane's first build while nothing else is building; at four jobs it takes 5
+    minutes. A lane's folder starts at about 12 GB instead of 6, and grows.
 - **One build folder per lane.** Delete it when the lane's PR merges. Never make a second one.
 - **Disk:** a folder can reach 10–77 GB. While lanes run, check free space at each overseer turn. Before deleting a
   build folder, check that no cargo, rustc or ECAD process is using it and nothing was written there in the last 15
