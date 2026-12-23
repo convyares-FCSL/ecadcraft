@@ -16,19 +16,19 @@ use crate::canvas::mouse::Deltas;
 use crate::common::ById;
 use crate::pages::project_panel::doc;
 
-fn run(h: &mut H, id: &str, p: Value) -> Value {
+pub(crate) fn run(h: &mut H, id: &str, p: Value) -> Value {
     let r = h.state_mut().cad.run(id, p.clone()).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
     h.run_steps(2);
     r
 }
 
-fn device(h: &mut H, tag: &str) -> DeviceId {
+pub(crate) fn device(h: &mut H, tag: &str) -> DeviceId {
     let d = doc(h);
     d.devices().iter().find(|(_, c)| c.tag().is_some_and(|t| t.trim_start_matches('-') == tag)).map(|(id, _)| *id).unwrap()
 }
 
 /// The demo's wire between two points, each `tag:label`.
-fn wire(h: &mut H, a: &str, b: &str) -> WireId {
+pub(crate) fn wire(h: &mut H, a: &str, b: &str) -> WireId {
     let d = doc(h);
     let at = |t: &ecad_model::ConnectionPointId| {
         let p = &d.connection_points()[t];
@@ -50,7 +50,7 @@ fn length(h: &mut H, w: WireId, metres: Option<&str>) {
 }
 
 /// Every line of wire `w` erased from its page.
-fn erase(h: &mut H, w: WireId) {
+pub(crate) fn erase(h: &mut H, w: WireId) {
     let d = doc(h);
     let lines: Vec<_> = ecad_electrical::wires::routes::routes_of_wire(&d, w)
         .into_iter()
@@ -63,7 +63,7 @@ fn erase(h: &mut H, w: WireId) {
     run(h, "erase", json!({"handles": handles}));
 }
 
-fn draws(h: &mut H, tag: &str, amps: Option<&str>) {
+pub(crate) fn draws(h: &mut H, tag: &str, amps: Option<&str>) {
     let c = device(h, tag);
     run(h, "setprop", json!({"device": c.hex(), "key": "supply_current", "value": amps}));
 }
@@ -78,9 +78,14 @@ fn drop_of(h: &mut H, w: WireId) -> Result<(f64, String, String, String), Vec<St
     }
 }
 
-fn rows(h: &mut H, kind: &str) -> Vec<String> {
+pub(crate) fn rows(h: &mut H, kind: &str) -> Vec<String> {
     let v = run(h, "checks", json!({"kinds": [kind], "limit": 500}));
     v["checks"].as_array().unwrap().iter().map(|c| c["which"].as_str().unwrap_or_default().to_string()).collect()
+}
+
+/// The rows of `voltdrop-missing` that count wires (the demo's cable has rows of its own).
+fn wires_missing(h: &mut H) -> Vec<String> {
+    rows(h, "voltdrop-missing").into_iter().filter(|r| r.starts_with("Wires")).collect()
 }
 
 /// The supplies of the demo's potentials, as Wiring ▸ Potentials takes them.
@@ -98,7 +103,7 @@ fn supplies(h: &mut H, set: &[(&str, &str)]) {
 }
 
 /// The demo opened, with the made-up resistances as its rating table.
-fn demo(deltas: Deltas) -> (tempfile::TempDir, H) {
+pub(crate) fn demo(deltas: Deltas) -> (tempfile::TempDir, H) {
     let tmp = tempfile::Builder::new().prefix("ecad-volt-drop-").tempdir().unwrap();
     let path = crate::checks::ui::demo_file(tmp.path());
     let mut h = harness(deltas);
@@ -113,11 +118,11 @@ fn demo(deltas: Deltas) -> (tempfile::TempDir, H) {
 
 const THREE: &str = "400/230 V 3~ 50 Hz";
 
-fn all_supplies(h: &mut H) {
+pub(crate) fn all_supplies(h: &mut H) {
     supplies(h, &[("L1", THREE), ("L2", THREE), ("L3", THREE), ("24V", "24 V DC")]);
 }
 
-fn close(got: f64, want: f64) {
+pub(crate) fn close(got: f64, want: f64) {
     assert!((got - want).abs() < 1e-4, "{got} V, worked out by hand {want} V");
 }
 
@@ -126,19 +131,27 @@ fn close(got: f64, want: f64) {
 fn a_wire_says_what_is_missing_until_its_drop_can_be_worked_out() {
     let (_tmp, mut h) = demo(Deltas::default());
     let w = wire(&mut h, "Q03:2", "S01:11");
-    assert!(rows(&mut h, "voltdrop-missing").is_empty(), "a project that rates no wire is not nagged");
+    assert!(wires_missing(&mut h).is_empty(), "a project that rates no wire is not nagged");
     length(&mut h, w, Some("10"));
     assert_eq!(drop_of(&mut h, w), Err(vec!["current".into(), "supply".into()]));
     all_supplies(&mut h);
     draws(&mut h, "K01", Some("0.2"));
     assert_eq!(drop_of(&mut h, w), Err(vec!["current".into()]), "the lamp's current is not known, so the coil's alone is not the wire's");
-    assert_eq!(rows(&mut h, "voltdrop-missing"), ["Wires with no volt drop, current not known: 1"]);
+    assert_eq!(wires_missing(&mut h), ["Wires with no volt drop, current not known: 1"]);
+    // At 2 A the coil alone drops 2 × 47.86 × 2 A × 10 m / 1000 = 1.9144 V, 7.98 %: over 5 % whatever the lamp draws.
+    draws(&mut h, "K01", Some("2"));
+    let (volts, shown, _, why) = drop_of(&mut h, w).unwrap();
+    close(volts, 1.9144);
+    assert_eq!((shown.as_str(), why.as_str()), ("at least 8.0 %", "known loads only"));
+    let over = rows(&mut h, "voltdrop-over");
+    assert!(matches!(over.as_slice(), [r] if r.contains("drops at least 8.0 % at 2 A") && !r.contains("would drop")), "{over:?}");
+    draws(&mut h, "K01", Some("0.2"));
     draws(&mut h, "H01", Some("0.3"));
     // DC, out and back: 2 × 47.86 Ω/km × 0.5 A × 10 m / 1000 = 0.4786 V; of 24 V, 1.99 %.
     let (volts, shown, supply, why) = drop_of(&mut h, w).unwrap();
     close(volts, 0.4786);
     assert_eq!((shown.as_str(), supply.as_str(), why.as_str()), ("2.0 %", "24 V DC", "from Power"));
-    assert!(rows(&mut h, "voltdrop-missing").is_empty() && rows(&mut h, "voltdrop-over").is_empty());
+    assert!(wires_missing(&mut h).is_empty() && rows(&mut h, "voltdrop-over").is_empty());
     // 40 m: four times that, 7.98 %, over the 5 % limit; 1.5 mm² (12 × 1.1965 = 14.358 Ω/km) would drop 2.39 %.
     length(&mut h, w, Some("40"));
     let over = rows(&mut h, "voltdrop-over");
@@ -155,7 +168,7 @@ fn a_wire_says_what_is_missing_until_its_drop_can_be_worked_out() {
     let back = wire(&mut h, "K01:A2", "H01:X2");
     length(&mut h, back, Some("10"));
     assert_eq!(drop_of(&mut h, back), Err(vec!["return".into()]));
-    assert_eq!(rows(&mut h, "voltdrop-missing"), ["Wires with no volt drop, no length: 1"]);
+    assert_eq!(wires_missing(&mut h), ["Wires with no volt drop, no length: 1"]);
 }
 
 /// On a three-phase supply the wire's loads say how it is counted: the motor on L1, L2 and L3 at 400 V, the power supply
@@ -189,7 +202,7 @@ fn a_mains_wire_is_counted_as_its_loads_are_connected() {
     let n = wire(&mut h, "Q02:4", "G01:N");
     erase(&mut h, n);
     assert_eq!(drop_of(&mut h, psu), Err(vec!["phases".into()]));
-    let missing = rows(&mut h, "voltdrop-missing");
+    let missing = wires_missing(&mut h);
     assert!(missing.contains(&"Wires with no volt drop, single- or three-phase not known: 2".to_string()), "{missing:?}");
 }
 

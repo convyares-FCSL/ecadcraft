@@ -496,19 +496,20 @@ pub struct VoltdropRow {
     pub volts: f64,
     /// The drop (%).
     pub percent: f64,
-    /// The drop as shown (`2.1 %`).
+    /// The drop as shown (`2.1 %`; `at least 8.0 %` on the known loads only).
     pub shown: String,
     /// The length it is worked out for (m), one way.
     pub length: f64,
     /// The current it is worked out for (A).
     pub amps: f64,
-    /// Why this current (`typed`, `from Power`, `-Q01 rating`).
+    /// What this current is: `typed`, `from Power`; `known loads only` (other loads' current is not known, so the drop
+    /// is at least this); `-Q01 rating` (the load is not known, so a cable's protective device's rating stands for it).
     pub why: String,
     /// The limit (%).
     pub limit: f64,
     /// The supply it is worked out on (`400 V 3~`, `24 V DC`).
     pub supply: String,
-    /// Where its voltage came from: `set here`, `from L1–L3` (the cores' potentials), `project default`.
+    /// Where its voltage came from: `set here`, `from L1–L3` (the potentials).
     pub supply_from: String,
 }
 
@@ -594,9 +595,9 @@ pub(crate) fn rating_row(doc: &Document, r: &circuits::circuit::Rating) -> Ratin
             length: v.metres,
             volts: v.volts,
             percent: v.percent,
-            shown: format!("{} %", circuits::circuit::fmt_percent(v.percent)),
+            shown: v.shown(),
             amps: v.amps,
-            why: v.why.clone(),
+            why: v.rests_on.words(),
             limit: v.limit,
             supply: v.supply.clone(),
             supply_from: v.supply_from.words(),

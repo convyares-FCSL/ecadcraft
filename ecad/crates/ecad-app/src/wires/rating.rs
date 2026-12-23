@@ -6,7 +6,7 @@
 //! **Update map.** Nothing of its own: it shows the result the view holds this frame.
 
 use crate::AppError;
-use ecad_electrical::circuits::circuit::{NoDrop, Rating};
+use ecad_electrical::circuits::circuit::{NoDrop, Rating, RestsOn, VoltDrop};
 use ecad_electrical::circuits::commands::{RatingParams, RatingtableParams};
 use ecad_electrical::circuits::{self, RatedSubject};
 use ecad_electrical::commands::input::{Said, TextOrNumber};
@@ -200,8 +200,9 @@ fn carries(r: &Rating) -> Row {
 }
 
 /// What stands in the way of a volt drop, in words.
-fn no_drop_words(why: NoDrop) -> &'static str {
+fn no_drop_words(why: NoDrop, cable: bool) -> &'static str {
     match why {
+        NoDrop::Size if cable => tr!("wires.rating.no_drop.core_size"),
         NoDrop::Length => tr!("wires.rating.no_drop.length"),
         NoDrop::Current => tr!("wires.rating.no_drop.current"),
         NoDrop::Size => tr!("wires.rating.no_drop.size"),
@@ -211,9 +212,22 @@ fn no_drop_words(why: NoDrop) -> &'static str {
         NoDrop::Potential => tr!("wires.rating.no_drop.potential"),
         NoDrop::Supply => tr!("wires.rating.no_drop.supply"),
         NoDrop::NeutralVoltage => tr!("wires.rating.no_drop.neutral_voltage"),
+        NoDrop::LineVoltage => tr!("wires.rating.no_drop.line_voltage"),
         NoDrop::Phases => tr!("wires.rating.no_drop.phases"),
+        NoDrop::Voltage => tr!("wires.rating.no_drop.voltage"),
+        NoDrop::Mixed => tr!("wires.rating.no_drop.mixed"),
         NoDrop::Return => tr!("wires.rating.no_drop.return"),
         NoDrop::Earth => "",
+    }
+}
+
+/// A volt drop's figure, and the words its current is told in.
+fn drop_words(vd: &VoltDrop) -> (String, String) {
+    let percent = circuits::circuit::fmt_percent(vd.percent);
+    match &vd.rests_on {
+        RestsOn::Load(_) => (format!("{percent} %"), vd.rests_on.words()),
+        RestsOn::KnownLoads => (tr!("wires.rating.at_least", percent = percent), tr!("wires.rating.known_loads_only").to_string()),
+        RestsOn::Device(tag) => (format!("{percent} %"), tr!("wires.rating.device_stands_for_load", tag = tag.clone())),
     }
 }
 
@@ -241,25 +255,36 @@ fn after(r: &Rating) -> Vec<Row> {
             x.tip = (if cable { tr!("wires.rating.the_cable_s_own_voltage_and") } else { tr!("wires.rating.wire_supply") }).to_string();
             v.push(x);
             let ok = vd.percent <= vd.limit;
-            let mut x = row(
-                tr!("wires.rating.volt_drop"),
-                format!("{} %", circuits::circuit::fmt_percent(vd.percent)),
-                format!("{} {} % {}", if ok { "\u{2264}" } else { ">" }, dataset::fmt_num(vd.limit), if ok { "\u{2713}" } else { "\u{2717}" }),
-            );
+            let (value, why) = drop_words(vd);
+            let against =
+                format!("{} {} % {}", if ok { "\u{2264}" } else { ">" }, dataset::fmt_num(vd.limit), if ok { "\u{2713}" } else { "\u{2717}" });
+            let mut x = row(tr!("wires.rating.volt_drop"), value, against);
             x.tone = Some(if ok { Tone::Ok } else { Tone::Warning });
-            let (amps, why) = (dataset::fmt_num(vd.amps), vd.why.to_string());
+            let amps = dataset::fmt_num(vd.amps);
             if cable {
                 x.tip = tr!("wires.rating.at_amps_a_why_this_cable", amps = amps, why = why);
                 x.edit = Some("vd_limit");
             } else {
                 x.tip = tr!("wires.rating.at_amps_a_why_this_wire", amps = amps, why = why, metres = dataset::fmt_num(vd.metres));
             }
+            let tip = x.tip.clone();
             v.push(x);
+            // Not the load's own current: said beside the figure.
+            let stands = match &vd.rests_on {
+                RestsOn::Load(_) => None,
+                RestsOn::KnownLoads => Some(tr!("wires.rating.only_known_loads").to_string()),
+                RestsOn::Device(tag) => Some(tr!("wires.rating.at_device_rating", tag = tag.clone())),
+            };
+            if let Some(note) = stands {
+                let mut x = row(tr!("wires.rating.worked_out_at"), dataset::amps_text(vd.amps), note);
+                x.tip = tip;
+                v.push(x);
+            }
         }
         // An earth carries no load current: no row.
         Err(why) if why.contains(&NoDrop::Earth) => {}
         Err(why) => {
-            let words = why.iter().map(|w| no_drop_words(*w)).collect::<Vec<_>>().join(", ");
+            let words = why.iter().map(|w| no_drop_words(*w, cable)).collect::<Vec<_>>().join(", ");
             let mut x = row(tr!("wires.rating.volt_drop"), "\u{2014}", words.clone());
             x.tip = words;
             v.push(x);

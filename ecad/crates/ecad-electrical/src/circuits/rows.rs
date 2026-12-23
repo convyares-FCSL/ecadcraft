@@ -99,11 +99,27 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
             }
             Issue::VoltDropOver => {
                 let Ok(v) = &r.voltdrop else { continue };
-                let said = match v.larger {
-                    Some((sz, p)) => Sentence::new("{who} drops {percent} % at {amps} A; limit {limit} % ({size} mm\u{b2} would drop {then} %)")
-                        .with("size", crate::devices::ratings::dataset::fmt_num(sz))
-                        .with("then", fmt_percent(p)),
-                    None => Sentence::new("{who} drops {percent} % at {amps} A; limit {limit} %"),
+                use super::circuit::RestsOn;
+                let said = match (&v.rests_on, v.larger) {
+                    (RestsOn::KnownLoads, _) => Sentence::new(
+                        "{who} drops at least {percent} % at {amps} A, the loads whose current is known; limit {limit} %",
+                    ),
+                    (RestsOn::Device(d), None) => {
+                        Sentence::new("{who} would drop {percent} % at {amps} A, the rating of {device} (load current not known); limit {limit} %")
+                            .with("device", d.clone())
+                    }
+                    (RestsOn::Device(d), Some((sz, p))) => Sentence::new(
+                        "{who} would drop {percent} % at {amps} A, the rating of {device} (load current not known); limit {limit} % ({size} mm\u{b2} would drop {then} %)",
+                    )
+                    .with("device", d.clone())
+                    .with("size", crate::devices::ratings::dataset::fmt_num(sz))
+                    .with("then", fmt_percent(p)),
+                    (RestsOn::Load(_), Some((sz, p))) => {
+                        Sentence::new("{who} drops {percent} % at {amps} A; limit {limit} % ({size} mm\u{b2} would drop {then} %)")
+                            .with("size", crate::devices::ratings::dataset::fmt_num(sz))
+                            .with("then", fmt_percent(p))
+                    }
+                    (RestsOn::Load(_), None) => Sentence::new("{who} drops {percent} % at {amps} A; limit {limit} %"),
                 }
                 .with("who", who.clone())
                 .with("percent", fmt_percent(v.percent))
@@ -146,6 +162,7 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
             Issue::NoTableChosen => {
                 row(CheckKind::RatingNoTable, Sentence::new("{who}: No rating table chosen").with("who", who.clone()), Some(Fix::ChooseRatingTable))
             }
+            Issue::NoResistance(said) => row(CheckKind::RatingNoTable, said.clone().with("who", who.clone()), show),
             Issue::NoTable(said) => {
                 let fix = if r.basis == Basis::Table && has_datasheet(doc, s) { Some(Fix::SetBasis(s, Basis::Datasheet)) } else { None };
                 row(CheckKind::RatingNoTable, said.clone().with("who", who.clone()), fix);
@@ -197,8 +214,33 @@ fn no_drop_said(why: super::circuit::NoDrop) -> Option<(Sentence, Fix)> {
         NoDrop::Potential => (Sentence::new("Wires with no volt drop, no potential: {n}"), Fix::ShowRatedWires),
         NoDrop::Supply => (Sentence::new("Wires with no volt drop, no supply typed for the potential: {n}"), Fix::OpenPotentials),
         NoDrop::NeutralVoltage => (Sentence::new("Wires with no volt drop, no line-to-neutral voltage typed: {n}"), Fix::OpenPotentials),
+        NoDrop::LineVoltage => (Sentence::new("Wires with no volt drop, no voltage between two lines typed: {n}"), Fix::OpenPotentials),
         NoDrop::Phases => (Sentence::new("Wires with no volt drop, single- or three-phase not known: {n}"), Fix::ShowRatedWires),
-        NoDrop::Return | NoDrop::Earth => return None,
+        // Of cables only.
+        NoDrop::Voltage | NoDrop::Mixed | NoDrop::Return | NoDrop::Earth => return None,
+    })
+}
+
+/// [`no_drop_said`] of the cables; what a cable has a row of its own for is not counted here.
+fn cables_no_drop_said(why: super::circuit::NoDrop) -> Option<(Sentence, Fix)> {
+    use super::circuit::NoDrop;
+    Some(match why {
+        NoDrop::Length => (Sentence::new("Cables with no volt drop, no length: {n}"), Fix::ShowCables),
+        NoDrop::Current => (Sentence::new("Cables with no volt drop, load current not known: {n}"), Fix::ShowCables),
+        NoDrop::Size => (Sentence::new("Cables with no volt drop, no core size: {n}"), Fix::ShowCables),
+        NoDrop::Table => (Sentence::new("Cables with no volt drop, no rating table chosen: {n}"), Fix::ChooseRatingTable),
+        NoDrop::Resistance => (
+            Sentence::new("Cables with no volt drop, the rating table has no resistance for the size: {n}"),
+            Fix::OpenStandards(ecad_model::StyleCatalogue::RatingTable),
+        ),
+        NoDrop::Reactance => (Sentence::new("Cables with no volt drop, above 16 mm\u{b2}: {n}"), Fix::ShowCables),
+        NoDrop::Potential => (Sentence::new("Cables with no volt drop, no potential: {n}"), Fix::ShowCables),
+        NoDrop::Supply => (Sentence::new("Cables with no volt drop, no supply typed for the potential: {n}"), Fix::OpenPotentials),
+        NoDrop::NeutralVoltage => (Sentence::new("Cables with no volt drop, no line-to-neutral voltage typed: {n}"), Fix::OpenPotentials),
+        NoDrop::LineVoltage => (Sentence::new("Cables with no volt drop, no voltage between two lines typed: {n}"), Fix::OpenPotentials),
+        NoDrop::Phases => (Sentence::new("Cables with no volt drop, single- or three-phase not known: {n}"), Fix::ShowCables),
+        NoDrop::Voltage => (Sentence::new("Cables with no volt drop, no supply voltage: {n}"), Fix::ShowCables),
+        NoDrop::Mixed | NoDrop::Return | NoDrop::Earth => return None,
     })
 }
 
@@ -250,9 +292,11 @@ pub(crate) fn summary_rows(doc: &Document, k: &Kept) -> Vec<Check> {
         };
         row(CheckKind::RatingNoCurrent, said, None);
     }
-    for (why, n) in t.no_drop.iter().filter(|(_, n)| **n > 0) {
-        if let Some((said, fix)) = no_drop_said(*why) {
-            row(CheckKind::VoltdropMissing, said.with("n", *n), Some(fix));
+    let wires = t.no_drop.iter().map(|(why, n)| (no_drop_said(*why), *n));
+    let cables = t.cables_no_drop.iter().map(|(why, n)| (cables_no_drop_said(*why), *n));
+    for (said, n) in wires.chain(cables).filter(|(_, n)| *n > 0) {
+        if let Some((said, fix)) = said {
+            row(CheckKind::VoltdropMissing, said.with("n", n), Some(fix));
         }
     }
     for (c, text) in k.unread() {

@@ -333,7 +333,7 @@
     "widgets.prim.mark.three_dots": "three dots",
     "widgets.prim.mark.two_bars": "two bars",
     "wires.rating.heat_transfer_entry": "heat-transfer entry",
-    "wires.rating.the_cable_s_own_voltage_and": "The cable's own voltage and system, else its cores' potentials, else the project's default.",
+    "wires.rating.the_cable_s_own_voltage_and": "The cable's own voltage and system, else what its cores' potentials give; on a three-phase supply they do not settle, single- or three-phase from what its loads are connected to.",
     "workspace.frame.filter_sources": "Filter sources",
     "workspace.frame.worked_out_from_the_drawing_and": "worked out from the drawing and the datasheet values"
   },
@@ -667,7 +667,7 @@
     "widgets.prim.mark.three_dots": "trois points",
     "widgets.prim.mark.two_bars": "deux barres",
     "wires.rating.heat_transfer_entry": "entrée de transfert thermique",
-    "wires.rating.the_cable_s_own_voltage_and": "La tension et le système propres au câble, sinon les potentiels de ses conducteurs, sinon la valeur par défaut du projet.",
+    "wires.rating.the_cable_s_own_voltage_and": "La tension et le système propres au câble, sinon ce que donnent les potentiels de ses conducteurs ; s'ils ne suffisent pas sur une alimentation triphasée, monophasé ou triphasé selon le raccordement de ses charges.",
     "workspace.frame.filter_sources": "Filtrer les sources",
     "workspace.frame.worked_out_from_the_drawing_and": "calculé d'après le dessin et les valeurs de fiche technique"
   },
@@ -1001,7 +1001,7 @@
     "widgets.prim.mark.three_dots": "drei Punkte",
     "widgets.prim.mark.two_bars": "zwei Balken",
     "wires.rating.heat_transfer_entry": "Eintrag zur Wärmeübertragung",
-    "wires.rating.the_cable_s_own_voltage_and": "Spannung und Netzsystem des Kabels selbst, sonst die Potenziale seiner Adern, sonst die Projektvorgabe.",
+    "wires.rating.the_cable_s_own_voltage_and": "Spannung und Netzsystem des Kabels selbst, sonst was die Potenziale seiner Adern angeben; reicht das bei dreiphasiger Einspeisung nicht, ein- oder dreiphasig nach dem Anschluss seiner Lasten.",
     "workspace.frame.filter_sources": "Quellen filtern",
     "workspace.frame.worked_out_from_the_drawing_and": "aus der Zeichnung und den Datenblattwerten ermittelt"
   }

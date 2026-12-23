@@ -90,6 +90,12 @@ fn load_points(doc: &Document, c: DeviceId, poles: &[Pole]) -> Vec<ConnectionPoi
     doc.connection_points_of(c).filter(|(t, x)| !x.protective_earth && !(coil && of_pole(*t))).map(|(t, _)| t).collect()
 }
 
+/// [`load_points`] of device `c`, its poles worked out only for a coil's device.
+pub(crate) fn sides_of_load(doc: &Document, c: DeviceId) -> Vec<ConnectionPointId> {
+    let switching = matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(DeviceType::Switching(_)));
+    load_points(doc, c, &if switching { poles(doc, c) } else { Vec::new() })
+}
+
 pub(super) fn net_of(doc: &Document, t: ConnectionPointId) -> Option<(NetKey, &NetData)> {
     let conn = doc.connectivity();
     conn.net_of_connection_point(t).and_then(|n| Some((n, conn.net(n)?)))

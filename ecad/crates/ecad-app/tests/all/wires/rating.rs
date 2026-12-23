@@ -12,7 +12,7 @@ use egui_kittest::kittest::Queryable;
 use crate::canvas::mouse::{Collect, Deltas};
 use crate::pages::project_panel::{doc, ok, rev3_app as new_app};
 
-pub(super) type H = Harness<'static, App>;
+pub(crate) type H = Harness<'static, App>;
 
 /// The synthetic rating table (not from any standard).
 const SYNTHETIC: &str =
@@ -39,7 +39,7 @@ pub(super) fn harness(deltas: Deltas) -> H {
     h
 }
 
-pub(super) fn show(h: &mut H, v: ListsView) {
+pub(crate) fn show(h: &mut H, v: ListsView) {
     h.state_mut().show_project_tab(v);
     h.run_steps(6);
 }
@@ -76,6 +76,8 @@ fn rated(h: &mut H, dir: &std::path::Path) -> (ecad_model::WireId, ecad_model::C
     ok(h, &format!(r#"setdefault {{"key":"rating.table","level":"project","value":"{table}"}}"#));
     ok(h, &format!(r#"setprop {{"cable":"{}","key":"length","value":"12 m"}}"#, w01.hex()));
     ok(h, &format!(r#"setprop {{"cable":"{}","key":"type","value":"H07RN-F 4G1.5"}}"#, w01.hex()));
+    // The motor's current is not known, so the cable's volt drop rests on -Q11's 4 A, at 400 V on its three lines.
+    super::volt_drop::all_supplies(h);
     ok(h, &format!(r#"rating {{"cable":"{}","basis":"table","method":"E","ambient":35,"grouped":3,"protected_by":"{tag}"}}"#, w01.hex()));
     (wire, w01)
 }
