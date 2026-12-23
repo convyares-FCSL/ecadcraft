@@ -15,5 +15,13 @@
     "reports.panel.marker_on": "Marker on {at}",
     "reports.panel.remove_the_marker_on": "Remove the marker on {at}",
     "shell.ribbon.unlink": "Unlink"
+  },
+  "fr": {
+    "terminal_strips.plan.on_clamp": "serrage {clamps}",
+    "shell.ribbon.unlink": "Délier"
+  },
+  "de": {
+    "terminal_strips.plan.on_clamp": "Klemmstelle {clamps}",
+    "shell.ribbon.unlink": "Verknüpfung lösen"
   }
 }

@@ -250,18 +250,22 @@ pub(crate) fn device_reference_entity(
     e
 }
 
-/// One segment of a jumper bar's line, dashed on the jumper bar layer.
+/// One piece of a jumper bar on the jumper bar layer: a dashed segment of its line, or a ring of a dot.
 pub(crate) fn jumper_bar_entity(part: &ecad_electrical::terminal_strips::jumper_bars::JumperBarPart, handle: Handle) -> Entity {
+    let (kind, linetype) = match part.dot {
+        Some(radius) => (ecad_model::Primitive::Circle { center: part.a, radius }, "Continuous"),
+        None => (ecad_model::Primitive::Line { a: part.a, b: part.b }, ecad_electrical::locations::LINETYPE),
+    };
     Entity {
         handle,
         common: Common {
             layer: ecad_electrical::terminal_strips::jumper_bars::LAYER.into(),
-            linetype: ecad_electrical::locations::LINETYPE.into(),
+            linetype: linetype.into(),
             ltscale: ecad_electrical::terminal_strips::jumper_bars::DASH_SCALE,
             lineweight: Lineweight::Mm100(ecad_electrical::cables::words::WIRE_WEIGHT),
             ..Common::default()
         },
-        kind: kind_for_primitive(&ecad_model::Primitive::Line { a: part.a, b: part.b }),
+        kind: kind_for_primitive(&kind),
     }
 }
 

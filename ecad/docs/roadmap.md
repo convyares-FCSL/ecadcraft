@@ -229,8 +229,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-22 | Jumper bar, bridge and link each mean one thing in the lists, the printed plan and the CSV | Three words used for each other | Review |
 | TER-23 | A strip's parts typed under a heading per item, with supplier, pack and description; terminal type and part number as two columns in the plan | "End stop maker"; two fields only | Review |
 | TER-24 | The small arrow after "jumper bars" and "bridges" on a strip page prints as an arrow | It prints as an empty box: the printed font has no such sign | Use |
-| TER-26 | On a schematic, the short ends of jumper bars on different levels never face each other as if joined | With L, N and PE bars on terminals drawn in one row, the end from 1.PE and the end to 2.L lie on one line and read as one bar. Picture: `~/dev/_logs/terminals-ter26.png` | Use |
-| TER-27 | On a schematic, a jumper bar on clamp 2 of a fuse or disconnect terminal is drawn at clamp 2 | Drawn at clamp 1, above the fuse; the strip page and the lists are right. Picture: `~/dev/_logs/terminals-ter27.png` | Use |
 | TER-28 | A wire bridge on a fuse terminal shows its clamp on the strip page, and a bar typed back to clamp 1 moves there | Every wire bridge is in the lower half; `1.1/1-3.1/1` typed on a clamp 2 bar changes nothing: delete it and draw it again | Use |
 
 **Wires and cables**

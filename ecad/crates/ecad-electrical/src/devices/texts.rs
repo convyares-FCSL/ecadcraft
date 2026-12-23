@@ -262,7 +262,8 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
     let pitch = ecad_model::registry::resolve(doc, &crate::defaults::text::LINE_PITCH, ecad_model::registry::Scope::project()).number();
     let firsts = crate::devices::text_place::run_firsts(doc, page);
     // The page's strip lines across a row: a terminal on one puts its label below right, clear of the line.
-    let jumper_lines: Vec<(Pt, Pt)> = crate::terminal_strips::jumper_bars::parts_on_page(doc, page).into_iter().map(|p| (p.a, p.b)).collect();
+    let bars = crate::terminal_strips::jumper_bars::parts_on_page(doc, page);
+    let jumper_lines: Vec<(Pt, Pt)> = bars.iter().map(|p| (p.a, p.b)).collect();
     let rows: Vec<(Pt, Pt)> = jumper_lines.iter().copied().filter(|(a, b)| (a.y - b.y).abs() < 1e-6).collect();
     // Location prefixes read this page's boxes once.
     let mut boxes = crate::locations::BoxCache::default();
@@ -349,14 +350,33 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
                         (at, halign, valign, moved) = (p, h, v, mine.stored);
                     }
                 }
-                // On a strip line across a row, a terminal's label not placed by hand sits below right of its circle.
+                // On a strip line across a row, a terminal's label not placed by hand sits below right of its circle, and
+                // below (or right of) every strip line it would lie on.
                 if terminal
                     && !mine.stored
                     && let Some(point) = point_at.get(&of)
-                    && symbol_box.is_some_and(|b| on_row(&rows, b))
                 {
-                    let (lo, hi) = label_anchor_box(doc, t, *point, symbol_box);
-                    (at, halign, valign) = crate::devices::text_place::beside(lo, hi, ecad_model::Compass8::Se, label_gap(doc, height));
+                    let gap = label_gap(doc, height);
+                    let line_on = |at: Pt, h: HAlign, v: VAlign| {
+                        let (lo, hi) = crate::devices::text_place::turned_box(w, height, at, h, v, rotation);
+                        jumper_lines.iter().copied().find(|(a, b)| {
+                            // A line across that ends at the terminal, short of the label, would lead into it.
+                            let left = if a.x == b.x { lo.x } else { lo.x.min(point.x - 1e-6) };
+                            a.x.min(b.x) < hi.x && a.x.max(b.x) > left && a.y.min(b.y) < hi.y && a.y.max(b.y) > lo.y
+                        })
+                    };
+                    // A bar raised off its row has a dot over the terminal.
+                    let dotted = |b: (Pt, Pt)| bars.iter().any(|p| p.dot.is_some() && p.strip == c && (p.a.x - (b.0.x + b.1.x) / 2.0).abs() < 1e-6);
+                    if symbol_box.is_some_and(|b| on_row(&rows, b) || dotted(b)) || line_on(at, halign, valign).is_some() {
+                        let (lo, hi) = label_anchor_box(doc, t, *point, symbol_box);
+                        (at, halign, valign) = crate::devices::text_place::beside(lo, hi, ecad_model::Compass8::Se, gap);
+                    }
+                    // Each step clears one line for good, so there are no more steps than lines.
+                    for _ in &jumper_lines {
+                        let Some((a, b)) = line_on(at, halign, valign) else { break };
+                        let (lo, hi) = crate::devices::text_place::turned_box(w, height, at, halign, valign, rotation);
+                        if (a.y - b.y).abs() < 1e-6 { at.y -= hi.y - a.y + gap } else { at.x += a.x.max(b.x) - lo.x + gap }
+                    }
                 }
                 // A turned label keeps its box where the upright one would be justified.
                 if !rotation.is_upright() {
