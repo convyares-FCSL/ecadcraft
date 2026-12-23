@@ -32,6 +32,9 @@ command, check and the file follow them. What the app does not do yet is on the 
   that plugs into it, it is still one slot with one tag, and every piece is on the BOM.
 - **An empty slot** is a slot with no PLC type.
 - **Direction is on each channel**, so a mixed slot is an ordinary slot.
+- **The signal is on each channel and says exactly what it is.** An analogue channel is `4..20 mA`, `0..10 V`,
+  `Thermocouple K`, `Pt100`, `Pt1000` and so on. RTD and thermocouple slots are therefore AI slots, not PLC types.
+- **A safe state the part fixes cannot be changed**, as on a safety output.
 - **The slot number is stored, never worked out** from the order: makers start at 0 or 1, and some number the head and
   some do not.
 - **Terminal texts come from the part.** They are not counted from the channel number: on some parts input 2 is not

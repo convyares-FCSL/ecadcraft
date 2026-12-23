@@ -297,7 +297,7 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-30 | Accessories on a node (end plates, brackets) as well as on a slot, and a base unit and its module as one slot, all on the BOM | To check | Owner |
 | PLC-4 | Safety on each channel, starting from its slot | On the slot only | Owner |
 | PLC-5 | Scaling on each analogue channel: minimum, maximum and unit | Not built | Owner |
-| PLC-6 | A signal type for each channel | One for a group of channels | Owner |
+| PLC-6 | A signal for each channel, by its exact name: 4..20 mA, 0..10 V, Thermocouple K, Pt100, Pt1000 | One for a group of channels | Owner |
 | PLC-7 | More PLC types: CPU, coupler, mixed, communication, position, drive, measurement, safety logic, strain gauge, and your own; RTD and thermocouple are signals of an AI slot | Partly | Owner |
 | PLC-8 | A node's slot limit and backplane current set, and checked against its slots | Shown; the backplane's load looks checked already and needs a test | Owner |
 | PLC-9 | A colour for each PLC type, in the PLC settings | Not built | Owner |
