@@ -102,7 +102,14 @@ pub enum PlanRow {
         part: String,
     },
     /// An accessory in a gap.
-    Gap { tag: String, mark: String, words: String },
+    Gap {
+        tag: String,
+        mark: String,
+        words: String,
+        /// Its gap (`start`, `end` or the position it follows) and which accessory.
+        gap: String,
+        acc: ecad_electrical::terminal_strips::accessories::Acc,
+    },
 }
 
 /// The terminal plan as a table source.
@@ -141,13 +148,13 @@ fn plan_rows(s: &StripData, accessories: bool, style: ecad_model::ReferenceStyle
     let earth = crate::workspace::detail::swatch("GNYE").and_then(|(a, b)| b.map(|b| (a, b)));
     for item in s.plan(accessories) {
         match item {
-            PlanItem::Gap { acc, .. } => {
+            PlanItem::Gap { gap, acc } => {
                 let words = if acc == ecad_electrical::terminal_strips::accessories::Acc::StripLabel {
                     tr!("terminal_strips.plan.strip_label_tag", tag = s.tag.to_string())
                 } else {
                     acc.words().to_string()
                 };
-                out.push(PlanRow::Gap { tag: s.tag.clone(), mark: acc.mark().to_string(), words });
+                out.push(PlanRow::Gap { tag: s.tag.clone(), mark: acc.mark().to_string(), words, gap: gap.to_string(), acc });
             }
             PlanItem::Block(i, r) => {
                 let pi = s.position_index(i);
@@ -401,6 +408,8 @@ pub struct TerminalStripPlanView {
     strips: BTreeMap<DeviceId, u64>,
     /// The cell whose edit is running (its refusal goes under it).
     pending: Option<(BlockKey, ColumnId)>,
+    /// The position to pick at the next sync: the one an edit made, moved or left in its place.
+    pub(crate) pick: Option<(DeviceId, String)>,
     /// Rebuilds and patched keys (tests).
     pub rebuilds: u64,
 }
@@ -411,7 +420,16 @@ impl Default for TerminalStripPlanView {
         table.empty = tr!("reports.panel.no_terminal_strips_yet");
         // A group of rows per strip; no side captions: neither side is always the panel or the field.
         table.view.set_group(&TerminalStripPlanSource::default(), Some(STRIP));
-        Self { source: TerminalStripPlanSource::default(), table, built: None, revision: 0, strips: BTreeMap::new(), pending: None, rebuilds: 0 }
+        Self {
+            source: TerminalStripPlanSource::default(),
+            table,
+            built: None,
+            revision: 0,
+            strips: BTreeMap::new(),
+            pending: None,
+            pick: None,
+            rebuilds: 0,
+        }
     }
 }
 
@@ -421,8 +439,18 @@ impl TerminalStripPlanView {
         self.built = None;
     }
 
-    /// Bring the view up to date with the models (the update map in the module docs).
+    /// Bring the view up to date with the models (the update map in the module docs), then pick the position the last
+    /// edit left to look at.
     pub fn sync(&mut self, serial: u64, o: &ReportModels, strip: Option<DeviceId>, accessories: bool, style: ecad_model::ReferenceStyle) {
+        self.read(serial, o, strip, accessories, style);
+        if let Some((c, label)) = self.pick.take() {
+            let at = self.source.by_strip.get(&c).into_iter().flatten().copied();
+            let row = at.into_iter().find(|k| matches!(self.source.row(*k), Some(PlanRow::Block { row, .. }) if row.label == label));
+            self.table.selection.set(row);
+        }
+    }
+
+    fn read(&mut self, serial: u64, o: &ReportModels, strip: Option<DeviceId>, accessories: bool, style: ecad_model::ReferenceStyle) {
         let key = (serial, o.build_id, strip, accessories, style as u64);
         let shown: Vec<&StripData> = match strip {
             Some(c) => o.strips.get(c).into_iter().collect(),

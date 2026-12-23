@@ -37,8 +37,8 @@ use ecad_electrical::{
     cables::commands::cables as cable, devices::commands::device_links as device_link, devices::commands::devices as device,
     locations::commands::designations as designation, locations::commands::locations as location, reports::commands::bom, reports::commands::boxes,
     reports::commands::lists, styles::commands::defaults as default, styles::commands::styles as style, styles::commands::text,
-    terminal_strips::commands::accessories as accessory, terminal_strips::commands::levels as level, wires::commands::connect,
-    wires::commands::nets as net, wires::commands::potentials,
+    terminal_strips::commands::accessories as accessory, terminal_strips::commands::edit as strip_edit, terminal_strips::commands::levels as level,
+    wires::commands::connect, wires::commands::nets as net, wires::commands::potentials,
 };
 
 /// The commands this crate adds, each with its parameters text made from its schema ([`help_of`]).
@@ -94,6 +94,8 @@ const GENERIC: &[Entry] = &[
     Entry::of::<designation::Designationremove>(),
     Entry::of::<level::Terminalblocklabel>(),
     Entry::of::<level::Toposition>(),
+    Entry::of::<strip_edit::Stripnew>(),
+    Entry::of::<strip_edit::Stripposition>(),
     Entry::of::<continuation::Contcaption>().interactive(crate::continuations::interact::contcaption),
     Entry::of::<device_link::Link>().undoable(),
     Entry::of::<device_link::Unlink>().undoable(),

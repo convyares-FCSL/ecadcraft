@@ -278,6 +278,8 @@ const PLC_AND_STRIPS: &[(&str, Params)] = &[
         json!({"card": f.card})
     }),
     ("plcslot", |_, f| json!({"card": f.card, "slot": 5})),
+    ("stripnew", |_, _| json!({"offer": "4"})),
+    ("stripposition", |_, f| json!({"strip": f.strip, "edit": "insert", "at": "1"})),
     ("terminalblocklabel", |_, f| json!({"connection_point": f.strip_points[0], "text": "1L"})),
     ("terminalblocks", |_, _| json!({"from": [90, 120], "to": [170, 120]})),
     ("toposition", |c, f| {

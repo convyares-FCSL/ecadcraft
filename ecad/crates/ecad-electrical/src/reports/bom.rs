@@ -390,24 +390,38 @@ pub(crate) fn renumber_for_ops(doc: &Document, ops: &[Op]) -> (Vec<Op>, Vec<Stri
     let mut out = Vec::new();
     let mut lines = Vec::new();
     for (c, map) in crate::terminal_strips::accessories::relabels(ops) {
-        if crate::terminal_strips::strip_of(doc, c).is_none() {
-            continue;
+        if crate::terminal_strips::strip_of(doc, c).is_some() {
+            moved_for_ops(doc, c, &map, &BTreeSet::new(), &mut out, &mut lines);
         }
-        let Some(props) = doc.devices().get(&c).map(|x| &x.properties) else { continue };
+    }
+    (out, lines)
+}
+
+/// Strip `c`'s part of [`renumber_for_ops`]: `map` its relabels (old → new), `gone` the positions that leave the lists
+/// naming them. Returns the lines whose every position goes.
+pub(crate) fn moved_for_ops(
+    doc: &Document, c: DeviceId, map: &BTreeMap<String, String>, gone: &BTreeSet<String>, out: &mut Vec<Op>, lines: &mut Vec<String>,
+) -> Vec<u8> {
+    let mut emptied = Vec::new();
+    if let Some(props) = doc.devices().get(&c).map(|x| &x.properties) {
         let tag = crate::devices::tags::tag_words(doc, c);
         for n in used_lines(props) {
             let key = part_key(n, Field::For);
             let Some(before) = props.get(&key) else { continue };
             let Ok(names) = expand_for(before) else { continue };
-            if !names.iter().any(|x| map.contains_key(x)) {
+            if !names.iter().any(|x| map.contains_key(x) || gone.contains(x)) {
                 continue;
             }
             let mut moved: Vec<String> = Vec::with_capacity(names.len());
-            for name in names {
+            for name in names.into_iter().filter(|x| !gone.contains(x)) {
                 let m = map.get(&name).cloned().unwrap_or(name);
                 if !moved.contains(&m) {
                     moved.push(m);
                 }
+            }
+            if moved.is_empty() {
+                emptied.push(n);
+                continue;
             }
             let after = names_words(&moved);
             if after != before.trim() {
@@ -416,7 +430,7 @@ pub(crate) fn renumber_for_ops(doc: &Document, ops: &[Op]) -> (Vec<Op>, Vec<Stri
             }
         }
     }
-    (out, lines)
+    emptied
 }
 
 // ---------------------------------------------------------------- lines

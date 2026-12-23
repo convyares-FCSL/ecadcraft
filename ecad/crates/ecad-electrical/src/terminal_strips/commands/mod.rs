@@ -1,6 +1,7 @@
 //! This feature's commands.
 
 pub mod accessories;
+pub mod edit;
 pub mod levels;
 pub mod place_blocks;
 pub mod plan;

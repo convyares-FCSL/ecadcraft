@@ -75,6 +75,8 @@ pub enum ShellRun {
     WirePage,
     /// One of Wiring ▸ Cables' own actions.
     Cable(CableRun),
+    /// One of Terminals ▸ Strips' own actions.
+    Terminals(TerminalsRun),
     /// Wiring ▸ Potentials: add a potential (`true`), or remove the picked one.
     Potential(bool),
     /// Group the shown table by its next groupable column, then by none.
@@ -192,6 +194,21 @@ pub enum CableRun {
     Remove,
     /// Mark the picked core of a cable with a type spare (it stays one of the type's cores).
     Spare,
+}
+
+/// What a Terminals ribbon button does, on the strip and the terminal picked in the tables.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalsRun {
+    /// A new strip, with one spare position.
+    New,
+    /// Renumber the picked strip's terminals.
+    Renumber,
+    /// A spare position after the picked terminal.
+    Insert,
+    /// Delete the picked position or accessory.
+    Delete,
+    MoveUp,
+    MoveDown,
 }
 
 /// What a Publish ribbon button does.
@@ -635,20 +652,28 @@ pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group
     }
 }
 
-/// Why the terminal editing buttons are greyed.
-const WHY_TERMINALS: &str = "Editing strips and positions from here comes later; position numbers are typed in the table.";
+/// Why the other terminal editing buttons are greyed.
+const WHY_TERMINALS: &str = "Not available here yet; links and accessories are added on the page, in Draw.";
 
 /// Terminals ▸ Strips: the strip, its positions, its links and accessories, then the tables' own.
 const TERMINALS: &[Group] = &[
-    g("Strip", 5, &[off("New strip", Icon::Plus, WHY_TERMINALS), off("Renumber", Icon::Number, WHY_TERMINALS)], &[]),
+    g(
+        "Strip",
+        5,
+        &[
+            b("New strip", Icon::Plus, None, Run::Shell(ShellRun::Terminals(TerminalsRun::New))),
+            b("Renumber", Icon::Number, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Renumber))),
+        ],
+        &[],
+    ),
     g(
         "Positions",
         4,
         &[
-            off("Insert", Icon::Plus, WHY_TERMINALS),
-            off("Delete", Icon::Delete, WHY_TERMINALS),
-            off("Move up", Icon::ChevronUp, WHY_TERMINALS),
-            off("Move down", Icon::ChevronDown, WHY_TERMINALS),
+            b("Insert", Icon::Plus, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Insert))),
+            b("Delete", Icon::Delete, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Delete))),
+            b("Move up", Icon::ChevronUp, None, Run::Shell(ShellRun::Terminals(TerminalsRun::MoveUp))),
+            b("Move down", Icon::ChevronDown, None, Run::Shell(ShellRun::Terminals(TerminalsRun::MoveDown))),
             off("Promote", Icon::ChevronsLeft, WHY_TERMINALS),
             off("Demote", Icon::ChevronsRight, WHY_TERMINALS),
         ],

@@ -667,6 +667,39 @@ fn clean(v: Option<impl AsRef<str>>) -> Option<String> {
     v.map(|s| s.as_ref().trim().to_string()).filter(|s| !s.is_empty())
 }
 
+/// The spare positions offer `off` gives a strip whose drawn positions are `drawn` (label and type), in number order
+/// per type: the numbers 1…n no drawn position has, given to the offer's types in its order (feed-through first). An
+/// offer with no type codes gives its PE spares after the last drawn PE terminal.
+pub(crate) fn spare_positions(
+    off: &Offer, drawn: &[(&str, &'static crate::terminal_strips::terminal_blocks::BlockType)],
+) -> Vec<(u32, &'static crate::terminal_strips::terminal_blocks::BlockType)> {
+    use crate::terminal_strips::terminal_blocks as tt;
+    let taken: BTreeSet<&str> = drawn.iter().map(|(l, _)| *l).collect();
+    let mut free = (1..=off.positions).filter(|n| !taken.contains(n.to_string().as_str()));
+    let of_type = |ty: &tt::BlockType| drawn.iter().filter(|(_, t)| std::ptr::eq(*t, ty)).count();
+    if off.counts.iter().skip(2).all(|n| *n == 0) && drawn.iter().all(|(_, t)| t.legacy()) {
+        // With no type codes: the PE spares follow the last drawn PE terminal; feed-through the rest.
+        let (ft, pe) = (tt::feedthrough(), tt::by_key(crate::symbols::StarterKey::TerminalBlockPe).unwrap_or_else(tt::feedthrough));
+        let spare: Vec<u32> = free.collect();
+        let pe_wanted = (off.pe as usize).saturating_sub(of_type(pe)).min(spare.len());
+        let last_pe = drawn.iter().filter(|(_, t)| std::ptr::eq(*t, pe)).filter_map(|(l, _)| l.parse::<u32>().ok()).max().unwrap_or(0);
+        let mut pe_set: BTreeSet<u32> = spare.iter().copied().filter(|n| *n > last_pe).take(pe_wanted).collect();
+        for n in spare.iter().rev() {
+            if pe_set.len() >= pe_wanted {
+                break;
+            }
+            pe_set.insert(*n);
+        }
+        return spare.into_iter().map(|n| (n, if pe_set.contains(&n) { pe } else { ft })).collect();
+    }
+    let mut out = Vec::new();
+    for ty in &tt::TYPES {
+        let want = (off.of(ty) as usize).saturating_sub(of_type(ty));
+        out.extend(free.by_ref().take(want).map(|n| (n, ty)));
+    }
+    out
+}
+
 /// One strip's data on `doc`.
 fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> StripData {
     use crate::terminal_strips::terminal_blocks as tt;
@@ -933,46 +966,10 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
     // order (feed-through first), each with its type's levels.
     let mut spare_by_type: [usize; tt::TYPE_COUNT] = [0; tt::TYPE_COUNT];
     if let Some(off) = d.offer {
-        let taken: BTreeSet<&str> = positions.iter().map(|p| p.label.as_str()).collect();
-        let mut free: std::collections::VecDeque<u32> = (1..=off.positions).filter(|n| !taken.contains(n.to_string().as_str())).collect();
-        let legacy_only = off.counts.iter().skip(2).all(|n| *n == 0) && positions.iter().all(|p| p.ty.legacy());
-        let mut wanted: Vec<(usize, usize)> = Vec::new();
-        if legacy_only {
-            // With no type codes: the PE spares follow the last drawn PE terminal; feed-through the rest.
-            let pe_wanted = (off.pe as usize).saturating_sub(d.drawn_pe).min(free.len());
-            let last_pe = positions
-                .iter()
-                .filter(|p| p.ty.key == crate::symbols::StarterKey::TerminalBlockPe)
-                .filter_map(|p| p.label.parse::<u32>().ok())
-                .max()
-                .unwrap_or(0);
-            let spare: Vec<u32> = free.iter().copied().collect();
-            let mut pe_set: BTreeSet<u32> = spare.iter().copied().filter(|n| *n > last_pe).take(pe_wanted).collect();
-            for n in spare.iter().rev() {
-                if pe_set.len() >= pe_wanted {
-                    break;
-                }
-                pe_set.insert(*n);
-            }
-            let (ft, pe) = (tt::feedthrough(), tt::by_key(crate::symbols::StarterKey::TerminalBlockPe).unwrap_or_else(tt::feedthrough));
-            for n in &spare {
-                let ty = if pe_set.contains(n) { pe } else { ft };
-                rows.push(BlockRow::blank(n.to_string(), ty, 1, "1".into()));
-                if let Some(x) = spare_by_type.get_mut(tt::index_of(ty)) {
-                    *x += 1;
-                }
-            }
-            free.clear();
-        } else {
-            for (i, t) in tt::TYPES.iter().enumerate() {
-                let drawn_n = drawn_by_type.get(i).copied().unwrap_or(0);
-                wanted.push((i, (off.of(t) as usize).saturating_sub(drawn_n)));
-            }
-        }
-        for (i, want) in wanted {
-            let Some(ty) = tt::TYPES.get(i) else { continue };
+        let at: Vec<(&str, &'static tt::BlockType)> = positions.iter().map(|p| (p.label.as_str(), p.ty)).collect();
+        for (n, ty) in spare_positions(&off, &at) {
             // Spare multi-level positions read the separator and level names too.
-            if want > 0 && ty.multi() {
+            if ty.multi() {
                 if !own(crate::defaults::terminal_blocks::SEPARATOR.key) {
                     inherits.insert(crate::defaults::terminal_blocks::SEPARATOR.key.to_string());
                 }
@@ -982,18 +979,15 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
                     inherits.insert(e.key.to_string());
                 }
             }
-            let names = names_of.entry(ty.key).or_insert_with(|| tt::level_names(doc, c, ty)).clone();
-            for _ in 0..want {
-                let Some(n) = free.pop_front() else { break };
-                for lvl in 1..=ty.count() {
-                    let name = names.get(usize::try_from(lvl - 1).unwrap_or(0)).cloned().unwrap_or_else(|| lvl.to_string());
-                    let mut r = BlockRow::blank(n.to_string(), ty, lvl, name.clone());
-                    r.shown = if ty.multi() { format!("{n}{separator}{name}") } else { n.to_string() };
-                    rows.push(r);
-                }
-                if let Some(x) = spare_by_type.get_mut(i) {
-                    *x += 1;
-                }
+            let names = names_of.entry(ty.key).or_insert_with(|| tt::level_names(doc, c, ty));
+            for lvl in 1..=ty.count() {
+                let name = names.get(usize::try_from(lvl - 1).unwrap_or(0)).cloned().unwrap_or_else(|| lvl.to_string());
+                let mut r = BlockRow::blank(n.to_string(), ty, lvl, name.clone());
+                r.shown = if ty.multi() { format!("{n}{separator}{name}") } else { n.to_string() };
+                rows.push(r);
+            }
+            if let Some(x) = spare_by_type.get_mut(tt::index_of(ty)) {
+                *x += 1;
             }
         }
         d.spare = spare_by_type.iter().sum();

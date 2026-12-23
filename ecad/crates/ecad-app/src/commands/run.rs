@@ -842,6 +842,19 @@ impl App {
         if let Some(f) = folder {
             d = d.for_folder(f);
         }
+        self.show_renumber(d);
+    }
+
+    /// Open the Renumber dialog on strip `strip`'s terminals.
+    pub(crate) fn open_renumber_strip(&mut self, strip: ecad_model::DeviceId) {
+        self.open_renumber(false, false, None);
+        if let Some(d) = self.dialogs.renumber.take() {
+            self.show_renumber(d.for_strip(strip));
+        }
+    }
+
+    /// Show the Renumber dialog `d`, its preview computed now (reads only).
+    fn show_renumber(&mut self, mut d: crate::devices::renumber_dialog::RenumberDialog) {
         if let Ok(a) = d.params(true) {
             match self.renumber_call(a) {
                 Ok(r) => d.preview = r.preview().unwrap_or_default(),

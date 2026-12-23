@@ -104,6 +104,23 @@ plan: clamp 1's columns (**From**, **Cable**, **Core**, **Wire**) towards the st
 **Core**, **Cable**, **To**) away from it, and **Page**. **Terminal** and **Label** rename a position or
 one level's label; **Rating** sets a fuse position's rating. Everything else is read from the drawing.
 
+The ribbon edits the strip shown and the terminal picked in the table. Each is one undo step:
+
+- **New strip** makes a strip with the next tag and one spare position, before anything is drawn. Set how many
+  positions it offers in Properties; draw its terminals on their wires later.
+- **Insert** adds a spare after the picked terminal, of the same type. The numbers after it count up as far as the
+  first gap.
+- **Delete** takes the picked terminal off the strip and its symbols off every page. Its wires stay, with an open end
+  that Checks lists. The numbers after it count down. On an accessory's row it removes the accessory.
+- **Move up** and **Move down** change places with the terminal before or after.
+- **Renumber** opens the Renumber dialog for this strip.
+
+A terminal keeps its rating, marker, accessories and jumper bars when its number changes, and a part line stays with
+the terminals it is for. An inserted spare never joins a jumper bar.
+
+Spares take the lowest free numbers, feed-through first and then type by type. ECAD refuses an insert or a move that
+would leave a spare somewhere else, and says why.
+
 The Reports window's **Terminals** tab shows the same plan per strip, with an **Accessories** switch and
 the **Accessory ▾** menu for a strip's ends and markers.
 
@@ -211,6 +228,10 @@ setprop {"device": "<strip id>", "key": "rating.<position>", "value": "2A"}
 terminalblocklabel {"connection_point": "<id>", "text": "2N"}
 terminalblocklabel {"connection_point": "<id>", "position": "2.1"}
 toposition {"device": "<fuse terminal id>"}
+stripnew {"offer": "12+2PE"}
+stripposition {"strip": "<id>", "edit": "insert", "at": "4"}
+stripposition {"strip": "<id>", "edit": "delete", "at": "5"}
+stripposition {"strip": "<id>", "edit": "up", "at": "6"}
 accessory {"strip": "<id>", "at": "start", "items": ["end_stop"]}
 accessory {"strip": "<id>", "at": "all", "on": true, "items": ["marker"]}
 accessory {"strip": "<id>", "at": "2", "remove": ["partition"]}
