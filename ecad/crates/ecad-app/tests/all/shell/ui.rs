@@ -57,7 +57,7 @@ fn the_shell_state_round_trips_and_a_corrupt_value_starts_with_defaults() {
     // The line reaches the command history once.
     let mut t = new_app();
     t.shell.load(Some("{oops"), None);
-    let mut h = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(vec2(1920.0, 1080.0)).build_ui_state(
+    let mut h = Harness::builder().with_context_setup(crate::common::context).with_size(vec2(1920.0, 1080.0)).build_ui_state(
         |ui, t: &mut App| {
             t.logic(&ui.ctx().clone());
             t.ui(ui);
@@ -88,7 +88,7 @@ fn page_views_are_kept_for_32_projects() {
 }
 
 fn shell_harness() -> Harness<'static, App> {
-    let mut h = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(vec2(1920.0, 1080.0)).build_ui_state(
+    let mut h = Harness::builder().with_context_setup(crate::common::context).with_size(vec2(1920.0, 1080.0)).build_ui_state(
         |ui, t: &mut App| {
             t.logic(&ui.ctx().clone());
             t.ui(ui);
@@ -359,7 +359,7 @@ fn screenshots_of_the_four_workspaces() {
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let mut h = Harness::builder()
-        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_context_setup(crate::common::context)
         .with_size(vec2(1920.0, 1080.0))
         .renderer(crate::canvas::mouse::Collect(deltas.clone()))
         .build_ui_state(

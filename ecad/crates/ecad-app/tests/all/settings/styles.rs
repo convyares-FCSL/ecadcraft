@@ -217,21 +217,21 @@ fn landed_wire(h: &mut H, y: f64, pot: &str) {
     h.run_steps(1);
 }
 
-/// Select the line of the wire labelled `label` on the first page: the inspector's Category row
+/// Select the line of the wire of potential `pot` on the first page: the inspector's Category row
 /// names `category` and says it comes from the potential.
-fn assert_category_from_potential(h: &mut H, label: &str, category: &str) {
+fn assert_category_from_potential(h: &mut H, pot: &str, category: &str) {
     let handle = {
         let t = h.state_mut();
         let p = t.project().unwrap().clone();
         p.read(&mut t.cad.session, |p, _| {
             let doc = p.ledger.document();
             let page = doc.page_order()[0];
-            let w = doc
-                .wires()
-                .keys()
-                .find(|c| ecad_model::connectivity::wiring::label(doc, **c).is_some_and(|l| l.text.starts_with(label)))
-                .copied()
-                .unwrap();
+            let conn = doc.connectivity();
+            let potential = |c| {
+                let net = conn.net(conn.net_of_conductor(c)?)?;
+                ecad_model::connectivity::wiring::net_potential(doc, net).name
+            };
+            let w = doc.wires().keys().copied().find(|c| potential(*c).as_deref() == Some(pot)).unwrap();
             let (item, _) = ecad_model::connectivity::derive::route_on_page(doc, w, page).unwrap();
             p.pages[&page].map.item(item).unwrap()
         })
@@ -252,8 +252,6 @@ fn assert_category_from_potential(h: &mut H, label: &str, category: &str) {
 #[test]
 fn a_selected_line_shows_its_wire_in_the_inspector() {
     let mut h = harness_with(None);
-    // Numbered as wires are drawn (new projects leave it off).
-    crate::canvas::mouse::ok(&mut h, r#"setdefault {"key":"wiring.number_auto","value":"yes"}"#);
     landed_wire(&mut h, 120.0, "24V");
     assert_category_from_potential(&mut h, "24V", "24 V DC");
 }

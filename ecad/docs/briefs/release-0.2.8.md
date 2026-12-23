@@ -96,4 +96,9 @@ The ledger model is right; the format is not freezable yet. These are the entry 
   - **multi-line text:** one text with line breaks, one height and style;
   - **plain shapes in a title block** (`BlockItem`): the same shapes as a page and a symbol (`Primitive`);
   - **revision clouds and revision marks** that name their revision.
+- **Each cable slash remembers which cores it shows.** Today the cores are worked out when it is drawn.
+- **A printed language held by the project,** apart from the app's own language: the words printed on pages and reports.
+- **What the other lanes must store.** The PLC, terminal, device and drawing lanes of 0.2.9 to 0.2.12 say which fields they need, and
+  this release adds them together, so the record version moves once.
+- **Polarity on connection points:** + or − where a point has one, so a reversed supply is caught.
 - **One written statement of what "frozen" covers:** records and ops, chunks, meta, and the `.ecadlib` seams.

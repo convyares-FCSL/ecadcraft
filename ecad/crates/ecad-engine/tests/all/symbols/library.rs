@@ -835,7 +835,7 @@ fn find_symbol_by_family_prefix_and_alias() {
 // Placing makes a device
 
 /// Every key of [`catalogue`] placed with `place` makes a new device with the family's prefix and
-/// the next number, the listed labels at the listed positions, the symbol's name as description, one
+/// the next number, the listed labels at the listed positions, no stored description, one
 /// transaction, and one embedded definition found by origin; a second placement reuses it.
 #[test]
 #[ignore = "slow: places all 60 new symbols in one project (about 20 s at opt-level 0); library_contracts covers placement fast"]
@@ -859,12 +859,10 @@ fn each_new_symbol_places_as_a_numbered_device_and_embeds_once() {
             let want: Vec<&str> = e.points.iter().map(|p| p.0.as_str()).collect();
             assert_eq!(labels_json(&v), want, "{}: labels in definition order", e.key);
             let c: DeviceId = id(&v, "device");
-            // A connector half or pin makes a connector device, whose own description is the
-            // registry's `Connector`; the half's BOM description is the half's
-            // own, not the component's.
-            let want = if symbols::catalogue::by_key(&e.key).and_then(|s| s.side()).is_some() { "Connector" } else { name.as_str() };
-            assert_eq!(prop_json(&mut h, c, "description").as_deref(), Some(want), "{}: default description", e.key);
+            // Nothing is stored, connector halves and pins included; the symbol's name is what is shown.
+            assert_eq!(prop_json(&mut h, c, "description"), None, "{}: no description stored", e.key);
             let d = h.doc();
+            assert_eq!(ecad_electrical::devices::tags::description(&d, c), name, "{}: shown by its symbol's name", e.key);
             let shown = ecad_model::connectivity::derive::connection_point_positions(&d, page);
             for (label, x, y) in &e.points {
                 let t = term(&v, label);

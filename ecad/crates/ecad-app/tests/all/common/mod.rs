@@ -94,6 +94,26 @@ impl Opts {
     }
 }
 
+/// A test window's context (`with_context_setup`): CADCraft's runtime, and a context that goes with its harness.
+/// With CADCraft's developer chrome shown, what the runtime keeps in the context's memory holds the context itself,
+/// so without this each such test would leave its context, fonts and all, in the test program.
+pub(crate) fn context(ctx: &egui::Context) {
+    /// Empties the context's memory when the harness is dropped.
+    struct Release;
+    impl egui::Plugin for Release {
+        fn debug_name(&self) -> &'static str {
+            "ecad test release"
+        }
+        fn on_exit(&mut self, ctx: &egui::Context) {
+            // Dropped outside the lock: what it holds may use the context as it goes.
+            let held = ctx.memory_mut(std::mem::take);
+            drop(held);
+        }
+    }
+    cadcraft_ui_egui::framework::install_headless(ctx);
+    ctx.add_plugin(Release);
+}
+
 /// A kittest harness around an app, run for five frames.
 pub(crate) fn harness(opts: Opts) -> Harness<'static, App> {
     ecad_engine::install();
@@ -119,7 +139,7 @@ pub(crate) fn harness(opts: Opts) -> Harness<'static, App> {
             p.configure(&mut t.cad.session, move |p| p.display.view_settings = Settings::at(dir)).unwrap();
         }
     }
-    let mut b = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(opts.size);
+    let mut b = Harness::builder().with_context_setup(context).with_size(opts.size);
     if let Some(d) = opts.deltas {
         b = b.renderer(Collect(d));
     }
@@ -135,6 +155,23 @@ pub(crate) fn harness(opts: Opts) -> Harness<'static, App> {
     }
     h.run_steps(5);
     h
+}
+
+/// A dropped harness takes its context with it, developer chrome and all: the tests of a run share one program, and
+/// a context holds the fonts it read.
+#[test]
+fn a_dropped_harness_leaves_no_context_behind() {
+    struct Held(std::sync::Arc<()>);
+    impl egui::Plugin for Held {
+        fn debug_name(&self) -> &'static str {
+            "ecad test held"
+        }
+    }
+    let ours = std::sync::Arc::new(());
+    let h = harness(Opts::new());
+    h.ctx.add_plugin(Held(ours.clone()));
+    drop(h);
+    assert_eq!(std::sync::Arc::strong_count(&ours), 1, "the context, and the plugin in it, is gone");
 }
 
 /// A temporary folder, removed when dropped.

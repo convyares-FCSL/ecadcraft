@@ -48,6 +48,9 @@ pub enum PathError {
     /// A trailing dot, which Windows drops.
     #[error("{0} cannot be used: Windows drops a file name's trailing dot; remove it")]
     TrailingDot(String),
+    /// A double quote in the file name: half of a quoted path, which Windows can't store.
+    #[error("{0} cannot be used: a file name can't hold a double quote; remove it")]
+    Quote(String),
     /// A device name Windows reserves (`CON`, `NUL`, `COM1`, …).
     #[error("{name} cannot be used: {device} is a name Windows reserves for a device; choose another")]
     Reserved { name: String, device: String },
@@ -185,7 +188,7 @@ pub fn expand_home(path: &str, home: Option<&std::path::Path>) -> Result<std::pa
 ///
 /// # Errors
 /// Empty, no file name (a folder, `.`, `..`, `.ecad`), a drive-relative path (`C:`, `C:name`),
-/// `:` in the file name, a trailing dot, `~` without a known home, a reserved device name
+/// `:` or `"` in the file name, a trailing dot, `~` without a known home, a reserved device name
 /// (`CON.ecad`), or a different extension. A path it returns normalises to itself.
 pub fn normalize_with(path: &str, home: Option<&std::path::Path>) -> Result<String, PathError> {
     let mut p = path.trim();
@@ -218,6 +221,9 @@ pub fn normalize_with(path: &str, home: Option<&std::path::Path>) -> Result<Stri
     }
     if name.ends_with('.') {
         return Err(PathError::TrailingDot(name.to_string()));
+    }
+    if name.contains('"') {
+        return Err(PathError::Quote(name.to_string()));
     }
     let device = name.split('.').next().unwrap_or_default().trim_end().to_ascii_uppercase();
     if RESERVED.contains(&device.as_str()) {
