@@ -1,0 +1,14 @@
+{
+  "en": {
+    "checks.kind.part_twice": "Same part listed twice on one device",
+    "checks.which.tag_lists_pn_on_n_lines_keep_one_line_with_quantity_qty": "{tag} lists {pn} on {n} lines: keep one line with quantity {qty}"
+  },
+  "fr": {
+    "checks.kind.part_twice": "Même article indiqué deux fois sur un appareil",
+    "checks.which.tag_lists_pn_on_n_lines_keep_one_line_with_quantity_qty": "{tag} indique {pn} sur {n} lignes : gardez une seule ligne avec la quantité {qty}"
+  },
+  "de": {
+    "checks.kind.part_twice": "Gleiches Teil an einem Betriebsmittel doppelt aufgeführt",
+    "checks.which.tag_lists_pn_on_n_lines_keep_one_line_with_quantity_qty": "{tag} führt {pn} in {n} Zeilen auf: eine Zeile mit der Menge {qty} behalten"
+  }
+}

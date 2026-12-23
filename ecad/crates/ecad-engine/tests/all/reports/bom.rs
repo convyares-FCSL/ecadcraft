@@ -493,6 +493,21 @@ fn missing_for_names_are_checked_and_fixed() {
     assert!(checks(&mut f.h, "part-for-missing").is_empty());
 }
 
+/// One part on several lines is a repeat only when the lines serve the same thing: inserts for other fuses are not.
+#[test]
+fn a_part_on_lines_for_other_fuses_is_no_repeat() {
+    let mut f = fixture(0x47_0c);
+    let bank = f.f01.hex();
+    f.h.run("partline", json!({"device": bank, "add": {"part_number": "FU-5T", "for": "1"}})).unwrap();
+    f.h.run("partline", json!({"device": bank, "add": {"part_number": "FU-5T", "for": "2"}})).unwrap();
+    assert!(checks(&mut f.h, "part-twice").is_empty());
+    let warnings = f.h.cfg(|p| p.reports().check_counts().1);
+    f.h.run("partline", json!({"device": bank, "add": {"part_number": "FU-5T", "for": "2"}})).unwrap();
+    assert_eq!(checks(&mut f.h, "part-twice").len(), 1);
+    assert_eq!(f.h.cfg(|p| p.reports().check_counts().1), warnings + 1, "the badge counts it");
+    same_as_built(&mut f.h);
+}
+
 /// A part line edit recomputes only its device; an unrelated edit leaves the BOM entries alone.
 #[test]
 fn a_part_line_edit_recomputes_one_device() {
