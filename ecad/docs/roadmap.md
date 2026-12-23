@@ -158,6 +158,7 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | CHK-2 | A stored value the app cannot read is shown as a check, not quietly replaced | Partly: ratings, cables and power | Design |
+| CHK-6 | + and − recorded on connection points, so a reversed supply is caught | Not built | Owner |
 
 **Panel, power and 3D**
 
@@ -260,6 +261,7 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-1 | Several networks on one node, each with its address | One | Owner |
 | PLC-2 | A slot with its own network and address | Not built | Owner |
 | PLC-3 | A channel marked not used, with a default text, that quiets its checks | Greyed | Owner |
+| PLC-17 | Cards named by their node and slot in a new project; it stays a setting | Partly: a setting, and the default is the card's own tag | Owner |
 | PLC-4 | Safety on each channel, starting from its slot | On the card only | Owner |
 | PLC-5 | Scaling on each analogue channel: minimum, maximum and unit | Not built | Owner |
 | PLC-6 | A signal type for each channel | One for a group of channels | Owner |
@@ -624,9 +626,7 @@ SolidCraft, through the panel exchange file.
 
 | # | Question |
 | --- | --- |
-| PLC-17 | Is a card always named by its node and slot? It is a setting today, and the default is still the card's own tag |
 | WIR-17 | Does a wire's own part ever go on the BOM? The earlier decision was never |
-| CHK-6 | Are + and − recorded on connection points, so reversed polarity is caught? |
 | FIL-23 | Where do new projects go: Documents, or a local folder that OneDrive does not touch? |
 | UI-17 | Is the Share button still wanted? |
 | FIL-24 | Do project files change from `.ecad` to `.ecadproj`? PTC Creo Schematics uses `.ecad` for wire lists. Libraries stay `.ecadlib` |

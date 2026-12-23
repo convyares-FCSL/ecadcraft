@@ -100,4 +100,5 @@ The ledger model is right; the format is not freezable yet. These are the entry 
 - **A printed language held by the project,** apart from the app's own language: the words printed on pages and reports.
 - **What the other lanes must store.** The PLC, terminal, device and drawing lanes of 0.2.9 to 0.2.12 say which fields they need, and
   this release adds them together, so the record version moves once.
+- **Polarity on connection points:** + or − where a point has one, so a reversed supply is caught.
 - **One written statement of what "frozen" covers:** records and ops, chunks, meta, and the `.ecadlib` seams.
