@@ -203,7 +203,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | --- | --- | --- | --- |
 | TER-2 | Reorder a strip by dragging, and swap a terminal's top and bottom | Greyed | Owner |
 | TER-3 | Type or paste terminals from a spreadsheet | Not built | Design |
-| TER-4 | Add jumpers and accessories from the table | Greyed there; the drawing tools do it | Owner |
 | TER-5 | Turn a terminal into a level of its neighbour and back, and a fuse terminal back into a device | Greyed | Design |
 | TER-6 | End stops, end plates and dividers placed by rule, with a check for a strip that has none | Placed by hand | Owner |
 | TER-7 | Test plugs, shield clamps and other rail parts on a strip | Not built | Design |
@@ -216,6 +215,8 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-14 | The terminal types a project offers, as a list in the project | Not built | Use |
 | TER-15 | A new-number choice per position, bars on several levels listed right, and a potential's name over its terminals | To check | Use |
 | TER-16 | A strip's tag printed clear of the wires, left of its first terminal | It can cross a wire | Use |
+| TER-18 | The Reports window's Accessory menu in French and German: the command it runs is translated, so nothing is placed | To check | Use |
+| TER-19 | A jumper bar that joins two potentials (L1 to L3, say) stands out in Checks | Listed as information, not as an error | Use |
 
 **Wires and cables**
 

@@ -115,6 +115,13 @@ The ribbon edits the strip shown and the terminal picked in the table. Each is o
   row it removes the accessory.
 - **Move up** and **Move down** change places with the terminal before or after.
 - **Renumber** opens the Renumber dialog for this strip.
+- **Link** joins the terminals picked with a jumper bar: hold Ctrl or Shift and click two or more. It joins exactly
+  those picked, not one between them. As on the page, a link between two potentials is made, and Checks lists it as
+  **Mixed potentials in one net**.
+- **Unlink** takes off the jumper bar on the terminals picked. Where several meet, pick every terminal of the one to
+  take off.
+- **Accessory** opens a menu: a partition, end plate, end stop or strip label after the picked terminal, a marker on
+  it, and the strip's own ends and markers.
 
 A terminal keeps its rating, marker, accessories and jumper bars when its number changes, and a part line stays with
 the terminals it is for. An inserted spare never joins a jumper bar.

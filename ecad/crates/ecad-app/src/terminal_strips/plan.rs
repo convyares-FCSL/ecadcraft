@@ -100,6 +100,8 @@ pub enum PlanRow {
         term: TerminalCell,
         /// Its type's part number, from the strip's part set.
         part: String,
+        /// The numbers of the jumper bars on this level.
+        bars: Vec<u32>,
     },
     /// An accessory in a gap.
     Gap {
@@ -169,6 +171,7 @@ fn plan_rows(s: &StripData, accessories: bool, style: ecad_model::ReferenceStyle
                 let text = r.bridge_group.map_or_else(String::new, |g| format!("\u{25cf} {g}"));
                 out.push(PlanRow::Block {
                     tag: s.tag.clone(),
+                    bars: at.iter().filter(|(_, on)| *on).map(|(l, _)| l.n).collect(),
                     first: s.first_of_position(i),
                     marker: s.acc.markers.contains(&r.label),
                     lanes: LaneCell { lanes, text },
@@ -200,6 +203,11 @@ fn plan_rows(s: &StripData, accessories: bool, style: ecad_model::ReferenceStyle
 impl TerminalStripPlanSource {
     pub fn row(&self, k: BlockKey) -> Option<&PlanRow> {
         self.rows.get(&k)
+    }
+
+    /// Strip `c`'s rows, in plan order.
+    pub(crate) fn strip_rows(&self, c: DeviceId) -> impl Iterator<Item = (BlockKey, &PlanRow)> {
+        self.by_strip.get(&c).into_iter().flatten().filter_map(|k| Some((*k, self.rows.get(k)?)))
     }
 
     /// Replace strip `c`'s rows with `rows` (none: the strip went). Returns the keys touched: its
@@ -256,7 +264,7 @@ impl TableSource for TerminalStripPlanSource {
                     _ => Cell::Empty,
                 };
             }
-            PlanRow::Block { tag, row, first, marker, lanes, place, term, part } => {
+            PlanRow::Block { tag, row, first, marker, lanes, place, term, part, .. } => {
                 if col == POSITION {
                     return Cell::Terminal(term.clone());
                 }

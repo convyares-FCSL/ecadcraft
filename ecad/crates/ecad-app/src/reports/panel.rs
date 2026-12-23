@@ -912,6 +912,24 @@ impl PrintBook {
     }
 }
 
+/// What the Accessory menu offers at position `at` of strip `c`, which has a marker or not: (words, `accessory` params).
+pub(crate) fn accessory_menu_at(c: ecad_model::DeviceId, at: &str, marked: bool) -> Vec<(String, serde_json::Value)> {
+    use serde_json::json;
+    let s = c.hex();
+    let marker = if marked {
+        (tr!("reports.panel.remove_the_marker_on", at = at.to_string()), json!({"strip": s, "at": at, "on": true, "items": null}))
+    } else {
+        (tr!("reports.panel.marker_on", at = at.to_string()), json!({"strip": s, "at": at, "on": true, "items": ["marker"]}))
+    };
+    vec![
+        (tr!("reports.panel.after_partition", at = at.to_string()), json!({"strip": s, "at": at, "add": ["partition"]})),
+        (tr!("reports.panel.after_end_plate", at = at.to_string()), json!({"strip": s, "at": at, "add": ["end_plate"]})),
+        (tr!("reports.panel.after_end_stop", at = at.to_string()), json!({"strip": s, "at": at, "add": ["end_stop"]})),
+        (tr!("reports.panel.after_strip_label", at = at.to_string()), json!({"strip": s, "at": at, "add": ["strip_label"]})),
+        marker,
+    ]
+}
+
 /// The Accessory menu's items: (words, `accessory` params) for strip `c`.
 pub(crate) fn accessory_menu(c: ecad_model::DeviceId) -> Vec<(&'static str, serde_json::Value)> {
     use serde_json::json;

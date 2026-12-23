@@ -209,6 +209,12 @@ pub enum TerminalsRun {
     Delete,
     MoveUp,
     MoveDown,
+    /// Join the picked terminals with a jumper bar.
+    Link,
+    /// Take off the jumper bar on the picked terminals.
+    Unlink,
+    /// Open the accessory menu for the picked terminal and its strip.
+    Accessory,
 }
 
 /// What a Publish ribbon button does.
@@ -652,8 +658,8 @@ pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group
     }
 }
 
-/// Why the other terminal editing buttons are greyed.
-const WHY_TERMINALS: &str = "Not available here yet; links and accessories are added on the page, in Draw.";
+/// Why Promote and Demote are greyed.
+const WHY_TERMINALS: &str = "Making a terminal a level of its neighbour, and back, comes later.";
 
 /// Terminals ▸ Strips: the strip, its positions, its links and accessories, then the tables' own.
 const TERMINALS: &[Group] = &[
@@ -679,7 +685,16 @@ const TERMINALS: &[Group] = &[
         ],
         &[],
     ),
-    g("Connect", 3, &[off("Link", Icon::Connect, WHY_TERMINALS), off("Accessory", Icon::Pin, WHY_TERMINALS)], &[]),
+    g(
+        "Connect",
+        3,
+        &[
+            b("Link", Icon::Connect, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Link))),
+            b("Unlink", Icon::Disconnect, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Unlink))),
+            b("Accessory", Icon::Pin, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Accessory))),
+        ],
+        &[],
+    ),
     SHOW,
     DATA,
     GO_TO,

@@ -3,6 +3,16 @@
     "cmd.stripnew": "New Terminal Strip",
     "cmd.stripposition": "Strip Position",
     "terminal_strips.edit.no_strip_yet": "There is no terminal strip yet: make one with New strip.",
-    "terminal_strips.edit.pick_a_terminal_first": "Pick a terminal in the table first."
+    "terminal_strips.edit.pick_a_terminal_first": "Pick a terminal in the table first.",
+    "terminal_strips.edit.pick_two_to_link": "Pick two or more terminals of this strip to link: hold Ctrl or Shift and click them in the table.",
+    "terminal_strips.edit.no_link_here": "No link joins the terminals picked.",
+    "terminal_strips.edit.several_links_here": "More than one link joins the terminals picked: pick every terminal of the one to take off.",
+    "reports.panel.after_partition": "After {at}: partition",
+    "reports.panel.after_end_plate": "After {at}: end plate",
+    "reports.panel.after_end_stop": "After {at}: end stop",
+    "reports.panel.after_strip_label": "After {at}: strip label",
+    "reports.panel.marker_on": "Marker on {at}",
+    "reports.panel.remove_the_marker_on": "Remove the marker on {at}",
+    "shell.ribbon.unlink": "Unlink"
   }
 }
