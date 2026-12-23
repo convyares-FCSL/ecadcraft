@@ -65,6 +65,21 @@ branch and its own part of the code, so five to ten agents can work at once:
 - **Shared files** (the ribbon table and the app's texts) are changed in small commits and merged daily.
 - **Agree the look first** with the owner for a new screen or tool, a few at a time, so lanes do not wait in a queue at the end.
 
+## Settled
+
+These hold until the owner changes them here. A review, a lane or a new idea does not reopen them; it adds an item below, and agreed work keeps
+its place.
+
+- **The order:** the releases above, with 0.3.0 as the app mostly complete, 0.4.0 for libraries and 0.5.0 for makers' data. The first public
+  release is most likely 0.5.0.
+- **The name** is ECADCraft.
+- **An independent, open source app** under MIT or Apache-2.0. It works alongside SolidCraft through the panel exchange file, and does not become
+  a plugin or a part of another app.
+- **ECAD leaves CADCraft beside the 0.2.x releases,** and the repository is reorganised once, at 0.3.0.
+- **No backward compatibility before the first public release,** and always after it.
+- **Parts and symbols come from library files,** never built into the program.
+- **The reference pack shows what the app must be able to do;** it is not the standard, and the app is never made worse to match it.
+
 ## Who it is for
 
 A small production team, or one electrical designer, who has to design and release a panel without the resources a
@@ -429,6 +444,7 @@ A real job from the first page to an issued book and a tested panel, with no hal
 | TOOL-3 | ECAD stands on its own: the branch that leaves CADCraft merged, and the repository reorganised once ([brief](briefs/leaving-cadcraft.md)) | Not built | Owner |
 | TOOL-4 | README screenshots retaken, with diagrams | Partly | Owner |
 | TOOL-5 | Typed errors in every crate | To check | Design |
+| TOOL-9 | Small code follow-ups that keep the crates apart ([brief](briefs/code-follow-ups.md)) | Not built | Design |
 | TOOL-6 | A licence check on every dependency | Not built | Design |
 
 **Files, history and format**
@@ -492,7 +508,7 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 
 ## Release 0.5.0: manufacturer data and the first public release
 
-Real makers' data, and the app given to people we don't know, marked as a preview and under its final name.
+Real makers' data, and the app given to people we don't know, marked as a preview.
 
 **PLC and network**
 
@@ -512,8 +528,8 @@ Real makers' data, and the app given to people we don't know, marked as a previe
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| TOOL-7 | An installer, tried on a PC with no developer tools | A release build command | Review |
-| TOOL-8 | A one-page website, three short videos, and three outside people who draw a page first | Not built | Review |
+| TOOL-7 | An installer built on GitHub and tried on a PC with no developer tools, with nothing of the builder's machine in it and every licence listed | A release build command | Review |
+| TOOL-8 | A one-page website (who it is for, what it does not do), three short videos (a first circuit, a cable and a strip, issuing the PDF), and three outside people who draw a page first | Not built | Review |
 
 **Files, history and format**
 
@@ -595,6 +611,8 @@ SolidCraft, through the panel exchange file.
 | CHK-6 | Are + and − recorded on connection points, so reversed polarity is caught? |
 | FIL-23 | Where do new projects go: Documents, or a local folder that OneDrive does not touch? |
 | UI-17 | Is the Share button still wanted? |
+| FIL-24 | Do project files change from `.ecad` to `.ecadproj`? PTC Creo Schematics uses `.ecad` for wire lists. Libraries stay `.ecadlib` |
+| UI-18 | Is the monkey the app's icon and mascot? |
 
 ## Dropped
 
