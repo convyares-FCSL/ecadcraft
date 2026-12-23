@@ -3,7 +3,8 @@
 use ecad_app::devices::list as devices;
 use ecad_app::terminal_strips::plan as connection_points;
 use ecad_widgets::table::{Align, Changed, TableSource};
-use eframe::egui::{Event, Key, Modifiers};
+use eframe::egui::accesskit::Role;
+use eframe::egui::{Event, Key, Modifiers, PointerButton};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use {ecad_app::reports::panel, ecad_app::shell::app::App};
@@ -206,10 +207,15 @@ fn terminal_blocks_table_types_a_terminal_in_one_transaction() {
     let label = v.source.row_label(first, &ecad_widgets::table::Words::default());
     let rebuilds = v.rebuilds;
 
-    // Type the first terminal's position in place: one transaction.
-    h.get_by_label(&label).click();
-    h.run_steps(2);
-    h.state_mut().dialogs.reports.as_mut().unwrap().connection_points.table.cursor_col = Some(connection_points::POSITION);
+    // Click the first terminal's cell and type its position in place: one transaction.
+    let column = h.get_by_role_and_label(Role::ColumnHeader, "Terminal").rect().center().x;
+    let at = eframe::egui::pos2(column, h.get_by_label(&label).rect().center().y);
+    h.event(Event::PointerMoved(at));
+    for pressed in [true, false] {
+        h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        h.run_steps(1);
+    }
+    h.run_steps(1);
     let before = head(&mut h);
     edit(&mut h, "Edit Terminal", "7");
     assert_eq!(head(&mut h), before + 1, "one transaction: {:?}", h.state().dialogs.reports.as_ref().unwrap().connection_points.table.refusal);

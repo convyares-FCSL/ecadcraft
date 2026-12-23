@@ -19,6 +19,7 @@
 //!   one with a feed of its own are not this. A free line end does not count as a feed.
 //! - **A supply's outputs joined**: a power supply, battery or transformer with outputs of two names (`+` and `-`), on one
 //!   net. One with outputs of more names is not judged: some may be meant to be joined.
+//! - A load or a supply on a net where a terminal strip joins a line to a return has no row of its own: the bar's says it.
 //! - Two points the symbol itself bridges are one point of the device, never a fault.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -27,13 +28,14 @@ use ecad_model::connectivity::wiring::PotentialKind;
 use ecad_model::objects::devices::Operator;
 use ecad_model::{DeviceType, NetData, Node, PointRole};
 
+use super::joined::joined_on_strips;
 use super::places::connection_point_place;
 use super::*;
 
 /// One pole of a device: its line or common point, and the other side (a change-over has two).
-struct Pole {
-    a: ConnectionPointId,
-    others: Vec<ConnectionPointId>,
+pub(super) struct Pole {
+    pub(super) a: ConnectionPointId,
+    pub(super) others: Vec<ConnectionPointId>,
 }
 
 /// Point `t`'s label.
@@ -43,7 +45,7 @@ fn label(doc: &Document, t: ConnectionPointId) -> &str {
 
 /// The poles of device `c`: those drawn, and by IEC 60947 pin pairs those of a protective device and of any other device
 /// a trace crosses by pairs.
-fn poles(doc: &Document, c: DeviceId) -> Vec<Pole> {
+pub(super) fn poles(doc: &Document, c: DeviceId) -> Vec<Pole> {
     use DeviceType as T;
     match doc.devices().get(&c).map(|d| &d.device_type) {
         None | Some(T::TerminalStrip(_) | T::Connector(_) | T::PlcRack(_) | T::PlcModule(_) | T::Busbar(_)) => return Vec::new(),
@@ -88,7 +90,7 @@ fn load_points(doc: &Document, c: DeviceId, poles: &[Pole]) -> Vec<ConnectionPoi
     doc.connection_points_of(c).filter(|(t, x)| !x.protective_earth && !(coil && of_pole(*t))).map(|(t, _)| t).collect()
 }
 
-fn net_of(doc: &Document, t: ConnectionPointId) -> Option<(NetKey, &NetData)> {
+pub(super) fn net_of(doc: &Document, t: ConnectionPointId) -> Option<(NetKey, &NetData)> {
     let conn = doc.connectivity();
     conn.net_of_connection_point(t).and_then(|n| Some((n, conn.net(n)?)))
 }
@@ -121,11 +123,17 @@ fn joined_outputs(doc: &Document, c: DeviceId) -> Option<(ConnectionPointId, Con
     a.iter().flat_map(|a| b.iter().map(move |b| (*a, *b))).find(|(a, b)| joined(doc, c, *a, *b))
 }
 
+/// Whether point `t`'s net is a line and a return joined on a terminal strip: that row says it ([`super::joined`]), and
+/// what else is on the net only follows from it.
+fn shorted_on_a_strip(doc: &Document, t: ConnectionPointId) -> bool {
+    net_of(doc, t).is_some_and(|(id, net)| net.potentials.len() + net.names.len() > 1 && joined_on_strips(doc, id, net).shorts_a_line)
+}
+
 /// The rows of device `c`: a load with two of its points on one net, a pole with both sides on one net, a supply's outputs
 /// joined.
 pub(super) fn device_shorts(doc: &Document, c: DeviceId) -> Vec<Check> {
     let mut out = Vec::new();
-    if let Some((a, b)) = joined_outputs(doc, c) {
+    if let Some((a, b)) = joined_outputs(doc, c).filter(|(a, _)| !shorted_on_a_strip(doc, *a)) {
         let said = Sentence::new("{tag}: its outputs {a} and {b} are joined")
             .with("tag", crate::devices::tags::tag_words(doc, c))
             .with("a", label(doc, a).to_string())
@@ -146,7 +154,7 @@ pub(super) fn device_shorts(doc: &Document, c: DeviceId) -> Vec<Check> {
     let motor = crate::devices::supply::motor_of(doc, c).is_some();
     if points.len() == 2 || (motor && points.len() == 3) {
         for (i, a) in points.iter().enumerate() {
-            for b in points.iter().skip(i + 1).filter(|b| joined(doc, c, *a, **b)) {
+            for b in points.iter().skip(i + 1).filter(|b| joined(doc, c, *a, **b) && !shorted_on_a_strip(doc, *a)) {
                 let s = if motor {
                     Sentence::new("{tag}: {a} and {b} are on one net")
                 } else {

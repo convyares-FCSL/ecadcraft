@@ -16,6 +16,7 @@
 //! | `CreateWire` / `DeleteWire` (the commit's wire rewrite included) | that conductor; the connection points at its ends; their nets (before and after) and the nets sharing their numbers |
 //! | any op that changes a net | the wiring rows ([`miswired`]) of the devices with two points on it, and of those that had such a row |
 //! | the same | the supplies that go nowhere: at the devices touched, and at those whose last trace visited a net it changed (the nets are kept) |
+//! | the same | the potentials joined on a strip: at that net, and at those whose last trace visited it |
 //! | the same | the terminals not linked: at the strips on the changed nets, and at those whose last trace visited one |
 //! | `AddRoute` / `RemoveRoute` / `ModifyRoute` | that route (open end, loose route, looks connected, drawn away); free route ends near its old and new path; the connection points it lands on before and after |
 //! | `AddConnectionPoint` / `RemoveConnectionPoint` / `ModifyConnectionPoint` (its role) | that point, its device and its net |
@@ -49,6 +50,7 @@ use ecad_model::look::Look;
 pub mod cables;
 pub(crate) mod devices;
 mod grid;
+mod joined;
 pub mod kept;
 mod miswired;
 pub mod nets;
@@ -164,6 +166,8 @@ macro_rules! check_kinds {
 #[rustfmt::skip]
 check_kinds! {
     JoinsPotentials = "joins-potentials", Error, "Net joins two potentials";
+    /// Two potentials joined on a terminal strip that may be one supply ([`joined`]).
+    PotentialsToCheck = "potentials-to-check", Warning, "Terminals of two potentials joined";
     SharedNumber = "shared-number", Error, "Two nets share a number";
     TwoFixed = "two-fixed", Error, "One net, two fixed numbers";
     OpenEnd = "open-end", Warning, "Open end";
@@ -683,6 +687,8 @@ impl Check {
     /// (`-X10's halves differ: …`), a rating row says its values. `None` for a row whose text is its kind's words.
     pub fn own_sentence(&self) -> Option<&Sentence> {
         match self.kind {
+            // Joined on a terminal strip: where, and what is joined.
+            Kind::JoinsPotentials | Kind::PotentialsToCheck if !self.said.is_subject() => Some(&self.said),
             Kind::ConnectorPinTwice
             | Kind::ConnectorFamily
             | Kind::ConnectorSize
