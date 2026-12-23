@@ -17,7 +17,7 @@ own word. Don't reuse one id for both.
 | panel / enclosure | the cabinet or box the devices are built into | armoire (coffret for a small wall box) | Gehäuse (Schaltschrank for a floor-standing cabinet) | a part of the window; never "enveloppe" |
 | panel | the cabinet that holds the devices | armoire | Schaltschrank | a part of the window |
 | tag | a device's tag (`-K01`) | repère | Kennzeichen | a PLC variable |
-| tag | a PLC variable | variable automate | SPS-Variable | a device's tag |
+| PLC variable | a channel's name in the PLC program | variable automate | SPS-Variable | a device's tag |
 | number | a noun: a wire number, a field | numéro | Nummer | the action |
 | number | a verb: give numbers | numéroter | nummerieren | the noun |
 | rating | a device's rated value | calibre | Bemessungswert | what a cable carries |
@@ -26,8 +26,8 @@ own word. Don't reuse one id for both.
 | release | a verb: issue the documents | diffuser | freigeben | the noun |
 | current | electric current (amperes) | courant | Strom | up to date |
 | current | up to date: the current revision | actuel, actuelle | aktuell | electric current |
-| Manufacturer Part No | the manufacturer's number for a part | référence | Teilenummer | the supplier's number |
-| Supplier Part No | the supplier's or stock number for a part | numéro d'article | Artikelnummer | the manufacturer's number |
+| Manufacturer Part No | the manufacturer's number for a part | référence fabricant | Herstellerteilenummer | the supplier's number |
+| Supplier Part No | the supplier's or stock number for a part | référence fournisseur | Lieferantenteilenummer | the manufacturer's number |
 
 Where English that two ids share is read by its English (a label kept in a table, or a word CADCraft draws),
 `rekey-map.json` names the id it takes: "Current" reads as electric current, because the revision rows read
@@ -92,7 +92,7 @@ their own id.
 | theme | thème | Design | |
 | coil / contact / change-over contact | bobine / contact / contact inverseur | Spule / Kontakt / Wechsler | |
 | fuse | fusible | Sicherung | |
-| Manufacturer / Manufacturer Part No | fabricant / référence | Hersteller / Teilenummer | Supplier Part No is numéro d'article / Artikelnummer; the English names are the list in [Fields](fields.md#shown-names) |
+| Manufacturer / Manufacturer Part No | fabricant / référence fabricant | Hersteller / Herstellerteilenummer | Supplier Part No is référence fournisseur / Lieferantenteilenummer; the English names are the list in [Fields](fields.md#shown-names) |
 | part (in a device's part set) | article | Artikel | |
 | box (a function or location box) | cadre | Rahmen | the same words as the page frame for now; a checker may choose words that keep the two apart |
 | description | désignation | Beschreibung | |

@@ -259,6 +259,7 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-2 | A slot with its own network and address | Not built | Owner |
 | PLC-3 | A channel marked not used, with a default text, that quiets its checks | Greyed | Owner |
 | PLC-17 | Cards named by their node and slot in a new project; it stays a setting | Partly: a setting, and the default is the card's own tag | Owner |
+| PLC-18 | A PLC card's kind called PLC type everywhere, commands and the file included (`function` becomes `plc_type`), and a channel's name PLC variable; function means the `=` aspect only | Partly: shown names only | Owner |
 | PLC-4 | Safety on each channel, starting from its slot | On the card only | Owner |
 | PLC-5 | Scaling on each analogue channel: minimum, maximum and unit | Not built | Owner |
 | PLC-6 | A signal type for each channel | One for a group of channels | Owner |
@@ -374,6 +375,7 @@ What a small team does with a finished drawing.
 | REP-16 | A connector plan report | Not built | Design |
 | REP-17 | An issued folder with DXF, a zip and a transmittal | Not built | Design |
 | REP-18 | DXF: symbols exploded on request, tags as attributes, no doubled card edges | Blocks only | Design |
+| REP-22 | More units for a part than each, metre and pack (a set, a roll, a litre), and `each` typed and stored instead of `pcs` | Each, metre and pack | Owner |
 
 **Files, history and format**
 
@@ -391,7 +393,7 @@ The app looks and feels finished to someone who opens it for the first time.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| UI-1 | A new theme that gives the app its own look | Not built | Owner |
+| UI-1 | Several themes to choose from, one of them the app's own look | Not built | Owner |
 | UI-2 | No dead buttons: every greyed control is built by now, or gone, and every command has its control | About 60 greyed ribbon entries | Review |
 | UI-3 | Step to the next or previous check from the ribbon, and pages in a long Checks table | Greyed | Design |
 | UI-4 | An editor in its own window, for a second screen | Greyed | Design |

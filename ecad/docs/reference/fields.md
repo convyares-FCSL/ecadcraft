@@ -26,15 +26,25 @@ and guide uses the shown name, and a new field is named here first. The stored a
 
 | Shown name | What it is | Never shown as |
 | --- | --- | --- |
-| Tag | The device's own designation, `-K01` | Name, Reference |
+| Tag | The designation of a device, cable, strip or other tagged object, `-K01`; nothing else is a tag | Name, Reference |
 | Description | What it is, in words | |
 | Manufacturer | Who makes the part | Maker |
 | Manufacturer Part No | The manufacturer's number for it | Part number, on its own |
 | Supplier | Who it is bought from | |
 | Supplier Part No | The supplier's number for it | Article number, Order code |
 | Qty | How many, or what length | Quantity |
-| Unit | What Qty counts: pieces or metres | |
+| Unit | What Qty counts: `each`, `m`, `pack of 10` | Style; `pcs` |
 | Pack size | Pieces in one pack | Pack |
+| Function | What an object is for, the IEC 81346 `=` aspect; nothing else is a function | |
+| Location | Where it is, the IEC 81346 `+` aspect | |
+| Device type, Cable type, Wire type, PLC type | Always in full; PLC type is what a PLC card is (`DI`, `DQ`, `AI` …) | Type, on its own; Card type, Card function |
+| PLC variable | The name a channel has in the PLC program | PLC tag, Tag |
+
+A part is described the same way whatever it belongs to: a terminal, a PE terminal, an accessory, a cable, an
+enclosure and a connector all show **Manufacturer** and **Manufacturer Part No**, under a heading that says which item
+it is, never "PE maker" or "Terminal part number".
+
+**Style** is how something looks (a wire label's, an arrow's), never a property of a part.
 
 A sentence may write them out ("the manufacturer part number is blank"). A project's display name replaces the shown
 name wherever the field appears.
@@ -152,9 +162,9 @@ The BOM row's words come from the size or profile unless the part has its own de
 | --- | --- | --- |
 | Rack: network, address, head, address style, supply, backplane budget, power | typed | no |
 | Card: rack, slot | typed | yes |
-| Card: function, attributes, address, start, size, supply, backplane current | typed | function: yes; others no |
+| Card: PLC type, attributes, address, start, size, supply, backplane current | typed | PLC type: yes; others no |
 | Channel: number | typed (identity) | identity |
-| Channel: text, address, PLC tag, safe state | typed | text: yes; others no |
+| Channel: text, address, PLC variable, safe state | typed | text: yes; others no |
 
 ## Page
 
