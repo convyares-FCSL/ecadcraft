@@ -30,7 +30,7 @@ output, done better:
 - **Conductors:** each one is drawn as it is wired. Its label shows the wire number, cross-section
   and colour (`L-01 2.5 Brown`), and every conductor on one potential shares the number (`24V-07`).
   Cable cores are labelled `W01 / BRN / 1.5` at their ends.
-- **Devices:** IEC tags (`-K01`, `-Q03`, `-TB01`), dashed location boxes (`+09-02-A001`), contact
+- **Devices:** IEC tags (`-K01`, `-Q03`, `-TB01`), dashed location boxes (`+10-20-B001`), contact
   references under contacts (`110-B-5`), contact mirror tables under coils, PLC cards with
   channel labels.
 - **Generated pages:** cover, revision list and contents, BOM by location, a graphical page per

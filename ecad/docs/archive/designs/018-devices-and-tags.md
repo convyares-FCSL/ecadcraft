@@ -295,7 +295,7 @@ device representation shows:
 ```
 Device -K1   Contactor / relay coil
 Maker: Acme   Part number: CX-9-24DC
-Location: +09-02   Function: =PWR             (only when either is set)
+Location: +10-20   Function: =PWR             (only when either is set)
 This symbol: NO contact 13/14, page 2 "Control"
 Also: coil A1/A2 page 1 "Supply"; NC contact 21/22 page 2
   13 -> W5        14 (not connected)

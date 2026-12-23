@@ -158,6 +158,7 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | CHK-2 | A stored value the app cannot read is shown as a check, not quietly replaced | Partly: ratings, cables and power | Design |
+| CHK-6 | + and − recorded on connection points, so a reversed supply is caught | Not built | Owner |
 
 **Panel, power and 3D**
 
@@ -260,6 +261,7 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-1 | Several networks on one node, each with its address | One | Owner |
 | PLC-2 | A slot with its own network and address | Not built | Owner |
 | PLC-3 | A channel marked not used, with a default text, that quiets its checks | Greyed | Owner |
+| PLC-17 | Cards named by their node and slot in a new project; it stays a setting | Partly: a setting, and the default is the card's own tag | Owner |
 | PLC-4 | Safety on each channel, starting from its slot | On the card only | Owner |
 | PLC-5 | Scaling on each analogue channel: minimum, maximum and unit | Not built | Owner |
 | PLC-6 | A signal type for each channel | One for a group of channels | Owner |
@@ -307,6 +309,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-20 | Text and references: move one contact reference on its own, one arrow's style by right-click, unlink from the wheel, ratings placed like other text | Partly | Use |
 | DRW-21 | Shorter, cleaner wire routes on a crowded page | Partly | Use |
 | DRW-22 | A heading over a group of pins on a black-box device | Not built | Use |
+| DRW-30 | Labels that keep clear of wires, symbols and each other without tidying them by hand | Placed by rule, moved by hand; they can overlap on a crowded page | Review |
 | DRW-23 | Three-pole symbols that line up | To check | Review |
 | DRW-24 | Single-line page as a second picture of the same devices, with its tools | Greyed | Owner |
 | DRW-25 | Title blocks and frames built from ready elements (revision, field, notice, logo), with shapes as on a page | Partly: an editor | Owner |
@@ -544,8 +547,9 @@ Real makers' data, and the app given to people we don't know, marked as a previe
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| TOOL-7 | An installer built on GitHub and tried on a PC with no developer tools, with nothing of the builder's machine in it and every licence listed | A release build command | Review |
-| TOOL-8 | A one-page website (who it is for, what it does not do), three short videos (a first circuit, a cable and a strip, issuing the PDF), and three outside people who draw a page first | Not built | Review |
+| TOOL-7 | An installer built on GitHub and tried on a PC with no developer tools, with nothing of the builder's machine in it, the Microsoft runtime it needs included, every licence listed, and signed if a free signing scheme accepts it | A release build command | Review |
+| TOOL-8 | A one-page website (who it is for, what it does not do, how it differs from other free tools, how AI is used and checked), three short videos (a first circuit, a cable and a strip, issuing the PDF), and three outside people who draw a page first | Not built | Review |
+| TOOL-10 | The same real page drawn here and in another free electrical CAD, timed and compared for clarity | Not built | Review |
 
 **Files, history and format**
 
@@ -622,9 +626,7 @@ SolidCraft, through the panel exchange file.
 
 | # | Question |
 | --- | --- |
-| PLC-17 | Is a card always named by its node and slot? It is a setting today, and the default is still the card's own tag |
 | WIR-17 | Does a wire's own part ever go on the BOM? The earlier decision was never |
-| CHK-6 | Are + and − recorded on connection points, so reversed polarity is caught? |
 | FIL-23 | Where do new projects go: Documents, or a local folder that OneDrive does not touch? |
 | UI-17 | Is the Share button still wanted? |
 | FIL-24 | Do project files change from `.ecad` to `.ecadproj`? PTC Creo Schematics uses `.ecad` for wire lists. Libraries stay `.ecadlib` |
