@@ -213,3 +213,59 @@ fn terminals_with_a_fuse_of_their_own_are_quiet() {
     d.run("u", json!({}));
     assert_eq!(d.rows(Kind::StripNotLinked).len(), 1);
 }
+
+/// A supply -G98 with + and - each on a terminal of strip -X98, its wires carrying `named` potentials or none; then a bar
+/// joins the two terminals.
+fn joined_by_a_bar(d: &mut Drawn, named: Option<[&str; 2]>) {
+    d.place("psu", "G98", [100.0, 260.0]);
+    let strip = d.place("terminal_block", "X98", [100.0, 230.0])["device"].clone();
+    d.place("terminal_block", "X98", [125.0, 230.0]);
+    let wires = [vec![[100.0, 255.0], [100.0, 230.0]], vec![[105.0, 255.0], [105.0, 240.0], [125.0, 240.0], [125.0, 230.0]]];
+    for (i, w) in wires.iter().enumerate() {
+        match named {
+            Some(p) => d.live(w, p[i]),
+            None => d.wire(w),
+        };
+    }
+    assert!(d.rows(Kind::SupplyShorted).is_empty(), "each output on its own terminal");
+    d.run("jumper", json!({"strip": strip, "positions": "1-2"}));
+}
+
+#[test]
+fn a_bar_across_a_supplys_outputs_is_an_error_named_or_not() {
+    let mut d = Drawn::new("supply-shorted");
+    let joins = d.rows(Kind::JoinsPotentials);
+    joined_by_a_bar(&mut d, None);
+    let rows = d.rows(Kind::SupplyShorted);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(rows[0].contains("-G98") && rows[0].contains('+') && rows[0].contains('-'), "{rows:?}");
+    assert_eq!(d.rows(Kind::JoinsPotentials), joins, "no potential is named");
+    d.run("u", json!({}));
+    assert!(d.rows(Kind::SupplyShorted).is_empty());
+
+    let mut d = Drawn::new("supply-shorted-named");
+    let (joins, mixed) = (d.rows(Kind::JoinsPotentials).len(), d.rows(Kind::MixedPotentials).len());
+    joined_by_a_bar(&mut d, Some(["24V", "0V"]));
+    assert_eq!(d.rows(Kind::SupplyShorted).len(), 1);
+    let rows = d.rows(Kind::JoinsPotentials);
+    assert_eq!(rows.len(), joins + 1, "{rows:?}");
+    assert!(rows.iter().any(|r| r.contains("24V") && r.contains("0V")), "{rows:?}");
+    assert_eq!(d.rows(Kind::MixedPotentials).len(), mixed, "said once, as the error");
+}
+
+/// Two lines in one net, or a return at earth, may be meant: a note, as before.
+#[test]
+fn two_lines_or_an_earthed_return_in_one_net_stay_a_note() {
+    for (tag, pair) in [("two-lines", ["L1", "L2"]), ("earthed-return", ["0V", "PE"])] {
+        let mut d = Drawn::new(tag);
+        let (joins, mixed) = (d.rows(Kind::JoinsPotentials).len(), d.rows(Kind::MixedPotentials).len());
+        let strip = d.place("terminal_block", "X99", [100.0, 230.0])["device"].clone();
+        d.place("terminal_block", "X99", [125.0, 230.0]);
+        for (x, p) in [(100.0, pair[0]), (125.0, pair[1])] {
+            d.place("lamp", &format!("H{x}"), [x, 200.0]);
+            d.live(&[[x, 230.0], [x, 205.0]], p);
+        }
+        d.run("jumper", json!({"strip": strip, "positions": "1-2"}));
+        assert_eq!((d.rows(Kind::JoinsPotentials).len(), d.rows(Kind::MixedPotentials).len()), (joins, mixed + 1), "{pair:?}");
+    }
+}

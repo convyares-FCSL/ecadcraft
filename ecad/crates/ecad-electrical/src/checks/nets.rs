@@ -54,18 +54,24 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> Vec<Check
         }
     }
     if net.potentials.len() > 1 {
+        // A line joined to a return or an earth, by the kinds given in the table, is a short; any other mix is a note.
+        let short = shorts(doc, net);
+        let kind = if short { Kind::JoinsPotentials } else { Kind::MixedPotentials };
         let main = wiring::net_potential(doc, net).name;
         let w = &doc.settings().wiring;
         let odd = net.wires.iter().find(|c| doc.wires().get(c).and_then(|x| x.potential).is_some_and(|p| Some(w.potential_name(p)) != main));
         let (p, a) = odd.map_or((page, at), |c| conductor_place(doc, *c, None));
-        out.push(Check {
-            kind: Kind::MixedPotentials,
-            page: p,
-            at: a,
-            object: odd.map_or(object, |c| Object::Wire(*c)),
-            said: Sentence::subject(net.potentials.keys().map(|p| w.potential_name(*p)).collect::<Vec<_>>().join(", ")),
-            fix: None,
-        });
+        // An arrow's name may have said it already.
+        if !short || joined.is_empty() {
+            out.push(Check {
+                kind,
+                page: p,
+                at: a,
+                object: odd.map_or(object, |c| Object::Wire(*c)),
+                said: Sentence::subject(net.potentials.keys().map(|p| w.potential_name(*p)).collect::<Vec<_>>().join(", ")),
+                fix: None,
+            });
+        }
     }
     // A continuation name that is neither in the potentials table nor the net's own number (a
     // pair placed by Merge the nets): a warning, never a refusal. Only names
@@ -89,6 +95,14 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> Vec<Check
         out.push(Check { kind: Kind::UnknownName, page: p, at: a, object: o, said: Sentence::subject(which), fix: None });
     }
     out
+}
+
+/// Whether the wires of `net` carry a line and a return or an earth.
+fn shorts(doc: &Document, net: &NetData) -> bool {
+    use ecad_model::connectivity::wiring::PotentialKind as P;
+    let w = &doc.settings().wiring;
+    let kinds: BTreeSet<P> = net.potentials.keys().filter_map(|p| w.potential(&w.potential_name(*p))?.kind).collect();
+    kinds.contains(&P::Line) && (kinds.contains(&P::Return) || kinds.contains(&P::Earth))
 }
 
 // The Looks connected row's words and fix: free route ends that meet are

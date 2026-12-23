@@ -107,12 +107,15 @@ right.** What each one does not see is listed under the table.
 | Load with both sides on one net | `load-shorted` | Error | Both points of a coil, a lamp or another two-point load are joined, so it can never work, or two winding points of a three-lead motor are. The earth point does not count. |
 | Contact with both sides on one net | `contact-bypassed` | Warning | Both sides of one pole of a contact, breaker, fuse or overload relay are joined, so opening it changes nothing. Poles in series or in parallel are not this. |
 | Supply that goes nowhere | `supply-dead-end` | Warning | A pole has a wire on one side and nothing on the other, while another pole of the same device is wired through, and the line into it comes to no load. The row names the point with no wire. |
+| Supply with its outputs joined | `supply-shorted` | Error | The two outputs of a power supply, battery or transformer (such as + and -) are on one net, whether or not the wires name a potential. |
 | Terminals of one potential not linked | `strip-not-linked` | Warning | Two groups of terminals on one strip carry the same potential and no jumper bar or wire joins them; one is fed and nothing feeds the other, which goes to loads. The row names the terminals nothing feeds. An earth is left out, and so are groups with a fuse of their own or with different wire numbers fixed by hand. |
 
 What they do not see:
 
 - A load with more than two points (a two-colour lamp, a valve with two coils) and a motor with more than three winding
   points: two of them may belong together, so none is reported.
+- Two outputs joined on a supply with outputs of more than two names, unless their wires carry a line and a return
+  potential (then **Net joins two potentials** says it).
 - A pole bypassed through another device, such as a second contact left closed across it.
 - A supply that goes nowhere at a device none of whose poles is wired through: it looks like a device still being drawn.
 - A supply that goes nowhere when the same line also feeds something else, ends in a free line, an arrow with no partner
@@ -128,7 +131,7 @@ drawn straight to the terminals. Give the two supplies different potential names
 
 | Shown as | Name | Severity | Means |
 | --- | --- | --- | --- |
-| Net joins two potentials | `joins-potentials` | Error | One net carries two potential names. |
+| Net joins two potentials | `joins-potentials` | Error | One net carries two potential names from its arrows, or its wires carry a line and a return or an earth (24V and 0V, L1 and PE), by the kinds given in the potentials table. A jumper bar that does this is placed and reported here, not refused. |
 | Two nets share a number | `shared-number` | Error | Two separate nets have the same wire number. |
 | One net, two fixed numbers | `two-fixed` | Error | Two wire numbers were fixed by hand on one net. |
 | Open end | `open-end` | Warning | A wire ends on nothing. A supply's line (one end free, the other on a connection point whose wires carry a potential) is where the supply goes on: no open end and no "no wire yet". |
@@ -141,7 +144,7 @@ drawn straight to the terminals. Give the two supplies different potential names
 | Connection point has more wires than it accepts | `over-count` | Error | More wires land than the point allows. |
 | Continuation without partner | `lonely-continuation` | Note | A continuation has no other end with its name. |
 | Arrow with wires on both its tail and its tip | `arrow-landed-twice` | Warning | A wire lands on one place of an arrow, never both. |
-| Mixed potentials in one net | `mixed-potentials` | Note | |
+| Mixed potentials in one net | `mixed-potentials` | Note | Any other mix, such as two lines, or a return at earth. |
 | Unnumbered nets | `unnumbered` | Note, count | Nets with no wire number (fix: **Number them**). |
 | Continuation name not a potential | `unknown-name` | Warning | |
 | Wire numbers provisional | `provisional-wires` | Warning, count | Nets without a number while provisional tags are on. |

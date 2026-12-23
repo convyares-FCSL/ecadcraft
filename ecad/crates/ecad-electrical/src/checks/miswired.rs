@@ -1,5 +1,5 @@
 //! Wiring that can't work: a load or a contact with both sides on one net, a supply that goes nowhere, a strip's terminals
-//! of one potential that were never linked.
+//! of one potential that were never linked, a supply's two outputs joined.
 //!
 //! These are facts of the circuit, read from typed device types, drawn poles and nets; nothing is read from a tag or a
 //! description, and no rule knows a particular device. A row says something is wrong; no row does not say the wiring is
@@ -17,6 +17,8 @@
 //! - **Not linked** ([`strip_links`]): on one strip, terminals of one potential on separate nets, one of them fed and the
 //!   other coming only to loads. An earth, a net of mixed potentials, one with a wire number of its own fixed by hand and
 //!   one with a feed of its own are not this. A free line end does not count as a feed.
+//! - **A supply's outputs joined**: a power supply, battery or transformer with outputs of two names (`+` and `-`), on one
+//!   net. One with outputs of more names is not judged: some may be meant to be joined.
 //! - Two points the symbol itself bridges are one point of the device, never a fault.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -105,9 +107,32 @@ fn joined(doc: &Document, c: DeviceId, a: ConnectionPointId, b: ConnectionPointI
     na.is_some() && na.map(|n| n.0) == nb.map(|n| n.0) && !bridged_inside(doc, c, a, b)
 }
 
-/// The rows of device `c`: a load with two of its points on one net, a pole with both sides on one net.
+/// Supply `c`'s two outputs when they are joined: none when it has outputs of more names than two.
+fn joined_outputs(doc: &Document, c: DeviceId) -> Option<(ConnectionPointId, ConnectionPointId)> {
+    if !matches!(doc.devices().get(&c)?.device_type, DeviceType::PowerSupply(_)) {
+        return None;
+    }
+    let mut by_label: BTreeMap<&str, Vec<ConnectionPointId>> = BTreeMap::new();
+    for (t, _) in doc.connection_points_of(c).filter(|(_, x)| x.role == Some(PointRole::Output)) {
+        by_label.entry(label(doc, t)).or_default().push(t);
+    }
+    let mut names = by_label.values();
+    let (Some(a), Some(b), None) = (names.next(), names.next(), names.next()) else { return None };
+    a.iter().flat_map(|a| b.iter().map(move |b| (*a, *b))).find(|(a, b)| joined(doc, c, *a, *b))
+}
+
+/// The rows of device `c`: a load with two of its points on one net, a pole with both sides on one net, a supply's outputs
+/// joined.
 pub(super) fn device_shorts(doc: &Document, c: DeviceId) -> Vec<Check> {
     let mut out = Vec::new();
+    if let Some((a, b)) = joined_outputs(doc, c) {
+        let said = Sentence::new("{tag}: its outputs {a} and {b} are joined")
+            .with("tag", crate::devices::tags::tag_words(doc, c))
+            .with("a", label(doc, a).to_string())
+            .with("b", label(doc, b).to_string());
+        let (page, at) = connection_point_place(doc, a);
+        out.push(Check { kind: Kind::SupplyShorted, page, at, object: Object::ConnectionPoint(a), said, fix: None });
+    }
     let poles = poles(doc, c);
     let points = load_points(doc, c, &poles);
     if poles.is_empty() && points.len() < 2 {

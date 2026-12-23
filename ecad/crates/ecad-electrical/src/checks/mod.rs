@@ -184,6 +184,8 @@ check_kinds! {
     SupplyDeadEnd = "supply-dead-end", Warning, "Supply that goes nowhere";
     /// Terminals of one strip and one potential on separate nets, one fed, the other coming only to loads.
     StripNotLinked = "strip-not-linked", Warning, "Terminals of one potential not linked";
+    /// A supply's two outputs on one net.
+    SupplyShorted = "supply-shorted", Error, "Supply with its outputs joined";
     LonelyContinuation = "lonely-continuation", Info, "Continuation without partner";
     /// An arrow with a wire on its tail and another on its tip (a wire lands on one place of an arrow, never both).
     ArrowLandedTwice = "arrow-landed-twice", Warning, "Arrow with wires on both its tail and its tip";
@@ -739,6 +741,7 @@ impl Check {
             | Kind::UnderlayOutOfDate
             | Kind::LoadShorted
             | Kind::SupplyDeadEnd
+            | Kind::SupplyShorted
             | Kind::StripNotLinked
             | Kind::ContactBypassed
             | Kind::UnderlayUnknownDevice
@@ -883,7 +886,7 @@ pub enum Key {
     Route(RouteId),
     ConnectionPoint(ConnectionPointId),
     Device(DeviceId),
-    /// A device's wiring rows: a load shorted, a contact bypassed ([`miswired`]).
+    /// A device's wiring rows: a load shorted, a contact bypassed, a supply's outputs joined ([`miswired`]).
     Miswired(DeviceId),
     /// A device's poles where a supply goes nowhere ([`miswired`]).
     DeadEnd(DeviceId),
