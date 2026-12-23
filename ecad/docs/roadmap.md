@@ -116,12 +116,6 @@ A panel book an engineer would hand to a panel builder, done better than the too
 A person through the UI and an agent through MCP can each recreate the reference drawing pack faithfully. Its features are built;
 what is left makes its drawings trustworthy. Brief: [release-0.2.7.md](briefs/release-0.2.7.md).
 
-**Checks**
-
-| # | What you get | Today | From |
-| --- | --- | --- | --- |
-| CHK-1 | Checks for a contact, coil or load with both sides on one net, a supply that goes nowhere, terminals on one potential with no link between them, and a power supply's two outputs joined ([brief](briefs/release-0.2.7.md#before-the-tag)) | Being built | Review |
-
 **Project and tests**
 
 | # | What you get | Today | From |
@@ -175,7 +169,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | DEV-1 | Leave a device, part, accessory or cable out of the BOM | Greyed | Owner |
-| DEV-2 | A quantity on the main part | Always one | Owner |
+| DEV-2 | A quantity on the main part, set in the Properties panel | An agent can set it and the BOM counts it; the panel has no field for it | Owner |
 | DEV-3 | Choose each part line's type, beyond main and accessory | Greyed | Owner |
 | DEV-4 | Add accessories and other part lines to a device in its panel | Command only | Owner |
 | DEV-5 | Supplier, description and pack typed on enclosures, rails and trunking | Stored, no field to type them | Use |
