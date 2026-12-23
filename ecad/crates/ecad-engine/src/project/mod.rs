@@ -748,10 +748,17 @@ pub(crate) fn project_page_kept(
     for (i, part) in frame.iter().enumerate() {
         let index = u32::try_from(i).map_err(|_| "the frame has too many parts").map_err(ProjectError::refused)?;
         let h = prev.frame_part(index).unwrap_or_else(|| d.new_handle());
-        store.push(crate::pages::frame::styled_entity(part, h, frame_rgb));
+        let mut e = crate::pages::frame::styled_entity(part, h, frame_rgb);
+        crate::styles::draw::printable(&d, &mut e);
+        store.push(e);
         map.insert_frame(index, h);
     }
-    for e in ents {
+    // What a person drafted stays as they wrote it: an edit of it on the page is stored.
+    let drafted: BTreeSet<Handle> = doc.items_on(page).filter_map(|(id, _)| map.item(id)).collect();
+    for mut e in ents {
+        if !drafted.contains(&e.handle) {
+            crate::styles::draw::printable(&d, &mut e);
+        }
         store.push(e);
     }
     // An inline label just above its own wire (the order of what is drawn, not of what was made): its box hides the

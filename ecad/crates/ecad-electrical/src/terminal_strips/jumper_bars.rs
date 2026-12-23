@@ -19,7 +19,8 @@
 //!   ends takes that lane.
 //! - Two units never read as one: a unit that shares its row and passes, or has a stub toward, a terminal it does not
 //!   join is **raised** to a line of its own clear of the terminals, over all of its terminals in the row, with a dot
-//!   on exactly those. So is one that would end on another's line with no terminal between them, whatever strip that is of.
+//!   on exactly those. So is one that would end on another's line with no terminal between them, whatever strip that is of,
+//!   and one that would run through the earth mark of a PE terminal.
 //! - A bar joins and draws only the levels it names: one naming the + level of both decks of a sensor terminal
 //!   (`2.2, 2.5`) leaves the levels between them out, so a row of those + levels draws as one line.
 //!
@@ -38,6 +39,8 @@ use crate::terminal_strips::strip_model::BarSide;
 /// Lane spacing and stub length, in millimetres (`ecad.jumper_bar`, `ecad.jumper bar-stub`).
 pub const LANE_MM: f64 = 1.5;
 pub const STUB_MM: f64 = 6.0;
+/// The least space between a line and the end of an earth mark's stroke, in millimetres.
+const MARK_GAP_MM: f64 = 0.5;
 /// The strip line's dash: its linetype's pattern at this scale, short enough that a run between two terminals 5 mm
 /// apart reads as dashed on the printed page.
 pub const DASH_SCALE: f64 = 0.2;
@@ -139,6 +142,8 @@ struct Row {
     /// How far out the terminals' clamps reach from the row.
     clear: f64,
     cells: Vec<Cell>,
+    /// The strokes of its PE terminals' earth marks: along the row, then across it.
+    marks: Vec<[(f64, f64); 2]>,
 }
 
 struct Cell {
@@ -148,6 +153,16 @@ struct Cell {
 }
 
 impl Row {
+    /// Whether a line of `pieces`, `off` out from the row, runs through an earth mark.
+    fn on_mark(&self, pieces: &[Piece], off: f64) -> bool {
+        let v = self.v + self.out * off;
+        self.marks.iter().any(|[a, b]| {
+            v > a.1.min(b.1) - MARK_GAP_MM
+                && v < a.1.max(b.1) + MARK_GAP_MM
+                && pieces.iter().any(|p| p.from < a.0.max(b.0) - 1e-6 && p.to > a.0.min(b.0) + 1e-6)
+        })
+    }
+
     fn point(&self, along: f64, across: f64) -> Pt {
         if self.turned { Pt::new(across, -along) } else { Pt::new(along, across) }
     }
@@ -157,6 +172,7 @@ impl Row {
 fn add_to_rows(doc: &Document, page: PageId, c: DeviceId, rows: &mut Vec<Row>) {
     use crate::terminal_strips::terminal_blocks as tt;
     let mut drawn: BTreeMap<Key, (bool, Vec<Pt>)> = BTreeMap::new();
+    let mut marks: BTreeMap<Key, Vec<(Pt, Pt)>> = BTreeMap::new();
     for (t, rid, p, at) in crate::terminal_strips::drawn_points(doc, c) {
         if p != page {
             continue;
@@ -169,7 +185,13 @@ fn add_to_rows(doc: &Document, page: PageId, c: DeviceId, rows: &mut Vec<Row>) {
                 (up.x - o.x).abs() > (up.y - o.y).abs()
             })
         });
-        drawn.entry((tt::position_label(doc, t), level, side)).or_insert((turned, Vec::new())).1.push(at);
+        let key = (tt::position_label(doc, t), level, side);
+        if !drawn.contains_key(&key)
+            && let Some(r) = doc.representations().get(&rid)
+        {
+            marks.insert(key.clone(), earth_mark(doc, r));
+        }
+        drawn.entry(key).or_insert((turned, Vec::new())).1.push(at);
     }
     for (key, (turned, points)) in &drawn {
         let turned = *turned;
@@ -192,14 +214,29 @@ fn add_to_rows(doc: &Document, page: PageId, c: DeviceId, rows: &mut Vec<Row>) {
         };
         let clear = points.iter().map(|p| out * (frame(*p).1 - v)).fold(0.0, f64::max);
         let cell = Cell { strip: c, key: key.clone(), at };
+        let mark = marks.remove(key).unwrap_or_default().into_iter().map(|(a, b)| [frame(a), frame(b)]);
         match rows.iter_mut().find(|r| r.turned == turned && (r.v - v).abs() < 1e-6 && r.out == out) {
             Some(r) => {
                 r.clear = r.clear.max(clear);
                 r.cells.push(cell);
+                r.marks.extend(mark);
             }
-            None => rows.push(Row { turned, v, out, clear, cells: vec![cell] }),
+            None => rows.push(Row { turned, v, out, clear, cells: vec![cell], marks: mark.collect() }),
         }
     }
+}
+
+/// The strokes on the page of the earth mark beside a PE terminal's circle; none for any other symbol.
+fn earth_mark(doc: &Document, r: &ecad_model::Representation) -> Vec<(Pt, Pt)> {
+    if crate::devices::tags::rep_starter(doc, r).is_none_or(|s| s.key != crate::symbols::StarterKey::TerminalBlockPe) {
+        return Vec::new();
+    }
+    let Some((def, pl)) = crate::devices::tags::rep_definition(doc, r) else { return Vec::new() };
+    let stroke = |g: &ecad_model::Primitive| match g {
+        ecad_model::Primitive::Line { a, b } => Some((pl.apply(*a), pl.apply(*b))),
+        _ => None,
+    };
+    def.graphics.iter().filter_map(stroke).collect()
 }
 
 fn side_of(clamp: u8) -> BarSide {
@@ -300,7 +337,7 @@ fn lines(rows: &[Row], units: &[Unit]) -> Vec<UnitLine> {
             let next = row.cells.iter().map(|c| c.at).find(|at| *at > to + 1e-6).unwrap_or(to);
             let line = UnitLine { row: r, unit: *u, off: unit.lane as f64 * LANE_MM, raised: false, pieces, from, to, next };
             let passes = row.cells.iter().any(|c| from < c.at && c.at < to && !unit.has(c));
-            if here.len() > 1 && passes { raised.push(line) } else { level.push(line) }
+            if (here.len() > 1 && passes) || row.on_mark(&line.pieces, line.off) { raised.push(line) } else { level.push(line) }
         }
     }
     let meets = |a: &UnitLine, b: &UnitLine| {
@@ -319,7 +356,7 @@ fn lines(rows: &[Row], units: &[Unit]) -> Vec<UnitLine> {
         l.raised = true;
         l.pieces = pieces(&row.cells.iter().filter(|c| unit.has(c)).collect::<Vec<_>>(), unit);
         l.off = LANE_MM;
-        while l.off < row.clear + LANE_MM / 2.0 - 1e-6 || placed.iter().any(|p| meets(p, &l)) {
+        while l.off < row.clear + LANE_MM / 2.0 - 1e-6 || row.on_mark(&l.pieces, l.off) || placed.iter().any(|p| meets(p, &l)) {
             l.off += LANE_MM;
         }
         placed.push(l);

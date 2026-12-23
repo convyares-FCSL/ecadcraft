@@ -7,7 +7,7 @@ use ecad_model::{Document, Subject};
 use serde_json::{Value, json};
 
 /// The demo, built from the checked-in command list and opened.
-fn demo_app(tag: &str) -> (tempfile::TempDir, App) {
+pub(super) fn demo_app(tag: &str) -> (tempfile::TempDir, App) {
     let tmp = tempfile::Builder::new().prefix(&format!("ecad-terminal-edges-{tag}-")).tempdir().unwrap();
     let path = crate::checks::ui::demo_file(tmp.path());
     let mut t = App::new(None).unwrap();

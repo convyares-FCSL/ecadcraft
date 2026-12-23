@@ -176,7 +176,8 @@ one terminal to clamp 2 of another shows a stub at each.
 Bars that meet on one terminal and clamp are joined and read as one line. Bars that are not joined never share a line:
 where several run along one row (L, N and PE, for example), each has a line of its own beside the terminals, with a dot on
 exactly the terminals it joins. A line that crosses a wire without a dot does not join it. Two bars side by side are
-drawn at different heights.
+drawn at different heights. A bar that would run through a PE terminal's earth mark is drawn beside the terminals too,
+with a dot on each it joins.
 
 To keep a jumper bar but stop drawing it, hide it: **Hide** in the Jumper tool before you finish, or `jumper {"jumper_bar": {...}, "shown": false}`. A hidden jumper bar still joins its positions into one net and is still on the parts list. Erasing a drawn jumper bar line deletes the jumper bar.
 
