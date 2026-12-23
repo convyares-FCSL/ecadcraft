@@ -97,9 +97,9 @@ on undo, redo, replay or open.
 | --- | --- |
 | a new net | the next free number of its scope |
 | a wire added to a numbered net | it gets the net's number |
-| two automatic nets join | the number on more wires wins (a tie goes to the lower sequence number, then text order) |
+| two automatic nets join | the lower number is kept, one in the net's own potential's sequence before any other; a number another net still carries is not brought along. The reply and the command line say which was dropped |
 | a fixed and an automatic net join | the fixed number wins |
-| two different fixed numbers meet | nothing is rewritten; Checks reports it |
+| two different fixed numbers meet | nothing is rewritten and the net shows the lower; Checks reports it |
 | an automatic net splits | the larger part keeps the number, the other gets the next free |
 | a fixed net splits | both keep it; Checks reports it |
 | the net's potential changes | an automatic number with another prefix gets the next free of the new potential |

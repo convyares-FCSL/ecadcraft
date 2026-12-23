@@ -138,6 +138,7 @@ impl DocumentOwner for Project {
         // The moved device symbols' contexts before the move.
         let moved = ecad_electrical::symbols::proposals::before_move(self.ledger.document(), &t.ops);
         let pending = self.derived.begin(self.ledger.document(), &t.ops);
+        let numbers = ecad_electrical::wires::kept_number::NumbersBefore::of(self.ledger.document(), &t.ops);
         // The numbering pass extends the same transaction.
         if let Err(e) = self.ledger.commit_extended(self.caller.author.clone(), &label, t.ops, now_ms(), ecad_model::connectivity::wiring::assign) {
             self.restore(pg, c.uid, page);
@@ -161,6 +162,9 @@ impl DocumentOwner for Project {
         // for a preview of one of them.
         let changes = self.finish_derived(pending);
         self.apply_changes(pg, c.command, changes, Path::Interactive { page, notes: &t.notes });
+        if let Some(kept) = numbers.kept(self.ledger.document()) {
+            pg.echo(kept.message);
+        }
         self.move_follow_up(pg, &moved, &label);
         self.sync_saved(pg);
         Verdict::Accept

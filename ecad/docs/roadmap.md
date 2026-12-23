@@ -238,9 +238,9 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-13 | A connection point's supply or load role, and how many wires it takes, set in a panel and the symbol builder | Command only; always two wires | Design |
 | WIR-14 | A gland chosen for the cable's diameter | Free text | Design |
 | WIR-15 | Volt drop for single wires, and added up from the incoming supply | One cable at a time | Use |
-| WIR-18 | Joining two numbered wires keeps the same number every time, and says which | Either one, from run to run | Use |
 | WIR-19 | A wire's number shown at more than one place on a page, and a plain answer when it can't print where asked | Once a page; the command says shown when nothing prints | Use |
 | WIR-20 | A cable screen drawn as a tee listed with its own two ends in the wire list | Paired with the far connector, so part of it prints another number | Use |
+| WIR-21 | A net split into two equal halves gives the same half its old number every time | Either half, from run to run | Use |
 
 **Checks**
 

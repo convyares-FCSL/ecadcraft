@@ -400,6 +400,7 @@ impl Project {
         // The numbering pass extends the same transaction.
         let pass = numbering_pass(numbering);
         let pending = self.derived.begin(self.ledger.document(), &ops);
+        let numbers = ecad_electrical::wires::kept_number::NumbersBefore::of(self.ledger.document(), &ops);
         let committed = match kind {
             Some(k) => self.ledger.commit_merge(self.caller.author.clone(), label, k, ops, now_ms()),
             None => self.ledger.commit_extended(self.caller.author.clone(), label, ops, now_ms(), pass),
@@ -413,6 +414,9 @@ impl Project {
         self.events.record(EventKind::Accepted, Some(command), self.ledger.head(), None, label);
         let changes = self.finish_derived(pending);
         self.apply_changes(pg, command, changes, Path::Command);
+        if let Some(kept) = numbers.kept(self.ledger.document()) {
+            pg.echo(kept.message);
+        }
         Ok(tx)
     }
 

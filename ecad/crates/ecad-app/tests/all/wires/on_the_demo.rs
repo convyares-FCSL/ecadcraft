@@ -1054,3 +1054,43 @@ fn the_wire_tool_does_not_carry_on_across_the_symbol_it_reached() {
     clicks(&mut h, &[(180.0, 145.0), (180.0, 145.0), (180.0, 135.0)]);
     assert_eq!(new_wires(&mut h, &before).len(), 3, "a wire between two points of one device");
 }
+
+/// Two numbered wires joined on the demo: the net keeps the lower automatic number, or the one fixed by hand, and the
+/// reply and the command line say which was kept and which dropped.
+#[test]
+fn joining_two_numbered_wires_says_which_number_is_kept() {
+    // The 914 wire is drawn first, so neither age nor order decides.
+    for (fixed, kept, dropped) in [(None, "912", "914"), (Some("914"), "914", "912")] {
+        joined_on_the_demo(fixed, kept, dropped);
+    }
+}
+
+fn joined_on_the_demo(fixed: Option<&str>, kept: &str, dropped: &str) {
+    let (_tmp, mut h, _) = demo("wire-join");
+    coils_on_page_one(&mut h);
+    let point = |h: &mut H, tag: &str, label: &str| {
+        let d = doc(h);
+        let dev = d.components_tagged(tag)[0];
+        d.connection_points_of(dev).find(|(_, x)| x.label.as_ref().is_some_and(|l| l.as_str() == label)).unwrap().0
+    };
+    for (tag, x) in [("K11", 200), ("K12", 230)] {
+        ok(&mut h, &format!(r#"place {{"symbol":"coil","at":[{x},140],"tag":"{tag}"}}"#));
+    }
+    for (a, b, number) in [("-K09", "-K10", "914"), ("-K11", "-K12", "912")] {
+        let (from, to) = (point(&mut h, a, "A2"), point(&mut h, b, "A2"));
+        let r = h.state_mut().cad.run("connectpoints", json!({"from": from.hex(), "to": to.hex()})).unwrap();
+        assert!(r.get("kept_number").is_none(), "{r}");
+        h.state_mut().cad.run("wirenumber", json!({"wire": r["wire"], "value": number})).unwrap();
+        if fixed != Some(number) {
+            // Released: it stays as an automatic number.
+            h.state_mut().cad.run("wirenumber", json!({"wire": r["wire"], "value": null})).unwrap();
+        }
+    }
+    let (from, to) = (point(&mut h, "-K10", "A2"), point(&mut h, "-K11", "A2"));
+    let r = h.state_mut().cad.run("connectpoints", json!({"from": from.hex(), "to": to.hex()})).unwrap();
+    assert_eq!(r["number"], json!(kept), "{r}");
+    assert_eq!(r["kept_number"]["dropped"], json!([dropped]), "{r}");
+    let said = r["kept_number"]["message"].as_str().unwrap().to_string();
+    assert!(said.contains(&format!("keeps wire number {kept}")) && said.contains(dropped), "{said}");
+    assert!(h.state().cad.session.log.contains(&said), "said on the command line");
+}
