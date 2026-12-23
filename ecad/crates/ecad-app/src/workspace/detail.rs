@@ -202,9 +202,11 @@ pub(crate) struct PartLine {
     pub(crate) n: u8,
     pub(crate) qty: String,
     pub(crate) description: String,
+    /// What the BOM calls it with no description of its own (an enclosure's size).
+    pub(crate) described: String,
     pub(crate) maker: String,
     pub(crate) part_number: String,
-    /// Who it is bought from, its code there and the pieces per pack: a device's lines only.
+    /// Who it is bought from, its code there and the pieces per pack: a device's lines and an enclosure's only.
     pub(crate) supplier: String,
     pub(crate) article_number: String,
     pub(crate) pack: String,
@@ -220,7 +222,7 @@ pub(crate) enum PartsOwner {
     Device(DeviceId),
     /// A cable: its one line is the cable's own maker, part number and description (`cableedit`).
     Cable(ecad_model::CableId),
-    /// An enclosure: its one line is its own maker and part number (`enclosure`, by its location's code).
+    /// An enclosure: its one line is its own part (`enclosure`, by its location's code).
     Enclosure(ecad_model::EnclosureId, String),
 }
 
@@ -282,11 +284,13 @@ impl FieldOn {
                 format!("setprop {}", serde_json::json!({"device": c.hex(), "key": key, "value": value}))
             }
             FieldOn::Enclosure(_, location) => {
-                // A number is written as a number (ambient, inside limit); anything else as typed.
+                // A temperature is a number, cleared by null; a part field is text (a part number may be all digits),
+                // cleared by an empty one.
+                let part = matches!(key, "maker" | "part_number" | "description" | "supplier" | "article_number" | "pack");
                 let value = match v.parse::<f64>() {
-                    _ if v.is_empty() => serde_json::Value::Null,
-                    Ok(n) => serde_json::json!(n),
-                    Err(_) => serde_json::json!(v),
+                    Ok(n) if matches!(key, "ambient" | "inside_limit") => serde_json::json!(n),
+                    _ if v.is_empty() && !part => serde_json::Value::Null,
+                    _ => serde_json::json!(v),
                 };
                 let mut params = serde_json::Map::new();
                 params.insert("location".into(), serde_json::json!(location));
@@ -642,7 +646,11 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
     let owner = parts.owner.fields();
     let kind = |l: &PartLine| if l.n == 0 { crate::text::label(MAIN) } else { tr!("commands.actions.accessory") };
     let name_of = |l: &PartLine| {
-        [l.part_number.as_str(), l.description.as_str()].into_iter().find(|t| !t.trim().is_empty()).unwrap_or(tr!("cables.editor.part")).to_string()
+        [l.part_number.as_str(), l.description.as_str(), l.described.as_str()]
+            .into_iter()
+            .find(|t| !t.trim().is_empty())
+            .unwrap_or(tr!("cables.editor.part"))
+            .to_string()
     };
     if !parts.lines.is_empty() {
         // Typing in another device's parts starts at its first line.
@@ -714,29 +722,29 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
         _ => None,
     };
     let rows: [(&'static str, &str, &str); 7] = [
-        ("maker", tr!("workspace.detail.manufacturer"), l.maker.as_str()),
+        ("maker", tr!("cables.editor.maker"), l.maker.as_str()),
         ("part_number", tr!("cables.editor.part_number"), l.part_number.as_str()),
         ("description", tr!("cables.editor.description"), l.description.as_str()),
         ("qty", tr!("reports.headers.qty"), l.qty.as_str()),
-        ("supplier", tr!("workspace.detail.supplier"), l.supplier.as_str()),
+        ("supplier", tr!("checks.which.field_supplier"), l.supplier.as_str()),
         ("article_number", tr!("library.draft.article_number"), l.article_number.as_str()),
-        ("pack", tr!("workspace.detail.pack"), l.pack.as_str()),
+        ("pack", tr!("checks.which.field_pack_size"), l.pack.as_str()),
     ];
-    // Who it is bought from and its pack are a device's lines' only.
-    let shown = |key: &str| !skip.contains(&key) && (device.is_some() || !matches!(key, "supplier" | "article_number" | "pack"));
+    // A cable's one line has its maker, part number and description only; its command writes the rest.
+    let bought = device.is_some() || matches!(parts.owner, PartsOwner::Enclosure(..));
+    let shown = |key: &str| !skip.contains(&key) && (bought || !matches!(key, "supplier" | "article_number" | "pack"));
     for (key, label, value) in rows.into_iter().filter(|(key, ..)| shown(key)) {
         let name = format!("{ids}.{}.{key}", l.n);
         match parts.owner.fields() {
             // Every value is a field typed here. The main part's description is the device's own.
             Some(o) => {
-                // An enclosure keeps a maker and a part number only; it and a cable are one piece each.
-                let no_field = matches!(parts.owner, PartsOwner::Enclosure(..)) && key == "description";
+                // An enclosure and a cable are one piece each.
                 let one = device.is_none() && key == "qty";
-                let fixed = one || no_field;
+                let blank = if key == "description" { l.described.as_str() } else { "" };
                 let id = ui.make_persistent_id((&name, o));
                 let e = store.text(o, l.n, key, value);
                 let r = w::row(ui, label, |ui| {
-                    ui.add_enabled_ui(can && !fixed, |ui| TextEntry::new(&mut e.1, label).author_id(&name).id(id).show(ui)).inner
+                    ui.add_enabled_ui(can && !one, |ui| TextEntry::new(&mut e.1, label).placeholder(blank).author_id(&name).id(id).show(ui)).inner
                 });
                 let r = if one { r.on_disabled_hover_text(tr!("workspace.detail.one_piece")) } else { r };
                 let r = if key == "pack" { r.on_hover_text(tr!("workspace.detail.pack_counts")) } else { r };
@@ -1097,6 +1105,7 @@ pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::repo
         n: 0,
         qty: stored.map_or_else(|| "1".to_string(), |r| r.qty.clone()),
         description: description.into(),
+        described: String::new(),
         maker: maker.into(),
         part_number: part_number.into(),
         supplier: stored.map(|r| own(&r.supplier)).unwrap_or_default(),
@@ -1109,6 +1118,7 @@ pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::repo
             // What is typed is the line's own quantity; `parts_rows` says the total beside it.
             qty: r.each.clone().unwrap_or_else(|| r.qty.clone()),
             description: own(&r.description),
+            described: String::new(),
             maker: own(&r.maker),
             part_number: own(&r.part_number),
             supplier: own(&r.supplier),

@@ -185,8 +185,15 @@ impl Ed<'_> {
     /// A text entry showing `current`, `unit` after it when given, named `label` (its row's words) with the stable
     /// id `id`; `Some(text)` when an edit was committed (focus left with the text changed).
     fn entry(&mut self, ui: &mut egui::Ui, label: &str, id: &str, current: &str, unit: Option<&str>, width: f32) -> Option<String> {
+        self.entry_or(ui, label, id, (current, ""), unit, width)
+    }
+
+    /// [`Ed::entry`], with the words shown in the field while it is empty.
+    fn entry_or(
+        &mut self, ui: &mut egui::Ui, label: &str, id: &str, (current, empty): (&str, &str), unit: Option<&str>, width: f32,
+    ) -> Option<String> {
         let buf = self.edits.entry(id.to_string()).or_insert_with(|| current.to_string());
-        let mut e = TextEntry::new(buf, label).author_id(id).width(width).read_only(!self.writable);
+        let mut e = TextEntry::new(buf, label).author_id(id).width(width).placeholder(empty).read_only(!self.writable);
         if let Some(u) = unit {
             e = e.number(u);
         }
@@ -244,20 +251,26 @@ impl Ed<'_> {
         texts.iter().map(|t| self.mm(what, t)).collect()
     }
 
-    /// The three part rows (part number, maker, article number); `Some((field, text))` for the one changed.
-    fn part(&mut self, ui: &mut egui::Ui, name: &str, part: &PartLine) -> Option<(&'static str, String)> {
+    /// The rows of a run's part, in the order every part's fields have; `Some((field, text))` for the one changed. The
+    /// BOM counts a run in metres, so it has no quantity or pack here. `described` is what the BOM calls it with no
+    /// description of its own.
+    fn part(&mut self, ui: &mut egui::Ui, name: &str, part: &PartLine, described: &str) -> Option<(&'static str, String)> {
         let mut out = None;
         use ecad_model::objects::fields::FieldId as F;
         let names = self.names;
         let named = |f: F, own: &'static str| crate::reports::report::field_label(names, f, own).to_string();
         for (label, field, value) in [
-            (named(F::PanelNumber, tr!("cables.editor.part_number")), "part_number", part.part_number()),
             (named(F::PanelMaker, tr!("cables.editor.maker")), "maker", part.maker()),
+            (named(F::PanelNumber, tr!("cables.editor.part_number")), "part_number", part.part_number()),
+            (named(F::PanelDescription, tr!("cables.editor.description")), "description", part.description.as_ref().map(|d| d.as_str())),
+            (named(F::PanelSupplier, tr!("checks.which.field_supplier")), "supplier", part.supplier()),
             (named(F::PanelOrderCode, tr!("library.draft.article_number")), "article_number", part.order_code()),
         ] {
             let label = label.as_str();
             let current = value.unwrap_or_default().to_string();
-            if let Some(t) = w::row(ui, label, |ui| self.entry(ui, label, &format!("{name}.{field}"), &current, None, ui.available_width())) {
+            let empty = if field == "description" { described } else { "" };
+            let id = format!("{name}.{field}");
+            if let Some(t) = w::row(ui, label, |ui| self.entry_or(ui, label, &id, (&current, empty), None, ui.available_width())) {
                 out = Some((field, t));
             }
         }
@@ -306,6 +319,7 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
     let axis_words = [tr!("commands.actions.horizontal"), tr!("commands.actions.vertical")];
     let axis_index = |a: Axis| usize::from(a == Axis::Vertical);
     let axis_of = |k: usize| if k == 1 { "vertical" } else { "horizontal" };
+    let described = ecad_electrical::panel::bom_description(&i.item.kind).unwrap_or_default();
     match &i.item.kind {
         PanelItemKind::Rail { from, length, axis, profile, part } => {
             w::section(ui, folded, full, RAIL, &i.name, i.used.as_deref().unwrap_or_default(), false, |ui| {
@@ -322,7 +336,7 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
                 if let Some(u) = &i.used {
                     w::read(ui, tr!("reports.headers.used"), u, &format!("ecad.{RAIL}.used"));
                 }
-                if let Some((field, t)) = ed.part(ui, &format!("ecad.{RAIL}.part"), part) {
+                if let Some((field, t)) = ed.part(ui, &format!("ecad.{RAIL}.part"), part, &described) {
                     todo.push(("rail", with(field, json!(t))));
                 }
             });
@@ -395,7 +409,7 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
                         todo.push(("trunking", with("fill_limit", json!(v))));
                     }
                 }
-                if let Some((field, t)) = ed.part(ui, &format!("ecad.{TRUNKING}.part"), part) {
+                if let Some((field, t)) = ed.part(ui, &format!("ecad.{TRUNKING}.part"), part, &described) {
                     todo.push(("trunking", with(field, json!(t))));
                 }
             });

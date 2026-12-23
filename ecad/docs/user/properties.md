@@ -23,7 +23,7 @@ the device:
 
 - **Identity**: Tag, Function, Location, Description, the symbol type and its tag prefix;
 - **Parts**: Maker, Part number, **Qty** (how many of its main part the device takes: `2`, or `2.5 m` for a
-  length), Supplier, Article number and Pack. **+ Accessory** adds a part line; with accessories, a click on a
+  length), Supplier, Article number and Pack size. **+ Accessory** adds a part line; with accessories, a click on a
   line's card shows its fields to type in, and **Remove** takes it off (see [reports.md](reports.md#part-lines));
 - **Rating and datasheet** (folded): size, mounting, cut-out, a strip's pitch and the power values;
 - **Notes and attributes** (folded): the device's other values, such as its user fields;

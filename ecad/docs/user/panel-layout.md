@@ -165,7 +165,8 @@ with the door taken away, `face: "door"` is refused (`+CP1 has no door.`).
 
 - `enclosure {"location":"+CP1","size":"600x800x250"}` makes or changes the enclosure of a location. A new
   one takes the standard's size, a plate the plate margin smaller each side and a door of its width and
-  height; `plate`, `door` (`none` takes it away), `part_number`, `maker` and `article_number` set the rest.
+  height; `plate`, `door` (`none` takes it away), `part_number`, `maker`, `supplier`,
+  `article_number`, `description` and `pack` set its part (an empty one is cleared).
   A plate or door still at its default size follows a new outer size. A plate bigger than the enclosure is
   taken as typed, and Checks says so (`+CP1's mounting plate 700 × 900 is bigger than the enclosure 600 × 800`).
   Its heat conditions are keys of the same command ([power](power.md), "Heat").
@@ -175,7 +176,8 @@ with the door taken away, `face: "door"` is refused (`+CP1 has no door.`).
   transaction that one undo takes back. A rail with devices on it is turned with `panelrotate`, which turns them too.
 - `trunking {"location":"+CP1","from":[20,500],"length":400,"size":"60x80"}` draws a trunking run; `style`
   (`slotted`, `closed`, `tray`) and `fill_limit` (per cent, `0` for the standard's) are optional. With no
-  `size` a new run takes the first of the standard's sizes.
+  `size` a new run takes the first of the standard's sizes. A rail and a trunking run take `part_number`, `maker`,
+  `supplier`, `article_number` and `description` for their part.
 - `cutout {"location":"+CP1","face":"door","at":[100,700],"size":"22.5","note":"Lamp"}` draws a cut-out by
   its centre: a diameter, or width x height.
 - `dimension {"location":"+CP1","a":…,"b":…,"offset":15}` measures between two anchors: a face's point
@@ -238,18 +240,21 @@ door after the door is taken away is listed too (`-S01 is on the door, which +CP
 ## The right panel
 
 With nothing selected on a panel layout page the right panel shows the enclosure, whichever card is open, as it does in Panels ▸ Panels
-and in Calculations ▸ Heat: **Identity** (its location, W × H × D, the plate's W × H, **Door** (Has a door or No door) and, with a door, its W × H), **Parts (BOM)** (its one part line: manufacturer and part number) and **Page** (the
+and in Calculations ▸ Heat: **Identity** (its location, W × H × D, the plate's W × H, **Door** (Has a door or No door) and, with a door, its W × H), **Parts (BOM)** (its one part line, typed there: Maker, Part number, Description, Supplier, Article number and Pack size) and **Page** (the
 page's **Scale**). Select a rail, trunking run or cut-out to see its section:
 
 - **Rail:** Profile, Length, Start X, Y, Axis, **Used** (`412 of 500 mm · 9 devices`) and its part.
 - **Trunking:** Size W × D (one of the standard's sizes; a run's own size not among them shows first), Type (Slotted, Closed, Tray), Length, Start, Axis, Cut length, **Fill** (`58 % of
   50 %`, in the warning colour over the limit; `no data` while a wire's cross-section has no outer diameter),
   the wires counted, **Use 60 × 100** when over the limit and a standard size fits, Fill limit and its part.
+- **A run's part:** Maker, Part number, Description, Supplier and Article number. The BOM counts a rail or trunking run in
+  metres, so it has no Pack size.
 - **Cut-out:** Size (`120x120` or a diameter `22.5`), Centre X, Y and Note.
 
 Each committed edit is one transaction (`enclosure`, `pageprops`, `rail`, `trunking` or `cutout` with `item`); a
 value that does not read is refused under the section in the command's words (`Start X, Y is a number in mm.`)
-and writes nothing. An empty Fill limit takes the standard's.
+and writes nothing. An emptied part field is cleared, on the BOM too; an empty Description shows what the BOM says instead
+(`Enclosure 600 × 800 × 250`). An empty Fill limit takes the standard's.
 
 A device's **Datasheet values** fold on the Device tab holds its Size W × H × D (mm) (`45x90x75`, or `45x90` with no depth), Mounting, Cut-out (mm)
 and, on a terminal strip, Pitch (mm): each the `setprop` key of the same name. Its rating rows say their units too

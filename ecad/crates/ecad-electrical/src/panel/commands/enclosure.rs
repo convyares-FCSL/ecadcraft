@@ -33,7 +33,7 @@ pub const ENCLOSURE_SIZE_WORDS: &str = "An enclosure's size is width x height x 
 pub const FACE_SIZE_WORDS: &str = "A plate or door size is width x height in mm, e.g. 530x730.";
 
 /// Makes the enclosure of a location, or changes it (`{location, size?, plate?, door?, part_number?,
-/// maker?, article_number?}`). A new enclosure takes the standard's size, a plate the plate margin smaller
+/// maker?, supplier?, article_number?, description?, pack?}`). A new enclosure takes the standard's size, a plate the plate margin smaller
 /// each side and a door of its outer width and height. One transaction.
 ///
 /// Sizes are typed like `600x800x250` (outer) and `530x730` (plate, door); `door: "none"` takes the door away.
@@ -61,9 +61,18 @@ pub struct EnclosureParams {
     /// Its maker.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub maker: Option<String>,
+    /// Who it is bought from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supplier: Option<String>,
     /// Its article number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub article_number: Option<String>,
+    /// Its part in words, as the BOM lists it; with none the BOM says its size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Pieces per pack, 1 to 10000; null or empty clears it.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub pack: Option<Option<TextOrNumber>>,
     /// How it stands: which of its back and floor lose heat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub installation: Option<StandWord>,
@@ -227,9 +236,19 @@ pub(crate) fn part_text<const N: usize>(v: &str) -> Result<Option<ecad_model::na
     v.parse().map(Some).map_err(|_| CmdError::refused(format!("A part field is one line of at most {N} characters.")))
 }
 
-/// `part` with the given fields written (absent: kept; empty: cleared): the part number and maker are its
-/// manufacturer's code, the article number its supplier's order code. A half left blank is dropped.
-pub(crate) fn set_part(part: &mut PartLine, number: Option<&str>, maker: Option<&str>, article: Option<&str>) -> Result<(), CmdError> {
+/// The part fields a command gives, as typed (absent: kept; empty: cleared): the part number and maker are its
+/// manufacturer's code, the supplier and article number who it is bought from and its order code there.
+#[derive(Default)]
+pub(crate) struct PartTyped<'a> {
+    pub(crate) part_number: Option<&'a str>,
+    pub(crate) maker: Option<&'a str>,
+    pub(crate) supplier: Option<&'a str>,
+    pub(crate) article_number: Option<&'a str>,
+    pub(crate) description: Option<&'a str>,
+}
+
+/// `part` with the fields `typed` gives written. A half left blank is dropped.
+pub(crate) fn set_part(part: &mut PartLine, typed: &PartTyped<'_>) -> Result<(), CmdError> {
     /// Half `r` with its code (`code`) or its company written; a half left blank is dropped.
     fn half(r: &mut Option<PartRef>, code: bool, v: Option<PartText>) {
         let mut x = r.take().unwrap_or(PartRef { company: None, part_number: None });
@@ -240,14 +259,20 @@ pub(crate) fn set_part(part: &mut PartLine, number: Option<&str>, maker: Option<
         }
         *r = (!x.is_blank()).then_some(x);
     }
-    if let Some(v) = number {
+    if let Some(v) = typed.part_number {
         half(&mut part.made_by, true, part_text(v)?);
     }
-    if let Some(v) = maker {
+    if let Some(v) = typed.maker {
         half(&mut part.made_by, false, part_text(v)?);
     }
-    if let Some(v) = article {
+    if let Some(v) = typed.supplier {
+        half(&mut part.bought_from, false, part_text(v)?);
+    }
+    if let Some(v) = typed.article_number {
         half(&mut part.bought_from, true, part_text(v)?);
+    }
+    if let Some(v) = typed.description {
+        part.description = part_text(v)?;
     }
     Ok(())
 }
@@ -277,7 +302,18 @@ pub fn plan_enclosure(doc: &Document, ids: &mut ecad_model::IdAllocator, p: &Enc
     if let Some(s) = &p.door {
         e.door = if s.trim().eq_ignore_ascii_case("none") { None } else { Some(Size2::read(s).ok_or_else(|| CmdError::refused(FACE_SIZE_WORDS))?) };
     }
-    set_part(&mut e.part, p.part_number.as_deref(), p.maker.as_deref(), p.article_number.as_deref())?;
+    let typed = PartTyped {
+        part_number: p.part_number.as_deref(),
+        maker: p.maker.as_deref(),
+        supplier: p.supplier.as_deref(),
+        article_number: p.article_number.as_deref(),
+        description: p.description.as_deref(),
+    };
+    set_part(&mut e.part, &typed)?;
+    if let Some(v) = &p.pack {
+        let text = v.as_ref().map(TextOrNumber::text).unwrap_or_default();
+        e.part.pack = if text.trim().is_empty() { None } else { Some(crate::reports::bom::parse_pack(&text)?) };
+    }
     with_heat(doc, &mut e, p)?;
     if let Some(why) = e.problem() {
         return Err(CmdError::refused(format!("The enclosure cannot be so: {why}.")));

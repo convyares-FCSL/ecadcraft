@@ -83,7 +83,7 @@ impl Default for PartsView {
         Self {
             source: Parts {
                 cols: vec![
-                    read(MAKER, ecad_text_macros::en!("workspace.detail.manufacturer"), Width::Initial(180.0)),
+                    read(MAKER, ecad_text_macros::en!("cables.editor.maker"), Width::Initial(180.0)),
                     read(NUMBER, ecad_text_macros::en!("cables.editor.part_number"), Width::Initial(200.0)),
                     read(DESCRIPTION, ecad_text_macros::en!("cables.editor.description"), Width::Initial(320.0)),
                     read(QTY, ecad_text_macros::en!("reports.headers.used"), Width::Initial(70.0)),
@@ -243,7 +243,7 @@ impl App {
         ui.add_space(space::M);
         if section_head(ui, egui::Id::unique("library.parts.identity"), ecad_text_macros::tr!("cables.editor.identity"), "") {
             let dash = |t: &str| if t.is_empty() { DASH.to_string() } else { t.to_string() };
-            prop_row(ui, &read(ecad_text_macros::tr!("workspace.detail.manufacturer"), dash(&p.maker)));
+            prop_row(ui, &read(ecad_text_macros::tr!("cables.editor.maker"), dash(&p.maker)));
             prop_row(ui, &read(ecad_text_macros::tr!("cables.editor.part_number"), p.number.clone()));
             prop_row(ui, &read(ecad_text_macros::tr!("cables.editor.description"), dash(&p.description)));
             prop_row(ui, &read(ecad_text_macros::tr!("cables.list.size"), dash(&p.size)));

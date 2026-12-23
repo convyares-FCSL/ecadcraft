@@ -106,7 +106,9 @@ the enclosure's location: the enclosure by its part (`Enclosure 600 × 800 × 25
 one piece), and each rail or trunking run by its part in metres of its cut length (`DIN rail TS35 × 7.5`,
 `Trunking 60 × 80 slotted`); a busbar is in metres of the devices it spans, tagged with them and named by its
 part's description (see [panel-layout.md](panel-layout.md)). Their part is a part line like an item's: the part number and maker are the
-manufacturer's, the article number the supplier's order code, each cleared on its own. Runs of one part add up, to the millimetre; runs with no part number (a supplier or article number only) add up
+manufacturer's, the article number the supplier's order code, each cleared on its own. Supplier,
+article number and description are fields beside the part number in the right panel, and an enclosure has a pack too.
+Runs of one part add up, to the millimetre; runs with no part number (a supplier or article number only) add up
 by what they are. Cut-outs and dimensions are not on the BOM. Keep items for what is not drawn: an item
 with the part number of a drawn run or enclosure is counted twice, and Checks lists it as
 `loose-and-drawn`. In `bom {}` such a row's `entries` name the `enclosure` or the `panel_item`.
@@ -120,8 +122,8 @@ same way, read from the level their part number comes from.
 
 ### Suppliers and packs
 
-A device, a part line or an item can name its **supplier** (who it is ordered from; the article number is the
-supplier's part number), and a part line or an item can come in **packs**: `pack` is the pieces per pack, and its
+A device, a part line, an item, an enclosure, a rail or a trunking run can name its **supplier** (who it is ordered from; the article number is the
+supplier's part number), and a part line, an item or an enclosure can come in **packs**: `pack` is the pieces per pack, and its
 quantity then counts packs (`2`, `pack of 10`). A pack is whole pieces, 1 to 10000, and never of metres. With
 **Article number** among the BOM's columns, a **Supplier** column shows beside it (and in the CSV); the CSV's Unit
 reads `pcs`, `m` or `pack of 10`. On a device and its part lines, all three are fields under Parts in both of the
