@@ -2352,7 +2352,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-canvas"
-version = "0.2.7-dev"
+version = "0.2.7"
 dependencies = [
  "cadcraft-engine",
  "cadcraft-io",
