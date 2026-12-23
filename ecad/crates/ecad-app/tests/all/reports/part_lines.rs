@@ -47,6 +47,32 @@ fn a_main_part_counts_its_own_quantity_on_the_bom() {
     assert!(bought(&mut h, "CT-9Q")[0].1.starts_with("1.5"), "{}", row(&mut h));
 }
 
+/// A connector bought as one part (both halves under one number) is on the BOM once, whoever sets it: the Properties
+/// panel's Part number writes the same field. Its halves' own parts keep their rows.
+#[test]
+fn a_connectors_own_part_is_on_the_bom() {
+    let (_tmp, mut h, _) = demo("connector-part");
+    let x = doc(&mut h).devices().iter().find(|(_, d)| d.device_type.as_connector().is_some_and(|c| c.mating)).map(|(c, _)| *c).unwrap();
+    let unbought = |h: &mut H| {
+        let v = run(h, "checks", json!({}));
+        v["checks"].as_array().unwrap().iter().filter(|c| c["kind"] == "no-part" && c.to_string().contains("X01")).count()
+    };
+    assert_eq!(unbought(&mut h), 1, "nothing chosen yet");
+    // As the panel does, and as an agent does.
+    run(&mut h, "setprop", json!({"device": x.hex(), "key": "part_number", "value": "M12-SET"}));
+    assert_eq!(bought(&mut h, "M12-SET").len(), 1);
+    run(&mut h, "partset", json!({"device": x.hex(), "made_by": {"company": "Generic", "part_number": "M12-SET"}, "quantity": "2"}));
+    let rows = bought(&mut h, "M12-SET");
+    assert_eq!((rows.len(), rows[0].1.as_str()), (1, "2"), "{rows:?}");
+    assert_eq!(unbought(&mut h), 0, "the connector's part buys both halves");
+    run(&mut h, "setprop", json!({"device": x.hex(), "key": "half.p.part_number", "value": "M12-P"}));
+    assert_eq!((bought(&mut h, "M12-P").len(), bought(&mut h, "M12-SET").len()), (1, 1), "a half's own part is a row of its own");
+    // Under devices, a half's accessory is listed once: under its half, not again under the connector.
+    run(&mut h, "partline", json!({"device": x.hex(), "add": {"part_number": "HOOD-1", "half": "p"}}));
+    run(&mut h, "setdefault", json!({"key": "bom.lines", "value": "nested"}));
+    assert_eq!(bought(&mut h, "HOOD-1").len(), 1);
+}
+
 #[test]
 fn partset_edits_the_main_part_and_points_to_partline_for_more_lines() {
     let (_tmp, mut h, _) = demo("part-lines");

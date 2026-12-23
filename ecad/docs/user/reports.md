@@ -39,8 +39,8 @@ accessories; a loose item, a cable and a cable type each have one. Any field may
 built: a blank shows as `?` on the BOM, so the gap is visible, and whether a part is complete is a Check (see
 [Fields](../reference/fields.md)).
 
-**What the BOM lists: what is bought.** A device, connector half, terminal type, strip accessory, enclosure, rail,
-trunking run or busbar is on the BOM once its part names something to buy: a manufacturer, a part number, a supplier
+**What the BOM lists: what is bought.** A device, connector, connector half, terminal type, strip accessory, enclosure,
+rail, trunking run or busbar is on the BOM once its part names something to buy: a manufacturer, a part number, a supplier
 or an article number (words alone name nothing to order). A device, connector half, enclosure, rail, trunking run or
 busbar with no such part has no row; it is a Checks row instead, **No part chosen** (`no-part`, a note), whose
 **Choose part…** goes to the device with its Parts (BOM) section open, or to the enclosure or run on its panel page,

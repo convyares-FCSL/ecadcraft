@@ -251,7 +251,10 @@ impl ReportModels {
                         let mut rows = vec![self.entry_row(set, loc.clone())];
                         // A device row of its own is followed by its lines.
                         if nested && let Some((Owner::Device(c), 0)) = pk.3 {
-                            rows.extend(self.line_rows(c, &loc));
+                            let halves = self.headed_halves(c);
+                            let under_half =
+                                |r: &BomRow| r.line.and_then(|n| self.entry(Owner::Device(c), n)).is_some_and(|e| halves.contains(&e.tag.as_str()));
+                            rows.extend(self.line_rows(c, &loc).into_iter().filter(|r| !under_half(r)));
                         }
                         Some((lk.clone(), first, rows))
                     })
@@ -321,14 +324,18 @@ impl ReportModels {
         }
     }
 
+    /// The tags of connector `c`'s halves that have a row of their own: their part lines follow that row.
+    fn headed_halves(&self, c: DeviceId) -> Vec<&str> {
+        self.connectors.get(&c).into_iter().flatten().flat_map(|r| r.tags.iter().map(String::as_str)).collect()
+    }
+
     /// Nested layout: the part lines with no row to follow (their device, or their connector half, buys nothing of its
     /// own, so it has no row), each tagged with its device's or half's tag and sorted as that row would be.
     fn unheaded_lines(&self) -> Vec<(LocKey, EntrySort, Vec<BomRow>)> {
         let mut out = Vec::new();
         for c in &self.no_part {
             let o = Owner::Device(*c);
-            // A connector's lines under a half that has its row follow that row.
-            let headed: Vec<&str> = self.connectors.get(c).into_iter().flatten().flat_map(|r| r.tags.iter().map(String::as_str)).collect();
+            let headed = self.headed_halves(*c);
             for (k, e) in self.entries.range((o, 1)..=(o, u8::MAX)) {
                 if headed.contains(&e.tag.as_str()) {
                     continue;

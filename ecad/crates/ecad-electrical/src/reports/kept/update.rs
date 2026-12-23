@@ -548,20 +548,21 @@ impl ReportModels {
             function: locations::resolve_function(doc, c),
             goto,
         };
-        // A connector has one BOM row per drawn half, kept apart;
-        // its part lines are entries, each under its half (`part.<n>.half`).
+        // A connector has one BOM row per drawn half, kept apart; a part of its own (both halves under one number) and
+        // its part lines, each under its half (`part.<n>.half`), are entries.
         let connector = crate::connectors::connector_of(doc, c).is_some_and(|x| x.mating);
         // A BOM lists what is bought: a half or a main part that names nothing to buy has no row, and the device is a
         // Checks row instead.
+        let bought = comp.main.as_deref().is_some_and(ecad_model::objects::parts::PartLine::is_bought);
         let mut unbought = false;
         if connector {
             let (rows, none): (Vec<BomRow>, Vec<BomRow>) =
                 connector_rows(doc, c, cache).into_iter().partition(|r| r.maker.is_some() || r.part_number.is_some());
-            unbought = !none.is_empty();
+            // A connector bought as one part buys both halves.
+            unbought = !none.is_empty() && !bought;
             self.set_connector(c, rows);
         }
         let strip = crate::terminal_strips::strip_of(doc, c).is_some();
-        let bought = comp.main.as_deref().is_some_and(ecad_model::objects::parts::PartLine::is_bought);
         if !strip && !connector && !bought {
             unbought = true;
         }
@@ -575,7 +576,7 @@ impl ReportModels {
         }
         // A strip has one BOM row per terminal type, from the strip model; its
         // part lines are entries like a device's.
-        let main = comp.main.as_deref().filter(|_| !strip && !connector && bought).map(|part| Entry {
+        let main = comp.main.as_deref().filter(|_| !strip && bought).map(|part| Entry {
             owner: Owner::Device(c),
             line: 0,
             tag: row.tag.clone(),
