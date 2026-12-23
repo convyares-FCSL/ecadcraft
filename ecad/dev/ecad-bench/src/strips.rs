@@ -195,7 +195,8 @@ pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), S
                 for two in halves.chunks(2) {
                     let k: CableId = p.ids.fresh();
                     let mut cable = ecad_model::Cable::default();
-                    cable.properties.insert("type".into(), "YSLY-JZ 7G1.5".into());
+                    cable.type_text = Some(ecad_model::document::doc::cable::CableTypeText::new("YSLY-JZ 7G1.5").map_err(|e| e.to_string())?);
+                    ecad_electrical::cables::cores::set_type_cores(&mut cable);
                     serial += 1;
                     cable.tag = ecad_model::naming::tag::TagSlot::of_text(Some(&format!("-W9{serial:04}")), Default::default());
                     cable.cores = two
