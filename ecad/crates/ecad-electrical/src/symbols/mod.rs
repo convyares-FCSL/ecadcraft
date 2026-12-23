@@ -91,6 +91,15 @@ pub enum Side {
     Both,
 }
 
+impl From<ecad_model::Side> for Side {
+    fn from(s: ecad_model::Side) -> Side {
+        match s {
+            ecad_model::Side::Socket => Side::Socket,
+            ecad_model::Side::Plug => Side::Plug,
+        }
+    }
+}
+
 impl Side {
     /// The side key a pin of this side is stored under (`.s` / `.p`); `None` for [`Side::Both`].
     pub fn key(self) -> Option<PointKey> {
@@ -103,10 +112,7 @@ impl Side {
 
     /// The side of a side key.
     pub fn of_key(key: &PointKey) -> Option<Side> {
-        match key.side()? {
-            ecad_model::Side::Socket => Some(Side::Socket),
-            ecad_model::Side::Plug => Some(Side::Plug),
-        }
+        key.side().map(Side::from)
     }
 
     /// The other half.

@@ -41,6 +41,8 @@ use ecad_model::registry::Scope;
 
 /// Most pins a connector has: a guard, not a preference.
 pub const MAX_PINS: usize = 64;
+/// How far a pin symbol's connection point lies from the middle of the pin, along its wire (mm).
+pub const PIN_REACH: f64 = 5.0;
 /// Most characters of a pin name.
 pub const MAX_NAME_CHARS: usize = 8;
 /// Most characters of a typed pin-name list that are read.
@@ -55,6 +57,10 @@ pub(crate) const HALF_PREFIX: &str = "half.";
 /// The per-half fields the BOM reads. A half's location is the connector's override
 /// `location.socket` / `location.plug` (`half.<s>.location` is retired).
 pub(crate) const HALF_FIELDS: [&str; 3] = ["description", "maker", "part_number"];
+
+/// Why a half takes no other field of a part.
+pub(crate) const HALF_HAS_NO: &str =
+    "a half's part has a description, a manufacturer and a manufacturer part number only. Name the connector to give it the rest.";
 /// The start of a connector's ignored-warning keys (`ignore.connector-family`;
 /// the Checks rows' Ignore button).
 pub(crate) const IGNORE_PREFIX: &str = "ignore.";
@@ -206,7 +212,7 @@ pub(crate) fn rep_side(doc: &Document, r: &Representation) -> Option<Side> {
 
 /// The separator and the socket and plug side names connector `c` (or the project) uses; two
 /// equal side names count as absent (the built-ins).
-pub(crate) fn side_names(doc: &Document, c: Option<DeviceId>) -> (String, String, String) {
+pub fn side_names(doc: &Document, c: Option<DeviceId>) -> (String, String, String) {
     use crate::defaults::connectors as dc;
     let scope = c.map_or_else(Scope::project, Scope::component);
     let sep = ecad_model::registry::resolve(doc, &dc::SEPARATOR, scope).text();
@@ -827,6 +833,31 @@ pub(crate) fn half_field<'a>(h: &'a HalfPart, field: &str) -> Option<&'a str> {
         "part_number" => h.part_number.as_ref().map(|t| t.as_str()),
         _ => None,
     }
+}
+
+/// The property `key` of what a command names: on a connector's half, the half's own where it has one (its location and
+/// the [`HALF_FIELDS`]); any other key is the device's.
+///
+/// # Errors
+/// A key of the other half, or a field of a part that a half's part does not have.
+pub(crate) fn key_of(doc: &Document, of: crate::commands::names::DeviceOrHalf, key: &str) -> Result<String, CmdError> {
+    use ecad_model::objects::devices::{ARTICLE_KEY, SUPPLIER_KEY};
+    let Some(half) = of.half.map(Side::from) else { return Ok(key.to_string()) };
+    let (word, letter) = (half.word(), half.letter().unwrap_or_default());
+    let other = half.other();
+    let refused = |why: String| {
+        let (tag, whole) = (half_tag(doc, of.device, half), crate::devices::tags::tag_words(doc, of.device));
+        Err(CmdError::refused(format!("{tag} is the {word} half of {whole}{why}")))
+    };
+    Ok(match key.trim() {
+        "location" => format!("location.{word}"),
+        k if HALF_FIELDS.contains(&k) => format!("{HALF_PREFIX}{letter}.{k}"),
+        SUPPLIER_KEY | ARTICLE_KEY => return refused(format!(": {HALF_HAS_NO}")),
+        k if k == format!("location.{}", other.word()) || other.letter().is_some_and(|o| k.starts_with(&format!("{HALF_PREFIX}{o}."))) => {
+            return refused(format!("; `{k}` is the {} half's.", other.word()));
+        }
+        k => k.to_string(),
+    })
 }
 
 /// Pin names as stored: each checked ([`check_list`]) and validated text.

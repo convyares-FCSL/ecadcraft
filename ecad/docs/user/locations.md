@@ -115,6 +115,7 @@ only devices that took it from a proposal are offered the new one.
 
 ```
 setlocation {"device": "<device id>", "value": "+CP1"}
+setlocation {"device": "-X10.P", "value": "+FIELD"}
 setfunction {"device": "<device id>", "value": "=F1"}
 locationbox {"location": "+JB2", "corners": [[110, 60], [150, 90]]}
 functionbox {"function": "=F1", "points": [[x, y], ...]}

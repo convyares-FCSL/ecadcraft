@@ -172,7 +172,7 @@ pub fn card_target(doc: &Document, device: Option<DeviceId>, tag: Option<&str>) 
 pub fn connector_target(
     doc: &Document, side: Side, device: Option<&str>, tag: Option<&str>,
 ) -> Result<(Option<DeviceId>, Option<tag::Entry>), CmdError> {
-    let mut found = crate::connectors::commands::device(doc, device)?;
+    let mut found = crate::connectors::commands::device_for(doc, device, side)?;
     one_of(device.is_some(), tag.is_some(), "connector")?;
     let mut new_tag = None;
     if let Some(t) = tag
@@ -180,19 +180,8 @@ pub fn connector_target(
     {
         // A half's tag (`-X01.P`) names its connector and that half.
         let (c, half, _) = named?;
-        if let Some(h) = half
-            && side != Side::Both
-            && h != side
-        {
-            return Err(CmdError::refused(format!(
-                "{} is the {} half of {}; this symbol is a {} half. Name -{}'s {} half, or Enter for a new connector.",
-                t.trim(),
-                h.word(),
-                devices::tags::tag_words(doc, c),
-                side.word(),
-                devices::tags::tag_words(doc, c).trim_start_matches('-'),
-                side.word()
-            )));
+        if let Some(h) = half {
+            crate::connectors::commands::check_half(doc, t, c, h, side)?;
         }
         found = Some(c);
     } else if let Some(t) = tag {

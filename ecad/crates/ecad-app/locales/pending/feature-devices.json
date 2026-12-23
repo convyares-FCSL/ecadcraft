@@ -19,7 +19,10 @@
     "checks.which.tag_lists_pn_on_n_lines_with_different_supplier_part_nos": "{tag} lists {pn} on {n} lines with different supplier part numbers ({values})",
     "checks.which.pn_has_two_supplier_part_numbers": "{pn} has two supplier part numbers: {articles}",
     "checks.which.pn_has_n_supplier_part_numbers": "{pn} has {n} supplier part numbers: {articles}",
-    "checks.which.tag_lists_pn_on_n_lines_keep_one_line_with_qty": "{tag} lists {pn} on {n} lines: keep one line with Qty {qty}"
+    "checks.which.tag_lists_pn_on_n_lines_keep_one_line_with_qty": "{tag} lists {pn} on {n} lines: keep one line with Qty {qty}",
+    "prompt.connectors.interact.line_across_the_wires_first_point": "Line across the wires, first point, or click one wire (R turns, X swaps the halves)",
+    "prompt.connectors.interact.next_line_across_the_wires_first": "Next line across the wires, first point (R turns, X swaps the halves, Enter ends)",
+    "prompt.connectors.interact.second_point_enter_just_this_wire": "Second point (R turns, X swaps the halves, Enter: just this wire)"
   },
   "fr": {
     "devices.list.trip_curve": "courbe {curve}",
@@ -40,7 +43,10 @@
     "checks.which.tag_lists_pn_on_n_lines_with_different_supplier_part_nos": "{tag} indique {pn} sur {n} lignes avec des références fournisseur différentes ({values})",
     "checks.which.pn_has_two_supplier_part_numbers": "{pn} a deux références fournisseur : {articles}",
     "checks.which.pn_has_n_supplier_part_numbers": "{pn} a {n} références fournisseur : {articles}",
-    "checks.which.tag_lists_pn_on_n_lines_keep_one_line_with_qty": "{tag} indique {pn} sur {n} lignes : gardez une seule ligne avec Qté {qty}"
+    "checks.which.tag_lists_pn_on_n_lines_keep_one_line_with_qty": "{tag} indique {pn} sur {n} lignes : gardez une seule ligne avec Qté {qty}",
+    "prompt.connectors.interact.line_across_the_wires_first_point": "Ligne à travers les fils, premier point, ou cliquez sur un fil (R fait pivoter, X inverse les moitiés)",
+    "prompt.connectors.interact.next_line_across_the_wires_first": "Ligne suivante à travers les fils, premier point (R fait pivoter, X inverse les moitiés, Enter termine)",
+    "prompt.connectors.interact.second_point_enter_just_this_wire": "Second point (R fait pivoter, X inverse les moitiés, Enter : ce fil seulement)"
   },
   "de": {
     "devices.list.trip_curve": "Kurve {curve}",
@@ -61,6 +67,9 @@
     "checks.which.tag_lists_pn_on_n_lines_with_different_supplier_part_nos": "{tag} führt {pn} in {n} Zeilen mit verschiedenen Lieferantenteilenummern auf ({values})",
     "checks.which.pn_has_two_supplier_part_numbers": "{pn} hat zwei Lieferantenteilenummern: {articles}",
     "checks.which.pn_has_n_supplier_part_numbers": "{pn} hat {n} Lieferantenteilenummern: {articles}",
-    "checks.which.tag_lists_pn_on_n_lines_keep_one_line_with_qty": "{tag} führt {pn} in {n} Zeilen auf: eine Zeile mit Menge {qty} behalten"
+    "checks.which.tag_lists_pn_on_n_lines_keep_one_line_with_qty": "{tag} führt {pn} in {n} Zeilen auf: eine Zeile mit Menge {qty} behalten",
+    "prompt.connectors.interact.line_across_the_wires_first_point": "Linie über die Drähte, erster Punkt, oder einen Draht anklicken (R dreht, X tauscht die Hälften)",
+    "prompt.connectors.interact.next_line_across_the_wires_first": "Nächste Linie über die Drähte, erster Punkt (R dreht, X tauscht die Hälften, Enter beendet)",
+    "prompt.connectors.interact.second_point_enter_just_this_wire": "Zweiter Punkt (R dreht, X tauscht die Hälften, Enter: nur dieser Draht)"
   }
 }

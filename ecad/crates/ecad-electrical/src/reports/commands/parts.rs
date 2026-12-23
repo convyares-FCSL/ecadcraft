@@ -73,7 +73,7 @@ pub struct PartRefParams {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct PartsetParams {
-    /// The device, by id or tag.
+    /// The device, by id or tag. A connector's half (-X10.P) takes `made_by` and `description`.
     pub device: String,
     /// True clears the whole part (no part chosen yet).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -105,7 +105,7 @@ pub struct PartsetReply {
     pub changed: bool,
     /// The device.
     pub device: DeviceId,
-    /// Its main part after the change (absent: none chosen).
+    /// Its main part after the change, or the half's when a connector's half was named (absent: none chosen).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub main: Option<serde_json::Value>,
     /// How many accessories (further part lines) it has.
@@ -179,11 +179,69 @@ pub fn planned_main(doc: &Document, c: DeviceId, p: &PartsetParams) -> Result<Op
     Ok((!line.is_blank()).then_some(line))
 }
 
+/// `partset` of half `side` of connector `c`: that half's part, the other half and the connector's own part kept.
+fn half_part(doc: &Document, c: DeviceId, side: crate::symbols::Side, p: &PartsetParams) -> Result<Outcome<PartsetReply>, CmdError> {
+    use ecad_model::objects::devices::{MAKER_KEY, PART_NUMBER_KEY};
+    let tag = crate::connectors::half_tag(doc, c, side);
+    if p.bought_from.is_some() || p.quantity.is_some() || p.unit.is_some() || p.pack.is_some() {
+        return Err(CmdError::refused(format!("{tag}: {}", crate::connectors::HALF_HAS_NO)));
+    }
+    let before = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
+    let mut set: Vec<(&str, Option<String>)> = Vec::new();
+    match &p.made_by {
+        _ if p.remove == Some(true) => set.extend([(MAKER_KEY, None), (PART_NUMBER_KEY, None), ("description", None)]),
+        Some(None) => set.extend([(MAKER_KEY, None), (PART_NUMBER_KEY, None)]),
+        Some(Some(m)) => {
+            set.extend(m.company.clone().map(|v| (MAKER_KEY, v)));
+            set.extend(m.part_number.clone().map(|v| (PART_NUMBER_KEY, v)));
+        }
+        None => {}
+    }
+    if p.remove != Some(true) {
+        set.extend(p.description.clone().map(|v| ("description", v)));
+    }
+    let letter = side.letter().unwrap_or_default();
+    let mut after = before.clone();
+    for (field, value) in set {
+        after = crate::connectors::with_field(&after, &tag, &format!("{}{letter}.{field}", crate::connectors::HALF_PREFIX), value.as_deref())?;
+    }
+    let changed = after != *before;
+    let main = match &after.device_type {
+        ecad_model::DeviceType::Connector(x) => {
+            let h = x.half(side == crate::symbols::Side::Plug);
+            let line = PartLine {
+                made_by: part_ref(
+                    "manufacturer",
+                    None,
+                    Some(&PartRefParams {
+                        company: Some(crate::connectors::half_field(h, MAKER_KEY).map(str::to_string)),
+                        part_number: Some(crate::connectors::half_field(h, PART_NUMBER_KEY).map(str::to_string)),
+                    }),
+                )?,
+                description: text("description", crate::connectors::half_field(h, "description"))?,
+                ..PartLine::default()
+            };
+            (!line.is_blank()).then(|| serde_json::to_value(line).ok()).flatten()
+        }
+        _ => None,
+    };
+    let message = format!("{tag}'s part {}.", if changed { "set" } else { "unchanged" });
+    let reply = PartsetReply { changed, device: c, main, accessories: before.accessories.len(), message };
+    Ok(match changed {
+        false => Outcome::answer(reply),
+        true => Outcome::edit("Part", vec![Op::ModifyDevice { id: c, before: before.clone(), after }], reply),
+    })
+}
+
 impl Generic for Partset {
     const TITLE: &'static str = "Part";
 
     fn run(p: PartsetParams, cx: &mut Cx<'_>) -> Result<Outcome<PartsetReply>, CmdError> {
-        let c = crate::devices::tags::device_named(cx.doc, &p.device)?;
+        let of = crate::devices::tags::device_or_half_named(cx.doc, &p.device)?;
+        if let Some(half) = of.half {
+            return half_part(cx.doc, of.device, half.into(), &p);
+        }
+        let c = of.device;
         let main = planned_main(cx.doc, c, &p)?;
         let before = cx.doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
         let shown = main.as_ref().and_then(|m| serde_json::to_value(m).ok());
