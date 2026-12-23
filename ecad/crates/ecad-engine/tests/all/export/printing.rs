@@ -13,7 +13,9 @@ use crate::common::{H, id, pts};
 use ecad_canvas::doc::color::Color;
 use ecad_canvas::doc::{Drawing, EntityKind, EntityStore, Space};
 use ecad_canvas::geom::{Bounds2, Mat3, Vec2};
+use ecad_canvas::render;
 use ecad_electrical::reports::kept::ReportModels;
+use ecad_engine::export::pdf;
 use ecad_engine::export::printbook::{self, Sheet};
 use ecad_model::{DeviceId, Document, Op, PageId};
 use serde_json::{Value, json};
@@ -111,11 +113,10 @@ fn window(s: &Sheet) -> Bounds2 {
     Bounds2::new(Vec2::new(s.lo.x, s.lo.y), Vec2::new(s.hi.x, s.hi.y))
 }
 
-/// The plotter's PDF of `sheets` of `d`, content streams uncompressed.
+/// The PDF of `sheets` of `d`, content streams uncompressed.
 fn pdf_plain(d: &Drawing, sheets: &[&Sheet]) -> Vec<u8> {
-    let pages: Vec<Value> =
-        sheets.iter().map(|s| json!({"window": [[s.lo.x, s.lo.y], [s.hi.x, s.hi.y]], "paper": s.paper, "landscape": s.landscape})).collect();
-    ecad_canvas::io::plot(d, &Space::Model, &json!({"layout": "Model", "pages": pages, "margins": [0, 0, 0, 0], "compress": false})).unwrap()
+    let sheets: Vec<Sheet> = sheets.iter().map(|s| (*s).clone()).collect();
+    pdf::write(d, &sheets, pdf::Look { mono: false, lineweights: true, compress: false }).unwrap()
 }
 
 // ------------------------------------------------------------------------------------ page windows and PDF size
@@ -133,7 +134,11 @@ fn a_printed_page_looks_the_same_whatever_its_neighbours_hold() {
     let (a, sa) = scratch(&mut h, &[dense, p, dense]);
     let (b, sb) = scratch(&mut h, &[blank, p, blank]);
     assert_eq!(window(&sa[1]), window(&sb[1]), "same window for P");
-    let png = |d: &Drawing, s: &Sheet| ecad_canvas::io::png_framed(d, &Space::Model, 840, 594, Some(window(s))).unwrap();
+    let png = |d: &Drawing, s: &Sheet| {
+        let list = render::build(d, &Space::Model, &render::Options::default());
+        let view = render::raster::View::fit(&window(s), 840, 594, 0.0);
+        render::raster::render(&list, &view, &render::raster::RasterOptions::default()).unwrap().data().to_vec()
+    };
     assert!(png(&a, &sa[1]) == png(&b, &sb[1]), "P between dense pages looks the same as between blank ones");
     let (a, sa) = scratch(&mut h, &[p, dense]);
     let (b, sb) = scratch(&mut h, &[p, blank]);
@@ -145,7 +150,7 @@ fn a_printed_page_looks_the_same_whatever_its_neighbours_hold() {
 /// The PDF page of a light page next to a dense page is about as large as the same page next to a
 /// blank page (content streams uncompressed): it never carries the dense page's geometry, clipped.
 #[test]
-#[ignore = "slow: prints books of dense pages through the PDF plotter (about 7 s in debug)"]
+#[ignore = "slow: prints books of dense pages as PDF (about 7 s in debug)"]
 fn each_pdf_page_holds_only_its_own_content() {
     let _ = AWAIT;
     let mut h = H::new(0x33_01);

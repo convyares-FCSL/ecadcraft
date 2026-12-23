@@ -194,14 +194,14 @@ pub fn block(bytes: &[u8], spec: &SheetSpec, margins: &ecad_model::document::she
 fn bytes_param(params: &TitleblockimportParams) -> Result<Vec<u8>, ProjectError> {
     if let Some(t) = params.dxf.as_deref() {
         if t.len() > MAX_DXF_BYTES {
-            return Err(ProjectError::refused(unreadable(&format!("it is larger than {} MB", MAX_DXF_BYTES / (1024 * 1024)))));
+            return Err(unreadable(&format!("it is larger than {} MB", MAX_DXF_BYTES / (1024 * 1024))));
         }
         return Ok(t.as_bytes().to_vec());
     }
     let path = params.path.as_deref().map(str::trim).ok_or(ProjectError::refused("Give `path` or `dxf` (the file's text)."))?;
     let len = ecad_store::disk::len(std::path::Path::new(path)).map_err(|e| ProjectError::refused(format!("Cannot read {path}: {e}.")))?;
     if len > MAX_DXF_BYTES as u64 {
-        return Err(ProjectError::refused(unreadable(&format!("it is larger than {} MB", MAX_DXF_BYTES / (1024 * 1024)))));
+        return Err(unreadable(&format!("it is larger than {} MB", MAX_DXF_BYTES / (1024 * 1024))));
     }
     ecad_store::disk::read(std::path::Path::new(path)).map_err(|e| ProjectError::refused(format!("Cannot read {path}: {e}.")))
 }

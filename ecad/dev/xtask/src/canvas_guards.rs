@@ -19,7 +19,7 @@ use super::*;
 const DOORWAY: &str = "ecad-canvas";
 
 /// How many CADCraft names the doorway hands on.
-const APPROVED_NAMES: usize = 156;
+const APPROVED_NAMES: usize = 162;
 
 /// The lines of `text` (the source file `rel`) that reach CADCraft directly, as `rel:line: text`.
 fn cadcraft_places(rel: &str, text: &str) -> Vec<String> {

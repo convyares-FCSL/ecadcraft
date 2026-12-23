@@ -9,7 +9,6 @@ names stay.
 
 ## Contents
 - `lib.rs`: the drawing engine's names, in CADCraft's own module layout (`doc`, `geom`, `fonts`, `cmd`, `ext`).
-- `io.rs`: reading and writing DXF, and the PDF plotter.
 - `mcp.rs`: the agent server.
 - `view.rs`: the window and the page view, behind the `view` feature. It also builds CADCraft's control server and its
   reader of the system's animation setting from their own sources.

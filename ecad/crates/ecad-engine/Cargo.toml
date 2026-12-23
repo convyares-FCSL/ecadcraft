@@ -31,8 +31,11 @@ thiserror = { workspace = true }
 # The electrical rules, re-exported under their old module names.
 ecad-electrical = { workspace = true }
 ecad-drawing-style = { workspace = true }
-# CADCraft's drawing engine, DXF and PDF plotter, through the doorway; without its window.
+# CADCraft's drawing engine, through the doorway; without its window.
 ecad-canvas = { workspace = true }
+# Reading and writing DXF, and writing PDF.
+craft-dxf = { workspace = true }
+craft-pdf = { workspace = true }
 # The background pool: checks run off the UI thread, on copies.
 rayon = { workspace = true }
 serde = { workspace = true }

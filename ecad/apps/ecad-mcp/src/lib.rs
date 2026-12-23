@@ -308,7 +308,7 @@ pub struct EcadMcp {
 /// Install the ECAD commands, or say why they are missing.
 fn install() -> Result<(), String> {
     ecad_engine::install();
-    // `printbook` plots through CADCraft's PDF plotter.
+    // What the drawing commands read and write files with.
     ecad_engine::export::printbook::install_io();
     if ecad_canvas::find_command("wire").is_none() {
         return Err("the ECAD commands could not be installed (the command list was built first)".into());

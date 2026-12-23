@@ -1,13 +1,13 @@
-//! Print Book: every page in scope, generated pages included, as one PDF
-//! on CADCraft's plot path. ECAD writes no PDF itself.
+//! Print Book: every page in scope, generated pages included, as one PDF, written by
+//! [`super::pdf`].
 //!
 //! # Semantics
 //! - The pages in scope are resolved in book order ([`resolve`]): all pages, a folder (with its
 //!   subfolders) or a page list (`100, 105-110`; a range runs in book order).
 //! - Each page is projected as the page window draws it (frame, title block, derived texts, cable
 //!   views, generated content), on a **scratch** drawing that no session owns, each sheet placed
-//!   to the right of the one before. The engine's installed plot hook is then called once per
-//!   volume with one `{window, paper, landscape}` per sheet and zero margins, as `pdfbook` does.
+//!   to the right of the one before. Each volume is then written once, from its
+//!   sheets' windows, papers and directions.
 //! - Paper: the smallest ISO A size a sheet fits; a sheet that is not exactly that size is printed
 //!   fitted and said so. More than [`MAX_SHEETS`] sheets are written as volumes `name.pdf`,
 //!   `name-2.pdf`, … breaking between pages where possible.
@@ -23,18 +23,15 @@ use ecad_canvas::doc::{Drawing, EntityStore, color::Color};
 use ecad_canvas::geom::{Mat3, Vec2};
 use ecad_model::document::book::{self, Book};
 use ecad_model::{CableId, Document, FolderId, PageId, Pt};
-use serde_json::{Value, json};
 
 use crate::project::{HandleMap, base_drawing, project_page_framed};
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::terminal_strips::pages::{PE_LAYER, PE_SECOND_LAYER};
 
-/// Most sheets in one PDF (CADCraft's `MAX_PAGES`).
+/// Most sheets in one PDF; more go in further files.
 pub(crate) const MAX_SHEETS: usize = 256;
 /// Gap between pages on the scratch drawing, in millimetres.
 const GAP: f64 = 50.0;
-/// Said when no plotter is installed.
-pub(crate) const NO_PLOTTER: &str = "Printing is not available in this build (no PDF plotter is installed).";
 
 /// What to print.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -146,11 +143,18 @@ pub fn resolve_with(doc: &Document, scope: &Scope, reports: Option<&ReportModels
     }
 }
 
+/// The ISO A papers, smallest first: name, long side and short side in millimetres.
+const PAPERS: [(&str, f64, f64); 5] = [("A4", 297.0, 210.0), ("A3", 420.0, 297.0), ("A2", 594.0, 420.0), ("A1", 841.0, 594.0), ("A0", 1189.0, 841.0)];
+
+/// The long and short side of paper `name`, in millimetres; none for a name [`paper_for`] does not give.
+pub(crate) fn paper_mm(name: &str) -> (f64, f64) {
+    PAPERS.iter().find(|p| p.0 == name).map_or((0.0, 0.0), |p| (p.1, p.2))
+}
+
 /// The ISO A paper a `w` x `h` mm sheet prints on, whether it fits exactly, and landscape.
 pub(crate) fn paper_for(w: f64, h: f64) -> (&'static str, bool, bool) {
     let (long, short) = (w.max(h), w.min(h));
-    let papers = [("A4", 297.0, 210.0), ("A3", 420.0, 297.0), ("A2", 594.0, 420.0), ("A1", 841.0, 594.0), ("A0", 1189.0, 841.0)];
-    for (name, l, s) in papers {
+    for (name, l, s) in PAPERS {
         if long <= l + 0.5 && short <= s + 0.5 {
             let exact = (long - l).abs() <= 0.5 && (short - s).abs() <= 0.5;
             return (name, exact, w >= h);
@@ -334,19 +338,12 @@ impl Default for Options {
     }
 }
 
-/// PDF bytes of `sheets` of `scratch` through the engine's installed plot hook.
+/// PDF bytes of `sheets` of `scratch`.
 ///
 /// # Errors
-/// No plotter installed, or the plotter's error.
+/// The PDF writer's error, in words.
 pub fn plot(scratch: &Drawing, sheets: &[Sheet], o: Options) -> Result<Vec<u8>, ProjectError> {
-    let hook = ecad_canvas::cmd::file::io().and_then(|h| h.plot).ok_or(ProjectError::refused(NO_PLOTTER))?;
-    let pages: Vec<Value> =
-        sheets.iter().map(|s| json!({ "window": [[s.lo.x, s.lo.y], [s.hi.x, s.hi.y]], "paper": s.paper, "landscape": s.landscape })).collect();
-    let mut opts = json!({ "layout": "Model", "pages": pages, "margins": [0, 0, 0, 0], "lineweights": o.lineweights });
-    if o.mono {
-        opts["plotStyleTable"] = json!("monochrome.ctb");
-    }
-    hook(scratch, &ecad_canvas::doc::Space::Model, &opts).map_err(ProjectError::refused)
+    super::pdf::write(scratch, sheets, super::pdf::Look { mono: o.mono, lineweights: o.lineweights, compress: true })
 }
 
 /// The file of volume `i` (0-based) of `path`: `demo.pdf`, `demo-2.pdf`, …
@@ -481,13 +478,21 @@ pub fn count(p: &mut crate::Project, scope: &Scope) -> (usize, Vec<String>, usiz
     (sheets, r.unknown, ecad_electrical::pages::generated::flagged(doc, &generated, p.kept_reports()))
 }
 
-/// Install CADCraft's file hooks (reading, writing and the PDF plotter) for an ECAD app, as
-/// CADCraft's own apps do. Call once at start; later calls do nothing.
+/// The refusal of CADCraft's own plot commands: a page prints through Print Book.
+const PLOT_REFUSED: &str = "Pages are printed with Print Book, not with PLOT or EXPORTPDF.";
+
+/// Install the file hooks CADCraft's commands call, for an ECAD app: drawings are read and written as DXF (the
+/// system clipboard carries one), and nothing else. Call once at start; later calls do nothing.
 pub fn install_io() {
     ecad_canvas::cmd::file::set_io(ecad_canvas::cmd::file::IoHooks {
-        read: |b, name| ecad_canvas::io::read(b, name).map_err(|e| e.to_string()),
-        write: |d, name| ecad_canvas::io::write(d, name).map_err(|e| e.to_string()),
-        plot: Some(|d, space, opts| ecad_canvas::io::plotter::plot(d, space, opts).map_err(|e| e.to_string())),
+        read: |bytes, _| crate::import::dxf_file::read(bytes).map_err(|e| e.to_string()),
+        write: |d, name| {
+            if !name.to_ascii_lowercase().ends_with(".dxf") {
+                return Err(ProjectError::refused(format!("A drawing can be written as DXF only, not as {name}.")).to_string());
+            }
+            super::dxf_file::write(d, super::dxf::DxfVersion::default().writer()).map_err(|e| e.to_string())
+        },
+        plot: Some(|_, _, _| Err(PLOT_REFUSED.into())),
     });
 }
 

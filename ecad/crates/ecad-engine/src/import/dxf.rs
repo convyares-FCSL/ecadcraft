@@ -1,7 +1,7 @@
 //! Reading a DXF a person brings in: title blocks, logos and drawings from 3D.
 //!
 //! # Semantics
-//! - The file is read with CADCraft's reader and its model space exploded through block references, to a depth of
+//! - The file is read with `craft-dxf` and its model space exploded through block references, to a depth of
 //!   [`Caps::max_depth`]; a deeper or cyclic block stops there and is counted as skipped.
 //! - Lines, polylines, arcs, circles, solids and texts are kept as primitives, each with its layer (an entity on
 //!   layer `0` inside a block takes the reference's layer, as DXF says). With [`Caps::curves`] ellipses and
@@ -16,14 +16,15 @@
 //!
 //! Excludes: what each caller does with the shapes (title-block items, a logo, an underlay's drawing).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
-use ecad_canvas::doc::{Drawing, Entity, EntityKind, Prim};
+use ecad_canvas::doc::{EntityKind, Prim};
 use ecad_canvas::geom::{Mat3, Segment, Vec2};
 use ecad_model::geometry::units::Radians;
 
 use ecad_model::{Primitive, Pt, TextHAlign, TextVAlign};
 
+use super::dxf_file;
 use crate::ProjectError;
 
 /// What a read keeps and how far it goes.
@@ -125,8 +126,8 @@ impl Read {
 }
 
 /// The refusal for a file that does not read.
-pub fn unreadable(reason: &str) -> String {
-    format!("This file is not a DXF we can read: {reason}.")
+pub fn unreadable(reason: &str) -> ProjectError {
+    ProjectError::refused(format!("This file is not a DXF we can read: {}.", reason.trim_end_matches('.')))
 }
 
 /// Read `bytes` as a DXF and explode its model space within `caps`.
@@ -135,17 +136,45 @@ pub fn unreadable(reason: &str) -> String {
 /// The file is larger than the caps allow, or does not read as a DXF, in words.
 pub fn read(bytes: &[u8], caps: &Caps) -> Result<Read, ProjectError> {
     if bytes.len() > caps.max_bytes {
-        return Err(ProjectError::refused(unreadable(&format!("it is larger than {} MB", caps.max_bytes / (1024 * 1024)))));
+        return Err(unreadable(&format!("it is larger than {} MB", caps.max_bytes / (1024 * 1024))));
     }
-    let d = ecad_canvas::io::read_dxf(bytes).map_err(|e| unreadable(e.to_string().trim_end_matches('.'))).map_err(ProjectError::refused)?;
-    let mut w = Walk { d: &d, caps, out: Read::default(), names: BTreeMap::new(), points: 0, visits: 0 };
-    let ents: Vec<&Entity> = d.model.iter().map(|e| &**e).collect();
-    w.walk(&ents, Mat3::translate(Vec2::new(0.0, 0.0)), 0, None);
+    let tags = dxf_file::tags(bytes)?;
+    let doc = dxf_file::document(&tags)?;
+    let mut blocks = HashMap::new();
+    for b in &doc.blocks {
+        // Names are the same in any case; the last block of a name counts.
+        let block = Block { base: Vec2::new(b.base()[0], b.base()[1]), xref: b.is_xref(), objects: b.entities.iter().map(Object::read).collect() };
+        blocks.insert(b.name.to_uppercase(), block);
+    }
+    let model: Vec<Object> = doc.entities.iter().filter(|e| !e.paper_space()).map(Object::read).collect();
+    let mut w = Walk { blocks: &blocks, caps, out: Read::default(), names: BTreeMap::new(), points: 0, visits: 0 };
+    w.walk(&model, Mat3::translate(Vec2::new(0.0, 0.0)), 0, None);
     Ok(w.out)
 }
 
+/// One object of the file: its layer, and its shape or what it is in words.
+struct Object {
+    layer: String,
+    shape: Result<EntityKind, &'static str>,
+}
+
+impl Object {
+    fn read(e: &craft_dxf::model::EntityRecord<'_>) -> Object {
+        let e = craft_dxf::model::Entity::read(e);
+        Object { shape: dxf_file::shape(&e), layer: e.common.layer }
+    }
+}
+
+struct Block {
+    base: Vec2,
+    /// Another file's drawing, which is not opened.
+    xref: bool,
+    objects: Vec<Object>,
+}
+
 struct Walk<'a> {
-    d: &'a Drawing,
+    /// By name, in capitals.
+    blocks: &'a HashMap<String, Block>,
     caps: &'a Caps,
     out: Read,
     names: BTreeMap<String, u16>,
@@ -203,8 +232,8 @@ impl Walk<'_> {
         self.out.layers.push(l);
     }
 
-    fn walk(&mut self, ents: &[&Entity], m: Mat3, depth: usize, inherited: Option<&str>) {
-        for e in ents {
+    fn walk(&mut self, objects: &[Object], m: Mat3, depth: usize, inherited: Option<&str>) {
+        for e in objects {
             if self.out.over.is_some() {
                 return;
             }
@@ -213,17 +242,24 @@ impl Walk<'_> {
                 self.out.over = Some(Over::Visits);
                 return;
             }
-            let own = e.common.layer.as_str();
+            let own = e.layer.as_str();
             let layer = match inherited {
                 Some(outer) if own == "0" || own.is_empty() => outer.to_string(),
                 _ => own.to_string(),
             };
-            if let EntityKind::Insert(i) = &e.kind {
-                let Some(block) = self.d.blocks.get(&i.block) else {
+            let shape = match &e.shape {
+                Ok(shape) => shape,
+                Err(what) => {
+                    self.skip(what);
+                    continue;
+                }
+            };
+            if let EntityKind::Insert(i) = shape {
+                let Some(block) = self.blocks.get(&i.block.to_uppercase()) else {
                     self.skip("references to missing blocks");
                     continue;
                 };
-                if block.xref_path.is_some() {
+                if block.xref {
                     self.skip("xrefs");
                     continue;
                 }
@@ -235,11 +271,10 @@ impl Walk<'_> {
                     .then_before(Mat3::rotate(i.rotation))
                     .then_before(Mat3::scale(i.scale.x, i.scale.y))
                     .then_before(Mat3::translate(Vec2::new(-block.base.x, -block.base.y)));
-                let inner: Vec<&Entity> = block.entities.iter().map(|x| &**x).collect();
-                self.walk(&inner, m.then_before(local), depth + 1, Some(&layer));
+                self.walk(&block.objects, m.then_before(local), depth + 1, Some(&layer));
                 continue;
             }
-            let mut kind = e.kind.clone();
+            let mut kind = shape.clone();
             kind.transform(&m);
             self.entity(&kind, &layer);
         }
@@ -262,7 +297,7 @@ impl Walk<'_> {
                 );
             }
             EntityKind::LwPolyline(_) => self.prims(kind, layer),
-            EntityKind::Solid(s) | EntityKind::Trace(s) => {
+            EntityKind::Solid(s) => {
                 // DXF corner order 1, 2, 4, 3 around the outline.
                 let order = [0usize, 1, 3, 2];
                 let v: Vec<Pt> = order.iter().filter_map(|i| s.corners.get(*i)).map(|c| Pt::new(c.x, c.y)).collect();
@@ -287,14 +322,9 @@ impl Walk<'_> {
                     self.push(text, layer);
                 }
             }
-            EntityKind::Hatch(_) => self.skip("hatches"),
-            EntityKind::Dimension(_) => self.skip("dimensions"),
-            EntityKind::Image(_) => self.skip("images"),
-            EntityKind::Wipeout(_) => self.skip("wipeouts"),
-            EntityKind::Leader(_) | EntityKind::MLeader(_) => self.skip("leaders"),
-            EntityKind::Table(_) => self.skip("tables"),
             EntityKind::Ellipse(_) | EntityKind::Spline(_) | EntityKind::Polyline3d(_) => self.skip("curves"),
             EntityKind::MText(_) => self.skip("mtexts"),
+            EntityKind::Wipeout(_) => self.skip("wipeouts"),
             _ => self.skip("other shapes"),
         }
     }

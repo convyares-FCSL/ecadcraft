@@ -58,6 +58,7 @@ mod errors;
 mod history_guards;
 mod i18n;
 mod layers;
+mod pin_guards;
 mod readme;
 mod readme_shots;
 mod release;
@@ -201,6 +202,7 @@ fn layers() -> Result<(), String> {
     v.extend(source_violations(&meta)?);
     v.extend(path_violations(&meta)?);
     v.extend(canvas_guards::canvas_violations(&meta)?);
+    v.extend(pin_guards::violations(&meta)?);
     v.extend(dependency_rule_violations(&meta)?);
     v.extend(os_violations(&meta)?);
     v.extend(readme_violations(&meta)?);

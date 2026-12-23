@@ -85,7 +85,7 @@ const ADAPTERS: &[(&str, &str, &str)] = &[
     ("crates/ecad-engine/src/references/draw/devices.rs", "table", "lays the contact table out with CADCraft's fonts (EngineMetrics)"),
     ("crates/ecad-engine/src/history/mod.rs", "group_span", "reads the local time zone"),
     ("crates/ecad-engine/src/project/mod.rs", "views_for", "builds the engine's own views"),
-    ("crates/ecad-engine/src/title_blocks/dxf.rs", "block", "reads the DXF with CADCraft's reader"),
+    ("crates/ecad-engine/src/title_blocks/dxf.rs", "block", "reads the DXF"),
     ("crates/ecad-engine/src/translate/mod.rs", "preview", "applies ops to the live ledger and rolls them back"),
     ("crates/ecad-engine/src/convert.rs", "block_name", "names the CADCraft block a definition projects to"),
     ("crates/ecad-engine/src/cables/views.rs", "drawings_on_page", "lays cables out with CADCraft's fonts (font_width, LOOK)"),

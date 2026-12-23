@@ -1,6 +1,5 @@
 //! `titleblockimport`: a new frame from a DXF, or a logo into a title
-//! block's item. It reads the DXF with CADCraft's reader ([`crate::title_blocks::dxf`]), so it is the
-//! engine's; the other title block commands are generic ([`ecad_drawing_style::title_blocks::commands`]).
+//! block's item. It reads the DXF ([`crate::title_blocks::dxf`]), so it is the engine's; the other title block commands are generic ([`ecad_drawing_style::title_blocks::commands`]).
 
 use ecad_canvas::{CommandSpec, Session};
 use ecad_electrical::CmdError;

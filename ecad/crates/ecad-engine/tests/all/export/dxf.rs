@@ -63,7 +63,7 @@ fn export(h: &mut H, params: Value) -> (Value, Vec<(String, String, Drawing)>) {
         .map(|f| {
             let bytes = b64(f["data"].as_str().unwrap_or_else(|| panic!("data without a folder: {f}")));
             assert_eq!(bytes.len() as u64, f["bytes"].as_u64().unwrap());
-            let d = ecad_canvas::io::read(&bytes, "x.dxf").unwrap_or_else(|e| panic!("{} reads back: {e}", f["name"]));
+            let d = ecad_engine::import::dxf_file::read(&bytes).unwrap_or_else(|e| panic!("{} reads back: {e}", f["name"]));
             (f["name"].as_str().unwrap().to_string(), String::from_utf8_lossy(&bytes).into_owned(), d)
         })
         .collect();

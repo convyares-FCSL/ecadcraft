@@ -31,6 +31,9 @@ with them. [`architecture.md`](architecture.md#the-layers) gives the rules in fu
 - **CADCraft reached around `ecad-canvas`.** No other crate depends on a `cadcraft-*` crate, names a `cadcraft_` path
   or builds one of CADCraft's files, tests included. The doorway hands names on one by one, never by a glob, and their
   number is fixed (`APPROVED_NAMES` in `canvas_guards.rs`): lower it when the list shrinks, raise it only in review.
+- **A library not held to one commit.** Every git dependency in an ECAD `Cargo.toml` comes from a `storytold`
+  repository and names its commit in full (`rev`), never a branch or a tag, and all of `craft-libs` is at one commit
+  (`pin_guards.rs`).
 - **A window where there is none.** The Engine's sources may not name the Canvas's view or agent server, nor
   `ecad-mcp`'s its view, because a workspace build turns the view on for every crate. `ecad-electrical`'s sources may
   name no drawing crate.
@@ -172,7 +175,7 @@ apart from:
 - the areas on `EXEMPT`, each with its reason: `agent/` (the gate's answers), `generic.rs` (the generic runner's
   reply envelope, built at the edge until replies are typed), `dev/` (read-only developer views of a live session)
   and `translate/` (movement, kept beside the movement code);
-- the functions on `ADAPTERS`: thin wrappers over something only the engine has (CADCraft's fonts and DXF reader,
+- the functions on `ADAPTERS`: thin wrappers over something only the engine has (CADCraft's fonts, the DXF reader,
   the local time zone, the live ledger), which the textual test cannot see.
 
 Methods with a `self` receiver are not counted, and a name the guard cannot place counts as an engine type, so it

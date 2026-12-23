@@ -7,14 +7,12 @@
 //! added on purpose, in review (`cargo xtask layers` counts them).
 //!
 //! - The drawing engine: this module, [`doc`], [`geom`], [`fonts`], [`cmd`], [`ext`] and the rest.
-//! - [`io`]: reading and writing DXF, and the PDF plotter.
 //! - [`mcp`]: the agent server.
 //! - `view`: the window and the page view, behind the `view` feature, so programs without a window
 //!   build without one.
 //!
-//! Excluded: anything ECAD-specific, and any CADCraft name ECAD does not use.
+//! Excluded: files (DXF and PDF are written and read by `ecad-engine`), anything ECAD-specific, and any CADCraft name ECAD does not use.
 
-pub mod io;
 pub mod mcp;
 #[cfg(feature = "view")]
 pub mod view;
@@ -46,8 +44,9 @@ pub mod cmd {
 /// The drawing: its objects and their properties.
 pub mod doc {
     pub use cadcraft_engine::doc::{
-        Arc, Block, Circle, Common, Drawing, Entity, EntityKind, EntityStore, Group, HAlign, HVal, Handle, Insert, Layer, Line, Linetype, Lineweight,
-        LwPolyline, Point, Prim, Solid, Space, Text, TextStyle, VAlign, Viewport, Wipeout, entity_bounds, extent_bounds,
+        Arc, Block, Circle, Common, DashElement, Drawing, Ellipse, Entity, EntityKind, EntityStore, Group, HAlign, HVal, Handle, Insert, Layer, Line,
+        Linetype, Lineweight, LwPolyline, MText, Point, Polyline3d, Prim, Solid, Space, Text, TextStyle, Transparency, VAlign, Viewport, Wipeout,
+        entity_bounds, extent_bounds, plot_style_table,
     };
 
     /// Drawing colours.
@@ -80,6 +79,11 @@ pub mod file_access {
 pub mod fonts {
     pub use cadcraft_engine::fonts::{BUILTIN_FONT, TextFont, line_width, text_width};
 
+    /// Whether a font's licence lets a file carry it.
+    pub mod subset {
+        pub use cadcraft_engine::fonts::subset::{Embedding, embedding};
+    }
+
     /// TrueType fonts, installed or embedded.
     pub mod ttf {
         pub use cadcraft_engine::fonts::ttf::{EmbeddedFace, embedder_faces, find, installed, register_faces, shape};
@@ -88,7 +92,7 @@ pub mod fonts {
 
 /// Points, boxes and transforms.
 pub mod geom {
-    pub use cadcraft_engine::geom::{Bounds2, Mat3, PolyVertex, Segment, Vec2, Vec3};
+    pub use cadcraft_engine::geom::{Bounds2, Mat3, PolyVertex, Segment, Spline, Vec2, Vec3};
 }
 
 /// What dragging a grip does.
@@ -98,7 +102,12 @@ pub mod grips {
 
 /// Drawing a page to an image.
 pub mod render {
-    pub use cadcraft_engine::render::{Options, build};
+    pub use cadcraft_engine::render::{DisplayList, Kind, Options, PlotText, alpha, build, build_plot};
+
+    /// Line ends, joins and fill patterns of a plot style.
+    pub mod pen {
+        pub use cadcraft_engine::render::pen::apply;
+    }
 
     /// The software renderer.
     pub mod raster {

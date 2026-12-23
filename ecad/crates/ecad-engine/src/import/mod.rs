@@ -2,3 +2,4 @@
 //! from 3D.
 
 pub mod dxf;
+pub mod dxf_file;

@@ -74,6 +74,9 @@ fn inline_labels_sit_on_their_wires_clear_of_each_other() {
     run(&mut h, "exportdxf", json!({"folder": out.to_string_lossy(), "scope": {"pages": "2"}}));
     let dxf: String = std::fs::read_dir(&out).unwrap().map(|f| std::fs::read_to_string(f.unwrap().path()).unwrap_or_default()).collect();
     assert!(dxf.lines().any(|l| l.trim() == "WIPEOUT"), "the boxes print");
+    // AutoCAD reads such a box only from a file that declares its class.
+    let lines: Vec<&str> = dxf.lines().map(str::trim).collect();
+    assert!(lines.windows(3).any(|l| l == ["CLASS", "1", "WIPEOUT"]), "the file declares them");
 }
 
 #[test]

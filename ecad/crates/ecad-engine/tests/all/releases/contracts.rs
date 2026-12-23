@@ -390,7 +390,7 @@ fn an_issued_revision_is_written_again_and_existing_folders_are_kept() {
     assert!(e.contains("exists (6 files the same)"), "{e}");
     assert!(e.contains("Give existing: \"add-missing\", \"replace\""), "{e}");
     assert!(!release::partial_of(&a).exists());
-    // Keep both: `Rev A (2)`, byte-equal (the PDF too: CADCraft's writer embeds no time).
+    // Keep both: `Rev A (2)`, byte-equal (the PDF too: the writer embeds no time).
     let v = f.h.run("release", json!({"rev": "A", "existing": "keep-both"})).unwrap();
     let a2 = f.dir.join("release").join("Rev A (2)");
     assert_eq!(v["folder"], json!(a2.to_string_lossy()));

@@ -26,7 +26,6 @@ view = [
 
 [dependencies]
 cadcraft-engine = { path = "../../../crates/engine" }
-cadcraft-io = { path = "../../../crates/io" }
 cadcraft-mcp = { path = "../../../crates/mcp" }
 cadcraft-ui-egui = { path = "../../../crates/ui-egui", optional = true }
 # CADCraft's control server, built here from its own source, names these directly (eframe's versions).

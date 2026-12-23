@@ -1011,9 +1011,7 @@ fn oops_twice_after_the_delete_key_and_after_a_later_erase_of_a_wire() {
     h.check();
 }
 
-/// With file formats installed (as an app that adopts upstream's DWG worker or `cadcraft-io` would
-/// have them; ECAD's apps install none, so -WBLOCK and autosave writes stop at "file formats
-/// are not available"): -WBLOCK and WBLOCK of a wire, a symbol and plain drawing on an ECAD page
+/// With file formats installed (as ECAD's apps install DXF): -WBLOCK and WBLOCK of a wire, a symbol and plain drawing on an ECAD page
 /// are recorded or refused like any edit, and `emergency_save` writes the plain drawing beside the
 /// project but no file for any page. Run in a child process, because the hooks are process-wide.
 #[test]

@@ -16,7 +16,7 @@ It reaches CADCraft through `ecad-canvas`, and it has no UI.
 - Feature areas, each the engine half of the same area in `ecad-electrical` (its session commands, drawing and click forms): `cables/`, `checks.rs`, `connectors/`, `continuations/`, `devices/`, `locations/`, `pages/`, `plc/`, `properties/`, `references/`, `releases/`, `reports/`, `styles/`, `symbols/`, `terminal_strips/`, `title_blocks/`, `wires/`.
 - `agent/`: the write gate and bridge for agents (shared by the window and `ecad-mcp`).
 - `background.rs`, `warm.rs`: work off the UI thread and the kept views' first builds.
-- `export/`: Print Book (PDF).
+- `export/`: Print Book (PDF) and pages as DXF, through `craft-pdf` and `craft-dxf`.
 - `dev/`: the debugger's copies and checks, verify, the snapshot, and `test_support` (`ProjectBuilder`, for tests of this and later crates).
 
 ## Must not depend on

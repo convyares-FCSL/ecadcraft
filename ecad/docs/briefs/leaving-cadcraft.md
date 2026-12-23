@@ -54,7 +54,9 @@ Measured at `7cd5b8b34`, source lines without test folders.
 | Drawing, snaps, grips, selection, prompts, drawing commands, page view | `ecad-canvas` |
 | LISP, dynamic blocks, dimension styles, layouts, constraints, tables, DWG, 3D stubs | nothing: left behind |
 
-- `craft-libs` stays pinned to one revision and moves only on purpose.
+- `craft-libs` has no numbered releases, so it stays at one exact commit of its `main`, checked by `cargo xtask layers`.
+  It moves when a newer commit has something ECAD wants, in a change of its own, and does not wait for CADCraft. While
+  CADCraft's crates are in the tree they move to the same commit together.
 - `craft-ui-canvas` is a container with pan, zoom, rulers and a navigator. CADCraft does not use it. Try it for the
   view; do not bend the canvas to fit it.
 - Leaving `cadcraft-io` should also drop `craft-dwg` and with it the one MPL dependency. Check with `cargo tree`.
