@@ -559,3 +559,48 @@ fn a_rails_and_a_trunking_runs_supplier_and_description_reach_the_bom() {
         assert!(!row.to_string().contains("Shop B"), "{row}");
     }
 }
+
+/// A pack of ten on one device and a single piece on another are two rows: added together they would order twenty for
+/// eleven. The same pack on both is one row.
+#[test]
+fn packs_and_single_pieces_of_one_part_are_never_added_together() {
+    let (_tmp, mut h, _) = demo("part-packs");
+    let part = json!({"part_number": "MS-10", "maker": "Generic", "description": "Marker"});
+    let add = |h: &mut H, tag: &str, more: Value| {
+        let d = doc(h).components_tagged(tag)[0];
+        let mut p = part.clone();
+        p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        run(h, "partline", json!({"device": d.hex(), "add": p}));
+    };
+    add(&mut h, "-K01", json!({"pack": 10}));
+    add(&mut h, "-Q01", json!({}));
+    let rows = |h: &mut H| {
+        let bom = run(h, "bom", json!({"limit": 500, "group": "part"}));
+        let of = bom["rows"].as_array().unwrap().iter().filter(|r| r["part_number"] == "MS-10");
+        of.map(Value::to_string).collect::<Vec<_>>()
+    };
+    let two = rows(&mut h);
+    assert_eq!(two.len(), 2, "{two:?}");
+    assert_eq!(two.iter().filter(|r| r.contains("pack of 10")).count(), 1, "{two:?}");
+    assert!(two.iter().all(|r| r.contains("\"qty\":1")), "{two:?}");
+    add(&mut h, "-Q11", json!({"pack": 10}));
+    assert_eq!(rows(&mut h).len(), 2, "a second pack joins the first");
+}
+
+/// A strip's terminals and accessories are bought from the supplier typed for them, as any part is: its number on the
+/// BOM without its name could not be ordered.
+#[test]
+fn a_strips_terminals_and_accessories_show_their_supplier_on_the_bom() {
+    let (_tmp, mut h, _) = demo("strip-supplier");
+    let x = doc(&mut h).components_tagged("-X01")[0].hex();
+    for (item, pn, shop) in [("feed-through", "FT-1", "Shop A"), ("end_stop", "ES-1", "Shop B")] {
+        let p = json!({"strip": x, "item": item, "part_number": pn, "maker": "Generic", "supplier": shop, "order_code": "77"});
+        run(&mut h, "strippart", p);
+    }
+    run(&mut h, "accessory", json!({"strip": x, "at": "start", "items": ["end_stop"]}));
+    let bom = run(&mut h, "bom", json!({"limit": 500, "columns": ["article"]}));
+    for (pn, shop) in [("FT-1", "Shop A"), ("ES-1", "Shop B")] {
+        let row = bom["rows"].as_array().unwrap().iter().find(|r| r["part_number"] == pn).unwrap_or_else(|| panic!("{pn}: {bom}"));
+        assert!(row.to_string().contains(shop), "{row}");
+    }
+}

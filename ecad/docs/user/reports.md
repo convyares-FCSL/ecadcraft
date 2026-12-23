@@ -123,7 +123,8 @@ same way, read from the level their part number comes from.
 ### Suppliers and packs
 
 A device, a part line, an item, an enclosure, a rail or a trunking run can name its **supplier** (who it is ordered from) and its supplier part number, and a part line, an item or an enclosure can come in **packs**: `pack` is the pieces per pack, and its
-quantity then counts packs (`2`, `pack of 10`). A pack is whole pieces, 1 to 10000, and never of metres. With
+quantity then counts packs (`2`, `pack of 10`). A pack is whole pieces, 1 to 10000, and never of metres. Single
+pieces, and packs of each size, are rows of their own on the BOM. A strip's terminals and accessories show their supplier too. With
 **Supplier Part No** among the BOM's columns, a **Supplier** column shows beside it (and in the CSV); the CSV's Unit
 reads `each`, `m` or `pack of 10`. On a device and its part lines, all three are fields under Parts in both of the
 device's panels.

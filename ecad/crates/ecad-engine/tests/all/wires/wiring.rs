@@ -216,12 +216,12 @@ fn each_seeded_fault_appears_once_where_it_is() {
     // Two points an old wire joins (below).
     let o1 = connection_point(&mut h, (600.0, 0.0), "X5");
     let o2 = connection_point(&mut h, (640.0, 0.0), "X5");
-    // Mixed potentials in one net.
+    // Mixed potentials in one net: two lines, as a line and a return would be a join.
     for i in 0..3 {
         connection_point(&mut h, (400.0 + 20.0 * i as f64, 0.0), "X2");
     }
     wire(&mut h, &[(400.0, 0.0), (420.0, 0.0)], json!({"potential": "24V"}));
-    wire(&mut h, &[(420.0, 0.0), (440.0, 0.0)], json!({"potential": "N"}));
+    wire(&mut h, &[(420.0, 0.0), (440.0, 0.0)], json!({"potential": "L1"}));
     // Two nets sharing a fixed number (a fixed net split).
     for i in 0..4 {
         connection_point(&mut h, (500.0, 20.0 * i as f64), "X3");

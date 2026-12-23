@@ -18,8 +18,8 @@ says how an item is built; it never holds an item this page does not.
 ## In progress
 
 **0.2.7, full parity:** built and on `dev`, not tagged. What is left is under its heading below. The live list of work is the
-[open pull requests into `dev`](https://github.com/convyares-FCSL/ecadcraft/pulls?q=is%3Apr+is%3Aopen+base%3Adev). `dev` carries
-`0.2.7-dev`. To take an item on, ask in Discussions › Proposals first.
+[open pull requests into `dev`](https://github.com/convyares-FCSL/ecadcraft/pulls?q=is%3Apr+is%3Aopen+base%3Adev). Releases are
+tagged on `dev`. To take an item on, ask in Discussions › Proposals first.
 
 ## The plan at a glance
 
@@ -115,12 +115,6 @@ A panel book an engineer would hand to a panel builder, done better than the too
 
 A person through the UI and an agent through MCP can each recreate the reference drawing pack faithfully. Its features are built;
 what is left makes its drawings trustworthy. Brief: [release-0.2.7.md](briefs/release-0.2.7.md).
-
-**Checks**
-
-| # | What you get | Today | From |
-| --- | --- | --- | --- |
-| CHK-1 | Checks for a contact, coil or load with both sides on one net, a supply that goes nowhere, terminals on one potential with no link between them, and a power supply's two outputs joined ([brief](briefs/release-0.2.7.md#before-the-tag)) | Being built | Review |
 
 **Project and tests**
 
@@ -272,7 +266,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | --- | --- | --- | --- |
 | CHK-7 | A check for one connector pin drawn on two pages with different wires | Not built | Use |
 | CHK-8 | Every check can be turned off in Settings ▸ Checks, for the company or the project, and every row in Checks has **Ignore**, with a reason if wanted. An ignored row leaves the counters and does not stop a release; it stays listed under **Ignored**, where it can be put back, and it comes back by itself when what it was about changes | The Checks screen can hide a kind from its own list; one row cannot be ignored, and a release has errors accepted all at once. Agreed: the ignored rows and the switches are kept in the file, made with the other file changes | Owner |
-| CHK-9 | The circuit checks reach further: a supply with every pole left open, loads with more than two points, and strips that feed only sensors or PLC cards | Left out, so an unfinished drawing is not full of warnings | Use |
+| CHK-9 | The circuit checks reach further: a supply with every pole left open, loads with more than two points, strips that feed only sensors or PLC cards, a dead end on a line that also feeds a load, a pole bypassed through another device, and joined outputs on a supply with more than two | Left out, so an unfinished drawing is not full of warnings | Use |
 | CHK-10 | Checks say Note, not Info, and their words match the settled names | Info, note and old names | Review |
 
 ## Release 0.2.10: PLC, network and tests
