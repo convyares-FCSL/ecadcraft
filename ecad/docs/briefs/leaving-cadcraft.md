@@ -126,11 +126,13 @@ text tool, so the cloud and the note are only in the caption's menu, and the sym
 
 | Group | Buttons | In the caption's menu too | Tabs |
 | --- | --- | --- | --- |
-| Annotate | Text, Note, Cloud, Rev mark; Location or Dimension as today | | Schematic, Single-line, Panel layout |
-| Draw | Line, Rectangle, Circle, Fill | Polyline, Arc, Polygon | The same, and Symbols and Title blocks |
+| Draw | Line, Rectangle, Circle, Fill | Polyline, Arc, Polygon | Schematic, Single-line, Panel layout, Symbols, Title blocks |
 | Modify | Move, Rotate, Mirror, Edit, as today | Copy, Align, Array, Offset, Chamfer, Fillet, Trim, Extend, Break, Join, Lengthen, Match properties | The same as Draw |
-| Measure | Distance, Area | | View |
+| Annotate | Text, Note, Cloud, Rev mark; Location or Dimension as today | | Schematic, Single-line, Panel layout |
+| Measure | Distance, Area | | The same as Draw |
 
+- The order is Draw, Modify, Annotate, Measure (owner), the same on every tab. A tab's own groups, such as Place and
+  Connect on Schematic, come before them.
 - **Fill** opens its three choices with the colour and spacing. It fills the selected shapes, or the next one drawn.
 - **Rev mark** and **Cloud** start on the pending revision; the revision is changed in the object's properties.
 - Draw and Modify are defined once and used by every tab that shows them, like the tools themselves.
