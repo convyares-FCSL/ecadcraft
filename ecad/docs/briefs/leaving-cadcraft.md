@@ -1,7 +1,8 @@
 # Leaving CADCraft: one canvas of our own
 
 Status: Draft, not started
-Release: its own branch, worked on beside the 0.2.x releases; merged last, as part of 0.3.0 ([roadmap](../roadmap.md))
+Release: its own branch, worked on beside the 0.2.x releases; the outputs go into `dev` when they work, the rest is merged
+last, as part of 0.3.0 ([roadmap](../roadmap.md))
 
 ## Goal
 
@@ -15,6 +16,7 @@ and should not carry that.
 - Not only switch and remove: move to `craft-libs` and others wherever they fit, and keep only the canvas.
 - The canvas is named after the product: `ecad-canvas` until there is a new name.
 - It is a separate branch beside the other work. The merge and the repository restructure come last, in 0.3.0.
+- The exception is the outputs (steps 1 and 2): they stand alone, so they go into `dev` as soon as they work.
 - CADCraft's commands are reviewed for ones ECAD needs and has not connected (below).
 - Needed, mostly for making symbols: filled shapes, chamfer, multi-line text.
 - **Drawing tools are common, not one set per editor.** Drawing is drawing, wherever it happens. Plain drawing with no
@@ -121,7 +123,7 @@ branch then only draws and edits them.
 ## 4. Order of work
 
 1. **Prove the outputs.** One page to DXF and to PDF through `craft-dxf` and `craft-pdf`, compared with today's files.
-2. **Outputs moved:** DXF in and out, PDF, the Print Book. `cadcraft-io` gone from `ecad-engine`.
+2. **Outputs moved:** DXF in and out, PDF, the Print Book. `cadcraft-io` gone from `ecad-engine`. Its own PR into `dev`.
 3. **The shell off `cadcraft-ui-egui`,** except the canvas: window, dialogs, keys, theme, fonts, control channel.
 4. **The canvas, headless:** objects, geometry, selection, snaps, prompts and the kept commands. `ecad-engine` and
    `ecad-mcp` run on it.
@@ -156,9 +158,7 @@ Agree the look of any new tool on screen before writing its tests.
 - Copyright notices, `ATTRIBUTION.md` and `NOTICE` are checked against every copied file.
 - `docs/design/decisions.md` (Upstream CADCraft), `architecture.md` and the layer table describe the new shape.
 
-## Questions for the owner
+## Question for the owner
 
-1. **May steps 1 and 2 go into `dev` when they work, instead of waiting for 0.3.0?** They stand alone, and 0.2.9 changes
-   the same export files. Waiting keeps `dev` untouched but means doing or merging that work twice. Recommended: yes.
-2. **Is "filled" enough, or are hatch patterns needed too?** Filled covers symbols. Patterns are much more work to store,
+1. **Is "filled" enough, or are hatch patterns needed too?** Filled covers symbols. Patterns are much more work to store,
    edit and print. Recommended: filled only.
