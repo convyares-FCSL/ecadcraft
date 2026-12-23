@@ -75,6 +75,7 @@ impl ReportModels {
                 maker: t.maker.clone(),
                 part_number: t.part_number.clone(),
                 article: t.article_number.clone().map(Agreed::All),
+                supplier: t.supplier.clone().map(Agreed::All),
                 ..BomRow::default()
             });
         }
@@ -89,6 +90,7 @@ impl ReportModels {
                 maker: a.maker.clone(),
                 part_number: a.part_number.clone(),
                 article: a.article_number.clone().map(Agreed::All),
+                supplier: a.supplier.clone().map(Agreed::All),
                 accessory: Some(a.accessory),
                 ..BomRow::default()
             });

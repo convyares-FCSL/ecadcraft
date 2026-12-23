@@ -119,7 +119,8 @@ same way, read from the level their part number comes from.
 
 A device, a part line or an item can name its **supplier** (who it is ordered from; the article number is the
 supplier's part number), and a part line or an item can come in **packs**: `pack` is the pieces per pack, and its
-quantity then counts packs (`2`, `pack of 10`). A pack is whole pieces, 1 to 10000, and never of metres. With
+quantity then counts packs (`2`, `pack of 10`). A pack is whole pieces, 1 to 10000, and never of metres. Single
+pieces, and packs of each size, are rows of their own on the BOM. A strip's terminals and accessories show their supplier too. With
 **Article number** among the BOM's columns, a **Supplier** column shows beside it (and in the CSV); the CSV's Unit
 reads `pcs`, `m` or `pack of 10`.
 
