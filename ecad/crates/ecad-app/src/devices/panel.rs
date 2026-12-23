@@ -53,9 +53,8 @@ type Editing = (DeviceId, &'static str, String);
 
 /// The panel's texts.
 pub const FIND: &str = "Find a device or tag";
-/// Under "Not on a page yet": placing a listed device has no command yet, so the rows offer no
-/// drag (a "Drag one onto the sheet" hint waits for that command).
-pub const PLACE_LATER: &str = "Placing from this list is not available yet.";
+/// Under "Not on a page yet".
+pub const PLACE_HINT: &str = "Click one, then the page, or drag it there.";
 pub(crate) const FOOTER: &str = "Click goes to it. Edit many at once in Project.";
 pub const PROJECT: &str = "Project →";
 const NO_LOCATION: &str = "No location";
@@ -73,6 +72,9 @@ const NO_FUNCTION_GROUP: &str = "ecad.devices.group.no_function";
 /// A list row's height, and how many devices a group shows before "n more".
 pub(crate) const DEVICE_ROW_H: f32 = 27.0;
 const GROUP_CAP: usize = 8;
+/// A row's Place button, and the least room a description is shown in.
+const PLACE_BUTTON: f32 = 22.0;
+const DESCRIPTION_MIN: f32 = 48.0;
 
 /// How the devices are grouped.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -229,6 +231,8 @@ pub struct DevicesPanel {
     /// they were made from.
     pub panel: Option<PanelGroups>,
     panel_seen: Option<(u64, u64, Option<ecad_model::PageId>)>,
+    /// Whether the page shown takes a device's symbols (a panel layout or a report does not).
+    page_takes: bool,
     /// The fields the project shows by another name (Settings ▸ Checks): the editor's labels use them.
     names: std::collections::BTreeMap<ecad_model::objects::fields::FieldId, String>,
 }
@@ -273,6 +277,7 @@ impl Default for DevicesPanel {
             rows_drawn: 0,
             panel: None,
             panel_seen: None,
+            page_takes: false,
         }
     }
 }
@@ -321,6 +326,7 @@ impl DevicesPanel {
             return;
         }
         self.panel = p.active_page().and_then(|pg| PanelGroups::of(p.ledger.document(), pg));
+        self.page_takes = p.active_page().is_some_and(|pg| crate::devices::place::takes_symbols(p.ledger.document(), pg));
         self.panel_seen = Some(key);
     }
 
@@ -412,6 +418,7 @@ impl DevicesPanel {
         let mut more: Option<String> = None;
         let mut goto: Option<DeviceId> = None;
         let mut place: Option<DeviceId> = None;
+        let mut next: Option<(DeviceId, bool)> = None;
         ui.spacing_mut().item_spacing.y = 0.0;
         let mut drawn = 0;
         // The row of the picked device, when the pick just changed: its page (or its place in the scroll) is shown.
@@ -475,15 +482,58 @@ impl DevicesPanel {
                             let tag = e.shown().unwrap_or_else(|| tr!("devices.panel.no_tag").to_string());
                             let tag_ink = c(s.text);
                             p.text(pos2(x, y), egui::Align2::LEFT_CENTER, tag, bold.clone(), tag_ink);
+                            // Place: what the device has still to draw, or why there is nothing to place.
+                            let to_draw = crate::devices::place::next_words(&e.next);
+                            let ready = match &e.next {
+                                ecad_electrical::devices::next_symbol::Next::None(why) => Err(crate::devices::place::why_words(*why)),
+                                _ if !writable => Err(crate::text::label(crate::commands::actions::READ_ONLY)),
+                                _ if !self.page_takes => Err(tr!("devices.place.open_a_schematic_page")),
+                                _ => Ok(()),
+                            };
+                            let tag_or_none = e.shown().unwrap_or_else(|| tr!("devices.panel.no_tag").to_string());
+                            let name = match &to_draw {
+                                Some(w) => tr!("devices.place.place_what", tag = tag_or_none, what = w.clone()),
+                                None => tr!("devices.panel.place_device", device = tag_or_none),
+                            };
+                            let at_right = Rect::from_center_size(pos2(rect.right() - 14.0, y), egui::Vec2::splat(PLACE_BUTTON));
+                            let button = ui
+                                .scope_builder(egui::UiBuilder::new().max_rect(at_right), |ui| {
+                                    ui.add_enabled(ready.is_ok(), ecad_widgets::prim::IconButton::new(ecad_widgets::tokens::Icon::Pin, &name))
+                                })
+                                .inner;
+                            let button = match ready {
+                                Ok(()) => button.on_hover_text(&name),
+                                Err(why) => button.on_disabled_hover_text(why),
+                            };
+                            let edge = at_right.left() - 4.0;
                             let place = e.symbols.first().map(|sym| sym.place.clone()).unwrap_or_default();
-                            let pr = p.text(pos2(rect.right() - 6.0, y), egui::Align2::RIGHT_CENTER, &place, body.clone(), c(s.text_3));
+                            let pr = p.text(pos2(edge, y), egui::Align2::RIGHT_CENTER, &place, body.clone(), c(s.text_3));
                             let dx = x + 52.0;
-                            let room = (pr.left() - dx - 6.0).max(0.0);
-                            let desc = crate::pages::project_panel::cut_text(ui, &e.description, &body, room);
-                            p.text(pos2(dx, y), egui::Align2::LEFT_CENTER, desc, body, c(s.text_2));
+                            let mut room = (pr.left() - dx - 6.0).max(0.0);
+                            // What it draws next, before the click; its description takes the room left.
+                            if let Some(w) = crate::devices::place::row_words(&e.next) {
+                                let small = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL);
+                                let w = crate::pages::project_panel::cut_text(ui, &format!("+ {w}"), &small, room);
+                                let ink = if ready.is_ok() { c(s.accent_text) } else { c(s.text_3) };
+                                let nr = p.text(pos2(dx + room, y), egui::Align2::RIGHT_CENTER, w, small, ink);
+                                room = (nr.left() - dx - 6.0).max(0.0);
+                            }
                             let label = device_label(e);
+                            let resp = if room < DESCRIPTION_MIN {
+                                resp.on_hover_text(&label)
+                            } else {
+                                let desc = crate::pages::project_panel::cut_text(ui, &e.description, &body, room);
+                                p.text(pos2(dx, y), egui::Align2::LEFT_CENTER, desc, body, c(s.text_2));
+                                resp
+                            };
                             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, &label));
-                            if resp.clicked() {
+                            // A drag of the row, or of its button, takes the symbol to the page.
+                            if ready.is_ok() && (resp.drag_started() || button.drag_started()) {
+                                ui.ctx().stop_dragging();
+                                next = Some((e.id, true));
+                            } else if ready.is_ok() && (button.clicked() || (resp.clicked() && e.symbols.is_empty())) {
+                                next = Some((e.id, false));
+                            } else if resp.clicked() {
                                 goto = Some(e.id);
                             }
                         }
@@ -525,7 +575,7 @@ impl DevicesPanel {
                             p.text(
                                 pos2(rect.left() + 20.0, y),
                                 egui::Align2::LEFT_CENTER,
-                                crate::text::label(PLACE_LATER),
+                                crate::text::label(PLACE_HINT),
                                 crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL),
                                 c(s.text_3),
                             );
@@ -547,6 +597,10 @@ impl DevicesPanel {
         if let Some(id) = place {
             self.selected = Some(id);
             out.push(Action::PlaceFootprint(id));
+        }
+        if let Some((device, dragged)) = next {
+            self.selected = Some(device);
+            out.push(Action::PlaceDevice { device, dragged });
         }
         if let Some(id) = goto {
             if self.selected != Some(id) {
@@ -754,7 +808,16 @@ impl DevicesPanel {
         let mut out = Vec::new();
         self.table.toolbar = toolbar;
         self.table.query = self.filter.clone();
+        self.table.row_drag = writable;
         let events = self.table.show(ui, &self.source);
+        // A row with something to draw is dragged onto the page open beside the table.
+        if let Some(d) = self.table.take_dragged()
+            && self.page_takes
+            && self.source.row(d).is_some_and(|r| !matches!(r.entry.next, ecad_electrical::devices::next_symbol::Next::None(_)))
+        {
+            ui.ctx().stop_dragging();
+            out.push(Action::PlaceDevice { device: d, dragged: true });
+        }
         self.filter = self.table.query.clone();
         self.rows_drawn = self.table.rows_drawn;
         // The device's symbols, first first; empty for a device with none.

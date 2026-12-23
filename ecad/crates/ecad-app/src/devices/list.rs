@@ -42,6 +42,8 @@ pub const EXCLUDE: ColumnId = ColumnId(10);
 pub const LOSS: ColumnId = ColumnId(11);
 pub const CURRENT: ColumnId = ColumnId(12);
 pub const PANEL: ColumnId = ColumnId(13);
+/// What the device has still to draw, which Place places.
+pub const TO_DRAW: ColumnId = ColumnId(14);
 
 /// The chips.
 pub(crate) const PROVISIONAL: &str = "Provisional";
@@ -86,6 +88,7 @@ pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
         Column::set(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(210.0)),
         Column::read(FUNCTION.0, en!("cables.editor.function"), Width::Initial(90.0)).groupable(),
         Column::read(LOCATION.0, en!("cables.editor.location"), Width::Initial(130.0)).groupable(),
+        Column::read(TO_DRAW.0, en!("devices.list.to_draw"), Width::Initial(150.0)),
         Column::read(MAKER.0, FieldId::PartMaker.label(), Width::Initial(110.0)).groupable(),
         Column::read(PART.0, FieldId::PartNumber.label(), Width::Initial(150.0)).groupable(),
         Column::read(PARTS.0, en!("devices.detail.parts"), Width::Initial(56.0)).align(ecad_widgets::table::Align::Right),
@@ -275,6 +278,7 @@ impl TableSource for DevicesSource {
                 }
                 Cell::read(names.join(", "))
             }
+            TO_DRAW => Cell::read(crate::devices::place::row_words(&e.next).unwrap_or_default()),
             PAGES if e.symbols.is_empty() => Cell::read(crate::text::label(NOT_YET)),
             PAGES => Cell::Read { text: e.symbols.iter().map(|s| s.place.as_str()).collect::<Vec<_>>().join(", "), go: true },
             // The main part's maker and order code; a device with no part says so quietly.

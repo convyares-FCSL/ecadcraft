@@ -456,11 +456,7 @@ impl App {
             let first = self.project.clone().and_then(|p| {
                 p.read(&mut self.cad.session, |p, _| {
                     let doc = p.ledger.document();
-                    doc.page_order().iter().copied().find(|pg| {
-                        matches!(doc.pages().get(pg).map(|x| &x.kind), Some(ecad_model::PageKind::Schematic))
-                            && ecad_electrical::styles::page::type_of(doc, *pg)
-                                != ecad_model::StyleRef::Builtin(ecad_electrical::styles::page::REPORT.into())
-                    })
+                    doc.page_order().iter().copied().find(|pg| crate::devices::place::takes_symbols(doc, *pg))
                 })
                 .ok()
                 .flatten()

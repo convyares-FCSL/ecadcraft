@@ -67,7 +67,18 @@
       "one": "{n} wire or cable loses its Protected by",
       "other": "{n} wires and cables lose their Protected by"
     },
-    "cmd.ecadduplicate": "Duplicate Device or Cable"
+    "cmd.ecadduplicate": "Duplicate Device or Cable",
+    "devices.place.fully_drawn": "Fully drawn: every symbol of this device is on a page.",
+    "devices.place.no_contacts_listed": "Fully drawn, and it lists no contacts. Type its contacts in the Device panel to place them.",
+    "devices.place.a_strip": "A strip's terminals are placed one by one: Device ▸ Terminal.",
+    "devices.place.a_busbar": "A busbar is drawn on the terminals it joins.",
+    "devices.place.open_a_schematic_page": "Open a schematic page to place its symbol.",
+    "devices.place.place_what": "Place {tag}: {what}",
+    "devices.place.or": " or ",
+    "devices.place.any_symbol": "any symbol",
+    "devices.panel.click_one_then_the_page": "Click one, then the page, or drag it there.",
+    "devices.list.to_draw": "To draw",
+    "devices.place.its_channels": "Its channels are placed from the PLC list, or with the symbol search."
   },
   "fr": {
     "devices.list.trip_curve": "courbe {curve}",
@@ -136,7 +147,18 @@
       "one": "{n} fil ou câble perd sa protection",
       "other": "{n} fils et câbles perdent leur protection"
     },
-    "cmd.ecadduplicate": "Dupliquer un appareil ou un câble"
+    "cmd.ecadduplicate": "Dupliquer un appareil ou un câble",
+    "devices.place.fully_drawn": "Entièrement dessiné : tous les symboles de cet appareil sont sur une page.",
+    "devices.place.no_contacts_listed": "Entièrement dessiné, et aucun contact n'est indiqué. Saisissez ses contacts dans le panneau Appareil pour les placer.",
+    "devices.place.a_strip": "Les bornes d'un bornier se placent une par une : Appareil ▸ Borne.",
+    "devices.place.a_busbar": "Un jeu de barres se dessine sur les bornes qu'il relie.",
+    "devices.place.open_a_schematic_page": "Ouvrez une page de schéma pour placer son symbole.",
+    "devices.place.place_what": "Placer {tag} : {what}",
+    "devices.place.or": " ou ",
+    "devices.place.any_symbol": "un symbole au choix",
+    "devices.panel.click_one_then_the_page": "Cliquez sur l'un, puis sur la page, ou faites-l'y glisser.",
+    "devices.list.to_draw": "À dessiner",
+    "devices.place.its_channels": "Ses voies se placent depuis la liste API, ou avec la recherche de symboles."
   },
   "de": {
     "devices.list.trip_curve": "Kurve {curve}",
@@ -205,6 +227,17 @@
       "one": "{n} Draht oder Kabel verliert seine Absicherung",
       "other": "{n} Drähte und Kabel verlieren ihre Absicherung"
     },
-    "cmd.ecadduplicate": "Gerät oder Kabel duplizieren"
+    "cmd.ecadduplicate": "Gerät oder Kabel duplizieren",
+    "devices.place.fully_drawn": "Vollständig gezeichnet: Alle Symbole dieses Betriebsmittels sind auf einer Seite.",
+    "devices.place.no_contacts_listed": "Vollständig gezeichnet, und es sind keine Kontakte angegeben. Geben Sie die Kontakte im Bereich Betriebsmittel ein, um sie zu platzieren.",
+    "devices.place.a_strip": "Die Klemmen einer Klemmenleiste werden einzeln platziert: Betriebsmittel ▸ Klemme.",
+    "devices.place.a_busbar": "Eine Sammelschiene wird auf den Klemmen gezeichnet, die sie verbindet.",
+    "devices.place.open_a_schematic_page": "Öffnen Sie eine Schaltplanseite, um das Symbol zu platzieren.",
+    "devices.place.place_what": "{tag} platzieren: {what}",
+    "devices.place.or": " oder ",
+    "devices.place.any_symbol": "beliebiges Symbol",
+    "devices.panel.click_one_then_the_page": "Eines anklicken, dann die Seite, oder dorthin ziehen.",
+    "devices.list.to_draw": "Zu zeichnen",
+    "devices.place.its_channels": "Ihre Kanäle werden aus der SPS-Liste oder mit der Symbolsuche platziert."
   }
 }

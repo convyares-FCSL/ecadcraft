@@ -137,6 +137,10 @@ pub struct Table<K: Ord> {
     chooser_button: Option<Rect>,
     /// The row menu item last picked (the row and the item's index), until [`Table::take_menu`] takes it.
     menu: Option<(K, usize)>,
+    /// Rows can be dragged out of the table (a device onto the page beside it).
+    pub row_drag: bool,
+    /// The row a drag started on, until [`Table::take_dragged`] takes it.
+    dragged: Option<K>,
 }
 
 /// A caption over the columns from `first` to `last`.
@@ -231,12 +235,19 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             columns_open: false,
             chooser_button: None,
             menu: None,
+            row_drag: false,
+            dragged: None,
         }
     }
 
     /// The row menu item picked since the last call: the row and the index in [`TableSource::row_menu`].
     pub fn take_menu(&mut self) -> Option<(K, usize)> {
         self.menu.take()
+    }
+
+    /// The row a drag has started on since the last call, in a table whose rows can be dragged ([`Table::row_drag`]).
+    pub fn take_dragged(&mut self) -> Option<K> {
+        self.dragged.take()
     }
 
     pub fn id(&self) -> Id {
@@ -874,6 +885,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                     // own clicks; anywhere else selects the row.
                                     let full = Rect::from_min_size(rect.min, vec2(total, rect.height()));
                                     let resp = interact_unclipped(ui, full, body_clip, self.id.with(("row", k)));
+                                    let resp = if self.row_drag { resp.interact(Sense::drag()) } else { resp };
                                     // The label is made only when accessibility asks for it.
                                     resp.widget_info(|| WidgetInfo::selected(Role::Row, true, selected, src.row_label(k, self.view.words())));
                                     row_resp = Some(resp);
@@ -949,6 +961,9 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                         if let Some(resp) = row_resp {
                             let col =
                                 resp.interact_pointer_pos().and_then(|p| col_rects.iter().find(|(_, r)| r.x_range().contains(p.x)).map(|(c, _)| *c));
+                            if resp.drag_started_by(egui::PointerButton::Primary) {
+                                self.dragged = Some(k);
+                            }
                             if resp.double_clicked() {
                                 clicked = Some((k, col, true, Modifiers::NONE));
                             } else if resp.clicked() {

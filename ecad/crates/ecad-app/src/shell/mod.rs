@@ -664,6 +664,7 @@ impl App {
             }
             self.cad.ui_embedded(ui);
         });
+        self.drop_dragged(&ctx, page_rect);
         crate::canvas::paint(self, ui, page_rect);
         crate::agent::last_write::paint(self, ui, page_rect);
         self.clear_goto_ring(ring_input);

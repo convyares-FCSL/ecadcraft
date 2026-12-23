@@ -100,6 +100,8 @@ pub enum ShellRun {
 pub enum RowRun {
     /// Add a row: draw a device, or make a strip or a cable that is not drawn yet.
     Add,
+    /// Place the next symbol of the device picked.
+    Place,
     /// Another row like the one picked.
     Duplicate,
     /// Delete what the row is, in one undo step.
@@ -621,6 +623,9 @@ const DUPLICATE_ROW: Button = b("Duplicate", Icon::Duplicate, Some("action.dupli
 const DELETE_ROW: Button = b("Delete", Icon::Delete, Some("action.delete"), Run::Shell(ShellRun::Row(RowRun::Delete)));
 /// A list's row tools, on the row picked in it.
 const ROWS: Group = g("Rows", 4, &[ADD_ROW, DUPLICATE_ROW, DELETE_ROW], &[]);
+/// The Devices list's row tools: Place draws what the device picked has still to draw.
+const DEVICE_ROWS: Group =
+    g("Rows", 4, &[ADD_ROW, b("Place", Icon::Pin, None, Run::Shell(ShellRun::Row(RowRun::Place))), DUPLICATE_ROW, DELETE_ROW], &[]);
 const SHOW: Group = g(
     "Show",
     3,
@@ -641,7 +646,7 @@ const GO_TO: Group = g(
 );
 /// A table as a page of the book: this is its report.
 const REPORT_GROUP: Group = g("Report", 1, &[b("Add to project", Icon::NewPage, None, Run::Shell(ShellRun::TableAddPage))], &[]);
-const TABLE: &[Group] = &[ROWS, SHOW, DATA, REPORT_GROUP, GO_TO, EDITORS];
+const TABLE: &[Group] = &[DEVICE_ROWS, SHOW, DATA, REPORT_GROUP, GO_TO, EDITORS];
 
 /// The groups of `tab` in `workspace`, on a page of `page` type (Draw's first tab).
 pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group] {

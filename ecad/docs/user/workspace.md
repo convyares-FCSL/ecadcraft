@@ -53,7 +53,8 @@ remembered. See [The panels](panels.md).
   **Function**, **Type**; Location by default). **Not on a page yet** comes first. A group shows
   eight devices, then "n more". A location or function group follows its entry: renamed, it keeps its
   place and its fold under the new code. A click goes to the device's first symbol and selects its symbols
-  on that page. **Project →** opens Project ▸ Devices ([Devices](devices.md)).
+  on that page; a device on no page, or drawn in part, is placed from here by click or drag
+  ([Devices](devices.md#place-a-device-from-the-devices-list)). **Project →** opens Project ▸ Devices ([Devices](devices.md)).
 - **Symbol library** lists every symbol grouped by type (Basic, Contacts, Protection, Sensors, Actuators,
   Connectors, PLC, Other), each heading with its count; one type is unfolded at a time. **Find a symbol** searches by
   name, key, alias, type or tag letter and unfolds every type with a match. The **Built-in** and **Project** chips
@@ -123,6 +124,7 @@ The project's checks are on Release ▸ **Checks**; the bottom bar's checks coun
 The ribbon's **Rows** and **Go to** act on the row picked, the same in Devices, Terminals, Wires, Cables and Checks:
 
 - **Add** makes a row: a device by placing its symbol, a cable or a terminal strip (**New strip**) before it is drawn.
+- **Place** (Devices) draws what the device has still to draw, on the page beside the list or on Draw's.
 - **Duplicate** (Ctrl+D) makes another like it, with the next tag and on no page yet, and picks it.
 - **Delete** (Del; **Remove** in Cables) is one undo step. Rest the pointer on the button to read what goes with the row
   (its symbols and their pages, its place on the panel, its sub-parts) and what is left with a free end; the bottom bar
@@ -162,7 +164,6 @@ cannot be read starts with the default. A project always opens on **Draw**, whic
 - **Import** in the Project workspace is greyed: there is no importer yet.
 - **Report a bug** and accounts are not built yet.
 - Book's **Duplicate** does nothing yet, and its **Delete** removes generated pages and pages holding only a drawing from 3D.
-- Dropping a "Not on a page yet" device onto the sheet is not available yet.
 - The page thumbnails and the well's preview are sketches of a page, not renders of it.
 - The saved time is the time the project became saved in this session; a project opened already
   saved shows **Saved** with no time until it is saved again.

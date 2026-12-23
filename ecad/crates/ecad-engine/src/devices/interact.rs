@@ -21,12 +21,16 @@ use crate::project::Mapped;
 use crate::properties::forms::{R, Safe, other, paper_guard, safely};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_electrical::devices::commands::place::{PlaceReply, PlacedPoint};
+use ecad_electrical::devices::next_symbol::labels_joining;
 use ecad_electrical::devices::texts::TextOf;
 use ecad_electrical::symbols::{self, Starter};
 
 /// The answer of a symbol search that found nothing: Place Symbol goes back to asking for a symbol and offers none, so
 /// nothing follows the cursor and a click places nothing until a symbol is chosen.
 pub const NO_SYMBOL: &str = "No symbol";
+/// Said first, before the device's ID and the symbol's key: the tool places that one symbol and ends, as a row of the
+/// Devices list does. Without it Place Symbol goes on with the same symbol.
+pub const ONE_SYMBOL: &str = "One symbol";
 /// The refusal of a click or Enter while no symbol is offered.
 const CHOOSE_FIRST: &str = "No symbol is chosen. Type its name, or List to see them.";
 
@@ -70,6 +74,7 @@ pub(crate) fn place(s: &Session) -> R<Box<dyn Interactive>> {
         stage: Stage::Symbol,
         default,
         offered: true,
+        once: false,
         symbol: None,
         rotation: 0,
         mirror: false,
@@ -111,6 +116,8 @@ struct Place {
     default: &'static Starter,
     /// Whether `default` is offered: not after a search that found nothing.
     offered: bool,
+    /// End after one placement ([`ONE_SYMBOL`]).
+    once: bool,
     symbol: Option<&'static Starter>,
     /// Degrees counter-clockwise: 0, 90, 180 or 270.
     rotation: u16,
@@ -232,15 +239,22 @@ impl Place {
     /// What the next click makes: `new device -K03` or `joins -K01 as 13/14`, with the tag and
     /// labels it will draw.
     fn outcome(&self, s: &Session) -> Option<(String, String, Vec<String>)> {
-        if self.project.is_some() {
-            return None;
+        if let Some(pick) = &self.project {
+            // A device of its own symbol keeps its tag; a new one is tagged where it is placed.
+            let c = self.join?;
+            return read(s, |p, _| {
+                let t = ecad_electrical::devices::tags::tag_words(p.ledger.document(), c);
+                let labels = pick.def.connection_points.iter().map(|d| d.label.as_ref().map(ToString::to_string).unwrap_or_default()).collect();
+                Ok((format!("joins {t}"), t, labels))
+            })
+            .ok();
         }
         let sym = self.symbol();
         read(s, |p, _| {
             let doc = p.ledger.document();
             match self.join {
                 Some(c) => {
-                    let labels = ecad_electrical::devices::placing::join_labels(doc, c, sym, &Default::default())?;
+                    let labels = labels_joining(doc, c, sym)?;
                     let t = ecad_electrical::devices::tags::tag_words(doc, c);
                     if ecad_electrical::devices::placing::joins_as_additional(doc, c, sym) {
                         return Ok((format!("joins {t} as an additional main symbol"), t, labels));
@@ -268,11 +282,14 @@ impl Place {
         }
         let device = read(s, |p, _| {
             let doc = p.ledger.document();
+            if let Some(c) = DeviceId::parse(t).filter(|c| doc.devices().contains_key(c)) {
+                return Ok(Some(c));
+            }
             Ok(ecad_electrical::devices::tags::device_named(doc, t).ok())
         })
         .ok()
         .flatten();
-        if t.starts_with('-')
+        if (t.starts_with('-') || DeviceId::parse(t).is_some())
             && let Some(c) = device
         {
             self.stage = Stage::DeviceSymbol(c);
@@ -378,7 +395,7 @@ impl Place {
         // The next card goes in the same rack's next free slot (the Rack keyword changes
         // it), so Enter at the insertion point still ends the command.
         self.card.slot = None;
-        Ok(Step::Continue)
+        Ok(if self.once { Step::Done } else { Step::Continue })
     }
 
     /// The default answer at "Enter device to join": this command's last device, else the last
@@ -399,6 +416,10 @@ impl Place {
     }
 
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
+        if matches!(&i, Input::Keyword(k) if k == ONE_SYMBOL) {
+            self.once = true;
+            return Ok(Step::Continue);
+        }
         if matches!(&i, Input::Keyword(k) if k == NO_SYMBOL) {
             self.offer_none();
             return Ok(Step::Continue);
@@ -436,14 +457,22 @@ impl Place {
                         self.choose(s, &t)?;
                         if self.symbol.is_some() && matches!(self.stage, Stage::Symbol | Stage::DeviceSymbol(_)) {
                             if let Some(c) = device {
-                                if self.project.is_some() {
-                                    return Err(other(PROJECT_JOINS));
+                                match &self.project {
+                                    // A device made of this symbol and on no page yet takes it.
+                                    Some(pick) => {
+                                        let own = read(s, |p, _| {
+                                            let next = ecad_electrical::devices::next_symbol::next(p.ledger.document(), c);
+                                            Ok(next.symbols().iter().any(|n| n.key() == pick.key))
+                                        });
+                                        if !own.unwrap_or(false) {
+                                            return Err(other(PROJECT_JOINS));
+                                        }
+                                    }
+                                    None => {
+                                        read(s, |p, _| labels_joining(p.ledger.document(), c, self.symbol()).map_err(ProjectError::from))
+                                            .map_err(other)?;
+                                    }
                                 }
-                                read(s, |p, _| {
-                                    ecad_electrical::devices::placing::join_labels(p.ledger.document(), c, self.symbol(), &Default::default())
-                                        .map_err(ProjectError::from)
-                                })
-                                .map_err(other)?;
                                 self.join = Some(c);
                             }
                             self.go_to_point(s);
