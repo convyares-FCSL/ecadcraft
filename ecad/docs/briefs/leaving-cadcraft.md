@@ -19,7 +19,9 @@ and should not carry that.
 - The exception is the outputs (steps 1 and 2): they stand alone, so they go into `dev` as soon as they work.
 - CADCraft's commands are reviewed for ones ECAD needs and has not connected (below).
 - Needed, mostly for making symbols: filled shapes, chamfer, multi-line text.
-- **Fill is solid and hatch patterns, both.** Hatching is used a lot, panel layouts above all.
+- **Fill is solid and hatched, both.** Hatching is used a lot, panel layouts above all. The hatches are the few ECAD
+  needs, defined by us, not CADCraft's pattern library.
+- Revision clouds and revision marks are useful and belong here.
 - **Drawing tools are common, not one set per editor.** Drawing is drawing, wherever it happens. Plain drawing with no
   electrical meaning (a note on the page, a rectangle round something) is a normal use, not a side case.
 
@@ -59,8 +61,8 @@ One canvas for pages, the symbol builder and the title block editor, so a tool i
 
 | Tools | Where |
 | --- | --- |
-| **Common:** select, move, copy, rotate, mirror, delete, undo; line, polyline, rectangle, circle, arc, polygon, text, note, fill (solid or hatch); trim, extend, chamfer, fillet, offset, break, join, array; measure; snap, grid, ortho | all three, with the same names, keys and behaviour |
-| **Page only:** device, terminal, wire, cable, location, PLC, revision cloud | pages |
+| **Common:** select, move, copy, rotate, mirror, delete, undo; line, polyline, rectangle, circle, arc, polygon, text, note, fill (solid, 45° lines, dots); trim, extend, chamfer, fillet, offset, break, join, array; measure; snap, grid, ortho | all three, with the same names, keys and behaviour |
+| **Page only:** device, terminal, wire, cable, location, PLC, revision cloud, revision mark | pages |
 | **Symbol only:** connection point, text slot, origin | symbol builder |
 | **Title block only:** field, logo | title block editor |
 
@@ -102,18 +104,20 @@ the interactive prompts were not tested.
 
 | What | Today | Proposal |
 | --- | --- | --- |
-| Fill, solid and hatched | Solid hatch, donut and wide polyline all refused; panel trunking has one fixed 45° hatch, drawn in code | A fill on a closed polyline and a circle: none, solid, or a pattern with its angle, spacing and colour. It belongs to the shape, so it moves, copies and scales with it |
-| Fill on panel items | Only trunking, and it can't be changed | Trunking, cut-outs, footprints and the plate take a fill from their style, with today's trunking hatch as the default |
+| Fill, solid and hatched | Solid hatch, donut and wide polyline all refused; panel trunking has one fixed 45° hatch, drawn in code | A fill on a closed polyline and a circle: none, solid, 45° lines or dots, with its colour, and a spacing for lines and dots. It belongs to the shape, so it moves and copies with it |
+| Fill on panel items | Only trunking, and it can't be changed | Trunking and cut-outs take a fill from their style. Proposed defaults: trunking solid light grey, cut-outs 45° lines, so a cut-out in trunking shows |
 | Multi-line text | Refused, though the tool strip has **Note** and agents are offered `mtext` | One text with line breaks, one height and style. No mixed formatting |
+| Revision mark | None. A cloud can be drawn, but it is kept as a plain outline: nothing says which revision it is for, and Publish's **Revision clouds** choice is greyed | A triangle with the revision's letter, placed alone or with a cloud. Cloud and mark name their revision, so the letter comes from the revision table and Publish can show this revision's, all or none |
 | Plain shapes in a title block | A title block has its own list (`BlockItem`): lines and texts, no rectangle, circle, arc or polyline | The same shapes as a page and a symbol, beside its fields, logo and revision table |
 
 A symbol's drawing is already the same list of shapes as a page's (`Primitive`), so one change covers both. These
 rows change the file format, so they belong to the format work of [0.2.8](release-0.2.8.md), before the freeze; this
 branch then only draws and edits them.
 
-Hatching starts from CADCraft's pattern library (`crates/doc/src/library.rs`) and hatch drawing, which come with the
-canvas. Spacing is in paper millimetres, so a hatch looks the same on a 1:1 page and a 1:10 panel. A hatch exports as
-a real hatch in DXF and as lines in PDF.
+Three fills are the whole list: solid, 45° lines, dots. Another is added when a real drawing needs it. No pattern
+library, pattern files, gradients or free angles. Spacing is in paper millimetres, so a hatch looks the same on a 1:1
+page and a 1:10 panel. A black print keeps a grey fill grey, so text over it stays readable. In DXF a fill is a real
+hatch, which `craft-dxf` writes with our own spacing (R12 has none, so it gets lines).
 
 **Not needed**
 
