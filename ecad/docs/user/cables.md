@@ -325,6 +325,7 @@ drawn yet, in the drawing); **Swap ends** (swap the picked cable's From and To e
 **Columns**; **Import** (greyed, not built yet) and **Export** (every cable, as CSV, whatever page is shown); and in **Report**, **Add to project** (the cable list as a page of the book:
 this is the cable report). **Properties** shows the picked cable, laid out as every bought thing is: **Identity** (tag, cable type, cores,
 length, shield), **Parts (BOM)** (its manufacturer, manufacturer part number and description), **Rating**, **Ends** and
-where it is drawn. Its cores are its own, else its cable type's; **Add core** and **Remove** are in the ribbon. A slash
+where it is drawn. **Rating** shows the cable's volt drop, or a dash and what is missing for one
+([Circuits](circuits.md), "Volt drop"). Its cores are its own, else its cable type's; **Add core** and **Remove** are in the ribbon. A slash
 clicked in Draw shows the same panel. The
 head has one check line; when there are more, **Checks** at the foot lists them with their go-tos.

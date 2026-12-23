@@ -1,5 +1,5 @@
 //! Wire and cable rating checks: is each panel wire and field cable big
-//! enough for the device that protects it, **Ib ≤ In ≤ Iz**, and is a cable's volt drop within its
+//! enough for the device that protects it, **Ib ≤ In ≤ Iz**, and is its volt drop within its
 //! limit. Calculations are checks, not tools: every result is a row in the Checks list.
 //!
 //! # Semantics
@@ -13,8 +13,9 @@
 //!   Factors are rounded to 2 dp before multiplying; comparisons use the unrounded product.
 //! - In comes from the protective device ([`trace`]), Ib from a [`load::LoadSource`]: a typed load, else the
 //!   current through the subject's net from the load tree ([`load::NetLoads`]).
-//! - A cable's supply for its volt drop is its own voltage and system, else what its cores'
-//!   potentials give ([`supply`]), else the project's defaults.
+//! - A volt drop assumes nothing, for a wire and a cable alike: the supply is what the potentials and the loads give
+//!   ([`supply`]) or what is typed on the cable, and with a value missing there is no figure but the reason
+//!   ([`circuit::NoDrop`]). [`circuit::RestsOn`] says what current a figure rests on.
 //!
 //! # Update map
 //! [`kept::Kept`] holds every subject's result and three indexes: `protects` (device → subjects),
@@ -315,7 +316,11 @@ pub enum Issue {
     TableBad(Sentence),
     /// The rating table has an odd pair (its own row in the list).
     TableOdd(Sentence),
+    /// The rating table has no resistance for a volt drop, or the size is above what one covers; the sentence starts
+    /// with `{who}`.
+    NoResistance(Sentence),
     Assumed,
+    /// A cable with no load and no device.
     NoCurrent,
     /// The cores' line potentials are on different supplies: `L1 (400/230 V 3~) and 24V (24 V DC)`.
     SupplyMixed(String),

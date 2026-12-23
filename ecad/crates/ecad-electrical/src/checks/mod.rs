@@ -50,7 +50,7 @@ pub mod cables;
 pub(crate) mod devices;
 mod grid;
 pub mod kept;
-mod miswired;
+pub(crate) mod miswired;
 pub mod nets;
 mod sentence;
 pub use sentence::{English, Fill, Sentence, Tongue, placeholders};
@@ -368,8 +368,8 @@ check_kinds! {
     RatingTableOdd = "rating-table-odd", Info, "Rating table values out of order";
     RatingAssumed = "rating-assumed", Info, "Cables with no cable type (values assumed)";
     RatingNoCurrent = "rating-no-current", Info, "Cables with no load and no device (no volt drop)";
-    /// Rated panel wires whose volt drop cannot be worked out: one row for each thing missing.
-    VoltdropMissing = "voltdrop-missing", Info, "Wires with no volt drop (a value is missing)";
+    /// Rated wires and cables whose volt drop cannot be worked out: one row for each thing missing, wires and cables apart.
+    VoltdropMissing = "voltdrop-missing", Info, "Wires and cables with no volt drop (a value is missing)";
     /// A cable whose cores' line potentials are on different supplies.
     RatingSupplyMixed = "rating-supply-mixed", Info, "Cable cores on different supplies";
     /// A cable on one line of a three-phase supply with no line-to-neutral voltage typed (no volt drop).

@@ -243,14 +243,15 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     // cable type without a maker, part number or core offer, strips without a terminal maker or part number, locations
     // and functions without a description), -K01's function row (it is
     // =PUMP, which no page or box says), the open core (-W01's unwired GNYE core is an error until ticked Not used),
-    // -W01's rating rows (its cable type makes it rated: no rating table chosen, and the project rows), the panel
+    // -W01's rating rows (its cable type makes it rated: no rating table chosen, the project rows, and no volt drop for
+    // want of a length and of a supply for its potentials), the panel
     // trunking's fill. -W01 continues on page 4: no orphan reference, no loose
     // lines, every core landed at both ends. Seven `no-rating` rows, for the demo's devices with no typed rating (as
     // the MCP demo test lists). Six power rows: -Q03 has loads and no rated current, its loads have no current data,
     // and L1, L2, L3 and 24V have no supply typed. Eleven `no-part` rows: the demo buys parts for its supply, motor and
     // starter only, so -B01 and its plug, -F11, -H01, -H02, -Q03, -S01 and -S02 have none (and no BOM row), nor do
     // +CP1's enclosure, rail and trunking.
-    assert_eq!(rows.len(), 51, "{rows:?}");
+    assert_eq!(rows.len(), 53, "{rows:?}");
     assert_eq!(rows.iter().filter(|r| r.check.kind.name().starts_with("power-")).count(), 6, "{rows:?}");
     // Their fixes: Show in Power on the source, Open potentials on the potential.
     assert!(

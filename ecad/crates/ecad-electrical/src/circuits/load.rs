@@ -73,8 +73,9 @@ fn missing_past(b: &budget::Budget, key: &SourceKey, seen: &mut BTreeSet<SourceK
         })
 }
 
-/// The supply each load and each power supply's or transformer's input is connected to: the potentials of the nets
-/// it was reached on, by every source, and its returns.
+/// The supply each load and each power supply's or transformer's input is connected to: what the potentials its sides
+/// reach give together, wherever they run. A load's sides are its points ([`crate::checks::miswired::sides_of_load`]), a
+/// supply's its input points; any other device's are the nets it was reached on, by every source, and its returns.
 fn connected(doc: &Document, tree: &LoadTree) -> BTreeMap<DeviceId, Option<Given>> {
     let mut nets: BTreeMap<DeviceId, BTreeSet<NetKey>> = BTreeMap::new();
     for (_, walk) in tree.sources.values() {
@@ -88,12 +89,19 @@ fn connected(doc: &Document, tree: &LoadTree) -> BTreeMap<DeviceId, Option<Given
         }
     }
     let conn = doc.connectivity();
+    let net_of = |t| conn.net_of(&ecad_model::Node::ConnectionPoint(t));
     nets.into_iter()
         .map(|(d, mut on)| {
-            // A power supply's output return says nothing of its input.
-            let input = doc.connection_points_of(d).filter(|(_, p)| p.role != Some(ecad_model::PointRole::Output));
-            on.extend(input.filter_map(|(t, _)| conn.net_of(&ecad_model::Node::ConnectionPoint(t))).filter(|n| supply::is_return(doc, *n)));
-            (d, supply::of_nets(doc, on).given)
+            // A power supply's outputs say nothing of its input.
+            let inputs = || doc.connection_points_of(d).filter(|(_, p)| p.role != Some(ecad_model::PointRole::Output) && !p.protective_earth);
+            let supplies = matches!(doc.devices().get(&d).map(|x| &x.device_type), Some(ecad_model::DeviceType::PowerSupply(_)));
+            let sides = if supplies { inputs().map(|(t, _)| t).collect() } else { crate::checks::miswired::sides_of_load(doc, d) };
+            if sides.is_empty() {
+                on.extend(inputs().filter_map(|(t, _)| net_of(t)).filter(|n| supply::is_return(doc, *n)));
+            } else {
+                on = sides.into_iter().filter_map(net_of).collect();
+            }
+            (d, supply::of_load(doc, on))
         })
         .collect()
 }
@@ -177,6 +185,13 @@ impl NetLoads {
     /// Each different supply the loads past net `n` are connected to.
     pub(crate) fn supplies(&self, n: NetKey) -> &[Option<Given>] {
         self.supplies.get(&n).map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether [`NetLoads::of_subject`] is all the current of `s`: every load past its nets has a known current, and
+    /// each of its line cores has one.
+    pub(crate) fn is_whole(&self, doc: &Document, s: RatedSubject) -> bool {
+        let nets = supply::nets_of(doc, s);
+        !nets.iter().any(|n| self.is_partial(*n) || (self.net(*n).is_none() && supply::is_line(doc, *n)))
     }
 
     /// The current through net `n`.

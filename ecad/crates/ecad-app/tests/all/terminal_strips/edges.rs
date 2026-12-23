@@ -160,6 +160,8 @@ const CHECKS: &[&str] = &[
     "unconnected -B01:3",
     "unconnected -B01:4",
     "unconnected -M01:PE",
+    "voltdrop-missing Cables with no volt drop, no length: 1",
+    "voltdrop-missing Cables with no volt drop, no supply typed for the potential: 1",
 ];
 
 fn text(v: &Value) -> String {
