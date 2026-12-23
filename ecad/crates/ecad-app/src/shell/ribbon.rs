@@ -50,6 +50,9 @@ const FOLDED_PAD: f32 = 10.0;
 /// In one row, the button at a group's right end that opens its list.
 const LIST_W: f32 = 14.0;
 
+/// Terminals' button that opens a menu.
+const ACCESSORY: Run = Run::Shell(ShellRun::Terminals(crate::commands::ribbon::TerminalsRun::Accessory));
+
 /// What a click in the ribbon asks for, done after the frame's drawing.
 enum Ask {
     Run(Run),
@@ -67,6 +70,8 @@ pub struct RibbonState {
     pub switcher: bool,
     /// The Snap, Grid or Ortho popout open while hovered.
     pub popout: Option<&'static str>,
+    /// Terminals' Accessory menu is open.
+    pub accessories: bool,
 }
 
 /// Draw the ribbon in `rect`.
@@ -382,13 +387,22 @@ fn groups_row(t: &mut App, ui: &mut egui::Ui, tools: Rect, captions: Option<Rect
         let area = Rect::from_min_size(pos2(x, tools.top()), vec2(w, tools.height()));
         let caption = captions.map(|c| Rect::from_min_size(pos2(x, c.top()), vec2(w, c.height())));
         if fold {
-            folded_group(t, ui, area.union(caption.unwrap_or(area)), g, asks);
+            let r = area.union(caption.unwrap_or(area));
+            folded_group(t, ui, r, g, asks);
+            if g.buttons.iter().any(|b| b.run == ACCESSORY) {
+                t.accessory_popup(ui, r);
+            }
         } else {
             let mut bx = area.left() + space::S;
             for b in g.buttons {
                 let bw = button_width(ui, b, one_row);
                 let r = Rect::from_min_size(pos2(bx, area.top() + space::XXS), vec2(bw, area.height() - 2.0 * space::XXS));
-                if let Some(run) = tool_button(t, ui, r, b, one_row) {
+                let was_open = t.ribbon.accessories;
+                if b.run == ACCESSORY {
+                    t.accessory_popup(ui, r);
+                }
+                // A click on Accessory while its menu is open only closes the menu.
+                if let Some(run) = tool_button(t, ui, r, b, one_row).filter(|run| *run != ACCESSORY || !was_open) {
                     asks.push(Ask::Run(run));
                 }
                 if let Run::Shell(ShellRun::Mode(m)) = b.run

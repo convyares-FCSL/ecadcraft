@@ -8,6 +8,7 @@ use ecad_app::terminal_strips::plan::PlanRow;
 use ecad_electrical::terminal_strips::accessories::Acc;
 use ecad_electrical::terminal_strips::terminal_blocks::positions;
 use ecad_model::DeviceId;
+use egui_kittest::kittest::Queryable;
 
 fn view(h: &H) -> &ecad_app::terminal_strips::plan::TerminalStripPlanView {
     &h.state().dialogs.reports.as_ref().unwrap().connection_points
@@ -35,9 +36,9 @@ fn drawn(h: &mut H, c: DeviceId) -> Vec<String> {
     positions(&doc(h), c).into_iter().map(|p| p.label).collect()
 }
 
-#[test]
-fn the_ribbon_edits_the_picked_strip() {
-    let (_tmp, mut h, _) = demo("strip-edit");
+/// The demo with a strip that has terminals 1 to 3 drawn, shown in Terminals ▸ Strips.
+fn on_a_strip(tag: &str) -> (tempfile::TempDir, H, DeviceId) {
+    let (tmp, mut h, _) = demo(tag);
     let d = doc(&mut h);
     let strip = *d
         .devices()
@@ -52,6 +53,12 @@ fn the_ribbon_edits_the_picked_strip() {
     h.state_mut().show_project_tab(ListsView::TerminalBlocks);
     h.state_mut().show_plan(Some(strip));
     h.run_steps(6);
+    (tmp, h, strip)
+}
+
+#[test]
+fn the_ribbon_edits_the_picked_strip() {
+    let (_tmp, mut h, strip) = on_a_strip("strip-edit");
     assert!(ribbon_greyed(&h, "Move up") && !ribbon_greyed(&h, "New strip"), "nothing is picked yet");
 
     let before = drawn(&mut h, strip);
@@ -92,4 +99,73 @@ fn the_ribbon_edits_the_picked_strip() {
     let made = h.state().dialogs.reports.as_ref().unwrap().strip_list.selected().unwrap();
     assert!(made != strip && drawn(&mut h, made).is_empty(), "the new strip is picked");
     assert_eq!(view(&h).table.view.visible_keys().len(), 1, "it has one spare to start from");
+}
+
+/// Pick the first level of each terminal in `labels`, as Ctrl+click does.
+fn pick_labels(h: &mut H, labels: &[&str]) {
+    let keys: Vec<_> = view(h)
+        .table
+        .view
+        .visible_keys()
+        .into_iter()
+        .filter(|k| matches!(view(h).source.row(*k), Some(PlanRow::Block { row, .. }) if row.level == 1 && labels.contains(&row.label.as_str())))
+        .collect();
+    assert_eq!(keys.len(), labels.len());
+    h.state_mut().dialogs.reports.as_mut().unwrap().connection_points.table.selection.set(keys);
+    h.run_steps(3);
+}
+
+/// The strip's jumper bars: number and positions.
+fn bars(h: &mut H, c: DeviceId) -> Vec<(u32, String)> {
+    let d = doc(h);
+    d.devices()[&c].device_type.as_strip().unwrap().jumper_bars.iter().map(|(n, j)| (*n, j.positions.text())).collect()
+}
+
+/// Link joins exactly the terminals picked, never one between them, and Unlink takes that jumper bar off again; each is
+/// one transaction, and neither runs without the terminals it needs.
+#[test]
+fn link_joins_the_picked_terminals_and_unlink_takes_the_bar_off() {
+    let (_tmp, mut h, strip) = on_a_strip("strip-link");
+    assert!(ribbon_greyed(&h, "Link") && ribbon_greyed(&h, "Unlink"), "nothing is picked yet");
+    pick_labels(&mut h, &["1"]);
+    assert!(ribbon_greyed(&h, "Link"), "one terminal joins nothing");
+
+    let before = bars(&mut h, strip);
+    pick_labels(&mut h, &["1", "3"]);
+    let at = head(&mut h);
+    ribbon(&mut h, "Link");
+    assert_eq!(head(&mut h), at + 1, "one transaction");
+    let made: Vec<String> = bars(&mut h, strip).into_iter().filter(|b| !before.contains(b)).map(|b| b.1).collect();
+    assert_eq!(made, ["1, 3"], "2 was not picked");
+
+    ribbon(&mut h, "Unlink");
+    assert_eq!(head(&mut h), at + 2, "one transaction");
+    assert_eq!(bars(&mut h, strip), before, "only the jumper bar on the terminals picked goes");
+}
+
+/// Accessory offers what goes after the picked terminal, then the strip's own menu, and places it in one transaction.
+#[test]
+fn accessory_goes_after_the_picked_terminal() {
+    let (_tmp, mut h, strip) = on_a_strip("strip-accessory");
+    pick_labels(&mut h, &["2"]);
+    let at = head(&mut h);
+    ribbon(&mut h, "Accessory");
+    h.get_by_label("At end: end plate");
+    h.get_by_label("After 2: partition").click();
+    h.run_steps(4);
+    assert_eq!(head(&mut h), at + 1, "one transaction");
+    assert!(h.query_by_label("After 2: partition").is_none(), "the menu closes");
+    assert_eq!(picked(&h).as_deref(), Some("2"), "the terminal stays picked");
+    pick(&mut h, |r| matches!(r, PlanRow::Gap { gap, acc: Acc::Partition, .. } if gap == "2"));
+
+    // A marker sits on the terminal and has no row to delete, so the menu takes it off again.
+    let marked = |h: &mut H| doc(h).devices()[&strip].device_type.as_strip().unwrap().accessories.markers.iter().any(|l| l.as_str() == "2");
+    pick_labels(&mut h, &["2"]);
+    let was = marked(&mut h);
+    for now in [!was, was] {
+        ribbon(&mut h, "Accessory");
+        h.get_by_label(if now { "Marker on 2" } else { "Remove the marker on 2" }).click();
+        h.run_steps(4);
+        assert_eq!(marked(&mut h), now);
+    }
 }
