@@ -30,6 +30,7 @@
 //!   check runs it with `--base origin/dev --with-dependents` on pull requests into dev.
 //! - `i18n`: ECAD's message catalogs: the completeness report, the review sheet out and back in, and
 //!   folding the pending files (see [`mod@i18n`]).
+//! - `release`: the programs as they are given to other people, without the user's folder in them (see [`mod@release`]).
 //! - `clean-builds`: delete the build folders of every checkout under a folder, skipping those in
 //!   use, and remove worktrees whose branch is merged into `origin/dev` (see [`clean`]).
 
@@ -45,6 +46,7 @@ use drawn_text::*;
 use errors::*;
 use layers::*;
 use readme::*;
+use readme_shots::{exe, release_dir};
 use ui_style::*;
 
 mod bench_gate;
@@ -57,6 +59,7 @@ mod i18n;
 mod layers;
 mod readme;
 mod readme_shots;
+mod release;
 mod starter_guards;
 mod test_paths;
 mod types_guards;
@@ -286,7 +289,7 @@ fn ci() -> Result<(), String> {
     run(Command::new(env!("CARGO")).args(["test", "--workspace", "--all-features", "--", "--include-ignored"]).current_dir(ecad_root()))
 }
 
-const USAGE: &str = "usage: cargo xtask <layers|patches|lint|doc|ci|bench|bench-gate|demo|test-changed|clean-builds|i18n>
+const USAGE: &str = "usage: cargo xtask <layers|patches|lint|doc|ci|bench|bench-gate|demo|release|test-changed|clean-builds|i18n>
   i18n report [--lang fr|de] [--all] | export --lang fr|de [--out PATH] [--csv] | import --lang fr|de PATH [--dry-run] | fold-pending [--dry-run] | rekey [--dry-run]
         the interface catalogs: what each lacks (never fails), the review sheet out, the checked
         sheet back in (docs/developer/languages.md)
@@ -313,6 +316,10 @@ const USAGE: &str = "usage: cargo xtask <layers|patches|lint|doc|ci|bench|bench-
         retake the main README's pictures from the demo (release build; opens a window and drives it
         over the control channel): the control page as it prints, the window, the panel layout,
         the Reports window; default folder ecad/docs/images
+  release
+        build ecad-desktop and ecad-mcp as they are given to other people: the paths of this machine
+        (the user's folder, cargo's, the checkout's) get neutral names, and the build fails when a
+        program still holds one
   bench [--tier small|medium|large|all] [--keep <folder>] [--projects <folder>] [--compare <earlier.json>]
         project load benchmark (release build), run on demand only; not part of ci
   bench-gate [record]
@@ -526,6 +533,7 @@ fn main() -> ExitCode {
         "bench-gate" => bench_gate::bench_gate(rest),
         "demo" => demo(rest),
         "readme-shots" => readme_shots::readme_shots(rest),
+        "release" => release::release(rest),
         "test-changed" => test_changed(rest),
         "clean-builds" => clean::clean_builds(rest, &ecad_root()),
         "i18n" => i18n::run(rest),

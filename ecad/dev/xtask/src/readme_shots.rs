@@ -159,11 +159,11 @@ fn token_path(port: u16) -> Result<PathBuf, String> {
 }
 
 /// The workspace's release binaries folder (`CARGO_TARGET_DIR` when set).
-fn release_dir(root: &Path) -> PathBuf {
+pub(crate) fn release_dir(root: &Path) -> PathBuf {
     std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from).join("release")
 }
 
-fn exe(name: &str) -> String {
+pub(crate) fn exe(name: &str) -> String {
     if cfg!(windows) { format!("{name}.exe") } else { name.to_string() }
 }
 
