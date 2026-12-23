@@ -8,6 +8,7 @@
 //! - **Folded** to a chip once a symbol is chosen and the tool asks for the point: the symbol,
 //!   "as -K02", Change (P) and search. P or the chip opens it again.
 //!
+//! Enter in the search takes the first match shown; with no match the tool offers no symbol until one is chosen.
 //! Choosing runs what Find symbol always ran ([`App::start_pick`], [`App::start_choice`]);
 //! Connector starts Device ▸ Connector, whose questions the connector maker shows
 //! ([`crate::shell::connector`]).
@@ -228,6 +229,7 @@ impl App {
         let chosen_key = self.shell.tools.placing.symbol;
         let choices = chosen_key.map(|k| self.picker_choices(k)).unwrap_or_default();
         let mut pick = None;
+        let mut entered = false;
         let mut choice = None;
         let mut connector = false;
         let mut browse = false;
@@ -255,9 +257,13 @@ impl App {
                     if focus {
                         r.request_focus();
                     }
+                    entered = searched(ui, &r);
                     prim::read_value(ui, &tr!("shell.placing.count_of_total", count = found.len().to_string(), total = total.to_string()));
                 });
                 ui.add_space(space::S);
+                if found.is_empty() {
+                    ui.label(egui::RichText::new(tr!("shell.symbol_library.no_symbol_matches")).color(ecad_widgets::color(s.text_2)));
+                }
                 // The tiles.
                 let w = (WIDTH - 2.0 * space::L - space::S * (COLUMNS as f32 - 1.0)) / COLUMNS as f32;
                 for row in found.chunks(COLUMNS).take(MAX_TILES / COLUMNS) {
@@ -333,6 +339,17 @@ impl App {
             self.shell.state.set_tab(crate::shell::Tab::Symbols);
             return;
         }
+        // Enter in the search takes the first match shown; with nothing typed, the symbol already chosen.
+        if entered {
+            pick = if q.trim().is_empty() { chosen_key } else { found.first().map(|s| s.key) };
+            if pick.is_none() {
+                self.shell.tools.placing.focus = true;
+                if !q.trim().is_empty() {
+                    self.place_no_symbol();
+                }
+                return;
+            }
+        }
         if let Some(k) = pick {
             self.shell.tools.placing.open = false;
             self.shell.tools.placing.symbol = Some(k);
@@ -359,6 +376,11 @@ impl App {
         self.shell.tools.placing.choices = Some(((key, count), v.clone()));
         v
     }
+}
+
+/// Whether Enter was pressed in the search field `r`, which takes the key.
+pub(crate) fn searched(ui: &egui::Ui, r: &egui::Response) -> bool {
+    r.lost_focus() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
 }
 
 /// The frame of the chip and the picker: the floating panel.
