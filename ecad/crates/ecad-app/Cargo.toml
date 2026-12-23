@@ -46,6 +46,8 @@ craft-host = { git = "https://github.com/storytold/craft-libs", rev = "8678a1160
 serde_json = { workspace = true }
 
 [dev-dependencies]
+# The demo's pages in both canvases (`own::compare`).
+ecad-canvas = { workspace = true, features = ["compare"] }
 # Every test run checks invariants in full as well (verify mode).
 ecad-model = { workspace = true, features = ["verify-invariants"] }
 # The UI tests apply ops directly with `apply_ops` (test-only feature); the bridge tests make an

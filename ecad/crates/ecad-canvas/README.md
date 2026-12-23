@@ -11,13 +11,22 @@ names stay.
 - `lib.rs`: the drawing engine's names, in CADCraft's own module layout (`doc`, `geom`, `fonts`, `cmd`, `ext`).
 - `view.rs`: the page view and what it shares with the window (language, theme and the closing question), behind the
   `view` feature.
+- `own/`: ECAD's own canvas, built beside CADCraft's until ECAD switches to it. Nothing outside the tests uses it yet.
+  - `own/geom/`: points, boxes, transforms, lines, arcs, circles, polylines and where they cross.
+  - `own/doc/`: a page's drawing: nine kinds of shape (line, polyline, arc, circle, text, point, placed block, filled
+    shape, wipeout), with layers, line types, text styles, blocks, groups and settings.
+  - `own/compare.rs`: a CADCraft drawing read into ours and what differs, behind the `compare` feature. It goes at the
+    switch.
 
 ## Must not depend on
 Canvas rules: no other ECAD crate. A window or UI toolkit only through the `view` feature, which only the app and the
 desktop program turn on (and tests). No glob re-exports: each name is listed, and `cargo xtask layers` counts them.
 
 ## Key types
-`Session`, `doc::Drawing`, `doc::Entity`, `ext::DocumentOwner`, `view::CadApp`.
+`Session`, `doc::Drawing`, `doc::Entity`, `ext::DocumentOwner`, `view::CadApp`; `own::doc::Drawing`,
+`own::doc::EntityKind`.
 
 ## How to test
-It has no tests of its own: the drawing is tested through `ecad-engine`, the page view through `ecad-app`.
+`cargo test -p ecad-canvas`: `own`'s own tests, and awkward shapes put through both canvases (`tests/all/shapes.rs`). The
+demo's pages go through both in `ecad-app` (`canvas/own_canvas_on_the_demo.rs`). CADCraft's drawing is tested through
+`ecad-engine`, its page view through `ecad-app`.

@@ -1,0 +1,19 @@
+//! ECAD's own canvas, built beside CADCraft's until ECAD switches to it.
+//!
+//! # Semantics
+//! The modules and types carry the names the doorway already uses ([`crate::doc`], [`crate::geom`]), so the switch
+//! takes the doorway's list away and moves these up one level. Nothing outside this crate's tests and
+//! the comparison tests uses them before that.
+//!
+//! - [`geom`]: points, boxes, transforms, lines, arcs, circles and where they cross.
+//! - [`doc`]: a page's drawing: its shapes, layers, line types, text styles, blocks and groups.
+//! - `compare`: a CADCraft drawing read into ours, for the comparison tests (the `compare` feature).
+//!
+//! Excluded: what an ECAD page never holds. Layouts and viewports, 3D, splines and ellipses, dimensions, leaders,
+//! tables, hatches, attributes, clipped or gridded block references, annotation scales.
+
+pub mod doc;
+pub mod geom;
+
+#[cfg(feature = "compare")]
+pub mod compare;

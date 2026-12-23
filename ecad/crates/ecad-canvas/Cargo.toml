@@ -14,7 +14,17 @@ workspace = true
 # The window and the page view (`view`). Only the app and the desktop program turn it on, so the
 # engine and the MCP server build without a window.
 view = ["dep:cadcraft-ui-egui"]
+# `own::compare`: a CADCraft drawing read into ours and what differs, for the comparison tests. Goes with CADCraft.
+compare = []
 
 [dependencies]
 cadcraft-engine = { path = "../../../crates/engine" }
 cadcraft-ui-egui = { path = "../../../crates/ui-egui", optional = true }
+# Our own canvas (`own`).
+serde = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+# This crate's own tests compare with CADCraft.
+ecad-canvas = { path = ".", features = ["compare"] }

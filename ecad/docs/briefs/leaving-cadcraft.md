@@ -189,7 +189,7 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
 
 | Piece | What | Waits for 0.2.8 |
 | --- | --- | --- |
-| A | **Shapes and geometry:** line, polyline, arc, circle, text, point and placed symbol, with their styles, blocks and layers | no |
+| A | **Shapes and geometry:** line, polyline, arc, circle, text, point and placed symbol, with their styles, blocks and layers. **Done** | no |
 | B | **Finding things:** picking, window and fence selection, object snaps, grips | no |
 | C | **Working:** the session, prompts, typed distances and points, one-step undo, the owner hooks as ordinary parts | no |
 | D | **Commands in use today** (list below) | no |
@@ -202,6 +202,11 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
   the shapes after a command, what a click picks, which snap wins, the picture. The input is the demo project and awkward
   cases. A difference is a fault, or is agreed and written down. These tests go at the switch, with CADCraft; each piece
   keeps ordinary tests of its own.
+- **Two shapes more than the list, in piece A.** ECAD draws them already: the filled four-corner shape (a wire colour on
+  the panel's front) and the wipeout (the box behind a wire number).
+- **What our drawing has no place for:** layouts, 3D, splines and ellipses, dimensions, leaders, tables, attributes,
+  clipped or gridded placed blocks, annotation scales, text inside a line type. No page of the demo uses any of them; the
+  comparison names one that does. Reading a DXF passes through some of them on the way in: piece H.
 - **Commands in use today, all kept:** line, polyline, rectangle, circle, arc, text, edit text, revision cloud; move, copy,
   rotate, mirror, scale, stretch, erase, oops, explode, join, trim, extend, array; undo, redo; cut, copy, paste, select,
   select all; zoom and pan; snap, grid, ortho, polar; and the reads agents use (`entities`, `texts`, `shapes`, `usage`,

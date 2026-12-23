@@ -2241,6 +2241,10 @@ version = "0.2.7-dev"
 dependencies = [
  "cadcraft-engine",
  "cadcraft-ui-egui",
+ "ecad-canvas",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
