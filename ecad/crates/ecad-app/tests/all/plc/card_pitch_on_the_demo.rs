@@ -165,3 +165,100 @@ fn a_cards_own_address_style_overrides_its_racks_and_reads_back() {
     run(&mut h, "plcaddress", json!({"card": two, "style": null}));
     assert!(addresses(&mut h, &two).iter().all(Option::is_none));
 }
+
+/// Every channel pin of card `card`, by channel and in its cell's order.
+fn pins_of(h: &mut H, card: &str) -> Vec<Vec<String>> {
+    let c = DeviceId(u128::from_str_radix(card.rsplit('-').next().unwrap(), 16).unwrap());
+    ecad_electrical::plc::channels::points(&doc(h), c).into_values().map(|v| v.into_iter().map(|(_, _, pin)| pin).collect()).collect()
+}
+
+/// A card made by its first cell, with no count given, and grown to 8 channels numbers its pins as one made with 8,
+/// whichever cell comes first.
+#[test]
+fn a_card_grown_to_eight_channels_is_numbered_as_one_made_with_eight() {
+    let (_tmp, mut h, _) = demo("plc-grown");
+    new_page(&mut h);
+    let mut y = 270;
+    for cell in ["chtc", "chrtd", "chai"] {
+        let r = run(&mut h, "place", json!({"symbol": cell, "at": [30, y], "channels": 8}));
+        let made = r["device"].as_str().unwrap().to_string();
+        run(&mut h, "plcchannels", json!({"card": made, "rest": true}));
+        let want = pins_of(&mut h, &made);
+        assert_eq!(want.len(), 8);
+        for order in [[0, 1, 2, 3, 4, 5, 6, 7], [7, 0, 1, 2, 3, 4, 5, 6], [4, 2, 6, 0, 7, 1, 5, 3]] {
+            y -= 40;
+            let r = run(&mut h, "place", json!({"symbol": cell, "at": [30, y], "channel": order[0]}));
+            let card = r["device"].as_str().unwrap().to_string();
+            for (k, i) in order.iter().enumerate().skip(1) {
+                run(&mut h, "place", json!({"symbol": cell, "at": [30 + 45 * k, y], "device": card, "channel": i}));
+            }
+            assert_eq!(pins_of(&mut h, &card), want, "{cell} placed in order {order:?}");
+        }
+        y = 270;
+        new_page(&mut h);
+    }
+}
+
+/// The count raised in Properties moves the pins the card gave itself, never one typed by hand, in one step.
+#[test]
+fn raising_a_cards_count_renumbers_its_pins_but_not_one_typed() {
+    let (_tmp, mut h, _) = demo("plc-raised");
+    new_page(&mut h);
+    let r = run(&mut h, "place", json!({"symbol": "chtc", "at": [40, 150]}));
+    let card = r["device"].as_str().unwrap().to_string();
+    let tag = r["tag"].clone();
+    run(&mut h, "plcchannels", json!({"card": card, "rest": true}));
+    run(&mut h, "plcchannel", json!({"card": card, "channel": 1, "pins": {"-": "16"}}));
+    let before = pins_of(&mut h, &card);
+    let n = crate::pages::project_panel::head(&mut h);
+    run(&mut h, "setprop", json!({"device": card, "key": "plc.channels", "value": "8"}));
+    assert_eq!(crate::pages::project_panel::head(&mut h), n + 1, "one step");
+    let after = pins_of(&mut h, &card);
+    assert_eq!(after[0], ["1", "9"]);
+    assert_eq!(after[1], ["2", "16"], "the typed pin stays");
+    assert_eq!(after[3], ["4", "12"]);
+    // Channel 7's own pin 16 is taken by hand, so it takes the next free one: no pin is given twice.
+    run(&mut h, "plcchannels", json!({"card": card, "rest": true}));
+    let all: Vec<String> = pins_of(&mut h, &card).into_iter().flatten().collect();
+    assert_eq!(all.iter().collect::<std::collections::BTreeSet<_>>().len(), 16, "{all:?}");
+    let d = doc(&mut h);
+    let c = DeviceId(u128::from_str_radix(card.rsplit('-').next().unwrap(), 16).unwrap());
+    assert_eq!(json!(ecad_electrical::devices::tags::tag_words(&d, c)), tag, "the tag stays");
+    run(&mut h, "u", json!({}));
+    run(&mut h, "u", json!({}));
+    assert_eq!(pins_of(&mut h, &card), before, "undone in one step each");
+}
+
+/// A line across wires numbers the cells it draws once, for the card as it ends: a new analogue card as one of its
+/// project's count, and a card taken beyond its count with its wired cells renumbered, their wires kept.
+#[test]
+fn a_fence_numbers_a_new_card_and_a_grown_one_for_the_card_as_it_ends() {
+    let (_tmp, mut h, _) = demo("plc-fence");
+    new_page(&mut h);
+    for k in 0..6 {
+        run(&mut h, "wire", json!({"points": [[40 + 45 * k, 60], [40 + 45 * k, 20]]}));
+    }
+    let r = run(&mut h, "plcchannels", json!({"type": "AI", "from": [30, 40], "to": [225, 40]}));
+    let card = r["card"].as_str().unwrap().to_string();
+    let c = DeviceId(id(&r, "card"));
+    let wired = |h: &mut H| {
+        let d = doc(h);
+        ecad_electrical::plc::channels::points(&d, c)
+            .into_values()
+            .flatten()
+            .filter(|(_, t, _)| d.routes().values().any(|r| r.points_landed().any(|x| x == *t)))
+            .count()
+    };
+    let ends = wired(&mut h);
+    let count = ecad_electrical::plc::rack::channel_count(&doc(&mut h), c);
+    let pins = pins_of(&mut h, &card);
+    assert_eq!((pins.len(), ends), (5, 5));
+    let second = |n: u32, i: usize| (n + u32::try_from(i).unwrap() + 1).to_string();
+    let n = count.max(5);
+    assert!(pins.iter().enumerate().all(|(i, p)| p[1] == second(n, i)), "{pins:?}");
+    run(&mut h, "plcchannels", json!({"card": card, "first": n + 1, "from": [255, 40], "to": [275, 40]}));
+    let pins = pins_of(&mut h, &card);
+    let grown = n + 1 - ecad_electrical::plc::channels::first_number(&doc(&mut h), c) + 1;
+    assert!(pins.iter().take(5).enumerate().all(|(i, p)| p[1] == second(grown, i)), "{pins:?}");
+    assert_eq!(wired(&mut h), ends + 1, "the drawn cells keep their wires");
+}

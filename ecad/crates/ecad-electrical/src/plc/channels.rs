@@ -114,32 +114,106 @@ fn drawn_words(doc: &Document, t: ConnectionPointId) -> String {
     }
 }
 
-/// The pins a new channel `i` of card `c` gets for `roles` (one channel's points, in order): from the pin layout,
-/// or the next free whole number when the computed one is taken (`used`, which gains them).
-pub fn pins_for(doc: &Document, c: Option<DeviceId>, n: u32, i: u32, roles: &[ChannelRole], used: &mut BTreeSet<String>) -> Vec<String> {
+/// Whether card `c` (`None`: a new one) numbers its pins channel by channel: its own pin layout, else the project's.
+fn by_channel(doc: &Document, c: Option<DeviceId>) -> bool {
     let own = c.and_then(|c| crate::plc::edit::module_of(doc, c)).and_then(|m| m.pins);
     let layout = own.or_else(|| ecad_model::registry::resolve(doc, &defaults::plc::PINS, Scope::project()).choice());
-    let by_channel = layout == Some(defaults::plc::PinLayout::Channel);
-    let r_count = u32::try_from(roles.len()).unwrap_or(1).max(1);
-    let n = n.max(i.saturating_add(1));
-    let mut out = Vec::new();
-    for r in 0..u32::try_from(roles.len()).unwrap_or(0) {
-        let pin = if by_channel {
-            i.saturating_mul(r_count).saturating_add(r).saturating_add(1)
-        } else {
-            r.saturating_mul(n).saturating_add(i).saturating_add(1)
-        };
-        let mut p = pin;
-        // Bounded: at most a few thousand labels on a card.
-        let mut tries = 0;
-        while used.contains(&p.to_string()) && tries < 100_000 {
-            p = p.saturating_add(1);
-            tries += 1;
-        }
-        used.insert(p.to_string());
-        out.push(p.to_string());
+    layout == Some(defaults::plc::PinLayout::Channel)
+}
+
+/// The pin the layout gives point `r` of channel `i`, on a card of `n` channels with `roles` points each.
+fn layout_pin(by_channel: bool, n: u32, roles: u32, i: u32, r: u32) -> u32 {
+    if by_channel { i.saturating_mul(roles).saturating_add(r) } else { r.saturating_mul(n).saturating_add(i) }.saturating_add(1)
+}
+
+/// `pin`, or the next whole number not in `used`, which gains it.
+fn free_pin(mut pin: u32, used: &mut BTreeSet<String>) -> String {
+    // Bounded: at most a few thousand labels on a card.
+    let mut tries = 0;
+    while used.contains(&pin.to_string()) && tries < 100_000 {
+        pin = pin.saturating_add(1);
+        tries += 1;
     }
-    out
+    used.insert(pin.to_string());
+    pin.to_string()
+}
+
+/// The channels card `c` numbers its pins for: its count, or as many as reach its last channel drawn (or `with`, about
+/// to be drawn) when that lies beyond its count.
+pub fn numbered_for(doc: &Document, c: DeviceId, with: Option<u32>) -> u32 {
+    let last = points(doc, c).last_key_value().map(|(i, _)| *i).max(with);
+    channel_count(doc, c).max(last.map_or(0, |i| i.saturating_add(1)))
+}
+
+/// Card `c`'s channel pins moved from the layout of `from` channels to that of `to`, and the labels its points have then.
+/// Only a pin that is what the layout gave it moves; one typed by hand stays, and no pin takes its number. A card with no
+/// channel numbered by the layout (its layout was changed after they were drawn, or all were typed) keeps every pin.
+///
+/// # Errors
+/// A pin that is no point label (never for a whole number).
+pub fn renumber(doc: &Document, c: DeviceId, from: u32, to: u32) -> Result<(Vec<Op>, BTreeSet<String>), CmdError> {
+    let roles = crate::plc::points::card_points(doc, c);
+    let count = u32::try_from(roles.len()).unwrap_or(1).max(1);
+    let layout = by_channel(doc, Some(c));
+    let mut used = crate::devices::placing::labels_of(doc, c);
+    if from == to {
+        return Ok((Vec::new(), used));
+    }
+    let mut given = Vec::new();
+    let mut numbered = false;
+    for (i, v) in points(doc, c) {
+        let (all, before) = (v.len(), given.len());
+        for (role, t, pin) in v {
+            let r = roles.iter().position(|x| *x == role).and_then(|r| u32::try_from(r).ok());
+            if let Some(r) = r.filter(|r| layout_pin(layout, from, count, i, *r).to_string() == pin) {
+                used.remove(&pin);
+                given.push((i, r, t, pin));
+            }
+        }
+        numbered |= given.len() == before + all;
+    }
+    if !numbered {
+        return Ok((Vec::new(), crate::devices::placing::labels_of(doc, c)));
+    }
+    // Every pin that moves is let go before one takes its place.
+    let (mut off, mut on) = (Vec::new(), Vec::new());
+    for (i, r, t, old) in given {
+        let pin = free_pin(layout_pin(layout, to, count, i, r), &mut used);
+        if pin == old {
+            continue;
+        }
+        let point = doc.connection_points().get(&t).cloned().ok_or(CmdError::NotFound(ecad_model::Noun::Point))?;
+        let after = ConnectionPoint { label: Some(crate::devices::point_label(&pin)?), ..point.clone() };
+        off.push(Op::RemoveConnectionPoint { id: t, connection_point: point });
+        on.push(Op::AddConnectionPoint { id: t, connection_point: after });
+    }
+    off.append(&mut on);
+    Ok((off, used))
+}
+
+/// `op`, with the card's pins moved to the layout for its new count when `op` changes a card's channel count.
+///
+/// # Errors
+/// As [`renumber`].
+pub(crate) fn with_pins(doc: &Document, op: Op) -> Result<Vec<Op>, CmdError> {
+    let mut ops = Vec::new();
+    if let Op::ModifyDevice { id, after, .. } = &op
+        && let ecad_model::DeviceType::PlcModule(m) = &after.device_type
+    {
+        let last = points(doc, *id).last_key_value().map_or(0, |(i, _)| i.saturating_add(1));
+        ops = renumber(doc, *id, numbered_for(doc, *id, None), m.channel_count().max(last))?.0;
+    }
+    ops.insert(0, op);
+    Ok(ops)
+}
+
+/// The pins a new channel `i` of card `c` gets for `roles` (one channel's points, in order): from the pin layout for
+/// `n` channels, or the next free whole number when the computed one is taken (`used`, which gains them).
+pub fn pins_for(doc: &Document, c: Option<DeviceId>, n: u32, i: u32, roles: &[ChannelRole], used: &mut BTreeSet<String>) -> Vec<String> {
+    let layout = by_channel(doc, c);
+    let count = u32::try_from(roles.len()).unwrap_or(0);
+    let n = n.max(i.saturating_add(1));
+    (0..count).map(|r| free_pin(layout_pin(layout, n, count, i, r), used)).collect()
 }
 
 /// What a channel symbol gets joining a card.
@@ -148,6 +222,8 @@ pub struct Join {
     pub index: u32,
     /// (role, pin), in the symbol's definition order.
     pub pins: Vec<(ChannelRole, String)>,
+    /// The card's other pins moved to the layout for its new last channel ([`renumber`]).
+    pub renumbered: Vec<Op>,
 }
 
 /// The channel and pins symbol `s` gets joining card `c`: the channel numbered
@@ -202,11 +278,12 @@ pub fn join(doc: &Document, c: DeviceId, s: &Starter, named: Option<u32>, extra:
             CmdError::refused(format!("{who}'s {n} channels are all drawn. Raise its channel count in Properties, or pick another card."))
         })?,
     };
-    let mut used = crate::devices::placing::labels_of(doc, c);
+    let count = numbered_for(doc, c, Some(index));
+    let (renumbered, mut used) = renumber(doc, c, numbered_for(doc, c, None), count)?;
     used.extend(extra.iter().cloned());
     let roles = roles_of(s);
-    let pins = pins_for(doc, Some(c), n, index, &roles, &mut used);
-    Ok(Join { index, pins: roles.into_iter().zip(pins).collect() })
+    let pins = pins_for(doc, Some(c), count, index, &roles, &mut used);
+    Ok(Join { index, pins: roles.into_iter().zip(pins).collect(), renumbered })
 }
 
 /// The pins `s` would get joining `c` (`join_labels` for [`Kind::Channel`]).
@@ -226,7 +303,7 @@ pub struct Cell {
     pub item: ItemId,
 }
 
-/// Plan one channel symbol of `card` for channel `j` at `placement`: its points
+/// Plan one channel symbol of `card` for channel `j` at `placement`: the card's pins it renumbers, its points
 /// (label = pin, key = `.<i>.<role>`), the symbol and its representation with explicit connection
 /// points.
 #[allow(clippy::too_many_arguments)]
@@ -235,6 +312,7 @@ pub fn plan_cell(
     ops: &mut Vec<Op>,
 ) -> Result<Cell, CmdError> {
     let def = s.definition()?;
+    ops.extend(j.renumbered.iter().cloned());
     let mut connection_points = Vec::new();
     let mut cps = BTreeMap::new();
     for (role, pin) in &j.pins {
