@@ -56,8 +56,11 @@ Right-click the slash for the cable's wheel:
 | **Core labels** | Gives each core a number or colour |
 | **Add reference** | Marks where the cable leaves the page |
 
-- **Add a wire:** the wire wheel's **Add to cable**, or `cableadd`. A new member takes the next
-  spare core of the cable's core offer.
+- **Add a wire:** the wire wheel's **Add to cable**. Rest on the slot for the list of cables, each with its tag, type
+  and how many cores are spare (`-W05  H07RN-F 5G1.5 · 3 spare`), and click one: the wire takes that cable's next spare
+  core. A cable with none spare is listed but can't be picked. A click on the slot itself makes a new cable with the
+  wire. On a wire already in a cable the slot is greyed and says which cable. Typed: `cableadd {"wires":["<id>"]}`,
+  with `"cable":"<id>"` for a cable that exists.
 - **Delete:** erasing the slash removes only the drawing; the cable stays. Erasing one of several
   slashes also takes off the cores only that page shows, unless another slash there still crosses them. The wheel's **Delete**
   deletes the cable itself: `Cable … deleted; its 3 wires are kept.`

@@ -1,5 +1,9 @@
 {
   "en": {
-    "settings.potentials.merge_joins_arrows": "Continuation arrows of the two names become one net."
+    "settings.potentials.merge_joins_arrows": "Continuation arrows of the two names become one net.",
+    "shell.wheel.cable_and_spare": "{cable} · {spare}",
+    "shell.wheel.cores_not_set": "cores not set",
+    "shell.wheel.n_spare": "{count} spare",
+    "shell.wheel.no_spare_core": "{tag} has no spare core. Add a core to it first, or choose another cable."
   }
 }

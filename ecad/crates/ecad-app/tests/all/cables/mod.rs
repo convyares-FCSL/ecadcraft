@@ -1,4 +1,5 @@
 pub(crate) mod across_pages;
+pub(crate) mod add_to_cable;
 pub(crate) mod core_rule;
 pub(crate) mod draw;
 pub(crate) mod length_text;
