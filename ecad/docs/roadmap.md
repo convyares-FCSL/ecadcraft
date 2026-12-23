@@ -18,8 +18,8 @@ says how an item is built; it never holds an item this page does not.
 ## In progress
 
 **0.2.7, full parity:** built and on `dev`, not tagged. What is left is under its heading below. The live list of work is the
-[open pull requests into `dev`](https://github.com/convyares-FCSL/ecadcraft/pulls?q=is%3Apr+is%3Aopen+base%3Adev). `dev` carries
-`0.2.7-dev`. To take an item on, ask in Discussions › Proposals first.
+[open pull requests into `dev`](https://github.com/convyares-FCSL/ecadcraft/pulls?q=is%3Apr+is%3Aopen+base%3Adev). Releases are
+tagged on `dev`. To take an item on, ask in Discussions › Proposals first.
 
 ## The plan at a glance
 
