@@ -10,7 +10,7 @@
 //!   not join) shows a [`STUB_MM`] stub toward that side: toward the position before or after it in strip order, to
 //!   the right for another level of its position; none on a side its line already runs. No elbows, and no line
 //!   between rows or pages.
-//! - Lane `k` (from the strip's jumper bars on one level, greedy by first position then number, as the plan's) is
+//! - Lane `k` (from the strip's jumper bars on one level, greedy by first position then number) is
 //!   offset `k × 1.5 mm` up, a bar on more than one level on lane 0; each lane joins and draws only its own bars. A
 //!   bar that starts at the position where a lane's last bar ends meets it there and takes that lane, so a chain of
 //!   bars from one terminal to the next draws as one line.
@@ -209,7 +209,7 @@ fn root(group: &BTreeMap<Key, Key>, k: &Key) -> Key {
     at.clone()
 }
 
-/// Each bar on one level's lane over the whole strip, as the plan's: greedy by level, first position, then number; a
+/// Each bar on one level's lane over the whole strip: greedy by level, first position, then number; a
 /// bar on more than one level takes lane 0.
 fn lanes(found: &[(u32, &jumper_bars::Positions)], order: &[String]) -> BTreeMap<u32, usize> {
     let mut spans: Vec<(u32, usize, usize, u32)> = found

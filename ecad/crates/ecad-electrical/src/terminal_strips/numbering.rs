@@ -14,6 +14,8 @@ use crate::CmdError;
 pub const NUMBERING_KEY: &str = "numbering";
 /// A position's own numbering: `numbering.<position>`.
 pub const NUMBERING_PREFIX: &str = "numbering.";
+/// The word that gives a position the strip's numbering again.
+pub const AS_STRIP: &str = "as_strip";
 
 /// Whether `key` is one of this module's keys.
 pub fn is_key(key: &str) -> bool {
@@ -21,7 +23,7 @@ pub fn is_key(key: &str) -> bool {
 }
 
 /// The `ModifyDevice` setting strip `o`'s `key` to `value` (`pass_through`, `new_number`); empty
-/// clears it back to the default (a position back to the strip's). `None` when nothing changes.
+/// clears it back to the default (a position back to the strip's, as [`AS_STRIP`] does). `None` when nothing changes.
 ///
 /// # Errors
 /// A word the key does not take, or a position the strip does not have, in words.
@@ -39,7 +41,7 @@ pub(crate) fn value(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>
         Some(p) => {
             let held = doc.connection_points_of(c).any(|(_, t)| t.label.as_ref().is_some_and(|l| l.as_str() == p));
             let label = PositionLabel::new(p).ok().filter(|_| held).ok_or_else(|| CmdError::refused(format!("This strip has no position {p:?}.")))?;
-            match v {
+            match v.filter(|v| *v != AS_STRIP) {
                 Some(v) => {
                     s.numbering_at.insert(label, numbering(v)?);
                 }

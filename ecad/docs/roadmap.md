@@ -210,8 +210,9 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-12 | Wires on each side of every level, and a third clamp column | Partly: two clamps a level | Use |
 | TER-13 | A terminal plan printed as a table as well as a drawn strip | Partly: the drawn strip | Owner |
 | TER-14 | The terminal types a project offers, as a list in the project | Not built | Use |
-| TER-15 | A new-number choice per position, bars on several levels listed right, and a potential's name over its terminals | To check | Use |
 | TER-16 | A strip's tag printed clear of the wires, left of its first terminal | It can cross a wire | Use |
+| TER-24 | The small arrow after "jumper bars" and "bridges" on a strip page prints as an arrow | It prints as an empty box: the printed font has no such sign | Use |
+| TER-25 | On a strip page, a jumper bar on a fuse or disconnect terminal shows which clamp it is on, clear of the terminal's number | One on clamp 2 is drawn above the fuse, as one on clamp 1 is, and the bars run through the numbers | Use |
 
 **Wires and cables**
 
