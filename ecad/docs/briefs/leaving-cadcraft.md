@@ -1,0 +1,164 @@
+# Leaving CADCraft: one canvas of our own
+
+Status: Draft, not started
+Release: its own branch, worked on beside the 0.2.x releases; merged last, as part of 0.3.0 ([roadmap](../roadmap.md))
+
+## Goal
+
+ECAD stops being a fork. Everything `craft-libs` or another library does well comes from there, and what is left of
+CADCraft becomes one crate of ours, `ecad-canvas`: the drawing, its tools and its view, based on CADCraft's work, with
+our own changes in it. CADCraft is becoming a full AutoCAD-style program, with 3D planned after its 1.0; ECAD is not,
+and should not carry that.
+
+## Decided (owner, 2026-12-23)
+
+- Not only switch and remove: move to `craft-libs` and others wherever they fit, and keep only the canvas.
+- The canvas is named after the product: `ecad-canvas` until there is a new name.
+- It is a separate branch beside the other work. The merge and the repository restructure come last, in 0.3.0.
+- CADCraft's commands are reviewed for ones ECAD needs and has not connected (below).
+- Needed, mostly for making symbols: filled shapes, chamfer, multi-line text.
+- **Drawing tools are common, not one set per editor.** Drawing is drawing, wherever it happens. Plain drawing with no
+  electrical meaning (a note on the page, a rectangle round something) is a normal use, not a side case.
+
+## Today
+
+Measured at `7cd5b8b34`, source lines without test folders.
+
+- The model, store, file, electrical, drawing-style and widget crates name no CADCraft crate.
+- CADCraft is named in 103 files of `ecad-engine`, 41 of `ecad-app`, 4 of `ecad-desktop` and 3 of `ecad-mcp`.
+- Underneath are ten CADCraft crates, about 257,000 lines, 119,000 of them in its engine. 683 commands are registered,
+  ECAD's own included.
+- **ECAD has three drawing surfaces.** Pages use CADCraft's canvas. The symbol builder (`library/builder.rs`) and the
+  title block editor (`title_blocks/canvas.rs`) are each written by hand, with their own picking, snapping and tools. A
+  tool added to one is not in the others: chamfer works on a page and does not exist in the symbol builder.
+
+## 1. What replaces what
+
+| ECAD uses from CADCraft | Goes to |
+| --- | --- |
+| DXF export and import (`cadcraft-io`) | `craft-dxf`: its `model` has layers, blocks, layouts, entities and a writer (R12 to 2018), already in the revision we pin |
+| PDF of a page and the Print Book (`cadcraft-io` plotter) | `craft-pdf` (`write`), fed from the canvas's own display list |
+| Print to a printer (not in ECAD yet) | `craft-print` (Windows, and CUPS on Linux) |
+| Window frame, file dialogs, shortcuts, theme, fonts, translation lookup | `craft-window`, `craft-dialogs`, `craft-keymap`, `craft-theme`, `craft-font-catalog`, `craft-i18n` directly, instead of through `cadcraft-ui-egui` |
+| MCP server and control channel (`cadcraft-mcp`) | `craft-mcp`, `craft-control`, `craft-automation` directly |
+| Drawing, snaps, grips, selection, prompts, drawing commands, page view | `ecad-canvas` |
+| LISP, dynamic blocks, dimension styles, layouts, constraints, tables, DWG, 3D stubs | nothing: left behind |
+
+- `craft-libs` stays pinned to one revision and moves only on purpose.
+- `craft-ui-canvas` is a container with pan, zoom, rulers and a navigator. CADCraft does not use it. Try it for the
+  view; do not bend the canvas to fit it.
+- Leaving `cadcraft-io` should also drop `craft-dwg` and with it the one MPL dependency. Check with `cargo tree`.
+- This table comes from reading the source. The first step of each row is a small build that proves it.
+
+## 2. `ecad-canvas`
+
+One canvas for pages, the symbol builder and the title block editor, so a tool is written once and works in all three.
+
+| Tools | Where |
+| --- | --- |
+| **Common:** select, move, copy, rotate, mirror, delete, undo; line, polyline, rectangle, circle, arc, polygon, text, note, filled; trim, extend, chamfer, fillet, offset, break, join, array; measure; snap, grid, ortho | all three, with the same names, keys and behaviour |
+| **Page only:** device, terminal, wire, cable, location, PLC, revision cloud | pages |
+| **Symbol only:** connection point, text slot, origin | symbol builder |
+| **Title block only:** field, logo | title block editor |
+
+What a common tool draws is plain: it never becomes a wire, a device or a connection by itself, and it prints as drawn.
+
+- **Holds:** the drawn objects, geometry, selection, object snaps, grips, the prompt machine, the drawing and editing
+  commands, the display list and the view.
+- **Holds no electrical rule and no file format.** It knows shapes and handles. `ecad-engine` stays the link: it draws
+  pages from the model and turns edits into operations.
+- **Only the kinds ECAD stores.** An object the project can't keep is not offered, instead of being drawn and refused.
+- **Works without a window,** as the MCP server needs: the view is a separate part that headless builds leave out.
+- **Takes in our patches.** The owner hooks CADCraft carries for us (`ext.rs`, the `ECAD-SEAM` marks) become ordinary
+  parts of the canvas, and `UPSTREAM-PATCHES.md` goes.
+- **Copied piece by piece,** not all ten crates and then trimmed. Each copied file keeps its copyright notice and gets
+  a row in `ATTRIBUTION.md`; `NOTICE` keeps the CADCraft block. The ArtCraft logos in `docs/brand/` do not come along.
+
+## 3. Command review
+
+Each candidate was run once, in its JSON form, on a plain line, rectangle or text of a project page. Wires, symbols and
+the interactive prompts were not tested.
+
+**Work on a page today, but only typed: give them a tool and offer them to agents**
+
+| Command | Why |
+| --- | --- |
+| Chamfer, Fillet | Symbol outlines, panel cut-outs |
+| Offset | Parallel lines, borders |
+| Polygon | Symbols |
+| Break, Break at point, Lengthen | Tidying lines; cutting a gap for text |
+| Polar and rectangular array (not associative) | Repeated symbol parts, panel holes |
+| Align | Moves and turns in one step |
+| Match properties | Same colour and line type as another object |
+| Find and replace | Free text only; tags and names have their own commands |
+| Distance, Area | Measuring a panel or a page; change nothing |
+| Copy with base point | Exact placing |
+| Edit polyline (open, close, join), Divide, Select similar | Smaller helps |
+
+**Needed, but the project can't store them**
+
+| What | Today | Proposal |
+| --- | --- | --- |
+| Filled shapes | Solid hatch, donut and wide polyline all refused | A "filled" setting on a closed polyline and a circle, in the shape's own colour. No hatch patterns |
+| Multi-line text | Refused, though the tool strip has **Note** and agents are offered `mtext` | One text with line breaks, one height and style. No mixed formatting |
+| Plain shapes in a title block | A title block has its own list (`BlockItem`): lines and texts, no rectangle, circle, arc or polyline | The same shapes as a page and a symbol, beside its fields, logo and revision table |
+
+A symbol's drawing is already the same list of shapes as a page's (`Primitive`), so one change covers both. All three
+rows change the file format, so they belong to the format work of [0.2.8](release-0.2.8.md), before the freeze; this
+branch then only draws and edits them.
+
+**Not needed**
+
+- Dimensions: panel layouts have their own, tied to the panel. Leaders: a line and a text until someone asks.
+- Ellipse, spline, wipeout, tables (`drawtable` covers them), groups, layers, dimension and text styles, layouts and
+  viewports, constraints, block editing, external references, LISP, DWG, 3D.
+
+**Faults the review found on `dev`, to fix there and not wait for this**
+
+1. **Note** runs `mtext`, which a page refuses, so the tool can never make a note; agents are offered `mtext` too.
+2. `draworder` answers that it moved the object and records nothing.
+
+## 4. Order of work
+
+1. **Prove the outputs.** One page to DXF and to PDF through `craft-dxf` and `craft-pdf`, compared with today's files.
+2. **Outputs moved:** DXF in and out, PDF, the Print Book. `cadcraft-io` gone from `ecad-engine`.
+3. **The shell off `cadcraft-ui-egui`,** except the canvas: window, dialogs, keys, theme, fonts, control channel.
+4. **The canvas, headless:** objects, geometry, selection, snaps, prompts and the kept commands. `ecad-engine` and
+   `ecad-mcp` run on it.
+5. **The canvas view:** pages first, then the symbol builder, then the title block editor. Their own canvases go.
+6. **The common tools** (sections 2 and 3) on all three.
+7. **In 0.3.0:** merge, delete the CADCraft tree, move `ecad/` to the repository root, end the fork.
+
+Agree the look of any new tool on screen before writing its tests.
+
+## 5. Beside the other work
+
+| Other work | Where it meets this | Rule |
+| --- | --- | --- |
+| 0.2.8: field-level operations, the three format changes of section 3 | `translate/`, `convert.rs` | 0.2.8 lands first; step 4 starts after it |
+| 0.2.8: saving without Save | CADCraft's save and close prompts | Built in ECAD's own code, not as another CADCraft patch |
+| 0.2.9: door drawing at true size, printing | `export/` | The same files as step 2: agree who does it before either starts |
+| 0.2.10: theme | `cadcraft-ui-egui` theme | After step 3, or on its own tokens only |
+
+- Merge `dev` into the branch at least weekly.
+- No more full CADCraft syncs. A single fix is copied when ECAD needs it.
+- No new `ECAD-SEAM` patches from now on.
+
+## Done when
+
+- `cargo tree` for `ecad-desktop` and `ecad-mcp` shows no `cadcraft-*` crate.
+- The demo project's PDF, DXF and screenshots match those from before the branch, or each difference is agreed.
+- The reference-pack run scores no lower than the last one.
+- Pages, the symbol builder and the title block editor use the same canvas, picking and snaps, and offer the same common
+  tools with the same keys. No editor has its own copy of one.
+- Every command added for agents has its MCP contract test: the transaction, its author, refused with writes off.
+- Opening, drawing and editing the large project is no slower on the bench.
+- Copyright notices, `ATTRIBUTION.md` and `NOTICE` are checked against every copied file.
+- `docs/design/decisions.md` (Upstream CADCraft), `architecture.md` and the layer table describe the new shape.
+
+## Questions for the owner
+
+1. **May steps 1 and 2 go into `dev` when they work, instead of waiting for 0.3.0?** They stand alone, and 0.2.9 changes
+   the same export files. Waiting keeps `dev` untouched but means doing or merging that work twice. Recommended: yes.
+2. **Is "filled" enough, or are hatch patterns needed too?** Filled covers symbols. Patterns are much more work to store,
+   edit and print. Recommended: filled only.
