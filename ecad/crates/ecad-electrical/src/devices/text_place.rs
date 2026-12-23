@@ -536,7 +536,7 @@ fn moving_text(doc: &Document, rep: RepresentationId, kind: TextKind, key: Optio
                 .into_iter()
                 .find(|(x, rid, _)| *x == t && *rid == rep)
                 .map_or(first.text.at, |(_, _, p)| p);
-            (crate::devices::texts::label_anchor_box(doc, t, at, Some((lo, hi))), crate::devices::texts::label_gap(doc, first.text.height))
+            (crate::devices::texts::label_anchor_box(doc, r, t, at, Some((lo, hi))), crate::devices::texts::label_gap(doc, first.text.height))
         }
         _ => ((lo, hi), crate::devices::texts::TagSizes::of(doc, m).gap),
     };

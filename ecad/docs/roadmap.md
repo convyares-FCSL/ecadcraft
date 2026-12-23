@@ -226,7 +226,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-24 | The small arrow after "jumper bars" and "bridges" on a strip page prints as an arrow | It prints as an empty box: the printed font has no such sign | Use |
 | TER-28 | A wire bridge on a fuse terminal shows its clamp on the strip page, and a bar typed back to clamp 1 moves there | Every wire bridge is in the lower half; `1.1/1-3.1/1` typed on a clamp 2 bar changes nothing: delete it and draw it again | Use |
 | TER-29 | A whole multi-level terminal (level All) placed on wires that run down the page is turned with them | Its clamps are left and right, so the wires slant to them | Use |
-| TER-30 | The number of a terminal drawn one level at a time is clear of its circle, and a jumper bar is clear of a PE terminal's earth mark | The number touches the circle; the bar runs through the mark | Use |
+| TER-31 | A PE terminal whose number is hidden shows one earth mark | Two of different sizes, one on the other: its symbol's own and the one a level without a number gets | Use |
 
 **Wires and cables**
 

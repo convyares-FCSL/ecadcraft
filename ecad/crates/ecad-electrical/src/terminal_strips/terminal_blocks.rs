@@ -1032,23 +1032,32 @@ pub const TICK_INDEX: u32 = 1 << 20;
 /// The level marks on `page`: for each symbol of one level of a terminal block whose level label is not shown (its
 /// symbol is not in `labelled`), the PE level's earth mark beside its circle, or another level of a multi-level
 /// block's n strokes above it, turned and mirrored with the symbol. A shown label names the level, so a labelled
-/// level (and any one-level terminal but PE) has none.
+/// level (and any one-level terminal but PE) has none. An earth mark a jumper bar would run through is lower, where the
+/// hidden label would be.
 pub fn level_ticks(doc: &Document, page: ecad_model::PageId, labelled: &BTreeSet<RepresentationId>) -> Vec<crate::references::devices::table::Part> {
     use crate::references::devices::table::{Part, Shape};
     let mut out = Vec::new();
+    let mut bars: Option<Vec<(Pt, Pt)>> = None;
     for (rid, r) in doc.representations_on(page) {
         if labelled.contains(&rid) || r.form != ecad_model::Form::Symbol {
             continue;
         }
         let Some((t, Some(n))) = crate::devices::tags::rep_starter(doc, r).and_then(|s| of_starter(s.key)) else { continue };
+        let Some((_, pl)) = crate::devices::tags::rep_definition(doc, r) else { continue };
         let marks = if t.pe_level == Some(n) {
-            pe_mark(0.0)
+            let bars = bars.get_or_insert_with(|| {
+                crate::terminal_strips::jumper_bars::parts_on_page(doc, page).into_iter().filter(|p| p.dot.is_none()).map(|p| (p.a, p.b)).collect()
+            });
+            // A bar runs along the row or down it, so on the mark's middle when it is on the mark.
+            let (from, to) = (pl.apply(p(2.5, 0.0)), pl.apply(p(3.9, 0.0)));
+            let within = |a: f64, b: f64, lo: f64, hi: f64| lo.min(hi) - 1e-6 <= a.max(b) && a.min(b) <= lo.max(hi) + 1e-6;
+            let met = bars.iter().any(|(a, b)| within(a.x, b.x, from.x, to.x) && within(a.y, b.y, from.y, to.y));
+            pe_mark(if met { -2.0 } else { 0.0 })
         } else if t.multi() {
             ticks(n)
         } else {
             continue;
         };
-        let Some((_, pl)) = crate::devices::tags::rep_definition(doc, r) else { continue };
         for (i, g) in marks.into_iter().enumerate() {
             let Primitive::Line { a, b } = g else { continue };
             let (a, b) = (pl.apply(a), pl.apply(b));

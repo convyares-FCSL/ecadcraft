@@ -4,6 +4,7 @@ pub(crate) mod edges;
 pub(crate) mod edit_on_the_demo;
 pub(crate) mod jumper_undrawn_on_the_demo;
 pub(crate) mod levels_apart;
+mod marks_clear_on_the_demo;
 pub(crate) mod on_the_demo;
 pub(crate) mod page_form;
 pub(crate) mod pages;

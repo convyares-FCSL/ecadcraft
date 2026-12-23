@@ -345,7 +345,7 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
                 if let Some(place) = mine.place
                     && let Some(point) = point_at.get(&of)
                 {
-                    let (lo, hi) = label_anchor_box(doc, t, *point, symbol_box);
+                    let (lo, hi) = label_anchor_box(doc, r, t, *point, symbol_box);
                     if let Some((p, h, v)) = crate::devices::text_place::placed(place, &pl, lo, hi, label_gap(doc, height)) {
                         (at, halign, valign, moved) = (p, h, v, mine.stored);
                     }
@@ -368,7 +368,7 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
                     // A bar raised off its row has a dot over the terminal.
                     let dotted = |b: (Pt, Pt)| bars.iter().any(|p| p.dot.is_some() && p.strip == c && (p.a.x - (b.0.x + b.1.x) / 2.0).abs() < 1e-6);
                     if symbol_box.is_some_and(|b| on_row(&rows, b) || dotted(b)) || line_on(at, halign, valign).is_some() {
-                        let (lo, hi) = label_anchor_box(doc, t, *point, symbol_box);
+                        let (lo, hi) = label_anchor_box(doc, r, t, *point, symbol_box);
                         (at, halign, valign) = crate::devices::text_place::beside(lo, hi, ecad_model::Compass8::Se, gap);
                     }
                     // Each step clears one line for good, so there are no more steps than lines.
@@ -805,10 +805,16 @@ pub(crate) fn is_edge(doc: &Document, t: ConnectionPointId) -> bool {
     doc.connection_points().get(&t).and_then(|x| x.key.as_ref()).is_some_and(|k| k.edge().is_some())
 }
 
-/// The box a label's anchor is beside: the point itself, or a terminal's symbol box for the label its sides share.
-pub(crate) fn label_anchor_box(doc: &Document, t: ConnectionPointId, at: Pt, symbol: Option<(Pt, Pt)>) -> (Pt, Pt) {
+/// The box the anchor of the label of point `t` of symbol `r` is beside: the point itself, or the symbol's box for a
+/// terminal drawn as one circle (its sides or its level's two clamps share the label).
+pub(crate) fn label_anchor_box(doc: &Document, r: &Representation, t: ConnectionPointId, at: Pt, symbol: Option<(Pt, Pt)>) -> (Pt, Pt) {
+    let one_circle = || {
+        rep_starter(doc, r)
+            .and_then(|s| crate::terminal_strips::terminal_blocks::of_starter(s.key))
+            .is_some_and(|(ty, level)| level.is_some() && !ty.breaks)
+    };
     match symbol {
-        Some(b) if is_edge(doc, t) => b,
+        Some(b) if is_edge(doc, t) || one_circle() => b,
         _ => (at, at),
     }
 }
