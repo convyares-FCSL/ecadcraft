@@ -167,6 +167,14 @@ impl RenumberDialog {
         self
     }
 
+    /// Opened from a table: its picked rows chosen, or all with none picked.
+    pub fn for_selection(mut self) -> Self {
+        if !self.selection.is_empty() {
+            self.which = Which::Selection;
+        }
+        self
+    }
+
     /// Opened from a folder row: Folder chosen.
     pub fn for_folder(mut self, folder: ecad_model::FolderId) -> Self {
         if let Some(i) = self.folders.iter().position(|(f, _)| *f == folder) {

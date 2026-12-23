@@ -288,7 +288,12 @@ impl WiresView {
         self.source.rows.take(o.wire_table());
         self.source.cols = crate::reports::report::named_columns(columns(), &FIELDS, o.field_names());
         self.gos = o.wires().iter().map(|w| w.go).collect();
-        self.source.ids = o.wires().iter().map(|w| w.conductor).collect();
+        // The rows are in number order, so a new number moves them: the same wires stay selected.
+        let was = std::mem::replace(&mut self.source.ids, o.wires().iter().map(|w| w.conductor).collect());
+        if was != self.source.ids && !self.table.selection.is_empty() {
+            let now: std::collections::BTreeMap<_, _> = self.source.ids.iter().enumerate().map(|(k, w)| (*w, k)).collect();
+            self.table.selection.remap(|k| was.get(k).and_then(|w| now.get(w)).copied());
+        }
         self.source.pages = o.wires().iter().map(|w| w.page.as_ref().map(|p| p.page.clone()).unwrap_or_default()).collect();
         self.own = o.wires().iter().map(|w| (w.colour_own, w.cross_section_own)).collect();
         self.copies += 1;
@@ -343,6 +348,11 @@ impl WiresView {
     /// The selected wire's row.
     pub fn selected(&self) -> Option<usize> {
         self.table.selection.cursor().or_else(|| self.table.selection.keys().iter().next().copied())
+    }
+
+    /// The wires of every selected row.
+    pub fn picked(&self) -> Vec<ecad_model::WireId> {
+        self.table.selection.keys().iter().filter_map(|k| self.source.ids.get(*k).copied()).collect()
     }
 
     /// The footer's counts: wires, provisional numbers, rows with a check.

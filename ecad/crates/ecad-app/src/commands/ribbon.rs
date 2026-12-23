@@ -73,6 +73,8 @@ pub enum ShellRun {
     Publish(PublishRun),
     /// Go to where the picked wire is drawn.
     WirePage,
+    /// The Renumber dialog on the picked wires, or on every wire with none picked.
+    RenumberWires,
     /// One of Wiring ▸ Cables' own actions.
     Cable(CableRun),
     /// One of Terminals ▸ Strips' own actions.
@@ -705,12 +707,9 @@ const PARTS_LIST: &[Group] = &[
     EDITORS,
 ];
 
-/// Why renumbering wires is greyed.
-const WHY_RENUMBER_WIRES: &str = "Renumbering wires comes later; renumber on the page.";
-
 /// Wiring ▸ Wires: wires are drawn, not added here, so the ribbon numbers, shows, exports and goes.
 const WIRES: &[Group] = &[
-    g("Number", 4, &[off("Renumber", Icon::Number, WHY_RENUMBER_WIRES)], &[]),
+    g("Number", 4, &[b("Renumber", Icon::Number, None, Run::Shell(ShellRun::RenumberWires))], &[]),
     g("Show", 3, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
     g("Data", 2, &[b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))], &[]),
     REPORT_GROUP,

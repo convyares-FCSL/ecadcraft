@@ -223,7 +223,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | --- | --- | --- | --- |
 | WIR-1 | A ferrule on each wire end, and wire length, in the Wires table | Columns show a dash | Design |
 | WIR-2 | A cable referenced across more than two pages, or twice on one page | Two at most | Use |
-| WIR-3 | Renumber wires from the Wires table | Greyed there; works from the page | Design |
 | WIR-4 | Other wire-numbering styles: point to point, or the customer's own | Not built | Owner |
 | WIR-5 | Choose what a wire label and a cable tag show | Partly: one rule and form | Use |
 | WIR-6 | Import a cable or wire list | Greyed | Design |
@@ -239,6 +238,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-20 | A cable screen drawn as a tee listed with its own two ends in the wire list | Paired with the far connector, so part of it prints another number | Use |
 | WIR-21 | A net split into two equal halves gives the same half its old number every time | Either half, from run to run | Use |
 | WIR-22 | Merging two potentials takes everything with it: a wire type into a potential that has none, and lines with a free end | The merge is refused with "potential is 1 to 24 characters"; such a line loses its potential | Use |
+| WIR-23 | The Cables table keeps the same cable picked when a rename or a deletion moves the rows | The highlight stays on the row, so another cable is picked | Use |
 
 **Checks**
 

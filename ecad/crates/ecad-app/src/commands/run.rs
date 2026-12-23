@@ -817,6 +817,16 @@ impl App {
     /// Open the Renumber dialog, or Finalise numbering (`finalise`), with
     /// Wires chosen (`wires`) or a folder preset; its preview is computed now (reads only).
     pub fn open_renumber(&mut self, finalise: bool, wires: bool, folder: Option<ecad_model::FolderId>) {
+        self.open_renumber_on(finalise, wires, folder, None);
+    }
+
+    /// Open the Renumber dialog from the Wires table: on `picked`, or on every wire when none is picked.
+    pub fn open_renumber_wires(&mut self, picked: &[ecad_model::WireId]) {
+        self.open_renumber_on(false, true, None, Some(picked));
+    }
+
+    /// The dialog; `picked` are a table's wires, taken in place of what is selected on the page.
+    fn open_renumber_on(&mut self, finalise: bool, wires: bool, folder: Option<ecad_model::FolderId>, picked: Option<&[ecad_model::WireId]>) {
         let Some(p) = self.project.clone() else { return };
         let read_only = self.header().read_only;
         let (uid, handles) = match self.cad.session.state() {
@@ -825,8 +835,12 @@ impl App {
         };
         let read = p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
-            let objects =
-                uid.and_then(|u| p.page_of(u)).map(|pg| ecad_engine::properties::props::selected_objects(p, pg, &handles)).unwrap_or_default();
+            let objects = match picked {
+                Some(wires) => wires.iter().map(|w| w.hex()).collect(),
+                None => {
+                    uid.and_then(|u| p.page_of(u)).map(|pg| ecad_engine::properties::props::selected_objects(p, pg, &handles)).unwrap_or_default()
+                }
+            };
             (
                 ecad_electrical::numbering::commands::choices(doc),
                 objects,
@@ -841,6 +855,9 @@ impl App {
         }
         if let Some(f) = folder {
             d = d.for_folder(f);
+        }
+        if picked.is_some() {
+            d = d.for_selection();
         }
         self.show_renumber(d);
     }

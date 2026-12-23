@@ -222,6 +222,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             PublishRun::ExportDxf => Command("exportdxf"),
         },
         ShellRun::WirePage => Window(GO_TO),
+        ShellRun::RenumberWires => Command("renumber"),
         ShellRun::Cable(c) => match c {
             CableRun::New => Command("cablenew"),
             CableRun::Assign => Command("cableslash"),
