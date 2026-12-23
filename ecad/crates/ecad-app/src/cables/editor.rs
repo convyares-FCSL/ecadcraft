@@ -40,7 +40,7 @@ pub struct Copy {
     pub cable: Option<CableId>,
     pub tag: String,
     pub drawn: bool,
-    /// Each text field's value and hint (`set here`, `from type`, `from notation`, `inherited`).
+    /// Each text field's value and hint (`set here`, `from type`, `from notation`, `from diameter`, `inherited`).
     pub values: BTreeMap<CableField, (String, &'static str)>,
     /// The cable types (ID text, name); the Select's first item is `None`.
     pub types: Vec<(String, String)>,

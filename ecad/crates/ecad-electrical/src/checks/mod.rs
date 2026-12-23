@@ -1183,6 +1183,11 @@ impl Scope {
                 self.relocate = true;
                 self.devices.extend(doc.devices().iter().filter(|(_, d)| matches!(d.device_type, ecad_model::DeviceType::Motor(_))).map(|(c, _)| *c));
             }
+            // The project's glands: every cable's chosen gland.
+            Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.raw == crate::defaults::wires::CABLE_GLANDS.key => {
+                self.relocate = true;
+                self.cables.extend(doc.cables().keys().copied());
+            }
             // Page numbers, folders and the page order change where rows say they are,
             // not what they find: the rows are copied again.
             Effect::Page { before: None, .. }

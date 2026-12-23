@@ -118,7 +118,7 @@ pub(crate) const TYPE_CORES: &str = "cores";
 pub(crate) const TYPE_SHIELD: &str = "shield";
 /// The cable type's gland at both ends (`M20`).
 pub(crate) const TYPE_GLAND: &str = "gland";
-/// The cable type's outer diameter in millimetres, 1 to 200 (shown; computed glands later).
+/// The cable type's outer diameter in millimetres, 1 to 200 (the gland is chosen for it when none is typed).
 pub(crate) const TYPE_OUTER_DIAMETER: &str = "outer_diameter";
 /// The longest gland size stored.
 pub(crate) const MAX_GLAND_CHARS: usize = 16;

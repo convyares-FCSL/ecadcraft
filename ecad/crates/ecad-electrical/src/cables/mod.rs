@@ -181,12 +181,13 @@ impl CableField {
 use ecad_model::objects::styles::cable::Shield;
 
 /// Where a shown value comes from: the hint `set here`, `from type`,
-/// `from notation`.
+/// `from notation`, `from diameter`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
     Here,
     Type,
     Notation,
+    Diameter,
 }
 
 impl Source {
@@ -195,6 +196,7 @@ impl Source {
             Source::Here => "set here",
             Source::Type => "from type",
             Source::Notation => "from notation",
+            Source::Diameter => "from diameter",
         }
     }
 }
@@ -355,9 +357,24 @@ fn own_or_type(doc: &Document, k: CableId, field: CableField, type_key: &str) ->
     cable::type_text(doc, &id, type_key).map(|v| (v, Source::Type))
 }
 
-/// Cable `k`'s gland at `side`: its own, else its cable type's.
+/// Cable `k`'s gland at `side`: its own, else its cable type's, else the one chosen for its diameter.
 pub fn gland(doc: &Document, k: CableId, side: Side) -> Option<(String, Source)> {
-    own_or_type(doc, k, CableField::Gland(side), cable::TYPE_GLAND).filter(|(g, _)| cable::is_gland(g))
+    own_or_type(doc, k, CableField::Gland(side), cable::TYPE_GLAND)
+        .filter(|(g, _)| cable::is_gland(g))
+        .or_else(|| gland_for(doc, outer_diameter(doc, k)?).map(|g| (g, Source::Diameter)))
+}
+
+/// Cable `k`'s outer diameter in millimetres, from its cable type.
+fn outer_diameter(doc: &Document, k: CableId) -> Option<f64> {
+    cable::type_text(doc, &type_of(doc, k)?, cable::TYPE_OUTER_DIAMETER).and_then(|d| cable::outer_diameter(&d))
+}
+
+/// The smallest of the project's glands ([`crate::defaults::wires::CABLE_GLANDS`]) that takes a cable `diameter`
+/// millimetres thick.
+fn gland_for(doc: &Document, diameter: f64) -> Option<String> {
+    let glands = crate::defaults::wires::cable_glands(doc);
+    let fits = glands.into_iter().filter(|g| (g.from..=g.to).contains(&diameter));
+    fits.min_by(|a, b| a.to.total_cmp(&b.to)).map(|g| g.size)
 }
 
 /// Cable `k`'s shield: its own field, else its cable type's.
@@ -624,7 +641,8 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
             fix: Some(Fix::UseDrawing(k, side)),
         });
     }
-    // A drawn end with no gland size, its own or its cable type's.
+    // A drawn end with no gland size, typed or chosen; none of the project's glands taking the cable says so.
+    let no_fit = outer_diameter(doc, k).filter(|_| !crate::defaults::wires::cable_glands(doc).is_empty());
     for side in Side::BOTH {
         if gland(doc, k, side).is_none() {
             out.push(Check {
@@ -632,7 +650,13 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
                 page,
                 at,
                 object: Object::Cable(k),
-                said: Sentence::new("{name} has no gland size at the {end}.").with("name", name.clone()).with("end", Fill::Word(side.words())),
+                said: match no_fit {
+                    Some(d) => Sentence::new("{name} has no gland size at the {end}: no gland in the project's list takes {diameter} mm.")
+                        .with("diameter", d.to_string()),
+                    None => Sentence::new("{name} has no gland size at the {end}."),
+                }
+                .with("name", name.clone())
+                .with("end", Fill::Word(side.words())),
                 fix: Some(Fix::ShowCableField(k, CableField::Gland(side))),
             });
         }

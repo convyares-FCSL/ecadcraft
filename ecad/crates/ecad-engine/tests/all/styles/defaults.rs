@@ -63,6 +63,8 @@ fn other_value(e: &Entry) -> Option<String> {
                 "45x45",
                 "40x60, 60x80",
                 "1.5=2.9",
+                // A gland and the cable diameters it takes.
+                "M20=7-12",
             ]
             .iter()
             .map(|s| s.to_string())
