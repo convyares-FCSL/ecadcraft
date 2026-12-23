@@ -54,6 +54,7 @@ pub mod cable_types;
 pub mod commands;
 pub mod fuses;
 pub mod kept;
+pub mod repeats;
 pub(crate) mod view;
 
 /// Default and largest `limit` of `bom`, `wirelist`, `cablelist`.
@@ -1263,6 +1264,11 @@ pub fn accessory_fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, 
             let Some(e) = o.entry(Owner::Device(c), n) else { return Vec::new() };
             let kept = if e.subs.is_empty() { serde_json::Value::Null } else { json!(e.subs.join(", ")) };
             vec![(format!("Remove {}", e.missing.join(", ")), "partline", json!({"device": c.hex(), "line": n, "set": {"for": kept}}))]
+        }
+        Fix::PartTwice(c, n, sum) => {
+            let to = |what: repeats::Repeats| json!({"device": c.hex(), "line": n, "repeats": what});
+            let merge = sum.map(|q| (format!("Merge, quantity {q}"), "partline", to(repeats::Repeats::Merge)));
+            merge.into_iter().chain([("Remove the repeat".to_string(), "partline", to(repeats::Repeats::Remove))]).collect()
         }
         Fix::ConnectorNextPin(t) => vec![("Move to next free".to_string(), "pinlabel", json!({"connection_point": t.hex(), "to": "next"}))],
         Fix::SetPins(c, n) => {
