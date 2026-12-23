@@ -204,9 +204,11 @@ stored form.
 ### In parallel: leaving CADCraft
 
 A long-lived branch of its own, worked on beside the 0.2.x releases, that ends ECAD's life as a CADCraft fork
-([brief](briefs/leaving-cadcraft.md)). The outputs go into `dev` as soon as they work; the rest is merged in 0.3.0:
+([brief](briefs/leaving-cadcraft.md)). It starts with one step in `dev`, before 0.2.8; the rest is merged in 0.3.0:
 
-- **Outputs first:** DXF, PDF and printing move onto the shared `craft-libs` crates.
+- **The doorway, in `dev` before 0.2.8:** one small crate becomes the only one that may touch CADCraft, holding an approved
+  list, and a check keeps it so. No change in behaviour.
+- **Outputs:** DXF, PDF and printing move onto the shared `craft-libs` crates.
 - **An ECAD canvas crate** of our own, based on CADCraft's work with our changes: the drawing, snaps, grips, selection,
   the command prompt and the editing commands ECAD uses, and nothing else.
 - **A review of CADCraft's commands** for useful ones ECAD has not connected yet.
@@ -216,8 +218,9 @@ A long-lived branch of its own, worked on beside the 0.2.x releases, that ends E
 
 ### 0.3.0: release
 
-- **The branch that leaves CADCraft is merged and the repository restructured,** as the last work before the final
-  checks: ECAD at the root, without the CADCraft workspace.
+- **The branch that leaves CADCraft is merged and the repository reorganised once,** when the 0.2.x releases and the
+  branch are both done: no seam, ECAD at the root, without the CADCraft workspace or its documents, licence and
+  copyright notices kept. Full testing follows, then the release.
 - **The names inside the file are settled before the freeze:** whether `.ecad`, `.ecadlib` and the `ecad` words inside a
   project stay if the app's name changes later.
 - The functional core checked as a whole, the QA gate, and a re-run of the drawing-pack test against the
