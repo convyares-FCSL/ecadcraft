@@ -236,6 +236,10 @@ Features planned before the tidy-up releases, waiting for their place in the fea
 - **Tests and FAT:** tests generated from the PLC list, retest when something changes after a pass, and a
   printable FAT sheet.
 - **Network:** ports, cables, VLANs and zones, with a generated topology drawing.
+- **Ladder drawings, the US style:** two vertical rails with the circuits as horizontal rungs, one or two ladders on a
+  page; numbered lines down the side, prefixed by the page number; device tags and wire numbers that can come from
+  the line; references by line number, with a coil's contacts listed beside its rung; inch sheets. US symbols and
+  tag letters come with the `ANSI` library in 0.4.0; the ladder page itself is separate work.
 - **Title blocks built from elements:** frames and title blocks as two libraries; blocks made from revision,
   field, notice and logo elements.
 

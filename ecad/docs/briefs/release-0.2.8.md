@@ -74,4 +74,18 @@ The ledger model is right; the format is not freezable yet. These are the entry 
   3D's **Show changes** can name a resized, re-parted or moved device (`-K01: changed`); today it names tags,
   additions and removals only. A new version of both file formats.
 - **The salvage test** for damaged redb pages (above).
+- **What a library part leaves in a project.** Parts come from `.ecadlib` files (EU, US, a company's own), never built
+  in, and a project keeps its own copy of what it uses. An embedded symbol already records its library, its ID there,
+  its version and a hash of its content (`Origin`); a part line (`PartLine`) holds only maker, part number, supplier,
+  description, quantity, unit and pack. Take one real contactor and one cable and write down exactly what choosing each
+  from a library leaves in the file: where it came from (library, ID, version, hash), its ratings and size, its
+  connection points or cores, and its symbol. Then check that the frozen records can hold it, and that a part changed
+  in its library can be told from one changed in the project. A design check with its record changes; the libraries
+  themselves stay in 0.4.0.
+- **Room for ladder drawings (US).** The feature is not placed in a release (roadmap); the frozen records must not
+  stand in its way. Known today: a sheet's width and height are whole millimetres (`SheetSpec`), so an 11 × 17 in
+  sheet (279.4 × 431.8 mm) can't be stored exactly; a reference is written as page and zone, page, column and row, or
+  page and column (`ReferenceStyle`), never as a line number; and no record says a page is a ladder, where its rails
+  are, or what its first line number is. Settle the sheet size before the freeze, and write down what a ladder page
+  would add to the rest.
 - **One written statement of what "frozen" covers:** records and ops, chunks, meta, and the `.ecadlib` seams.
