@@ -545,7 +545,9 @@ fn english_left_in(language: &str, en: &Surfaces, shown: &Surfaces) -> Vec<Strin
                     || (t.len() == 3 && t.starts_with('(') && t.ends_with(')'))
                     || same.iter().any(|s| s.eq_ignore_ascii_case(t))
             });
-            if english && !named && !shared && !same.contains(&w.as_str()) && !data.iter().any(|x| w.contains(x.as_str())) {
+            // A narrow row shows the start of the project's words and an ellipsis.
+            let cut = w.strip_suffix('\u{2026}').is_some_and(|start| data.iter().any(|x| x.starts_with(start)));
+            if english && !named && !shared && !cut && !same.contains(&w.as_str()) && !data.iter().any(|x| w.contains(x.as_str())) {
                 left.push(format!("{name}: {w}"));
             }
         }

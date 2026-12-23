@@ -173,7 +173,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-1 | Leave a device, part, accessory or cable out of the BOM | Greyed | Owner |
 | DEV-3 | Choose each part line's type, beyond main and accessory | Greyed | Owner |
 | DEV-6 | The parts work reviewed end to end, from typing a part to its BOM line | Not built | Owner |
-| DEV-7 | Place a device, or its next symbol, from the Devices list by click or drag | Partly: some rows | Owner |
 | DEV-8 | Place a contact that is not drawn yet from the device's contact list | Not built | Design |
 | DEV-9 | Contact table: used contacts only or all, with change-over contacts listed | Shown, does nothing | Design |
 | DEV-10 | Import a device list or I/O list from CSV or Excel and draw from it | Tags onto existing PLC channels only | Owner |
@@ -202,6 +201,8 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-36 | Delete or duplicate several picked rows in one undo step | Greyed with "pick one" | Use |
 | DEV-37 | Show plan opens Terminals at its strip the first time too | With Terminals not opened yet, the list shows its first strip | Use |
 | DEV-38 | The BOM has a **Consumables** group for what is cut or used up: DIN rail, trunking, busbar, and any item put there by hand (ferrules, labels, cable ties). A part cut from stock can have a stock length, and the BOM then buys whole pieces with the cut length beside them. Wires and cables stay in the group of WIR-30 | Mixed in with the devices, in metres only: a busbar sold by the piece lists as 0.251 m | Owner |
+| DEV-39 | A sub-part shows its full name (`-B01 X01`) in Draw's Devices panel | "(no tag)" | Use |
+| DEV-40 | A strip's undrawn terminals and a PLC card's undrawn channels are placed from the Devices list, as a contact is | Greyed; from Terminals, or the symbol search | Use |
 
 **Terminals**
 

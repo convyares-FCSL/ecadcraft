@@ -27,9 +27,26 @@ Typed, in the command window:
 `place {"symbol":"coil","at":[0,0]}` makes a new device;
 `place {"symbol":"no","at":[40,0],"device":"<the device's id>"}` adds a contact to it;
 `place {"symbol":"coil","at":[0,0],"tag":"-K05"}` names the new device, or adds the symbol to the
-device that already has that tag. `"rotation"` (degrees) and `"mirror"` turn it. The answer says
+device that already has that tag;
+`place {"device":"-K05","at":[40,0]}`, with no symbol, draws what the device has still to draw, and names the choices when
+there are several. `"rotation"` (degrees) and `"mirror"` turn it. The answer says
 what was placed in `placed` (`symbol`, `continuation`, `level`, `channel`, `half`, `project_symbol`
 or `definition`), with the device, its tag and its connection points.
+
+### Place a device from the Devices list
+
+A device made with **Add** or **Duplicate**, or by an import, waits under **Not on a page yet** in Draw's **Devices**
+panel. Click its row, then the page, or drag the row onto the page: its own symbol goes there, with its tag, parts and
+location as they are. It is one undo step, and Esc, or letting go off the page, leaves everything as it was.
+
+- A device drawn in part shows what comes next after a plus (`+ NO 13/14`, or a connector's other half). The button at
+  the right of the row places it, by click, drag, or Tab and Enter; a click on the row itself goes to the device.
+- The main symbol comes first (a contactor's coil), then the contacts its part offers. When more than one could be
+  next (`+ NO or NC`), the symbol search opens with those to choose from.
+- A device with nothing left to draw has its button greyed, and its tooltip says why: it is fully drawn, or its part
+  lists no contacts.
+- In **Devices ▸ Devices**, the **To draw** column says the same, and the ribbon's **Place** places the row picked. With a
+  page open beside the table (**Split**), drag the row onto it.
 
 ## Symbols of one device
 
@@ -162,8 +179,9 @@ counted by the Checks row **No part chosen**.
 ## Find and list devices
 
 - The **Devices** panel (tool strip): search, grouping by **None**, **Location**, **Function** or
-  **Type**, and **Not on a page yet** first. A click goes to the device's first symbol.
-- **Devices ▸ Devices**: one row per device with Tag, Description, Function, Location, Manufacturer, Manufacturer Part
+  **Type**, and **Not on a page yet** first. A click goes to the device's first symbol, or places a device that has none
+  ([Place a device from the Devices list](#place-a-device-from-the-devices-list)).
+- **Devices ▸ Devices**: one row per device with Tag, Description, Function, Location, To draw (what **Place** draws next), Manufacturer, Manufacturer Part
   number, Parts, Current, Loss (its heat at rated load), Panel (Placed, To place, or a dash
   when its location has no enclosure), Symbol and On page ("not yet" for a device on no page). Current is what
   the device draws; for a breaker, a fuse or an overload relay it is the rated current or setting range with its
@@ -171,7 +189,7 @@ counted by the Checks row **No part chosen**.
   over the table each say how many rows they hold: **All**, **Provisional**, **Not on a page yet**, **No
   part**, **Not in panel**. **Group** in the ribbon groups by the next groupable column in turn. Many
   devices can be edited at once ([Workspace](workspace.md#the-project-workspace)).
-- The ribbon's **Add**, **Duplicate**, **Delete**, **Its page** and **On panel** act on the row picked
+- The ribbon's **Add**, **Place**, **Duplicate**, **Delete**, **Its page** and **On panel** act on the row picked
   ([Workspace](workspace.md#the-project-workspace)). **Duplicate** copies the device's description, parts, ratings,
   location, function and [sub-parts](#sub-parts), not its symbols, wires or links. A terminal strip, a busbar, PLC
   hardware, a sub-part and a device with no numbered tag are not duplicated.
@@ -277,6 +295,7 @@ which turns the drawing into a project symbol you can place again ([Library](lib
   wheel's **Move text**. A tag text cannot be edited on its own: change the tag.
 - User fields and links between devices are set by command only (`userfield`, `linkdevices`,
   `unlinkdevices`); no panel shows them yet.
-- Placing a device from the Devices panel's **Not on a page yet** is not available yet. On a panel layout page, its
+- On a panel layout page, the Devices panel's
   **Not in panel yet** rows place footprints; see [Panel layout](panel-layout.md#place-devices).
+- A strip's undrawn terminals and a PLC card's undrawn channels are not offered by the Devices list.
 - The inspector's **From catalogue** under Parts does nothing yet.

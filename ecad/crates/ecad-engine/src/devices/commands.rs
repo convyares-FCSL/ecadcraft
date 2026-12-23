@@ -54,7 +54,9 @@ pub struct PlaceParams {
     /// Mirrored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mirror: Option<bool>,
-    /// A starter symbol's key (see `symbols`), or a project symbol's.
+    /// A starter symbol's key (see `symbols`), or a project symbol's. Left out with a `device` (or its `tag`), the
+    /// symbol that device has still to draw: its main symbol, then a contact its part offers, a connector's other half.
+    /// Refused with the choices when there is more than one, and when nothing is left to draw.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub symbol: Option<String>,
     /// Without `symbol`: the definition to place (default: the built-in Two-point coil, A1 and A2).
@@ -182,10 +184,17 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
     if params.definition.is_some() && params.symbol.is_some() {
         return Err(CmdError::refused("`symbol` and `definition` are mutually exclusive"));
     }
-    let key = params
-        .symbol
-        .clone()
-        .ok_or_else(|| CmdError::refused("`symbol` (a starter symbol key, see `symbols`) is required with `device` or `tag`"))?;
+    let key = match params.symbol.clone() {
+        Some(key) => key,
+        // The device's own next symbol.
+        None => in_project(s, |p, _pg, _page| {
+            let doc = p.ledger.document();
+            let named = rules::project_target(doc, params.device_id(doc)?, params.tag.as_deref())?.0;
+            let device =
+                named.ok_or_else(|| CmdError::refused("`symbol` (a starter symbol key, see `symbols`) is required with `device` or `tag`"))?;
+            ecad_electrical::devices::next_symbol::only(doc, device).map(|n| n.key())
+        })?,
+    };
     // A continuation arrow: the project's symbol for `continuation`, or the one named (open, filled, or a project symbol made as one).
     let arrow = in_project(s, |p, _pg, _page| {
         let doc = p.ledger.document();

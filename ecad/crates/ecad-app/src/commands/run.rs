@@ -199,6 +199,9 @@ impl App {
     /// # Errors
     /// The command's refusal.
     pub fn start_choice(&mut self, choice: &crate::library::search::Choice) -> Result<(), AppError> {
+        if let Some(device) = choice.next {
+            return self.start_next(device, &choice.symbol.to_string(), Some(choice.symbol));
+        }
         self.start_pick(crate::library::search::Pick::Symbol(choice.symbol))?;
         let r = match &choice.device {
             Some(tag) => self
@@ -252,8 +255,8 @@ impl App {
             crate::library::search::Pick::Symbol(k) => k.to_string(),
             crate::library::search::Pick::Device(tag) => tag,
             crate::library::search::Pick::Project(k) => k,
-            // Pages and actions are run by the shell, not placed.
-            crate::library::search::Pick::Page(_) | crate::library::search::Pick::Action(_) => return Ok(()),
+            // Pages and actions are run by the shell, and a row of the Devices list by `place_device`.
+            crate::library::search::Pick::Next(_) | crate::library::search::Pick::Page(_) | crate::library::search::Pick::Action(_) => return Ok(()),
         };
         let r = self.cad.session.start("place").and_then(|()| self.cad.session.input(ecad_engine::cad::Input::Text(text))).map_err(|e| e.to_string());
         if let Err(e) = &r {
@@ -435,6 +438,9 @@ impl App {
             A::GotoSymbols(reps) => {
                 let _ = self.goto_symbols(&reps);
             }
+            // A drag has nowhere to go with no page shown.
+            A::PlaceDevice { dragged: true, .. } if self.shell.page_rect.is_none() => {}
+            A::PlaceDevice { device, dragged } => self.place_device(device, dragged),
             A::PlaceFootprint(device) => {
                 // Place by tag…'s own answers, then the device.
                 let by_tag = match crate::commands::actions::find("panel.place_tag").map(|a| a.params) {

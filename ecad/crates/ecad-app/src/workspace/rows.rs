@@ -6,6 +6,7 @@ use ecad_electrical::devices::commands::devices::{
     Devicedelete, DevicedeleteParams, Ecaddelete, EcaddeleteParams, GoesWith, goes_with, joined_to_wire,
 };
 use ecad_electrical::devices::commands::duplicate::{Ecadduplicate, EcadduplicateParams, Made, NotDuplicated, not_duplicated};
+use ecad_electrical::devices::next_symbol::Next;
 use ecad_electrical::terminal_strips::commands::edit::PositionEdit;
 use ecad_model::{CableId, DeviceId, Document, PageId, Pt, RepresentationId, WireId};
 use ecad_text_macros::tr;
@@ -158,7 +159,7 @@ impl App {
             }
             _ => {}
         }
-        if matches!(run, RowRun::Add | RowRun::Duplicate | RowRun::Delete) && !self.writable() {
+        if matches!(run, RowRun::Add | RowRun::Place | RowRun::Duplicate | RowRun::Delete) && !self.writable() {
             return Err(crate::text::label(READ_ONLY));
         }
         if run == RowRun::Add {
@@ -167,6 +168,15 @@ impl App {
         let row = self.picked_row()?;
         match (run, &row) {
             (RowRun::Add, _) => Ok(()),
+            (RowRun::Place, Row::Device(d) | Row::Strip(d)) => {
+                let d = *d;
+                match self.read_doc(|doc| ecad_electrical::devices::next_symbol::next(doc, d)) {
+                    Some(Next::None(why)) => Err(crate::devices::place::why_words(why)),
+                    Some(Next::Symbols(_) | Next::Any) => Ok(()),
+                    None => Err(tr!("shell.ribbon.open_a_project")),
+                }
+            }
+            (RowRun::Place, _) => Err(tr!("workspace.rows.pick_a_device_first")),
             (RowRun::Duplicate, Row::Strip(_)) => Err(tr!("workspace.rows.a_strip_is_not_duplicated")),
             (RowRun::Duplicate, Row::Terminal(_, TerminalRow::Accessory, _)) => Err(tr!("workspace.rows.an_accessory_is_not_duplicated")),
             (RowRun::Duplicate, Row::Device(d)) => {
@@ -203,8 +213,12 @@ impl App {
         }
     }
 
-    /// What the picked row's delete takes with it, for the button's hover.
+    /// What the picked row's delete takes with it, or its place draws, for the button's hover.
     pub(crate) fn row_goes_with(&mut self, run: Run) -> Option<String> {
+        if run == Run::Shell(ShellRun::Row(RowRun::Place)) {
+            let d = self.picked_row().ok()?.device()?;
+            return self.read_doc(|doc| crate::devices::place::next_words(&ecad_electrical::devices::next_symbol::next(doc, d))).flatten();
+        }
         if run != Run::Shell(ShellRun::Row(RowRun::Delete)) {
             return None;
         }
@@ -243,6 +257,17 @@ impl App {
         let Ok(row) = self.picked_row() else { return };
         match run {
             RowRun::Add => {}
+            RowRun::Place => {
+                if let Some(d) = row.device() {
+                    // On the page beside the list when that one takes symbols.
+                    let beside = self.shell.page_rect.is_some()
+                        && self.panel.active.is_some_and(|pg| self.read_doc(|doc| crate::devices::place::takes_symbols(doc, pg)) == Some(true));
+                    if !beside {
+                        self.go_to_a_drawing_page();
+                    }
+                    self.place_device(d, false);
+                }
+            }
             RowRun::Duplicate => self.duplicate_row(&row),
             RowRun::Delete => self.delete_row(&row),
             RowRun::ItsPage => {

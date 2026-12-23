@@ -78,6 +78,8 @@ pub struct DeviceEntry {
     pub properties: Vec<Option<String>>,
     /// Its symbols, in page order, then column.
     pub symbols: Vec<SymbolEntry>,
+    /// The symbols it has still to draw ([`crate::devices::next_symbol`]).
+    pub next: crate::devices::next_symbol::Next,
     /// What its tag is (S6 #3): `F` after a fixed one, provisional in `ecad.provisional`.
     pub tag_state: ecad_model::naming::tag::TagState,
 }
@@ -258,6 +260,7 @@ fn entry(doc: &Document, c: DeviceId, prefix: Option<String>, book: &Book) -> De
             .map(|(k, _)| device.and_then(|d| d.value(k)).map(|v| crate::locations::designations::display(doc, k, &v)))
             .collect(),
         symbols: symbols.into_iter().map(|(_, _, s)| s).collect(),
+        next: crate::devices::next_symbol::next(doc, c),
         tag_state: device.and_then(|d| d.tag.state()).unwrap_or_default(),
     }
 }

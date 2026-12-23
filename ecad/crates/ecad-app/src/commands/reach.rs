@@ -224,7 +224,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         },
         ShellRun::Row(r) => match r {
             // A cable is `cablenew`, a strip `stripnew`.
-            RowRun::Add => Command("place"),
+            RowRun::Add | RowRun::Place => Command("place"),
             // A terminal is `stripposition`.
             RowRun::Duplicate => Command("ecadduplicate"),
             // A cable is `cableremove`, a terminal `stripposition`.

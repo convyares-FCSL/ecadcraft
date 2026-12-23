@@ -57,6 +57,8 @@ pub struct State {
     pub symbol: Option<ecad_electrical::symbols::StarterKey>,
     /// The person opened the picker while the tool asks for a point (Change, P, the chip).
     pub open: bool,
+    /// The symbol was dragged off the Devices list and the pointer is still down: letting go places it there.
+    pub dragged: bool,
     /// The panel's search text, and whether the field takes the keyboard next frame.
     pub query: String,
     focus: bool,
