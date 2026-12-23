@@ -367,6 +367,7 @@ pub struct AccBom {
     pub part_number: Option<String>,
     pub maker: Option<String>,
     pub article_number: Option<String>,
+    pub supplier: Option<String>,
     pub qty: usize,
 }
 
@@ -480,7 +481,8 @@ pub fn marker_card_of(strip: &TerminalStrip, defaults: &StripDefaults) -> Option
 }
 
 /// One accessory part as shown: part number, maker, description, article number.
-type Part = (Option<String>, Option<String>, Option<String>, Option<String>);
+/// Part number, maker, description, order code, supplier.
+type Part = (Option<String>, Option<String>, Option<String>, Option<String>, Option<String>);
 
 fn shown_part(l: &PartLine) -> Part {
     (
@@ -488,6 +490,7 @@ fn shown_part(l: &PartLine) -> Part {
         l.maker().map(str::to_string),
         l.description.as_ref().map(|d| d.as_str().to_string()),
         l.order_code().map(str::to_string),
+        l.supplier().map(str::to_string),
     )
 }
 
@@ -666,6 +669,7 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
             part_number: part.0,
             maker: part.1,
             article_number: part.3,
+            supplier: part.4,
             qty,
         });
     };
@@ -740,7 +744,7 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
     }
     let mut jumpers: Vec<AccBom> = Vec::new();
     a.bar_count = 0;
-    for (key, (pn, mk, ds, ar)) in shown {
+    for (key, (pn, mk, ds, ar, shop)) in shown {
         let qty = bars_for(spans.get(&key).map_or(&[][..], Vec::as_slice), a.bar);
         if qty == 0 {
             continue;
@@ -758,6 +762,7 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
             part_number: pn,
             maker: mk,
             article_number: ar,
+            supplier: shop,
             qty,
         });
     }
