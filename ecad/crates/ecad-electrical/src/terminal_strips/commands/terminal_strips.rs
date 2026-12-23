@@ -46,14 +46,35 @@ pub fn definition_for(doc: &Document, ids: &mut IdAllocator, s: &crate::symbols:
     Ok(d)
 }
 
-/// Plan one terminal symbol of `strip` labelled `label` at `at` (a join: its own connection
+/// How a terminal of `starter` placed at `placement` sits on the wire it lands on, and the places its labels take there.
+/// On a wire that runs across the page it lies along the wire, clamp 1 on the left and clamp 2 on the right: turned a
+/// quarter and mirrored, so its top goes to the left and its right side to the bottom, where its number and a PE
+/// terminal's earth mark are clear of the wire. A turn asked for (any but 0) is kept. A whole multi-level terminal has its
+/// clamps left and right already: it is not turned, and its numbers go below the wires that leave its clamps.
+pub fn on_the_wire(doc: &Document, starter: &crate::symbols::Starter, on: &OnRoute, placement: Placement) -> (Placement, ecad_model::TextPlaces) {
+    let mut texts = ecad_model::TextPlaces::default();
+    let along = crate::connectors::commands::along_wire(doc, on);
+    if placement.rotation.0 != 0.0 || along.0 == 0.0 {
+        return (placement, texts);
+    }
+    if let (Some((ty, None)), Ok(d)) = (tt::of_starter(starter.key), starter.definition())
+        && ty.multi()
+    {
+        let below = ecad_model::TextPlace { place: Some(ecad_model::Place::Anchor(ecad_model::Compass8::Se)), ..Default::default() };
+        texts.labels = d.connection_points.iter().map(|p| (p.key.clone(), below)).collect();
+        return (placement, texts);
+    }
+    (Placement { rotation: along, mirror: !placement.mirror, ..placement }, texts)
+}
+
+/// Plan one terminal symbol of `strip` labelled `label` at `placement` (a join: its own connection
 /// point keyed by its label, as joins are). `first`: a new strip's first symbol, which shows
 /// the definition's own point. Every symbol's role is its starter's part; `pe`: its point is a
 /// protective earth point (a PE terminal block).
 #[allow(clippy::too_many_arguments)]
 fn terminal_block_symbol(
-    ids: &mut IdAllocator, page: PageId, style: Style, def: DefinitionId, strip: DeviceId, label: &ecad_model::PointLabel, at: Pt, first: bool,
-    role: ecad_model::Role, pe: bool, ops: &mut Vec<Op>,
+    ids: &mut IdAllocator, page: PageId, style: Style, def: DefinitionId, strip: DeviceId, label: &ecad_model::PointLabel, placement: Placement,
+    first: bool, role: ecad_model::Role, pe: bool, ops: &mut Vec<Op>,
 ) -> ConnectionPointId {
     let (t, item, rep): (ConnectionPointId, ItemId, RepresentationId) = (ids.fresh(), ids.fresh(), ids.fresh());
     let key = PointKey::Def(if first { "1".to_string() } else { label.to_string() });
@@ -68,7 +89,6 @@ fn terminal_block_symbol(
             role: None,
         },
     });
-    let placement = Placement { origin: at, rotation: Radians(0.0), mirror: false, scale: 1.0 };
     ops.push(Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Symbol(SymbolInstance { definition: def, placement }) } });
     let mut cps = BTreeMap::new();
     if !first {
@@ -191,10 +211,11 @@ pub(crate) fn plan_fence_typed(
         let on = crate::wires::placing::on_route_of(doc, m.route, m.at).ok_or(CmdError::refused("A crossed wire has no route here."))?;
         let edged =
             starter.definition().is_ok_and(|d| !d.connection_points.is_empty() && d.connection_points.iter().all(|td| td.key.edge().is_some()));
+        let upright = Placement { origin: m.at, rotation: Radians(0.0), mirror: false, scale: 1.0 };
+        let (placement, texts) = on_the_wire(doc, starter, &on, upright);
         if legacy && edged {
             let position = legacy_position(doc, existing, &tag, &placed, &mut next, named.take())?;
-            let placement = Placement { origin: m.at, rotation: Radians(0.0), mirror: false, scale: 1.0 };
-            let shown = level_symbol(ids, page, style.clone(), def, starter, strip, &position, placement, &mut ops)?;
+            let shown = level_symbol(ids, page, style.clone(), def, starter, strip, &position, placement, texts, &mut ops)?;
             let land = land_level_in(doc, ids, on, &shown, placement, &mut edits).map_err(|e| on_wire(e, m.position))?;
             ops.extend(land.ops);
             let t = shown.first().map(|(_, t, _)| *t).ok_or(CmdError::refused("The symbol has no connection point."))?;
@@ -210,7 +231,7 @@ pub(crate) fn plan_fence_typed(
                 def,
                 strip,
                 &label,
-                m.at,
+                placement,
                 first_main,
                 ecad_model::Role::Part(starter.part_role()),
                 starter.key == crate::terminal_strips::PE_KEY,
@@ -223,8 +244,7 @@ pub(crate) fn plan_fence_typed(
             continue;
         }
         let position = chooser.choose(doc, existing, kind.ty, kind.level, named.take().as_deref())?;
-        let placement = Placement { origin: m.at, rotation: Radians(0.0), mirror: false, scale: 1.0 };
-        let shown = level_symbol(ids, page, style.clone(), def, starter, strip, &position, placement, &mut ops)?;
+        let shown = level_symbol(ids, page, style.clone(), def, starter, strip, &position, placement, texts, &mut ops)?;
         let land = land_level_in(doc, ids, on, &shown, placement, &mut edits).map_err(|e| on_wire(e, m.position))?;
         ops.extend(land.ops);
         let t = shown.first().map(|(_, t, _)| *t).ok_or(CmdError::refused("The symbol has no connection point."))?;
@@ -269,14 +289,14 @@ fn legacy_position(
 
 /// Plan one level symbol (or a whole terminal) of `strip` at position `position`:
 /// one terminal per definition point, labelled with the position and keyed by the point, shown
-/// through explicit connection points. Returns (key, terminal, local point) in definition order.
+/// through explicit connection points, its texts at `texts`. Returns (key, terminal, local point) in definition order.
 ///
 /// # Errors
 /// The starter's definition could not be built.
 #[allow(clippy::too_many_arguments)]
 pub fn level_symbol(
     ids: &mut IdAllocator, page: PageId, style: Style, def: DefinitionId, starter: &crate::symbols::Starter, strip: DeviceId, position: &str,
-    placement: Placement, ops: &mut Vec<Op>,
+    placement: Placement, texts: ecad_model::TextPlaces, ops: &mut Vec<Op>,
 ) -> Result<Vec<(PointKey, ConnectionPointId, Pt)>, CmdError> {
     let d = starter.definition()?;
     let (item, rep): (ItemId, RepresentationId) = (ids.fresh(), ids.fresh());
@@ -302,7 +322,7 @@ pub fn level_symbol(
     ops.push(Op::LinkRepresentation {
         id: rep,
         rep: Representation {
-            texts: Default::default(),
+            texts,
             description: None,
             subject: Subject::Device(strip),
             page,

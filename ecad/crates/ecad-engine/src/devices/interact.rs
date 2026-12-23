@@ -213,6 +213,22 @@ impl Place {
         Placement { origin: pt(at), rotation: Radians::from(Degrees(f64::from(self.rotation))), mirror: self.mirror, scale: 1.0 }
     }
 
+    /// [`Self::placement`] at the cursor: a terminal over a wire lies along it, as the click will place it.
+    fn shown_placement(&self, s: &Session, cursor: Vec2) -> Placement {
+        let pl = self.placement(cursor);
+        if self.project.is_some() || self.symbol().kind != ecad_electrical::symbols::Kind::TerminalBlock {
+            return pl;
+        }
+        read(s, |p, page| {
+            let doc = p.ledger.document();
+            Ok(ecad_electrical::wires::placing::landing_point(doc, page, pl.origin)
+                .map(|on| ecad_electrical::terminal_strips::commands::terminal_strips::on_the_wire(doc, self.symbol(), &on, pl).0))
+        })
+        .ok()
+        .flatten()
+        .unwrap_or(pl)
+    }
+
     /// What the next click makes: `new device -K03` or `joins -K01 as 13/14`, with the tag and
     /// labels it will draw.
     fn outcome(&self, s: &Session) -> Option<(String, String, Vec<String>)> {
@@ -670,7 +686,7 @@ impl Interactive for Place {
         if !matches!(self.stage, Stage::Point | Stage::Symbol) || !crate::pointer::pick::model_space(s) || !in_range(cursor) {
             return Vec::new();
         }
-        let pl = self.placement(cursor);
+        let pl = self.shown_placement(s, cursor);
         let Some(def) = self.definition() else { return Vec::new() };
         def.graphics.iter().filter_map(|g| ecad_model::geometry::geom::placed(g, &pl)).map(|g| crate::convert::kind_for_primitive(&g)).collect()
     }
@@ -680,7 +696,7 @@ impl Interactive for Place {
             return Vec::new();
         }
         let Some(px) = pixel(s).filter(|_| in_range(cursor)) else { return Vec::new() };
-        let pl = self.placement(cursor);
+        let pl = self.shown_placement(s, cursor);
         let Some(def) = self.definition() else { return Vec::new() };
         let mut out: Vec<Entity> = def
             .connection_points
