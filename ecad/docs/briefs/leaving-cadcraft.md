@@ -151,10 +151,6 @@ text tool, so the cloud and the note are only in the caption's menu, and the sym
 - Ellipse, spline, wipeout, tables (`drawtable` covers them), groups, layers, dimension and text styles, layouts and
   viewports, constraints, block editing, external references, LISP, DWG, 3D.
 
-**A fault the review found on `dev`, to fix there and not wait for this**
-
-- `draworder` answers that it moved the object and records nothing.
-
 ## 4. Order of work
 
 0. **The doorway.** One small crate, `ecad-canvas`, becomes the only one that may depend on a `cadcraft-*` crate. For now
