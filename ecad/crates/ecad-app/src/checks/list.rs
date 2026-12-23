@@ -48,6 +48,10 @@ pub fn fix_names(f: Fix) -> Vec<String> {
     if let Some(two) = cp::pair(f) {
         return two.iter().map(|s| (*s).to_string()).collect();
     }
+    if let Fix::PartTwice(_, _, sum) = f {
+        let merge = sum.map(|q| tr!("checks.list.merge_quantity", qty = q.to_string()));
+        return merge.into_iter().chain([crate::text::label(cp::REMOVE_REPEAT).to_string()]).collect();
+    }
     if let Fix::Panel(p) = f {
         return p.labels();
     }
@@ -86,6 +90,8 @@ pub fn fix_names(f: Fix) -> Vec<String> {
             Fix::PlaceMates(..) => crate::text::label(cp::PLACE_MATES),
             Fix::IgnoreConnector(..) => crate::text::label(cp::IGNORE),
             Fix::UseArticle(..) => crate::text::label(cp::USE_FOR_ALL),
+            // Named above.
+            Fix::PartTwice(..) => crate::text::label(cp::REMOVE_REPEAT),
             Fix::DropMissingFor(..) => crate::text::label(cp::REMOVE),
             Fix::ChoosePart(_) => tr!("checks.panel.choose_part"),
             Fix::ShowRating(_) => tr!("checks.list.show_rating"),

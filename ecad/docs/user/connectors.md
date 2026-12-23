@@ -49,7 +49,9 @@ Single pins and pin pairs can also be placed from the symbol picker (`socket4`, 
 - **Rename pin** (search with Ctrl+K, or `pinlabel`) renames a pin on both halves, or moves one drawn
   pin to its half's next free pin.
 - The BOM has one row per half, each at its own location, with its own description (`D-sub socket,
-  9-way`, `D-sub plug, 9-way`).
+  9-way`, `D-sub plug, 9-way`). A connector bought as one part, both halves under one number, takes that part itself
+  (**Parts (BOM)** in the inspector, or `partset`): it is one row under the connector's own tag, and its halves then need
+  no part of their own. A half that has one keeps its row, so give the parts one way or the other.
 
 Settings ▸ Standards ▸ **Connectors** holds the separator between the tag and the half (`.`), the names
 of the socket and plug halves (`S`, `P`), the description of each family's

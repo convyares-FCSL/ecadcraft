@@ -14,6 +14,7 @@
 //! | Op | Re-checked |
 //! | --- | --- |
 //! | `CreateWire` / `DeleteWire` (the commit's wire rewrite included) | that conductor; the connection points at its ends; their nets (before and after) and the nets sharing their numbers |
+//! | any op that changes a net | the wiring rows ([`miswired`]) of the devices with two points on it, and of those that had such a row |
 //! | `AddRoute` / `RemoveRoute` / `ModifyRoute` | that route (open end, loose route, looks connected, drawn away); free route ends near its old and new path; the connection points it lands on before and after |
 //! | `AddConnectionPoint` / `RemoveConnectionPoint` / `ModifyConnectionPoint` (its role) | that point, its device and its net |
 //! | `CreateDevice` / `DeleteDevice` / `SetProperty` component | that component (its contact count against its part's `contacts`); its points' nets; continuations with its name (partners) |
@@ -47,6 +48,7 @@ pub mod cables;
 pub(crate) mod devices;
 mod grid;
 pub mod kept;
+mod miswired;
 pub mod nets;
 mod sentence;
 pub use sentence::{English, Fill, Sentence, Tongue, placeholders};
@@ -172,6 +174,10 @@ check_kinds! {
     Unconnected = "unconnected", Info, "Connection point not connected";
     /// A connection point with more wires than it accepts.
     OverCount = "over-count", Error, "Connection point has more wires than it accepts";
+    /// A coil, lamp, two-point load or three-winding motor with two of its points on one net.
+    LoadShorted = "load-shorted", Error, "Load with both sides on one net";
+    /// A pole of a contact or protective device with both sides on one net.
+    ContactBypassed = "contact-bypassed", Warning, "Contact with both sides on one net";
     LonelyContinuation = "lonely-continuation", Info, "Continuation without partner";
     /// An arrow with a wire on its tail and another on its tip (a wire lands on one place of an arrow, never both).
     ArrowLandedTwice = "arrow-landed-twice", Warning, "Arrow with wires on both its tail and its tip";
@@ -572,6 +578,9 @@ pub enum Fix {
     /// **Remove 9**: drop the names line `n`'s `for` lists that the device lacks
     /// (`partline set for`).
     DropMissingFor(DeviceId, u8),
+    /// **Merge, quantity 2** (none when one line can't hold the sum) and **Remove the repeat**: the lines that repeat
+    /// the device's part line `n` (0: its main part) become that one line (`partline {repeats}`).
+    PartTwice(DeviceId, u8, Option<crate::reports::bom::Qty>),
     /// **Choose part**: go to what has nothing bought (a device, with its Parts (BOM) section open; an enclosure, rail,
     /// trunking run or busbar, on its panel page) to give it a part.
     ChoosePart(crate::reports::Owner),
@@ -722,6 +731,8 @@ impl Check {
             | Kind::HeatNoTransfer
             | Kind::HeatNoLoss
             | Kind::UnderlayOutOfDate
+            | Kind::LoadShorted
+            | Kind::ContactBypassed
             | Kind::UnderlayUnknownDevice
                 if !self.said.is_empty() =>
             {
@@ -864,6 +875,8 @@ pub enum Key {
     Route(RouteId),
     ConnectionPoint(ConnectionPointId),
     Device(DeviceId),
+    /// A device's wiring rows: a load shorted, a contact bypassed ([`miswired`]).
+    Miswired(DeviceId),
     /// A continuation's rows (no partner).
     Aid(ecad_model::AidId),
     /// The reference ends of a cable (orphans).

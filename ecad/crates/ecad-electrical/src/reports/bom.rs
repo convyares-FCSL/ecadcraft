@@ -546,14 +546,21 @@ pub struct PartSetRow {
 /// The part set of `c`, line 0 first; empty when `c` has no part lines (the section is then not
 /// shown).
 pub fn part_set(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
+    let rows = part_rows(doc, c);
+    if rows.len() > 1 { rows } else { Vec::new() }
+}
+
+/// The part lines of `c`: its main part (line 0; one piece and blank fields when none is chosen), then its further
+/// lines. Empty only when there is no such device.
+pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
     let Some(comp) = doc.devices().get(&c) else { return Vec::new() };
     let (lines, _) = lines(&crate::reports::accessories::as_keys(&comp.accessories));
-    if lines.is_empty() {
-        return Vec::new();
-    }
+    let main = comp.main.as_deref();
+    let qty = Qty(main.map_or(Qty::ONE.0, |m| m.count().0));
+    let metres = main.is_some_and(|m| m.counted_in() == ecad_model::objects::loose_part::ItemUnit::Metres);
     let mut out = vec![PartSetRow {
         n: 0,
-        qty: "1".into(),
+        qty: if metres { format!("{qty} m") } else { qty.to_string() },
         maker: clean(comp.manufacturer()),
         part_number: clean(comp.part_number()),
         description: clean(comp.description.as_ref()),

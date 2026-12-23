@@ -7,6 +7,7 @@
 use super::cables::{cable_checks_in, reference_checks};
 use super::devices::component_checks_in;
 use super::grid::{Cell, Grid};
+use super::miswired::{device_shorts, on_twice};
 use super::nets::{aid_checks, conductor_checks, connection_point_checks, net_checks, page_checks, route_checks};
 use std::collections::BTreeSet;
 
@@ -74,6 +75,7 @@ impl Checks {
         let mut places = Places::new(doc);
         for c in doc.devices().keys() {
             ch.set(Key::Device(*c), component_checks_in(&mut places, *c, m));
+            ch.set(Key::Miswired(*c), device_shorts(doc, *c));
         }
         for a in doc.aids().keys() {
             ch.set(Key::Aid(*a), aid_checks(doc, *a));
@@ -281,6 +283,14 @@ impl Checks {
                     devices.insert(c);
                 }
             }
+        }
+        // Wiring across a device follows its points' nets: a device with two points on a net checked again, one
+        // touched itself, and one that had a row (the wire that made it may be gone).
+        let mut miswired: BTreeSet<DeviceId> = scope.devices.clone();
+        miswired.extend(nets.iter().filter_map(|id| conn.net(*id)).flat_map(|n| on_twice(doc, n)));
+        miswired.extend(self.by_key.keys().filter_map(|k| if let Key::Miswired(c) = k { Some(*c) } else { None }));
+        for c in &miswired {
+            self.set(Key::Miswired(*c), device_shorts(doc, *c));
         }
         let mut places = Places::new(doc);
         for c in &devices {

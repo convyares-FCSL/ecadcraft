@@ -39,8 +39,8 @@ accessories; a loose item, a cable and a cable type each have one. Any field may
 built: a blank shows as `?` on the BOM, so the gap is visible, and whether a part is complete is a Check (see
 [Fields](../reference/fields.md)).
 
-**What the BOM lists: what is bought.** A device, connector half, terminal type, strip accessory, enclosure, rail,
-trunking run or busbar is on the BOM once its part names something to buy: a manufacturer, a part number, a supplier
+**What the BOM lists: what is bought.** A device, connector, connector half, terminal type, strip accessory, enclosure,
+rail, trunking run or busbar is on the BOM once its part names something to buy: a manufacturer, a part number, a supplier
 or an article number (words alone name nothing to order). A device, connector half, enclosure, rail, trunking run or
 busbar with no such part has no row; it is a Checks row instead, **No part chosen** (`no-part`, a note), whose
 **Choose part…** goes to the device with its Parts (BOM) section open, or to the enclosure or run on its panel page,
@@ -53,7 +53,9 @@ device's lines are listed under its tag.
 - A device's main part is set with `partset {"device": "-K01", "made_by": {"company": "Generic", "part_number":
   "CT-9A"}, "bought_from": {"company": "…", "part_number": "…"}}` (only the fields given change; `"remove": true`
   clears the part), or one field at a time: `setprop {"device": "-K01", "key": "maker", "value": "Generic"}` (also
-  `part_number`, `supplier`, `article_number`). A device has one main part, so a second `partset` edits the same
+  `part_number`, `supplier`, `article_number`). `"quantity": "2"`, `"unit": "m"` and `"pack": 10` say how many of it
+  the device takes, as on a part line; with none given, one. The quantity is also the **Qty** field under Parts in the
+  device's panel, in Draw and in Project ▸ Devices (`2`, or `2.5 m` for a length). A device has one main part, so a second `partset` edits the same
   line; its answer counts the device's accessories and names `partline`, which adds another line
   ([Part lines](#part-lines)).
 - **Group** chooses **By location** (one block per location, the default) or **By part** (the
@@ -75,7 +77,9 @@ part. Line `n` is the device's `n`th accessory: removing one closes the gap. The
 them read only. Renumbering terminal blocks rewrites a part line's `for` as it rewrites jumper bars.
 
 Typed: `partline {"device":"<id>","add":{"part_number":"AB-1NO","maker":"Generic","description":"Aux block 1NO"}}`;
-`"set"` or `"remove"` with the line's number edits or removes one.
+`"set"` or `"remove"` with the line's number edits or removes one. `partline {"device":"<id>","line":0,"repeats":"merge"}`
+makes the lines that repeat one part one line with their quantities added up (`"remove"`: with the kept line's own);
+line 0 is the main part. It is what the two buttons of the Checks row **Same part listed twice on one device** run.
 
 ### Items
 
