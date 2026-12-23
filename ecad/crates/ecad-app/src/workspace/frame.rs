@@ -310,12 +310,9 @@ impl App {
                     acts
                 });
                 self.list_actions(acts);
-                // A picked strip is edited in Properties as the device it is.
-                if let Some(r) = self.dialogs.reports.as_ref()
-                    && r.strips_focus
-                    && r.strip.is_some()
-                {
-                    self.panel.devices.selected = r.strip;
+                // The strip Properties names is the device its fields edit, picked or shown for want of a terminal.
+                if let Some(crate::workspace::detail::Selected::Strip(c)) = crate::workspace::detail::selected_key(self) {
+                    self.panel.devices.selected = Some(c);
                 }
             }
             ListsView::Plc => {}

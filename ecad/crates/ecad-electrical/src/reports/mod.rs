@@ -54,6 +54,7 @@ pub mod cable_types;
 pub mod commands;
 pub mod fuses;
 pub mod kept;
+pub mod repeats;
 pub(crate) mod view;
 
 /// Default and largest `limit` of `bom`, `wirelist`, `cablelist`.
@@ -161,10 +162,18 @@ impl Owner {
 }
 
 /// The key an entry is grouped by on the BOM (part): maker, part number, description, compared
-/// case-insensitively, and the unit (pieces and metres never add up); an entry with no
+/// case-insensitively, and the unit (pieces, metres and packs of each size never add up); an entry with no
 /// part number is a group of its own.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct PartKey(String, String, String, Option<(Owner, u8)>, bool);
+pub(crate) struct PartKey(String, String, String, Option<(Owner, u8)>, Counts);
+
+/// What a quantity counts: pieces, metres, or packs of one size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Counts {
+    Pieces,
+    Metres,
+    Packs(u32),
+}
 
 impl PartKey {
     /// The same part, but a row of its own for entry `own` (the nested layout's device rows).
@@ -216,10 +225,15 @@ impl Entry {
     /// (`DIN rail TS35 × 7.5`), so their lengths still add up; any other entry with none is alone.
     fn part_key(&self) -> PartKey {
         let low = |v: &Option<String>| v.as_deref().unwrap_or("").to_lowercase();
+        let counts = match (self.metres, self.pack) {
+            (true, _) => Counts::Metres,
+            (false, Some(p)) => Counts::Packs(p.get()),
+            (false, None) => Counts::Pieces,
+        };
         match (&self.part_number, self.owner) {
-            (Some(_), _) => PartKey(low(&self.maker), low(&self.part_number), low(&self.description), None, self.metres),
-            (None, Owner::Enclosure(_) | Owner::PanelItem(_)) => PartKey(String::new(), String::new(), low(&self.description), None, self.metres),
-            (None, _) => PartKey(String::new(), String::new(), low(&self.description), Some((self.owner, self.line)), self.metres),
+            (Some(_), _) => PartKey(low(&self.maker), low(&self.part_number), low(&self.description), None, counts),
+            (None, Owner::Enclosure(_) | Owner::PanelItem(_)) => PartKey(String::new(), String::new(), low(&self.description), None, counts),
+            (None, _) => PartKey(String::new(), String::new(), low(&self.description), Some((self.owner, self.line)), counts),
         }
     }
     fn loc_key(&self) -> LocKey {
@@ -1263,6 +1277,11 @@ pub fn accessory_fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, 
             let Some(e) = o.entry(Owner::Device(c), n) else { return Vec::new() };
             let kept = if e.subs.is_empty() { serde_json::Value::Null } else { json!(e.subs.join(", ")) };
             vec![(format!("Remove {}", e.missing.join(", ")), "partline", json!({"device": c.hex(), "line": n, "set": {"for": kept}}))]
+        }
+        Fix::PartTwice(c, n, sum) => {
+            let to = |what: repeats::Repeats| json!({"device": c.hex(), "line": n, "repeats": what});
+            let merge = sum.map(|q| (format!("Merge, quantity {q}"), "partline", to(repeats::Repeats::Merge)));
+            merge.into_iter().chain([("Remove the repeat".to_string(), "partline", to(repeats::Repeats::Remove))]).collect()
         }
         Fix::ConnectorNextPin(t) => vec![("Move to next free".to_string(), "pinlabel", json!({"connection_point": t.hex(), "to": "next"}))],
         Fix::SetPins(c, n) => {

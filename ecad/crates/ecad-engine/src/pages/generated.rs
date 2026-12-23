@@ -215,7 +215,8 @@ fn content(
                 x += w;
             }
             if let Some((c, group)) = row.marks.bridge {
-                let cx = left_of(c) + widths.get(c).copied().unwrap_or(0.0) / 2.0;
+                // At the column's right: the jumper bars are written at its left.
+                let cx = left_of(c) + widths.get(c).copied().unwrap_or(0.0) - 3.0;
                 d.dot((cx, mid), 0.5);
                 if let Some((g, y0)) = last_dot
                     && g == group

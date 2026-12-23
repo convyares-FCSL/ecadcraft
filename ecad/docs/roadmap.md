@@ -18,8 +18,8 @@ says how an item is built; it never holds an item this page does not.
 ## In progress
 
 **0.2.7, full parity:** built and on `dev`, not tagged. What is left is under its heading below. The live list of work is the
-[open pull requests into `dev`](https://github.com/convyares-FCSL/ecadcraft/pulls?q=is%3Apr+is%3Aopen+base%3Adev). `dev` carries
-`0.2.7-dev`. To take an item on, ask in Discussions › Proposals first.
+[open pull requests into `dev`](https://github.com/convyares-FCSL/ecadcraft/pulls?q=is%3Apr+is%3Aopen+base%3Adev). Releases are
+tagged on `dev`. To take an item on, ask in Discussions › Proposals first.
 
 ## The plan at a glance
 
@@ -116,12 +116,6 @@ A panel book an engineer would hand to a panel builder, done better than the too
 A person through the UI and an agent through MCP can each recreate the reference drawing pack faithfully. Its features are built;
 what is left makes its drawings trustworthy. Brief: [release-0.2.7.md](briefs/release-0.2.7.md).
 
-**Checks**
-
-| # | What you get | Today | From |
-| --- | --- | --- | --- |
-| CHK-1 | Checks for a contact, coil or load with both sides on one net, a supply that goes nowhere, terminals on one potential with no link between them, and a power supply's two outputs joined ([brief](briefs/release-0.2.7.md#before-the-tag)) | Being built | Review |
-
 **Project and tests**
 
 | # | What you get | Today | From |
@@ -175,7 +169,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | DEV-1 | Leave a device, part, accessory or cable out of the BOM | Greyed | Owner |
-| DEV-2 | A quantity on the main part | Always one | Owner |
+| DEV-2 | A quantity on the main part, set in the Properties panel | An agent can set it and the BOM counts it; the panel has no field for it | Owner |
 | DEV-3 | Choose each part line's type, beyond main and accessory | Greyed | Owner |
 | DEV-4 | Add accessories and other part lines to a device in its panel | Command only | Owner |
 | DEV-5 | Supplier, description and pack typed on enclosures, rails and trunking | Stored, no field to type them | Use |
@@ -216,8 +210,9 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-12 | Wires on each side of every level, and a third clamp column | Partly: two clamps a level | Use |
 | TER-13 | A terminal plan printed as a table as well as a drawn strip | Partly: the drawn strip | Owner |
 | TER-14 | The terminal types a project offers, as a list in the project | Not built | Use |
-| TER-15 | A new-number choice per position, bars on several levels listed right, and a potential's name over its terminals | To check | Use |
 | TER-16 | A strip's tag printed clear of the wires, left of its first terminal | It can cross a wire | Use |
+| TER-24 | The small arrow after "jumper bars" and "bridges" on a strip page prints as an arrow | It prints as an empty box: the printed font has no such sign | Use |
+| TER-28 | A wire bridge on a fuse terminal shows its clamp on the strip page, and a bar typed back to clamp 1 moves there | Every wire bridge is in the lower half; `1.1/1-3.1/1` typed on a clamp 2 bar changes nothing: delete it and draw it again | Use |
 
 **Wires and cables**
 
@@ -248,7 +243,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | --- | --- | --- | --- |
 | CHK-7 | A check for one connector pin drawn on two pages with different wires | Not built | Use |
 | CHK-8 | Accept one row in Checks, with a reason, when it is meant | A whole kind can be hidden, not one row | Use |
-| CHK-9 | The circuit checks reach further: a supply with every pole left open, loads with more than two points, and strips that feed only sensors or PLC cards | Left out, so an unfinished drawing is not full of warnings | Use |
+| CHK-9 | The circuit checks reach further: a supply with every pole left open, loads with more than two points, strips that feed only sensors or PLC cards, a dead end on a line that also feeds a load, a pole bypassed through another device, and joined outputs on a supply with more than two | Left out, so an unfinished drawing is not full of warnings | Use |
 
 ## Release 0.2.10: PLC, network and tests
 
