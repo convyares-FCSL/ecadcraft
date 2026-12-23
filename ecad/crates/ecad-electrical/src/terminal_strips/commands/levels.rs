@@ -29,7 +29,7 @@ fn position_ok(l: &str) -> Result<(), CmdError> {
 }
 
 /// The ops relabelling `connection_points` to `to`: `RemoveConnectionPoint` + `AddConnectionPoint` of each ID.
-fn relabel_ops(doc: &Document, connection_points: &[ConnectionPointId], to: &ecad_model::PointLabel) -> Vec<Op> {
+pub(crate) fn relabel_ops(doc: &Document, connection_points: &[ConnectionPointId], to: &ecad_model::PointLabel) -> Vec<Op> {
     let mut ops = Vec::new();
     for t in connection_points {
         let Some(x) = doc.connection_points().get(t) else { continue };

@@ -721,6 +721,7 @@ impl App {
             ShellRun::Library(r) => self.library_run_enabled(r),
             ShellRun::Revision(r) => self.revision_run_enabled(r),
             ShellRun::Parts(r) => self.parts_run_enabled(r),
+            ShellRun::Terminals(r) => self.terminals_run_enabled(r),
             ShellRun::Structure(r) => self.structure_run_enabled(r),
             ShellRun::Potential(add) => need(open).and_then(|()| {
                 let table = &self.settings.potentials.table;
@@ -915,6 +916,7 @@ impl App {
                 ShellRun::Library(r) => self.library_run(r),
                 ShellRun::Revision(r) => self.revision_run(r),
                 ShellRun::Parts(r) => self.parts_run(r),
+                ShellRun::Terminals(r) => self.terminals_run(r),
                 ShellRun::Structure(r) => self.structure_run(r),
                 ShellRun::Potential(add) => {
                     let p = &mut self.settings.potentials;

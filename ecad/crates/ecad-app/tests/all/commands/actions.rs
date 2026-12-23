@@ -113,6 +113,8 @@ const ECAD_COMMANDS: &[&str] = &[
     "agentsession",
     "terminalblocklabel",
     "toposition",
+    "stripnew",
+    "stripposition",
     "setdefault",
     // Required fields (Settings ▸ Checks has no screen yet).
     "fieldrules",

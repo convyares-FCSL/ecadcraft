@@ -833,9 +833,30 @@ pub(crate) fn renumber_ops(doc: &Document, ops: &[Op]) -> (Vec<Op>, Vec<String>)
             Op::ModifyDevice { id, after, .. } if *id == c => Some(after),
             _ => None,
         });
-        renumber_strip(doc, c, planned.or(doc.devices().get(&c)), &map, &mut out, &mut lines);
+        // Spare positions a relabelled terminal now takes: a jumper bar naming one would silently join that terminal's
+        // net, so the position leaves the jumper bar.
+        let drawn_before: BTreeSet<String> = crate::terminal_strips::drawn_connection_points(doc, c)
+            .into_iter()
+            .map(|(t, _, _)| crate::terminal_strips::terminal_blocks::position_label(doc, t))
+            .collect();
+        let gone = map.values().filter(|l| !drawn_before.contains(*l)).cloned().collect();
+        let moves = Moves { map, gone, why: "now drawn by a renumbered terminal", added: None };
+        renumber_strip(doc, c, planned.or(doc.devices().get(&c)), &moves, &mut out, &mut lines);
     }
     (out, lines)
+}
+
+/// How one edit moves a strip's positions.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Moves {
+    /// Old label → new label.
+    pub map: BTreeMap<String, String>,
+    /// The positions (by old label) that leave the jumper bars naming them.
+    pub gone: BTreeSet<String>,
+    /// Why they leave, in words.
+    pub why: &'static str,
+    /// A position the edit makes (its new label): a jumper bar running past it does not join it.
+    pub added: Option<String>,
 }
 
 /// The labels a renumber plan `ops` (`RemoveConnectionPoint` + `AddConnectionPoint` of one ID) changes, per
@@ -913,11 +934,11 @@ fn moved_lines(tag: &str, was: &TerminalStrip, map: &BTreeMap<String, String>, l
     }
 }
 
-/// One strip's part of [`renumber_ops`]: `base` is the strip as the plan leaves it, `map` its
-/// relabels (old → new).
-fn renumber_strip(
-    doc: &Document, c: DeviceId, base: Option<&ecad_model::Device>, map: &BTreeMap<String, String>, out: &mut Vec<Op>, lines: &mut Vec<String>,
+/// One strip's part of [`renumber_ops`]: `base` is the strip as the plan leaves it, `moves` how its positions move.
+pub(crate) fn renumber_strip(
+    doc: &Document, c: DeviceId, base: Option<&ecad_model::Device>, moves: &Moves, out: &mut Vec<Op>, lines: &mut Vec<String>,
 ) {
+    let (map, taken, why) = (&moves.map, &moves.gone, moves.why);
     let Some(d) = base else { return };
     let ecad_model::DeviceType::TerminalStrip(was) = &d.device_type else { return };
     let tag = crate::devices::tags::tag_words(doc, c);
@@ -926,16 +947,9 @@ fn renumber_strip(
     let moved = |l: &str| map.get(l).cloned().unwrap_or_else(|| l.to_string());
     // Jumper bars: labels rewritten, re-collapsed in the new plan order.
     let old_order = positions(doc, c);
-    let mut new_order: Vec<String> = old_order.iter().map(|l| moved(l)).collect();
+    let mut new_order: Vec<String> = old_order.iter().filter(|l| !taken.contains(*l)).map(|l| moved(l)).chain(moves.added.clone()).collect();
     new_order.sort_by_key(|l| jumper_bars::natural_key(l));
     new_order.dedup();
-    // Spare positions a relabelled terminal now takes: a jumper bar naming
-    // one would silently join that terminal's net, so the position leaves the jumper bar.
-    let drawn_before: BTreeSet<String> = crate::terminal_strips::drawn_connection_points(doc, c)
-        .into_iter()
-        .map(|(t, _, _)| crate::terminal_strips::terminal_blocks::position_label(doc, t))
-        .collect();
-    let taken: BTreeSet<&String> = map.values().filter(|l| !drawn_before.contains(*l)).collect();
     let mut removed: Vec<u32> = Vec::new();
     for (n, j) in &mut strip.jumper_bars {
         let p = &j.positions;
@@ -944,23 +958,36 @@ fn renumber_strip(
         // or points) is rewritten span by span, each on its own level and point, both ends of each range kept.
         let (Some(level), Some(point), false) = (p.level(), p.point(), p.crosses_levels()) else {
             let mut parts: Vec<String> = Vec::new();
+            // The levels and positions it still names: fewer than two is no jumper bar.
+            let mut named = 0;
             for (item, sp) in p.0.iter().zip(p.spans()) {
                 match sp {
+                    jumper_bars::Span::Levels { position, .. } if taken.contains(&position) => {}
                     jumper_bars::Span::Levels { position, lo, hi } => {
+                        named += 2;
                         let q = moved(&position);
                         // A cross-level jumper bar names both levels (`1.1-1.3`).
                         parts.push(format!("{q}.{lo}-{q}.{hi}"));
                     }
                     jumper_bars::Span::Positions { level, point, .. } => {
                         let one = Positions(vec![item.clone()]);
-                        let mut sel: Vec<String> = one.select(&old_order).into_iter().map(|l| moved(l)).collect();
+                        let mut sel: Vec<String> = one.select(&old_order).into_iter().filter(|l| !taken.contains(*l)).map(|l| moved(l)).collect();
                         sel.extend(one.missing(&old_order));
+                        if sel.is_empty() {
+                            continue;
+                        }
+                        named += sel.len();
                         let mut references: Vec<&String> = sel.iter().collect();
                         references.sort_by_key(|l| (new_order.iter().position(|o| o == *l).unwrap_or(usize::MAX), jumper_bars::natural_key(l)));
                         references.dedup();
                         parts.push(crate::terminal_strips::terminal_blocks::jumper_bar_text(&references, &new_order, level, point));
                     }
                 }
+            }
+            if named < 2 {
+                lines.push(format!("{tag}: jumper bar {before} removed (its positions {why})"));
+                removed.push(*n);
+                continue;
             }
             let after = parts.join(", ");
             if after != before
@@ -972,12 +999,12 @@ fn renumber_strip(
             continue;
         };
         let selected: Vec<&String> = p.select(&old_order);
-        let dropped: Vec<&String> = selected.iter().copied().filter(|l| taken.contains(l)).collect();
-        let mut labels: Vec<String> = selected.iter().filter(|l| !taken.contains(*l)).map(|l| moved(l)).collect();
+        let dropped: Vec<&String> = selected.iter().copied().filter(|l| taken.contains(*l)).collect();
+        let mut labels: Vec<String> = selected.iter().filter(|l| !taken.contains(**l)).map(|l| moved(l)).collect();
         labels.extend(p.missing(&old_order));
         if !dropped.is_empty() {
             let names: Vec<&str> = dropped.iter().map(|l| l.as_str()).collect();
-            let why = format!("{} now drawn by a renumbered terminal", names.join(", "));
+            let why = format!("{} {why}", names.join(", "));
             if labels.len() < 2 {
                 lines.push(format!("{tag}: jumper bar {before} removed ({why})"));
                 removed.push(*n);

@@ -32,7 +32,9 @@
 //! This module is data and pure functions: no UI toolkit, no project reads.
 
 use crate::commands::actions::{Action, App, Params};
-use crate::commands::ribbon::{CableRun, CalcRun, LibraryRun, PanelsRun, PartsRun, PlcRun, PublishRun, RevisionRun, Run, ShellRun, StructureRun};
+use crate::commands::ribbon::{
+    CableRun, CalcRun, LibraryRun, PanelsRun, PartsRun, PlcRun, PublishRun, RevisionRun, Run, ShellRun, StructureRun, TerminalsRun,
+};
 use crate::shell::Tab;
 
 /// How an agent does what a window action does.
@@ -227,6 +229,11 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             CableRun::GoPage => Window(GO_TO),
             CableRun::Remove => Command("cableremove"),
             CableRun::Spare => Command("setprop"),
+        },
+        ShellRun::Terminals(t) => match t {
+            TerminalsRun::New => Command("stripnew"),
+            TerminalsRun::Renumber => Command("renumber"),
+            TerminalsRun::Insert | TerminalsRun::Delete | TerminalsRun::MoveUp | TerminalsRun::MoveDown => Command("stripposition"),
         },
         ShellRun::Potential(_) => Command("wiresettings"),
         ShellRun::Panels(p) => match p {

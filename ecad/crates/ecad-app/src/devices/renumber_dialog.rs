@@ -151,6 +151,15 @@ impl RenumberDialog {
         d
     }
 
+    /// This dialog on the terminals of strip `strip`.
+    #[must_use]
+    pub(crate) fn for_strip(mut self, strip: ecad_model::DeviceId) -> Self {
+        self.what = What::TerminalBlocks;
+        self.which = Which::Selection;
+        self.selection = vec![strip.hex()];
+        self
+    }
+
     /// Opened from Renumber Wires: Wires chosen.
     pub fn for_wires(mut self, digits: u8) -> Self {
         self.what = What::Wires;

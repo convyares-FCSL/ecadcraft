@@ -64,12 +64,12 @@ fn core_row(h: &mut H, core: &str) {
     h.run_steps(4);
 }
 
-fn ribbon(h: &mut H, label: &str) {
+pub(crate) fn ribbon(h: &mut H, label: &str) {
     h.query_all_by_label(label).find(|n| n.accesskit_node().role() == Role::Button).unwrap_or_else(|| panic!("{label}")).click();
     h.run_steps(6);
 }
 
-fn ribbon_greyed(h: &H, label: &str) -> bool {
+pub(crate) fn ribbon_greyed(h: &H, label: &str) -> bool {
     h.query_all_by_label(label)
         .find(|n| n.accesskit_node().role() == Role::Button)
         .unwrap_or_else(|| panic!("{label}"))
