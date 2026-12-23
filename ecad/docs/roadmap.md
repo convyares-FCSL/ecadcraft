@@ -259,11 +259,21 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-3 | A channel marked not used, with a default text, that quiets its checks | Greyed | Owner |
 | PLC-17 | Cards named by their node and slot in a new project; it stays a setting | Partly: a setting, and the default is the card's own tag | Owner |
 | PLC-18 | A PLC card's kind called PLC type everywhere, commands and the file included (`function` becomes `plc_type`), and a channel's name PLC variable; function means the `=` aspect only | Partly: shown names only | Owner |
+| PLC-19 | Safe state shown as its word (Off, On, Hold), and Safety never a false empty tick: blank, or the card's own value | On is a tick and off an empty box; Safety reads unticked even on a safety-rated card | Review |
+| PLC-20 | A card added by its type and a node as a CPU or a coupler; an undrawn card's type can change and keeps its channel count; Make its page draws a node | A new card is always a digital input that cannot change until drawn; Make its page refuses a node | Review |
+| PLC-21 | The printed I/O list shows the PLC variable, signal, safe state and output address; card and node headings show the manufacturer, location and network, on the page and in the CSV | None of these on the page; its test reads a column list that is not printed. Decision first: the columns | Review |
+| PLC-22 | One rule for slots used and for channels used, reserved and spare, on screen, page and CSV; one name for the head's place | Counts differ from place to place; a full node can read 33 / 32 | Review |
+| PLC-23 | Each node names its controller; addresses and PLC variables are checked across all its nodes, and tag tables go in and out per controller | Checks see one node; an import can fill the wrong node's channels. Decision first | Review |
+| PLC-24 | A card has one stated PLC type and its channel groups, each with direction, signal and points, and every list, address and command reads them; before PLC-4 to PLC-7 | A second, smaller type drops the channels of mixed, position, measurement and safety cards. Decision first | Review |
+| PLC-25 | A CPU with its own inputs and outputs and its own slot number | Cards only; the head is always slot 0. Decision first | Review |
+| PLC-26 | A card's pins, commons and supply groups from its library entry, printed on the card and in the I/O list, undrawn channels too | Pins counted from the channel number; no commons. Decision first | Review |
+| PLC-27 | IO-Link and wide analogue addresses right: separate input and output starts, letter and data type by width, and a tag table that comes back the same | One start for both, so fixing addresses can move outputs; output rows are lost on import | Review |
+| PLC-28 | Required PLC fields count only real gaps, and fields nothing can set are removed | Automatic addresses count as blank; a card's supply can never be filled | Review |
 | PLC-4 | Safety on each channel, starting from its slot | On the card only | Owner |
 | PLC-5 | Scaling on each analogue channel: minimum, maximum and unit | Not built | Owner |
 | PLC-6 | A signal type for each channel | One for a group of channels | Owner |
 | PLC-7 | More slot types: mixed, communication, position, drive, measurement, safety logic, strain gauge, and your own | Partly | Owner |
-| PLC-8 | A node's slot limit and backplane current set, and checked against its cards | Shown, not checked | Owner |
+| PLC-8 | A node's slot limit and backplane current set, and checked against its cards | Shown; the backplane's load looks checked already and needs a test | Owner |
 | PLC-9 | A colour for each slot type, in the PLC settings | Not built | Owner |
 | PLC-10 | Addresses given to a whole rack in one go, and the card's address style in its panel | Commands only | Design |
 | PLC-11 | A rack device drawn with your own symbol placed in one step, with its pins numbered right from the start | Four steps; numbering to check | Use |
