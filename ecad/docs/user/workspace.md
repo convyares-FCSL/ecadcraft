@@ -57,7 +57,7 @@ remembered. See [The panels](panels.md).
   Connectors, PLC, Other), each heading with its count; one type is unfolded at a time. **Find a symbol** searches by
   name, key, alias, type or tag letter and unfolds every type with a match. The **Built-in** and **Project** chips
   under it show or hide the built-in symbols and the project's own (their newest versions; one given no type is
-  under Other). A tile shows the symbol, its name (the whole name on hover) and where it comes from; a click,
+  under Other). Enter in the search starts placing the first match shown. A tile shows the symbol, its name (the whole name on hover) and where it comes from; a click,
   or Enter on the tile with the keyboard, starts placing it, as choosing it in the Place picker does. Tab reaches
   the search, the chips, the headings and the tiles; the arrows move between tiles.
 - **History** shows the pending revision, branches, changes and named versions

@@ -18,6 +18,9 @@ use ecad_electrical::symbols::Starter;
 use ecad_model::{DeviceId, Placement, Pt};
 use std::collections::BTreeSet;
 
+/// Said when a channel beyond the card's count moved the pins the layout gave its other channels.
+const RENUMBERED: &str = " Its other channels' pins were renumbered for the longer card; pins typed by hand stay.";
+
 /// `place {symbol: <channel symbol>, at, rotation?, mirror?, device?, tag?, channel?}`:
 /// joins card `device` (or the card tagged `tag`, or a new card) as its next free channel or
 /// the channel numbered `channel`; on a wire its first point lands there. One transaction.
@@ -71,7 +74,7 @@ pub(crate) fn place_channel(
             };
             let mut used = BTreeSet::new();
             let pins = pins_for(doc, None, n, index, &roles, &mut used);
-            Join { index, pins: roles.into_iter().zip(pins).collect() }
+            Join { index, pins: roles.into_iter().zip(pins).collect(), renumbered: Vec::new() }
         } else {
             join(doc, card, starter, named, &BTreeSet::new(), &BTreeSet::new())?
         };
@@ -104,7 +107,8 @@ pub(crate) fn place_channel(
             .and_then(|r| ecad_electrical::wires::routes::wire_of_route(doc, r))
             .map(|w| format!(" on wire {}", ecad_electrical::cables::slash::wire_name(doc, w)))
             .unwrap_or_default();
-        let message = format!("Placed {card_tag} channel {} ({}){on}.", j.index + first, pins_words(&pins));
+        let moved = if j.renumbered.is_empty() { "" } else { RENUMBERED };
+        let message = format!("Placed {card_tag} channel {} ({}){on}.{moved}", j.index + first, pins_words(&pins));
         let connection_points = cell
             .connection_points
             .iter()
@@ -274,6 +278,7 @@ impl Command for Plcchannels {
             let doc = p.ledger.document();
             let count = channel_count(doc, c);
             let over = plan.placed.iter().filter(|i| **i >= count).count();
+            let message = if plan.renumbered { message + RENUMBERED } else { message };
             let message = if over > 0 { format!("{message} {over} beyond its {count} channels: raise its count in Properties.") } else { message };
             Ok(PlcchannelsReply { card: c, tag, channels, message })
         })?;

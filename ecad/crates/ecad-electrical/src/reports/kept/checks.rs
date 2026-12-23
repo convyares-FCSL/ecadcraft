@@ -332,6 +332,22 @@ impl ReportModels {
                 fix: Some(Fix::DropMissingFor(*c, *n)),
             });
         }
+        for ((c, line), t) in &self.part_twice {
+            let Some(e) = self.entries.get(&(Owner::Device(*c), *line)) else { continue };
+            let main = self.devices.get(c).and_then(|d| d.goto);
+            out.push(Check {
+                kind: Kind::PartTwice,
+                page: main.map(|(_, p, _)| p),
+                at: main.and_then(|(_, _, a)| a),
+                object: Object::Device(*c),
+                said: Sentence::new("{tag} lists {pn} on {n} lines: keep one line with quantity {qty}")
+                    .with("tag", e.tag.clone())
+                    .with("pn", e.part_number.clone().unwrap_or_default())
+                    .with("n", t.lines)
+                    .with("qty", t.qty.to_string()),
+                fix: None,
+            });
+        }
         // Devices with nothing bought: the BOM leaves them out, so they show here.
         for c in &self.no_part {
             let d = self.devices.get(c);
@@ -384,7 +400,8 @@ impl ReportModels {
             + self.cable_checks[0]
             + self.cable_checks[1]
             + self.article_conflicts.len()
-            + self.for_missing.len();
+            + self.for_missing.len()
+            + self.part_twice.len();
         (self.strips.check_errors, warnings, info)
     }
 

@@ -154,6 +154,7 @@ reply. "Count" rows show one line with a number rather than one line per place.
 | Fuses without an insert | `fuse-no-insert` | Note, count | Fuses that no part line serves. |
 | One part number, two article numbers | `article-conflict` | Warning | Fix: **Use … for all**. |
 | Part line names a fuse or position the device lacks | `part-for-missing` | Warning | |
+| Same part listed twice on one device | `part-twice` | Warning | One maker and part number on two or more lines of a device, its main part included. Two of a part is quantity 2 on one line: set the quantity the row gives on one line and delete the others. Lines for another fuse, position, connector half or kit are not repeats, nor are lengths. |
 | No part chosen | `no-part` | Note | A device, connector half, enclosure, rail, trunking run or busbar whose part names nothing to buy: it has no BOM row. Fix: **Choose part…** (the device with Parts (BOM) open; an enclosure or run selected on its panel page). |
 
 ### Ratings

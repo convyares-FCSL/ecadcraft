@@ -30,8 +30,8 @@ use crate::error::CmdError;
 use crate::plc::address::{MAX_BYTE, MAX_SIZE, snapshot};
 use crate::plc::card_type_of;
 use crate::plc::channels::{
-    Join, MAX_FENCE, MAX_INDEX, MAX_PIN, ch_value, channels_words, first_number, land_cell, landings, new_card_ops, pins_for, plan_cell, point_of,
-    points, role_at, role_named, roles_of, spacing_refusal,
+    Join, MAX_FENCE, MAX_INDEX, MAX_PIN, ch_value, channels_words, first_number, land_cell, landings, new_card_ops, numbered_for, pins_for,
+    plan_cell, point_of, points, renumber, role_at, role_named, roles_of, spacing_refusal,
 };
 use crate::plc::rack::{self, CardType, IO_TYPES, MAX_CHANNELS, RackRef, card_named, channel_count, rack_named, with_article};
 use crate::plc::signals;
@@ -372,6 +372,8 @@ pub struct ChannelsPlan {
     pub pins: Vec<String>,
     /// How many wires the cells landed on (one per point landed).
     pub wires: usize,
+    /// The card's other pins were renumbered for its new last channel.
+    pub renumbered: bool,
 }
 
 /// `plcchannels {card?, type?, first?, point?, from, to}`: one channel cell on
@@ -422,31 +424,49 @@ pub fn plan_channels(
             (c, tag, true)
         }
     };
-    let n = channel_count(doc, card);
     let first = first_number(doc, card);
     let roles = roles_of(starter);
     let pts = if new { BTreeMap::new() } else { points(doc, card) };
-    let mut used: BTreeSet<String> = if new { BTreeSet::new() } else { crate::devices::placing::labels_of(doc, card) };
     let mut next = match input.first {
         Some(x) => x.checked_sub(first).ok_or_else(|| CmdError::refused(format!("{tag}'s channels start at {first}.")))?,
         None => (0..MAX_INDEX).find(|i| !pts.contains_key(i)).unwrap_or(0),
     };
     let mut placed: Vec<u32> = Vec::new();
+    for _ in &landings {
+        while pts.contains_key(&next) && next < MAX_INDEX {
+            next += 1;
+        }
+        if !new && next >= channel_count(doc, card).max(MAX_CHANNELS) {
+            return Err(CmdError::refused(format!("{tag} has no channel left to draw.")));
+        }
+        placed.push(next);
+        next += 1;
+    }
+    // The pins are numbered once, for the card as it ends.
+    let last = placed.last().copied();
+    let (n, moved, mut used) = if new {
+        // The new card is made in `ops`: its count is the one it is made with.
+        let made = crate::plc::edit::current(doc, &ops, card).and_then(|d| match d.device_type {
+            ecad_model::DeviceType::PlcModule(m) => Some(m.channel_count()),
+            _ => None,
+        });
+        (made.unwrap_or(0).max(last.map_or(0, |i| i.saturating_add(1))), Vec::new(), BTreeSet::new())
+    } else {
+        let n = numbered_for(doc, card, last);
+        let (moved, used) = renumber(doc, card, numbered_for(doc, card, None), n)?;
+        (n, moved, used)
+    };
+    let renumbered = !moved.is_empty();
+    ops.extend(moved);
     let mut all_pins: Vec<String> = Vec::new();
     let def_terms = &starter.definition()?.connection_points;
     const NO_ROLE: &str = "The channel symbol has no point for that role.";
     const NO_POINT: &str = "The channel symbol has no point.";
     // The routes the cells change, planned together: a wire teed onto two crossed leads changes once.
     let mut edits = crate::wires::routes::RouteEdits::new(doc);
-    for l in &landings {
-        while pts.contains_key(&next) && next < MAX_INDEX {
-            next += 1;
-        }
-        if next >= n.max(1) && !new && next >= MAX_CHANNELS {
-            return Err(CmdError::refused(format!("{tag} has no channel left to draw.")));
-        }
-        let pins = pins_for(doc, (!new).then_some(card), n, next, &roles, &mut used);
-        let j = Join { index: next, pins: roles.iter().copied().zip(pins.clone()).collect() };
+    for (l, index) in landings.iter().zip(placed.iter().copied()) {
+        let pins = pins_for(doc, (!new).then_some(card), n, index, &roles, &mut used);
+        let j = Join { index, pins: roles.iter().copied().zip(pins.clone()).collect(), renumbered: Vec::new() };
         // The cell's first landing point sits on its crossing, the cell turned as its wire runs.
         let (role0, m0) = l.points.first().copied().ok_or(CmdError::refused(NO_POINT))?;
         let local = role_at(def_terms, role0).ok_or(CmdError::refused(NO_ROLE))?;
@@ -461,13 +481,11 @@ pub fn plan_channels(
                 .map_err(|e| CmdError::refused(format!("{e} (wire {})", crate::cables::slash::position_name(doc, m.position))))?;
             ops.extend(land);
         }
-        placed.push(next);
         all_pins.extend(pins);
-        next += 1;
     }
     ops.extend(edits.ops());
     let wires = landings.iter().map(|l| l.points.len()).sum();
-    Ok(ChannelsPlan { ops, card, tag, ty: t, starter: starter.key, placed, first, pins: all_pins, wires })
+    Ok(ChannelsPlan { ops, card, tag, ty: t, starter: starter.key, placed, first, pins: all_pins, wires, renumbered })
 }
 
 /// Where `plcchannels rest` draws: the first cell's place and the distance between cells.
@@ -542,14 +560,15 @@ pub fn plan_rest(
     let def = crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, starter, &mut ops)?;
     let roles = roles_of(starter);
     let mut used = crate::devices::placing::labels_of(doc, c);
+    let numbered = numbered_for(doc, c, None);
     for (k, i) in missing.iter().enumerate() {
-        let pins = pins_for(doc, Some(c), n, *i, &roles, &mut used);
-        let j = Join { index: *i, pins: roles.iter().copied().zip(pins).collect() };
+        let pins = pins_for(doc, Some(c), numbered, *i, &roles, &mut used);
+        let j = Join { index: *i, pins: roles.iter().copied().zip(pins).collect(), renumbered: Vec::new() };
         let dx = pitch * k as f64;
         let pl = Placement { origin: Pt::new(start.x + dx, start.y), rotation, mirror: false, scale: 1.0 };
         plan_cell(ids, page, style.clone(), def, starter, c, &j, pl, &mut ops)?;
     }
-    Ok(ChannelsPlan { ops, card: c, tag, ty: t, starter: starter.key, placed: missing, first, pins: Vec::new(), wires: 0 })
+    Ok(ChannelsPlan { ops, card: c, tag, ty: t, starter: starter.key, placed: missing, first, pins: Vec::new(), wires: 0, renumbered: false })
 }
 
 /// What `plcchannel` is given (besides its card).
@@ -827,6 +846,7 @@ pub fn plan_page_contents(
         let per_row = (((r - l - LEFT_MM) / w).floor() as usize).max(1);
         let roles = roles_of(starter);
         let mut used = crate::devices::placing::labels_of(doc, card);
+        let numbered = numbered_for(doc, card, None);
         let local = starter.definition()?.connection_points.first().map(|td| td.at).unwrap_or(Pt::new(0.0, 0.0));
         for (j, i) in pc.missing.iter().enumerate() {
             let col = j % per_row;
@@ -834,8 +854,8 @@ pub fn plan_page_contents(
                 y -= ROW_PITCH_MM;
             }
             let x = l + LEFT_MM + w * col as f64 + w / 2.0;
-            let pins = pins_for(doc, Some(card), pc.n, *i, &roles, &mut used);
-            let join = Join { index: *i, pins: roles.iter().copied().zip(pins).collect() };
+            let pins = pins_for(doc, Some(card), numbered, *i, &roles, &mut used);
+            let join = Join { index: *i, pins: roles.iter().copied().zip(pins).collect(), renumbered: Vec::new() };
             let pl = Placement { origin: Pt::new(x * k, y * k), rotation: Radians::from(Degrees(degrees)), mirror: false, scale: 1.0 };
             plan_cell(ids, id, style.clone(), def, starter, card, &join, pl, ops)?;
             x_next = x + w / 2.0;

@@ -111,7 +111,7 @@ the interactive prompts were not tested.
 | --- | --- | --- |
 | Fill, solid and hatched | Solid hatch, donut and wide polyline all refused; panel trunking has one fixed 45° hatch, drawn in code | A fill on a closed polyline and a circle: none, solid, 45° lines or dots, with its colour, and a spacing for lines and dots. It belongs to the shape, so it moves and copies with it |
 | Fill on panel items | Only trunking, and it can't be changed | Trunking and cut-outs take a fill from their style. Defaults (owner): trunking solid light grey, cut-outs 45° lines, so a cut-out in trunking shows |
-| Multi-line text | Refused, though the tool strip has **Note** and agents are offered `mtext` | One text with line breaks, one height and style. No mixed formatting |
+| Multi-line text | Refused; **Note** is greyed with the reason | One text with line breaks, one height and style. No mixed formatting |
 | Revision mark | None. A cloud can be drawn, but it is kept as a plain outline: nothing says which revision it is for, and Publish's **Revision clouds** choice is greyed | A triangle with the revision's letter, placed alone or with a cloud. Cloud and mark name their revision, so the letter comes from the revision table and Publish can show this revision's, all or none |
 | Plain shapes in a title block | A title block has its own list (`BlockItem`): lines and texts, no rectangle, circle, arc or polyline | The same shapes as a page and a symbol, beside its fields, logo and revision table |
 
@@ -151,11 +151,6 @@ text tool, so the cloud and the note are only in the caption's menu, and the sym
 - Ellipse, spline, wipeout, tables (`drawtable` covers them), groups, layers, dimension and text styles, layouts and
   viewports, constraints, block editing, external references, LISP, DWG, 3D.
 
-**Faults the review found on `dev`, to fix there and not wait for this**
-
-1. **Note** runs `mtext`, which a page refuses, so the tool can never make a note; agents are offered `mtext` too.
-2. `draworder` answers that it moved the object and records nothing.
-
 ## 4. Order of work
 
 0. **The doorway.** One small crate, `ecad-canvas`, becomes the only one that may depend on a `cadcraft-*` crate. For now
@@ -190,8 +185,8 @@ Agree the look of any new tool on screen before writing its tests.
 | --- | --- | --- |
 | 0.2.8: field-level operations, the format changes of section 3 | `translate/`, `convert.rs` | 0.2.8 lands first; step 4 starts after it |
 | 0.2.8: saving without Save | CADCraft's save and close prompts | Built in ECAD's own code, not as another CADCraft patch |
-| 0.2.9: door drawing at true size, printing | `export/` | Goes ahead in `dev`: the scale is ECAD's own code, above the DXF writer. The branch takes it in |
-| 0.2.10: theme | `cadcraft-ui-egui` theme | On ECAD's own tokens, in `dev`; the branch takes it in |
+| 0.2.12 and 0.2.13: door drawing at true size, printing | `export/` | Goes ahead in `dev`: the scale is ECAD's own code, above the DXF writer. The branch takes it in |
+| 0.2.14: theme | `cadcraft-ui-egui` theme | On ECAD's own tokens, in `dev`; the branch takes it in |
 
 - Merge `dev` into the branch at least weekly.
 - No more full CADCraft syncs. A single fix is copied when ECAD needs it.

@@ -264,6 +264,15 @@ impl App {
         r.map_err(AppError::refused)
     }
 
+    /// What the picker's search does when it finds nothing: Place Symbol asks for a symbol again and offers none, so the
+    /// symbol placed before is not on the cursor as if it had been found.
+    pub(crate) fn place_no_symbol(&mut self) {
+        if let Err(e) = self.cad.session.input(ecad_engine::cad::Input::Keyword(ecad_engine::devices::NO_SYMBOL.into())) {
+            self.cad.session.echo(e.to_string());
+        }
+        self.after_logic();
+    }
+
     /// Show or hide the debugger, inline in the Project panel's Developer section (which unfolds).
     pub fn toggle_debugger(&mut self) {
         self.debugger.open = !self.debugger.open;

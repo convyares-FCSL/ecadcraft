@@ -141,7 +141,7 @@ x: 0    12    36             106   128   150  170            290        345     
    ├────┼─────┼──────────────┼─────┼─────┼────┤  <title>     │  <title>         │ -5
    │ B  │2026…│Terminals add…│ CVA │ JS  │ JS ├──────────────┼────────┬─────────┤ -10
    │ A  │2026…│First issue   │ CVA │     │    │Customer      │Function│Location │
-   │    │     │              │     │     │    │  <customer>  │ =PWR   │ +09-02  │
+   │    │     │              │     │     │    │  <customer>  │ =PWR   │ +10-20  │
    │    │     │              │     │     │    ├──────────────┼──────┬─┴──┬──────┤ -20
    │    │     │              │     │     │    │Drawing no.   │Page  │Rev │Next  │
    │    │     │              │     │     │    │  <number>    │      │    │ 110  │
@@ -270,7 +270,7 @@ field as **one** transaction `Project properties` (several `SetProperty` and at 
 │ Drawing no.     [FCS-1708-E-001                    ] │
 │ Customer        [                                  ] │
 │ Status          [Draft                          ▾  ] │  editable combo
-│ Function        [=PWR      ]  Location [+09-02     ] │  defaults for pages
+│ Function        [=PWR      ]  Location [+10-20     ] │  defaults for pages
 │ ── Sheet ─────────────────────────────────────────── │
 │ Size [A3 420×297 ▾]  Columns [8 ] [Letters ▾]        │
 │                      Rows    [6 ] [Numbers ▾]        │

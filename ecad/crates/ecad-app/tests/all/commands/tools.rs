@@ -290,3 +290,32 @@ fn a_huge_selection_is_followed_only_so_far() {
     let picked = p.read(&mut t.cad.session, |p, _| tools::Picked::from_selection(p, uid, many)).unwrap();
     assert!(picked.truncated);
 }
+
+/// A page keeps no draw order, so every draw order command is refused in plain words, never answered as done.
+#[test]
+fn draw_order_is_refused_not_reported_as_done() {
+    let (_tmp, mut h, _) = crate::shell::on_the_demo::demo("draw-order");
+    let t = h.state_mut();
+    let before: Vec<Handle> = rectangle(t);
+    let n = head(t);
+    let order = |t: &App| -> Vec<Handle> { t.cad.session.doc().unwrap().model.iter().map(|e| e.handle).collect() };
+    let was = order(t);
+    let (a, b) = (format!("{:X}", before[0].0), format!("{:X}", before[1].0));
+    for (cmd, p) in [
+        ("draworder", json!({"handles": [a], "order": "front"})),
+        ("draworder", json!({"handles": [b], "order": "above", "reference": [a]})),
+        ("draworder.front", json!({"handles": [a]})),
+        ("draworder.back", json!({"handles": [b]})),
+        ("draworder.above", json!({"handles": [a], "reference": [b]})),
+        ("draworder.under", json!({"handles": [b], "reference": [a]})),
+        ("texttofront", json!({})),
+        ("texttofront.text", json!({})),
+        ("hatchtoback", json!({})),
+    ] {
+        let r = t.cad.run(cmd, p);
+        let e = r.expect_err(cmd).to_string();
+        assert!(e.contains("draw order"), "{cmd}: {e}");
+        assert_eq!((order(t), head(t)), (was.clone(), n), "{cmd} changed nothing");
+    }
+    assert!(t.submit_command("draworder").is_some_and(|e| e.contains("draw order")), "typed, before any prompt");
+}

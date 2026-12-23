@@ -472,6 +472,20 @@ fn every_command_ecad_refuses_is_refused_by_the_gate_through_mcp() {
     }
 }
 
+/// What a page cannot store is no agent's to run: multi-line text and every draw order command are refused by the gate.
+#[test]
+fn multi_line_text_and_draw_order_are_not_offered_through_mcp() {
+    let mut c = writer();
+    c.exec("wire", json!({"points": [[0, 0], [60, 0]]}));
+    let before = c.log();
+    for cmd in ["mtext", "draworder", "draworder.front", "draworder.back", "draworder.above", "draworder.under", "texttofront", "hatchtoback"] {
+        let r = c.exec_raw(cmd, json!({"text": "x", "at": [0, 0]}));
+        assert_eq!(r["isError"], json!(true), "{cmd}: {r}");
+        assert_eq!(r["content"][0]["text"].as_str(), Some(policy::not_offered(cmd).as_str()), "{cmd}");
+        assert_eq!(c.log(), before, "{cmd} recorded nothing");
+    }
+}
+
 // ---------- save and reopen ----------
 
 #[test]

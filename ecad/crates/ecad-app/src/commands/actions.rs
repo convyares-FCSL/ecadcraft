@@ -528,6 +528,11 @@ fn coming(_: &Context) -> Enabled {
     Enabled::Greyed { why: crate::text::label(COMING).into(), next: None }
 }
 
+/// Greyed: a page stores no multi-line text.
+fn note(_: &Context) -> Enabled {
+    Enabled::Greyed { why: tr!("commands.actions.a_page_keeps_no_multi_line").into(), next: Some("text.text") }
+}
+
 /// A cable reference end can be previewed.
 fn is_cable_reference(c: &Context) -> Enabled {
     match c.target {
@@ -695,7 +700,7 @@ pub const ACTIONS: &[Action] = &[
     coming_tool("box.both", "Function and location box", Icon::Box, ToolGroup::Location, 2),
     coming_tool("box.outline", "Device or PLC outline", Icon::Rectangle, ToolGroup::Location, 3),
     tool("text.text", "text", "Text", Icon::Text, ToolGroup::Text, 0, &["free text"]),
-    tool("text.note", "mtext", "Note", Icon::Properties, ToolGroup::Text, 1, &["multiline text"]),
+    Action { enabled: note, ..coming_tool("text.note", "Note", Icon::Properties, ToolGroup::Text, 1) },
     tool("text.cloud", "revcloud", "Revision cloud", Icon::Cloud, ToolGroup::Text, 2, &["revision"]),
     // ---- Device.
     slot("device.edittag", "deviceprops", Params::StartAt, "Edit tag", Icon::Edit, &[(K::Device, S::Top)], write),

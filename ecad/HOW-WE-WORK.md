@@ -6,7 +6,11 @@ rule changes, change it here, in the same commit as the change of practice.
 
 ## Release shape
 
-- **Lanes start in steps, at most three at once.** Each lane has its own worktree and one fixed build folder. On the PC
+- **The [roadmap](docs/roadmap.md) is the one list of work.** A lane's brief names its items by number. The pull request that builds
+  an item deletes its row, and what a lane puts off or finds missing is added there in the same pull request, not left in a note. The
+  overseer checks this before accepting a lane.
+- **Lanes start in steps: at most three at once on the PC, five on the Thor and then up to ten** while memory
+  and build times hold. Each lane has its own worktree and one fixed build folder. On the PC
   a lane is a linked session (desktop app); on the Thor it is a `worker` subagent that the overseer starts.
 - **First wave:** each lane works on its own feature branch.
 - **Finish:** the rest of a release goes on **one branch, `release/<version>-finish`**, one item at a time, with one PR
@@ -35,7 +39,8 @@ rule changes, change it here, in the same commit as the change of practice.
   build folder, check that no cargo, rustc or ECAD process is using it and nothing was written there in the last 15
   minutes.
 - **RAM (the PC, 32 GB):** four or five cargo runs at four jobs each is the ceiling, and three while the owner is working in
-  other apps. The Thor has 122 GB and 14 cores: three lanes at four jobs each.
+  other apps. The Thor has 122 GB and 14 cores: three lanes at four jobs each, or up to seven at two; beyond that, lanes take
+  turns to build.
 
 ## Lean working
 

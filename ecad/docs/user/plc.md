@@ -82,13 +82,18 @@ placed at the end of the cells it closes the box.
 - Each cell shows its channel number, its address and its description written upwards under it; a
   drawn spare reads `Spare`. The channel number hides on its own, leaving the pins, on a cell, a card, a page or
   the project: `showtext {"kind": "channel_number", "show": "no", "device": "<card id>"}`.
-- A card made by its first cell takes its channel count then, so its pins are numbered for it from the first channel:
+- A card made by its first cell takes its channel count then:
   `place {"symbol": "chtc", "at": [40, 95], "channels": 8}` numbers channel 0 `1`/`9`. `plcadd` takes `channels` and the
   `signal` its channels carry: `plcadd {"symbol": "plcrtd", "signal": "thermocouple", "channels": 8}` makes an RTD card
   drawn with `chtc` cells.
-- A channel point's label is its **pin** (`-A02:4`), given once and never renumbered: role by role, or
+- A channel point's label is its **pin** (`-A02:4`), numbered for the card's channel count: role by role (on 8
+  thermocouple channels, every `+` is `1`–`8` and every `-` is `9`–`16`), or
   channel by channel with the project default **Pin layout of a card**, or the card's own
   (`setprop {"device": "-A02", "key": "plc.pins", "value": "channel"}`).
+- A card that grows is numbered as if it had been made that long, whichever cell came first: raising its count, or
+  drawing a channel beyond its count (Checks then offers to raise the count), moves the pins the layout gave its
+  other channels, in the same step. A pin typed by hand (`plcchannel … "pins"`) stays, and no other pin takes its
+  number. Changing the pin layout never moves a pin already drawn. The card's tag, channel texts and addresses never move with it.
 - A wire on a channel that goes on through the card to another point is kept, never cut, and listed in
   Checks.
 
