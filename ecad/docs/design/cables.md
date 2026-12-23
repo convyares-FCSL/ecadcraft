@@ -122,5 +122,5 @@ A cable can be built in the cable list before it is drawn. It is an ordinary cab
 drawn**, never as an error. Each end has its own planned location and function: a cable spans two
 places, so the two ends differing is normal; a check fires only when a drawn end differs from that
 same end's plan. Glands, maker and part number default from the cable type and may be overridden per
-cable or per end. A drawn cable cannot be removed from the list; the refusal offers a go-to for each
+cable or per end; a gland neither gives is chosen for the type's outer diameter from the project's glands, and never stored. A drawn cable cannot be removed from the list; the refusal offers a go-to for each
 page it is drawn on.

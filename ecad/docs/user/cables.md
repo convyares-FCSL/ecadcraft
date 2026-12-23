@@ -233,8 +233,15 @@ are on the ribbon.
    (`-W01 is drawn on 2/D1. Delete it on its page.`).
 
 **Glands.** Each end's gland comes from the cable's own **Gland** box, else its cable type's gland
-(**Settings ▸ Standards ▸ Cable types**), shown as `from type` or `set here`. The list's
-**Glands** column reads `M20, M25`.
+(**Settings ▸ Standards ▸ Cable types**), else it is chosen for the cable's diameter; shown as `set here`,
+`from type` or `from diameter`. The list's **Glands** column reads `M20, M25`.
+
+To have glands chosen, list the ones you use once, each with the cable diameters it takes from its maker's
+datasheet: **Cable glands** (Settings ▸ Standards ▸ All defaults, group Cables), or typed,
+`setdefault {"key":"wiring.cable_glands","value":"M16=4-8, M20=7-12"}` (example figures; the app ships none). Then
+give the cable type its **Outer diameter**. Both ends take the smallest gland that fits, and follow when the list or
+the diameter changes. When none in the list fits, Checks says so with the diameter. A gland you type is
+kept as typed.
 
 **Cable types.** A cable's type gives its cores and size; a value typed on the cable wins over the
 type's. A type in use cannot be deleted. See [Styles](styles.md).
@@ -288,7 +295,7 @@ type is not in the project.
   no longer crosses it, only its dot goes, with no warning. Deleting a cable's last wire leaves an empty cable.
 - The fan's tails (at least 20) and bends (2.5) are fixed drawing units; the trunk's corners are
   sharp.
-- The **Gland** box is free text, not a list of sizes.
+- The **Gland** box is free text, and a gland typed there is not checked against the cable's diameter.
 - **Add to cable** has no cable picker of its own; it follows the next-spare-core rule.
 - A twist or screen mark sits on two cores; a screen round more than two cores is the slash's own oval.
 

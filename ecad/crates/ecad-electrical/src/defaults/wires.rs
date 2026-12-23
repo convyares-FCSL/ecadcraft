@@ -166,6 +166,53 @@ pub fn cable_form(doc: &ecad_model::Document, k: ecad_model::CableId) -> ecad_mo
         .unwrap_or_else(|| ecad_model::registry::resolve(doc, &CABLE_FORM, ecad_model::registry::Scope::project()).choice().unwrap_or_default())
 }
 
+/// A cable gland the project uses: its size, and the cable diameters it takes, in millimetres.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Gland {
+    pub size: String,
+    pub from: f64,
+    pub to: f64,
+}
+
+/// The word a gland list with no glands is stored as.
+const NO_GLANDS: &str = "none";
+
+/// Glands with the cable diameters each takes, `size=from-to` comma separated (`M16=4-8, M20=7-12`), each size once;
+/// `none` is the empty list.
+fn glands(s: &str) -> Option<Vec<Gland>> {
+    if s.trim().eq_ignore_ascii_case(NO_GLANDS) {
+        return Some(Vec::new());
+    }
+    let mut out: Vec<Gland> = Vec::new();
+    for item in s.split(',') {
+        let (size, takes) = item.split_once('=')?;
+        let (from, to) = takes.split_once('-')?;
+        let (size, from, to) = (size.trim(), crate::styles::cable::outer_diameter(from)?, crate::styles::cable::outer_diameter(to)?);
+        if !crate::styles::cable::is_gland(size) || from > to || out.iter().any(|g| g.size.eq_ignore_ascii_case(size)) {
+            return None;
+        }
+        out.push(Gland { size: size.to_string(), from, to });
+    }
+    Some(out)
+}
+
+/// `wiring.cable_glands`: the glands a cable with a diameter and no gland typed takes one from ([`glands`]). The
+/// diameters a gland takes are its maker's data and none are shipped.
+pub static CABLE_GLANDS: Entry = Entry {
+    key: "wiring.cable_glands",
+    label: "Cable glands (size=from-to mm)",
+    group: "Cables",
+    kind: Kind::Parsed { max_chars: 400, parse: |s| glands(s).is_some() },
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// The project's glands ([`CABLE_GLANDS`]); empty until typed.
+pub(crate) fn cable_glands(doc: &ecad_model::Document) -> Vec<Gland> {
+    glands(&ecad_model::registry::resolve(doc, &CABLE_GLANDS, ecad_model::registry::Scope::project()).text()).unwrap_or_default()
+}
+
 /// The project only: the numbering pass in `ecad_model` reads these three from the project
 /// ([`ecad_model::connectivity::wiring::Numbering`]), so a standard may not set them.
 const PROJECT: &[Level] = &[Level::Project];
@@ -232,4 +279,5 @@ pub static ENTRIES: &[&Entry] = &[
     &CABLE_DRAIN_LABEL,
     &CABLE_SLASH_LENGTH,
     &CABLE_TEXT_LEG_MIN,
+    &CABLE_GLANDS,
 ];

@@ -359,7 +359,7 @@ pub struct CableRow {
     pub drawn: bool,
     /// Each end's planned function and location as shown (`=PUMP +CAB1`), from, to.
     pub planned: [Option<String>; 2],
-    /// Each end's gland, its own or its cable type's, from, to.
+    /// Each end's gland, its own, its cable type's or the one chosen for its diameter, from, to.
     pub glands: [Option<String>; 2],
     /// Its shield word, its own or its cable type's (`none` shown as absent).
     pub shield: Option<String>,
@@ -796,6 +796,10 @@ impl Scope {
                 // take wire numbers.
                 if key == ecad_model::connectivity::wiring::WIRE_CATEGORY || key == ecad_model::connectivity::wiring::NUMBER_CORES_KEY {
                     self.all_wires = true;
+                }
+                // The project's glands reach every cable's row.
+                if key == crate::defaults::wires::CABLE_GLANDS.key {
+                    self.cables.extend(doc.cables().keys().copied());
                 }
                 // The registry's `terminal_block.*` defaults reach strips the same way.
                 if area == ecad_model::naming::keys::Area::TerminalBlock {
