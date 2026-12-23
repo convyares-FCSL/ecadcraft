@@ -40,7 +40,7 @@ Single pins and pin pairs can also be placed from the symbol picker (`socket4`, 
 - Hovering a pin shows its name with its half: `-X10.S:1`.
 - Each half's tag shows where the other half is drawn, as a reference in the project's style (see
   [References](references.md)).
-- The inspector shows the pin count and, for each half, its description, maker and part number, and its
+- The inspector shows the pin count and, for each half, its description, manufacturer and manufacturer part number, and its
   own location: **Location (socket)** and **Location (plug)**. An unset half shows the device's location
   faint.
 - From the datasheet, a connector takes **Rated current per contact**, **Rated voltage**, **IP rating

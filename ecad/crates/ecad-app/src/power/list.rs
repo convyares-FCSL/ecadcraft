@@ -93,7 +93,7 @@ impl CurrentSource {
     fn columns(peak: bool) -> Vec<Column> {
         let mut v = vec![
             Column::read(SOURCE.0, en!("library.browser.source"), Width::Initial(160.0)),
-            Column::read(TYPE.0, en!("cables.editor.type"), Width::Initial(130.0)),
+            Column::read(TYPE.0, en!("checks.which.field_device_type"), Width::Initial(130.0)),
             Column::read(POTENTIAL.0, en!("wires.detail.potential"), Width::Initial(90.0)),
             Column::read(CAPACITY.0, en!("devices.rating"), Width::Initial(90.0)).align(Align::Right),
             Column::read(RUNNING.0, en!("wires.rating.load"), Width::Initial(90.0)).align(Align::Right),

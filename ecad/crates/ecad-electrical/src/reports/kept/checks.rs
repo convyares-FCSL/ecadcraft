@@ -301,9 +301,9 @@ impl ReportModels {
                 at: None,
                 object: first.owner.device().map_or(Object::None, Object::Device),
                 said: if values.len() == 2 {
-                    Sentence::new("{pn} has two article numbers: {articles}")
+                    Sentence::new("{pn} has two supplier part numbers: {articles}")
                 } else {
-                    Sentence::new("{pn} has {n} article numbers: {articles}").with("n", values.len())
+                    Sentence::new("{pn} has {n} supplier part numbers: {articles}").with("n", values.len())
                 }
                 .with("pn", pn)
                 .with("articles", words.join(", ")),

@@ -14,7 +14,7 @@ placed, so a project never depends on a library file.
   **Find symbol**.
 - **Search**, at the left of the filter row: "Find a symbol by name, tag letter or pin". A family word finds a family:
   `protection`, `sensors`, `connectors`, `plc`.
-- **Filters**: **Source** (All, Built-in, Project) works; Poles, Contact, Standard and Maker are
+- **Filters**: **Source** (All, Built-in, Project) works; Poles, Contact, Standard and Manufacturer are
   greyed with their reason.
 - **The category tree** at the left, with the sources and their counts at its foot (**IEC
   built-in**, read-only, and **This project**). Tiles are grouped under their category; hover a
@@ -27,7 +27,7 @@ placed, so a project never depends on a library file.
 **Parts** lists the parts this project uses, read from its devices and enclosures: manufacturer, part
 number, description, how many use it, its size and which tags use it. It is not a catalogue yet and says
 so: a part is typed on its device, in Properties under Parts (BOM), and nothing is made or changed here.
-A device with no part number is not listed; the panel's head counts them.
+A device with no manufacturer part number is not listed; the panel's head counts them.
 
 ## Built-in symbols
 
@@ -74,7 +74,7 @@ its current setting range and breaking capacity (`2.5–4 A, 50 kA`), the overlo
    5 mm grid; a click off it is refused at the cursor. Type a label (`L+`, `PE`) or press Enter
    for none.
 4. **Text slot** (S): where a device text goes on each placed copy (tag, description, rating,
-   part number, maker, function, location…). With a slot selected, **R** turns it 90° and **H**
+   manufacturer part number, manufacturer, function, location…). With a slot selected, **R** turns it 90° and **H**
    and **V** step its alignment.
 5. **Origin** (O): the point the cursor holds when placing.
 6. In Details, give a name, a key (`psu1`) and a tag prefix (`G`). When every row is done,

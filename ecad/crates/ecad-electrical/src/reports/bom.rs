@@ -231,15 +231,15 @@ pub fn parse_qty(text: &str, metres: bool) -> Result<Qty, CmdError> {
     Ok(Qty(q))
 }
 
-/// A unit as typed: `m` (metres) or `pcs` (pieces, stored as no unit).
+/// A unit as typed: `m` (metres), or `each` or `pcs` (pieces, stored as no unit).
 ///
 /// # Errors
 /// Any other word.
 pub(crate) fn parse_unit(text: &str) -> Result<bool, CmdError> {
     match text.trim().to_ascii_lowercase().as_str() {
         "m" | "metre" | "metres" | "meter" | "meters" => Ok(true),
-        "pcs" | "pc" | "piece" | "pieces" | "" => Ok(false),
-        _ => Err(CmdError::refused("A unit is m (metres) or pcs (pieces).")),
+        "each" | "pcs" | "pc" | "piece" | "pieces" | "" => Ok(false),
+        _ => Err(CmdError::refused("A unit is m (metres) or each.")),
     }
 }
 

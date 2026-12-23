@@ -305,7 +305,7 @@ fn the_reports_keep_wires_off_the_bom_and_flag_missing_values() {
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.starts_with('\u{feff}'));
     // A Unit column after Qty.
-    assert!(text.contains(&format!("'+CP1,1,pcs,'{ta},")), "{text}");
+    assert!(text.contains(&format!("'+CP1,1,each,'{ta},")), "{text}");
     assert!(text.contains("\r\n"));
     // Nothing recorded by reading.
     let head = h.head();

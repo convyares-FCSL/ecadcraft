@@ -1,6 +1,7 @@
 //! The BOM, wire and cable rows the models hold, read by group and by device.
 
 use super::*;
+use ecad_model::objects::fields::FieldId;
 
 impl ReportModels {
     /// How many sheets the BOM-by-location page needs at `per` rows a sheet: from the rows per
@@ -118,8 +119,8 @@ impl ReportModels {
                 devices.push(c);
             }
         }
-        let article = agreed(&es, |e| e.article_number.as_deref(), "Article numbers differ");
-        let supplier = agreed(&es, |e| e.supplier.as_deref(), "Suppliers differ");
+        let article = agreed(&es, |e| e.article_number.as_deref(), FieldId::PartOrderCode.label());
+        let supplier = agreed(&es, |e| e.supplier.as_deref(), FieldId::PartSupplier.label());
         let ratings = rating_cells(&es);
         BomRow {
             location,
@@ -470,7 +471,7 @@ fn rating_cells<'e>(es: &[&'e Entry]) -> Vec<(&'static str, Agreed)> {
         .filter_map(|w| {
             let label = crate::reports::bom::rating_column_label(w);
             let value = |e: &'e Entry| e.ratings.iter().find(|(x, _)| *x == w).map(|(_, v)| v.as_str());
-            Some((w, agreed(es, value, &format!("{label} differs"))?))
+            Some((w, agreed(es, value, label)?))
         })
         .collect()
 }
@@ -481,7 +482,7 @@ const NAMED: usize = 4;
 /// The value `of` gives every entry of `es`, or, when two differ (an entry with none counts),
 /// `what` and each value with the entries that have it, in first-seen order. `None` when no
 /// entry has a value.
-fn agreed<'e>(es: &[&'e Entry], of: impl Fn(&'e Entry) -> Option<&'e str>, what: &str) -> Option<Agreed> {
+fn agreed<'e>(es: &[&'e Entry], of: impl Fn(&'e Entry) -> Option<&'e str>, label: &str) -> Option<Agreed> {
     let mut groups: Vec<(Option<&str>, Vec<String>)> = Vec::new();
     for e in es {
         let v = of(e);
@@ -509,7 +510,7 @@ fn agreed<'e>(es: &[&'e Entry], of: impl Fn(&'e Entry) -> Option<&'e str>, what:
                     format!("{} ({})", v.unwrap_or("none"), names.join(", "))
                 })
                 .collect();
-            Some(Agreed::Differ(format!("{what}: {}.", parts.join(", "))))
+            Some(Agreed::Differ(format!("{label} differs: {}.", parts.join(", "))))
         }
     }
 }

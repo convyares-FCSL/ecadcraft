@@ -258,13 +258,13 @@ impl Ed<'_> {
         let mut out = None;
         use ecad_model::objects::fields::FieldId as F;
         let names = self.names;
-        let named = |f: F, own: &'static str| crate::reports::report::field_label(names, f, own).to_string();
+        let named = |f: F| crate::reports::report::field_name(names, f);
         for (label, field, value) in [
-            (named(F::PanelMaker, tr!("cables.editor.maker")), "maker", part.maker()),
-            (named(F::PanelNumber, tr!("cables.editor.part_number")), "part_number", part.part_number()),
-            (named(F::PanelDescription, tr!("cables.editor.description")), "description", part.description.as_ref().map(|d| d.as_str())),
-            (named(F::PanelSupplier, tr!("checks.which.field_supplier")), "supplier", part.supplier()),
-            (named(F::PanelOrderCode, tr!("library.draft.article_number")), "article_number", part.order_code()),
+            (named(F::PanelMaker), "maker", part.maker()),
+            (named(F::PanelNumber), "part_number", part.part_number()),
+            (named(F::PanelDescription), "description", part.description.as_ref().map(|d| d.as_str())),
+            (named(F::PanelSupplier), "supplier", part.supplier()),
+            (named(F::PanelOrderCode), "article_number", part.order_code()),
         ] {
             let label = label.as_str();
             let current = value.unwrap_or_default().to_string();

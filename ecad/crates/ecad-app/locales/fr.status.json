@@ -359,10 +359,6 @@
     "en": "Location",
     "status": "draft"
   },
-  "cables.editor.maker": {
-    "en": "Maker",
-    "status": "draft"
-  },
   "cables.editor.members_assigned": {
     "en": "{members} assigned",
     "status": "draft"
@@ -385,10 +381,6 @@
   },
   "cables.editor.part": {
     "en": "Part",
-    "status": "draft"
-  },
-  "cables.editor.part_number": {
-    "en": "Part number",
     "status": "draft"
   },
   "cables.editor.planned_and_drawn": {
@@ -816,7 +808,7 @@
     "status": "draft"
   },
   "cmd.article": {
-    "en": "Article Number",
+    "en": "Set Supplier Part No",
     "status": "draft"
   },
   "cmd.bom": {
@@ -1711,10 +1703,6 @@
     "en": "Page properties",
     "status": "draft"
   },
-  "commands.actions.part_number": {
-    "en": "part number",
-    "status": "draft"
-  },
   "commands.actions.paste": {
     "en": "Paste",
     "status": "draft"
@@ -2228,7 +2216,7 @@
     "status": "draft"
   },
   "commands.tools.click_a_device_to_see_and": {
-    "en": "Click a device to see and change its tag, description, maker and part number",
+    "en": "Click a device to see and change its tag, description, manufacturer and manufacturer part number",
     "status": "draft"
   },
   "commands.tools.click_a_tag_or_label_then": {
@@ -3080,7 +3068,7 @@
     "status": "draft"
   },
   "devices.detail.no_part_yet_it_has_no": {
-    "en": "No part yet: it has no order code.",
+    "en": "No part yet: it has no Manufacturer Part No.",
     "status": "draft"
   },
   "devices.detail.no_parts_yet": {
@@ -3103,20 +3091,12 @@
     "en": "Save as a kit",
     "status": "draft"
   },
-  "devices.detail.the_main_part_is_first_and": {
-    "en": "The main part is first and gives the device its ratings. A line with no order code raises a check.",
-    "status": "draft"
-  },
   "devices.detail.the_tag_is_provisional": {
     "en": "The tag is provisional.",
     "status": "draft"
   },
   "devices.list.fixed": {
     "en": "Fixed",
-    "status": "draft"
-  },
-  "devices.list.main_part_order_code": {
-    "en": "Main part, order code",
     "status": "draft"
   },
   "devices.list.names_update_available": {
@@ -4384,7 +4364,7 @@
     "status": "draft"
   },
   "inspector.placing_view.checks_counts_tag_among_the_devices": {
-    "en": "Checks counts {tag} among the devices without a part number until you choose one.",
+    "en": "Checks counts {tag} among the devices without a manufacturer part number until you choose one.",
     "status": "draft"
   },
   "inspector.placing_view.contacts_offered_follow_the_part_set": {
@@ -4620,7 +4600,7 @@
     "status": "draft"
   },
   "library.browser.maker_any": {
-    "en": "Maker: any",
+    "en": "Manufacturer: any",
     "status": "draft"
   },
   "library.browser.makers": {
@@ -4676,7 +4656,7 @@
     "status": "draft"
   },
   "library.browser.parts_hold_manufacturer_data_part_numbers": {
-    "en": "Parts hold manufacturer data: part numbers, ratings and the symbols each part is drawn with. They come later.",
+    "en": "Parts hold manufacturer data: manufacturer part numbers, ratings and the symbols each part is drawn with. They come later.",
     "status": "draft"
   },
   "library.browser.place": {
@@ -5185,14 +5165,6 @@
   },
   "library.draft.a_point_goes_on_the_grid": {
     "en": "A point goes on the {grid} mm grid.",
-    "status": "draft"
-  },
-  "library.draft.article": {
-    "en": "Article",
-    "status": "draft"
-  },
-  "library.draft.article_number": {
-    "en": "Article number",
     "status": "draft"
   },
   "library.draft.point_key_is_already_here": {
@@ -6019,18 +5991,6 @@
     "en": "Item description",
     "status": "draft"
   },
-  "prompt.reports.interact.maker_none": {
-    "en": "Maker <none>",
-    "status": "draft"
-  },
-  "prompt.reports.interact.part_number_none": {
-    "en": "Part number <none>",
-    "status": "draft"
-  },
-  "prompt.reports.interact.quantity_1": {
-    "en": "Quantity <1>",
-    "status": "draft"
-  },
   "prompt.styles.interact.justify_two_letters_l_c_or": {
     "en": "Justify (two letters: L, C or R, then T, M or B)",
     "status": "draft"
@@ -6153,14 +6113,6 @@
   },
   "properties.other_ends": {
     "en": "Other ends",
-    "status": "draft"
-  },
-  "properties.pe_maker": {
-    "en": "PE maker",
-    "status": "draft"
-  },
-  "properties.pe_part_number": {
-    "en": "PE part number",
     "status": "draft"
   },
   "properties.positions": {

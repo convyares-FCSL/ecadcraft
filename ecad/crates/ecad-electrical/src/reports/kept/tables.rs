@@ -3,6 +3,7 @@
 use super::*;
 use crate::terminal_strips::checks::gap_pe;
 use ecad_model::Word;
+use ecad_model::objects::fields::FieldId;
 
 impl ReportModels {
     /// The BOM as a table (`Location` or `Locations` first), as the window shows it, in the
@@ -44,14 +45,14 @@ impl ReportModels {
         Table::of_columns(WireColumn::ALL, self.wires(), |c, r| c.cell(self, r)).with_names(WireColumn::ALL, &self.field_names)
     }
 
-    /// The cable report as a table; `Maker`, `Length` and `Designation` follow when any cable
+    /// The cable report as a table; `Manufacturer`, `Length` and `Designation` follow when any cable
     /// has them. Cables not drawn are listed; see
     /// [`ReportModels::cable_table_with`].
     pub fn cable_table(&self) -> Table {
         self.cable_table_with(true)
     }
 
-    /// The columns of the cable report, in order: the nine every report has, then `Maker`, `Length` and
+    /// The columns of the cable report, in order: the nine every report has, then `Manufacturer`, `Length` and
     /// `Designation` when any listed cable has them, then `Glands`, `Shield`, `Planned from` and `Planned to`
     /// when any has them, and `Drawn` when one is not drawn.
     pub fn cable_columns(&self, include_not_drawn: bool) -> Vec<CableColumn> {
@@ -125,7 +126,9 @@ impl ReportModels {
                         row.extend(std::iter::repeat_n(Cell::default(), 3));
                         row.push(Cell::ok(acc.mark()));
                         row.extend(std::iter::repeat_n(Cell::default(), 5));
-                        row.push(Cell::opt(&s.acc.gap_part(acc, pe_before).cloned(), || "No part number for this accessory.".into()));
+                        row.push(Cell::opt(&s.acc.gap_part(acc, pe_before).cloned(), || {
+                            format!("This accessory has no {}.", FieldId::PartNumber.label())
+                        }));
                         t.rows.push(row);
                         go.push(None);
                         continue;

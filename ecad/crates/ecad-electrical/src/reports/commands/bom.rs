@@ -472,7 +472,7 @@ pub(crate) fn plan_article(doc: &Document, part_number: &str, maker: Option<&str
     let n = targets.len();
     let message = match &after {
         Some(a) => format!("Set {a} on {n} part{} ({}).", if n == 1 { "" } else { "s" }, parts.join(", ")),
-        None => format!("Cleared the article number of {n} part{} ({}).", if n == 1 { "" } else { "s" }, parts.join(", ")),
+        None => format!("Cleared the supplier part number of {n} part{} ({}).", if n == 1 { "" } else { "s" }, parts.join(", ")),
     };
     Ok(ArticlePlan { ops, parts: n, message })
 }
@@ -866,7 +866,7 @@ impl Request for Article {
 }
 
 impl Generic for Article {
-    const TITLE: &'static str = "Article Number";
+    const TITLE: &'static str = "Set Supplier Part No";
 
     fn run(p: ArticleParams, cx: &mut Cx<'_>) -> Result<Outcome<ArticleReply>, CmdError> {
         let value = p.article_number.flatten().map(|t| t.text());
@@ -876,6 +876,6 @@ impl Generic for Article {
         plan.ops = crate::reports::accessories::fold(cx.doc, &scratch, plan.ops)?;
         let changed = !plan.ops.is_empty();
         let answer = ArticleReply { changed, parts: plan.parts, message: plan.message };
-        Ok(echoed(Outcome::edit_if_any("Set article number", plan.ops, answer)))
+        Ok(echoed(Outcome::edit_if_any("Set Supplier Part No", plan.ops, answer)))
     }
 }

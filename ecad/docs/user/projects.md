@@ -170,7 +170,7 @@ the revisions are in **Release ▸ Revisions** and in History.
   - **Wires and cables:** colour spelling, label height, which wires get a label, and wire numbers per net or per wire
     ([Wires](wires.md#wire-settings));
   - **Terminals and connectors:** the project's strip defaults: what each accessory and terminal type is bought as
-    (maker, part number, supplier, order code, description; a strip's own field wins), the jumper bar length and
+    (Manufacturer, Manufacturer Part No, Supplier, Supplier Part No, Description; a strip's own field wins), the jumper bar length and
     markers per card for a strip without its own ([Terminal strips](terminal-strips.md#accessories)); each box
     writes when you leave it, Esc puts it back; then its defaults;
   - **Parts list**, **PLC** and **Panel, power and ratings:** their defaults;

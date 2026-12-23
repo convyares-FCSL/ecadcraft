@@ -345,6 +345,8 @@ impl Blanks {
             let said = match (f.object(), n == 1) {
                 (Object::Device, true) => Sentence::new("1 device has no {field}"),
                 (Object::Device, false) => Sentence::new("{n} devices have no {field}"),
+                (Object::Part, true) if *f == FieldId::AccessoryDescription => Sentence::new("1 accessory has no {field}"),
+                (Object::Part, false) if *f == FieldId::AccessoryDescription => Sentence::new("{n} accessories have no {field}"),
                 (Object::Part, true) => Sentence::new("1 part has no {field}"),
                 (Object::Part, false) => Sentence::new("{n} parts have no {field}"),
                 (Object::Item, true) => Sentence::new("1 item has no {field}"),
@@ -359,6 +361,8 @@ impl Blanks {
                 (Object::Page, false) => Sentence::new("{n} pages have no {field}"),
                 (Object::Strip, true) if *f == FieldId::StripAccessoryNumber => Sentence::new("1 strip accessory has no {field}"),
                 (Object::Strip, false) if *f == FieldId::StripAccessoryNumber => Sentence::new("{n} strip accessories have no {field}"),
+                (Object::Strip, true) if f.item().is_some() => Sentence::new("1 terminal strip's terminals have no {field}"),
+                (Object::Strip, false) if f.item().is_some() => Sentence::new("{n} terminal strips' terminals have no {field}"),
                 (Object::Strip, true) => Sentence::new("1 terminal strip has no {field}"),
                 (Object::Strip, false) => Sentence::new("{n} terminal strips have no {field}"),
                 (Object::CableType, true) => Sentence::new("1 cable type has no {field}"),

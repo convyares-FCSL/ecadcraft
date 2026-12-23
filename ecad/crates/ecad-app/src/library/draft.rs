@@ -10,6 +10,7 @@
 use crate::AppError;
 use ecad_model::geometry::units::Degrees;
 use ecad_model::geometry::units::Radians;
+use ecad_model::objects::fields::FieldId;
 use ecad_text_macros::tr;
 use std::collections::BTreeMap;
 
@@ -119,9 +120,9 @@ pub(crate) const SLOT_TEXTS: [(&str, &str, &str); 8] = [
     ("tag", "Tag", "-K01"),
     ("description", "Description", "Description"),
     ("rating", "Rating", "10 A"),
-    ("part_number", "Part number", "Part number"),
-    ("maker", "Maker", "Maker"),
-    ("article_number", "Article number", "Article"),
+    ("part_number", FieldId::PartNumber.label(), FieldId::PartNumber.label()),
+    ("maker", FieldId::PartMaker.label(), FieldId::PartMaker.label()),
+    ("article_number", FieldId::PartOrderCode.label(), FieldId::PartOrderCode.label()),
     ("function", "Function", "Function"),
     ("location", "Location", "+L1"),
 ];

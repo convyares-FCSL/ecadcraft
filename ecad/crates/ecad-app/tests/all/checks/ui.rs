@@ -274,7 +274,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     let blank = |end: &str| rows.iter().any(|r| r.check.kind == Kind::RequiredBlank && r.check.which().ends_with(end));
     assert!(blank("no Function"), "{rows:?}");
     assert!(rows.iter().any(|r| r.check.kind == Kind::CoreOpen), "{rows:?}");
-    assert!(blank("no Manufacturer part number"), "{rows:?}");
+    assert!(blank("no Manufacturer Part No"), "{rows:?}");
     let pe = rows.iter().find(|r| r.check.which() == "-M01:PE").unwrap().clone();
     assert_eq!(pe.locator, "4/C2");
     click(&mut h, &panel::row_label(&pe));

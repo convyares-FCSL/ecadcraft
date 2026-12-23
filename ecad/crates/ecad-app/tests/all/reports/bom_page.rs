@@ -40,7 +40,7 @@ fn the_ruled_bom_page_has_the_pack_form() {
     let (_tmp, mut h, _) = demo("bom-ruled");
     let (cols, rows) = laid(&mut h);
     assert!(rows.iter().all(|r| !r.marks.ruled), "the list is the default");
-    assert!(cols.iter().any(|c| c == "Part number"));
+    assert!(cols.iter().any(|c| c == "Manufacturer Part No"));
     run(&mut h, "setdefault", json!({"key": "bom.page.form", "value": "ruled"}));
     // The sensor and its plug, bought (a part-less device or run has no row).
     let doc = crate::pages::project_panel::doc(&mut h);
@@ -53,7 +53,7 @@ fn the_ruled_bom_page_has_the_pack_form() {
     let rail = crate::pages::project_panel::doc(&mut h).panel_items().iter().find(|(_, it)| it.is_rail()).map(|(id, _)| id.hex()).unwrap();
     run(&mut h, "rail", json!({"item": rail, "part_number": "TS35-2M", "maker": "Generic"}));
     let (cols, rows) = laid(&mut h);
-    for c in ["Tag", "Description", "Manufacturer", "Manufacturer Part No", "Supplier", "Article number", "Qty", "Unit"] {
+    for c in ["Tag", "Description", "Manufacturer", "Manufacturer Part No", "Supplier", "Supplier Part No", "Qty", "Unit"] {
         assert!(cols.iter().any(|x| x == c), "{c} in {cols:?}");
     }
     assert!(!cols.iter().any(|x| x == "Location" || x == "Function"), "optional columns are off");

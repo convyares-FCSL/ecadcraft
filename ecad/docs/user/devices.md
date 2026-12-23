@@ -1,6 +1,6 @@
 # Devices
 
-A **device** is a real part with a **tag** (`-K01`), its properties (description, maker, part
+A **device** is a real part with a **tag** (`-K01`), its properties (description, manufacturer, manufacturer part
 number, function `=`, location `+`) and its connection points. It is drawn by one or more
 **symbols**, on one page or several: a contactor's coil on page 2 and its contacts on pages 2 and
 3 are all `-K01`. Where symbols come from is in [Library](library.md); wires between connection
@@ -152,13 +152,13 @@ function and location, and how boxes propose them, are in [Locations](locations.
 Typed: `setprop {"device":"<id>","key":"description","value":"Main contactor"}`. A new device has no
 description: its symbol's name is not typed data. Until one is typed, the device lists, the hover and the BOM
 show its symbol's name, and nothing is drawn for it on the page. A device with no part keeps its BOM row and is
-counted by the Checks row **Devices without a part number**.
+counted by the Checks row **No part chosen**.
 
 ## Find and list devices
 
 - The **Devices** panel (tool strip): search, grouping by **None**, **Location**, **Function** or
   **Type**, and **Not on a page yet** first. A click goes to the device's first symbol.
-- **Devices ▸ Devices**: one row per device with Tag, Description, Function, Location, Maker, Part
+- **Devices ▸ Devices**: one row per device with Tag, Description, Function, Location, Manufacturer, Manufacturer Part
   number, Parts, Current, Loss (its heat at rated load), Panel (Placed, To place, or a dash
   when its location has no enclosure), Symbol and On page ("not yet" for a device on no page). Current is what
   the device draws; for a breaker, a fuse or an overload relay it is the rated current or setting range with its

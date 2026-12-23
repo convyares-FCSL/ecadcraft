@@ -42,7 +42,7 @@ impl Repeat {
         let n = self.lines.len();
         let s = match (&self.kept, self.sum) {
             (Err(x), _) => return x.said(tag, pn, n),
-            (Ok(_), Some(q)) => Sentence::new("{tag} lists {pn} on {n} lines: keep one line with quantity {qty}").with("qty", q.to_string()),
+            (Ok(_), Some(q)) => Sentence::new("{tag} lists {pn} on {n} lines: keep one line with Qty {qty}").with("qty", q.to_string()),
             (Ok(_), None) => Sentence::new("{tag} lists {pn} on {n} lines, together more than one line holds"),
         };
         s.with("tag", tag.to_string()).with("pn", pn.to_string()).with("n", n)
@@ -63,7 +63,7 @@ impl Differ {
     pub(crate) fn said(&self, tag: &str, pn: &str, n: usize) -> Sentence {
         let (s, values) = match self {
             Differ::Supplier(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different suppliers ({values})"), v),
-            Differ::OrderCode(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different article numbers ({values})"), v),
+            Differ::OrderCode(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different supplier part numbers ({values})"), v),
             Differ::Description(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different descriptions ({values})"), v),
             Differ::Pack(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different pack sizes ({values})"), v),
         };

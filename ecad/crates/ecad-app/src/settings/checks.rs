@@ -161,6 +161,14 @@ fn identity(object: Object) -> &'static str {
     }
 }
 
+/// A row's own name in the language shown, after its item where the object has more than one (`Terminal: Supplier`).
+fn name_of(r: &Row) -> String {
+    match r.field.item() {
+        Some(item) => crate::text::item_label(&format!("{item}: {}", r.row.label)),
+        None => crate::text::label(&r.row.label).to_string(),
+    }
+}
+
 /// Which level a row's values come from: the project's own, else the standard's, else built in.
 fn from_words(r: &Row) -> &'static str {
     let any = |w: &str| r.row.required_from == w || r.row.name_from == w;
@@ -306,9 +314,7 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: 
             Filter::Renamed => r.row.name_from != "builtin",
             Filter::ThisProject => r.project,
         })
-        .filter(|r| {
-            find.is_empty() || crate::text::label(&r.row.label).to_lowercase().contains(&find) || r.row.shown_as.to_lowercase().contains(&find)
-        })
+        .filter(|r| find.is_empty() || name_of(r).to_lowercase().contains(&find) || r.row.shown_as.to_lowercase().contains(&find))
         .collect();
     let name_w = (ui.available_width() * NAME_SHARE).clamp(NAME_MIN_W, NAME_W);
     let grid = egui::Grid::new(TABLE).num_columns(5).spacing([space::XL, space::S]).striped(false).show(ui, |ui| {
@@ -319,7 +325,8 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: 
         ui.end_row();
         for r in &shown {
             let word = r.field.word();
-            let label = crate::text::label(&r.row.label);
+            let label = name_of(r);
+            let label = label.as_str();
             // The note sits under the field's words, so a long one in any language does not widen the row.
             ui.vertical(|ui| {
                 ui.label(egui::RichText::new(label).color(ecad_widgets::color(s.text)));

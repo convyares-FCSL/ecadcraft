@@ -129,7 +129,7 @@ pub const TOOLS: &[Tool] = &[
         id: "ecad.deviceprops",
         group: "Components",
         label: "Device Properties",
-        tooltip: "Click a device to see and change its tag, description, maker and part number",
+        tooltip: "Click a device to see and change its tag, description, manufacturer and manufacturer part number",
         kind: Kind::Start("deviceprops"),
     },
     Tool {

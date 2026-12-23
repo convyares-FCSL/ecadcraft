@@ -59,7 +59,7 @@ fn columns_menu_writes_the_article_column_and_nested_layout() {
     let deltas: Deltas = Arc::default();
     let mut h = fixture(Some(deltas.clone()));
     let t = table(&h);
-    assert!(!t.headers.contains(&"Article number"));
+    assert!(!t.headers.contains(&"Supplier Part No"));
     let aux = t.rows.iter().find(|r| r[5].text == "AB-1NO").expect("the aux block row");
     assert_eq!((aux[1].text.as_str(), aux[2].text.as_str()), ("3", "-K03, -K04, -K05"));
     // Columns ▸ Article number: one transaction, the column appears.
@@ -71,7 +71,7 @@ fn columns_menu_writes_the_article_column_and_nested_layout() {
     ok(&mut h, r#"article {"part_number":"AB-1NO","article_number":"A-0110"}"#);
     h.run_steps(3);
     let t = table(&h);
-    assert_eq!(t.headers.last(), Some(&"Article number"));
+    assert_eq!(t.headers.last(), Some(&"Supplier Part No"));
     assert_eq!(t.rows.iter().find(|r| r[5].text == "AB-1NO").unwrap()[7].text, "A-0110");
     save(&h, &deltas, "047-reports-article.png");
     // Columns ▸ Lines under devices: each device's line under it.

@@ -312,7 +312,7 @@ check_kinds! {
     /// Fuses (of banks, strips and fuse terminals) that no part line serves (one count row).
     FuseNoInsert = "fuse-no-insert", Info, "Fuses without an insert", count;
     /// One part number with two article numbers.
-    ArticleConflict = "article-conflict", Warning, "One part number, two article numbers";
+    ArticleConflict = "article-conflict", Warning, "One part, two Supplier Part Nos";
     /// A part line's `for` names a fuse or position the device does not have.
     PartForMissing = "part-for-missing", Warning, "Part line names a fuse or position the device lacks";
     /// A device lists one part on two or more lines that serve the same thing: two of a part is quantity 2 on one line.

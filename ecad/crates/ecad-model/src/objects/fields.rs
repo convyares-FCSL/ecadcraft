@@ -80,8 +80,10 @@ macro_rules! field_ids {
                 }
             }
 
-            /// Its own name (an English key).
-            pub fn label(self) -> &'static str {
+            /// Its own name (an English key): the one source of the words a person sees for the field
+            /// (docs/reference/fields.md, "Shown names"). A name two fields share says the same thing of two
+            /// items; [`FieldId::item`] says which where a list has no heading.
+            pub const fn label(self) -> &'static str {
                 match self {
                     $(FieldId::$variant => $label,)*
                 }
@@ -107,30 +109,30 @@ field_ids! {
     DeviceDatasheet, Device, "device.datasheet", "Datasheet", false;
 
     PartMaker, Part, "part.maker", "Manufacturer", true;
-    PartNumber, Part, "part.part_number", "Manufacturer part number", true;
+    PartNumber, Part, "part.part_number", "Manufacturer Part No", true;
     PartSupplier, Part, "part.supplier", "Supplier", false;
-    PartOrderCode, Part, "part.order_code", "Supplier part number", false;
+    PartOrderCode, Part, "part.order_code", "Supplier Part No", false;
     PartDescription, Part, "part.description", "Description", false;
-    AccessoryDescription, Part, "accessory.description", "Accessory description", true;
-    PartQuantity, Part, "part.quantity", "Quantity", true;
+    AccessoryDescription, Part, "accessory.description", "Description", true;
+    PartQuantity, Part, "part.quantity", "Qty", true;
     PartUnit, Part, "part.unit", "Unit", true;
     PartPack, Part, "part.pack", "Pack size", false;
 
     ItemDescription, Item, "item.description", "Description", true;
     ItemMaker, Item, "item.maker", "Manufacturer", true;
-    ItemNumber, Item, "item.part_number", "Manufacturer part number", true;
+    ItemNumber, Item, "item.part_number", "Manufacturer Part No", true;
     ItemSupplier, Item, "item.supplier", "Supplier", false;
-    ItemOrderCode, Item, "item.order_code", "Supplier part number", false;
-    ItemQuantity, Item, "item.quantity", "Quantity", true;
+    ItemOrderCode, Item, "item.order_code", "Supplier Part No", false;
+    ItemQuantity, Item, "item.quantity", "Qty", true;
     ItemUnit, Item, "item.unit", "Unit", true;
     ItemPack, Item, "item.pack", "Pack size", false;
     ItemLocation, Item, "item.location", "Location", false;
     ItemFunction, Item, "item.function", "Function", false;
 
     PanelMaker, PanelPart, "panel.maker", "Manufacturer", false;
-    PanelNumber, PanelPart, "panel.part_number", "Manufacturer part number", false;
+    PanelNumber, PanelPart, "panel.part_number", "Manufacturer Part No", false;
     PanelSupplier, PanelPart, "panel.supplier", "Supplier", false;
-    PanelOrderCode, PanelPart, "panel.order_code", "Supplier part number", false;
+    PanelOrderCode, PanelPart, "panel.order_code", "Supplier Part No", false;
     PanelDescription, PanelPart, "panel.description", "Description", false;
     PanelPack, PanelPart, "panel.pack", "Pack size", false;
 
@@ -146,16 +148,16 @@ field_ids! {
     CableShield, Cable, "cable.shield", "Shield", false;
     CableLength, Cable, "cable.length", "Run length", true;
     CableMaker, Cable, "cable.maker", "Manufacturer", true;
-    CableNumber, Cable, "cable.part_number", "Manufacturer part number", true;
+    CableNumber, Cable, "cable.part_number", "Manufacturer Part No", true;
     CableSupplier, Cable, "cable.supplier", "Supplier", false;
-    CableOrderCode, Cable, "cable.order_code", "Supplier part number", false;
+    CableOrderCode, Cable, "cable.order_code", "Supplier Part No", false;
     CableEndLocation, Cable, "cable.end_location", "End location", true;
     CableGland, Cable, "cable.gland", "Gland", false;
 
     TypeMaker, CableType, "cable_type.maker", "Manufacturer", true;
-    TypeNumber, CableType, "cable_type.part_number", "Manufacturer part number", true;
+    TypeNumber, CableType, "cable_type.part_number", "Manufacturer Part No", true;
     TypeSupplier, CableType, "cable_type.supplier", "Supplier", false;
-    TypeOrderCode, CableType, "cable_type.order_code", "Supplier part number", false;
+    TypeOrderCode, CableType, "cable_type.order_code", "Supplier Part No", false;
     TypeDescription, CableType, "cable_type.description", "Description", false;
     TypeSize, CableType, "cable_type.size", "Size", true;
     TypeCores, CableType, "cable_type.cores", "Cores offered", true;
@@ -165,12 +167,12 @@ field_ids! {
     TypeDiameter, CableType, "cable_type.outer_diameter", "Outer diameter", false;
 
     StripOffer, Strip, "strip.offer", "Offer", false;
-    StripMaker, Strip, "strip.maker", "Terminal manufacturer", true;
-    StripNumber, Strip, "strip.part_number", "Terminal part number", true;
-    StripSupplier, Strip, "strip.supplier", "Terminal supplier", false;
-    StripOrderCode, Strip, "strip.order_code", "Terminal supplier part number", false;
+    StripMaker, Strip, "strip.maker", "Manufacturer", true;
+    StripNumber, Strip, "strip.part_number", "Manufacturer Part No", true;
+    StripSupplier, Strip, "strip.supplier", "Supplier", false;
+    StripOrderCode, Strip, "strip.order_code", "Supplier Part No", false;
     StripLevelLabel, Strip, "strip.level_label", "Label per level", false;
-    StripAccessoryNumber, Strip, "strip.accessory_part_number", "Accessory part number", true;
+    StripAccessoryNumber, Strip, "strip.accessory_part_number", "Manufacturer Part No", true;
 
     ConnectorFamily, Connector, "connector.family", "Family", false;
     ConnectorSize, Connector, "connector.size", "Size", false;
@@ -196,6 +198,16 @@ field_ids! {
 }
 
 impl FieldId {
+    /// The item within its object the field belongs to, when the object has more than one (an English key): a
+    /// strip's terminals and its accessories, a device's accessory.
+    pub fn item(self) -> Option<&'static str> {
+        match self {
+            FieldId::StripMaker | FieldId::StripNumber | FieldId::StripSupplier | FieldId::StripOrderCode => Some("Terminal"),
+            FieldId::StripAccessoryNumber | FieldId::AccessoryDescription => Some("Accessory"),
+            _ => None,
+        }
+    }
+
     /// The field written `word`.
     pub fn parse(word: &str) -> Option<FieldId> {
         FieldId::ALL.into_iter().find(|f| f.word() == word)

@@ -116,7 +116,7 @@ The project's checks are on Release ▸ **Checks**; the bottom bar's checks coun
 - The foot says what the colours mean and gives the tab's counts; while a filter is on, Devices counts what
   it shows of all (`4 of 11 devices`). A filter that hides every row says `Nothing matches the filter.`
 - Click a row: Properties shows that item only, with where it is drawn (a go-to), its own
-  checks and its sections. Devices keeps the property editor (Tag, Description, Maker, Part
+  checks and its sections. Devices keeps the property editor (Tag, Description, Manufacturer, Manufacturer Part
   number…), which runs the same commands as editing on the page.
 
 The tables sort (click a header), filter (the search field and chips), group, select several rows

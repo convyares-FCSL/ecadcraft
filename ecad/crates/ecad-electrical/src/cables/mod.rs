@@ -12,6 +12,7 @@ pub mod layout;
 pub mod marks;
 pub mod slash;
 pub mod words;
+use ecad_model::objects::fields::FieldId;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::{CableId, Document, ItemKind, PageId, Primitive, StyleRef, Subject};
@@ -135,15 +136,15 @@ impl CableField {
     pub fn label(self) -> String {
         match self {
             CableField::Tag => "Tag".into(),
-            CableField::CableType => "Cable type".into(),
-            CableField::Type => "Type".into(),
+            CableField::CableType => FieldId::CableType.label().into(),
+            CableField::Type => FieldId::CableType.label().into(),
             CableField::Cores => "Cores".into(),
             CableField::Length => "Length".into(),
             CableField::Shield => "Shield".into(),
-            CableField::Maker => "Maker".into(),
-            CableField::Supplier => "Supplier".into(),
-            CableField::ArticleNumber => "Supplier Part No".into(),
-            CableField::PartNumber => "Part number".into(),
+            CableField::Maker => FieldId::CableMaker.label().into(),
+            CableField::Supplier => FieldId::CableSupplier.label().into(),
+            CableField::ArticleNumber => FieldId::CableOrderCode.label().into(),
+            CableField::PartNumber => FieldId::CableNumber.label().into(),
             CableField::Description => "Description".into(),
             CableField::Gland(s) => format!("Gland, {}", s.words()),
             CableField::EndLocation(s) => format!("Planned location, {}", s.words()),
@@ -155,17 +156,19 @@ impl CableField {
     /// translates when shown.
     pub fn phrase(self) -> Fill {
         let side = |s: Side| Fill::Word(s.words());
+        // A part's field reads by its own name wherever it is said.
+        let named = |f: FieldId| Fill::from(Sentence::new(f.label()));
         match self {
             CableField::Tag => Fill::Word("tag"),
             CableField::CableType => Fill::Word("cable type"),
-            CableField::Type => Fill::Word("type"),
+            CableField::Type => Fill::Word("cable type"),
             CableField::Cores => Fill::Word("cores"),
             CableField::Length => Fill::Word("length"),
             CableField::Shield => Fill::Word("shield"),
-            CableField::Maker => Fill::Word("maker"),
-            CableField::Supplier => Fill::Word("supplier"),
-            CableField::ArticleNumber => Fill::Word("supplier part no"),
-            CableField::PartNumber => Fill::Word("part number"),
+            CableField::Maker => named(FieldId::CableMaker),
+            CableField::Supplier => named(FieldId::CableSupplier),
+            CableField::ArticleNumber => named(FieldId::CableOrderCode),
+            CableField::PartNumber => named(FieldId::CableNumber),
             CableField::Description => Fill::Word("description"),
             CableField::Gland(s) => Sentence::new("gland, {side}").with("side", side(s)).into(),
             CableField::EndLocation(s) => Sentence::new("planned location, {side}").with("side", side(s)).into(),

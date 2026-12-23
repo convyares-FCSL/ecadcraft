@@ -30,7 +30,7 @@ right, each with its overall dimensions (the plate's height on its left, the doo
 between them stays clear) and a caption (`Mounting plate 530 × 730`), all inside the frame's drawing area, clear
 of the title block. The frame has its grid references round it, as on a schematic page. Rails show their centre
 line, trunking its hatch and size (`60×80`, moved along the run clear of any text drafted over it), cut-outs a dashed outline with a centre cross. A device's
-footprint is its datasheet size, with its tag and part number (a tag too wide for its footprint is written in full
+footprint is its datasheet size, with its tag and manufacturer part number (a tag too wide for its footprint is written in full
 above it, turned up to read from the left); a device with no size is drawn dashed at the
 standard's placeholder size with `size?`, and while the page has one a line under the plate's caption says so
 ("Dashed, size?: no size yet, drawn 45 × 90. Give the device its size to draw it to scale."). A door device with a
@@ -240,14 +240,14 @@ door after the door is taken away is listed too (`-S01 is on the door, which +CP
 ## The right panel
 
 With nothing selected on a panel layout page the right panel shows the enclosure, whichever card is open, as it does in Panels ▸ Panels
-and in Calculations ▸ Heat: **Identity** (its location, W × H × D, the plate's W × H, **Door** (Has a door or No door) and, with a door, its W × H), **Parts (BOM)** (its one part line, typed there: Maker, Part number, Description, Supplier, Article number and Pack size) and **Page** (the
+and in Calculations ▸ Heat: **Identity** (its location, W × H × D, the plate's W × H, **Door** (Has a door or No door) and, with a door, its W × H), **Parts (BOM)** (its one part line, typed there: Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No and Pack size) and **Page** (the
 page's **Scale**). Select a rail, trunking run or cut-out to see its section:
 
 - **Rail:** Profile, Length, Start X, Y, Axis, **Used** (`412 of 500 mm · 9 devices`) and its part.
 - **Trunking:** Size W × D (one of the standard's sizes; a run's own size not among them shows first), Type (Slotted, Closed, Tray), Length, Start, Axis, Cut length, **Fill** (`58 % of
   50 %`, in the warning colour over the limit; `no data` while a wire's cross-section has no outer diameter),
   the wires counted, **Use 60 × 100** when over the limit and a standard size fits, Fill limit and its part.
-- **A run's part:** Maker, Part number, Description, Supplier and Article number. The BOM counts a rail or trunking run in
+- **A run's part:** Manufacturer, Manufacturer Part No, Description, Supplier and Supplier Part No. The BOM counts a rail or trunking run in
   metres, so it has no Pack size.
 - **Cut-out:** Size (`120x120` or a diameter `22.5`), Centre X, Y and Note.
 

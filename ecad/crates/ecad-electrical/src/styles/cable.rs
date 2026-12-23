@@ -7,6 +7,7 @@
 //! [`ecad_model::Cable::cable_type`]; the registry has no cable level.
 //! The cable's free `type` text is unchanged and still drives its core offer.
 
+use ecad_model::objects::fields::FieldId;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
@@ -74,11 +75,11 @@ static FIELDS: [Field; 17] = [
         slot: Slot::new(&crate::defaults::data::DATA),
         over: None,
     },
-    Field { key: "part_number", label: "Part number", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
-    Field { key: "maker", label: "Maker", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
+    Field { key: "part_number", label: FieldId::TypeNumber.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
+    Field { key: "maker", label: FieldId::TypeMaker.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field { key: "description", label: "Description", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
-    Field { key: "supplier", label: "Supplier", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
-    Field { key: "article_number", label: "Supplier Part No", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
+    Field { key: "supplier", label: FieldId::TypeSupplier.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
+    Field { key: "article_number", label: FieldId::TypeOrderCode.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     // The cable's defaults.
     Field {
         key: TYPE_CORES,

@@ -153,7 +153,7 @@ fn the_fuse_page_types_a_fuse_by_its_part_description_and_rates_it_apart() {
     assert!(!rating.is_empty(), "the fuse has a rating to tell apart from its type");
     let p = page(&mut h, json!({"generated": "fuses"}));
     let (cols, rows) = laid(&mut h, p, GenKind::Fuses);
-    let ty = cell(&cols, &rows, "-F23", "Type");
+    let ty = cell(&cols, &rows, "-F23", "Device type");
     assert_eq!(ty, "Glass fuse link", "Type reads the part line's description");
     assert!(ty != rating, "the type is not the rating");
     assert_eq!(cell(&cols, &rows, "-F23", "Rating"), rating, "the rating has its own column");
@@ -176,8 +176,8 @@ fn a_bank_output_takes_its_insert_s_type_and_part_and_the_location_shows_its_des
     assert!(run(&mut h, "setprop", json!({"device": bank.hex(), "key": "mark.9", "value": "F09"})).is_err(), "an output the bank lacks");
     let p = page(&mut h, json!({"generated": "fuses"}));
     let (cols, rows) = laid(&mut h, p, GenKind::Fuses);
-    assert_eq!(cell(&cols, &rows, "-F20 F02", "Type"), "5 A cartridge fuse", "an output with its own designation is named by it");
-    assert_eq!(cell(&cols, &rows, "-F20:1", "Type"), "5 A cartridge fuse");
+    assert_eq!(cell(&cols, &rows, "-F20 F02", "Device type"), "5 A cartridge fuse", "an output with its own designation is named by it");
+    assert_eq!(cell(&cols, &rows, "-F20:1", "Device type"), "5 A cartridge fuse");
     assert_eq!(cell(&cols, &rows, "-F20:1", "Manufacturer Part No"), "INS-5");
     assert_eq!(cell(&cols, &rows, "-F20:3", "Manufacturer Part No"), "INS-2");
     assert_eq!(cell(&cols, &rows, "-F20:4", "Manufacturer Part No"), "", "an output with no insert shows no part, not the bank's");
@@ -320,7 +320,7 @@ fn the_cable_list_names_the_type_the_part_and_the_planned_ends_of_an_undrawn_cab
     run(&mut h, "cablenew", json!({"tag": "-W40", "cores": "4G", "cable_type": "YSLY-JZ 7G1.5", "maker": "Maker", "part_number": "REF-9", "description": "Control cable", "from": {"location": "+CAB1"}, "to": {"location": "+FIELD"}})).unwrap();
     let p = page(&mut h, json!({"generated": "cables"}));
     let (cols, rows) = laid(&mut h, p, GenKind::Cables);
-    assert_eq!(cell(&cols, &rows, "-W40", "Type"), "YSLY-JZ 7G1.5", "the cable type is the Type");
+    assert_eq!(cell(&cols, &rows, "-W40", "Cable type"), "YSLY-JZ 7G1.5", "the cable type is the Cable type");
     assert_eq!(cell(&cols, &rows, "-W40", "Description"), "Control cable");
     assert_eq!(cell(&cols, &rows, "-W40", "Manufacturer"), "Maker");
     assert_eq!(cell(&cols, &rows, "-W40", "Manufacturer Part No"), "REF-9");

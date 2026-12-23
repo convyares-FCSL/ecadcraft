@@ -298,5 +298,8 @@ fn the_power_and_potentials_headings_follow_a_change_of_language() {
         .query_all(egui_kittest::kittest::By::new().role(eframe::egui::accesskit::Role::ColumnHeader))
         .filter_map(|n| egui_kittest::kittest::NodeT::accesskit_node(&n).label())
         .collect();
-    assert!(drawn.iter().any(|t| t == "Typ") && !drawn.iter().any(|t| t == "Type"), "the sources' headings drawn in German: {drawn:?}");
+    assert!(
+        drawn.iter().any(|t| t == "Betriebsmitteltyp") && !drawn.iter().any(|t| t == "Device type"),
+        "the sources' headings drawn in German: {drawn:?}"
+    );
 }

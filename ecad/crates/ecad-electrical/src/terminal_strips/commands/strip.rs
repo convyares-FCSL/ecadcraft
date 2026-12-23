@@ -4,6 +4,7 @@
 
 use ecad_model::naming::text::Text;
 use ecad_model::objects::devices::{BAR_LENGTHS, CARD_SIZES, TerminalStrip};
+use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::parts::{PartLine, PartRef};
 use ecad_model::{DeviceId, Document, Op};
 use schemars::JsonSchema;
@@ -129,12 +130,12 @@ fn edited(p: &StrippartParams, own: PartLine) -> Result<PartLine, CmdError> {
     let made = line.made_by.take().unwrap_or(PartRef { company: None, part_number: None });
     let bought = line.bought_from.take().unwrap_or(PartRef { company: None, part_number: None });
     let made = PartRef {
-        company: text("maker", p.maker.clone(), made.company)?,
-        part_number: text("part number", p.part_number.clone(), made.part_number)?,
+        company: text(FieldId::StripMaker.label(), p.maker.clone(), made.company)?,
+        part_number: text(FieldId::StripNumber.label(), p.part_number.clone(), made.part_number)?,
     };
     let bought = PartRef {
-        company: text("supplier", p.supplier.clone(), bought.company)?,
-        part_number: text("order code", p.order_code.clone(), bought.part_number)?,
+        company: text(FieldId::StripSupplier.label(), p.supplier.clone(), bought.company)?,
+        part_number: text(FieldId::StripOrderCode.label(), p.order_code.clone(), bought.part_number)?,
     };
     line.made_by = (!made.is_blank()).then_some(made);
     line.bought_from = (!bought.is_blank()).then_some(bought);

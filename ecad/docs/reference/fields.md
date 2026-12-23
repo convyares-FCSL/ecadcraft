@@ -22,7 +22,9 @@ them).
 
 **This list is the one source for the words a person sees.** Every panel, table, printed page, CSV heading, Checks row
 and guide uses the shown name, and a new field is named here first. The stored and typed words (`maker`,
-`article_number`, `part.order_code`) are ids, not names, and are never shown as one.
+`article_number`, `part.order_code`) are ids, not names, and are never shown as one. In the code the names are
+`FieldId::label` (`ecad-model`), an English key the locale files translate; a test fails when a message in any
+language has a second word for a part's field.
 
 | Shown name | What it is | Never shown as |
 | --- | --- | --- |

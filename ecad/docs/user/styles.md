@@ -80,7 +80,7 @@ style of its kind. Change a style and every text of that kind follows.
 | Connection point label | 1.8 mm | regular |
 | Terminal text (a terminal block's `1`, `1.PE`) | 1.2 mm | regular |
 | Description, rating | 2 mm | regular |
-| Part number | 1.5 mm | regular |
+| Manufacturer Part No | 1.5 mm | regular |
 | Continuation name | 1.5 mm | regular |
 | Reference (cross-references, contact tables, continuations, cable reference ends) | 1.5 mm | regular |
 | Wire label | 1.5 mm | regular |
@@ -115,8 +115,8 @@ sheets), `textstyle {"kind":"wire_label","height":null}` (back to "not chosen").
 
 ## Show and hide text
 
-Tags, connection point labels, descriptions and part numbers can be shown or hidden on one symbol,
-one device, one page or the whole project. Descriptions, part numbers and continuation names are
+Tags, connection point labels, descriptions and manufacturer part numbers can be shown or hidden on one symbol,
+one device, one page or the whole project. Descriptions, manufacturer part numbers and continuation names are
 hidden by default. A PLC cell's channel number is a kind of its own (`channel_number`): hiding it leaves the
 cell's pin numbers. A terminal strip's tag is drawn once per run, beside the first block of each row or column
 of its blocks on a page, however far apart they are (another device's symbol between them, or one wire running from
@@ -179,7 +179,7 @@ A wire type gives a wire its **potential** (the type is that potential's default
 (`2.5` mm² or `18 AWG`), **colours** (an ordered list: `GN/YE` is one two-colour wire),
 **insulation** (`pvc`, `xlpe`, `epr`, `rubber`, `silicone`, `ptfe`, `lszh`), its drawn line (line
 colour: `wire` for the insulation colour, `ink`, or a colour code; line type `continuous`, `dashed` or `dashdot`, in ECAD's fine patterns that location boxes use too, short enough to read on a short wire; line weight), its
-**label rule** (`project`, `net`, `each`, `none`) and its BOM fields (part number, maker,
+**label rule** (`project`, `net`, `each`, `none`) and its BOM fields (manufacturer part number, manufacturer,
 description, **allowance** in metres per wire).
 
 Built-in types:

@@ -439,14 +439,16 @@ pub struct BomRow {
     pub accessory: Option<&'static str>,
 }
 
+/// The word people read for a quantity counted in pieces.
+pub(crate) const EACH: &str = "each";
+
 impl BomRow {
-    /// What its quantity counts: `m`, a pack (`pack of 10`), else pieces (`pcs` in the CSV, `each` on the page).
-    pub fn unit_text(&self, csv: bool) -> String {
+    /// What its quantity counts: `m`, a pack (`pack of 10`), else `each`, on the page and in the CSV alike.
+    pub fn unit_text(&self) -> String {
         match (self.metres, self.pack) {
             (true, _) => "m".into(),
             (false, Some(p)) => format!("pack of {p}"),
-            (false, None) if csv => "pcs".into(),
-            (false, None) => "each".into(),
+            (false, None) => EACH.into(),
         }
     }
 
