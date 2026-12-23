@@ -137,6 +137,7 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
+| FIL-26 | On Windows, saving while another program has the file open never waits without end; looked at first | The save test with a second opener froze for an hour on GitHub's Windows machine, once; the save code is 0.2.6's, and the cause is not known | Review |
 | FIL-1 | No Save button: work goes into the file as you draw, with a way back to where the session started | Not built | Owner |
 | FIL-2 | Saving tested on OneDrive and on a network drive before the Save button goes, and what works said plainly | Not built | Review |
 | FIL-3 | An older file is called older, never damaged | Partly: right when the format number differs | Use |
