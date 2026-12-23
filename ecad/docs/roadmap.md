@@ -192,7 +192,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-19 | A connector's own location, and its plug direction taken from the drawing | To check | Use |
 | DEV-20 | A part's fields have the same names in commands and in the file as on the screen: manufacturer, manufacturer part no, supplier, supplier part no, qty, unit, pack size | `maker`, `article_number`, `order_code` and `pcs` | Use |
 | DEV-21 | Jump from a hand switch's contact block to its lead, and "also drawn on" for a second main symbol | Not built | Use |
-| DEV-22 | Turn or swap a wire connector while placing it | The command takes `swap` and `rotation` and ignores both | Use |
 | DEV-23 | A tag on a loose BOM item (rail, trunking, cable tray, end brackets) | No field for it | Use |
 | DEV-24 | A part line's kit and what it serves (its `for` list), and a length turned back into pieces, set in the device's panel | Command only | Use |
 | DEV-25 | Qty counts its unit, Pack size says how a part is sold (reels and lengths too), and the BOM says how many packs to order; with REP-22 | With a pack size, Qty counts packs and nothing says so. Your decision first. | Review |
@@ -203,6 +202,8 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-30 | Every stored device and cable value is a typed field, and Type text is renamed or gone; before FIL-9 | Some values are kept as free text keys | Review |
 | DEV-31 | Your own fields on cables, enclosures, loose items and pages, and as report columns; with DEV-12 | Devices only, never exported. Your decision first. | Review |
 | DEV-32 | A command takes a cable or a wire by its printed tag or number, as it takes a device or a pin | By ID; a renumber takes a cable's tag | Use |
+| DEV-33 | A single connector pin placed with a rotation (Symbol, or `place`) lies along its wire | `place` with a `pinpair` at 180 on a wire across the page leaves the pin upright and draws the wire slanted to it | Use |
+| DEV-34 | What the connector tool says at the cursor (the wires it cuts) can be read while a line is drawn | The point prompt covers it | Use |
 
 **Terminals**
 

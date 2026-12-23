@@ -81,10 +81,10 @@ pub struct ConnectorParams {
     /// Where a row (or a bulkhead) goes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<Point>,
-    /// 0, 90, 180 or 270.
+    /// 0, 90, 180 or 270; for pins on wires 0 or 180 (turned end for end).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rotation: Option<Degrees>,
-    /// A row's halves swapped.
+    /// The halves swapped, in a row or on each wire.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub swap: Option<bool>,
     /// Pins: the line across the wires, [[x, y], [x, y]].

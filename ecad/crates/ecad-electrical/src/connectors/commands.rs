@@ -28,6 +28,9 @@ use ecad_model::registry::Scope;
 /// The refusal of a `connector` call with nowhere to place.
 pub(crate) const NEEDS_AT: &str = "connector needs at for a row, or line or wire for pins.";
 
+/// The refusal of pins on wires turned a quarter.
+pub(crate) const PINS_TURN: &str = "A pin lies along its wire: `rotation` is 0, or 180 to turn it end for end.";
+
 /// The device `device` names: a hex ID or any tag the app prints for it
 /// ([`crate::devices::tags::device_named`]; `None`: none named).
 ///
@@ -242,9 +245,9 @@ pub struct ConnectorInput {
     pub line: Option<(Pt, Pt)>,
     /// The wire one pin lands on.
     pub wire: Option<WireId>,
-    /// 0, 90, 180 or 270.
+    /// 0, 90, 180 or 270; pins lie along their wire, so 0 or 180 (turned end for end).
     pub degrees: Degrees,
-    /// A row's halves swapped.
+    /// The halves swapped.
     pub swap: bool,
     /// The first pin's name.
     pub pin: Option<String>,
@@ -305,7 +308,13 @@ pub fn plan_connector(
             (None, None) => return Err(CmdError::refused(NEEDS_AT)),
         };
         let route = input.wire.and_then(|w| crate::wires::routes::route_of_wire_on(doc, w, page));
-        let pins = Pins { device, halves, pins: pins_given, names: &names, pin: input.pin.as_deref(), from, to, route };
+        let turned = match input.degrees.0 {
+            0.0 => false,
+            180.0 => true,
+            _ => return Err(CmdError::refused(PINS_TURN)),
+        };
+        let pin = input.pin.as_deref();
+        let pins = Pins { device, halves, pins: pins_given, names: &names, pin, from, to, route, turned, swap: input.swap };
         let made = place_pins(ledger, ids, high, page, style, pins, tol)?;
         let names: Vec<String> = made.shown.iter().filter(|x| x.side != Side::Plug || halves == Side::Plug).map(|x| x.name.clone()).collect();
         let label = format!("Place pins {}:{}", made.tag, span(&names));
@@ -446,11 +455,7 @@ fn place_row(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: P
         let starter = crate::devices::json::starter(&key)?;
         let def = crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, starter, &mut ops)?;
         let origin = if side == Side::Socket && halves == Side::Both { Pt::new(at.x - sin * up, at.y + cos * up) } else { at };
-        let placement = if swap {
-            Placement { origin, rotation: Radians(rot.0 + std::f64::consts::PI), mirror: true, scale: 1.0 }
-        } else {
-            Placement { origin, rotation: rot, mirror: false, scale: 1.0 }
-        };
+        let placement = placed(origin, rot, swap);
         let c = match &made {
             Some((c, _, _)) => *c,
             None => {
@@ -465,6 +470,12 @@ fn place_row(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: P
     }
     let (component, tag, new) = made.ok_or(CmdError::refused("Nothing to place."))?;
     Ok(Made { component, tag, new, shown, splits: Vec::new(), ops })
+}
+
+/// A connector symbol at `origin` turned by `rotation`; with `swap` its halves change places and its texts keep their side.
+fn placed(origin: Pt, rotation: Radians, swap: bool) -> Placement {
+    let rotation = if swap { Radians(rotation.0 + std::f64::consts::PI) } else { rotation };
+    Placement { origin, rotation, mirror: swap, scale: 1.0 }
 }
 
 /// The rotation of a pin symbol on a route segment: its points along the route.
@@ -486,6 +497,9 @@ struct Pins<'a> {
     from: Pt,
     to: Pt,
     route: Option<RouteId>,
+    /// Turned end for end on the wire.
+    turned: bool,
+    swap: bool,
 }
 
 /// Pins: one pin symbol on each wire the line crosses.
@@ -606,8 +620,8 @@ fn place_pins(
             return Err(CmdError::refused(format!("{tag}:{name} is already being drawn. Pick another pin.")));
         }
         take(halves, &name, &mut taken);
-        let rotation = along_wire(doc, &on);
-        let placement = Placement { origin: on.at, rotation, mirror: false, scale: 1.0 };
+        let turn = if a.turned { std::f64::consts::PI } else { 0.0 };
+        let placement = placed(on.at, Radians(along_wire(doc, &on).0 + turn), a.swap);
         let (_, _, shown) = cn::symbol_ops(ids, page, style.clone(), def, starter, component, std::slice::from_ref(&name), placement, &mut ops)?;
         let land =
             cn::land_pin_in(doc, ids, on, &shown, placement, &mut edits).map_err(|e| match crate::wires::routes::wire_of_route(doc, on.route) {

@@ -2,6 +2,7 @@
 //! point). What a starter prints at is [`super::printed`]'s.
 
 use super::*;
+use crate::connectors::PIN_REACH;
 
 pub(super) fn p(x: f64, y: f64) -> Pt {
     Pt::new(x, y)
@@ -902,9 +903,9 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
             })
             .unwrap_or_default(),
         // ---- A pin's definition keys are its side keys.
-        K::Pinpair => vec![side(SOCKET_KEY, 0.0, 5.0), side(PLUG_KEY, 0.0, -5.0)],
-        K::Pins => vec![side(SOCKET_KEY, 0.0, 5.0)],
-        K::Pinp => vec![side(PLUG_KEY, 0.0, -5.0)],
+        K::Pinpair => vec![side(SOCKET_KEY, 0.0, PIN_REACH), side(PLUG_KEY, 0.0, -PIN_REACH)],
+        K::Pins => vec![side(SOCKET_KEY, 0.0, PIN_REACH)],
+        K::Pinp => vec![side(PLUG_KEY, 0.0, -PIN_REACH)],
         // A cable mark has no connection points: it never touches a net.
         K::Twist | K::Screen => Vec::new(),
         K::Fusebank4

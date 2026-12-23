@@ -41,6 +41,8 @@ use ecad_model::registry::Scope;
 
 /// Most pins a connector has: a guard, not a preference.
 pub const MAX_PINS: usize = 64;
+/// How far a pin symbol's connection point lies from the middle of the pin, along its wire (mm).
+pub const PIN_REACH: f64 = 5.0;
 /// Most characters of a pin name.
 pub const MAX_NAME_CHARS: usize = 8;
 /// Most characters of a typed pin-name list that are read.
@@ -210,7 +212,7 @@ pub(crate) fn rep_side(doc: &Document, r: &Representation) -> Option<Side> {
 
 /// The separator and the socket and plug side names connector `c` (or the project) uses; two
 /// equal side names count as absent (the built-ins).
-pub(crate) fn side_names(doc: &Document, c: Option<DeviceId>) -> (String, String, String) {
+pub fn side_names(doc: &Document, c: Option<DeviceId>) -> (String, String, String) {
     use crate::defaults::connectors as dc;
     let scope = c.map_or_else(Scope::project, Scope::component);
     let sep = ecad_model::registry::resolve(doc, &dc::SEPARATOR, scope).text();

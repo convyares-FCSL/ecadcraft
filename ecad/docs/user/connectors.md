@@ -20,6 +20,9 @@ Words used here are in the [glossary](../reference/glossary.md).
 3. With **Pins**, draw a line across the wires: the intent line names the wires it cuts before you click.
    One pin pair lands on each wire. Each wire is split, and both parts keep one wire number, since they
    are one net through the mate. Enter ends the tool.
+   The names of the halves (`S`, `P`) show at each wire while you draw the line: the socket goes above the plug, or left
+   of it on a wire across the page. **X** swaps the halves and **R** turns the pins end for end, before the first point
+   or after it; either puts the plug where the socket was, and the next line keeps it so.
    With one half (socket only or plug only), each wire runs through its pin: both parts land on the pin, so
    the circuit and the wire list carry on past it. A half is drawing; it never breaks a circuit.
 
@@ -89,8 +92,9 @@ setlocation {"device": "-X10.P", "value": "+FIELD"}
 setprop {"device": "<connector id>", "key": "rating.current", "value": "16 A"}
 ```
 
-`connector` also takes `rotation`, `swap` (a row's halves swapped), `wire` (the one wire a pin lands on)
-and `page`. A half's tag (`-X10.P`) sets that half alone: its location, and its part's description, manufacturer and
+`connector` also takes `rotation` (0, 90, 180 or 270; pins on wires lie along their wire, so 0 or 180, which turns
+them end for end), `swap` (the halves swapped, in a row or on each wire), `wire` (the one wire a pin lands on) and
+`page`. A half's tag (`-X10.P`) sets that half alone: its location, and its part's description, manufacturer and
 manufacturer part number; a supplier, a quantity or a pack size is refused there. Each call is one transaction.
 
 ## Limits
