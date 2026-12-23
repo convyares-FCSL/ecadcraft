@@ -89,7 +89,7 @@ Many cards carry a fix that does the usual thing in one undoable step, or opens 
 **Join** (wires that look connected), **Number them** (unnumbered nets), **Finalise** (opens
 Finalise numbering), **Use it**, **Set location**, **Set function**, **Show in Settings**, **Go to
 Standards**, **Edit block**, **Clear the page's sheet**, **Offer drawn**, **Renumber strip**,
-**Set cores…**, **Set pins**, **Place mates**, **Ignore**, **Update from library**, and fixes named after their value (such
+**Set cores…**, **Set pins**, **Place mates**, **Ignore**, **Update from library**, **Merge, quantity …**, **Remove the repeat**, and fixes named after their value (such
 as **Use A-0110 for all** on an article number conflict).
 
 ## Every check
@@ -154,7 +154,7 @@ reply. "Count" rows show one line with a number rather than one line per place.
 | Fuses without an insert | `fuse-no-insert` | Note, count | Fuses that no part line serves. |
 | One part number, two article numbers | `article-conflict` | Warning | Fix: **Use … for all**. |
 | Part line names a fuse or position the device lacks | `part-for-missing` | Warning | |
-| Same part listed twice on one device | `part-twice` | Warning | One maker and part number on two or more lines of a device, its main part included. Two of a part is quantity 2 on one line: set the quantity the row gives on one line and delete the others. Lines for another fuse, position, connector half or kit are not repeats, nor are lengths. |
+| Same part listed twice on one device | `part-twice` | Warning | One maker and part number on two or more lines of a device, its main part included. Two of a part is quantity 2 on one line. Fixes: **Merge, quantity …** (one line with the quantities added up) and **Remove the repeat** (one line with its own quantity). The main part is the line kept when it is one of them, else the first; its blank fields are filled from the others. Lines that give a different supplier, article number, description or pack size offer no fix: the row says what differs. Lines for another fuse, position, connector half or kit are not repeats, nor are lengths. |
 | No part chosen | `no-part` | Note | A device, connector half, enclosure, rail, trunking run or busbar whose part names nothing to buy: it has no BOM row. A connector with a part of its own needs none on its halves. Fix: **Choose part…** (the device with Parts (BOM) open; an enclosure or run selected on its panel page). |
 
 ### Ratings

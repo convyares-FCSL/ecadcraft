@@ -119,3 +119,89 @@ fn the_same_part_twice_on_one_device_is_a_check_until_it_is_one_line() {
     run(&mut h, "partline", json!({"device": k.hex(), "add": {"part_number": "CT-9B", "maker": "Generic", "qty": 2}}));
     assert_eq!(rows(&mut h).len(), before, "quantity 2 on one line, no row");
 }
+
+/// Checks' rows for a part listed twice on `tag`, with the buttons each offers and the command behind each button.
+fn twice(h: &mut H, tag: &str) -> Vec<(String, Vec<String>, Vec<(&'static str, Value)>)> {
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    let rows = p.configure(&mut t.cad.session, |p| {
+        let o = p.reports();
+        let own = o.checks().into_iter().filter(|c| c.kind == ecad_electrical::checks::Kind::PartTwice);
+        own.map(|c| {
+            let fix = c.fix.map(|f| (f, ecad_electrical::reports::accessory_fix_commands(o, f)));
+            (c.which(), fix)
+        })
+        .collect::<Vec<_>>()
+    });
+    let rows = rows.unwrap().into_iter().filter(|(w, _)| w.starts_with(tag));
+    rows.map(|(which, fix)| match fix {
+        Some((f, commands)) => (which, ecad_app::checks::list::fix_names(f), commands.into_iter().map(|(_, id, params)| (id, params)).collect()),
+        None => (which, Vec::new(), Vec::new()),
+    })
+    .collect()
+}
+
+/// The row's two buttons: one line with the quantities added up, or one line with its own quantity. Either leaves one
+/// line that says everything the lines said between them, in one undoable step.
+#[test]
+fn a_part_listed_twice_becomes_one_line_either_way() {
+    let (_tmp, mut h, _) = demo("part-merge");
+    let k = doc(&mut h).components_tagged("-K01")[0];
+    run(&mut h, "partset", json!({"device": "-K01", "made_by": {"company": "Generic", "part_number": "CT-9A"}, "quantity": "2"}));
+    run(
+        &mut h,
+        "partline",
+        json!({"device": k.hex(), "add": [
+            {"part_number": "ct-9a", "maker": "generic", "supplier": "Example Supplies", "article_number": "ES-1"},
+            {"part_number": "AB-1NO"},
+            {"part_number": "CT-9A", "maker": "Generic", "description": "Contactor 9 A", "qty": 3}
+        ]}),
+    );
+    let total = |h: &mut H| -> u64 {
+        let rows = bought(h, "CT-9A").into_iter().chain(bought(h, "ct-9a"));
+        rows.map(|(_, q)| q.parse::<u64>().unwrap()).sum()
+    };
+    let others = total(&mut h) - 6;
+    let start = doc(&mut h).devices()[&k].clone();
+    for (button, quantity) in [(0, 6), (1, 2)] {
+        let rows = twice(&mut h, "-K01");
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert!(rows[0].1[0].contains('6'), "the button says what it makes: {:?}", rows[0].1);
+        let (id, params) = rows[0].2[button].clone();
+        run(&mut h, id, params);
+        let d = doc(&mut h).devices()[&k].clone();
+        assert_eq!(d.accessories.len(), 1, "every repeat goes, another part stays");
+        assert_eq!(d.accessories[0].line.part_number(), Some("AB-1NO"));
+        let main = d.main.as_deref().unwrap();
+        assert_eq!((main.supplier(), main.order_code()), (Some("Example Supplies"), Some("ES-1")), "blanks are filled from the others");
+        assert_eq!(main.description.as_ref().map(|t| t.as_str()), Some("Contactor 9 A"));
+        assert_eq!(total(&mut h) - others, quantity, "what the BOM buys");
+        assert!(twice(&mut h, "-K01").is_empty());
+        run(&mut h, "u", json!({}));
+        assert_eq!(doc(&mut h).devices()[&k], start, "one undo brings the lines back");
+    }
+}
+
+/// Lines that disagree are never merged for the person: the row says what differs, and the command says the same.
+#[test]
+fn repeats_that_disagree_offer_no_button_and_say_what_differs() {
+    let (_tmp, mut h, _) = demo("part-differ");
+    let k = doc(&mut h).components_tagged("-K01")[0];
+    run(
+        &mut h,
+        "partset",
+        json!({"device": "-K01", "made_by": {"company": "Generic", "part_number": "CT-9A"}, "bought_from": {"company": "Shop A"}}),
+    );
+    run(&mut h, "partline", json!({"device": k.hex(), "add": {"part_number": "CT-9A", "maker": "Generic", "supplier": "Shop B"}}));
+    let rows = twice(&mut h, "-K01");
+    assert!(rows[0].1.is_empty(), "no button: {rows:?}");
+    assert!(rows[0].0.contains("Shop A") && rows[0].0.contains("Shop B"), "{}", rows[0].0);
+    let e = h.state_mut().cad.run("partline", json!({"device": k.hex(), "line": 0, "repeats": "merge"})).unwrap_err().to_string();
+    assert!(e.contains("Shop A") && e.contains("Shop B"), "{e}");
+    // A pack of ten and a single are not two of one thing.
+    run(&mut h, "partline", json!({"device": k.hex(), "line": 1, "set": {"supplier": "shop a", "pack": 10}}));
+    assert!(twice(&mut h, "-K01")[0].1.is_empty());
+    // Too many for one line: only the merge goes.
+    run(&mut h, "partline", json!({"device": k.hex(), "line": 1, "set": {"pack": null, "qty": 9999}}));
+    assert_eq!(twice(&mut h, "-K01")[0].1.len(), 1);
+}

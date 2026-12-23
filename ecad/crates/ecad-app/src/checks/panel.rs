@@ -73,6 +73,8 @@ pub(crate) const MOVE_NEW_POSITION: &str = "Move to new position";
 pub(crate) const DROP_MISSING_LEVELS: &str = "Drop missing levels";
 /// Fix button for two article numbers of one part.
 pub(crate) const USE_FOR_ALL: &str = "Use for all";
+/// Fix button for a part listed twice; the other says the quantity it makes.
+pub(crate) const REMOVE_REPEAT: &str = "Remove the repeat";
 pub(crate) const MAKE_STRIP_POSITION: &str = "Make strip position";
 /// The PLC rows' buttons.
 pub(crate) const MOVE_TO_FREE_SLOT: &str = "Move to free slot";
@@ -311,6 +313,7 @@ impl ChecksPanel {
                 | Fix::DropMissingFor(..),
                 _,
             ) => Action::AccessoryFix(f, 0),
+            (Fix::PartTwice(..), _) => Action::AccessoryFix(f, k),
             (Fix::PlaceMates(c, side), _) => Action::PlaceMates(c, side),
             (Fix::MoveTable(_), _) => Action::MoveTable(Box::new(r.check.clone())),
             (Fix::MainSymbol(rep), _) => Action::RunLine(format!("mainsymbol {{\"representation\": \"{}\"}}", rep.hex())),

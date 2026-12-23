@@ -572,6 +572,9 @@ pub enum Fix {
     /// **Remove 9**: drop the names line `n`'s `for` lists that the device lacks
     /// (`partline set for`).
     DropMissingFor(DeviceId, u8),
+    /// **Merge, quantity 2** (none when one line can't hold the sum) and **Remove the repeat**: the lines that repeat
+    /// the device's part line `n` (0: its main part) become that one line (`partline {repeats}`).
+    PartTwice(DeviceId, u8, Option<crate::reports::bom::Qty>),
     /// **Choose part**: go to what has nothing bought (a device, with its Parts (BOM) section open; an enclosure, rail,
     /// trunking run or busbar, on its panel page) to give it a part.
     ChoosePart(crate::reports::Owner),

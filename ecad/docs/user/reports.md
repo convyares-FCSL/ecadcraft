@@ -76,7 +76,9 @@ part. Line `n` is the device's `n`th accessory: removing one closes the gap. The
 them read only. Renumbering terminal blocks rewrites a part line's `for` as it rewrites jumper bars.
 
 Typed: `partline {"device":"<id>","add":{"part_number":"AB-1NO","maker":"Generic","description":"Aux block 1NO"}}`;
-`"set"` or `"remove"` with the line's number edits or removes one.
+`"set"` or `"remove"` with the line's number edits or removes one. `partline {"device":"<id>","line":0,"repeats":"merge"}`
+makes the lines that repeat one part one line with their quantities added up (`"remove"`: with the kept line's own);
+line 0 is the main part. It is what the two buttons of the Checks row **Same part listed twice on one device** run.
 
 ### Items
 
