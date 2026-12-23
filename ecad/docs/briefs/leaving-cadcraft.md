@@ -105,7 +105,7 @@ the interactive prompts were not tested.
 | What | Today | Proposal |
 | --- | --- | --- |
 | Fill, solid and hatched | Solid hatch, donut and wide polyline all refused; panel trunking has one fixed 45° hatch, drawn in code | A fill on a closed polyline and a circle: none, solid, 45° lines or dots, with its colour, and a spacing for lines and dots. It belongs to the shape, so it moves and copies with it |
-| Fill on panel items | Only trunking, and it can't be changed | Trunking and cut-outs take a fill from their style. Proposed defaults: trunking solid light grey, cut-outs 45° lines, so a cut-out in trunking shows |
+| Fill on panel items | Only trunking, and it can't be changed | Trunking and cut-outs take a fill from their style. Defaults (owner): trunking solid light grey, cut-outs 45° lines, so a cut-out in trunking shows |
 | Multi-line text | Refused, though the tool strip has **Note** and agents are offered `mtext` | One text with line breaks, one height and style. No mixed formatting |
 | Revision mark | None. A cloud can be drawn, but it is kept as a plain outline: nothing says which revision it is for, and Publish's **Revision clouds** choice is greyed | A triangle with the revision's letter, placed alone or with a cloud. Cloud and mark name their revision, so the letter comes from the revision table and Publish can show this revision's, all or none |
 | Plain shapes in a title block | A title block has its own list (`BlockItem`): lines and texts, no rectangle, circle, arc or polyline | The same shapes as a page and a symbol, beside its fields, logo and revision table |
