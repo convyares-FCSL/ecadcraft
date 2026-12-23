@@ -209,6 +209,19 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
   text. FontCraft, the font manager, is an application built on the same crates and has no code for us to use; fonts
   installed with it are found through the catalog. What becomes ours is small: the line font, and placing a text by its
   height, alignment and width. Every text of the demo must keep its width and outline.
+- **craft-libs is looked at first, for every piece.** What it covers at the commit we pin:
+
+  | Piece | Used from craft-libs | Ours, and why |
+  | --- | --- | --- |
+  | A shapes, B1 snaps and grips | Nothing: its geometry is for photos and has no arc, circle or crossing | The CAD shapes, exact to the drawing's units |
+  | C session, prompts | Nothing found | Prompts and typed distances are CAD's own |
+  | E text | `craft-font-catalog`, `craft-text` | The line font and placing a text |
+  | E picture | `craft-pdf` writes the PDF already (step 2) | The display list. The image is drawn with `tiny-skia`, as now |
+  | Step 5, the page view | To try: `craft-ui-canvas` (pan, zoom, scroll bars, rulers, a tool host) | Tools, snap marks and rubber bands |
+
+  Newer craft-libs has two more that may serve piece F's offset: `craft-geom`, rewritten for drawn paths, and
+  `craft-pathops`. Both work on Bézier curves, and an offset arc must stay an arc, so they are tried before they are
+  used. They need a newer commit, which CADCraft's crates must share while they are here.
 - **Where our snaps differ from CADCraft's, agreed:** a circle in a symbol placed with a different scale each way is
   followed as short lines, so it has no centre or quadrants (ECAD places every symbol evenly); and a point or a text does
   not use up one of the 200 pieces searched for crossings.
