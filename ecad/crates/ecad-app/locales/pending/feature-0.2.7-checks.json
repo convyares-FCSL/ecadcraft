@@ -14,7 +14,10 @@
     "checks.which.tag_a_b_is_bypassed_both_sides_are_on_one_net": "{tag}:{a}-{b} is bypassed: both sides are on one net",
     "checks.kind.supply_dead_end": "Supply that goes nowhere",
     "checks.which.the_line_into_point_feeds_nothing_far_has_no_wire": "The line into {point} feeds nothing: {far} has no wire",
-    "checks.which.the_line_into_point_feeds_nothing_far_have_no_wire": "The line into {point} feeds nothing: {far} have no wire"
+    "checks.which.the_line_into_point_feeds_nothing_far_have_no_wire": "The line into {point} feeds nothing: {far} have no wire",
+    "checks.kind.strip_not_linked": "Terminals of one potential not linked",
+    "checks.which.strip_terminals_potential_is_not_linked": "{strip}: {terminals} ({potential}) is not linked to the strip's other {potential} terminals; nothing feeds it",
+    "checks.which.strip_terminals_potential_are_not_linked": "{strip}: {terminals} ({potential}) are not linked to the strip's other {potential} terminals; nothing feeds them"
   },
   "fr": {
     "checks.panel.remove_the_repeat": "Supprimer la répétition",
@@ -31,7 +34,10 @@
     "checks.which.tag_a_b_is_bypassed_both_sides_are_on_one_net": "{tag}:{a}-{b} est court-circuité : les deux côtés sont sur un même réseau",
     "checks.kind.supply_dead_end": "Alimentation qui ne mène nulle part",
     "checks.which.the_line_into_point_feeds_nothing_far_has_no_wire": "La ligne vers {point} n'alimente rien : {far} n'a pas de fil",
-    "checks.which.the_line_into_point_feeds_nothing_far_have_no_wire": "La ligne vers {point} n'alimente rien : {far} n'ont pas de fil"
+    "checks.which.the_line_into_point_feeds_nothing_far_have_no_wire": "La ligne vers {point} n'alimente rien : {far} n'ont pas de fil",
+    "checks.kind.strip_not_linked": "Bornes d'un même potentiel non reliées",
+    "checks.which.strip_terminals_potential_is_not_linked": "{strip} : {terminals} ({potential}) n'est pas reliée aux autres bornes {potential} du bornier ; rien ne l'alimente",
+    "checks.which.strip_terminals_potential_are_not_linked": "{strip} : {terminals} ({potential}) ne sont pas reliées aux autres bornes {potential} du bornier ; rien ne les alimente"
   },
   "de": {
     "checks.panel.remove_the_repeat": "Wiederholung entfernen",
@@ -48,6 +54,9 @@
     "checks.which.tag_a_b_is_bypassed_both_sides_are_on_one_net": "{tag}:{a}-{b} ist überbrückt: beide Seiten liegen an einem Netz",
     "checks.kind.supply_dead_end": "Einspeisung, die nirgendwo hinführt",
     "checks.which.the_line_into_point_feeds_nothing_far_has_no_wire": "Die Leitung an {point} speist nichts: {far} hat keinen Draht",
-    "checks.which.the_line_into_point_feeds_nothing_far_have_no_wire": "Die Leitung an {point} speist nichts: {far} haben keinen Draht"
+    "checks.which.the_line_into_point_feeds_nothing_far_have_no_wire": "Die Leitung an {point} speist nichts: {far} haben keinen Draht",
+    "checks.kind.strip_not_linked": "Klemmen eines Potentials nicht verbunden",
+    "checks.which.strip_terminals_potential_is_not_linked": "{strip}: {terminals} ({potential}) ist nicht mit den anderen {potential}-Klemmen der Leiste verbunden; nichts speist sie",
+    "checks.which.strip_terminals_potential_are_not_linked": "{strip}: {terminals} ({potential}) sind nicht mit den anderen {potential}-Klemmen der Leiste verbunden; nichts speist sie"
   }
 }

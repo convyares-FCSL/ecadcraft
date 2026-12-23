@@ -175,3 +175,41 @@ fn a_pole_still_being_drawn_or_whose_line_feeds_a_load_is_quiet() {
     d.live(&[[130.0, 205.0], [130.0, 220.0], [160.0, 220.0]], "24V");
     assert!(d.rows(Kind::SupplyDeadEnd).is_empty(), "the line feeds a lamp before the pole");
 }
+
+/// Strip -X97 with a supply's 0V on terminal 1, and terminal 2 carrying 0V to a lamp. Its id.
+fn two_zero_volts(d: &mut Drawn) -> Value {
+    d.place("psu", "G97", [100.0, 260.0]);
+    let strip = d.place("terminal_block", "X97", [105.0, 230.0])["device"].clone();
+    d.place("terminal_block", "X97", [135.0, 230.0]);
+    d.place("lamp", "H98", [135.0, 200.0]);
+    d.live(&[[105.0, 255.0], [105.0, 230.0]], "0V");
+    d.live(&[[135.0, 230.0], [135.0, 205.0]], "0V");
+    strip
+}
+
+#[test]
+fn terminals_of_one_potential_with_no_link_are_a_warning_until_a_bar_joins_them() {
+    let mut d = Drawn::new("not-linked");
+    assert!(d.rows(Kind::StripNotLinked).is_empty(), "the demo is wired right");
+    let strip = two_zero_volts(&mut d);
+    let rows = d.rows(Kind::StripNotLinked);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(rows[0].contains("-X97: 2 (0V)"), "the terminal nothing feeds, not the fed one: {rows:?}");
+    d.run("jumper", json!({"strip": strip, "positions": "1-2"}));
+    assert!(d.rows(Kind::StripNotLinked).is_empty());
+    d.run("u", json!({}));
+    assert_eq!(d.rows(Kind::StripNotLinked).len(), 1);
+}
+
+/// One potential fed twice, each part through a fuse of its own, is two circuits on purpose.
+#[test]
+fn terminals_with_a_fuse_of_their_own_are_quiet() {
+    let mut d = Drawn::new("not-linked-quiet");
+    two_zero_volts(&mut d);
+    assert_eq!(d.rows(Kind::StripNotLinked).len(), 1);
+    d.place("mcb1", "Q97", [135.0, 260.0]);
+    d.live(&[[135.0, 255.0], [135.0, 230.0]], "0V");
+    assert!(d.rows(Kind::StripNotLinked).is_empty(), "its own fuse feeds it");
+    d.run("u", json!({}));
+    assert_eq!(d.rows(Kind::StripNotLinked).len(), 1);
+}

@@ -107,6 +107,7 @@ right.** What each one does not see is listed under the table.
 | Load with both sides on one net | `load-shorted` | Error | Both points of a coil, a lamp or another two-point load are joined, so it can never work, or two winding points of a three-lead motor are. The earth point does not count. |
 | Contact with both sides on one net | `contact-bypassed` | Warning | Both sides of one pole of a contact, breaker, fuse or overload relay are joined, so opening it changes nothing. Poles in series or in parallel are not this. |
 | Supply that goes nowhere | `supply-dead-end` | Warning | A pole has a wire on one side and nothing on the other, while another pole of the same device is wired through, and the line into it comes to no load. The row names the point with no wire. |
+| Terminals of one potential not linked | `strip-not-linked` | Warning | Two groups of terminals on one strip carry the same potential and no jumper bar or wire joins them; one is fed and nothing feeds the other, which goes to loads. The row names the terminals nothing feeds. An earth is left out, and so are groups with a fuse of their own or with different wire numbers fixed by hand. |
 
 What they do not see:
 
@@ -117,6 +118,11 @@ What they do not see:
 - A supply that goes nowhere when the same line also feeds something else, ends in a free line, an arrow with no partner
   or a plug with no mate, or comes to a sensor, a PLC card, a breaker or a general device: the check can't tell what
   those need, so it stays quiet.
+- Terminals not linked that go to a sensor, a PLC card, a breaker or a general device, and terminals with no wire or no
+  potential.
+
+Terminals not linked can also be a false alarm: a second supply of the same potential that comes in from outside and is
+drawn straight to the terminals. Give the two supplies different potential names.
 
 ### Wires, nets and numbers
 

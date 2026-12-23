@@ -7,7 +7,7 @@
 use super::cables::{cable_checks_in, reference_checks};
 use super::devices::component_checks_in;
 use super::grid::{Cell, Grid};
-use super::miswired::{dead_ends, device_shorts, on_twice};
+use super::miswired::{dead_ends, device_shorts, on_twice, strip_links, strips_on};
 use super::nets::{aid_checks, conductor_checks, connection_point_checks, net_checks, page_checks, route_checks};
 use std::collections::BTreeSet;
 
@@ -79,6 +79,7 @@ impl Checks {
             ch.set(Key::Device(*c), component_checks_in(&mut places, *c, m));
             ch.set(Key::Miswired(*c), device_shorts(doc, *c));
             ch.set_traced(Key::DeadEnd(*c), dead_ends(doc, *c));
+            ch.set_traced(Key::StripLinks(*c), strip_links(doc, *c));
         }
         for a in doc.aids().keys() {
             ch.set(Key::Aid(*a), aid_checks(doc, *a));
@@ -310,9 +311,12 @@ impl Checks {
         let own_points = scope.connection_points.iter().filter_map(|t| doc.connection_points().get(t)?.device());
         let mut traced: BTreeSet<Key> = scope.devices.iter().copied().chain(own_points).map(Key::DeadEnd).collect();
         traced.extend(self.traced.iter().filter(|(_, n)| !n.is_disjoint(&changed)).map(|(k, _)| *k));
+        traced.extend(nets.iter().filter_map(|id| conn.net(*id)).flat_map(|n| strips_on(doc, n)).map(Key::StripLinks));
         for key in traced {
-            if let Key::DeadEnd(c) = key {
-                self.set_traced(key, dead_ends(doc, c));
+            match key {
+                Key::DeadEnd(c) => self.set_traced(key, dead_ends(doc, c)),
+                Key::StripLinks(c) => self.set_traced(key, strip_links(doc, c)),
+                _ => {}
             }
         }
         let mut places = Places::new(doc);

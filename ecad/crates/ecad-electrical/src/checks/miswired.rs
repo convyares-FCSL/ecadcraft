@@ -1,4 +1,5 @@
-//! Wiring that can't work: a load or a contact with both sides on one net, a supply that goes nowhere.
+//! Wiring that can't work: a load or a contact with both sides on one net, a supply that goes nowhere, a strip's terminals
+//! of one potential that were never linked.
 //!
 //! These are facts of the circuit, read from typed device types, drawn poles and nets; nothing is read from a tag or a
 //! description, and no rule knows a particular device. A row says something is wrong; no row does not say the wiring is
@@ -13,6 +14,9 @@
 //! - **A supply that goes nowhere** ([`dead_ends`]): a pole with a wire on one side and nothing on the other, while another
 //!   pole of the device is wired through; the wired side carries a line or return potential or traces to a supply, and
 //!   traced on ([`reach`]) it comes to no load and to nothing the trace can't judge.
+//! - **Not linked** ([`strip_links`]): on one strip, terminals of one potential on separate nets, one of them fed and the
+//!   other coming only to loads. An earth, a net of mixed potentials, one with a wire number of its own fixed by hand and
+//!   one with a feed of its own are not this. A free line end does not count as a feed.
 //! - Two points the symbol itself bridges are one point of the device, never a fault.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -242,7 +246,7 @@ pub(super) fn dead_ends(doc: &Document, c: DeviceId) -> (Vec<Check>, BTreeSet<Ne
         let Some((id, net)) = net_of(doc, *near) else { continue };
         let r = reach(doc, id);
         nets.extend(r.nets.iter().copied());
-        if r.load || r.unknown || r.free_end || !(r.fed || live(doc, net)) {
+        if r.load || r.unknown || r.free_end || !(r.fed || matches!(potential(doc, net).1, Some(PotentialKind::Line | PotentialKind::Return))) {
             continue;
         }
         let name = |t: &ConnectionPointId| wires::words::point_words(doc, *t);
@@ -258,9 +262,99 @@ pub(super) fn dead_ends(doc: &Document, c: DeviceId) -> (Vec<Check>, BTreeSet<Ne
     (out, nets)
 }
 
-/// Whether net `net` carries a line or return potential, by the kind given to it in the table.
-fn live(doc: &Document, net: &NetData) -> bool {
+/// The potential net `net` carries, and the kind given to it in the table.
+fn potential(doc: &Document, net: &NetData) -> (Option<String>, Option<PotentialKind>) {
     let name = wiring::net_potential(doc, net).name;
-    let kind = name.and_then(|n| doc.settings().wiring.potential(&n)).and_then(|p| p.kind);
-    matches!(kind, Some(PotentialKind::Line | PotentialKind::Return))
+    let kind = name.as_deref().and_then(|n| doc.settings().wiring.potential(n)).and_then(|p| p.kind);
+    (name, kind)
+}
+
+/// The strips with a point on net `net`; none for an earth, which is never judged.
+pub(super) fn strips_on(doc: &Document, net: &NetData) -> BTreeSet<DeviceId> {
+    if potential(doc, net).1 == Some(PotentialKind::Earth) {
+        return BTreeSet::new();
+    }
+    net.connection_points.iter().filter_map(|t| crate::terminal_strips::strip_of_connection_point(doc, *t)).collect()
+}
+
+/// Nets of strip `c` that carry one potential and are one circuit as traced.
+struct Group {
+    points: Vec<ConnectionPointId>,
+    reach: Reach,
+    /// The wire numbers fixed by hand on them.
+    fixed: BTreeSet<String>,
+}
+
+/// The rows of strip `c`, a group of its terminals that shares a potential with a fed one and is linked to nothing that
+/// feeds it, and the nets traced to tell (none when no potential of it is on two nets).
+pub(super) fn strip_links(doc: &Document, c: DeviceId) -> (Vec<Check>, BTreeSet<NetKey>) {
+    let mut out = Vec::new();
+    let mut traced = BTreeSet::new();
+    if crate::terminal_strips::strip_of(doc, c).is_none() {
+        return (out, traced);
+    }
+    let mut nets: BTreeMap<NetKey, (&NetData, Vec<ConnectionPointId>)> = BTreeMap::new();
+    for (t, _) in doc.connection_points_of(c) {
+        if let Some((id, net)) = net_of(doc, t) {
+            nets.entry(id).or_insert((net, Vec::new())).1.push(t);
+        }
+    }
+    let mut by_potential: BTreeMap<String, Vec<NetKey>> = BTreeMap::new();
+    for (id, (net, _)) in &nets {
+        if net.potentials.len() < 2
+            && let (Some(name), kind) = potential(doc, net)
+            && kind != Some(PotentialKind::Earth)
+        {
+            by_potential.entry(name).or_default().push(*id);
+        }
+    }
+    for (name, ids) in by_potential.into_iter().filter(|(_, ids)| ids.len() > 1) {
+        let mut groups: Vec<Group> = Vec::new();
+        for id in &ids {
+            if groups.iter().any(|g| g.reach.nets.contains(id)) {
+                continue;
+            }
+            let reach = reach(doc, *id);
+            traced.extend(reach.nets.iter().copied());
+            let own = ids.iter().filter(|n| reach.nets.contains(n)).filter_map(|n| nets.get(n));
+            let (mut points, mut fixed) = (Vec::new(), BTreeSet::new());
+            for (net, ts) in own {
+                points.extend(ts.iter().copied());
+                fixed.extend(net.fixed.keys().cloned());
+            }
+            groups.push(Group { points, reach, fixed });
+        }
+        let fed: Vec<&Group> = groups.iter().filter(|g| g.reach.fed).collect();
+        if fed.is_empty() {
+            continue;
+        }
+        for g in groups.iter().filter(|g| !g.reach.fed && g.reach.load && !g.reach.unknown) {
+            // Numbers fixed by hand that differ: two circuits on purpose.
+            if !g.fixed.is_empty() && fed.iter().all(|f| !f.fixed.is_empty() && f.fixed.is_disjoint(&g.fixed)) {
+                continue;
+            }
+            out.extend(unlinked(doc, c, &name, g));
+        }
+    }
+    (out, traced)
+}
+
+/// The row of group `g` of strip `c`: its terminals in the strip's order, at the first.
+fn unlinked(doc: &Document, c: DeviceId, potential: &str, g: &Group) -> Option<Check> {
+    let mut points: Vec<(String, ConnectionPointId)> =
+        g.points.iter().map(|t| (crate::terminal_strips::terminal_blocks::connection_point_name(doc, *t), *t)).collect();
+    points.sort_by(|a, b| crate::locations::natural_cmp(&a.0, &b.0).then(a.1.cmp(&b.1)));
+    // A terminal's sides are one terminal.
+    points.dedup_by(|a, b| a.0 == b.0);
+    let first = points.first()?.1;
+    let said = if points.len() == 1 {
+        Sentence::new("{strip}: {terminals} ({potential}) is not linked to the strip's other {potential} terminals; nothing feeds it")
+    } else {
+        Sentence::new("{strip}: {terminals} ({potential}) are not linked to the strip's other {potential} terminals; nothing feeds them")
+    };
+    let names: Vec<String> = points.into_iter().map(|p| p.0).collect();
+    let said =
+        said.with("strip", crate::devices::tags::tag_words(doc, c)).with("terminals", names.join(", ")).with("potential", potential.to_string());
+    let (page, at) = connection_point_place(doc, first);
+    Some(Check { kind: Kind::StripNotLinked, page, at, object: Object::ConnectionPoint(first), said, fix: None })
 }
