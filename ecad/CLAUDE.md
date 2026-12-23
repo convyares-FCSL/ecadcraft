@@ -41,8 +41,8 @@ This folder holds all ECAD code as a Cargo workspace of its own. CADCraft (the p
   - A brief is a step inside a feature: it lands as commits on that feature's branch, not as a PR
     of its own. A feature reaches `dev` by **one PR** when it works; the owner may take it in more
     than one PR if it grows large.
-  - **Roadmap items run as a rolling wave** (`HOW-WE-WORK.md`, "Release shape"): one item per fresh
-    worker, merged locally into one branch, one PR for the wave, its wider checks run once. Where the
+  - **Roadmap items run as a rolling wave** (`HOW-WE-WORK.md`, "Release shape"): a lane keeps its
+    worktree and build, its context is cleared after each item, and items are merged locally into one branch, one PR for the wave, its wider checks run once. Where the
     steps for workers and branches here differ, that page wins.
   - **Release:** the owner tries a stamped build of `dev`, and tags that commit. No PR into `main` and no
     full suite: the last fixes have had the quick check and the tests of the code they touch. Only

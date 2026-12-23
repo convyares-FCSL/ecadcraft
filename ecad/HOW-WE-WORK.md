@@ -12,9 +12,11 @@ rule changes, change it here, in the same commit as the change of practice.
 - **Lanes start in steps: at most three at once on the PC, five on the Thor and then up to ten** while memory
   and build times hold. Each lane has its own worktree and one fixed build folder. On the PC
   a lane is a linked session (desktop app); on the Thor it is a `worker` subagent that the overseer starts.
-- **One item, one fresh worker.** A worker gets one roadmap item: it builds it, tests it, commits it, reports and stops. The next
-  item in that lane goes to a worker with an empty context, given the lane rules and a few lines on what the last one learned.
-  An item too big for one worker is cut into parts that each work on their own.
+- **The lane stays, its context is cleared.** A lane keeps one worktree, one branch and one build folder from its first item to its
+  last, so nothing is downloaded or built from scratch again. Its worker gets one roadmap item at a time: it builds it, tests it,
+  commits it, reports and stops. Its context is then cleared (on the PC the same session, on the Thor a new subagent in the same
+  worktree), and it starts the next item from the lane rules and a few lines on what the last one learned. An item too big for one
+  go is cut into parts that each work on their own.
 - **A rolling wave, not a PR per lane.** Each lane has its own local branch. The overseer checks each finished item and merges it at
   once into one local branch, `release/<wave>`, so clashes show early, and brings the lane up to it. When several items are in,
   that branch gets the full checks once and goes up as **one PR** into `dev`, listing its items by lane and number. A PR per lane
@@ -60,9 +62,9 @@ rule changes, change it here, in the same commit as the change of practice.
 - **Wait for a run in the foreground,** with a timeout. A turn that ends mid-run stalls.
 - **Messages:** a worker messages the overseer only at a STOP, when blocked, or when the item is done, in one short
   message.
-- **The same worker fixes what is found in its own item;** the next item goes to a fresh one. A worker near its context limit
-  writes a short state note (done, commits, which tests passed at which commit, what's left), and the next one starts from that
-  note without re-testing.
+- **The same worker fixes what is found in its own item;** then its context is cleared for the next. A worker near its context limit
+  writes a short state note (done, commits, which tests passed at which commit, what's left), and carries on from that
+  note, context cleared, without re-testing.
 - **Read only what the item needs:** search for it, don't read whole guides or files. A full context is slow and costly on every turn.
 - **Don't build workarounds** for code that is about to change. Fold the fix into the change.
 
