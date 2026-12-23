@@ -32,18 +32,21 @@ This folder holds all ECAD code as a Cargo workspace of its own. CADCraft (the p
   `try_lock`, copies what it shows and releases the lock before drawing, and runs replay, projection
   and file checks only on request, on copies. Keep it that way.
 - **Branches and testing (owner decision, 2026-11-08).** ECAD is still being shaped, not at a
-  production baseline, so development is fast and tests are deliberate; the full suite runs once,
-  at the QA gate.
-  - `main` is the released baseline. `dev` is integration: features land there when they work.
+  production baseline, so development is fast and tests are deliberate; the full suite runs only at
+  the QA gate.
+  - `dev` is integration: features land there when they work, and releases are tagged on it. `main` is
+    updated only when the owner says.
     `feature/<name>` is long-lived and holds one whole feature (cables, components, project
     manager…).
   - A brief is a step inside a feature: it lands as commits on that feature's branch, not as a PR
     of its own. A feature reaches `dev` by **one PR** when it works; the owner may take it in more
     than one PR if it grows large.
-  - **QA gate:** the PR from `dev` into `main`. It runs the full suite (CI's full jobs, screenshots,
-    `cargo xtask bench`) and the owner's own click-through trial. Only the owner merges it.
-    Before it, at the end of each major phase (e.g. before v0.2 goes to `main`), the overseer
-    opens one **phase-end tidy-up** PR into `dev`: finished briefs and their design specs move to
+  - **Release:** the owner tries a stamped build of `dev`, and tags that commit. No PR into `main` and no
+    full suite: the last fixes have had the quick check and the tests of the code they touch. Only
+    wrong wiring, a wrong BOM or lost work holds a tag; anything else goes on the roadmap.
+  - **QA gate:** the PR from `dev` into `main`, occasional and only when the owner says. It runs the full
+    suite (CI's full jobs, screenshots, `cargo xtask bench`). Only the owner merges it. Before it, the
+    overseer opens one **tidy-up** PR into `dev`: finished briefs and their design specs move to
     `docs/archive/` (see "Where docs go"), and `docs/README.md` is checked against the docs.
     Behaviour stays the same.
   - Never merge your own PR: green CI is not approval.
@@ -194,8 +197,8 @@ cargo xtask patches               # only when files outside ecad/ changed
   ECAD UI crate, in every file (no list, no counts). A
   missing component is added to `ecad_widgets` and its gallery (`showcase::components`), not drawn in the
   panel.
-- Versions: product version in `ecad/Cargo.toml` (`dev` carries the next release with `-dev`; the QA gate drops
-  the suffix and the tag follows), release tags `ecad-v…`, CADCraft commit in `UPSTREAM.md`, format
+- Versions: product version in `ecad/Cargo.toml` (`dev` carries the next release with `-dev`; the last PR before
+  the owner's trial drops the suffix, and the tag follows), release tags `ecad-v…`, CADCraft commit in `UPSTREAM.md`, format
   versions independent of the product version.
 
 ## Where docs go
@@ -266,9 +269,9 @@ Loop for each brief in `docs/briefs/` (owner decisions, 2026-11-08 and 2026-11-1
 findings, and the re-test or re-review covers only what failed. After three failed rounds, stop and
 report to the owner.
 
-At a milestone, the owner asks for the QA gate: first the phase-end tidy-up PR into `dev` (see
-"Branches and testing"), then a PR from `dev` into `main`, full suite, screenshots, the full
-bench, and the owner's trial.
+A release is the owner's trial of a stamped build of `dev`, then the tag. The QA gate is separate and
+runs only when the owner asks: the tidy-up PR into `dev` (see "Branches and testing"), then a PR from
+`dev` into `main` with the full suite, screenshots and the full bench.
 
 **Agent access is built in.** Generic
 commands (the engine's `GENERIC` list, each with its `Access`) are covered by one table,

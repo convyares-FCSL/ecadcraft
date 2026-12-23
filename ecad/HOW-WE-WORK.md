@@ -19,6 +19,10 @@ rule changes, change it here, in the same commit as the change of practice.
   release regenerates the golden project and the pin row at that number, with no new table row.
 - **The owner merges.** Agents never merge, auto-merge, delete branches or force-push. A PR goes to the owner only
   when its CI is green and it merges cleanly.
+- **Releases are tagged on `dev`,** after the owner's trial of a stamped build of that commit. There is no pull request into
+  `main` for a release. `main` is updated only when the owner says, with the full tests.
+- **Only wrong wiring, a wrong BOM or lost work holds a tag.** Anything else goes on the roadmap. The last fixes get the quick
+  check and the tests for the code they touch; agent and page tests that use the API run alongside or after.
 - **Always name a brief item together with its PR**, for example "B3 (PR #157)". The two numbers differ.
 
 ## Builds, disk and memory
@@ -63,7 +67,7 @@ rule changes, change it here, in the same commit as the change of practice.
   reported steps, and fails before the fix. Tests on a worker's own fixtures have passed while hand checks failed.
 - **Checks before each push:** `cargo fmt --all -- --check`, `cargo xtask layers`, `cargo xtask test-changed`
   (including `-p ecad-mcp` when commands change), and clippy with `-D warnings`. CI runs the dependents; the slow set
-  runs only at the dev→main gate.
+  and the full suite run only when the owner has `main` updated.
 - **`cargo xtask layers` refuses dates, brief numbers and history** in current docs and source comments. Run it before
   pushing a docs change.
 - **Tests assert relations** (inside, one device, the same as the wire list), not coordinates or counts the demo

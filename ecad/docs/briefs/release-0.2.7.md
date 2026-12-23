@@ -36,8 +36,8 @@ and that the app's checks said nothing above a note. In this order:
 3. **Circuit checks (M).** A contact, coil or load with both sides on one net; a supply that goes nowhere; terminal
    blocks that share a potential with no link between them; a power supply's two outputs joined. They are listed above
    the notes.
-4. **The full suite is green.** The slow tests and the large bench had fallen behind the product code; they run on the
-   release branch before its pull request.
+4. **The full suite is green.** The slow tests and the large bench had fallen behind the product code; they run once in
+   full on `dev`; later fixes get the quick check and the tests for the code they touch.
 5. **Memory of the app's own tests.** A run with six threads is thought to have filled 32 GB; measure it, and fix it if
    the app keeps memory it should release.
 6. **Redraw the pack again**, without its mistakes and compared by circuit: the script's own wiring faults are fixed
@@ -151,5 +151,5 @@ point setting, accessory and metre BOM lines). Some gaps may close with no code 
 - D items, then the P and A items that need them; E1 starts with its written definition while the bench work
   runs.
 - Lanes as in 0.2.6, with the lean rules in `HOW-WE-WORK.md`; everything lands on one finish branch and one PR.
-- The release ends with a bench run scored on B1, the owner's hand test on a stamped build, the QA gate on a
-  release branch, and the tag.
+- The release ends with a bench run scored on B1, the owner's hand test on a stamped build, and the tag on
+  `dev`.
