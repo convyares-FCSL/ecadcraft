@@ -213,9 +213,9 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-13 | A terminal plan printed as a table as well as a drawn strip | Partly: the drawn strip | Owner |
 | TER-14 | The terminal types a project offers, as a list in the project | Not built | Use |
 | TER-15 | A new-number choice per position, bars on several levels listed right, and a potential's name over its terminals | To check | Use |
-| TER-16 | A strip's tag printed clear of the wires, left of its first terminal | It can cross a wire | Use |
 | TER-18 | The Reports window's Accessory menu in French and German: the command it runs is translated, so nothing is placed | To check | Use |
 | TER-19 | A jumper bar that joins two potentials (L1 to L3, say) stands out in Checks | Listed as information, not as an error | Use |
+| TER-20 | Terminals placed on wires that run across the page are turned with the wire, and their numbers print clear of it | A fuse terminal stays upright, so its wires slant; a number sits on the wire | Use |
 
 **Wires and cables**
 

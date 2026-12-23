@@ -23,8 +23,10 @@ Place Terminals asks, in order: the strip (Enter for the last strip, or a new on
 wires. A terminal block placed on a wire splits it; both halves land on the block and keep one wire
 number.
 
-The strip's tag prints once per row of its blocks on a page, to the left of the first one at mid-height, clear of
-the wire through it (a fuse strip's tag sits above the first fuse's rating, also on its left). A tag moved by hand
+The strip's tag prints once per row or column of its blocks on a page, to the left of the first one (the leftmost of
+a row, the top one of a column), clear of wires, jumper lines and other text: at mid-height, else a little above or
+below, and reading upwards where a neighbouring wire or the page's edge leaves no room. A fuse strip's tag sits above
+the first fuse's rating. One wire that passes the strip in two places shows the tag at both. A tag moved by hand
 stays where it was put. Each block prints its position number once (a fuse, disconnect or multi-level block beside
 clamp 2, at its lower right).
 
