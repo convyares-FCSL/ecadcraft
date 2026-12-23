@@ -97,7 +97,7 @@ Tagged `ecad-v0.2.0` on `main`. That build still reports `0.1.0-dev`; versions f
 ## Next: v0.3.0, the functional core
 
 The ladder to 0.3.0: 0.2.4 tidy-up → 0.2.5 features → 0.2.6 drawing and UI → 0.2.7 full parity → 0.2.8 the format
-release → 0.2.9 issue and share → 0.2.10 new name, theme and first impression (more 0.2.x releases, up to 0.2.15, if
+release → 0.2.9 issue and share → 0.2.10 theme and first impression (more 0.2.x releases, up to 0.2.15, if
 real jobs need them) → 0.3.0, the functional core done well: good structure, a good build checked against the reference drawing
 pack, and the solid foundation the `.ecadlib` libraries build on. Datasheet values (ratings, dissipation,
 sizes) are typed on a device's part set until the parts catalogue arrives in 0.4.0. Each release from 0.2.4
@@ -192,19 +192,34 @@ stored form.
 - **Wire labels for the ferrule printer:** a label list to export.
 - **Print the whole book quickly**, and Print from the app itself.
 
-### 0.2.10: new name, theme and first impression
+### 0.2.10: theme and first impression
 
-- **The rebrand:** a new name and a new theme together. It comes before the freeze, so the old name is not frozen
-  into the file format.
+- **A new theme.** The name stays ECADCraft until a better one is found, at the latest before the first public release.
 - **Two or three ready-made styles** (a UK and EU panel first): pick one, add a logo and draw. The full list of
   settings moves behind Advanced.
 - **No dead buttons:** what is not built is not shown.
 - **A first drawing that feels quick:** a clear sheet on a laptop screen, search that finds a symbol by its everyday
   name ("emergency"), saving to Documents, and Report a problem that goes somewhere.
 
+### In parallel: leaving CADCraft
+
+A long-lived branch of its own, worked on beside the 0.2.x releases, that ends ECAD's life as a CADCraft fork
+([brief](briefs/leaving-cadcraft.md)). The outputs go into `dev` as soon as they work; the rest is merged in 0.3.0:
+
+- **Outputs first:** DXF, PDF and printing move onto the shared `craft-libs` crates.
+- **An ECAD canvas crate** of our own, based on CADCraft's work with our changes: the drawing, snaps, grips, selection,
+  the command prompt and the editing commands ECAD uses, and nothing else.
+- **A review of CADCraft's commands** for useful ones ECAD has not connected yet.
+- **Attribution and licences** of everything carried over are kept.
+
+`dev` is merged into the branch often, so it does not drift. Nothing on it holds up a 0.2.x release.
 
 ### 0.3.0: release
 
+- **The branch that leaves CADCraft is merged and the repository restructured,** as the last work before the final
+  checks: ECAD at the root, without the CADCraft workspace.
+- **The names inside the file are settled before the freeze:** whether `.ecad`, `.ecadlib` and the `ecad` words inside a
+  project stay if the app's name changes later.
 - The functional core checked as a whole, the QA gate, and a re-run of the drawing-pack test against the
   reference pack.
 - **The format freezes** (below).
@@ -281,7 +296,7 @@ Features planned before the tidy-up releases, waiting for their place in the fea
 
 - PLC exchange formats beyond CSV (for example TIA Portal and TwinCAT tag tables).
 - Wider manufacturer part data and device templates.
-- **The first public release**, marked as a preview, most likely here:
+- **The first public release**, marked as a preview, most likely here, under the app's final name:
   - an installer built on GitHub, tried on a PC with no developer tools, with nothing of the builder's machine in it
     and the licences of everything inside listed;
   - a one-page website: a good drawing, a one-minute video, who it is for and what it does not do;

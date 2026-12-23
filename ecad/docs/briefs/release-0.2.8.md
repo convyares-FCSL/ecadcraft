@@ -20,8 +20,8 @@ covers. The codec waits until here because the model may still move in 0.2.4 and
   salvage test: a file with damaged redb pages opens read-only at what verifies, or is refused, and never
   crashes.
 - **The CADCraft seam (A3).** From 0.2.5, new electrical interactions are ECAD tools that emit ops directly;
-  existing tools are not rewritten. A later architecture review asks whether to build on the core drawing
-  library directly instead of CADCraft, if CADCraft grows 3D or rendering weight: ECAD stays a focused 2D
+  existing tools are not rewritten. ECAD leaves CADCraft on a branch of its own
+  ([leaving CADCraft](leaving-cadcraft.md)), whose canvas work starts after this release. ECAD stays a focused 2D
   app, and any 3D comes through a SolidCraft plugin with drawings coming back here.
 - **Architecture items placed elsewhere:** A4 (where command declarations live) in 0.2.4's typed-commands
   phase; splitting merge and connectivity out of ecad-model at 0.3.0 if build times justify it; A5 (the agent
@@ -88,4 +88,12 @@ The ledger model is right; the format is not freezable yet. These are the entry 
   page and column (`ReferenceStyle`), never as a line number; and no record says a page is a ladder, where its rails
   are, or what its first line number is. Settle the sheet size before the freeze, and write down what a ladder page
   would add to the rest.
+- **Drawing content the records can't hold yet** (owner; [leaving CADCraft](leaving-cadcraft.md), section 3). The new
+  tools that draw it come with that branch; the records and their operations are settled here:
+  - a **fill** on a closed polyline and a circle: none, solid, 45° lines or dots, with its colour, and a spacing for
+    lines and dots;
+  - a **fill on trunking and cut-outs**, from their style: trunking solid light grey and cut-outs 45° lines by default;
+  - **multi-line text:** one text with line breaks, one height and style;
+  - **plain shapes in a title block** (`BlockItem`): the same shapes as a page and a symbol (`Primitive`);
+  - **revision clouds and revision marks** that name their revision.
 - **One written statement of what "frozen" covers:** records and ops, chunks, meta, and the `.ecadlib` seams.
