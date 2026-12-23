@@ -266,6 +266,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-38 | Hover cards, refusals and command answers never show part of an internal id for a wire, line or cable with no number | `wire 999d8e8d…` in the hover card of a device or a cable, and in some refusals | Use |
 | WIR-39 | A gland typed by hand checked against the cable's diameter | Any text is taken; only a gland the app chooses fits for sure | Use |
 | WIR-40 | A required gland counts as filled when the cable type gives it or it is chosen for the diameter | Counted blank unless typed on the cable at both ends | Use |
+| WIR-41 | The standard gland sizes come with the app, metric (M12 to M63) and PG (PG7 to PG48), to pick from, each with the cable diameters that every maker compared takes; a project changes them to its own maker's | No sizes until a list is typed; the Gland box is free text. The diameters differ by maker, so the ones shipped are where several makers' published ranges overlap, with their sources recorded | Owner |
 
 **Checks**
 
