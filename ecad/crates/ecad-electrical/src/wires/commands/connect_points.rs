@@ -19,6 +19,7 @@ use crate::error::CmdError;
 use crate::wires::commands::nets::NetReply;
 use crate::wires::commands::wires::net_view;
 use crate::wires::joining::{WireInput, plan_wire};
+use crate::wires::kept_number::{KeptNumber, NumbersBefore};
 use crate::wires::routes::wire_between;
 use crate::wires::words::point_words;
 
@@ -35,6 +36,7 @@ pub const FIXED_WAY_OUT: &str = "Nothing was changed. Change one net's number fi
 /// the row it sits on: on its top or bottom (in its own frame), whichever faces the other end, whichever of its sides
 /// is named. Refused when the points are the same, are already
 /// joined by a wire, are not shown on one page, or carry different potentials or fixed numbers.
+/// Any other join of two numbered nets keeps one number: the one fixed by hand, else the lower.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ConnectpointsParams {
@@ -63,6 +65,9 @@ pub struct ConnectpointsReply {
     pub number: Option<String>,
     /// Its net, as `net` reads it (none: the wire could not be found).
     pub net: Option<NetReply>,
+    /// The number the net keeps and the ones dropped, when it joined nets with different numbers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_number: Option<KeptNumber>,
 }
 impl Reply for ConnectpointsReply {}
 
@@ -85,6 +90,7 @@ impl Generic for Connectpoints {
         let (page, ops, route) = plan(doc, cx.ids, &drawn, Ask { from: p.from, to: p.to, page: p.page, via })?;
         let label = format!("Connect {} to {}", point_words(cx.doc, p.from), point_words(cx.doc, p.to));
         let (from, to) = (p.from, p.to);
+        let numbers = NumbersBefore::of(doc, &ops);
         Ok(Outcome::edit_then(label, ops, move |doc| {
             // A terminal's sides are one point: the wire may end on another side than the one named.
             let sides = |t: ConnectionPointId| -> Vec<ConnectionPointId> {
@@ -94,7 +100,7 @@ impl Generic for Connectpoints {
             let conn = doc.connectivity();
             let net = wire.and_then(|w| conn.net_of_conductor(w)).and_then(|n| conn.net(n));
             let number = net.and_then(|n| net_number(doc, n));
-            ConnectpointsReply { route, page, wire, number, net: net.map(|n| net_view(doc, n)) }
+            ConnectpointsReply { route, page, wire, number, net: net.map(|n| net_view(doc, n)), kept_number: numbers.kept(doc) }
         }))
     }
 }

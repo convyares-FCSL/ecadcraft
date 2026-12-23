@@ -350,7 +350,7 @@ fn the_numbering_rules() {
     // A conductor added to a numbered net gets its number.
     let a2 = p.loose(k[1]);
     assert_eq!(p.number(a2).as_deref(), Some("01"));
-    // Merge, both automatic: the number on more conductors wins (01 has two, 02 one).
+    // Merge, both automatic: the lower number is kept.
     let bridge = p.wire(k[1], k[2]);
     for w in [a, a2, b, bridge] {
         assert_eq!(p.number(w).as_deref(), Some("01"), "{w}");
@@ -381,6 +381,69 @@ fn the_numbering_rules() {
     let net = p.doc().connectivity().net_of_conductor(join).unwrap();
     assert_eq!(p.doc().connectivity().net(net).unwrap().fixed.len(), 2);
     p.check();
+}
+
+/// The number a join keeps does not depend on which wire was made first or on how many wires each net has: a fixed
+/// number over an automatic one, else the lower. Two fixed numbers both stay, and the net shows the lower.
+#[test]
+fn joining_two_numbered_nets_keeps_the_same_number_whichever_came_first() {
+    // (one net's number, fixed; the other's, fixed; the number kept)
+    let cases = [
+        ("7", false, "12", false, "7"),
+        ("7", false, "12", true, "12"),
+        ("7", true, "12", true, "7"),
+        ("9", true, "10", true, "9"),
+        ("F2", true, "F10", true, "F2"),
+    ];
+    for (low, low_fixed, high, high_fixed, kept) in cases {
+        for low_first in [true, false] {
+            for wires_on_high in [1, 3] {
+                let mut p = P::new_project();
+                let (_, k) = p.device(4);
+                let (first, second) = if low_first { ((k[0], k[1]), (k[2], k[3])) } else { ((k[2], k[3]), (k[0], k[1])) };
+                let (x, y) = (p.wire(first.0, first.1), p.wire(second.0, second.1));
+                let (l, h) = if low_first { (x, y) } else { (y, x) };
+                for _ in 1..wires_on_high {
+                    p.loose(k[3]);
+                }
+                for (w, number, fixed) in [(l, low, low_fixed), (h, high, high_fixed)] {
+                    let doc = p.doc();
+                    let net = doc.connectivity().net(doc.connectivity().net_of_conductor(w).unwrap()).unwrap();
+                    let ops = wiring::write_ops(doc, net, number, fixed);
+                    p.commit(ops);
+                }
+                let join = p.wire(k[1], k[2]);
+                if low_fixed && high_fixed {
+                    assert_eq!([l, h].map(|w| p.number(w)), [low, high].map(|n| Some(n.to_string())), "both stay");
+                    assert!(p.fixed(l) && p.fixed(h));
+                    assert_eq!(wiring::wire_number(p.doc(), join).as_deref(), Some(kept), "the net shows the lower");
+                    p.check();
+                    continue;
+                }
+                for w in [l, h, join] {
+                    assert_eq!(p.number(w).as_deref(), Some(kept), "{low} ({low_fixed}) with {high} ({high_fixed}), low first: {low_first}");
+                }
+                p.check();
+            }
+        }
+    }
+}
+
+/// A wire moved from one numbered net to another takes the number of the net it lands on: the net it left still has
+/// its own.
+#[test]
+fn a_wire_moved_to_another_net_does_not_bring_its_old_number() {
+    let mut p = P::new();
+    let (_, k) = p.device(5);
+    let left = p.wire(k[0], k[1]);
+    let moving = p.wire(k[1], k[2]);
+    let other = p.wire(k[3], k[4]);
+    assert_eq!((p.number(moving).as_deref(), p.number(other).as_deref()), (Some("01"), Some("02")));
+    let old = p.doc().wires()[&moving].clone();
+    let id: WireId = p.ids.fresh();
+    let wire = old.values_onto(&p.bare(k[2], k[3]));
+    p.commit(vec![Op::DeleteWire { id: moving, wire: old }, Op::CreateWire { id, wire }]);
+    assert_eq!([left, id, other].map(|w| p.number(w)), ["01", "02", "02"].map(|n| Some(n.to_string())));
 }
 
 #[test]

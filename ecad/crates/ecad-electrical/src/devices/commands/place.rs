@@ -376,6 +376,9 @@ pub struct PlacedContinuation {
     pub caption: Option<String>,
     /// The loose wire ends it attached to.
     pub attached: Vec<Attached>,
+    /// The number the net keeps and the ones dropped, when it joined nets with different numbers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_number: Option<crate::wires::kept_number::KeptNumber>,
 }
 
 /// `place` of a terminal level.

@@ -97,6 +97,11 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   meet. Typed: `joinwires {"at":[50,0]}`.
 - **Different potentials are never joined:** `That wire carries 0V and this one 24V; joining them
   would short them.` Nothing is drawn. This holds for lines with a free end too, by the potential chosen for them.
+- **Two numbered wires joined** keep one number, the same whichever was drawn first: the one fixed by hand, else the
+  lower. The command line and the command's reply (`kept_number`) say so: `Joined: the net keeps wire number 12; 14 is
+  dropped.` The Wire tool's joins, Join Wires and `connectpoints` refuse two different numbers both fixed by hand: change
+  one first. Where a join does happen (a line drawn from point to point, a continuation, a jumper bar), both fixed
+  numbers stay on their wires, the net shows the lower, and Checks reports **One net, two fixed numbers**.
 - **Connect** (the wire end's wheel, or Ctrl+K **Connect**): click a wire near its end, then a
   connection point. **Disconnect** detaches an end.
 
