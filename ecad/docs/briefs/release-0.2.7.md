@@ -27,8 +27,9 @@ Sizes: **S** is up to 1 day, **M** 2–4 days, **L** 5 days or more, for one wor
 An independent review found that the latest redraw of the reference pack looks right and is wired wrong in places,
 and that the app's checks said nothing above a note. In this order:
 
-1. **Compare circuits, not only pictures (M).** The reference pack is written down once as data (which connection
-   points join, the strip links, the BOM quantities; private), and a redraw that differs fails.
+1. **Compare circuits, not only pictures (M).** The machine in the reference pack is written down once as data (which
+   connection points join, the strip links, the BOM quantities; private), with the pack's own mistakes put right, and a
+   redraw that differs fails.
 2. **Close the traps (S each).** Enter in the symbol search takes the match shown, not the last symbol; the wire tool
    does not carry on across a contact of the device it has just reached; an 8-channel thermocouple card numbers its
    connection points as such whichever cell comes first; the same part listed twice on one device is reported.
@@ -39,15 +40,21 @@ and that the app's checks said nothing above a note. In this order:
    release branch before its pull request.
 5. **Memory of the app's own tests.** A run with six threads is thought to have filled 32 GB; measure it, and fix it if
    the app keeps memory it should release.
-6. **Redraw the pack again**, compared by circuit, then the owner's trial.
+6. **Redraw the pack again**, without its mistakes and compared by circuit: the script's own wiring faults are fixed
+   first, then one full run. The owner also redraws it by hand in the app, in the owner's own time, compared by circuit as
+   pages are finished. Then the owner's trial.
 
-The owner's first real job starts once 1 to 3 are in the build, and is kept with the exact build that drew it.
+**The pack is not the standard.** It shows what the app has to be able to do. Where the app's own way is clearer or safer
+than the pack's, the app's way stays; nothing is changed only to match the pack.
+
+The owner's hand redraw and first real job start once 1 to 3 are in the build, and are kept with the exact build that drew them.
 
 ## Decided
 
 - **The measure is the technician.** A drawing is worth what a technician can build and fault-find from. The bench
   scores each page first on technician tasks, then on sizes, legibility, layout, content and form against the pack
-  (below). "Faithful" stays the goal; the task scores show the steps towards it.
+  (below). "Faithful" means the same machine, complete and without the pack's mistakes, not the
+  same look; the task scores show the steps towards it.
 - **Parity is both ways.** Anything a person can do in the UI an agent can do through MCP, and the reverse. A gap
   either way is a defect in this release.
 - **Define before filling.** Where the same thing appears in several places, the release first writes down what
