@@ -5,6 +5,7 @@ pub(crate) mod draw;
 pub(crate) mod length_text;
 pub(crate) mod manager;
 pub(crate) mod marks;
+pub(crate) mod moved_core;
 pub(crate) mod part_inheritance;
 pub(crate) mod screen_tee;
 pub(crate) mod slash;

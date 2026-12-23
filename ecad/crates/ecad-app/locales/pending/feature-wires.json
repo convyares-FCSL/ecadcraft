@@ -4,6 +4,13 @@
     "shell.wheel.cable_and_spare": "{cable} · {spare}",
     "shell.wheel.cores_not_set": "cores not set",
     "shell.wheel.n_spare": "{count} spare",
-    "shell.wheel.no_spare_core": "{tag} has no spare core. Add a core to it first, or choose another cable."
+    "shell.wheel.no_spare_core": "{tag} has no spare core. Add a core to it first, or choose another cable.",
+    "checks.which.name_core_wire_runs_apart_from_the_cable": "{name} core {core}, {wire}, runs {from} ({from_place}) to {to} ({to_place}); the cable's other cores run {a} to {b}. Move it back, or erase and redraw it to take it off the cable."
+  },
+  "fr": {
+    "checks.which.name_core_wire_runs_apart_from_the_cable": "{name} conducteur {core}, {wire}, va de {from} ({from_place}) à {to} ({to_place}) ; les autres conducteurs du câble vont de {a} à {b}. Remettez-le en place, ou effacez-le et redessinez-le pour le retirer du câble."
+  },
+  "de": {
+    "checks.which.name_core_wire_runs_apart_from_the_cable": "{name} Ader {core}, {wire}, verläuft von {from} ({from_place}) nach {to} ({to_place}); die anderen Adern des Kabels verlaufen von {a} nach {b}. Zurücksetzen, oder löschen und neu zeichnen, um sie vom Kabel zu nehmen."
   }
 }

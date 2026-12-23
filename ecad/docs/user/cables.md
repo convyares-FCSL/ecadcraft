@@ -260,22 +260,32 @@ Typed: `cablenew {"cores":"4G","to":{"location":"+FIELD","gland":"M20"}}`,
 A cable has two ends, From and To, each the devices its cores land on at that end; the cable lists show each end
 as its location and those devices. A core can be drawn either way round, so its wire's direction does not decide:
 the cable remembers the device at its From end (**Swap ends** writes it; with none stored, the device whose tag sorts
-first is at From), and every other core is placed by the devices it lands on. If one end reaches more than one place, **Cable cores reach more than
-two places** is raised: a cable has two ends.
+first is at From), and every other core is placed by the devices it lands on. If one end reaches more than one place, **Cable cores do not run
+between the same two places** is raised: a cable has two ends.
+
+## A core moved away from its cable
+
+Move one end of a core's wire to a device in another location and the core no longer runs where its cable goes. The move
+is made and the cable keeps the core, but the command line and the line at the top of the drawing say so at once:
+`-W01 core 1, wire 24V-05, runs -F11:2 (+CP1) to -H02:X1 (+FIELD); the cable's other cores run +CP1 to +JB1. Move it
+back, or erase and redraw it to take it off the cable.` Checks shows the same, at the end that is out of place, under **Cable cores do not run between the same
+two places** until it is put right (with only two cores it can't tell which one moved, so it lists the places instead).
+Another device in the same location, or in another place the cable's cores already go to, is no warning; nor is a cable
+with one core. A device with no location is not judged.
 
 ## Checks about cables
 
 Among the rows ([Checks](checks.md)): **Two cables share a tag**, **More cores used than the cable
 offers**, **Core used by two wires**, **Cables without a core count**, **Cable reference with no
-other end**, **Drain core on a cable with no screen**, **Cable cores reach more than two places**, a cable not in the drawing yet (Info), a core not assigned, a core landed at one end
+other end**, **Drain core on a cable with no screen**, **Cable cores do not run between the same two places**, a cable not in the drawing yet (Info), a core not assigned, a core landed at one end
 only, a drawn end with no gland size (with **Set gland**), and **Style not found** for a cable whose
 type is not in the project.
 
 ## Limits
 
 - Only straight two-point slashes; one cable per slash.
-- Moving a wire does not change the cables it is in; if the slash no longer crosses it, only its
-  dot goes, with no warning. Deleting a cable's last wire leaves an empty cable.
+- Moving a wire does not change the cables it is in ([what is said](#a-core-moved-away-from-its-cable)); if the slash
+  no longer crosses it, only its dot goes, with no warning. Deleting a cable's last wire leaves an empty cable.
 - The fan's tails (at least 20) and bends (2.5) are fixed drawing units; the trunk's corners are
   sharp.
 - The **Gland** box is free text, not a list of sizes.

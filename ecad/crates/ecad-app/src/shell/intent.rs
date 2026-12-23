@@ -9,7 +9,8 @@
 //!   -K01"). The chips come before the intent, which comes and goes with the cursor, and the line keeps
 //!   its place while the pointer is on it, so a chip never moves away under the mouse.
 //! - A refusal: what was refused, why, and **Show it**; a line a running tool echoed
-//!   (its refusal of a click, or what it made: "Placed -K01") shows the same way.
+//!   (its refusal of a click, or what it made: "Placed -K01") shows the same way, and so does a core an edit moved
+//!   away from its cable.
 //! - How long a line stays: a refusal until **Dismiss** (which also ends the running tool, as Esc does), the next
 //!   line or another tool; a result
 //!   (a line a tool echoed, or a note) for [`RESULT_SECONDS`], or less when the next line
@@ -116,6 +117,7 @@ impl App {
     /// off, while a tool prompts or a refusal or note waits.
     pub(crate) fn intent_frame(&mut self, ui: &mut egui::Ui) {
         self.track_tool_messages();
+        self.take_core_apart();
         let now = ui.ctx().input(|i| i.time);
         if let Some(left) = self.shell.tools.intent.expire(now) {
             ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left));
@@ -359,6 +361,20 @@ impl App {
         }
         i.log_len = len;
         i.log_tool = tool;
+    }
+
+    /// A core the last edit moved away from its cable shows as a result, whatever moved it: a dragged grip leaves no
+    /// tool running whose lines [`App::track_tool_messages`] follows.
+    fn take_core_apart(&mut self) {
+        let Some(p) = self.project.clone() else { return };
+        let Ok(Some(core)) = p.configure(&mut self.cad.session, |p| p.asks.core_apart.take()) else { return };
+        self.shell.tools.intent.refusal = Some(Refusal {
+            what: tr!("cables.list.cable").to_string(),
+            why: crate::text::said(&core.said),
+            page: core.page,
+            at: core.at.map(|p| [p.x, p.y]),
+            refused: false,
+        });
     }
 
     /// **Show it**: the refused place, centred on the page it is on.

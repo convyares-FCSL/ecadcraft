@@ -387,8 +387,9 @@ check_kinds! {
     CorePlaceStale = "core-place-stale", Error, "Core's stored place disagrees with the drawing";
     /// A drawn cable end differs from that end's planned location.
     CableEndOffPlan = "cable-end-off-plan", Warning, "Cable end drawn away from its plan";
-    /// A drawn cable whose cores land in more than one place at one end: a cable has two ends.
-    CableEndPlaces = "cable-end-places", Warning, "Cable cores reach more than two places";
+    /// A drawn cable whose cores land in more than one place at one end, or one core that runs apart from the others: a
+    /// cable has two ends.
+    CableEndPlaces = "cable-end-places", Warning, "Cable cores do not run between the same two places";
     /// A drawn cable end with no gland size.
     NoGland = "no-gland", Info, "Cable end with no gland size";
     /// A cable value ECAD does not read (out of bounds); it is ignored.
