@@ -234,7 +234,17 @@ impl ReportModels {
                     }
                 };
                 let marker = if s.acc.markers.contains(&r.label) { "yes" } else { "" };
-                let jumper_bars: Vec<&str> = s.acc.jumper_bars.iter().filter(|l| l.joins(ri)).map(|l| l.text.as_str()).collect();
+                // Where the terminal breaks the net, the clamp each bar is on.
+                let jumper_bars: Vec<String> = s
+                    .acc
+                    .jumper_bars
+                    .iter()
+                    .filter(|l| l.joins(ri))
+                    .map(|l| match l.clamps_at(ri).map(|c| c.to_string()).collect::<Vec<_>>().join("+") {
+                        clamps if r.breaks() => format!("{} (clamp {clamps})", l.text),
+                        _ => l.text.clone(),
+                    })
+                    .collect();
                 let lines = r.lines();
                 for i in 0..lines {
                     let (c1, c2) = (r.clamp(1).get(i), r.clamp(2).get(i));

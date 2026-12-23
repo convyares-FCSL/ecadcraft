@@ -289,6 +289,11 @@ fn canonical_of(labels: &[String], order: &[String], level: u32, point: Option<u
     crate::terminal_strips::terminal_blocks::jumper_bar_text(&sorted, order, level, point)
 }
 
+/// Whether a jumper bar's items name more than one level or clamp: it is kept as written, item by item.
+fn mixed(p: &Positions) -> bool {
+    p.level().is_none() || p.point().is_none()
+}
+
 /// Labels from a text (`5,6` or `5-8`).
 fn labels_of(text: &str, order: &[String]) -> Result<Vec<String>, CmdError> {
     Ok(jumper_bar_labels(&jumper_bars::parse(text)?, order))
@@ -416,15 +421,19 @@ pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPl
             };
             return Ok(JumperPlan { strip: c, n, ops, label: format!("{verb} jumper bar {tag} {cur_text}"), message, split: None });
         }
-        // Typed positions on more than one level replace it as written; a jumper bar on more than one level is
-        // changed only that way (an edit by labels would put it all on one level).
+        // Typed positions on more than one level or clamp replace it as written; a jumper bar on more than one is
+        // changed only that way (an edit by labels would put it all on one).
         let typed = input.positions.as_deref().map(|v| stored(doc, c, v)).transpose()?;
-        if let Some(t) = typed.filter(|t| t.level().is_none()) {
+        if let Some(t) = typed.clone().filter(mixed) {
             cross = Some(t);
-        } else if parsed.level().is_none() {
+        } else if mixed(&parsed) {
             return Err(CmdError::refused(format!(
-                "Jumper bar {tag} {cur_text} joins more than one level; give all its positions, or delete it and draw it again."
+                "Jumper bar {tag} {cur_text} joins more than one level or clamp; give all its positions, or delete it and draw it again."
             )));
+        }
+        // A clamp typed is the clamp it moves to.
+        if let Some(typed) = typed.and_then(|t| t.point().flatten()) {
+            point = Some(typed);
         }
         let mut next = cur.clone();
         if let Some(v) = input.positions.as_deref().filter(|_| cross.is_none()) {
@@ -531,10 +540,10 @@ pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPl
         }
         if let Some(v) = &input.positions {
             // Typed positions keep their level and point (`1.3-4.3`); a typed
-            // cross-level jumper bar, or one whose items are on different levels, is kept as written.
+            // cross-level jumper bar, or one whose items are on different levels or clamps, is kept as written.
             let typed = stored(doc, c, v)?;
             if picks.is_empty() {
-                if typed.crosses_levels() || typed.level().is_none() {
+                if mixed(&typed) {
                     cross = Some(typed.clone());
                 }
                 level = typed.level().unwrap_or(1);

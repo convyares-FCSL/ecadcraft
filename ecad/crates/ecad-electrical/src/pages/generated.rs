@@ -932,7 +932,7 @@ const TERMINAL_BLOCK_COLUMNS: [(&str, f64); 11] = [
     ("Core", 14.0),
     ("Clamp 1 wire", 28.0),
     ("Terminal", 16.0),
-    ("Bridge", 10.0),
+    ("Bridge", 30.0),
     ("Clamp 2 wire", 28.0),
     ("Cable", 20.0),
     ("Core", 14.0),
@@ -1000,7 +1000,9 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                         *x = if *on { 'o' } else { ':' };
                     }
                 }
-                m.into_iter().collect::<String>().trim_end().to_string()
+                let m = m.into_iter().collect::<String>().trim_end().to_string();
+                // Where the terminal breaks the net, the clamp each bar is on.
+                s.bar_clamps(ri).map_or(m.clone(), |clamps| format!("{m} clamp {clamps}"))
             };
             // A PE mark only on a one-level PE terminal (an L/N/PE level shows `1.PE`).
             let pe_mark = r.pe && !r.ty.multi();
@@ -1046,7 +1048,7 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                     core1,
                     c1.map_or_else(String::new, |c| q(c.wire.as_ref())),
                     label,
-                    if i == 0 && r.bridge_group.is_none() { links.clone() } else { String::new() },
+                    if i == 0 { links.clone() } else { String::new() },
                     c2.map_or_else(String::new, |c| q(c.wire.as_ref())),
                     cable2,
                     core2,

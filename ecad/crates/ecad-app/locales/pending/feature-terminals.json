@@ -2,6 +2,7 @@
   "en": {
     "cmd.stripnew": "New Terminal Strip",
     "cmd.stripposition": "Strip Position",
+    "terminal_strips.plan.on_clamp": "clamp {clamps}",
     "terminal_strips.edit.no_strip_yet": "There is no terminal strip yet: make one with New strip.",
     "terminal_strips.edit.pick_a_terminal_first": "Pick a terminal in the table first.",
     "terminal_strips.edit.pick_two_to_link": "Pick two or more terminals of this strip to link: hold Ctrl or Shift and click them in the table.",
