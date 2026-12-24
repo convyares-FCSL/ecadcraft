@@ -102,3 +102,69 @@ fn a_parts_fields_have_the_same_names_wherever_they_show() {
     let w = words(&mut h, "Devices");
     assert!(w.contains("Article No") && !w.contains("Supplier Part No"), "{w:?}");
 }
+
+/// Every CSV and every printed list is headed in words a person reads: no code word (`bridge_group`), no other word for a
+/// field than its shown name. The PLC's lists follow their own words (docs/design/plc.md).
+#[test]
+fn every_csv_and_printed_list_is_headed_by_shown_names() {
+    use ecad_electrical::pages::generated::Laid;
+    use ecad_electrical::reports::kept::ReportModels;
+    use ecad_electrical::reports::{BomView, Group, Table};
+    use ecad_model::{GenKind, Word};
+    let (_tmp, mut h, _) = demo("list-headings");
+    for (key, value) in [("bom.column.article", "on"), ("bom.lists.supplier", "on")] {
+        run(&mut h, "setdefault", json!({"key": key, "value": value}));
+    }
+    run(&mut h, "bomitem", json!({"description": "Cable ties", "qty": 2, "pack": 100}));
+    let mut heads: Vec<(String, Vec<String>)> = Vec::new();
+    for form in ["list", "ruled"] {
+        run(&mut h, "setdefault", json!({"key": "bom.page.form", "value": form}));
+        let d = doc(&mut h);
+        let o = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+        let of = |t: &Table| (0..t.headers.len()).map(|i| t.heading(i).to_string()).collect::<Vec<_>>();
+        for slot in ecad_electrical::releases::release::LISTS.iter().filter(|s| !["plc-racks", "io-list"].contains(&s.id)) {
+            heads.push((slot.id.into(), of(&(slot.build)(&d, &o).unwrap_or_else(|| panic!("the demo has a {}", slot.id)))));
+        }
+        for group in [Group::Location, Group::Part] {
+            for csv in [false, true] {
+                heads.push((format!("BOM {group:?}"), of(&o.bom_table_with(group, BomView { nested: true, ..BomView::of(&d) }, csv))));
+            }
+        }
+        heads.push(("terminal plan".into(), of(&o.terminal_block_table(None).0)));
+        heads.push(("cores".into(), of(&o.core_table(*d.cables().keys().next().unwrap()))));
+        heads.push(("checks".into(), of(&ecad_electrical::releases::release::checks_table(&d, &[], false))));
+        let page = d.page_order()[0];
+        for kind in GenKind::ALL.iter().filter(|k| !matches!(k, GenKind::PlcRack | GenKind::IoList)) {
+            heads.push((format!("the {form} {} page", kind.title()), Laid::of(&d, page, *kind, Some(&o)).cols.into_iter().map(|(n, _)| n).collect()));
+        }
+    }
+    let never = ["Maker", "Reference", "Part number", "Article number", "Order code", "Quantity", "Style", "Pack", "Type", "Category"];
+    for (list, names) in &heads {
+        for n in names {
+            let plain = n.starts_with(|c: char| c.is_uppercase()) && !n.contains('_');
+            assert!(plain && !never.contains(&n.as_str()), "{list} is headed {n:?}: {names:?}");
+        }
+        // A part is always who makes it with their number for it, in that order.
+        let at = |w: &str| names.iter().position(|n| n == w);
+        assert_eq!(at("Manufacturer Part No").map(|i| i.checked_sub(1)), at("Manufacturer").map(Some), "{list}: {names:?}");
+    }
+}
+
+#[test]
+fn the_boms_csv_says_what_each_part_is_for_and_its_pack_size() {
+    use ecad_electrical::reports::kept::ReportModels;
+    let (_tmp, mut h, _) = demo("bom-function");
+    let k = doc(&mut h).components_tagged("-K01")[0];
+    let release = |h: &mut H, what: &str| {
+        let d = doc(h);
+        let slot = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "bom").unwrap();
+        let t = (slot.build)(&d, &ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK)).unwrap();
+        let at = |n: &str| t.headers.iter().position(|x| *x == n).unwrap_or_else(|| panic!("{n}: {:?}", t.headers));
+        let r = t.rows.iter().find(|r| r[at("Description")].text == what).unwrap_or_else(|| panic!("{what}"));
+        ["Function", "Qty", "Unit", "Pack size"].map(|n| r[at(n)].text.clone())
+    };
+    run(&mut h, "setfunction", json!({"device": k.hex(), "value": "=PUMP"}));
+    run(&mut h, "bomitem", json!({"description": "Cable ties", "qty": 2, "pack": 100}));
+    assert_eq!(release(&mut h, "Pump contactor"), ["=PUMP", "1", "each", ""]);
+    assert_eq!(release(&mut h, "Cable ties"), ["", "2", "pack of 100", "100"]);
+}

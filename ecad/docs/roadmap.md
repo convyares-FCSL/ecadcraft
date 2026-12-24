@@ -216,12 +216,12 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-10 | Choose where a long terminal plan starts a new sheet | Not built | Use |
 | TER-11 | Hide a jumper lane by right-click | Not built | Use |
 | TER-12 | Wires on each side of every level, and a third clamp column | Partly: two clamps a level | Use |
-| TER-13 | A terminal plan printed as a table as well as a drawn strip | Partly: the drawn strip | Owner |
 | TER-14 | The terminal types a project offers, as a list in the project | Not built | Use |
 | TER-21 | Each terminal is kept as an item of its strip, in order, with its type, part, fuse, marker and labels; before TER-2, TER-3, TER-5, TER-8 and TER-14 | Five lists keyed by the terminal's label; the strip's main part means feed-through. Your decision first. | Review |
-| TER-22 | The stored and command names say jumper bar and bridge as the screens do: the `jumper` command, the strip part `jumper` and its `jumper.` keys, the check `strip-not-linked`, the CSV's `bridge_group` | The shown words are settled; these names differ from them. A name that is stored waits for the format lane | Review |
+| TER-22 | The stored and command names say jumper bar and bridge as the screens do: the `jumper` command, the strip part `jumper` and its `jumper.` keys, the check `strip-not-linked`, `stripplan`'s `bridge_group` | The shown words are settled; these names differ from them. A name that is stored waits for the format lane | Review |
 | TER-23 | A strip's parts typed under a heading per item, with supplier, pack and description; terminal type and part number as two columns in the plan | "End stop maker"; two fields only | Review |
-| TER-36 | On the printed terminal plan table a cable core with no wire number leaves the number empty, as the graphic plan does | It prints `?`, as if a number were missing | Use |
+| TER-37 | A table plan of one strip is titled by its strip in the Book and the title block, as the drawn strip's sheets are | Each is titled Terminal plan until renamed, so two read alike | Use |
+| TER-38 | The release's terminal plan CSV has a cable and core for each clamp, and an accessory's part number in a column of its own | Where both clamps have a cable it names clamp 2's only; the part number is under Place | Use |
 
 **Wires and cables**
 
@@ -406,12 +406,13 @@ What a small team does with a finished drawing.
 | REP-12 | Export lists to Excel | CSV only | Design |
 | REP-13 | Labels exported for wires, terminals and devices, for the ferrule and label printer | Not built | Owner |
 | REP-14 | Report pages: sheet marks, a ruled cable list, own headings, groups kept together, one BOM row for one part, devices without a part listed | Partly | Use |
-| REP-15 | The contents page shows each page's own revision | The book's newest | Use |
+| REP-15 | The contents page and the title block show each page's own revision | Both show the book's newest: no page has a revision of its own. To decide first: typed on the page and stored, or worked out from what changed since each issue | Use |
 | REP-16 | A connector plan report | Not built | Design |
 | REP-17 | An issued folder with DXF, a zip and a transmittal | Not built | Design |
 | REP-18 | DXF: symbols exploded on request, tags as attributes, no doubled card edges | Blocks only | Design |
 | REP-22 | More units for a part than each, metre and pack (a set, a roll, a litre), and `each` typed and stored instead of `pcs` | Each, metre and pack | Owner |
-| REP-23 | Manufacturer on the fuse list, function and pack size in the BOM's CSV, plain headings in the release's terminal plan CSV | Missing; code words as headings | Review |
+| REP-24 | The wire list and its CSV leave the wire number of a cable core empty while the project numbers no cores | They print `?`, as if a number were missing | Use |
+| REP-25 | An item's function typed (`bomitem`, Devices ▸ Parts list) and shown in the BOM's Function column | Stored, with no way to give it | Use |
 
 **Files, history and format**
 

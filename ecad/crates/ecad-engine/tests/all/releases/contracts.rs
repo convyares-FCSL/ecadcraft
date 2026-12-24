@@ -657,12 +657,12 @@ fn a_release_writes_the_terminal_block_plan_and_cable_schedule() {
     let mut lines = plan.lines();
     assert_eq!(
         lines.next().unwrap().trim_start_matches('\u{feff}'),
-        "tag,location,offered,label,type,state,clamp1_target,clamp1_wire,bridge_group,clamp2_wire,cable,core,clamp2_target,place,kind,accessory,gap,marker,jumper_bars"
+        "Strip,Location,Offer,Terminal,Terminal type,State,Clamp 1 target,Clamp 1 wire,Bridges,Clamp 2 wire,Cable,Core,Clamp 2 target,Place,Row,Accessory,Accessory at,Marker,Jumper bars"
     );
     assert_eq!(lines.count(), 3, "{plan}");
     let schedule = read("cable schedule");
     let rows: Vec<&str> = schedule.lines().collect();
-    assert_eq!(rows[0].trim_start_matches('\u{feff}'), "cable,type,offer,label,state,wire,from,to");
+    assert_eq!(rows[0].trim_start_matches('\u{feff}'), "Cable,Cable type,Cores offered,Core,State,Wire number,From,To");
     assert_eq!(rows.len(), 1 + 4, "{schedule}");
     let spare = rows.iter().find(|r| r.contains(",spare,")).unwrap();
     assert!(spare.ends_with("spare,,,"), "a spare core: no wire, from or to: {spare}");

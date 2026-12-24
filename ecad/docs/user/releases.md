@@ -79,7 +79,9 @@ The folder holds:
 
 - `<project> Rev B.pdf`: the whole book, with the title blocks' revision box reading `B`;
 - `… BOM.csv`, `… wires.csv`, `… cables.csv`, and, when the project has them, `… terminal plan.csv`,
-  `… cable schedule.csv`, `… PLC racks.csv` and `… IO list.csv`;
+  `… cable schedule.csv`, `… PLC racks.csv` and `… IO list.csv`. The BOM is in its
+  [CSV form](reports.md): a plain `Qty` with `Unit` and `Pack size`, and each part's `Function`. The terminal plan has a line per terminal
+  and conductor and one per accessory (its **Row** says which);
 - `… checks.csv`: every row of the check with its severity, group, kind, place and whether it was
   accepted; then the rows ignored, each with its reason, and a line for each check that is off;
 - `release.json`: the revision, its point in the history, the app, and each file's SHA-256.

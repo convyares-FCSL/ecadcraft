@@ -682,14 +682,15 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
         GenKind::CableTypes => cable_type_list(doc),
         GenKind::Fuses => {
             let supplier = crate::defaults::bom::lists_supplier(doc);
-            let widths = if supplier { [12.0, 25.0, 80.0, 55.0, 25.0, 50.0] } else { [15.0, 30.0, 90.0, 70.0, 25.0, 60.0] };
-            let [item, fuse, description, kind, rating, number] = widths;
+            let widths = if supplier { [12.0, 25.0, 70.0, 50.0, 25.0, 35.0, 50.0] } else { [15.0, 30.0, 90.0, 70.0, 25.0, 45.0, 60.0] };
+            let [item, fuse, description, kind, rating, maker, number] = widths;
             let mut cols = vec![
                 Col::new("Item", item),
                 Col::new("Fuse", fuse),
                 Col::of(FieldId::DeviceDescription, description),
                 Col::new("Device type", kind),
                 Col::new("Rating", rating),
+                Col::of(FieldId::PartMaker, maker),
                 Col::of(FieldId::PartNumber, number),
             ];
             if supplier {
@@ -701,7 +702,7 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
                 .into_iter()
                 .zip(1..)
                 .map(|(r, i): (crate::reports::fuses::FuseRow, usize)| {
-                    let mut cells = vec![i.to_string(), r.fuse, r.supplies, r.kind, r.rating, r.part_number];
+                    let mut cells = vec![i.to_string(), r.fuse, r.supplies, r.kind, r.rating, r.maker, r.part_number];
                     if supplier {
                         cells.extend([r.supplier, r.supplier_part]);
                     }
@@ -1078,10 +1079,10 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                     c1.map_or_else(String::new, |c| q(c.target.as_ref())),
                     cable1,
                     core1,
-                    c1.map_or_else(String::new, |c| q(c.wire.as_ref())),
+                    c1.map_or_else(String::new, |c| q(c.number_shown().as_ref())),
                     label,
                     if i == 0 { joins.clone() } else { String::new() },
-                    c2.map_or_else(String::new, |c| q(c.wire.as_ref())),
+                    c2.map_or_else(String::new, |c| q(c.number_shown().as_ref())),
                     cable2,
                     core2,
                     c2.map_or_else(String::new, |c| q(c.target.as_ref())),

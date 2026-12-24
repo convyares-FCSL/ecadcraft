@@ -251,7 +251,7 @@ pub(super) fn lists(h: &mut H, s: DeviceId, csv: &str) -> Vec<(&'static str, Vec
     let mut plan = kept.terminal_block_plan_csv();
     let tag = kept.strips.get(s).unwrap().tag.clone();
     plan.rows.retain(|r| r[0].text == tag);
-    out.push(("the CSV", column(&plan, csv, "label")));
+    out.push(("the CSV", column(&plan, csv, "Terminal")));
     let laid = ecad_electrical::pages::generated::Laid::of(&d, page, ecad_model::GenKind::TerminalBlocks, Some(&kept));
     let c = laid.cols.iter().position(|(n, _)| n == "Jumper bars, bridges").unwrap();
     out.push(("the printed plan", laid.rows.iter().filter(|r| !r.heading).map(|r| r.cells[c].clone()).collect()));
@@ -280,7 +280,7 @@ pub(super) fn clamps_said(cells: &[String]) -> Vec<(bool, bool)> {
 #[test]
 fn the_plan_the_report_and_the_csv_name_the_clamp_a_bar_is_on() {
     let (_tmp, mut h, s) = strip("bar-words", &["", "FUSE", "FUSE", "FUSE"], &["1-2", "3.1/2-4.1/2"]);
-    for (what, cells) in lists(&mut h, s, "jumper_bars") {
+    for (what, cells) in lists(&mut h, s, "Jumper bars") {
         assert_eq!(clamps_said(&cells), [(false, false), (true, false), (false, true), (false, true)], "{what}: {cells:?}");
     }
 }

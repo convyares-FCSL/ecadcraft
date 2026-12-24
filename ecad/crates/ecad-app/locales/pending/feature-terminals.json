@@ -1,5 +1,6 @@
 {
   "en": {
+    "pages.add_page.all_strips": "All strips",
     "cmd.stripnew": "New Terminal Strip",
     "cmd.stripposition": "Strip Position",
     "terminal_strips.plan.on_clamp": "clamp {clamps}",
@@ -24,6 +25,7 @@
     "checks.which.strip_a_terminal_joins_its_own_levels_check_that_it_is_meant": "{strip}: a terminal joins its own levels {first} to {others}: check that it is meant"
   },
   "fr": {
+    "pages.add_page.all_strips": "Tous les borniers",
     "terminal_strips.plan.on_clamp": "serrage {clamps}",
     "shell.ribbon.remove_jumper_bar": "Retirer la barrette de pontage",
     "checks.kind.potentials_to_check": "Bornes de deux potentiels reliées",
@@ -35,6 +37,7 @@
     "checks.which.strip_a_terminal_joins_its_own_levels_check_that_it_is_meant": "{strip} : une borne relie ses propres étages {first} à {others} : vérifiez que c'est voulu"
   },
   "de": {
+    "pages.add_page.all_strips": "Alle Klemmleisten",
     "terminal_strips.plan.on_clamp": "Klemmstelle {clamps}",
     "shell.ribbon.remove_jumper_bar": "Steckbrücke entfernen",
     "checks.kind.potentials_to_check": "Klemmen zweier Potenziale verbunden",

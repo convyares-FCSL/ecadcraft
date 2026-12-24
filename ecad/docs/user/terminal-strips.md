@@ -218,7 +218,10 @@ where the two may be one supply: see [Two potentials joined on a strip](checks.m
 
 ## Strip pages
 
-Add a generated page from **New page ▾** in the Book (see [Pages](pages.md#generated-pages)):
+Add a generated page from **New page ▾** in the Book, for every strip, or from **Add to project** in Project ▸ Terminal
+strips, whose **Strip** picks every strip or one (see [Pages](pages.md#generated-pages)). A book may hold both kinds, for
+the same strips. Typed: `newpage {"generated": "terminal_blocks", "style": "table", "strip": "<id>"}` (`"style": "graphic"`
+for the drawn strip; no `strip` for all of them).
 
 - **Terminal plan**: the plan as a table, every strip or one. Each side of the terminal has its own cables: a cable's
   name is on its first core's line, and a line down the Cable column runs past every core of it that follows. A cable that runs on
@@ -238,7 +241,7 @@ Add a generated page from **New page ▾** in the Book (see [Pages](pages.md#gen
   partitions) are columns of their own, drawn only where the strip has them; markers are small boxes on top.
   A cable is drawn on the side its cores land on, clamp 1's or clamp 2's: each core's lead names its colour
   (`BN`, from the core itself, a colour-code label, or its cable type in core order) and runs on to the
-  cable's bar; a core with no wire number prints its colour and far end only. A box past the bar holds the cable's
+  cable's bar; a core the project gives no wire number prints its colour and far end only. A box past the bar holds the cable's
   tag, manufacturer part number and description (its own, else its cable type's), with an arrow on to the devices at its far
   end, each with its tag, description and location. Long strips run onto further sheets, never splitting a
   position: a sheet takes as many columns as fit its width (11 mm a column by default). Each sheet is a page of
@@ -248,7 +251,8 @@ A terminal plan page's style is `table` or `graphic`: Settings ▸ Standards ▸
 Terminal plan style**, for the project or one page. The same group holds the layout lengths. Text sizes
 follow the text styles (a terminal's number is the connection point label's, 1.8 mm). Everything prints in ink but
 a PE level's green and yellow; printed black, a PE level's green stripes are an ink hatch and the yellow ones are
-left out. A missing value prints as a `?` box.
+left out. A missing value prints as a `?` box on both. A cable core leaves its wire number empty, as cores carry none, unless the project
+numbers them (**Number cable cores**); then one with no number yet is marked like any other wire.
 
 Three display options sit in the same group, set for the project and changeable on one strip page as the plan style
 is (typed: `setdefault {"key": "strippage.end_devices", "level": "page", "page": …, "value": "yes"}`):
