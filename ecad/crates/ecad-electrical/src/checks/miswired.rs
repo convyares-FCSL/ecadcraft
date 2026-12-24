@@ -136,9 +136,9 @@ fn shorted_on_a_strip(doc: &Document, t: ConnectionPointId) -> bool {
 }
 
 /// The rows of device `c`: a load with two of its points on one net, a pole with both sides on one net, a supply's outputs
-/// joined.
+/// joined, a connector's pin drawn more than once.
 pub(super) fn device_shorts(doc: &Document, c: DeviceId) -> Vec<Check> {
-    let mut out = Vec::new();
+    let mut out = crate::connectors::pins_drawn_twice(doc, c);
     if let Some((a, b)) = joined_outputs(doc, c).filter(|(a, _)| !shorted_on_a_strip(doc, *a)) {
         let said = Sentence::new("{tag}: its outputs {a} and {b} are joined")
             .with("tag", crate::devices::tags::tag_words(doc, c))
@@ -181,6 +181,12 @@ pub(super) fn device_shorts(doc: &Document, c: DeviceId) -> Vec<Check> {
         }
     }
     out
+}
+
+/// The connectors with a point on net `net`: a pin of theirs drawn twice is judged by its wires.
+pub(super) fn connectors_on(doc: &Document, net: &NetData) -> BTreeSet<DeviceId> {
+    let device = |t| doc.connection_points().get(t)?.device();
+    net.connection_points.iter().filter_map(device).filter(|c| crate::connectors::connector_of(doc, *c).is_some_and(|x| x.mating)).collect()
 }
 
 /// The devices with two or more points on net `net`: the ones it could short.

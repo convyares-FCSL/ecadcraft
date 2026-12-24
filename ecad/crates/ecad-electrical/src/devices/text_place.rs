@@ -52,6 +52,23 @@ pub(crate) fn turned_box(
     (ecad_model::Pt::new(x0, y0), ecad_model::Pt::new(x1, y1))
 }
 
+/// Whether the line `a`–`b` runs through the inside of box `r` (one along its edge does not).
+pub(crate) fn runs_through(r: (ecad_model::Pt, ecad_model::Pt), a: ecad_model::Pt, b: ecad_model::Pt) -> bool {
+    const TOUCH: f64 = 1e-6;
+    let (mut from, mut to) = (0.0_f64, 1.0_f64);
+    for (start, step, lo, hi) in [(a.x, b.x - a.x, r.0.x, r.1.x), (a.y, b.y - a.y, r.0.y, r.1.y)] {
+        if step.abs() < TOUCH {
+            if start <= lo + TOUCH || start >= hi - TOUCH {
+                return false;
+            }
+            continue;
+        }
+        let (p, q) = ((lo - start) / step, (hi - start) / step);
+        (from, to) = (from.max(p.min(q)), to.min(p.max(q)));
+    }
+    to - from > TOUCH
+}
+
 // ---------------------------------------------------------------- Symbol keys
 
 /// The prefix of a symbol's own text keys on its component: `text.<rep>.`.

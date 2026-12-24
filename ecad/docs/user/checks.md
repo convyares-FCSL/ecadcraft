@@ -304,6 +304,7 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Shown as | Name | Severity |
 | --- | --- | --- |
 | Connector pin drawn twice on one half | `connector-pin-twice` | Error |
+| Connector pin drawn on two pages with different wires | `connector-pin-two-wires` | Error |
 | Connector halves of two families | `connector-family` | Warning |
 | Connector halves of two sizes | `connector-size` | Warning |
 | Connector pins without a mate | `connector-lone-pin` | Note |

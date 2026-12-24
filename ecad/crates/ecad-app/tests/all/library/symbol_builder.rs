@@ -213,7 +213,9 @@ fn how_many_wires_a_point_takes_is_set_in_the_builder_and_goes_with_the_symbol()
     h.get_by_id(details::SAVE).click();
     h.run_steps(4);
     let rows = h.state().library.builder.as_ref().and_then(|b| b.review.clone()).expect("the review").rows;
+    assert_eq!(rows.iter().map(|r| r.rep).collect::<Vec<_>>(), reps, "the copies are listed by page, then by tag");
     assert!(rows[0].line().contains("4 wires"), "the review says what changes: {:?}", rows[0].changes);
+    assert!(rows[2].changes.is_empty(), "the copy set by hand keeps its own: {:?}", rows[2].changes);
     h.get_by_id(review::SAVE).click();
     h.run_steps(4);
     assert_eq!(comps.iter().map(|c| takes(&mut h, *c, "BU")).collect::<Vec<_>>(), [4, 4, 6]);

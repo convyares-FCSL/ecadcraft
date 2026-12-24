@@ -179,10 +179,11 @@ pub fn connection_point_lines(doc: &Document, t: ConnectionPointId) -> Vec<Hover
 }
 
 /// A device's lens with its cross-reference lines: the coil's place on a contact, the table's
-/// contacts on a coil, before the lens's last (`id`) line.
+/// contacts on a coil, a main symbol's other places, before the lens's last (`id`) line.
 pub fn with_device_references(doc: &Document, c: DeviceId, rep: RepresentationId, mut lines: Vec<HoverLine>) -> Vec<HoverLine> {
     let mut extra = crate::references::devices::read::contact_lines(doc, c, rep);
     extra.extend(crate::references::devices::read::head_lines(doc, c, rep));
+    extra.extend(crate::references::devices::read::main_symbol_lines(doc, c, rep));
     let at = lines.len().saturating_sub(1);
     for (i, l) in extra.into_iter().enumerate() {
         lines.insert(at + i, l);
