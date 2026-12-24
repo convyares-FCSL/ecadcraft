@@ -41,6 +41,8 @@ pub struct Plc {
     /// The cards whose I/O rows the last update may have changed (their own data, a
     /// moved block, a target renamed, a wire renumbered): the I/O page and list patch these only.
     pub rows_changed: BTreeSet<DeviceId>,
+    /// How many lines each I/O row prints on, by card: the I/O page's sheets are counted from these, with no row made.
+    pub(crate) lines: BTreeMap<DeviceId, Vec<usize>>,
     /// How many updates the model has had: a view that missed one rebuilds instead of patching.
     pub updates: u64,
 }
@@ -54,12 +56,20 @@ impl PartialEq for Plc {
             && self.unracked == o.unracked
             && self.blocks == o.blocks
             && self.no_address == o.no_address
+            && self.lines == o.lines
     }
 }
 
 impl Plc {
     /// The whole model, from scratch (open, reload, first show), with text measured in `m`.
     pub fn build_with(doc: &Document, m: &dyn Look) -> Plc {
+        let mut p = Plc::read(doc, m);
+        p.lines = p.cards.values().map(|c| (c.id, iolist::line_counts(doc, &p, c))).collect();
+        p
+    }
+
+    /// The model but for its line counts, from scratch.
+    fn read(doc: &Document, m: &dyn Look) -> Plc {
         let mut p = Plc::default();
         let all: Vec<DeviceId> = doc.tagged().map(|(_, c)| c).collect();
         let mut groups = BTreeSet::new();
@@ -81,14 +91,30 @@ impl Plc {
         let page = first_page(doc, c);
         self.last_changed.insert(c);
         groups.insert(c);
+        let device = doc.devices().get(&c);
+        let text = |k: &str| device.and_then(|d| d.get(k)).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
         if ty.is_rack() {
             let (first, slots) = rack::slot_range(doc, c);
-            self.racks.insert(c, RackData { id: c, tag, ty, first, slots, page });
+            self.racks.insert(
+                c,
+                RackData {
+                    id: c,
+                    tag,
+                    ty,
+                    first,
+                    slots,
+                    page,
+                    description: overview::description(doc, c, ty),
+                    part_number: text("part_number"),
+                    maker: text("maker"),
+                    location: crate::locations::resolve(doc, c).value,
+                    network: edit::station_of(doc, c).and_then(|s| s.network.as_ref()).map(ToString::to_string),
+                    address: edit::station_of(doc, c).and_then(|s| s.address.as_ref()).map(ToString::to_string),
+                },
+            );
             return;
         }
         let r = rack::rack_ref(doc, c);
-        let device = doc.devices().get(&c);
-        let text = |k: &str| device.and_then(|d| d.get(k)).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
         if let RackRef::Rack(x) | RackRef::Missing(x) = r {
             self.naming.entry(x).or_default().insert(c);
             groups.insert(x);
@@ -96,6 +122,8 @@ impl Plc {
         if r == RackRef::None {
             self.unracked.insert(c);
         }
+        let channels = rack::channel_count(doc, c);
+        let module = edit::module_of(doc, c);
         self.cards.insert(
             c,
             CardData {
@@ -104,20 +132,40 @@ impl Plc {
                 ty,
                 rack: r,
                 slot: rack::slot_of(doc, c),
-                channels: rack::channel_count(doc, c),
+                channels,
                 page,
                 part_number: text("part_number"),
                 maker: text("maker"),
-                rows: {
-                    let chans = channel_data(doc, c);
-                    let n = rack::channel_count(doc, c);
-                    usize::try_from(n).unwrap_or(0) + chans.keys().filter(|i| **i >= n).count()
-                },
                 chans: channel_data(doc, c),
                 first: channels::first_number(doc, c),
-                safety: crate::plc::signals::is_safety(doc, c),
+                safety: crate::plc::signals::safety_of(doc, c),
+                description: overview::description(doc, c, ty),
+                kind: overview::kind_sentence(doc, c, ty, channels),
+                signals: (0..channels).map(|i| module.and_then(|m| m.signal_of(i))).collect(),
+                style: match r {
+                    RackRef::Rack(x) => Some(address::Style::of_card(doc, x, c)),
+                    RackRef::None | RackRef::Missing(_) => None,
+                },
+                word: address::word_size(doc, c, ty),
+                safe_default: crate::plc::signals::safe_default(doc, c, ty),
             },
         );
+    }
+
+    /// The node card `card` is a slot of, when it is in one the project has.
+    pub fn node_of(&self, card: &CardData) -> Option<&RackData> {
+        match card.rack {
+            RackRef::Rack(r) => self.racks.get(&r),
+            RackRef::None | RackRef::Missing(_) => None,
+        }
+    }
+
+    /// The card representation `r` draws, if it draws one.
+    fn card_of(&self, r: &ecad_model::Representation) -> Option<DeviceId> {
+        match r.subject {
+            ecad_model::Subject::Device(c) if self.cards.contains_key(&c) => Some(c),
+            _ => None,
+        }
     }
 
     /// Note the cards whose I/O rows one effect can change.
@@ -126,6 +174,20 @@ impl Plc {
             Effect::Device { id: c, before: Some(before), after: Some(after) } if before.tag != after.tag && !self.cards.contains_key(c) => {
                 out.extend(iolist::cards_on_nets_of(doc, self, Some(*c), None));
             }
+            // Where a channel is drawn: its cell moved, or its page renumbered, resized or moved in the book.
+            Effect::Item { id, before: Some(_), after: Some(_) } => {
+                out.extend(doc.representation_of_item(*id).and_then(|(_, r)| self.card_of(r)));
+            }
+            Effect::Page { .. } if ecad_model::document::book::moves_pages_by_one(effect) => out.extend(self.cards.keys()),
+            Effect::Page { id, before: Some(before), after: Some(after), .. } => {
+                let ch = before.change(after);
+                if ch.number || ch.sheet || ch.folder {
+                    out.extend(doc.representations_on(*id).filter_map(|(_, r)| self.card_of(r)));
+                }
+            }
+            // How a place is written, what a field is called and what a spare channel says are in every row.
+            Effect::Settings { .. } | Effect::FieldRule { .. } | Effect::Standard { .. } => out.extend(self.cards.keys()),
+            Effect::Prop { object: ObjectRef::Project, key, .. } if key.raw == crate::defaults::plc::SPARE_TEXT.key => out.extend(self.cards.keys()),
             // A wire's property, or the wire changed in place.
             Effect::Prop { object: ObjectRef::Wire(w), .. } | Effect::Wire { id: w, before: Some(_), after: Some(_) } => {
                 out.extend(iolist::cards_on_nets_of(doc, self, None, Some(*w)));
@@ -164,12 +226,9 @@ impl Plc {
             | Effect::Route { .. }
             | Effect::Cable { .. }
             | Effect::Definition { .. }
-            | Effect::Settings { .. }
             | Effect::Version { .. }
             | Effect::Folder { .. }
             | Effect::Style { .. }
-            | Effect::Standard { .. }
-            | Effect::FieldRule { .. }
             | Effect::CheckChoice
             | Effect::Project { .. }
             | Effect::Aid { .. }
@@ -202,7 +261,7 @@ impl Plc {
     /// differently from the model before; `t` names the I/O rows the effects reach besides
     /// ([`Plc::note`]). Returns whether anything changed.
     pub(crate) fn update_touched(&mut self, doc: &Document, t: Touch, m: &dyn Look) -> bool {
-        let rebuilt = Plc::build_with(doc, m);
+        let mut rebuilt = Plc::read(doc, m);
         let ids: BTreeSet<DeviceId> =
             self.cards.keys().chain(self.racks.keys()).chain(rebuilt.cards.keys()).chain(rebuilt.racks.keys()).copied().collect();
         let last_changed: BTreeSet<DeviceId> = ids
@@ -214,8 +273,17 @@ impl Plc {
         let checks_changed = self.checks != rebuilt.checks || self.no_address != rebuilt.no_address || self.unracked != rebuilt.unracked;
         let mut rows_changed = t.rows;
         rows_changed.extend(last_changed.iter().filter(|c| rebuilt.cards.contains_key(c)).copied());
+        // A row names its rack, and a heading says what its rack is.
+        rows_changed.extend(last_changed.iter().filter(|r| rebuilt.racks.contains_key(r)).flat_map(|r| rebuilt.cards_of(*r)).map(|c| c.id));
         let changed = !last_changed.is_empty() || checks_changed || !rows_changed.is_empty();
         let updates = self.updates + 1;
+        // The rows that read the same print on as many lines.
+        rebuilt.lines = std::mem::take(&mut self.lines);
+        rebuilt.lines.retain(|c, _| rebuilt.cards.contains_key(c));
+        for card in rows_changed.iter().filter_map(|c| rebuilt.cards.get(c)) {
+            let lines = iolist::line_counts(doc, &rebuilt, card);
+            rebuilt.lines.insert(card.id, lines);
+        }
         *self = Plc { last_changed, rows_changed, updates, ..rebuilt };
         changed
     }
@@ -231,7 +299,7 @@ impl Plc {
                     self.last_changed.insert(c);
                 }
             }
-            let n = self.no_address_of(doc, g);
+            let n = self.no_address_of(g);
             if n > 0 {
                 self.no_address.insert(g, n);
             } else {
@@ -244,31 +312,29 @@ impl Plc {
     }
 
     /// The address of channel `i` of card `c` as shown (typed, else automatic) and whether typed.
-    pub fn address_of(&self, doc: &Document, c: DeviceId, i: u32) -> (Option<String>, bool) {
+    pub fn address_of(&self, c: DeviceId, i: u32) -> (Option<String>, bool) {
         let Some(card) = self.cards.get(&c) else { return (None, false) };
         if let Some(t) = card.chans.get(&i).and_then(|x| x.typed.clone()) {
             return (Some(t), true);
         }
-        (self.automatic(doc, c, i, address::shows_output(card.ty)), false)
+        (self.automatic(c, i, address::shows_output(card.ty)), false)
     }
 
     /// The automatic address of channel `i` of card `c` (`output`: its output address).
-    pub fn automatic(&self, doc: &Document, c: DeviceId, i: u32, output: bool) -> Option<String> {
+    pub fn automatic(&self, c: DeviceId, i: u32, output: bool) -> Option<String> {
         let card = self.cards.get(&c)?;
-        let RackRef::Rack(r) = card.rack else { return None };
+        let style = card.style?;
         let b = self.blocks.get(&c)?;
         let slot = card.slot?;
-        let style = address::Style::of_card(doc, r, c);
-        let shown = i.saturating_add(channels::first_number(doc, c));
-        address::automatic(style, card.ty, b, slot, i, shown, address::word_size(doc, c, card.ty), output)
+        address::automatic(style, card.ty, b, slot, i, i.saturating_add(card.first), card.word, output)
     }
 
     /// Used channels of rack `r`'s cards with no address.
-    fn no_address_of(&self, doc: &Document, r: DeviceId) -> usize {
+    fn no_address_of(&self, r: DeviceId) -> usize {
         let mut n = 0;
         for card in self.cards_of(r) {
             for (i, ch) in &card.chans {
-                if ch.used && ch.typed.is_none() && self.automatic(doc, card.id, *i, address::shows_output(card.ty)).is_none() {
+                if ch.used && ch.typed.is_none() && self.automatic(card.id, *i, address::shows_output(card.ty)).is_none() {
                     n += 1;
                 }
             }
@@ -293,7 +359,7 @@ impl Plc {
             self.channel_checks(doc, card, &mut out);
             // The card on its pages.
             draw::through_checks(doc, card.id, &card.tag, m, &mut out);
-            draw::wide_checks(doc, card.id, &card.tag, |i| self.address_of(doc, card.id, i).0, m, &mut out);
+            draw::wide_checks(doc, card.id, &card.tag, |i| self.address_of(card.id, i).0, m, &mut out);
         }
         if let Some(card) = self.cards.get(&g)
             && matches!(card.rack, RackRef::Missing(_))
@@ -485,7 +551,7 @@ impl Plc {
         for card in &cards {
             let typed: BTreeSet<u32> = card.chans.iter().filter(|(_, ch)| ch.typed.is_some()).map(|(i, _)| *i).collect();
             for i in 0..card.channels.max(card.chans.keys().next_back().map_or(0, |x| x + 1)) {
-                let (a, t) = self.address_of(doc, card.id, i);
+                let (a, t) = self.address_of(card.id, i);
                 if let Some(a) = a {
                     seen.entry(a).or_default().push((card, i, t || typed.contains(&i)));
                 }
@@ -688,10 +754,9 @@ impl Plc {
     }
 
     /// How many sheets the I/O page needs at `per` lines a sheet, from the kept row counts (no rows
-    /// made): the packing, [`sheets::pack`].
+    /// made): the packing, [`sheets::io_pack`].
     pub fn iolist_sheets(&self, per: usize) -> usize {
-        let rows: Vec<usize> = iolist::cards_in_order(self).iter().map(|c| c.rows).collect();
-        sheets::pack(&rows, 2.0, 1.0, 1.0, per.max(3) as f64).len().max(1)
+        sheets::io_pack(self, per).len().max(1)
     }
 
     /// The Checks rows about device `c` (a card or a rack), from its own group and its
@@ -739,7 +804,7 @@ impl Plc {
     pub(crate) fn card_plan(&self, doc: &Document, c: DeviceId) -> Option<CardPlan> {
         let card = self.cards.get(&c)?;
         let tile = overview::card_tile(doc, self, card, String::new());
-        let (inputs, outputs) = overview::spans(doc, self, card);
+        let (inputs, outputs) = overview::spans(self, card);
         let rack = match card.rack {
             RackRef::Rack(r) => Some(self.tag_of(r)),
             RackRef::Missing(_) => Some("missing".to_string()),
@@ -758,7 +823,7 @@ impl Plc {
             used: counts.used,
             reserved: counts.reserved,
             spare: counts.spare,
-            kind_words: overview::kind_words(doc, card),
+            kind_words: card.kind.english(),
             inputs: span(block.and_then(|b| b.input)),
             outputs: span(block.and_then(|b| b.output)),
             pinned: block.is_some_and(|b| b.pinned),

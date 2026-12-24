@@ -1367,13 +1367,23 @@ fn relabel_raw(h: &mut H, t: ConnectionPointId, new_label: Option<&str>, new_key
     .unwrap();
 }
 
+/// Give strip `c` jumper bar 1 at `positions` by hand (a merge).
+fn bar_raw(h: &mut H, c: DeviceId, positions: &str) {
+    let before = h.doc().devices()[&c].clone();
+    let mut after = before.clone();
+    let ecad_model::DeviceType::TerminalStrip(strip) = &mut after.device_type else { panic!("a strip") };
+    let bar = ecad_model::connectivity::jumper_bars::JumperBar::of(ecad_model::connectivity::jumper_bars::parse(positions).unwrap());
+    strip.jumper_bars.insert(1, bar);
+    h.cfg(|p| p.ledger.commit(Author::User, "hand-made", vec![Op::ModifyDevice { id: c, before, after }])).unwrap();
+}
+
 /// Each terminal block level Checks row appears with its text and has a way out; the named fixes do what they say.
 #[test]
 fn checks_rows_and_their_fixes() {
     let (mut m, x1) = with_lnpe(0x7036_0011);
     let pos = positions(&m.h.doc(), x1);
-    // level-missing: jumper bar names 3.4 on a 3-level strip.
-    m.h.run("jumper", json!({"strip": x1.hex(), "positions": "1.4-3.4"})).unwrap();
+    // level-missing: a bar on level 4 whose terminals have become three-level ones (a merge); none can be made there.
+    bar_raw(&mut m.h, x1, "1.4-3.4");
     let rows = checks_of(&mut m.h, "level-missing");
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(s(&rows[0]["which"]).contains("-X01: jumper bar 1 names"), "{}", rows[0]);

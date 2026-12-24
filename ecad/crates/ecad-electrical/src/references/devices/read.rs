@@ -410,16 +410,52 @@ pub(crate) fn goto_target(doc: &Document, idx: &RefIndex, source: Representation
     }
 }
 
-/// Hover lines for contact `rep`: `Coil: 100-B-3  (page 100 "Supply")`.
+/// The device's symbols symbol `rep` goes to besides the contacts and coils the index joins: from a block of a switch
+/// worked by hand its first block, on whatever page; from a main symbol, the main one or an additional one, the device's
+/// others, the main one first.
+pub(crate) fn also_drawn(doc: &Document, c: DeviceId, rep: RepresentationId) -> Vec<RepresentationId> {
+    use crate::symbols::reps;
+    let dev = device(doc, c);
+    if let Some(lead) = dev.lead.filter(|l| *l != rep && dev.children.contains(&rep)) {
+        return vec![lead];
+    }
+    let mains: Vec<RepresentationId> = reps::main_symbol(doc, c).into_iter().chain(reps::additional(doc, c)).collect();
+    if mains.contains(&rep) { mains.into_iter().filter(|r| *r != rep).collect() } else { Vec::new() }
+}
+
+/// The hover line of a symbol whose device has other main symbols: `Also drawn on: 110/B3, 112/C1`.
+pub(crate) fn main_symbol_lines(doc: &Document, c: DeviceId, rep: RepresentationId) -> Vec<crate::hover::HoverLine> {
+    if device(doc, c).children.contains(&rep) {
+        return Vec::new();
+    }
+    let places = also_places(doc, &also_drawn(doc, c, rep));
+    if places.is_empty() { Vec::new() } else { vec![format!("Also drawn on: {}", places.join(", ")).into()] }
+}
+
+/// Where each of `reps` is, as a reference reads.
+pub(crate) fn also_places(doc: &Document, reps: &[RepresentationId]) -> Vec<String> {
+    let mut places = Places::new(doc);
+    reps.iter().filter_map(|r| doc.representations().get(r)).map(|r| places.text(r.page, anchor(doc, r))).collect()
+}
+
+/// Hover lines for contact `rep`: `Coil: 100-B-3  (page 100 "Supply")`; for a block of a switch worked by hand, its first
+/// block's place.
 pub(crate) fn contact_lines(doc: &Document, c: DeviceId, rep: RepresentationId) -> Vec<crate::hover::HoverLine> {
     let dev = device(doc, c);
     if !dev.children.contains(&rep) {
         return Vec::new();
     }
-    match dev.head.and_then(|h| doc.representations().get(&h)) {
+    // A switch worked by hand has no coil: its first block is where it is read from.
+    if dev.lead == Some(rep) {
+        return Vec::new();
+    }
+    match dev.head.or(dev.lead).and_then(|h| doc.representations().get(&h)) {
         Some(r) => {
             let mut places = Places::new(doc);
-            let noun = doc.devices().get(&c).map_or("Head", |d| head_noun(&d.device_type));
+            let noun = match dev.head {
+                Some(_) => doc.devices().get(&c).map_or("Head", |d| head_noun(&d.device_type)),
+                None => "First block",
+            };
             vec![format!("{noun}: {}  ({})", places.text(r.page, anchor(doc, r)), crate::references::cables::page_words(doc, r.page)).into()]
         }
         None => vec!["Coil: not drawn".into()],

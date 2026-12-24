@@ -573,7 +573,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         for n in ns {
             if let Some(j) = s.jumper_bars.remove(&n) {
                 t.notes.push(format!(
-                    "Deleted jumper bar {} {} (Hide, under Jumper, keeps a jumper bar and stops drawing it).",
+                    "Deleted jumper bar {} {} (Hide, under Jumper bar, keeps a jumper bar and stops drawing it).",
                     ecad_electrical::devices::tags::tag_words(doc, c),
                     j.positions.text()
                 ));

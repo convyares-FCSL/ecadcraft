@@ -74,8 +74,8 @@ Each field may also be given the name it is shown by (a company may call Supplie
 "Article No"); the stored field keeps its own. The name is used wherever the field is a heading or a
 label: the Checks rows, the BOM, wire and cable reports and their CSV (the BOM's Description, Qty, Unit, Manufacturer,
 Manufacturer Part No, Supplier and Supplier Part No columns are the part line's fields; the cable report's Cable type, Cores, Manufacturer,
-Length and Shield the cable's; the wire report's Wire number, Cross-section, Colour and Potential the
-wire's, also in the Wires tab), the PLC channel list's Address, Tag, Description and Safe columns (the tab,
+Length and Shield the cable's; the wire report's Wire number, Cross-section, Colour, Potential and Wire
+type the wire's, the first four also in the Wires tab; the BOM's CSV its Pack size and the device's Function), the PLC channel list's Address, Tag, Description and Safe columns (the tab,
 the I/O list page and its CSV), the generated BOM and cable pages, the Devices list and device editor's Description, Manufacturer,
 Manufacturer Part No, Location and Function, the cable editor's Cable type, Cores, Run length, Shield, End location
 and Gland, and a rail's or trunking run's Manufacturer, Manufacturer Part No,
@@ -137,7 +137,7 @@ right.** What each one does not see is listed under the table.
 | Contact with both sides on one net | `contact-bypassed` | Warning | Both sides of one pole of a contact, breaker, fuse or overload relay are joined, so opening it changes nothing. Poles in series or in parallel are not this. |
 | Supply that goes nowhere | `supply-dead-end` | Warning | A pole has a wire on one side and nothing on the other, while another pole of the same device is wired through, and the line into it comes to no load. The row names the point with no wire. |
 | Supply with its outputs joined | `supply-shorted` | Error | The two outputs of a power supply, battery or transformer (such as + and -) are on one net, whether or not the wires name a potential. Joined on a terminal strip with its potentials named, the bar has the row instead. |
-| Terminals of one potential not linked | `strip-not-linked` | Warning | Two groups of terminals on one strip carry the same potential and no jumper bar or wire joins them; one is fed and nothing feeds the other, which goes to loads. The row names the terminals nothing feeds. An earth is left out, and so are groups with a fuse of their own or with different wire numbers fixed by hand. |
+| Terminals of one potential not joined | `strip-not-linked` | Warning | Two groups of terminals on one strip carry the same potential and no jumper bar or wire joins them; one is fed and nothing feeds the other, which goes to loads. The row names the terminals nothing feeds. An earth is left out, and so are groups with a fuse of their own or with different wire numbers fixed by hand. |
 
 What they do not see:
 
@@ -150,10 +150,10 @@ What they do not see:
 - A supply that goes nowhere when the same line also feeds something else, ends in a free line, an arrow with no partner
   or a plug with no mate, or comes to a sensor, a PLC card or a general device: the check can't tell what those
   need, so it stays quiet. A line that also goes on to a breaker is still reported.
-- Terminals not linked that go to a sensor, a PLC card, a breaker or a general device, and terminals with no wire or no
+- Terminals not joined that go to a sensor, a PLC card, a breaker or a general device, and terminals with no wire or no
   potential.
 
-Terminals not linked can also be a false alarm: a second supply of the same potential that comes in from outside and is
+Terminals not joined can also be a false alarm: a second supply of the same potential that comes in from outside and is
 drawn straight to the terminals. Give the two supplies different potential names.
 
 ### Wires, nets and numbers
@@ -186,7 +186,7 @@ drawn straight to the terminals. Give the two supplies different potential names
 
 #### Two potentials joined on a strip
 
-A jumper bar, a wire bridge or a link between levels that joins two potentials is placed, never refused, and Checks says
+A jumper bar (between terminals or between levels of one) or a wire bridge that joins two potentials is placed, never refused, and Checks says
 so at the place: `-X1: a jumper bar joins 1 (L1) to 3 (L3): a short circuit`. **Go to** shows the terminal. There is one
 row per bar (bars that meet count as one) or per bridge. A terminal type that joins its own levels has its own row too.
 
@@ -332,6 +332,7 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Shown as | Name | Severity |
 | --- | --- | --- |
 | Connector pin drawn twice on one half | `connector-pin-twice` | Error |
+| Connector pin drawn on two pages with different wires | `connector-pin-two-wires` | Error |
 | Connector halves of two families | `connector-family` | Warning |
 | Connector halves of two sizes | `connector-size` | Warning |
 | Connector pins without a mate | `connector-lone-pin` | Note |

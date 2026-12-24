@@ -989,6 +989,99 @@ fn rep_at(doc: &Document, rid: Option<RepresentationId>) -> (Option<PageId>, Opt
     }
 }
 
+/// The rows of connector `c`'s pins drawn more than once on one half. A pin on two pages with different wires has a row
+/// at each drawing, naming the pages. One drawn again with the same wire or net everywhere has none; any other is only
+/// drawn twice (on one page, or with no wire yet).
+pub(crate) fn pins_drawn_twice(doc: &Document, c: DeviceId) -> Vec<Check> {
+    if !connector_of(doc, c).is_some_and(|x| x.mating) {
+        return Vec::new();
+    }
+    let d = drawn(doc, c);
+    let mut out = Vec::new();
+    for side in [Side::Socket, Side::Plug] {
+        for (name, ts) in d.side(side).into_iter().flatten().filter(|(_, ts)| ts.len() > 1) {
+            let mut ts = ts.clone();
+            ts.sort();
+            let pin = format!("{}:{name}", half_tag(doc, c, side));
+            let mates: BTreeSet<ConnectionPointId> = d.side(side.other()).and_then(|m| m.get(name)).into_iter().flatten().copied().collect();
+            let page = |t: ConnectionPointId| crate::checks::places::connection_point_place(doc, t).0;
+            let wired: Vec<ConnectionPointId> = ts.iter().copied().filter(|t| !doc.ends_at(*t).is_empty()).collect();
+            let differ = |a: ConnectionPointId, b: ConnectionPointId| a != b && !same_wire(doc, a, b, &mates);
+            let clashing: Vec<ConnectionPointId> =
+                wired.iter().copied().filter(|a| wired.iter().any(|b| page(*a) != page(*b) && differ(*a, *b))).collect();
+            if !clashing.is_empty() {
+                let on: BTreeSet<PageId> = clashing.iter().filter_map(|t| page(*t)).collect();
+                let pages: Vec<String> =
+                    doc.page_order().iter().filter(|p| on.contains(p)).map(|p| crate::references::cables::page_number(doc, *p)).collect();
+                out.extend(clashing.iter().map(|t| {
+                    let (page, at) = crate::checks::places::connection_point_place(doc, *t);
+                    Check {
+                        kind: CheckKind::ConnectorPinTwoWires,
+                        page,
+                        at,
+                        object: Object::ConnectionPoint(*t),
+                        said: Sentence::new("{pin} is drawn on pages {pages} with different wires")
+                            .with("pin", Fill::own(pin.clone()))
+                            .with("pages", Fill::own(pages.join(", "))),
+                        fix: Some(Fix::ConnectorNextPin(*t)),
+                    }
+                }));
+                continue;
+            }
+            let same = wired.len() == ts.len() && !wired.iter().any(|a| wired.iter().any(|b| differ(*a, *b)));
+            if let Some(second) = ts.get(1).copied().filter(|_| !same) {
+                let (page, at, _) = connection_point_at(doc, second);
+                out.push(Check {
+                    kind: CheckKind::ConnectorPinTwice,
+                    page,
+                    at,
+                    object: Object::ConnectionPoint(second),
+                    said: Sentence::new("{pin} is drawn twice").with("pin", Fill::own(pin)),
+                    fix: Some(Fix::ConnectorNextPin(second)),
+                });
+            }
+        }
+    }
+    out
+}
+
+/// Whether two drawings `a` and `b` of one pin carry the same wire: they are on one net by the wiring itself, or on two
+/// nets of one potential that is not numbered (an earth, `PE` wherever it is drawn). The pin's own mate `mates` joins
+/// every drawing of the pin, so a net that is one only through it does not count.
+fn same_wire(doc: &Document, a: ConnectionPointId, b: ConnectionPointId, mates: &BTreeSet<ConnectionPointId>) -> bool {
+    use ecad_model::connectivity::{bridged, jumper_bars::linked, wiring::net_potential};
+    let conn = doc.connectivity();
+    let net = conn.net_of_connection_point(a);
+    if net != conn.net_of_connection_point(b) {
+        let shared = |t| {
+            let name = net_potential(doc, conn.net(conn.net_of_connection_point(t)?)?).name?;
+            doc.settings().wiring.potential(&name).is_some_and(|p| !p.numbered).then_some(name)
+        };
+        return shared(a).is_some_and(|p| shared(b) == Some(p));
+    }
+    let name = |t: ConnectionPointId| {
+        let aid = doc.connection_points().get(&t)?.owner.aid()?;
+        crate::continuations::name_of(doc, aid)
+    };
+    let arrows: Vec<(ConnectionPointId, String)> =
+        net.and_then(|n| conn.net(n)).into_iter().flat_map(|n| n.connection_points.iter()).filter_map(|t| Some((*t, name(*t)?))).collect();
+    let (mut seen, mut next) = (BTreeSet::from([a]), vec![a]);
+    while let Some(t) = next.pop() {
+        let wired = doc.ends_at(t).into_iter().filter_map(|(w, _)| doc.wires().get(&w)).flat_map(|w| w.ends);
+        let arrow = arrows.iter().find(|(x, _)| *x == t);
+        let partners = arrows.iter().filter(|(_, n)| arrow.is_some_and(|(_, m)| m == n)).map(|(x, _)| *x);
+        for x in wired.chain(bridged(doc, t)).chain(linked(doc, t)).chain(partners) {
+            if x == b {
+                return true;
+            }
+            if !mates.contains(&x) && seen.insert(x) {
+                next.push(x);
+            }
+        }
+    }
+    false
+}
+
 /// The Checks rows of connector `c`; none for any other component.
 pub fn checks(doc: &Document, c: DeviceId) -> Vec<Check> {
     if !connector_of(doc, c).is_some_and(|x| x.mating) {
@@ -997,25 +1090,6 @@ pub fn checks(doc: &Document, c: DeviceId) -> Vec<Check> {
     let d = drawn(doc, c);
     let tag = crate::devices::tags::tag_words(doc, c);
     let mut out = Vec::new();
-    // A pin drawn twice on one side.
-    for side in [Side::Socket, Side::Plug] {
-        let Some(m) = d.side(side) else { continue };
-        for (name, ts) in m {
-            let mut ts = ts.clone();
-            ts.sort();
-            if let Some(second) = ts.get(1).copied() {
-                let (page, at, _) = connection_point_at(doc, second);
-                out.push(Check {
-                    kind: CheckKind::ConnectorPinTwice,
-                    page,
-                    at,
-                    object: Object::ConnectionPoint(second),
-                    said: Sentence::new("{pin} is drawn twice").with("pin", Fill::own(format!("{}:{name}", half_tag(doc, c, side)))),
-                    fix: Some(Fix::ConnectorNextPin(second)),
-                });
-            }
-        }
-    }
     // Family and size of the whole halves.
     let wholes = whole_halves(doc, c);
     let half = |side: Side| wholes.iter().find(|(_, s, _)| *s == side);

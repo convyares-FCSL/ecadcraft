@@ -787,6 +787,13 @@ fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model:
                 buttons.push(Button::RefGoto { source: sym, target: Some(t), label: format!("Go to {}", r.label_pair()) });
             }
         }
+    } else if let Some(lead) = dev.lead.filter(|_| dev.children.contains(&sym)) {
+        // A switch worked by hand: its first block, where the others go.
+        if lead != sym {
+            let value = devices::read::also_places(doc, &[lead]).join(", ");
+            rows.push(Row { place: DevicePlace::Shown, ..Row::ro("firstblock", "First block", value) });
+            buttons.push(Button::RefGoto { source: sym, target: Some(lead), label: "Go to first block".into() });
+        }
     } else if dev.children.contains(&sym) {
         let value = match dev.head.and_then(|h| doc.representations().get(&h)) {
             Some(h) => places.text(h.page, devices::classify::anchor(doc, h)),
@@ -795,6 +802,17 @@ fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model:
         rows.push(Row { place: DevicePlace::Shown, ..Row::ro("coil", "Coil", value) });
         if dev.head.is_some() {
             buttons.push(Button::RefGoto { source: sym, target: None, label: "Go to coil".into() });
+        }
+    }
+    // The device's other main symbols.
+    if !dev.children.contains(&sym) {
+        let also = devices::read::also_drawn(doc, c, sym);
+        let at = devices::read::also_places(doc, &also);
+        if !at.is_empty() {
+            rows.push(Row { place: DevicePlace::Shown, ..Row::ro("alsodrawn", "Also drawn on", at.join(", ")) });
+        }
+        for (t, place) in also.into_iter().zip(at) {
+            buttons.push(Button::RefGoto { source: sym, target: Some(t), label: format!("Go to {place}") });
         }
     }
 }

@@ -142,9 +142,9 @@ fn shorted_on_a_strip(doc: &Document, t: ConnectionPointId) -> bool {
 }
 
 /// The rows of device `c`: a load with two of its points on one net, a pole with both sides on one net, a supply's outputs
-/// joined.
+/// joined, a connector's pin drawn more than once.
 pub(super) fn device_shorts(doc: &Document, c: DeviceId) -> Vec<Check> {
-    let mut out = Vec::new();
+    let mut out = crate::connectors::pins_drawn_twice(doc, c);
     if let Some((a, b)) = joined_outputs(doc, c).filter(|(a, _)| !left_out(doc, *a) && !shorted_on_a_strip(doc, *a)) {
         let said = Sentence::new("{tag}: its outputs {a} and {b} are joined")
             .with("tag", Fill::own(crate::devices::tags::tag_words(doc, c)))
@@ -190,6 +190,12 @@ pub(super) fn device_shorts(doc: &Document, c: DeviceId) -> Vec<Check> {
         }
     }
     out
+}
+
+/// The connectors with a point on net `net`: a pin of theirs drawn twice is judged by its wires.
+pub(super) fn connectors_on(doc: &Document, net: &NetData) -> BTreeSet<DeviceId> {
+    let device = |t| doc.connection_points().get(t)?.device();
+    net.connection_points.iter().filter_map(device).filter(|c| crate::connectors::connector_of(doc, *c).is_some_and(|x| x.mating)).collect()
 }
 
 /// The devices with two or more points on net `net`: the ones it could short.
@@ -404,9 +410,9 @@ fn unlinked(doc: &Document, c: DeviceId, potential: &str, g: &Group) -> Option<C
     points.dedup_by(|a, b| a.0 == b.0);
     let first = points.first()?.1;
     let said = if points.len() == 1 {
-        Sentence::new("{strip}: {terminals} ({potential}) is not linked to the strip's other {potential} terminals; nothing feeds it")
+        Sentence::new("{strip}: {terminals} ({potential}) is not joined to the strip's other {potential} terminals; nothing feeds it")
     } else {
-        Sentence::new("{strip}: {terminals} ({potential}) are not linked to the strip's other {potential} terminals; nothing feeds them")
+        Sentence::new("{strip}: {terminals} ({potential}) are not joined to the strip's other {potential} terminals; nothing feeds them")
     };
     let ids: Vec<About> = points.iter().map(|p| About::ConnectionPoint(p.1)).collect();
     let names: Vec<String> = points.into_iter().map(|p| p.0).collect();

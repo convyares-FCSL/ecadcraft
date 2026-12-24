@@ -287,6 +287,7 @@ impl Check {
             // Joined on a terminal strip: where, and what is joined.
             Kind::JoinsPotentials | Kind::PotentialsToCheck if !self.said.is_subject() => Some(&self.said),
             Kind::ConnectorPinTwice
+            | Kind::ConnectorPinTwoWires
             | Kind::ConnectorFamily
             | Kind::ConnectorSize
             | Kind::ConnectorLonePin

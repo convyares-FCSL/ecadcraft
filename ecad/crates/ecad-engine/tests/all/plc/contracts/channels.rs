@@ -64,7 +64,7 @@ fn addr(h: &mut H, c: DeviceId, i: u32) -> Option<String> {
     h.cfg(|p| {
         p.reports();
         let o = p.kept_reports().unwrap();
-        o.plc.address_of(p.ledger.document(), c, i).0
+        o.plc.address_of(c, i).0
     })
 }
 
@@ -72,7 +72,7 @@ fn out_addr(h: &mut H, c: DeviceId, i: u32) -> Option<String> {
     h.cfg(|p| {
         p.reports();
         let o = p.kept_reports().unwrap();
-        o.plc.automatic(p.ledger.document(), c, i, true)
+        o.plc.automatic(c, i, true)
     })
 }
 

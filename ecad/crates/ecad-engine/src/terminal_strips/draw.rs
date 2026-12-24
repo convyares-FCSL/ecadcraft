@@ -475,8 +475,8 @@ fn side(doc: &Document, pen: &mut Pen, cells: &[SideCell], cx: f64, from: f64, t
         let cabled = c.cable.is_some() && fr.shows.cable_box;
         let named = c.cable.is_some() && fr.shows.core_colours;
         let short = cabled || fr.shows.end_devices;
-        // A cable core carries its colour, not a number: one with no number prints none (no missing mark).
-        let numbered = c.wire.is_some() || c.cable.is_none();
+        // A cable core the project does not number prints its colour only (no missing mark).
+        let numbered = c.wire.is_some() || c.takes_number;
         if up {
             if numbered {
                 pen.value(doc, (x - 1.0, from + 1.5), lk.wire, c.wire.as_deref(), HAlign::Left, Some(lead * 0.45));

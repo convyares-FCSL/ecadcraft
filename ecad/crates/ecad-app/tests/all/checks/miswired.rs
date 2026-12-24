@@ -9,13 +9,13 @@ use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
 
 /// The demo with a new page to draw on.
-pub(super) struct Drawn {
+pub(crate) struct Drawn {
     _tmp: tempfile::TempDir,
-    pub(super) h: H,
+    pub(crate) h: H,
 }
 
 impl Drawn {
-    pub(super) fn new(tag: &str) -> Drawn {
+    pub(crate) fn new(tag: &str) -> Drawn {
         let (tmp, mut h, _) = demo(tag);
         let before = doc(&mut h).page_order().to_vec();
         h.state_mut().cad.run("newpage", json!({"type": "schematic"})).unwrap();
@@ -25,28 +25,28 @@ impl Drawn {
         Drawn { _tmp: tmp, h }
     }
 
-    pub(super) fn run(&mut self, id: &str, params: Value) -> Value {
+    pub(crate) fn run(&mut self, id: &str, params: Value) -> Value {
         let r = self.h.state_mut().cad.run(id, params.clone()).unwrap_or_else(|e| panic!("{id} {params}: {e}"));
         self.h.run_steps(1);
         r
     }
 
     /// Symbol `symbol` of the device tagged `tag` (made when there is none).
-    pub(super) fn place(&mut self, symbol: &str, tag: &str, at: [f64; 2]) -> Value {
+    pub(crate) fn place(&mut self, symbol: &str, tag: &str, at: [f64; 2]) -> Value {
         self.run("place", json!({"symbol": symbol, "at": at, "tag": tag}))
     }
 
-    pub(super) fn wire(&mut self, points: &[[f64; 2]]) -> Value {
+    pub(crate) fn wire(&mut self, points: &[[f64; 2]]) -> Value {
         self.run("wire", json!({"points": points}))
     }
 
     /// A wire carrying potential `potential`.
-    pub(super) fn live(&mut self, points: &[[f64; 2]], potential: &str) -> Value {
+    pub(crate) fn live(&mut self, points: &[[f64; 2]], potential: &str) -> Value {
         self.run("wire", json!({"points": points, "potential": potential}))
     }
 
     /// What the rows of `kind` say, as kept from commit to commit; the same as worked out from scratch.
-    pub(super) fn rows(&mut self, kind: Kind) -> Vec<String> {
+    pub(crate) fn rows(&mut self, kind: Kind) -> Vec<String> {
         let t = self.h.state_mut();
         let p = t.project().unwrap().clone();
         let said = |rows: Vec<Check>| {

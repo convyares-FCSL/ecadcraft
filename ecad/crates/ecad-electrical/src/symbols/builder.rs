@@ -17,6 +17,7 @@ use super::commands::{self as rules, Content, ContentInput, MAX_COPIES, MAX_POIN
 use crate::commands::input::{Bounded, Point};
 use crate::commands::run::{Access, Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
+use crate::locations::natural_key;
 
 // ---------------------------------------------------------------- content
 
@@ -314,7 +315,7 @@ pub struct ImpactReply {
     pub pages: usize,
     /// How many would clash.
     pub clashes: usize,
-    /// The copies.
+    /// The copies, by page and then by tag.
     pub rows: Vec<rules::ImpactRow>,
     /// Every rule the content breaks, in words.
     pub problems: Vec<String>,
@@ -395,7 +396,8 @@ impl Generic for Symbolimpact {
         let pages: BTreeSet<PageId> = i.rows.iter().map(|r| r.page).collect();
         let book = ecad_model::document::book::Book::of(doc);
         let mut places = crate::references::devices::places::Places::new(doc);
-        let rows: Vec<rules::ImpactRow> = i.rows.iter().map(|r| rules::impact_row(r, doc, &book, &mut places)).collect();
+        let mut rows: Vec<rules::ImpactRow> = i.rows.iter().map(|r| rules::impact_row(r, doc, &book, &mut places)).collect();
+        rows.sort_by_cached_key(|r| (book.position(r.page), natural_key(&r.tag), natural_key(&r.place)));
         Ok(Outcome::answer(ImpactReply {
             name: content.name.clone(),
             version: i.version,

@@ -205,7 +205,7 @@ check_kinds! {
     /// A pole wired on one side only, whose supply comes to no load.
     SupplyDeadEnd = "supply-dead-end", Faults, Warning, "Supply that goes nowhere";
     /// Terminals of one strip and one potential on separate nets, one fed, the other coming only to loads.
-    StripNotLinked = "strip-not-linked", Faults, Warning, "Terminals of one potential not linked";
+    StripNotLinked = "strip-not-linked", Faults, Warning, "Terminals of one potential not joined";
     /// A supply's two outputs on one net.
     SupplyShorted = "supply-shorted", Faults, Error, "Supply with its outputs joined";
     LonelyContinuation = "lonely-continuation", Wires, Info, "Continuation without partner";
@@ -331,6 +331,8 @@ check_kinds! {
     PlcTextWide = "plc-text-wide", Plc, Info, "PLC texts wider than their cells";
     /// A connector pin drawn twice on one half.
     ConnectorPinTwice = "connector-pin-twice", Connectors, Error, "Connector pin drawn twice on one half";
+    /// One pin of a half on two pages, each with a wire of its own.
+    ConnectorPinTwoWires = "connector-pin-two-wires", Connectors, Error, "Connector pin drawn on two pages with different wires";
     /// A connector whose whole halves are of two families.
     ConnectorFamily = "connector-family", Connectors, Warning, "Connector halves of two families";
     /// A connector whose whole halves differ in size.

@@ -14,7 +14,7 @@ The **Terminal** group in the tool strip holds the tools:
 | Tool | Does |
 | --- | --- |
 | **Terminal** / **Terminals across wires** | Place Terminals: a click on a wire, or a line across several wires, puts one terminal block on each wire crossed |
-| **Draw a jumper bar** | Jumper: click the positions of one strip; Enter makes the jumper bar (see [Jumper bars](#jumper-bars)) |
+| **Draw a jumper bar** | Jumper bar: click the positions of one strip; Enter makes the jumper bar (see [Jumper bars](#jumper-bars)) |
 | **Renumber…** | Renumber the positions in drawing order |
 | **Terminal manager** (foot of the flyout) | Opens Project ▸ Terminals |
 
@@ -79,9 +79,8 @@ Hovering a terminal block shows its label, its type and level, and what each cla
 - A fuse terminal placed as a device of its own shows in Checks (**Fuse terminals that are devices of
   their own**) with **Make strip position**: it becomes a fuse position of the nearest strip on the page,
   keeping its wires and rating. Also by search (Ctrl+K, **Make strip position**) or `toposition`.
-- A bridge made of real wire is drawn with **Bridge** in the **Wire** group: a wire between two terminal
-  blocks of one strip. On a fuse or disconnect terminal it is on the clamp its wire lands on: the strip page draws it
-  there, and the terminal plan, the Reports table and the CSV name the clamp (`bridge clamp 2`). On the schematic it
+- A bridge is a wire between two terminal blocks of one strip, drawn with **Bridge** in the **Wire** group. On a fuse or disconnect terminal it is on the clamp its wire lands on: the strip page draws it
+  there, and the terminal plan, the Reports table and the CSV name the clamp (`bridge 1 clamp 2`). On the schematic it
   leaves each clamp away from the fuse: above for clamp 1 and below for clamp 2 on wires down the page, left and right on
   wires across it. From clamp 1 of one to clamp 2 of the next it steps across between the two.
 
@@ -105,14 +104,14 @@ Select a terminal block or its strip:
   row: its two clamps have their own numbers anyway. Each change is one undo step, with the wire numbers it moves.
 - **Show plan** opens the strip's terminal plan.
 
-A terminal block's wheel (right-click) has **Edit label**, **Jumper**, **Go to strip plan**, **Show row**
+A terminal block's wheel (right-click) has **Edit label**, **Jumper bar**, **Go to strip plan**, **Show row**
 and **Accessory**.
 
 ## Project ▸ Terminals (the terminal manager)
 
 The Project workspace's **Terminals** tab lists every position, drawn and spare, laid out as a terminal
 plan: clamp 1's columns (**From**, **Cable**, **Core**, **Wire**) towards the strip, the strip in the middle
-(**Terminal**, **Label**, **Level**, **Type and part**, **Rating**, **Jumper bar**), clamp 2's columns (**Wire**,
+(**Terminal**, **Label**, **Level**, **Type and part**, **Rating**, **Jumper bars, bridges**), clamp 2's columns (**Wire**,
 **Core**, **Cable**, **To**) away from it, and **Page**. **Terminal** and **Label** rename a position or
 one level's label; **Rating** sets a fuse position's rating. Everything else is read from the drawing.
 
@@ -129,11 +128,11 @@ The ribbon edits the strip shown and the terminal picked in the table. Each is o
   Checks lists. The numbers after it count down. On an accessory's row it removes the accessory.
 - **Move up** and **Move down** change places with the terminal before or after.
 - **Renumber** opens the Renumber dialog for this strip.
-- **Link** joins the terminals picked with a jumper bar: hold Ctrl or Shift and click two or more. It joins exactly
-  those picked, not one between them. As on the page, a link between two potentials is made, and Checks says so:
+- **Jumper bar** joins the terminals picked with one: hold Ctrl or Shift and click two or more. It joins exactly
+  those picked, not one between them. As on the page, a jumper bar between two potentials is made, and Checks says so:
   an error when it is a short circuit ([Two potentials joined on a strip](checks.md#two-potentials-joined-on-a-strip)).
-- **Unlink** takes off the jumper bar on the terminals picked. Where several meet, pick every terminal of the one to
-  take off.
+- **Remove jumper bar** takes off the one on the terminals picked. Where several meet, pick every terminal of the one
+  to remove.
 - **Accessory** opens a menu: a partition, end plate, end stop or strip label after the picked terminal, a marker on
   it, and the strip's own ends and markers.
 
@@ -184,9 +183,9 @@ drawn at different heights. A bar that would run through a PE terminal's earth m
 terminal it does not join (the next level of a multi-level terminal placed whole), is drawn beside the terminals too,
 with a dot on each it joins.
 
-To keep a jumper bar but stop drawing it, hide it: **Hide** in the Jumper tool before you finish, or `jumper {"jumper_bar": {...}, "shown": false}`. A hidden jumper bar still joins its positions into one net and is still on the parts list. Erasing a drawn jumper bar line deletes the jumper bar.
+To keep a jumper bar but stop drawing it, hide it: **Hide** in the Jumper bar tool before you finish, or `jumper {"jumper_bar": {...}, "shown": false}`. A hidden jumper bar still joins its positions into one net and is still on the parts list. Erasing a drawn jumper bar line deletes the jumper bar.
 
-1. Choose **Draw a jumper bar** (Terminal group, or search), or **Jumper** on a terminal block's wheel,
+1. Choose **Draw a jumper bar** (Terminal group, or search), or **Jumper bar** on a terminal block's wheel,
    and click the positions; Enter ends. Consecutive picks take the positions between them.
 2. Hovering the line shows its positions and the bars needed. Selecting it shows its **Positions** in the
    inspector; type `1-5` to extend it. Erase the line to delete the jumper bar.
@@ -196,7 +195,7 @@ for example) or the levels of one position. On a fuse or disconnect level a jump
 positions say clamp 2: `1.1/2-4.1/2`, or `1, 2.1/2` for clamp 1 of terminal 1 and clamp 2 of terminal 2. To move a bar
 back from clamp 2, type clamp 1 out: `1.1/1-4.1/1`; positions typed with no clamp keep the clamp the bar is on.
 Levels are the same: `1.2-3.2` typed over `1-3` moves the bar to level 2, `1.1-3.1` moves it back, and positions typed
-with no level keep the level the bar is on. A bar can't move to a level its terminals lack, and the message says so. The terminal
+with no level keep the level the bar is on. A bar can't be made on, or moved to, a level its terminals lack, and the message says so. The terminal
 plan, the Reports table and the CSV name the clamp on such a terminal (`clamp 2`). The BOM counts jumper bars as bought: jumper bars that meet in a lane on one
 level are one run, and each part's runs are cut from bars of the bar size (10 unless the strip or project says
 otherwise). A run longer than a bar is a row, bought as whole bars of its own (a 24-position row takes 3 bars of
@@ -205,23 +204,29 @@ rows' offcuts first, then from as few new bars as hold them. A row that fills it
 jumper bar between the levels of one position, written as a range (`1.1-1.3`) or as its points (`1, 1.2, 1.3`), is a
 piece one position long.
 
-A jumper bar is strip data: typed positions may name a level that no page draws. To link 2.1 on one page to 3.2 on
+A jumper bar is strip data: typed positions may name a level that no page draws. To join 2.1 on one page to 3.2 on
 another through 3.1, which is drawn nowhere, type `jumper {"strip": ..., "positions": "2-3, 3.1-3.2"}`, or make
 two bars (`2-3` and `3.1-3.2`): bars that meet in one level join through it, drawn or not. On a bridged type
 (`x2B`, `x3B`) a level no page draws is still part of its position, so `2-3` alone joins position 3 there. One range cannot run
-across both positions and levels (`2.1-3.2` is refused), because it would not say which level links them.
+across both positions and levels (`2.1-3.2` is refused), because it would not say which level joins them.
 
 Checks: **Jumper bar crosses a partition** (fix: **Split jumper bar at** or **Remove partition**),
 **Jumper bar names positions the strip lacks** (**Drop missing positions** or **Delete jumper bar**),
 **Jumper bar names a level the position lacks** (**Drop missing levels** or **Delete jumper bar**). A jumper bar, a wire
-bridge or a link between levels that joins two potentials, such as L1 to L3, is an error at its terminals, or a warning
+bridge or a terminal that joins its own levels, where it joins two potentials, such as L1 to L3, is an error at its terminals, or a warning
 where the two may be one supply: see [Two potentials joined on a strip](checks.md#two-potentials-joined-on-a-strip).
 
 ## Strip pages
 
-Add a generated page from **New page ▾** in the Book (see [Pages](pages.md#generated-pages)):
+Add a generated page from **New page ▾** in the Book, for every strip, or from **Add to project** in Project ▸ Terminal
+strips, whose **Strip** picks every strip or one (see [Pages](pages.md#generated-pages)). A book may hold both kinds, for
+the same strips. Typed: `newpage {"generated": "terminal_blocks", "style": "table", "strip": "<id>"}` (`"style": "graphic"`
+for the drawn strip; no `strip` for all of them).
 
-- **Terminal plan**: the plan as a table, every strip or one.
+- **Terminal plan**: the plan as a table, every strip or one. Each side of the terminal has its own cables: a cable's
+  name is on its first core's line, and a line down the Cable column runs past every core of it that follows. A cable that runs on
+  to a further sheet is named again there (`-W01 (cont.)`). In **Jumper bars, bridges** an `o` is a jumper bar on the
+  terminal and `:` one that passes it; a wire bridge is named, `bridge 1`, with a dot and a line to its other terminal.
 - **Terminal strips**: a picture of each strip as wired on the rail. One column per level, clamp 1's
   conductors up to their targets (a line ending in a continuation with no other arrow of its name shows the continuation's own name, `NAME >`; a counterpart's reference wins), clamp 2's down, each with its wire number; the terminal block's own place
   beside its label. PE levels are green and yellow, spare positions dashed, a fuse shows its break mark and
@@ -236,7 +241,7 @@ Add a generated page from **New page ▾** in the Book (see [Pages](pages.md#gen
   partitions) are columns of their own, drawn only where the strip has them; markers are small boxes on top.
   A cable is drawn on the side its cores land on, clamp 1's or clamp 2's: each core's lead names its colour
   (`BN`, from the core itself, a colour-code label, or its cable type in core order) and runs on to the
-  cable's bar; a core with no wire number prints its colour and far end only. A box past the bar holds the cable's
+  cable's bar; a core the project gives no wire number prints its colour and far end only. A box past the bar holds the cable's
   tag, manufacturer part number and description (its own, else its cable type's), with an arrow on to the devices at its far
   end, each with its tag, description and location. Long strips run onto further sheets, never splitting a
   position: a sheet takes as many columns as fit its width (11 mm a column by default). Each sheet is a page of
@@ -246,7 +251,8 @@ A terminal plan page's style is `table` or `graphic`: Settings ▸ Standards ▸
 Terminal plan style**, for the project or one page. The same group holds the layout lengths. Text sizes
 follow the text styles (a terminal's number is the connection point label's, 1.8 mm). Everything prints in ink but
 a PE level's green and yellow; printed black, a PE level's green stripes are an ink hatch and the yellow ones are
-left out. A missing value prints as a `?` box.
+left out. A missing value prints as a `?` box on both. A cable core leaves its wire number empty, as cores carry none, unless the project
+numbers them (**Number cable cores**); then one with no number yet is marked like any other wire.
 
 Three display options sit in the same group, set for the project and changeable on one strip page as the plan style
 is (typed: `setdefault {"key": "strippage.end_devices", "level": "page", "page": …, "value": "yes"}`):

@@ -48,10 +48,19 @@ pub fn goto(
             Some(ecad_model::AidKind::Box) | None => "That is not a reference.",
         },
     };
-    if idx.member(source).is_none() {
+    // A hand switch's block goes to its first block, a main symbol to where else the device is drawn.
+    let also = match r.subject {
+        Subject::Device(c) if !arrow => devices::read::also_drawn(doc, c, source),
+        _ => Vec::new(),
+    };
+    if idx.member(source).is_none() && also.is_empty() {
         return Err(CmdError::refused(none));
     }
-    let t = if arrow { crate::continuations::goto(doc, source, target, ring) } else { devices::read::goto_target(doc, idx, source, target) };
+    let t = if arrow {
+        crate::continuations::goto(doc, source, target, ring)
+    } else {
+        devices::read::goto_target(doc, idx, source, target).or_else(|| also.iter().copied().find(|x| target.is_none_or(|t| t == *x)))
+    };
     let t = t.ok_or(CmdError::refused(none))?;
     const LOST: &str = "the other end cannot be located";
     let tr = doc.representations().get(&t).ok_or(CmdError::refused(LOST))?;
@@ -66,6 +75,10 @@ pub fn goto(
     let mut places = devices::places::Places::new(doc);
     let place = places.text(tr.page, Some(at));
     let what = match tr.subject {
+        Subject::Device(c) if also.contains(&t) => {
+            let what = if crate::symbols::reps::lead(doc, c) == Some(t) { "first block" } else { "main symbol" };
+            format!("{}'s {what}", crate::devices::tags::tag_words(doc, c))
+        }
         Subject::Device(c) => match devices::classify::device(doc, c).head {
             Some(h) if h == t => format!("{}'s coil", crate::devices::tags::tag_words(doc, c)),
             _ => format!("{}'s contact", crate::devices::tags::tag_words(doc, c)),
