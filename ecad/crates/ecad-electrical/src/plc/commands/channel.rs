@@ -17,7 +17,7 @@ use crate::error::CmdError;
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlcchannelParams {
-    /// The card: an ID or a tag.
+    /// The slot: an ID or a tag.
     pub card: String,
     /// The channel number, as shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -51,7 +51,7 @@ pub struct PlcchannelParams {
 /// `plcchannel`'s answer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PlcchannelReply {
-    /// The card.
+    /// The slot.
     pub card: DeviceId,
     /// The channel number, as shown.
     pub channel: u32,

@@ -62,6 +62,10 @@ pub struct ReportModels {
     inserts: BTreeMap<DeviceId, usize>,
     /// The report settings the tables use (`bom.column.article`, `bom.lines`).
     pub view: BomView,
+    /// What one saw cut takes, in thousandths of a millimetre (`bom.saw_cut`).
+    saw_cut: u32,
+    /// The entries whose cut is longer than their stock length (Checks `cut-too-long`), with their row's page.
+    cut_too_long: BTreeMap<(Owner, u8), Option<PageId>>,
     wires: BTreeMap<WireId, WireRow>,
     /// Conductors by their net's potential (lower case; `""`: none), for wiring-table changes.
     by_potential: BTreeMap<String, BTreeSet<WireId>>,
@@ -165,6 +169,7 @@ impl ReportModels {
             style: doc.settings().reference_style(),
             colour_style: doc.settings().wiring.colour_style(),
             view: BomView::of(doc),
+            saw_cut: bom::saw_cut(doc),
             ..ReportModels::default()
         };
         let mut cache = BoxCache::default();

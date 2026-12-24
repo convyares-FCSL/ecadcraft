@@ -47,6 +47,7 @@
 pub mod budget;
 pub mod circuit;
 pub mod commands;
+mod graph;
 pub mod heat_command;
 pub mod kept;
 pub mod load;
@@ -60,6 +61,7 @@ pub mod rows;
 pub mod supply;
 pub mod trace;
 pub(crate) mod view;
+mod ways;
 pub(crate) mod wire_loads;
 mod worst_line;
 

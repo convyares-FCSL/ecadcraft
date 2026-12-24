@@ -13,12 +13,20 @@ impl ReportModels {
     }
 
     /// The BOM as a table in `view`, its columns [`BomColumn::columns`]. `csv`: `Qty` a plain number and a
-    /// `Unit`, a `Pack size` and a `Function` column, a `Line` column in the nested layout; otherwise `Qty` reads `5.6 m`.
+    /// `Unit`, a `Pack size` and a `Function` column, a `Line` column in the nested layout; otherwise `Qty` reads `5.6 m`,
+    /// and `Consumable` and `Cut lengths` are columns only while a row has them.
     pub fn bom_table_with(&self, group: Group, view: BomView, csv: bool) -> Table {
         let nested = view.nested && group == Group::Location;
-        let columns = BomColumn::columns(group, &view, csv);
-        Table::of_columns(&columns, self.bom_with(group, nested), |c, r| c.cell(self, r, &self.row_who(r), csv))
-            .with_names(&columns, &self.field_names)
+        let rows = self.bom_with(group, nested);
+        let mut columns = BomColumn::columns(group, &view, csv);
+        if !csv {
+            columns.retain(|c| match c {
+                BomColumn::Field(BomField::Consumable) => rows.iter().any(|r| r.consumable),
+                BomColumn::Field(BomField::CutLengths) => rows.iter().any(|r| r.stock.is_some()),
+                _ => true,
+            });
+        }
+        Table::of_columns(&columns, rows, |c, r| c.cell(self, r, &self.row_who(r), csv)).with_names(&columns, &self.field_names)
     }
 
     /// The functions of the devices and items BOM row `r` counts, each once: `=FAN, =PUMP`.

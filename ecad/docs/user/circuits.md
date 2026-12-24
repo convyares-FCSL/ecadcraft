@@ -46,14 +46,22 @@ A wire or cable with no load typed carries the running current of the loads Powe
 block, a connector, its own pole of a breaker), with the source's diversity groups applied to just those loads, plus the input
 current of any source fed from there. A cable carries its
 most loaded core. The **Load** row shows it as `from Power`; a load you type wins (`typed`). A wire past which
-no load gives a current (none typed, no power, no supply) has none.
+no load gives a current (none typed, no power, no supply) reads `not known`, `no known load`:
+that is not 0 A.
 
 On a net of several wires each wire carries what is past it, seen from the source, by the wires as drawn. A feed looped
 from terminal to terminal to loads of 4 A, 2 A and 1 A carries 7 A in its first wire, 3 A in the second and 1 A in the
-last. Which way a wire is fed cannot always be known: it is in a ring, its net is fed by two sources or by two ways, or
+last. Which way a wire is fed cannot always be known: it is in a ring, its net is fed by two sources, or
 its source is found by the potential only. It then counts all the current of its net, never less than its own, and the
-**Load** row says whose: `all of L1-03`. A net fed by two sources takes the larger. If you know what the wire carries,
+**Load** row says whose: `all of L1-03`. In a ring that is the wires that run along it, whether the wires make the ring
+or the lines are drawn in one. A lamp's own lead from a terminal of the ring still reads just the lamp. A net fed by two sources takes the larger. If you know what the wire carries,
 type its **Load**.
+
+When there is more than one way to a load, such as two contacts in parallel, which of them carries it depends on which
+are closed. Each way then reads all of the load, and so does each wire on it: with -K91 beside -K92 and -K93 in front
+of a 4 A lamp, all their wires read 4 A. The device that feeds them counts the lamp once. ECAD takes it that current
+does not leave a net by one contact and come back to it by another: the leads of a start button beside its sealing
+contact read the coil, not a share of what the wire between their feed points carries.
 
 When some of those loads have a known current and others not, the **Load** row reads `at least 2 A`, `known loads only`.
 Against the protective device's rating that finds a load that is over already (`load is at least 5 A, the loads whose

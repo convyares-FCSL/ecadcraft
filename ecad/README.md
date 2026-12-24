@@ -11,7 +11,7 @@ What it does today (the plan, release by release, is in [`docs/roadmap.md`](docs
   files, an undo history that is saved with the project, and branches of that history.
 - **Devices, wires and cables:** tagged components with several symbols each, wire categories and
   numbers, cables and their cores, connectors with mating halves.
-- **Terminal strips and PLC:** strip pages built from the drawing; PLC racks, cards, channels and an I/O list.
+- **Terminal strips and PLC:** strip pages built from the drawing; PLC nodes, slots, channels and an I/O list.
 - **Checks and reports:** rule checks, wire and cable ratings, a bill of materials, and the PDF book.
 - **Agents over MCP:** an agent can read a project and, if allowed, draw in the running app. Its
   edits are recorded under its own name.

@@ -144,11 +144,11 @@ prefixes! {
     PINP = Pinp "pinp", "Connector plug pin";
     PLCCPU = Plccpu "plccpu", "PLC CPU";
     PLCPS = Plcps "plcps", "PLC power supply";
-    PLCDI = Plcdi "plcdi", "PLC digital input card";
-    PLCDQ = Plcdq "plcdq", "PLC digital output card";
-    PLCAI = Plcai "plcai", "PLC analogue input card";
-    PLCAO = Plcao "plcao", "PLC analogue output card";
-    PLCRTD = Plcrtd "plcrtd", "PLC RTD card";
+    PLCDI = Plcdi "plcdi", "PLC digital input slot";
+    PLCDQ = Plcdq "plcdq", "PLC digital output slot";
+    PLCAI = Plcai "plcai", "PLC analogue input slot";
+    PLCAO = Plcao "plcao", "PLC analogue output slot";
+    PLCRTD = Plcrtd "plcrtd", "PLC RTD slot";
     PLCIOL = Plciol "plciol", "PLC IO-Link master";
 }
 

@@ -23,7 +23,7 @@ starts its last-used tool. A greyed item is a tool that does not exist yet; its 
 | Text | T | Text, Note, Revision cloud |
 | Device | – | Symbol, Connector |
 | Terminal | – | Terminal, Terminals across wires, Draw a jumper bar, Renumber…; the Terminal manager at the foot (terminal blocks and strips) |
-| PLC | – | Rack overview, Detail page…, Card…, Channel… |
+| PLC | – | PLC nodes and slots, Detail page…, Slot…, Channel… |
 | Wire | W | Wire, Bridge, Continuation |
 | Cable | C | Cable slash, Continue cable |
 | Location | – | Location box, Function box |

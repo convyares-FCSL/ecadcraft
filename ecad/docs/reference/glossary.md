@@ -46,7 +46,6 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **connector half** | The plug or the socket side of a connector, drawn as a body with one connection point per pin. Mated pins of the two halves are one net: `-X03:1`. |
 | **bulkhead** | A connector through a panel wall; each pin is one connection point that wires reach from both sides: `-X04:1`. |
 | **sub-part** | A device that belongs to another device and is named by it, with no tag of its own: a sensor's connector `X01` prints as `-B07 X01`. In code `PartOf` on the device. |
-| **card body** | The outline of a PLC slot, a CPU included, with its supply points; its channels join it as PLC input and output symbols: `-A01:L+`. |
 
 ## Connections
 
@@ -132,6 +131,8 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **fill** | — | How much of a trunking run's cross-section the wires through it take, as a percentage, against its limit. |
 | **cut-out** | `PanelItemKind::CutOut`, `Datasheet::cut_out` | A hole in the plate or door: drawn by hand (fan, gland plate, handle) or from a door device's datasheet (a 22.5 mm push-button hole). |
 | **datasheet values** | `Datasheet` | The typed values from a device's datasheet that the drawing and Power need: its size, how it mounts, its door cut-out, a terminal strip's pitch, and its power values. Typed on the device until the parts catalogue. |
+| **consumable** | `PartLine::consumable` | What is cut or used up and bought for the job, listed in the BOM's own group: a rail, trunking run and busbar by what they are, anything else by its tick (ferrules, labels, cable ties). |
+| **stock length** | `PartLine::stock_length` | The length one piece of a part is sold in, when it is cut to length: a 2 m DIN rail. The lengths made from it are its **cuts**. |
 | **not in panel yet** | — | A device of an enclosure's location with no footprint, still to place. |
 | **panel standard values** | `panel.*` registry entries | A standard's or project's panel values: a new enclosure's size (`panel.enclosure.size`, `600x800x250`) and plate margin (35 mm), the snap step (5 mm), the placeholder size of a device with no size (`45x90`), the trunking fill limit (50 %), the reach beside a run that counts a device's wires (100 mm), the trunking sizes (width × depth, 25 to 120 mm) and the wire outer diameters by cross-section (`1.5=2.9, 2.5=3.5`), which ship empty: they are maker or standard data you type. |
 | **panel exchange file** | `PanelExchange` | One enclosure written for a 3D program: the enclosure, its faces and runs, and its devices with their ids, tags, parts, sizes and placements. |
@@ -191,6 +192,7 @@ The full definitions and their rules are in [PLC](../design/plc.md).
 | --- | --- |
 | **node** | A collection of slots headed by a CPU or a bus coupler, or one device on a fieldbus or Ethernet network, which may have no slots: `N01`. Not "rack" or "station". |
 | **slot** | One collection of terminals in a node, normally one part and one type: a "16x DI", a "2x AI", a CPU, a supply. It carries the tag: `N01S05`. Not "card" or "module". |
+| **slot body** | The outline of a PLC slot, a CPU included, with its supply points; its channels join it as PLC input and output symbols: `-A01:L+`. |
 | **PLC type** | What a slot is: CPU, coupler, DI, DQ, AI, AO, mixed, IO-Link, communication, supply, safety. |
 | **channel** | One signal of a slot, or one IO-Link port, usually with one to four connections. It has one or more **channel points**, one per **role**. |
 | **role** | What a channel point is: `in`, `out`, `+`, `-`, `U+`, `U-`, `Uv`, `I+`, `S+`, `S-`, `I-`, `L+`, `C/Q`, `L-`. |

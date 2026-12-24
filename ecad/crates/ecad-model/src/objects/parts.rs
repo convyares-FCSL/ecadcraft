@@ -16,9 +16,14 @@
 //! - **A part over a default.** Where a part has a default (a strip's accessory and terminal-type parts over the
 //!   project's, a jumper bar's over its strip's jumper part, a cable's over its cable type's), each blank field takes the default's field
 //!   ([`PartLine::over`]), and the panels show it as inherited ([`PartLine::inherits`]). One exception: the default's supplier,
-//!   order code and description name the default's part: a part with no part number of its own takes them (whether or
+//!   order code, description and stock length are the default's part's: a part with no part number of its own takes them (whether or
 //!   not the default has one); a part number of its own takes them only when the default has the same one. The defaults are stored apart; nothing copies
 //!   them into the part.
+//! - A part cut from stock or used up in the work (DIN rail, ferrules, cable ties) is a **consumable**, listed in the
+//!   BOM's own group for them. `consumable` is the choice typed on the line; blank, what the thing is says it (a rail, a
+//!   trunking run and a busbar are, anything else is not).
+//! - `stock_length` is the length one piece is sold in, in metres: a part counted by its length is then bought in whole
+//!   pieces. It means nothing for a part counted in pieces.
 //! - `company` is text; a typed company list may replace it later, in this one place.
 
 use serde::{Deserialize, Serialize};
@@ -77,7 +82,18 @@ pub struct PartLine {
     /// Pieces per pack, when it is bought in packs: `quantity` then counts packs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pack: Option<Pack>,
+    /// Whether the BOM lists it with the Consumables; blank: what the thing is says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consumable: Option<bool>,
+    /// The length of one piece as sold, in metres, for a part cut to length.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stock_length: Option<Qty>,
 }
+
+/// What the tick that lists a part with the Consumables is called (an English key; docs/reference/fields.md).
+pub const CONSUMABLE: &str = "Consumable";
+/// What the length one piece is sold in is called.
+pub const STOCK_LENGTH: &str = "Stock length";
 
 impl PartLine {
     /// One piece made by `made_by`.
@@ -170,6 +186,8 @@ impl PartLine {
             quantity: self.quantity.or(default.quantity),
             unit: self.unit.or(default.unit),
             pack: self.pack.or(default.pack),
+            consumable: self.consumable.or(default.consumable),
+            stock_length: self.stock_length.or(named.stock_length),
         }
     }
 
@@ -190,6 +208,8 @@ impl PartLine {
             PartField::Quantity => self.quantity.is_some(),
             PartField::Unit => self.unit.is_some(),
             PartField::Pack => self.pack.is_some(),
+            PartField::Consumable => self.consumable.is_some(),
+            PartField::StockLength => self.stock_length.is_some(),
         }
     }
 
@@ -204,6 +224,9 @@ impl PartLine {
             if unit == ItemUnit::Pcs && !q.whole() {
                 return Some(format!("quantity {q} pieces is not whole"));
             }
+        }
+        if let Some(l) = self.stock_length.filter(|l| l.0 == 0 || l.0 > MAX_QTY_MILLI) {
+            return Some(format!("a stock length of {l} m is out of range (more than 0, at most 9999)"));
         }
         if let Some(p) = self.pack
             && (p.get() > MAX_PACK || unit != ItemUnit::Pcs)
@@ -226,6 +249,8 @@ crate::word_enum! {
         Quantity,
         Unit,
         Pack,
+        Consumable,
+        StockLength,
     }
 }
 

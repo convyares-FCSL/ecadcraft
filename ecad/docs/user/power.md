@@ -17,7 +17,7 @@ greyed: not built yet. The table's head has the filter and the counts.
   kind (line, return or earth) and, where a potential has more than one supply, the device that feeds
   it.
 - **A device's power values**, part of its datasheet values: dissipation (W), supply current (A, for
-  a device that draws from a supply and has no current in its rating: a PLC module, a general device; a
+  a device that draws from a supply and has no current in its rating: a PLC slot, a general device; a
   breaker's, fuse's or power supply's current is its rating's Rated, Output or Input current),
   peak current (A), peak limit (A, a power supply's
   boost), derating (from a temperature, % per kelvin), a fan's airflow (m³/h) or a
@@ -39,18 +39,20 @@ greyed: not built yet. The table's head has the filter and the counts.
   inside limit (°C), its heat transfer (an entry of your heat-transfer table, or W/K for the whole
   enclosure) and, when heated, its minimum ambient and minimum inside temperature.
 
-A PLC card's heat loss is its dissipation, like every other device's.
+A PLC slot's heat loss is its dissipation, like every other device's.
 
 ## Current
 
 Each **source** (a fuse, MCB, RCBO or motor circuit breaker, each output of a fuse bank, a fuse position of a
-terminal strip, a power supply, a transformer, a PLC station's backplane) is traced from the drawing to what it feeds:
+terminal strip, a power supply, a transformer, a PLC node's backplane) is traced from the drawing to what it feeds:
 
 - From its outputs, through terminal blocks, connector pins, contacts, solid-state relay outputs, RCDs, overload
   relays and switches worked by hand (a main isolator), to every **load** it
-  reaches (a load, motor, indicator, sensor, coil, PLC station, or any device with a supply current
+  reaches (a load, motor, indicator, sensor, coil, PLC node, or any device with a supply current
   typed). A source it reaches on its supply side (an MCB feeding a power supply) is a **branch**: its
   own loads are under it, and its input current is a load of the source above.
+- A fuse terminal is a source by itself, not its whole strip: the other fuse, disconnect and feed-through terminals of
+  the strip lead on from it like any other device. A fuse terminal behind another one is a branch of it.
 - A power supply's or transformer's **supply side** and **outputs** are its connection points' roles. Each
   point gets one from its marking when the symbol is placed: a power supply's `L`, `L1`–`L3`, `N` and `PE`
   are its supply side, its other points (`+`, `-`) its outputs; a transformer's primary (`1…`) is its supply
@@ -66,7 +68,7 @@ terminal strip, a power supply, a transformer, a PLC station's backplane) is tra
 
 A load's running current is, in order: its typed current; its power over the supply of its potential
 (`2 W` at `24 V DC` is 0.083 A; power factor 1; three-phase loads `P / (√3 × U)`); a coil's control power
-over its voltage; a PLC station's power over its supply; its datasheet supply current. A motor's power
+over its voltage; a PLC node's power over its supply; its datasheet supply current. A motor's power
 is mechanical, so a motor needs its rated current typed. A power supply's input current is scaled by
 how loaded its output is (1.1 A at 31 % load counts 0.34 A); with no input current, its output power over
 its efficiency and the voltage of the net that feeds it. A downstream breaker's draw is what it runs itself
@@ -90,11 +92,14 @@ The wires and cables on a traced net carry these currents in their ratings when 
 them (see "Current from Power" in `circuits.md`).
 
 **Capacity** is the rated current: a protective device's or fuse position's, a power supply's output
-current, a transformer's power over its secondary voltage, a PLC station's backplane current supplied.
+current, a transformer's power over its secondary voltage, a PLC node's backplane current supplied.
 A source with a datasheet derating gives less above its start temperature, at the inside temperature
 of its location: the location box's typed **panel temperature**, else the enclosure's computed inside
 temperature (see Heat; worked out from the loads before derating), else none (no derating). A source
-derated to nothing with a load on it is **over**.
+derated to nothing with a load on it is **over**. When the enclosure's temperature rests on the loads whose current is
+known only, it is at least that warm, and the source may give less: its rating reads `at most 4.8 A`. A load over that is
+still found; within it the check is not made, **Check** reads `no load data`, and Checks says so in one note for the source.
+A panel temperature you type is taken as it is.
 
 **A load with no current** is never counted as nothing. The sums of every source over it, through the breakers and
 power supplies between, are of the loads whose current is known: **Load** and **Peak** read `at least 2 A`, and **Check**
@@ -122,7 +127,7 @@ each branch), **Warn level** and **Diversity** (each group under it, how many ar
 
 Typed: `power {}` lists every source in tree order with its capacity, running, peak, used share and
 check; `power {"source": "-G01"}` adds its loads (each with where its current came from), its branches
-and its diversity groups. `"diversity": false` counts every group all on; `"peak": false` leaves the
+and its diversity groups. `capacity_at_most` is true where the source may give less than its `capacity`. `"diversity": false` counts every group all on; `"peak": false` leaves the
 peak out.
 
 ## Heat

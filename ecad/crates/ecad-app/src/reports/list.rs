@@ -32,7 +32,7 @@ pub(crate) const REPORTS: [Report; 5] = [
     Report { name: "Parts list", reads: "Devices, part sets", grouped: "Location or part", exports: "CSV", tab: Some(Tab::Bom) },
     Report { name: "Terminal plans", reads: "Terminals, cables", grouped: "Strip, then position", exports: "CSV", tab: Some(Tab::TerminalBlocks) },
     Report { name: "Cable list", reads: "Cables, cores", grouped: "Cable tag", exports: "CSV", tab: Some(Tab::Cables) },
-    Report { name: "PLC rack overview", reads: "PLC cards, channels", grouped: "Rack, then slot", exports: crate::reports::report::DASH, tab: None },
+    Report { name: "PLC node overview", reads: "PLC slots, channels", grouped: "Node, then slot", exports: crate::reports::report::DASH, tab: None },
     Report { name: "Wire list", reads: "Wires", grouped: "Wire number", exports: "CSV", tab: Some(Tab::Wires) },
 ];
 
@@ -163,13 +163,15 @@ pub struct PartsTable {
     pub table: Table<usize>,
     /// The report copy and its grouping the rows were taken at.
     seen: Option<(u64, bool)>,
+    /// The loose item of the row picked: its row moves as it is edited (a tick puts it among the Consumables).
+    pub(crate) picked: Option<ecad_model::LoosePartId>,
 }
 
 impl Default for PartsTable {
     fn default() -> Self {
         let mut table = Table::new("ecad.lists.parts_list", "parts");
         table.empty = tr!("reports.list.no_parts_yet_a_device_with");
-        Self { source: PartsSource::default(), table, seen: None }
+        Self { source: PartsSource::default(), table, seen: None, picked: None }
     }
 }
 
@@ -214,6 +216,9 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         p.source.keys = (0..table.rows.len()).collect();
         p.source.rows = table.rows;
         p.table.update(&p.source, Changed::All);
+        if let Some(at) = p.picked.and_then(|i| r.items.iter().position(|x| *x == Some(i))) {
+            p.table.selection.set([at]);
+        }
         p.seen = Some(key);
     }
     // Columns (what the list carries) sits over the table; the ribbon has the rest.
@@ -294,6 +299,7 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
             _ => {}
         }
     }
+    p.picked = p.table.selection.cursor().or_else(|| p.table.selection.keys().iter().next().copied()).and_then(|k| r.items.get(k).copied().flatten());
     // A row opened (double-click or Enter): its first device on its page; an item is on no page, which is said.
     if let Some(k) = open {
         if r.items.get(k).copied().flatten().is_some() {

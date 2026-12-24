@@ -204,6 +204,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         ShellRun::TableColumns | ShellRun::TableGroup => Window(VIEW),
         ShellRun::Plc(p) => match p {
             PlcRun::AddNode => Command("plcadd"),
+            PlcRun::Addresses => Command("plcaddress"),
             PlcRun::AddSlot => Command("plcadd"),
             PlcRun::MakePage => Command("plcpage"),
             PlcRun::GoPage => Window(GO_TO),

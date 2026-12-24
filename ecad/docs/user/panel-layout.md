@@ -250,17 +250,19 @@ door after the door is taken away is listed too (`-S01 is on the door, which +CP
 
 With nothing selected on a panel layout page the right panel's **Page** shows the enclosure, as the details beside Panels ▸ Panels do
 and in Calculations ▸ Heat: **Identity** (its location, W × H × D, the plate's W × H, **Door** (Has a door or No door) and, with a door, its W × H), **Parts (BOM)** (its one part line, typed there: Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No and Pack size) and **Page** (the
-page's **Scale**). Select a rail, trunking run or cut-out to see its section:
+page's **Scale**). Select a rail, trunking run, busbar or cut-out to see its section:
 
 - **Rail:** Profile, Length, Start X, Y, Axis, **Used** (`412 of 500 mm · 9 devices`) and its part.
 - **Trunking:** Size W × D (one of the standard's sizes; a run's own size not among them shows first), Type (Slotted, Closed, Tray), Length, Start, Axis, Cut length, **Fill** (`58 % of
   50 %`, in the warning colour over the limit; `no data` while a wire's cross-section has no outer diameter),
   the wires counted, **Use 60 × 100** when over the limit and a standard size fits, Fill limit and its part.
-- **A run's part:** Manufacturer, Manufacturer Part No, Description, Supplier and Supplier Part No. The BOM counts a rail or trunking run in
-  metres, so it has no Pack size.
+- **Busbar:** its part. Its ends are the devices it lies across (`panelbusbar`).
+- **A run's part:** Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No, **Stock length** (the length one piece is
+  sold in: the BOM then buys whole pieces and lists the cuts) and the tick **Consumable**, on until it is cleared (see
+  [Consumables](reports.md#consumables)). The BOM counts a run in metres or in pieces of its stock length, so it has no Pack size.
 - **Cut-out:** Size (`120x120` or a diameter `22.5`), Centre X, Y and Note.
 
-Each committed edit is one transaction (`enclosure`, `pageprops`, `rail`, `trunking` or `cutout` with `item`); a
+Each committed edit is one transaction (`enclosure`, `pageprops`, `rail`, `trunking`, `panelbusbar` or `cutout` with `item`); a
 value that does not read is refused under the section in the command's words (`Start X, Y is a number in mm.`)
 and writes nothing. An emptied part field is cleared, on the BOM too; an empty Description shows what the BOM says instead
 (`Enclosure 600 × 800 × 250`). An empty Fill limit takes the standard's.

@@ -375,6 +375,31 @@ impl ReportModels {
                 fix: t.kept.is_ok().then_some(Fix::PartTwice(*c, *line, t.sum)),
             });
         }
+        for ((o, line), page) in &self.cut_too_long {
+            let Some((e, stock)) = self.entries.get(&(*o, *line)).and_then(|e| Some((e, e.stock?))) else { continue };
+            let goto = o.device().and_then(|c| self.devices.get(&c)).and_then(|d| d.goto);
+            let what = e.description.clone().or_else(|| e.part_number.clone()).unwrap_or_else(|| "?".into());
+            // A device's part is named with its tag, anything else with where it goes.
+            let of = if e.is_item() { e.location.clone() } else { Some(e.tag.clone()) };
+            let said = match of {
+                Some(of) => Sentence::new("{what} on {of}: a cut of {cut} m is longer than its stock length, {stock} m").with("of", Fill::own(of)),
+                None => Sentence::new("{what}: a cut of {cut} m is longer than its stock length, {stock} m"),
+            };
+            out.push(Check {
+                kind: Kind::CutTooLong,
+                page: goto.map(|(_, p, _)| p).or(*page),
+                at: goto.and_then(|(_, _, a)| a),
+                object: match o {
+                    Owner::Device(c) => Object::Device(*c),
+                    Owner::PanelItem(i) => Object::PanelItem(*i),
+                    Owner::Enclosure(e) => Object::Enclosure(*e),
+                    Owner::Gland(k, _) => Object::Cable(*k),
+                    Owner::Loose(_) => Object::None,
+                },
+                said: said.with("what", Fill::own(what)).with("cut", e.qty.to_string()).with("stock", stock.to_string()),
+                fix: None,
+            });
+        }
         // Devices with nothing bought: the BOM leaves them out, so they show here.
         for c in &self.no_part {
             let d = self.devices.get(c);
@@ -449,6 +474,7 @@ impl ReportModels {
             + self.cable_checks[1]
             + self.article_conflicts.len()
             + self.for_missing.len()
+            + self.cut_too_long.len()
             + self.part_twice.len();
         (self.strips.check_errors, warnings, info)
     }

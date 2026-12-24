@@ -86,8 +86,8 @@ pub(crate) const REMOVE_REPEAT: &str = "Remove the repeat";
 pub(crate) const MAKE_STRIP_POSITION: &str = "Make strip position";
 /// The PLC rows' buttons.
 pub(crate) const MOVE_TO_FREE_SLOT: &str = "Move to free slot";
-pub(crate) const PUT_IN_RACK: &str = "Put in rack…";
-pub(crate) const TAKE_OUT_OF_RACK: &str = "Take out of rack";
+pub(crate) const PUT_IN_RACK: &str = "Put in node…";
+pub(crate) const TAKE_OUT_OF_RACK: &str = "Take out of node";
 pub(crate) const RAISE_SLOTS: &str = "Raise slots";
 
 /// The two buttons of a fix that has two.

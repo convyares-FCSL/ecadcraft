@@ -106,7 +106,7 @@ pub struct PlcimportReply {
     pub descriptions: usize,
     /// The rows that are already so.
     pub unchanged: usize,
-    /// The addresses with no card, as written.
+    /// The addresses with no slot, as written.
     pub no_card: Vec<String>,
     /// Whether it wrote anything.
     pub written: bool,
@@ -180,7 +180,7 @@ impl Generic for Plcimport {
     }
 }
 
-/// The tag table of a rack, or of every rack: written to `path`, or without it answered as its text. Changes
+/// The tag table of a node, or of every node: written to `path`, or without it answered as its text. Changes
 /// nothing in the project.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -188,7 +188,7 @@ pub struct PlcexportParams {
     /// The format: csv.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
-    /// Only this rack: an ID or a tag (absent: every rack).
+    /// Only this node: an ID or a tag (absent: every node).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rack: Option<String>,
     /// The file to write (absent: the text is returned).
@@ -249,7 +249,7 @@ impl Request for Plcexport {
 }
 
 impl Generic for Plcexport {
-    const TITLE: &'static str = "Export PLC Tags";
+    const TITLE: &'static str = "Export PLC Variables";
     const PAGES: Pages = Pages::Any;
     const ACCESS: Access = Access::Reads;
     const IO: Io = Io { reads: &[], writes: &["path"] };
@@ -261,11 +261,11 @@ impl Generic for Plcexport {
         let rack = p.rack.as_deref().map(|r| crate::plc::rack::rack_named(doc, r)).transpose()?;
         let ex = export_rows(doc, &o.plc, rack, f);
         let bytes = f.write(&ex.rows)?;
-        let scope = rack.map_or_else(|| "every rack".to_string(), |r| format!("rack {}", crate::devices::tags::tag_words(doc, r)));
+        let scope = rack.map_or_else(|| "every node".to_string(), |r| format!("node {}", crate::devices::tags::tag_words(doc, r)));
         let n = ex.rows.len();
         let left = ex.left_out_words();
         let left_out = ExportLeftOut { no_tag: ex.no_tag, no_address: ex.no_address, refused: ex.refused };
-        let tags = if n == 1 { "tag" } else { "tags" };
+        let tags = if n == 1 { "PLC variable" } else { "PLC variables" };
         let tail = if left.is_empty() { ".".to_string() } else { format!("; {left}.") };
         match p.path.as_deref().map(str::trim) {
             Some(path) => {

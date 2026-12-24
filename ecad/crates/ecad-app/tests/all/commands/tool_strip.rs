@@ -108,7 +108,7 @@ fn every_group_has_a_flyout_with_its_items_and_placeholders_stay_greyed() {
         ["Terminal", "Terminals across wires", "Draw a jumper bar", "Swap top and bottom", "Reorder the strip…", "Renumber…"]
     );
     assert_eq!(ToolGroup::TerminalBlock.link().map(|a| a.label), Some("Terminal manager"));
-    assert_eq!(labels(ToolGroup::Plc), ["Rack overview", "Detail page…", "Card…", "Channel…"]);
+    assert_eq!(labels(ToolGroup::Plc), ["PLC nodes and slots", "Detail page…", "Slot…", "Channel…"]);
     assert_eq!(labels(ToolGroup::Location), ["Location box", "Function box", "Function and location box", "Device or PLC outline"]);
     assert_eq!(labels(ToolGroup::Wire), ["Wire", "Bridge", "Continuation"]);
     let cx = ecad_app::commands::actions::Context { target: None, writable: true };

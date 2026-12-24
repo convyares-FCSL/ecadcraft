@@ -14,7 +14,7 @@ Each list lives in the workspace of what it lists, as that workspace's own table
 | Parts list (the BOM) | Devices ▸ Parts list | Devices, part sets | CSV |
 | Terminal plans | Terminals | Terminals, cables | CSV |
 | Cable list | Wiring ▸ Cables | Cables, cores | CSV |
-| PLC rack overview | PLC | PLC cards, channels | CSV |
+| PLC node overview | PLC | PLC slots, channels | CSV |
 | Wire list | Wiring ▸ Wires | Wires | CSV |
 
 **Devices ▸ Parts list** is a table like the others: a filter box, the chips **All** and **Marked ?** with
@@ -76,7 +76,7 @@ device's lines are listed under its tag.
 
 A device or terminal strip can carry more parts than its own: an auxiliary contact block, a
 memory card, fuse inserts. Each is an **accessory** (a part line) with a manufacturer part number, manufacturer, description, supplier,
-supplier part number, pack, quantity, unit, kit and, for a fuse bank or a strip, `for` (the fuses or positions it
+supplier part number, pack, quantity, unit, stock length, the tick **Consumable**, kit and, for a fuse bank or a strip, `for` (the fuses or positions it
 serves, such as `1-2`: its quantity is per fuse). An accessory may come from another manufacturer than the device's main
 part. Line `n` is the device's `n`th accessory: removing one closes the gap. They are added, edited and removed in both of the device's panels: Draw's
 Device card (**+ Accessory** under Parts; a click on a line's card shows its fields) and Project ▸ Devices' right panel
@@ -96,8 +96,9 @@ Material that belongs to no device (trunking and DIN rail in metres, crimps, cab
 **item**: one part, a quantity, a unit (pieces or metres), a location (its own, else the
 project's) and, when it has one, a function (what it is for). It is on no page. In Devices ▸ Parts list, **Item** opens a line over the list: type what the
 item is and press Enter (or **Add**) to add it, one step (left blank, it is added without a description and Checks
-lists it with the required-blank row for an item's description until one is typed); Esc or **Cancel** closes the line. Its quantity,
-unit, location and function are set typed (`bomitem {"item":…, "set":{"function":"=PUMP"}}`). A row's right-click **Delete item** removes
+lists it with the required-blank row for an item's description until one is typed); Esc or **Cancel** closes the line. A row
+that is one item shows that item in Properties: its part, with Qty (`3 m` counts metres), Pack size, Stock length and the tick
+**Consumable**. Its location and function are set typed (`bomitem {"item":…, "set":{"function":"=PUMP"}}`). A row's right-click **Delete item** removes
 it. Clicking an item row says
 `Items are on no page.`
 
@@ -117,6 +118,49 @@ Runs of one part add up, to the millimetre; runs with no manufacturer part numbe
 by what they are. Cut-outs and dimensions are not on the BOM. Keep items for what is not drawn: an item
 with the part number of a drawn run or enclosure is counted twice, and Checks lists it as
 `loose-and-drawn`. In `bom {}` such a row's `entries` name the `enclosure` or the `panel_item`.
+
+### Consumables
+
+What is cut or used up is in a group of its own, **Consumables**: after the devices and the wires and cables, and before **No
+part chosen**, on screen, on the BOM page and in the CSV, however the BOM is grouped. By location, each location's consumables
+stand together (`Consumables, +CP1` on the page).
+
+- **DIN rail, trunking and busbar** are there by what they are. The tick **Consumable** under their part is on; clear it, and
+  that run is listed with the devices.
+- **Anything else** is there when somebody ticks **Consumable**: on a device's part line or on an item (ferrules, labels, cable
+  ties). It is off until then.
+- A part that is ticked in one place and not in another has a row in each group.
+- On screen a **Consumable** column shows as soon as a row has one, and a **Cut lengths** column as soon as a part is cut from stock. The CSV always has both (`yes` or empty), so a buyer can
+  filter on it.
+
+Typed: `partline {"device":"<id>","line":1,"set":{"consumable":true}}`, `partset {"device":"-WB1","consumable":true}`,
+`bomitem {"description":"Ferrules","consumable":true}`, `rail {"item":"<id>","consumable":false}`; `null` goes back to what the
+thing is. A strip's accessories, an enclosure and a gland have no tick.
+
+### Parts cut from stock
+
+A part counted in metres can have a **Stock length**: the length one piece is sold in, `2` or `2 m`. The BOM then buys whole
+pieces, with the lengths to cut beside them: `2 × 2 m`, cut to `1.2 m, 0.45 m, 0.45 m`. Without one it is listed in metres.
+A rail or trunking run is one cut, as long as it is drawn, up to the next whole millimetre; a busbar as long as the devices it
+spans; a part line or an item in metres is one cut of its Qty.
+
+**How the pieces are counted.** The cuts are taken longest first, each from the first piece that still has room for it, else from
+a new piece. What the BOM buys is the number of pieces that plan uses, so it is always enough. The plan is not always the best
+one there is: with many cuts of mixed lengths it can ask for a piece more than the best plan would, never for one less.
+
+- **By location**, each location buys its own pieces. **By part**, the cuts of every location are taken from the same pieces, so
+  the total can be lower.
+- **A saw cut's loss** is not counted unless somebody types one: Settings ▸ Standards ▸ BOM ▸ **Lost at each saw cut**
+  (`bom.saw_cut`, 0 mm built in). It is then taken off a piece for each further cut from it.
+- **A cut longer than the stock length** cannot be made in one piece, and ECAD never joins two. The BOM buys the pieces that
+  cover it, used for nothing else, and Checks lists it: **Cut longer than its stock length** (`cut-too-long`).
+- Runs of one part with different stock lengths are rows of their own.
+
+The CSV has a **Stock length** and a **Cut lengths** column; its `Qty` is then the number of pieces and its `Unit` `length of 2 m`. On
+the page the cuts are listed under the description.
+
+Typed: `rail {"item":"<id>","stock_length":2}` (also `trunking`, `panelbusbar`, `partset`, `partline`, `bomitem`), `null` to clear it. A part counted in
+pieces is refused one.
 
 ### Supplier part numbers
 
@@ -161,7 +205,7 @@ number of wires times the type's allowance, rounded up to 0.5 m, marked "estimat
 result says `Wrote n rows to … (m cells marked ?).` The file is UTF-8 with commas; a cell that a
 spreadsheet would read as a formula (a tag such as `-K01`) is written with a leading `'`. The BOM's
 CSV has a `Function` column (the functions of the devices and items in the row), a `Unit` column after `Qty` (`each`, `m` or
-`pack of 10`), a `Pack size` column (the pieces in one pack; empty when it is not sold in packs), a `Line` column when lines are nested, and
+`pack of 10`), a `Pack size` column (the pieces in one pack; empty when it is not sold in packs), `Consumable`, `Stock length` and `Cut lengths` columns ([Consumables](#consumables)), a `Line` column when lines are nested, and
 `Supplier Part No` and rating columns when they are on.
 
 **Copy as CSV** in the head of each Project workspace tab copies the rows shown to the clipboard.
@@ -174,7 +218,7 @@ the window.
 
 A report can be a page of the book, drawn by ECAD and kept up to date: in the Book panel, **New
 page ▾** lists the page kinds. Report pages are **BOM by location**, **Terminal plan**, **Cable
-schedule**, **Cable types**, **Fuses**, **PLC racks** and **I/O list**; front pages are **Cover**, **Contents** and **Revision
+schedule**, **Cable types**, **Fuses**, **PLC nodes** and **I/O list**; front pages are **Cover**, **Contents** and **Revision
 history** (see [pages.md](pages.md)).
 
 - Nothing can be drawn on a report page: `Page 5 is generated (BOM by location). Draw on another
@@ -260,8 +304,8 @@ list of tags wraps onto more lines in its cell. A sub-part follows its device.
   set without supplier and unit: `tag, description, maker, part_number, article, qty`. The headings are English words
   the translation system takes, and a field renamed in Settings ▸ Checks heads its column by that name (so
   Manufacturer Part No can read Reference).
-- **BOM page grouped by:** `location` (the default), `function`, `type` (the device group) or `none` (one table). What has no
-  part follows in a group of its own, whatever the grouping.
+- **BOM page grouped by:** `location` (the default), `function`, `type` (the device group) or `none` (one table). The
+  [Consumables](#consumables) follow in a group of their own, then what has no part, whatever the grouping.
 - **BOM page tags:** `each` (every tag) or `runs` (three or more tags of one prefix in a row read `-X01…-X05`).
 
 The BOM table and its CSV keep their own columns, with Supplier beside Supplier Part No ([Suppliers and packs](#suppliers-and-packs)). Typed:

@@ -121,6 +121,8 @@ const CHECKS: &[&str] = &[
     "no-part -Q03",
     "no-part -S01",
     "no-part -S02",
+    "no-part -W01's gland M20, cabinet end",
+    "no-part -W01's gland M20, field end",
     "no-part rail 1 on +CP1",
     "no-part trunking 1 on +CP1",
     "no-rating -B01 has no rating",

@@ -13,7 +13,7 @@ use ecad_model::{DeviceId, Document, Op};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::commands::input::nullable;
+use crate::commands::input::{TextOrNumber, nullable};
 use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Cx, Generic, Outcome};
 use crate::error::CmdError;
@@ -96,6 +96,12 @@ pub struct PartsetParams {
     /// Pieces per pack, when bought in packs (null clears it).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub pack: Option<Option<u32>>,
+    /// Listed with the BOM's Consumables (null: only what is one by itself, a busbar).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub consumable: Option<Option<bool>>,
+    /// The length one piece is sold in, in metres: the BOM then buys whole pieces (unit m only; null clears it).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub stock_length: Option<Option<TextOrNumber>>,
 }
 
 /// `partset`'s answer.
@@ -173,6 +179,16 @@ pub fn planned_main(doc: &Document, c: DeviceId, p: &PartsetParams) -> Result<Op
     if let Some(k) = p.pack {
         line.pack = k.map(|n| std::num::NonZeroU32::new(n).ok_or_else(|| CmdError::refused("A pack holds at least 1 piece."))).transpose()?;
     }
+    if let Some(t) = p.consumable {
+        line.consumable = t;
+    }
+    if let Some(l) = &p.stock_length {
+        let text = l.as_ref().map(TextOrNumber::text).filter(|t| !t.trim().is_empty());
+        if text.is_some() && line.counted_in() != ItemUnit::Metres {
+            return Err(CmdError::refused(crate::reports::bom::STOCK_NEEDS_METRES));
+        }
+        line.stock_length = text.map(|t| crate::reports::bom::parse_stock_length(&t)).transpose()?.map(|q| Qty(q.0));
+    }
     if let Some(why) = line.problem() {
         return Err(CmdError::refused(format!("The part is refused: {why}.")));
     }
@@ -183,7 +199,7 @@ pub fn planned_main(doc: &Document, c: DeviceId, p: &PartsetParams) -> Result<Op
 fn half_part(doc: &Document, c: DeviceId, side: crate::symbols::Side, p: &PartsetParams) -> Result<Outcome<PartsetReply>, CmdError> {
     use ecad_model::objects::devices::{MAKER_KEY, PART_NUMBER_KEY};
     let tag = crate::connectors::half_tag(doc, c, side);
-    if p.bought_from.is_some() || p.quantity.is_some() || p.unit.is_some() || p.pack.is_some() {
+    if p.bought_from.is_some() || p.quantity.is_some() || p.unit.is_some() || p.pack.is_some() || p.consumable.is_some() || p.stock_length.is_some() {
         return Err(CmdError::refused(format!("{tag}: {}", crate::connectors::HALF_HAS_NO)));
     }
     let before = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;

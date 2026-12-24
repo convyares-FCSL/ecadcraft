@@ -10,6 +10,11 @@
 //!   their cable. Cables are not on the BOM. A terminal device counts once.
 //! - What a panel layout draws is on the BOM as items: each enclosure by its part (one piece), and
 //!   each rail and trunking run by its part in metres (its cut length; runs of one part add up).
+//! - **Consumables**, what is cut or used up, are a group of their own after everything else that is bought, whichever
+//!   way the BOM is grouped: rails, trunking runs and busbars, and any part line or item ticked so (the tick, on or
+//!   off, wins over what the thing is).
+//! - A part counted by its length that has a stock length is bought in whole pieces ([`cuts`]): the row's quantity is
+//!   the pieces, with the cut lengths beside it.
 //! - A missing value is `None` and shown as `?`; it is flagged and counted, never refused.
 //!
 //! # Update map
@@ -52,6 +57,7 @@ pub mod accessories;
 pub mod bom;
 pub mod cable_types;
 pub mod commands;
+pub mod cuts;
 pub mod fuses;
 pub mod kept;
 pub mod repeats;
@@ -164,41 +170,43 @@ impl Owner {
 }
 
 /// The key a BOM row is grouped by: one part is one manufacturer's one part number, in upper or lower case, whatever each
-/// device calls it, and one unit (pieces, metres and packs of each size never add up). With no manufacturer to tell two parts with one number
-/// apart, the description must agree too; an entry with no part number is a group of its own.
+/// device calls it, and one unit (pieces, metres and packs of each size never add up). With no manufacturer to tell two
+/// parts with one number apart, the description must agree too; an entry with no part number is a group of its own.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct PartKey(String, String, String, Option<(Owner, u8)>, Counts);
+pub(crate) struct PartKey(String, String, String, Option<(Owner, u8)>, Counts, bool);
 
-/// What a quantity counts: pieces, metres, or packs of one size.
+/// What a quantity counts: pieces, metres, packs of one size, or pieces of one stock length.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Counts {
     Pieces,
     Metres,
     Packs(u32),
+    Stock(Qty),
 }
 
 impl PartKey {
     /// The same part, but a row of its own for entry `own` (the nested layout's device rows).
     fn alone(&self, own: (Owner, u8)) -> PartKey {
-        PartKey(self.0.clone(), self.1.clone(), self.2.clone(), Some(own), self.4)
+        PartKey(self.0.clone(), self.1.clone(), self.2.clone(), Some(own), self.4, self.5)
     }
 
-    /// The key of what `maker` sells as `part_number`; `None` with no part number.
-    fn of(maker: &Option<String>, part_number: &Option<String>, description: &Option<String>, counts: Counts) -> Option<PartKey> {
+    /// The key of what `maker` sells as `part_number`, among the Consumables or not; `None` with no part number.
+    fn of(maker: &Option<String>, part_number: &Option<String>, description: &Option<String>, counts: Counts, consumable: bool) -> Option<PartKey> {
         let number = part_number.as_deref()?.trim().to_lowercase();
         Some(match maker.as_deref().map(str::trim).filter(|m| !m.is_empty()) {
-            Some(m) => PartKey(m.to_lowercase(), number, String::new(), None, counts),
-            None => PartKey(String::new(), number, lower(description), None, counts),
+            Some(m) => PartKey(m.to_lowercase(), number, String::new(), None, counts, consumable),
+            None => PartKey(String::new(), number, lower(description), None, counts, consumable),
         })
     }
 }
 
 impl Counts {
-    fn of(metres: bool, pack: Option<ecad_model::objects::loose_part::Pack>) -> Counts {
-        match (metres, pack) {
-            (true, _) => Counts::Metres,
-            (false, Some(p)) => Counts::Packs(p.get()),
-            (false, None) => Counts::Pieces,
+    fn of(metres: bool, pack: Option<ecad_model::objects::loose_part::Pack>, stock: Option<Qty>) -> Counts {
+        match (stock, metres, pack) {
+            (Some(length), ..) => Counts::Stock(length),
+            (None, true, _) => Counts::Metres,
+            (None, false, Some(p)) => Counts::Packs(p.get()),
+            (None, false, None) => Counts::Pieces,
         }
     }
 }
@@ -233,6 +241,10 @@ pub struct Entry {
     /// Per device, or per sub-item when `for` names some.
     pub qty: Qty,
     pub metres: bool,
+    /// Whether it is listed with the Consumables.
+    pub consumable: bool,
+    /// The length one piece is sold in: `qty`, a length, is one cut from it.
+    pub stock: Option<Qty>,
     pub kit: Option<String>,
     /// The sub-items `for` names that the device has, in `for` order.
     pub subs: Vec<String>,
@@ -252,17 +264,21 @@ impl Entry {
     /// (`DIN rail TS35 × 7.5`), so their lengths still add up, and so do glands of one maker and size; any other entry
     /// with none is alone.
     fn part_key(&self) -> PartKey {
-        let counts = Counts::of(self.metres, self.pack);
-        PartKey::of(&self.maker, &self.part_number, &self.description, counts).unwrap_or_else(|| {
+        let counts = Counts::of(self.metres, self.pack, self.stock);
+        PartKey::of(&self.maker, &self.part_number, &self.description, counts, self.consumable).unwrap_or_else(|| {
             let own = match self.owner {
                 Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) => None,
                 Owner::Device(_) | Owner::Loose(_) => Some((self.owner, self.line)),
             };
-            PartKey(lower(&self.maker), String::new(), lower(&self.description), own, counts)
+            PartKey(lower(&self.maker), String::new(), lower(&self.description), own, counts, self.consumable)
         })
     }
     fn loc_key(&self) -> LocKey {
-        loc_key(self.location.as_deref())
+        LocKey { consumable: self.consumable, ..loc_key(self.location.as_deref()) }
+    }
+    /// The cuts it makes from its stock length: one per sub-item named, or one.
+    fn cuts(&self) -> impl Iterator<Item = Qty> {
+        std::iter::repeat_n(self.qty, if self.per_sub() { self.subs.len() } else { 1 })
     }
     fn sort(&self) -> EntrySort {
         if self.is_item() {
@@ -292,14 +308,27 @@ impl Entry {
     }
 }
 
-/// A location's sort key: natural order, no location (`?`) last.
+/// A heading of the BOM by location, in order: the locations naturally, no location (`?`) last, then the Consumables'
+/// locations likewise.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct LocKey(bool, Vec<(String, u64)>, String);
+pub(crate) struct LocKey {
+    consumable: bool,
+    unknown: bool,
+    natural: Vec<(String, u64)>,
+    text: String,
+}
+
+impl LocKey {
+    /// The location, when it has one.
+    fn location(&self) -> Option<String> {
+        (!self.unknown).then(|| self.text.clone())
+    }
+}
 
 fn loc_key(v: Option<&str>) -> LocKey {
     match v {
-        Some(t) => LocKey(false, locations::natural_key(t), t.to_string()),
-        None => LocKey(true, Vec::new(), String::new()),
+        Some(t) => LocKey { consumable: false, unknown: false, natural: locations::natural_key(t), text: t.to_string() },
+        None => LocKey { consumable: false, unknown: true, natural: Vec::new(), text: String::new() },
     }
 }
 
@@ -460,6 +489,10 @@ pub struct BomRow {
     /// A count, or metres when `metres`.
     pub qty: Qty,
     pub metres: bool,
+    /// Whether it is listed with the Consumables.
+    pub consumable: bool,
+    /// The part is bought in pieces of one length and cut: `qty` counts the pieces.
+    pub stock: Option<cuts::Stock>,
     /// The sum overflowed (never a panic): `qty` is its last good value, flagged.
     pub overflow: bool,
     pub tags: Vec<String>,
@@ -523,7 +556,13 @@ pub(crate) const EACH: &str = "each";
 impl BomRow {
     /// The part it buys ([`PartKey::of`]).
     fn part_key(&self) -> Option<PartKey> {
-        PartKey::of(&self.maker, &self.part_number, &self.description, Counts::of(self.metres, self.pack))
+        let counts = Counts::of(self.metres, self.pack, self.stock.as_ref().map(|s| s.length));
+        PartKey::of(&self.maker, &self.part_number, &self.description, counts, self.consumable)
+    }
+
+    /// The heading it is listed under by location.
+    fn loc_key(&self) -> LocKey {
+        LocKey { consumable: self.consumable, ..loc_key(self.location.as_deref()) }
     }
 
     /// How its lines write the part.
@@ -550,14 +589,20 @@ impl BomRow {
         self.words = words;
     }
 
-    /// Takes in `r`, a row that buys the same part: the quantities add up, and a value the two do not share is `?`.
+    /// Takes in `r`, a row that buys the same part: the quantities add up (the cuts of a stock length are planned again,
+    /// all together), and a value the two do not share is `?`.
     fn take_in(&mut self, r: BomRow) {
         let mut words = self.words();
         words.extend(r.words());
         self.worded(words);
-        match self.qty.checked_add(r.qty) {
-            Some(q) => self.qty = q,
-            None => self.overflow = true,
+        if let (Some(a), Some(b)) = (&mut self.stock, r.stock) {
+            *a = cuts::Stock::new(a.length, a.saw, a.cuts.iter().copied().chain(b.cuts).collect());
+            self.qty = Qty::count(a.pieces());
+        } else {
+            match self.qty.checked_add(r.qty) {
+                Some(q) => self.qty = q,
+                None => self.overflow = true,
+            }
         }
         self.overflow |= r.overflow;
         self.article = Agreed::both(self.article.take(), &self.tags, r.article, &r.tags, FieldId::PartOrderCode.label());
@@ -586,8 +631,12 @@ impl BomRow {
         }
     }
 
-    /// What its quantity counts: `m`, a pack (`pack of 10`), else `each`, on the page and in the CSV alike.
+    /// What its quantity counts: `m`, a pack (`pack of 10`), a stock length (`length of 2 m`), else `each`, on the page
+    /// and in the CSV alike.
     pub fn unit_text(&self) -> String {
+        if let Some(s) = &self.stock {
+            return format!("length of {} m", s.length);
+        }
         match (self.metres, self.pack) {
             (true, _) => "m".into(),
             (false, Some(p)) => format!("pack of {p}"),
@@ -595,10 +644,12 @@ impl BomRow {
         }
     }
 
-    /// The Qty cell as the window and the BOM page show it: `4`, `5.6 m`.
+    /// The Qty cell as the window and the BOM page show it: `4`, `5.6 m`, `2 × 2 m` (two pieces of 2 m).
     pub fn qty_text(&self) -> String {
         if self.no_qty() {
             String::new()
+        } else if let Some(s) = &self.stock {
+            format!("{} \u{d7} {} m", self.qty, s.length)
         } else if self.metres {
             format!("{} m", self.qty)
         } else {
@@ -1234,7 +1285,7 @@ struct Piece<K> {
 impl<K> Piece<K> {
     /// The row with its locations and their counts as its location: `+CP1 ×2, +FIELD ×1`.
     fn with_locations(self) -> BomRow {
-        let words: Vec<String> = self.at.iter().map(|(k, n)| format!("{} \u{d7}{n}", if k.0 { "?" } else { k.2.as_str() })).collect();
+        let words: Vec<String> = self.at.iter().map(|(k, n)| format!("{} \u{d7}{n}", if k.unknown { "?" } else { k.text.as_str() })).collect();
         BomRow { location: Some(words.join(", ")), ..self.row }
     }
 }

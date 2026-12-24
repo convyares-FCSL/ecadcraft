@@ -5,8 +5,8 @@
 //!   (a load's, motor's or indicator's rated current, a sensor's no-load current); its power over the
 //!   supply of the potential it was reached on (`I = P / U` for DC and single phase, `U` the voltage between two
 //!   lines for a load connected to two; `P / (√3 × U_LL)` for a three-phase load; power factor 1; never a motor's,
-//!   whose power is mechanical); a coil's or SSR input's control power over its voltage; a PLC station's power over its supply; a card's backplane
-//!   current (on a station's backplane); its datasheet supply current; else 0 A, counted as no data.
+//!   whose power is mechanical); a coil's or SSR input's control power over its voltage; a PLC node's power over its supply; a slot's backplane
+//!   current (on its node's backplane, and nothing else there); its datasheet supply current; else 0 A, counted as no data.
 //! - A **power supply's input**, as a load of the source feeding it: its typed input current scaled by
 //!   how loaded its output is; with none, its output power over its efficiency and input voltage.
 //! - **Diversity**, per group with members directly under a source: a count `k` takes the `k` largest
@@ -151,6 +151,9 @@ pub struct SourceBudget {
     pub derate: Option<(f64, f64)>,
     /// What it may deliver: rated × derate.
     pub capacity: Option<f64>,
+    /// It may deliver less than `capacity`: it is derated by an inside temperature that rests on the loads whose current is
+    /// known only, so it is at least that warm.
+    pub at_most: bool,
     pub peak_limit: Option<f64>,
     /// What it runs: of a protective device, the most loaded of its lines; of any other source, all its loads together.
     pub running: f64,
@@ -358,7 +361,10 @@ pub fn running_of(doc: &Document, c: DeviceId, net: Option<NetKey>) -> (f64, Cur
             let volts = r.supply.map(|v| v.volts.0).or_else(|| supply.as_ref().and_then(|s| volts_of(doc, c, s)))?;
             (volts > 0.0).then(|| (w.0 / volts, CurrentFrom::Power { watts: w.0, volts }))
         }),
-        DeviceType::PlcModule(m) if net.is_none() => m.backplane_current.map(|ma| (ma.0 / 1000.0, CurrentFrom::Backplane)),
+        // On its node's backplane, only what it draws there counts: its supply current is another supply's.
+        DeviceType::PlcModule(m) if net.is_none() => {
+            return m.backplane_current.map_or((0.0, CurrentFrom::NoData), |ma| (ma.0 / 1000.0, CurrentFrom::Backplane));
+        }
         DeviceType::PlcModule(_)
         | DeviceType::PowerSupply(_)
         | DeviceType::Protection(_)
@@ -412,10 +418,18 @@ pub fn derate_at(doc: &Document, c: DeviceId, t: f64) -> Option<f64> {
     (t > d.from.0).then(|| ((1.0 - d.slope.0 / 100.0 * (t - d.from.0)).max(0.0) * 100.0).round() / 100.0)
 }
 
+/// The temperature inside at a source's location.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Inside {
+    pub celsius: f64,
+    /// It is worked out from the loads whose current is known, others are not: it is at least this warm.
+    pub at_least: bool,
+}
+
 /// The inside temperature at each source's location, for its derating: the location's typed panel
 /// temperature (the highest of its location boxes), else the computed inside temperature of the
 /// location's enclosure in `heat` (worked out from the sums before derating), else none.
-pub fn inside_temperatures(doc: &Document, tree: &LoadTree, heat: &[crate::panel::heat::EnclosureBudget]) -> BTreeMap<DeviceId, f64> {
+pub fn inside_temperatures(doc: &Document, tree: &LoadTree, heat: &[crate::panel::heat::EnclosureBudget]) -> BTreeMap<DeviceId, Inside> {
     let mut typed: BTreeMap<String, f64> = BTreeMap::new();
     for b in crate::circuits::circuit::box_temps(doc).into_values() {
         if let crate::circuits::circuit::Temp::Read(t) = b.temp {
@@ -425,14 +439,17 @@ pub fn inside_temperatures(doc: &Document, tree: &LoadTree, heat: &[crate::panel
             }
         }
     }
-    let computed: BTreeMap<String, f64> =
-        heat.iter().filter_map(|e| Some((doc.enclosures().get(&e.enclosure)?.location.hex(), e.inside()?))).collect();
+    let computed: BTreeMap<String, Inside> = heat
+        .iter()
+        .filter_map(|e| Some((doc.enclosures().get(&e.enclosure)?.location.hex(), Inside { celsius: e.inside()?, at_least: e.at_least() })))
+        .collect();
     tree.sources
         .keys()
         .filter(|k| doc.devices().get(&k.device).is_some_and(|d| d.datasheet.power.usable().derating.is_some()))
         .filter_map(|k| {
             let key = crate::locations::resolve(doc, k.device).key?;
-            typed.get(&key).or_else(|| computed.get(&key)).map(|t| (k.device, *t))
+            let typed = typed.get(&key).map(|t| Inside { celsius: *t, at_least: false });
+            typed.or_else(|| computed.get(&key).copied()).map(|t| (k.device, t))
         })
         .collect()
 }
@@ -446,7 +463,12 @@ pub fn derated(doc: &Document, tree: &LoadTree, opts: Options) -> (Budget, Vec<c
     if temps.is_empty() {
         return (first, heat);
     }
-    (budget(doc, tree, opts, &|c| temps.get(&c).copied()), heat)
+    let mut out = budget(doc, tree, opts, &|c| temps.get(&c).map(|t| t.celsius));
+    for (k, s) in &mut out.sources {
+        // Also below the start of its derating: it may be warmer than that.
+        s.at_most = s.capacity.is_some_and(|c| c > 0.0) && temps.get(&k.device).is_some_and(|t| t.at_least);
+    }
+    (out, heat)
 }
 
 /// The budget of every source.
@@ -538,6 +560,7 @@ fn sum<'a>(
             rated,
             derate,
             capacity,
+            at_most: false,
             peak_limit,
             running,
             peak,

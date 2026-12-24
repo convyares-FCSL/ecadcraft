@@ -62,12 +62,14 @@ pub enum ListAction {
     /// Add the node or slot asked for as this PLC type.
     AddType(ecad_electrical::plc::rack::CardType),
     /// Ask what heads a new node, Import an I/O
-    /// list, Export tags, the path row's OK, and unfold the free channels.
+    /// list, Export PLC variables, the path row's OK, and unfold the free channels.
     AddRack,
     ImportTags,
-    /// Make tags for the picked slot's channels, and the page of a slot or node not drawn yet.
+    /// Make PLC variables for the picked slot's channels, and the page of a slot or node not drawn yet.
     MakeTags,
     MakePage,
+    /// Show the picked node in Properties, at its addresses.
+    NodeAddresses,
     /// Ask what to add in the node's first free place, and go to the picked slot's or node's page.
     AddSlot,
     GoSlotPage,

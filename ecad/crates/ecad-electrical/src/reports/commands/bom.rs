@@ -254,8 +254,8 @@ fn sorted(mut fields: LineFields) -> LineFields {
 // bomitem
 
 /// The item fields `bomitem` takes, in the order they are checked (unit before qty).
-pub(crate) const ITEM_FIELDS: [&str; 10] =
-    ["description", "unit", "qty", "location", "function", "part_number", "maker", ARTICLE_KEY, "supplier", "pack"];
+pub(crate) const ITEM_FIELDS: [&str; 12] =
+    ["description", "unit", "qty", "location", "function", "part_number", "maker", ARTICLE_KEY, "supplier", "pack", "consumable", "stock_length"];
 
 /// The item fields given (`None` clears a field).
 pub(crate) type ItemFields = BTreeMap<&'static str, Option<String>>;
@@ -334,6 +334,8 @@ fn with_fields(doc: &Document, ids: &mut IdAllocator, mut p: LoosePart, fields: 
                 }
             }
             "pack" => p.part.pack = t.map(crate::reports::bom::parse_pack).transpose()?,
+            "consumable" => p.part.consumable = t.map(crate::reports::bom::parse_tick).transpose()?,
+            "stock_length" => p.part.stock_length = t.map(crate::reports::bom::parse_stock_length).transpose()?.map(|l| Qty(l.0)),
             // The part's halves, each on its own (any may be blank).
             _ => {
                 let v = part_text(key, t)?;
@@ -356,6 +358,9 @@ fn with_fields(doc: &Document, ids: &mut IdAllocator, mut p: LoosePart, fields: 
     }
     if p.unit() == ItemUnit::Pcs && !p.qty().whole() {
         return Err(CmdError::refused(format!("The quantity is {}: a count of pieces is whole. Set a whole quantity first.", p.qty())));
+    }
+    if fields.get("stock_length").is_some_and(Option::is_some) && p.part.stock_length.is_some() && p.unit() == ItemUnit::Pcs {
+        return Err(CmdError::refused(crate::reports::bom::STOCK_NEEDS_METRES));
     }
     if p.part.pack.is_some() && p.unit() == ItemUnit::Metres {
         return Err(CmdError::refused("An item counted in metres comes in no pack."));
@@ -532,6 +537,14 @@ impl Words for ItemUnit {
     }
 }
 
+/// A tick as given: absent (unchanged), null (cleared: what the thing is says it) or true or false.
+type TickValue = Option<Option<bool>>;
+
+/// `tick` as the field's text (`None`: cleared).
+fn tick_text(tick: TickValue) -> FieldValue {
+    tick.map(|t| t.map(|t| TextOrNumber::Text(ecad_model::naming::words::flag_word(t).to_string())))
+}
+
 /// `unit` as the field's text (`None`: cleared).
 fn unit_text(unit: UnitValue) -> FieldValue {
     unit.map(|u| u.map(|u| TextOrNumber::Text(ecad_model::Word::word(u.0).to_string())))
@@ -575,6 +588,12 @@ pub struct LineParams {
     /// Pieces or metres.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub unit: UnitValue,
+    /// Listed with the BOM's Consumables (null: only what is one by itself, a rail, trunking or busbar).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub consumable: TickValue,
+    /// The length one piece is sold in, in metres: the BOM then buys whole pieces (unit m only).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub stock_length: FieldValue,
     /// With `set` only: the kit the line belongs to (an add names it with the call's `kit`).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub kit: FieldValue,
@@ -664,6 +683,12 @@ pub struct ItemParams {
     /// The article number.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub article_number: FieldValue,
+    /// Listed with the BOM's Consumables.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub consumable: TickValue,
+    /// The length one piece is sold in, in metres: the BOM then buys whole pieces (unit m only).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub stock_length: FieldValue,
 }
 
 /// Adds a loose bill-of-materials item (`{description, qty?, unit?, location?, function?, part_number?, maker?,
@@ -710,6 +735,12 @@ pub struct BomitemParams {
     /// A new item: the article number.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub article_number: FieldValue,
+    /// A new item: listed with the BOM's Consumables.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub consumable: TickValue,
+    /// A new item: the length one piece is sold in, in metres (unit m only).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub stock_length: FieldValue,
 }
 
 /// Sets the article number on every part with this part number. One transaction.
@@ -738,6 +769,8 @@ impl LineParams {
             (Field::Pack, self.pack),
             (Field::Qty, self.qty),
             (Field::Unit, unit_text(self.unit)),
+            (Field::Consumable, tick_text(self.consumable)),
+            (Field::StockLength, self.stock_length),
             (Field::Kit, self.kit),
             (Field::For, self.r#for),
             (Field::Half, self.half),
@@ -758,6 +791,8 @@ impl ItemParams {
             ("article_number", self.article_number),
             ("supplier", self.supplier),
             ("pack", self.pack),
+            ("consumable", tick_text(self.consumable)),
+            ("stock_length", self.stock_length),
         ])
         .into_iter()
         .collect()
@@ -878,6 +913,8 @@ impl Generic for Bomitem {
                     article_number: p.article_number,
                     supplier: p.supplier,
                     pack: p.pack,
+                    consumable: p.consumable,
+                    stock_length: p.stock_length,
                 };
                 ItemChange::Add(fields.fields())
             }

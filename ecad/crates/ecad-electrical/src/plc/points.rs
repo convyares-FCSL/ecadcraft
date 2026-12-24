@@ -61,7 +61,7 @@ impl CardPoints {
 pub enum CardDataError {
     #[error("{0}")]
     Syntax(String),
-    #[error("`{0}` is not a card type")]
+    #[error("`{0}` is not a PLC type")]
     Card(String),
     #[error("{card}: `{word}` is not a signal")]
     Signal { card: String, word: String },
@@ -69,7 +69,7 @@ pub enum CardDataError {
     Role { card: String, word: String },
     #[error("{card}: `{word}` is given twice")]
     Twice { card: String, word: String },
-    #[error("{0}: a card type lists at least one point")]
+    #[error("{0}: a PLC type lists at least one point")]
     NoPoints(String),
 }
 

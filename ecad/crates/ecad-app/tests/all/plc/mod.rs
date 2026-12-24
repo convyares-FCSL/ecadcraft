@@ -1,4 +1,5 @@
 pub(crate) mod adding_on_the_demo;
+pub(crate) mod addresses_on_the_demo;
 pub(crate) mod card_frame;
 pub(crate) mod card_on_wires_on_the_demo;
 pub(crate) mod card_pitch_on_the_demo;
@@ -10,5 +11,7 @@ pub(crate) mod iolist;
 pub(crate) mod iolist_on_the_demo;
 pub(crate) mod project_symbol_on_card;
 pub(crate) mod safety_on_the_demo;
+pub(crate) mod set_in_properties_on_the_demo;
 pub(crate) mod signals;
 pub(crate) mod visuals;
+pub(crate) mod words;
