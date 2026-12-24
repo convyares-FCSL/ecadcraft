@@ -5,12 +5,13 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use super::saving::{Kept, beside, open};
+use super::saving::{Kept, beside, open, write_ended};
 use crate::common::{H, close_all};
 use ecad_canvas::Session;
-use ecad_engine::ProjectHandle;
-use ecad_engine::project::autosave::{RETRY_AFTER, Saving};
-use ecad_store::dev::drive::Drive;
+use ecad_engine::history::event_log::EventKind;
+use ecad_engine::project::autosave::{IDLE_AFTER, RETRY_AFTER, Saving};
+use ecad_engine::{Keeping, ProjectHandle};
+use ecad_store::dev::drive::{Drive, Flushed};
 use serde_json::json;
 
 /// A project in a file on a drive, everything written, and its settings folder on the computer itself.
@@ -32,16 +33,8 @@ fn on_a_drive(tag: &str, seed: u64) -> (Drive, Kept) {
 fn tried(k: &mut Kept, done: impl Fn(&Saving) -> bool) -> bool {
     // A Save As that failed set the next try by the computer's clock, which this one may be behind by now.
     k.now = k.now.max(Instant::now());
-    let mut next = k.frame(RETRY_AFTER);
-    for _ in 0..12_000 {
-        // Called again soon means a job is under way; after a try that failed the next is seconds away.
-        if next.is_none_or(|t| t >= Duration::from_secs(1)) {
-            return done(&k.saving());
-        }
-        std::thread::sleep(Duration::from_millis(5));
-        next = k.frame(Duration::ZERO);
-    }
-    panic!("the try never ended");
+    k.frame(RETRY_AFTER);
+    done(&write_ended(&mut k.h, k.now))
 }
 
 fn why(k: &mut Kept) -> String {
@@ -303,4 +296,101 @@ fn a_project_opened_read_only_says_how_many_changes_its_file_lacks_and_shows_the
     assert!(summary.contains("3 changes are not in the file yet"), "{summary}");
     assert_eq!(doc, live);
     assert!(journals(&k) == before);
+}
+
+#[test]
+fn a_drive_that_goes_is_said_within_seconds_while_drawing_goes_on_and_never_called_a_replaced_file() {
+    for unmapped in [false, true] {
+        let (drive, mut k) = on_a_drive("drive-said", 411);
+        k.wire(1);
+        k.frame(Duration::ZERO);
+        k.h.cfg(|p| p.journal_flush());
+        drive.go();
+        if unmapped {
+            drive.unmapped();
+        }
+        // Drawn without a pause long enough for a write.
+        let pause = IDLE_AFTER / 4;
+        let mut spent = Duration::ZERO;
+        let mut i = 2;
+        while !matches!(k.saving(), Saving::NotWritten(_)) {
+            assert!(spent <= RETRY_AFTER, "said within a few seconds");
+            k.wire(i);
+            k.h.cfg(|p| p.journal_flush());
+            k.frame(pause);
+            std::thread::sleep(Duration::from_millis(20));
+            k.frame(Duration::ZERO);
+            spent += pause;
+            i += 1;
+        }
+        let said = why(&mut k);
+        assert!(said.contains("connection") || said.contains("its drive is away"), "{said}");
+        // The same words from the first try on.
+        for _ in 0..2 {
+            assert!(tried(&mut k, |s| matches!(s, Saving::NotWritten(_))));
+            let said = why(&mut k);
+            assert!(said.contains("its drive is away") && !said.contains("replaced") && !said.contains("Save As"), "{said}");
+        }
+        let failed = k.h.p(|p| p.events.events().filter(|e| e.kind == EventKind::SaveFailed).count());
+        assert_eq!(failed, 1, "said once");
+        drive.back();
+        assert!(tried(&mut k, |s| *s == Saving::Saved), "{:?}", k.saving());
+        assert_eq!(k.in_the_file(), k.h.doc());
+    }
+}
+
+#[test]
+fn an_agents_change_is_on_the_disk_before_the_answer_and_waits_for_no_write_of_the_file() {
+    let (drive, mut k) = on_a_drive("drive-busy", 412);
+    k.wire(1);
+    k.frame(Duration::ZERO);
+    drive.hold(Flushed::Databases, true);
+    k.frame(IDLE_AFTER);
+    let written = k.h.p(|p| p.ledger.persisted());
+    // The write of the first change is under way, and stays so.
+    for i in 2..5 {
+        k.wire(i);
+        k.h.project.keep_changes(&mut k.h.s).unwrap();
+        assert_eq!(k.h.p(|p| (p.keeping(), p.ledger.persisted())), (Keeping::Kept, written));
+        k.frame(IDLE_AFTER);
+        // What another program finds now has it.
+        let copy = k.dir.join("copy.ecad");
+        std::fs::copy(&k.path, &copy).unwrap();
+        std::fs::copy(beside(&k.path), beside(&copy.display().to_string())).unwrap();
+        let (mut h, _) = open(&k.dir.join("elsewhere"), &copy.display().to_string());
+        assert_eq!(h.doc(), k.h.doc());
+        close_all(&mut h.s);
+    }
+    drive.hold(Flushed::Databases, false);
+    // What came meanwhile goes in the next write.
+    assert_eq!(k.idle(), Saving::Saved);
+    assert_eq!(k.in_the_file(), k.h.doc());
+}
+
+#[test]
+fn a_frame_never_waits_for_the_journal_and_knows_what_it_has() {
+    let (drive, mut k) = on_a_drive("drive-journal", 413);
+    drive.hold(Flushed::Journals, true);
+    k.wire(1);
+    k.frame(Duration::ZERO);
+    assert_eq!(k.h.p(|p| p.keeping()), Keeping::Coming);
+    drive.hold(Flushed::Journals, false);
+    k.h.project.keep_changes(&mut k.h.s).unwrap();
+    assert_eq!(k.h.p(|p| p.keeping()), Keeping::Kept);
+}
+
+#[test]
+fn a_change_that_nothing_can_take_is_said_to_the_agent() {
+    let (drive, mut k) = on_a_drive("drive-nothing", 414);
+    // The settings folder is on it too.
+    let all = Drive::at(&k.dir.join("settings"));
+    drive.go();
+    all.go();
+    k.wire(1);
+    let e = k.h.project.keep_changes(&mut k.h.s).unwrap_err().to_string();
+    assert!(e.contains("cannot be reached"), "{e}");
+    assert!(matches!(k.h.p(|p| p.keeping()), Keeping::Nowhere(_)));
+    all.back();
+    drive.back();
+    k.h.project.keep_changes(&mut k.h.s).unwrap();
 }

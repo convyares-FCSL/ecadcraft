@@ -145,7 +145,8 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | FIL-15 W | A printed language held by the project, apart from the app's language | Built | Owner |
 | FIL-28 W | Images in a project (a logo, now and then a device photo, a nameplate or a switch setting) kept as items of their own in the file, named by a link in the history: each stored once, made smaller when added unless **Keep original** is ticked, read only when its page is shown, listed with size and use, and a **Clean up** for what no page, undo or issue needs; attachments must fit later | Partly: images are kept, made smaller, listed in Library ▸ Images, linked to devices, checked and cleaned up, and an image's place on a page is stored. To do: draw it on the page, in the window, in pictures and in the PDF, and place, move and size it by hand. With DRW-26 for logos | Owner |
 | FIL-31 W | No code kept for old files before 0.5.0: a file of another version is refused with one plain sentence, and the read-only opening of older files, the notes on old formats and the pinned hashes of record versions 2 to 12 go | Built | Owner |
-| FIL-33 | A drawing from 3D is in the file at once, as an added image is, so a crash in the 2 seconds before the write cannot lose it | The recovery journal holds steps, not files: read in the code, not tried | Found by the devices lane |
+| FIL-33 W | A drawing from 3D is in the file at once, as an added image is, so a crash in the 2 seconds before the write cannot lose it | Built | Found by the devices lane |
+| FIL-34 W | What ECAD says is done is never lost, and no command waits for the file | Built. Adding a picture or a drawing from 3D still waits for the file, because the journal holds no bytes. Left: in the window, what is drawn while a slow disk still flushes the change before it is in memory only until that ends. To be tried on Windows: a drive that goes away while drawing | PC |
 
 **Checks**
 

@@ -18,11 +18,21 @@ A change is in one of three places, each safer than the one before:
 The journal is the short buffer: it holds only what the file does not have yet, and it is deleted when the file has
 everything. A copy of the `.ecad` made a moment after work stops is complete.
 
+- **A command is the edit and its record.** Nobody waits for the file, an agent no more than a person: a write under way
+  goes on beside the work, and what is changed meanwhile goes in the next.
+- **An agent is answered once the journal has its change, flushed**, so what was answered survives a kill or a power cut.
+  Where no journal can be written, neither beside the file nor in the settings folder, the change goes into the file before
+  the answer. When that fails too, the answer says that the change is only in memory.
+- **The window never waits for the disk.** The change is handed to the journal's thread in the same frame, and the thread
+  writes and flushes it straight away. An agent working in the window gets its answer when that is done, while the window
+  goes on.
+
 - **A write is one step for the file.** Either all of it is there or none (one redb write transaction). A change
   is taken out of the journal only after the file is known to hold it, so there is no moment when it is in
   neither.
-- **Some things write at once**, because they need the file to be right: closing, quitting, Save As, issuing or releasing a
-  revision, and every branch action (new, switch, merge, rename, archive).
+- **Some things write at once and wait for it**, because they need the file to be right: closing, quitting, Save As, issuing
+  or releasing a revision, and every branch action (new, switch, merge, rename, archive). So does what brings bytes of its
+  own: a picture added or replaced, a drawing from 3D placed or read again.
 - **Closing asks nothing.** It writes what is left. A change that is not wanted is undone, or left on a branch.
 - **Opening asks nothing.** Work found in a journal is put back, with its authors and its undo history, and the
   command line says how many changes there were.
@@ -51,8 +61,14 @@ Measured on the large bench project (134 MB; `ecad-bench --write large churned`,
 - **30 s** keeps the journal short during steady work, and keeps a write well under the 1,000 changes where
   making it would be felt.
 - The journal takes about half a millisecond for a change, so it does not wait to collect them.
-- **An added or replaced image is written at once**, without the wait: the journal holds steps, not pictures, so only the
-  file can bring a picture back after a crash.
+- **An image and a drawing from 3D are written at once**, without the wait: the journal holds steps, not their bytes, so
+  only the file can bring them back after a crash. These are the commands that wait for the file.
+
+**The flush is the journal's whole cost**, and it is the disk's: about a millisecond as a rule on an NVMe disk, but while
+other programs write a lot to the same disk one flush in some twenty can take over 100 ms, and now and then one takes
+seconds. That tail is the disk's queue, and no order of ECAD's own writes takes it away. An agent waits for the flush all the
+same, because an answer that a power cut can undo is not an answer. The window goes on, and what is drawn while a flush is slow
+is in memory only until that flush ends: a kill or a power cut in that time loses it.
 
 ## When the file cannot be written
 
@@ -60,12 +76,16 @@ Work goes on. The changes stay in the journal, the bottom bar says **Not in the 
 offers Save As, and ECAD tries again every 5 s. When a write works again the bar goes back to **Saved**. There is no
 dialog, and it is said once.
 
+It is said within a few seconds, also while someone draws without a pause: when the journal beside the file cannot be
+written, the file is tried at once, whatever else is waiting. A fault of the file alone (moved, or locked by another
+program) shows at its next write, 30 s away at most.
+
 | What happened | What ECAD does |
 | --- | --- |
 | The disk is full | tries again; the write that failed left the file as it was |
 | The file is read-only or locked by another program | tries again |
-| The file was moved, deleted or replaced by another | never writes to a file it did not open; Save As makes a new one |
-| The folder is gone, or its drive is | tries again, in case the drive comes back ([A network drive](#a-network-drive)) |
+| The file was moved, deleted or replaced by another, and its folder is there | never writes to a file it did not open; Save As makes a new one |
+| The folder cannot be reached: its drive is away, or it was moved or deleted | says that, never that the file was replaced, and tries again ([A network drive](#a-network-drive)) |
 
 - **A second place for the journal.** When the folder of the file cannot be trusted (the file is not there any
   more, or the journal beside it cannot be written), the journal goes to ECAD's settings folder,
@@ -151,7 +171,10 @@ drawing keeps the model's rules. ECAD never shows a guess.
    from an older snapshot; else from the first change. Another branch is shown only when that one gives nothing, and the
    message names both.
 2. One sentence says which state it is: when its last change was made, and how many changes after it are missing, or
-   that this is not known. An underlay whose kept drawing is lost is named by its page.
+   that this is not known. An underlay whose kept drawing is lost is named by its page. A picture whose bytes are damaged
+   makes no file read-only: it is found when it is shown, Checks and Library ▸ Images name it, and **Replace** mends it.
+   The first page of a picture is the exception: it also holds the row's place in the file, so the storage engine writes
+   nothing more to that file. The work stays in the journal, and the bar says that the file is not written.
 3. The rest follows from the project being read-only: the file is never written, not even by the storage engine's own repair,
    which is tried on a copy in memory. Its journal is put on top only when it goes on from exactly the state shown;
    otherwise it stays where it is, and that is said.
@@ -175,7 +198,7 @@ the bottom bar offers Save As, and the next start brings it back.
 
 ## Agents and runs without a window
 
-- `ecad-mcp` writes after each call that changed something, and what is left when its input ends.
+- `ecad-mcp` keeps the same times as the window, also between calls, and writes what is left when its input ends.
 - The `save` tool stays, for one need: an agent that hands the file to another program must know that the file has
   everything. It answers once it has.
 - In the window there is no such command. Ctrl+S shows how the work is kept, and writes nothing.

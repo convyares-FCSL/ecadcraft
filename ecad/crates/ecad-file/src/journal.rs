@@ -167,11 +167,12 @@ impl From<std::io::Error> for JournalError {
     }
 }
 
-/// Writes a journal: the header when created, then frames appended in batches.
+/// Writes a journal: frames appended in batches, the header in one write with the first.
 #[derive(Debug)]
 pub struct Writer {
     file: AppendFile,
     path: PathBuf,
+    header: Header,
     prev: Hash,
     head: u64,
     frames: u64,
@@ -181,22 +182,20 @@ pub struct Writer {
 }
 
 impl Writer {
-    /// Create (or replace) the journal at `path` with `header` and no frames, making its folder
-    /// if needed.
+    /// Create (or replace) the journal at `path`, empty until the first [`Writer::append`] writes `header` and its
+    /// frames with one flush. Its folder is made if needed.
     ///
     /// # Errors
     /// [`JournalError::Io`].
     pub fn create(path: &Path, header: &Header) -> Result<Writer, JournalError> {
-        let mut file = AppendFile::create(path)?;
-        let line = header.line();
-        file.append(line.as_bytes())?;
         Ok(Writer {
-            file,
+            file: AppendFile::create(path)?,
             path: path.to_path_buf(),
+            header: *header,
             prev: header.base_chain,
             head: header.base_seq,
             frames: 0,
-            bytes: line.len() as u64,
+            bytes: 0,
             max_frames: MAX_FRAMES,
         })
     }
@@ -213,7 +212,7 @@ impl Writer {
     /// # Errors
     /// [`JournalError::Io`]; the writer stays as it was, to try again.
     pub fn reopen(&mut self) -> Result<(), JournalError> {
-        self.file = AppendFile::resume(&self.path, self.bytes)?;
+        self.file = if self.bytes == 0 { AppendFile::create(&self.path)? } else { AppendFile::resume(&self.path, self.bytes)? };
         Ok(())
     }
 
@@ -240,7 +239,7 @@ impl Writer {
     /// batch is written and the journal is as before. [`JournalError::Io`]: the write failed and how
     /// much of it reached the file is unknown; [`Writer::reopen`] goes on after what was confirmed.
     pub fn append(&mut self, txs: &[Transaction]) -> Result<usize, JournalError> {
-        let mut buf = Vec::new();
+        let mut buf = if self.bytes == 0 { self.header.line().into_bytes() } else { Vec::new() };
         let (mut prev, mut head, mut frames) = (self.prev, self.head, self.frames);
         for tx in txs.iter().filter(|t| t.seq > self.head) {
             if Some(tx.seq) != head.checked_add(1) {
@@ -299,7 +298,7 @@ struct Mark {
 }
 
 /// Read and check the journal at `path` against the file's head `file`. `Ok(None)` when there is
-/// no journal there.
+/// no journal there, or an empty one: its writer ended before the first change was written.
 ///
 /// # Errors
 /// [`JournalError`] when nothing can be offered: the journal cannot be read, is too large, has no
@@ -308,6 +307,7 @@ struct Mark {
 /// the prefix ends.
 pub fn read(path: &Path, file: &FileHead) -> Result<Option<Recoverable>, JournalError> {
     let len = match disk::len(path) {
+        Ok(0) => return Ok(None),
         Ok(n) => n,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e.into()),
@@ -407,7 +407,16 @@ impl Writer {
             None => r.start,
         };
         let file = AppendFile::resume(path, m.end)?;
-        Ok(Writer { file, path: path.to_path_buf(), prev: m.chain, head: m.seq, frames: m.frames, bytes: m.end, max_frames: MAX_FRAMES })
+        Ok(Writer {
+            file,
+            path: path.to_path_buf(),
+            header: r.header,
+            prev: m.chain,
+            head: m.seq,
+            frames: m.frames,
+            bytes: m.end,
+            max_frames: MAX_FRAMES,
+        })
     }
 }
 

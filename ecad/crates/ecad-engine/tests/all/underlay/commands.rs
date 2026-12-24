@@ -389,3 +389,33 @@ fn a_door_view_is_drawn_with_its_devices_tagged_and_every_tag_reads_horizontally
 fn u_id(v: &Value) -> UnderlayId {
     id(v, "underlay")
 }
+
+/// The recovery journal holds steps and no bytes: a crash right after the drawing is placed, or read again, must find
+/// its bytes in the file.
+#[test]
+fn a_drawing_from_3d_is_there_after_a_crash_right_after_it_was_placed_or_read_again() {
+    for reload in [false, true] {
+        let (mut h, x, d) = project();
+        let dir = tmp_dir("underlay-crash");
+        let path = dir.join("p.ecad").display().to_string();
+        h.cfg(|p| {
+            p.storage.persistence = ecad_engine::Persistence::File;
+            p.display.view_settings = ecad_engine::cables::views::Settings::at(dir.join("settings"));
+        });
+        h.run("saveas", json!({"path": path})).unwrap();
+        let v = h.run("underlay", json!({"location": "+CP1", "dxf": dxf(""), "map": map(&x, &d)})).unwrap();
+        let page: PageId = id(&v, "page");
+        if reload {
+            h.write().unwrap();
+            let more = dxf(&line("VISIBLE", (30.0, 30.0), (90.0, 90.0)));
+            h.run("reloadunderlay", json!({"page": page, "dxf": more})).unwrap();
+        }
+        let live = h.doc();
+        // Gone without a close, as a kill leaves it.
+        drop(h);
+        let (mut h, summary) = crate::project::saving::open(&dir, &path);
+        assert_eq!(h.doc(), live, "{summary}");
+        let u = live.underlays().values().next().unwrap();
+        assert!(h.p(|p| p.ledger.asset(&u.dxf)).is_some(), "the drawing itself is there: {summary}");
+    }
+}
