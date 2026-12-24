@@ -101,6 +101,10 @@ impl Scheme {
     }
 }
 
+fn yes() -> bool {
+    true
+}
+
 /// One row of the potentials table.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Merge3)]
 #[serde(deny_unknown_fields)]
@@ -118,6 +122,14 @@ pub struct PotentialDef {
     /// What feeds it, when typed; never inferred from the name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply: Option<super::supply::Supply>,
+    /// Its supply is the project's incoming one and changes with it, whatever voltage that is; left out when its supply is
+    /// its own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[merge(label = "follows the incoming supply")]
+    pub follows_incoming: bool,
+    /// `false`: left out of the checks on supplies and joins; left out of the file when it is checked.
+    #[serde(default = "yes", skip_serializing_if = "Clone::clone")]
+    pub checked: bool,
     /// What it is in a circuit, when typed: the load tree walks only `line` potentials and those with
     /// no kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -305,7 +317,17 @@ fn named_id(name: &str, salt: u32) -> crate::naming::id::PotentialId {
 }
 
 fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool, kind: PotentialKind) -> PotentialDef {
-    PotentialDef { id: named_id(name.as_str(), 0), name, prefix: Some(prefix), numbered, supply: None, kind: Some(kind), fed_by: None }
+    PotentialDef {
+        id: named_id(name.as_str(), 0),
+        name,
+        prefix: Some(prefix),
+        numbered,
+        supply: None,
+        follows_incoming: false,
+        checked: true,
+        kind: Some(kind),
+        fed_by: None,
+    }
 }
 
 /// The default potentials table (IEC 60445 and 60204-1 practice), each with its kind. Their colours and cross-sections are the

@@ -69,6 +69,8 @@ pub struct PrereleaseReply {
     pub ignored: u32,
     /// The checks that are off (`checkrules`): the release says nothing of them.
     pub checks_off: Vec<String>,
+    /// The potentials left out of the checks on supplies and joins (`wiresettings`).
+    pub potentials_not_checked: Vec<String>,
     /// How many provisional tags and wire numbers.
     pub provisional: usize,
     /// The folder the release writes, as shown.

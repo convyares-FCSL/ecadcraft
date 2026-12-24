@@ -261,6 +261,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-49 | The larger size offered for a volt drop stays within what is worked out | A size above 16 mm² can be offered with a figure that leaves the reactance out | Use |
 | WIR-50 | A net on a second way to a load, through other contacts, carries that load's current | Power goes on through a net once, by the first way it finds, so the wires between two contacts in parallel with another have no load, or too low a one, and are not said to be `known loads only` | Use |
 | WIR-51 | A fuse terminal counts a load fed through another fuse or disconnect terminal of its own strip | The walk leaves out every point of the source's own strip, so the first fuse runs 0 A and the second the load's; Power, the wires between and the first fuse's check read low | Use |
+| WIR-55 | A split-phase cable that feeds loads to the neutral and loads between its two lines has a volt drop, line by line, as a three-phase cable has | No figure: `single- or three-phase not known`; type its voltage and system | Use |
 
 **Checks**
 
@@ -643,7 +644,6 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | WIR-16 | A continuation-arrow report, and an arrow that shows direction | Not built | Owner |
-| WIR-44 | On **Wiring ▸ Potentials**: a **Check** tick per potential, on unless cleared, leaves that potential out of the checks on supplies and joins (its short circuits, voltage and volt drop), and the table shows which are left out. And a split-phase supply (120/240 V 60 Hz, Japan's 100/200 V, the 110 V site supply of 55-0-55 V) typed, read and among the usual ones, so a load between its two lines has a volt drop. And whether a potential follows the incoming supply is kept as such, not read from its voltage being the same | The incoming supply is picked over the table and the mains potentials follow it. No way to leave a potential out. A single-phase supply holds its line-to-neutral voltage only. A voltage typed the same as the incoming supply follows it. All need a new field in the file: the tick on a potential, and the voltage between two lines on a single-phase supply (`line_to_line`, left out when not typed) | Owner |
 
 **Reports and issue**
 

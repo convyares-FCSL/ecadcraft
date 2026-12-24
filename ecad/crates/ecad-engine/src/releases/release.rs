@@ -423,7 +423,7 @@ pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, u
             None => st.not_included.push((slot.id.into(), slot.missing_why.into())),
         }
     }
-    let t = checks_table(b.doc, b.rows, &b.rows.left_out(b.doc).off, b.accepted);
+    let t = checks_table(b.doc, b.rows, &b.rows.left_out(b.doc), b.accepted);
     put(dir, "checks", format!("{base} checks.csv"), ecad_electrical::reports::csv(&t, true).as_bytes(), &mut st.files)?;
     if let Some(w) = st.files.last_mut() {
         w.rows = Some(t.rows.len());
@@ -723,7 +723,8 @@ pub fn manifest(doc: &Document, row: &revisions::Revision, issued: &Issued, b: &
             "cable_views": views},
         "files": st.files.iter().map(Written::manifest).collect::<Vec<_>>(),
         "not_included": st.not_included.iter().map(|(k, why)| json!({"kind": k, "why": why})).collect::<Vec<_>>(),
-        "checks": {"errors": e, "warnings": w, "info": i, "accepted_errors": b.accepted && e > 0, "ignored": left_out.ignored, "off": off}})
+        "checks": {"errors": e, "warnings": w, "info": i, "accepted_errors": b.accepted && e > 0, "ignored": left_out.ignored, "off": off,
+            "potentials_not_checked": left_out.potentials}})
 }
 
 /// `ECAD <version> (CADCraft <commit>)`, for example `ECAD 0.2.5 (CADCraft e07c3f0)`.
@@ -976,6 +977,7 @@ impl View {
             info: self.info,
             ignored: self.left_out.ignored,
             checks_off: self.left_out.off.iter().map(|k| k.name().to_string()).collect(),
+            potentials_not_checked: self.left_out.potentials.iter().map(ToString::to_string).collect(),
             provisional: self.provisional,
             folder: self.folder.as_deref().map(shown),
             exists: self.existing.is_some(),

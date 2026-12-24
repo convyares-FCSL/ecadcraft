@@ -6,6 +6,7 @@ mod devices;
 mod every_op;
 mod panel;
 mod plc;
+mod potentials;
 mod power;
 mod project_lists;
 mod protection;

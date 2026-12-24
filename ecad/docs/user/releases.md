@@ -99,7 +99,7 @@ The check is the project's Checks, grouped for a release: **Errors**, **Open end
   them as they are.
 - Warnings and notes never stop a release; they are listed in `checks.csv`.
 - A row [ignored](checks.md#ignoring-a-row) or of a check [turned off](checks.md#turning-a-check-off) stops nothing. The
-  dialog says how many rows are ignored and which checks are off; the revision, the manifest and `checks.csv` keep it.
+  dialog says how many rows are ignored, which checks are off and which potentials are left out; the revision, the manifest and `checks.csv` keep it.
 
 What each check means is in [checks.md](checks.md).
 

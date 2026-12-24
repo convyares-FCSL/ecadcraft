@@ -158,6 +158,8 @@ typed for `L1`, `L2` and `L3`, for example:
 | three lines | three-phase at the line-to-line voltage (400 V); by the worst line when they do not carry the same |
 | a line and the neutral | single-phase at the line-to-neutral voltage (230 V) |
 | two lines (a control transformer on `L1` and `L2`) | single-phase at the line-to-line voltage (400 V) |
+| a line and the neutral of split phase (`120/240 V 1~`) | single-phase at the line-to-neutral voltage (120 V) |
+| the two lines of split phase | single-phase at the line-to-line voltage (240 V) |
 | a single-phase or DC potential | its own voltage |
 
 **A cable on three lines** goes by its worst line, so single-phase loads shared unevenly between the lines never read
@@ -184,9 +186,9 @@ two lines, a switched line) ECAD follows the wiring to the loads, and from each 
 terminals, plugs, contacts, fuses and breakers. The neutral does not have to run in the cable: the way back is then
 counted as long as the cable and of its size, so type the length with that in mind when the return runs elsewhere.
 
-On a split-phase supply (120/240 V) type each line as `120 V 1~`: loads to the neutral are worked out at 120 V. The
-voltage between the two lines has no place in the table, so a load across them has no figure until you type `240` and
-`ac1` on its cable. Lines on different supplies give nothing, and Checks notes **Cable cores on different supplies**.
+On a split-phase supply type both voltages on each line, `120/240 V 1~`. With only `120 V 1~` typed, a load between the
+two lines has no figure and says `no voltage between two lines typed`. A cable that feeds loads of both kinds, some to the
+neutral and some between the lines, has no figure: type its voltage and system. Lines on different supplies give nothing, and Checks notes **Cable cores on different supplies**.
 
 A **voltage** and a **system** typed on a cable (`rating`) win; type both. One alone counts only when the cores'
 potentials agree with it.

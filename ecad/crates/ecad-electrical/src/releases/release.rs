@@ -13,10 +13,9 @@
 //! This module intentionally contains **no** file writing, project reading or clock: the engine
 //! builds and writes the release folder and records the issue.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use ecad_model::document::project::ChecksLeftOut;
-use ecad_model::objects::checks::CheckKind;
 use ecad_model::{Document, Op, Transaction};
 
 use crate::checks::{Check, Listed, Severity};
@@ -158,7 +157,8 @@ pub fn folder_name(rev: &str) -> String {
     format!("Rev {rev}")
 }
 
-/// What a release's checks did not say, in words: `3 rows ignored; 2 checks off: Unnumbered wires, Open end`. `None` when
+/// What a release's checks did not say, in words: `3 rows ignored; 2 checks off: Unnumbered wires, Open end;
+/// 1 potential not checked: L2`. `None` when
 /// they said everything.
 pub fn left_out_words(left: &ChecksLeftOut) -> Option<String> {
     let ignored = match left.ignored {
@@ -172,13 +172,19 @@ pub fn left_out_words(left: &ChecksLeftOut) -> Option<String> {
         [one] => Some(format!("1 check off: {one}")),
         many => Some(format!("{} checks off: {}", many.len(), many.join(", "))),
     };
-    let said: Vec<String> = ignored.into_iter().chain(off).collect();
+    let names: Vec<&str> = left.potentials.iter().map(|p| p.as_str()).collect();
+    let potentials = match names.as_slice() {
+        [] => None,
+        [one] => Some(format!("1 potential not checked: {one}")),
+        many => Some(format!("{} potentials not checked: {}", many.len(), many.join(", "))),
+    };
+    let said: Vec<String> = ignored.into_iter().chain(off).chain(potentials).collect();
     (!said.is_empty()).then(|| said.join("; "))
 }
 
 /// `checks.csv`: `Severity, Group, Kind, Where, What, Accepted, Ignored, Reason`: the open rows by group, then the ignored
-/// ones, then a line for each check that is off.
-pub fn checks_table(doc: &Document, listed: &Listed, off: &BTreeSet<CheckKind>, accepted: bool) -> Table {
+/// ones, then a line for each check that is off and each potential left out.
+pub fn checks_table(doc: &Document, listed: &Listed, left: &ChecksLeftOut, accepted: bool) -> Table {
     let cell = |t: &str| Cell { text: t.to_string(), flag: None };
     let line = |c: &Check, acc: &str, ignored: &str, reason: &str| {
         let g = group_of(c);
@@ -192,7 +198,11 @@ pub fn checks_table(doc: &Document, listed: &Listed, off: &BTreeSet<CheckKind>, 
     ignored.sort_by_key(|(g, _)| *g);
     out.extend(ignored);
     let mut rows: Vec<Vec<Cell>> = out.into_iter().map(|(_, r)| r).collect();
-    rows.extend(off.iter().map(|k| [k.severity().name(), "", k.words(), "", "This check is off", "", "", ""].map(cell).to_vec()));
+    rows.extend(left.off.iter().map(|k| [k.severity().name(), "", k.words(), "", "This check is off", "", "", ""].map(cell).to_vec()));
+    rows.extend(left.potentials.iter().map(|p| {
+        let what = format!("{p} is left out of the checks on supplies and joins");
+        ["", "", "Potential not checked", "", what.as_str(), "", "", ""].map(cell).to_vec()
+    }));
     Table { names: Vec::new(), headers: vec!["Severity", "Group", "Kind", "Where", "What", "Accepted", "Ignored", "Reason"], rows }
 }
 
