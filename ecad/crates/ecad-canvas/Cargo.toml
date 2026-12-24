@@ -30,11 +30,14 @@ craft-font-catalog = { workspace = true }
 skrifa = { workspace = true }
 harfrust = { workspace = true }
 unicode-bidi = { workspace = true }
+# SHX fonts: their files, and the strokes of their characters.
+craft-shx = { workspace = true }
 # The picture: filled areas as triangles, and images.
 lyon_tessellation = { workspace = true }
 tiny-skia = { workspace = true }
 craft-image-codecs = { workspace = true }
 
 [dev-dependencies]
+tempfile = { workspace = true }
 # This crate's own tests compare with CADCraft.
 ecad-canvas = { path = ".", features = ["compare"] }

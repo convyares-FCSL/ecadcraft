@@ -79,3 +79,31 @@ fn right_to_left_and_joined_text_is_drawn_the_same() {
     ];
     check(&texts(&FONTS[..2], &values));
 }
+
+/// A line font of our own, by the source an SHX font is made from: `A` with an arc, `b` below the line, a space, and the
+/// degree, plus or minus and diameter signs where old fonts have them.
+const LINES: &str = "*0,4,OUR LINES\n6,2,0,0\n*32,5,spc\n2,8,(4,0),0\n*65,18,uca\n2,14,8,(0,0),1,8,(2,6),8,(2,-6),2,8,(-3,2),1,020,2,8,(3,-2),0\n\
+*98,10,lcb\n1,064,10,(2,-044),02C,2,8,(3,2),0\n*196,7,adiaeresis\n1,044,040,2,8,(2,-4),0\n*127,6,deg\n1,10,(1,000),2,040,0\n\
+*257,6,pm\n1,060,2,8,(2,0),0\n*258,6,dia\n1,10,(2,000),2,060,0\n";
+/// The same by Unicode numbers.
+const UNICODE: &str = "*UNIFONT,6,OUR UNICODE\n6,2,0,0,0,0\n*00020,5,spc\n2,8,(4,0),0\n*00041,6,uca\n1,064,2,8,(5,-6),0\n*000B0,6,deg\n1,10,(1,000),2,040,0\n\
+*02205,6,dia\n1,10,(2,000),2,060,0\n*020AC,4,euro\n1,068,060,0\n";
+
+#[test]
+fn texts_in_shx_fonts_are_drawn_the_same() {
+    let folder = tempfile::tempdir().unwrap();
+    let put = |name: &str, bytes: &[u8]| std::fs::write(folder.path().join(name), bytes).unwrap();
+    let compiled = |source: &str| craft_shx::compile(source).unwrap();
+    put("OurLines.SHX", &compiled(LINES));
+    put("ouruni.shx", &compiled(UNICODE));
+    put("torn.shx", compiled(LINES).get(..40).unwrap());
+    put("noshx.shx", b"not a font");
+    ecad_canvas::own::compare::look_in(folder.path());
+    let fonts = ["ourlines.shx", "OURLINES", r"C:\elsewhere\ourlines.shx", "ouruni.shx", "torn.shx", "noshx.shx", "notthere.shx"];
+    let values = ["A b A", "%%uAb%%u %%oA%%o", "Ä 5%%d %%p1 %%c10 €", "Zz \u{10D0}A", "", " "];
+    let d = texts(&fonts, &values);
+    check(&d);
+    // The first five were really found or refused as they should be.
+    let found = fonts.map(|f| Fonts::shared().find(f).is_some());
+    assert_eq!(found, [true, true, true, true, false, false, false]);
+}

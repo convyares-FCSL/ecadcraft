@@ -435,6 +435,12 @@ pub fn carried_faces() -> Vec<own_text::OwnFace> {
     crate::fonts::ttf::embedder_faces().iter().map(own).collect()
 }
 
+/// Both look for SHX fonts in `folder`.
+pub fn look_in(folder: &std::path::Path) {
+    cadcraft_engine::fonts::shx::set_font_dirs(vec![folder.into()]);
+    own_text::Fonts::shared().look_in(vec![folder.into()]);
+}
+
 /// Let CADCraft look for a character a text's font lacks in the fonts ours looks in, best first. By itself it takes an
 /// East Asian font first, even for a Latin letter; ours does not, on purpose.
 pub fn same_stand_ins() {

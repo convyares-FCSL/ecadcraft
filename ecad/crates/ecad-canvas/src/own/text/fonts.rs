@@ -3,24 +3,26 @@
 //!
 //! # Semantics
 //! - A name is looked for among the program's own faces, then among the installed fonts (`craft-font-catalog`), by family,
-//!   full name, or the name of its file, as a drawing from another CAD may give it.
+//!   full name, or the name of its file, as a drawing from another CAD may give it. A name none of them has may be an SHX
+//!   font's, looked for in the folders given with [`Fonts::look_in`].
 //! - Every measure of a face is in thousandths of its em, whatever units the font file uses.
 //! - A text's height is the height of the face's capitals.
 //! - A character a face lacks is drawn as one that reads the same, else from another installed font
 //!   ([`Fonts::with_char`]).
 //! - What was found is kept until the program ends, so every text in a font shares one copy of it.
 //!
-//! Excluded: SHX fonts (a text in one is drawn in the built-in font), and choosing which font stands in.
+//! Excluded: choosing which font stands in.
 
 use std::collections::HashMap;
 use std::hash::Hash;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 
 use craft_font_catalog::{Catalog, FaceData, FaceInfo, FontOutline, GlyphPen, SubsetEmbedding, subset_embedding};
 use skrifa::MetadataProvider;
 use skrifa::instance::{LocationRef, Size};
 
+use super::shx::{self, ShxFont};
 use crate::own::geom::{Bounds2, Vec2};
 
 /// The most points one character's outline may have; past it the character keeps its width and draws nothing.
@@ -54,7 +56,7 @@ pub const STAND_INS: &[&str] = &[
 ];
 
 /// Things found once and then shared.
-struct Kept<K, V>(RwLock<HashMap<K, V>>);
+pub(super) struct Kept<K, V>(RwLock<HashMap<K, V>>);
 
 impl<K, V> Default for Kept<K, V> {
     fn default() -> Self {
@@ -64,7 +66,7 @@ impl<K, V> Default for Kept<K, V> {
 
 impl<K: Eq + Hash, V: Clone> Kept<K, V> {
     /// What is kept for `k`, found with `find` the first time. Two threads may both find it; the first one kept wins.
-    fn get(&self, k: K, find: impl FnOnce(&K) -> V) -> V {
+    pub(super) fn get(&self, k: K, find: impl FnOnce(&K) -> V) -> V {
         if let Some(v) = self.0.read().unwrap_or_else(PoisonError::into_inner).get(&k) {
             return v.clone();
         }
@@ -265,6 +267,25 @@ impl GlyphPen for Pen {
     }
 }
 
+/// What a text style's font turned out to be.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Font {
+    /// A font file's, drawn as filled outlines.
+    File(Face),
+    /// An SHX font, drawn as lines.
+    Shx(ShxFont),
+}
+
+impl Font {
+    /// How far below the baseline it reaches, as a part of the text's height; `None` when the font does not say.
+    pub fn descent(&self) -> Option<f64> {
+        match self {
+            Font::File(face) => face.descent(),
+            Font::Shx(_) => None,
+        }
+    }
+}
+
 /// A face the program carries itself.
 #[derive(Debug, Clone, Copy)]
 pub struct OwnFace {
@@ -284,6 +305,14 @@ pub struct Fonts {
     names: Kept<String, Option<Face>>,
     faces: Kept<FaceKey, Option<Face>>,
     stand_ins: Kept<char, Option<Face>>,
+    shx: RwLock<ShxFonts>,
+}
+
+/// The folders SHX fonts are looked for in, and what was found there.
+#[derive(Clone, Default)]
+struct ShxFonts {
+    folders: Arc<[PathBuf]>,
+    found: Arc<Kept<String, Option<ShxFont>>>,
 }
 
 /// A name as it is compared: letters and digits, without case.
@@ -294,7 +323,7 @@ fn plain(name: &str) -> String {
 impl Fonts {
     /// The fonts `installed` lists.
     pub fn new(installed: Arc<Catalog>) -> Fonts {
-        Fonts { installed, own: OnceLock::new(), names: Kept::default(), faces: Kept::default(), stand_ins: Kept::default() }
+        Fonts { installed, own: OnceLock::new(), names: Kept::default(), faces: Kept::default(), stand_ins: Kept::default(), shx: RwLock::default() }
     }
 
     /// The fonts everything the program draws uses.
@@ -310,8 +339,23 @@ impl Fonts {
         self.own.set(faces.iter().filter_map(read).collect()).is_ok()
     }
 
-    /// The face called `name`; `None` for a name no font has, an SHX font's, or none.
-    pub fn find(&self, name: &str) -> Option<Face> {
+    /// The folders to look for SHX fonts in, the first one first: a drawing's own, and the user's. They take the place of
+    /// the ones before. Only files that really lie in them are read.
+    pub fn look_in(&self, folders: Vec<PathBuf>) {
+        *self.shx.write().unwrap_or_else(PoisonError::into_inner) = ShxFonts { folders: folders.into(), found: Arc::default() };
+    }
+
+    /// The font called `name`; `None` for a name no font has, or none.
+    pub fn find(&self, name: &str) -> Option<Font> {
+        self.face(name).map(Font::File).or_else(|| {
+            let file = shx::file_name(name)?;
+            let ShxFonts { folders, found } = self.shx.read().unwrap_or_else(PoisonError::into_inner).clone();
+            found.get(file, |file| folders.iter().find_map(|f: &PathBuf| ShxFont::read(Path::new(f), file))).map(Font::Shx)
+        })
+    }
+
+    /// The face of a font file called `name`.
+    pub(super) fn face(&self, name: &str) -> Option<Face> {
         let name = name.trim();
         if name.is_empty() || name.eq_ignore_ascii_case(super::BUILTIN_FONT) {
             return None;
@@ -353,7 +397,7 @@ impl Fonts {
         if c.is_whitespace() || c.is_control() || (0xE000..=0xF8FF).contains(&u) || u >= 0xF_0000 {
             return None;
         }
-        self.stand_ins.get(c, |c| STAND_INS.iter().filter_map(|n| self.find(n)).find(|f| f.glyph_of(*c).is_some()))
+        self.stand_ins.get(c, |c| STAND_INS.iter().filter_map(|n| self.face(n)).find(|f| f.glyph_of(*c).is_some()))
     }
 
     /// The families a text may be given, sorted: the installed ones and the program's own.

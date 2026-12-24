@@ -15,6 +15,7 @@
 //!   crossings and no centre or quadrants. ECAD places every symbol evenly.
 
 mod deferred;
+pub mod tracking;
 
 pub use deferred::{Deferred, LineEnd, SnapCurve, resolve_deferred, tangent_point_in_direction};
 
@@ -124,6 +125,15 @@ impl Look {
         self.osmode & mode != 0
     }
 
+    /// Whether any snap is wanted.
+    fn is_on(&self) -> bool {
+        self.osmode != 0 && !self.wants(mode::OFF)
+    }
+
+    fn is_sound(&self) -> bool {
+        self.cursor.is_finite() && self.aperture.is_finite() && self.aperture > 0.0 && self.base.is_none_or(Vec2::is_finite)
+    }
+
     fn reaches(&self, p: Vec2) -> bool {
         p.is_finite() && p.dist(self.cursor) <= self.aperture
     }
@@ -152,13 +162,26 @@ pub fn osnap_all(d: &Drawing, look: &Look) -> Vec<SnapHit> {
 }
 
 fn ranked(d: &Drawing, look: &Look) -> Vec<(SnapHit, Rank)> {
-    let sound = look.cursor.is_finite() && look.aperture.is_finite() && look.aperture > 0.0 && look.base.is_none_or(Vec2::is_finite);
-    if look.osmode == 0 || look.wants(mode::OFF) || !sound {
+    if !look.is_on() || !look.is_sound() {
         return Vec::new();
     }
-    let Found { mut points, near, .. } = Found::near(d, look);
-    crossings(&near, look, &mut points);
-    let from_base = from_base(&near, look);
+    let Found { points, near, .. } = Found::near(d, look);
+    rank(points, &near, look)
+}
+
+/// The best snap, as [`osnap`], and the pieces of the shapes near the cursor.
+fn osnap_and_near(d: &Drawing, look: &Look) -> (Option<SnapHit>, Vec<Near>) {
+    if !look.is_sound() {
+        return (None, Vec::new());
+    }
+    let Found { points, near, .. } = Found::near(d, look);
+    let best = if look.is_on() { rank(points, &near, look).into_iter().next().map(|(h, _)| h) } else { None };
+    (best, near)
+}
+
+fn rank(mut points: Vec<(u32, Vec2)>, near: &[Near], look: &Look) -> Vec<(SnapHit, Rank)> {
+    crossings(near, look, &mut points);
+    let from_base = from_base(near, look);
     points.extend(from_base.iter().map(|f| (f.mode, f.point)));
 
     let score = |mode: u32, p: Vec2| p.dist(look.cursor) - if mode == mode::INT || mode == mode::END { look.aperture * 0.15 } else { 0.0 };
@@ -166,7 +189,7 @@ fn ranked(d: &Drawing, look: &Look) -> Vec<(SnapHit, Rank)> {
         points.iter().filter(|(_, p)| look.reaches(*p)).map(|(m, p)| (SnapHit::plain(*m, *p), (0, score(*m, *p)))).collect();
     // Of several points on one shape (a circle's two tangents), the one nearer the cursor first: the sort at the end
     // keeps this order.
-    let mut on_shape = on_shape_under_cursor(&from_base, &near, look);
+    let mut on_shape = on_shape_under_cursor(&from_base, near, look);
     on_shape.sort_by(|a, b| a.1.1.total_cmp(&b.1.1).then(a.0.point.dist(look.cursor).total_cmp(&b.0.point.dist(look.cursor))));
     out.extend(on_shape);
     if look.wants(mode::CEN) {
@@ -175,7 +198,7 @@ fn ranked(d: &Drawing, look: &Look) -> Vec<(SnapHit, Rank)> {
         out.extend(in_reach.map(|(center, dist)| (SnapHit::plain(mode::CEN, center), (1, dist))));
     }
     if look.deferred {
-        out.extend(deferred_snaps(&near, look));
+        out.extend(deferred_snaps(near, look));
     }
     if look.wants(mode::NEA) {
         out.extend(near.iter().filter_map(|n| n.nearest(look.cursor)).filter(|p| look.reaches(*p)).map(|p| {

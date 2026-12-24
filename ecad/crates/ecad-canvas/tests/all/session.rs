@@ -319,3 +319,175 @@ fn a_command_that_fails_changes_nothing_and_one_inside_another_is_part_of_it() {
     s.undo().unwrap();
     assert_eq!(s.doc().unwrap().model.len(), 3, "one step takes both back");
 }
+
+/// Lines, an arc and a circle with room between them, to line up with.
+fn apart() -> Drawing {
+    let mut s = ecad_canvas::Session::empty();
+    s.open_drawing(Drawing::new_metric(), "page", None);
+    for (id, params) in [
+        ("line", json!({ "points": [[0, 0], [40, 0]] })),
+        ("line", json!({ "points": [[100, 60], [130, 90]] })),
+        ("circle", json!({ "center": [200, 100], "radius": 15 })),
+        ("arc", json!({ "center": [60, 150], "radius": 20, "start": 0, "end": 90 })),
+        ("line", json!({ "points": [[150, 0], [150, 200]] })),
+    ] {
+        s.execute(id, &params).unwrap();
+    }
+    s.doc().unwrap().clone()
+}
+
+fn same_on(d: &Drawing, work: &str) {
+    add_faulty();
+    let mut found = session_differences(d, work);
+    found.truncate(8);
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+#[test]
+fn points_rested_on_send_paths_to_line_up_with() {
+    same_on(
+        &apart(),
+        "line
+        :over 40,0
+        :over 70,0.4
+        :rest 40.3,0.2
+        :over 70,0.4
+        :over 40.2,55
+        :rest 100,60
+        :over 40.3,60.2
+        :over 100.3,0.4
+        :pick 100.3,0.4
+        :over 100.3,30
+        25
+        :over 149.8,0.3
+        :rest 40.3,0.2
+        :over 70,0.4
+        :rest 130,90
+        :over 140,100.2
+        :rest 80,150
+        :rest 60,170
+        :over 45.9,164
+        :over 60.2,120
+        :over 200,100.2
+        :rest 200,100.1
+        :over 149.7,100.2
+        :pick 149.7,100.2
+        :set otrack 0
+        :over 200.2,60
+        :over 140,100.2
+        :set otrack 1
+        :set polar 30
+        :over 100,129.1
+        7
+        :set polar 0
+        :over 100,129.1
+        :ortho on
+        :over 30,20
+        :ortho off
+        :set snap 1
+        :over 33.3,20.1
+        :rest 0,0
+        :rest 40,0
+        :rest 100,60
+        :rest 130,90
+        :rest 150,0
+        :rest 150,200
+        :rest 200,100
+        :rest 60,150
+        :over 60.2,60.1
+        :esc
+        :over 40.2,55
+        select
+        :over 40.2,0.1",
+    );
+}
+
+#[test]
+fn parallel_and_apparent_snaps_follow_what_was_rested_on() {
+    same_on(
+        &apart(),
+        "line
+        0,30
+        :set osmode 8192
+        :rest 115.1,75
+        :over 40.2,70
+        :over 60,70
+        :pick 40.2,70
+        :rest 115.1,75
+        :over 60,70
+        :set osmode 2049
+        :rest 20,0.2
+        :over 150.2,0.3
+        :over 100,0.2
+        :rest 115.1,75
+        :over 40.2,0.3
+        :rest 215,100
+        :over 185.2,100
+        :set osmode 20481
+        :over 40.2,0.3
+        :rest 40.2,0.3
+        :over 70,0.3",
+    );
+}
+
+#[test]
+fn words_help_to_give_a_point() {
+    same_on(
+        &apart(),
+        "line
+        from
+        40,0
+        @10,5
+        from 0,0 7,8
+        m2p
+        0,0
+        10,20
+        mtp from 1,1 @1,1 20,20
+        .x 3,4 5,6
+        .y
+        3,4 # prompt
+        :over 50,50 # prompt
+        5,6
+        mid
+        :pick 20.3,0.4
+        END 39.8,0.1
+        end 500,500
+        cen
+        mid
+        :pick 215,100
+        :pick 20,0
+        _endp
+        nothing
+
+        :set polar 0
+        non
+        :pick 40.2,0.1
+        :set polar 90
+        from
+
+        from
+        :over 150,3
+        9,9
+        12
+        m2p mid 20,0 cen 215,100
+        tan 200,115
+        per 150,40
+        u
+        c
+        circle 20,20 mid 20,0
+        circle
+        3p 0,0
+        from 1,1 0,0 5,5
+        line from
+        :esc
+        move all
+
+        mid 20,0 end 40,0
+        zoom # prompt
+        c
+        20,20
+        50
+        zoom # prompt
+        cen # prompt",
+    );
+}

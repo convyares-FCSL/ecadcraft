@@ -16,6 +16,8 @@ pub struct Settings {
     pub polarmode: bool,
     /// The step of polar tracking, in radians.
     pub polarang: f64,
+    /// Points the cursor rested on send dotted paths to line up with.
+    pub otrack: bool,
     pub gridmode: bool,
     pub snapmode: bool,
     pub snapunit: Vec2,
@@ -50,6 +52,7 @@ impl Default for Settings {
             orthomode: false,
             polarmode: true,
             polarang: std::f64::consts::FRAC_PI_2,
+            otrack: true,
             gridmode: true,
             snapmode: false,
             snapunit: Vec2::new(0.5, 0.5),

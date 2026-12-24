@@ -329,3 +329,30 @@ fn deferred_tangent_pairs_with_arcs() {
     assert!(solved.0.near(Vec2::new(0.0, 5.0), 1e-9), "expected the belt tangent on the top arc, got {:?}", solved.0);
     assert!(solved.1.near(Vec2::new(10.0, 5.0), 1e-9));
 }
+
+#[test]
+fn a_point_rested_on_lines_up_until_it_is_rested_on_again() {
+    use super::tracking::{Aim, DWELL, Tracker};
+    let d = drawing();
+    let mut tracker = Tracker::default();
+    let mut at = |x: f64, y: f64, now: f64| {
+        let look = look(Vec2::new(x, y), 0.5, mode::END | mode::INT, None, false);
+        tracker.cursor(&d, &Aim { look, reach: 0.3, tracking: true, polar: None, ortho: false, grid: None, now })
+    };
+    // Passing over the end of a line takes nothing.
+    at(0.1, 0.1, 0.0);
+    assert!(at(0.1, 3.0, DWELL / 2.0).track.is_none());
+    assert!(at(0.1, 0.1, 10.0).wait);
+    assert!(!at(0.1, 0.1, 10.0 + DWELL).wait);
+    let up = at(0.1, 3.0, 11.0);
+    assert!(up.point.near(Vec2::new(0.0, 3.0), 1e-9) && up.track.is_some(), "{up:?}");
+    // Two points rested on: where their paths cross.
+    at(5.0, 5.0, 12.0);
+    at(5.0, 5.0, 12.0 + DWELL);
+    let crossing = at(0.2, 5.1, 13.0);
+    assert!(crossing.point.near(Vec2::new(0.0, 5.0), 1e-9), "{crossing:?}");
+    // Rested on again, the first is let go.
+    at(0.1, 0.1, 14.0);
+    at(0.1, 0.1, 14.0 + DWELL);
+    assert!(at(0.1, 3.0, 15.0).track.is_none());
+}

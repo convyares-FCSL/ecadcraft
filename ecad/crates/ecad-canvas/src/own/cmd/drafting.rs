@@ -1,5 +1,5 @@
 // Adapted from CADCraft, Copyright (c) 2026 ArtCraft Team and the CADCraft contributors, MIT OR Apache-2.0.
-//! What helps drawing by hand: ORTHO, GRID, SNAP and POLAR on and off, and DSETTINGS for their steps.
+//! What helps drawing by hand: ORTHO, GRID, SNAP, POLAR and OTRACK on and off, and DSETTINGS for their steps.
 
 use serde_json::{Value, json};
 
@@ -16,6 +16,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
         switch("grid", "Grid Display", "F7", |s, p| turn(s, p, |st| &mut st.gridmode, "Grid")),
         switch("snap", "Snap Mode", "F9", |s, p| turn(s, p, |st| &mut st.snapmode, "Snap")),
         switch("polar", "Polar Tracking", "F10", |s, p| turn(s, p, |st| &mut st.polarmode, "Polar")),
+        switch("otrack", "Object Snap Tracking", "F11", |s, p| turn(s, p, |st| &mut st.otrack, "Object Snap Tracking")),
         CommandSpec::new("dsettings", "Drafting Settings...", settings)
             .menu(&["Tools", "Drafting Settings..."])
             .alias(&["ds", "se"])

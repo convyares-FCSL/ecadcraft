@@ -207,6 +207,11 @@ impl Session {
     /// Answers the command that is asking. With none, Enter starts the last one again and anything else does nothing.
     pub fn input(&mut self, input: Input) -> Result<()> {
         self.inputs = self.inputs.wrapping_add(1);
+        if self.point_words.is_empty() { self.answer(input) } else { self.answer_words(input) }
+    }
+
+    /// Gives an answer to the command itself, past any words that wait.
+    pub(super) fn answer(&mut self, input: Input) -> Result<()> {
         let Some(prompt) = self.command_prompt() else {
             return match (input, self.last_command.clone()) {
                 (Input::Enter, Some(last)) => self.start(&last),
@@ -236,6 +241,9 @@ impl Session {
     /// Gives the command an answer, or its start, and does what it says next.
     fn feed(&mut self, input: Option<Input>) -> Result<()> {
         let Some(mut run) = self.running.take() else { return Ok(()) };
+        if matches!(input, None | Some(Input::Cancel)) {
+            self.point_words.clear();
+        }
         let was = self.state().ok().map(|st| (st.uid, st.doc.clone()));
         let step = match input {
             Some(Input::Cancel) => run.act(|m| {
@@ -325,7 +333,8 @@ impl Session {
     /// What is asked now.
     pub fn current_prompt(&self) -> Option<Prompt> {
         let prompt = self.command_prompt()?;
-        Some(self.select_mode.as_ref().filter(|_| prompt.accept.select).map_or(prompt, super::SelectMode::prompt))
+        let prompt = self.select_mode.as_ref().filter(|_| prompt.accept.select).map_or(prompt, super::SelectMode::prompt);
+        Some(self.words_prompt(prompt))
     }
 
     /// The command line: what is asked, or "Command:".

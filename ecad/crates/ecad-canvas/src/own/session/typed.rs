@@ -8,6 +8,8 @@
 //!   alone is the last point. `#` and `*` before a point say "on the page", which it is anyway. A third number is read and
 //!   dropped: a page is flat.
 //! - At a prompt with a base, a distance alone is a point that far from it towards the cursor.
+//! - A word may help to give a point (point_words).
+//! - A distance alone goes along the tracking path the cursor is on, from where the path starts.
 //! - A space ends an answer, except where the prompt takes free text. `command {…}` runs the command with parameters.
 
 use serde_json::Value;
@@ -16,7 +18,7 @@ use super::command::{find_command, resolve_alias};
 use super::prompt::Input;
 use super::{EngineError, Result, Session};
 use crate::own::geom::{Vec2, norm_angle};
-use crate::own::snap;
+use crate::own::snap::{self, tracking::Track};
 
 /// Reads a typed distance.
 pub fn parse_distance(s: &str) -> Option<f64> {
@@ -156,6 +158,9 @@ impl Session {
         if t.starts_with('\'') && find_command(&resolve_alias(t.trim_start_matches(['\'', '_', '-']))).is_some() {
             return self.start(t);
         }
+        if t.starts_with('_') && self.take_word(&prompt, t) {
+            return Ok(());
+        }
         let number = prompt.accept.number && t.parse::<f64>().is_ok();
         if !(prompt.accept.select && selects(t))
             && !number
@@ -163,9 +168,16 @@ impl Session {
         {
             return self.input(Input::Keyword(k));
         }
+        if self.take_word(&prompt, t) {
+            return Ok(());
+        }
         if prompt.accept.point {
             if let Some(p) = parse_point(t, self.last_point) {
                 return self.input(Input::Point(p));
+            }
+            let track = self.tracker.last.as_ref().filter(|t| t.point.near(self.cursor, 1e-9) && !prompt.accept.number);
+            if let (Some((from, way)), Some(distance)) = (track.and_then(Track::along), parse_distance(t)) {
+                return self.input(Input::Point(from + way * distance));
             }
             if let (Some(base), Some(distance), false) = (prompt.base, parse_distance(t), prompt.accept.number) {
                 let square = self.settings.orthomode && !prompt.corner;

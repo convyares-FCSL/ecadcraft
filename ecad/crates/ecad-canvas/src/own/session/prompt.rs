@@ -106,6 +106,11 @@ impl Prompt {
         self.accept.select || (self.accept.point && self.message.starts_with("Select"))
     }
 
+    /// Whether a place on the page is asked for, not a shape: then the cursor snaps.
+    pub fn asks_place(&self) -> bool {
+        self.accept.point && !self.picks_objects()
+    }
+
     /// As the command line shows it: "Specify next point or [Undo/Close] <default>:".
     pub fn display(&self) -> String {
         let mut out = self.message.clone();

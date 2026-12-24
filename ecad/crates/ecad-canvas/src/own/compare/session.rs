@@ -1,6 +1,7 @@
 //! The same work done in CADCraft's session and in ours, step by step.
 
 use cadcraft_engine as cad;
+use cadcraft_engine::snap::tracking;
 use serde_json::{Value, json};
 
 use super::{common, drawing, kind, old, old_geom, v2};
@@ -8,6 +9,7 @@ use crate::own::compare::Lost;
 use crate::own::doc::{Entity, Handle};
 use crate::own::geom::Vec2;
 use crate::own::session::{Input, Session, View, parse_point};
+use crate::own::snap::tracking::{Taken, Track};
 
 /// Whether two values are the same, numbers to nine places.
 fn alike(a: &Value, b: &Value) -> bool {
@@ -114,8 +116,46 @@ fn told(theirs: &Value, ours: &Value) -> Value {
     }
 }
 
+/// What a track is, by CADCraft's names of its parts.
+fn track_there(t: &tracking::Track) -> Value {
+    let paths: Vec<_> = t.paths.iter().map(|p| json!([format!("{:?}", p.kind), p.name, v2(p.from)])).collect();
+    json!([paths, t.object])
+}
+
+/// The cursor moved to `q` in both `seconds` after the last move, as CADCraft's window does it and as ours does.
+fn hover(theirs: &mut cad::Session, ours: &mut Session, q: old_geom::Vec2, clock: &mut f64, seconds: f64) -> (Value, Value) {
+    *clock += seconds;
+    let prompt = theirs.current_prompt();
+    let (mut to, mut snapped, mut there) = (q, None, Value::Null);
+    let aperture = ours.pixel_size() * ours.settings.aperture;
+    match prompt.filter(cad::pointmod::accepts) {
+        Some(p) if theirs.pending_window.is_none() => {
+            let tol = ours.pixel_size() * 6.0;
+            let query = tracking::CursorQuery { base: p.base, deferred: p.deferred, corner: p.corner, aperture, tol, now: *clock, shift: false };
+            let r = theirs.snap_cursor(q, &query);
+            (to, snapped) = (r.point, r.snap);
+            there = json!([r.track.as_ref().map(track_there), r.wait]);
+            if let Some(only) = theirs.snap_override() {
+                let hit = theirs.doc().ok().and_then(|d| cad::snap::osnap(d, &old::Space::Model, q, aperture, only, p.base, p.deferred));
+                to = hit.map_or(if snapped.is_some() { q } else { to }, |h| h.point);
+                snapped = hit;
+            }
+        }
+        Some(_) => {}
+        None => theirs.tracking.clear(),
+    }
+    (theirs.cursor, theirs.cursor_deferred) = (to, snapped.and_then(|h| h.deferred));
+    let own = ours.move_cursor(v2(q), *clock, false);
+    let paths = |t: &Track| json!(t.paths.iter().map(|p| json!([format!("{:?}", p.kind), p.name, p.from])).collect::<Vec<_>>());
+    let here = own.track.as_ref().map(|t| json!([paths(t), t.crossing]));
+    let here = if there.is_null() { Value::Null } else { json!([here, own.wait]) };
+    let taken: Vec<_> = theirs.tracking.acquired.iter().map(|t| v2(t.at())).collect();
+    let own_taken: Vec<_> = ours.tracker.taken.iter().map(Taken::at).collect();
+    (json!([v2(to), snapped.map(|h| h.name), there, taken]), json!([own.point, own.snap.map(|h| h.name), here, own_taken]))
+}
+
 /// One step of the work, in both.
-fn step(theirs: &mut cad::Session, ours: &mut Session, line: &str) -> (Value, Value) {
+fn step(theirs: &mut cad::Session, ours: &mut Session, line: &str, clock: &mut f64) -> (Value, Value) {
     let (verb, rest) = line.split_once(' ').unwrap_or((line, ""));
     let p = parse_point(rest, Vec2::ZERO).unwrap_or(Vec2::ZERO);
     let q = old_geom::Vec2::new(p.x, p.y);
@@ -130,6 +170,37 @@ fn step(theirs: &mut cad::Session, ours: &mut Session, line: &str) -> (Value, Va
         }
         ":at" => {
             (theirs.cursor, ours.cursor) = (q, p);
+            (Ok(()), Ok(()))
+        }
+        ":over" => return hover(theirs, ours, q, clock, 0.1),
+        ":rest" => {
+            hover(theirs, ours, q, clock, 0.1);
+            return hover(theirs, ours, q, clock, 1.0);
+        }
+        ":pick" => {
+            // A click where the snaps put the cursor.
+            let (a, b) = hover(theirs, ours, q, clock, 0.1);
+            let place = |v: &Value| json!([v.get(0), v.get(1)]);
+            if !alike(&place(&a), &place(&b)) {
+                return (a, b);
+            }
+            let there = theirs.cursor_deferred.map_or(cad::Input::Point(theirs.cursor), cad::Input::Deferred);
+            (theirs.input(there), ours.input(ours.cursor_deferred.map_or(Input::Point(ours.cursor), Input::Deferred)))
+        }
+        ":set" => {
+            // `osmode`, `polar` (degrees, 0 is off), `otrack` or `snap` (0 or 1), and its value.
+            let (what, value) = rest.split_once(' ').unwrap_or((rest, "0"));
+            let value: u32 = value.parse().unwrap_or(0);
+            match what {
+                "osmode" => (theirs.settings.osmode, ours.settings.osmode) = (value, value),
+                "otrack" => (theirs.settings.otrack, ours.settings.otrack) = (value > 0, value > 0),
+                "snap" => (theirs.settings.snapmode, ours.settings.snapmode) = (value > 0, value > 0),
+                _ => {
+                    let step = crate::own::session::from_degrees(f64::from(value));
+                    (theirs.settings.polarmode, ours.settings.polarmode) = (value > 0, value > 0);
+                    (theirs.settings.polarang, ours.settings.polarang) = (step, step);
+                }
+            }
             (Ok(()), Ok(()))
         }
         ":drag" => {
@@ -172,7 +243,8 @@ fn step(theirs: &mut cad::Session, ours: &mut Session, line: &str) -> (Value, Va
 
 /// Does `work` on `d` in both sessions and gives every difference after each step, up to the step after which they are no
 /// longer in the same place. A line of the work is typed, but for these: `:click x,y`, `:shift x,y` (a click with Shift),
-/// `:at x,y` (the cursor goes there), `:drag x,y` (press and drag), `:esc`, `:ortho on` or `off`, `:new` (another drawing in
+/// `:at x,y` (the cursor goes there), `:over x,y` (it moves there and snaps), `:rest x,y` (and stays), `:pick x,y` (and a
+/// click there), `:set osmode 33` (a setting), `:drag x,y` (press and drag), `:esc`, `:ortho on` or `off`, `:new` (another drawing in
 /// front), `:run command {json}`, `:read command {json}` (only what ours tells is compared), and `:differs band`: from there on that is not compared.
 /// What stands after ` # ` says which difference is meant to be, by what is seen: `said`, `band` and so on. `fails` says that
 /// both refuse the step; one that is refused without it ends the work, since what follows would not be what it says.
@@ -183,6 +255,7 @@ pub fn session_differences(d: &old::Drawing, work: &str) -> Vec<String> {
     ours.open_drawing(drawing(d).0, "page", None);
     let mut out = Vec::new();
     let mut always = Vec::new();
+    let mut clock = 0.0;
     for (i, line) in work.lines().enumerate().filter(|(_, l)| !l.trim_start().starts_with("//")) {
         let (line, meant) = line.split_once(" # ").unwrap_or((line, ""));
         let line = line.trim_start();
@@ -191,7 +264,7 @@ pub fn session_differences(d: &old::Drawing, work: &str) -> Vec<String> {
             continue;
         }
         let since = (theirs.log_mark(), ours.log_mark());
-        let (a, b) = step(&mut theirs, &mut ours, line);
+        let (a, b) = step(&mut theirs, &mut ours, line, &mut clock);
         if a.get("error").is_some() != meant.contains("fails") {
             out.push(format!("step {} `{line}` answered {a}: the work says otherwise", i + 1));
             break;

@@ -2,7 +2,8 @@
 //! Text: its fonts, how wide it is, and where each of its characters is drawn.
 //!
 //! # Semantics
-//! - A text's font is its style's: a font file's ([`Fonts::find`]), or the built-in drafting font when none has the name.
+//! - A text's font is its style's: a font file's or an SHX font's ([`Fonts::find`]), or the built-in drafting font when none
+//!   has the name.
 //! - Width and outlines come from the same setting of the line, so a text is as wide as it is drawn.
 //! - A line runs left to right; right-to-left words in it run the other way.
 //!
@@ -11,14 +12,16 @@
 mod fonts;
 mod line;
 mod line_font;
+mod shx;
 
 #[cfg(test)]
 mod tests;
 
 pub use craft_font_catalog::SubsetEmbedding;
 pub(super) use fonts::Detail;
-pub use fonts::{Face, Fonts, Glyph, OwnFace, STAND_INS};
+pub use fonts::{Face, Font, Fonts, Glyph, OwnFace, STAND_INS};
 pub use line::{PlacedGlyph, Shaped};
+pub use shx::ShxFont;
 
 use super::doc::{Drawing, HAlign, Text, VAlign};
 use super::geom::{Bounds2, Vec2};
@@ -28,7 +31,7 @@ use line::{Set, set_line};
 pub const BUILTIN_FONT: &str = "CADCraft Stroke";
 
 /// How wide `text` is in `font` (`None`: the built-in one) at `height`.
-pub fn width(fonts: &Fonts, font: Option<&Face>, text: &str, height: f64, width_factor: f64) -> f64 {
+pub fn width(fonts: &Fonts, font: Option<&Font>, text: &str, height: f64, width_factor: f64) -> f64 {
     set_line(fonts, font, text, Set::new(height, width_factor, 0.0)).width
 }
 
@@ -79,7 +82,7 @@ pub fn place(fonts: &Fonts, d: &Drawing, t: &Text) -> PlacedText {
         }
     }
     let (height, width) = (set.height, shaped.width);
-    let depth = font.and_then(Face::descent).unwrap_or(1.0 / 3.0) * height;
+    let depth = font.and_then(Font::descent).unwrap_or(1.0 / 3.0) * height;
     let from = Vec2::new(
         match t.halign {
             HAlign::Left | HAlign::Aligned | HAlign::Fit => 0.0,

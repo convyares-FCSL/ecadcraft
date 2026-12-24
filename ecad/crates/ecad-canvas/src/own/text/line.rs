@@ -8,14 +8,15 @@ use craft_font_catalog::{RunInput, shape_run};
 use harfrust::{Direction, ShapePlan, ShaperData};
 use unicode_bidi::{BidiClass, BidiInfo, Level, bidi_class};
 
-use super::fonts::{Face, Fonts};
+use super::fonts::{Face, Font, Fonts};
 use super::line_font::{self, CAP, GAP};
+use super::shx::{Letter, ShxFont};
 use crate::own::geom::{Bounds2, Vec2};
 
 /// How far below the baseline the square cell of an East Asian character starts, as a part of its em.
 const SQUARE_DESCENT: f64 = 0.12;
 
-/// A line, drawn: strokes (the built-in font, underlines and overlines) and characters of font files.
+/// A line, drawn: strokes (the built-in font, SHX fonts, underlines and overlines) and characters of font files.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Shaped {
     pub strokes: Vec<Vec<Vec2>>,
@@ -170,6 +171,8 @@ fn needs_shaping(c: char) -> bool {
 enum Drawn {
     /// The built-in font's strokes.
     Lines(&'static str),
+    /// An SHX font's strokes.
+    Shx(Arc<Letter>),
     /// A face's glyph, as this character (a space: it says nothing).
     Glyph(Face, u32, char),
     /// The built-in font's box for what no font has.
@@ -200,8 +203,9 @@ impl Set {
 /// A line being set: where the next character goes, and what is drawn so far.
 struct Line<'a> {
     fonts: &'a Fonts,
-    /// The text's own font; `None` is the built-in one.
+    /// The text's own font when it is a font file's. Without it the built-in one draws, after `shx`.
     font: Option<&'a Face>,
+    shx: Option<&'a ShxFont>,
     set: Set,
     out: Shaped,
     x: f64,
@@ -211,11 +215,16 @@ struct Line<'a> {
     gap: bool,
 }
 
-/// `text` in `font` (`None`: the built-in one), from x = 0 on the baseline y = 0. The line runs left to right, with
+/// `text` in `font` (`None`: the built-in one), from x = 0 on the baseline y = 0. The built-in font draws what an SHX font lacks. The line runs left to right, with
 /// right-to-left words in it the other way, and characters that depend on their neighbours joined.
-pub(super) fn set_line(fonts: &Fonts, font: Option<&Face>, text: &str, set: Set) -> Shaped {
+pub(super) fn set_line(fonts: &Fonts, font: Option<&Font>, text: &str, set: Set) -> Shaped {
     let chars = typed(text);
-    let mut line = Line { fonts, font, set, out: Shaped::default(), x: 0.0, spans: Vec::with_capacity(chars.len()), gap: false };
+    let (font, shx) = match font {
+        Some(Font::File(face)) => (Some(face), None),
+        Some(Font::Shx(shx)) => (None, Some(shx)),
+        None => (None, None),
+    };
+    let mut line = Line { fonts, font, shx, set, out: Shaped::default(), x: 0.0, spans: Vec::with_capacity(chars.len()), gap: false };
     if chars.iter().any(|t| needs_shaping(t.c)) {
         line.shaped(&chars);
     } else {
@@ -230,6 +239,9 @@ impl Line<'_> {
     /// What draws `c`: its own font, a character of that font that reads the same, another font, the built-in font, and
     /// for what none of them has its own font's box.
     fn drawn(&self, c: char) -> Drawn {
+        if let Some(letter) = self.shx.and_then(|f| f.letter(c)) {
+            return Drawn::Shx(letter);
+        }
         if c.is_whitespace() {
             return self.font.and_then(|f| Some(Drawn::Glyph(f.clone(), f.glyph_of(c).or_else(|| f.glyph_of(' '))?, ' '))).unwrap_or(Drawn::Space);
         }
@@ -273,6 +285,15 @@ impl Line<'_> {
                 wide = 4.0 + GAP;
             }
             Drawn::Space => {}
+            Drawn::Shx(letter) => {
+                for s in &letter.strokes {
+                    let to = |p: &Vec2| Vec2::new(self.x + p.x * height * width_factor + p.y * height * slant, p.y * height);
+                    self.out.strokes.push(s.iter().map(to).collect());
+                }
+                self.step(letter.advance * height * width_factor, t);
+                self.gap = false;
+                return;
+            }
             Drawn::Glyph(face, id, shown) => {
                 // Among the built-in font's letters a square character fills its cell from the baseline to the text's
                 // height; any other is as tall as the text by its capitals.
@@ -356,7 +377,7 @@ impl Line<'_> {
             let face = match (before, self.font) {
                 (Some(f), _) if mark => Some(f),
                 (_, Some(own)) if c.is_whitespace() || has(own) => Some(own.clone()),
-                (_, None) if c.is_whitespace() || line_font::glyph(c).is_some() => None,
+                (_, None) if c.is_whitespace() || line_font::glyph(c).is_some() || self.shx.is_some_and(|f| f.letter(c).is_some()) => None,
                 (Some(f), _) if has(&f) => Some(f),
                 _ => match self.drawn(c) {
                     Drawn::Glyph(f, _, shown) if shown == c => Some(f),
@@ -414,7 +435,7 @@ impl Line<'_> {
     fn finish(mut self) -> Shaped {
         let Set { height, width_factor, .. } = self.set;
         // The built-in font's gap after the last character is not part of a line in it.
-        let end = if self.gap && self.font.is_none() { (self.x - GAP / CAP * height * width_factor).max(0.0) } else { self.x };
+        let end = if self.gap && self.font.is_none() && self.shx.is_none() { (self.x - GAP / CAP * height * width_factor).max(0.0) } else { self.x };
         for (y, on) in [(-0.2, (|s| s.2) as fn(&(f64, f64, bool, bool)) -> bool), (1.2, |s| s.3)] {
             for part in self.spans.chunk_by(|a, b| on(a) == on(b)).filter(|p| p.first().is_some_and(on)) {
                 if let (Some(a), Some(b)) = (part.first(), part.last()) {

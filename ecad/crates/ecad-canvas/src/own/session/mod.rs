@@ -13,7 +13,9 @@
 //! Excluded: the commands themselves (`own::cmd`), files, and the window.
 
 mod command;
+mod cursor;
 mod owner;
+mod point_words;
 mod prompt;
 mod run;
 mod select;
@@ -41,6 +43,7 @@ use super::cmd::{Clip, Rectangles};
 use super::doc::{Common, DocError, Drawing, EntityKind, Handle, Lineweight, color};
 use super::geom::Vec2;
 use super::snap::Deferred;
+use super::snap::tracking::Tracker;
 
 /// Why a command did not do what it was asked.
 #[derive(Debug, thiserror::Error)]
@@ -96,6 +99,10 @@ pub struct Session {
     pub cursor: Vec2,
     /// The tangent or perpendicular snap under the cursor, when the running command can use one.
     pub cursor_deferred: Option<Deferred>,
+    /// The points the cursor rested on, and the paths from them.
+    pub tracker: Tracker,
+    /// Words typed to help give a point, last one last.
+    point_words: Vec<point_words::PointWord>,
     /// The last angle ROTATE turned by and factor SCALE scaled by, offered again.
     pub last_angle: f64,
     pub last_factor: f64,

@@ -215,7 +215,7 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
   | --- | --- | --- |
   | A shapes, B1 snaps and grips | Nothing: its geometry is for photos and has no arc, circle or crossing | The CAD shapes, exact to the drawing's units |
   | C session, prompts | Nothing found | Prompts and typed distances are CAD's own |
-  | E text | `craft-font-catalog` | The line font and placing a text |
+  | E text | `craft-font-catalog`; `craft-shx` reads SHX fonts and draws their characters | The line font, finding an SHX file, and placing a text |
   | E picture | `craft-image-codecs` writes the PNG; `craft-pdf` writes the PDF already (step 2) | The display list. Areas are filled with `lyon_tessellation` and the image is drawn with `tiny-skia`, as now |
   | Step 5, the page view | To try: `craft-ui-canvas` (pan, zoom, scroll bars, rulers, a tool host) | Tools, snap marks and rubber bands |
 
@@ -232,9 +232,16 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
 - **Where our session differs from CADCraft's, agreed:** while a window or a polygon is picked, the prompt text asks for its
   next point; `line` with one point says it needs two different ones; and a line from a tangent or perpendicular start
   takes a typed `@distance<angle` the same way as any other point.
-- **Left out of the session, Carl to say:** object tracking (the dotted alignment lines, on today, about 900 lines) and
-  typed point helpers (`mid` and other snaps by name, FROM, the middle of two points, `.x` and `.y`). Neither is on the
-  list of commands below.
+- **Object tracking and typed point helpers are kept,** Carl's decision: they help most when drawing symbols. Resting the
+  cursor on a point sends dotted lines from it to line up with, and a typed distance goes along the line the cursor is on
+  (`otrack`, F11, on at the start). Where a point is asked for, `mid` and other snaps by name, `from`, `m2p`, `.x` and `.y`
+  help to give it.
+  Where they differ from CADCraft's, to show Carl: a temporary tracking point (`tt`, `tk`), a locked angle (`<45`) and
+  `.xy` are not there; after `non` the dotted lines still hold the cursor. The page view draws the lines and marks: piece H.
+- **SHX fonts are read,** Carl's decision: they are what drawings from other offices use. ECAD brings none; the file is
+  looked for in the folders it is told, and the built-in line font draws the text when it isn't there. At the switch the
+  folders are the drawing's own and one the user chooses. Left out: big fonts, the second font of East Asian characters,
+  and text that runs down the page. Our text style has no place for either.
 - **Where our commands differ from CADCraft's, to show Carl:**
   - ROTATE and SCALE with Reference and Points show the shapes following the cursor, where CADCraft shows only a line.
   - STRETCH selects like every other command: groups go together, and the window is the page view's own.
@@ -261,7 +268,7 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
   - SELECTSIMILAR looks at the kind, layer and block, with no settings. FIND searches texts only.
   - DIST and AREA say nothing of height, and have no Arc or Length option.
 - **Where our picture differs from CADCraft's, agreed:** a character a font lacks is taken from an everyday font (Segoe UI,
-  Arial) before an East Asian one. A small letter on the screen may keep another point of a curve, less than a quarter
+  Arial) before an East Asian one, and a Chinese character may come from another installed font than CADCraft's. A small letter on the screen may keep another point of a curve, less than a quarter
   of a pixel away; drawn in full, on paper or large, not one pixel of the demo differs. Of the plot styles only black is
   kept. The agent's `render` offers grey and named ones too: they go at the switch, unless one is wanted.
 - **Two shapes more than the list, in piece A.** ECAD draws them already: the filled four-corner shape (a wire colour on
