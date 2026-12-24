@@ -321,6 +321,8 @@ check_kinds! {
     AddressTwice = "address-twice", Plc, Warning, "Address given twice";
     /// A block past byte 65 535.
     AddressOverflow = "address-overflow", Plc, Warning, "Address block past byte 65535";
+    /// A channel whose range ends at or below where it starts.
+    ChannelRange = "channel-range", Plc, Warning, "Channel range with the same minimum and maximum";
     /// Used channels with no address (one count row).
     NoAddress = "no-address", Plc, Info, "Used channels with no address";
     /// A wire that runs on through a PLC slot to another point.

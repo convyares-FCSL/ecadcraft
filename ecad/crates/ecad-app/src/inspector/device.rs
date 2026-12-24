@@ -278,7 +278,13 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
     let summary = if n == 0 { "none".to_string() } else { n.to_string() };
     w::section(ui, &mut folded, full, "notes", tr!("inspector.device.notes_and_attributes"), &summary, true, |ui| {
         for row in rest {
-            fields::prop(ui, sh, target, "device", row, &row.label, if row.inherited { tr!("inspector.device.from_project") } else { "" });
+            let channel = ecad_electrical::plc::channels::parse_ch_key(&row.key);
+            let hint = match channel {
+                _ if !row.inherited => "",
+                Some((_, ecad_electrical::plc::signals::SAFETY)) => tr!("inspector.device.from_its_slot"),
+                Some(_) | None => tr!("inspector.device.from_project"),
+            };
+            fields::prop(ui, sh, target, "device", row, &row.label, hint);
         }
         if let Some(n) = &s.note {
             ui.label(w::rich(ui, n, ui_type::SMALL, w::text_3()));

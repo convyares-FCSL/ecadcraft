@@ -157,7 +157,7 @@ fn record_and_definition_hashes_are_pinned() {
         // A panel busbar and a page of a band of two rails. A cable's from_end; a fuse bank output's own designation.
         // An item ticked as a consumable, and a rail as an item in metres with its stock length.
         // A panel layout page's labels: both rules, one dragged and one deleted.
-        ("head", "c2c892b5bccebf441c651a60a93d745e4ebc2465d82fcb013bd6d229b5f7992b"),
+        ("head", "d14ab0b0a13bd5d177c6701f16c77230c508f09c4567c19876d78c67be3eb1d1"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -196,10 +196,10 @@ fn record_and_definition_hashes_are_pinned() {
 // (`ignored`), the `SetCheckSwitch` and `SetIgnore` ops, a revision's `left_out`, and a connector's `ignored` gone. The `gland` style catalogue; a cable end's gland names a gland type or says there is
 // none, with `shield_inside` beside it; a cable type's `armoured`, its `gland` gone. A terminal strip's `items` and a jumper
 // bar's `ends`.
-// A PLC slot's one stated `plc_type`, its groups each with a signal of their own kind, and a channel's `signal` and
-// `not_used`; the fixture has a mixed slot.
 // A part line's `packs` and `on_bom`, a cable's `supplied`, and the orders typed on the BOM (`SetBomOrder`).
 // A page's `panel_labels`: the fixture's rail detail page has both rules, a dragged label and a deleted one.
+// A PLC slot's one stated `plc_type`, its groups each with a signal of their own kind, and a channel's `signal`,
+// `range`, `safety` and `not_used`; the fixture has a mixed slot.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -253,8 +253,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 13,
-        records: "c2c892b5bccebf441c651a60a93d745e4ebc2465d82fcb013bd6d229b5f7992b",
-        snapshot: Some("52d1a0fee9ca2c64065322c0318296e7027ecf352d9c14739c0768d9923d9370"),
+        records: "d14ab0b0a13bd5d177c6701f16c77230c508f09c4567c19876d78c67be3eb1d1",
+        snapshot: Some("9ad2c8b4a53c5a9178d4ba5dd179edf25b0d71940703f594c06467647d633011"),
     },
 ];
 

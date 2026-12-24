@@ -256,7 +256,7 @@ pub fn reserved(key: &str) -> Result<(), CmdError> {
 /// `channels` is its channel count (`plc.channels`, pack re-run bug 7), as `connection_points` is a strip's
 /// offer; on anything else the key as typed.
 pub(crate) fn component_key(doc: &Document, c: DeviceId, key: &str) -> String {
-    if key.trim() == "channels" && crate::plc::card_type_of(doc, c).is_some_and(|t| t.has_channels()) {
+    if key.trim() == "channels" && crate::plc::card_type_of(doc, c).is_some_and(|t| t.has_channels() || t.keeps_channels()) {
         crate::plc::rack::CHANNELS_KEY.to_string()
     } else {
         key.to_string()

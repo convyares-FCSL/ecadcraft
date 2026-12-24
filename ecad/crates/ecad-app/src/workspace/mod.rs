@@ -60,7 +60,7 @@ pub enum ListAction {
     /// Ask what to add in this free slot.
     PlaceCard(u32),
     /// Add the node or slot asked for as this PLC type.
-    AddType(ecad_electrical::plc::rack::CardType),
+    AddType(String),
     /// Ask what heads a new node, Import an I/O
     /// list, Export PLC variables, the path row's OK, and unfold the free channels.
     AddRack,

@@ -5,9 +5,10 @@ use ecad_model::Word;
 use ecad_model::naming::keys::{Holder, is_reserved_on};
 use ecad_model::naming::text::Text;
 use ecad_model::objects::plc::{
-    AddressStyle, AnalogSignal, Channel, ChannelGroup, ChannelKind, CommLink, CommRole, DigitalSignal, Drive, DriveKind, NetAddress, PlcModule,
-    PlcRack, PlcType, Protocol, RackHead, SafeState, Signal, SystemKind,
+    AddressStyle, AnalogSignal, Channel, ChannelGroup, ChannelKind, ChannelSafety, CommLink, CommRole, DigitalSignal, Drive, DriveKind, NetAddress,
+    PlcModule, PlcRack, PlcType, Protocol, RackHead, SafeState, Signal, SystemKind,
 };
+use ecad_model::objects::signal_range::{EngineeringUnit, RangeError, SignalRange};
 use ecad_model::{DeviceId, DeviceType};
 
 fn round_trip(t: &DeviceType) {
@@ -43,6 +44,8 @@ fn stations_and_modules_round_trip() {
         },
     );
     g.channels.insert(4, Channel { signal: Some(PT100), not_used: true, ..Channel::default() });
+    let range = SignalRange::parse("-0.5..2.25 custom: pulses").ok();
+    g.channels.insert(5, Channel { signal: Some(PT100), range, safety: Some(ChannelSafety::Standard), ..Channel::default() });
     let mut m = PlcModule::new(PlcType::Mixed, vec![g, ChannelGroup::new(Signal::AnalogOut(AnalogSignal::Voltage0To10), 2)]);
     m.rack = Some(DeviceId::from(7u128));
     m.slot = Some(4);
@@ -242,4 +245,34 @@ fn an_old_channel_key_on_a_module_is_a_read_error() {
     let (at, e) = failure.expect("the old key is a read error");
     assert_eq!(at as u64, head);
     assert!(e.to_string().contains("keyed I1.3"), "{e}");
+}
+
+/// A range reads back what it writes, whichever parts of it are said, and tells a wrong unit from a wrong number.
+#[test]
+fn a_range_is_read_as_people_write_it_and_back() {
+    for (typed, shown) in [
+        ("0..10 bar", "0..10 bar"),
+        ("0 to 10bar", "0..10 bar"),
+        ("-50\u{2026}150 degc", "-50..150 °C"),
+        ("0...0,5 M3/H", "0..0.5 m³/h"),
+        ("0..3000 1/min", "0..3000 rpm"),
+        ("0..", "0.."),
+        ("..10 %", "..10 %"),
+        ("mV", "mV"),
+        ("0..10 custom: pulses", "0..10 pulses"),
+        ("", ""),
+    ] {
+        let r = SignalRange::parse(typed).unwrap_or_else(|e| panic!("{typed}: {e:?}"));
+        assert_eq!(r.to_string(), shown, "{typed}");
+        assert_eq!(SignalRange::parse(&r.text()), Ok(r), "{typed}");
+    }
+    assert_eq!(SignalRange::parse("0..10 barr"), Err(RangeError::Unit("barr".into())));
+    assert_eq!(SignalRange::parse("a..10 bar"), Err(RangeError::Value("a".into())));
+    for text in [r#"{"min":1e300}"#, r#"{"unit":"furlong"}"#, r#"{"low":0}"#] {
+        assert!(serde_json::from_str::<SignalRange>(text).is_err(), "{text}");
+    }
+    // Every unit is read by what it shows as, so none hides another.
+    for u in EngineeringUnit::LISTED {
+        assert_eq!(EngineeringUnit::parse(u.label()).as_ref(), Some(u));
+    }
 }

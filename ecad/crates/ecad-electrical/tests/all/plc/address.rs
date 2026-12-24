@@ -41,7 +41,7 @@ fn a_mixed_slots_channels_have_places_of_their_own() {
     let all = places(&m);
     assert_eq!(all[7], (Some(Place::Bit(7)), None));
     assert_eq!(all[8], (None, Some(Place::Bit(0))), "outputs count by themselves");
-    assert_eq!(all[12], (Some(Place::Bytes { at: 1, size: 2 }), None), "the values come after the bits");
+    assert_eq!(all[12], (Some(Place::Bytes { at: 2, size: 2 }), None), "the values come after the bits, from an even byte");
     // One input turned into an output leaves every other channel where it was.
     m.edit_channel(3, |c| c.signal = Some(Signal::DigitalOut(DigitalSignal::Relay)));
     let turned = places(&m);
@@ -50,11 +50,41 @@ fn a_mixed_slots_channels_have_places_of_their_own() {
     let outputs: Vec<Place> = turned.iter().filter_map(|p| p.1).collect();
     let distinct = outputs.iter().enumerate().all(|(n, p)| !outputs[..n].contains(p));
     assert!(distinct, "{outputs:?}");
-    // A value among the bits takes its own bytes only: the next slot starts straight after it.
+    // A value among the bits takes its own bytes only.
     let mut di = PlcModule::new(PlcType::DigitalIn, vec![group(Signal::DigitalIn(DigitalSignal::Dc24v), 8)]);
     for i in [6, 7] {
         di.edit_channel(i, |c| c.signal = Some(Signal::AnalogIn(AnalogSignal::Pt100)));
     }
     let at = |i: usize| places(&di)[i].0;
-    assert_eq!((at(6), at(7)), (Some(Place::Bytes { at: 1, size: 2 }), Some(Place::Bytes { at: 3, size: 2 })));
+    assert_eq!((at(6), at(7)), (Some(Place::Bytes { at: 2, size: 2 }), Some(Place::Bytes { at: 4, size: 2 })));
+}
+
+/// A slot with groups of inputs and of outputs starts each from its own bit 0; one whose channels are each set as an
+/// input or an output addresses a channel by its place. Changing between the two loses nothing said of a channel.
+#[test]
+fn a_slots_groups_say_whether_its_outputs_start_from_bit_0_or_follow_the_channels_place() {
+    use ecad_model::objects::plc::*;
+    let digital_in = || Signal::DigitalIn(DigitalSignal::Dc24v);
+    let mut m = PlcModule::new(PlcType::Mixed, vec![ChannelGroup::new(digital_in(), 8)]);
+    let bytes = ChannelBytes { port: 4, other: 2 };
+    let bits = |m: &PlcModule| -> Vec<(bool, u32)> {
+        let layout = Layout::new(m, bytes);
+        let bit = |p| if let Some(Place::Bit(b)) = p { Some(b) } else { None };
+        (0..m.channel_count()).map(|i| layout.places(i)).map(|(i, o)| bit(i).map(|b| (false, b)).or(bit(o).map(|b| (true, b))).unwrap()).collect()
+    };
+    for i in 4..8 {
+        m.edit_channel(i, |c| c.signal = Some(Signal::DigitalOut(DigitalSignal::Relay)));
+    }
+    m.edit_channel(6, |c| c.text = Some(ChannelText::new("Pump").unwrap()));
+    assert!(m.is_by_place());
+    assert_eq!(bits(&m)[4..], [(true, 4), (true, 5), (true, 6), (true, 7)], "by the channel's place");
+    m.group_by_kind();
+    assert!(!m.is_by_place());
+    assert_eq!(bits(&m)[..4], [(false, 0), (false, 1), (false, 2), (false, 3)]);
+    assert_eq!(bits(&m)[4..], [(true, 0), (true, 1), (true, 2), (true, 3)], "the outputs from their own bit 0");
+    let said = |m: &PlcModule| (m.signal_of(6).cloned(), m.channel(6).and_then(|c| c.text.as_ref()).map(ToString::to_string));
+    assert_eq!(said(&m), (Some(Signal::DigitalOut(DigitalSignal::Relay)), Some("Pump".into())));
+    m.group_by_place();
+    assert!(m.is_by_place() && bits(&m)[4] == (true, 4));
+    assert_eq!(said(&m), (Some(Signal::DigitalOut(DigitalSignal::Relay)), Some("Pump".into())));
 }

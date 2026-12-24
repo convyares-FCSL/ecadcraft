@@ -33,13 +33,27 @@ Moving a slot to another number shifts the automatic addresses of the slots afte
 many change. Deleting a node keeps its slots and takes them out of it in the same step
 (`Deleted -A01; 6 slots are now in no node.`); undo puts both back.
 
-A slot has one PLC type: DI, DQ, AI, AO, IOL (IO-Link), PS, PM or CM. An RTD or thermocouple slot is an AI slot whose
-channels carry that signal. Once drawn it can change among the I/O types
-only (their bodies' points are the same); drawn nowhere yet, to any of them. The type does not decide what each channel
+A slot has one PLC type, picked from a list wherever it is set:
+
+| Group | Types |
+|---|---|
+| Inputs and outputs | `DI`, `DQ`, `AI`, `AO`, Mixed, `IOL` (IO-Link) |
+| Position, measurement and drives | Position, Measurement, Stepper drive, Servo drive, DC motor drive |
+| Supply | `PS`, `PM`, Potential distribution, Fusing |
+| Other | `CM`, Safety logic |
+| Last | **Custom**, with a name of your own |
+
+Type in the list to narrow it (`safe`), move with Up and Down, and press Enter to pick. For one of your own, type its
+name and pick **Custom**. An RTD or thermocouple slot is an AI slot whose
+channels carry that signal. A type with no symbol of its own is drawn with a slot body with `L+` and `M`, and reads as
+what it is. Once drawn, a slot can change only among the types whose body has those terminals; drawn nowhere yet, to any
+of them. A mixed slot, a drive, safety logic and a type of your own keep every channel as it is.
+The type does not decide what each channel
 is: [each channel says so itself](#a-channels-signal). It keeps its channel count, drawn or not; a
 type without channels is refused while a channel is in use or described. A new slot takes the project's channel count for
-its type (16 for DI and DQ, 4 for the others) when it is placed. **Channels** in its Properties, or
-`setprop {"device": "-A05", "key": "plc.channels", "value": "8"}`, sets the count: fewer is refused, naming the channels,
+its type (16 for DI and DQ, 4 for the others; 8 DI and 8 DQ for a mixed one; none for a drive, safety logic or your own type) when it is placed. **Channels** in its Properties, or
+`setprop {"device": "-A05", "key": "plc.channels", "value": "8"}`, sets how many it has, or how many of each kind:
+`4 DI, 2 DQ, 2 AI`. Fewer is refused, naming the channels,
 when one of those left out is wired or has a description, a PLC variable or a typed address.
 
 ## Channel points
@@ -80,18 +94,40 @@ name. A slot's channels start with their slot's; any one can have its own, so a 
 | Position | `Encoder`, `SSI`, `Counter` |
 | Measurement | `Power`, `Vibration`, `Strain gauge` |
 
-Any other signal is yours to name, after `custom:` (`custom: 0..50 mV`). Type a channel's signal in the **Signal** column
-of the channels table (empty: as the slot's others), or set it by command, its kind too:
-`plcchannel {"card": "-A02", "channel": 6, "kind": "AI", "signal": "Pt100"}`. The signal of every channel of a slot at
+Any other signal is yours to name, after `custom:` (`custom: 0..50 mV`). Pick a channel's **Channel type** and **Signal** in the
+channels table (double-click the cell, or press Enter on it). The signal list has only what that type of channel
+carries, an analogue input's in groups (current and voltage, RTD, thermocouples); type to narrow it, and pick **Custom**, last, for a
+name of your own. To set several channels together, pick their rows (Ctrl or Shift and click) and click the cell on one of
+them; a signal goes to those of its type. By command:
+`plcchannel {"card": "-A02", "channel": 6, "kind": "AI", "signal": "Pt100"}`, and for several
+`plcchannel {"card": "-A02", "channels": [4, 5, 6], "kind": "DQ"}`. The signal of every channel of a slot at
 once is `setprop {"device": "-A05", "key": "plc.signal", "value": "0..10 V"}`, where they are all of one kind.
 
-A channel already drawn whose kind changes stays as drawn, and Checks says so. In a slot of several kinds the inputs and
-the outputs are addressed apart, each from its own first byte: the bits first, then the values, one after another.
+A channel already drawn whose kind changes stays as drawn, and Checks says so.
+
+**Its range.** What the value of an AI, AO, Position or Measurement channel stands for: **Min**, **Max** and **Unit** in the
+channels table, `0`, `10` and `bar` over `4..20 mA`. Type the whole of it in any of the three, `0..10 bar`, or each in its
+own; on picked rows it goes to every one that can have a range. The **Unit** list has temperatures, pressures, flows and the
+like, narrowed as you type, and ends in **Custom** for a unit of your own. A Pt100 or a thermocouple can have one as well, or a
+unit alone. What is left blank stays blank. A range can run downwards (`100..0 %`), for a signal that acts in reverse. Checks says so where the minimum and maximum are the same. By command:
+`plcchannel {"card": "-A05", "channel": 0, "range": "0..10 bar"}`, or `min`, `max` and `unit` apart; a unit of your own is
+`custom: pulses`, and `null` clears it.
+
+**Its safety.** A channel of a safety-rated slot is a safety channel. Where the part has both kinds, pick **Safety** or
+**Standard** for the channels that differ from their slot; **As its slot** takes that back. By command:
+`plcchannel {"card": "-A05", "channels": [6, 7], "safety": "standard"}`, or `safety` or `slot`.
+
+A slot of several kinds is said by what it has, `4 DI, 2 DQ, 2 AI`. Its inputs and its outputs are addressed apart, each
+from bit 0 of its own first byte (`I0.0`, `Q0.0`): the bits first, then the values, from an even byte. Where each channel
+of the part can be set as an input or an output, pick **By the channel's place** under **Channel addresses** in the slot's
+Properties, in place of **Each kind from bit 0** (`setprop {"device": "-A02", "key": "plc.groups", "value": "by_place"}`, or `separate`): channel 4 is then
+bit 4 whichever it is.
 
 **Not used.** Tick **Not used** on a channel nothing will be wired to (`plcchannel {"card": "-A02", "channel": 7,
 "not_used": true}`). It then reads `Not used` where a spare one reads `Spare` (Settings ▸ Content ▸ PLC, **Text under a
-channel marked not used**), and none of the checks on a channel is raised for it. It is still counted as used, reserved
-or spare by what is on it.
+channel marked not used**), and none of the checks on a channel is raised for it. With a wire, a
+description or a PLC variable on it it still counts as used or reserved; with nothing it is counted by itself,
+`0 used, 4 reserved, 3 spare, 1 not used`.
 
 ## Channels
 
@@ -173,30 +209,30 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
   then **Add a node**, which asks what heads it: **CPU** or **Bus coupler**. It is added on no page and listed under
   **Not on a page yet** until **Make its page** draws it. Pick a node to see its slots. An arrow at each end pages along when there are many.
 - **Slots**: one tile per slot of the picked node, the head first (its place is called **Head**) and the next free slot last.
-  **Add a slot** on the free slot (or **Add slot** on the ribbon) asks for its PLC type, `DI` to `CM`, and puts a slot
-  of that type there on no page. Until it is drawn its **PLC type** in Properties can change to any other: it keeps its
+  **Add a slot** on the free slot (or **Add slot** on the ribbon) opens the list of PLC types and puts a slot
+  of the one picked there on no page. Until it is drawn its **PLC type** in Properties can change to any other: it keeps its
   channels, or says why it cannot (a power supply has none).
   A tile has the colour of its PLC type down its left edge, and shows the slot number, the tag, its description, what
   it is (`16 outputs, relay`) and one square per
-  channel, eight a row: filled when used, outlined when spare, tinted when reserved, red when it has a
+  channel, eight a row: filled when used, outlined when spare or not used, tinted when reserved, red when it has a
   check. A slot with more than 16 channels ends in a count of the rest. The mark beside the tag goes to
   the slot's page, or makes its page when it is not drawn yet. **…** ▸ **Two rows** lays a long node out
   in two rows. The head line says how many slots are used of those the node has beside its
   head: a full node of 32 reads `32 / 32`.
 - **Channels**: every channel of the picked slot, spare ones too. **Address**, **PLC variable**, **Description** and
-  **Safe state** are set here (a safe state is typed as its word); **Signal** is
-  typed by its exact name, and **Not used** is ticked: see [A channel's signal](#a-channels-signal); **Channel type** is what
-  the channel is (`DI`), whatever its slot's type; **Drives** shows the end device the channel reaches through terminal blocks and connectors, and
+  **Safe state** are set here (a safe state is typed as its word); **Channel type** (what
+  the channel is, `DI`, whatever its slot's type) and **Signal** are
+  picked from lists, and **Not used** is ticked: see [A channel's signal](#a-channels-signal); **Drives** shows the end device the channel reaches through terminal blocks and connectors, and
   **Page** goes to where the channel is drawn. Rows that do not fit go on further pages, chosen under the
-  table. **Safety** reads `yes` on every channel of a safety-rated slot and is blank where the slot does not say:
-  blank is not "no". **Min**, **Max** and **Unit** are placed but hold nothing yet.
+  table. **Min**, **Max**, **Unit** and **Safety** are set here as well, as that part of this guide says. **Safety** reads `Safety` or `Standard`,
+  the channel's own or else its slot's, and is blank where neither the slot nor the channel says: blank is not "no".
 
 **Properties** follows the level picked last:
 
 - A **node** shows its tag, description, location and function, its **Network** and **Address** (typed
   here), its [addresses](#addresses) and what it holds. **Slot limit** and **Backplane current supplied** (mA) are typed here too,
   from the head's datasheet: see [Datasheet fields](#datasheet-fields).
-- A **slot** shows the same layout as any device: **Identity** (**Tag**, **Description**, **PLC type**, **Channels**, **Safety**,
+- A **slot** shows the same layout as any device: **Identity** (**Tag**, **Description**, **PLC type**, **Channels**, **Channel addresses** for a slot of several kinds, **Safety**,
   **Node**, **Slot**, **Start**, typed as `%Q4.0` or `4`, empty for automatic, **Address style** and **Backplane current**), **Parts (BOM)** and **Symbol** (how
   many of its channels are drawn, a go-to, and **Draw the missing channel**). Tick **Safety-rated** for a safety-rated
   slot; unticked is "not stated", not "no". When its part (the library symbol it is made from) states it, the row
@@ -213,7 +249,7 @@ location, network, address, slots). A node holds one network connection; ports, 
 further connections are not there yet.
 
 A channel with a wire on any of its terminals, its sensor supply included, is **used**; with no wire but a description
-or a PLC variable, **reserved**; with none of them, **spare**. The workspace, the PLC nodes and I/O list pages and the
+or a PLC variable, **reserved**; with none of them, **not used** when it is marked so, else **spare**. The workspace, the PLC nodes and I/O list pages and the
 CSV count them the same way, over the channels the slot has.
 
 **PLC variables** are unique within one PLC, ignoring case: a duplicate is refused
@@ -225,7 +261,8 @@ reserved channels from their descriptions (`Inlet valve open` → `Inlet_valve_o
 an analogue output `Hold`, `Min`, `Max` or a value (`4 mA`). Inputs have none. A safety-rated digital output slot
 (**Safety-rated** in its Properties, or `setprop {"device": "-A05", "key": "plc.safety_rated", "value": "yes"}`)
 switches off, and nothing changes that (Off is the fixed safe state of every one): its channels read `Off (fixed)`,
-whatever was typed before or the project's default says, and another value is refused.
+whatever was typed before or the project's default says, and another value is refused. A channel of it stated to be **Standard**
+is set as any other output.
 
 ## PLC variables in and out
 
@@ -250,21 +287,22 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
 - **I/O list** (generated): one ruled table per slot, laid out for A3, to wire and test from.
   - Over each node's slots: `Node -A01 · Head CPU · Location +CP1 · Network Line 1 · Address 192.168.0.10 ·
     Manufacturer Acme`, said again at the top of each sheet the node goes on to; what is not set is left out.
-  - Over each slot: `Slot 2 · -A03 · DQ 16 · Acme · <manufacturer part no> · 9 used, 1 reserved, 6 spare`. A slot
+  - Over each slot: `Slot 2 · -A03 · DQ 16 · Acme · <manufacturer part no> · 9 used, 1 reserved, 6 spare`; one of several
+    kinds reads `4 DI, 2 DQ, 2 AI` in place of `DQ 16`. A slot
     longer than a sheet goes on with `(continued)`.
   - Per channel: **Channel**, **Address** (`*` marks a typed one), **Output address** (a channel with both, such as an
-    IO-Link port), **PLC variable**, **Description** (`Spare` for a spare channel, `Not used` for one marked so), **Signal** (after its kind in a slot of several, `AI Pt100`), **Safe state**
+    IO-Link port), **PLC variable**, **Description** (`Spare` for a spare channel, `Not used` for one marked so), **Signal** (after its kind in a slot of several, `AI Pt100`), **Range** (`0..10 bar`), **Safety** (`Safety` or `Standard`), **Safe state**
     (outputs only; `Off (fixed)` where the part fixes it), **Terminal**, **Wire** (the wire number), **Goes to** (each
     device and connection point on the wire, the terminals it passes through included; past eight devices or eight
     terminals on one wire, `and 3 more`) and **Page** (where it is drawn). A channel with several wired terminals has a line for
     each: the terminal, its wire and where that goes. A slot whose channels have no output address of their own
-    leaves **Output address** out. A long text goes on in the next line of its cell: nothing is cut on A3.
+    leaves **Output address** out, and one where no channel says a **Range** or a **Safety** leaves that out. A long text goes on in the next line of its cell: nothing is cut on A3.
     **Terminal** and **Page** are blank until the channel is drawn.
 - A release writes ` IO list.csv` and `PLC nodes.csv` beside the other lists, or leaves them out when the project has
   no PLC slots. `PLC nodes.csv` has a row for each node head and slot: **Node**, **Slot**, **Tag**, **PLC type**
   (`DQ`), **Description** (its own, blank when it has none), its addresses, channel counts and place. ` IO list.csv`
   has a row for each channel with the page's columns, its node and its slot on every row to filter by, and **State**,
-  **Typed**, **Drawn**, **Channel type** and **Not used** after them; a channel with several wires has their numbers in one cell, `12, 14`. See [Releases](releases.md).
+  **Typed**, **Drawn**, **Channel type** and **Marked not used** after them; a channel with several wires has their numbers in one cell, `12, 14`. See [Releases](releases.md).
 
 ## Datasheet fields
 
@@ -301,6 +339,8 @@ n channels**, **Clear the typed address**, …).
 ```
 plcadd {"plc_type": "CPU"}
 plcadd {"plc_type": "DQ", "rack": "-A01", "slot": 2, "channels": 8}
+plcadd {"plc_type": "MIXED", "rack": "-A01", "channels": "4 DI, 2 DQ, 2 AI"}
+plcadd {"plc_type": "custom: Weighing", "rack": "-A01", "channels": "2 AI"}
 plcslot {"card": "<id>", "rack": "-A01", "slot": 5}
 plcracks {}
 plcchannels {"card": "-A02", "from": [x0, y], "to": [x1, y]}
@@ -311,6 +351,8 @@ plcaddress {"rack": "-A01", "fix": true}
 plcaddress {"rack": "-A01", "input_start": 4, "dry_run": true}
 plcaddress {"card": "-A05", "style": "slot"}
 plccardtype {"card": "<id>", "type": "dq"}
+plccardtype {"card": "<id>", "type": "safety logic"}
+plcchannel {"card": "-A02", "channels": [4, 5], "not_used": true}
 plcmaketags {"card": "<id>"}
 plcexport {"rack": "-A01", "path": "C:/tmp/tags.csv"}
 plcimport {"path": "C:/tmp/tags.csv", "dry_run": true}
@@ -324,7 +366,7 @@ setprop {"device": "-A01", "key": "plc.slots", "value": "12"}
 
 **A colour for each PLC type.** Settings ▸ Content ▸ PLC has **Colour of a DI slot** and one like it for every type:
 `none`, `blue`, `green`, `teal`, `yellow`, `orange`, `brown`, `purple` or `grey` (`setdefault {"key": "plc.di.colour",
-"value": "blue"}`). It marks the slot's tile, the buttons that add a slot, **PLC type** in Properties and the channels
+"value": "blue"}`). It marks the slot's tile, the lists of types, **PLC type** in Properties and the channels
 table, always beside the type's words. It shows on screen only and is never printed.
 
 **A node's or slot's own values.** The project defaults in Settings ▸ Standards ▸ PLC (slots in a node, first

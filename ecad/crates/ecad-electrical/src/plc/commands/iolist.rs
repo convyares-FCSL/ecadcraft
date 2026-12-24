@@ -74,6 +74,8 @@ pub struct IoCard {
     pub reserved: u32,
     /// Channels spare.
     pub spare: u32,
+    /// Channels marked not used, with nothing wired to them or said of them.
+    pub not_used: u32,
     /// Its input bytes, first and last.
     pub inputs: Option<[u32; 2]>,
     /// Its output bytes, first and last.
@@ -112,9 +114,17 @@ pub struct IoRow {
     pub channel_type: Option<String>,
     /// What it carries, by its exact name (`4..20 mA`).
     pub signal: Option<String>,
+    /// What its value stands for, in one text (`0..10 bar`), and its parts.
+    pub range: Option<String>,
+    /// The value at the low end of the range.
+    pub min: Option<f64>,
+    /// The value at its high end.
+    pub max: Option<f64>,
+    /// Its unit, by its symbol.
+    pub unit: Option<String>,
     /// Whether it is stated not to be used.
     pub not_used: bool,
-    /// Used, reserved or spare.
+    /// Used, reserved, spare or not used.
     pub state: ChannelState,
     /// Whether it is drawn.
     pub drawn: bool,
@@ -130,10 +140,10 @@ pub struct IoRow {
     pub safe: Option<String>,
     /// Whether `safe` is the slot's default.
     pub safe_default: bool,
-    /// Whether the slot's part fixes `safe` (a safety-rated digital output): it cannot be set.
+    /// Whether the slot's part fixes `safe` (a digital output that is a safety channel): it cannot be set.
     pub safe_fixed: bool,
-    /// Whether the slot is stated to be safety-rated (`false`: not stated).
-    pub safety: bool,
+    /// Whether it is a safety channel, its own or its slot's: `safety` or `standard` (none: nobody says).
+    pub safety: Option<String>,
     /// What it drives: its targets, leaving out terminals and connector halves it passes through.
     pub drives: Vec<TargetRow>,
     /// Its test result (none: not tested yet).
@@ -224,6 +234,10 @@ pub fn io_row(r: &Row) -> IoRow {
         text: r.text.clone(),
         channel_type: r.signal.as_ref().map(|s| crate::plc::signals::kind_code(s.kind()).to_string()),
         signal: r.signal.as_ref().map(|s| s.label().to_string()),
+        range: r.range.as_ref().map(ToString::to_string),
+        min: r.range.as_ref().and_then(|x| x.min).map(|v| v.value()),
+        max: r.range.as_ref().and_then(|x| x.max).map(|v| v.value()),
+        unit: r.range.as_ref().and_then(|x| x.unit.as_ref()).map(|u| u.label().to_string()),
         not_used: r.not_used,
         state: r.state,
         drawn: r.drawn,
@@ -234,7 +248,7 @@ pub fn io_row(r: &Row) -> IoRow {
         safe: r.safe_shown().map(|(s, _)| s.to_string()),
         safe_default: r.safe_shown().is_some_and(|(_, d)| d),
         safe_fixed: r.safe_fixed.is_some(),
-        safety: r.safety,
+        safety: r.safety.map(|s| ecad_model::Word::word(s).to_string()),
         drives: crate::plc::signals::drives(&r.targets).0.into_iter().map(target).collect(),
         test,
         editable: EDITABLE.iter().map(|(f, c)| EditableField { field: (*f).to_string(), command: (*c).to_string() }).collect(),
@@ -261,7 +275,7 @@ impl Generic for Iolist {
                 continue;
             }
             let all = rows_of(doc, plc, card);
-            let crate::plc::ChannelCounts { used, reserved, spare } = card.counts();
+            let crate::plc::ChannelCounts { used, reserved, spare, not_used } = card.counts();
             let b = plc.blocks.get(&card.id);
             let span = |x: Option<(u32, u32)>| x.map(|(s, n)| [s, s.saturating_add(n).saturating_sub(1)]);
             cards.push(IoCard {
@@ -276,6 +290,7 @@ impl Generic for Iolist {
                 used,
                 reserved,
                 spare,
+                not_used,
                 inputs: span(b.and_then(|b| b.input)),
                 outputs: span(b.and_then(|b| b.output)),
             });
