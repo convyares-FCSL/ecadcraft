@@ -4,7 +4,7 @@ use crate::CmdError;
 use crate::checks::{Fill, Sentence};
 use crate::devices::traits::DeviceKind;
 use ecad_model::look::Look;
-use ecad_model::objects::devices::ContactTable;
+use ecad_model::objects::devices::{ContactTable, TableRows};
 use ecad_model::{CableId, Device as StoredDevice, DeviceId, DeviceType, Document, PageId, Pt, RepresentationId, Subject};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::classify::{Class, Device, Group, anchor, device};
 use super::index::RefIndex;
-use super::parse::{Placement, offer_of, placement_of};
+use super::parse::{Placement, offer_of, placement_of, rows_listed};
 use super::places::Places;
 use super::table::{State, counts, drawn_table, enters_title_block, rows, table_box, table_measured, unit};
 
@@ -260,7 +260,11 @@ pub struct ContactsReply {
     pub placement: String,
     /// Whether the placement is the device's own or the project's.
     pub placement_from: PlacementFrom,
-    /// The table's rows.
+    /// Which contacts the table prints: `used` or `all`.
+    pub contact_rows: String,
+    /// Whether that choice is the device's own or the project's.
+    pub contact_rows_from: PlacementFrom,
+    /// Every contact of the device, spare ones too whatever the table prints.
     pub rows: Vec<ContactRow>,
     /// Rows drawn beyond the offer.
     pub over: usize,
@@ -280,7 +284,7 @@ pub struct ContactHead {
     pub place: String,
 }
 
-/// Where a contact table's placement comes from.
+/// Where a contact table's placement, or its choice of contacts, comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum PlacementFrom {
@@ -348,6 +352,8 @@ pub fn contacts_measured(doc: &Document, c: DeviceId, m: &dyn Look) -> Result<Co
     let rows = rows(&mut places, &dev, offer.as_ref().map(|(_, o)| o.as_slice()));
     let over = rows.iter().filter(|r| r.state == State::Over).count();
     let (placement, own) = placement_of(doc, c);
+    let from = |own: bool| if own { PlacementFrom::Device } else { PlacementFrom::Project };
+    let (listed, own_rows) = rows_listed(doc, c);
     let head = dev.head.and_then(|h| doc.representations().get(&h).map(|r| (h, r)));
     let head = head.map(|(h, r)| ContactHead {
         representation: h,
@@ -373,7 +379,9 @@ pub fn contacts_measured(doc: &Document, c: DeviceId, m: &dyn Look) -> Result<Co
         offer: stored,
         head,
         placement: placement.word(),
-        placement_from: if own { PlacementFrom::Device } else { PlacementFrom::Project },
+        placement_from: from(own),
+        contact_rows: ecad_model::Word::word(listed).to_string(),
+        contact_rows_from: from(own_rows),
         rows,
         over,
         table: drawn(doc, &mut places, &dev, m),
@@ -596,11 +604,22 @@ pub fn table_text_key(key: &str) -> bool {
     key == ecad_model::look::TextKind::Table.style_key() || key == ecad_model::look::FONT_KEY
 }
 
-/// Whether a `ModifyDevice` from `before` to `after` changes what the device offers or where its
-/// table goes.
+/// Whether a project key says which contacts every table lists: the wide case too.
+pub(super) fn table_rows_key(key: &str) -> bool {
+    key == crate::defaults::print::CONTACT_TABLE_ROWS.key
+}
+
+/// Whether a `ModifyDevice` from `before` to `after` changes what the device offers, where its
+/// table goes or which contacts it lists.
 pub(super) fn contacts_changed(before: &StoredDevice, after: &StoredDevice) -> bool {
     let of = |d: &StoredDevice| d.device_type.as_contacts().map(|x| (x.contacts().clone(), x.contact_table()));
-    of(before) != of(after)
+    let own_rows = |d: &StoredDevice| -> Option<TableRows> {
+        match &d.device_type {
+            DeviceType::Switching(s) => s.contact_table_rows,
+            _ => None,
+        }
+    };
+    of(before) != of(after) || own_rows(before) != own_rows(after)
 }
 
 /// The devices whose table the user placed (`at dx,dy`): the ones a sheet change can move onto

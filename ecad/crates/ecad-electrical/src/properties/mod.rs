@@ -767,6 +767,14 @@ fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model:
         let mut r = Row::rw(devices::parse::DESCRIPTIONS_KEY, "Contact descriptions", value);
         r.choices = vec!["project".into(), "shown".into(), "hidden".into()];
         rows.push(r);
+        // Which contacts it lists: the used ones, all, or the project's choice.
+        let value = match devices::parse::rows_listed(doc, c) {
+            (own, true) => ecad_model::Word::word(own).to_string(),
+            (_, false) => "project".to_string(),
+        };
+        let mut r = Row::rw(devices::parse::ROWS_KEY, "Contact table rows", value);
+        r.choices = vec!["project".into(), "used".into(), "all".into()];
+        rows.push(r);
     }
     let Some(sym) = symbol else { return };
     let mut places = devices::places::Places::new(doc);

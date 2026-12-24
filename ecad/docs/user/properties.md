@@ -141,7 +141,6 @@ at most 255.
 ## Limits
 
 - No panel yet for user fields or device links: they are commands.
-- **From catalogue** under Parts, **Variant** and **Lock** under Placement, and the
-  contact table's **Used only / All contacts** are shown but do nothing yet.
+- **From catalogue** under Parts, and **Variant** and **Lock** under Placement are shown but do nothing yet.
 - A contact not drawn yet shows as "not used yet", with no button to place it.
 - Nothing reads a device link yet.

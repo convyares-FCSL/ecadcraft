@@ -157,6 +157,7 @@ mod kind_tests {
             ("print.missing_mark", &["boxed"]),
             ("print.contact_table_fallback", &["right_then_lift"]),
             ("print.contact_table_descriptions", &["shown", "hidden"]),
+            ("print.contact_table_rows", &["used", "all"]),
             (crate::releases::revisions::PENDING_KEY, &["star", "draft", "off"]),
             ("print.colour", &["mono", "colour"]),
             ("terminal_block.plan.style", &["table", "graphic"]),

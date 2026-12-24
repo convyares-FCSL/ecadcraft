@@ -176,7 +176,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-6 ✓ | The parts work reviewed end to end, from typing a part to its BOM line | Built | Owner |
 | DEV-8 ✓ | Place a contact that is not drawn yet from the device's contact list | Built | Design |
 | DEV-7 ✓ | Place a device, or its next symbol, from the Devices list by click or drag | Built | Owner |
-| DEV-9 | Contact table: used contacts only or all, with change-over contacts listed | Shown, does nothing | Design |
+| DEV-9 W | Contact table: used contacts only or all, with change-over contacts listed | Built | Design |
 | DEV-10 | Import a device list or I/O list from CSV or Excel and draw from it | Tags onto existing PLC channels only | Owner |
 | DEV-11 | Add, duplicate and delete rows from the ribbon in every list, and go to a row's page or its place on the panel | Devices, Terminals, Wires, Cables and Checks have it. Left: PLC ▸ PLC (Duplicate, Delete, On panel; Add node and Add slot are there) and duplicating a whole terminal strip | Design |
 | DEV-12 | Your own fields on a device, shown and typed in its panel | Command only | Design |
@@ -223,6 +223,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-52 | A strip's part uses the Qty and Pack size typed for it, and its jumper bars of one part number from two suppliers show both | Qty and pack are ignored; the first bar's supplier is shown | Review |
 | DEV-60 | The tick **Consumable** on a strip's accessories, an enclosure's part and a gland type's part, as other parts have it | Only a device's part and part lines, items and what is drawn as a run have it | Review |
 | DEV-61 | Paste onto another page than the one copied from: a symbol, a wire, a text or an image | Refused with a sentence; paste works on the same page | Found by the devices lane |
+| DEV-63 | Both sides of a change-over contact drawn in two places (11/12 on one page, 11/14 on another), as one contact with two places | One side only, or the whole contact: its common is one point, drawn once | Use |
 
 **Terminals**
 
