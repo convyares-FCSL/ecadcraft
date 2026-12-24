@@ -614,8 +614,8 @@ impl Cells {
     ) -> Result<BTreeMap<crate::symbols::StarterKey, ecad_model::DefinitionId>, CmdError> {
         let mut out = BTreeMap::new();
         for (_, s) in &self.0 {
-            if !out.contains_key(&s.key) {
-                out.insert(s.key, crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, s, ops)?);
+            if let std::collections::btree_map::Entry::Vacant(e) = out.entry(s.key) {
+                e.insert(crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, s, ops)?);
             }
         }
         Ok(out)

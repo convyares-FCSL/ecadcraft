@@ -389,7 +389,9 @@ impl TableSource for IoSource {
             return Cell::Empty;
         }
         match col {
-            TAG if r.tag.is_none() && self.is_free(key) => Cell::read(crate::text::label(if r.not_used { "Not used" } else { FREE })),
+            TAG if r.tag.is_none() && self.is_free(key) => {
+                Cell::read(if r.not_used { tr!("cables.list.not_used") } else { crate::text::label(FREE) })
+            }
             TAG => input(r.tag.clone().unwrap_or_default()),
             // What the part fixes is read, and says so; any other is set here by its word.
             SAFE if r.safe_fixed.is_some() => {

@@ -669,7 +669,7 @@ pub(crate) fn field_in(m: &ecad_model::objects::plc::PlcModule, i: u32, what: &s
         "address" => ch.address.as_ref().map(ToString::to_string),
         crate::plc::signals::TAG => ch.tag.as_ref().map(ToString::to_string),
         crate::plc::signals::SAFE => ch.safe.as_ref().map(ToString::to_string),
-        crate::plc::signals::NOT_USED => ch.not_used.then(|| "yes".to_string()),
+        crate::plc::signals::NOT_USED => ch.not_used.then(|| ecad_model::naming::words::flag_word(true).to_string()),
         _ => None,
     }
 }

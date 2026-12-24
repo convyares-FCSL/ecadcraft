@@ -1378,7 +1378,7 @@ fn hostile_input_never_panics() {
 
 /// No content hash of an existing starter changes unless its definition does. The pinned hashes
 /// cover each starter's declared `device_type` in its definition, and `di` and `do` carry their
-/// module function.
+/// PLC type and channels.
 #[test]
 fn old_starters_keep_their_content_hash() {
     const PINNED: &[(&str, &str)] = &[
@@ -1399,8 +1399,8 @@ fn old_starters_keep_their_content_hash() {
         ("trafo", "95cf22e32b2427d7f08e5d13cb82c914cda652c7f7737df10d80200f85aa86f7"),
         ("terminal_block", "6221936a737f2eb2e90eef4970c939b7a389fe1d81f969fc0353c57178067d8e"),
         ("terminal_block_pe", "e7f61dddc0138b367ab1f4b614403994c9cb5e770a8cf21e2d364d181c27ac05"),
-        ("di", "ff9461723031db3de576373b4a19614c8b238fdb7c2a7fc3a35ddd8d3eaacc53"),
-        ("do", "ae6fece507c338ee0e3ed27f84d1b3cf5a510c5e263208b20ed579572d76e485"),
+        ("di", "b009a223fdd83baf31c361f73f8db24a4e9cd8071427f44eb29b4e765cce6005"),
+        ("do", "e7e11b85e67c5e94dac3aa35074c9526adce7503357fbd608ddcdd856e97e35e"),
         ("continuation", "1c80f8710d762b34cb876923bafd024ed78b4c2a0ba36be2c5f35417f463b393"),
         ("continuation_filled", "74e298999fc3dbe073a075f7f9af47104deed36024b811a7a3b2239c0b2c1164"),
     ];

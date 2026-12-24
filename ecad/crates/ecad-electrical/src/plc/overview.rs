@@ -202,7 +202,7 @@ pub(crate) fn kind_sentence(doc: &Document, c: DeviceId, ty: CardType) -> Senten
         CardType::Fusing => Some(Sentence::new("fusing")),
         CardType::EndCap => Some(Sentence::new("end cap")),
         CardType::Shield => Some(Sentence::new("shield")),
-        CardType::Custom => Some(Sentence::new("{name}").with("name", crate::plc::rack::type_name_of(doc, c, ty))),
+        CardType::Custom => Some(Sentence::new("{subject}").with("subject", crate::plc::rack::type_name_of(doc, c, ty))),
         CardType::Di | CardType::Dq | CardType::Ai | CardType::Ao | CardType::Mixed | CardType::Iol | CardType::Position | CardType::Measurement => {
             None
         }
@@ -236,12 +236,12 @@ pub(crate) fn kind_sentence(doc: &Document, c: DeviceId, ty: CardType) -> Senten
     if let [only] = carried.as_slice()
         && only.kind() != ChannelKind::IoLink
     {
-        parts.push(Sentence::new("{signal}").with("signal", only.label().to_string()));
+        parts.push(Sentence::new("{subject}").with("subject", only.label().to_string()));
     }
     match parts.len() {
         0 => Sentence::new("slot"),
         1 => parts.pop().unwrap_or_else(Sentence::none),
-        _ => Sentence::new("{parts}").with("parts", crate::checks::Fill::Saids(parts)),
+        _ => Sentence::new("{subject}").with("subject", crate::checks::Fill::Saids(parts)),
     }
 }
 

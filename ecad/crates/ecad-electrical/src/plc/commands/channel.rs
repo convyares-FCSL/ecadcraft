@@ -100,7 +100,7 @@ impl Generic for Plcchannel {
             ("address", p.address),
             (crate::plc::signals::TAG, p.tag),
             (crate::plc::signals::SAFE, p.safe),
-            (crate::plc::signals::NOT_USED, p.not_used.map(|yes| yes.then(|| "yes".to_string()))),
+            (crate::plc::signals::NOT_USED, p.not_used.map(|x| x.then(|| ecad_model::naming::words::flag_word(x).to_string()))),
         ]
         .into_iter()
         .filter_map(|(what, v)| v.map(|v| (what, v)))
