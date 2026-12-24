@@ -111,7 +111,7 @@
     "reports.list.order_typed": "Typed here. Its list has the packs, and Order as worked out.",
     "reports.list.order_worked_out": "Whole packs of the size the part comes in, for the Qty. Open the list for another size, or type an order of your own.",
     "reports.list.order_own": "Your own",
-    "reports.list.order_find": "Quantity, or words",
+    "reports.list.order_find": "Qty, or words",
     "reports.list.order_as_worked_out": "Order as worked out"
   },
   "fr": {
@@ -226,7 +226,7 @@
     "reports.list.order_typed": "Saisi ici. Sa liste propose les lots, et Commander comme calculé.",
     "reports.list.order_worked_out": "Lots entiers de la taille dans laquelle la pièce est vendue, pour la Qté. Ouvrez la liste pour une autre taille, ou saisissez votre propre commande.",
     "reports.list.order_own": "La vôtre",
-    "reports.list.order_find": "Quantité, ou texte",
+    "reports.list.order_find": "Qté, ou texte",
     "reports.list.order_as_worked_out": "Commander comme calculé"
   },
   "de": {
