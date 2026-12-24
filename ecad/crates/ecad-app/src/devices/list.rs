@@ -258,6 +258,8 @@ impl TableSource for DevicesSource {
         let prop = |i: usize| e.properties.get(i).cloned().flatten().unwrap_or_default();
         match col {
             TAG => match e.shown() {
+                // Named by its device: renamed there, or in **Name there**.
+                Some(t) if e.sub_part.is_some() => Cell::read(t),
                 Some(t) if e.tag_state.is_provisional() => Cell::Provisional(t),
                 Some(t) => Cell::Input(t),
                 None => Cell::Input(String::new()),

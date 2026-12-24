@@ -224,8 +224,7 @@ fn a_connector_with_one_half_offers_the_other() {
     empty_page(&mut h);
     let before = drawn(&mut h, "-B01 X01");
     assert_eq!(before.len(), 1);
-    // The list has no name of its own for a sub-part yet.
-    let place = "Place (no tag): M12 socket, 4-pin 1\u{2026}4";
+    let place = "Place -B01 X01: M12 socket, 4-pin 1\u{2026}4";
     button(&h, place).click();
     h.run_steps(4);
     assert!(preview(&h, 100.0, 150.0).0 > 0);
