@@ -8,6 +8,7 @@ and not the full list of what we use: that is [`ATTRIBUTION.md`](../ATTRIBUTION.
 
 ## What is in it
 
+- `egui-fonts/`: the licences of Hack and Ubuntu Light, two fonts that the interface library builds into the programs.
 - `jpeg-encoder-0.7.1/`: the licences of the library that writes JPEG pictures, one of them from the Independent JPEG Group.
 
 ## What it may depend on
