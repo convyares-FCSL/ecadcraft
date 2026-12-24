@@ -599,6 +599,7 @@ A real job from the first page to an issued book and a tested panel, with no hal
 | FIL-5 | The encoding and compression measured on what is stored by then, decided and built ([brief](briefs/eep-0003-binary-encoding.md)) | JSON records compressed with Zstandard | Owner |
 | FIL-6 | Snapshots kept apart from the program's own types | Not built | Design |
 | FIL-32 | The inspector page (`ecadinspect serve`) reads the file in the encoding and compression chosen, with every stored record in Raw and Readable, and the size of each part before and after compression. After FIL-5 and FIL-6 | It reads what is stored today | Owner |
+| FIL-36 | ECAD keeps a copy of each project, one a day, for the last seven days it was opened, in its own folder on this computer; a file that cannot be read offers them, with their dates, and opens one as a new file | Not built: a file with nothing readable in it depends on a backup or OneDrive. A copy is checked before it takes the place of an older one, and the days kept and the folder are settings | Owner |
 | FIL-19 | A written statement of what the format freeze covers, with the words inside the file settled | Not built | Design |
 
 ## The format freeze
