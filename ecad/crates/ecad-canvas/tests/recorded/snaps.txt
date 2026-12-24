@@ -20,9 +20,9 @@
   256: Some(("Tangent", Vec2 { x: 3.0, y: 3.0 })), 112 numbers 10548.763111, words 10B2B976h
   512: Some(("Nearest", Vec2 { x: 3.873824257211143, y: 2.883278492126445 })), 180 numbers 25664.311875, words FBE65F4Ch
   2048: Some(("Apparent Intersection", Vec2 { x: 3.6396729926381948, y: 4.033657298374063 })), 1053 numbers 170644.063315, words BCDD8025h
-  4133: Some(("Intersection", Vec2 { x: 5.984450557859649, y: 5.354065922853802 })), 720 numbers 59888.040615, words 5F7C0868h
-  4775: Some(("Intersection", Vec2 { x: 5.984450557859649, y: 5.354065922853802 })), 1071 numbers 105048.997117, words 33FA33B7h
-  16383: Some(("Apparent Intersection", Vec2 { x: 3.6396729926381948, y: 4.033657298374063 })), 2098 numbers 260223.74841, words 41931B2Ch
+  4133: Some(("Intersection", Vec2 { x: 5.984450557859649, y: 5.354065922853802 })), 720 numbers 59913.270859, words 17B9B968h
+  4775: Some(("Intersection", Vec2 { x: 5.984450557859649, y: 5.354065922853802 })), 1071 numbers 105069.62993, words A9D761F7h
+  16383: Some(("Apparent Intersection", Vec2 { x: 3.6396729926381948, y: 4.033657298374063 })), 2098 numbers 259960.295672, words 0836002Ch
 > at Vec2 { x: 5.05, y: 3.65 }
 > at Vec2 { x: -2.0, y: 9.0 }
   512: Some(("Nearest", Vec2 { x: -2.496708778563929, y: 8.42808294427525 })), 18 numbers 500.577815, words AA9448ECh
@@ -41,7 +41,7 @@
   2048: Some(("Apparent Intersection", Vec2 { x: -0.9908511454332225, y: 2.729616688765124 })), 738 numbers 93876.661266, words 0E9B9E6Ch
   4133: Some(("Intersection", Vec2 { x: -0.9908511454332225, y: 2.729616688765124 })), 540 numbers 32535.925588, words A32F7C64h
   4775: Some(("Intersection", Vec2 { x: -0.9908511454332225, y: 2.729616688765124 })), 798 numbers 54709.138126, words EE1CDE44h
-  16383: Some(("Intersection", Vec2 { x: -0.9908511454332225, y: 2.729616688765124 })), 1467 numbers 135803.95503, words 27A8EF4Ah
+  16383: Some(("Intersection", Vec2 { x: -0.9908511454332225, y: 2.729616688765124 })), 1467 numbers 135748.668392, words 1CE12564h
 > at Vec2 { x: -0.30000000000000004, y: 6.766666666666667 }
   512: Some(("Nearest", Vec2 { x: -0.42199583496985404, y: 6.626199049105401 })), 18 numbers 538.501676, words AA9448ECh
   4775: Some(("Nearest", Vec2 { x: -0.42199583496985404, y: 6.626199049105401 })), 18 numbers 538.501676, words AA9448ECh
@@ -54,22 +54,22 @@
   512: Some(("Nearest", Vec2 { x: 4.084179718359505, y: 2.6865466539915346 })), 27 numbers 1271.80056, words 7E116313h
   4133: Some(("Center", Vec2 { x: 3.0, y: 3.0 })), 18 numbers 277.406539, words C735C9ECh
   4775: Some(("Center", Vec2 { x: 3.0, y: 3.0 })), 42 numbers 2322.211138, words 2FEE5EC8h
-  16383: Some(("Center", Vec2 { x: 3.0, y: 3.0 })), 63 numbers 4893.438518, words 163A4972h
+  16383: Some(("Center", Vec2 { x: 3.0, y: 3.0 })), 63 numbers 4883.927243, words 5FC11080h
 > at Vec2 { x: 3.0, y: 3.0 }
   1: Some(("Endpoint", Vec2 { x: 1.0, y: 2.0 })), 81 numbers 3774.630294, words 71C3366Eh
   2: Some(("Midpoint", Vec2 { x: 0.0, y: 3.0 })), 81 numbers 4013.247682, words 68B6BB0Fh
   4: Some(("Center", Vec2 { x: 3.0, y: 3.0 })), 72 numbers 2382.052345, words 263C2D80h
   1024: Some(("Geometric Center", Vec2 { x: -0.8068231383754969, y: 4.707793683621567 })), 18 numbers 554.354858, words D5681EE6h
-  16: Some(("Quadrant", Vec2 { x: 3.0, y: 3.0 })), 72 numbers 4336.851557, words C1F9E668h
-  32: Some(("Intersection", Vec2 { x: 0.9999999457877582, y: 2.1355305774201354 })), 594 numbers 55194.979064, words 91C46EA4h
+  16: Some(("Quadrant", Vec2 { x: 3.0, y: 3.0 })), 72 numbers 4436.664751, words C1F9E668h
+  32: Some(("Intersection", Vec2 { x: 0.9999999457877582, y: 2.1355305774201354 })), 594 numbers 53876.237521, words 91C46EA4h
   64: Some(("Insertion", Vec2 { x: 5.0, y: 5.0 })), 18 numbers 503.043858, words 4055A6CCh
   128: Some(("Perpendicular", Vec2 { x: 3.0, y: 3.0 })), 114 numbers 9601.101656, words B6228BCFh
-  256: Some(("Tangent", Vec2 { x: 3.0, y: 3.0 })), 126 numbers 10737.593905, words 94B24890h
-  512: Some(("Nearest", Vec2 { x: 3.0, y: 3.0 })), 180 numbers 24757.746128, words FBE65F4Ch
-  2048: Some(("Apparent Intersection", Vec2 { x: 3.6396729926381948, y: 4.033657298374063 })), 1071 numbers 167804.819537, words 1DCBDE45h
-  4133: Some(("Center", Vec2 { x: 3.0, y: 3.0 })), 729 numbers 57803.217031, words 680E08BAh
-  4775: Some(("Center", Vec2 { x: 3.0, y: 3.0 })), 1080 numbers 98803.595679, words 06F90471h
-  16383: Some(("Center", Vec2 { x: 3.0, y: 3.0 })), 2139 numbers 256729.041473, words D0A09B39h
+  256: Some(("Tangent", Vec2 { x: 3.0, y: 3.0 })), 126 numbers 10747.972588, words 94B24890h
+  512: Some(("Nearest", Vec2 { x: 3.0, y: 3.0 })), 180 numbers 24775.25932, words FBE65F4Ch
+  2048: Some(("Apparent Intersection", Vec2 { x: 3.6396729926381948, y: 4.033657298374063 })), 1071 numbers 167996.540371, words 1DCBDE45h
+  4133: Some(("Center", Vec2 { x: 3.0, y: 3.0 })), 729 numbers 57713.064723, words 680E08BAh
+  4775: Some(("Center", Vec2 { x: 3.0, y: 3.0 })), 1080 numbers 99232.615166, words D6110DB1h
+  16383: Some(("Center", Vec2 { x: 3.0, y: 3.0 })), 2139 numbers 255378.587109, words B7C659B1h
 > at Vec2 { x: 6.35, y: 2.8833333333333333 }
 > at Vec2 { x: 3.7, y: 1.2666666666666666 }
   2: Some(("Midpoint", Vec2 { x: 4.0, y: 0.0 })), 27 numbers 370.287746, words 4DDF25E5h
@@ -81,8 +81,8 @@
   512: Some(("Nearest", Vec2 { x: 3.094557762287386, y: 0.3182481403425337 })), 63 numbers 5738.162783, words 3A178053h
   2048: Some(("Apparent Intersection", Vec2 { x: 3.5743314726169544, y: 0.0 })), 45 numbers 3354.010142, words B829C925h
   4133: Some(("Intersection", Vec2 { x: 3.5743314726169544, y: 0.0 })), 63 numbers 3199.316347, words AD1EB8DEh
-  4775: Some(("Intersection", Vec2 { x: 3.5743314726169544, y: 0.0 })), 153 numbers 12833.242444, words 232B58C8h
-  16383: Some(("Intersection", Vec2 { x: 3.5743314726169544, y: 0.0 })), 174 numbers 15424.10714, words 292E5F32h
+  4775: Some(("Intersection", Vec2 { x: 3.5743314726169544, y: 0.0 })), 153 numbers 12828.645013, words 8DE02788h
+  16383: Some(("Intersection", Vec2 { x: 3.5743314726169544, y: 0.0 })), 174 numbers 15407.350115, words 2FCA202Eh
 > at Vec2 { x: 1.0499999999999998, y: -0.3499999999999999 }
   1: Some(("Endpoint", Vec2 { x: 0.0, y: 0.0 })), 36 numbers 285.014634, words 0A770448h
   2: Some(("Midpoint", Vec2 { x: 4.0, y: 0.0 })), 45 numbers 874.600167, words BC7574F3h
@@ -94,9 +94,9 @@
   256: Some(("Tangent", Vec2 { x: 1.0836725659469881, y: -0.5110809112715988 })), 87 numbers 6801.403169, words 6830B8C2h
   512: Some(("Nearest", Vec2 { x: 0.987724857798979, y: -0.45698550070431443 })), 153 numbers 14625.148852, words 7B9FBD73h
   2048: Some(("Apparent Intersection", Vec2 { x: 1.0000009856410708, y: -0.4641021841977051 })), 945 numbers 122244.696808, words 240D3365h
-  4133: Some(("Intersection", Vec2 { x: 1.1631120578915684, y: 0.0 })), 513 numbers 29482.206296, words C942304Eh
-  4775: Some(("Intersection", Vec2 { x: 1.1631120578915684, y: 0.0 })), 789 numbers 55237.973656, words FBF3EBFAh
-  16383: Some(("Intersection", Vec2 { x: 1.1631120578915684, y: 0.0 })), 1656 numbers 162094.905739, words 4B64A766h
+  4133: Some(("Intersection", Vec2 { x: 1.1631120578915684, y: 0.0 })), 513 numbers 29507.436539, words 7EA0614Eh
+  4775: Some(("Intersection", Vec2 { x: 1.1631120578915684, y: 0.0 })), 789 numbers 55258.606468, words 40D0A63Ah
+  16383: Some(("Intersection", Vec2 { x: 1.1631120578915684, y: 0.0 })), 1656 numbers 162103.378957, words 7ACEEF66h
 > at Vec2 { x: 0.0, y: 0.0 }
   1: Some(("Endpoint", Vec2 { x: 0.0, y: 0.0 })), 18 numbers 47.827155, words C464276Ch
   4: Some(("Center", Vec2 { x: 5.0, y: -3.061616997868383e-16 })), 36 numbers 798.366199, words 75E73BC8h
@@ -108,7 +108,7 @@
   2048: Some(("Apparent Intersection", Vec2 { x: 0.0, y: 0.0 })), 81 numbers 9157.674886, words 26574D65h
   4133: Some(("Endpoint", Vec2 { x: 0.0, y: 0.0 })), 90 numbers 4457.616491, words 532C0968h
   4775: Some(("Endpoint", Vec2 { x: 0.0, y: 0.0 })), 159 numbers 10754.110829, words AE12F14Bh
-  16383: Some(("Endpoint", Vec2 { x: 0.0, y: 0.0 })), 286 numbers 23971.12321, words 7E4C1F9Fh
+  16383: Some(("Endpoint", Vec2 { x: 0.0, y: 0.0 })), 286 numbers 23871.578174, words 03FB9FEFh
 > at Vec2 { x: 8.35, y: -0.11666666666666665 }
   1: Some(("Endpoint", Vec2 { x: 8.0, y: 0.0 })), 27 numbers 386.897696, words F38B27DAh
   2: Some(("Midpoint", Vec2 { x: 9.324407192960177, y: 0.6133999106586163 })), 27 numbers 494.326972, words 4DDF25E5h
@@ -121,7 +121,7 @@
   2048: Some(("Apparent Intersection", Vec2 { x: 8.0, y: 0.0 })), 99 numbers 15291.774049, words 14807B85h
   4133: Some(("Endpoint", Vec2 { x: 8.0, y: 0.0 })), 135 numbers 7037.979229, words 911F01FEh
   4775: Some(("Endpoint", Vec2 { x: 8.0, y: 0.0 })), 291 numbers 29010.814413, words 5E8D471Ch
-  16383: Some(("Endpoint", Vec2 { x: 8.0, y: 0.0 })), 407 numbers 38476.215205, words AC518C6Fh
+  16383: Some(("Endpoint", Vec2 { x: 8.0, y: 0.0 })), 407 numbers 38380.121984, words 6C990B03h
 > at Vec2 { x: 10.2, y: -1.2333333333333334 }
   1: Some(("Endpoint", Vec2 { x: 10.0, y: 0.0 })), 54 numbers 1469.687374, words D67D5124h
   2: Some(("Midpoint", Vec2 { x: 10.0, y: 0.0 })), 81 numbers 3875.454652, words 68B6BB0Fh
@@ -133,9 +133,9 @@
   256: Some(("Tangent", Vec2 { x: 1.7582246185625676, y: -3.80669047550575 })), 153 numbers 12577.033698, words 814BC461h
   512: Some(("Nearest", Vec2 { x: 10.17662065346356, y: -1.3120009232907486 })), 225 numbers 27049.596664, words 879EF7F3h
   2048: Some(("Apparent Intersection", Vec2 { x: 9.850138185649872, y: -1.2149730779325798 })), 1395 numbers 214604.646275, words 6CB09485h
-  4133: Some(("Intersection", Vec2 { x: 9.850138185649872, y: -1.2149730779325798 })), 837 numbers 65580.392047, words 6F86D946h
-  4775: Some(("Intersection", Vec2 { x: 9.850138185649872, y: -1.2149730779325798 })), 1287 numbers 115844.804172, words A321D72Eh
-  16383: Some(("Intersection", Vec2 { x: 9.850138185649872, y: -1.2149730779325798 })), 2313 numbers 287637.762168, words 3054B6D6h
+  4133: Some(("Intersection", Vec2 { x: 9.850138185649872, y: -1.2149730779325798 })), 837 numbers 65605.622291, words 80610A46h
+  4775: Some(("Intersection", Vec2 { x: 9.850138185649872, y: -1.2149730779325798 })), 1287 numbers 115593.511028, words F77450EEh
+  16383: Some(("Intersection", Vec2 { x: 9.850138185649872, y: -1.2149730779325798 })), 2313 numbers 287661.846796, words 10D83AD6h
 > at Vec2 { x: 10.55, y: -1.3499999999999999 }
   512: Some(("Nearest", Vec2 { x: 10.530074920107989, y: -1.4170445605641941 })), 18 numbers 514.341318, words AA9448ECh
   4775: Some(("Nearest", Vec2 { x: 10.530074920107989, y: -1.4170445605641941 })), 18 numbers 514.341318, words AA9448ECh
@@ -164,9 +164,9 @@
   256: Some(("Tangent", Vec2 { x: 5.445017019640524, y: 5.661971009722807 })), 153 numbers 14289.542368, words 3E316AD5h
   512: Some(("Nearest", Vec2 { x: 10.135689778898438, y: 2.7279888554304534 })), 225 numbers 32072.146469, words 879EF7F3h
   2048: Some(("Apparent Intersection", Vec2 { x: 10.279856029907101, y: 2.562555992608914 })), 1125 numbers 195923.464446, words AD00A8A5h
-  4133: Some(("Intersection", Vec2 { x: 9.21554944214035, y: 1.0459340771461987 })), 774 numbers 76321.314874, words 23FF1CECh
-  4775: Some(("Intersection", Vec2 { x: 9.21554944214035, y: 1.0459340771461987 })), 1212 numbers 125629.734711, words 08DD5750h
-  16383: Some(("Apparent Intersection", Vec2 { x: 10.279856029907101, y: 2.562555992608914 })), 2302 numbers 317772.124233, words 3005A173h
+  4133: Some(("Intersection", Vec2 { x: 9.21554944214035, y: 1.0459340771461987 })), 774 numbers 76346.545117, words FDD3CDECh
+  4775: Some(("Intersection", Vec2 { x: 9.21554944214035, y: 1.0459340771461987 })), 1212 numbers 125650.367523, words 4BC00110h
+  16383: Some(("Apparent Intersection", Vec2 { x: 10.279856029907101, y: 2.562555992608914 })), 2302 numbers 317796.208861, words F72DAA73h
 > at Vec2 { x: 6.752267294011048, y: 5.07769905272589 }
   4: Some(("Center", Vec2 { x: 2.0, y: -1.0 })), 27 numbers 403.570967, words F206A79Ah
   32: Some(("Intersection", Vec2 { x: 6.436456744966856, y: 5.047135813758285 })), 18 numbers 468.997346, words 35A03C24h
@@ -176,7 +176,7 @@
   2048: Some(("Apparent Intersection", Vec2 { x: 6.436456744966856, y: 5.047135813758285 })), 36 numbers 2736.96029, words 7FE9A74Ch
   4133: Some(("Intersection", Vec2 { x: 6.436456744966856, y: 5.047135813758285 })), 36 numbers 1176.533587, words FA98BC00h
   4775: Some(("Intersection", Vec2 { x: 6.436456744966856, y: 5.047135813758285 })), 93 numbers 10532.728366, words C0EE847Bh
-  16383: Some(("Intersection", Vec2 { x: 6.436456744966856, y: 5.047135813758285 })), 163 numbers 18049.734487, words D9274731h
+  16383: Some(("Intersection", Vec2 { x: 6.436456744966856, y: 5.047135813758285 })), 163 numbers 18012.577091, words EBBDFB4Dh
 > at Vec2 { x: -4.45, y: 6.15 }
   4: Some(("Center", Vec2 { x: -3.333333333333334, y: 6.666666666666667 })), 18 numbers 155.793564, words C735C9ECh
   512: Some(("Nearest", Vec2 { x: -3.353638766730864, y: 7.129282443225317 })), 18 numbers 478.746127, words AA9448ECh
@@ -187,15 +187,15 @@
   1: Some(("Endpoint", Vec2 { x: 0.0, y: 0.0 })), 36 numbers 300.101119, words 0A770448h
   2: Some(("Midpoint", Vec2 { x: 4.0, y: 0.0 })), 54 numbers 1107.008236, words 7479317Ah
   4: Some(("Center", Vec2 { x: 2.0, y: -1.0 })), 63 numbers 1524.039747, words 051DFF52h
-  16: Some(("Quadrant", Vec2 { x: 2.999999999999999, y: -1.0 })), 63 numbers 2215.278113, words 45D00CC5h
+  16: Some(("Quadrant", Vec2 { x: 2.999999999999999, y: -1.0 })), 63 numbers 2209.039788, words 45D00CC5h
   32: Some(("Intersection", Vec2 { x: 2.713508612812771, y: -0.9897271441876252 })), 441 numbers 26983.316992, words 31097BBAh
   128: Some(("Perpendicular", Vec2 { x: 5.831452829779721, y: -0.43115901091438324 })), 102 numbers 8926.588426, words AA3DE30Fh
   256: Some(("Tangent", Vec2 { x: 1.0754513436425153, y: -0.5065813079568824 })), 87 numbers 6832.027502, words 5355EA4Eh
   512: Some(("Nearest", Vec2 { x: 2.0298574998546672, y: -0.8805700005813275 })), 153 numbers 14547.076181, words 7B9FBD73h
   2048: Some(("Apparent Intersection", Vec2 { x: 2.713508612812771, y: -0.9897271441876252 })), 927 numbers 120051.859407, words 05B8CD45h
-  4133: Some(("Intersection", Vec2 { x: 2.713508612812771, y: -0.9897271441876252 })), 522 numbers 30590.18131, words BD09B718h
-  4775: Some(("Intersection", Vec2 { x: 2.713508612812771, y: -0.9897271441876252 })), 807 numbers 55585.786166, words 614D0143h
-  16383: Some(("Intersection", Vec2 { x: 2.713508612812771, y: -0.9897271441876252 })), 1656 numbers 164265.244819, words 6D26A585h
+  4133: Some(("Intersection", Vec2 { x: 2.713508612812771, y: -0.9897271441876252 })), 522 numbers 30615.411553, words 867E2818h
+  4775: Some(("Intersection", Vec2 { x: 2.713508612812771, y: -0.9897271441876252 })), 807 numbers 55606.418979, words 96A2F683h
+  16383: Some(("Intersection", Vec2 { x: 2.713508612812771, y: -0.9897271441876252 })), 1656 numbers 164267.479713, words 9F4DF281h
 > at Vec2 { x: 7.630307731800217, y: -0.1568217216335221 }
   1: Some(("Endpoint", Vec2 { x: 8.0, y: 0.0 })), 18 numbers 173.068956, words C464276Ch
   32: Some(("Intersection", Vec2 { x: 8.0, y: 0.0 })), 18 numbers 366.500823, words 35A03C24h
@@ -204,7 +204,7 @@
   2048: Some(("Apparent Intersection", Vec2 { x: 8.0, y: 0.0 })), 18 numbers 651.374194, words E044636Ch
   4133: Some(("Endpoint", Vec2 { x: 8.0, y: 0.0 })), 27 numbers 536.455032, words 8B4994B6h
   4775: Some(("Endpoint", Vec2 { x: 8.0, y: 0.0 })), 66 numbers 4915.895274, words 6919C345h
-  16383: Some(("Endpoint", Vec2 { x: 8.0, y: 0.0 })), 75 numbers 6688.196559, words 1ACC3720h
+  16383: Some(("Endpoint", Vec2 { x: 8.0, y: 0.0 })), 75 numbers 6588.651523, words D9A57A30h
 > at Vec2 { x: -4.8, y: -8.733333333333333 }
   32: Some(("Intersection", Vec2 { x: -4.015374134834443, y: -9.850419194126324 })), 18 numbers -0.85877, words 35A03C24h
   512: Some(("Nearest", Vec2 { x: -5.026500283887126, y: -9.003866115836086 })), 36 numbers 611.67093, words 2AE8644Ch
@@ -223,9 +223,9 @@
   256: Some(("Tangent", Vec2 { x: 1.0836725659469881, y: -0.5110809112715988 })), 87 numbers 6801.403169, words 6830B8C2h
   512: Some(("Nearest", Vec2 { x: 0.987724857798979, y: -0.45698550070431443 })), 153 numbers 14625.148852, words 7B9FBD73h
   2048: Some(("Apparent Intersection", Vec2 { x: 1.0000009856410708, y: -0.4641021841977051 })), 945 numbers 122244.696808, words 240D3365h
-  4133: Some(("Intersection", Vec2 { x: 1.1631120578915684, y: 0.0 })), 513 numbers 29482.206296, words C942304Eh
-  4775: Some(("Intersection", Vec2 { x: 1.1631120578915684, y: 0.0 })), 789 numbers 55237.973656, words FBF3EBFAh
-  16383: Some(("Intersection", Vec2 { x: 1.1631120578915684, y: 0.0 })), 1656 numbers 162094.905739, words 4B64A766h
+  4133: Some(("Intersection", Vec2 { x: 1.1631120578915684, y: 0.0 })), 513 numbers 29507.436539, words 7EA0614Eh
+  4775: Some(("Intersection", Vec2 { x: 1.1631120578915684, y: 0.0 })), 789 numbers 55258.606468, words 40D0A63Ah
+  16383: Some(("Intersection", Vec2 { x: 1.1631120578915684, y: 0.0 })), 1656 numbers 162103.378957, words 7ACEEF66h
 > at Vec2 { x: 4.0, y: 8.0 }
   1: Some(("Endpoint", Vec2 { x: 4.0, y: 8.0 })), 18 numbers 277.990265, words C464276Ch
   4: Some(("Center", Vec2 { x: -3.333333333333334, y: 6.666666666666667 })), 27 numbers 143.949025, words F206A79Ah
@@ -236,7 +236,7 @@
   2048: Some(("Apparent Intersection", Vec2 { x: 3.9999999999999996, y: 8.000000000000002 })), 18 numbers 756.295503, words E044636Ch
   4133: Some(("Endpoint", Vec2 { x: 4.0, y: 8.0 })), 45 numbers 1147.354243, words 3DEA2C92h
   4775: Some(("Endpoint", Vec2 { x: 4.0, y: 8.0 })), 66 numbers 3659.055659, words 231EDF31h
-  16383: Some(("Endpoint", Vec2 { x: 4.0, y: 8.0 })), 103 numbers 8893.885816, words FE98E9C6h
+  16383: Some(("Endpoint", Vec2 { x: 4.0, y: 8.0 })), 103 numbers 8794.34078, words 0302ECD6h
 > at Vec2 { x: 5.3999999999999995, y: 3.8208333333333333 }
   1: Some(("Endpoint", Vec2 { x: 6.052267294011048, y: 5.311032386059224 })), 18 numbers 275.232912, words C464276Ch
   2: Some(("Midpoint", Vec2 { x: 7.0, y: 4.0 })), 18 numbers 295.727004, words 0F14935Eh
@@ -262,9 +262,9 @@
   256: Some(("Tangent", Vec2 { x: 1.6258542467891184, y: -3.6898699754989983 })), 168 numbers 15581.182942, words E71015BEh
   512: Some(("Nearest", Vec2 { x: 9.99581593457645, y: -0.20450708504114154 })), 207 numbers 27902.816353, words BF66B553h
   2048: Some(("Apparent Intersection", Vec2 { x: 10.0, y: -3.552713678800501e-15 })), 1350 numbers 218890.672627, words 319E5A2Ch
-  4133: Some(("Intersection", Vec2 { x: 10.0, y: -3.552713678800501e-15 })), 792 numbers 67629.33342, words A1564514h
-  4775: Some(("Intersection", Vec2 { x: 10.0, y: -3.552713678800501e-15 })), 1242 numbers 117542.380816, words CFCDD082h
-  16383: Some(("Intersection", Vec2 { x: 10.0, y: -3.552713678800501e-15 })), 2304 numbers 297998.389862, words 64A145D2h
+  4133: Some(("Intersection", Vec2 { x: 10.0, y: -3.552713678800501e-15 })), 792 numbers 67654.563663, words F0D4F614h
+  4775: Some(("Intersection", Vec2 { x: 10.0, y: -3.552713678800501e-15 })), 1242 numbers 117563.013629, words 6D27BA42h
+  16383: Some(("Intersection", Vec2 { x: 10.0, y: -3.552713678800501e-15 })), 2304 numbers 298022.47449, words B9C0284Eh
 > at Vec2 { x: 1.0499999999999998, y: 7.65 }
   128: Some(("Perpendicular", Vec2 { x: 0.99999079999304, y: 25.000012799998878 })), 12 numbers 280.99824, words 3CA9AD53h
   512: Some(("Nearest", Vec2 { x: 0.999997739999556, y: 7.649999979999092 })), 18 numbers 606.014595, words AA9448ECh
@@ -282,7 +282,7 @@
   2048: Some(("Apparent Intersection", Vec2 { x: 10.0, y: 0.0 })), 81 numbers 11508.924442, words 26574D65h
   4133: Some(("Endpoint", Vec2 { x: 10.0, y: 0.0 })), 126 numbers 7233.288031, words 67845798h
   4775: Some(("Endpoint", Vec2 { x: 10.0, y: 0.0 })), 258 numbers 23550.805267, words 0BD460DAh
-  16383: Some(("Endpoint", Vec2 { x: 10.0, y: 0.0 })), 398 numbers 39914.356081, words EA60845Dh
+  16383: Some(("Endpoint", Vec2 { x: 10.0, y: 0.0 })), 398 numbers 40391.315312, words 45E3CE6Fh
 > at Vec2 { x: -11.437720004891862, y: -6.117266666666667 }
   1: Some(("Endpoint", Vec2 { x: -15.002932115646331, y: -3.3357261394895055 })), 18 numbers -202.63486, words C464276Ch
   4: Some(("Center", Vec2 { x: 5.6823009431252025, y: 5.848899870578887 })), 18 numbers 340.538118, words C735C9ECh
@@ -314,7 +314,7 @@
   2048: Some(("Apparent Intersection", Vec2 { x: 125.33996393345716, y: 106.63798982163591 })), 18 numbers 1096.716788, words E044636Ch
   4133: Some(("Intersection", Vec2 { x: 125.33996393345716, y: 106.63798982163591 })), 36 numbers 2745.476996, words FA98BC00h
   4775: Some(("Perpendicular", Vec2 { x: 120.66115940560803, y: 101.90441657185666 })), 78 numbers 14531.785299, words DB2112E4h
-  16383: Some(("Perpendicular", Vec2 { x: 120.66115940560803, y: 101.90441657185666 })), 118 numbers 23413.770902, words 6AE8BA23h
+  16383: Some(("Perpendicular", Vec2 { x: 120.66115940560803, y: 101.90441657185666 })), 118 numbers 23388.999305, words 36A9B2EBh
 > at Vec2 { x: 10.35, y: -0.11666666666666665 }
   1: Some(("Endpoint", Vec2 { x: 10.0, y: 0.0 })), 18 numbers 184.507186, words C464276Ch
   2: Some(("Midpoint", Vec2 { x: 10.0, y: 0.0 })), 18 numbers 212.484278, words 0F14935Eh
@@ -325,9 +325,9 @@
   256: Some(("Tangent", Vec2 { x: 1.6258542467891184, y: -3.6898699754989983 })), 39 numbers 1327.3111, words 04E9DDCDh
   512: Some(("Nearest", Vec2 { x: 9.998811576681385, y: -0.1090083521394689 })), 27 numbers 1192.345657, words 7E116313h
   2048: Some(("Apparent Intersection", Vec2 { x: 10.0, y: -3.552713678800501e-15 })), 18 numbers 662.812424, words E044636Ch
-  4133: Some(("Intersection", Vec2 { x: 10.0, y: -3.552713678800501e-15 })), 45 numbers 1097.706515, words 3B32146Eh
-  4775: Some(("Intersection", Vec2 { x: 10.0, y: -3.552713678800501e-15 })), 96 numbers 7862.250359, words 6F9140D5h
-  16383: Some(("Intersection", Vec2 { x: 10.0, y: -3.552713678800501e-15 })), 139 numbers 10442.244719, words 4C0229DBh
+  4133: Some(("Intersection", Vec2 { x: 10.0, y: -3.552713678800501e-15 })), 45 numbers 1122.936758, words 3E22456Eh
+  4775: Some(("Intersection", Vec2 { x: 10.0, y: -3.552713678800501e-15 })), 96 numbers 7887.480602, words 702471D5h
+  16383: Some(("Intersection", Vec2 { x: 10.0, y: -3.552713678800501e-15 })), 139 numbers 10371.381741, words EFE11767h
 > at Vec2 { x: 0.7, y: -0.3583333333333333 }
   1: Some(("Endpoint", Vec2 { x: 0.0, y: 0.0 })), 18 numbers 47.827155, words C464276Ch
   4: Some(("Center", Vec2 { x: 2.0, y: -1.0 })), 45 numbers 1035.359753, words C72F6676h
@@ -337,9 +337,9 @@
   256: Some(("Tangent", Vec2 { x: 1.0942364403758014, y: -0.5168260199800194 })), 58 numbers 2775.677353, words B43B1DE7h
   512: Some(("Nearest", Vec2 { x: 0.7397966957670796, y: -0.3002243898763295 })), 81 numbers 8035.37303, words D73002F3h
   2048: Some(("Apparent Intersection", Vec2 { x: 1.0000009856410708, y: -0.4641021841977051 })), 243 numbers 29384.175566, words 6BCC0C85h
-  4133: Some(("Intersection", Vec2 { x: 0.3542486889354093, y: 0.0 })), 153 numbers 7925.981045, words C6025C2Eh
-  4775: Some(("Intersection", Vec2 { x: 0.3542486889354093, y: 0.0 })), 273 numbers 21739.860765, words 7EB233AEh
-  16383: Some(("Intersection", Vec2 { x: 0.3542486889354093, y: 0.0 })), 553 numbers 54443.597538, words 2987CD6Fh
+  4133: Some(("Intersection", Vec2 { x: 0.3542486889354093, y: 0.0 })), 153 numbers 7951.211288, words 10590D2Eh
+  4775: Some(("Intersection", Vec2 { x: 0.3542486889354093, y: 0.0 })), 273 numbers 21765.091008, words A287E4AEh
+  16383: Some(("Intersection", Vec2 { x: 0.3542486889354093, y: 0.0 })), 553 numbers 54431.670385, words C94E778Bh
 > at Vec2 { x: 1.0499999999999998, y: -0.3499999999999999 }
   1: Some(("Endpoint", Vec2 { x: 0.0, y: 0.0 })), 36 numbers 285.014634, words 0A770448h
   2: Some(("Midpoint", Vec2 { x: 4.0, y: 0.0 })), 45 numbers 874.600167, words BC7574F3h
@@ -351,9 +351,9 @@
   256: Some(("Tangent", Vec2 { x: 1.0836725659469881, y: -0.5110809112715988 })), 87 numbers 6801.403169, words 6830B8C2h
   512: Some(("Nearest", Vec2 { x: 0.987724857798979, y: -0.45698550070431443 })), 153 numbers 14625.148852, words 7B9FBD73h
   2048: Some(("Apparent Intersection", Vec2 { x: 1.0000009856410708, y: -0.4641021841977051 })), 945 numbers 122244.696808, words 240D3365h
-  4133: Some(("Intersection", Vec2 { x: 1.1631120578915684, y: 0.0 })), 513 numbers 29482.206296, words C942304Eh
-  4775: Some(("Intersection", Vec2 { x: 1.1631120578915684, y: 0.0 })), 789 numbers 55237.973656, words FBF3EBFAh
-  16383: Some(("Intersection", Vec2 { x: 1.1631120578915684, y: 0.0 })), 1656 numbers 162094.905739, words 4B64A766h
+  4133: Some(("Intersection", Vec2 { x: 1.1631120578915684, y: 0.0 })), 513 numbers 29507.436539, words 7EA0614Eh
+  4775: Some(("Intersection", Vec2 { x: 1.1631120578915684, y: 0.0 })), 789 numbers 55258.606468, words 40D0A63Ah
+  16383: Some(("Intersection", Vec2 { x: 1.1631120578915684, y: 0.0 })), 1656 numbers 162103.378957, words 7ACEEF66h
 > at Vec2 { x: 7.799999999999999, y: 4.599999999999999 }
   2: Some(("Midpoint", Vec2 { x: 7.799999999999999, y: 4.599999999999999 })), 18 numbers 308.299392, words 0F14935Eh
   4: Some(("Center", Vec2 { x: -2.6000000000000014, y: -3.1999999999999993 })), 18 numbers -52.372338, words C735C9ECh
@@ -364,7 +364,7 @@
   2048: Some(("Apparent Intersection", Vec2 { x: 8.0, y: 4.32595508889071 })), 18 numbers 756.747494, words E044636Ch
   4133: Some(("Intersection", Vec2 { x: 8.0, y: 4.32595508889071 })), 27 numbers 553.383728, words 8B6D80D2h
   4775: Some(("Midpoint", Vec2 { x: 7.799999999999999, y: 4.599999999999999 })), 60 numbers 4424.933565, words 2FA83296h
-  16383: Some(("Midpoint", Vec2 { x: 7.799999999999999, y: 4.599999999999999 })), 80 numbers 7852.111598, words AAF48F11h
+  16383: Some(("Midpoint", Vec2 { x: 7.799999999999999, y: 4.599999999999999 })), 80 numbers 7814.954201, words 99F03175h
 > at Vec2 { x: 0.35, y: 7.884645833333333 }
   1: Some(("Endpoint", Vec2 { x: 0.0, y: 6.0 })), 18 numbers 170.419495, words C464276Ch
   4: Some(("Center", Vec2 { x: 2.0, y: -1.0 })), 27 numbers 403.570967, words F206A79Ah
@@ -406,7 +406,7 @@
   2048: Some(("Apparent Intersection", Vec2 { x: 40.99721734778021, y: 6.684020910894323 })), 18 numbers 867.641792, words E044636Ch
   4133: Some(("Intersection", Vec2 { x: 40.99721734778021, y: 6.684020910894323 })), 36 numbers 1702.702974, words FA98BC00h
   4775: Some(("Intersection", Vec2 { x: 40.99721734778021, y: 6.684020910894323 })), 93 numbers 14734.509366, words 1F118393h
-  16383: Some(("Insertion", Vec2 { x: 40.0, y: 12.0 })), 142 numbers 20259.721198, words 5A4D2EEEh
+  16383: Some(("Insertion", Vec2 { x: 40.0, y: 12.0 })), 142 numbers 20222.563802, words E3C0E30Ah
 > at Vec2 { x: 40.7, y: 11.766666666666667 }
 > at Vec2 { x: 17.26227999510814, y: 9999978.65 }
 > at Vec2 { x: 46.66549795496566, y: 7648409.990295792 }
@@ -437,27 +437,27 @@
   256: Some(("Tangent", Vec2 { x: 31.0, y: -18.0 })), 282 numbers 22688.771607, words 3974191Ch
   512: Some(("Nearest", Vec2 { x: 31.08599673451234, y: -20.392736829033005 })), 621 numbers 64713.875829, words E8F7C9B3h
   2048: Some(("Apparent Intersection", Vec2 { x: 31.153667676448205, y: -20.335738380945436 })), 2313 numbers 303047.965527, words 092A74E5h
-  4133: Some(("Intersection", Vec2 { x: 30.90603423870771, y: -20.54431714816838 })), 2313 numbers 136702.086512, words C27C8F4Eh
-  4775: Some(("Intersection", Vec2 { x: 30.90603423870771, y: -20.54431714816838 })), 2313 numbers 134486.186042, words 6CB93CEEh
-  16383: Some(("Intersection", Vec2 { x: 30.90603423870771, y: -20.54431714816838 })), 2313 numbers 213808.950262, words C04533CBh
+  4133: Some(("Intersection", Vec2 { x: 30.90603423870771, y: -20.54431714816838 })), 2313 numbers 136777.777242, words 5E7CE24Eh
+  4775: Some(("Intersection", Vec2 { x: 30.90603423870771, y: -20.54431714816838 })), 2313 numbers 134555.746865, words 9F6B336Eh
+  16383: Some(("Intersection", Vec2 { x: 30.90603423870771, y: -20.54431714816838 })), 2313 numbers 213796.074864, words 88E48539h
 > at Vec2 { x: -9850942.856619954, y: -174014.48669815063 }
 > at Vec2 { x: -734206922.7611486, y: 748066556.4302298 }
 > at Vec2 { x: 1370235248.5941706, y: 1235699692.4335551 }
 > at Vec2 { x: 31.05, y: -526662279.74845314 }
 > at Vec2 { x: 30.0, y: -20.0 }
-  1: Some(("Endpoint", Vec2 { x: 30.0, y: -19.0 })), 63 numbers 685.58387, words 1707C192h
+  1: Some(("Endpoint", Vec2 { x: 30.0, y: -19.0 })), 63 numbers 686.957708, words 1707C192h
   2: Some(("Midpoint", Vec2 { x: 30.0, y: -20.343381755402255 })), 72 numbers 1287.478112, words 5E7DD488h
-  4: Some(("Center", Vec2 { x: 30.0, y: -22.0 })), 54 numbers 1221.499684, words 115F07A4h
+  4: Some(("Center", Vec2 { x: 30.0, y: -22.0 })), 54 numbers 1222.915227, words 115F07A4h
   16: Some(("Quadrant", Vec2 { x: 29.625242214426567, y: -18.097501545573625 })), 18 numbers 204.713598, words 4E61E696h
-  32: Some(("Intersection", Vec2 { x: 30.000000000000004, y: -19.965931928176147 })), 369 numbers 22633.520573, words C572BD6Ah
+  32: Some(("Intersection", Vec2 { x: 30.000000000000004, y: -19.965931928176147 })), 369 numbers 22633.864672, words C572BD6Ah
   64: Some(("Insertion", Vec2 { x: 30.0, y: -20.0 })), 18 numbers 291.965079, words 4055A6CCh
   128: Some(("Perpendicular", Vec2 { x: 30.0, y: -21.0 })), 126 numbers 10256.102221, words 24F3748Fh
   256: Some(("Tangent", Vec2 { x: 28.903245809503975, y: -21.406408939724848 })), 76 numbers 5093.318845, words 1ED58310h
-  512: Some(("Nearest", Vec2 { x: 30.0, y: -20.0 })), 198 numbers 21359.144251, words BC9BC2ACh
-  2048: Some(("Apparent Intersection", Vec2 { x: 30.000000000000004, y: -19.965931928176147 })), 711 numbers 90761.009786, words 3E7DF3C5h
-  4133: Some(("Intersection", Vec2 { x: 30.000000000000004, y: -19.965931928176147 })), 468 numbers 25328.23666, words 8ADC5F64h
-  4775: Some(("Intersection", Vec2 { x: 30.000000000000004, y: -19.965931928176147 })), 840 numbers 56552.364794, words 5BA82AF0h
-  16383: Some(("Intersection", Vec2 { x: 30.000000000000004, y: -19.965931928176147 })), 1570 numbers 149148.734005, words DACB9777h
+  512: Some(("Nearest", Vec2 { x: 30.0, y: -20.0 })), 198 numbers 21360.34954, words BC9BC2ACh
+  2048: Some(("Apparent Intersection", Vec2 { x: 30.000000000000004, y: -19.965931928176147 })), 711 numbers 90762.756878, words 3E7DF3C5h
+  4133: Some(("Intersection", Vec2 { x: 30.000000000000004, y: -19.965931928176147 })), 468 numbers 25331.370139, words 8ADC5F64h
+  4775: Some(("Intersection", Vec2 { x: 30.000000000000004, y: -19.965931928176147 })), 840 numbers 56555.519815, words 5BA82AF0h
+  16383: Some(("Intersection", Vec2 { x: 30.000000000000004, y: -19.965931928176147 })), 1570 numbers 149088.078547, words 7A56A8A5h
 > at Vec2 { x: 30.35, y: -20.116666666666667 }
   1: Some(("Endpoint", Vec2 { x: 30.0, y: -21.0 })), 261 numbers 4524.007092, words 33C2D706h
   2: Some(("Midpoint", Vec2 { x: 30.0, y: -20.343381755402255 })), 252 numbers 5713.389079, words 9FAC3B14h
@@ -470,6 +470,6 @@
   256: Some(("Tangent", Vec2 { x: 28.903245809503975, y: -21.406408939724848 })), 313 numbers 24965.125477, words A4F0E52Ch
   512: Some(("Nearest", Vec2 { x: 30.317029727167295, y: -20.168314245154882 })), 639 numbers 66717.940628, words F1C85453h
   2048: Some(("Apparent Intersection", Vec2 { x: 30.041831135605477, y: -20.114596904619564 })), 2313 numbers 302512.633035, words 092A74E5h
-  4133: Some(("Intersection", Vec2 { x: 30.041831135605477, y: -20.114596904619564 })), 2313 numbers 138646.357776, words 051CD9CEh
-  4775: Some(("Intersection", Vec2 { x: 30.041831135605477, y: -20.114596904619564 })), 2313 numbers 131949.430203, words 2CAB587Fh
-  16383: Some(("Intersection", Vec2 { x: 30.041831135605477, y: -20.114596904619564 })), 2313 numbers 212652.375889, words E1688145h
+  4133: Some(("Intersection", Vec2 { x: 30.041831135605477, y: -20.114596904619564 })), 2313 numbers 138722.048507, words 57BFACCEh
+  4775: Some(("Intersection", Vec2 { x: 30.041831135605477, y: -20.114596904619564 })), 2313 numbers 132015.926072, words 3D288BFFh
+  16383: Some(("Intersection", Vec2 { x: 30.041831135605477, y: -20.114596904619564 })), 2313 numbers 212644.097922, words 8EBF3257h

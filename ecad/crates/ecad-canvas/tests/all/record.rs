@@ -62,14 +62,18 @@ pub(crate) fn same_as_recorded(name: &str, lines: &[String]) {
     }
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let recorded: Vec<&str> = text.lines().collect();
-    let mut step = "";
+    let (mut step, mut other) = ("", Vec::new());
     for i in 0..recorded.len().max(lines.len()) {
         let (was, is) = (recorded.get(i).copied().unwrap_or("nothing"), lines.get(i).map_or("nothing", |l| l.as_str()));
-        assert!(alike(was, is), "{name}, line {}, after `{step}`:\n  was {was}\n  is  {is}", i + 1);
+        if !alike(was, is) {
+            other.push(format!("line {}, after `{step}`:\n  was {was}\n  is  {is}", i + 1));
+        }
         if was.starts_with("> ") {
             step = was;
         }
     }
+    let first = other.iter().take(40).map(String::as_str).collect::<Vec<_>>().join("\n");
+    assert!(other.is_empty(), "{name}: {} lines differ\n{first}", other.len());
 }
 
 /// `x` to six places, and no -0.

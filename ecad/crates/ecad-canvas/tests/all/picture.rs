@@ -177,10 +177,14 @@ fn ways(d: &Drawing) -> [(&'static str, Options); 5] {
 }
 
 /// What `m` looks like, and its points; of a filled area its box and size, as it may be cut into other triangles.
+/// A point on the one before it is left out: where a dash ends at a corner, the last digit of its length, another on
+/// another computer, says whether the corner is there twice.
 fn mark(list: &DisplayList, m: &Mark) -> String {
     let points = list.points(m);
     let look = format!("{:?} {:?} {:?} {} {} {:?}", m.kind, m.color, m.layer, m.aci7, m.lw, m.transparency);
     if !matches!(m.kind, Kind::Tris | Kind::Mask) {
+        let mut points = points.to_vec();
+        points.dedup_by(|b, a| a.dist(*b) < 1e-9);
         return format!("{look} {points:?}");
     }
     let area: f64 = points.as_chunks::<3>().0.iter().map(|[a, b, c]| (*b - *a).cross(*c - *a).abs() / 2.0).sum();

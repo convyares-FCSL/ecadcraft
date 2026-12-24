@@ -9,7 +9,7 @@ use ecad_canvas::doc::{
 };
 use ecad_canvas::geom::{Mat3, PolyVertex, Vec2, Vec3};
 use ecad_canvas::grips::{GripMode, grip_action, grip_actions, mode_matrix, stretch_grip};
-use ecad_canvas::snap::{Look, mode, osnap, osnap_all};
+use ecad_canvas::snap::{Look, SnapHit, mode, osnap, osnap_all};
 
 use crate::record::{same_as_recorded, sign};
 
@@ -194,6 +194,15 @@ fn awkward_shapes_have_the_pieces_grips_and_boxes_they_had() {
     same_as_recorded("shapes", &out);
 }
 
+/// `hits` as they came, but those equally far from the cursor by their kind and where they are: only the last digit
+/// of their distance, another on another computer, puts one before the other.
+fn in_one_order(mut hits: Vec<SnapHit>, cursor: Vec2) -> Vec<SnapHit> {
+    let place = |h: &SnapHit| (h.name, [h.point.x, h.point.y].map(|v| (v * 1e6).round() as i64));
+    let alike = |a: &SnapHit, b: &SnapHit| (a.point.dist(cursor) - b.point.dist(cursor)).abs() < 1e-9;
+    hits.chunk_by_mut(alike).for_each(|equal| equal.sort_by_key(place));
+    hits
+}
+
 #[test]
 fn awkward_shapes_snap_as_they_did() {
     let some = |shapes: Vec<EntityKind>, every: usize| shapes.into_iter().step_by(every).collect::<Vec<_>>();
@@ -217,8 +226,7 @@ fn awkward_shapes_snap_as_they_did() {
             let from = Some(Vec2::new(p.x - 31.0, p.y + 17.0));
             let found = [(None, false), (from, false), (from, true)].map(|(base, deferred)| {
                 let look = look(osmode, base, deferred);
-                let all = osnap_all(&d, &look);
-                (osnap(&d, &look), all)
+                (osnap(&d, &look), in_one_order(osnap_all(&d, &look), cursor))
             });
             if found.iter().all(|(best, all)| best.is_none() && all.is_empty()) {
                 continue;
