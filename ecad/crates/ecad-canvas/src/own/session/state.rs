@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde::{Deserialize, Serialize};
 
 use crate::own::cmd::Taken;
-use crate::own::doc::{Drawing, Entity, Handle};
+use crate::own::doc::{Drawing, Entity, Handle, Space};
 use crate::own::geom::{Bounds2, Vec2};
 
 /// The part of the page the window shows: its middle, and how much of the page fits from top to bottom.
@@ -71,7 +71,12 @@ pub struct DocState {
     pub(in crate::own) erased: Vec<Taken>,
     /// This drawing's number: no other gets it while the program runs.
     pub uid: u64,
-    view: View,
+    /// The view of each space, so of the page alone. None: as in a new drawing.
+    pub views: Vec<(Space, View)>,
+    /// The space shown. With the two below it goes when the project stops putting them back to nothing.
+    pub space: Space,
+    pub mspace: Option<usize>,
+    pub block_edit: Option<usize>,
 }
 
 impl DocState {
@@ -91,7 +96,10 @@ impl DocState {
             view_history: Vec::new(),
             erased: Vec::new(),
             uid: NEXT.fetch_add(1, Ordering::Relaxed),
-            view: View::default(),
+            views: Vec::new(),
+            space: Space::Model,
+            mspace: None,
+            block_edit: None,
         }
     }
 
@@ -106,12 +114,12 @@ impl DocState {
     }
 
     pub fn view(&self) -> View {
-        self.view
+        self.views.first().map(|(_, v)| *v).unwrap_or_default()
     }
 
     /// Shows `v` and keeps the view before it. `false`: `v` can't be shown and nothing changed.
     pub fn set_view(&mut self, v: View) -> bool {
-        let old = self.view;
+        let old = self.view();
         if !self.set_view_quiet(v) {
             return false;
         }
@@ -127,7 +135,7 @@ impl DocState {
     pub fn set_view_quiet(&mut self, v: View) -> bool {
         let usable = v.usable();
         if usable {
-            self.view = v;
+            self.views = vec![(Space::Model, v)];
         }
         usable
     }

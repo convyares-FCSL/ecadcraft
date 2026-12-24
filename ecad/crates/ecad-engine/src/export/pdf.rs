@@ -6,20 +6,19 @@
 //! - Lines are strokes, not pictures. Text is text in its embedded font (it can be selected and searched); a font
 //!   whose licence forbids embedding, or that cannot be embedded, is drawn as outlines.
 //! - Each drawing layer is a PDF layer a reader can switch off.
-//! - `mono` prints everything in black, through the drawing's monochrome plot style.
+//! - `mono` prints everything in black.
 //!
 //! Excluded: which sheets a book has and how it is split into files ([`super::printbook`]).
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
 
 use craft_pdf::write::backend as kr;
 use craft_pdf::write::{Metadata, WriteError, Writer, guard};
+use ecad_canvas::doc::Drawing;
 use ecad_canvas::doc::color::Rgb;
-use ecad_canvas::doc::{Drawing, Space, plot_style_table};
-use ecad_canvas::fonts::subset::{Embedding, embedding};
+use ecad_canvas::fonts::{Face, SubsetEmbedding};
 use ecad_canvas::geom::{Bounds2, Vec2};
-use ecad_canvas::render::{DisplayList, Kind, Options as Draw, PlotText, build_plot, pen};
+use ecad_canvas::render::{DisplayList, Kind, Options as Draw, PlotText, build};
 use kr::geom::{PathBuilder, Point, Transform};
 use kr::optional_content::OcgId;
 use kr::page::PageSettings;
@@ -40,8 +39,6 @@ const MARGIN_PT: f64 = 2.0;
 const DOT_PT: f64 = 0.5;
 /// Most fonts embedded in one file; text in further ones is drawn as outlines.
 const MAX_FONTS: usize = 64;
-/// The plot style that prints every colour black.
-const MONOCHROME: &str = "monochrome.ctb";
 const PAPER: Rgb = Rgb(255, 255, 255);
 
 /// How the sheets are drawn.
@@ -174,15 +171,8 @@ impl View {
 
 /// Everything the drawing prints, as lines and filled areas.
 fn marks(d: &Drawing, view: &View, look: Look) -> Result<DisplayList, Failure> {
-    let options = Draw {
-        tolerance: CHORD_MM / view.scale,
-        lineweights: look.lineweights,
-        view_height: view.height,
-        plot_style_table: if look.mono { plot_style_table(d, MONOCHROME).map(Arc::new) } else { None },
-        ..Draw::default()
-    };
-    let mut list = build_plot(d, &Space::Model, &options);
-    pen::apply(&mut list, view.scale);
+    let options = Draw { tolerance: CHORD_MM / view.scale, lineweights: look.lineweights, printing: true, mono: look.mono, ..Draw::default() };
+    let list = build(d, &options);
     // A long dashed line drawn solid also counts as cut short, but leaves nothing out.
     if list.truncated && list.undashed == 0 {
         return Err(refused("The pages hold more than one PDF can. Print fewer pages at a time."));
@@ -202,14 +192,14 @@ struct Fonts {
     on: bool,
     /// Each font by its data's place in memory (the data is kept, so the place is not used again) and its index;
     /// `None` for one drawn as outlines.
-    by_data: HashMap<(usize, u32), (Arc<Vec<u8>>, Option<Font>)>,
+    by_data: HashMap<(usize, u32), (Face, Option<Font>)>,
 }
 
 impl Fonts {
     /// The font `t` is written in; `None`: draw its outline.
     fn of(&mut self, t: &PlotText) -> Option<Font> {
         let face = &t.glyph.face;
-        let key = (Arc::as_ptr(&face.bytes) as usize, face.index);
+        let key = (face.bytes().as_ptr() as usize, face.index());
         if !self.on {
             return None;
         }
@@ -217,8 +207,9 @@ impl Fonts {
             return font.clone();
         }
         let room = self.by_data.values().filter(|(_, f)| f.is_some()).count() < MAX_FONTS;
-        let font = (room && embedding(face) == Embedding::Allowed).then(|| craft_pdf::write::font(&face.bytes, face.index, None).ok()).flatten();
-        self.by_data.insert(key, (face.bytes.clone(), font.clone()));
+        let font =
+            (room && face.embedding() == SubsetEmbedding::Allowed).then(|| craft_pdf::write::font(face.bytes(), face.index(), None).ok()).flatten();
+        self.by_data.insert(key, (face.clone(), font.clone()));
         font
     }
 }
@@ -233,11 +224,11 @@ struct Ink {
 fn page(w: &mut Writer, d: &Drawing, view: &View, list: &DisplayList, shared: &mut Shared) -> Result<(), Failure> {
     let doc = w.document_mut();
     // A PDF's layers are added before the page that uses them.
-    for l in &list.prim_layers {
-        if let Some(layer) = d.layers.get(*l as usize)
-            && !shared.layers.contains_key(l)
+    for l in list.marks.iter().filter_map(|m| m.layer) {
+        if let Some(layer) = d.layers.get(l as usize)
+            && !shared.layers.contains_key(&l)
         {
-            shared.layers.insert(*l, doc.add_optional_content_group(layer.name.clone(), layer.on));
+            shared.layers.insert(l, doc.add_optional_content_group(layer.name.clone(), layer.on));
         }
     }
     let (width, height) = (view.paper.x as f32, view.paper.y as f32);
@@ -255,23 +246,20 @@ fn page(w: &mut Writer, d: &Drawing, view: &View, list: &DisplayList, shared: &m
 }
 
 fn draw(pen: &mut Pen<'_, '_>, view: &View, list: &DisplayList, shared: &mut Shared) -> Result<(), Failure> {
-    let texts: HashMap<u32, &PlotText> = list.texts.iter().filter(|t| t.glyph.gid != 0).map(|t| (t.prim, t)).collect();
+    let texts: HashMap<u32, &PlotText> = list.texts.iter().filter(|t| t.glyph.id != 0).map(|t| (t.mark, t)).collect();
     let sheet = Bounds2::new(Vec2::ZERO, view.paper);
-    for (i, prim) in (0u32..).zip(&list.prims) {
-        if matches!(prim.kind, Kind::Infinite { .. } | Kind::Image { .. }) {
-            return Err(refused("The page holds an endless line or a picture, which cannot be printed."));
-        }
-        let pts: Vec<Vec2> = list.points(prim).iter().map(|p| view.at(*p)).collect();
-        let width = f64::from(prim.lw) * PT;
+    for (i, mark) in (0u32..).zip(&list.marks) {
+        let pts: Vec<Vec2> = list.points(mark).iter().map(|p| view.at(*p)).collect();
+        let width = f64::from(mark.lw) * PT;
         if pts.is_empty()
             || pts.iter().any(|p| !p.is_finite())
             || !Bounds2::from_points(pts.iter().copied()).intersects(&sheet.expand(width + MARGIN_PT))
         {
             continue;
         }
-        pen.layer(list.prim_layers.get(i as usize).and_then(|l| shared.layers.get(l)).copied())?;
-        let ink = Ink { rgb: if prim.kind == Kind::Mask { PAPER } else { prim.display_rgb(PAPER) }, width: width as f32 };
-        match prim.kind {
+        pen.layer(mark.layer.and_then(|l| shared.layers.get(&l)).copied())?;
+        let ink = Ink { rgb: if mark.kind == Kind::Mask { PAPER } else { mark.display_rgb(PAPER) }, width: width as f32 };
+        match mark.kind {
             Kind::Polyline => pen.line(&pts, ink),
             Kind::Point => {
                 let r = width.max(DOT_PT) / 2.0;
@@ -382,12 +370,12 @@ impl Pen<'_, '_> {
         if a * d - b * c == 0.0 {
             return;
         }
-        let text = g.ch.to_string();
-        let glyphs = [KrillaGlyph::new(GlyphId::new(u32::from(g.gid)), 0.0, 0.0, 0.0, 0.0, 0..text.len(), None)];
+        let text = g.says.as_str();
+        let glyphs = [KrillaGlyph::new(GlyphId::new(g.id), 0.0, 0.0, 0.0, 0.0, 0..text.len(), None)];
         self.s.push_transform(&Transform::from_row(a, b, -c, -d, at.x as f32, at.y as f32));
         self.s.set_stroke(None);
         self.s.set_fill(Some(fill_of(ink.rgb)));
-        self.s.draw_glyphs(Point::from_xy(0.0, 0.0), &glyphs, font, &text, 1.0, false);
+        self.s.draw_glyphs(Point::from_xy(0.0, 0.0), &glyphs, font, text, 1.0, false);
         self.s.pop();
     }
 }

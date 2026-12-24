@@ -2,8 +2,7 @@
 //!
 //! # Semantics
 //! - Everything a page draws is written: lines, polylines, arcs, circles, solids, points, texts and block
-//!   references, with their layers, line types, text styles and blocks. A shape of another kind refuses the whole
-//!   file by name; nothing is left out in silence.
+//!   references, with their layers, line types, text styles and blocks. Nothing is left out in silence.
 //! - The drawing's own layer `0` and `Standard` text style take the place of the library's.
 //! - The drawing's groups (a device's symbols) are written with their members.
 //!
@@ -13,7 +12,7 @@ use craft_dxf::model::write::{BlockDef, Drawing as Out, Format, fixed};
 use craft_dxf::model::{self as m, parse_handle};
 use craft_dxf::{Tag as DxfTag, Version};
 use ecad_canvas::doc::color::Color;
-use ecad_canvas::doc::{Common, Drawing, Entity, EntityKind, Group, HVal, Lineweight, Space, Transparency, Wipeout};
+use ecad_canvas::doc::{Common, Drawing, Entity, EntityKind, Group, HVal, Lineweight, Transparency, Wipeout};
 use ecad_canvas::geom::{Bounds2, Vec2, Vec3};
 use ecad_model::geometry::units::{Degrees, Radians};
 
@@ -23,6 +22,8 @@ use crate::ProjectError;
 const HANDLE_OFFSET: u64 = 0x1000;
 /// The code page of the versions before 2007; a character outside it is written as its code.
 const CODE_PAGE: &str = "ANSI_1252";
+/// A page is flat.
+const UP: m::Point = [0.0, 0.0, 1.0];
 
 fn degrees(r: f64) -> f64 {
     Degrees::from(Radians(r)).0
@@ -66,14 +67,14 @@ fn common(c: &Common, handle: Option<u64>) -> m::Common {
             Transparency::ByBlock => m::Transparency::ByBlock,
             Transparency::Percent(p) => m::Transparency::Alpha(ecad_canvas::render::alpha(p)),
         },
-        thickness: c.thickness,
-        extrusion: point(c.extrusion),
+        thickness: 0.0,
+        extrusion: UP,
         plot_style: None,
     }
 }
 
 /// `e` as the library writes it; `handle` when something names it.
-fn entity(e: &Entity, handle: Option<u64>) -> Result<m::Entity, ProjectError> {
+fn entity(e: &Entity, handle: Option<u64>) -> m::Entity {
     let kind = match &e.kind {
         EntityKind::Line(l) => m::EntityKind::Line { start: point(l.a), end: point(l.b) },
         EntityKind::Circle(c) => m::EntityKind::Circle { center: point(c.center), radius: c.radius },
@@ -90,9 +91,9 @@ fn entity(e: &Entity, handle: Option<u64>) -> Result<m::Entity, ProjectError> {
                 .map(|v| m::LwVertex { x: v.p.x, y: v.p.y, bulge: v.bulge, start_width: v.start_width, end_width: v.end_width })
                 .collect(),
             closed: p.closed,
-            plinegen: p.plinegen,
+            plinegen: false,
             const_width: p.const_width,
-            elevation: p.elevation,
+            elevation: 0.0,
         }),
         EntityKind::Text(t) => m::EntityKind::Text(m::Text {
             insert: point(t.insert),
@@ -107,22 +108,19 @@ fn entity(e: &Entity, handle: Option<u64>) -> Result<m::Entity, ProjectError> {
             halign: t.halign as i64,
             valign: t.valign as i64,
         }),
-        EntityKind::Insert(i) if i.attribs.is_empty() && i.clip.is_none() => m::EntityKind::Insert(m::Insert {
+        EntityKind::Insert(i) => m::EntityKind::Insert(m::Insert {
             block: i.block.clone(),
             insert: point(i.insert),
             scale: point(i.scale),
             rotation: degrees(i.rotation),
-            columns: i64::from(i.cols),
-            rows: i64::from(i.rows),
-            column_spacing: i.col_spacing,
-            row_spacing: i.row_spacing,
+            columns: 1,
+            rows: 1,
+            column_spacing: 0.0,
+            row_spacing: 0.0,
             attribs: Vec::new(),
         }),
-        other => {
-            return Err(ProjectError::refused(format!("The drawing holds a {}, which cannot be written to DXF.", crate::convert::kind_name(other))));
-        }
     };
-    Ok(m::Entity { common: common(&e.common, handle), kind })
+    m::Entity { common: common(&e.common, handle), kind }
 }
 
 fn layers(d: &Drawing) -> Vec<m::Layer> {
@@ -132,7 +130,7 @@ fn layers(d: &Drawing) -> Vec<m::Layer> {
         color: colour(l.color),
         on: l.on,
         frozen: l.frozen,
-        vp_freeze_new: l.vp_freeze_new,
+        vp_freeze_new: false,
         locked: l.locked,
         plot: l.plot,
         linetype: l.linetype.clone(),
@@ -146,15 +144,15 @@ fn layers(d: &Drawing) -> Vec<m::Layer> {
 
 fn linetypes(d: &Drawing) -> Vec<m::Linetype> {
     let fixed_name = |n: &str| ["ByBlock", "ByLayer", "Continuous"].iter().any(|k| k.eq_ignore_ascii_case(n));
-    let element = |e: &ecad_canvas::doc::DashElement| m::DashElement {
-        length: e.length,
-        text: e.text.clone(),
-        shape: e.shape,
-        style: (e.text.is_some() || e.shape.is_some()).then_some(fixed::STANDARD_STYLE),
-        scale: e.scale,
-        rotation: degrees(e.rotation),
-        offset: [e.offset.x, e.offset.y],
-        absolute: e.absolute,
+    let element = |length: &f64| m::DashElement {
+        length: *length,
+        text: None,
+        shape: None,
+        style: None,
+        scale: 1.0,
+        rotation: 0.0,
+        offset: [0.0, 0.0],
+        absolute: false,
     };
     d.linetypes
         .iter()
@@ -163,7 +161,7 @@ fn linetypes(d: &Drawing) -> Vec<m::Linetype> {
             handle: None,
             name: l.name.clone(),
             description: l.description.clone(),
-            length: l.pattern.iter().map(|e| e.length.abs()).sum(),
+            length: l.pattern_length(),
             pattern: l.pattern.iter().map(element).collect(),
         })
         .collect()
@@ -174,13 +172,13 @@ fn text_styles(d: &Drawing) -> Vec<m::TextStyle> {
         handle: None,
         name: s.name.clone(),
         font_file: s.font.clone(),
-        big_font: s.big_font.clone(),
+        big_font: String::new(),
         typeface: None,
         height: s.height,
         width_factor: s.width_factor,
         oblique: degrees(s.oblique),
         shape_file: false,
-        vertical: s.vertical,
+        vertical: false,
         backwards: s.backwards,
         upside_down: s.upside_down,
         annotative: false,
@@ -245,7 +243,7 @@ fn mask_class(format: Format, count: usize) -> Vec<DxfTag> {
 /// `d`'s model space, with what it uses, as a DXF file of `version`.
 ///
 /// # Errors
-/// A shape DXF export does not know, by name.
+/// A shape the version cannot hold.
 pub(super) fn write(d: &Drawing, version: Version) -> Result<Vec<u8>, ProjectError> {
     let format = Format::from(version);
     let mut blocks = Vec::with_capacity(d.blocks.len());
@@ -255,12 +253,12 @@ pub(super) fn write(d: &Drawing, version: Version) -> Result<Vec<u8>, ProjectErr
             base: point(b.base),
             description: b.description.clone(),
             // No handle: a block's shapes may repeat the model's, and nothing names them.
-            entities: b.entities.iter().map(|e| entity(e, None)).collect::<Result<_, _>>()?,
+            entities: b.entities.iter().map(|e| entity(e, None)).collect(),
         });
     }
-    let entities = d.model.iter().map(|e| entity(e, Some(e.handle.0.saturating_add(HANDLE_OFFSET)))).collect::<Result<_, _>>()?;
+    let entities = d.model.iter().map(|e| entity(e, Some(e.handle.0.saturating_add(HANDLE_OFFSET)))).collect();
     let masks = d.model.iter().chain(d.blocks.values().flat_map(|b| b.entities.iter())).filter(|e| matches!(e.kind, EntityKind::Wipeout(_))).count();
-    let b = d.extents(&Space::Model);
+    let b = d.extents();
     let extents = if b.is_empty() { [0.0; 4] } else { [b.min.x, b.min.y, b.max.x, b.max.y] };
     let corner = |k: &str| d.header.point(k).unwrap_or(Vec3::ZERO);
     let (lo, hi) = (corner("LIMMIN"), corner("LIMMAX"));

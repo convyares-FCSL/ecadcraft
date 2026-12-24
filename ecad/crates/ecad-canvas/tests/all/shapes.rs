@@ -3,10 +3,10 @@
 
 use std::sync::Arc as Shared;
 
-use ecad_canvas::doc::{
+use ecad_canvas::cadcraft::doc::{
     Arc, Block, Circle, Common, Drawing, Entity, EntityKind, HAlign, Handle, Insert, Line, LwPolyline, Point, Solid, Space, Text, VAlign, Wipeout,
 };
-use ecad_canvas::geom::{PolyVertex, Vec2, Vec3};
+use ecad_canvas::cadcraft::geom::{PolyVertex, Vec2, Vec3};
 use ecad_canvas::own::compare::{differences, grip_differences, snap_differences};
 
 fn v(x: f64, y: f64) -> Vec3 {
@@ -176,7 +176,7 @@ fn what_ours_has_no_place_for_is_told() {
     d.add(
         &Space::Model,
         Common::default(),
-        EntityKind::Polyline3d(ecad_canvas::doc::Polyline3d { points: vec![v(0.0, 0.0), v(1.0, 1.0)], closed: false }),
+        EntityKind::Polyline3d(ecad_canvas::cadcraft::doc::Polyline3d { points: vec![v(0.0, 0.0), v(1.0, 1.0)], closed: false }),
     )
     .unwrap();
     let found = differences(&d);

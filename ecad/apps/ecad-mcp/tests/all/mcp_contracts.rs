@@ -442,43 +442,27 @@ fn a_project_opened_read_only_refuses_writes_even_with_the_write_flag() {
     assert_eq!(second.ok("ecad_project", json!({}))["writes"], json!(false));
 }
 
-// ---------- raw CADCraft commands ----------
+// ---------- the canvas's own commands ----------
 
 #[test]
-fn raw_cadcraft_commands_cannot_get_round_ecads_refusals() {
-    let mut d = Direct::new();
+fn canvas_commands_cannot_get_round_ecads_refusals() {
     let mut c = writer(SEED);
     let before = c.log();
-    for cmd in ecad_engine::project::REFUSED_COMMANDS {
-        let ui = d.s.execute(cmd, &json!({})).expect_err("refused for a person").to_string();
-        let typed = d.s.cmdline(cmd).expect_err("refused when typed").to_string();
+    for cmd in policy::NEVER_COMMANDS {
         let m = c.refused("execute", json!({"command": cmd, "params": {}}));
-        let gate = if policy::NEVER_COMMANDS.contains(cmd) { policy::never(cmd) } else { policy::not_offered(cmd) };
-        assert_eq!(m, gate, "{cmd}: the gate refuses it before it runs for an agent");
-        assert_eq!(typed, ui, "{cmd}: typed and JSON refusals are the same for a person");
-        // Where ECAD's owner is the one refusing (the commands that start on a page), its reason
-        // is given; BSAVE, BSAVEAS, BCLOSE, REFSET and REFCLOSE are refused earlier by CADCraft
-        // ("The Block Editor is not open"), for a person and an agent alike.
-        let reason = match *cmd {
-            "lisp" | "appload" => Some(ecad_engine::project::LISP_REFUSED.to_string()),
-            "bedit" | "refedit" => Some(format!("{} is not available on ECAD pages", cmd.to_ascii_uppercase())),
-            _ => None,
-        };
-        if let Some(reason) = reason {
-            assert!(ui.contains(&reason), "{cmd}: {ui}");
-        }
+        assert_eq!(m, policy::never(cmd), "{cmd}: the gate refuses it before it runs for an agent");
         assert_eq!(c.log(), before, "{cmd} recorded nothing");
     }
     // Upper case or not, the same command.
-    let m = c.refused("execute", json!({"command": "BEDIT", "params": {}}));
-    assert_eq!(m, policy::not_offered("bedit"));
+    let m = c.refused("execute", json!({"command": "SAVEAS", "params": {}}));
+    assert_eq!(m, policy::never("saveas"));
 
     // A raw drawing command still goes through ECAD's commit gate: one transaction, the agent's.
     let r = c.exec("line", json!({"points": [[0, 0], [10, 0]]}));
     assert_eq!(r["ecadTransactions"][0]["author"], json!(format!("agent {AGENT}")), "{r}");
     assert_eq!(c.log().len(), before.len() + 1);
     // The command line is not offered at all.
-    let r = c.request("tools/call", json!({"name": "command_line", "arguments": {"text": "bedit"}}));
+    let r = c.request("tools/call", json!({"name": "command_line", "arguments": {"text": "saveas"}}));
     assert_eq!(r["error"]["code"], json!(-32602));
     assert!(r["error"]["message"].as_str().unwrap().contains("`execute` only"), "{r}");
 }

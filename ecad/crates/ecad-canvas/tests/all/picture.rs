@@ -4,12 +4,12 @@
 
 use std::sync::Arc as Shared;
 
-use ecad_canvas::doc::color::{Color, Rgb};
-use ecad_canvas::doc::{
+use ecad_canvas::cadcraft::doc::color::{Color, Rgb};
+use ecad_canvas::cadcraft::doc::{
     Arc, Block, Circle, Common, Drawing, Entity, EntityKind, HAlign, Handle, Insert, Layer, Line, Linetype, Lineweight, LwPolyline, Solid, Space,
     Text, TextStyle, Transparency, VAlign, Wipeout,
 };
-use ecad_canvas::geom::{PolyVertex, Vec2, Vec3};
+use ecad_canvas::cadcraft::geom::{PolyVertex, Vec2, Vec3};
 use ecad_canvas::own::compare::{image_differences, picture_differences, same_stand_ins};
 
 const LINETYPES: [(&str, &[f64]); 6] = [
@@ -129,7 +129,7 @@ pub(crate) fn page() -> Drawing {
     d.blocks.insert("outer".into(), Shared::new(outer));
     for (i, kind) in shapes().into_iter().cycle().take(420).enumerate() {
         let mut e = Entity::new(Handle(0), kind);
-        e.kind.transform(&ecad_canvas::geom::Mat3::translate(Vec2::new((i % 20) as f64 * 42.0, (i / 20) as f64 * 25.0)));
+        e.kind.transform(&ecad_canvas::cadcraft::geom::Mat3::translate(Vec2::new((i % 20) as f64 * 42.0, (i / 20) as f64 * 25.0)));
         d.add(&Space::Model, look(i), e.kind).unwrap();
     }
     for i in 0..12_u32 {

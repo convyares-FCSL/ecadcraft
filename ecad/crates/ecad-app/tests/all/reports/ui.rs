@@ -62,7 +62,6 @@ fn main_symbol(h: &mut H, tag: &str) -> ecad_model::RepresentationId {
 fn the_demo_locations_reports_generated_pages_and_print_book() {
     let tmp = tempfile::Builder::new().prefix("ecad-024-ui-").tempdir().unwrap();
     let dir = tmp.path().to_path_buf();
-    ecad_engine::export::printbook::install_io();
     let path = demo_file(&dir);
     let deltas: Deltas = Arc::default();
     let mut h = harness_with(Some(deltas.clone()));

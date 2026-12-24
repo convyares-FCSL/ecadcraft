@@ -131,7 +131,7 @@ impl Prompt {
     pub fn keyword_lead(&self) -> &'static str {
         if self.message.is_empty() {
             "["
-        } else if self.message.ends_with('?') || self.message.starts_with("Enter an option") {
+        } else if self.message.ends_with('?') || ["Enter an option", "Enter property to change"].iter().any(|m| self.message.starts_with(m)) {
             " ["
         } else {
             " or ["

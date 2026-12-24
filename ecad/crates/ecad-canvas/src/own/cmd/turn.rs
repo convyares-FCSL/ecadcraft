@@ -58,7 +58,7 @@ fn run_mirror(s: &mut Session, p: &Value) -> Result<Value> {
 
 /// What is measured from the base point.
 #[derive(Clone, Copy, PartialEq)]
-enum By {
+pub(super) enum By {
     /// ROTATE: the way to the cursor.
     Angle,
     /// SCALE: how far it is.
@@ -83,27 +83,27 @@ struct Turn {
 
 impl By {
     /// The angle or length from `a` to `b`.
-    fn between(self, a: Vec2, b: Vec2) -> Result<f64> {
+    pub(super) fn between(self, a: Vec2, b: Vec2) -> Result<f64> {
         match self {
             By::Angle if a.near(b, 1e-12) => Err(say("The two points must differ.")),
             By::Angle => Ok(a.angle_to(b)),
             By::Length => positive(Some(a.dist(b))),
         }
     }
-    fn read(self, typed: &str) -> Result<f64> {
+    pub(super) fn read(self, typed: &str) -> Result<f64> {
         match self {
             By::Angle => parse_angle(typed).ok_or_else(|| say("Requires an angle or point.")),
             By::Length => positive(parse_distance(typed)),
         }
     }
-    fn matrix(self, base: Vec2, value: f64) -> Mat3 {
+    pub(super) fn matrix(self, base: Vec2, value: f64) -> Mat3 {
         match self {
             By::Angle => Mat3::rotate_about(base, value),
             By::Length => Mat3::scale_about(base, value),
         }
     }
     /// The turn or factor from the known value to the new one.
-    fn change(self, known: f64, new: f64) -> f64 {
+    pub(super) fn change(self, known: f64, new: f64) -> f64 {
         match self {
             By::Angle => new - known,
             By::Length => new / known,
@@ -111,7 +111,7 @@ impl By {
     }
 }
 
-fn positive(v: Option<f64>) -> Result<f64> {
+pub(super) fn positive(v: Option<f64>) -> Result<f64> {
     v.filter(|v| v.is_finite() && *v > 1e-12).ok_or_else(|| say("Requires a positive number."))
 }
 

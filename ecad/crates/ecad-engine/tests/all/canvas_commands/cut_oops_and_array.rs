@@ -1,13 +1,11 @@
-//! Contract tests for CADCraft command paths that change a page in unusual ways: BREAK and TRIM
-//! keep the object's handle for one piece, OOPS brings back erased objects with their old handles,
-//! `-ARRAY` is the classic command-line array, and MINSERT inserts an array of block references. On
-//! an ECAD page each one is recorded properly or refused with a reason, and the project stays
-//! consistent.
+//! Commands that change a page in unusual ways: BREAK and TRIM keep the shape's handle for one piece, OOPS brings erased shapes
+//! back with their old handles, and ARRAY makes many copies. On a page each is recorded properly or refused with a reason, and
+//! the project stays consistent.
 
 use crate::common;
 
 use common::{H, pts, small_project};
-use ecad_canvas::doc::{Handle, Space};
+use ecad_canvas::doc::Handle;
 use ecad_engine::history::event_log::EventKind;
 use ecad_model::{PageId, TxKind, WireId};
 use serde_json::{Value, json};
@@ -26,7 +24,7 @@ fn before(h: &mut H) -> Before {
         head: p.ledger.head(),
         doc: p.ledger.document().clone(),
         unsaved: p.ledger.is_unsaved(),
-        model: pg.drawing_of(p, page).unwrap().space(&Space::Model).unwrap().clone(),
+        model: pg.drawing_of(p, page).unwrap().model.clone(),
     })
 }
 
@@ -45,7 +43,7 @@ fn refused(h: &mut H, b: &Before, what: &str, r: Result<Value, String>, why: &st
         assert_eq!(p.ledger.head(), b.head, "{what}: nothing appended");
         assert_eq!(p.ledger.document(), &b.doc, "{what}: document unchanged");
         assert_eq!(p.ledger.is_unsaved(), b.unsaved, "{what}: unsaved state unchanged");
-        assert!(pg.drawing_of(p, page).unwrap().space(&Space::Model).unwrap() == &b.model, "{what}: drawing restored");
+        assert!(pg.drawing_of(p, page).unwrap().model == b.model, "{what}: drawing restored");
     });
     assert!(h.s.state().unwrap().undo.is_empty(), "{what}: no engine undo step");
 }
@@ -211,7 +209,7 @@ fn oops_after_undo_or_on_another_page_is_refused() {
 }
 
 #[test]
-fn classic_array_copies_are_recorded_as_copies() {
+fn array_copies_are_recorded_as_copies() {
     let cases: [(&str, fn(&mut H, Handle, WireId) -> Value, &[&str]); 3] = [
         ("plain line", |_, plain, _| json!({"handles": [plain.hex()], "rows": 2, "cols": 2, "rowSpacing": 10, "colSpacing": 50}), &["AddItem"]),
         (
@@ -241,10 +239,10 @@ fn classic_array_copies_are_recorded_as_copies() {
         let devices = h.doc().devices().len();
         let conductors = h.doc().wires().len();
         let routes = h.doc().routes().len();
-        h.run("-array", p).unwrap();
+        h.run("array", p).unwrap();
         assert_eq!(h.head(), head + 1, "{what}: one transaction");
         let (label, ops) = last_tx(&mut h);
-        assert_eq!(label, "-ARRAY", "{what}");
+        assert_eq!(label, "ARRAY", "{what}");
         for e in expect {
             assert!(ops.contains(e), "{what}: {ops:?}");
         }
@@ -261,20 +259,4 @@ fn classic_array_copies_are_recorded_as_copies() {
         assert!(matches!(h.p(|p| p.ledger.log().last().map(|t| t.kind)), Some(TxKind::Undo { .. })));
         h.check();
     }
-}
-
-#[test]
-fn minsert_on_an_ecad_page_is_refused_with_a_reason() {
-    let (mut h, _, _) = fixture();
-    let page = h.first_page();
-    let name = h.pv(|p, pg| pg.drawing_of(p, page).unwrap().blocks.values().map(|b| b.name.clone()).find(|n| n.starts_with("ECAD$"))).unwrap();
-    let b = before(&mut h);
-    let r = h.run("minsert", json!({"name": name, "at": [200, 50], "rows": 2, "columns": 2, "rowSpacing": 10, "columnSpacing": 20}));
-    refused(&mut h, &b, "MINSERT of an ECAD symbol", r, "not record");
-    // A block of one's own cannot be made on an ECAD page, so MINSERT has nothing else to insert.
-    h.cmdline("line 200,0 210,0 ");
-    let l = h.lines_on(page).into_iter().last().unwrap();
-    let b = before(&mut h);
-    let r = h.run("block", json!({"name": "B1", "handles": [l.hex()], "base": [200, 0]}));
-    refused(&mut h, &b, "BLOCK", r, "block definitions");
 }

@@ -1861,9 +1861,6 @@ fn edits_of_the_fan_are_refused_and_change_nothing() {
         // A window round a tail start and its bend ((20,0) on the left).
         ("stretch", json!({"window": [[18, -2], [23, 3]], "delta": [0, 10]})),
         ("grip.stretch", json!({"handle": t, "index": 0, "to": [5, 20]})),
-        ("grip.move", json!({"handles": [t], "index": 0, "to": [5, 20], "mode": "move"})),
-        ("properties.set", json!({"handles": [t], "color": 1})),
-        ("properties.set", json!({"handles": [f], "layer": "0"})),
         ("offset", json!({"handle": t, "distance": 2, "side": [30, 20]})),
         ("explode", json!({"handles": [t]})),
         ("cutclip", json!({"handles": [f]})),
@@ -1890,18 +1887,18 @@ fn edits_of_the_fan_are_refused_and_change_nothing() {
     assert_eq!(g.h.s.selection().len(), fans.len());
     g.h.s.set_selection(Vec::new());
     // New geometry on the reserved layer, typed like a user.
-    let r = g.h.s.execute("setvar", &json!({"name": "clayer", "value": views::LAYER}));
-    if r.is_ok() {
-        let _ = g.h.s.cmdline("line 0,50 60,50");
-        let _ = g.h.s.input(Input::Enter);
-        assert!(g.h.s.running.is_none());
-        let msg = g.h.s.log.iter().rev().take(5).cloned().collect::<Vec<_>>();
-        assert_eq!(g.h.head(), head, "a line on ECAD-CABLES is not recorded: {msg:?}");
-        assert!(msg.iter().any(|l| l.contains(views::LAYER_RESERVED)), "{msg:?}");
-        g.h.s.execute("setvar", &json!({"name": "clayer", "value": "0"})).unwrap();
-    } else {
-        eprintln!("setvar clayer ECAD-CABLES refused: {r:?}");
-    }
+    let draw_on = |h: &mut H, layer: &str| {
+        let st = h.s.state_mut().unwrap();
+        std::sync::Arc::make_mut(&mut st.doc).header.set("CLAYER", ecad_canvas::doc::HVal::Str(layer.into()));
+    };
+    draw_on(&mut g.h, views::LAYER);
+    let _ = g.h.s.cmdline("line 0,50 60,50");
+    let _ = g.h.s.input(Input::Enter);
+    assert!(g.h.s.running.is_none());
+    let msg = g.h.s.log.iter().rev().take(5).cloned().collect::<Vec<_>>();
+    assert_eq!(g.h.head(), head, "a line on ECAD-CABLES is not recorded: {msg:?}");
+    assert!(msg.iter().any(|l| l.contains(views::LAYER_RESERVED)), "{msg:?}");
+    draw_on(&mut g.h, "0");
     g.h.check();
     // ECAD picks on a fan line: Disconnect, Add Connection Point, Convert to Device.
     for cmd in ["disconnect", "connect"] {

@@ -21,6 +21,7 @@
 //! - `corner`: FILLET and CHAMFER; `corner_shape`: what they do to two shapes. `offset`: OFFSET. `breaks`: BREAK and BREAKATPOINT.
 //! - `lengthen`: LENGTHEN. `align`: ALIGN. `polygon`: POLYGON. `pedit`: PEDIT. `divide`: DIVIDE.
 //! - `alike`: MATCHPROP and SELECTSIMILAR. `find`: FIND. `measure`: DIST and AREA.
+//! - `documents`: QSAVE, SAVEAS, CLOSE and going to another drawing. `grip`: editing by grips; `hot_grips`: what is asked once grips were clicked.
 //! - `turn`: ROTATE, SCALE and MIRROR. `clipboard`: cut, copy and paste.
 
 mod align;
@@ -37,11 +38,14 @@ mod corner;
 mod corner_shape;
 mod displace;
 mod divide;
+mod documents;
 mod drafting;
 mod erase;
 mod explode;
 mod find;
+mod grip;
 mod history;
+mod hot_grips;
 mod join;
 mod lengthen;
 mod line;
@@ -78,6 +82,6 @@ pub(super) fn specs() -> Vec<CommandSpec> {
     let editing = [erase::specs(), displace::specs(), turn::specs(), history::specs(), select::specs(), clipboard::specs()];
     let shaping = [trim::specs(), explode::specs(), join::specs(), array::specs(), corner::specs(), offset::specs(), breaks::specs()];
     let helping = [lengthen::specs(), align::specs(), pedit::specs(), divide::specs(), alike::specs(), find::specs(), measure::specs()];
-    let looking = [view::specs(), drafting::specs(), reads::specs(), closed_shapes::specs(), usage::specs()];
+    let looking = [view::specs(), drafting::specs(), reads::specs(), closed_shapes::specs(), usage::specs(), grip::specs(), documents::specs()];
     drawing.into_iter().chain(editing).chain(shaping).chain(helping).chain(looking).flatten().collect()
 }

@@ -24,7 +24,8 @@ use ecad_model::geometry::units::Radians;
 
 use ecad_model::{Primitive, Pt, TextHAlign, TextVAlign};
 
-use super::dxf_file;
+use super::curves::Paragraph;
+use super::dxf_file::{self, Shape};
 use crate::ProjectError;
 
 /// What a read keeps and how far it goes.
@@ -155,7 +156,7 @@ pub fn read(bytes: &[u8], caps: &Caps) -> Result<Read, ProjectError> {
 /// One object of the file: its layer, and its shape or what it is in words.
 struct Object {
     layer: String,
-    shape: Result<EntityKind, &'static str>,
+    shape: Result<Shape, &'static str>,
 }
 
 impl Object {
@@ -254,7 +255,7 @@ impl Walk<'_> {
                     continue;
                 }
             };
-            if let EntityKind::Insert(i) = shape {
+            if let Shape::Drawn(EntityKind::Insert(i)) = shape {
                 let Some(block) = self.blocks.get(&i.block.to_uppercase()) else {
                     self.skip("references to missing blocks");
                     continue;
@@ -274,9 +275,49 @@ impl Walk<'_> {
                 self.walk(&block.objects, m.then_before(local), depth + 1, Some(&layer));
                 continue;
             }
-            let mut kind = shape.clone();
-            kind.transform(&m);
-            self.entity(&kind, &layer);
+            self.shape(shape, &m, &layer);
+        }
+    }
+
+    /// `shape` where `m` puts it.
+    fn shape(&mut self, shape: &Shape, m: &Mat3, layer: &str) {
+        match shape {
+            Shape::Drawn(kind) => {
+                let mut kind = kind.clone();
+                kind.transform(m);
+                self.entity(&kind, layer);
+            }
+            Shape::Paragraph(_) if !self.caps.curves => self.skip("mtexts"),
+            _ if !self.caps.curves => self.skip("curves"),
+            Shape::Ellipse(e) => self.line(&e.points(m), e.whole(), layer),
+            Shape::Spline(s) => self.line(&s.points(m), false, layer),
+            Shape::Lines { points, closed } => {
+                let ends = points.iter().skip(1).chain(points.first().filter(|_| *closed));
+                for (a, b) in points.iter().zip(ends) {
+                    let (a, b) = (m.apply(*a), m.apply(*b));
+                    self.push(Primitive::Line { a: Pt::new(a.x, a.y), b: Pt::new(b.x, b.y) }, layer);
+                }
+            }
+            Shape::Paragraph(t) => self.paragraph(t, m, layer),
+        }
+    }
+
+    fn line(&mut self, points: &[Vec2], closed: bool, layer: &str) {
+        let vertices = points.iter().map(|p| Pt::new(p.x, p.y)).collect();
+        self.push(Primitive::Polyline { vertices, closed, bulges: ecad_model::Bulges::STRAIGHT }, layer);
+    }
+
+    /// A paragraph as one text for each of its lines.
+    fn paragraph(&mut self, t: &Paragraph, m: &Mat3, layer: &str) {
+        let (along, up) = (m.apply_vec(Vec2::from_angle(t.rotation)), m.apply_vec(Vec2::from_angle(t.rotation).perp()));
+        let (height, rotation) = (t.height * up.len(), along.angle());
+        let spacing = if t.line_spacing.is_finite() && t.line_spacing > 0.0 { t.line_spacing } else { 1.0 };
+        let down = Vec2::from_angle(rotation).perp() * -(height * 1.667 * spacing);
+        let mut at = m.apply(t.at);
+        for value in mtext_lines(&t.contents) {
+            let (halign, valign) = (TextHAlign::Left, TextVAlign::Top);
+            self.push(Primitive::Text { at: Pt::new(at.x, at.y), height, rotation: Radians(rotation), value, halign, valign }, layer);
+            at += down;
         }
     }
 
@@ -303,29 +344,9 @@ impl Walk<'_> {
                 let v: Vec<Pt> = order.iter().filter_map(|i| s.corners.get(*i)).map(|c| Pt::new(c.x, c.y)).collect();
                 self.push(Primitive::Polyline { vertices: v, closed: true, bulges: ecad_model::Bulges::STRAIGHT }, layer);
             }
-            EntityKind::Ellipse(_) | EntityKind::Spline(_) | EntityKind::Polyline3d(_) if self.caps.curves => self.prims(kind, layer),
-            EntityKind::MText(t) if self.caps.curves => {
-                let lines = mtext_lines(&t.contents);
-                let step = t.height * 1.667 * if t.line_spacing.is_finite() && t.line_spacing > 0.0 { t.line_spacing } else { 1.0 };
-                let (s, c) = t.rotation.sin_cos();
-                for (n, line) in lines.into_iter().enumerate() {
-                    let down = step * n as f64;
-                    let at = Pt::new(t.insert.x + s * down, t.insert.y - c * down);
-                    let text = Primitive::Text {
-                        at,
-                        height: t.height,
-                        rotation: Radians(t.rotation),
-                        value: line,
-                        halign: TextHAlign::Left,
-                        valign: TextVAlign::Top,
-                    };
-                    self.push(text, layer);
-                }
-            }
-            EntityKind::Ellipse(_) | EntityKind::Spline(_) | EntityKind::Polyline3d(_) => self.skip("curves"),
-            EntityKind::MText(_) => self.skip("mtexts"),
             EntityKind::Wipeout(_) => self.skip("wipeouts"),
-            _ => self.skip("other shapes"),
+            // Placed by [`Walk::walk`].
+            EntityKind::Insert(_) | EntityKind::Point(_) => self.skip("other shapes"),
         }
     }
 
@@ -344,7 +365,7 @@ impl Walk<'_> {
         }
     }
 
-    /// `kind` as CADCraft decomposes it: segments, arcs and ellipses (as polylines).
+    /// `kind` as its straight and round pieces.
     fn prims(&mut self, kind: &EntityKind, layer: &str) {
         for prim in kind.prims() {
             match prim {
@@ -355,31 +376,8 @@ impl Walk<'_> {
                         layer,
                     );
                 }
-                Prim::Ellipse(el) if self.caps.curves => {
-                    let mut pts = Vec::new();
-                    el.tessellate(0.05, &mut pts);
-                    let closed = el.is_full();
-                    self.push(
-                        Primitive::Polyline {
-                            vertices: pts.iter().map(|p| Pt::new(p.x, p.y)).collect(),
-                            closed,
-                            bulges: ecad_model::Bulges::STRAIGHT,
-                        },
-                        layer,
-                    );
-                }
-                Prim::Spline(sp) if self.caps.curves => {
-                    let pts = sp.tessellate(0.05);
-                    self.push(
-                        Primitive::Polyline {
-                            vertices: pts.iter().map(|p| Pt::new(p.x, p.y)).collect(),
-                            closed: false,
-                            bulges: ecad_model::Bulges::STRAIGHT,
-                        },
-                        layer,
-                    );
-                }
-                _ => self.skip("curves"),
+                // A drawing's other pieces are placed by [`Walk::entity`].
+                Prim::Circle(_) | Prim::Point(_) | Prim::Fill(_) => self.skip("curves"),
             }
         }
     }

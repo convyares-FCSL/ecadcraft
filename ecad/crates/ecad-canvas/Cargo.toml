@@ -1,6 +1,6 @@
 [package]
 name = "ecad-canvas"
-description = "The one doorway to CADCraft: the approved list of drawing types and functions the rest of ECAD uses"
+description = "The drawing canvas: a page's shapes, picking and drawing them, the commands that change them, and the page view"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -15,15 +15,17 @@ workspace = true
 # engine and the MCP server build without a window.
 view = ["dep:cadcraft-ui-egui"]
 # `own::compare`: a CADCraft drawing read into ours and what differs, for the comparison tests. Goes with CADCraft.
-compare = []
+compare = ["dep:cadcraft-engine"]
 
 [dependencies]
-cadcraft-engine = { path = "../../../crates/engine" }
+# CADCraft, only for the comparisons and what is left of its window.
+cadcraft-engine = { path = "../../../crates/engine", optional = true }
 cadcraft-ui-egui = { path = "../../../crates/ui-egui", optional = true }
 # Our own canvas (`own`).
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+craft-atomic = { workspace = true }
 # Fonts: finding, outlines and shaping. skrifa, harfrust and unicode-bidi are the versions it uses, for what its own
 # functions take and give.
 craft-font-catalog = { workspace = true }

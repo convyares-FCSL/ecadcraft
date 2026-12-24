@@ -184,7 +184,6 @@ fn look_check_screenshots() {
 
     // One page printed mono and in colour.
     if let Some(dir) = &out {
-        ecad_engine::export::printbook::install_io();
         for (word, file) in [("mono", "050-print-mono.pdf"), ("colour", "050-print-colour.pdf")] {
             let path = dir.join(file).to_string_lossy().into_owned();
             let r = h.state_mut().cad.session.execute("printbook", &serde_json::json!({"scope": {"pages": "1"}, "path": path, "colour": word}));

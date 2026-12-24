@@ -908,7 +908,6 @@ fn shown_text(pdf: &[u8]) -> Vec<String> {
 #[test]
 fn exported_reports_and_the_printed_book_are_the_same_in_every_ui_language() {
     use ecad_app::pages::project_panel;
-    ecad_engine::export::printbook::install_io();
     let mut written: Vec<(String, Vec<u8>, Vec<u8>)> = Vec::new();
     // One demo for every language: a demo built again records its changes at a later time, which the book prints.
     let built = tempfile::Builder::new().prefix("ecad-print-lang-demo-").tempdir().unwrap();

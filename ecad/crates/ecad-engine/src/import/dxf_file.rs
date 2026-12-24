@@ -14,19 +14,20 @@
 //! Excluded: how much of a file is read ([`super::dxf::Caps`]), exploding blocks ([`super::dxf`]), layouts, and
 //! drawings other than DXF.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use craft_dxf::model::{self as m, Document as DxfDocument, ocs_to_wcs};
 use craft_dxf::{DxfError, Tag as DxfTag};
 use ecad_canvas::doc::color::{Color, Rgb};
 use ecad_canvas::doc::{
-    Arc as ArcShape, Block, Circle, Common, DashElement, Drawing, Ellipse, Entity, EntityKind, Group, HAlign, HVal, Handle, Insert, Layer, Line,
-    Linetype, Lineweight, LwPolyline, MText, Point, Polyline3d, Solid, Text, TextStyle, Transparency, VAlign, Wipeout,
+    Arc as ArcShape, Block, Circle, Common, Drawing, Entity, EntityKind, Group, HAlign, HVal, Handle, Insert, Layer, Line, Linetype, Lineweight,
+    LwPolyline, Point, Solid, Text, TextStyle, Transparency, VAlign, Wipeout,
 };
-use ecad_canvas::geom::{PolyVertex, Spline, Vec2, Vec3};
+use ecad_canvas::geom::{PolyVertex, Vec2, Vec3};
 use ecad_model::geometry::units::{Degrees, Radians};
 
+use super::curves::{Ellipse, Paragraph, Spline};
 use super::dxf::unreadable;
 use crate::ProjectError;
 
@@ -99,13 +100,39 @@ impl Plane {
     }
 }
 
-/// `e` as a shape of the drawing, or what it is, in words (`hatches`).
+/// An object of the file.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Shape {
+    /// One a drawing has.
+    Drawn(EntityKind),
+    Ellipse(Ellipse),
+    Spline(Spline),
+    /// Straight pieces, each at a height of its own, seen from above.
+    Lines {
+        points: Vec<Vec2>,
+        closed: bool,
+    },
+    Paragraph(Paragraph),
+}
+
+impl Shape {
+    /// What it is, in words.
+    fn words(&self) -> &'static str {
+        match self {
+            Shape::Drawn(_) => "shapes",
+            Shape::Ellipse(_) | Shape::Spline(_) | Shape::Lines { .. } => "curves",
+            Shape::Paragraph(_) => "multiline texts",
+        }
+    }
+}
+
+/// `e` as a shape, or what it is, in words (`hatches`).
 ///
 /// # Errors
 /// An object that is not one of our shapes, by its kind.
-pub fn shape(e: &m::Entity) -> Result<EntityKind, &'static str> {
+pub fn shape(e: &m::Entity) -> Result<Shape, &'static str> {
     let plane = Plane(e.common.extrusion);
-    Ok(match &e.kind {
+    Ok(Shape::Drawn(match &e.kind {
         m::EntityKind::Line { start, end } => EntityKind::Line(Line { a: vec(*start), b: vec(*end) }),
         m::EntityKind::Point { location, angle } => EntityKind::Point(Point { p: vec(*location), angle: radians(*angle) }),
         m::EntityKind::Circle { center, radius } => EntityKind::Circle(Circle { center: plane.at(*center), radius: radius.abs() }),
@@ -122,12 +149,18 @@ pub fn shape(e: &m::Entity) -> Result<EntityKind, &'static str> {
             if plane.mirrored() && ((t - s).abs() - TAU).abs() > 1e-9 {
                 (s, t) = (angle(-t), angle(-s));
             }
-            EntityKind::Ellipse(Ellipse { center: vec(*center), major: vec(*major), ratio: ratio.clamp(1e-9, 1.0), start: s, end: t })
+            return Ok(Shape::Ellipse(Ellipse {
+                center: vec(*center).xy(),
+                major: vec(*major).xy(),
+                ratio: ratio.clamp(1e-9, 1.0),
+                start: s,
+                end: t,
+            }));
         }
         m::EntityKind::LwPolyline(p) => {
             let vertex = |v: &m::LwVertex| PolyVertex { p: Vec2::new(v.x, v.y), bulge: v.bulge, start_width: v.start_width, end_width: v.end_width };
             let line = p.vertices.iter().map(vertex).collect();
-            EntityKind::LwPolyline(polyline(plane, line, p.closed, p.const_width, p.elevation, p.plinegen))
+            EntityKind::LwPolyline(polyline(plane, line, p.closed, p.const_width, p.elevation))
         }
         m::EntityKind::Polyline(p) if p.flags & (16 | 64) != 0 => return Err("other shapes"),
         m::EntityKind::Polyline(p) => {
@@ -135,7 +168,7 @@ pub fn shape(e: &m::Entity) -> Result<EntityKind, &'static str> {
             let on_it = p.vertices.iter().filter(|v| v.flags & 16 == 0);
             let closed = p.flags & 1 != 0;
             if p.flags & 8 != 0 {
-                EntityKind::Polyline3d(Polyline3d { points: on_it.map(|v| vec(v.location)).collect(), closed })
+                return Ok(Shape::Lines { points: on_it.map(|v| vec(v.location).xy()).collect(), closed });
             } else {
                 let vertex = |v: &m::Vertex| PolyVertex {
                     p: Vec2::new(v.location[0], v.location[1]),
@@ -144,12 +177,12 @@ pub fn shape(e: &m::Entity) -> Result<EntityKind, &'static str> {
                     end_width: v.end_width,
                 };
                 let width = p.start_width.min(p.end_width).max(0.0);
-                EntityKind::LwPolyline(polyline(plane, on_it.map(vertex).collect(), closed, width, p.elevation, p.flags & 128 != 0))
+                EntityKind::LwPolyline(polyline(plane, on_it.map(vertex).collect(), closed, width, p.elevation))
             }
         }
-        m::EntityKind::Spline(s) => EntityKind::Spline(spline(s)),
+        m::EntityKind::Spline(s) => return Ok(Shape::Spline(spline(s))),
         m::EntityKind::Text(t) => EntityKind::Text(text(plane, t)),
-        m::EntityKind::MText(t) => EntityKind::MText(mtext(plane, t)),
+        m::EntityKind::MText(t) => return Ok(Shape::Paragraph(paragraph(plane, t))),
         m::EntityKind::Insert(i) => EntityKind::Insert(insert(plane, i)),
         m::EntityKind::Solid { corners } | m::EntityKind::Trace { corners } => EntityKind::Solid(Solid { corners: corners.map(|c| plane.at(c)) }),
         m::EntityKind::Hatch(_) => return Err("hatches"),
@@ -157,20 +190,17 @@ pub fn shape(e: &m::Entity) -> Result<EntityKind, &'static str> {
         m::EntityKind::Image(_) => return Err("images"),
         // A picture without a file: its outline is in pixels from the middle of the top left one, y down.
         m::EntityKind::Wipeout(i) => {
-            let (o, u, v) = (vec(i.insert), vec(i.u), vec(i.v));
-            let at = |[x, y]: &[f64; 2]| {
-                let p = o + u * (x + 0.5) + v * (0.5 - y);
-                Vec2::new(p.x, p.y)
-            };
+            let (o, u, v) = (vec(i.insert).xy(), vec(i.u).xy(), vec(i.v).xy());
+            let at = |[x, y]: &[f64; 2]| o + u * (x + 0.5) + v * (0.5 - y);
             EntityKind::Wipeout(Wipeout { boundary: i.clip.iter().map(at).collect() })
         }
         m::EntityKind::Leader(_) | m::EntityKind::MLeader(_) => return Err("leaders"),
         m::EntityKind::Table(_) => return Err("tables"),
         _ => return Err("other shapes"),
-    })
+    }))
 }
 
-fn polyline(plane: Plane, mut vertices: Vec<PolyVertex>, closed: bool, const_width: f64, elevation: f64, plinegen: bool) -> LwPolyline {
+fn polyline(plane: Plane, mut vertices: Vec<PolyVertex>, closed: bool, const_width: f64, elevation: f64) -> LwPolyline {
     if plane.tilted() {
         vertices = flat(plane, &vertices, closed, elevation);
     } else if plane.mirrored() {
@@ -179,7 +209,7 @@ fn polyline(plane: Plane, mut vertices: Vec<PolyVertex>, closed: bool, const_wid
             v.bulge = -v.bulge;
         }
     }
-    LwPolyline { vertices, closed, const_width, elevation, plinegen }
+    LwPolyline { vertices, closed, const_width }
 }
 
 /// A line of a tilted plane as seen from above: its arcs, no longer round, as short straight pieces.
@@ -219,18 +249,7 @@ fn spline(s: &m::Spline) -> Spline {
         fit.pop();
     }
     let degree = usize::try_from(s.degree.clamp(1, 10)).unwrap_or(3);
-    let mut out = Spline { degree, knots: s.knots.clone(), control: flat(&s.control), weights: s.weights.clone(), fit, closed, ..Spline::default() };
-    if out.is_valid() {
-        return out;
-    }
-    if out.fit.len() >= 2 {
-        let tangent = |t: Option<m::Point>| t.map(|p| Vec2::new(p[0], p[1]));
-        out.fit_opts.start_tangent = tangent(s.start_tangent);
-        out.fit_opts.end_tangent = tangent(s.end_tangent);
-        out.fit_opts.tolerance = if s.fit_tolerance > 1e-10 { s.fit_tolerance } else { 0.0 };
-        return Spline::fit_with_end_derivatives(&out.fit, closed, out.fit_opts);
-    }
-    if out.control.len() >= 2 { Spline::from_control(out.control, degree) } else { out }
+    Spline { degree, knots: s.knots.clone(), control: flat(&s.control), weights: s.weights.clone(), through: fit, closed }
 }
 
 fn text(plane: Plane, t: &m::Text) -> Text {
@@ -286,33 +305,18 @@ fn text(plane: Plane, t: &m::Text) -> Text {
     out
 }
 
-fn mtext(plane: Plane, t: &m::MText) -> MText {
-    let mut rotation = match t.direction {
+fn paragraph(plane: Plane, t: &m::MText) -> Paragraph {
+    let rotation = match t.direction {
         Some([x, y, _]) if x != 0.0 || y != 0.0 => y.atan2(x),
         _ => radians(t.rotation),
     };
-    let mut attach = t.attach.clamp(1, 9);
-    if plane.mirrored() {
-        // Turned round to read, its left and right change places.
-        rotation = angle(rotation + PI);
-        attach = match attach {
-            1 | 4 | 7 => attach + 2,
-            3 | 6 | 9 => attach - 2,
-            middle => middle,
-        };
-    }
-    MText {
-        insert: vec(t.insert),
+    Paragraph {
+        at: vec(t.insert).xy(),
         height: if t.height > 0.0 { t.height } else { 0.2 },
-        width: t.width,
-        attach,
-        rotation,
-        style: t.style.clone(),
+        // Turned round to read.
+        rotation: if plane.mirrored() { angle(rotation + PI) } else { rotation },
         contents: t.contents.clone(),
         line_spacing: t.line_spacing,
-        line_spacing_exact: t.line_spacing_exact,
-        columns: None,
-        background: None,
     }
 }
 
@@ -320,19 +324,12 @@ fn insert(plane: Plane, i: &m::Insert) -> Insert {
     // Only flat from behind: a tilted reference cannot be held, and stays where the file puts it.
     let mirrored = plane.mirrored() && !plane.tilted();
     let sign = if mirrored { -1.0 } else { 1.0 };
-    let count = |n: i64| u32::try_from(n.clamp(1, 10_000)).unwrap_or(1);
     let [x, y, z] = i.scale;
     Insert {
         block: i.block.clone(),
         insert: if mirrored { plane.at(i.insert) } else { vec(i.insert) },
         scale: Vec3::new(sign * x, y, z),
         rotation: sign * radians(i.rotation),
-        attribs: Vec::new(),
-        cols: count(i.columns),
-        rows: count(i.rows),
-        col_spacing: sign * i.column_spacing,
-        row_spacing: i.row_spacing,
-        clip: None,
     }
 }
 
@@ -372,8 +369,6 @@ fn common(c: &m::Common) -> Common {
             m::Transparency::Alpha(a) => Transparency::Percent(percent(a)),
         },
         visible: c.visible,
-        // The shape's points are the drawing's own by now ([`shape`]).
-        ..Common::default()
     }
 }
 
@@ -385,7 +380,11 @@ struct Handles {
 impl Handles {
     fn entity(&mut self, d: &mut Drawing, e: &m::EntityRecord<'_>) -> Result<Entity, ProjectError> {
         let e = m::Entity::read(e);
-        let kind = shape(&e).map_err(|what| unreadable(&format!("it holds {what}, which a page cannot keep")))?;
+        let refused = |what: &str| unreadable(&format!("it holds {what}, which a page cannot keep"));
+        let kind = match shape(&e).map_err(refused)? {
+            Shape::Drawn(kind) => kind,
+            other => return Err(refused(other.words())),
+        };
         let own = e.common.handle.filter(|h| self.taken.insert(*h)).map(Handle);
         let handle = own.unwrap_or_else(|| {
             let h = d.new_handle();
@@ -456,7 +455,6 @@ fn header(d: &mut Drawing, doc: &DxfDocument<'_>) {
 
 /// The tables of the file; one it leaves out stays as in a new drawing.
 fn tables(d: &mut Drawing, doc: &DxfDocument<'_>) {
-    let styles: HashMap<u64, &str> = doc.table_names("STYLE");
     let layers: Vec<Layer> = doc
         .layers()
         .into_iter()
@@ -471,26 +469,14 @@ fn tables(d: &mut Drawing, doc: &DxfDocument<'_>) {
             plot: l.plot,
             transparency: if let m::Transparency::Alpha(a) = l.transparency { percent(a) } else { 0 },
             description: l.description.unwrap_or_default(),
-            vp_freeze_new: l.vp_freeze_new,
-            ..Layer::default()
         })
         .collect();
     if !layers.is_empty() {
         d.layers = layers.into();
     }
-    let element = |e: m::DashElement| DashElement {
-        length: e.length,
-        text: e.text,
-        shape: e.shape,
-        style: e.style.and_then(|h| styles.get(&h)).map(|s| (*s).to_string()),
-        scale: e.scale,
-        rotation: radians(e.rotation),
-        offset: Vec2::new(e.offset[0], e.offset[1]),
-        absolute: e.absolute,
-    };
     for l in doc.linetypes() {
         if d.linetypes.iter().all(|x| !x.name.eq_ignore_ascii_case(&l.name)) {
-            d.linetypes.push(Linetype { name: l.name, description: l.description, pattern: l.pattern.into_iter().map(element).collect() });
+            d.linetypes.push(Linetype { name: l.name, description: l.description, pattern: l.pattern.into_iter().map(|e| e.length).collect() });
         }
     }
     let text_styles: Vec<TextStyle> = doc
@@ -500,14 +486,11 @@ fn tables(d: &mut Drawing, doc: &DxfDocument<'_>) {
         .map(|s| TextStyle {
             name: s.name,
             font: s.font_file,
-            big_font: s.big_font,
             height: s.height,
             width_factor: s.width_factor,
             oblique: radians(s.oblique),
             backwards: s.backwards,
             upside_down: s.upside_down,
-            vertical: s.vertical,
-            annotative: s.annotative,
         })
         .collect();
     if !text_styles.is_empty() {

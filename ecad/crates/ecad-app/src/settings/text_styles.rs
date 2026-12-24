@@ -136,9 +136,7 @@ impl TextSection {
             });
         }
         let font = v.font.clone();
-        let mut families: Vec<String> = ecad_canvas::fonts::ttf::installed().into_iter().filter_map(|f| f.family).collect();
-        families.sort();
-        families.dedup();
+        let mut families = ecad_canvas::text::Fonts::shared().families();
         families.truncate(MAX_FAMILIES);
         let warn = v.drawn_with != font;
         TextSection { font_orig: font.clone(), status: v.status.clone(), status_for: font.clone(), font, warn, rows, families }

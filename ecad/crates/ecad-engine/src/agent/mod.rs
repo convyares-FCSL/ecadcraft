@@ -20,13 +20,13 @@
 
 pub mod access;
 pub mod bridge;
+pub(crate) mod canvas_commands;
 pub mod channel;
 pub mod drawing;
 pub mod gate;
 pub mod policy;
 pub mod session;
 pub mod tools;
-pub(crate) mod upstream;
 
 /// Longest request line, in bytes; a longer line is answered with an Invalid Request error and
 /// skipped without being kept in memory.

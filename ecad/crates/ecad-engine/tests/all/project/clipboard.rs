@@ -20,7 +20,7 @@ fn a_symbol_erased_after_it_was_copied_still_pastes_whole() {
     h.run("erase", json!({"handles": [sym.hex()]})).unwrap();
     let before = h.doc();
     assert_eq!(before.representations_of(Subject::Device(placed)).count(), 0, "the symbol is erased from the page");
-    let base = h.s.clipboard_base;
+    let base = h.s.clipboard.as_ref().unwrap().base;
     h.run("pasteclip", json!({"at": [base.x, base.y - 60.0]})).unwrap();
     let doc = h.doc();
     let pasted: Vec<&DeviceId> = doc.devices().keys().filter(|d| !before.devices().contains_key(d)).collect();

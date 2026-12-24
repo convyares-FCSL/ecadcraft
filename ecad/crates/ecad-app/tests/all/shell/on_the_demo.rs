@@ -413,7 +413,6 @@ fn texts(shape: &egui::Shape, out: &mut Vec<(String, bool)>) {
 /// name stays as typed after an export.
 #[test]
 fn the_demo_exports_with_project_names_in_its_export_folder() {
-    ecad_engine::export::printbook::install_io();
     let (tmp, mut h, _) = demo("out");
     let dir = tmp.path().to_path_buf();
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Release);

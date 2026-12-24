@@ -1,123 +1,34 @@
-//! The one doorway to CADCraft: the approved list of the drawing types and functions ECAD uses.
-//! No other ECAD crate names a `cadcraft-*` crate.
+//! The drawing canvas: a page's shapes, picking and drawing them, the commands that change them, and the page view.
+//!
+//! The rest of ECAD reaches the canvas only by the names here.
 //!
 //! # Semantics
-//! Plain re-exports, one name each; nothing here wraps or changes CADCraft. The modules keep
-//! CADCraft's own layout, so a name says where it comes from. The list may shrink; a new name is
-//! added on purpose, in review (`cargo xtask layers` counts them).
+//! - A drawing is a view of a project's page: the project keeps the model and is asked about every change ([`ext`]).
+//! - A command runs from the keyboard and the mouse one question at a time, or whole from JSON; both end in the same change.
 //!
-//! - The drawing engine: this module, [`doc`], [`geom`], [`fonts`], [`cmd`], [`ext`] and the rest.
-//! - `view`: the page view, behind the `view` feature, so programs without a window
-//!   build without one.
-//! - [`own`]: ECAD's own canvas, being built to take the place of the list; nothing uses it yet.
-//!
-//! Excluded: files (DXF and PDF are written and read by `ecad-engine`), anything ECAD-specific, and any CADCraft name ECAD does not use.
+//! Excluded: what an electrical shape means, and project files.
 
+pub mod atomic_write;
+#[cfg(feature = "compare")]
+pub mod cadcraft;
+pub mod file_access;
+pub mod fonts;
+pub mod own;
 #[cfg(feature = "view")]
 pub mod view;
 
-pub mod own;
-
-pub use cadcraft_engine::{
+pub use own::session::{
     Accept, CommandSpec, DocState, Drag, EngineError, Input, Interactive, Prompt, Result, Session, Settings, Step, View, command_specs, find_command,
 };
+pub use own::{doc, geom, grips, pick, render, session, snap, text};
 
-/// Writing a file whole or not at all.
-pub mod atomic_write {
-    pub use cadcraft_engine::atomic_write::write_atomic_making_folders;
-}
-
-/// CADCraft's own autosave, which an ECAD project keeps away from its file.
-pub mod autosave {
-    pub use cadcraft_engine::autosave::{Autosaver, Job, parse_file_name, recoverable, savefilepath, savetime, set_savefilepath, set_savetime};
-}
-
-/// Registering commands, and the file hooks they call.
+/// The commands and the registry they are listed in.
 pub mod cmd {
-    pub use cadcraft_engine::cmd::{Factory, Run, find_command, set_extension_commands};
-
-    /// The hooks that read, write and plot a drawing.
-    pub mod file {
-        pub use cadcraft_engine::cmd::file::{IoHooks, io, set_io};
-    }
+    pub use crate::own::cmd::*;
+    pub use crate::own::session::{Factory, Run, set_extension_commands};
 }
 
-/// The drawing: its objects and their properties.
-pub mod doc {
-    pub use cadcraft_engine::doc::{
-        Arc, Block, Circle, Common, DashElement, Drawing, Ellipse, Entity, EntityKind, EntityStore, Group, HAlign, HVal, Handle, Insert, Layer, Line,
-        Linetype, Lineweight, LwPolyline, MText, Point, Polyline3d, Prim, Solid, Space, Text, TextStyle, Transparency, VAlign, Viewport, Wipeout,
-        entity_bounds, extent_bounds, plot_style_table,
-    };
-
-    /// Drawing colours.
-    pub mod color {
-        pub use cadcraft_engine::doc::color::{Color, Rgb, nearest_aci};
-    }
-
-    /// The standard line types.
-    pub mod library {
-        pub use cadcraft_engine::doc::library::standard_linetypes_for;
-    }
-}
-
-/// The hooks through which an ECAD project owns a drawing.
+/// What an owner of drawings, such as a project, answers and is told.
 pub mod ext {
-    pub use cadcraft_engine::ext::{Commit, DocumentOwner, Mark, MarkShape, OwnerRef, Provenance, Source, Start, Verdict};
-}
-
-/// The folders an agent's files must lie in (`--automation-read-root`, `--automation-write-root`).
-pub mod file_access {
-    pub use cadcraft_engine::file_access::{AutomationRoots, check_read, check_write, confine};
-
-    /// Which commands reach files.
-    pub mod commands {
-        pub use cadcraft_engine::file_access::commands::{FILES, NO_FILES, REFUSED};
-    }
-}
-
-/// Measuring and finding fonts.
-pub mod fonts {
-    pub use cadcraft_engine::fonts::{BUILTIN_FONT, TextFont, line_width, text_width};
-
-    /// Whether a font's licence lets a file carry it.
-    pub mod subset {
-        pub use cadcraft_engine::fonts::subset::{Embedding, embedding};
-    }
-
-    /// TrueType fonts, installed or embedded.
-    pub mod ttf {
-        pub use cadcraft_engine::fonts::ttf::{EmbeddedFace, embedder_faces, find, installed, register_faces, shape};
-    }
-}
-
-/// Points, boxes and transforms.
-pub mod geom {
-    pub use cadcraft_engine::geom::{Bounds2, Mat3, PolyVertex, Segment, Spline, Vec2, Vec3};
-}
-
-/// What dragging a grip does.
-pub mod grips {
-    pub use cadcraft_engine::grips::GripMode;
-}
-
-/// Drawing a page to an image.
-pub mod render {
-    pub use cadcraft_engine::render::{DisplayList, Kind, Options, PlotText, alpha, build, build_plot};
-
-    /// Line ends, joins and fill patterns of a plot style.
-    pub mod pen {
-        pub use cadcraft_engine::render::pen::apply;
-    }
-
-    /// The software renderer.
-    pub mod raster {
-        pub use cadcraft_engine::render::raster::{RasterOptions, View, render, render_png};
-        pub use cadcraft_engine::render_look::RenderLook;
-    }
-}
-
-/// Object snaps.
-pub mod snap {
-    pub use cadcraft_engine::snap::osnap;
+    pub use crate::own::session::{Commit, DocumentOwner, Mark, MarkShape, OwnerRef, Provenance, Source, Start, Verdict};
 }

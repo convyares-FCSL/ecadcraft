@@ -2,8 +2,8 @@
 //! fitted text, in the built-in font and in installed ones, and scripts that run right to left or join their letters.
 //! The demo's texts go the same way in `ecad-app`.
 
-use ecad_canvas::doc::{Common, Drawing, EntityKind, HAlign, Space, Text, TextStyle, VAlign};
-use ecad_canvas::geom::Vec3;
+use ecad_canvas::cadcraft::doc::{Common, Drawing, EntityKind, HAlign, Space, Text, TextStyle, VAlign};
+use ecad_canvas::cadcraft::geom::Vec3;
 use ecad_canvas::own::compare::{same_stand_ins, text_differences};
 use ecad_canvas::own::text::Fonts;
 

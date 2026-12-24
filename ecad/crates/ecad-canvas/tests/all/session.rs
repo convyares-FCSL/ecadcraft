@@ -4,7 +4,7 @@
 use std::any::Any;
 use std::sync::{Arc, Mutex, Once};
 
-use ecad_canvas::doc::{Drawing, EntityKind};
+use ecad_canvas::cadcraft::doc::{Drawing, EntityKind};
 use ecad_canvas::own::compare::session_differences;
 use ecad_canvas::own::doc as own;
 use ecad_canvas::own::doc::color::Rgb;
@@ -322,7 +322,7 @@ fn a_command_that_fails_changes_nothing_and_one_inside_another_is_part_of_it() {
 
 /// Lines, an arc and a circle with room between them, to line up with.
 fn apart() -> Drawing {
-    let mut s = ecad_canvas::Session::empty();
+    let mut s = ecad_canvas::cadcraft::Session::empty();
     s.open_drawing(Drawing::new_metric(), "page", None);
     for (id, params) in [
         ("line", json!({ "points": [[0, 0], [40, 0]] })),

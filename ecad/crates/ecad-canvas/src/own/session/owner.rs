@@ -55,6 +55,8 @@ pub struct ClipboardCopy {
 pub enum Start<'a> {
     /// The command with this name.
     Command(&'a str),
+    /// Never sent: a project still answers it.
+    Lisp,
 }
 
 /// A command that ended ([`DocumentOwner::commit`]).

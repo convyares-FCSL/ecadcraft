@@ -81,7 +81,7 @@ fn switching_pages_uses_one_window_and_remembers_each_pages_view() {
     let name = h.p(|p| p.name.clone());
     assert_eq!(h.s.docs[0].title, format!("{name} - page 2: Field"));
     h.activate(p1);
-    let view = ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(123.0, 45.0), height: 77.0, twist: 0.0 };
+    let view = ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(123.0, 45.0), height: 77.0 };
     assert!(h.s.state_mut().unwrap().set_view(view));
     h.activate(p2);
     assert_eq!((h.s.docs.len(), h.s.docs[0].uid), (1, uid), "the same document");
@@ -101,12 +101,13 @@ fn unsupported_undo_options_are_reported_on_ecad_pages() {
     let head = h.head();
     for mode in ["mark", "back", "begin", "end", "auto", "control"] {
         let e = h.run("undo", json!({"mode": mode, "on": true, "control": "all"})).unwrap_err();
-        assert!(e.contains("not supported for this document"), "{mode}: {e}");
+        assert!(e.contains("only a number of steps"), "{mode}: {e}");
     }
     for kw in ["mark", "back", "begin", "end", "auto", "control"] {
         let before = h.s.log.len();
         h.cmdline(&format!("undo {kw} "));
-        assert!(h.s.log[before..].iter().any(|l| l.contains("not supported for this document")), "{kw}");
+        assert!(h.s.log[before..].iter().any(|l| l.contains("Requires a whole number")), "{kw}");
+        h.s.cancel();
     }
     assert_eq!(h.head(), head, "nothing was undone or recorded");
     h.run("undo", json!({"count": 1})).unwrap();

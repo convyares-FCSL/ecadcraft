@@ -234,7 +234,7 @@ pub fn build_in(
                 scratch.text_styles.push(ts.clone());
             }
         }
-        for (name, b) in &d.blocks {
+        for (name, b) in d.blocks.iter() {
             scratch.blocks.entry(name.clone()).or_insert_with(|| b.clone());
         }
         let m = Mat3::translate(Vec2::new(x, 0.0));
@@ -476,24 +476,6 @@ pub fn count(p: &mut crate::Project, scope: &Scope) -> (usize, Vec<String>, usiz
         .sum();
     let generated: BTreeSet<PageId> = r.pages.iter().copied().filter(|pg| ecad_electrical::pages::generated::kind_of(doc, *pg).is_some()).collect();
     (sheets, r.unknown, ecad_electrical::pages::generated::flagged(doc, &generated, p.kept_reports()))
-}
-
-/// The refusal of CADCraft's own plot commands: a page prints through Print Book.
-const PLOT_REFUSED: &str = "Pages are printed with Print Book, not with PLOT or EXPORTPDF.";
-
-/// Install the file hooks CADCraft's commands call, for an ECAD app: drawings are read and written as DXF (the
-/// system clipboard carries one), and nothing else. Call once at start; later calls do nothing.
-pub fn install_io() {
-    ecad_canvas::cmd::file::set_io(ecad_canvas::cmd::file::IoHooks {
-        read: |bytes, _| crate::import::dxf_file::read(bytes).map_err(|e| e.to_string()),
-        write: |d, name| {
-            if !name.to_ascii_lowercase().ends_with(".dxf") {
-                return Err(ProjectError::refused(format!("A drawing can be written as DXF only, not as {name}.")).to_string());
-            }
-            super::dxf_file::write(d, super::dxf::DxfVersion::default().writer()).map_err(|e| e.to_string())
-        },
-        plot: Some(|_, _, _| Err(PLOT_REFUSED.into())),
-    });
 }
 
 #[cfg(test)]

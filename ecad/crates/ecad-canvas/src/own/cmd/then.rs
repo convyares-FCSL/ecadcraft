@@ -117,7 +117,7 @@ impl<T: Then> Interactive for SelectThen<T> {
     }
 }
 
-fn moved(k: &EntityKind, m: &Mat3) -> EntityKind {
+pub(super) fn moved(k: &EntityKind, m: &Mat3) -> EntityKind {
     let mut k = k.clone();
     k.transform(m);
     k

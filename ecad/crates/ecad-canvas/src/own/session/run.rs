@@ -154,7 +154,12 @@ impl Session {
         let before = self.before();
         let result = catch_unwind(AssertUnwindSafe(|| (spec.run)(self, params)));
         let result = result.unwrap_or_else(|p| Err(EngineError::Internal(spec.id.into(), said(&*p))));
-        if let (Err(_), Some(before)) = (&result, &before) {
+        // When it ended a command that was asking, the drawing is as that one left it: what it had drawn when this one
+        // started may have been refused since.
+        let ended_another = inner && self.running.is_none();
+        if let (Err(_), Some(before)) = (&result, &before)
+            && !ended_another
+        {
             self.put_back(before);
         }
         let settled = before.map_or(Ok(()), |before| self.settle(spec.id, spec.label, spec.undoable, before, inner));
@@ -201,6 +206,17 @@ impl Session {
         }
         self.pending_window = None;
         self.running = Some(Running { id: spec.id.into(), machine, before, broken: Cell::new(false) });
+        self.feed(None)
+    }
+
+    /// Starts a command that the window made instead of its name; `id` says what it is called.
+    pub(in crate::own) fn start_machine(&mut self, id: &str, machine: Box<dyn Interactive>) -> Result<()> {
+        self.cancel_running();
+        let before = self.before().ok_or(EngineError::NoDocument)?;
+        self.commands_started = self.commands_started.wrapping_add(1);
+        self.ext.begin_command();
+        self.pending_window = None;
+        self.running = Some(Running { id: id.into(), machine, before, broken: Cell::new(false) });
         self.feed(None)
     }
 

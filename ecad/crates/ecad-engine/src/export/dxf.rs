@@ -208,12 +208,11 @@ pub(crate) fn tidy(d: &mut Drawing, doc: &Document, page: PageId, colour: bool) 
         }
     }
     // The sheet font's styles name its font files.
-    for s in &mut d.text_styles {
+    for s in d.text_styles.iter_mut() {
         if let Some(file) = sheet_font_file(&s.font) {
             s.font = file;
         }
     }
-    d.portable_fonts = true;
     // Units and the sheet.
     let unit = doc.settings().length_unit;
     let (insunits, measurement) = match unit {

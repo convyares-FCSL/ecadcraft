@@ -140,8 +140,6 @@ fn main() -> eframe::Result {
     ecad_engine::install();
     // The sheet font for the page, before any text is drawn.
     ecad_app::canvas::register_sheet_faces();
-    // What the drawing commands read and write files with.
-    ecad_engine::export::printbook::install_io();
     if let Some(t) = &mut timing {
         t.mark(Step::Install);
     }

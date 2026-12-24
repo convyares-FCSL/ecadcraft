@@ -15,7 +15,7 @@ use super::geom::{self, Mat3, PolyVertex, Vec2, Vec3};
 use super::grips::{self, GripAction, GripMode};
 use super::snap::{self, Look, SnapCurve, SnapHit, mode};
 use super::{render as own_render, text as own_text};
-use crate::doc as old;
+use crate::cadcraft::doc as old;
 use cadcraft_engine::{geom as old_geom, grips as old_grips, snap as old_snap};
 pub use session::session_differences;
 

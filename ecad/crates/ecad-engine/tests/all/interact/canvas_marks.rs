@@ -288,9 +288,9 @@ fn a_tag_is_its_height_from_baseline_to_cap_in_the_sheet_font() {
     assert_eq!(fonts.bold, "Barlow Semi Condensed SemiBold", "bold is the SemiBold face");
     // The plotted geometry of `K` at the tag height: its outline, baseline at y = 0.
     let face = ttf::find(&fonts.bold).expect("the SemiBold face");
-    let shaped = ttf::shape(&face, "K", 2.0, 1.0, 0.0).expect("shaped");
-    let ys = shaped.glyphs.iter().flatten().flatten().map(|p| p.y);
-    let (lo, hi) = ys.fold((f64::MAX, f64::MIN), |(lo, hi), y| (lo.min(y), hi.max(y)));
+    let ecad_canvas::text::Font::File(face) = face else { panic!("the sheet font has outlines") };
+    let glyph = face.glyph(face.glyph_of('K').expect("a K"));
+    let (lo, hi) = (glyph.bounds.min.y / face.cap() * 2.0, glyph.bounds.max.y / face.cap() * 2.0);
     assert!((lo - 0.0).abs() < 0.02, "baseline at 0: {lo}");
     assert!((hi - 2.0).abs() < 0.02, "K is 2.0 mm tall: {hi}");
     // A project with its own font keeps it.
@@ -349,7 +349,6 @@ fn a_hostile_page_draws_a_bounded_number_of_dashes_and_says_so() {
 #[test]
 fn a_headless_print_draws_in_the_sheet_font() {
     ecad_engine::install();
-    printbook::install_io();
     let (mut h, ..) = small_project(0x40_0007);
     h.run("place", json!({"symbol": "coil", "at": [60, 120]})).unwrap();
     let page = h.first_page();

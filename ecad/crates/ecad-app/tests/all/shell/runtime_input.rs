@@ -417,8 +417,6 @@ fn a_dropped_drawing_and_ctrl_tab_leave_the_page_on_the_canvas() {
     // ECAD's commands first: the CADCraft session below builds the command list, which takes no
     // extension commands after that, and under nextest this test runs alone in its process.
     ecad_engine::install();
-    // CADCraft's file readers and writers, as the desktop app installs them at start.
-    ecad_engine::export::printbook::install_io();
     let mut src = ecad_canvas::Session::new();
     src.execute("line", &json!({"points": [[0, 0], [10, 0]]})).unwrap();
     src.execute("saveas", &json!({"path": dxf.to_string_lossy()})).unwrap();

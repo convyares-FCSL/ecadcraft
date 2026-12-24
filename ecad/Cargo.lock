@@ -2242,6 +2242,7 @@ version = "0.2.7"
 dependencies = [
  "cadcraft-engine",
  "cadcraft-ui-egui",
+ "craft-atomic",
  "craft-font-catalog",
  "craft-image-codecs",
  "craft-shx",

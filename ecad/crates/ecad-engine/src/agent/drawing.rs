@@ -7,6 +7,7 @@
 //! Excluded: running a command ([`super::gate`]), and the ECAD tools ([`super::tools`]).
 
 use ecad_canvas::Session;
+use ecad_canvas::doc::color::Rgb;
 use ecad_canvas::geom::{Bounds2, Vec2};
 use ecad_canvas::render::{self as pipeline, raster};
 use serde_json::{Value, json};
@@ -37,11 +38,11 @@ pub fn definitions(writes: bool) -> Vec<Value> {
             "inputSchema": {"type": "object", "properties": {"type": {"type": "string"}, "layer": {"type": "string"}, "selected": {"type": "boolean"},
                 "window": corners(), "crossing": {"type": "boolean"}, "xdata": {"type": ["boolean", "string", "array"], "items": {"type": "string"}},
                 "limit": count(), "offset": count()}}}),
-        json!({"name": "render", "description": "The active page as a PNG, returned as an image content block (content[0].type is \"image\", not text): fitted to the extents by default, or just the area `window` [[x0,y0],[x1,y1]] (drawing units). With a window and no size the image is 1600 px wide with the window's shape. `background`: \"dark\" (the canvas; the default without a plot style), \"white\" (the default with one, as a plot prints on paper), \"paper\" or \"#rrggbb\"; colour 7 is drawn white on a dark background and black on a light one. `plot_style`: a plot style table, e.g. \"monochrome.ctb\" (every colour black) or \"grayscale.ctb\"; \"none\" (or \"\") draws every object with its own properties. An unknown background or plot style is refused.",
+        json!({"name": "render", "description": "The active page as a PNG, returned as an image content block (content[0].type is \"image\", not text): fitted to the extents by default, or just the area `window` [[x0,y0],[x1,y1]] (drawing units). With a window and no size the image is 1600 px wide with the window's shape. `background`: \"dark\" (the canvas; the default without a plot style), \"white\" (the default with one, as a plot prints on paper), \"paper\" or \"#rrggbb\"; colour 7 is drawn white on a dark background and black on a light one. `plot_style`: \"monochrome.ctb\" (every colour black); \"none\" (or \"\") draws every object with its own properties. An unknown background or plot style is refused.",
             "inputSchema": {"type": "object", "properties": {"width": {"type": "integer", "minimum": 16}, "height": {"type": "integer", "minimum": 16}, "fit": {"type": "boolean"},
                 "window": corners(),
                 "background": {"type": "string", "description": "\"dark\" (default without plot_style), \"white\" (default with one), \"paper\" or \"#rrggbb\""},
-                "plot_style": {"type": "string", "description": "a plot style table: monochrome.ctb, grayscale.ctb, default.ctb, default.stb, monochrome.stb, or one the drawing holds; \"none\" or \"\" for the objects' own properties"}}}}),
+                "plot_style": {"type": "string", "description": "monochrome.ctb for everything in black; \"none\" or \"\" for the objects' own properties"}}}}),
         json!({"name": "find_text", "description": "The drawing's texts, also those of block attributes and multileaders, each with its text, insertion point `at`, height, rotation, style, layer and handle. Filter by `contains` (any case; `query` is the same filter), `layer` and/or `window` [[x0,y0],[x1,y1]] around the insertion points; page with offset and limit (default 200).",
             "inputSchema": {"type": "object", "properties": {"contains": {"type": "string"}, "query": {"type": "string"}, "layer": {"type": "string"},
                 "window": corners(), "limit": count(), "offset": count()}}}),
@@ -142,19 +143,52 @@ fn area(v: &Value) -> Option<Bounds2> {
     (b.width() > 0.0 && b.height() > 0.0).then_some(b)
 }
 
+/// What a picture is drawn on, and whether all of it is black.
+struct RenderLook {
+    background: Rgb,
+    mono: bool,
+}
+
+const WHITE: Rgb = Rgb(255, 255, 255);
+
+impl RenderLook {
+    /// The `background` and `plot_style` asked for; neither: colours on the dark canvas.
+    fn from_params(p: &Value) -> Result<RenderLook, ProjectError> {
+        let text = |key: &str| match p.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(s)) => Ok(Some(s.trim().to_ascii_lowercase())),
+            Some(_) => Err(ProjectError::refused(format!("`{key}` must be a string"))),
+        };
+        let shown = |v: &str| v.chars().take(40).collect::<String>();
+        let mono = match text("plot_style")?.as_deref() {
+            None | Some("" | "none") => false,
+            Some("monochrome.ctb" | "monochrome") => true,
+            Some(other) => return Err(ProjectError::refused(format!("unknown plot style `{}`: use none or monochrome.ctb", shown(other)))),
+        };
+        let paper = if mono { WHITE } else { raster::RasterOptions::DARK_BACKGROUND };
+        let background = match text("background")?.as_deref() {
+            None => paper,
+            Some("dark") => raster::RasterOptions::DARK_BACKGROUND,
+            Some("white" | "paper") => WHITE,
+            Some(v) => v.starts_with('#').then(|| Rgb::parse_hex(v)).flatten().ok_or_else(|| {
+                ProjectError::refused(format!(
+                    "unknown background `{}`: use \"dark\" (the default), \"white\" (the default in black), \"paper\" or \"#rrggbb\"",
+                    shown(v)
+                ))
+            })?,
+        };
+        Ok(RenderLook { background, mono })
+    }
+}
+
 /// `ui.render`: the active page as a PNG, `{pngBase64, width, height, truncated}`.
 fn render(session: &Session, p: &Value) -> Result<Value, ProjectError> {
     let refused = |e: String| ProjectError::refused(e);
     let st = session.state().map_err(|e| refused(e.to_string()))?;
     let window = area(&p["window"]);
-    let look = raster::RenderLook::from_params(&st.doc, p).map_err(refused)?;
-    let options = pipeline::Options {
-        view: window,
-        transparency: session.settings.transparency_display,
-        plot_style_table: look.plot_style_table.clone(),
-        ..Default::default()
-    };
-    let list = pipeline::build(&st.doc, &st.space, &options);
+    let look = RenderLook::from_params(p)?;
+    let options = pipeline::Options { view: window, transparency: session.settings.transparency_display, mono: look.mono, ..Default::default() };
+    let list = pipeline::build(&st.doc, &options);
     let given = |key: &str| p[key].as_f64();
     let side = |key: &str, default: f64| given(key).unwrap_or(default).clamp(SIDE.0, SIDE.1) as u32;
     let (width, height) = (side("width", SIZE.0), side("height", SIZE.1));
@@ -166,6 +200,7 @@ fn render(session: &Session, p: &Value) -> Result<Value, ProjectError> {
             raster::View { center: v.center, scale: f64::from(height) / v.height.max(1e-12), width, height }
         }
     };
-    let png = raster::render_png(&list, &view, &look.raster()).ok_or_else(|| refused("render failed".into()))?;
+    let png = raster::render_png(&list, &view, &raster::RasterOptions { background: look.background, ..raster::RasterOptions::default() })
+        .ok_or_else(|| refused("render failed".into()))?;
     Ok(json!({"pngBase64": crate::export::printbook::base64(&png), "width": view.width, "height": view.height, "truncated": list.truncated}))
 }

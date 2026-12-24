@@ -225,7 +225,7 @@ fn a_long_generated_page_gives_one_file_per_sheet() {
     let spec = ecad_model::document::sheet::sheet_of(&doc, page);
     for (i, (name, _, d)) in files.iter().enumerate() {
         assert!(name.contains(&format!(" {} ", 400 + i)), "sheet {} has its own number: {name}", i + 1);
-        let e = d.extents(&ecad_canvas::doc::Space::Model);
+        let e = d.extents();
         assert!(e.min.x >= -0.5 && e.max.x <= f64::from(spec.width) + 0.5, "{name} lies on its own sheet: {e:?}");
     }
 }

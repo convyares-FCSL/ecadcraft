@@ -450,28 +450,6 @@ fn an_agents_revision_cloud_is_the_persons() {
     assert_eq!(clouds(&c.doc()), 0, "undone in one step");
 }
 
-/// Every command ECAD refuses on its pages is refused for a person, and refused by the agent gate
-/// before it runs through MCP (none is offered to agents); nothing is recorded.
-#[test]
-fn every_command_ecad_refuses_is_refused_by_the_gate_through_mcp() {
-    let mut d = Direct::new();
-    let mut c = writer();
-    c.exec("wire", json!({"points": [[0, 0], [60, 0]]}));
-    d.s.execute("wire", &json!({"points": [[0, 0], [60, 0]]})).unwrap();
-    let before = c.log();
-    for cmd in ecad_engine::project::REFUSED_COMMANDS {
-        for params in [json!({}), json!({"name": "x", "handles": ["1"]})] {
-            let person = d.s.execute(cmd, &params).map_err(|e| e.to_string());
-            let r = c.exec_raw(cmd, params.clone());
-            assert_eq!(r["isError"], json!(true), "{cmd} {params}: {r}");
-            assert!(person.is_err(), "{cmd} {params}: refused for a person");
-            let gate = if policy::NEVER_COMMANDS.contains(cmd) { policy::never(cmd) } else { policy::not_offered(cmd) };
-            assert_eq!(r["content"][0]["text"].as_str(), Some(gate.as_str()), "{cmd} {params}");
-            assert_eq!(c.log(), before, "{cmd} recorded nothing");
-        }
-    }
-}
-
 /// What a page cannot store is no agent's to run: multi-line text and every draw order command are refused by the gate.
 #[test]
 fn multi_line_text_and_draw_order_are_not_offered_through_mcp() {
