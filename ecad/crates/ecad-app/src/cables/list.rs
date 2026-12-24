@@ -344,7 +344,7 @@ impl Default for CoresSource {
             cols: vec![
                 Column::read(CORE.0, en!("cables.list.core"), Width::Initial(80.0)),
                 Column::read(COLOUR.0, en!("cables.list.colour"), Width::Initial(110.0)),
-                Column::read(SIZE.0, en!("cables.list.size"), Width::Initial(90.0)),
+                Column::read(SIZE.0, en!("checks.which.field_size"), Width::Initial(90.0)),
                 Column::read(GROUP.0, en!("reports.panel.group"), Width::Initial(90.0)),
                 Column::read(CABINET.0, en!("cables.editor.cabinet_end"), Width::Initial(280.0)),
                 Column::read(WIRE.0, en!("cables.list.wire"), Width::Initial(120.0)),

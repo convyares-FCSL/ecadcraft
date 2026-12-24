@@ -191,7 +191,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
         // The lamp's line ends on the coil's (a T, no junction device).
         "End B: connection point X2 of -H01",
         "Potential 0V (continuation)",
-        "Cross-section 0.5 (0 V DC) \u{b7} Colour BU (0 V DC)",
+        "Size 0.5 (0 V DC) \u{b7} Colour BU (0 V DC)",
         // Continuations are named points, so four points take three wires, page to page.
         "Net 0V-01 \u{b7} 3 wires \u{b7} -G01:-, -H01:X2, -H02:X2, -K01:A2",
     ] {

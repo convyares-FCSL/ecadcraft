@@ -57,7 +57,7 @@ their own id.
 | conductor | conducteur | Leiter | the electrical path a wire carries |
 | core (of a cable) | conducteur | Ader | |
 | wire number | numéro de fil | Drahtnummer | |
-| cross-section | section | Querschnitt | |
+| cross-section | section | Querschnitt | the field's English name is Size; a device's or a sheet's size is taille / Größe |
 | net / potential | réseau / potentiel | Netz / Potenzial | |
 | load (electrical) / a load (a consumer) | charge / récepteur | Last / Verbraucher | "last" (the latest) is letzte / zuletzt: German "Last" is always the load |
 | junction | jonction | Verbindungspunkt | |

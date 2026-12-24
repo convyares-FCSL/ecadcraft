@@ -1733,7 +1733,7 @@
   "Since": "agent.panel.since",
   "Site": "settings.project.site",
   "Site wiring": "publish.site_wiring",
-  "Size": "cables.list.size",
+  "Size": "checks.which.field_size",
   "Size W × D": "inspector.panel_page.size_w_d",
   "Size, width x depth in mm (60x80)": "prompt.panel.interact.items.size_width_x_depth_in_mm",
   "Skip": "library.builder.skip",
