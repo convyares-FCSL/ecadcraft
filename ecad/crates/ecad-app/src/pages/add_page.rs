@@ -48,12 +48,15 @@ impl Offer {
 }
 
 /// Every kind, in the order the list shows them.
-pub const OFFERS: [Offer; 9] = [
+pub const OFFERS: [Offer; 12] = [
     Offer { kind: GenKind::PlcRack, graphic: false },
     Offer { kind: GenKind::IoList, graphic: false },
     Offer { kind: GenKind::TerminalBlocks, graphic: false },
     Offer { kind: GenKind::TerminalBlocks, graphic: true },
     Offer { kind: GenKind::Cables, graphic: false },
+    Offer { kind: GenKind::CableTypes, graphic: false },
+    Offer { kind: GenKind::Wires, graphic: false },
+    Offer { kind: GenKind::WireTypes, graphic: false },
     Offer { kind: GenKind::BomLocation, graphic: false },
     Offer { kind: GenKind::Cover, graphic: false },
     Offer { kind: GenKind::Contents, graphic: false },
@@ -255,7 +258,8 @@ pub fn offer_for(tab: crate::shell::ListsView) -> usize {
         ListsView::TerminalBlocks => GenKind::TerminalBlocks,
         ListsView::Cables => GenKind::Cables,
         ListsView::Devices | ListsView::Reports => GenKind::BomLocation,
-        ListsView::Wires | ListsView::Power | ListsView::Checks => GenKind::Contents,
+        ListsView::Wires => GenKind::Wires,
+        ListsView::Power | ListsView::Checks => GenKind::Contents,
     };
     OFFERS.iter().position(|o| o.kind == kind).unwrap_or(0)
 }

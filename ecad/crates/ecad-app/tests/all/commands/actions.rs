@@ -75,6 +75,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "references",
     "bom",
     "wirelist",
+    "wiretypes",
     "cablelist",
     "printbook",
     "exportdxf",

@@ -69,7 +69,7 @@ with `set` (the devices that took the value) and `conflicts` (each with `device`
 
 ## Report rows
 
-`bom`, `wirelist` and `cablelist` answer a page of rows (`rows`, `total`, `flagged`, and `next` while more
+`bom`, `wirelist`, `wiretypes` and `cablelist` answer a page of rows (`rows`, `total`, `flagged`, and `next` while more
 follow), or with `path` write the CSV. Each row is a JSON object: the row's ids, then each cell under its
 column's key, then `flags`, the keys of its cells marked `?` (given as null). A column's key is its word in the
 report's column type (`WireColumn`, `CableColumn`, `BomColumn` in
@@ -78,6 +78,9 @@ headers, so the keys and the cells always line up.
 
 - **`wirelist`:** ids `wire`; cells `wire_number`, `from`, `from_location`, `to`, `to_location`,
   `cross_section`, `colour`, `potential`, `category`, `cable`, `page`.
+- **`wiretypes`:** ids `wire_ids` (its wires); cells `wire_type`, `description`, `maker`, `part_number`, `size`, `colour`,
+  `wires` (a number), `run_length` (text: `12.5 + 3 without length`), `estimate` (metres, as the BOM counts them; empty
+  when the type has no allowance).
 - **`cablelist`:** ids `cable`, `used` and `spare` (counts; `spare` left out when the cable's cores are not
   known), `over`, `from_devices`, `to_devices`; cells `tag`, `type`, `cores` (a number), `from_location`,
   `to_location`, `used_text`, `spare_text`, `from`, `to`, then the optional columns the listed cables have:

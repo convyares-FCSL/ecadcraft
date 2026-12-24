@@ -222,6 +222,7 @@ impl App {
         let group = self.dialogs.reports.as_ref().map(|r| r.group).unwrap_or_default();
         let connection_point = self.dialogs.reports.as_ref().and_then(|r| r.gos.get(k).copied().flatten());
         let cores = self.dialogs.reports.as_ref().is_some_and(|r| r.cores_of.is_some());
+        let types = self.dialogs.reports.as_ref().is_some_and(|r| r.by_type);
         let to = p
             .configure(&mut self.cad.session, |p| {
                 let o = p.reports();
@@ -231,6 +232,8 @@ impl App {
                         let c = *row.devices.first()?;
                         o.device(c).and_then(|d| d.goto).map(|(rep, _, _)| To::Symbol(rep))
                     }
+                    // A type's row is many wires.
+                    crate::reports::panel::Tab::Wires if types => None,
                     crate::reports::panel::Tab::Wires => o.wires().get(k).and_then(|w| w.go).map(|(pg, at)| To::Place(pg, at)),
                     crate::reports::panel::Tab::Cables if cores => None,
                     crate::reports::panel::Tab::Cables => o.cables().get(k).and_then(|c| c.go).map(|(pg, at)| To::Place(pg, at)),

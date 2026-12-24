@@ -15,7 +15,7 @@ Each list lives in the workspace of what it lists, as that workspace's own table
 | Terminal plans | Terminals | Terminals, cables | CSV |
 | Cable list | Wiring ▸ Cables | Cables, cores | CSV |
 | PLC node overview | PLC | PLC slots, channels | CSV |
-| Wire list | Wiring ▸ Wires | Wires | CSV |
+| Wire list, wire types | Wiring ▸ Wires | Wires | CSV |
 
 **Devices ▸ Parts list** is a table like the others: a filter box, the chips **All** and **Marked ?** with
 their counts, and **Columns** (the Supplier Part No, rating columns, part lines under their device). **Columns ▸ Rating** offers
@@ -188,14 +188,14 @@ Typed: `setprop {"device":"<id>","key":"supplier","value":"Example Supplies"}`,
 
 A wire type with a part number adds one BOM row in metres per part number, manufacturer, colour and size: each
 wire's allowance from its type, added up and rounded up to 0.5 m, marked "estimate". A cable's core adds none: it is
-bought with its cable. See [styles.md](styles.md).
+bought with its cable. See [styles.md](styles.md) and [Wire list and wire types](#wire-list-and-wire-types).
 
 ## Wires and cables
 
 - **Wires** lists each wire with both ends (`-Q02:2`), their locations, size, colour, potential,
   wire type and cable. Size and colour are the resolved ones (the wire's own, else its type's). A wire with no number yet
   shows `?`; a cable core leaves the number empty, as cores carry none, unless the project numbers them (**Number cable
-  cores**).
+  cores**). In the Reports window **Group** ▸ **By wire type** shows the wire types instead of each wire.
 - **Cables** lists each cable with its cable type, description, manufacturer and part number (its own, else its cable type's) and ends; a cable not drawn shows the ends it was planned with. **Include not-drawn cables** adds cables
   built in Project ▸ Cables that are not in the drawing yet.
 - **Terminals** shows the terminal plan, per strip or all; see
@@ -213,14 +213,14 @@ CSV has a `Function` column (the functions of the devices and items in the row),
 **Copy as CSV** in the head of each Project workspace tab copies the rows shown to the clipboard.
 
 Typed: `bom {}`, `bom {"group":"part"}`, `bom {"columns":["article","rating.current"]}`,
-`bom {"path":"C:/tmp/bom.csv"}`, `wirelist {}`, `cablelist {}`. They read only; `reports {}` opens
+`bom {"path":"C:/tmp/bom.csv"}`, `wirelist {}`, `wiretypes {}`, `cablelist {}`. They read only; `reports {}` opens
 the window.
 
 ## Report pages
 
 A report can be a page of the book, drawn by ECAD and kept up to date: in the Book panel, **New
 page ▾** lists the page kinds. Report pages are **BOM by location**, **Terminal plan**, **Cable
-schedule**, **Cable types**, **Fuses**, **PLC nodes** and **I/O list**; front pages are **Cover**, **Contents** and **Revision
+schedule**, **Cable types**, **Wire list**, **Wire types**, **Fuses**, **PLC nodes** and **I/O list**; front pages are **Cover**, **Contents** and **Revision
 history** (see [pages.md](pages.md)).
 
 - Nothing can be drawn on a report page: `Page 5 is generated (BOM by location). Draw on another
@@ -269,6 +269,32 @@ the fuse list** (Settings ▸ Standards ▸ BOM, `bom.lists.supplier`, off by de
 Part No** to the fuse list (its device's supplier and supplier part number). The two cable lists take them as columns (below):
 a cable's are its own `supplier` and `article_number` (`cableedit {"cable": "-W01", "set": {"supplier": "…"}}`), else
 its cable type's.
+
+### Wire list and wire types
+
+**Wire list** (`newpage {"generated": "wires"}`) is the list a panel is wired from: one row per wire with its number, where
+it goes from and to (each end as its location, device and terminal: `+CP1 -K01:A1`), size, colour, wire type, length, and
+its cable and core when it is a core.
+
+- **The order** is the order you wire in: location by location, then device by device, then terminal by terminal, by the
+  **From** end. All the wires that start at one device stand together, so you connect that device and move to the next
+  one beside it, and tick the rows off in turn. Wires whose From end has no location are last. The From and To ends are the
+  same way round as in **Wiring ▸ Wires**, which sorts by wire number.
+- **Size** and **Colour** of a core that has none of its own are its cable's.
+- **Length** is the run length typed on the wire, or for a core its cable's. Not typed, it is empty. So is any other value
+  not known yet. An end that lands nowhere reads `loose end`.
+- A wire bridge of a terminal strip is a wire, and says so under **Cable** (`Bridge -X01`). A busbar's runs are no wires to
+  connect and are not listed.
+
+**Wire types** (`newpage {"generated": "wire-types"}`, or as rows `wiretypes {}`) says what wire to buy: a row per wire
+type, size and colour, with its description, manufacturer, manufacturer part number, how many wires, and two lengths.
+
+- **Run length (m)** sums the lengths typed on its wires and says how many have none (`12.5 + 3 without length`).
+- **Estimate (m)** is what the BOM lists: each wire at the type's **allowance**, rounded up to 0.5 m. It does not use the typed
+  lengths. It is empty when the type has no allowance. The BOM rounds once for each part, size and colour, so where two types are the
+  same part it can be up to 0.5 m less than their rows together; and it lists only types with a part number.
+- A cable's cores are not loose wire: they are counted on **Cable types**, with their cable. Wires with no type are the last rows,
+  `(no type)`.
 
 ### Cable list columns
 

@@ -92,7 +92,7 @@ nothing:
 | `devices {tag?}` | the devices, each with its properties, its symbols and the pages they are on, and its connection points (`connection_points`: ID and label) |
 | `nets {page?, number?, wire?, connection_point?, all?, limit?, after?}`, `net {…}` | the nets as the app, wire numbers and checks see them (joined by wire ends, definition bridges, jumper bars and continuations of one name): wires, connection points with their labels, continuation names, number, potential, category, pages |
 | `references {…}` | the cross references between a device's symbols |
-| `cablelist`, `wirelist`, `bom` | the report rows ([commands.md](commands.md)) |
+| `cablelist`, `wirelist`, `wiretypes`, `bom` | the report rows ([commands.md](commands.md)) |
 
 ## Connecting two points
 

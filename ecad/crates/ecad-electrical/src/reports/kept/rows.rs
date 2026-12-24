@@ -241,8 +241,8 @@ impl ReportModels {
     }
 
     /// One wire row per distinct (part number, manufacturer, colour, cross-section) among wires whose category has a part
-    /// number; Qty in metres, each wire's category's allowance together, rounded up to 0.5 m (an estimate); with no
-    /// allowance, no Qty.
+    /// number; Qty in metres, each wire's category's allowance together ([`wire_types::estimate`]); with no allowance, no
+    /// Qty.
     pub fn wire_bom(&self) -> Vec<BomRow> {
         let mut groups: BTreeMap<_, (usize, f64, Option<String>)> = BTreeMap::new();
         for w in self.wires.values() {
@@ -255,9 +255,7 @@ impl ReportModels {
         groups
             .into_iter()
             .map(|((pn, maker, colour, cs), (n, metres, description))| {
-                // To the millimetre first: a sum a hair over a half metre is not another half.
-                let metres = ((metres * 1000.0).round() / 500.0).ceil() / 2.0;
-                let qty = if metres.is_finite() && metres > 0.0 { Qty((metres * 1000.0).round().min(u64::MAX as f64 / 2.0) as u64) } else { Qty(0) };
+                let qty = wire_types::estimate(metres);
                 let what = [
                     Some(description.unwrap_or_else(|| "Wire".into())),
                     (!cs.is_empty()).then_some(cs),
@@ -446,6 +444,11 @@ impl ReportModels {
             ka.cmp(&kb).then(a.conductor.cmp(&b.conductor))
         });
         v
+    }
+
+    /// The wire rows in no order, for a count (no sort).
+    pub fn wires_unordered(&self) -> impl Iterator<Item = &WireRow> {
+        self.wires.values()
     }
 
     /// The cable rows in no order, for a count (no sort).
