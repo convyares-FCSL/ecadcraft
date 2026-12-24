@@ -951,19 +951,18 @@ pub fn half_rows(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Vec<HalfR
     rows
 }
 
-/// The halves of connector `c` the BOM reads: each half drawn, or, while neither is (a device is bought whether or not
-/// it is on a page yet), each with a manufacturer or a part number.
+/// The halves of connector `c` the BOM reads: each half drawn, and each with a manufacturer or a part number whether or
+/// not it is on a page. Those drawn come first: a part line that names no half goes with the first.
 pub fn bom_halves(doc: &Document, c: DeviceId, _cache: &mut BoxCache) -> Vec<HalfRow> {
     if !connector_of(doc, c).is_some_and(|x| x.mating) {
         return Vec::new();
     }
     let d = drawn(doc, c);
     let halves = [Side::Socket, Side::Plug].map(|side| (side, half_goto(doc, c, side)));
-    let any_drawn = halves.iter().any(|(_, main)| main.is_some());
     let mut out = Vec::new();
     for (side, main) in halves {
         let (maker, part_number) = (half_prop(doc, c, side, "maker"), half_prop(doc, c, side, "part_number"));
-        if main.is_none() && (any_drawn || maker.is_none() && part_number.is_none()) {
+        if main.is_none() && maker.is_none() && part_number.is_none() {
             continue;
         }
         let description = half_prop(doc, c, side, "description").or_else(|| {
@@ -982,6 +981,7 @@ pub fn bom_halves(doc: &Document, c: DeviceId, _cache: &mut BoxCache) -> Vec<Hal
             goto: main.and_then(|rid| doc.representations().get(&rid).map(|r| (rid, r.page))),
         });
     }
+    out.sort_by_key(|h| h.goto.is_none());
     out
 }
 

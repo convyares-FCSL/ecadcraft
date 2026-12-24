@@ -158,7 +158,6 @@ fn device(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
         DeviceType::TerminalStrip(_) => strip(doc, plans, c, &tag, &at, out),
         DeviceType::Connector(x) if connectors::connector_of(doc, c).is_some_and(|x| x.mating) => {
             let drawn = |s: &Side| connectors::half_goto(doc, c, *s).is_some();
-            let any_drawn = [Side::Socket, Side::Plug].iter().any(drawn);
             let mut bare = false;
             for side in [Side::Socket, Side::Plug] {
                 let half = x.half(side == Side::Plug);
@@ -167,18 +166,17 @@ fn device(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
                     ..PartLine::default()
                 };
                 let tag = connectors::half_tag(doc, c, side);
-                // A connector drawn as one half buys that half: the other is what it plugs into.
-                if any_drawn && !drawn(&side) {
-                    continue;
-                }
+                // Of a connector drawn as one half, the other is what it plugs into: bought only when it has a part.
                 if part.is_bought() {
                     halves.push(side);
                     out.buy(tag.clone(), Some(tag), locations::half_location(doc, c, side).value, &part, 1000);
-                } else if any_drawn {
+                } else if drawn(&side) {
                     halves.push(side);
                     bare = true;
                 }
             }
+            // A line that names no half goes with one that is drawn.
+            halves.sort_by_key(|s| !drawn(s));
             match main {
                 Some(m) => out.buy(tag.clone(), Some(tag.clone()), at.clone(), m, m.count().0),
                 None if bare || halves.is_empty() => out.left_out.push((tag.clone(), Some(Object::Device(c)))),

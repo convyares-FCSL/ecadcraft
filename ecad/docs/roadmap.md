@@ -217,7 +217,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-44 W | A sub-part on no page is listed under **Not on a page yet**, and placed from there (the copy **Duplicate** makes of a sensor's plug) | Built | Use |
 | DEV-45 W | With PLC cards named by their slot, the Devices lists name a card as the drawing does (`-N01 Slot03`) | Built | Use |
 | DEV-46 | A motor's current worked out from its power, voltage, power factor and efficiency when all four are typed, in Power and the Devices list alike | A dash: a motor needs its rated current typed | Use |
-| DEV-47 | A part on a connector half that is not drawn, while the other half is, is on the BOM or named in Checks | Neither: only the halves drawn are listed. Your decision first. | Review |
+| DEV-47 W | A part on a connector half that is not drawn, while the other half is, is on the BOM | Built | Review |
 | DEV-48 | A device with no tag (a sub-part taken off its device) is on the BOM, or named in Checks, until it has one | Neither, even with a part. Your decision first. | Review |
 | DEV-49 | A sub-part drawn where its device is not shows its device's new location at once | Its printed name keeps the old location until the page is drawn again | Review |
 | DEV-50 | Checks names a connector bought as one part whose halves also have parts | Both are listed, so it can be ordered twice | Review |
