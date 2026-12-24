@@ -938,8 +938,11 @@ impl Scope {
                     self.devices.extend(doc.sub_parts_of(*id));
                 }
                 // A strip's own level labels name the wire rows ending on its terminals.
-                let labels = |d: Option<&ecad_model::Device>| d.and_then(|d| d.device_type.as_strip()).map(|s| s.level_labels.clone());
-                if labels(*before) != labels(*after) {
+                let labels = |d: &Option<&ecad_model::Device>| {
+                    d.and_then(|d| d.device_type.as_strip())
+                        .map(|s| s.own_level_labels().into_iter().map(|((p, n), l)| (p.to_string(), n, l.clone())).collect::<Vec<_>>())
+                };
+                if labels(before) != labels(after) {
                     for (t, _) in doc.connection_points_of(*id) {
                         self.wires.extend(doc.ends_at(t).into_iter().map(|(w, _)| w));
                     }
@@ -1501,13 +1504,12 @@ pub(crate) fn rows<C: ReportColumn, I>(t: &Table, columns: &[C], ids: Vec<I>) ->
 }
 
 /// The JSON forms that carry out a fix, one per button: (button words, command,
-/// params), each one transaction (**Move to end**, **Remove**; ***Split jumper bar at 4**,
+/// params), each one transaction (**Split jumper bar at 4**,
 /// **Remove partition**; **Drop missing positions**, **Delete jumper bar**). Empty when the strip or key is gone.
 pub fn accessory_fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, &'static str, serde_json::Value)> {
     use serde_json::json;
     match fix {
-        Fix::AccessoryOrphan(..)
-        | Fix::JumperBarAcrossPartition(..)
+        Fix::JumperBarAcrossPartition(..)
         | Fix::JumperBarOrphan(..)
         | Fix::MoveToNextFree(_)
         | Fix::MoveToNewPosition(_)

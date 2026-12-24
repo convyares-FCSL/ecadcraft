@@ -122,9 +122,9 @@ impl ReportModels {
             }
             // Per type; with no type codes, the row for the whole strip.
             for (tc, offered) in s.over_offer() {
-                let legacy = s.offer.is_some_and(|o| o.counts.iter().skip(2).all(|n| *n == 0)) && s.types.iter().all(|t| t.ty.legacy());
-                let hi = if legacy { s.highest() } else { s.highest_of(tc.ty) };
-                let said = if legacy {
+                let together = s.offer.is_some_and(|o| o.counts_together(s.types.iter().map(|t| t.ty)));
+                let hi = if together { s.highest() } else { s.highest_of(tc.ty) };
+                let said = if together {
                     Sentence::new("{strip}: {n} terminals drawn, strip offers {offered}").with("n", s.drawn)
                 } else {
                     Sentence::new("{strip}: {n} {type} terminals drawn, strip offers {offered}").with("n", tc.drawn).with("type", tc.ty.word)

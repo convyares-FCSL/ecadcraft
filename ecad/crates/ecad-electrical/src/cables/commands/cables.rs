@@ -376,7 +376,7 @@ fn take_fields(mut cable: ecad_model::Cable, state: ecad_model::naming::tag::Tag
         .and_then(|d| Some(d.trim().to_string()).filter(|d| !d.is_empty()))
         .and_then(|d| ecad_model::objects::devices::Description::new(&d).ok());
     // The planned ends and the designation: their fields (the inputs are checked before).
-    cable.ends = ecad_model::CableEnds::default();
+    cable.ends = Box::default();
     cable.designation = None;
     let moved: Vec<(String, String)> = cable
         .properties

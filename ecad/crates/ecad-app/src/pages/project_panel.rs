@@ -232,8 +232,8 @@ pub enum Action {
     /// **Clear the page's sheet** (`pageprops {page, sheet: null}`).
     EditTitleBlock(PageId, u16),
     ClearPageSheet(PageId),
-    /// Terminal strip accessory Checks fixes: the fix's button `0` or `1` (Move to end / Remove,
-    /// Split jumper bar / Remove partition, Drop missing positions / Delete jumper bar).
+    /// Terminal strip Checks fixes: the fix's button `0` or `1` (Split jumper bar / Remove partition, Drop missing
+    /// positions / Delete jumper bar).
     AccessoryFix(ecad_electrical::checks::Fix, usize),
     /// Place ▸ Connector on this connector's lacking side, pin by pin.
     PlaceMates(ecad_model::DeviceId, ecad_electrical::symbols::Side),

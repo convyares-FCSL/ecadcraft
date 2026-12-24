@@ -39,5 +39,6 @@ pub(crate) mod fields;
 mod rules;
 pub(crate) mod shown;
 pub mod state;
+mod strips;
 #[cfg(test)]
 mod tests;

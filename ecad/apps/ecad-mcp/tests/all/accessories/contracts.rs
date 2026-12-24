@@ -96,7 +96,7 @@ fn accessory_and_jumper_commands_through_execute() {
     assert_eq!(s0["jumper_bars"][0]["bars"], 2, "4 positions, bars of 2");
     let bom = c.exec("bom", json!({}));
     assert!(bom["rows"].as_array().unwrap().iter().any(|r| r["accessory"] == "end_stop" && r["part_number"] == "ES-1"), "{bom}");
-    c.exec("checks", json!({"kinds": ["accessory-orphan", "required-blank", "jumper-bar-across-partition", "jumper-bar-orphan"]}));
+    c.exec("checks", json!({"kinds": ["required-blank", "jumper-bar-across-partition", "jumper-bar-orphan"]}));
     assert_eq!(c.log().len(), n, "reads record nothing");
 }
 

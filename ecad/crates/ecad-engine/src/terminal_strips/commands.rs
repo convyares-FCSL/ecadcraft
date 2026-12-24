@@ -74,7 +74,7 @@ pub(crate) fn place_level(
         let mut ops = Vec::new();
         let def = definition_for(doc, &mut p.ids, starter, &mut ops)?;
         let mut chooser = tt::Chooser::new(doc, strip);
-        let position = chooser.choose(doc, strip, ty, level, position.as_deref())?;
+        let position = chooser.choose(doc, ty, level, position.as_deref())?;
         let (c, tag_text) = match strip {
             Some(c) => (c, ecad_electrical::devices::tags::tag_words(doc, c)),
             None => {

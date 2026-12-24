@@ -1,29 +1,28 @@
-//! A terminal strip's typed data: its fuse positions' ratings, how its terminal blocks number the wires through them,
-//! its jumper bars, accessories, parts, offer and the labels of its levels.
+//! A terminal strip's typed data: the ordered list of what is on its rail, its jumper bars, parts and offer.
 //!
 //! # Semantics
-//! - `fuses` holds a fuse's typed rating by position label (`ConnectionPoint.label`); a position not listed
-//!   has no rating. Nothing stores the shown text: [`TerminalStrip::fuse_rating`] builds it from the
-//!   fields (`6.3 A, T`). A stored fuse with no field set, or a value out of range, is not well formed.
-//! - `numbering` is the strip's [`TerminalNumbering`], `numbering_at` a position's own over it. A new-number block
-//!   gives the new number to the wires on its second clamp.
-//! - `jumper_bars`: the strip's jumper bars by number 1…999 ([`crate::connectivity::jumper_bars`]); they join its
-//!   connection points.
-//! - `accessories`: the gap items the user placed at the start, the end and after a position, and the positions that
-//!   carry a marker ([`StripAccessories`]). Nothing is placed by a rule.
+//! - `items` is what is on the rail, in rail order: each [`StripItem`] a terminal block or an accessory, with an id of
+//!   its own that no edit changes. What an item is, is its kind ([`StripItemKind`]); a terminal block says what it does
+//!   to its wires ([`BlockFunction`]), and a fuse carries its rating. Nothing stores a rating's shown text:
+//!   [`TerminalStrip::fuse_rating`] builds it from the fields (`6.3 A, T`).
+//! - A terminal block is named by its position label, one block a label. The strip's connection points say which block
+//!   they are on (`ConnectionPoint.label`) and which level and clamp (their key); the item does not list them. The list
+//!   and the drawing are kept in step by the pass every edit ends with, not here.
+//! - An accessory is where it is in the list; one that closes the strip stays last. Nothing is placed by a rule.
+//! - `numbering` is the strip's [`TerminalNumbering`], a block's own is over it. A new-number block gives the new number
+//!   to the wires on its second clamp.
+//! - `jumper_bars`: the strip's jumper bars by number 1…999 ([`crate::connectivity::jumper_bars`]), each a list of ends
+//!   that name an item by id. [`TerminalStrip::positions_of`] is a bar as people write it (`1-4`).
 //! - `bar_length` (positions per bought jumper bar, 2…50) and `marker_card` (markers per card, 1…100), each over the
 //!   project's ([`StripDefaults`]).
 //! - `parts`: what each accessory and the strip's jumper bars are bought as ([`StripPart`]); `terminal_parts`: what
 //!   each terminal type other than feed-through is bought as (feed-through's is the device's main part). Each blank
 //!   field takes the project's ([`crate::objects::parts::PartLine::over`]).
 //! - `offer`: how many positions of each terminal type the strip offers, drawn or not (spares are the rest).
-//! - `level_labels`: a level's own label, by position and level, over the derived one.
 //! - A terminal type is named by its library entry ([`TerminalTypeRef`]): which entries exist is the libraries'
 //!   business, so a stored type no library has is a Checks row, not a read error.
-//! - A label a key names that the strip no longer has is kept and is a Checks row (an orphan), never a read error.
 //!
-//! This module excludes reading a typed rating text ([`super::reading`]), which
-//! positions are fuse positions (the strip's drawn symbols say that), and what a terminal accepts.
+//! This module excludes reading a typed rating text ([`super::reading`]) and what a terminal accepts.
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -31,7 +30,8 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::connectivity::jumper_bars::{JumperBar, MAX_JUMPER_BAR};
+use crate::connectivity::jumper_bars::{self, JumperBar, MAX_JUMPER_BAR};
+use crate::naming::id::StripItemId;
 use crate::naming::prefix::SymbolId;
 use crate::objects::devices::protection::{Fuse, Protection, SingleFuse};
 use crate::objects::parts::PartLine;
@@ -47,7 +47,7 @@ pub const MAX_LEVEL_LABEL: usize = 24;
 /// A level's own label (`1.N`).
 pub type LevelLabel = crate::naming::text::Text<MAX_LEVEL_LABEL>;
 
-/// Most gap items one place holds.
+/// Most accessories one place (the start, the end, after a terminal block) is given.
 pub const MAX_PLACE_ITEMS: usize = 8;
 /// The range of a jumper bar's length in positions, and of a marker card's markers.
 pub const BAR_LENGTHS: std::ops::RangeInclusive<u32> = 2..=50;
@@ -59,31 +59,28 @@ pub const MAX_OFFER: u32 = 999;
 ///
 /// # Example
 /// ```
-/// use ecad_model::objects::devices::{Fuse, PositionLabel, TerminalStrip};
+/// use ecad_model::objects::devices::{BlockFunction, Fuse, PositionLabel, StripItem, TerminalBlock, TerminalStrip, TerminalTypeRef};
 /// use ecad_model::geometry::units::Amps;
-/// let mut s = TerminalStrip::default();
-/// s.fuses.insert(PositionLabel::new("3").unwrap(), Fuse { rated_current: Some(Amps(4.0)), ..Fuse::default() });
+/// use ecad_model::naming::prefix::SymbolId;
+/// use ecad_model::{DefinitionId, LibraryId, StripItemId};
+/// let fuse_type = TerminalTypeRef(SymbolId { library: LibraryId(1), definition: DefinitionId(2) });
+/// let mut block = TerminalBlock::new(PositionLabel::new("3").unwrap(), fuse_type);
+/// block.function = BlockFunction::Fuse(Fuse { rated_current: Some(Amps(4.0)), ..Fuse::default() });
+/// let s = TerminalStrip { items: vec![StripItem::block(StripItemId(7), block)], ..TerminalStrip::default() };
 /// assert_eq!(s.fuse_rating("3").as_deref(), Some("4 A"));
-/// assert_eq!(serde_json::to_string(&s).unwrap(), r#"{"fuses":{"3":{"rated_current":4.0}}}"#);
 /// ```
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TerminalStrip {
-    /// Each fuse position's rating, by position label.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub fuses: BTreeMap<PositionLabel, Fuse>,
-    /// How its terminal blocks number the wires through them, unless a position says otherwise.
+    /// What is on its rail, in rail order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<StripItem>,
+    /// How its terminal blocks number the wires through them, unless a block says otherwise.
     #[serde(default, skip_serializing_if = "TerminalNumbering::is_pass_through")]
     pub numbering: TerminalNumbering,
-    /// A position's own numbering, over the strip's.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub numbering_at: BTreeMap<PositionLabel, TerminalNumbering>,
     /// Its jumper bars, by number.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub jumper_bars: BTreeMap<u32, JumperBar>,
-    /// The accessories placed on it.
-    #[serde(default, skip_serializing_if = "StripAccessories::is_empty")]
-    pub accessories: StripAccessories,
     /// Positions per bought jumper bar, over the project's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bar_length: Option<u32>,
@@ -99,9 +96,149 @@ pub struct TerminalStrip {
     /// The positions it offers, per terminal type.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub offer: Vec<TypeCount>,
-    /// A level's own label, by position and level.
+}
+
+/// One thing on a strip's rail.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StripItem {
+    /// Its own identity: no edit changes it.
+    pub id: StripItemId,
+    pub kind: StripItemKind,
+}
+
+/// What an item is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum StripItemKind {
+    TerminalBlock(TerminalBlock),
+    Accessory(Accessory),
+}
+
+impl StripItem {
+    /// Terminal block `b` as an item.
+    pub fn block(id: StripItemId, b: TerminalBlock) -> StripItem {
+        StripItem { id, kind: StripItemKind::TerminalBlock(b) }
+    }
+
+    /// An accessory as an item (`closes`: it stays at the strip's end).
+    pub fn accessory(id: StripItemId, item: GapItem, closes: bool) -> StripItem {
+        StripItem { id, kind: StripItemKind::Accessory(Accessory { item, closes }) }
+    }
+
+    /// The terminal block it is, if it is one.
+    pub fn as_block(&self) -> Option<&TerminalBlock> {
+        match &self.kind {
+            StripItemKind::TerminalBlock(b) => Some(b),
+            StripItemKind::Accessory(_) => None,
+        }
+    }
+
+    /// The accessory it is, if it is one.
+    pub fn as_accessory(&self) -> Option<Accessory> {
+        match &self.kind {
+            StripItemKind::TerminalBlock(_) => None,
+            StripItemKind::Accessory(a) => Some(*a),
+        }
+    }
+
+    /// Whether it is an accessory that closes the strip.
+    pub fn closes(&self) -> bool {
+        self.as_accessory().is_some_and(|a| a.closes)
+    }
+}
+
+/// An accessory on the rail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Accessory {
+    pub item: GapItem,
+    /// Whether it closes the strip: it stays last when terminal blocks are added.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub closes: bool,
+}
+
+/// One terminal block on the rail.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TerminalBlock {
+    /// Its position label (`1`, `PE1`), its own on the strip.
+    pub label: PositionLabel,
+    /// Its type: the library entry of its whole-block symbol.
+    pub terminal_type: TerminalTypeRef,
+    /// What it does to the wires on it.
+    #[serde(default, skip_serializing_if = "BlockFunction::is_feed_through")]
+    pub function: BlockFunction,
+    /// Whether it carries a marker.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub marker: bool,
+    /// Its own numbering, over the strip's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub numbering: Option<TerminalNumbering>,
+    /// Its levels' own labels, over the derived ones, by level.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub level_labels: BTreeMap<PositionLabel, BTreeMap<u8, LevelLabel>>,
+    pub levels: BTreeMap<u8, LevelLabel>,
+}
+
+impl TerminalBlock {
+    /// A feed-through block of type `terminal_type` labelled `label`, with nothing else set.
+    pub fn new(label: PositionLabel, terminal_type: TerminalTypeRef) -> TerminalBlock {
+        TerminalBlock { label, terminal_type, function: BlockFunction::FeedThrough, marker: false, numbering: None, levels: BTreeMap::new() }
+    }
+
+    /// Its fuse's rating, when it is a fuse with a value set.
+    pub fn fuse(&self) -> Option<&Fuse> {
+        match &self.function {
+            BlockFunction::Fuse(f) if *f != Fuse::default() => Some(f),
+            BlockFunction::Fuse(_) | BlockFunction::FeedThrough | BlockFunction::ProtectiveEarth | BlockFunction::Disconnect => None,
+        }
+    }
+
+    /// Take over what `other` has and it has not: a marker, its own numbering, a fuse's rating (when it is a fuse) and
+    /// its levels' own labels. For two blocks that become one.
+    pub fn take(&mut self, other: &TerminalBlock) {
+        self.marker |= other.marker;
+        self.numbering = self.numbering.or(other.numbering);
+        if self.fuse().is_none()
+            && let (BlockFunction::Fuse(f), Some(rating)) = (&mut self.function, other.fuse())
+        {
+            *f = rating.clone();
+        }
+        for (n, t) in &other.levels {
+            self.levels.entry(*n).or_insert_with(|| t.clone());
+        }
+    }
+
+    fn problem(&self) -> Option<String> {
+        if let BlockFunction::Fuse(f) = &self.function
+            && let Some(m) = Protection::Fuse(SingleFuse { rating: f.clone(), serves: None }).problem()
+        {
+            return Some(format!("fuse position {}: {m}", self.label));
+        }
+        self.levels.contains_key(&0).then(|| format!("position {} labels level 0; levels start at 1", self.label))
+    }
+}
+
+/// What a terminal block does to the wires on it.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BlockFunction {
+    /// Joins them.
+    #[default]
+    FeedThrough,
+    /// Joins them to the rail's protective earth.
+    ProtectiveEarth,
+    /// Joins them until it is opened.
+    Disconnect,
+    /// Joins them through a fuse: its rating (no field set: not rated yet).
+    Fuse(Fuse),
+}
+
+impl BlockFunction {
+    /// Whether it is the plain one.
+    pub fn is_feed_through(&self) -> bool {
+        *self == BlockFunction::FeedThrough
+    }
 }
 
 crate::word_enum! {
@@ -127,7 +264,7 @@ impl TerminalNumbering {
 }
 
 crate::word_enum! {
-    /// An accessory placed in a gap of a strip: at its start, its end or after a position.
+    /// Which accessory: a part on the rail that is not a terminal block.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub enum GapItem {
         EndStop,
@@ -185,44 +322,6 @@ pub struct TypePart {
 pub struct TypeCount {
     pub terminal_type: TerminalTypeRef,
     pub count: u32,
-}
-
-/// The accessories placed on a strip.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct StripAccessories {
-    /// Before its first position.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub start: Vec<GapItem>,
-    /// After its last position.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub end: Vec<GapItem>,
-    /// After a position, by its label.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub after: BTreeMap<PositionLabel, Vec<GapItem>>,
-    /// The positions that carry a marker.
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    pub markers: BTreeSet<PositionLabel>,
-}
-
-impl StripAccessories {
-    /// Whether nothing is placed.
-    pub fn is_empty(&self) -> bool {
-        self.start.is_empty() && self.end.is_empty() && self.after.is_empty() && self.markers.is_empty()
-    }
-
-    fn problem(&self) -> Option<String> {
-        let places = [("start", &self.start), ("end", &self.end)].into_iter().map(|(w, v)| (w.to_string(), v));
-        if let Some(l) = self.after.iter().find(|(_, v)| v.is_empty()).map(|(l, _)| l) {
-            return Some(format!("the accessory place after {l} holds no items"));
-        }
-        for (place, items) in places.chain(self.after.iter().map(|(l, v)| (format!("after {l}"), v))) {
-            if items.len() > MAX_PLACE_ITEMS {
-                return Some(format!("the accessory place {place} holds more than {MAX_PLACE_ITEMS} items"));
-            }
-        }
-        None
-    }
 }
 
 /// The project's defaults for every strip: what a strip's blank part fields, bar length and marker card take.
@@ -287,14 +386,68 @@ fn type_parts_problem(parts: &[TypePart]) -> Option<String> {
 }
 
 impl TerminalStrip {
+    /// Put the blocks `moved` where their labels belong among the others, each with the accessories after it.
+    pub fn place_by_label(&mut self, moved: &BTreeSet<StripItemId>) {
+        if moved.is_empty() {
+            return;
+        }
+        // What is before the first block, then each block with what follows it, then what closes the strip.
+        let mut head = Vec::new();
+        let mut runs: Vec<Vec<StripItem>> = Vec::new();
+        let mut tail = Vec::new();
+        for i in std::mem::take(&mut self.items) {
+            if i.closes() {
+                tail.push(i);
+            } else if i.as_block().is_some() {
+                runs.push(vec![i]);
+            } else {
+                runs.last_mut().unwrap_or(&mut head).push(i);
+            }
+        }
+        let key =
+            |r: &Vec<StripItem>| r.first().and_then(StripItem::as_block).map(|b| jumper_bars::natural_key(b.label.as_str())).unwrap_or_default();
+        let (mut going, fixed): (Vec<_>, Vec<_>) =
+            runs.into_iter().map(|r| (key(&r), r)).partition(|(_, r)| r.first().is_some_and(|i| moved.contains(&i.id)));
+        going.sort_by(|a, b| a.0.cmp(&b.0));
+        let mut going = going.into_iter().peekable();
+        let mut out = head;
+        for (k, run) in fixed {
+            while let Some((_, r)) = going.next_if(|(g, _)| *g < k) {
+                out.extend(r);
+            }
+            out.extend(run);
+        }
+        out.extend(going.flat_map(|(_, r)| r));
+        out.extend(tail);
+        self.items = out;
+    }
+
+    /// Its terminal blocks, in rail order.
+    pub fn blocks(&self) -> impl DoubleEndedIterator<Item = (StripItemId, &TerminalBlock)> {
+        self.items.iter().filter_map(|i| Some((i.id, i.as_block()?)))
+    }
+
+    /// The terminal block labelled `position`.
+    pub fn block(&self, position: &str) -> Option<&TerminalBlock> {
+        self.blocks().map(|(_, b)| b).find(|b| b.label.as_str() == position)
+    }
+
+    /// The terminal block labelled `position`, to change.
+    pub fn block_mut(&mut self, position: &str) -> Option<&mut TerminalBlock> {
+        self.items.iter_mut().find_map(|i| match &mut i.kind {
+            StripItemKind::TerminalBlock(b) if b.label.as_str() == position => Some(b),
+            StripItemKind::TerminalBlock(_) | StripItemKind::Accessory(_) => None,
+        })
+    }
+
     /// How position `position` numbers the wires through it: its own, else the strip's.
     pub fn numbering_of(&self, position: &str) -> TerminalNumbering {
-        self.numbering_at.iter().find(|(l, _)| l.as_str() == position).map_or(self.numbering, |(_, n)| *n)
+        self.block(position).and_then(|b| b.numbering).unwrap_or(self.numbering)
     }
 
     /// The fuse rating of position `position`, if it has one.
     pub fn fuse(&self, position: &str) -> Option<&Fuse> {
-        self.fuses.iter().find(|(l, _)| l.as_str() == position).map(|(_, f)| f)
+        self.block(position)?.fuse()
     }
 
     /// The fuse rating of position `position` as shown (`6.3 A, T`), if it has one.
@@ -304,8 +457,36 @@ impl TerminalStrip {
 
     /// The own label of level `level` of position `position`, if it has one.
     pub fn level_label(&self, position: &str, level: u32) -> Option<&LevelLabel> {
-        let n = u8::try_from(level).ok()?;
-        self.level_labels.iter().find(|(l, _)| l.as_str() == position).and_then(|(_, m)| m.get(&n))
+        self.block(position)?.levels.get(&u8::try_from(level).ok()?)
+    }
+
+    /// Each terminal block's own numbering, by position label.
+    pub fn own_numbering(&self) -> BTreeMap<&PositionLabel, TerminalNumbering> {
+        self.blocks().filter_map(|(_, b)| Some((&b.label, b.numbering?))).collect()
+    }
+
+    /// Each level's own label, by position label and level.
+    pub fn own_level_labels(&self) -> BTreeMap<(&PositionLabel, u8), &LevelLabel> {
+        self.blocks().flat_map(|(_, b)| b.levels.iter().map(move |(n, t)| ((&b.label, *n), t))).collect()
+    }
+
+    /// The same strip with no rating: its fuses' and its numbering emptied; everything on its rail stays.
+    pub fn unrated(&self) -> TerminalStrip {
+        let mut s = TerminalStrip { numbering: TerminalNumbering::default(), ..self.clone() };
+        for i in &mut s.items {
+            if let StripItemKind::TerminalBlock(b) = &mut i.kind {
+                b.numbering = None;
+                if let BlockFunction::Fuse(f) = &mut b.function {
+                    *f = Fuse::default();
+                }
+            }
+        }
+        s
+    }
+
+    /// Jumper bar `bar` as people write it, by position label in rail order (`1-4`, `7, 9, 11`).
+    pub fn positions_of(&self, bar: &JumperBar) -> jumper_bars::Positions {
+        jumper_bars::Positions::of_ends(self, &bar.ends)
     }
 
     /// The part of terminal type `t`, when one of its own is set.
@@ -323,63 +504,58 @@ impl TerminalStrip {
         self.offer.iter().fold(0u32, |a, c| a.saturating_add(c.count))
     }
 
-    /// The strip with every label `map` (old → new) moves relabelled: fuse ratings, own numbering, the accessories
-    /// after a position (two places landing on one label merge their items, at most [`MAX_PLACE_ITEMS`]), markers and
-    /// level labels. A new label that is no valid position label leaves the entry where it is. Jumper bars name
-    /// positions inside their items and are rewritten by their owner, which knows the plan order.
-    pub fn relabelled(&self, map: &BTreeMap<String, String>) -> TerminalStrip {
-        let moved = |l: &PositionLabel| map.get(l.as_str()).and_then(|n| PositionLabel::new(n).ok()).unwrap_or_else(|| l.clone());
-        let mut after: BTreeMap<PositionLabel, Vec<GapItem>> = BTreeMap::new();
-        for (l, items) in &self.accessories.after {
-            let slot = after.entry(moved(l)).or_default();
-            slot.extend(items.iter().copied());
-            slot.truncate(MAX_PLACE_ITEMS);
-        }
-        let mut level_labels: BTreeMap<PositionLabel, BTreeMap<u8, LevelLabel>> = BTreeMap::new();
-        for (l, m) in &self.level_labels {
-            level_labels.entry(moved(l)).or_default().extend(m.iter().map(|(n, t)| (*n, t.clone())));
-        }
-        TerminalStrip {
-            fuses: self.fuses.iter().map(|(l, f)| (moved(l), f.clone())).collect(),
-            numbering_at: self.numbering_at.iter().map(|(l, n)| (moved(l), *n)).collect(),
-            accessories: StripAccessories { after, markers: self.accessories.markers.iter().map(moved).collect(), ..self.accessories.clone() },
-            level_labels,
-            ..self.clone()
-        }
+    /// Why it is not well formed, if it is not: two items with one id, two terminal blocks with one label, an item after
+    /// one that closes the strip, a fuse value out of range, a level label on level 0, a jumper bar number out of range,
+    /// a jumper bar that is not well formed or names no terminal block of the strip, a size out of range, a part out of
+    /// range, a terminal type with two parts or two counts, an offer of no positions or more than [`MAX_OFFER`].
+    pub fn problem(&self) -> Option<String> {
+        self.items_problem().or_else(|| self.bars_problem()).or_else(|| self.parts_problem())
     }
 
-    /// Why it is not well formed, if it is not: a fuse with no field set or a value out of range, a jumper bar number
-    /// out of range or a jumper bar that is not well formed, an accessory place empty or over its bound, a size out of
-    /// range, a part out of range, a terminal type with two parts or two counts, an offer of no positions or more than
-    /// [`MAX_OFFER`], or a level label on level 0.
-    pub fn problem(&self) -> Option<String> {
-        for (p, f) in &self.fuses {
-            if *f == Fuse::default() {
-                return Some(format!("fuse position {p} holds a rating with no value"));
+    fn items_problem(&self) -> Option<String> {
+        let (mut ids, mut labels) = (BTreeSet::new(), BTreeSet::new());
+        let mut closed = false;
+        for i in &self.items {
+            if !ids.insert(i.id) {
+                return Some(format!("two items of the strip have the id {}", i.id));
             }
-            if let Some(m) = Protection::Fuse(SingleFuse { rating: f.clone(), serves: None }).problem() {
-                return Some(format!("fuse position {p}: {m}"));
+            if closed && !i.closes() {
+                return Some(format!("item {} is after an accessory that closes the strip", i.id));
+            }
+            closed = i.closes();
+            let Some(b) = i.as_block() else { continue };
+            if !labels.insert(&b.label) {
+                return Some(format!("two terminal blocks of the strip are labelled {}", b.label));
+            }
+            if let Some(m) = b.problem() {
+                return Some(m);
             }
         }
-        for (n, j) in &self.jumper_bars {
+        None
+    }
+
+    fn bars_problem(&self) -> Option<String> {
+        if self.jumper_bars.is_empty() {
+            return None;
+        }
+        let blocks: BTreeSet<StripItemId> = self.blocks().map(|(id, _)| id).collect();
+        self.jumper_bars.iter().find_map(|(n, j)| {
             if *n == 0 || *n > MAX_JUMPER_BAR {
                 return Some(format!("jumper bar {n} is out of range (1 to {MAX_JUMPER_BAR})"));
             }
-            if let Some(m) = j.positions.problem() {
-                return Some(format!("jumper bar {n}: {m}"));
-            }
-            if let Some(m) = j.part.as_ref().and_then(PartLine::problem) {
-                return Some(format!("jumper bar {n}: {m}"));
-            }
-        }
-        if let Some(m) = self.accessories.problem() {
-            return Some(m);
-        }
-        if let Some(m) = sizes_problem(self.bar_length, self.marker_card).or_else(|| parts_problem(&self.parts)) {
-            return Some(m);
-        }
-        if let Some(m) = type_parts_problem(&self.terminal_parts) {
-            return Some(m);
+            let lost =
+                j.ends.iter().find(|e| !blocks.contains(&e.item)).map(|e| format!("joins {}, which is no terminal block of the strip", e.item));
+            let m = j.problem().or(lost).or_else(|| j.part.as_ref().and_then(PartLine::problem))?;
+            Some(format!("jumper bar {n}: {m}"))
+        })
+    }
+
+    fn parts_problem(&self) -> Option<String> {
+        let parts = sizes_problem(self.bar_length, self.marker_card)
+            .or_else(|| parts_problem(&self.parts))
+            .or_else(|| type_parts_problem(&self.terminal_parts));
+        if parts.is_some() {
+            return parts;
         }
         let mut seen = BTreeSet::new();
         for c in &self.offer {
@@ -390,25 +566,14 @@ impl TerminalStrip {
                 return Some(format!("the offer counts no positions of terminal type {}", c.terminal_type.0));
             }
         }
-        if self.offered_total() > MAX_OFFER {
-            return Some(format!("the offer is more than {MAX_OFFER} positions"));
-        }
-        for (p, m) in &self.level_labels {
-            if m.is_empty() {
-                return Some(format!("position {p} holds no level labels"));
-            }
-            if m.contains_key(&0) {
-                return Some(format!("position {p} labels level 0; levels start at 1"));
-            }
-        }
-        None
+        (self.offered_total() > MAX_OFFER).then(|| format!("the offer is more than {MAX_OFFER} positions"))
     }
 }
 
 impl fmt::Display for TerminalStrip {
     /// Each rated position: `1: 4 A; 2: 6.3 A, T`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let parts: Vec<String> = self.fuses.iter().map(|(p, x)| format!("{p}: {x}")).collect();
+        let parts: Vec<String> = self.blocks().filter_map(|(_, b)| Some(format!("{}: {}", b.label, b.fuse()?))).collect();
         f.write_str(&parts.join("; "))
     }
 }

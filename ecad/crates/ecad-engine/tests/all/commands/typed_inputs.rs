@@ -1530,7 +1530,6 @@ fn the_accessory_commands_refuse_input_uniformly() {
     let rows: &[(&str, Value, &str)] = &[
         ("accessory", json!({"strip": "zz"}), "No device -ZZ."),
         ("accessory", json!({"strip": "00000000000000000000000000000001", "on": "yes"}), "`on` must be true or false, or null"),
-        ("accessory", json!({"strip": "00000000000000000000000000000001", "clear": "acc.start"}), "`clear` must be a list of texts, or null"),
         ("jumper", json!({"connection_points": "1"}), "`connection_points` must be a list of pin name or hex ids, or null"),
         ("jumper", json!({"strip": "00000000000000000000000000000001", "skip": 1}), "`skip` must be true or false, or null"),
         ("jumper", json!({"jumper_bar": 5}), "`jumper_bar` must be an object, or null"),

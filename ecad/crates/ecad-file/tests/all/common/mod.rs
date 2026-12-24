@@ -275,7 +275,7 @@ pub(crate) fn fixture() -> Fixture {
                         earth: ecad_model::objects::styles::cable::Earth::With,
                         size: ecad_model::objects::wire::WireSize::parse("1.5"),
                     }),
-                    ends: ecad_model::CableEnds {
+                    ends: Box::new(ecad_model::CableEnds {
                         from: ecad_model::document::doc::cable::EndPlan {
                             gland: ecad_model::document::doc::cable::EndGland::Type(ecad_model::objects::styles::StyleRef::Builtin("m20".into())),
                             shield_inside: true,
@@ -285,7 +285,7 @@ pub(crate) fn fixture() -> Fixture {
                             gland: ecad_model::document::doc::cable::EndGland::None,
                             ..Default::default()
                         },
-                    },
+                    }),
                     ..Cable::default()
                 },
             },
@@ -948,7 +948,11 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
         ),
         (
             f.ids.fresh(),
-            DeviceType::TerminalStrip(TerminalStrip { fuses: [(PositionLabel::new("3").unwrap(), fuse())].into_iter().collect(), ..typed_strip() }),
+            DeviceType::TerminalStrip({
+                let mut s = typed_strip();
+                s.block_mut("3").unwrap().function = ecad_model::objects::devices::BlockFunction::Fuse(fuse());
+                s
+            }),
         ),
         (
             f.ids.fresh(),
@@ -1320,29 +1324,50 @@ pub(crate) fn strip_part(n: &str) -> ecad_model::objects::parts::PartLine {
     ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef { company: None, part_number: Some(n.parse().unwrap()) })
 }
 
-/// A terminal strip with each kind of typed data set: a jumper bar with its own part, a hidden one, accessories at the start and
-/// after a position, a marker, an accessory part, a terminal type's offer and part, both sizes and a level's label.
+/// A terminal strip with each kind of typed data set: on its rail seven blocks (one of each function, one marked with its
+/// own numbering and a level's label) with an end stop before them, a partition after the fourth and an end plate that
+/// closes the strip; a jumper bar with its own part, a hidden one on level 2, clamp 2; an accessory part, a terminal
+/// type's offer and part, and both sizes.
 pub(crate) fn typed_strip() -> ecad_model::objects::devices::TerminalStrip {
-    use ecad_model::connectivity::jumper_bars::{self, JumperBar};
-    use ecad_model::objects::devices::{GapItem, LevelLabel, PositionLabel, StripPart, TerminalStrip, TerminalTypeRef, TypeCount, TypePart};
-    let label = |t: &str| PositionLabel::new(t).unwrap();
-    let mut s = TerminalStrip::default();
-    let mut bar = JumperBar::of(jumper_bars::parse("1-4").unwrap());
-    bar.part = Some(strip_part("JB-1"));
-    s.jumper_bars.insert(1, bar);
-    s.jumper_bars.insert(2, JumperBar { shown: false, ..JumperBar::of(jumper_bars::parse("6-7").unwrap()) });
-    s.accessories.start = vec![GapItem::EndStop];
-    s.accessories.after.insert(label("4"), vec![GapItem::Partition]);
-    s.accessories.markers.insert(label("2"));
-    s.parts.insert(StripPart::EndStop, strip_part("ES-1"));
+    use ecad_model::StripItemId;
+    use ecad_model::connectivity::jumper_bars::{BarEnd, JumperBar};
+    use ecad_model::objects::devices::{
+        BlockFunction, Fuse, GapItem, LevelLabel, PositionLabel, StripItem, StripPart, TerminalBlock, TerminalNumbering, TerminalStrip,
+        TerminalTypeRef, TypeCount, TypePart,
+    };
     let t = TerminalTypeRef(ecad_model::naming::prefix::SymbolId {
         library: ecad_model::naming::id::LibraryId(0x11),
         definition: ecad_model::naming::id::DefinitionId(0x22),
     });
+    let mut s = TerminalStrip { items: vec![StripItem::accessory(StripItemId(0x100), GapItem::EndStop, false)], ..TerminalStrip::default() };
+    for n in 1..=7u128 {
+        let mut b = TerminalBlock::new(PositionLabel::new(&n.to_string()).unwrap(), t);
+        match n {
+            2 => {
+                b.marker = true;
+                b.numbering = Some(TerminalNumbering::NewNumber);
+                b.levels.insert(1, LevelLabel::new("2L").unwrap());
+            }
+            5 => b.function = BlockFunction::ProtectiveEarth,
+            6 => b.function = BlockFunction::Disconnect,
+            7 => b.function = BlockFunction::Fuse(Fuse::default()),
+            _ => {}
+        }
+        s.items.push(StripItem::block(StripItemId(n), b));
+        if n == 4 {
+            s.items.push(StripItem::accessory(StripItemId(0x101), GapItem::Partition, false));
+        }
+    }
+    s.items.push(StripItem::accessory(StripItemId(0x102), GapItem::EndPlate, true));
+    let bar = |blocks: std::ops::RangeInclusive<u128>, level: u8, clamp: u8| {
+        JumperBar::of(blocks.map(|n| BarEnd { item: StripItemId(n), level, clamp }).collect())
+    };
+    s.jumper_bars.insert(1, JumperBar { part: Some(strip_part("JB-1")), ..bar(1..=4, 1, 1) });
+    s.jumper_bars.insert(2, JumperBar { shown: false, ..bar(6..=7, 2, 2) });
+    s.parts.insert(StripPart::EndStop, strip_part("ES-1"));
     s.offer = vec![TypeCount { terminal_type: t, count: 12 }];
     s.terminal_parts = vec![TypePart { terminal_type: t, part: strip_part("PE-4") }];
     s.bar_length = Some(10);
     s.marker_card = Some(10);
-    s.level_labels.insert(label("2"), [(1, LevelLabel::new("2L").unwrap())].into());
     s
 }

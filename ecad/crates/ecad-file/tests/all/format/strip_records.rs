@@ -39,22 +39,23 @@ fn a_hostile_strip_record_is_a_read_error() {
         x["CreateDevice"]["device"]["device_type"]["terminal_strip"] = s;
         x
     };
-    let range = |from: &str, to: &str| serde_json::json!([{"range": {"from": {"position": from}, "to": {"position": to}}}]);
+    let end = |item: &str| serde_json::json!({"item": item});
+    let (one, two) = ("00000000000000000000000000000001", "00000000000000000000000000000002");
     let hostile = [
-        // A backwards range, a range of one end, levels that differ across positions.
-        mutate(&|s| s["jumper_bars"]["1"]["positions"] = range("4", "1")),
-        mutate(&|s| s["jumper_bars"]["1"]["positions"] = range("4", "4")),
-        mutate(&|s| {
-            s["jumper_bars"]["1"]["positions"] =
-                serde_json::json!([{"range": {"from": {"position": "1", "level": 1}, "to": {"position": "4", "level": 2}}}])
-        }),
-        mutate(&|s| s["jumper_bars"]["1"]["positions"] = serde_json::json!([])),
+        // A jumper bar that joins nothing, an item the strip does not have, an accessory, one end twice, level 0.
+        mutate(&|s| s["jumper_bars"]["1"]["ends"] = serde_json::json!([])),
+        mutate(&|s| s["jumper_bars"]["1"]["ends"] = serde_json::json!([end(one), end("000000000000000000000000000000ff")])),
+        mutate(&|s| s["jumper_bars"]["1"]["ends"] = serde_json::json!([end(one), end("00000000000000000000000000000101")])),
+        mutate(&|s| s["jumper_bars"]["1"]["ends"] = serde_json::json!([end(one), end(one)])),
+        mutate(&|s| s["jumper_bars"]["1"]["ends"][0]["level"] = serde_json::json!(0)),
         // Bar number 0, and one past the most.
-        mutate(&|s| s["jumper_bars"] = serde_json::json!({"0": {"positions": range("1", "4")}})),
-        mutate(&|s| s["jumper_bars"] = serde_json::json!({"1000": {"positions": range("1", "4")}})),
-        // An unknown accessory, an empty place, an unknown part.
-        mutate(&|s| s["accessories"]["start"] = serde_json::json!(["rail"])),
-        mutate(&|s| s["accessories"]["after"]["4"] = serde_json::json!([])),
+        mutate(&|s| s["jumper_bars"] = serde_json::json!({"0": {"ends": [end(one), end(two)]}})),
+        mutate(&|s| s["jumper_bars"] = serde_json::json!({"1000": {"ends": [end(one), end(two)]}})),
+        // An unknown accessory, one id twice, one label twice, a block after what closes the strip, an unknown part.
+        mutate(&|s| s["items"][0]["kind"] = serde_json::json!({"accessory": {"item": "rail"}})),
+        mutate(&|s| s["items"][0]["id"] = s["items"][1]["id"].clone()),
+        mutate(&|s| s["items"][2]["kind"]["terminal_block"]["label"] = serde_json::json!("1")),
+        mutate(&|s| s["items"].as_array_mut().unwrap().rotate_right(1)),
         mutate(&|s| s["parts"]["rail"] = s["parts"]["end_stop"].clone()),
         // A type offered twice, or none of it; sizes out of range.
         mutate(&|s| {
@@ -66,8 +67,8 @@ fn a_hostile_strip_record_is_a_read_error() {
         mutate(&|s| s["bar_length"] = serde_json::json!(0)),
         mutate(&|s| s["marker_card"] = serde_json::json!(101)),
         // A level label on level 0, an empty label, a free-text key.
-        mutate(&|s| s["level_labels"]["2"] = serde_json::json!({"0": "2L"})),
-        mutate(&|s| s["level_labels"]["2"] = serde_json::json!({"1": ""})),
+        mutate(&|s| s["items"][2]["kind"]["terminal_block"]["levels"] = serde_json::json!({"0": "2L"})),
+        mutate(&|s| s["items"][2]["kind"]["terminal_block"]["levels"] = serde_json::json!({"1": ""})),
         mutate(&|s| s["jumper_bar"] = serde_json::json!("1-4")),
     ];
     assert!(reads(&v), "the record itself reads: {v}");

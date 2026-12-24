@@ -559,13 +559,14 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         let doc = cx.ledger.document();
         let Some(d) = doc.devices().get(&c) else { continue };
         let Some(s) = d.device_type.as_strip() else { continue };
+        let was = s;
         let mut s = s.clone();
         for n in ns {
             if let Some(j) = s.jumper_bars.remove(&n) {
                 t.notes.push(format!(
                     "Deleted jumper bar {} {} (Hide, under Jumper bar, keeps a jumper bar and stops drawing it).",
                     ecad_electrical::devices::tags::tag_words(doc, c),
-                    j.positions.text()
+                    was.positions_of(&j).text()
                 ));
             }
         }

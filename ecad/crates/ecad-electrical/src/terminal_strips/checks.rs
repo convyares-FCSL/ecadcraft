@@ -14,7 +14,7 @@ pub(crate) fn gap_pe(s: &crate::terminal_strips::strip_model::StripData, gap: &s
     }
 }
 
-/// Checks rows of one strip: orphan places, jumper bars across partitions, jumper bars naming
+/// Checks rows of one strip: jumper bars across partitions, jumper bars naming
 /// missing positions. The go-to is the strip's last terminal block, or the jumper bar's first drawn
 /// terminal block.
 pub(crate) fn accessory_checks(s: &crate::terminal_strips::strip_model::StripData) -> Vec<Check> {
@@ -23,26 +23,6 @@ pub(crate) fn accessory_checks(s: &crate::terminal_strips::strip_model::StripDat
     let obj = |r: Option<&crate::terminal_strips::strip_model::BlockRow>| {
         r.and_then(|r| r.connection_point).map_or(Object::Device(s.component), Object::ConnectionPoint)
     };
-    for (i, (spot, items)) in s.acc.orphans.iter().enumerate() {
-        let label = spot.label().unwrap_or("?");
-        let words: Vec<&str> = items.iter().map(|a| a.words()).collect();
-        let on = spot.is_on();
-        out.push(Check {
-            kind: Kind::AccessoryOrphan,
-            page: last.map(|(p, _)| p),
-            at: last.map(|(_, a)| a),
-            object: obj(s.highest()),
-            said: if on {
-                Sentence::new("{strip}: {accessories} on {label}, but {strip} has no position {label}")
-            } else {
-                Sentence::new("{strip}: {accessories} after {label}, but {strip} has no position {label}")
-            }
-            .with("strip", Fill::own(s.tag.clone()))
-            .with("accessories", Fill::Words(words))
-            .with("label", label),
-            fix: Some(Fix::AccessoryOrphan(s.component, u16::try_from(i).unwrap_or(u16::MAX))),
-        });
-    }
     for l in &s.acc.jumper_bars {
         let first = l.labels.iter().find_map(|x| s.rows.iter().find(|r| r.label == *x && !r.spare()));
         let go = first.and_then(|r| r.go).or(last);
@@ -79,26 +59,13 @@ pub(crate) fn accessory_checks(s: &crate::terminal_strips::strip_model::StripDat
 }
 
 /// The JSON forms that carry out a strip check's fix, one per button: (button words, command,
-/// params), each one transaction (**Move to end**, **Remove**; **Split jumper bar at 4**,
+/// params), each one transaction (**Split jumper bar at 4**,
 /// **Remove partition**; **Drop missing positions**, **Delete jumper bar**; **Move to next free**;
 /// **Drop missing levels**; **Make -F01 a strip position**). Empty when the strip or key is gone, or
 /// for a fix that is not a strip's.
 pub(crate) fn fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, &'static str, serde_json::Value)> {
     use serde_json::json;
     match fix {
-        Fix::AccessoryOrphan(c, i) => {
-            let Some((spot, items)) = o.strips.get(c).and_then(|s| s.acc.orphans.get(usize::from(i))) else { return Vec::new() };
-            let Some(label) = spot.label() else { return Vec::new() };
-            let mut out = Vec::new();
-            if spot.is_on() {
-                out.push(("Remove".to_string(), "accessory", json!({"strip": c.hex(), "on": true, "clear": [label]})));
-            } else {
-                let words: Vec<&str> = items.iter().map(|a| a.key()).collect();
-                out.push(("Move to end".to_string(), "accessory", json!({"strip": c.hex(), "at": "end", "add": words, "clear": [label]})));
-                out.push(("Remove".to_string(), "accessory", json!({"strip": c.hex(), "clear": [label]})));
-            }
-            out
-        }
         Fix::JumperBarAcrossPartition(c, n, i) => {
             let Some(label) = o.strips.get(c).and_then(|s| s.rows.get(usize::from(i))).map(|r| r.label.clone()) else { return Vec::new() };
             vec![

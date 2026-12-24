@@ -48,11 +48,11 @@ impl P {
 
     /// Commit with the numbering pass, as `apply_edit` does.
     fn commit(&mut self, ops: Vec<Op>) {
-        self.ledger.commit_extended(Author::User, "t", ops, None, wiring::assign).unwrap();
+        self.ledger.commit_extended(Author::User, "t", ops, None, ecad_model::Passes::last(&wiring::assign)).unwrap();
     }
 
     fn try_commit(&mut self, ops: Vec<Op>) -> ecad_model::Result<()> {
-        self.ledger.commit_extended(Author::User, "t", ops, None, wiring::assign).map(|_| ())
+        self.ledger.commit_extended(Author::User, "t", ops, None, ecad_model::Passes::last(&wiring::assign)).map(|_| ())
     }
 
     /// A device with `n` terminals keyed `1`..`n`.
@@ -73,8 +73,8 @@ impl P {
         let ecad_model::DeviceType::TerminalStrip(s) = &mut after.device_type else { panic!("a strip") };
         match text {
             Some(t) => {
-                let positions = ecad_model::connectivity::jumper_bars::parse(t).expect("jumper bar text");
-                s.jumper_bars.insert(n, ecad_model::connectivity::jumper_bars::JumperBar::of(positions));
+                let bar = super::bar(s, t);
+                s.jumper_bars.insert(n, bar);
             }
             None => {
                 s.jumper_bars.remove(&n);
@@ -780,7 +780,8 @@ fn links_join_connection_points_by_label_and_number_in_the_same_transaction() {
     let before = p.doc().devices()[&strip].clone();
     let mut after = before.clone();
     if let ecad_model::DeviceType::TerminalStrip(s) = &mut after.device_type {
-        s.jumper_bars.insert(0, ecad_model::connectivity::jumper_bars::JumperBar::of(ecad_model::connectivity::jumper_bars::parse("5-6").unwrap()));
+        let bar = super::bar(s, "5-6");
+        s.jumper_bars.insert(0, bar);
     }
     assert!(p.try_commit(vec![Op::ModifyDevice { id: strip, before, after }]).is_err());
     assert!(!p.same_net(w[4], w[5]));

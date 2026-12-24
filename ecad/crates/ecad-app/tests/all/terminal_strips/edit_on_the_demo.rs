@@ -119,7 +119,8 @@ fn pick_labels(h: &mut H, labels: &[&str]) {
 /// The strip's jumper bars: number and positions.
 fn bars(h: &mut H, c: DeviceId) -> Vec<(u32, String)> {
     let d = doc(h);
-    d.devices()[&c].device_type.as_strip().unwrap().jumper_bars.iter().map(|(n, j)| (*n, j.positions.text())).collect()
+    let s = d.devices()[&c].device_type.as_strip().unwrap();
+    s.jumper_bars.iter().map(|(n, j)| (*n, s.positions_of(j).text())).collect()
 }
 
 /// Jumper bar joins exactly the terminals picked, never one between them, and Remove jumper bar takes that jumper bar off again; each is
@@ -160,7 +161,7 @@ fn accessory_goes_after_the_picked_terminal() {
     pick(&mut h, |r| matches!(r, PlanRow::Gap { gap, acc: Acc::Partition, .. } if gap == "2"));
 
     // A marker sits on the terminal and has no row to delete, so the menu takes it off again.
-    let marked = |h: &mut H| doc(h).devices()[&strip].device_type.as_strip().unwrap().accessories.markers.iter().any(|l| l.as_str() == "2");
+    let marked = |h: &mut H| doc(h).devices()[&strip].device_type.as_strip().unwrap().block("2").unwrap().marker;
     pick_labels(&mut h, &["2"]);
     let was = marked(&mut h);
     for now in [!was, was] {

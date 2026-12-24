@@ -687,10 +687,6 @@
     "en": "Move table…",
     "status": "draft"
   },
-  "checks.panel.move_to_end": {
-    "en": "Move to end",
-    "status": "draft"
-  },
   "checks.panel.move_to_free_slot": {
     "en": "Move to free slot",
     "status": "draft"
