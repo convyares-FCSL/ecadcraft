@@ -34,7 +34,7 @@ pub(crate) fn amps(h: &mut H, w: WireId) -> f64 {
 }
 
 /// A page with the breaker -Q92 on L1; the point it gives out on.
-fn page(h: &mut H) -> (PageId, [f64; 2]) {
+pub(crate) fn page(h: &mut H) -> (PageId, [f64; 2]) {
     all_supplies(h);
     let page: PageId = serde_json::from_value(run(h, "newpage", json!({"title": "Ways"}))["page"].clone()).unwrap();
     run(h, "openpage", json!({"page": page.hex()}));

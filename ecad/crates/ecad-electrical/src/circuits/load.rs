@@ -282,7 +282,7 @@ impl<'a> Flows<'a> {
         let mut out = Past::default();
         let Some(sums) = budget.sources.get(key) else { return out };
         // Of sources that feed each other, more can come round to all but one load's own lead.
-        out.partial = budget.in_a_loop(key) && reached.loads.len() + reached.branches.len() > 1;
+        out.partial = reached.left_out || (budget.in_a_loop(key) && (reached.further || reached.loads.len() + reached.branches.len() > 1));
         // Both lists are in the order of the walk's own maps.
         let found = |d: &DeviceId| sums.loads.binary_search_by(|l| l.device.cmp(d)).ok().and_then(|i| sums.loads.get(i));
         let mut loads: Vec<_> = reached.loads.iter().filter_map(found).collect();
@@ -342,7 +342,15 @@ impl<'a> Flows<'a> {
 
     /// What each wire of a net of source `key`'s walk carries.
     fn by_wire(&mut self, budget: &budget::Budget, key: &'a SourceKey, carried: &Carried<'a>) -> BTreeMap<WireId, Past> {
-        let past: Vec<Past> = carried.reached.iter().map(|r| self.sum(budget, key, r)).collect();
+        let past: Vec<Past> = carried
+            .reached
+            .iter()
+            .map(|r| {
+                let mut p = self.sum(budget, key, r);
+                p.partial |= r.elsewhere;
+                p
+            })
+            .collect();
         carried.wires.iter().filter_map(|(w, i)| Some((*w, past.get(*i)?.clone()))).collect()
     }
 }
@@ -389,9 +397,10 @@ impl NetLoads {
         flows.known.clear();
         let mut past: BTreeMap<NetKey, Past> = BTreeMap::new();
         for key in tree.sources.keys() {
-            let nets: Vec<NetKey> = flows.read(key).map(|(_, per)| per.keys().copied().collect()).unwrap_or_default();
-            for n in nets {
-                let p = flows.past(&b, key, BTreeSet::from([n]));
+            let nets: Vec<(NetKey, bool)> = flows.read(key).map(|(_, per)| per.iter().map(|(n, r)| (*n, r.elsewhere)).collect()).unwrap_or_default();
+            for (n, elsewhere) in nets {
+                let mut p = flows.past(&b, key, BTreeSet::from([n]));
+                p.partial |= elsewhere;
                 let p = match past.remove(&n) {
                     Some(q) => q.or(p),
                     None => p,
@@ -407,7 +416,11 @@ impl NetLoads {
                 let several = doc.connectivity().net(*n).is_some_and(|net| net.wires.len() > 1);
                 if several && past.contains_key(n) && !wires.contains_key(n) {
                     let carried = flows.read(key).and_then(|(ways, _)| directions.carried(ways, key, *n));
-                    let by = carried.map(|c| flows.by_wire(&b, key, &c));
+                    let mut by = carried.map(|c| flows.by_wire(&b, key, &c));
+                    // Which of its wires the rest comes by is not known.
+                    if walk.elsewhere.contains(n) {
+                        by.iter_mut().flat_map(|by| by.values_mut()).for_each(|p| p.partial = true);
+                    }
                     wires.insert(*n, by.unwrap_or_default());
                 }
             }

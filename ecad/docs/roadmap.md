@@ -260,6 +260,8 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-52 | Contacts in parallel with a net's own wire carry a share of what that wire carries | A start button and its sealing contact fed from two places of one net are a second path beside the wire between those places. Their leads read the coil only | Use |
 | WIR-55 | A split-phase cable that feeds loads to the neutral and loads between its two lines has a volt drop, line by line, as a three-phase cable has | No figure: `single- or three-phase not known`; type its voltage and system | Use |
 | WIR-58 | A lead to one pole of a breaker reads what that pole feeds, also when another pole of it is fed from the same net | It reads what all the poles fed from that net give, so it can read high | Use |
+| WIR-59 | A load past a change-over contact's second way out, a sensor's output or a PLC output counts in what feeds it | The way is not followed: what feeds it says `at least`, and Checks names the device | Use |
+| WIR-60 | Power names the loads that no source reaches | Nothing says that a load counts nowhere, unless its potential is one no supply gives | Use |
 
 **Checks**
 

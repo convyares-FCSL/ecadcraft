@@ -116,6 +116,20 @@ one note for the source.
 source above and the wires between and above read `at least` too. The wire that brings the draw left
 out has no load given. A lamp's own lead still reads the lamp.
 
+**What is not followed is said.** A source reads `at least` (Check: `no load data`), and so does everything above it, where
+current goes on past it to something that no source counts:
+
+- from a change-over contact's second way out, a breaker fed from its load side, a sensor's output, or a device whose
+  inside ECAD does not know. Checks names the device (`-S92 leads on to loads that no source counts`);
+- into a power supply whose points have no side;
+- round a breaker whose poles feed each other in a ring, or where one is fed by the breaker's other poles and by another
+  source: at which of them it comes in is not known;
+- past the 4,096 nets a trace goes;
+- on a potential that more than one supply gives, to loads or breakers that are joined to it by name only.
+
+With one supply on a potential, what is joined to it by name only counts in that supply, a breaker elsewhere included. By
+which of the supply's own wires it comes is not known, so those read `at least`.
+
 Numbers next to a limit get one more decimal at a time until the two differ: 10.004 A on a 10 A source
 reads `runs 10.004 A; it gives 10 A`, and 80.3 % reads `80.3 %` next to an 80 % warn level.
 

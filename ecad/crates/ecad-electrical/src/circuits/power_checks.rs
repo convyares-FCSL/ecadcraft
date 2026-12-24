@@ -355,6 +355,15 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
         };
         out.push(Check { kind: Kind::PowerNoLoadData, page: None, at: None, object: Object::None, said, fix: None });
     }
+    for d in &tree.not_followed {
+        out.push(device_row(
+            doc,
+            Kind::PowerLoadMissing,
+            *d,
+            Sentence::new("{tag} leads on to loads that no source counts: what feeds it runs at least what is given")
+                .with("tag", Fill::own(crate::devices::tags::tag_words(doc, *d))),
+        ));
+    }
     let loads: BTreeSet<DeviceId> = tree.sources.values().flat_map(|(_, w)| w.loads.keys().copied()).collect();
     for d in loads {
         let mut feeding: Vec<String> = tree.sources_of(d).into_iter().map(&words).collect();

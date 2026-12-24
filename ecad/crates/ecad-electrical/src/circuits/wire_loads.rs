@@ -103,6 +103,7 @@ impl<'a> Directions<'a> {
                                 r.loads.insert(*d);
                             }
                             Leaves::By(To::Source(k)) => r.source(k, n),
+                            Leaves::By(To::LeftOut) => r.left_out = true,
                             Leaves::By(_) => {}
                             Leaves::On(exit) => ways.add(a.of, exit, &mut r),
                         }
@@ -209,7 +210,7 @@ fn with_surroundings<'a, 'x>(
         inside.join(here, Node::Cross(p.cross));
     }
     let mut out: Vec<(Node, Leaves<'a, 'x>)> = Vec::new();
-    out.extend(at.iter().filter(|(_, to)| matches!(to, To::Load(_) | To::Source(_))).map(|(t, to)| (Node::Point(*t), Leaves::By(to))));
+    out.extend(at.iter().filter(|(_, to)| matches!(to, To::Load(_) | To::Source(_) | To::LeftOut)).map(|(t, to)| (Node::Point(*t), Leaves::By(to))));
     out.extend(around.out.iter().map(|(t, exit)| (Node::Point(*t), Leaves::On(exit))));
     out.extend(around.beside.iter().map(|(p, exit)| {
         let at = match p {

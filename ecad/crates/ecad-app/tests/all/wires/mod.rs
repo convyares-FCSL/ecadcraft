@@ -2,6 +2,7 @@ pub(crate) mod connector_half;
 pub(crate) mod incoming_supply;
 pub(crate) mod known_loads;
 pub(crate) mod label_form;
+mod left_out;
 mod looped_feed;
 pub(crate) mod on_the_demo;
 pub(crate) mod power_lines;

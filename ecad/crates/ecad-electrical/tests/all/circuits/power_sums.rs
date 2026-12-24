@@ -44,7 +44,7 @@ fn nets(ns: &[u64]) -> BTreeSet<NetKey> {
 }
 
 fn tree(sources: Vec<(u128, SourceType, Walk)>) -> LoadTree {
-    LoadTree { sources: sources.into_iter().map(|(d, ty, w)| (key(d), (ty, w))).collect(), unfed: BTreeMap::new() }
+    LoadTree { sources: sources.into_iter().map(|(d, ty, w)| (key(d), (ty, w))).collect(), ..LoadTree::default() }
 }
 
 #[test]
