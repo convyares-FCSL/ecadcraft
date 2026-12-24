@@ -481,12 +481,16 @@ pub struct ProtectingDevice {
 }
 
 /// The running design current.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct LoadRow {
     /// The current (A).
     pub amps: f64,
     /// Typed on the subject, or from Power.
     pub from: circuits::load::LoadFrom,
+    /// As shown: `2 A`; `at least 2 A` when a load's current is not known.
+    pub shown: String,
+    /// What it is: `typed`, `from Power`, `known loads only`.
+    pub why: String,
 }
 
 /// A wire's or cable's volt drop.
@@ -505,6 +509,13 @@ pub struct VoltdropRow {
     /// What this current is: `typed`, `from Power`; `known loads only` (other loads' current is not known, so the drop
     /// is at least this); `-Q01 rating` (the load is not known, so a cable's protective device's rating stands for it).
     pub why: String,
+    /// The line it is the drop of, the worst of a cable on three lines whose loads differ: `L2`, or `L1–L2` for a load between
+    /// two.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
+    /// The current counted in that cable's neutral (A).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub neutral: Option<f64>,
     /// The limit (%).
     pub limit: f64,
     /// The supply it is worked out on (`400 V 3~`, `24 V DC`).
@@ -589,7 +600,11 @@ pub(crate) fn rating_row(doc: &Document, r: &circuits::circuit::Rating) -> Ratin
         iz_shown: r.iz.map(|x| format!("{} A", circuits::circuit::fmt_amps(x, r.device.as_ref().and_then(|d| d.amps)))),
         summary: r.summary(),
         device: r.device.as_ref().map(|d| ProtectingDevice { tag: d.tag.clone(), amps: d.amps, how: d.how }),
-        load: r.load.map(|l| LoadRow { amps: l.amps, from: l.from }),
+        load: r.load.map(|l| {
+            let on = circuits::circuit::RestsOn::of_loads(l.from, l.whole);
+            let shown = on.shown(crate::devices::ratings::dataset::amps_text(l.amps));
+            LoadRow { amps: l.amps, from: l.from, shown, why: on.words() }
+        }),
         no_voltdrop: r.voltdrop.as_ref().err().cloned().unwrap_or_default(),
         voltdrop: r.voltdrop.as_ref().ok().map(|v| VoltdropRow {
             length: v.metres,
@@ -598,6 +613,8 @@ pub(crate) fn rating_row(doc: &Document, r: &circuits::circuit::Rating) -> Ratin
             shown: v.shown(),
             amps: v.amps,
             why: v.rests_on.words(),
+            line: v.line.clone(),
+            neutral: v.neutral,
             limit: v.limit,
             supply: v.supply.clone(),
             supply_from: v.supply_from.words(),

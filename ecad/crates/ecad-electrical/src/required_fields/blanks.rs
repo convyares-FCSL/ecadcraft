@@ -159,12 +159,15 @@ impl Blanks {
                     add(&mut c, F::CardSlot, m.rack.is_none() || m.slot.is_none());
                     add(&mut c, F::CardAddress, m.address.is_none());
                     add(&mut c, F::CardSupply, m.supply.is_none());
+                    // A safe state the part fixes is not a gap.
+                    let fixed = crate::plc::card_type_of(doc, row.component)
+                        .is_some_and(|t| crate::plc::signals::safe_fixed(doc, row.component, t).is_some());
                     for g in m.function.groups() {
                         let own = |has: fn(&ecad_model::objects::plc::Channel) -> bool| {
                             g.channels.iter().filter(|(i, ch)| **i < g.count && has(ch)).count()
                         };
-                        let typed =
-                            [own(|ch| ch.text.is_some()), own(|ch| ch.address.is_some()), own(|ch| ch.tag.is_some()), own(|ch| ch.safe.is_some())];
+                        let safe = if fixed { usize::from(g.count) } else { own(|ch| ch.safe.is_some()) };
+                        let typed = [own(|ch| ch.text.is_some()), own(|ch| ch.address.is_some()), own(|ch| ch.tag.is_some()), safe];
                         for (f, n) in CHANNEL_FIELDS.into_iter().zip(typed) {
                             let blank = usize::from(g.count).saturating_sub(n);
                             if blank > 0 {

@@ -247,6 +247,7 @@ Two DC supplies of one voltage are an error until both have their supply typed i
 | Wire or cable rated below its protective device | `rating-under` | Error |
 | Conductor at or above its maximum temperature | `rating-too-hot` | Error |
 | Load above the protective device's rating | `rating-load-over` | Warning |
+| Load not checked against the protective device's rating (a current is not known) | `rating-load-missing` | Note (one row per device) |
 | Volt drop over its limit | `voltdrop-over` | Warning |
 | Panel wires with no bundling factor | `rating-bundling-unset` | Warning |
 | Protected by names no device | `rating-device-missing` | Warning |
@@ -392,6 +393,7 @@ can lose 226.9 W at 40 °C`.
 | Supply runs over its capacity | `power-over` | Error |
 | Supply above its warn level | `power-above-warn` | Warning |
 | Supply peak over its limit | `power-peak-over` | Warning |
+| Supply not checked against its load (a load's current is not known) | `power-load-missing` | Note |
 | Load fed by two sources | `power-two-sources` | Warning |
 | Supply with loads but no rated current | `power-no-capacity` | Note |
 | Loads with no current data | `power-no-load-data` | Note (one count row) |

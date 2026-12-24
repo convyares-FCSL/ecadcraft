@@ -245,6 +245,8 @@ impl ReportModels {
                         _ => l.text.clone(),
                     })
                     .collect();
+                let bridges: Vec<String> =
+                    r.bridge_clamps().map(|(g, clamps)| clamps.map_or(g.to_string(), |c| format!("{g} (clamp {c})"))).collect();
                 let lines = r.lines();
                 for i in 0..lines {
                     let (c1, c2) = (r.clamp(1).get(i), r.clamp(2).get(i));
@@ -258,7 +260,7 @@ impl ReportModels {
                         Cell::ok(r.state()),
                         opt(c1.and_then(|c| c.target.as_ref())),
                         opt(c1.and_then(|c| c.wire.as_ref())),
-                        Cell::ok(r.bridge_group.filter(|_| i == 0).map(|g| g.to_string()).unwrap_or_default()),
+                        Cell::ok(if i == 0 { bridges.join("; ") } else { String::new() }),
                         opt(c2.and_then(|c| c.wire.as_ref())),
                         Cell::ok(c2.or(c1).and_then(|c| c.cable.as_ref()).map(|(_, t)| t.clone().unwrap_or_else(|| "?".into())).unwrap_or_default()),
                         opt(c2.or(c1).and_then(|c| c.core.as_ref())),

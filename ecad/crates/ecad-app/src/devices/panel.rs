@@ -75,6 +75,14 @@ const GROUP_CAP: usize = 8;
 /// A row's Place button, and the least room a description is shown in.
 const PLACE_BUTTON: f32 = 22.0;
 const DESCRIPTION_MIN: f32 = 48.0;
+/// The room a tag has before its description, and the gap after a longer one (a sub-part's full name).
+const TAG_W: f32 = 52.0;
+const TAG_GAP: f32 = 8.0;
+
+/// Where a row's description starts: in one column, or after a tag that reaches past it.
+fn after_tag(x: f32, tag: Rect) -> f32 {
+    (x + TAG_W).max(tag.right() + TAG_GAP)
+}
 
 /// How the devices are grouped.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -208,6 +216,8 @@ pub struct DevicesPanel {
     pub table: ecad_widgets::table::Table<DeviceId>,
     /// The (project serial, change count) the table was brought up to.
     seen: Option<(u64, u64)>,
+    /// Power's currents the rows were read with (`None`: not kept yet).
+    loads: Option<std::sync::Arc<ecad_electrical::circuits::load::NetLoads>>,
     /// The page selection last followed (handles), so the table follows only a new one.
     followed: Vec<ecad_canvas::doc::Handle>,
     pub selected: Option<DeviceId>,
@@ -261,6 +271,7 @@ impl Default for DevicesPanel {
             source: Default::default(),
             table,
             seen: None,
+            loads: None,
             followed: Vec::new(),
             selected: None,
             editing: None,
@@ -293,21 +304,38 @@ impl DevicesPanel {
     /// change touched), the table by the update map of [`crate::devices::list`].
     pub fn sync(&mut self, serial: u64, p: &ecad_engine::Project) {
         let count = p.change_count();
-        if self.seen == Some((serial, count)) && self.table.built() {
+        let loads = p.kept_loads();
+        let same_loads = self.loads.as_ref().map(std::sync::Arc::as_ptr) == loads.map(std::sync::Arc::as_ptr);
+        if self.seen == Some((serial, count)) && self.table.built() && same_loads {
             return;
         }
         let since = match self.seen {
             Some((s, n)) if s == serial && self.table.built() => Some(n),
             _ => None,
         };
-        let (changed, touched) = dl::changes(p, since);
+        let (mut changed, touched) = dl::changes(p, since);
         self.list.sync(serial, p);
         let doc = p.ledger.document();
         match &changed {
-            ecad_widgets::table::Changed::All => self.source.build(doc, &self.list.entries),
-            ecad_widgets::table::Changed::Keys(_) => self.source.patch(doc, &self.list.entries, &touched),
+            ecad_widgets::table::Changed::All => self.source.build(doc, loads.map(|l| &**l), &self.list.entries),
+            ecad_widgets::table::Changed::Keys(_) => self.source.patch(doc, loads.map(|l| &**l), &self.list.entries, &touched),
             ecad_widgets::table::Changed::Nothing => {}
         }
+        if let Some(now) = loads.filter(|_| !same_loads && changed != ecad_widgets::table::Changed::All) {
+            let before = self.loads.take();
+            let redrawn = now.redrawn(before.as_deref().unwrap_or(&Default::default()));
+            self.source.redraw(doc, now, &redrawn);
+            changed = match changed {
+                // The first currents kept: no edit, so no row is marked changed.
+                _ if before.is_none() => ecad_widgets::table::Changed::All,
+                ecad_widgets::table::Changed::Keys(keys) => {
+                    ecad_widgets::table::Changed::Keys(keys.into_iter().chain(redrawn).collect::<BTreeSet<_>>().into_iter().collect())
+                }
+                other if redrawn.is_empty() => other,
+                _ => ecad_widgets::table::Changed::Keys(redrawn.into_iter().collect()),
+            };
+        }
+        self.loads = loads.cloned();
         self.names = ecad_electrical::required_fields::renamed(doc);
         self.store.names.clone_from(&self.names);
         self.source.name_columns(&self.names);
@@ -481,7 +509,7 @@ impl DevicesPanel {
                             let x = rect.left() + 20.0;
                             let tag = e.shown().unwrap_or_else(|| tr!("devices.panel.no_tag").to_string());
                             let tag_ink = c(s.text);
-                            p.text(pos2(x, y), egui::Align2::LEFT_CENTER, tag, bold.clone(), tag_ink);
+                            let tag_at = p.text(pos2(x, y), egui::Align2::LEFT_CENTER, tag, bold.clone(), tag_ink);
                             // Place: what the device has still to draw, or why there is nothing to place.
                             let to_draw = crate::devices::place::next_words(&e.next);
                             let ready = match &e.next {
@@ -508,10 +536,12 @@ impl DevicesPanel {
                             let edge = at_right.left() - 4.0;
                             let place = e.symbols.first().map(|sym| sym.place.clone()).unwrap_or_default();
                             let pr = p.text(pos2(edge, y), egui::Align2::RIGHT_CENTER, &place, body.clone(), c(s.text_3));
-                            let dx = x + 52.0;
+                            let dx = after_tag(x, tag_at);
                             let mut room = (pr.left() - dx - 6.0).max(0.0);
-                            // What it draws next, before the click; its description takes the room left.
-                            if let Some(w) = crate::devices::place::row_words(&e.next) {
+                            // What a device drawn in part draws next; its description takes the room left. One on no page
+                            // is known by its description: the symbol it places is in the tooltip.
+                            let undrawn = e.symbols.is_empty();
+                            if let Some(w) = crate::devices::place::row_words(&e.next).filter(|_| !undrawn) {
                                 let small = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL);
                                 let w = crate::pages::project_panel::cut_text(ui, &format!("+ {w}"), &small, room);
                                 let ink = if ready.is_ok() { c(s.accent_text) } else { c(s.text_3) };
@@ -526,12 +556,13 @@ impl DevicesPanel {
                                 p.text(pos2(dx, y), egui::Align2::LEFT_CENTER, desc, body, c(s.text_2));
                                 resp
                             };
+                            let resp = if undrawn && ready.is_ok() { resp.on_hover_text(&name) } else { resp };
                             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, &label));
                             // A drag of the row, or of its button, takes the symbol to the page.
                             if ready.is_ok() && (resp.drag_started() || button.drag_started()) {
                                 ui.ctx().stop_dragging();
                                 next = Some((e.id, true));
-                            } else if ready.is_ok() && (button.clicked() || (resp.clicked() && e.symbols.is_empty())) {
+                            } else if ready.is_ok() && (button.clicked() || (resp.clicked() && undrawn)) {
                                 next = Some((e.id, false));
                             } else if resp.clicked() {
                                 goto = Some(e.id);
@@ -547,13 +578,13 @@ impl DevicesPanel {
                             }
                             let x = rect.left() + 20.0;
                             let tag = e.shown().unwrap_or_else(|| tr!("devices.panel.no_tag").to_string());
-                            p.text(pos2(x, y), egui::Align2::LEFT_CENTER, tag, bold.clone(), c(s.text));
+                            let tag_at = p.text(pos2(x, y), egui::Align2::LEFT_CENTER, tag, bold.clone(), c(s.text));
                             let (text, ink) = match size {
                                 Some(t) => (t.clone(), c(s.text_3)),
                                 None => (crate::text::label(NO_SIZE).to_string(), c(s.warning)),
                             };
                             let pr = p.text(pos2(rect.right() - 6.0, y), egui::Align2::RIGHT_CENTER, text, body.clone(), ink);
-                            let dx = x + 52.0;
+                            let dx = after_tag(x, tag_at);
                             let room = (pr.left() - dx - 6.0).max(0.0);
                             let desc = crate::pages::project_panel::cut_text(ui, &e.description, &body, room);
                             p.text(pos2(dx, y), egui::Align2::LEFT_CENTER, desc, body, c(s.text_2));

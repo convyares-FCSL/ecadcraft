@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use ecad_model::objects::devices::PoleKind;
+use ecad_model::objects::devices::{Operator, PoleKind};
 use ecad_model::{DeviceId, DeviceType, Document, Representation, Subject};
 
 use crate::connectors;
@@ -14,6 +14,7 @@ use crate::devices::device_list::SymbolPage;
 use crate::devices::placing::{join_labels, labels_of};
 use crate::devices::tags::tag_words;
 use crate::error::CmdError;
+use crate::references::devices::places::Places;
 use crate::references::devices::{classify, parse, table};
 use crate::symbols::{self, Kind, Side, Starter, StarterKey as K};
 
@@ -49,6 +50,9 @@ impl NextSymbol {
     }
 }
 
+/// The symbol the library lacks for fewer than three main contacts, in the refusals.
+const NO_FEW_POLE_SYMBOL: &str = "The symbol library has no 1-pole or 2-pole power contacts";
+
 /// Why a device has no symbol to place.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoneLeft {
@@ -56,6 +60,8 @@ pub enum NoneLeft {
     Drawn,
     /// Every symbol it is known to have is drawn, and it is a relay or contactor whose contacts nobody has listed.
     NoContactsListed,
+    /// Only main contacts are left, too few for the symbols there are ([`NoSymbol::FewMain`]).
+    FewMain,
     /// PLC hardware on a page: its channels are placed one by one.
     Channels,
     /// A terminal strip: its terminals are placed one by one.
@@ -71,6 +77,9 @@ impl NoneLeft {
             NoneLeft::Drawn => format!("{tag} is fully drawn: it has no symbol left to place."),
             NoneLeft::NoContactsListed => {
                 format!("{tag} is fully drawn: it lists no contacts. List them with setprop `contacts`, or name a symbol with `symbol`.")
+            }
+            NoneLeft::FewMain => {
+                format!("{tag} has main contacts left to draw, fewer than the three or four that are drawn together. {NO_FEW_POLE_SYMBOL}.")
             }
             NoneLeft::Channels => format!("{tag} is on a page: place its next channel with `symbol`."),
             NoneLeft::Strip => format!("{tag} is a terminal strip: place its next terminal with `symbol` (`terminal_block`)."),
@@ -174,13 +183,17 @@ pub fn next(doc: &Document, c: DeviceId) -> Next {
     if main.is_some_and(|s| s.key == K::Coil) && parse::offer_of(doc, c).is_none() {
         return Next::None(NoneLeft::NoContactsListed);
     }
-    list(contacts(doc, c))
+    contacts(doc, c, solid_state(&device.device_type))
+}
+
+/// Whether a device's main contacts are a solid state relay's outputs: no other device's are drawn as one.
+fn solid_state(t: &DeviceType) -> bool {
+    matches!(t, DeviceType::Switching(s) if matches!(s.operator, Operator::SolidState(_)))
 }
 
 /// The main symbol of a device of `device_type` made with symbol `own`: that symbol when it is one, else what works its
 /// contacts (a contactor made by its power contacts has a coil). `None` for a device of contacts alone.
 fn main_symbol(device_type: &DeviceType, own: Option<&'static Starter>) -> Option<&'static Starter> {
-    use ecad_model::objects::devices::Operator;
     if let Some(s) = own.filter(|s| matches!(s.kind, Kind::Fixed { exclusive: true })) {
         return Some(s);
     }
@@ -200,20 +213,128 @@ fn list(found: Vec<NextSymbol>) -> Next {
     if found.is_empty() { Next::None(NoneLeft::Drawn) } else { Next::Symbols(found) }
 }
 
-/// The contacts device `c`'s part offers and no page draws: the main contacts as the largest set that fits, then the
-/// next of each kind of auxiliary contact.
-fn contacts(doc: &Document, c: DeviceId) -> Vec<NextSymbol> {
-    let Some((_, offer)) = parse::offer_of(doc, c) else { return Vec::new() };
+/// The contacts device `c`'s part offers and no page draws: the main contacts as the largest set that fits (an SSR's,
+/// its output), then the next of each kind of auxiliary contact.
+fn contacts(doc: &Document, c: DeviceId, solid_state: bool) -> Next {
+    let Some((_, offer)) = parse::offer_of(doc, c) else { return Next::None(NoneLeft::Drawn) };
     let counts = table::counts(&classify::device(doc, c), &offer);
     let left = |power: bool, kind: PoleKind| counts.get(&(power, kind)).map_or(0, |(drawn, offered)| offered.saturating_sub(*drawn));
     let used = labels_of(doc, c);
-    let main = [K::Power4, K::Power3, K::Ssrout].into_iter().find(|k| {
+    let sets: &[K] = if solid_state { &[K::Ssrout] } else { &[K::Power4, K::Power3] };
+    let main = sets.iter().copied().find(|k| {
         let poles = symbols::catalogue::starter(*k).poles;
         poles.iter().all(|&(kind, power)| left(power, kind) >= poles.iter().filter(|p| **p == (kind, power)).count())
             && table::offer_pole_labels(doc, c, poles, &used).is_some()
     });
     let aux = [(PoleKind::No, K::No), (PoleKind::Nc, K::Nc), (PoleKind::Co, K::Co)];
-    main.into_iter().chain(aux.into_iter().filter(|(kind, _)| left(false, *kind) > 0).map(|(_, k)| k)).filter_map(|k| joining(doc, c, k)).collect()
+    let found: Vec<NextSymbol> = main
+        .into_iter()
+        .chain(aux.into_iter().filter(|(kind, _)| left(false, *kind) > 0).map(|(_, k)| k))
+        .filter_map(|k| joining(doc, c, k))
+        .collect();
+    if found.is_empty() && !solid_state && (1..3).contains(&left(true, PoleKind::No)) {
+        return Next::None(NoneLeft::FewMain);
+    }
+    list(found)
+}
+
+/// Why a contact of a device's list that no page draws cannot be placed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NoSymbol {
+    /// Main contacts are drawn three or four together, and fewer than three are left.
+    FewMain,
+    /// No built-in symbol draws a contact of its kind (a main contact that opens).
+    Kind,
+    /// Another connection point of the device has this number.
+    Taken(String),
+}
+
+impl NoSymbol {
+    /// The refusal in words, for the contact `contact` of device `tag`.
+    fn words(&self, tag: &str, contact: &str) -> String {
+        match self {
+            NoSymbol::FewMain => {
+                format!("{tag}'s {contact} is a main contact: they are drawn three or four together, and fewer are left. {NO_FEW_POLE_SYMBOL}.")
+            }
+            NoSymbol::Kind => format!("No symbol draws {tag}'s contact {contact}."),
+            NoSymbol::Taken(l) => format!("{tag} already has connection point {l}, so its contact {contact} cannot be placed."),
+        }
+    }
+}
+
+/// A contact of a device's list that no page draws, and the symbol that draws it with its own numbers. A main contact
+/// is drawn with the others of its symbol.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Undrawn {
+    pub labels: Vec<String>,
+    pub symbol: Result<NextSymbol, NoSymbol>,
+}
+
+/// The contacts device `c` lists and no page draws, in the contact table's order. O(its symbols and contacts).
+pub fn undrawn(doc: &Document, c: DeviceId) -> Vec<Undrawn> {
+    let Some((_, offer)) = parse::offer_of(doc, c) else { return Vec::new() };
+    let rows = table::rows(&mut Places::new(doc), &classify::device(doc, c), Some(&offer));
+    let spare: Vec<&table::Row> = rows.iter().filter(|r| r.state == table::State::Spare).collect();
+    let main: Vec<&table::Row> = spare.iter().copied().filter(|r| r.power && r.kind == PoleKind::No).collect();
+    // Two blocks may be marked alike (an emergency stop's `1/2 NC, 1/2 NC`): a number is taken once as many points
+    // have it as the list gives it.
+    let taken = |labels: &[String]| {
+        let full = |l: &&String| {
+            let points = doc.connection_points_of(c).filter(|(_, p)| p.label.as_ref().is_some_and(|x| x == l.as_str())).count();
+            points >= offer.iter().filter(|o| o.labels.contains(l)).count()
+        };
+        labels.iter().find(full).cloned()
+    };
+    let solid_state = doc.devices().get(&c).is_some_and(|d| solid_state(&d.device_type));
+    let symbol = |row: &table::Row| {
+        let (key, labels) = match (row.power, row.kind) {
+            (false, PoleKind::No) => (K::No, row.labels.clone()),
+            (false, PoleKind::Nc) => (K::Nc, row.labels.clone()),
+            (false, PoleKind::Co) => (K::Co, row.labels.clone()),
+            (true, PoleKind::No) if solid_state => (K::Ssrout, row.labels.clone()),
+            (true, PoleKind::No) => {
+                let (key, n) = match main.len() {
+                    0..=2 => return Err(NoSymbol::FewMain),
+                    3 => (K::Power3, 3),
+                    _ => (K::Power4, 4),
+                };
+                let at = main.iter().position(|r| std::ptr::eq(*r, row)).unwrap_or(0);
+                let first = (at / n * n).min(main.len() - n);
+                (key, main.iter().skip(first).take(n).flat_map(|r| r.labels.iter().cloned()).collect())
+            }
+            (true, _) => return Err(NoSymbol::Kind),
+        };
+        match taken(&labels) {
+            Some(l) => Err(NoSymbol::Taken(l)),
+            None => Ok(NextSymbol { what: What::Starter(key), labels }),
+        }
+    };
+    spare.iter().map(|row| Undrawn { labels: row.labels.clone(), symbol: symbol(row) }).collect()
+}
+
+/// The contact of device `c`'s list that `text` names by its numbers (`21/22`), as the list writes it.
+pub fn listed(doc: &Document, c: DeviceId, text: &str) -> Option<String> {
+    let want: Vec<&str> = text.split(['/', '\u{2013}']).map(str::trim).collect();
+    let (_, offer) = parse::offer_of(doc, c)?;
+    offer.iter().find(|o| o.labels.iter().map(String::as_str).eq(want.iter().copied())).map(|o| o.labels.join("/"))
+}
+
+/// The symbol that draws the contact `text` names (`21/22`) of device `c`'s list, with its own numbers.
+///
+/// # Errors
+/// The device lists no contacts, or not that one; it is drawn already; no symbol draws it.
+pub fn contact(doc: &Document, c: DeviceId, text: &str) -> Result<NextSymbol, CmdError> {
+    let tag = tag_words(doc, c);
+    let Some((all, _)) = parse::offer_of(doc, c) else {
+        return Err(CmdError::refused(format!("{tag} lists no contacts. List them with setprop `contacts`.")));
+    };
+    let Some(name) = listed(doc, c, text) else {
+        return Err(CmdError::refused(format!("{tag} lists no contact {}: its contacts are {all}.", text.trim())));
+    };
+    match undrawn(doc, c).into_iter().find(|u| u.labels.join("/") == name) {
+        Some(u) => u.symbol.map_err(|why| CmdError::refused(why.words(&tag, &name))),
+        None => Err(CmdError::refused(format!("{tag}'s contact {name} is drawn already."))),
+    }
 }
 
 /// The halves or pins connector `c` lacks: a whole half's mate as a whole half of its size, else pin by pin. On no page

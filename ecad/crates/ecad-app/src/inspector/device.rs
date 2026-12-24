@@ -305,9 +305,7 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
     let summary = tr!("inspector.device.drawn_count_of_count", drawn_count = d.drawn_count.to_string(), count = d.drawn.len().to_string());
     w::section(ui, &mut folded, full, "drawn", tr!("inspector.levels.symbols"), &summary, false, |ui| {
         for (i, r) in d.drawn.iter().enumerate() {
-            if let Some(rep) = drawn_row(ui, r, i) {
-                out.push(InspectorAction::Placements(vec![rep]));
-            }
+            out.extend(drawn_row(ui, r, i, cx.writable));
         }
         if let Some(row) = find(s, ecad_electrical::references::devices::parse::CONTACTS_KEY) {
             ui.add_space(space::XS);
@@ -400,33 +398,59 @@ pub(crate) fn part_card(ui: &mut egui::Ui, p: &ecad_electrical::reports::bom::Pa
 /// The go-to mark's side on a "Where it is drawn" row.
 const GO_ICON: f32 = 14.0;
 
-/// A row of "Where it is drawn"; returns the symbol to go to when clicked.
-fn drawn_row(ui: &mut egui::Ui, r: &crate::references::drawn::DrawnRow, i: usize) -> Option<ecad_model::RepresentationId> {
+/// A row of "Where it is drawn": a click goes to its symbol; a contact that is not drawn is placed by a click or a drag
+/// onto the page, or is greyed with the reason.
+fn drawn_row(ui: &mut egui::Ui, r: &crate::references::drawn::DrawnRow, i: usize, writable: bool) -> Option<InspectorAction> {
     let s = ecad_widgets::SHELL;
     let width = ui.available_width();
-    let sense = if r.rep.is_some() { Sense::click() } else { Sense::hover() };
+    let place = match &r.place {
+        Some(Ok(_)) if !writable => Some(Err(crate::text::label(crate::commands::actions::READ_ONLY).to_string())),
+        Some(Ok(p)) => Some(Ok(p)),
+        Some(Err(why)) => Some(Err(why.words())),
+        None => None,
+    };
+    let ready = matches!(place, Some(Ok(_)));
+    let live = r.rep.is_some() || ready;
+    let sense = match (ready, live) {
+        (true, _) => Sense::click_and_drag(),
+        (_, true) => Sense::click(),
+        _ => Sense::hover(),
+    };
     let (rect, resp) = ui.allocate_exact_size(vec2(width, ROW_H), sense);
-    let words = [r.pins.as_str(), r.what.as_str(), r.place.as_str()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ");
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, r.rep.is_some(), &words));
+    let words = [r.pins.as_str(), r.what.as_str(), r.at.as_str()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ");
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, live, &words));
     ecad_widgets::prim::author_id(&resp, &format!("{DRAWN_ROW}.{i}"));
     let p = ui.painter();
     if r.this {
         p.rect_filled(rect, ecad_widgets::style::corner(radius::ROW), ecad_widgets::color(s.accent_soft));
-    } else if resp.hovered() && r.rep.is_some() {
+    } else if resp.hovered() && live {
         p.rect_filled(rect, ecad_widgets::style::corner(radius::ROW), ecad_widgets::color(s.hover));
     }
-    let spare = r.place.is_empty();
-    let ink = if spare { w::text_3() } else { w::text() };
+    if resp.has_focus() {
+        let line = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.text));
+        p.rect_stroke(rect, ecad_widgets::style::corner(radius::ROW), line, egui::StrokeKind::Inside);
+    }
+    let spare = r.at.is_empty();
+    let ink = match (ready, spare) {
+        (true, _) => w::text_2(),
+        (_, true) => w::text_3(),
+        _ => w::text(),
+    };
     p.text(pos2(rect.left() + space::M, rect.center().y), egui::Align2::LEFT_CENTER, w::ellipsis(&r.pins, 14), w::font(ui, ui_type::BODY), ink);
     p.text(
         pos2(rect.left() + 106.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
-        w::ellipsis(&r.what, 20),
+        w::ellipsis(&r.what, if spare { 26 } else { 20 }),
         w::font(ui, ui_type::BODY),
-        if spare { w::text_3() } else { w::text_2() },
+        if spare && !ready { w::text_3() } else { w::text_2() },
     );
-    // A symbol that can be gone to shows the go-to mark at the right, the place before it.
+    // A symbol that can be gone to shows the go-to mark at the right, the place before it; a contact that is not drawn
+    // the Devices list's Place mark.
     let mut right = rect.right() - space::M;
+    if r.place.is_some() {
+        let icon = Rect::from_center_size(pos2(right - GO_ICON / 2.0, rect.center().y), vec2(GO_ICON, GO_ICON));
+        ecad_widgets::icons::paint(ui.painter(), icon, ecad_widgets::tokens::Icon::Pin, if ready { w::accent_text() } else { w::text_3() });
+    }
     if r.rep.is_some() {
         let icon = Rect::from_center_size(pos2(right - GO_ICON / 2.0, rect.center().y), vec2(GO_ICON, GO_ICON));
         let ink = if resp.hovered() { w::text() } else { w::text_3() };
@@ -434,9 +458,28 @@ fn drawn_row(ui: &mut egui::Ui, r: &crate::references::drawn::DrawnRow, i: usize
         right = icon.left() - space::S;
     }
     let p = ui.painter();
-    p.text(pos2(right, rect.center().y), egui::Align2::RIGHT_CENTER, &r.place, w::font(ui, ui_type::BODY), w::text_2());
-    let resp = if r.rep.is_some() { resp.on_hover_text(tr!("inspector.checks_tab.go_to_it")) } else { resp };
-    if resp.clicked() { r.rep } else { None }
+    p.text(pos2(right, rect.center().y), egui::Align2::RIGHT_CENTER, &r.at, w::font(ui, ui_type::BODY), w::text_2());
+    match place {
+        Some(Ok(p)) => {
+            let resp = resp.on_hover_text(&p.words);
+            let dragged = resp.drag_started();
+            if dragged {
+                ui.ctx().stop_dragging();
+            }
+            (dragged || resp.clicked()).then(|| InspectorAction::PlaceContact { contact: p.clone(), dragged })
+        }
+        Some(Err(why)) => {
+            resp.on_hover_text(why);
+            None
+        }
+        None if resp.clicked() => r.rep.map(|rep| InspectorAction::Placements(vec![rep])),
+        None => {
+            if r.rep.is_some() {
+                resp.on_hover_text(tr!("inspector.checks_tab.go_to_it"));
+            }
+            None
+        }
+    }
 }
 
 pub(crate) fn connection_row(ui: &mut egui::Ui, c: &crate::inspector::details::ConnRow, i: usize) {

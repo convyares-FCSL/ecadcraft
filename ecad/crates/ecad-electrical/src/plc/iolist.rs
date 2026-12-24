@@ -66,12 +66,16 @@ pub struct Row {
     pub tag: Option<String>,
     pub safe: Option<String>,
     pub safe_default: Option<String>,
+    /// The safe state the part fixes, which wins over both and is not set.
+    pub safe_fixed: Option<&'static str>,
+    /// Its slot is stated to be safety-rated (`false`: not stated).
+    pub safety: bool,
     /// The Test column, always `None` for now.
     pub test: crate::plc::signals::TestState,
 }
 
-/// The placeholder a free channel's tag cell shows; it is not a tag.
-pub const FREE: &str = "free";
+/// The placeholder a spare channel's tag cell shows; it is not a tag.
+pub const FREE: &str = "spare";
 
 /// The cells of an I/O row a person edits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,8 +137,11 @@ impl Row {
         crate::commands::request::line::<Plcchannel>(&p).ok()
     }
 
-    /// The safe state shown: the own one, else the default; and whether it is the default.
+    /// The safe state shown: what the part fixes, else the own one, else the default; and whether it is the default.
     pub fn safe_shown(&self) -> Option<(&str, bool)> {
+        if let Some(s) = self.safe_fixed {
+            return Some((s, false));
+        }
         match (&self.safe, &self.safe_default) {
             (Some(s), _) => Some((s.as_str(), false)),
             (None, Some(d)) => Some((d.as_str(), true)),
@@ -142,9 +149,9 @@ impl Row {
         }
     }
 
-    /// A channel nobody uses or named: no tag, no description, not wired.
+    /// A spare channel.
     pub fn is_free(&self) -> bool {
-        self.state == ChannelState::Spare && self.tag.is_none()
+        self.state == ChannelState::Spare
     }
 }
 
@@ -184,6 +191,7 @@ pub fn rows_of(doc: &Document, plc: &Plc, card: &CardData) -> Vec<Row> {
     };
     let mut out = Vec::new();
     let safe_default = crate::plc::signals::safe_default(doc, card.id, card.ty);
+    let safe_fixed = crate::plc::signals::safe_fixed(doc, card.id, card.ty);
     for i in indexes(card) {
         let ch = card.chans.get(&i);
         let (address, typed) = plc.address_of(doc, card.id, i);
@@ -233,7 +241,6 @@ pub fn rows_of(doc: &Document, plc: &Plc, card: &CardData) -> Vec<Row> {
         }
         targets.sort_by(|a, b| (a.device.as_str(), a.point.as_str()).cmp(&(b.device.as_str(), b.point.as_str())));
         targets.dedup();
-        let used = ch.is_some_and(|c| c.used);
         let text = ch.and_then(|c| c.text.clone());
         let tag = ch.and_then(|c| c.tag.clone());
         out.push(Row {
@@ -248,10 +255,12 @@ pub fn rows_of(doc: &Document, plc: &Plc, card: &CardData) -> Vec<Row> {
             address_out,
             typed,
             pins,
-            state: ChannelState::of(used, text.as_deref().or(tag.as_deref())),
+            state: card.state(i),
             text,
             safe: ch.and_then(|c| c.safe.clone()).filter(|_| safe_default.is_some()),
             safe_default: safe_default.clone(),
+            safe_fixed,
+            safety: card.safety,
             tag,
             test: crate::plc::signals::TestState::None,
             drawn: ch.is_some_and(|c| !c.points.is_empty()),
@@ -288,21 +297,14 @@ pub fn address_words(r: &Row) -> String {
     }
 }
 
-/// `16 channels: 9 used, 1 reserved, 6 spare`.
-pub fn summary(rows: &[Row]) -> (usize, usize, usize) {
-    let n = |s: ChannelState| rows.iter().filter(|r| r.state == s).count();
-    (n(ChannelState::Used), n(ChannelState::Reserved), n(ChannelState::Spare))
-}
-
 /// A card's heading line on the page.
-pub fn heading(card: &CardData, rows: &[Row], plc: &Plc) -> String {
-    let (u, r, s) = summary(rows);
+pub fn heading(card: &CardData, plc: &Plc) -> String {
     let place = match card.rack {
         RackRef::Rack(x) => format!("{} slot {}", plc.racks.get(&x).map_or("?", |r| r.tag.as_str()), card.slot.map_or("?".into(), |s| s.to_string())),
         _ => "no rack".into(),
     };
     let part = card.part_number.clone().unwrap_or_default();
-    format!("{place}  {}  {} {}  {part}  {u} used, {r} reserved, {s} spare", card.tag, card.ty.code(), card.channels)
+    format!("{place}  {}  {} {}  {part}  {}", card.tag, card.ty.code(), card.channels, card.counts().words())
 }
 
 /// The page's lines: per card a heading, then its rows (`Slot | Card | Ch | Address | Tag |
@@ -312,7 +314,7 @@ pub fn page_lines(doc: &Document, plc: &Plc) -> Vec<(bool, Vec<String>)> {
     let mut out = Vec::new();
     for card in cards_in_order(plc) {
         let rows = rows_of(doc, plc, card);
-        out.push((true, vec![heading(card, &rows, plc)]));
+        out.push((true, vec![heading(card, plc)]));
         for r in &rows {
             let desc = match (&r.text, r.state) {
                 (Some(t), _) => t.clone(),
@@ -396,7 +398,7 @@ pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
                 c(r.wire.clone().unwrap_or_default()),
                 // The tag and the safe state.
                 c(r.tag.clone().unwrap_or_default()),
-                c(r.safe_shown().map(|(s, _)| s.to_string()).unwrap_or_default()),
+                c(r.safe_shown().map(|(s, _)| crate::plc::signals::safe_words(s)).unwrap_or_default()),
             ]);
         }
     }

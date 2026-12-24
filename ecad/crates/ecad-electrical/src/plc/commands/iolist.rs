@@ -69,11 +69,11 @@ pub struct IoCard {
     /// How many channels it has.
     pub channels: u32,
     /// Channels used.
-    pub used: usize,
+    pub used: u32,
     /// Channels reserved.
-    pub reserved: usize,
+    pub reserved: u32,
     /// Channels spare.
-    pub spare: usize,
+    pub spare: u32,
     /// Its input bytes, first and last.
     pub inputs: Option<[u32; 2]>,
     /// Its output bytes, first and last.
@@ -124,6 +124,10 @@ pub struct IoRow {
     pub safe: Option<String>,
     /// Whether `safe` is the card's default.
     pub safe_default: bool,
+    /// Whether the slot's part fixes `safe` (a safety-rated digital output): it cannot be set.
+    pub safe_fixed: bool,
+    /// Whether the slot is stated to be safety-rated (`false`: not stated).
+    pub safety: bool,
     /// What it drives: its targets, leaving out terminals and connector halves it passes through.
     pub drives: Vec<TargetRow>,
     /// Its test result (none: not tested yet).
@@ -220,6 +224,8 @@ pub fn io_row(r: &Row) -> IoRow {
         plc_tag: r.tag.clone(),
         safe: r.safe_shown().map(|(s, _)| s.to_string()),
         safe_default: r.safe_shown().is_some_and(|(_, d)| d),
+        safe_fixed: r.safe_fixed.is_some(),
+        safety: r.safety,
         drives: crate::plc::signals::drives(&r.targets).0.into_iter().map(target).collect(),
         test,
         editable: EDITABLE.iter().map(|(f, c)| EditableField { field: (*f).to_string(), command: (*c).to_string() }).collect(),
@@ -246,7 +252,7 @@ impl Generic for Iolist {
                 continue;
             }
             let all = rows_of(doc, plc, card);
-            let (used, reserved, spare) = summary(&all);
+            let crate::plc::ChannelCounts { used, reserved, spare } = card.counts();
             let b = plc.blocks.get(&card.id);
             let span = |x: Option<(u32, u32)>| x.map(|(s, n)| [s, s.saturating_add(n).saturating_sub(1)]);
             cards.push(IoCard {

@@ -127,3 +127,43 @@ fn on_wires_down_numbers_are_clear_of_symbols_and_bars_of_earth_marks() {
 fn on_wires_across_numbers_are_clear_of_symbols_and_bars_of_earth_marks() {
     assert_eq!(touching(true), Vec::<String>::new());
 }
+
+/// The straight lines printed on `page`.
+fn printed_lines(t: &mut App, page: PageId) -> Vec<Box2> {
+    let d = doc(t);
+    let (print, _) = ecad_engine::export::printbook::build_in(&d, &[page], &Default::default(), 0.01, None, false, true).unwrap();
+    let line = |e: &ecad_canvas::doc::Entity| match &e.kind {
+        ecad_canvas::doc::EntityKind::Line(l) => Some((Pt::new(l.a.x, l.a.y), Pt::new(l.b.x, l.b.y))),
+        _ => None,
+    };
+    print.model.iter().filter_map(|e| line(e)).collect()
+}
+
+#[test]
+fn a_pe_terminal_whose_number_is_hidden_has_one_earth_mark() {
+    let (_tmp, mut t) = demo_app("one-mark");
+    for (across, bar) in [(false, false), (false, true), (true, false), (true, true)] {
+        t.cad.run("newpage", json!({"title": "Earth"})).unwrap();
+        let page = *doc(&mut t).page_order().last().unwrap();
+        t.show_page(page).unwrap();
+        for p in [100, 115] {
+            let ends = if across { [[80, p], [130, p]] } else { [[p, 80], [p, 130]] };
+            t.cad.run("wire", json!({"points": ends})).unwrap();
+        }
+        let ends = if across { json!({"from": [105, 120], "to": [105, 95]}) } else { json!({"from": [95, 105], "to": [120, 105]}) };
+        let mut place = json!({"type": "PE"});
+        place.as_object_mut().unwrap().extend(ends.as_object().unwrap().clone());
+        let strip = t.cad.run("terminalblocks", place).unwrap()["strip"].clone();
+        if bar {
+            t.cad.run("jumper", json!({"strip": strip, "positions": "1-2"})).unwrap();
+        }
+        let shown = printed_lines(&mut t, page);
+        for x in ecad_engine::devices::draw::all_texts_on_page(&doc(&mut t), page) {
+            if let ecad_electrical::devices::texts::TextOf::ConnectionPoint(p) = x.text.of {
+                let hide = json!({"representation": x.text.rep, "kind": "point_label", "connection_point": p, "shown": false});
+                t.cad.run("textplace", hide).unwrap();
+            }
+        }
+        assert_eq!(printed_lines(&mut t, page), shown, "across {across}, bar {bar}: hiding the numbers draws no more lines");
+    }
+}

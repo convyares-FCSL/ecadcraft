@@ -57,6 +57,7 @@ pub mod kept;
 pub(crate) mod miswired;
 pub mod nets;
 mod sentence;
+pub(crate) use sentence::KNOWN_LOADS_ONLY;
 pub use sentence::{English, Fill, Sentence, Tongue, placeholders};
 pub mod commands;
 pub(crate) mod places;
@@ -326,6 +327,7 @@ impl Check {
             | Kind::PowerOver
             | Kind::PowerAboveWarn
             | Kind::PowerPeakOver
+            | Kind::PowerLoadMissing
             | Kind::PowerTwoSources
             | Kind::PowerNoCapacity
             | Kind::PowerNoLoadData

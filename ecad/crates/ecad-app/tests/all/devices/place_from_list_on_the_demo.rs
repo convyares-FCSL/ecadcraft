@@ -10,12 +10,12 @@ use eframe::egui::{Event, Modifiers, PointerButton, Pos2};
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 
-fn named(d: &Document, tag: &str) -> DeviceId {
+pub(crate) fn named(d: &Document, tag: &str) -> DeviceId {
     ecad_electrical::devices::tags::device_named(d, tag).unwrap_or_else(|e| panic!("{tag}: {e}"))
 }
 
 /// The drawing symbols of `tag`, by name, with the labels of their points.
-fn drawn(h: &mut H, tag: &str) -> Vec<(String, Vec<String>)> {
+pub(crate) fn drawn(h: &mut H, tag: &str) -> Vec<(String, Vec<String>)> {
     let d = doc(h);
     let mut v: Vec<(String, Vec<String>)> = d
         .representations_of(Subject::Device(named(&d, tag)))
@@ -32,7 +32,7 @@ fn drawn(h: &mut H, tag: &str) -> Vec<(String, Vec<String>)> {
 }
 
 /// The demo on an empty page of its own, with a copy of -K01 (-K02) on no page, and Draw's Devices panel open.
-fn with_a_copy(name: &str) -> (tempfile::TempDir, H) {
+pub(crate) fn with_a_copy(name: &str) -> (tempfile::TempDir, H) {
     let (tmp, mut h, _) = demo(name);
     let k01 = named(&doc(&mut h), "-K01");
     h.state_mut().cad.run("ecadduplicate", json!({"device": k01.hex()})).unwrap();
@@ -40,7 +40,7 @@ fn with_a_copy(name: &str) -> (tempfile::TempDir, H) {
     (tmp, h)
 }
 
-fn empty_page(h: &mut H) {
+pub(crate) fn empty_page(h: &mut H) {
     ok(h, r#"newpage {"title":"Placing"}"#);
     let page = *doc(h).page_order().last().unwrap();
     h.state_mut().show_page(page).unwrap();
@@ -48,35 +48,35 @@ fn empty_page(h: &mut H) {
     h.run_steps(6);
 }
 
-fn contacts(h: &mut H, tag: &str, offer: &str) {
+pub(crate) fn contacts(h: &mut H, tag: &str, offer: &str) {
     h.state_mut().cad.run("setprop", json!({"device": tag, "key": "contacts", "value": offer})).unwrap();
     h.run_steps(4);
 }
 
-fn at(h: &mut H, p: Pos2) {
+pub(crate) fn at(h: &mut H, p: Pos2) {
     h.event(Event::PointerMoved(p));
     h.run_steps(3);
 }
 
-fn press(h: &mut H, p: Pos2, pressed: bool) {
+pub(crate) fn press(h: &mut H, p: Pos2, pressed: bool) {
     h.event(Event::PointerButton { pos: p, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
     h.run_steps(3);
 }
 
-fn click(h: &mut H, p: Pos2) {
+pub(crate) fn click(h: &mut H, p: Pos2) {
     at(h, p);
     press(h, p, true);
     press(h, p, false);
 }
 
-fn row(h: &H, tag: &str) -> Pos2 {
+pub(crate) fn row(h: &H, tag: &str) -> Pos2 {
     let is = |n: &egui_kittest::Node<'_>| n.accesskit_node().label().is_some_and(|l| l.starts_with(&format!("Device {tag}: ")));
     let found = h.query_all_by_role(eframe::egui::accesskit::Role::Button).find(is);
     found.unwrap_or_else(|| panic!("{tag}")).rect().center()
 }
 
 /// What the tool shows at the cursor: how many drawn pieces, and the prompt that says what the click makes.
-fn preview(h: &H, x: f64, y: f64) -> (usize, String) {
+pub(crate) fn preview(h: &H, x: f64, y: f64) -> (usize, String) {
     let s = &h.state().cad.session;
     let at = ecad_canvas::geom::Vec2::new(x, y);
     let n = s.running.as_ref().map_or(0, |r| r.machine.preview(s, at).len() + r.machine.preview_objects(s, at).len());
@@ -84,7 +84,7 @@ fn preview(h: &H, x: f64, y: f64) -> (usize, String) {
 }
 
 /// Where the main symbols of `tag` stand.
-fn origins(h: &mut H, tag: &str) -> Vec<(i64, i64)> {
+pub(crate) fn origins(h: &mut H, tag: &str) -> Vec<(i64, i64)> {
     let d = doc(h);
     d.representations_of(Subject::Device(named(&d, tag)))
         .filter_map(|(_, r)| ecad_electrical::devices::device_list::position(&d, r))
@@ -165,6 +165,19 @@ fn a_drag_places_as_the_clicks_do_and_esc_or_a_drop_elsewhere_changes_nothing() 
     assert!(drawn(&mut h, "-K02").is_empty(), "one step");
 }
 
+/// The row of a device on no page says what it is; the symbol a click places is read by resting the pointer on it.
+#[test]
+fn resting_on_an_undrawn_device_says_which_symbol_it_places() {
+    let (_t, mut h) = with_a_copy("place-rest");
+    let r = row(&h, "-K02");
+    let words = "Place -K02: Contactor / relay coil A1/A2";
+    let said = |h: &H| h.query_all_by_label(words).filter(|n| n.accesskit_node().role() != eframe::egui::accesskit::Role::Button).count();
+    assert_eq!(said(&h), 0);
+    at(&mut h, r);
+    h.run_steps(60);
+    assert_eq!(said(&h), 1);
+}
+
 /// A contactor offers its part's next contact and says which; with two that could be next the choice opens; with none
 /// left its button is greyed and says why, and a click on the row still goes to it.
 #[test]
@@ -211,8 +224,7 @@ fn a_connector_with_one_half_offers_the_other() {
     empty_page(&mut h);
     let before = drawn(&mut h, "-B01 X01");
     assert_eq!(before.len(), 1);
-    // The list has no name of its own for a sub-part yet.
-    let place = "Place (no tag): M12 socket, 4-pin 1\u{2026}4";
+    let place = "Place -B01 X01: M12 socket, 4-pin 1\u{2026}4";
     button(&h, place).click();
     h.run_steps(4);
     assert!(preview(&h, 100.0, 150.0).0 > 0);
@@ -311,4 +323,40 @@ fn place_without_a_symbol_draws_the_devices_next_one() {
     let why = run(&mut h, json!({"device": "-K02", "at": [220, 150]})).unwrap_err();
     assert!(why.contains("fully drawn"), "{why}");
     assert_eq!(head(&mut h), steps);
+}
+
+/// The copy Duplicate makes of a sensor's plug, a sub-part on no page, waits with its device in both Devices lists and
+/// is placed from its row as itself.
+#[test]
+fn a_sub_part_on_no_page_is_listed_and_placed_from_its_row() {
+    let (_t, mut h, _) = demo("place-sub-part");
+    let b01 = named(&doc(&mut h), "-B01");
+    h.state_mut().cad.run("ecadduplicate", json!({"device": b01.hex()})).unwrap();
+    empty_page(&mut h);
+    let d = doc(&mut h);
+    let plug =
+        d.devices().iter().filter(|(_, x)| x.part_of.is_some()).map(|(c, _)| *c).find(|c| d.representations_of(Subject::Device(*c)).next().is_none());
+    let plug = plug.expect("the copy's plug is on no page");
+    let name = ecad_electrical::devices::tags::tag_shown_of(&d, plug).unwrap();
+
+    let steps = head(&mut h);
+    let r = row(&h, &name);
+    click(&mut h, r);
+    // Nothing says which half is drawn first: the choice opens.
+    h.get_by_label_contains("M12 plug, 4-pin   ").click();
+    h.run_steps(4);
+    assert_eq!(head(&mut h), steps, "nothing changes before the page is clicked");
+    let p = screen(&h, 100.0, 150.0);
+    click(&mut h, p);
+    let after = doc(&mut h);
+    assert!(after.representations_of(Subject::Device(plug)).next().is_some(), "the row placed the plug");
+    assert_eq!(after.devices().len(), d.devices().len(), "no new device");
+    assert_eq!(after.devices()[&plug].part_of, d.devices()[&plug].part_of, "still its sensor's");
+
+    ok(&mut h, "u");
+    h.state_mut().show_project_tab(ListsView::Devices);
+    h.run_steps(6);
+    let t = &mut h.state_mut().panel.devices;
+    let waits = t.source.row(plug).is_some_and(|r| r.entry.symbols.is_empty());
+    assert!(waits && t.table.view.visible_keys().contains(&plug), "listed in Project too");
 }

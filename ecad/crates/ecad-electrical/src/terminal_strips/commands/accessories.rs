@@ -294,9 +294,37 @@ fn mixed(p: &Positions) -> bool {
     p.level().is_none() || p.point().is_none()
 }
 
-/// Labels from a text (`5,6` or `5-8`).
-fn labels_of(text: &str, order: &[String]) -> Result<Vec<String>, CmdError> {
-    Ok(jumper_bar_labels(&jumper_bars::parse(text)?, order))
+/// Labels from a text (`5,6` or `5-8`), its levels by number or name.
+fn labels_of(doc: &Document, c: DeviceId, text: &str, order: &[String]) -> Result<Vec<String>, CmdError> {
+    Ok(jumper_bar_labels(&stored(doc, c, text)?, order))
+}
+
+/// Whether a jumper bar's text writes a clamp out (`1.1/1-3.1/1`).
+fn names_clamp(text: &str) -> bool {
+    text.split([',', '-']).any(|end| matches!(jumper_bars::split_level(end.trim()), Ok((_, Some((_, Some(_)))))))
+}
+
+/// Whether a jumper bar's text writes a level out, by number or name (`1.1-3.1`, `1.N-3.N`).
+fn names_level(doc: &Document, c: DeviceId, text: &str) -> bool {
+    let named = crate::terminal_strips::terminal_blocks::jumper_bar_names_to_numbers(doc, c, text);
+    named.split([',', '-']).any(|end| matches!(jumper_bars::split_level(end.trim()), Ok((_, Some(_)))))
+}
+
+/// That jumper bar `bar` of strip `c` can move to `level` at the positions `typed`: two of them have it. A position the
+/// strip does not draw may be of any type.
+///
+/// # Errors
+/// Fewer than two have it, in words.
+fn has_level(doc: &Document, c: DeviceId, tag: &str, bar: &str, typed: &Positions, level: u32) -> Result<(), CmdError> {
+    let drawn = crate::terminal_strips::terminal_blocks::positions(doc, c);
+    let labels = jumper_bar_labels(typed, &acc::positions(doc, c));
+    let lacks = |l: &&String| drawn.iter().any(|p| p.label == **l && p.ty.count() < level);
+    let without: Vec<&str> = labels.iter().filter(lacks).map(String::as_str).collect();
+    if without.is_empty() || labels.len() >= without.len() + 2 {
+        return Ok(());
+    }
+    let words = if let [one] = without.as_slice() { format!("position {one} has") } else { format!("positions {} have", without.join(", ")) };
+    Err(CmdError::refused(format!("Jumper bar {tag} {bar} can't move to level {level}: {words} no level {level}.")))
 }
 
 /// The next free jumper bar number on a strip.
@@ -424,30 +452,49 @@ pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPl
         // Typed positions on more than one level or clamp replace it as written; a jumper bar on more than one is
         // changed only that way (an edit by labels would put it all on one).
         let typed = input.positions.as_deref().map(|v| stored(doc, c, v)).transpose()?;
+        // A level typed is the level it moves to: level 1 too, which the text read leaves out; no level typed keeps it.
+        if let Some(typed) = &typed
+            && input.positions.as_deref().is_some_and(|v| names_level(doc, c, v))
+            && let Some(to) = typed.level()
+        {
+            has_level(doc, c, &tag, &cur_text, typed, to)?;
+            level = to;
+        }
+        for v in [&input.add, &input.remove].into_iter().flatten() {
+            if let Some(other) = stored(doc, c, v)?.level().filter(|l| *l != level && !mixed(&parsed) && names_level(doc, c, v)) {
+                return Err(CmdError::refused(format!(
+                    "Jumper bar {tag} {cur_text} is on level {level} and {v} is on level {other}; to join both levels or move it, give all its positions."
+                )));
+            }
+        }
         if let Some(t) = typed.clone().filter(mixed) {
             cross = Some(t);
+        } else if let Some(t) = typed.as_ref().filter(|_| mixed(&parsed)) {
+            level = t.level().unwrap_or(1);
         } else if mixed(&parsed) {
             return Err(CmdError::refused(format!(
                 "Jumper bar {tag} {cur_text} joins more than one level or clamp; give all its positions, or delete it and draw it again."
             )));
         }
-        // A clamp typed is the clamp it moves to.
+        // A clamp typed is the clamp it moves to: clamp 1 too, which the text read leaves out; no clamp typed keeps it.
         if let Some(typed) = typed.and_then(|t| t.point().flatten()) {
             point = Some(typed);
+        } else if input.positions.as_deref().is_some_and(names_clamp) {
+            point = None;
         }
         let mut next = cur.clone();
         if let Some(v) = input.positions.as_deref().filter(|_| cross.is_none()) {
-            next = labels_of(v, &order)?;
+            next = labels_of(doc, c, v, &order)?;
         }
         if let Some(v) = &input.add {
-            for l in labels_of(v, &order)? {
+            for l in labels_of(doc, c, v, &order)? {
                 if !next.contains(&l) {
                     next.push(l);
                 }
             }
         }
         if let Some(v) = &input.remove {
-            let r = labels_of(v, &order)?;
+            let r = labels_of(doc, c, v, &order)?;
             next.retain(|l| !r.contains(l));
         }
         if input.drop_missing {

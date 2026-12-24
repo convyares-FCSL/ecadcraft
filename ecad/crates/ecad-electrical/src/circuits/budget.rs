@@ -30,6 +30,8 @@ use ecad_model::objects::devices::{Operator, PowerSupply};
 use ecad_model::objects::power::OnAtOnce;
 use ecad_model::{DeviceId, DeviceType, Document, NetKey};
 
+use super::circuit::RestsOn;
+use super::load::LoadFrom;
 use super::load_tree::{LoadTree, SourceKey, SourceType};
 
 /// How the sums are taken: the Power tab's toggles and the project's starts rule.
@@ -85,6 +87,11 @@ impl CurrentFrom {
             CurrentFrom::MotorNoCurrent => "no rated current".into(),
             CurrentFrom::NoData => "no data".into(),
         }
+    }
+
+    /// Whether it is worked out from other values, not typed as a current.
+    pub fn is_worked_out(&self) -> bool {
+        matches!(self, CurrentFrom::Power { .. } | CurrentFrom::Coil { .. } | CurrentFrom::SupplyInput { .. } | CurrentFrom::Branch)
     }
 
     /// Whether it gave no number.
@@ -148,6 +155,9 @@ pub struct SourceBudget {
     pub groups: Vec<GroupUse>,
     /// Its loads, and its power supply branches, with no data.
     pub no_data: usize,
+    /// A load it feeds, straight or past a source under it, has no known current: its running current and its peak are
+    /// at least what is given here ([`SourceBudget::rests_on`]).
+    pub partial: bool,
     /// The line potentials of its output nets, in the potentials table's order (names not in the
     /// table after them, by name); a return or earth potential is never one.
     pub potentials: Vec<String>,
@@ -157,6 +167,11 @@ impl SourceBudget {
     /// The potential it gives: the first of [`Self::potentials`].
     pub fn potential(&self) -> Option<&str> {
         self.potentials.first().map(String::as_str)
+    }
+
+    /// What its running current and its peak are worked out from.
+    pub fn rests_on(&self) -> RestsOn {
+        RestsOn::of_loads(LoadFrom::Power, !self.partial)
     }
 
     /// Running over capacity.
@@ -215,6 +230,90 @@ fn amps_from_power(watts: f64, supply: &Supply, three: bool) -> Option<(f64, f64
         Supply::Ac3 { line_to_neutral, .. } => (line_to_neutral?.0, 1.0),
     };
     (volts > 0.0).then(|| (watts / (k * volts), volts))
+}
+
+/// The net among `nets`, those a load is on, its running current is read at: the first whose potential has a supply.
+fn supplied_net<'a>(doc: &Document, nets: impl IntoIterator<Item = &'a NetKey>) -> Option<NetKey> {
+    let mut first = None;
+    for n in nets {
+        if supply_on(doc, Some(*n)).1.is_some() {
+            return Some(*n);
+        }
+        first.get_or_insert(*n);
+    }
+    first
+}
+
+/// What device `c` draws when no source reaches it, by the rules it has under one: read on the nets of its own points
+/// (a supply's input points, a PLC slot its node's backplane). `out` is what its own loads draw, for a supply that feeds.
+pub(crate) fn running_alone(doc: &Document, c: DeviceId, out: Option<f64>) -> (f64, CurrentFrom) {
+    if matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(DeviceType::PlcModule(_))) {
+        return running_of(doc, c, None);
+    }
+    let conn = doc.connectivity();
+    let points = doc.connection_points_of(c).filter(|(_, p)| p.role != Some(ecad_model::PointRole::Output));
+    let nets: Vec<NetKey> = points.filter_map(|(t, _)| conn.net_of(&ecad_model::Node::ConnectionPoint(t))).collect();
+    let net = supplied_net(doc, &nets);
+    out.map_or_else(|| running_of(doc, c, net), |out| supply_input(doc, c, out, net))
+}
+
+/// Why nothing says what a device draws.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotKnown {
+    /// A motor with its power and no rated current: its power is what the shaft gives.
+    MotorCurrent,
+    /// Its power is typed, and neither it nor the potential it is on gives a voltage.
+    Voltage,
+    /// A power supply or transformer with no input current, nor what gives one: its output, input voltage and efficiency.
+    Input,
+    /// Neither a current nor a power is typed.
+    Nothing,
+}
+
+/// Why `from`, what device `c` draws, is no number; `None` when it is one.
+fn not_known(doc: &Document, c: DeviceId, from: &CurrentFrom) -> Option<NotKnown> {
+    let power = || match doc.devices().get(&c).map(|d| &d.device_type) {
+        Some(DeviceType::Load(l)) => l.rated_power.is_some(),
+        Some(DeviceType::Indicator(i)) => i.power.is_some(),
+        Some(DeviceType::Switching(s)) => s.control().is_some_and(|k| k.power.is_some()),
+        Some(DeviceType::PlcRack(r)) => r.power.is_some(),
+        _ => false,
+    };
+    match from {
+        CurrentFrom::MotorNoCurrent => Some(NotKnown::MotorCurrent),
+        CurrentFrom::NoData if power() => Some(NotKnown::Voltage),
+        CurrentFrom::NoData if matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(DeviceType::PowerSupply(_))) => Some(NotKnown::Input),
+        CurrentFrom::NoData => Some(NotKnown::Nothing),
+        _ => None,
+    }
+}
+
+/// What a device draws, for a list.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Drawn {
+    /// It feeds, switches or joins others and draws nothing of its own.
+    NoLoad,
+    Current {
+        amps: f64,
+        from: CurrentFrom,
+    },
+    NotKnown(NotKnown),
+}
+
+/// Whether device `c` takes a current of its own: a load, a PLC slot, or a supply at its input.
+pub(crate) fn draws(doc: &Document, c: DeviceId) -> bool {
+    super::load_tree::is_load(doc, c)
+        || matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(DeviceType::PlcModule(_) | DeviceType::PowerSupply(_)))
+}
+
+/// Device `c`'s running current `(amps, from)` as a list says it.
+pub(crate) fn drawn(doc: &Document, c: DeviceId, (amps, from): (f64, CurrentFrom)) -> Drawn {
+    not_known(doc, c, &from).map_or(Drawn::Current { amps, from }, Drawn::NotKnown)
+}
+
+/// What device `c` draws on its own nets, for a list shown before the load tree is kept.
+pub fn drawn_alone(doc: &Document, c: DeviceId) -> Drawn {
+    if draws(doc, c) { drawn(doc, c, running_alone(doc, c, None)) } else { Drawn::NoLoad }
 }
 
 /// A load's running current and where it came from (not a power supply's input: [`supply_input`]).
@@ -277,15 +376,18 @@ fn supply_input(doc: &Document, c: DeviceId, out: f64, net: Option<NetKey>) -> (
     }
 }
 
+/// A transformer's output current at its rated power.
+pub(crate) fn transformer_output(t: &ecad_model::objects::devices::Transformer) -> Option<f64> {
+    let (va, v) = (t.rated_power?.0, t.output?.volts.0);
+    (v > 0.0).then(|| va / v)
+}
+
 /// A source's rated current.
 pub fn rated_of(doc: &Document, key: &SourceKey, ty: SourceType) -> Option<f64> {
     let d = doc.devices().get(&key.device)?;
     match (ty, &d.device_type) {
         (SourceType::PowerSupply, DeviceType::PowerSupply(PowerSupply::Psu(p))) => p.output_current.map(|a| a.0),
-        (SourceType::Transformer, DeviceType::PowerSupply(PowerSupply::Transformer(t))) => {
-            let (va, v) = (t.rated_power?.0, t.output?.volts.0);
-            (v > 0.0).then(|| va / v)
-        }
+        (SourceType::Transformer, DeviceType::PowerSupply(PowerSupply::Transformer(t))) => transformer_output(t),
         (SourceType::PlcBackplane, DeviceType::PlcRack(r)) => r.backplane_budget.map(|ma| ma.0 / 1000.0),
         _ => super::trace::amps_of(doc, key.device, key.output.as_deref()),
     }
@@ -366,8 +468,7 @@ fn sum(
     let Some((ty, walk)) = tree.sources.get(key) else { return };
     let mut loads = Vec::new();
     for (c, nets) in &walk.loads {
-        let net = nets.iter().copied().find(|n| supply_on(doc, Some(*n)).1.is_some()).or_else(|| nets.first().copied());
-        let (amps, from) = running_of(doc, *c, net);
+        let (amps, from) = running_of(doc, *c, supplied_net(doc, nets));
         let d = doc.devices().get(c);
         let usable = d.map(|d| d.datasheet.power.usable()).unwrap_or_default();
         let peak = usable.peak_current.map_or(amps, |a| a.0.max(amps));
@@ -402,10 +503,11 @@ fn sum(
     let capacity = rated.map(|r| r * derate.map_or(1.0, |(f, _)| f));
     let peak_limit = doc.devices().get(&key.device).and_then(|d| d.datasheet.power.usable().peak_limit).map(|a| a.0);
     let no_data = loads.iter().filter(|l| l.from.is_missing()).count() + branches.iter().filter(|d| d.from.is_missing()).count();
+    let partial = no_data > 0 || branches.iter().any(|d| b.sources.get(&d.key).is_some_and(|s| s.partial));
     let potentials = output_potentials(doc, key, *ty);
     b.sources.insert(
         key.clone(),
-        SourceBudget { ty: *ty, rated, derate, capacity, peak_limit, running, peak, loads, branches, groups, no_data, potentials },
+        SourceBudget { ty: *ty, rated, derate, capacity, peak_limit, running, peak, loads, branches, groups, no_data, partial, potentials },
     );
 }
 

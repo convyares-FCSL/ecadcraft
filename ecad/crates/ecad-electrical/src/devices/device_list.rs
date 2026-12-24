@@ -70,7 +70,12 @@ pub struct DeviceEntry {
     /// Its tag as stored (bare: see [`DeviceEntry::shown`]); `None` for a component without one
     /// (converted outlines, older coils).
     pub tag: Option<String>,
-    /// The group it is listed under: `-K`, `-Q`… (its tag's prefix), or [`NO_TAG`].
+    /// Its full name where another device names it ([`devices::tags::tag_shown_of`]): a sub-part (`-B01 X01`), which has
+    /// no tag of its own, or a PLC slot named by its place (`-N01 Slot03`).
+    pub named_in: Option<String>,
+    /// Its number in its group, by which it is listed; that of the device that names it, where one does.
+    number: u64,
+    /// The group it is listed under: `-K`, `-Q`… (its tag's prefix, or that of the device that names it), or [`NO_TAG`].
     pub group: String,
     pub description: String,
     /// The six device properties ([`PROPERTIES`]) as shown, in that order (`None`: not set): a
@@ -85,8 +90,11 @@ pub struct DeviceEntry {
 }
 
 impl DeviceEntry {
-    /// Its tag as drawn: a provisional one with its `?`.
+    /// Its tag as drawn: a provisional one with its `?`, its full name where another device names it.
     pub fn shown(&self) -> Option<String> {
+        if self.named_in.is_some() {
+            return self.named_in.clone();
+        }
         self.tag.as_deref().map(|t| ecad_model::naming::tag::shown(t, self.tag_state))
     }
 }
@@ -117,24 +125,25 @@ impl DeviceTouch {
 }
 
 /// The list entry of component `c` as it is now (`None`: gone, or a component without a tag that
-/// is drawn nowhere).
+/// is drawn nowhere and is no sub-part).
 pub fn device_entry(doc: &Document, c: DeviceId) -> Option<DeviceEntry> {
     let comp = doc.devices().get(&c)?;
-    let prefix = match comp.tag() {
-        Some(t) => Some(group_and_number(t, comp.tag.state().unwrap_or_default()).0),
-        None if doc.representations_of(Subject::Device(c)).next().is_none() => return None,
-        None => None,
-    };
-    Some(entry(doc, c, prefix, &Book::of(doc)))
+    if comp.tag().is_none() && !listed_untagged(doc, c, comp) {
+        return None;
+    }
+    Some(entry(doc, c, &Book::of(doc)))
 }
 
-/// The order of the list: tagged devices by prefix, number, tag; then those without a tag.
+/// Whether device `c`, which has no tag, is listed: it is drawn somewhere, or it is a sub-part, which its device names.
+fn listed_untagged(doc: &Document, c: DeviceId, d: &ecad_model::Device) -> bool {
+    d.part_of.is_some() || doc.representations_of(Subject::Device(c)).next().is_some()
+}
+
+/// The order of the list: tagged devices by prefix, number, tag, each with those it names after it; then those without
+/// a tag.
 pub(crate) fn sort_key(e: &DeviceEntry) -> (bool, String, u64, String, DeviceId) {
-    match e.tag.as_deref() {
-        Some(t) => {
-            let (p, n) = group_and_number(t, e.tag_state);
-            (false, p, n, t.to_string(), e.id)
-        }
+    match e.named_in.as_ref().or(e.tag.as_ref()) {
+        Some(t) => (false, e.group.clone(), e.number, t.clone(), e.id),
         None => (true, String::new(), 0, String::new(), e.id),
     }
 }
@@ -196,37 +205,22 @@ pub fn matches(e: &DeviceEntry, q: &str) -> bool {
         return true;
     }
     let low = q.to_lowercase();
+    if e.named_in.as_ref().is_some_and(|t| t.to_lowercase().contains(&low)) {
+        return true;
+    }
     let has = |i: usize| e.properties.get(i).and_then(Option::as_ref).is_some_and(|v| v.to_lowercase().contains(&low));
     e.description.to_lowercase().contains(&low) || has(2) || has(3)
 }
 
-/// Every device of `doc` matching `filter`: tagged ones by prefix, then number (from the tag
-/// index), then the components without a tag that are drawn somewhere.
+/// Every device of `doc` matching `filter`, in the list's order: tagged ones by prefix, then number, each with its
+/// sub-parts after it (drawn or not), then the components without a tag that are drawn somewhere.
 pub fn device_entries(doc: &Document, filter: &str) -> Vec<DeviceEntry> {
     let book = Book::of(doc);
-    let mut tagged: Vec<((String, u64, String), DeviceId)> = doc
-        .tagged()
-        .filter_map(|(_, c)| {
-            let d = doc.devices().get(&c)?;
-            let t = d.tag()?;
-            let (p, n) = group_and_number(t, d.tag.state().unwrap_or_default());
-            Some(((p, n, t.to_string()), c))
-        })
-        .collect();
-    tagged.sort();
-    let untagged = doc
-        .devices()
-        .iter()
-        .filter(|(_, c)| c.tag.is_none())
-        .map(|(id, _)| *id)
-        .filter(|id| doc.representations_of(Subject::Device(*id)).next().is_some());
-    tagged
-        .into_iter()
-        .map(|((p, _, _), c)| (Some(p), c))
-        .chain(untagged.map(|c| (None, c)))
-        .map(|(prefix, c)| entry(doc, c, prefix, &book))
-        .filter(|e| matches(e, filter))
-        .collect()
+    let untagged = doc.devices().iter().filter(|(id, d)| d.tag.is_none() && listed_untagged(doc, **id, d)).map(|(id, _)| *id);
+    let mut out: Vec<DeviceEntry> =
+        doc.tagged().map(|(_, c)| c).chain(untagged).map(|c| entry(doc, c, &book)).filter(|e| matches(e, filter)).collect();
+    out.sort_by_cached_key(sort_key);
+    out
 }
 
 /// A tag's group (its prefix, or the whole tag when it has none) and its place in the group: its
@@ -239,8 +233,18 @@ pub(crate) fn group_and_number(t: &str, state: ecad_model::naming::tag::TagState
     }
 }
 
-fn entry(doc: &Document, c: DeviceId, prefix: Option<String>, book: &Book) -> DeviceEntry {
+/// The node whose slot device `d` is.
+pub(crate) fn node_of(d: &ecad_model::Device) -> Option<DeviceId> {
+    if let ecad_model::DeviceType::PlcModule(m) = &d.device_type { m.rack } else { None }
+}
+
+fn entry(doc: &Document, c: DeviceId, book: &Book) -> DeviceEntry {
     let device = doc.devices().get(&c);
+    let parent = device.and_then(|d| d.part_of.as_ref()).map(|p| p.device);
+    let slot = crate::plc::slot_tag(doc, c);
+    let names = parent.or_else(|| device.filter(|_| slot.is_some()).and_then(node_of));
+    let listed_by = names.map_or(device, |p| doc.devices().get(&p));
+    let place = listed_by.and_then(|d| Some(group_and_number(d.tag()?, d.tag.state().unwrap_or_default())));
     let mut symbols: Vec<(usize, Option<u32>, SymbolEntry)> = doc
         .representations_of(Subject::Device(c))
         .map(|(rid, r)| {
@@ -253,7 +257,9 @@ fn entry(doc: &Document, c: DeviceId, prefix: Option<String>, book: &Book) -> De
     DeviceEntry {
         id: c,
         tag: devices::tags::tag_of(doc, c).map(str::to_string),
-        group: prefix.map_or_else(|| NO_TAG.to_string(), |p| format!("-{p}")),
+        named_in: names.and_then(|_| devices::tags::tag_shown_of(doc, c)),
+        number: place.as_ref().map_or(0, |(_, n)| *n),
+        group: place.map_or_else(|| NO_TAG.to_string(), |(p, _)| format!("-{p}")),
         description: devices::tags::description(doc, c),
         properties: PROPERTIES
             .iter()

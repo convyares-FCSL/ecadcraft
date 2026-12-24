@@ -197,7 +197,8 @@ The full definitions and their rules are in [PLC](../design/plc.md).
 | **pin** | The label printed at a channel point and typed after the tag (`-A02:4`): the point's connection point label. |
 | **channel number** | The channel's index shown from the slot's first number (0 or 1): `channel 3`. |
 | **address** | What the PLC program calls the channel: automatic by slot and channel (`I2.3`, `%IX2.3`, `I:3/03`), or typed. |
-| **spare** | A channel with no wire and no description. **Reserved**: no wire, but a description. |
+| **used**, **reserved**, **spare** | A channel with a wire on any of its terminals; one with no wire but a description or a PLC variable; one with none of them. |
+| **head** | The CPU or bus coupler of a node. Its place is called **Head** and is not one of the slots the node counts. |
 | **I/O list** | One row per channel of every slot: node, slot, channel, address, pins, description, what it is wired to, wire number, place. |
 
 ## Connectors

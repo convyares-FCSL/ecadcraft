@@ -130,6 +130,8 @@ const CHECKS: &[&str] = &[
     "no-rating -M01 has no rating",
     "no-rating -Q02 has no rating",
     "no-rating -Q03 has no rating",
+    "power-load-missing -G01 has no load whose current is known; not checked against the 5 A it gives",
+    "power-load-missing -Q11 has no load whose current is known; not checked against the 4 A it gives",
     "power-no-capacity -Q03 has loads but no rated current",
     "power-no-load-data 5 loads under sources have no current, power or supply current",
     "power-no-supply 24V has no supply typed; power on its nets gives no current",

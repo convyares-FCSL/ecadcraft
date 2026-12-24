@@ -23,7 +23,7 @@ fn far_words(doc: &Document, w: WireId, mine: End) -> (String, Option<DeviceId>)
 /// The hover lines of a terminal symbol `here` of strip `c`, from the document
 /// alone: `-X01:3  feed-through  +CP1`, `clamp 1  -K01:A1  24V-07`, `clamp 2  -W01 core 3 → -M01:U1` (each
 /// conductor under the clamp it lands on),
-/// `bridged to 4`, then the strip's positions.
+/// `bridged to 4` (`clamp 2  bridged to 4 clamp 2` where the terminals break the net), then the strip's positions.
 pub(crate) fn connection_point_hover(doc: &Document, c: DeviceId, here: RepresentationId) -> Vec<String> {
     let mut lines = Vec::new();
     let Some(r) = doc.representations().get(&here) else { return lines };
@@ -56,7 +56,12 @@ pub(crate) fn connection_point_hover(doc: &Document, c: DeviceId, here: Represen
                 })
             });
             if let Some(o) = far_t.filter(|o| *o != t && mine.contains(o)) {
-                bridged.push(crate::terminal_strips::terminal_blocks::connection_point_name(doc, o));
+                let name = crate::terminal_strips::terminal_blocks::connection_point_name(doc, o);
+                bridged.push(if crate::terminal_strips::terminal_blocks::type_of_connection_point(doc, o).breaks {
+                    format!("{name} clamp {}", crate::terminal_strips::terminal_blocks::level_of(doc, o).1)
+                } else {
+                    name
+                });
                 continue;
             }
             let (target, _) = far_words(doc, w, end);
@@ -75,7 +80,8 @@ pub(crate) fn connection_point_hover(doc: &Document, c: DeviceId, here: Represen
             }
         }
         if !bridged.is_empty() {
-            lines.push(format!("bridged to {}", bridged.join(", ")));
+            let on = if ty.breaks { format!("clamp {clamp}  ") } else { String::new() };
+            lines.push(format!("{on}bridged to {}", bridged.join(", ")));
         }
     }
     // Counted in positions (a three-level terminal is one).

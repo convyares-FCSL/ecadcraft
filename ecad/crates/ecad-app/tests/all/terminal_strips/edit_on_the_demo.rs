@@ -9,6 +9,7 @@ use ecad_electrical::terminal_strips::accessories::Acc;
 use ecad_electrical::terminal_strips::terminal_blocks::positions;
 use ecad_model::DeviceId;
 use egui_kittest::kittest::Queryable;
+use serde_json::json;
 
 fn view(h: &H) -> &ecad_app::terminal_strips::plan::TerminalStripPlanView {
     &h.state().dialogs.reports.as_ref().unwrap().connection_points
@@ -168,4 +169,30 @@ fn accessory_goes_after_the_picked_terminal() {
         h.run_steps(4);
         assert_eq!(marked(&mut h), now);
     }
+}
+
+#[test]
+fn a_jumper_bar_typed_on_another_level_moves_to_it_or_says_why_not() {
+    let (_tmp, mut h, _) = super::strip_tags_on_the_demo::demo_page();
+    super::strip_tags_on_the_demo::wires(&mut h, &[100, 130, 160].map(|x| [x, 110, x, 210]));
+    let s = super::strip_tags_on_the_demo::terminals(&mut h, [90, 160], [170, 160], json!({"type": "LNPE", "level": "All"}));
+    h.state_mut().cad.run("jumper", json!({"strip": s, "positions": "1-3"})).unwrap();
+    let edit = |h: &mut H, what: &str, text: &str| {
+        let said = h.state_mut().cad.run("jumper", json!({"jumper_bar": {"strip": s, "n": 1}, what: text})).map_err(|e| e.to_string());
+        (said, bars(h, s)[0].1.clone())
+    };
+    // To a level by number or by name, and back to level 1 written out; with no level the bar keeps its own.
+    for (typed, now) in [("1.2-3.2", "1.2-3.2"), ("1-2", "1.2-2.2"), ("1.PE-3.PE", "1.3-3.3"), ("1.1-3.1", "1-3"), ("1.2, 3.2", "1.2, 3.2")] {
+        let (said, after) = edit(&mut h, "positions", typed);
+        assert!(said.is_ok(), "{typed}: {said:?}");
+        assert_eq!(after, now, "{typed}");
+    }
+    // What it can't do it says, and the bar is as it was.
+    for (what, text, why) in [("positions", "1.4-3.4", "no level 4"), ("add", "2.1", "level 1"), ("remove", "3.1", "level 1")] {
+        let (said, after) = edit(&mut h, what, text);
+        assert!(said.as_ref().is_err_and(|e| e.contains(why)), "{what} {text}: {said:?}");
+        assert_eq!(after, "1.2, 3.2", "{what} {text}");
+    }
+    let (said, after) = edit(&mut h, "add", "2.2");
+    assert!(said.is_ok() && after == "1.2-3.2", "{said:?} {after}");
 }

@@ -12,7 +12,7 @@
 
 use ecad_model::{Document, PageId};
 
-use crate::plc::overview::{self, Square, Tile, TileKind};
+use crate::plc::overview::{self, Tile, TileKind};
 use crate::plc::{CardData, iolist, kept::Plc};
 
 /// A sheet's drawing area in paper millimetres, and the A3 column scale.
@@ -99,8 +99,7 @@ pub fn io_pack(plc: &Plc, per: usize) -> Vec<Vec<Seg>> {
 }
 
 /// `-A01 slot 2 · -A03 · DQ 16 · <part number> · 9 used, 1 reserved, 6 spare`.
-pub fn group_heading(doc: &Document, card: &CardData, rows: &[iolist::Row]) -> String {
-    let (u, r, s) = iolist::summary(rows);
+pub fn group_heading(doc: &Document, card: &CardData) -> String {
     let caption = match crate::plc::caption(doc, card.id) {
         Some((c, _)) => c,
         None => "No rack".into(),
@@ -109,7 +108,7 @@ pub fn group_heading(doc: &Document, card: &CardData, rows: &[iolist::Row]) -> S
     if let Some(p) = card.part_number.clone().filter(|p| !p.is_empty()) {
         parts.push(p);
     }
-    parts.push(format!("{u} used, {r} reserved, {s} spare"));
+    parts.push(card.counts().words());
     parts.join(" \u{b7} ")
 }
 
@@ -181,7 +180,7 @@ pub fn rack_heading(doc: &Document, plc: &Plc, rack: &crate::plc::RackData) -> S
     if let Some(p) = doc.devices().get(&rack.id).and_then(|x| x.part_number()).filter(|v| !v.is_empty()) {
         parts.push(p.to_string());
     }
-    parts.push(overview::rack_words(plc, rack));
+    parts.push(plc.slot_count(rack).words());
     parts.join(" \u{b7} ")
 }
 
@@ -284,17 +283,19 @@ pub(crate) fn rack_csv(doc: &Document, plc: &Plc) -> Option<crate::reports::Tabl
     let c = |t: String| Cell { text: t, flag: None };
     let mut rows = Vec::new();
     let mut push = |rack: &str, t: &Tile| {
-        let (used, reserved) =
-            (t.squares.iter().filter(|s| **s == Square::Used).count(), t.squares.iter().filter(|s| **s == Square::Reserved).count());
         rows.push(vec![
             c(rack.to_string()),
-            c(t.slot.map(|s| s.to_string()).unwrap_or_default()),
+            c(match t.kind {
+                TileKind::Rack(_) => t.head.clone(),
+                TileKind::Card(_) | TileKind::Free => t.slot.map(|s| s.to_string()).unwrap_or_default(),
+            }),
             c(if t.kind == TileKind::Free { String::new() } else { t.tag.clone() }),
             c(t.what.clone()),
             c(t.range.clone()),
-            c(t.squares.len().to_string()),
-            c(used.to_string()),
-            c(reserved.to_string()),
+            c(t.counts.total().to_string()),
+            c(t.counts.used.to_string()),
+            c(t.counts.reserved.to_string()),
+            c(t.counts.spare.to_string()),
             c(t.place.clone().unwrap_or_default()),
         ]);
     };
@@ -306,5 +307,9 @@ pub(crate) fn rack_csv(doc: &Document, plc: &Plc) -> Option<crate::reports::Tabl
     for t in overview::unracked_tiles(doc, plc) {
         push("", &t);
     }
-    Some(Table { names: Vec::new(), headers: vec!["Rack", "Slot", "Tag", "Type", "Addresses", "Channels", "Used", "Reserved", "Place"], rows })
+    Some(Table {
+        names: Vec::new(),
+        headers: vec!["Rack", "Slot", "Tag", "Type", "Addresses", "Channels", "Used", "Reserved", "Spare", "Place"],
+        rows,
+    })
 }

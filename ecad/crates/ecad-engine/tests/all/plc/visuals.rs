@@ -2,7 +2,8 @@
 //! ruled I/O sheet and the `plcrack` sheet.
 
 use ecad_canvas::doc::EntityKind;
-use ecad_electrical::plc::overview::{self, Square, TileKind};
+use ecad_electrical::plc::ChannelState;
+use ecad_electrical::plc::overview::{self, TileKind};
 use ecad_electrical::plc::sheets::{self, Seg};
 use ecad_model::{DeviceId, PageId};
 use serde_json::{Value, json};
@@ -130,7 +131,7 @@ fn tiles_of_a_rack_slots_squares_and_totals() {
     let (tiles, totals, chips) = h.cfg(|p| {
         let plc = &p.reports().plc;
         let rack = plc.racks.get(&cpu).unwrap().clone();
-        (overview::rack_tiles(&d, plc, &rack), overview::totals(&plc.cards_of(cpu)), overview::chips(plc))
+        (overview::rack_tiles(&d, plc, &rack), overview::chip_counts(plc, &overview::chips(plc)[0]), overview::chips(plc))
     });
     let kinds: Vec<TileKind> = tiles.iter().map(|t| t.kind).collect();
     assert_eq!(kinds, [TileKind::Rack(cpu), TileKind::Card(di), TileKind::Card(ai), TileKind::Card(dq), TileKind::Free]);
@@ -142,12 +143,12 @@ fn tiles_of_a_rack_slots_squares_and_totals() {
     );
     assert_eq!(tiles[1].range, "I0.0\u{2013}I1.7");
     assert_eq!(tiles[1].squares.len(), 16);
-    assert_eq!(tiles[1].squares.iter().filter(|s| **s == Square::Used).count(), 8);
-    assert_eq!(tiles[2].squares[1], Square::Reserved);
+    assert_eq!(tiles[1].squares.iter().filter(|s| s.state == ChannelState::Used).count(), 8);
+    assert_eq!(tiles[2].squares[1].state, ChannelState::Reserved);
     assert_eq!(tiles[4].head, "Slot 4");
     assert_eq!(tiles[4].element(), "free.4");
     assert!(!tiles[1].pages.is_empty(), "drawn");
-    assert_eq!(overview::totals_words(totals), "36 channels, 8 in use");
+    assert_eq!((totals.words().as_str(), totals.total()), ("8 used, 1 reserved, 27 spare", 36));
     assert_eq!(chips.len(), 1);
     assert_eq!(chips[0].words(), "-A01 CPU");
 }
@@ -163,7 +164,7 @@ fn a_channel_with_a_check_is_red_and_counted() {
         let rack = plc.racks.get(&cpu).unwrap().clone();
         overview::rack_tiles(&d, plc, &rack).into_iter().find(|t| t.kind == TileKind::Card(di)).unwrap()
     });
-    assert_eq!(tile.squares[3], Square::Check);
+    assert!(tile.squares[3].check);
     assert!(tile.checks >= 1);
 }
 
@@ -266,7 +267,7 @@ fn the_rack_sheet_draws_a_heading_and_tiles_per_rack() {
     assert_eq!(sheets_of(&mut h, page), 1);
     let t = texts(&mut h, page);
     assert!(t.iter().any(|x| x == "-A01 \u{b7} CPU \u{b7} 32 slots, 3 used"), "{t:?}");
-    for w in ["Rack", "Slot 1", "Slot 2", "Slot 3", "Slot 4", "Free", "-A02", "-A03", "-A04"] {
+    for w in ["Head", "Slot 1", "Slot 2", "Slot 3", "Slot 4", "Free", "-A02", "-A03", "-A04"] {
         assert!(t.iter().any(|x| x == w), "{w} in {t:?}");
     }
     assert!(t.iter().any(|x| x.starts_with('\u{2192}')), "a place: {t:?}");

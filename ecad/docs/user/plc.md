@@ -125,19 +125,21 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
 - **Node**: one small tile per node (its tag, what its head is, where it is and its network address),
   then **Add a node**, which adds a CPU (the first node) or a bus coupler (each one after) on no page:
   it is listed under **Not on a page yet** until **Make its page** draws it. Pick a node to see its slots. An arrow at each end pages along when there are many.
-- **Slots**: one card per slot of the picked node, the head in slot 0 first and the next free slot last.
+- **Slots**: one card per slot of the picked node, the head first (its place is called **Head**) and the next free slot last.
   **Add a card** on the free slot (or **Add slot** on the ribbon) puts a digital input card there on no page;
   change its **Type** in Properties.
   A card shows the slot, the tag, its description, what it is (`16 outputs, relay`) and one square per
-  channel, eight a row: filled when in use, outlined when free, tinted when reserved, red when it has a
+  channel, eight a row: filled when used, outlined when spare, tinted when reserved, red when it has a
   check. A slot with more than 16 channels ends in a count of the rest. The mark beside the tag goes to
   the slot's page, or makes its page when it is not drawn yet. **…** ▸ **Two rows** lays a long node out
-  in two rows. The head line says how many slots are in use of those the node has.
-- **Channels**: every channel of the picked slot, free ones too. **Address**, **Tag**, **Description** and
-  **Safe state** are set here (a safe state of on or off is a tick); **Type** and **Signal** come from the
+  in two rows. The head line says how many slots are used of those the node has beside its
+  head: a full node of 32 reads `32 / 32`.
+- **Channels**: every channel of the picked slot, spare ones too. **Address**, **Tag**, **Description** and
+  **Safe state** are set here (a safe state is typed as its word); **Type** and **Signal** come from the
   slot; **Drives** shows the end device the channel reaches through terminal blocks and connectors, and
   **Page** goes to where the channel is drawn. Rows that do not fit go on further pages, chosen under the
-  table. **Min**, **Max**, **Unit**, **Safety** and **Not used** are placed but hold nothing yet.
+  table. **Safety** reads `yes` on every channel of a safety-rated slot and is blank where the slot does not say:
+  blank is not "no". **Min**, **Max**, **Unit** and **Not used** are placed but hold nothing yet.
 
 **Properties** follows the level picked last:
 
@@ -157,8 +159,9 @@ The **Network** tab draws the nodes by the network each is on, over a table of t
 location, network, address, slots). A node holds one network connection; ports, cables between nodes and
 further connections are not there yet.
 
-A channel with a wire is **used**; with no wire but a description, **reserved**; with neither,
-**spare**.
+A channel with a wire on any of its terminals is **used**; with no wire but a description or a PLC variable,
+**reserved**; with none of them, **spare**. The workspace, the PLC racks and I/O list pages and the CSV count them the
+same way, over the channels the slot has.
 
 **Tags** are unique within one PLC, ignoring case: a duplicate is refused
 (`Tag "Valve_Inlet" is already -A03 channel 2 (%Q2.2).`). **Make tags** fills empty tags of used and
@@ -166,7 +169,10 @@ reserved channels from their descriptions (`Inlet valve open` → `Inlet_valve_o
 `_2`, `_3`.
 
 **Safe state**: a digital output defaults to `Off`, an analogue output to `Hold`; type `On`, `Off` or
-`Hold`, or for an analogue output `Hold`, `Min`, `Max` or a value (`4 mA`). Inputs have none.
+`Hold`, or for an analogue output `Hold`, `Min`, `Max` or a value (`4 mA`). Inputs have none. A safety-rated
+digital output slot (`setprop {"device": "-A05", "key": "plc.safety_rated", "value": "yes"}`) switches off, and nothing
+changes that: its channels read `Off (fixed)`, whatever was typed before or the project's default says, and
+another value is refused.
 
 ## Tags in and out
 

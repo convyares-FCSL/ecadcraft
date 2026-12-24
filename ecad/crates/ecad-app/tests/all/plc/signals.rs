@@ -120,7 +120,7 @@ fn project_plc_shows_the_rack_the_card_and_its_signal_list() {
     // A: the rack heading and the tiles.
     let v = view(&h);
     assert_eq!(v.rack_title, "Rack 1");
-    assert!(v.rack_line.starts_with("-A01 to -A06 \u{b7} 6 of 7 slots used \u{b7} "), "{}", v.rack_line);
+    assert!(v.slots_line.contains("05 / 32"), "its five slots, not its head: {}", v.slots_line);
     assert_eq!(v.strip[2].kind, "16 outputs, relay");
     assert_eq!(v.strip[2].lines, ["Outputs, pumps and valves"]);
     assert_eq!(v.strip[1].kind, "16 inputs, 24 V");
@@ -135,7 +135,7 @@ fn project_plc_shows_the_rack_the_card_and_its_signal_list() {
     assert_eq!(v.source.only(), Some(a03));
     let head = v.head.clone().unwrap();
     assert_eq!(head.title, "Slot: 2, Tag: -A03, Desc: Outputs, pumps and valves");
-    assert!(head.words.starts_with("16 channels, 9 in use, drawn in detail on page "), "{}", head.words);
+    assert_eq!(head.page.as_ref().map(|(_, n)| n.as_str()), Some("1"), "it is drawn in detail there");
     let titles: Vec<&str> = v.source.columns().iter().map(|c| c.title.as_ref()).collect();
     assert_eq!(
         titles,

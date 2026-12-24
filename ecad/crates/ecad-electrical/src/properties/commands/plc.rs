@@ -199,7 +199,10 @@ fn plan_module(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> 
     let mut ops = Vec::new();
     if let Some((i, what)) = channels::parse_ch_key(key) {
         let checked = match what {
-            crate::plc::signals::SAFE => crate::plc::signals::safe_value(crate::plc::card_type_of(doc, c), v)?,
+            crate::plc::signals::SAFE => match crate::plc::card_type_of(doc, c) {
+                Some(t) => crate::plc::signals::safe_value_on(doc, c, t, v)?,
+                None => crate::plc::signals::safe_value(None, v)?,
+            },
             _ => channels::ch_value(what, v)?,
         };
         channels::set_field(doc, &mut ops, c, i, what, checked.as_deref())?;

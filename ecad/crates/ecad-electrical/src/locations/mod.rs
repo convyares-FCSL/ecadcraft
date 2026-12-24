@@ -383,10 +383,8 @@ impl BoxCache {
 /// The context of aspect `a` at `at` on `page`: the innermost box
 /// carrying `a`, else the page's value, else the project's.
 pub(crate) fn context_in(doc: &Document, a: Aspect, page: PageId, at: Option<Pt>, boxes: &[LocBox]) -> Located {
-    if let Some(b) = at.and_then(|p| innermost_in(boxes, a, p))
-        && let Some(k) = b.key(a)
-    {
-        return Located::of(doc, a, k, Source::Box { aid: b.aid, page });
+    if let Some(b) = box_context(a, at, boxes) {
+        return b;
     }
     if let Some(k) = doc.pages().get(&page).and_then(|p| designations::page_key(p, a).or_else(|| panel_page_key(doc, p, a))) {
         return Located::of(doc, a, &k, Source::Page(page));
@@ -395,6 +393,43 @@ pub(crate) fn context_in(doc: &Document, a: Aspect, page: PageId, at: Option<Pt>
         return Located::of(doc, a, &k, Source::Project);
     }
     Located::none()
+}
+
+/// The value of aspect `a` of the innermost of `boxes` that carries it and holds `at`.
+fn box_context(a: Aspect, at: Option<Pt>, boxes: &[LocBox]) -> Option<Located> {
+    let b = innermost_in(boxes, a, at?)?;
+    Some(Located { value: b.code(a).map(str::to_string), source: Source::Box { aid: b.aid, page: b.page }, key: b.key(a).map(str::to_string) })
+}
+
+/// The function and location a symbol placed on a page leaves its device with, known before the click: the device's own
+/// (a sub-part's location, its device's), else what the page proposes at the point ([`crate::symbols::proposals`]).
+/// Read once per page and device; [`PlacedAspects::at`] then answers for each point.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlacedAspects {
+    /// Function, then location; `None`: the device has no value, or is a new one.
+    own: [Option<Located>; 2],
+    /// The page's or the project's, outside every box.
+    page: [Located; 2],
+    boxes: Vec<LocBox>,
+}
+
+impl PlacedAspects {
+    /// For a symbol placed on `page` that joins `device` (`None`: it makes a new one).
+    pub fn of(doc: &Document, device: Option<DeviceId>, page: PageId) -> PlacedAspects {
+        PlacedAspects {
+            own: Aspect::ALL.map(|a| device.map(|c| resolve_in(doc, c, a)).filter(|l| l.key.is_some())),
+            page: Aspect::ALL.map(|a| context_in(doc, a, page, None, &[])),
+            boxes: boxes_on(doc, page),
+        }
+    }
+
+    /// The function and the location with the symbol at `at`.
+    pub fn at(&self, at: Option<Pt>) -> [Located; 2] {
+        let [function, location] = &self.own;
+        let [page_function, page_location] = &self.page;
+        let of = |a, own: &Option<Located>, page: &Located| own.clone().or_else(|| box_context(a, at, &self.boxes)).unwrap_or_else(|| page.clone());
+        [of(Aspect::Function, function, page_function), of(Aspect::Location, location, page_location)]
+    }
 }
 
 /// A panel layout page's location: its enclosure's (a footprint on it is in that location). `None` for other

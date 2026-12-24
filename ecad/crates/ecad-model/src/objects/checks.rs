@@ -377,6 +377,8 @@ check_kinds! {
     RatingUnder = "rating-under", Ratings, Error, "Wire or cable rated below its protective device";
     RatingTooHot = "rating-too-hot", Ratings, Error, "Conductor at or above its maximum temperature";
     RatingLoadOver = "rating-load-over", Ratings, Warning, "Load above the protective device's rating";
+    /// The load on a device's wires and cables is not all known, so it is not checked against its rating: one row per device.
+    RatingLoadMissing = "rating-load-missing", Ratings, Info, "Load not checked against the protective device's rating (a current is not known)";
     VoltdropOver = "voltdrop-over", Ratings, Warning, "Volt drop over its limit";
     RatingBundlingUnset = "rating-bundling-unset", Ratings, Warning, "Panel wires with no bundling factor";
     RatingDeviceMissing = "rating-device-missing", Ratings, Warning, "Protected by names no device";
@@ -472,6 +474,8 @@ check_kinds! {
     PowerAboveWarn = "power-above-warn", Power, Warning, "Supply above its warn level";
     /// A source's peak past its peak limit.
     PowerPeakOver = "power-peak-over", Power, Warning, "Supply peak over its limit";
+    /// A source with a load whose current is not known, so it is not checked against what it gives: one row per source.
+    PowerLoadMissing = "power-load-missing", Power, Info, "Supply not checked against its load (a load's current is not known)";
     /// A load fed by more than one source.
     PowerTwoSources = "power-two-sources", Power, Warning, "Load fed by two sources";
     /// A source with loads and no rated current.

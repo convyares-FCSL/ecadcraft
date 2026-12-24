@@ -69,8 +69,8 @@ pub(crate) const SIGNAL: ColumnId = ColumnId(20);
 pub(crate) const SCALE_MIN: ColumnId = ColumnId(21);
 pub(crate) const SCALE_MAX: ColumnId = ColumnId(22);
 pub(crate) const SCALE_UNIT: ColumnId = ColumnId(23);
-/// Whether the channel is a safety channel (its slot's default, or its own): no data yet.
-pub(crate) const SAFETY: ColumnId = ColumnId(19);
+/// Whether the channel is a safety channel: its slot's own value, blank when not stated.
+pub const SAFETY: ColumnId = ColumnId(19);
 /// Whether the channel is marked not used: no data yet.
 pub(crate) const NOT_USED: ColumnId = ColumnId(18);
 
@@ -184,7 +184,7 @@ const GRIP_W: f32 = 14.0;
 const PAGER_PX: f32 = 36.0;
 /// A table row's height, px (a 30 px row; the header is one row too).
 const TABLE_ROW_PX: f32 = 30.0;
-/// The free channel's Tag placeholder.
+/// The spare channel's Tag placeholder.
 pub const FREE: &str = ecad_electrical::plc::iolist::FREE;
 
 /// The strip's egui id.
@@ -210,7 +210,7 @@ pub fn columns(all: bool) -> Vec<Column> {
             Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(180.0)),
             Column::set(PINS.0, en!("commands.run.pins"), Width::Initial(64.0)),
             Column::read(STATE.0, en!("plc.list.state"), Width::Initial(80.0)).groupable(),
-            Column::set(SAFE.0, en!("plc.detail.safe"), Width::Initial(60.0)),
+            Column::set(SAFE.0, en!("plc.detail.safe"), Width::Initial(84.0)),
             Column::read(TARGETS.0, en!("plc.list.wired_to"), Width::Initial(120.0)),
             Column::read(WIRE.0, en!("cables.list.wire"), Width::Initial(64.0)),
             Column::read(PLACE.0, en!("library.browser.place"), Width::Remainder),
@@ -381,17 +381,17 @@ impl TableSource for IoSource {
     fn cell(&self, key: IoKey, col: ColumnId) -> Cell {
         let Some(r) = self.rows.get(&key) else { return Cell::Empty };
         let input = |t: String| if self.writable { Cell::Input(t) } else { Cell::read(t) };
-        // A free channel shows what its slot gives it (Ch, Address, Type, Signal), `free` in Tag, an empty
-        // Description (typing it reserves the channel) and its ticks.
-        if self.only.is_some() && self.is_free(key) && !matches!(col, CHANNEL | ADDRESS | TAG | TEXT | TYPE | NOT_USED | SAFETY | SIGNAL) {
+        // A free channel shows what its slot gives it (Ch, Address, Type, Signal), `spare` in Tag, an empty
+        // Description (typing it reserves the channel), its safe state and its tick.
+        if self.only.is_some() && self.is_free(key) && !matches!(col, CHANNEL | ADDRESS | TAG | TEXT | TYPE | NOT_USED | SAFETY | SIGNAL | SAFE) {
             return Cell::Empty;
         }
         match col {
             TAG if r.tag.is_none() && self.is_free(key) => Cell::read(crate::text::label(FREE)),
             TAG => input(r.tag.clone().unwrap_or_default()),
-            // A safe state of on or off is a tick, on any type of channel. Another (hold, min, a value) keeps its word.
-            SAFE if self.only.is_some() && r.safe_shown().is_some_and(|(s, _)| ecad_model::naming::words::flag(s).is_some()) => {
-                Cell::Check(r.safe_shown().is_some_and(|(s, _)| ecad_model::naming::words::flag(s) == Some(true)))
+            // What the part fixes is read, and says so; any other is set here by its word.
+            SAFE if r.safe_fixed.is_some() => {
+                Cell::read(tr!("plc.list.safe_fixed", state = r.safe_shown().map(|(s, _)| signals::safe_words(s)).unwrap_or_default()))
             }
             SAFE => match r.safe_shown() {
                 Some((s, _)) => input(signals::safe_words(s)),
@@ -404,7 +404,10 @@ impl TableSource for IoSource {
                 Cell::Read { text: signals::drives_words(&r.targets), go }
             }
             PAGE => Cell::Read { text: r.place.clone().unwrap_or_else(|| "none".into()), go: r.page.is_some() },
-            NOT_USED | SAFETY => Cell::Check(false),
+            NOT_USED => Cell::Check(false),
+            // Its slot's own; blank when nothing says, which is not "no".
+            SAFETY if r.safety => Cell::read(tr!("widgets.table.yes")),
+            SAFETY => Cell::Empty,
             SIGNAL => Cell::read(self.signals.get(&key.0).and_then(|v| v.get(key.1 as usize)).copied().unwrap_or_default()),
             SCALE_MIN | SCALE_MAX | SCALE_UNIT => Cell::read("\u{2014}"),
             CARD => Cell::read(r.card_tag.clone()),
@@ -447,12 +450,18 @@ pub fn edit_line(r: &Row, col: ColumnId, value: &str) -> Option<String> {
 
 /// The mark of a square.
 fn mark_of(s: Square) -> Mark {
-    match s {
-        Square::Used => Mark::On,
-        Square::Spare => Mark::Off,
-        Square::Reserved => Mark::Soft,
-        Square::Check => Mark::Alert,
+    use ecad_electrical::plc::ChannelState;
+    match s.state {
+        _ if s.check => Mark::Alert,
+        ChannelState::Used => Mark::On,
+        ChannelState::Spare => Mark::Off,
+        ChannelState::Reserved => Mark::Soft,
     }
+}
+
+/// `9 used, 1 reserved, 6 spare`, in the language shown.
+fn counts_words(n: ecad_electrical::plc::ChannelCounts) -> String {
+    tr!("plc.list.counts", used = n.used.to_string(), reserved = n.reserved.to_string(), spare = n.spare.to_string())
 }
 
 /// The signal of each channel of slot `c`, by index.
@@ -504,7 +513,7 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document) -> (
         TileKind::Card(_) | TileKind::Rack(_) => {}
     }
     let head = match t.kind {
-        TileKind::Rack(_) => tr!("plc.list.slot_0").into(),
+        TileKind::Rack(_) => crate::text::label(&t.head).to_string(),
         // A slot by its number in the language shown; a card in no slot or rack by its words.
         TileKind::Card(_) | TileKind::Free => match t.slot {
             Some(n) => tr!("plc.words.slot_n", n = n.to_string()),
@@ -575,7 +584,7 @@ pub struct IoView {
     links: Vec<Vec<Vec<TileLink>>>,
     /// Each tile's page numbers as last shown.
     numbers: Vec<Vec<String>>,
-    /// `n channels, m in use`.
+    /// The node's channels counted: `9 used, 1 reserved, 6 spare`.
     pub totals: String,
     /// The selected tile.
     pub selected: Option<usize>,
@@ -591,9 +600,8 @@ pub struct IoView {
     /// `Slots 06 / 32 · Power 200 mA / 3 A`: the node's slots used of those it has, and the backplane current
     /// its slots draw of what its head supplies (only when the head's supply is stored).
     pub slots_line: String,
-    /// The rack heading: `Rack 1` and its line.
+    /// The rack heading: `Rack 1`.
     pub rack_title: String,
-    pub rack_line: String,
     /// The selected card's header.
     pub head: Option<CardHead>,
     /// The path row of Import an I/O list or Export tags.
@@ -645,8 +653,6 @@ pub struct CardHead {
     pub rack: Option<DeviceId>,
     /// `-A03 · output card · slot 2`.
     pub title: String,
-    /// `16 channels, 9 in use, drawn in detail on page 5`.
-    pub words: String,
     /// `→ Page 5`.
     pub page: Option<(PageId, String)>,
 }
@@ -697,7 +703,6 @@ impl Default for IoView {
             pending_reveal: None,
             slots_line: String::new(),
             rack_title: String::new(),
-            rack_line: String::new(),
             head: None,
             path_row: None,
             importing: false,
@@ -746,7 +751,7 @@ impl IoView {
         }
     }
 
-    /// The selected tile's device: a slot's card, or the node's head in slot 0.
+    /// The selected tile's device: a slot's card, or the node's head.
     pub(crate) fn selected_device(&self) -> Option<(usize, TileKind)> {
         self.selected.and_then(|i| self.tiles.get(i).map(|t| (i, t.kind)))
     }
@@ -769,8 +774,8 @@ impl IoView {
         self.chips = now;
         self.chip = keep.and_then(|k| self.chips.iter().position(|c| same_chip(c, &k))).unwrap_or(0);
         let card = self.selected_card();
-        let (tiles, totals) = self.chips.get(self.chip).map_or_else(|| (Vec::new(), (0, 0)), |c| overview::chip_tiles(doc, plc, c));
-        self.totals = overview::totals_words(totals);
+        let tiles = self.chips.get(self.chip).map(|c| overview::chip_tiles(doc, plc, c)).unwrap_or_default();
+        self.totals = self.chips.get(self.chip).map(|c| counts_words(overview::chip_counts(plc, c))).unwrap_or_default();
         self.numbers = tiles.iter().map(|t| Self::numbers_of(doc, t)).collect();
         let made: Vec<_> = tiles.iter().zip(&self.numbers).map(|(t, n)| strip_tile(t, n, self.source.writable, doc)).collect();
         self.strip = made.iter().map(|(t, _)| t.clone()).collect();
@@ -898,8 +903,7 @@ impl IoView {
                 for i in shown {
                     self.patch_tile(doc, o, i);
                 }
-                let totals = self.chips.get(self.chip).map(|ch| overview::chip_totals(&o.plc, ch)).unwrap_or((0, 0));
-                self.totals = overview::totals_words(totals);
+                self.totals = self.chips.get(self.chip).map(|c| counts_words(overview::chip_counts(&o.plc, c))).unwrap_or_default();
             }
         }
         if !touched.is_empty() {
@@ -942,7 +946,9 @@ impl IoView {
                     .join(" \u{b7} "),
                     Chip::NoRack(_) => String::new(),
                 };
-                let line = if line.is_empty() { overview::totals_words(overview::chip_totals(plc, c)) } else { line };
+                let n = overview::chip_counts(plc, c);
+                let line =
+                    if line.is_empty() { tr!("plc.list.used_of_channels", used = n.used.to_string(), n = n.total().to_string()) } else { line };
                 strip::Pick { name: format!("ecad.plc.node.{title}"), title, kind, line }
             })
             .collect();
@@ -960,15 +966,13 @@ impl IoView {
                         .flatten()
                         .collect::<Vec<_>>()
                         .join(" \u{b7} ");
-                    // Its slots in use: the head in slot 0 and its cards.
-                    let used = plc.cards_of(*r).len() + 1;
                     Some(NodeRow {
                         tag: pick.title.clone(),
                         kind: pick.kind.clone(),
                         place,
                         network: text(st.and_then(|s| s.network.as_ref().map(ToString::to_string))),
                         address: text(st.and_then(|s| s.address.as_ref().map(ToString::to_string))),
-                        slots: format!("{used:02} / {}", plc.racks.get(r).map_or(0, |x| x.slots)),
+                        slots: plc.racks.get(r).map(|x| plc.slot_count(x)).map_or_else(String::new, |n| format!("{:02} / {}", n.used, n.of)),
                     })
                 }
                 Chip::NoRack(_) => None,
@@ -987,9 +991,8 @@ impl IoView {
             .unwrap_or_default();
         self.slots_line = match &chip {
             Some(Chip::Rack(r, _)) => {
-                let used = self.tiles.iter().filter(|t| t.kind != TileKind::Free).count();
-                let of = plc.racks.get(r).map_or(0, |x| x.slots);
-                let mut line = tr!("plc.list.slots_used_of", used = format!("{used:02}"), of = of.to_string());
+                let n = plc.racks.get(r).map(|x| plc.slot_count(x)).unwrap_or_default();
+                let mut line = tr!("plc.list.slots_used_of", used = format!("{:02}", n.used), of = n.of.to_string());
                 if let Some(budget) = ecad_electrical::plc::edit::station_of(doc, *r).and_then(|x| x.backplane_budget) {
                     let draw: f64 = self
                         .tiles
@@ -1011,60 +1014,21 @@ impl IoView {
             }
             _ => String::new(),
         };
-        // Rack heading.
-        (self.rack_title, self.rack_line) = match &chip {
+        self.rack_title = match &chip {
             Some(Chip::Rack(r, _)) => {
                 let n = plc.racks_by_tag().iter().position(|x| x.id == *r).map_or(1, |k| k + 1);
-                let tags: Vec<&str> = self.tiles.iter().filter(|t| t.kind != TileKind::Free).map(|t| t.tag.as_str()).collect();
-                let span = match (tags.first(), tags.last()) {
-                    (Some(a), Some(b)) if a != b => tr!("plc.list.a_to_b", a = a.to_string(), b = b.to_string()),
-                    (Some(a), _) => (*a).to_string(),
-                    _ => String::new(),
-                };
-                let used = tags.len();
-                let shown = self.tiles.len();
-                (
-                    tr!("plc.list.rack_n", n = n.to_string()),
-                    tr!(
-                        "plc.list.span_used_of_shown_slots_used",
-                        span = span.to_string(),
-                        used = used.to_string(),
-                        shown = shown.to_string(),
-                        totals = self.totals.to_string()
-                    ),
-                )
+                tr!("plc.list.rack_n", n = n.to_string())
             }
-            Some(Chip::NoRack(k)) => (
-                tr!("plc.list.no_rack").into(),
-                tr!("plc.list.cards_totals", cards = tr!("plc.list.n_card", n = *k as u64), totals = self.totals.to_string()),
-            ),
-            None => (String::new(), String::new()),
+            Some(Chip::NoRack(_)) => tr!("plc.list.no_rack").into(),
+            None => String::new(),
         };
         // The card header.
         self.head = if self.all_cards {
-            let cards = iolist::cards_in_order(plc);
-            let (n, used) = overview::totals(&cards);
-            Some(CardHead {
-                card: None,
-                rack: None,
-                title: tr!("plc.list.all_cards").into(),
-                words: tr!(
-                    "plc.list.cards_totals_2",
-                    cards = tr!("plc.list.n_card", n = cards.len() as u64),
-                    totals = overview::totals_words((n, used))
-                ),
-                page: None,
-            })
+            Some(CardHead { card: None, rack: None, title: tr!("plc.list.all_cards").into(), page: None })
         } else {
             self.selected_card().and_then(|c| plc.cards.get(&c)).map(|card| {
                 let t = self.selected.and_then(|i| self.tiles.get(i));
-                let used = t.map_or(0, |t| t.squares.iter().filter(|s| **s != Square::Spare).count());
                 let numbers: Vec<String> = t.map(|t| Self::numbers_of(doc, t)).unwrap_or_default();
-                let drawn = match numbers.as_slice() {
-                    [] => tr!("plc.list.not_drawn_yet").to_string(),
-                    [one] => tr!("plc.list.drawn_in_detail_on_page_one", one = one.to_string()),
-                    many => tr!("plc.list.drawn_in_detail_on_pages_many", many = many.join(", ").to_string()),
-                };
                 let rack = match card.rack {
                     ecad_electrical::plc::rack::RackRef::Rack(r) => Some(r),
                     _ => None,
@@ -1077,12 +1041,6 @@ impl IoView {
                         slot = card.slot.map(|s| s.to_string()).unwrap_or_else(|| "\u{2014}".into()),
                         tag = card.tag.to_string(),
                         desc = t.map(|t| t.title.clone()).unwrap_or_default()
-                    ),
-                    words: tr!(
-                        "plc.list.channels_channels_used_in_use_drawn",
-                        channels = card.channels.to_string(),
-                        used = used.to_string(),
-                        drawn = drawn.to_string()
                     ),
                     page: t.and_then(|t| t.pages.first().copied()).zip(numbers.first().cloned()),
                 }
@@ -1663,16 +1621,6 @@ impl IoView {
                     }
                 }
                 TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
-                // Safe ticked or cleared.
-                TableEvent::Button { key, col, .. } if col == SAFE => {
-                    let on = self.source.row(key).and_then(|r| r.safe_shown()).is_some_and(|(s, _)| ecad_model::naming::words::flag(s) == Some(true));
-                    if self.source.writable
-                        && let Some(line) = self.source.row(key).and_then(|r| edit_line(r, SAFE, if on { "off" } else { "on" }))
-                    {
-                        self.pending = Some((key, col));
-                        out.push(ListAction::Run(line));
-                    }
-                }
                 // Not used has nothing behind it yet.
                 TableEvent::Button { .. } => out.push(ListAction::Say(tr!("plc.list.not_used_comes_later").to_string())),
                 TableEvent::Selected(_) => self.focus = Focus::Channel,

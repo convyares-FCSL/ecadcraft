@@ -1,0 +1,23 @@
+{
+  "en": {
+    "plc.list.safe_fixed": "{state} (fixed)",
+    "plc.words.head": "Head",
+    "plc.list.counts": "{used} used, {reserved} reserved, {spare} spare",
+    "plc.words.used": "used",
+    "plc.list.used_of_channels": "{used} of {n} channels used"
+  },
+  "de": {
+    "plc.list.safe_fixed": "{state} (fest)",
+    "plc.words.head": "Kopf",
+    "plc.list.counts": "{used} belegt, {reserved} reserviert, {spare} frei",
+    "plc.words.used": "belegt",
+    "plc.list.used_of_channels": "{used} von {n} Kanälen belegt"
+  },
+  "fr": {
+    "plc.list.safe_fixed": "{state} (fixe)",
+    "plc.words.head": "Tête",
+    "plc.list.counts": "{used} utilisées, {reserved} réservées, {spare} libres",
+    "plc.words.used": "utilisée",
+    "plc.list.used_of_channels": "{used} voies utilisées sur {n}"
+  }
+}

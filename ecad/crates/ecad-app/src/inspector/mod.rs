@@ -45,7 +45,7 @@ pub use details::{ConnRow, DeviceDetails, PointRow};
 pub use device::{CONNECTIONS_LINK, DRAWN_ROW};
 use ecad_model::objects::fields::FieldId;
 use ecad_text_macros::tr;
-pub use placing_view::CHANGES;
+pub use placing_view::{CHANGES, CONTACTS};
 use std::collections::{BTreeMap, BTreeSet};
 pub use symbol::{CONTACT_TABLE, POSITION, ROTATION};
 pub use widgets::section_name;
@@ -147,10 +147,15 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
         page_auto_fold(t);
     }
     let props = t.props.clone();
-    let (page_summary, device_summary, symbol_summary) = match props.lock() {
+    let (page_summary, mut device_summary, symbol_summary) = match props.lock() {
         Ok(sh) => level_words(&t.settings.inspector, &sh),
         Err(_) => Default::default(),
     };
+    // While a symbol is placed, the Device card is about its device, not the one selected.
+    t.sync_placing();
+    if let Some(p) = placing_view::of(t) {
+        device_summary = p.summary();
+    }
     for card in Card::SELECTION {
         let body = slots.bodies[card.index()];
         let (name, summary) = match card {
@@ -222,10 +227,10 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
         h.name.is_some() && !h.read_only && t.panel.revision.is_none()
     };
     // The device about to be placed, and while Cable slash runs the cable picker: the Device card's.
-    let placing = if card == Card::Device { placing_view::of(t) } else { None };
     if card == Card::Device {
         t.sync_slash_picker();
     }
+    let placing = if card == Card::Device { placing_view::of(t) } else { None };
     let slash = card == Card::Device && placing.is_none() && t.slash_running();
     let picker = t.shell.slash_picker.clone();
     let mut slash_pick = None;
@@ -283,7 +288,7 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
                             let (title, sub) = p.head();
                             placing_head(ui, &title, &sub);
                             let mut cx = cx!();
-                            placing_view::show(ui, &mut cx, p, &standard);
+                            placing_view::show(ui, &mut cx, p, &standard, &mut acts);
                             out = cx.panel_out;
                         }
                     }
@@ -656,6 +661,12 @@ pub enum InspectorAction {
     Run(&'static str, Result<String, AppError>),
     /// Select every placement of the device.
     Placements(Vec<RepresentationId>),
+    /// The contacts typed for the device being placed.
+    PlacingContacts(String),
+    /// Contacts being typed for it, not confirmed yet: a click on the page takes them.
+    PlacingTyped(Option<String>),
+    /// Place this contact of the device's list; `dragged` off its row.
+    PlaceContact { contact: crate::references::drawn::PlaceContact, dragged: bool },
     /// Run this command line (a connector row's edit), or say why it could not be written.
     RunLine(Result<String, AppError>),
     /// Run this command line of a part line, or say why what was typed is refused (under the line's fields).
@@ -1344,6 +1355,9 @@ impl App {
                 }
             }
             InspectorAction::Compare(rep) => self.compare_symbol(rep),
+            InspectorAction::PlacingContacts(text) => self.set_offer(&text),
+            InspectorAction::PlacingTyped(text) => self.shell.tools.placing.offer_typed = text,
+            InspectorAction::PlaceContact { contact: c, dragged } => self.place_contact(c.device, &c.contact, c.symbol, dragged),
             InspectorAction::Placements(reps) => {
                 if let Err(e) = self.goto_symbols(&reps) {
                     self.cad.session.echo(e.to_string());

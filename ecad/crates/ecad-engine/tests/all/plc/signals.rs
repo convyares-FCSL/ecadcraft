@@ -109,7 +109,7 @@ fn a_b_rows_carry_tag_safe_drives_and_test() {
     let racks = h.run("plcracks", json!({})).unwrap();
     let a03 = racks["racks"][0]["cards"].as_array().unwrap().iter().find(|c| c["tag"] == "-A03").cloned().unwrap();
     assert_eq!(a03["kind_words"], "16 outputs, 24 V", "the signal");
-    assert_eq!(a03["in_use"], 9);
+    assert_eq!(a03["used"].as_u64().unwrap() + a03["reserved"].as_u64().unwrap(), 9);
 }
 
 // ---------------------------------------------------------------- tags

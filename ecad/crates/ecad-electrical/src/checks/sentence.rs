@@ -22,6 +22,9 @@ use ecad_model::objects::checks::About;
 
 /// The template of a row that only names its subject.
 const SUBJECT: &str = "{subject}";
+/// The fact of a row whose figure is worked out from only the loads whose current is known: known in full, the same
+/// figure is another finding.
+pub(crate) const KNOWN_LOADS_ONLY: &str = "known loads only";
 /// The name of a value no template shows ([`Sentence::also`]).
 const UNSAID: &str = "unsaid";
 

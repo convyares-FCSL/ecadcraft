@@ -173,13 +173,11 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-1 | Leave a device, part, accessory or cable out of the BOM | Greyed | Owner |
 | DEV-3 | Choose each part line's type, beyond main and accessory | Greyed | Owner |
 | DEV-6 | The parts work reviewed end to end, from typing a part to its BOM line | Not built | Owner |
-| DEV-8 | Place a contact that is not drawn yet from the device's contact list | Not built | Design |
 | DEV-9 | Contact table: used contacts only or all, with change-over contacts listed | Shown, does nothing | Design |
 | DEV-10 | Import a device list or I/O list from CSV or Excel and draw from it | Tags onto existing PLC channels only | Owner |
 | DEV-11 | Add, duplicate and delete rows from the ribbon in every list, and go to a row's page or its place on the panel | Devices, Terminals, Wires, Cables and Checks have it. Left: PLC ▸ PLC (Duplicate, Delete, On panel; Add node and Add slot are there) and duplicating a whole terminal strip | Design |
 | DEV-12 | Your own fields on a device, shown and typed in its panel | Command only | Design |
 | DEV-13 | Linked devices seen, edited and used | Command only, and nothing reads a link | Design |
-| DEV-15 | Set the contacts while placing a device | Afterwards, in the panel | Use |
 | DEV-16 | Merge two connectors that each hold one half | Not built | Owner |
 | DEV-18 | Sub-parts follow their device's function as well as its location, and can nest | Partly: location, one level | Use |
 | DEV-19 | A connector's own location, and its plug direction taken from the drawing | To check | Use |
@@ -189,7 +187,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-24 | A part line's kit and what it serves (its `for` list), and a length turned back into pieces, set in the device's panel | Command only | Use |
 | DEV-25 | Qty counts its unit, Pack size says how a part is sold (reels and lengths too), and the BOM says how many packs to order; with REP-22 | With a pack size, Qty counts packs and nothing says so. Your decision first. | Review |
 | DEV-26 | Each connector half has a full part: supplier, quantity and pack included | Description, manufacturer and part number only | Review |
-| DEV-27 | The Devices list has a Rating column and a Current drawn column, and motors, lamps, coils and sensors show their current | One Current column with two meanings; a motor shows a dash | Review |
 | DEV-28 | A loose BOM item has one description, and its function can be set | Two descriptions, one ignored; function can be required but not typed | Review |
 | DEV-29 | Sensors for pressure, flow, level, light and gas, with 4-20 mA, 0-10 V, RTD, IO-Link and safety outputs and a measuring range | Proximity, float, limit, interlock and temperature only | Review |
 | DEV-30 | Every stored device and cable value is a typed field, and Type text is renamed or gone; before FIL-9 | Some values are kept as free text keys | Review |
@@ -201,8 +198,10 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-36 | Delete or duplicate several picked rows in one undo step | Greyed with "pick one" | Use |
 | DEV-37 | Show plan opens Terminals at its strip the first time too | With Terminals not opened yet, the list shows its first strip | Use |
 | DEV-38 | The BOM has a **Consumables** group for what is cut or used up: DIN rail, trunking, busbar, and any item put there by hand (ferrules, labels, cable ties). A part cut from stock can have a stock length, and the BOM then buys whole pieces with the cut length beside them. Wires and cables stay in the group of WIR-30 | Mixed in with the devices, in metres only: a busbar sold by the piece lists as 0.251 m | Owner |
-| DEV-39 | A sub-part shows its full name (`-B01 X01`) in Draw's Devices panel | "(no tag)" | Use |
 | DEV-40 | A strip's undrawn terminals and a PLC card's undrawn channels are placed from the Devices list, as a contact is | Greyed; from Terminals, or the symbol search | Use |
+| DEV-41 | Main contacts drawn one or two at a time (a two-pole contactor, the fourth pole of a four-pole one) | Greyed, saying why, in the device's contact list and the Devices list. Missing: a power contacts symbol, 1-pole and 2-pole, in the symbol library (it has 3-pole and 4-pole) | Use |
+| DEV-43 | A part brings its contacts to the device, and the panel says the list is the part's; it stores | Contacts are typed on the device; no part holds any | Use |
+| DEV-46 | A motor's current worked out from its power, voltage, power factor and efficiency when all four are typed, in Power and the Devices list alike | A dash: a motor needs its rated current typed | Use |
 
 **Terminals**
 
@@ -224,9 +223,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-21 | Each terminal is kept as an item of its strip, in order, with its type, part, fuse, marker and labels; before TER-2, TER-3, TER-5, TER-8 and TER-14 | Five lists keyed by the terminal's label; the strip's main part means feed-through. Your decision first. | Review |
 | TER-22 | Jumper bar, bridge and link each mean one thing in the lists, the printed plan and the CSV | Three words used for each other | Review |
 | TER-23 | A strip's parts typed under a heading per item, with supplier, pack and description; terminal type and part number as two columns in the plan | "End stop maker"; two fields only | Review |
-| TER-28 | A wire bridge on a fuse terminal shows its clamp on the strip page, and a bar typed back to clamp 1 moves there | Every wire bridge is in the lower half; `1.1/1-3.1/1` typed on a clamp 2 bar changes nothing: delete it and draw it again | Use |
-| TER-29 | A whole multi-level terminal (level All) placed on wires that run down the page is turned with them | Its clamps are left and right, so the wires slant to them | Use |
-| TER-31 | A PE terminal whose number is hidden shows one earth mark | Two of different sizes, one on the other: its symbol's own and the one a level without a number gets | Use |
+| TER-35 | On the printed terminal plan a cable's bracket is drawn on both sides of the strip | Where a terminal has a cable on each clamp only the clamp 2 cable's bracket is drawn, so the clamp 1 cable's reads as ending there | Use |
 
 **Wires and cables**
 
@@ -263,9 +260,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-38 | Hover cards, refusals and command answers never show part of an internal id for a wire, line or cable with no number | `wire 999d8e8d…` in the hover card of a device or a cable, and in some refusals | Use |
 | WIR-41 | A gland is a type with fields, as a cable type has its Outer diameter and a breaker its current: **Gland size** (`M20`, `PG16`), **Cable diameter** from and to, two ticks, **For shielded cable** and **For armoured cable**, and the part fields. A cable type says the same of the cable: its Shield, and a new **Armoured** tick. The standard sizes come with the app, M12 to M63 and PG7 to PG48, each with the diameters every maker compared takes. Each cable end picks one or has it chosen for the cable's Outer diameter, by diameter, shield and armour. Checks warns when a gland does not suit its cable, and changing a cable or its type says so at once: a cable changed to a shielded one with its standard gland left on is the usual mistake, found only when building. A cable end can be marked **Shield connected inside**, and a standard gland is then right for a shielded cable. Glands with a part are on the BOM. Replaces the typed list of WIR-14, and covers WIR-39 and WIR-40 | Text on each cable end, and one typed list of sizes and diameters. Agreed: new fields in the file, made with the other file changes | Owner |
 | WIR-42 | A wire carries the current of the loads past it, not its whole net's: a feed looped from terminal to terminal | Every wire of a net carries the net's current, so the rating and the volt drop read high | Use |
-| WIR-46 | The load against the breaker says when it is only the loads whose current is known: the **Load** row, and the check of the load against the device's rating | The known loads are shown and checked as the whole load, so a check can pass unsaid; Power's sums do the same but count the loads with no data | Use |
 | WIR-47 | A cable's voltage and system typed in its Rating section | Typed with the `rating` command only | Use |
-| WIR-48 | The volt drop of a cable with three lines and a neutral that feeds single-phase loads, by its worst line | Worked out as a balanced three-phase load, so it can read low | Use |
 | WIR-49 | The larger size offered for a volt drop stays within what is worked out | A size above 16 mm² can be offered with a figure that leaves the reactance out | Use |
 
 **Checks**
@@ -291,10 +286,8 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-3 | A channel marked not used, with a default text, that quiets its checks | Greyed | Owner |
 | PLC-17 | Slots tagged by their node and number (`N01S05`) in a new project; it stays a setting | Partly: a setting, and the default is the card's own tag | Owner |
 | PLC-18 | The words of [PLC](design/plc.md) everywhere, the commands and the file included: node and slot (not rack, station, card or module), PLC type (`function` becomes `plc_type`) and PLC variable; function means the `=` aspect only | Partly: PLC type and PLC variable, shown names only | Owner |
-| PLC-19 | Safe state shown as its word (Off, On, Hold), and what the part fixes not changeable; Safety never a false empty tick: blank, or the slot's own value | On is a tick and off an empty box; Safety reads unticked even on a safety-rated card | Review |
 | PLC-20 | A slot added by its PLC type, a node by its CPU or coupler; an undrawn slot's type can change and keeps its channel count; Make its page draws a node | A new card is always a digital input that cannot change until drawn; Make its page refuses a node | Review |
 | PLC-21 | The printed I/O list shows the PLC variable, signal, safe state and output address; slot and node headings show the manufacturer, location and network, on the page and in the CSV | None of these on the page; its test reads a column list that is not printed. Decision first: the columns | Review |
-| PLC-22 | One rule for slots used and for channels used, reserved and spare, on screen, page and CSV; one name for the head's place | Counts differ from place to place; a full node can read 33 / 32 | Review |
 | PLC-23 | Each node has one CPU: its own, or the one it names; addresses and PLC variables are checked across all the nodes of a CPU, and tag tables go in and out per CPU | Checks see one node; an import can fill the wrong node's channels | Review |
 | PLC-24 | A slot has one stated PLC type, and each channel its direction and signal; every list, address and command reads them; before PLC-4 to PLC-7 | A second, smaller type drops the channels of mixed, position, measurement and safety cards | Review |
 | PLC-25 | A CPU or coupler is a slot like any other: its own number, and channels of its own | Cards only; the head is always slot 0 | Review |
@@ -303,6 +296,9 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-28 | Required PLC fields count only real gaps, and fields nothing can set are removed | Automatic addresses count as blank; a card's supply can never be filled | Review |
 | PLC-29 | A node without slots: a drive, a valve block or a networked IO-Link master, with channels and terminals of its own | A node's channels are on its cards only | Owner |
 | PLC-30 | Accessories on a node (end plates, brackets) as well as on a slot, and a base unit and its module as one slot, all on the BOM | To check | Owner |
+| PLC-31 | A slot's signal changed by a command shows in the PLC workspace at once | The slot's tile and the Signal column keep the old one until the lists are read again | Use |
+| PLC-32 | The PLC racks CSV has the PLC type in its Type column, and the description in one of its own | Type holds the description when the slot has one | Review |
+| PLC-33 | A slot stated to be safety-rated in its Properties | By command only (`setprop`, `plc.safety_rated`) | Use |
 | PLC-4 | Safety on each channel, starting from its slot | On the slot only | Owner |
 | PLC-5 | Scaling on each analogue channel: minimum, maximum and unit | Not built | Owner |
 | PLC-6 | A signal for each channel, by its exact name: 4..20 mA, 0..10 V, Thermocouple K, Pt100, Pt1000 | One for a group of channels | Owner |
@@ -638,6 +634,8 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | PAN-22 | A busbar on the panel is the same busbar as in the circuit; with PAN-6 | Two objects, each with a part | Review |
 | PAN-23 | Fans and heaters as device types, and the diversity group kept on the device; with PAN-16 | Both are datasheet values | Review |
 | PAN-24 | Trunking type instead of style, and an IP rating and description on an enclosure | "Style" is slotted, closed or tray; neither field exists | Review |
+| PAN-25 | Power counts a breaker's loads by its poles: the most loaded line against its rating | All added together: 4, 10 and 1 A on the three lines are checked as 15 A, so a breaker can be called over when it is not | Use |
+| PAN-26 | Heat says when it rests on the known loads only | A supply's loss is worked out from the loads whose current is known, so the heat can read low without saying so | Use |
 
 **Checks**
 

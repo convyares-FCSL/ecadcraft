@@ -66,7 +66,7 @@ pub struct Info {
     pub rule: String,
     /// The first page: (page, number, title).
     pub page: Option<(PageId, String, String)>,
-    /// Used channels drawn, and used channels.
+    /// The channels drawn of those used or reserved, and how many those are.
     pub drawn: (usize, usize),
     pub maker: String,
     pub part_number: String,
@@ -147,7 +147,7 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
             ),
             _ => (None, String::new()),
         };
-        let used: Vec<u32> = card.chans.iter().filter(|(_, x)| x.used || x.mark().is_some()).map(|(i, _)| *i).collect();
+        let used: Vec<u32> = card.chans.iter().filter(|(_, x)| x.state() != ecad_electrical::plc::ChannelState::Spare).map(|(i, _)| *i).collect();
         let drawn = used.iter().filter(|i| card.chans.get(i).is_some_and(|x| !x.cells.is_empty())).count();
         let start = plc.automatic(doc, c, 0, ecad_electrical::plc::address::shows_output(card.ty)).unwrap_or_default();
         let slot_words = card.slot.map(|s| tr!("plc.card_editor.slot_s", s = s.to_string())).unwrap_or_default();

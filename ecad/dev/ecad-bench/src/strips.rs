@@ -178,7 +178,12 @@ pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), S
                     let (Some(a), Some(b)) = (pair.first(), pair.get(1)) else { continue };
                     let ia = f.placed.iter().position(|x| x.0 == a.0).unwrap_or(0) as f64;
                     let (xa, xb) = (X0 + PITCH * ia, X0 + PITCH * (ia + 1.0));
-                    let route = ecad_electrical::terminal_strips::commands::terminal_strips::staple(Pt::new(xa, 100.0), Pt::new(xb, 100.0));
+                    let route = ecad_electrical::terminal_strips::commands::terminal_strips::bridge_line(
+                        p.ledger.document(),
+                        *page,
+                        (None, Pt::new(xa, 100.0)),
+                        (None, Pt::new(xb, 100.0)),
+                    );
                     // A route from terminal to terminal: the commit's rewrite makes its wire.
                     let (_, _, add) = ecad_electrical::wires::routes::add_route(
                         &mut p.ids,

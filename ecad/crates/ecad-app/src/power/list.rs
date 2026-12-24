@@ -141,6 +141,17 @@ fn amps(v: Option<f64>) -> Cell {
     }
 }
 
+/// A number of the loads whose current is known, when others' is not: `at least 2 A`.
+fn at_least(c: Cell, known_only: bool) -> Cell {
+    match c {
+        Cell::Number(value, unit) if known_only => {
+            let value_text = format!("{} {unit}", ecad_model::geometry::units::number_text(value, ""));
+            Cell::Quantity { value, text: tr!("power.list.at_least", value = value_text) }
+        }
+        c => c,
+    }
+}
+
 impl TableSource for CurrentSource {
     type Key = usize;
     fn columns(&self) -> &[Column] {
@@ -162,8 +173,8 @@ impl TableSource for CurrentSource {
             TYPE => Cell::read(crate::text::label(&r.r#type)),
             POTENTIAL => Cell::read(r.potential.clone().unwrap_or_else(|| DASH.into())),
             CAPACITY => amps(r.capacity),
-            RUNNING => amps(Some(r.running)),
-            PEAK => amps(r.peak),
+            RUNNING => at_least(amps(Some(r.running)), r.at_least),
+            PEAK => at_least(amps(r.peak), r.at_least),
             USED => r.used.map_or(Cell::Empty, |u| Cell::Meter { value: u / 100.0, mark: self.warn }),
             // Fine is a tick; anything else says what in words.
             CHECK if r.check == "ok" => Cell::Badge("\u{2713}".into(), Tone::Ok),

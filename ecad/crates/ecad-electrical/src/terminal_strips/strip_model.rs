@@ -28,6 +28,25 @@ pub struct SideCell {
     pub far: Option<DeviceId>,
 }
 
+/// A wire bridge on one row: terminals of the strip joined by wires between them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RowBridge {
+    /// Its group: 1, 2… per strip, in plan order.
+    pub group: usize,
+    /// The clamps its wires land on.
+    pub clamps: BTreeSet<u8>,
+}
+
+/// One wire bridge's line on a strip page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeLine {
+    pub group: usize,
+    /// Its line beside the terminals, from 0: two bridges that pass one row are on two lanes.
+    pub lane: usize,
+    /// The terminals it goes through, as [`StripData::bar_points`].
+    pub points: Vec<(usize, BarSide)>,
+}
+
 /// One row of a strip's plan: one level of a position (a one-level position is
 /// one row).
 #[derive(Debug, Clone, PartialEq)]
@@ -57,8 +76,8 @@ pub struct BlockRow {
     pub internal_bridge: Option<usize>,
     /// The conductors on each clamp: `clamps[0]` is clamp 1. As many entries as the level's highest clamp drawn.
     pub clamps: Vec<Vec<SideCell>>,
-    /// The bridge group (1, 2… per strip) this terminal is in.
-    pub bridge_group: Option<usize>,
+    /// The wire bridges it is on, clamp 1's first; at most one unless the terminal breaks the net.
+    pub bridges: Vec<RowBridge>,
     pub place: Option<Place>,
     pub go: Option<(PageId, Pt)>,
 }
@@ -90,6 +109,13 @@ impl BlockRow {
         n.checked_sub(1).and_then(|i| self.clamps.get(i)).map_or(&[], Vec::as_slice)
     }
 
+    /// The bridges the row is on: each one's group, and where the terminal breaks the net the clamps its wires land on
+    /// (`2`; `1+2` for one on both).
+    pub fn bridge_clamps(&self) -> impl Iterator<Item = (usize, Option<String>)> + '_ {
+        let clamps = |b: &RowBridge| b.clamps.iter().map(ToString::to_string).collect::<Vec<_>>().join("+");
+        self.bridges.iter().map(move |b| (b.group, self.breaks().then(|| clamps(b))))
+    }
+
     /// The lines the row takes in a plan: its most conductors on one clamp, at least 1.
     pub fn lines(&self) -> usize {
         self.clamps.iter().map(Vec::len).max().unwrap_or(0).max(1)
@@ -111,7 +137,7 @@ impl BlockRow {
             potentials: [None, None],
             internal_bridge: None,
             clamps: Vec::new(),
-            bridge_group: None,
+            bridges: Vec::new(),
             place: None,
             go: None,
         }
@@ -318,19 +344,50 @@ impl StripData {
     /// other terminal, whose clamps are one piece of metal, the line keeps the side it is on.
     pub fn bar_points(&self, l: &crate::terminal_strips::accessories::JumperBarInfo) -> Vec<(usize, BarSide)> {
         let Some((first, last)) = l.rows() else { return Vec::new() };
-        let named = |i: usize| -> Vec<BarSide> {
-            let mut sides: Vec<BarSide> = if self.rows.get(i).is_some_and(BlockRow::breaks) {
-                l.clamps_at(i).map(|c| if c < 2 { BarSide::Clamp1 } else { BarSide::Clamp2 }).collect()
+        let rows: Vec<(usize, Vec<u8>)> = (first..=last).filter(|i| l.joins(*i)).map(|i| (i, l.clamps_at(i).collect())).collect();
+        self.sides(&rows, BarSide::Clamp1)
+    }
+
+    /// The wire bridges, by group: each one's line goes through its terminals as a jumper bar's does.
+    pub fn bridge_lines(&self) -> Vec<BridgeLine> {
+        let mut groups: BTreeMap<usize, Vec<(usize, Vec<u8>)>> = BTreeMap::new();
+        for (i, r) in self.rows.iter().enumerate() {
+            for b in &r.bridges {
+                groups.entry(b.group).or_default().push((i, b.clamps.iter().copied().collect()));
+            }
+        }
+        // Groups are in the order of their first rows: each takes the first lane whose last bridge ends before it.
+        let mut ends: Vec<usize> = Vec::new();
+        let mut out = Vec::with_capacity(groups.len());
+        for (group, rows) in groups {
+            let (Some(first), Some(last)) = (rows.first().map(|r| r.0), rows.last().map(|r| r.0)) else { continue };
+            let lane = ends.iter().position(|end| *end < first).unwrap_or(ends.len());
+            match ends.get_mut(lane) {
+                Some(end) => *end = last,
+                None => ends.push(last),
+            }
+            out.push(BridgeLine { group, lane, points: self.sides(&rows, BarSide::Clamp2) });
+        }
+        out
+    }
+
+    /// The side a line is on at each of `rows` (plan rows with the clamps it joins there, in plan order); `else_on` where
+    /// no terminal on it breaks the net.
+    fn sides(&self, rows: &[(usize, Vec<u8>)], else_on: BarSide) -> Vec<(usize, BarSide)> {
+        let named = |(i, clamps): &(usize, Vec<u8>)| -> Vec<BarSide> {
+            let mut sides: Vec<BarSide> = if self.rows.get(*i).is_some_and(BlockRow::breaks) {
+                clamps.iter().map(|c| if *c < 2 { BarSide::Clamp1 } else { BarSide::Clamp2 }).collect()
             } else {
                 Vec::new()
             };
             sides.dedup();
             sides
         };
-        let mut side = (first..=last).find_map(|i| named(i).first().copied()).unwrap_or(BarSide::Clamp1);
+        let mut side = rows.iter().find_map(|r| named(r).first().copied()).unwrap_or(else_on);
         let mut out = Vec::new();
-        for i in (first..=last).filter(|i| l.joins(*i)) {
-            let mut at = named(i);
+        for r in rows {
+            let i = r.0;
+            let mut at = named(r);
             if at.is_empty() {
                 at.push(side);
             } else if at.first() != Some(&side) {
@@ -359,10 +416,15 @@ impl StripData {
         (!each.is_empty()).then(|| each.join(", "))
     }
 
-    /// The Bridge cell of a terminal row: `● n`, then one mark per jumper bar
-    /// lane: `●` on a terminal it joins, `┆` past one it does not; then the clamps joined where it breaks the net.
+    /// The Bridge cell of a terminal row: `● n` per wire bridge (`● n clamp 2` where the terminal breaks the net), then one
+    /// mark per jumper bar lane: `●` on a terminal it joins, `┆` past one it does not; then the clamps joined where it breaks
+    /// the net.
     pub fn bridge_cell(&self, i: usize) -> String {
-        let mut text = self.rows.get(i).and_then(|r| r.bridge_group).map_or_else(String::new, |g| format!("\u{25cf} {g}"));
+        let bridge = |(g, clamps): (usize, Option<String>)| match clamps {
+            Some(c) => format!("\u{25cf} {g} clamp {c}"),
+            None => format!("\u{25cf} {g}"),
+        };
+        let mut text = self.rows.get(i).into_iter().flat_map(BlockRow::bridge_clamps).map(bridge).collect::<Vec<_>>().join(", ");
         let at = self.jumper_bars_at(i);
         let lanes = at.iter().map(|(l, _)| l.lane + 1).max().unwrap_or(0);
         if lanes > 0 {
@@ -1019,14 +1081,30 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
             }
         }
     }
+    // Bridges on the clamps of a level that does not break the net are one bridge.
+    for r in rows.iter().filter(|r| !r.breaks()) {
+        let on: Vec<ConnectionPointId> = r.points.iter().copied().filter(|t| bridged.contains(t)).collect();
+        for pair in on.windows(2) {
+            if let [a, b] = pair {
+                let (ra, rb) = (find(&mut parent, *a), find(&mut parent, *b));
+                parent.insert(ra.max(rb), ra.min(rb));
+            }
+        }
+    }
     // Bridge groups, numbered in plan order.
     let mut groups: BTreeMap<ConnectionPointId, usize> = BTreeMap::new();
     for r in &mut rows {
-        let Some(t) = r.connection_point else { continue };
-        let Some(t) = std::iter::once(t).chain(r.points.iter().copied()).find(|x| bridged.contains(x)) else { continue };
-        let root = find(&mut parent, t);
-        let n = groups.len() + 1;
-        r.bridge_group = Some(*groups.entry(root).or_insert(n));
+        for t in r.points.iter().filter(|t| bridged.contains(t)) {
+            let n = groups.len() + 1;
+            let group = *groups.entry(find(&mut parent, *t)).or_insert(n);
+            let clamp = tt::level_of(doc, *t).1.max(1);
+            match r.bridges.iter_mut().find(|b| b.group == group) {
+                Some(b) => {
+                    b.clamps.insert(clamp);
+                }
+                None => r.bridges.push(RowBridge { group, clamps: BTreeSet::from([clamp]) }),
+            }
+        }
     }
     d.drawn = positions.len();
     d.drawn_pe = drawn_by_type.get(1).copied().unwrap_or(0);

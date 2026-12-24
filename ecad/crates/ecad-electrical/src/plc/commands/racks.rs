@@ -251,15 +251,13 @@ pub struct CardPlan {
     /// How many channels it has.
     pub channels: u32,
     /// Channels used.
-    pub used: usize,
+    pub used: u32,
     /// Channels reserved.
-    pub reserved: usize,
+    pub reserved: u32,
     /// Channels spare.
     pub spare: u32,
     /// What the card is, in words (`16 inputs`).
     pub kind_words: String,
-    /// Channels in use or reserved.
-    pub in_use: usize,
     /// Its input bytes, first and last.
     pub inputs: Option<[u32; 2]>,
     /// Its output bytes, first and last.

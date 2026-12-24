@@ -80,7 +80,7 @@ fn lists_plc_tiles_filter_the_table_and_edit_it() {
     assert!(v.chips.len() == 1, "one rack, no chips drawn: {:?}", v.chips);
     let names: Vec<String> = v.strip.iter().map(|t| t.name.clone()).collect();
     assert_eq!(names, ["rack", "1", "2", "3", "4", "5", "6", "free.7"].map(|s| format!("ecad.plc.tile.{s}")));
-    assert_eq!(v.totals, "48 channels, 8 in use", "16 + 16 + 4 + 4 + 4 + 4 channels");
+    assert_eq!(v.totals, "8 used, 3 reserved, 37 spare", "of 16 + 16 + 4 + 4 + 4 + 4 channels");
     // The first slot is selected: all its 16 channels, used and free, in the signal columns.
     assert_eq!(v.source.only(), Some(di));
     assert_eq!((v.source.total, v.source.folded), (16, 0));
@@ -190,6 +190,8 @@ fn edit_lines_follow_the_column() {
         tag: None,
         safe: None,
         safe_default: None,
+        safe_fixed: None,
+        safety: false,
         test: Default::default(),
     };
     let one = row(vec![(ecad_model::ChannelRole::In, "4".into())]);

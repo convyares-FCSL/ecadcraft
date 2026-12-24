@@ -1,5 +1,6 @@
 //! Terminals placed on wires that run across the page, on the demo: each lies along its wire however it got there, the
-//! wire runs straight through both clamps, and no number, earth mark, rating or tag is on a wire.
+//! wire runs straight through both clamps, and no number, earth mark, rating or tag is on a wire. A whole multi-level
+//! terminal does the same on wires that run down.
 
 use super::strip_tags_on_the_demo::{Box2, demo_page, faults, lines, overlap, terminals, texts, wires};
 use crate::canvas::mouse::doc;
@@ -213,4 +214,128 @@ fn a_wire_down_the_page_and_a_turn_asked_for_are_kept() {
     };
     assert!(at(down, 1).x == at(down, 2).x && at(down, 1).y > at(down, 2).y, "clamp 1 at the top");
     assert!(at(asked, 1).x > at(asked, 2).x, "the turn that was asked for");
+}
+
+/// The wires down at `xs` run straight through strip `s`: clamp 1 above, clamp 2 below, and nothing written on a wire or a
+/// bar.
+fn down_straight_and_clear(h: &mut H, page: PageId, s: DeviceId, xs: &[i32], what: &str) {
+    let d = doc(h);
+    let at: BTreeMap<_, Pt> = ecad_model::connectivity::derive::connection_point_positions(&d, page).into_iter().map(|(t, _, p)| (t, p)).collect();
+    for x in xs.iter().copied().map(f64::from) {
+        let mut ends = Vec::new();
+        for route in d.routes_on(page).map(|r| &d.routes()[&r]).filter(|r| r.points.iter().any(|p| (p.x - x).abs() < 1e-6)) {
+            assert!(route.points.iter().all(|p| (p.x - x).abs() < 1e-6), "{what}: the wire at {x} is bent: {:?}", route.points);
+            ends.extend(route.ends.iter().filter_map(|e| match e {
+                RouteEnd::Point(t) if d.connection_points()[t].device() == Some(s) => Some(*t),
+                _ => None,
+            }));
+        }
+        ends.sort_by(|a, b| at[b].y.total_cmp(&at[a].y));
+        assert_eq!(ends.iter().map(|t| level_of(&d, *t).1).collect::<Vec<_>>(), [1, 2], "{what}: clamp 1 above, clamp 2 below at {x}");
+        assert_eq!(position_label(&d, ends[0]), position_label(&d, ends[1]), "{what}");
+    }
+    let (tags, others) = texts(&d, page);
+    assert!(!tags.is_empty() && others.len() >= xs.len(), "{what}: the tag and the numbers are shown");
+    let drawn = lines(&d, page);
+    for (k, (value, at)) in others.iter().enumerate() {
+        assert!(drawn.iter().all(|l| !crosses(l, at)), "{what}: {value} at {at:?} has a line through it");
+        assert!(others[k + 1..].iter().all(|(_, b)| !overlap(at, b)), "{what}: {value} at {at:?} is on another number");
+    }
+    assert_eq!(faults(&d, page), Vec::<String>::new(), "{what}");
+}
+
+#[test]
+fn a_whole_multi_level_terminal_on_wires_down_the_page_is_turned_with_them() {
+    for ty in ["x2", "x2B", "x3", "x3B", "LNPE", "SEN", "SEN2"] {
+        let (_tmp, mut h, page) = demo_page();
+        let xs = [100, 160, 220];
+        wires(&mut h, &xs.map(|x| [x, 110, x, 210]));
+        let s = terminals(&mut h, [90, 160], [170, 160], json!({"type": ty, "level": "All"}));
+        // And one placed by itself, on the strip that is there.
+        let symbol = ecad_model::Word::word(ecad_electrical::terminal_strips::terminal_blocks::by_word(ty).unwrap().starter_key(None));
+        assert_eq!(place(&mut h, json!({"symbol": symbol, "at": [220, 160], "device": s.hex()})), s, "{ty}");
+        h.state_mut().cad.run("jumper", json!({"strip": s.hex(), "positions": "1-3"})).unwrap();
+        h.run_steps(2);
+        let bars = ecad_electrical::terminal_strips::jumper_bars::parts_on_page(&doc(&mut h), page);
+        let across = |a: i32, b: i32| {
+            let on = |x: i32| {
+                bars.iter().any(|p| p.dot.is_none() && p.a.x.min(p.b.x) <= f64::from(x) && f64::from(x) <= p.a.x.max(p.b.x) && p.a.y == p.b.y)
+            };
+            (a..=b).all(on)
+        };
+        assert!(across(xs[0], xs[2]), "{ty}: the bar runs from the first terminal to the last, not down a wire: {bars:?}");
+        down_straight_and_clear(&mut h, page, s, &xs, ty);
+    }
+}
+
+#[test]
+fn a_bar_on_whole_multi_level_terminals_on_wires_across_runs_from_terminal_to_terminal() {
+    for ty in ["x2", "x2B", "x3", "x3B", "LNPE", "SEN", "SEN2"] {
+        let (_tmp, mut h, page) = demo_page();
+        across(&mut h);
+        let s = terminals(&mut h, [X, 210], [X, 130], json!({"type": ty, "level": "All"}));
+        // Two bars, one on the levels the wires are on and one on the next level of the first two terminals.
+        for b in ["1-3", "1.2-2.2"] {
+            h.state_mut().cad.run("jumper", json!({"strip": s.hex(), "positions": b})).unwrap();
+        }
+        h.run_steps(2);
+        let d = doc(&mut h);
+        let bars = ecad_electrical::terminal_strips::jumper_bars::parts_on_page(&d, page);
+        let at = |label: &str, level: u32| -> f64 {
+            let on = |t: &ecad_model::ConnectionPointId| {
+                d.connection_points().get(t).and_then(|p| p.device()) == Some(s) && position_label(&d, *t) == label && level_of(&d, *t).0 == level
+            };
+            ecad_model::connectivity::derive::connection_point_positions(&d, page).into_iter().find(|(t, _, _)| on(t)).unwrap().2.y
+        };
+        let mut lines = Vec::new();
+        for (n, from, to, joined) in
+            [(1, at("1", 1), at("3", 1), vec![at("1", 1), at("2", 1), at("3", 1)]), (2, at("1", 2), at("2", 2), vec![at("1", 2), at("2", 2)])]
+        {
+            let long: Vec<_> = bars.iter().filter(|p| p.n == n && p.dot.is_none() && p.a.x == p.b.x).collect();
+            let [line] = long.as_slice() else { panic!("{ty}: bar {n} is one line down the page: {bars:?}") };
+            assert!(
+                line.a.y.max(line.b.y) >= from - 1e-6 && line.a.y.min(line.b.y) <= to + 1e-6,
+                "{ty}: bar {n} from its first terminal to its last"
+            );
+            let mut dots: Vec<f64> = bars.iter().filter(|p| p.n == n && p.dot.is_some()).map(|p| p.a.y).collect();
+            dots.dedup();
+            assert!(
+                dots.len() == joined.len() && joined.iter().all(|y| dots.iter().any(|d| (d - y).abs() < 1e-6)),
+                "{ty}: bar {n}: {dots:?} {joined:?}"
+            );
+            lines.push(line.a.x);
+        }
+        assert!(lines[0] != lines[1], "{ty}: two lines");
+        straight_and_clear(&mut h, page, s, &ROWS, ty);
+    }
+}
+
+#[test]
+fn the_place_tool_turns_a_whole_multi_level_terminal_with_a_wire_down() {
+    let (_tmp, mut h, page) = demo_page();
+    wires(&mut h, &[[100, 110, 100, 210]]);
+    let before: BTreeSet<DeviceId> = doc(&mut h).devices().keys().copied().collect();
+    let s = &mut h.state_mut().cad.session;
+    s.start("place").unwrap();
+    s.input(Input::Text("terminal_block3".into())).unwrap();
+    s.input(Input::Point(Vec2::new(100.0, 160.0))).unwrap();
+    s.cancel();
+    h.run_steps(2);
+    let new = doc(&mut h).devices().keys().copied().find(|c| !before.contains(c)).unwrap();
+    down_straight_and_clear(&mut h, page, new, &[100], "the tool");
+}
+
+#[test]
+fn a_whole_multi_level_terminal_keeps_a_turn_asked_for_and_stands_up_off_a_wire() {
+    let (_tmp, mut h, page) = demo_page();
+    wires(&mut h, &[[100, 110, 100, 210]]);
+    let on = place(&mut h, json!({"symbol": "terminal_block2", "at": [100, 160], "rotation": 180}));
+    let off = place(&mut h, json!({"symbol": "terminal_block2", "at": [160, 160]}));
+    let d = doc(&mut h);
+    let turn = |s: DeviceId| {
+        let (_, r) = d.representations_on(page).find(|(_, r)| r.subject == Subject::Device(s)).unwrap();
+        ecad_electrical::devices::tags::rep_definition(&d, r).unwrap().1.rotation.0
+    };
+    assert!((turn(on) - std::f64::consts::PI).abs() < 1e-9, "the turn that was asked for");
+    assert_eq!(turn(off), 0.0, "no wire to lie along");
 }

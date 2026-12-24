@@ -50,11 +50,12 @@ pub fn definition_for(doc: &Document, ids: &mut IdAllocator, s: &crate::symbols:
 /// On a wire that runs across the page it lies along the wire, clamp 1 on the left and clamp 2 on the right: turned a
 /// quarter and mirrored, so its top goes to the left and its right side to the bottom, where its number and a PE
 /// terminal's earth mark are clear of the wire. A turn asked for (any but 0) is kept. A whole multi-level terminal has its
-/// clamps left and right already: it is not turned, and its numbers go below the wires that leave its clamps.
+/// clamps left and right already, so it is turned on a wire that runs down instead, clamp 1 at the top and its levels from
+/// left to right; its numbers go below right of clamp 2, clear of the wires that leave it.
 pub fn on_the_wire(doc: &Document, starter: &crate::symbols::Starter, on: &OnRoute, placement: Placement) -> (Placement, ecad_model::TextPlaces) {
     let mut texts = ecad_model::TextPlaces::default();
     let along = crate::connectors::commands::along_wire(doc, on);
-    if placement.rotation.0 != 0.0 || along.0 == 0.0 {
+    if placement.rotation.0 != 0.0 {
         return (placement, texts);
     }
     if let (Some((ty, None)), Ok(d)) = (tt::of_starter(starter.key), starter.definition())
@@ -62,6 +63,10 @@ pub fn on_the_wire(doc: &Document, starter: &crate::symbols::Starter, on: &OnRou
     {
         let below = ecad_model::TextPlace { place: Some(ecad_model::Place::Anchor(ecad_model::Compass8::Se)), ..Default::default() };
         texts.labels = d.connection_points.iter().map(|p| (p.key.clone(), below)).collect();
+        let down = Placement { rotation: Radians(std::f64::consts::FRAC_PI_2), mirror: !placement.mirror, ..placement };
+        return (if along.0 == 0.0 { down } else { placement }, texts);
+    }
+    if along.0 == 0.0 {
         return (placement, texts);
     }
     (Placement { rotation: along, mirror: !placement.mirror, ..placement }, texts)
@@ -505,9 +510,80 @@ pub fn connection_points_message(doc: &Document, ty: &tt::BlockType, level: Opti
 
 // ---------------------------------------------------------------- Draw Bridge
 
+/// The line of a bridge drawn on `page` from terminal `a` to `b`, each with where it is shown (`None`: a place with no
+/// terminal yet, a preview's cursor).
+///
+/// # Semantics
+/// - Where one of the two breaks the net (fuse, disconnect), the line stands off each on the side of the clamp it is on,
+///   away from the terminal's other clamp, so it never runs through a fuse: above for clamp 1 and below for clamp 2 on
+///   wires down the page, left and right on wires across it.
+/// - From one side to the other it steps across in the gap before `b`, between the terminals.
+/// - Terminals that do not break the net, or that do not stand beside each other, have a plain [`staple`].
+pub fn bridge_line(doc: &Document, page: PageId, a: (Option<ConnectionPointId>, Pt), b: (Option<ConnectionPointId>, Pt)) -> Vec<Pt> {
+    beside_breaks(doc, page, a, b).unwrap_or_else(|| staple(a.1, b.1))
+}
+
+/// [`bridge_line`] where one of the two terminals breaks the net and they stand beside each other.
+fn beside_breaks(
+    doc: &Document, page: PageId, (a, pa): (Option<ConnectionPointId>, Pt), (b, pb): (Option<ConnectionPointId>, Pt),
+) -> Option<Vec<Pt>> {
+    let breaks = |t: Option<ConnectionPointId>| t.is_some_and(|t| tt::type_of_connection_point(doc, t).breaks);
+    if !breaks(a) && !breaks(b) {
+        return None;
+    }
+    let strip = terminal_strips::strip_of_connection_point(doc, a.or(b)?)?;
+    let drawn: Vec<_> = terminal_strips::drawn_points(doc, strip).into_iter().filter(|(_, _, p, _)| *p == page).collect();
+    // The middle of the terminal's clamps.
+    let middle = |t: Option<ConnectionPointId>| {
+        let t = t?;
+        let (rep, level) = (drawn.iter().find(|d| d.0 == t)?.1, tt::level_of(doc, t).0);
+        let own: Vec<Pt> = drawn.iter().filter(|d| d.1 == rep && tt::level_of(doc, d.0).0 == level).map(|d| d.3).collect();
+        let n = own.len() as f64;
+        Some(Pt::new(own.iter().map(|p| p.x).sum::<f64>() / n, own.iter().map(|p| p.y).sum::<f64>() / n))
+    };
+    let (ma, mb) = (middle(a).unwrap_or(pa), middle(b).unwrap_or(pb));
+    // The row runs along x where the clamps of the terminals that break the net are one above the other, else along y.
+    let upright = |t, p: Pt, m: Pt| breaks(t).then(|| (p.y - m.y).abs() > (p.x - m.x).abs());
+    let down = match (upright(a, pa, ma), upright(b, pb, mb)) {
+        (Some(x), Some(y)) if x != y => return None,
+        (x, y) => x.or(y)?,
+    };
+    // Along the row, then across it.
+    let frame = |p: Pt| if down { (p.x, p.y) } else { (p.y, p.x) };
+    let point = |along: f64, across: f64| if down { Pt::new(along, across) } else { Pt::new(across, along) };
+    let ((xa, ya), (xb, yb)) = (frame(pa), frame(pb));
+    // Beside each other: further apart along the row than across it.
+    let (ca, cb) = (frame(ma), frame(mb));
+    if (ca.0 - cb.0).abs() <= (ca.1 - cb.1).abs() {
+        return None;
+    }
+    // The side of its terminal each clamp is on; a clamp at the side of its terminal takes the other's.
+    let side = |y: f64, c: f64| ((y - c).abs() > 1e-6).then(|| (y - c).signum());
+    let (sa, sb) = (side(ya, ca.1), side(yb, cb.1));
+    let (sa, sb) = (sa.or(sb)?, sb.or(sa)?);
+    let out = |y: f64, s: f64| y + s * BRIDGE_STANDOFF;
+    if sa == sb {
+        // Level, clear of the one that reaches further out.
+        let y = if sa > 0.0 { out(ya.max(yb), sa) } else { out(ya.min(yb), sa) };
+        return Some(vec![pa, point(xa, y), point(xb, y), pb]);
+    }
+    let (ya2, yb2) = (out(ya, sa), out(yb, sb));
+    let (low, high) = (ya2.min(yb2), ya2.max(yb2));
+    // The terminal next to `b` on the way from `a`.
+    let next = drawn
+        .iter()
+        .map(|d| frame(d.3))
+        .filter(|(x, y)| (low..=high).contains(y) && (x - xa) * (x - xb) < -1e-9)
+        .map(|(x, _)| x)
+        .min_by(|p, q| (p - xb).abs().total_cmp(&(q - xb).abs()))
+        .unwrap_or(xa);
+    let gap = f64::midpoint(next, xb);
+    Some(vec![pa, point(xa, ya2), point(gap, ya2), point(gap, yb2), point(xb, yb2), pb])
+}
+
 /// The staple of a bridge from `a` to `b`: 4 mm towards the inside (up; left when
 /// the terminals sit one above the other), then across.
-pub fn staple(a: Pt, b: Pt) -> Vec<Pt> {
+fn staple(a: Pt, b: Pt) -> Vec<Pt> {
     let (dx, dy) = ((b.x - a.x).abs(), (b.y - a.y).abs());
     let (ox, oy) = if dy > dx { (-BRIDGE_STANDOFF, 0.0) } else { (0.0, BRIDGE_STANDOFF) };
     vec![a, Pt::new(a.x + ox, a.y + oy), Pt::new(b.x + ox, b.y + oy), b]
@@ -524,7 +600,7 @@ pub enum Bridge {
 }
 
 /// `bridge {from, to}`: a wire between two terminals shown on `page`; of one strip
-/// it is a bridge, drawn as a staple.
+/// it is a bridge ([`bridge_line`]).
 ///
 /// # Errors
 /// No such terminal, the same terminal twice, or one not on this page.
@@ -552,7 +628,7 @@ pub fn plan_bridge(
             "{wa} and {wb} must both be on this page to draw a bridge; open the page that shows both, or draw a wire."
         )));
     };
-    let points = if same { staple(pa, pb) } else { vec![pa, pb] };
+    let points = if same { bridge_line(doc, page, (Some(a), pa), (Some(b), pb)) } else { vec![pa, pb] };
     let (route, _, ops) = crate::wires::routes::add_route(ids, page, style, points, [RouteEnd::Point(a), RouteEnd::Point(b)]);
     let label_b = tt::connection_point_name(doc, b);
     let label = if same { format!("Bridge {wa}\u{2013}{label_b}") } else { "Wire".to_string() };
@@ -621,6 +697,7 @@ pub(crate) const PLAN_FIELDS: &[(FieldGroup, &str, bool, Option<&str>)] = &[
     (FieldGroup::Strip, "internal_bridge", false, None),
     (FieldGroup::Strip, "breaks", false, None),
     (FieldGroup::Strip, "bridge_group", false, None),
+    (FieldGroup::Strip, "bridges", false, None),
     (FieldGroup::Strip, "marker", true, Some("accessory")),
     (FieldGroup::Either, "place", false, None),
     (FieldGroup::Either, "connection_point", false, None),

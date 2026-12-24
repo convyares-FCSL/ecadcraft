@@ -29,7 +29,7 @@ Typed, in the command window:
 `place {"symbol":"coil","at":[0,0],"tag":"-K05"}` names the new device, or adds the symbol to the
 device that already has that tag;
 `place {"device":"-K05","at":[40,0]}`, with no symbol, draws what the device has still to draw, and names the choices when
-there are several. `"rotation"` (degrees) and `"mirror"` turn it. The answer says
+there are several; `"pin":"21/22"` beside the device draws that contact of its list. `"rotation"` (degrees) and `"mirror"` turn it. The answer says
 what was placed in `placed` (`symbol`, `continuation`, `level`, `channel`, `half`, `project_symbol`
 or `definition`), with the device, its tag and its connection points.
 
@@ -37,7 +37,7 @@ or `definition`), with the device, its tag and its connection points.
 
 A device made with **Add** or **Duplicate**, or by an import, waits under **Not on a page yet** in Draw's **Devices**
 panel. Click its row, then the page, or drag the row onto the page: its own symbol goes there, with its tag, parts and
-location as they are. It is one undo step, and Esc, or letting go off the page, leaves everything as it was.
+location as they are. Rest the pointer on the row to read which symbol. It is one undo step, and Esc, or letting go off the page, leaves everything as it was.
 
 - A device drawn in part shows what comes next after a plus (`+ NO 13/14`, or a connector's other half). The button at
   the right of the row places it, by click, drag, or Tab and Enter; a click on the row itself goes to the device.
@@ -47,6 +47,42 @@ location as they are. It is one undo step, and Esc, or letting go off the page, 
   lists no contacts.
 - In **Devices ▸ Devices**, the **To draw** column says the same, and the ribbon's **Place** places the row picked. With a
   page open beside the table (**Split**), drag the row onto it.
+
+### Place a contact from the device's own list
+
+Select a symbol of the device: the Device panel's **Symbols** section lists every contact its part offers, drawn or not.
+
+- Click a contact marked **not used yet**, then the page, or drag its row onto the page. With the keyboard: Tab to the row,
+  Enter, then type the point. The contact you pick is the one drawn, with its own numbers: 21/22 stays 21/22, whatever is
+  still free before it.
+- A click on a contact that is drawn goes to its symbol.
+- Main contacts are drawn three or four together, so picking one places its whole symbol. With one or two left (a two-pole
+  contactor, or the fourth pole beside a 3-pole symbol) they cannot be placed yet: the symbol library has no 1-pole or
+  2-pole power contacts.
+- A greyed row cannot be placed; rest the pointer on it to read why.
+
+At the command line: `PLACE`, the device's tag, then the contact's numbers (`21/22`).
+
+### What the Device panel shows while placing
+
+While a symbol is placed, the Device panel is about the device the click makes or adds to, whatever is selected: its tag is
+in the panel's header, and its **Function** and **Location** are the ones it has after the click.
+
+- A device that exists keeps its own. One it has no value of is taken from the page. A sub-part's location is its
+  device's, marked *inherited*.
+- A new device takes the page's, else the project's. With the pointer inside a location box, it takes the box's.
+
+### Set the contacts while placing
+
+While a relay, a contactor, a switch, a sensor or a breaker is placed, the Device panel shows **Contacts offered**, the
+same field as afterwards. Type what the device has (`3P+1NO+1NC`, or `13/14 NO, 21/22 NC`) before you click the page:
+
+- A new device gets them with its first symbol, in one step, and a first contact takes its numbers from them.
+- A device that exists has them set at once, as its own undo step: they stay if you then press Esc.
+- Enter confirms them and the tool goes on; a click on the page takes them too. Text that does not read is refused under
+  the field.
+
+Contacts are typed on the device: choosing a part does not fill them in.
 
 ## Symbols of one device
 
@@ -151,14 +187,19 @@ have an `X01`.
   until one is given.
 - **Delete** its device and its sub-parts go with it, in one undo step: `Deleted -B07 with its sub-parts -B07 X01`.
 - Commands take a sub-part by its printed name (`"device": "-B07 X01"`) or its ID ([Tags](#tags)).
-- In the BOM a sub-part follows its device.
+- In the BOM, in Draw's **Devices** panel and in **Devices ▸ Devices** a sub-part follows its device, under its full name;
+  either list finds it by that name. The table's Tag cell is read, not typed. One on no page yet, such as the plug
+  **Duplicate** copies with a sensor, waits under **Not on a page yet** and is
+  [placed from there](#place-a-device-from-the-devices-list).
 - **Where it is**: a sub-part is where its device is. A plug drawn on a panel page, or inside a location box,
   still lists its device's location in reports, cable lists and the tag it prints; Properties shows that location
   faint, marked *inherited*. A location typed on the sub-part itself (in Properties or with `setlocation`) wins.
 
 Settings ▸ Standards ▸ Tags ▸ **Separator between a device and its sub-part** (`tags.sub.separator`): `space`
 (the default, `-B07 X01`) or 1 to 3 marks that are not letters, digits, dots, colons or commas (`/` gives
-`-B07/X01`). A PLC card can be named by its rack and slot the same way ([PLC](plc.md#racks-and-cards)).
+`-B07/X01`). A PLC card can be named by its rack and slot the same way ([PLC](plc.md#racks-and-cards)): both
+Devices lists then show it by that name, after its node, and find it by that name or its own tag. Its Tag cell is then
+read; its own tag is typed in the device's panel.
 
 A terminal level (`-X01:1.L`) and a connector half (`-X10.S`) already print with their device: they are not
 sub-parts.
@@ -181,14 +222,20 @@ counted by the Checks row **No part chosen**.
 - The **Devices** panel (tool strip): search, grouping by **None**, **Location**, **Function** or
   **Type**, and **Not on a page yet** first. A click goes to the device's first symbol, or places a device that has none
   ([Place a device from the Devices list](#place-a-device-from-the-devices-list)).
-- **Devices ▸ Devices**: one row per device with Tag, Description, Function, Location, To draw (what **Place** draws next), Manufacturer, Manufacturer Part
-  number, Parts, Current, Loss (its heat at rated load), Panel (Placed, To place, or a dash
-  when its location has no enclosure), Symbol and On page ("not yet" for a device on no page). Current is what
-  the device draws; for a breaker, a fuse or an overload relay it is the rated current or setting range with its
-  curve or class (`curve B, 16 A`), and the filter finds it (`16 A`). The chips
+- **Devices ▸ Devices**: one row per device with Tag, Description, Function, Location, Manufacturer, Manufacturer Part
+  number, Parts, Rating, Current drawn, Loss (its heat at rated load), Panel (Placed, To place, or a dash
+  when its location has no enclosure), Symbol, On page ("not yet" for a device on no page) and To draw (what **Place** draws next). The chips
   over the table each say how many rows they hold: **All**, **Provisional**, **Not on a page yet**, **No
   part**, **Not in panel**. **Group** in the ribbon groups by the next groupable column in turn. Many
   devices can be edited at once ([Workspace](workspace.md#the-project-workspace)).
+- **Rating** in that table is what the device is rated or set at: a breaker's or fuse's rated current and an overload
+  relay's setting range, with the curve or class (`curve B, 16 A`), a contactor's AC-3 current, a power supply's output
+  current, a transformer's power. The filter finds it (`16 A`).
+- **Current drawn** is what a motor, lamp, coil, sensor, PLC slot or power supply takes, the same figure
+  as in [Power](power.md#current). One that is typed is shown as it is; one worked out from a power says so
+  (`0.125 A worked out`), and its tooltip says from what. One that is not known is a dash, and its tooltip says why: a
+  motor needs its rated current typed, and a lamp or coil with only a power needs the voltage of the potential it is
+  on. No voltage is assumed. A breaker or a terminal strip draws nothing of its own: a dash with no tooltip.
 - The ribbon's **Add**, **Place**, **Duplicate**, **Delete**, **Its page** and **On panel** act on the row picked
   ([Workspace](workspace.md#the-project-workspace)). **Duplicate** copies the device's description, parts, ratings,
   location, function and [sub-parts](#sub-parts), not its symbols, wires or links. A terminal strip, a busbar, PLC
