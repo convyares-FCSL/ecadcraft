@@ -1,4 +1,4 @@
-//! The rules' style catalogues (wire, page, cable, gland, rating table, heat transfer) and what spans every catalogue,
+//! The rules' style catalogues (wire, page, cable, gland, part type, rating table, heat transfer) and what spans every catalogue,
 //! the look's text, location and frame catalogues too (`ecad_drawing_style::catalogues`): finding
 //! a style by name, who uses a style, the pages a style change touches, and the checks a written
 //! record passes. A catalogue's mechanism (fields, built-ins, how a field resolves) is
@@ -36,6 +36,7 @@ pub mod custom;
 pub mod gland;
 pub mod heattransfer;
 pub mod page;
+pub mod parttype;
 pub mod ratingtable;
 pub mod wire;
 
@@ -46,6 +47,7 @@ pub static CATALOGUES: &[&Catalogue] = &[
     &page::CATALOGUE,
     &cable::CATALOGUE,
     &gland::CATALOGUE,
+    &parttype::CATALOGUE,
     &ratingtable::CATALOGUE,
     &heattransfer::CATALOGUE,
 ];
@@ -96,6 +98,12 @@ pub fn users(doc: &Document, cat: &Catalogue, id: &StyleRef) -> Count {
             crate::cables::Side::BOTH.into_iter().any(at)
         };
         c.implicit = doc.cables().keys().filter(|k| chosen(k)).count();
+    }
+    // An accessory holds its part type by name.
+    if cat.catalogue == StyleCatalogue::PartType {
+        let name = name(doc, cat, id);
+        let types = doc.devices().values().flat_map(|d| &d.accessories).filter_map(|a| a.part_type.as_ref());
+        c.explicit = types.filter(|t| matches!(t, ecad_model::objects::parts::PartType::Custom(n) if n.as_str().eq_ignore_ascii_case(&name))).count();
     }
     for entry in (cat.choices)() {
         c.explicit += doc.style_users(entry.key, &value).count();

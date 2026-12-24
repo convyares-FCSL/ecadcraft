@@ -100,6 +100,8 @@ crate::word_enum! {
         HeatTransfer,
         Location,
         Page,
+        #[strum(serialize = "parttype")]
+        PartType,
         #[strum(serialize = "ratingtable")]
         RatingTable,
         Text,
@@ -282,6 +284,7 @@ impl StyleRecord {
             | StyleBody::Page(_)
             | StyleBody::Gland(_)
             | StyleBody::HeatTransfer(_)
+            | StyleBody::PartType(_)
             | StyleBody::RatingTable(_)
             | StyleBody::Text(_)
             | StyleBody::Wire(_) => None,
@@ -301,6 +304,8 @@ pub enum StyleBody {
     HeatTransfer(HeatTransferEntry),
     Location(LocationStyle),
     Page(PageType),
+    #[serde(rename = "parttype")]
+    PartType(ListedPartType),
     #[serde(rename = "ratingtable")]
     RatingTable(RatingTable),
     Text(TextStyle),
@@ -316,6 +321,7 @@ impl StyleBody {
             StyleCatalogue::Gland => StyleBody::Gland(GlandType::default()),
             StyleCatalogue::Location => StyleBody::Location(LocationStyle::default()),
             StyleCatalogue::Page => StyleBody::Page(PageType::default()),
+            StyleCatalogue::PartType => StyleBody::PartType(ListedPartType::default()),
             StyleCatalogue::RatingTable => StyleBody::RatingTable(RatingTable::default()),
             StyleCatalogue::HeatTransfer => StyleBody::HeatTransfer(HeatTransferEntry::default()),
             StyleCatalogue::Text => StyleBody::Text(TextStyle::default()),
@@ -331,6 +337,7 @@ impl StyleBody {
             StyleBody::Gland(_) => StyleCatalogue::Gland,
             StyleBody::Location(_) => StyleCatalogue::Location,
             StyleBody::Page(_) => StyleCatalogue::Page,
+            StyleBody::PartType(_) => StyleCatalogue::PartType,
             StyleBody::RatingTable(_) => StyleCatalogue::RatingTable,
             StyleBody::HeatTransfer(_) => StyleCatalogue::HeatTransfer,
             StyleBody::Text(_) => StyleCatalogue::Text,
@@ -344,6 +351,7 @@ impl StyleBody {
             StyleBody::Cable(c) => c.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::Gland(g) => g.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::Page(p) => p.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+            StyleBody::PartType(ListedPartType {}) => Vec::new(),
             StyleBody::RatingTable(r) => r.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::HeatTransfer(h) => h.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::Location(l) => l.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
@@ -359,6 +367,7 @@ impl StyleBody {
             StyleBody::Cable(c) => *c == CableType::default(),
             StyleBody::Gland(g) => *g == GlandType::default(),
             StyleBody::Page(p) => *p == PageType::default(),
+            StyleBody::PartType(ListedPartType {}) => true,
             StyleBody::RatingTable(r) => *r == RatingTable::default(),
             StyleBody::HeatTransfer(h) => *h == HeatTransferEntry::default(),
             StyleBody::Location(l) => *l == LocationStyle::default(),
@@ -382,6 +391,7 @@ impl StyleBody {
             | StyleBody::Page(_)
             | StyleBody::Gland(_)
             | StyleBody::HeatTransfer(_)
+            | StyleBody::PartType(_)
             | StyleBody::RatingTable(_)
             | StyleBody::Text(_)
             | StyleBody::Wire(_) => None,
@@ -397,6 +407,7 @@ impl StyleBody {
             | StyleBody::Page(_)
             | StyleBody::Gland(_)
             | StyleBody::HeatTransfer(_)
+            | StyleBody::PartType(_)
             | StyleBody::RatingTable(_)
             | StyleBody::Text(_)
             | StyleBody::Wire(_) => None,
@@ -412,6 +423,7 @@ impl StyleBody {
             | StyleBody::Location(_)
             | StyleBody::Gland(_)
             | StyleBody::HeatTransfer(_)
+            | StyleBody::PartType(_)
             | StyleBody::RatingTable(_)
             | StyleBody::Text(_)
             | StyleBody::Wire(_) => None,
@@ -428,6 +440,7 @@ impl StyleBody {
             | StyleBody::Page(_)
             | StyleBody::Gland(_)
             | StyleBody::HeatTransfer(_)
+            | StyleBody::PartType(_)
             | StyleBody::RatingTable(_)
             | StyleBody::Wire(_) => None,
         }
@@ -443,11 +456,17 @@ impl StyleBody {
             | StyleBody::Page(_)
             | StyleBody::Gland(_)
             | StyleBody::HeatTransfer(_)
+            | StyleBody::PartType(_)
             | StyleBody::RatingTable(_)
             | StyleBody::Text(_) => None,
         }
     }
 }
+
+/// A part type on the project's list (**Save as type** on an accessory): its name says all of it.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ListedPartType {}
 
 /// A layer's style records: catalogue → style → record.
 pub type StyleCatalogues = BTreeMap<StyleCatalogue, BTreeMap<StyleRef, StyleRecord>>;

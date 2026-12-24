@@ -85,6 +85,10 @@ Where a type is named (`cableedit`'s `cable_type` and `from`/`to` `gland`, `cate
 one object values of its own. `customtype` types them (`fields`, by the keys `styles` lists for the catalogue), answers them
 with no `fields`, and keeps them as a named type with `save_as`. A value left out gives no result and no check.
 
+An accessory's part type is its name alone: `partline`'s `type` takes a word of its schema, `custom:<name>`, or the name of a saved
+type, and any other word is refused with the list. `partline` with the devices alone answers their `lines` and `types`.
+`customtype {"device", "line", "save_as"}` gives the line that name and puts it on the list.
+
 ## Images
 
 `images` lists the pictures a project keeps, each with its pixels and bytes, the pages it is on (`pages`, each with its

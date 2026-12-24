@@ -23,6 +23,7 @@
 pub mod detail;
 pub mod frame;
 pub(crate) mod panels;
+pub(crate) mod part_type;
 pub(crate) mod rows;
 
 use crate::pages::project_panel::Action;

@@ -161,7 +161,6 @@ pub fn show(ui: &mut egui::Ui, id: &str, values: &Values, state: &mut State, wri
     if !writable {
         return out.map(|c| (values.on, c));
     }
-    let save = tr!("settings.custom_type.save_as_type");
     if let Some(name) = &mut state.name {
         let label = tr!("settings.custom_type.type_name");
         let r = control::row(ui, label, |ui| TextEntry::new(name, label).author_id(&format!("{id}.name")).show(ui));
@@ -174,13 +173,20 @@ pub fn show(ui: &mut egui::Ui, id: &str, values: &Values, state: &mut State, wri
             r.request_focus();
         }
     } else {
-        control::row(ui, "", |ui| {
-            let r = control::link(ui, save);
-            ecad_widgets::prim::author_id(&r, &format!("{id}.save_as_type"));
-            if r.clicked() {
-                state.name = Some(String::new());
-            }
-        });
+        if save_link(ui, id) {
+            state.name = Some(String::new());
+        }
     }
     out.map(|c| (values.on, c))
+}
+
+/// **Save as type** as a row of its own; its stable id starts with `id`. Whether it was clicked.
+pub(crate) fn save_link(ui: &mut egui::Ui, id: &str) -> bool {
+    let mut clicked = false;
+    control::row(ui, "", |ui| {
+        let r = control::link(ui, tr!("settings.custom_type.save_as_type"));
+        ecad_widgets::prim::author_id(&r, &format!("{id}.save_as_type"));
+        clicked = r.clicked();
+    });
+    clicked
 }
