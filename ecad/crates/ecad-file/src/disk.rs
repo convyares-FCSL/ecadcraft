@@ -137,6 +137,8 @@ pub enum DiskError {
     Unconfirmed(String),
     #[error("the file at {0} was replaced, moved or removed by something else; nothing was written; use Save As")]
     Replaced(String),
+    #[error("the folder of {0} cannot be reached: its drive is away, or the folder was moved or deleted")]
+    Away(String),
     #[error("could not check that {path} is still the file this project opened ({error}); try again")]
     CannotCheck { path: String, error: String },
     #[error("the connection to {0} was lost, so nothing was written")]
@@ -168,6 +170,18 @@ pub enum OpenFailure {
 
 fn show(p: &Path) -> String {
     p.display().to_string()
+}
+
+/// Why the project file at `path` cannot be looked at, where `e` came of trying: its folder is out of reach, or it is
+/// not there though its folder is.
+fn out_of_sight(path: &Path, e: &std::io::Error) -> DiskError {
+    if !disk::is_folder(&disk::parent_dir(path)) {
+        DiskError::Away(show(path))
+    } else if e.kind() == std::io::ErrorKind::NotFound {
+        DiskError::Replaced(show(path))
+    } else {
+        DiskError::CannotCheck { path: show(path), error: e.to_string() }
+    }
 }
 
 /// A project opened from disk.
@@ -238,9 +252,7 @@ impl DiskSave {
     pub fn write(self) -> Result<DiskWritten, DiskError> {
         match (&self.identity, disk::retry_transient(|| FileIdentity::at(&self.path))) {
             (Some(ours), Ok(now)) if **ours == now => {}
-            (_, Err(e)) if e.kind() != std::io::ErrorKind::NotFound => {
-                return Err(DiskError::CannotCheck { path: show(&self.path), error: e.to_string() });
-            }
+            (_, Err(e)) => return Err(out_of_sight(&self.path, &e)),
             _ => return Err(DiskError::Replaced(show(&self.path))),
         }
         // Last, so that as little as can be happens between this and the write. What still slips in between has to
@@ -253,7 +265,10 @@ impl DiskSave {
                 DiskError::Unconfirmed(format!("the earlier Save As is still not confirmed durable ({e}); the new changes were not written"))
             })?;
         }
-        let written = self.rows.map(Prepared::write).transpose()?;
+        let written = self.rows.map(Prepared::write).transpose().map_err(|e| {
+            let gone = !disk::is_folder(&disk::parent_dir(&self.path));
+            if gone { DiskError::Away(show(&self.path)) } else { e.into() }
+        })?;
         // The save is whole: the file goes back to a read handle, so closing it later writes nothing new, and
         // another program may read or copy it.
         self.store.settle();
@@ -301,8 +316,7 @@ impl DiskAgain {
         let changed = || DiskError::ChangedAway(show(&self.path));
         let there = || match disk::retry_transient(|| FileIdentity::at(&self.path)) {
             Ok(now) => Ok(Arc::new(now)),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(DiskError::Replaced(show(&self.path))),
-            Err(e) => Err(cannot(e.to_string())),
+            Err(e) => Err(out_of_sight(&self.path, &e)),
         };
         // No lock for a file that is not there.
         there()?;

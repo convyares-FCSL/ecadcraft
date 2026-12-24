@@ -18,6 +18,8 @@ impl Handle {
         Ok(())
     }
 
+    pub(crate) fn flushes(&self) {}
+
     pub(crate) fn locks(&self, _: &File) {}
 }
 

@@ -164,6 +164,21 @@ pub fn err_text(e: &str) -> Value {
     json!({"content": [{"type": "text", "text": e}], "isError": true})
 }
 
+/// Add to `reply`, the answer to a call, that the project's changes are only in ECAD's memory, because neither a recovery
+/// journal nor the file takes them (`why`): one more text of a tool's result, or `not_saved` in a command's reply. An error
+/// stays as it is.
+pub fn say_not_kept(reply: &mut Value, why: &str) {
+    let said =
+        format!("Not saved: the changes are only in ECAD's memory, because they could not be written ({why}). Tell the person; ECAD tries again.");
+    let Some(result) = reply.get_mut("result").and_then(Value::as_object_mut) else { return };
+    match result.get_mut("content").and_then(Value::as_array_mut) {
+        Some(content) => content.push(json!({"type": "text", "text": said})),
+        None => {
+            result.insert("not_saved".into(), json!(said));
+        }
+    }
+}
+
 /// The arguments as an object, with each named integer argument checked (absent or `null` is not
 /// given). `Err` is the invalid-params message.
 fn object(name: &str, args: &Value, ints: &[&str]) -> Result<Map<String, Value>, ProjectError> {

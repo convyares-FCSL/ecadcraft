@@ -127,10 +127,23 @@ impl ProjectHandle {
         Ok(())
     }
 
-    /// Start writing what the file does not have, without waiting for it (after each agent call).
-    pub fn start_write(&self, s: &mut Session) {
-        if let Ok(mut p) = self.lock(s) {
-            p.write_after_call(&mut Pages(s), std::time::Instant::now());
+    /// Wait until what was changed is on the disk, flushed ([`crate::project::journal`]): an agent is told that a call is
+    /// done after this. It does not wait for the file, unless no journal can be written.
+    ///
+    /// # Errors
+    /// [`ProjectError::Busy`] or [`ProjectError::NotAttached`], as for [`ProjectHandle::read`]; or why the changes are only
+    /// in memory.
+    pub fn keep_changes(&self, s: &mut Session) -> Result<(), ProjectError> {
+        self.lock(s)?.keep_changes(&mut Pages(s))
+    }
+
+    /// Whether what was changed is on the disk: [`ProjectHandle::keep_changes`] for the window, which looks again next frame
+    /// and never waits. A project that was closed is in its file.
+    pub fn keeping(&self, s: &mut Session) -> crate::Keeping {
+        match self.lock(s) {
+            Ok(p) => p.keeping(),
+            Err(ProjectError::Busy) => crate::Keeping::Coming,
+            Err(_) => crate::Keeping::Kept,
         }
     }
 

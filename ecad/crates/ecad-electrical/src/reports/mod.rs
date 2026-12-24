@@ -29,7 +29,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_model::objects::bom::{BomGroup, BomRowId, OrderAmount, OrderQty, PackSizes, RowCounts, RowOwner, RowPart, Section, Total, TypedOrder};
 use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::loose_part::Pack;
-use ecad_model::objects::parts::OnBom;
+use ecad_model::objects::parts::{ACCESSORY, MAIN_PART, OnBom, PartType};
 use ecad_model::{CableId, DeviceId, Document, EnclosureId, LoosePartId, PageId, PanelItemId, Pt, RepresentationId, Subject, WireId};
 
 use crate::checks::{Check, Fix, Kind, Object, Sentence};
@@ -213,6 +213,8 @@ fn lower(v: &Option<String>) -> String {
 /// One BOM entry, a line of a part set or an item.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Entry {
+    /// What the part is on its device; `None` for what is on none (an item, an enclosure, a drawn run).
+    pub role: Option<Role>,
     /// The device or the loose part it lists.
     pub owner: Owner,
     /// 0 for a device's main part or an item, else the part line.
@@ -247,6 +249,27 @@ pub struct Entry {
     pub subs: Vec<String>,
     /// The sub-items `for` names that the device does not have (counted 0).
     pub missing: Vec<String>,
+}
+
+/// What a part is on its device: which of its lines, and what an accessory is.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Role {
+    /// The device's main part, a terminal, or a connector half's own part.
+    Main,
+    /// An accessory, and its type when one was chosen.
+    Accessory(Option<PartType>),
+}
+
+impl Role {
+    /// Its words: a built-in's are translated when shown, a name somebody typed is not.
+    pub fn said(&self) -> Sentence {
+        match self {
+            Role::Main => Sentence::new(MAIN_PART),
+            Role::Accessory(None) => Sentence::new(ACCESSORY),
+            Role::Accessory(Some(PartType::Custom(name))) => Sentence::subject(name.as_str()),
+            Role::Accessory(Some(kind)) => Sentence::new(kind.label().unwrap_or(ACCESSORY)),
+        }
+    }
 }
 
 /// An entry's place in its row: tagged entries by tag, then items by description and part number.
@@ -543,6 +566,8 @@ pub struct BomRow {
     /// The entries counted, `(component, line)`; empty for strip terminal and
     /// accessory rows.
     pub entries: Vec<(Owner, u8)>,
+    /// What the part is on the devices it is for, each once: the main part here, a spare there.
+    pub roles: BTreeSet<Role>,
     /// The row lists items only.
     pub item: bool,
     /// Nested layout: the part line this row lists under its device, and its kit.
@@ -794,10 +819,21 @@ impl BomRow {
             }
         }
         self.entries.extend(r.entries);
+        self.roles.extend(r.roles);
         self.item &= r.item;
         self.packs.add(&r.packs);
         if self.accessory != r.accessory {
             self.accessory = None;
+        }
+    }
+
+    /// Its Part type cell: what the part is on its devices, each once.
+    pub fn part_type_said(&self) -> Sentence {
+        let mut roles = self.roles.iter().map(Role::said);
+        match (roles.next(), roles.next()) {
+            (None, _) => Sentence::none(),
+            (Some(one), None) => one,
+            (Some(a), Some(b)) => Sentence::subject(crate::checks::Fill::Saids([a, b].into_iter().chain(roles).collect())),
         }
     }
 
@@ -849,10 +885,12 @@ impl BomRow {
     }
 }
 
-/// The BOM's report settings (`bom.column.article`, `bom.column.rating`, `bom.lines`).
+/// The BOM's report settings (`bom.column.article`, `bom.column.part_type`, `bom.column.rating`, `bom.lines`).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BomView {
     pub article: bool,
+    /// Whether its Part type column shows.
+    pub part_type: bool,
     /// The rating columns: field words, in order.
     pub ratings: Vec<&'static str>,
     pub nested: bool,
@@ -863,7 +901,13 @@ pub struct BomView {
 impl BomView {
     /// The project's settings.
     pub fn of(doc: &Document) -> BomView {
-        BomView { article: bom::article_column(doc), ratings: bom::rating_columns(doc), nested: bom::lines_nested(doc), setup: bom::Setup::of(doc) }
+        BomView {
+            article: bom::article_column(doc),
+            part_type: bom::part_type_column(doc),
+            ratings: bom::rating_columns(doc),
+            nested: bom::lines_nested(doc),
+            setup: bom::Setup::of(doc),
+        }
     }
 }
 
@@ -1003,6 +1047,7 @@ fn connector_rows(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Vec<BomR
             qty: Qty::ONE,
             tags: if named { vec![h.tag] } else { Vec::new() },
             devices: vec![c],
+            roles: BTreeSet::from([Role::Main]),
             description: h.description,
             worked: h.worked,
             described: h.described,

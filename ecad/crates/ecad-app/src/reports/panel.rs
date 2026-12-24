@@ -199,6 +199,7 @@ pub struct Reports {
 /// The BOM's controls' stable ids (author ids).
 pub const COLUMNS: &str = "ecad.reports.columns";
 pub const COLUMN_ARTICLE: &str = "ecad.reports.columns.article";
+pub const COLUMN_PART_TYPE: &str = "ecad.reports.columns.part_type";
 pub const COLUMN_NESTED: &str = "ecad.reports.columns.nested";
 /// The Columns menu's Rating submenu; each of its checkboxes is `ecad.reports.columns.rating.<word>`.
 pub const COLUMN_RATING: &str = "ecad.reports.columns.rating";
@@ -393,6 +394,13 @@ impl Reports {
                 if r.changed() {
                     let v = ecad_model::naming::words::flag_word(article);
                     *out = project_default("bom.column.article", v);
+                    ui.close();
+                }
+                let mut part_type = self.view.part_type;
+                let r = Checkbox::new(&mut part_type, crate::text::label(ecad_model::objects::parts::PART_TYPE)).show(ui);
+                prim::author_id(&r, COLUMN_PART_TYPE);
+                if r.changed() {
+                    *out = project_default("bom.column.part_type", ecad_model::naming::words::flag_word(part_type));
                     ui.close();
                 }
                 let rating = ui.menu_button(tr!("reports.panel.rating"), |ui| {

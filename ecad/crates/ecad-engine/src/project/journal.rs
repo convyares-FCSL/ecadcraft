@@ -6,7 +6,8 @@
 //! - **Off the commit path.** After each commit the project sends copies of the new transactions
 //!   over a channel ([`Project::journal_sync`], called where every commit ends). One thread per
 //!   open project encodes them, appends them and flushes them to disk at once; what arrives meanwhile goes in the
-//!   next append.
+//!   next append. The thread says which of what it was sent is flushed, so an agent is answered only once its change is
+//!   ([`Project::keeping`]), and a frame never waits.
 //! - **The file has it.** When the file holds everything, the journal is deleted
 //!   ([`Project::journal_written`]). While work goes on past what the file holds the journal goes on too: reading
 //!   it skips what the file has already.
@@ -42,6 +43,17 @@ use ecad_canvas::Session;
 use crate::ProjectError;
 use crate::project::*;
 
+/// Whether what was changed is on the disk ([`Project::keeping`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Keeping {
+    /// Flushed, in the journal or in the file.
+    Kept,
+    /// On its way there.
+    Coming,
+    /// Neither a journal nor the file takes it, and why the journal does not: it is in memory only.
+    Nowhere(String),
+}
+
 /// How long after a failed write of the journal the next one is tried.
 const RETRY_AFTER: Duration = Duration::from_secs(2);
 
@@ -64,12 +76,12 @@ impl Target {
 
 /// What a project sends its journal thread, in order.
 enum Msg {
-    /// Transactions committed after the last ones sent.
-    Txs(Vec<Transaction>),
+    /// Transactions committed after the last ones sent, and the number of this sending ([`Link::sendings`]).
+    Txs(Vec<Transaction>, u64),
     /// The journal now continues the target, starting with these transactions, or there is none. The old journal is
     /// deleted once they are written, or with `keep` at the first rebase without it after that: the file they are said
     /// to be in is not confirmed.
-    Rebase { target: Option<Target>, txs: Vec<Transaction>, keep: bool },
+    Rebase { target: Option<Target>, txs: Vec<Transaction>, keep: bool, sending: u64 },
     /// The file was opened again, under this lock.
     Relock(Weak<WriterLock>),
     /// The lock this session already holds on a journal in the settings folder.
@@ -95,6 +107,8 @@ struct State {
     stopped: bool,
     /// A journal this one took over from that could not be deleted.
     left: Option<String>,
+    /// Everything up to this sending is flushed ([`Link::sendings`]).
+    flushed: u64,
 }
 
 type Shared = Arc<Mutex<State>>;
@@ -106,6 +120,8 @@ pub struct Link {
     thread: Option<std::thread::JoinHandle<()>>,
     /// The last transaction sent (or the base).
     sent: u64,
+    /// How often transactions were sent.
+    sendings: u64,
     /// Whether a journal target was set (the thread knows where to write).
     started: bool,
     /// The journal beside the file could not be read on open: it is left as it is for the next open.
@@ -116,12 +132,14 @@ pub struct Link {
     state: Shared,
     /// The failure said last, so each is said once.
     said: Option<String>,
+    /// The write that fails now made the file be tried at once.
+    file_tried: bool,
 }
 
 impl std::fmt::Debug for Msg {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Msg::Txs(_) => "Txs",
+            Msg::Txs(..) => "Txs",
             Msg::Rebase { .. } => "Rebase",
             Msg::Relock(_) => "Relock",
             Msg::Hold(_) => "Hold",
@@ -206,6 +224,8 @@ struct Thread {
     keep: bool,
     /// Transactions sent and not written yet.
     waiting: Vec<Transaction>,
+    /// The last sending received.
+    sending: u64,
     writer: Option<Writer>,
     /// A write failed: the writer opens the journal again after what was confirmed before writing.
     reopen: bool,
@@ -225,6 +245,7 @@ fn run(rx: &Receiver<Msg>, state: &Shared) {
         old: Vec::new(),
         keep: false,
         waiting: Vec::new(),
+        sending: 0,
         writer: None,
         reopen: false,
         stopped: false,
@@ -257,12 +278,19 @@ fn run(rx: &Receiver<Msg>, state: &Shared) {
             },
         };
         match msg {
-            Msg::Txs(v) => {
+            Msg::Txs(v, sending) => {
+                t.sending = sending;
                 if !t.stopped {
                     t.waiting.extend(v);
                 }
             }
-            Msg::Rebase { target, txs, keep } => t.rebase(target, txs, keep),
+            Msg::Rebase { target, txs, keep, sending } => {
+                t.sending = sending;
+                t.rebase(target, txs, keep);
+                if t.waiting.is_empty() && !t.stopped {
+                    t.flushed();
+                }
+            }
             Msg::Relock(lock) => {
                 if let Some((_, l)) = t.target.as_mut().and_then(|t| t.file.as_mut()) {
                     *l = lock;
@@ -327,7 +355,8 @@ impl Thread {
                 // Save As let go of the file: its lock is taken for as long as this lasts.
                 None => match WriterLock::try_acquire(file, &writer()) {
                     Ok(LockAttempt::Acquired { lock: _held, .. }) => {
-                        let as_written = journal::read_header(&t.path).is_ok_and(|h| h == t.header) && disk::len(&t.path).ok() == wrote;
+                        let as_written =
+                            disk::len(&t.path).ok() == wrote && (wrote == Some(0) || journal::read_header(&t.path).is_ok_and(|h| h == t.header));
                         if as_written {
                             journal::remove(&t.path).map_err(|e| e.to_string())
                         } else {
@@ -416,6 +445,13 @@ impl Thread {
         self.target = target;
     }
 
+    /// Everything received is on the disk.
+    fn flushed(&self) {
+        if let Ok(mut s) = self.state.lock() {
+            (s.failure, s.flushed) = (None, self.sending);
+        }
+    }
+
     /// Write nothing more until the next rebase; what is written stays.
     fn stop(&mut self, why: String) {
         self.stopped = true;
@@ -461,7 +497,7 @@ impl Thread {
             Ok(_) => {
                 let head = w.head();
                 self.waiting.retain(|x| x.seq > head);
-                note(&self.state, None);
+                self.flushed();
                 self.delete_old();
             }
             Err(JournalError::Io(e)) => {
@@ -527,7 +563,12 @@ pub(crate) fn bring_back(file: &ecad_file::binding::Binding, settings: Option<&P
             Some(_) => continue,
         };
         match journal::read(&path, &head) {
-            Ok(None) => release_settings_lock(lock),
+            Ok(None) => {
+                if resume {
+                    let _ = journal::remove(&path);
+                }
+                release_settings_lock(lock);
+            }
             Ok(Some(f)) => {
                 if let Some(cut) = &f.cut {
                     out.problems.push(set_aside_copy(&path, cut, resume));
@@ -657,7 +698,8 @@ impl Project {
         if head > self.storage.journal.sent {
             let txs = self.journal_txs(self.storage.journal.sent);
             self.storage.journal.sent = head;
-            self.storage.journal.send(Msg::Txs(txs));
+            self.storage.journal.sendings += 1;
+            self.storage.journal.send(Msg::Txs(txs, self.storage.journal.sendings));
         }
         self.journal_tend();
     }
@@ -683,7 +725,8 @@ impl Project {
             self.storage.journal.send(Msg::Limit(n));
         }
         let keep = self.storage.file.unconfirmed();
-        self.storage.journal.send(Msg::Rebase { target, txs, keep });
+        self.storage.journal.sendings += 1;
+        self.storage.journal.send(Msg::Rebase { target, txs, keep, sending: self.storage.journal.sendings });
         self.say_journal_failure();
     }
 
@@ -738,13 +781,55 @@ impl Project {
         self.storage.file.bound() && !self.storage.journal.away && !self.storage.journal.held && self.display.view_settings.dir().is_some()
     }
 
-    /// A journal that cannot be written beside the file goes to the settings folder. Called often.
+    /// A journal that cannot be written beside the file goes to the settings folder, and the file is tried at once: its
+    /// drive may be away, and that is to be said now, not when the file would have been written. Called often.
     pub(super) fn journal_tend(&mut self) {
-        let failed = self.storage.journal.state.lock().is_ok_and(|s| s.failure.is_some() && !s.stopped);
+        let (failed, stopped) = self.storage.journal.state.lock().map_or((false, false), |s| (s.failure.is_some(), s.stopped));
         if failed && self.unsaved() {
-            self.journal_away();
+            if !self.storage.journal.file_tried {
+                self.storage.autosave.write_at_once();
+            }
+            if !stopped {
+                self.journal_away();
+            }
         }
+        self.storage.journal.file_tried = failed;
         self.say_journal_failure();
+    }
+
+    /// Whether what was changed is safe if ECAD is stopped now.
+    pub fn keeping(&self) -> Keeping {
+        let j = &self.storage.journal;
+        // With nowhere to keep it (a project in memory, a read-only file) nothing was promised.
+        if self.storage.persistence != Persistence::File || !self.unsaved() || !(j.started || self.storage.file.writable()) {
+            return Keeping::Kept;
+        }
+        let Ok(state) = j.state.lock() else { return Keeping::Coming };
+        match &state.failure {
+            None if j.started && j.sent == self.ledger.head() && state.flushed == j.sendings => Keeping::Kept,
+            Some(why) if self.storage.autosave.failed() && !self.journal_can_move() => Keeping::Nowhere(why.clone()),
+            _ => Keeping::Coming,
+        }
+    }
+
+    /// Wait until what was changed is on the disk, flushed: in the journal, beside the file or in the settings folder, and
+    /// only when neither takes it, in the file. An agent is answered after this.
+    ///
+    /// # Errors
+    /// Why it is nowhere but in memory.
+    pub(crate) fn keep_changes(&mut self, pg: &mut Pages<'_>) -> Result<(), ProjectError> {
+        for _ in 0..2 {
+            if self.keeping() == Keeping::Kept {
+                return Ok(());
+            }
+            self.journal_flush();
+            self.journal_tend();
+        }
+        self.journal_flush();
+        if self.keeping() == Keeping::Kept {
+            return Ok(());
+        }
+        self.write_rest(pg)
     }
 
     /// Whether the journal takes every change as it is made.
@@ -855,6 +940,12 @@ pub fn untitled_journals(settings: &Path) -> (Vec<Untitled>, Vec<String>) {
             Ok(LockAttempt::Acquired { lock, .. }) => lock,
             _ => continue,
         };
+        if disk::len(&path).is_ok_and(|n| n == 0) {
+            // Its session ended before the first change was written.
+            let _ = journal::remove(&path);
+            release_settings_lock(Some(lock));
+            continue;
+        }
         let header = journal::read_header(&path);
         if header.as_ref().is_ok_and(|h| h.base_seq != 0) {
             // It continues a file, and is read when that file is opened.

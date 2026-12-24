@@ -8,6 +8,7 @@
 //! - Placing reads the DXF (and `<same name>.map.json` beside it when there is one), keeps its bytes in the
 //!   project, and adds a drawn page of type `plain` after the enclosure's panel layout page with the underlay on
 //!   it, fitted inside the frame above the title block, in one transaction; or puts it on an empty drawn page given as `page`.
+//! - The DXF's bytes and the step go into the file before the command answers.
 //! - Reload reads the files (or the data) again: unchanged bytes record nothing; otherwise one `ModifyUnderlay`.
 //! - A DXF that is not there yet is refused with the file's path and the steps that make it (the 3D program
 //!   writes it), not as a file that cannot be read.
@@ -271,6 +272,7 @@ impl Command for Place {
             ops.push(Op::CreateUnderlay { id, underlay: Box::new(u) });
             keep(p, inp.dxf);
             p.apply_edit(pg, Place::ID, &format!("Place {title}"), ops)?;
+            p.write_bytes_now(pg);
             p.pages.entry(page).or_default();
             let doc = p.ledger.document();
             let number = ecad_model::document::book::page_number(doc, page);
@@ -402,6 +404,7 @@ impl Command for Reloadunderlay {
                 &format!("Reload {title}"),
                 vec![Op::ModifyUnderlay { id, before: Box::new(u), after: Box::new(after) }],
             )?;
+            p.write_bytes_now(pg);
             let message = format!("Reloaded {title}.");
             pg.echo(message.clone());
             Ok(ReloadunderlayReply { changed: true, message })

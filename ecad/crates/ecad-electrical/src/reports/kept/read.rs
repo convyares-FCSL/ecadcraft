@@ -74,6 +74,7 @@ pub(crate) fn device(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Optio
     let said = comp.main.as_deref().and_then(|p| clean(p.description.as_ref().map(|t| t.as_str()))).or_else(|| row.description.clone());
     let symbol = if said.is_none() { crate::devices::tags::symbol_words(doc, c) } else { None };
     let main = comp.main.as_deref().filter(|_| !strip && bought).zip(section_of(on)).map(|(part, section)| Entry {
+        role: Some(Role::Main),
         owner: Owner::Device(c),
         line: 0,
         tag: row.tag.clone(),
@@ -128,6 +129,7 @@ fn lines(doc: &Document, c: DeviceId, comp: &ecad_model::Device, row: &DeviceRow
         inserts += usize::from(l.for_text.is_some() || fuse_terminal_block);
         let half = halves.iter().find(|h| Some(h.side) == l.half).or(halves.first());
         entries.push(Entry {
+            role: Some(Role::Accessory(l.part_type.clone())),
             owner: Owner::Device(c),
             line: l.n,
             tag: half.filter(|_| !tag.is_empty()).map_or_else(|| tag.clone(), |h| h.tag.clone()),
@@ -173,6 +175,7 @@ pub(crate) fn loose(doc: &Document, id: LoosePartId) -> Vec<Entry> {
     let entry = |line: ecad_model::objects::loose_part::BomLine| {
         let section = section_of(line.on_bom.unwrap_or(OnBom::Listed))?;
         Some(Entry {
+            role: None,
             owner: Owner::Loose(id),
             line: 0,
             tag: String::new(),
@@ -355,6 +358,7 @@ fn panel_entry(
     let section = section_of(part.on_bom.unwrap_or(place))?;
     let own = clean(part.description.as_ref().map(|t| t.as_str()));
     Some(Entry {
+        role: None,
         owner,
         line: 0,
         tag: String::new(),

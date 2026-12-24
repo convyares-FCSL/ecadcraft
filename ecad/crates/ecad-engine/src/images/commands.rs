@@ -63,12 +63,6 @@ fn hold(p: &mut Project, r: Ready) -> (AssetHash, Asset) {
     (hash, asset)
 }
 
-/// Write the step just made and its bytes now: the recovery journal holds steps and no bytes. A write that fails is
-/// said and tried again as any other.
-fn write_now(p: &mut Project, pg: &mut Pages<'_>) {
-    let _ = p.write_rest(pg);
-}
-
 // ---------------------------------------------------------------------------------------------
 // addimage
 
@@ -136,7 +130,7 @@ impl Command for Addimage {
             }
             p.apply_edit(pg, Addimage::ID, &format!("Add image {name}"), vec![Op::CreateImage { id, image: Box::new(image) }])?;
             mend(p, pg, hash, &asset);
-            write_now(p, pg);
+            p.write_bytes_now(pg);
             let mut message = format!("Added image {name}: {} \u{d7} {} pixels, {}", px[0], px[1], size_words(bytes));
             if let Some(b) = before.filter(|b| b.bytes > bytes) {
                 message.push_str(&format!(" (the file was {})", size_words(b.bytes)));
@@ -244,7 +238,7 @@ impl Command for Replaceimage {
                 message = format!("Image {name} has the new picture: {} \u{d7} {} pixels, {}.", px[0], px[1], size_words(bytes));
             }
             mend(p, pg, hash, &asset);
-            write_now(p, pg);
+            p.write_bytes_now(pg);
             pg.echo(message.clone());
             Ok(ReplaceimageReply {
                 image: params.image,

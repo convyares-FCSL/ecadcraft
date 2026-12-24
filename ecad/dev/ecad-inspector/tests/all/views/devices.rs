@@ -161,19 +161,20 @@ fn a_connector_s_mating_is_shown_raw_and_readable() {
 /// readable log and the Readable row view, and the Raw view is the stored bytes.
 #[test]
 fn contacts_and_the_contact_table_are_shown_raw_and_readable() {
-    use ecad_model::objects::devices::{ContactEntry, ContactPoles, ContactSet, ContactTable, OperatorKind, PoleKind};
+    use ecad_model::objects::devices::{ContactEntry, ContactPoles, ContactSet, ContactTable, OperatorKind, PoleKind, TableRows};
     let before = Device { device_type: DeviceType::Switching(OperatorKind::Coil.empty()), ..Device::default() };
     let mut k = OperatorKind::Coil.empty();
     k.contacts =
         ContactSet::new(vec![ContactEntry { poles: ContactPoles::Count(std::num::NonZeroU8::new(3).unwrap()), kind: PoleKind::No, power: true }]);
     k.contact_table = Some(ContactTable::Below);
+    k.contact_table_rows = Some(TableRows::Used);
     let after = Device { device_type: DeviceType::Switching(k), ..before.clone() };
     shown_raw_and_readable(
         "072b-contacts",
         84,
         before,
         after,
-        &["switching", "contacts", "count", "power", "contact_table", "below"],
+        &["switching", "contacts", "count", "power", "contact_table", "below", "contact_table_rows", "used"],
         "contact_table",
     );
 }

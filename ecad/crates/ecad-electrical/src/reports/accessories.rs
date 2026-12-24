@@ -40,6 +40,7 @@ pub fn as_keys(accessories: &[Accessory]) -> Properties {
         put(Field::Supplier, l.supplier().map(str::to_string));
         put(Field::ArticleNumber, l.order_code().map(str::to_string));
         put(Field::Description, l.description.as_ref().map(ToString::to_string));
+        put(Field::Type, a.part_type.as_ref().map(ToString::to_string));
         put(Field::Pack, (!l.packs.is_empty()).then(|| l.packs.to_string()));
         put(Field::Qty, l.quantity.map(|q| q.to_string()));
         put(Field::Unit, l.unit.map(|u| ecad_model::Word::word(u).to_string()));
@@ -90,7 +91,7 @@ pub(crate) fn from_keys(props: &Properties) -> Result<Vec<Accessory>, CmdError> 
                 .map(|s| SubName::new(s).map_err(|e| CmdError::refused(format!("{s:?} is no sub-item name ({e})"))))
                 .collect::<Result<_, _>>()?;
             let half = l.half.map(|s| if s == crate::symbols::Side::Plug { Half::Plug } else { Half::Socket });
-            Ok(Accessory { line, kit: text(l.kit.as_deref())?, applies_to, half })
+            Ok(Accessory { line, part_type: l.part_type, kit: text(l.kit.as_deref())?, applies_to, half })
         })
         .collect()
 }

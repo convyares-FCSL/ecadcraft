@@ -15,4 +15,7 @@
 - **A damaged file is found in every project you open.** ECAD checks the drawing as it opens and the file's history just after, and a damaged project becomes read-only, with the file left as it is.
 - **A damaged file opens at what is still sound.** Where such a file was refused before, it now opens read-only at the newest state that can be proved, says when that was and how many changes are missing, and Save As makes a sound new file from it.
 - **Saving on a network drive.** New and Save As work on a Windows share, and when the drive was away and is back, ECAD goes on writing to the file by itself. If somebody else changed the file meanwhile, it is left alone and Save As keeps your work as a copy.
+- **What ECAD says is done is never lost.** An agent's change is on the disk before the agent is told it is done, and a drawing from 3D is in the file as soon as it is placed.
+- **No command waits for the file**, also on a busy disk. Closing, Save As, a release, a branch, and adding a picture or a drawing from 3D still do.
+- When a network drive goes away, the bottom bar says so within a few seconds, and no longer that the file was replaced.
 - A project opened read-only says how many changes its file does not have yet, and shows them.

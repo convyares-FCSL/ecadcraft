@@ -23,7 +23,7 @@ use std::fmt;
 
 use ecad_model::objects::bom::PackSizes;
 use ecad_model::objects::loose_part::LoosePart;
-use ecad_model::objects::parts::OnBom;
+use ecad_model::objects::parts::{OnBom, PartType};
 use ecad_model::{DeviceId, Document, LoosePartId, ObjectRef, Op, Properties};
 use serde_json::{Value, json};
 
@@ -70,6 +70,8 @@ pub enum Field {
     PartNumber,
     Maker,
     Description,
+    /// What the line is (`contact_block`, `custom:Brake`).
+    Type,
     ArticleNumber,
     /// Who the line is ordered from.
     Supplier,
@@ -88,10 +90,11 @@ pub enum Field {
 }
 
 impl Field {
-    pub const ALL: [Field; 13] = [
+    pub const ALL: [Field; 14] = [
         Field::PartNumber,
         Field::Maker,
         Field::Description,
+        Field::Type,
         Field::ArticleNumber,
         Field::Supplier,
         Field::Pack,
@@ -110,6 +113,7 @@ impl Field {
             Field::PartNumber => "part_number",
             Field::Maker => "maker",
             Field::Description => "description",
+            Field::Type => "type",
             Field::ArticleNumber => ARTICLE_KEY,
             Field::Supplier => "supplier",
             Field::Pack => "pack",
@@ -489,6 +493,8 @@ pub struct Line {
     pub part_number: Option<String>,
     pub maker: Option<String>,
     pub description: Option<String>,
+    /// What it is, when that was chosen.
+    pub part_type: Option<PartType>,
     pub article_number: Option<String>,
     pub supplier: Option<String>,
     /// The sizes it is sold in.
@@ -534,6 +540,10 @@ pub fn lines(props: &Properties) -> (Vec<Line>, Vec<String>) {
                     Field::PartNumber => line.part_number = clean(Some(v)),
                     Field::Maker => line.maker = clean(Some(v)),
                     Field::Description => line.description = clean(Some(v)),
+                    Field::Type => match PartType::parse(v) {
+                        Some(t) => line.part_type = Some(t),
+                        None => note(k, &mut bad),
+                    },
                     Field::ArticleNumber => line.article_number = clean(Some(v)),
                     Field::Supplier => line.supplier = clean(Some(v)),
                     Field::Pack => match parse_packs(v) {
@@ -606,6 +616,8 @@ pub fn next_line(used: &BTreeSet<u8>) -> Option<u8> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct PartSetRow {
     pub n: u8,
+    /// What an accessory is, when that was chosen.
+    pub part_type: Option<PartType>,
     /// `1`, `3`, `2.5 m`; a `for` line's total (per sub-item × names).
     pub qty: String,
     /// The line's own quantity, as stored and edited, when `qty` is a total that differs from it.
@@ -668,6 +680,7 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
     let metres = main.is_some_and(|m| m.counted_in() == ecad_model::objects::loose_part::ItemUnit::Metres);
     let mut out = vec![PartSetRow {
         n: 0,
+        part_type: None,
         qty: if metres { format!("{qty} m") } else { qty.to_string() },
         each: None,
         maker: clean(comp.manufacturer()),
@@ -694,6 +707,7 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
         };
         out.push(PartSetRow {
             n: l.n,
+            part_type: l.part_type,
             qty: words(total),
             each: (total != l.qty).then(|| words(l.qty)),
             maker: l.maker,
@@ -762,6 +776,10 @@ fn field_value(doc: &Document, c: DeviceId, f: Field, value: Option<&str>, metre
     let key = f.word();
     match f {
         Field::PartNumber | Field::Maker | Field::Description => crate::devices::json::property_value(doc, key, value),
+        Field::Type => match value.map(str::trim).filter(|v| !v.is_empty()) {
+            None => Ok(None),
+            Some(v) => crate::styles::parttype::read(doc, v).map(|t| Some(t.to_string())),
+        },
         Field::ArticleNumber | Field::Supplier => plain(key, value, MAX_ARTICLE_CHARS),
         Field::Pack => match value.map(str::trim).filter(|v| !v.is_empty()) {
             None => Ok(None),
@@ -801,6 +819,11 @@ fn field_value(doc: &Document, c: DeviceId, f: Field, value: Option<&str>, metre
 /// Whether the BOM shows its Article number column (`bom.column.article`).
 pub(crate) fn article_column(doc: &Document) -> bool {
     ecad_model::naming::words::flag(ecad_model::registry::resolve(doc, &defaults::bom::COLUMN_ARTICLE, Scope::project()).word()) == Some(true)
+}
+
+/// Whether the BOM shows its Part type column (`bom.column.part_type`).
+pub(crate) fn part_type_column(doc: &Document) -> bool {
+    ecad_model::naming::words::flag(ecad_model::registry::resolve(doc, &defaults::bom::COLUMN_PART_TYPE, Scope::project()).word()) == Some(true)
 }
 
 /// The BOM's rating columns (`bom.column.rating`): field words, in order; none when unset or not

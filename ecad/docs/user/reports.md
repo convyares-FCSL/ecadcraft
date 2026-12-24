@@ -21,7 +21,7 @@ Each list lives in the workspace of what it lists, as that workspace's own table
 **Devices ▸ Parts list** is a table like the others: a filter box, the chips **All** and **Marked ?** with
 their counts, **BOM setup…** ([How it is bought](#how-it-is-bought)), and **Columns** (the Supplier Part No, rating columns, part lines under their device). **Columns ▸ Rating** offers
 the rating fields some device has a value for; another shows there once a device has one (set it in the
-device's Properties, under Rating). The
+device's Properties, under Rating); **Part type** shows what each part is on its device. The
 ribbon has **Item** (an item on no page), **By part** (group by part and not by location), **Export**
 (it asks where to save the CSV) and **Add to project** (its page in the book). **On the sheet** is shown
 greyed.
@@ -160,12 +160,19 @@ Device card (**+ Accessory** under Parts; a click on a line's card shows its fie
 (**+ Blank**; the list at the top of Parts picks the line). **Qty** is the line's own quantity (per fuse for a `for`
 line; `2.5 m` counts metres, and a bare number keeps the unit), and the total the BOM buys is shown under it when the
 two differ (`1 each, 3 in all`).
+**Part type** says what an accessory is: Contact block, Suppressor, Operator or handle, Fuse, Memory card, Plug or connector, Marker
+or label, Cover or barrier, Mounting, Spare, or **Custom** with a name you type. **Save as type** under that name puts it on
+the list for the next one (Settings ▸ Standards ▸ **Part types** lists yours). Left alone it reads **Accessory**, and nothing asks for
+it. The main part reads **Main part**. A part type changes no quantity, no tick and nothing that is bought. **Columns ▸ Part type** shows it on the BOM, where the
+filter box and the sort work on it as on any column; a part that is a contact block here and a spare there is still one row, and lists both.
+
 A terminal given another number, typed or by Renumber, keeps its place in a part line's `for`, as in a jumper bar.
 
 Typed: `partline {"device":"<id>","add":{"part_number":"AB-1NO","maker":"Generic","description":"Aux block 1NO"}}`;
 `"set"` or `"remove"` with the line's number edits or removes one. `partline {"device":"<id>","line":0,"repeats":"merge"}`
 makes the lines that repeat one part one line with their quantities added up (`"remove"`: with the kept line's own);
-line 0 is the main part. It is what the two buttons of the Checks row **Same part listed twice on one device** run.
+line 0 is the main part. `"type"` in `add` or `set` is the part type: `contact_block`, `"custom:Brake"`, a saved one's name, `null` for
+none; `partline {"device":"-K01"}` answers the lines and the type of each, and `customtype {"device":"-K01","line":1,"save_as":"Brake"}` saves one. `repeats` is what the two buttons of the Checks row **Same part listed twice on one device** run.
 
 ### Items
 
@@ -295,7 +302,7 @@ CSV has a `Function` column (the functions of the devices and items in the row),
 
 **Copy as CSV** in the head of each Project workspace tab copies the rows shown to the clipboard.
 
-Typed: `bom {}`, `bom {"group":"part"}`, `bom {"columns":["article","rating.current"]}`,
+Typed: `bom {}`, `bom {"group":"part"}`, `bom {"columns":["article","part_type","rating.current"]}`,
 `bom {"path":"C:/tmp/bom.csv"}`, `wirelist {}`, `wiretypes {}`, `cablelist {}`. They read only; `reports {}` opens
 the window.
 
@@ -420,7 +427,7 @@ another way than the page, a row lists every number its part has there (`7, 19`)
 
 - **BOM page columns:** the columns and their order, as words separated by commas. Built in: `item, tag,
   description, maker, part_number, supplier, article, qty, unit` (**Item**, **Tag**, **Description**, **Manufacturer**, **Manufacturer Part
-  No**, **Supplier**, **Supplier Part No**, **Qty**, **Unit**: `m`, `each`, `pack of 10`); `location` and `function`
+  No**, **Supplier**, **Supplier Part No**, **Qty**, **Unit**: `m`, `each`, `pack of 10`); `part_type` (**Part type**), `location` and `function`
   can be added. Each word once, and `description` among them (it takes the width the others leave). A drawing pack's
   set without supplier and unit: `tag, description, maker, part_number, article, qty`. The headings are ECAD's words in the
   [drawing language](pages.md#drawing-language), and a field renamed in Settings ▸ Checks heads its column by that name (so

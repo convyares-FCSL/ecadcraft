@@ -14,11 +14,12 @@
 //!   text under a contact (its head's place, [`table::contact_text`]) and the **contact mirror table**
 //!   under a head (`table`): one row per pole, NO or NC, power or auxiliary, its labels and its
 //!   place, with the poles the part offers that nobody drew (**spare**) and those drawn beyond the
-//!   offer (**over**).
+//!   offer (**over**). A change-over contact is one row, drawn whole or by one side.
 //! - What a part offers is its typed contacts ([`crate::devices::traits::Contacts`]; typed
 //!   through `setprop`'s [`parse::CONTACTS_KEY`] in the grammar of [`parse::parse_set`]); where its table goes is
 //!   a switching device's `contact_table` (typed through [`parse::MIRROR_KEY`], [`parse::parse_mirror`]), else
-//!   the project's `contact_mirror`, else `auto`.
+//!   the project's `contact_mirror`, else `auto`. Which rows it prints, every contact or the drawn ones, is the
+//!   device's `contact_table_rows`, else the project's `print.contact_table_rows` ([`table::listed_rows`]).
 //! - Cable references keep their own derivation ([`crate::references::cables`]); this module only scopes
 //!   them per commit ([`watch::Watch`]), so every cable text is exactly as before.
 //!
@@ -41,6 +42,7 @@
 //! | page order (folder property, page and folder ops) | the devices with a member on a page whose book position changed |
 //! | `EmbedDefinition` / `RemoveDefinition` | the components using it |
 //! | `SetProjectSettings` changing `reference_style`, `sheet`, `length_unit` or `contact_mirror` | none derived: every page with a device member is redrawn or marked stale (the one wide case) |
+//! | `SetProperty` of the project's or its standard's table text, font or `print.contact_table_rows` | the same wide case |
 //! | every other op | none |
 //!
 //! Cable references: `CreateCable`, `DeleteCable` and `ModifyCable` now scope to their cable ([`crate::references::cables::cables_touched_by`]); everything else is as before.
