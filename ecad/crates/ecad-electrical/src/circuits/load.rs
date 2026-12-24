@@ -71,7 +71,7 @@ pub(super) struct Past {
     peak: f64,
     /// Of it, the current of the loads between two lines, by the two.
     pub(super) across: BTreeMap<[String; 2], f64>,
-    /// A load past it has no known current: the current here is not all of it.
+    /// A load past it has no known current, or is left out: the current here is not all of it.
     partial: bool,
     /// Each different supply the loads past it are connected to (none: the potentials of one do not say).
     pub(super) supplies: Vec<Option<Given>>,
@@ -207,6 +207,8 @@ impl<'a> Flows<'a> {
     fn sum(&mut self, budget: &budget::Budget, key: &'a SourceKey, reached: &Reached<'a>) -> Past {
         let mut out = Past::default();
         let Some(sums) = budget.sources.get(key) else { return out };
+        // Of sources that feed each other, more can come round to all but one load's own lead.
+        out.partial = budget.in_a_loop(key) && reached.loads.len() + reached.branches.len() > 1;
         // Both lists are in the order of the walk's own maps.
         let found = |d: &DeviceId| sums.loads.binary_search_by(|l| l.device.cmp(d)).ok().and_then(|i| sums.loads.get(i));
         let loads: Vec<_> = reached.loads.iter().filter_map(found).collect();
@@ -225,7 +227,11 @@ impl<'a> Flows<'a> {
         out.across = between.into_iter().map(|(pair, of)| (pair, running(&mut of.into_iter()))).collect();
         let mut steps: Vec<f64> = loads.iter().map(|l| l.peak - l.amps).collect();
         for (k, at) in &reached.branches {
-            let Some(d) = sums.branches.binary_search_by(|d| d.key.cmp(k)).ok().and_then(|i| sums.branches.get(i)) else { continue };
+            let Some(d) = sums.branches.binary_search_by(|d| d.key.cmp(k)).ok().and_then(|i| sums.branches.get(i)) else {
+                // It feeds this one back, so its draw is left out.
+                out.partial = true;
+                continue;
+            };
             let Some((ty, walk)) = self.tree.sources.get(*k) else { continue };
             let p = if ty.passes_through() {
                 self.past(budget, k, load_tree::poles(self.doc, k, *ty, walk, at))
@@ -357,10 +363,11 @@ impl NetLoads {
         out
     }
 
-    /// The current through wire `w`, and whether it is all its net's as its own part is not known.
-    pub fn wire(&self, doc: &Document, w: WireId) -> Option<(f64, bool)> {
+    /// The current through wire `w`, also when it is none; nothing for a wire no source reaches.
+    pub fn wire(&self, doc: &Document, w: WireId) -> Option<Load> {
         let n = doc.connectivity().net_of_conductor(w)?;
-        self.wire_past(n, w).filter(|(p, _)| p.amps > 0.0).map(|(p, all)| (p.amps, all))
+        let (p, all) = self.wire_past(n, w)?;
+        Some(Load { amps: p.amps, from: LoadFrom::Power, whole: !p.partial, all_of: all.then_some(n) })
     }
 
     /// The sources whose row in Power's checks says that not all of their load is known.

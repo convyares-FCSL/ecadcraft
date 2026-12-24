@@ -363,13 +363,10 @@ impl Circuit {
     /// any contact, as if it were closed.
     fn leads(&self) -> Leads {
         let mut out = vec![Default::default(); self.wires.len()];
-        let mut nets = BTreeSet::from([0]);
-        nets.extend(self.starts(0));
-        self.follow(0, Source::Breaker(0), &mut vec![0], &mut Vec::new(), &mut nets, &mut out);
-        for (b, start) in self.poles(0).filter_map(|(_, b)| Some((b, self.starts(0).get(&self.points[b].0).copied()?))) {
-            let mut nets = self.starts(0);
-            nets.insert(start);
-            self.follow(b, Source::Breaker(0), &mut vec![b], &mut Vec::new(), &mut nets, &mut out);
+        let starts = self.starts(0);
+        let outputs = self.poles(0).map(|(_, b)| b).filter(|b| starts.contains(&self.points[*b].0));
+        for at in std::iter::once(0).chain(outputs) {
+            self.follow(at, Source::Breaker(0), &mut vec![at], &mut Vec::new(), &mut BTreeSet::from([self.points[at].0]), &mut out);
         }
         out
     }
@@ -402,13 +399,11 @@ impl Circuit {
                     // A pole of the breaker that feeds it conducts either way.
                     Kind::Pole(q) => (at == a || (from == Source::Breaker(q) && self.fed_by(from).contains(&net)), Source::Breaker(q)),
                 };
-                if goes && !nets.contains(&net) {
-                    // Nor through the net of another output of the breaker.
+                // Nor through the net of another output of the breaker.
+                let other = matches!(from, Source::Breaker(q) if next == from && self.starts(q).contains(&net));
+                if goes && !other && !nets.contains(&net) {
                     let mut past = nets.clone();
                     past.insert(net);
-                    if let (Source::Breaker(q), true) = (next, next != from) {
-                        past.extend(self.starts(q));
-                    }
                     // The poles of a breaker that are fed on one net count together.
                     let beside = |(x, _): &(usize, usize)| next != from && self.points[*x].0 == self.points[at].0;
                     let all = if let Source::Breaker(q) = next { self.poles(q).filter(beside).map(|(_, b)| b).collect() } else { Vec::new() };
@@ -448,11 +443,10 @@ impl Circuit {
         on
     }
 
-    /// Whether no net is fed by two sources.
-    fn one_source_each(&self) -> bool {
+    /// The nets each source feeds.
+    fn feeds(&self) -> Vec<BTreeSet<usize>> {
         let fuses = (0..self.crossings.len()).filter(|i| self.crossings[*i].0 == Kind::Fuse).map(Source::Fuse);
-        let mut fed = BTreeSet::new();
-        [Source::Breaker(0), Source::Breaker(1)].into_iter().chain(fuses).all(|s| self.fed_by(s).into_iter().all(|m| fed.insert(m)))
+        [Source::Breaker(0), Source::Breaker(1)].into_iter().chain(fuses).map(|s| self.fed_by(s)).collect()
     }
 
     /// Whether wire `w` is the only one of its net.
@@ -535,22 +529,28 @@ fn no_wire_reads_less_than_any_way_to_a_load_needs() {
         let tree = load_tree::tree(&doc);
         let loads = NetLoads::of(&doc, &tree);
         let b = budget::budget(&doc, &tree, Options::default(), &|_| None);
-        let one_each = c.one_source_each();
+        let feeds = c.feeds();
         for (w, to) in leads.iter().enumerate() {
             // From one source and one way at a time.
             let least = to.values().map(|on| c.sum(on)).fold(0.0, f64::max);
-            // Of fuses that feed each other one draw is left out, and Checks says so.
+            let load = loads.wire(&doc, WireId(1 + w as u128));
+            let (got, all_of, whole) = load.map_or((0.0, false, true), |l| (l.amps, l.all_of.is_some(), l.whole));
+            // Of sources that feed each other one draw is left out, and all that rests on it says `at least`.
             if !b.loops.is_empty() {
-                count("a wire of fuses in a loop");
+                assert!(got >= least - 1e-9 || !whole, "case {case}, wire {w}: reads {got} as all of it, but {least} can flow: {c:#?}");
+                count(if whole { "a wire apart from the fuses in a loop" } else { "a wire of fuses in a loop" });
                 continue;
             }
-            let (got, all_of) = loads.wire(&doc, WireId(1 + w as u128)).unwrap_or_default();
+            assert!(whole, "case {case}, wire {w}: at least, and nothing is left out: {c:#?}");
             assert!(got >= least - 1e-9, "case {case}, wire {w}: reads {got}, but {least} can flow: {c:#?}");
-            if !one_each {
+            // A net is one source's own; what is past it may be fed side by side.
+            let fed = |n: &usize| feeds.iter().filter(|on| on.contains(n)).count();
+            if (0..c.nets).any(|n| fed(&n) > 1) {
                 count("a wire where two sources meet");
                 continue;
             }
-            let ring = all_of;
+            // Nothing past a net is nothing past its wires.
+            let ring = all_of && got > 0.0;
             assert!(ring || !c.in_a_ring(w) || c.alone(w) || got == 0.0, "case {case}, wire {w}: in a ring, and not said: {c:#?}");
             assert!(!ring || c.can_be_in_a_ring(w), "case {case}, wire {w}: said to be in a ring, and in none: {c:#?}");
             if ring {
@@ -577,11 +577,20 @@ fn no_wire_reads_less_than_any_way_to_a_load_needs() {
             }
         }
         // The breaker counts each load it feeds once, however many ways lead to it.
-        if one_each && b.loops.is_empty() {
-            let all: BTreeSet<usize> = (0..c.points.len()).filter(|t| matches!(c.points[*t].1, Is::Load(a) if a > 0.0)).collect();
-            let runs = b.sources[&SourceKey { device: DeviceId(100), output: None }].running;
-            assert!((runs - c.sum(&all)).abs() < 1e-9, "case {case}: the breaker runs {runs}, not {}: {c:#?}", c.sum(&all));
-            count("a breaker read exactly");
+        let runs = &b.sources[&SourceKey { device: DeviceId(100), output: None }];
+        let all: BTreeSet<usize> = (0..c.points.len()).filter(|t| matches!(c.points[*t].1, Is::Load(a) if a > 0.0)).collect();
+        let all = c.sum(&all);
+        if b.loops.is_empty() {
+            if (0..c.nets).all(|n| feeds.iter().filter(|on| on.contains(&n)).count() < 2) {
+                assert!((runs.running - all).abs() < 1e-9, "case {case}: the breaker runs {}, not {all}: {c:#?}", runs.running);
+                count("a breaker read exactly");
+            }
+        } else {
+            assert!(
+                runs.partial || runs.running >= all - 1e-9,
+                "case {case}: the breaker runs {} of {all}, and does not say so: {c:#?}",
+                runs.running
+            );
         }
     }
     for what in [

@@ -109,6 +109,10 @@ power supplies between, are of the loads whose current is known: **Load** and **
 4 A`). Within the rating, or with no known load at all, the check is not made, and Checks says so in
 one note for the source.
 
+**Sources that feed each other in a loop** leave one draw out, as `power-loop` in Checks says. So each of them, every
+source above and the wires between and above read `at least` too. The wire that brings the draw left
+out has no load given. A lamp's own lead still reads the lamp.
+
 Numbers next to a limit get one more decimal at a time until the two differ: 10.004 A on a 10 A source
 reads `runs 10.004 A; it gives 10 A`, and 80.3 % reads `80.3 %` next to an 80 % warn level.
 

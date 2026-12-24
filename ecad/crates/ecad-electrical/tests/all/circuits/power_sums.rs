@@ -137,6 +137,7 @@ fn a_loop_of_branches_is_a_row_and_leaves_the_same_draw_out_every_time() {
     let b = budget::budget(&d, &t, Options::default(), &|_| None);
     assert_eq!(b.loops, BTreeSet::from([(key(2), key(1))]), "-G02's draw on -G01 is the one left out");
     assert_eq!(budget::budget(&d, &t, Options::default(), &|_| None), b, "the same every time");
+    assert!(b.sources.values().all(|s| s.partial), "each runs at least what is given");
     let rows = power_checks::checks_with(&d, &t);
     assert_eq!(rows.iter().filter(|c| c.kind == Kind::PowerLoop).count(), 1, "{rows:?}");
 }

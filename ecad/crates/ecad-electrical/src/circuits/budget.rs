@@ -18,6 +18,8 @@
 //!   poles that feed it, [`super::load::Flows::most_loaded`]), and peaks as the line with the largest peak. A three-phase
 //!   load counts its current once in each line. Under a power supply or a transformer it counts all its loads together, as
 //!   the capacity of those is not by line.
+//! - Sources that feed each other in a loop leave one draw out ([`Budget::loops`]), so each of them, and each source above, runs
+//!   at least what is given.
 //! - **Capacity**: the rated current (a protective device's or fuse position's, a power supply's output
 //!   current, a transformer's power over its secondary voltage, a station's backplane current supplied),
 //!   derated by its datasheet derating where the inside temperature at its location is above the start;
@@ -168,8 +170,8 @@ pub struct SourceBudget {
     pub groups: Vec<GroupUse>,
     /// Its loads, and its power supply branches, with no data.
     pub no_data: usize,
-    /// A load it feeds, straight or past a source under it, has no known current: its running current and its peak are
-    /// at least what is given here ([`SourceBudget::rests_on`]).
+    /// A load it feeds, straight or past a source under it, has no known current or is left out: its running current and
+    /// its peak are at least what is given here ([`SourceBudget::rests_on`]).
     pub partial: bool,
     /// The line potentials of its output nets, in the potentials table's order (names not in the
     /// table after them, by name); a return or earth potential is never one.
@@ -476,6 +478,40 @@ pub struct Budget {
     /// left out of the source's sums. The sums go in source order, so the same draw is left out
     /// every time.
     pub loops: BTreeSet<(SourceKey, SourceKey)>,
+    /// Every source on the way round one of those loops.
+    looped: BTreeSet<SourceKey>,
+}
+
+impl Budget {
+    /// Whether source `key` feeds itself past others: what comes round to its loads is not all counted.
+    pub(super) fn in_a_loop(&self, key: &SourceKey) -> bool {
+        self.looped.contains(key)
+    }
+
+    /// The sources on a way round, once every loop is found.
+    fn find_looped(&mut self, tree: &LoadTree) {
+        let mut parents: BTreeMap<&SourceKey, Vec<&SourceKey>> = BTreeMap::new();
+        if !self.loops.is_empty() {
+            for (key, (_, walk)) in &tree.sources {
+                walk.branches.iter().for_each(|k| parents.entry(k).or_default().push(key));
+            }
+        }
+        let all = |from: &SourceKey, next: &dyn Fn(&SourceKey) -> Vec<SourceKey>| {
+            let mut seen: BTreeSet<SourceKey> = BTreeSet::new();
+            let mut left = vec![from.clone()];
+            while let Some(k) = left.pop() {
+                if seen.insert(k.clone()) {
+                    left.extend(next(&k));
+                }
+            }
+            seen
+        };
+        for (key, back) in &self.loops {
+            let below = all(back, &|k| tree.sources.get(k).map(|(_, w)| w.branches.iter().cloned().collect()).unwrap_or_default());
+            let above = all(key, &|k| parents.get(k).into_iter().flatten().map(|p| (*p).clone()).collect());
+            self.looped.extend(below.intersection(&above).cloned());
+        }
+    }
 }
 
 /// Work out every source's sums from `tree`. `temperature` gives the inside temperature at a device's
@@ -493,6 +529,7 @@ pub(super) fn budget_with<'a>(
     for k in tree.sources.keys() {
         sum(doc, tree, k, opts, temperature, &mut b, &mut busy, flows);
     }
+    b.find_looped(tree);
     b
 }
 
@@ -519,11 +556,13 @@ fn sum<'a>(
         loads.push(LoadCurrent { device: *c, amps, peak, from, group, through: walk.through.get(c).cloned() });
     }
     let mut branches = Vec::new();
+    let mut left_out = false;
     for k in &walk.branches {
         sum(doc, tree, k, opts, temp, b, busy, flows);
         let Some(sb) = b.sources.get(k) else {
             if busy.contains(k) && tree.sources.contains_key(k) {
                 b.loops.insert((key.clone(), k.clone()));
+                left_out = true;
             }
             continue;
         };
@@ -548,7 +587,7 @@ fn sum<'a>(
     let capacity = rated.map(|r| r * derate.map_or(1.0, |(f, _)| f));
     let peak_limit = doc.devices().get(&key.device).and_then(|d| d.datasheet.power.usable().peak_limit).map(|a| a.0);
     let no_data = loads.iter().filter(|l| l.from.is_missing()).count() + branches.iter().filter(|d| d.from.is_missing()).count();
-    let partial = no_data > 0 || branches.iter().any(|d| b.sources.get(&d.key).is_some_and(|s| s.partial));
+    let partial = left_out || no_data > 0 || branches.iter().any(|d| b.sources.get(&d.key).is_some_and(|s| s.partial));
     let potentials = output_potentials(doc, key, *ty);
     b.sources.insert(
         key.clone(),

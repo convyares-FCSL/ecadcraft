@@ -4,7 +4,7 @@
 use ecad_model::{PageId, WireId};
 use serde_json::{Value, json};
 
-use super::known_loads::source;
+use super::known_loads::{of, rated, source};
 use super::rating::H;
 use super::volt_drop::{all_supplies, demo, device, draws, run};
 use crate::cables::worst_line::pin;
@@ -240,4 +240,45 @@ fn a_rail_between_two_arrows_of_its_name_is_no_ring() {
         }
     }
     assert_eq!(from_the_breaker, 7.0, "what leaves the breaker is what the lamps draw");
+}
+
+/// Two breakers -Q94 and -Q95 past -Q92, with room for wires between them: each one's upper and lower point, and what -Q92
+/// gives out on.
+fn two_breakers(h: &mut H) -> (PageId, [f64; 2], [[[f64; 2]; 2]; 2]) {
+    let (page, out) = page(h);
+    let two = [("Q94", 110.0), ("Q95", 150.0)].map(|(tag, x)| {
+        run(h, "place", json!({"symbol": "mcb1", "at": [x, 190.0], "tag": tag}));
+        ["1", "2"].map(|l| pin(h, page, tag, l))
+    });
+    for tag in ["Q92", "Q94", "Q95"] {
+        rated(h, tag, Some("C13"));
+    }
+    (page, out, two)
+}
+
+/// -Q94 feeds -Q95, and that feeds -Q94 back. One draw is left out of the sums, so neither they nor the breaker above, nor
+/// the wires between, pass what they read as all of it.
+#[test]
+fn breakers_that_feed_each_other_read_at_least() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let (page, out, [[in4, out4], [in5, out5]]) = two_breakers(&mut h);
+    let (a, b) = (lamp(&mut h, page, "H93", [110.0, 110.0], "4"), lamp(&mut h, page, "H94", [190.0, 110.0], "1"));
+    let feed = line(&mut h, &[out, [out[0], in4[1] + 20.0], [in4[0], in4[1] + 20.0], in4], None).unwrap();
+    let on = line(&mut h, &[out4, [130.0, out4[1]], [130.0, in5[1]], in5], None).unwrap();
+    let own = [line(&mut h, &[out4, a], None).unwrap(), line(&mut h, &[out5, [b[0], out5[1]], b], None).unwrap()];
+    for (w, want) in [(feed, 5.0), (on, 1.0)] {
+        let l = load(&mut h, w);
+        assert_eq!((l["amps"].as_f64(), l["why"].as_str()), (Some(want), Some("from Power")), "no loop yet: {l}");
+    }
+    let back = line(&mut h, &[out5, [170.0, out5[1]], [170.0, in5[1] + 10.0], [in4[0] + 10.0, in5[1] + 10.0], in4], None).unwrap();
+    assert_eq!(of(&mut h, "power-loop", "-Q94").len(), 1);
+    // One of the two between them brings the draw left out, and that alone has no current given.
+    let why = [feed, on, back].map(|w| load(&mut h, w)["why"].as_str().map(str::to_string));
+    let known = Some("known loads only".to_string());
+    assert!(why[0] == known && why[1..].iter().all(|w| w.is_none() || *w == known), "{why:?}");
+    for tag in ["-Q92", "-Q94", "-Q95"] {
+        let q = source(&mut h, tag);
+        assert_eq!((q["at_least"].as_bool(), q["check"].as_str()), (Some(true), Some("no load data")), "{q}");
+    }
+    assert_eq!(amps(&mut h, own[0]), 4.0, "a lamp's own lead reads the lamp");
 }
