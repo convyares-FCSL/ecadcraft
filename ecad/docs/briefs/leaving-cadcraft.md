@@ -191,7 +191,7 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
 | --- | --- | --- |
 | A | **Shapes and geometry:** line, polyline, arc, circle, text, point and placed symbol, with their styles, blocks and layers. **Done** | no |
 | B1 | **Finding points:** object snaps, ortho, polar and the grid, grips. **Done** | no |
-| B2 | **Picking:** a click, a window, a fence. After E: a placed symbol and a text are picked by what is drawn | no |
+| B2 | **Picking:** a click, a window, a fence, a polygon. A placed symbol and a text are picked by what is drawn. **Done** | no |
 | C | **Working:** the session, prompts, typed distances and points, one-step undo, the owner hooks as ordinary parts | no |
 | D | **Commands in use today** (list below) | no |
 | E | **The picture:** text, the display list and the image made from it, for the window, PDF and agents. **Done** | no |
@@ -225,6 +225,9 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
 - **Where our snaps differ from CADCraft's, agreed:** a circle in a symbol placed with a different scale each way is
   followed as short lines, so it has no centre or quadrants (ECAD places every symbol evenly); and a point or a text does
   not use up one of the 200 pieces searched for crossings.
+- **Where our picking differs from CADCraft's, agreed:** a text is picked in the box it is drawn in, turned with it, not in
+  one guessed from its number of letters; a turned symbol is inside a window when what it draws is, not when an upright
+  box round it is; and a polyline of one corner, which draws nothing, can't be selected.
 - **Where our picture differs from CADCraft's, agreed:** a character a font lacks is taken from an everyday font (Segoe UI,
   Arial) before an East Asian one. A small letter on the screen may keep another point of a curve, less than a quarter
   of a pixel away; drawn in full, on paper or large, not one pixel of the demo differs. Of the plot styles only black is

@@ -36,14 +36,22 @@ pub fn width(fonts: &Fonts, font: Option<&Face>, text: &str, height: f64, width_
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlacedText {
     pub shaped: Shaped,
-    /// The box of the line: as wide as the text, from as low as its font reaches to its height, turned with it.
-    pub bounds: Bounds2,
+    /// The corners of the box of the line, in order: as wide as the text, from as low as its font reaches to its height,
+    /// turned with it.
+    pub corners: [Vec2; 4],
     /// The start of its baseline.
     pub start: Vec2,
     /// What it is drawn with: a text fitted between two points takes its height or width factor, and its turn, from them.
     pub height: f64,
     pub width_factor: f64,
     pub rotation: f64,
+}
+
+impl PlacedText {
+    /// The upright box round the line's.
+    pub fn bounds(&self) -> Bounds2 {
+        Bounds2::from_points(self.corners)
+    }
 }
 
 /// Where `t` is drawn in `d`, in the font of its style.
@@ -94,6 +102,6 @@ pub fn place(fonts: &Fonts, d: &Drawing, t: &Text) -> PlacedText {
         origin + Vec2::new(p.x * mirror.x, p.y * mirror.y).rotate(rotation)
     };
     shaped.map(to);
-    let bounds = Bounds2::from_points([Vec2::new(0.0, -depth), Vec2::new(width, -depth), Vec2::new(width, height), Vec2::new(0.0, height)].map(to));
-    PlacedText { shaped, bounds, start: to(Vec2::ZERO), height, width_factor: set.width_factor, rotation }
+    let corners = [Vec2::new(0.0, -depth), Vec2::new(width, -depth), Vec2::new(width, height), Vec2::new(0.0, height)].map(to);
+    PlacedText { shaped, corners, start: to(Vec2::ZERO), height, width_factor: set.width_factor, rotation }
 }

@@ -370,6 +370,20 @@ pub enum Prim {
     Fill(Vec<Vec2>),
 }
 
+impl Prim {
+    /// Adds it to `lines`, curves as straight pieces to within `tolerance` and a point as one point, or to `areas`.
+    pub fn trace(&self, tolerance: f64, lines: &mut Vec<Vec<Vec2>>, areas: &mut Vec<Vec<Vec2>>) {
+        let mut pts = Vec::new();
+        match self {
+            Prim::Seg(s) => s.tessellate(tolerance, &mut pts),
+            Prim::Circle(c) => c.tessellate(tolerance, &mut pts),
+            Prim::Point(p) => pts.push(*p),
+            Prim::Fill(area) => return areas.push(area.clone()),
+        }
+        lines.push(pts);
+    }
+}
+
 /// Lines from each point to the next.
 fn joined(points: &[Vec2]) -> Vec<Prim> {
     points.iter().zip(points.iter().skip(1)).map(|(a, b)| Prim::Seg(Segment::Line(geom::Line::new(*a, *b)))).collect()

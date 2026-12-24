@@ -94,7 +94,7 @@ fn look(i: usize) -> Common {
     }
 }
 
-fn page() -> Drawing {
+pub(crate) fn page() -> Drawing {
     let mut d = Drawing::new_metric();
     for (name, pattern) in LINETYPES {
         d.linetypes.push(Linetype::simple(name, "", pattern));

@@ -5,6 +5,7 @@
 //! Every difference is a line of text, and none means the two agree to the last bit. What CADCraft holds and ours has no
 //! place for is a difference too, so a drawing of ECAD's that uses something left out is found here.
 
+use std::collections::HashSet;
 use std::sync::Arc as Shared;
 
 use super::doc::{self, EntityKind as Kind, Prim, color};
@@ -491,8 +492,8 @@ pub fn text_differences(d: &old::Drawing, fonts: &own_text::Fonts, near: f64) ->
         if (theirs.width - own.shaped.width).abs() > near {
             differs("width", format!("{}, ours {}", theirs.width, own.shaped.width));
         }
-        if v2(bounds.min).dist(own.bounds.min) > near || v2(bounds.max).dist(own.bounds.max) > near {
-            differs("box", format!("{bounds:?}, ours {:?}", own.bounds));
+        if v2(bounds.min).dist(own.bounds().min) > near || v2(bounds.max).dist(own.bounds().max) > near {
+            differs("box", format!("{bounds:?}, ours {:?}", own.bounds()));
         }
         let style = d.text_style(&t.style).cloned().unwrap_or_default();
         let font = old_fonts::TextFont::resolve(&style.font);
@@ -688,4 +689,88 @@ pub fn image_differences(d: &old::Drawing, side: u32, shade: u8, most: usize) ->
         }
     }
     out
+}
+
+/// The handles of `picked` CADCraft's canvas and ours must agree on: all but those in `guessed`.
+fn agreed<'a>(picked: impl IntoIterator<Item = &'a u64>, guessed: &HashSet<u64>) -> Vec<u64> {
+    picked.into_iter().copied().filter(|h| !guessed.contains(h)).collect()
+}
+
+/// The shapes that hold a text, themselves or in a placed block. CADCraft guesses a text's box from its number of letters, and
+/// ours takes what is drawn, so the two select them differently on purpose. So with a polyline of one corner, which draws nothing:
+/// CADCraft's window takes it. `turned`: also a placed block that is turned, of which CADCraft wants the whole box in a window
+/// and ours what it draws.
+fn guessed(d: &old::Drawing, turned: bool) -> HashSet<u64> {
+    fn holds_text(d: &old::Drawing, e: &old::Entity, turned: bool, depth: usize) -> bool {
+        match &e.kind {
+            old::EntityKind::Text(_) => true,
+            old::EntityKind::LwPolyline(p) => p.vertices.len() < 2,
+            old::EntityKind::Insert(i) => {
+                (turned && (i.rotation / std::f64::consts::FRAC_PI_2).fract().abs() > 1e-9)
+                    || d.block(&i.block).is_some_and(|b| depth > 0 && b.entities.iter().any(|e| holds_text(d, e, turned, depth - 1)))
+            }
+            _ => false,
+        }
+    }
+    d.model.iter().filter(|e| holds_text(d, e, turned, 16)).map(|e| e.handle.0).collect()
+}
+
+/// Where a click, a window, a fence and a polygon select differently, tried at `most` places spread over the shapes of `d`,
+/// each at a few sizes. Then how many selections were compared, and how many shapes they took.
+pub fn pick_differences(d: &old::Drawing, most: usize) -> (Vec<String>, [usize; 2]) {
+    use cadcraft_engine::select as old_select;
+    let (ours, mut out) = drawing(d);
+    let (texts, loose) = (guessed(d, false), guessed(d, true));
+    let model = &old::Space::Model;
+    let boxes: Vec<_> = d.model.iter().map(|e| old::entity_bounds(d, e, 0)).filter(|b| !b.is_empty() && b.width().is_finite()).collect();
+    let mut count = [0, 0];
+    let handles = |v: Vec<old::Handle>| v.into_iter().map(|h| h.0).collect::<Vec<_>>();
+    let own_handles = |v: Vec<doc::Handle>| v.into_iter().map(|h| h.0).collect::<Vec<_>>();
+    for (i, b) in boxes.iter().step_by(boxes.len().div_ceil(most.max(1)).max(1)).enumerate() {
+        // On its edge, beside it and in its middle, in turn.
+        let at = [b.min, old_geom::Vec2::new(b.max.x, b.center().y), b.center(), b.max + old_geom::Vec2::new(0.4, 0.3)];
+        for (j, p) in at.into_iter().enumerate() {
+            let size = [0.7, 3.1, 11.3, 40.7][(i + j) % 4];
+            let q = v2(p);
+            let reach = old_geom::Vec2::new(size, size * 0.6);
+            let window = old_geom::Bounds2::new(p - reach, p + reach);
+            let own_window = geom::Bounds2::new(v2(window.min), v2(window.max));
+            let corner = |x: f64, y: f64| p + old_geom::Vec2::new(x * size, y * size);
+            let zigzag = [corner(-1.0, -0.8), corner(0.3, 1.1), corner(0.9, -0.2)];
+            let own_zigzag = zigzag.map(v2);
+            let mut check = |what: &str, theirs: Vec<u64>, own: Vec<u64>, except: &HashSet<u64>| {
+                let (a, b) = (agreed(&theirs, except), agreed(&own, except));
+                (count[0], count[1]) = (count[0] + 1, count[1] + a.len());
+                if a != b {
+                    let odd = |x: &[u64], y: &[u64]| x.iter().filter(|h| !y.contains(h)).take(3).copied().collect::<Vec<_>>();
+                    out.push(format!("{what} at {p:?}, {size}: CADCraft alone {:?}, ours alone {:?}", odd(&a, &b), odd(&b, &a)));
+                }
+            };
+            let theirs = handles(old_select::pick_all(d, model, p, size / 4.0));
+            let own = own_handles(super::pick::pick_all(&ours, q, size / 4.0));
+            let first = super::pick::pick(&ours, q, size / 4.0).map(|h| h.0);
+            check("the top one", own.first().copied().into_iter().collect(), first.into_iter().collect(), &HashSet::new());
+            check("a click", theirs, own, &texts);
+            for crossing in [false, true] {
+                let except = if crossing { &texts } else { &loose };
+                let theirs = handles(old_select::select_window(d, model, window, crossing));
+                check(
+                    if crossing { "a crossing window" } else { "a window" },
+                    theirs,
+                    own_handles(super::pick::select_window(&ours, own_window, crossing)),
+                    except,
+                );
+                let theirs = handles(old_select::select_polygon(d, model, &zigzag, crossing));
+                check(
+                    if crossing { "a crossing polygon" } else { "a polygon" },
+                    theirs,
+                    own_handles(super::pick::select_polygon(&ours, &own_zigzag, crossing)),
+                    except,
+                );
+            }
+            let theirs = handles(old_select::select_fence(d, model, &zigzag));
+            check("a fence", theirs, own_handles(super::pick::select_fence(&ours, &own_zigzag)), &texts);
+        }
+    }
+    (out, count)
 }

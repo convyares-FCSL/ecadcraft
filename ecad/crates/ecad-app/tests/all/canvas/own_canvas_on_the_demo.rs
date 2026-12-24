@@ -1,6 +1,6 @@
 //! ECAD's own canvas holds every page of the demo exactly as CADCraft's does: nothing on a page is left out, and every
 //! shape has the same pieces, grips and box, before and after a move, a turn, a scale and a mirror;
-//! the grips do the same, the snaps found over the page are the same, every text is drawn the same, and so are the picture
+//! the grips do the same, the snaps found over the page are the same, a click and a window take the same, every text is drawn the same, and so are the picture
 //! on the screen and on paper and its image. It goes with CADCraft.
 
 use ecad_canvas::own::{compare, text::Fonts};
@@ -26,6 +26,9 @@ fn every_page_of_the_demo_is_the_same_in_both_canvases() {
         let mut found = compare::differences(d);
         found.extend(compare::grip_differences(d));
         found.extend(compare::snap_differences(d, 40));
+        let (picked, [tried, taken]) = compare::pick_differences(d, 25);
+        eprintln!("page {}: {tried} selections took {taken} shapes", i + 1);
+        found.extend(picked);
         found.extend(compare::text_differences(d, Fonts::shared(), 1e-9));
         found.extend(compare::picture_differences(d, 1e-3));
         found.extend(compare::image_differences(d, 700, 24, 40));
