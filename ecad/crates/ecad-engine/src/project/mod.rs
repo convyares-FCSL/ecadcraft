@@ -305,34 +305,8 @@ pub(crate) fn base_drawing() -> Drawing {
     d
 }
 
-/// Each cable's drawing on `page`, and the items it is drawn instead of. A cable drawn as text has no fan and no slash,
-/// with the slash's own texts and marks: its cores read their core lines instead (`wires::labels`).
-pub(crate) fn cables_drawn(
-    doc: &Document, page: PageId, fan: &BTreeSet<CableId>, tol: f64,
-) -> (BTreeMap<CableId, ecad_electrical::cables::layout::CableDrawing>, BTreeSet<ecad_model::ItemId>) {
-    let as_text: BTreeSet<CableId> =
-        doc.cables().keys().copied().filter(|k| ecad_electrical::defaults::wires::cable_form(doc, *k) == ecad_model::CableForm::Text).collect();
-    let fan: BTreeSet<CableId> = fan.difference(&as_text).copied().collect();
-    let mut fans = crate::cables::views::drawings_on_page(doc, page, &fan, tol);
-    for (_, f) in fans.iter_mut().filter(|(k, _)| as_text.contains(k)) {
-        use ecad_electrical::cables::layout::Role;
-        f.parts.retain(|part| !matches!(part.role, Role::CoreAtSlash | Role::TagAtSlash | Role::Shield | Role::Drain));
-    }
-    let mut hidden: BTreeSet<ecad_model::ItemId> = fans.values().flat_map(|f| f.hidden.iter().copied()).collect();
-    hidden.extend(as_text.iter().flat_map(|k| ecad_electrical::cables::slash::slashes_of(doc, page, *k)).map(|(i, _, _)| i));
-    (fans, hidden)
-}
-
-/// Whether the cross-reference drawn at `rep` is a head's contact table, whose parts are one selectable group.
-pub(crate) fn shows_contact_table(doc: &Document, rep: RepresentationId) -> bool {
-    use ecad_electrical::references::devices::classify;
-    classify::class_in(doc, rep).is_some_and(|(_, c)| c == classify::Class::Head)
-}
-
-/// The name of the group of the contact table drawn at `rep`.
-pub(crate) fn contact_table_group(rep: RepresentationId) -> String {
-    format!("{ECAD_PREFIX}table{:032x}", rep.0)
-}
+/// What the name of a contact table's group starts with, after [`ECAD_PREFIX`]; the head's representation follows.
+pub(crate) const TABLE_GROUP: &str = "table";
 
 /// The label an unavailable page shows instead of its drawing.
 pub const PLACEHOLDER_TEXT: &str =
@@ -525,7 +499,8 @@ pub(crate) fn project_page_kept(
         }
         d.blocks.insert(name, Arc::new(b));
     }
-    let (fans, hidden) = cables_drawn(doc, page, fan, tol);
+    let (fans, hidden) =
+        ecad_electrical::cables::layout::cables_drawn(doc, page, fan, tol, &crate::cables::draw::font_width, &crate::styles::draw::LOOK);
     // A twisted pair's lines, drawn bent across each other (their stored routes stay as they are).
     let bent: BTreeMap<ecad_model::ItemId, &Vec<ecad_model::Pt>> = fans.values().flat_map(|f| f.bent.iter().map(|(i, p)| (*i, p))).collect();
     let mut map = HandleMap::default();
@@ -649,12 +624,12 @@ pub(crate) fn project_page_kept(
         crate::continuations::draw::colour(doc, &part, &mut e, colours);
         ents.push(e);
         map.insert_device_reference(part.rep, part.index, h);
-        if shows_contact_table(doc, part.rep) {
+        if ecad_electrical::references::devices::classify::shows_contact_table(doc, part.rep) {
             tables.entry(part.rep).or_default().push(h);
         }
     }
     for (rid, members) in tables.into_iter().filter(|(_, m)| m.len() > 1) {
-        groups.push(Group { name: contact_table_group(rid), description: String::new(), selectable: true, members });
+        groups.push(Group { name: format!("{ECAD_PREFIX}{TABLE_GROUP}{:032x}", rid.0), description: String::new(), selectable: true, members });
     }
     // PLC card frames: derived on every draw, never stored; mapped like the device reference parts.
     for part in crate::plc::draw::card::parts_on_page(doc, page) {

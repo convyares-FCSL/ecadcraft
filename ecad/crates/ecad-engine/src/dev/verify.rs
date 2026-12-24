@@ -128,7 +128,8 @@ pub fn verify_page_pending(
         crate::styles::draw::printable(drawing, &mut e);
         computed_key(&e)
     };
-    let (fans, hidden) = crate::project::cables_drawn(doc, page, fan, tol);
+    let (fans, hidden) =
+        ecad_electrical::cables::layout::cables_drawn(doc, page, fan, tol, &crate::cables::draw::font_width, &crate::styles::draw::LOOK);
     let mut fan_shown: BTreeMap<String, usize> = BTreeMap::new();
     let mut fan_expected: BTreeMap<String, usize> = BTreeMap::new();
     let mut tees_shown: Vec<(ecad_model::RouteId, Pt)> = Vec::new();
@@ -161,7 +162,7 @@ pub fn verify_page_pending(
         // A continuation's other-end text in Ink 2, as the page draws it.
         crate::continuations::draw::colour(doc, &part, &mut e, colours);
         *fan_expected.entry(computed_key(&e)).or_default() += 1;
-        if crate::project::shows_contact_table(doc, part.rep) {
+        if ecad_electrical::references::devices::classify::shows_contact_table(doc, part.rep) {
             table_parts.entry(part.rep).or_default().push(part.index);
         }
     }
@@ -457,7 +458,7 @@ pub fn verify_page_pending(
     for (rep, parts) in table_parts.iter().filter(|(_, p)| p.len() > 1) {
         wanted_groups += 1;
         let members: BTreeSet<Handle> = parts.iter().filter_map(|i| map.reference(*rep, *i)).collect();
-        let name = crate::project::contact_table_group(*rep);
+        let name = format!("{ECAD_PREFIX}{}{:032x}", crate::project::TABLE_GROUP, rep.0);
         if members.len() != parts.len() || groups.get(name.as_str()).is_none_or(|g| *g != members) {
             problems.push(format!("the contact table of representation {rep} is not grouped with exactly its parts"));
         }
