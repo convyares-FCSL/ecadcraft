@@ -141,7 +141,6 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | FIL-29 W | A page can be drawn on straight after a branch is made or shown | Built | Found by the saving lane |
 | FIL-30 | The opt-in picture tests look for the sheet's colours of today | Not built: five of them (cable view, core label, slash, drawing by mouse, cable references) look for the old magenta, cyan and red and fail when pictures are asked for | Found by the saving lane |
 | FIL-12 | A damaged file opens read-only at what is still sound | Partly: it is refused without a crash | Owner |
-| FIL-13 | Room in the records for a part taken from a library, for ladder pages, and for the drawing content of 0.2.11 | Not built | Owner |
 | FIL-14 W | Each cable slash remembers which cores it shows | Built | Design |
 | FIL-15 | A printed language held by the project, apart from the app's language | Not built | Owner |
 | FIL-28 | Images in a project (a logo, now and then a device photo, a nameplate or a switch setting) kept as items of their own in the file, named by a link in the history: each stored once, made smaller when added unless **Keep original** is ticked, read only when its page is shown, listed with size and use, and a **Clean up** for what no page, undo or issue needs; attachments must fit later | The store exists and holds drawings from 3D only; nothing writes an image. With DRW-26 for logos | Owner |
@@ -601,6 +600,7 @@ A real job from the first page to an issued book and a tested panel, with no hal
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
+| FIL-13 | Room in the records for what 0.4.0 and 0.5.0 store, such as a part taken from a library and ladder pages | Not built | Owner |
 | FIL-5 | The encoding and compression measured on what is stored by then, decided and built ([brief](briefs/eep-0003-binary-encoding.md)) | JSON records compressed with Zstandard | Owner |
 | FIL-6 | Snapshots kept apart from the program's own types | Not built | Design |
 | FIL-32 | The inspector page (`ecadinspect serve`) reads the file in the encoding and compression chosen, with every stored record in Raw and Readable, and the size of each part before and after compression. After FIL-5 and FIL-6 | It reads what is stored today | Owner |
