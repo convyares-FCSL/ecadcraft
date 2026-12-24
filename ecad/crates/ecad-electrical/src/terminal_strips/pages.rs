@@ -115,6 +115,11 @@ impl Geometry {
         }
     }
 
+    /// How far right of a terminal's middle a line steps from one clamp's side to the other's: just inside its edge.
+    pub fn bar_step(&self) -> f64 {
+        self.pitch / 2.0 - 0.8
+    }
+
     /// The lanes a strip's wire bridges share in the band's lower half.
     pub fn bridge_lanes(&self) -> usize {
         ((self.body / 2.0 - 4.0) / JUMPER_BAR_LANE_MM).floor().max(1.0) as usize

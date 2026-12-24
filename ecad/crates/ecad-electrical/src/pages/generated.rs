@@ -361,8 +361,8 @@ pub struct TRow {
 pub struct Marks {
     /// Column of the terminal box (its label centred in a 6 × 4 mm box).
     pub terminal_block_box: Option<usize>,
-    /// The bridge group whose dot this row carries, in the bridge column.
-    pub bridge: Option<(usize, usize)>,
+    /// The bridge column and the bridges whose dots this row carries there: each one's lane and group.
+    pub bridges: Option<(usize, Vec<(usize, usize)>)>,
     /// The cable column and whether this row starts or continues a cable's bracket.
     pub cable: Option<(usize, bool)>,
     /// A row of a ruled table (the ruled BOM page): its cells boxed by column rules.
@@ -932,7 +932,7 @@ const TERMINAL_BLOCK_COLUMNS: [(&str, f64); 11] = [
     ("Core", 14.0),
     ("Clamp 1 wire", 28.0),
     ("Terminal", 16.0),
-    ("Bridge", 30.0),
+    ("Bridge", 46.0),
     ("Clamp 2 wire", 28.0),
     ("Cable", 20.0),
     ("Core", 14.0),
@@ -961,6 +961,7 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
         rows.push(TRow { cells: vec![head], heading: true, ..TRow::default() });
         // The cable each side's last line carried: a cable's name shows on its first line only.
         let mut last_cable: [Option<ecad_model::CableId>; 2] = [None, None];
+        let bridge_lines = s.bridge_lines();
         for item in s.plan(true) {
             let (ri, r) = match item {
                 crate::terminal_strips::strip_model::PlanItem::Block(i, r) => (i, r),
@@ -1001,9 +1002,16 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                     }
                 }
                 let m = m.into_iter().collect::<String>().trim_end().to_string();
-                // Where the terminal breaks the net, the clamp each bar is on.
-                s.bar_clamps(ri).map_or(m.clone(), |clamps| format!("{m} clamp {clamps}"))
+                // Where the terminal breaks the net, the clamp each bar and each bridge is on.
+                let bars = s.bar_clamps(ri).map_or(m.clone(), |clamps| format!("{m} clamp {clamps}"));
+                let bridges = r.bridge_clamps().filter_map(|(_, clamps)| clamps).collect::<Vec<_>>().join(", ");
+                match (bars.is_empty(), bridges.is_empty()) {
+                    (_, true) => bars,
+                    (true, false) => format!("bridge clamp {bridges}"),
+                    (false, false) => format!("{bars}, bridge clamp {bridges}"),
+                }
             };
+            let dots: Vec<(usize, usize)> = bridge_lines.iter().filter(|b| b.points.iter().any(|p| p.0 == ri)).map(|b| (b.lane, b.group)).collect();
             // A PE mark only on a one-level PE terminal (an L/N/PE level shows `1.PE`).
             let pe_mark = r.pe && !r.ty.multi();
             if r.connection_point.is_none() {
@@ -1057,7 +1065,7 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                 ];
                 let marks = Marks {
                     terminal_block_box: (i == 0).then_some(TERMINAL_COLUMN),
-                    bridge: r.bridge_group.filter(|_| i == 0).map(|g| (TERMINAL_COLUMN + 1, g)),
+                    bridges: (i == 0 && !dots.is_empty()).then(|| (TERMINAL_COLUMN + 1, dots.clone())),
                     cable: mark2.map(|st| (7, st)).or(mark1.map(|st| (1, st))),
                     ..Marks::default()
                 };

@@ -1,6 +1,8 @@
 //! The engine half of [`ecad_electrical::pages::generated`]: a generated page's sheets drawn as frame and content
 //! parts in paper millimetres, from the rows and sheets the rules work out.
 
+use std::collections::BTreeMap;
+
 use ecad_canvas::doc::{EntityKind, HAlign, Text, VAlign};
 use ecad_canvas::geom::Vec3;
 use ecad_model::document::book::Book;
@@ -15,6 +17,9 @@ use ecad_electrical::pages::generated::*;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_model::look::TextDraw;
 use {crate::styles::draw::DrawStyles, ecad_model::look::TextKind};
+
+/// The space between two bridges' lines in the terminal plan's bridge column.
+const BRIDGE_LANE_MM: f64 = 2.0;
 
 /// Draws in paper millimetres, sheet origin at `x0`.
 pub struct Draw {
@@ -178,7 +183,8 @@ fn content(
         y -= row_mm();
     }
     let left_of = |c: usize| l + widths.iter().take(c).sum::<f64>();
-    let mut last_dot: Option<(usize, f64)> = None;
+    // Where each bridge's last dot is, by group.
+    let mut last_dots: BTreeMap<usize, f64> = BTreeMap::new();
     for row in page_rows {
         if row.heading {
             let text = row.cells.first().map_or("", String::as_str);
@@ -190,7 +196,7 @@ fn content(
             } else {
                 d.text((l + 1.0, y - row_mm() / 2.0), heading, text, HAlign::Left, None, Some(r - l - 2.0));
             }
-            last_dot = None;
+            last_dots.clear();
         } else if row.marks.ruled {
             ruled_row(doc, &mut d, l, y, &widths, row, cell_draw, header);
         } else {
@@ -210,20 +216,20 @@ fn content(
                 } else if right(c) {
                     d.text((x + w - 1.0, mid), cell_draw, cell, HAlign::Right, aci, Some(w - 2.0));
                 } else {
-                    d.text((x + 1.0, mid), cell_draw, cell, HAlign::Left, aci, Some(w - 2.0));
+                    // Clear of the bridges' dots at the column's right.
+                    let lanes = row.marks.bridges.iter().filter(|(at, _)| *at == c).flat_map(|(_, on)| on).map(|(lane, _)| lane + 1).max();
+                    let dots = lanes.map_or(0.0, |n| 2.0 + (n - 1) as f64 * BRIDGE_LANE_MM);
+                    d.text((x + 1.0, mid), cell_draw, cell, HAlign::Left, aci, Some(w - 2.0 - dots));
                 }
                 x += w;
             }
-            if let Some((c, group)) = row.marks.bridge {
+            for (c, lane, group) in row.marks.bridges.iter().flat_map(|(c, on)| on.iter().map(|(lane, group)| (*c, *lane, *group))) {
                 // At the column's right: the jumper bars are written at its left.
-                let cx = left_of(c) + widths.get(c).copied().unwrap_or(0.0) - 3.0;
+                let cx = left_of(c) + widths.get(c).copied().unwrap_or(0.0) - 3.0 - lane as f64 * BRIDGE_LANE_MM;
                 d.dot((cx, mid), 0.5);
-                if let Some((g, y0)) = last_dot
-                    && g == group
-                {
+                if let Some(y0) = last_dots.insert(group, mid) {
                     d.line((cx, y0), (cx, mid));
                 }
-                last_dot = Some((group, mid));
             }
             if let Some((c, starts)) = row.marks.cable {
                 let x0 = left_of(c) + 0.5;

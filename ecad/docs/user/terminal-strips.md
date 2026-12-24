@@ -25,7 +25,8 @@ number.
 
 On a wire that runs across the page the block lies along the wire, clamp 1 on the left and clamp 2 on the right, and its
 number is below the wire. This holds for every type, for one block or many, and with **Place Symbol** too, unless you
-turn the symbol yourself first. A whole multi-level block has its clamps left and right, so it is not turned. Blocks
+turn the symbol yourself first. A whole multi-level block (level **All**) has its clamps left and right, so it is turned on
+a wire that runs down the page instead: clamp 1 at the top, its levels side by side from left to right. Blocks
 already placed stay as they are; to turn one, select it and use **Rotate** by 90° about its middle: its wires follow.
 
 The strip's tag prints once per row or column of its blocks on a page, to the left of the first one (the leftmost of
@@ -79,7 +80,8 @@ Hovering a terminal block shows its label, its type and level, and what each cla
   their own**) with **Make strip position**: it becomes a fuse position of the nearest strip on the page,
   keeping its wires and rating. Also by search (Ctrl+K, **Make strip position**) or `toposition`.
 - A bridge made of real wire is drawn with **Bridge** in the **Wire** group: a wire between two terminal
-  blocks of one strip.
+  blocks of one strip. On a fuse or disconnect terminal it is on the clamp its wire lands on: the strip page draws it
+  there, and the terminal plan, the Reports table and the CSV name the clamp (`bridge clamp 2`).
 
 ## The strip in the inspector
 
@@ -176,7 +178,8 @@ one terminal to clamp 2 of another shows a stub at each.
 Bars that meet on one terminal and clamp are joined and read as one line. Bars that are not joined never share a line:
 where several run along one row (L, N and PE, for example), each has a line of its own beside the terminals, with a dot on
 exactly the terminals it joins. A line that crosses a wire without a dot does not join it. Two bars side by side are
-drawn at different heights. A bar that would run through a PE terminal's earth mark is drawn beside the terminals too,
+drawn at different heights. A bar that would run through a PE terminal's earth mark, or whose stub would reach a
+terminal it does not join (the next level of a multi-level terminal placed whole), is drawn beside the terminals too,
 with a dot on each it joins.
 
 To keep a jumper bar but stop drawing it, hide it: **Hide** in the Jumper tool before you finish, or `jumper {"jumper_bar": {...}, "shown": false}`. A hidden jumper bar still joins its positions into one net and is still on the parts list. Erasing a drawn jumper bar line deletes the jumper bar.
@@ -188,7 +191,8 @@ To keep a jumper bar but stop drawing it, hide it: **Hide** in the Jumper tool b
 
 On a multi-level strip a jumper bar joins one level across positions (the `+` levels of a sensor strip,
 for example) or the levels of one position. On a fuse or disconnect level a jumper bar is on clamp 1 unless its
-positions say clamp 2: `1.1/2-4.1/2`, or `1, 2.1/2` for clamp 1 of terminal 1 and clamp 2 of terminal 2. The terminal
+positions say clamp 2: `1.1/2-4.1/2`, or `1, 2.1/2` for clamp 1 of terminal 1 and clamp 2 of terminal 2. To move a bar
+back from clamp 2, type clamp 1 out: `1.1/1-4.1/1`; positions typed with no clamp keep the clamp the bar is on. The terminal
 plan, the Reports table and the CSV name the clamp on such a terminal (`clamp 2`). The BOM counts jumper bars as bought: jumper bars that meet in a lane on one
 level are one run, and each part's runs are cut from bars of the bar size (10 unless the strip or project says
 otherwise). A run longer than a bar is a row, bought as whole bars of its own (a 24-position row takes 3 bars of
@@ -221,7 +225,8 @@ Add a generated page from **New page ▾** in the Book (see [Pages](pages.md#gen
   none where it only passes; bars that meet on one terminal read as one line. It is dashed where it skips a terminal
   of its level. On a fuse or disconnect terminal the dot is on the side of the break its clamp is on: above it for clamp 1,
   below it for clamp 2. A bar that joins clamp 1 of one terminal and clamp 2 of another steps from one side to the other
-  between them. The name of the potential a terminal carries stands over it, once for a group of neighbours on the same potential, with a line on to the last of
+  between them. Each wire bridge is a line of its own too, with its number at its first terminal: in the lower half, or
+  where a fuse or disconnect terminal is on it, at its clamps as a bar is, next to the bars. The name of the potential a terminal carries stands over it, once for a group of neighbours on the same potential, with a line on to the last of
   them; terminals with none have no name, and a net that joins two potentials names both (`L1 + L3`). Where a fuse's or
   disconnect's clamp 2 carries another potential, that one stands below. Accessories (end plates, end stops,
   partitions) are columns of their own, drawn only where the strip has them; markers are small boxes on top.
