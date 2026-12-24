@@ -139,12 +139,13 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | FIL-10 W | Locations inside locations (site, room, cabinet) and functions as trees, with move and merge ([brief](briefs/structure-tree-design.md)) | Built | Owner |
 | FIL-25 W | Locations and functions lose their unused tag and keep a description per language; with FIL-10 | Built: the tag is gone; each description is kept under its language, typed in Properties, the table or by command, and the drawings show the drawing language's, else the first there is. Two branches that add one code merge into one entry | Review |
 | FIL-29 W | A page can be drawn on straight after a branch is made or shown | Built | Found by the saving lane |
-| FIL-30 | The opt-in picture tests look for the sheet's colours of today | Not built: five of them (cable view, core label, slash, drawing by mouse, cable references) look for the old magenta, cyan and red and fail when pictures are asked for | Found by the saving lane |
+| FIL-30 W | The opt-in picture tests look for the sheet's colours of today | Built: they take each colour from the sheet shown, and the drawing's ink from the canvas | Found by the saving lane |
 | FIL-12 W | A damaged file opens read-only at what is still sound | Built | Owner |
 | FIL-14 W | Each cable slash remembers which cores it shows | Built | Design |
 | FIL-15 W | A printed language held by the project, apart from the app's language | Built | Owner |
 | FIL-28 W | Images in a project (a logo, now and then a device photo, a nameplate or a switch setting) kept as items of their own in the file, named by a link in the history: each stored once, made smaller when added unless **Keep original** is ticked, read only when its page is shown, listed with size and use, and a **Clean up** for what no page, undo or issue needs; attachments must fit later | Built: images are kept, made smaller, listed in Library ▸ Images, checked and cleaned up; placed on a page by hand or by command, moved, sized and turned there, and drawn in the window, in pictures and in the PDF, each held once; a device's own images are in its panel. With DRW-26 for logos | Owner |
 | FIL-31 W | No code kept for old files before 0.5.0: a file of another version is refused with one plain sentence, and the read-only opening of older files, the notes on old formats and the pinned hashes of record versions 2 to 12 go | Built | Owner |
+| FIL-35 W | A command costs its edit and nothing you can notice more on a large project, by hand or by an agent, and the window never stands still for it | Partly. On the large bench project (500 pages, 25,000 wires): an agent's wire answers in 15 ms (was 6.7 s) and a refused command in 5 ms (was 3.2 s); through the window a wire answers in 0.09 s (was 8.2 s); the longest frame of a wire drawn by hand is 70 to 95 ms (was 1.5 s). Left: Checks, reports and lists follow a command instead of running in it, so that a call adds at most 2 ms to the edit and no frame takes over 16 ms; the first command of an agent's session without a window waits 2 s for the Checks list (was 6 s) | Owner |
 | FIL-33 | A drawing from 3D is in the file at once, as an added image is, so a crash in the 2 seconds before the write cannot lose it | The recovery journal holds steps, not files: read in the code, not tried | Found by the devices lane |
 
 **Checks**
@@ -430,6 +431,9 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-27 | Portrait and A4 sheets | A3 to A0 landscape | Design |
 | DRW-29 | Choose what lies on top where shapes overlap, once they can be filled | Refused: a page keeps no draw order | Use |
 | DRW-31 | Page kind and Page type defined and shown in full; a drawn page called drawn | "Type" alone; "schematic" for any drawn page | Review |
+| DRW-33 | The grid lies under the drawing: its dots no longer cover lines, texts and wire end marks | The dots are painted last, so each one makes a gap in a line on the grid and hides the middle of a green wire end dot | Found by the format lane |
+| DRW-34 | What a tool says beside the pointer (`-> 3 wires`, `-> refused: ...`) can be read | The typing box covers most of it | Found by the format lane |
+| DRW-35 | A cable's own texts and marks keep clear of each other | On a slash the top core number lies on the cable's type; on a flag pointing right the reference ring, and the error disc of one with no other end, cover the first character | Found by the format lane |
 
 **Libraries and symbols**
 

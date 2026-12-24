@@ -87,8 +87,9 @@ fn the_demo_nets_and_wire_numbers() {
         labels.dedup();
         shown.extend(labels);
     }
+    let mut places = ecad_model::naming::numbering::Places::new(&doc);
     let checks: Vec<String> =
-        ecad_engine::checks::all(&doc, 1e-9).iter().map(|c| format!("{:?} {} {}", c.kind, c.locator(&doc), c.which())).collect();
+        ecad_engine::checks::all(&doc, 1e-9).iter().map(|c| format!("{:?} {} {}", c.kind, c.locator(&mut places), c.which())).collect();
     // Recorded from the build. Page 1: L1-L3 on each side of the isolator -Q01, N and PE on their buses, L1 and N
     // through the control supply breaker -Q02, and the PSU outputs, which run through continuations 24V and 0V.
     // Page 2: L1-L3 through the motor breaker, contactor and overload, to the cable reference. Page 3: 24V-01 on to

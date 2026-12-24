@@ -3,12 +3,12 @@
 //!
 //! **Update map.** The source is a copy of the project's kept checks list (its `ChecksView` keeps
 //! it from each transaction's effects) and the report models' checks. It is copied again only when
-//! their revision moved; the copy is compared with the last one by each row's identity, and only
-//! rows that appeared or went are patched in the table. Every other commit: nothing. Full rebuild
+//! their revision moved; the copy is compared with the last one, only a row that differs has its
+//! identity worked out, and only rows that appeared or went are patched in the table. Every other commit: nothing. Full rebuild
 //! only on first show, a new project or a changed Show filter.
 
 use ecad_text_macros::{en, tr};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 
 use ecad_widgets::prim::Tone;
@@ -132,17 +132,25 @@ pub fn fix_names(f: Fix) -> Vec<String> {
 #[derive(Debug)]
 pub struct ChecksSource {
     cols: Vec<Column>,
+    /// The rows in book order, and the key of each at the same place.
+    rows: Vec<Row>,
     keys: Vec<CheckKey>,
-    rows: HashMap<CheckKey, Row>,
+    /// Where each key's row is.
+    places: HashMap<CheckKey, usize>,
+    /// Row identities worked out by the last [`ChecksSource::set`] (tests: only the rows that differ).
+    pub identified: usize,
     /// Fix buttons are offered (the project can be written).
     pub fixes: bool,
 }
 
 impl Default for ChecksSource {
     fn default() -> Self {
-        Self { cols: columns(false), keys: Vec::new(), rows: HashMap::new(), fixes: true }
+        Self { cols: columns(false), rows: Vec::new(), keys: Vec::new(), places: HashMap::new(), identified: 0, fixes: true }
     }
 }
+
+/// How far down the old rows the same row is looked for: past the rows that went from between two that stay.
+const LOOK_AHEAD: usize = 32;
 
 fn identity(r: &Row) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -155,7 +163,17 @@ fn identity(r: &Row) -> u64 {
 impl ChecksSource {
     /// The row of `key`.
     pub fn row(&self, key: CheckKey) -> Option<&Row> {
-        self.rows.get(&key)
+        self.rows.get(self.place(key)?)
+    }
+
+    /// Where the row of `key` is in the book order.
+    pub fn place(&self, key: CheckKey) -> Option<usize> {
+        self.places.get(&key).copied()
+    }
+
+    /// The rows, in book order.
+    pub fn rows(&self) -> &[Row] {
+        &self.rows
     }
 
     /// Show the columns of the ignored rows, or of the open ones. Returns whether they changed.
@@ -167,26 +185,50 @@ impl ChecksSource {
     }
 
     /// Replace the rows with `rows` (in book order). Returns what the table must do: the keys that
-    /// appeared or went.
-    pub fn set(&mut self, rows: &[Row]) -> Changed<CheckKey> {
+    /// appeared or went. A row equal to an old one keeps its identity: writing out every row to know it
+    /// again is most of the time of a long list.
+    pub fn set(&mut self, rows: Vec<Row>) -> Changed<CheckKey> {
         let mut seen: HashMap<u64, u32> = HashMap::new();
         let mut keys = Vec::with_capacity(rows.len());
-        let mut map = HashMap::with_capacity(rows.len());
-        for r in rows {
-            let id = identity(r);
+        let mut places = HashMap::with_capacity(rows.len());
+        // Both lists are in book order: the old row to look at next.
+        let mut next = 0usize;
+        self.identified = 0;
+        // The old rows that keep their key, and the keys no old row was found for: only the others can have gone or
+        // appeared.
+        let mut stays = vec![false; self.keys.len()];
+        let mut fresh = Vec::new();
+        for (i, r) in rows.iter().enumerate() {
+            let same = self.rows.iter().zip(&self.keys).enumerate().skip(next).take(LOOK_AHEAD).find(|(_, (old, _))| *old == r);
+            let old = same.map(|(at, (_, key))| (at, *key));
+            let id = match old {
+                Some((at, key)) => {
+                    next = at + 1;
+                    key.0
+                }
+                None => {
+                    self.identified += 1;
+                    identity(r)
+                }
+            };
             let n = seen.entry(id).or_insert(0);
             let k = (id, *n);
             *n += 1;
+            match old {
+                Some((at, key)) if key == k => stays.get_mut(at).into_iter().for_each(|s| *s = true),
+                _ => fresh.push(k),
+            }
             keys.push(k);
-            map.insert(k, r.clone());
+            places.insert(k, i);
         }
-        let old: BTreeSet<CheckKey> = self.keys.iter().copied().collect();
-        let new: BTreeSet<CheckKey> = keys.iter().copied().collect();
-        let touched: Vec<CheckKey> = old.symmetric_difference(&new).copied().collect();
+        let went = self.keys.iter().zip(&stays).filter(|(k, stays)| !**stays && !places.contains_key(k)).map(|(k, _)| k);
+        let mut touched: Vec<CheckKey> = went.chain(fresh.iter().filter(|k| !self.places.contains_key(k))).copied().collect();
+        touched.sort_unstable();
         // A row whose place in the book order moved without changing (rare) is patched too.
         let moved = keys != self.keys && touched.is_empty();
         self.keys = keys;
-        self.rows = map;
+        self.rows = rows;
+        self.places = places;
         if moved {
             Changed::All
         } else if touched.is_empty() {
@@ -209,11 +251,11 @@ impl TableSource for ChecksSource {
     }
 
     fn contains(&self, key: CheckKey) -> bool {
-        self.rows.contains_key(&key)
+        self.places.contains_key(&key)
     }
 
     fn cell(&self, key: CheckKey, col: ColumnId) -> Cell {
-        let Some(r) = self.rows.get(&key) else { return Cell::Empty };
+        let Some(r) = self.row(key) else { return Cell::Empty };
         let count = count_row(r.check.kind);
         match col {
             SEVERITY => match r.check.severity() {
@@ -238,7 +280,7 @@ impl TableSource for ChecksSource {
     }
 
     fn row_label(&self, key: CheckKey, _: &ecad_widgets::table::Words) -> String {
-        self.rows.get(&key).map(cp::row_label).unwrap_or_default()
+        self.row(key).map(cp::row_label).unwrap_or_default()
     }
 
     fn chips(&self) -> &[&'static str] {
@@ -249,10 +291,10 @@ impl TableSource for ChecksSource {
 
     fn chip(&self, key: CheckKey, chip: usize) -> bool {
         if chip == IGNORED_CHIP {
-            return self.rows.get(&key).is_some_and(|r| r.ignored.is_some());
+            return self.row(key).is_some_and(|r| r.ignored.is_some());
         }
         let want = [Severity::Error, Severity::Warning, Severity::Info].get(chip).copied();
-        self.rows.get(&key).is_some_and(|r| Some(r.check.severity()) == want)
+        self.row(key).is_some_and(|r| Some(r.check.severity()) == want)
     }
 
     fn apart(&self) -> Option<usize> {
