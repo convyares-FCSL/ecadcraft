@@ -576,7 +576,7 @@ pub(crate) fn count_checks(doc: &Document, c: DeviceId) -> Vec<(Sentence, Option
             let first = rows.iter().find(|r| r.state == State::Over && r.power == power && r.kind == kind);
             (
                 Sentence::new("{tag}: {drawn} {class} {kind} drawn, part offers {offered} ({text})")
-                    .with("tag", tag.clone())
+                    .with("tag", Fill::own(tag.clone()))
                     .with("drawn", drawn)
                     .with("class", Fill::Word(if power { "power" } else { "auxiliary" }))
                     .with("kind", Fill::Word(kind.upper()))
@@ -627,7 +627,7 @@ pub(crate) fn title_check(doc: &Document, c: DeviceId, m: &dyn Look) -> Option<(
         return None;
     }
     let which = Sentence::new("The contact table of {tag} overlaps the title block on page {page}.")
-        .with("tag", crate::devices::tags::tag_words(doc, c))
-        .with("page", crate::references::cables::page_number(doc, t.page));
+        .with("tag", Fill::own(crate::devices::tags::tag_words(doc, c)))
+        .with("page", Fill::own(crate::references::cables::page_number(doc, t.page)));
     Some((which, t.page, t.top))
 }

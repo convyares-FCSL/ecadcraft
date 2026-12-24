@@ -65,7 +65,8 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **not drawn** | A cable built in Project ▸ Cables that has no wires and no slash yet. It is shown as `not drawn`, never as an error. |
 | **assign** | Make wires the cores of an existing cable, by slashing them or with **Add to cable**. |
 | **planned end** | Where each end of a cable is meant to be, as a function and location (`=PUMP +CAB1` at the cabinet end), set before it is drawn. |
-| **gland** | The cable gland at each end of a cable, by its thread size (`M20`). |
+| **gland** | The cable gland at an end of a cable. A **gland type** (`GlandType`) is a library entry: its gland size (`M20`), the cable diameters it takes, whether it is for shielded or armoured cable, and its part. An end's gland is **picked** by hand, **chosen by rule**, or there is none (`EndGland`). |
+| **shield connected inside** | A cable end whose shield is joined to earth inside the enclosure, not in the gland. |
 | **drawing order** | Page in book order, then column, then row of the sheet grid, then top to bottom and left to right inside a cell. Renumber and Finalise number in it. |
 | **fixed** | A tag or wire number chosen by hand that Renumber and Finalise never change (`F`). Typing a tag fixes it. |
 | **provisional tag** | A placeholder tag (`-K?3`, `-W?1`, wire `24V-?`) that **Finalise numbering** replaces. Not issued. |
@@ -131,6 +132,8 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **fill** | — | How much of a trunking run's cross-section the wires through it take, as a percentage, against its limit. |
 | **cut-out** | `PanelItemKind::CutOut`, `Datasheet::cut_out` | A hole in the plate or door: drawn by hand (fan, gland plate, handle) or from a door device's datasheet (a 22.5 mm push-button hole). |
 | **datasheet values** | `Datasheet` | The typed values from a device's datasheet that the drawing and Power need: its size, how it mounts, its door cut-out, a terminal strip's pitch, and its power values. Typed on the device until the parts catalogue. |
+| **consumable** | `PartLine::consumable` | What is cut or used up and bought for the job, listed in the BOM's own group: a rail, trunking run and busbar by what they are, anything else by its tick (ferrules, labels, cable ties). |
+| **stock length** | `PartLine::stock_length` | The length one piece of a part is sold in, when it is cut to length: a 2 m DIN rail. The lengths made from it are its **cuts**. |
 | **not in panel yet** | — | A device of an enclosure's location with no footprint, still to place. |
 | **panel standard values** | `panel.*` registry entries | A standard's or project's panel values: a new enclosure's size (`panel.enclosure.size`, `600x800x250`) and plate margin (35 mm), the snap step (5 mm), the placeholder size of a device with no size (`45x90`), the trunking fill limit (50 %), the reach beside a run that counts a device's wires (100 mm), the trunking sizes (width × depth, 25 to 120 mm) and the wire outer diameters by cross-section (`1.5=2.9, 2.5=3.5`), which ship empty: they are maker or standard data you type. |
 | **panel exchange file** | `PanelExchange` | One enclosure written for a 3D program: the enclosure, its faces and runs, and its devices with their ids, tags, parts, sizes and placements. |
@@ -198,7 +201,7 @@ The full definitions and their rules are in [PLC](../design/plc.md).
 | **address** | What the PLC program calls the channel: automatic by slot and channel (`I2.3`, `%IX2.3`, `I:3/03`), or typed. |
 | **used**, **reserved**, **spare** | A channel with a wire on any of its terminals; one with no wire but a description or a PLC variable; one with none of them. |
 | **head** | The CPU or bus coupler of a node. Its place is called **Head** and is not one of the slots the node counts. |
-| **I/O list** | One row per channel of every slot: node, slot, channel, address, pins, description, what it is wired to, wire number, place. |
+| **I/O list** | One row per channel of every slot, under its node and slot: address, PLC variable, description, signal, safe state, terminal, what it goes to, page. |
 
 ## Connectors
 

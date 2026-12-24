@@ -304,6 +304,11 @@ impl Reports {
         self.filter();
     }
 
+    /// The loose item of the row picked in Devices ▸ Parts list, when that row is one item's.
+    pub(crate) fn picked_item(&self) -> Option<ecad_model::LoosePartId> {
+        self.list.parts.picked.filter(|_| self.preview)
+    }
+
     /// Forget the copy.
     pub fn invalidate(&mut self) {
         self.seen = None;

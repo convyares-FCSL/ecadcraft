@@ -410,11 +410,21 @@ fn article_numbers_column_command_and_conflict() {
     let path = dir.join("bom.csv");
     f.h.run("bom", json!({"path": path.to_string_lossy()})).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(text.starts_with("\u{feff}Location,Qty,Unit,Tags,Description,Manufacturer,Manufacturer Part No,Supplier,Supplier Part No\r\n"), "{text}");
+    assert!(
+        text.starts_with(
+            "\u{feff}Location,Function,Qty,Unit,Pack size,Tags,Description,Manufacturer,Manufacturer Part No,Supplier,Supplier Part No,Consumable,Stock length,Cut lengths\r\n"
+        ),
+        "{text}"
+    );
     f.h.run("setdefault", json!({"key": "bom.column.article", "level": "project", "value": "off"})).unwrap();
     f.h.run("bom", json!({"path": path.to_string_lossy()})).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(text.starts_with("\u{feff}Location,Qty,Unit,Tags,Description,Manufacturer,Manufacturer Part No\r\n"), "{text}");
+    assert!(
+        text.starts_with(
+            "\u{feff}Location,Function,Qty,Unit,Pack size,Tags,Description,Manufacturer,Manufacturer Part No,Consumable,Stock length,Cut lengths\r\n"
+        ),
+        "{text}"
+    );
     same_as_built(&mut f.h);
 }
 

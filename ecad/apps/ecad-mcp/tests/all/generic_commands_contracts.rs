@@ -395,6 +395,8 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         c.exec("setdefault", json!({"key": "symbol.coil.prefix", "level": "project", "value": "Q"}));
         json!({"key": "symbol.coil.prefix"})
     }),
+    ("checkrule", |_, _| json!({"check": "open-end", "on": "no"})),
+    ("ignorecheck", |c, _| json!({"finding": c.exec("checks", json!({"limit": 1}))["checks"][0]["finding"], "reason": "As built"})),
     ("fieldrule", |_, _| json!({"field": "part.order_code", "name": "Article No"})),
     ("applyfielddefaults", |c, _| {
         c.exec("fieldrule", json!({"field": "part.order_code", "required": "yes"}));

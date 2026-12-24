@@ -195,12 +195,12 @@ fn location_and_function_are_written_as_modify_device() {
     assert_ne!(h.doc().devices()[&c].location, o.location);
 }
 
-/// Placing a connector stores its symbol's family; `setprop` of its pins, pin names, a half's part
-/// and an ignored row writes one `ModifyDevice` each; a bad value is refused with words.
+/// Placing a connector stores its symbol's family; `setprop` of its pins, pin names and a half's
+/// part writes one `ModifyDevice` each; a bad value is refused with words.
 #[test]
 fn connector_fields_are_written_as_modify_device() {
     use ecad_model::Op;
-    use ecad_model::objects::devices::{ConnectorCheck, ConnectorFamily, DeviceType};
+    use ecad_model::objects::devices::{ConnectorFamily, DeviceType};
     let mut h = H::new(7204);
     let c: DeviceId = id(&crate::common::place(&mut h, "dsub9s", (100.0, 100.0)), "device");
     let family = |h: &mut H| match &h.doc().devices()[&c].device_type {
@@ -208,9 +208,7 @@ fn connector_fields_are_written_as_modify_device() {
         _ => None,
     };
     assert_eq!(family(&mut h), Some(ConnectorFamily::Dsub), "the symbol's family is stored");
-    for (key, value) in
-        [("pins", "8"), ("pin_names", "A,B,C"), ("half.s.maker", "Acme"), ("half.p.part_number", "PLG-9"), ("ignore.connector-size", "yes")]
-    {
+    for (key, value) in [("pins", "8"), ("pin_names", "A,B,C"), ("half.s.maker", "Acme"), ("half.p.part_number", "PLG-9")] {
         h.run("setprop", json!({"device": c.hex(), "key": key, "value": value})).unwrap();
         let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
         assert!(matches!(ops.as_slice(), [Op::ModifyDevice { .. }]), "{key}: {ops:?}");
@@ -218,15 +216,9 @@ fn connector_fields_are_written_as_modify_device() {
     }
     let d = h.doc().devices()[&c].clone();
     assert!(d.properties.is_empty(), "{d:?}");
-    let DeviceType::Connector(x) = &d.device_type else { panic!("{d:?}") };
-    assert!(x.ignored.contains(&ConnectorCheck::Size));
-    for (key, value, want) in [
-        ("pins", "65", "1 to 64"),
-        ("pin_names", "A,a", "twice"),
-        ("half.x.maker", "Acme", "no half"),
-        ("half.s.colour", "red", "field is one of"),
-        ("ignore.wire-colour", "yes", "connector ignores"),
-    ] {
+    for (key, value, want) in
+        [("pins", "65", "1 to 64"), ("pin_names", "A,a", "twice"), ("half.x.maker", "Acme", "no half"), ("half.s.colour", "red", "field is one of")]
+    {
         let e = h.run("setprop", json!({"device": c.hex(), "key": key, "value": value})).unwrap_err();
         assert!(e.contains(want), "{key}: {e}");
     }

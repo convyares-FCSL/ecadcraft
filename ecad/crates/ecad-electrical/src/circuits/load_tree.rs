@@ -9,7 +9,8 @@
 //!   stored role is `output`. A power supply or transformer whose points have no role feeds nothing and
 //!   is a branch of nothing ([`lacks_supply_side`]); its points' names are never read for it.
 //!   Pass-through devices are crossed as the rating trace crosses them (strip positions,
-//!   connector pins, contacts and RCDs by pin pairs). A load reached is added once. Another source's
+//!   connector pins, contacts and RCDs by pin pairs). A fuse terminal's own strip is crossed like any other: only the
+//!   fuse terminal itself is the source. A load reached is added once. Another source's
 //!   supply side reached (a protective device's line side, a point whose role is `supply`) makes it a
 //!   **branch** and stops there. A net whose potential is a `return` or
 //!   `earth` kind is never walked. Any other device stops that branch. At most [`MAX_TREE_NETS`] nets per
@@ -84,6 +85,20 @@ impl SourceType {
     }
 }
 
+/// Where a connection point of a walked net leads: how current comes into the net there, or leaves it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum To {
+    /// The source's own output.
+    Output,
+    Load(DeviceId),
+    /// The supply side of a source under it.
+    Source(SourceKey),
+    /// Another net, across a device, and the point of it that is crossed to: one past this one, or one that leads to it.
+    Net(NetKey, ConnectionPointId),
+    /// Another connection point of the same net, across a device.
+    Point(ConnectionPointId),
+}
+
 /// One source's walk.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Walk {
@@ -95,27 +110,21 @@ pub struct Walk {
     pub through: BTreeMap<DeviceId, String>,
     /// The sources it feeds.
     pub branches: BTreeSet<SourceKey>,
-    /// Each net reached by crossing a device, and the net it was crossed from (a net the walk
-    /// started on has none): a load's nets up to its source are the chains of the nets it was
-    /// reached on.
+    /// Each net reached by crossing a device, and the net it was first crossed from (a net the walk
+    /// started on has none). There may be other ways to it ([`super::ways`]).
     pub parent: BTreeMap<NetKey, NetKey>,
     /// Each branch and every net it was reached on (each pole of a downstream breaker).
     pub branch_nets: BTreeMap<SourceKey, BTreeSet<NetKey>>,
+    /// Of each net it walked, the connection points that lead somewhere ([`super::wire_loads`]).
+    pub at: BTreeMap<NetKey, Vec<(ConnectionPointId, To)>>,
     /// It stopped at [`MAX_TREE_NETS`].
     pub bounded: bool,
 }
 
 impl Walk {
-    /// Net `n` and the nets it was reached through, up to the net the walk started on.
-    pub fn chain(&self, n: NetKey) -> impl Iterator<Item = NetKey> + '_ {
-        let mut at = Some(n);
-        let mut left = self.nets.len() + 1;
-        std::iter::from_fn(move || {
-            let here = at?;
-            left = left.checked_sub(1)?;
-            at = self.parent.get(&here).copied();
-            Some(here)
-        })
+    /// The nets it started on: those of the source's outputs, and those it feeds through a potential only.
+    pub fn starts(&self) -> impl Iterator<Item = NetKey> + '_ {
+        self.nets.iter().copied().filter(|n| !self.parent.contains_key(n))
     }
 }
 
@@ -243,11 +252,10 @@ pub fn outputs(doc: &Document, key: &SourceKey, ty: SourceType) -> Vec<Connectio
 pub(crate) fn poles(doc: &Document, key: &SourceKey, ty: SourceType, walk: &Walk, at: &BTreeSet<NetKey>) -> BTreeSet<NetKey> {
     let conn = doc.connectivity();
     let net_of = |t: ConnectionPointId| conn.net_of(&Node::ConnectionPoint(t));
-    let start = || walk.nets.iter().copied().filter(|n| !walk.parent.contains_key(n));
     let outs: Vec<(String, NetKey)> = outputs(doc, key, ty).into_iter().filter_map(|t| Some((label(doc, t), net_of(t)?))).collect();
     let all: BTreeSet<NetKey> = outs.iter().map(|(_, n)| *n).collect();
     if all.len() < 2 {
-        return start().collect();
+        return walk.starts().collect();
     }
     let mut own = BTreeSet::new();
     for t in at.iter().filter_map(|n| conn.net(*n)).flat_map(|net| &net.connection_points) {
@@ -255,14 +263,21 @@ pub(crate) fn poles(doc: &Document, key: &SourceKey, ty: SourceType, walk: &Walk
         if doc.connection_points().get(t).and_then(|x| x.device()) != Some(key.device) || outs.iter().any(|(o, _)| *o == l) {
             continue;
         }
-        let Some((_, n)) = pair(&l).and_then(|p| outs.iter().find(|(o, _)| *o == p)) else { return start().collect() };
+        let Some((_, n)) = pair(&l).and_then(|p| outs.iter().find(|(o, _)| *o == p)) else { return walk.starts().collect() };
         own.insert(*n);
     }
     if own.is_empty() {
-        return start().collect();
+        return walk.starts().collect();
     }
+    with_loose(doc, walk, &all, own)
+}
+
+/// The output nets `own` of a source, of all its output nets `all`, with the nets its walk `walk` feeds through a potential only:
+/// those on a potential of `own`, or on one that none of `all` is on.
+fn with_loose(doc: &Document, walk: &Walk, all: &BTreeSet<NetKey>, mut own: BTreeSet<NetKey>) -> BTreeSet<NetKey> {
+    let conn = doc.connectivity();
     let name = |n: NetKey| conn.net(n).and_then(|net| wiring::net_potential(doc, net).name);
-    let loose: Vec<NetKey> = start().filter(|n| !all.contains(n)).collect();
+    let loose: Vec<NetKey> = walk.starts().filter(|n| !all.contains(n)).collect();
     for n in loose {
         let on = name(n);
         if on.is_none() || own.iter().any(|o| name(*o) == on) || !all.iter().any(|o| name(*o) == on) {
@@ -270,6 +285,23 @@ pub(crate) fn poles(doc: &Document, key: &SourceKey, ty: SourceType, walk: &Walk
         }
     }
     own
+}
+
+/// The lines of source `key`, by its walk `walk`: each net its poles give out on with the nets fed through it, or one line of
+/// all the walk started from when it gives out on one net only.
+pub(crate) fn lines(doc: &Document, key: &SourceKey, ty: SourceType, walk: &Walk) -> Vec<(Option<NetKey>, BTreeSet<NetKey>)> {
+    let conn = doc.connectivity();
+    let mut outs: Vec<NetKey> = Vec::new();
+    for n in outputs(doc, key, ty).into_iter().filter_map(|t| conn.net_of(&Node::ConnectionPoint(t))) {
+        if !outs.contains(&n) {
+            outs.push(n);
+        }
+    }
+    if outs.len() < 2 {
+        return vec![(None, walk.starts().collect())];
+    }
+    let all: BTreeSet<NetKey> = outs.iter().copied().collect();
+    outs.into_iter().map(|n| (Some(n), with_loose(doc, walk, &all, BTreeSet::from([n])))).collect()
 }
 
 /// Whether device `c` draws current when reached: a load, motor, indicator, sensor, a coil or SSR
@@ -353,24 +385,33 @@ fn not_walked(doc: &Document, n: NetKey) -> bool {
     matches!(kind, Some(PotentialKind::Return | PotentialKind::Earth))
 }
 
-/// Walk from `start` nets, adding to `walk`. `own` is the source's own device, never a load or branch of itself.
-fn walk_from(doc: &Document, own: DeviceId, start: impl IntoIterator<Item = NetKey>, walk: &mut Walk) {
+/// Walk from `start` nets, adding to `walk`. Source `key` is never a load or branch of itself, nor is its device: but of a
+/// strip only the fuse terminal itself is the source, and its other terminals lead on. `outs` are its output points.
+fn walk_from(doc: &Document, key: &SourceKey, outs: &[ConnectionPointId], start: impl IntoIterator<Item = NetKey>, walk: &mut Walk) {
     let conn = doc.connectivity();
+    let strip = crate::terminal_strips::strip_of(doc, key.device).is_some();
     let mut level: Vec<NetKey> = start.into_iter().filter(|n| !not_walked(doc, *n) && walk.nets.insert(*n)).collect();
     while !level.is_empty() {
         let mut next = Vec::new();
         for n in &level {
             let Some(net) = conn.net(*n) else { continue };
+            let mut at: Vec<(ConnectionPointId, To)> = Vec::new();
             for t in &net.connection_points {
-                if doc.connection_points().get(t).and_then(|x| x.device()) == Some(own) {
+                if outs.contains(t) {
+                    at.push((*t, To::Output));
+                    continue;
+                }
+                if !strip && doc.connection_points().get(t).and_then(|x| x.device()) == Some(key.device) {
                     continue;
                 }
                 match reach(doc, *t) {
                     Reach::Load(c) => {
+                        at.push((*t, To::Load(c)));
                         walk.loads.entry(c).or_default().insert(*n);
                     }
                     Reach::Branch(keys) => {
-                        for k in keys.into_iter().filter(|k| k.device != own) {
+                        for k in keys.into_iter().filter(|k| k != key) {
+                            at.push((*t, To::Source(k.clone())));
                             walk.branch_nets.entry(k.clone()).or_default().insert(*n);
                             walk.branches.insert(k);
                         }
@@ -378,7 +419,15 @@ fn walk_from(doc: &Document, own: DeviceId, start: impl IntoIterator<Item = NetK
                     Reach::Cross(ts) => {
                         for x in ts {
                             let Some(m) = conn.net_of(&Node::ConnectionPoint(x)) else { continue };
-                            if walk.nets.contains(&m) || not_walked(doc, m) {
+                            if m == *n {
+                                at.push((*t, To::Point(x)));
+                                continue;
+                            }
+                            if not_walked(doc, m) {
+                                continue;
+                            }
+                            at.push((*t, To::Net(m, x)));
+                            if walk.nets.contains(&m) {
                                 continue;
                             }
                             if walk.nets.len() >= MAX_TREE_NETS {
@@ -393,6 +442,7 @@ fn walk_from(doc: &Document, own: DeviceId, start: impl IntoIterator<Item = NetK
                     Reach::Stop => {}
                 }
             }
+            walk.at.insert(*n, at);
         }
         level = next;
     }
@@ -412,8 +462,9 @@ pub fn walk_source(doc: &Document, key: &SourceKey, ty: SourceType) -> Walk {
         }
     } else {
         let conn = doc.connectivity();
-        let start: Vec<NetKey> = outputs(doc, key, ty).into_iter().filter_map(|p| conn.net_of(&Node::ConnectionPoint(p))).collect();
-        walk_from(doc, key.device, start, &mut walk);
+        let outs = outputs(doc, key, ty);
+        let start: Vec<NetKey> = outs.iter().filter_map(|p| conn.net_of(&Node::ConnectionPoint(*p))).collect();
+        walk_from(doc, key, &outs, start, &mut walk);
     }
     walk
 }
@@ -473,7 +524,7 @@ pub(crate) fn attach_through(doc: &Document, t: &mut LoadTree) {
         };
         if let Some((_, w)) = t.sources.get_mut(&key) {
             let before: BTreeSet<DeviceId> = w.loads.keys().copied().collect();
-            walk_from(doc, key.device, nets, w);
+            walk_from(doc, &key, &[], nets, w);
             for c in w.loads.keys().filter(|c| !before.contains(c)).copied().collect::<Vec<_>>() {
                 w.through.insert(c, name.clone());
             }

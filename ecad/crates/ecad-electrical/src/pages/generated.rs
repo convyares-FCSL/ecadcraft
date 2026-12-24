@@ -6,7 +6,7 @@
 //!
 //! # Semantics
 //! - A generated page has one or more **sheets**: a table that does not fit continues on the next
-//!   sheet of the same page, header repeated ([`rows_per_sheet`]: as many rows as the page's frame leaves room for). The sheets
+//!   sheet of the same page, header repeated, and each marked at its top right with which it is (`Sheet 2 of 3`) ([`rows_per_sheet`]: as many rows as the page's frame leaves room for). The sheets
 //!   are views of the one stored page, never stored themselves. The page window shows one sheet
 //!   at a time, at the origin, and draws only that one; Print Book and PDF lay every sheet side
 //!   by side, sheet *i* at x = *i* × (paper width + [`SHEET_GAP`]), and cut them apart. A point in
@@ -24,6 +24,7 @@
 //! page is redrawn the same way when the strip or cable rows changed while it is shown. Contents reads the book order
 //! (O(pages)) only when it is drawn.
 
+use crate::checks::{About, Fill};
 use ecad_model::objects::fields::FieldId;
 use std::collections::BTreeSet;
 
@@ -117,15 +118,31 @@ pub fn bom_sheets(o: &ReportModels, per: usize) -> usize {
 }
 
 /// The sheets of a table whose row `i` is a heading when `heads[i]` is `Some`: (first row, end,
-/// the heading repeated as `(continued)` at the top). A continued heading takes a row of the
+/// the heading to repeat as `(cont.)` at the top). A continued heading takes a row of the
 /// sheet, so every sheet holds at most [`rows_per_sheet`] lines.
 pub fn paginate(heads: &[Option<String>], per: usize) -> Vec<(usize, usize, Option<String>)> {
-    paginate_with(heads, false, per)
+    paginate_with(heads, Breaks::Anywhere, per)
 }
 
-/// [`paginate`], with every heading after a sheet's first row starting a new sheet when
-/// `break_on_heading` (the terminal plan: each strip from a new sheet).
-pub(crate) fn paginate_with(heads: &[Option<String>], break_on_heading: bool, per: usize) -> Vec<(usize, usize, Option<String>)> {
+/// Where a table may go on to the next sheet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Breaks {
+    /// After any row, once the sheet is full.
+    Anywhere,
+    /// Before every heading, and where a sheet is full (the terminal plan: each strip from a new sheet).
+    EveryHeading,
+    /// Between groups: a group that fits on one sheet is never split. One too long for a sheet starts where the last
+    /// ended, with at least `lead` of its rows (its heading, a ruled table's header row, a row) on that sheet.
+    BetweenGroups { lead: usize },
+}
+
+impl Breaks {
+    /// The BOM's groups under headings.
+    pub(crate) const TOGETHER: Breaks = Breaks::BetweenGroups { lead: 2 };
+}
+
+/// [`paginate`], going on to the next sheet where `breaks` says.
+pub fn paginate_with(heads: &[Option<String>], breaks: Breaks, per: usize) -> Vec<(usize, usize, Option<String>)> {
     let n = heads.len();
     let mut out = Vec::new();
     let mut start = 0;
@@ -134,8 +151,20 @@ pub(crate) fn paginate_with(heads: &[Option<String>], break_on_heading: bool, pe
         let cont = if start > 0 && start < n && heads.get(start).is_some_and(Option::is_none) { current.clone() } else { None };
         let cap = per.max(2) - usize::from(cont.is_some());
         let mut end = (start + cap).min(n);
-        if break_on_heading && let Some(k) = heads.get(start + 1..end).and_then(|h| h.iter().position(Option::is_some)) {
-            end = start + 1 + k;
+        let is_head = |i: &usize| heads.get(*i).is_some_and(Option::is_some);
+        match breaks {
+            Breaks::Anywhere => {}
+            Breaks::EveryHeading => end = (start + 1..end).find(is_head).unwrap_or(end),
+            // The group the sheet would break off in, if it begins on this sheet below others.
+            Breaks::BetweenGroups { lead } if end < n && !is_head(&end) => {
+                if let Some(head) = (start + 1..end).rev().find(is_head) {
+                    let fits = (head + 1..=head.saturating_add(per.max(2)).min(n)).any(|i| i == n || is_head(&i));
+                    if fits || end - head < lead {
+                        end = head;
+                    }
+                }
+            }
+            Breaks::BetweenGroups { .. } => {}
         }
         for h in heads.get(start..end).unwrap_or_default().iter().flatten() {
             current = Some(h.clone());
@@ -147,6 +176,11 @@ pub(crate) fn paginate_with(heads: &[Option<String>], break_on_heading: bool, pe
         start = end;
     }
     out
+}
+
+/// Rows a sheet of a ruled table holds of the `per` it has room for: one is its header row, repeated on every sheet.
+fn ruled_rows(per: usize) -> usize {
+    per.saturating_sub(1).max(2)
 }
 
 /// How many sheets `page` prints on.
@@ -167,7 +201,7 @@ pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -
         }
         Some(GenKind::TerminalBlocks) => return reports.map_or(1, |o| terminal_block_sheets(doc, page, o)),
         // The cable lists count their lines: a long text wraps onto more of them (the cable list from its kept rows).
-        Some(GenKind::Cables) => reports.map_or(1, |o| cable_list_lines(doc, o)),
+        Some(GenKind::Cables) => return reports.map_or(1, |o| (cable_list_lines(doc, o) + 1).div_ceil(ruled_rows(per))),
         Some(GenKind::CableTypes) => return Laid::of(doc, page, GenKind::CableTypes, reports).sheets.len().max(1),
         // Cards packed on sheets, from the kept row counts.
         Some(GenKind::IoList) => return reports.map_or(1, |o| o.plc.iolist_sheets(per)),
@@ -251,11 +285,11 @@ pub(crate) fn continuation_checks(doc: &Document, reports: Option<&ReportModels>
                         crate::checks::Sentence::new(
                             "{title} ({number}) runs to {last} and meets page {taken} ({theirs}). Renumber pages to make room.",
                         )
-                        .with("title", title)
-                        .with("number", number.clone())
-                        .with("last", last.clone())
-                        .with("taken", taken)
-                        .with("theirs", theirs)
+                        .with("title", Fill::name(About::Page(*p), title))
+                        .with("number", Fill::own(number.clone()))
+                        .with("last", Fill::own(last.clone()))
+                        .with("taken", Fill::own(taken))
+                        .with("theirs", Fill::own(theirs))
                     },
                     fix: Some(Fix::RenumberPage(*other)),
                 });
@@ -365,7 +399,7 @@ pub struct Marks {
     pub bridges: Option<(usize, Vec<(usize, usize)>)>,
     /// Each cable column whose cable has a core on this row, and whether the row starts the cable's bracket or carries it on.
     pub cables: Vec<(usize, bool)>,
-    /// A row of a ruled table (the ruled BOM page): its cells boxed by column rules.
+    /// A row of a ruled table (the ruled BOM page, the cable list): its cells boxed by column rules.
     pub ruled: bool,
     /// The ruled table's header row: the column names, in the header style.
     pub header: bool,
@@ -411,11 +445,6 @@ impl Col {
 /// The columns `(heading, width)` names, showing no field.
 fn plain(cols: &[(&'static str, f64)]) -> Vec<Col> {
     cols.iter().map(|(h, w)| Col::new(h, *w)).collect()
-}
-
-/// The I/O list's columns, each with the channel's field it shows.
-fn io_columns() -> Vec<Col> {
-    crate::plc::iolist::PAGE_COLUMNS.iter().map(|(h, w)| Col { heading: h, field: crate::plc::iolist::field_of(h), width: *w }).collect()
 }
 
 /// The revision list: the revisions page's columns ([`crate::releases::revisions::page_columns`]), then Version, across
@@ -473,12 +502,49 @@ fn issued_cell(r: &crate::releases::revisions::Revision) -> String {
     if r.issued { format!("Rev {}", r.rev()) } else { String::new() }
 }
 
+/// The BOM's last group: what has nothing bought, so nothing to order, named as its Checks row is.
+const NO_PART: &str = "No part chosen";
+
+/// The heading of the BOM's group for what is cut or used up, after everything else that is bought.
+const CONSUMABLES: &str = "Consumables";
+
+/// The heading of a BOM group: `key`, or for the Consumables their name and the location's (`Consumables, +CP1`).
+fn bom_heading(consumable: bool, key: Option<String>) -> String {
+    match (consumable, key) {
+        (true, Some(k)) => format!("{CONSUMABLES}, {k}"),
+        (true, None) => CONSUMABLES.to_string(),
+        (false, k) => k.unwrap_or_else(|| MISSING.into()),
+    }
+}
+
 /// About how many millimetres a character of the report table text takes, for wrapping a long list of tags.
 const TABLE_CHAR_MM: f64 = 1.45;
 
+/// About how many characters a line of a report table column `width` mm wide holds.
+fn chars_in(width: f64) -> usize {
+    ((width - 2.0) / TABLE_CHAR_MM).floor().max(4.0) as usize
+}
+
+/// The BOM list's column widths: tags, description, quantity, manufacturer and part number, with the supplier's part
+/// number beside them (`article`) or not.
+fn list_columns(article: bool) -> [f64; 5] {
+    if article { [60.0, 120.0, 15.0, 60.0, 85.0] } else { [70.0, 140.0, 15.0, 70.0, 95.0] }
+}
+
+/// The lines under a BOM list row's description that say its cuts, none for a part not cut from a stock length.
+pub(crate) fn list_cut_lines(article: bool, r: &crate::reports::BomRow) -> Vec<String> {
+    let [_, description, ..] = list_columns(article);
+    cut_lines(r, description)
+}
+
+/// The cuts of row `r` as lines of a column `width` mm wide.
+fn cut_lines(r: &crate::reports::BomRow, width: f64) -> Vec<String> {
+    r.stock.as_ref().map(|s| wrap_list(&s.cuts_text(), chars_in(width))).unwrap_or_default()
+}
+
 /// The ruled BOM page: per group (`bom.page.group`) its heading, then a ruled table with its own header row; one row
-/// per part with every tag that uses it (`bom.page.tags` may consolidate runs), a long list of tags wrapping onto more
-/// lines in its cell. Its columns are the project's list, in its order (`bom.page.columns`: a drawing pack's Tag,
+/// per part with every tag that uses it (`bom.page.tags` may consolidate runs), a long list of tags, or the cuts of a
+/// part bought by its stock length, wrapping onto more lines in its cell. The Consumables have a heading of their own. Its columns are the project's list, in its order (`bom.page.columns`: a drawing pack's Tag,
 /// Description, Manufacturer, Manufacturer Part No, Supplier, Article number, Qty and Unit built in; Location and
 /// Function can be added).
 fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView) -> (Vec<Col>, Vec<TRow>) {
@@ -495,31 +561,36 @@ fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView
         marks: Marks { ruled: true, header, continues, ..Marks::default() },
     };
     // A group's heading: its code, then ` - ` and its description when the list has one.
-    let heading = |key: &Option<String>| -> String {
-        let Some(k) = key else { return MISSING.to_string() };
+    let heading = |key: &Option<String>| -> Option<String> {
+        let k = key.as_ref()?;
         let described = match pv.group {
             PageGroup::Location => doc.project().locations.iter().find(|l| l.code.as_str() == k).and_then(|l| l.description().map(|d| d.to_string())),
             PageGroup::Function => doc.project().functions.iter().find(|f| f.code.as_str() == k).and_then(|f| f.description().map(|d| d.to_string())),
             PageGroup::None | PageGroup::Type => None,
         };
-        described.map_or_else(|| k.clone(), |d| format!("{k} - {d}"))
+        Some(described.map_or_else(|| k.clone(), |d| format!("{k} - {d}")))
     };
     let q = |v: &Option<String>| v.clone().unwrap_or_else(|| MISSING.into());
     // The tag cell's lines wrap at its width; they go in its column.
     let tag_at = pv.columns.iter().position(|c| *c == C::Tag);
     let tag_width = tag_at.and_then(|i| cols.get(i)).map_or(50.0, |c| c.width);
-    let per_line = ((tag_width - 2.0) / TABLE_CHAR_MM).floor().max(4.0) as usize;
+    let per_line = chars_in(tag_width);
+    let said_at = pv.columns.iter().position(|c| *c == C::Description);
+    let said_width = said_at.and_then(|i| cols.get(i)).map_or(40.0, |c| c.width);
     let mut rows: Vec<TRow> = Vec::new();
-    let mut last: Option<Option<String>> = None;
+    let mut last: Option<(bool, Option<String>)> = None;
     for (key, r) in o.bom_page(doc, pv.group) {
-        if last.as_ref() != Some(&key) {
-            if pv.group != PageGroup::None {
-                rows.push(TRow { cells: vec![heading(&key)], heading: true, ..TRow::default() });
+        let group = (r.consumable, key);
+        if last.as_ref() != Some(&group) {
+            let headed = pv.group != PageGroup::None || r.consumable;
+            if headed {
+                let at = heading(&group.1).or_else(|| (pv.group == PageGroup::Location).then(|| MISSING.to_string()));
+                rows.push(TRow { cells: vec![bom_heading(r.consumable, at)], heading: true, ..TRow::default() });
             }
-            if pv.group != PageGroup::None || last.is_none() {
+            if headed || last.is_none() {
                 rows.push(ruled(names.clone(), true, false));
             }
-            last = Some(key.clone());
+            last = Some(group);
         }
         let tags = crate::reports::bom::tag_runs(&r.tags, pv.tags == PageTags::Runs);
         let lines = if tag_at.is_some() { wrap_list(&tags, per_line) } else { vec![tags] };
@@ -543,17 +614,32 @@ fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView
             }
         };
         let cells: Vec<String> = pv.columns.iter().map(|c| cell(*c)).collect();
-        let more = tag_at.is_some() && lines.len() > 1;
-        rows.push(ruled(cells, false, more));
-        if let Some(t) = tag_at {
-            for (k, line) in lines.iter().enumerate().skip(1) {
-                let mut cells = vec![String::new(); names.len()];
-                if let Some(c) = cells.get_mut(t) {
+        let cuts = cut_lines(&r, said_width);
+        // The lines under the row's own: the rest of its tags, and its cuts under its description.
+        let under = lines.len().saturating_sub(1).max(cuts.len());
+        rows.push(ruled(cells, false, under > 0));
+        for k in 0..under {
+            let mut cells = vec![String::new(); names.len()];
+            for (at, line) in [(tag_at, lines.get(k + 1)), (said_at, cuts.get(k))] {
+                if let (Some(c), Some(line)) = (at.and_then(|i| cells.get_mut(i)), line) {
                     c.clone_from(line);
                 }
-                rows.push(ruled(cells, false, k + 1 < lines.len()));
             }
+            rows.push(ruled(cells, false, k + 1 < under));
         }
+    }
+    let unbought = o.unbought(doc);
+    if !unbought.is_empty() {
+        rows.push(TRow { cells: vec![NO_PART.into()], heading: true, ..TRow::default() });
+        rows.push(ruled(names.clone(), true, false));
+    }
+    for (tag, what) in unbought {
+        let cell = |c: &C| match c {
+            C::Tag => tag.clone(),
+            C::Description => what.clone(),
+            _ => String::new(),
+        };
+        rows.push(ruled(pv.columns.iter().map(cell).collect(), false, false));
     }
     if rows.is_empty() {
         rows.push(ruled(names.clone(), true, false));
@@ -647,8 +733,7 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
             let article = reports.is_some_and(|o| o.view.article);
             // The tag first, then the description, its quantity (right
             // aligned, [`BOM_QTY_COLUMN`]), manufacturer and part number.
-            let widths = if article { [60.0, 120.0, 15.0, 60.0, 85.0] } else { [70.0, 140.0, 15.0, 70.0, 95.0] };
-            let [tags, description, qty, maker, number] = widths;
+            let [tags, description, qty, maker, number] = list_columns(article);
             let mut cols = vec![
                 Col::new("Tags", tags),
                 Col::of(FieldId::PartDescription, description),
@@ -661,19 +746,27 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
             }
             let Some(o) = reports else { return (cols, Vec::new()) };
             let mut rows = Vec::new();
-            let mut last: Option<Option<String>> = None;
-            let q = |v: &Option<String>| v.clone().unwrap_or_else(|| "?".into());
+            let mut last: Option<(bool, Option<String>)> = None;
+            let q = |v: &Option<String>| v.clone().unwrap_or_else(|| MISSING.into());
             for r in o.bom(Group::Location) {
-                if last.as_ref() != Some(&r.location) {
-                    rows.push(TRow { cells: vec![q(&r.location)], heading: true, ..TRow::default() });
-                    last = Some(r.location.clone());
+                let group = (r.consumable, r.location.clone());
+                if last.as_ref() != Some(&group) {
+                    let at = if r.consumable { Some(q(&r.location)) } else { r.location.clone() };
+                    rows.push(TRow { cells: vec![bom_heading(r.consumable, at)], heading: true, ..TRow::default() });
+                    last = Some(group);
                 }
                 let mut cells = vec![r.tags.join(", "), q(&r.description_text()), r.qty_text(), q(&r.maker), q(&r.part_number)];
                 if article {
                     cells.push(r.article.as_ref().map_or("", crate::reports::Agreed::text).to_string());
                 }
                 rows.push(row(cells));
+                rows.extend(list_cut_lines(article, &r).into_iter().map(|line| row(vec![String::new(), line])));
             }
+            let unbought = o.unbought(doc);
+            if !unbought.is_empty() {
+                rows.push(TRow { cells: vec![NO_PART.into()], heading: true, ..TRow::default() });
+            }
+            rows.extend(unbought.into_iter().map(|(tag, what)| row(vec![tag, what])));
             if rows.is_empty() {
                 rows.push(row(vec![String::new(), "No devices yet.".into()]));
             }
@@ -682,27 +775,19 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
         // Drawn by `terminal_block_rows`.
         GenKind::TerminalBlocks => (plain(&TERMINAL_BLOCK_COLUMNS), Vec::new()),
         // Drawn by `crate::plc::sheets`.
-        GenKind::PlcRack => (Vec::new(), Vec::new()),
-        GenKind::IoList => {
-            let Some(o) = reports else { return (io_columns(), Vec::new()) };
-            let mut rows: Vec<TRow> =
-                crate::plc::iolist::page_lines(doc, &o.plc).into_iter().map(|(heading, cells)| TRow { cells, heading, ..TRow::default() }).collect();
-            if rows.is_empty() {
-                rows.push(row(vec![String::new(), crate::plc::iolist::NO_CARDS.into()]));
-            }
-            (io_columns(), rows)
-        }
+        GenKind::PlcRack | GenKind::IoList => (Vec::new(), Vec::new()),
         GenKind::CableTypes => cable_type_list(doc),
         GenKind::Fuses => {
             let supplier = crate::defaults::bom::lists_supplier(doc);
-            let widths = if supplier { [12.0, 25.0, 80.0, 55.0, 25.0, 50.0] } else { [15.0, 30.0, 90.0, 70.0, 25.0, 60.0] };
-            let [item, fuse, description, kind, rating, number] = widths;
+            let widths = if supplier { [12.0, 25.0, 70.0, 50.0, 25.0, 35.0, 50.0] } else { [15.0, 30.0, 90.0, 70.0, 25.0, 45.0, 60.0] };
+            let [item, fuse, description, kind, rating, maker, number] = widths;
             let mut cols = vec![
                 Col::new("Item", item),
                 Col::new("Fuse", fuse),
                 Col::of(FieldId::DeviceDescription, description),
                 Col::new("Device type", kind),
                 Col::new("Rating", rating),
+                Col::of(FieldId::PartMaker, maker),
                 Col::of(FieldId::PartNumber, number),
             ];
             if supplier {
@@ -714,7 +799,7 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
                 .into_iter()
                 .zip(1..)
                 .map(|(r, i): (crate::reports::fuses::FuseRow, usize)| {
-                    let mut cells = vec![i.to_string(), r.fuse, r.supplies, r.kind, r.rating, r.part_number];
+                    let mut cells = vec![i.to_string(), r.fuse, r.supplies, r.kind, r.rating, r.maker, r.part_number];
                     if supplier {
                         cells.extend([r.supplier, r.supplier_part]);
                     }
@@ -753,6 +838,31 @@ fn wrap_words(text: &str, per: usize) -> Vec<String> {
     }
     out.push(line);
     out
+}
+
+/// `text` in a column `width` wide as lines that are never cut: broken at its spaces, and a word longer than a line
+/// after its last `_`, `.`, `:`, `/` or `-` that fits, else where the line is full.
+pub(crate) fn whole_lines(text: &str, width: f64) -> Vec<String> {
+    let per = ((width - 2.0) / TABLE_CHAR_MM).floor().max(4.0) as usize;
+    let mut out = Vec::new();
+    for line in wrap_words(text, per) {
+        let mut rest: Vec<char> = line.chars().collect();
+        while rest.len() > per {
+            let at = rest.iter().take(per).rposition(|c| "_.:/-".contains(*c)).filter(|i| *i > 0).map_or(per, |i| i + 1);
+            let tail = rest.split_off(at);
+            out.push(rest.into_iter().collect());
+            rest = tail;
+        }
+        out.push(rest.into_iter().collect());
+    }
+    out
+}
+
+/// The items of `text`, separated by `, `, in a column `width` wide as lines that are never cut: an item goes on in the
+/// next line only when it is longer than a whole one.
+pub(crate) fn whole_items(text: &str, width: f64) -> Vec<String> {
+    let per = ((width - 2.0) / TABLE_CHAR_MM).floor().max(4.0) as usize;
+    wrap_list(text, per).into_iter().flat_map(|line| if line.chars().count() > per + 1 { whole_lines(&line, width) } else { vec![line] }).collect()
 }
 
 /// A cell's laid lines: wrapped at its column's width when it `wraps` and is wider, else itself.
@@ -867,8 +977,8 @@ fn cable_list_lines(doc: &Document, o: &ReportModels) -> usize {
     o.cables_unordered().map(|r| layout.lines(doc, r)).sum::<usize>().max(1)
 }
 
-/// The cable list: one row per cable in the project's columns and order (`bom.cables.columns`); a long text wraps in
-/// its column.
+/// The cable list, ruled: one row per cable in the project's columns and order (`bom.cables.columns`); a long text wraps
+/// in its column.
 fn cable_list(doc: &Document, reports: Option<&ReportModels>) -> (Vec<Col>, Vec<TRow>) {
     use crate::defaults::bom::CableListColumn as C;
     let layout = CableListLayout::of(doc);
@@ -885,6 +995,11 @@ fn cable_list(doc: &Document, reports: Option<&ReportModels>) -> (Vec<Col>, Vec<
         }
         rows.push(TRow { cells, ..TRow::default() });
     }
+    for r in &mut rows {
+        r.marks.ruled = true;
+    }
+    let names = cols.iter().map(|c| c.shown(doc)).collect();
+    rows.insert(0, TRow { cells: names, heading: false, marks: Marks { ruled: true, header: true, ..Marks::default() } });
     (cols, rows)
 }
 
@@ -1073,10 +1188,10 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                     c1.map_or_else(String::new, |c| q(c.target.as_ref())),
                     cable1,
                     core1,
-                    c1.map_or_else(String::new, |c| q(c.wire.as_ref())),
+                    c1.map_or_else(String::new, |c| q(c.number_shown().as_ref())),
                     label,
                     if i == 0 { joins.clone() } else { String::new() },
-                    c2.map_or_else(String::new, |c| q(c.wire.as_ref())),
+                    c2.map_or_else(String::new, |c| q(c.number_shown().as_ref())),
                     cable2,
                     core2,
                     c2.map_or_else(String::new, |c| q(c.target.as_ref())),
@@ -1116,8 +1231,15 @@ impl Laid {
         }
         let heads: Vec<Option<String>> = rows.iter().map(|r| r.heading.then(|| r.cells.first().cloned().unwrap_or_default())).collect();
         // A ruled table carried onto a sheet repeats its header row there: one row fewer per sheet.
-        let ruled = usize::from(rows.iter().any(|r| r.marks.ruled));
-        let sheets = paginate_with(&heads, kind == GenKind::TerminalBlocks, rows_per_sheet(doc, page).saturating_sub(ruled).max(2));
+        let ruled = rows.iter().any(|r| r.marks.ruled);
+        let per = rows_per_sheet(doc, page);
+        let breaks = match kind {
+            GenKind::TerminalBlocks => Breaks::EveryHeading,
+            GenKind::BomLocation if ruled => Breaks::BetweenGroups { lead: 3 },
+            GenKind::BomLocation => Breaks::TOGETHER,
+            _ => Breaks::Anywhere,
+        };
+        let sheets = paginate_with(&heads, breaks, if ruled { ruled_rows(per) } else { per });
         if kind == GenKind::TerminalBlocks {
             name_carried_cables(&mut rows, &sheets);
         }

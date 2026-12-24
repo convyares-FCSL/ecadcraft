@@ -112,3 +112,47 @@ fn with_writes_off_the_potentials_commands_are_refused() {
         assert_eq!(m, policy::WRITES_OFF, "{cmd}");
     }
 }
+
+/// Following the incoming supply, being left out of the checks, and a split-phase supply are written and read back; what
+/// cannot be is refused in words.
+#[test]
+fn a_potential_follows_is_left_out_and_is_split_phase_by_wiresettings() {
+    let mut c = writer(SEED);
+    c.exec("setdefault", json!({"key": "wiring.incoming_supply", "value": "120/240 V 1~ 60 Hz"}));
+    let row = |v: &Value, name: &str| v["potentials"].as_array().unwrap().iter().find(|p| p["name"] == name).cloned().unwrap();
+    let v = c.exec("wiresettings", json!({}));
+    let l1 = row(&v, "L1");
+    let split = json!({"system": "ac1", "line_to_neutral": 120.0, "line_to_line": 240.0, "frequency": 60.0});
+    assert_eq!((&l1["supply"], &l1["follows_incoming"], &l1["checked"]), (&split, &json!(true), &json!(true)), "{l1}");
+    // The same supply typed is the row's own.
+    let rows = table_with(&mut c, "L1", |r| {
+        r["follows_incoming"] = json!(false);
+        r["checked"] = json!(false);
+    });
+    let before = c.log().len();
+    let v = c.exec("wiresettings", json!({"potentials": rows}));
+    assert_one_by_agent(&mut c, before, "wiresettings");
+    let l1 = row(&v, "L1");
+    assert_eq!((&l1["supply"], &l1["follows_incoming"], &l1["checked"]), (&split, &json!(false), &json!(false)), "{l1}");
+    c.exec("setdefault", json!({"key": "wiring.incoming_supply", "value": "230 V 1~ 50 Hz"}));
+    let v = c.exec("wiresettings", json!({}));
+    assert_eq!((&row(&v, "L1")["supply"], &row(&v, "L2")["supply"]["line_to_neutral"]), (&split, &json!(230.0)));
+    // Back to following, with no supply given.
+    let rows = table_with(&mut c, "L1", |r| {
+        r["follows_incoming"] = json!(true);
+        r.as_object_mut().unwrap().remove("supply");
+    });
+    let v = c.exec("wiresettings", json!({"potentials": rows}));
+    assert_eq!(row(&v, "L1")["supply"]["line_to_neutral"], json!(230.0));
+    for (name, edit, word) in [
+        ("L1", json!({"supply": "400/230 V 3~", "follows_incoming": true}), "follows_incoming"),
+        ("PE", json!({"follows_incoming": true}), "earth"),
+        ("L1", json!({"supply": {"system": "ac1", "line_to_neutral": 240, "line_to_line": 120}, "follows_incoming": false}), "line"),
+    ] {
+        let rows = table_with(&mut c, name, |r| r.as_object_mut().unwrap().extend(edit.as_object().unwrap().clone()));
+        let before = c.log().len();
+        let m = c.refused("execute", json!({"command": "wiresettings", "params": {"potentials": rows}}));
+        assert!(m.contains(word), "{m}");
+        assert_eq!(c.log().len(), before, "nothing changed");
+    }
+}

@@ -30,8 +30,9 @@ Moving a card to another slot shifts the automatic addresses of the cards after 
 many change. Deleting a rack keeps its cards and takes them out of it in the same step
 (`Deleted -A01; 6 cards are now in no rack.`); undo puts both back.
 
-A card's type is DI, DQ, AI, AO, RTD, IOL (IO-Link), PS, PM or CM. It can change among the I/O types
-only (their bodies' points are the same). A new card takes the project's channel count for its type
+A card's type is DI, DQ, AI, AO, RTD, IOL (IO-Link), PS, PM or CM. Once drawn it can change among the I/O types
+only (their bodies' points are the same); drawn nowhere yet, to any of them. A type with too few channels for the
+channels in use or described is refused. A new card takes the project's channel count for its type
 (16 for DI and DQ, 4 for the others) when it is placed.
 
 ## Channel points
@@ -123,11 +124,12 @@ node down to its channels. Each panel has a grip at its head's left (drag it up 
 panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arrangement is remembered.
 
 - **Node**: one small tile per node (its tag, what its head is, where it is and its network address),
-  then **Add a node**, which adds a CPU (the first node) or a bus coupler (each one after) on no page:
-  it is listed under **Not on a page yet** until **Make its page** draws it. Pick a node to see its slots. An arrow at each end pages along when there are many.
+  then **Add a node**, which asks what heads it: **CPU** or **Bus coupler**. It is added on no page and listed under
+  **Not on a page yet** until **Make its page** draws it. Pick a node to see its slots. An arrow at each end pages along when there are many.
 - **Slots**: one card per slot of the picked node, the head first (its place is called **Head**) and the next free slot last.
-  **Add a card** on the free slot (or **Add slot** on the ribbon) puts a digital input card there on no page;
-  change its **Type** in Properties.
+  **Add a slot** on the free slot (or **Add slot** on the ribbon) asks for its PLC type, `DI` to `CM`, and puts a slot
+  of that type there on no page. Until it is drawn its **Type** in Properties can change to any other: it keeps its
+  channels, or says why it cannot (a power supply has none).
   A card shows the slot, the tag, its description, what it is (`16 outputs, relay`) and one square per
   channel, eight a row: filled when used, outlined when spare, tinted when reserved, red when it has a
   check. A slot with more than 16 channels ends in a count of the rest. The mark beside the tag goes to
@@ -145,34 +147,36 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
 
 - A **node** shows its tag, description, location and function, its **Network** and **Address** (typed
   here), the address rule and what it holds.
-- A **slot** shows the same layout as any device: **Identity** (**Tag**, **Description**, **Type**,
-  **Node**, **Slot**, **Start**, typed as `%Q4.0` or `4`, empty for automatic), **Parts (BOM)** and
-  **Symbol** (how many of its channels are drawn, a go-to, and **Draw the missing channel**).
+- A **slot** shows the same layout as any device: **Identity** (**Tag**, **Description**, **Type**, **Safety**,
+  **Node**, **Slot**, **Start**, typed as `%Q4.0` or `4`, empty for automatic), **Parts (BOM)** and **Symbol** (how
+  many of its channels are drawn, a go-to, and **Draw the missing channel**). Tick **Safety-rated** for a safety-rated
+  slot; unticked is "not stated", not "no". When its part (the library symbol it is made from) states it, the row
+  reads **Safety-rated**, `from the part`, and cannot be taken off here.
 - A **channel** has no panel of its own: it is a row of its slot, set in the Channels table, and Properties
   shows the slot.
 
-The ribbon's **PLC** tab has **Add node**; **Add slot**, **Make its page** and **Go to its page** for the
-picked slot; **Make tags**; **Import I/O list** and **Export tags**; **Columns**, **Export** and **Add to
+The ribbon's **PLC** tab has **Add node**; **Add slot**; **Make its page** and **Go to its page** for the
+picked slot, or for the node when the node was picked last; **Make tags**; **Import I/O list** and **Export tags**; **Columns**, **Export** and **Add to
 project**.
 
 The **Network** tab draws the nodes by the network each is on, over a table of them (node, type,
 location, network, address, slots). A node holds one network connection; ports, cables between nodes and
 further connections are not there yet.
 
-A channel with a wire on any of its terminals is **used**; with no wire but a description or a PLC variable,
-**reserved**; with none of them, **spare**. The workspace, the PLC racks and I/O list pages and the CSV count them the
-same way, over the channels the slot has.
+A channel with a wire on any of its terminals, its sensor supply included, is **used**; with no wire but a description
+or a PLC variable, **reserved**; with none of them, **spare**. The workspace, the PLC racks and I/O list pages and the
+CSV count them the same way, over the channels the slot has.
 
 **Tags** are unique within one PLC, ignoring case: a duplicate is refused
 (`Tag "Valve_Inlet" is already -A03 channel 2 (%Q2.2).`). **Make tags** fills empty tags of used and
 reserved channels from their descriptions (`Inlet valve open` → `Inlet_valve_open`), made unique with
 `_2`, `_3`.
 
-**Safe state**: a digital output defaults to `Off`, an analogue output to `Hold`; type `On`, `Off` or
-`Hold`, or for an analogue output `Hold`, `Min`, `Max` or a value (`4 mA`). Inputs have none. A safety-rated
-digital output slot (`setprop {"device": "-A05", "key": "plc.safety_rated", "value": "yes"}`) switches off, and nothing
-changes that: its channels read `Off (fixed)`, whatever was typed before or the project's default says, and
-another value is refused.
+**Safe state**: a digital output defaults to `Off`, an analogue output to `Hold`; type `On`, `Off` or `Hold`, or for
+an analogue output `Hold`, `Min`, `Max` or a value (`4 mA`). Inputs have none. A safety-rated digital output slot
+(**Safety-rated** in its Properties, or `setprop {"device": "-A05", "key": "plc.safety_rated", "value": "yes"}`)
+switches off, and nothing changes that (Off is the fixed safe state of every one): its channels read `Off (fixed)`,
+whatever was typed before or the project's default says, and another value is refused.
 
 ## Tags in and out
 
@@ -191,13 +195,27 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
 
 - **Make its page** (on a tile, or **Detail page…** in the PLC group): a new page after the rack's last
   card page, titled `-A03 DQ 16`, with every channel not yet drawn and the card body. Output cards are
-  drawn upside down, points on the bottom edge.
+  drawn upside down, points on the bottom edge. A node's page has its CPU or bus coupler, and goes after the last
+  page one of its slots is drawn on.
 - **PLC racks** (generated): per rack its tiles in ink and each card's place or `not drawn`.
-- **I/O list** (generated): one ruled table per card with a heading
-  (`-A01 slot 2 · -A03 · DQ 16 · <part number> · 9 used, 1 reserved, 6 spare`); a card longer than a
-  sheet continues with `(continued)`.
-- A release writes ` IO list.csv` and `PLC racks.csv` beside the other lists, or leaves them out when
-  the project has no PLC cards. See [Releases](releases.md).
+- **I/O list** (generated): one ruled table per slot, laid out for A3, to wire and test from.
+  - Over each node's slots: `Node -A01 · Head CPU · Location +CP1 · Network Line 1 · Address 192.168.0.10 ·
+    Manufacturer Acme`, said again at the top of each sheet the node goes on to; what is not set is left out.
+  - Over each slot: `Slot 2 · -A03 · DQ 16 · Acme · <manufacturer part no> · 9 used, 1 reserved, 6 spare`. A slot
+    longer than a sheet goes on with `(continued)`.
+  - Per channel: **Channel**, **Address** (`*` marks a typed one), **Output address** (a channel with both, such as an
+    IO-Link port), **PLC variable**, **Description** (`Spare` for a spare channel), **Signal**, **Safe state**
+    (outputs only; `Off (fixed)` where the part fixes it), **Terminal**, **Wire** (the wire number), **Goes to** (each
+    device and connection point on the wire, the terminals it passes through included; past eight devices or eight
+    terminals on one wire, `and 3 more`) and **Page** (where it is drawn). A channel with several wired terminals has a line for
+    each: the terminal, its wire and where that goes. A slot whose channels have no output address of their own
+    leaves **Output address** out. A long text goes on in the next line of its cell: nothing is cut on A3.
+    **Terminal** and **Page** are blank until the channel is drawn.
+- A release writes ` IO list.csv` and `PLC racks.csv` beside the other lists, or leaves them out when the project has
+  no PLC cards. `PLC racks.csv` has a row for each node head and slot: **Node**, **Slot**, **Tag**, **PLC type**
+  (`DQ`), **Description** (its own, blank when it has none), its addresses, channel counts and place. ` IO list.csv`
+  has a row for each channel with the page's columns, its node and its slot on every row to filter by, and **State**,
+  **Typed** and **Drawn** after them; a channel with several wires has their numbers in one cell, `12, 14`. See [Releases](releases.md).
 
 ## Datasheet fields
 
@@ -219,6 +237,8 @@ n channels**, **Clear the typed address**, …).
 ## Command window
 
 ```
+plcadd {"plc_type": "CPU"}
+plcadd {"plc_type": "DQ", "rack": "-A01", "slot": 2, "channels": 8}
 plcslot {"card": "<id>", "rack": "-A01", "slot": 5}
 plcracks {}
 plcchannels {"card": "-A02", "from": [x0, y], "to": [x1, y]}
@@ -232,6 +252,7 @@ plcmaketags {"card": "<id>"}
 plcexport {"rack": "-A01", "path": "C:/tmp/tags.csv"}
 plcimport {"path": "C:/tmp/tags.csv", "dry_run": true}
 plcpage {"card": "<id>"}
+plcpage {"card": "-A01"}
 iolist {"state": "spare"}
 newpage {"generated": "iolist"}
 setprop {"device": "<id>", "key": "plc.protocol", "value": "modbus_tcp"}

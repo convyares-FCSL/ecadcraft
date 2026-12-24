@@ -28,6 +28,8 @@ These are ours. On upstream merges, conflicts are resolved by keeping ours.
 | `NOTICE` | Shared with upstream: the ECADCraft section (copyright and licence of the `ecad/` directory and these upstream changes) after the CADCraft block; on upstream merges keep upstream's text and ours |
 | `ATTRIBUTION.md` | Shared with upstream: ECAD's rows for the embedded IBM Plex Sans and Barlow Semi Condensed faces under `ecad/assets/fonts/` (ECAD keeps these fonts in its own repository), the README screenshots under `ecad/docs/images/`; on upstream merges keep upstream's rows and ours |
 | `AGENTS.md` | `## This repository`: the `unsafe` line names the one exception, the SolidCraft plugin's generated WebAssembly glue (`ecad/plugins/solidcraft/plugin/src/bindings.rs`, outside the workspaces; `cargo xtask layers` refuses `unsafe` anywhere else); on upstream merges keep upstream's text and this line |
+| `Cargo.toml` | The egui family and winit at the commits `ecad/Cargo.toml` uses, so CADCraft's crates build the same way in both workspaces |
+| `Cargo.lock` | The same commits as `Cargo.toml` |
 
 ## Upstream files ECAD compiles unchanged
 

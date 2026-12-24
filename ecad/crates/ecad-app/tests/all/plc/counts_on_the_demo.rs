@@ -85,7 +85,7 @@ fn tag(h: &mut H, c: DeviceId) -> String {
 }
 
 /// The node `n` picked in the PLC workspace.
-fn pick(h: &mut H, n: DeviceId) {
+pub(crate) fn pick(h: &mut H, n: DeviceId) {
     h.state_mut().show_list(ecad_app::shell::ListsView::Plc);
     h.run_steps(4);
     let i = view(h).chips.iter().position(|c| matches!(c, overview::Chip::Rack(r, _) if *r == n)).unwrap();
@@ -146,6 +146,21 @@ fn channels_used_reserved_and_spare_are_one_count_on_screen_page_and_csv() {
     run(&mut h, "setprop", json!({"device": di.hex(), "key": "plc.channels", "value": "1"})).unwrap();
     h.run_steps(4);
     same_everywhere(&mut h, n, di, [1, 0, 0]);
+}
+
+#[test]
+fn the_slots_csv_has_the_plc_type_and_the_description_each_in_its_own_column() {
+    let (_tmp, mut h) = demo(std::sync::Arc::default());
+    let n = node(&mut h, "plccpu", 4);
+    let (plain, named) = (slot(&mut h, &n, "plcdq", 8), slot(&mut h, &n, "plcdq", 8));
+    for (d, words) in [(n, "Main PLC"), (named, "Pump outputs")] {
+        run(&mut h, "setprop", json!({"device": d.hex(), "key": "description", "value": words})).unwrap();
+    }
+    for (d, ty, words) in [(n, "CPU", "Main PLC"), (plain, "DQ", ""), (named, "DQ", "Pump outputs")] {
+        let t = tag(&mut h, d);
+        let row = listed(&mut h, &t);
+        assert_eq!((row["PLC type"].as_str(), row["Description"].as_str()), (ty, words), "{t}");
+    }
 }
 
 /// Slot `c`, alone in node `n`, is counted `[used, reserved, spare]` by everything that counts.

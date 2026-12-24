@@ -2,8 +2,8 @@
 
 ECAD checks the project as you draw: open ends, wires that only look connected, duplicate numbers
 and tags, missing parts, rating problems and more. Nothing is refused for these: a check is a note
-on the drawing, never a block on your work. Every check is worked out from the project; nothing is
-stored.
+on the drawing, never a block on your work. Every check is worked out from the project. Any check can be
+[turned off](#turning-a-check-off) and any row can be [ignored](#ignoring-a-row).
 
 ## Where to see them
 
@@ -11,7 +11,7 @@ stored.
   `No problems`. Click it to open the Checks screen from anywhere.
 - **The Checks screen** (Release ▸ **Checks**, beside Output and Revisions): every check in the project as a
   table, with what was found, on what, where (a click goes there) and its fix buttons. Group the rows by
-  severity, message, object or page; show only **Errors**, **Warnings** or **Notes** with the chips; filter
+  severity, message, object or page; show only **Errors**, **Warnings** or **Notes** with the chips, or the **Ignored** rows; filter
   by words with the search field; and choose which kinds are listed with **Show** (**All kinds** or **Some
   kinds**).
 - **Properties** shows only the checks about what is selected, each once, at the end of its level: the
@@ -22,12 +22,40 @@ report page of several sheets the right sheet is shown.
 
 The Release dialog shows the same checks grouped for a release; see [releases.md](releases.md).
 
+## Ignoring a row
+
+A row that is meant can be ignored: press **Ignore** at its end, or pick it and press **Ctrl+I**. Type a reason if it is
+worth one, then **Enter** (or **Ignore**); **Esc** leaves the row as it was. The row leaves every counter, Properties and
+the release. It stays listed under the **Ignored** chip with its reason; **Put back** there (or **Ctrl+I**) restores it.
+Undo works on both.
+
+An ignored row comes back by itself when what it was about changes: a third potential on the bar, another wire on the
+point, 340 W where it said 320 W. Renaming a tag, moving a symbol or renumbering a page changes nothing it was about, so
+it stays ignored. If the fault goes and comes back exactly as it was, it is still ignored. Deleting the object
+removes the ignore with it, and Undo brings both back. A count row (`12 nets have no number`) is back when its number
+changes; to be rid of it, turn the check off.
+
+## Turning a check off
+
+Settings ▸ Checks lists every check under **Which checks run**, in the groups below, each with a switch. A check that is
+off makes no row, is in no counter and holds no release. The switch is kept in the project; once the project has a company
+standard, **Change at** chooses whether it changes this project or the standard. **From** says which level decided, and
+**Reset** takes this level's choice away again. The project's choice stands over the standard's.
+
+This is not the **Show** menu of the Checks screen, which only shortens the list you are looking at.
+
+To silence one potential and keep the checks on for the rest, clear its **Check** in **Wiring ▸ Potentials**
+([Wires](wires.md), "Leaving a potential out").
+
+A release says how many rows are ignored, which checks are off and which potentials are left out, in its dialog, on the revision and in its folder
+([releases.md](releases.md)).
+
 ## Required fields
 
 Any field but an object's identity may be left blank while you work. Whether a complete object needs a
-field is a setting per field: **Required** (Settings ▸ Checks; typed `fieldrule`).
+field is a setting per field: **Required** (Settings ▸ Checks ▸ **Required fields**; typed `fieldrule`).
 
-Settings ▸ Checks lists the object types on the left, each with how many of its fields are required
+**Required fields** lists the object types on the left, each with how many of its fields are required
 (`4/6`), and the chosen type's fields on the right: **Field**, its **Required** switch, **Shown as** (empty:
 the field's own name), **From** (Built-in, Standard or Project: the level the value comes from) and, on a
 field the project changes, **Reset** (the company's value applies again). The chips over the table show
@@ -46,8 +74,8 @@ Each field may also be given the name it is shown by (a company may call Supplie
 "Article No"); the stored field keeps its own. The name is used wherever the field is a heading or a
 label: the Checks rows, the BOM, wire and cable reports and their CSV (the BOM's Description, Qty, Unit, Manufacturer,
 Manufacturer Part No, Supplier and Supplier Part No columns are the part line's fields; the cable report's Cable type, Cores, Manufacturer,
-Length and Shield the cable's; the wire report's Wire number, Cross-section, Colour and Potential the
-wire's, also in the Wires tab), the PLC channel list's Address, Tag, Description and Safe columns (the tab,
+Length and Shield the cable's; the wire report's Wire number, Size, Colour, Potential and Wire
+type the wire's, the first four also in the Wires tab; the BOM's CSV its Pack size and the device's Function), the PLC channel list's Address, Tag, Description and Safe columns (the tab,
 the I/O list page and its CSV), the generated BOM and cable pages, the Devices list and device editor's Description, Manufacturer,
 Manufacturer Part No, Location and Function, the cable editor's Cable type, Cores, Run length, Shield, End location
 and Gland, and a rail's or trunking run's Manufacturer, Manufacturer Part No,
@@ -72,10 +100,13 @@ channels, and locations and functions. Some objects are counted in a particular 
   of a multi-level position has no label of its own.
 - A **connector**'s location per half counts when a half has no location of its own and the connector has
   none either.
-- A **PLC channel** with no data of its own leaves every channel field blank.
+- A **PLC channel** counts when it is used or reserved: a spare one has nothing to say. An address the rule gives is
+  not blank; one is when the address style is `none` and none is typed. A **PLC card**'s address counts when it has
+  channels and neither a start of its own nor one from its rack.
 
 A device's rating has its own row per device (**Device with no rating**). A page's title, a connector's family
-(plain unless another is chosen) and a PLC card's function always hold a value, so requiring them lists
+(plain unless another is chosen), a PLC card's function and a channel's safe state (an output has the project's when it
+has none of its own, an input has none) always hold a value, so requiring them lists
 nothing; the screen says so.
 
 ## Severities
@@ -90,7 +121,7 @@ Many cards carry a fix that does the usual thing in one undoable step, or opens 
 **Join** (wires that look connected), **Number them** (unnumbered nets), **Finalise** (opens
 Finalise numbering), **Use it**, **Set location**, **Set function**, **Show in Settings**, **Go to
 Standards**, **Edit block**, **Clear the page's sheet**, **Offer drawn**, **Renumber strip**,
-**Set cores…**, **Set pins**, **Place mates**, **Ignore**, **Update from library**, **Merge, Qty …**, **Remove the repeat**, and fixes named after their value (such
+**Set cores…**, **Set pins**, **Place mates**, **Update from library**, **Merge, Qty …**, **Remove the repeat**, and fixes named after their value (such
 as **Use A-0110 for all** on a supplier part number conflict).
 
 ## Every check
@@ -211,7 +242,8 @@ Two DC supplies of one voltage are an error until both have their supply typed i
 | One part, two Supplier Part Nos | `article-conflict` | Warning | Fix: **Use … for all**. |
 | Part line names a fuse or position the device lacks | `part-for-missing` | Warning | |
 | Same part listed twice on one device | `part-twice` | Warning | One manufacturer and manufacturer part number on two or more lines of a device, its main part included. Two of a part is quantity 2 on one line. Fixes: **Merge, Qty …** (one line with the quantities added up) and **Remove the repeat** (one line with its own quantity). The main part is the line kept when it is one of them, else the first; its blank fields are filled from the others. Lines that give a different supplier, article number, description or pack size offer no fix: the row says what differs. Lines for another fuse, position, connector half or kit are not repeats, nor are lengths. |
-| No part chosen | `no-part` | Note | A device, connector half, enclosure, rail, trunking run or busbar whose part names nothing to buy: it has no BOM row. A connector with a part of its own needs none on its halves. Fix: **Choose part…** (the device with Parts (BOM) open; an enclosure or run selected on its panel page). |
+| No part chosen | `no-part` | Note | A device, connector half, enclosure, rail, trunking run or busbar whose part names nothing to buy, or the gland at a cable's end whose gland type has no part: it has no BOM row. A connector with a part of its own needs none on its halves. Fix: **Choose part…** (the device with Parts (BOM) open; an enclosure or run selected on its panel page); **Go to Standards** for a gland. |
+| Cut longer than its stock length | `cut-too-long` | Warning | A rail, trunking run, busbar, part line or item in metres that is longer than the piece it is cut from: it cannot be made in one piece. The BOM buys the pieces that cover it, used for nothing else. |
 
 ### Ratings
 
@@ -275,7 +307,8 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Cable with no length (its cable type's used length leaves it out) | `cable-no-length` | Note (one row per cable, while the project requires `cable.length`) |
 | Cable end drawn away from its plan | `cable-end-off-plan` | Warning |
 | Cable cores do not run between the same two places | `cable-end-places` | Warning |
-| Cable end with no gland size | `no-gland` | Note |
+| Cable end no gland type suits | `no-gland` | Note |
+| Gland that does not suit its cable | `gland-unsuited` | Warning |
 | Cable value ECAD does not read | `cable-bad-value` | Warning |
 | Drain core on a cable with no screen | `cable-drain-unshielded` | Warning |
 
@@ -383,6 +416,7 @@ can lose 226.9 W at 40 °C`.
 | Potential fed by a device that is gone | `power-fed-by-missing` | Warning |
 | Enclosure makes more heat than it can lose | `heat-over` | Error |
 | Enclosure heat above its warn level | `heat-above-warn` | Warning |
+| Enclosure not checked against its heat (a load's current is not known) | `heat-load-missing` | Note |
 | Enclosure heater too small | `heat-heater-short` | Warning |
 | Enclosure limit not above its ambient | `heat-limit-below-ambient` | Error |
 | Enclosure with no heat transfer chosen | `heat-no-transfer` | Note |
@@ -396,8 +430,14 @@ that is not a source (`24V: 1 net reaches no supply; Fed by -P01, which is not a
 ## Typed
 
 `checks {}` returns the rows, 200 at a time (`"limit"` up to 2000; `"after"` with the `next` a
-previous call gave); `checks {"kinds":["open-end","loose-wire"]}` only those kinds. It reads only
+previous call gave); `checks {"kinds":["open-end","loose-wire"]}` only those kinds. Its first page also has
+`ignored` (the ignored rows, each with its reason) and `off` (the checks that are off). It reads only
 and works with an agent's writes off.
+
+Each row has a `finding`. `ignorecheck {"finding": <it>, "reason": "adapter fitted"}` ignores the row, and with
+`"back": true` puts it back. `checkrule {"check": "open-end", "on": "no"}` turns a check off for the project
+(`"yes"` on, `"inherit"` as the level below says; `"level": "standard"` for the company's), and `checkrules {}` lists
+every check with its group, severity, whether it is on and which level said so (`"group": "Cables"` only that group's).
 
 ## Limits
 

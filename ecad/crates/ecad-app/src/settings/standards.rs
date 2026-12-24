@@ -80,6 +80,7 @@ pub const CATALOGUES: &[(ecad_model::StyleCatalogue, &str, &str)] = &[
     (ecad_model::StyleCatalogue::Frame, "ecad.standards.catalogue.frame", "standards.frame"),
     (ecad_model::StyleCatalogue::Wire, "ecad.standards.catalogue.wire", "standards.wire"),
     (ecad_model::StyleCatalogue::Cable, "ecad.standards.catalogue.cable", "standards.cable"),
+    (ecad_model::StyleCatalogue::Gland, "ecad.standards.catalogue.gland", "standards.gland"),
     (ecad_model::StyleCatalogue::RatingTable, "ecad.standards.catalogue.ratingtable", "standards.ratingtable"),
     (ecad_model::StyleCatalogue::HeatTransfer, "ecad.standards.catalogue.heattransfer", "standards.heattransfer"),
 ];
@@ -90,6 +91,7 @@ pub const CATALOGUES: &[(ecad_model::StyleCatalogue, &str, &str)] = &[
 pub const EMPTY_TEXTS: &[(ecad_model::StyleCatalogue, &str)] = &[
     (ecad_model::StyleCatalogue::Cable, "No cable types in this standard yet."),
     (ecad_model::StyleCatalogue::Frame, "No frames in this standard yet."),
+    (ecad_model::StyleCatalogue::Gland, "No gland types in this standard yet."),
     (ecad_model::StyleCatalogue::Location, "No location boxes in this standard yet."),
     (ecad_model::StyleCatalogue::Page, "No page types in this standard yet."),
     (ecad_model::StyleCatalogue::RatingTable, "No rating tables in this standard yet."),
@@ -814,9 +816,15 @@ fn style_detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
     let catalogue = t.settings.standards.catalogue;
     let Some(i) = catalogue.checked_sub(1) else { return };
     // Cable types, rating tables and heat-transfer entries have no built-in style to start
-    // from; rating tables show their rows, Import CSV… and Export CSV.
+    // from, and a gland type is made new; rating tables show their rows, Import CSV… and Export CSV.
     if let Some(word) = t.settings.standards.cats.get(i).map(|c| c.0.catalogue.catalogue).filter(|w| {
-        matches!(w, ecad_model::StyleCatalogue::Cable | ecad_model::StyleCatalogue::RatingTable | ecad_model::StyleCatalogue::HeatTransfer)
+        matches!(
+            w,
+            ecad_model::StyleCatalogue::Cable
+                | ecad_model::StyleCatalogue::Gland
+                | ecad_model::StyleCatalogue::RatingTable
+                | ecad_model::StyleCatalogue::HeatTransfer
+        )
     }) {
         let focus =
             t.settings.standards.style_focus.and_then(|row| t.settings.standards.cats.get(i).and_then(|c| c.0.row(row)).map(|r| r.id.clone()));

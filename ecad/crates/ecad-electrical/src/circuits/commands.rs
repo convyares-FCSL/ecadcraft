@@ -491,6 +491,9 @@ pub struct LoadRow {
     pub shown: String,
     /// What it is: `typed`, `from Power`, `known loads only`.
     pub why: String,
+    /// The net all of whose current it counts, as which way the wire is fed is not known: never less than its own.
+    /// Empty for a net with no number, potential or name.
+    pub all_of: Option<String>,
 }
 
 /// A wire's or cable's volt drop.
@@ -603,7 +606,7 @@ pub(crate) fn rating_row(doc: &Document, r: &circuits::circuit::Rating) -> Ratin
         load: r.load.map(|l| {
             let on = circuits::circuit::RestsOn::of_loads(l.from, l.whole);
             let shown = on.shown(crate::devices::ratings::dataset::amps_text(l.amps));
-            LoadRow { amps: l.amps, from: l.from, shown, why: on.words() }
+            LoadRow { amps: l.amps, from: l.from, shown, why: on.words(), all_of: r.all_of.clone() }
         }),
         no_voltdrop: r.voltdrop.as_ref().err().cloned().unwrap_or_default(),
         voltdrop: r.voltdrop.as_ref().ok().map(|v| VoltdropRow {

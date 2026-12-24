@@ -18,6 +18,9 @@ pub struct SideCell {
     /// The far end as shown (`-K01:A1`, `24V >`); `None` for a loose end.
     pub target: Option<String>,
     pub wire: Option<String>,
+    /// Whether a number is due: false for a cable core while the project does not number cores
+    /// ([`crate::reports::WireRow::takes_number`]).
+    pub takes_number: bool,
     pub cable: Option<(CableId, Option<String>)>,
     /// The member's stored core label.
     pub core: Option<String>,
@@ -26,6 +29,13 @@ pub struct SideCell {
     pub colour: Option<String>,
     /// The far end's component (a device or a continuation).
     pub far: Option<DeviceId>,
+}
+
+impl SideCell {
+    /// The wire number as every terminal plan shows it: empty where none is due, `None` where one is missing.
+    pub fn number_shown(&self) -> Option<String> {
+        self.wire.clone().or_else(|| (!self.takes_number).then(String::new))
+    }
 }
 
 /// A wire bridge on one row: terminals of the strip joined by wires between them.
@@ -943,7 +953,17 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
                     crate::cables::words::core_colour(m.label_str().unwrap_or(""), i, colours)
                 }
             });
-            let cell = SideCell { conductor: Some(w), target, wire: o.wire(w).and_then(|r| r.wire_number.clone()), cable, core, colour, far };
+            let row_of = o.wire(w);
+            let cell = SideCell {
+                conductor: Some(w),
+                target,
+                wire: row_of.and_then(|r| r.wire_number.clone()),
+                takes_number: row_of.is_none_or(|r| r.takes_number),
+                cable,
+                core,
+                colour,
+                far,
+            };
             if let Some(v) = row.clamps.get_mut(clamp - 1) {
                 v.push(cell);
             }
@@ -961,7 +981,16 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
             if name.is_empty() {
                 continue;
             }
-            let cell = SideCell { conductor: None, target: Some(format!("{name} >")), wire: None, cable: None, core: None, colour: None, far: None };
+            let cell = SideCell {
+                conductor: None,
+                target: Some(format!("{name} >")),
+                wire: None,
+                takes_number: true,
+                cable: None,
+                core: None,
+                colour: None,
+                far: None,
+            };
             if let Some(v) = row.clamps.get_mut(clamp - 1) {
                 v.push(cell);
             }

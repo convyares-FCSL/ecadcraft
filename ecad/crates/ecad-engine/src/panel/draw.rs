@@ -598,7 +598,7 @@ fn cable_entry(
                 ecad_electrical::cables::Side::From => r.to_location.clone(),
                 ecad_electrical::cables::Side::To => r.from_location.clone(),
             };
-            let gland = ecad_electrical::cables::gland(doc, r.cable, side).map(|(g, _)| g);
+            let gland = ecad_electrical::cables::glands::size_at(doc, r.cable, side);
             let words: Vec<String> =
                 [r.tag.clone(), r.kind.clone(), gland, far.filter(|f| *f != code).map(|f| format!("to {f}"))].into_iter().flatten().collect();
             Some(words.join("  "))

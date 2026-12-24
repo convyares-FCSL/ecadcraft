@@ -81,8 +81,9 @@ headers, so the keys and the cells always line up.
 - **`cablelist`:** ids `cable`, `used` and `spare` (counts; `spare` left out when the cable's cores are not
   known), `over`, `from_devices`, `to_devices`; cells `tag`, `type`, `cores` (a number), `from_location`,
   `to_location`, `used_text`, `spare_text`, `from`, `to`, then the optional columns the listed cables have:
-  `maker`, `length`, `designation`, `glands`, `shield`, `planned_from`, `planned_to`, `drawn`.
+  `maker`, `length`, `designation`, `glands` (each end's gland size, picked or chosen), `shield`, `planned_from`, `planned_to`, `drawn`.
 - **`bom`:** ids `devices`, `entries` (and `accessory` with `strip`, `kit` in the nested layout); cells
   `location` (grouped by location) or `locations` (grouped by part), `qty` (a number), `unit`, `tags`, `line`
   (nested layout), `description`, `maker`, `part_number`, `article_number` (when shown), then one
-  `rating.<word>` per rating column.
+  `rating.<word>` per rating column. `consumable` is `yes` on a row of the Consumables; a row cut from
+  stock counts pieces in `qty`, with `stock_length` (metres) and `cut_lengths`.

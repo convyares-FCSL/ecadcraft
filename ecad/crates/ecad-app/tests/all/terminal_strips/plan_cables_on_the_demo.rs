@@ -104,3 +104,89 @@ fn a_cable_carried_onto_a_further_sheet_is_named_there_too() {
         assert_eq!(named, 1, "the cable is named once on each sheet");
     }
 }
+
+/// How many missing marks a page prints.
+fn missing(d: &ecad_model::Document, page: PageId, reports: &ReportModels) -> usize {
+    let parts = ecad_engine::pages::generated::parts_of(d, page, Some(reports));
+    parts.iter().filter(|p| matches!(&p.kind, EntityKind::Text(t) if t.value == "?")).count()
+}
+
+#[test]
+fn a_missing_wire_number_is_marked_only_where_one_is_due() {
+    let (_tmp, mut h, _) = demo_page();
+    h.state_mut().cad.run("setdefault", json!({"key": "wiring.number_auto", "value": "no"})).unwrap();
+    let (s, table) = cabled(&mut h);
+    h.state_mut().cad.run("newpage", json!({"generated": "terminal_blocks", "style": "graphic", "strip": s.hex()})).unwrap();
+    h.run_steps(3);
+    let graphic = *doc(&mut h).page_order().last().unwrap();
+    // Terminals 1 to 4 are on cable cores, 5 on a wire; none has a number yet.
+    let mut marks = Vec::new();
+    for (cores, due) in [("no", 1), ("yes", 5)] {
+        h.state_mut().cad.run("setdefault", json!({"key": "wiring.number_cores", "value": cores})).unwrap();
+        let d = doc(&mut h);
+        let reports = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+        let laid = Laid::of(&d, table, GenKind::TerminalBlocks, Some(&reports));
+        let wires: Vec<[&str; 2]> =
+            laid.rows.iter().filter(|r| r.marks.terminal_block_box.is_some()).map(|r| [r.cells[3].as_str(), r.cells[6].as_str()]).collect();
+        assert_eq!(wires.len(), 5);
+        assert_eq!(wires.iter().filter(|w| **w == ["?", "?"]).count(), due, "cores numbered {cores}: {wires:?}");
+        assert_eq!(wires.iter().filter(|w| **w == ["", ""]).count(), 5 - due, "cores numbered {cores}: {wires:?}");
+        marks.push((missing(&d, table, &reports), missing(&d, graphic, &reports)));
+    }
+    // What else the graphic plan misses (each cable's part number) is marked either way.
+    let more = [marks[1].0 - marks[0].0, marks[1].1 - marks[0].1];
+    assert!(more[0] == more[1] && more[0] > 0, "both plans mark the same numbers: {marks:?}");
+}
+
+#[test]
+fn the_plans_csv_names_the_cable_and_core_on_each_clamp_and_each_accessorys_part() {
+    let (_tmp, mut h, _) = demo_page();
+    let (s, _) = cabled(&mut h);
+    let mut run = |id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p).unwrap_or_else(|e| panic!("{id}: {e}"));
+    run("accessory", json!({"strip": s.hex(), "at": "end", "items": ["end_stop"]}));
+    run("strippart", json!({"strip": s.hex(), "item": "end_stop", "maker": "Generic", "part_number": "ES-1"}));
+    let d = doc(&mut h);
+    let reports = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let tag = reports.strips.get(s).unwrap().tag.clone();
+    let t = reports.terminal_block_plan_csv();
+    let at = |n: &str| t.headers.iter().position(|x| *x == n).unwrap_or_else(|| panic!("{n}: {:?}", t.headers));
+    let rows: Vec<_> = t.rows.iter().filter(|r| r[0].text == tag).collect();
+    let cables: Vec<[&str; 2]> = rows
+        .iter()
+        .filter(|r| r[at("Row")].text == "terminal")
+        .map(|r| [r[at("Clamp 1 cable")].text.as_str(), r[at("Clamp 2 cable")].text.as_str()])
+        .collect();
+    assert_eq!(cables, [["-W91", "-W92"], ["-W91", "-W92"], ["-W91", "-W93"], ["-W91", "-W93"], ["", ""]]);
+    for r in &rows {
+        for clamp in [1, 2] {
+            let cell = |what: &str| r[at(&format!("Clamp {clamp} {what}"))].text.is_empty();
+            assert_eq!(cell("cable"), cell("core"), "a core is named with its cable: {r:?}");
+        }
+    }
+    let stop = rows.iter().find(|r| r[at("Row")].text == "accessory").expect("the end stop's line");
+    let part = ["Manufacturer", "Manufacturer Part No", "Place"].map(|n| stop[at(n)].text.as_str());
+    assert_eq!(part, ["Generic", "ES-1", ""], "its part under the part's own headings");
+}
+
+#[test]
+fn the_wire_list_marks_a_missing_number_only_where_one_is_due() {
+    let (_tmp, mut h, _) = demo_page();
+    h.state_mut().cad.run("setdefault", json!({"key": "wiring.number_auto", "value": "no"})).unwrap();
+    cabled(&mut h);
+    for cores in ["no", "yes"] {
+        h.state_mut().cad.run("setdefault", json!({"key": "wiring.number_cores", "value": cores})).unwrap();
+        let d = doc(&mut h);
+        let reports = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+        let t = reports.wire_table();
+        let number = t.headers.iter().position(|x| *x == "Wire number").unwrap();
+        let mut unnumbered = [0, 0];
+        for (r, cells) in reports.wires().iter().zip(&t.rows).filter(|(r, _)| r.wire_number.is_none() && r.busbar.is_none()) {
+            let core = !r.cable.is_empty();
+            unnumbered[usize::from(core)] += 1;
+            let shown = if core && cores == "no" { "" } else { "?" };
+            assert_eq!(cells[number].text, shown, "cores numbered {cores}: {r:?}");
+            assert_eq!(cells[number].flag.is_some(), shown == "?", "it is counted as a gap only where it is one");
+        }
+        assert!(unnumbered.iter().all(|n| *n > 0), "both a wire and a core have no number: {unnumbered:?}");
+    }
+}

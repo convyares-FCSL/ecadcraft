@@ -4,8 +4,8 @@
 //! Counted per object type from the document, again for a type only when a commit touches an object
 //! of it (the report models' update calls [`Blanks::recount`]). Devices are counted from their kept
 //! rows (only real devices have one, and a row's location and function are the ones its reports show),
-//! and with them connectors (a half's location: its own, else the connector's) and PLC cards and their
-//! channels (a channel with no data of its own leaves every channel field blank); wires from their kept
+//! and with them connectors (a half's location: its own, else the connector's); PLC slots and their channels
+//! from the PLC model ([`Blanks::set_plc`]: only what is missing where it is needed); wires from their kept
 //! rows too (a wire's number and size are derived); cable types with the cables, each type some cable
 //! uses counted once (a type no cable uses buys nothing); locations and functions from the project's
 //! lists. A cable's core count and the terminal strips' fields are kept by their own models and set
@@ -25,19 +25,20 @@ use crate::reports::DeviceRow;
 use crate::required_fields::{Shown, required, shown};
 
 /// Whether `field` always holds a value, so requiring it lists nothing: a page's title, a connector's
-/// family (plain unless another is chosen) and a PLC card's function.
+/// family (plain unless another is chosen), a PLC slot's type and an output's safe state (the project's default when it has
+/// none of its own; an input has none to give).
 pub fn never_blank(field: FieldId) -> bool {
-    matches!(field, FieldId::PageTitle | FieldId::ConnectorFamily | FieldId::CardFunction)
+    matches!(field, FieldId::PageTitle | FieldId::ConnectorFamily | FieldId::CardFunction | FieldId::ChannelSafeState)
 }
 
-/// Whether a `required-blank` row counts `field`: every field but a device's rating, whose `no-rating`
-/// rows list each device.
+/// Whether a `required-blank` row counts `field`: every field but a device's rating, whose
+/// `no-rating` rows list each device.
 fn counted(field: FieldId) -> bool {
     field != FieldId::DeviceRating
 }
 
 /// The channel fields of a PLC card, worded per channel rather than per card.
-const CHANNEL_FIELDS: [FieldId; 4] = [FieldId::ChannelText, FieldId::ChannelAddress, FieldId::ChannelTag, FieldId::ChannelSafeState];
+const CHANNEL_FIELDS: [FieldId; 3] = [FieldId::ChannelText, FieldId::ChannelAddress, FieldId::ChannelTag];
 
 /// Blank counts by field, and the project's rules as last read.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -109,7 +110,7 @@ impl Blanks {
         };
         let mut c = std::mem::take(&mut self.counts);
         if t.devices {
-            keep(&[Object::Device, Object::Part, Object::Connector, Object::Plc], &mut c);
+            keep(&[Object::Device, Object::Part, Object::Connector], &mut c);
             for (row, d) in devices.values().filter_map(|r| Some((r, doc.devices().get(&r.component)?))) {
                 add(&mut c, FieldId::DeviceDescription, d.description.is_none());
                 add(&mut c, FieldId::DeviceLocation, row.location.value.is_none());
@@ -154,27 +155,6 @@ impl Blanks {
                     let own = |p: ecad_model::PartPlace| d.part_locations.contains_key(&p);
                     let halves = own(ecad_model::PartPlace::Socket) && own(ecad_model::PartPlace::Plug);
                     add(&mut c, F::ConnectorLocation, !halves && row.location.value.is_none());
-                }
-                if let ecad_model::objects::devices::DeviceType::PlcModule(m) = &d.device_type {
-                    add(&mut c, F::CardSlot, m.rack.is_none() || m.slot.is_none());
-                    add(&mut c, F::CardAddress, m.address.is_none());
-                    add(&mut c, F::CardSupply, m.supply.is_none());
-                    // A safe state the part fixes is not a gap.
-                    let fixed = crate::plc::card_type_of(doc, row.component)
-                        .is_some_and(|t| crate::plc::signals::safe_fixed(doc, row.component, t).is_some());
-                    for g in m.function.groups() {
-                        let own = |has: fn(&ecad_model::objects::plc::Channel) -> bool| {
-                            g.channels.iter().filter(|(i, ch)| **i < g.count && has(ch)).count()
-                        };
-                        let safe = if fixed { usize::from(g.count) } else { own(|ch| ch.safe.is_some()) };
-                        let typed = [own(|ch| ch.text.is_some()), own(|ch| ch.address.is_some()), own(|ch| ch.tag.is_some()), safe];
-                        for (f, n) in CHANNEL_FIELDS.into_iter().zip(typed) {
-                            let blank = usize::from(g.count).saturating_sub(n);
-                            if blank > 0 {
-                                *c.entry(f).or_default() += blank;
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -226,7 +206,7 @@ impl Blanks {
         if t.cables {
             keep(&[Object::Cable], &mut c);
             use FieldId as F;
-            for k in doc.cables().values() {
+            for (id, k) in doc.cables() {
                 add(&mut c, F::CableDescription, k.description.is_none());
                 add(&mut c, F::CableType, k.cable_type.is_none());
                 add(&mut c, F::CableShield, k.shield.is_none());
@@ -238,7 +218,13 @@ impl Blanks {
                     [Some(F::CableMaker), Some(F::CableNumber), Some(F::CableSupplier), Some(F::CableOrderCode), None, None, None, None],
                 );
                 add(&mut c, F::CableEndLocation, k.ends.from.location.is_none() || k.ends.to.location.is_none());
-                add(&mut c, F::CableGland, k.ends.from.gland.is_none() || k.ends.to.gland.is_none());
+                add(
+                    &mut c,
+                    F::CableGland,
+                    crate::cables::Side::BOTH
+                        .into_iter()
+                        .any(|side| matches!(crate::cables::glands::at(doc, *id, side), Some(crate::cables::glands::AtEnd::NotChosen(_)))),
+                );
             }
             // Each cable type some cable uses, once.
             keep(&[Object::CableType], &mut c);
@@ -260,7 +246,6 @@ impl Blanks {
                     (F::TypeSize, "size"),
                     (F::TypeCores, ct::TYPE_CORES),
                     (F::TypeShield, ct::TYPE_SHIELD),
-                    (F::TypeGland, ct::TYPE_GLAND),
                     (F::TypeDiameter, ct::TYPE_OUTER_DIAMETER),
                 ] {
                     add(&mut c, f, !has(key));
@@ -302,6 +287,36 @@ impl Blanks {
             self.rules = FieldId::ALL.into_iter().filter(|f| counted(*f) && required(doc, *f).0).map(|f| (f, shown(doc, f).0)).collect();
         }
         *self != before
+    }
+
+    /// Count the PLC fields from the PLC model `plc`. Whether any count changed.
+    ///
+    /// A gap is a value that is missing where one is needed: a slot in no node or with no number; a used or reserved
+    /// channel with no description, no PLC variable, or no address typed or given by the rule; a slot with channels
+    /// that has no start, typed or given. A spare channel has nothing to say, so it is no gap.
+    pub fn set_plc(&mut self, plc: &crate::plc::kept::Plc) -> bool {
+        use crate::plc::{ChannelState, rack::RackRef};
+        let (mut slot, mut start) = (0, 0);
+        let mut channels = [0; CHANNEL_FIELDS.len()];
+        for card in plc.cards.values() {
+            slot += usize::from(card.rack == RackRef::None || card.slot.is_none());
+            if !card.ty.has_channels() {
+                continue;
+            }
+            start += usize::from(!plc.blocks.contains_key(&card.id));
+            for (i, ch) in card.chans.range(..card.channels).filter(|(_, ch)| ch.state() != ChannelState::Spare) {
+                let blank = [ch.text.is_none(), plc.address_of(card.id, *i).0.is_none(), ch.tag.is_none()];
+                for (n, blank) in channels.iter_mut().zip(blank) {
+                    *n += usize::from(blank);
+                }
+            }
+        }
+        let mut changed = self.set(FieldId::CardSlot, slot);
+        changed |= self.set(FieldId::CardAddress, start);
+        for (f, n) in CHANNEL_FIELDS.into_iter().zip(channels) {
+            changed |= self.set(f, n);
+        }
+        changed
     }
 
     /// Set the counts kept by other models: cables with no core count (the cable rows'), strip

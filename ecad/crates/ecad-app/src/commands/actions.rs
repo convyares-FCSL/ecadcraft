@@ -1196,6 +1196,9 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("fieldrules", "None yet: a read; commands and agents list the field rules"),
     ("fieldrule", "None yet: commands and agents set a field's rule"),
     ("applyfielddefaults", "None yet: commands and agents take the company's field rules again"),
+    ("checkrules", "a read; Settings \u{25b8} Checks lists the checks"),
+    ("checkrule", "Settings \u{25b8} Checks: a check's switch and Reset"),
+    ("ignorecheck", "the Checks screen: Ignore and Put back on a row, and Ctrl+I"),
     // Project ▸ Power shows the same rows; the Settings potentials table renames.
     ("power", "a read; Project \u{25b8} Power \u{25b8} Current shows the same rows"),
     ("heat", "a read; Project \u{25b8} Power \u{25b8} Heat shows the same cards and rows"),
@@ -1308,7 +1311,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("plccardtype", "Project ▸ PLC ▸ the card's Type in the right panel"),
     ("stripnew", "Terminals ▸ Strips: the ribbon's New strip"),
     ("stripposition", "Terminals ▸ Strips: the ribbon's Insert, Delete, Move up and Move down"),
-    ("plcadd", "Project ▸ PLC ▸ Add node, Add slot and a free slot's Add a card"),
+    ("plcadd", "Project ▸ PLC ▸ Add node, Add slot and a free slot's Add a slot"),
     ("partline", "Parts in Draw's Device card, and Project ▸ Devices' right panel"),
     ("bomitem", "Lists ▸ Reports ▸ BOM ▸ + Item"),
     ("article", "the command line and Checks' Use … for all until 2.3's catalogue"),

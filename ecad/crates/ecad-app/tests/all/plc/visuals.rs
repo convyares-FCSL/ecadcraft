@@ -187,11 +187,14 @@ fn edit_lines_follow_the_column() {
         at: None,
         targets: Vec::new(),
         wire: None,
+        landed: Vec::new(),
         tag: None,
         safe: None,
         safe_default: None,
         safe_fixed: None,
         safety: false,
+        signal: None,
+        more: 0,
         test: Default::default(),
     };
     let one = row(vec![(ecad_model::ChannelRole::In, "4".into())]);

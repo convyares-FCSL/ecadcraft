@@ -44,6 +44,9 @@ pub(crate) static LINES: Entry = entry("bom.lines", "Part lines", Kind::Choice(<
 pub(crate) static ITEM_UNIT: Entry =
     entry("bom.item.unit", "Unit of a new item", Kind::Choice(<ecad_model::objects::loose_part::ItemUnit as ecad_model::Word>::WORDS));
 
+/// `bom.saw_cut`: what one saw cut takes from a piece of a part with a stock length; 0 (built in) counts none.
+pub(crate) static SAW_CUT: Entry = entry("bom.saw_cut", "Lost at each saw cut", Kind::Length { min: 0.0, max: 20.0 });
+
 ecad_model::word_enum! {
     /// How the generated BOM page draws: today's list, or a ruled table per group with the parts' columns.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -388,6 +391,7 @@ pub(crate) static ENTRIES: &[&Entry] = &[
     &COLUMN_RATING,
     &LINES,
     &ITEM_UNIT,
+    &SAW_CUT,
     &PAGE_FORM,
     &PAGE_GROUP,
     &PAGE_TAGS,

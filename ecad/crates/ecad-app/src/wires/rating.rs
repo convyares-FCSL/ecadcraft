@@ -272,7 +272,7 @@ fn after(r: &Rating) -> Vec<Row> {
             // Of a cable on three lines: the line whose drop it is, and what comes back in its neutral.
             if vd.line.is_some() || vd.neutral.is_some() {
                 let shown = |a: f64| dataset::amps_text(circuits::circuit::half_up(a, 2));
-                let line = vd.line.clone().unwrap_or_else(|| tr!("wires.rating.any_line").to_string());
+                let line = vd.line.clone().unwrap_or_else(|| tr!("wires.rating.not_known").to_string());
                 let note = match vd.neutral {
                     Some(n) => tr!("wires.rating.line_and_neutral", amps = shown(vd.amps), neutral = shown(n)),
                     None => shown(vd.amps),
@@ -313,10 +313,23 @@ fn after(r: &Rating) -> Vec<Row> {
             RestsOn::Load(circuits::load::LoadFrom::Typed) => row(load, amps, "typed"),
             _ => row(load, amps, tr!("wires.rating.from_power")),
         };
+        // Its own part is not known: whose current it counts.
+        if let Some(net) = &r.all_of {
+            let net = if net.is_empty() { tr!("wires.rating.its_net").to_string() } else { net.clone() };
+            x.note = match RestsOn::of_loads(l.from, l.whole) {
+                RestsOn::KnownLoads => tr!("wires.rating.known_loads_all_of", net = net.clone()).to_string(),
+                _ => tr!("wires.rating.all_of", net = net.clone()).to_string(),
+            };
+            x.tip = tr!("wires.rating.all_of_how", net = net).to_string();
+        }
         x.edit = Some("load");
         v.push(x);
-    } else if own {
-        let mut x = row(tr!("wires.rating.load"), "\u{2014}", tr!("wires.rating.no_drop.current"));
+    } else if !matches!(&r.voltdrop, Err(why) if why.contains(&NoDrop::Earth)) {
+        // In words: a dash would read as no current.
+        let back = matches!(&r.voltdrop, Err(why) if why.contains(&NoDrop::Return));
+        let note = if back { tr!("wires.rating.no_drop.return") } else { tr!("wires.rating.no_known_load") };
+        let mut x = row(tr!("wires.rating.load"), tr!("wires.rating.not_known"), note);
+        x.tip = if back { note } else { tr!("wires.rating.load_not_known_how") }.to_string();
         x.edit = Some("load");
         v.push(x);
     }
@@ -476,7 +489,7 @@ impl crate::shell::app::App {
 
 /// Standards ▸ Rating tables: the licensing line, then the focused table's
 /// source and rows (editable), Import CSV… and Export CSV; with no table focused, New. Standards ▸
-/// Cable types with nothing focused: New. Returns whether it drew the detail (else the shared
+/// Cable types and Gland types with nothing focused: New. Returns whether it drew the detail (else the shared
 /// style detail is drawn).
 pub(crate) fn catalogue_ui(
     t: &mut crate::shell::app::App, ui: &mut egui::Ui, writable: bool, word: ecad_model::StyleCatalogue, focus: Option<ecad_model::StyleRef>,
@@ -502,6 +515,7 @@ pub(crate) fn catalogue_ui(
         let one = match word {
             ecad_model::StyleCatalogue::RatingTable => tr!("wires.rating.rating_table"),
             ecad_model::StyleCatalogue::HeatTransfer => tr!("wires.rating.heat_transfer_entry"),
+            ecad_model::StyleCatalogue::Gland => tr!("wires.rating.gland_type"),
             _ => tr!("wires.rating.cable_type"),
         };
         ui.label(

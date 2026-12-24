@@ -21,7 +21,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::CmdError;
-use crate::checks::{Fill, Sentence};
+use crate::checks::{About, Fill, Sentence};
 use ecad_model::document::book::{FUNCTION_KEY, LOCATION_KEY, Place};
 use ecad_model::{
     Aid, AidId, Device, Document, FunctionId, IdAllocator, Ledger, ListCode, ListDescription, ListEntry, LocationBox, LocationId, ObjectRef, Op,
@@ -391,6 +391,24 @@ pub fn entries(doc: &Document, a: Aspect) -> Vec<Entry> {
 /// The code of entry `key`, or `None` when the list has no such entry.
 pub fn code_of(doc: &Document, a: Aspect, key: &str) -> Option<String> {
     code_in(doc.project(), a, raw(key)?)
+}
+
+/// The entries `codes` of aspect `a` as what a finding is about: known by id, so a changed code is the same entry.
+pub(crate) fn about<'c>(doc: &Document, a: Aspect, codes: impl IntoIterator<Item = &'c String>) -> Vec<About> {
+    let id = |c: &String| find(doc, a, c).and_then(|e| raw(&e.key));
+    codes.into_iter().filter_map(id).map(|id| about_id(a, id)).collect()
+}
+
+/// Entry `key` of aspect `a` as what a finding is about.
+pub(crate) fn about_key(a: Aspect, key: &str) -> Option<About> {
+    raw(key).map(|id| about_id(a, id))
+}
+
+fn about_id(a: Aspect, id: u128) -> About {
+    match a {
+        Aspect::Location => About::Location(LocationId(id)),
+        Aspect::Function => About::Function(FunctionId(id)),
+    }
 }
 
 /// The entry `key_or_code` names: a code (starting with the aspect's sign) or a key.

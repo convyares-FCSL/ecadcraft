@@ -1,5 +1,6 @@
 //! Finding conflicts: per object and per property, the three-way pick.
 
+use crate::objects::checks::{CheckSwitches, Ignored};
 use std::collections::BTreeSet;
 
 use crate::naming::id::DeviceId;
@@ -112,6 +113,7 @@ fn merge_settings(
         x.power = crate::objects::power::PowerSettings::default();
         x.wiring.potentials = Vec::new();
         x.fields = crate::objects::fields::FieldRules::new();
+        x.checks = crate::objects::checks::CheckSwitches::new();
         x
     };
     let mut out = field(ctx, obj, "settings", "Project settings · changed on both".into(), &rest(a), &rest(t), &rest(s), &|_| "its settings".into());
@@ -150,6 +152,7 @@ fn merge_settings(
         out.wiring.potentials.extend(v);
     }
     out.fields = merge_field_rules(ctx, obj, "Project settings", &a.fields, &t.fields, &s.fields);
+    out.checks = merge_switches(ctx, obj, "Project settings", [&a.checks, &t.checks, &s.checks]);
     out
 }
 
@@ -175,6 +178,26 @@ fn merge_field_rules(
         }
     }
     out
+}
+
+/// Merge one level's check switches (`[ancestor, target, source]`): each check's on its own.
+fn merge_switches(ctx: &mut Ctx<'_, '_>, obj: Obj, level: &str, sides: [&CheckSwitches; 3]) -> CheckSwitches {
+    let mut out = CheckSwitches::new();
+    for check in sides.iter().flat_map(|x| x.keys()).copied().collect::<BTreeSet<_>>() {
+        let [a, t, s] = sides.map(|x| x.get(&check).copied());
+        let what = format!("{level} · check {}", check.words());
+        let id = format!("{}.check.{}", level.to_lowercase().replace(' ', "_"), check.name());
+        let v = field(ctx, obj, &id, what, &a, &t, &s, &|x| opt_text(x, |on| if *on { "on" } else { "off" }.into()));
+        out.extend(v.map(|on| (check, on)));
+    }
+    out
+}
+
+/// Merge the ignored findings (`[ancestor, target, source]`), each on its own: the side that changed it, the target
+/// when both did (a reason typed twice is no conflict worth a question).
+fn merge_ignored([a, t, s]: [&Ignored; 3]) -> Ignored {
+    let all: BTreeSet<_> = [a, t, s].iter().flat_map(|x| x.keys()).collect();
+    all.into_iter().filter_map(|f| if t.get(f) == a.get(f) { s.get(f) } else { t.get(f) }.map(|i| (f.clone(), i.clone()))).collect()
 }
 
 /// Merge an enclosure: its size and parts as one value, its heat conditions field by field.
@@ -552,6 +575,7 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                     field(ctx, obj, "device_links", "Project · device links".into(), &a.device_links, &t.device_links, &s.device_links, &|x| {
                         format!("{} device links", x.len())
                     });
+                m.ignored = merge_ignored([&a.ignored, &t.ignored, &s.ignored]);
                 m.settings = merge_settings(ctx, obj, &a.settings, &t.settings, &s.settings);
                 merge_standard(ctx, m, obj);
             }
@@ -716,7 +740,10 @@ pub(super) fn merge_standard(ctx: &mut Ctx<'_, '_>, m: &mut Document, obj: Obj) 
         d.standard.as_ref().map_or(none, |x| &x.fields)
     }
     let fields = merge_field_rules(ctx, obj, "Standard", std_rules(a, &no_rules), std_rules(t, &no_rules), std_rules(s, &no_rules));
-    m.standard = head.map(|header| Standard { header, values: merged_values, styles: std_styles, fields });
+    let no_switches = CheckSwitches::new();
+    let checks = [a, t, s].map(|d| d.standard.as_ref().map_or(&no_switches, |x| &x.checks));
+    let checks = merge_switches(ctx, obj, "Standard", checks);
+    m.standard = head.map(|header| Standard { header, values: merged_values, styles: std_styles, fields, checks });
 }
 
 /// A style record's name in texts: `Text style "Tag large"` (`Wire category "24 V DC"`).
@@ -727,7 +754,7 @@ pub(crate) fn style_words(catalogue: crate::objects::styles::StyleCatalogue, id:
         C::Location => "Location box style",
         C::Frame => "Frame style",
         C::Wire => "Wire type",
-        C::Page | C::Cable | C::RatingTable | C::HeatTransfer => "Style",
+        C::Page | C::Cable | C::Gland | C::RatingTable | C::HeatTransfer => "Style",
     };
     match record.and_then(|r| r.name.as_ref()).map(|n| n.as_str()) {
         Some(n) => format!("{kind} \"{n}\""),

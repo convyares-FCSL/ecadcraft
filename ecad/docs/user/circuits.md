@@ -41,12 +41,27 @@ length typed on a wire is enough for its volt drop.
 
 ## Current from Power
 
-A wire or cable with no load typed carries the running current of the loads Power traced through its net
-(see "Current" in `power.md`): every load reached on that net or past it (through a contact, a terminal
+A wire or cable with no load typed carries the running current of the loads Power traced past it
+(see "Current" in `power.md`): every load reached on its net or past it (through a contact, a terminal
 block, a connector, its own pole of a breaker), with the source's diversity groups applied to just those loads, plus the input
-current of any source fed from there. A net fed by two sources takes the larger. A cable carries its
-most loaded core. The **Load** row shows it as `from Power`; a load you type wins (`typed`). A net whose
-loads give no current (none typed, no power, no supply) has none.
+current of any source fed from there. A cable carries its
+most loaded core. The **Load** row shows it as `from Power`; a load you type wins (`typed`). A wire past which
+no load gives a current (none typed, no power, no supply) reads `not known`, `no known load`:
+that is not 0 A.
+
+On a net of several wires each wire carries what is past it, seen from the source, by the wires as drawn. A feed looped
+from terminal to terminal to loads of 4 A, 2 A and 1 A carries 7 A in its first wire, 3 A in the second and 1 A in the
+last. Which way a wire is fed cannot always be known: it is in a ring, its net is fed by two sources, or
+its source is found by the potential only. It then counts all the current of its net, never less than its own, and the
+**Load** row says whose: `all of L1-03`. In a ring that is the wires that run along it, whether the wires make the ring
+or the lines are drawn in one. A lamp's own lead from a terminal of the ring still reads just the lamp. A net fed by two sources takes the larger. If you know what the wire carries,
+type its **Load**.
+
+When there is more than one way to a load, such as two contacts in parallel, which of them carries it depends on which
+are closed. Each way then reads all of the load, and so does each wire on it: with -K91 beside -K92 and -K93 in front
+of a 4 A lamp, all their wires read 4 A. The device that feeds them counts the lamp once. ECAD takes it that current
+does not leave a net by one contact and come back to it by another: the leads of a start button beside its sealing
+contact read the coil, not a share of what the wire between their feed points carries.
 
 When some of those loads have a known current and others not, the **Load** row reads `at least 2 A`, `known loads only`.
 Against the protective device's rating that finds a load that is over already (`load is at least 5 A, the loads whose
@@ -151,6 +166,8 @@ typed for `L1`, `L2` and `L3`, for example:
 | three lines | three-phase at the line-to-line voltage (400 V); by the worst line when they do not carry the same |
 | a line and the neutral | single-phase at the line-to-neutral voltage (230 V) |
 | two lines (a control transformer on `L1` and `L2`) | single-phase at the line-to-line voltage (400 V) |
+| a line and the neutral of split phase (`120/240 V 1~`) | single-phase at the line-to-neutral voltage (120 V) |
+| the two lines of split phase | single-phase at the line-to-line voltage (240 V) |
 | a single-phase or DC potential | its own voltage |
 
 **A cable on three lines** goes by its worst line, so single-phase loads shared unevenly between the lines never read
@@ -177,9 +194,9 @@ two lines, a switched line) ECAD follows the wiring to the loads, and from each 
 terminals, plugs, contacts, fuses and breakers. The neutral does not have to run in the cable: the way back is then
 counted as long as the cable and of its size, so type the length with that in mind when the return runs elsewhere.
 
-On a split-phase supply (120/240 V) type each line as `120 V 1~`: loads to the neutral are worked out at 120 V. The
-voltage between the two lines has no place in the table, so a load across them has no figure until you type `240` and
-`ac1` on its cable. Lines on different supplies give nothing, and Checks notes **Cable cores on different supplies**.
+On a split-phase supply type both voltages on each line, `120/240 V 1~`. With only `120 V 1~` typed, a load between the
+two lines has no figure and says `no voltage between two lines typed`. A cable that feeds loads of both kinds, some to the
+neutral and some between the lines, has no figure: type its voltage and system. Lines on different supplies give nothing, and Checks notes **Cable cores on different supplies**.
 
 A **voltage** and a **system** typed on a cable (`rating`) win; type both. One alone counts only when the cores'
 potentials agree with it.

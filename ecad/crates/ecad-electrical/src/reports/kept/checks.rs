@@ -1,7 +1,8 @@
 //! The checks the kept models answer: boxes, strips, the BOM and their counts.
 
 use super::*;
-use crate::checks::Sentence;
+use crate::checks::choice::{IgnoredRow, tally};
+use crate::checks::{About, Fill, Sentence};
 use crate::terminal_strips::checks::accessory_checks;
 
 impl ReportModels {
@@ -19,7 +20,7 @@ impl ReportModels {
                     page: Some(page),
                     at: b.vertices.first().copied(),
                     object: Object::Aid(b.aid),
-                    said: Sentence::subject(b.location.clone().unwrap_or_else(|| "+?".into())),
+                    said: Sentence::subject(Fill::own(b.location.clone().unwrap_or_else(|| "+?".into()))),
                     fix: None,
                 });
             }
@@ -33,8 +34,8 @@ impl ReportModels {
                         at: Some(at),
                         object: Object::Aid(a.aid),
                         said: Sentence::new("{a} and {b}")
-                            .with("a", a.location.as_deref().unwrap_or("+?"))
-                            .with("b", b.location.as_deref().unwrap_or("+?")),
+                            .with("a", Fill::own(a.location.as_deref().unwrap_or("+?")))
+                            .with("b", Fill::name(About::Aid(b.aid), b.location.as_deref().unwrap_or("+?"))),
                         fix: None,
                     });
                 }
@@ -63,8 +64,35 @@ impl ReportModels {
         }
     }
 
-    /// The location rows of the Checks list.
+    /// The open rows: none of a check that is off, none that is ignored.
     pub fn checks(&self) -> Vec<Check> {
+        let mut rows = self.every_check();
+        if !self.choice.is_all_open() {
+            rows.retain(|c| self.choice.is_open(c));
+        }
+        rows
+    }
+
+    /// The ignored rows, with their reasons.
+    pub fn ignored_checks(&self) -> Vec<IgnoredRow> {
+        if self.choice.is_all_open() { Vec::new() } else { self.every_check().iter().filter_map(|c| self.choice.as_ignored(c)).collect() }
+    }
+
+    /// Take the project's choice again. `before` is the row key the counts were last worked out at.
+    pub(super) fn set_choice(&mut self, doc: &Document, before: u64) {
+        let changed = self.choice.changed(doc);
+        if changed.is_none() && self.checks_changed == before {
+            return;
+        }
+        if let Some(choice) = changed {
+            self.choice = choice;
+            self.checks_changed += 1;
+        }
+        self.open_counts = (!self.choice.is_all_open()).then(|| tally(self.checks().iter()));
+    }
+
+    /// Every row, whatever the project chose.
+    fn every_check(&self) -> Vec<Check> {
         let mut out: Vec<Check> = self.box_checks.values().flatten().cloned().collect();
         out.extend(self.continuation.iter().cloned());
         out.extend(self.bom_checks());
@@ -76,7 +104,7 @@ impl ReportModels {
     }
 
     /// The Checks rows, from the kept strip and cable rows.
-    pub fn strip_checks(&self) -> Vec<Check> {
+    fn strip_checks(&self) -> Vec<Check> {
         let mut out = Vec::new();
         for s in self.strips.strips.values() {
             // A strip of one terminal: often each terminal given its own tag (-X1, -X2 …) where one strip was meant.
@@ -88,7 +116,7 @@ impl ReportModels {
                     at: go.map(|(_, a)| a),
                     object: Object::Device(s.component),
                     said: Sentence::new("{strip} has one terminal; a terminal placed with the same tag is the strip's next position")
-                        .with("strip", s.tag.clone()),
+                        .with("strip", Fill::own(s.tag.clone())),
                     fix: None,
                 });
             }
@@ -101,7 +129,7 @@ impl ReportModels {
                 } else {
                     Sentence::new("{strip}: {n} {type} terminals drawn, strip offers {offered}").with("n", tc.drawn).with("type", tc.ty.word)
                 }
-                .with("strip", s.tag.clone())
+                .with("strip", Fill::own(s.tag.clone()))
                 .with("offered", offered);
                 out.push(Check {
                     kind: Kind::TooManyTerminalBlocks,
@@ -122,7 +150,7 @@ impl ReportModels {
                     page: go.map(|(p, _)| p),
                     at: go.map(|(_, a)| a),
                     object: Object::ConnectionPoint(*t),
-                    said: Sentence::new("{position} is drawn twice").with("position", format!("{}:{label}", s.tag)),
+                    said: Sentence::new("{position} is drawn twice").with("position", Fill::own(format!("{}:{label}", s.tag))),
                     fix: Some(if multi { Fix::MoveToNextFree(*t) } else { Fix::RenumberStrip(s.component) }),
                 });
             }
@@ -134,7 +162,7 @@ impl ReportModels {
                     at: go.map(|(_, a)| a),
                     object: Object::ConnectionPoint(*t),
                     said: Sentence::new("{position} is drawn with one clamp; draw it with a symbol that has two")
-                        .with("position", format!("{}:{label}", s.tag)),
+                        .with("position", Fill::own(format!("{}:{label}", s.tag))),
                     fix: None,
                 });
             }
@@ -149,7 +177,7 @@ impl ReportModels {
                     at: go.map(|(_, a)| a),
                     object: Object::ConnectionPoint(*t),
                     said: Sentence::new("{position} mixes {first} and {other} symbols")
-                        .with("position", format!("{}:{pos}", s.tag))
+                        .with("position", Fill::own(format!("{}:{pos}", s.tag)))
                         .with("first", first)
                         .with("other", other),
                     fix: Some(Fix::MoveToNewPosition(*t)),
@@ -170,7 +198,7 @@ impl ReportModels {
                     } else {
                         Sentence::new("{strip}: jumper bar {n} names {items}, but {strip}:{pos} has {levels} levels").with("levels", levels)
                     }
-                    .with("strip", s.tag.clone())
+                    .with("strip", Fill::own(s.tag.clone()))
                     .with("n", *n)
                     .with("items", items.join(", "))
                     .with("pos", pos),
@@ -191,7 +219,7 @@ impl ReportModels {
                         Sentence::new("{strip}: {n} offer or part entries name a terminal type no library has; write the offer again with `strip`")
                             .with("n", n)
                     }
-                    .with("strip", s.tag.clone()),
+                    .with("strip", Fill::own(s.tag.clone())),
                     fix: None,
                 });
             }
@@ -248,7 +276,7 @@ impl ReportModels {
                     at: go.map(|(_, a)| a),
                     object: Object::Wire(*first),
                     said: Sentence::new("{tag}: {used} cores used, cable offers {offered} ({named})")
-                        .with("tag", tag.clone())
+                        .with("tag", Fill::own(tag.clone()))
                         .with("used", r.members.len())
                         .with("offered", offer.len())
                         .with("named", named),
@@ -272,13 +300,16 @@ impl ReportModels {
             page: go.map(|(p, _)| p),
             at: go.map(|(_, a)| a),
             object: w.map_or(Object::None, Object::Wire),
-            said: Sentence::new("{tag}: core {core} is used by two wires").with("tag", tag.to_string()).with("core", core),
+            said: Sentence::new("{tag}: core {core} is used by two wires")
+                .with("tag", Fill::own(tag.to_string()))
+                .with("core", core)
+                .also(Fill::name(About::Cable(r.cable), "")),
             fix: w.map(Fix::NextFreeCore),
         }
     }
 
     /// The BOM rows of the Checks list, from the kept counts and sets.
-    pub fn bom_checks(&self) -> Vec<Check> {
+    fn bom_checks(&self) -> Vec<Check> {
         let mut out = Vec::new();
         let gaps = self.fuse_gap_count();
         if gaps > 0 {
@@ -320,7 +351,7 @@ impl ReportModels {
                 (false, true) => Sentence::new("{tag} line {n} names fuse {names}, which {tag} does not have"),
                 (false, false) => Sentence::new("{tag} line {n} names fuses {names}, which {tag} does not have"),
             }
-            .with("tag", e.tag.clone())
+            .with("tag", Fill::own(e.tag.clone()))
             .with("n", *n)
             .with("names", e.missing.join(", "));
             out.push(Check {
@@ -344,6 +375,31 @@ impl ReportModels {
                 fix: t.kept.is_ok().then_some(Fix::PartTwice(*c, *line, t.sum)),
             });
         }
+        for ((o, line), page) in &self.cut_too_long {
+            let Some((e, stock)) = self.entries.get(&(*o, *line)).and_then(|e| Some((e, e.stock?))) else { continue };
+            let goto = o.device().and_then(|c| self.devices.get(&c)).and_then(|d| d.goto);
+            let what = e.description.clone().or_else(|| e.part_number.clone()).unwrap_or_else(|| "?".into());
+            // A device's part is named with its tag, anything else with where it goes.
+            let of = if e.is_item() { e.location.clone() } else { Some(e.tag.clone()) };
+            let said = match of {
+                Some(of) => Sentence::new("{what} on {of}: a cut of {cut} m is longer than its stock length, {stock} m").with("of", Fill::own(of)),
+                None => Sentence::new("{what}: a cut of {cut} m is longer than its stock length, {stock} m"),
+            };
+            out.push(Check {
+                kind: Kind::CutTooLong,
+                page: goto.map(|(_, p, _)| p).or(*page),
+                at: goto.and_then(|(_, _, a)| a),
+                object: match o {
+                    Owner::Device(c) => Object::Device(*c),
+                    Owner::PanelItem(i) => Object::PanelItem(*i),
+                    Owner::Enclosure(e) => Object::Enclosure(*e),
+                    Owner::Gland(k, _) => Object::Cable(*k),
+                    Owner::Loose(_) => Object::None,
+                },
+                said: said.with("what", Fill::own(what)).with("cut", e.qty.to_string()).with("stock", stock.to_string()),
+                fix: None,
+            });
+        }
         // Devices with nothing bought: the BOM leaves them out, so they show here.
         for c in &self.no_part {
             let d = self.devices.get(c);
@@ -353,7 +409,7 @@ impl ReportModels {
                 page: main.map(|(_, p, _)| p),
                 at: main.and_then(|(_, _, a)| a),
                 object: Object::Device(*c),
-                said: Sentence::subject(d.map_or_else(|| "?".to_string(), |d| d.tag.clone())),
+                said: Sentence::subject(Fill::own(d.map_or_else(|| "?".to_string(), |d| d.tag.clone()))),
                 fix: Some(Fix::ChoosePart(Owner::Device(*c))),
             });
         }
@@ -363,9 +419,25 @@ impl ReportModels {
                 Owner::Enclosure(e) => Object::Enclosure(*e),
                 Owner::PanelItem(i) => Object::PanelItem(*i),
                 Owner::Device(c) => Object::Device(*c),
+                Owner::Gland(k, _) => Object::Cable(*k),
                 Owner::Loose(_) => Object::None,
             };
             out.push(Check { kind: Kind::NoPart, page: n.page, at: None, object, said: n.said.clone(), fix: Some(Fix::ChoosePart(*o)) });
+        }
+        // Glands whose type has no part, likewise: the part is given to the gland type.
+        for ((k, side), gland) in &self.gland_no_part {
+            let go = self.cables.get(k).and_then(|r| r.go);
+            out.push(Check {
+                kind: Kind::NoPart,
+                page: go.map(|(p, _)| p),
+                at: go.map(|(_, a)| a),
+                object: Object::Cable(*k),
+                said: Sentence::new("{name}'s gland {gland}, {end}")
+                    .with("name", Fill::own(self.cables.get(k).and_then(|r| r.tag.clone()).unwrap_or_else(|| "?".into())))
+                    .with("gland", gland.clone())
+                    .with("end", Fill::Word(side.words())),
+                fix: Some(Fix::OpenStandards(ecad_model::StyleCatalogue::Gland)),
+            });
         }
         out
     }
@@ -384,11 +456,16 @@ impl ReportModels {
     /// The check rows by severity: (errors, warnings, info), as [`ReportModels::checks`] would give
     /// them. O(1): kept by every change (the badge).
     pub fn check_counts(&self) -> (usize, usize, usize) {
+        // With a check off or a row ignored, the counts of the rows left.
+        if let Some([errors, warnings, info]) = self.open_counts {
+            return (errors, warnings, info);
+        }
         let info = self.box_counts[1]
             + usize::from(self.fuse_gap_count() > 0)
             + self.blanks.rows().len()
             + self.no_part.len()
             + self.panel_no_part.len()
+            + self.gland_no_part.len()
             + self.no_length_rows();
         // The strips' and cables' rows, kept with them.
         let warnings = self.box_counts[0]
@@ -397,6 +474,7 @@ impl ReportModels {
             + self.cable_checks[1]
             + self.article_conflicts.len()
             + self.for_missing.len()
+            + self.cut_too_long.len()
             + self.part_twice.len();
         (self.strips.check_errors, warnings, info)
     }
@@ -425,13 +503,14 @@ impl ReportModels {
                     O::Designation => Fix::ShowDesignations,
                     _ => Fix::ShowReports,
                 };
-                Check { kind: Kind::RequiredBlank, page: None, at: None, object: Object::None, said, fix: Some(fix) }
+                // The words name the field as the project calls it, so its own word tells the rows apart.
+                Check { kind: Kind::RequiredBlank, page: None, at: None, object: Object::None, said: said.also(f.word()), fix: Some(fix) }
             })
             .collect()
     }
 
     /// While the project requires a cable's length: one `cable-no-length` row per cable with none, at the cable.
-    pub fn no_length_checks(&self) -> Vec<Check> {
+    fn no_length_checks(&self) -> Vec<Check> {
         if !self.blanks.requires(ecad_model::objects::fields::FieldId::CableLength) {
             return Vec::new();
         }
@@ -443,7 +522,7 @@ impl ReportModels {
                 page: r.go.map(|(p, _)| p),
                 at: r.go.map(|(_, a)| a),
                 object: Object::Cable(r.cable),
-                said: Sentence::subject(r.tag.clone().unwrap_or_else(|| "?".into())),
+                said: Sentence::subject(Fill::own(r.tag.clone().unwrap_or_else(|| "?".into()))),
                 fix: None,
             })
             .collect()

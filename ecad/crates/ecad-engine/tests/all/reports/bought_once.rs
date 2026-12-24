@@ -29,6 +29,8 @@ enum Counts {
     Each,
     Metres,
     Packs(u32),
+    /// Whole pieces of one length, in thousandths of a metre.
+    Stock(u64),
 }
 
 /// One thing to buy, as the document says it: `least` to `most` thousandths (they differ only for jumper bars cut from
@@ -44,6 +46,10 @@ struct Need {
     supplier: Option<String>,
     order_code: Option<String>,
     counts: Counts,
+    /// Whether it is listed with the Consumables.
+    consumable: bool,
+    /// Of a stock length: the cuts made from it, in thousandths of a metre.
+    cuts: Vec<u64>,
     least: u64,
     most: u64,
 }
@@ -64,10 +70,21 @@ fn low(v: Option<&str>) -> String {
 
 impl Count {
     fn buy(&mut self, whose: String, tag: Option<String>, at: Option<String>, line: &PartLine, qty: u64) {
-        let counts = match (line.counted_in(), line.pack) {
-            (ItemUnit::Metres, _) => Counts::Metres,
-            (ItemUnit::Pcs, Some(p)) => Counts::Packs(p.get()),
-            (ItemUnit::Pcs, None) => Counts::Each,
+        self.buy_times(whose, tag, at, line, qty, 1);
+    }
+
+    /// `each` of a part, `times` over: of a stock length, that many cuts.
+    fn buy_times(&mut self, whose: String, tag: Option<String>, at: Option<String>, line: &PartLine, each: u64, times: usize) {
+        let counts = match (line.counted_in(), line.stock_length, line.pack) {
+            (ItemUnit::Metres, Some(l), _) => Counts::Stock(l.0),
+            (ItemUnit::Metres, None, _) => Counts::Metres,
+            (ItemUnit::Pcs, _, Some(p)) => Counts::Packs(p.get()),
+            (ItemUnit::Pcs, _, None) => Counts::Each,
+        };
+        let (cuts, qty) = match counts {
+            // How many pieces is said for all the cuts of a part together.
+            Counts::Stock(_) => (vec![each; times], 0),
+            _ => (Vec::new(), each * times as u64),
         };
         self.needs.push(Need {
             whose,
@@ -78,6 +95,8 @@ impl Count {
             supplier: line.supplier().map(str::to_string),
             order_code: line.order_code().map(str::to_string),
             counts,
+            consumable: line.consumable == Some(true),
+            cuts,
             least: qty,
             most: qty,
         });
@@ -109,8 +128,11 @@ fn count(doc: &Document, plans: &Strips) -> Count {
         let at = doc.enclosures().get(&it.enclosure).and_then(|e| code(doc, &e.location));
         match (part.is_bought(), panel::cut_length(doc, it)) {
             (true, Some(mm)) => {
-                let metres = PartLine { unit: Some(ItemUnit::Metres), pack: None, ..part.clone() };
-                out.buy(format!("run {}", id.hex()), None, at, &metres, mm.round() as u64);
+                // A run is a consumable by what it is; a cut is never shorter than it is drawn.
+                let consumable = Some(part.consumable.unwrap_or(true));
+                let metres = PartLine { unit: Some(ItemUnit::Metres), pack: None, consumable, ..part.clone() };
+                let length = if part.stock_length.is_some() { mm.ceil() } else { mm.round() };
+                out.buy(format!("run {}", id.hex()), None, at, &metres, length as u64);
             }
             _ => out.left_out.push((format!("run {}", id.hex()), Some(Object::PanelItem(*id)))),
         }
@@ -181,13 +203,13 @@ fn device(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
         if have < named.len() {
             out.left_out.push((format!("{whose}, for {named:?}"), Some(Object::Device(c))));
         }
-        let times = if named.is_empty() { 1 } else { have as u64 };
+        let times = if named.is_empty() { 1 } else { have };
         let side = a.half.map(|h| if h == Half::Plug { Side::Plug } else { Side::Socket }).filter(|s| halves.contains(s)).or(halves.first().copied());
         let (tag, at) = match side {
             Some(s) => (connectors::half_tag(doc, c, s), locations::half_location(doc, c, s).value),
             None => (tag.clone(), at.clone()),
         };
-        out.buy(whose, (named.is_empty()).then_some(tag), at, &a.line, a.line.count().0 * times);
+        out.buy_times(whose, (named.is_empty()).then_some(tag), at, &a.line, a.line.count().0, times);
     }
 }
 
@@ -208,8 +230,9 @@ fn strip(doc: &Document, plans: &Strips, c: DeviceId, tag: &str, at: &Option<Str
         if most == 0 {
             return;
         }
-        // A strip's parts are counted in pieces, whatever pack they come in.
-        let line = PartLine { pack: None, unit: None, quantity: None, ..line };
+        // A strip's parts are counted in pieces, whatever pack they come in, and are listed with the devices, ticked
+        // Consumable or not.
+        let line = PartLine { pack: None, unit: None, quantity: None, stock_length: None, consumable: None, ..line };
         if line.is_bought() {
             out.buy(format!("{tag} {what}"), Some(tag.to_string()), at.clone(), &line, pieces(least));
             if let Some(n) = out.needs.last_mut() {
@@ -270,18 +293,41 @@ fn strip(doc: &Document, plans: &Strips, c: DeviceId, tag: &str, at: &Option<Str
 
 // ------------------------------------------------------------------------------------------------ the comparison
 
-type Key = (Option<Option<String>>, String, String, Counts);
+/// Where it is listed (its location, and whether among the Consumables), its part and what its quantity counts.
+type Key = (Option<Option<String>>, String, String, Counts, bool);
 
-fn key(at: Option<Option<String>>, maker: &str, pn: &str, counts: Counts) -> Key {
-    (at, maker.to_string(), pn.to_string(), counts)
+fn key(at: Option<Option<String>>, maker: &str, pn: &str, counts: Counts, consumable: bool) -> Key {
+    (at, maker.to_string(), pn.to_string(), counts, consumable)
 }
 
 fn row_counts(r: &BomRow) -> Counts {
-    match (r.metres, r.pack) {
-        (true, _) => Counts::Metres,
-        (false, Some(p)) => Counts::Packs(p.get()),
-        (false, None) => Counts::Each,
+    match (&r.stock, r.metres, r.pack) {
+        (Some(s), ..) => Counts::Stock(s.length.0),
+        (None, true, _) => Counts::Metres,
+        (None, false, Some(p)) => Counts::Packs(p.get()),
+        (None, false, None) => Counts::Each,
     }
+}
+
+/// The pieces bought for the cuts of row `r` give every one of them, the saw's loss between two included; a cut longer
+/// than a piece has pieces of its own that cover it.
+fn enough_pieces(r: &BomRow) -> Result<(), String> {
+    let Some(s) = &r.stock else { return Ok(()) };
+    let mut plan = s.plan();
+    if r.qty.0 != pieces(plan.len()) {
+        return Err(format!("{} pieces listed, {} planned: {r:?}", r.qty, plan.len()));
+    }
+    let length = s.length.0 * 1000;
+    let mut planned: Vec<_> = plan.iter().flatten().copied().collect();
+    planned.sort_by(|a, b| b.cmp(a));
+    let too_long = plan.iter().flatten().filter(|c| c.0 * 1000 > length).map(|c| (c.0 * 1000).div_ceil(length) - 1).sum::<u64>();
+    let empty = plan.iter().filter(|p| p.is_empty()).count() as u64;
+    plan.retain(|p| p.iter().all(|c| c.0 * 1000 <= length));
+    let fits = plan.iter().all(|p| p.iter().map(|c| c.0 * 1000).sum::<u64>() + u64::from(s.saw) * p.len().saturating_sub(1) as u64 <= length);
+    if planned != s.cuts || !fits || empty != too_long {
+        return Err(format!("the pieces do not give the cuts: {r:?}, planned {plan:?}"));
+    }
+    Ok(())
 }
 
 /// `rows` against what is needed: every part's quantity, at each location when `by_location`; every tag on a row of its
@@ -289,16 +335,40 @@ fn row_counts(r: &BomRow) -> Counts {
 fn compare(what: &str, rows: &[BomRow], c: &Count, by_location: bool) -> Result<(), String> {
     let at = |a: &Option<String>| by_location.then(|| a.clone());
     let mut listed: BTreeMap<Key, u64> = BTreeMap::new();
+    let mut cut: BTreeMap<Key, Vec<u64>> = BTreeMap::new();
     for r in rows {
-        let k = key(at(&r.location), &low(r.maker.as_deref()), &low(r.part_number.as_deref()), row_counts(r));
+        enough_pieces(r).map_err(|e| format!("{what}: {e}"))?;
+        let k = key(at(&r.location), &low(r.maker.as_deref()), &low(r.part_number.as_deref()), row_counts(r), r.consumable);
+        if let Some(s) = &r.stock {
+            cut.entry(k.clone()).or_default().extend(s.cuts.iter().map(|c| c.0));
+        }
         *listed.entry(k).or_default() += r.qty.0;
     }
     let mut wanted: BTreeMap<Key, (u64, u64, Vec<&str>)> = BTreeMap::new();
+    let mut to_cut: BTreeMap<Key, Vec<u64>> = BTreeMap::new();
     for n in &c.needs {
-        let w = wanted.entry(key(at(&n.at), &n.maker, &n.part_number, n.counts)).or_default();
+        let k = key(at(&n.at), &n.maker, &n.part_number, n.counts, n.consumable);
+        if let Counts::Stock(_) = n.counts {
+            to_cut.entry(k.clone()).or_default().extend(&n.cuts);
+        }
+        let w = wanted.entry(k).or_default();
         w.0 += n.least;
         w.1 += n.most;
         w.2.push(&n.whose);
+    }
+    for v in cut.values_mut().chain(to_cut.values_mut()) {
+        v.sort_unstable();
+    }
+    to_cut.retain(|_, v| !v.is_empty());
+    if cut != to_cut {
+        return Err(format!("{what}: the cuts listed are {cut:?}, those needed {to_cut:?}"));
+    }
+    // At least the cuts end to end, at most each from pieces of its own.
+    for (k, cuts) in &to_cut {
+        if let (Counts::Stock(length), Some(w)) = (k.3, wanted.get_mut(k)) {
+            w.0 = cuts.iter().sum::<u64>().div_ceil(length) * 1000;
+            w.1 = cuts.iter().map(|c| c.div_ceil(length)).sum::<u64>() * 1000;
+        }
     }
     let both: BTreeSet<&Key> = listed.keys().chain(wanted.keys()).collect();
     for k in both {
@@ -310,7 +380,10 @@ fn compare(what: &str, rows: &[BomRow], c: &Count, by_location: bool) -> Result<
                 .filter(|r| low(r.maker.as_deref()) == k.1 && low(r.part_number.as_deref()) == k.2)
                 .map(|r| format!("{} of {:?} {:?} {:?} at {:?}", r.qty, r.description, r.tags, r.supplier, r.location))
                 .collect();
-            return Err(format!("{what}: {k:?} is listed {got:?} thousandths, {least} to {most} wanted for {whose:?}; rows: {near:?}"));
+            let same: Vec<_> = wanted.iter().filter(|(w, _)| w.1 == k.1 && w.2 == k.2).collect();
+            return Err(format!(
+                "{what}: {k:?} is listed {got:?} thousandths, {least} to {most} wanted for {whose:?}; rows: {near:?}; wanted of that part: {same:?}"
+            ));
         }
     }
     for n in &c.needs {
@@ -319,6 +392,7 @@ fn compare(what: &str, rows: &[BomRow], c: &Count, by_location: bool) -> Result<
                 && low(r.maker.as_deref()) == n.maker
                 && low(r.part_number.as_deref()) == n.part_number
                 && row_counts(r) == n.counts
+                && r.consumable == n.consumable
         };
         // A nested line shows no tag of its own: it is under its device's row.
         let tagged = |r: &&BomRow| n.tag.as_ref().is_none_or(|t| r.tags.contains(t) || r.line.is_some());
@@ -327,8 +401,7 @@ fn compare(what: &str, rows: &[BomRow], c: &Count, by_location: bool) -> Result<
             Some(Agreed::All(v)) => own.as_ref() == Some(v),
             Some(Agreed::Differ(_)) => true,
         };
-        if n.most > 0
-            && n.least > 0
+        if (n.most > 0 && n.least > 0 || !n.cuts.is_empty())
             && !rows.iter().filter(mine).filter(tagged).any(|r| says(&r.supplier, &n.supplier) && says(&r.article, &n.order_code))
         {
             return Err(format!("{what}: no row of {} names its tag, supplier and supplier part number: {n:?}", n.whose));
@@ -344,8 +417,8 @@ fn written(doc: &Document, o: &ReportModels) -> Result<(), String> {
         for csv in [false, true] {
             let t = o.bom_table_with(g, BomView { article: true, ratings: Vec::new(), nested: false }, csv);
             let at = t.headers.iter().position(|h| *h == "Qty").ok_or("no Qty column")?;
-            let cells: Vec<String> = t.rows.iter().map(|r| r[at].text.trim_end_matches(" m").to_string()).collect();
-            let own: Vec<String> = rows.iter().map(|r| if r.no_qty() { String::new() } else { r.qty.to_string() }).collect();
+            let cells: Vec<String> = t.rows.iter().map(|r| r[at].text.clone()).collect();
+            let own: Vec<String> = rows.iter().map(|r| if csv && !r.no_qty() { r.qty.to_string() } else { r.qty_text() }).collect();
             if cells != own {
                 return Err(format!("{g:?} csv {csv}: {cells:?} is written for {own:?}"));
             }
@@ -503,7 +576,10 @@ impl Rng {
             0 => v["qty"] = json!(1 + self.below(4)),
             1 => {
                 v["unit"] = json!("m");
-                v["qty"] = json!("1.25");
+                v["qty"] = json!(self.one(&["1.25", "0.4", "2.6"]));
+                if self.chance(60) {
+                    v["stock_length"] = json!(self.one(&["1", "2"]));
+                }
             }
             2 => {
                 v["pack"] = json!(10);
@@ -512,7 +588,23 @@ impl Rng {
             3 => v["pack"] = json!(25),
             _ => {}
         }
+        self.tick(&mut v);
         v
+    }
+
+    /// The tick **Consumable** set, cleared or left alone.
+    fn tick(&mut self, v: &mut Value) {
+        if self.chance(30) {
+            v["consumable"] = json!(self.chance(70));
+        }
+    }
+
+    /// A drawn run's tick and stock length.
+    fn cut_from(&mut self, v: &mut Value) {
+        self.tick(v);
+        if self.chance(50) {
+            v["stock_length"] = self.one(&[json!("0.2"), json!("1"), json!("2"), Value::Null]).clone();
+        }
     }
 }
 
@@ -605,6 +697,7 @@ impl Hand {
         self.log.run(h, "enclosure", json!({"location": "+CP1"}));
         self.log.run(h, "rail", json!({"location": "+CP1", "from": [20, 600], "length": 412.5}));
         self.log.run(h, "trunking", json!({"location": "+CP1", "from": [20, 500], "length": 300}));
+        self.busbar(h);
         self.log.run(h, "bomitem", json!({"description": "Ferrules", "qty": 3, "pack": 100, "part_number": "P-1"}));
         self.log.run(h, "cablenew", json!({"cores": "3", "part_number": "CBL-1", "maker": "Acme"}));
         if self.r.chance(50) {
@@ -620,6 +713,25 @@ impl Hand {
         self.log.run(h, "partset", json!({"device": first.hex(), "made_by": {"company": "Acme", "part_number": "P-1"}}));
     }
 
+    /// Two coils side by side on a rail of +CP1, under one busbar.
+    fn busbar(&mut self, h: &mut H) {
+        let first = h.first_page();
+        let page = self.log.run(h, "newpage", json!({"location": "+CP1"})).map(|v| v["page"].clone());
+        let rail = self.log.run(h, "rail", json!({"location": "+CP1", "from": [20, 800], "length": 400})).map(|v| v["item"].clone());
+        h.activate(first);
+        let mut ends = Vec::new();
+        for x in [100.0, 145.0] {
+            let at = self.at();
+            let Some(d) = self.log.run(h, "place", json!({"symbol": "coil", "at": at})).map(|v| v["device"].clone()) else { return };
+            for (key, value) in [("location", "+CP1"), ("size", "45x90x75"), ("mounting", "rail")] {
+                self.log.run(h, "setprop", json!({"device": d, "key": key, "value": value}));
+            }
+            self.log.run(h, "placefootprint", json!({"device": d, "page": page, "at": [x, 800], "rail": rail}));
+            ends.push(d);
+        }
+        self.log.run(h, "panelbusbar", json!({"from": ends[0], "to": ends[1], "part_number": "P-1", "maker": "Acme", "stock_length": "1"}));
+    }
+
     /// One edit at random.
     fn edit(&mut self, h: &mut H) {
         match self.r.below(34) {
@@ -627,11 +739,17 @@ impl Hand {
                 let d = self.device(h).hex();
                 let (company, pn) = (some(&mut self.r, &MAKERS), some(&mut self.r, &NUMBERS));
                 let mut p = json!({"device": d, "made_by": {"company": company, "part_number": pn}});
-                match self.r.below(5) {
+                self.r.tick(&mut p);
+                match self.r.below(6) {
                     0 => p["quantity"] = json!("3"),
                     1 => p["pack"] = json!(10),
                     2 => p["bought_from"] = json!({"company": some(&mut self.r, &SUPPLIERS), "part_number": some(&mut self.r, &CODES)}),
                     3 => p["description"] = some(&mut self.r, &WORDS),
+                    4 => {
+                        p["unit"] = json!("m");
+                        p["quantity"] = json!("0.251");
+                        p["stock_length"] = json!("1");
+                    }
                     _ => {}
                 }
                 self.log.run(h, "partset", p);
@@ -744,11 +862,18 @@ impl Hand {
                 self.log.run(h, "enclosure", nulls_as_blank(p));
             }
             21 | 22 => {
-                let runs: Vec<(PanelItemId, bool)> = h.p(|p| {
-                    let of = |k: &ecad_model::PanelItemKind| matches!(k, ecad_model::PanelItemKind::Rail { .. });
-                    p.ledger.document().panel_items().iter().map(|(i, it)| (*i, of(&it.kind))).collect()
+                use ecad_model::PanelItemKind as Run;
+                let runs: Vec<(PanelItemId, &str)> = h.p(|p| {
+                    let of = |k: &Run| match k {
+                        Run::Rail { .. } => Some("rail"),
+                        Run::Trunking { .. } => Some("trunking"),
+                        Run::Busbar { .. } => Some("panelbusbar"),
+                        Run::CutOut { .. } | Run::Dimension { .. } => None,
+                    };
+                    p.ledger.document().panel_items().iter().filter_map(|(i, it)| Some((*i, of(&it.kind)?))).collect()
                 });
                 let mut p = self.r.fields();
+                self.r.cut_from(&mut p);
                 let y = 100 + 10 * self.r.below(40);
                 p["length"] = json!(100.0 + self.r.below(3000) as f64 / 10.0);
                 let (cmd, item) = match self.r.below(3) {
@@ -758,8 +883,12 @@ impl Hand {
                         return;
                     }
                     1 if !runs.is_empty() => {
-                        let (i, rail) = *self.r.one(&runs);
-                        (if rail { "rail" } else { "trunking" }, Some(i))
+                        let (i, cmd) = *self.r.one(&runs);
+                        // A busbar is as long as the devices it lies across.
+                        if let (true, Some(o)) = (cmd == "panelbusbar", p.as_object_mut()) {
+                            o.remove("length");
+                        }
+                        (cmd, Some(i))
                     }
                     _ => (if self.r.chance(50) { "rail" } else { "trunking" }, None),
                 };
@@ -825,7 +954,10 @@ impl Hand {
             }
             30 => self.symbol(h),
             31 => self.wire(h),
-            32 => match self.r.below(3) {
+            32 => match self.r.below(4) {
+                3 => {
+                    self.log.run(h, "setdefault", json!({"key": "bom.saw_cut", "value": self.r.one(&[0, 2, 3])}));
+                }
                 0 => {
                     let value = if self.r.chance(50) { "nested" } else { "flat" };
                     self.log.run(h, "setdefault", json!({"key": "bom.lines", "value": value}));
@@ -957,7 +1089,7 @@ fn projects(seeds: impl IntoIterator<Item = u64>, steps: usize) -> (Tally, Vec<S
 fn every_part_is_bought_once_or_named_as_left_out() {
     let (tally, faults) = projects(0..5, 30);
     assert!(faults.is_empty(), "{} faults:\n{}", faults.len(), faults.join("\n"));
-    for cmd in ["partset", "partline", "bomitem", "strippart", "accessory", "rail", "enclosure", "ecadduplicate", "setlocation"] {
+    for cmd in ["partset", "partline", "bomitem", "strippart", "accessory", "rail", "panelbusbar", "enclosure", "ecadduplicate", "setlocation"] {
         assert!(tally.get(cmd).is_some_and(|t| t[0] > 0), "{cmd} never ran: {tally:?}");
     }
 }

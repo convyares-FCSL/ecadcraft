@@ -125,6 +125,8 @@ pub struct ViewModel<K> {
     query: String,
     /// The chips switched on (bit `i`).
     chips_on: u64,
+    /// The source's [`TableSource::apart`] chip, as last laid out.
+    apart: Option<usize>,
     group_by: Option<ColumnId>,
     sort: Option<(ColumnId, Dir)>,
     collapsed: BTreeSet<String>,
@@ -148,6 +150,7 @@ impl<K> Default for ViewModel<K> {
             rows: Vec::new(),
             query: String::new(),
             chips_on: 0,
+            apart: None,
             group_by: None,
             sort: None,
             collapsed: BTreeSet::new(),
@@ -214,12 +217,24 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
         self.chips_on != 0
     }
 
-    /// How many rows pass chip `chip`, whatever else is filtered.
+    /// How many rows pass chip `chip`, whatever else is filtered: of the rows its [`TableSource::apart`] chip keeps in
+    /// view, or of all for that chip itself.
     pub fn chip_count(&self, chip: usize) -> usize {
         if chip >= 64 {
             return 0;
         }
-        self.entries.values().filter(|e| e.chips & (1 << chip) != 0).count()
+        let aside = self.apart.is_some_and(|a| self.chip_on(a));
+        self.entries.values().filter(|e| e.chips & (1 << chip) != 0 && (self.apart == Some(chip) || self.is_apart(e) == aside)).count()
+    }
+
+    /// Whether `e` stays out of the list until its chip is on.
+    fn is_apart(&self, e: &Entry<K>) -> bool {
+        self.apart.is_some_and(|a| a < 64 && e.chips & (1 << a) != 0)
+    }
+
+    /// How many rows the list has while no chip is on.
+    pub fn plain_count(&self) -> usize {
+        self.entries.values().filter(|e| !self.is_apart(e)).count()
     }
 
     /// How many rows the source has.
@@ -432,7 +447,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
     }
 
     fn passes<S: TableSource<Key = K>>(&self, src: &S, e: &Entry<K>) -> bool {
-        if e.chips & self.chips_on != self.chips_on {
+        if e.chips & self.chips_on != self.chips_on || (self.is_apart(e) && !self.apart.is_some_and(|a| self.chip_on(a))) {
             return false;
         }
         if self.query.is_empty() {
@@ -444,6 +459,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
     /// Lay the shown rows out from the sorted order: filter, then group headings, folding closed
     /// groups. Reads nothing from the source but its own match rule.
     fn layout<S: TableSource<Key = K>>(&mut self, src: &S) {
+        self.apart = src.apart();
         let mut rows = Vec::with_capacity(self.order.len());
         let grouped = self.group_by.is_some();
         let mut current: Option<(usize, String)> = None;

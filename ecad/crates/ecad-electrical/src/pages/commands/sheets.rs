@@ -1381,6 +1381,9 @@ pub struct RevisionRow {
     /// The release folder, when it was issued by a release.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub released: Option<String>,
+    /// What that release's checks left out, in words: the rows ignored and the checks off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks_left_out: Option<String>,
     /// The project's own columns, by field name.
     #[serde(flatten)]
     pub custom: BTreeMap<String, String>,
@@ -1388,12 +1391,13 @@ pub struct RevisionRow {
 
 impl RevisionRow {
     /// The row's own keys, which a custom column never shadows.
-    const OWN: [&str; 9] = ["rev", "date", "description", "drawn", "checked", "approved", "ecr", "issued", "released"];
+    const OWN: [&str; 10] = ["rev", "date", "description", "drawn", "checked", "approved", "ecr", "issued", "released", "checks_left_out"];
 
     fn of(r: &Revision) -> RevisionRow {
         let [rev, date, description, drawn, checked, approved, ecr] = r.fields.clone();
         let custom = r.extra.iter().filter(|(k, _)| !RevisionRow::OWN.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
-        RevisionRow { rev, date, description, drawn, checked, approved, ecr, issued: r.issued, released: r.released.clone(), custom }
+        let checks_left_out = r.left_out.as_ref().and_then(crate::releases::release::left_out_words);
+        RevisionRow { rev, date, description, drawn, checked, approved, ecr, issued: r.issued, released: r.released.clone(), checks_left_out, custom }
     }
 
     /// A text field by name: one of [`FIELDS`] or a custom column (none: the row has no such field).

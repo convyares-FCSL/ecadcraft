@@ -170,7 +170,8 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("frame-sheet-differs", "Page sheet differs from its frame's; the frame wins", Severity::Warning),
     ("cable-not-drawn", "Cable not in the drawing yet", Severity::Info),
     ("cable-end-off-plan", "Cable end drawn away from its plan", Severity::Warning),
-    ("no-gland", "Cable end with no gland size", Severity::Info),
+    ("no-gland", "Cable end no gland type suits", Severity::Info),
+    ("gland-unsuited", "Gland that does not suit its cable", Severity::Warning),
     ("cable-bad-value", "Cable value ECAD does not read", Severity::Warning),
     ("plc-tag-twice", "PLC tag given twice in one PLC", Severity::Error),
     ("plc-tag-chars", "PLC tag an export leaves out", Severity::Warning),
@@ -194,7 +195,7 @@ fn every_check_kind_is_in_the_table_once_and_keeps_its_words() {
         assert_eq!((k.words(), k.severity()), (*words, *severity), "{name}");
     }
     // The table's length, so a row removed by mistake fails here.
-    assert_eq!(PERSISTED_KINDS.len(), 104);
+    assert_eq!(PERSISTED_KINDS.len(), 105);
 }
 
 /// Each whole-project check source keeps its rows under a key of its own.

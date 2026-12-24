@@ -2,6 +2,8 @@
 //! as `iolist` (read only), the generated page `iolist`, the release CSV and Lists ▸ I/O.
 //!
 //! # Semantics
+//! - The page and the CSV have one set of columns, [`IoColumn`]. The page heads them with the node and the slot
+//!   ([`crate::plc::sheets`]); the CSV says both on every row.
 //! - Order: racks by tag, their cards by slot, then cards in no rack by tag; channels by index.
 //!   A card lists its channels `0..count` and any channel drawn or described beyond them.
 //! - Rows are derived from the kept `crate::plc::Plc` model and the document at the moment they are
@@ -18,7 +20,7 @@ use crate::reports::{Cell, Table};
 
 /// Said by the release when the project has no card with channels.
 pub const NO_CARDS: &str = "No PLC cards with channels.";
-/// Most targets one row names.
+/// Most targets one wire of a channel names, of the terminals it passes through and again of what it reaches.
 pub(crate) const MAX_TARGETS: usize = 8;
 /// The fields of a row the PLC manager edits, with the command that writes each.
 pub(crate) const EDITABLE: [(&str, &str); 5] =
@@ -35,6 +37,23 @@ pub struct Target {
     /// Where it is drawn (a go-to).
     pub page: Option<PageId>,
     pub at: Option<Pt>,
+}
+
+/// What one net of a channel joins: the channel's terminals on it, its wire number and where it goes.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Landed {
+    pub pins: Vec<(ecad_model::ChannelRole, String)>,
+    pub wire: Option<String>,
+    pub targets: Vec<Target>,
+    /// How many connection points it reaches beyond those `targets` names.
+    pub more: usize,
+}
+
+impl Landed {
+    /// Whether a wire joins it to anything.
+    fn is_wired(&self) -> bool {
+        self.wire.is_some() || self.more > 0 || !self.targets.is_empty()
+    }
 }
 
 /// One I/O row.
@@ -60,7 +79,14 @@ pub struct Row {
     pub page: Option<PageId>,
     pub at: Option<Pt>,
     pub targets: Vec<Target>,
+    /// How many connection points it reaches beyond those `targets` names.
+    pub more: usize,
+    /// The number of the first of its wires.
     pub wire: Option<String>,
+    /// Its wired terminals, one entry per net: `targets` and `more` split by the terminal they are on.
+    pub landed: Vec<Landed>,
+    /// The signal it carries, when its slot has it.
+    pub signal: Option<ecad_model::objects::plc::Signal>,
     /// The PLC tag, the own safe state, and the default an
     /// output without one takes (`None` for inputs).
     pub tag: Option<String>,
@@ -190,12 +216,12 @@ pub fn rows_of(doc: &Document, plc: &Plc, card: &CardData) -> Vec<Row> {
         _ => None,
     };
     let mut out = Vec::new();
-    let safe_default = crate::plc::signals::safe_default(doc, card.id, card.ty);
+    let safe_default = &card.safe_default;
     let safe_fixed = crate::plc::signals::safe_fixed(doc, card.id, card.ty);
     for i in indexes(card) {
         let ch = card.chans.get(&i);
-        let (address, typed) = plc.address_of(doc, card.id, i);
-        let address_out = (card.ty == crate::plc::rack::CardType::Iol).then(|| plc.automatic(doc, card.id, i, true)).flatten();
+        let (address, typed) = plc.address_of(card.id, i);
+        let address_out = has_output_address(card).then(|| plc.automatic(card.id, i, true)).flatten();
         let pins: Vec<(ecad_model::ChannelRole, String)> = ch.map(|c| c.points.iter().map(|(r, _, p)| (*r, p.clone())).collect()).unwrap_or_default();
         let (place, page, at) = match ch.and_then(|c| c.cells.first()).and_then(|(rid, _, _)| doc.representations().get(rid)) {
             Some(r) => {
@@ -205,15 +231,23 @@ pub fn rows_of(doc: &Document, plc: &Plc, card: &CardData) -> Vec<Row> {
             None => (None, None, None),
         };
         let mut targets = Vec::new();
-        let mut wire = None;
-        for (_, t, _) in ch.map(|c| c.points.as_slice()).unwrap_or_default() {
-            let Some(net) = conn.net_of_connection_point(*t).and_then(|n| conn.net(n)) else { continue };
-            if wire.is_none() {
-                wire = ecad_model::connectivity::wiring::net_number(doc, net);
+        let mut more = 0usize;
+        let mut nets = Vec::new();
+        let mut landed: Vec<Landed> = Vec::new();
+        for (role, t, pin) in ch.map(|c| c.points.as_slice()).unwrap_or_default() {
+            let Some(id) = conn.net_of_connection_point(*t) else { continue };
+            let Some(net) = conn.net(id) else { continue };
+            // Two of its terminals joined to each other go to the same places: said once.
+            if let Some(l) = nets.iter().position(|n| *n == id).and_then(|i| landed.get_mut(i)) {
+                l.pins.push((*role, pin.clone()));
+                continue;
             }
+            nets.push(id);
+            let mut land =
+                Landed { pins: vec![(*role, pin.clone())], wire: ecad_model::connectivity::wiring::net_number(doc, net), ..Landed::default() };
             for o in &net.connection_points {
                 let Some(term) = doc.connection_points().get(o) else { continue };
-                if term.device() == Some(card.id) || targets.len() >= 2 * MAX_TARGETS {
+                if term.device() == Some(card.id) {
                     continue;
                 }
                 // A junction or continuation is not a target.
@@ -221,26 +255,32 @@ pub fn rows_of(doc: &Document, plc: &Plc, card: &CardData) -> Vec<Row> {
                     continue;
                 };
                 // Pass-throughs and end devices are capped apart, so terminals never
-                // crowd out what the channel drives.
+                // crowd out what the channel drives, and no wire (a common return, say) crowds out another.
                 let through = crate::plc::signals::is_pass_through(doc, device);
-                if targets.iter().filter(|t: &&Target| t.through == through).count() >= MAX_TARGETS {
+                if land.targets.iter().filter(|t| t.through == through).count() >= MAX_TARGETS {
+                    more = more.saturating_add(1);
+                    land.more = land.more.saturating_add(1);
                     continue;
                 }
                 let shown = doc.representations_showing(*o).next();
                 let (place, at) = shown.map(|(_, r)| rep_place(doc, r)).unwrap_or((None, None));
                 let at = shown.and_then(|(_, r)| r.connection_points.get(o).copied()).or(at);
-                targets.push(Target {
+                let target = Target {
                     device: crate::devices::tags::tag_words(doc, device),
                     point: crate::terminal_strips::terminal_blocks::connection_point_name(doc, *o),
                     place: place.unwrap_or_default(),
                     through,
                     page: shown.map(|(_, r)| r.page),
                     at,
-                });
+                };
+                land.targets.push(target.clone());
+                targets.push(target);
             }
+            in_order(&mut land.targets);
+            landed.push(land);
         }
-        targets.sort_by(|a, b| (a.device.as_str(), a.point.as_str()).cmp(&(b.device.as_str(), b.point.as_str())));
-        targets.dedup();
+        in_order(&mut targets);
+        landed.retain(Landed::is_wired);
         let text = ch.and_then(|c| c.text.clone());
         let tag = ch.and_then(|c| c.tag.clone());
         out.push(Row {
@@ -260,7 +300,8 @@ pub fn rows_of(doc: &Document, plc: &Plc, card: &CardData) -> Vec<Row> {
             safe: ch.and_then(|c| c.safe.clone()).filter(|_| safe_default.is_some()),
             safe_default: safe_default.clone(),
             safe_fixed,
-            safety: card.safety,
+            safety: card.safety.is_rated(),
+            signal: usize::try_from(i).ok().and_then(|i| card.signals.get(i).copied()).flatten(),
             tag,
             test: crate::plc::signals::TestState::None,
             drawn: ch.is_some_and(|c| !c.points.is_empty()),
@@ -268,10 +309,18 @@ pub fn rows_of(doc: &Document, plc: &Plc, card: &CardData) -> Vec<Row> {
             page,
             at,
             targets,
-            wire,
+            more,
+            wire: landed.iter().find_map(|l| l.wire.clone()),
+            landed,
         });
     }
     out
+}
+
+/// Targets by device and connection point, each once.
+fn in_order(targets: &mut Vec<Target>) {
+    targets.sort_by(|a, b| (a.device.as_str(), a.point.as_str()).cmp(&(b.device.as_str(), b.point.as_str())));
+    targets.dedup();
 }
 
 /// `+:1 -:5` (one column for the CSV and the page).
@@ -279,95 +328,244 @@ pub fn pins_words(pins: &[(ecad_model::ChannelRole, String)]) -> String {
     if pins.len() == 1 {
         return pins.first().map(|(_, p)| p.clone()).unwrap_or_default();
     }
+    roles_words(pins)
+}
+
+/// `+:1 -:5`: each terminal with its role.
+fn roles_words(pins: &[(ecad_model::ChannelRole, String)]) -> String {
     pins.iter().map(|(r, p)| format!("{}:{p}", ecad_model::Word::word(*r))).collect::<Vec<_>>().join(" ")
 }
 
-/// `-S03:14, -K01:A1`.
-pub fn targets_words(t: &[Target]) -> String {
-    let t: Vec<&Target> = t.iter().take(MAX_TARGETS).collect();
-    t.iter().map(|x| format!("{}:{}", x.device, x.point)).collect::<Vec<_>>().join(", ")
+/// The wire numbers of the channel, in the order of its terminals: `12, 14`.
+pub fn wires_words(r: &Row) -> String {
+    let mut wires: Vec<&str> = Vec::new();
+    for w in r.landed.iter().filter_map(|l| l.wire.as_deref()) {
+        if !wires.contains(&w) {
+            wires.push(w);
+        }
+    }
+    wires.join(", ")
+}
+
+/// `-S03:14, -K01:A1`; past the most a row names, how many more.
+pub fn targets_words(r: &Row) -> String {
+    places_words(&r.targets, r.more)
+}
+
+fn places_words(targets: &[Target], more: usize) -> String {
+    let mut words: Vec<String> = targets.iter().map(|x| format!("{}:{}", x.device, x.point)).collect();
+    if more > 0 {
+        words.push(format!("and {more} more"));
+    }
+    words.join(", ")
 }
 
 /// The address as listed: a typed one marked `*`.
 pub fn address_words(r: &Row) -> String {
-    match (&r.address, r.typed) {
-        (Some(a), true) => format!("{a}*"),
-        (Some(a), false) => a.clone(),
-        (None, _) => String::new(),
+    match &r.address {
+        Some(a) if r.typed => format!("{a}*"),
+        a => a.clone().unwrap_or_default(),
     }
 }
 
-/// A card's heading line on the page.
-pub fn heading(card: &CardData, plc: &Plc) -> String {
-    let place = match card.rack {
-        RackRef::Rack(x) => format!("{} slot {}", plc.racks.get(&x).map_or("?", |r| r.tag.as_str()), card.slot.map_or("?".into(), |s| s.to_string())),
-        _ => "no rack".into(),
-    };
-    let part = card.part_number.clone().unwrap_or_default();
-    format!("{place}  {}  {} {}  {part}  {}", card.tag, card.ty.code(), card.channels, card.counts().words())
+/// A column of the I/O list, on the page and in the CSV.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IoColumn {
+    Channel,
+    /// The input or the output address; a channel with both has its input address here.
+    Address,
+    OutputAddress,
+    Variable,
+    Description,
+    Signal,
+    /// Outputs only.
+    SafeState,
+    /// The printed terminals of the channel on its slot.
+    Terminal,
+    /// The number of the wire on the terminal.
+    Wire,
+    /// The devices and connection points it goes to.
+    GoesTo,
+    /// Where the channel is drawn.
+    Page,
 }
 
-/// The page's lines: per card a heading, then its rows (`Slot | Card | Ch | Address | Tag |
-/// Description | Safe | Pins | Wired to | Wire | Place`).
-pub fn page_lines(doc: &Document, plc: &Plc) -> Vec<(bool, Vec<String>)> {
-    let spare = ecad_model::registry::resolve(doc, &crate::defaults::plc::SPARE_TEXT, ecad_model::registry::Scope::project()).text();
-    let mut out = Vec::new();
-    for card in cards_in_order(plc) {
-        let rows = rows_of(doc, plc, card);
-        out.push((true, vec![heading(card, plc)]));
-        for r in &rows {
-            let desc = match (&r.text, r.state) {
-                (Some(t), _) => t.clone(),
-                (None, ChannelState::Spare) => spare.clone(),
-                (None, _) => String::new(),
-            };
-            out.push((
-                false,
-                vec![
-                    r.slot.map(|s| s.to_string()).unwrap_or_default(),
-                    r.card_tag.clone(),
-                    r.channel.to_string(),
-                    address_words(r),
-                    // The tag and the safe state.
-                    r.tag.clone().unwrap_or_default(),
-                    desc,
-                    r.safe_shown().map(|(s, _)| crate::plc::signals::safe_words(s)).unwrap_or_default(),
-                    pins_words(&r.pins),
-                    targets_words(&r.targets),
-                    r.wire.clone().unwrap_or_default(),
-                    r.place.clone().unwrap_or_default(),
-                ],
-            ));
+impl IoColumn {
+    /// Every column, in the page's order.
+    pub const ALL: [IoColumn; 11] = [
+        IoColumn::Channel,
+        IoColumn::Address,
+        IoColumn::OutputAddress,
+        IoColumn::Variable,
+        IoColumn::Description,
+        IoColumn::Signal,
+        IoColumn::SafeState,
+        IoColumn::Terminal,
+        IoColumn::Wire,
+        IoColumn::GoesTo,
+        IoColumn::Page,
+    ];
+
+    /// Its own English heading.
+    pub fn heading(self) -> &'static str {
+        match self {
+            IoColumn::Channel => "Channel",
+            IoColumn::Address => "Address",
+            IoColumn::OutputAddress => "Output address",
+            IoColumn::Variable => "PLC variable",
+            IoColumn::Description => "Description",
+            IoColumn::Signal => "Signal",
+            IoColumn::SafeState => "Safe state",
+            IoColumn::Terminal => "Terminal",
+            IoColumn::Wire => "Wire",
+            IoColumn::GoesTo => "Goes to",
+            IoColumn::Page => "Page",
+        }
+    }
+
+    /// The channel field it shows, which a project may give its own name.
+    fn field(self) -> Option<ecad_model::objects::fields::FieldId> {
+        use ecad_model::objects::fields::FieldId as F;
+        match self {
+            IoColumn::Address => Some(F::ChannelAddress),
+            IoColumn::Variable => Some(F::ChannelTag),
+            IoColumn::Description => Some(F::ChannelText),
+            IoColumn::SafeState => Some(F::ChannelSafeState),
+            IoColumn::Channel
+            | IoColumn::OutputAddress
+            | IoColumn::Signal
+            | IoColumn::Terminal
+            | IoColumn::Wire
+            | IoColumn::GoesTo
+            | IoColumn::Page => None,
+        }
+    }
+
+    /// Its heading as `doc` shows it: the project's own name for the field, else [`IoColumn::heading`].
+    pub fn shown(self, doc: &Document) -> String {
+        self.field().map_or_else(|| self.heading().to_string(), |f| crate::required_fields::heading(doc, f, self.heading()))
+    }
+
+    /// The columns slot `card` prints, each with its width on A3: a slot whose channels have no output address of their
+    /// own leaves that column out, and its descriptions take the width.
+    pub fn of(card: &CardData) -> Vec<(IoColumn, f64)> {
+        let both = has_output_address(card);
+        let spare = if both { 0.0 } else { IoColumn::OutputAddress.width() };
+        IoColumn::ALL
+            .into_iter()
+            .filter(|c| both || *c != IoColumn::OutputAddress)
+            .map(|c| (c, c.width() + if c == IoColumn::Description { spare } else { 0.0 }))
+            .collect()
+    }
+
+    /// Its width on A3, millimetres. A longer text goes on in the lines below ([`printed`]).
+    fn width(self) -> f64 {
+        match self {
+            IoColumn::Channel => 15.0,
+            IoColumn::Address => 24.0,
+            IoColumn::OutputAddress => 22.0,
+            IoColumn::Variable => 50.0,
+            IoColumn::Description => 88.0,
+            IoColumn::Signal => 23.0,
+            IoColumn::SafeState => 24.0,
+            IoColumn::Terminal => 36.0,
+            IoColumn::Wire => 20.0,
+            IoColumn::GoesTo => 66.0,
+            IoColumn::Page => 22.0,
+        }
+    }
+
+    /// What it says of channel `r`.
+    fn value(self, r: &Row) -> String {
+        match self {
+            IoColumn::Channel => r.channel.to_string(),
+            IoColumn::Address => r.address.clone().unwrap_or_default(),
+            IoColumn::OutputAddress => r.address_out.clone().unwrap_or_default(),
+            IoColumn::Variable => r.tag.clone().unwrap_or_default(),
+            IoColumn::Description => r.text.clone().unwrap_or_default(),
+            IoColumn::Signal => r.signal.map(|s| s.label().to_string()).unwrap_or_default(),
+            IoColumn::SafeState => match (r.safe_fixed, r.safe_shown()) {
+                (Some(s), _) => format!("{} (fixed)", crate::plc::signals::safe_words(s)),
+                (None, Some((s, _))) => crate::plc::signals::safe_words(s),
+                (None, None) => String::new(),
+            },
+            IoColumn::Terminal => pins_words(&r.pins),
+            IoColumn::Wire => wires_words(r),
+            IoColumn::GoesTo => targets_words(r),
+            IoColumn::Page => r.place.clone().unwrap_or_default(),
+        }
+    }
+
+    /// Its text for channel `r` as printed: a typed address marked `*`, a spare channel saying `spare`.
+    fn text(self, r: &Row, spare: &str) -> String {
+        match self {
+            IoColumn::Address => address_words(r),
+            IoColumn::Description if r.text.is_none() && r.is_free() => spare.to_string(),
+            _ => self.value(r),
+        }
+    }
+
+    /// What it says of the terminals `l` of channel `r`, for the columns that are read across from one terminal.
+    fn landed(self, r: &Row, l: &Landed) -> Option<String> {
+        match self {
+            IoColumn::Terminal if r.pins.len() > 1 => Some(roles_words(&l.pins)),
+            IoColumn::Terminal => Some(pins_words(&l.pins)),
+            IoColumn::Wire => Some(l.wire.clone().unwrap_or_default()),
+            IoColumn::GoesTo => Some(places_words(&l.targets, l.more)),
+            _ => None,
+        }
+    }
+}
+
+/// Whether the channels of `card` have an output address beside their input address.
+fn has_output_address(card: &CardData) -> bool {
+    card.ty == crate::plc::rack::CardType::Iol
+}
+
+/// The printed lines of channel `r`, one list per column of `columns`: nothing is cut, and a terminal, its wire and
+/// where that goes start on the same line. The terminals with no wire follow the wired ones.
+pub fn printed(r: &Row, columns: &[(IoColumn, f64)], spare: &str) -> Vec<Vec<String>> {
+    use crate::pages::generated::{whole_items, whole_lines};
+    let bare = Landed { pins: r.pins.iter().filter(|p| !r.landed.iter().any(|l| l.pins.contains(p))).cloned().collect(), ..Landed::default() };
+    let landed: Vec<&Landed> = r.landed.iter().chain((!bare.pins.is_empty()).then_some(&bare)).collect();
+    let fold = |c: IoColumn, w: f64, text: &str| if c == IoColumn::GoesTo { whole_items(text, w) } else { whole_lines(text, w) };
+    let mut out = vec![Vec::new(); columns.len()];
+    for l in landed {
+        let cells: Vec<Vec<String>> = columns.iter().map(|(c, w)| c.landed(r, l).map(|t| fold(*c, *w, &t)).unwrap_or_default()).collect();
+        let high = cells.iter().map(Vec::len).max().unwrap_or(0);
+        for ((column, mut lines), (c, _)) in out.iter_mut().zip(cells).zip(columns) {
+            if c.landed(r, l).is_some() {
+                lines.resize(high, String::new());
+                column.extend(lines);
+            }
+        }
+    }
+    for (lines, (c, w)) in out.iter_mut().zip(columns) {
+        if lines.is_empty() {
+            *lines = fold(*c, *w, &c.text(r, spare));
         }
     }
     out
 }
 
-/// The page's columns with their A3 widths (Tag and Safe; Description narrower).
-pub(crate) const PAGE_COLUMNS: [(&str, f64); 11] = [
-    ("Slot", 14.0),
-    ("Card", 22.0),
-    ("Ch", 12.0),
-    ("Address", 30.0),
-    ("Tag", 28.0),
-    ("Description", 70.0),
-    ("Safe", 12.0),
-    ("Pins", 30.0),
-    ("Wired to", 90.0),
-    ("Wire", 30.0),
-    ("Place", 52.0),
-];
+/// How high a row of `lines` lines is, in rows of one line: the lines of one cell stand closer together than two rows.
+pub fn row_height(lines: usize) -> f64 {
+    1.0 + LINE_PITCH * f64::from(u32::try_from(lines.saturating_sub(1)).unwrap_or(u32::MAX))
+}
 
-/// The channel field an I/O list column (page or CSV) shows, by its heading, for its display name.
-pub(crate) fn field_of(heading: &str) -> Option<ecad_model::objects::fields::FieldId> {
-    use ecad_model::objects::fields::FieldId as F;
-    match heading {
-        "Address" => Some(F::ChannelAddress),
-        "Tag" => Some(F::ChannelTag),
-        "Description" => Some(F::ChannelText),
-        "Safe" => Some(F::ChannelSafeState),
-        _ => None,
-    }
+/// From one line of a cell to the next, in rows of one line.
+pub const LINE_PITCH: f64 = 0.6;
+
+/// The text a spare channel's description prints as.
+pub fn spare_words(doc: &Document) -> String {
+    ecad_model::registry::resolve(doc, &crate::defaults::plc::SPARE_TEXT, ecad_model::registry::Scope::project()).text()
+}
+
+/// How many lines each of card `card`'s rows prints on.
+pub(crate) fn line_counts(doc: &Document, plc: &Plc, card: &CardData) -> Vec<usize> {
+    let spare = spare_words(doc);
+    let columns = IoColumn::of(card);
+    rows_of(doc, plc, card).iter().map(|r| printed(r, &columns, &spare).iter().map(Vec::len).max().unwrap_or(1)).collect()
 }
 
 /// The release CSV, `None` when no card has channels.
@@ -377,51 +575,56 @@ pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
         return None;
     }
     let c = |t: String| Cell { text: t, flag: None };
+    let mut headers = vec![
+        "Node",
+        "Head",
+        "Location",
+        "Network",
+        "Network address",
+        "Node manufacturer",
+        "Slot",
+        "Slot tag",
+        "PLC type",
+        "Manufacturer",
+        "Manufacturer Part No",
+        "Used",
+        "Reserved",
+        "Spare",
+    ];
+    let mut names: Vec<Option<String>> = vec![None; headers.len()];
+    headers.extend(IoColumn::ALL.iter().map(|x| x.heading()));
+    names.extend(IoColumn::ALL.iter().map(|x| x.field().and_then(|f| crate::required_fields::name_of(doc, f))));
+    // What a spreadsheet filters by, which the page says with a mark or not at all.
+    headers.extend(["State", "Typed", "Drawn"]);
+    names.resize(headers.len(), None);
+    let own = |v: &Option<String>| v.clone().unwrap_or_default();
+    let yes = |b: bool| if b { "yes" } else { "no" }.to_string();
     let mut rows = Vec::new();
     for card in cards {
+        let node = plc.node_of(card);
+        let counts = card.counts();
+        // The node's and the slot's cells, on every row.
+        let mut heads: Vec<String> = match node {
+            Some(n) => vec![n.tag.clone(), n.ty.code().to_string(), own(&n.location), own(&n.network), own(&n.address), own(&n.maker)],
+            None => vec![String::new(); 6],
+        };
+        heads.extend([
+            card.slot.filter(|_| node.is_some()).map(|s| s.to_string()).unwrap_or_default(),
+            card.tag.clone(),
+            card.ty.code().to_string(),
+            own(&card.maker),
+            own(&card.part_number),
+            counts.used.to_string(),
+            counts.reserved.to_string(),
+            counts.spare.to_string(),
+        ]);
         for r in rows_of(doc, plc, card) {
-            rows.push(vec![
-                c(r.rack.clone().unwrap_or_default()),
-                c(r.slot.map(|s| s.to_string()).unwrap_or_default()),
-                c(r.card_tag.clone()),
-                c(r.ty.to_string()),
-                c(r.channel.to_string()),
-                c(r.address.clone().unwrap_or_default()),
-                c(r.address_out.clone().unwrap_or_default()),
-                c(if r.typed { "yes".into() } else { String::new() }),
-                c(pins_words(&r.pins)),
-                c(r.text.clone().unwrap_or_default()),
-                c(r.state.word().to_string()),
-                c(if r.drawn { "yes".into() } else { "no".into() }),
-                c(r.place.clone().unwrap_or_default()),
-                c(targets_words(&r.targets)),
-                c(r.wire.clone().unwrap_or_default()),
-                // The tag and the safe state.
-                c(r.tag.clone().unwrap_or_default()),
-                c(r.safe_shown().map(|(s, _)| crate::plc::signals::safe_words(s)).unwrap_or_default()),
-            ]);
+            let mut cells = heads.clone();
+            cells.extend(IoColumn::ALL.iter().map(|x| x.value(&r)));
+            cells.extend([r.state.word().to_string(), yes(r.typed), yes(r.drawn)]);
+            rows.push(cells.into_iter().map(c).collect());
         }
     }
-    let headers = vec![
-        "Rack",
-        "Slot",
-        "Card",
-        "Type",
-        "Channel",
-        "Address",
-        "Output address",
-        "Typed",
-        "Pins",
-        "Description",
-        "State",
-        "Drawn",
-        "Place",
-        "Wired to",
-        "Wire",
-        "Tag",
-        "Safe",
-    ];
-    let names = headers.iter().map(|h| field_of(h).and_then(|f| crate::required_fields::name_of(doc, f))).collect();
     Some(Table { names, headers, rows })
 }
 
@@ -473,23 +676,4 @@ pub(crate) fn cards_on_nets_of_connection_points(doc: &Document, plc: &Plc, ts: 
     out.sort();
     out.dedup();
     out
-}
-
-/// The cells of one I/O row, in [`crate::plc::sheets::IO_COLUMNS`] order.
-pub fn io_cells(r: &Row, spare: &str) -> [String; 8] {
-    let desc = match (&r.text, r.state) {
-        (Some(t), _) => t.clone(),
-        (None, ChannelState::Spare) => spare.to_string(),
-        (None, _) => String::new(),
-    };
-    [
-        r.channel.to_string(),
-        address_words(r),
-        pins_words(&r.pins),
-        desc,
-        r.state.word().to_string(),
-        targets_words(&r.targets),
-        r.wire.clone().unwrap_or_default(),
-        r.place.clone().unwrap_or_default(),
-    ]
 }

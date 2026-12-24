@@ -95,13 +95,7 @@ static FIELDS: [Field; 17] = [
         slot: Slot::new(&crate::defaults::data::DATA),
         over: None,
     },
-    Field {
-        key: TYPE_GLAND,
-        label: "Gland",
-        kind: Kind::Parsed { max_chars: MAX_GLAND_CHARS, parse: is_gland },
-        slot: Slot::new(&crate::defaults::data::DATA),
-        over: None,
-    },
+    Field { key: TYPE_ARMOURED, label: "Armoured", kind: Kind::Flag, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field {
         key: TYPE_OUTER_DIAMETER,
         label: "Outer diameter (mm)",
@@ -116,12 +110,10 @@ static FIELDS: [Field; 17] = [
 pub(crate) const TYPE_CORES: &str = "cores";
 /// The cable type's shield (`none`, `overall`, `pairs`, `overall+pairs`).
 pub(crate) const TYPE_SHIELD: &str = "shield";
-/// The cable type's gland at both ends (`M20`).
-pub(crate) const TYPE_GLAND: &str = "gland";
-/// The cable type's outer diameter in millimetres, 1 to 200 (the gland is chosen for it when none is typed).
+/// Whether the cable type has armour.
+pub(crate) const TYPE_ARMOURED: &str = "armoured";
+/// The cable type's outer diameter in millimetres, 1 to 200: what its glands are chosen for.
 pub(crate) const TYPE_OUTER_DIAMETER: &str = "outer_diameter";
-/// The longest gland size stored.
-pub(crate) const MAX_GLAND_CHARS: usize = 16;
 /// The shield words, as stored.
 pub const SHIELDS: [&str; 4] = ["none", "overall", "pairs", "overall+pairs"];
 
@@ -133,15 +125,9 @@ fn is_shield(s: &str) -> bool {
     SHIELDS.iter().any(|w| w.eq_ignore_ascii_case(s.trim()))
 }
 
-/// A gland size: 1 to [`MAX_GLAND_CHARS`] characters, with no control or invisible (bidi,
-/// zero-width) characters (`ecad_model::naming::text::check`).
-pub(crate) fn is_gland(s: &str) -> bool {
-    ecad_model::naming::text::check(s, MAX_GLAND_CHARS).is_ok()
-}
-
-/// An outer diameter: a number of millimetres from 1 to 200.
+/// An outer diameter: a number of millimetres from 1 to 200 (`9.5`, `9,5`).
 pub fn outer_diameter(s: &str) -> Option<f64> {
-    s.trim().parse::<f64>().ok().filter(|v| v.is_finite() && (1.0..=200.0).contains(v))
+    ecad_model::objects::devices::reading::decimal(s).filter(|v| v.is_finite() && (1.0..=200.0).contains(v))
 }
 
 fn is_outer_diameter(s: &str) -> bool {
@@ -477,7 +463,6 @@ pub fn users(doc: &Document, id: &StyleRef) -> Vec<CableId> {
 /// The value of field `key` that `t` sets, if it sets one.
 pub fn get<'a>(t: &'a CableType, key: &str) -> Option<Value<'a>> {
     let r = &t.rating;
-    let text = |v: Option<&'a str>| v.map(Value::Text);
     match key {
         "size" => t.size.map(Value::Size),
         "material" => r.material.map(|v| Value::Choice(v.word())),
@@ -487,21 +472,12 @@ pub fn get<'a>(t: &'a CableType, key: &str) -> Option<Value<'a>> {
         "rated_at" => r.rated_at.map(|v| Value::Number(v.0)),
         CORE_COLOURS => t.core_colours.as_ref().map(Value::CoreColours),
         CORE_SCHEME => t.core_scheme.map(|v| Value::Choice(v.word())),
-        "part_number" => text(t.part.as_ref().and_then(|p| p.part_number())),
-        "maker" => text(t.part.as_ref().and_then(|p| p.maker())),
-        "description" => text(t.part.as_ref().and_then(|p| p.description.as_ref()).map(|v| v.as_str())),
-        "supplier" => text(t.part.as_ref().and_then(|p| p.supplier())),
-        "article_number" => text(t.part.as_ref().and_then(|p| p.order_code())),
         TYPE_CORES => t.cores.as_ref().map(Value::CoreOffer),
         TYPE_SHIELD => t.shield.map(|v| Value::Choice(v.word())),
-        TYPE_GLAND => text(t.gland.as_ref().map(|v| v.as_str())),
+        TYPE_ARMOURED => t.armoured.map(Value::Flag),
         TYPE_OUTER_DIAMETER => t.outer_diameter.map(|v| Value::Number(v.0)),
-        _ => None,
+        _ => t.part.as_ref().and_then(|p| super::part_text(p, key)).map(Value::Text),
     }
-}
-
-fn text_of<const N: usize>(key: &str, v: &str) -> Result<ecad_model::naming::text::Text<N>, CmdError> {
-    ecad_model::naming::text::Text::new(v).map_err(|e| CmdError::refused(format!("{key}: {e}")))
 }
 
 /// Set (`Some`) or clear (`None`) field `key` of `t` from its text, as the `style` command
@@ -512,41 +488,8 @@ fn text_of<const N: usize>(key: &str, v: &str) -> Result<ecad_model::naming::tex
 pub fn set(t: &mut CableType, key: &str, value: Option<&str>) -> Result<(), CmdError> {
     let bad = |what: &str| CmdError::refused(format!("{key} takes {what}, not {:?}.", value.unwrap_or_default()));
     let number = |v: &str| v.trim().parse::<f64>().ok().filter(|x| x.is_finite()).ok_or_else(|| bad("a number"));
-    // The part's fields, one at a time (any may be blank: completeness is a Check).
-    if matches!(key, "part_number" | "maker" | "description" | "supplier" | "article_number") {
-        let v = value.map(str::trim).filter(|v| !v.is_empty());
-        if key == "description" {
-            let description = v.map(|v| text_of(key, v)).transpose()?;
-            let mut part = t.part.take().unwrap_or_default();
-            part.description = description;
-            t.part = (!part.is_blank()).then_some(part);
-            return Ok(());
-        }
-        let v = v.map(|v| text_of::<64>(key, v)).transpose()?;
-        let mut part = t.part.take().unwrap_or_default();
-        let blank = || ecad_model::objects::parts::PartRef { company: None, part_number: None };
-        match key {
-            "maker" | "part_number" => {
-                let mut r = part.made_by.take().unwrap_or_else(blank);
-                if key == "maker" {
-                    r.company = v
-                } else {
-                    r.part_number = v
-                }
-                part.made_by = (!r.is_blank()).then_some(r);
-            }
-            _ => {
-                let mut r = part.bought_from.take().unwrap_or_else(blank);
-                if key == "supplier" {
-                    r.company = v
-                } else {
-                    r.part_number = v
-                }
-                part.bought_from = (!r.is_blank()).then_some(r);
-            }
-        }
-        t.part = (!part.is_blank()).then_some(part);
-        return Ok(());
+    if super::PART_KEYS.contains(&key) {
+        return super::set_part_text(&mut t.part, key, value);
     }
     let r = &mut t.rating;
     match (key, value) {
@@ -560,7 +503,7 @@ pub fn set(t: &mut CableType, key: &str, value: Option<&str>) -> Result<(), CmdE
         (CORE_SCHEME, None) => t.core_scheme = None,
         (TYPE_CORES, None) => t.cores = None,
         (TYPE_SHIELD, None) => t.shield = None,
-        (TYPE_GLAND, None) => t.gland = None,
+        (TYPE_ARMOURED, None) => t.armoured = None,
         (TYPE_OUTER_DIAMETER, None) => t.outer_diameter = None,
         ("size", Some(v)) => t.size = Some(WireSize::parse(v).ok_or_else(|| bad("a wire size"))?),
         ("material", Some(v)) => r.material = Some(Word::parse(v).ok_or_else(|| bad("cu"))?),
@@ -574,7 +517,7 @@ pub fn set(t: &mut CableType, key: &str, value: Option<&str>) -> Result<(), CmdE
             t.cores = Some(crate::cables::cores::parse_core_offer(v)?);
         }
         (TYPE_SHIELD, Some(v)) => t.shield = Some(Word::parse(v).ok_or_else(|| bad(&SHIELDS.join(", ")))?),
-        (TYPE_GLAND, Some(v)) => t.gland = Some(text_of(key, v)?),
+        (TYPE_ARMOURED, Some(v)) => t.armoured = Some(ecad_model::naming::words::flag(v).ok_or_else(|| bad("yes or no"))?),
         (TYPE_OUTER_DIAMETER, Some(v)) => t.outer_diameter = Some(Mm(outer_diameter(v).ok_or_else(|| bad("1 to 200 mm"))?)),
         _ => return Err(CmdError::refused(format!("Cable types have no field {key:?}."))),
     }

@@ -121,6 +121,10 @@ const ECAD_COMMANDS: &[&str] = &[
     "fieldrules",
     "fieldrule",
     "applyfielddefaults",
+    // Checks turned off (Settings ▸ Checks) and rows ignored (the Checks screen).
+    "checkrules",
+    "checkrule",
+    "ignorecheck",
     "canvassheet",
     // PLC racks, channels and the I/O list.
     "plcslot",
