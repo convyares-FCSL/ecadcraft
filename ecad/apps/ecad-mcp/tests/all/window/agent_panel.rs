@@ -306,7 +306,7 @@ fn screenshots_of_the_panel_history_and_outline() {
     let port = crate::common::free_port();
     t.agent.control_flag(port);
     let mut h = Harness::builder()
-        .with_context_setup(ecad_canvas::view::framework::install_headless)
+        .with_context_setup(ecad_app::shell::runtime::install_headless)
         .with_size(eframe::egui::vec2(1920.0, 1080.0))
         .renderer(crate::window::common::Collect(deltas.clone()))
         .build_ui_state(

@@ -291,8 +291,8 @@ fn every_tool_names_its_first_prompt_and_refuses_off_an_ecad_page() {
         h.s.cancel();
         assert!(h.s.running.is_none());
     }
-    // A plain CADCraft drawing: nothing starts.
-    h.s.execute("new", &Value::Null).unwrap();
+    // A drawing without a project: nothing starts.
+    h.s.new_drawing();
     for (cmd, _) in firsts {
         let e = h.s.start(cmd).unwrap_err().to_string();
         assert!(e.contains(NOT_OWNED), "{cmd}: {e}");

@@ -33,7 +33,7 @@ fn every_left_card_floats_over_the_drawing_which_never_moves_for_it() {
 }
 
 fn harness() -> Harness<'static, App> {
-    common::harness(Opts::new().size(1920.0, 1080.0).chrome(false).app(new_app()))
+    common::harness(Opts::new().size(1920.0, 1080.0).app(new_app()))
 }
 
 fn press(h: &mut Harness<'static, App>, at: egui::Pos2) {
@@ -266,7 +266,7 @@ fn screenshots_of_the_left_cards_and_the_well_preview() {
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let mut h = Harness::builder()
-        .with_context_setup(ecad_canvas::view::framework::install_headless)
+        .with_context_setup(ecad_app::shell::runtime::install_headless)
         .with_size(vec2(1920.0, 1080.0))
         .renderer(crate::canvas::mouse::Collect(deltas.clone()))
         .build_ui_state(

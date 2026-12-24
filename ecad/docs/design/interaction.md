@@ -28,9 +28,9 @@ the agent gate and the history see the same transaction whoever made it.
   `terminal_strips/`, `styles/` and others).
 - The forms that place and connect (add connection point, wire, connect, convert, the cable slash,
   core, fan and view forms) are in `ecad-engine/src/properties/forms/`.
-- Each form uses CADCraft's prompt machine as it is: prompts, keywords, typed coordinates
+- Each form uses the canvas's prompts as they are: prompts, keywords, typed coordinates
   (`40,10`, `@30,0`), object snaps, ortho and polar, Enter, Space as Enter, Esc and right-click
-  behave as in CADCraft's own drawing commands. ECAD adds no second prompt system.
+  behave as in the drawing commands. ECAD adds no second prompt system.
 
 ## Selecting
 
@@ -46,10 +46,10 @@ With no command running:
 - A plain click on a selected symbol's grip keeps the symbol picked; it does not start stretching
   it. A symbol moves with the wheel's Move.
 
-This is ECAD's own rule, applied after CADCraft has read the frame's clicks
-(`ecad-app/src/shell/clicks.rs`): CADCraft's PICKADD is kept off, whatever its settings say, and an
-idle two-click window CADCraft opens on a click over nothing is taken back and read as the click
-above. A window a command asks for ("Select objects") is CADCraft's own and unchanged.
+This is ECAD's own rule, applied after the page view has read the frame's clicks
+(`ecad-app/src/shell/clicks.rs`): picks never add up, whatever the `pickadd` setting says, and an
+idle two-click window the page view opens on a click over nothing is taken back and read as the click
+above. A window a command asks for ("Select objects") is the page view's own and unchanged.
 
 Why: a click that replaces, a click on empty paper that clears and a drag that draws a box are what
 people expect from other programs; a window that keeps following the pointer after a click read as
@@ -67,13 +67,13 @@ a stray box, and a click inside a symbol that picked nothing read as a missed cl
 3. **Click first.** Every prompt can be answered with one click; typing is optional. No prompt
    asks for an ID or a handle.
 4. **Capture, not guess.** Where a click means "this connection point" or "this wire end", the
-   pointer is captured only within CADCraft's capture aperture of it (a setting in screen pixels),
+   pointer is captured only within the capture aperture of it (a setting in screen pixels),
    and the capture is drawn before the click. Outside the aperture nothing is captured and nothing
    is drawn to suggest it.
 5. **Feedback in words.** After each commit the command line says what was made, in words, not
    JSON. IDs, where shown, are the full hex the debugger shows, so they can be pasted into a JSON
    line.
-6. **Hostile input is refused at the prompt.** Typed values go through CADCraft's grammar; a value
+6. **Hostile input is refused at the prompt.** Typed values go through the canvas's grammar; a value
    that is not finite or is out of range is refused with a message and the same prompt is asked
    again ("Point out of range.").
 

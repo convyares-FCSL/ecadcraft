@@ -44,7 +44,7 @@ device or a text; they keep their part numbers while there is room for all of th
 name do the same where there is no room for them at their own place. The page places all of these itself, and again
 when a device moves.
 
-CADCraft's own Move, grips and editing do not touch the page: the drawing follows the records, so a
+Move, grips and editing do not touch the page: the drawing follows the records, so a
 change to an enclosure, an item or a device's size redraws it at once.
 
 ## Views

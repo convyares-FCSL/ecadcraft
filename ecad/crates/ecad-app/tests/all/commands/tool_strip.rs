@@ -24,7 +24,7 @@ fn hover(h: &mut H, at: Pos2) {
 
 /// The whole window at 1920 × 1080 as the app's root `Ui`, with a renderer for screenshots.
 fn window(deltas: Option<crate::canvas::mouse::Deltas>) -> H {
-    let b = Harness::builder().with_context_setup(ecad_canvas::view::framework::install_headless).with_size(vec2(1920.0, 1080.0));
+    let b = Harness::builder().with_context_setup(ecad_app::shell::runtime::install_headless).with_size(vec2(1920.0, 1080.0));
     let app = |ui: &mut egui::Ui, t: &mut App| {
         let r = ui.ctx().content_rect();
         ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
@@ -174,7 +174,7 @@ fn placing_opens_the_picker_then_folds_it_to_a_chip_that_p_reopens() {
     assert_eq!(h.state().picker_shown(), Shown::Chip);
     let chip = h.state().shell.tools.chip_text.clone();
     assert!(chip.starts_with("Contactor / relay coil as -K"), "{chip}");
-    // Choosing restarted the tool: CADCraft's cancel line of the first start is not shown.
+    // Choosing restarted the tool: the page view's cancel line of the first start is not shown.
     assert!(!h.state().intent_text().contains("Cancel"), "{}", h.state().intent_text());
     // The intent line sits at the top of the canvas the ribbon leaves clear, and names the symbol.
     let line = h.get_by_label(ecad_app::shell::intent::LINE).rect();
@@ -442,7 +442,7 @@ fn screenshots_of_the_flyouts_the_picker_the_connector_maker_and_the_wheel() {
     shot(&h, "uiv3-C-popout-ortho.png");
 }
 
-/// Type `text` at the command line and press Enter, as CADCraft's command line does: the text
+/// Type `text` at the command line and press Enter, as the command line does: the text
 /// sits in the buffer for a frame, then goes to the prompt.
 fn type_answer(h: &mut H, text: &str) {
     h.state_mut().cad.cmd.buffer = text.to_string();

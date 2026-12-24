@@ -42,8 +42,8 @@ command ids use the same words.
   `Registry`, and the engine passes it to commands and views.
 - The canvas palette (`Color`, sheet colours, markers, wire colours and dashes, line weights, the sheet font) is
   `ecad_model::palette`, so the UI kit uses `ecad-model` and nothing else of ours.
-- Only `ecad-canvas` depends on a `cadcraft-*` crate: it is the one doorway to CADCraft, an approved list of names that
-  the engine, the app and the programs use. No Core crate uses it.
+- `ecad-canvas` is the drawing canvas of ours, reached by a list of names that the engine, the app and the programs use.
+  No Core crate uses it. It alone may depend on a `cadcraft-*` crate, and only for its comparisons with CADCraft.
 - No Core crate except `ecad-store` touches the OS: no files, environment, processes, network, clocks or
   randomness; the caller passes them in. Threads are allowed.
 - Dependencies: `anyhow` only in Programs, `ecad-bench` and `xtask` (libraries return their own error type); no
@@ -89,7 +89,7 @@ As in [`layout.md`](layout.md), and:
 
 - Commands are generic by default: one generic runner (parameters struct, rules call, the file I/O the command
   declares, commit, JSON answer, MCP schema, undo, agent gate). An engine command file exists only where the command
-  needs the session (drawing, cursor, selection, CADCraft entities).
+  needs the session (drawing, cursor, selection, drawing entities).
 - Feature names mirror ecad-electrical's: a file until it has draw or interact code, then a folder.
 - `reports/` draws report pages; `export/` holds formats (PDF, Print Book, later DXF); `dev/` holds the debugger,
   verify and test support.
@@ -107,13 +107,12 @@ As in [`layout.md`](layout.md), and:
 
 ## 7. Upstream CADCraft
 
-- CADCraft is used as it is, by path. ECAD code lives in the `ecad-*` crates; nothing ECAD-specific enters an
-  upstream crate.
+- ECAD runs on its own canvas, `ecad-canvas`, based on CADCraft's work and with its credit kept. CADCraft's crates are
+  used only to compare the two canvases, by path; nothing ECAD-specific enters them.
 - Every change to a file outside `ecad/` is a listed upstream patch (`ecad/UPSTREAM-PATCHES.md`, checked by
   `cargo xtask patches`), marked `// ECAD-SEAM(owner):` in code, and kept generic.
-- On ECAD-owned pages the drawing engine's block editing, external reference editing and LISP evaluation are
-  refused before the drawing changes (the `refuse_start` hook). Plain drawings behave as upstream.
-- ECAD IDs are allocated by ECAD, never taken from CADCraft handles; the engine keeps a map between them, because
+- The canvas has no block editing, external references, LISP, layouts or 3D, on a project's page or on a plain drawing.
+- ECAD IDs are allocated by ECAD, never taken from drawing handles; the engine keeps a map between them, because
   handles change on import, paste and explode.
 - Upstream releases are merged as real merges of the release tag; the incorporated commit is recorded in
   `ecad/UPSTREAM.md`.

@@ -4,10 +4,9 @@
 //! - **Preference** ([`ecad_engine::agent::access`]): Off (default), Read only, Read and change,
 //!   and a port; `--control PORT` turns it on (Read and change) for one run. When off, nothing
 //!   listens.
-//! - **Transport**: upstream CADCraft's own control server, included unchanged by path (bounded,
-//!   token-checked, loopback only). Its requests never reach `CadApp` directly: the app's drain
-//!   answers ECAD's methods (`ecad.hello`, `ecad.execute`, `ecad.tool`, `ecad.bye`), forwards a
-//!   short allowlist of reads to `CadApp`'s own channel, and refuses everything else unrun.
+//! - **Transport** ([`ecad_engine::agent::channel`]): bounded, token-checked, loopback only. The app answers
+//!   ECAD's methods (`ecad.hello`, `ecad.execute`, `ecad.tool`, `ecad.bye`) and a short allowlist of reads, has
+//!   `CadApp` take the screenshot, and refuses everything else unrun.
 //! - **The gate** ([`ecad_engine::agent::gate`]): the same policy, caps and roll-back as headless, run on the
 //!   person's own session between two frames, with `Author::Agent(<name>)` set for that one call
 //!   and the person restored after it, also on refusal, error or panic, and checked again at the
@@ -36,13 +35,14 @@ use crate::AppError;
 use ecad_engine::ProjectError;
 use ecad_text_macros::tr;
 use std::collections::{BTreeMap, VecDeque};
-use std::sync::mpsc::{Receiver, SyncSender, TryRecvError};
+use std::sync::mpsc::{SyncSender, TryRecvError};
 use std::time::{Duration, Instant};
 
-use ecad_canvas::view::{ControlRequest, PendingReply, control_server};
+use ecad_canvas::view::{ControlRequest, PendingReply};
 use ecad_engine::agent::access::{self, Mode, Preference, Status};
+use ecad_engine::agent::channel::{self, Listener, Request, not_run};
 use ecad_engine::agent::gate::{self, Call, OwnedSteps};
-use ecad_engine::agent::{agent_name, bridge, policy, tools};
+use ecad_engine::agent::{agent_name, bridge, drawing, policy, tools};
 use ecad_engine::cables::views::Settings;
 use eframe::egui;
 use serde_json::{Value, json};
@@ -111,7 +111,7 @@ pub struct BridgeSession {
 
 /// A request waiting in the app: not begun yet, so the client's own wait still applies.
 struct Waiting {
-    req: ControlRequest,
+    req: Request,
     /// When it arrived, on [`Agent::clock`].
     since: Instant,
 }
@@ -164,11 +164,10 @@ impl Clock {
     }
 }
 
-/// A request forwarded to `CadApp`'s own channel, waiting for its reply.
+/// A screenshot asked of `CadApp`, waiting for its reply.
 struct Forwarded {
-    req: ControlRequest,
+    req: Request,
     pending: PendingReply,
-    method: String,
 }
 
 /// What the ECAD Dev row shows.
@@ -194,11 +193,11 @@ pub struct Agent {
     /// What the switch turns on: the last mode other than Off (Read only at first).
     pub last_on: Mode,
     settings: Settings,
-    rx: Option<Receiver<ControlRequest>>,
+    listener: Option<Listener>,
     /// The port the listener was started on (it keeps it until the app exits).
     listen_port: Option<u16>,
     bind_failed: bool,
-    /// Into `CadApp`'s own control channel (the allowlisted reads only).
+    /// Into `CadApp`'s own control channel (screenshots only).
     cad_tx: Option<SyncSender<ControlRequest>>,
     waiting: VecDeque<Waiting>,
     forwarded: Vec<Forwarded>,
@@ -247,7 +246,7 @@ impl Agent {
             this_run: false,
             last_on: on_mode(loaded.preference.mode, Mode::Read),
             settings,
-            rx: None,
+            listener: None,
             listen_port: None,
             bind_failed: false,
             cad_tx: None,
@@ -273,7 +272,6 @@ impl Agent {
         }
     }
 
-    /// Give `CadApp`'s channel's sender (the allowlisted reads go there).
     /// Read the preference from `settings` instead (tests keep their own folder).
     pub fn use_settings(&mut self, settings: Settings) {
         let loaded = access::load(&settings);
@@ -287,6 +285,7 @@ impl Agent {
         self.pending_warning = loaded.warning;
     }
 
+    /// Give `CadApp`'s channel's sender (screenshots are asked there).
     pub fn set_cad_channel(&mut self, tx: SyncSender<ControlRequest>) {
         self.cad_tx = Some(tx);
     }
@@ -428,33 +427,34 @@ impl Agent {
         }
     }
 
-    /// Start the listener the first time access is on (upstream's server has no stop: it keeps
-    /// its socket until the app exits, answering nothing while access is off).
+    /// Start the listener the first time access is on. It keeps its port until the app exits, running nothing while
+    /// access is off.
     fn ensure_listener(&mut self, ctx: &egui::Context) {
-        if self.rx.is_some() || !self.on() {
+        if self.listener.is_some() || !self.on() {
             return;
         }
         let port = self.pref.port;
-        self.rx = Some(control_server::start(port, ctx.clone()));
+        let ctx = ctx.clone();
+        self.listener = Some(channel::listen(port, move || ctx.request_repaint()));
         self.listen_port = Some(port);
     }
 
     /// Revoke the token file (the app is exiting).
     pub fn shut_down(&mut self) {
-        if let (Some(port), false) = (self.listen_port, self.bind_failed) {
-            ecad_canvas::mcp::control_token::revoke(port);
+        if let Some(l) = &self.listener {
+            l.revoke();
         }
     }
 
     /// Take what arrived from the listener into the waiting queue (bounded).
     fn take_arrivals(&mut self) {
-        let Some(rx) = &self.rx else { return };
+        let Some(rx) = self.listener.as_ref().map(|l| &l.requests) else { return };
         loop {
             match rx.try_recv() {
                 Ok(req) => {
                     if self.waiting.len() >= MAX_WAITING {
                         if req.begin() {
-                            let _ = req.reply.send(not_run("busy: too many waiting agent requests"));
+                            req.reply(not_run("busy: too many waiting agent requests"));
                         }
                         continue;
                     }
@@ -462,7 +462,7 @@ impl Agent {
                 }
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
-                    // The listener could not bind (or issue its token): nothing will arrive.
+                    // Nothing listens: the port is taken, or the token file could not be written.
                     self.bind_failed = true;
                     break;
                 }
@@ -470,7 +470,7 @@ impl Agent {
         }
     }
 
-    /// Answer forwarded reads whose reply came back from `CadApp`.
+    /// Answer the screenshots that came back from `CadApp`.
     fn finish_forwarded(&mut self) {
         let mut i = 0;
         while i < self.forwarded.len() {
@@ -479,8 +479,7 @@ impl Agent {
                 None => i += 1,
                 Some(v) => {
                     let f = self.forwarded.swap_remove(i);
-                    let v = if f.method == "ui.screenshot" { ecad_engine::agent::inline_screenshot(v) } else { v };
-                    let _ = f.req.reply.send(v);
+                    f.req.reply(ecad_engine::agent::inline_screenshot(v));
                 }
             }
         }
@@ -680,11 +679,6 @@ fn page_of(ops: &[ecad_model::Op]) -> Option<ecad_model::PageId> {
     })
 }
 
-/// A refusal the client may send again: nothing ran.
-fn not_run(e: &str) -> Value {
-    json!({"ok": false, "error": e, "state": "not-run"})
-}
-
 fn ok(v: Value) -> Value {
     json!({"ok": true, "result": v})
 }
@@ -706,6 +700,8 @@ fn methods() -> Value {
         {"method": "ui.screenshot", "params": "", "description": "PNG of the window, inline."},
         {"method": "ping", "params": "", "description": "pong"},
         {"method": "control.methods", "params": "", "description": "This list."},
+        {"method": "control.pending", "params": "", "description": "The reply to this connection's request that outlasted its wait."},
+        {"method": "control.cancel", "params": "{id?}", "description": "Take back this connection's request that outlasted its wait, unless the window has begun it."},
     ])
 }
 
@@ -781,7 +777,7 @@ impl App {
                 if w.req.begin() {
                     let why = held_refusal(said);
                     self.agent_refused(session.as_deref(), &why, RefusalKind::Busy(said.clone()));
-                    let _ = w.req.reply.send(not_run(&why));
+                    w.req.reply(not_run(&why));
                 }
                 answered += 1;
                 continue;
@@ -792,7 +788,7 @@ impl App {
             }
             let reply = self.agent_answer(w.req);
             if let Some((req, v)) = reply {
-                let _ = req.reply.send(v);
+                req.reply(v);
             }
             answered += 1;
         }
@@ -967,10 +963,6 @@ impl App {
         if let Some(d) = self.open_agent_hold_dialog() {
             return Some(Busy::Dialog(d));
         }
-        // CADCraft's own dialogs (Options, Layer Properties…): `UiState::dialog` names the open one.
-        if let Some(d) = &self.cad.ui.dialog {
-            return Some(Busy::CadDialog(d.to_string()));
-        }
         let dragging =
             ctx.input(|i| i.pointer.any_down() && i.pointer.interact_pos().is_some_and(|at| self.cad.canvas.rect.is_some_and(|r| r.contains(at))));
         if dragging {
@@ -990,7 +982,7 @@ impl App {
                 crate::shell::app::DialogKind::SaveAs => Dialog::SaveAs,
             });
         }
-        if self.files.held.is_some() || self.cad.closing.is_some() || self.cad.save_loss.is_some() {
+        if self.files.held.is_some() || self.cad.closing.is_some() {
             return Some(Dialog::SaveChanges);
         }
         let open = [
@@ -1008,7 +1000,7 @@ impl App {
 
     /// Answer one begun request. Returns the request and its reply, or `None` when it was
     /// forwarded to `CadApp` (answered later).
-    fn agent_answer(&mut self, req: ControlRequest) -> Option<(ControlRequest, Value)> {
+    fn agent_answer(&mut self, req: Request) -> Option<(Request, Value)> {
         let method = req.method.clone();
         let params = req.params.clone();
         if !self.agent.on() {
@@ -1022,12 +1014,16 @@ impl App {
             "ecad.execute" | "ecad.tool" => self.agent_call(&method, &params),
             "ecad.bye" => self.agent_bye(&params),
             "control.methods" => ok(methods()),
-            "ping" => ok(json!("pong")),
             m if bridge::ALLOWED_METHODS.contains(&m) => {
                 if matches!(m, "ui.render" | "ui.screenshot") && params.get("path").is_some_and(|v| !v.is_null()) {
                     not_run("not offered over ECAD's port: the image comes back in the reply; agents cannot write files")
+                } else if m == "ui.screenshot" {
+                    return self.agent_screenshot(req);
                 } else {
-                    return self.agent_forward(&method, params, req);
+                    match drawing::read(&mut self.cad.session, m, &params) {
+                        Ok(v) => ok(v),
+                        Err(e) => failed(&e.to_string()),
+                    }
                 }
             }
             other => not_run(&bridge::not_offered(other)),
@@ -1035,13 +1031,13 @@ impl App {
         Some((req, v))
     }
 
-    /// Forward an allowlisted read to `CadApp`'s own channel.
-    fn agent_forward(&mut self, method: &str, params: Value, req: ControlRequest) -> Option<(ControlRequest, Value)> {
+    /// Ask `CadApp` for a screenshot: it takes one after a frame is shown.
+    fn agent_screenshot(&mut self, req: Request) -> Option<(Request, Value)> {
         let Some(tx) = &self.agent.cad_tx else { return Some((req, not_run("the window cannot answer this just now"))) };
-        let (fwd, pending) = ControlRequest::new(method, params);
+        let (fwd, pending) = ControlRequest::new("ui.screenshot", json!({}));
         match tx.try_send(fwd) {
             Ok(()) => {
-                self.agent.forwarded.push(Forwarded { req, pending, method: method.to_string() });
+                self.agent.forwarded.push(Forwarded { req, pending });
                 None
             }
             Err(_) => Some((req, not_run("busy: too many queued requests"))),

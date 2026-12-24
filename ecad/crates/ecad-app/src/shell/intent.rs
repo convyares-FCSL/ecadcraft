@@ -1,5 +1,5 @@
 //! The intent line: a 28 px strip that
-//! replaces CADCraft's command line while a tool prompts. It sits at the top of the
+//! replaces the command line while a tool prompts. It sits at the top of the
 //! canvas, so it never covers the title block, and shows only when it has something to say
 //! (nothing permanent sits over the sheet). Output only: typing still goes to the running prompt,
 //! as before.
@@ -36,7 +36,7 @@ pub const HEIGHT: f32 = 28.0;
 pub const LINE: &str = "Intent line";
 pub const SHOW_IT: &str = "Show it";
 pub const DISMISS: &str = "Dismiss";
-/// CADCraft's line for a cancelled step (a tool restarted with another symbol, say): not news,
+/// The page view's line for a cancelled step (a tool restarted with another symbol, say): not news,
 /// never shown.
 const CANCEL_ECHO: &str = "*Cancel*";
 /// How long a result line (not a refusal) stays, seconds.
@@ -57,7 +57,7 @@ pub struct Intent {
     log_tool: Option<String>,
     /// The result line shown (its text) and since when (egui time, seconds).
     result: Option<(String, f64)>,
-    /// CADCraft's prompt tooltip setting while a prompt that takes no point holds it off.
+    /// The page view's prompt tooltip setting while a prompt that takes no point holds it off.
     dynprompt: Option<bool>,
 }
 
@@ -113,8 +113,7 @@ impl App {
         self.shell.tools.intent_text.clone()
     }
 
-    /// Draw the intent line at the top of the shown page (Draw only), with the developer switch
-    /// off, while a tool prompts or a refusal or note waits.
+    /// Draw the intent line at the top of the shown page (Draw only), while a tool prompts or a refusal or note waits.
     pub(crate) fn intent_frame(&mut self, ui: &mut egui::Ui) {
         self.track_tool_messages();
         self.take_core_apart();
@@ -123,7 +122,7 @@ impl App {
             ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left));
         }
         let rect = match (self.shell.page_rect, self.shell.state.workspace) {
-            (Some(r), w) if w.shows_page(self.shell.state.tab()) && !self.shell.state.cad_chrome => {
+            (Some(r), w) if w.shows_page(self.shell.state.tab()) => {
                 let r = self.shell.slots.map_or(r, |s| s.clear_of_ribbon(r));
                 Rect::from_min_size(r.min, egui::vec2(r.width(), HEIGHT))
             }
@@ -255,9 +254,9 @@ impl App {
         }
     }
 
-    /// A prompt that takes no point (a tag, a name) shows no tooltip at the cursor: CADCraft's
+    /// A prompt that takes no point (a tag, a name) shows no tooltip at the cursor: the page view's
     /// would add the cursor's coordinates to it. The intent line shows the prompt and what is
-    /// typed. CADCraft's prompt tooltip (DYNPROMPT) is held off for such a prompt and put back as
+    /// typed. The page view's prompt tooltip (DYNPROMPT) is held off for such a prompt and put back as
     /// it was after.
     pub(crate) fn sync_cursor_tooltip(&mut self) {
         let text_only = self.cad.session.current_prompt().is_some_and(|p| !p.accept.point);

@@ -139,7 +139,7 @@ fn a_pending_file_adds_only_ids_no_catalog_or_other_pending_file_has() {
     assert!(problems.is_empty(), "{problems:#?}");
 }
 
-/// ECAD's command labels and menu words are drawn by CADCraft, which finds their translation by the
+/// ECAD's command labels and menu words are drawn by the page view, which finds their translation by the
 /// English, so each must be an English message (`cmd.<command id>`, `menu.<word>`).
 #[test]
 fn every_command_label_and_menu_word_is_an_english_message() {

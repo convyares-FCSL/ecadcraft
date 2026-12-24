@@ -62,7 +62,7 @@ impl Command for Cablegoto {
         }
         if let Ok(st) = s.state_mut() {
             let height = st.view().height;
-            let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(there.at.x, there.at.y), height, twist: 0.0 });
+            let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(there.at.x, there.at.y), height });
         }
         let handle = in_any_page(s, |p, _| Ok(p.pages.get(&there.page).and_then(|v| v.map.item(there.item))))?;
         if let Some(h) = handle {

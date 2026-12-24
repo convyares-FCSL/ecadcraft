@@ -3,8 +3,7 @@
 //!
 //! Drawing a preview has two parts, so a caller can hold the project's lock only for the first:
 //! [`preview_drawing`] projects the page from the document (under the lock, about a page's
-//! projection), and [`rasterise`] builds CADCraft's display list and rasterises it with
-//! `cadcraft-render` (with the project released). Nothing here changes the project, a page
+//! projection), and [`rasterise`] makes its picture and draws it as an image (with the project released). Nothing here changes the project, a page
 //! window, a selection or any history.
 //!
 //! Excluded: terminal and wire-end marks (the desktop app's overlay), grips, selection and any editing.
@@ -12,7 +11,7 @@
 use crate::ProjectError;
 use std::collections::BTreeSet;
 
-use ecad_canvas::doc::{Drawing, EntityStore, Space, color::Color};
+use ecad_canvas::doc::{Drawing, EntityStore, color::Color};
 use ecad_canvas::geom::Vec2;
 use ecad_canvas::render::{self as pipeline, raster};
 use ecad_model::{PageId, Pt, RepresentationId, Subject};
@@ -33,9 +32,9 @@ pub struct PreviewView {
 
 impl PreviewView {
     /// The view of `drawing`'s extents in an image `width` × `height` pixels, with 5 % to spare
-    /// (CADCraft's zoom extents); an empty page shows 0..297 × 0..210.
+    /// (as zoom extents); an empty page shows 0..297 × 0..210.
     pub fn extents(drawing: &Drawing, width: u32, height: u32) -> Self {
-        let b = drawing.extents(&Space::Model);
+        let b = drawing.extents();
         let (lo, hi) = if b.is_empty() { (Vec2::new(0.0, 0.0), Vec2::new(297.0, 210.0)) } else { (b.min, b.max) };
         let aspect = f64::from(width.max(1)) / f64::from(height.max(1));
         let h = (hi.y - lo.y).max((hi.x - lo.x) / aspect).max(1e-6) * 1.05;
@@ -155,7 +154,7 @@ pub fn published_drawing(p: &Project, page: PageId, black: bool) -> Result<Drawi
     d.model = store;
     if black {
         // Layers and a block's parts of their own colour go to ink too; ByBlock and ByLayer follow them.
-        for l in &mut d.layers {
+        for l in d.layers.iter_mut() {
             l.color = Color::Index(7);
         }
         for b in d.blocks.values_mut() {
@@ -208,11 +207,10 @@ pub fn rasterise(
         tolerance: 0.5 / scale,
         min_dash: 2.0 / scale,
         lineweights: px_per_mm > 0.0,
-        view_height: view.height,
         view: Some(rv.world_bounds()),
         ..pipeline::Options::default()
     };
-    let list = pipeline::build(drawing, &Space::Model, &opts);
+    let list = pipeline::build(drawing, &opts);
     let ro = raster::RasterOptions {
         background: ecad_canvas::doc::color::Rgb(background[0], background[1], background[2]),
         hairline: 1.0,

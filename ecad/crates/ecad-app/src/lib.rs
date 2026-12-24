@@ -1,4 +1,4 @@
-//! ecad-app: the ECAD user interface on a CADCraft window.
+//! ecad-app: the ECAD user interface around the page.
 //!
 //! Screens, panels, lists, editors and UI state. It turns what a person does into commands and shows their
 //! results; everything about a project goes through `ecad-engine`. No rules, no disk, no OS access and no
@@ -7,7 +7,7 @@
 //!
 //! - [`shell`]: the frame and the [`shell::app::App`] struct: top bar, panels, status bar, tool strip, keys,
 //!   layout, file dialogs, the close flow, and what the program supplies ([`shell::host`]).
-//! - [`commands`]: the action table, what the app runs, and the Tool Sets tab.
+//! - [`commands`]: the action table, what the app runs, and the tools.
 //! - [`canvas`]: the page canvas: the sheet, its surround and grid, and the marks over the drawing.
 //! - [`inspector`]: the right panel.
 //! - [`pages`]: the Project panel's page list and page previews.

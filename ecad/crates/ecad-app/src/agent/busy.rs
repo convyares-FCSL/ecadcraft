@@ -12,8 +12,6 @@ pub enum Busy {
     Running(String),
     /// One of ECAD's dialogs is open.
     Dialog(Dialog),
-    /// One of CADCraft's own dialogs is open (Options, Layer Properties…), by the name CADCraft gives it.
-    CadDialog(String),
     /// Dragging on the drawing.
     Dragging,
     /// Typing at the command line.
@@ -92,7 +90,6 @@ impl Busy {
         match self {
             Busy::Running(id) => Said::Running.told(&[("id", id)]),
             Busy::Dialog(d) => Said::Dialog.told(&[("title", d.title())]),
-            Busy::CadDialog(name) => Said::Dialog.told(&[("title", name)]),
             Busy::Dragging => Said::Dragging.told(&[]),
             Busy::Typing => Said::Typing.told(&[]),
         }
@@ -104,7 +101,6 @@ impl Busy {
         let reason = match self {
             Busy::Running(id) => return format!(" {id}"),
             Busy::Dialog(d) => crate::text::format_label(Said::Dialog.english(), &[("title", crate::text::label(d.title()).to_string())]),
-            Busy::CadDialog(name) => crate::text::format_label(Said::Dialog.english(), &[("title", name.clone())]),
             Busy::Dragging => crate::text::label(Said::Dragging.english()).to_string(),
             Busy::Typing => crate::text::label(Said::Typing.english()).to_string(),
         };

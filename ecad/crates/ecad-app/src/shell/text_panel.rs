@@ -3,11 +3,9 @@
 //! ([`crate::developer`]): the ECAD command field with the exact command names and JSON MCP uses,
 //! the debugger, Inspect Project, Agent access and the primitives page. The Ask tab comes later.
 //!
-//! Two shell commands are answered here: `ui.cadchrome` (with `on` or `off`, or alone to flip)
-//! turns the developer switch, and `ui.agentpanel` (`on`, `off`, alone to flip, or
+//! One shell command is answered here: `ui.agentpanel` (`on`, `off`, alone to flip, or
 //! `{"show": seq}`) opens or closes the Agent panel or shows one of the agent's changes.
 
-use ecad_text_macros::tr;
 use ecad_widgets::tokens::{Icon, size, space};
 use eframe::egui::{self, Rect, pos2, vec2};
 
@@ -64,7 +62,6 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     }
     for a in actions {
         match a {
-            developer::Action::Run(line) if is_cad_chrome(&line) => t.cad_chrome_command(&line),
             developer::Action::Run(line) if crate::agent::panel::is_agent_panel(&line) => t.agent_panel_command(&line),
             developer::Action::Run(line) if crate::canvas::is_sheet_command(&line) => t.sheet_command(&line),
             developer::Action::Run(line) if crate::settings::display::is_language_command(&line) => t.language_command(&line),
@@ -74,30 +71,5 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             developer::Action::Run(line) if crate::settings::display::is_pin_command(&line) => t.pin_command(&line),
             a => t.developer_action(a),
         }
-    }
-}
-
-/// Whether `line` is the `ui.cadchrome` command.
-pub(crate) fn is_cad_chrome(line: &str) -> bool {
-    line.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case(crate::shell::CAD_CHROME_COMMAND))
-}
-
-impl App {
-    /// `ui.cadchrome [on|off]`: the developer switch; the reply says what it is now.
-    pub fn cad_chrome_command(&mut self, line: &str) {
-        let arg = line.split_whitespace().nth(1).map(str::to_ascii_lowercase);
-        let on = match arg.as_deref().map(|a| (a, ecad_model::naming::words::flag(a))) {
-            Some((_, Some(on))) => on,
-            None => !self.shell.state.cad_chrome,
-            Some((other, None)) => {
-                self.developer.reply = vec![tr!("shell.text_panel.ui_cadchrome_takes_on_or_off", other = format!("{:?}", other))];
-                return;
-            }
-        };
-        self.set_cad_chrome(on);
-        self.developer.reply = vec![tr!(
-            "shell.text_panel.cadcraft_s_interface_is_on",
-            on = (if on { tr!("shell.text_panel.shown_in_the_main_view") } else { "hidden" }).to_string()
-        )];
     }
 }

@@ -188,7 +188,7 @@ fn carries(r: &Rating) -> Row {
         match (d.amps, r.iz) {
             (Some(a), Some(iz)) => {
                 let ok = iz >= a;
-                x.note = format!("{} {} A {}", d.tag, dataset::fmt_num(a), if ok { "\u{2713}" } else { "\u{2717}" });
+                x.note = format!("{} {} A {}", d.tag, dataset::fmt_num(a), if ok { "\u{2713}" } else { "\u{d7}" });
                 x.tone = Some(if ok { Tone::Ok } else { Tone::Error });
                 x.tip = tr!("wires.rating.tag_how_ib_in_iz_for", tag = d.tag.to_string(), how = d.how.word().to_string());
             }
@@ -257,7 +257,7 @@ fn after(r: &Rating) -> Vec<Row> {
             let ok = vd.percent <= vd.limit;
             let (value, why) = drop_words(vd);
             let against =
-                format!("{} {} % {}", if ok { "\u{2264}" } else { ">" }, dataset::fmt_num(vd.limit), if ok { "\u{2713}" } else { "\u{2717}" });
+                format!("{} {} % {}", if ok { "\u{2264}" } else { ">" }, dataset::fmt_num(vd.limit), if ok { "\u{2713}" } else { "\u{d7}" });
             let mut x = row(tr!("wires.rating.volt_drop"), value, against);
             x.tone = Some(if ok { Tone::Ok } else { Tone::Warning });
             let amps = dataset::fmt_num(vd.amps);

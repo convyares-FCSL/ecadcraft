@@ -32,7 +32,6 @@ fn click(h: &mut H, label: &str) {
 
 fn fixture(deltas: Option<Deltas>) -> H {
     let mut h = harness_with(deltas);
-    h.state_mut().set_cad_chrome(false);
     ok(
         &mut h,
         r#"projectprops {"title":"Pump station PS-04","drawing_number":"PS04-E-002","customer":"Northfield Water","status":"WIP","function":"PUMP","location":"CAB1"}"#,

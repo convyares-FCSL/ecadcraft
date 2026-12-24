@@ -6,7 +6,7 @@ Layer: App
 > maintained guide. The program that runs this crate is `ecad-desktop`.
 
 ## Purpose
-The ECAD application: the shell, workspaces, panels, dialogs, lists and tabs, on a CADCraft window.
+The ECAD application: the shell, workspaces, panels, dialogs, lists and tabs, around the page.
 Everything about a project goes through `ecad-engine`; this crate is what a person sees and
 clicks.
 
@@ -17,7 +17,7 @@ the other areas are `pub` only for this crate's tests and the agent-bridge tests
   layout, file dialogs and the close flow. `shell/host.rs` is what the program supplies (default folder,
   login name, file manager, clock); `shell/pick.rs` asks the system's file pickers the program installs
   (`craft_host::Files`) and carries out their answers.
-- `commands/`: the action table, what the app runs, the Tool Sets tab.
+- `commands/`: the action table, what the app runs, the tools.
 - `inspector/`: the right panel. `canvas/`: the page canvas. `pages/`: the Project panel's page list and previews.
 - `workspace/`, `devices/`, `cables/`, `wires/`, `power/`, `terminal_strips/`, `plc/`, `references/`, `checks/`, `reports/`,
   `publish/`: one screen area each.

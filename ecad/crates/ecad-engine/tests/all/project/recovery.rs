@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use common::{H, small_project};
-use ecad_canvas::doc::{Drawing, EntityKind, Space};
+use ecad_canvas::doc::{Drawing, EntityKind};
 use ecad_engine::dev::verify::verify_page;
 use ecad_engine::history::event_log::EventKind;
 use ecad_engine::{HandleMap, project_page};
@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 /// drawn terminal markers, symbol terminal positions.
 fn content_by_id(doc: &Document, page: PageId, d: &Drawing, map: &HandleMap) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
-    let model = d.space(&Space::Model).unwrap();
+    let model = &d.model;
     for id in doc.items().iter().filter(|(_, i)| i.page == page).map(|(id, _)| *id) {
         let e = model.get(map.item(id).expect("item mapped")).expect("item drawn");
         let item = ecad_engine::convert::item_from(doc, page, e).expect("readable");

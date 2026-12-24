@@ -87,8 +87,7 @@ fn stand_in(sign: char) -> Option<&'static str> {
 
 /// `text` as it is drawn in `font`: each sign the font lacks as its [`stand_in`].
 fn in_font<'a>(font: &ecad_canvas::fonts::TextFont, text: &'a str) -> std::borrow::Cow<'a, str> {
-    let ecad_canvas::fonts::TextFont::Outline(face) = font else { return text.into() };
-    let lacks = |c: char| stand_in(c).filter(|_| !face.has_glyph(c));
+    let lacks = |c: char| stand_in(c).filter(|_| font.has_glyph(c) == Some(false));
     if !text.chars().any(|c| lacks(c).is_some()) {
         return text.into();
     }

@@ -11,6 +11,7 @@ pub mod folder;
 pub mod host;
 pub mod samples;
 pub mod startup;
+pub mod surface;
 pub mod window;
 
-pub use args::{Invocation, USAGE, parse_args};
+pub use args::{Invocation, USAGE, parse_args, switch};

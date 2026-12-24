@@ -8,19 +8,21 @@
 //!   or saves ([`Link::stick_headless`]).
 //! - Every `ecad.*` request carries the session id (16 hex digits, chosen here) and the agent's
 //!   name, so authorship never depends on the connection.
-//! - Upstream's [`Remote`] carries the requests: the token, reply caps, reconnect and the
-//!   `not-run` / `may-have-run` states. Its wording is turned into ECAD's
-//!   ([`reword`]).
+//! - Each call goes on a connection of its own ([`craft_control::client`]) and is sent once: a call whose reply is
+//!   lost is never sent again, as the window may have run it. A call refused at the door (no reply `id`: the token was
+//!   not this window's) never ran, and is sent once more with the token read again.
+//! - A call the window has not begun when its wait ends is taken back, so it never runs. Every error says whether
+//!   anything can have changed.
 //!
 //! Excluded: the window's side (the desktop app's `agent` module), and launching (see
 //! [`crate::launch`]).
 
-use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
 
-use ecad_canvas::mcp::{Backend, Remote};
+use craft_control::client::{CallError, Connection};
 use ecad_engine::agent::bridge::{ALLOWED_METHODS, SAY_HELLO, not_offered};
+use ecad_engine::agent::channel;
 use serde_json::{Value, json};
 
 /// The port the desktop app listens on by default.
@@ -68,40 +70,90 @@ pub fn not_answering(port: u16) -> String {
     format!("The ECAD window at {} is not answering (closed?). Reopen ECAD with agent access on; nothing was changed.", addr(port))
 }
 
-/// Upstream's [`Remote`] wording turned into ECAD's, for the window on
-/// `port`:
-/// - a refusal the window says did not run keeps the window's own sentence (it already says
-///   nothing was changed); upstream's bare transport words (`timeout`, `busy`, `unauthorized`)
-///   become sentences saying what happened, that nothing was changed and that it is safe to send
-///   again;
-/// - `CADCraft at <addr>` becomes `The ECAD window at <addr>`;
-/// - a lost or late reply keeps its advice, names the window, and adds `check ecad_history`.
-pub fn reword(port: u16, method: &str, e: &str) -> String {
-    let at = addr(port);
-    let not_run = format!(": CADCraft did not start `{method}` and won't; it is safe to send again");
-    if let Some(head) = e.strip_suffix(&not_run) {
-        let safe = "nothing was changed, so it is safe to send it again";
-        return match head.trim() {
-            "timeout" => format!("The ECAD window at {at} did not start the call within 60 s (it may be stuck or closing); {safe}."),
-            h if h.starts_with("busy") => {
-                let why = h.trim_start_matches("busy").trim_start_matches(':').trim();
-                let why = if why.is_empty() { "too many queued requests" } else { why };
-                format!("The ECAD window at {at} is busy ({why}); {safe}.")
+/// Why a call to the window has no result.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Failure {
+    /// Nothing listens there.
+    Closed,
+    /// Refused before the window saw it: the token, or too many connections.
+    AtTheDoor(String),
+    /// The window did not begin it in time, and it was taken back.
+    NotBegun,
+    /// The window refused it unrun: more is waiting than it takes.
+    Busy(String),
+    /// The window began it, and its reply did not come in time.
+    Late,
+    /// The connection was lost during the call.
+    Lost,
+    /// The window's own answer: a refusal, or a failed call.
+    Answered(String),
+}
+
+impl Failure {
+    /// The error for the agent: what happened to `method` at the window on `port`, and whether anything can have
+    /// changed.
+    fn say(&self, port: u16, method: &str) -> String {
+        const SAFE: &str = "nothing was changed, so it is safe to send it again";
+        let at = addr(port);
+        let unsure = format!("`{method}` may or may not have been applied; check ecad_history");
+        match self {
+            Failure::Closed => not_answering(port),
+            Failure::AtTheDoor(e) => {
+                format!("The ECAD window at {at} refused this server ({e}); {SAFE} once ECAD is restarted with agent access on.")
             }
-            h if h.starts_with("unauthorized") => {
-                format!("The ECAD window at {at} refused this server's token ({h}); {safe} once ECAD is restarted with agent access on.")
+            Failure::NotBegun => format!(
+                "The ECAD window at {at} did not start the call within {} s (it may be stuck or closing); {SAFE}.",
+                channel::REPLY_WAIT.as_secs()
+            ),
+            Failure::Busy(why) => format!("The ECAD window at {at} is busy ({why}); {SAFE}."),
+            Failure::Late => {
+                format!("The ECAD window at {at} started the call but did not answer within {} s: {unsure}", channel::REPLY_WAIT.as_secs())
             }
-            h => h.to_string(),
-        };
-    }
-    let mut e = e.replace("CADCraft at ", "The ECAD window at ");
-    if e.contains("may or may not have been applied") {
-        if let Some(rest) = e.strip_prefix("timeout: ") {
-            e = format!("The ECAD window at {at} started the call but did not answer within 60 s: {rest}");
+            Failure::Lost => format!("The ECAD window at {at} went away or stopped answering during the call: {unsure}"),
+            Failure::Answered(e) => e.clone(),
         }
-        e.push_str("; check ecad_history");
     }
-    e
+
+    /// The failure of a call that got no reply.
+    fn unanswered(e: &CallError) -> Self {
+        if matches!(e, CallError::NotRunning(_)) { Failure::Closed } else { Failure::Lost }
+    }
+
+    /// The window's reply `v` as a call's result.
+    fn of_reply(v: &Value) -> Result<Value, Self> {
+        if v["ok"] == json!(true) {
+            return Ok(v.get("result").cloned().unwrap_or(Value::Null));
+        }
+        let e = v["error"].as_str().unwrap_or("error");
+        Err(match e.strip_prefix("busy: ") {
+            Some(why) if v["state"] == json!("not-run") => Failure::Busy(why.to_string()),
+            _ => Failure::Answered(e.to_string()),
+        })
+    }
+}
+
+/// `method` at the window on `port`, once.
+fn call(port: u16, method: &str, params: &Value) -> Result<Value, Failure> {
+    let mut window = Connection::new(channel::app(), &addr(port), None);
+    let ask = |window: &mut Connection| window.ask(method, params.clone()).map_err(|e| Failure::unanswered(&e));
+    let mut v = ask(&mut window)?;
+    if v.get("id").is_none() {
+        window.disconnect();
+        v = ask(&mut window)?;
+        if v.get("id").is_none() {
+            return Err(Failure::AtTheDoor(window.outcome(&v).err().map_or_else(String::new, String::from)));
+        }
+    }
+    if v["running"] != json!(true) {
+        return Failure::of_reply(&v);
+    }
+    // Its wait is over: take it back, unless the window has begun it.
+    match window.cancel(json!({})) {
+        Ok(r) if !r["cancelled"].is_null() => Err(Failure::NotBegun),
+        // It ended meanwhile, and its own reply is here.
+        Ok(r) if r["reply"]["ok"] == json!(true) || r["reply"].get("state").is_some() => Failure::of_reply(&r["reply"]),
+        _ => Err(Failure::Late),
+    }
 }
 
 /// A fresh bridge session id: 16 hex digits.
@@ -117,7 +169,6 @@ pub struct Link {
     pub mode: Mode,
     /// The session id sent with every `ecad.*` request.
     pub session: String,
-    remote: Option<Remote>,
     /// The window's last `ecad.hello` reply.
     pub hello: Option<Value>,
 }
@@ -125,7 +176,7 @@ pub struct Link {
 impl Link {
     /// A link to `port`, undecided.
     pub fn new(port: u16, launch: bool) -> Self {
-        Link { port, launch, mode: Mode::Undecided, session: new_session_id(), remote: None, hello: None }
+        Link { port, launch, mode: Mode::Undecided, session: new_session_id(), hello: None }
     }
 
     /// Headless has recorded something: it never bridges from now on.
@@ -154,22 +205,13 @@ impl Link {
                 return Ok(false);
             }
         }
-        self.remote = Some(Remote::lazy(&addr(self.port), false));
         self.say_hello(name, write)?;
         self.mode = Mode::Bridged;
         Ok(true)
     }
 
-    fn raw(&mut self, method: &str, params: Value) -> Result<Value, String> {
-        let port = self.port;
-        let r = self.remote.get_or_insert_with(|| Remote::lazy(&addr(port), false));
-        r.call(method, params).map_err(|e| {
-            if e.contains("not answering") || e.contains("connection refused") || e.contains("actively refused") {
-                not_answering(port)
-            } else {
-                reword(port, method, &e)
-            }
-        })
+    fn raw(&self, method: &str, params: &Value) -> Result<Value, String> {
+        call(self.port, method, params).map_err(|e| e.say(self.port, method))
     }
 
     /// `ecad.hello`.
@@ -178,7 +220,7 @@ impl Link {
     /// The window's refusal or a transport error.
     pub fn say_hello(&mut self, name: &str, write: bool) -> Result<Value, String> {
         let p = json!({"session": self.session, "name": name, "write": write, "client_version": env!("CARGO_PKG_VERSION")});
-        let v = self.raw("ecad.hello", p)?;
+        let v = self.raw("ecad.hello", &p)?;
         self.hello = Some(v.clone());
         Ok(v)
     }
@@ -190,10 +232,10 @@ impl Link {
             o.insert("session".into(), json!(self.session));
             o.insert("name".into(), json!(name));
         }
-        match self.raw(method, params.clone()) {
+        match self.raw(method, &params) {
             Err(e) if e.contains(SAY_HELLO) => {
                 self.say_hello(name, write)?;
-                self.raw(method, params)
+                self.raw(method, &params)
             }
             r => r,
         }
@@ -216,7 +258,7 @@ impl Link {
                 if matches!(m, "ui.render" | "ui.screenshot") && params.get("path").is_some_and(|v| !v.is_null()) {
                     return Err("Refused: the image comes back in the reply; agents cannot write files. Nothing was written.".into());
                 }
-                self.raw(m, params)
+                self.raw(m, &params)
             }
             other => Err(not_offered(other)),
         }
@@ -235,22 +277,13 @@ impl Link {
         Ok(Ok(v))
     }
 
-    /// `ecad.bye`, best effort within [`BYE_TIMEOUT`] (on a fresh connection, so a hung one cannot
-    /// hold the server's exit).
+    /// `ecad.bye`, best effort within [`BYE_TIMEOUT`], so a hung window cannot hold the server's exit.
     pub fn bye(&mut self) {
         if self.mode != Mode::Bridged {
             return;
         }
-        let Ok(token) = ecad_canvas::mcp::control_token::read(self.port) else { return };
-        let sa = SocketAddr::from(([127, 0, 0, 1], self.port));
-        let Ok(mut s) = TcpStream::connect_timeout(&sa, BYE_TIMEOUT) else { return };
-        let _ = s.set_read_timeout(Some(BYE_TIMEOUT));
-        let _ = s.set_write_timeout(Some(BYE_TIMEOUT));
-        let line = json!({"id": 0, "method": "ecad.bye", "params": {"session": self.session}, "token": token});
-        if writeln!(s, "{line}").is_ok() {
-            let mut reply = String::new();
-            let _ = BufReader::new(&s).take(4096).read_line(&mut reply);
-        }
+        let mut window = Connection::new(channel::app(), &addr(self.port), None);
+        let _ = window.quick("ecad.bye", json!({"session": self.session}), BYE_TIMEOUT);
     }
 }
 
@@ -259,22 +292,42 @@ mod tests {
     use super::*;
 
     #[test]
-    fn upstream_words_become_ecads() {
-        let tail = ": CADCraft did not start `ecad.execute` and won't; it is safe to send again";
-        for word in ["busy", "busy: too many queued requests", "timeout", "unauthorized: missing or invalid control token"] {
-            let r = reword(47823, "ecad.execute", &format!("{word}{tail}"));
-            assert!(r.starts_with("The ECAD window at 127.0.0.1:47823 "), "{word}: {r}");
-            assert!(r.contains("nothing was changed") && r.contains("safe to send it again"), "{word}: {r}");
+    fn every_failure_says_whether_anything_can_have_changed() {
+        let busy = Failure::of_reply(&channel::not_run("busy: too many queued requests")).unwrap_err();
+        assert_eq!(busy, Failure::Busy("too many queued requests".into()));
+        for f in [busy, Failure::NotBegun, Failure::AtTheDoor("unauthorized".into())] {
+            let r = f.say(47823, "ecad.execute");
+            assert!(r.starts_with("The ECAD window at 127.0.0.1:47823 "), "{r}");
+            assert!(r.contains("nothing was changed") && r.contains("safe to send it again"), "{r}");
+        }
+        for f in [Failure::Late, Failure::Lost] {
+            let r = f.say(47823, "ecad.execute");
+            assert!(r.starts_with("The ECAD window at 127.0.0.1:47823 ") && r.ends_with("check ecad_history"), "{r}");
+            assert!(!r.contains("safe to send"), "{r}");
         }
         // The window's own refusals keep their sentence.
         let own = "Refused: paused by the designer; nothing was changed.";
-        assert_eq!(reword(1, "ecad.execute", &format!("{own}{tail}")), own);
-        assert_eq!(reword(1, "x", "CADCraft at 127.0.0.1:1: reset"), "The ECAD window at 127.0.0.1:1: reset");
-        let late = reword(1, "x", "timeout: `x` may or may not have been applied. Inspect the drawing first");
-        assert!(late.starts_with("The ECAD window at 127.0.0.1:1 started the call"), "{late}");
-        assert!(late.ends_with("check ecad_history"), "{late}");
+        assert_eq!(Failure::of_reply(&channel::not_run(own)).unwrap_err().say(1, "ecad.execute"), own);
         assert_eq!(new_session_id().len(), 16);
         assert!(not_offered("cmdline.input").contains("execute only"));
         assert!(not_offered("ui.click").contains("mouse and keyboard"));
+    }
+
+    /// A window that takes a call and closes without a reply gets it once: it may have run it.
+    #[test]
+    fn a_call_whose_reply_is_lost_is_not_sent_again() {
+        use std::io::{BufRead, BufReader};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let window = std::thread::spawn(move || {
+            let (conn, _) = listener.accept().unwrap();
+            BufReader::new(conn).read_line(&mut String::new()).unwrap();
+            listener.set_nonblocking(true).unwrap();
+            std::thread::sleep(Duration::from_millis(300));
+            listener.accept().is_ok()
+        });
+        assert_eq!(call(port, "ecad.execute", &json!({})), Err(Failure::Lost));
+        assert!(!window.join().unwrap(), "sent again");
+        assert_eq!(call(port, "ecad.execute", &json!({})), Err(Failure::Closed));
     }
 }

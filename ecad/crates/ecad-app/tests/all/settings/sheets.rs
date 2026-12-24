@@ -1,6 +1,6 @@
 //! In the app, headless with
 //! egui_kittest in a 1280×800 window: the Pages tree with folders, the Properties section drawn
-//! through CADCraft's seam, the Project Properties and Revisions dialogs, opening Rev 1
+//! through the page view's seam, the Project Properties and Revisions dialogs, opening Rev 1
 //! read-only, and the question a plain `u` across an issue stops at. The reference screenshots
 //! are written to `$ECAD_TESTER_SHOTS` when it is set and a wgpu adapter exists: the sheet,
 //! title block, tree, page and device properties, project info, project settings, revisions
@@ -71,7 +71,7 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
 
     // The Properties section, nothing selected: the page and the project.
     show_properties(&mut h);
-    assert!(h.state().props.lock().unwrap().frames > 0, "the section is drawn through the seam");
+    assert!(h.state().props.lock().unwrap().frames > 0, "the inspector is drawn");
     let view = h.state().props.lock().unwrap().view.clone();
     let titles: Vec<&str> = view.sections.iter().map(|s| s.title.as_str()).collect();
     // Project-level things are popouts of the Project panel, not part of Properties.
@@ -246,7 +246,7 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
     let _ = p;
 
     // A plain `u` across the issue stops and asks; Undo the issue removes the release mark.
-    ok(&mut h, "u"); // the wire
+    ok(&mut h, "u"); // The wire
     let before = head(&mut h);
     let _ = h.state_mut().submit_command("u");
     h.run_steps(3);

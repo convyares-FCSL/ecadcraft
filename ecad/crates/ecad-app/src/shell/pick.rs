@@ -330,7 +330,7 @@ impl App {
         match self.save_as_checked(path, true) {
             Ok(()) => {
                 if let Some(closing) = closing {
-                    // Saved: let CADCraft carry on closing (its Save finds nothing left to write).
+                    // Saved: let the page view carry on closing (its Save finds nothing left to write).
                     self.cad.closing = Some(closing);
                     self.cad.answer_close(ecad_canvas::view::closing::Choice::Save);
                     self.after_logic();

@@ -556,7 +556,8 @@ The app looks and feels finished to someone who opens it for the first time.
 ## In parallel: leaving CADCraft
 
 A long-lived branch of its own, worked on beside every 0.2.x release, that ends ECAD's life as a CADCraft fork
-([brief](briefs/leaving-cadcraft.md)). `dev` is merged into it often, and nothing on it holds up a 0.2.x release.
+([brief](briefs/leaving-cadcraft.md)). It works from one fixed point of `dev` until the two halves are brought together, and nothing on it
+holds up a 0.2.x release.
 
 - **The doorway, in `dev` first:** one small crate becomes the only one that may touch CADCraft, holding an approved list, and a check
   keeps it so. No change in behaviour.

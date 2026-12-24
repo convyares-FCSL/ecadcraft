@@ -14,13 +14,12 @@ use std::sync::Arc;
 
 use crate::canvas::mouse::Deltas;
 use crate::common::{self, Opts, Tmp, click, pointer_to};
+use ecad_app::shell::app::App;
 use ecad_canvas::geom::Vec2;
 use ecad_engine::cables::views::{self};
 use eframe::egui::{self, Key, Pos2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
-use {ecad_app::commands::tools, ecad_app::shell::app::App};
 
 /// A new-project harness whose views are remembered in `settings`.
 fn harness(settings: &Tmp, deltas: Option<Deltas>) -> Harness<'static, App> {
@@ -162,8 +161,7 @@ fn shot(h: &Harness<'static, App>, deltas: &Deltas, path: &std::path::Path) -> O
         }
     }
     let image = egui::ColorImage { size: [w, hgt], pixels, source_size: egui::vec2(w as f32, hgt as f32) };
-    let r = ecad_canvas::view::control::save_screenshot(&image, Some(&path.display().to_string()), 0);
-    assert_eq!(r["ok"], true, "{r}");
+    ecad_canvas::view::control::save_picture(&image, path).unwrap();
     Some(image)
 }
 
@@ -302,25 +300,6 @@ fn lineweights_are_shown_when_the_app_opens_a_project() {
 }
 
 /// The entry's id, label, group, tooltip and place.
-#[test]
-fn the_core_label_entry_is_in_wiring_after_cable_view() {
-    let tool = tools::TOOLS.iter().find(|t| t.id == "ecad.cablecore").expect("ecad.cablecore");
-    assert_eq!(tool.label, "Core Label");
-    assert_eq!(tool.group, "Wiring");
-    assert_eq!(tool.tooltip, "Click a wire in a cable and type its core number or colour");
-    assert!(matches!(tool.kind, tools::Kind::Start("cablecore")));
-    let tab = tools::tab();
-    let wiring = tab.groups.iter().find(|g| g.name == "Wiring").expect("Wiring group");
-    let ids: Vec<&str> = wiring.tools.iter().map(|t| t.id.as_str()).collect();
-    let at = |id: &str| ids.iter().position(|x| *x == id).unwrap_or_else(|| panic!("{id} in {ids:?}"));
-    assert_eq!(at("ecad.cablecore"), at("ecad.cableview") + 1, "{ids:?}");
-    // Core Label, Cable Join, then Cable Reference, Continue Cable and Go to Reference, then Add to Cable.
-    assert_eq!(at("ecad.cablefan"), at("ecad.cablecore") + 1, "{ids:?}");
-    // Preview Reference comes after Go to Reference.
-    assert_eq!(at("ecad.cablepreview"), at("ecad.cablegoto") + 1, "{ids:?}");
-    assert_eq!(at("ecad.cableadd"), at("ecad.cablepreview") + 1, "{ids:?}");
-}
-
 /// Core Label by its button on fixture H, with the reference screenshots.
 #[test]
 fn check_a_core_label_by_label_and_reference_screenshots() {
@@ -332,13 +311,11 @@ fn check_a_core_label_by_label_and_reference_screenshots() {
     let deltas: Deltas = Arc::default();
     let mut h = harness(&settings, Some(deltas.clone()));
     let (cable, wires) = fixture(&mut h, true);
-    h.get_by_label(tools::TAB).click();
-    h.run_steps(3);
     let away = screen(&h, 60.0, 45.0);
     // Check A: Core Label by its label, click W3's route, type 3.
     let before = head(&mut h);
     h.state_mut().command.text = "stale".into();
-    h.get_by_label("Core Label").click();
+    common::press(&mut h, "Core Label");
     h.run_steps(3);
     assert_eq!(prompt(&h), "Select a wire in a cable:");
     assert!(h.state().command.text.is_empty(), "the Command field is left empty");
@@ -366,7 +343,7 @@ fn check_a_core_label_by_label_and_reference_screenshots() {
     h.run_steps(3);
     let trad_img = out.as_ref().and_then(|d| shot(&h, &deltas, &d.join("009-traditional-cores.png")));
     // Fan view by clicking Cable View and the slash.
-    h.get_by_label("Cable View").click();
+    common::press(&mut h, "Cable View");
     h.run_steps(3);
     let slash = screen(&h, 60.0, 7.5);
     click(&mut h, slash);
@@ -439,8 +416,6 @@ fn one_sided_fan_reference_screenshot() {
     reference_end(&mut h, &cable, (125.0, 21.25));
     h.state_mut().cad.run("cableview", json!({"cable": cable, "view": "fan"})).unwrap();
     assert!(h.state_mut().zoom_to_drawing(), "zoom to the drawing");
-    h.get_by_label(tools::TAB).click();
-    h.run_steps(3);
     let away = screen(&h, 60.0, 45.0);
     pointer_to(&mut h, away);
     h.run_steps(3);
@@ -478,8 +453,6 @@ fn moved_join_reference_screenshot() {
     let r = h.state_mut().cad.run("cablefan", json!({"cable": cable, "end": "B", "at": [97.5, -100]})).unwrap();
     assert_eq!(r["at"], json!([97.5, 0.0]), "clamped to the bottom core");
     assert!(h.state_mut().zoom_to_drawing(), "zoom to the drawing");
-    h.get_by_label(tools::TAB).click();
-    h.run_steps(3);
     let away = screen(&h, 60.0, 45.0);
     pointer_to(&mut h, away);
     h.run_steps(3);

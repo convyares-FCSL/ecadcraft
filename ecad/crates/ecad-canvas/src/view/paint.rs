@@ -1,0 +1,184 @@
+// Adapted from CADCraft, Copyright (c) 2026 ArtCraft Team and the CADCraft contributors, MIT OR Apache-2.0.
+//! What a frame of the drawing area shows, from the page up to the notes beside the cursor.
+
+use egui::{Color32, Pos2, Rect, Shape, Stroke, vec2};
+
+use super::cursor::{draw_crosshair, draw_snap_mark, draw_tracking};
+use super::draw::{self, Dragged, Highlight, Look, draw_drag_gpu, draw_highlight, draw_highlight_gpu, draw_list, draw_list_gpu};
+use super::list::{ensure_list, preview};
+use super::theme::Tokens;
+use super::xf::Xf;
+use super::{CadApp, grid, grip_values, grips, state::CanvasState, typing, value_boxes};
+use crate::own::doc::color::Rgb;
+use crate::own::geom::Vec2;
+use crate::own::render::DisplayList;
+
+use crate::own::session::{Mark, MarkShape, SelectKind, Session};
+
+/// Where the pointer is.
+pub(super) struct At {
+    pub(super) pointer: Option<Pos2>,
+    /// It is on the page, with nothing over it.
+    pub(super) inside: bool,
+    /// Where that is on the page, without snaps.
+    pub(super) raw: Option<Vec2>,
+}
+
+pub(super) fn page(app: &mut CadApp, ui: &egui::Ui, xf: &Xf, at: &At) {
+    let t = Tokens::get();
+    let p = &ui.painter_at(xf.rect);
+    let bg = Rgb(t.canvas.r(), t.canvas.g(), t.canvas.b());
+    p.rect_filled(xf.rect, 0.0, t.canvas);
+    ensure_list(app, xf, ui.ctx());
+    grid::draw_grid(app, p, xf);
+    let lineweights = app.session.settings.lwdisplay;
+    if app.canvas.gpu.is_some() {
+        draw_list_gpu(&mut app.canvas, p, xf, bg, lineweights);
+    } else if let Some(list) = &app.canvas.list {
+        draw_list(p, xf, list, bg, lineweights);
+    }
+    highlights(app, p, xf, &t);
+    p.extend(marks(&app.session.owner_overlay(), xf));
+    grips::draw(app, p, xf, xf.rect, at.pointer);
+    commands_drawing(app, p, xf, bg);
+    selection_band(app, p, xf, at.raw, &t);
+
+    let shown = app.canvas.cursor.is_some();
+    if shown {
+        let far = xf.world_bounds().height() * 4.0;
+        draw_tracking(p, xf, &app.session.tracker.taken, app.canvas.track.as_ref(), far);
+    }
+    if let Some(hit) = app.canvas.snap.filter(|_| shown) {
+        draw_snap_mark(p, xf.to_screen(hit.point), &hit);
+    }
+    if app.session.prompting() || app.cmd.options.is_some() {
+        typing::keyboard(app, ui.ctx());
+    }
+    let Some(pointer) = at.pointer.filter(|_| at.inside) else { return };
+    // The computer's own pointer shows on the options list.
+    if app.cmd.option_at(pointer).is_none() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::None);
+        draw_crosshair(app, p, xf.rect, pointer, t.crosshair);
+    }
+    // A distance keeps its prompt and options beside its one field.
+    let fields = grip_values::draw(app, p);
+    if !fields || app.session.current_prompt().is_some_and(|p| p.distance) {
+        value_boxes::draw(app, p, pointer, fields);
+    }
+}
+
+/// The object under the pointer, or the part of it a click changes, and the selected ones.
+fn highlights(app: &mut CadApp, p: &egui::Painter, xf: &Xf, t: &Tokens) {
+    let selected = app.session.selection();
+    let (hover, cursor) = (app.canvas.hover, app.canvas.cursor);
+    app.canvas.hover_part.update(&app.session, hover, cursor, xf.scale);
+    let CanvasState { list: Some(list), list_gen, index, hover_part, gpu, highlight, .. } = &mut app.canvas else { return };
+    if let Some(part) = &hover_part.list {
+        // A wide band as well: the dashed line alone is hard to see on part of an object.
+        let all: Vec<usize> = (0..part.marks.len()).collect();
+        draw_highlight(p, xf, part, &all, t.hover.gamma_multiply(0.45), Look { width: 6.0, dashed: false });
+        draw_highlight(p, xf, part, &all, t.hover, Look::HOVERED);
+    } else if let Some(h) = hover.filter(|h| !selected.contains(h)) {
+        draw_highlight(p, xf, list, &index.marks(*list_gen, list, &[h]), t.hover, Look::HOVERED);
+    }
+    if selected.is_empty() {
+        return;
+    }
+    if gpu.is_some() {
+        let what = Highlight { handles: &selected, color: t.selection, look: Look::SELECTED };
+        draw_highlight_gpu(highlight, p, xf, (list, *list_gen), &what, || index.marks(*list_gen, list, &selected));
+    } else {
+        draw_highlight(p, xf, list, &index.marks(*list_gen, list, &selected), t.selection, Look::SELECTED);
+    }
+}
+
+/// What the running command is about to draw, or what it drags.
+fn commands_drawing(app: &mut CadApp, p: &egui::Painter, xf: &Xf, bg: Rgb) {
+    let Some(c) = app.canvas.cursor.filter(|_| app.session.prompting()) else { return };
+    let Ok(st) = app.session.state() else { return };
+    let shapes = match app.canvas.gpu.and_then(|_| app.session.drag(c)) {
+        Some((drag, others)) => {
+            let copied = app.session.clipboard.as_deref().filter(|_| drag.clipboard).map(|clip| &clip.drawing);
+            let transparency = app.session.settings.transparency_display;
+            draw_drag_gpu(&mut app.canvas, p, xf, &Dragged { doc: copied.unwrap_or(&st.doc), drag: &drag, bg, transparency });
+            others
+        }
+        None => app.session.preview(c),
+    };
+    let list: DisplayList = preview(&st.doc, &shapes, xf.scale);
+    draw_list(p, xf, &list, bg, false);
+}
+
+/// The rectangle that selects: its first corner, and whether it also takes what it only touches. `to`: its other corner.
+fn band(session: &Session, to: Vec2) -> Option<(Vec2, bool)> {
+    if let Some(w) = session.pending_window {
+        return Some((w.corner, to.x < w.corner.x));
+    }
+    let mode = session.select_mode.as_ref()?;
+    let corner = *mode.points.first()?;
+    match mode.kind {
+        SelectKind::Window => Some((corner, false)),
+        SelectKind::Crossing => Some((corner, true)),
+        SelectKind::Box => Some((corner, to.x < corner.x)),
+        SelectKind::Fence | SelectKind::Polygon | SelectKind::CrossingPolygon | SelectKind::Group => None,
+    }
+}
+
+/// Drawn to where the closing click selects: a window clicked in empty space to the pointer itself, a typed one to the
+/// cursor on its snap.
+fn selection_band(app: &CadApp, p: &egui::Painter, xf: &Xf, raw: Option<Vec2>, t: &Tokens) {
+    let to = if app.session.pending_window.is_some() { raw } else { app.canvas.cursor };
+    let Some((to, (corner, crossing))) = to.and_then(|to| Some((to, band(&app.session, to)?))) else { return };
+    let r = Rect::from_two_pos(xf.to_screen(corner), xf.to_screen(to));
+    p.rect_filled(r, 0.0, draw::selection_area_fill(crossing));
+    if crossing {
+        p.extend(draw::dashed_rect(p.clip_rect(), r, Stroke::new(1.0, t.crossing_stroke), 5.0, 3.0));
+    } else {
+        p.rect_stroke(r, 0.0, Stroke::new(1.0, t.window_stroke), egui::StrokeKind::Middle);
+    }
+}
+
+/// The marks the drawing's owner puts over it, each its own size on the screen at any zoom. Those out of sight are left
+/// out.
+fn marks(marks: &[Mark], xf: &Xf) -> Vec<Shape> {
+    let shape = |m: &Mark| {
+        let c = xf.to_screen(m.at);
+        let r = m.size / 2.0;
+        if !(c.x.is_finite() && c.y.is_finite()) || !xf.rect.expand(r + m.stroke).contains(c) {
+            return None;
+        }
+        let color = Color32::from_rgb(m.color.0, m.color.1, m.color.2);
+        let stroke = Stroke::new(m.stroke, color);
+        Some(match m.shape {
+            MarkShape::Ring => Shape::circle_stroke(c, r, stroke),
+            MarkShape::Dot => Shape::circle_filled(c, r, color),
+            MarkShape::Square => Shape::rect_stroke(Rect::from_center_size(c, vec2(m.size, m.size)), 0.0, stroke, egui::StrokeKind::Middle),
+        })
+    };
+    marks.iter().filter_map(shape).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_drawn_leftwards_also_takes_what_it_touches() {
+        let mut session = Session::new();
+        session.begin_window(Vec2::new(5.0, 5.0));
+        assert_eq!(band(&session, Vec2::new(9.0, 0.0)).map(|b| b.1), Some(false));
+        assert_eq!(band(&session, Vec2::new(1.0, 9.0)).map(|b| b.1), Some(true));
+    }
+
+    #[test]
+    fn marks_keep_their_size_and_those_out_of_sight_are_left_out() {
+        let mark = |x: f64| Mark { at: Vec2::new(x, 0.0), shape: MarkShape::Ring, size: 10.0, stroke: 1.0, color: Rgb(1, 2, 3) };
+        let rect = Rect::from_min_size(Pos2::ZERO, vec2(400.0, 400.0));
+        for scale in [1.0, 100.0] {
+            let xf = Xf { rect, center: Vec2::ZERO, scale };
+            let shown = marks(&[mark(0.0), mark(1e6), mark(f64::NAN)], &xf);
+            assert_eq!(shown.len(), 1);
+            assert!((shown[0].visual_bounding_rect().width() - 11.0).abs() < 1.1, "{:?}", shown[0]);
+        }
+    }
+}

@@ -1,5 +1,4 @@
-//! The app's main window: size, placement, and remembering them between sessions, as CADCraft 0.17.0's
-//! desktop app does.
+//! The app's main window: size, placement, and remembering them between sessions.
 //!
 //! eframe saves the window's size, position and maximized state in its storage file (`app.ron`,
 //! under [`APP_ID`]) and restores them at the next launch. The first launch opens centred; a later
@@ -11,15 +10,17 @@
 //!
 //! This module excludes the wgpu surface and buffer settings, which `main` adds.
 
+use craft_host::target::Backend;
+use craft_window::policy::{self, Decision, Frame, TitleBarPref};
 use eframe::egui;
 
-/// The id eframe stores the app's window state under (its own, apart from CADCraft's).
+/// The id eframe stores the app's window state under.
 pub const APP_ID: &str = "ecad-desktop";
 
 /// The key eframe saves the main window state under in its storage.
 pub const WINDOW_KEY: &str = "window";
 
-/// Stencil bits of the window's render pass, as in CADCraft's desktop app (the canvas needs them).
+/// Stencil bits of the window's render pass.
 pub const STENCIL_BITS: u8 = 8;
 
 /// The first launch's inner size before it is fitted to the monitor (and when the monitor's size
@@ -106,6 +107,19 @@ pub fn saved_window(app_ron: &str) -> bool {
 /// The window state from the last session is saved and will be restored.
 pub fn restores_window() -> bool {
     eframe::storage_dir(APP_ID).and_then(|dir| std::fs::read_to_string(dir.join("app.ron")).ok()).is_some_and(|ron| saved_window(&ron))
+}
+
+/// Who draws the window's frame, decided once before the window opens: `None` leaves it to the desktop. ECAD draws it
+/// only where the desktop draws none (GNOME on Wayland) or `ECADCRAFT_TITLEBAR` asks.
+pub fn frame() -> Option<Decision> {
+    let decision = policy::decide_for(craft_window::Prefix::new("ECADCRAFT"), Backend::from_env(), TitleBarPref::Integrated);
+    (decision.desktop.ssd == Some(false) || decision.overridden.is_some()).then_some(decision)
+}
+
+/// Whether ECAD's title bar carries the window's buttons under `frame`: the frame is ECAD's, and not on macOS, where
+/// the system's buttons sit over it.
+pub fn draws_buttons(frame: Option<&Decision>, mac: bool) -> bool {
+    !mac && frame.is_some_and(|d| !matches!(d.frame, Frame::Native))
 }
 
 /// The main window's options. `restoring`: a window state saved by the last session is restored

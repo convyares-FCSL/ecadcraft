@@ -79,8 +79,7 @@ pub(crate) fn row(h: &H, tag: &str) -> Pos2 {
 pub(crate) fn preview(h: &H, x: f64, y: f64) -> (usize, String) {
     let s = &h.state().cad.session;
     let at = ecad_canvas::geom::Vec2::new(x, y);
-    let n = s.running.as_ref().map_or(0, |r| r.machine.preview(s, at).len() + r.machine.preview_objects(s, at).len());
-    (n, prompt(h))
+    (s.preview(at).len(), prompt(h))
 }
 
 /// Where the main symbols of `tag` stand.

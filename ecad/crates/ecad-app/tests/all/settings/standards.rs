@@ -35,7 +35,6 @@ fn click(h: &mut H, label: &str) {
 /// The shell's own interface with a coil placed and its symbol selected.
 fn fixture(deltas: Option<Deltas>) -> (H, ecad_model::RepresentationId) {
     let mut h = harness_with(deltas);
-    h.state_mut().set_cad_chrome(false);
     ok(&mut h, r#"place {"symbol":"coil","at":[100,100]}"#);
     let d = doc(&mut h);
     let rep = *d.representations().keys().next().expect("the coil's symbol");

@@ -1,4 +1,4 @@
-//! The ECAD group in CADCraft's Tool Sets panel: it lists only implemented commands, a click is
+//! The tools: they list only implemented commands, starting one is
 //! handled once through the ordinary command path (validation, transaction, undo), the six
 //! interactive tools start their prompts, Convert uses the selection or asks for one,
 //! and templates fill the Command field without running their placeholders.
@@ -8,7 +8,6 @@ use ecad_app::commands::tools::{self, Kind, TOOLS};
 use ecad_app::shell::app::App;
 use ecad_canvas::doc::{EntityKind, Handle};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
 fn new_app() -> App {
@@ -74,34 +73,25 @@ fn the_group_lists_only_implemented_commands_with_namespaced_ids() {
         let command = line.split_whitespace().next().unwrap();
         assert!(ids.contains(&command), "{} runs the existing command {command}", t.id);
     }
-    let tab = tools::tab();
-    assert_eq!(tab.name, "ECAD");
-    // The developer tools are in the Project panel's Developer section, not in Tool Sets; the page
-    // tools are gone (the panel has them).
+    // The developer tools are in the Project panel's Developer section; the page actions are the panel's own.
     let dev = tools::developer_tools(true);
-    let count = tab.groups.iter().map(|g| g.tools.len()).sum::<usize>();
+    let count = TOOLS.iter().filter(|t| tools::GROUPS.contains(&t.group)).count();
     assert_eq!(count + dev.len(), TOOLS.len(), "every tool is in a group or the Developer section");
-    assert!(tab.groups.iter().all(|g| !g.tools.is_empty()));
     assert_eq!(tools::developer_tools(false).len(), dev.len() - 1, "Export Inspector Snapshot only with --snapshots");
-    assert!(!TOOLS.iter().any(|t| t.id.ends_with("page")), "no page tools in Tool Sets");
+    assert!(!TOOLS.iter().any(|t| t.id.ends_with("page")), "no page tools");
 }
 
 #[test]
-fn convert_in_tool_sets_uses_the_selection_and_undoes_like_the_typed_command() {
+fn convert_to_device_uses_the_selection_and_undoes_like_the_typed_command() {
     let mut t = new_app();
     let lines = rectangle(&mut t);
     assert_eq!(lines.len(), 4);
     t.cad.session.set_selection(lines.clone());
     let before = head(&mut t);
     let mut h = harness(t);
-    assert!(h.query_by_label("Convert to Device").is_none(), "Drafting is shown first, unchanged");
-    h.get_by_label(tools::TAB).click();
-    h.run_steps(3);
-    assert_eq!(h.state().cad.ui.toolset_tab, "ECAD", "ECAD is a Tool Sets tab beside Drafting and Modeling");
-    h.get_by_label("Convert to Device").click();
+    common::press(&mut h, "Convert to Device");
     h.run_steps(4);
     let t = h.state_mut();
-    assert!(t.cad.take_tool_requests().is_empty(), "the click was consumed");
     assert_eq!(head(t), before + 1, "one transaction, recorded once");
     let d = doc(t);
     assert_eq!(d.devices().len(), 1);
@@ -129,8 +119,6 @@ fn convert_with_nothing_selected_asks_to_select_objects() {
 #[test]
 fn the_interactive_buttons_start_their_prompts() {
     let mut h = harness(new_app());
-    h.get_by_label(tools::TAB).click();
-    h.run_steps(3);
     let firsts = [
         ("Convert to Device", "convertcomponent", "Select objects to convert to a component:"),
         // No component on the page: no number is promised.
@@ -148,7 +136,7 @@ fn the_interactive_buttons_start_their_prompts() {
         // Its note moves the panel below it: lay out once before clicking by position.
         h.run_steps(2);
         let before = head(h.state_mut());
-        h.get_by_label(label).click();
+        common::press(&mut h, label);
         h.run_steps(3);
         let t = h.state_mut();
         assert_eq!(t.cad.session.running.as_ref().map(|r| r.id.as_str()), Some(id), "{label}");
@@ -162,12 +150,10 @@ fn the_interactive_buttons_start_their_prompts() {
 #[test]
 fn a_template_fills_the_command_field_and_its_placeholders_never_run() {
     let mut h = harness(new_app());
-    h.get_by_label(tools::TAB).click();
-    h.run_steps(3);
     let before = head(h.state_mut());
     let selection = vec![Handle(0x7777)];
     h.state_mut().cad.session.set_selection(selection.clone());
-    h.get_by_label("Set Property").click();
+    common::press(&mut h, "Set Property");
     h.run_steps(4);
     let t = h.state_mut();
     assert_eq!(t.command.text, r#"setprop {"device":"<device id>","key":"tag","value":"<value>"}"#);
@@ -289,33 +275,4 @@ fn a_huge_selection_is_followed_only_so_far() {
     let many: Vec<Handle> = (1..=(tools::MAX_PICKED as u64 + 50)).map(Handle).collect();
     let picked = p.read(&mut t.cad.session, |p, _| tools::Picked::from_selection(p, uid, many)).unwrap();
     assert!(picked.truncated);
-}
-
-/// A page keeps no draw order, so every draw order command is refused in plain words, never answered as done.
-#[test]
-fn draw_order_is_refused_not_reported_as_done() {
-    let (_tmp, mut h, _) = crate::shell::on_the_demo::demo("draw-order");
-    let t = h.state_mut();
-    let before: Vec<Handle> = rectangle(t);
-    let n = head(t);
-    let order = |t: &App| -> Vec<Handle> { t.cad.session.doc().unwrap().model.iter().map(|e| e.handle).collect() };
-    let was = order(t);
-    let (a, b) = (format!("{:X}", before[0].0), format!("{:X}", before[1].0));
-    for (cmd, p) in [
-        ("draworder", json!({"handles": [a], "order": "front"})),
-        ("draworder", json!({"handles": [b], "order": "above", "reference": [a]})),
-        ("draworder.front", json!({"handles": [a]})),
-        ("draworder.back", json!({"handles": [b]})),
-        ("draworder.above", json!({"handles": [a], "reference": [b]})),
-        ("draworder.under", json!({"handles": [b], "reference": [a]})),
-        ("texttofront", json!({})),
-        ("texttofront.text", json!({})),
-        ("hatchtoback", json!({})),
-    ] {
-        let r = t.cad.run(cmd, p);
-        let e = r.expect_err(cmd).to_string();
-        assert!(e.contains("draw order"), "{cmd}: {e}");
-        assert_eq!((order(t), head(t)), (was.clone(), n), "{cmd} changed nothing");
-    }
-    assert!(t.submit_command("draworder").is_some_and(|e| e.contains("draw order")), "typed, before any prompt");
 }

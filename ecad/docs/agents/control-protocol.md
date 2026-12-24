@@ -9,10 +9,17 @@ it.
 
 ## Transport
 
-The transport is CADCraft's own control server, unchanged (`docs/control-protocol.md` at the CADCraft repository
-root): one JSON object per line, one reply per line, loopback only, the per-session token from
-`cadcraft-control-<port>.token` (an owner-only file) on every request, and the same bounds and `not-run` /
-`may-have-run` replies.
+The transport is craft-libs' `craft-control` (`ecad_engine::agent::channel`): one JSON object per line, one reply
+per line, loopback only.
+
+- **Token:** a connection's first request carries `token`. It is made anew for every window and kept in a file only
+  its user can read: `%LOCALAPPDATA%\ECAD\control\<port>.token` on Windows, else `ecad/control/<port>.token` in
+  `$XDG_RUNTIME_DIR` or `~/.cache`. A connection without it is refused and closed.
+- **Bounds:** at most 64 requests wait for the window; more are refused `not-run` (`busy`).
+- **A request waits 60 s.** Then it is answered `running: true`. `control.cancel` takes it back unless the window
+  has begun it, and `control.pending` gives its reply once it has one. A request the window has not begun after 60 s
+  never runs, also when its client is gone.
+- **`state: "not-run"`** in a reply means nothing ran, so the request may be sent again.
 
 ## Methods
 
@@ -28,7 +35,7 @@ authorship never depends on the connection.
 
 Answered by the window's own handler: `drawing.inspect`, `engine.commands`, `ui.render` and `ui.screenshot`
 (both without `path`; the PNG comes back inline as `pngBase64`), `ping` (`"pong"`), and `control.methods`, which
-lists the methods above. **Every other method** (`cmdline.*`, `app.*`, `ui.click`, `ui.key`, `engine.execute`…)
+lists the methods above. The transport itself answers `control.pending` and `control.cancel`. **Every other method** (`cmdline.*`, `app.*`, `ui.click`, `ui.key`, `engine.execute`…)
 is refused without running:
 
 ```json
