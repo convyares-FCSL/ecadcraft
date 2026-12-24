@@ -339,10 +339,6 @@ impl<'a> Found<'a> {
             EntityKind::Insert(i) if m.is_none() && self.look.wants(mode::INS) => self.points.push((mode::INS, i.insert.xy())),
             EntityKind::Solid(s) if self.look.wants(mode::END) => self.points.extend(s.corners.iter().map(|c| (mode::END, at(c.xy())))),
             EntityKind::Point(p) if self.look.wants(mode::NOD) => self.points.push((mode::NOD, at(p.p.xy()))),
-            EntityKind::LwPolyline(p) if p.closed && self.look.wants(mode::GCEN) => {
-                let outline = Polyline { vertices: p.vertices.clone(), closed: true }.tessellate(self.look.aperture / 10.0);
-                self.points.extend(centroid(&outline).map(|c| (mode::GCEN, at(c))));
-            }
             _ => {}
         }
         for p in kind.prims() {
@@ -355,6 +351,14 @@ impl<'a> Found<'a> {
             if m.is_none() || near.bounds().expand(self.look.aperture).intersects(&self.probe) {
                 self.piece(near);
             }
+        }
+        // Last: a midpoint or corner as near as the middle of its shape goes first.
+        if let EntityKind::LwPolyline(p) = kind
+            && p.closed
+            && self.look.wants(mode::GCEN)
+        {
+            let outline = Polyline { vertices: p.vertices.clone(), closed: true }.tessellate(self.look.aperture / 10.0);
+            self.points.extend(centroid(&outline).map(|c| (mode::GCEN, at(c))));
         }
     }
 

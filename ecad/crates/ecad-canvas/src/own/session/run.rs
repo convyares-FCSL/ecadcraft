@@ -106,8 +106,8 @@ impl Session {
         why.map_or(Ok(()), |why| Err(EngineError::Disabled(spec.id.into(), why)))
     }
 
-    /// After a command: its change is checked, given to the owner, or kept as one undo step. `inner`: it ran inside another
-    /// command, whose change it is.
+    /// After a command: its change is checked, given to the owner, or kept as one undo step. `inner`: it ran while another
+    /// command waits, and the change is that one's to the owner.
     fn settle(&mut self, spec_id: &str, label: &str, undoable: bool, before: Before, inner: bool) -> Result<()> {
         let mut result = Ok(());
         let find = |s: &mut Session| s.docs.iter().position(|d| d.uid == before.uid);
@@ -133,7 +133,7 @@ impl Session {
         let Some(i) = find(self) else { return result };
         if let Some(st) = self.docs.get_mut(i).filter(|st| !Shared::ptr_eq(&before.doc, &st.doc)) {
             st.revision += 1;
-            if gate == Gate::NotOwned && undoable && !inner {
+            if gate == Gate::NotOwned && undoable {
                 st.push_undo(Snapshot { label: label.into(), doc: before.doc, selection: before.selection });
             }
         }

@@ -154,6 +154,19 @@ fn awkward_shapes_snap_the_same_in_both_canvases() {
     none(&snap_differences(&awkward(&[simple(), some(polylines(), 3), some(texts(), 30)].concat(), false), 150));
 }
 
+/// The first look is from the line's end, exactly as far from the middle of the box as from the middle of its upper side.
+#[test]
+fn a_midpoint_goes_before_the_middle_of_its_shape_when_as_near() {
+    let corner = |(x, y)| PolyVertex { p: Vec2::new(x, y), ..PolyVertex::default() };
+    let vertices = [(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)].map(corner).to_vec();
+    let square = LwPolyline { vertices, closed: true, const_width: 0.0, elevation: 0.0, plinegen: false };
+    let mut d = Drawing::new_metric();
+    for kind in [EntityKind::Line(Line { a: v(1.25, 0.75), b: v(9.0, 9.0) }), EntityKind::LwPolyline(square)] {
+        d.add(&Space::Model, Common::default(), kind).unwrap();
+    }
+    none(&snap_differences(&d, 100));
+}
+
 /// The comparison itself: a shape our canvas has no kind for is told, not passed over.
 #[test]
 fn what_ours_has_no_place_for_is_told() {

@@ -836,3 +836,99 @@ fn array() {
         :run -array {{\"rows\": 100000, \"cols\": 10}} # fails, answer"
     ));
 }
+
+#[test]
+fn zoom_pan_and_the_drafting_aids() {
+    same(&format!(
+        ":differs said
+        {LINES}
+        zoom w -20,-20 220,120
+        z e
+        z 0,0
+        :at 30,50
+        50,40
+        z 2x
+        z s .5x
+        z c 10,10
+        
+        z c 20,10
+        3x
+        z c 20,10
+        80
+        z p
+        z p
+        line 0,0
+        'z w 0,0 9,9
+        '-pan 1,1 4,5
+        5,5
+        
+        -pan 3,4
+        
+        :run zoom {{\"mode\": \"in\"}}
+        :run zoom {{\"mode\": \"out\"}}
+        :run zoom {{\"mode\": \"window\", \"p1\": [0,0], \"p2\": [5,90]}}
+        :run zoom {{\"mode\": \"window\", \"p1\": [0,0]}} # fails
+        :run zoom {{\"mode\": \"scale\", \"factor\": 0}} # fails, answer
+        :run pan {{\"center\": [5,6]}}
+        :run pan {{\"delta\": [5,6]}}
+        select 1005,0
+        z o
+        ortho
+        grid
+        snap
+        polar
+        :run snap {{\"on\": true}}
+        :read dsettings {{\"snapunit\": [2,3], \"gridunit\": [0,5], \"polarang\": 45, \"gridmajor\": 4}} # answer
+        :read getvar {{\"name\": \"snapunit\"}}
+        :read getvar {{\"name\": \"polarang\"}}
+        :read getvar {{\"name\": \"orthomode\"}}
+        :read getvar {{\"name\": \"clayer\"}}
+        :read getvar {{\"name\": \"viewctr\"}}
+        :read getvar {{\"name\": \"extmax\"}}
+        :read getvar {{\"name\": \"nothing\"}} # fails"
+    ));
+}
+
+#[test]
+fn what_an_agent_reads() {
+    same(&format!(
+        "{COMB}
+        pline 1200,0 1220,0 1200,20 1220,20 c
+        pline 1300,0 1320,0 1320,20 1320,20 1300,0
+        
+        line 1400,0 1410,0 1410,10
+        
+        arc c 1400,0 1410,0 1400,10
+        line 1500,0 1510,0
+        
+        arc c 1505,0 1510,0 1500,0
+        arc c 1605,0 1610,0 1600,0
+        arc c 1605,0 1600,0 1610,0
+        :read drawing.inspect {{}}
+        :read drawing.inspect {{\"entities\": false}}
+        :read entities {{\"type\": \"line\", \"limit\": 5, \"offset\": 2}}
+        :read entities {{\"type\": \"lwpolyline\"}}
+        :read entities {{\"layer\": \"POWER\"}}
+        :read entities {{\"window\": [[1000,-20],[1050,50]]}}
+        :read entities {{\"window\": [[1000,-20],[1050,50]], \"crossing\": false}}
+        :read entities {{\"window\": [1]}} # fails
+        :read texts {{}}
+        :read texts {{\"contains\": \"A\"}}
+        :read texts {{\"limit\": -1}} # fails
+        :read shapes {{}}
+        :read shapes {{\"window\": [[1190,-20],[1350,50]]}}
+        :read loops {{}}
+        :read loops {{\"tolerance\": 0}} # fails
+        :differs undo
+        text 1700,0 # said
+        2.5
+        0
+        A
+        
+        :read usage {{\"type\": \"layers\"}}
+        :read usage {{\"type\": \"linetypes\"}}
+        :read usage {{\"type\": \"blocks\", \"limit\": 1, \"offset\": 1}}
+        :read usage {{}} # answer
+        :read usage {{\"type\": \"colours\"}} # fails, answer"
+    ));
+}

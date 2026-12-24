@@ -227,7 +227,8 @@ impl Session {
     pub fn pixel_size(&self) -> f64 {
         self.state().map(DocState::view).unwrap_or_default().height / self.viewport_px.1.max(1.0)
     }
-    fn aspect(&self) -> f64 {
+    /// How much wider than high the window is.
+    pub(in crate::own) fn aspect(&self) -> f64 {
         self.viewport_px.0 / self.viewport_px.1.max(1.0)
     }
     /// Shows everything drawn, with a little room; an empty page is shown as it opens.

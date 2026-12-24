@@ -7,7 +7,7 @@ use super::{common, drawing, kind, old, old_geom, v2};
 use crate::own::compare::Lost;
 use crate::own::doc::{Entity, Handle};
 use crate::own::geom::Vec2;
-use crate::own::session::{Input, Session, parse_point};
+use crate::own::session::{Input, Session, View, parse_point};
 
 /// Whether two values are the same, numbers to nine places.
 fn alike(a: &Value, b: &Value) -> bool {
@@ -51,6 +51,8 @@ fn seen_there(s: &cad::Session, since: u64) -> Vec<(&'static str, Value)> {
         ("last point", json!(v2(s.last_point))),
     ];
     if let Ok(st) = s.state() {
+        let view = st.view();
+        out.push(("view", json!({ "center": v2(view.center), "height": view.height, "earlier": st.view_history.len() })));
         let names = |steps: &[cad::Snapshot]| json!(steps.iter().map(|u| &u.label).collect::<Vec<_>>());
         out.push(("shapes", json!(drawing(&st.doc).0.model.iter().collect::<Vec<_>>())));
         let page = drawing(&st.doc).0;
@@ -75,6 +77,8 @@ fn seen_here(s: &Session, since: u64) -> Vec<(&'static str, Value)> {
         ("last point", json!(s.last_point)),
     ];
     if let Ok(st) = s.state() {
+        let view = st.view();
+        out.push(("view", json!({ "center": view.center, "height": view.height, "earlier": st.view_history.len() })));
         let names = |steps: &[crate::own::session::Snapshot]| json!(steps.iter().map(|u| &u.label).collect::<Vec<_>>());
         out.push(("shapes", json!(st.doc.model.iter().collect::<Vec<_>>())));
         out.push(("groups", json!(st.doc.groups)));
@@ -97,6 +101,17 @@ fn only_in(a: &Value, b: &Value) -> Value {
 
 fn answer<E: std::fmt::Display>(r: Result<Value, E>) -> Value {
     r.unwrap_or_else(|e| json!({ "error": e.to_string() }))
+}
+
+/// Of an answer of theirs what ours tells too: ours says less of some things.
+fn told(theirs: &Value, ours: &Value) -> Value {
+    match (theirs, ours) {
+        (Value::Object(a), Value::Object(b)) => {
+            a.iter().filter_map(|(k, v)| Some((k.clone(), told(v, b.get(k)?)))).collect::<serde_json::Map<_, _>>().into()
+        }
+        (Value::Array(a), Value::Array(b)) if a.len() == b.len() => a.iter().zip(b).map(|(a, b)| told(a, b)).collect(),
+        _ => theirs.clone(),
+    }
 }
 
 /// One step of the work, in both.
@@ -127,7 +142,9 @@ fn step(theirs: &mut cad::Session, ours: &mut Session, line: &str) -> (Value, Va
             (Ok(()), Ok(()))
         }
         ":new" => {
-            let page = old::Drawing::new_metric();
+            // Both show an empty page as ours opens.
+            let (mut page, open) = (old::Drawing::new_metric(), View::default());
+            page.header.set_saved_view(old_geom::Vec2::new(open.center.x, open.center.y), open.height);
             ours.open_drawing(drawing(&page).0, "new", None);
             theirs.open_drawing(page, "new", None);
             (Ok(()), Ok(()))
@@ -136,6 +153,12 @@ fn step(theirs: &mut cad::Session, ours: &mut Session, line: &str) -> (Value, Va
             theirs.settings.orthomode = rest == "on";
             ours.settings.orthomode = rest == "on";
             (Ok(()), Ok(()))
+        }
+        ":read" => {
+            let (id, params) = rest.split_once(' ').unwrap_or((rest, "{}"));
+            let params = serde_json::from_str(params).unwrap_or(Value::Null);
+            let (a, b) = (answer(theirs.execute(id, &params)), answer(ours.execute(id, &params)));
+            return (told(&a, &b), b);
         }
         ":run" => {
             let (id, params) = rest.split_once(' ').unwrap_or((rest, "{}"));
@@ -150,7 +173,7 @@ fn step(theirs: &mut cad::Session, ours: &mut Session, line: &str) -> (Value, Va
 /// Does `work` on `d` in both sessions and gives every difference after each step, up to the step after which they are no
 /// longer in the same place. A line of the work is typed, but for these: `:click x,y`, `:shift x,y` (a click with Shift),
 /// `:at x,y` (the cursor goes there), `:drag x,y` (press and drag), `:esc`, `:ortho on` or `off`, `:new` (another drawing in
-/// front), `:run command {json}`, and `:differs band`: from there on that is not compared.
+/// front), `:run command {json}`, `:read command {json}` (only what ours tells is compared), and `:differs band`: from there on that is not compared.
 /// What stands after ` # ` says which difference is meant to be, by what is seen: `said`, `band` and so on. `fails` says that
 /// both refuse the step; one that is refused without it ends the work, since what follows would not be what it says.
 pub fn session_differences(d: &old::Drawing, work: &str) -> Vec<String> {

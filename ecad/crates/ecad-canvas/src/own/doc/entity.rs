@@ -424,6 +424,21 @@ impl EntityKind {
         }
     }
 
+    /// The kind's name in a DXF.
+    pub fn dxf_name(&self) -> &'static str {
+        match self {
+            EntityKind::Line(_) => "LINE",
+            EntityKind::Point(_) => "POINT",
+            EntityKind::Circle(_) => "CIRCLE",
+            EntityKind::Arc(_) => "ARC",
+            EntityKind::LwPolyline(_) => "LWPOLYLINE",
+            EntityKind::Text(_) => "TEXT",
+            EntityKind::Insert(_) => "INSERT",
+            EntityKind::Solid(_) => "SOLID",
+            EntityKind::Wipeout(_) => "WIPEOUT",
+        }
+    }
+
     /// Its pieces on the page. A text and a placed block give only the point they stand on.
     pub fn prims(&self) -> Vec<Prim> {
         match self {

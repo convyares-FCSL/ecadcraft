@@ -16,6 +16,8 @@
 //! - `erase`: ERASE and OOPS.
 //! - `displace`: MOVE, COPY and STRETCH; `stretch`: what the last does to a shape. `trim`: TRIM and EXTEND; `trim_shape`: what they do to a shape. `path`: a shape as one path.
 //! - `explode`: EXPLODE. `join`: JOIN. `array`: ARRAY.
+//! - `view`: ZOOM and PAN. `drafting`: ORTHO, GRID, SNAP, POLAR and DSETTINGS.
+//! - `reads`: what an agent reads of the drawing. `closed_shapes`: SHAPES and LOOPS. `usage`: USAGE.
 //! - `turn`: ROTATE, SCALE and MIRROR. `clipboard`: cut, copy and paste.
 
 mod arc;
@@ -23,8 +25,10 @@ mod arcs;
 mod array;
 mod circle;
 mod clipboard;
+mod closed_shapes;
 mod cloud;
 mod displace;
+mod drafting;
 mod erase;
 mod explode;
 mod history;
@@ -34,6 +38,7 @@ mod params;
 mod path;
 mod pline;
 mod pline_options;
+mod reads;
 mod rectangle;
 mod select;
 mod stretch;
@@ -43,6 +48,8 @@ mod then;
 mod trim;
 mod trim_shape;
 mod turn;
+mod usage;
+mod view;
 
 pub use clipboard::Clip;
 pub(super) use erase::Taken;
@@ -55,5 +62,6 @@ pub(super) fn specs() -> Vec<CommandSpec> {
     let drawing = [line::specs(), pline::specs(), circle::specs(), arc::specs(), rectangle::specs(), cloud::specs(), text::specs()];
     let editing = [erase::specs(), displace::specs(), turn::specs(), history::specs(), select::specs(), clipboard::specs()];
     let shaping = [trim::specs(), explode::specs(), join::specs(), array::specs()];
-    drawing.into_iter().chain(editing).chain(shaping).flatten().collect()
+    let looking = [view::specs(), drafting::specs(), reads::specs(), closed_shapes::specs(), usage::specs()];
+    drawing.into_iter().chain(editing).chain(shaping).chain(looking).flatten().collect()
 }

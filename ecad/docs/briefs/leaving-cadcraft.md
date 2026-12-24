@@ -193,7 +193,7 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
 | B1 | **Finding points:** object snaps, ortho, polar and the grid, grips. **Done** | no |
 | B2 | **Picking:** a click, a window, a fence, a polygon. A placed symbol and a text are picked by what is drawn. **Done** | no |
 | C | **Working:** the session, prompts, typed distances and points, one-step undo, the owner hooks as ordinary parts. **Done** | no |
-| D | **Commands in use today** (list below) | no |
+| D | **Commands in use today** (list below). **Done** | no |
 | E | **The picture:** text, the display list and the image made from it, for the window, PDF and agents. **Done** | no |
 | F | **Commands to add,** agreed in section 3 | no; their ribbon buttons come in step 6 |
 | G | **Fill and multi-line text** | yes: the file must hold them first |
@@ -246,6 +246,10 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
   - EXPLODE makes a curve in a block that is scaled unevenly into short lines: our drawing has no ellipses.
   - ARRAY copies the shapes, as CADCraft's `-array` does. Its array that stays one object is not on the list. One array makes
     at most 100,000 shapes.
+  - ZOOM has no Dynamic, All, Real time or paper scale (nXP), and PAN asks for two points: the wheel and the middle button do
+    the rest. Typed, it is PAN, where CADCraft's PAN waits for a drag and `-pan` asks.
+  - The reads agents use give the same figures, and leave out what a flat page has not: layouts, dimension and leader styles,
+    attributes. GETVAR knows the canvas's own settings and what the drawing keeps, not CADCraft's 90 others.
 - **Where our picture differs from CADCraft's, agreed:** a character a font lacks is taken from an everyday font (Segoe UI,
   Arial) before an East Asian one. A small letter on the screen may keep another point of a curve, less than a quarter
   of a pixel away; drawn in full, on paper or large, not one pixel of the demo differs. Of the plot styles only black is
