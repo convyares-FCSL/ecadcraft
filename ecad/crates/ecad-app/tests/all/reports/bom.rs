@@ -59,8 +59,8 @@ fn columns_menu_writes_the_article_column_and_nested_layout() {
     let mut h = fixture(Some(deltas.clone()));
     let t = table(&h);
     assert!(!t.headers.contains(&"Supplier Part No"));
-    let aux = t.rows.iter().find(|r| r[5].text == "AB-1NO").expect("the aux block row");
-    assert_eq!((aux[1].text.as_str(), aux[2].text.as_str()), ("3", "-K03, -K04, -K05"));
+    let aux = t.rows.iter().find(|r| r[6].text == "AB-1NO").expect("the aux block row");
+    assert_eq!((aux[1].text.as_str(), aux[3].text.as_str()), ("3", "-K03, -K04, -K05"));
     // Columns ▸ Article number: one transaction, the column appears.
     let n = head(&mut h);
     click(&mut h, panel::COLUMNS);
@@ -71,14 +71,14 @@ fn columns_menu_writes_the_article_column_and_nested_layout() {
     h.run_steps(3);
     let t = table(&h);
     assert_eq!(t.headers.last(), Some(&"Supplier Part No"));
-    assert_eq!(t.rows.iter().find(|r| r[5].text == "AB-1NO").unwrap()[7].text, "A-0110");
+    assert_eq!(t.rows.iter().find(|r| r[6].text == "AB-1NO").unwrap()[8].text, "A-0110");
     save(&h, &deltas, "047-reports-article.png");
     // Columns ▸ Lines under devices: each device's line under it.
     click(&mut h, panel::COLUMNS);
     click(&mut h, panel::COLUMN_NESTED);
     h.run_steps(3);
     let t = table(&h);
-    let lines = t.rows.iter().filter(|r| r[3].text.contains("\u{21b3} Aux block 1NO")).count();
+    let lines = t.rows.iter().filter(|r| r.iter().any(|c| c.text.contains("\u{21b3} Aux block 1NO"))).count();
     assert_eq!(lines, 3, "{:#?}", t.rows);
     save(&h, &deltas, "047-reports-nested.png");
 }
@@ -115,8 +115,8 @@ fn add_item_takes_its_description_over_the_list_and_the_row_reads_metres() {
     ok(&mut h, &format!(r#"bomitem {{"item":"{}","set":{{"qty":"2","unit":"m"}}}}"#, item.hex()));
     h.run_steps(3);
     let t = table(&h);
-    let i = t.rows.iter().position(|r| r[3].text == "DIN rail 35x7.5").unwrap_or_else(|| panic!("{:#?}", t.rows));
-    assert_eq!((t.rows[i][0].text.as_str(), t.rows[i][1].text.as_str(), t.rows[i][2].text.as_str()), ("+CP1", "2 m", ""));
+    let i = t.rows.iter().position(|r| r[4].text == "DIN rail 35x7.5").unwrap_or_else(|| panic!("{:#?}", t.rows));
+    assert_eq!((t.rows[i][0].text.as_str(), t.rows[i][1].text.as_str(), t.rows[i][3].text.as_str()), ("+CP1", "2 m", ""));
     // Its row, picked (a click inside it, off the column borders) and opened with Enter, says it is on no page; the CSV export
     // has a Unit column and a plain Qty.
     let row = h

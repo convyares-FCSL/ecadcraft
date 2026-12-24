@@ -202,7 +202,7 @@ fn keep_both_records_the_folder_written() {
     let v = f.h.run("release", json!({"existing": "keep-both"})).unwrap();
     let row = f.h.p(|p| ecad_electrical::releases::revisions::issued(p.ledger.document()).into_iter().next().unwrap());
     let recorded = row.released.unwrap();
-    assert!(v["folder"].as_str().unwrap().ends_with(&recorded), "{recorded}: {v}");
+    assert!(std::path::Path::new(v["folder"].as_str().unwrap()).ends_with(&recorded), "{recorded}: {v}");
 }
 
 /// Releasing writes the folder from the state as issued, issues with the revision's `released`

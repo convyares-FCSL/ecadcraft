@@ -8,6 +8,7 @@
 //!
 //! **Update map.** Nothing of its own: it shows what the tab's view holds this frame.
 
+use ecad_model::objects::parts::OnBom;
 use ecad_model::{DeviceId, PageId, Pt, RepresentationId};
 use ecad_text_macros::tr;
 use ecad_widgets::panel;
@@ -222,11 +223,76 @@ pub(crate) struct PartLine {
     pub(crate) supplier: String,
     pub(crate) article_number: String,
     pub(crate) pack: String,
-    /// Whether the BOM lists it with the Consumables, the length one piece is sold in, and whether it is counted in
-    /// metres (what a stock length needs): a device's lines and a loose item's only.
-    pub(crate) consumable: bool,
+    /// Where the BOM lists it, and where it does with nothing ticked.
+    pub(crate) on_bom: Ticks,
+    /// The length one piece is sold in, and whether it is counted in metres (what a stock length needs): a device's lines
+    /// and a loose item's only.
     pub(crate) stock_length: String,
     pub(crate) metres: bool,
+    /// A cable: how it is supplied when it says so itself, and how as its type says.
+    pub(crate) supplied: (Option<ecad_model::objects::styles::cable::Supplied>, ecad_model::objects::styles::cable::Supplied),
+}
+
+/// Where the BOM lists a part: now, and with nothing ticked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Ticks {
+    pub(crate) now: OnBom,
+    pub(crate) unset: OnBom,
+}
+
+impl Default for Ticks {
+    fn default() -> Self {
+        Ticks { now: OnBom::Listed, unset: OnBom::Listed }
+    }
+}
+
+impl Ticks {
+    /// As `chosen`, else `unset`.
+    pub(crate) fn of(chosen: Option<OnBom>, unset: OnBom) -> Ticks {
+        Ticks { now: chosen.unwrap_or(unset), unset }
+    }
+}
+
+/// The one BOM row of a part, the same wherever a part is edited: **Include in BOM**, and under it **Consumable** where the
+/// part can be one. A change is where it is listed from now on; `None` inside when that is what the part is anyway. The
+/// ticks' stable ids are `<name>.include` and `<name>.consumable`.
+pub(crate) fn bom_row(ui: &mut egui::Ui, name: &str, on: Ticks, consumable: bool, can: bool) -> Option<Option<OnBom>> {
+    use crate::inspector::widgets as w;
+    let mut include = on.now != OnBom::LeftOut;
+    let mut used_up = on.now == OnBom::Consumables;
+    let changed = w::row(ui, tr!("workspace.detail.bom"), |ui| {
+        let r = ui.add_enabled_ui(can, |ui| prim::Checkbox::new(&mut include, tr!("workspace.detail.include_in_bom")).show(ui)).inner;
+        prim::author_id(&r, &format!("{name}.include"));
+        r.on_hover_text(tr!("workspace.detail.include_in_bom_hint")).changed()
+    });
+    // On the line under it: the two do not fit side by side in every language.
+    let listed = consumable.then(|| {
+        w::row(ui, "", |ui| {
+            let r = ui.add_enabled_ui(can && include, |ui| prim::Checkbox::new(&mut used_up, tr!("workspace.detail.consumable")).show(ui)).inner;
+            prim::author_id(&r, &format!("{name}.consumable"));
+            r.on_hover_text(tr!("workspace.detail.consumable_group")).changed()
+        })
+    });
+    let changed = changed || listed == Some(true);
+    let to = match (include, used_up) {
+        (false, _) => OnBom::LeftOut,
+        // Put back on: where it is by itself.
+        (true, _) if on.now == OnBom::LeftOut => {
+            if on.unset == OnBom::LeftOut {
+                OnBom::Listed
+            } else {
+                on.unset
+            }
+        }
+        (true, true) => OnBom::Consumables,
+        (true, false) => OnBom::Listed,
+    };
+    changed.then(|| (to != on.unset).then_some(to))
+}
+
+/// `on` as the text its commands take (blank: cleared).
+fn on_bom_text(on: Option<OnBom>) -> &'static str {
+    on.map_or("", ecad_model::Word::word)
 }
 
 impl PartLine {
@@ -244,10 +310,11 @@ impl PartLine {
             part_number: own(p.part.part_number()),
             supplier: own(p.part.supplier()),
             article_number: own(p.part.order_code()),
-            pack: p.part.pack.map(|n| n.to_string()).unwrap_or_default(),
-            consumable: p.part.consumable == Some(true),
+            pack: p.part.packs.to_string(),
+            on_bom: Ticks::of(p.part.on_bom, OnBom::Listed),
             stock_length: p.part.stock_length.map(|l| l.to_string()).unwrap_or_default(),
             metres,
+            ..PartLine::default()
         }
     }
 }
@@ -666,7 +733,7 @@ fn item_cmd(item: ecad_model::LoosePartId, key: &'static str, v: &str) -> Result
         "supplier" => set.supplier = value,
         "article_number" => set.article_number = value,
         "pack" => set.pack = value,
-        "consumable" => set.consumable = Some(Some(v == YES)),
+        "on_bom" => set.on_bom = Some(ecad_model::Word::parse(v)),
         "stock_length" => set.stock_length = value,
         "qty" => {
             let (number, metres) = typed_qty(v);
@@ -679,14 +746,11 @@ fn item_cmd(item: ecad_model::LoosePartId, key: &'static str, v: &str) -> Result
     ecad_engine::commands::line::<bom::Bomitem>(&bom::BomitemParams { item: Some(item), set: Some(set), ..Default::default() })
 }
 
-/// What the tick Consumable writes as text.
-const YES: &str = "yes";
-
 /// The command that writes `key` of part line `n` of device `c`: the main part's maker, part number, supplier and
 /// article number are the device's own properties, its quantity and pack the part's; a further line is a part line.
 ///
 /// # Errors
-/// A pack that is no whole number of pieces.
+/// Never expected: the call does not serialise.
 fn part_cmd(c: DeviceId, n: u8, key: &'static str, v: &str) -> Result<String, ecad_electrical::CmdError> {
     use ecad_electrical::commands::input::{Said, TextOrNumber};
     use ecad_electrical::reports::commands::{bom, parts};
@@ -694,12 +758,12 @@ fn part_cmd(c: DeviceId, n: u8, key: &'static str, v: &str) -> Result<String, ec
         return match key {
             "qty" => main_qty_line(c, v),
             "pack" => {
-                let pack = if v.trim().is_empty() { None } else { Some(ecad_electrical::reports::bom::parse_pack(v)?.get()) };
-                ecad_engine::commands::line::<parts::Partset>(&parts::PartsetParams { device: c.hex(), pack: Some(pack), ..Default::default() })
+                let pack = Some((!v.trim().is_empty()).then(|| TextOrNumber::Text(v.trim().to_string())));
+                ecad_engine::commands::line::<parts::Partset>(&parts::PartsetParams { device: c.hex(), pack, ..Default::default() })
             }
-            "consumable" => ecad_engine::commands::line::<parts::Partset>(&parts::PartsetParams {
+            "on_bom" => ecad_engine::commands::line::<parts::Partset>(&parts::PartsetParams {
                 device: c.hex(),
-                consumable: Some(Some(v == YES)),
+                on_bom: Some(ecad_model::Word::parse(v)),
                 ..Default::default()
             }),
             "stock_length" => {
@@ -717,7 +781,7 @@ fn part_cmd(c: DeviceId, n: u8, key: &'static str, v: &str) -> Result<String, ec
         "supplier" => set.supplier = value,
         "article_number" => set.article_number = value,
         "pack" => set.pack = value,
-        "consumable" => set.consumable = Some(Some(v == YES)),
+        "on_bom" => set.on_bom = Some(ecad_model::Word::parse(v)),
         "stock_length" => set.stock_length = value,
         "qty" => {
             let (number, metres) = typed_qty(v);
@@ -793,12 +857,6 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
         })
         .on_disabled_hover_text(tr!("workspace.detail.part_type_later"));
         out.extend(part_fields(ui, parts, l, "ecad.project.detail.part", &[], store, can));
-        // Left out of the BOM: nothing stores it yet.
-        let mut excluded = false;
-        w::row(ui, tr!("workspace.detail.bom"), |ui| {
-            ui.add_enabled_ui(false, |ui| prim::Checkbox::new(&mut excluded, tr!("workspace.detail.exclude_from_bom")).show(ui)).inner
-        })
-        .on_disabled_hover_text(tr!("workspace.detail.exclude_later"));
     }
     if let Some(c) = device {
         let why = crate::text::label(CATALOGUE_COMES);
@@ -855,14 +913,15 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
         ("stock_length", &l.stock_length),
     ];
     let rows = values.into_iter().zip(&names).map(|((key, value), name)| (key, name.as_str(), value));
-    // A cable's one line has its maker, part number and description only; its command writes the rest.
+    // A cable's one line has its maker, part number, description and pack sizes; its command writes the rest.
     let listed = device.is_some() || matches!(parts.owner, PartsOwner::Item(_));
     let bought = listed || matches!(parts.owner, PartsOwner::Enclosure(..));
     let shown = |key: &str| {
         !skip.contains(&key)
             && match key {
-                "supplier" | "article_number" | "pack" => bought,
-                "stock_length" | "consumable" => listed,
+                "supplier" | "article_number" | "on_bom" => bought,
+                "pack" => bought || matches!(parts.owner, PartsOwner::Cable(_)),
+                "stock_length" => listed,
                 _ => true,
             }
     };
@@ -923,20 +982,49 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
             ecad_widgets::prim::author_id(&r, &format!("{ids}.{}.total", l.n));
         }
     }
-    if shown("consumable") {
-        let mut on = l.consumable;
-        let words = tr!("workspace.detail.consumable");
-        let r = w::row(ui, tr!("workspace.detail.bom"), |ui| ui.add_enabled_ui(can, |ui| prim::Checkbox::new(&mut on, words).show(ui)).inner);
-        ecad_widgets::prim::author_id(&r, &format!("{ids}.{}.consumable", l.n));
-        if r.clone().on_hover_text(tr!("workspace.detail.consumable_group")).changed() {
-            let v = if on { YES } else { "" };
-            let line = match &parts.owner {
-                PartsOwner::Device(c) => Some(part_cmd(*c, l.n, "consumable", v)),
-                PartsOwner::Item(i) => Some(item_cmd(*i, "consumable", v)),
-                _ => None,
-            };
-            out.extend(line.map(|l| l.map_or_else(Out::Refused, Out::Line)));
-        }
+    if shown("on_bom")
+        && let Some(to) = bom_row(ui, &format!("{ids}.{}", l.n), l.on_bom, true, can)
+    {
+        let v = on_bom_text(to);
+        let line = match &parts.owner {
+            PartsOwner::Device(c) => Some(part_cmd(*c, l.n, "on_bom", v)),
+            PartsOwner::Item(i) => Some(item_cmd(*i, "on_bom", v)),
+            PartsOwner::Enclosure(e, location) => Some(Ok(FieldOn::Enclosure(*e, location.clone()).line("on_bom", v))),
+            _ => None,
+        };
+        out.extend(line.map(|l| l.map_or_else(Out::Refused, Out::Line)));
+    }
+    if let PartsOwner::Cable(k) = &parts.owner {
+        out.extend(cable_bom(ui, &format!("{ids}.{}", l.n), l, can).map(|a| Out::Cable(*k, a)));
+    }
+    out
+}
+
+/// How the BOM counts a cable: ready made or by the metre from a reel, and whether it is listed; each as its own type
+/// or the BOM setup says until it is chosen here.
+fn cable_bom(ui: &mut egui::Ui, name: &str, l: &PartLine, can: bool) -> Option<crate::cables::editor::Ask> {
+    use crate::inspector::widgets as w;
+    use ecad_electrical::cables::CableField;
+    use ecad_electrical::cables::commands::cables::CablenewParams;
+    use ecad_model::objects::styles::cable::Supplied;
+    use ecad_widgets::control::Select;
+    let mut out = None;
+    let ask = |f, v: &str| Some(crate::cables::editor::Ask::edit(f, CablenewParams::one(f, v)));
+    let said = |s: Supplied| match s {
+        Supplied::Reel => tr!("cables.editor.from_a_reel"),
+        Supplied::Premade => tr!("cables.editor.premade"),
+    };
+    let by_type = tr!("cables.editor.as_its_type_says", what = said(l.supplied.1).to_string());
+    let mut at = l.supplied.0.map_or(0, |s| 1 + usize::from(s == Supplied::Premade));
+    let words = [by_type.as_str(), said(Supplied::Reel), said(Supplied::Premade)];
+    let r = w::row(ui, tr!("cables.editor.supplied"), |ui| {
+        ui.add_enabled_ui(can, |ui| Select::new(&mut at, &words, tr!("cables.editor.supplied")).author_id(&format!("{name}.supplied")).show(ui)).inner
+    });
+    if r.changed() {
+        out = ask(CableField::Supplied, ["", "reel", "premade"].get(at).copied().unwrap_or_default());
+    }
+    if let Some(to) = bom_row(ui, name, l.on_bom, false, can) {
+        out = ask(CableField::OnBom, to.map_or("", |on| ecad_model::naming::words::flag_word(on != OnBom::LeftOut)));
     }
     out
 }
@@ -1008,6 +1096,7 @@ fn cable_part_ask(key: &str, value: &str) -> Option<crate::cables::editor::Ask> 
         "maker" => CableField::Maker,
         "part_number" => CableField::PartNumber,
         "description" => CableField::Description,
+        "pack" => CableField::Pack,
         _ => return None,
     };
     Some(crate::cables::editor::Ask::edit(field, CablenewParams::one(field, value)))
@@ -1287,9 +1376,10 @@ pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::repo
         supplier: stored.map(|r| own(&r.supplier)).unwrap_or_default(),
         article_number: stored.map(|r| own(&r.article_number)).unwrap_or_default(),
         pack: stored.map(|r| own(&r.pack)).unwrap_or_default(),
-        consumable: stored.is_some_and(|r| r.consumable),
+        on_bom: stored.map(|r| Ticks { now: r.on_bom, unset: r.on_bom_unset }).unwrap_or_default(),
         stock_length: stored.map(|r| own(&r.stock_length)).unwrap_or_default(),
         metres: stored.is_some_and(|r| r.metres),
+        ..PartLine::default()
     };
     std::iter::once(main)
         .chain(rows.iter().filter(|r| r.n != 0).map(|r| PartLine {
@@ -1304,9 +1394,10 @@ pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::repo
             supplier: own(&r.supplier),
             article_number: own(&r.article_number),
             pack: own(&r.pack),
-            consumable: r.consumable,
+            on_bom: Ticks { now: r.on_bom, unset: r.on_bom_unset },
             stock_length: own(&r.stock_length),
             metres: r.metres,
+            ..PartLine::default()
         }))
         .collect()
 }

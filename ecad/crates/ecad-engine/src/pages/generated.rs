@@ -149,6 +149,8 @@ fn content(
     // A ruled table (the ruled BOM page) carries its header rows itself, one per group.
     let ruled = rows.iter().any(|row| row.marks.ruled);
     let right = |c: usize| bom && !ruled && c == BOM_QTY_COLUMN;
+    // The Order qty beside it starts with a number too: a gap keeps the two apart (`14`, `1 pack of 5`).
+    let gap = 5.0;
     // Header.
     let mut x = l;
     for (c, ((name, _), w)) in cols.iter().zip(&widths).enumerate() {
@@ -156,7 +158,7 @@ fn content(
             break;
         }
         if right(c) {
-            d.text((x + w - 1.0, y - header_mm() / 2.0), header, name, HAlign::Right, Some(LABEL_ACI), Some(w - 2.0));
+            d.text((x + w - gap, y - header_mm() / 2.0), header, name, HAlign::Right, Some(LABEL_ACI), Some(w - gap - 1.0));
         } else {
             d.text((x + 1.0, y - header_mm() / 2.0), header, name, HAlign::Left, Some(LABEL_ACI), Some(w - 2.0));
         }
@@ -219,7 +221,7 @@ fn content(
                     d.line((cx - 3.0, mid + 2.0), (cx - 3.0, mid - 2.0));
                     d.text((cx, mid), cell_draw, cell, HAlign::Center, aci, Some(*w - 2.0));
                 } else if right(c) {
-                    d.text((x + w - 1.0, mid), cell_draw, cell, HAlign::Right, aci, Some(w - 2.0));
+                    d.text((x + w - gap, mid), cell_draw, cell, HAlign::Right, aci, Some(w - gap - 1.0));
                 } else {
                     // Clear of the bridges' dots at the column's right.
                     let lanes = row.marks.bridges.iter().filter(|(at, _)| *at == c).flat_map(|(_, on)| on).map(|(lane, _)| lane + 1).max();

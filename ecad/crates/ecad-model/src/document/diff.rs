@@ -22,6 +22,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::document::invariant::Touched;
 use crate::document::op::{ObjectRef, Op};
 use crate::naming::id::{FolderId, PageId};
+use crate::objects::bom::BomOrders;
 use crate::objects::checks::{CheckSwitches, Ignored};
 use crate::objects::fields::{FieldRules, RuleLevel};
 use crate::objects::styles::{StyleCatalogue, StyleCatalogues, StyleLayer, StyleRef};
@@ -333,6 +334,7 @@ pub fn ops_between_in(from: &Document, to: &Document, keep_project_key: &dyn Fn(
             }
         }
         ignores(&from.ignored, &to.ignored, &mut link_adds);
+        orders(&from.bom_orders, &to.bom_orders, &mut link_adds);
     }
 
     // The project.
@@ -443,6 +445,16 @@ fn ignores(from: &Ignored, to: &Ignored, out: &mut Vec<Op>) {
     }
 }
 
+/// The typed BOM orders from `from` to `to`.
+fn orders(from: &BomOrders, to: &BomOrders, out: &mut Vec<Op>) {
+    for row in from.keys().chain(to.keys()).collect::<BTreeSet<_>>() {
+        let (before, after) = (from.get(row).cloned(), to.get(row).cloned());
+        if before != after {
+            out.push(Op::SetBomOrder { row: Box::new(row.clone()), before, after });
+        }
+    }
+}
+
 /// The objects `ops` name, by kind and ID (for counting what a restore changes).
 pub fn objects(ops: &[Op]) -> BTreeMap<(&'static str, u128), usize> {
     let mut out = BTreeMap::new();
@@ -480,6 +492,7 @@ pub fn objects(ops: &[Op]) -> BTreeMap<(&'static str, u128), usize> {
             Op::SetFieldRule { .. } => ("field_rule", 0),
             Op::SetCheckSwitch { check, .. } => ("check_switch", *check as u128),
             Op::SetIgnore { .. } => ("ignored_check", 0),
+            Op::SetBomOrder { .. } => ("bom_order", 0),
             Op::SetStyle { id, .. } => match id {
                 StyleRef::Own(n) => ("style", *n),
                 StyleRef::Builtin(w) => ("style", w.bytes().fold(0u128, |h, b| h.wrapping_mul(31).wrapping_add(u128::from(b)))),

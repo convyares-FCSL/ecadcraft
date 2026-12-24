@@ -180,6 +180,7 @@ impl<'i> DerivedView<Inputs<'i>> for DevicesFeed {
             | Effect::Standard { .. }
             | Effect::FieldRule { .. }
             | Effect::CheckChoice
+            | Effect::BomOrder
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }

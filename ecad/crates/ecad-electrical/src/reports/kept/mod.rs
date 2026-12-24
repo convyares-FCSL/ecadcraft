@@ -14,7 +14,9 @@ use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, End, LoosePartI
 
 mod checks;
 mod columns;
+mod orders;
 mod rows;
+mod supply;
 mod tables;
 mod update;
 
@@ -64,6 +66,13 @@ pub struct ReportModels {
     inserts: BTreeMap<DeviceId, usize>,
     /// The report settings the tables use (`bom.column.article`, `bom.lines`).
     pub view: BomView,
+    /// The Order qty typed on the BOM's rows.
+    orders: ecad_model::objects::bom::BomOrders,
+    /// The locations and functions of the project's lists by code: what a row's group is stored as.
+    location_ids: BTreeMap<String, ecad_model::LocationId>,
+    function_ids: BTreeMap<String, ecad_model::FunctionId>,
+    /// The `order-qty-changed` rows, kept: worked out again with the rows while any order is typed.
+    order_checks: Vec<Check>,
     /// What one saw cut takes, in thousandths of a millimetre (`bom.saw_cut`).
     saw_cut: u32,
     /// The entries whose cut is longer than their stock length (Checks `cut-too-long`), with their row's page.
@@ -211,6 +220,8 @@ impl ReportModels {
         o.blanks = crate::required_fields::blanks::Blanks::build(doc, &o.devices, o.wires.values().map(wire_blanks));
         o.blanks.set_kept(o.cable_checks[2], &o.strips);
         o.blanks.set_plc(&o.plc);
+        o.set_orders(doc);
+        o.refresh_order_checks(doc);
         o.set_choice(doc, o.checks_changed);
         o
     }
@@ -263,6 +274,7 @@ impl ReportModels {
             | Effect::Standard { .. }
             | Effect::FieldRule { .. }
             | Effect::CheckChoice
+            | Effect::BomOrder
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }
@@ -297,6 +309,7 @@ impl ReportModels {
             | Effect::Standard { .. }
             | Effect::FieldRule { .. }
             | Effect::CheckChoice
+            | Effect::BomOrder
             | Effect::Project { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
@@ -312,9 +325,9 @@ impl ReportModels {
         &self.generated
     }
 
-    /// How many BOM rows `group` lists, from the kept keys (no entry's row is made).
+    /// How many BOM rows `group` lists, the wires and cables with them: from the kept keys (no entry's row is made).
     pub fn bom_count(&self, group: Group) -> usize {
-        match group {
+        let parts = match group {
             Group::Location if self.view.nested => {
                 let halves: BTreeSet<_> = self.half_keys().collect();
                 self.nested.len() + self.loc_lines.values().sum::<usize>() + self.strips.bom_rows.values().sum::<usize>() + halves.len()
@@ -325,7 +338,8 @@ impl ReportModels {
                     self.other_keys().map(|(_, k)| k).filter(|k| !matches!(k, RowKey::Part(k) if self.by_part.contains_key(k))).collect();
                 self.by_part.len() + others.len()
             }
-        }
+        };
+        parts + self.wires_and_cables().len()
     }
 
     /// The location and key of each connector half's row.
@@ -343,7 +357,7 @@ impl ReportModels {
         strips.chain(self.half_keys())
     }
 
-    /// How many rows the flat BOM has at each location, wire by the metre apart.
+    /// How many rows the flat BOM has at each location, the wires and cables apart.
     pub(super) fn rows_by_location(&self) -> BTreeMap<LocKey, usize> {
         let mut rows = self.loc_rows.clone();
         let others: BTreeSet<_> = self.other_keys().collect();

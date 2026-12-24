@@ -12,7 +12,8 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use ecad_model::geometry::units::{Amps, Celsius, Mm};
-use ecad_model::objects::styles::cable::{CoreColours, CoreOffer, CoreScheme};
+use ecad_model::objects::parts::OnBom;
+use ecad_model::objects::styles::cable::{CoreColours, CoreOffer, CoreScheme, Supplied};
 use ecad_model::objects::styles::{CableType, StyleLayer};
 use ecad_model::objects::wire::{Colours, WireSize};
 use ecad_model::{CableId, Document, StyleRef, Word};
@@ -48,7 +49,7 @@ fn is_size(s: &str) -> bool {
     WireSize::parse(s).is_some()
 }
 
-static FIELDS: [Field; 17] = [
+static FIELDS: [Field; 20] = [
     Field {
         key: "size",
         label: "Size",
@@ -80,7 +81,16 @@ static FIELDS: [Field; 17] = [
     Field { key: "description", label: "Description", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field { key: "supplier", label: FieldId::TypeSupplier.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field { key: "article_number", label: FieldId::TypeOrderCode.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
+    super::pack_field(),
+    super::on_bom_field(),
     // The cable's defaults.
+    Field {
+        key: TYPE_SUPPLIED,
+        label: "Supplied",
+        kind: Kind::Choice(<Supplied as Word>::WORDS),
+        slot: Slot::new(&crate::defaults::data::DATA),
+        over: None,
+    },
     Field {
         key: TYPE_CORES,
         label: "Cores",
@@ -110,6 +120,8 @@ static FIELDS: [Field; 17] = [
 pub(crate) const TYPE_CORES: &str = "cores";
 /// The cable type's shield (`none`, `overall`, `pairs`, `overall+pairs`).
 pub(crate) const TYPE_SHIELD: &str = "shield";
+/// How the cable type is supplied (`reel`, `premade`): what the BOM counts.
+pub(crate) const TYPE_SUPPLIED: &str = "supplied";
 /// Whether the cable type has armour.
 pub(crate) const TYPE_ARMOURED: &str = "armoured";
 /// The cable type's outer diameter in millimetres, 1 to 200: what its glands are chosen for.
@@ -475,6 +487,9 @@ pub fn get<'a>(t: &'a CableType, key: &str) -> Option<Value<'a>> {
         TYPE_CORES => t.cores.as_ref().map(Value::CoreOffer),
         TYPE_SHIELD => t.shield.map(|v| Value::Choice(v.word())),
         TYPE_ARMOURED => t.armoured.map(Value::Flag),
+        TYPE_SUPPLIED => t.supplied.map(|v| Value::Choice(v.word())),
+        "pack" => t.part.as_ref().map(|p| &p.packs).filter(|p| !p.is_empty()).map(Value::Packs),
+        "on_bom" => t.part.as_ref().and_then(|p| p.on_bom).map(|v| Value::Flag(v != OnBom::LeftOut)),
         TYPE_OUTER_DIAMETER => t.outer_diameter.map(|v| Value::Number(v.0)),
         _ => t.part.as_ref().and_then(|p| super::part_text(p, key)).map(Value::Text),
     }
@@ -491,6 +506,16 @@ pub fn set(t: &mut CableType, key: &str, value: Option<&str>) -> Result<(), CmdE
     if super::PART_KEYS.contains(&key) {
         return super::set_part_text(&mut t.part, key, value);
     }
+    if key == "pack" || key == "on_bom" {
+        let mut line = t.part.take().unwrap_or_default();
+        if key == "pack" {
+            line.packs = super::packs_of(value)?;
+        } else {
+            line.on_bom = super::include_of(value)?.map(super::listed);
+        }
+        t.part = (!line.is_blank()).then_some(line);
+        return Ok(());
+    }
     let r = &mut t.rating;
     match (key, value) {
         ("size", None) => t.size = None,
@@ -504,6 +529,7 @@ pub fn set(t: &mut CableType, key: &str, value: Option<&str>) -> Result<(), CmdE
         (TYPE_CORES, None) => t.cores = None,
         (TYPE_SHIELD, None) => t.shield = None,
         (TYPE_ARMOURED, None) => t.armoured = None,
+        (TYPE_SUPPLIED, None) => t.supplied = None,
         (TYPE_OUTER_DIAMETER, None) => t.outer_diameter = None,
         ("size", Some(v)) => t.size = Some(WireSize::parse(v).ok_or_else(|| bad("a wire size"))?),
         ("material", Some(v)) => r.material = Some(Word::parse(v).ok_or_else(|| bad("cu"))?),
@@ -518,6 +544,7 @@ pub fn set(t: &mut CableType, key: &str, value: Option<&str>) -> Result<(), CmdE
         }
         (TYPE_SHIELD, Some(v)) => t.shield = Some(Word::parse(v).ok_or_else(|| bad(&SHIELDS.join(", ")))?),
         (TYPE_ARMOURED, Some(v)) => t.armoured = Some(ecad_model::naming::words::flag(v).ok_or_else(|| bad("yes or no"))?),
+        (TYPE_SUPPLIED, Some(v)) => t.supplied = Some(Word::parse(v).ok_or_else(|| bad(&<Supplied as Word>::WORDS.join(" or ")))?),
         (TYPE_OUTER_DIAMETER, Some(v)) => t.outer_diameter = Some(Mm(outer_diameter(v).ok_or_else(|| bad("1 to 200 mm"))?)),
         _ => return Err(CmdError::refused(format!("Cable types have no field {key:?}."))),
     }

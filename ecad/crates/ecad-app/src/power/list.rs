@@ -377,7 +377,8 @@ impl CardSize {
                 part_number: own(e.part.part_number()),
                 supplier: own(e.part.supplier()),
                 article_number: own(e.part.order_code()),
-                pack: e.part.pack.map(|p| p.to_string()).unwrap_or_default(),
+                pack: e.part.packs.to_string(),
+                on_bom: crate::workspace::detail::Ticks::of(e.part.on_bom, ecad_model::objects::parts::OnBom::Listed),
                 ..crate::workspace::detail::PartLine::default()
             },
             stand: e.heat.as_ref().map(|h| h.installation.stand).unwrap_or_default(),

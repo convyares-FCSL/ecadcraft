@@ -97,7 +97,10 @@ use crate::records;
 ///   `checked`, and a single-phase supply's `line_to_line`, each left out while it says nothing. A terminal
 ///   strip's `items` (its rail in order, each `{id, kind}` with `terminal_block` or `accessory`), in place of
 ///   `accessories`, `fuses`, `numbering_at` and `level_labels`; a jumper bar's `ends` (`{item, level?, clamp?}`), in place
-///   of `positions`.
+///   of `positions`. What the BOM buys: a part line's `packs` (the sizes it is sold in, ascending; 1 is sold singly) and
+///   `on_bom` (`listed`, `consumables` or `left_out`), in place of `pack` and `consumable`; a cable's `supplied` (`reel` or
+///   `premade`); and the orders typed (`bom_orders`, a list of `{row, order, typed_for}` in `model:project`; the op
+///   `SetBomOrder`).
 pub const SCHEMA_VERSION: u64 = 13;
 
 /// Longest string in a record (1 MiB).

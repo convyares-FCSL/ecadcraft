@@ -1315,6 +1315,8 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("plcadd", "Project ▸ PLC ▸ Add node, Add slot and a free slot's Add a slot"),
     ("partline", "Parts in Draw's Device card, and Project ▸ Devices' right panel"),
     ("bomitem", "Lists ▸ Reports ▸ BOM ▸ + Item"),
+    ("bomorder", "Devices ▸ Parts list: the Order qty cell, and the row menu"),
+    ("bomsetup", "Devices ▸ Parts list ▸ BOM setup…, and Add to project when the page is a BOM"),
     ("article", "the command line and Checks' Use … for all until 2.3's catalogue"),
     // The builder's Save and the review drawer.
     ("symbolnew", "the builder's Save"),

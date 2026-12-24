@@ -167,5 +167,5 @@ fn the_boms_csv_says_what_each_part_is_for_and_its_pack_size() {
     run(&mut h, "setfunction", json!({"device": k.hex(), "value": "=PUMP"}));
     run(&mut h, "bomitem", json!({"description": "Cable ties", "qty": 2, "pack": 100}));
     assert_eq!(release(&mut h, "Pump contactor"), ["=PUMP", "1", "each", ""]);
-    assert_eq!(release(&mut h, "Cable ties"), ["", "2", "pack of 100", "100"]);
+    assert_eq!(release(&mut h, "Cable ties"), ["", "2", "each", "100"]);
 }

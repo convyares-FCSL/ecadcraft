@@ -122,6 +122,8 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::reports::commands::parts::Partset>(),
     Entry::of::<bom::Bomitem>().interactive(crate::reports::interact::bomitem),
     Entry::of::<bom::Article>(),
+    Entry::of::<bom::Bomorder>(),
+    Entry::of::<bom::Bomsetup>(),
     Entry::of::<ecad_electrical::panel::commands::EnclosureCmd>(),
     Entry::of::<ecad_electrical::panel::commands::RailCmd>().interactive(crate::panel::interact::rail),
     Entry::of::<ecad_electrical::panel::commands::TrunkingCmd>().interactive(crate::panel::interact::trunking),

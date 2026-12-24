@@ -413,10 +413,10 @@ fn an_item_supplier_and_pack_read_raw() {
     let seq = panel.log.iter().rev().find(|t| t.ops.iter().any(|o| matches!(o, ecad_model::Op::CreateLoosePart { .. }))).expect("the item").seq;
     let v = panel.tx(seq).ops.iter().map(op_view).find(|v| v.name == "CreateLoosePart").unwrap();
     let after = v.after.expect("after").to_string();
-    assert!(after.contains("\"bought_from\":{\"company\":\"Example Supplies\"}") && after.contains("\"pack\":100"), "{after}");
+    assert!(after.contains("\"bought_from\":{\"company\":\"Example Supplies\"}") && after.contains("\"packs\":[100]"), "{after}");
     let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
     assert_eq!(rec.check, Ok(()));
-    assert!(objects::printable(&rec.shown).contains("\"pack\""), "the record holds it");
+    assert!(objects::printable(&rec.shown).contains("\"packs\""), "the record holds it");
 }
 
 /// An item with no description and an enclosure's part line in the debugger: the records decode and hold

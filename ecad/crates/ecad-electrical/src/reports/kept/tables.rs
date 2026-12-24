@@ -21,7 +21,7 @@ impl ReportModels {
         let mut columns = BomColumn::columns(group, &view, csv);
         if !csv {
             columns.retain(|c| match c {
-                BomColumn::Field(BomField::Consumable) => rows.iter().any(|r| r.consumable),
+                BomColumn::Field(BomField::Consumable) => rows.iter().any(BomRow::consumable),
                 BomColumn::Field(BomField::CutLengths) => rows.iter().any(|r| r.stock.is_some()),
                 _ => true,
             });

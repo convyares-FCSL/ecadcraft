@@ -56,7 +56,7 @@ const TEXT24: Kind = Kind::Parsed { max_chars: 24, parse: any_text };
 const TEXT64: Kind = Kind::Parsed { max_chars: 64, parse: any_text };
 
 /// The fields of a wire type, for the editor and the `style` command.
-pub static FIELDS: [Field; 18] = [
+pub static FIELDS: [Field; 20] = [
     Field { key: "potential", label: "Potential", kind: TEXT24, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field {
         key: "size",
@@ -124,6 +124,8 @@ pub static FIELDS: [Field; 18] = [
         slot: Slot::new(&crate::defaults::data::DATA),
         over: None,
     },
+    super::pack_field(),
+    super::on_bom_field(),
     // The datasheet rating, shared by the type's wires.
     crate::circuits::fields::RATED_CURRENT,
     crate::circuits::fields::RATED_AT,
@@ -308,6 +310,8 @@ pub fn get<'a>(w: &'a WireType, key: &str) -> Option<Value<'a>> {
         "maker" => text(w.maker.as_ref().map(|t| t.as_str())),
         "description" => text(w.description.as_ref().map(|t| t.as_str())),
         "allowance" => w.allowance.map(|v| Value::Number(v.0)),
+        "pack" => (!w.packs.is_empty()).then_some(Value::Packs(&w.packs)),
+        "on_bom" => w.on_bom.map(Value::Flag),
         "rated_current" => r.rated_current.map(|v| Value::Number(v.0)),
         "rated_at" => r.rated_at.map(|v| Value::Number(v.0)),
         "max_temperature" => r.max_temperature.map(|v| Value::Number(v.0)),
@@ -343,6 +347,17 @@ fn no_field(key: &str) -> CmdError {
 /// # Errors
 /// An unknown field, or text the field does not take, in words.
 pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdError> {
+    match key {
+        "pack" => {
+            w.packs = super::packs_of(value)?;
+            return Ok(());
+        }
+        "on_bom" => {
+            w.on_bom = super::include_of(value)?;
+            return Ok(());
+        }
+        _ => {}
+    }
     let Some(t) = value else {
         let r: &mut ConductorRating = &mut w.rating;
         match key {
@@ -623,6 +638,8 @@ mod tests {
             ("maker", "Maker"),
             ("description", "Flexible wire"),
             ("allowance", "0.2"),
+            ("pack", "25, 100"),
+            ("on_bom", "yes"),
             ("rated_current", "24"),
             ("rated_at", "30"),
             ("max_temperature", "70"),

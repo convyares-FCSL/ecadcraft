@@ -365,6 +365,24 @@ EOF
             before: None,
             after: Some(ecad_model::objects::checks::Ignore { reason: Some("Numbered on site".parse().unwrap()) }),
         },
+        // An order typed on a BOM row, in packs.
+        Op::SetBomOrder {
+            row: Box::new(ecad_model::objects::bom::BomRowId {
+                section: ecad_model::objects::bom::Section::Parts,
+                group: ecad_model::objects::bom::BomGroup::Location(Some(cp1)),
+                part: ecad_model::objects::bom::RowPart::Number {
+                    maker: Some("acme".parse().unwrap()),
+                    part_number: "tb-1".parse().unwrap(),
+                    description: None,
+                    counts: ecad_model::objects::bom::RowCounts::Pieces,
+                },
+            }),
+            before: None,
+            after: Some(ecad_model::objects::bom::BomOrder {
+                order: ecad_model::objects::bom::OrderQty::parse("1 pack of 5 + 3 each", false).unwrap(),
+                typed_for: ecad_model::objects::bom::Total::new(8000),
+            }),
+        },
         // The project's lists changed.
         Op::ModifyProject {
             before: lists.clone(),
@@ -462,6 +480,13 @@ fn every_op_kind_renders_raw_and_readable() {
                     let reason = |side: &str| o[side]["reason"] == "Numbered on site";
                     o["finding"]["check"] == "unnumbered" && o["finding"]["facts"][0] == "12" && (reason("after") || reason("before"))
                 }
+                // The order as data, with the row it is on.
+                Some("SetBomOrder") => {
+                    let order = |side: &str| {
+                        o[side]["order"]["packs"]["packs"][0]["size"] == 5 && o[side]["order"]["packs"]["single"] == 3 && o[side]["typed_for"] == "8"
+                    };
+                    o["row"]["part"]["number"]["part_number"] == "tb-1" && (order("after") || order("before"))
+                }
                 _ => continue,
             };
             assert!(said, "{key}: {o:#}");
@@ -479,7 +504,7 @@ fn every_op_kind_renders_raw_and_readable() {
             );
         }
     }
-    assert_eq!(choices_seen.len(), 2, "the switch and the ignored row are in the table");
+    assert_eq!(choices_seen.len(), 3, "the switch, the ignored row and the BOM order are in the table");
     assert!(field_rule_seen, "the field rule's transaction is in the table");
     let readable_ops: BTreeSet<&str> = readable_ops.iter().map(String::as_str).collect();
     assert_eq!(readable_ops, all, "every op kind renders in Readable");
