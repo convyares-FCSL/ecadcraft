@@ -14,7 +14,7 @@
 //! - `compare`: a CADCraft drawing read into ours, for the comparison tests (the `compare` feature).
 //!
 //! Excluded: what an ECAD page never holds. Layouts and viewports, 3D, splines and ellipses, dimensions, leaders,
-//! tables, hatches, attributes, clipped or gridded block references, annotation scales.
+//! tables, hatches of their own (a closed polyline or a circle has a fill), attributes, clipped or gridded block references, annotation scales.
 
 pub mod cmd;
 pub mod doc;

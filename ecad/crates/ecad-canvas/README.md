@@ -16,7 +16,8 @@ The rest of ECAD reaches it only by the names on this crate's list, and no other
 - `own/`: the canvas itself.
   - `own/geom/`: points, boxes, transforms, lines, arcs, circles, polylines and where they cross.
   - `own/doc/`: a page's drawing: nine kinds of shape (line, polyline, arc, circle, text, point, placed block, filled
-    shape, wipeout), with layers, line types, text styles, blocks, groups and settings.
+    shape, wipeout), with layers, line types, text styles, blocks, groups and settings. A closed polyline or a circle can
+    have a fill (`own/doc/fill.rs`).
   - `own/snap/`: object snaps, tracking, ortho, polar and the grid. `own/grips.rs`: what dragging a grip does.
   - `own/pick.rs`: what a click, a window, a fence or a polygon selects.
   - `own/text/`: font files and SHX fonts, how wide a text is, and where each character is drawn.

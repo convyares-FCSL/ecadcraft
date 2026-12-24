@@ -197,7 +197,7 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
 | E | **The picture:** text, the display list and the image made from it, for the window, PDF and agents. | done |
 | F | **Commands to add,** agreed in section 3. | done; their ribbon buttons come in step 6 |
 | G | **Fill and multi-line text** | done on this side: drawn, printed, exported and edited by command. Multi-line text is kept by a page already; a fill waits for a place in the file |
-| H | **The translator** (`convert.rs`, `translate/`) and the switch, with the page view of step 5 | ECAD's programs run on our canvas and link none of CADCraft's code |
+| H | **The translator** (`convert.rs`, `translate/`) and the switch, with the page view of step 5: done | ECAD's programs run on our canvas and link none of CADCraft's code |
 
 - **How each piece is proved.** The same input goes to CADCraft's canvas and to ours, and the results are compared:
   the shapes after a command, what a click picks, which snap wins, the picture. The input is the demo project and awkward
@@ -295,6 +295,14 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
 - **Commands that are no commands now:** `table`, `hatch`, `mtext`, `layer.new`, `setvar`, `audit`, the draw order
   commands, block editing and LISP. An agent that asks for one is told it is not a command.
 
+- **Fills and text of several lines, what is not there yet:** buttons for them; a fill on a page (the file has no place for
+  one); picking a fill by clicking inside it (its outline picks it); copying a fill with Match Properties; and bringing a
+  DXF file's hatches in, or its paragraphs as one text.
+- **What a project puts out, old against new.** The demo's DXF files, PDF books and page pictures from `dev` at
+  `d982ae987` against this branch's: the same objects, texts and pictures. In a DXF file, a colour's nearest number
+  may be a different one, as craft-dxf picks it (the exact colour is beside it from version 2004), and the empty second paper
+  space is no longer written.
+
 ## 5. Beside the other work
 
 | Other work | Where it meets this | Rule |
@@ -331,6 +339,8 @@ translator, the page view and the switch on this branch.
   without a `Space`: our drawing has one space. Then those names, and `layout_space` in `project/owner.rs`, can go.
 - `project/owner.rs` stops refusing commands that no longer exist (LISP, block editing, draw order) and answering
   `Start::Lisp`.
+- New names in the doorway: `fill` on `doc::Circle` and `doc::LwPolyline`, `doc::Fill`, `doc::FillPattern`,
+  `doc::LINE_STEP`, and the commands `fill` and `note`. Code that makes a circle or a polyline gives `fill: None`.
 - Opening a project tells the fonts its folder (`Fonts::shared().look_in`), so a text style that names an SHX font finds
   the file beside the project, in the window and for agents. A folder the user chooses is a setting still to be made.
 - The comments in `ecad-engine` that say CADCraft where our canvas is meant are reworded when the halves are joined, so
