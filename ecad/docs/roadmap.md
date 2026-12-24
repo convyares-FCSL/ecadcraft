@@ -196,7 +196,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-22 ✓ | Turn or swap a wire connector while placing it | Built | Use |
 | DEV-23 | A tag on a loose BOM item (rail, trunking, cable tray, end brackets) | No field for it | Use |
 | DEV-24 | A part line's kit and what it serves (its `for` list), and a length turned back into pieces, set in the device's panel | Command only | Use |
-| DEV-25 W | Qty counts its unit, Pack size says how a part is sold (several sizes, reels too), and the BOM says what to order: each or packs, or an Order qty you type | Built | Review |
+| DEV-25 | Qty counts its unit, Pack size says how a part is sold (several sizes, reels too), and the BOM says what to order: each or packs, or an Order qty you type | Partly: built in wave 2, but it mixes packs and singles. To be: whole packs of the one size you pick or the part comes in, worked out again when the count changes | Review |
 | DEV-26 | Each connector half has a full part: supplier, quantity and pack included | Description, manufacturer and part number only | Review |
 | DEV-27 ✓ | The Devices list has a Rating column and a Current drawn column, and motors, lamps, coils and sensors show their current | Built | Review |
 | DEV-28 | A loose BOM item has one description, and its function can be set | Two descriptions, one ignored; function can be required but not typed | Review |
