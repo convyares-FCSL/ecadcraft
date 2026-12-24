@@ -403,9 +403,9 @@ fn box_context(a: Aspect, at: Option<Pt>, boxes: &[LocBox]) -> Option<Located> {
 
 /// The function and location a symbol placed on a page leaves its device with, known before the click: the device's own
 /// (a sub-part's location, its device's), else what the page proposes at the point ([`crate::symbols::proposals`]).
-/// Read once per page and device; [`Placing::at`] then answers for each point.
+/// Read once per page and device; [`PlacedAspects::at`] then answers for each point.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Placing {
+pub struct PlacedAspects {
     /// Function, then location; `None`: the device has no value, or is a new one.
     own: [Option<Located>; 2],
     /// The page's or the project's, outside every box.
@@ -413,10 +413,10 @@ pub struct Placing {
     boxes: Vec<LocBox>,
 }
 
-impl Placing {
+impl PlacedAspects {
     /// For a symbol placed on `page` that joins `device` (`None`: it makes a new one).
-    pub fn of(doc: &Document, device: Option<DeviceId>, page: PageId) -> Placing {
-        Placing {
+    pub fn of(doc: &Document, device: Option<DeviceId>, page: PageId) -> PlacedAspects {
+        PlacedAspects {
             own: Aspect::ALL.map(|a| device.map(|c| resolve_in(doc, c, a)).filter(|l| l.key.is_some())),
             page: Aspect::ALL.map(|a| context_in(doc, a, page, None, &[])),
             boxes: boxes_on(doc, page),

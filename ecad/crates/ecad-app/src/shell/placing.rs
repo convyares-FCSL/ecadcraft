@@ -88,7 +88,7 @@ pub(crate) struct Read {
     /// Its contacts, when its kind of device has some.
     pub offer: Option<Offer>,
     /// Its function and location, by where the symbol goes.
-    pub at: Option<ecad_electrical::locations::Placing>,
+    pub at: Option<ecad_electrical::locations::PlacedAspects>,
     /// The description of the device the symbol joins; empty when it has none.
     pub description: String,
 }
@@ -187,7 +187,7 @@ impl App {
             let device = c.and_then(|c| doc.devices().get(&c));
             Read {
                 offer: device.and_then(|d| Some(Offer { contacts: d.device_type.as_contacts()?.contacts().to_string(), labels: Vec::new() })),
-                at: key.2.map(|page| ecad_electrical::locations::Placing::of(doc, c, page)),
+                at: key.2.map(|page| ecad_electrical::locations::PlacedAspects::of(doc, c, page)),
                 description: device.and_then(|d| d.description.as_ref()).map(ToString::to_string).unwrap_or_default(),
             }
         };

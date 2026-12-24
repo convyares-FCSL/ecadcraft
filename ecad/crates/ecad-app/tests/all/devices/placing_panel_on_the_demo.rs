@@ -7,7 +7,7 @@ use crate::common::get_by_key;
 use crate::shell::on_the_demo::{H, button, demo};
 use ecad_app::inspector::HEAD_TITLE;
 use ecad_app::shell::cards::Card;
-use ecad_engine::cad::Input;
+use ecad_canvas::Input;
 use ecad_model::DeviceId;
 use eframe::egui::accesskit::Role;
 use egui_kittest::kittest::{NodeT, Queryable};
