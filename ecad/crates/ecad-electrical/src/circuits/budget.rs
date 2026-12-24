@@ -260,11 +260,36 @@ fn supplied_net<'a>(doc: &Document, nets: impl IntoIterator<Item = &'a NetKey>) 
     first
 }
 
+/// Whether device `d`'s current is worked out from the voltage of the potential it is on: a power is typed, with no current
+/// and no voltage of its own.
+fn by_its_supply(d: &ecad_model::Device) -> bool {
+    match &d.device_type {
+        DeviceType::Load(l) => l.rated_current.is_none() && l.rated_power.is_some(),
+        DeviceType::Indicator(i) => i.rated_current.is_none() && i.power.is_some(),
+        DeviceType::Switching(s) => s.control().is_some_and(|k| k.power.is_some() && k.voltage.is_none()),
+        DeviceType::PlcRack(r) => r.power.is_some() && r.supply.is_none(),
+        DeviceType::PowerSupply(PowerSupply::Psu(p)) => p.input_current.is_none() && p.input.is_none(),
+        DeviceType::PowerSupply(PowerSupply::Transformer(_))
+        | DeviceType::Motor(_)
+        | DeviceType::Sensor(_)
+        | DeviceType::PlcModule(_)
+        | DeviceType::Protection(_)
+        | DeviceType::TerminalStrip(_)
+        | DeviceType::Connector(_)
+        | DeviceType::Busbar(_)
+        | DeviceType::General => false,
+    }
+}
+
 /// What device `c` draws when no source reaches it, by the rules it has under one: read on the nets of its own points
 /// (a supply's input points, a PLC slot its node's backplane). `out` is what its own loads draw, for a supply that feeds.
 pub(crate) fn running_alone(doc: &Document, c: DeviceId, out: Option<f64>) -> (f64, CurrentFrom) {
     if matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(DeviceType::PlcModule(_))) {
         return running_of(doc, c, None);
+    }
+    // Asked of every device after every edit: its nets are read only where they say something.
+    if !doc.devices().get(&c).is_some_and(by_its_supply) {
+        return out.map_or_else(|| running_of(doc, c, None), |out| supply_input(doc, c, out, None));
     }
     let conn = doc.connectivity();
     let points = doc.connection_points_of(c).filter(|(_, p)| p.role != Some(ecad_model::PointRole::Output));
@@ -335,7 +360,7 @@ pub fn drawn_alone(doc: &Document, c: DeviceId) -> Drawn {
 /// A load's running current and where it came from (not a power supply's input: [`supply_input`]).
 pub fn running_of(doc: &Document, c: DeviceId, net: Option<NetKey>) -> (f64, CurrentFrom) {
     let Some(d) = doc.devices().get(&c) else { return (0.0, CurrentFrom::NoData) };
-    let supply = supply_on(doc, net).1;
+    let supply = if by_its_supply(d) { supply_on(doc, net).1 } else { None };
     let power = |w: f64, three: bool| -> Option<(f64, CurrentFrom)> {
         let (a, volts) = amps_from_power(doc, c, w, supply.as_ref()?, three)?;
         Some((a, CurrentFrom::Power { watts: w, volts }))
