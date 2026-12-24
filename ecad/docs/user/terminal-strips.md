@@ -81,7 +81,9 @@ Hovering a terminal block shows its label, its type and level, and what each cla
   keeping its wires and rating. Also by search (Ctrl+K, **Make strip position**) or `toposition`.
 - A bridge made of real wire is drawn with **Bridge** in the **Wire** group: a wire between two terminal
   blocks of one strip. On a fuse or disconnect terminal it is on the clamp its wire lands on: the strip page draws it
-  there, and the terminal plan, the Reports table and the CSV name the clamp (`bridge clamp 2`).
+  there, and the terminal plan, the Reports table and the CSV name the clamp (`bridge clamp 2`). On the schematic it
+  leaves each clamp away from the fuse: above for clamp 1 and below for clamp 2 on wires down the page, left and right on
+  wires across it. From clamp 1 of one to clamp 2 of the next it steps across between the two.
 
 ## The strip in the inspector
 
@@ -169,8 +171,8 @@ of one position, directly or through other bars) have the line run between them,
 line. A terminal joined to one drawn elsewhere (another row or page, or past a terminal the bars do not join) shows
 just a stub toward that side: toward the position before or after it, or to the right for another level of its
 position. Nothing is drawn between rows or across the sheet. On a row with a line each position's label sits below
-right of its circle, clear of the line (unless it was placed by hand). Terminals turned with wires that run across the
-page have their line down the page.
+right of its circle, clear of the line (unless it was placed by hand). Terminals on wires that run across the
+page have their line down the page, whole multi-level terminals too, unless two of those stand side by side.
 
 On a fuse or disconnect terminal the line is at the clamp the bar joins, never across the break. A bar from clamp 1 of
 one terminal to clamp 2 of another shows a stub at each.
@@ -192,7 +194,9 @@ To keep a jumper bar but stop drawing it, hide it: **Hide** in the Jumper tool b
 On a multi-level strip a jumper bar joins one level across positions (the `+` levels of a sensor strip,
 for example) or the levels of one position. On a fuse or disconnect level a jumper bar is on clamp 1 unless its
 positions say clamp 2: `1.1/2-4.1/2`, or `1, 2.1/2` for clamp 1 of terminal 1 and clamp 2 of terminal 2. To move a bar
-back from clamp 2, type clamp 1 out: `1.1/1-4.1/1`; positions typed with no clamp keep the clamp the bar is on. The terminal
+back from clamp 2, type clamp 1 out: `1.1/1-4.1/1`; positions typed with no clamp keep the clamp the bar is on.
+Levels are the same: `1.2-3.2` typed over `1-3` moves the bar to level 2, `1.1-3.1` moves it back, and positions typed
+with no level keep the level the bar is on. A bar can't move to a level its terminals lack, and the message says so. The terminal
 plan, the Reports table and the CSV name the clamp on such a terminal (`clamp 2`). The BOM counts jumper bars as bought: jumper bars that meet in a lane on one
 level are one run, and each part's runs are cut from bars of the bar size (10 unless the strip or project says
 otherwise). A run longer than a bar is a row, bought as whole bars of its own (a 24-position row takes 3 bars of
