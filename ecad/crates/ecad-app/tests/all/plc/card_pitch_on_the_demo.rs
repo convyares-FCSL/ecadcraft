@@ -137,12 +137,12 @@ fn a_thermocouple_card_numbers_its_pins_for_the_count_it_is_made_with() {
     assert_eq!(pins(&r), ["2", "10"]);
     let refused = h.state_mut().cad.run("place", json!({"symbol": "chtc", "at": [100, 150], "device": card, "channels": 4}));
     assert!(refused.is_err(), "a card that exists keeps its count");
-    // Added on no page as an RTD card whose channels carry thermocouples, then drawn with chtc cells.
-    let r = run(&mut h, "plcadd", json!({"symbol": "plcrtd", "rack": null, "signal": "thermocouple", "channels": 8}));
+    // Added on no page as an AI slot whose channels carry thermocouples, then drawn with chtc cells.
+    let r = run(&mut h, "plcadd", json!({"plc_type": "AI", "rack": null, "signal": "Thermocouple K", "channels": 8}));
     let card = r["device"].as_str().unwrap().to_string();
     let r = run(&mut h, "place", json!({"symbol": "chtc", "at": [40, 100], "device": card}));
     assert_eq!(pins(&r), ["1", "9"], "{r}");
-    let wrong = h.state_mut().cad.run("plcadd", json!({"symbol": "plcdi", "rack": null, "signal": "thermocouple"}));
+    let wrong = h.state_mut().cad.run("plcadd", json!({"symbol": "plcdi", "rack": null, "signal": "Thermocouple K"}));
     assert!(wrong.is_err(), "a DI card's channels carry no thermocouples");
 }
 

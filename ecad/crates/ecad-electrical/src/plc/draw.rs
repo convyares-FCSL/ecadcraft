@@ -241,12 +241,10 @@ fn name_block(doc: &Document, c: DeviceId, look: &dyn Look) -> Vec<(String, Text
 /// The type text: the card's own description, else `DI 16`.
 pub fn type_text(doc: &Document, c: DeviceId) -> String {
     let Some(ty) = crate::plc::card_type_of(doc, c) else { return String::new() };
-    let builtin = ty.body().map(crate::symbols::catalogue::starter).map(|s| s.name);
-    let desc = doc.devices().get(&c).and_then(|x| x.description.as_ref()).map(|v| v.as_str()).filter(|v| !v.is_empty() && Some(*v) != builtin);
-    match desc {
-        Some(d) => d.to_string(),
-        None if ty.has_channels() => format!("{} {}", ty.code(), rack::channel_count(doc, c)),
-        None => ty.shown().to_string(),
+    match crate::plc::overview::description(doc, c) {
+        Some(d) => d,
+        None if rack::has_channels(doc, c) => format!("{} {}", rack::type_name_of(doc, c, ty), rack::channel_count(doc, c)),
+        None => rack::type_name_of(doc, c, ty),
     }
 }
 
@@ -290,8 +288,10 @@ fn lone_cell_parts(doc: &Document, rid: RepresentationId, r: &ecad_model::Repres
 
 fn frame_parts(doc: &Document, run: &Run, m: &dyn Look, out: &mut Vec<Part>) {
     let c = run.card;
-    let Some(ty) = crate::plc::card_type_of(doc, c) else { return };
-    let n = if ty.has_channels() { rack::channel_count(doc, c) } else { 0 };
+    if crate::plc::card_type_of(doc, c).is_none() {
+        return;
+    }
+    let n = rack::channel_count(doc, c);
     let has_body = doc
         .representations_of(Subject::Device(c))
         .any(|(_, r)| crate::devices::tags::rep_starter(doc, r).is_some_and(|s| CardType::of_symbol(s).is_some()));

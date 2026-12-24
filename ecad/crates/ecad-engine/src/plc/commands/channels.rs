@@ -176,6 +176,10 @@ pub struct PlcchannelsParams {
     /// A new slot's type (default DI; `DO` reads as DQ).
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none", serialize_with = "io_type_code")]
     pub ty: Option<Said<IoType>>,
+    /// What a new slot's channels carry, of its type, by its word or its exact name (`pt100`, `4..20 mA`), or `custom:`
+    /// and a name of your own (default: the type's first signal).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signal: Option<String>,
     /// The first channel number, as shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first: Option<TextOrNumber>,
@@ -258,7 +262,11 @@ impl Command for Plcchannels {
                 if from.near(to, p.tolerance) {
                     return Err(CmdError::input("`from` and `to` must differ"));
                 }
-                let input = rules::FenceInput { ty: params.ty.map(|t| t.0.0), first, point: params.point.clone(), from, to };
+                if card.is_some() && params.signal.is_some() {
+                    return Err(CmdError::refused("`signal` is a new slot's; plcchannel sets what a channel of this one carries."));
+                }
+                let input =
+                    rules::FenceInput { ty: params.ty.map(|t| t.0.0), signal: params.signal.clone(), first, point: params.point.clone(), from, to };
                 let tol = p.tolerance;
                 rules::plan_channels(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, page, style, card, &input, tol)?
             };

@@ -12,7 +12,9 @@ pub struct Colours(Vec<(CardType, Hue)>);
 
 impl Colours {
     pub fn of(doc: &Document) -> Self {
-        Self(CardType::ALL.into_iter().chain([CardType::Module]).filter_map(|t| Some((t, hue_of(t.colour(doc))?))).collect())
+        const OTHERS: [CardType; 6] =
+            [CardType::Mixed, CardType::Position, CardType::Drive, CardType::Measurement, CardType::SafetyLogic, CardType::Custom];
+        Self(CardType::ALL.into_iter().chain(OTHERS).filter_map(|t| Some((t, hue_of(t.colour(doc))?))).collect())
     }
 
     pub fn hue(&self, t: CardType) -> Option<Hue> {

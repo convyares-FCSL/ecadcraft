@@ -268,8 +268,11 @@ pub(super) fn merge_device_type(
             T::PlcModule(crate::objects::plc::PlcModule {
                 rack: field(ctx, obj, "plc.rack", format!("{what} · node"), &a.rack, &t.rack, &s.rack, &rack_name),
                 slot: field(ctx, obj, "plc.slot", format!("{what} · slot"), &a.slot, &t.slot, &s.slot, &|x| words(&|| x.map(|n| n.to_string()))),
-                function: field(ctx, obj, "plc.function", format!("{what} · function and channels"), &a.function, &t.function, &s.function, &|f| {
-                    f.word().replace('_', " ")
+                plc_type: field(ctx, obj, "plc.type", format!("{what} · PLC type"), &a.plc_type, &t.plc_type, &s.plc_type, &|x| {
+                    x.word().replace('_', " ")
+                }),
+                groups: field(ctx, obj, "plc.channels", format!("{what} · channels"), &a.groups, &t.groups, &s.groups, &|x| {
+                    x.iter().map(|g| format!("{} × {}", g.count, g.signal.label())).collect::<Vec<_>>().join(", ")
                 }),
                 attributes: field(ctx, obj, "plc.attributes", format!("{what} · attributes"), &a.attributes, &t.attributes, &s.attributes, &|x| {
                     format!("{x:?}")

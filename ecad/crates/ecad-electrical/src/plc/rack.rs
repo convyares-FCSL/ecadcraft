@@ -17,7 +17,8 @@ use crate::CmdError;
 use std::collections::BTreeSet;
 
 use crate::symbols::StarterKey;
-use ecad_model::{ChannelRole, DeviceId, Document, Op};
+use ecad_model::objects::plc::{ChannelKind, Signal};
+use ecad_model::{DeviceId, Document, Op};
 
 use crate::plc::edit;
 
@@ -35,7 +36,8 @@ pub const MAX_SLOT: u32 = ecad_model::objects::plc::MAX_SLOT as u32;
 /// The most channels a card has.
 pub const MAX_CHANNELS: u32 = ecad_model::objects::plc::MAX_CHANNELS as u32;
 
-/// A card type.
+/// What a slot or a node's head is, without its data: its stated type ([`ecad_model::objects::plc::PlcType`]) one for
+/// one, or its [`ecad_model::objects::plc::RackHead`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum CardType {
     Cpu,
@@ -44,34 +46,32 @@ pub enum CardType {
     Dq,
     Ai,
     Ao,
-    Rtd,
+    Mixed,
     Iol,
     Ps,
     Pm,
     Cm,
-    /// A module whose function has no card body of its own (mixed, position, drive,
-    /// measurement, safety logic).
-    Module,
-}
-
-/// Which way a card's channels go.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Direction {
-    None,
-    Input,
-    Output,
-    Both,
+    Position,
+    Drive,
+    Measurement,
+    SafetyLogic,
+    PotentialDistribution,
+    Fusing,
+    EndCap,
+    Shield,
+    /// A type of the person's own; its name is [`type_name_of`].
+    Custom,
 }
 
 impl CardType {
-    pub const ALL: [CardType; 11] = [
+    /// Those with a slot body of their own, which a call names by their code.
+    pub const ALL: [CardType; 10] = [
         CardType::Cpu,
         CardType::Im,
         CardType::Di,
         CardType::Dq,
         CardType::Ai,
         CardType::Ao,
-        CardType::Rtd,
         CardType::Iol,
         CardType::Ps,
         CardType::Pm,
@@ -87,12 +87,20 @@ impl CardType {
             CardType::Dq => "DQ",
             CardType::Ai => "AI",
             CardType::Ao => "AO",
-            CardType::Rtd => "RTD",
+            CardType::Mixed => "MIXED",
             CardType::Iol => "IOL",
             CardType::Ps => "PS",
             CardType::Pm => "PM",
             CardType::Cm => "CM",
-            CardType::Module => "MOD",
+            CardType::Position => "POSITION",
+            CardType::Drive => "DRIVE",
+            CardType::Measurement => "MEASUREMENT",
+            CardType::SafetyLogic => "SAFETY LOGIC",
+            CardType::PotentialDistribution => "POTENTIAL",
+            CardType::Fusing => "FUSING",
+            CardType::EndCap => "END CAP",
+            CardType::Shield => "SHIELD",
+            CardType::Custom => "OTHER",
         }
     }
 
@@ -102,7 +110,7 @@ impl CardType {
         CardType::ALL.into_iter().find(|t| t.code().eq_ignore_ascii_case(w) || (w.eq_ignore_ascii_case("do") && *t == CardType::Dq))
     }
 
-    /// Its card body's starter; `None` for a module of no built-in type.
+    /// Its card body's starter; `None` for a type with no built-in body.
     pub fn body(self) -> Option<StarterKey> {
         Some(match self {
             CardType::Cpu => StarterKey::Plccpu,
@@ -111,12 +119,20 @@ impl CardType {
             CardType::Dq => StarterKey::Plcdq,
             CardType::Ai => StarterKey::Plcai,
             CardType::Ao => StarterKey::Plcao,
-            CardType::Rtd => StarterKey::Plcrtd,
             CardType::Iol => StarterKey::Plciol,
             CardType::Ps => StarterKey::Plcps,
             CardType::Pm => StarterKey::Plcpm,
             CardType::Cm => StarterKey::Plccm,
-            CardType::Module => return None,
+            CardType::Mixed
+            | CardType::Position
+            | CardType::Drive
+            | CardType::Measurement
+            | CardType::SafetyLogic
+            | CardType::PotentialDistribution
+            | CardType::Fusing
+            | CardType::EndCap
+            | CardType::Shield
+            | CardType::Custom => return None,
         })
     }
 
@@ -140,32 +156,37 @@ impl CardType {
         matches!(self, CardType::Cpu | CardType::Im)
     }
 
-    /// Its direction.
-    pub fn direction(self) -> Direction {
-        match self {
-            CardType::Di | CardType::Ai | CardType::Rtd => Direction::Input,
-            CardType::Dq | CardType::Ao => Direction::Output,
-            CardType::Iol => Direction::Both,
-            _ => Direction::None,
-        }
+    /// The signal its channels start with; `None` for a type whose channels are of several kinds, or that has none.
+    pub fn first_signal(self) -> Option<Signal> {
+        let kind = match self {
+            CardType::Di => ChannelKind::DigitalIn,
+            CardType::Dq => ChannelKind::DigitalOut,
+            CardType::Ai => ChannelKind::AnalogIn,
+            CardType::Ao => ChannelKind::AnalogOut,
+            CardType::Iol => ChannelKind::IoLink,
+            CardType::Position => ChannelKind::Position,
+            CardType::Measurement => ChannelKind::Measurement,
+            CardType::Cpu
+            | CardType::Im
+            | CardType::Mixed
+            | CardType::Ps
+            | CardType::Pm
+            | CardType::Cm
+            | CardType::Drive
+            | CardType::SafetyLogic
+            | CardType::PotentialDistribution
+            | CardType::Fusing
+            | CardType::EndCap
+            | CardType::Shield
+            | CardType::Custom => return None,
+        };
+        Some(Signal::first_of(kind))
     }
 
-    /// The points of one channel for the type's own signal, in the cell's order: its data
-    /// ([`crate::plc::points`]); empty for a type without channels. A card's are
-    /// [`crate::plc::points::card_points`], which also reads its signal.
-    pub fn points(self) -> &'static [ChannelRole] {
-        crate::plc::points::table().of(self, None)
-    }
-
-    /// Its channel cell's starter for the type's own signal; `None` for a type without channels.
-    /// A card's is [`crate::plc::points::cell_of_card`].
-    pub fn cell(self) -> Option<StarterKey> {
-        crate::plc::points::cell_for(self, None)
-    }
-
-    /// Whether it has channels.
+    /// Whether a new slot of this type is made with channels. Whether a slot has them is said by the slot itself
+    /// ([`has_channels`]).
     pub fn has_channels(self) -> bool {
-        !self.points().is_empty()
+        self == CardType::Mixed || self.first_signal().is_some()
     }
 
     /// The registry entry of its built-in channel count (`plc.<type>.channels`).
@@ -175,26 +196,35 @@ impl CardType {
 
     /// The colour it is marked with on screen, as the project sets it.
     pub fn colour(self, doc: &ecad_model::Document) -> defaults::plc::TypeColour {
-        defaults::plc::colour_entry(&self.code().to_ascii_lowercase())
+        let code = if CardType::ALL.contains(&self) { self.code().to_ascii_lowercase() } else { "mod".to_string() };
+        defaults::plc::colour_entry(&code)
             .and_then(|e| ecad_model::registry::resolve(doc, e, ecad_model::registry::Scope::project()).choice())
             .unwrap_or(defaults::plc::TypeColour::None)
     }
 
-    /// Its PLC type as a person reads it: its code (`DI`), a bus coupler by its word.
+    /// Its PLC type as a person reads it: its code (`DI`), else its word. A slot's own is [`type_name_of`].
     pub fn shown(self) -> &'static str {
         match self {
             CardType::Im => "Coupler",
+            CardType::Mixed => "Mixed",
+            CardType::Position => "Position",
+            CardType::Drive => "Drive",
+            CardType::Measurement => "Measurement",
+            CardType::SafetyLogic => "Safety logic",
+            CardType::PotentialDistribution => "Potential distribution",
+            CardType::Fusing => "Fusing",
+            CardType::EndCap => "End cap",
+            CardType::Shield => "Shield",
+            CardType::Custom => "Other",
             CardType::Cpu
             | CardType::Di
             | CardType::Dq
             | CardType::Ai
             | CardType::Ao
-            | CardType::Rtd
             | CardType::Iol
             | CardType::Ps
             | CardType::Pm
-            | CardType::Cm
-            | CardType::Module => self.code(),
+            | CardType::Cm => self.code(),
         }
     }
 
@@ -207,12 +237,20 @@ impl CardType {
             CardType::Dq => "DQ slot",
             CardType::Ai => "AI slot",
             CardType::Ao => "AO slot",
-            CardType::Rtd => "RTD slot",
+            CardType::Mixed => "mixed slot",
             CardType::Iol => "IO-Link master",
             CardType::Ps => "power supply",
             CardType::Pm => "power feed slot",
             CardType::Cm => "communication slot",
-            CardType::Module => "module",
+            CardType::Position => "position slot",
+            CardType::Drive => "drive slot",
+            CardType::Measurement => "measurement slot",
+            CardType::SafetyLogic => "safety logic slot",
+            CardType::PotentialDistribution => "potential distribution slot",
+            CardType::Fusing => "fusing slot",
+            CardType::EndCap => "end cap",
+            CardType::Shield => "shield slot",
+            CardType::Custom => "slot of another type",
         }
     }
 }
@@ -301,11 +339,24 @@ pub fn next_free_slot(doc: &Document, rack: DeviceId, except: Option<DeviceId>) 
     (first..first.saturating_add(n)).find(|s| !taken.contains(s))
 }
 
+/// Whether slot `c` has channels: it says so itself, whatever its type.
+pub fn has_channels(doc: &Document, c: DeviceId) -> bool {
+    edit::module_of(doc, c).is_some_and(|m| !m.groups.is_empty())
+}
+
+/// What `c` is as a person reads it ([`CardType::shown`]), a type of the person's own by the name they gave it.
+pub fn type_name_of(doc: &Document, c: DeviceId, ty: CardType) -> String {
+    match edit::module_of(doc, c).map(|m| &m.plc_type) {
+        Some(ecad_model::objects::plc::PlcType::Custom(name)) => name.to_string(),
+        _ => ty.shown().to_string(),
+    }
+}
+
 /// `DI 16`: a card's type and channel count.
 pub(crate) fn type_words(doc: &Document, c: DeviceId) -> String {
     match crate::plc::card_type_of(doc, c) {
-        Some(t) if t.has_channels() => format!("{} {}", t.code(), channel_count(doc, c)),
-        Some(t) => t.shown().to_string(),
+        Some(t) if has_channels(doc, c) => format!("{} {}", type_name_of(doc, c, t), channel_count(doc, c)),
+        Some(t) => type_name_of(doc, c, t),
         None => "?".into(),
     }
 }
@@ -539,14 +590,14 @@ pub(crate) fn merge_into(doc: &Document, ops: &mut Vec<Op>, from: DeviceId, into
 /// The I/O card types a card's type may be changed among:
 /// their bodies have the same connection points (`L+`, `M`) at the same places, so the
 /// body's symbol is swapped and nothing it is wired to moves.
-pub const IO_TYPES: [CardType; 6] = [CardType::Di, CardType::Dq, CardType::Ai, CardType::Ao, CardType::Rtd, CardType::Iol];
+pub const IO_TYPES: [CardType; 5] = [CardType::Di, CardType::Dq, CardType::Ai, CardType::Ao, CardType::Iol];
 
 /// An I/O card type as a call names it: one of [`IO_TYPES`] by its code (`DO` reads as DQ).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct IoType(pub CardType);
 
 impl crate::commands::input::Words for IoType {
-    const WORDS: &'static [&'static str] = &["DI", "DQ", "AI", "AO", "RTD", "IOL"];
+    const WORDS: &'static [&'static str] = &["DI", "DQ", "AI", "AO", "IOL"];
 
     fn read(text: &str) -> Option<IoType> {
         CardType::parse(text).filter(|t| IO_TYPES.contains(t)).map(IoType)
@@ -554,8 +605,8 @@ impl crate::commands::input::Words for IoType {
 }
 
 /// What a slot can be, in the order they are offered; a node's head is one of [`HEAD_TYPES`].
-pub const SLOT_TYPES: [CardType; 9] =
-    [CardType::Di, CardType::Dq, CardType::Ai, CardType::Ao, CardType::Rtd, CardType::Iol, CardType::Ps, CardType::Pm, CardType::Cm];
+pub const SLOT_TYPES: [CardType; 8] =
+    [CardType::Di, CardType::Dq, CardType::Ai, CardType::Ao, CardType::Iol, CardType::Ps, CardType::Pm, CardType::Cm];
 
 /// What can head a node: a CPU or a bus coupler.
 pub const HEAD_TYPES: [CardType; 2] = [CardType::Cpu, CardType::Im];
@@ -565,7 +616,7 @@ pub const HEAD_TYPES: [CardType; 2] = [CardType::Cpu, CardType::Im];
 pub struct SlotType(pub CardType);
 
 impl crate::commands::input::Words for SlotType {
-    const WORDS: &'static [&'static str] = &["DI", "DQ", "AI", "AO", "RTD", "IOL", "PS", "PM", "CM"];
+    const WORDS: &'static [&'static str] = &["DI", "DQ", "AI", "AO", "IOL", "PS", "PM", "CM"];
 
     fn read(text: &str) -> Option<SlotType> {
         CardType::parse(text).filter(|t| SLOT_TYPES.contains(t)).map(SlotType)
@@ -577,7 +628,7 @@ impl crate::commands::input::Words for SlotType {
 pub struct PlcType(pub CardType);
 
 impl crate::commands::input::Words for PlcType {
-    const WORDS: &'static [&'static str] = &["CPU", "IM", "DI", "DQ", "AI", "AO", "RTD", "IOL", "PS", "PM", "CM"];
+    const WORDS: &'static [&'static str] = &["CPU", "IM", "DI", "DQ", "AI", "AO", "IOL", "PS", "PM", "CM"];
 
     fn read(text: &str) -> Option<PlcType> {
         if text.trim().eq_ignore_ascii_case("coupler") { Some(PlcType(CardType::Im)) } else { CardType::parse(text).map(PlcType) }
@@ -587,7 +638,7 @@ impl crate::commands::input::Words for PlcType {
 /// `a DQ card`, `an AO card`.
 pub fn with_article(t: CardType) -> String {
     let noun = t.noun();
-    let an = matches!(t, CardType::Ai | CardType::Ao | CardType::Iol | CardType::Im | CardType::Rtd);
+    let an = matches!(t, CardType::Ai | CardType::Ao | CardType::Iol | CardType::Im | CardType::EndCap);
     format!("{} {noun}", if an { "an" } else { "a" })
 }
 
@@ -598,25 +649,24 @@ pub(crate) fn signal_words(t: CardType) -> &'static str {
         CardType::Dq => "digital outputs",
         CardType::Ai => "analogue inputs",
         CardType::Ao => "analogue outputs",
-        CardType::Rtd => "RTD inputs",
         CardType::Iol => "IO-Link ports",
         _ => "channels",
     }
 }
 
-/// What changing a slot's type does, for the confirm step and the echo: it keeps its `channels`, or this says why it
-/// cannot. `Its channels become analogue outputs (they were digital outputs); PLC variables and descriptions stay. It
+/// What changing a slot's type does, for the confirm step and the echo: it keeps its `channels` (`None`: it has
+/// none), or this says why it cannot. `Its channels become analogue outputs (they were digital outputs); PLC variables and descriptions stay. It
 /// keeps its 16 channels.`
-pub fn change_words(from: CardType, to: CardType, channels: u32) -> String {
-    let n = if channels == 1 { "1 channel".to_string() } else { format!("{channels} channels") };
-    match (from.has_channels(), to.has_channels()) {
-        (true, true) => format!(
+pub fn change_words(from: CardType, to: CardType, channels: Option<u32>) -> String {
+    let n = channels.map(|n| if n == 1 { "1 channel".to_string() } else { format!("{n} channels") });
+    match (n, to.has_channels()) {
+        (Some(n), true) => format!(
             "Its channels become {} (they were {}); PLC variables and descriptions stay. It keeps its {n}.",
             signal_words(to),
             signal_words(from)
         ),
-        (true, false) => format!("It cannot keep its {n}: {} has none.", with_article(to)),
-        (false, true) => "It takes the project's channel count for its new type.".to_string(),
-        (false, false) => "Neither type has channels.".to_string(),
+        (Some(n), false) => format!("It cannot keep its {n}: {} has none.", with_article(to)),
+        (None, true) => "It takes the project's channel count for its new type.".to_string(),
+        (None, false) => "Neither type has channels.".to_string(),
     }
 }

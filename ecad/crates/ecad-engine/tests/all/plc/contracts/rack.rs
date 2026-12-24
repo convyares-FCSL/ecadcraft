@@ -855,7 +855,6 @@ fn registry_a_entries() {
         "plc.dq.channels",
         "plc.ai.channels",
         "plc.ao.channels",
-        "plc.rtd.channels",
         "plc.iol.channels",
         "plc.card.caption",
         "plc.text.caption.show",

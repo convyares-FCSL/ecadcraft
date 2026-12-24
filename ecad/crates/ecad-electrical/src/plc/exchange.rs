@@ -29,37 +29,18 @@ pub(crate) const IMPORT_LABEL: &str = "Import an I/O list";
 /// Longest `name` given with `text`.
 pub(crate) const MAX_NAME: usize = 255;
 
-/// The normalised addresses of card `card`'s channels `idx`, with the rack's style and the card's
-/// word size read once per card (not once per channel).
-fn card_addresses(doc: &Document, plc: &Plc, card: &CardData, idx: &[u32]) -> Vec<Option<String>> {
-    use crate::plc::address;
-    let auto: Option<(address::Style, &address::Block, u32, u32)> = match (card.rack, plc.blocks.get(&card.id), card.slot) {
-        (crate::plc::rack::RackRef::Rack(r), Some(b), Some(slot)) => {
-            Some((address::Style::of_card(doc, r, card.id), b, slot, address::word_size(doc, card.id, card.ty)))
-        }
-        _ => None,
-    };
-    let output = address::shows_output(card.ty);
-    idx.iter()
-        .map(|i| {
-            let a = match card.chans.get(i).and_then(|c| c.typed.clone()) {
-                Some(t) => Some(t),
-                None => auto.as_ref().and_then(|(style, b, slot, word)| {
-                    address::automatic(*style, card.ty, b, *slot, *i, i.saturating_add(card.first), *word, output)
-                }),
-            };
-            a.and_then(|a| tagtable::key_of(&a))
-        })
-        .collect()
+/// The normalised address of each of card `card`'s channels `idx`.
+fn card_addresses(plc: &Plc, card: &CardData, idx: &[u32]) -> Vec<Option<String>> {
+    idx.iter().map(|i| plc.address_of(card.id, *i).0.and_then(|a| tagtable::key_of(&a))).collect()
 }
 
-/// The data type of a card type's channels on export: `Bool`, `Int`, `Word`.
-pub(crate) fn data_type(t: crate::plc::rack::CardType) -> &'static str {
-    use crate::plc::rack::CardType;
-    match t {
-        CardType::Di | CardType::Dq => "Bool",
-        CardType::Iol => "Word",
-        _ => "Int",
+/// The data type of a channel on export: `Bool`, `Word` for an IO-Link port, else `Int`.
+pub(crate) fn data_type(signal: Option<&ecad_model::objects::plc::Signal>) -> &'static str {
+    use ecad_model::objects::plc::ChannelKind;
+    match signal.map(ecad_model::objects::plc::Signal::kind) {
+        Some(ChannelKind::DigitalIn | ChannelKind::DigitalOut) => "Bool",
+        Some(ChannelKind::IoLink) => "Word",
+        Some(ChannelKind::AnalogIn | ChannelKind::AnalogOut | ChannelKind::Position | ChannelKind::Measurement) | None => "Int",
     }
 }
 
@@ -99,7 +80,7 @@ pub(crate) fn export_rows(doc: &Document, plc: &Plc, rack: Option<DeviceId>, f: 
             continue;
         }
         for row in iolist::rows_of(doc, plc, card) {
-            if row.is_free() {
+            if row.is_free() || (row.not_used && row.tag.is_none()) {
                 continue;
             }
             let Some(name) = row.tag.clone() else {
@@ -123,7 +104,7 @@ pub(crate) fn export_rows(doc: &Document, plc: &Plc, rack: Option<DeviceId>, f: 
                 out.rows.push(TagRow {
                     name: name.clone(),
                     address: a,
-                    data_type: data_type(card.ty).into(),
+                    data_type: data_type(row.signal.as_ref()).into(),
                     comment: row.text.clone().unwrap_or_default(),
                     extra: Some(tagtable::Extra {
                         card: row.card_tag.clone(),
@@ -206,7 +187,7 @@ pub(crate) fn plan_fill(doc: &Document, plc: &Plc, rows: &[TagRow], tags: bool, 
     let mut at: BTreeMap<String, (DeviceId, u32)> = BTreeMap::new();
     for card in iolist::cards_in_order(plc) {
         let idx = iolist::indexes(card);
-        for (i, a) in idx.iter().zip(card_addresses(doc, plc, card, &idx)) {
+        for (i, a) in idx.iter().zip(card_addresses(plc, card, &idx)) {
             if let Some(a) = a {
                 at.entry(a).or_insert((card.id, *i));
             }

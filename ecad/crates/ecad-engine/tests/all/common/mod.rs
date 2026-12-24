@@ -740,7 +740,7 @@ pub(crate) fn plc_raw(doc: &Document, c: DeviceId, k: &str, value: Option<&str>)
         "plc.slot" => m.slot = num(value).map(|n| u16::try_from(n).unwrap()),
         "plc.addr.start" => m.address.start = num(value),
         "plc.addr.size" => m.address.size = num(value),
-        "plc.channels" => m.function.groups_mut()[0].count = u16::try_from(num(value).unwrap_or(0)).unwrap(),
+        "plc.channels" => m.groups[0].count = u16::try_from(num(value).unwrap_or(0)).unwrap(),
         _ => {
             let rest = k.strip_prefix("plc.ch.").unwrap_or_else(|| panic!("not a module field: {k}"));
             let (i, what) = rest.split_once('.').unwrap();

@@ -11,6 +11,7 @@
 //! Excludes: drawing. Lists ▸ PLC draws the tiles in `ecad-app`; the sheet in
 //! [`crate::pages::generated`] (via `sheet_parts`).
 
+use ecad_model::objects::plc::{ChannelKind, Signal};
 use ecad_model::{DeviceId, Document, PageId, Subject};
 
 use crate::checks::{Fix, Object, Sentence};
@@ -58,6 +59,8 @@ pub struct Tile {
     pub kind: TileKind,
     /// Its PLC type; none for a free slot.
     pub ty: Option<CardType>,
+    /// That type as a person reads it, one of their own by its name.
+    pub type_name: String,
     /// Its slot (none for the rack tile and a card in no rack).
     pub slot: Option<u32>,
     /// `Slot 2`, [`HEAD`], `No rack`.
@@ -164,23 +167,17 @@ pub(crate) fn squares_of(card: &CardData, checked: &[u32]) -> Vec<Square> {
 
 /// The card's address spans (inputs, outputs) as `I0.0–I1.7`, each `None` when it has none.
 pub fn spans(plc: &Plc, card: &CardData) -> (Option<String>, Option<String>) {
-    let last = card.channels.saturating_sub(1);
+    // The first and the last of its channels that go that way.
     let span = |output: bool| -> Option<String> {
-        if card.channels == 0 {
-            return None;
-        }
-        let a = plc.automatic(card.id, 0, output)?;
-        let b = plc.automatic(card.id, last, output)?;
+        let goes = |i: &u32| card.signal(*i).is_some_and(|s| if output { s.direction().sets() } else { s.direction().reads() });
+        let a = plc.automatic(card.id, (0..card.channels).find(goes)?, output)?;
+        let b = plc.automatic(card.id, (0..card.channels).rfind(goes)?, output)?;
         Some(if a == b { a } else { format!("{a}\u{2013}{b}") })
     };
-    match card.ty {
-        CardType::Iol => (span(false), span(true)),
-        t if crate::plc::address::shows_output(t) => (None, span(true)),
-        _ => (span(false), None),
-    }
+    (span(false), span(true))
 }
 
-/// `I0.0–I1.7` (inputs, then outputs for IO-Link: `IW12–IW18 / QW0–QW6`); `—` when the card has no
+/// `I0.0–I1.7` (inputs, then outputs: `IW12–IW18 / QW0–QW6`); `—` when the card has no
 /// automatic addresses.
 pub(crate) fn range_words(plc: &Plc, card: &CardData) -> String {
     match spans(plc, card) {
@@ -190,29 +187,28 @@ pub(crate) fn range_words(plc: &Plc, card: &CardData) -> String {
     }
 }
 
-/// The kind words of slot `c`, of type `ty` with `n` channels: `16 inputs, 24 V`, `16 outputs, relay`,
-/// `4 analogue in, 4–20 mA`, `CPU`, `power`, `comms, PROFINET, 2 ports`. The words after the comma
-/// are the module's signal, or a communication module's protocol and ports.
-pub(crate) fn kind_sentence(doc: &Document, c: DeviceId, ty: CardType, n: u32) -> Sentence {
-    let count = |one: &'static str, many: &'static str| Sentence::new(if n == 1 { one } else { many }).with("n", n);
+/// The kind words of slot `c`, of type `ty`: `16 inputs, 24 V`, `16 outputs, relay`, `4 analogue in, 4..20 mA`,
+/// `8 inputs, 8 outputs`, `CPU`, `power`, `comms, PROFINET, 2 ports`. A slot with channels says how many of each kind, and
+/// their signal when they all carry one; a type of its own is said before them.
+pub(crate) fn kind_sentence(doc: &Document, c: DeviceId, ty: CardType) -> Sentence {
     let base = match ty {
-        CardType::Cpu => Sentence::new("CPU"),
-        CardType::Im => Sentence::new("bus coupler"),
-        CardType::Di => count("{n} input", "{n} inputs"),
-        CardType::Dq => count("{n} output", "{n} outputs"),
-        CardType::Ai => Sentence::new("{n} analogue in").with("n", n),
-        CardType::Ao => Sentence::new("{n} analogue out").with("n", n),
-        CardType::Rtd => Sentence::new("{n} RTD").with("n", n),
-        CardType::Iol => Sentence::new("{n} IO-Link").with("n", n),
-        CardType::Ps | CardType::Pm => Sentence::new("power"),
-        CardType::Cm => Sentence::new("comms"),
-        CardType::Module => match crate::plc::edit::module_of(doc, c) {
-            Some(m) => Sentence::new("{function}").with("function", m.function.word().replace('_', " ")),
-            None => Sentence::new("slot"),
-        },
+        CardType::Cpu => Some(Sentence::new("CPU")),
+        CardType::Im => Some(Sentence::new("bus coupler")),
+        CardType::Ps | CardType::Pm => Some(Sentence::new("power")),
+        CardType::Cm => Some(Sentence::new("comms")),
+        CardType::Drive => Some(Sentence::new("drive")),
+        CardType::SafetyLogic => Some(Sentence::new("safety logic")),
+        CardType::PotentialDistribution => Some(Sentence::new("potential distribution")),
+        CardType::Fusing => Some(Sentence::new("fusing")),
+        CardType::EndCap => Some(Sentence::new("end cap")),
+        CardType::Shield => Some(Sentence::new("shield")),
+        CardType::Custom => Some(Sentence::new("{name}").with("name", crate::plc::rack::type_name_of(doc, c, ty))),
+        CardType::Di | CardType::Dq | CardType::Ai | CardType::Ao | CardType::Mixed | CardType::Iol | CardType::Position | CardType::Measurement => {
+            None
+        }
     };
-    let Some(m) = crate::plc::edit::module_of(doc, c) else { return base };
-    if let ecad_model::objects::plc::ModuleFunction::Communication(ecad_model::objects::plc::Communication::Link(link)) = &m.function {
+    let Some(m) = crate::plc::edit::module_of(doc, c) else { return base.unwrap_or_else(|| Sentence::new("slot")) };
+    if let (Some(base), ecad_model::objects::plc::PlcType::Communication(link)) = (&base, &m.plc_type) {
         let with = |t| Sentence::new(t).with("base", base.clone()).with("protocol", link.protocol.label().to_string());
         return match link.ports.len() {
             0 => with("{base}, {protocol}"),
@@ -220,10 +216,49 @@ pub(crate) fn kind_sentence(doc: &Document, c: DeviceId, ty: CardType, n: u32) -
             n => with("{base}, {protocol}, {n} ports").with("n", n),
         };
     }
-    match m.signal_of(0) {
-        Some(s) if ty.has_channels() => Sentence::new("{base}, {signal}").with("base", base).with("signal", s.label().to_string()),
-        _ => base,
+    let mut counts: Vec<(ChannelKind, u32)> = Vec::new();
+    let mut carried: Vec<&Signal> = Vec::new();
+    for s in (0..m.channel_count()).filter_map(|i| m.signal_of(i)) {
+        match counts.iter_mut().find(|(k, _)| *k == s.kind()) {
+            Some((_, n)) => *n += 1,
+            None => counts.push((s.kind(), 1)),
+        }
+        if !carried.contains(&s) {
+            carried.push(s);
+        }
     }
+    if counts.is_empty() {
+        counts.extend(ty.first_signal().map(|s| (s.kind(), 0)));
+    }
+    let mut parts: Vec<Sentence> = base.into_iter().collect();
+    parts.extend(counts.into_iter().map(|(k, n)| channels_sentence(k, n)));
+    // An IO-Link port says so by its kind already.
+    if let [only] = carried.as_slice()
+        && only.kind() != ChannelKind::IoLink
+    {
+        parts.push(Sentence::new("{signal}").with("signal", only.label().to_string()));
+    }
+    match parts.len() {
+        0 => Sentence::new("slot"),
+        1 => parts.pop().unwrap_or_else(Sentence::none),
+        _ => Sentence::new("{parts}").with("parts", crate::checks::Fill::Saids(parts)),
+    }
+}
+
+/// `16 inputs`: how many channels of `kind`.
+fn channels_sentence(kind: ChannelKind, n: u32) -> Sentence {
+    Sentence::new(match (kind, n) {
+        (ChannelKind::DigitalIn, 1) => "{n} input",
+        (ChannelKind::DigitalIn, _) => "{n} inputs",
+        (ChannelKind::DigitalOut, 1) => "{n} output",
+        (ChannelKind::DigitalOut, _) => "{n} outputs",
+        (ChannelKind::AnalogIn, _) => "{n} analogue in",
+        (ChannelKind::AnalogOut, _) => "{n} analogue out",
+        (ChannelKind::IoLink, _) => "{n} IO-Link",
+        (ChannelKind::Position, _) => "{n} position",
+        (ChannelKind::Measurement, _) => "{n} measurement",
+    })
+    .with("n", n)
 }
 
 /// The card's type name (when it has no description): `Output card`.
@@ -235,32 +270,36 @@ pub fn type_name(t: CardType) -> &'static str {
         CardType::Dq => "Digital outputs",
         CardType::Ai => "Analogue inputs",
         CardType::Ao => "Analogue outputs",
-        CardType::Rtd => "RTD and thermocouple inputs",
+        CardType::Mixed => "Mixed channels",
         CardType::Iol => "IO-Link ports",
         CardType::Ps => "Power supply",
         CardType::Pm => "Power feed",
         CardType::Cm => "Communication",
-        CardType::Module => "Other type",
+        CardType::Position => "Position",
+        CardType::Drive => "Drive",
+        CardType::Measurement => "Measurement",
+        CardType::SafetyLogic => "Safety logic",
+        CardType::PotentialDistribution => "Potential distribution",
+        CardType::Fusing => "Fusing",
+        CardType::EndCap => "End cap",
+        CardType::Shield => "Shield",
+        CardType::Custom => "Other type",
     }
 }
 
-/// Node head or slot `c`'s own description (not the name of the body of its type `ty`, which a placement writes), if any.
-pub(crate) fn description(doc: &Document, c: DeviceId, ty: CardType) -> Option<String> {
-    let builtin = ty.body().map(crate::symbols::catalogue::starter).map(|s| s.name);
-    doc.devices()
-        .get(&c)
-        .and_then(|x| x.description.as_ref())
-        .map(|v| v.as_str())
-        .filter(|v| !v.is_empty() && Some(*v) != builtin)
-        .map(str::to_string)
+/// Node head or slot `c`'s own description (not the name of a built-in slot body, which a placement writes), if any.
+pub(crate) fn description(doc: &Document, c: DeviceId) -> Option<String> {
+    use crate::symbols::{StarterKey, catalogue::starter};
+    let is_body = |v: &str| CardType::ALL.into_iter().filter_map(CardType::body).chain([StarterKey::Plcrtd]).any(|k| starter(k).name == v);
+    doc.devices().get(&c).and_then(|x| x.description.as_ref()).map(|v| v.as_str()).filter(|v| !v.is_empty() && !is_body(v)).map(str::to_string)
 }
 
 /// `DQ 16`, or the card's description when it has one.
 pub(crate) fn what_words(card: &CardData) -> String {
     match &card.description {
         Some(d) => d.clone(),
-        None if card.ty.has_channels() => format!("{} {}", card.ty.code(), card.channels),
-        None => card.ty.shown().to_string(),
+        None if card.has_channels => format!("{} {}", card.type_name, card.channels),
+        None => card.type_name.clone(),
     }
 }
 
@@ -270,20 +309,24 @@ pub fn card_tile(doc: &Document, plc: &Plc, card: &CardData, head: String) -> Ti
     Tile {
         kind: TileKind::Card(card.id),
         ty: Some(card.ty),
+        type_name: card.type_name.clone(),
         slot: card.slot.filter(|_| matches!(card.rack, RackRef::Rack(_))),
         head,
         tag: card.tag.clone(),
         what: what_words(card),
-        range: if card.ty.has_channels() { range_words(plc, card) } else { String::new() },
-        squares: if card.ty.has_channels() { squares_of(card, &checked) } else { Vec::new() },
+        range: if card.has_channels { range_words(plc, card) } else { String::new() },
+        squares: if card.has_channels { squares_of(card, &checked) } else { Vec::new() },
         counts: card.counts(),
         pages: pages_of(doc, card.id),
         checks,
         place: first_place(doc, card.id),
-        drawn: if card.ty.has_channels() { card.chans.values().any(|c| !c.cells.is_empty()) } else { !pages_of(doc, card.id).is_empty() },
+        drawn: if card.has_channels { card.chans.values().any(|c| !c.cells.is_empty()) } else { !pages_of(doc, card.id).is_empty() },
         kind_words: card.kind.english(),
         kind_said: card.kind.clone(),
-        title: card.description.clone().unwrap_or_else(|| type_name(card.ty).to_string()),
+        title: card.description.clone().unwrap_or_else(|| match card.ty {
+            CardType::Custom => card.type_name.clone(),
+            ty => type_name(ty).to_string(),
+        }),
     }
 }
 
@@ -292,6 +335,7 @@ fn free_tile(slot: u32) -> Tile {
     Tile {
         kind: TileKind::Free,
         ty: None,
+        type_name: String::new(),
         slot: Some(slot),
         head: format!("Slot {slot}"),
         tag: "Free".into(),
@@ -362,6 +406,7 @@ pub fn rack_tiles(doc: &Document, plc: &Plc, rack: &RackData) -> Vec<Tile> {
     let mut out = vec![Tile {
         kind: TileKind::Rack(rack.id),
         ty: Some(rack.ty),
+        type_name: rack.ty.shown().to_string(),
         slot: None,
         head: HEAD.into(),
         tag: rack.tag.clone(),

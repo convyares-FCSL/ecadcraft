@@ -172,7 +172,7 @@ fn edit_lines_follow_the_column() {
         card_tag: "-A02".into(),
         rack: None,
         slot: None,
-        ty: "DI",
+        ty: "DI".into(),
         channel: 3,
         index: 3,
         address: None,
@@ -194,6 +194,9 @@ fn edit_lines_follow_the_column() {
         safe_fixed: None,
         safety: false,
         signal: None,
+        mixed: false,
+        not_used: false,
+        filler: None,
         more: 0,
         test: Default::default(),
     };

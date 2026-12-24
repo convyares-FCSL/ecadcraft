@@ -2,7 +2,7 @@
 //! one `ModifyDevice` with the typed field, as the agent.
 
 use ecad_mcp::{EcadMcp, Options};
-use ecad_model::objects::plc::ModuleFunction;
+use ecad_model::objects::plc::PlcType;
 use ecad_model::{Author, DeviceType, Op};
 use serde_json::json;
 
@@ -22,6 +22,6 @@ fn setprop_on_a_module_records_modify_device() {
     assert_eq!(last.author, Author::Agent(AGENT.into()));
     let [Op::ModifyDevice { after, .. }] = last.ops.as_slice() else { panic!("one ModifyDevice: {:?}", last.ops) };
     let DeviceType::PlcModule(m) = &after.device_type else { panic!("a module: {:?}", after.device_type) };
-    assert!(matches!(m.function, ModuleFunction::DigitalIn(_)));
+    assert_eq!(m.plc_type, PlcType::DigitalIn);
     assert_eq!(m.channel(2).and_then(|x| x.text.as_ref()).map(|t| t.as_str()), Some("Door closed"));
 }

@@ -20,6 +20,7 @@ use ecad_model::geometry::units::{Degrees, Radians};
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::document::book::Book;
+use ecad_model::objects::plc::Signal;
 use ecad_model::{
     ChannelRole, ConnectionPoint, ConnectionPointId, DeviceId, Document, IdAllocator, Ledger, Op, PageId, Placement, Pt, Style, Subject, Word,
 };
@@ -33,7 +34,8 @@ use crate::plc::channels::{
     Join, MAX_FENCE, MAX_INDEX, MAX_PIN, ch_value, channels_words, first_number, land_cell, landings, new_card_ops, numbered_for, pins_for,
     plan_cell, point_of, points, renumber, role_at, role_named, roles_of, spacing_refusal,
 };
-use crate::plc::rack::{self, CardType, IO_TYPES, MAX_CHANNELS, RackRef, SLOT_TYPES, card_named, channel_count, rack_named, with_article};
+use crate::plc::points::{Wiring, wiring_of};
+use crate::plc::rack::{self, CardType, IO_TYPES, MAX_CHANNELS, RackRef, card_named, channel_count, has_channels, rack_named, with_article};
 use crate::plc::signals;
 
 // ---------------------------------------------------------------- slots and slot types
@@ -93,8 +95,8 @@ pub(crate) struct CardTypePlan {
 /// the new one's; safe states the new type cannot hold are cleared. Channel cells already drawn keep
 /// their own symbols (a `channel-type` Check says so).
 ///
-/// A slot keeps its channel count where the new type has channels. One drawn nowhere yet changes to any of
-/// [`SLOT_TYPES`]; nothing of it is on a page to follow.
+/// A slot keeps its channel count where the new type has channels, and they all carry the new type's signal. One
+/// drawn nowhere yet changes from any type to any; nothing of it is on a page to follow.
 ///
 /// # Errors
 /// No such slot, not an I/O slot (once drawn), no slot body drawn, or a signal (a channel in use, named or
@@ -104,7 +106,7 @@ pub(crate) fn plan_card_type(doc: &Document, ids: &mut IdAllocator, card: &str, 
     let who = crate::devices::tags::tag_words(doc, c);
     let from = card_type_of(doc, c).ok_or_else(|| CmdError::refused(format!("{who} is not a PLC slot.")))?;
     let undrawn = doc.representations_of(Subject::Device(c)).next().is_none();
-    if !IO_TYPES.contains(&from) && !(undrawn && SLOT_TYPES.contains(&from)) {
+    if !undrawn && !IO_TYPES.contains(&from) {
         return Err(CmdError::refused(format!("{who} is a {}; only an I/O slot's type can be changed.", from.noun())));
     }
     if from == to {
@@ -118,14 +120,13 @@ pub(crate) fn plan_card_type(doc: &Document, ids: &mut IdAllocator, card: &str, 
     }
     // No signal may be left on a channel the new type does not have:
     // a channel in use, named or drawn at or past the new count refuses it.
-    // The new type's function, with the project's channel count for it.
+    // The new type, with the project's channel count for it.
     let mut new_type = crate::plc::types::new_type(doc, &crate::plc::types::of_card(to));
     let count = channel_count(doc, c);
     if let ecad_model::DeviceType::PlcModule(m) = &mut new_type
-        && from.has_channels()
-        && let [g] = m.function.groups_mut().as_mut_slice()
+        && has_channels(doc, c)
     {
-        g.count = u16::try_from(count).unwrap_or(ecad_model::objects::plc::MAX_CHANNELS);
+        m.set_channel_count(u16::try_from(count).unwrap_or(ecad_model::objects::plc::MAX_CHANNELS));
     }
     let ecad_model::DeviceType::PlcModule(new_module) = &new_type else { return Err(CmdError::refused("That type is not a slot's.")) };
     let room = new_module.channel_count();
@@ -191,22 +192,24 @@ pub(crate) fn plan_card_type(doc: &Document, ids: &mut IdAllocator, card: &str, 
     if let Some(d) = comp.definition.filter(|d| old_defs.contains(d)) {
         ops.push(Op::SetDeviceDefinition { id: c, before: Some(d), after: Some(def) });
     }
-    // The function follows the type; the module's station, slot, attributes, pinned block and its
-    // channels' data stay (a safe state the new type cannot hold goes).
-    let mut function = new_module.function.clone();
-    let mut probe = ecad_model::objects::plc::PlcModule::new(function.clone());
+    // The module's station, slot, attributes, pinned block and its channels' data stay; what they carry follows the
+    // type, and a safe state they cannot hold then goes.
+    let mut probe = new_module.clone();
     if let Some(m) = crate::plc::edit::module_of(doc, c) {
         for (i, ch) in m.channels() {
-            let mut ch = ch.clone();
-            if ch.safe.as_ref().is_some_and(|s| signals::safe_value(Some(to), Some(&s.to_string())).is_err()) {
+            let kind = probe.signal_of(i).map(Signal::kind);
+            let mut ch = ecad_model::objects::plc::Channel { signal: None, ..ch.clone() };
+            if ch.safe.as_ref().is_some_and(|s| signals::safe_value(kind, Some(&s.to_string())).is_err()) {
                 ch.safe = None;
             }
             probe.edit_channel(i, |x| *x = ch);
         }
-        function = probe.function;
     }
-    crate::plc::edit::module(doc, &mut ops, c, |m| m.function = function);
-    let message = format!("{who} is now {}. {}", with_article(to), rack::change_words(from, to, count));
+    crate::plc::edit::module(doc, &mut ops, c, |m| {
+        m.plc_type = probe.plc_type;
+        m.groups = probe.groups;
+    });
+    let message = format!("{who} is now {}. {}", with_article(to), rack::change_words(from, to, has_channels(doc, c).then_some(count)));
     Ok(CardTypePlan { card: c, ops, message })
 }
 
@@ -422,7 +425,7 @@ pub fn channel_number(text: &str) -> Result<u32, CmdError> {
 pub fn channel_card(doc: &Document, card: &str) -> Result<(DeviceId, CardType), CmdError> {
     let c = card_named(doc, card)?;
     let t = card_type_of(doc, c).ok_or(CmdError::refused("Not a PLC slot."))?;
-    if !t.has_channels() {
+    if !has_channels(doc, c) {
         return Err(CmdError::refused(format!("{} is a {}; it has no channels.", crate::devices::tags::tag_words(doc, c), t.noun())));
     }
     Ok((c, t))
@@ -433,6 +436,8 @@ pub fn channel_card(doc: &Document, card: &str) -> Result<(DeviceId, CardType), 
 pub struct FenceInput {
     /// A new slot's type; absent: DI.
     pub ty: Option<CardType>,
+    /// What a new slot's channels carry; absent: its type's first signal.
+    pub signal: Option<String>,
     /// The first channel number, as shown.
     pub first: Option<u32>,
     /// The point role landed on each wire.
@@ -463,7 +468,8 @@ pub struct ChannelsPlan {
 }
 
 /// `plcchannels {card?, type?, first?, point?, from, to}`: one channel cell on
-/// each wire the line crosses, in order, of slot `card` (or a new slot of type `ty`).
+/// each wire the line crosses, in order, of slot `card` (or a new slot of type `ty`). One line draws channels wired
+/// alike: as the first of them.
 ///
 /// # Errors
 /// An unknown type or point, no wire or too many crossed, cells too close, no channel left, or a
@@ -486,11 +492,21 @@ pub fn plan_channels(
     if found.members.is_empty() {
         return Err(CmdError::refused("The line crosses no wire. Draw it across the wires to land."));
     }
-    let cell = match card {
-        Some((c, _)) => crate::plc::points::cell_of_card(doc, c, t),
-        None => t.cell(),
-    };
-    let starter = cell.map(crate::symbols::catalogue::starter).ok_or(CmdError::refused("No channel symbol for that type."))?;
+    // The cell of the channel the line starts at; it takes the channels wired as that one.
+    const NO_CELL: &str = "No channel symbol draws that signal.";
+    let wiring = match card {
+        Some((c, _)) => {
+            let drawn = points(doc, c);
+            let at = input.first.map(|x| x.saturating_sub(first_number(doc, c)));
+            wiring_of(doc, c, at.or_else(|| (0..channel_count(doc, c)).find(|i| !drawn.contains_key(i))).unwrap_or(0))
+        }
+        None => match (&input.signal, t.first_signal()) {
+            (Some(s), Some(of)) => Wiring::of(&signals::signal_named(of.kind(), s)?),
+            (_, of) => of.as_ref().and_then(Wiring::of),
+        },
+    }
+    .ok_or(CmdError::refused(NO_CELL))?;
+    let starter = crate::symbols::catalogue::starter(wiring.cell());
     let point_role = match &input.point {
         Some(w) => Some(role_named(starter, w)?),
         None => None,
@@ -498,7 +514,7 @@ pub fn plan_channels(
     let landings = landings(doc, starter, &found.members, point_role);
     // Cells are one width apart at least, or they overlap.
     let anchors: Vec<crate::cables::slash::Crossing> = landings.iter().filter_map(|l| l.points.first().map(|x| x.1)).collect();
-    if let Some(e) = spacing_refusal(doc, starter, t, &anchors) {
+    if let Some(e) = spacing_refusal(doc, starter, wiring, &anchors) {
         return Err(CmdError::refused(e));
     }
     let mut ops = Vec::new();
@@ -507,6 +523,7 @@ pub fn plan_channels(
         Some((c, _)) => (c, crate::devices::tags::tag_words(doc, c), false),
         None => {
             let (c, tag) = new_card_ops(ledger, ids, high, starter, def, None, &mut ops)?;
+            crate::plc::types::shape_new_card(&mut ops, c, crate::plc::types::NewCard { channels: None, signal: input.signal.clone() })?;
             (c, tag, true)
         }
     };
@@ -519,7 +536,7 @@ pub fn plan_channels(
     };
     let mut placed: Vec<u32> = Vec::new();
     for _ in &landings {
-        while pts.contains_key(&next) && next < MAX_INDEX {
+        while (pts.contains_key(&next) || !(new || wiring_of(doc, card, next) == Some(wiring))) && next < MAX_INDEX {
             next += 1;
         }
         if !new && next >= channel_count(doc, card).max(MAX_CHANNELS) {
@@ -574,6 +591,37 @@ pub fn plan_channels(
     Ok(ChannelsPlan { ops, card, tag, ty: t, starter: starter.key, placed, first, pins: all_pins, wires, renumbered })
 }
 
+/// The cells that draw channels of a slot, each its own: a channel whose signal no cell draws has none.
+struct Cells(Vec<(u32, &'static crate::symbols::Starter)>);
+
+impl Cells {
+    fn of(doc: &Document, c: DeviceId, channels: &[u32]) -> Cells {
+        let cell = |i: &u32| wiring_of(doc, c, *i).map(|w| (*i, crate::symbols::catalogue::starter(w.cell())));
+        Cells(channels.iter().filter_map(cell).collect())
+    }
+
+    fn first(&self) -> Option<&'static crate::symbols::Starter> {
+        self.0.first().map(|(_, s)| *s)
+    }
+
+    fn widest(&self) -> f64 {
+        self.0.iter().map(|(_, s)| s.size().0).fold(0.0, f64::max)
+    }
+
+    /// The definition of each cell, embedded by `ops` where the project has it not yet.
+    fn definitions(
+        &self, doc: &Document, ids: &mut IdAllocator, ops: &mut Vec<Op>,
+    ) -> Result<BTreeMap<crate::symbols::StarterKey, ecad_model::DefinitionId>, CmdError> {
+        let mut out = BTreeMap::new();
+        for (_, s) in &self.0 {
+            if !out.contains_key(&s.key) {
+                out.insert(s.key, crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, s, ops)?);
+            }
+        }
+        Ok(out)
+    }
+}
+
 /// Where `plcchannels rest` draws: the first cell's place and the distance between cells.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct RestAt {
@@ -605,10 +653,10 @@ pub fn plan_rest(
     if missing.is_empty() {
         return Err(CmdError::refused(format!("Every channel of {tag} is drawn ({n}).")));
     }
-    let starter = crate::plc::points::cell_of_card(doc, c, t)
-        .map(crate::symbols::catalogue::starter)
-        .ok_or(CmdError::refused("No channel symbol for that type."))?;
-    let width = starter.size().0;
+    let cells_of = Cells::of(doc, c, &missing);
+    let starter = cells_of.first().ok_or(CmdError::refused("No channel symbol draws its signals."))?;
+    let missing: Vec<u32> = cells_of.0.iter().map(|(i, _)| *i).collect();
+    let width = cells_of.widest();
     if let Some(p) = place.pitch
         && !(p.is_finite() && p >= width - 1e-6 && p <= MAX_PITCH)
     {
@@ -616,42 +664,52 @@ pub fn plan_rest(
             "A pitch of {p} mm does not fit {tag}'s cells: give {width}–{MAX_PITCH} mm (a cell is {width} mm wide)."
         )));
     }
-    // The slot's cells on this page: (origin, rotation).
-    let mut cells: Vec<(Pt, Radians)> = Vec::new();
+    // The slot's cells on this page: (origin, rotation, width).
+    let mut cells: Vec<(Pt, Radians, f64)> = Vec::new();
     for (_, r) in doc.representations_of(Subject::Device(c)).filter(|(_, r)| r.page == page) {
         let Some(st) = crate::devices::tags::rep_starter(doc, r) else { continue };
         if crate::plc::channels::cell_type(st).is_none() {
             continue;
         }
         if let Some((_, pl)) = crate::devices::tags::rep_definition(doc, r) {
-            cells.push((pl.origin, pl.rotation));
+            cells.push((pl.origin, pl.rotation, st.size().0));
         }
     }
     cells.sort_by(|a, b| a.0.x.total_cmp(&b.0.x));
     let last = cells.last().copied();
     // As the slot's last two cells on the last one's line are spaced, when they are at least a cell apart.
-    let drawn_pitch = last.and_then(|(q, _)| {
-        let prev = cells.iter().rev().skip(1).find(|(o, _)| (o.y - q.y).abs() <= 1.0)?;
+    let drawn_pitch = last.and_then(|(q, ..)| {
+        let prev = cells.iter().rev().skip(1).find(|(o, ..)| (o.y - q.y).abs() <= 1.0)?;
         Some(q.x - prev.0.x).filter(|d| *d >= width - 1e-6 && *d <= MAX_PITCH)
     });
-    let pitch = place.pitch.or(drawn_pitch).unwrap_or(width);
+    let pitch = place.pitch.or(drawn_pitch);
+    let first_width = starter.size().0;
     // To the right of the slot's last cell on this page and turned as it is (so they join its frame), else at `at`.
     let (start, rotation) = match at {
         Some(q) => (q, Radians(0.0)),
         None => last
-            .map(|(q, rot)| (Pt::new(q.x + pitch, q.y), rot))
+            .map(|(q, rot, w)| (Pt::new(q.x + pitch.unwrap_or((w + first_width) / 2.0), q.y), rot))
             .ok_or(CmdError::refused("No cell of this slot is on this page: give `at`, the first cell's place."))?,
     };
     let mut ops = Vec::new();
-    let def = crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, starter, &mut ops)?;
-    let roles = roles_of(starter);
+    let defs = cells_of.definitions(doc, ids, &mut ops)?;
     let mut used = crate::devices::placing::labels_of(doc, c);
     let numbered = numbered_for(doc, c, None);
-    for (k, i) in missing.iter().enumerate() {
+    let mut x = start.x;
+    let mut before = first_width;
+    for (k, (i, starter)) in cells_of.0.iter().enumerate() {
+        let roles = roles_of(starter);
         let pins = pins_for(doc, Some(c), numbered, *i, &roles, &mut used);
         let j = Join { index: *i, pins: roles.iter().copied().zip(pins).collect(), renumbered: Vec::new() };
-        let dx = pitch * k as f64;
-        let pl = Placement { origin: Pt::new(start.x + dx, start.y), rotation, mirror: false, scale: 1.0 };
+        let w = starter.size().0;
+        x = match pitch {
+            Some(p) => start.x + p * k as f64,
+            None if k == 0 => x,
+            None => x + (before + w) / 2.0,
+        };
+        before = w;
+        let pl = Placement { origin: Pt::new(x, start.y), rotation, mirror: false, scale: 1.0 };
+        let def = defs.get(&starter.key).copied().ok_or(CmdError::refused("No channel symbol draws its signals."))?;
         plan_cell(ids, page, style.clone(), def, starter, c, &j, pl, &mut ops)?;
     }
     Ok(ChannelsPlan { ops, card: c, tag, ty: t, starter: starter.key, placed: missing, first, pins: Vec::new(), wires: 0, renumbered: false })
@@ -664,7 +722,7 @@ pub(crate) struct ChannelInput {
     pub channel: Option<u32>,
     /// The 0-based index, standing for `channel` when that is absent.
     pub index: Option<u32>,
-    /// `text`, `address`, `tag` and `safe` as given, in that order: null (`None`) clears.
+    /// `kind`, `signal`, `text`, `address`, `tag`, `safe` and `not_used` as given, in that order: null (`None`) clears.
     pub values: Vec<(&'static str, Option<String>)>,
     /// `{role: pin}`; `Some(None)`: given as null.
     pub pins: Option<Option<BTreeMap<String, String>>>,
@@ -687,7 +745,7 @@ pub(crate) struct ChannelPlan {
     pub who: String,
 }
 
-/// `plcchannel {card, channel, text?, address?, tag?, safe?, pins?, move_to?, terminal?}`:
+/// `plcchannel {card, channel, kind?, signal?, not_used?, text?, address?, tag?, safe?, pins?, move_to?, terminal?}`:
 /// one channel's data. `move_to` (a Checks fix) gives the points of one drawn copy of
 /// the channel (`connection_point`, or the last-drawn copy) the channel numbered `move_to`.
 ///
@@ -695,7 +753,7 @@ pub(crate) struct ChannelPlan {
 /// No such slot or channel, a value that does not read, a duplicate tag or pin, or a channel drawn
 /// already.
 pub(crate) fn plan_channel(doc: &Document, card: &str, input: &ChannelInput) -> Result<ChannelPlan, CmdError> {
-    let (c, t) = channel_card(doc, card)?;
+    let (c, _) = channel_card(doc, card)?;
     let who = crate::devices::tags::tag_words(doc, c);
     let first = first_number(doc, c);
     let shown = input.channel.or(input.index.map(|i| i.saturating_add(first))).unwrap_or(first);
@@ -707,12 +765,21 @@ pub(crate) fn plan_channel(doc: &Document, card: &str, input: &ChannelInput) -> 
     }
     let mut ops = Vec::new();
     let mut said = Vec::new();
+    let mut carries_other = false;
     for (what, given) in &input.values {
-        let value = match given {
-            None => None,
-            // The safe state by the slot's type.
-            Some(x) if *what == signals::SAFE => signals::safe_value_on(doc, c, t, Some(x))?,
-            Some(x) => ch_value(what, Some(x))?,
+        // As the changes before it leave the channel: a kind, then a signal of that kind.
+        let now = match crate::plc::edit::current(doc, &ops, c).map(|d| d.device_type) {
+            Some(ecad_model::DeviceType::PlcModule(m)) => m,
+            _ => return Err(CmdError::refused(format!("{who} is not a PLC slot."))),
+        };
+        let kind = now.signal_of(i).map(Signal::kind);
+        let value = match (given, kind) {
+            (None, _) => None,
+            // The safe state by what the channel carries.
+            (Some(x), _) if *what == signals::SAFE => signals::safe_value_on(doc, c, kind, Some(x))?,
+            (Some(x), Some(k)) if *what == signals::SIGNAL => Some(signals::signal_named(k, x)?.text()),
+            (Some(x), _) if *what == signals::KIND => Some(signals::kind_code(signals::kind_named(x)?).to_string()),
+            (Some(x), _) => ch_value(what, Some(x))?,
         };
         // A tag is unique in its PLC, compared without case.
         if *what == signals::TAG
@@ -721,7 +788,7 @@ pub(crate) fn plan_channel(doc: &Document, card: &str, input: &ChannelInput) -> 
         {
             return Err(CmdError::refused(signals::duplicate_words(doc, tag, holder)));
         }
-        let before = crate::plc::channels::field(doc, c, i, what);
+        let before = crate::plc::channels::field_in(&now, i, what);
         if before != value {
             said.push(format!(
                 "{what} {} → {}",
@@ -729,7 +796,16 @@ pub(crate) fn plan_channel(doc: &Document, card: &str, input: &ChannelInput) -> 
                 value.as_deref().map_or("(none)".to_string(), |a| format!("\"{a}\""))
             ));
             crate::plc::channels::set_field(doc, &mut ops, c, i, what, value.as_deref())?;
+            carries_other |= [signals::KIND, signals::SIGNAL].contains(what);
         }
+    }
+    if carries_other && input.pins.is_none() {
+        // The pins laid out for the slot's other channels follow what this one takes.
+        let mut all = Vec::new();
+        for op in ops {
+            all.extend(crate::plc::channels::with_pins(doc, op)?);
+        }
+        ops = all;
     }
     if let Some(pins) = &input.pins {
         let m = pins.as_ref().ok_or(CmdError::input("`pins` must be {role: pin}"))?;
@@ -806,10 +882,10 @@ pub fn title(doc: &Document, card: DeviceId, ty: CardType) -> String {
         (RackRef::Rack(r), s) => (crate::devices::tags::tag_words(doc, r), s),
         (_, s) => (String::new(), s),
     };
-    let channels = if ty.has_channels() { rack::channel_count(doc, card).to_string() } else { String::new() };
+    let channels = if has_channels(doc, card) { rack::channel_count(doc, card).to_string() } else { String::new() };
     let t = pattern
         .replace("{tag}", &crate::devices::tags::tag_words(doc, card))
-        .replace("{type}", ty.code())
+        .replace("{type}", &if ty.body().is_some() { ty.code().to_string() } else { rack::type_name_of(doc, card, ty) })
         .replace("{channels}", &channels)
         .replace("{rack}", &rack)
         .replace("{slot:02}", &slot.map(|s| format!("{s:02}")).unwrap_or_default())
@@ -833,7 +909,7 @@ pub struct PageCard {
     pub tag: String,
     /// Its channel count (0 without channels).
     pub n: u32,
-    /// The channel indexes not drawn yet.
+    /// The channel indexes not drawn yet that a cell draws.
     pub missing: Vec<u32>,
     /// Whether the body is drawn too (it is drawn nowhere yet).
     pub body: bool,
@@ -847,18 +923,17 @@ pub fn page_card(doc: &Document, card: &str) -> Result<PageCard, CmdError> {
     let card = crate::devices::tags::device_named(doc, card)?;
     let tag = crate::devices::tags::tag_words(doc, card);
     let ty = card_type_of(doc, card).ok_or_else(|| CmdError::refused(format!("{tag} is not a PLC node or slot.")))?;
-    let n = if ty.has_channels() { rack::channel_count(doc, card) } else { 0 };
+    let n = rack::channel_count(doc, card);
     let pts = points(doc, card);
-    let missing: Vec<u32> = (0..n).filter(|i| !pts.contains_key(i)).collect();
-    let body = !body_drawn(doc, card);
+    let missing: Vec<u32> = (0..n).filter(|i| !pts.contains_key(i) && wiring_of(doc, card, *i).is_some()).collect();
+    let body = !body_drawn(doc, card) && ty.body().is_some();
+    if missing.is_empty() && !body && doc.representations_of(Subject::Device(card)).next().is_none() {
+        return Err(CmdError::refused(format!("No symbol draws {tag} ({}).", rack::type_name_of(doc, card, ty))));
+    }
     if missing.is_empty() && !body {
         let pages = crate::plc::overview::pages_of(doc, card);
         let at = pages.first().map(|p| format!(" ({})", crate::references::cables::page_number_words(doc, *p))).unwrap_or_default();
-        return Err(CmdError::refused(if ty.has_channels() {
-            format!("All {n} channels of {tag} are drawn{at}.")
-        } else {
-            format!("{tag} is drawn{at}.")
-        }));
+        return Err(CmdError::refused(if n > 0 { format!("All {n} channels of {tag} are drawn{at}.") } else { format!("{tag} is drawn{at}.") }));
     }
     Ok(PageCard { card, ty, tag, n, missing, body })
 }
@@ -898,8 +973,8 @@ pub fn after_page(doc: &Document, book: &Book, card: DeviceId, after: Option<&st
 
 /// The cells and body of slot page `id` (not yet in the document; `ops` add it), appended to
 /// `ops`: cells start [`LEFT_MM`] from the left of the drawing area at 60 % of
-/// its height (outputs at 180°, at 40 %); a row wider than the drawing area wraps into further rows
-/// [`ROW_PITCH_MM`] apart; the body goes after the last cell, its points on the cells' line.
+/// its height (a slot of outputs alone at 180°, at 40 %), each channel by its own cell; a row wider than the drawing
+/// area wraps into further rows [`ROW_PITCH_MM`] apart; the body goes after the last cell, its points on the cells' line.
 ///
 /// # Errors
 /// A symbol that cannot be built, or the body's placement refused.
@@ -920,33 +995,32 @@ pub fn plan_page_contents(
         f64::from(spec.width) - m.right - 5.0,
         f64::from(spec.height) - m.top - 5.0,
     );
-    let output = crate::plc::address::shows_output(ty);
+    let module = crate::plc::edit::module_of(doc, card);
+    let output = pc.n > 0 && (0..pc.n).all(|i| module.and_then(|m| m.signal_of(i)).is_some_and(crate::plc::address::shows_output));
     let (y0, degrees) = if output { (b + 0.4 * (t - b), 180.0_f64) } else { (b + 0.6 * (t - b), 0.0) };
     let mut x_next = l + LEFT_MM;
     let mut y = y0;
     let mut cell_point: Option<Pt> = None;
     if !pc.missing.is_empty() {
-        let starter = crate::plc::points::cell_of_card(doc, card, ty)
-            .map(crate::symbols::catalogue::starter)
-            .ok_or(CmdError::refused("No channel symbol for that type."))?;
-        let def = crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, starter, ops)?;
-        let w = starter.size().0;
-        let per_row = (((r - l - LEFT_MM) / w).floor() as usize).max(1);
-        let roles = roles_of(starter);
+        let cells = Cells::of(doc, card, &pc.missing);
+        let defs = cells.definitions(doc, ids, ops)?;
         let mut used = crate::devices::placing::labels_of(doc, card);
         let numbered = numbered_for(doc, card, None);
-        let local = starter.definition()?.connection_points.first().map(|td| td.at).unwrap_or(Pt::new(0.0, 0.0));
-        for (j, i) in pc.missing.iter().enumerate() {
-            let col = j % per_row;
-            if j > 0 && col == 0 {
+        for (j, (i, starter)) in cells.0.iter().enumerate() {
+            let w = starter.size().0;
+            if j > 0 && x_next + w > r + 1e-6 {
                 y -= ROW_PITCH_MM;
+                x_next = l + LEFT_MM;
             }
-            let x = l + LEFT_MM + w * col as f64 + w / 2.0;
+            let x = x_next + w / 2.0;
+            let roles = roles_of(starter);
             let pins = pins_for(doc, Some(card), numbered, *i, &roles, &mut used);
             let join = Join { index: *i, pins: roles.iter().copied().zip(pins).collect(), renumbered: Vec::new() };
             let pl = Placement { origin: Pt::new(x * k, y * k), rotation: Radians::from(Degrees(degrees)), mirror: false, scale: 1.0 };
+            let def = defs.get(&starter.key).copied().ok_or(CmdError::refused("No channel symbol draws its signals."))?;
             plan_cell(ids, id, style.clone(), def, starter, card, &join, pl, ops)?;
             x_next = x + w / 2.0;
+            let local = starter.definition()?.connection_points.first().map(|td| td.at).unwrap_or(Pt::new(0.0, 0.0));
             cell_point = Some(pl.apply(local));
         }
     }

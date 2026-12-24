@@ -18,7 +18,8 @@ use std::collections::BTreeMap;
 use ecad_model::{DeviceId, Document};
 
 use crate::defaults::{self};
-use crate::plc::rack::{self, CardType, Direction, RackRef};
+use crate::plc::rack::{self, RackRef};
+use ecad_model::objects::plc::{ChannelKind, Direction, PlcModule, Signal};
 use ecad_model::registry::Scope;
 
 /// The `setprop` name of a module's pinned start byte.
@@ -123,33 +124,120 @@ pub fn pinned(doc: &Document, c: DeviceId) -> Option<u32> {
     crate::plc::edit::module_of(doc, c).and_then(|m| m.address.start).filter(|n| *n <= MAX_BYTE)
 }
 
-/// The bytes one analogue or IO-Link channel of card `c` takes.
-pub(crate) fn word_size(doc: &Document, c: DeviceId, ty: CardType) -> u32 {
-    if let Some(n) = crate::plc::edit::module_of(doc, c).and_then(|m| m.channel_bytes) {
-        return u32::from(n);
-    }
-    let e = if ty == CardType::Iol { &defaults::plc::IOL_BYTES } else { &defaults::plc::ANALOG_BYTES };
-    let n = ecad_model::registry::resolve(doc, e, Scope::project()).number();
-    if n.is_finite() && n >= 1.0 { (n as u32).min(32) } else { 2 }
+/// The bytes one channel that is not a bit takes: an IO-Link port, and any other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChannelBytes {
+    pub port: u32,
+    pub other: u32,
 }
 
-/// Card `c`'s (input, output) block size in bytes for `n` channels.
-pub fn sizes(doc: &Document, c: DeviceId, ty: CardType, n: u32) -> (u32, u32) {
-    let own = crate::plc::edit::module_of(doc, c).and_then(|m| m.address.size).filter(|s| (1..=MAX_SIZE).contains(s));
-    let digital = n.div_ceil(8);
-    let word = word_size(doc, c, ty).saturating_mul(n);
-    let (i, o) = match ty {
-        CardType::Di => (digital, 0),
-        CardType::Dq => (0, digital),
-        CardType::Ai | CardType::Rtd => (word, 0),
-        CardType::Ao => (0, word),
-        CardType::Iol => (word, word),
-        _ => (0, 0),
-    };
-    match own {
-        Some(s) => (if i > 0 { s } else { 0 }, if o > 0 { s } else { 0 }),
-        None => (i, o),
+impl ChannelBytes {
+    /// Slot `c`'s: its own, else the project's.
+    pub(crate) fn of(doc: &Document, c: DeviceId) -> ChannelBytes {
+        if let Some(n) = crate::plc::edit::module_of(doc, c).and_then(|m| m.channel_bytes).map(u32::from) {
+            return ChannelBytes { port: n, other: n };
+        }
+        let project = |e: &ecad_model::registry::Entry| {
+            let n = ecad_model::registry::resolve(doc, e, Scope::project()).number();
+            if n.is_finite() && n >= 1.0 { (n as u32).min(32) } else { 2 }
+        };
+        ChannelBytes { port: project(&defaults::plc::IOL_BYTES), other: project(&defaults::plc::ANALOG_BYTES) }
     }
+
+    fn for_kind(self, kind: ChannelKind) -> u32 {
+        if kind == ChannelKind::IoLink { self.port } else { self.other }
+    }
+}
+
+/// Where a channel is in its slot's block of one direction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    /// A bit, counted from the block's first.
+    Bit(u32),
+    /// `size` bytes from the block's byte `at`.
+    Bytes { at: u32, size: u32 },
+}
+
+/// One channel's place among its slot's inputs and among its outputs, `None` in the direction it does not go.
+pub type Places = (Option<Place>, Option<Place>);
+
+/// The bytes one direction of a channel group takes: its bits, then the channels that are values.
+#[derive(Debug, Clone, Copy, Default)]
+struct Area {
+    start: u32,
+    bits: u32,
+    /// From one value to the next.
+    stride: u32,
+    end: u32,
+}
+
+/// The areas of module `m`'s channel groups that go `output` or not, one after another in the order of its channels.
+/// A group's channel keeps its number in the area, so a channel turned round leaves the others' addresses alone.
+fn areas(m: &PlcModule, bytes: ChannelBytes, output: bool) -> Vec<Area> {
+    let mut start = 0u32;
+    m.groups
+        .iter()
+        .map(|g| {
+            let n = u32::from(g.count);
+            let goes = |s: &Signal| if output { s.direction().sets() } else { s.direction().reads() };
+            let mut signals: Vec<&Signal> = g.channels.iter().filter(|(x, _)| **x < g.count).filter_map(|(_, c)| c.signal.as_ref()).collect();
+            // The group's own signal, unless every channel of it says another.
+            if u32::try_from(signals.len()).unwrap_or(u32::MAX) < n {
+                signals.push(&g.signal);
+            }
+            signals.retain(|s| goes(s));
+            let bits = if signals.iter().any(|s| s.kind().is_digital()) { n.div_ceil(8) } else { 0 };
+            let stride = signals.iter().filter(|s| !s.kind().is_digital()).map(|s| bytes.for_kind(s.kind())).max().unwrap_or(0);
+            let end = start.saturating_add(bits).saturating_add(stride.saturating_mul(n));
+            let a = Area { start, bits, stride, end };
+            start = end;
+            a
+        })
+        .collect()
+}
+
+/// Where a module's channels are in its blocks, worked out once for all of them.
+#[derive(Debug, Clone)]
+pub struct Layout<'a> {
+    module: &'a PlcModule,
+    bytes: ChannelBytes,
+    input: Vec<Area>,
+    output: Vec<Area>,
+}
+
+impl<'a> Layout<'a> {
+    pub fn new(module: &'a PlcModule, bytes: ChannelBytes) -> Layout<'a> {
+        Layout { module, bytes, input: areas(module, bytes, false), output: areas(module, bytes, true) }
+    }
+
+    /// Where channel `i` is among the module's inputs and outputs.
+    pub fn places(&self, i: u32) -> Places {
+        let (Some((g, x)), Some(signal)) = (self.module.locate(i), self.module.signal_of(i)) else { return (None, None) };
+        let kind = signal.kind();
+        let at = |areas: &[Area]| {
+            let a = areas.get(g).copied()?;
+            Some(if kind.is_digital() {
+                Place::Bit(a.start.saturating_mul(8).saturating_add(u32::from(x)))
+            } else {
+                let size = self.bytes.for_kind(kind);
+                Place::Bytes { at: a.start.saturating_add(a.bits).saturating_add(a.stride.max(size).saturating_mul(u32::from(x))), size }
+            })
+        };
+        let d = signal.direction();
+        (if d.reads() { at(&self.input) } else { None }, if d.sets() { at(&self.output) } else { None })
+    }
+}
+
+/// Card `c`'s (input, output) block size in bytes.
+pub fn sizes(doc: &Document, c: DeviceId) -> (u32, u32) {
+    let Some(m) = crate::plc::edit::module_of(doc, c) else { return (0, 0) };
+    let own = m.address.size.filter(|s| (1..=MAX_SIZE).contains(s));
+    let bytes = ChannelBytes::of(doc, c);
+    let size = |output: bool| match areas(m, bytes, output).last().map_or(0, |a| a.end) {
+        0 => 0,
+        n => own.unwrap_or(n),
+    };
+    (size(false), size(true))
 }
 
 /// A card's address block.
@@ -163,8 +251,8 @@ pub struct Block {
     pub overflow: bool,
 }
 
-/// One card of a rack for the counters: (card, type, channel count, slot).
-pub type Member = (DeviceId, CardType, u32, u32);
+/// One card of a rack for the counters: (card, slot).
+pub type Member = (DeviceId, u32);
 
 /// The blocks of a rack's cards, `members` in slot order.
 pub fn blocks(doc: &Document, r: DeviceId, members: &[Member]) -> BTreeMap<DeviceId, Block> {
@@ -178,8 +266,8 @@ pub fn blocks(doc: &Document, r: DeviceId, members: &[Member]) -> BTreeMap<Devic
     };
     let (mut cin, mut cout) = (start(own.input, &defaults::plc::START_INPUT), start(own.output, &defaults::plc::START_OUTPUT));
     let mut out = BTreeMap::new();
-    for (c, ty, n, _) in members {
-        let (si, so) = sizes(doc, *c, *ty, *n);
+    for (c, _) in members {
+        let (si, so) = sizes(doc, *c);
         let pin = pinned(doc, *c);
         let mut b = Block { pinned: pin.is_some(), ..Block::default() };
         for (size, counter, slot) in [(si, &mut cin, &mut b.input), (so, &mut cout, &mut b.output)] {
@@ -204,17 +292,15 @@ pub fn blocks(doc: &Document, r: DeviceId, members: &[Member]) -> BTreeMap<Devic
     out
 }
 
-/// The automatic address of channel `i` of a card: `None` with style `none`, no
-/// block, or past the block.
-#[allow(clippy::too_many_arguments)]
-pub fn automatic(style: Style, ty: CardType, block: &Block, slot: u32, i: u32, shown: u32, word: u32, output: bool) -> Option<String> {
+/// The automatic address of the channel numbered `shown` at `place` in `block`, in slot `slot`: `None` with style
+/// `none`, no block, or past the block.
+pub fn automatic(style: Style, block: &Block, slot: u32, place: Place, shown: u32, output: bool) -> Option<String> {
     let (start, size) = if output { block.output? } else { block.input? };
     let (letter, iec) = if output { ('Q', "%Q") } else { ('I', "%I") };
-    let digital = matches!(ty, CardType::Di | CardType::Dq);
-    match style {
-        Style::None => None,
-        Style::Slot => Some(format!("{}:{slot}/{shown:02}", if output { 'O' } else { 'I' })),
-        Style::ByteBit | Style::Iec | Style::Percent if digital => {
+    match (style, place) {
+        (Style::None, _) => None,
+        (Style::Slot, _) => Some(format!("{}:{slot}/{shown:02}", if output { 'O' } else { 'I' })),
+        (Style::ByteBit | Style::Iec | Style::Percent, Place::Bit(i)) => {
             let byte = start.checked_add(i / 8)?;
             if byte >= start.saturating_add(size) {
                 return None;
@@ -226,8 +312,8 @@ pub fn automatic(style: Style, ty: CardType, block: &Block, slot: u32, i: u32, s
                 _ => format!("{letter}{byte}.{bit}"),
             })
         }
-        Style::ByteBit | Style::Iec | Style::Percent => {
-            let byte = start.checked_add(i.checked_mul(word)?)?;
+        (Style::ByteBit | Style::Iec | Style::Percent, Place::Bytes { at, size: word }) => {
+            let byte = start.checked_add(at)?;
             if byte.checked_add(word)? > start.saturating_add(size) {
                 return None;
             }
@@ -266,8 +352,8 @@ pub(crate) fn members_of(doc: &Document, r: DeviceId) -> Vec<Member> {
         .modules(doc, r)
         .into_iter()
         .filter_map(|(c, s)| {
-            let ty = crate::plc::card_type_of(doc, c)?;
-            (!ty.is_rack()).then_some((c, ty, rack::channel_count(doc, c), s?))
+            crate::plc::edit::module_of(doc, c)?;
+            Some((c, s?))
         })
         .collect()
 }
@@ -303,24 +389,19 @@ impl Station for ecad_model::objects::plc::PlcRack {
     fn io_count(&self, doc: &Document, id: DeviceId) -> (u32, u32) {
         let mut io = (0u32, 0u32);
         for (c, _) in self.modules(doc, id) {
-            let (Some(ty), n) = (crate::plc::card_type_of(doc, c), rack::channel_count(doc, c)) else { continue };
-            match ty.direction() {
-                Direction::Input => io.0 = io.0.saturating_add(n),
-                Direction::Output => io.1 = io.1.saturating_add(n),
-                Direction::Both => {
-                    io.0 = io.0.saturating_add(n);
-                    io.1 = io.1.saturating_add(n);
-                }
-                Direction::None => {}
+            let Some(m) = crate::plc::edit::module_of(doc, c) else { continue };
+            for d in (0..m.channel_count()).filter_map(|i| m.signal_of(i)).map(Signal::direction) {
+                io.0 = io.0.saturating_add(u32::from(d.reads()));
+                io.1 = io.1.saturating_add(u32::from(d.sets()));
             }
         }
         io
     }
 }
 
-/// The direction of channel addresses a card shows first: its input, else its output.
-pub fn shows_output(ty: CardType) -> bool {
-    ty.direction() == Direction::Output
+/// Whether the address a channel shows first is its output's: only one the PLC does not read.
+pub fn shows_output(signal: &Signal) -> bool {
+    signal.direction() == Direction::Output
 }
 
 /// Card `c`'s automatic address of channel `i` (input; and output for IO-Link), worked out from the
@@ -329,7 +410,7 @@ pub(crate) fn of_channel(
     doc: &Document, c: DeviceId, i: u32, kept: Option<&crate::plc::kept::Plc>, cache: &mut BTreeMap<DeviceId, BTreeMap<DeviceId, Block>>,
 ) -> (Option<String>, Option<String>) {
     let (RackRef::Rack(r), Some(slot)) = (rack::rack_ref(doc, c), rack::slot_of(doc, c)) else { return (None, None) };
-    let Some(ty) = crate::plc::card_type_of(doc, c) else { return (None, None) };
+    let Some(m) = crate::plc::edit::module_of(doc, c) else { return (None, None) };
     // The kept model's blocks when there is one; a walk otherwise, once per rack.
     let b = match kept {
         Some(p) => p.blocks.get(&c).copied(),
@@ -339,10 +420,12 @@ pub(crate) fn of_channel(
     let b = &b;
     let style = Style::of_card(doc, r, c);
     let shown_no = i.saturating_add(crate::plc::channels::first_number(doc, c));
-    let word = word_size(doc, c, ty);
-    let main = automatic(style, ty, b, slot, i, shown_no, word, shows_output(ty));
-    let second = (ty == CardType::Iol).then(|| automatic(style, ty, b, slot, i, shown_no, word, true)).flatten();
-    (main, second)
+    let (input, output) = Layout::new(m, ChannelBytes::of(doc, c)).places(i);
+    let address = |p: Option<Place>, out: bool| automatic(style, b, slot, p?, shown_no, out);
+    match input {
+        Some(_) => (address(input, false), address(output, true)),
+        None => (address(output, true), None),
+    }
 }
 
 /// A snapshot of every card's block in `r` (for counting what a change moves).

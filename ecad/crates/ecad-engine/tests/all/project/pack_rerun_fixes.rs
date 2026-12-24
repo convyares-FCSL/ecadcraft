@@ -396,26 +396,27 @@ fn landed_on(h: &mut H, card: DeviceId, page: PageId, x: f64) -> Vec<String> {
 
 #[test]
 fn bug_6_a_multi_point_cell_spans_its_own_wires() {
-    // (type, wires, the point keys landed on each wire left to right)
-    let cases: [(&str, Vec<f64>, Vec<&str>); 3] = [
-        ("AI", vec![100.0, 110.0, 120.0, 130.0], vec![".0.U+", ".0.U-", ".0.Uv", ".0.I+"]),
-        ("RTD", vec![100.0, 110.0, 120.0, 130.0], vec![".0.I+", ".0.S+", ".0.S-", ".0.I-"]),
+    // (type, signal, wires, the point keys landed on each wire left to right)
+    let cases: [(&str, &str, Vec<f64>, Vec<&str>); 3] = [
+        ("AI", "4..20 mA", vec![100.0, 110.0, 120.0, 130.0], vec![".0.U+", ".0.U-", ".0.Uv", ".0.I+"]),
+        ("AI", "Pt100", vec![100.0, 110.0, 120.0, 130.0], vec![".0.I+", ".0.S+", ".0.S-", ".0.I-"]),
         // Two channels: two groups, one cell width apart.
         (
             "AI",
+            "0..10 V",
             vec![100.0, 110.0, 120.0, 130.0, 140.0, 150.0, 160.0, 170.0],
             vec![".0.U+", ".0.U-", ".0.Uv", ".0.I+", ".1.U+", ".1.U-", ".1.Uv", ".1.I+"],
         ),
     ];
-    for (seed, (ty, xs, want)) in (9160..).zip(cases) {
+    for (seed, (ty, signal, xs, want)) in (9160..).zip(cases) {
         let mut h = H::new(seed);
         let page = h.first_page();
         wires(&mut h, &xs);
         let last = xs.last().copied().unwrap_or(0.0);
-        let v = h.run("plcchannels", json!({"type": ty, "from": [xs[0] - 3.0, 200.0], "to": [last + 3.0, 200.0]})).unwrap();
+        let v = h.run("plcchannels", json!({"type": ty, "signal": signal, "from": [xs[0] - 3.0, 200.0], "to": [last + 3.0, 200.0]})).unwrap();
         let card = card_of(&v);
         let got: Vec<String> = xs.iter().flat_map(|x| landed_on(&mut h, card, page, *x)).collect();
-        assert_eq!(got, want, "{ty} over {xs:?}");
+        assert_eq!(got, want, "{ty} {signal} over {xs:?}");
         h.check();
     }
     // Spaced as cells, not as points: one cell per wire, as before.

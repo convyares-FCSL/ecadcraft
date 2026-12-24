@@ -26,7 +26,6 @@ pub(crate) fn io_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mut 
     };
     let sheets = io_pack(plc, ecad_electrical::pages::generated::rows_per_sheet(doc, page));
     let Some(segs) = sheets.get(i) else { return };
-    let spare = iolist::spare_words(doc);
     let line = row_mm();
     let mut y = a.t;
     for (k, seg) in segs.iter().enumerate() {
@@ -57,7 +56,7 @@ pub(crate) fn io_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mut 
         for r in iolist::rows_of(doc, plc, card).get(seg.start..seg.end).unwrap_or_default() {
             let mut x = a.l;
             let mut high = 1;
-            for ((_, w), lines) in columns.iter().zip(iolist::printed(r, &own, &spare)) {
+            for ((_, w), lines) in columns.iter().zip(iolist::printed(r, &own)) {
                 for (i, v) in (0u32..).zip(&lines).filter(|(_, v)| !v.is_empty()) {
                     d.text((x + 1.0, y - line * (f64::from(i) * iolist::LINE_PITCH + 0.5)), cell, v, HAlign::Left, None, Some(w - 2.0));
                 }

@@ -640,14 +640,20 @@ static PLC_RACK_FIELDS: &[RatingField] = &[
     rating_field!("power", "Power", Datasheet, crate::geometry::units::Watts, DeviceType::PlcRack(r) => r.power),
 ];
 
-/// A PLC module's rating fields, from its datasheet: it has no rating line.
-static PLC_MODULE_FIELDS: &[RatingField] = &[rating_field!(
-    "backplane_current",
-    "Backplane current",
-    Datasheet,
-    crate::geometry::units::MilliAmps,
-    DeviceType::PlcModule(m) => m.backplane_current
-)];
+/// A PLC module's rating fields, from its datasheet: it has no rating line. One can draw nothing from the backplane.
+static PLC_MODULE_FIELDS: &[RatingField] = &[RatingField {
+    word: "backplane_current",
+    label: "Backplane current",
+    source: FieldSource::Datasheet,
+    ty: fields::FieldType::SmallCurrent,
+    marker: Marker::None,
+    get: |t| if let DeviceType::PlcModule(m) = t { fields::shown(m.backplane_current) } else { None },
+    set: |t, v| {
+        let DeviceType::PlcModule(m) = t else { return Err(fields::FieldError::NotHere) };
+        fields::put_draw(&mut m.backplane_current, v)
+    },
+    reads: |v| fields::put_draw(&mut None, Some(v)).is_ok(),
+}];
 
 static CONNECTOR_FIELDS: &[RatingField] = &[
     rating_field!("current", "Rated current per contact", Datasheet, crate::geometry::units::Amps, DeviceType::Connector(c) => c.rated_current),

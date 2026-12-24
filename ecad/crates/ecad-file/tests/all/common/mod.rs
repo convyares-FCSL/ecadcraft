@@ -500,9 +500,10 @@ pub(crate) fn fixture() -> Fixture {
     );
     // An analogue input card's channel 0, with the voltage input, its return and the sensor supply.
     let ai: DeviceId = f.ids.fresh();
-    let module = ecad_model::objects::plc::PlcModule::new(ecad_model::objects::plc::ModuleFunction::AnalogIn(
-        ecad_model::objects::plc::ChannelGroup::new(ecad_model::objects::plc::Signal::Voltage0To10, 1),
-    ));
+    let module = {
+        use ecad_model::objects::plc::*;
+        PlcModule::new(PlcType::AnalogIn, vec![ChannelGroup::new(Signal::AnalogIn(AnalogSignal::Voltage0To10), 1)])
+    };
     let mut ops = vec![Op::CreateDevice { id: ai, device: Device { device_type: DeviceType::PlcModule(module), ..Device::default() } }];
     for (n, role) in [
         ecad_model::ChannelRole::VoltagePlus,
@@ -616,11 +617,10 @@ pub(crate) fn fixture() -> Fixture {
     // An IO-Link port's points: C, RES, US, M.
     {
         let iol: DeviceId = f.ids.fresh();
-        let module = ecad_model::objects::plc::PlcModule::new(ecad_model::objects::plc::ModuleFunction::Communication(
-            ecad_model::objects::plc::Communication::IoLinkMaster(ecad_model::objects::plc::IoLinkMaster {
-                channels: ecad_model::objects::plc::ChannelGroup::new(ecad_model::objects::plc::Signal::IoLink, 1),
-            }),
-        ));
+        let module = {
+            use ecad_model::objects::plc::*;
+            PlcModule::new(PlcType::IoLink, vec![ChannelGroup::new(Signal::IoLink, 1)])
+        };
         let mut ops = vec![Op::CreateDevice { id: iol, device: Device { device_type: DeviceType::PlcModule(module), ..Device::default() } }];
         for (n, role) in
             [ecad_model::ChannelRole::Comm, ecad_model::ChannelRole::Reserved, ecad_model::ChannelRole::PortSupply, ecad_model::ChannelRole::Ground]
@@ -758,7 +758,8 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
             DeviceType::PlcModule(PlcModule {
                 rack: Some(rack),
                 slot: Some(2),
-                function: ModuleFunction::Drive(Drive { kind: DriveKind::Servo, axes: 2 }),
+                plc_type: PlcType::Drive(Drive { kind: DriveKind::Servo, axes: 2 }),
+                groups: Vec::new(),
                 attributes: ModuleAttributes { safety_rated: true, intrinsically_safe: true, calibration_certificate: true },
                 address: AddressPin { start: Some(4), size: Some(8) },
                 supply: v(24.0, Current::Dc),
@@ -769,6 +770,17 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 address_style: Some(ecad_model::objects::plc::AddressStyle::Slot),
             }),
         ),
+        // A mixed slot: digital inputs, one of them reading a thermocouple, and an output that is not used.
+        (f.ids.fresh(), {
+            let mut m = PlcModule::new(
+                PlcType::Mixed,
+                vec![ChannelGroup::new(Signal::DigitalIn(DigitalSignal::Dc24v), 2), ChannelGroup::new(Signal::DigitalOut(DigitalSignal::Relay), 1)],
+            );
+            m.backplane_current = Some(MilliAmps(0.0));
+            m.edit_channel(1, |c| c.signal = Some(Signal::AnalogIn(AnalogSignal::ThermocoupleK)));
+            m.edit_channel(2, |c| c.not_used = true);
+            DeviceType::PlcModule(m)
+        }),
         (
             f.ids.fresh(),
             DeviceType::PowerSupply(PowerSupply::Psu(Psu {

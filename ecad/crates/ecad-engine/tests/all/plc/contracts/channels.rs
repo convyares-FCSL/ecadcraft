@@ -213,7 +213,8 @@ fn a_wrong_type_is_refused_and_a_compact_di_joins_as_the_next_channel() {
     // A cell on its own makes a new card of its type, in no rack.
     let v = place(&mut h, "chrtd", 300.0, 100.0, json!({})).unwrap();
     let c: DeviceId = id(&v, "device");
-    assert_eq!(ecad_electrical::plc::card_type_of(&h.doc(), c), Some(ecad_electrical::plc::rack::CardType::Rtd));
+    assert_eq!(ecad_electrical::plc::card_type_of(&h.doc(), c), Some(ecad_electrical::plc::rack::CardType::Ai));
+    assert_eq!(ecad_electrical::plc::points::wiring_of(&h.doc(), c, 0), Some(ecad_electrical::plc::points::Wiring::Rtd));
     assert_eq!(v["connection_points"].as_array().map(Vec::len), Some(4));
 }
 

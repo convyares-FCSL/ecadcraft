@@ -1,7 +1,7 @@
 //! The starter catalogue: the [`STARTERS`] table and its lookups.
 
 use super::*;
-use crate::plc::rack::CardType as CT;
+use crate::plc::points::Wiring;
 use ecad_model::objects::devices::PoleKind;
 use ecad_model::{Join, SymbolFamily};
 
@@ -142,8 +142,8 @@ pub const STARTERS: &[Starter] = &[
     st(K::TerminalBlock, "Terminal", &["terminal", "clamp"], Kind::TerminalBlock, def_id(16)),
     // A protective-earth terminal; it joins a strip like `connection_point`.
     st(K::TerminalBlockPe, "PE terminal", &["pe terminal", "earth terminal"], Kind::TerminalBlock, def_id(21)),
-    st(K::Di, "PLC digital input", &["plc", "input", "di"], Kind::Channel(crate::plc::rack::CardType::Di), def_id(17)),
-    st(K::Do, "PLC digital output", &["plc", "output", "do"], Kind::Channel(crate::plc::rack::CardType::Dq), def_id(18)),
+    st(K::Di, "PLC digital input", &["plc", "input", "di"], Kind::Channel(Wiring::Di), def_id(17)),
+    st(K::Do, "PLC digital output", &["plc", "output", "do"], Kind::Channel(Wiring::Dq), def_id(18)),
     st(K::Continuation, "Continuation", &["continuation", "arrow", "potential", "link"], Kind::Tagless, def_id(20)),
     st(K::ContinuationFilled, "Continuation, filled head", &["continuation", "arrow", "filled", "link"], Kind::Tagless, def_id(22)),
     // ---- Contacts and protection.
@@ -270,13 +270,13 @@ pub const STARTERS: &[Starter] = &[
     card(K::Plccm, "PLC communication slot", &["plc", "cm", "communication", "fieldbus", "card"], pc(11)).quiet_at(Quiet::All),
     // ---- One channel cell per card type with channels; cells side
     // by side read as the card. Every point is quiet (a spare channel is normal).
-    cell(K::Chdi, "PLC digital input channel", &["plc", "di", "input", "channel"], CT::Di, pc(12)),
-    cell(K::Chdq, "PLC digital output channel", &["plc", "dq", "do", "output", "channel"], CT::Dq, pc(13)),
-    cell(K::Chai, "PLC analogue input channel", &["plc", "ai", "analogue", "channel"], CT::Ai, pc(14)),
-    cell(K::Chao, "PLC analogue output channel", &["plc", "ao", "analogue", "channel"], CT::Ao, pc(15)),
-    cell(K::Chrtd, "PLC RTD channel", &["plc", "rtd", "temperature", "channel"], CT::Rtd, pc(16)),
-    cell(K::Chtc, "PLC thermocouple channel", &["plc", "thermocouple", "temperature", "channel"], CT::Rtd, pc(18)),
-    cell(K::Chiol, "PLC IO-Link port", &["plc", "io-link", "iol", "port", "channel"], CT::Iol, pc(17)),
+    cell(K::Chdi, "PLC digital input channel", &["plc", "di", "input", "channel"], Wiring::Di, pc(12)),
+    cell(K::Chdq, "PLC digital output channel", &["plc", "dq", "do", "output", "channel"], Wiring::Dq, pc(13)),
+    cell(K::Chai, "PLC analogue input channel", &["plc", "ai", "analogue", "channel"], Wiring::Ai, pc(14)),
+    cell(K::Chao, "PLC analogue output channel", &["plc", "ao", "analogue", "channel"], Wiring::Ao, pc(15)),
+    cell(K::Chrtd, "PLC RTD channel", &["plc", "rtd", "temperature", "channel"], Wiring::Rtd, pc(16)),
+    cell(K::Chtc, "PLC thermocouple channel", &["plc", "thermocouple", "temperature", "channel"], Wiring::Thermocouple, pc(18)),
+    cell(K::Chiol, "PLC IO-Link port", &["plc", "io-link", "iol", "port", "channel"], Wiring::Iol, pc(17)),
 ];
 
 const TWO: &[&str] = &["two-level", "double-deck", "stacked", "terminal"];
