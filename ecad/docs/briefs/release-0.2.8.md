@@ -31,7 +31,17 @@ covers. The codec waits until here because the model may still move in 0.2.4 and
 
 **Moved to 0.3.0 on 24 December (owner):** 0.2.9 to 0.2.14 still change what is stored, so the codec, the snapshots kept apart and
 the inspector page (FIL-5, FIL-6, FIL-32) come last before the freeze. Field-level changes (FIL-9) follow DEV-30 in 0.2.9.
-The owner's figures: a large project is 60 to 70 MB today, and 20 to 30 MB is expected with the chosen encoding and compression.
+
+Recorded sizes of the large bench project (500 pages, 5,000 devices, 25,000 wires):
+
+| History | Size | Recorded in |
+| --- | --- | --- |
+| lean, about 34,000 changes | 67 MB | [inspector design](../archive/designs/029-inspector.md), section 1 |
+| churned, about 170,000 changes | 134 MB | [saving](../design/saving.md), "Why these times" |
+
+The owner expects 20 to 30 MB with the chosen encoding and compression. The [encoding brief](eep-0003-binary-encoding.md)
+estimates 25 to 35 MB, or 12 to 20 MB with Zstandard, for the churned project in its own container; that is not measured, and
+the database adds to it. File size does not hold up any earlier release.
 
 Today ([reference/file-format.md](../reference/file-format.md)): one redb file; transactions are canonical
 JSON (RFC 8785, codec `json/1`), snapshots are serde JSON chunks, both Zstandard level 1 when that is
