@@ -112,7 +112,7 @@ its lane), offset so they never cross. On a terminal that breaks the net the lin
 wherever the symbol's turn puts it. Bars that are not joined never lie on one line where their ends meet, face each other or
 overlap, whatever strips they are on: a bar that passes, or has a stub toward, a terminal it does not join is raised to a
 line of its own, away from the terminals and from their break, with a dot on exactly the terminals it joins; one that
-only ends beside another bar, or would run through a PE terminal's earth mark, is raised the same way. Any other bar alone in
+only ends beside another bar, has a stub that reaches a terminal it does not join, or would run through a PE terminal's earth mark, is raised the same way. Any other bar alone in
 its row stays at the terminals, without dots. The plan's
 jumper bar column and the strip page lane them the same way over their own rows, which list every level: two bars that
 pass one row are on two lanes whatever levels they are on, so a bar's dots are its own. On a strip page, a bar past a

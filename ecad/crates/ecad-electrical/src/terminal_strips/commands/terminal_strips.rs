@@ -50,11 +50,12 @@ pub fn definition_for(doc: &Document, ids: &mut IdAllocator, s: &crate::symbols:
 /// On a wire that runs across the page it lies along the wire, clamp 1 on the left and clamp 2 on the right: turned a
 /// quarter and mirrored, so its top goes to the left and its right side to the bottom, where its number and a PE
 /// terminal's earth mark are clear of the wire. A turn asked for (any but 0) is kept. A whole multi-level terminal has its
-/// clamps left and right already: it is not turned, and its numbers go below the wires that leave its clamps.
+/// clamps left and right already, so it is turned on a wire that runs down instead, clamp 1 at the top and its levels from
+/// left to right; its numbers go below right of clamp 2, clear of the wires that leave it.
 pub fn on_the_wire(doc: &Document, starter: &crate::symbols::Starter, on: &OnRoute, placement: Placement) -> (Placement, ecad_model::TextPlaces) {
     let mut texts = ecad_model::TextPlaces::default();
     let along = crate::connectors::commands::along_wire(doc, on);
-    if placement.rotation.0 != 0.0 || along.0 == 0.0 {
+    if placement.rotation.0 != 0.0 {
         return (placement, texts);
     }
     if let (Some((ty, None)), Ok(d)) = (tt::of_starter(starter.key), starter.definition())
@@ -62,6 +63,10 @@ pub fn on_the_wire(doc: &Document, starter: &crate::symbols::Starter, on: &OnRou
     {
         let below = ecad_model::TextPlace { place: Some(ecad_model::Place::Anchor(ecad_model::Compass8::Se)), ..Default::default() };
         texts.labels = d.connection_points.iter().map(|p| (p.key.clone(), below)).collect();
+        let down = Placement { rotation: Radians(std::f64::consts::FRAC_PI_2), mirror: !placement.mirror, ..placement };
+        return (if along.0 == 0.0 { down } else { placement }, texts);
+    }
+    if along.0 == 0.0 {
         return (placement, texts);
     }
     (Placement { rotation: along, mirror: !placement.mirror, ..placement }, texts)

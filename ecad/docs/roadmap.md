@@ -223,8 +223,9 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-21 | Each terminal is kept as an item of its strip, in order, with its type, part, fuse, marker and labels; before TER-2, TER-3, TER-5, TER-8 and TER-14 | Five lists keyed by the terminal's label; the strip's main part means feed-through. Your decision first. | Review |
 | TER-22 | Jumper bar, bridge and link each mean one thing in the lists, the printed plan and the CSV | Three words used for each other | Review |
 | TER-23 | A strip's parts typed under a heading per item, with supplier, pack and description; terminal type and part number as two columns in the plan | "End stop maker"; two fields only | Review |
-| TER-29 | A whole multi-level terminal (level All) placed on wires that run down the page is turned with them | Its clamps are left and right, so the wires slant to them | Use |
 | TER-32 | A bridge drawn on a page between two clamp 2 points of fuse or disconnect terminals runs below them | It goes up from the clamp, so its line runs through the fuses and their ratings | Use |
+| TER-33 | A jumper bar on whole multi-level terminals placed on wires that run across the page is drawn from one terminal to the next | It is drawn along the wires, so it cannot be seen | Use |
+| TER-34 | A jumper bar typed on another level (`1.2-3.2` over `1-3`) moves to it | It stays on its level and nothing says so | Use |
 
 **Wires and cables**
 

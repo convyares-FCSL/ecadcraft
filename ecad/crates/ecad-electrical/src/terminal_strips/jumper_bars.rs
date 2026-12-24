@@ -4,7 +4,8 @@
 //!
 //! # Semantics
 //! - Local to each row, never routed: the terminals of a strip drawn in one line, of any level, left to right (top to
-//!   bottom for turned ones, whose wires run across the page). Two drawn side by side (nothing of the strip drawn
+//!   bottom for turned ones, whose wires run across the page; a whole multi-level terminal's levels always left to
+//!   right). Two drawn side by side (nothing of the strip drawn
 //!   between them) whose terminals are joined through its jumper bars, across positions or across the levels of one
 //!   position, have the line run between them.
 //! - The line is at the terminal's centre. A terminal that breaks the net (fuse, disconnect) is two: a bar is at the
@@ -20,7 +21,8 @@
 //! - Two units never read as one: a unit that shares its row and passes, or has a stub toward, a terminal it does not
 //!   join is **raised** to a line of its own clear of the terminals, over all of its terminals in the row, with a dot
 //!   on exactly those. So is one that would end on another's line with no terminal between them, whatever strip that is of,
-//!   and one that would run through the earth mark of a PE terminal.
+//!   one whose line or stub would reach a terminal it does not join, such as the next level of a whole multi-level
+//!   terminal, and one that would run through the earth mark of a PE terminal.
 //! - A bar joins and draws only the levels it names: one naming the + level of both decks of a sensor terminal
 //!   (`2.2, 2.5`) leaves the levels between them out, so a row of those + levels draws as one line.
 //!
@@ -179,7 +181,11 @@ fn add_to_rows(doc: &Document, page: PageId, c: DeviceId, rows: &mut Vec<Row>) {
         }
         let (level, clamp) = tt::level_of(doc, t);
         let side = tt::type_of_connection_point(doc, t).breaks.then(|| side_of(clamp));
-        let turned = doc.representations().get(&rid).filter(|r| r.form == ecad_model::Form::Symbol).is_some_and(|r| {
+        // A whole multi-level terminal turned with wires that run down has its levels in one row across the page.
+        let whole = |r: &&ecad_model::Representation| {
+            crate::devices::tags::rep_starter(doc, r).and_then(|s| tt::of_starter(s.key)).is_some_and(|(ty, n)| ty.multi() && n.is_none())
+        };
+        let turned = doc.representations().get(&rid).filter(|r| r.form == ecad_model::Form::Symbol && !whole(r)).is_some_and(|r| {
             crate::devices::tags::rep_definition(doc, r).is_some_and(|(_, pl)| {
                 let (o, up) = (pl.apply(Pt::new(0.0, 0.0)), pl.apply(Pt::new(0.0, 1.0)));
                 (up.x - o.x).abs() > (up.y - o.y).abs()
@@ -337,7 +343,9 @@ fn lines(rows: &[Row], units: &[Unit]) -> Vec<UnitLine> {
             let next = row.cells.iter().map(|c| c.at).find(|at| *at > to + 1e-6).unwrap_or(to);
             let line = UnitLine { row: r, unit: *u, off: unit.lane as f64 * LANE_MM, raised: false, pieces, from, to, next };
             let passes = row.cells.iter().any(|c| from < c.at && c.at < to && !unit.has(c));
-            if (here.len() > 1 && passes) || row.on_mark(&line.pieces, line.off) { raised.push(line) } else { level.push(line) }
+            let on = |c: &Cell| line.pieces.iter().any(|p| p.from <= c.at + 1e-6 && c.at <= p.to + 1e-6);
+            let reaches = row.cells.iter().any(|c| !unit.has(c) && on(c));
+            if (here.len() > 1 && passes) || reaches || row.on_mark(&line.pieces, line.off) { raised.push(line) } else { level.push(line) }
         }
     }
     let meets = |a: &UnitLine, b: &UnitLine| {
