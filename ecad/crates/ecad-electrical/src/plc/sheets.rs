@@ -6,7 +6,7 @@
 //! - [`pack`]: groups follow each other on a sheet with a gap; a group goes to the next sheet only
 //!   when it does not fit in what is left; a group taller than a whole sheet splits, its heading
 //!   repeated with `(continued)`. The sheet count comes from kept counts only (no rows made).
-//! - An I/O row is as many lines high as its longest cell needs ([`iolist::IoColumn::lines`]): nothing is cut. A node's
+//! - An I/O row is as many lines high as its longest cell needs ([`iolist::printed`], [`iolist::row_height`]): nothing is cut. A node's
 //!   line is over its first slot, and again at the top of each sheet it goes on to.
 //! - Drawing the sheets is ecad-engine's (`draw::plc::sheets`).
 //!
@@ -116,10 +116,7 @@ pub fn heads_node(cards: &[&CardData], i: usize, first: bool) -> bool {
 /// The I/O list's sheets from the kept line counts, at `per` lines a sheet ([`crate::pages::generated::rows_per_sheet`] of its page).
 pub fn io_pack(plc: &Plc, per: usize) -> Vec<Vec<Seg>> {
     let cards = iolist::cards_in_order(plc);
-    let rows: Vec<Vec<f64>> = cards
-        .iter()
-        .map(|c| plc.lines.get(&c.id).into_iter().flatten().map(|n| f64::from(u32::try_from(*n).unwrap_or(u32::MAX))).collect())
-        .collect();
+    let rows: Vec<Vec<f64>> = cards.iter().map(|c| plc.lines.get(&c.id).into_iter().flatten().map(|n| iolist::row_height(*n)).collect()).collect();
     // The node's line, the slot's and the header row; one empty row between slots.
     let head = |g: usize, first: bool| if heads_node(&cards, g, first) { 3.0 } else { 2.0 };
     pack_rows(&rows, head, 1.0, per.max(4) as f64)

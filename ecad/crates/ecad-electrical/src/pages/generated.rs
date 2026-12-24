@@ -759,6 +759,13 @@ pub(crate) fn whole_lines(text: &str, width: f64) -> Vec<String> {
     out
 }
 
+/// The items of `text`, separated by `, `, in a column `width` wide as lines that are never cut: an item goes on in the
+/// next line only when it is longer than a whole one.
+pub(crate) fn whole_items(text: &str, width: f64) -> Vec<String> {
+    let per = ((width - 2.0) / TABLE_CHAR_MM).floor().max(4.0) as usize;
+    wrap_list(text, per).into_iter().flat_map(|line| if line.chars().count() > per + 1 { whole_lines(&line, width) } else { vec![line] }).collect()
+}
+
 /// A cell's laid lines: wrapped at its column's width when it `wraps` and is wider, else itself.
 fn cell_lines(cell: &str, width: f64, wraps: bool) -> Vec<String> {
     let per = ((width - 2.0) / TABLE_CHAR_MM).floor().max(4.0) as usize;

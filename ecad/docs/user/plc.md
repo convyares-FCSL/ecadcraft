@@ -202,15 +202,17 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
     longer than a sheet goes on with `(continued)`.
   - Per channel: **Channel**, **Address** (`*` marks a typed one), **Output address** (a channel with both, such as an
     IO-Link port), **PLC variable**, **Description** (`Spare` for a spare channel), **Signal**, **Safe state**
-    (outputs only; `Off (fixed)` where the part fixes it), **Terminal**, **Goes to** (each device and connection point
-    on its wires, the terminals it passes through included; past eight devices or eight terminals, `and 3 more`) and
-    **Page** (where it is drawn). A long text goes on in the next line of its cell: nothing is cut on A3.
+    (outputs only; `Off (fixed)` where the part fixes it), **Terminal**, **Wire** (the wire number), **Goes to** (each
+    device and connection point on the wire, the terminals it passes through included; past eight devices or eight
+    terminals on one wire, `and 3 more`) and **Page** (where it is drawn). A channel with several wired terminals has a line for
+    each: the terminal, its wire and where that goes. A slot whose channels have no output address of their own
+    leaves **Output address** out. A long text goes on in the next line of its cell: nothing is cut on A3.
     **Terminal** and **Page** are blank until the channel is drawn.
 - A release writes ` IO list.csv` and `PLC racks.csv` beside the other lists, or leaves them out when the project has
   no PLC cards. `PLC racks.csv` has a row for each node head and slot: **Node**, **Slot**, **Tag**, **PLC type**
   (`DQ`), **Description** (its own, blank when it has none), its addresses, channel counts and place. ` IO list.csv`
   has a row for each channel with the page's columns, its node and its slot on every row to filter by, and **State**,
-  **Wire** (the wire number), **Typed** and **Drawn** after them. See [Releases](releases.md).
+  **Typed** and **Drawn** after them; a channel with several wires has their numbers in one cell, `12, 14`. See [Releases](releases.md).
 
 ## Datasheet fields
 
