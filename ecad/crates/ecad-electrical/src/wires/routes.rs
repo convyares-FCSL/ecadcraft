@@ -267,13 +267,17 @@ fn point_of_route(doc: &Document, r: RouteId) -> Option<ConnectionPointId> {
 }
 
 /// The wire route `r` stands for when a person clicks it: the wire between its two connection
-/// points when it runs from one to the other, else the first (in net order) of the wires at the
+/// points when it runs from one to the other, else the cable screen it is part of
+/// ([`ecad_model::connectivity::wire_order::screen_of_route`]), else the first (in net order) of the wires at the
 /// nearest connection point it reaches. `None` for a route on no net with wires.
 pub fn wire_of_route(doc: &Document, r: RouteId) -> Option<WireId> {
     let route = doc.routes().get(&r)?;
     if let [RouteEnd::Point(a), RouteEnd::Point(b)] = route.ends
         && let Some(w) = wire_between(doc, a, b)
     {
+        return Some(w);
+    }
+    if let Some(w) = ecad_model::connectivity::wire_order::screen_of_route(doc, r, &wires_of_route(doc, r)) {
         return Some(w);
     }
     let t = point_of_route(doc, r)?;

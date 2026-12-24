@@ -1,0 +1,157 @@
+//! Printed names in a command's parameters: a device or connection point a command takes by its ID may be
+//! given by the name the app prints for it (`-B07 X01`, `-K01:A1`). [`resolved`] finds those parameters by
+//! the schema of the command's params struct (an ID's schema says what it is the ID of, [`OBJECT`]) and
+//! writes the ID in their place, so every command takes names and none reads them itself.
+//!
+//! Excludes: what a name means ([`crate::devices::tags::device_named`], [`crate::devices::tags::point_named`]),
+//! and parameters that are plain text, which their commands read with the same two readers.
+
+use std::fmt;
+
+use ecad_model::naming::id::OBJECT;
+use ecad_model::{DeviceId, Document, Side, Word};
+use schemars::JsonSchema;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::Value;
+
+use crate::commands::input::{resolve, schema};
+use crate::devices::tags::{device_named, device_or_half_named, point_named};
+use crate::error::CmdError;
+
+/// A device, or one half of a connector (`-X10.P`): what a command with a value per half takes. Written as the
+/// device's ID, a half with its side after it (`<id>.plug`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct DeviceOrHalf {
+    pub device: DeviceId,
+    /// The half named (`None`: the whole device).
+    pub half: Option<Side>,
+}
+
+impl DeviceOrHalf {
+    /// Its printed name: the half's tag for a half.
+    pub fn words(self, doc: &Document) -> String {
+        match self.half {
+            Some(h) => crate::connectors::half_tag(doc, self.device, h.into()),
+            None => crate::devices::tags::tag_words(doc, self.device),
+        }
+    }
+
+    /// The form [`fmt::Display`] writes.
+    pub fn parse(text: &str) -> Option<DeviceOrHalf> {
+        let (id, half) = match text.split_once('.') {
+            Some((id, side)) => (id, Some(Side::parse(side)?)),
+            None => (text, None),
+        };
+        Some(DeviceOrHalf { device: DeviceId::parse(id)?, half })
+    }
+}
+
+impl From<DeviceId> for DeviceOrHalf {
+    fn from(device: DeviceId) -> Self {
+        DeviceOrHalf { device, half: None }
+    }
+}
+
+impl fmt::Display for DeviceOrHalf {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.device.hex())?;
+        self.half.map_or(Ok(()), |h| write!(f, ".{}", h.word()))
+    }
+}
+
+impl Serialize for DeviceOrHalf {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(self)
+    }
+}
+
+impl<'de> Deserialize<'de> for DeviceOrHalf {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(d)?;
+        DeviceOrHalf::parse(&text).ok_or_else(|| serde::de::Error::custom(format!("{text:?} is not an ID (32 hex digits)")))
+    }
+}
+
+impl JsonSchema for DeviceOrHalf {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "DeviceOrHalf".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({"type": "string", "format": "hex-id", OBJECT: "DeviceOrHalf"})
+    }
+}
+
+/// What an ID parameter may be named by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Named {
+    Device,
+    DeviceOrHalf,
+    Point,
+}
+
+impl Named {
+    /// What schema `s` is the ID of, when that has a printed name.
+    pub(crate) fn of(s: &Value) -> Option<Named> {
+        match s[OBJECT].as_str()? {
+            "DeviceId" => Some(Named::Device),
+            "DeviceOrHalf" => Some(Named::DeviceOrHalf),
+            "ConnectionPointId" => Some(Named::Point),
+            _ => None,
+        }
+    }
+}
+
+/// `params` of a command taking `P` with every printed name as its ID; `None` when it holds none.
+///
+/// # Errors
+/// A name that is no device's or connection point's, or more than one's.
+pub fn resolved<P: JsonSchema>(doc: &Document, params: &Value) -> Result<Option<Value>, CmdError> {
+    let root = schema::<P>();
+    let mut out = params.clone();
+    Ok(walk(doc, &root, &root, &mut out)?.then_some(out))
+}
+
+/// Replace the names in `v`, whose schema is `s`; whether there was one. Goes no deeper than `v` does.
+fn walk(doc: &Document, root: &Value, s: &Value, v: &mut Value) -> Result<bool, CmdError> {
+    let s = resolve(root, s);
+    let mut any = false;
+    if let Value::String(t) = v {
+        // An ID stays as it is, and a blank is no name.
+        if DeviceOrHalf::parse(t).is_some() || t.trim().is_empty() {
+            return Ok(false);
+        }
+        let id = match Named::of(s) {
+            Some(Named::Device) => Some(device_named(doc, t)?.hex()),
+            Some(Named::DeviceOrHalf) => Some(device_or_half_named(doc, t)?.to_string()),
+            Some(Named::Point) => Some(point_named(doc, t)?.hex()),
+            None => None,
+        };
+        if let Some(id) = id {
+            *t = id;
+            return Ok(true);
+        }
+    }
+    for a in ["anyOf", "oneOf"].iter().filter_map(|k| s[*k].as_array()).flatten() {
+        any |= walk(doc, root, a, v)?;
+    }
+    match v {
+        Value::Object(o) => {
+            for (k, x) in o.iter_mut() {
+                let field = s["properties"].get(k).unwrap_or(&s["additionalProperties"]);
+                any |= walk(doc, root, field, x)?;
+            }
+        }
+        Value::Array(a) => {
+            for (i, x) in a.iter_mut().enumerate() {
+                any |= walk(doc, root, s["prefixItems"].get(i).unwrap_or(&s["items"]), x)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(any)
+}

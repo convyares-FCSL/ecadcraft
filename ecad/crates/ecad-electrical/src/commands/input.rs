@@ -16,6 +16,7 @@
 //! Excludes: running a command (the engine's runner and its session commands).
 
 use crate::CmdError;
+use crate::commands::names::Named;
 use ecad_model::Pt;
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -158,7 +159,7 @@ fn kind(root: &Value, node: &Value, name: &str) -> (String, String) {
 }
 
 /// Follow a `$ref` into the schema's `$defs`.
-fn resolve<'a>(root: &'a Value, s: &'a Value) -> &'a Value {
+pub(crate) fn resolve<'a>(root: &'a Value, s: &'a Value) -> &'a Value {
     match s["$ref"].as_str().and_then(|r| r.strip_prefix("#/$defs/")) {
         Some(name) => &root["$defs"][name],
         None => s,
@@ -191,6 +192,11 @@ fn describe(root: &Value, s: &Value) -> ((String, String), bool) {
     let k = if let Some(words) = s["enum"].as_array() {
         let words: Vec<String> = words.iter().filter(|w| !w.is_null()).map(Value::to_string).collect();
         (format!("one of {}", words.join(", ")), format!("one of {}", words.join(", ")))
+    } else if let Some(named) = Named::of(s) {
+        match named {
+            Named::Device | Named::DeviceOrHalf => pair("tag or hex id", "a tag or a hex id"),
+            Named::Point => pair("pin name or hex id", "a pin name (-K01:A1) or a hex id"),
+        }
     } else if s["format"] == "hex-id" {
         pair("hex id", "a hex id")
     } else if s["format"] == "point" {
@@ -214,7 +220,29 @@ fn describe(root: &Value, s: &Value) -> ((String, String), bool) {
     (k, nullable)
 }
 
-/// The JSON Schema of `P`'s parameters.
+/// The JSON Schema of the parameters `P` as a caller may give them: [`schema`], where a device or connection
+/// point may also be its printed name ([`crate::commands::names`]), so its text need not be an ID.
+pub fn params_schema<P: JsonSchema>() -> Value {
+    fn open(s: &mut Value) {
+        let named = Named::of(s).is_some();
+        match s {
+            Value::Object(o) => {
+                if named {
+                    o.remove("pattern");
+                    o.remove("format");
+                }
+                o.values_mut().for_each(open);
+            }
+            Value::Array(a) => a.iter_mut().for_each(open),
+            _ => {}
+        }
+    }
+    let mut s = schema::<P>();
+    open(&mut s);
+    s
+}
+
+/// The JSON Schema of `P`.
 pub fn schema<P: JsonSchema>() -> Value {
     serde_json::to_value(schemars::schema_for!(P)).unwrap_or(Value::Null)
 }

@@ -187,6 +187,17 @@ pub fn label(english: &str) -> &str {
     }
 }
 
+/// [`label`] of a field named after its item where a list has no heading (`End plate: Manufacturer`): the item and the
+/// field each in the language shown.
+pub fn item_label(english: &str) -> String {
+    match english.split_once(": ").filter(|_| id_of(english).is_none()) {
+        Some((item, field)) => {
+            crate::text::format_id("checks.which.item_field", &[("item", label(item).to_string()), ("field", label(field).to_string())])
+        }
+        None => label(english).to_string(),
+    }
+}
+
 /// The catalog id that carries English `english` ([`label`] looks it up so), if one does: without one the text
 /// is shown in English in every language.
 pub fn id_of(english: &str) -> Option<&'static str> {

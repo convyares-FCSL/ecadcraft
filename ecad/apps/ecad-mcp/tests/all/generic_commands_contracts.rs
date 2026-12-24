@@ -184,6 +184,7 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
 
 /// Devices, their parts and symbols, and numbering.
 const DEVICES: &[(&str, Params)] = &[
+    ("ecadduplicate", |_, f| json!({"device": f.coil})),
     ("article", |c, f| {
         c.exec("partline", json!({"device": f.coil, "add": {"part_number": "AB-1NO"}}));
         json!({"part_number": "AB-1NO", "article_number": "A-0110"})
@@ -221,6 +222,7 @@ const DEVICES: &[(&str, Params)] = &[
     ("partline", |_, f| json!({"device": f.coil, "add": {"part_number": "AB-1NO", "maker": "Generic"}})),
     ("partset", |_, f| json!({"device": f.coil, "made_by": {"company": "Generic", "part_number": "CT-9A"}})),
     ("pointrole", |_, f| json!({"device": f.coil, "point": "A1", "role": "supply"})),
+    ("pointwires", |_, f| json!({"device": f.coil, "point": "A1", "wires": 4})),
     ("subpart", |c, f| {
         let plug = s(&c.exec("connector", json!({"halves": "plug", "pins": 2, "layout": "row", "at": [60, 200]})), "device");
         json!({"device": plug, "of": f.coil, "name": "X01"})
@@ -278,6 +280,8 @@ const PLC_AND_STRIPS: &[(&str, Params)] = &[
         json!({"card": f.card})
     }),
     ("plcslot", |_, f| json!({"card": f.card, "slot": 5})),
+    ("stripnew", |_, _| json!({"offer": "4"})),
+    ("stripposition", |_, f| json!({"strip": f.strip, "edit": "insert", "at": "1"})),
     ("terminalblocklabel", |_, f| json!({"connection_point": f.strip_points[0], "text": "1L"})),
     ("terminalblocks", |_, _| json!({"from": [90, 120], "to": [170, 120]})),
     ("toposition", |c, f| {
@@ -391,6 +395,8 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         c.exec("setdefault", json!({"key": "symbol.coil.prefix", "level": "project", "value": "Q"}));
         json!({"key": "symbol.coil.prefix"})
     }),
+    ("checkrule", |_, _| json!({"check": "open-end", "on": "no"})),
+    ("ignorecheck", |c, _| json!({"finding": c.exec("checks", json!({"limit": 1}))["checks"][0]["finding"], "reason": "As built"})),
     ("fieldrule", |_, _| json!({"field": "part.order_code", "name": "Article No"})),
     ("applyfielddefaults", |c, _| {
         c.exec("fieldrule", json!({"field": "part.order_code", "required": "yes"}));

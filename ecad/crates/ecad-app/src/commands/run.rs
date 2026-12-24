@@ -199,6 +199,9 @@ impl App {
     /// # Errors
     /// The command's refusal.
     pub fn start_choice(&mut self, choice: &crate::library::search::Choice) -> Result<(), AppError> {
+        if let Some(device) = choice.next {
+            return self.start_next(device, &choice.symbol.to_string(), Some(choice.symbol));
+        }
         self.start_pick(crate::library::search::Pick::Symbol(choice.symbol))?;
         let r = match &choice.device {
             Some(tag) => self
@@ -252,8 +255,8 @@ impl App {
             crate::library::search::Pick::Symbol(k) => k.to_string(),
             crate::library::search::Pick::Device(tag) => tag,
             crate::library::search::Pick::Project(k) => k,
-            // Pages and actions are run by the shell, not placed.
-            crate::library::search::Pick::Page(_) | crate::library::search::Pick::Action(_) => return Ok(()),
+            // Pages and actions are run by the shell, and a row of the Devices list by `place_device`.
+            crate::library::search::Pick::Next(_) | crate::library::search::Pick::Page(_) | crate::library::search::Pick::Action(_) => return Ok(()),
         };
         let r = self.cad.session.start("place").and_then(|()| self.cad.session.input(ecad_canvas::Input::Text(text))).map_err(|e| e.to_string());
         if let Err(e) = &r {
@@ -435,6 +438,9 @@ impl App {
             A::GotoSymbols(reps) => {
                 let _ = self.goto_symbols(&reps);
             }
+            // A drag has nowhere to go with no page shown.
+            A::PlaceDevice { dragged: true, .. } if self.shell.page_rect.is_none() => {}
+            A::PlaceDevice { device, dragged } => self.place_device(device, dragged),
             A::PlaceFootprint(device) => {
                 // Place by tag…'s own answers, then the device.
                 let by_tag = match crate::commands::actions::find("panel.place_tag").map(|a| a.params) {
@@ -489,7 +495,7 @@ impl App {
                 });
                 if let Some(code) = code {
                     use ecad_electrical::locations::commands::locations::{Setlocation, SetlocationParams};
-                    let p = SetlocationParams { device: Some(c), devices: None, value: Some(Some(code)), aspect: Some(a), r#type: None };
+                    let p = SetlocationParams { device: Some(c.into()), devices: None, value: Some(Some(code)), aspect: Some(a), r#type: None };
                     let _ = self.run_typed::<Setlocation>(&p);
                 }
             }
@@ -817,6 +823,16 @@ impl App {
     /// Open the Renumber dialog, or Finalise numbering (`finalise`), with
     /// Wires chosen (`wires`) or a folder preset; its preview is computed now (reads only).
     pub fn open_renumber(&mut self, finalise: bool, wires: bool, folder: Option<ecad_model::FolderId>) {
+        self.open_renumber_on(finalise, wires, folder, None);
+    }
+
+    /// Open the Renumber dialog from the Wires table: on `picked`, or on every wire when none is picked.
+    pub fn open_renumber_wires(&mut self, picked: &[ecad_model::WireId]) {
+        self.open_renumber_on(false, true, None, Some(picked));
+    }
+
+    /// The dialog; `picked` are a table's wires, taken in place of what is selected on the page.
+    fn open_renumber_on(&mut self, finalise: bool, wires: bool, folder: Option<ecad_model::FolderId>, picked: Option<&[ecad_model::WireId]>) {
         let Some(p) = self.project.clone() else { return };
         let read_only = self.header().read_only;
         let (uid, handles) = match self.cad.session.state() {
@@ -825,8 +841,12 @@ impl App {
         };
         let read = p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
-            let objects =
-                uid.and_then(|u| p.page_of(u)).map(|pg| ecad_engine::properties::props::selected_objects(p, pg, &handles)).unwrap_or_default();
+            let objects = match picked {
+                Some(wires) => wires.iter().map(|w| w.hex()).collect(),
+                None => {
+                    uid.and_then(|u| p.page_of(u)).map(|pg| ecad_engine::properties::props::selected_objects(p, pg, &handles)).unwrap_or_default()
+                }
+            };
             (
                 ecad_electrical::numbering::commands::choices(doc),
                 objects,
@@ -842,6 +862,22 @@ impl App {
         if let Some(f) = folder {
             d = d.for_folder(f);
         }
+        if picked.is_some() {
+            d = d.for_selection();
+        }
+        self.show_renumber(d);
+    }
+
+    /// Open the Renumber dialog on strip `strip`'s terminals.
+    pub(crate) fn open_renumber_strip(&mut self, strip: ecad_model::DeviceId) {
+        self.open_renumber(false, false, None);
+        if let Some(d) = self.dialogs.renumber.take() {
+            self.show_renumber(d.for_strip(strip));
+        }
+    }
+
+    /// Show the Renumber dialog `d`, its preview computed now (reads only).
+    fn show_renumber(&mut self, mut d: crate::devices::renumber_dialog::RenumberDialog) {
         if let Ok(a) = d.params(true) {
             match self.renumber_call(a) {
                 Ok(r) => d.preview = r.preview().unwrap_or_default(),

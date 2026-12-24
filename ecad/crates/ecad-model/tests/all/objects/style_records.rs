@@ -194,7 +194,7 @@ fn a_frame_style_reads_its_typed_fields_only() {
 }
 
 /// Cable types: typed size, rating, core colours or scheme, part, offer,
-/// shield, gland and diameter; strict read.
+/// shield, armour and diameter; strict read.
 #[test]
 fn a_cable_type_reads_its_typed_fields_only() {
     use ecad_model::objects::styles::CableType;
@@ -206,6 +206,7 @@ fn a_cable_type_reads_its_typed_fields_only() {
         cores: Some(CoreOffer::Counted { n: 4, earth: Earth::With, size: None }),
         shield: Some(Shield::OverallAndPairs),
         outer_diameter: Some(Mm(9.5)),
+        armoured: Some(true),
         ..CableType::default()
     };
     let v = serde_json::to_value(StyleRecord::new("H07", StyleBody::Cable(c.clone()))).unwrap();
@@ -213,9 +214,12 @@ fn a_cable_type_reads_its_typed_fields_only() {
     assert_eq!(v["body"]["cable"]["cores"], serde_json::json!({"counted": {"n": 4, "earth": "with"}}));
     assert_eq!(v["body"]["cable"]["shield"], "overall+pairs");
     assert_eq!(serde_json::from_value::<StyleRecord>(v.clone()).unwrap().body, StyleBody::Cable(c));
-    for (k, bad) in
-        [("core_scheme", serde_json::json!("rainbow")), ("core_colours", serde_json::json!("BN,GNYE")), ("cross_section", serde_json::json!("1.5"))]
-    {
+    for (k, bad) in [
+        ("core_scheme", serde_json::json!("rainbow")),
+        ("core_colours", serde_json::json!("BN,GNYE")),
+        ("cross_section", serde_json::json!("1.5")),
+        ("gland", serde_json::json!("M20")),
+    ] {
         let mut w = v.clone();
         w["body"]["cable"][k] = bad;
         assert!(serde_json::from_value::<StyleRecord>(w).is_err(), "{k}");

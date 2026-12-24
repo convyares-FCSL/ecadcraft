@@ -131,7 +131,7 @@ fn plcslot_refuses_a_taken_slot_swaps_takes_out_and_undoes() {
     assert!(v["message"].as_str().unwrap().contains("-A08 slot 1"), "{v}");
     h.run("plcslot", json!({"card": "-A04", "rack": null})).unwrap();
     let e = h.run("plcslot", json!({"card": "-A04"})).unwrap_err();
-    assert!(e.contains("Name a rack: the project has 2 (-A01, -A08)"), "{e}");
+    assert!(e.contains("Name a node: the project has 2 (-A01, -A08)"), "{e}");
     same_as_built(&mut h);
 }
 
@@ -142,7 +142,7 @@ fn slot_rows_appear_and_every_fix_works() {
     h.run("setprop", json!({"device": cards[1].hex(), "key": "plc.slot", "value": "40"})).unwrap();
     let rows = checks_of(&mut h, "slot-range");
     assert_eq!(rows.len(), 1, "{rows:?}");
-    assert!(rows[0]["which"].as_str().unwrap().contains("-A03 is in slot 40; -A01 has slots 1–32"), "{rows:?}");
+    assert!(rows[0]["which"].as_str().unwrap().contains("-A03 has slot number 40; -A01 has slots 1–32"), "{rows:?}");
     let fix = Fix::Plc(cards[1], ecad_electrical::plc::PlcFix::SlotRange);
     run_fix(&mut h, fix, 0);
     assert_eq!(prop(&mut h, cpu, "plc.slots"), Some("40".into()), "Raise -A01 to 40 slots");
@@ -156,7 +156,7 @@ fn slot_rows_appear_and_every_fix_works() {
     let rows = checks_of(&mut h, "slot-twice");
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(rows[0]["severity"], "error");
-    assert!(rows[0]["which"].as_str().unwrap().contains("-A01 slot 4 holds -A04, -A05"), "{rows:?}");
+    assert!(rows[0]["which"].as_str().unwrap().contains("-A01 slot 4 is given to -A04, -A05"), "{rows:?}");
     let c: DeviceId = DeviceId::parse(rows[0]["object"]["device"].as_str().unwrap()).unwrap();
     run_fix(&mut h, Fix::Plc(c, ecad_electrical::plc::PlcFix::NextFreeSlot), 0);
     assert!(checks_of(&mut h, "slot-twice").is_empty());
@@ -165,7 +165,7 @@ fn slot_rows_appear_and_every_fix_works() {
     h.run("plcslot", json!({"card": cards[5].hex(), "rack": null})).unwrap();
     let rows = checks_of(&mut h, "unracked");
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0]["which"], "1 PLC card is in no rack");
+    assert_eq!(rows[0]["which"], "1 PLC slot is in no node");
     run_fix(&mut h, Fix::Plc(DeviceId(0), ecad_electrical::plc::PlcFix::Unracked), 0);
     assert!(checks_of(&mut h, "unracked").is_empty());
     assert_eq!(rack_of(&mut h, cards[5]), Some(cpu.hex()));
@@ -180,7 +180,7 @@ fn a_dangling_rack_id_is_a_rack_missing_row_with_two_fixes() {
     hand_made(&mut h, vec![op]);
     let rows = built_rows(&mut h, Kind::RackMissing);
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].which(), "-A03 names a rack that is not in the project");
+    assert_eq!(rows[0].which(), "-A03 names a node that is not in the project");
     // The kept model, rebuilt from the file as a reopen would.
     h.cfg(|p| p.forget_reports());
     run_fix(&mut h, Fix::Plc(a03, ecad_electrical::plc::PlcFix::RackMissing), 0);
@@ -188,7 +188,7 @@ fn a_dangling_rack_id_is_a_rack_missing_row_with_two_fixes() {
     assert!(checks_of(&mut h, "rack-missing").is_empty());
     h.cmdline("u");
     run_fix(&mut h, Fix::Plc(a03, ecad_electrical::plc::PlcFix::RackMissing), 1);
-    assert_eq!((rack_of(&mut h, a03), slot(&mut h, a03)), (None, None), "Take out of rack");
+    assert_eq!((rack_of(&mut h, a03), slot(&mut h, a03)), (None, None), "Take out of node");
     // The rack of a DI card (a module, not a station).
     let di = cards[2].hex();
     let op = crate::common::plc_raw(&h.doc(), a03, "plc.rack", Some(&di));
@@ -301,7 +301,7 @@ fn deleting_a_rack_takes_its_cards_out_in_the_same_transaction() {
     let before = h.head();
     let v = h.run("ecaddelete", json!({"device": cpu.hex()})).unwrap();
     assert_eq!(h.head(), before + 1, "one transaction");
-    assert_eq!(v["message"], "Deleted -A01; 6 cards are now in no rack.");
+    assert_eq!(v["message"], "Deleted -A01; 6 slots are now in no node.");
     for c in &cards {
         assert_eq!((rack_of(&mut h, *c), slot(&mut h, *c)), (None, None));
     }
@@ -352,7 +352,7 @@ fn hostile_slots_channels_and_racks_are_refused_in_words() {
     let e = h.run("setprop", json!({"device": c, "key": "plc.channels", "value": "257"})).unwrap_err();
     assert!(e.contains("0 to 256"), "{e}");
     let e = h.run("setprop", json!({"device": c, "key": "plc.rack", "value": cards[2].hex()})).unwrap_err();
-    assert!(e.contains("is not a rack"), "{e}");
+    assert!(e.contains("is not a node"), "{e}");
     let e = h.run("plcslot", json!({"card": c, "slot": 99_999_999_999u64})).unwrap_err();
     assert!(e.contains("whole number"), "{e}");
     let e = h.run("plcslot", json!({"card": c, "slot": 50})).unwrap_err();
@@ -402,7 +402,7 @@ fn place_symbol_asks_rack_and_slot_for_a_card_and_enter_takes_both() {
     let cpu = placed(&mut h, "plccpu", 50.0, 200.0);
     h.s.start("place").unwrap();
     typed(&mut h, "plcdi");
-    assert_eq!(prompt(&h), "Rack or [-A01/None] <-A01>:");
+    assert_eq!(prompt(&h), "Node or [-A01/None] <-A01>:");
     typed(&mut h, "");
     assert_eq!(prompt(&h), "Slot <1>:");
     typed(&mut h, "");
@@ -410,9 +410,9 @@ fn place_symbol_asks_rack_and_slot_for_a_card_and_enter_takes_both() {
     typed(&mut h, "100,200");
     // The next card goes in the same rack's next free slot; Rack changes it. A taken slot is
     // refused with the way out.
-    assert_eq!(prompt(&h), "Specify insertion point (new device -A03 in -A01 slot 2, rotation 0) or [Rotate/Mirror/Device/Tag/Rack]:");
-    typed(&mut h, "Rack");
-    assert_eq!(prompt(&h), "Rack or [-A01/None] <-A01>:");
+    assert_eq!(prompt(&h), "Specify insertion point (new device -A03 in -A01 slot 2, rotation 0) or [Rotate/Mirror/Device/Tag/Node]:");
+    typed(&mut h, "Node");
+    assert_eq!(prompt(&h), "Node or [-A01/None] <-A01>:");
     typed(&mut h, "");
     assert_eq!(prompt(&h), "Slot <2>:");
     typed(&mut h, "1");
@@ -420,7 +420,7 @@ fn place_symbol_asks_rack_and_slot_for_a_card_and_enter_takes_both() {
     assert!(h.s.log.iter().any(|l| l.contains("Slot 1 of -A01 holds -A02")), "{:?}", h.s.log.last());
     typed(&mut h, "4");
     typed(&mut h, "140,200");
-    typed(&mut h, "Rack");
+    typed(&mut h, "Node");
     typed(&mut h, "None");
     typed(&mut h, "180,200");
     typed(&mut h, "");
@@ -429,7 +429,7 @@ fn place_symbol_asks_rack_and_slot_for_a_card_and_enter_takes_both() {
     let slots: Vec<(String, Option<String>, Option<String>)> = d
         .devices()
         .iter()
-        .filter(|(id, _)| ecad_electrical::devices::tags::description(&d, **id).contains("digital input card"))
+        .filter(|(id, _)| ecad_electrical::devices::tags::description(&d, **id).contains("digital input slot"))
         .map(|(id, c)| {
             let v = crate::common::plc_view(&d, *id);
             (c.tag_shown().unwrap_or_default(), v.get("plc.rack").cloned(), v.get("plc.slot").cloned())
@@ -506,7 +506,7 @@ fn a_place_prompts_rack_then_slot() {
     p.h.s.cmdline("place").unwrap();
     p.h.s.cmdline("plcdi").unwrap();
     let q = prompt(&p.h);
-    assert!(q.starts_with("Rack") && q.contains("None") && q.contains("<-A01>"), "{q}");
+    assert!(q.starts_with("Node") && q.contains("None") && q.contains("<-A01>"), "{q}");
     p.h.s.input(Input::Cancel).unwrap();
     assert!(p.h.s.running.is_none());
     assert_eq!(p.h.head(), head, "Esc writes nothing");
@@ -600,7 +600,7 @@ fn two_racks_need_a_name() {
     p.h.run("place", json!({"symbol": "plcim", "at": [400, 200], "tag": "-A20"})).unwrap();
     let v = place_card(&mut p.h, "plcdi", 140.0, json!({"rack": null}));
     let card: DeviceId = id(&v, "device");
-    refused(&mut p.h, "plcslot", json!({"card": card.hex()}), &["Name a rack: the project has 2 (-A01, -A20)."]);
+    refused(&mut p.h, "plcslot", json!({"card": card.hex()}), &["Name a node: the project has 2 (-A01, -A20)."]);
 }
 
 /// The echo of a move counts the cards whose automatic addresses change.
@@ -625,8 +625,8 @@ fn slot_range_row_and_both_fixes() {
     let rows = checks_of(&mut p.h, "slot-range");
     assert_eq!(rows.len(), 1, "{rows:?}");
     let t = rows[0].to_string();
-    assert!(t.contains("-A04 is in slot 40; -A01 has slots 1\u{2013}32") || t.contains("-A04 is in slot 40"), "{t}");
-    assert!(!t.contains(&p.rack.hex()), "{t}");
+    assert!(t.contains("-A04 has slot number 40; -A01 has slots 1\u{2013}32"), "{t}");
+    assert!(!rows[0]["object"].to_string().contains(&p.rack.hex()), "{t}");
     assert_eq!(rows[0]["severity"], "warning");
     rows_have_a_way_out(&mut p.h, "slot-range");
     step(&mut p.h, "setprop", json!({"device": p.rack.hex(), "key": "plc.slots", "value": "40"}));
@@ -659,7 +659,7 @@ fn rack_missing_from_a_hand_made_file() {
     let mut h = reload(p.h, "rack missing", 0x7045_c102);
     let rows = checks_of(&mut h, "rack-missing");
     assert_eq!(rows.len(), 3, "{rows:?}");
-    assert!(rows.iter().any(|r| r.to_string().contains("-A03 names a rack that is not in the project")), "{rows:?}");
+    assert!(rows.iter().any(|r| r.to_string().contains("-A03 names a node that is not in the project")), "{rows:?}");
     rows_have_a_way_out(&mut h, "rack-missing");
     read_everything(&mut h);
     let d = h.doc();
@@ -683,7 +683,7 @@ fn slot_twice_row_and_fix() {
     let rows = checks_of(&mut h, "slot-twice");
     assert_eq!(rows.len(), 1, "{rows:?}");
     let t = rows[0].to_string();
-    assert!(t.contains("-A01 slot 3 holds -A04, -A07"), "{t}");
+    assert!(t.contains("-A01 slot 3 is given to -A04, -A07"), "{t}");
     assert_eq!(rows[0]["severity"], "error");
     rows_have_a_way_out(&mut h, "slot-twice");
     let a07 = by_tag(&h.doc(), "-A07");
@@ -703,13 +703,13 @@ fn card_bodies_with_no_rack_keys_open_as_cards_in_no_rack() {
     let mut h = reload(p.h, "034 era", 0x7045_e101);
     let rows = checks_of(&mut h, "unracked");
     assert_eq!(rows.len(), 1, "one count row: {rows:?}");
-    assert!(rows[0].to_string().contains("3 PLC cards are in no rack"), "{}", rows[0]);
+    assert!(rows[0].to_string().contains("3 PLC slots are in no node"), "{}", rows[0]);
     assert_eq!(rows[0]["severity"], "info");
     let v = h.run("plcracks", json!({})).unwrap();
     assert!(v["unracked"].as_array().is_some_and(|a| a.len() == 3), "{v}");
     let d = h.doc();
     step(&mut h, "plcslot", json!({"card": by_tag(&d, "-A03").hex(), "rack": by_tag(&d, "-A01").hex()}));
-    assert!(checks_of(&mut h, "unracked")[0].to_string().contains("2 PLC cards"));
+    assert!(checks_of(&mut h, "unracked")[0].to_string().contains("2 PLC slots"));
 }
 
 // ------------------------------------------------------------------------------- save, reopen and deleting a rack
@@ -768,7 +768,7 @@ fn deleting_a_rack_takes_its_cards_out_in_one_transaction() {
         .count();
     assert_eq!(cleared, 6, "the same transaction clears each card's key");
     let e = echo(&p.h, 3);
-    assert!(e.contains("Deleted -A01; 6 cards are now in no rack."), "{e}");
+    assert!(e.contains("Deleted -A01; 6 slots are now in no node."), "{e}");
     assert!(checks_of(&mut p.h, "rack-missing").is_empty(), "no dangling ID is left behind");
     p.h.cmdline("u");
     assert_eq!(model_parts(&p.h.doc()), model_parts(&before), "u restores the rack and the keys");
@@ -810,7 +810,7 @@ fn inspector_shows_the_rack_tag() {
     }
     // As built the Card rows join the device's section.
     let card: Vec<_> = rows.iter().filter(|(_, r)| r.key.starts_with("plc.")).map(|(_, r)| r).collect();
-    let rack_row = card.iter().find(|r| r.label == "Rack").unwrap_or_else(|| panic!("Properties: Rack row: {rows:?}"));
+    let rack_row = card.iter().find(|r| r.label == "Node").unwrap_or_else(|| panic!("Properties: Rack row: {rows:?}"));
     assert_eq!(rack_row.value, "-A01");
     assert!(rack_row.choices.iter().any(|c| c == "None") && rack_row.choices.iter().any(|c| c == "-A01"), "{rack_row:?}");
     assert!(card.iter().any(|r| r.label == "Slot" && r.value == "3"), "{card:?}");

@@ -20,6 +20,9 @@ Words used here are in the [glossary](../reference/glossary.md).
 3. With **Pins**, draw a line across the wires: the intent line names the wires it cuts before you click.
    One pin pair lands on each wire. Each wire is split, and both parts keep one wire number, since they
    are one net through the mate. Enter ends the tool.
+   The names of the halves (`S`, `P`) show at each wire while you draw the line: the socket goes above the plug, or left
+   of it on a wire across the page. **X** swaps the halves and **R** turns the pins end for end, before the first point
+   or after it; either puts the plug where the socket was, and the next line keeps it so.
    With one half (socket only or plug only), each wire runs through its pin: both parts land on the pin, so
    the circuit and the wire list carry on past it. A half is drawing; it never breaks a circuit.
 
@@ -40,7 +43,7 @@ Single pins and pin pairs can also be placed from the symbol picker (`socket4`, 
 - Hovering a pin shows its name with its half: `-X10.S:1`.
 - Each half's tag shows where the other half is drawn, as a reference in the project's style (see
   [References](references.md)).
-- The inspector shows the pin count and, for each half, its description, maker and part number, and its
+- The inspector shows the pin count and, for each half, its description, manufacturer and manufacturer part number, and its
   own location: **Location (socket)** and **Location (plug)**. An unset half shows the device's location
   faint.
 - From the datasheet, a connector takes **Rated current per contact**, **Rated voltage**, **IP rating
@@ -51,7 +54,10 @@ Single pins and pin pairs can also be placed from the symbol picker (`socket4`, 
 - The BOM has one row per half, each at its own location, with its own description (`D-sub socket,
   9-way`, `D-sub plug, 9-way`). A connector bought as one part, both halves under one number, takes that part itself
   (**Parts (BOM)** in the inspector, or `partset`): it is one row under the connector's own tag, and its halves then need
-  no part of their own. A half that has one keeps its row, so give the parts one way or the other.
+  no part of their own. A half that has one keeps its row too:
+  everything typed is listed, and Checks says so (**Part on a whole connector and on its halves**), since the connector may
+  then be bought twice. A half that is
+  not drawn is listed once it has a part; without one it is what the connector plugs into, and nobody is asked for it.
 
 Settings ▸ Standards ▸ **Connectors** holds the separator between the tag and the half (`.`), the names
 of the socket and plug halves (`S`, `P`), the description of each family's
@@ -65,14 +71,18 @@ A connector that belongs to a device (a sensor's own plug) is that device's [sub
 
 | Check | Means |
 | --- | --- |
-| Connector pin drawn twice on one half | Two symbols draw the same pin of one half |
+| Connector pin drawn twice on one half | Two symbols draw the same pin of one half, on one page (whatever its wires) or with no wire on one of them |
+| Connector pin drawn on two pages with different wires | One pin of a half has a wire on each page and they are not the same wire: a row for each drawing, naming the pages, and **Go to** opens that one. **Move to next free** gives that drawing the next free pin |
 | Connector halves of two families | The halves are of different types (D-sub and M12) |
 | Connector halves of two sizes | The halves have different pin counts |
 | Connector pins without a mate | A pin is drawn on one half only |
 | Connector pin beyond its pin count | A pin number is past the connector's pin count |
 
-The family and size rows can be ignored per connector (`setprop` key `ignore.connector-family` or
-`ignore.connector-size`).
+A pin drawn again on another page with the same wire or net is fine and has no row. ECAD never draws a pin a second
+time itself; two branches that each drew it give one when they are merged.
+
+A family or size row that is meant (an adapter between them) can be ignored like any other
+([Checks](checks.md#ignoring-a-row)).
 
 ## Command window
 
@@ -84,13 +94,15 @@ connector {"device": "-X10", "layout": "pins", "line": [[x, y], [x, y]], "pin": 
 place {"symbol": "pinpair", "device": "<connector id>", "pin": "3", "at": [x, y]}
 pinlabel {"device": "<connector id>", "pin": "3", "to": "PE"}
 setprop {"device": "<connector id>", "key": "pins", "value": "9"}
-setprop {"device": "<connector id>", "key": "half.s.maker", "value": "Example Ltd"}
+partset {"device": "-X10.S", "made_by": {"company": "Example Ltd", "part_number": "EX-9S"}}
+setlocation {"device": "-X10.P", "value": "+FIELD"}
 setprop {"device": "<connector id>", "key": "rating.current", "value": "16 A"}
 ```
 
-`connector` also takes `rotation`, `swap` (a row's halves swapped), `wire` (the one wire a pin lands on)
-and `page`. A half's field is `description`, `maker` or `part_number`; any other word is refused. Each
-call is one transaction.
+`connector` also takes `rotation` (0, 90, 180 or 270; pins on wires lie along their wire, so 0 or 180, which turns
+them end for end), `swap` (the halves swapped, in a row or on each wire), `wire` (the one wire a pin lands on) and
+`page`. A half's tag (`-X10.P`) sets that half alone: its location, and its part's description, manufacturer and
+manufacturer part number; a supplier, a quantity or a pack size is refused there. Each call is one transaction.
 
 ## Limits
 

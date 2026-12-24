@@ -61,7 +61,7 @@ fn panel_page() -> (H, String) {
 }
 
 /// Select every handle of panel item `item` on the open page.
-fn select_item(h: &mut H, item: &str) {
+pub(crate) fn select_item(h: &mut H, item: &str) {
     let id = ecad_model::PanelItemId::parse(item).unwrap();
     let t = h.state_mut();
     let p = t.project().unwrap().clone();

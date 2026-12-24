@@ -9,6 +9,7 @@
 //! project field of the `wire_label` style (`project_field`).
 
 use ecad_model::geometry::units::Mm;
+use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::styles::text::{Font, StyleColour, TextStyle};
 use ecad_model::{Document, StyleRef, Word};
 
@@ -54,7 +55,7 @@ static BUILTINS: [Builtin; 26] = [
     style("tag", "Tag"),
     style("point_label", "Connection point label"),
     style("description", "Description"),
-    style("part_number", "Part number"),
+    style("part_number", FieldId::PartNumber.label()),
     style("continuation_name", "Continuation name"),
     style("reference", "Reference"),
     style("continuation_caption", "Continuation caption"),

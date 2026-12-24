@@ -44,8 +44,11 @@ the same name, on any page. A line from `-G01:-` to the `0V` arrow on page 1 and
 `0V` arrow on page 2 to `-K01:A2` make one wire from `-G01:-` to `-K01:A2`. An arrow with no
 partner carries no wire. See [References](references.md).
 
-**How many wires a point takes.** A connection point accepts two wires unless its symbol says
-more. A point with more is an error in Checks: **Connection point has more wires than it accepts**.
+**How many wires a point takes.** A connection point takes two wires unless it is set otherwise. Set one device's point
+in **Properties ▸ Symbol ▸ Connection points**, under **Takes** (1 to 64), or type
+`pointwires {"device": "-X01", "point": "PE", "wires": 6}`; set every new copy of a symbol of your own in the
+[symbol builder](library.md). The wires already on the point stay. A point with more wires than it takes is an error in
+Checks: **Connection point has more wires than it accepts**.
 
 ## How a new wire runs
 
@@ -97,6 +100,11 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   meet. Typed: `joinwires {"at":[50,0]}`.
 - **Different potentials are never joined:** `That wire carries 0V and this one 24V; joining them
   would short them.` Nothing is drawn. This holds for lines with a free end too, by the potential chosen for them.
+- **Two numbered wires joined** keep one number, the same whichever was drawn first: the one fixed by hand, else the
+  lower. The command line and the command's reply (`kept_number`) say so: `Joined: the net keeps wire number 12; 14 is
+  dropped.` The Wire tool's joins, Join Wires and `connectpoints` refuse two different numbers both fixed by hand: change
+  one first. Where a join does happen (a line drawn from point to point, a continuation, a jumper bar), both fixed
+  numbers stay on their wires, the net shows the lower, and Checks reports **One net, two fixed numbers**.
 - **Connect** (the wire end's wheel, or Ctrl+K **Connect**): click a wire near its end, then a
   connection point. **Disconnect** detaches an end.
 
@@ -124,8 +132,8 @@ lines carrying different potentials are not joined, as for wires. Select such a 
 The project keeps one table of potentials. Each row has a name, a wire-number prefix, whether its
 nets are numbered, and, when typed:
 
-- **Supply**: what feeds it, as people write it (`400/230 V 3~ 50 Hz`, `230 V 1~`, `24 V DC`). A
-  cable's volt drop uses the supply of its cores' potentials ([Circuits](circuits.md), "Volt drop").
+- **Voltage**: the supply that feeds it, as people write it (`400/230 V 3~ 50 Hz`, `230 V 1~`, `24 V DC`, or `120/240 V 1~` for split phase). A
+  volt drop uses the supply of the potentials of the wire or the cable's cores ([Circuits](circuits.md), "Volt drop").
 - **Kind**: **line** (it carries current out to loads: `L1`, `24V`), **return** (`N`, `0V`) or
   **earth** (`PE`). [Power](power.md) walks only line potentials and those with no kind, so a `0V`
   shared by two power supplies never puts one supply's loads under the other. A new project's table
@@ -133,26 +141,57 @@ nets are numbered, and, when typed:
 - **Fed by**: the device that feeds it, for a potential drawn on several pages without continuation
   arrows to its source and with more than one supply. Empty: Power finds the source from the wires.
 
-**Wiring ▸ Potentials** shows the table as **Potentials**: Name, Prefix, Numbered (a toggle), Supply, Kind (picked from `none`, `line`, `return` or
+**Incoming supply**, over the table, is what feeds the project. Pick one of the usual ones (`400/230 V 3~ 50 Hz`,
+`415/240 V 3~ 50 Hz`, `480/277 V 3~ 60 Hz`, `208/120 V 3~ 60 Hz`, `230 V 1~ 50 Hz`, and the split-phase ones below) or type another and press Enter. It
+goes to `L`, `L1`–`L3`, `N` and `PEN` where they have no voltage, in one undo step, and to every potential that had
+the supply before. An earth (`PE`) is at 0 V, so it is given none; one you type on it stays. **Voltage from** says which follow it (**Incoming supply**) and which have a voltage of their **Own**:
+those keep it when the incoming supply changes. To put a potential on a supply of its own, type it in its row: it is its
+own from then on, the same as the incoming supply or not. To put it back, pick **Incoming supply** under **Voltage from** (with none chosen it is refused: a typed voltage goes only when you clear it in its row). **Not chosen**, the start of every project, takes the voltage off the rows
+that follow, until another is picked: no voltage is assumed, and the figures that need one say so.
+
+A company sets its usual supply in its standard ([Styles](styles.md)): **Incoming supply** under **Wires** in Settings ▸
+Standards, at the Standard level. A project that takes that standard has it at once, until it picks its own.
+
+**Split phase**: a single-phase supply with two lines has two voltages, a line to the neutral and between the two lines.
+Type both, `120/240 V 1~ 60 Hz`, on both lines, or pick one of the usual ones: `120/240 V 1~ 60 Hz`, Japan's
+`100/200 V 1~` at 50 or 60 Hz, and `55/110 V 1~ 50 Hz`, the 110 V site supply with its midpoint earthed. A load from a
+line to the neutral is then at the lower voltage and one between the two lines at the higher ([Circuits](circuits.md),
+"Volt drop"). With one voltage typed, the other is not known and never worked out from it.
+
+### Leaving a potential out
+
+Clear a potential's **Check** and Checks says nothing about its supply, its volt drops or its short circuits. It is on
+unless you clear it, and the table shows which are cleared. A row about two potentials goes when either is left out; two
+others joined through it are still reported. Its volt drops are still worked out and shown. A release names the potentials
+left out, beside the checks that are off ([Checks](checks.md)).
+
+**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Prefix, Numbered (a toggle), Voltage, Voltage from (`none`, `Incoming supply` or `Own`), Check (a tick), Kind (picked from `none`, `line`, `return` or
 `earth`; none is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each: select
 a cell and type (or Enter, F2 or a double-click first), then Enter. A refusal shows under the cell. Editing a name renames the
 potential (below); a name already in the table asks `24V is a potential already. Merge 24VDC into it?` with
-**Merge** and **Cancel**. The ribbon's **Add potential** opens a name field: Enter adds the row (numbered, no prefix), Esc
+**Merge** and **Cancel**, and says that arrows of the two names become one net. The ribbon's **Add potential** opens a name field: Enter adds the row (numbered, no prefix), Esc
 or a click elsewhere adds nothing. **Remove** drops the selected row and leaves nothing selected. When the
 project cannot be changed here (a release, or writes off), the table is read only and the ribbon's Add
 potential and Remove say why. A Checks row about a potential's supply offers **Open
 potentials**, which opens this table.
 
-Typed: `wiresettings {"potentials": [...]}` writes the whole table; each row is
-`{"name", "prefix", "numbered"?, "supply"?, "kind"?, "fed_by"?}` (`fed_by` is a tag such as `-G01`).
+Typed: `setdefault {"key":"wiring.incoming_supply","value":"480/277 V 3~ 60 Hz"}` picks the incoming supply (`"none"` for
+not chosen, `"level":"standard"` for the company's). `wiresettings {}` shows it, the usual ones and which rows follow it.
+`wiresettings {"potentials": [...]}` writes the whole table; each row is
+`{"name", "prefix", "numbered"?, "supply"?, "follows_incoming"?, "checked"?, "kind"?, "fed_by"?}` (`fed_by` is a tag such as
+`-G01`). `"follows_incoming": true` takes the incoming supply, with `supply` left out; `"checked": false` leaves the
+potential out of the checks.
 A row that wires carry cannot be left out: `L1 is on 38 wires. Rename it into another potential, or
 set those wires first.` A wire type naming a row that goes is cleared in the same step.
 
 `renamepotential {"from": "24V", "to": "24VDC"}` renames a potential's row, in one undo step. Wires, lines and wire
-types name a row by its id, so none of them changes: they read the new name. Continuation arrows named after the old
-potential keep their name, so their wires leave the potential: rename those arrows too. Renaming to a name already in
-the table merges the two, and is refused unless `"merge": true`: the existing row stays, and the wires and wire type of
-the other move to it (the reply says how many wires). A potential typed that the table has no row for gets its row in
+types name a row by its id, so none of them changes: they read the new name. Continuation arrows named after the
+potential take the new name in the same step, on every page; an arrow with another name (a signal) keeps it. When
+arrows of another net have the new name already, the rename is refused, as it would join the two nets: rename those
+arrows first. Renaming to a name already in the table merges the two, and is refused unless `"merge": true`: the
+existing row stays, and the wires, wire type and arrows of the other move to it (the reply says how many wires and
+arrows). Arrows of the two names are one net from then on; the command line says so. The merge is refused when those
+nets carry different potentials or have different wire numbers fixed by hand. A potential typed that the table has no row for gets its row in
 the same step.
 
 ## Wire numbers
@@ -192,15 +231,15 @@ renumbers another net.
   of continuation arrows when that is electrically sensible, and says why not otherwise.
 - **Renumber wires:** the runs above, or the Renumber dialog with **Wires** for a folder, pages or a potential
   ([Devices](devices.md#numbering-and-renumbering)); fixed numbers stay.
-- **Cross-section and colour** are set per wire in the inspector; empty returns to the potential's
+- **Size** (the cross-section, in mm²) and **Colour** are set per wire in the inspector; empty returns to the potential's
   default, shown faint. A colour may also be free text.
 
 Typed: `wirenumber {"number":"24V-04","value":"24V-10"}`, `renumberwires {"scope":"unnumbered"}` (the default),
 `renumberwires {"scope":"all"}`, `renumberwires {"scope":"all","clear_fixed":true}`,
 `nets {"number":"24V-04"}` (read only),
 `setprop {"wire":"<id>","key":"colour","value":"Violet stripe"}`,
-`setprop {"wire":"<id>","key":"length","value":"12.5"}` (its run length in metres, kept for the rating; the
-volt drop is computed for cables only). `setprop` refuses
+`setprop {"wire":"<id>","key":"length","value":"12.5"}` (its run length in metres, used for its volt
+drop, [Circuits](circuits.md), "Volt drop"; it is typed too as **Length** in the wire's Rating section). `setprop` refuses
 `wire_number` and `potential` on a wire: use `wirenumber` and `potential`, which change the net.
 
 **Label form.** A label is drawn **above** the wire, all of it in one run (the default), or **inline**: the number
@@ -277,11 +316,14 @@ nets**.
 
 - **Grouping** (beside the filter): **Potential**, **Page**, **Cable** or **None**. A group's line reads
   `24V · 9` (its name and how many wires); its arrow folds it.
-- **Columns**: Wire number, Potential, From, To, Colour (its bar, then its code), Cross-section (in mm²),
+- **Columns**: Wire number, Potential, From, To, Colour (its bar, then its code), Size (in mm²),
   Category, Rating (what the wire may carry, when it has been rated), Ferrules and Length (not kept yet),
   Page and Status (a tick when fine, else `check`, `provisional` or what its rating found).
 - **Ribbon**: **Columns**; **Export** (the rows shown, as CSV) and **Add to project** (the wire list as a page
-  of the book: this is the wire report); **Its page** goes to where the picked wire is drawn. **Renumber** is
-  greyed here: renumber on the page.
+  of the book: this is the wire report); **Its page** goes to where the picked wire is drawn. **Delete**
+  deletes the picked wire when it is drawn as one line between its two points; a line joined to it is left with a free
+  end. **Add**, **Duplicate** and **On panel** are greyed: a wire is drawn on a page. **Renumber**
+  opens the Renumber dialog on the picked rows' wires (Ctrl-click or Shift-click for several), or on every wire with no
+  row picked: see [Wire numbers](#wire-numbers). A number fixed by hand is kept, and the preview marks it `F`.
 - **Properties** of the picked wire: Identity, Made as (its category gives its colour and size), Rating when
   it has one, and Ends.

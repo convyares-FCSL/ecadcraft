@@ -13,6 +13,7 @@ use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::wires::commands::connect::EndParam;
 use ecad_electrical::wires::commands::wires::{self as rules};
 use ecad_electrical::wires::joining::JoinHow;
+use ecad_electrical::wires::kept_number::{KeptNumber, NumbersBefore};
 use ecad_model::connectivity::wiring;
 use ecad_model::geometry::units::{Degrees, Radians};
 use ecad_model::{ConnectionPointId, ItemId, PageId, Placement, Pt, RouteId, WireId};
@@ -56,6 +57,9 @@ pub enum JoinwiresReply {
         removed: Vec<RouteId>,
         /// Where they met.
         at: Point,
+        /// The number the net keeps and the ones dropped, when it joined nets with different numbers.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kept_number: Option<KeptNumber>,
     },
     /// Open ends landed on one line (a T).
     Tee {
@@ -65,6 +69,9 @@ pub enum JoinwiresReply {
         landed: usize,
         /// Where.
         at: Point,
+        /// The number the net keeps and the ones dropped, when it joined nets with different numbers.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kept_number: Option<KeptNumber>,
     },
 }
 impl Reply for JoinwiresReply {}
@@ -82,14 +89,16 @@ impl Command for Joinwires {
         in_project(s, |p, pg, page| {
             let quiet = quiet_ends(p, page);
             let done = rules::join_wires(p.ledger.document(), page, params.at.0, &quiet, MAX_WIRE_POINTS)?;
+            let (rules::Joined::Merged { ops, .. } | rules::Joined::Tee { ops, .. }) = &done;
+            let numbers = NumbersBefore::of(p.ledger.document(), ops);
             Ok(match done {
                 rules::Joined::Merged { ops, survivor, removed, at } => {
                     p.apply_edit(pg, "joinwires", "Join wires", ops)?;
-                    JoinwiresReply::Merged { route: survivor, removed: vec![removed], at: Point(at) }
+                    JoinwiresReply::Merged { route: survivor, removed: vec![removed], at: Point(at), kept_number: numbers.kept(p.ledger.document()) }
                 }
                 rules::Joined::Tee { ops, route, landed, at } => {
                     p.apply_edit(pg, "joinwires", "Join wires", ops)?;
-                    JoinwiresReply::Tee { route, landed, at: Point(at) }
+                    JoinwiresReply::Tee { route, landed, at: Point(at), kept_number: numbers.kept(p.ledger.document()) }
                 }
             })
         })
@@ -171,6 +180,9 @@ pub struct WireReply {
     /// Other lines' open ends that landed on it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tees: Vec<Tee>,
+    /// The number the net keeps and the ones dropped, when it joined nets with different numbers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_number: Option<KeptNumber>,
 }
 impl Reply for WireReply {}
 
@@ -206,6 +218,7 @@ impl Command for Wire {
                 max_points: MAX_WIRE_POINTS,
             };
             let mut plan = rules::wire(&mut p.ledger, &mut p.ids, input, category.as_deref())?;
+            let numbers = NumbersBefore::of(p.ledger.document(), &plan.ops);
             p.apply_edit(pg, "wire", "Wire", std::mem::take(&mut plan.ops))?;
             let doc = p.ledger.document();
             let wire = plan.wire.filter(|w| doc.wires().contains_key(w)).or_else(|| ecad_electrical::wires::routes::wire_of_route(doc, plan.route));
@@ -221,6 +234,7 @@ impl Command for Wire {
                 joined: plan.joined.iter().map(|(e, x, how)| JoinedEnd { end: (*e).into(), route: *x, how: *how }).collect(),
                 removed: plan.removed.clone(),
                 tees: plan.tees.iter().map(|(at, x)| Tee { at: Point(*at), route: *x }).collect(),
+                kept_number: numbers.kept(doc),
             })
         })
     }
@@ -268,6 +282,7 @@ pub(crate) fn place_tagless(
             if params.tip.unwrap_or(false) { ecad_electrical::wires::placing::origin_for_tip(doc, symbol, at, rotation, mirror)? } else { at };
         let placement = Placement { origin, rotation, mirror, scale: 1.0 };
         let t = ecad_electrical::wires::placing::plan_tagless(doc, &mut p.ids, page, style, symbol, placement, aid)?;
+        let numbers = NumbersBefore::of(doc, &t.ops);
         p.apply_edit(pg, "place", starter.name, t.ops.clone())?;
         if let Some(n) = &name {
             p.defaults.last_continuation = Some(n.clone());
@@ -282,6 +297,7 @@ pub(crate) fn place_tagless(
             name,
             caption,
             attached: t.attached.iter().map(|(route, end)| Attached { route: *route, end: *end }).collect(),
+            kept_number: numbers.kept(p.ledger.document()),
         })
     })
 }

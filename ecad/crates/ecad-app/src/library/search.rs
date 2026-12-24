@@ -41,6 +41,8 @@ pub enum Pick {
     Symbol(ecad_electrical::symbols::StarterKey),
     /// Place Symbol adding a symbol to the device with this tag.
     Device(String),
+    /// Place what this device has still to draw: the Devices list's row, when there is more than one.
+    Next(DeviceId),
     /// Show this page.
     Page(ecad_model::PageId),
     /// Run this action (its id in the action table).
@@ -143,6 +145,8 @@ pub struct Choice {
     pub text: String,
     pub symbol: ecad_electrical::symbols::StarterKey,
     pub device: Option<String>,
+    /// The device this one symbol is placed for, from the Devices list: the tool ends after it.
+    pub next: Option<DeviceId>,
 }
 
 /// Most choices the second step lists.
@@ -159,7 +163,8 @@ pub fn choices(p: &ecad_engine::Project, pick: &Pick) -> Vec<Choice> {
         Pick::Symbol(key) => {
             let s = symbols::catalogue::starter(*key);
             let next = ecad_engine::devices::draw::next_tag_preview(p, s).unwrap_or_else(|| tr!("library.search.new_tag").into());
-            let mut out = vec![Choice { text: tr!("library.search.new_device_next", next = next.to_string()), symbol: s.key, device: None }];
+            let mut out =
+                vec![Choice { text: tr!("library.search.new_device_next", next = next.to_string()), symbol: s.key, device: None, next: None }];
             let prefix = ecad_electrical::devices::prefix_for(doc, s);
             let mut found: Vec<(u8, u8, DeviceId, String)> = ecad_electrical::devices::json::devices(doc, None)
                 .into_iter()
@@ -186,8 +191,26 @@ pub fn choices(p: &ecad_engine::Project, pick: &Pick) -> Vec<Choice> {
                 text,
                 symbol: s.key,
                 device: Some(ecad_electrical::devices::tags::tag_words(doc, c)),
+                next: None,
             }));
             out
+        }
+        Pick::Next(c) => {
+            use ecad_electrical::devices::next_symbol::{Next, What, next};
+            let tag = ecad_electrical::devices::tags::tag_words(doc, *c);
+            match next(doc, *c) {
+                Next::Symbols(v) => v
+                    .iter()
+                    .filter_map(|n| {
+                        let What::Starter(symbol) = n.what else { return None };
+                        let text = format!("{:<28} {}", crate::text::label(n.name()), n.labels.join("/"));
+                        Some(Choice { text, symbol, device: Some(tag.clone()), next: Some(*c) })
+                    })
+                    .collect(),
+                // Nothing says which symbol it has: what it can take.
+                Next::Any => choices(p, &Pick::Device(tag)).into_iter().map(|x| Choice { next: Some(*c), ..x }).collect(),
+                Next::None(_) => Vec::new(),
+            }
         }
         Pick::Device(tag) => {
             let Some(c) = ecad_electrical::devices::tags::device_named(doc, tag).ok() else {
@@ -202,7 +225,7 @@ pub fn choices(p: &ecad_engine::Project, pick: &Pick) -> Vec<Choice> {
                     let labels = ecad_electrical::devices::placing::join_labels(doc, c, s, &none).ok()?;
                     let text = format!("{:<28} {}", s.name, labels.join("/"));
                     let rank = u8::from(ecad_electrical::devices::prefix_for(doc, s) != own);
-                    Some((rank, Choice { text, symbol: s.key, device: Some(tag.clone()) }))
+                    Some((rank, Choice { text, symbol: s.key, device: Some(tag.clone()), next: None }))
                 })
                 .collect();
             found.sort_by_key(|(rank, _)| *rank);
@@ -325,12 +348,18 @@ impl SymbolSearch {
                         tr!("library.search.place_name_as", name = crate::text::label(symbols::catalogue::starter(*k).name).to_string())
                     }
                     Pick::Device(t) => tr!("library.search.add_to_t", t = t.to_string()),
+                    Pick::Next(_) => tr!("library.search.add_to_t", t = choices.first().and_then(|c| c.device.clone()).unwrap_or_default()),
                     Pick::Page(_) | Pick::Action(_) | Pick::Project(_) => String::new(),
                 };
                 ui.label(what);
                 ui.push_id(CHOICES_ID, |ui| {
-                    for c in choices {
-                        if ui.button(egui::RichText::new(&c.text).monospace()).clicked() {
+                    let focus = std::mem::take(&mut self.focus);
+                    for (i, c) in choices.iter().enumerate() {
+                        let r = ui.button(egui::RichText::new(&c.text).monospace());
+                        if focus && i == 0 {
+                            r.request_focus();
+                        }
+                        if r.clicked() {
                             chosen = Some(c.clone());
                         }
                     }
@@ -399,7 +428,11 @@ impl SymbolSearch {
         if picked.is_some() {
             self.picked = picked;
         }
-        if back || chosen.is_some() {
+        // The Devices list opened this step itself: Back and Esc close it.
+        if back && matches!(self.picked, Some(Pick::Next(_))) {
+            self.open = false;
+        }
+        if back || chosen.is_some() || !self.open {
             self.picked = None;
         }
         // A choice starts placing on the page: the window gets out of the way.

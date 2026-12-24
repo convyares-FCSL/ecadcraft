@@ -80,6 +80,9 @@ pub(crate) fn level_refused(entry: &Entry, level: Level) -> String {
 /// # Errors
 /// The value is not valid for the entry, in words.
 pub(crate) fn stored_text(entry: &Entry, typed: &str) -> Result<String, CmdError> {
+    if entry.key == defaults::wires::INCOMING_SUPPLY.key {
+        return crate::wires::incoming::stored(typed);
+    }
     let parsed = entry.parse_input(typed).ok_or_else(|| bad_value(entry))?;
     if is_prefix(entry) {
         return crate::devices::valid_prefix(typed).ok_or_else(|| bad_value(entry));
@@ -197,7 +200,7 @@ pub fn ops(doc: &Document, entry: &Entry, level: Level, target: Target, value: O
     }
     if level == Level::Object && crate::properties::commands::plc::is_typed_default(entry.key) {
         return Err(CmdError::refused(format!(
-            "{} A PLC rack's or card's own value is its field: setprop {{\"device\": …, \"key\": \"{}\"}}.",
+            "{} A PLC node's or slot's own value is its field: setprop {{\"device\": …, \"key\": \"{}\"}}.",
             level_refused(entry, level),
             entry.key
         )));
@@ -508,7 +511,10 @@ impl Generic for Setdefault {
         let objects = Objects { representation: p.representation, component: p.device, conductor: p.wire };
         let shown = cx.page.ok_or(CmdError::refused("page view not found"))?;
         let target = target(level, p.page, shown, objects)?;
-        let ops = ops_for(cx.doc, entry, level, target, chosen)?;
+        let mut ops = ops_for(cx.doc, entry, level, target, chosen)?;
+        if entry.key == defaults::wires::INCOMING_SUPPLY.key {
+            crate::wires::incoming::follow(cx.doc, &mut ops)?;
+        }
         let changed = !ops.is_empty();
         Ok(Outcome::edit_then(format!("Default {}", entry.label), ops, move |doc| {
             let at = match target {

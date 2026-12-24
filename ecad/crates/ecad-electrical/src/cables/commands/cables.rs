@@ -54,7 +54,7 @@ fn said(words: String) -> CmdError {
 }
 
 /// `a, b and c`.
-fn and_list(v: &[String]) -> String {
+pub(crate) fn and_list(v: &[String]) -> String {
     match v {
         [] => String::new(),
         [one] => one.clone(),
@@ -90,6 +90,10 @@ pub(crate) fn bad_value(field: CableField, value: &str, reason: &BadReason) -> C
         (CableField::Shield, _) => "Shield is none, overall, pairs or overall+pairs.".to_string(),
         (_, BadReason::TooLong(n)) => format!("{} is at most {n} characters.", field.label()),
         (_, BadReason::Empty) => format!("{} needs a value, or null to clear it.", field.label()),
+        (CableField::Gland(_), _) => {
+            format!("No gland type {shown:?}: pick one of the project's gland types, or none for an end without a gland.")
+        }
+        (CableField::ShieldInside(_), _) => "Shield connected inside is yes or no.".to_string(),
         (_, BadReason::UnknownEntry) => format!("{}: no entry {shown:?}.", field.label()),
         (_, _) => format!("{}: {shown:?} is not a value ECAD reads.", field.label()),
     })
@@ -106,6 +110,7 @@ pub struct EndInput {
     pub location: Option<Option<String>>,
     pub function: Option<Option<String>>,
     pub gland: Option<Option<String>>,
+    pub shield_inside: Option<Option<String>>,
 }
 
 /// The fields `cablenew` takes and `cableedit`'s `set` changes, as given: absent (`None`), null
@@ -163,6 +168,7 @@ impl CableInput {
                 push(&mut v, CableField::EndFunction(side), &e.function);
                 push(&mut v, CableField::EndLocation(side), &e.location);
                 push(&mut v, CableField::Gland(side), &e.gland);
+                push(&mut v, CableField::ShieldInside(side), &e.shield_inside);
             }
         }
         v
@@ -199,9 +205,11 @@ fn checked(
             }
             None => Err(bad(BadReason::NotANumber)),
         },
-        CableField::Gland(_) if t.chars().count() > cable::MAX_GLAND_CHARS => Err(bad(BadReason::TooLong(cable::MAX_GLAND_CHARS))),
-        CableField::Gland(_) if !cable::is_gland(&t) || ecad_model::naming::text::has_hidden(&t) => Err(bad(BadReason::NotAWord)),
-        CableField::Gland(_) => Ok(Some(t)),
+        CableField::Gland(_) => gland_named(doc, &t).map(|g| g.text()).ok_or_else(|| bad(BadReason::UnknownEntry)),
+        CableField::ShieldInside(_) => {
+            let on = ecad_model::naming::words::flag(&t).ok_or_else(|| bad(BadReason::NotAWord))?;
+            Ok(on.then(|| ecad_model::naming::words::flag_word(true).to_string()))
+        }
         CableField::Shield => <Shield as Word>::parse(&t).map(|s| Some(s.word().to_string())).ok_or_else(|| bad(BadReason::NotAWord)),
         CableField::Maker
         | CableField::PartNumber
@@ -228,6 +236,17 @@ fn checked(
         CableField::EndLocation(_) => pending.store(doc, ids, Aspect::Location, &t, ops).map(Some).map_err(|_| bad(BadReason::UnknownEntry)),
         CableField::EndFunction(_) => pending.store(doc, ids, Aspect::Function, &t, ops).map(Some).map_err(|_| bad(BadReason::UnknownEntry)),
     }
+}
+
+/// The gland `text` names for a cable's end: a gland type by ID or name, or [`NO_GLAND`].
+///
+/// [`NO_GLAND`]: ecad_model::document::doc::cable::NO_GLAND
+fn gland_named(doc: &Document, text: &str) -> Option<ecad_model::document::doc::cable::EndGland> {
+    use ecad_model::document::doc::cable::{EndGland, NO_GLAND};
+    if text.trim().eq_ignore_ascii_case(NO_GLAND) {
+        return Some(EndGland::None);
+    }
+    styles::find(doc, &styles::gland::CATALOGUE, text).ok().map(EndGland::Type)
 }
 
 /// `doc` with the styles `ops` make, when they make any (a cable type typed by name): what follows in the same
@@ -507,7 +526,7 @@ pub(crate) fn edit_ops(
     after.extend(cab.description().map(|d| (CableField::Description.key().to_string(), d.to_string())));
     // Its planned ends and designation, likewise.
     for side in [Side::From, Side::To] {
-        for f in [CableField::EndLocation(side), CableField::EndFunction(side), CableField::Gland(side)] {
+        for f in [CableField::EndLocation(side), CableField::EndFunction(side), CableField::Gland(side), CableField::ShieldInside(side)] {
             after.extend(cab.value(f.key()).map(|v| (f.key().to_string(), v)));
         }
     }
@@ -522,6 +541,7 @@ pub(crate) fn edit_ops(
             [CableField::EndLocation(Side::From), CableField::EndLocation(Side::To)],
             [CableField::EndFunction(Side::From), CableField::EndFunction(Side::To)],
             [CableField::Gland(Side::From), CableField::Gland(Side::To)],
+            [CableField::ShieldInside(Side::From), CableField::ShieldInside(Side::To)],
         ] {
             let (a, b) = (after.remove(from.key()), after.remove(to.key()));
             after.extend(b.map(|v| (from.key().to_string(), v)));
@@ -760,6 +780,10 @@ pub struct PickItem {
     pub tag: String,
     /// `-W03  H07RN-F 4G1.5 · +CAB1 → +FIELD`.
     pub line: String,
+    /// `H07RN-F 4G1.5`, when the cable has a type.
+    pub kind: Option<String>,
+    /// How many cores are spare; `None` for a cable that does not say its cores (it takes any number of wires).
+    pub spare: Option<usize>,
     pub drawn: bool,
     /// A cable not drawn whose planned end location is this page's (or one of its location boxes').
     pub matches: bool,
@@ -786,11 +810,13 @@ pub fn picker(doc: &Document, page: PageId) -> Vec<PickItem> {
             plan_words(doc, *k, Side::From).unwrap_or_else(|| dash.into()),
             plan_words(doc, *k, Side::To).unwrap_or_else(|| dash.into())
         );
-        let line = match read(doc, *k, CableField::Type) {
+        let kind = read(doc, *k, CableField::Type);
+        let line = match &kind {
             Some(t) => format!("{tag}  {t} \u{b7} {ends}"),
             None => format!("{tag}  {ends}"),
         };
-        out.push(PickItem { cable: *k, tag, line, drawn, matches });
+        let spare = crate::cables::cores::cable_cores(doc, *k).and_then(|c| c.spare_count());
+        out.push(PickItem { cable: *k, tag, line, kind, spare, drawn, matches });
     }
     out.sort_by(|a, b| (a.drawn, !a.matches).cmp(&(b.drawn, !b.matches)).then_with(|| crate::locations::natural_cmp(&a.tag, &b.tag)));
     out
@@ -809,9 +835,13 @@ pub struct EndParams {
     /// The planned function (=PUMP); null clears it.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub function: Option<Option<TextOrNumber>>,
-    /// The gland (M20); null clears it.
+    /// The gland: a gland type's ID or name (M20), which stays when the cable changes, or `none` for an end without one
+    /// (a connector, a trunking entry); null has it chosen for the cable's diameter, shield and armour.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub gland: Option<Option<TextOrNumber>>,
+    /// The cable's shield is connected inside, so a gland for a cable without a shield is right.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shield_inside: Option<bool>,
 }
 
 /// A cable not drawn yet, tagged with the next free -W unless `tag` is given. One transaction. The same fields
@@ -879,6 +909,10 @@ impl CablenewParams {
             CableField::ArticleNumber => p.article_number = Some(v),
             CableField::Description => p.description = Some(v),
             CableField::Gland(s) => *p.end_mut(s) = end(EndParams { gland: Some(v), ..EndParams::default() }),
+            CableField::ShieldInside(s) => {
+                let on = ecad_model::naming::words::flag(text).unwrap_or(false);
+                *p.end_mut(s) = end(EndParams { shield_inside: Some(on), ..EndParams::default() });
+            }
             CableField::EndLocation(s) => *p.end_mut(s) = end(EndParams { location: Some(v), ..EndParams::default() }),
             CableField::EndFunction(s) => *p.end_mut(s) = end(EndParams { function: Some(v), ..EndParams::default() }),
         }
@@ -1003,6 +1037,7 @@ impl From<EndParams> for EndInput {
             location: TextOrNumber::nullable_text(e.location),
             function: TextOrNumber::nullable_text(e.function),
             gland: TextOrNumber::nullable_text(e.gland),
+            shield_inside: e.shield_inside.map(|on| Some(ecad_model::naming::words::flag_word(on).to_string())),
         }
     }
 }

@@ -71,6 +71,29 @@ fn a_motor_is_offered_its_supply_voltage_and_never_given_it() {
     assert!(e.contains("Rated voltage takes a voltage"), "{e}");
 }
 
+/// The earth is shared by every supply: a motor on a supply of its own, earthed on a `PE` with another supply typed on
+/// it, is still offered its own supply's voltage.
+#[test]
+fn a_motors_earth_does_not_hide_its_supply() {
+    let (mut h, m, _, _) = fixture();
+    let mut table = h.run("wiresettings", json!({})).unwrap()["potentials"].clone();
+    for r in table.as_array_mut().unwrap() {
+        r.as_object_mut().unwrap().retain(|_, v| !v.is_null());
+        if r["name"] == json!("PE") {
+            r["supply"] = json!("480/277 V 3~ 60 Hz");
+        }
+    }
+    h.run("wiresettings", json!({"potentials": table})).unwrap();
+    let doc = h.doc();
+    let points = ecad_model::connectivity::derive::connection_point_positions(&doc, doc.page_order()[0]);
+    let mut mine = points.into_iter().filter(|(t, _, _)| doc.connection_points().get(t).and_then(|x| x.device()) == Some(m));
+    let at = mine.nth(1).unwrap().2;
+    let earth: ecad_model::WireId = id(&h.wire_pp(&[(at.x, at.y), (at.x, at.y + 30.0)]).unwrap(), "wire");
+    h.run("potential", json!({"wire": earth.hex(), "value": "PE"})).unwrap();
+    assert!(h.doc().settings().wiring.potential("PE").unwrap().supply.is_some(), "the earth has a supply of its own");
+    assert_eq!(voltage_row(&mut h, m).1.map(|o| o.0).as_deref(), Some("400 V"));
+}
+
 /// A rated voltage that differs from the line-to-line voltage is a Checks row; the rating read
 /// from typed text and the frequency are compared too, and the row goes when they agree.
 #[test]
@@ -155,4 +178,63 @@ fn a_single_phase_motor_on_a_supply_without_neutral_voltage_is_a_row() {
     let rows = mismatches(&mut h);
     assert!(rows.len() == 1 && rows[0].ends_with("is single-phase: supply line-to-neutral voltage unknown, L1 (400 V 3~)"), "{rows:?}");
     assert_eq!(voltage_row(&mut h, m), (String::new(), None));
+}
+
+/// On split phase a single-phase motor and a lamp's power go by the lines they are connected to: the voltage to the
+/// neutral, or the one typed between the two lines, never worked out from it. A potential left out has no row.
+#[test]
+fn a_device_on_split_phase_sees_the_voltage_it_is_connected_to() {
+    let mut h = H::new(0x00d4_0034);
+    let supply = |h: &mut H, typed: &str, checked: bool| {
+        let table: Vec<Value> = ["L1", "L2", "N"]
+            .iter()
+            .map(|n| json!({"name": n, "prefix": "", "supply": typed, "checked": checked || *n != "L1", "kind": if *n == "N" { "return" } else { "line" }}))
+            .collect();
+        h.run("wiresettings", json!({"potentials": table})).unwrap();
+    };
+    supply(&mut h, "120/240 V 1~ 60 Hz", true);
+    // Each device's two points, on L1 and on `other`.
+    let mut on = |symbol: &str, x: f64, other: &str| -> DeviceId {
+        let c: DeviceId = id(&crate::common::place(&mut h, symbol, (x, 100.0)), "device");
+        let doc = h.doc();
+        let mut ends: Vec<_> = ecad_model::connectivity::derive::connection_point_positions(&doc, doc.page_order()[0])
+            .into_iter()
+            .filter(|(t, _, _)| doc.connection_points().get(t).is_some_and(|p| p.device() == Some(c) && !p.protective_earth))
+            .map(|(_, _, p)| p)
+            .collect();
+        ends.sort_by(|a, b| (b.y, a.x).partial_cmp(&(a.y, b.x)).unwrap());
+        assert_eq!(ends.len(), 2, "{symbol}: {ends:?}");
+        // Away from the body: up or down for points one over the other, else both up.
+        let second = if ends[0].y == ends[1].y { 1.0 } else { -1.0 };
+        for (at, name, way) in [(ends[0], "L1", 1.0), (ends[1], other, second)] {
+            let w: ecad_model::WireId = id(&h.wire_pp(&[(at.x, at.y), (at.x, at.y + way * 40.0)]).unwrap(), "wire");
+            h.run("potential", json!({"wire": w.hex(), "value": name})).unwrap();
+        }
+        c
+    };
+    let (between, neutral) = (on("motor1", 100.0, "L2"), on("motor1", 200.0, "N"));
+    let (lamp_between, lamp_neutral) = (on("lamp", 300.0, "L2"), on("lamp", 400.0, "N"));
+    let offer = |h: &mut H, m| voltage_row(h, m).1.map(|o| o.0);
+    assert_eq!((offer(&mut h, between), offer(&mut h, neutral)), (Some("240 V".into()), Some("120 V".into())));
+    // 24 W: 0.1 A at 240 V, 0.2 A at 120 V.
+    for c in [lamp_between, lamp_neutral] {
+        h.run("setprop", json!({"device": c.hex(), "key": "rating.power", "value": "24"})).unwrap();
+    }
+    let amps = |h: &mut H, c: DeviceId| {
+        let doc = h.doc();
+        let net = doc.connection_points_of(c).find_map(|(t, _)| doc.connectivity().net_of(&ecad_model::connectivity::Node::ConnectionPoint(t)));
+        ecad_electrical::circuits::budget::running_of(&doc, c, net).0
+    };
+    assert!((amps(&mut h, lamp_between) - 0.1).abs() < 1e-9 && (amps(&mut h, lamp_neutral) - 0.2).abs() < 1e-9);
+    // A motor rated for the other voltage is a row, unless its potentials are left out.
+    for (m, volts) in [(between, "120"), (neutral, "240")] {
+        h.run("setprop", json!({"device": m.hex(), "key": "rating.voltage", "value": volts})).unwrap();
+    }
+    assert_eq!(mismatches(&mut h).len(), 2);
+    supply(&mut h, "120/240 V 1~ 60 Hz", false);
+    assert!(mismatches(&mut h).is_empty());
+    // The voltage between the lines not typed: said, not guessed, and the lamp has no current.
+    supply(&mut h, "120 V 1~ 60 Hz", true);
+    assert!(mismatches(&mut h).iter().any(|r| r.contains("the voltage between them is not typed")));
+    assert_eq!((amps(&mut h, lamp_between), amps(&mut h, lamp_neutral)), (0.0, 0.2));
 }

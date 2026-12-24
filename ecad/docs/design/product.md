@@ -25,6 +25,8 @@ not try to replace the large enterprise tools that big teams run on a server.
 - **Local-first.** It works fully offline. Your file, on your machine.
 - **Prove it for the user.** An old convention stays only if it makes the designer's day easier.
 - **Classic 2D CAD feel.** Crisp vectors and a quiet, utilitarian interface.
+- **Checks bring attention; they never stop the drawing.** There are always edge cases, and the engineer decides. Every check
+  can be turned off in the settings, and any one finding can be ignored where it is meant. A new check is built with both.
 
 ## What it fixes
 

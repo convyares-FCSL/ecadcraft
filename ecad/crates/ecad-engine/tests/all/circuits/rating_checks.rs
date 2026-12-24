@@ -137,7 +137,8 @@ fn table_basis_and_volt_drop_with_the_synthetic_table() {
     f.h.run("setdefault", json!({"key": "rating.table", "level": "project", "value": t["id"]})).unwrap();
     setprop(&mut f.h, "cable", f.w01.hex(), "type", json!("H07RN-F 4G1.5"));
     setprop(&mut f.h, "cable", f.w01.hex(), "length", json!("12 m"));
-    f.h.run("rating", json!({"cable": f.w01.hex(), "basis": "table", "method": "E", "ambient": 35, "grouped": 3, "system": "ac3"})).unwrap();
+    f.h.run("rating", json!({"cable": f.w01.hex(), "basis": "table", "method": "E", "ambient": 35, "grouped": 3, "system": "ac3", "voltage": 400}))
+        .unwrap();
     let r = ratings(&mut f.h, json!({"cable": f.w01.hex()}));
     assert!((r["iz"].as_f64().unwrap() - 16.92).abs() < 1e-9, "{r}");
     assert_eq!(r["iz_shown"], json!("16.9 A"));
@@ -237,7 +238,7 @@ fn no_table() {
     assert!(rows.iter().any(|t| t.contains("No rating table chosen")), "{rows:?}");
     let t = f.h.run("ratingtable", json!({"name": "Test (synthetic)", "csv": format!("{SYNTHETIC}ambient,pvc,35,0.50\n")})).unwrap();
     f.h.run("setdefault", json!({"key": "rating.table", "level": "project", "value": t["id"]})).unwrap();
-    f.h.run("rating", json!({"cable": f.w01.hex(), "method": "E", "ambient": 35, "grouped": 3})).unwrap();
+    f.h.run("rating", json!({"cable": f.w01.hex(), "method": "E", "ambient": 35, "grouped": 3, "system": "ac3"})).unwrap();
     let r = ratings(&mut f.h, json!({"cable": f.w01.hex()}));
     assert!((r["iz"].as_f64().unwrap() - 9.0).abs() < 1e-9, "{r}");
     f.h.run("rating", json!({"cable": f.w01.hex(), "grouped": 4})).unwrap();
@@ -898,7 +899,7 @@ fn table_basis_worked_example_with_computed_ambient() {
     table(&mut h, "");
     cable(&mut h, 250.0, "-W01", "C4", "H07RN-F 4G1.5", "12 m");
     let head = h.head();
-    h.run("rating", json!({"cable": "-W01", "basis": "table", "method": "e", "ambient": 37, "grouped": 3})).unwrap();
+    h.run("rating", json!({"cable": "-W01", "basis": "table", "method": "e", "ambient": 37, "grouped": 3, "system": "ac3"})).unwrap();
     assert_eq!(h.head(), head + 1);
     let r = cable_r(&mut h, "-W01");
     assert!((fval(&r, "ambient") - 0.91).abs() < EPS, "{r}");
@@ -930,7 +931,7 @@ fn field_ambient_default_is_30() {
     let R { mut h, .. } = fixture_json(5708);
     table(&mut h, "");
     cable(&mut h, 250.0, "-W01", "C4", "H07RN-F 4G1.5", "12 m");
-    h.run("rating", json!({"cable": "-W01", "basis": "table", "method": "E", "grouped": 2})).unwrap();
+    h.run("rating", json!({"cable": "-W01", "basis": "table", "method": "E", "grouped": 2, "system": "ac3"})).unwrap();
     let r = cable_r(&mut h, "-W01");
     let a = factor(&r, "ambient").to_string();
     assert!(a.contains("30") && a.to_lowercase().contains("project default"), "{a}");
@@ -977,13 +978,15 @@ fn missing_table_data_says_what_is_missing() {
 fn a_panel_wire_on_the_table_basis_uses_b1_only() {
     let R { mut h, wire, .. } = fixture_json(5710);
     table(&mut h, "");
+    // Two loaded conductors: a line of a single-phase supply.
+    h.run("potential", json!({"wire": wire.hex(), "value": "L1"})).unwrap();
+    h.run("setdefault", json!({"key": "wiring.incoming_supply", "value": "230 V 1~ 50 Hz"})).unwrap();
     h.run("rating", json!({"wire": wire.hex(), "basis": "table"})).unwrap();
     let rows = rows_text(&mut h, "rating-no-table");
     assert!(rows.iter().any(|r| r.contains("B1")), "never a field method on a panel wire: {rows:?}");
     // With a made-up B1 row: 2.5 mm², 2 loaded, 30.0 A; panel 40 °C default on pvc (computed with
     // θref 30 for a table): the wire's category is 80 °C, not 70/90: looked up as insulation `80`.
     table(&mut h, "capacity,B1,80,2,2.5,30.0\n");
-    h.run("setdefault", json!({"key": "rating.system", "level": "project", "value": "dc"})).unwrap();
     let r = wire_r(&mut h, wire);
     // k_panel = round2(√((80 − 40)/(80 − 30))) = round2(√0.8) = round2(0.894427) = 0.89; bundling
     // unset 1.00. Iz = 30.0 × 0.89 × 1.00 = 26.7.
@@ -1042,7 +1045,7 @@ fn volt_drop_worked_example_and_the_current_it_uses() {
     let R { mut h, .. } = fixture_json(5713);
     table(&mut h, "");
     cable(&mut h, 250.0, "-W01", "C4", "H07RN-F 4G1.5", "12 m");
-    h.run("rating", json!({"cable": "-W01", "basis": "table", "method": "E", "ambient": 37, "grouped": 3})).unwrap();
+    h.run("rating", json!({"cable": "-W01", "basis": "table", "method": "E", "ambient": 37, "grouped": 3, "system": "ac3", "voltage": 400})).unwrap();
     let mv = 3f64.sqrt() * 11.0 * (1.0 + 0.00393 * 50.0);
     let r = cable_r(&mut h, "-W01");
     let want = mv * 4.0 * 12.0 / 1000.0;

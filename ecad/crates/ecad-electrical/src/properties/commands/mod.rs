@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::commands::input::MAX_HANDLES;
 use crate::commands::input::{Bounded, OrNull, nullable};
+use crate::commands::names::DeviceOrHalf;
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request, State};
 use crate::devices::tags::{Holder, TagHigh};
 use crate::error::CmdError;
@@ -121,7 +122,7 @@ pub static PROP_RULES: &[PropRule] = &[
         build: Build::Value(connection_point_default_value),
     },
     PropRule {
-        what: "PLC card",
+        what: "PLC slot",
         claims: |doc, o, k| component(o).is_some_and(|c| crate::plc::setprop_rule(doc, c, k, None).is_some()),
         build: Build::Value(plc_value),
     },
@@ -329,20 +330,31 @@ pub(crate) fn plan_value(
 /// # Errors
 /// [`ONE_TAG_PER_DEVICE`], [`CmdError::NotFound`], or the first rule that refuses.
 pub(crate) fn plan_many(
-    doc: &Document, registry: &ecad_model::registry::data::Registry, cs: &[DeviceId], key: &str, typed: Option<&str>,
+    doc: &Document, registry: &ecad_model::registry::data::Registry, cs: &[DeviceOrHalf], key: &str, typed: Option<&str>,
 ) -> Result<Vec<Op>, CmdError> {
     if key == TAG_KEY {
         return Err(CmdError::refused(ONE_TAG_PER_DEVICE));
     }
-    let mut ops = Vec::new();
-    for c in cs {
+    let mut ops: Vec<Op> = Vec::new();
+    // Two halves of one connector are one change of it: the second is planned on the first.
+    let mut seen = std::collections::BTreeSet::new();
+    let repeated = !cs.iter().all(|c| seen.insert(c.device));
+    let mut planned = std::borrow::Cow::Borrowed(doc);
+    for of in cs {
+        let (doc, c) = (planned.as_ref(), &of.device);
         let comp = doc.devices().get(c).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
-        let key = component_key(doc, *c, key);
+        let key = component_key(doc, *c, &crate::connectors::key_of(doc, *of, key)?);
         let o = ObjectRef::Device(*c);
         match rule_for(doc, o, &key).build {
             Build::Record(plan) => {
                 if let Some(op) = plan(doc, o, &key, typed)? {
-                    ops.extend(crate::plc::channels::with_pins(doc, op)?);
+                    let new = crate::plc::channels::with_pins(doc, op)?;
+                    if repeated {
+                        apply_all(planned.to_mut(), &new)?;
+                        new.into_iter().for_each(|op| add_op(&mut ops, op));
+                    } else {
+                        ops.extend(new);
+                    }
                 }
                 continue;
             }
@@ -351,10 +363,34 @@ pub(crate) fn plan_many(
         let after = value(doc, registry, o, &key, typed)?;
         let before = comp.properties.get(&key).cloned();
         if before != after {
-            ops.push(Op::SetProperty { object: o, key, before, after });
+            let op = Op::SetProperty { object: o, key, before, after };
+            if repeated {
+                apply_all(planned.to_mut(), std::slice::from_ref(&op))?;
+            }
+            ops.push(op);
         }
     }
     Ok(ops)
+}
+
+/// Apply `ops` to the working copy a plan reads.
+fn apply_all(doc: &mut Document, ops: &[Op]) -> Result<(), CmdError> {
+    ops.iter().try_for_each(|op| op.apply(doc)).map_err(|e| CmdError::refused(e.to_string()))
+}
+
+/// Add `op`; a device already changed takes it in its one change.
+fn add_op(ops: &mut Vec<Op>, op: Op) {
+    if let Op::ModifyDevice { id, after, .. } = &op {
+        for x in ops.iter_mut() {
+            if let Op::ModifyDevice { id: had, after: end, .. } = x
+                && had == id
+            {
+                *end = after.clone();
+                return;
+            }
+        }
+    }
+    ops.push(op);
 }
 
 // ---------------------------------------------------------------- device properties
@@ -693,12 +729,13 @@ impl TagHolder {
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct SetpropParams {
-    /// A device (or any component).
+    /// A device (or any component). Named by a connector half's tag (-X10.P), the half's own location,
+    /// description, maker and part_number are set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub device: Option<DeviceId>,
+    pub device: Option<DeviceOrHalf>,
     /// Several devices, in one transaction.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub devices: Option<Bounded<DeviceId, 0, MAX_HANDLES>>,
+    pub devices: Option<Bounded<DeviceOrHalf, 0, MAX_HANDLES>>,
     /// Drawing aids, in one transaction: continuations' `name` or `caption`,
     /// location boxes' `function`, `location` or `panel_temperature`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -727,7 +764,7 @@ pub struct SetpropParams {
 impl SetpropParams {
     /// Property `key` of device `c` set to `value` (none clears it).
     pub fn device(c: DeviceId, key: impl Into<String>, value: Option<String>) -> SetpropParams {
-        SetpropParams { device: Some(c), key: key.into(), value: Some(value), ..SetpropParams::default() }
+        SetpropParams { device: Some(c.into()), key: key.into(), value: Some(value), ..SetpropParams::default() }
     }
 
     /// Property `key` of cable `k` set to `value` (none clears it).
@@ -917,7 +954,7 @@ impl SetpropReply {
 }
 
 /// The devices a function or location `setprop` names.
-fn location_objects(component: Option<DeviceId>, devices: Option<&[DeviceId]>) -> Result<Vec<DeviceId>, CmdError> {
+fn location_objects(component: Option<DeviceOrHalf>, devices: Option<&[DeviceOrHalf]>) -> Result<Vec<DeviceOrHalf>, CmdError> {
     match devices {
         Some(cs) if cs.len() > MAX_DEVICES => Err(CmdError::refused(format!("at most {MAX_DEVICES} entries in `devices` per call"))),
         Some(cs) => locations::objects(None, Some(cs.to_vec())),
@@ -928,7 +965,7 @@ fn location_objects(component: Option<DeviceId>, devices: Option<&[DeviceId]>) -
 /// The one object a `setprop` names.
 fn one_object(p: &SetpropParams) -> Result<ObjectRef, CmdError> {
     if let Some(c) = p.device {
-        Ok(ObjectRef::Device(c))
+        Ok(ObjectRef::Device(c.device))
     } else if let Some(c) = p.wire {
         Ok(ObjectRef::Wire(c))
     } else if let Some(c) = p.cable {
@@ -1020,6 +1057,7 @@ impl Generic for Setprop {
         let object = object?;
         let (answer, merge) = (p.conflict.map(|c| c.0), p.merge.unwrap_or(false));
         let doc = cx.doc;
+        let key = p.device.map_or_else(|| Ok(key.clone()), |d| crate::connectors::key_of(doc, d, &key))?;
         // Pack re-run, bug 7: on a PLC card with channels, `channels` is its channel count.
         let key = match object {
             ObjectRef::Device(c) => component_key(doc, c, &key),

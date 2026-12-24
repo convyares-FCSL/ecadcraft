@@ -24,7 +24,7 @@ use ecad_canvas::cmd::Factory;
 use ecad_canvas::{CommandSpec, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::dry_run::{Diff, DryRun};
-use ecad_electrical::commands::input::{parse, schema};
+use ecad_electrical::commands::input::{params_schema, schema};
 use ecad_electrical::commands::run::{
     Access, Answer, Cx, Echo, Generic, Got, Io, LastPlaced, Outcome, Pages as Runs, Read as Reads, Slot, State, Unread,
 };
@@ -95,7 +95,7 @@ impl Entry {
     }
 
     const fn declared<D: Declared>() -> Entry {
-        let typed = Typed { id: D::ID, run: run::<D>, schema: schema::<D::Params>, reply: D::REPLY, access: Some(D::ACCESS), files: D::IO };
+        let typed = Typed { id: D::ID, run: run::<D>, schema: params_schema::<D::Params>, reply: D::REPLY, access: Some(D::ACCESS), files: D::IO };
         Entry { typed, spec: spec::<D>, interactive: None, undoable: false }
     }
 
@@ -143,7 +143,7 @@ enum Held {
 /// it returned that could not be written.
 pub(crate) fn run<P: Declared>(s: &mut Session, params: &Value) -> ecad_canvas::Result<Value> {
     crate::commands::clear_refusal(s);
-    let p = parse::<P::Params>(params).map_err(|e| err(e.to_string()))?;
+    let p = crate::commands::input::read::<P::Params>(s, params)?;
     P::check(&p).map_err(|e| err(e.to_string()))?;
     let read: Read = P::IO.reads.iter().filter_map(|(k, what)| Some((*k, read_file(given(params, k)?, *what)))).collect();
     let (v, lines) = match P::PAGES {

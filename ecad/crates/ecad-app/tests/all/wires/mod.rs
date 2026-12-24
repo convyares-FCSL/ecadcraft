@@ -1,7 +1,15 @@
 pub(crate) mod connector_half;
+pub(crate) mod incoming_supply;
+pub(crate) mod known_loads;
 pub(crate) mod label_form;
+mod left_out;
+mod looped_feed;
 pub(crate) mod on_the_demo;
+pub(crate) mod power_lines;
 pub(crate) mod rating;
 pub(crate) mod routing;
 pub(crate) mod same_build;
+mod series_poles;
 pub(crate) mod teed_leads_on_the_demo;
+pub(crate) mod volt_drop;
+mod ways_to_a_load;

@@ -76,6 +76,9 @@ pub(crate) struct Index {
     pub(crate) cable_points: Multi<ConnectionPointId, CableId>,
     /// Device → its terminals.
     pub(crate) component_connection_points: Multi<crate::ConnectionPointOwner, ConnectionPointId>,
+    /// A position of a device (its label) → the level and side points there: keys no symbol lists, whose joins
+    /// inside the device are by label ([`crate::connectivity::bridged`]).
+    pub(crate) position_points: Multi<(crate::ConnectionPointOwner, Option<crate::document::doc::device::PointLabel>), ConnectionPointId>,
     /// PLC station → the modules naming it.
     pub(crate) station_modules: Multi<DeviceId, DeviceId>,
     /// Subject → representations depicting it.
@@ -273,6 +276,9 @@ impl Index {
 
     pub(crate) fn connection_point(&mut self, id: ConnectionPointId, t: &ConnectionPoint, delta: Delta) {
         bump(&mut self.component_connection_points, t.owner, id, delta);
+        if t.key.as_ref().is_some_and(|k| k.as_def().is_none()) {
+            bump(&mut self.position_points, (t.owner, t.label.clone()), id, delta);
+        }
     }
 
     pub(crate) fn representation(&mut self, id: RepresentationId, r: &Representation, delta: Delta) {
@@ -307,6 +313,10 @@ impl Index {
         // A cable's type is a style user, though no registry level chooses one.
         if let Some(t) = &c.cable_type {
             bump(&mut self.style_users, (t.text(), crate::document::doc::cable::CABLE_TYPE_KEY.to_string()), ObjectRef::Cable(id), delta);
+        }
+        // So are the gland types picked on its ends.
+        for t in c.ends.picked_glands() {
+            bump(&mut self.style_users, (t.text(), crate::document::doc::cable::GLAND_KEY.to_string()), ObjectRef::Cable(id), delta);
         }
         self.style_choices(ObjectRef::Cable(id), &c.properties, delta);
     }

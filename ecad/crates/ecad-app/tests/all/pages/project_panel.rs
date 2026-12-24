@@ -172,9 +172,17 @@ pub(crate) fn rev3_app() -> App {
     t
 }
 
+/// Open the right panel's four cards, as `]` does: the tests of what they hold start with them shown.
+pub(crate) fn open_right(t: &mut App) {
+    for c in ecad_app::shell::cards::Card::SELECTION {
+        t.shell.state.card_open.open[c.index()] = true;
+    }
+}
+
 /// Open the Book panel, as a person does from the strip: the tests of the panels' contents start with it shown,
-/// and with Page, Device, Symbol and Checks open as they start.
+/// and with Page, Device, Symbol and Checks open.
 pub(crate) fn open_panels(t: &mut App) {
+    open_right(t);
     t.open_card(ecad_app::shell::cards::Card::Browser);
 }
 

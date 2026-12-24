@@ -225,6 +225,13 @@ pub fn plan_merge(doc: &Document, uses: &Uses, a: Aspect, from: &str, into: &str
             ops.push(Op::ModifyAid { id: b, before: before.clone(), after });
         }
     }
+    // An item's values are its own fields too.
+    for i in uses.users(a, &from.key).map(|u| u.items.clone()).unwrap_or_default() {
+        let Some(before) = doc.loose_parts().get(&i) else { continue };
+        if designations::item_key(before, a).as_deref() == Some(from.key.as_str()) {
+            ops.push(Op::ModifyLoosePart { id: i, before: before.clone(), after: designations::with_item_key(before, a, Some(&into.key)) });
+        }
+    }
     if into.description.is_none()
         && let Some(d) = &from.description
     {
@@ -277,8 +284,8 @@ pub(crate) fn plan_remove(doc: &Document, uses: &Uses, a: Aspect, key: Option<&s
 
 /// Whether the transactions after the first `seen` of `ledger`'s log could change the designation
 /// rows (`ecad_engine::commands::designation::rows`): an op on the list, on a `function` /
-/// `location` / `location.<type>` value, or a component or page created or deleted
-/// the Settings card's update map).
+/// `location` / `location.<type>` value, or a device, page or item created or deleted
+/// (the Settings card's update map).
 pub fn rows_changed_since(ledger: &ecad_model::Ledger, seen: usize) -> bool {
     let log = ledger.log();
     if seen > log.len() {
@@ -293,6 +300,8 @@ pub fn rows_changed_since(ledger: &ecad_model::Ledger, seen: usize) -> bool {
             (Some(b), Some(x)) => b.location != x.location || b.function != x.function,
             (b, x) => b.is_some() || x.is_some(),
         },
+        Op::CreateLoosePart { part, .. } | Op::DeleteLoosePart { part, .. } => part.location.is_some() || part.function.is_some(),
+        Op::ModifyLoosePart { before, after, .. } => before.location != after.location || before.function != after.function,
         Op::ModifyPage { before, after, .. } => {
             let ch = before.change(after);
             ch.location || ch.function
@@ -319,6 +328,9 @@ pub struct DesignationRow {
     pub overrides: usize,
     /// How many location boxes have it.
     pub boxes: usize,
+    /// How many items of the BOM (parts bought with no device) have it.
+    #[serde(default)]
+    pub items: usize,
     /// How many pages are in it: a page that names it, one that takes it from its enclosure (a layout
     /// page) or from the project default, and one that shows a device that has it. Each page counts once.
     pub pages: usize,
@@ -333,8 +345,15 @@ pub struct DesignationRow {
 impl DesignationRow {
     /// What uses it, as a sentence the language shown can say (`uses` is its English).
     pub fn said(&self) -> crate::checks::Sentence {
-        designations::Counts { devices: self.devices, boxes: self.boxes, pages: self.pages, overrides: self.overrides, project: self.default }
-            .sentence()
+        designations::Counts {
+            devices: self.devices,
+            boxes: self.boxes,
+            pages: self.pages,
+            overrides: self.overrides,
+            items: self.items,
+            project: self.default,
+        }
+        .sentence()
     }
 }
 
@@ -401,6 +420,7 @@ pub fn rows(doc: &Document, uses: &Uses, only: Option<Aspect>) -> DesignationsRe
                     devices: c.devices,
                     overrides: c.overrides,
                     boxes: c.boxes,
+                    items: c.items,
                     pages: in_it,
                     unused: c.unused(),
                     uses: c.words(),

@@ -53,7 +53,7 @@ supplier = ""
 article_number = ""
 cores = ""
 shield = "none"
-gland = ""
+armoured = "no"
 outer_diameter = ""
 
 [fields.ratingtable]

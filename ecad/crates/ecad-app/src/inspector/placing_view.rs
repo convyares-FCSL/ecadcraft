@@ -1,16 +1,17 @@
 //! Placing a device: while Place Symbol runs, the inspector describes the
-//! device about to be placed: its symbol, its next tag (from the tool's prompt), the page's
-//! Function and Location it will take, and what the click changes. Read only: the picker and the
-//! tool do the placing ([`crate::shell::placing`]); nothing here writes or reads the project.
+//! device about to be placed: its symbol, its tag (from the tool's prompt), the function and location it has once
+//! the page is clicked ([`crate::shell::app::App::placing_at`]), its contacts, and what the click changes. Only the contacts are set here
+//! ([`crate::shell::app::App::set_offer`]); the picker and the tool do the placing ([`crate::shell::placing`]).
 
+use ecad_electrical::locations::{Located, Source};
 use ecad_electrical::symbols;
 use ecad_text_macros::tr;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Sense, Stroke, pos2, vec2};
 
-use crate::inspector::widgets as w;
+use crate::inspector::{InspectorAction, fields, widgets as w};
 use crate::shell::app::App;
-use crate::shell::placing::{Shown, tag_in};
+use crate::shell::placing::{Offer, Shown, labels_in, tag_in};
 
 /// A change line's mark: the tick, its stroke, px, and the column it sits in.
 const TICK: [egui::Vec2; 3] = [egui::vec2(-4.5, 0.0), egui::vec2(-1.5, 3.0), egui::vec2(4.5, -3.5)];
@@ -21,6 +22,8 @@ const PILL_H: f32 = 20.0;
 
 /// The stable id (author id) of the list of what a click changes.
 pub const CHANGES: &str = "ecad.inspector.placing.changes";
+/// The stable id (author id) of the field for the contacts of the device being placed.
+pub const CONTACTS: &str = "ecad.inspector.placing.contacts";
 /// What a device not placed yet shows.
 pub(crate) const NOT_PLACED: &str = "not placed yet";
 
@@ -32,6 +35,15 @@ pub(crate) struct Placing {
     /// The symbol joins an existing device.
     pub joins: bool,
     pub symbol: Option<&'static symbols::Starter>,
+    /// The function and the location it has once the page is clicked where the pointer is.
+    pub at: Option<[Located; 2]>,
+    /// The description of the device it joins.
+    pub description: String,
+    /// The labels its points get, as the tool says them; empty: the symbol's own.
+    pub labels: Vec<String>,
+    /// Its contacts, when its kind of device has some, and why what was typed was refused.
+    pub offer: Option<Offer>,
+    pub refusal: Option<(String, String)>,
 }
 
 impl Placing {
@@ -60,6 +72,17 @@ impl Placing {
         (title, sub)
     }
 
+    /// What the card's header says beside its name: `-K02 · Pump contactor`, as for a selected device.
+    pub(crate) fn summary(&self) -> String {
+        let name = self.symbol.map_or(tr!("commands.actions.symbol"), |s| crate::text::label(s.name));
+        match self.tag.as_ref().filter(|_| self.makes_device()) {
+            None => name.to_string(),
+            Some(t) if !self.joins => format!("{t} \u{b7} {name}"),
+            Some(t) if self.description.is_empty() => t.clone(),
+            Some(t) => format!("{t} \u{b7} {}", self.description),
+        }
+    }
+
     /// What the click changes, as (mark, words): `ok`, `free` or `warning`.
     pub(crate) fn changes(&self) -> Vec<(&'static str, String)> {
         let mut out = Vec::new();
@@ -76,7 +99,7 @@ impl Placing {
         } else {
             out.push(("ok", tr!("inspector.placing_view.adds_device_tag_where_you_click", tag = tag.to_string())));
         }
-        let labels = self.symbol.map(|s| s.labels()).unwrap_or_default();
+        let labels = if self.labels.is_empty() { self.symbol.map(|s| s.labels()).unwrap_or_default() } else { self.labels.clone() };
         if !labels.is_empty() {
             let list = match labels.as_slice() {
                 [one] => one.clone(),
@@ -104,23 +127,37 @@ pub(crate) fn of(t: &App) -> Option<Placing> {
     }
     let prompt = t.cad.session.current_prompt().map(|p| p.message.clone()).unwrap_or_default();
     let symbol = t.shell.tools.placing.symbol.map(symbols::catalogue::starter);
-    Some(Placing { tag: tag_in(&prompt), joins: prompt.contains("joins "), symbol })
+    let placing = &t.shell.tools.placing;
+    let device = placing.device.as_ref().map(|(_, d)| d.clone()).unwrap_or_default();
+    let offer = device.offer;
+    let labels = Some(labels_in(&prompt)).filter(|l| !l.is_empty()).or_else(|| offer.as_ref().map(|o| o.labels.clone())).unwrap_or_default();
+    Some(Placing {
+        tag: tag_in(&prompt),
+        joins: prompt.contains("joins "),
+        symbol,
+        at: t.placing_at(),
+        description: device.description,
+        labels,
+        offer,
+        refusal: placing.offer_refusal.clone(),
+    })
+}
+
+/// Where a function or location shown for the device being placed comes from; empty for the device's own.
+fn from_words(source: Source) -> &'static str {
+    match source {
+        Source::Device | Source::Override => "",
+        Source::Parent(_) => crate::text::label("inherited"),
+        Source::Box { .. } => tr!("devices.panel.from_box"),
+        Source::Page(_) => tr!("inspector.placing_view.from_page"),
+        Source::Project => tr!("inspector.device.from_project"),
+        Source::None => tr!("properties.none"),
+    }
 }
 
 /// The body: Identity, Parts and What this click changes.
-pub(crate) fn show(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, p: &Placing, standard: &str) {
+pub(crate) fn show(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, p: &Placing, standard: &str, out: &mut Vec<InspectorAction>) {
     let full = cx.full;
-    // The page's Function and Location, which the new device takes.
-    let page = cx.sh.view.sections.iter().find(|s| s.kind == ecad_electrical::properties::SectionKind::Page);
-    let from_page = |key: &str| {
-        page.and_then(|s| s.rows.iter().find(|r| r.key == key)).map(|r| {
-            (
-                crate::inspector::fields::shown_value(&r.value),
-                if r.inherited { tr!("inspector.device.from_project") } else { tr!("inspector.placing_view.from_page") },
-            )
-        })
-    };
-    let (function, location) = (from_page("function"), from_page("location"));
     let mut folded = std::mem::take(&mut cx.insp.folded);
     let name = p.symbol.map_or(tr!("commands.actions.symbol"), |s| crate::text::label(s.name));
     let device = p.makes_device();
@@ -136,10 +173,12 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, p: &Pla
                 "ecad.inspector.placing.tag",
             );
         }
-        for (label, v, key) in [(tr!("cables.editor.function"), &function, "function"), (tr!("cables.editor.location"), &location, "location")] {
-            match v {
-                Some((value, from)) if !value.is_empty() => boxed(ui, label, value, from, &format!("ecad.inspector.placing.{key}")),
-                _ => boxed(ui, label, "", tr!("properties.none"), &format!("ecad.inspector.placing.{key}")),
+        // A junction or a continuation is nowhere of its own.
+        let at = p.at.as_ref().filter(|_| p.symbol.is_none_or(|s| s.kind != symbols::Kind::Tagless));
+        if let Some([function, location]) = at {
+            for (label, l, key) in [(tr!("cables.editor.function"), function, "function"), (tr!("cables.editor.location"), location, "location")] {
+                let value = if l.missing() { "?" } else { l.value.as_deref().unwrap_or_default() };
+                boxed(ui, label, value, from_words(l.source), &format!("ecad.inspector.placing.{key}"));
             }
         }
         // Read, not an input: the description is set once the device is placed.
@@ -155,13 +194,14 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, p: &Pla
             job.append(&format!("  \u{b7} {standard}"), 0.0, fmt(w::font(ui, ui_type::SMALL), w::text_3()));
             ui.label(job);
         });
+        // Its contacts, by the control its panel has once it is placed.
+        if let Some(o) = &p.offer {
+            contacts(ui, cx.writable, p, o, out);
+        }
     });
     if device && !p.joins {
         w::section(ui, &mut folded, full, "placing-parts", tr!("devices.detail.parts"), tr!("inspector.device.none_yet"), false, |ui| {
             w::button(ui, tr!("devices.detail.from_catalogue"), false, Some(crate::text::label(crate::inspector::device::NOT_YET)));
-            ui.add(
-                egui::Label::new(w::rich(ui, tr!("inspector.placing_view.contacts_offered_follow_the_part_set"), ui_type::SMALL, w::text_3())).wrap(),
-            );
         });
     }
     w::section(ui, &mut folded, full, "placing-changes", tr!("inspector.placing_view.what_this_click_changes"), "", false, |ui| {
@@ -178,14 +218,37 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, p: &Pla
     cx.insp.folded = folded;
 }
 
+/// The device's contacts, typed before the click.
+fn contacts(ui: &mut egui::Ui, writable: bool, p: &Placing, o: &Offer, out: &mut Vec<InspectorAction>) {
+    let label = tr!("inspector.device.contacts_offered");
+    if !writable {
+        w::read(ui, label, &o.contacts, CONTACTS);
+        return;
+    }
+    // What was refused stays in the field to put right.
+    let value = p.refusal.as_ref().map_or(&o.contacts, |(typed, _)| typed);
+    let row = ecad_electrical::properties::Row::rw(ecad_electrical::references::devices::parse::CONTACTS_KEY, label, value.clone());
+    let typed = fields::typed(ui, &row, label, "", CONTACTS, "placing", p.refusal.is_some());
+    if let Some((_, why)) = &p.refusal {
+        fields::refusal(ui, why);
+    }
+    // The Enter that ends the edit is the field's: the tool would take it as done.
+    if typed.ended {
+        ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+    }
+    out.push(InspectorAction::PlacingTyped(typed.typing));
+    out.extend(typed.commit.map(InspectorAction::PlacingContacts));
+}
+
 /// A value read from the tool or the page, in a box with where it comes from at the right; named by its row's
-/// `label`, with the stable id `id`.
+/// `label` and what it says, with the stable id `id`.
 fn boxed(ui: &mut egui::Ui, label: &str, value: &str, hint: &str, id: &str) {
     w::row(ui, label, |ui| {
         let width = ui.available_width();
         let rect = w::field_box(ui, width);
         let r = ui.interact(rect, egui::Id::unique(id), Sense::hover());
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, label));
+        let spoken = [value, hint].iter().filter(|t| !t.is_empty()).copied().collect::<Vec<_>>().join(", ");
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{label}: {spoken}")));
         ecad_widgets::prim::author_id(&r, id);
         let p = ui.painter();
         p.text(pos2(rect.left() + space::M, rect.center().y), egui::Align2::LEFT_CENTER, value, w::font(ui, ui_type::BODY), w::text_2());
@@ -240,7 +303,16 @@ mod tests {
 
     #[test]
     fn a_new_coil_says_what_the_click_adds_and_leaves() {
-        let p = Placing { tag: Some("-K02".into()), joins: false, symbol: Some(symbols::catalogue::starter(symbols::StarterKey::Coil)) };
+        let p = Placing {
+            tag: Some("-K02".into()),
+            joins: false,
+            symbol: Some(symbols::catalogue::starter(symbols::StarterKey::Coil)),
+            at: None,
+            description: String::new(),
+            labels: Vec::new(),
+            offer: None,
+            refusal: None,
+        };
         let (title, sub) = p.head();
         assert_eq!(title, "-K02");
         assert!(sub.ends_with(NOT_PLACED), "{sub}");
@@ -253,8 +325,20 @@ mod tests {
 
     #[test]
     fn a_symbol_joining_a_device_adds_no_device() {
-        let p = Placing { tag: Some("-K01".into()), joins: true, symbol: Some(symbols::catalogue::starter(symbols::StarterKey::No)) };
+        let prompt = "Specify insertion point (joins -K01 as 43/44, rotation 0)";
+        let symbol = Some(symbols::catalogue::starter(symbols::StarterKey::No));
+        let p = Placing {
+            tag: Some("-K01".into()),
+            joins: true,
+            symbol,
+            at: None,
+            description: String::new(),
+            labels: labels_in(prompt),
+            offer: None,
+            refusal: None,
+        };
         let c = p.changes();
+        assert!(c.iter().any(|(_, w)| w.contains("43 and 44")), "its own numbers: {c:?}");
         assert!(c[0].1.contains("to -K01"), "{c:?}");
         assert!(c.iter().all(|(m, _)| *m != "warning"), "{c:?}");
         assert!(p.head().1.contains("joins -K01"));
@@ -263,7 +347,16 @@ mod tests {
     /// A continuation makes no device and takes no tag.
     #[test]
     fn a_tagless_symbol_announces_no_device() {
-        let p = Placing { tag: None, joins: false, symbol: symbols::catalogue::by_key("continuation") };
+        let p = Placing {
+            tag: None,
+            joins: false,
+            symbol: symbols::catalogue::by_key("continuation"),
+            at: None,
+            description: String::new(),
+            labels: Vec::new(),
+            offer: None,
+            refusal: None,
+        };
         assert!(!p.makes_device());
         let c = p.changes();
         assert!(c.iter().all(|(m, w)| *m != "warning" && !w.contains("device")), "{c:?}");

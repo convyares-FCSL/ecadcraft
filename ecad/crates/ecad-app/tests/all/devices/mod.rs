@@ -1,9 +1,14 @@
 pub(crate) mod additional_on_the_demo;
 pub(crate) mod connector_pins_on_the_demo;
+pub(crate) mod contact_from_list_on_the_demo;
+pub(crate) mod contacts_while_placing_on_the_demo;
 pub(crate) mod estop_on_the_demo;
 pub(crate) mod numbering;
 pub(crate) mod offer_on_the_demo;
+pub(crate) mod place_from_list_on_the_demo;
+pub(crate) mod placing_panel_on_the_demo;
 pub(crate) mod printed_tags_on_the_demo;
+pub(crate) mod rated_current;
 pub(crate) mod reads;
 pub(crate) mod ssr_on_the_demo;
 pub(crate) mod sub_parts;

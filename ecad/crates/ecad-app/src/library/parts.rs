@@ -4,13 +4,14 @@
 //!
 //! **Update map:** none. The copy is read again when the project's change count moves.
 
+use ecad_model::objects::fields::FieldId;
 use std::collections::BTreeMap;
 
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Rect};
 
-use crate::reports::report::DASH;
+use crate::reports::report::{DASH, Names, field_name, named_columns};
 use crate::shell::app::App;
 use crate::workspace::panels::Stack;
 
@@ -37,6 +38,8 @@ pub(crate) struct Part {
 pub(crate) struct Parts {
     cols: Vec<Column>,
     pub(crate) rows: Vec<Part>,
+    /// The fields the project shows by another name (Settings ▸ Checks).
+    names: Names,
     keys: Vec<usize>,
 }
 
@@ -74,29 +77,26 @@ pub struct PartsView {
     without: usize,
 }
 
+/// The columns, each part field headed by the name the project shows it by.
+fn columns(names: &Names) -> Vec<Column> {
+    let read = |id: ColumnId, title: &'static str, w: Width| Column::read(id.0, title, w);
+    let cols = vec![
+        read(MAKER, FieldId::PartMaker.label(), Width::Initial(180.0)),
+        read(NUMBER, FieldId::PartNumber.label(), Width::Initial(200.0)),
+        read(DESCRIPTION, ecad_text_macros::en!("cables.editor.description"), Width::Initial(320.0)),
+        read(QTY, ecad_text_macros::en!("reports.headers.used"), Width::Initial(70.0)),
+        read(SIZE, ecad_text_macros::en!("library.parts.device_size"), Width::Initial(130.0)),
+        read(USED_BY, ecad_text_macros::en!("settings.style_catalogues.used_by"), Width::Remainder),
+    ];
+    named_columns(cols, &[(MAKER, FieldId::PartMaker), (NUMBER, FieldId::PartNumber), (DESCRIPTION, FieldId::PartDescription)], names)
+}
+
 impl Default for PartsView {
     fn default() -> Self {
         let mut table = Table::new("ecad.library.parts", "parts");
         table.toolbar = false;
         table.empty = ecad_text_macros::tr!("library.parts.no_device_of_this_project_has");
-        let read = |id: ColumnId, title: &'static str, w: Width| Column::read(id.0, title, w);
-        Self {
-            source: Parts {
-                cols: vec![
-                    read(MAKER, ecad_text_macros::en!("workspace.detail.manufacturer"), Width::Initial(180.0)),
-                    read(NUMBER, ecad_text_macros::en!("cables.editor.part_number"), Width::Initial(200.0)),
-                    read(DESCRIPTION, ecad_text_macros::en!("cables.editor.description"), Width::Initial(320.0)),
-                    read(QTY, ecad_text_macros::en!("reports.headers.used"), Width::Initial(70.0)),
-                    read(SIZE, ecad_text_macros::en!("cables.list.size"), Width::Initial(130.0)),
-                    read(USED_BY, ecad_text_macros::en!("settings.style_catalogues.used_by"), Width::Remainder),
-                ],
-                ..Parts::default()
-            },
-            table,
-            stack: Stack::new(1),
-            seen: None,
-            without: 0,
-        }
+        Self { source: Parts { cols: columns(&Names::new()), ..Parts::default() }, table, stack: Stack::new(1), seen: None, without: 0 }
     }
 }
 
@@ -154,6 +154,8 @@ impl PartsView {
         }
         self.source.keys = (0..rows.len()).collect();
         self.source.rows = rows;
+        self.source.names = ecad_electrical::required_fields::renamed(doc);
+        self.source.cols = columns(&self.source.names);
         self.without = without;
     }
 }
@@ -242,11 +244,12 @@ impl App {
         );
         ui.add_space(space::M);
         if section_head(ui, egui::Id::unique("library.parts.identity"), ecad_text_macros::tr!("cables.editor.identity"), "") {
+            let names = &self.shell.lib_parts.source.names;
             let dash = |t: &str| if t.is_empty() { DASH.to_string() } else { t.to_string() };
-            prop_row(ui, &read(ecad_text_macros::tr!("workspace.detail.manufacturer"), dash(&p.maker)));
-            prop_row(ui, &read(ecad_text_macros::tr!("cables.editor.part_number"), p.number.clone()));
+            prop_row(ui, &read(field_name(names, FieldId::PartMaker), dash(&p.maker)));
+            prop_row(ui, &read(field_name(names, FieldId::PartNumber), p.number.clone()));
             prop_row(ui, &read(ecad_text_macros::tr!("cables.editor.description"), dash(&p.description)));
-            prop_row(ui, &read(ecad_text_macros::tr!("cables.list.size"), dash(&p.size)));
+            prop_row(ui, &read(ecad_text_macros::tr!("library.parts.device_size"), dash(&p.size)));
         }
         ui.add_space(space::S);
         if section_head(ui, egui::Id::unique("library.parts.used"), ecad_text_macros::tr!("library.browser.used_in_this_project"), &p.qty.to_string())

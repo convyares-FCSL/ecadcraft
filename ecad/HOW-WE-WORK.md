@@ -6,8 +6,8 @@ rule changes, change it here, in the same commit as the change of practice.
 
 ## Release shape
 
-- **The [roadmap](docs/roadmap.md) is the one list of work.** A lane's brief names its items by number. The pull request that builds
-  an item deletes its row, and what a lane puts off or finds missing is added there in the same pull request, not left in a note. The
+- **The [roadmap](docs/roadmap.md) is the one list of work.** A lane's brief names its items by number. The change that builds
+  an item marks its row `W` (in the wave), the wave's pull request into `dev` turns each `W` into `✓`, and what a lane puts off or finds missing is added there in the same pull request, not left in a note. The
   overseer checks this before accepting a lane.
 - **Lanes start in steps: at most three at once on the PC, five on the Thor and then up to ten** while memory
   and build times hold. Each lane has its own worktree and one fixed build folder. On the PC

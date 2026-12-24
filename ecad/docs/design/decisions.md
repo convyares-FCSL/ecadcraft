@@ -139,7 +139,8 @@ As in [`layout.md`](layout.md), and:
   device's point, never read from its name afterwards. It is seeded from the terminal marking when the point is
   made from a symbol (a power supply's `L`, `L1`–`L3`, `N`, `PE` and a transformer's `1…` primary are its supply
   side, its other points its outputs), as `protective_earth` is, and changed per device by
-  `ModifyConnectionPoint`, which changes only the role. Connector pins and points added later start with none; a
+  `ModifyConnectionPoint`, which changes only the role. How many wires a point takes, like its label, is changed by
+  taking the point off and putting it back under its own id in one transaction, so its wires stay. Connector pins and points added later start with none; a
   power supply or transformer with no role on any point is a Checks row where the load tree needs one, never a
   guess.
 - One device has any number of representations, of any embedded definitions, each with its own role; a
@@ -206,7 +207,7 @@ As in [`layout.md`](layout.md), and:
 
 ## 13. Pages, sheets and references
 
-- Generated pages (PLC racks, I/O list, terminal plans, cable schedule, BOM, cover, contents, revision history)
+- Generated pages (PLC nodes, I/O list, terminal plans, cable schedule, BOM, cover, contents, revision history)
   are never added by themselves. The person adds them from the Project tab's **Add to project** or the Book's
   **New page ▾**, choosing the folder (or a new one with its start number) and seeing the number first.
 - A page's number is stored when the page is made; moving a page or putting it in a folder never renumbers it.
@@ -254,8 +255,10 @@ As in [`layout.md`](layout.md), and:
 
 - **ECAD ships no IEC or BS 7671 table values.** Rating tables are entered by the user or imported from a source
   they are licensed to use; the only rows in the repository are synthetic test fixtures.
-- Every rated wire and cable is checked against **Ib ≤ In ≤ Iz**, and a cable's volt drop against its limit:
-  5 % by default, settable from 0.5 to 20 %.
+- Every rated wire and cable is checked against **Ib ≤ In ≤ Iz**, and its volt drop against its limit:
+  5 % by default, settable from 0.5 to 20 %. A volt drop assumes nothing: a missing length, current,
+  size, resistance or supply is named and no figure is shown. Known loads over the limit on their own read `at least`; a
+  cable whose loads are not all known is worked out at its protective device's rating, and the figure says so.
 - Calculations are checks, not tools: every result is a row in the Checks list. A project that does not rate wires
   makes no rows.
 

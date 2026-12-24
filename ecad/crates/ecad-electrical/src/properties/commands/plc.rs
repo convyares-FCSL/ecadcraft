@@ -1,4 +1,4 @@
-//! The rows of `setprop` for a PLC station's and a
+//! The rows of `setprop` for a PLC node's and a
 //! module's keys. Each key that became a [`ecad_model::objects::plc::PlcRack`] or
 //! [`ecad_model::objects::plc::PlcModule`] field builds one `ModifyDevice`, the value read here and stored
 //! typed; the registry's other object-level `plc.*` entries (display choices) stay values of their own
@@ -99,17 +99,17 @@ fn count(key: &str, v: Option<&str>, min: u32, max: u32) -> Result<Option<u32>, 
 /// These rows, asked before [`crate::properties::commands::PROP_RULES`].
 pub(crate) static RULES: &[PropRule] = &[
     PropRule {
-        what: "PLC module fields",
+        what: "PLC slot fields",
         claims: |doc, o, k| module(doc, o).is_some() && (MODULE_KEYS.contains(&k) || k == PROTOCOL || channels::parse_ch_key(k).is_some()),
         build: Build::Record(plan_module),
     },
     PropRule {
-        what: "PLC station fields",
+        what: "PLC node fields",
         claims: |doc, o, k| station(doc, o).is_some() && STATION_KEYS.contains(&k),
         build: Build::Record(plan_station),
     },
     PropRule {
-        what: "PLC field on a device that is not a module or station",
+        what: "PLC field on a device that is not a slot or node",
         claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && is_field_key(k),
         build: Build::Value(not_plc),
     },
@@ -130,14 +130,14 @@ fn not_plc(doc: &Document, _: &ecad_model::registry::data::Registry, o: ObjectRe
         ObjectRef::Device(c) => (
             crate::devices::tags::tag_words(doc, c),
             match crate::plc::card_type_of(doc, c) {
-                Some(t) if t.is_rack() => "a station",
-                Some(_) => "a module",
+                Some(t) if t.is_rack() => "a node",
+                Some(_) => "a slot",
                 None => "neither",
             },
         ),
         _ => ("That object".into(), "neither"),
     };
-    let whose = if STATION_KEYS.contains(&key) && !MODULE_KEYS.contains(&key) { "a PLC station's" } else { "a PLC module's" };
+    let whose = if STATION_KEYS.contains(&key) && !MODULE_KEYS.contains(&key) { "a PLC node's" } else { "a PLC slot's" };
     Err(CmdError::refused(format!("{key} is {whose} field; {who} is {is}.")))
 }
 
@@ -184,7 +184,7 @@ fn single_group<'a>(m: &'a mut PlcModule, who: &str) -> Result<&'a mut ecad_mode
     match groups.len() {
         1 => groups.pop().ok_or(CmdError::refused("no channel group")),
         0 => Err(CmdError::refused(format!("{who} has no channels."))),
-        _ => Err(CmdError::refused(format!("{who} has several channel groups; set each group's in its module."))),
+        _ => Err(CmdError::refused(format!("{who} has several channel groups; they cannot be set as one."))),
     }
 }
 
@@ -199,7 +199,10 @@ fn plan_module(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> 
     let mut ops = Vec::new();
     if let Some((i, what)) = channels::parse_ch_key(key) {
         let checked = match what {
-            crate::plc::signals::SAFE => crate::plc::signals::safe_value(crate::plc::card_type_of(doc, c), v)?,
+            crate::plc::signals::SAFE => match crate::plc::card_type_of(doc, c) {
+                Some(t) => crate::plc::signals::safe_value_on(doc, c, t, v)?,
+                None => crate::plc::signals::safe_value(None, v)?,
+            },
             _ => channels::ch_value(what, v)?,
         };
         channels::set_field(doc, &mut ops, c, i, what, checked.as_deref())?;
@@ -211,7 +214,7 @@ fn plan_module(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> 
             module.rack = match v.filter(|t| !t.eq_ignore_ascii_case("none")) {
                 None => None,
                 Some(t) => match rack::rack_named(doc, t)? {
-                    r if r == c => return Err(CmdError::refused("A card cannot be its own rack.")),
+                    r if r == c => return Err(CmdError::refused("A slot cannot be its own node.")),
                     r => Some(r),
                 },
             };
@@ -225,10 +228,8 @@ fn plan_module(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> 
             };
         }
         rack::CHANNELS_KEY => {
-            let n = match v {
-                None => 0,
-                Some(t) => rack::parse_channels(t).ok_or_else(|| CmdError::refused(format!("A card has 0 to {} channels.", rack::MAX_CHANNELS)))?,
-            };
+            let n = v.and_then(rack::parse_channels).ok_or_else(|| CmdError::refused(format!("A slot has 0 to {} channels.", rack::MAX_CHANNELS)))?;
+            crate::plc::commands::keeps_channels(doc, c, n)?;
             single_group(&mut module, &who)?.count = u16::try_from(n).unwrap_or(ecad_model::objects::plc::MAX_CHANNELS);
         }
         SIGNAL => {
@@ -251,7 +252,13 @@ fn plan_module(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> 
                 module.address.size = n;
             }
         }
-        SAFETY_RATED => module.attributes.safety_rated = yes_no(key, v)?,
+        SAFETY_RATED => {
+            let yes = yes_no(key, v)?;
+            if !yes && crate::plc::signals::safety_of(doc, c) == crate::plc::signals::SafetyRated::Part {
+                return Err(CmdError::refused(format!("{who}'s part is safety-rated: that cannot be taken off the slot.")));
+            }
+            module.attributes.safety_rated = yes;
+        }
         EX_I => module.attributes.intrinsically_safe = yes_no(key, v)?,
         CALIBRATION => module.attributes.calibration_certificate = yes_no(key, v)?,
         k if k == d::CHANNEL_FIRST_KEY => module.first_channel = word(key, v)?,
@@ -273,7 +280,7 @@ fn plan_module(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> 
             }
             _ => return Err(CmdError::refused(format!("{who} is not a communication link; only those have a protocol."))),
         },
-        _ => return Err(CmdError::input("not a module key")),
+        _ => return Err(CmdError::input("not a slot's key")),
     }
     edit::module(doc, &mut ops, c, |m| *m = module);
     Ok(one(ops))
@@ -329,7 +336,7 @@ fn plan_station(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) ->
         k if k == d::SLOT_FIRST_KEY => s.first_slot = word(key, v)?,
         k if k == d::START_INPUT_KEY => s.start.input = count(key, v, 0, address::MAX_BYTE)?,
         k if k == d::START_OUTPUT_KEY => s.start.output = count(key, v, 0, address::MAX_BYTE)?,
-        _ => return Err(CmdError::input("not a station key")),
+        _ => return Err(CmdError::input("not a node's key")),
     }
     let mut ops = Vec::new();
     edit::station(doc, &mut ops, c, |x| *x = s);

@@ -372,7 +372,7 @@ fn article_numbers_column_command_and_conflict() {
     assert_eq!(v["message"], "Set A-0110 on 4 parts (4 lines).");
     assert_eq!(row(&bom(&mut f.h, json!({})), "AB-1NO")["article_number"], "A-0110");
     let t = f.h.cfg(|p| p.reports().bom_table(Group::Location));
-    assert_eq!(t.headers.last(), Some(&"Article number"));
+    assert_eq!(t.headers.last(), Some(&"Supplier Part No"));
     same_as_built(&mut f.h);
     // A second value on one entry: flagged, checked, fixed.
     f.h.run("setprop", json!({"device": f.k[2].hex(), "key": "part.1.article_number", "value": "A-0111"})).unwrap();
@@ -382,10 +382,10 @@ fn article_numbers_column_command_and_conflict() {
     let t = f.h.cfg(|p| p.reports().bom_table(Group::Location));
     let cell = t.rows.iter().find(|c| c[5].text == "AB-1NO").unwrap()[7].clone();
     assert_eq!(cell.text, "?", "a value only when all agree");
-    assert_eq!(cell.flag.as_deref(), Some("Article numbers differ: A-0110 (-K03, -K04, -K06), A-0111 (-K05)."));
+    assert_eq!(cell.flag.as_deref(), Some("Supplier Part No differs: A-0110 (-K03, -K04, -K06), A-0111 (-K05)."));
     let c = checks(&mut f.h, "article-conflict");
     assert_eq!(c.len(), 1);
-    assert_eq!(c[0]["which"], "AB-1NO has two article numbers: A-0110 (3), A-0111 (1)");
+    assert_eq!(c[0]["which"], "AB-1NO has two supplier part numbers: A-0110 (3), A-0111 (1)");
     assert_eq!(c[0]["severity"], "warning");
     same_as_built(&mut f.h);
     let fixes = f.h.cfg(|p| {
@@ -410,11 +410,21 @@ fn article_numbers_column_command_and_conflict() {
     let path = dir.join("bom.csv");
     f.h.run("bom", json!({"path": path.to_string_lossy()})).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(text.starts_with("\u{feff}Location,Qty,Unit,Tags,Description,Maker,Part number,Supplier,Article number\r\n"), "{text}");
+    assert!(
+        text.starts_with(
+            "\u{feff}Location,Function,Qty,Unit,Pack size,Tags,Description,Manufacturer,Manufacturer Part No,Supplier,Supplier Part No,Consumable,Stock length,Cut lengths\r\n"
+        ),
+        "{text}"
+    );
     f.h.run("setdefault", json!({"key": "bom.column.article", "level": "project", "value": "off"})).unwrap();
     f.h.run("bom", json!({"path": path.to_string_lossy()})).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(text.starts_with("\u{feff}Location,Qty,Unit,Tags,Description,Maker,Part number\r\n"), "{text}");
+    assert!(
+        text.starts_with(
+            "\u{feff}Location,Function,Qty,Unit,Pack size,Tags,Description,Manufacturer,Manufacturer Part No,Consumable,Stock length,Cut lengths\r\n"
+        ),
+        "{text}"
+    );
     same_as_built(&mut f.h);
 }
 
@@ -636,10 +646,10 @@ fn the_bom_page_shows_units_articles_and_nested_lines() {
     };
     let t = texts(&mut f.h);
     assert!(t.contains(&"2.5 m".to_string()), "{t:?}");
-    assert!(!t.contains(&"Article".to_string()) && !t.contains(&"A-0301".to_string()), "{t:?}");
+    assert!(!t.contains(&"Supplier Part No".to_string()) && !t.contains(&"A-0301".to_string()), "{t:?}");
     f.h.run("setdefault", json!({"key": "bom.column.article", "level": "project", "value": "on"})).unwrap();
     let t = texts(&mut f.h);
-    assert!(t.contains(&"Article".to_string()) && t.contains(&"A-0301".to_string()), "{t:?}");
+    assert!(t.contains(&"Supplier Part No".to_string()) && t.contains(&"A-0301".to_string()), "{t:?}");
     f.h.run("setdefault", json!({"key": "bom.lines", "level": "project", "value": "nested"})).unwrap();
     let t = texts(&mut f.h);
     assert!(t.iter().any(|x| x.contains("\u{21b3} Suppressor (kit: Starter set)")), "{t:?}");
@@ -705,4 +715,114 @@ fn rating_columns_follow_the_article_column() {
         assert!(h.run("bom", bad.clone()).is_err(), "{bad}");
     }
     assert!(h.run("setdefault", json!({"key": "bom.column.rating", "level": "project", "value": "current, torque"})).is_err());
+}
+
+/// How many `pn` the BOM lists, in all rows: `(qty, unit)` of each.
+fn listed(h: &mut H, pn: &str) -> Vec<(String, String)> {
+    let word = |v: &Value| v.as_str().map_or_else(|| v.to_string(), str::to_string);
+    bom(h, json!({})).iter().filter(|r| r["part_number"] == pn).map(|r| (word(&r["qty"]), word(&r["unit"]))).collect()
+}
+
+/// A connector is bought whether or not it is on a page yet, as every other device is: its halves' parts are listed
+/// before it is drawn, for a copy as for the one it was made from, and one with no part is named in Checks.
+#[test]
+fn a_connector_not_drawn_yet_is_bought_too() {
+    let mut h = H::new(0xb0_1001);
+    let x = h.run("connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [60, 60]})).unwrap();
+    let x = id(&x, "device");
+    for (half, pn) in [("S", "SOCKET-2"), ("P", "PLUG-2")] {
+        let tag = ecad_electrical::devices::tags::tag_shown_of(&h.doc(), x).unwrap();
+        h.run("partset", json!({"device": format!("{tag}.{half}"), "made_by": {"company": "Generic", "part_number": pn}})).unwrap();
+    }
+    h.run("ecadduplicate", json!({"device": x.hex()})).unwrap();
+    for pn in ["SOCKET-2", "PLUG-2"] {
+        assert_eq!(listed(&mut h, pn), [("2".to_string(), "pcs".to_string())], "{pn}: the one drawn and its copy");
+    }
+    same_as_built(&mut h);
+    let copy = h.doc().devices().keys().copied().find(|c| *c != x).unwrap();
+    let tag = ecad_electrical::devices::tags::tag_shown_of(&h.doc(), copy).unwrap();
+    for half in ["S", "P"] {
+        h.run("partset", json!({"device": format!("{tag}.{half}"), "remove": true})).unwrap();
+    }
+    assert_eq!(listed(&mut h, "PLUG-2"), [("1".to_string(), "pcs".to_string())]);
+    assert!(checks(&mut h, "no-part").iter().any(|r| r.to_string().contains(&tag)), "a copy with nothing bought is named in Checks");
+}
+
+/// A location's new code is on the BOM at once, also for what is there only because its device or its project is.
+#[test]
+fn a_renamed_location_is_on_every_row_that_is_there() {
+    let mut h = H::new(0xb0_1002);
+    h.run("projectprops", json!({"location": "+CP1"})).unwrap();
+    let k = place(&mut h, json!({"symbol": "coil", "at": [40, 60]}));
+    let sub = place(&mut h, json!({"symbol": "lamp", "at": [80, 60]}));
+    h.run("subpart", json!({"device": sub.hex(), "of": k.hex(), "name": "H1"})).unwrap();
+    h.run("partset", json!({"device": sub.hex(), "made_by": {"company": "Generic", "part_number": "LAMP"}})).unwrap();
+    h.run("bomitem", json!({"part_number": "LABELS", "qty": 2})).unwrap();
+    // The BOM is read, so it is kept from here on.
+    assert_eq!(row(&bom(&mut h, json!({})), "LAMP")["location"], "+CP1");
+    h.run("designationedit", json!({"aspect": "location", "code": "+CP1", "to": "+CP9"})).unwrap();
+    for pn in ["LAMP", "LABELS"] {
+        assert_eq!(row(&bom(&mut h, json!({})), pn)["location"], "+CP9", "{pn}");
+    }
+    same_as_built(&mut h);
+}
+
+/// Nested, a connector's part line is at its half's location, as in the flat layout, also where the connector's own
+/// part is somewhere else.
+#[test]
+fn a_nested_line_of_a_half_elsewhere_is_listed_where_the_half_is() {
+    let mut h = H::new(0xb0_1003);
+    h.run("projectprops", json!({"location": "+CP1"})).unwrap();
+    let x = id(&h.run("connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [60, 60]})).unwrap(), "device");
+    let tag = ecad_electrical::devices::tags::tag_shown_of(&h.doc(), x).unwrap();
+    h.run("setlocation", json!({"device": x.hex(), "value": "+CP1"})).unwrap();
+    h.run("setlocation", json!({"device": format!("{tag}.P"), "value": "+FIELD"})).unwrap();
+    h.run("partset", json!({"device": x.hex(), "made_by": {"company": "Generic", "part_number": "PAIR"}})).unwrap();
+    for (half, pn) in [("S", "SEAL"), ("P", "HOOD")] {
+        h.run("partline", json!({"device": format!("{tag}.{half}"), "add": {"part_number": pn}})).unwrap();
+    }
+    for nested in [false, true] {
+        h.cfg(|p| {
+            let rows = p.reports().bom_with(Group::Location, nested);
+            for (pn, at) in [("PAIR", "+CP1"), ("SEAL", "+CP1"), ("HOOD", "+FIELD")] {
+                let found: Vec<_> = rows.iter().filter(|r| r.part_number.as_deref() == Some(pn)).map(|r| r.location.as_deref()).collect();
+                assert_eq!(found, [Some(at)], "{pn}, nested {nested}");
+            }
+        });
+    }
+}
+
+/// A strip's parts are bought by the same rule as every other part: a manufacturer, manufacturer part number, supplier
+/// or supplier part number each names something to buy.
+#[test]
+fn a_strip_part_known_only_by_its_supplier_or_its_maker_is_listed() {
+    let F { mut h, x05, .. } = fixture(0xb0_1004);
+    h.run("accessory", json!({"strip": x05.hex(), "at": "start", "items": ["end_stop"]})).unwrap();
+    h.run("accessory", json!({"strip": x05.hex(), "at": ["1", "2", "3"], "items": ["marker"], "on": true})).unwrap();
+    h.run("jumper", json!({"strip": x05.hex(), "positions": "2-3"})).unwrap();
+    for (item, part) in
+        [("end_stop", json!({"supplier": "Stop shop"})), ("marker", json!({"maker": "Marker maker"})), ("jumper", json!({"supplier": "Jumper shop"}))]
+    {
+        let mut p = json!({"strip": x05.hex(), "item": item});
+        p.as_object_mut().unwrap().extend(part.as_object().unwrap().clone());
+        h.run("strippart", p).unwrap();
+    }
+    let rows = h.cfg(|p| p.reports().bom_with(Group::Location, false));
+    let qty = |accessory: &str| rows.iter().filter(|r| r.accessory == Some(accessory)).map(|r| r.qty.to_string()).collect::<Vec<_>>();
+    assert_eq!((qty("end_stop"), qty("marker"), qty("jumper")), (vec!["1".into()], vec!["3".into()], vec!["1".into()]), "{rows:#?}");
+}
+
+/// Two rails of two manufacturers, with no part number yet, are two things to buy: neither is added to the other's row.
+#[test]
+fn rails_of_two_makers_are_two_rows() {
+    let mut h = H::new(0xb0_1006);
+    h.run("projectprops", json!({"location": "+CP1"})).unwrap();
+    h.run("enclosure", json!({"location": "+CP1"})).unwrap();
+    for (y, length, maker) in [(100, 300, "Acme"), (200, 200, "Bolt"), (300, 100, "Acme")] {
+        h.run("rail", json!({"location": "+CP1", "from": [20, y], "length": length, "maker": maker})).unwrap();
+    }
+    let rows = h.cfg(|p| p.reports().bom_with(Group::Location, false));
+    let mut rails: Vec<_> = rows.iter().filter(|r| r.metres).map(|r| (r.maker.as_deref().unwrap_or("?"), r.qty.to_string())).collect();
+    rails.sort();
+    assert_eq!(rails, [("Acme", "0.4".to_string()), ("Bolt", "0.2".to_string())]);
 }

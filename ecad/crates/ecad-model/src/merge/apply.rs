@@ -127,9 +127,9 @@ pub(super) fn change_detail(a: &Document, s: &Document, obj: Obj) -> String {
         let at = |r: Option<DeviceId>, slot: Option<u16>| match (r, slot) {
             (Some(r), Some(n)) => format!("{} slot {n}", name_of(&docs, Obj::Device(r))),
             (Some(r), None) => name_of(&docs, Obj::Device(r)),
-            (None, _) => "no rack".into(),
+            (None, _) => "no node".into(),
         };
-        return format!("· rack {} → {}", at(mx.rack, mx.slot), at(my.rack, my.slot));
+        return format!("· node {} → {}", at(mx.rack, mx.slot), at(my.rack, my.slot));
     }
     match (props(a), props(s)) {
         (Some(pa), Some(ps)) => {

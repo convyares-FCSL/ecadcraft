@@ -87,3 +87,146 @@ fn a_slot_card_and_a_sub_part_are_found_by_their_printed_tags() {
         found(id, plug, &r);
     }
 }
+
+/// Every device and every connection point of the demo is found by the name the app prints for it, by commands
+/// that take one by its ID.
+#[test]
+fn every_device_and_pin_of_the_demo_is_found_by_its_printed_name() {
+    let (_tmp, mut h, _) = demo("printed-names");
+    let d = doc(&mut h);
+    let mut missed = Vec::new();
+    for c in d.devices().keys() {
+        let Some(name) = ecad_electrical::devices::tags::tag_shown_of(&d, *c) else { continue };
+        match run(&mut h, "deviceprops", json!({"device": name})) {
+            Ok(r) if r["device"] == json!(c.hex()) => {}
+            r => missed.push(format!("{name}: {r:?}")),
+        }
+    }
+    assert!(missed.is_empty(), "devices not found by name: {missed:#?}");
+    let (mut asked, mut strips, mut connectors) = (0, 0, 0);
+    for (t, x) in d.connection_points() {
+        let Some(c) = x.device() else { continue };
+        if ecad_electrical::devices::tags::tag_shown_of(&d, c).is_none() {
+            continue;
+        }
+        let name = ecad_electrical::terminal_strips::connection_point_words(&d, *t);
+        asked += 1;
+        strips += usize::from(ecad_electrical::terminal_strips::strip_of(&d, c).is_some());
+        connectors += usize::from(ecad_electrical::connectors::pin_name(&d, *t).is_some());
+        // The sides of one terminal print one name, so the net, not the point, is compared.
+        let (by_name, by_id) = (run(&mut h, "net", json!({"connection_point": name})), run(&mut h, "net", json!({"connection_point": t.hex()})));
+        if by_name != by_id {
+            missed.push(format!("{name}: {by_name:?}, by ID {by_id:?}"));
+        }
+    }
+    assert!(asked > 0 && strips > 0 && connectors > 0, "the demo has devices, strips and connectors: {asked} {strips} {connectors}");
+    assert!(missed.is_empty(), "{} of {asked} connection points not found by name: {missed:#?}", missed.len());
+}
+
+/// The demo sensor's plug, a connector on its device: a command that takes an ID takes its printed name, its half's
+/// and its pin's; so does a list of devices, and a name with its function and location in front.
+#[test]
+fn a_connector_on_its_device_and_its_pins_are_named_as_printed() {
+    let (_tmp, mut h, _) = demo("printed-pins");
+    let d = doc(&mut h);
+    let plug = ecad_electrical::devices::tags::device_named(&d, "-B01 X01").unwrap();
+    let sensor = ecad_electrical::devices::tags::device_named(&d, "-B01").unwrap();
+    let (pin, printed) =
+        d.connection_points_of(plug).find_map(|(t, _)| Some((t, ecad_electrical::connectors::pin_name(&d, t)?))).expect("the plug has a drawn pin");
+    assert!(printed.starts_with("-B01 X01"), "{printed}");
+    let half = printed.split(':').next().unwrap().to_string();
+
+    for name in ["-B01 X01", "b01 x01"] {
+        run(&mut h, "setprop", json!({"device": name, "key": "description", "value": format!("Plug by {name}")})).unwrap();
+        let said = doc(&mut h).devices()[&plug].description.as_ref().map(ToString::to_string);
+        assert_eq!(said, Some(format!("Plug by {name}")), "setprop by {name}");
+    }
+    // The half has a description of its own.
+    run(&mut h, "setprop", json!({"device": half, "key": "description", "value": "The half"})).unwrap();
+    let side = ecad_electrical::connectors::side_of(&doc(&mut h), pin).unwrap();
+    assert_eq!(ecad_electrical::connectors::half_prop(&doc(&mut h), plug, side, "description").as_deref(), Some("The half"));
+    assert_eq!(doc(&mut h).devices()[&plug].description.as_ref().map(ToString::to_string), Some("Plug by b01 x01".into()));
+    let found = ecad_electrical::devices::tags::point_named(&d, &printed.to_lowercase());
+    assert_eq!(found, Ok(pin), "{printed} in lower case");
+
+    // A list of devices, and the tag as it prints outside its location's box.
+    run(&mut h, "setlocation", json!({"devices": ["-B01"], "value": "+CP7"})).unwrap();
+    run(&mut h, "setprop", json!({"device": "+CP7-B01", "key": "description", "value": "Sensor by its place"})).unwrap();
+    assert_eq!(doc(&mut h).devices()[&sensor].description.as_ref().map(ToString::to_string), Some("Sensor by its place".into()));
+
+    // A name the project does not have, or a device named in another place, is refused by that name and changes nothing.
+    let before = doc(&mut h).devices().clone();
+    for wrong in ["-B99", "+CP8-B01", "-B01 X99"] {
+        let e = run(&mut h, "setprop", json!({"device": wrong, "key": "description", "value": "Wrong"})).unwrap_err();
+        assert!(e.contains(wrong), "{wrong}: {e}");
+    }
+    let e = run(&mut h, "net", json!({"connection_point": "-B01 X01:99"})).unwrap_err();
+    assert!(e.contains("99"), "{e}");
+    assert_eq!(doc(&mut h).devices(), &before);
+}
+
+/// A connector's half named by its own tag, in a command with a value per half, is that half alone: its location, its
+/// part and a part line added to it. The other half and the connector keep theirs. A command with nothing per half
+/// takes the connector.
+#[test]
+fn a_connector_half_named_by_its_tag_is_that_half_alone() {
+    use ecad_electrical::symbols::Side;
+    let (_tmp, mut h, _) = demo("named-halves");
+    run(&mut h, "newpage", json!({"title": "Pump"})).unwrap();
+    let made = run(&mut h, "connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [100, 100]})).unwrap();
+    let tag = made["tag"].as_str().unwrap().to_string();
+    let c = DeviceId::parse(made["device"].as_str().unwrap()).unwrap();
+    let (socket, plug) = (format!("{tag}.S"), format!("{tag}.P"));
+    let at = |h: &mut H, side| ecad_electrical::locations::half_location(&doc(h), c, side).value;
+    let part = |h: &mut H, side, field| ecad_electrical::connectors::half_prop(&doc(h), c, side, field);
+
+    run(&mut h, "setlocation", json!({"device": tag, "value": "+CP1"})).unwrap();
+    run(&mut h, "setlocation", json!({"device": plug, "value": "+FIELD"})).unwrap();
+    assert_eq!((at(&mut h, Side::Socket), at(&mut h, Side::Plug)), (Some("+CP1".into()), Some("+FIELD".into())), "setlocation");
+    run(&mut h, "setprop", json!({"device": socket, "key": "location", "value": "+CP2"})).unwrap();
+    assert_eq!((at(&mut h, Side::Socket), at(&mut h, Side::Plug)), (Some("+CP2".into()), Some("+FIELD".into())), "setprop");
+    // Both halves, and the connector with one of them, in one list.
+    run(&mut h, "setlocation", json!({"devices": [socket, plug], "value": "+CP3"})).unwrap();
+    assert_eq!((at(&mut h, Side::Socket), at(&mut h, Side::Plug)), (Some("+CP3".into()), Some("+CP3".into())), "a list of halves");
+    run(&mut h, "setprop", json!({"devices": [plug, "-B01"], "key": "location", "value": null})).unwrap();
+    assert_eq!(
+        (at(&mut h, Side::Socket), at(&mut h, Side::Plug)),
+        (Some("+CP3".into()), Some("+CP1".into())),
+        "the plug follows the connector again"
+    );
+
+    run(&mut h, "setprop", json!({"device": plug, "key": "maker", "value": "Example Ltd"})).unwrap();
+    run(&mut h, "setprop", json!({"devices": [plug], "key": "description", "value": "Field plug"})).unwrap();
+    run(&mut h, "partset", json!({"device": plug, "made_by": {"part_number": "EX-2P"}})).unwrap();
+    for (field, value) in [("maker", "Example Ltd"), ("description", "Field plug"), ("part_number", "EX-2P")] {
+        assert_eq!(part(&mut h, Side::Plug, field), Some(value.into()), "{field}");
+        assert_eq!(part(&mut h, Side::Socket, field), None, "{field}");
+    }
+    assert!(doc(&mut h).devices()[&c].main.is_none() && doc(&mut h).devices()[&c].description.is_none(), "the connector has no part of its own");
+
+    run(&mut h, "partline", json!({"device": plug, "add": {"part_number": "HOOD-1"}})).unwrap();
+    let line = doc(&mut h).devices()[&c].accessories[0].clone();
+    assert_eq!(line.half, Some(ecad_model::objects::parts::Half::Plug), "the part line is the plug's");
+
+    // Pins added to a half are that half's.
+    run(&mut h, "wire", json!({"points": [[200, 200], [200, 100]]})).unwrap();
+    let r = run(&mut h, "connector", json!({"device": plug, "layout": "pins", "line": [[195, 150], [205, 150]]})).unwrap();
+    let sides: Vec<_> = r["connection_points"].as_array().unwrap().iter().map(|p| p["side"].clone()).collect();
+    assert_eq!(sides, [json!("plug")], "{r}");
+
+    // What a half does not have is refused, and so is a half other than the one named; nothing changes.
+    let before = doc(&mut h).devices().clone();
+    for (id, p) in [
+        ("partset", json!({"device": plug, "bought_from": {"company": "Example Supplies"}})),
+        ("setprop", json!({"device": plug, "key": "supplier", "value": "Example Supplies"})),
+        ("setlocation", json!({"device": plug, "type": "socket", "value": "+CP1"})),
+        ("setprop", json!({"device": plug, "key": "half.s.maker", "value": "Example Ltd"})),
+    ] {
+        let e = run(&mut h, id, p.clone()).unwrap_err();
+        assert!(e.contains(&tag), "{id} {p}: {e}");
+    }
+    assert_eq!(doc(&mut h).devices(), &before);
+    // Nothing per half: the connector.
+    run(&mut h, "setfunction", json!({"device": plug, "value": "=F7"})).unwrap();
+    assert_eq!(ecad_electrical::locations::resolve_function(&doc(&mut h), c).value.as_deref(), Some("=F7"));
+}

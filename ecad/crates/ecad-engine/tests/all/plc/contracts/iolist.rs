@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use crate::common::{H, id};
 use crate::plc::contracts::{placed, prop};
+use crate::plc::visuals::{sheets_of, texts};
 
 /// A CPU, a DI card wired to eight lamps through a fence, an AI card and a DQ card.
 struct F {
@@ -74,26 +75,21 @@ fn one_row_per_channel_of_every_card_with_states_targets_and_wires() {
 }
 
 #[test]
-fn the_generated_page_heads_each_card_and_marks_typed_addresses() {
+fn the_generated_page_heads_each_slot_and_marks_typed_addresses() {
     let F { mut h, di, .. } = fixture(4542);
     h.run("plcchannel", json!({"card": di.hex(), "channel": 3, "address": "I9.9"})).unwrap();
+    let dq = h.doc().devices().iter().find(|(_, c)| c.tag() == Some("-A04")).map(|(c, _)| *c).unwrap();
+    h.run("setprop", json!({"device": dq.hex(), "key": "plc.channels", "value": "8"})).unwrap();
     let page: PageId = id(&h.run("newpage", json!({"generated": "iolist"})).unwrap(), "page");
-    let d = h.doc();
-    let (sheets, lines) = h.cfg(|p| {
-        p.reports();
-        let o = p.kept_reports().unwrap();
-        (ecad_electrical::pages::generated::sheets_of(&d, page, Some(o)), ecad_electrical::plc::iolist::page_lines(&d, &o.plc))
-    });
-    // Cards are packed on sheets; these 44 lines fit one.
-    assert_eq!(sheets, 1, "cards packed on one sheet");
-    let heads: Vec<&String> = lines.iter().filter(|(h, _)| *h).filter_map(|(_, c)| c.first()).collect();
-    assert_eq!(heads.len(), 3);
-    assert!(heads[0].starts_with("-A01 slot 1  -A02  DI 16"), "{heads:?}");
-    assert!(heads[0].contains("8 used, 0 reserved, 8 spare"), "{heads:?}");
-    let rows: Vec<&Vec<String>> = lines.iter().filter(|(h, _)| !*h).map(|(_, c)| c).collect();
-    assert_eq!(rows[3][3], "I9.9*", "typed address marked");
-    // Tag comes before Description.
-    assert_eq!(rows[10][5], "Spare");
+    // Slots are packed on sheets; these 37 lines fit one.
+    assert_eq!(sheets_of(&mut h, page), 1, "slots packed on one sheet");
+    let t = texts(&mut h, page);
+    let heads: Vec<&String> = t.iter().filter(|x| x.contains(" used, ")).collect();
+    assert_eq!(heads.len(), 3, "{heads:?}");
+    assert!(heads[0].contains("-A02") && heads[0].contains("DI 16") && heads[0].contains("8 used, 0 reserved, 8 spare"), "{heads:?}");
+    assert_eq!(t.iter().filter(|x| x.starts_with("Node -A01")).count(), 1, "one node, headed once: {t:?}");
+    assert!(t.iter().any(|x| x == "I9.9*"), "typed address marked: {t:?}");
+    assert_eq!(t.iter().filter(|x| *x == "Spare").count(), 8 + 4 + 8, "each channel with nothing on it says so");
 }
 
 #[test]
@@ -103,14 +99,13 @@ fn the_release_csv_and_its_missing_reason() {
     assert_eq!(slot.suffix, " IO list.csv");
     let d = h.doc();
     let t = h.cfg(|p| (slot.build)(&d, p.reports())).expect("a table");
-    assert_eq!(t.headers.first(), Some(&"Rack"));
     assert_eq!(t.rows.len(), 36);
     let csv = ecad_electrical::reports::csv(&t, true);
     assert!(csv.contains("-A02"));
     let mut empty = H::new(4544);
     let d = empty.doc();
     assert!(empty.cfg(|p| (slot.build)(&d, p.reports())).is_none());
-    assert_eq!(slot.missing_why, "No PLC cards with channels.");
+    assert_eq!(slot.missing_why, "No PLC slots with channels.");
 }
 
 #[test]

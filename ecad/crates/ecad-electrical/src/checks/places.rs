@@ -40,7 +40,7 @@ pub(super) fn route_sentence(doc: &Document, r: RouteId) -> Sentence {
 }
 
 /// Where a connection point is shown first (book order).
-pub(super) fn connection_point_place(doc: &Document, t: ConnectionPointId) -> (Option<PageId>, Option<Pt>) {
+pub(crate) fn connection_point_place(doc: &Document, t: ConnectionPointId) -> (Option<PageId>, Option<Pt>) {
     // A device's point or a drawing aid's (a continuation's).
     let Some(owner) = doc.connection_points().get(&t).map(|x| x.owner.subject()) else { return (None, None) };
     for page in doc.page_order() {
@@ -58,10 +58,10 @@ pub(super) fn conductor_sentence(doc: &Document, c: WireId) -> Sentence {
         let core = doc.cables().get(k).and_then(|x| x.cores.iter().find(|m| m.wire() == Some(c))).and_then(|m| m.label_str().map(str::to_string));
         let tag = crate::cables::cable_title(doc, *k);
         return match core.filter(|c| !c.is_empty()) {
-            Some(core) => Sentence::new("Cable {tag} {core}").with("tag", tag).with("core", core),
-            None => Sentence::new("Cable {tag}").with("tag", tag),
+            Some(core) => Sentence::new("Cable {tag} {core}").with("tag", Fill::own(tag)).with("core", Fill::own(core)),
+            None => Sentence::new("Cable {tag}").with("tag", Fill::own(tag)),
         };
     }
     let conn = doc.connectivity();
-    Sentence::subject(conn.net_of_conductor(c).and_then(|id| conn.net(id)).map(|n| net_words(doc, n)).unwrap_or_default())
+    Sentence::subject(Fill::own(conn.net_of_conductor(c).and_then(|id| conn.net(id)).map(|n| net_words(doc, n)).unwrap_or_default()))
 }

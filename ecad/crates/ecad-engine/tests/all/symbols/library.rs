@@ -1191,8 +1191,26 @@ fn bom_one_row_per_device() {
     let bom = h.run("bom", json!({"limit": 5000})).unwrap();
     let rows = bom["rows"].as_array().unwrap().clone();
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
-    // The BOM's columns, `unit` and `entries` among them.
-    let allowed = ["flags", "location", "qty", "unit", "tags", "description", "maker", "part_number", "devices", "accessory", "strip", "entries"];
+    // The BOM's columns, its CSV's `function`, `unit`, `pack`, `consumable` and lengths and the rows' `entries` among them.
+    let allowed = [
+        "flags",
+        "location",
+        "function",
+        "qty",
+        "unit",
+        "pack",
+        "tags",
+        "description",
+        "maker",
+        "part_number",
+        "devices",
+        "accessory",
+        "strip",
+        "entries",
+        "consumable",
+        "stock_length",
+        "cut_lengths",
+    ];
     for r in &rows {
         for k in r.as_object().unwrap().keys() {
             assert!(allowed.contains(&k.as_str()), "new BOM column {k}: {r}");
@@ -1437,14 +1455,16 @@ fn a_symbols_type_is_a_known_word_and_a_copy_takes_its_starters() {
     assert_eq!(families.get("Plain"), Some(&None));
 }
 
-/// Every device given a part number of its own (a connector by its halves), so each has its BOM row (a device with no
+/// Every device given a part number of its own (a connector by the halves drawn), so each has its BOM row (a device with no
 /// part has none).
 fn buy_all(h: &mut H) {
     for c in h.doc().devices().keys().copied().collect::<Vec<_>>() {
         if !ecad_electrical::connectors::connector_of(&h.doc(), c).is_some_and(|x| x.mating) {
             h.run("partset", json!({"device": c.hex(), "made_by": {"part_number": format!("PN-{}", c.hex())}})).unwrap();
         } else {
-            for half in ["s", "p"] {
+            use ecad_electrical::{connectors::half_goto, symbols::Side};
+            let drawn = [("s", Side::Socket), ("p", Side::Plug)].into_iter().filter(|(_, side)| half_goto(&h.doc(), c, *side).is_some());
+            for half in drawn.map(|(k, _)| k).collect::<Vec<_>>() {
                 h.run("setprop", json!({"device": c.hex(), "key": format!("half.{half}.part_number"), "value": format!("PN-{half}-{}", c.hex())}))
                     .unwrap();
             }

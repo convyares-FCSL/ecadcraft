@@ -52,6 +52,23 @@ pub(crate) fn turned_box(
     (ecad_model::Pt::new(x0, y0), ecad_model::Pt::new(x1, y1))
 }
 
+/// Whether the line `a`–`b` runs through the inside of box `r` (one along its edge does not).
+pub(crate) fn runs_through(r: (ecad_model::Pt, ecad_model::Pt), a: ecad_model::Pt, b: ecad_model::Pt) -> bool {
+    const TOUCH: f64 = 1e-6;
+    let (mut from, mut to) = (0.0_f64, 1.0_f64);
+    for (start, step, lo, hi) in [(a.x, b.x - a.x, r.0.x, r.1.x), (a.y, b.y - a.y, r.0.y, r.1.y)] {
+        if step.abs() < TOUCH {
+            if start <= lo + TOUCH || start >= hi - TOUCH {
+                return false;
+            }
+            continue;
+        }
+        let (p, q) = ((lo - start) / step, (hi - start) / step);
+        (from, to) = (from.max(p.min(q)), to.min(p.max(q)));
+    }
+    to - from > TOUCH
+}
+
 // ---------------------------------------------------------------- Symbol keys
 
 /// The prefix of a symbol's own text keys on its component: `text.<rep>.`.
@@ -70,14 +87,15 @@ pub(crate) fn is_symbol_key(key: &str) -> bool {
     key.strip_prefix("text.").and_then(|r| r.split_once('.')).is_some_and(|(id, _)| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
-/// The properties of a copy of symbol `old` that is now symbol `new`: every symbol key of the
-/// source component is dropped, and `old`'s own keys come back under `new`.
-pub fn copy_symbol_keys(props: &mut ecad_model::Properties, old: RepresentationId, new: RepresentationId) {
-    let mine = symbol_text_keys(props, old);
-    props.retain(|k, _| !is_symbol_key(k));
-    for (k, v) in mine {
-        props.insert(rename_symbol_key(&k, old, new), v);
+/// The properties of a copy of a device with its symbols, each `(old, new)`: every symbol key of the
+/// source device is dropped, and each `old`'s own keys come back under its `new`.
+pub fn copy_symbol_keys(props: &mut ecad_model::Properties, symbols: &[(RepresentationId, RepresentationId)]) {
+    let mut mine = Vec::new();
+    for (old, new) in symbols {
+        mine.extend(symbol_text_keys(props, *old).into_iter().map(|(k, v)| (rename_symbol_key(&k, *old, *new), v)));
     }
+    props.retain(|k, _| !is_symbol_key(k));
+    props.extend(mine);
 }
 
 /// `key` of symbol `old` as the same key of symbol `new`.
@@ -172,6 +190,8 @@ impl Obstacles {
 pub(crate) struct BlockPlace {
     pub rect: TextBox,
     pub halign: TextHAlign,
+    /// How its lines are turned on the page.
+    pub turn: ecad_model::TextTurn,
     /// Its place is stored on the symbol (`textplace`).
     pub moved: bool,
     /// No candidate was free: the block overlaps something.
@@ -220,6 +240,24 @@ pub fn candidates(lo: ecad_model::Pt, hi: ecad_model::Pt, vertical: bool, w: f64
     let above_left = (r(lo.x, hi.y + gap), TextHAlign::Left);
     let below = (r(cx - w / 2.0, lo.y - gap - h), TextHAlign::Center);
     if vertical { [left_top, left_mid, right_top, above, below] } else { [above, above_left, below, left_mid, right_mid] }
+}
+
+/// The places of a strip's tag block beside the box `(lo, hi)` of the first terminal of its run, in order: the starter's
+/// default side `first`, then left at mid-height, left above and left below, all on the page however the terminal is
+/// turned; then the same three with the block reading upwards, which fits between the page's edge or a neighbouring
+/// circuit and the terminal. A block whose turn is stored (`turn_kept`) keeps it.
+fn strip_candidates(b: &Block, first: Compass8, gap: f64) -> Vec<(TextBox, TextHAlign, ecad_model::TextTurn)> {
+    use ecad_model::TextTurn;
+    let left = [Compass8::W, Compass8::Nw, Compass8::Sw];
+    let beside = |c: Compass8, w: f64, h: f64, turn: TextTurn| {
+        let (at, ha, va) = beside(b.lo, b.hi, c, gap);
+        (block_rect(at, w, h, ha, va), ha, turn)
+    };
+    let mut out: Vec<_> = std::iter::once(first).chain(left.into_iter().filter(|c| *c != first)).map(|c| beside(c, b.w, b.h, b.turn)).collect();
+    if !b.turn_kept {
+        out.extend(left.into_iter().map(|c| beside(c, b.h, b.w, TextTurn::Quarter)));
+    }
+    out
 }
 
 // ---------------------------------------------------------------- Anchors
@@ -299,6 +337,8 @@ pub struct Block {
     /// How its lines are turned: a turned block's `w` and `h` are its box on the page (its lines stacked left to
     /// right, each reading upwards).
     pub turn: ecad_model::TextTurn,
+    /// Whether the turn is stored on the symbol.
+    pub turn_kept: bool,
 }
 
 /// The obstacles of `page` that never move: symbol boxes, conductor routes inflated
@@ -342,53 +382,65 @@ fn page_obstacles(doc: &Document, page: PageId, fixed: &[TextBox]) -> Obstacles 
     obs
 }
 
-/// Place every tag block of `page`: blocks with a place (stored on the symbol, else its starter's default anchor)
-/// there, then
-/// the others in reading order, each at its first free candidate (else the one with the least
+/// Place every tag block of `page`: blocks with a stored place there, then the strips' tags (a default anchor of their
+/// starter) left of the first terminal of their run, clear of `marks` too (the other lines and texts of the page), then
+/// the others, each in reading order at its first free candidate (else the one with the least
 /// overlap), never crossing the frame's inside edge when a candidate inside it exists. Each placed
 /// block becomes an obstacle. Deterministic: the result does not depend on op order.
 pub(crate) fn place_blocks(
-    doc: &Document, page: PageId, blocks: &[Block], fixed: &[TextBox], look: &dyn Look,
+    doc: &Document, page: PageId, blocks: &[Block], fixed: &[TextBox], marks: &[TextBox], look: &dyn Look,
 ) -> std::collections::BTreeMap<RepresentationId, BlockPlace> {
     let mut out = std::collections::BTreeMap::new();
     let mut obs = page_obstacles(doc, page, fixed);
+    let mut marked = Obstacles::default();
+    for b in marks {
+        marked.add(*b);
+    }
     let grid = ecad_model::document::sheet::Grid::of(doc, page);
     let frame =
         (ecad_model::Pt::new(grid.frame_left(), grid.frame_bottom()), ecad_model::Pt::new(grid.frame_left() + grid.area_width(), grid.frame_top()));
     let inside = |b: &TextBox| !finite_box(&frame) || (b.0.x >= frame.0.x && b.0.y >= frame.0.y && b.1.x <= frame.1.x && b.1.y <= frame.1.y);
-    let gap_factor = ecad_model::registry::resolve(doc, &d::TAG_GAP, Scope::project()).number();
-    let tag_height = look.text_style(doc, TextKind::Tag).height;
-    let mut free: Vec<&Block> = Vec::new();
-    // Blocks with a place first: stored, else their starter's default anchor.
+    let gap = ecad_model::registry::resolve(doc, &d::TAG_GAP, Scope::project()).number() * look.text_style(doc, TextKind::Tag).height;
+    let mut free: Vec<(&Block, Option<Compass8>)> = Vec::new();
     for b in blocks {
-        let fixed = b
+        let stored = b
             .place
-            .and_then(|place| placed(place, &b.placement, b.lo, b.hi, gap_factor * tag_height))
+            .filter(|_| b.stored)
+            .and_then(|place| placed(place, &b.placement, b.lo, b.hi, gap))
             .map(|(at, h, v)| (block_rect(at, b.w, b.h, h, v), h))
             .filter(|(r, _)| finite_box(r));
-        match fixed {
-            Some((rect, halign)) => {
-                let overlaps = !b.stored && obs.overlap(&rect) > 0.0;
+        match (stored, b.place) {
+            (Some((rect, halign)), _) => {
                 obs.add(rect);
-                out.insert(b.rep, BlockPlace { rect, halign, moved: b.stored, overlaps });
+                out.insert(b.rep, BlockPlace { rect, halign, turn: b.turn, moved: true, overlaps: false });
             }
-            None => free.push(b),
+            (None, Some(Place::Anchor(c))) if !b.stored => free.push((b, Some(c))),
+            _ => free.push((b, None)),
         }
     }
-    // Reading order: box top (highest first), then box left, then representation ID.
-    free.sort_by(|a, b| b.hi.y.total_cmp(&a.hi.y).then(a.lo.x.total_cmp(&b.lo.x)).then(a.rep.cmp(&b.rep)));
-    for (i, b) in free.into_iter().enumerate() {
-        let gap = gap_factor * tag_height;
-        let cands = candidates(b.lo, b.hi, b.vertical, b.w, b.h, gap);
+    // The strips' tags, then the rest; each in reading order: box top (highest first), then box left, then
+    // representation ID.
+    free.sort_by(|(a, i), (b, j)| {
+        j.is_some().cmp(&i.is_some()).then(b.hi.y.total_cmp(&a.hi.y)).then(a.lo.x.total_cmp(&b.lo.x)).then(a.rep.cmp(&b.rep))
+    });
+    for (i, (b, strip)) in free.into_iter().enumerate() {
+        let cands = match strip {
+            Some(first) => strip_candidates(b, first, gap),
+            None => candidates(b.lo, b.hi, b.vertical, b.w, b.h, gap).into_iter().map(|(r, h)| (r, h, b.turn)).collect(),
+        };
         let search = i < MAX_PLACED_BLOCKS && obs.boxes.len() < MAX_OBSTACLES;
         let mut best: Option<(f64, usize)> = None;
         if search {
-            for (k, (rect, _)) in cands.iter().enumerate() {
+            for (k, (rect, _, _)) in cands.iter().enumerate() {
                 if !finite_box(rect) {
                     continue;
                 }
                 // Outside the frame counts as fully covered: used only when nothing inside is.
-                let area = if inside(rect) { obs.overlap(rect) } else { f64::MAX };
+                let area = match (inside(rect), strip) {
+                    (false, _) => f64::MAX,
+                    (true, Some(_)) => obs.overlap(rect) + marked.overlap(rect),
+                    (true, None) => obs.overlap(rect),
+                };
                 if best.is_none_or(|(a, _)| area < a) {
                     best = Some((area, k));
                 }
@@ -398,12 +450,12 @@ pub(crate) fn place_blocks(
             }
         }
         let (area, k) = best.unwrap_or((0.0, 0));
-        let Some((rect, halign)) = cands.get(k).copied() else { continue };
+        let Some((rect, halign, turn)) = cands.get(k).copied() else { continue };
         if !finite_box(&rect) {
             continue;
         }
         obs.add(rect);
-        out.insert(b.rep, BlockPlace { rect, halign, moved: false, overlaps: search && area > 0.0 });
+        out.insert(b.rep, BlockPlace { rect, halign, turn, moved: false, overlaps: search && area > 0.0 });
     }
     out
 }
@@ -502,7 +554,7 @@ fn moving_text(doc: &Document, rep: RepresentationId, kind: TextKind, key: Optio
                 .into_iter()
                 .find(|(x, rid, _)| *x == t && *rid == rep)
                 .map_or(first.text.at, |(_, _, p)| p);
-            (crate::devices::texts::label_anchor_box(doc, t, at, Some((lo, hi))), crate::devices::texts::label_gap(doc, first.text.height))
+            (crate::devices::texts::label_anchor_box(doc, r, t, at, Some((lo, hi))), crate::devices::texts::label_gap(doc, first.text.height))
         }
         _ => ((lo, hi), crate::devices::texts::TagSizes::of(doc, m).gap),
     };
@@ -522,6 +574,11 @@ fn moving_text(doc: &Document, rep: RepresentationId, kind: TextKind, key: Optio
         })
         .collect();
     Some(Moving { anchors, now, others, wires })
+}
+
+/// The box on the page of text `kind` of symbol `rep` as it is drawn now; `None` as [`moving_text`].
+pub(crate) fn box_now(doc: &Document, rep: RepresentationId, kind: TextKind, key: Option<&ecad_model::PointKey>, m: &dyn Look) -> Option<TextBox> {
+    moving_text(doc, rep, kind, key, m).map(|mv| mv.now)
 }
 
 /// The anchors where text `kind` of symbol `rep` (its tag block, or the label of its point keyed `key`) could go
@@ -608,8 +665,9 @@ struct Placed {
 /// The symbols of `page` that are the first of their run: leftmost of a row,
 /// topmost of a column, or a run of one. A run is a maximal set of symbols of one device, of one
 /// starter kind, whose centres are within `text.run.align` across the line, whose neighbouring
-/// boxes are at most `text.run.gap` apart along it (a terminal strip's terminals: any distance), with no symbol of another device between
-/// them. Rows are tried before columns.
+/// boxes are at most `text.run.gap` apart along it (a terminal strip's terminals: any distance, unless a wire runs along
+/// the line from one to the other, which is one circuit passing the strip in two places), with no symbol of another
+/// device between them. Rows are tried before columns.
 pub(crate) fn run_firsts(doc: &Document, page: PageId) -> std::collections::BTreeSet<RepresentationId> {
     use std::collections::BTreeSet;
     let align = ecad_model::registry::resolve(doc, &d::RUN_ALIGN, Scope::project()).length(doc);
@@ -647,6 +705,7 @@ pub(crate) fn run_firsts(doc: &Document, page: PageId) -> std::collections::BTre
     if all.len() > MAX_RUN_SYMBOLS {
         return all.iter().map(|p| p.rep).collect();
     }
+    let wires = if all.iter().any(|p| p.strip) { wire_segments(doc, page) } else { Vec::new() };
     let mut placed_in_row: BTreeSet<RepresentationId> = BTreeSet::new();
     let mut firsts: BTreeSet<RepresentationId> = BTreeSet::new();
     // Groups: one device, one class.
@@ -657,10 +716,7 @@ pub(crate) fn run_firsts(doc: &Document, page: PageId) -> std::collections::BTre
     for axis in [Axis::Row, Axis::Column] {
         for members in groups.values() {
             let free: Vec<Placed> = members.iter().copied().filter(|p| !placed_in_row.contains(&p.rep)).collect();
-            // A strip's terminals drawn along one line are one run however far apart, as a strip drawn across its
-            // circuits prints its tag once; another device's symbol between them still ends the run.
-            let gap = if members.first().is_some_and(|p| p.strip) { f64::INFINITY } else { gap };
-            for run in runs_along(&free, &all, axis, align, gap) {
+            for run in runs_along(&free, &all, &wires, axis, align, gap) {
                 if run.len() < 2 {
                     continue;
                 }
@@ -689,7 +745,7 @@ enum Axis {
 }
 
 /// The runs of `members` (one device, one class) along `axis`, each in order from its first.
-fn runs_along(members: &[Placed], all: &[Placed], axis: Axis, align: f64, gap: f64) -> Vec<Vec<Placed>> {
+fn runs_along(members: &[Placed], all: &[Placed], wires: &[(ecad_model::Pt, ecad_model::Pt)], axis: Axis, align: f64, gap: f64) -> Vec<Vec<Placed>> {
     // (across, along) coordinates; along grows from the first of a run.
     let key = |p: &Placed| match axis {
         Axis::Row => (p.centre.1, p.centre.0),
@@ -718,13 +774,25 @@ fn runs_along(members: &[Placed], all: &[Placed], axis: Axis, align: f64, gap: f
         // Other devices' symbols on this line, by their position along it.
         let mut others: Vec<f64> = all.iter().filter(|o| o.component != component && (key(o).0 - across).abs() <= align).map(|o| key(o).1).collect();
         others.sort_by(f64::total_cmp);
+        // The wires running along this line, as their extents along it.
+        let along: Vec<(f64, f64)> = wires
+            .iter()
+            .map(|(a, b)| match axis {
+                Axis::Row => ((a.y, a.x), (b.y, b.x)),
+                Axis::Column => ((a.x, -a.y), (b.x, -b.y)),
+            })
+            .filter(|(a, b)| (a.0 - across).abs() <= align && (b.0 - across).abs() <= align)
+            .map(|(a, b)| (a.1.min(b.1), a.1.max(b.1)))
+            .collect();
         let mut run: Vec<Placed> = Vec::new();
         for p in line {
             let joins = run.last().is_some_and(|prev| {
                 let open = span(&p).0 - span(prev).1;
                 let (a, b) = (key(prev).1, key(&p).1);
                 let between = others.partition_point(|x| *x <= a) < others.partition_point(|x| *x < b);
-                open <= gap && !between
+                // A strip's terminals drawn across its circuits are one run however far apart.
+                let wired = || along.iter().any(|(u, v)| *u < span(&p).0 && *v > span(prev).1);
+                !between && (open <= gap || (p.strip && !wired()))
             });
             if !joins && !run.is_empty() {
                 out.push(std::mem::take(&mut run));

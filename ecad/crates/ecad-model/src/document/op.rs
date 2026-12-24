@@ -352,6 +352,20 @@ pub enum Op {
         before: Option<crate::objects::fields::FieldRule>,
         after: Option<crate::objects::fields::FieldRule>,
     },
+    /// Switch a check on or off at one level (`None`: the level below decides). At the Standard level the project
+    /// must have a standard.
+    SetCheckSwitch {
+        at: crate::objects::fields::RuleLevel,
+        check: crate::objects::checks::CheckKind,
+        before: Option<bool>,
+        after: Option<bool>,
+    },
+    /// Ignore a finding, change its reason, or put it back (`None`: not ignored).
+    SetIgnore {
+        finding: crate::objects::checks::Finding,
+        before: Option<crate::objects::checks::Ignore>,
+        after: Option<crate::objects::checks::Ignore>,
+    },
 }
 
 fn pre(msg: String) -> ModelError {
@@ -475,6 +489,8 @@ impl Op {
             Op::SetStyle { layer, catalogue, id, before, after } => Op::SetStyle { layer, catalogue, id, before: after, after: before },
             Op::SetStandard { before, after } => Op::SetStandard { before: after, after: before },
             Op::SetFieldRule { at, field, before, after } => Op::SetFieldRule { at, field, before: after, after: before },
+            Op::SetCheckSwitch { at, check, before, after } => Op::SetCheckSwitch { at, check, before: after, after: before },
+            Op::SetIgnore { finding, before, after } => Op::SetIgnore { finding, before: after, after: before },
             Op::ModifyProject { before, after } => Op::ModifyProject { before: after, after: before },
             Op::AddDeviceLink { id, link } => Op::RemoveDeviceLink { id, link },
             Op::RemoveDeviceLink { id, link } => Op::AddDeviceLink { id, link },
@@ -965,8 +981,8 @@ impl Op {
                     (None, Some(s)) => {
                         // Removing a standard that still holds values or styles could not be
                         // undone from the op alone: the command clears them first.
-                        if !s.values.is_empty() || !s.styles.is_empty() || !s.fields.is_empty() {
-                            return Err(pre("the standard still holds values, styles or field rules".into()));
+                        if !s.values.is_empty() || !s.styles.is_empty() || !s.fields.is_empty() || !s.checks.is_empty() {
+                            return Err(pre("the standard still holds values, styles, field rules or check switches".into()));
                         }
                         doc.standard = None;
                     }
@@ -995,6 +1011,31 @@ impl Op {
                         rules.remove(field);
                     }
                 }
+            }
+            Op::SetCheckSwitch { at, check, before, after } => {
+                let switches = match at {
+                    crate::objects::fields::RuleLevel::Project => &mut doc.settings.checks,
+                    crate::objects::fields::RuleLevel::Standard => match doc.standard.as_mut() {
+                        Some(s) => &mut s.checks,
+                        None => return Err(pre("the project has no standard to hold check switches".into())),
+                    },
+                };
+                if checked && switches.get(check) != before.as_ref() {
+                    return Err(pre(format!("the switch of {} differs from the recorded value", check.name())));
+                }
+                match after {
+                    Some(on) => switches.insert(*check, *on),
+                    None => switches.remove(check),
+                };
+            }
+            Op::SetIgnore { finding, before, after } => {
+                if checked && doc.ignored.get(finding) != before.as_ref() {
+                    return Err(pre(format!("whether a finding of {} is ignored differs from the recorded value", finding.check.name())));
+                }
+                match after {
+                    Some(i) => doc.ignored.insert(finding.clone(), i.clone()),
+                    None => doc.ignored.remove(finding),
+                };
             }
         }
         Ok(())
@@ -1067,6 +1108,8 @@ impl Op {
             Op::SetStyle { .. } => "SetStyle",
             Op::SetStandard { .. } => "SetStandard",
             Op::SetFieldRule { .. } => "SetFieldRule",
+            Op::SetCheckSwitch { .. } => "SetCheckSwitch",
+            Op::SetIgnore { .. } => "SetIgnore",
             Op::ModifyProject { .. } => "ModifyProject",
             Op::AddDeviceLink { .. } => "AddDeviceLink",
             Op::RemoveDeviceLink { .. } => "RemoveDeviceLink",

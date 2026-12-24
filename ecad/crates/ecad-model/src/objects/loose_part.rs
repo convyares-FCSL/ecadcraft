@@ -212,6 +212,10 @@ pub struct BomLine {
     pub qty: Qty,
     /// What `qty` counts.
     pub unit: ItemUnit,
+    /// Whether it is listed with the Consumables, when that was chosen.
+    pub consumable: Option<bool>,
+    /// The length one piece is sold in, in metres.
+    pub stock_length: Option<Qty>,
 }
 
 /// What an object puts on the bill of materials.
@@ -250,6 +254,8 @@ impl Bom for LoosePart {
             pack: self.part.pack,
             qty: self.qty(),
             unit: self.unit(),
+            consumable: self.part.consumable,
+            stock_length: self.part.stock_length,
         }]
     }
 }
@@ -269,6 +275,8 @@ impl Bom for Device {
             pack: m.and_then(|m| m.pack),
             qty: m.map_or(Qty::ONE, |m| m.count()),
             unit: m.map_or(ItemUnit::Pcs, |m| m.counted_in()),
+            consumable: m.and_then(|m| m.consumable),
+            stock_length: m.and_then(|m| m.stock_length),
         }]
     }
 }

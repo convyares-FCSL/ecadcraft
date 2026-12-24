@@ -13,6 +13,8 @@
 //! Not here: a strip's offer (its own, on the Device panel), and the registry defaults of strip pages and connectors
 //! (the page's Defaults card).
 
+use crate::reports::report::Names;
+use ecad_model::objects::fields::FieldId;
 use std::collections::BTreeMap;
 
 use ecad_electrical::terminal_strips::commands::strip::{Strip, StripParams, Strippart, StrippartParams};
@@ -79,6 +81,8 @@ impl Size {
 /// The project's strip defaults as shown: each slot's own line, and the two sizes.
 struct Snapshot {
     rows: Vec<(Slot, PartLine)>,
+    /// The fields the project shows by another name (Settings ▸ Checks).
+    names: Names,
     bar: Option<u32>,
     card: Option<u32>,
 }
@@ -89,7 +93,7 @@ fn read(t: &mut App) -> Option<Snapshot> {
         let doc = p.ledger.document();
         let rows = parts::project_slots().into_iter().map(|s| (s, parts::own(doc, Owner::Project, s))).collect();
         let d = &doc.settings().strips;
-        Snapshot { rows, bar: d.bar_length, card: d.marker_card }
+        Snapshot { rows, names: ecad_electrical::required_fields::renamed(doc), bar: d.bar_length, card: d.marker_card }
     })
     .ok()
 }
@@ -126,16 +130,21 @@ fn item_word(s: Slot) -> Option<&'static str> {
     }
 }
 
-/// A part field's column heading, in the language shown.
-fn field_name(f: PartField) -> &'static str {
-    match f {
-        PartField::Maker => tr!("cables.editor.maker"),
-        PartField::PartNumber => tr!("cables.editor.part_number"),
-        PartField::Supplier => tr!("checks.which.field_supplier"),
-        PartField::OrderCode => tr!("settings.strip_defaults.order_code"),
-        PartField::Description => tr!("cables.editor.description"),
-        PartField::Quantity | PartField::Unit | PartField::Pack => "",
-    }
+/// A part field's heading: the name the project gives it, else its own in the language shown.
+fn field_name(names: &Names, f: PartField) -> String {
+    let field = match f {
+        PartField::Maker => FieldId::PartMaker,
+        PartField::PartNumber => FieldId::PartNumber,
+        PartField::Supplier => FieldId::PartSupplier,
+        PartField::OrderCode => FieldId::PartOrderCode,
+        PartField::Description => FieldId::PartDescription,
+        PartField::Quantity => FieldId::PartQuantity,
+        PartField::Unit => FieldId::PartUnit,
+        PartField::Pack => FieldId::PartPack,
+        PartField::Consumable => return tr!("workspace.detail.consumable").to_string(),
+        PartField::StockLength => return tr!("workspace.detail.stock_length").to_string(),
+    };
+    crate::reports::report::field_name(names, field)
 }
 
 fn field_of(line: &PartLine, f: PartField) -> String {
@@ -145,7 +154,7 @@ fn field_of(line: &PartLine, f: PartField) -> String {
         PartField::Supplier => line.supplier(),
         PartField::OrderCode => line.order_code(),
         PartField::Description => line.description.as_ref().map(|d| d.as_str()),
-        PartField::Quantity | PartField::Unit | PartField::Pack => None,
+        PartField::Quantity | PartField::Unit | PartField::Pack | PartField::Consumable | PartField::StockLength => None,
     };
     v.unwrap_or_default().to_string()
 }
@@ -197,7 +206,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
             egui::Grid::new("ecad.strip_defaults.parts").num_columns(1 + FIELDS.len()).spacing([space::M, space::S]).show(ui, |ui| {
                 ui.allocate_exact_size(egui::vec2(ITEM_W, 0.0), egui::Sense::hover());
                 for (f, _) in FIELDS {
-                    ui.label(egui::RichText::new(field_name(f)).small().color(ecad_widgets::color(s.text_2)));
+                    ui.label(egui::RichText::new(field_name(&snap.names, f)).small().color(ecad_widgets::color(s.text_2)));
                 }
                 ui.end_row();
                 for (slot, line) in &snap.rows {
@@ -213,8 +222,9 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                     ui.painter().galley(egui::pos2(r.left(), r.center().y - g.size().y / 2.0), g, ecad_widgets::color(s.text));
                     for (f, w) in FIELDS {
                         let id = format!("{PART}.{item}.{}", f.word());
-                        let label = format!("{name} {}", field_name(f).to_lowercase());
-                        if let Some(v) = entry(view, ui, &id, &field_of(line, f), &label, field_name(f), w, on) {
+                        let field = field_name(&snap.names, f);
+                        let label = format!("{name}: {field}");
+                        if let Some(v) = entry(view, ui, &id, &field_of(line, f), &label, &field, w, on) {
                             todo = Some((id, Do::Part(*slot, f, v)));
                         }
                     }
@@ -290,7 +300,7 @@ fn write(t: &mut App, id: String, todo: Do) {
                 PartField::Supplier => p.supplier = value(v),
                 PartField::OrderCode => p.order_code = value(v),
                 PartField::Description => p.description = value(v),
-                PartField::Quantity | PartField::Unit | PartField::Pack => return,
+                PartField::Quantity | PartField::Unit | PartField::Pack | PartField::Consumable | PartField::StockLength => return,
             }
             t.run_typed::<Strippart>(&p)
         }

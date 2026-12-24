@@ -469,14 +469,18 @@ pub fn dragged(doc: &Document, rep: RepresentationId, of: TextOf, by: ecad_model
     };
     let now = drawn(doc, rep, &t, look);
     let current = now.as_ref().map(|x| Justify::of(x.text.halign, x.text.valign));
-    let place = match crate::devices::text_place::snap_anchor(doc, rep, text_kind, t.key.as_ref(), by, look) {
-        Some(c) => AskedPlace::Anchor(c),
-        None => {
+    // A turned text keeps its turn, and its place is its box's top left corner on the page.
+    let turn = now.as_ref().map(|x| x.text.rotation).filter(|r| !r.is_upright());
+    let turned = turn.and_then(|_| crate::devices::text_place::box_now(doc, rep, text_kind, t.key.as_ref(), look));
+    let place = match (crate::devices::text_place::snap_anchor(doc, rep, text_kind, t.key.as_ref(), by, look), turned) {
+        (Some(c), _) => AskedPlace::Anchor(c),
+        (None, Some((lo, hi))) => AskedPlace::At(ecad_model::Pt::new(lo.x + by.x, hi.y + by.y), Some(Justify::LeftTop)),
+        (None, None) => {
             let at = now.map(|x| x.text.at).ok_or(CmdError::refused(BAD_POINT))?;
             AskedPlace::At(ecad_model::Pt::new(at.x + by.x, at.y + by.y), current)
         }
     };
-    let plan = plan(doc, rep, &t, Asked { place: Some(Some(place)), shown: None, rotation: None }, current)?;
+    let plan = plan(doc, rep, &t, Asked { place: Some(Some(place)), shown: None, rotation: turn }, current)?;
     Ok(plan.op.map(|op| (op, plan.label)))
 }
 

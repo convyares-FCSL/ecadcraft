@@ -37,6 +37,7 @@ pub(crate) fn harness(deltas: Deltas) -> H {
             },
             new_app(),
         );
+    crate::pages::project_panel::open_right(h.state_mut());
     h.run_steps(5);
     h
 }

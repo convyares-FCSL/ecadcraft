@@ -18,6 +18,50 @@ no rule for a field takes the one below, down to the built-in below. **Apply com
 removes the project's rules in one step. Fields are named by a fixed word (`part.order_code`; `fieldrules` lists
 them).
 
+## Shown names
+
+**This list is the one source for the words a person sees.** Every panel, table, printed page, CSV heading, Checks row
+and guide uses the shown name, and a new field is named here first. The stored and typed words (`maker`,
+`article_number`, `part.order_code`) are ids, not names, and are never shown as one. In the code the names are
+`FieldId::label` (`ecad-model`), an English key the locale files translate; a test fails when a message in any
+language has a second word for a part's field.
+
+| Shown name | What it is | Never shown as |
+| --- | --- | --- |
+| Tag | The designation of a device, cable, strip or other tagged object, `-K01`; nothing else is a tag | Name, Reference |
+| Description | What it is, in words | |
+| Manufacturer | Who makes the part | Maker |
+| Manufacturer Part No | The manufacturer's number for it | Part number, on its own |
+| Supplier | Who it is bought from | |
+| Supplier Part No | The supplier's number for it | Article number, Order code |
+| Qty | How many, or what length | Quantity |
+| Unit | What Qty counts: `each`, `m`, `pack of 10`, `length of 2 m` | Style; `pcs` |
+| Pack size | Pieces in one pack | Pack |
+| Consumable | Whether the BOM lists it with what is cut or used up | |
+| Stock length | The length one piece is sold in, for a part cut to length | Bar length |
+| Cut lengths | The lengths to cut from the pieces bought | |
+| Gland size | A gland's thread size: `M20`, `PG16` | Gland, on its own, for the size |
+| Cable diameter from, Cable diameter to | The thinnest and thickest cable a gland takes, in mm | Clamping range |
+| For shielded cable, For armoured cable | What a gland type is made to connect | EMC, SWA |
+| Armoured | A cable type with armour | |
+| Shield connected inside | A cable end whose shield is joined to earth inside the enclosure, not in the gland | |
+| Size | A conductor's cross-section (a wire's, a core's, a cable type's), as a heading or a field; a sentence may say cross-section | Cross-section |
+| Function | What an object is for, the IEC 81346 `=` aspect; nothing else is a function | |
+| Location | Where it is, the IEC 81346 `+` aspect | |
+| Device type, Cable type, Gland type, Wire type, PLC type | Always in full; PLC type is what a PLC slot is (`CPU`, `DI`, `AI` …) | Type, on its own; Card type, Slot type, Card function |
+| Node | A collection of PLC slots, or one device on a network ([PLC](../design/plc.md)) | Rack, Station |
+| Slot | One collection of terminals in a node: a "16x DI" | Card, Module |
+| PLC variable | The name a channel has in the PLC program | PLC tag, Tag |
+
+A part is described the same way whatever it belongs to: a terminal, a PE terminal, an accessory, a cable, an
+enclosure and a connector all show **Manufacturer** and **Manufacturer Part No**, under a heading that says which item
+it is, never "PE maker" or "Terminal part number".
+
+**Style** is how something looks (a wire label's, an arrow's), never a property of a part.
+
+A sentence may write them out ("the manufacturer part number is blank"). A project's display name replaces the shown
+name wherever the field appears.
+
 "Required" below is the built-in: **yes** (listed in Checks when blank), **no** (offered, off), or
 **identity** (always required, not a Check).
 
@@ -41,13 +85,15 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | Field | Kind | Required |
 | --- | --- | --- |
 | Manufacturer | typed | yes |
-| Manufacturer part number | typed | yes |
+| Manufacturer Part No | typed | yes |
 | Supplier | typed | no |
-| Supplier part number (order code) | typed | no |
+| Supplier Part No | typed | no |
 | Description | typed (a main part may use the device's) | no (yes for an accessory) |
-| Quantity | typed | yes |
+| Qty | typed | yes |
 | Unit (pcs, m) | typed | yes |
 | Pack size | typed | no |
+| Consumable | typed (blank: a rail, trunking run and busbar are, anything else is not) | no |
+| Stock length (for a part in metres) | typed | no |
 | Kit, sub-items, half (accessory) | typed | no |
 
 ## Loose BOM item
@@ -56,7 +102,7 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | --- | --- | --- |
 | Item id | identity | identity |
 | Description | typed | yes |
-| Part (as above: manufacturer, part number, supplier, order code, quantity, unit, pack) | typed | manufacturer, part number, quantity, unit: yes |
+| Part (as above: manufacturer, manufacturer part number, supplier, supplier part number, quantity, unit, pack, consumable, stock length) | typed | manufacturer, manufacturer part number, quantity, unit: yes |
 | Location, function | typed | no |
 
 ## Enclosure, rail and trunking run
@@ -64,7 +110,7 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | Field | Kind | Required |
 | --- | --- | --- |
 | Enclosure: its location entry; run: its id | identity | identity |
-| Part (manufacturer, part number, supplier, order code, description, pack) | typed | no |
+| Part (manufacturer, manufacturer part number, supplier, supplier part number, description, pack; a run: consumable, stock length) | typed | no |
 
 The BOM row's words come from the size or profile unless the part has its own description.
 
@@ -90,8 +136,8 @@ The BOM row's words come from the size or profile unless the part has its own de
 | Cores offered, cores | typed | yes |
 | Shield | typed | no |
 | Run length (metres) | typed | yes |
-| Part (manufacturer, part number, supplier, order code; quantity is the length ordered) | typed | manufacturer and part number: yes (each blank field from the cable type; with a part number of its own, the type's supplier, order code and description only when it is the type's) |
-| Ends: planned location, function, gland | typed | location: yes; gland: no |
+| Part (manufacturer, manufacturer part number, supplier, supplier part number; quantity is the length ordered) | typed | manufacturer and manufacturer part number: yes (each blank field from the cable type; with a manufacturer part number of its own, the type's supplier, supplier part number and description only when it is the type's) |
+| Ends: planned location, function, gland (a gland type, none, or chosen by rule), shield connected inside | typed | location: yes; gland: no |
 | Rating inputs, load, protected by | typed | no |
 | User fields | user | no |
 
@@ -100,10 +146,20 @@ The BOM row's words come from the size or profile unless the part has its own de
 | Field | Kind | Required |
 | --- | --- | --- |
 | Name | identity | identity |
-| Part (manufacturer, part number, supplier, order code, description) | typed | manufacturer and part number: yes |
+| Part (manufacturer, manufacturer part number, supplier, supplier part number, description) | typed | manufacturer and manufacturer part number: yes |
 | Size, cores offered, core colours or scheme | typed | yes |
-| Shield, gland, outer diameter | typed | no |
+| Shield, armoured, outer diameter | typed | no |
 | Rating (material, temperature, conductor class, current, rated at) | typed | no |
+
+## Gland type
+
+| Field | Kind | Required |
+| --- | --- | --- |
+| Name | identity | identity |
+| Gland size | typed | no |
+| Cable diameter from, to (mm) | typed | no |
+| For shielded cable, for armoured cable | typed | no |
+| Part (manufacturer, manufacturer part number, supplier, supplier part number, description) | typed | no; a gland used with no manufacturer part number is listed with the parts that have none |
 
 ## Terminal strip and terminal
 
@@ -111,7 +167,7 @@ The BOM row's words come from the size or profile unless the part has its own de
 | --- | --- | --- |
 | Strip tag | typed (identity) | identity |
 | Offer (positions and types) | typed | no |
-| Terminal part per type, PE part (manufacturer, part number, supplier, order code) | typed | manufacturer and part number: yes |
+| Terminal part per type, PE part (manufacturer, manufacturer part number, supplier, supplier part number) | typed | manufacturer and manufacturer part number: yes |
 | Accessories (end plates, markers, jumper bars) and their parts | typed | accessory part number (`strip.accessory_part_number`): yes; others no |
 | Terminal: position label, level | typed | identity |
 | Terminal: label per level | typed | no |
@@ -125,15 +181,17 @@ The BOM row's words come from the size or profile unless the part has its own de
 | Family, size, location per half | typed | no |
 | Main part, accessories | typed (as Device) | as Device |
 
-## PLC rack, card and channel
+## PLC node, slot and channel
+
+What each one is: [PLC](../design/plc.md).
 
 | Field | Kind | Required |
 | --- | --- | --- |
-| Rack: network, address, head, address style, supply, backplane budget, power | typed | no |
-| Card: rack, slot | typed | yes |
-| Card: function, attributes, address, start, size, supply, backplane current | typed | function: yes; others no |
+| Node: network, address, head, address style, supply, backplane budget, power | typed | no |
+| Slot: node, number | typed | yes |
+| Slot: PLC type, attributes, address, start, size, backplane current | typed | PLC type: yes; others no |
 | Channel: number | typed (identity) | identity |
-| Channel: text, address, PLC tag, safe state | typed | text: yes; others no |
+| Channel: text, address, PLC variable, safe state | typed | text: yes; others no |
 
 ## Page
 

@@ -21,11 +21,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::CmdError;
-use crate::checks::{Fill, Sentence};
+use crate::checks::{About, Fill, Sentence};
 use ecad_model::document::book::{FUNCTION_KEY, LOCATION_KEY, Place};
+use ecad_model::objects::loose_part::LoosePart;
 use ecad_model::{
-    Aid, AidId, Device, Document, FunctionId, IdAllocator, Ledger, ListCode, ListDescription, ListEntry, LocationBox, LocationId, ObjectRef, Op,
-    Page, Project,
+    Aid, AidId, Device, Document, FunctionId, IdAllocator, Ledger, ListCode, ListDescription, ListEntry, LocationBox, LocationId, LoosePartId,
+    ObjectRef, Op, Page, Project,
 };
 
 /// Function (`=`) or location (`+`), the two IEC 81346 aspects a device carries.
@@ -292,6 +293,25 @@ pub(crate) fn with_box_key(b: &LocationBox, a: Aspect, key: Option<&str>) -> Loc
     x
 }
 
+/// Item `i`'s value of aspect `a`, as a key.
+pub(crate) fn item_key(i: &LoosePart, a: Aspect) -> Option<String> {
+    match a {
+        Aspect::Function => i.function.map(FunctionId::hex),
+        Aspect::Location => i.location.map(LocationId::hex),
+    }
+}
+
+/// `i` with its value of aspect `a` set to `key` (`None`, or text that is not a key, clears it).
+pub(crate) fn with_item_key(i: &LoosePart, a: Aspect, key: Option<&str>) -> LoosePart {
+    let mut x = i.clone();
+    let id = key.and_then(raw);
+    match a {
+        Aspect::Function => x.function = id.map(FunctionId),
+        Aspect::Location => x.location = id.map(LocationId),
+    }
+    x
+}
+
 /// Every key device `d` stores, with the property it is under: its own location and function,
 /// and its location overrides (`location.<part>`, [`Device::part_locations`]).
 pub(crate) fn device_keys(d: &Device) -> Vec<(String, String)> {
@@ -391,6 +411,24 @@ pub fn entries(doc: &Document, a: Aspect) -> Vec<Entry> {
 /// The code of entry `key`, or `None` when the list has no such entry.
 pub fn code_of(doc: &Document, a: Aspect, key: &str) -> Option<String> {
     code_in(doc.project(), a, raw(key)?)
+}
+
+/// The entries `codes` of aspect `a` as what a finding is about: known by id, so a changed code is the same entry.
+pub(crate) fn about<'c>(doc: &Document, a: Aspect, codes: impl IntoIterator<Item = &'c String>) -> Vec<About> {
+    let id = |c: &String| find(doc, a, c).and_then(|e| raw(&e.key));
+    codes.into_iter().filter_map(id).map(|id| about_id(a, id)).collect()
+}
+
+/// Entry `key` of aspect `a` as what a finding is about.
+pub(crate) fn about_key(a: Aspect, key: &str) -> Option<About> {
+    raw(key).map(|id| about_id(a, id))
+}
+
+fn about_id(a: Aspect, id: u128) -> About {
+    match a {
+        Aspect::Location => About::Location(LocationId(id)),
+        Aspect::Function => About::Function(FunctionId(id)),
+    }
 }
 
 /// The entry `key_or_code` names: a code (starting with the aspect's sign) or a key.
@@ -526,11 +564,36 @@ pub struct Users {
     pub references: BTreeSet<(ObjectRef, String)>,
     /// The location boxes carrying it.
     pub boxes: BTreeSet<AidId>,
+    /// The items of the BOM it is given to.
+    pub items: BTreeSet<LoosePartId>,
+}
+
+/// What carries an entry in a field of its own.
+#[derive(Debug, Clone, Copy)]
+enum Carrier {
+    Box(AidId),
+    Item(LoosePartId),
 }
 
 impl Users {
     fn is_empty(&self) -> bool {
-        self.references.is_empty() && self.boxes.is_empty()
+        self.references.is_empty() && self.boxes.is_empty() && self.items.is_empty()
+    }
+
+    /// Add `c`; whether it was not there.
+    fn add(&mut self, c: Carrier) -> bool {
+        match c {
+            Carrier::Box(id) => self.boxes.insert(id),
+            Carrier::Item(id) => self.items.insert(id),
+        }
+    }
+
+    /// Take `c`; whether it was there.
+    fn take(&mut self, c: Carrier) -> bool {
+        match c {
+            Carrier::Box(id) => self.boxes.remove(&id),
+            Carrier::Item(id) => self.items.remove(&id),
+        }
     }
 }
 
@@ -542,6 +605,8 @@ pub struct Counts {
     pub pages: usize,
     /// Devices storing it in an override (`location.<type>`).
     pub overrides: usize,
+    /// Items of the BOM (parts bought with no device).
+    pub items: usize,
     /// The project default.
     pub project: bool,
 }
@@ -549,7 +614,7 @@ pub struct Counts {
 impl Counts {
     /// Whether nothing uses the entry.
     pub fn unused(&self) -> bool {
-        self.devices == 0 && self.boxes == 0 && self.pages == 0 && self.overrides == 0 && !self.project
+        self.devices == 0 && self.boxes == 0 && self.pages == 0 && self.overrides == 0 && self.items == 0 && !self.project
     }
 
     /// `12 devices and 1 box`, for refusals and notes.
@@ -574,6 +639,11 @@ impl Counts {
             0 => {}
             1 => parts.push(Sentence::new("1 box")),
             n => parts.push(Sentence::new("{n} boxes").with("n", n)),
+        }
+        match self.items {
+            0 => {}
+            1 => parts.push(Sentence::new("1 item")),
+            n => parts.push(Sentence::new("{n} items").with("n", n)),
         }
         match self.pages {
             0 => {}
@@ -614,12 +684,12 @@ struct Journal {
     changes: Vec<Change>,
 }
 
-/// One change to a [`Uses`] index: a reference or box added to or taken from a key, or the whole map
+/// One change to a [`Uses`] index: a reference, box or item added to or taken from a key, or the whole map
 /// replaced (a rebuild).
 #[derive(Debug, Clone)]
 enum Change {
     Reference { slot: (Aspect, String), reference: (ObjectRef, String), added: bool },
-    Box { slot: (Aspect, String), aid: AidId, added: bool },
+    Carrier { slot: (Aspect, String), carrier: Carrier, added: bool },
     Rebuilt(BTreeMap<(Aspect, String), Users>),
 }
 
@@ -647,11 +717,11 @@ impl Uses {
                         self.by_key.entry(slot).or_default().references.insert(reference);
                     }
                 }
-                Change::Box { slot, aid, added } => {
+                Change::Carrier { slot, carrier, added } => {
                     if added {
-                        self.take_box(&slot, aid);
+                        self.take_carrier(&slot, carrier);
                     } else {
-                        self.by_key.entry(slot).or_default().boxes.insert(aid);
+                        self.by_key.entry(slot).or_default().add(carrier);
                     }
                 }
                 Change::Rebuilt(by_key) => self.by_key = by_key,
@@ -677,17 +747,17 @@ impl Uses {
         taken
     }
 
-    /// Take box `aid` from `slot`, and the slot once nothing uses it; whether it was there.
-    fn take_box(&mut self, slot: &(Aspect, String), aid: AidId) -> bool {
+    /// Take `carrier` from `slot`, and the slot once nothing uses it; whether it was there.
+    fn take_carrier(&mut self, slot: &(Aspect, String), carrier: Carrier) -> bool {
         let Some(u) = self.by_key.get_mut(slot) else { return false };
-        let taken = u.boxes.remove(&aid);
+        let taken = u.take(carrier);
         if u.is_empty() {
             self.by_key.remove(slot);
         }
         taken
     }
 
-    /// The index of `doc`, built in one pass over components, pages and the project.
+    /// The index of `doc`, built in one pass over devices, pages, drawing aids, items and the project.
     pub fn of(doc: &Document) -> Uses {
         let mut u = Uses::default();
         for (c, x) in doc.devices() {
@@ -698,6 +768,9 @@ impl Uses {
         }
         for (a, x) in doc.aids() {
             u.aid(*a, x, true);
+        }
+        for (i, x) in doc.loose_parts() {
+            u.item(*i, x, true);
         }
         u.project(doc.project(), true);
         u
@@ -755,6 +828,12 @@ impl Uses {
                     self.aid(*id, before, false);
                     self.aid(*id, after, true);
                 }
+                Op::CreateLoosePart { id, part } => self.item(*id, part, true),
+                Op::DeleteLoosePart { id, part } => self.item(*id, part, false),
+                Op::ModifyLoosePart { id, before, after } => {
+                    self.item(*id, before, false);
+                    self.item(*id, after, true);
+                }
                 Op::AddPage { id, page, .. } => self.page(*id, page, true),
                 Op::RemovePage { id, page, .. } => self.page(*id, page, false),
                 Op::ModifyPage { id, before, after } => {
@@ -801,12 +880,25 @@ impl Uses {
     fn aid(&mut self, id: AidId, aid: &Aid, add: bool) {
         let Some(b) = aid.as_box() else { return };
         for a in Aspect::ALL {
-            let Some(k) = box_key(b, a) else { continue };
-            let slot = (a, k);
-            let changed = if add { self.by_key.entry(slot.clone()).or_default().boxes.insert(id) } else { self.take_box(&slot, id) };
-            if changed {
-                self.log(|| Change::Box { slot, aid: id, added: add });
+            if let Some(k) = box_key(b, a) {
+                self.carried((a, k), Carrier::Box(id), add);
             }
+        }
+    }
+
+    /// Note (or forget) the keys an item of the BOM is given.
+    fn item(&mut self, id: LoosePartId, item: &LoosePart, add: bool) {
+        for a in Aspect::ALL {
+            if let Some(k) = item_key(item, a) {
+                self.carried((a, k), Carrier::Item(id), add);
+            }
+        }
+    }
+
+    fn carried(&mut self, slot: (Aspect, String), carrier: Carrier, add: bool) {
+        let changed = if add { self.by_key.entry(slot.clone()).or_default().add(carrier) } else { self.take_carrier(&slot, carrier) };
+        if changed {
+            self.log(|| Change::Carrier { slot, carrier, added: add });
         }
     }
 
@@ -833,7 +925,7 @@ impl Uses {
         self.by_key.keys().filter(move |(x, _)| *x == a).map(|(_, k)| k.as_str())
     }
 
-    /// How many devices, boxes, pages and overrides use entry `key`.
+    /// How many devices, boxes, pages, overrides and items use entry `key`.
     pub fn counts(&self, a: Aspect, key: &str) -> Counts {
         let mut c = Counts::default();
         let Some(u) = self.users(a, key) else { return c };
@@ -853,6 +945,7 @@ impl Uses {
             }
         }
         c.boxes = u.boxes.len();
+        c.items = u.items.len();
         c.devices = devices.len();
         c.overrides = overrides.iter().filter(|x| !devices.contains(x)).count();
         c

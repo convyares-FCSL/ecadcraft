@@ -10,7 +10,7 @@ use ecad_model::{Device, DeviceId, Document};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::checks::Sentence;
+use crate::checks::{Fill, Sentence};
 use crate::error::CmdError;
 use crate::reports::bom::{MAX_QTY_MILLI, Qty};
 use crate::symbols::Side;
@@ -42,10 +42,10 @@ impl Repeat {
         let n = self.lines.len();
         let s = match (&self.kept, self.sum) {
             (Err(x), _) => return x.said(tag, pn, n),
-            (Ok(_), Some(q)) => Sentence::new("{tag} lists {pn} on {n} lines: keep one line with quantity {qty}").with("qty", q.to_string()),
+            (Ok(_), Some(q)) => Sentence::new("{tag} lists {pn} on {n} lines: keep one line with Qty {qty}").with("qty", q.to_string()),
             (Ok(_), None) => Sentence::new("{tag} lists {pn} on {n} lines, together more than one line holds"),
         };
-        s.with("tag", tag.to_string()).with("pn", pn.to_string()).with("n", n)
+        s.with("tag", Fill::own(tag.to_string())).with("pn", pn.to_string()).with("n", n)
     }
 }
 
@@ -63,11 +63,11 @@ impl Differ {
     pub(crate) fn said(&self, tag: &str, pn: &str, n: usize) -> Sentence {
         let (s, values) = match self {
             Differ::Supplier(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different suppliers ({values})"), v),
-            Differ::OrderCode(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different article numbers ({values})"), v),
+            Differ::OrderCode(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different supplier part numbers ({values})"), v),
             Differ::Description(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different descriptions ({values})"), v),
             Differ::Pack(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different pack sizes ({values})"), v),
         };
-        s.with("tag", tag.to_string()).with("pn", pn.to_string()).with("n", n).with("values", values.join(", "))
+        s.with("tag", Fill::own(tag.to_string())).with("pn", pn.to_string()).with("n", n).with("values", values.join(", "))
     }
 }
 
@@ -101,6 +101,7 @@ fn together(lines: &[&PartLine]) -> Result<PartLine, Differ> {
         bought.company = bought.company.or_else(|| other.and_then(|r| r.company.clone()));
         bought.part_number = bought.part_number.or_else(|| other.and_then(|r| r.part_number.clone()));
         kept.description = kept.description.or_else(|| l.description.clone());
+        kept.consumable = kept.consumable.or(l.consumable);
     }
     kept.bought_from = (!bought.is_blank()).then_some(bought);
     Ok(kept)
@@ -108,8 +109,8 @@ fn together(lines: &[&PartLine]) -> Result<PartLine, Differ> {
 
 /// The parts device `d` lists on more than one line. Lines are the same when they give one part to one place: another
 /// connector half, kit or `for` is another use of it, and lengths are cut one by one. `halves` are the connector's
-/// drawn halves (a line that names none is the first's; its main part is the whole connector's), `main` whether its main
-/// part is a BOM entry of its own.
+/// halves on the BOM (a line that names none is the first's; its main part is the whole connector's), `main` whether its
+/// main part is a BOM entry of its own.
 pub(crate) fn repeats(d: &Device, halves: &[Side], main: bool) -> Vec<Repeat> {
     if d.accessories.is_empty() {
         return Vec::new();
@@ -194,7 +195,7 @@ fn line_of(d: &Device, n: u8) -> Option<&PartLine> {
 /// [`repeats`] of device `c`, read from the document.
 fn repeats_of(doc: &Document, c: DeviceId) -> Vec<Repeat> {
     let Some(d) = doc.devices().get(&c) else { return Vec::new() };
-    let halves: Vec<Side> = crate::connectors::half_rows(doc, c, &mut crate::locations::BoxCache::default()).iter().map(|h| h.side).collect();
+    let halves: Vec<Side> = crate::connectors::bom_halves(doc, c, &mut crate::locations::BoxCache::default()).iter().map(|h| h.side).collect();
     repeats(d, &halves, main_is_an_entry(doc, c, d))
 }
 

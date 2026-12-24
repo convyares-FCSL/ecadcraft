@@ -16,6 +16,7 @@
 //!
 //! This module draws nothing; `wires`, `draw` and `reports` read [`WireDraws`].
 
+use ecad_model::objects::fields::FieldId;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
@@ -113,8 +114,8 @@ pub static FIELDS: [Field; 18] = [
         slot: Slot::new(&crate::defaults::data::DATA),
         over: None,
     },
-    Field { key: "part_number", label: "Part number", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
-    Field { key: "maker", label: "Maker", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
+    Field { key: "part_number", label: FieldId::PartNumber.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
+    Field { key: "maker", label: FieldId::PartMaker.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field { key: "description", label: "Description", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field {
         key: "allowance",

@@ -15,6 +15,10 @@ Three things are kept apart:
   same step. Nets whose points did not change keep their wires untouched, even when their routes are redrawn.
 - A **net** is everything electrically joined. It is derived, never stored.
 
+A route landing on another (a T) pairs its point with the nearer end of the wire it lands on. A cable's drain core is
+the exception: its wire goes to the device the cable's other cores go to, because a screen is terminated where its
+cable is, not where the line was drawn to meet another.
+
 Why: what a person draws (a line with a T in it) and what an electrician installs (wires from point to point,
 each landing on a connection point) are different things. Keeping routes as drawing lets the drawing be tidy
 while the wire list, wire numbers and terminal plan stay true to the installation.
@@ -26,7 +30,9 @@ Only stored references join; geometry is never consulted after the drawing step.
 1. a route end that lands on a connection point;
 2. a route that lands on another route (a T): the route is part of the net;
 3. **continuations with the same name**, on any page (names are trimmed and compared without case);
-4. a symbol's **bridges**: connection points joined inside the device by its definition;
+4. a symbol's **bridges**: connection points joined inside the device by its definition. Levels of a terminal and
+   a connector pin with its mate are joined by position, whichever of the two the bridging symbol shows, in every
+   drawing of the point;
 5. **jumper bars** on a terminal strip, which join the positions (and levels) they name.
 
 Nothing else joins:
@@ -79,9 +85,17 @@ Nets are kept up to date with every op, never rebuilt per edit:
   The parts that fell off become new nets. A cut costs about twice the smaller part when the net splits, and
   the net's size when it does not; never the project.
 - Every op that does not touch connectivity changes nothing.
+- What joins inside a device is read from its record, its symbols, their items and their definitions. An op on any of
+  those cuts the points concerned as they were and joins them as they are, so the order of a step's ops never
+  matters: a merge writes a symbol's definition after the symbol, a person's edit before it.
 
-A full build happens only on open, reload and branch switch. A test compares the kept nets with a fresh build
-after each step of a long random sequence.
+A full build happens on open, reload, branch switch, merge and Restore. A merge and a Restore write the difference of
+two states, not one edit: after either, after its undo or redo, and after the steps since the last snapshot are read
+back on opening, the kept nets are compared with a full build, which replaces them if they differ, so no missed update
+leaves a wrong net there. Every other step (an edit, its undo and redo) and a look at an older version keep to the
+updates per op: the comparison costs in proportion to the project, which one edit must not. Tests compare the kept nets
+with a full build, and the full build with nets worked out the slow, plain way, after each step of random edits, undos,
+refusals, Restores and merges.
 
 ## Wire numbers
 
@@ -97,9 +111,9 @@ on undo, redo, replay or open.
 | --- | --- |
 | a new net | the next free number of its scope |
 | a wire added to a numbered net | it gets the net's number |
-| two automatic nets join | the number on more wires wins (a tie goes to the lower sequence number, then text order) |
+| two automatic nets join | the lower number is kept, one in the net's own potential's sequence before any other; a number another net still carries is not brought along. The reply and the command line say which was dropped |
 | a fixed and an automatic net join | the fixed number wins |
-| two different fixed numbers meet | nothing is rewritten; Checks reports it |
+| two different fixed numbers meet | nothing is rewritten and the net shows the lower; Checks reports it |
 | an automatic net splits | the larger part keeps the number, the other gets the next free |
 | a fixed net splits | both keep it; Checks reports it |
 | the net's potential changes | an automatic number with another prefix gets the next free of the new potential |

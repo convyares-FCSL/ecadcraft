@@ -62,8 +62,8 @@ offers them as one power pole, `L/T P`: the output then takes points `L` and `T`
   marked alike keep them, so an emergency stop offered `1/2 NC, 1/2 NC` is drawn 1-2 and 1-2. A contact past the
   offer takes the next free numbers. The offer can come with the device's first symbol: `place {"symbol": "pbnc",
   "contacts": "1/2 NC, 1/2 NC"}` makes the device with it, and that first contact takes its numbers from it. By hand: at
-  Place Symbol's insertion point choose **Contacts** and type the offer before clicking (it goes with the new device
-  only). Device Properties has **Contacts** too, for a device that exists, as the inspector's **Contacts offered**.
+  Place Symbol's insertion point type the offer in the Device panel, or choose **Contacts**, before clicking
+  ([Set the contacts while placing](devices.md#set-the-contacts-while-placing)). Device Properties has **Contacts** too, for a device that exists, as the inspector's **Contacts offered**.
 - **Contact table** (inspector) places the table: Project default, Auto, Below, Right or Off. Off hides
   the table; the places under the contacts stay. The project default is **Settings ▸ References and contacts ▸
   Contact tables**. An **Auto** table keeps off the drawing: where it would lie over a symbol, a wire or a location
@@ -78,6 +78,9 @@ offers them as one power pole, `L/T P`: the output then takes points `L` and `T`
   device. Its first block in book order **leads**, and each block on another page prints the lead's place under it
   (`12/B2` under the 13/14 block of an emergency stop drawn on page 14, its first block on page 12). Blocks on the
   lead's own page print nothing: they are drawn beside it. The lead has no table.
+  To go from a block to the lead, select the block and click the **first block** row of **Where it is drawn** (Device
+  card), or choose **Go to target** on the printed place's wheel; `refgoto {"source": "<block id>"}` does the same, from the
+  lead's own page too. Hovering a block gives its first block's place.
 - Hovering a contact adds the coil's place to the hover text; hovering a head adds its contacts.
 
 ### What a table is drawn with
@@ -162,7 +165,7 @@ More about cables themselves: [Cables](cables.md).
 
 A continuation arrow joins its net to every arrow with the same name, on any page (see
 [Wires](wires.md)). Each arrow shows where its other ends are, past its tip and reading along the wire:
-`102/C2 103/B5` (in the project's reference style), in book order. At most three places are shown, then `+n`.
+`102/C2, 103/B5` (in the project's reference style), in book order. At most three places are shown, then `+n`.
 
 - Place an arrow from the Wire group: **Continuation**. Command window:
   `place {"symbol": "continuation", "at": [x, y], "name": "24V"}`.

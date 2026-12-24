@@ -45,7 +45,7 @@ and **Settings**.
 
 | Item | Does |
 | --- | --- |
-| **New project** | Asks a **Name** and a **Folder**, then makes the project and saves it there as *name*`.ecad`; with the folder left empty it stays unsaved. **Standard**: the built-in IEC, or a copy of another project's standard (pick its `.ecad` file; the copy is the new project's first change). An open project is closed first, as **Close project** does. **Language** and templates cannot be chosen here yet |
+| **New project** | Asks a **Name** and a **Folder**, then makes the project and saves it there as *name*`.ecad`; with the folder left empty it stays unsaved. **Standard**: the built-in IEC, or a copy of another project's standard (pick its `.ecad` file; the copy is the new project's first change, and brings the company's incoming supply with it: [Wires](wires.md), "The potentials table"). An open project is closed first, as **Close project** does. **Language** and templates cannot be chosen here yet |
 | **Open project…** | Shows the system's Open dialog; the open project stays open until you choose a file, and is then closed first (asking about unsaved changes). **Cancel** keeps it. The file is read in the background: Home says **Opening** and its name until it is open, and the window stays responsive |
 | **Save** (Ctrl+S) | Saves; asks for a file name the first time, or when the project is read-only |
 | **Save As…** | Shows the system's Save dialog (it can make a new folder and asks before replacing a file) and saves under the new name; the old file keeps its last saved state. The command line says **Saved to** and the file |
@@ -170,7 +170,7 @@ the revisions are in **Release ▸ Revisions** and in History.
   - **Wires and cables:** colour spelling, label height, which wires get a label, and wire numbers per net or per wire
     ([Wires](wires.md#wire-settings));
   - **Terminals and connectors:** the project's strip defaults: what each accessory and terminal type is bought as
-    (maker, part number, supplier, order code, description; a strip's own field wins), the jumper bar length and
+    (Manufacturer, Manufacturer Part No, Supplier, Supplier Part No, Description; a strip's own field wins), the jumper bar length and
     markers per card for a strip without its own ([Terminal strips](terminal-strips.md#accessories)); each box
     writes when you leave it, Esc puts it back; then its defaults;
   - **Parts list**, **PLC** and **Panel, power and ratings:** their defaults;

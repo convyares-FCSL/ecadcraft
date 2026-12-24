@@ -1054,3 +1054,215 @@ fn the_wire_tool_does_not_carry_on_across_the_symbol_it_reached() {
     clicks(&mut h, &[(180.0, 145.0), (180.0, 145.0), (180.0, 135.0)]);
     assert_eq!(new_wires(&mut h, &before).len(), 3, "a wire between two points of one device");
 }
+
+/// Two numbered wires joined on the demo: the net keeps the lower automatic number, or the one fixed by hand, and the
+/// reply and the command line say which was kept and which dropped.
+#[test]
+fn joining_two_numbered_wires_says_which_number_is_kept() {
+    // The 914 wire is drawn first, so neither age nor order decides.
+    for (fixed, kept, dropped) in [(None, "912", "914"), (Some("914"), "914", "912")] {
+        joined_on_the_demo(fixed, kept, dropped);
+    }
+}
+
+fn joined_on_the_demo(fixed: Option<&str>, kept: &str, dropped: &str) {
+    let (_tmp, mut h, _) = demo("wire-join");
+    coils_on_page_one(&mut h);
+    let point = |h: &mut H, tag: &str, label: &str| {
+        let d = doc(h);
+        let dev = d.components_tagged(tag)[0];
+        d.connection_points_of(dev).find(|(_, x)| x.label.as_ref().is_some_and(|l| l.as_str() == label)).unwrap().0
+    };
+    for (tag, x) in [("K11", 200), ("K12", 230)] {
+        ok(&mut h, &format!(r#"place {{"symbol":"coil","at":[{x},140],"tag":"{tag}"}}"#));
+    }
+    for (a, b, number) in [("-K09", "-K10", "914"), ("-K11", "-K12", "912")] {
+        let (from, to) = (point(&mut h, a, "A2"), point(&mut h, b, "A2"));
+        let r = h.state_mut().cad.run("connectpoints", json!({"from": from.hex(), "to": to.hex()})).unwrap();
+        assert!(r.get("kept_number").is_none(), "{r}");
+        h.state_mut().cad.run("wirenumber", json!({"wire": r["wire"], "value": number})).unwrap();
+        if fixed != Some(number) {
+            // Released: it stays as an automatic number.
+            h.state_mut().cad.run("wirenumber", json!({"wire": r["wire"], "value": null})).unwrap();
+        }
+    }
+    let (from, to) = (point(&mut h, "-K10", "A2"), point(&mut h, "-K11", "A2"));
+    let r = h.state_mut().cad.run("connectpoints", json!({"from": from.hex(), "to": to.hex()})).unwrap();
+    assert_eq!(r["number"], json!(kept), "{r}");
+    assert_eq!(r["kept_number"]["dropped"], json!([dropped]), "{r}");
+    let said = r["kept_number"]["message"].as_str().unwrap().to_string();
+    assert!(said.contains(&format!("keeps wire number {kept}")) && said.contains(dropped), "{said}");
+    assert!(h.state().cad.session.log.contains(&said), "said on the command line");
+}
+
+/// How many arrows of the project have each name.
+fn arrow_names(h: &mut H) -> std::collections::BTreeMap<String, usize> {
+    let mut out = std::collections::BTreeMap::new();
+    for name in doc(h).aids().values().filter_map(|a| a.continuation_name()) {
+        *out.entry(name.to_string()).or_default() += 1;
+    }
+    out
+}
+
+/// On pages 2 and 3 of the demo, an arrow of each of `names` (page 2 first) on a wire between two coils' A1; the two
+/// wires.
+fn arrows_on_two_pages(h: &mut H, names: [&str; 2]) -> [WireId; 2] {
+    let pages = doc(h).page_order().to_vec();
+    [(1, "K11", "K13"), (2, "K12", "K14")].map(|(i, coil, beside)| {
+        h.state_mut().show_page(pages[i]).unwrap();
+        h.run_steps(3);
+        wire_from_an_arrows_tip(h, pages[i], coil, names[i - 1]);
+        ok(h, &format!(r#"place {{"symbol":"coil","at":[200,100],"tag":"{beside}"}}"#));
+        let r = h.state_mut().cad.run("wire", json!({"points": [[170, 105], [200, 105]]})).unwrap();
+        WireId::parse(r["wire"].as_str().unwrap()).unwrap()
+    })
+}
+
+fn same_net(h: &mut H, [a, b]: [WireId; 2]) -> bool {
+    let d = doc(h);
+    d.connectivity().net_of_conductor(a) == d.connectivity().net_of_conductor(b)
+}
+
+/// Renaming a potential renames the arrows that carry its name, on every page, in the same undo step; an arrow with a
+/// signal name keeps it.
+#[test]
+fn renaming_a_potential_renames_its_arrows_on_every_page() {
+    let (_tmp, mut h, _) = demo("arrows-renamed");
+    let wires = arrows_on_two_pages(&mut h, ["24V", "24v"]);
+    ok(&mut h, r#"place {"symbol":"continuation","at":[200,130],"name":"K06"}"#);
+    let (was, before) = (arrow_names(&mut h), crate::canvas::mouse::head(&mut h));
+    let r = h.state_mut().cad.run("renamepotential", json!({"from": "24V", "to": "24VDC"})).unwrap();
+    h.run_steps(3);
+    let renamed = was["24V"] + was["24v"];
+    assert!(was["24V"] > 1, "the demo has 24V arrows of its own");
+    assert_eq!(r["arrows"], json!(renamed), "{r}");
+    assert_eq!(crate::canvas::mouse::head(&mut h), before + 1, "one undo step");
+    let now = arrow_names(&mut h);
+    let mut want = was.clone();
+    want.retain(|name, _| !name.eq_ignore_ascii_case("24V"));
+    want.insert("24VDC".into(), renamed);
+    assert_eq!(now, want, "the 24V arrows, and no other");
+    assert!(same_net(&mut h, wires), "the two pages are still one net");
+    let d = doc(&mut h);
+    let net = d.connectivity().net_of_conductor(wires[0]).and_then(|k| d.connectivity().net(k)).unwrap();
+    assert_eq!(ecad_model::connectivity::wiring::net_potential(&d, net).name.as_deref(), Some("24VDC"));
+    h.state_mut().cad.run("undo", json!({})).unwrap();
+    assert_eq!(arrow_names(&mut h), was, "one undo gives the names back");
+    assert!(doc(&mut h).settings().wiring.potential("24V").is_some());
+}
+
+/// A new name that another net's arrows have already would join the two nets: refused, and nothing changes. Merging two
+/// potentials, asked for, joins their arrows and says so, unless the two nets have different numbers fixed by hand.
+#[test]
+fn renaming_a_potential_never_joins_two_nets_silently() {
+    let (_tmp, mut h, _) = demo("arrows-taken");
+    let wires = arrows_on_two_pages(&mut h, ["48V", "48VDC"]);
+    h.state_mut().cad.run("potential", json!({"wire": wires[0].hex(), "value": "48V"})).unwrap();
+    let (was, before) = (arrow_names(&mut h), crate::canvas::mouse::head(&mut h));
+    let e = h.state_mut().cad.run("renamepotential", json!({"from": "48V", "to": "48VDC"})).unwrap_err().to_string();
+    assert!(e.contains("48VDC") && e.contains("join"), "{e}");
+    assert_eq!((arrow_names(&mut h), crate::canvas::mouse::head(&mut h)), (was, before), "nothing changed");
+
+    // The other net's potential, in the table under its own name.
+    h.state_mut().cad.run("potential", json!({"wire": wires[1].hex(), "value": "48VDC"})).unwrap();
+    let merge = json!({"from": "48V", "to": "48VDC", "merge": true});
+    for (w, number) in wires.iter().zip(["901", "902"]) {
+        h.state_mut().cad.run("wirenumber", json!({"wire": w.hex(), "value": number})).unwrap();
+    }
+    let e = h.state_mut().cad.run("renamepotential", merge.clone()).unwrap_err().to_string();
+    assert!(e.contains("901") && e.contains("902"), "{e}");
+    assert!(!same_net(&mut h, wires));
+    h.state_mut().cad.run("wirenumber", json!({"wire": wires[1].hex(), "value": null})).unwrap();
+    h.state_mut().cad.run("renamepotential", merge).unwrap();
+    assert!(same_net(&mut h, wires), "one potential, one net");
+    assert_eq!(arrow_names(&mut h).get("48V"), None);
+    assert!(h.state().cad.session.log.iter().any(|l| l.contains("48VDC") && l.contains("joined")), "said on the command line");
+}
+
+/// The wires on the rows picked in the Wires table.
+fn picked_wires(h: &H) -> std::collections::BTreeSet<WireId> {
+    let w = &h.state().dialogs.reports.as_ref().unwrap().wires;
+    w.table.selection.keys().iter().map(|k| w.source.ids[*k]).collect()
+}
+
+/// A click on the ribbon's Renumber over the Wires table.
+fn renumber_from_the_table(h: &mut H) {
+    use egui_kittest::kittest::{NodeT, Queryable};
+    h.query_all_by_label("Renumber").find(|n| n.accesskit_node().role() == eframe::egui::accesskit::Role::Button).expect("the button").click();
+    h.run_steps(6);
+}
+
+/// Whether the radio button `id` is the chosen one.
+fn chosen(h: &H, id: &str) -> bool {
+    use egui_kittest::kittest::NodeT;
+    h.get_by_id(id).accesskit_node().toggled() == Some(eframe::egui::accesskit::Toggled::True)
+}
+
+/// Wiring ▸ Wires ▸ Renumber opens the Renumber dialog on the picked rows' wires: Apply numbers those alone, keeps the
+/// one fixed by hand and says so, in one undo step, and the same wires stay picked though the rows move. With no row
+/// picked it opens on every wire, as from the page.
+#[test]
+fn renumber_in_the_wires_table_takes_the_picked_rows() {
+    use ecad_model::connectivity::wiring::wire_number;
+    let (_tmp, mut h, _) = demo("wire-table-renumber");
+    let d = doc(&mut h);
+    let mut nets = std::collections::BTreeMap::new();
+    for w in d.wires().keys() {
+        if let Some(n) = wire_number(&d, *w) {
+            nets.entry(n).or_insert(*w);
+        }
+    }
+    let wires: Vec<WireId> = nets.into_values().take(3).collect();
+    let [auto, fixed, other] = wires[..] else { panic!("three numbered nets") };
+    for (w, number) in [(auto, "914"), (fixed, "915"), (other, "916")] {
+        h.state_mut().cad.run("wirenumber", json!({"wire": w.hex(), "value": number})).unwrap();
+        if w != fixed {
+            // Released: it stays as an automatic number.
+            h.state_mut().cad.run("wirenumber", json!({"wire": w.hex(), "value": null})).unwrap();
+        }
+    }
+    h.state_mut().show_project_tab(ListsView::Wires);
+    h.run_steps(6);
+
+    renumber_from_the_table(&mut h);
+    assert!(h.state().dialogs.renumber.is_some(), "the Renumber dialog opens");
+    assert!(chosen(&h, "ecad.renumber.scope.all"), "nothing picked: every wire");
+    h.state_mut().dialogs.renumber = None;
+    h.run_steps(2);
+
+    let table = &mut h.state_mut().dialogs.reports.as_mut().unwrap().wires;
+    let rows: Vec<usize> = (0..table.source.ids.len()).filter(|k| [auto, fixed].contains(&table.source.ids[*k])).collect();
+    table.table.selection.set(rows);
+    h.run_steps(4);
+    let picked = picked_wires(&h);
+    assert_eq!(picked, [auto, fixed].into());
+    let numbers = |h: &mut H| -> std::collections::BTreeMap<WireId, Option<String>> {
+        let d = doc(h);
+        d.wires().keys().map(|w| (*w, wire_number(&d, *w))).collect()
+    };
+    let before = numbers(&mut h);
+    renumber_from_the_table(&mut h);
+    assert!(chosen(&h, "ecad.renumber.scope.selection"), "the picked rows");
+    let d = h.state().dialogs.renumber.as_ref().expect("the Renumber dialog opens");
+    assert_eq!((d.preview.changes, d.preview.fixed), (1, 1), "{}", d.preview.summary);
+    h.get_by_id("ecad.renumber.apply").click();
+    h.run_steps(6);
+    assert!(h.state().dialogs.renumber.is_none(), "applied");
+
+    let after = numbers(&mut h);
+    assert_ne!(after[&auto], before[&auto], "the picked wire has a new number");
+    for (w, n) in &before {
+        // The net of the picked wire shares its number.
+        if *n != before[&auto] {
+            assert_eq!(after[w], *n, "a wire that was not picked, or is fixed, keeps its number");
+        }
+    }
+    let log = &h.state().cad.session.log;
+    assert!(log.iter().any(|l| l.contains("1 fixed kept")), "said on the command line: {:?}", log.iter().rev().take(3).collect::<Vec<_>>());
+    assert_eq!(picked_wires(&h), picked, "the same wires stay picked");
+
+    h.state_mut().cad.run("undo", json!({})).unwrap();
+    h.run_steps(4);
+    assert_eq!(numbers(&mut h), before, "one undo step");
+    assert_eq!(picked_wires(&h), picked);
+}

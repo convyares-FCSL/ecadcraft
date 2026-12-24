@@ -149,6 +149,7 @@ mod kind_tests {
             ("plc.slot.first", &["0", "1"]),
             ("plc.channel.first", &["0", "1"]),
             ("plc.pins", &["role", "channel"]),
+            ("plc.di.colour", &["none", "blue", "green", "teal", "yellow", "orange", "brown", "purple", "grey"]),
             ("plc.address.style", &["byte.bit", "iec", "percent", "slot", "none"]),
             ("plc.text.channel.rotation", &["90", "0"]),
             ("plc.safe.dq", &["off", "on", "hold"]),
@@ -158,7 +159,6 @@ mod kind_tests {
             ("print.contact_table_descriptions", &["shown", "hidden"]),
             (crate::releases::revisions::PENDING_KEY, &["star", "draft", "off"]),
             ("print.colour", &["mono", "colour"]),
-            ("rating.system", &["ac1", "ac3", "dc"]),
             ("terminal_block.plan.style", &["table", "graphic"]),
             ("bom.lines", &["flat", "nested"]),
         ];

@@ -71,6 +71,7 @@ pub(crate) fn cable(t: &App, k: usize) -> Option<Detail> {
                     description: v.edit.value(ecad_electrical::cables::CableField::Description).0,
                     maker: v.edit.value(ecad_electrical::cables::CableField::Maker).0,
                     part_number: v.edit.value(ecad_electrical::cables::CableField::PartNumber).0,
+                    ..PartLine::default()
                 }],
             }),
             match v.source.rating(k) {

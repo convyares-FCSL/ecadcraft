@@ -164,8 +164,9 @@ fn the_reports_list_and_previews_leave_no_english_message_untranslated() {
         h.state_mut().reports_view();
         h.run_steps(4);
         let mut seen = Vec::new();
-        for tab in [Tab::Bom, Tab::TerminalBlocks, Tab::Cables, Tab::Wires] {
-            h.state_mut().dialogs.reports.as_mut().unwrap().tab = tab;
+        for (tab, by_type) in [(Tab::Bom, false), (Tab::TerminalBlocks, false), (Tab::Cables, false), (Tab::Wires, false), (Tab::Wires, true)] {
+            let reports = h.state_mut().dialogs.reports.as_mut().unwrap();
+            (reports.tab, reports.by_type) = (tab, by_type);
             h.run_steps(4);
             let table = h.state().dialogs.reports.as_ref().unwrap().table().clone();
             assert!(!table.rows.is_empty(), "{tab:?} has rows on the demo");
@@ -284,8 +285,21 @@ fn a_table_shown_before_a_language_change_follows_it() {
     assert_ne!(german, english, "some heading is translated");
 }
 
+/// A conductor's size is headed by the word for a cross-section; a device's or a sheet's by the word for how big it is.
+#[test]
+fn a_conductors_size_and_a_devices_size_are_two_words_in_french_and_german() {
+    use ecad_app::text;
+    let wire = ecad_electrical::reports::kept::WireColumn::CrossSection.header();
+    for (language, section) in [("fr", "Section"), ("de", "Querschnitt")] {
+        text::scope(language, || {
+            assert_eq!(text::label(wire), section);
+            assert_ne!(text::by_id("cables.list.size"), section);
+        });
+    }
+}
+
 /// Every accessible name and painted text on screen.
-fn all_words(h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>) -> std::collections::BTreeSet<String> {
+pub(crate) fn all_words(h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>) -> std::collections::BTreeSet<String> {
     fn painted(shape: &egui::Shape, out: &mut Vec<String>) {
         match shape {
             egui::Shape::Text(t) => out.push(t.galley.text().to_string()),
@@ -545,7 +559,9 @@ fn english_left_in(language: &str, en: &Surfaces, shown: &Surfaces) -> Vec<Strin
                     || (t.len() == 3 && t.starts_with('(') && t.ends_with(')'))
                     || same.iter().any(|s| s.eq_ignore_ascii_case(t))
             });
-            if english && !named && !shared && !same.contains(&w.as_str()) && !data.iter().any(|x| w.contains(x.as_str())) {
+            // A narrow row shows the start of the project's words and an ellipsis.
+            let cut = w.strip_suffix('\u{2026}').is_some_and(|start| data.iter().any(|x| x.starts_with(start)));
+            if english && !named && !shared && !cut && !same.contains(&w.as_str()) && !data.iter().any(|x| w.contains(x.as_str())) {
                 left.push(format!("{name}: {w}"));
             }
         }
@@ -802,6 +818,51 @@ fn card_problems(h: &mut egui_kittest::Harness<'_, ecad_app::shell::app::App>, p
     }
     h.run_steps(2);
     out
+}
+
+/// The names of a part's fields read at one size in the right-hand panel, in every language: none is made smaller than
+/// `Manufacturer` to fit its column.
+#[test]
+fn a_parts_field_names_read_at_one_size_in_every_language() {
+    use ecad_app::shell::cards::Card;
+    fn sizes(shape: &egui::Shape, name: &str, out: &mut Vec<f32>) {
+        match shape {
+            egui::Shape::Text(t) if t.galley.text() == name => out.extend(t.galley.job.sections.iter().map(|s| s.format.font_id.size)),
+            egui::Shape::Vec(v) => v.iter().for_each(|s| sizes(s, name, out)),
+            _ => {}
+        }
+    }
+    for language in ["en", "de", "fr"] {
+        let tmp = tempfile::Builder::new().prefix(&format!("ecad-part-names-{language}-")).tempdir().unwrap();
+        let path = crate::checks::ui::demo_file(tmp.path());
+        let mut h = harness_with(None);
+        h.state_mut().set_cad_chrome(false);
+        h.state_mut().language_command(&format!("ui.language {language}"));
+        h.run_steps(2);
+        h.state_mut().close_project();
+        h.run_steps(2);
+        h.state_mut().open_project(&path).unwrap();
+        h.run_steps(3);
+        let d = crate::canvas::mouse::doc(&mut h);
+        let k01 = d.components_tagged("-K01")[0];
+        let rep = ecad_electrical::symbols::reps::goto(&d, k01, None).unwrap();
+        h.state_mut().goto_symbols(&[rep]).unwrap();
+        for c in [Card::Page, Card::Symbol, Card::Checks] {
+            h.state_mut().shell.state.card_open.close(c);
+        }
+        h.state_mut().settings.inspector.folded.set_folded("identity", false, true);
+        h.run_steps(6);
+        let size = |id: &str| {
+            let name = ecad_app::text::scope(language, || ecad_app::text::by_id(id));
+            let mut out = Vec::new();
+            h.output().shapes.iter().for_each(|c| sizes(&c.shape, name, &mut out));
+            out.into_iter().reduce(f32::min).unwrap_or_else(|| panic!("{language}: {name} is not shown"))
+        };
+        let full = size("checks.which.field_manufacturer");
+        for id in ["checks.which.field_manufacturer_part_no", "checks.which.field_supplier_part_no"] {
+            assert!(size(id) >= full, "{language}: {id} reads at {} beside {full}", size(id));
+        }
+    }
 }
 
 /// The right-hand panel for a device of each tag prefix, in German and French: no word cut, past the edge or over

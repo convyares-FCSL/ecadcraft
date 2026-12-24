@@ -14,7 +14,7 @@ use ecad_canvas::{CommandSpec, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::terminal_strips::commands::terminal_strips::{self as rules, Bridge};
-use ecad_electrical::terminal_strips::commands::terminal_strips::{Fence, definition_for, land_level, level_symbol, plan_fence};
+use ecad_electrical::terminal_strips::commands::terminal_strips::{Fence, definition_for, land_level, level_symbol, on_the_wire, plan_fence};
 use ecad_model::geometry::units::{Degrees, Radians};
 use ecad_model::{ConnectionPointId, DeviceId, Op, PageId, Placement, Pt, RouteId, Style, WireId};
 use schemars::JsonSchema;
@@ -93,7 +93,8 @@ pub(crate) fn place_level(
         let landing = ecad_electrical::wires::placing::landing_point(doc, page, at);
         let origin = landing.map_or(at, |on| on.at);
         let placement = Placement { origin, rotation: Radians::from(degrees), mirror, scale: 1.0 };
-        let shown = level_symbol(&mut p.ids, page, style, def, starter, c, &position, placement, &mut ops)?;
+        let (placement, texts) = landing.map_or_else(|| (placement, Default::default()), |on| on_the_wire(doc, starter, &on, placement));
+        let shown = level_symbol(&mut p.ids, page, style, def, starter, c, &position, placement, texts, &mut ops)?;
         let land = match landing {
             Some(on) => Some(land_level(doc, &mut p.ids, on, &shown, placement)?),
             None => None,

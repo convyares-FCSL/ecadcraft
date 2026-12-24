@@ -198,10 +198,11 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing) {
     let l_bar = Rect::from_min_size(pos2(left.right() + space::L, rows_top - space::XS), vec2(END_BAR_W, bar_h));
     let r_bar = Rect::from_min_size(pos2(right.left() - space::L - END_BAR_W, rows_top - space::XS), vec2(END_BAR_W, bar_h));
     let (l_gland, r_gland) = (&d.glands[0], &d.glands[1]);
-    for (b, g) in [(l_bar, l_gland), (r_bar, r_gland)] {
+    // The size runs inwards from its bar, away from an open end's words.
+    for (b, g, at, align) in [(l_bar, l_gland, l_bar.left(), egui::Align2::LEFT_TOP), (r_bar, r_gland, r_bar.right(), egui::Align2::RIGHT_TOP)] {
         p.rect_filled(b, ecad_widgets::style::corner(3.0), ecad_widgets::color(s.line_strong));
         let words = if g.is_empty() { tr!("cables.view.gland").to_string() } else { tr!("cables.view.gland_g", g = g.to_string()) };
-        p.text(pos2(b.center().x, b.bottom() + space::S), egui::Align2::CENTER_TOP, words, small.clone(), ecad_widgets::color(s.text_3));
+        p.text(pos2(at, b.bottom() + space::S), align, words, small.clone(), ecad_widgets::color(s.text_3));
     }
     // The cable body between the glands (its name is in the panel's head).
     let jacket = Rect::from_min_max(pos2(l_bar.right() + 110.0, rows_top - space::S), pos2(r_bar.left() - 110.0, rows_top + bar_h));
@@ -307,10 +308,14 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing) {
             pts.pop();
         }
         core_line(&p, &pts, solid, dashes, 3.0, ecad_widgets::color(s.panel));
-        for (open, at, below) in [(l_open, pts.first().copied(), l_box), (r_open, pts.last().copied(), r_box)] {
+        // An open end's words run outwards from beside its bar, however long they are in the language shown.
+        for (open, at, below, align) in [
+            (l_open, pts.first().copied(), pos2(l_box.right() + space::S, l_box.bottom() + 2.0), egui::Align2::RIGHT_TOP),
+            (r_open, pts.last().copied(), pos2(r_box.left() - space::S, r_box.bottom() + 2.0), egui::Align2::LEFT_TOP),
+        ] {
             if open && let Some(at) = at {
                 p.circle_filled(at, 4.0, red);
-                p.text(pos2(below.center().x, below.bottom() + 2.0), egui::Align2::CENTER_TOP, tr!("cables.list.open_end"), small.clone(), red);
+                p.text(below, align, tr!("cables.list.open_end"), small.clone(), red);
             }
         }
         // The colour's name where the core leaves the body.

@@ -11,13 +11,13 @@ own word. Don't reuse one id for both.
 
 | English | Meaning | French | German | Not to confuse with |
 | --- | --- | --- | --- | --- |
-| slot | a text slot in a symbol | emplacement de texte | Feld | a PLC card slot |
-| slot | a PLC card slot in a rack | emplacement de carte | Steckplatz | a text slot |
+| slot | a text slot in a symbol | emplacement de texte | Feld | a PLC slot |
+| slot | a PLC slot in a node | emplacement de carte | Steckplatz | a text slot |
 | panel | a part of the window | panneau | Bereich | the cabinet |
 | panel / enclosure | the cabinet or box the devices are built into | armoire (coffret for a small wall box) | Gehäuse (Schaltschrank for a floor-standing cabinet) | a part of the window; never "enveloppe" |
 | panel | the cabinet that holds the devices | armoire | Schaltschrank | a part of the window |
 | tag | a device's tag (`-K01`) | repère | Kennzeichen | a PLC variable |
-| tag | a PLC variable | variable automate | SPS-Variable | a device's tag |
+| PLC variable | a channel's name in the PLC program | variable automate | SPS-Variable | a device's tag |
 | number | a noun: a wire number, a field | numéro | Nummer | the action |
 | number | a verb: give numbers | numéroter | nummerieren | the noun |
 | rating | a device's rated value | calibre | Bemessungswert | what a cable carries |
@@ -26,8 +26,8 @@ own word. Don't reuse one id for both.
 | release | a verb: issue the documents | diffuser | freigeben | the noun |
 | current | electric current (amperes) | courant | Strom | up to date |
 | current | up to date: the current revision | actuel, actuelle | aktuell | electric current |
-| part number | the maker's number for a part | référence | Teilenummer | the article number |
-| article number | the supplier's or stock number for a part | numéro d'article | Artikelnummer | the part number |
+| Manufacturer Part No | the manufacturer's number for a part | référence fabricant | Herstellerteilenummer; the field's name is Herst.-Teilenr. | the supplier's number |
+| Supplier Part No | the supplier's or stock number for a part | référence fournisseur | Lieferantenteilenummer; the field's name is Lief.-Teilenr. | the manufacturer's number |
 
 Where English that two ids share is read by its English (a label kept in a table, or a word CADCraft draws),
 `rekey-map.json` names the id it takes: "Current" reads as electric current, because the revision rows read
@@ -57,7 +57,7 @@ their own id.
 | conductor | conducteur | Leiter | the electrical path a wire carries |
 | core (of a cable) | conducteur | Ader | |
 | wire number | numéro de fil | Drahtnummer | |
-| cross-section | section | Querschnitt | |
+| cross-section | section | Querschnitt | the field's English name is Size; a device's or a sheet's size is taille / Größe |
 | net / potential | réseau / potentiel | Netz / Potenzial | |
 | load (electrical) / a load (a consumer) | charge / récepteur | Last / Verbraucher | "last" (the latest) is letzte / zuletzt: German "Last" is always the load |
 | junction | jonction | Verbindungspunkt | |
@@ -65,7 +65,8 @@ their own id.
 | other end | autre extrémité | anderes Ende | not "andere Seite", which reads as a page |
 | caption | légende | Beschriftung | |
 | reference / cross-reference | référence / renvoi | Verweis / Querverweis | |
-| cable / gland | câble / presse-étoupe | Kabel / Kabelverschraubung | |
+| cable / gland | câble / presse-étoupe | Kabel / Kabelverschraubung | gland type: type de presse-étoupe, Verschraubungstyp |
+| shielded / armoured (cable) | blindé / armé | geschirmt / armiert | |
 | spare / used | réserve / utilisé | Reserve / belegt | |
 | fixed (tag, number) | figé | fest | |
 | provisional | provisoire | vorläufig | |
@@ -75,7 +76,7 @@ their own id.
 | wire report / cable report | liste des fils / liste des câbles | Drahtliste / Kabelliste | |
 | I/O list | liste des E/S | E/A-Liste | |
 | PLC | automate | SPS | |
-| rack / card / channel | rack / carte / voie | Baugruppenträger / Baugruppe / Kanal | for slot, see above |
+| node / channel (PLC) | nœud / voie | Knoten / Kanal | for slot, see above |
 | revision | révision | Revision | |
 | approved | approuvé | genehmigt | not the same as released |
 | check (the Checks list) | vérification | Prüfung | |
@@ -92,7 +93,7 @@ their own id.
 | theme | thème | Design | |
 | coil / contact / change-over contact | bobine / contact / contact inverseur | Spule / Kontakt / Wechsler | |
 | fuse | fusible | Sicherung | |
-| maker / part number | fabricant / référence | Hersteller / Teilenummer | the article number is numéro d'article / Artikelnummer |
+| Manufacturer / Manufacturer Part No | fabricant / référence fabricant | Hersteller / Herstellerteilenummer | Supplier Part No is référence fournisseur / Lieferantenteilenummer; the English names are the list in [Fields](fields.md#shown-names) |
 | part (in a device's part set) | article | Artikel | |
 | box (a function or location box) | cadre | Rahmen | the same words as the page frame for now; a checker may choose words that keep the two apart |
 | description | désignation | Beschreibung | |
@@ -116,7 +117,7 @@ not read as an adjective.
 ## Kept as written
 
 `{placeholders}`, device tags and references, `Ctrl`/`Shift`/`Alt` shortcuts (not `Strg`), units, file names
-and types (`PDF`, `CSV`, `DXF`, `JSON`), PLC card types (`DI`, `DQ`, `AI`, `AO`), command words and the options
+and types (`PDF`, `CSV`, `DXF`, `JSON`), PLC types (`DI`, `DQ`, `AI`, `AO`), command words and the options
 in a tool prompt's square brackets, ids with dots, product names. A trailing `…` and edge spaces stay.
 
 ## Style

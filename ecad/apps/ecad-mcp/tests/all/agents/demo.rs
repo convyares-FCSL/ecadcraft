@@ -180,10 +180,16 @@ fn the_demo_nets_and_wire_numbers() {
             "NoRating 4/B5 -B01 has no rating",
             "NoRating 4/B3 -H02 has no rating",
             "NoRating 4/C1 -M01 has no rating",
+            // The power supply and the motor breaker feed loads with no current typed: one note for each.
+            "PowerLoadMissing 1/D5 -G01 has no load whose current is known; not checked against the 5 A it gives",
+            "PowerLoadMissing 2/B1 -Q11 has no load whose current is known; not checked against the 4 A it gives",
             // The demo buys parts for its supply, motor and starter only; the rest have none, so no BOM row.
             "NoPart 2/C1 -F11",
-            // -W01's cable type gives its glands; a typed cable is rated, and the demo has chosen no rating table.
+            // -W01's cable type gives the diameter its glands are chosen for; a typed cable is rated, and the demo has chosen no rating table.
             "RatingNoTable 2/D1 -W01: No rating table chosen",
+            // They are standard sizes, with no part.
+            "NoPart 2/D1 -W01's gland M20, cabinet end",
+            "NoPart 2/D1 -W01's gland M20, field end",
             // -W01 has no length: its own row (the cable type's used length leaves it out).
             "CableNoLength 2/D1 -W01",
             "NoPart 3/A1 -Q03",
@@ -211,21 +217,24 @@ fn the_demo_nets_and_wire_numbers() {
             "RequiredBlank  1 device has no Description",
             "RequiredBlank  15 devices have no Function",
             "RequiredBlank  10 parts have no Manufacturer",
-            "RequiredBlank  10 parts have no Manufacturer part number",
-            "RequiredBlank  6 parts have no Quantity",
+            "RequiredBlank  10 parts have no Manufacturer Part No",
+            "RequiredBlank  6 parts have no Qty",
             "RequiredBlank  6 parts have no Unit",
             "RequiredBlank  3 wires have no Size",
             "RequiredBlank  3 wires have no Colours",
             "RequiredBlank  1 cable has no Manufacturer",
-            "RequiredBlank  1 cable has no Manufacturer part number",
+            "RequiredBlank  1 cable has no Manufacturer Part No",
             "RequiredBlank  1 cable has no End location",
             "RequiredBlank  1 cable type has no Manufacturer",
-            "RequiredBlank  1 cable type has no Manufacturer part number",
+            "RequiredBlank  1 cable type has no Manufacturer Part No",
             "RequiredBlank  1 cable type has no Cores offered",
-            "RequiredBlank  2 terminal strips have no Terminal manufacturer",
-            "RequiredBlank  2 terminal strips have no Terminal part number",
+            "RequiredBlank  2 terminal strips' terminals have no Manufacturer",
+            "RequiredBlank  2 terminal strips' terminals have no Manufacturer Part No",
             "RequiredBlank  4 locations and functions have no Description",
             "RatingNoData  19 protected wires and cables have no rating data",
+            // -W01 is rated by its cable type, and its volt drop says what it lacks.
+            "VoltdropMissing  Cables with no volt drop, no length: 1",
+            "VoltdropMissing  Cables with no volt drop, no supply typed for the potential: 1",
             "PowerNoLoadData  5 loads under sources have no current, power or supply current",
             "PowerNoSupply  L1 has no supply typed; power on its nets gives no current",
             "PowerNoSupply  L2 has no supply typed; power on its nets gives no current",

@@ -50,7 +50,7 @@ pub(super) fn strip(tag: &str, types: &[&str], bars: &[&str]) -> (tempfile::Temp
 type Box4 = (f64, f64, f64, f64);
 
 /// The strip as the page draws it.
-struct Drawn {
+pub(super) struct Drawn {
     /// Per terminal, left to right: its body.
     bodies: Vec<Box4>,
     /// Straight lines, flat or upright.
@@ -61,7 +61,7 @@ struct Drawn {
     boxes: Vec<Box4>,
 }
 
-fn drawn(h: &mut H, s: DeviceId, count: usize) -> Drawn {
+pub(super) fn drawn(h: &mut H, s: DeviceId, count: usize) -> Drawn {
     let page = strip_page(h, s);
     let boxes: Vec<Box4> = page
         .iter()
@@ -107,7 +107,7 @@ fn key(v: f64) -> i64 {
 
 impl Drawn {
     /// The heights of the jumper bar dots on terminal `i` (from 1): those inside its body, not a lead's on its edge.
-    fn dots_on(&self, i: usize) -> Vec<f64> {
+    pub(super) fn dots_on(&self, i: usize) -> Vec<f64> {
         let b = self.bodies[i - 1];
         let mid = (b.0 + b.2) / 2.0;
         self.dots
@@ -126,7 +126,7 @@ impl Drawn {
     }
 
     /// The clamps the bar dots on fuse terminal `i` are at: above the fuse 1, below it 2.
-    fn clamps(&self, i: usize) -> BTreeSet<u8> {
+    pub(super) fn clamps(&self, i: usize) -> BTreeSet<u8> {
         let (low, high) = self.fuse(i);
         self.dots_on(i)
             .into_iter()
@@ -138,7 +138,7 @@ impl Drawn {
     }
 
     /// Whether drawn lines lead from the dot at (`x`, `y`) to the one at (`u`, `v`) without the terminals' own conductors.
-    fn runs(&self, from: (f64, f64), to: (f64, f64)) -> bool {
+    pub(super) fn runs(&self, from: (f64, f64), to: (f64, f64)) -> bool {
         // Upright lines down a terminal's middle are its conductor and its leads.
         let mids: Vec<f64> = self.bodies.iter().map(|b| (b.0 + b.2) / 2.0).collect();
         let own = |l: &&((f64, f64), (f64, f64))| !mids.iter().any(|m| (l.0.0 - m).abs() < 0.01 && (l.1.0 - m).abs() < 0.01);
@@ -160,7 +160,7 @@ impl Drawn {
     }
 
     /// No drawn line crosses a terminal's number.
-    fn numbers_clear(&self) {
+    pub(super) fn numbers_clear(&self) {
         for (text, n) in &self.numbers {
             for (a, b) in &self.lines {
                 let (x0, x1, y0, y1) = (a.0.min(b.0), a.0.max(b.0), a.1.min(b.1), a.1.max(b.1));
@@ -169,7 +169,7 @@ impl Drawn {
         }
     }
 
-    fn mid(&self, i: usize) -> f64 {
+    pub(super) fn mid(&self, i: usize) -> f64 {
         let b = self.bodies[i - 1];
         (b.0 + b.2) / 2.0
     }
@@ -206,7 +206,10 @@ fn a_clamp_typed_on_a_bar_moves_the_bar_to_it() {
         let d = drawn(h, s, 3);
         (1..=3).map(|i| d.clamps(i).into_iter().collect::<Vec<_>>()).collect::<Vec<_>>()
     };
-    for (typed, clamps) in [("1.1/2-3.1/2", [2, 2, 2]), ("1, 2.1/2, 3", [1, 2, 1])] {
+    // Clamp 1 written out moves a bar back to it, as clamp 2 does, also a bar on both.
+    for (typed, clamps) in
+        [("1.1/2-3.1/2", [2, 2, 2]), ("1.1/1-3.1/1", [1, 1, 1]), ("1.1/2-3.1/2", [2, 2, 2]), ("1, 2.1/2, 3", [1, 2, 1]), ("1.1/1-3.1/1", [1, 1, 1])]
+    {
         h.state_mut().cad.run("jumper", json!({"jumper_bar": {"strip": s, "n": 1}, "positions": typed})).unwrap();
         assert_eq!(on(&mut h), clamps.map(|c| vec![c]), "{typed}");
     }
@@ -232,32 +235,26 @@ fn a_bar_past_a_fuse_terminal_puts_no_dot_on_it() {
     d.numbers_clear();
 }
 
-#[test]
-fn the_plan_the_report_and_the_csv_name_the_clamp_a_bar_is_on() {
-    let (_tmp, mut h, s) = strip("bar-words", &["", "FUSE", "FUSE", "FUSE"], &["1-2", "3.1/2-4.1/2"]);
-    ok(&mut h, &format!(r#"newpage {{"generated":"terminal_blocks","style":"table","strip":"{}"}}"#, s.hex()));
-    let page = *doc(&mut h).page_order().last().unwrap();
-    let d = doc(&mut h);
+/// What each list of strip `s`'s terminals 1 to 4 says of what joins them, terminal by terminal: the report, `csv` of the
+/// CSV's columns, the printed plan and Project ▸ Terminals.
+pub(super) fn lists(h: &mut H, s: DeviceId, csv: &str) -> Vec<(&'static str, Vec<String>)> {
+    ok(h, &format!(r#"newpage {{"generated":"terminal_blocks","style":"table","strip":"{}"}}"#, s.hex()));
+    let page = *doc(h).page_order().last().unwrap();
+    let d = doc(h);
     let kept = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
-    let says = |cells: Vec<String>, what: &str| {
-        let clamp = |t: &str| (t.contains("clamp 1"), t.contains("clamp 2"));
-        let said: Vec<_> = cells.iter().map(|t| clamp(t)).collect();
-        assert_eq!(said, [(false, false), (true, false), (false, true), (false, true)], "{what}: {cells:?}");
-    };
     let column = |t: &ecad_electrical::reports::Table, name: &str, label: &str| -> Vec<String> {
         let at = |n: &str| t.headers.iter().position(|h| *h == n).unwrap_or_else(|| panic!("{n}"));
         let (c, l) = (at(name), at(label));
         t.rows.iter().filter(|r| ["1", "2", "3", "4"].contains(&r[l].text.as_str())).map(|r| r[c].text.clone()).collect()
     };
-    says(column(&kept.terminal_block_table(Some(s)).0, "Bridge", "Terminal"), "the report");
-    let mut csv = kept.terminal_block_plan_csv();
+    let mut out = vec![("the report", column(&kept.terminal_block_table(Some(s)).0, "Jumper bars, bridges", "Terminal"))];
+    let mut plan = kept.terminal_block_plan_csv();
     let tag = kept.strips.get(s).unwrap().tag.clone();
-    csv.rows.retain(|r| r[0].text == tag);
-    says(column(&csv, "jumper_bars", "label"), "the CSV");
+    plan.rows.retain(|r| r[0].text == tag);
+    out.push(("the CSV", column(&plan, csv, "Terminal")));
     let laid = ecad_electrical::pages::generated::Laid::of(&d, page, ecad_model::GenKind::TerminalBlocks, Some(&kept));
-    let c = laid.cols.iter().position(|(n, _)| n == "Bridge").unwrap();
-    says(laid.rows.iter().filter(|r| !r.heading).map(|r| r.cells[c].clone()).collect(), "the printed plan");
-    // Project ▸ Terminals.
+    let c = laid.cols.iter().position(|(n, _)| n == "Jumper bars, bridges").unwrap();
+    out.push(("the printed plan", laid.rows.iter().filter(|r| !r.heading).map(|r| r.cells[c].clone()).collect()));
     h.state_mut().show_project_tab(ecad_app::shell::ListsView::TerminalBlocks);
     // The strips list first, then its strip.
     h.run_steps(4);
@@ -266,8 +263,24 @@ fn the_plan_the_report_and_the_csv_name_the_clamp_a_bar_is_on() {
     let view = &h.state().dialogs.reports.as_ref().unwrap().connection_points;
     let keys: Vec<_> = view.source.keys().iter().copied().filter(|k| k.0 == s).collect();
     let lanes = ecad_widgets::table::ColumnId(8);
-    says(
-        keys.into_iter().map(|k| view.source.cell(k, lanes).text(&ecad_widgets::table::Words::default()).into_owned()).collect(),
-        "the terminals table",
-    );
+    let words = ecad_widgets::table::Words::default();
+    out.push(("the terminals table", keys.into_iter().map(|k| view.source.cell(k, lanes).text(&words).into_owned()).collect()));
+    out
+}
+
+/// Whether a list's cell names clamp 1, and clamp 2.
+pub(super) fn clamps_said(cells: &[String]) -> Vec<(bool, bool)> {
+    // The numbers after each "clamp" (`1, 2`, `1+2`), not a bridge's own.
+    let after = |t: &String| -> String {
+        t.split("clamp ").skip(1).map(|x| x.split(|c: char| !(c.is_ascii_digit() || ", +".contains(c))).next().unwrap_or("")).collect()
+    };
+    cells.iter().map(after).map(|n| (n.contains('1'), n.contains('2'))).collect()
+}
+
+#[test]
+fn the_plan_the_report_and_the_csv_name_the_clamp_a_bar_is_on() {
+    let (_tmp, mut h, s) = strip("bar-words", &["", "FUSE", "FUSE", "FUSE"], &["1-2", "3.1/2-4.1/2"]);
+    for (what, cells) in lists(&mut h, s, "Jumper bars") {
+        assert_eq!(clamps_said(&cells), [(false, false), (true, false), (false, true), (false, true)], "{what}: {cells:?}");
+    }
 }

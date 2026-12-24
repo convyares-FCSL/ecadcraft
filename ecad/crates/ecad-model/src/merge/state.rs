@@ -107,6 +107,8 @@ impl Scope {
                     | Op::ModifyProject { .. }
                     | Op::AddDeviceLink { .. }
                     | Op::RemoveDeviceLink { .. }
+                    | Op::SetIgnore { .. }
+                    | Op::SetCheckSwitch { .. }
             ) {
                 self.project = true;
             }

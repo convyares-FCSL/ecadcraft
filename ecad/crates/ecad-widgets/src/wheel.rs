@@ -12,8 +12,10 @@
 //!   cancels; a click in the centre does nothing.
 //! - A greyed slot never runs and stays in place. Hovered, its tooltip says why; clicked, the
 //!   tooltip stays with a button for the next step, if the caller offers one ([`Event::Next`]).
-//! - A slot with a list opens it beside the slot (at most [`MAX_LIST`] rows; never a second
-//!   wheel); a row reports [`Event::Choose`].
+//! - A slot with a list opens it beside the slot ([`MAX_LIST`] rows at once, the rest by scrolling; never a second
+//!   wheel); a row reports [`Event::Choose`]. A greyed row stays in place, its tooltip says why, and it reports nothing.
+//! - A **quick** slot with a list runs on a click; hovering it opens the list, which stays while the pointer is on
+//!   the slot or the list.
 //!
 //! Each slot carries its label as its accessible name, at the slot's icon, so tests find it.
 
@@ -23,8 +25,22 @@ use egui::epaint::{Mesh, Vertex, WHITE_UV};
 use egui::{Color32, Context, Id, Order, Pos2, Rect, Sense, Shape, Stroke, WidgetInfo, pos2, vec2};
 use {crate::tokens::Icon, crate::tokens::radius, crate::tokens::space, crate::tokens::ui_type, crate::tokens::wheel};
 
-/// Most rows a slot's list shows.
+/// Most rows a slot's list shows at once.
 pub const MAX_LIST: usize = 8;
+
+/// One row of a slot's list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Row {
+    pub label: String,
+    /// Greyed: why it cannot be chosen.
+    pub greyed: Option<String>,
+}
+
+impl<T: Into<String>> From<T> for Row {
+    fn from(label: T) -> Self {
+        Row { label: label.into(), greyed: None }
+    }
+}
 
 /// One slot as the caller describes it.
 #[derive(Debug, Clone, PartialEq)]
@@ -36,12 +52,14 @@ pub struct SlotSpec {
     /// The next step offered for a greyed slot (its button's label).
     pub next: Option<String>,
     /// The slot's short list, if it opens one.
-    pub list: Option<Vec<String>>,
+    pub list: Option<Vec<Row>>,
+    /// A click runs the slot, and hovering it opens the list; else a click opens the list.
+    pub quick: bool,
 }
 
 impl SlotSpec {
     pub fn new(label: impl Into<String>, icon: Icon) -> Self {
-        SlotSpec { label: label.into(), icon, greyed: None, next: None, list: None }
+        SlotSpec { label: label.into(), icon, greyed: None, next: None, list: None, quick: false }
     }
 }
 
@@ -123,10 +141,24 @@ pub fn show(ctx: &Context, w: &mut Wheel, chip: &str, slots: &[Option<SlotSpec>;
     let bounds = Rect::from_center_size(w.center, vec2(2.0 * o, 2.0 * o)).expand(space::XL * 2.0);
     let hovered = pos.and_then(|p| slot_at(w.center, p));
     let mut ev = Event::None;
-    let list_rect = w.list.map(|i| list_rect(w.center, i, slots.get(i).and_then(|s| s.as_ref()).and_then(|s| s.list.as_ref()).map_or(0, Vec::len)));
+    // A quick slot's list opens under the pointer, and goes when it moves on to another slot.
+    let quick = |i: usize| slots.get(i).and_then(|s| s.as_ref()).is_some_and(|s| s.quick && s.list.is_some() && s.greyed.is_none());
+    if let Some(i) = hovered {
+        if quick(i) {
+            w.list = Some(i);
+        } else if w.list.is_some_and(quick) {
+            w.list = None;
+        }
+    }
+    let names = name_rects(ctx, w.center, chip, slots);
+    let list_rect = w.list.and_then(|i| {
+        slots.get(i).and_then(|s| s.as_ref()).map(|sp| {
+            let name = names.iter().find(|(j, _)| *j == i).map_or(Rect::NOTHING, |(_, r)| *r);
+            list_rect(ctx, w.center, i, sp, name)
+        })
+    });
     // Every slot names itself beside the ring; the tooltip is a greyed slot's, hovered or clicked (which keeps it), and
     // says why.
-    let names = name_rects(ctx, w.center, chip, slots);
     let tip_slot = hovered.filter(|i| slots.get(*i).is_some_and(|s| s.as_ref().is_some_and(|s| s.greyed.is_some()))).or(w.reason);
     let tip = tip_slot.and_then(|i| slots.get(i).and_then(|s| s.as_ref()).map(|sp| (i, sp)));
     let reason_rect = tip.map_or(Rect::NOTHING, |(i, sp)| tip_rect(ctx, w.center, i, sp));
@@ -228,11 +260,19 @@ pub fn show(ctx: &Context, w: &mut Wheel, chip: &str, slots: &[Option<SlotSpec>;
         {
             painter.rect_filled(lr, crate::style::corner(radius::TILE), crate::color(s.raised));
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(lr.shrink(space::XS)).layout(egui::Layout::top_down(egui::Align::Min)));
-            for (j, item) in items.iter().take(MAX_LIST).enumerate() {
-                if child.add(crate::prim::Button::new(item).kind(crate::prim::Kind::Quiet).small()).clicked() {
-                    ev = Event::Choose(i, j);
+            child.spacing_mut().item_spacing.y = ROW_H - crate::tokens::size::CONTROL_SMALL;
+            egui::ScrollArea::vertical().id_salt(("ecad.wheel.list", i)).auto_shrink([false, false]).show(&mut child, |ui| {
+                for (j, item) in items.iter().enumerate() {
+                    let b = crate::prim::Button::new(&item.label).kind(crate::prim::Kind::Quiet).small();
+                    let b = match &item.greyed {
+                        Some(why) => b.disabled(why),
+                        None => b,
+                    };
+                    if ui.add(b).clicked() {
+                        ev = Event::Choose(i, j);
+                    }
                 }
-            }
+            });
         }
     });
     if ev != Event::None {
@@ -251,7 +291,7 @@ pub fn show(ctx: &Context, w: &mut Wheel, chip: &str, slots: &[Option<SlotSpec>;
                 w.reason = Some(i);
                 Event::None
             }
-            Some(sp) if sp.list.is_some() => {
+            Some(sp) if sp.list.is_some() && !sp.quick => {
                 w.list = Some(i);
                 Event::None
             }
@@ -263,6 +303,10 @@ pub fn show(ctx: &Context, w: &mut Wheel, chip: &str, slots: &[Option<SlotSpec>;
             w.held = false;
             let Some(p) = pos else { return Event::Cancel };
             let r = (p - w.center).length();
+            // Released over an open list: it stays, for a click on a row.
+            if in_extra(p) {
+                return Event::None;
+            }
             if r < wheel::INNER_RADIUS {
                 return Event::None;
             }
@@ -313,13 +357,43 @@ fn tip_rect(ctx: &Context, center: Pos2, i: usize, sp: &SlotSpec) -> Rect {
     Rect::from_min_size(pos2(x, c.y - 15.0), vec2(w, h))
 }
 
-/// Where slot `i`'s list of `n` rows goes: beside the slot, away from the centre.
-fn list_rect(center: Pos2, i: usize, n: usize) -> Rect {
+/// The room one row of a list takes, and a list's narrowest width.
+const ROW_H: f32 = 26.0;
+const LIST_W: f32 = 180.0;
+
+/// Where slot `i`'s list goes: beside the slot, away from the centre, wide enough for its longest row and inside the
+/// window. A quick slot's list leaves the slot's `name` readable and grows away from the slots next to it, so the way
+/// to a row crosses none of them.
+fn list_rect(ctx: &Context, center: Pos2, i: usize, sp: &SlotSpec, name: Rect) -> Rect {
+    let rows = sp.list.as_deref().unwrap_or_default();
     let c = slot_center(center, i);
-    let h = (n.min(MAX_LIST) as f32) * 26.0 + space::S;
-    let w = 180.0;
+    let screen = ctx.content_rect().shrink(space::S);
+    let font = crate::fonts::font(ctx, ui_type::BODY_EMPHASIS);
+    let text = |r: &Row| ctx.fonts_mut(|f| f.layout_no_wrap(r.label.clone(), font.clone(), Color32::WHITE).size().x);
+    let w = rows.iter().map(text).fold(0.0, f32::max) + 2.0 * (space::L + space::XS);
+    let w = w.max(LIST_W).min(screen.width());
+    let mut h = (rows.len().min(MAX_LIST) as f32) * ROW_H + space::S;
     let x = if c.x >= center.x { center.x + wheel::OUTER_RADIUS + space::S } else { center.x - wheel::OUTER_RADIUS - space::S - w };
-    Rect::from_min_size(pos2(x, c.y - h / 2.0), vec2(w, h))
+    if !sp.quick {
+        return Rect::from_min_size(pos2(x, c.y - h / 2.0), vec2(w, h));
+    }
+    let up = c.y < center.y - 1.0;
+    let level = (c.y - center.y).abs() <= 1.0;
+    let x = if c.x >= center.x { x.max(name.right() + space::S) } else { x.min(name.left() - space::S - w) };
+    // Beside the slot; where the window ends too soon for that, clear of the ring above or below it.
+    let inside = x.clamp(screen.left(), (screen.right() - w).max(screen.left()));
+    let away = if (inside - x).abs() < 1.0 { c.y - center.y } else { wheel::OUTER_RADIUS + space::S + ROW_H / 2.0 };
+    let near = if up { center.y - away.abs() + ROW_H / 2.0 } else { center.y + away.abs() - ROW_H / 2.0 };
+    let y = if level {
+        c.y - h / 2.0
+    } else if up {
+        h = h.min((near - screen.top()).max(ROW_H + space::S));
+        near - h
+    } else {
+        h = h.min((screen.bottom() - near).max(ROW_H + space::S));
+        near
+    };
+    Rect::from_min_size(pos2(inside, y), vec2(w, h))
 }
 
 /// Slot `i`'s start and end angle, radians clockwise from the top.
@@ -417,6 +491,32 @@ mod tests {
                 for j in 0..wheel::SLOTS {
                     let icon = Rect::from_center_size(slot_center(c, j), vec2(24.0, 24.0));
                     assert!(!tip.intersects(icon), "slot {i}'s tooltip covers slot {j}'s icon");
+                }
+            }
+        }
+    }
+
+    /// A quick slot's list stays inside the window and off every slot, wherever the wheel opens and however many rows
+    /// it has: the click that runs the slot never lands on a row.
+    #[test]
+    fn a_quick_list_covers_no_slot_and_stays_in_the_window() {
+        let ctx = Context::default();
+        let window = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0));
+        let mut out = ctx.run_ui(egui::RawInput { screen_rect: Some(window), ..Default::default() }, |_| {});
+        out.textures_delta.clear();
+        for rows in [1, 40] {
+            let mut sp = SlotSpec::new("Add to cable", Icon::Cable);
+            sp.quick = true;
+            sp.list = Some(vec![Row::from("-W05  H07RN-F 5G1.5 \u{b7} 3 spare"); rows]);
+            let mut slots: [Option<SlotSpec>; 8] = Default::default();
+            slots[1] = Some(sp.clone());
+            for c in [pos2(640.0, 360.0), pos2(1160.0, 200.0), pos2(1160.0, 600.0), pos2(120.0, 200.0)] {
+                let name = name_rects(&ctx, c, "wire 1", &slots)[0].1;
+                let list = list_rect(&ctx, c, 1, &sp, name);
+                assert!(window.contains_rect(list), "{rows} rows at {c:?}: {list:?}");
+                for j in 0..wheel::SLOTS {
+                    let icon = Rect::from_center_size(slot_center(c, j), vec2(24.0, 24.0));
+                    assert!(!list.intersects(icon), "{rows} rows at {c:?}: the list covers slot {j}");
                 }
             }
         }

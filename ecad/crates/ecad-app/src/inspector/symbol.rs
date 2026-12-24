@@ -2,7 +2,7 @@
 //! Placement (position, rotation and mirror read from the drawing; variant and lock not available yet), Texts (per
 //! text: shown, its position as one box that reads the stored anchor with a list to change it, and its size from
 //! the standard, with Reset to standard), Connections (each connection point drawn here, its wire and what else is
-//! on it), the contact table under a coil, Line and colour (folded), and the checks about this symbol. With no
+//! on it), Connection points ([`super::points`]), the contact table under a coil, Line and colour (folded), and the checks about this symbol. With no
 //! device selected it says so in one line.
 
 use ecad_model::look::TextKind;
@@ -77,7 +77,7 @@ fn slot_words(k: TextKind) -> &'static str {
         TextKind::Tag => tr!("cables.editor.tag"),
         TextKind::PointLabel => tr!("inspector.layout_tab.pin_labels"),
         TextKind::Description => tr!("cables.editor.description"),
-        TextKind::PartNumber => tr!("cables.editor.part_number"),
+        TextKind::PartNumber => crate::text::label(ecad_model::objects::fields::FieldId::PartNumber.label()),
         _ => tr!("commands.actions.text"),
     }
 }
@@ -263,6 +263,14 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
                 crate::inspector::device::connection_row(ui, c, i);
             }
         });
+        // Connection points: what is set on each.
+        if !d.points.is_empty() {
+            let insp = &mut *cx.insp;
+            let writable = cx.writable;
+            w::section(ui, &mut folded, full, "points", tr!("library.details.connection_points"), &d.points.len().to_string(), true, |ui| {
+                insp.show_points(ui, &d, writable, out);
+            });
+        }
     }
     // The contact table under a coil.
     if table {

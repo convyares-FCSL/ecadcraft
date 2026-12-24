@@ -11,13 +11,15 @@ pub(crate) fn wire_words(doc: &Document, w: WireId) -> String {
     ecad_model::connectivity::wiring::wire_number(doc, w).unwrap_or_else(|| crate::cables::slash::wire_name(doc, w))
 }
 
-/// A wire named in a sentence: `wire 24V-05` (its net's number), else its own number, else
-/// `wire <first 8 hex>…`.
+/// The number a person knows wire `w` by: its net's, else its own (a cable's core, when cores are not numbered); `None`
+/// when it has neither.
+pub(crate) fn number_known(doc: &Document, w: WireId) -> Option<String> {
+    ecad_model::connectivity::wiring::wire_number(doc, w).or_else(|| doc.wires().get(&w)?.number_text().map(str::to_string))
+}
+
+/// A wire named in a sentence a person reads: `wire 24V-05`, else `a wire with no number`; never its id.
 pub fn wire_called(doc: &Document, w: WireId) -> String {
-    match ecad_model::connectivity::wiring::wire_number(doc, w) {
-        Some(n) => format!("wire {n}"),
-        None => crate::cables::slash::wire_name(doc, w),
-    }
+    number_known(doc, w).map_or_else(|| "a wire with no number".to_string(), |n| format!("wire {n}"))
 }
 
 /// The words for the wire route `r` stands for, `?` for none.
@@ -117,7 +119,7 @@ pub fn hover_lines(doc: &Document, w: WireId) -> Vec<crate::hover::HoverLine> {
     };
     let mut values = Vec::new();
     if let Some(v) = shown(ecad_model::connectivity::wiring::CROSS_SECTION, &draw.cross_section) {
-        values.push(format!("Cross-section {v}"));
+        values.push(format!("{} {v}", ecad_model::objects::fields::FieldId::WireSize.label()));
     }
     if let Some(v) = shown(ecad_model::connectivity::wiring::COLOUR, &draw.colour_text()) {
         values.push(format!("Colour {v}"));

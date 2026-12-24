@@ -16,7 +16,7 @@ use crate::properties::forms::{R, Safe, commit, not_a_point, other, paper_guard,
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_electrical::terminal_strips;
 use ecad_electrical::terminal_strips::commands::terminal_strips::MAX_FENCE;
-use ecad_electrical::terminal_strips::commands::terminal_strips::staple;
+use ecad_electrical::terminal_strips::commands::terminal_strips::bridge_line;
 use ecad_electrical::terminal_strips::connection_point_words;
 use ecad_electrical::terminal_strips::terminal_blocks as tt;
 
@@ -400,12 +400,12 @@ impl Interactive for DrawBridge {
     }
     /// The bridge as it will be drawn, to the terminal under the cursor (else to the cursor).
     fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
-        let Some((_, a, _)) = &self.first else { return Vec::new() };
+        let Some((from, a, _)) = &self.first else { return Vec::new() };
         if !(crate::pointer::pick::model_space(s) && in_range(cursor)) {
             return Vec::new();
         }
-        let b = connection_point_for(s, cursor).map_or(pt(cursor), |(_, at, _)| at);
-        let pts = staple(*a, b);
+        let b = connection_point_for(s, cursor).map_or((None, pt(cursor)), |(t, at, _)| (Some(t), at));
+        let pts = read(s, |p, page| Ok(bridge_line(p.ledger.document(), page, (Some(*from), *a), b))).unwrap_or_default();
         pts.windows(2).filter_map(|w| Some(line_kind(*w.first()?, *w.get(1)?))).collect()
     }
 }

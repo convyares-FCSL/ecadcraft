@@ -14,7 +14,7 @@ placed, so a project never depends on a library file.
   **Find symbol**.
 - **Search**, at the left of the filter row: "Find a symbol by name, tag letter or pin". A family word finds a family:
   `protection`, `sensors`, `connectors`, `plc`.
-- **Filters**: **Source** (All, Built-in, Project) works; Poles, Contact, Standard and Maker are
+- **Filters**: **Source** (All, Built-in, Project) works; Poles, Contact, Standard and Manufacturer are
   greyed with their reason.
 - **The category tree** at the left, with the sources and their counts at its foot (**IEC
   built-in**, read-only, and **This project**). Tiles are grouped under their category; hover a
@@ -27,7 +27,7 @@ placed, so a project never depends on a library file.
 **Parts** lists the parts this project uses, read from its devices and enclosures: manufacturer, part
 number, description, how many use it, its size and which tags use it. It is not a catalogue yet and says
 so: a part is typed on its device, in Properties under Parts (BOM), and nothing is made or changed here.
-A device with no part number is not listed; the panel's head counts them.
+A device with no manufacturer part number is not listed; the panel's head counts them.
 
 ## Built-in symbols
 
@@ -36,13 +36,13 @@ change-over, 3- and 4-pole power contacts), a main isolator (switch-disconnector
 3-pole), motor circuit breakers and overload relays, RCBOs and RCDs, fuses, a fuse terminal and fuse
 banks, power supplies, push buttons and switches (proximity, float, roller, interlock), lamps,
 motors, a transformer, solenoid valves, a thermocouple and a heater, SSRs, terminal blocks,
-connector halves (plain, D-sub, M12) and RJ45 and USB bulkheads, PLC card bodies and channels, and
+connector halves (plain, D-sub, M12) and RJ45 and USB bulkheads, PLC slot bodies and channels, and
 the continuation arrow. The **Built-in** filter shows how many there are.
 
 Symbols are drawn at the size they print on A3, matched to printed reference schematics. A contact, coil, lamp or
 push button is 10 mm from connection point to connection point, with poles 5 mm apart. A breaker (MCB, motor
 circuit breaker) is 15 mm, an RCBO or RCD 20 mm, a motor Ø 12 mm and a terminal Ø 2 mm. Every connection point
-sits on the 5 mm grid. PLC cards and channels and connectors keep their 20 mm and 5 mm pitches.
+sits on the 5 mm grid. PLC slots and channels and connectors keep their 20 mm and 5 mm pitches.
 
 Each symbol brings its own tag prefix (a coil `K`, a fuse bank `F`). Change one in **Settings ▸
 Tags and numbering** or with `tagsettings` ([Devices](devices.md#tag-settings)).
@@ -72,9 +72,9 @@ its current setting range and breaking capacity (`2.5–4 A, 50 kA`), the overlo
    heading.
 3. **Connection point** (C): click where a wire lands, usually a lead's end. A point goes on the
    5 mm grid; a click off it is refused at the cursor. Type a label (`L+`, `PE`) or press Enter
-   for none.
+   for none. In Details, each point's row also says how many wires it takes (two unless you change it).
 4. **Text slot** (S): where a device text goes on each placed copy (tag, description, rating,
-   part number, maker, function, location…). With a slot selected, **R** turns it 90° and **H**
+   manufacturer part number, manufacturer, function, location…). With a slot selected, **R** turns it 90° and **H**
    and **V** step its alignment.
 5. **Origin** (O): the point the cursor holds when placing.
 6. In Details, give a name, a key (`psu1`) and a tag prefix (`G`). When every row is done,
@@ -103,17 +103,18 @@ symbol** on its device wheel: saving keeps the device, its connection points and
 ## Edit a symbol
 
 Right-click a placed copy ▸ **Edit symbol** (the device wheel's top-left slot), or **Edit symbol**
-in the Library. Editing a built-in makes a project copy that remembers its source.
+in the Library. Editing a built-in makes a project copy that remembers its source, and what it is: a CPU redrawn is
+still a CPU, so placing it makes a [node](plc.md#nodes-and-slots). A symbol drawn on an empty sheet is a general device.
 
 Saving an edit of a symbol with placed copies opens **Before saving** under the canvas: one row per
-placed copy and what changes there. A copy where the change would lose a connection (a wired point
+placed copy, by page and then by tag, and what changes there. A copy where the change would lose a connection (a wired point
 removed) is a **clash**: its row is red, names the wire, and is unticked. Choose which copies to
 update and **Save**: the new version and the updates are one undo step.
 
 A copy left on the older version shows **update available** in the inspector, with **Update** and
 **Compare**. An update keeps every device, connection point and wire ID; a wire end on a moved
-point follows it. A connection point label that was the old default takes the new one; a label set
-by hand stays.
+point follows it. A connection point label, or a number of wires, that was the old default takes the new one; one set
+by hand on the device stays.
 
 ## Updating built-in symbols
 
@@ -139,6 +140,8 @@ and built-ins you edited into project symbols, are not touched: update those wit
 | `starterupdate {preview?, keys?}` | Lists the built-in symbols older than the library's (key, both content hashes, copies) and, without `preview`, updates them in one step; `keys` limits it to those built-ins |
 | `makesymbol {handles? \| component, name, key, …, replace?}` | A symbol from plain lines, arcs and texts, or from a drawn device |
 
+Each of `points` is `{key, label?, at, wires?}`; `wires` is how many wires it takes, two when left out.
+
 A symbol's `defaults` are `prefix`, `description`, `rating`, `join` (`device` or `part`), `aliases` and `family`: its type,
 one of `basic`, `contacts`, `protection`, `sensors`, `actuators`, `connectors`, `plc` or `other`; another word is
 refused and the reply lists these. A copy of a built-in (`symbolnew` with `from`) takes the built-in's type unless it is
@@ -150,4 +153,5 @@ given one; a symbol with no type is listed under Other in the Symbol library.
   made it.
 - There is no part catalogue yet: Parts only lists what the project uses, and **Part** is greyed.
 - Snippets and Makers are not built and are not shown.
-- The builder cannot yet set how many wires a connection point accepts (two).
+- The builder cannot set which side of a power supply or a transformer a point is on: each copy takes it from the point's
+  marking ([power.md](power.md)), and Properties changes it on the device.

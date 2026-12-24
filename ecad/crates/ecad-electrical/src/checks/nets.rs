@@ -1,15 +1,31 @@
 //! The wiring checks: nets, routes, conductors, pages, connection points and aids (boxes).
 
-use super::*;
-use super::{grid::*, places::*};
+use ecad_model::naming::id::PotentialId;
 
-/// The net checks of net `id`.
-pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> Vec<Check> {
+use super::*;
+use super::{grid::*, joined::*, places::*};
+
+/// The net checks of net `id`, and the other nets read to tell.
+pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Check>, BTreeSet<NetKey>) {
+    use ecad_model::connectivity::wiring::PotentialKind as P;
     let mut out = Vec::new();
     let first = net.first_conductor();
     let (page, at) = first.map_or((None, None), |c| conductor_place(doc, c, None));
     let object = first.map_or(Object::None, Object::Wire);
-    let joined = wiring::joined_potentials(doc, net);
+    // Joined on a terminal strip: the row is at the bar, the bridge or the terminal.
+    let strips = if net.potentials.len() + net.names.len() > 1 { joined_on_strips(doc, id, net) } else { Joined::default() };
+    // The net's own row is then only for wires that name two potentials without the strip.
+    let told = !strips.rows.is_empty() || strips.said;
+    let w = &doc.settings().wiring;
+    let mut joined = if told { Vec::new() } else { wiring::joined_potentials(doc, net) };
+    // A potential left out of the checks is read as not named.
+    joined.retain(|n| w.potential(n).is_none_or(|p| p.checked));
+    if joined.len() < 2 {
+        joined.clear();
+    }
+    // Returns and earths joined are often meant (two supplies' 0V, an earthed 0V): a note.
+    let returns = !joined.is_empty()
+        && joined.iter().all(|n| doc.settings().wiring.potential(n).and_then(|p| p.kind).is_some_and(|k| matches!(k, P::Return | P::Earth)));
     if !joined.is_empty() {
         // Point at a continuation in it, when it has one.
         let cont = net.connection_points.iter().find(|t| doc.connection_points().get(t).is_some_and(|x| x.owner.aid().is_some()));
@@ -20,8 +36,10 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> Vec<Check
             }
             None => (page, at, object),
         };
-        out.push(Check { kind: Kind::JoinsPotentials, page, at, object, said: Sentence::subject(joined.join(", ")), fix: None });
+        let kind = if returns { Kind::MixedPotentials } else { Kind::JoinsPotentials };
+        out.push(Check { kind, page, at, object, said: Sentence::subject(potentials_fill(doc, &joined)), fix: None });
     }
+    out.extend(strips.rows);
     if net.fixed.len() > 1 {
         out.push(Check {
             kind: Kind::TwoFixed,
@@ -48,18 +66,21 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> Vec<Check
                 page: p,
                 at: a,
                 object: Object::ConnectionPoint(t),
-                said: Sentence::subject(wires::words::point_words(doc, t)),
+                said: Sentence::subject(Fill::own(wires::words::point_words(doc, t))),
                 fix: None,
             });
         }
     }
-    if net.potentials.len() > 1 {
+    let mixed = if told { strips.apart } else { vec![net.potentials.keys().copied().filter(|p| w.by_id(*p).is_none_or(|p| p.checked)).collect()] };
+    for potentials in mixed.into_iter().filter(|p| p.len() > 1 && !returns) {
         // A line joined to a return or an earth, by the kinds given in the table, is a short; any other mix is a note.
-        let short = shorts(doc, net);
+        let short = shorts(doc, &potentials);
         let kind = if short { Kind::JoinsPotentials } else { Kind::MixedPotentials };
         let main = wiring::net_potential(doc, net).name;
-        let w = &doc.settings().wiring;
-        let odd = net.wires.iter().find(|c| doc.wires().get(c).and_then(|x| x.potential).is_some_and(|p| Some(w.potential_name(p)) != main));
+        let odd = net
+            .wires
+            .iter()
+            .find(|c| doc.wires().get(c).and_then(|x| x.potential).is_some_and(|p| potentials.contains(&p) && Some(w.potential_name(p)) != main));
         let (p, a) = odd.map_or((page, at), |c| conductor_place(doc, *c, None));
         // An arrow's name may have said it already.
         if !short || joined.is_empty() {
@@ -68,7 +89,10 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> Vec<Check
                 page: p,
                 at: a,
                 object: odd.map_or(object, |c| Object::Wire(*c)),
-                said: Sentence::subject(net.potentials.keys().map(|p| w.potential_name(*p)).collect::<Vec<_>>().join(", ")),
+                said: Sentence::subject(Fill::names(
+                    potentials.iter().map(|p| About::Potential(*p)),
+                    potentials.iter().map(|p| w.potential_name(*p)).collect::<Vec<_>>().join(", "),
+                )),
                 fix: None,
             });
         }
@@ -94,26 +118,32 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> Vec<Check
         };
         out.push(Check { kind: Kind::UnknownName, page: p, at: a, object: o, said: Sentence::subject(which), fix: None });
     }
-    out
+    (out, strips.nets)
 }
 
-/// Whether the wires of `net` carry a line and a return or an earth.
-fn shorts(doc: &Document, net: &NetData) -> bool {
+/// Potential `names` as one value: the potentials of the table by id, any other name as it is written.
+pub(crate) fn potentials_fill(doc: &Document, names: &[String]) -> Fill {
+    let ids: Vec<_> = names.iter().filter_map(|n| doc.settings().wiring.potential(n)).map(|p| About::Potential(p.id)).collect();
+    let text = names.join(", ");
+    if ids.len() == names.len() { Fill::names(ids, text) } else { Fill::Text(text) }
+}
+
+/// Whether `potentials` have a line and a return or an earth.
+fn shorts(doc: &Document, potentials: &BTreeSet<PotentialId>) -> bool {
     use ecad_model::connectivity::wiring::PotentialKind as P;
     let w = &doc.settings().wiring;
-    let kinds: BTreeSet<P> = net.potentials.keys().filter_map(|p| w.potential(&w.potential_name(*p))?.kind).collect();
+    let kinds: BTreeSet<P> = potentials.iter().filter_map(|p| w.potential(&w.potential_name(*p))?.kind).collect();
     kinds.contains(&P::Line) && (kinds.contains(&P::Return) || kinds.contains(&P::Earth))
 }
 
-// The Looks connected row's words and fix: free route ends that meet are
-// joined (`joinwires`): merged, or landed on the route (a T).
-pub(super) fn looks_connected_words() -> &'static str {
-    "Looks connected"
-}
-
-// See `looks_connected_words`.
+// Looks connected: free route ends that meet are joined (`joinwires`): merged, or landed on the route (a T).
 pub(super) fn looks_connected_fix(at: Pt) -> Fix {
     Fix::Join(at)
+}
+
+/// Which end of a line a row is about.
+fn end_word(end: End) -> Fill {
+    Fill::Word(if end == End::A { "start" } else { "end" })
 }
 
 /// The checks of route `r`: an open end (one free end), a loose route (no end
@@ -167,18 +197,25 @@ pub(crate) fn route_checks(doc: &Document, r: RouteId, grid: &Grid, tol: f64) ->
                 page: Some(page),
                 at: Some(at),
                 object: Object::Route(r),
-                said: which.clone(),
+                said: which.clone().also(end_word(*end)),
                 fix: Some(looks_connected_fix(at)),
             });
         }
     }
     // Drawn away: an end on a connection point that is not where the point is on this page.
-    for (at, e) in [v.first(), v.last()].into_iter().zip(route.ends) {
+    for ((at, e), end) in [v.first(), v.last()].into_iter().zip(route.ends).zip(End::BOTH) {
         let (Some(t), Some(at)) = (e.point(), at) else { continue };
         if let Some(tp) = ecad_model::connectivity::derive::connection_point_position(doc, page, t)
             && !tp.near(*at, tol.max(1e-6))
         {
-            out.push(Check { kind: Kind::DrawnAway, page: Some(page), at: Some(*at), object: Object::Route(r), said: which.clone(), fix: None });
+            out.push(Check {
+                kind: Kind::DrawnAway,
+                page: Some(page),
+                at: Some(*at),
+                object: Object::Route(r),
+                said: which.clone().also(end_word(end)),
+                fix: None,
+            });
         }
     }
     out
@@ -243,7 +280,7 @@ pub fn connection_point_checks(doc: &Document, t: ConnectionPointId) -> Vec<Chec
     if wired > takes {
         let (page, at) = connection_point_place(doc, t);
         let said = Sentence::new("{point} takes {takes} conductors; {wired} are connected")
-            .with("point", wires::words::point_words(doc, t))
+            .with("point", Fill::own(wires::words::point_words(doc, t)))
             .with("takes", takes)
             .with("wired", wired);
         out.push(Check { kind: Kind::OverCount, page, at, object: Object::ConnectionPoint(t), said, fix: None });
@@ -277,7 +314,7 @@ pub fn connection_point_checks(doc: &Document, t: ConnectionPointId) -> Vec<Chec
         page,
         at,
         object: Object::ConnectionPoint(t),
-        said: Sentence::subject(wires::words::point_words(doc, t)),
+        said: Sentence::subject(Fill::own(wires::words::point_words(doc, t))),
         fix: None,
     });
     out
@@ -298,7 +335,8 @@ pub(crate) fn aid_checks(doc: &Document, a: ecad_model::AidId) -> Vec<Check> {
         .find(|t| doc.routes_at(*t).next().is_some() && crate::continuations::other_place_wired(doc, *t).is_some())
     {
         let (page, at) = connection_point_place(doc, t);
-        let said = Sentence::new("{arrow} has a wire on its tail and another on its tip").with("arrow", crate::continuations::display_name(doc, a));
+        let said = Sentence::new("{arrow} has a wire on its tail and another on its tip")
+            .with("arrow", Fill::own(crate::continuations::display_name(doc, a)));
         out.push(Check { kind: Kind::ArrowLandedTwice, page, at, object: Object::ConnectionPoint(t), said, fix: None });
     }
     let partners = crate::continuations::name_of(doc, a).map_or(0, |k| doc.continuations_named(&k).len());
@@ -313,7 +351,7 @@ pub(crate) fn aid_checks(doc: &Document, a: ecad_model::AidId) -> Vec<Check> {
         page,
         at,
         object,
-        said: Sentence::subject(crate::continuations::display_name(doc, a)),
+        said: Sentence::subject(Fill::own(crate::continuations::display_name(doc, a))),
         fix: None,
     });
     out

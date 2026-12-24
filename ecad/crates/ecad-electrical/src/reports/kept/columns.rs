@@ -10,7 +10,7 @@ use ecad_model::Word;
 use ecad_model::objects::fields::FieldId;
 
 use super::ReportModels;
-use crate::reports::{BomRow, BomView, CableRow, Cell, EndCell, Group, ReportColumn, WireRow, ends_text};
+use crate::reports::{BomRow, BomView, CableRow, Cell, EndCell, Group, ReportColumn, WireRow, cuts, ends_text};
 
 ecad_model::word_enum! {
     /// A column of the wire report, by what it shows. Its word is its key in the agent's rows.
@@ -39,10 +39,10 @@ impl WireColumn {
             WireColumn::FromLocation => "From location",
             WireColumn::To => "To",
             WireColumn::ToLocation => "To location",
-            WireColumn::CrossSection => "Cross-section",
+            WireColumn::CrossSection => FieldId::WireSize.label(),
             WireColumn::Colour => "Colour",
             WireColumn::Potential => "Potential",
-            WireColumn::Category => "Category",
+            WireColumn::Category => FieldId::WireType.label(),
             WireColumn::Cable => "Cable",
             WireColumn::Page => "Page",
         }
@@ -61,6 +61,8 @@ impl WireColumn {
             return Cell::default();
         }
         match self {
+            // A core the project does not number has none to miss.
+            WireColumn::WireNumber if r.wire_number.is_none() && !r.takes_number => Cell::default(),
             WireColumn::WireNumber => Cell::opt(&r.wire_number, || "The wire has no number.".into()),
             WireColumn::From => Cell::opt(&r.from.text(style), || "Loose end.".into()),
             WireColumn::FromLocation => end_loc(&r.from),
@@ -89,6 +91,7 @@ impl ReportColumn for WireColumn {
             WireColumn::CrossSection => Some(FieldId::WireSize),
             WireColumn::Colour => Some(FieldId::WireColours),
             WireColumn::Potential => Some(FieldId::WirePotential),
+            WireColumn::Category => Some(FieldId::WireType),
             _ => None,
         }
     }
@@ -131,7 +134,7 @@ impl CableColumn {
     pub fn header(self) -> &'static str {
         match self {
             CableColumn::Tag => "Tag",
-            CableColumn::Type => "Type",
+            CableColumn::Type => FieldId::CableType.label(),
             CableColumn::Cores => "Cores",
             CableColumn::FromLocation => "From location",
             CableColumn::ToLocation => "To location",
@@ -139,7 +142,7 @@ impl CableColumn {
             CableColumn::Spare => "Spare",
             CableColumn::From => "From",
             CableColumn::To => "To",
-            CableColumn::Maker => "Maker",
+            CableColumn::Maker => FieldId::CableMaker.label(),
             CableColumn::Length => "Length",
             CableColumn::Designation => "Designation",
             CableColumn::Glands => "Glands",
@@ -264,18 +267,29 @@ ecad_model::word_enum! {
         Location,
         /// By part: the locations the part is in, with how many in each.
         Locations,
+        /// The CSV: the functions of the devices the row counts.
+        Function,
         Qty,
         /// `m` or `pcs` (the CSV, where `Qty` is a plain number).
         Unit,
+        /// The CSV: the pieces in one pack.
+        #[strum(serialize = "pack")]
+        PackSize,
         Tags,
         /// The CSV of the nested layout: `0` a main part, `1`… a part line, blank for an item.
         Line,
         Description,
         Maker,
         PartNumber,
-        /// Who the part is ordered from (shown with the article number).
+        /// Who the part is ordered from (shown with its number for the part).
         Supplier,
         ArticleNumber,
+        /// `yes` for a row of the Consumables, so a buyer can filter for them.
+        Consumable,
+        /// The CSV: the length one piece is sold in, in metres.
+        StockLength,
+        /// The CSV: the cuts to make from the pieces, longest first.
+        CutLengths,
     }
 }
 
@@ -285,28 +299,39 @@ impl BomField {
         match self {
             BomField::Location => "Location",
             BomField::Locations => "Locations",
-            BomField::Qty => "Qty",
-            BomField::Unit => "Unit",
+            BomField::Function => FieldId::DeviceFunction.label(),
+            BomField::Qty => FieldId::PartQuantity.label(),
+            BomField::Unit => FieldId::PartUnit.label(),
+            BomField::PackSize => FieldId::PartPack.label(),
             BomField::Tags => "Tags",
             BomField::Line => "Line",
-            BomField::Description => "Description",
-            BomField::Maker => "Maker",
-            BomField::PartNumber => "Part number",
-            BomField::ArticleNumber => "Article number",
-            BomField::Supplier => "Supplier",
+            BomField::Description => FieldId::PartDescription.label(),
+            BomField::Maker => FieldId::PartMaker.label(),
+            BomField::PartNumber => FieldId::PartNumber.label(),
+            BomField::ArticleNumber => FieldId::PartOrderCode.label(),
+            BomField::Supplier => FieldId::PartSupplier.label(),
+            BomField::Consumable => ecad_model::objects::parts::CONSUMABLE,
+            BomField::StockLength => ecad_model::objects::parts::STOCK_LENGTH,
+            BomField::CutLengths => "Cut lengths",
         }
     }
 
     /// Whether a BOM grouped by `group` in `view` shows this column; `csv`: the CSV form, whose `Qty` is a
-    /// plain number beside a `Unit`, with a `Line` in the nested layout.
+    /// plain number beside a `Unit` and a `Pack size`, with the `Function` and a `Line` in the nested layout.
     fn shown(self, group: Group, view: &BomView, csv: bool) -> bool {
         match self {
             BomField::Location => group == Group::Location,
             BomField::Locations => group == Group::Part,
-            BomField::Unit => csv,
+            BomField::Unit | BomField::PackSize | BomField::Function | BomField::StockLength => csv,
             BomField::Line => csv && view.nested && group == Group::Location,
             BomField::ArticleNumber | BomField::Supplier => view.article,
-            BomField::Qty | BomField::Tags | BomField::Description | BomField::Maker | BomField::PartNumber => true,
+            BomField::Qty
+            | BomField::Tags
+            | BomField::Description
+            | BomField::Maker
+            | BomField::PartNumber
+            | BomField::Consumable
+            | BomField::CutLengths => true,
         }
     }
 }
@@ -326,9 +351,11 @@ impl BomColumn {
         fields.chain(view.ratings.iter().map(|w| BomColumn::Rating(w))).collect()
     }
 
-    /// The cell of BOM row `r`; `who` names the row in a `?`'s hover; `csv` the CSV form.
-    pub(crate) fn cell(self, r: &BomRow, who: &str, csv: bool) -> Cell {
+    /// The cell of BOM row `r` of `m`; `who` names the row in a `?`'s hover; `csv` the CSV form.
+    pub(crate) fn cell(self, m: &ReportModels, r: &BomRow, who: &str, csv: bool) -> Cell {
         match self {
+            BomColumn::Field(BomField::Function) => Cell::ok(m.functions_of(r)),
+            BomColumn::Field(BomField::PackSize) => Cell::ok(r.pack.map(|p| p.to_string()).unwrap_or_default()),
             BomColumn::Field(BomField::Location | BomField::Locations) => Cell::opt(&r.location, || format!("{who} has no location.")),
             BomColumn::Field(BomField::Qty) => {
                 let qty = if r.no_qty() {
@@ -340,7 +367,7 @@ impl BomColumn {
                 };
                 if r.overflow { Cell { text: qty, flag: Some("The quantity is too large to add up.".into()) } } else { Cell::ok(qty) }
             }
-            BomColumn::Field(BomField::Unit) => Cell::ok(r.unit_text(true)),
+            BomColumn::Field(BomField::Unit) => Cell::ok(r.unit_text()),
             BomColumn::Field(BomField::Tags) => Cell::ok(r.tags.join(", ")),
             BomColumn::Field(BomField::Line) => Cell::ok(match (r.line, r.item) {
                 (Some(n), _) => n.to_string(),
@@ -348,13 +375,16 @@ impl BomColumn {
                 (None, false) => "0".into(),
             }),
             BomColumn::Field(BomField::Description) => {
-                let description = if csv { r.description.clone() } else { r.description_text() };
-                Cell::opt(&description, || format!("{who} has no description."))
+                let description = if csv { r.description_said() } else { r.description_text() };
+                Cell::ok(description.unwrap_or_default())
             }
-            BomColumn::Field(BomField::Maker) => Cell::opt(&r.maker, || format!("{who} has no maker.")),
-            BomColumn::Field(BomField::PartNumber) => Cell::opt(&r.part_number, || format!("{who} has no part number.")),
+            BomColumn::Field(BomField::Maker) => Cell::opt(&r.maker, || format!("{who} has no {}.", FieldId::PartMaker.label())),
+            BomColumn::Field(BomField::PartNumber) => Cell::opt(&r.part_number, || format!("{who} has no {}.", FieldId::PartNumber.label())),
             BomColumn::Field(BomField::ArticleNumber) => Cell::agreed(r.article.as_ref()),
             BomColumn::Field(BomField::Supplier) => Cell::agreed(r.supplier.as_ref()),
+            BomColumn::Field(BomField::Consumable) => Cell::ok(if r.consumable { "yes" } else { "" }),
+            BomColumn::Field(BomField::StockLength) => Cell::ok(r.stock.as_ref().map(|s| s.length.to_string()).unwrap_or_default()),
+            BomColumn::Field(BomField::CutLengths) => Cell::ok(r.stock.as_ref().map(cuts::Stock::lengths_text).unwrap_or_default()),
             BomColumn::Rating(w) => Cell::agreed(r.ratings.iter().find(|(x, _)| *x == w).map(|(_, v)| v)),
         }
     }
@@ -371,6 +401,11 @@ impl ReportColumn for BomColumn {
     /// sit under the same headings).
     fn field(self) -> Option<FieldId> {
         match self {
+            BomColumn::Field(BomField::Description) => Some(FieldId::PartDescription),
+            BomColumn::Field(BomField::Qty) => Some(FieldId::PartQuantity),
+            BomColumn::Field(BomField::Unit) => Some(FieldId::PartUnit),
+            BomColumn::Field(BomField::PackSize) => Some(FieldId::PartPack),
+            BomColumn::Field(BomField::Function) => Some(FieldId::DeviceFunction),
             BomColumn::Field(BomField::Maker) => Some(FieldId::PartMaker),
             BomColumn::Field(BomField::PartNumber) => Some(FieldId::PartNumber),
             BomColumn::Field(BomField::Supplier) => Some(FieldId::PartSupplier),
@@ -385,7 +420,7 @@ impl ReportColumn for BomColumn {
         }
     }
     fn number(self) -> bool {
-        self == BomColumn::Field(BomField::Qty)
+        matches!(self, BomColumn::Field(BomField::Qty | BomField::PackSize | BomField::StockLength))
     }
 }
 

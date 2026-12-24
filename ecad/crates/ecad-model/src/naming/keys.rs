@@ -318,6 +318,8 @@ pub const RESERVED_ON: &[(Holder, PropKey)] = &[
     // A cable's planned ends and its designation are `Cable.ends` and `Cable.designation`.
     (Holder::Cable, PropKey("gland.from")),
     (Holder::Cable, PropKey("gland.to")),
+    (Holder::Cable, PropKey("end.from.shield_inside")),
+    (Holder::Cable, PropKey("end.to.shield_inside")),
     (Holder::Cable, PropKey("end.from.location")),
     (Holder::Cable, PropKey("end.from.function")),
     (Holder::Cable, PropKey("end.to.location")),
@@ -335,9 +337,8 @@ pub const RESERVED_PREFIXES: &[(Holder, &str)] = &[
     (Holder::Project, "designation."),
     (Holder::Project, crate::document::project::REVISIONS_KEY),
     (Holder::Project, "folder."),
-    // A connector's halves and ignored rows are fields of its type.
+    // A connector's halves are fields of its type.
     (Holder::Device, "half."),
-    (Holder::Device, "ignore."),
     // A device's user field values are its `user` map.
     (Holder::Device, "user."),
     // A PLC channel's own data (`plc.ch.<i>.<field>`).

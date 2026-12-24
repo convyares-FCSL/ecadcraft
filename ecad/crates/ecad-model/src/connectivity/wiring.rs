@@ -12,9 +12,9 @@
 //! | --- | --- |
 //! | New net (no conductor carries a number) | the next free number of its scope |
 //! | Wire added to a numbered net | it gets the net's number |
-//! | Merge, both automatic | the number on more conductors wins; a tie goes to the lower sequence |
+//! | Merge, both automatic | the lower number wins, one of the net's own potential before any other ([`kept_of`]) |
 //! | Merge, one fixed | the fixed number wins, written fixed on all |
-//! | Merge, two different fixed | nothing is rewritten (a Checks error) |
+//! | Merge, two different fixed | nothing is rewritten (a Checks error); the net shows the lower |
 //! | Split, automatic | the part with more conductors keeps it (tie: the lowest conductor ID); the other gets the next free |
 //! | Split, fixed | both keep it (a Checks error) |
 //! | Its potential changed and the automatic number has another prefix | the next free of the new potential |
@@ -101,6 +101,10 @@ impl Scheme {
     }
 }
 
+fn yes() -> bool {
+    true
+}
+
 /// One row of the potentials table.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Merge3)]
 #[serde(deny_unknown_fields)]
@@ -118,6 +122,14 @@ pub struct PotentialDef {
     /// What feeds it, when typed; never inferred from the name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply: Option<super::supply::Supply>,
+    /// Its supply is the project's incoming one and changes with it, whatever voltage that is; left out when its supply is
+    /// its own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[merge(label = "follows the incoming supply")]
+    pub follows_incoming: bool,
+    /// `false`: left out of the checks on supplies and joins; left out of the file when it is checked.
+    #[serde(default = "yes", skip_serializing_if = "Clone::clone")]
+    pub checked: bool,
     /// What it is in a circuit, when typed: the load tree walks only `line` potentials and those with
     /// no kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -305,7 +317,17 @@ fn named_id(name: &str, salt: u32) -> crate::naming::id::PotentialId {
 }
 
 fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool, kind: PotentialKind) -> PotentialDef {
-    PotentialDef { id: named_id(name.as_str(), 0), name, prefix: Some(prefix), numbered, supply: None, kind: Some(kind), fed_by: None }
+    PotentialDef {
+        id: named_id(name.as_str(), 0),
+        name,
+        prefix: Some(prefix),
+        numbered,
+        supply: None,
+        follows_incoming: false,
+        checked: true,
+        kind: Some(kind),
+        fed_by: None,
+    }
 }
 
 /// The default potentials table (IEC 60445 and 60204-1 practice), each with its kind. Their colours and cross-sections are the
@@ -434,18 +456,10 @@ pub fn net_potential(doc: &Document, net: &NetData) -> NetPotential {
     NetPotential { numbered: row.is_none_or(|r| r.numbered), id: row.map(|r| r.id), name, from_continuation, mixed, prefix }
 }
 
-/// The number a net shows: its one fixed number; with two different fixed
-/// numbers, the number of its lowest-ID conductor; else the number most of its conductors carry
-/// (ties: the lower sequence). `None` when no conductor carries one.
+/// The number a net shows: its fixed number (of two, the lower); else the one [`kept_of`] its wires' automatic
+/// numbers. `None` when no conductor carries one.
 pub fn net_number(doc: &Document, net: &NetData) -> Option<String> {
-    if net.fixed.len() > 1 {
-        let first = net.first_conductor()?;
-        return doc.wires.get(&first).and_then(|c| c.number_text()).map(str::to_string);
-    }
-    if let Some(f) = net.fixed.keys().next() {
-        return Some(f.clone());
-    }
-    best_number(&net.numbers)
+    lower_fixed(net).or_else(|| kept_of(doc, net))
 }
 
 /// Whether the net's number is fixed by hand.
@@ -453,13 +467,28 @@ pub fn net_fixed(net: &NetData) -> bool {
     !net.fixed.is_empty()
 }
 
-/// The number carried by most conductors; a tie goes to the lower sequence, then text order.
-fn best_number(numbers: &BTreeMap<String, u32>) -> Option<String> {
-    numbers.iter().max_by(|a, b| a.1.cmp(b.1).then_with(|| seq_of(b.0).cmp(&seq_of(a.0))).then_with(|| b.0.cmp(a.0))).map(|(k, _)| k.clone())
+/// The lower of `net`'s fixed numbers.
+fn lower_fixed(net: &NetData) -> Option<String> {
+    net.fixed.keys().min_by_key(|n| lower(n)).cloned()
 }
 
-fn seq_of(number: &str) -> u64 {
-    split_number(number).map_or(u64::MAX, |(_, n)| n)
+/// The number `net` keeps of those its wires carry, when several nets joined into it: one no other net carries (a wire
+/// moved here from a net that still has its number does not bring it), then one of the net's own potential, then the
+/// lower. It never depends on an id or on how many wires carry a number, so the same join keeps the same number.
+fn kept_of(doc: &Document, net: &NetData) -> Option<String> {
+    if net.numbers.len() < 2 {
+        return net.numbers.keys().next().cloned();
+    }
+    let conn = doc.connectivity();
+    let here = net.first_conductor().and_then(|w| conn.net_of_conductor(w));
+    let prefix = net_potential(doc, net).prefix;
+    let elsewhere = |n: &str| conn.nets_numbered(n).any(|(id, _)| Some(id) != here);
+    net.numbers.keys().min_by_key(|n| (elsewhere(n), !has_prefix(doc, n, &prefix), lower(n))).cloned()
+}
+
+/// Orders wire numbers low to high: by their sequence number, then as text; one with no sequence comes last.
+fn lower(number: &str) -> (u64, &str) {
+    (split_number(number).map_or(u64::MAX, |(_, n)| n), number)
 }
 
 /// Whether `number` belongs to `prefix` and not to a longer potential prefix of the table.
@@ -638,7 +667,7 @@ fn split_at_terminals<'a>(doc: &Document, net: &'a NetData) -> Vec<Cow<'a, NetDa
         })
         .collect();
     // The keeping group's number is its own; no other group keeps it unless fixed there.
-    let kept = groups.iter().find(|(r, _)| Some(*r) == keeper).and_then(|(_, u)| best_number(&u.numbers));
+    let kept = groups.iter().find(|(r, _)| Some(*r) == keeper).and_then(|(_, u)| kept_of(doc, u));
     for (r, u) in &mut groups {
         if Some(*r) != keeper
             && let Some(k) = &kept
@@ -725,10 +754,10 @@ pub(crate) fn scope_of(doc: &Document, net: &NetData, pot: &NetPotential) -> Str
     scope(doc, &pot.prefix, &page, &col)
 }
 
-/// The number net `id` keeps when numbering only nets without one: its most carried number, if
+/// The number net `id` keeps when numbering only nets without one: the one it carries ([`kept_of`]), if
 /// no other net has a better claim to it.
 pub(crate) fn kept_number(doc: &Document, id: NetKey, net: &NetData) -> Option<String> {
-    best_number(&net.numbers).filter(|w| keeps(doc, id, net, w))
+    kept_of(doc, net).filter(|w| keeps(doc, id, net, w))
 }
 
 /// Next free numbers handed out by one pass, so two new nets never get the same one.
@@ -931,7 +960,9 @@ fn keeps(doc: &Document, id: NetKey, unit: &NetData, number: &str) -> bool {
         NumberBy::Net => {
             let Some(me) = conn.net(id) else { return true };
             let mine = net_rank(me, number);
-            conn.nets_numbered(number).filter(|(n, _)| *n != id).all(|(n, _)| conn.net(n).is_none_or(|o| net_rank(o, number) < mine))
+            // A net that only just got a wire carrying it, and keeps its own number, has no claim.
+            let claims = |o: &NetData| units(doc, o).iter().any(|u| net_number(doc, u).as_deref() == Some(number));
+            conn.nets_numbered(number).filter(|(n, _)| *n != id).filter_map(|(n, _)| conn.net(n)).all(|o| net_rank(o, number) < mine || !claims(o))
         }
         NumberBy::Conductor => {
             let rank = |w: WireId| doc.wires.get(&w).map(|x| (x.number_fixed(), std::cmp::Reverse((x.net_order, w))));
@@ -1019,7 +1050,8 @@ fn decide(doc: &Document, id: NetKey, net: &NetData, potential_changed: bool, au
     }
     match net.fixed.len() {
         0 => {}
-        1 => return net.fixed.keys().next().map(|f| Decision::Number(f.clone(), true)),
+        1 => return lower_fixed(net).map(|f| Decision::Number(f, true)),
+        // A number fixed by hand is never dropped for the person: Checks reports the two.
         _ => return None,
     }
     let pot = net_potential(doc, net);
@@ -1029,7 +1061,7 @@ fn decide(doc: &Document, id: NetKey, net: &NetData, potential_changed: bool, au
     let mut next = || if auto { Decision::Number(alloc.next(doc, net, &pot), false) } else { Decision::Clear };
     // With provisional tags on, or automatic numbering off, a new net stays unnumbered (`24V-?`) until Finalise or a
     // numbering run.
-    let Some(winner) = best_number(&net.numbers) else {
+    let Some(winner) = kept_of(doc, net) else {
         if !auto || crate::naming::numbering::provisional_on(doc) {
             return None;
         }

@@ -9,6 +9,7 @@
 //! - [`crate::plc::list`]: Lists ▸ PLC: rack chips, tiles, the channel table.
 //! - [`crate::wires::list`], [`crate::cables::list`]: the Project ▸ Wires and Cables tabs over the report models
 //!   ([`crate::reports::report`]); [`crate::reports::list`]: Project ▸ Reports' list round today's Reports window.
+//! - [`rows`]: the ribbon's Rows and Go to, on the row picked in whichever list is shown.
 //! - [`frame`]: the Project workspace: the tab strip, the head's
 //!   actions, each tab's body and the foot; [`detail`]: its right panel, the selected item.
 //!
@@ -22,6 +23,7 @@
 pub mod detail;
 pub mod frame;
 pub(crate) mod panels;
+pub(crate) mod rows;
 
 use crate::pages::project_panel::Action;
 
@@ -55,16 +57,20 @@ pub enum ListAction {
     GoToCard(ecad_model::PageId, Option<ecad_model::DeviceId>),
     /// The Checks screen, filtered to this device.
     ChecksOf(ecad_model::DeviceId),
-    /// Place Symbol for a card body, for this free slot.
+    /// Ask what to add in this free slot.
     PlaceCard(u32),
-    /// Add a rack, Import an I/O
-    /// list, Export tags, the path row's OK, and unfold the free channels.
+    /// Add the node or slot asked for as this PLC type.
+    AddType(ecad_electrical::plc::rack::CardType),
+    /// Ask what heads a new node, Import an I/O
+    /// list, Export PLC variables, the path row's OK, and unfold the free channels.
     AddRack,
     ImportTags,
-    /// Make tags for the picked slot's channels, and the page of a slot not drawn yet.
+    /// Make PLC variables for the picked slot's channels, and the page of a slot or node not drawn yet.
     MakeTags,
     MakePage,
-    /// Add a slot in the node's first free place, and go to the picked slot's page.
+    /// Show the picked node in Properties, at its addresses.
+    NodeAddresses,
+    /// Ask what to add in the node's first free place, and go to the picked slot's or node's page.
     AddSlot,
     GoSlotPage,
     ExportTags,

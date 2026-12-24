@@ -17,6 +17,7 @@
 pub mod commands;
 pub(crate) mod view;
 use crate::checks::{Fill, Sentence};
+use ecad_model::objects::fields::FieldId;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::Word;
@@ -312,14 +313,15 @@ pub fn box_section(
     }
     rows.push(box_temperature_row(doc, values));
     let computed = values.and_then(|x| x.location).and_then(|l| computed_inside(doc, l, tree));
-    if let Some(t) = computed {
+    if let Some((t, at_least)) = computed {
+        let t = crate::devices::ratings::dataset::fmt_num(round1(t));
         rows.push(Row::ro(
             COMPUTED_INSIDE_KEY,
             "Computed inside (\u{b0}C)",
-            format!("{} from Heat", crate::devices::ratings::dataset::fmt_num(round1(t))),
+            if at_least { format!("at least {t} from Heat") } else { format!("{t} from Heat") },
         ));
     }
-    let note = computed.and_then(|t| hotter_note(doc, values, t));
+    let note = computed.and_then(|(t, _)| hotter_note(doc, values, t));
     rows.push(box_style_row(doc, registry, b));
     let location = shape.as_ref().map_or(location, |s| crate::locations::label_of(s).0);
     if let Some(s) = &shape {
@@ -346,8 +348,9 @@ fn round1(t: f64) -> f64 {
 }
 
 /// The computed inside temperature of the enclosure at location `l` (Heat, worked out from the loads
-/// before derating), if it has one. `tree` is the kept load tree, if there is one.
-fn computed_inside(doc: &Document, l: ecad_model::LocationId, tree: Option<&crate::circuits::load_tree::LoadTree>) -> Option<f64> {
+/// before derating), if it has one, and whether it is at least that: a load's current is not known.
+/// `tree` is the kept load tree, if there is one.
+fn computed_inside(doc: &Document, l: ecad_model::LocationId, tree: Option<&crate::circuits::load_tree::LoadTree>) -> Option<(f64, bool)> {
     let e = doc.enclosures().iter().find(|(_, e)| e.location == l).map(|(id, _)| *id)?;
     let budgets = match tree {
         Some(t) => {
@@ -356,7 +359,8 @@ fn computed_inside(doc: &Document, l: ecad_model::LocationId, tree: Option<&crat
         }
         None => crate::panel::heat::budgets(doc),
     };
-    budgets.into_iter().find(|x| x.enclosure == e)?.inside()
+    let b = budgets.into_iter().find(|x| x.enclosure == e)?;
+    Some((b.inside()?, b.at_least()))
 }
 
 /// Whether location box `b` shows a computed inside temperature: its location has an enclosure.
@@ -519,6 +523,12 @@ pub fn device_section(
     let mut rows = Vec::new();
     for key in DEVICE_TAB {
         let Some(&(key, label)) = crate::devices::PROPERTIES.iter().find(|(k, _)| *k == key) else { continue };
+        // A part's fields read by the name the project shows them by.
+        let label = match key {
+            "maker" => crate::required_fields::heading(doc, FieldId::PartMaker, label),
+            "part_number" => crate::required_fields::heading(doc, FieldId::PartNumber, label),
+            _ => label.to_string(),
+        };
         // A tag is shown as drawn, with the `?` of a provisional one, a sub-part's with its device's.
         let read = |c: &DeviceId| if key == "tag" { crate::devices::tags::tag_shown_of(doc, *c) } else { doc.devices().get(c)?.value(key) };
         let values: BTreeSet<Option<String>> = devices.iter().map(read).collect();
@@ -531,7 +541,7 @@ pub fn device_section(
             values.into_iter().next().flatten().map(|v| crate::locations::designations::display(doc, key, &v)).unwrap_or_default()
         };
         // A sub-part's tag is its device's and its name: set them below.
-        let mut r = if key == "tag" && (!one || sub_part) { Row::ro(key, label, value) } else { Row::rw(key, label, value) };
+        let mut r = if key == "tag" && (!one || sub_part) { Row::ro(key, &label, value) } else { Row::rw(key, &label, value) };
         r.varies = varies;
         // A sub-part with no location set by hand is where its device is: its device's, shown as inherited.
         if key == LOCATION_KEY
@@ -780,6 +790,13 @@ fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model:
                 buttons.push(Button::RefGoto { source: sym, target: Some(t), label: format!("Go to {}", r.label_pair()) });
             }
         }
+    } else if let Some(lead) = dev.lead.filter(|_| dev.children.contains(&sym)) {
+        // A switch worked by hand: its first block, where the others go.
+        if lead != sym {
+            let value = devices::read::also_places(doc, &[lead]).join(", ");
+            rows.push(Row { place: DevicePlace::Shown, ..Row::ro("firstblock", "First block", value) });
+            buttons.push(Button::RefGoto { source: sym, target: Some(lead), label: "Go to first block".into() });
+        }
     } else if dev.children.contains(&sym) {
         let value = match dev.head.and_then(|h| doc.representations().get(&h)) {
             Some(h) => places.text(h.page, devices::classify::anchor(doc, h)),
@@ -788,6 +805,17 @@ fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model:
         rows.push(Row { place: DevicePlace::Shown, ..Row::ro("coil", "Coil", value) });
         if dev.head.is_some() {
             buttons.push(Button::RefGoto { source: sym, target: None, label: "Go to coil".into() });
+        }
+    }
+    // The device's other main symbols.
+    if !dev.children.contains(&sym) {
+        let also = devices::read::also_drawn(doc, c, sym);
+        let at = devices::read::also_places(doc, &also);
+        if !at.is_empty() {
+            rows.push(Row { place: DevicePlace::Shown, ..Row::ro("alsodrawn", "Also drawn on", at.join(", ")) });
+        }
+        for (t, place) in also.into_iter().zip(at) {
+            buttons.push(Button::RefGoto { source: sym, target: Some(t), label: format!("Go to {place}") });
         }
     }
 }
@@ -893,11 +921,12 @@ fn strip_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model::Representa
         let line = parts::resolved(doc, c, slot);
         let inherited = parts::inherited(doc, c, slot);
         let words = slot.words();
-        for (field, label, v) in [
-            (ecad_model::objects::parts::PartField::PartNumber, "part number", line.part_number()),
-            (ecad_model::objects::parts::PartField::Maker, "maker", line.maker()),
+        for (field, name, v) in [
+            (ecad_model::objects::parts::PartField::PartNumber, FieldId::PartNumber, line.part_number()),
+            (ecad_model::objects::parts::PartField::Maker, FieldId::PartMaker, line.maker()),
         ] {
-            let mut label = format!("{words} {label}");
+            // The rows have no heading of their own: each names its item, then the field.
+            let mut label = format!("{words}: {}", crate::required_fields::heading(doc, name, name.label()));
             if let Some(f) = label.get_mut(0..1) {
                 f.make_ascii_uppercase();
             }
@@ -949,7 +978,7 @@ fn free_rows(props: Option<&ecad_model::Properties>, skip: &[&str]) -> Vec<Row> 
     props.into_iter().flatten().filter(|(k, _)| !skip.contains(&k.as_str())).map(|(k, v)| Row::rw(k, k, v.clone())).collect()
 }
 
-/// Rows of the wire section: Wire number, Fixed, Potential, Cross-section, Colour, and the read-only Net block.
+/// Rows of the wire section: Wire number, Fixed, Potential, Size, Colour, and the read-only Net block.
 /// A wire in no net shows its own values, with no Net block.
 fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
     use ecad_model::connectivity::wiring;
@@ -988,7 +1017,7 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
     let own_size = wire.and_then(|x| x.size).map(|s| s.to_string());
     let own_colours = wire.and_then(|x| x.colours.as_ref()).map(|c| c.shown(doc.settings().wiring.colour_style()));
     let rows = [
-        (crate::properties::commands::wires::SIZE, "Cross-section", own_size, &cs_default),
+        (crate::properties::commands::wires::SIZE, FieldId::WireSize.label(), own_size, &cs_default),
         (crate::properties::commands::wires::COLOURS, "Colour", own_colours, &colour_default),
     ];
     for (key, label, stored, default) in rows {
@@ -1331,14 +1360,14 @@ pub fn jumper_bar_section(doc: &Document, c: DeviceId, n: u32, bars: Option<usiz
     let slot = Slot::Jumper(n);
     let line = parts::resolved(doc, c, slot);
     let inherited = parts::inherited(doc, c, slot);
-    let part = |field: PartField, label: &str, v: Option<&str>| Row {
+    let part = |field: PartField, name: FieldId, v: Option<&str>| Row {
         inherited: inherited.contains(&field),
-        ..Row::rw(&parts::part_row(slot, field), label, v.unwrap_or_default().to_string())
+        ..Row::rw(&parts::part_row(slot, field), &crate::required_fields::heading(doc, name, name.label()), v.unwrap_or_default().to_string())
     };
     let rows = vec![
         Row::rw(&parts::jumper_row(n), "Positions", positions.clone()),
-        part(PartField::PartNumber, "Part number", line.part_number()),
-        part(PartField::Maker, "Maker", line.maker()),
+        part(PartField::PartNumber, FieldId::PartNumber, line.part_number()),
+        part(PartField::Maker, FieldId::PartMaker, line.maker()),
         Row::ro("jumper_bar.bars", "Bars", bars.map_or_else(String::new, |b| b.to_string())),
     ];
     Section {

@@ -2,7 +2,7 @@
 
 Power shows whether every supply in the panel is big enough for what it feeds, and whether every
 enclosure can lose the heat its devices make. It works from values you type from datasheets and from
-your enclosure maker's data: ECAD ships no table values from any standard or catalogue. Every number
+your enclosure manufacturer's data: ECAD ships no table values from any standard or catalogue. Every number
 on this page is made up to show the arithmetic.
 
 The **Calculations** workspace has two tabs in the ribbon, **Power** and **Heat**: they choose what the
@@ -17,7 +17,7 @@ greyed: not built yet. The table's head has the filter and the counts.
   kind (line, return or earth) and, where a potential has more than one supply, the device that feeds
   it.
 - **A device's power values**, part of its datasheet values: dissipation (W), supply current (A, for
-  a device that draws from a supply and has no current in its rating: a PLC module, a general device; a
+  a device that draws from a supply and has no current in its rating: a PLC slot, a general device; a
   breaker's, fuse's or power supply's current is its rating's Rated, Output or Input current),
   peak current (A), peak limit (A, a power supply's
   boost), derating (from a temperature, % per kelvin), a fan's airflow (m³/h) or a
@@ -39,25 +39,29 @@ greyed: not built yet. The table's head has the filter and the counts.
   inside limit (°C), its heat transfer (an entry of your heat-transfer table, or W/K for the whole
   enclosure) and, when heated, its minimum ambient and minimum inside temperature.
 
-A PLC card's heat loss is its dissipation, like every other device's.
+A PLC slot's heat loss is its dissipation, like every other device's.
 
 ## Current
 
 Each **source** (a fuse, MCB, RCBO or motor circuit breaker, each output of a fuse bank, a fuse position of a
-terminal strip, a power supply, a transformer, a PLC station's backplane) is traced from the drawing to what it feeds:
+terminal strip, a power supply, a transformer, a PLC node's backplane) is traced from the drawing to what it feeds:
 
 - From its outputs, through terminal blocks, connector pins, contacts, solid-state relay outputs, RCDs, overload
   relays and switches worked by hand (a main isolator), to every **load** it
-  reaches (a load, motor, indicator, sensor, coil, PLC station, or any device with a supply current
+  reaches (a load, motor, indicator, sensor, coil, PLC node, or any device with a supply current
   typed). A source it reaches on its supply side (an MCB feeding a power supply) is a **branch**: its
   own loads are under it, and its input current is a load of the source above.
+- A fuse terminal is a source by itself, not its whole strip: the other fuse, disconnect and feed-through terminals of
+  the strip lead on from it like any other device. A fuse terminal behind another one is a branch of it.
 - A power supply's or transformer's **supply side** and **outputs** are its connection points' roles. Each
   point gets one from its marking when the symbol is placed: a power supply's `L`, `L1`–`L3`, `N` and `PE`
   are its supply side, its other points (`+`, `-`) its outputs; a transformer's primary (`1…`) is its supply
-  side. Change one with `pointrole {"device": "-G01", "point": "L1", "role": "supply"}` (`output`, or leave
-  `role` out to clear it). Only a power supply's and a transformer's roles are read; a role on another
+  side. Change one in **Properties ▸ Symbol ▸ Connection points**, under **Side**, or with
+  `pointrole {"device": "-G01", "point": "L1", "role": "supply"}` (`output`, or leave `role` out to clear it). Only a power supply's and a transformer's roles are read; a role on another
   device is kept but changes nothing. A connector pin or a point added later has none. A power supply with no role on
   any of its points feeds nothing until you set them.
+- The poles of a breaker wired in series (2 to 3, 4 to 5) lead on from one to the next. A load past them counts once in
+  the breaker, and in every source above it.
 - Return and earth potentials (`0V`, `N`, `PE`) are never walked.
 - A load reached on more than one net (on `L` and on an `N` that is not a return, or on `L1`–`L3` of a
   three-pole breaker) loads each of them.
@@ -66,12 +70,22 @@ terminal strip, a power supply, a transformer, a PLC station's backplane) is tra
 
 A load's running current is, in order: its typed current; its power over the supply of its potential
 (`2 W` at `24 V DC` is 0.083 A; power factor 1; three-phase loads `P / (√3 × U)`); a coil's control power
-over its voltage; a PLC station's power over its supply; its datasheet supply current. A motor's power
+over its voltage; a PLC node's power over its supply; its datasheet supply current. A motor's power
 is mechanical, so a motor needs its rated current typed. A power supply's input current is scaled by
 how loaded its output is (1.1 A at 31 % load counts 0.34 A); with no input current, its output power over
-its efficiency and the voltage of the net that feeds it. A downstream breaker's draw is the sum of its own
-loads (`its loads`); a power supply under a source with neither input current nor efficiency counts as no
+its efficiency and the voltage of the net that feeds it. A downstream breaker's draw is what it runs itself
+(`its loads`); a power supply under a source with neither input current nor efficiency counts as no
 load data.
+
+**A breaker or fuse of several poles** runs what its most loaded line does. Each load counts on the poles that feed it,
+through the breakers between, and the line with the most is what is held against the rating: lamps of 4, 10 and 1 A from
+L1, L2 and L3 to N run 10 A, not 15 A, and Properties says `L2, the most loaded line`. A three-phase load counts its
+current in each line, a load between two lines in both. With one pole, or the same in every line, no line is named. Its
+peak is the largest of its lines'. Under a power supply or a transformer all of the breaker's loads count together, as
+what those give is not held by line.
+
+**Two fuses or breakers side by side** to one load each count all of it, as either may carry it alone. What feeds both
+counts it once, and so do the wires there.
 
 **Diversity:** a group with a count takes its largest members (`4` of six 0.5 A valves: 2 A); a factor
 multiplies their sum. A group is one group whatever the case it is typed in (`Valves`, `valves`).
@@ -83,11 +97,38 @@ The wires and cables on a traced net carry these currents in their ratings when 
 them (see "Current from Power" in `circuits.md`).
 
 **Capacity** is the rated current: a protective device's or fuse position's, a power supply's output
-current, a transformer's power over its secondary voltage, a PLC station's backplane current supplied.
+current, a transformer's power over its secondary voltage, a PLC node's backplane current supplied.
 A source with a datasheet derating gives less above its start temperature, at the inside temperature
 of its location: the location box's typed **panel temperature**, else the enclosure's computed inside
 temperature (see Heat; worked out from the loads before derating), else none (no derating). A source
-derated to nothing with a load on it is **over**.
+derated to nothing with a load on it is **over**. When the enclosure's temperature rests on the loads whose current is
+known only, it is at least that warm, and the source may give less: its rating reads `at most 4.8 A`. A load over that is
+still found; within it the check is not made, **Check** reads `no load data`, and Checks says so in one note for the source.
+A panel temperature you type is taken as it is.
+
+**A load with no current** is never counted as nothing. The sums of every source over it, through the breakers and
+power supplies between, are of the loads whose current is known: **Load** and **Peak** read `at least 2 A`, and **Check**
+`no load data`. What is over already is still found (`-Q03 runs at least 5 A, the loads whose current is known; it gives
+4 A`). Within the rating, or with no known load at all, the check is not made, and Checks says so in
+one note for the source.
+
+**Sources that feed each other in a loop** leave one draw out, as `power-loop` in Checks says. So each of them, every
+source above and the wires between and above read `at least` too. The wire that brings the draw left
+out has no load given. A lamp's own lead still reads the lamp.
+
+**What is not followed is said.** A source reads `at least` (Check: `no load data`), and so does everything above it, where
+current goes on past it to something that no source counts:
+
+- from a change-over contact's second way out, a breaker fed from its load side, a sensor's output, or a device whose
+  inside ECAD does not know. Checks names the device (`-S92 leads on to loads that no source counts`);
+- into a power supply whose points have no side;
+- round a breaker whose poles feed each other in a ring, or where one is fed by the breaker's other poles and by another
+  source: at which of them it comes in is not known;
+- past the 4,096 nets a trace goes;
+- on a potential that more than one supply gives, to loads or breakers that are joined to it by name only.
+
+With one supply on a potential, what is joined to it by name only counts in that supply, a breaker elsewhere included. By
+which of the supply's own wires it comes is not known, so those read `at least`.
 
 Numbers next to a limit get one more decimal at a time until the two differ: 10.004 A on a 10 A source
 reads `runs 10.004 A; it gives 10 A`, and 80.3 % reads `80.3 %` next to an 80 % warn level.
@@ -109,7 +150,7 @@ each branch), **Warn level** and **Diversity** (each group under it, how many ar
 
 Typed: `power {}` lists every source in tree order with its capacity, running, peak, used share and
 check; `power {"source": "-G01"}` adds its loads (each with where its current came from), its branches
-and its diversity groups. `"diversity": false` counts every group all on; `"peak": false` leaves the
+and its diversity groups. `capacity_at_most` is true where the source may give less than its `capacity`. `"diversity": false` counts every group all on; `"peak": false` leaves the
 peak out.
 
 ## Heat
@@ -123,11 +164,17 @@ layout is drawn.
   (`× load²`); everything else **fixed**. A power supply with no dissipation and an efficiency typed
   loses `P_out × (1/η − 1)` at its present load. A device with neither gives 0 W and is counted as
   having no dissipation typed.
+- A supply's or breaker's load may rest on the loads whose current is known only ("A load with no current" above). Its
+  load and heat, the enclosure's heat in and its inside temperature then read `at least 38 W`, with `known loads only`,
+  on the card, in the table and its CSV, in Properties, in Panels and on a location box. What is over already is found
+  (`+CAB1 makes at least 320 W, by the loads whose current is known; it can lose 226.9 W at 40 °C`); below the warn
+  level the check is not made, the check reads `no load data` and Checks says so in one note for the enclosure. A device
+  counted at its rated loss is counted in full.
 - The **free surface** is the faces in free air: every face, less the back when on a wall, less the
   floor when free-standing, less each side against a neighbour. An 800 × 1200 × 300 enclosure on a wall
   with both sides free has 2.16 m².
 - **Heat transfer** is an entry of the **heat-transfer** table (W/m²K times the free surface) or W/K
-  typed for the whole enclosure. The table starts empty: add entries from your enclosure maker's data,
+  typed for the whole enclosure. The table starts empty: add entries from your enclosure manufacturer's data,
   `setstyle {"catalogue": "heattransfer", "id": "steel", "fields": {"name": "Test steel (made up)", "k":
   "5.5", "source": "made up"}}`. A 5.5 W/m²K entry on 2.16 m² gives 11.88 W/K.
 - Each **fan** (a device with an airflow typed) removes 0.335 W/K per m³/h, the heat capacity of air near
@@ -177,7 +224,7 @@ others in [properties](properties.md)). The enclosure's conditions are keys of `
 `"heater": {"min_ambient": -10, "min_inside": 5}` when it is heated. Null clears a value; an enclosure with
 none follows the project's defaults. `heat {}` lists every enclosure with its heat in, what it can lose, the share used, its inside
 temperature and its check (`ok`, `above 80 %`, `over`, `no heat transfer`, `limit not above ambient`,
-`heater short`); `heat {"enclosure": "+CAB1"}` adds its heat sources (placed, loss, load, scaling,
+`heater short`, `no load data`), `at_least` when a load's current is not known; `heat {"enclosure": "+CAB1"}` adds its heat sources (placed, loss, load, scaling,
 heat), the faces counted, its fans and its heaters.
 
 ## Checks
@@ -195,7 +242,7 @@ potential's **Open potentials** (Wiring ▸ Potentials).
 - No trip curves, selectivity or short-circuit currents.
 - Fans and heaters only: no air conditioners or heat exchangers.
 - A return conductor (`0V`, or `N` set as a return) is never walked, so it carries no current from Power.
-- Phases are not modelled: a three-phase power supply's input from its efficiency is worked out at the
+- Phases are modelled for breakers and fuses only: a three-phase power supply's input from its efficiency is worked out at the
   voltage of the net that feeds it, and a three-phase transformer's capacity is its power over its
   secondary voltage, both as for one phase.
 - A value out of range in a file made elsewhere (a negative dissipation, a current over 6 300 A) is not

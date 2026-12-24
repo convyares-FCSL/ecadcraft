@@ -59,6 +59,8 @@ pub(crate) fn value_text(e: &Entry, r: &ecad_model::registry::Resolved<'_>) -> S
 pub(crate) fn value_shown(e: &Entry, value: &str) -> String {
     match e.kind {
         ecad_model::registry::Kind::Choice(_) | ecad_model::registry::Kind::Flag => crate::text::label(value).to_string(),
+        // An empty list's word.
+        ecad_model::registry::Kind::Parsed { .. } if value == "none" => crate::text::label(value).to_string(),
         _ => value.to_string(),
     }
 }

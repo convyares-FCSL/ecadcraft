@@ -64,6 +64,22 @@ status and list colours on every ground but `active`; `on_accent` on `accent`; `
 Light shell (tested too); its status and list colours are darker than Slate Dark's for that reason. Light's
 `shell.agent` is `#4A7200`, darker than the design's `#4F7A00`, which falls to 4.4:1 on `hover`.
 
+## Hues
+
+The colours a person can give a kind of thing, such as a PLC type (`ecad_widgets::tokens::hue`). A hue is a mark beside
+words, never text and never the only sign of what a thing is. Each reaches 3:1 on `panel`, `raised`, `hover` and `active`.
+
+| Token | Slate Dark | Light | Use |
+| --- | --- | --- | --- |
+| `hue.blue` | `#5B9BFF` | `#1D5FC4` | Blue |
+| `hue.green` | `#4CC38A` | `#1E7F47` | Green |
+| `hue.teal` | `#3FC1C9` | `#0B747A` | Teal |
+| `hue.yellow` | `#E6C84A` | `#8A6A00` | Yellow |
+| `hue.orange` | `#F0954A` | `#B45309` | Orange |
+| `hue.brown` | `#C49A78` | `#7B4F2C` | Brown |
+| `hue.purple` | `#B48CFF` | `#7440C9` | Purple |
+| `hue.grey` | `#9AA3B2` | `#667085` | Grey |
+
 ## UI type
 
 IBM Plex Sans, px at 100 % UI scale (`ecad_widgets::tokens::ui_type`). egui family `ui`, and the first
@@ -537,7 +553,7 @@ ticks and the hatch pitch are paper millimetres, the same at every scale.
 | `ecad.panel.face` | `sheet.ink`, `ecad.wire-weight` (0.25 mm) | Plate and door outlines | yes |
 | `ecad.panel.rail` | `sheet.ink_2`, 0.13 mm, centre line `DASHDOT` | Rails | yes |
 | `ecad.panel.trunking` | `sheet.ink_2`, 0.13 mm, hatch 45° at 10 mm; its size (`60×80`) along it in the Description style | Trunking | yes |
-| `ecad.panel.footprint` | `sheet.ink`, 0.35 mm; tag centred in the Tag style, part number under it in the Part number style when it fits | Footprints | yes |
+| `ecad.panel.footprint` | `sheet.ink`, 0.35 mm; tag centred in the Tag style, manufacturer part number under it in the Manufacturer Part No style when it fits | Footprints | yes |
 | `ecad.panel.cutout` | `sheet.ink`, 0.25 mm, `DASHED`, centre cross 0.13 mm | Cut-outs, drawn or from a door device's datasheet | yes |
 | `ecad.panel.dimension` | `sheet.ink_2`, 0.13 mm, oblique ticks 1.5 mm; text in the Description style | Dimensions; the overall sizes 8 mm outside each face | yes |
 | `ecad.panel.caption` | `sheet.ink`, Description style, 16 mm under the face | `Mounting plate 530 × 730`, `Door (outside) 600 × 800` | yes |

@@ -7,7 +7,7 @@ use ecad_model::{Document, Subject};
 use serde_json::{Value, json};
 
 /// The demo, built from the checked-in command list and opened.
-fn demo_app(tag: &str) -> (tempfile::TempDir, App) {
+pub(super) fn demo_app(tag: &str) -> (tempfile::TempDir, App) {
     let tmp = tempfile::Builder::new().prefix(&format!("ecad-terminal-edges-{tag}-")).tempdir().unwrap();
     let path = crate::checks::ui::demo_file(tmp.path());
     let mut t = App::new(None).unwrap();
@@ -121,6 +121,8 @@ const CHECKS: &[&str] = &[
     "no-part -Q03",
     "no-part -S01",
     "no-part -S02",
+    "no-part -W01's gland M20, cabinet end",
+    "no-part -W01's gland M20, field end",
     "no-part rail 1 on +CP1",
     "no-part trunking 1 on +CP1",
     "no-rating -B01 has no rating",
@@ -130,6 +132,8 @@ const CHECKS: &[&str] = &[
     "no-rating -M01 has no rating",
     "no-rating -Q02 has no rating",
     "no-rating -Q03 has no rating",
+    "power-load-missing -G01 has no load whose current is known; not checked against the 5 A it gives",
+    "power-load-missing -Q11 has no load whose current is known; not checked against the 4 A it gives",
     "power-no-capacity -Q03 has loads but no rated current",
     "power-no-load-data 5 loads under sources have no current, power or supply current",
     "power-no-supply 24V has no supply typed; power on its nets gives no current",
@@ -140,26 +144,28 @@ const CHECKS: &[&str] = &[
     "rating-no-table -W01: No rating table chosen",
     "required-blank 1 cable has no End location",
     "required-blank 1 cable has no Manufacturer",
-    "required-blank 1 cable has no Manufacturer part number",
+    "required-blank 1 cable has no Manufacturer Part No",
     "required-blank 1 cable type has no Cores offered",
     "required-blank 1 cable type has no Manufacturer",
-    "required-blank 1 cable type has no Manufacturer part number",
+    "required-blank 1 cable type has no Manufacturer Part No",
     "required-blank 1 device has no Description",
     "required-blank 10 parts have no Manufacturer",
-    "required-blank 10 parts have no Manufacturer part number",
+    "required-blank 10 parts have no Manufacturer Part No",
     "required-blank 15 devices have no Function",
-    "required-blank 2 terminal strips have no Terminal manufacturer",
-    "required-blank 2 terminal strips have no Terminal part number",
+    "required-blank 2 terminal strips' terminals have no Manufacturer",
+    "required-blank 2 terminal strips' terminals have no Manufacturer Part No",
     "required-blank 3 wires have no Colours",
     "required-blank 3 wires have no Size",
     "required-blank 4 locations and functions have no Description",
-    "required-blank 6 parts have no Quantity",
+    "required-blank 6 parts have no Qty",
     "required-blank 6 parts have no Unit",
     "trunking-fill-no-data Trunking 1 on +CP1: no outer diameter for 0.5, 2.5, none mm²",
     "unconnected -B01:1",
     "unconnected -B01:3",
     "unconnected -B01:4",
     "unconnected -M01:PE",
+    "voltdrop-missing Cables with no volt drop, no length: 1",
+    "voltdrop-missing Cables with no volt drop, no supply typed for the potential: 1",
 ];
 
 fn text(v: &Value) -> String {

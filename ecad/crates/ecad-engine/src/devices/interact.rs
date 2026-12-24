@@ -21,12 +21,20 @@ use crate::project::Mapped;
 use crate::properties::forms::{R, Safe, other, paper_guard, safely};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_electrical::devices::commands::place::{PlaceReply, PlacedPoint};
+use ecad_electrical::devices::next_symbol::labels_joining;
 use ecad_electrical::devices::texts::TextOf;
 use ecad_electrical::symbols::{self, Starter};
 
 /// The answer of a symbol search that found nothing: Place Symbol goes back to asking for a symbol and offers none, so
 /// nothing follows the cursor and a click places nothing until a symbol is chosen.
 pub const NO_SYMBOL: &str = "No symbol";
+/// Said first, before the device's ID and the symbol's key: the tool places that one symbol and ends, as a row of the
+/// Devices list does. Without it Place Symbol goes on with the same symbol.
+pub const ONE_SYMBOL: &str = "One symbol";
+/// The keyword that asks for a new device's contacts.
+pub const CONTACTS: &str = "Contacts";
+/// What the prompt says before the contacts a new device is given (`new device -K02 with contacts 1NO+1NC`).
+pub const WITH_CONTACTS: &str = " with contacts ";
 /// The refusal of a click or Enter while no symbol is offered.
 const CHOOSE_FIRST: &str = "No symbol is chosen. Type its name, or List to see them.";
 
@@ -70,10 +78,12 @@ pub(crate) fn place(s: &Session) -> R<Box<dyn Interactive>> {
         stage: Stage::Symbol,
         default,
         offered: true,
+        once: false,
         symbol: None,
         rotation: 0,
         mirror: false,
         join: None,
+        contact: None,
         tag: None,
         contacts: None,
         last: None,
@@ -94,7 +104,7 @@ enum Stage {
     Device,
     /// The tag of the next new device.
     Tag,
-    /// The contacts the next new device offers.
+    /// The contacts the next new device offers, or those of the device it joins.
     Contacts,
     /// The typed tag exists: add the symbol to that device?
     ConfirmJoin(DeviceId, String),
@@ -111,12 +121,16 @@ struct Place {
     default: &'static Starter,
     /// Whether `default` is offered: not after a search that found nothing.
     offered: bool,
+    /// End after one placement ([`ONE_SYMBOL`]).
+    once: bool,
     symbol: Option<&'static Starter>,
     /// Degrees counter-clockwise: 0, 90, 180 or 270.
     rotation: u16,
     mirror: bool,
     /// The device the next symbol joins.
     join: Option<DeviceId>,
+    /// The contact picked from a device's list (`21/22`), drawn while the next symbol joins that device.
+    contact: Option<(DeviceId, String)>,
     /// The typed tag of the next new device.
     tag: Option<String>,
     /// The contacts the next new device offers (Contacts), as `setprop contacts` takes them.
@@ -173,6 +187,11 @@ impl Place {
         self.offered.then(|| self.default.key.to_string())
     }
 
+    /// The contact the next click draws, picked from the list of the device it joins.
+    fn picked(&self) -> Option<&str> {
+        self.contact.as_ref().filter(|(c, _)| self.join == Some(*c)).map(|(_, pin)| pin.as_str())
+    }
+
     /// The definition the next click places: the project symbol's, else the starter's; none while no symbol is
     /// chosen and none is offered.
     fn definition(&self) -> Option<&ecad_model::Definition> {
@@ -197,6 +216,26 @@ impl Place {
             && !self.is_card()
             && matches!(sym.kind, Kind::Contact { .. } | Kind::ChangeOver | Kind::Fixed { .. })
             && ecad_electrical::plc::channels::cell_type(sym).is_none()
+            && ecad_electrical::devices::placing::takes_offer(sym)
+    }
+
+    /// The contacts the device the next symbol joins lists; `None` when it joins none, or one of a kind without contacts.
+    fn joined_contacts(&self, s: &Session) -> Option<String> {
+        use ecad_electrical::devices::traits::DeviceKind;
+        let c = self.join?;
+        read(s, |p, _| Ok(p.ledger.document().devices().get(&c).and_then(|d| Some(d.device_type.as_contacts()?.contacts().to_string()))))
+            .ok()
+            .flatten()
+    }
+
+    /// Set the contacts of the device the next symbol joins, as `setprop contacts` does.
+    fn set_joined(&mut self, s: &mut Session, c: DeviceId, text: &str) -> R<Step> {
+        self.go_to_point(s);
+        let value = Some(text.trim().to_string()).filter(|t| !t.is_empty());
+        let key = ecad_electrical::references::devices::parse::CONTACTS_KEY;
+        let params = ecad_electrical::properties::commands::SetpropParams::device(c, key, value);
+        crate::properties::forms::commit_of::<ecad_electrical::properties::commands::Setprop>(s, &params)?;
+        Ok(Step::Continue)
     }
 
     fn is_card(&self) -> bool {
@@ -213,18 +252,44 @@ impl Place {
         Placement { origin: pt(at), rotation: Radians::from(Degrees(f64::from(self.rotation))), mirror: self.mirror, scale: 1.0 }
     }
 
+    /// [`Self::placement`] at the cursor: a terminal over a wire lies along it, as the click will place it.
+    fn shown_placement(&self, s: &Session, cursor: Vec2) -> Placement {
+        let pl = self.placement(cursor);
+        if self.project.is_some() || self.symbol().kind != ecad_electrical::symbols::Kind::TerminalBlock {
+            return pl;
+        }
+        read(s, |p, page| {
+            let doc = p.ledger.document();
+            Ok(ecad_electrical::wires::placing::landing_point(doc, page, pl.origin)
+                .map(|on| ecad_electrical::terminal_strips::commands::terminal_strips::on_the_wire(doc, self.symbol(), &on, pl).0))
+        })
+        .ok()
+        .flatten()
+        .unwrap_or(pl)
+    }
+
     /// What the next click makes: `new device -K03` or `joins -K01 as 13/14`, with the tag and
     /// labels it will draw.
     fn outcome(&self, s: &Session) -> Option<(String, String, Vec<String>)> {
-        if self.project.is_some() {
-            return None;
+        if let Some(pick) = &self.project {
+            // A device of its own symbol keeps its tag; a new one is tagged where it is placed.
+            let c = self.join?;
+            return read(s, |p, _| {
+                let t = ecad_electrical::devices::tags::tag_words(p.ledger.document(), c);
+                let labels = pick.def.connection_points.iter().map(|d| d.label.as_ref().map(ToString::to_string).unwrap_or_default()).collect();
+                Ok((format!("joins {t}"), t, labels))
+            })
+            .ok();
         }
         let sym = self.symbol();
         read(s, |p, _| {
             let doc = p.ledger.document();
             match self.join {
                 Some(c) => {
-                    let labels = ecad_electrical::devices::placing::join_labels(doc, c, sym, &Default::default())?;
+                    let labels = match self.picked() {
+                        Some(pin) => ecad_electrical::devices::next_symbol::contact(doc, c, pin)?.labels,
+                        None => labels_joining(doc, c, sym)?,
+                    };
                     let t = ecad_electrical::devices::tags::tag_words(doc, c);
                     if ecad_electrical::devices::placing::joins_as_additional(doc, c, sym) {
                         return Ok((format!("joins {t} as an additional main symbol"), t, labels));
@@ -236,7 +301,12 @@ impl Place {
                         Some(t) => t.clone(),
                         None => p.indexes.tag_high.peek(doc, &ecad_electrical::devices::prefix_for(doc, sym))?,
                     };
-                    Ok((format!("new device {t}"), t, sym.labels()))
+                    // The contacts it is given, and the first contact's numbers from them.
+                    let Some(contacts) = self.contacts.as_deref().filter(|_| self.takes_offer()) else {
+                        return Ok((format!("new device {t}"), t, sym.labels()));
+                    };
+                    let labels = ecad_electrical::devices::placing::first_labels(sym, contacts)?.filter(|l| l.len() == sym.labels().len());
+                    Ok((format!("new device {t}{WITH_CONTACTS}{contacts}"), t, labels.unwrap_or_else(|| sym.labels())))
                 }
             }
         })
@@ -252,11 +322,14 @@ impl Place {
         }
         let device = read(s, |p, _| {
             let doc = p.ledger.document();
+            if let Some(c) = DeviceId::parse(t).filter(|c| doc.devices().contains_key(c)) {
+                return Ok(Some(c));
+            }
             Ok(ecad_electrical::devices::tags::device_named(doc, t).ok())
         })
         .ok()
         .flatten();
-        if t.starts_with('-')
+        if (t.starts_with('-') || DeviceId::parse(t).is_some())
             && let Some(c) = device
         {
             self.stage = Stage::DeviceSymbol(c);
@@ -324,6 +397,7 @@ impl Place {
             device: self.join.map(|c| c.hex()),
             tag: if self.join.is_none() { self.tag.clone() } else { None },
             contacts: if self.join.is_none() { self.contacts.clone() } else { None },
+            pin: self.picked().map(str::to_string),
             rack,
             slot,
             ..PlaceParams::at(pt(at))
@@ -358,11 +432,12 @@ impl Place {
         // A typed tag and offer name one device; the next click makes a new one with the next number.
         self.tag = None;
         self.contacts = None;
+        self.contact = None;
         self.last = component;
         // The next card goes in the same rack's next free slot (the Rack keyword changes
         // it), so Enter at the insertion point still ends the command.
         self.card.slot = None;
-        Ok(Step::Continue)
+        Ok(if self.once { Step::Done } else { Step::Continue })
     }
 
     /// The default answer at "Enter device to join": this command's last device, else the last
@@ -383,6 +458,10 @@ impl Place {
     }
 
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
+        if matches!(&i, Input::Keyword(k) if k == ONE_SYMBOL) {
+            self.once = true;
+            return Ok(Step::Continue);
+        }
         if matches!(&i, Input::Keyword(k) if k == NO_SYMBOL) {
             self.offer_none();
             return Ok(Step::Continue);
@@ -417,17 +496,43 @@ impl Place {
                         Ok(Step::Continue)
                     }
                     Input::Text(t) => {
+                        // A contact of the device's list, by its numbers (`21/22`).
+                        if let Some(c) = device
+                            && let Some(pin) =
+                                read(s, |p, _| Ok(ecad_electrical::devices::next_symbol::listed(p.ledger.document(), c, &t))).ok().flatten()
+                        {
+                            let n = read(s, |p, _| {
+                                ecad_electrical::devices::next_symbol::contact(p.ledger.document(), c, &pin).map_err(ProjectError::from)
+                            })
+                            .map_err(other)?;
+                            if let ecad_electrical::devices::next_symbol::What::Starter(key) = n.what {
+                                self.symbol = Some(symbols::catalogue::starter(key));
+                                self.project = None;
+                                self.join = Some(c);
+                                self.contact = Some((c, pin));
+                                self.go_to_point(s);
+                                return Ok(Step::Continue);
+                            }
+                        }
                         self.choose(s, &t)?;
                         if self.symbol.is_some() && matches!(self.stage, Stage::Symbol | Stage::DeviceSymbol(_)) {
                             if let Some(c) = device {
-                                if self.project.is_some() {
-                                    return Err(other(PROJECT_JOINS));
+                                match &self.project {
+                                    // A device made of this symbol and on no page yet takes it.
+                                    Some(pick) => {
+                                        let own = read(s, |p, _| {
+                                            let next = ecad_electrical::devices::next_symbol::next(p.ledger.document(), c);
+                                            Ok(next.symbols().iter().any(|n| n.key() == pick.key))
+                                        });
+                                        if !own.unwrap_or(false) {
+                                            return Err(other(PROJECT_JOINS));
+                                        }
+                                    }
+                                    None => {
+                                        read(s, |p, _| labels_joining(p.ledger.document(), c, self.symbol()).map_err(ProjectError::from))
+                                            .map_err(other)?;
+                                    }
                                 }
-                                read(s, |p, _| {
-                                    ecad_electrical::devices::placing::join_labels(p.ledger.document(), c, self.symbol(), &Default::default())
-                                        .map_err(ProjectError::from)
-                                })
-                                .map_err(other)?;
                                 self.join = Some(c);
                             }
                             self.go_to_point(s);
@@ -459,7 +564,7 @@ impl Place {
                     self.stage = Stage::Device;
                     Ok(Step::Continue)
                 }
-                Input::Keyword(k) if k == "Rack" && self.is_card() => {
+                Input::Keyword(k) if k == "Node" && self.is_card() => {
                     self.stage = Stage::Rack;
                     Ok(Step::Continue)
                 }
@@ -467,7 +572,7 @@ impl Place {
                     self.stage = Stage::Tag;
                     Ok(Step::Continue)
                 }
-                Input::Keyword(k) if k == "Contacts" && self.takes_offer() => {
+                Input::Keyword(k) if k == CONTACTS && (self.takes_offer() || self.joined_contacts(s).is_some()) => {
                     self.stage = Stage::Contacts;
                     Ok(Step::Continue)
                 }
@@ -549,6 +654,16 @@ impl Place {
                     self.go_to_point(s);
                     Ok(Step::Continue)
                 }
+                Input::Text(t) if self.join.is_some() => match self.join {
+                    Some(c) => self.set_joined(s, c, &t),
+                    None => Ok(Step::Continue),
+                },
+                // Emptied: the device lists none.
+                Input::Text(t) if t.trim().is_empty() => {
+                    self.contacts = None;
+                    self.go_to_point(s);
+                    Ok(Step::Continue)
+                }
                 Input::Text(t) => {
                     // Read now, so a typing slip is said here and not at the click.
                     ecad_electrical::references::devices::parse::parse_offer(&t).map_err(|e| other(e.to_string()))?;
@@ -627,10 +742,10 @@ impl Interactive for Place {
                 };
                 let mut keywords = vec!["Rotate", "Mirror", "Device", "Tag"];
                 if self.is_card() {
-                    keywords.push("Rack");
+                    keywords.push("Node");
                 }
-                if self.takes_offer() {
-                    keywords.push("Contacts");
+                if self.takes_offer() || self.joined_contacts(s).is_some() {
+                    keywords.push(CONTACTS);
                 }
                 prompt(format!("Specify insertion point ({what})"), Accept::POINT, &keywords, None)
             }
@@ -647,6 +762,10 @@ impl Interactive for Place {
             Stage::Tag => {
                 let auto = self.outcome(s).map(|(_, t, _)| t).filter(|_| self.join.is_none());
                 prompt("Enter tag for the new device", Accept::TEXT, &[], auto)
+            }
+            Stage::Contacts if self.join.is_some() => {
+                let own = self.joined_contacts(s).filter(|t| !t.is_empty());
+                prompt("Enter contacts the device offers (3P+1NO, 13/14 NO, 1/2 NC)", Accept::TEXT, &[], own)
             }
             Stage::Contacts => prompt("Enter contacts the new device offers (3P+1NO, 13/14 NO, 1/2 NC)", Accept::TEXT, &[], self.contacts.clone()),
             Stage::ConfirmJoin(c, t) => {
@@ -670,7 +789,7 @@ impl Interactive for Place {
         if !matches!(self.stage, Stage::Point | Stage::Symbol) || !crate::pointer::pick::model_space(s) || !in_range(cursor) {
             return Vec::new();
         }
-        let pl = self.placement(cursor);
+        let pl = self.shown_placement(s, cursor);
         let Some(def) = self.definition() else { return Vec::new() };
         def.graphics.iter().filter_map(|g| ecad_model::geometry::geom::placed(g, &pl)).map(|g| crate::convert::kind_for_primitive(&g)).collect()
     }
@@ -680,7 +799,7 @@ impl Interactive for Place {
             return Vec::new();
         }
         let Some(px) = pixel(s).filter(|_| in_range(cursor)) else { return Vec::new() };
-        let pl = self.placement(cursor);
+        let pl = self.shown_placement(s, cursor);
         let Some(def) = self.definition() else { return Vec::new() };
         let mut out: Vec<Entity> = def
             .connection_points
@@ -691,10 +810,16 @@ impl Interactive for Place {
             let at: Vec<(TextOf, String, ecad_model::Pt)> =
                 def.connection_points.iter().zip(labels).map(|(t, l)| (TextOf::Tag, l, pl.apply(t.at))).collect();
             // The project's sizes, as the page will draw them.
-            let Ok(sizes) = read(s, |p, _| Ok(ecad_electrical::devices::texts::TagSizes::of(p.ledger.document(), &crate::styles::draw::LOOK))) else {
+            let Ok(texts) = read(s, |p, _| {
+                use ecad_model::look::{Look as _, TextKind};
+                let (doc, look) = (p.ledger.document(), &crate::styles::draw::LOOK);
+                let width = |v: &str| look.text_width(doc, TextKind::PointLabel, v);
+                let sizes = ecad_electrical::devices::texts::TagSizes::of(doc, look);
+                Ok(ecad_electrical::devices::texts::texts_for(def, &pl, Some(&tag), &at, sizes, &width))
+            }) else {
                 return out;
             };
-            for (_, value, p, h, ha, va) in ecad_electrical::devices::texts::texts_for(def, &pl, Some(&tag), &at, sizes) {
+            for (_, value, p, h, ha, va) in texts {
                 let (ha, va) = (crate::convert::engine_halign(ha), crate::convert::engine_valign(va));
                 let e = crate::devices::draw::text_entity_with(&value, p, h, ha, va, ecad_canvas::doc::Handle(0), "0");
                 out.push(preview_entity(s, e.kind, CONNECTION_POINT_ACI));
@@ -763,7 +888,7 @@ struct Props {
 const KEYWORDS: [(&str, &str); 7] = [
     ("Tag", "tag"),
     ("Description", "description"),
-    ("Maker", "maker"),
+    ("Manufacturer", "maker"),
     ("Part", "part_number"),
     ("Location", "location"),
     ("Function", "function"),

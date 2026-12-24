@@ -1,5 +1,5 @@
 //! Wire and cable rating checks: is each panel wire and field cable big
-//! enough for the device that protects it, **Ib ≤ In ≤ Iz**, and is a cable's volt drop within its
+//! enough for the device that protects it, **Ib ≤ In ≤ Iz**, and is its volt drop within its
 //! limit. Calculations are checks, not tools: every result is a row in the Checks list.
 //!
 //! # Semantics
@@ -13,8 +13,9 @@
 //!   Factors are rounded to 2 dp before multiplying; comparisons use the unrounded product.
 //! - In comes from the protective device ([`trace`]), Ib from a [`load::LoadSource`]: a typed load, else the
 //!   current through the subject's net from the load tree ([`load::NetLoads`]).
-//! - A cable's supply for its volt drop is its own voltage and system, else what its cores'
-//!   potentials give ([`supply`]), else the project's defaults.
+//! - A volt drop assumes nothing, for a wire and a cable alike: the supply is what the potentials and the loads give
+//!   ([`supply`]) or what is typed on the cable, and with a value missing there is no figure but the reason
+//!   ([`circuit::NoDrop`]). [`circuit::RestsOn`] says what current a figure rests on.
 //!
 //! # Update map
 //! [`kept::Kept`] holds every subject's result and three indexes: `protects` (device → subjects),
@@ -46,6 +47,7 @@
 pub mod budget;
 pub mod circuit;
 pub mod commands;
+mod graph;
 pub mod heat_command;
 pub mod kept;
 pub mod load;
@@ -59,6 +61,9 @@ pub mod rows;
 pub mod supply;
 pub mod trace;
 pub(crate) mod view;
+mod ways;
+pub(crate) mod wire_loads;
+mod worst_line;
 
 use circuit::{
     BoxTemp, Context, Rating, Temp, box_temp, box_temps, cable_is_rated, evaluate, fmt_amps, fmt_percent, is_panel_wire, location_code, sheet,
@@ -183,11 +188,7 @@ impl RatedSubject {
 
     /// Its words in a row: the wire number (or `wire`), the cable tag.
     pub fn words(self, doc: &Document) -> String {
-        match self.fill(doc) {
-            crate::checks::Fill::Text(t) => t,
-            crate::checks::Fill::Word(w) => w.to_string(),
-            _ => String::new(),
-        }
+        self.fill(doc).as_text().unwrap_or_default().to_string()
     }
 
     /// What a screen sentence puts for it: the wire number or cable tag as written, else the word `wire`, which the
@@ -204,8 +205,8 @@ impl RatedSubject {
                     let conn = doc.connectivity();
                     conn.net_of_conductor(c).and_then(|n| conn.net(n)).and_then(|n| ecad_model::connectivity::wiring::net_number(doc, n))
                 })
-                .map_or(Fill::Word("wire"), Fill::Text),
-            RatedSubject::Cable(k) => Fill::Text(crate::cables::cable_title(doc, k)),
+                .map_or(Fill::own(Fill::Word("wire")), Fill::own),
+            RatedSubject::Cable(k) => Fill::own(crate::cables::cable_title(doc, k)),
         }
     }
 }
@@ -295,30 +296,38 @@ pub enum Issue {
         max: f64,
     },
     LoadOver,
+    /// The load is not all known, and what is known is within the device's rating: not checked (one row per device).
+    LoadUnchecked,
     VoltDropOver,
     BundlingUnset,
     /// `protected_by` names a device that is not there (read so from a file): its ID.
     DeviceMissing(String),
     /// No device found (`true`: the trace stopped at its bound).
     NoDevice(bool),
-    TwoDevices(String, String),
+    TwoDevices((DeviceId, String), (DeviceId, String)),
     /// A device whose rating does not read.
     DeviceUnread(DeviceId, String),
-    NamedDevice(String),
+    NamedDevice(DeviceId, String),
     /// A subject with no rated current (counted project-wide; its row is the count's).
     NoData,
     /// The basis is a rating table and none is chosen.
     NoTableChosen,
     /// The rating table says why it cannot give a value; the sentence starts with `{who}`.
     NoTable(Sentence),
+    /// The rating table has a value for two and for three loaded conductors, and how many are loaded is not known.
+    LoadedUnknown(circuit::NoDrop),
     /// The rating table itself has a bad row, or is too big (its own row in the list).
     TableBad(Sentence),
     /// The rating table has an odd pair (its own row in the list).
     TableOdd(Sentence),
+    /// The rating table has no resistance for a volt drop, or the size is above what one covers; the sentence starts
+    /// with `{who}`.
+    NoResistance(Sentence),
     Assumed,
+    /// A cable with no load and no device.
     NoCurrent,
     /// The cores' line potentials are on different supplies: `L1 (400/230 V 3~) and 24V (24 V DC)`.
-    SupplyMixed(String),
+    SupplyMixed(Vec<(String, ecad_model::connectivity::supply::Supply)>),
     /// One line of a three-phase supply with a neutral core, and the supply has no line-to-neutral
     /// voltage typed: `L1 of 400 V 3~`.
     SupplyNoVoltage(String, Option<String>),

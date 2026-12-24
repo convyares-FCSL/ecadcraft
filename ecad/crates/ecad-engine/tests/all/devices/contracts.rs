@@ -415,7 +415,7 @@ fn typed_search_then_device_then_click_records_the_json_join() {
     typed(&mut h, "D");
     assert_eq!(prompt(&h), "Enter device to join or [-K01/New] <-K01>:");
     typed(&mut h, "");
-    assert_eq!(prompt(&h), "Specify insertion point (joins -K01 as 13/14, rotation 0) or [Rotate/Mirror/Device/Tag]:");
+    assert_eq!(prompt(&h), "Specify insertion point (joins -K01 as 13/14, rotation 0) or [Rotate/Mirror/Device/Tag/Contacts]:");
     typed(&mut h, "R");
     typed(&mut h, "100,0");
     typed(&mut h, "");
@@ -486,14 +486,14 @@ fn device_properties_renames_and_asks_before_merging() {
     f.h.s.input(Input::Pick(vec![h])).unwrap();
     assert!(f.h.s.log.iter().any(|l| l == "Tag: -K02"));
     assert!(
-        prompt(&f.h).starts_with("Enter property to change [Tag/Description/Maker/Part/Location/Function/Contacts]"),
+        prompt(&f.h).starts_with("Enter property to change [Tag/Description/Manufacturer/Part/Location/Function/Contacts]"),
         "{}: {:?}",
         prompt(&f.h),
         f.h.s.log
     );
-    typed(&mut f.h, "Maker");
+    typed(&mut f.h, "Manufacturer");
     typed(&mut f.h, "Acme");
-    assert!(f.h.s.log.iter().any(|l| l == "Maker of -K02 set to \"Acme\"."), "{:?}", f.h.s.log);
+    assert!(f.h.s.log.iter().any(|l| l == "Manufacturer of -K02 set to \"Acme\"."), "{:?}", f.h.s.log);
     typed(&mut f.h, "Tag");
     assert_eq!(prompt(&f.h), "New tag <-K02>:");
     let head = f.h.head();
@@ -624,7 +624,7 @@ fn hover_lens_names_the_device_its_symbols_and_wires() {
     f.h.run("partset", json!({"device": f.k1.hex(), "made_by": {"company": "Acme", "part_number": "P-1"}})).unwrap();
     let lines = f.h.p(|p| ecad_engine::devices::draw::hover_lines(p.ledger.document(), f.k1, rep));
     assert_eq!(lines[0], "Device -K01   Contactor / relay coil");
-    assert_eq!(lines[1], "Maker: Acme   Part number: P-1");
+    assert_eq!(lines[1], "Manufacturer: Acme   Manufacturer Part No: P-1");
     assert_eq!(lines[2], "This symbol: NO contact 13/14, page 2 \"Control\"");
     assert_eq!(lines[3], "Also: coil A1/A2 page 1 \"1\"; NC contact 21/22 page 2 \"Control\"");
     assert_eq!(lines[4], "  13 (not connected)        14 (not connected)");

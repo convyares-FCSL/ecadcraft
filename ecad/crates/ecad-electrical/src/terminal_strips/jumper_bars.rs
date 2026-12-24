@@ -4,8 +4,8 @@
 //!
 //! # Semantics
 //! - Local to each row, never routed: the terminals of a strip drawn in one line, of any level, left to right (top to
-//!   bottom for turned ones, whose wires run across the page). Two drawn side by side (nothing of the strip drawn
-//!   between them) whose terminals are joined through its jumper bars, across positions or across the levels of one
+//!   bottom for those whose wires run across the page; a whole multi-level terminal beside another position of its
+//!   strip left to right, however it is turned). Two drawn side by side (nothing of the strip drawn between them) whose terminals are joined through its jumper bars, across positions or across the levels of one
 //!   position, have the line run between them.
 //! - The line is at the terminal's centre. A terminal that breaks the net (fuse, disconnect) is two: a bar is at the
 //!   point of the clamp it names, wherever the symbol's turn puts it, and never at the other. Clamps at two heights are
@@ -19,7 +19,9 @@
 //!   ends takes that lane.
 //! - Two units never read as one: a unit that shares its row and passes, or has a stub toward, a terminal it does not
 //!   join is **raised** to a line of its own clear of the terminals, over all of its terminals in the row, with a dot
-//!   on exactly those. So is one that would end on another's line with no terminal between them, whatever strip that is of.
+//!   on exactly those. So is one that would end on another's line with no terminal between them, whatever strip that is of,
+//!   one whose line or stub would reach a terminal it does not join, such as the next level of a whole multi-level
+//!   terminal, and one that would run through the earth mark of a PE terminal.
 //! - A bar joins and draws only the levels it names: one naming the + level of both decks of a sensor terminal
 //!   (`2.2, 2.5`) leaves the levels between them out, so a row of those + levels draws as one line.
 //!
@@ -38,13 +40,15 @@ use crate::terminal_strips::strip_model::BarSide;
 /// Lane spacing and stub length, in millimetres (`ecad.jumper_bar`, `ecad.jumper bar-stub`).
 pub const LANE_MM: f64 = 1.5;
 pub const STUB_MM: f64 = 6.0;
+/// The least space between a line and the end of an earth mark's stroke, in millimetres.
+const MARK_GAP_MM: f64 = 0.5;
 /// The strip line's dash: its linetype's pattern at this scale, short enough that a run between two terminals 5 mm
 /// apart reads as dashed on the printed page.
 pub const DASH_SCALE: f64 = 0.2;
 /// The layer the lines are drawn on.
 pub const LAYER: &str = "ecad.jumper_bar";
 /// Said when a jumper bar line is moved or stretched.
-pub const JUMPER_BAR_DERIVED: &str = "A jumper bar line is drawn from its jumper bar: select it and use Extend, Shorten, Split, Hide or Delete (Jumper). Erasing it deletes the jumper bar; to keep the jumper bar and only stop drawing it, use Hide.";
+pub const JUMPER_BAR_DERIVED: &str = "A jumper bar line is drawn from its jumper bar: select it and use Extend, Shorten, Split, Hide or Delete (Jumper bar). Erasing it deletes the jumper bar; to keep the jumper bar and only stop drawing it, use Hide.";
 
 /// One piece of a drawn jumper bar: a segment of its line, or a ring of the dot on a terminal it joins.
 #[derive(Debug, Clone, PartialEq)]
@@ -129,8 +133,8 @@ fn on_a_wire(doc: &Document, page: PageId, at: Pt) -> bool {
 /// clamps are one piece of metal).
 type Key = (String, u32, Option<BarSide>);
 
-/// The terminals of the page's strips drawn in one line, in order along it. A turned terminal's wires run across the page,
-/// so its row runs down it.
+/// The terminals of the page's strips drawn in one line, in order along it. A turned row's wires run across the page, so
+/// the row runs down it.
 struct Row {
     turned: bool,
     /// Where the row is across its own direction, and which way is out from the terminals (1 or -1).
@@ -139,6 +143,17 @@ struct Row {
     /// How far out the terminals' clamps reach from the row.
     clear: f64,
     cells: Vec<Cell>,
+    /// The strokes of its PE terminals' earth marks: along the row, then across it.
+    marks: Vec<[(f64, f64); 2]>,
+}
+
+/// Which way a terminal's wires run as its symbol is drawn.
+#[derive(Clone, Copy)]
+enum Turn {
+    Down,
+    Across,
+    /// Across, for a whole multi-level terminal.
+    WholeAcross,
 }
 
 struct Cell {
@@ -148,6 +163,16 @@ struct Cell {
 }
 
 impl Row {
+    /// Whether a line of `pieces`, `off` out from the row, runs through an earth mark.
+    fn on_mark(&self, pieces: &[Piece], off: f64) -> bool {
+        let v = self.v + self.out * off;
+        self.marks.iter().any(|[a, b]| {
+            v > a.1.min(b.1) - MARK_GAP_MM
+                && v < a.1.max(b.1) + MARK_GAP_MM
+                && pieces.iter().any(|p| p.from < a.0.max(b.0) - 1e-6 && p.to > a.0.min(b.0) + 1e-6)
+        })
+    }
+
     fn point(&self, along: f64, across: f64) -> Pt {
         if self.turned { Pt::new(across, -along) } else { Pt::new(along, across) }
     }
@@ -156,23 +181,46 @@ impl Row {
 /// Adds strip `c`'s terminals drawn on `page` to `rows`: each at the centre of its clamps, one that breaks the net at each.
 fn add_to_rows(doc: &Document, page: PageId, c: DeviceId, rows: &mut Vec<Row>) {
     use crate::terminal_strips::terminal_blocks as tt;
-    let mut drawn: BTreeMap<Key, (bool, Vec<Pt>)> = BTreeMap::new();
+    let mut drawn: BTreeMap<Key, (Turn, Vec<Pt>)> = BTreeMap::new();
+    let mut marks: BTreeMap<Key, Vec<(Pt, Pt)>> = BTreeMap::new();
     for (t, rid, p, at) in crate::terminal_strips::drawn_points(doc, c) {
         if p != page {
             continue;
         }
         let (level, clamp) = tt::level_of(doc, t);
         let side = tt::type_of_connection_point(doc, t).breaks.then(|| side_of(clamp));
-        let turned = doc.representations().get(&rid).filter(|r| r.form == ecad_model::Form::Symbol).is_some_and(|r| {
-            crate::devices::tags::rep_definition(doc, r).is_some_and(|(_, pl)| {
+        let turn = doc.representations().get(&rid).filter(|r| r.form == ecad_model::Form::Symbol).map_or(Turn::Down, |r| {
+            let whole =
+                crate::devices::tags::rep_starter(doc, r).and_then(|s| tt::of_starter(s.key)).is_some_and(|(ty, n)| ty.multi() && n.is_none());
+            let on_its_side = crate::devices::tags::rep_definition(doc, r).is_some_and(|(_, pl)| {
                 let (o, up) = (pl.apply(Pt::new(0.0, 0.0)), pl.apply(Pt::new(0.0, 1.0)));
                 (up.x - o.x).abs() > (up.y - o.y).abs()
-            })
+            });
+            // A whole multi-level terminal has its clamps left and right as it is drawn, any other above and below.
+            match (whole, on_its_side) {
+                (true, false) => Turn::WholeAcross,
+                (false, true) => Turn::Across,
+                _ => Turn::Down,
+            }
         });
-        drawn.entry((tt::position_label(doc, t), level, side)).or_insert((turned, Vec::new())).1.push(at);
+        let key = (tt::position_label(doc, t), level, side);
+        if !drawn.contains_key(&key)
+            && let Some(r) = doc.representations().get(&rid)
+        {
+            marks.insert(key.clone(), earth_mark(doc, r));
+        }
+        drawn.entry(key).or_insert((turn, Vec::new())).1.push(at);
     }
-    for (key, (turned, points)) in &drawn {
-        let turned = *turned;
+    for (key, (turn, points)) in &drawn {
+        let turned = match turn {
+            Turn::Down => false,
+            Turn::Across => true,
+            // Its row runs down the page with its wires across it, unless another position stands beside it.
+            Turn::WholeAcross => {
+                let y = centre(points).y;
+                !drawn.iter().any(|(k, (_, p))| k.0 != key.0 && (centre(p).y - y).abs() < 1e-6)
+            }
+        };
         let frame = |p: Pt| if turned { (-p.y, p.x) } else { (p.x, p.y) };
         let (at, v) = frame(centre(points));
         // Out from a break is away from the terminal's other clamp; from any other terminal, up or left, as its label is
@@ -192,14 +240,29 @@ fn add_to_rows(doc: &Document, page: PageId, c: DeviceId, rows: &mut Vec<Row>) {
         };
         let clear = points.iter().map(|p| out * (frame(*p).1 - v)).fold(0.0, f64::max);
         let cell = Cell { strip: c, key: key.clone(), at };
+        let mark = marks.remove(key).unwrap_or_default().into_iter().map(|(a, b)| [frame(a), frame(b)]);
         match rows.iter_mut().find(|r| r.turned == turned && (r.v - v).abs() < 1e-6 && r.out == out) {
             Some(r) => {
                 r.clear = r.clear.max(clear);
                 r.cells.push(cell);
+                r.marks.extend(mark);
             }
-            None => rows.push(Row { turned, v, out, clear, cells: vec![cell] }),
+            None => rows.push(Row { turned, v, out, clear, cells: vec![cell], marks: mark.collect() }),
         }
     }
+}
+
+/// The strokes on the page of the earth mark beside a PE terminal's circle; none for any other symbol.
+fn earth_mark(doc: &Document, r: &ecad_model::Representation) -> Vec<(Pt, Pt)> {
+    if crate::devices::tags::rep_starter(doc, r).is_none_or(|s| s.key != crate::symbols::StarterKey::TerminalBlockPe) {
+        return Vec::new();
+    }
+    let Some((def, pl)) = crate::devices::tags::rep_definition(doc, r) else { return Vec::new() };
+    let stroke = |g: &ecad_model::Primitive| match g {
+        ecad_model::Primitive::Line { a, b } => Some((pl.apply(*a), pl.apply(*b))),
+        _ => None,
+    };
+    def.graphics.iter().filter_map(stroke).collect()
 }
 
 fn side_of(clamp: u8) -> BarSide {
@@ -300,7 +363,9 @@ fn lines(rows: &[Row], units: &[Unit]) -> Vec<UnitLine> {
             let next = row.cells.iter().map(|c| c.at).find(|at| *at > to + 1e-6).unwrap_or(to);
             let line = UnitLine { row: r, unit: *u, off: unit.lane as f64 * LANE_MM, raised: false, pieces, from, to, next };
             let passes = row.cells.iter().any(|c| from < c.at && c.at < to && !unit.has(c));
-            if here.len() > 1 && passes { raised.push(line) } else { level.push(line) }
+            let on = |c: &Cell| line.pieces.iter().any(|p| p.from <= c.at + 1e-6 && c.at <= p.to + 1e-6);
+            let reaches = row.cells.iter().any(|c| !unit.has(c) && on(c));
+            if (here.len() > 1 && passes) || reaches || row.on_mark(&line.pieces, line.off) { raised.push(line) } else { level.push(line) }
         }
     }
     let meets = |a: &UnitLine, b: &UnitLine| {
@@ -319,7 +384,7 @@ fn lines(rows: &[Row], units: &[Unit]) -> Vec<UnitLine> {
         l.raised = true;
         l.pieces = pieces(&row.cells.iter().filter(|c| unit.has(c)).collect::<Vec<_>>(), unit);
         l.off = LANE_MM;
-        while l.off < row.clear + LANE_MM / 2.0 - 1e-6 || placed.iter().any(|p| meets(p, &l)) {
+        while l.off < row.clear + LANE_MM / 2.0 - 1e-6 || row.on_mark(&l.pieces, l.off) || placed.iter().any(|p| meets(p, &l)) {
             l.off += LANE_MM;
         }
         placed.push(l);

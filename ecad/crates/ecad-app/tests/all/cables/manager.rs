@@ -195,10 +195,7 @@ fn removing_a_drawn_cable_is_refused_with_a_go_to_per_page() {
     h.state_mut().dialogs.reports.as_mut().unwrap().cables.details = true;
     h.run_steps(8);
     let head = doc(&mut h).cables().len();
-    // The footer is below the Rating section: scroll it into view first.
-    h.get_by_label(ecad_app::cables::editor::REMOVE).scroll_to_me();
-    h.run_steps(4);
-    h.get_by_label(ecad_app::cables::editor::REMOVE).click();
+    crate::shell::on_the_demo::button(&h, ecad_app::cables::editor::REMOVE).click();
     h.run_steps(6);
     assert_eq!(doc(&mut h).cables().len(), head, "nothing removed");
     let refused = h.state().dialogs.reports.as_ref().unwrap().cables.edit.refused.clone().expect("refused");
@@ -295,8 +292,7 @@ fn mark_spare_keeps_a_typed_cable_and_its_type() {
     };
     let before = kept(&mut h);
     core_row(&mut h, "2");
-    let remove_disabled =
-        h.query_all_by_label("Remove").find(|n| n.accesskit_node().role() == Role::Button).expect("Remove").accesskit_node().is_disabled();
+    let remove_disabled = crate::shell::on_the_demo::ribbon_greyed(&h, "Remove");
     assert!(remove_disabled, "Remove is greyed for a typed cable's core");
     let n = head(&mut h);
     h.query_all_by_label("Mark spare").find(|n| n.accesskit_node().role() == Role::Button).expect("Mark spare").click();
@@ -463,7 +459,7 @@ fn remove_takes_the_picked_core_and_keeps_the_cable() {
         h.run_steps(4);
     };
     let remove = |h: &mut H| {
-        h.query_all_by_label("Remove").find(|n| n.accesskit_node().role() == Role::Button).expect("the ribbon's Remove").click();
+        crate::shell::on_the_demo::button(h, "Remove").click();
         h.run_steps(6);
     };
     let cores = |h: &mut H, k: CableId| doc(h).cables()[&k].offer.as_ref().map(ToString::to_string);

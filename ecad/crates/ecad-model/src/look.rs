@@ -66,7 +66,7 @@ pub enum TextKind {
     TitlePage,
     /// The title block's revision box and pending marker.
     TitleRev,
-    /// Location and strip headings, `(continued)`.
+    /// Location and strip headings, `(cont.)`.
     TableHeading,
     /// Cover lines.
     Cover,
@@ -136,7 +136,7 @@ impl TextKind {
             TextKind::Tag => "tag",
             TextKind::PointLabel => "connection point labels",
             TextKind::Description => "description",
-            TextKind::PartNumber => "part number",
+            TextKind::PartNumber => "manufacturer part number",
             TextKind::ContinuationName => "continuation name",
             TextKind::Reference => "references",
             TextKind::ContinuationCaption => "continuation captions",
@@ -154,6 +154,7 @@ impl TextKind {
     pub fn shown_name(self) -> String {
         match self {
             TextKind::PointLabel => "Pin labels".to_string(),
+            TextKind::PartNumber => crate::objects::fields::FieldId::PartNumber.label().to_string(),
             k => {
                 let mut c = k.words().chars();
                 c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()

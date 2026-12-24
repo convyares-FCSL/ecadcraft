@@ -1,6 +1,8 @@
 //! The engine half of [`ecad_electrical::pages::generated`]: a generated page's sheets drawn as frame and content
 //! parts in paper millimetres, from the rows and sheets the rules work out.
 
+use std::collections::BTreeMap;
+
 use ecad_canvas::doc::{EntityKind, HAlign, Text, VAlign};
 use ecad_canvas::geom::Vec3;
 use ecad_model::document::book::Book;
@@ -15,6 +17,9 @@ use ecad_electrical::pages::generated::*;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_model::look::TextDraw;
 use {crate::styles::draw::DrawStyles, ecad_model::look::TextKind};
+
+/// The space between two bridges' lines in the terminal plan's bridge column.
+const BRIDGE_LANE_MM: f64 = 2.0;
 
 /// Draws in paper millimetres, sheet origin at `x0`.
 pub struct Draw {
@@ -133,6 +138,11 @@ fn content(
     let scale = (r - l) / A3_AREA;
     let widths: Vec<f64> = cols.iter().map(|(_, w)| w * scale).collect();
     let mut y = t;
+    // Which of the page's sheets it is, between the frame and the table.
+    if sheets.len() > 1 {
+        let mark = format!("Sheet {} of {}", i + 1, sheets.len());
+        d.text((r, t + 2.5), header, &mark, HAlign::Right, None, Some(r - l));
+    }
     // The BOM's Qty column is right aligned, and each location heading is
     // ruled off with the frame's weight.
     let bom = kind == GenKind::BomLocation;
@@ -157,11 +167,11 @@ fn content(
         d.line((l, y), (r, y));
     }
     // The sheets as the sheet count makes them; a sheet starting inside a location block repeats it
-    // as `(continued)`, which takes one of its rows.
+    // as `(cont.)`, which takes one of its rows.
     let (start, end, prev_heading) = sheets.get(i).cloned().unwrap_or((0, 0, None));
     let page_rows: Vec<&TRow> = rows.get(start..end).unwrap_or_default().iter().collect();
     if let Some(h) = prev_heading {
-        d.text((l + 1.0, y - row_mm() / 2.0), heading, &format!("{h} (continued)"), HAlign::Left, None, Some(r - l - 2.0));
+        d.text((l + 1.0, y - row_mm() / 2.0), heading, &format!("{h} (cont.)"), HAlign::Left, None, Some(r - l - 2.0));
         y -= row_mm();
         if !ruled {
             d.line((l, y), (r, y));
@@ -178,7 +188,8 @@ fn content(
         y -= row_mm();
     }
     let left_of = |c: usize| l + widths.iter().take(c).sum::<f64>();
-    let mut last_dot: Option<(usize, f64)> = None;
+    // Where each bridge's last dot is, by group.
+    let mut last_dots: BTreeMap<usize, f64> = BTreeMap::new();
     for row in page_rows {
         if row.heading {
             let text = row.cells.first().map_or("", String::as_str);
@@ -190,7 +201,7 @@ fn content(
             } else {
                 d.text((l + 1.0, y - row_mm() / 2.0), heading, text, HAlign::Left, None, Some(r - l - 2.0));
             }
-            last_dot = None;
+            last_dots.clear();
         } else if row.marks.ruled {
             ruled_row(doc, &mut d, l, y, &widths, row, cell_draw, header);
         } else {
@@ -210,22 +221,22 @@ fn content(
                 } else if right(c) {
                     d.text((x + w - 1.0, mid), cell_draw, cell, HAlign::Right, aci, Some(w - 2.0));
                 } else {
-                    d.text((x + 1.0, mid), cell_draw, cell, HAlign::Left, aci, Some(w - 2.0));
+                    // Clear of the bridges' dots at the column's right.
+                    let lanes = row.marks.bridges.iter().filter(|(at, _)| *at == c).flat_map(|(_, on)| on).map(|(lane, _)| lane + 1).max();
+                    let dots = lanes.map_or(0.0, |n| 2.0 + (n - 1) as f64 * BRIDGE_LANE_MM);
+                    d.text((x + 1.0, mid), cell_draw, cell, HAlign::Left, aci, Some(w - 2.0 - dots));
                 }
                 x += w;
             }
-            if let Some((c, group)) = row.marks.bridge {
+            for (c, lane, group) in row.marks.bridges.iter().flat_map(|(c, on)| on.iter().map(|(lane, group)| (*c, *lane, *group))) {
                 // At the column's right: the jumper bars are written at its left.
-                let cx = left_of(c) + widths.get(c).copied().unwrap_or(0.0) - 3.0;
+                let cx = left_of(c) + widths.get(c).copied().unwrap_or(0.0) - 3.0 - lane as f64 * BRIDGE_LANE_MM;
                 d.dot((cx, mid), 0.5);
-                if let Some((g, y0)) = last_dot
-                    && g == group
-                {
+                if let Some(y0) = last_dots.insert(group, mid) {
                     d.line((cx, y0), (cx, mid));
                 }
-                last_dot = Some((group, mid));
             }
-            if let Some((c, starts)) = row.marks.cable {
+            for (c, starts) in row.marks.cables.iter().copied() {
                 let x0 = left_of(c) + 0.5;
                 let top = if starts { mid } else { y };
                 d.line((x0, top), (x0, y - row_mm()));

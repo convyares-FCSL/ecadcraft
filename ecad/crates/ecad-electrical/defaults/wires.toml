@@ -16,3 +16,4 @@
 "wiring.cable_drain_label" = "SLD"
 "wiring.cable_length" = "show"
 "wire.cable_text.leg_min" = 60.0
+"wiring.incoming_supply" = "none"

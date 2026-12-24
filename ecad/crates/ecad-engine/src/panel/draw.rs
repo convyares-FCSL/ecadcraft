@@ -24,8 +24,11 @@ use ecad_model::look::TextKind;
 use ecad_model::objects::panel::{Axis, CutOutShape, Face, FacePt, ItemPoint, Mounting, PanelItemKind};
 use ecad_model::{Document, Enclosure, EnclosureId, PageId, PageKind, PanelItemId, Primitive, Pt, RepresentationId};
 
+use ecad_electrical::panel::labels::{self, Box2};
+
+use super::clear;
 use crate::convert::kind_for_primitive;
-use crate::styles::draw::{DrawApply, DrawStyles};
+use crate::styles::draw::{DrawApply, DrawStyles, width_in};
 
 pub use ecad_electrical::panel::LAYER;
 
@@ -38,6 +41,8 @@ pub const THIN_WEIGHT: u16 = 13;
 /// `ecad.panel.trunking`: the hatch pitch, paper millimetres.
 pub const HATCH_PITCH: f64 = 10.0;
 pub use ecad_electrical::panel::layout::{CAPTION_OFFSET, OVERALL_OFFSET};
+/// The turn of a text along an upright line, radians: read from the right of the page.
+const UPWARDS: f64 = std::f64::consts::FRAC_PI_2;
 /// A dimension's tick and extension overshoot, paper millimetres.
 pub const TICK: f64 = 1.5;
 
@@ -132,11 +137,22 @@ impl Pen<'_> {
     /// Text `value` of `kind` at `at`, fitted into `room` face millimetres when given.
     fn text(&mut self, at: FacePt, value: &str, kind: TextKind, h: HAlign, v: VAlign, rotation: f64, tone: Tone, room: Option<f64>) {
         let Some(p) = self.pt(at) else { return };
-        if value.is_empty() {
+        let (shown, wf) = ecad_electrical::pages::frames::fit(value, self.draw.style(kind).height, room.map(|r| self.l.face(r)));
+        self.write(p, shown, wf, kind, h, v, rotation, tone);
+    }
+
+    /// Text `value` of `kind` at its own size at page point `p`.
+    #[allow(clippy::too_many_arguments)]
+    fn text_at(&mut self, p: Pt, value: &str, kind: TextKind, h: HAlign, v: VAlign, rotation: f64, tone: Tone) {
+        self.write(p, value.to_string(), 1.0, kind, h, v, rotation, tone);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn write(&mut self, p: Pt, shown: String, wf: f64, kind: TextKind, h: HAlign, v: VAlign, rotation: f64, tone: Tone) {
+        if shown.is_empty() {
             return;
         }
         let height = self.draw.style(kind).height;
-        let (shown, wf) = ecad_electrical::pages::frames::fit(value, height, room.map(|r| self.l.face(r)));
         let p = Vec3::new(p.x, p.y, 0.0);
         let t = Text {
             insert: p,
@@ -153,6 +169,11 @@ impl Pen<'_> {
             upside_down: false,
         };
         self.push(EntityKind::Text(t), THIN_WEIGHT, CONTINUOUS, tone, Some(kind));
+    }
+
+    /// How wide `value` prints at its own size, page units.
+    fn wide(&self, value: &str, kind: TextKind) -> f64 {
+        width_in(self.draw.fonts_for(kind), self.draw.style(kind), value)
     }
 
     /// A text's height on the face, face millimetres.
@@ -186,7 +207,7 @@ impl Pen<'_> {
                 self.line(FacePt::new(x, a.y.0), FacePt::new(x, b.y.0), THIN_WEIGHT, CONTINUOUS, tone);
                 let text = number_text((b.y.0 - a.y.0).abs().round(), "");
                 let mid = FacePt::new(x - self.on_face(0.8), (a.y.0 + b.y.0) / 2.0);
-                self.text(mid, &text, TextKind::Description, HAlign::Center, VAlign::Bottom, 90.0, tone, None);
+                self.text(mid, &text, TextKind::Description, HAlign::Center, VAlign::Bottom, UPWARDS, tone, None);
             }
         }
     }
@@ -230,7 +251,7 @@ impl Pen<'_> {
         let r = span.over;
         let (bar, rotation, along) = match span.axis {
             Axis::Horizontal => (Rect { x0: r.x0, y0: r.y1, x1: r.x1, y1: r.y1 + deep }, 0.0, r.width()),
-            Axis::Vertical => (Rect { x0: r.x1, y0: r.y0, x1: r.x1 + deep, y1: r.y1 }, 90.0, r.height()),
+            Axis::Vertical => (Rect { x0: r.x1, y0: r.y0, x1: r.x1 + deep, y1: r.y1 }, UPWARDS, r.height()),
         };
         self.rect(&bar, FOOTPRINT_WEIGHT, CONTINUOUS, Tone::Ink);
         let first = match part_number.map(str::trim).filter(|p| !p.is_empty()) {
@@ -268,8 +289,9 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles, kept: Opti
     let drafted = ecad_electrical::panel::notes::drafted_texts(doc, page);
     for (id, it) in doc.panel_items().iter().filter(|(_, it)| it.enclosure == enclosure) {
         let mut pen = Pen { l: &l, draw, face: it.face, of: PanelObject::Item(*id), out: &mut out };
-        item(doc, enc, it, &drafted, &mut pen);
+        item(doc, enc, it, &mut pen);
     }
+    let mut outside: Vec<(Words, Box2)> = Vec::new();
     for f in footprints(doc, enclosure) {
         let mut pen = Pen { l: &l, draw, face: f.place.face, of: PanelObject::Footprint(f.rep), out: &mut out };
         let r = footprint_area(doc, &f);
@@ -290,33 +312,25 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles, kept: Opti
             device_front(doc, &f, &mut pen);
         }
         let tag = ecad_electrical::devices::tags::tag_words(doc, f.device);
-        let width = r.width() * 0.9;
-        let tag_h = pen.text_height(TextKind::Tag);
         let under = if size.placeholder {
             Some(("size?".to_string(), TextKind::PartNumber, Tone::Missing))
         } else {
             device.and_then(|d| d.part_number()).map(|p| (p.to_string(), TextKind::PartNumber, Tone::Ink))
         };
-        let c = r.centre();
-        // A tag the footprint is too narrow for is written in full above it, turned up to read from the left.
-        let (shown, _) = ecad_electrical::pages::frames::fit(&tag, draw.style(TextKind::Tag).height, Some(l.face(width)));
-        if shown != tag {
-            let gap = pen.on_face(TAG_ABOVE);
-            pen.text(FacePt::new(c.x.0, r.y1 + gap), &tag, TextKind::Tag, HAlign::Left, VAlign::Middle, 90.0, tone, None);
-            if let Some((value, kind, t)) = under {
-                pen.text(c, &value, kind, HAlign::Center, VAlign::Middle, 0.0, t, Some(width));
-            }
-            continue;
-        }
-        match under {
-            // Tag above the centre, the second line under it, when both fit the height.
-            Some((value, kind, t)) if r.height() >= 2.6 * tag_h => {
-                pen.text(FacePt::new(c.x.0, c.y.0 + 0.15 * tag_h), &tag, TextKind::Tag, HAlign::Center, VAlign::Bottom, 0.0, tone, Some(width));
-                pen.text(FacePt::new(c.x.0, c.y.0 - 0.15 * tag_h), &value, kind, HAlign::Center, VAlign::Top, 0.0, t, Some(width));
-            }
-            _ => pen.text(c, &tag, TextKind::Tag, HAlign::Center, VAlign::Middle, 0.0, tone, Some(width)),
+        let words = Words { of: PanelObject::Footprint(f.rep), face: f.place.face, tag: (tag, TextKind::Tag, tone), under };
+        if !words.inside(&r, &mut pen) {
+            outside.extend(l.box_on_page(f.place.face, &r).map(|to| (words, to)));
         }
     }
+    let devices: Vec<Box2> = footprints(doc, enclosure).iter().filter_map(|f| l.box_on_page(f.place.face, &footprint_area(doc, f))).collect();
+    // A rail or trunking run is not seen through the device on it. A cut-out is: its dashes say it lies under.
+    let runs: std::collections::BTreeSet<PanelItemId> = doc
+        .panel_items()
+        .iter()
+        .filter(|(_, it)| matches!(it.kind, PanelItemKind::Rail { .. } | PanelItemKind::Trunking { .. }))
+        .map(|(id, _)| *id)
+        .collect();
+    out = clear::under_devices(out, &devices, &|p| matches!(p.of, PanelObject::Item(id) if runs.contains(&id)));
     // A device with no size is drawn dashed at the placeholder size, marked `size?`: a line under the plate's
     // caption says so, while the page has one.
     if footprints(doc, enclosure).iter().any(|f| footprint_size(doc, f.device).placeholder)
@@ -357,13 +371,19 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles, kept: Opti
         let at = Pt::new((lo.x + hi.x) / 2.0, lo.y - l.paper(CAPTION_OFFSET));
         page_text(&mut out, draw, PanelObject::Face(enclosure, w.face), at, &caption, TextKind::Description, HAlign::Center, VAlign::Top);
     }
-    rail_names(doc, enclosure, &l, draw, &mut out);
     // Notes first; the cable-entry list fills the column below the lowest one.
     let plan = ecad_electrical::panel::notes::plan(doc, enclosure, &l, draw.style(TextKind::Description).height);
-    notes(&plan, draw, &mut out);
+    let mut leaders = notes(&plan, draw, &mut out);
     let ceiling = plan.bottom().map(|b| b - l.paper(NOTE_LINE));
     cable_entry(doc, enc, &l, draw, &mut out, kept, PanelObject::Face(enclosure, Face::Plate), ceiling);
-    out
+    // The names last, so they keep clear of everything else: trunking sizes, rails, then the tags that stand outside
+    // their devices.
+    let sizes = trunking_sizes(doc, enclosure, &l, draw, &drafted, &devices, &mut out);
+    let rails = rail_names(doc, enc, enclosure, &l, draw, &devices, &mut out);
+    for wanted in [sizes, rails, outside] {
+        beside(doc, enc, &l, draw, &devices, &drafted, wanted, &mut leaders, &mut out);
+    }
+    clear::off_texts(out, draw)
 }
 
 /// Each face's outline, its overall dimensions and its caption.
@@ -392,19 +412,15 @@ fn faces(e: EnclosureId, enc: &Enclosure, l: &FaceLayout, draw: &DrawStyles, out
     }
 }
 
-/// Where along a trunking run `r` its size label `value` (at most `room` face millimetres long) goes: the middle of the
-/// run's shown part, else the place along it nearest the middle (a quarter of the label apart) where the label's box is clear
-/// of every text drafted on the page (`drafted`, page boxes) by the label's height; the middle when none is.
-fn size_label_at(r: &Rect, axis: Axis, value: &str, room: f64, drafted: &[(Pt, Pt)], pen: &Pen<'_>) -> FacePt {
-    let mut span = *r;
-    if let Some(w) = pen.l.window.filter(|w| w.face == pen.face) {
-        span = Rect { x0: r.x0.max(w.lo.x.0), y0: r.y0.max(w.lo.y.0), x1: r.x1.min(w.hi.x.0), y1: r.y1.min(w.hi.y.0) };
-    }
-    if span.x0 >= span.x1 || span.y0 >= span.y1 {
-        return r.centre();
-    }
+/// Where along `span`, the shown part of a trunking run, its size label (`long` face millimetres) stands inside it: the
+/// middle, else the place along it nearest the middle (a quarter of the label apart) where the label's box is clear of
+/// every device on it and text drafted over it (`taken`, page boxes) by the label's height; `None` with no such place.
+fn size_label_at(span: &Rect, axis: Axis, long: f64, taken: &[Box2], pen: &Pen<'_>) -> Option<FacePt> {
     let h = pen.text_height(TextKind::Description);
-    let long = (value.chars().count() as f64 * h * ecad_electrical::panel::notes::CHAR_WIDTH).min(room);
+    let across = if axis == Axis::Horizontal { span.height() } else { span.width() };
+    if across < 1.3 * h || span.along(axis).1 - span.along(axis).0 < long {
+        return None;
+    }
     let (lo, hi) = span.along(axis);
     let c = span.centre();
     let clear = |at: FacePt| {
@@ -416,7 +432,7 @@ fn size_label_at(r: &Rect, axis: Axis, value: &str, room: f64, drafted: &[(Pt, P
         // Kept its own height clear of a drafted text all round: a drafted text in a heavy font prints wider than measured.
         let pad = pen.draw.style(TextKind::Description).height;
         let (a, b) = (Pt::new(a.x.min(b.x) - pad, a.y.min(b.y) - pad), Pt::new(a.x.max(b.x) + pad, a.y.max(b.y) + pad));
-        drafted.iter().all(|(p, q)| a.x >= q.x || p.x >= b.x || a.y >= q.y || p.y >= b.y)
+        taken.iter().all(|t| labels::apart((a, b), *t))
     };
     // Places a quarter of the label apart, outwards from the middle, both ways in turn, to the run's ends.
     let half = long / 2.0;
@@ -432,11 +448,142 @@ fn size_label_at(r: &Rect, axis: Axis, value: &str, room: f64, drafted: &[(Pt, P
             Axis::Vertical => FacePt::new(c.x.0, t),
         })
         .find(|at| clear(*at))
-        .unwrap_or(c)
 }
 
-/// A rail, trunking run, cut-out, dimension or busbar; a trunking run's size label keeps clear of `drafted` texts.
-fn item(doc: &Document, enc: &Enclosure, it: &ecad_model::PanelItem, drafted: &[(Pt, Pt)], pen: &mut Pen<'_>) {
+/// Each trunking run's size (`60\u{d7}80`) inside it, along it. Those with no room there, to stand beside it.
+fn trunking_sizes(
+    doc: &Document, e: EnclosureId, l: &FaceLayout, draw: &DrawStyles, drafted: &[Box2], devices: &[Box2], out: &mut Vec<PanelPart>,
+) -> Vec<(Words, Box2)> {
+    let taken: Vec<Box2> = drafted.iter().chain(devices).copied().collect();
+    let mut outside = Vec::new();
+    for (id, it) in doc.panel_items().iter().filter(|(_, it)| it.enclosure == e) {
+        let PanelItemKind::Trunking { width, depth, axis, .. } = &it.kind else { continue };
+        let Some(r) = item_rect(&it.kind) else { continue };
+        let span = match l.window {
+            Some(w) if w.face != it.face => continue,
+            Some(w) => Rect { x0: r.x0.max(w.lo.x.0), y0: r.y0.max(w.lo.y.0), x1: r.x1.min(w.hi.x.0), y1: r.y1.min(w.hi.y.0) },
+            None => r,
+        };
+        let Some(to) = l.box_on_page(it.face, &span).filter(|_| span.x0 < span.x1 && span.y0 < span.y1) else { continue };
+        let size = format!("{}\u{d7}{}", number_text(width.0, ""), number_text(depth.0, ""));
+        let mut pen = Pen { l, draw, face: it.face, of: PanelObject::Item(*id), out };
+        let long = pen.wide(&size, TextKind::Description) / l.face(1.0);
+        if let Some(at) = size_label_at(&span, *axis, long, &taken, &pen) {
+            let rotation = if *axis == Axis::Vertical { UPWARDS } else { 0.0 };
+            pen.text(at, &size, TextKind::Description, HAlign::Center, VAlign::Middle, rotation, Tone::Ink2, None);
+        } else {
+            let words = Words { of: PanelObject::Item(*id), face: it.face, tag: (size, TextKind::Description, Tone::Ink2), under: None };
+            outside.push((words, labels::free_stretch(to, devices)));
+        }
+    }
+    outside
+}
+
+/// What a page writes for a device, rail or trunking run: its tag, name or size, and a device's second line.
+struct Words {
+    of: PanelObject,
+    face: Face,
+    tag: (String, TextKind, Tone),
+    under: Option<(String, TextKind, Tone)>,
+}
+
+impl Words {
+    /// Writes the words inside footprint `r` at their own size: the tag with its second line, else the tag alone;
+    /// `false` when the tag does not fit there clear of the device's terminals.
+    fn inside(&self, r: &Rect, pen: &mut Pen<'_>) -> bool {
+        let c = r.centre();
+        let (tag, kind, tone) = &self.tag;
+        let tag_h = pen.text_height(*kind);
+        let fits = |pen: &Pen<'_>, value: &str, kind: TextKind| pen.wide(value, kind) <= pen.l.face(0.9 * r.width());
+        let on_front = |pen: &Pen<'_>| -> Vec<PanelPart> { pen.out.iter().filter(|p| p.of == self.of && p.text.is_some()).cloned().collect() };
+        if !fits(pen, tag, *kind) || r.height() < 1.2 * tag_h {
+            return false;
+        }
+        let front = on_front(pen);
+        let forms = [self.under.as_ref().filter(|(v, k, _)| r.height() >= 2.6 * tag_h && fits(pen, v, *k)), None];
+        for under in forms {
+            let start = pen.out.len();
+            if let Some((value, k, t)) = under {
+                pen.text(FacePt::new(c.x.0, c.y.0 + 0.15 * tag_h), tag, *kind, HAlign::Center, VAlign::Bottom, 0.0, *tone, None);
+                pen.text(FacePt::new(c.x.0, c.y.0 - 0.15 * tag_h), value, *k, HAlign::Center, VAlign::Top, 0.0, *t, None);
+            } else {
+                pen.text(c, tag, *kind, HAlign::Center, VAlign::Middle, 0.0, *tone, None);
+            }
+            let added = pen.out.split_off(start);
+            if added.iter().all(|p| clear::stands_clear(p, &front, &[], pen.draw)) {
+                pen.out.extend(added);
+                return true;
+            }
+        }
+        false
+    }
+}
+
+/// Writes each of `wanted` beside what it names, with a leader line to it ([`ecad_electrical::panel::labels`]); with no
+/// place anywhere, turned up over it. `leaders` are the leaders on the page, these added.
+#[allow(clippy::too_many_arguments)]
+fn beside(
+    doc: &Document, enc: &Enclosure, l: &FaceLayout, draw: &DrawStyles, devices: &[Box2], drafted: &[Box2], wanted: Vec<(Words, Box2)>,
+    leaders: &mut Vec<(Pt, Pt)>, out: &mut Vec<PanelPart>,
+) {
+    let height = draw.style(TextKind::Tag).height;
+    let gap = 0.3 * height;
+    let size = |(value, kind, _): &(String, TextKind, Tone)| (width_in(draw.fonts_for(*kind), draw.style(*kind), value), draw.style(*kind).height);
+    for face in [Face::Plate, Face::Door] {
+        let Some(bounds) = l.shown_box(enc, face) else { continue };
+        // On a view cropped to a window, only what has its middle in it.
+        let here: Vec<&(Words, Box2)> = wanted
+            .iter()
+            .filter(|(w, to)| {
+                let (x, y) = ((to.0.x + to.1.x) / 2.0, (to.0.y + to.1.y) / 2.0);
+                w.face == face && (l.window.is_none() || (x > bounds.0.x && x < bounds.1.x && y > bounds.0.y && y < bounds.1.y))
+            })
+            .collect();
+        if here.is_empty() {
+            continue;
+        }
+        let run = |p: &PanelPart| match p.of {
+            PanelObject::Item(i) => doc.panel_items().get(&i).and_then(|it| item_rect(&it.kind).and_then(|r| l.box_on_page(it.face, &r))),
+            _ => None,
+        };
+        let lines = out.iter().filter(|p| matches!(p.of, PanelObject::Item(_)) && p.text.is_none());
+        let around = labels::Around {
+            devices: devices.to_vec(),
+            texts: out.iter().filter_map(|p| clear::Area::of_text(p, draw)).map(|a| a.around()).chain(drafted.iter().copied()).collect(),
+            leaders: leaders.clone(),
+            runs: lines.filter_map(|p| run(p).or_else(|| clear::extent(p))).collect(),
+            bounds: Some(bounds),
+            height,
+        };
+        let forms = |w: &Words| {
+            let (tag, under) = (size(&w.tag), w.under.as_ref().map(size));
+            under.map(|u| (tag.0.max(u.0), tag.1 + gap + u.1)).into_iter().chain([tag]).collect()
+        };
+        let asked: Vec<labels::Wanted> = here.iter().map(|(w, to)| labels::Wanted { to: *to, forms: forms(w) }).collect();
+        for ((w, to), place) in here.iter().zip(labels::place(&asked, &around)) {
+            let (value, kind, tone) = &w.tag;
+            let Some(p) = place else {
+                let mut pen = Pen { l, draw, face, of: w.of, out: &mut *out };
+                let over = Pt::new((to.0.x + to.1.x) / 2.0, to.1.y + l.paper(1.0));
+                pen.text_at(over, value, *kind, HAlign::Left, VAlign::Middle, UPWARDS, *tone);
+                continue;
+            };
+            let mut pen = Pen { l, draw, face, of: w.of, out: &mut *out };
+            let x = (p.area.0.x + p.area.1.x) / 2.0;
+            let tag_h = draw.style(*kind).height;
+            pen.text_at(Pt::new(x, p.area.1.y - tag_h / 2.0), value, *kind, HAlign::Center, VAlign::Middle, 0.0, *tone);
+            if let Some((value, kind, tone)) = w.under.as_ref().filter(|_| p.form == 0) {
+                let h = draw.style(*kind).height;
+                pen.text_at(Pt::new(x, p.area.0.y + h / 2.0), value, *kind, HAlign::Center, VAlign::Middle, 0.0, *tone);
+            }
+            page_line(out, w.of, p.leader.0, p.leader.1);
+            leaders.push(p.leader);
+        }
+    }
+}
+
+/// A rail, trunking run, cut-out, dimension or busbar.
+fn item(doc: &Document, enc: &Enclosure, it: &ecad_model::PanelItem, pen: &mut Pen<'_>) {
     let kind = &it.kind;
     match kind {
         PanelItemKind::Rail { from, .. } => {
@@ -446,18 +593,10 @@ fn item(doc: &Document, enc: &Enclosure, it: &ecad_model::PanelItem, drafted: &[
                 pen.line(*from, e, THIN_WEIGHT, DASHDOT, Tone::Ink2);
             }
         }
-        PanelItemKind::Trunking { width, depth, axis, .. } => {
+        PanelItemKind::Trunking { .. } => {
             let Some(r) = item_rect(kind) else { return };
             pen.rect(&r, THIN_WEIGHT, CONTINUOUS, Tone::Ink2);
             pen.hatch(&r);
-            let size = format!("{}\u{d7}{}", number_text(width.0, ""), number_text(depth.0, ""));
-            let rotation = if *axis == Axis::Vertical { 90.0 } else { 0.0 };
-            let along = match axis {
-                Axis::Horizontal => r.width(),
-                Axis::Vertical => r.height(),
-            };
-            let at = size_label_at(&r, *axis, &size, along * 0.9, drafted, pen);
-            pen.text(at, &size, TextKind::Description, HAlign::Center, VAlign::Middle, rotation, Tone::Ink2, Some(along * 0.9));
         }
         PanelItemKind::CutOut { at, shape, .. } => pen.cut_out(*at, shape),
         PanelItemKind::Dimension { a, b, axis, offset } => {
@@ -486,8 +625,6 @@ fn item(doc: &Document, enc: &Enclosure, it: &ecad_model::PanelItem, drafted: &[
 /// A terminal screw on a generated device front, paper millimetres: its diameter and its distance in from the edge.
 const SCREW: f64 = 1.4;
 const SCREW_IN: f64 = 2.2;
-/// The gap between a footprint's top and a tag written above it, paper millimetres.
-const TAG_ABOVE: f64 = 1.0;
 /// Most terminals drawn along one edge of a generated device front.
 const MAX_SCREWS: usize = 24;
 
@@ -523,14 +660,18 @@ fn page_line(out: &mut Vec<PanelPart>, of: PanelObject, a: Pt, b: Pt) {
     });
 }
 
-/// Each rail's name above its left end; on a view showing the whole face, the page that shows it in detail. A rail's
-/// detail page names only its rail.
-fn rail_names(doc: &Document, e: EnclosureId, l: &FaceLayout, draw: &DrawStyles, out: &mut Vec<PanelPart>) {
+/// Each rail's name above its left end, or, with something there, against the rail where it is clear; on a view showing
+/// the whole face, the page that shows it in detail. A rail's detail page names only its rail. Those with no room
+/// against their rail, to stand beside it.
+fn rail_names(
+    doc: &Document, enc: &Enclosure, e: EnclosureId, l: &FaceLayout, draw: &DrawStyles, devices: &[Box2], out: &mut Vec<PanelPart>,
+) -> Vec<(Words, Box2)> {
+    let mut outside = Vec::new();
     let book = ecad_model::document::book::Book::of(doc);
     for (id, name) in ecad_electrical::panel::checks::run_numbers(doc, e) {
         let Some(it) = doc.panel_items().get(&id).filter(|it| it.is_rail()) else { continue };
         let Some(r) = item_rect(&it.kind) else { continue };
-        let Some(at) = l.to_page(it.face, FacePt::new(r.x0, r.y1)) else { continue };
+        let Some((lo, hi)) = l.box_on_page(it.face, &r) else { continue };
         // A rail's detail page names only its rail; a view cropped to a rectangle, each rail whose name's corner
         // lies in it.
         let shown = match (l.window, l.view.crop) {
@@ -545,12 +686,41 @@ fn rail_names(doc: &Document, e: EnclosureId, l: &FaceLayout, draw: &DrawStyles,
             Some(p) => format!("{name} \u{b7} detail: page {}", book.number(doc, p)),
             None => name,
         };
-        page_text(out, draw, PanelObject::Item(id), Pt::new(at.x, at.y + l.paper(0.8)), &words, TextKind::Description, HAlign::Left, VAlign::Bottom);
+        let named = |at: Pt, h: HAlign, v: VAlign| {
+            let mut one = Vec::new();
+            page_text(&mut one, draw, PanelObject::Item(id), at, &words, TextKind::Description, h, v);
+            one
+        };
+        let gap = l.paper(0.8);
+        let mid = (lo.y + hi.y) / 2.0;
+        let first = named(Pt::new(lo.x, hi.y + gap), HAlign::Left, VAlign::Bottom);
+        let places = [
+            named(Pt::new(lo.x - gap, mid), HAlign::Right, VAlign::Middle),
+            named(Pt::new(hi.x + gap, mid), HAlign::Left, VAlign::Middle),
+            named(Pt::new(lo.x, lo.y - gap), HAlign::Left, VAlign::Top),
+        ];
+        let shown = l.shown_box(enc, it.face);
+        let on_view = |p: &PanelPart| {
+            let (Some((lo, hi)), Some((a, b))) = (shown, clear::Area::of_text(p, draw).map(|a| a.around())) else { return false };
+            a.x > lo.x && a.y > lo.y && b.x < hi.x && b.y < hi.y
+        };
+        let is_clear = |v: &Vec<PanelPart>| v.iter().all(|p| clear::stands_clear(p, out, devices, draw));
+        let place = if is_clear(&first) { Some(first) } else { places.into_iter().find(|v| v.iter().all(on_view) && is_clear(v)) };
+        match place {
+            Some(name) => out.extend(name),
+            None => {
+                let part = shown.map_or((lo, hi), |s| (Pt::new(lo.x.max(s.0.x), lo.y.max(s.0.y)), Pt::new(hi.x.min(s.1.x), hi.y.min(s.1.y))));
+                let words = Words { of: PanelObject::Item(id), face: it.face, tag: (words, TextKind::Description, Tone::Ink), under: None };
+                outside.push((words, labels::free_stretch(part, devices)));
+            }
+        }
     }
+    outside
 }
 
 /// The notes the view prints ([`ecad_electrical::panel::notes`]): each in its margin's column with a leader to its item.
-fn notes(plan: &ecad_electrical::panel::notes::NotePlan, draw: &DrawStyles, out: &mut Vec<PanelPart>) {
+fn notes(plan: &ecad_electrical::panel::notes::NotePlan, draw: &DrawStyles, out: &mut Vec<PanelPart>) -> Vec<(Pt, Pt)> {
+    let mut leaders = Vec::new();
     use ecad_electrical::panel::notes::{Side, leader_start};
     for n in &plan.placed {
         let (x, h) = match (n.side, plan.left) {
@@ -562,8 +732,11 @@ fn notes(plan: &ecad_electrical::panel::notes::NotePlan, draw: &DrawStyles, out:
             page_text(out, draw, PanelObject::Item(n.item), Pt::new(x, y), text, TextKind::Description, h, VAlign::Top);
         }
         // The leader: from the note's first line to the item.
-        page_line(out, PanelObject::Item(n.item), leader_start(plan, n.side, n.top), n.anchor);
+        let from = leader_start(plan, n.side, n.top);
+        page_line(out, PanelObject::Item(n.item), from, n.anchor);
+        leaders.push((from, n.anchor));
     }
+    leaders
 }
 
 /// The cables with an end at the enclosure's location, in the side column beside the view: `Cable entry`, then one line
@@ -598,7 +771,7 @@ fn cable_entry(
                 ecad_electrical::cables::Side::From => r.to_location.clone(),
                 ecad_electrical::cables::Side::To => r.from_location.clone(),
             };
-            let gland = ecad_electrical::cables::gland(doc, r.cable, side).map(|(g, _)| g);
+            let gland = ecad_electrical::cables::glands::size_at(doc, r.cable, side);
             let words: Vec<String> =
                 [r.tag.clone(), r.kind.clone(), gland, far.filter(|f| *f != code).map(|f| format!("to {f}"))].into_iter().flatten().collect();
             Some(words.join("  "))

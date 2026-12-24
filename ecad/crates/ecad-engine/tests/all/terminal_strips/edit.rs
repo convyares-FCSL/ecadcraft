@@ -1,0 +1,172 @@
+//! A strip edited as a list: `stripnew` makes one with no drawing; `stripposition` inserts, deletes and moves a
+//! position, and everything the strip holds by position follows its terminal.
+
+use crate::common::{H, id, strip_value};
+use crate::plc::contracts::refused;
+use ecad_electrical::reports::Group;
+use ecad_electrical::reports::kept::ReportModels;
+use ecad_model::{ConnectionPointId, DeviceId};
+use serde_json::{Value, json};
+
+/// `-X01`: six drawn terminals, 1…6 left to right on six wires, offering eight.
+struct F {
+    h: H,
+    strip: DeviceId,
+    terms: Vec<ConnectionPointId>,
+}
+
+fn fixture(seed: u64) -> F {
+    let mut h = H::numbered(seed);
+    h.first_page();
+    for i in 0..6 {
+        let x = 50.0 + 40.0 * f64::from(i);
+        h.wire_pp(&[(x, 220.0), (x, 100.0)]).unwrap();
+    }
+    let v = h.run("terminalblocks", json!({"from": [30, 160], "to": [280, 160]})).unwrap();
+    let terms = v["connection_points"].as_array().unwrap().iter().map(|x| id(x, "connection_point")).collect();
+    let strip: DeviceId = id(&v, "strip");
+    h.run("strip", json!({"strip": strip.hex(), "offer": "8"})).unwrap();
+    F { h, strip, terms }
+}
+
+impl F {
+    fn edit(&mut self, edit: &str, at: &str) -> Value {
+        let v = self.h.run("stripposition", json!({"strip": self.strip.hex(), "edit": edit, "at": at})).unwrap();
+        self.same_as_built();
+        v
+    }
+
+    fn held(&mut self, key: &str) -> Option<String> {
+        strip_value(&self.h.doc(), self.strip, key)
+    }
+
+    /// Each terminal's position, in the order they were drawn (`-`: deleted).
+    fn labels(&mut self) -> String {
+        let doc = self.h.doc();
+        let at = ecad_electrical::terminal_strips::terminal_blocks::positions(&doc, self.strip);
+        let of = |t: &ConnectionPointId| at.iter().find(|p| p.connection_points().any(|x| x == *t)).map_or("-", |p| p.label.as_str());
+        self.terms.iter().map(of).collect::<Vec<_>>().join(" ")
+    }
+
+    fn net(&mut self, i: usize) -> Option<Vec<ConnectionPointId>> {
+        let doc = self.h.doc();
+        let net = doc.connectivity().net_of_conductor(doc.ends_at(self.terms[i]).first()?.0)?;
+        Some(
+            self.terms
+                .iter()
+                .copied()
+                .filter(|t| doc.ends_at(*t).first().and_then(|(w, _)| doc.connectivity().net_of_conductor(*w)) == Some(net))
+                .collect(),
+        )
+    }
+
+    fn same_as_built(&mut self) {
+        let (kept, built) = self.h.cfg(|p| (p.reports().clone(), ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK)));
+        assert!(kept.strips.same_as(&built.strips), "strips differ:\nkept {:#?}\nbuilt {:#?}", kept.strips.strips, built.strips.strips);
+        assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location));
+    }
+}
+
+/// A strip with a jumper bar over 1…4, a partition after 3, a marker on 4 and a part line for 2 and 4.
+fn dressed(seed: u64) -> F {
+    let mut f = fixture(seed);
+    let s = f.strip.hex();
+    f.h.run("jumper", json!({"strip": s, "positions": "1-4"})).unwrap();
+    f.h.run("accessory", json!({"strip": s, "at": "3", "items": ["partition"]})).unwrap();
+    f.h.run("accessory", json!({"strip": s, "at": "4", "on": true, "items": ["marker"]})).unwrap();
+    f.h.run("partline", json!({"device": s, "add": {"part_number": "SL-1", "for": "2, 4"}})).unwrap();
+    f
+}
+
+#[test]
+fn an_inserted_spare_makes_room_and_joins_no_jumper_bar() {
+    let mut f = dressed(1);
+    let nets: Vec<_> = (0..6).map(|i| f.net(i)).collect();
+    let before = f.h.doc();
+    let v = f.edit("insert", "2");
+    assert_eq!(v["position"], "3", "{v}");
+    assert_eq!(f.labels(), "1 2 4 5 6 7");
+    assert_eq!(f.held("offer").as_deref(), Some("9"));
+    assert_eq!(f.held("jumper_bar.1").as_deref(), Some("1-2, 4-5"), "the new position is not in it");
+    assert_eq!(f.held("after.4").as_deref(), Some("partition"), "it stays after its terminal");
+    assert_eq!(f.held("after.3"), None);
+    let line = f.h.doc().devices()[&f.strip].accessories[0].applies_to.iter().map(|s| s.as_str().to_string()).collect::<Vec<_>>();
+    assert_eq!(line, ["2", "5"], "the part line follows its terminals");
+    assert_eq!((0..6).map(|i| f.net(i)).collect::<Vec<_>>(), nets, "no net changes");
+    f.h.run("undo", json!({})).unwrap();
+    assert!(f.h.doc() == before, "one undo takes it all back");
+}
+
+#[test]
+fn a_deleted_position_goes_from_the_page_and_leaves_its_wires_open() {
+    let mut f = dressed(2);
+    let (routes, items) = (f.h.doc().routes().len(), f.h.doc().items().len());
+    let v = f.edit("delete", "3");
+    assert!(v["message"].as_str().unwrap().contains("open"), "{v}");
+    assert!(v["message"].as_str().unwrap().contains("off page 1 "), "it names the page the symbol went from: {v}");
+    assert_eq!(f.labels(), "1 2 - 3 4 5");
+    assert_eq!(f.held("offer").as_deref(), Some("7"));
+    assert_eq!(f.held("jumper_bar.1").as_deref(), Some("1-3"));
+    assert_eq!(f.held("after.2").as_deref(), Some("partition"), "the partition stays where it is on the rail");
+    let doc = f.h.doc();
+    assert_eq!(doc.routes().len(), routes, "its wires stay");
+    assert!(doc.items().len() < items, "its symbol goes");
+    assert_eq!(f.net(0).map(|n| n.len()), Some(3), "the bar still joins the other three");
+
+    // A spare goes too, and a jumper bar left with one position goes with the other.
+    let v = f.edit("delete", "7");
+    assert!(!v["message"].as_str().unwrap().contains("page"), "a spare has no symbol: {v}");
+    assert_eq!(f.held("offer").as_deref(), Some("6"));
+    f.edit("delete", "1");
+    f.edit("delete", "1");
+    assert_eq!(f.held("jumper_bar.1"), None);
+}
+
+#[test]
+fn a_moved_terminal_takes_its_accessories_and_jumper_bar_with_it() {
+    let mut f = dressed(3);
+    let nets: Vec<_> = (0..6).map(|i| f.net(i)).collect();
+    let v = f.edit("down", "4");
+    assert_eq!(v["position"], "5", "{v}");
+    assert_eq!(f.labels(), "1 2 3 5 4 6");
+    assert_eq!(f.held("jumper_bar.1").as_deref(), Some("1-3, 5"));
+    assert_eq!((0..6).map(|i| f.net(i)).collect::<Vec<_>>(), nets, "no net changes");
+    f.edit("up", "5");
+    assert_eq!(f.labels(), "1 2 3 4 5 6");
+    assert_eq!(f.held("jumper_bar.1").as_deref(), Some("1-4"));
+    // Past a spare: the drawn terminal takes its number.
+    f.edit("down", "6");
+    assert_eq!(f.labels(), "1 2 3 4 5 7");
+    assert_eq!(f.held("offer").as_deref(), Some("8"));
+}
+
+#[test]
+fn an_edit_that_cannot_come_out_as_asked_is_refused() {
+    let mut f = fixture(4);
+    let s = f.strip.hex();
+    let ask = |edit: &str, at: &str| json!({"strip": s, "edit": edit, "at": at});
+    refused(&mut f.h, "stripposition", ask("up", "1"), &["already the first position"]);
+    refused(&mut f.h, "stripposition", ask("down", "7"), &["both spare"]);
+    refused(&mut f.h, "stripposition", ask("delete", "99"), &["has no position 99"]);
+    // Feed-through spares are given out before PE ones, so a PE spare cannot stand between them.
+    refused(&mut f.h, "stripposition", json!({"strip": s, "edit": "insert", "at": "2", "type": "x3"}), &["by type"]);
+}
+
+#[test]
+fn a_new_strip_needs_no_drawing() {
+    let mut f = fixture(5);
+    let v = f.h.run("stripnew", json!({"offer": "3+1PE"})).unwrap();
+    f.same_as_built();
+    let made: DeviceId = id(&v, "strip");
+    assert_ne!(v["tag"], "-X01");
+    assert_eq!(strip_value(&f.h.doc(), made, "offer").as_deref(), Some("3+1PE"));
+    let plan = f.h.run("stripplan", json!({"strip": made.hex()})).unwrap();
+    assert_eq!(plan["strips"][0]["rows"].as_array().unwrap().len(), 4, "a row for each spare: {plan}");
+    let taken = v["tag"].clone();
+    refused(&mut f.h, "stripnew", json!({"tag": taken}), &["already a terminal strip"]);
+    // Its first terminal drawn is its first position.
+    f.h.wire_pp(&[(400.0, 220.0), (400.0, 100.0)]).unwrap();
+    let v = f.h.run("terminalblocks", json!({"strip": made.hex(), "from": [390, 160], "to": [410, 160]})).unwrap();
+    assert_eq!(v["connection_points"][0]["position"], "1", "{v}");
+    f.same_as_built();
+}

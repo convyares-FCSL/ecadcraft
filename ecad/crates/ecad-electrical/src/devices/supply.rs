@@ -2,10 +2,11 @@
 //!
 //! # Semantics
 //! - A device is fed by the supply typed on the potentials of the nets its connection points are
-//!   on ([`ecad_model::connectivity::supply`]). Potentials with no supply are left out; when the
+//!   on ([`ecad_model::connectivity::supply`]). Potentials with no supply, and earths, are left out; when the
 //!   supplied ones disagree, the device's supply is not known and nothing is compared.
 //! - A three-phase motor's rated voltage is compared with the supply's line-to-line voltage, a
-//!   single-phase motor's with its line-to-neutral voltage, within the project's tolerance
+//!   single-phase motor's with its line-to-neutral voltage, or the one between two lines when it is connected
+//!   to two, within the project's tolerance
 //!   (`rating.supply_tolerance`, percent). No voltage is computed from another: a single-phase motor
 //!   on a three-phase supply with no line-to-neutral voltage is a row of its own. A motor on a
 //!   supply of the wrong system (three-phase on single-phase, any motor on DC) is a row too. The
@@ -13,7 +14,8 @@
 //! - A motor with no rated voltage is offered the voltage it sees (`suggested_voltage`); the offer
 //!   is taken only by the person, never written by itself.
 //! - [`read`] reads the typed form: `400/230 V 3~ 50 Hz` fills both voltages of a three-phase
-//!   supply, `230 V 1~` a single-phase one, `24 V DC` a DC one.
+//!   supply, `230 V 1~` a single-phase one, `120/240 V 1~` a split-phase one
+//!   (either voltage first: the lower is line-to-neutral), `24 V DC` a DC one.
 //!
 //! This module excludes tracing through a transformer or a power supply: a supply is the one typed
 //! on the potential.
@@ -21,6 +23,7 @@
 use std::collections::BTreeSet;
 
 use ecad_model::connectivity::supply::Supply;
+use ecad_model::connectivity::wiring::PotentialKind;
 use ecad_model::geometry::units::{Hertz, Volts};
 use ecad_model::objects::devices::{Motor, Phases};
 use ecad_model::{DeviceId, DeviceType, Document};
@@ -38,6 +41,8 @@ pub(crate) struct Fed {
     /// The first potential (by name) carrying it.
     pub(crate) potential: String,
     pub(crate) supply: Supply,
+    /// The device is single-phase between two of its lines, not from a line to the neutral.
+    pub(crate) between_lines: bool,
 }
 
 impl Fed {
@@ -45,6 +50,13 @@ impl Fed {
     pub(crate) fn source_words(&self) -> String {
         format!("From {}: {}", self.potential, self.supply)
     }
+}
+
+/// Whether device `c` is on a potential left out of the checks.
+pub(crate) fn on_left_out(doc: &Document, c: DeviceId) -> bool {
+    let conn = doc.connectivity();
+    let mut nets = doc.connection_points_of(c).filter_map(|(t, _)| conn.net_of_connection_point(t)).filter_map(|n| conn.net(n));
+    nets.any(|n| crate::checks::choice::carries_left_out(doc, n))
 }
 
 /// The supply feeding device `c`, when its nets' supplied potentials agree on one. O(its
@@ -60,12 +72,17 @@ pub(crate) fn fed(doc: &Document, c: DeviceId) -> Option<Fed> {
         .collect();
     let mut found: Option<Fed> = None;
     for id in names {
-        let Some(supply) = wiring.by_id(id).and_then(|p| p.supply) else { continue };
+        // The earth is the building's, whatever feeds the device.
+        let row = wiring.by_id(id).filter(|p| p.kind != Some(PotentialKind::Earth));
+        let Some(supply) = row.and_then(|p| p.supply) else { continue };
         match &found {
-            None => found = Some(Fed { potential: wiring.potential_name(id), supply }),
+            None => found = Some(Fed { potential: wiring.potential_name(id), supply, between_lines: false }),
             Some(f) if f.supply == supply => {}
             Some(_) => return None,
         }
+    }
+    if let Some(f) = &mut found {
+        f.between_lines = crate::circuits::supply::between_lines(doc, c).is_some();
     }
     found
 }
@@ -75,14 +92,17 @@ enum Unseen {
     Dc,
     ThreePhaseOnSingle,
     NoNeutral,
+    NoLines,
 }
 
-/// The voltage a motor of `phases` sees on `supply`, or why it is not known or cannot run there.
-fn seen(phases: Phases, supply: &Supply) -> Result<Volts, Unseen> {
+/// The voltage a motor of `phases` sees on `supply`, `between_lines` or not, or why it is not known or cannot run there.
+fn seen(phases: Phases, Fed { supply, between_lines, .. }: &Fed) -> Result<Volts, Unseen> {
     match (phases, supply) {
         (_, Supply::Dc { .. }) => Err(Unseen::Dc),
         (Phases::Three, Supply::Ac3 { line_to_line, .. }) => Ok(*line_to_line),
         (Phases::Three, Supply::Ac1 { .. }) => Err(Unseen::ThreePhaseOnSingle),
+        (Phases::Single, Supply::Ac3 { line_to_line, .. }) if *between_lines => Ok(*line_to_line),
+        (Phases::Single, Supply::Ac1 { line_to_line, .. }) if *between_lines => line_to_line.ok_or(Unseen::NoLines),
         (Phases::Single, Supply::Ac3 { line_to_neutral: Some(v), .. } | Supply::Ac1 { line_to_neutral: v, .. }) => Ok(*v),
         (Phases::Single, Supply::Ac3 { line_to_neutral: None, .. }) => Err(Unseen::NoNeutral),
     }
@@ -92,7 +112,7 @@ fn seen(phases: Phases, supply: &Supply) -> Result<Volts, Unseen> {
 pub(crate) fn suggested_voltage(motor: &Motor, fed: &Fed) -> Option<Volts> {
     match motor.rated_voltage {
         Some(_) => None,
-        None => seen(motor.phases, &fed.supply).ok(),
+        None => seen(motor.phases, fed).ok(),
     }
 }
 
@@ -106,17 +126,19 @@ pub(crate) fn tolerance(doc: &Document) -> f64 {
 /// known.
 pub(crate) fn motor_mismatch(tag: &str, motor: &Motor, fed: &Fed, tolerance: f64) -> Option<Sentence> {
     let from = format!("{} ({})", fed.potential, fed.supply);
-    let said = |s: Sentence| s.with("tag", tag).with("from", from.clone());
-    match seen(motor.phases, &fed.supply) {
+    let said = |s: Sentence| s.with("tag", Fill::own(tag)).with("from", Fill::own(from.clone())).also(fed.supply.to_string());
+    match seen(motor.phases, fed) {
         Err(Unseen::Dc) => return Some(said(Sentence::new("{tag} is on a DC supply, {from}"))),
         Err(Unseen::ThreePhaseOnSingle) => return Some(said(Sentence::new("{tag} is a three-phase motor on a single-phase supply, {from}"))),
         Err(Unseen::NoNeutral) => return Some(said(Sentence::new("{tag} is single-phase: supply line-to-neutral voltage unknown, {from}"))),
+        Err(Unseen::NoLines) => return Some(said(Sentence::new("{tag} is between two lines: the voltage between them is not typed, {from}"))),
         Ok(v) => {
             if let Some(rated) = motor.rated_voltage
                 && (rated.0 - v.0).abs() > v.0 * tolerance / 100.0
             {
                 let between = match motor.phases {
                     Phases::Three => Fill::Word("line-to-line"),
+                    Phases::Single if fed.between_lines => Fill::Word("line-to-line"),
                     Phases::Single => Fill::Word("line-to-neutral"),
                 };
                 return Some(
@@ -144,7 +166,7 @@ pub(crate) fn motor_of(doc: &Document, c: DeviceId) -> Option<&Motor> {
     }
 }
 
-/// Read a typed supply: `400/230 V 3~ 50 Hz`, `400 V 3~`, `230 V 1~`, `24 V DC` (`3ph`, `1ph`,
+/// Read a typed supply: `400/230 V 3~ 50 Hz`, `400 V 3~`, `230 V 1~`, `120/240 V 1~`, `24 V DC` (`3ph`, `1ph`,
 /// `AC` and a decimal comma also read). Phases and system are said, never guessed.
 ///
 /// # Errors
@@ -200,8 +222,9 @@ pub(crate) fn read(text: &str) -> Result<Supply, CmdError> {
         (true, ..) => return Err(CmdError::refused("a DC supply has one voltage and no phases or frequency")),
         (false, true, true, _) => return Err(CmdError::refused("it says both 3~ and 1~")),
         (false, true, false, ln) => Supply::Ac3 { line_to_line: Volts(v), line_to_neutral: ln.map(Volts), frequency },
-        (false, false, true, None) => Supply::Ac1 { line_to_neutral: Volts(v), frequency },
-        (false, false, true, Some(_)) => return Err(CmdError::refused("a single-phase supply has one voltage, line-to-neutral")),
+        (false, false, true, None) => Supply::Ac1 { line_to_neutral: Volts(v), line_to_line: None, frequency },
+        // Split phase, written either way round: a line is always less to the neutral than to the other line.
+        (false, false, true, Some(u)) => Supply::Ac1 { line_to_neutral: Volts(v.min(u)), line_to_line: Some(Volts(v.max(u))), frequency },
         (false, false, false, _) => return Err(CmdError::refused("say the phases (3~ or 1~) or DC")),
     };
     match supply.problem() {
@@ -215,7 +238,7 @@ mod tests {
     use super::*;
 
     fn fed(supply: Supply) -> Fed {
-        Fed { potential: "L1".into(), supply }
+        Fed { potential: "L1".into(), supply, between_lines: false }
     }
     const THREE: Supply = Supply::Ac3 { line_to_line: Volts(400.0), line_to_neutral: Some(Volts(230.0)), frequency: Some(Hertz(50.0)) };
     const THREE_NO_N: Supply = Supply::Ac3 { line_to_line: Volts(400.0), line_to_neutral: None, frequency: None };
@@ -231,7 +254,7 @@ mod tests {
             motor_mismatch("-M1", &m(Phases::Three, 230.0), &fed(THREE), 5.0).map(|s| s.english()).as_deref(),
             Some("-M1 is rated 230 V; its supply gives 400 V line-to-line, L1 (400/230 V 3~ 50 Hz)")
         );
-        let one = Supply::Ac1 { line_to_neutral: Volts(230.0), frequency: None };
+        let one = Supply::Ac1 { line_to_neutral: Volts(230.0), line_to_line: None, frequency: None };
         assert_eq!(
             motor_mismatch("-M1", &Motor::empty(Phases::Three), &fed(one), 5.0).map(|s| s.english()).as_deref(),
             Some("-M1 is a three-phase motor on a single-phase supply, L1 (230 V 1~)")
@@ -273,6 +296,8 @@ mod tests {
             ("400 V 3ph", "400 V 3~"),
             ("400 VAC 3~", "400 V 3~"),
             ("230 V 1~ 60 Hz", "230 V 1~ 60 Hz"),
+            ("120/240 V 1~ 60 Hz", "120/240 V 1~ 60 Hz"),
+            ("240/120 V 1ph 60 Hz", "120/240 V 1~ 60 Hz"),
             ("24 V DC", "24 V DC"),
             ("24VDC", "24 V DC"),
             ("12,5 V DC", "12.5 V DC"),
@@ -285,7 +310,7 @@ mod tests {
             ("400 V", "say the phases"),
             ("50 Hz 3~", "a supply needs its voltage"),
             ("230/400 V 3~", "A supply's line-to-neutral voltage is below"),
-            ("400/230 V 1~", "a single-phase supply has one voltage"),
+            ("240/240 V 1~", "A supply's line-to-neutral voltage is below"),
             ("24 V DC 50 Hz", "a DC supply has one voltage"),
             ("400 V 3~ 1~", "it says both"),
             ("400 kV 3~", "'kv' does not read"),

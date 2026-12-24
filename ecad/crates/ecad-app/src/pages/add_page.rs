@@ -3,15 +3,16 @@
 //! Project tab. ECAD never adds these pages by itself.
 //!
 //! The person picks the kind (the open Project area's kind first), where it goes (no folder, a
-//! folder of the Book, or a new folder whose start number is filled in with the next free hundred)
+//! folder of the Book, or a new folder whose start number is filled in with the next free hundred), for a
+//! terminal plan or terminal strips page which strip it shows (all of them, or one),
 //! and sees the page number it will get, which they may change. Add runs one registered command,
-//! `newpage {generated, folder | new_folder {name, start}, number}`: a new folder and its page are one
+//! `newpage {generated, strip, folder | new_folder {name, start}, number}`: a new folder and its page are one
 //! transaction, so one undo removes both.
 //!
 //! Update map: none. The folders, the numbers and the suggested start are read when the dialog
 //! opens and when the kind or the place changes; commits while it is open do not reach it.
 
-use ecad_model::{FolderId, GenKind};
+use ecad_model::{DeviceId, FolderId, GenKind};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry};
 use ecad_widgets::dialog::{Dialog, action};
@@ -22,6 +23,7 @@ use eframe::egui;
 pub const DIALOG_ID: &str = "ecad.addpage.dialog";
 /// Stable ids (author ids) of its fields and buttons.
 pub const KIND: &str = "ecad.addpage.kind";
+pub const STRIP: &str = "ecad.addpage.strip";
 pub const PLACE: &str = "ecad.addpage.place";
 pub const FOLDER_NAME: &str = "ecad.addpage.folder.name";
 pub const FOLDER_START: &str = "ecad.addpage.folder.start";
@@ -46,12 +48,15 @@ impl Offer {
 }
 
 /// Every kind, in the order the list shows them.
-pub const OFFERS: [Offer; 9] = [
+pub const OFFERS: [Offer; 12] = [
     Offer { kind: GenKind::PlcRack, graphic: false },
     Offer { kind: GenKind::IoList, graphic: false },
     Offer { kind: GenKind::TerminalBlocks, graphic: false },
     Offer { kind: GenKind::TerminalBlocks, graphic: true },
     Offer { kind: GenKind::Cables, graphic: false },
+    Offer { kind: GenKind::CableTypes, graphic: false },
+    Offer { kind: GenKind::Wires, graphic: false },
+    Offer { kind: GenKind::WireTypes, graphic: false },
     Offer { kind: GenKind::BomLocation, graphic: false },
     Offer { kind: GenKind::Cover, graphic: false },
     Offer { kind: GenKind::Contents, graphic: false },
@@ -69,12 +74,14 @@ pub enum Place {
     NewFolder,
 }
 
-/// What the app reads for the dialog: the Book's folders (by path) and the suggested start.
+/// What the app reads for the dialog: the Book's folders (by path), the suggested start and the terminal strips.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Book {
     pub folders: Vec<(FolderId, String)>,
     /// The next free hundred above every page number and folder start (`800`).
     pub next_start: String,
+    /// The terminal strips, by tag.
+    pub strips: Vec<(DeviceId, String)>,
 }
 
 /// The dialog's state.
@@ -82,6 +89,8 @@ pub struct Book {
 pub struct AddPage {
     pub offer: usize,
     pub book: Book,
+    /// The strip a terminal plan or terminal strips page shows: 0 every strip; 1..=n: that one of the Book's.
+    pub strip: usize,
     /// 0: no folder; 1..=n: the folders; n + 1: a new folder.
     pub place: usize,
     pub folder_name: String,
@@ -112,6 +121,7 @@ impl AddPage {
         AddPage {
             offer,
             book,
+            strip: 0,
             place: 0,
             folder_name: String::new(),
             folder_start,
@@ -125,6 +135,12 @@ impl AddPage {
     /// The kind chosen.
     pub fn chosen(&self) -> Offer {
         OFFERS.get(self.offer).copied().unwrap_or(OFFERS[0])
+    }
+
+    /// The one strip the page shows; `None` for every strip, and for a page of another kind.
+    pub fn one_strip(&self) -> Option<DeviceId> {
+        let i = (self.chosen().kind == GenKind::TerminalBlocks).then_some(self.strip)?.checked_sub(1)?;
+        self.book.strips.get(i).map(|(c, _)| *c)
     }
 
     /// Where the page goes.
@@ -181,6 +197,13 @@ impl AddPage {
         prim::property_row(ui, tr!("cables.detail.page"), |ui| {
             changed |= Select::new(&mut self.offer, &kinds, tr!("cables.detail.page")).author_id(KIND).width(FIELD_WIDTH).show(ui).changed();
         });
+        if self.chosen().kind == GenKind::TerminalBlocks {
+            let strips: Vec<&str> =
+                std::iter::once(tr!("pages.add_page.all_strips")).chain(self.book.strips.iter().map(|(_, tag)| tag.as_str())).collect();
+            prim::property_row(ui, tr!("terminal_strips.detail.strip"), |ui| {
+                Select::new(&mut self.strip, &strips, tr!("terminal_strips.detail.strip")).author_id(STRIP).width(FIELD_WIDTH).show(ui);
+            });
+        }
         let mut places: Vec<String> = vec![tr!("pages.add_page.no_folder").to_string()];
         places.extend(self.book.folders.iter().map(|(_, p)| p.clone()));
         places.push(tr!("pages.add_page.new_folder").to_string());
@@ -215,6 +238,18 @@ impl AddPage {
     }
 }
 
+/// The terminal strips of `doc`, by tag in natural order.
+fn strips_of(doc: &ecad_model::Document) -> Vec<(DeviceId, String)> {
+    let mut strips: Vec<(DeviceId, String)> = doc
+        .devices()
+        .keys()
+        .filter(|c| ecad_electrical::terminal_strips::strip_of(doc, **c).is_some())
+        .map(|c| (*c, ecad_electrical::devices::tags::tag_words(doc, *c)))
+        .collect();
+    strips.sort_by_cached_key(|(c, tag)| (ecad_electrical::locations::natural_key(tag), *c));
+    strips
+}
+
 /// The offer a Project area starts the dialog on.
 pub fn offer_for(tab: crate::shell::ListsView) -> usize {
     use crate::shell::ListsView;
@@ -223,7 +258,8 @@ pub fn offer_for(tab: crate::shell::ListsView) -> usize {
         ListsView::TerminalBlocks => GenKind::TerminalBlocks,
         ListsView::Cables => GenKind::Cables,
         ListsView::Devices | ListsView::Reports => GenKind::BomLocation,
-        ListsView::Wires | ListsView::Power | ListsView::Checks => GenKind::Contents,
+        ListsView::Wires => GenKind::Wires,
+        ListsView::Power | ListsView::Checks => GenKind::Contents,
     };
     OFFERS.iter().position(|o| o.kind == kind).unwrap_or(0)
 }
@@ -234,7 +270,11 @@ impl crate::shell::app::App {
         let Some(p) = self.project.clone() else { return };
         let book = p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
-            Book { folders: ecad_electrical::pages::page_types::folder_paths(doc), next_start: ecad_electrical::pages::page_types::next_start(doc) }
+            Book {
+                folders: ecad_electrical::pages::page_types::folder_paths(doc),
+                next_start: ecad_electrical::pages::page_types::next_start(doc),
+                strips: strips_of(doc),
+            }
         });
         let Ok(book) = book else { return };
         self.dialogs.add_page = Some(AddPage::new(offer_for(tab), book, !self.project_writable()));
@@ -295,6 +335,9 @@ impl crate::shell::app::App {
         let mut v = serde_json::json!({"generated": ecad_model::Word::word(offer.kind)});
         if offer.graphic {
             v["style"] = serde_json::json!(ecad_electrical::defaults::strip_pages::GRAPHIC);
+        }
+        if let Some(strip) = d.one_strip() {
+            v["strip"] = serde_json::json!(strip.hex());
         }
         match d.where_to() {
             Place::NoFolder => {}

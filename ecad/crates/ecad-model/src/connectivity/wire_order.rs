@@ -25,6 +25,9 @@
 //!   (strip jumpers and a device's own bridges join nets but never carry a wire). Nets whose points
 //!   did not change keep their wires untouched, even when their routes are redrawn.
 //!
+//! - **The screens** ([`screens`]): the one pairing that follows a cable and not the drawing alone. A cable's drain core
+//!   that lands on another line runs between the cable's own two ends.
+//!
 //! This module excludes where routes are drawn (the planners) and the over-count check's message.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -288,6 +291,15 @@ fn reached_through(doc: &Document, r: RouteId, end: usize) -> BTreeSet<Connectio
     found
 }
 
+/// The device points route `r` leads to, both ways along it: its own, and those reached through the lines it meets at a
+/// T and beyond arrows and cable references. Where there are more than two, the drawing leaves a choice of which two
+/// the wire on `r` joins.
+pub fn points_of_line(doc: &Document, r: RouteId) -> BTreeSet<ConnectionPointId> {
+    let mut points = reached_through(doc, r, 0);
+    points.extend(reached_through(doc, r, 1));
+    points
+}
+
 /// Where a core on route `r` belongs: on the wire the route carries
 /// once both ends have landed, else on the route with the one end that has landed.
 /// [`CorePosition::Unplaced`] when the route is gone.
@@ -372,6 +384,80 @@ pub fn cores(doc: &Document, ops: &[Op]) -> Vec<Op> {
         out.extend(Op::modify_cable(cable, c, Cable { cores: members, ..c.clone() }));
     }
     out
+}
+
+/// The screens pass, run in the same transaction after [`cores`]: a cable's drain core whose line lands on another
+/// line (a T, also beyond an arrow) runs between the cable's own two ends. Its wire keeps the end its line lands on and
+/// takes, for the other, a point the T leads to on a device the cable's other cores go to from there. `ops` are the
+/// transaction's, those of the earlier passes included.
+///
+/// # Semantics
+/// - Only drain cores of the cables `ops` make or change: any other wire at a T stays as [`rewrite`] paired it, and so
+///   does a net whose order a person fixed.
+/// - Nothing changes when the other end is on such a device already, when none of the points the T leads to is, or when
+///   the new pair would close a loop and leave a point with no wire.
+/// - The new wire has the values of the one it replaces, and its place in the net's order and in the cable.
+pub(crate) fn screens(doc: &Document, ops: &[Op]) -> Vec<Op> {
+    let cables: BTreeSet<crate::naming::id::CableId> = ops
+        .iter()
+        .filter_map(|op| match op {
+            Op::CreateCable { id, .. } | Op::ModifyCable { id, .. } => Some(*id),
+            _ => None,
+        })
+        .collect();
+    let mut drains: Vec<(crate::naming::id::CableId, WireId)> = cables
+        .into_iter()
+        .filter_map(|k| Some((k, doc.cables.get(&k)?)))
+        .flat_map(|(k, c)| c.cores.iter().filter(|m| m.is_drain()).filter_map(move |m| Some((k, m.wire()?))))
+        .collect();
+    if drains.is_empty() {
+        return Vec::new();
+    }
+    let mut pass = Rewrite::new(doc, ops);
+    drains.sort_by_cached_key(|(_, w)| doc.wires.get(w).map(|x| x.ends.map(|t| pass.point_order(t))));
+    // One screen a net at a time, each worked out from the wires as they stand: the caller runs the pass again until
+    // it changes nothing.
+    let mut nets: BTreeSet<NetId> = BTreeSet::new();
+    let mut out = Vec::new();
+    for (cable, w) in drains {
+        let Some(wire) = doc.wires.get(&w).filter(|x| !x.order_fixed && !nets.contains(&x.net)) else { continue };
+        let Some(ends) = pass.own_ends(cable, w, wire) else { continue };
+        nets.insert(wire.net);
+        let mut new = Wire::new(wire.net, pass.ids.fresh(), ends[0], ends[1]);
+        new.net_order = wire.net_order;
+        let id = pass.fresh_wire();
+        out.push(Op::CreateWire { id, wire: wire.values_onto(&new) });
+        for k in doc.cables_of(w) {
+            let Some(c) = doc.cables.get(&k) else { continue };
+            let mut after = c.clone();
+            for m in after.cores.iter_mut().filter(|m| m.wire() == Some(w)) {
+                m.position = CorePosition::Wire(id);
+            }
+            out.extend(Op::modify_cable(k, c, after));
+        }
+        out.push(Op::DeleteWire { id: w, wire: wire.clone() });
+    }
+    out
+}
+
+/// The cable screen route `r` is part of: the drain core's wire with one end each way along the route, also when the
+/// route itself lands on no device point (from an arrow to a T). `None` for every route that is no screen.
+pub fn screen_of_route(doc: &Document, r: RouteId, net: &[WireId]) -> Option<WireId> {
+    let drains: Vec<WireId> = net
+        .iter()
+        .copied()
+        .filter(|w| doc.cables_of(*w).iter().filter_map(|k| doc.cables.get(k)).any(|c| c.cores.iter().any(|m| m.is_drain() && m.wire() == Some(*w))))
+        .collect();
+    if drains.is_empty() {
+        return None;
+    }
+    let (a, b) = (reached_through(doc, r, 0), reached_through(doc, r, 1));
+    drains.into_iter().find(|w| {
+        doc.wires.get(w).is_some_and(|x| {
+            let [p, q] = x.ends;
+            (a.contains(&p) && b.contains(&q)) || (a.contains(&q) && b.contains(&p))
+        })
+    })
 }
 
 #[derive(Default)]
@@ -984,6 +1070,54 @@ impl<'a> Rewrite<'a> {
             },
             CorePosition::Wire(_) | CorePosition::Unplaced => None,
         }
+    }
+
+    /// The ends drain core wire `w` of `cable` runs between, when they are not the ones it has ([`screens`]).
+    fn own_ends(&self, cable: crate::naming::id::CableId, w: WireId, wire: &Wire) -> Option<[ConnectionPointId; 2]> {
+        let doc = self.doc;
+        let device = |t: ConnectionPointId| doc.connection_points.get(&t).and_then(|x| x.device());
+        let others: Vec<[Option<crate::naming::id::DeviceId>; 2]> = doc
+            .cables
+            .get(&cable)?
+            .cores
+            .iter()
+            .filter(|m| !m.is_drain())
+            .filter_map(|m| Some(doc.wires.get(&m.wire()?)?.ends.map(device)))
+            .collect();
+        [0, 1].into_iter().find_map(|i| {
+            let (here, there) = (wire.ends[i], wire.ends[1 - i]);
+            let own = device(here)?;
+            // The devices the cable's other cores go to from the device this end is on.
+            let far: BTreeSet<_> =
+                others.iter().filter_map(|[a, b]| if *a == Some(own) { *b } else { a.filter(|_| *b == Some(own)) }).filter(|d| *d != own).collect();
+            if far.is_empty() || device(there).is_some_and(|d| far.contains(&d)) {
+                return None;
+            }
+            let line = doc.routes_at(here).find(|r| wire_of_route(doc, *r) == Some(w))?;
+            let end = doc.routes.get(&line)?.ends.iter().position(|e| *e == RouteEnd::Point(here))?;
+            let beyond = self.beyond(wire.net, w, there);
+            let to = reached_through(doc, line, 1 - end)
+                .into_iter()
+                .filter(|t| beyond.contains(t) && device(*t).is_some_and(|d| far.contains(&d)))
+                .min_by_key(|t| (doc.ends_at(*t).len() >= accepts(doc, *t), self.point_order(*t)))?;
+            let mut ends = wire.ends;
+            ends[1 - i] = to;
+            Some(ends)
+        })
+    }
+
+    /// The points of `net` its wires join to `from` without wire `without`.
+    fn beyond(&self, net: NetId, without: WireId, from: ConnectionPointId) -> BTreeSet<ConnectionPointId> {
+        let mut out = BTreeSet::new();
+        let mut todo = vec![from];
+        while let Some(t) = todo.pop() {
+            if !out.insert(t) {
+                continue;
+            }
+            let wires = self.doc.ends_at(t).into_iter().filter(|(w, _)| *w != without).filter_map(|(w, _)| self.doc.wires.get(&w));
+            todo.extend(wires.filter(|x| x.net == net).flat_map(|x| x.ends));
+        }
+        out
     }
 
     /// The points joined to `t` by routes of `c` without passing another point.

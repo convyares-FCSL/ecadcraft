@@ -117,7 +117,7 @@ impl PowerView {
 
     /// The tree as read: the walks, then the potentials attached through.
     fn attach(&mut self, doc: &Document) {
-        let mut tree = LoadTree { sources: self.base.clone(), unfed: BTreeMap::new() };
+        let mut tree = LoadTree { sources: self.base.clone(), ..LoadTree::default() };
         load_tree::attach_through(doc, &mut tree);
         self.tree = tree;
     }
@@ -334,6 +334,7 @@ impl PowerScope {
             | Effect::Folder { .. }
             | Effect::Standard { .. }
             | Effect::FieldRule { .. }
+            | Effect::CheckChoice
             | Effect::Project { .. }
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }

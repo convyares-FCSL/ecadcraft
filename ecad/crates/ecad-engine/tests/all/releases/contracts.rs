@@ -154,7 +154,8 @@ fn prerelease_groups_the_check_and_records_nothing() {
     assert!(group("errors").is_null());
     assert_eq!(v["writes"][0]["file"], "D-1001 Rev B.pdf");
     assert!(v["writes"].as_array().unwrap().iter().any(|w| w["file"] == "D-1001 Rev B checks.csv"));
-    assert_eq!(v["not_included"][0], json!({"slot": "terminal-block-plan", "why": ecad_electrical::releases::release::NO_STRIPS}));
+    let left_out = json!({"slot": "terminal-block-plan", "why": ecad_electrical::releases::release::NO_STRIPS});
+    assert!(v["not_included"].as_array().unwrap().contains(&left_out), "{v}");
     assert_eq!(v["folder"], json!(folder(&f, "B").to_string_lossy()));
     assert_eq!(v["exists"], false);
     // Each refusal is said up front: never saved, a needed field empty, read-only.
@@ -163,6 +164,46 @@ fn prerelease_groups_the_check_and_records_nothing() {
     f.h.cfg(|p| p.path = Some("x/demo.ecad".into()));
     f.h.run("revision", json!({"drawn": null})).unwrap();
     assert_eq!(f.h.run("prerelease", json!({})).unwrap()["refusal"], ecad_electrical::releases::revisions::FILL_FIRST);
+}
+
+/// A release says what its checks left out, and keeps it on the revision, in the manifest and in `checks.csv`.
+#[test]
+fn a_release_says_how_many_rows_are_ignored_and_which_checks_are_off() {
+    let mut f = fixture("left-out");
+    let rows = f.h.run("checks", json!({"kinds": ["orphan-reference"]})).unwrap();
+    f.h.run("ignorecheck", json!({"finding": rows["checks"][0]["finding"], "reason": "Continues in the next book"})).unwrap();
+    f.h.run("checkrule", json!({"check": "loose-wire", "on": "no"})).unwrap();
+    f.h.run("wiresettings", json!({"potentials": [{"name": "L1", "prefix": ""}, {"name": "L2", "prefix": "", "checked": false}]})).unwrap();
+    let pre = f.h.run("prerelease", json!({})).unwrap();
+    assert_eq!((&pre["ignored"], &pre["checks_off"]), (&json!(1), &json!(["loose-wire"])), "{pre}");
+    let v = f.h.run("release", json!({})).unwrap();
+    let said = v["message"].as_str().unwrap();
+    assert!(said.contains("1 row ignored") && said.contains("1 check off: Loose wire") && said.contains("1 potential not checked: L2"), "{said}");
+    let out = folder(&f, "B");
+    let m = manifest(&out);
+    assert_eq!((&m["checks"]["ignored"], &m["checks"]["off"]), (&json!(1), &json!(["loose-wire"])));
+    assert_eq!(m["checks"]["potentials_not_checked"], json!(["L2"]));
+    let csv = std::fs::read_to_string(out.join("D-1001 Rev B checks.csv")).unwrap();
+    let line = |word: &str| csv.lines().find(|l| l.contains(word)).unwrap_or_else(|| panic!("{word}: {csv}")).to_string();
+    assert!(line("-C01 /?").contains("Continues in the next book"), "{csv}");
+    assert!(line("Loose wire").contains("off"), "{csv}");
+    assert!(line("Potential not checked").contains("L2"), "{csv}");
+    let row = f.h.p(|p| ecad_electrical::releases::revisions::issued(p.ledger.document()).into_iter().next().unwrap());
+    let left = row.left_out.expect("on the revision");
+    assert_eq!((left.ignored, left.off.iter().map(|k| k.name()).collect::<Vec<_>>()), (1, vec!["loose-wire"]));
+    assert_eq!(left.potentials.iter().map(|p| p.as_str()).collect::<Vec<_>>(), ["L2"]);
+}
+
+/// Released beside a folder that is there already, the revision names the folder it was written to.
+#[test]
+fn keep_both_records_the_folder_written() {
+    let mut f = fixture("keep-both-record");
+    f.h.run("release", json!({"rev": "A"})).unwrap();
+    std::fs::rename(folder(&f, "A"), folder(&f, "B")).unwrap();
+    let v = f.h.run("release", json!({"existing": "keep-both"})).unwrap();
+    let row = f.h.p(|p| ecad_electrical::releases::revisions::issued(p.ledger.document()).into_iter().next().unwrap());
+    let recorded = row.released.unwrap();
+    assert!(v["folder"].as_str().unwrap().ends_with(&recorded), "{recorded}: {v}");
 }
 
 /// Releasing writes the folder from the state as issued, issues with the revision's `released`
@@ -214,8 +255,8 @@ fn release_issues_saves_and_writes_a_stamped_folder() {
     assert_eq!(m["issued"]["point"], head);
     assert_eq!(m["checks"]["accepted_errors"], false);
     assert!(m["written"].as_str().unwrap().ends_with('Z'));
-    // No strips: no terminal plan; no PLC cards: no I/O list and no PLC racks.
-    assert_eq!(m["not_included"].as_array().unwrap().len(), 3, "no strips, no PLC cards");
+    // No strips: no terminal plan; only cable cores: no wire types; no PLC cards: no I/O list and no PLC nodes.
+    assert_eq!(m["not_included"].as_array().unwrap().len(), 4, "no strips, no loose wire, no PLC cards: {m}");
     for file in m["files"].as_array().unwrap() {
         let bytes = std::fs::read(out.join(file["name"].as_str().unwrap())).unwrap();
         assert_eq!(file["sha256"], release::sha256_hex(&bytes), "{file}");
@@ -224,7 +265,7 @@ fn release_issues_saves_and_writes_a_stamped_folder() {
     let pdf = std::fs::read(out.join("D-1001 Rev B.pdf")).unwrap();
     assert!(pdf.starts_with(b"%PDF"));
     let checks = std::fs::read_to_string(out.join("D-1001 Rev B checks.csv")).unwrap();
-    assert!(checks.starts_with("\u{feff}Severity,Group,Kind,Where,What,Accepted\r\n"), "{checks}");
+    assert!(checks.starts_with("\u{feff}Severity,Group,Kind,Where,What,Accepted,Ignored,Reason\r\n"), "{checks}");
     assert!(checks.contains("warning,Orphans,Cable reference with no other end,"), "{checks}");
     assert!(checks.contains("-C01 /?"), "{checks}");
     // What was printed is the state as issued: its title block and revision list read Rev B.
@@ -262,7 +303,7 @@ fn errors_need_release_anyway() {
     let out = folder(&f, "B");
     assert_eq!(manifest(&out)["checks"]["accepted_errors"], true);
     let checks = std::fs::read_to_string(out.join("D-1001 Rev B checks.csv")).unwrap();
-    assert!(checks.contains("error,Errors,Net joins two potentials,") && checks.contains(",yes\r\n"), "{checks}");
+    assert!(checks.contains("error,Errors,Net joins two potentials,") && checks.contains(",yes,,\r\n"), "{checks}");
 }
 
 /// Provisional items refuse a release without a choice, with both ways forward;
@@ -608,11 +649,9 @@ fn a_release_writes_the_terminal_block_plan_and_cable_schedule() {
     // The spare core is a spare by tick.
     not_used(&mut f.h, f.c1, &["GNYE"]);
     let pre = f.h.run("prerelease", json!({})).unwrap();
-    // Only the PLC lists are left out (no PLC cards): the I/O list and the PLC racks.
-    assert!(
-        pre.get("not_included").is_none_or(|n| n.as_array().is_some_and(|a| a.iter().all(|x| x["slot"] == "io-list" || x["slot"] == "plc-racks"))),
-        "{pre}"
-    );
+    // Left out: the PLC lists (no PLC cards) and the wire types (every wire is a cable's core).
+    let left_out: Vec<&str> = pre["not_included"].as_array().unwrap().iter().map(|x| x["slot"].as_str().unwrap()).collect();
+    assert_eq!(left_out, ["wire-types", "plc-racks", "io-list"], "{pre}");
     let v = f.h.run("release", json!({})).unwrap();
     let out = folder(&f, "B");
     assert!(v["message"].as_str().unwrap().contains("5 lists"), "{v}");
@@ -621,12 +660,12 @@ fn a_release_writes_the_terminal_block_plan_and_cable_schedule() {
     let mut lines = plan.lines();
     assert_eq!(
         lines.next().unwrap().trim_start_matches('\u{feff}'),
-        "tag,location,offered,label,type,state,clamp1_target,clamp1_wire,bridge_group,clamp2_wire,cable,core,clamp2_target,place,kind,accessory,gap,marker,jumper_bars"
+        "Strip,Location,Offer,Terminal,Terminal type,State,Clamp 1 target,Clamp 1 cable,Clamp 1 core,Clamp 1 wire,Bridges,Clamp 2 wire,Clamp 2 cable,Clamp 2 core,Clamp 2 target,Place,Row,Accessory,Accessory at,Manufacturer,Manufacturer Part No,Marker,Jumper bars"
     );
     assert_eq!(lines.count(), 3, "{plan}");
     let schedule = read("cable schedule");
     let rows: Vec<&str> = schedule.lines().collect();
-    assert_eq!(rows[0].trim_start_matches('\u{feff}'), "cable,type,offer,label,state,wire,from,to");
+    assert_eq!(rows[0].trim_start_matches('\u{feff}'), "Cable,Cable type,Cores offered,Core,State,Wire number,From,To");
     assert_eq!(rows.len(), 1 + 4, "{schedule}");
     let spare = rows.iter().find(|r| r.contains(",spare,")).unwrap();
     assert!(spare.ends_with("spare,,,"), "a spare core: no wire, from or to: {spare}");

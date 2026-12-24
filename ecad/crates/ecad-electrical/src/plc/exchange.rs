@@ -1,5 +1,5 @@
 //! Tag tables in and out:
-//! **Export tags** writes a rack's (or every rack's) tagged channels as a tag table;
+//! **Export PLC variables** writes a rack's (or every rack's) tagged channels as a tag table;
 //! **Import an I/O list** fills channels' tags and descriptions from one, one way.
 //!
 //! # Semantics
@@ -77,7 +77,7 @@ impl Export {
     pub(crate) fn left_out_words(&self) -> String {
         let mut parts = Vec::new();
         if self.no_tag > 0 {
-            parts.push(format!("{} without a tag", self.no_tag));
+            parts.push(format!("{} without a PLC variable", self.no_tag));
         }
         if self.no_address > 0 {
             parts.push(format!("{} without an address", self.no_address));
@@ -99,7 +99,7 @@ pub(crate) fn export_rows(doc: &Document, plc: &Plc, rack: Option<DeviceId>, f: 
             continue;
         }
         for row in iolist::rows_of(doc, plc, card) {
-            if row.state == crate::plc::ChannelState::Spare && row.tag.is_none() {
+            if row.is_free() {
                 continue;
             }
             let Some(name) = row.tag.clone() else {
@@ -171,7 +171,7 @@ pub(crate) struct Fill {
 }
 
 impl Fill {
-    /// `9 tags and 9 descriptions set on -A03; 1 row at an address no card has (%I8.0).`
+    /// `9 tags and 9 descriptions set on -A03; 1 row at an address no slot has (%I8.0).`
     pub(crate) fn words(&self) -> String {
         let n = |k: usize, one: &str, many: &str| format!("{k} {}", if k == 1 { one } else { many });
         let mut s = if self.tags + self.descriptions == 0 {
@@ -179,7 +179,7 @@ impl Fill {
         } else {
             format!(
                 "{} and {} set on {}",
-                n(self.tags, "tag", "tags"),
+                n(self.tags, "PLC variable", "PLC variables"),
                 n(self.descriptions, "description", "descriptions"),
                 self.cards.iter().take(6).cloned().collect::<Vec<_>>().join(", ")
             )
@@ -190,7 +190,7 @@ impl Fill {
         if !self.no_card.is_empty() {
             let at: Vec<String> = self.no_card.iter().take(3).map(|a| tagtable::percent(a)).collect();
             let more = if self.no_card.len() > 3 { ", …" } else { "" };
-            s.push_str(&format!("; {} at an address no card has ({}{more})", n(self.no_card.len(), "row", "rows"), at.join(", ")));
+            s.push_str(&format!("; {} at an address no slot has ({}{more})", n(self.no_card.len(), "row", "rows"), at.join(", ")));
         }
         s.push('.');
         s
@@ -268,7 +268,7 @@ pub(crate) fn plan_fill(doc: &Document, plc: &Plc, rows: &[TagRow], tags: bool, 
                         format!("{}{a}", crate::plc::channels::channel_words(doc, c, j))
                     };
                     return Err(CmdError::refused(format!(
-                        "The import would give two channels the tag \"{tag}\": {} and {}. Nothing was imported.",
+                        "The import would give two channels the PLC variable \"{tag}\": {} and {}. Nothing was imported.",
                         words(first),
                         words((card.id, i))
                     )));

@@ -63,10 +63,13 @@ pub(crate) fn cable_value(doc: &Document, o: ObjectRef, key: &str, value: Option
     if crate::styles::cable::is_purpose_key(key) {
         return Ok(crate::styles::cable::purpose_ops(doc, k, key, value)?.into_iter().next());
     }
-    // Its part's fields and its run length: cableedit's rules (a half of the part pairs with the other half it has).
+    // Its part's fields, its run length and its glands: cableedit's rules (a half of the part pairs with the other half it has).
     {
         use crate::cables::CableField as F;
-        let field = [F::Maker, F::PartNumber, F::Supplier, F::ArticleNumber, F::Length].into_iter().find(|f| f.key() == key);
+        let field = F::ALL
+            .into_iter()
+            .filter(|f| matches!(f, F::Maker | F::PartNumber | F::Supplier | F::ArticleNumber | F::Length | F::Gland(_) | F::ShieldInside(_)))
+            .find(|f| f.key() == key);
         if let Some(f) = field {
             let text = value.map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
             let mut set = crate::cables::commands::cables::CableInput::default();

@@ -44,7 +44,8 @@ remembered. See [The panels](panels.md).
 
 - **Auto-collapse** (on by default, Settings ▸ Appearance): opening a card folds the other cards in the same
   column, whichever cards you put there. A card floating over the page folds nothing.
-- **Pin** (the pin in a card's header, or its "…" menu): a pinned card stays open when another opens.
+- **Pin** (the pin in a card's header, or its "…" menu): a pinned card stays open when another opens. Properties'
+  panels start closed, showing their headers, except the pinned ones.
 
 - **Book** lists the pages in folders, as thumbnails or a list, with **Find a page**, ticks for
   several pages, **New page** and **New folder** ([Pages](pages.md)).
@@ -52,7 +53,8 @@ remembered. See [The panels](panels.md).
   **Function**, **Type**; Location by default). **Not on a page yet** comes first. A group shows
   eight devices, then "n more". A location or function group follows its entry: renamed, it keeps its
   place and its fold under the new code. A click goes to the device's first symbol and selects its symbols
-  on that page. **Project →** opens Project ▸ Devices ([Devices](devices.md)).
+  on that page; a device on no page, or drawn in part, is placed from here by click or drag
+  ([Devices](devices.md#place-a-device-from-the-devices-list)). **Project →** opens Project ▸ Devices ([Devices](devices.md)).
 - **Symbol library** lists every symbol grouped by type (Basic, Contacts, Protection, Sensors, Actuators,
   Connectors, PLC, Other), each heading with its count; one type is unfolded at a time. **Find a symbol** searches by
   name, key, alias, type or tag letter and unfolds every type with a match. The **Built-in** and **Project** chips
@@ -71,7 +73,7 @@ at (`v0.2.7 · build 1a2b3c4d5`), as Home ▸ About ECAD does.
 
 Four panels show what is selected, top to bottom ([The panels](panels.md)):
 
-- **Page**: the open page, its fields and defaults. It folds itself while something is selected.
+- **Page**: the open page, its fields and defaults. Open, it folds itself while something is selected.
 - **Device**: the device's **Identity**, **Parts**, **Rating and datasheet**, **Notes and attributes**, how
   many of its connections are wired and its **Symbols** (a click goes to that symbol), with a **Row** button
   that opens its row in Project ▸ Devices. Wires and cables show their own fields here
@@ -116,8 +118,22 @@ The project's checks are on Release ▸ **Checks**; the bottom bar's checks coun
 - The foot says what the colours mean and gives the tab's counts; while a filter is on, Devices counts what
   it shows of all (`4 of 11 devices`). A filter that hides every row says `Nothing matches the filter.`
 - Click a row: Properties shows that item only, with where it is drawn (a go-to), its own
-  checks and its sections. Devices keeps the property editor (Tag, Description, Maker, Part
+  checks and its sections. Devices keeps the property editor (Tag, Description, Manufacturer, Manufacturer Part
   number…), which runs the same commands as editing on the page.
+
+The ribbon's **Rows** and **Go to** act on the row picked, the same in Devices, Terminals, Wires, Cables and Checks:
+
+- **Add** makes a row: a device by placing its symbol, a cable or a terminal strip (**New strip**) before it is drawn.
+- **Place** (Devices) draws what the device has still to draw, on the page beside the list or on Draw's.
+- **Duplicate** (Ctrl+D) makes another like it, with the next tag and on no page yet, and picks it.
+- **Delete** (Del; **Remove** in Cables) is one undo step. Rest the pointer on the button to read what goes with the row
+  (its symbols and their pages, its place on the panel, its sub-parts) and what is left with a free end; the bottom bar
+  says it again afterwards.
+- **Its page** opens the page it is drawn on, **On panel** its place on the panel layout page.
+
+A button that does nothing for the row is greyed, and its tooltip says why: a wire is drawn, not duplicated. With several
+rows picked, or the picked row hidden by the filter, nothing is deleted. The keys do not
+act on the list while you type in a cell or while the pointer is over the page beside it.
 
 The tables sort (click a header), filter (the search field and chips), group, select several rows
 (Shift-click, Ctrl-click, Ctrl+A while no cell is being edited, ↑ ↓; in a tree, ← and → fold and unfold a row, or go to
@@ -138,16 +154,16 @@ Settings is a place you visit, opened from the project menu. It is described in
 
 ## What is remembered
 
-Where each panel sits, its pin, Auto-collapse and each page's zoom are kept per project in the program's own
-settings on this computer, not in the `.ecad` file. A setting that cannot be read starts with the
-default. A project always opens on **Draw**, whichever workspace was shown last.
+Where each panel sits, its pin, the pins of the sections in it, Auto-collapse and each project's page zooms are
+kept in the program's own settings on this computer, not in the `.ecad` file. At the start the right panel is
+closed but for its pinned panels, however it was left; the left panels are as you left them. A setting that
+cannot be read starts with the default. A project always opens on **Draw**, whichever workspace was shown last.
 
 ## Limits
 
 - **Import** in the Project workspace is greyed: there is no importer yet.
 - **Report a bug** and accounts are not built yet.
 - Book's **Duplicate** does nothing yet, and its **Delete** removes generated pages and pages holding only a drawing from 3D.
-- Dropping a "Not on a page yet" device onto the sheet is not available yet.
 - The page thumbnails and the well's preview are sketches of a page, not renders of it.
 - The saved time is the time the project became saved in this session; a project opened already
   saved shows **Saved** with no time until it is saved again.

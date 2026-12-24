@@ -141,7 +141,13 @@ impl Command for Newpage {
         };
         let (page, number) = in_project(s, |p, pg, _| {
             let (page_type, type_title) = rules::new_page_type(p.ledger.document(), &kind, params.after, params.ty.as_deref())?;
-            let title = params.title.or(type_title).unwrap_or_else(|| default_title.to_string());
+            // A plan of one strip is titled by it, so two read apart in the Book.
+            let style = match kind.style {
+                Some(ecad_electrical::defaults::strip_pages::StripPageForm::Graphic) => ecad_electrical::terminal_strips::pages::Style::Graphic,
+                _ => ecad_electrical::terminal_strips::pages::Style::Table,
+            };
+            let of_strip = kind.strip.and_then(|c| ecad_electrical::terminal_strips::pages::title_of_strip(p.ledger.document(), c, style));
+            let title = params.title.or(type_title).or(of_strip).unwrap_or_else(|| default_title.to_string());
             // A new folder for it: added first, in the same transaction.
             let (folder, before) = match &params.new_folder {
                 Some(_) if params.folder.is_some() || params.after.is_some() => {

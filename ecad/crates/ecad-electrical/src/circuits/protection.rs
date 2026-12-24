@@ -27,7 +27,7 @@ pub(super) fn device_of(doc: &Document, s: RatedSubject, found: &Found, issues: 
                     issues.push(Issue::DeviceUnread(c, trace::rating_text(doc, c, fuse.as_deref())));
                 }
                 if !trace::is_protective_component(doc, c) && fuse.is_none() {
-                    issues.push(Issue::NamedDevice(tag.clone()));
+                    issues.push(Issue::NamedDevice(c, tag.clone()));
                 }
                 Some(Device { component: c, fuse, tag, amps, how: How::Named })
             }
@@ -59,7 +59,7 @@ pub(super) fn device_of(doc: &Document, s: RatedSubject, found: &Found, issues: 
         return None;
     }
     if let [first, second, ..] = devs.as_slice() {
-        issues.push(Issue::TwoDevices(first.tag.clone(), second.tag.clone()));
+        issues.push(Issue::TwoDevices((first.component, first.tag.clone()), (second.component, second.tag.clone())));
     }
     devs.into_iter().next()
 }

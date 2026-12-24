@@ -11,7 +11,6 @@ use std::fmt;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::geometry::units::Mm;
-use crate::naming::text::Text;
 use crate::objects::styles::wire::ConductorRating;
 use crate::objects::wire::{Colours, WireSize};
 
@@ -214,8 +213,6 @@ impl fmt::Display for CoreOffer {
         }
     }
 }
-/// The longest gland size.
-pub(crate) const MAX_GLAND: usize = 16;
 
 /// A cable type: what a standard or a project says about one. `None` inherits.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -240,9 +237,9 @@ pub struct CableType {
     pub cores: Option<CoreOffer>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shield: Option<Shield>,
-    /// The gland at both ends (`M20`).
+    /// Whether it has armour (steel wire or tape): its glands clamp it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gland: Option<Text<MAX_GLAND>>,
+    pub armoured: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outer_diameter: Option<Mm>,
 }
@@ -274,7 +271,7 @@ impl CableType {
         put("article_number", part.and_then(|p| p.order_code()).map(str::to_string));
         put("cores", self.cores.as_ref().map(ToString::to_string));
         put("shield", self.shield.map(|v| word(&|| crate::naming::words::Word::word(v))));
-        put("gland", self.gland.as_ref().map(ToString::to_string));
+        put("armoured", self.armoured.map(|v| word(&|| crate::naming::words::flag_word(v))));
         put("outer_diameter", self.outer_diameter.map(|v| v.0.to_string()));
         out
     }

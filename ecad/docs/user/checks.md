@@ -2,8 +2,8 @@
 
 ECAD checks the project as you draw: open ends, wires that only look connected, duplicate numbers
 and tags, missing parts, rating problems and more. Nothing is refused for these: a check is a note
-on the drawing, never a block on your work. Every check is worked out from the project; nothing is
-stored.
+on the drawing, never a block on your work. Every check is worked out from the project. Any check can be
+[turned off](#turning-a-check-off) and any row can be [ignored](#ignoring-a-row).
 
 ## Where to see them
 
@@ -11,7 +11,7 @@ stored.
   `No problems`. Click it to open the Checks screen from anywhere.
 - **The Checks screen** (Release ▸ **Checks**, beside Output and Revisions): every check in the project as a
   table, with what was found, on what, where (a click goes there) and its fix buttons. Group the rows by
-  severity, message, object or page; show only **Errors**, **Warnings** or **Notes** with the chips; filter
+  severity, message, object or page; show only **Errors**, **Warnings** or **Notes** with the chips, or the **Ignored** rows; filter
   by words with the search field; and choose which kinds are listed with **Show** (**All kinds** or **Some
   kinds**).
 - **Properties** shows only the checks about what is selected, each once, at the end of its level: the
@@ -22,12 +22,40 @@ report page of several sheets the right sheet is shown.
 
 The Release dialog shows the same checks grouped for a release; see [releases.md](releases.md).
 
+## Ignoring a row
+
+A row that is meant can be ignored: press **Ignore** at its end, or pick it and press **Ctrl+I**. Type a reason if it is
+worth one, then **Enter** (or **Ignore**); **Esc** leaves the row as it was. The row leaves every counter, Properties and
+the release. It stays listed under the **Ignored** chip with its reason; **Put back** there (or **Ctrl+I**) restores it.
+Undo works on both.
+
+An ignored row comes back by itself when what it was about changes: a third potential on the bar, another wire on the
+point, 340 W where it said 320 W. Renaming a tag, moving a symbol or renumbering a page changes nothing it was about, so
+it stays ignored. If the fault goes and comes back exactly as it was, it is still ignored. Deleting the object
+removes the ignore with it, and Undo brings both back. A count row (`12 nets have no number`) is back when its number
+changes; to be rid of it, turn the check off.
+
+## Turning a check off
+
+Settings ▸ Checks lists every check under **Which checks run**, in the groups below, each with a switch. A check that is
+off makes no row, is in no counter and holds no release. The switch is kept in the project; once the project has a company
+standard, **Change at** chooses whether it changes this project or the standard. **From** says which level decided, and
+**Reset** takes this level's choice away again. The project's choice stands over the standard's.
+
+This is not the **Show** menu of the Checks screen, which only shortens the list you are looking at.
+
+To silence one potential and keep the checks on for the rest, clear its **Check** in **Wiring ▸ Potentials**
+([Wires](wires.md), "Leaving a potential out").
+
+A release says how many rows are ignored, which checks are off and which potentials are left out, in its dialog, on the revision and in its folder
+([releases.md](releases.md)).
+
 ## Required fields
 
 Any field but an object's identity may be left blank while you work. Whether a complete object needs a
-field is a setting per field: **Required** (Settings ▸ Checks; typed `fieldrule`).
+field is a setting per field: **Required** (Settings ▸ Checks ▸ **Required fields**; typed `fieldrule`).
 
-Settings ▸ Checks lists the object types on the left, each with how many of its fields are required
+**Required fields** lists the object types on the left, each with how many of its fields are required
 (`4/6`), and the chosen type's fields on the right: **Field**, its **Required** switch, **Shown as** (empty:
 the field's own name), **From** (Built-in, Standard or Project: the level the value comes from) and, on a
 field the project changes, **Reset** (the company's value applies again). The chips over the table show
@@ -42,15 +70,16 @@ not required lists nothing. A cable's length is the exception: each cable with n
 `cable-no-length`, at the cable. The fields and their built-in choice are in
 [the field reference](../reference/fields.md).
 
-Each field may also be given the name it is shown by (a company may call Supplier part number
+Each field may also be given the name it is shown by (a company may call Supplier Part No
 "Article No"); the stored field keeps its own. The name is used wherever the field is a heading or a
-label: the Checks rows, the BOM, wire and cable reports and their CSV (the BOM's Maker, Part number,
-Supplier and Article number columns are the part line's fields; the cable report's Type, Cores, Maker,
-Length and Shield the cable's; the wire report's Wire number, Cross-section, Colour and Potential the
-wire's, also in the Wires tab), the PLC channel list's Address, Tag, Description and Safe columns (the tab,
-the I/O list page and its CSV), the generated BOM and cable pages, the device editor's Description, Maker,
-Part number, Location and Function, the cable editor's Cable type, Cores, Run length, Shield, End location
-and Gland, and a rail's or trunking run's Part number, Maker and Article number. A name is shown as typed,
+label: the Checks rows, the BOM, wire and cable reports and their CSV (the BOM's Description, Qty, Unit, Manufacturer,
+Manufacturer Part No, Supplier and Supplier Part No columns are the part line's fields; the cable report's Cable type, Cores, Manufacturer,
+Length and Shield the cable's; the wire report's Wire number, Size, Colour, Potential and Wire
+type the wire's, the first four also in the Wires tab; the BOM's CSV its Pack size and the device's Function), the PLC channel list's Address, Tag, Description and Safe columns (the tab,
+the I/O list page and its CSV), the generated BOM and cable pages, the Devices list and device editor's Description, Manufacturer,
+Manufacturer Part No, Location and Function, the cable editor's Cable type, Cores, Run length, Shield, End location
+and Gland, and a rail's or trunking run's Manufacturer, Manufacturer Part No,
+Description, Supplier and Supplier Part No. A name is shown as typed,
 in every language.
 
 Both are kept at two levels: the company's, in the project's standard, and the project's own over
@@ -62,19 +91,22 @@ or `"name": ""` takes the level below's; `"reset": true` removes the level's rul
 company's again. Copying a standard from another project brings its rules.
 
 Every field is counted, by its object: devices, part lines and accessories, items, enclosures, rails and
-trunking runs, wires, cables, pages, terminal strips and their accessories, connectors, PLC cards and
+trunking runs, wires, cables, pages, terminal strips and their accessories, connectors, PLC slots and
 channels, and locations and functions. Some objects are counted in a particular way:
 
 - A **cable type** is counted once if any cable uses it; a type no cable uses buys nothing.
-- A **terminal strip**'s terminal manufacturer, part number, supplier and order code count when any terminal
+- A **terminal strip**'s terminals' Manufacturer, Manufacturer Part No, Supplier and Supplier Part No count when any terminal
   type on it leaves them blank, and only for a strip on the BOM. Its label per level counts when any level
   of a multi-level position has no label of its own.
 - A **connector**'s location per half counts when a half has no location of its own and the connector has
   none either.
-- A **PLC channel** with no data of its own leaves every channel field blank.
+- A **PLC channel** counts when it is used or reserved: a spare one has nothing to say. An address the rule gives is
+  not blank; one is when the address style is `none` and none is typed. A **PLC slot**'s address counts when it has
+  channels and neither a start of its own nor one from its node.
 
 A device's rating has its own row per device (**Device with no rating**). A page's title, a connector's family
-(plain unless another is chosen) and a PLC card's function always hold a value, so requiring them lists
+(plain unless another is chosen), a PLC slot's PLC type and a channel's safe state (an output has the project's when it
+has none of its own, an input has none) always hold a value, so requiring them lists
 nothing; the screen says so.
 
 ## Severities
@@ -89,8 +121,8 @@ Many cards carry a fix that does the usual thing in one undoable step, or opens 
 **Join** (wires that look connected), **Number them** (unnumbered nets), **Finalise** (opens
 Finalise numbering), **Use it**, **Set location**, **Set function**, **Show in Settings**, **Go to
 Standards**, **Edit block**, **Clear the page's sheet**, **Offer drawn**, **Renumber strip**,
-**Set cores…**, **Set pins**, **Place mates**, **Ignore**, **Update from library**, **Merge, quantity …**, **Remove the repeat**, and fixes named after their value (such
-as **Use A-0110 for all** on an article number conflict).
+**Set cores…**, **Set pins**, **Place mates**, **Update from library**, **Merge, Qty …**, **Remove the repeat**, and fixes named after their value (such
+as **Use A-0110 for all** on a supplier part number conflict).
 
 ## Every check
 
@@ -107,8 +139,8 @@ right.** What each one does not see is listed under the table.
 | Load with both sides on one net | `load-shorted` | Error | Both points of a coil, a lamp or another two-point load are joined, so it can never work, or two winding points of a three-lead motor are. The earth point does not count. |
 | Contact with both sides on one net | `contact-bypassed` | Warning | Both sides of one pole of a contact, breaker, fuse or overload relay are joined, so opening it changes nothing. Poles in series or in parallel are not this. |
 | Supply that goes nowhere | `supply-dead-end` | Warning | A pole has a wire on one side and nothing on the other, while another pole of the same device is wired through, and the line into it comes to no load. The row names the point with no wire. |
-| Supply with its outputs joined | `supply-shorted` | Error | The two outputs of a power supply, battery or transformer (such as + and -) are on one net, whether or not the wires name a potential. |
-| Terminals of one potential not linked | `strip-not-linked` | Warning | Two groups of terminals on one strip carry the same potential and no jumper bar or wire joins them; one is fed and nothing feeds the other, which goes to loads. The row names the terminals nothing feeds. An earth is left out, and so are groups with a fuse of their own or with different wire numbers fixed by hand. |
+| Supply with its outputs joined | `supply-shorted` | Error | The two outputs of a power supply, battery or transformer (such as + and -) are on one net, whether or not the wires name a potential. Joined on a terminal strip with its potentials named, the bar has the row instead. |
+| Terminals of one potential not joined | `strip-not-linked` | Warning | Two groups of terminals on one strip carry the same potential and no jumper bar or wire joins them; one is fed and nothing feeds the other, which goes to loads. The row names the terminals nothing feeds. An earth is left out, and so are groups with a fuse of their own or with different wire numbers fixed by hand. |
 
 What they do not see:
 
@@ -119,19 +151,20 @@ What they do not see:
 - A pole bypassed through another device, such as a second contact left closed across it.
 - A supply that goes nowhere at a device none of whose poles is wired through: it looks like a device still being drawn.
 - A supply that goes nowhere when the same line also feeds something else, ends in a free line, an arrow with no partner
-  or a plug with no mate, or comes to a sensor, a PLC card or a general device: the check can't tell what those
+  or a plug with no mate, or comes to a sensor, a PLC slot or a general device: the check can't tell what those
   need, so it stays quiet. A line that also goes on to a breaker is still reported.
-- Terminals not linked that go to a sensor, a PLC card, a breaker or a general device, and terminals with no wire or no
+- Terminals not joined that go to a sensor, a PLC slot, a breaker or a general device, and terminals with no wire or no
   potential.
 
-Terminals not linked can also be a false alarm: a second supply of the same potential that comes in from outside and is
+Terminals not joined can also be a false alarm: a second supply of the same potential that comes in from outside and is
 drawn straight to the terminals. Give the two supplies different potential names.
 
 ### Wires, nets and numbers
 
 | Shown as | Name | Severity | Means |
 | --- | --- | --- | --- |
-| Net joins two potentials | `joins-potentials` | Error | One net carries two potential names from its arrows, or its wires carry a line and a return or an earth (24V and 0V, L1 and PE), by the kinds given in the potentials table. A jumper bar that does this is placed and reported here, not refused. |
+| Net joins two potentials | `joins-potentials` | Error | A terminal strip joins two potentials that make a short circuit ([below](#two-potentials-joined-on-a-strip)), one net carries two potential names from its arrows (two returns, or a return and an earth, are a note), or its wires carry a line and a return or an earth (24V and 0V, L1 and PE), by the kinds given in the potentials table. |
+| Terminals of two potentials joined | `potentials-to-check` | Warning | A terminal strip joins two potentials that may be one supply ([below](#two-potentials-joined-on-a-strip)). |
 | Two nets share a number | `shared-number` | Error | Two separate nets have the same wire number. |
 | One net, two fixed numbers | `two-fixed` | Error | Two wire numbers were fixed by hand on one net. |
 | Open end | `open-end` | Warning | A wire ends on nothing. A supply's line (one end free, the other on a connection point whose wires carry a potential) is where the supply goes on: no open end and no "no wire yet". |
@@ -144,7 +177,7 @@ drawn straight to the terminals. Give the two supplies different potential names
 | Connection point has more wires than it accepts | `over-count` | Error | More wires land than the point allows. |
 | Continuation without partner | `lonely-continuation` | Note | A continuation has no other end with its name. |
 | Arrow with wires on both its tail and its tip | `arrow-landed-twice` | Warning | A wire lands on one place of an arrow, never both. |
-| Mixed potentials in one net | `mixed-potentials` | Note | Any other mix, such as two lines, or a return at earth. |
+| Mixed potentials in one net | `mixed-potentials` | Note | Any other mix: two lines joined by wires alone, two returns, or a return at earth. |
 | Unnumbered nets | `unnumbered` | Note, count | Nets with no wire number (fix: **Number them**). |
 | Continuation name not a potential | `unknown-name` | Warning | |
 | Wire numbers provisional | `provisional-wires` | Warning, count | Nets without a number while provisional tags are on. |
@@ -152,7 +185,31 @@ drawn straight to the terminals. Give the two supplies different potential names
 | Two-colour wires drawn in one colour (too many dashes on the page) | `dashes-left-out` | Warning | One row per page. |
 | Wire category not found; drawn without one | `category-unknown` | Note | A wire's own wire type names none. |
 | Two wire categories are the default for one potential | `category-potential-twice` | Warning | The first by ID is used. |
-| Wire length not set (set an allowance in Standards) | `wire-allowance` | Note | A wire type with a part number has no allowance, so its BOM row has no length. |
+| Wire length not set (set an allowance in Standards) | `wire-allowance` | Note | A wire type with a manufacturer part number has no allowance, so its BOM row has no length. |
+
+#### Two potentials joined on a strip
+
+A jumper bar (between terminals or between levels of one) or a wire bridge that joins two potentials is placed, never refused, and Checks says
+so at the place: `-X1: a jumper bar joins 1 (L1) to 3 (L3): a short circuit`. **Go to** shows the terminal. There is one
+row per bar (bars that meet count as one) or per bridge. A terminal type that joins its own levels has its own row too.
+
+What the potentials are comes from **Kind** and **Supply** in the potentials table, not from their names:
+
+| Joined | Row |
+| --- | --- |
+| A line and a return or an earth (24V and 0V, L1 and PE) | Error: a short circuit |
+| Two lines (L1 and L3, 24V and 230V) | Error: a short circuit |
+| Two lines that are both DC of one voltage in the table | Warning: two supplies in parallel, or two parts of one |
+| Two lines that come from one line through fuses, breakers or contacts | Warning: the bar goes round the fuse |
+| Two lines, each behind a relay or contactor of its own (the motor side of a reversing starter) | Warning: a short circuit only if both close together |
+| A potential with no kind and no supply in the table | Warning: ECAD can't tell |
+| Two returns (two supplies' 0V), or a return and an earth | Note, **Mixed potentials in one net**: often meant |
+| One potential, or a potential and a net with none | None |
+
+A bar straight across a fuse, breaker or contact is said once, as **Contact with both sides on one net**. While a bar joins
+a line to a return, the supply and the loads on that net have no row of their own.
+
+Two DC supplies of one voltage are an error until both have their supply typed in the potentials table.
 
 ### Devices, tags, locations and functions
 
@@ -182,10 +239,12 @@ drawn straight to the terminals. Give the two supplies different potential names
 | Shown as | Name | Severity | Means |
 | --- | --- | --- | --- |
 | Fuses without an insert | `fuse-no-insert` | Note, count | Fuses that no part line serves. |
-| One part number, two article numbers | `article-conflict` | Warning | Fix: **Use … for all**. |
+| One part, two Supplier Part Nos | `article-conflict` | Warning | Fix: **Use … for all**. |
 | Part line names a fuse or position the device lacks | `part-for-missing` | Warning | |
-| Same part listed twice on one device | `part-twice` | Warning | One maker and part number on two or more lines of a device, its main part included. Two of a part is quantity 2 on one line. Fixes: **Merge, quantity …** (one line with the quantities added up) and **Remove the repeat** (one line with its own quantity). The main part is the line kept when it is one of them, else the first; its blank fields are filled from the others. Lines that give a different supplier, article number, description or pack size offer no fix: the row says what differs. Lines for another fuse, position, connector half or kit are not repeats, nor are lengths. |
-| No part chosen | `no-part` | Note | A device, connector half, enclosure, rail, trunking run or busbar whose part names nothing to buy: it has no BOM row. A connector with a part of its own needs none on its halves. Fix: **Choose part…** (the device with Parts (BOM) open; an enclosure or run selected on its panel page). |
+| Same part listed twice on one device | `part-twice` | Warning | One manufacturer and manufacturer part number on two or more lines of a device, its main part included. Two of a part is quantity 2 on one line. Fixes: **Merge, Qty …** (one line with the quantities added up) and **Remove the repeat** (one line with its own quantity). The main part is the line kept when it is one of them, else the first; its blank fields are filled from the others. Lines that give a different supplier, article number, description or pack size offer no fix: the row says what differs. Lines for another fuse, position, connector half or kit are not repeats, nor are lengths. |
+| Part on a whole connector and on its halves | `connector-part-twice` | Warning | A connector has a part of its own and a half of it has one too. The BOM lists them all: a housing beside its inserts is right, a complete connector beside its halves is bought twice. |
+| No part chosen | `no-part` | Note | A device, connector half, enclosure, rail, trunking run or busbar whose part names nothing to buy, or the gland at a cable's end whose gland type has no part: it has no BOM row. A connector with a part of its own needs none on its halves. Fix: **Choose part…** (the device with Parts (BOM) open; an enclosure or run selected on its panel page); **Go to Standards** for a gland. |
+| Cut longer than its stock length | `cut-too-long` | Warning | A rail, trunking run, busbar, part line or item in metres that is longer than the piece it is cut from: it cannot be made in one piece. The BOM buys the pieces that cover it, used for nothing else. |
 
 ### Ratings
 
@@ -196,7 +255,8 @@ drawn straight to the terminals. Give the two supplies different potential names
 | Wire or cable rated below its protective device | `rating-under` | Error |
 | Conductor at or above its maximum temperature | `rating-too-hot` | Error |
 | Load above the protective device's rating | `rating-load-over` | Warning |
-| Cable volt drop over its limit | `voltdrop-over` | Warning |
+| Load not checked against the protective device's rating (a current is not known) | `rating-load-missing` | Note (one row per device) |
+| Volt drop over its limit | `voltdrop-over` | Warning |
 | Panel wires with no bundling factor | `rating-bundling-unset` | Warning |
 | Protected by names no device | `rating-device-missing` | Warning |
 | Rated wires and cables with no protective device | `rating-no-device` | Note |
@@ -209,6 +269,7 @@ drawn straight to the terminals. Give the two supplies different potential names
 | Rating table values out of order | `rating-table-odd` | Note |
 | Cables with no cable type (values assumed) | `rating-assumed` | Note |
 | Cables with no load and no device (no volt drop) | `rating-no-current` | Note |
+| Wires and cables with no volt drop (a value is missing) | `voltdrop-missing` | Note |
 | Cable cores on different supplies | `rating-supply-mixed` | Note |
 | Cable supply with no line-to-neutral voltage | `rating-supply-no-voltage` | Note |
 | Rating value ECAD does not read | `rating-bad-value` | Note |
@@ -246,8 +307,9 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Cable not in the drawing yet | `cable-not-drawn` | Note (a warning in the release check) |
 | Cable with no length (its cable type's used length leaves it out) | `cable-no-length` | Note (one row per cable, while the project requires `cable.length`) |
 | Cable end drawn away from its plan | `cable-end-off-plan` | Warning |
-| Cable cores reach more than two places | `cable-end-places` | Warning |
-| Cable end with no gland size | `no-gland` | Note |
+| Cable cores do not run between the same two places | `cable-end-places` | Warning |
+| Cable end no gland type suits | `no-gland` | Note |
+| Gland that does not suit its cable | `gland-unsuited` | Warning |
 | Cable value ECAD does not read | `cable-bad-value` | Warning |
 | Drain core on a cable with no screen | `cable-drain-unshielded` | Warning |
 
@@ -255,27 +317,28 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 
 | Shown as | Name | Severity |
 | --- | --- | --- |
-| Two cards in one slot | `slot-twice` | Error |
-| Card names a rack that is not in the project | `rack-missing` | Warning |
-| Card in a slot its rack does not have | `slot-range` | Warning |
-| PLC cards in no rack | `unracked` | Note, count |
+| Slot number given twice in one node | `slot-twice` | Error |
+| Slot names a node that is not in the project | `rack-missing` | Warning |
+| Slot number its node does not have | `slot-range` | Warning |
+| PLC slots in no node | `unracked` | Note, count |
 | Channel drawn twice | `channel-twice` | Error |
-| Channel beyond the card's count | `channel-over` | Warning |
-| Channel drawn as another card type | `channel-type` | Warning |
+| Channel beyond the slot's count | `channel-over` | Warning |
+| Channel drawn as another PLC type | `channel-type` | Warning |
 | Address blocks overlap | `address-overlap` | Warning |
 | Address given twice | `address-twice` | Warning |
 | Address block past byte 65535 | `address-overflow` | Warning |
 | Used channels with no address | `no-address` | Note |
-| Wire runs through a PLC card | `wire-through-card` | Warning |
+| Wire runs through a PLC slot | `wire-through-card` | Warning |
 | PLC texts wider than their cells | `plc-text-wide` | Note |
-| PLC tag given twice in one PLC | `plc-tag-twice` | Error |
-| PLC tag an export leaves out | `plc-tag-chars` | Warning |
+| PLC variable given twice in one PLC | `plc-tag-twice` | Error |
+| PLC variable an export leaves out | `plc-tag-chars` | Warning |
 
 ### Connectors
 
 | Shown as | Name | Severity |
 | --- | --- | --- |
 | Connector pin drawn twice on one half | `connector-pin-twice` | Error |
+| Connector pin drawn on two pages with different wires | `connector-pin-two-wires` | Error |
 | Connector halves of two families | `connector-family` | Warning |
 | Connector halves of two sizes | `connector-size` | Warning |
 | Connector pins without a mate | `connector-lone-pin` | Note |
@@ -340,6 +403,7 @@ can lose 226.9 W at 40 °C`.
 | Supply runs over its capacity | `power-over` | Error |
 | Supply above its warn level | `power-above-warn` | Warning |
 | Supply peak over its limit | `power-peak-over` | Warning |
+| Supply not checked against its load (a load's current is not known) | `power-load-missing` | Note |
 | Load fed by two sources | `power-two-sources` | Warning |
 | Supply with loads but no rated current | `power-no-capacity` | Note |
 | Loads with no current data | `power-no-load-data` | Note (one count row) |
@@ -353,6 +417,7 @@ can lose 226.9 W at 40 °C`.
 | Potential fed by a device that is gone | `power-fed-by-missing` | Warning |
 | Enclosure makes more heat than it can lose | `heat-over` | Error |
 | Enclosure heat above its warn level | `heat-above-warn` | Warning |
+| Enclosure not checked against its heat (a load's current is not known) | `heat-load-missing` | Note |
 | Enclosure heater too small | `heat-heater-short` | Warning |
 | Enclosure limit not above its ambient | `heat-limit-below-ambient` | Error |
 | Enclosure with no heat transfer chosen | `heat-no-transfer` | Note |
@@ -366,8 +431,14 @@ that is not a source (`24V: 1 net reaches no supply; Fed by -P01, which is not a
 ## Typed
 
 `checks {}` returns the rows, 200 at a time (`"limit"` up to 2000; `"after"` with the `next` a
-previous call gave); `checks {"kinds":["open-end","loose-wire"]}` only those kinds. It reads only
+previous call gave); `checks {"kinds":["open-end","loose-wire"]}` only those kinds. Its first page also has
+`ignored` (the ignored rows, each with its reason) and `off` (the checks that are off). It reads only
 and works with an agent's writes off.
+
+Each row has a `finding`. `ignorecheck {"finding": <it>, "reason": "adapter fitted"}` ignores the row, and with
+`"back": true` puts it back. `checkrule {"check": "open-end", "on": "no"}` turns a check off for the project
+(`"yes"` on, `"inherit"` as the level below says; `"level": "standard"` for the company's), and `checkrules {}` lists
+every check with its group, severity, whether it is on and which level said so (`"group": "Cables"` only that group's).
 
 ## Limits
 

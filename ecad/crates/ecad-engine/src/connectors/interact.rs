@@ -82,6 +82,9 @@ const TYPE_WORDS: &[&str] = &["Plain", "Dsub", "M12", "RJ45", "USBA", "USBB"];
 const NAME_WORDS: &[&str] = &["Numbers", "Letters", "List"];
 const DRAW_WORDS: &[&str] = &["Row", "Pins"];
 
+/// How far right of its wire a half's name stands while the line is drawn, in pixels.
+const MARK_PX: f64 = 6.0;
+
 struct PlaceConnector {
     stage: Stage,
     /// The connector added to (`None`: a new one) and its tag.
@@ -106,6 +109,31 @@ impl PlaceConnector {
         self.family.bulkhead().is_some()
     }
 
+    /// Whether pins go on wires (else a row or a bulkhead at a point).
+    fn pins_on_wires(&self) -> bool {
+        self.pins_layout && !self.bulkhead()
+    }
+
+    /// Which half each pin has at which end of it, drawn at the crossings while the line is drawn: the names of the halves
+    /// (`S`, `P`), as R and X leave them.
+    fn half_marks(&self, doc: &ecad_model::Document, found: &ecad_electrical::cables::slash::Crossings) -> Vec<(Pt, String)> {
+        let (_, socket, plug) = cn::side_names(doc, self.device.as_ref().map(|(c, _)| *c));
+        let reversed = (self.rotation != 0.0) != self.swap;
+        let mut out = Vec::new();
+        for m in found.members.iter().take(cn::MAX_PINS) {
+            let Some(on) = ecad_electrical::wires::placing::on_route_of(doc, m.route, m.at) else { continue };
+            let (sin, cos) = ecad_electrical::connectors::commands::along_wire(doc, &on).sin_cos();
+            for (side, name, end) in [(Side::Socket, &socket, 1.0), (Side::Plug, &plug, -1.0)] {
+                if self.halves != Side::Both && self.halves != side {
+                    continue;
+                }
+                let d = cn::PIN_REACH * if reversed { -end } else { end };
+                out.push((Pt::new(m.at.x - sin * d, m.at.y + cos * d), name.clone()));
+            }
+        }
+        out
+    }
+
     fn params(&self) -> ConnectorParams {
         let halves = match self.halves {
             Side::Socket => ConnectorSide::Socket,
@@ -123,7 +151,7 @@ impl PlaceConnector {
             halves: Some(Said(halves)),
             family: joining.is_none().then_some(Said(self.family)),
             pins: joining.is_none().then(|| u64::try_from(self.pins).unwrap_or(u64::MAX)),
-            layout: Some(if self.pins_layout && !self.bulkhead() { MakerLayout::Pins } else { MakerLayout::Row }),
+            layout: Some(if self.pins_on_wires() { MakerLayout::Pins } else { MakerLayout::Row }),
             names: Some(names),
             device: joining,
             ..ConnectorParams::default()
@@ -139,23 +167,32 @@ impl PlaceConnector {
         }
         let found = read(s, |p, _| {
             let doc = p.ledger.document();
-            let c = ecad_electrical::devices::tags::device_named(doc, t)
+            let named = ecad_electrical::devices::tags::device_or_half_named(doc, t)
                 .map_err(|e| ProjectError::refused(format!("{e} Type a connector's tag, or Enter for a new one.")))?;
+            let c = named.device;
             if !cn::connector_of(doc, c).is_some_and(|x| x.mating) {
                 return Err(ProjectError::refused(cn::not_a_connector(doc, c)));
             }
             let d = cn::drawn(doc, c);
-            Ok((c, ecad_electrical::devices::tags::tag_words(doc, c), cn::half_family(doc, c, Side::Socket), cn::pin_count(doc, c, &d), d))
+            Ok((
+                c,
+                ecad_electrical::devices::tags::tag_words(doc, c),
+                cn::half_family(doc, c, Side::Socket),
+                cn::pin_count(doc, c, &d),
+                d,
+                named.half,
+            ))
         })
         .map_err(other)?;
-        let (c, tag, family, pins, d) = found;
+        let (c, tag, family, pins, d, half) = found;
         self.device = Some((c, tag));
         self.family = family;
         self.pins = pins;
-        // Only the sides it lacks, or Both for pins.
-        self.halves = match (d.socket.is_empty(), d.plug.is_empty()) {
-            (true, false) => Side::Socket,
-            (false, true) => Side::Plug,
+        // The half named, else only the sides it lacks, or Both for pins.
+        self.halves = match (half, d.socket.is_empty(), d.plug.is_empty()) {
+            (Some(h), ..) => h.into(),
+            (None, true, false) => Side::Socket,
+            (None, false, true) => Side::Plug,
             _ => Side::Both,
         };
         self.stage = Stage::Halves;
@@ -246,7 +283,7 @@ impl PlaceConnector {
     }
 
     fn line(&mut self, s: &mut Session, a: Pt, b: Pt) -> R<Step> {
-        let mut params = self.params();
+        let mut params = ConnectorParams { rotation: Some(Degrees(self.rotation)), swap: Some(self.swap), ..self.params() };
         if a.near(b, 1e-9) {
             let w = read(s, |p, page| {
                 let doc = p.ledger.document();
@@ -275,7 +312,7 @@ impl PlaceConnector {
             Some((_, t)) => (t.clone(), false),
             None => (self.next.clone(), true),
         };
-        if !self.pins_layout || self.bulkhead() {
+        if !self.pins_on_wires() {
             let what = match (self.bulkhead(), self.halves) {
                 (true, _) => format!("places {tag} ({} bulkhead)", self.family.name()),
                 (false, Side::Both) => format!("places {tag}.S:1\u{2013}{n} and {tag}.P:1\u{2013}{n}", n = self.pins),
@@ -328,11 +365,12 @@ impl PlaceConnector {
             (Stage::List, Input::Enter) => Err(other(format!("Type {} pin names, comma-separated (L,N,PE).", self.pins))),
             (Stage::Draw, Input::Enter) => self.choose_draw(if self.pins_layout { "pins" } else { "row" }),
             (Stage::Draw, Input::Keyword(k) | Input::Text(k)) => self.choose_draw(&k),
-            (Stage::Point, Input::Keyword(k) | Input::Text(k)) if k.trim().eq_ignore_ascii_case("r") && !self.pins_layout => {
-                self.rotation = (self.rotation + 90.0) % 360.0;
+            (Stage::Point, Input::Keyword(k) | Input::Text(k)) if k.trim().eq_ignore_ascii_case("r") => {
+                // Pins lie along their wire, so they turn end for end.
+                self.rotation = (self.rotation + if self.pins_on_wires() { 180.0 } else { 90.0 }) % 360.0;
                 Ok(Step::Continue)
             }
-            (Stage::Point, Input::Keyword(k) | Input::Text(k)) if k.trim().eq_ignore_ascii_case("x") && !self.pins_layout => {
+            (Stage::Point, Input::Keyword(k) | Input::Text(k)) if k.trim().eq_ignore_ascii_case("x") => {
                 self.swap = !self.swap;
                 Ok(Step::Continue)
             }
@@ -341,7 +379,7 @@ impl PlaceConnector {
                     return Err(other(OUT_OF_RANGE));
                 }
                 let q = pt(p);
-                if !self.pins_layout || self.bulkhead() {
+                if !self.pins_on_wires() {
                     return self.row(s, q);
                 }
                 match self.first {
@@ -394,13 +432,17 @@ impl Interactive for PlaceConnector {
             }),
             Stage::List => Prompt::new("Pin names, comma-separated", text),
             Stage::Draw => with("Draw", DRAW_WORDS, if self.pins_layout { "Pins".into() } else { "Row".into() }),
-            Stage::Point if !self.pins_layout || self.bulkhead() => {
-                Prompt::new("Insertion point (R rotates, X swaps the halves)", Accept::POINT).kw(&["R", "X"])
-            }
+            Stage::Point if !self.pins_on_wires() => Prompt::new("Insertion point (R rotates, X swaps the halves)", Accept::POINT).kw(&["R", "X"]),
             Stage::Point => match self.first {
-                None if self.drawn > 0 => Prompt::new("Next line across the wires, first point (Enter ends)", Accept::POINT),
-                None => Prompt::new("Line across the wires, first point (or click one wire)", Accept::POINT),
-                Some(a) => Prompt::new("Second point (Enter: just this wire)", Accept::POINT).base(v2(a)),
+                None if self.drawn > 0 => {
+                    Prompt::new("Next line across the wires, first point (R turns, X swaps the halves, Enter ends)", Accept::POINT).kw(&["R", "X"])
+                }
+                None => {
+                    Prompt::new("Line across the wires, first point, or click one wire (R turns, X swaps the halves)", Accept::POINT).kw(&["R", "X"])
+                }
+                Some(a) => {
+                    Prompt::new("Second point (R turns, X swaps the halves, Enter: just this wire)", Accept::POINT).kw(&["R", "X"]).base(v2(a))
+                }
             },
         }
     }
@@ -426,6 +468,9 @@ impl Interactive for PlaceConnector {
         {
             for m in found.members.iter().take(cn::MAX_PINS) {
                 out.push(preview_entity(s, ring_kind(m.at, RING_PX, px), ATTACHED_ACI));
+            }
+            for (at, name) in read(s, |p, _| Ok(self.half_marks(p.ledger.document(), &found))).unwrap_or_default() {
+                out.push(preview_text(s, Pt::new(at.x + MARK_PX * px, at.y), px, name, ATTACHED_ACI));
             }
         }
         if let Some((text, refused)) = self.intent(s, pt(cursor)) {

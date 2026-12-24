@@ -1,12 +1,12 @@
 //! The Rating section of Project ▸ Wires and Cables: the basis, the factors with where each came from, what the
 //! conductor carries
-//! against its protective device, and for a cable its volt drop. It reads one kept result
+//! against its protective device, and its volt drop with what that rests on or what is missing for one. It reads one kept result
 //! ([`ecad_electrical::circuits::circuit::Rating`], copied by the tab's view) and writes through `rating`.
 //!
 //! **Update map.** Nothing of its own: it shows the result the view holds this frame.
 
 use crate::AppError;
-use ecad_electrical::circuits::circuit::Rating;
+use ecad_electrical::circuits::circuit::{NoDrop, Rating, RestsOn, VoltDrop};
 use ecad_electrical::circuits::commands::{RatingParams, RatingtableParams};
 use ecad_electrical::circuits::{self, RatedSubject};
 use ecad_electrical::commands::input::{Said, TextOrNumber};
@@ -22,6 +22,9 @@ use eframe::egui::{self, Stroke, pos2, vec2};
 
 /// The stable id (author id) its rows' and fields' ids start with.
 pub(crate) const SECTION: &str = "ecad.project.detail.rating";
+
+/// The entry of a wire's length: its row's own name is `length`, so the two ids differ.
+const RUN_LENGTH: &str = "run_length";
 
 /// What the section shows.
 #[derive(Debug, Clone, PartialEq)]
@@ -54,6 +57,8 @@ fn row(label: &'static str, value: impl Into<String>, note: impl Into<String>) -
 pub(crate) enum RatingWrite {
     /// A `rating` call.
     Rating(Box<RatingParams>),
+    /// A wire's length (none clears it).
+    Length(ecad_model::WireId, Option<String>),
     /// The project's panel temperature, when the wire has no location.
     Default(Box<SetdefaultParams>),
 }
@@ -194,34 +199,137 @@ fn carries(r: &Rating) -> Row {
     x
 }
 
+/// What stands in the way of a volt drop, in words.
+fn no_drop_words(why: NoDrop, cable: bool) -> &'static str {
+    match why {
+        NoDrop::Size if cable => tr!("wires.rating.no_drop.core_size"),
+        NoDrop::Length => tr!("wires.rating.no_drop.length"),
+        NoDrop::Current => tr!("wires.rating.no_drop.current"),
+        NoDrop::Size => tr!("wires.rating.no_drop.size"),
+        NoDrop::Table => tr!("wires.rating.no_drop.table"),
+        NoDrop::Resistance => tr!("wires.rating.no_drop.resistance"),
+        NoDrop::Reactance => tr!("wires.rating.no_drop.reactance"),
+        NoDrop::Potential => tr!("wires.rating.no_drop.potential"),
+        NoDrop::Supply => tr!("wires.rating.no_drop.supply"),
+        NoDrop::NeutralVoltage => tr!("wires.rating.no_drop.neutral_voltage"),
+        NoDrop::LineVoltage => tr!("wires.rating.no_drop.line_voltage"),
+        NoDrop::Phases => tr!("wires.rating.no_drop.phases"),
+        NoDrop::Voltage => tr!("wires.rating.no_drop.voltage"),
+        NoDrop::Mixed => tr!("wires.rating.no_drop.mixed"),
+        NoDrop::Return => tr!("wires.rating.no_drop.return"),
+        NoDrop::Earth => "",
+    }
+}
+
+/// A volt drop's figure, and the words its current is told in.
+fn drop_words(vd: &VoltDrop) -> (String, String) {
+    let percent = circuits::circuit::fmt_percent(vd.percent);
+    match &vd.rests_on {
+        RestsOn::Load(_) => (format!("{percent} %"), vd.rests_on.words()),
+        RestsOn::KnownLoads => (tr!("wires.rating.at_least", percent = percent), tr!("wires.rating.known_loads_only").to_string()),
+        RestsOn::Device(tag) => (format!("{percent} %"), tr!("wires.rating.device_stands_for_load", tag = tag.clone())),
+    }
+}
+
+/// The volt drop's rows: what it rests on (a wire's length, the supply, the load) and the figure, or a dash and what is
+/// missing for one.
 fn after(r: &Rating) -> Vec<Row> {
     let mut v = Vec::new();
-    if let Some(vd) = &r.voltdrop {
-        let mut x = row(tr!("settings.potentials.supply"), vd.supply.clone(), vd.supply_from.words());
-        x.tip = tr!("wires.rating.the_cable_s_own_voltage_and").to_string();
-        v.push(x);
-        let ok = vd.percent <= vd.limit;
-        let mut x = row(
-            tr!("wires.rating.volt_drop"),
-            format!("{} %", circuits::circuit::fmt_percent(vd.percent)),
-            format!("{} {} % {}", if ok { "\u{2264}" } else { ">" }, dataset::fmt_num(vd.limit), if ok { "\u{2713}" } else { "\u{2717}" }),
-        );
-        x.tone = Some(if ok { Tone::Ok } else { Tone::Warning });
-        x.tip = tr!("wires.rating.at_amps_a_why_this_cable", amps = (dataset::fmt_num(vd.amps)).to_string(), why = vd.why.to_string());
-        x.edit = Some("vd_limit");
+    let cable = matches!(r.subject, RatedSubject::Cable(_));
+    let own = match &r.voltdrop {
+        Ok(_) => true,
+        Err(why) => why.iter().all(|w| w.is_missing()),
+    };
+    if !cable && own {
+        let (value, note) = match r.metres {
+            Some(m) => (format!("{} m", dataset::fmt_num(m)), tr!("cables.editor.set_here")),
+            None => ("\u{2014}".to_string(), tr!("wires.rating.not_set")),
+        };
+        let mut x = row(tr!("cables.editor.length"), value, note);
+        x.edit = Some(RUN_LENGTH);
         v.push(x);
     }
-    let cable = matches!(r.subject, RatedSubject::Cable(_));
+    match &r.voltdrop {
+        Ok(vd) => {
+            let mut x = row(tr!("settings.potentials.supply"), vd.supply.clone(), vd.supply_from.words());
+            x.tip = (if cable { tr!("wires.rating.the_cable_s_own_voltage_and") } else { tr!("wires.rating.wire_supply") }).to_string();
+            v.push(x);
+            let ok = vd.percent <= vd.limit;
+            let (value, why) = drop_words(vd);
+            let against =
+                format!("{} {} % {}", if ok { "\u{2264}" } else { ">" }, dataset::fmt_num(vd.limit), if ok { "\u{2713}" } else { "\u{2717}" });
+            let mut x = row(tr!("wires.rating.volt_drop"), value, against);
+            x.tone = Some(if ok { Tone::Ok } else { Tone::Warning });
+            let amps = dataset::fmt_num(vd.amps);
+            if cable {
+                x.tip = tr!("wires.rating.at_amps_a_why_this_cable", amps = amps, why = why);
+                x.edit = Some("vd_limit");
+            } else {
+                x.tip = tr!("wires.rating.at_amps_a_why_this_wire", amps = amps, why = why, metres = dataset::fmt_num(vd.metres));
+            }
+            let tip = x.tip.clone();
+            v.push(x);
+            // Of a cable on three lines: the line whose drop it is, and what comes back in its neutral.
+            if vd.line.is_some() || vd.neutral.is_some() {
+                let shown = |a: f64| dataset::amps_text(circuits::circuit::half_up(a, 2));
+                let line = vd.line.clone().unwrap_or_else(|| tr!("wires.rating.not_known").to_string());
+                let note = match vd.neutral {
+                    Some(n) => tr!("wires.rating.line_and_neutral", amps = shown(vd.amps), neutral = shown(n)),
+                    None => shown(vd.amps),
+                };
+                let mut x = row(tr!("wires.rating.worst_line"), line, note);
+                x.tip = tr!("wires.rating.worst_line_how").to_string();
+                v.push(x);
+            }
+            // Not the load's own current: said beside the figure.
+            let stands = match &vd.rests_on {
+                RestsOn::Load(_) => None,
+                RestsOn::KnownLoads => Some(tr!("wires.rating.only_known_loads").to_string()),
+                RestsOn::Device(tag) => Some(tr!("wires.rating.at_device_rating", tag = tag.clone())),
+            };
+            if let Some(note) = stands {
+                let mut x = row(tr!("wires.rating.worked_out_at"), dataset::amps_text(vd.amps), note);
+                x.tip = tip;
+                v.push(x);
+            }
+        }
+        // An earth carries no load current: no row.
+        Err(why) if why.contains(&NoDrop::Earth) => {}
+        Err(why) => {
+            let words = why.iter().map(|w| no_drop_words(*w, cable)).collect::<Vec<_>>().join(", ");
+            let mut x = row(tr!("wires.rating.volt_drop"), "\u{2014}", words.clone());
+            x.tip = words;
+            v.push(x);
+        }
+    }
     if let Some(l) = r.load {
-        let mut x = row(
-            tr!("wires.rating.load"),
-            dataset::amps_text(l.amps),
-            if l.from == circuits::load::LoadFrom::Typed { "typed" } else { tr!("wires.rating.from_power") },
-        );
+        let (amps, load) = (dataset::amps_text(l.amps), tr!("wires.rating.load"));
+        let mut x = match RestsOn::of_loads(l.from, l.whole) {
+            RestsOn::KnownLoads => {
+                let mut x = row(load, tr!("power.list.at_least", value = amps), tr!("wires.rating.only_known_loads"));
+                x.tip = tr!("wires.rating.known_loads_only").to_string();
+                x
+            }
+            RestsOn::Load(circuits::load::LoadFrom::Typed) => row(load, amps, "typed"),
+            _ => row(load, amps, tr!("wires.rating.from_power")),
+        };
+        // Its own part is not known: whose current it counts.
+        if let Some(net) = &r.all_of {
+            let net = if net.is_empty() { tr!("wires.rating.its_net").to_string() } else { net.clone() };
+            x.note = match RestsOn::of_loads(l.from, l.whole) {
+                RestsOn::KnownLoads => tr!("wires.rating.known_loads_all_of", net = net.clone()).to_string(),
+                _ => tr!("wires.rating.all_of", net = net.clone()).to_string(),
+            };
+            x.tip = tr!("wires.rating.all_of_how", net = net).to_string();
+        }
         x.edit = Some("load");
         v.push(x);
-    } else if cable {
-        let mut x = row(tr!("wires.rating.load"), "\u{2014}", tr!("wires.rating.not_set"));
+    } else if !matches!(&r.voltdrop, Err(why) if why.contains(&NoDrop::Earth)) {
+        // In words: a dash would read as no current.
+        let back = matches!(&r.voltdrop, Err(why) if why.contains(&NoDrop::Return));
+        let note = if back { tr!("wires.rating.no_drop.return") } else { tr!("wires.rating.no_known_load") };
+        let mut x = row(tr!("wires.rating.load"), tr!("wires.rating.not_known"), note);
+        x.tip = if back { note } else { tr!("wires.rating.load_not_known_how") }.to_string();
         x.edit = Some("load");
         v.push(x);
     }
@@ -313,6 +421,11 @@ impl crate::shell::app::App {
     pub(crate) fn rating_write(&mut self, w: RatingWrite) {
         let _ = match w {
             RatingWrite::Rating(p) => self.call::<ecad_electrical::circuits::commands::Rating>(*p).map(|_| ()),
+            RatingWrite::Length(w, value) => self
+                .call::<ecad_electrical::properties::commands::Setprop>(ecad_electrical::properties::commands::SetpropParams::wire(
+                    w, "length", value,
+                ))
+                .map(|_| ()),
             RatingWrite::Default(p) => self.call::<Setdefault>(*p).map(|_| ()),
         };
     }
@@ -376,7 +489,7 @@ impl crate::shell::app::App {
 
 /// Standards ▸ Rating tables: the licensing line, then the focused table's
 /// source and rows (editable), Import CSV… and Export CSV; with no table focused, New. Standards ▸
-/// Cable types with nothing focused: New. Returns whether it drew the detail (else the shared
+/// Cable types and Gland types with nothing focused: New. Returns whether it drew the detail (else the shared
 /// style detail is drawn).
 pub(crate) fn catalogue_ui(
     t: &mut crate::shell::app::App, ui: &mut egui::Ui, writable: bool, word: ecad_model::StyleCatalogue, focus: Option<ecad_model::StyleRef>,
@@ -402,6 +515,7 @@ pub(crate) fn catalogue_ui(
         let one = match word {
             ecad_model::StyleCatalogue::RatingTable => tr!("wires.rating.rating_table"),
             ecad_model::StyleCatalogue::HeatTransfer => tr!("wires.rating.heat_transfer_entry"),
+            ecad_model::StyleCatalogue::Gland => tr!("wires.rating.gland_type"),
             _ => tr!("wires.rating.cable_type"),
         };
         ui.label(
@@ -659,6 +773,10 @@ fn value_row(ui: &mut egui::Ui, x: &Row, id: RatedSubject, writable: bool) -> Op
                         ..SetdefaultParams::default()
                     };
                     call = match (key, &x.loc) {
+                        (RUN_LENGTH, _) => match id {
+                            RatedSubject::Wire(w) => Some(RatingWrite::Length(w, (!clear).then(|| t.to_string()))),
+                            RatedSubject::Cable(_) => None,
+                        },
                         // A typed °C goes to the location, or to the project when the wire has none.
                         ("panel", Some(loc)) => {
                             let n = ambient.and_then(serde_json::Number::from_f64).map(TextOrNumber::Number);

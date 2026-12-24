@@ -110,10 +110,10 @@ pub struct Reports {
     pub only_flagged: bool,
     /// Sort column and direction (kept for the session).
     pub sort: Option<(usize, bool)>,
-    /// The project's table copy and the (serial, revision, tab, group) it was taken at.
+    /// The project's table copy and the (serial, revision, tab and whether by type, group) it was taken at.
     table: Table,
     counts: [usize; 4],
-    seen: Option<(u64, u64, Tab, Group, Option<ecad_model::DeviceId>, Option<ecad_model::CableId>)>,
+    seen: Option<(u64, u64, (Tab, bool), Group, Option<ecad_model::DeviceId>, Option<ecad_model::CableId>)>,
     /// The (project, models revision) the tab counts were taken at.
     counted: Option<(u64, u64, Group)>,
     /// The strips revision the strip picker was taken at.
@@ -126,6 +126,8 @@ pub struct Reports {
     /// Include not-drawn cables is off for this run (view only;
     /// on by default).
     pub hide_not_drawn: bool,
+    /// The Wires tab shows the wire types, not each wire (view only).
+    pub by_type: bool,
     /// The cable whose core list the Cables tab shows instead of the schedule.
     pub cores_of: Option<ecad_model::CableId>,
     /// Where each Terminals row goes.
@@ -175,6 +177,8 @@ pub struct Reports {
     /// add-item button are greyed when not), each BOM row's item when it lists one item only, and
     /// the BOM as CSV (Qty a number, a Unit column), row for row with the shown table.
     pub view: BomView,
+    /// The fields the project shows by another name (Settings ▸ Checks).
+    pub(crate) names: crate::reports::report::Names,
     pub writable: bool,
     pub items: Vec<Option<ecad_model::LoosePartId>>,
     csv: Option<Table>,
@@ -251,8 +255,7 @@ impl Reports {
         if self.counted != Some((serial, o.build_id ^ o.revision, self.group)) {
             self.counts = [o.bom_count(self.group), o.wire_count(), o.cable_count(), o.strips.len()];
             let connection_points = o.strips.sorted().iter().map(|s| s.rows.len()).sum();
-            let cards: Vec<_> = o.plc.cards.values().collect();
-            let channels = usize::try_from(ecad_electrical::plc::overview::totals(&cards).0).unwrap_or(usize::MAX);
+            let channels = o.plc.cards.values().map(|c| c.counts().total() as usize).sum();
             self.tab_counts = [connection_points, channels, o.wire_count(), o.cable_count()];
             self.counted = Some((serial, o.build_id ^ o.revision, self.group));
         }
@@ -266,13 +269,14 @@ impl Reports {
         if self.tab == Tab::TerminalBlocks {
             self.connection_points.sync(serial, o, self.strip, !self.hide_accessories, reference_style);
         }
-        let key = (serial, revision, self.tab, self.group, self.strip, self.cores_of);
+        let key = (serial, revision, (self.tab, self.by_type), self.group, self.strip, self.cores_of);
         if self.seen == Some(key) {
             self.filter();
             return;
         }
         self.gos.clear();
         self.view = o.view.clone();
+        self.names.clone_from(o.field_names());
         self.ratings_in_use = o.ratings_in_use();
         self.items.clear();
         self.csv = None;
@@ -283,6 +287,8 @@ impl Reports {
         }
         self.table = match (self.tab, self.cores_of) {
             (Tab::Bom, _) => o.bom_table(self.group),
+            // The types read the project too: below.
+            (Tab::Wires, _) if self.by_type => Table::default(),
             (Tab::Wires, _) => o.wire_table(),
             (Tab::Cables, Some(k)) => o.core_table(k),
             (Tab::Cables, None) => o.cable_table_with(!self.hide_not_drawn),
@@ -296,10 +302,21 @@ impl Reports {
             self.strips = o.strips.sorted().iter().map(|s| (s.component, s.tag.clone())).collect();
             self.strips_seen = Some((serial, o.strips.revision));
         }
+        if self.tab == Tab::Wires
+            && self.by_type
+            && let Some(o) = p.kept_reports()
+        {
+            self.table = o.wire_type_table(&ecad_electrical::reports::wire_types::rows(p.ledger.document(), o.wires()));
+        }
         self.seen = Some(key);
         self.copies += 1;
         self.flagged = self.table.flagged();
         self.filter();
+    }
+
+    /// The loose item of the row picked in Devices ▸ Parts list, when that row is one item's.
+    pub(crate) fn picked_item(&self) -> Option<ecad_model::LoosePartId> {
+        self.list.parts.picked.filter(|_| self.preview)
     }
 
     /// Forget the copy.
@@ -355,7 +372,8 @@ impl Reports {
         let r = ui.add_enabled_ui(writable, |ui| {
             let columns = ui.menu_button(tr!("reports.panel.columns"), |ui| {
                 let mut article = self.view.article;
-                let r = Checkbox::new(&mut article, tr!("library.draft.article_number")).show(ui);
+                let name = crate::reports::report::field_name(&self.names, ecad_model::objects::fields::FieldId::PartOrderCode);
+                let r = Checkbox::new(&mut article, &name).show(ui);
                 prim::author_id(&r, COLUMN_ARTICLE);
                 if r.changed() {
                     let v = ecad_model::naming::words::flag_word(article);
@@ -378,7 +396,7 @@ impl Reports {
                         if r.changed() {
                             let words: Vec<&str> =
                                 choices.iter().map(|(w, _)| *w).filter(|w| if w == word { on } else { self.view.ratings.contains(w) }).collect();
-                            let v = if words.is_empty() { tr!("properties.none").to_string() } else { words.join(", ") };
+                            let v = if words.is_empty() { "none".to_string() } else { words.join(", ") };
                             *out = project_default("bom.column.rating", &v);
                             ui.close();
                         }
@@ -478,7 +496,7 @@ impl Reports {
                                 let Some(c) = one else { return };
                                 for (label, params) in accessory_menu(c) {
                                     if ui.button(label).clicked() {
-                                        out = Some(Out::Run(tr!("reports.panel.accessory_params", params = params.to_string())));
+                                        out = Some(Out::Run(format!("accessory {params}")));
                                         ui.close();
                                     }
                                 }
@@ -486,6 +504,20 @@ impl Reports {
                             prim::author_id(&menu.response, "ecad.reports.terminal_blocks.accessory");
                             menu.response.on_disabled_hover_text(tr!("reports.panel.pick_one_strip_or_place_terminals"));
                         });
+                    }
+                    // Each wire, or the wire types.
+                    if self.tab == Tab::Wires {
+                        prim::body(ui, tr!("reports.panel.group"), true);
+                        let mut k = usize::from(self.by_type);
+                        if Select::new(&mut k, &[tr!("reports.panel.each_wire"), tr!("reports.panel.by_wire_type")], tr!("reports.panel.group"))
+                            .author_id("ecad.reports.wires.group")
+                            .width(size::LABEL_COLUMN * 1.25)
+                            .show(ui)
+                            .changed()
+                        {
+                            self.by_type = k == 1;
+                            self.sort = None;
+                        }
                     }
                     // Include not-drawn cables, for this run.
                     if self.tab == Tab::Cables && self.cores_of.is_none() {
@@ -539,7 +571,7 @@ impl Reports {
                     let export = ui.add(Button::new(tr!("reports.panel.export_csv")).small());
                     prim::author_id(&export, "ecad.reports.export");
                     if export.clicked() {
-                        self.export = Some(format!("{}-{}.csv", self.stem, self.tab.file()));
+                        self.export = Some(format!("{}-{}.csv", self.stem, self.file()));
                     }
                 });
                 if let Some(path) = &mut self.export {
@@ -695,6 +727,11 @@ impl Reports {
         out
     }
 
+    /// The name its export starts from, after the project's.
+    fn file(&self) -> &'static str {
+        if self.tab == Tab::Wires && self.by_type { "wire_types" } else { self.tab.file() }
+    }
+
     fn widths(&self, ui: &egui::Ui) -> Vec<f32> {
         let total = ui.available_width().max(200.0);
         let weights: Vec<f32> = match self.tab {
@@ -703,6 +740,7 @@ impl Reports {
                 v.extend(std::iter::repeat_n(1.2, self.table.headers.len().saturating_sub(6)));
                 v
             }
+            Tab::Wires if self.by_type => vec![1.6, 1.6, 1.2, 1.4, 0.6, 0.8, 0.6, 1.6, 0.9],
             Tab::Wires => vec![1.0, 1.4, 1.0, 1.4, 1.0, 0.9, 0.8, 0.8, 1.2, 0.9],
             Tab::Cables if self.cores_of.is_some() => vec![0.6, 1.0, 1.4, 1.4, 0.6],
             Tab::Cables => {
@@ -910,6 +948,24 @@ impl PrintBook {
         }
         out
     }
+}
+
+/// What the Accessory menu offers at position `at` of strip `c`, which has a marker or not: (words, `accessory` params).
+pub(crate) fn accessory_menu_at(c: ecad_model::DeviceId, at: &str, marked: bool) -> Vec<(String, serde_json::Value)> {
+    use serde_json::json;
+    let s = c.hex();
+    let marker = if marked {
+        (tr!("reports.panel.remove_the_marker_on", at = at.to_string()), json!({"strip": s, "at": at, "on": true, "items": null}))
+    } else {
+        (tr!("reports.panel.marker_on", at = at.to_string()), json!({"strip": s, "at": at, "on": true, "items": ["marker"]}))
+    };
+    vec![
+        (tr!("reports.panel.after_partition", at = at.to_string()), json!({"strip": s, "at": at, "add": ["partition"]})),
+        (tr!("reports.panel.after_end_plate", at = at.to_string()), json!({"strip": s, "at": at, "add": ["end_plate"]})),
+        (tr!("reports.panel.after_end_stop", at = at.to_string()), json!({"strip": s, "at": at, "add": ["end_stop"]})),
+        (tr!("reports.panel.after_strip_label", at = at.to_string()), json!({"strip": s, "at": at, "add": ["strip_label"]})),
+        marker,
+    ]
 }
 
 /// The Accessory menu's items: (words, `accessory` params) for strip `c`.

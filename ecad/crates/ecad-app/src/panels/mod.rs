@@ -63,8 +63,8 @@ pub(crate) struct Row {
     pub(crate) trunking: usize,
     /// The fullest run against its limit, 1 is at the limit.
     pub(crate) trunking_fill: Option<f64>,
-    /// Heat in over what it can lose, 1 is all of it.
-    pub(crate) heat: Option<f64>,
+    /// Heat in over what it can lose, 1 is all of it, and whether it is at least that: a load's current is not known.
+    pub(crate) heat: Option<(f64, bool)>,
     pub(crate) page: Option<(PageId, String)>,
     pub(crate) from_3d: Option<(PageId, String)>,
 }
@@ -104,7 +104,14 @@ impl TableSource for Enclosures {
             RAIL_USE => meter(r.rail_use),
             TRUNKING => Cell::Number(r.trunking as f64, ""),
             TRUNKING_FILL => meter(r.trunking_fill),
-            HEAT => meter(r.heat),
+            // The words, as a bar cannot say that it is at least this.
+            HEAT => match r.heat {
+                Some((value, true)) => {
+                    let text = ecad_text_macros::tr!("power.list.at_least", value = format!("{} %", (value * 100.0).round()));
+                    Cell::Quantity { value, text }
+                }
+                heat => meter(heat.map(|(value, _)| value)),
+            },
             PAGE => r.page.as_ref().map_or_else(dash, |(_, n)| Cell::Read { text: n.clone(), go: true }),
             FROM_3D => r.from_3d.as_ref().map_or_else(dash, |(_, n)| Cell::Read { text: n.clone(), go: true }),
             _ => Cell::Empty,
@@ -282,7 +289,7 @@ impl PanelsView {
     }
 
     /// Read every location again.
-    fn read_rows(&mut self, doc: &ecad_model::Document, heat: &dyn Fn(EnclosureId) -> Option<f64>, number: &dyn Fn(PageId) -> String) {
+    fn read_rows(&mut self, doc: &ecad_model::Document, heat: &dyn Fn(EnclosureId) -> Option<(f64, bool)>, number: &dyn Fn(PageId) -> String) {
         let mut rows: Vec<Row> = doc
             .project()
             .locations
@@ -584,11 +591,11 @@ impl App {
         }
         let rows_changed = self.shell.panels.seen.map(|(a, _)| a) != Some(at);
         // Heat is Calculations' result: read from its copy when it has one.
-        let heat: std::collections::BTreeMap<EnclosureId, f64> = self
+        let heat: std::collections::BTreeMap<EnclosureId, (f64, bool)> = self
             .dialogs
             .reports
             .as_ref()
-            .map(|r| r.power.cards.iter().filter_map(|(id, row)| row.used.map(|u| (*id, u / 100.0))).collect())
+            .map(|r| r.power.cards.iter().filter_map(|(id, row)| row.used.map(|u| (*id, (u / 100.0, row.at_least)))).collect())
             .unwrap_or_default();
         let mut view = std::mem::take(&mut self.shell.panels);
         let _ = p.read(&mut self.cad.session, |p, _| {
@@ -793,7 +800,7 @@ pub(crate) fn door_fields(id: EnclosureId, code: &str, typed: &str, door: &str) 
 pub(crate) fn enclosure_detail(
     id: EnclosureId, code: &str, enc: &ecad_model::Enclosure, page: Option<(PageId, ecad_model::objects::panel::Scale)>, go: Option<PageId>,
 ) -> crate::workspace::detail::Detail {
-    use crate::workspace::detail::{Detail, FieldEdit, FieldOn, Go, PartLine, Parts, PartsOwner, Section, kind_line, parts_section, read};
+    use crate::workspace::detail::{Detail, FieldEdit, FieldOn, Go, Parts, PartsOwner, Section, kind_line, parts_section, read};
     use ecad_model::Word;
     let card = crate::power::list::CardSize::of(enc);
     let on = FieldOn::Enclosure(id, code.to_string());
@@ -811,10 +818,7 @@ pub(crate) fn enclosure_detail(
         .collect(),
         ..Section::default()
     }];
-    sections.push(parts_section(Parts {
-        owner: PartsOwner::Enclosure(id, code.to_string()),
-        lines: vec![PartLine { n: 0, qty: "1".into(), description: card.words(), maker: card.maker.clone(), part_number: card.part_number.clone() }],
-    }));
+    sections.push(parts_section(Parts { owner: PartsOwner::Enclosure(id, code.to_string()), lines: vec![card.part.clone()] }));
     if let Some((pg, scale)) = page {
         sections.push(Section {
             title: ecad_text_macros::tr!("cables.detail.page"),

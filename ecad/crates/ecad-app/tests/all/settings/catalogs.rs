@@ -209,3 +209,61 @@ fn every_check_kind_has_its_words_as_an_english_message() {
     }
     assert!(lines.is_empty(), "add these to a pending file in locales/pending:\n{}", lines.join("\n"));
 }
+
+/// A second word for one of a part's fields ("Maker", "Artikelnummer") in a message of any language fails: the names
+/// are docs/reference/fields.md's ("Shown names"), and a message says them the same way.
+#[test]
+fn no_message_has_a_second_word_for_a_parts_field() {
+    // Messages that hold such a word and mean something else, or may say it in a sentence, with why.
+    const TOOL: &str = "a maker is the tool that builds a device from a few answers, not a manufacturer";
+    const MAY: [(&str, &str); 4] = [
+        ("library.browser.makers", TOOL),
+        ("library.browser.makers_build_a_device_from_a", TOOL),
+        ("library.browser.makers_come_with_parts", TOOL),
+        ("shell.connector.connector_maker", TOOL),
+    ];
+    // Per language: a second word in lower case, and what may stand right before it to make it the field's own name.
+    const WORDS: [(&str, &[(&str, &[&str])]); 3] = [
+        (
+            "en",
+            &[
+                ("maker", &[]),
+                ("article number", &[]),
+                ("article no", &[]),
+                ("order code", &[]),
+                ("part number", &["manufacturer ", "supplier "]),
+                ("part no", &["manufacturer ", "supplier "]),
+                ("quantity", &[]),
+                ("pcs", &[]),
+            ],
+        ),
+        ("fr", &[("numéro d'article", &[]), ("numéros d'article", &[]), ("code de commande", &[]), ("référence article", &[]), ("quantité", &[])]),
+        ("de", &[("artikelnummer", &[]), ("bestellnummer", &[]), ("bestellcode", &[]), ("teilenummer", &["hersteller", "lieferanten"])]),
+    ];
+    let mut wrong = Vec::new();
+    let mut used = BTreeSet::new();
+    for (language, words) in WORDS {
+        for (id, text) in text::messages(language) {
+            // A placeholder's name (`{maker}`) is not shown.
+            let low = text.split('{').enumerate().map(|(i, s)| if i == 0 { s } else { s.split_once('}').map_or(s, |x| x.1) }).collect::<Vec<_>>();
+            let low = low.join("\u{0}").to_lowercase();
+            let second = |(word, before): &(&str, &[&str])| {
+                low.match_indices(word).any(|(i, _)| {
+                    let (head, tail) = (low.get(..i).unwrap_or_default(), low.get(i + word.len()..).unwrap_or_default());
+                    // The whole word or its plural ("part not made" is no part no).
+                    let more: String = tail.chars().take_while(|c| c.is_alphabetic()).collect();
+                    ["", "s", "n"].contains(&more.as_str()) && !before.iter().any(|b| head.ends_with(b))
+                })
+            };
+            if words.iter().any(second) {
+                match MAY.iter().find(|(m, _)| *m == id) {
+                    Some((m, _)) => drop(used.insert(*m)),
+                    None => wrong.push(format!("{language} {id}: {text}")),
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "a second word for a field (docs/reference/fields.md, Shown names):\n{}", wrong.join("\n"));
+    let stale: Vec<_> = MAY.iter().filter(|(m, _)| !used.contains(m)).collect();
+    assert!(stale.is_empty(), "excused, but no longer needed: {stale:?}");
+}

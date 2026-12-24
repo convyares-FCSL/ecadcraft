@@ -793,7 +793,7 @@ const NO_FILE: &str = "no file";
 /// The question `u` asks before undoing a merge, or `None` when the last step is
 /// not a merge.
 /// Whether `label` is a merge's or an update's (their undos and redos carry the same label).
-fn merge_label(label: &str) -> bool {
+pub(crate) fn merge_label(label: &str) -> bool {
     label.starts_with("Merge \"") || label.starts_with("Update from ")
 }
 

@@ -229,7 +229,7 @@ impl Touched {
             }
             Effect::Style { .. } | Effect::Standard { .. } => self.styles = true,
             // A rule is read by checks and reports only; no stored object refers to it.
-            Effect::FieldRule { .. } => {}
+            Effect::FieldRule { .. } | Effect::CheckChoice => {}
             Effect::Project { .. } => {
                 self.project = true;
                 // An enclosure's location entry may be gone (I27).
@@ -753,7 +753,7 @@ impl Document {
             && reads_as_old_channel(k)
             && !c.definition.and_then(|d| self.definitions.get(&d)).is_some_and(|d| d.connection_points.iter().any(|td| td.key.as_def() == Some(k)))
         {
-            return bad(format!("connection point {id} of PLC module {} is keyed {k}: neither a channel point nor a point of its symbol", device));
+            return bad(format!("connection point {id} of PLC slot {} is keyed {k}: neither a channel point nor a point of its symbol", device));
         }
         Ok(())
     }

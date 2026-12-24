@@ -30,11 +30,19 @@ right, each with its overall dimensions (the plate's height on its left, the doo
 between them stays clear) and a caption (`Mounting plate 530 × 730`), all inside the frame's drawing area, clear
 of the title block. The frame has its grid references round it, as on a schematic page. Rails show their centre
 line, trunking its hatch and size (`60×80`, moved along the run clear of any text drafted over it), cut-outs a dashed outline with a centre cross. A device's
-footprint is its datasheet size, with its tag and part number (a tag too wide for its footprint is written in full
-above it, turned up to read from the left); a device with no size is drawn dashed at the
+footprint is its datasheet size, and it covers what it stands on: a rail or trunking run is not seen behind it, though a
+cut-out's dashes are. No line of the layout runs through a text; it stops either side. A device with no size is drawn dashed at the
 standard's placeholder size with `size?`, and while the page has one a line under the plate's caption says so
 ("Dashed, size?: no size yet, drawn 45 × 90. Give the device its size to draw it to scale."). A door device with a
 cut-out draws its cut-out under it.
+
+A device's **tag** stands inside its footprint, with its manufacturer part number under it, both at the size set for them,
+never squeezed. Where only the tag fits, the part number is left out. A tag that does not fit, as on a
+narrow circuit breaker or terminal strip, stands beside the device with a **leader line** to it. Several in a row are
+spread above the row (below it, or half each way, where that is nearer), so that none overlap and no leader runs through a
+device or a text; they keep their part numbers while there is room for all of them. A trunking run's size and a rail's
+name do the same where there is no room for them at their own place. The page places all of these itself, and again
+when a device moves.
 
 CADCraft's own Move, grips and editing do not touch the page: the drawing follows the records, so a
 change to an enclosure, an item or a device's size redraws it at once.
@@ -59,7 +67,8 @@ without the cable-entry list, and asking for the same view again opens its page.
 bottom rail, not a rectangle, so it follows them: move or lengthen one and its band moves with it. A page of an area
 keeps its rectangle.
 
-- **Rail names.** Each rail is named above its left end (`Rail 1`, top to bottom). On the overview, a rail with a
+- **Rail names.** Each rail is named above its left end (`Rail 1`, top to bottom), or, with a device there, at the
+  rail's end or under it, else beside it with a leader line. On the overview, a rail with a
   detail page says which (`Rail 1 · detail: page 6`); a rail with none names the first page of several rails or of an
   area that holds it. A rail's detail page names only its own rail; a page of an area names each rail in it.
 - **Device fronts.** On a detail page each device on the rail shows its terminals along its top and bottom edges,
@@ -80,7 +89,7 @@ keeps its rectangle.
   the command that set a note answers with every note of the enclosure that a page has no room for (`not_shown`),
   `pageprops` names a page's, and Checks lists each (`panel-note-not-shown`) on its page.
 - **Cable entry.** A view of the plate lists, at the foot of the same column, each cable with an end at the
-  enclosure's location: its tag, type, gland and the far end (`-W01  H07RN-F 4G1.5  M20  to +JB1`). The overview
+  enclosure's location: its tag, type, gland size and the far end (`-W01  H07RN-F 4G1.5  M20  to +JB1`). The overview
   lists them; a rail's detail page does not until asked: `pageprops {"page":"<id>","cable_entry":"shown"}` (or
   `"hidden"`) sets it page by page. The list keeps to its box beside the view: from the view's foot up to the lowest
   note, else the top of the drawing area, left of the view, so on a rail's detail page it never runs down the rest
@@ -165,7 +174,8 @@ with the door taken away, `face: "door"` is refused (`+CP1 has no door.`).
 
 - `enclosure {"location":"+CP1","size":"600x800x250"}` makes or changes the enclosure of a location. A new
   one takes the standard's size, a plate the plate margin smaller each side and a door of its width and
-  height; `plate`, `door` (`none` takes it away), `part_number`, `maker` and `article_number` set the rest.
+  height; `plate`, `door` (`none` takes it away), `part_number`, `maker`, `supplier`,
+  `article_number`, `description` and `pack` set its part (an empty one is cleared).
   A plate or door still at its default size follows a new outer size. A plate bigger than the enclosure is
   taken as typed, and Checks says so (`+CP1's mounting plate 700 × 900 is bigger than the enclosure 600 × 800`).
   Its heat conditions are keys of the same command ([power](power.md), "Heat").
@@ -175,7 +185,8 @@ with the door taken away, `face: "door"` is refused (`+CP1 has no door.`).
   transaction that one undo takes back. A rail with devices on it is turned with `panelrotate`, which turns them too.
 - `trunking {"location":"+CP1","from":[20,500],"length":400,"size":"60x80"}` draws a trunking run; `style`
   (`slotted`, `closed`, `tray`) and `fill_limit` (per cent, `0` for the standard's) are optional. With no
-  `size` a new run takes the first of the standard's sizes.
+  `size` a new run takes the first of the standard's sizes. A rail and a trunking run take `part_number`, `maker`,
+  `supplier`, `article_number` and `description` for their part.
 - `cutout {"location":"+CP1","face":"door","at":[100,700],"size":"22.5","note":"Lamp"}` draws a cut-out by
   its centre: a diameter, or width x height.
 - `dimension {"location":"+CP1","a":…,"b":…,"offset":15}` measures between two anchors: a face's point
@@ -237,19 +248,24 @@ door after the door is taken away is listed too (`-S01 is on the door, which +CP
 
 ## The right panel
 
-With nothing selected on a panel layout page the right panel shows the enclosure, whichever card is open, as it does in Panels ▸ Panels
-and in Calculations ▸ Heat: **Identity** (its location, W × H × D, the plate's W × H, **Door** (Has a door or No door) and, with a door, its W × H), **Parts (BOM)** (its one part line: manufacturer and part number) and **Page** (the
-page's **Scale**). Select a rail, trunking run or cut-out to see its section:
+With nothing selected on a panel layout page the right panel's **Page** shows the enclosure, as the details beside Panels ▸ Panels do
+and in Calculations ▸ Heat: **Identity** (its location, W × H × D, the plate's W × H, **Door** (Has a door or No door) and, with a door, its W × H), **Parts (BOM)** (its one part line, typed there: Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No and Pack size) and **Page** (the
+page's **Scale**). Select a rail, trunking run, busbar or cut-out to see its section:
 
 - **Rail:** Profile, Length, Start X, Y, Axis, **Used** (`412 of 500 mm · 9 devices`) and its part.
 - **Trunking:** Size W × D (one of the standard's sizes; a run's own size not among them shows first), Type (Slotted, Closed, Tray), Length, Start, Axis, Cut length, **Fill** (`58 % of
   50 %`, in the warning colour over the limit; `no data` while a wire's cross-section has no outer diameter),
   the wires counted, **Use 60 × 100** when over the limit and a standard size fits, Fill limit and its part.
+- **Busbar:** its part. Its ends are the devices it lies across (`panelbusbar`).
+- **A run's part:** Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No, **Stock length** (the length one piece is
+  sold in: the BOM then buys whole pieces and lists the cuts) and the tick **Consumable**, on until it is cleared (see
+  [Consumables](reports.md#consumables)). The BOM counts a run in metres or in pieces of its stock length, so it has no Pack size.
 - **Cut-out:** Size (`120x120` or a diameter `22.5`), Centre X, Y and Note.
 
-Each committed edit is one transaction (`enclosure`, `pageprops`, `rail`, `trunking` or `cutout` with `item`); a
+Each committed edit is one transaction (`enclosure`, `pageprops`, `rail`, `trunking`, `panelbusbar` or `cutout` with `item`); a
 value that does not read is refused under the section in the command's words (`Start X, Y is a number in mm.`)
-and writes nothing. An empty Fill limit takes the standard's.
+and writes nothing. An emptied part field is cleared, on the BOM too; an empty Description shows what the BOM says instead
+(`Enclosure 600 × 800 × 250`). An empty Fill limit takes the standard's.
 
 A device's **Datasheet values** fold on the Device tab holds its Size W × H × D (mm) (`45x90x75`, or `45x90` with no depth), Mounting, Cut-out (mm)
 and, on a terminal strip, Pitch (mm): each the `setprop` key of the same name. Its rating rows say their units too

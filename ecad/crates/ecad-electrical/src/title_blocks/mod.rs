@@ -95,6 +95,7 @@ pub(crate) fn frame_reach_of(doc: &Document, effect: &ecad_model::document::effe
         | Effect::Style { .. }
         | Effect::Standard { .. }
         | Effect::FieldRule { .. }
+        | Effect::CheckChoice
         | Effect::Project { .. }
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }

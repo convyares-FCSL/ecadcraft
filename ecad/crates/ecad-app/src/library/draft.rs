@@ -10,6 +10,7 @@
 use crate::AppError;
 use ecad_model::geometry::units::Degrees;
 use ecad_model::geometry::units::Radians;
+use ecad_model::objects::fields::FieldId;
 use ecad_text_macros::tr;
 use std::collections::BTreeMap;
 
@@ -119,9 +120,9 @@ pub(crate) const SLOT_TEXTS: [(&str, &str, &str); 8] = [
     ("tag", "Tag", "-K01"),
     ("description", "Description", "Description"),
     ("rating", "Rating", "10 A"),
-    ("part_number", "Part number", "Part number"),
-    ("maker", "Maker", "Maker"),
-    ("article_number", "Article number", "Article"),
+    ("part_number", FieldId::PartNumber.label(), FieldId::PartNumber.label()),
+    ("maker", FieldId::PartMaker.label(), FieldId::PartMaker.label()),
+    ("article_number", FieldId::PartOrderCode.label(), FieldId::PartOrderCode.label()),
     ("function", "Function", "Function"),
     ("location", "Location", "+L1"),
 ];
@@ -298,6 +299,24 @@ impl Draft {
                 p.label = new;
             }
         }
+    }
+
+    /// Set how many wires point `i` takes.
+    ///
+    /// # Errors
+    /// Text that is not a whole number, or a number no point takes.
+    pub fn set_wires(&mut self, i: usize, text: &str) -> Result<(), AppError> {
+        let Some(p) = self.shape.points.get(i) else { return Ok(()) };
+        let name = tr!("library.draft.point_key", key = p.key.to_string());
+        let accepts = crate::inspector::points::typed_wires(&name, text)
+            .and_then(|n| ecad_electrical::devices::commands::point_wires::wires_taken(&name, n).map_err(AppError::from))?;
+        if p.accepts != accepts {
+            self.step();
+            if let Some(p) = self.shape.points.get_mut(i) {
+                p.accepts = accepts;
+            }
+        }
+        Ok(())
     }
 
     /// The slot texts already used (greyed in the chips).
@@ -558,7 +577,8 @@ impl Draft {
     /// The JSON form's content fields (`name`, `key`, `graphics`, `points`, `slots`, `defaults`).
     pub fn params(&self) -> Value {
         let graphics: Vec<ecad_file::records::Primitive> = self.shape.graphics.iter().map(ecad_file::records::Primitive::from).collect();
-        let points: Vec<Value> = self.shape.points.iter().map(|p| json!({"key": p.key, "label": p.label, "at": [p.at.x, p.at.y]})).collect();
+        let points: Vec<Value> =
+            self.shape.points.iter().map(|p| json!({"key": p.key, "label": p.label, "at": [p.at.x, p.at.y], "wires": p.accepts.get()})).collect();
         let slots: Vec<Value> = self
             .shape
             .slots

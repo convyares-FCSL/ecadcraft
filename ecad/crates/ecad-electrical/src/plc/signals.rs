@@ -1,5 +1,5 @@
 //! The signal list's channel data: a channel's PLC tag and safe state,
-//! what it drives, the Test column's states, and **Make tags**.
+//! what it drives, the Test column's states, and **Make PLC variables**.
 //!
 //! # Semantics
 //! - A channel's **tag** is the card property `plc.ch.<i>.tag`, at most [`MAX_TAG`]
@@ -8,7 +8,7 @@
 //! - A channel's **safe state** is `plc.ch.<i>.safe`, for outputs only: a digital output
 //!   `off`, `on` or `hold`; an analogue (or IO-Link) output `hold`, `min`, `max` or a value of at
 //!   most [`MAX_SAFE`] characters. Unset, the registry's `plc.safe.dq` / `plc.safe.ao` at the card's
-//!   level applies ([`safe_default`]).
+//!   level applies ([`safe_default`]). What the part fixes ([`safe_fixed`]) wins over both and is not set.
 //! - **Drives** ([`drives`]) are the channel's targets (the tagged devices on its nets) less
 //!   the pass-through devices: terminals and connector halves. Checked against the code (house rule
 //!   3): a terminal's two sides and a plug's mating halves are one net already, joined by their
@@ -39,7 +39,7 @@ pub(crate) const MAX_SAFE: usize = 16;
 pub(crate) const DQ_SAFE: &[&str] = <SafeState as ecad_model::Word>::WORDS;
 /// The safe words of an analogue output (besides a value).
 pub(crate) const AO_SAFE: [&str; 3] = ["hold", "min", "max"];
-/// Most channels **Make tags** fills in one call (bounded by the cards' channel counts anyway).
+/// Most channels **Make PLC variables** fills in one call (bounded by the cards' channel counts anyway).
 pub(crate) const MAX_MADE: usize = 20_000;
 
 /// The value check of a tag: trimmed, 1 to [`MAX_TAG`] characters, no control
@@ -50,7 +50,7 @@ pub(crate) const MAX_MADE: usize = 20_000;
 pub(crate) fn tag_value(value: Option<&str>) -> Result<Option<String>, CmdError> {
     let Some(v) = value.map(str::trim).filter(|v| !v.is_empty()) else { return Ok(None) };
     if v.chars().count() > MAX_TAG || v.chars().any(char::is_control) {
-        return Err(CmdError::refused(format!("A PLC tag is 1 to {MAX_TAG} characters, with no control characters.")));
+        return Err(CmdError::refused(format!("A PLC variable is 1 to {MAX_TAG} characters, with no control characters.")));
     }
     Ok(Some(v.to_string()))
 }
@@ -105,6 +105,61 @@ pub fn safe_value(t: Option<CardType>, value: Option<&str>) -> Result<Option<Str
         return Ok(Some(v.to_string()));
     }
     Err(CmdError::refused("A digital output's safe state is Off, On or Hold."))
+}
+
+/// The safe state the part of slot `c` (type `t`) fixes, which nothing typed changes: a safety-rated digital output
+/// switches off. `None`: the part fixes none.
+pub fn safe_fixed(doc: &Document, c: DeviceId, t: CardType) -> Option<&'static str> {
+    (t == CardType::Dq && safety_of(doc, c).is_rated()).then_some("off")
+}
+
+/// Who states that a slot is safety-rated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SafetyRated {
+    /// Nobody: "not stated", not "not a safety slot".
+    #[default]
+    NotStated,
+    /// The slot, where a person said so.
+    Slot,
+    /// Its part: the library symbol it is made from. It wins, and nothing set on the slot changes it.
+    Part,
+}
+
+impl SafetyRated {
+    /// Whether the slot is safety-rated, whoever says so.
+    pub fn is_rated(self) -> bool {
+        self != SafetyRated::NotStated
+    }
+}
+
+/// Who states that slot `c` is safety-rated.
+pub fn safety_of(doc: &Document, c: DeviceId) -> SafetyRated {
+    let part = doc.devices().get(&c).and_then(|d| d.definition).and_then(|id| doc.definitions().get(&id));
+    if let Some(ecad_model::DeviceType::PlcModule(m)) = part.map(|d| &d.device_type)
+        && m.attributes.safety_rated
+    {
+        return SafetyRated::Part;
+    }
+    match crate::plc::edit::module_of(doc, c) {
+        Some(m) if m.attributes.safety_rated => SafetyRated::Slot,
+        _ => SafetyRated::NotStated,
+    }
+}
+
+/// [`safe_value`] for a channel of slot `c` of type `t`: the value it may take there.
+///
+/// # Errors
+/// Those of [`safe_value`], and a value other than the one the part fixes. Clearing is always taken.
+pub(crate) fn safe_value_on(doc: &Document, c: DeviceId, t: CardType, value: Option<&str>) -> Result<Option<String>, CmdError> {
+    let v = safe_value(Some(t), value)?;
+    match (safe_fixed(doc, c, t), &v) {
+        (Some(fixed), Some(w)) if w != fixed => Err(CmdError::refused(format!(
+            "{} is safety-rated: the part fixes its outputs' safe state at {}.",
+            crate::devices::tags::tag_words(doc, c),
+            safe_words(fixed)
+        ))),
+        _ => Ok(v),
+    }
 }
 
 /// The safe state channels of card `c` (type `t`) take when they have none: the registry's at the
@@ -171,7 +226,7 @@ pub(crate) fn duplicate_words(doc: &Document, tag: &str, holder: (DeviceId, u32)
     let (auto, _) = crate::plc::address::of_channel(doc, c, j, None, &mut std::collections::BTreeMap::new());
     let (addr, _) = crate::plc::address::shown(doc, c, j, auto);
     let at = addr.map(|a| format!(" ({a})")).unwrap_or_default();
-    format!("Tag \"{tag}\" is already {}{at}.", crate::plc::channels::channel_words(doc, c, j))
+    format!("PLC variable \"{tag}\" is already {}{at}.", crate::plc::channels::channel_words(doc, c, j))
 }
 
 /// A tag made from a description: spaces and dashes become `_`, other characters
@@ -268,7 +323,7 @@ impl TestState {
     }
 }
 
-/// The ops of **Make tags** on `cards`: every used or reserved channel with no tag gets one from its
+/// The ops of **Make PLC variables** on `cards`: every used or reserved channel with no tag gets one from its
 /// description, unique in its PLC. Returns the ops and how many tags per card.
 pub(crate) fn make_tags_ops(doc: &Document, cards: &[DeviceId]) -> (Vec<Op>, Vec<(DeviceId, usize)>) {
     let mut ops = Vec::new();
@@ -284,7 +339,7 @@ pub(crate) fn make_tags_ops(doc: &Document, cards: &[DeviceId]) -> (Vec<Op>, Vec
             if made >= MAX_MADE {
                 break;
             }
-            if ch.tag.is_some() || !(ch.used || ch.text.is_some()) {
+            if ch.tag.is_some() || ch.state() == crate::plc::ChannelState::Spare {
                 continue;
             }
             let Some(base) = ch.text.as_deref().and_then(make_tag) else { continue };

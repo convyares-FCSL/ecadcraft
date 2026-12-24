@@ -263,7 +263,7 @@ pub(crate) fn fixture() -> Fixture {
             },
             Op::CreateCable {
                 id: screened,
-                // Its designation and its cabinet end's gland: typed fields.
+                // Its designation and its cabinet end's gland, its shield connected inside, and no gland at the other: typed fields.
                 cable: Cable {
                     cores: vec![drain],
                     shield: Some(ecad_model::objects::styles::cable::Shield::Overall),
@@ -276,8 +276,15 @@ pub(crate) fn fixture() -> Fixture {
                         size: ecad_model::objects::wire::WireSize::parse("1.5"),
                     }),
                     ends: ecad_model::CableEnds {
-                        from: ecad_model::document::doc::cable::EndPlan { gland: "M20".parse().ok(), ..Default::default() },
-                        ..Default::default()
+                        from: ecad_model::document::doc::cable::EndPlan {
+                            gland: ecad_model::document::doc::cable::EndGland::Type(ecad_model::objects::styles::StyleRef::Builtin("m20".into())),
+                            shield_inside: true,
+                            ..Default::default()
+                        },
+                        to: ecad_model::document::doc::cable::EndPlan {
+                            gland: ecad_model::document::doc::cable::EndGland::None,
+                            ..Default::default()
+                        },
                     },
                     ..Cable::default()
                 },
@@ -340,6 +347,15 @@ pub(crate) fn fixture() -> Fixture {
     );
     packed.part.bought_from = Some(ecad_model::objects::parts::PartRef { company: Some("Example Supplies".parse().unwrap()), part_number: None });
     packed.part.pack = ecad_model::objects::loose_part::Pack::new(100);
+    packed.part.consumable = Some(true);
+    // A rail cut from pieces of 2 m.
+    let cut: ecad_model::LoosePartId = f.ids.fresh();
+    let mut rail = ecad_model::objects::loose_part::LoosePart::new(
+        ecad_model::objects::loose_part::LooseDescription::new("DIN rail").unwrap(),
+        ecad_model::objects::loose_part::Qty(1200),
+    );
+    rail.part.unit = Some(ecad_model::objects::loose_part::ItemUnit::Metres);
+    rail.part.stock_length = Some(ecad_model::objects::loose_part::Qty(2000));
     f.commit(
         "Supplier",
         vec![
@@ -361,6 +377,7 @@ pub(crate) fn fixture() -> Fixture {
                 },
             },
             Op::CreateLoosePart { id: item, part: packed },
+            Op::CreateLoosePart { id: cut, part: rail },
         ],
     );
     // A wire type that draws its labels inline.
@@ -398,7 +415,32 @@ pub(crate) fn fixture() -> Fixture {
                             }),
                             ..Default::default()
                         }),
+                        armoured: Some(true),
                         ..Default::default()
+                    }),
+                )),
+            },
+            // With it, a gland type with every field.
+            Op::SetStyle {
+                layer: ecad_model::objects::styles::StyleLayer::Project,
+                catalogue: ecad_model::objects::styles::StyleCatalogue::Gland,
+                id: ecad_model::objects::styles::StyleRef::Own(0x91a4d),
+                before: None,
+                after: Some(ecad_model::objects::styles::StyleRecord::new(
+                    "Shield gland",
+                    ecad_model::objects::styles::StyleBody::Gland(ecad_model::objects::styles::GlandType {
+                        size: Some("M20".parse().unwrap()),
+                        diameter_from: Some(ecad_model::geometry::units::Mm(7.5)),
+                        diameter_to: Some(ecad_model::geometry::units::Mm(13.0)),
+                        for_shielded: Some(true),
+                        for_armoured: Some(false),
+                        part: Some(ecad_model::objects::parts::PartLine {
+                            made_by: Some(ecad_model::objects::parts::PartRef {
+                                company: Some("Gland Works".parse().unwrap()),
+                                part_number: Some("GW-20".parse().unwrap()),
+                            }),
+                            ..Default::default()
+                        }),
                     }),
                 )),
             },
@@ -501,6 +543,25 @@ pub(crate) fn fixture() -> Fixture {
                 Op::SetStandard { before: None, after: Some(header) },
                 Op::SetFieldRule { at: RuleLevel::Standard, field: FieldId::PartSupplier, before: None, after: Some(company) },
                 Op::SetFieldRule { at: RuleLevel::Project, field: FieldId::PartOrderCode, before: None, after: Some(project) },
+            ],
+        );
+    }
+    // A check off in the standard and on in the project, and two rows ignored: one about a device, one a count.
+    {
+        use ecad_model::objects::checks::{About, CheckKind, Finding, Ignore};
+        use ecad_model::objects::fields::RuleLevel;
+        let ignored = |finding: Finding, reason: Option<&str>| Op::SetIgnore {
+            finding,
+            before: None,
+            after: Some(Ignore { reason: reason.map(|r| r.parse().unwrap()) }),
+        };
+        f.commit(
+            "Checks",
+            vec![
+                Op::SetCheckSwitch { at: RuleLevel::Standard, check: CheckKind::OpenEnd, before: None, after: Some(false) },
+                Op::SetCheckSwitch { at: RuleLevel::Project, check: CheckKind::OpenEnd, before: None, after: Some(true) },
+                ignored(Finding::new(CheckKind::LoadShorted, [About::Device(c1)], ["A1".into(), "A2".into()]), Some("As built")),
+                ignored(Finding::new(CheckKind::Unnumbered, [], ["12".into()]), None),
             ],
         );
     }
@@ -906,7 +967,6 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                     part_number: Some(PartText::new("P-9").unwrap()),
                 },
                 mating: true,
-                ignored: [ConnectorCheck::Size].into_iter().collect(),
                 rated_current: None,
                 rated_voltage: None,
                 ip_rating: None,

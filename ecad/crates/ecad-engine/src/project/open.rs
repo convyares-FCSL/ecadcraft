@@ -126,6 +126,7 @@ impl Project {
                 issue_undo_question: None,
                 confirm_merge_undo: false,
                 merge_undo_question: None,
+                core_apart: None,
             },
             caller: super::parts::Caller { author: Author::User, tx_budget: None, dry_run: false },
         }));
@@ -154,8 +155,7 @@ impl Project {
         let (file, ledger, report) = (opened.project, opened.ledger, opened.report);
         let id = file.project_id();
         let tag_high = file.base_tag_high().clone();
-        let default_layer =
-            ledger.document().layers().iter().find(|(_, l)| l.name == "0").map(|(id, _)| *id).ok_or(ProjectError::refused("no layer 0"))?;
+        let default_layer = ledger.document().drawing_layer().ok_or(ProjectError::refused("no layer 0"))?;
         let pages: Vec<PageId> = ledger.document().page_order().to_vec();
         // A fresh ID stream even when the caller reuses the creation seed.
         let ids = IdAllocator::seeded_after(seed, ledger.log().last().map_or(0, |t| t.id.0) ^ u128::from(ledger.head()));
@@ -227,6 +227,7 @@ impl Project {
                 issue_undo_question: None,
                 confirm_merge_undo: false,
                 merge_undo_question: None,
+                core_apart: None,
             },
             caller: super::parts::Caller { author: Author::User, tx_budget: None, dry_run: false },
         }));
@@ -298,8 +299,7 @@ impl Project {
         let ledger = o.ledger;
         // Words in values that stay text: read once on open, never per commit.
         o.binding.refuse_unknown_words(ecad_electrical::checks::words_check::check(ledger.document(), &ecad_drawing_style::REGISTRY));
-        let default_layer =
-            ledger.document().layers().iter().find(|(_, l)| l.name == "0").map(|(id, _)| *id).ok_or_else(|| E::Other("no layer 0".into()))?;
+        let default_layer = ledger.document().drawing_layer().ok_or_else(|| E::Other("no layer 0".into()))?;
         let pages: Vec<PageId> = ledger.document().page_order().to_vec();
         // A fresh ID stream for this session, never reissuing the file's IDs.
         let ids = IdAllocator::seeded_after(seed, ledger.log().last().map_or(0, |t| t.id.0) ^ u128::from(ledger.head()));
@@ -390,6 +390,7 @@ impl Project {
                 issue_undo_question: None,
                 confirm_merge_undo: false,
                 merge_undo_question: None,
+                core_apart: None,
             },
             caller: super::parts::Caller { author: Author::User, tx_budget: None, dry_run: false },
         }));

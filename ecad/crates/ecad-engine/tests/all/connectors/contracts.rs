@@ -270,14 +270,18 @@ fn bom_has_one_row_per_drawn_half() {
     let s = mine.iter().find(|r| r["part_number"] == "SKT-4").expect("socket row");
     assert_eq!(s["location"], "+FIELD");
     assert_eq!(s["description"], "Socket, 4-pin");
-    // An unknown side letter is refused; a lone half gives one row.
+    // An unknown side letter is refused; a lone half gives one row, and its mate one more once it has a part.
     let e = h.run("setprop", json!({"device": c.hex(), "key": "half.x.maker", "value": "ACME"})).unwrap_err();
     assert!(e.contains("has no half \"x\""), "{e}");
     let lone: DeviceId = id(&h.run("place", json!({"symbol": "dsub9p", "at": [200, 50]})).unwrap(), "device");
+    let count = |h: &mut H| {
+        let rows = h.run("bom", json!({"limit": 500})).unwrap()["rows"].as_array().cloned().unwrap();
+        rows.iter().filter(|r| r["devices"].as_array().is_some_and(|a| a.contains(&json!(lone.hex())))).count()
+    };
+    h.run("setprop", json!({"device": lone.hex(), "key": "half.p.part_number", "value": "PN-P"})).unwrap();
+    assert_eq!(count(&mut h), 1);
     bought(&mut h, lone);
-    let rows = h.run("bom", json!({"limit": 500})).unwrap()["rows"].as_array().cloned().unwrap();
-    let n = rows.iter().filter(|r| r["devices"].as_array().is_some_and(|a| a.contains(&json!(lone.hex())))).count();
-    assert_eq!(n, 1);
+    assert_eq!(count(&mut h), 2);
 }
 
 #[test]
@@ -509,9 +513,8 @@ fn checks_fixes_and_typed_search() {
     h.run("place", json!({"symbol": "m12p5", "device": c.hex(), "at": [50, 150]})).unwrap();
     let rows = ecad_engine::checks::all(&h.doc(), 1e-6);
     let fam = rows.iter().find(|r| r.kind.name() == "connector-family").expect("family row");
-    assert!(matches!(fam.fix, Some(ecad_electrical::checks::Fix::IgnoreConnector(..))));
-    h.run("setprop", json!({"device": c.hex(), "key": "ignore.connector-family", "value": "yes"})).unwrap();
-    assert!(ecad_engine::checks::all(&h.doc(), 1e-6).iter().all(|r| r.kind.name() != "connector-family"));
+    h.run("ignorecheck", json!({"finding": fam.finding()})).unwrap();
+    assert!(ecad_engine::checks::all(&h.doc(), 1e-6).iter().all(|r| r.kind.name() != "connector-family"), "ignored, it leaves the rows");
     let lone = ecad_engine::checks::all(&h.doc(), 1e-6).into_iter().find(|r| r.kind.name() == "connector-lone-pin").expect("lone row");
     assert_eq!(lone.fix, Some(ecad_electrical::checks::Fix::PlaceMates(c, Side::Plug)));
     let d = h.doc();
@@ -520,15 +523,18 @@ fn checks_fixes_and_typed_search() {
     assert_eq!(ecad_electrical::devices::json::devices(&d, Some(&format!("{tag}.P"))), vec![c]);
 }
 
-/// `pin_names` and `ignore.<check kind>` survive saving and opening, and still act after it.
+/// `pin_names` and an ignored row survive saving and opening, and still act after it.
 #[test]
-fn pin_names_and_ignore_keys_round_trip() {
+fn pin_names_and_an_ignored_row_round_trip() {
     let tmp = tempfile::Builder::new().prefix("ecad-044-roundtrip-").tempdir().unwrap();
     let dir = tmp.path().to_path_buf();
     let mut h = H::new(4425);
     let c: DeviceId = id(&row(&mut h, json!({"halves": "socket", "family": "dsub", "pins": 9})), "device");
     h.run("setprop", json!({"device": c.hex(), "key": "pin_names", "value": "A,B,C,D,E,F,G,H,J"})).unwrap();
-    h.run("setprop", json!({"device": c.hex(), "key": "ignore.connector-family", "value": "yes"})).unwrap();
+    h.run("place", json!({"symbol": "m12p5", "device": c.hex(), "at": [50, 150]})).unwrap();
+    let family = |rows: Vec<ecad_electrical::checks::Check>| rows.into_iter().find(|r| r.kind.name() == "connector-family");
+    let row = family(ecad_engine::checks::all(&h.doc(), 1e-6)).expect("family row");
+    h.run("ignorecheck", json!({"finding": row.finding(), "reason": "adapter fitted"})).unwrap();
     let path = dir.join("roundtrip.ecad").display().to_string();
     h.cfg(|p| p.storage.persistence = ecad_engine::Persistence::File);
     h.s.execute("saveas", &json!({"path": path})).unwrap();
@@ -542,9 +548,9 @@ fn pin_names_and_ignore_keys_round_trip() {
     let doc = project.read(&mut s, |p, _| p.ledger.document().clone()).unwrap();
     let after = &doc.devices()[&c];
     assert_eq!(after.device_type, before.device_type);
-    assert_eq!(after.value("ignore.connector-family").as_deref(), Some("yes"));
     assert_eq!(connectors::pin_names(&doc, c), Some(["A", "B", "C", "D", "E", "F", "G", "H", "J"].map(String::from).to_vec()));
-    assert!(connectors::ignores(&doc, c, ecad_electrical::checks::Kind::ConnectorFamily));
+    assert!(family(ecad_engine::checks::all(&doc, 1e-6)).is_none(), "still ignored");
+    assert_eq!(doc.ignored().get(&row.finding()).and_then(|i| i.reason.as_ref()).map(|r| r.to_string()).as_deref(), Some("adapter fitted"));
     drop(project);
 }
 
@@ -1606,7 +1612,7 @@ fn registry_area_and_description_defaults() {
 // ------------------------------------------------------------------------------- BOM
 
 /// One BOM row per drawn half with that half's description, maker, part and location;
-/// a lone half one row; a bulkhead one row; a part of the connector's own is one row more.
+/// a lone half one row, and its mate one once it has a part; a bulkhead one row; a part of the connector's own is one row more.
 #[test]
 fn bom_one_row_per_drawn_half() {
     let mut c = fixture_c(0x7044_0070);
@@ -1639,12 +1645,15 @@ fn bom_one_row_per_drawn_half() {
             .unwrap(),
     );
     let lt = tag(&c.h.doc(), lone);
-    bought(&mut c.h, lone);
+    step(&mut c.h, "setprop", json!({"device": lone.hex(), "key": "half.p.part_number", "value": "PN-P"}));
     step(&mut c.h, "setlocation", json!({"device": lone.hex(), "value": "+CP1"}));
     assert_eq!(bom_rows(&mut c.h, &format!("{lt}.P")).len(), 1);
     assert!(bom_rows(&mut c.h, &format!("{lt}.S")).is_empty());
     assert_eq!(s(&bom_rows(&mut c.h, &format!("{lt}.P"))[0]["location"]), "+CP1");
     assert_eq!(s(&bom_rows(&mut c.h, &format!("{lt}.P"))[0]["description"]), "D-sub plug, 15-way");
+    // Its mate is on no page: listed all the same once a part is typed for it.
+    bought(&mut c.h, lone);
+    assert_eq!((bom_rows(&mut c.h, &format!("{lt}.P")).len(), bom_rows(&mut c.h, &format!("{lt}.S")).len()), (1, 1));
     // A bulkhead: one row, its own tag.
     let b = conn_of(&c.h.run("connector", json!({"family": "rj45", "at": [250, 100], "page": c.p102.hex()})).unwrap());
     let bt = tag(&c.h.doc(), b);

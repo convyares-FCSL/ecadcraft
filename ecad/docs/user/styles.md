@@ -46,7 +46,7 @@ Typed: `standard {}` (read), `standard {"new":"House"}`, `standard {"from":"<oth
 ## Style catalogues
 
 Settings ▸ Standards lists the catalogues on the left under **All defaults**: **Text styles**,
-**Location boxes**, **Frames**, **Wire types**, **Cable types**, **Rating tables** and **Heat transfer**
+**Location boxes**, **Frames**, **Wire types**, **Cable types**, **Gland types**, **Rating tables** and **Heat transfer**
 (the W/m²K entries [Power](power.md) uses for an enclosure; empty until you add one: type its name, then
 **New heat-transfer entry**, then its W/m²K and source). The Power defaults (warn level, ambient, inside
 limit, starts) are under **All defaults**, area Power. (Page types are in **Settings ▸ Page types**.)
@@ -80,7 +80,7 @@ style of its kind. Change a style and every text of that kind follows.
 | Connection point label | 1.8 mm | regular |
 | Terminal text (a terminal block's `1`, `1.PE`) | 1.2 mm | regular |
 | Description, rating | 2 mm | regular |
-| Part number | 1.5 mm | regular |
+| Manufacturer Part No | 1.5 mm | regular |
 | Continuation name | 1.5 mm | regular |
 | Reference (cross-references, contact tables, continuations, cable reference ends) | 1.5 mm | regular |
 | Wire label | 1.5 mm | regular |
@@ -100,7 +100,8 @@ font's **SemiBold** face where it has one, on screen and in print, so small text
 the font's Bold face, else that SemiBold. Publish's **Text weight** can print and export in the regular face
 instead ([Publish](publish.md)). A font the
 computer does not have falls back to ECAD's stroke font, where bold is drawn as a heavier line; the
-project's stored font name is kept.
+project's stored font name is kept. A sign ECAD writes that the font lacks is drawn, on screen and on paper, with signs it
+has: an arrow as `>`, `cos φ` as `cos phi`. Text you draw on a page yourself is left as you wrote it.
 
 To change the font and each kind's height, bold and shown state in one step: **Settings ▸ Pages and
 sheets ▸ Text styles**. **OK** writes every change as one undoable step; Cancel or Esc writes
@@ -115,11 +116,12 @@ sheets), `textstyle {"kind":"wire_label","height":null}` (back to "not chosen").
 
 ## Show and hide text
 
-Tags, connection point labels, descriptions and part numbers can be shown or hidden on one symbol,
-one device, one page or the whole project. Descriptions, part numbers and continuation names are
+Tags, connection point labels, descriptions and manufacturer part numbers can be shown or hidden on one symbol,
+one device, one page or the whole project. Descriptions, manufacturer part numbers and continuation names are
 hidden by default. A PLC cell's channel number is a kind of its own (`channel_number`): hiding it leaves the
 cell's pin numbers. A terminal strip's tag is drawn once per run, beside the first block of each row or column
-of its blocks on a page, however far apart they are (another device's symbol between them starts a new run);
+of its blocks on a page, however far apart they are (another device's symbol between them, or one wire running from
+block to block, starts a new run);
 a PLC device's once per run of its channels (at most `text.run.gap` apart). A terminal block prints its
 position number once: a block with two clamps (fuse, disconnect, each level of a multi-level block) beside clamp
 2, at its lower right; a feed-through or PE block beside its first side.
@@ -178,7 +180,7 @@ A wire type gives a wire its **potential** (the type is that potential's default
 (`2.5` mm² or `18 AWG`), **colours** (an ordered list: `GN/YE` is one two-colour wire),
 **insulation** (`pvc`, `xlpe`, `epr`, `rubber`, `silicone`, `ptfe`, `lszh`), its drawn line (line
 colour: `wire` for the insulation colour, `ink`, or a colour code; line type `continuous`, `dashed` or `dashdot`, in ECAD's fine patterns that location boxes use too, short enough to read on a short wire; line weight), its
-**label rule** (`project`, `net`, `each`, `none`) and its BOM fields (part number, maker,
+**label rule** (`project`, `net`, `each`, `none`) and its BOM fields (manufacturer part number, manufacturer,
 description, **allowance** in metres per wire).
 
 Built-in types:

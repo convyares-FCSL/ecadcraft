@@ -22,6 +22,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::document::invariant::Touched;
 use crate::document::op::{ObjectRef, Op};
 use crate::naming::id::{FolderId, PageId};
+use crate::objects::checks::{CheckSwitches, Ignored};
 use crate::objects::fields::{FieldRules, RuleLevel};
 use crate::objects::styles::{StyleCatalogue, StyleCatalogues, StyleLayer, StyleRef};
 use crate::{Document, Properties, Wire};
@@ -331,6 +332,7 @@ pub fn ops_between_in(from: &Document, to: &Document, keep_project_key: &dyn Fn(
                 link_adds.push(Op::AddDeviceLink { id: *id, link: *l });
             }
         }
+        ignores(&from.ignored, &to.ignored, &mut link_adds);
     }
 
     // The project.
@@ -390,6 +392,7 @@ fn styles(from: &Document, to: &Document, out: &mut Vec<Op>) {
         props(ObjectRef::Standard, fs.map_or(&empty_props, |s| &s.values), ts.map_or(&empty_props, |s| &s.values), &all, out);
         style_records(StyleLayer::Standard, fs.map_or(&empty_cats, |s| &s.styles), ts.map_or(&empty_cats, |s| &s.styles), out);
         field_rules(fs.map(|s| &s.fields), ts.map(|s| &s.fields), out);
+        check_switches(fs.map(|s| &s.checks), ts.map(|s| &s.checks), out);
     };
     match (fs, ts) {
         (Some(_), None) => {
@@ -414,6 +417,28 @@ fn field_rules(from: Option<&FieldRules>, to: Option<&FieldRules>, out: &mut Vec
         let (b, a) = (f.get(&id).cloned(), t.get(&id).cloned());
         if b != a {
             out.push(Op::SetFieldRule { at: RuleLevel::Standard, field: id, before: b, after: a });
+        }
+    }
+}
+
+/// The standard's check switches from `from` to `to` (`None`: no standard).
+fn check_switches(from: Option<&CheckSwitches>, to: Option<&CheckSwitches>, out: &mut Vec<Op>) {
+    let none = CheckSwitches::new();
+    let (f, t) = (from.unwrap_or(&none), to.unwrap_or(&none));
+    for check in f.keys().chain(t.keys()).copied().collect::<BTreeSet<_>>() {
+        let (before, after) = (f.get(&check).copied(), t.get(&check).copied());
+        if before != after {
+            out.push(Op::SetCheckSwitch { at: RuleLevel::Standard, check, before, after });
+        }
+    }
+}
+
+/// The ignored findings from `from` to `to`.
+fn ignores(from: &Ignored, to: &Ignored, out: &mut Vec<Op>) {
+    for finding in from.keys().chain(to.keys()).collect::<BTreeSet<_>>() {
+        let (before, after) = (from.get(finding).cloned(), to.get(finding).cloned());
+        if before != after {
+            out.push(Op::SetIgnore { finding: finding.clone(), before, after });
         }
     }
 }
@@ -453,6 +478,8 @@ pub fn objects(ops: &[Op]) -> BTreeMap<(&'static str, u128), usize> {
             },
             Op::SetStandard { .. } => ("standard", 0),
             Op::SetFieldRule { .. } => ("field_rule", 0),
+            Op::SetCheckSwitch { check, .. } => ("check_switch", *check as u128),
+            Op::SetIgnore { .. } => ("ignored_check", 0),
             Op::SetStyle { id, .. } => match id {
                 StyleRef::Own(n) => ("style", *n),
                 StyleRef::Builtin(w) => ("style", w.bytes().fold(0u128, |h, b| h.wrapping_mul(31).wrapping_add(u128::from(b)))),

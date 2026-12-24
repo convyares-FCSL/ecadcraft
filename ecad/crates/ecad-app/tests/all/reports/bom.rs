@@ -59,7 +59,7 @@ fn columns_menu_writes_the_article_column_and_nested_layout() {
     let deltas: Deltas = Arc::default();
     let mut h = fixture(Some(deltas.clone()));
     let t = table(&h);
-    assert!(!t.headers.contains(&"Article number"));
+    assert!(!t.headers.contains(&"Supplier Part No"));
     let aux = t.rows.iter().find(|r| r[5].text == "AB-1NO").expect("the aux block row");
     assert_eq!((aux[1].text.as_str(), aux[2].text.as_str()), ("3", "-K03, -K04, -K05"));
     // Columns ▸ Article number: one transaction, the column appears.
@@ -71,7 +71,7 @@ fn columns_menu_writes_the_article_column_and_nested_layout() {
     ok(&mut h, r#"article {"part_number":"AB-1NO","article_number":"A-0110"}"#);
     h.run_steps(3);
     let t = table(&h);
-    assert_eq!(t.headers.last(), Some(&"Article number"));
+    assert_eq!(t.headers.last(), Some(&"Supplier Part No"));
     assert_eq!(t.rows.iter().find(|r| r[5].text == "AB-1NO").unwrap()[7].text, "A-0110");
     save(&h, &deltas, "047-reports-article.png");
     // Columns ▸ Lines under devices: each device's line under it.
@@ -134,9 +134,9 @@ fn add_item_takes_its_description_over_the_list_and_the_row_reads_metres() {
     h.run_steps(3);
     assert_eq!(h.state().dialogs.reports.as_ref().unwrap().note.as_deref(), Some(panel::ITEM_NO_PAGE));
     let csv = h.state().dialogs.reports.as_ref().unwrap().shown_table();
-    assert_eq!(&csv.headers[..4], ["Location", "Qty", "Unit", "Tags"]);
-    let row = csv.rows.iter().find(|r| r[4].text == "DIN rail 35x7.5").unwrap();
-    assert_eq!((row[1].text.as_str(), row[2].text.as_str()), ("2", "m"));
+    let at = |name: &str| csv.headers.iter().position(|x| *x == name).unwrap();
+    let row = csv.rows.iter().find(|r| r[at("Description")].text == "DIN rail 35x7.5").unwrap();
+    assert_eq!((row[at("Qty")].text.as_str(), row[at("Unit")].text.as_str()), ("2", "m"));
 }
 
 #[test]

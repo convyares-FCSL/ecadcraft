@@ -164,7 +164,7 @@ fn placed_accessories_in_the_plan_and_on_the_bom() {
     f.h.run("strippart", json!({"project": true, "item": "marker", "part_number": null})).unwrap();
     assert!(f.bom_row("marker").is_none(), "markers only with a part number");
     let checks = f.h.run("checks", json!({"kinds": ["required-blank"]})).unwrap();
-    assert!(checks.to_string().contains("12 strip accessories have no Accessory part number"), "{checks}");
+    assert!(checks.to_string().contains("12 strip accessories have no Manufacturer Part No"), "{checks}");
     f.same_as_built();
 }
 
@@ -637,7 +637,10 @@ fn checks_of(h: &mut H, kind: &str) -> Vec<Value> {
 /// Every Checks row of `kind` carries a fix or a go-to (an object it points at).
 /// The required-blank row of strip accessories without a part number.
 fn accessory_rows(h: &mut H) -> Vec<Value> {
-    checks_of(h, "required-blank").into_iter().filter(|r| r.to_string().contains("no Accessory part number")).collect()
+    checks_of(h, "required-blank")
+        .into_iter()
+        .filter(|r| r.to_string().contains("strip accessor") && r.to_string().contains("no Manufacturer Part No"))
+        .collect()
 }
 
 fn rows_have_a_way_out(h: &mut H, kind: &str) {
@@ -1128,13 +1131,16 @@ fn jumper_bar_line_on_every_page_with_stub() {
     let (x0, _, _, _) = extent(&lines);
     assert!(near(x0, at3.x), "starts at the centre of 3 (3 is the jumper bar's first position): {x0}");
     let pts: Vec<(f64, f64)> = lines.iter().flat_map(|d| d.pts.clone()).collect();
-    let dist = |p: &(f64, f64)| ((p.0 - last.x).powi(2) + (p.1 - last.y).powi(2)).sqrt();
+    // 5's earth mark is on the stub's side, so its line is beside the terminal, clear of the mark.
     assert!(
-        lines.iter().any(|d| d.pts.windows(2).any(|w| near(w[0].1, last.y) && w[0].0.min(w[1].0) <= last.x && w[0].0.max(w[1].0) >= last.x)),
-        "a piece runs through the centre of 5: {pts:?}"
+        lines
+            .iter()
+            .any(|d| d.pts.windows(2).any(|w| {
+                near(w[0].1, w[1].1) && w[0].1 > last.y + 1.0 && w[0].0.min(w[1].0) <= last.x && near(w[0].0.max(w[1].0), last.x + STUB)
+            })),
+        "a piece passes 5, with a 6 mm stub past it: {pts:?}"
     );
-    assert!(pts.iter().any(|p| near(dist(p), STUB)), "a 6 mm stub past 5: {pts:?}");
-    assert!(pts.iter().all(|p| dist(p) <= STUB + 0.05 || p.0 <= last.x), "nothing beyond the stub: {pts:?}");
+    assert!(pts.iter().all(|p| p.0 <= last.x + STUB + 0.05), "nothing beyond the stub: {pts:?}");
     let atf = centre(&mut a.h, p2, far);
     let lines = jumper_bar_lines(&mut a.h, p2);
     assert!(!lines.is_empty(), "page 2 draws the stub");

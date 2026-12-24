@@ -304,8 +304,8 @@ fn the_reports_keep_wires_off_the_bom_and_flag_missing_values() {
     assert_eq!(r["rows"], 2);
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.starts_with('\u{feff}'));
-    // A Unit column after Qty.
-    assert!(text.contains(&format!("'+CP1,1,pcs,'{ta},")), "{text}");
+    // Function before Qty (none here), Unit and Pack size after it.
+    assert!(text.contains(&format!("'+CP1,,1,each,,'{ta},")), "{text}");
     assert!(text.contains("\r\n"));
     // Nothing recorded by reading.
     let head = h.head();
@@ -358,7 +358,7 @@ fn generated_pages_follow_the_project_and_print() {
         })
         .collect();
     assert!(texts.iter().any(|t| t == "BOM by location") && !texts.iter().any(|t| t.ends_with("/2)")), "each page titled by the report: {texts:?}");
-    assert!(texts.iter().any(|t| t == "+CP1 (continued)"), "{texts:?}");
+    assert!(texts.iter().any(|t| t == "+CP1 (cont.)"), "{texts:?}");
     assert!(texts.iter().any(|t| t == "3"), "Total counts sheets: {texts:?}");
     // Print Book: one PDF, every sheet, in book order.
     let v = h.run("printbook", json!({})).unwrap();
@@ -540,10 +540,16 @@ fn verify(h: &mut H, what: &str) {
         assert_eq!(kept.device(c).map(|d| d.location.clone()), Some(want), "{what}: kept location of {c:?}");
         assert_eq!(kept.device(c), built.device(c), "{what}: device row {c:?}");
     }
-    // No wire on the BOM: every BOM row is made of devices only.
+    // Every BOM row is made of devices of the project; one with no tag is there only for a part it holds.
     for r in kept.bom(Group::Location) {
         for d in &r.devices {
-            assert!(ecad_electrical::locations::is_device(&doc, *d), "{what}: a BOM row holds {d:?}, not a device");
+            let x = doc.devices().get(d).unwrap_or_else(|| panic!("{what}: a BOM row holds {d:?}, not a device"));
+            let bought = [&r.maker, &r.part_number].iter().any(|v| v.is_some()) || r.supplier.is_some() || !x.accessories.is_empty();
+            if ecad_electrical::locations::is_device(&doc, *d) {
+                assert!(!r.tags.is_empty() || r.line.is_some(), "{what}: {d:?} has a tag, its row none: {r:?}");
+            } else {
+                assert!(bought, "{what}: {d:?} has no tag and buys nothing: {r:?}");
+            }
         }
     }
     for p in doc.page_order() {
@@ -1244,11 +1250,13 @@ fn bom_page_overflow_counts_sheets_and_loses_no_row() {
     // Undo back to one sheet.
     h.run("u", Value::Null).unwrap();
     h.run("u", Value::Null).unwrap();
+    assert_eq!(n(&mut h), (2, 3), "the last coil has no part again: it is listed at the BOM's end");
+    h.run("u", Value::Null).unwrap();
     assert_eq!(n(&mut h), (1, 2));
     verify(&mut h, "undo");
 }
 
-/// A BOM sheet that starts inside a location block repeats the block as `+CP1 (continued)` and
+/// A BOM sheet that starts inside a location block repeats the block as `+CP1 (cont.)` and
 /// then still takes 44 rows: 45 rows plus the header need 232 mm of the 230 mm drawing area, so
 /// the last row hangs out of it, onto the title block.
 #[test]

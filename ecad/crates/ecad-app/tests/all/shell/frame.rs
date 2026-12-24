@@ -80,10 +80,9 @@ fn the_ribbon_takes_one_row_in_a_short_window_or_when_asked() {
 }
 
 #[test]
-fn the_left_starts_closed_the_right_open_and_the_nine_workspaces_are_named() {
+fn every_card_starts_closed_and_the_nine_workspaces_are_named() {
     let s = ShellState::default();
-    let open = Card::ALL.map(|c| s.card_open.is_open(c));
-    assert_eq!(open, Card::ALL.map(|c| !c.is_navigation()), "Browser, Devices and History closed; Page, Device, Symbol and Checks open");
+    assert!(!Card::ALL.iter().any(|c| s.card_open.is_open(*c)), "closed at both sides");
     assert!(s.card_open.auto_collapse, "Auto-collapse on");
     assert_eq!(s.right_tab, RightTab::Device);
     let labels: Vec<&str> = Workspace::ALL.iter().map(|w| w.label()).collect();
@@ -148,18 +147,18 @@ fn the_frame_shows_its_buttons_and_they_open_what_they_name() {
         crate::common::click(&mut h, at);
     }
     assert!(!h.state().card_is_open(Card::Browser));
-    // The Device card starts open; its header closes it, pressed again it opens.
+    // The Device card starts closed; its header opens it, pressed again it closes.
     let head =
         |h: &Harness<'static, App>| h.state().shell.slots.map(|s| s.card_heads[Card::Device.index()].center()).expect("the Device card's header");
-    assert!(h.state().card_is_open(Card::Device) && h.state().shell_state().right_tab == RightTab::Device);
+    assert!(!h.state().card_is_open(Card::Device) && h.state().shell_state().right_tab == RightTab::Device);
     let at = head(&h);
     crate::common::click(&mut h, at);
     h.run_steps(3);
-    assert!(!h.state().card_is_open(Card::Device), "pressed: closed");
+    assert!(h.state().card_is_open(Card::Device), "pressed: open");
     let at = head(&h);
     crate::common::click(&mut h, at);
     h.run_steps(3);
-    assert!(h.state().card_is_open(Card::Device), "pressed again: open");
+    assert!(!h.state().card_is_open(Card::Device), "pressed again: closed");
     // The bottom bar's checks counter opens the Checks screen.
     h.get_by_label_contains(title_bar::CHECKS_PILL).click();
     h.run_steps(3);

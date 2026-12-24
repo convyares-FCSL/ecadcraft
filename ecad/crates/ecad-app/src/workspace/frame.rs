@@ -254,13 +254,7 @@ impl App {
                 }
             }
             ListsView::Checks => {
-                // The Checks screen: which kinds are listed, then the table (its own search, severity chips and grouping).
-                let kinds_h = ecad_widgets::tokens::size::CONTROL + space::S;
-                let kinds = egui::Rect::from_min_size(body_in.min, vec2(body_in.width(), kinds_h));
-                let table = egui::Rect::from_min_max(egui::pos2(body_in.left(), kinds.bottom()), body_in.max);
-                let panel = &mut self.panel.checks;
-                in_rect(ui, kinds, "ecad.project.checks.kinds", |ui| crate::checks::panel::kinds_menu(ui, panel));
-                let acts = in_rect(ui, table, "ecad.project.checks", |ui| self.panel.checks.show(ui, writable));
+                let acts = in_rect(ui, body_in, "ecad.project.checks", |ui| self.panel.checks.show(ui, writable));
                 for a in acts {
                     self.panel_action(a);
                 }

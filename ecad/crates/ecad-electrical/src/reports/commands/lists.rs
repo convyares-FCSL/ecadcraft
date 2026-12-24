@@ -1,4 +1,4 @@
-//! The report lists: `bom`, `wirelist` and `cablelist`
+//! The report lists: `bom`, `wirelist`, `wiretypes` and `cablelist`
 //! read the kept report models and answer a page of rows, or write the CSV. Their parameters, the
 //! paging, each row's ids and the replies sit here; each column's key is its column type's
 //! ([`crate::reports::kept::WireColumn`], [`crate::reports::kept::CableColumn`], [`crate::reports::kept::BomColumn`]); the commands are generic
@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Access, Cx, Generic, Io, Outcome, Pages};
 use crate::error::CmdError;
-use crate::reports::kept::{BomColumn, ReportModels, WireColumn};
+use crate::reports::kept::{BomColumn, BomField, ReportModels, WireColumn};
 use crate::reports::{self, Group, ReportColumn, Row, Table};
 use ecad_model::{CableId, DeviceId, LoosePartId, WireId, Word};
 
@@ -90,6 +90,13 @@ pub enum BomEntry {
         /// The enclosure.
         enclosure: ecad_model::EnclosureId,
     },
+    /// The gland at one end of a cable.
+    Gland {
+        /// The cable.
+        cable: CableId,
+        /// Its end: `from` (the cabinet end) or `to` (the field end).
+        end: String,
+    },
     /// A drawn rail or trunking run, in metres of its cut length.
     Run {
         /// The rail or trunking run.
@@ -105,7 +112,7 @@ pub struct BomRowIds {
     /// An accessory row: the accessory it counts (`end_stop`, `jumper`…).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accessory: Option<String>,
-    /// An accessory row: its strip.
+    /// An accessory row: its strip, when the row is one strip's (else `devices`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub strip: Option<DeviceId>,
     /// What it counts.
@@ -120,9 +127,10 @@ pub(crate) fn bom_ids(o: &ReportModels, group: Group, nested: bool) -> Vec<BomRo
     o.bom_with(group, nested)
         .iter()
         .map(|r| {
-            // An accessory row names its item and its strip.
-            let (accessory, strip) = match (r.accessory, r.devices.first()) {
-                (Some(a), Some(c)) => (Some(a.to_string()), Some(*c)),
+            // An accessory row names its item, and its strip when it is one strip's.
+            let (accessory, strip) = match (r.accessory, r.devices.as_slice()) {
+                (Some(a), [c]) => (Some(a.to_string()), Some(*c)),
+                (Some(a), _) => (Some(a.to_string()), None),
                 _ => (None, None),
             };
             let entries = r
@@ -136,6 +144,7 @@ pub(crate) fn bom_ids(o: &ReportModels, group: Group, nested: bool) -> Vec<BomRo
                         reports::Owner::Loose(item) => BomEntry::Item { item, sub },
                         reports::Owner::Enclosure(enclosure) => BomEntry::Enclosure { enclosure },
                         reports::Owner::PanelItem(panel_item) => BomEntry::Run { panel_item },
+                        reports::Owner::Gland(cable, side) => BomEntry::Gland { cable, end: side.word().to_string() },
                     }
                 })
                 .collect();
@@ -313,13 +322,20 @@ impl Generic for Bom {
         // The report settings for this call only.
         let columns = bom_columns(p.columns.as_deref())?;
         let lines = p.lines.map(|l| l == Lines::Nested);
+        let to_file = p.path.is_some();
         let pg = Paging::of(p.limit, p.after, p.excel_safe, p.path);
         let o = cx.derived.reports(cx.doc);
         let (article, ratings) = columns.unwrap_or_else(|| (o.view.article, o.view.ratings.clone()));
         let view = reports::BomView { article, ratings, nested: lines.unwrap_or(o.view.nested) };
         let nested = view.nested && group == Group::Location;
         let columns = BomColumn::columns(group, &view, true);
-        let t = o.bom_table_with(group, view, true);
+        let mut t = o.bom_table_with(group, view, true);
+        // An answer's `unit` is the word `bomitem` and `partline` take; the file has the word people read.
+        if !to_file && let Some(unit) = columns.iter().position(|c| *c == BomColumn::Field(BomField::Unit)) {
+            for cell in t.rows.iter_mut().filter_map(|r| r.get_mut(unit)).filter(|c| c.text == reports::EACH) {
+                cell.text = Word::word(ecad_model::objects::loose_part::ItemUnit::Pcs).to_string();
+            }
+        }
         let ids = bom_ids(o, group, nested);
         report_result(&t, &columns, ids, pg, "BOM")
     }
@@ -362,6 +378,55 @@ impl Generic for Wirelist {
         let o = cx.derived.reports(cx.doc);
         let t = o.wire_table();
         report_result(&t, WireColumn::ALL, wire_ids(o), pg, "wire")
+    }
+}
+
+/// The wire types, a page at a time, or written to a CSV file. Changes nothing in the project.
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct WiretypesParams {
+    /// Write the CSV to this file instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// Guard cells a spreadsheet would read as a formula (default true).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excel_safe: Option<bool>,
+    /// At most this many rows (default 500, at most 5000).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
+    /// Skip this many rows (the `next` a previous call gave).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<u64>,
+}
+
+/// The ids of a `wiretypes` row.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct WireTypeRowIds {
+    /// The wires of this type, size and colour (its cell `wires` is their number).
+    pub wire_ids: Vec<WireId>,
+}
+
+/// `wiretypes`: the wire to buy, by its type.
+pub enum Wiretypes {}
+impl Request for Wiretypes {
+    const ID: &'static str = "wiretypes";
+    type Params = WiretypesParams;
+    type Reply = ReportReply<WireTypeRowIds>;
+}
+
+impl Generic for Wiretypes {
+    const TITLE: &'static str = "Wire Types";
+    const PAGES: Pages = Pages::Any;
+    const ACCESS: Access = Access::Reads;
+    const IO: Io = CSV;
+
+    fn run(p: WiretypesParams, cx: &mut Cx<'_>) -> Result<Outcome<ReportReply<WireTypeRowIds>>, CmdError> {
+        let pg = Paging::of(p.limit, p.after, p.excel_safe, p.path);
+        let o = cx.derived.reports(cx.doc);
+        let rows = reports::wire_types::rows(cx.doc, o.wires());
+        let t = o.wire_type_table(&rows);
+        let ids = rows.into_iter().map(|r| WireTypeRowIds { wire_ids: r.wires }).collect();
+        report_result(&t, reports::wire_types::WireTypeColumn::ALL, ids, pg, "wire type")
     }
 }
 

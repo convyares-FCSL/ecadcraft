@@ -3,9 +3,10 @@
 ## Find on one side, describe on the other
 
 **Browser**, **Devices** and **History** take you places; they start on the left. **Page**, **Device**,
-**Symbol** and **Checks** tell you about what you have selected, and only that; they start on the right, open,
-in that order. Drag any panel by the grip in its header to the other side or over the page; double-click the
-grip to send it home. Its "…" menu moves it too.
+**Symbol** and **Checks** tell you about what you have selected, and only that; they start on the right, in
+that order. The right ones start closed, showing their headers (click one to open it), but for the ones you
+have pinned; the left ones start as you left them. Drag any panel by the grip in its header to the other side
+or over the page; double-click the grip to send it home. Its "…" menu moves it too.
 
 ## Page, Device, Symbol, Checks
 
@@ -25,7 +26,8 @@ Four panels, each with its own header, pin and fold:
   only.
 
 When nothing is selected for a panel it says so in one line, such as `No device selected`. Each value appears
-in one place only. While something is selected, Page folds itself to its header. Every field is described in
+in one place only. While something is selected, an open Page folds itself to its header, and opens again when
+nothing is; selecting something on a page never opens a panel you have closed. Every field is described in
 [Properties](properties.md). `]` closes the four panels, or opens them again.
 
 ## Open one, fold the others
@@ -33,8 +35,8 @@ in one place only. While something is selected, Page folds itself to its header.
 With **Auto-collapse** on (the default, Settings ▸ Appearance), opening a panel folds the other panels on the
 same side, whichever panels you have put there, and opening a section folds the other sections in that panel.
 A panel floating over the page folds nothing. Pin a panel (the pin in its header) or a section (the pin at the
-right of its title) to keep it open whatever else you open. Turn Auto-collapse off to leave everything as you
-set it.
+right of its title) to keep it open whatever else you open. Pins are kept: a pinned panel or section is open
+the next time you start ECAD. Turn Auto-collapse off to leave everything as you set it.
 
 Typed: `ui.autocollapse on` or `off`; `ui.pin device on` (or `browser`, `devices`, `symbol_library`, `history`, `page`, `symbol`,
 `checks`; `off` unpins).

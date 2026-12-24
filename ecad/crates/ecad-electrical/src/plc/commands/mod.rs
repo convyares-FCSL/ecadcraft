@@ -1,4 +1,4 @@
-//! The rules of the PLC commands: a card's slot (`plcslot`), its type
+//! The rules of the PLC commands: a slot's place in its node (`plcslot`), its type
 //! (`plccardtype`), its channels on the page (`plcchannels`, `plcchannel`), its page (`plcpage`),
 //! the addresses (`plcaddress`) and the tags (`plcmaketags`). Each function reads the document and
 //! returns the ops to commit and what to report. The generic commands built on them are declared in
@@ -33,39 +33,39 @@ use crate::plc::channels::{
     Join, MAX_FENCE, MAX_INDEX, MAX_PIN, ch_value, channels_words, first_number, land_cell, landings, new_card_ops, numbered_for, pins_for,
     plan_cell, point_of, points, renumber, role_at, role_named, roles_of, spacing_refusal,
 };
-use crate::plc::rack::{self, CardType, IO_TYPES, MAX_CHANNELS, RackRef, card_named, channel_count, rack_named, with_article};
+use crate::plc::rack::{self, CardType, IO_TYPES, MAX_CHANNELS, RackRef, SLOT_TYPES, card_named, channel_count, rack_named, with_article};
 use crate::plc::signals;
 
-// ---------------------------------------------------------------- slots and card types
+// ---------------------------------------------------------------- slots and slot types
 
-/// The rack `plcslot` puts a card in.
+/// The node `plcslot` puts a slot in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RackChoice<'a> {
-    /// Its own rack, else the only one.
+    /// Its own node, else the only one.
     Default,
-    /// No rack: take the card out.
+    /// No node: take the slot out.
     Out,
-    /// The rack named (an ID or a tag).
+    /// The node named (an ID or a tag).
     Named(&'a str),
 }
 
-/// The slot `plcslot` names, read (a whole number 0–999), checked against taking the card out.
+/// The slot number `plcslot` names, read (a whole number 0–999), checked against taking the slot out.
 ///
 /// # Errors
 /// A slot that does not read, or a slot with `rack: null`.
 pub(crate) fn slot_given(out: bool, slot: Option<&str>) -> Result<Option<u32>, CmdError> {
     let slot = slot.map(rack::slot_number).transpose()?;
     if out && slot.is_some() {
-        return Err(CmdError::input("`slot` is for a card in a rack; `rack: null` takes the card out."));
+        return Err(CmdError::input("`slot` is the number of a slot in a node; `rack: null` takes the slot out of its node."));
     }
     Ok(slot)
 }
 
-/// `plcslot`: the card named `card` and the ops that put it in `slot` of `rack`
-/// (swapping with the card there when `swap`), or take it out of its rack.
+/// `plcslot`: the slot named `card` and the ops that put it in `slot` of `rack`
+/// (swapping with the slot there when `swap`), or take it out of its node.
 ///
 /// # Errors
-/// No such card or rack, and the refusals of [`rack::plan_slot`].
+/// No such slot or node, and the refusals of [`rack::plan_slot`].
 pub(crate) fn slot_plan(doc: &Document, card: &str, rack: RackChoice<'_>, slot: Option<u32>, swap: bool) -> Result<(DeviceId, Vec<Op>), CmdError> {
     let card = card_named(doc, card)?;
     let ops = match rack {
@@ -83,37 +83,54 @@ pub(crate) fn slot_plan(doc: &Document, card: &str, rack: RackChoice<'_>, slot: 
 #[derive(Debug, Clone)]
 pub(crate) struct CardTypePlan {
     pub card: DeviceId,
-    /// The ops; empty when the card is that type already.
+    /// The ops; empty when the slot is that type already.
     pub ops: Vec<Op>,
     pub message: String,
 }
 
-/// `plccardtype {card, type}`: change what an I/O card is. Its body symbols show the new type's
+/// `plccardtype {card, type}`: change what an I/O slot is. Its body symbols show the new type's
 /// body; the component's own symbol follows; a description that was the old body's name becomes
 /// the new one's; safe states the new type cannot hold are cleared. Channel cells already drawn keep
 /// their own symbols (a `channel-type` Check says so).
 ///
+/// A slot keeps its channel count where the new type has channels. One drawn nowhere yet changes to any of
+/// [`SLOT_TYPES`]; nothing of it is on a page to follow.
+///
 /// # Errors
-/// No such card, not an I/O card, no card body drawn, or a signal (a channel in use, named or
+/// No such slot, not an I/O slot (once drawn), no slot body drawn, or a signal (a channel in use, named or
 /// drawn) at or past the new type's channel count.
 pub(crate) fn plan_card_type(doc: &Document, ids: &mut IdAllocator, card: &str, to: CardType) -> Result<CardTypePlan, CmdError> {
     let c = card_named(doc, card)?;
     let who = crate::devices::tags::tag_words(doc, c);
-    let from = card_type_of(doc, c).ok_or_else(|| CmdError::refused(format!("{who} is not a PLC card.")))?;
-    if !IO_TYPES.contains(&from) {
-        return Err(CmdError::refused(format!("{who} is a {}; only an I/O card's type can be changed.", from.noun())));
+    let from = card_type_of(doc, c).ok_or_else(|| CmdError::refused(format!("{who} is not a PLC slot.")))?;
+    let undrawn = doc.representations_of(Subject::Device(c)).next().is_none();
+    if !IO_TYPES.contains(&from) && !(undrawn && SLOT_TYPES.contains(&from)) {
+        return Err(CmdError::refused(format!("{who} is a {}; only an I/O slot's type can be changed.", from.noun())));
     }
     if from == to {
         return Ok(CardTypePlan { card: c, ops: Vec::new(), message: format!("{who} is {} already.", with_article(to)) });
     }
+    if !undrawn && !IO_TYPES.contains(&to) {
+        return Err(CmdError::refused(format!(
+            "{who} is drawn, and {} has other terminals. Delete its symbols first, or change it to an I/O type.",
+            with_article(to)
+        )));
+    }
     // No signal may be left on a channel the new type does not have:
     // a channel in use, named or drawn at or past the new count refuses it.
     // The new type's function, with the project's channel count for it.
-    let new_type = crate::plc::types::new_type(doc, &crate::plc::types::of_card(to));
-    let ecad_model::DeviceType::PlcModule(new_module) = &new_type else { return Err(CmdError::refused("That type is not a module.")) };
+    let mut new_type = crate::plc::types::new_type(doc, &crate::plc::types::of_card(to));
+    let count = channel_count(doc, c);
+    if let ecad_model::DeviceType::PlcModule(m) = &mut new_type
+        && from.has_channels()
+        && let [g] = m.function.groups_mut().as_mut_slice()
+    {
+        g.count = u16::try_from(count).unwrap_or(ecad_model::objects::plc::MAX_CHANNELS);
+    }
+    let ecad_model::DeviceType::PlcModule(new_module) = &new_type else { return Err(CmdError::refused("That type is not a slot's.")) };
     let room = new_module.channel_count();
     let chans = crate::plc::channel_data(doc, c);
-    let in_use = |ch: &crate::plc::ChannelData| ch.used || ch.mark().is_some() || !ch.points.is_empty();
+    let in_use = |ch: &crate::plc::ChannelData| ch.state() != crate::plc::ChannelState::Spare || !ch.points.is_empty();
     let signals_n = chans.values().filter(|ch| in_use(ch)).count();
     let outside = chans.iter().filter(|(i, ch)| **i >= room && in_use(ch)).count();
     if outside > 0 {
@@ -126,7 +143,7 @@ pub(crate) fn plan_card_type(doc: &Document, ids: &mut IdAllocator, card: &str, 
             n(outside, "signal", "signals")
         )));
     }
-    let new_starter = to.body().map(crate::symbols::catalogue::starter).ok_or(CmdError::refused("No card body for that type."))?;
+    let new_starter = to.body().map(crate::symbols::catalogue::starter).ok_or(CmdError::refused("No slot body for that type."))?;
     let mut ops = Vec::new();
     let def = match crate::symbols::catalogue::embedded(doc, new_starter) {
         Some(d) => d,
@@ -155,13 +172,22 @@ pub(crate) fn plan_card_type(doc: &Document, ids: &mut IdAllocator, card: &str, 
             bodies += 1;
         }
     }
-    if bodies == 0 {
+    let comp = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
+    if undrawn && let Some(d) = comp.definition {
+        let own = doc.definitions().get(&d).and_then(crate::symbols::catalogue::of_definition).and_then(CardType::of_symbol);
+        if own != Some(from) {
+            return Err(CmdError::refused(format!(
+                "{who} is made from its own library symbol, which says what it is. Add a slot of the type you need."
+            )));
+        }
+        old_defs.insert(d);
+    }
+    if bodies == 0 && !undrawn {
         return Err(CmdError::refused(format!(
-            "{who} has no card body drawn; its type comes from its channel symbols. Place a {} body for it.",
+            "{who} has no slot body drawn; its type comes from its channel symbols. Place a {} body for it.",
             to.noun()
         )));
     }
-    let comp = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
     if let Some(d) = comp.definition.filter(|d| old_defs.contains(d)) {
         ops.push(Op::SetDeviceDefinition { id: c, before: Some(d), after: Some(def) });
     }
@@ -180,16 +206,50 @@ pub(crate) fn plan_card_type(doc: &Document, ids: &mut IdAllocator, card: &str, 
         function = probe.function;
     }
     crate::plc::edit::module(doc, &mut ops, c, |m| m.function = function);
-    let message = format!("{who} is now {}. {}", with_article(to), rack::change_words(from, to));
+    let message = format!("{who} is now {}. {}", with_article(to), rack::change_words(from, to, count));
     Ok(CardTypePlan { card: c, ops, message })
+}
+
+/// Refuses slot `c` a count of `n` channels when a channel it would lose is wired, or has a description, a PLC
+/// variable or a typed address.
+///
+/// # Errors
+/// The channels that would lose something, by their numbers.
+pub(crate) fn keeps_channels(doc: &Document, c: DeviceId, n: u32) -> Result<(), CmdError> {
+    const SAID: usize = 6;
+    let had = channel_count(doc, c);
+    let first = first_number(doc, c);
+    let lost: Vec<String> = crate::plc::channel_data(doc, c)
+        .iter()
+        .filter(|(i, _)| (n..had).contains(*i))
+        .filter_map(|(i, ch)| {
+            let holds =
+                [(ch.used, "wired"), (ch.text.is_some(), "description"), (ch.tag.is_some(), "PLC variable"), (ch.typed.is_some(), "typed address")];
+            let holds: Vec<&str> = holds.iter().filter(|(has, _)| *has).map(|(_, w)| *w).collect();
+            (!holds.is_empty()).then(|| format!("{} ({})", i.saturating_add(first), holds.join(", ")))
+        })
+        .collect();
+    if lost.is_empty() {
+        return Ok(());
+    }
+    let one = lost.len() == 1;
+    let more = lost.len().saturating_sub(SAID);
+    let list = lost.iter().take(SAID).cloned().collect::<Vec<_>>().join(", ");
+    Err(CmdError::refused(format!(
+        "{} cannot go from {had} to {n} channels: {} {list}{} would be lost. Move or clear {} first.",
+        crate::devices::tags::tag_words(doc, c),
+        if one { "channel" } else { "channels" },
+        if more > 0 { format!(" and {more} more") } else { String::new() },
+        if one { "it" } else { "them" },
+    )))
 }
 
 // ---------------------------------------------------------------- tags
 
-/// The cards `plcmaketags` fills: card `card`, or every card of rack `rack`, and their words.
+/// The slots `plcmaketags` fills: slot `card`, or every slot of node `rack`, and their words.
 ///
 /// # Errors
-/// Neither or both, or no such card or rack.
+/// Neither or both, or no such slot or node.
 pub(crate) fn tag_cards(doc: &Document, card: Option<&str>, rack: Option<&str>) -> Result<(Vec<DeviceId>, String), CmdError> {
     match (card, rack) {
         (Some(c), None) => {
@@ -199,7 +259,7 @@ pub(crate) fn tag_cards(doc: &Document, card: Option<&str>, rack: Option<&str>) 
         (None, Some(r)) => {
             let r = rack_named(doc, r)?;
             let cards: Vec<DeviceId> = rack::cards_naming(doc, r).into_iter().map(|(c, _)| c).collect();
-            Ok((cards, format!("rack {}", crate::devices::tags::tag_words(doc, r))))
+            Ok((cards, format!("node {}", crate::devices::tags::tag_words(doc, r))))
         }
         _ => Err(CmdError::input("Give `card` or `rack` (an ID or tag).")),
     }
@@ -220,25 +280,43 @@ pub(crate) struct AddressInput {
     pub size: Option<Option<String>>,
     pub fix: bool,
     pub clear: bool,
+    /// Clear the addresses typed by hand too.
+    pub clear_typed: bool,
 }
 
 /// What `plcaddress` changes.
 #[derive(Debug, Clone)]
 pub(crate) struct AddressPlan {
-    /// The rack's or card's tag.
+    /// The node's or slot's tag.
     pub who: String,
-    /// The rack whose cards' addresses may move.
+    /// The node whose slots' addresses may move.
     pub rack: Option<DeviceId>,
+    /// The slot, when it is one slot's.
+    pub card: Option<DeviceId>,
     /// What `fix` or `clear` did, in words (empty without them).
     pub tail: String,
     pub ops: Vec<Op>,
 }
 
-/// `plcaddress {rack | card, …}`: a rack's address style and starts (and
-/// pinning or unpinning every card), or a card's pinned start and size.
+/// Take every address typed by hand off slot `c`'s channels, so that they follow the automatic ones.
+fn clear_typed(doc: &Document, ops: &mut Vec<Op>, c: DeviceId) {
+    let typed: Vec<u32> = crate::plc::edit::module_of(doc, c)
+        .map(|m| m.channels().into_iter().filter(|(_, ch)| ch.address.is_some()).map(|(i, _)| i).collect())
+        .unwrap_or_default();
+    if !typed.is_empty() {
+        crate::plc::edit::module(doc, ops, c, |m| {
+            for i in typed {
+                m.edit_channel(i, |ch| ch.address = None);
+            }
+        });
+    }
+}
+
+/// `plcaddress {rack | card, …}`: a node's address style and starts (and
+/// pinning or unpinning every slot), or a slot's pinned start and size.
 ///
 /// # Errors
-/// No such rack or card, a value that is not one of its setting's, `fix` with `clear`, or a start
+/// No such node or slot, a value that is not one of its setting's, `fix` with `clear`, or a start
 /// or size out of range.
 pub(crate) fn plan_address(doc: &Document, input: &AddressInput) -> Result<AddressPlan, CmdError> {
     let mut ops = Vec::new();
@@ -262,7 +340,7 @@ pub(crate) fn plan_address(doc: &Document, input: &AddressInput) -> Result<Addre
             crate::plc::edit::station(doc, &mut ops, r, |s| if input_side { s.start.input = n } else { s.start.output = n });
         }
         if input.fix && input.clear {
-            return Err(CmdError::input("`fix` pins every card; `clear` unpins them: give one."));
+            return Err(CmdError::input("`fix` pins every slot; `clear` unpins them: give one."));
         }
         let mut pinned_n = 0;
         if input.fix || input.clear {
@@ -275,18 +353,23 @@ pub(crate) fn plan_address(doc: &Document, input: &AddressInput) -> Result<Addre
                 }
             }
         }
+        if input.clear_typed {
+            for (c, _) in rack::cards_naming(doc, r) {
+                clear_typed(doc, &mut ops, c);
+            }
+        }
         let tail = if input.fix {
-            format!("{pinned_n} card{} pinned at their current addresses", if pinned_n == 1 { "" } else { "s" })
+            format!("{pinned_n} slot{} pinned at their current addresses", if pinned_n == 1 { "" } else { "s" })
         } else if input.clear {
-            format!("{pinned_n} card{} unpinned", if pinned_n == 1 { "" } else { "s" })
+            format!("{pinned_n} slot{} unpinned", if pinned_n == 1 { "" } else { "s" })
         } else {
             String::new()
         };
-        return Ok(AddressPlan { who: crate::devices::tags::tag_words(doc, r), rack: Some(r), tail, ops });
+        return Ok(AddressPlan { who: crate::devices::tags::tag_words(doc, r), rack: Some(r), card: None, tail, ops });
     }
-    let c = card_named(doc, input.card.as_deref().ok_or(CmdError::input("`card` (a card's ID or tag) is required"))?)?;
+    let c = card_named(doc, input.card.as_deref().ok_or(CmdError::input("`card` (a slot's ID or tag) is required"))?)?;
     if let Some(v) = input.style {
-        // The card's own style, over its rack's; none follows the rack's.
+        // The slot's own style, over its node's; none follows the node's.
         let style = v.map(crate::plc::address::Style::stored);
         crate::plc::edit::module(doc, &mut ops, c, |m| m.address_style = style);
     }
@@ -307,11 +390,14 @@ pub(crate) fn plan_address(doc: &Document, input: &AddressInput) -> Result<Addre
         };
         crate::plc::edit::module(doc, &mut ops, c, |m| if key == "start" { m.address.start = n } else { m.address.size = n });
     }
+    if input.clear_typed {
+        clear_typed(doc, &mut ops, c);
+    }
     let r = match rack::rack_ref(doc, c) {
         RackRef::Rack(r) => Some(r),
         _ => None,
     };
-    Ok(AddressPlan { who: crate::devices::tags::tag_words(doc, c), rack: r, tail: String::new(), ops })
+    Ok(AddressPlan { who: crate::devices::tags::tag_words(doc, c), rack: r, card: Some(c), tail: String::new(), ops })
 }
 
 // ---------------------------------------------------------------- channels
@@ -329,23 +415,23 @@ pub fn channel_number(text: &str) -> Result<u32, CmdError> {
         .ok_or_else(|| CmdError::refused(format!("A channel is a whole number from 0 to {MAX_INDEX}.")))
 }
 
-/// The card `card` names (an ID or a tag), which must be a card with channels, and its type.
+/// The slot `card` names (an ID or a tag), which must be a slot with channels, and its type.
 ///
 /// # Errors
-/// No such card, or a card without channels.
+/// No such slot, or a slot without channels.
 pub fn channel_card(doc: &Document, card: &str) -> Result<(DeviceId, CardType), CmdError> {
     let c = card_named(doc, card)?;
-    let t = card_type_of(doc, c).ok_or(CmdError::refused("Not a PLC card."))?;
+    let t = card_type_of(doc, c).ok_or(CmdError::refused("Not a PLC slot."))?;
     if !t.has_channels() {
         return Err(CmdError::refused(format!("{} is a {}; it has no channels.", crate::devices::tags::tag_words(doc, c), t.noun())));
     }
     Ok((c, t))
 }
 
-/// What the fence form of `plcchannels` is given (besides its card).
+/// What the fence form of `plcchannels` is given (besides its slot).
 #[derive(Debug, Clone)]
 pub struct FenceInput {
-    /// A new card's type; absent: DI.
+    /// A new slot's type; absent: DI.
     pub ty: Option<CardType>,
     /// The first channel number, as shown.
     pub first: Option<u32>,
@@ -366,18 +452,18 @@ pub struct ChannelsPlan {
     pub starter: crate::symbols::StarterKey,
     /// The channel indexes drawn, in order.
     pub placed: Vec<u32>,
-    /// The card's first channel number.
+    /// The slot's first channel number.
     pub first: u32,
     /// The pins drawn.
     pub pins: Vec<String>,
     /// How many wires the cells landed on (one per point landed).
     pub wires: usize,
-    /// The card's other pins were renumbered for its new last channel.
+    /// The slot's other pins were renumbered for its new last channel.
     pub renumbered: bool,
 }
 
 /// `plcchannels {card?, type?, first?, point?, from, to}`: one channel cell on
-/// each wire the line crosses, in order, of card `card` (or a new card of type `ty`).
+/// each wire the line crosses, in order, of slot `card` (or a new slot of type `ty`).
 ///
 /// # Errors
 /// An unknown type or point, no wire or too many crossed, cells too close, no channel left, or a
@@ -442,10 +528,10 @@ pub fn plan_channels(
         placed.push(next);
         next += 1;
     }
-    // The pins are numbered once, for the card as it ends.
+    // The pins are numbered once, for the slot as it ends.
     let last = placed.last().copied();
     let (n, moved, mut used) = if new {
-        // The new card is made in `ops`: its count is the one it is made with.
+        // The new slot is made in `ops`: its count is the one it is made with.
         let made = crate::plc::edit::current(doc, &ops, card).and_then(|d| match d.device_type {
             ecad_model::DeviceType::PlcModule(m) => Some(m.channel_count()),
             _ => None,
@@ -491,9 +577,9 @@ pub fn plan_channels(
 /// Where `plcchannels rest` draws: the first cell's place and the distance between cells.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct RestAt {
-    /// The first cell's place (absent: right of the card's last cell on the page).
+    /// The first cell's place (absent: right of the slot's last cell on the page).
     pub at: Option<Pt>,
-    /// From one cell's centre to the next, mm (absent: as the card's last two cells on that line, else the cell's
+    /// From one cell's centre to the next, mm (absent: as the slot's last two cells on that line, else the cell's
     /// own width).
     pub pitch: Option<f64>,
 }
@@ -530,7 +616,7 @@ pub fn plan_rest(
             "A pitch of {p} mm does not fit {tag}'s cells: give {width}–{MAX_PITCH} mm (a cell is {width} mm wide)."
         )));
     }
-    // The card's cells on this page: (origin, rotation).
+    // The slot's cells on this page: (origin, rotation).
     let mut cells: Vec<(Pt, Radians)> = Vec::new();
     for (_, r) in doc.representations_of(Subject::Device(c)).filter(|(_, r)| r.page == page) {
         let Some(st) = crate::devices::tags::rep_starter(doc, r) else { continue };
@@ -543,18 +629,18 @@ pub fn plan_rest(
     }
     cells.sort_by(|a, b| a.0.x.total_cmp(&b.0.x));
     let last = cells.last().copied();
-    // As the card's last two cells on the last one's line are spaced, when they are at least a cell apart.
+    // As the slot's last two cells on the last one's line are spaced, when they are at least a cell apart.
     let drawn_pitch = last.and_then(|(q, _)| {
         let prev = cells.iter().rev().skip(1).find(|(o, _)| (o.y - q.y).abs() <= 1.0)?;
         Some(q.x - prev.0.x).filter(|d| *d >= width - 1e-6 && *d <= MAX_PITCH)
     });
     let pitch = place.pitch.or(drawn_pitch).unwrap_or(width);
-    // To the right of the card's last cell on this page and turned as it is (so they join its frame), else at `at`.
+    // To the right of the slot's last cell on this page and turned as it is (so they join its frame), else at `at`.
     let (start, rotation) = match at {
         Some(q) => (q, Radians(0.0)),
         None => last
             .map(|(q, rot)| (Pt::new(q.x + pitch, q.y), rot))
-            .ok_or(CmdError::refused("No cell of this card is on this page: give `at`, the first cell's place."))?,
+            .ok_or(CmdError::refused("No cell of this slot is on this page: give `at`, the first cell's place."))?,
     };
     let mut ops = Vec::new();
     let def = crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, starter, &mut ops)?;
@@ -571,7 +657,7 @@ pub fn plan_rest(
     Ok(ChannelsPlan { ops, card: c, tag, ty: t, starter: starter.key, placed: missing, first, pins: Vec::new(), wires: 0, renumbered: false })
 }
 
-/// What `plcchannel` is given (besides its card).
+/// What `plcchannel` is given (besides its slot).
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ChannelInput {
     /// The channel number as shown.
@@ -597,7 +683,7 @@ pub(crate) struct ChannelPlan {
     pub ops: Vec<Op>,
     /// Each change in words (`text (none) → "Start"`).
     pub said: Vec<String>,
-    /// The card's tag.
+    /// The slot's tag.
     pub who: String,
 }
 
@@ -606,7 +692,7 @@ pub(crate) struct ChannelPlan {
 /// the channel (`connection_point`, or the last-drawn copy) the channel numbered `move_to`.
 ///
 /// # Errors
-/// No such card or channel, a value that does not read, a duplicate tag or pin, or a channel drawn
+/// No such slot or channel, a value that does not read, a duplicate tag or pin, or a channel drawn
 /// already.
 pub(crate) fn plan_channel(doc: &Document, card: &str, input: &ChannelInput) -> Result<ChannelPlan, CmdError> {
     let (c, t) = channel_card(doc, card)?;
@@ -624,8 +710,8 @@ pub(crate) fn plan_channel(doc: &Document, card: &str, input: &ChannelInput) -> 
     for (what, given) in &input.values {
         let value = match given {
             None => None,
-            // The safe state by the card's type.
-            Some(x) if *what == signals::SAFE => signals::safe_value(Some(t), Some(x))?,
+            // The safe state by the slot's type.
+            Some(x) if *what == signals::SAFE => signals::safe_value_on(doc, c, t, Some(x))?,
             Some(x) => ch_value(what, Some(x))?,
         };
         // A tag is unique in its PLC, compared without case.
@@ -702,11 +788,11 @@ pub(crate) fn plan_channel(doc: &Document, card: &str, input: &ChannelInput) -> 
     Ok(ChannelPlan { card: c, shown, ops, said, who })
 }
 
-// ---------------------------------------------------------------- a card's page
+// ---------------------------------------------------------------- a slot's page
 
 /// The first cell's distance from the left of the drawing area, mm.
 pub(crate) const LEFT_MM: f64 = 40.0;
-/// From one row of cells to the next, mm: a card's frame (about 40 deep) and 30 clear under it for
+/// From one row of cells to the next, mm: a slot's frame (about 40 deep) and 30 clear under it for
 /// its rotated channel texts.
 pub(crate) const ROW_PITCH_MM: f64 = 70.0;
 /// Most characters of a page number `after` names (longer cannot be a page).
@@ -732,18 +818,18 @@ pub fn title(doc: &Document, card: DeviceId, ty: CardType) -> String {
     if t.is_empty() { crate::devices::tags::tag_words(doc, card) } else { t }
 }
 
-/// Whether `c` has a card body drawn anywhere.
+/// Whether `c` has a slot body drawn anywhere.
 fn body_drawn(doc: &Document, c: DeviceId) -> bool {
     doc.representations_of(Subject::Device(c))
         .any(|(_, r)| crate::devices::tags::rep_starter(doc, r).is_some_and(|s| CardType::of_symbol(s).is_some()))
 }
 
-/// What a card's page shows.
+/// What a slot's or a node's page shows.
 #[derive(Debug, Clone)]
 pub struct PageCard {
     pub card: DeviceId,
     pub ty: CardType,
-    /// The card's tag.
+    /// The slot's tag.
     pub tag: String,
     /// Its channel count (0 without channels).
     pub n: u32,
@@ -753,17 +839,14 @@ pub struct PageCard {
     pub body: bool,
 }
 
-/// The card `card` names and what its page will show.
+/// The slot or node `card` names and what its page will show: a node's page shows its head, the CPU or bus coupler.
 ///
 /// # Errors
-/// No such card, a rack, or a card already drawn whole.
+/// No such slot or node, or one already drawn whole.
 pub fn page_card(doc: &Document, card: &str) -> Result<PageCard, CmdError> {
-    let card = card_named(doc, card)?;
-    let ty = card_type_of(doc, card).ok_or(CmdError::refused("Not a PLC card."))?;
+    let card = crate::devices::tags::device_named(doc, card)?;
     let tag = crate::devices::tags::tag_words(doc, card);
-    if ty.is_rack() {
-        return Err(CmdError::refused(format!("{tag} is a rack; Make its page is for a card.")));
-    }
+    let ty = card_type_of(doc, card).ok_or_else(|| CmdError::refused(format!("{tag} is not a PLC node or slot.")))?;
     let n = if ty.has_channels() { rack::channel_count(doc, card) } else { 0 };
     let pts = points(doc, card);
     let missing: Vec<u32> = (0..n).filter(|i| !pts.contains_key(i)).collect();
@@ -780,8 +863,9 @@ pub fn page_card(doc: &Document, card: &str) -> Result<PageCard, CmdError> {
     Ok(PageCard { card, ty, tag, n, missing, body })
 }
 
-/// The page a card's new page goes after: `after` (a page number as shown), else the last page on
-/// which a card of the same rack (or the rack) is drawn, else the last schematic page.
+/// The page a slot's new page goes after: `after` (a page number as shown), else the last page on
+/// which a slot of the same node (or the node) is drawn, else the last schematic page. A node's goes after the last page
+/// one of its slots is drawn on.
 ///
 /// # Errors
 /// An `after` that names no page.
@@ -793,9 +877,13 @@ pub fn after_page(doc: &Document, book: &Book, card: DeviceId, after: Option<&st
         }
         return book.order.iter().copied().find(|p| book.number(doc, *p) == n).map(Some).ok_or_else(|| CmdError::refused(format!("No page {n}.")));
     }
-    // The last page on which a card of the same rack (or the rack) is drawn.
+    // The last page on which a slot of the same node (or the node) is drawn.
     let mut mates: Vec<DeviceId> = Vec::new();
-    if let RackRef::Rack(r) = rack::rack_ref(doc, card) {
+    let node = match rack::rack_ref(doc, card) {
+        RackRef::Rack(r) => Some(r),
+        RackRef::None | RackRef::Missing(_) => crate::plc::edit::station_of(doc, card).map(|_| card),
+    };
+    if let Some(r) = node {
         mates.push(r);
         mates.extend(rack::cards_naming(doc, r).into_iter().map(|(c, _)| c));
     }
@@ -808,7 +896,7 @@ pub fn after_page(doc: &Document, book: &Book, card: DeviceId, after: Option<&st
     Ok(book.order.iter().rev().find(|p| crate::pages::generated::kind_of(doc, **p).is_none()).copied())
 }
 
-/// The cells and body of card page `id` (not yet in the document; `ops` add it), appended to
+/// The cells and body of slot page `id` (not yet in the document; `ops` add it), appended to
 /// `ops`: cells start [`LEFT_MM`] from the left of the drawing area at 60 % of
 /// its height (outputs at 180°, at 40 %); a row wider than the drawing area wraps into further rows
 /// [`ROW_PITCH_MM`] apart; the body goes after the last cell, its points on the cells' line.
@@ -884,7 +972,7 @@ pub fn plan_page_contents(
     Ok(())
 }
 
-/// The message of a made card page.
+/// The message of a made slot page.
 pub fn page_message(number: &str, title: &str, tag: &str, first: u32, missing: &[u32]) -> String {
     let what = if missing.is_empty() { "its body".to_string() } else { format!("{tag} {}", channels_words(first, missing)) };
     format!("Made page {number} \"{title}\" with {what}.")

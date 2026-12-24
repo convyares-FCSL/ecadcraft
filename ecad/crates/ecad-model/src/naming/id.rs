@@ -24,6 +24,9 @@ pub fn hex_id(text: &str) -> Option<u128> {
     u128::from_str_radix(text, 16).ok()
 }
 
+/// The key an ID's JSON Schema says under which object it is the ID of: its type's name (`DeviceId`).
+pub const OBJECT: &str = "x-id-of";
+
 macro_rules! typed_id {
     ($(#[$doc:meta])* $name:ident, $prefix:literal) => {
         $(#[$doc])*
@@ -57,7 +60,7 @@ macro_rules! typed_id {
             }
 
             fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-                schemars::json_schema!({"type": "string", "format": "hex-id", "pattern": "^[0-9a-fA-F]{32}$"})
+                schemars::json_schema!({"type": "string", "format": "hex-id", "pattern": "^[0-9a-fA-F]{32}$", OBJECT: stringify!($name)})
             }
         }
 

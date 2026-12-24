@@ -601,7 +601,7 @@ fn hover_and_trail_show_cores() {
     let slash = f.h.doc().representations().values().find(|r| r.subject == Subject::Cable(f.c1)).unwrap().items[0];
     let h_slash = f.h.handle_of(f.page, slash);
     let lines = f.h.p(|p| hover_lines(p, uid, h_slash)).unwrap();
-    for want in ["Designation: MOTOR M1", "Type: 4/C #10", "  W3  core 3", "  W1"] {
+    for want in ["Designation: MOTOR M1", "Cable type: 4/C #10", "  W3  core 3", "  W1"] {
         assert!(lines.iter().any(|l| l == want), "{want} in {lines:?}");
     }
     // A tail in fan view.

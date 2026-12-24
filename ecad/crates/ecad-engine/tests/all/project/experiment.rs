@@ -239,15 +239,14 @@ fn scenario_s1_to_s16() {
         h.run("u", Value::Null).unwrap();
         assert_eq!(h.doc(), trail[k], "after undo the document equals the recorded state {k}");
     }
-    assert_eq!(h.doc(), trail[0]);
+    let undone = h.head();
     h.run("u", Value::Null).unwrap();
-    assert_eq!(h.doc(), Document::default(), "back to an empty project");
-    h.run("redo", Value::Null).unwrap();
+    assert_eq!((h.doc(), h.head()), (trail[0].clone(), undone), "the project's creation is not undone, and nothing is recorded");
     for (k, state) in trail.iter().enumerate().skip(1) {
         h.run("redo", Value::Null).unwrap();
         assert_eq!(&h.doc(), state, "after redo the document equals the recorded state {k} with the same IDs");
     }
-    assert_eq!(h.head(), head + 2 * (edits as u64 + 1), "the log grew by one transaction per undo and redo");
+    assert_eq!(h.head(), head + 2 * edits as u64, "the log grew by one transaction per undo and redo");
 
     // Reopen from the in-memory project file.
     h.run("qsave", Value::Null).unwrap();

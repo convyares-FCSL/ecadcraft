@@ -46,6 +46,11 @@ pub fn field_label<'a>(names: &'a Names, field: ecad_model::objects::fields::Fie
     names.get(&field).map_or(own, String::as_str)
 }
 
+/// The name `field` is shown by: the one the project gives it, as typed, else its own in the language shown.
+pub fn field_name(names: &Names, field: ecad_model::objects::fields::FieldId) -> String {
+    field_label(names, field, crate::text::label(field.label())).to_string()
+}
+
 /// The rows of one report table, keyed by their index in it.
 #[derive(Debug, Default)]
 pub struct ReportRows {

@@ -63,7 +63,7 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
                     )
                     .swatch(&rows.text(k, WireColumn::Colour.header())),
                     set(
-                        tr!("cables.list.size"),
+                        tr!("checks.which.field_size"),
                         nonempty(&rows.text(k, WireColumn::CrossSection.header())),
                         source(size_own, &rows.text(k, WireColumn::CrossSection.header())),
                     )
@@ -78,7 +78,6 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
                 props: vec![
                     later(tr!("wires.detail.ferrules"), crate::text::label(CABLE_MANAGER_COMES)),
                     later(tr!("wires.detail.marker"), crate::text::label(CABLE_MANAGER_COMES)),
-                    later(tr!("cables.editor.length"), crate::text::label(CABLE_MANAGER_COMES)),
                 ],
                 ..Section::default()
             },

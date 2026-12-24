@@ -115,26 +115,27 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("no-fuse-rating", "Fuse positions without a rating", Severity::Info),
     ("unknown-colour", "Colour code not defined (drawn in ink); define it in Standards", Severity::Info),
     ("dashes-left-out", "Two-colour wires drawn in one colour (too many dashes on the page)", Severity::Warning),
-    ("slot-twice", "Two cards in one slot", Severity::Error),
-    ("rack-missing", "Card names a rack that is not in the project", Severity::Warning),
-    ("slot-range", "Card in a slot its rack does not have", Severity::Warning),
-    ("unracked", "PLC cards in no rack", Severity::Info),
+    ("slot-twice", "Slot number given twice in one node", Severity::Error),
+    ("rack-missing", "Slot names a node that is not in the project", Severity::Warning),
+    ("slot-range", "Slot number its node does not have", Severity::Warning),
+    ("unracked", "PLC slots in no node", Severity::Info),
     ("channel-twice", "Channel drawn twice", Severity::Error),
-    ("channel-over", "Channel beyond the card's count", Severity::Warning),
-    ("channel-type", "Channel drawn as another card type", Severity::Warning),
+    ("channel-over", "Channel beyond the slot's count", Severity::Warning),
+    ("channel-type", "Channel drawn as another PLC type", Severity::Warning),
     ("address-overlap", "Address blocks overlap", Severity::Warning),
     ("address-twice", "Address given twice", Severity::Warning),
     ("address-overflow", "Address block past byte 65535", Severity::Warning),
     ("no-address", "Used channels with no address", Severity::Info),
-    ("wire-through-card", "Wire runs through a PLC card", Severity::Warning),
+    ("wire-through-card", "Wire runs through a PLC slot", Severity::Warning),
     ("plc-text-wide", "PLC texts wider than their cells", Severity::Info),
     ("connector-pin-twice", "Connector pin drawn twice on one half", Severity::Error),
+    ("connector-pin-two-wires", "Connector pin drawn on two pages with different wires", Severity::Error),
     ("connector-family", "Connector halves of two families", Severity::Warning),
     ("connector-size", "Connector halves of two sizes", Severity::Warning),
     ("connector-lone-pin", "Connector pins without a mate", Severity::Info),
     ("connector-over", "Connector pin beyond its pin count", Severity::Info),
     ("fuse-no-insert", "Fuses without an insert", Severity::Info),
-    ("article-conflict", "One part number, two article numbers", Severity::Warning),
+    ("article-conflict", "One part, two Supplier Part Nos", Severity::Warning),
     ("part-for-missing", "Part line names a fuse or position the device lacks", Severity::Warning),
     ("style-unknown", "Style not found; drawn without it", Severity::Info),
     ("style-limits", "Style records past the limits are ignored", Severity::Info),
@@ -149,7 +150,7 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("rating-under", "Wire or cable rated below its protective device", Severity::Error),
     ("rating-too-hot", "Conductor at or above its maximum temperature", Severity::Error),
     ("rating-load-over", "Load above the protective device's rating", Severity::Warning),
-    ("voltdrop-over", "Cable volt drop over its limit", Severity::Warning),
+    ("voltdrop-over", "Volt drop over its limit", Severity::Warning),
     ("rating-bundling-unset", "Panel wires with no bundling factor", Severity::Warning),
     ("rating-device-missing", "Protected by names no device", Severity::Warning),
     ("rating-no-device", "Rated wires and cables with no protective device", Severity::Info),
@@ -169,10 +170,11 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("frame-sheet-differs", "Page sheet differs from its frame's; the frame wins", Severity::Warning),
     ("cable-not-drawn", "Cable not in the drawing yet", Severity::Info),
     ("cable-end-off-plan", "Cable end drawn away from its plan", Severity::Warning),
-    ("no-gland", "Cable end with no gland size", Severity::Info),
+    ("no-gland", "Cable end no gland type suits", Severity::Info),
+    ("gland-unsuited", "Gland that does not suit its cable", Severity::Warning),
     ("cable-bad-value", "Cable value ECAD does not read", Severity::Warning),
-    ("plc-tag-twice", "PLC tag given twice in one PLC", Severity::Error),
-    ("plc-tag-chars", "PLC tag an export leaves out", Severity::Warning),
+    ("plc-tag-twice", "PLC variable given twice in one PLC", Severity::Error),
+    ("plc-tag-chars", "PLC variable an export leaves out", Severity::Warning),
 ];
 
 /// `Kind::ALL` holds every kind once, each name parses back to its kind, and the persisted kinds'
@@ -193,7 +195,7 @@ fn every_check_kind_is_in_the_table_once_and_keeps_its_words() {
         assert_eq!((k.words(), k.severity()), (*words, *severity), "{name}");
     }
     // The table's length, so a row removed by mistake fails here.
-    assert_eq!(PERSISTED_KINDS.len(), 103);
+    assert_eq!(PERSISTED_KINDS.len(), 105);
 }
 
 /// Each whole-project check source keeps its rows under a key of its own.

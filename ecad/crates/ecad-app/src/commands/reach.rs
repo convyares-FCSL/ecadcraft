@@ -32,7 +32,9 @@
 //! This module is data and pure functions: no UI toolkit, no project reads.
 
 use crate::commands::actions::{Action, App, Params};
-use crate::commands::ribbon::{CableRun, CalcRun, LibraryRun, PanelsRun, PartsRun, PlcRun, PublishRun, RevisionRun, Run, ShellRun, StructureRun};
+use crate::commands::ribbon::{
+    CableRun, CalcRun, LibraryRun, PanelsRun, PartsRun, PlcRun, PublishRun, RevisionRun, RowRun, Run, ShellRun, StructureRun, TerminalsRun,
+};
 use crate::shell::Tab;
 
 /// How an agent does what a window action does.
@@ -89,6 +91,7 @@ pub const CONFIGURE: &[(&str, &str)] = &[
     ("shell/app.rs", KEPT),
     ("shell/dialogs.rs", "drops a cancelled merge's kept plan and clears the window's merge question"),
     ("shell/files.rs", "the view settings of a new project and whether the window stays open: the view"),
+    ("shell/intent.rs", "takes the message about a core moved off its cable, to show it at the top of the drawing"),
 ];
 
 /// Why a view needs no command: what it shows comes from read commands an agent runs itself.
@@ -201,7 +204,8 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         ShellRun::TableColumns | ShellRun::TableGroup => Window(VIEW),
         ShellRun::Plc(p) => match p {
             PlcRun::AddNode => Command("plcadd"),
-            PlcRun::AddSlot => Command("plcslot"),
+            PlcRun::Addresses => Command("plcaddress"),
+            PlcRun::AddSlot => Command("plcadd"),
             PlcRun::MakePage => Command("plcpage"),
             PlcRun::GoPage => Window(GO_TO),
             PlcRun::ImportIo => Command("plcimport"),
@@ -219,14 +223,27 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             PublishRun::ExportPdf => Command("printbook"),
             PublishRun::ExportDxf => Command("exportdxf"),
         },
-        ShellRun::WirePage => Window(GO_TO),
+        ShellRun::Row(r) => match r {
+            // A cable is `cablenew`, a strip `stripnew`.
+            RowRun::Add | RowRun::Place => Command("place"),
+            // A terminal is `stripposition`.
+            RowRun::Duplicate => Command("ecadduplicate"),
+            // A cable is `cableremove`, a terminal `stripposition`.
+            RowRun::Delete => Command("ecaddelete"),
+            RowRun::ItsPage | RowRun::OnPanel => Window(GO_TO),
+        },
+        ShellRun::RenumberWires => Command("renumber"),
         ShellRun::Cable(c) => match c {
-            CableRun::New => Command("cablenew"),
             CableRun::Assign => Command("cableslash"),
             CableRun::Swap | CableRun::AddCore => Command("cableedit"),
-            CableRun::GoPage => Window(GO_TO),
-            CableRun::Remove => Command("cableremove"),
             CableRun::Spare => Command("setprop"),
+        },
+        ShellRun::Terminals(t) => match t {
+            TerminalsRun::New => Command("stripnew"),
+            TerminalsRun::Renumber => Command("renumber"),
+            TerminalsRun::Insert | TerminalsRun::MoveUp | TerminalsRun::MoveDown => Command("stripposition"),
+            TerminalsRun::JumperBar | TerminalsRun::RemoveJumperBar => Command("jumper"),
+            TerminalsRun::Accessory => Command("accessory"),
         },
         ShellRun::Potential(_) => Command("wiresettings"),
         ShellRun::Panels(p) => match p {

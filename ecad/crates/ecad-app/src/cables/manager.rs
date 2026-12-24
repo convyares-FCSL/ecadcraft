@@ -54,7 +54,8 @@ impl crate::shell::app::App {
                 });
                 let Ok(Some(end)) = drawn else { return };
                 let text = |v: Option<&String>| v.map(|v| Some(TextOrNumber::Text(v.clone())));
-                let plan = EndParams { location: text(end.locations.iter().next()), function: text(end.functions.iter().next()), gland: None };
+                let plan =
+                    EndParams { location: text(end.locations.iter().next()), function: text(end.functions.iter().next()), ..EndParams::default() };
                 let mut set = CablenewParams::default();
                 *set.end_mut(side) = Some(plan);
                 let _ = self.call::<Cableedit>(CableeditParams { cable: cable.hex(), set: Some(set), swap_ends: false });

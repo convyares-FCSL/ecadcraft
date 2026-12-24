@@ -20,7 +20,7 @@ use ecad_engine::cables::commands::{CableviewParams, ViewParam};
 use ecad_engine::pointer::kind::{self, Target};
 use ecad_model::{PageId, Subject};
 use ecad_text_macros::tr;
-use ecad_widgets::wheel::{Event, SlotSpec, Wheel};
+use ecad_widgets::wheel::{Event, Row, SlotSpec, Wheel};
 use eframe::egui;
 use serde_json::{Value, json};
 
@@ -113,7 +113,7 @@ impl crate::shell::app::App {
                 }
             }
             crate::library::search::Pick::Project(key) => self.place_project_symbol(&key),
-            crate::library::search::Pick::Symbol(_) | crate::library::search::Pick::Device(_) => {}
+            crate::library::search::Pick::Symbol(_) | crate::library::search::Pick::Device(_) | crate::library::search::Pick::Next(_) => {}
         }
     }
 
@@ -130,9 +130,12 @@ impl crate::shell::app::App {
             if let Enabled::Greyed { why, next } = (a.enabled)(&cx) {
                 spec.greyed = Some(why);
                 spec.next = next.and_then(actions::find).map(|n| crate::text::label(n.label).to_string());
-            } else if let Params::Choose(c) = a.params {
-                let (labels, vals) = self.choices(c);
-                spec.list = Some(labels);
+            } else if let Some(why) = self.in_a_cable(a, &target) {
+                spec.greyed = Some(why);
+            } else if let Params::Choose(c) | Params::IdOrChoose(_, c) = a.params {
+                let (rows, vals) = self.choices(c, &target);
+                spec.quick = matches!(a.params, Params::IdOrChoose(..));
+                spec.list = (!rows.is_empty()).then_some(rows);
                 if let Some(v) = values.get_mut(i) {
                     *v = vals;
                 }
@@ -172,9 +175,37 @@ impl crate::shell::app::App {
         self.open_wheel(at, t, false);
     }
 
-    /// A slot's short list: its labels and the values its rows pass.
-    fn choices(&mut self, c: Choices) -> (Vec<String>, Vec<Value>) {
-        match c {
+    /// Why **Add to cable** cannot take the wire of `target`: it is in a cable already.
+    fn in_a_cable(&mut self, a: &Action, target: &Target) -> Option<String> {
+        let w = target.conductor.filter(|_| a.command == "cableadd")?;
+        let p = self.project.clone()?;
+        p.read(&mut self.cad.session, |p, _| ecad_electrical::cables::slash::in_a_cable(p.ledger.document(), w)).ok().flatten()
+    }
+
+    /// The project's cables as rows (tag, type, spare cores), those planned at this page's location first; one with
+    /// no spare core is greyed.
+    fn cable_rows(&mut self, target: &Target) -> (Vec<Row>, Vec<Value>) {
+        let (Some(p), Some(page)) = (self.project.clone(), target.page.or(self.panel.active)) else { return Default::default() };
+        let items =
+            p.read(&mut self.cad.session, |p, _| ecad_electrical::cables::commands::cables::picker(p.ledger.document(), page)).unwrap_or_default();
+        let row = |i: &ecad_electrical::cables::commands::cables::PickItem| {
+            let cable = i.kind.as_ref().map_or_else(|| i.tag.clone(), |k| format!("{}  {k}", i.tag));
+            let spare = match i.spare {
+                Some(n) => tr!("shell.wheel.n_spare", count = n.to_string()),
+                None => tr!("shell.wheel.cores_not_set").to_string(),
+            };
+            Row {
+                label: tr!("shell.wheel.cable_and_spare", cable = cable, spare = spare),
+                greyed: (i.spare == Some(0)).then(|| tr!("shell.wheel.no_spare_core", tag = i.tag.clone())),
+            }
+        };
+        (items.iter().map(row).collect(), items.iter().map(|i| Value::String(i.cable.hex())).collect())
+    }
+
+    /// The list of a slot on `target`: its rows and the values they pass.
+    fn choices(&mut self, c: Choices, target: &Target) -> (Vec<Row>, Vec<Value>) {
+        let (names, vals): (Vec<String>, Vec<Value>) = match c {
+            Choices::Cables => return self.cable_rows(target),
             Choices::Potentials => {
                 let mut names: Vec<String> = self
                     .call::<Wiresettings>(WiresettingsParams::default())
@@ -198,7 +229,8 @@ impl crate::shell::app::App {
                 let vals = views.iter().map(|v| serde_json::to_value(v).unwrap_or(Value::Null)).collect();
                 (names, vals)
             }
-        }
+        };
+        (names.into_iter().map(Row::from).collect(), vals)
     }
 
     /// Esc closes an open wheel before any panel, the shell's keys or CADCraft's command line reads
@@ -340,6 +372,14 @@ impl crate::shell::app::App {
                 let params = id_params(of, t).ok_or_else(need).map_err(AppError::refused)?;
                 (self.cad.run(a.command, params).map(|_| ())).map_err(AppError::refused)
             }
+            Params::IdOrChoose(of, _) => {
+                let t = target.ok_or_else(need).map_err(AppError::refused)?;
+                let mut params = id_params(of, t).ok_or_else(need).map_err(AppError::refused)?;
+                if let (Some(v), Some(o)) = (choice, params.as_object_mut()) {
+                    o.insert("cable".into(), v);
+                }
+                (self.cad.run(a.command, params).map(|_| ())).map_err(AppError::refused)
+            }
             Params::At => {
                 let t = target.ok_or_else(need).map_err(AppError::refused)?;
                 (self.cad.run(a.command, json!({"at": t.at})).map(|_| ())).map_err(AppError::refused)
@@ -373,7 +413,7 @@ impl crate::shell::app::App {
                     .map(|_| ())
                     .map_err(|e| AppError::refused(e.to_string()))
             }
-            Params::Choose(Choices::CableViews) | Params::CableView(_) => {
+            Params::Choose(Choices::CableViews | Choices::Cables) | Params::CableView(_) => {
                 let t = target.ok_or_else(need).map_err(AppError::refused)?;
                 let cable = self.cable_of(t).ok_or_else(need).map_err(AppError::refused)?;
                 // The wheel's list gives the view chosen; a Ctrl+K item names its own.

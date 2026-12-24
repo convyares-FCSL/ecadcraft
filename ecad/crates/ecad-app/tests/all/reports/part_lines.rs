@@ -13,6 +13,19 @@ fn run(h: &mut H, id: &str, p: Value) -> Value {
     r
 }
 
+/// Type `text` into the field with the stable id `id`, replacing what is there, and press Enter.
+fn type_into(h: &mut H, id: &str, text: &str) {
+    use eframe::egui::{Key, Modifiers};
+    crate::common::get_by_key(h, id).focus();
+    h.run_steps(1);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.key_press(Key::Backspace);
+    crate::common::get_by_key(h, id).type_text(text);
+    h.run_steps(1);
+    h.key_press(Key::Enter);
+    h.run_steps(4);
+}
+
 /// The BOM rows that buy part number `pn`: each row's tag cell and quantity cell.
 fn bought(h: &mut H, pn: &str) -> Vec<(String, String)> {
     let bom = run(h, "bom", json!({"limit": 500}));
@@ -161,7 +174,7 @@ fn the_same_part_twice_on_one_device_is_a_check_until_it_is_one_line() {
     let row = now.iter().find(|c| c["which"].as_str().unwrap().starts_with("-K01")).expect("a row on -K01");
     assert_eq!(row["severity"], "warning", "above a note");
     let said = row["which"].as_str().unwrap();
-    assert!(said.contains("CT-9A") && said.contains("quantity 2"), "{said}");
+    assert!(said.contains("CT-9A") && said.contains("Qty 2"), "{said}");
     run(&mut h, "u", json!({}));
     assert_eq!(rows(&mut h).len(), before, "one line, no row");
     run(&mut h, "partline", json!({"device": k.hex(), "add": {"part_number": "CT-9B", "maker": "Generic", "qty": 2}}));
@@ -254,6 +267,299 @@ fn repeats_that_disagree_offer_no_button_and_say_what_differs() {
     assert_eq!(twice(&mut h, "-K01")[0].1.len(), 1);
 }
 
+/// The main part's quantity is a field in both of the device's panels (Draw's Device card, and Project ▸ Devices'
+/// right panel): what is typed is what the BOM buys, one undo step each, and a value that does not read is refused.
+#[test]
+fn the_main_parts_quantity_is_typed_in_the_devices_panel() {
+    use crate::pages::project_panel::head;
+    use ecad_app::shell::{ListsView, Workspace};
+    let (_tmp, mut h, _) = demo("main-quantity-typed");
+    let k = doc(&mut h).components_tagged("-K01")[0];
+    run(&mut h, "partset", json!({"device": "-K01", "made_by": {"company": "Generic", "part_number": "CT-9Q"}}));
+
+    // Its first symbol on a schematic page: a footprint shows on the panel's own page.
+    let rep = ecad_electrical::symbols::reps::goto(&doc(&mut h), k, None).unwrap();
+    h.state_mut().set_workspace(Workspace::Draw);
+    h.state_mut().goto_symbols(&[rep]).unwrap();
+    h.run_steps(6);
+    let before = head(&mut h);
+    let field = ecad_app::inspector::MAIN_QTY;
+    type_into(&mut h, field, "3");
+    assert_eq!(bought(&mut h, "CT-9Q")[0].1, "3");
+    assert_eq!(head(&mut h), before + 1, "one transaction");
+    type_into(&mut h, field, "1.5");
+    assert_eq!(head(&mut h), before + 1, "part of a piece writes nothing");
+    assert!(h.state().settings.inspector.errors.contains_key(field), "and says why");
+
+    h.state_mut().show_project_tab(ListsView::Devices);
+    h.run_steps(4);
+    h.state_mut().show_device_row(k);
+    h.run_steps(6);
+    let field = "ecad.project.detail.part.0.qty";
+    type_into(&mut h, field, "4");
+    assert_eq!(bought(&mut h, "CT-9Q")[0].1, "4");
+    type_into(&mut h, field, "2.5 m");
+    let main = doc(&mut h).devices()[&k].main.clone().unwrap();
+    assert_eq!(main.counted_in(), ecad_model::objects::loose_part::ItemUnit::Metres);
+    type_into(&mut h, field, "3.5");
+    let main = doc(&mut h).devices()[&k].main.clone().unwrap();
+    assert_eq!((main.count().to_string().as_str(), main.counted_in()), ("3.5", ecad_model::objects::loose_part::ItemUnit::Metres), "still a length");
+}
+
+/// The one BOM row that buys part number `pn`.
+fn bom_row(h: &mut H, pn: &str) -> Value {
+    let bom = run(h, "bom", json!({"limit": 500}));
+    let rows: Vec<Value> = bom["rows"].as_array().unwrap().iter().filter(|r| r["part_number"] == pn).cloned().collect();
+    assert_eq!(rows.len(), 1, "{pn}: {rows:?}");
+    rows[0].clone()
+}
+
+/// A click on the button named `name`.
+fn press(h: &mut H, name: &str) {
+    use egui_kittest::kittest::Queryable as _;
+    h.get_by_role_and_label(eframe::egui::accesskit::Role::Button, name).click();
+    h.run_steps(5);
+}
+
+/// Draw with a symbol of `-K01` selected, its main part chosen.
+fn k01_in_draw(h: &mut H) -> ecad_model::DeviceId {
+    let k = doc(h).components_tagged("-K01")[0];
+    run(h, "partset", json!({"device": "-K01", "made_by": {"company": "Generic", "part_number": "CT-9Q"}}));
+    let rep = ecad_electrical::symbols::reps::goto(&doc(h), k, None).unwrap();
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Draw);
+    h.state_mut().goto_symbols(&[rep]).unwrap();
+    // The Device card alone, open at Parts, so what is clicked is in sight.
+    use ecad_app::shell::cards::Card;
+    for c in [Card::Page, Card::Symbol, Card::Checks] {
+        h.state_mut().shell.state.card_open.close(c);
+    }
+    h.state_mut().settings.inspector.folded.set_folded("identity", false, true);
+    h.run_steps(6);
+    k
+}
+
+/// Project ▸ Devices with device `c` picked.
+fn in_devices(h: &mut H, c: ecad_model::DeviceId) {
+    h.state_mut().show_project_tab(ecad_app::shell::ListsView::Devices);
+    h.run_steps(4);
+    h.state_mut().show_device_row(c);
+    h.run_steps(6);
+}
+
+/// Draw's Device card adds an accessory, types it and takes it off; the BOM buys what was typed.
+#[test]
+fn an_accessory_is_added_typed_and_removed_in_draws_device_card() {
+    use crate::common::{get_by_key, has_key};
+    use crate::pages::project_panel::head;
+    let (_tmp, mut h, _) = demo("accessory-in-draw");
+    let k = k01_in_draw(&mut h);
+    let before = head(&mut h);
+    press(&mut h, "+ Accessory");
+    assert_eq!(doc(&mut h).devices()[&k].accessories.len(), 1);
+    assert_eq!(head(&mut h), before + 1, "one transaction");
+    // The new line is the one picked: its fields are there to type in.
+    type_into(&mut h, "ecad.inspector.part.1.part_number", "AB-1NO");
+    type_into(&mut h, "ecad.inspector.part.1.qty", "2");
+    let row = bom_row(&mut h, "AB-1NO");
+    assert_eq!((row["qty"].as_u64(), row["tags"].to_string().contains("K01")), (Some(2), true), "{row}");
+    // A card picks its line; the main part's own rows come back.
+    get_by_key(&h, "ecad.inspector.parts.row.0").click();
+    h.run_steps(4);
+    assert!(!has_key(&h, "ecad.inspector.part.1.qty") && has_key(&h, ecad_app::inspector::MAIN_QTY));
+    get_by_key(&h, "ecad.inspector.parts.row.1").click();
+    h.run_steps(4);
+    press(&mut h, "Remove");
+    assert!(doc(&mut h).devices()[&k].accessories.is_empty());
+    assert!(bought(&mut h, "AB-1NO").is_empty());
+    assert_eq!(bought(&mut h, "CT-9Q").len(), 1, "the main part stays");
+}
+
+/// Supplier, article number and pack are fields of every line, main or accessory, in both of the device's panels. A
+/// pack that is no whole number is refused in words and Esc writes nothing.
+#[test]
+fn supplier_article_number_and_pack_are_typed_on_a_line_in_both_panels() {
+    use crate::common::{ById as _, get_by_key};
+    use crate::pages::project_panel::head;
+    use eframe::egui::Key;
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+    let (_tmp, mut h, _) = demo("bought-from");
+    let k = k01_in_draw(&mut h);
+    run(&mut h, "setdefault", json!({"key": "bom.column.article", "value": "on"}));
+    run(&mut h, "partline", json!({"device": k.hex(), "add": {"part_number": "MS-10"}}));
+    h.run_steps(4);
+    let bought_from = |h: &mut H, pn: &str, supplier: &str, article: &str, pack: &str| {
+        let row = bom_row(h, pn).to_string();
+        for v in [supplier, article, &format!("pack of {pack}")] {
+            assert!(row.contains(v), "{v} in {row}");
+        }
+    };
+    let fill = |h: &mut H, field: &str, supplier: &str, article: &str, pack: &str| {
+        type_into(h, &format!("{field}.supplier"), supplier);
+        type_into(h, &format!("{field}.article_number"), article);
+        type_into(h, &format!("{field}.pack"), pack);
+    };
+    fill(&mut h, "ecad.inspector.part.0", "Shop A", "1001", "10");
+    bought_from(&mut h, "CT-9Q", "Shop A", "1001", "10");
+    get_by_key(&h, "ecad.inspector.parts.row.1").click();
+    h.run_steps(4);
+    fill(&mut h, "ecad.inspector.part.1", "Shop B", "2002", "20");
+    bought_from(&mut h, "MS-10", "Shop B", "2002", "20");
+
+    in_devices(&mut h, k);
+    fill(&mut h, "ecad.project.detail.part.0", "Shop C", "3003", "30");
+    bought_from(&mut h, "CT-9Q", "Shop C", "3003", "30");
+    let before = head(&mut h);
+    type_into(&mut h, "ecad.project.detail.part.0.pack", "ten");
+    assert_eq!(head(&mut h), before, "nothing written");
+    assert!(h.state().panel.devices.store.refusal().is_some_and(|e| e.contains("whole number")));
+    let field = "ecad.project.detail.part.0.supplier";
+    get_by_key(&h, field).focus();
+    h.run_steps(1);
+    get_by_key(&h, field).type_text("Nobody");
+    h.run_steps(1);
+    h.key_press(Key::Escape);
+    h.run_steps(4);
+    assert_eq!(head(&mut h), before, "Esc writes nothing");
+    assert_eq!(get_by_key(&h, field).accesskit_node().value().as_deref(), Some("Shop C"));
+
+    h.get_by_id("ecad.project.detail.part").click();
+    h.run_steps(4);
+    h.get_by_label("Accessory \u{b7} MS-10").click();
+    h.run_steps(4);
+    fill(&mut h, "ecad.project.detail.part.1", "Shop D", "4004", "40");
+    bought_from(&mut h, "MS-10", "Shop D", "4004", "40");
+    // Emptied, each is cleared.
+    fill(&mut h, "ecad.project.detail.part.1", "", "", "");
+    let line = doc(&mut h).devices()[&k].accessories[0].line.clone();
+    assert_eq!((line.supplier(), line.order_code(), line.pack), (None, None, None));
+}
+
+/// A line counted in metres shows `2.5 m`, and takes the same form typed back.
+#[test]
+fn a_length_is_typed_as_it_is_shown() {
+    use crate::common::{ById as _, get_by_key};
+    use ecad_model::objects::loose_part::ItemUnit;
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+    let (_tmp, mut h, _) = demo("length-typed");
+    let k = doc(&mut h).components_tagged("-K01")[0];
+    run(&mut h, "partline", json!({"device": k.hex(), "add": {"part_number": "SLEEVE-1", "qty": "2.5", "unit": "m"}}));
+    in_devices(&mut h, k);
+    h.get_by_id("ecad.project.detail.part").click();
+    h.run_steps(4);
+    h.get_by_label("Accessory \u{b7} SLEEVE-1").click();
+    h.run_steps(4);
+    let field = "ecad.project.detail.part.1.qty";
+    let read = |h: &H| get_by_key(h, field).accesskit_node().value().unwrap_or_default();
+    assert_eq!(read(&h), "2.5 m");
+    for (typed, bom, shown) in [("3 m", "3", "3 m"), ("4", "4", "4 m"), ("1.5m", "1.5", "1.5 m")] {
+        type_into(&mut h, field, typed);
+        assert_eq!(bought(&mut h, "SLEEVE-1")[0].1, bom, "typed {typed}");
+        assert_eq!(doc(&mut h).devices()[&k].accessories[0].line.counted_in(), ItemUnit::Metres);
+        assert_eq!(read(&h), shown, "typed {typed}");
+    }
+}
+
+/// +CP1's panel layout page open in the demo with nothing selected, so Properties shows its enclosure; and the
+/// enclosure's id.
+fn enclosure_in_panels(h: &mut H) -> ecad_model::EnclosureId {
+    let made = run(h, "enclosure", json!({"location": "+CP1"}));
+    run(h, "newpage", json!({"location": "+CP1"}));
+    h.run_steps(6);
+    ecad_model::EnclosureId::parse(made["enclosure"].as_str().unwrap()).unwrap()
+}
+
+/// Field `key` of an enclosure's one part line.
+fn enclosure_field(key: &str) -> String {
+    format!("ecad.project.detail.part.0.{key}")
+}
+
+/// An enclosure's part number may be all digits: it is a text, not a number.
+#[test]
+fn an_enclosures_part_number_may_be_all_digits() {
+    let (_tmp, mut h, _) = demo("enclosure-digits");
+    enclosure_in_panels(&mut h);
+    type_into(&mut h, &enclosure_field("part_number"), "1054000");
+    assert_eq!(h.state().panel.devices.store.refusal(), None);
+    assert_eq!(bom_row(&mut h, "1054000")["qty"].as_u64(), Some(1));
+}
+
+/// An emptied maker or part number of an enclosure is cleared, and leaves the BOM.
+#[test]
+fn an_enclosures_part_is_cleared_by_emptying_its_fields() {
+    let (_tmp, mut h, _) = demo("enclosure-cleared");
+    let id = enclosure_in_panels(&mut h);
+    run(&mut h, "enclosure", json!({"location": "+CP1", "part_number": "ES-9", "maker": "Boxes"}));
+    h.run_steps(4);
+    assert_eq!(bom_row(&mut h, "ES-9")["maker"], "Boxes");
+    type_into(&mut h, &enclosure_field("maker"), "");
+    assert_eq!(doc(&mut h).enclosures()[&id].part.maker(), None);
+    assert!(!bom_row(&mut h, "ES-9").to_string().contains("Boxes"));
+    type_into(&mut h, &enclosure_field("part_number"), "");
+    assert_eq!(doc(&mut h).enclosures()[&id].part.part_number(), None);
+    assert!(bought(&mut h, "ES-9").is_empty(), "nothing bought: no row");
+}
+
+/// Every field of an enclosure's part is typed in its Parts (BOM) and reaches its BOM row; emptied, it leaves it. With
+/// no description of its own the row says its size. A pack that is no whole number is refused in words.
+#[test]
+fn an_enclosures_supplier_description_and_pack_reach_the_bom() {
+    let (_tmp, mut h, _) = demo("enclosure-bought");
+    let id = enclosure_in_panels(&mut h);
+    run(&mut h, "setdefault", json!({"key": "bom.column.article", "value": "on"}));
+    run(&mut h, "enclosure", json!({"location": "+CP1", "part_number": "ES-9"}));
+    h.run_steps(4);
+    let own = bom_row(&mut h, "ES-9")["description"].clone();
+    let typed = [("supplier", "Shop A"), ("article_number", "1001"), ("description", "Steel box, grey"), ("pack", "10")];
+    for (key, value) in typed {
+        type_into(&mut h, &enclosure_field(key), value);
+        assert_eq!(h.state().panel.devices.store.refusal(), None, "{key}");
+    }
+    let row = bom_row(&mut h, "ES-9");
+    let words = row.to_string();
+    assert_eq!(row["description"], "Steel box, grey");
+    assert!(["Shop A", "1001", "pack of 10"].iter().all(|v| words.contains(v)), "{words}");
+    type_into(&mut h, &enclosure_field("pack"), "ten");
+    assert!(h.state().panel.devices.store.refusal().is_some_and(|e| e.contains("whole number")));
+    assert!(bom_row(&mut h, "ES-9").to_string().contains("pack of 10"), "nothing written");
+    for (key, _) in typed {
+        type_into(&mut h, &enclosure_field(key), "");
+    }
+    let row = bom_row(&mut h, "ES-9");
+    let words = row.to_string();
+    assert_eq!(row["description"], own, "its size again");
+    assert!(!["Shop A", "1001", "pack of"].iter().any(|v| words.contains(v)), "{words}");
+    let part = doc(&mut h).enclosures()[&id].part.clone();
+    assert_eq!((part.supplier(), part.order_code(), &part.description, part.pack), (None, None, &None, None));
+}
+
+/// A rail's and a trunking run's supplier and description are typed beside their part number, reach the BOM row, which
+/// counts metres, and leave it when emptied. A pack is not offered: a length comes in none.
+#[test]
+fn a_rails_and_a_trunking_runs_supplier_and_description_reach_the_bom() {
+    use crate::common::has_key;
+    let (_tmp, mut h, _) = demo("runs-bought");
+    enclosure_in_panels(&mut h);
+    run(&mut h, "setdefault", json!({"key": "bom.column.article", "value": "on"}));
+    for (cmd, pn, y) in [("rail", "2005", 31.0), ("trunking", "TR-60", 11.0)] {
+        let made = run(&mut h, cmd, json!({"location": "+CP1", "from": [20.0, y], "length": 300}));
+        crate::panel::right_panel::select_item(&mut h, made["item"].as_str().unwrap());
+        let field = |key: &str| format!("ecad.panel.{cmd}.part.{key}");
+        type_into(&mut h, &field("part_number"), pn);
+        let own = bom_row(&mut h, pn)["description"].clone();
+        type_into(&mut h, &field("supplier"), "Shop B");
+        type_into(&mut h, &field("description"), "Cut on site");
+        let row = bom_row(&mut h, pn);
+        assert_eq!((&row["description"], &row["unit"]), (&json!("Cut on site"), &json!("m")), "{row}");
+        assert!(row.to_string().contains("Shop B"), "{row}");
+        assert!(!has_key(&h, &field("pack")));
+        type_into(&mut h, &field("supplier"), "");
+        type_into(&mut h, &field("description"), "");
+        let row = bom_row(&mut h, pn);
+        assert_eq!(row["description"], own, "its own words again");
+        assert!(!row.to_string().contains("Shop B"), "{row}");
+    }
+}
+
 /// A pack of ten on one device and a single piece on another are two rows: added together they would order twenty for
 /// eleven. The same pack on both is one row.
 #[test]
@@ -297,4 +603,41 @@ fn a_strips_terminals_and_accessories_show_their_supplier_on_the_bom() {
         let row = bom["rows"].as_array().unwrap().iter().find(|r| r["part_number"] == pn).unwrap_or_else(|| panic!("{pn}: {bom}"));
         assert!(row.to_string().contains(shop), "{row}");
     }
+}
+
+/// An accessory just added is one piece of nothing yet: its description is empty in the panel, on the BOM, on its page
+/// and in the CSV until one is typed.
+#[test]
+fn an_accessory_just_added_has_no_description() {
+    use ecad_electrical::pages::generated::{Laid, kind_of};
+    use ecad_electrical::reports::{BomView, Group};
+    let (_tmp, mut h, _) = demo("accessory-blank");
+    let k = k01_in_draw(&mut h);
+    press(&mut h, "+ Accessory");
+    let line = doc(&mut h).devices()[&k].accessories.first().cloned().expect("the new line");
+    assert!(line.line.description.is_none(), "{line:?}");
+    let descriptions = |h: &mut H| -> Vec<String> {
+        run(h, "bom", json!({}));
+        let t = h.state_mut();
+        let p = t.project().unwrap().clone();
+        p.read(&mut t.cad.session, |p, _| {
+            let (d, o) = (p.ledger.document(), p.kept_reports().expect("the reports"));
+            let at = o.bom(Group::Location).iter().position(|r| r.entries == [(ecad_electrical::reports::Owner::Device(k), 1)]).expect("its row");
+            let mut out = Vec::new();
+            for csv in [false, true] {
+                let t = o.bom_table_with(Group::Location, BomView::default(), csv);
+                out.push(t.rows[at][t.headers.iter().position(|x| *x == "Description").unwrap()].text.clone());
+            }
+            let page = *d.page_order().iter().find(|x| kind_of(d, **x) == Some(ecad_model::GenKind::BomLocation)).unwrap();
+            let l = Laid::of(d, page, ecad_model::GenKind::BomLocation, Some(o));
+            let col = l.cols.iter().position(|(n, _)| n == "Description").unwrap();
+            // The page's rows but its headings are the BOM's, in order.
+            out.push(l.rows.iter().filter(|r| !r.heading).nth(at).and_then(|r| r.cells.get(col)).cloned().unwrap_or_default());
+            out
+        })
+        .unwrap()
+    };
+    assert_eq!(descriptions(&mut h), ["", "", ""]);
+    type_into(&mut h, "ecad.inspector.part.1.description", "End cap");
+    assert_eq!(descriptions(&mut h), ["End cap"; 3]);
 }

@@ -601,6 +601,9 @@ pub struct ProjectSettings {
     /// The project's required-field rules and display names, the model's strict record; left out while empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: m::objects::fields::FieldRules,
+    /// The checks the project switches on or off, by name; left out while empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub checks: m::objects::checks::CheckSwitches,
 }
 
 /// Where contact mirror tables go by default.
@@ -635,6 +638,10 @@ pub enum Scheme {
     PageColumn,
 }
 
+fn yes() -> bool {
+    true
+}
+
 /// One row of the potentials table.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -648,6 +655,12 @@ pub struct PotentialDef {
     pub numbered: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply: Option<m::connectivity::supply::Supply>,
+    /// The supply is the project's incoming one; left out when it is the row's own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub follows_incoming: bool,
+    /// Whether the checks on supplies and joins count it; left out when they do.
+    #[serde(default = "yes", skip_serializing_if = "Clone::clone")]
+    pub checked: bool,
     /// Left out when not typed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<m::connectivity::wiring::PotentialKind>,
@@ -711,6 +724,8 @@ impl From<&m::connectivity::wiring::WiringSettings> for WiringSettings {
                     prefix: p.prefix.clone(),
                     numbered: p.numbered,
                     supply: p.supply,
+                    follows_incoming: p.follows_incoming,
+                    checked: p.checked,
                     kind: p.kind,
                     fed_by: p.fed_by,
                 })
@@ -770,6 +785,8 @@ impl From<WiringSettings> for m::connectivity::wiring::WiringSettings {
                     prefix: p.prefix,
                     numbered: p.numbered,
                     supply: p.supply,
+                    follows_incoming: p.follows_incoming,
+                    checked: p.checked,
                     kind: p.kind,
                     fed_by: p.fed_by,
                 })
@@ -1067,6 +1084,19 @@ pub enum Op {
         field: m::objects::fields::FieldId,
         before: Option<m::objects::fields::FieldRule>,
         after: Option<m::objects::fields::FieldRule>,
+    },
+    /// One level's switch of a check (`null`: the level below decides).
+    SetCheckSwitch {
+        at: m::objects::fields::RuleLevel,
+        check: m::objects::checks::CheckKind,
+        before: Option<bool>,
+        after: Option<bool>,
+    },
+    /// A finding ignored, its reason changed, or put back (`null`: not ignored); the model's strict records.
+    SetIgnore {
+        finding: m::objects::checks::Finding,
+        before: Option<m::objects::checks::Ignore>,
+        after: Option<m::objects::checks::Ignore>,
     },
     /// The project's own data, the model's strict record.
     ModifyProject {
@@ -1492,6 +1522,7 @@ impl From<&m::ProjectSettings> for ProjectSettings {
             power: s.power.clone(),
             strips: s.strips.clone(),
             fields: s.fields.clone(),
+            checks: s.checks.clone(),
         }
     }
 }
@@ -1557,6 +1588,8 @@ impl From<&m::Op> for Op {
                 Op::SetFieldRule { at: *at, field: *field, before: before.clone(), after: after.clone() }
             }
             m::Op::ModifyProject { before, after } => Op::ModifyProject { before: before.clone(), after: after.clone() },
+            m::Op::SetCheckSwitch { at, check, before, after } => Op::SetCheckSwitch { at: *at, check: *check, before: *before, after: *after },
+            m::Op::SetIgnore { finding, before, after } => Op::SetIgnore { finding: finding.clone(), before: before.clone(), after: after.clone() },
             m::Op::AddDeviceLink { id, link } => Op::AddDeviceLink { id: *id, link: *link },
             m::Op::RemoveDeviceLink { id, link } => Op::RemoveDeviceLink { id: *id, link: *link },
             m::Op::CreateAid { id, aid } => Op::CreateAid { id: *id, aid: aid.clone() },
@@ -1827,6 +1860,7 @@ impl From<ProjectSettings> for m::ProjectSettings {
             power: s.power,
             strips: s.strips,
             fields: s.fields,
+            checks: s.checks,
         }
     }
 }
@@ -1886,6 +1920,8 @@ impl TryFrom<Op> for m::Op {
             Op::SetStandard { before, after } => m::Op::SetStandard { before, after },
             Op::SetFieldRule { at, field, before, after } => m::Op::SetFieldRule { at, field, before, after },
             Op::ModifyProject { before, after } => m::Op::ModifyProject { before, after },
+            Op::SetCheckSwitch { at, check, before, after } => m::Op::SetCheckSwitch { at, check, before, after },
+            Op::SetIgnore { finding, before, after } => m::Op::SetIgnore { finding, before, after },
             Op::AddDeviceLink { id, link } => m::Op::AddDeviceLink { id, link },
             Op::RemoveDeviceLink { id, link } => m::Op::RemoveDeviceLink { id, link },
             Op::CreateAid { id, aid } => m::Op::CreateAid { id, aid },

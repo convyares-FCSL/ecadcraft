@@ -185,7 +185,7 @@ impl ToolGroup {
         match self {
             ToolGroup::TerminalBlock => Some("Full strip view, levels and parts"),
             ToolGroup::Location => Some("A box gives everything inside it its location or function. Properties then reads \"from box\"."),
-            ToolGroup::Plc => Some("Racks, cards and their channels"),
+            ToolGroup::Plc => Some("Nodes, slots and their channels"),
             ToolGroup::Select
             | ToolGroup::Draw
             | ToolGroup::Text
@@ -378,6 +378,9 @@ pub enum Params {
     Selected,
     /// Run the JSON form now with the object's id: one transaction.
     Id(IdOf),
+    /// Run the JSON form now with the object's id, as [`Params::Id`] does; the slot's list beside it offers what the id
+    /// can be joined to, and a choice there completes the form.
+    IdOrChoose(IdOf, Choices),
     /// Run the JSON form now with `{"at": [x, y]}`, the point the wheel opened at.
     At,
     /// A short list of up to eight choices ([`Choices`]); the choice completes the JSON form.
@@ -389,7 +392,7 @@ pub enum Params {
     App(App),
 }
 
-/// A slot's short list (one list of up to eight choices, never a second wheel).
+/// A slot's list (one list, never a second wheel; a long one scrolls).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Choices {
     /// The project's potentials (`potential {wire, value}`), and "None".
@@ -398,6 +401,8 @@ pub enum Choices {
     Anchors,
     /// How a cable is drawn: traditional, fan, or as text (`cableview {cable, view}`).
     CableViews,
+    /// The project's cables, each with its type and spare cores (`cableadd {wires, cable}`).
+    Cables,
 }
 
 /// Most choices a slot's list shows.
@@ -664,8 +669,8 @@ pub const ACTIONS: &[Action] = &[
     // ran them before.
     // The Agent panel, found by Ctrl+K.
     group_app("agent.panel", "", App::AgentPanel, "Agent panel", Icon::Agent, None, &["agent", "ai", "assistant"], ok),
-    group_app("plc.racks", "", App::PlcRacks, "Rack overview", Icon::Plc, Some((ToolGroup::Plc, 0)), &["plc", "rack", "racks"], ok),
-    group_app("plc.page", "plcpage", App::Template, "Detail page…", Icon::NewPage, Some((ToolGroup::Plc, 1)), &["plc", "card page", "detail"], write),
+    group_app("plc.racks", "", App::PlcRacks, "PLC nodes and slots", Icon::Plc, Some((ToolGroup::Plc, 0)), &["plc", "rack", "racks"], ok),
+    group_app("plc.page", "plcpage", App::Template, "Detail page…", Icon::NewPage, Some((ToolGroup::Plc, 1)), &["plc", "slot page", "detail"], write),
     // Place ▸ Connector; Device ▸ Connector.
     tool(
         "place.connector",
@@ -859,7 +864,15 @@ pub const ACTIONS: &[Action] = &[
     },
     // ---- Wire and wire end.
     slot("wire.fixnumber", "wirenumber", Params::StartAt, "Fix number", Icon::Number, &[(K::Wire, S::Top)], write),
-    slot("wire.addtocable", "cableadd", Params::Id(IdOf::Conductors), "Add to cable", Icon::Cable, &[(K::Wire, S::TopRight)], write),
+    slot(
+        "wire.addtocable",
+        "cableadd",
+        Params::IdOrChoose(IdOf::Conductors, Choices::Cables),
+        "Add to cable",
+        Icon::Cable,
+        &[(K::Wire, S::TopRight)],
+        write,
+    ),
     slot("wire.net", "net", Params::App(App::ShowNet), "Show net", Icon::GoTo, &[(K::Wire, S::Right), (K::WireEnd, S::Right)], ok),
     slot(
         "wire.delete",
@@ -878,7 +891,7 @@ pub const ACTIONS: &[Action] = &[
     slot("wireend.disconnect", "disconnect", Params::Id(IdOf::End), "Disconnect", Icon::Disconnect, &[(K::WireEnd, S::TopRight)], write),
     // ---- Terminal.
     slot("terminal_block.label", "terminalblocklabel", Params::App(App::Template), "Edit label", Icon::Edit, &[(K::TerminalBlock, S::Top)], write),
-    slot("terminal_block.jumper", "jumper", Params::StartAt, "Jumper", Icon::Connect, &[(K::TerminalBlock, S::TopRight)], write),
+    slot("terminal_block.jumper", "jumper", Params::StartAt, "Jumper bar", Icon::Connect, &[(K::TerminalBlock, S::TopRight)], write),
     slot("terminal_block.plan", "stripplan", Params::App(App::TerminalStripRow), "Go to strip plan", Icon::GoTo, &[(K::TerminalBlock, S::Right)], ok),
     slot("terminal_block.row", "", Params::App(App::TerminalStripRow), "Show row", Icon::ShowRow, &[(K::TerminalBlock, S::BottomRight)], ok),
     slot("terminal_block.accessory", "accessory", Params::StartAt, "Accessory", Icon::TerminalBlock, &[(K::TerminalBlock, S::BottomLeft)], write),
@@ -1046,7 +1059,14 @@ pub const ACTIONS: &[Action] = &[
     search_only("text.showhidetool", "showtext", Params::Start, "Show or hide text", Icon::Eye, &["hide tag"]),
     search_only("text.movetool", "textplace", Params::Start, "Move text", Icon::Move, &["tag position"]),
     search_only("text.hidden", "hiddentext", Params::Start, "Show hidden text", Icon::Eye, &["dimmed"]),
-    search_only("device.propertiestool", "deviceprops", Params::Start, "Device properties", Icon::Properties, &["maker", "part number"]),
+    search_only(
+        "device.propertiestool",
+        "deviceprops",
+        Params::Start,
+        "Device properties",
+        Icon::Properties,
+        &["manufacturer", "part number", "maker"],
+    ),
     search_only("device.deletetool", "devicedelete", Params::Start, "Delete device", Icon::Delete, &["remove"]),
     search_only("numbering.renumber", "renumber", Params::App(App::Renumber), "Renumber", Icon::Number, &["tags", "devices"]),
     search_only("numbering.wires", "renumberwires", Params::App(App::RenumberWires), "Renumber wires", Icon::Number, &["wire numbers"]),
@@ -1080,10 +1100,10 @@ pub const ACTIONS: &[Action] = &[
         "plc.slot",
         "plcslot",
         App::Template,
-        "Card…",
+        "Slot…",
         Icon::Devices,
         Some((ToolGroup::Plc, 2)),
-        &["plc", "rack", "card", "card slot", "move card"],
+        &["plc", "rack", "card", "plc slot", "move slot"],
         write,
     ),
     group_app(
@@ -1176,12 +1196,16 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("fieldrules", "None yet: a read; commands and agents list the field rules"),
     ("fieldrule", "None yet: commands and agents set a field's rule"),
     ("applyfielddefaults", "None yet: commands and agents take the company's field rules again"),
+    ("checkrules", "a read; Settings \u{25b8} Checks lists the checks"),
+    ("checkrule", "Settings \u{25b8} Checks: a check's switch and Reset"),
+    ("ignorecheck", "the Checks screen: Ignore and Put back on a row, and Ctrl+I"),
     // Project ▸ Power shows the same rows; the Settings potentials table renames.
     ("power", "a read; Project \u{25b8} Power \u{25b8} Current shows the same rows"),
     ("heat", "a read; Project \u{25b8} Power \u{25b8} Heat shows the same cards and rows"),
     ("powergroup", "None yet: commands and agents set diversity groups"),
     ("renamepotential", "Wiring \u{25b8} Potentials: editing a name runs it"),
-    ("pointrole", "None yet: commands and agents set a point's role"),
+    ("pointrole", "the Symbol panel's Connection points rows set it"),
+    ("pointwires", "the Symbol panel's Connection points rows set it"),
     ("subpart", "the device inspector's Part of and Name there fields set the same relation"),
     ("partset", "the device inspector's part fields run it with the manufacturer and part number together"),
     ("strip", "the Device panel's Terminals offered, Markers per card and Jumper bar length rows run it on a strip"),
@@ -1258,6 +1282,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("wiresettings", "Settings ▸ Wires and cables, and Wiring ▸ Potentials"),
     ("bom", "Release and Lists ▸ Reports"),
     ("wirelist", "Release and Lists ▸ Reports"),
+    ("wiretypes", "Release and Lists ▸ Reports"),
     ("cablelist", "Release and Lists ▸ Reports"),
     ("printbook", "Release ▸ Publish ▸ Print Book"),
     ("exportdxf", "Release ▸ Publish ▸ DXF"),
@@ -1281,13 +1306,14 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("plcracks", "a read; Lists ▸ PLC draws its tiles"),
     ("iolist", "a read; Lists ▸ PLC shows it"),
     // Project ▸ PLC's card header, Compare and Import tags.
-    ("plcmaketags", "Project ▸ PLC ▸ the card header's … ▸ Make tags"),
-    ("plcexport", "Project ▸ PLC ▸ Export tags"),
+    ("plcmaketags", "Project ▸ PLC ▸ Make PLC variables"),
+    ("plcexport", "Project ▸ PLC ▸ Export PLC variables"),
     ("plcimport", "Project ▸ PLC ▸ Import an I/O list"),
-    ("plccardtype", "Project ▸ PLC ▸ the card's Type in the right panel"),
-    ("plcadd", "Project ▸ PLC ▸ Add node, Add slot and a free slot's Add a card"),
-    // No part-set panel until 2.3's catalogue.
-    ("partline", "the command line until 2.3's part-set editor; the inspector's Parts section shows them"),
+    ("plccardtype", "Project ▸ PLC ▸ the slot's PLC type in Properties"),
+    ("stripnew", "Terminals ▸ Strips: the ribbon's New strip"),
+    ("stripposition", "Terminals ▸ Strips: the ribbon's Insert, Delete, Move up and Move down"),
+    ("plcadd", "Project ▸ PLC ▸ Add node, Add slot and a free slot's Add a slot"),
+    ("partline", "Parts in Draw's Device card, and Project ▸ Devices' right panel"),
     ("bomitem", "Lists ▸ Reports ▸ BOM ▸ + Item"),
     ("article", "the command line and Checks' Use … for all until 2.3's catalogue"),
     // The builder's Save and the review drawer.
@@ -1305,6 +1331,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     // The cable manager on Wiring ▸ Cables.
     ("cablenew", "Wiring ▸ Cables: the ribbon's Add cable"),
     ("cableedit", "Wiring ▸ Cables: Properties' boxes and the ribbon's Add core"),
+    ("ecadduplicate", "Devices and Wiring ▸ Cables: the ribbon's Duplicate"),
     ("cableremove", "Wiring ▸ Cables: the ribbon's Remove (refused for a drawn cable)"),
     // The Recover unsaved work? dialog when a project opens.
     ("recoverjournal", "the Recover unsaved work? dialog: Recover"),

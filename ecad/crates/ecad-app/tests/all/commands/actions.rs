@@ -29,6 +29,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "cablereferences",
     "drawtable",
     "ecaddelete",
+    "ecadduplicate",
     "setprop",
     "cableadd",
     "place",
@@ -74,6 +75,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "references",
     "bom",
     "wirelist",
+    "wiretypes",
     "cablelist",
     "printbook",
     "exportdxf",
@@ -113,11 +115,17 @@ const ECAD_COMMANDS: &[&str] = &[
     "agentsession",
     "terminalblocklabel",
     "toposition",
+    "stripnew",
+    "stripposition",
     "setdefault",
     // Required fields (Settings ▸ Checks has no screen yet).
     "fieldrules",
     "fieldrule",
     "applyfielddefaults",
+    // Checks turned off (Settings ▸ Checks) and rows ignored (the Checks screen).
+    "checkrules",
+    "checkrule",
+    "ignorecheck",
     "canvassheet",
     // PLC racks, channels and the I/O list.
     "plcslot",
@@ -197,6 +205,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "powergroup",
     "renamepotential",
     "pointrole",
+    "pointwires",
     // Sub-parts.
     "subpart",
     // Panel layout.
@@ -320,7 +329,7 @@ fn tool_groups_list_tools_window_actions_and_greyed_placeholders() {
             vec!["Text", "Note", "Revision cloud"],
             vec!["Symbol", "Connector"],
             vec!["Terminal", "Terminals across wires", "Draw a jumper bar", "Swap top and bottom", "Reorder the strip…", "Renumber…"],
-            vec!["Rack overview", "Detail page…", "Card…", "Channel…"],
+            vec!["PLC nodes and slots", "Detail page…", "Slot…", "Channel…"],
             vec!["Wire", "Bridge", "Continuation"],
             vec!["Cable slash", "Continue cable"],
             vec!["Location box", "Function box", "Function and location box", "Device or PLC outline"],

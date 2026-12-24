@@ -86,7 +86,7 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
                 owner: into.into(),
                 label,
                 key: Some(PointKey::Def(name)),
-                accepts: Default::default(),
+                accepts: doc.connection_points().get(&old).map(|p| p.accepts).unwrap_or_default(),
                 protective_earth: doc.connection_points().get(&old).is_some_and(|p| p.protective_earth),
                 role: doc.connection_points().get(&old).and_then(|p| p.role),
             },

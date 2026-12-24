@@ -176,8 +176,8 @@ impl DeviceGroup {
             DeviceGroup::Indicator => "Indicator",
             DeviceGroup::TerminalStrip => "Terminal strip",
             DeviceGroup::Connector => "Connector",
-            DeviceGroup::PlcRack => "PLC station",
-            DeviceGroup::PlcModule => "PLC module",
+            DeviceGroup::PlcRack => "PLC node",
+            DeviceGroup::PlcModule => "PLC slot",
             DeviceGroup::Busbar => "Busbar",
             DeviceGroup::General => "General",
         }
@@ -526,8 +526,6 @@ pub struct Connector {
     pub plug: HalfPart,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mating: bool,
-    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
-    pub ignored: std::collections::BTreeSet<ConnectorCheck>,
     /// Its rated current per contact, from its datasheet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rated_current: Option<crate::geometry::units::Amps>,
@@ -558,14 +556,13 @@ impl Connector {
         if plug { &mut self.plug } else { &mut self.socket }
     }
 
-    /// Whether `key` is one of its `setprop` keys (`pins`, `pin_names`, `half.<s|p>.<field>`,
-    /// `ignore.<row>`).
+    /// Whether `key` is one of its `setprop` keys (`pins`, `pin_names`, `half.<s|p>.<field>`).
     pub(crate) fn is_key(key: &str) -> bool {
-        key == "pins" || key == "pin_names" || key.starts_with("half.") || key.starts_with("ignore.")
+        key == "pins" || key == "pin_names" || key.starts_with("half.")
     }
 
-    /// The value `setprop`'s `key` names, as text: the pin count, the pin names joined by commas, a
-    /// half's `description`, `maker` or `part_number`, or `yes` for an ignored row.
+    /// The value `setprop`'s `key` names, as text: the pin count, the pin names joined by commas, or a
+    /// half's `description`, `maker` or `part_number`.
     pub fn value(&self, key: &str) -> Option<String> {
         if key == "pins" {
             return self.pins.map(|n| n.get().to_string());
@@ -588,8 +585,7 @@ impl Connector {
             };
             return t.map(str::to_string);
         }
-        let row = <ConnectorCheck as crate::naming::words::Word>::parse(key.strip_prefix("ignore.")?)?;
-        self.ignored.contains(&row).then(|| crate::naming::words::flag_word(true).to_string())
+        None
     }
 
     /// Why it is not well formed, if it is not: a pin count out of range, too many pin names, or a
@@ -718,19 +714,6 @@ impl ConnectorFamily {
             "subd" => Some(ConnectorFamily::Dsub),
             other => <ConnectorFamily as crate::naming::words::Word>::parse(other),
         }
-    }
-}
-
-crate::word_enum! {
-    /// A connector Checks row its person can ignore (the row's kind word).
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-    pub enum ConnectorCheck {
-        /// Halves of different families.
-        #[strum(serialize = "connector-family")]
-        Family,
-        /// A half's pin count that is not one of its family's sizes.
-        #[strum(serialize = "connector-size")]
-        Size,
     }
 }
 

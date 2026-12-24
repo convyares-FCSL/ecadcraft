@@ -103,7 +103,7 @@ pub(crate) enum Go {
 /// One labelled value.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Prop {
-    pub(crate) label: &'static str,
+    pub(crate) label: std::borrow::Cow<'static, str>,
     pub(crate) value: String,
     /// Where it comes from (`from page`, `auto`), at the right.
     pub(crate) hint: String,
@@ -149,17 +149,27 @@ pub(crate) fn swatch(code: &str) -> Option<(ecad_model::palette::Color, Option<e
     ecad_model::objects::wire::Colours::parse(code).and_then(|c| ecad_electrical::cables::words::wire_colours(&c, sheet)).map(|c| (c.solid, c.dashes))
 }
 
-pub(crate) fn read(label: &'static str, value: impl Into<String>) -> Prop {
-    Prop { label, value: value.into(), hint: String::new(), set: false, later: None, unit: "", bold: false, swatch: None, choice: false }
+pub(crate) fn read(label: impl Into<std::borrow::Cow<'static, str>>, value: impl Into<String>) -> Prop {
+    Prop {
+        label: label.into(),
+        value: value.into(),
+        hint: String::new(),
+        set: false,
+        later: None,
+        unit: "",
+        bold: false,
+        swatch: None,
+        choice: false,
+    }
 }
 
 pub(crate) fn set(label: &'static str, value: impl Into<String>, hint: impl Into<String>) -> Prop {
-    Prop { label, value: value.into(), hint: hint.into(), set: true, later: None, unit: "", bold: false, swatch: None, choice: false }
+    Prop { label: label.into(), value: value.into(), hint: hint.into(), set: true, later: None, unit: "", bold: false, swatch: None, choice: false }
 }
 
 pub(crate) fn later(label: &'static str, why: &'static str) -> Prop {
     Prop {
-        label,
+        label: label.into(),
         value: crate::reports::report::DASH.into(),
         hint: String::new(),
         set: false,
@@ -174,6 +184,8 @@ pub(crate) fn later(label: &'static str, why: &'static str) -> Prop {
 /// A folding section.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct Section {
+    /// A node's address form is drawn in it, after its values.
+    pub(crate) addresses: bool,
     pub(crate) title: &'static str,
     pub(crate) hint: String,
     pub(crate) props: Vec<Prop>,
@@ -202,8 +214,42 @@ pub(crate) struct PartLine {
     pub(crate) n: u8,
     pub(crate) qty: String,
     pub(crate) description: String,
+    /// The hint where no description is typed: what the BOM calls it (an enclosure's size), or that it is a new part.
+    pub(crate) described: String,
     pub(crate) maker: String,
     pub(crate) part_number: String,
+    /// Who it is bought from, its code there and the pieces per pack: a device's lines and an enclosure's only.
+    pub(crate) supplier: String,
+    pub(crate) article_number: String,
+    pub(crate) pack: String,
+    /// Whether the BOM lists it with the Consumables, the length one piece is sold in, and whether it is counted in
+    /// metres (what a stock length needs): a device's lines and a loose item's only.
+    pub(crate) consumable: bool,
+    pub(crate) stock_length: String,
+    pub(crate) metres: bool,
+}
+
+impl PartLine {
+    /// Loose item `p`'s part, its quantity as it is typed (`3 m`).
+    pub(crate) fn of_item(p: &ecad_model::objects::loose_part::LoosePart) -> PartLine {
+        use ecad_model::objects::loose_part::ItemUnit;
+        let own = |v: Option<&str>| v.unwrap_or_default().to_string();
+        let metres = p.unit() == ItemUnit::Metres;
+        PartLine {
+            n: 0,
+            qty: if metres { format!("{} m", p.qty()) } else { p.qty().to_string() },
+            description: own(p.description.as_ref().map(|d| d.as_str())),
+            described: String::new(),
+            maker: own(p.part.maker()),
+            part_number: own(p.part.part_number()),
+            supplier: own(p.part.supplier()),
+            article_number: own(p.part.order_code()),
+            pack: p.part.pack.map(|n| n.to_string()).unwrap_or_default(),
+            consumable: p.part.consumable == Some(true),
+            stock_length: p.part.stock_length.map(|l| l.to_string()).unwrap_or_default(),
+            metres,
+        }
+    }
 }
 
 /// What a part list is set on.
@@ -216,8 +262,23 @@ pub(crate) enum PartsOwner {
     Device(DeviceId),
     /// A cable: its one line is the cable's own maker, part number and description (`cableedit`).
     Cable(ecad_model::CableId),
-    /// An enclosure: its one line is its own maker and part number (`enclosure`, by its location's code).
+    /// An enclosure: its one line is its own part (`enclosure`, by its location's code).
     Enclosure(ecad_model::EnclosureId, String),
+    /// A loose item: its one line is its own part (`bomitem`).
+    Item(ecad_model::LoosePartId),
+}
+
+impl PartsOwner {
+    /// Whose typed fields its lines are; `None` when they are only read.
+    fn fields(&self) -> Option<FieldOwner> {
+        match self {
+            PartsOwner::Device(c) => Some(FieldOwner::Device(*c)),
+            PartsOwner::Cable(c) => Some(FieldOwner::Cable(*c)),
+            PartsOwner::Enclosure(e, _) => Some(FieldOwner::Enclosure(*e)),
+            PartsOwner::Item(i) => Some(FieldOwner::Item(*i)),
+            PartsOwner::Read => None,
+        }
+    }
 }
 
 /// A part list: its lines and what they are set on.
@@ -242,11 +303,12 @@ pub(crate) enum FieldOn {
 }
 
 /// Whose fields the store holds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum FieldOwner {
     Device(DeviceId),
     Enclosure(ecad_model::EnclosureId),
     Cable(ecad_model::CableId),
+    Item(ecad_model::LoosePartId),
 }
 
 impl FieldOn {
@@ -266,11 +328,13 @@ impl FieldOn {
                 format!("setprop {}", serde_json::json!({"device": c.hex(), "key": key, "value": value}))
             }
             FieldOn::Enclosure(_, location) => {
-                // A number is written as a number (ambient, inside limit); anything else as typed.
+                // A temperature is a number, cleared by null; a part field is text (a part number may be all digits),
+                // cleared by an empty one.
+                let part = matches!(key, "maker" | "part_number" | "description" | "supplier" | "article_number" | "pack");
                 let value = match v.parse::<f64>() {
-                    _ if v.is_empty() => serde_json::Value::Null,
-                    Ok(n) => serde_json::json!(n),
-                    Err(_) => serde_json::json!(v),
+                    Ok(n) if matches!(key, "ambient" | "inside_limit") => serde_json::json!(n),
+                    _ if v.is_empty() && !part => serde_json::Value::Null,
+                    _ => serde_json::json!(v),
                 };
                 let mut params = serde_json::Map::new();
                 params.insert("location".into(), serde_json::json!(location));
@@ -304,16 +368,45 @@ pub struct FieldStore {
     owner: Option<FieldOwner>,
     fields: std::collections::BTreeMap<(u8, &'static str), (String, String)>,
     pub(crate) error: Option<String>,
+    /// The section whose own field was written last: a refusal of it shows there, else in Parts (BOM).
+    wrote: Option<&'static str>,
+    /// The node's addressing as it is being set.
+    pub(crate) addresses: crate::plc::addresses::Form,
     /// The part line picked in Parts (BOM), by its place in the list.
     picked: usize,
+    /// The fields the project shows by another name (Settings ▸ Checks).
+    pub(crate) names: crate::reports::report::Names,
     /// The device whose part lines were last read, and the lines.
     pub(crate) part_lines: (Option<DeviceId>, Vec<ecad_electrical::reports::bom::PartSetRow>),
+    /// The loose item picked in Devices ▸ Parts list, and its part.
+    pub(crate) item: Option<(ecad_model::LoosePartId, PartLine)>,
 }
 
 impl FieldStore {
     /// The refusal of the last value written, while it is shown.
     pub fn refusal(&self) -> Option<&str> {
         self.error.as_deref()
+    }
+
+    /// What came of the last value written: a refusal is shown and the text typed is kept; else the fields read what
+    /// is stored again (`3` typed on a length reads `3 m`).
+    pub(crate) fn ran(&mut self, refusal: Option<String>) {
+        if refusal.is_none() {
+            self.fields.clear();
+        }
+        self.error = refusal;
+    }
+
+    /// The part line picked of device `c`, which has `lines` of them.
+    pub(crate) fn picked_of(&mut self, c: DeviceId, lines: usize) -> usize {
+        self.text(FieldOwner::Device(c), FIELD_LINE, "parts", "");
+        self.picked = self.picked.min(lines.saturating_sub(1));
+        self.picked
+    }
+
+    /// Pick part line `i` of the device shown, by its place in the list.
+    pub(crate) fn pick(&mut self, i: usize) {
+        self.picked = i;
     }
 
     /// The text of field (`n`, `key`) of `owner`, following the stored `value` while it is not being typed in.
@@ -413,7 +506,7 @@ pub(crate) fn prop_row(ui: &mut egui::Ui, p: &Prop) {
         (false, false) => panel::ValueKind::Read,
     };
     let decor = ecad_widgets::control::Decor { hint: &p.hint, unit: p.unit, bold: p.bold, swatch: p.swatch };
-    let resp = panel::value_row(ui, p.label, &p.value, decor, kind, p.choice);
+    let resp = panel::value_row(ui, &p.label, &p.value, decor, kind, p.choice);
     if let Some(why) = p.later {
         resp.on_hover_text(why);
     }
@@ -469,10 +562,24 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
             let done = r.lost_focus() || (r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
             if done && e.1.trim() != e.0.trim() {
                 out.push(Out::Line(f.on.line(f.key, &e.1)));
+                store.wrote = Some(sec.title);
             }
         }
+        if let Some(e) = store.error.as_ref().filter(|_| store.wrote == Some(sec.title)) {
+            ui.add(egui::Label::new(egui::RichText::new(e).size(ui_type::SMALL.size).color(ecad_widgets::color(s.error))).wrap());
+        }
+        if sec.addresses
+            && let Some(line) = crate::plc::addresses::show(ui, &mut store.addresses, writable)
+        {
+            out.push(Out::Line(line));
+            store.wrote = Some(sec.title);
+        }
         if let Some(parts) = &sec.parts {
-            out.extend(parts_rows(ui, parts, store, writable));
+            let asks = parts_rows(ui, parts, store, writable);
+            if asks.iter().any(|a| matches!(a, Out::Line(_) | Out::Refused(_))) {
+                store.wrote = None;
+            }
+            out.extend(asks);
         }
         if !sec.actions.is_empty() {
             ui.horizontal_wrapped(|ui| {
@@ -528,30 +635,105 @@ const FIELD_LINE: u8 = u8::MAX;
 /// The room kept beside the head's check line for how many more there are.
 const MORE_W: f32 = 64.0;
 
-/// The command that writes `key` of part line `n` of device `c`: the main part's maker and part number are
-/// the device's own properties; a further line is a part line.
-fn part_cmd(c: DeviceId, n: u8, key: &str, v: &str) -> Option<String> {
-    use ecad_electrical::commands::input::TextOrNumber;
+/// The command that sets how many of its main part device `c` takes, as typed: `2`, or `2.5 m` for a length (a bare
+/// number keeps the unit it has). Empty is one.
+pub(crate) fn main_qty_line(c: DeviceId, typed: &str) -> Result<String, ecad_electrical::CmdError> {
+    use ecad_electrical::reports::commands::parts::{Partset, PartsetParams};
+    let (number, metres) = typed_qty(typed);
+    let quantity = Some(if number.is_empty() && !metres { "1" } else { number }.to_string());
+    let unit = metres.then(|| "m".to_string());
+    ecad_engine::commands::line::<Partset>(&PartsetParams { device: c.hex(), quantity, unit, ..Default::default() })
+}
+
+/// A quantity as typed: its number, and whether it says metres (`2.5 m`).
+fn typed_qty(typed: &str) -> (&str, bool) {
+    let t = typed.trim();
+    t.strip_suffix('m').map_or((t, false), |n| (n.trim_end(), true))
+}
+
+/// The command that writes `key` of loose item `item`; a quantity with `m` is a length.
+///
+/// # Errors
+/// Never expected: the call does not serialise.
+fn item_cmd(item: ecad_model::LoosePartId, key: &'static str, v: &str) -> Result<String, ecad_electrical::CmdError> {
+    use ecad_electrical::commands::input::{Said, TextOrNumber};
     use ecad_electrical::reports::commands::bom;
+    let value = Some((!v.trim().is_empty()).then(|| TextOrNumber::Text(v.trim().to_string())));
+    let mut set = bom::ItemParams::default();
+    match key {
+        "maker" => set.maker = value,
+        "part_number" => set.part_number = value,
+        "supplier" => set.supplier = value,
+        "article_number" => set.article_number = value,
+        "pack" => set.pack = value,
+        "consumable" => set.consumable = Some(Some(v == YES)),
+        "stock_length" => set.stock_length = value,
+        "qty" => {
+            let (number, metres) = typed_qty(v);
+            let number = if metres && number.is_empty() { v.trim() } else { number };
+            set.qty = Some((!number.is_empty()).then(|| TextOrNumber::Text(number.to_string())));
+            set.unit = metres.then_some(Some(Said(ecad_model::objects::loose_part::ItemUnit::Metres)));
+        }
+        _ => set.description = value,
+    }
+    ecad_engine::commands::line::<bom::Bomitem>(&bom::BomitemParams { item: Some(item), set: Some(set), ..Default::default() })
+}
+
+/// What the tick Consumable writes as text.
+const YES: &str = "yes";
+
+/// The command that writes `key` of part line `n` of device `c`: the main part's maker, part number, supplier and
+/// article number are the device's own properties, its quantity and pack the part's; a further line is a part line.
+///
+/// # Errors
+/// A pack that is no whole number of pieces.
+fn part_cmd(c: DeviceId, n: u8, key: &'static str, v: &str) -> Result<String, ecad_electrical::CmdError> {
+    use ecad_electrical::commands::input::{Said, TextOrNumber};
+    use ecad_electrical::reports::commands::{bom, parts};
     if n == 0 {
-        return crate::plc::card_editor::field_line(c, key, v);
+        return match key {
+            "qty" => main_qty_line(c, v),
+            "pack" => {
+                let pack = if v.trim().is_empty() { None } else { Some(ecad_electrical::reports::bom::parse_pack(v)?.get()) };
+                ecad_engine::commands::line::<parts::Partset>(&parts::PartsetParams { device: c.hex(), pack: Some(pack), ..Default::default() })
+            }
+            "consumable" => ecad_engine::commands::line::<parts::Partset>(&parts::PartsetParams {
+                device: c.hex(),
+                consumable: Some(Some(v == YES)),
+                ..Default::default()
+            }),
+            "stock_length" => {
+                let stock_length = Some((!v.trim().is_empty()).then(|| TextOrNumber::Text(v.trim().to_string())));
+                ecad_engine::commands::line::<parts::Partset>(&parts::PartsetParams { device: c.hex(), stock_length, ..Default::default() })
+            }
+            _ => Ok(FieldOn::Device(c).line(key, v)),
+        };
     }
     let value = Some((!v.trim().is_empty()).then(|| TextOrNumber::Text(v.trim().to_string())));
     let mut set = bom::LineParams::default();
     match key {
         "maker" => set.maker = value,
         "part_number" => set.part_number = value,
-        "qty" => set.qty = value,
-        "description" => set.description = value,
-        _ => return None,
+        "supplier" => set.supplier = value,
+        "article_number" => set.article_number = value,
+        "pack" => set.pack = value,
+        "consumable" => set.consumable = Some(Some(v == YES)),
+        "stock_length" => set.stock_length = value,
+        "qty" => {
+            let (number, metres) = typed_qty(v);
+            // `m` with no number is passed on as typed, to be refused.
+            let number = if metres && number.is_empty() { v.trim() } else { number };
+            set.qty = Some((!number.is_empty()).then(|| TextOrNumber::Text(number.to_string())));
+            set.unit = metres.then_some(Some(Said(ecad_model::objects::loose_part::ItemUnit::Metres)));
+        }
+        _ => set.description = value,
     }
     ecad_engine::commands::line::<bom::Partline>(&bom::PartlineParams {
-        device: Some(c),
+        device: Some(c.into()),
         line: Some(u64::from(n)),
         set: Some(set),
         ..Default::default()
     })
-    .ok()
 }
 
 /// A part list: one line to pick a part from (`Main · DQ16-R-2A`), then the picked part's detail (a link to
@@ -559,8 +741,7 @@ fn part_cmd(c: DeviceId, n: u8, key: &str, v: &str) -> Option<String> {
 /// BOM), and the buttons to add one blank or from the catalogue. A list with no owner is read here.
 fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable: bool) -> Vec<Out> {
     use crate::inspector::widgets as w;
-    use ecad_electrical::reports::commands::bom;
-    use ecad_widgets::control::{Select, TextEntry};
+    use ecad_widgets::control::Select;
     let s = ecad_widgets::SHELL;
     let mut out = Vec::new();
     // Its rows end where the fields above them do.
@@ -570,15 +751,14 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
         PartsOwner::Device(c) => Some(*c),
         _ => None,
     };
-    let owner = match &parts.owner {
-        PartsOwner::Device(c) => Some(FieldOwner::Device(*c)),
-        PartsOwner::Cable(c) => Some(FieldOwner::Cable(*c)),
-        PartsOwner::Enclosure(e, _) => Some(FieldOwner::Enclosure(*e)),
-        PartsOwner::Read => None,
-    };
+    let owner = parts.owner.fields();
     let kind = |l: &PartLine| if l.n == 0 { crate::text::label(MAIN) } else { tr!("commands.actions.accessory") };
     let name_of = |l: &PartLine| {
-        [l.part_number.as_str(), l.description.as_str()].into_iter().find(|t| !t.trim().is_empty()).unwrap_or(tr!("cables.editor.part")).to_string()
+        [l.part_number.as_str(), l.description.as_str(), l.described.as_str()]
+            .into_iter()
+            .find(|t| !t.trim().is_empty())
+            .unwrap_or(tr!("cables.editor.part"))
+            .to_string()
     };
     if !parts.lines.is_empty() {
         // Typing in another device's parts starts at its first line.
@@ -612,52 +792,7 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
             ui.add_enabled_ui(false, |ui| Select::new(&mut ty, &types, tr!("cables.editor.type")).author_id(&name).show(ui)).inner
         })
         .on_disabled_hover_text(tr!("workspace.detail.part_type_later"));
-        let rows: [(&'static str, &str, &str); 4] = [
-            ("maker", tr!("workspace.detail.manufacturer"), l.maker.as_str()),
-            ("part_number", tr!("cables.editor.part_number"), l.part_number.as_str()),
-            ("description", tr!("cables.editor.description"), l.description.as_str()),
-            ("qty", tr!("reports.headers.qty"), l.qty.as_str()),
-        ];
-        for (key, label, value) in rows {
-            let name = format!("ecad.project.detail.part.{}.{key}", l.n);
-            match owner {
-                // Every value is a field typed here. The main part's description is the device's own; its
-                // quantity is one piece of the device, so that field is shown but not open yet.
-                Some(o) => {
-                    // An enclosure keeps a maker and a part number only.
-                    let no_field = matches!(parts.owner, PartsOwner::Enclosure(..)) && key == "description";
-                    let fixed = (l.n == 0 && key == "qty") || no_field;
-                    let e = store.text(o, l.n, key, value);
-                    let r = w::row(ui, label, |ui| {
-                        ui.add_enabled_ui(can && !fixed, |ui| TextEntry::new(&mut e.1, label).author_id(&name).show(ui)).inner
-                    });
-                    let r = if fixed { r.on_disabled_hover_text(tr!("workspace.detail.main_qty_later")) } else { r };
-                    let done = r.lost_focus() || (r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-                    if done && e.1.trim() != e.0.trim() {
-                        match &parts.owner {
-                            PartsOwner::Device(c) => out.extend(part_cmd(*c, l.n, key, &e.1).map(Out::Line)),
-                            PartsOwner::Cable(c) => out.extend(cable_part_ask(key, &e.1).map(|a| Out::Cable(*c, a))),
-                            PartsOwner::Enclosure(e_id, location) => {
-                                out.push(Out::Line(FieldOn::Enclosure(*e_id, location.clone()).line(key, &e.1)));
-                            }
-                            PartsOwner::Read => {}
-                        }
-                    }
-                }
-                // Read here: the same rows, greyed, so the section looks the same on every object.
-                None => {
-                    let mut shown = value.to_string();
-                    w::row(ui, label, |ui| ui.add_enabled_ui(false, |ui| TextEntry::new(&mut shown, label).author_id(&name).show(ui)).inner);
-                }
-            }
-        }
-        // A line counted per fuse or position: what the BOM buys in all.
-        let stored = store.part_lines.1.iter().find(|r| device.is_some() && store.part_lines.0 == device && r.n == l.n);
-        if let Some((each, all)) = stored.and_then(|r| Some((r.each.as_ref()?, &r.qty))) {
-            let words = tr!("workspace.detail.qty_each_in_all", each = each.to_string(), all = all.to_string());
-            let r = w::row(ui, "", |ui| ui.label(egui::RichText::new(&words).size(ui_type::SMALL.size).color(ecad_widgets::color(s.text_2))));
-            ecad_widgets::prim::author_id(&r, &format!("ecad.project.detail.part.{}.total", l.n));
-        }
+        out.extend(part_fields(ui, parts, l, "ecad.project.detail.part", &[], store, can));
         // Left out of the BOM: nothing stores it yet.
         let mut excluded = false;
         w::row(ui, tr!("workspace.detail.bom"), |ui| {
@@ -666,31 +801,8 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
         .on_disabled_hover_text(tr!("workspace.detail.exclude_later"));
     }
     if let Some(c) = device {
-        let blank = || {
-            let line = bom::LineParams {
-                description: Some(Some(ecad_electrical::commands::input::TextOrNumber::Text(tr!("workspace.detail.new_part").to_string()))),
-                ..Default::default()
-            };
-            let p = bom::PartlineParams { device: Some(c), add: Some(bom::AddParam::One(Box::new(line))), ..Default::default() };
-            ecad_engine::commands::line::<bom::Partline>(&p).ok().map(Out::Line)
-        };
-        ui.add_space(space::S);
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = space::XS;
-            if ui.add_enabled(can, prim::Button::new(tr!("workspace.detail.add_blank")).small()).clicked() {
-                out.extend(blank());
-                store.picked = parts.lines.len();
-            }
-            ui.add(prim::Button::new(tr!("workspace.detail.add_catalogue")).small().disabled(crate::text::label(CATALOGUE_COMES)));
-            // The picked accessory can be taken off; the main part is the device's own.
-            if let Some(l) = parts.lines.get(store.picked).filter(|l| l.n != 0)
-                && ui.add_enabled(can, prim::Button::new(tr!("cables.editor.remove")).small()).clicked()
-            {
-                let p = bom::PartlineParams { device: Some(c), line: Some(u64::from(l.n)), remove: Some(true), ..Default::default() };
-                out.extend(ecad_engine::commands::line::<bom::Partline>(&p).ok().map(Out::Line));
-                store.picked = 0;
-            }
-        });
+        let why = crate::text::label(CATALOGUE_COMES);
+        out.extend(part_buttons(ui, c, &parts.lines, (tr!("workspace.detail.add_blank"), tr!("workspace.detail.add_catalogue"), why), store, can));
     }
     // Not a device: the same two buttons in their place, greyed.
     if device.is_none() && !parts.lines.is_empty() {
@@ -702,10 +814,190 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
             ui.add(prim::Button::new(tr!("workspace.detail.add_catalogue")).small().disabled(crate::text::label(CATALOGUE_COMES)));
         });
     }
-    if let Some(e) = &store.error {
+    if let Some(e) = store.error.as_ref().filter(|_| store.wrote.is_none()) {
         ui.add(egui::Label::new(egui::RichText::new(e).size(ui_type::SMALL.size).color(ecad_widgets::color(s.error))).wrap());
     }
     out
+}
+
+/// The fields of part line `l`, each typed here, but those in `skip`; field `key`'s stable id is `<ids>.<n>.<key>`.
+fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: &[&str], store: &mut FieldStore, can: bool) -> Vec<Out> {
+    use crate::inspector::widgets as w;
+    use ecad_widgets::control::TextEntry;
+    let mut out = Vec::new();
+    let device = match &parts.owner {
+        PartsOwner::Device(c) => Some(*c),
+        _ => None,
+    };
+    use ecad_model::objects::fields::FieldId as F;
+    // Each owner's part has the same fields by the same names; a display name the project gave is its own.
+    let fields = match &parts.owner {
+        PartsOwner::Item(_) => [F::ItemMaker, F::ItemNumber, F::ItemDescription, F::ItemQuantity, F::ItemSupplier, F::ItemOrderCode, F::ItemPack],
+        PartsOwner::Device(_) => [F::PartMaker, F::PartNumber, F::PartDescription, F::PartQuantity, F::PartSupplier, F::PartOrderCode, F::PartPack],
+        PartsOwner::Cable(_) => {
+            [F::CableMaker, F::CableNumber, F::CableDescription, F::PartQuantity, F::CableSupplier, F::CableOrderCode, F::PartPack]
+        }
+        PartsOwner::Enclosure(..) => {
+            [F::PanelMaker, F::PanelNumber, F::PanelDescription, F::PartQuantity, F::PanelSupplier, F::PanelOrderCode, F::PanelPack]
+        }
+        PartsOwner::Read => [F::StripMaker, F::StripNumber, F::PartDescription, F::PartQuantity, F::StripSupplier, F::StripOrderCode, F::PartPack],
+    };
+    let mut names: Vec<String> = fields.iter().map(|f| crate::reports::report::field_name(&store.names, *f)).collect();
+    names.push(tr!("workspace.detail.stock_length").to_string());
+    let values: [(&'static str, &str); 8] = [
+        ("maker", &l.maker),
+        ("part_number", &l.part_number),
+        ("description", &l.description),
+        ("qty", &l.qty),
+        ("supplier", &l.supplier),
+        ("article_number", &l.article_number),
+        ("pack", &l.pack),
+        ("stock_length", &l.stock_length),
+    ];
+    let rows = values.into_iter().zip(&names).map(|((key, value), name)| (key, name.as_str(), value));
+    // A cable's one line has its maker, part number and description only; its command writes the rest.
+    let listed = device.is_some() || matches!(parts.owner, PartsOwner::Item(_));
+    let bought = listed || matches!(parts.owner, PartsOwner::Enclosure(..));
+    let shown = |key: &str| {
+        !skip.contains(&key)
+            && match key {
+                "supplier" | "article_number" | "pack" => bought,
+                "stock_length" | "consumable" => listed,
+                _ => true,
+            }
+    };
+    for (key, label, value) in rows.filter(|(key, ..)| shown(key)) {
+        let name = format!("{ids}.{}.{key}", l.n);
+        match parts.owner.fields() {
+            // Every value is a field typed here. The main part's description is the device's own.
+            Some(o) => {
+                // An enclosure and a cable are one piece each.
+                let one = !listed && key == "qty";
+                // Only a length is cut from a longer piece.
+                let counted = key == "stock_length" && !l.metres && value.is_empty();
+                let blank = if key == "description" { l.described.as_str() } else { "" };
+                let id = ui.make_persistent_id((&name, o));
+                let e = store.text(o, l.n, key, value);
+                let r = w::row(ui, label, |ui| {
+                    ui.add_enabled_ui(can && !one && !counted, |ui| {
+                        let entry = TextEntry::new(&mut e.1, label).placeholder(blank).author_id(&name).id(id);
+                        if key == "stock_length" { entry.number(METRE).show(ui) } else { entry.show(ui) }
+                    })
+                    .inner
+                });
+                let r = match (key, counted) {
+                    ("stock_length", false) => r.on_hover_text(tr!("workspace.detail.stock_length_buys")),
+                    ("stock_length", true) => r.on_disabled_hover_text(tr!("workspace.detail.stock_length_needs_m")),
+                    _ => r,
+                };
+                let r = if one { r.on_disabled_hover_text(tr!("workspace.detail.one_piece")) } else { r };
+                let r = if key == "pack" { r.on_hover_text(tr!("workspace.detail.pack_counts")) } else { r };
+                if r.lost_focus() && crate::shell::keys::take_escape(ui.ctx()) {
+                    // The Esc that ended the edit is the field's: nothing is written.
+                    e.1.clone_from(&e.0);
+                }
+                let done = r.lost_focus() || (r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+                if done && e.1.trim() != e.0.trim() {
+                    match &parts.owner {
+                        PartsOwner::Device(c) => out.push(part_cmd(*c, l.n, key, &e.1).map_or_else(Out::Refused, Out::Line)),
+                        PartsOwner::Item(i) => out.push(item_cmd(*i, key, &e.1).map_or_else(Out::Refused, Out::Line)),
+                        PartsOwner::Cable(c) => out.extend(cable_part_ask(key, &e.1).map(|a| Out::Cable(*c, a))),
+                        PartsOwner::Enclosure(e_id, location) => {
+                            out.push(Out::Line(FieldOn::Enclosure(*e_id, location.clone()).line(key, &e.1)));
+                        }
+                        PartsOwner::Read => {}
+                    }
+                }
+            }
+            // Read here: the same rows, greyed, so the section looks the same on every object.
+            None => {
+                let mut shown = value.to_string();
+                w::row(ui, label, |ui| ui.add_enabled_ui(false, |ui| TextEntry::new(&mut shown, label).author_id(&name).show(ui)).inner);
+            }
+        }
+        // A line counted per fuse or position: what the BOM buys in all.
+        let stored = store.part_lines.1.iter().find(|r| key == "qty" && device.is_some() && store.part_lines.0 == device && r.n == l.n);
+        if let Some((each, all)) = stored.and_then(|r| Some((r.each.as_ref()?, &r.qty))) {
+            let words = tr!("workspace.detail.qty_each_in_all", each = each.to_string(), all = all.to_string());
+            let r = w::row(ui, "", |ui| ui.label(w::rich(ui, &words, ui_type::SMALL, w::text_2())));
+            ecad_widgets::prim::author_id(&r, &format!("{ids}.{}.total", l.n));
+        }
+    }
+    if shown("consumable") {
+        let mut on = l.consumable;
+        let words = tr!("workspace.detail.consumable");
+        let r = w::row(ui, tr!("workspace.detail.bom"), |ui| ui.add_enabled_ui(can, |ui| prim::Checkbox::new(&mut on, words).show(ui)).inner);
+        ecad_widgets::prim::author_id(&r, &format!("{ids}.{}.consumable", l.n));
+        if r.clone().on_hover_text(tr!("workspace.detail.consumable_group")).changed() {
+            let v = if on { YES } else { "" };
+            let line = match &parts.owner {
+                PartsOwner::Device(c) => Some(part_cmd(*c, l.n, "consumable", v)),
+                PartsOwner::Item(i) => Some(item_cmd(*i, "consumable", v)),
+                _ => None,
+            };
+            out.extend(line.map(|l| l.map_or_else(Out::Refused, Out::Line)));
+        }
+    }
+    out
+}
+
+/// The unit a stock length is typed in.
+const METRE: &str = "m";
+
+/// The buttons under device `c`'s part lines: add a line (picked, to be typed), add one from the catalogue (`words`:
+/// both names, and why the second does nothing yet), and take the picked accessory off.
+fn part_buttons(ui: &mut egui::Ui, c: DeviceId, lines: &[PartLine], words: (&str, &str, &str), store: &mut FieldStore, can: bool) -> Vec<Out> {
+    use ecad_electrical::reports::commands::bom;
+    let run = |p: &bom::PartlineParams| ecad_engine::commands::line::<bom::Partline>(p).map_or_else(Out::Refused, Out::Line);
+    let (add, catalogue, why) = words;
+    let mut out = Vec::new();
+    ui.add_space(space::S);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = space::XS;
+        if ui.add_enabled(can, prim::Button::new(add).small()).clicked() {
+            let line = bom::LineParams {
+                // One piece, and nothing typed yet.
+                qty: Some(Some(ecad_electrical::commands::input::TextOrNumber::Number(1.into()))),
+                ..Default::default()
+            };
+            out.push(run(&bom::PartlineParams { device: Some(c.into()), add: Some(bom::AddParam::One(Box::new(line))), ..Default::default() }));
+            store.pick(lines.len());
+        }
+        ui.add(prim::Button::new(catalogue).small().disabled(why));
+        // The picked accessory can be taken off; the main part is the device's own.
+        if let Some(l) = lines.get(store.picked).filter(|l| l.n != 0)
+            && ui.add_enabled(can, prim::Button::new(tr!("cables.editor.remove")).small()).clicked()
+        {
+            out.push(run(&bom::PartlineParams { device: Some(c.into()), line: Some(u64::from(l.n)), remove: Some(true), ..Default::default() }));
+            store.pick(0);
+        }
+    });
+    out
+}
+
+/// The picked part line of device `c` in Draw's Device card, the same fields and buttons as Project's right panel:
+/// `lines` as [`part_lines`] gives them, the fields in `skip` left to the card's own rows. Each answer is a command
+/// line to run, or why what was typed is refused.
+pub(crate) fn device_part(
+    ui: &mut egui::Ui, c: DeviceId, lines: Vec<PartLine>, skip: &[&str], store: &mut FieldStore, can: bool,
+) -> Vec<Result<String, ecad_electrical::CmdError>> {
+    let parts = Parts { owner: PartsOwner::Device(c), lines };
+    let mut out = Vec::new();
+    if let Some(l) = parts.lines.get(store.picked_of(c, parts.lines.len())) {
+        out.extend(part_fields(ui, &parts, l, crate::inspector::PART, skip, store, can));
+    }
+    let words = (tr!("devices.detail.accessory"), tr!("devices.detail.from_catalogue"), crate::text::label(CATALOGUE_COMES));
+    out.extend(part_buttons(ui, c, &parts.lines, words, store, can));
+    if let Some(e) = &store.error {
+        ui.add(egui::Label::new(egui::RichText::new(e).size(ui_type::SMALL.size).color(ecad_widgets::color(ecad_widgets::SHELL.error))).wrap());
+    }
+    out.into_iter()
+        .filter_map(|o| match o {
+            Out::Line(line) => Some(Ok(line)),
+            Out::Refused(why) => Some(Err(why)),
+            _ => None,
+        })
+        .collect()
 }
 
 /// A cable's part value typed in Parts (BOM), as the cable editor's ask.
@@ -729,6 +1021,8 @@ enum Out {
     Library,
     /// A command line to run; its refusal shows in the section it came from.
     Line(String),
+    /// Why what was typed is no command: shown where a refusal is.
+    Refused(ecad_electrical::CmdError),
     /// A slot's Identity field, by its key, and the line to run.
     Slot(&'static str, String),
     Panel(crate::pages::project_panel::Action),
@@ -758,9 +1052,21 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
     };
     let part_lines = owner
         .zip(t.project.clone())
-        .and_then(|(c, p)| p.read(&mut t.cad.session, |p, _| ecad_electrical::reports::bom::part_set(p.ledger.document(), c)).ok())
+        .and_then(|(c, p)| p.read(&mut t.cad.session, |p, _| ecad_electrical::reports::bom::part_rows(p.ledger.document(), c)).ok())
         .unwrap_or_default();
     t.panel.devices.store.part_lines = (owner, part_lines);
+    let item = match key {
+        Some(Selected::Report(_)) => t.dialogs.reports.as_ref().and_then(|r| r.picked_item()),
+        _ => None,
+    };
+    t.panel.devices.store.item = item.zip(t.project.clone()).and_then(|(i, p)| {
+        p.read(&mut t.cad.session, |p, _| p.ledger.document().loose_parts().get(&i).map(|x| (i, PartLine::of_item(x)))).ok().flatten()
+    });
+    if let Some(Selected::Node(_)) = key
+        && let Some(node) = t.dialogs.reports.as_ref().and_then(|r| r.io.node())
+    {
+        crate::plc::addresses::begin(t, node);
+    }
     let mut slot_edit = None;
     if let Some(r) = t.dialogs.reports.as_mut() {
         r.io.slot_info = slot_info;
@@ -921,8 +1227,9 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
         match o {
             Out::Line(line) => {
                 let refusal = t.run_line(&line);
-                t.panel.devices.store.error = refusal;
+                t.panel.devices.store.ran(refusal);
             }
+            Out::Refused(why) => t.panel.devices.store.ran(Some(why.to_string())),
             Out::Slot(key, line) => {
                 let refusal = t.run_line(&line);
                 if let Some(st) = slot_state.as_mut() {
@@ -955,7 +1262,7 @@ pub(crate) fn rating_section(_t: &App, r: Option<&ecad_electrical::circuits::cir
     let methods = if methods.is_empty() { ecad_electrical::devices::ratings::dataset::METHODS.to_vec() } else { methods.to_vec() };
     Section {
         title: tr!("cables.detail.rating"),
-        hint: if r.iz.is_none() && r.voltdrop.is_none() { tr!("inspector.panel_page.no_data").to_string() } else { r.summary() },
+        hint: if r.iz.is_none() && r.voltdrop.is_err() { tr!("inspector.panel_page.no_data").to_string() } else { r.summary() },
         rating: Some(crate::wires::rating::Panel { rating: r.clone(), methods, writable: false }),
         ..Section::default()
     }
@@ -969,14 +1276,37 @@ pub(crate) const MAIN: &str = "Main";
 pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::reports::bom::PartSetRow]) -> Vec<PartLine> {
     let (maker, part_number, description) = main;
     let own = |v: &Option<String>| v.clone().unwrap_or_default();
-    std::iter::once(PartLine { n: 0, qty: "1".into(), description: description.into(), maker: maker.into(), part_number: part_number.into() })
+    let stored = rows.iter().find(|r| r.n == 0);
+    let main = PartLine {
+        n: 0,
+        qty: stored.map_or_else(|| "1".to_string(), |r| r.qty.clone()),
+        description: description.into(),
+        described: String::new(),
+        maker: maker.into(),
+        part_number: part_number.into(),
+        supplier: stored.map(|r| own(&r.supplier)).unwrap_or_default(),
+        article_number: stored.map(|r| own(&r.article_number)).unwrap_or_default(),
+        pack: stored.map(|r| own(&r.pack)).unwrap_or_default(),
+        consumable: stored.is_some_and(|r| r.consumable),
+        stock_length: stored.map(|r| own(&r.stock_length)).unwrap_or_default(),
+        metres: stored.is_some_and(|r| r.metres),
+    };
+    std::iter::once(main)
         .chain(rows.iter().filter(|r| r.n != 0).map(|r| PartLine {
             n: r.n,
             // What is typed is the line's own quantity; `parts_rows` says the total beside it.
             qty: r.each.clone().unwrap_or_else(|| r.qty.clone()),
             description: own(&r.description),
+            // The hint where none is typed; never stored, nor on the BOM.
+            described: tr!("workspace.detail.new_part").to_string(),
             maker: own(&r.maker),
             part_number: own(&r.part_number),
+            supplier: own(&r.supplier),
+            article_number: own(&r.article_number),
+            pack: own(&r.pack),
+            consumable: r.consumable,
+            stock_length: own(&r.stock_length),
+            metres: r.metres,
         }))
         .collect()
 }

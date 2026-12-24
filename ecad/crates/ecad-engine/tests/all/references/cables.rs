@@ -726,7 +726,7 @@ fn hostile_documents_derive_without_panicking() {
     // markers read the page index).
     let references = cable_references(&doc);
     assert_eq!(references.len(), 5);
-    assert_eq!(references[0].text, "1/F1 1/F2 1/F3 +1");
+    assert_eq!(references[0].text, "1/F1, 1/F2, 1/F3, +1");
     let lost = references.iter().find(|r| r.at.is_none()).unwrap();
     assert_eq!(lost.locator(), "?");
     assert!(markers_on_page(&doc, page, &ecad_engine::styles::draw::LOOK).len() == 4, "an end that cannot be located is not drawn");

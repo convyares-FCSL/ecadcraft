@@ -34,6 +34,7 @@ use crate::shell::app::App;
 pub const RAIL: &str = "panel.rail";
 pub const TRUNKING: &str = "panel.trunking";
 pub const CUTOUT: &str = "panel.cutout";
+pub const BUSBAR: &str = "panel.busbar";
 /// The stable ids (author ids) of a trunking run's fill pill, and of its **Use …** button.
 pub const FILL: &str = "ecad.panel.trunking.fill";
 pub const USE_SUGGESTED: &str = "ecad.panel.trunking.suggested";
@@ -130,10 +131,11 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
             if matches!(it.kind, PanelItemKind::Dimension { .. }) {
                 return None;
             }
-            let name = panel::checks::run_names(doc, eid)
-                .into_iter()
-                .find(|(i, _)| *i == id)
-                .map_or_else(|| tr!("commands.actions.cut_out").to_string(), |(_, n)| crate::text::said(&n.sentence()));
+            let name = panel::checks::run_names(doc, eid).into_iter().find(|(i, _)| *i == id).map(|(_, n)| crate::text::said(&n.sentence()));
+            let name = name.unwrap_or_else(|| match it.kind {
+                PanelItemKind::Busbar { .. } => tr!("shell.ribbon.busbar").to_string(),
+                _ => tr!("commands.actions.cut_out").to_string(),
+            });
             let used = panel::rail_use(doc, id).map(|u| {
                 tr!("inspector.panel_page.used_of_length_mm_n_devices", used = num(u.used), length = num(u.length), n = u.devices.to_string())
             });
@@ -185,8 +187,15 @@ impl Ed<'_> {
     /// A text entry showing `current`, `unit` after it when given, named `label` (its row's words) with the stable
     /// id `id`; `Some(text)` when an edit was committed (focus left with the text changed).
     fn entry(&mut self, ui: &mut egui::Ui, label: &str, id: &str, current: &str, unit: Option<&str>, width: f32) -> Option<String> {
+        self.entry_or(ui, label, id, (current, ""), unit, width)
+    }
+
+    /// [`Ed::entry`], with the words shown in the field while it is empty.
+    fn entry_or(
+        &mut self, ui: &mut egui::Ui, label: &str, id: &str, (current, empty): (&str, &str), unit: Option<&str>, width: f32,
+    ) -> Option<String> {
         let buf = self.edits.entry(id.to_string()).or_insert_with(|| current.to_string());
-        let mut e = TextEntry::new(buf, label).author_id(id).width(width).read_only(!self.writable);
+        let mut e = TextEntry::new(buf, label).author_id(id).width(width).placeholder(empty).read_only(!self.writable);
         if let Some(u) = unit {
             e = e.number(u);
         }
@@ -244,22 +253,43 @@ impl Ed<'_> {
         texts.iter().map(|t| self.mm(what, t)).collect()
     }
 
-    /// The three part rows (part number, maker, article number); `Some((field, text))` for the one changed.
-    fn part(&mut self, ui: &mut egui::Ui, name: &str, part: &PartLine) -> Option<(&'static str, String)> {
+    /// The rows of a run's part, in the order every part's fields have; `Some((field, value))` for the one changed. The
+    /// BOM counts a run in metres, or in pieces of its stock length, so it has no quantity or pack here. `described` is what the BOM calls it with no
+    /// description of its own.
+    fn part(&mut self, ui: &mut egui::Ui, name: &str, part: &PartLine, described: &str) -> Option<(&'static str, Value)> {
         let mut out = None;
         use ecad_model::objects::fields::FieldId as F;
         let names = self.names;
-        let named = |f: F, own: &'static str| crate::reports::report::field_label(names, f, own).to_string();
+        let named = |f: F| crate::reports::report::field_name(names, f);
         for (label, field, value) in [
-            (named(F::PanelNumber, tr!("cables.editor.part_number")), "part_number", part.part_number()),
-            (named(F::PanelMaker, tr!("cables.editor.maker")), "maker", part.maker()),
-            (named(F::PanelOrderCode, tr!("library.draft.article_number")), "article_number", part.order_code()),
+            (named(F::PanelMaker), "maker", part.maker()),
+            (named(F::PanelNumber), "part_number", part.part_number()),
+            (named(F::PanelDescription), "description", part.description.as_ref().map(|d| d.as_str())),
+            (named(F::PanelSupplier), "supplier", part.supplier()),
+            (named(F::PanelOrderCode), "article_number", part.order_code()),
         ] {
             let label = label.as_str();
             let current = value.unwrap_or_default().to_string();
-            if let Some(t) = w::row(ui, label, |ui| self.entry(ui, label, &format!("{name}.{field}"), &current, None, ui.available_width())) {
-                out = Some((field, t));
+            let empty = if field == "description" { described } else { "" };
+            let id = format!("{name}.{field}");
+            if let Some(t) = w::row(ui, label, |ui| self.entry_or(ui, label, &id, (&current, empty), None, ui.available_width())) {
+                out = Some((field, json!(t)));
             }
+        }
+        let label = tr!("workspace.detail.stock_length");
+        let stock = part.stock_length.map(|l| l.to_string()).unwrap_or_default();
+        let typed = w::row(ui, label, |ui| self.entry(ui, label, &format!("{name}.stock_length"), &stock, Some("m"), ui.available_width()));
+        if let Some(t) = typed {
+            out = Some(("stock_length", Value::String(t)));
+        }
+        // A run is a consumable until the tick is cleared.
+        let mut on = part.consumable.unwrap_or(true);
+        let r = w::row(ui, tr!("workspace.detail.bom"), |ui| {
+            ui.add_enabled_ui(self.writable, |ui| ecad_widgets::prim::Checkbox::new(&mut on, tr!("workspace.detail.consumable")).show(ui)).inner
+        });
+        ecad_widgets::prim::author_id(&r, &format!("{name}.consumable"));
+        if r.on_hover_text(tr!("workspace.detail.consumable_group")).changed() {
+            out = Some(("consumable", Value::Bool(on)));
         }
         out
     }
@@ -306,6 +336,7 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
     let axis_words = [tr!("commands.actions.horizontal"), tr!("commands.actions.vertical")];
     let axis_index = |a: Axis| usize::from(a == Axis::Vertical);
     let axis_of = |k: usize| if k == 1 { "vertical" } else { "horizontal" };
+    let described = ecad_electrical::panel::bom_description(&i.item.kind).unwrap_or_default();
     match &i.item.kind {
         PanelItemKind::Rail { from, length, axis, profile, part } => {
             w::section(ui, folded, full, RAIL, &i.name, i.used.as_deref().unwrap_or_default(), false, |ui| {
@@ -322,8 +353,8 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
                 if let Some(u) = &i.used {
                     w::read(ui, tr!("reports.headers.used"), u, &format!("ecad.{RAIL}.used"));
                 }
-                if let Some((field, t)) = ed.part(ui, &format!("ecad.{RAIL}.part"), part) {
-                    todo.push(("rail", with(field, json!(t))));
+                if let Some((field, t)) = ed.part(ui, &format!("ecad.{RAIL}.part"), part, &described) {
+                    todo.push(("rail", with(field, t)));
                 }
             });
         }
@@ -395,8 +426,8 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
                         todo.push(("trunking", with("fill_limit", json!(v))));
                     }
                 }
-                if let Some((field, t)) = ed.part(ui, &format!("ecad.{TRUNKING}.part"), part) {
-                    todo.push(("trunking", with(field, json!(t))));
+                if let Some((field, t)) = ed.part(ui, &format!("ecad.{TRUNKING}.part"), part, &described) {
+                    todo.push(("trunking", with(field, t)));
                 }
             });
         }
@@ -424,8 +455,15 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
                 }
             });
         }
-        // A busbar is changed with `panelbusbar` (no section yet).
-        PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => {}
+        // Its part; its ends are the devices it lies across (`panelbusbar`).
+        PanelItemKind::Busbar { part, .. } => {
+            w::section(ui, folded, full, BUSBAR, &i.name, "", false, |ui| {
+                if let Some((field, t)) = ed.part(ui, &format!("ecad.{BUSBAR}.part"), part, &described) {
+                    todo.push(("panelbusbar", with(field, t)));
+                }
+            });
+        }
+        PanelItemKind::Dimension { .. } => {}
     }
 }
 

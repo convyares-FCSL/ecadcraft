@@ -7,7 +7,7 @@
 //!   arrows of that name, on the reference index as one [`Group::Continuation`] (keyed by the
 //!   lowest aid ID, with implicit edges).
 //! - Each arrow's **reference text** lists its other ends' places in book order, then column, then
-//!   row (`102-C-2 103-B-5`), at most `continuation.places.max` of them then `+n`, past the arrow's
+//!   row (`102-C-2, 103-B-5`), at most `continuation.places.max` of them then `+n`, past the arrow's
 //!   tip and reading along the wire (`parts_on_page`). The sorted list of a name is worked out
 //!   once per derivation, so a group of m arrows costs O(m log m), never O(pages) per arrow.
 //! - A **caption** is the aid's own caption (`setprop` key [`CAPTION_KEY`]). On each page, captioned arrows
@@ -360,7 +360,7 @@ fn text_for(ends: &[End], me: RepresentationId, member: bool, max: usize) -> Str
     if more > 0 {
         words.push(&tail);
     }
-    words.join(" ")
+    words.join(", ")
 }
 
 /// The other ends of arrow `rep` (every one, sorted), for hover, Properties and Go to.
@@ -776,6 +776,7 @@ pub(crate) fn names_named_by(doc: &Document, effect: &ecad_model::document::effe
         | Effect::Style { .. }
         | Effect::Standard { .. }
         | Effect::FieldRule { .. }
+        | Effect::CheckChoice
         | Effect::Project { .. }
         | Effect::LoosePart { .. }
         | Effect::Enclosure { .. }
@@ -1091,8 +1092,8 @@ mod tests {
         let page = PageId(1);
         let end = |n: u128, t: &str| End { rep: RepresentationId(n), page, key: None, text: t.into() };
         let ends = vec![end(1, "1-A-1"), end(2, "2-A-1"), end(3, "3-A-1"), end(4, "4-A-1"), end(5, "5-A-1")];
-        assert_eq!(text_for(&ends, RepresentationId(1), true, 3), "2-A-1 3-A-1 4-A-1 +1");
-        assert_eq!(text_for(&ends, RepresentationId(9), false, 1), "1-A-1 +4");
+        assert_eq!(text_for(&ends, RepresentationId(1), true, 3), "2-A-1, 3-A-1, 4-A-1, +1");
+        assert_eq!(text_for(&ends, RepresentationId(9), false, 1), "1-A-1, +4");
         assert_eq!(text_for(&ends[..1], RepresentationId(1), true, 3), "");
     }
 }

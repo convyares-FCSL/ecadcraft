@@ -56,6 +56,9 @@ pub struct Document {
     /// The typed links between devices.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) device_links: BTreeMap<crate::naming::id::LinkId, crate::objects::user::DeviceLink>,
+    /// The ignored findings of Checks.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty", with = "crate::objects::checks::as_list")]
+    pub(crate) ignored: crate::objects::checks::Ignored,
     pub(crate) definitions: BTreeMap<DefinitionId, Definition>,
     pub(crate) settings: ProjectSettings,
     /// Named versions (bookmarks): name → the `seq` it names. History, never pruned.
@@ -114,6 +117,8 @@ pub(super) struct DocumentData {
     underlays: BTreeMap<crate::naming::id::UnderlayId, crate::objects::underlay::Underlay>,
     #[serde(default)]
     device_links: BTreeMap<crate::naming::id::LinkId, crate::objects::user::DeviceLink>,
+    #[serde(default, with = "crate::objects::checks::as_list")]
+    ignored: crate::objects::checks::Ignored,
     definitions: BTreeMap<DefinitionId, Definition>,
     settings: ProjectSettings,
     #[serde(with = "crate::document::rev::as_points")]
@@ -151,6 +156,7 @@ impl From<DocumentData> for Document {
             panel_items,
             underlays,
             device_links,
+            ignored,
             definitions,
             settings,
             versions,
@@ -178,6 +184,7 @@ impl From<DocumentData> for Document {
             panel_items,
             underlays,
             device_links,
+            ignored,
             definitions,
             settings,
             versions,
@@ -215,6 +222,7 @@ impl PartialEq for Document {
             panel_items,
             underlays,
             device_links,
+            ignored,
             definitions,
             settings,
             versions,
@@ -243,6 +251,7 @@ impl PartialEq for Document {
             && *panel_items == other.panel_items
             && *underlays == other.underlays
             && *device_links == other.device_links
+            && *ignored == other.ignored
             && *definitions == other.definitions
             && *settings == other.settings
             && *versions == other.versions
@@ -282,6 +291,8 @@ pub struct DocumentParts {
     pub underlays: BTreeMap<crate::naming::id::UnderlayId, crate::objects::underlay::Underlay>,
     /// The typed links between devices.
     pub device_links: BTreeMap<crate::naming::id::LinkId, crate::objects::user::DeviceLink>,
+    /// The ignored findings of Checks.
+    pub ignored: crate::objects::checks::Ignored,
     pub definitions: BTreeMap<DefinitionId, Definition>,
     pub settings: ProjectSettings,
     /// Named versions (bookmarks): name → the `seq` it names. History, never pruned.
@@ -327,6 +338,7 @@ impl Document {
             panel_items,
             underlays,
             device_links,
+            ignored,
             definitions,
             settings,
             versions,
@@ -354,6 +366,7 @@ impl Document {
             panel_items,
             underlays,
             device_links,
+            ignored,
             definitions,
             settings,
             versions,
@@ -390,6 +403,7 @@ impl Document {
             panel_items,
             underlays,
             device_links,
+            ignored,
             definitions,
             settings,
             versions,
@@ -419,6 +433,7 @@ impl Document {
             panel_items,
             underlays,
             device_links,
+            ignored,
             definitions,
             settings,
             versions,
@@ -460,6 +475,11 @@ impl Document {
     #[must_use]
     pub fn layers(&self) -> &BTreeMap<LayerId, Layer> {
         &self.layers
+    }
+
+    /// The layer everything is drawn on, `0`: made with the project, and needed to open it.
+    pub fn drawing_layer(&self) -> Option<LayerId> {
+        self.layers.iter().find(|(_, l)| l.name == "0").map(|(id, _)| *id)
     }
 
     /// The `items` of the document.
@@ -538,6 +558,11 @@ impl Document {
         self.underlays.iter().find(|(_, u)| u.page == page).map(|(id, u)| (*id, u))
     }
 
+    /// The ignored findings of Checks.
+    pub fn ignored(&self) -> &crate::objects::checks::Ignored {
+        &self.ignored
+    }
+
     /// The `device_links` of the document.
     #[must_use]
     pub fn device_links(&self) -> &BTreeMap<crate::naming::id::LinkId, crate::objects::user::DeviceLink> {
@@ -608,6 +633,18 @@ impl Document {
     pub(crate) fn rebuild_index(&mut self) {
         self.index = Index::build(self);
         self.conn = crate::connectivity::Connectivity::build(self);
+    }
+
+    /// Build the nets again from the stored objects, and keep those when the kept ones differ. Whether they did: never
+    /// expected, and then every net's [`crate::NetKey`] is new. For a document made by applying many ops.
+    pub fn renew_nets(&mut self) -> bool {
+        let fresh = crate::connectivity::Connectivity::build(self);
+        let differ = !self.conn.agrees_with(&fresh);
+        debug_assert_eq!(differ, self.conn.differs_from(&fresh).is_some(), "the two comparisons of nets agree");
+        if differ {
+            self.conn = fresh;
+        }
+        differ
     }
 
     /// Whether the index built on threads (as on open) equals one built on a single thread.

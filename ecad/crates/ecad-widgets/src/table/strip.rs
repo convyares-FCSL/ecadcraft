@@ -19,6 +19,7 @@ use {crate::tokens::line, crate::tokens::radius, crate::tokens::space, crate::to
 use crate::color;
 use crate::style::corner;
 use crate::table::cells;
+use crate::tokens::hue::Hue;
 
 /// `ecad.plc.tile_width`: a tile's width, px (a card per slot).
 pub const TILE_WIDTH: f32 = 196.0;
@@ -95,6 +96,8 @@ pub struct Tile {
     pub lines: Vec<String>,
     /// The small line under them (what it is, `16 outputs, relay`).
     pub kind: String,
+    /// The colour of what it is, down its left edge: `kind` says the same in words.
+    pub hue: Option<Hue>,
     pub marks: Vec<Mark>,
     /// Each mark's stable id (its author id) is this followed by its index (`ecad.plc.tile.2.ch.`); its
     /// accessible name is its hover line, else its index.
@@ -194,6 +197,12 @@ fn paged(ui: &mut Ui, id: Id, height: f32, arrows: Arrows<'_>, content: impl FnO
             ui.ctx().request_repaint();
         }
     });
+}
+
+/// The colour bar down the left edge of `rect`, inside its border: beside words that say the same.
+pub fn edge(ui: &Ui, rect: Rect, hue: Hue) {
+    let at = rect.shrink2(vec2(space::XS, space::S));
+    ui.painter().rect_filled(Rect::from_min_size(at.min, vec2(space::XS, at.height())), corner(1.0), color(hue.shown()));
 }
 
 /// Paint one mark at `r`.
@@ -410,6 +419,9 @@ fn tile(ui: &mut Ui, id: Id, i: usize, t: &Tile, selected: bool, h: f32, out: &m
         p.rect_stroke(rect, corner(radius::CHIP), Stroke::new(2.0, color(s.accent_text)), StrokeKind::Inside);
     } else {
         p.rect_stroke(rect, corner(radius::CHIP), Stroke::new(line::HAIRLINE_PX, color(s.line)), StrokeKind::Inside);
+    }
+    if let Some(h) = t.hue {
+        edge(ui, rect, h);
     }
     let inner = rect.shrink2(vec2(space::L, space::M));
     let w = inner.width();

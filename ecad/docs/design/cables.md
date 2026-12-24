@@ -121,6 +121,7 @@ on the other page's are one net, and the wire report runs from device to device 
 A cable can be built in the cable list before it is drawn. It is an ordinary cable, shown as **not
 drawn**, never as an error. Each end has its own planned location and function: a cable spans two
 places, so the two ends differing is normal; a check fires only when a drawn end differs from that
-same end's plan. Glands, maker and part number default from the cable type and may be overridden per
-cable or per end. A drawn cable cannot be removed from the list; the refusal offers a go-to for each
+same end's plan. Maker and part number default from the cable type and may be overridden per
+cable. An end stores its gland only when a person picked a gland type or said there is none (`EndGland`); otherwise it is
+chosen each time it is read, by the rule in `cables/glands.rs`, and never stored. A drawn cable cannot be removed from the list; the refusal offers a go-to for each
 page it is drawn on.

@@ -13,7 +13,7 @@
 //! the models (`build_id`), or another rack chip.
 //!
 //! The rack heading line, the tiles' kind words, the
-//! card header with the PLC chip, **Compare**, **Export tags** and **→ Page**, the signal columns
+//! card header with the PLC chip, **Compare**, **Export PLC variables** and **→ Page**, the signal columns
 //! `Ch, Address, Tag, Description, Type, Safe, Drives, Page, PLC, Test`, free channels folded
 //! after the first of a run, and Import tags with its preview. Each row
 //! carries its sync state from the kept index (`Plc::sync`); the same update map patches it.
@@ -21,18 +21,18 @@
 use ecad_text_macros::{en, tr};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use ecad_electrical::commands::input::TextOrNumber;
+use ecad_electrical::commands::input::{Said, TextOrNumber};
 use ecad_electrical::commands::request::line as command_line;
 use ecad_electrical::plc::commands::exchange::{Plcexport, PlcexportParams, Plcimport, PlcimportParams};
 use ecad_electrical::plc::commands::racks::{Plcadd, PlcaddParams};
 use ecad_electrical::plc::commands::tags::{Plcmaketags, PlcmaketagsParams};
 
-/// The symbols Add node and a free slot make: a CPU first, a bus coupler after, a digital input card.
-const NEW_CPU: &str = "plccpu";
-const NEW_COUPLER: &str = "plcim";
-const NEW_CARD: &str = "plcdi";
+/// The row that asks what to add: the start of its buttons' ids (`ecad.plc.add.DQ`).
+const ADD_ROW: &str = "ecad.plc.add";
+use crate::plc::colours::Colours;
 use ecad_electrical::plc::iolist::{self, Row};
 use ecad_electrical::plc::overview::{self, Chip, Square, Tile, TileKind};
+use ecad_electrical::plc::rack::{CardType, HEAD_TYPES, PlcType, SLOT_TYPES};
 use ecad_electrical::plc::signals;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_engine::plc::commands::page::{Plcpage, PlcpageParams};
@@ -49,6 +49,8 @@ pub const CARD: ColumnId = ColumnId(0);
 pub(crate) const RACK: ColumnId = ColumnId(1);
 pub(crate) const SLOT: ColumnId = ColumnId(2);
 pub(crate) const TYPE: ColumnId = ColumnId(3);
+/// The PLC type column: its colour and its code.
+const TYPE_W: f32 = 60.0;
 pub const CHANNEL: ColumnId = ColumnId(4);
 pub const ADDRESS: ColumnId = ColumnId(5);
 pub const PINS: ColumnId = ColumnId(6);
@@ -69,8 +71,8 @@ pub(crate) const SIGNAL: ColumnId = ColumnId(20);
 pub(crate) const SCALE_MIN: ColumnId = ColumnId(21);
 pub(crate) const SCALE_MAX: ColumnId = ColumnId(22);
 pub(crate) const SCALE_UNIT: ColumnId = ColumnId(23);
-/// Whether the channel is a safety channel (its slot's default, or its own): no data yet.
-pub(crate) const SAFETY: ColumnId = ColumnId(19);
+/// Whether the channel is a safety channel: its slot's own value, blank when not stated.
+pub const SAFETY: ColumnId = ColumnId(19);
 /// Whether the channel is marked not used: no data yet.
 pub(crate) const NOT_USED: ColumnId = ColumnId(18);
 
@@ -184,13 +186,13 @@ const GRIP_W: f32 = 14.0;
 const PAGER_PX: f32 = 36.0;
 /// A table row's height, px (a 30 px row; the header is one row too).
 const TABLE_ROW_PX: f32 = 30.0;
-/// The free channel's Tag placeholder.
+/// The spare channel's Tag placeholder.
 pub const FREE: &str = ecad_electrical::plc::iolist::FREE;
 
 /// The strip's egui id.
 pub const STRIP: &str = "ecad.plc.strip";
 /// The strip's line when the project has no PLC cards.
-pub const NO_CARDS: &str = "No PLC cards yet. Place a card body (Place \u{25b8} search \"card\").";
+pub const NO_CARDS: &str = "No PLC slots yet. Add a node, then its slots.";
 /// The tooltip of a greyed write link.
 pub const WRITES_OFF: &str = "Writes are off.";
 /// The columns (without the PLC column):
@@ -201,16 +203,16 @@ pub fn columns(all: bool) -> Vec<Column> {
     if all {
         return vec![
             Column::read(CARD.0, en!("plc.list.card"), Width::Initial(56.0)).groupable(),
-            Column::read(RACK.0, en!("plc.card_editor.rack"), Width::Initial(56.0)).groupable(),
+            Column::read(RACK.0, en!("shell.ribbon.node"), Width::Initial(56.0)).groupable(),
             Column::read(SLOT.0, en!("plc.slot"), Width::Initial(40.0)),
-            Column::read(TYPE.0, en!("cables.editor.type"), Width::Initial(44.0)).groupable(),
+            Column::read(TYPE.0, en!("checks.which.field_card_function"), Width::Initial(TYPE_W)).groupable(),
             Column::read(CHANNEL.0, en!("plc.list.ch"), Width::Initial(32.0)),
             Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)),
             Column::set(TAG.0, en!("plc.tag"), Width::Initial(140.0)),
             Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(180.0)),
             Column::set(PINS.0, en!("commands.run.pins"), Width::Initial(64.0)),
             Column::read(STATE.0, en!("plc.list.state"), Width::Initial(80.0)).groupable(),
-            Column::set(SAFE.0, en!("plc.detail.safe"), Width::Initial(60.0)),
+            Column::set(SAFE.0, en!("plc.detail.safe"), Width::Initial(84.0)),
             Column::read(TARGETS.0, en!("plc.list.wired_to"), Width::Initial(120.0)),
             Column::read(WIRE.0, en!("cables.list.wire"), Width::Initial(64.0)),
             Column::read(PLACE.0, en!("library.browser.place"), Width::Remainder),
@@ -221,7 +223,7 @@ pub fn columns(all: bool) -> Vec<Column> {
         Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)),
         Column::set(TAG.0, en!("plc.tag"), Width::Initial(140.0)),
         Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(200.0)),
-        Column::read(TYPE.0, en!("cables.editor.type"), Width::Initial(44.0)),
+        Column::read(TYPE.0, en!("checks.which.field_card_function"), Width::Initial(TYPE_W)),
         Column::read(SIGNAL.0, en!("plc.detail.signal"), Width::Initial(84.0)),
         Column::read(SCALE_MIN.0, en!("plc.list.min"), Width::Initial(56.0)),
         Column::read(SCALE_MAX.0, en!("plc.list.max"), Width::Initial(56.0)),
@@ -244,6 +246,8 @@ const FIELDS: [(ColumnId, ecad_model::objects::fields::FieldId); 4] = {
 #[derive(Debug)]
 pub struct IoSource {
     cols: Vec<Column>,
+    /// The colour of each PLC type, as the project sets it.
+    pub(crate) colours: Colours,
     /// The fields the project renamed: the channel columns are headed by those names.
     names: crate::reports::report::Names,
     keys: Vec<IoKey>,
@@ -262,14 +266,13 @@ pub struct IoSource {
     pub per_page: usize,
     pub page: usize,
     pub total: usize,
-    /// Each slot's signal by channel index (`4–20 mA`), read with its rows.
-    signals: HashMap<DeviceId, Vec<&'static str>>,
 }
 
 impl Default for IoSource {
     fn default() -> Self {
         Self {
             cols: columns(true),
+            colours: Colours::default(),
             names: Default::default(),
             keys: Vec::new(),
             rows: HashMap::new(),
@@ -282,7 +285,6 @@ impl Default for IoSource {
             per_page: 0,
             page: 0,
             total: 0,
-            signals: HashMap::new(),
         }
     }
 }
@@ -381,43 +383,48 @@ impl TableSource for IoSource {
     fn cell(&self, key: IoKey, col: ColumnId) -> Cell {
         let Some(r) = self.rows.get(&key) else { return Cell::Empty };
         let input = |t: String| if self.writable { Cell::Input(t) } else { Cell::read(t) };
-        // A free channel shows what its slot gives it (Ch, Address, Type, Signal), `free` in Tag, an empty
-        // Description (typing it reserves the channel) and its ticks.
-        if self.only.is_some() && self.is_free(key) && !matches!(col, CHANNEL | ADDRESS | TAG | TEXT | TYPE | NOT_USED | SAFETY | SIGNAL) {
+        // A free channel shows what its slot gives it (Ch, Address, Type, Signal), `spare` in Tag, an empty
+        // Description (typing it reserves the channel), its safe state and its tick.
+        if self.only.is_some() && self.is_free(key) && !matches!(col, CHANNEL | ADDRESS | TAG | TEXT | TYPE | NOT_USED | SAFETY | SIGNAL | SAFE) {
             return Cell::Empty;
         }
         match col {
             TAG if r.tag.is_none() && self.is_free(key) => Cell::read(crate::text::label(FREE)),
             TAG => input(r.tag.clone().unwrap_or_default()),
-            // A safe state of on or off is a tick, on any type of channel. Another (hold, min, a value) keeps its word.
-            SAFE if self.only.is_some() && r.safe_shown().is_some_and(|(s, _)| ecad_model::naming::words::flag(s).is_some()) => {
-                Cell::Check(r.safe_shown().is_some_and(|(s, _)| ecad_model::naming::words::flag(s) == Some(true)))
+            // What the part fixes is read, and says so; any other is set here by its word.
+            SAFE if r.safe_fixed.is_some() => {
+                Cell::read(tr!("plc.list.safe_fixed", state = r.safe_shown().map(|(s, _)| signals::safe_words(s)).unwrap_or_default()))
             }
             SAFE => match r.safe_shown() {
                 Some((s, _)) => input(signals::safe_words(s)),
                 None => Cell::read("\u{2014}"),
             },
-            TYPE if self.only.is_some() => Cell::read(r.ty),
+            TYPE => match self.colours.of_code(r.ty) {
+                Some(h) => Cell::Colour(vec![h.shown()], r.ty.into()),
+                None => Cell::read(r.ty),
+            },
             DRIVES => {
                 let (d, _) = signals::drives(&r.targets);
                 let go = d.first().is_some_and(|t| t.page.is_some() && t.at.is_some());
                 Cell::Read { text: signals::drives_words(&r.targets), go }
             }
             PAGE => Cell::Read { text: r.place.clone().unwrap_or_else(|| "none".into()), go: r.page.is_some() },
-            NOT_USED | SAFETY => Cell::Check(false),
-            SIGNAL => Cell::read(self.signals.get(&key.0).and_then(|v| v.get(key.1 as usize)).copied().unwrap_or_default()),
+            NOT_USED => Cell::Check(false),
+            // Its slot's own; blank when nothing says, which is not "no".
+            SAFETY if r.safety => Cell::read(tr!("widgets.table.yes")),
+            SAFETY => Cell::Empty,
+            SIGNAL => Cell::read(r.signal.map_or("", |s| s.label())),
             SCALE_MIN | SCALE_MAX | SCALE_UNIT => Cell::read("\u{2014}"),
             CARD => Cell::read(r.card_tag.clone()),
             RACK => Cell::read(r.rack.clone().unwrap_or_default()),
             SLOT => Cell::read(r.slot.map(|s| s.to_string()).unwrap_or_default()),
-            TYPE => Cell::read(r.ty),
             CHANNEL => Cell::read(r.channel.to_string()),
             ADDRESS => input(iolist::address_words(r)),
             PINS => input(iolist::pins_words(&r.pins)),
             TEXT => input(r.text.clone().unwrap_or_default()),
             STATE => Cell::read(r.state.word()),
-            TARGETS => Cell::read(iolist::targets_words(&r.targets)),
-            WIRE => Cell::read(r.wire.clone().unwrap_or_default()),
+            TARGETS => Cell::read(iolist::targets_words(r)),
+            WIRE => Cell::read(iolist::wires_words(r)),
             PLACE => Cell::Read { text: r.place.clone().unwrap_or_default(), go: r.page.is_some() },
             _ => Cell::Empty,
         }
@@ -447,20 +454,18 @@ pub fn edit_line(r: &Row, col: ColumnId, value: &str) -> Option<String> {
 
 /// The mark of a square.
 fn mark_of(s: Square) -> Mark {
-    match s {
-        Square::Used => Mark::On,
-        Square::Spare => Mark::Off,
-        Square::Reserved => Mark::Soft,
-        Square::Check => Mark::Alert,
+    use ecad_electrical::plc::ChannelState;
+    match s.state {
+        _ if s.check => Mark::Alert,
+        ChannelState::Used => Mark::On,
+        ChannelState::Spare => Mark::Off,
+        ChannelState::Reserved => Mark::Soft,
     }
 }
 
-/// The signal of each channel of slot `c`, by index.
-fn signals_of(doc: &Document, c: DeviceId) -> Vec<&'static str> {
-    match doc.devices().get(&c).map(|d| &d.device_type) {
-        Some(ecad_model::DeviceType::PlcModule(m)) => (0..m.channel_count()).map(|i| m.signal_of(i).map_or("", |s| s.label())).collect(),
-        _ => Vec::new(),
-    }
+/// `9 used, 1 reserved, 6 spare`, in the language shown.
+fn counts_words(n: ecad_electrical::plc::ChannelCounts) -> String {
+    tr!("plc.list.counts", used = n.used.to_string(), reserved = n.reserved.to_string(), spare = n.spare.to_string())
 }
 
 /// The list action that runs `line`, when it could be written.
@@ -476,7 +481,7 @@ pub(crate) enum TileLink {
 }
 
 /// A tile as the strip draws it, and what its links do.
-fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document) -> (strip::Tile, Vec<Vec<TileLink>>) {
+fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document, colours: &Colours) -> (strip::Tile, Vec<Vec<TileLink>>) {
     let name = format!("ecad.plc.tile.{}", t.element());
     let mut lines = Vec::new();
     let mut acts = Vec::new();
@@ -487,7 +492,7 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document) -> (
     match t.kind {
         TileKind::Free => {
             lines.push(vec![Link {
-                text: tr!("plc.list.add_a_card").into(),
+                text: tr!("plc.list.add_a_slot").into(),
                 tone: Tone::Accent,
                 enabled: writable,
                 tip: off,
@@ -504,7 +509,7 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document) -> (
         TileKind::Card(_) | TileKind::Rack(_) => {}
     }
     let head = match t.kind {
-        TileKind::Rack(_) => tr!("plc.list.slot_0").into(),
+        TileKind::Rack(_) => crate::text::label(&t.head).to_string(),
         // A slot by its number in the language shown; a card in no slot or rack by its words.
         TileKind::Card(_) | TileKind::Free => match t.slot {
             Some(n) => tr!("plc.words.slot_n", n = n.to_string()),
@@ -518,7 +523,7 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document) -> (
     // The mark's stable id, its words and what it does.
     let go = match (t.kind, numbers.first()) {
         (TileKind::Free, _) => None,
-        (TileKind::Card(_), _) if !t.drawn => {
+        (TileKind::Card(_) | TileKind::Rack(_), _) if !t.drawn => {
             Some((format!("{name}.makepage"), tr!("plc.card_editor.make_its_page").to_string(), strip::GoKind::Make))
         }
         (_, Some(n)) => Some((format!("{name}.page.{n}"), tr!("plc.list.go_to_page_n", n = n.to_string()), strip::GoKind::GoTo)),
@@ -530,7 +535,8 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document) -> (
         title: if free { String::new() } else { t.tag.clone() },
         lines: if free { Vec::new() } else { vec![crate::text::label(&t.title).to_string()] },
         // What it is, unless the line above already says just that (a CPU with no description).
-        kind: if free || t.kind_words == t.title { String::new() } else { crate::text::said(&t.kind_said) },
+        kind: if free || t.kind_words.eq_ignore_ascii_case(&t.title) { String::new() } else { crate::text::said(&t.kind_said) },
+        hue: t.ty.and_then(|ty| colours.hue(ty)),
         marks: t.squares.iter().map(|s| mark_of(*s)).collect(),
         mark_name: format!("{name}.ch."),
         tips,
@@ -549,6 +555,45 @@ fn tip_words(doc: &Document, c: DeviceId, t: &Tile, i: usize) -> String {
     let first = ecad_electrical::plc::channels::first_number(doc, c);
     let state = t.squares.get(i).map_or("", |s| crate::text::label(s.words()));
     tr!("plc.list.tag_channel_first_state", tag = t.tag.to_string(), first = n.saturating_add(first).to_string(), state = state.to_string())
+}
+
+/// What the add row is asked for: a node, by its head, or a slot at this number of the node shown, by its PLC type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Adding {
+    Node,
+    Slot(u32),
+}
+
+/// A PLC type as the add row and a slot's Type offer it: its code and what it is.
+pub(crate) fn plc_type_words(t: CardType) -> String {
+    let what = match t {
+        CardType::Cpu => return tr!("checks.word.cpu").into(),
+        CardType::Im => return tr!("plc.words.bus_coupler").into(),
+        CardType::Di => tr!("plc.words.digital_inputs"),
+        CardType::Dq => tr!("plc.words.digital_outputs"),
+        CardType::Ai => tr!("plc.words.analogue_inputs"),
+        CardType::Ao => tr!("plc.words.analogue_outputs"),
+        CardType::Rtd => tr!("plc.words.temperature_inputs"),
+        CardType::Iol => tr!("plc.words.io_link_ports"),
+        CardType::Ps => tr!("checks.word.power_supply"),
+        CardType::Pm => tr!("plc.words.power_feed"),
+        CardType::Cm => tr!("plc.words.communication"),
+        CardType::Module => tr!("plc.words.other_type"),
+    };
+    format!("{} \u{b7} {what}", t.shown())
+}
+
+/// What a node can hold and supply, as Properties sets it: its slot limit and its head's backplane current (`2000 mA`,
+/// empty when not set).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Limits {
+    pub slots: String,
+    pub backplane: String,
+}
+
+/// A current in mA with its unit, empty when it is not known.
+pub(crate) fn milliamps(v: Option<f64>) -> String {
+    v.map(|v| format!("{} mA", ecad_model::geometry::units::number_text(v, ""))).unwrap_or_default()
 }
 
 /// Lists ▸ PLC: the chips, the strip, the source, the table and what it last read.
@@ -574,8 +619,8 @@ pub struct IoView {
     pub symbols: Vec<Vec<ecad_model::RepresentationId>>,
     links: Vec<Vec<Vec<TileLink>>>,
     /// Each tile's page numbers as last shown.
-    numbers: Vec<Vec<String>>,
-    /// `n channels, m in use`.
+    pub(crate) numbers: Vec<Vec<String>>,
+    /// The node's channels counted: `9 used, 1 reserved, 6 spare`.
     pub totals: String,
     /// The selected tile.
     pub selected: Option<usize>,
@@ -591,13 +636,19 @@ pub struct IoView {
     /// `Slots 06 / 32 · Power 200 mA / 3 A`: the node's slots used of those it has, and the backplane current
     /// its slots draw of what its head supplies (only when the head's supply is stored).
     pub slots_line: String,
-    /// The rack heading: `Rack 1` and its line.
-    pub rack_title: String,
-    pub rack_line: String,
+    /// What its slots draw from its backplane, of what its head supplies.
+    pub backplane_line: String,
+    /// What the picked node can hold and supply, as Properties sets it.
+    pub limits: Limits,
     /// The selected card's header.
     pub head: Option<CardHead>,
-    /// The path row of Import an I/O list or Export tags.
+    /// The path row of Import an I/O list or Export PLC variables.
     pub path_row: Option<PathRow>,
+    /// The add row, when it is open: what is being added, and whether its first choice takes the focus next frame.
+    pub adding: Option<Adding>,
+    add_focus: bool,
+    /// Something was added here: it is picked when it is read.
+    added: bool,
     /// An import is running: its refusal shows in the path row; done, the row closes.
     importing: bool,
     /// The folder last used, while the app runs.
@@ -645,8 +696,6 @@ pub struct CardHead {
     pub rack: Option<DeviceId>,
     /// `-A03 · output card · slot 2`.
     pub title: String,
-    /// `16 channels, 9 in use, drawn in detail on page 5`.
-    pub words: String,
     /// `→ Page 5`.
     pub page: Option<(PageId, String)>,
 }
@@ -696,10 +745,13 @@ impl Default for IoView {
             pending: None,
             pending_reveal: None,
             slots_line: String::new(),
-            rack_title: String::new(),
-            rack_line: String::new(),
+            backplane_line: String::new(),
+            limits: Limits::default(),
             head: None,
             path_row: None,
+            adding: None,
+            add_focus: false,
+            added: false,
             importing: false,
             folder: String::new(),
             project_name: String::new(),
@@ -731,11 +783,47 @@ impl IoView {
         self.built = None;
     }
 
-    /// A digital input card in `slot` of the node shown, on no page; its Type is changed in the right panel.
-    fn add_card(&self, slot: u32) -> Option<ListAction> {
-        let rack = self.node()?;
-        let slot = Some(TextOrNumber::Number(slot.into()));
-        run(command_line::<Plcadd>(&PlcaddParams { symbol: NEW_CARD.into(), rack: Some(Some(rack.hex())), slot, channels: None, signal: None }))
+    /// Open the row that asks what `what` is to be, in its panel.
+    fn ask_type(&mut self, what: Adding) {
+        self.adding = Some(what);
+        self.add_focus = true;
+        let panel = match what {
+            Adding::Node => NODE,
+            Adding::Slot(_) => SLOTS,
+        };
+        self.folded[panel] = false;
+        self.folded[TOPOLOGY] = false;
+    }
+
+    /// Add what the open row asks for as a `ty`, on no page: Make its page draws it.
+    fn add(&mut self, ty: CardType) -> Option<ListAction> {
+        let plc_type = Some(Said(PlcType(ty)));
+        let p = match self.adding? {
+            Adding::Node => PlcaddParams { plc_type, ..PlcaddParams::default() },
+            Adding::Slot(slot) => PlcaddParams {
+                plc_type,
+                rack: Some(Some(self.node()?.hex())),
+                slot: Some(TextOrNumber::Number(slot.into())),
+                ..PlcaddParams::default()
+            },
+        };
+        self.adding = None;
+        self.added = true;
+        run(command_line::<Plcadd>(&p))
+    }
+
+    /// The device Make its page and Go to its page act on: what Properties shows, the node or the picked slot.
+    pub(crate) fn picked(&self) -> Option<DeviceId> {
+        let node = || self.node().filter(|_| self.focus == Focus::Node);
+        node().or_else(|| match self.selected_device()?.1 {
+            TileKind::Card(c) | TileKind::Rack(c) => Some(c),
+            TileKind::Free => None,
+        })
+    }
+
+    /// The tile of device `c`.
+    pub(crate) fn tile_of(&self, c: DeviceId) -> Option<usize> {
+        self.tiles.iter().position(|t| matches!(t.kind, TileKind::Card(x) | TileKind::Rack(x) if x == c))
     }
 
     /// The node shown: the picked chip's head device.
@@ -746,7 +834,7 @@ impl IoView {
         }
     }
 
-    /// The selected tile's device: a slot's card, or the node's head in slot 0.
+    /// The selected tile's device: a slot's card, or the node's head.
     pub(crate) fn selected_device(&self) -> Option<(usize, TileKind)> {
         self.selected.and_then(|i| self.tiles.get(i).map(|t| (i, t.kind)))
     }
@@ -766,13 +854,26 @@ impl IoView {
         let plc = &o.plc;
         let now = overview::chips(plc);
         let keep = self.chips.get(self.chip).cloned();
+        let added = std::mem::take(&mut self.added);
+        let new = now.iter().find(|c| added && !self.chips.iter().any(|b| same_chip(b, c))).cloned();
+        let before: Vec<DeviceId> = self.tiles.iter().filter_map(Tile::card).collect();
         self.chips = now;
-        self.chip = keep.and_then(|k| self.chips.iter().position(|c| same_chip(c, &k))).unwrap_or(0);
-        let card = self.selected_card();
-        let (tiles, totals) = self.chips.get(self.chip).map_or_else(|| (Vec::new(), (0, 0)), |c| overview::chip_tiles(doc, plc, c));
-        self.totals = overview::totals_words(totals);
+        if new.is_some() {
+            self.focus = Focus::Node;
+        }
+        self.chip = new.clone().or(keep).and_then(|k| self.chips.iter().position(|c| same_chip(c, &k))).unwrap_or(0);
+        let mut card = self.selected_card();
+        let tiles = self.chips.get(self.chip).map(|c| overview::chip_tiles(doc, plc, c)).unwrap_or_default();
+        if added
+            && new.is_none()
+            && let Some(c) = tiles.iter().filter_map(Tile::card).find(|c| !before.contains(c))
+        {
+            card = Some(c);
+            self.focus = Focus::Slot;
+        }
+        self.totals = self.chips.get(self.chip).map(|c| counts_words(overview::chip_counts(plc, c))).unwrap_or_default();
         self.numbers = tiles.iter().map(|t| Self::numbers_of(doc, t)).collect();
-        let made: Vec<_> = tiles.iter().zip(&self.numbers).map(|(t, n)| strip_tile(t, n, self.source.writable, doc)).collect();
+        let made: Vec<_> = tiles.iter().zip(&self.numbers).map(|(t, n)| strip_tile(t, n, self.source.writable, doc, &self.source.colours)).collect();
         self.strip = made.iter().map(|(t, _)| t.clone()).collect();
         self.links = made.into_iter().map(|(_, l)| l).collect();
         self.symbols = tiles.iter().map(|t| symbols_of(doc, t)).collect();
@@ -790,7 +891,7 @@ impl IoView {
         let head = self.tiles.get(i).map(|t| t.head.clone()).unwrap_or_default();
         let t = overview::card_tile(doc, &o.plc, card, head);
         let numbers = Self::numbers_of(doc, &t);
-        let (st, links) = strip_tile(&t, &numbers, self.source.writable, doc);
+        let (st, links) = strip_tile(&t, &numbers, self.source.writable, doc, &self.source.colours);
         if let Some(s) = self.symbols.get_mut(i) {
             *s = symbols_of(doc, &t);
         }
@@ -826,17 +927,24 @@ impl IoView {
     pub fn sync(&mut self, serial: u64, doc: &Document, o: &ReportModels, writable: bool) {
         let cards: Vec<DeviceId> = iolist::cards_in_order(&o.plc).into_iter().map(|c| c.id).collect();
         // A changed display name heads the columns again: read everything again (rare).
-        if self.source.writable != writable || self.source.names != *o.field_names() {
+        let colours = Colours::of(doc);
+        if self.source.writable != writable || self.source.names != *o.field_names() || self.source.colours != colours {
             self.source.writable = writable;
+            self.source.colours = colours;
             self.built = None;
         }
         if self.built != Some((serial, o.build_id)) {
             let only = self.source.only();
-            self.source =
-                IoSource { writable, names: o.field_names().clone(), per_page: self.source.per_page, page: self.source.page, ..IoSource::default() };
+            self.source = IoSource {
+                writable,
+                colours: self.source.colours.clone(),
+                names: o.field_names().clone(),
+                per_page: self.source.per_page,
+                page: self.source.page,
+                ..IoSource::default()
+            };
             for card in iolist::cards_in_order(&o.plc) {
                 self.source.set_card(card.id, iolist::rows_of(doc, &o.plc, card));
-                self.source.signals.insert(card.id, signals_of(doc, card.id));
             }
             self.build_strip(doc, o);
             self.source.set_scope(only);
@@ -866,7 +974,6 @@ impl IoView {
         for c in &o.plc.rows_changed {
             let rows = o.plc.cards.get(c).filter(|x| x.ty.has_channels()).map(|card| iolist::rows_of(doc, &o.plc, card)).unwrap_or_default();
             touched.extend(self.source.set_card(*c, rows));
-            self.source.signals.insert(*c, signals_of(doc, *c));
             self.patched += 1;
         }
         // A card gone or no longer listed.
@@ -898,8 +1005,7 @@ impl IoView {
                 for i in shown {
                     self.patch_tile(doc, o, i);
                 }
-                let totals = self.chips.get(self.chip).map(|ch| overview::chip_totals(&o.plc, ch)).unwrap_or((0, 0));
-                self.totals = overview::totals_words(totals);
+                self.totals = self.chips.get(self.chip).map(|c| counts_words(overview::chip_counts(&o.plc, c))).unwrap_or_default();
             }
         }
         if !touched.is_empty() {
@@ -925,7 +1031,9 @@ impl IoView {
             .map(|c| {
                 let words = c.words();
                 let (title, kind) = match c {
-                    Chip::Rack(..) => words.split_once(' ').map_or((words.clone(), String::new()), |(a, b)| (a.to_string(), b.to_string())),
+                    Chip::Rack(..) => {
+                        words.split_once(' ').map_or((words.clone(), String::new()), |(a, b)| (a.to_string(), crate::text::label(b).to_string()))
+                    }
                     Chip::NoRack(_) => (tr!("plc.list.no_node").to_string(), String::new()),
                 };
                 // Where it is, what it is for and its address on the network; its channels when none is set.
@@ -942,7 +1050,9 @@ impl IoView {
                     .join(" \u{b7} "),
                     Chip::NoRack(_) => String::new(),
                 };
-                let line = if line.is_empty() { overview::totals_words(overview::chip_totals(plc, c)) } else { line };
+                let n = overview::chip_counts(plc, c);
+                let line =
+                    if line.is_empty() { tr!("plc.list.used_of_channels", used = n.used.to_string(), n = n.total().to_string()) } else { line };
                 strip::Pick { name: format!("ecad.plc.node.{title}"), title, kind, line }
             })
             .collect();
@@ -960,15 +1070,13 @@ impl IoView {
                         .flatten()
                         .collect::<Vec<_>>()
                         .join(" \u{b7} ");
-                    // Its slots in use: the head in slot 0 and its cards.
-                    let used = plc.cards_of(*r).len() + 1;
                     Some(NodeRow {
                         tag: pick.title.clone(),
                         kind: pick.kind.clone(),
                         place,
                         network: text(st.and_then(|s| s.network.as_ref().map(ToString::to_string))),
                         address: text(st.and_then(|s| s.address.as_ref().map(ToString::to_string))),
-                        slots: format!("{used:02} / {}", plc.racks.get(r).map_or(0, |x| x.slots)),
+                        slots: plc.racks.get(r).map(|x| plc.slot_count(x)).map_or_else(String::new, |n| format!("{:02} / {}", n.used, n.of)),
                     })
                 }
                 Chip::NoRack(_) => None,
@@ -985,86 +1093,23 @@ impl IoView {
                 (s.network.as_ref().map(ToString::to_string).unwrap_or_default(), s.address.as_ref().map(ToString::to_string).unwrap_or_default())
             })
             .unwrap_or_default();
-        self.slots_line = match &chip {
-            Some(Chip::Rack(r, _)) => {
-                let used = self.tiles.iter().filter(|t| t.kind != TileKind::Free).count();
-                let of = plc.racks.get(r).map_or(0, |x| x.slots);
-                let mut line = tr!("plc.list.slots_used_of", used = format!("{used:02}"), of = of.to_string());
-                if let Some(budget) = ecad_electrical::plc::edit::station_of(doc, *r).and_then(|x| x.backplane_budget) {
-                    let draw: f64 = self
-                        .tiles
-                        .iter()
-                        .filter_map(Tile::card)
-                        .filter_map(|c| match &doc.devices().get(&c)?.device_type {
-                            ecad_model::DeviceType::PlcModule(m) => m.backplane_current.map(|a| a.0),
-                            _ => None,
-                        })
-                        .sum();
-                    line = tr!(
-                        "plc.list.line_power",
-                        line = line.to_string(),
-                        draw = format!("{draw:.0}"),
-                        budget = format!("{:.1}", budget.0 / 1000.0)
-                    );
-                }
-                line
-            }
-            _ => String::new(),
-        };
-        // Rack heading.
-        (self.rack_title, self.rack_line) = match &chip {
-            Some(Chip::Rack(r, _)) => {
-                let n = plc.racks_by_tag().iter().position(|x| x.id == *r).map_or(1, |k| k + 1);
-                let tags: Vec<&str> = self.tiles.iter().filter(|t| t.kind != TileKind::Free).map(|t| t.tag.as_str()).collect();
-                let span = match (tags.first(), tags.last()) {
-                    (Some(a), Some(b)) if a != b => tr!("plc.list.a_to_b", a = a.to_string(), b = b.to_string()),
-                    (Some(a), _) => (*a).to_string(),
-                    _ => String::new(),
-                };
-                let used = tags.len();
-                let shown = self.tiles.len();
-                (
-                    tr!("plc.list.rack_n", n = n.to_string()),
-                    tr!(
-                        "plc.list.span_used_of_shown_slots_used",
-                        span = span.to_string(),
-                        used = used.to_string(),
-                        shown = shown.to_string(),
-                        totals = self.totals.to_string()
-                    ),
-                )
-            }
-            Some(Chip::NoRack(k)) => (
-                tr!("plc.list.no_rack").into(),
-                tr!("plc.list.cards_totals", cards = tr!("plc.list.n_card", n = *k as u64), totals = self.totals.to_string()),
-            ),
-            None => (String::new(), String::new()),
-        };
+        self.slots_line.clear();
+        self.backplane_line.clear();
+        self.limits = Limits::default();
+        if let Some(Chip::Rack(r, _)) = &chip {
+            let n = plc.racks.get(r).map(|x| plc.slot_count(x)).unwrap_or_default();
+            self.slots_line = tr!("plc.list.slots_used_of", used = format!("{:02}", n.used), of = n.of.to_string());
+            let b = overview::Backplane::of(doc, plc, *r);
+            self.backplane_line = b.said().map(|s| crate::text::said(&s)).unwrap_or_default();
+            self.limits = Limits { slots: n.of.to_string(), backplane: milliamps(b.supplied) };
+        }
         // The card header.
         self.head = if self.all_cards {
-            let cards = iolist::cards_in_order(plc);
-            let (n, used) = overview::totals(&cards);
-            Some(CardHead {
-                card: None,
-                rack: None,
-                title: tr!("plc.list.all_cards").into(),
-                words: tr!(
-                    "plc.list.cards_totals_2",
-                    cards = tr!("plc.list.n_card", n = cards.len() as u64),
-                    totals = overview::totals_words((n, used))
-                ),
-                page: None,
-            })
+            Some(CardHead { card: None, rack: None, title: tr!("plc.list.all_cards").into(), page: None })
         } else {
             self.selected_card().and_then(|c| plc.cards.get(&c)).map(|card| {
                 let t = self.selected.and_then(|i| self.tiles.get(i));
-                let used = t.map_or(0, |t| t.squares.iter().filter(|s| **s != Square::Spare).count());
                 let numbers: Vec<String> = t.map(|t| Self::numbers_of(doc, t)).unwrap_or_default();
-                let drawn = match numbers.as_slice() {
-                    [] => tr!("plc.list.not_drawn_yet").to_string(),
-                    [one] => tr!("plc.list.drawn_in_detail_on_page_one", one = one.to_string()),
-                    many => tr!("plc.list.drawn_in_detail_on_pages_many", many = many.join(", ").to_string()),
-                };
                 let rack = match card.rack {
                     ecad_electrical::plc::rack::RackRef::Rack(r) => Some(r),
                     _ => None,
@@ -1077,12 +1122,6 @@ impl IoView {
                         slot = card.slot.map(|s| s.to_string()).unwrap_or_else(|| "\u{2014}".into()),
                         tag = card.tag.to_string(),
                         desc = t.map(|t| t.title.clone()).unwrap_or_default()
-                    ),
-                    words: tr!(
-                        "plc.list.channels_channels_used_in_use_drawn",
-                        channels = card.channels.to_string(),
-                        used = used.to_string(),
-                        drawn = drawn.to_string()
                     ),
                     page: t.and_then(|t| t.pages.first().copied()).zip(numbers.first().cloned()),
                 }
@@ -1116,7 +1155,7 @@ impl IoView {
             let Some(t) = self.tiles.get(i) else { continue };
             let now = Self::numbers_of(doc, t);
             if self.numbers.get(i) != Some(&now) {
-                let (st, links) = strip_tile(t, &now, self.source.writable, doc);
+                let (st, links) = strip_tile(t, &now, self.source.writable, doc, &self.source.colours);
                 if let (Some(b), Some(c), Some(d)) = (self.strip.get_mut(i), self.links.get_mut(i), self.numbers.get_mut(i)) {
                     *b = st;
                     *c = links;
@@ -1156,6 +1195,9 @@ impl IoView {
                 None => self.path_row = None,
             }
             return;
+        }
+        if refusal.is_some() {
+            self.added = false;
         }
         if let (Some((k, col)), Some(msg)) = (self.pending.take(), refusal) {
             self.table.refuse(k, col, msg);
@@ -1253,6 +1295,7 @@ impl IoView {
         if !self.panel_head(ui, TOPOLOGY, tr!("plc.list.topology"), "", &n) {
             return;
         }
+        self.add_row(ui, Adding::Node, out);
         if self.net.rows.is_empty() {
             Self::say(ui, tr!("plc.list.add_a_node_to_see_its_slots"), strip::TILE_MIN_HEIGHT);
         }
@@ -1468,6 +1511,43 @@ impl IoView {
         );
     }
 
+    /// The row that asks what to add, while it is open for `what`'s panel: one button per PLC type, or CPU and bus
+    /// coupler for a node. Esc or Cancel closes it.
+    fn add_row(&mut self, ui: &mut eframe::egui::Ui, what: Adding, out: &mut Vec<ListAction>) {
+        use eframe::egui;
+        let (words, types): (String, &[CardType]) = match (self.adding, what) {
+            (Some(Adding::Node), Adding::Node) => (tr!("plc.list.add_a_node_headed_by").into(), &HEAD_TYPES),
+            (Some(Adding::Slot(n)), Adding::Slot(_)) => (tr!("plc.list.add_slot_n_as", n = n.to_string()), &SLOT_TYPES),
+            _ => return,
+        };
+        let s = ecad_widgets::SHELL;
+        let body = ecad_widgets::tokens::ui_type::BODY;
+        ui.add_space(ecad_widgets::tokens::space::S);
+        ui.horizontal_wrapped(|ui| {
+            ui.add_space(GRIP_W);
+            ui.label(egui::RichText::new(words).size(body.size).color(ecad_widgets::color(s.text_2)));
+            for t in types {
+                let r = ecad_widgets::prim::button(ui, &plc_type_words(*t), ecad_widgets::prim::Kind::Secondary);
+                ecad_widgets::prim::author_id(&r, &format!("{ADD_ROW}.{}", t.code()));
+                if let Some(h) = self.source.colours.hue(*t) {
+                    strip::edge(ui, r.rect, h);
+                }
+                if std::mem::take(&mut self.add_focus) {
+                    r.request_focus();
+                }
+                if r.clicked() {
+                    out.push(ListAction::AddType(*t));
+                }
+            }
+            if ecad_widgets::prim::button(ui, tr!("agent.undo_session.cancel"), ecad_widgets::prim::Kind::Quiet).clicked()
+                || crate::shell::keys::escape_pressed(ui.ctx())
+            {
+                self.adding = None;
+            }
+        });
+        ui.add_space(ecad_widgets::tokens::space::S);
+    }
+
     /// Node: the nodes to choose from, and one more to add.
     fn node_panel(&mut self, ui: &mut eframe::egui::Ui, out: &mut Vec<ListAction>) {
         if !self.panel_head(ui, NODE, tr!("shell.ribbon.node"), "", "") {
@@ -1480,6 +1560,7 @@ impl IoView {
             Some(strip::PickEvent::Add) => out.push(ListAction::AddRack),
             None => {}
         }
+        self.add_row(ui, Adding::Node, out);
         ui.add_space(ecad_widgets::tokens::space::M);
     }
 
@@ -1488,7 +1569,8 @@ impl IoView {
         use eframe::egui;
         let s = ecad_widgets::SHELL;
         let small = ecad_widgets::tokens::ui_type::SMALL;
-        let line = self.slots_line.clone();
+        let line =
+            [self.slots_line.as_str(), self.backplane_line.as_str()].into_iter().filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" \u{b7} ");
         if !self.panel_head(ui, SLOTS, tr!("plc.list.slots"), "", &line) {
             return;
         }
@@ -1498,6 +1580,7 @@ impl IoView {
         }
         let arrows = strip::Arrows { earlier: tr!("plc.list.earlier_slots"), later: tr!("plc.list.later_slots") };
         let shown = strip::show(ui, egui::Id::unique(STRIP), &self.strip, self.selected, if self.two_rows { 2 } else { 1 }, arrows);
+        self.add_row(ui, Adding::Slot(0), out);
         // `Slots 1 to 9 of 64`, when some are out of view.
         if let Some((a, b)) = shown.in_view.filter(|(a, b)| b - a + 1 < self.strip.len()) {
             let words = tr!("plc.list.slots_a_to_b_of_n", a = (a + 1).to_string(), b = (b + 1).to_string(), n = self.strip.len().to_string());
@@ -1510,7 +1593,9 @@ impl IoView {
                 StripEvent::Go(i) => {
                     let Some(t) = self.tiles.get(i) else { continue };
                     match (t.kind, t.pages.first()) {
-                        (TileKind::Card(c), _) if !t.drawn => out.extend(run(command_line::<Plcpage>(&PlcpageParams { card: c.hex(), after: None }))),
+                        (TileKind::Card(c) | TileKind::Rack(c), _) if !t.drawn => {
+                            out.extend(run(command_line::<Plcpage>(&PlcpageParams { card: c.hex(), after: None })))
+                        }
                         (_, Some(p)) => out.push(ListAction::GoToCard(*p, t.card())),
                         (_, None) => {}
                     }
@@ -1562,7 +1647,7 @@ impl IoView {
             Self::say(ui, words, (ui.available_height() - below).max(3.0 * TABLE_ROW_PX));
             return;
         }
-        // The path row of Import an I/O list or Export tags.
+        // The path row of Import an I/O list or Export PLC variables.
         if let Some(row) = self.path_row.as_mut() {
             let mut close = false;
             ui.horizontal(|ui| {
@@ -1663,16 +1748,6 @@ impl IoView {
                     }
                 }
                 TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
-                // Safe ticked or cleared.
-                TableEvent::Button { key, col, .. } if col == SAFE => {
-                    let on = self.source.row(key).and_then(|r| r.safe_shown()).is_some_and(|(s, _)| ecad_model::naming::words::flag(s) == Some(true));
-                    if self.source.writable
-                        && let Some(line) = self.source.row(key).and_then(|r| edit_line(r, SAFE, if on { "off" } else { "on" }))
-                    {
-                        self.pending = Some((key, col));
-                        out.push(ListAction::Run(line));
-                    }
-                }
                 // Not used has nothing behind it yet.
                 TableEvent::Button { .. } => out.push(ListAction::Say(tr!("plc.list.not_used_comes_later").to_string())),
                 TableEvent::Selected(_) => self.focus = Focus::Channel,
@@ -1695,6 +1770,7 @@ impl IoView {
             }
             ListAction::Chip(i) => {
                 self.choose_chip(i);
+                self.adding = None;
                 self.focus = Focus::Node;
                 None
             }
@@ -1715,23 +1791,32 @@ impl IoView {
                 let c = self.selected_card()?;
                 run(command_line::<Plcmaketags>(&PlcmaketagsParams { card: Some(c.hex()), rack: None }))
             }
-            // A node or a card made here, on no page: Make its page draws it.
+            // A node or a slot is added by what it is, asked for in a row under its panel's tiles.
             ListAction::AddRack => {
-                // The first node is a CPU, every later one a bus coupler (a remote station).
-                let symbol = if self.chips.iter().any(|c| matches!(c, Chip::Rack(..))) { NEW_COUPLER } else { NEW_CPU };
-                run(command_line::<Plcadd>(&PlcaddParams { symbol: symbol.into(), rack: None, slot: None, channels: None, signal: None }))
+                self.ask_type(Adding::Node);
+                None
             }
+            ListAction::NodeAddresses => {
+                self.focus = Focus::Node;
+                None
+            }
+            ListAction::AddType(t) => self.add(t),
             ListAction::AddSlot => {
                 let slot = self.tiles.iter().find(|t| t.kind == TileKind::Free).and_then(|t| t.slot)?;
-                self.add_card(slot)
+                self.ask_type(Adding::Slot(slot));
+                None
             }
-            ListAction::PlaceCard(slot) => self.add_card(slot),
+            ListAction::PlaceCard(slot) => {
+                self.ask_type(Adding::Slot(slot));
+                None
+            }
             ListAction::GoSlotPage => {
-                let t = self.selected.and_then(|i| self.tiles.get(i))?;
-                Some(ListAction::GoToCard(*t.pages.first()?, t.card()))
+                let c = self.picked()?;
+                let t = self.tiles.get(self.tile_of(c)?)?;
+                Some(ListAction::GoToCard(*t.pages.first()?, Some(c)))
             }
             ListAction::MakePage => {
-                let c = self.selected_card()?;
+                let c = self.picked()?;
                 run(command_line::<Plcpage>(&PlcpageParams { card: c.hex(), after: None }))
             }
             ListAction::ImportTags => {

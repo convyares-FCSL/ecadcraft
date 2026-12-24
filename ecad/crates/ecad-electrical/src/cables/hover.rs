@@ -15,7 +15,7 @@ pub fn cable_lines(doc: &Document, page: PageId, k: CableId) -> Vec<HoverLine> {
         HoverLine::from(format!("Cable {}", cable.and_then(|x| x.tag_shown()).unwrap_or_else(|| "(no tag)".into()))),
         HoverLine::quiet(format!("id {}", k.hex())),
     ];
-    for (key, label) in [("designation", "Designation"), ("type", "Type")] {
+    for (key, label) in [("designation", "Designation"), ("type", ecad_model::objects::fields::FieldId::CableType.label())] {
         if let Some(v) = cable.and_then(|x| x.get(key)) {
             lines.push(format!("{label}: {}", super::words::shorten(v, 64)).into());
         }

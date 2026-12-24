@@ -1,4 +1,4 @@
-//! `plcmaketags`: make the PLC tags of the channels. The rules are
+//! `plcmaketags`: make the PLC variables of the channels. The rules are
 //! [`crate::plc::signals`]; the command is generic ([`crate::commands::run`]), one definition ([`Plcmaketags`]).
 
 use ecad_model::DeviceId;
@@ -10,15 +10,15 @@ use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
 use crate::plc::signals::make_tags_ops;
 
-/// Fills the empty tags of a card's (or a rack's cards') used and reserved channels from their descriptions, in
+/// Fills the empty PLC variables of a slot's (or a node's slots') used and reserved channels from their descriptions, in
 /// one transaction.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlcmaketagsParams {
-    /// The card: an ID or a tag.
+    /// The slot: an ID or a tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card: Option<String>,
-    /// Every card of this rack: an ID or a tag.
+    /// Every slot of this node: an ID or a tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rack: Option<String>,
 }
@@ -28,7 +28,7 @@ pub struct PlcmaketagsParams {
 pub struct PlcmaketagsReply {
     /// How many tags were made.
     pub made: usize,
-    /// The cards that got tags, with how many each.
+    /// The slots that got PLC variables, with how many each.
     pub cards: Vec<CardTags>,
     /// Whether anything changed.
     pub changed: bool,
@@ -37,16 +37,16 @@ pub struct PlcmaketagsReply {
 }
 impl Reply for PlcmaketagsReply {}
 
-/// How many tags a card got.
+/// How many PLC variables a slot got.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct CardTags {
-    /// The card.
+    /// The slot.
     pub card: DeviceId,
     /// How many tags it got.
     pub made: usize,
 }
 
-/// `plcmaketags`: make the PLC tags of the channels.
+/// `plcmaketags`: make the PLC variables of the channels.
 pub enum Plcmaketags {}
 impl Request for Plcmaketags {
     const ID: &'static str = "plcmaketags";
@@ -55,7 +55,7 @@ impl Request for Plcmaketags {
 }
 
 impl Generic for Plcmaketags {
-    const TITLE: &'static str = "Make PLC Tags";
+    const TITLE: &'static str = "Make PLC Variables";
 
     fn run(p: PlcmaketagsParams, cx: &mut Cx<'_>) -> Result<Outcome<PlcmaketagsReply>, CmdError> {
         let doc = cx.doc;
@@ -63,12 +63,12 @@ impl Generic for Plcmaketags {
         let (ops, counts) = make_tags_ops(doc, &cards);
         let made: usize = counts.iter().map(|(_, n)| *n).sum();
         if made == 0 {
-            let message = format!("Every used channel of {who} has a tag or no description to make one from.");
+            let message = format!("Every used channel of {who} has a PLC variable or no description to make one from.");
             return Ok(Outcome::answer(PlcmaketagsReply { made: 0, cards: Vec::new(), changed: false, message }).echo_message());
         }
         let cards: Vec<CardTags> = counts.iter().filter(|(_, n)| *n > 0).map(|(c, n)| CardTags { card: *c, made: *n }).collect();
-        let t = if made == 1 { "tag" } else { "tags" };
+        let t = if made == 1 { "PLC variable" } else { "PLC variables" };
         let message = format!("Made {made} {t} on {who}.");
-        Ok(Outcome::edit("Make PLC tags", ops, PlcmaketagsReply { made, cards, changed: true, message }).echo_message())
+        Ok(Outcome::edit("Make PLC variables", ops, PlcmaketagsReply { made, cards, changed: true, message }).echo_message())
     }
 }

@@ -284,7 +284,11 @@ impl TagFormat for GenericCsv {
             });
         }
         if over > 0 {
-            return Err(CmdError::refused(format!("The file has {} I/O tags; at most {} are read.", out.rows.len().saturating_add(over), caps.rows)));
+            return Err(CmdError::refused(format!(
+                "The file has {} I/O PLC variables; at most {} are read.",
+                out.rows.len().saturating_add(over),
+                caps.rows
+            )));
         }
         Ok(out)
     }

@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
 use crate::wires::joining::end_index;
+use crate::wires::kept_number::{KeptNumber, NumbersBefore};
 use crate::wires::routes::RouteEdits;
 
 /// No route with the ID given.
@@ -109,6 +110,9 @@ pub struct ConnectParams {
 pub struct ConnectReply {
     /// Always true: the end is on the connection point.
     pub connected: bool,
+    /// The number the net keeps and the ones dropped, when it joined nets with different numbers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_number: Option<KeptNumber>,
 }
 impl Reply for ConnectReply {}
 
@@ -125,7 +129,8 @@ impl Generic for Connect {
 
     fn run(p: ConnectParams, cx: &mut Cx<'_>) -> Result<Outcome<ConnectReply>, CmdError> {
         let ops = connect(cx.doc, p.route, p.end.into(), p.connection_point)?;
-        Ok(Outcome::edit("Connect", ops, ConnectReply { connected: true }))
+        let numbers = NumbersBefore::of(cx.doc, &ops);
+        Ok(Outcome::edit_then("Connect", ops, move |doc| ConnectReply { connected: true, kept_number: numbers.kept(doc) }))
     }
 }
 

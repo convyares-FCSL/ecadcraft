@@ -3,7 +3,7 @@
 //!
 //! # Semantics
 //! - A **part line** is one more part of a device or strip, stored as the component properties
-//!   `part.<n>.part_number | maker | description | article_number | qty | unit | kit | for`, `<n>`
+//!   `part.<n>.part_number | maker | description | article_number | qty | unit | consumable | stock_length | kit | for`, `<n>`
 //!   1…99 with no leading zero. A line exists when any of its keys is set. The
 //!   device's own `part_number`, `maker`, `description` and `article_number` are line 0, its main
 //!   part.
@@ -79,10 +79,14 @@ pub enum Field {
     For,
     /// On a connector, the half the line belongs to (`s` or `p`).
     Half,
+    /// Whether the line is listed with the Consumables (`yes` or `no`).
+    Consumable,
+    /// The length one piece is sold in, in metres.
+    StockLength,
 }
 
 impl Field {
-    pub const ALL: [Field; 11] = [
+    pub const ALL: [Field; 13] = [
         Field::PartNumber,
         Field::Maker,
         Field::Description,
@@ -94,6 +98,8 @@ impl Field {
         Field::Kit,
         Field::For,
         Field::Half,
+        Field::Consumable,
+        Field::StockLength,
     ];
 
     /// The key's last part (`part_number`).
@@ -110,6 +116,8 @@ impl Field {
             Field::Kit => "kit",
             Field::For => "for",
             Field::Half => "half",
+            Field::Consumable => "consumable",
+            Field::StockLength => "stock_length",
         }
     }
 
@@ -154,6 +162,36 @@ pub fn parse_pack(text: &str) -> Result<ecad_model::objects::loose_part::Pack, C
     ecad_model::naming::words::uint_canonical(text.trim(), MAX_PACK)
         .and_then(ecad_model::objects::loose_part::Pack::new)
         .ok_or_else(|| CmdError::refused(format!("A pack is a whole number of pieces, 1 to {MAX_PACK}.")))
+}
+
+/// A tick as typed: `yes` or `no` (`on`, `off`, `true`, `false`).
+///
+/// # Errors
+/// Any other word.
+pub(crate) fn parse_tick(text: &str) -> Result<bool, CmdError> {
+    ecad_model::naming::words::flag(text).ok_or_else(|| CmdError::refused("`consumable` is yes or no."))
+}
+
+/// A stock length as typed, in metres: `2`, `2.5`, `2,5` or `2.5 m`.
+///
+/// # Errors
+/// Anything else, in words.
+pub fn parse_stock_length(text: &str) -> Result<Qty, CmdError> {
+    let t = text.trim();
+    let number = t.strip_suffix(['m', 'M']).unwrap_or(t).trim().replace(',', ".");
+    parse_qty(&number, true).map_err(|_| {
+        let shown: String = t.chars().take(20).collect();
+        CmdError::refused(format!("\"{shown}\" is not a stock length. Write the length of one piece in metres, like 2 or 2.5."))
+    })
+}
+
+/// The refusal of a stock length on a line that counts pieces.
+pub(crate) const STOCK_NEEDS_METRES: &str = "A stock length is for a part counted in metres. Set the unit to m first.";
+
+/// What one saw cut takes from a piece, in thousandths of a millimetre (`bom.saw_cut`; 0 when none was typed).
+pub(crate) fn saw_cut(doc: &Document) -> u32 {
+    let mm = ecad_model::registry::resolve(doc, &defaults::bom::SAW_CUT, Scope::project()).number();
+    (mm.max(0.0) * 1000.0).round() as u32
 }
 
 /// A quantity in thousandths: a count of pieces, or metres.
@@ -231,15 +269,15 @@ pub fn parse_qty(text: &str, metres: bool) -> Result<Qty, CmdError> {
     Ok(Qty(q))
 }
 
-/// A unit as typed: `m` (metres) or `pcs` (pieces, stored as no unit).
+/// A unit as typed: `m` (metres), or `each` or `pcs` (pieces, stored as no unit).
 ///
 /// # Errors
 /// Any other word.
 pub(crate) fn parse_unit(text: &str) -> Result<bool, CmdError> {
     match text.trim().to_ascii_lowercase().as_str() {
         "m" | "metre" | "metres" | "meter" | "meters" => Ok(true),
-        "pcs" | "pc" | "piece" | "pieces" | "" => Ok(false),
-        _ => Err(CmdError::refused("A unit is m (metres) or pcs (pieces).")),
+        "each" | "pcs" | "pc" | "piece" | "pieces" | "" => Ok(false),
+        _ => Err(CmdError::refused("A unit is m (metres) or each.")),
     }
 }
 
@@ -390,24 +428,38 @@ pub(crate) fn renumber_for_ops(doc: &Document, ops: &[Op]) -> (Vec<Op>, Vec<Stri
     let mut out = Vec::new();
     let mut lines = Vec::new();
     for (c, map) in crate::terminal_strips::accessories::relabels(ops) {
-        if crate::terminal_strips::strip_of(doc, c).is_none() {
-            continue;
+        if crate::terminal_strips::strip_of(doc, c).is_some() {
+            moved_for_ops(doc, c, &map, &BTreeSet::new(), &mut out, &mut lines);
         }
-        let Some(props) = doc.devices().get(&c).map(|x| &x.properties) else { continue };
+    }
+    (out, lines)
+}
+
+/// Strip `c`'s part of [`renumber_for_ops`]: `map` its relabels (old → new), `gone` the positions that leave the lists
+/// naming them. Returns the lines whose every position goes.
+pub(crate) fn moved_for_ops(
+    doc: &Document, c: DeviceId, map: &BTreeMap<String, String>, gone: &BTreeSet<String>, out: &mut Vec<Op>, lines: &mut Vec<String>,
+) -> Vec<u8> {
+    let mut emptied = Vec::new();
+    if let Some(props) = doc.devices().get(&c).map(|x| &x.properties) {
         let tag = crate::devices::tags::tag_words(doc, c);
         for n in used_lines(props) {
             let key = part_key(n, Field::For);
             let Some(before) = props.get(&key) else { continue };
             let Ok(names) = expand_for(before) else { continue };
-            if !names.iter().any(|x| map.contains_key(x)) {
+            if !names.iter().any(|x| map.contains_key(x) || gone.contains(x)) {
                 continue;
             }
             let mut moved: Vec<String> = Vec::with_capacity(names.len());
-            for name in names {
+            for name in names.into_iter().filter(|x| !gone.contains(x)) {
                 let m = map.get(&name).cloned().unwrap_or(name);
                 if !moved.contains(&m) {
                     moved.push(m);
                 }
+            }
+            if moved.is_empty() {
+                emptied.push(n);
+                continue;
             }
             let after = names_words(&moved);
             if after != before.trim() {
@@ -416,7 +468,7 @@ pub(crate) fn renumber_for_ops(doc: &Document, ops: &[Op]) -> (Vec<Op>, Vec<Stri
             }
         }
     }
-    (out, lines)
+    emptied
 }
 
 // ---------------------------------------------------------------- lines
@@ -434,6 +486,10 @@ pub struct Line {
     pub pack: Option<ecad_model::objects::loose_part::Pack>,
     pub qty: Qty,
     pub metres: bool,
+    /// Whether it is listed with the Consumables, when that was chosen.
+    pub consumable: Option<bool>,
+    /// The length one piece is sold in, in metres.
+    pub stock_length: Option<Qty>,
     pub kit: Option<String>,
     /// The `for` value as stored, and the names it lists (empty: the device as a whole).
     pub for_text: Option<String>,
@@ -481,6 +537,14 @@ pub fn lines(props: &Properties) -> (Vec<Line>, Vec<String>) {
                         "s" | "S" => line.half = Some(crate::symbols::Side::Socket),
                         "p" | "P" => line.half = Some(crate::symbols::Side::Plug),
                         _ => note(k, &mut bad),
+                    },
+                    Field::Consumable => match parse_tick(v) {
+                        Ok(t) => line.consumable = Some(t),
+                        Err(_) => note(k, &mut bad),
+                    },
+                    Field::StockLength => match parse_stock_length(v) {
+                        Ok(l) => line.stock_length = Some(l),
+                        Err(_) => note(k, &mut bad),
                     },
                     Field::Unit => match parse_unit(v) {
                         Ok(m) => line.metres = m,
@@ -541,18 +605,49 @@ pub struct PartSetRow {
     pub part_number: Option<String>,
     pub description: Option<String>,
     pub article_number: Option<String>,
+    pub supplier: Option<String>,
+    /// Pieces per pack: `qty` then counts packs.
+    pub pack: Option<String>,
+    /// Whether it is listed with the Consumables: the tick, or what the thing is.
+    pub consumable: bool,
+    /// The length one piece is sold in, in metres.
+    pub stock_length: Option<String>,
+    /// Whether it is counted in metres, so may have a stock length.
+    pub metres: bool,
     /// `kit Starter set`, `for 1,2,4`.
     pub note: Option<String>,
+}
+
+/// Whether device `d`'s main part is listed with the Consumables: its tick, else whether it is a busbar.
+pub(crate) fn main_consumable(d: &ecad_model::Device) -> bool {
+    let ticked = d.main.as_deref().and_then(|m| m.consumable);
+    ticked.unwrap_or(matches!(d.device_type, ecad_model::objects::devices::DeviceType::Busbar(_)))
+}
+
+/// Whether something to buy is typed on device `d`: its own part, a further line or a connector half's part, or it is a
+/// strip, which is its terminals.
+pub(crate) fn holds_parts(d: &ecad_model::Device) -> bool {
+    use ecad_model::objects::devices::DeviceType;
+    let of_its_type = match &d.device_type {
+        DeviceType::TerminalStrip(_) => true,
+        DeviceType::Connector(x) => [false, true].map(|plug| x.half(plug)).iter().any(|h| h.manufacturer.is_some() || h.part_number.is_some()),
+        _ => false,
+    };
+    of_its_type || !d.accessories.is_empty() || d.main.as_deref().is_some_and(ecad_model::objects::parts::PartLine::is_bought)
 }
 
 /// The part set of `c`, line 0 first; empty when `c` has no part lines (the section is then not
 /// shown).
 pub fn part_set(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
+    let rows = part_rows(doc, c);
+    if rows.len() > 1 { rows } else { Vec::new() }
+}
+
+/// The part lines of `c`: its main part (line 0; one piece and blank fields when none is chosen), then its further
+/// lines. Empty only when there is no such device.
+pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
     let Some(comp) = doc.devices().get(&c) else { return Vec::new() };
     let (lines, _) = lines(&crate::reports::accessories::as_keys(&comp.accessories));
-    if lines.is_empty() {
-        return Vec::new();
-    }
     let main = comp.main.as_deref();
     let qty = Qty(main.map_or(Qty::ONE.0, |m| m.count().0));
     let metres = main.is_some_and(|m| m.counted_in() == ecad_model::objects::loose_part::ItemUnit::Metres);
@@ -564,6 +659,11 @@ pub fn part_set(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
         part_number: clean(comp.part_number()),
         description: clean(comp.description.as_ref()),
         article_number: clean(comp.article_number()),
+        supplier: clean(main.and_then(|m| m.supplier())),
+        pack: main.and_then(|m| m.pack).map(|p| p.to_string()),
+        consumable: main_consumable(comp),
+        stock_length: main.and_then(|m| m.stock_length).map(|l| l.to_string()),
+        metres,
         note: None,
     }];
     for l in lines {
@@ -584,6 +684,11 @@ pub fn part_set(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
             part_number: l.part_number,
             description: l.description,
             article_number: l.article_number,
+            supplier: l.supplier,
+            pack: l.pack.map(|p| p.to_string()),
+            consumable: l.consumable == Some(true),
+            stock_length: l.stock_length.map(|l| l.to_string()),
+            metres: l.metres,
             note,
         });
     }
@@ -642,6 +747,15 @@ fn field_value(doc: &Document, c: DeviceId, f: Field, value: Option<&str>, metre
             None => Ok(None),
             Some(_) if metres => Err(CmdError::refused("A line counted in metres comes in no pack.")),
             Some(v) => parse_pack(v).map(|p| Some(p.to_string())),
+        },
+        Field::Consumable => match value.map(str::trim).filter(|v| !v.is_empty()) {
+            None => Ok(None),
+            Some(v) => parse_tick(v).map(|t| Some(ecad_model::naming::words::flag_word(t).to_string())),
+        },
+        Field::StockLength => match value.map(str::trim).filter(|v| !v.is_empty()) {
+            None => Ok(None),
+            Some(_) if !metres => Err(CmdError::refused(STOCK_NEEDS_METRES)),
+            Some(v) => parse_stock_length(v).map(|l| Some(l.to_string())),
         },
         Field::Kit => plain(key, value, MAX_KIT_CHARS),
         Field::Qty => match value.map(str::trim).filter(|v| !v.is_empty()) {

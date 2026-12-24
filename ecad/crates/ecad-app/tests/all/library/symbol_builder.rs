@@ -182,6 +182,54 @@ fn a_drawn_symbol_saves_as_version_1_and_the_browser_selects_it() {
     assert!(rows.iter().any(|r| r.pick == ecad_app::library::search::Pick::Project("float1".into())));
 }
 
+/// Type `n` as the wires point `key` takes, in Details.
+fn point_takes(h: &mut H, key: &str, n: &str) {
+    let id = format!("library.details.points.wires.{key}");
+    h.get_by_id(&id).focus();
+    h.run_steps(1);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    type_text(h, n);
+    self::key(h, Key::Enter);
+}
+
+fn takes(h: &mut H, c: DeviceId, label: &str) -> usize {
+    doc(h).connection_points_of(c).find(|(_, x)| x.label.as_deref() == Some(label)).unwrap().1.accepts.get()
+}
+
+/// How many wires a point takes is part of the symbol: each copy placed starts with it, a new version brings it to the
+/// copies that had the old one, and a copy set by hand keeps its own.
+#[test]
+fn how_many_wires_a_point_takes_is_set_in_the_builder_and_goes_with_the_symbol() {
+    let mut h = shell(None);
+    let (reps, comps) = three_copies(&mut h);
+    run(&mut h, "pointwires", json!({"device": comps[2].hex(), "point": "BU", "wires": 6}));
+    let wires = doc(&mut h).wires().clone();
+    h.state_mut().edit_placed(reps[1]).unwrap();
+    h.run_steps(3);
+    point_takes(&mut h, "2", "0");
+    assert!(h.query_by_id(details::REFUSAL).is_some(), "no point takes none");
+    point_takes(&mut h, "2", "4");
+    assert!(h.query_by_id(details::REFUSAL).is_none());
+    h.get_by_id(details::SAVE).click();
+    h.run_steps(4);
+    let rows = h.state().library.builder.as_ref().and_then(|b| b.review.clone()).expect("the review").rows;
+    assert_eq!(rows.iter().map(|r| r.rep).collect::<Vec<_>>(), reps, "the copies are listed by page, then by tag");
+    assert!(rows[0].line().contains("4 wires"), "the review says what changes: {:?}", rows[0].changes);
+    assert!(rows[2].changes.is_empty(), "the copy set by hand keeps its own: {:?}", rows[2].changes);
+    h.get_by_id(review::SAVE).click();
+    h.run_steps(4);
+    assert_eq!(comps.iter().map(|c| takes(&mut h, *c, "BU")).collect::<Vec<_>>(), [4, 4, 6]);
+    assert_eq!(comps.iter().map(|c| takes(&mut h, *c, "BN")).collect::<Vec<_>>(), [2, 2, 2]);
+    assert_eq!(*doc(&mut h).wires(), wires, "the wire on it stays as it was");
+    let v = run(&mut h, "place", json!({"symbol": "float1", "at": [250.0, 100.0]}));
+    let placed = DeviceId::from(u128::from_str_radix(v["device"].as_str().unwrap(), 16).unwrap());
+    assert_eq!(takes(&mut h, placed, "BU"), 4);
+    // Edited again for something else, it keeps the count.
+    h.state_mut().edit_placed(reps[1]).unwrap();
+    h.run_steps(3);
+    assert_eq!(h.get_by_id("library.details.points.wires.2").accesskit_node().value().as_deref(), Some("4"));
+}
+
 /// Three float switches, the first wired on point 2.
 fn three_copies(h: &mut H) -> (Vec<RepresentationId>, Vec<DeviceId>) {
     run(

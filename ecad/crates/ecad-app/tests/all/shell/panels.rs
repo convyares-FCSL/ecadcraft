@@ -201,14 +201,6 @@ fn a_renamed_location_keeps_its_group_and_fold() {
     assert_eq!(h.query_all_by_label_contains("Device -K01").count(), 0, "and stays folded");
 }
 
-/// "Not on a page yet" offers no drag while placing from the list has no
-/// command; the line under it says so.
-#[test]
-fn not_on_a_page_yet_says_placing_is_not_available_yet() {
-    assert!(!ecad_app::devices::panel::PLACE_LATER.to_lowercase().contains("drag"));
-    assert!(ecad_app::devices::panel::PLACE_LATER.contains("not available yet"));
-}
-
 /// Changes shows the first few, then "Show n earlier changes", so Versions stays
 /// in view.
 #[test]

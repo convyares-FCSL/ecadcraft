@@ -173,14 +173,11 @@ fn review_3_the_io_sheet_count_comes_from_kept_row_counts() {
         let (kept, laid) = h.cfg(|p| {
             p.reports();
             let o = p.kept_reports().unwrap();
-            // The packing of the rows as made.
+            // The packing of the rows as made from scratch.
             let d = p.ledger.document();
-            let made: Vec<usize> = ecad_electrical::plc::iolist::cards_in_order(&o.plc)
-                .iter()
-                .map(|c| ecad_electrical::plc::iolist::rows_of(d, &o.plc, c).len())
-                .collect();
+            let made = ecad_electrical::plc::kept::Plc::build_with(d, &ecad_engine::styles::draw::LOOK);
             let per = ecad_electrical::pages::generated::rows_per_sheet(d, d.page_order()[0]);
-            (o.plc.iolist_sheets(per), ecad_electrical::plc::sheets::pack(&made, 2.0, 1.0, 1.0, per as f64).len())
+            (o.plc.iolist_sheets(per), made.iolist_sheets(per))
         });
         assert_eq!(kept, laid, "{n} channels");
     }
