@@ -1,5 +1,6 @@
 //! What each wire carries on random circuits: nets of wires with rings and branches, joined by contacts in parallel and in
-//! series and by the fuse and disconnect terminals of one strip; half of them drawn too, with lines that close rings. Held against a slow reference that follows every way to
+//! series, by the fuse and disconnect terminals of one strip and by the poles of the breaker itself and of another below it,
+//! in series and apart; half of them drawn too, with lines that close rings. Held against a slow reference that follows every way to
 //! every load, one wire at a time. No wire ever reads less, and where nothing is unknown it reads just that.
 //!
 //! `ECAD_WAYS_CASES` sets how many circuits, `ECAD_WAYS_SEED` the first.
@@ -39,6 +40,15 @@ enum Kind {
     Disconnect,
     /// Current goes from its first side to its second.
     Fuse,
+    /// A pole of a breaker, from its supply side to its output: 0 is the source itself.
+    Pole(usize),
+}
+
+/// What feeds a wire: a breaker by its number, or the fuse of a crossing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Source {
+    Breaker(usize),
+    Fuse(usize),
 }
 
 #[derive(Debug, Clone)]
@@ -62,10 +72,9 @@ enum Goes {
     On(usize, f64),
 }
 
-/// The loads each wire leads to, by the source that feeds it (the fuse last passed, none for the breaker) and by its end
-/// the current comes in at.
+/// The loads each wire leads to, by the source that feeds it (the last passed) and by its end the current comes in at.
 type Leads = Vec<BTreeMap<Way, BTreeSet<usize>>>;
-type Way = (Option<usize>, usize);
+type Way = (Source, usize);
 
 impl Circuit {
     fn random(rng: &mut Rng) -> Circuit {
@@ -79,9 +88,9 @@ impl Circuit {
         }
         let mut crossings = Vec::new();
         let mut cross = |rng: &mut Rng, points: &mut Vec<(usize, Is)>, a: usize, b: usize| {
-            let kind = [Kind::Contact, Kind::Contact, Kind::Disconnect, Kind::Fuse][rng.below(4)];
-            // A fuse is fed from the net nearer the source.
-            let (a, b) = if kind == Kind::Fuse || rng.below(2) == 0 { (a.min(b), a.max(b)) } else { (a, b) };
+            let kind = [Kind::Contact, Kind::Contact, Kind::Disconnect, Kind::Fuse, Kind::Pole(0), Kind::Pole(1)][rng.below(6)];
+            // A fuse and a pole are fed from the net nearer the source.
+            let (a, b) = if matches!(kind, Kind::Fuse | Kind::Pole(_)) || rng.below(2) == 0 { (a.min(b), a.max(b)) } else { (a, b) };
             points.push((a, Is::Side(crossings.len())));
             points.push((b, Is::Side(crossings.len())));
             crossings.push((kind, points.len() - 2, points.len() - 1));
@@ -218,6 +227,8 @@ impl Circuit {
             };
             let device = |device_type| Device { device_type, ..Device::default() };
             d.devices.insert(strip, device(DeviceType::TerminalStrip(TerminalStrip::default())));
+            let breakers = [DeviceId(100), DeviceId(20_000)];
+            d.devices.insert(breakers[1], device(DeviceType::Protection(Protection::Mcb(Breaker::default()))));
             for (t, (_, is)) in self.points.iter().enumerate() {
                 let id = DeviceId(100 + t as u128);
                 match is {
@@ -240,6 +251,13 @@ impl Circuit {
                         d.devices.insert(id, device(DeviceType::Switching(Switching { operator: Operator::Manual, ..Switching::default() })));
                         add(*a, id, "13".into(), None);
                         add(*b, id, "14".into(), None);
+                        continue;
+                    }
+                    Kind::Pole(q) => {
+                        // 3 and 4, 5 and 6, 7 and 8, 13 and 14: 1 and 2 are the source's own.
+                        let supply = [3, 5, 7][i % 3] + 10 * (i / 3);
+                        add(*a, breakers[*q], supply.to_string(), None);
+                        add(*b, breakers[*q], (supply + 1).to_string(), None);
                         continue;
                     }
                     Kind::Disconnect => StarterKey::TerminalBlockDisconnect,
@@ -286,12 +304,31 @@ impl Circuit {
     /// any contact, as if it were closed.
     fn leads(&self) -> Leads {
         let mut out = vec![Default::default(); self.wires.len()];
-        self.follow(0, None, &mut vec![0], &mut Vec::new(), &mut BTreeSet::from([0]), &mut out);
+        let mut nets = BTreeSet::from([0]);
+        nets.extend(self.starts(0));
+        self.follow(0, Source::Breaker(0), &mut vec![0], &mut Vec::new(), &mut nets, &mut out);
+        for (b, start) in self.poles(0).filter_map(|(_, b)| Some((b, self.starts(0).get(&self.points[b].0).copied()?))) {
+            let mut nets = self.starts(0);
+            nets.insert(start);
+            self.follow(b, Source::Breaker(0), &mut vec![b], &mut Vec::new(), &mut nets, &mut out);
+        }
         out
     }
 
-    /// Go on from point `at`, fed by `fuse`: `been` are the points passed in this net, `by` the wires so far, `nets` the nets.
-    fn follow(&self, at: usize, fuse: Option<usize>, been: &mut Vec<usize>, by: &mut Vec<(usize, Way)>, nets: &mut BTreeSet<usize>, out: &mut Leads) {
+    /// The two sides of each pole of breaker `q`.
+    fn poles(&self, q: usize) -> impl Iterator<Item = (usize, usize)> + '_ {
+        self.crossings.iter().filter(move |(k, ..)| *k == Kind::Pole(q)).map(|(_, a, b)| (*a, *b))
+    }
+
+    /// The nets breaker `q` gives out on where what feeds it is not past itself.
+    fn starts(&self, q: usize) -> BTreeSet<usize> {
+        let all = self.fed_by(Source::Breaker(q));
+        let own = self.poles(q).filter(|(a, _)| !all.contains(&self.points[*a].0)).map(|(_, b)| self.points[b].0);
+        own.chain((q == 0).then_some(0)).collect()
+    }
+
+    /// Go on from point `at`, fed by `from`: `been` are the points passed in this net, `by` the wires so far, `nets` the nets.
+    fn follow(&self, at: usize, from: Source, been: &mut Vec<usize>, by: &mut Vec<(usize, Way)>, nets: &mut BTreeSet<usize>, out: &mut Leads) {
         match self.points[at].1 {
             Is::Load(amps) if amps > 0.0 => by.iter().for_each(|(w, way)| {
                 out[*w].entry(*way).or_default().insert(at);
@@ -299,10 +336,26 @@ impl Circuit {
             Is::Side(i) => {
                 let (kind, a, b) = self.crossings[i];
                 let to = if at == a { b } else { a };
-                if (kind != Kind::Fuse || at == a) && nets.insert(self.points[to].0) {
-                    let fuse = if kind == Kind::Fuse { Some(i) } else { fuse };
-                    self.follow(to, fuse, &mut vec![to], by, nets, out);
-                    nets.remove(&self.points[to].0);
+                let net = self.points[to].0;
+                let (goes, next) = match kind {
+                    Kind::Contact | Kind::Disconnect => (true, from),
+                    Kind::Fuse => (at == a, Source::Fuse(i)),
+                    // A pole of the breaker that feeds it conducts either way.
+                    Kind::Pole(q) => (at == a || (from == Source::Breaker(q) && self.fed_by(from).contains(&net)), Source::Breaker(q)),
+                };
+                if goes && !nets.contains(&net) {
+                    // Nor through the net of another output of the breaker.
+                    let mut past = nets.clone();
+                    past.insert(net);
+                    if let (Source::Breaker(q), true) = (next, next != from) {
+                        past.extend(self.starts(q));
+                    }
+                    // The poles of a breaker that are fed on one net count together.
+                    let beside = |(x, _): &(usize, usize)| next != from && self.points[*x].0 == self.points[at].0;
+                    let all = if let Source::Breaker(q) = next { self.poles(q).filter(beside).map(|(_, b)| b).collect() } else { Vec::new() };
+                    for to in if all.is_empty() { vec![to] } else { all } {
+                        self.follow(to, next, &mut vec![to], by, &mut past.clone(), out);
+                    }
                 }
             }
             _ => {}
@@ -311,19 +364,22 @@ impl Circuit {
             let to = if *a == at { *b } else { *a };
             if (*a == at || *b == at) && !been.contains(&to) {
                 been.push(to);
-                by.push((w, (fuse, if *a == at { *a } else { *b })));
-                self.follow(to, fuse, been, by, nets, out);
+                by.push((w, (from, if *a == at { *a } else { *b })));
+                self.follow(to, from, been, by, nets, out);
                 by.pop();
                 been.pop();
             }
         }
     }
 
-    /// The nets reached from net `from` with no fuse between.
-    fn unfused(&self, from: usize) -> BTreeSet<usize> {
-        let mut on = BTreeSet::from([from]);
+    /// The nets source `s` feeds, with no other source between.
+    fn fed_by(&self, s: Source) -> BTreeSet<usize> {
+        let mut on: BTreeSet<usize> = match s {
+            Source::Breaker(q) => self.poles(q).map(|(_, b)| self.points[b].0).chain((q == 0).then_some(0)).collect(),
+            Source::Fuse(i) => BTreeSet::from([self.points[self.crossings[i].2].0]),
+        };
         for _ in 0..self.nets {
-            for (_, a, b) in self.crossings.iter().filter(|(k, ..)| *k != Kind::Fuse) {
+            for (_, a, b) in self.crossings.iter().filter(|(k, ..)| matches!(k, Kind::Contact | Kind::Disconnect)) {
                 let (a, b) = (self.points[*a].0, self.points[*b].0);
                 if on.contains(&a) || on.contains(&b) {
                     on.extend([a, b]);
@@ -333,11 +389,11 @@ impl Circuit {
         on
     }
 
-    /// Whether each net is fed by the breaker or by one fuse, and by no more.
+    /// Whether no net is fed by two sources.
     fn one_source_each(&self) -> bool {
-        let fuses = self.crossings.iter().filter(|(k, ..)| *k == Kind::Fuse).map(|(_, _, b)| self.points[*b].0);
+        let fuses = (0..self.crossings.len()).filter(|i| self.crossings[*i].0 == Kind::Fuse).map(Source::Fuse);
         let mut fed = BTreeSet::new();
-        std::iter::once(0).chain(fuses).all(|n| self.unfused(n).into_iter().all(|m| fed.insert(m)))
+        [Source::Breaker(0), Source::Breaker(1)].into_iter().chain(fuses).all(|s| self.fed_by(s).into_iter().all(|m| fed.insert(m)))
     }
 
     /// Whether wire `w` is the only one of its net.
@@ -367,6 +423,11 @@ impl Circuit {
             if let Goes::To(b) = to {
                 all.push((*a, b));
             }
+        }
+        // Two outputs of one breaker on a net feed it side by side.
+        for q in [0, 1] {
+            let outs: Vec<usize> = self.poles(q).map(|(_, b)| b).chain((q == 0).then_some(0)).collect();
+            all.extend(outs.iter().flat_map(|a| outs.iter().map(|b| (*a, *b))).filter(|(a, b)| a < b && self.points[*a].0 == self.points[*b].0));
         }
         self.in_a_ring(w) || self.joined_beside(w, &all)
     }
@@ -438,7 +499,7 @@ fn no_wire_reads_less_than_any_way_to_a_load_needs() {
             }
         }
         // The breaker counts each load it feeds once, however many ways lead to it.
-        if one_each {
+        if one_each && b.loops.is_empty() {
             let all: BTreeSet<usize> = (0..c.points.len()).filter(|t| matches!(c.points[*t].1, Is::Load(a) if a > 0.0)).collect();
             let runs = b.sources[&SourceKey { device: DeviceId(100), output: None }].running;
             assert!((runs - c.sum(&all)).abs() < 1e-9, "case {case}: the breaker runs {runs}, not {}: {c:#?}", c.sum(&all));

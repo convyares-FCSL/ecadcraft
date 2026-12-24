@@ -63,6 +63,11 @@ of a 4 A lamp, all their wires read 4 A. The device that feeds them counts the l
 does not leave a net by one contact and come back to it by another: the leads of a start button beside its sealing
 contact read the coil, not a share of what the wire between their feed points carries.
 
+A load fed through two or three poles of one device in series, the usual way to break DC or to load all the poles of a
+motor breaker with one phase, counts once in each wire on the way: from the source to the first pole, from pole to
+pole, and on to the load. A load tapped off between two poles counts up to there. It is the same for a breaker, a
+contactor, an isolator and an overload relay. The way back through another pole reads no load, as any return does.
+
 When some of those loads have a known current and others not, the **Load** row reads `at least 2 A`, `known loads only`.
 Against the protective device's rating that finds a load that is over already (`load is at least 5 A, the loads whose
 current is known; above -Q03's 4 A`). Within the rating it proves nothing, so the check is not made and Checks says so

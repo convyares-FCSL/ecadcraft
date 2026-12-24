@@ -22,12 +22,12 @@ pub(crate) fn line(h: &mut H, points: &[[f64; 2]], potential: Option<&str>) -> O
 }
 
 /// The load of wire `w` as `ratings` answers it.
-fn load(h: &mut H, w: WireId) -> Value {
+pub(crate) fn load(h: &mut H, w: WireId) -> Value {
     run(h, "ratings", json!({"wire": w.hex()}))["ratings"][0]["load"].clone()
 }
 
 /// The current of wire `w`, all of it its own.
-fn amps(h: &mut H, w: WireId) -> f64 {
+pub(crate) fn amps(h: &mut H, w: WireId) -> f64 {
     let l = load(h, w);
     assert_eq!(l["all_of"], Value::Null, "{l}");
     l["amps"].as_f64().unwrap_or_default()
@@ -47,7 +47,7 @@ fn page(h: &mut H) -> (PageId, [f64; 2]) {
 }
 
 /// A lamp that draws `amps`, to N; its live point.
-fn lamp(h: &mut H, page: PageId, tag: &str, at: [f64; 2], amps: &str) -> [f64; 2] {
+pub(crate) fn lamp(h: &mut H, page: PageId, tag: &str, at: [f64; 2], amps: &str) -> [f64; 2] {
     run(h, "place", json!({"symbol": "lamp", "at": at, "tag": tag}));
     let (x1, x2) = (pin(h, page, tag, "X1"), pin(h, page, tag, "X2"));
     let down = [x2[0], x2[1] - 15.0];
