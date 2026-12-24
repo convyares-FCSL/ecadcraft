@@ -46,7 +46,7 @@ impl CardPlace {
                 })
             })
             .unwrap_or_default(),
-            Some(None) => " in no rack".into(),
+            Some(None) => " in no node".into(),
             None => String::new(),
         }
     }
@@ -65,7 +65,7 @@ impl CardPlace {
         (rack, slot)
     }
 
-    /// An answer to "Rack": Enter takes the default, `None` no rack, else a rack's tag. `Some(true)`
+    /// An answer to "Node": Enter takes the default, `None` no rack, else a rack's tag. `Some(true)`
     /// when a rack was answered (Slot comes next), `Some(false)` for no rack, `None` for no answer.
     ///
     /// # Errors
@@ -106,7 +106,7 @@ impl CardPlace {
         Ok(true)
     }
 
-    /// The "Rack" question: the project's racks (eight at most) and `None`, the default rack first.
+    /// The "Node" question: the project's racks (eight at most) and `None`, the default rack first.
     pub(crate) fn rack_prompt(&self, s: &Session, last: Option<DeviceId>) -> Prompt {
         let tags: Vec<String> = read(s, |p, _| {
             let doc = p.ledger.document();
@@ -118,7 +118,7 @@ impl CardPlace {
             .unwrap_or_else(|| "None".into());
         let mut keywords: Vec<&str> = tags.iter().map(String::as_str).collect();
         keywords.push("None");
-        prompt("Rack", &keywords, Some(default))
+        prompt("Node", &keywords, Some(default))
     }
 
     /// The "Slot" question, the rack's next free slot as default.

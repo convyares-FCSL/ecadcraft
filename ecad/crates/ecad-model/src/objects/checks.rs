@@ -301,21 +301,21 @@ check_kinds! {
     UnknownColour = "unknown-colour", Wires, Info, "Colour code not defined (drawn in ink); define it in Standards";
     /// A page with more two-colour dashes than it draws (one row per page).
     DashesLeftOut = "dashes-left-out", Wires, Warning, "Two-colour wires drawn in one colour (too many dashes on the page)";
-    /// Two cards in one slot of a rack.
-    SlotTwice = "slot-twice", Plc, Error, "Two cards in one slot";
-    /// A card naming a rack that is not in the project.
-    RackMissing = "rack-missing", Plc, Warning, "Card names a rack that is not in the project";
-    /// A card in a slot its rack does not have (or in a rack but no slot).
-    SlotRange = "slot-range", Plc, Warning, "Card in a slot its rack does not have";
-    /// PLC cards in no rack (one count row).
-    Unracked = "unracked", Plc, Info, "PLC cards in no rack", count;
+    /// Two slots with one number in a node.
+    SlotTwice = "slot-twice", Plc, Error, "Slot number given twice in one node";
+    /// A slot naming a node that is not in the project.
+    RackMissing = "rack-missing", Plc, Warning, "Slot names a node that is not in the project";
+    /// A slot with a number its node does not have (or in a node but with no number).
+    SlotRange = "slot-range", Plc, Warning, "Slot number its node does not have";
+    /// PLC slots in no node (one count row).
+    Unracked = "unracked", Plc, Info, "PLC slots in no node", count;
     /// One channel drawn twice.
     ChannelTwice = "channel-twice", Plc, Error, "Channel drawn twice";
-    /// A channel drawn beyond its card's channel count.
-    ChannelOver = "channel-over", Plc, Warning, "Channel beyond the card's count";
-    /// A channel drawn by a symbol of another card type.
-    ChannelType = "channel-type", Plc, Warning, "Channel drawn as another card type";
-    /// Two cards' address blocks overlap.
+    /// A channel drawn beyond its slot's channel count.
+    ChannelOver = "channel-over", Plc, Warning, "Channel beyond the slot's count";
+    /// A channel drawn by a symbol of another PLC type.
+    ChannelType = "channel-type", Plc, Warning, "Channel drawn as another PLC type";
+    /// Two slots' address blocks overlap.
     AddressOverlap = "address-overlap", Plc, Warning, "Address blocks overlap";
     /// One address given to two channels (one typed).
     AddressTwice = "address-twice", Plc, Warning, "Address given twice";
@@ -323,8 +323,8 @@ check_kinds! {
     AddressOverflow = "address-overflow", Plc, Warning, "Address block past byte 65535";
     /// Used channels with no address (one count row).
     NoAddress = "no-address", Plc, Info, "Used channels with no address";
-    /// A wire that runs on through a PLC card to another point.
-    WireThroughCard = "wire-through-card", Plc, Warning, "Wire runs through a PLC card";
+    /// A wire that runs on through a PLC slot to another point.
+    WireThroughCard = "wire-through-card", Plc, Warning, "Wire runs through a PLC slot";
     /// A run's texts are wider or deeper than its cells at the
     /// project's text styles (Info; nothing is shrunk).
     PlcTextWide = "plc-text-wide", Plc, Info, "PLC texts wider than their cells";
@@ -348,6 +348,8 @@ check_kinds! {
     PartForMissing = "part-for-missing", Parts, Warning, "Part line names a fuse or position the device lacks";
     /// A device lists one part on two or more lines that serve the same thing: two of a part is quantity 2 on one line.
     PartTwice = "part-twice", Parts, Warning, "Same part listed twice on one device";
+    /// A connector has a part for the whole and parts for its halves: all of them are on the BOM, so it may be bought twice.
+    ConnectorPartTwice = "connector-part-twice", Parts, Warning, "Part on a whole connector and on its halves";
     /// A length to cut that is longer than the stock length its part is sold in: it cannot be one piece.
     CutTooLong = "cut-too-long", Parts, Warning, "Cut longer than its stock length";
     /// Something on the BOM with nothing bought: a device with no main part, a drawn connector half with none, or an
@@ -436,9 +438,9 @@ check_kinds! {
     /// A cable with a drain core and no screen.
     CableDrainUnshielded = "cable-drain-unshielded", Cables, Warning, "Drain core on a cable with no screen";
     /// Two channels of one PLC share a tag (without case).
-    PlcTagTwice = "plc-tag-twice", Plc, Error, "PLC tag given twice in one PLC";
+    PlcTagTwice = "plc-tag-twice", Plc, Error, "PLC variable given twice in one PLC";
     /// A tag an export leaves out (a control character, too long).
-    PlcTagChars = "plc-tag-chars", Plc, Warning, "PLC tag an export leaves out";
+    PlcTagChars = "plc-tag-chars", Plc, Warning, "PLC variable an export leaves out";
     /// A built-in default failed to load (not reachable in a tested
     /// build); the affected entries use their kind's safe value.
     DefaultsDamaged = "defaults-damaged", Pages, Warning, "Built-in defaults damaged: safe values used";

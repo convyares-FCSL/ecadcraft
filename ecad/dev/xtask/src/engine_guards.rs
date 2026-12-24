@@ -80,7 +80,6 @@ const EXEMPT: &[(&str, &str)] = &[
 /// stays true.
 #[rustfmt::skip]
 const ADAPTERS: &[(&str, &str, &str)] = &[
-    ("crates/ecad-engine/src/cables/draw.rs", "marker_box", "measures text with CADCraft's drafting font"),
     ("crates/ecad-engine/src/styles/draw.rs", "text_width", "measures text with CADCraft's fonts (EngineMetrics)"),
     ("crates/ecad-engine/src/references/draw/devices.rs", "table", "lays the contact table out with CADCraft's fonts (EngineMetrics)"),
     ("crates/ecad-engine/src/history/mod.rs", "group_span", "reads the local time zone"),

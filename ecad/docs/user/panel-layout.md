@@ -30,11 +30,19 @@ right, each with its overall dimensions (the plate's height on its left, the doo
 between them stays clear) and a caption (`Mounting plate 530 × 730`), all inside the frame's drawing area, clear
 of the title block. The frame has its grid references round it, as on a schematic page. Rails show their centre
 line, trunking its hatch and size (`60×80`, moved along the run clear of any text drafted over it), cut-outs a dashed outline with a centre cross. A device's
-footprint is its datasheet size, with its tag and manufacturer part number (a tag too wide for its footprint is written in full
-above it, turned up to read from the left); a device with no size is drawn dashed at the
+footprint is its datasheet size, and it covers what it stands on: a rail or trunking run is not seen behind it, though a
+cut-out's dashes are. No line of the layout runs through a text; it stops either side. A device with no size is drawn dashed at the
 standard's placeholder size with `size?`, and while the page has one a line under the plate's caption says so
 ("Dashed, size?: no size yet, drawn 45 × 90. Give the device its size to draw it to scale."). A door device with a
 cut-out draws its cut-out under it.
+
+A device's **tag** stands inside its footprint, with its manufacturer part number under it, both at the size set for them,
+never squeezed. Where only the tag fits, the part number is left out. A tag that does not fit, as on a
+narrow circuit breaker or terminal strip, stands beside the device with a **leader line** to it. Several in a row are
+spread above the row (below it, or half each way, where that is nearer), so that none overlap and no leader runs through a
+device or a text; they keep their part numbers while there is room for all of them. A trunking run's size and a rail's
+name do the same where there is no room for them at their own place. The page places all of these itself, and again
+when a device moves.
 
 CADCraft's own Move, grips and editing do not touch the page: the drawing follows the records, so a
 change to an enclosure, an item or a device's size redraws it at once.
@@ -59,7 +67,8 @@ without the cable-entry list, and asking for the same view again opens its page.
 bottom rail, not a rectangle, so it follows them: move or lengthen one and its band moves with it. A page of an area
 keeps its rectangle.
 
-- **Rail names.** Each rail is named above its left end (`Rail 1`, top to bottom). On the overview, a rail with a
+- **Rail names.** Each rail is named above its left end (`Rail 1`, top to bottom), or, with a device there, at the
+  rail's end or under it, else beside it with a leader line. On the overview, a rail with a
   detail page says which (`Rail 1 · detail: page 6`); a rail with none names the first page of several rails or of an
   area that holds it. A rail's detail page names only its own rail; a page of an area names each rail in it.
 - **Device fronts.** On a detail page each device on the rail shows its terminals along its top and bottom edges,

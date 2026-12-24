@@ -208,6 +208,8 @@ pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -
         // Racks packed on sheets, from the kept slot counts.
         Some(GenKind::PlcRack) => return reports.map_or(1, |o| crate::plc::sheets::rack_sheets(doc, page, &o.plc)),
         Some(GenKind::Fuses) => crate::reports::fuses::rows(doc).len(),
+        Some(GenKind::Wires) => reports.map_or(1, |o| wires_listed(o).map(|r| wire_lines(doc, r).len()).sum()),
+        Some(GenKind::WireTypes) => return Laid::of(doc, page, GenKind::WireTypes, reports).sheets.len().max(1),
     };
     rows.div_ceil(per).max(1)
 }
@@ -598,7 +600,7 @@ fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView
         let cell = |c: C| -> String {
             match c {
                 C::Tag => lines.first().cloned().unwrap_or_default(),
-                C::Description => q(&r.description_text()),
+                C::Description => r.description_text().unwrap_or_default(),
                 C::Maker => q(&r.maker),
                 C::PartNumber => q(&r.part_number),
                 C::Supplier => r.supplier.as_ref().map_or("", crate::reports::Agreed::text).to_string(),
@@ -755,7 +757,7 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
                     rows.push(TRow { cells: vec![bom_heading(r.consumable, at)], heading: true, ..TRow::default() });
                     last = Some(group);
                 }
-                let mut cells = vec![r.tags.join(", "), q(&r.description_text()), r.qty_text(), q(&r.maker), q(&r.part_number)];
+                let mut cells = vec![r.tags.join(", "), r.description_text().unwrap_or_default(), r.qty_text(), q(&r.maker), q(&r.part_number)];
                 if article {
                     cells.push(r.article.as_ref().map_or("", crate::reports::Agreed::text).to_string());
                 }
@@ -813,6 +815,8 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
             (cols, rows)
         }
         GenKind::Cables => cable_list(doc, reports),
+        GenKind::Wires => wire_list(doc, reports),
+        GenKind::WireTypes => wire_type_list(doc, reports),
     }
 }
 
@@ -1032,6 +1036,96 @@ fn cable_type_list(doc: &Document) -> (Vec<Col>, Vec<TRow>) {
             "No cables yet.".clone_into(c);
         }
         rows.push(TRow { cells, ..TRow::default() });
+    }
+    (cols, rows)
+}
+
+/// The wire list's columns: a wire's number, its two ends, what to cut it from, and its cable and core when it is one.
+const WIRE_LIST: [Col; 9] = [
+    Col::of(FieldId::WireNumber, 26.0),
+    Col::new("From", 82.0),
+    Col::new("To", 82.0),
+    Col::of(FieldId::WireSize, 16.0),
+    Col { heading: "Colour", field: Some(FieldId::WireColours), width: 24.0 },
+    Col::of(FieldId::WireType, 66.0),
+    Col::new("Length (m)", 24.0),
+    Col::new("Cable", 46.0),
+    Col::new("Core", 24.0),
+];
+
+/// The wires the wire list prints, in no order: every one but a busbar's runs, which are no wire to connect.
+fn wires_listed(o: &ReportModels) -> impl Iterator<Item = &crate::reports::WireRow> {
+    o.wires_unordered().filter(|r| r.busbar.is_none())
+}
+
+/// Wire row `r` as the wire list's laid lines. What is not known is empty; an end that lands nowhere says so.
+fn wire_lines(doc: &Document, r: &crate::reports::WireRow) -> Vec<TRow> {
+    let end = |e: &crate::reports::EndCell| {
+        let name = e.name.clone().unwrap_or_else(|| "loose end".into());
+        e.location.as_ref().map_or_else(|| name.clone(), |l| format!("{l} {name}"))
+    };
+    let words = doc.settings().wiring.colour_style();
+    let cores = crate::reports::cores_of_wire(doc, r.conductor);
+    let joined = |v: Vec<String>| v.join(", ");
+    // Its own length, else its cable's.
+    let own = doc.wires().get(&r.conductor).and_then(|w| w.length).map(|q| q.to_string());
+    let length = own.or_else(|| {
+        let of = |k| crate::cables::read(doc, k, crate::cables::CableField::Length).as_deref().and_then(crate::cables::length_of);
+        cores.iter().find_map(|(k, _, _)| of(*k)).map(crate::cables::marks::metres)
+    });
+    // A core with no size or colour of its own has its cable's.
+    let core = cores.first().and_then(|(k, _, _)| {
+        let cable = doc.cables().get(k)?;
+        let (i, core) = cable.cores.iter().enumerate().find(|(_, m)| m.wire() == Some(r.conductor))?;
+        Some((*k, cable, i, core))
+    });
+    let size =
+        r.cross_section.clone().or_else(|| core.and_then(|(_, cable, _, m)| crate::styles::cable::core_size(doc, cable, m)).map(|s| s.to_string()));
+    let colour = r.colour.clone().or_else(|| core.and_then(|(k, _, i, m)| crate::cables::colour_of_core(doc, k, i, m)));
+    let cells = vec![
+        r.wire_number.clone().unwrap_or_default(),
+        end(&r.from),
+        end(&r.to),
+        size.unwrap_or_default(),
+        colour.as_deref().map(|c| ecad_model::connectivity::wiring::colour_text(words, c)).unwrap_or_default(),
+        r.category.as_ref().map(|c| c.1.clone()).unwrap_or_default(),
+        length.unwrap_or_default(),
+        // A strip's wire bridge says so where a core names its cable.
+        if cores.is_empty() { r.cable.clone() } else { joined(cores.iter().map(|c| c.1.clone()).collect()) },
+        joined(cores.iter().map(|c| c.2.clone()).collect()),
+    ];
+    wrapped_rows(cells, &WIRE_LIST.map(|c| c.width), &[true; WIRE_LIST.len()])
+}
+
+/// The wire list: one row per wire, in the order a panel is wired. The wires that start at one device stand together,
+/// terminal by terminal, and the devices of one location together; those with no location are last.
+fn wire_list(doc: &Document, reports: Option<&ReportModels>) -> (Vec<Col>, Vec<TRow>) {
+    use crate::locations::natural_key;
+    let mut wires: Vec<&crate::reports::WireRow> = reports.map(|o| wires_listed(o).collect()).unwrap_or_default();
+    let key = |v: &Option<String>| (v.is_none(), v.as_deref().map(natural_key));
+    wires.sort_by_cached_key(|r| {
+        let (from, to) = (&r.from, &r.to);
+        (key(&from.location), key(&from.name), key(&to.location), key(&to.name), key(&r.wire_number), r.conductor)
+    });
+    let mut rows: Vec<TRow> = wires.into_iter().flat_map(|r| wire_lines(doc, r)).collect();
+    if rows.is_empty() {
+        rows.push(TRow { cells: vec![String::new(), "No wires yet.".into()], ..TRow::default() });
+    }
+    (WIRE_LIST.to_vec(), rows)
+}
+
+/// The wire-type list: one row per wire type, size and colour ([`crate::reports::wire_types`]).
+fn wire_type_list(doc: &Document, reports: Option<&ReportModels>) -> (Vec<Col>, Vec<TRow>) {
+    use crate::reports::ReportColumn;
+    use crate::reports::wire_types::{WireTypeColumn as C, rows as types};
+    let columns = <C as ecad_model::Word>::ALL;
+    let widths = list_widths(columns, C::width);
+    let wraps: Vec<bool> = columns.iter().map(|c| c.wraps()).collect();
+    let cols = columns.iter().zip(&widths).map(|(c, w)| Col { heading: c.header(), field: c.field(), width: *w }).collect();
+    let listed = reports.map(|o| types(doc, o.wires_unordered())).unwrap_or_default();
+    let mut rows: Vec<TRow> = listed.iter().flat_map(|r| wrapped_rows(columns.iter().map(|c| c.text(r)).collect(), &widths, &wraps)).collect();
+    if rows.is_empty() {
+        rows.push(TRow { cells: vec!["No wires yet.".into()], ..TRow::default() });
     }
     (cols, rows)
 }

@@ -915,16 +915,18 @@ pub fn with_field(d: &Device, tag: &str, key: &str, value: Option<&str>) -> Resu
 
 // ---------------------------------------------------------------- BOM
 
-/// One drawn half as the BOM sees it.
+/// One half as the BOM sees it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HalfRow {
     pub side: Side,
     pub tag: String,
     pub description: Option<String>,
+    /// Whether `description` is the half's own words, not a default.
+    pub described: bool,
     pub maker: Option<String>,
     pub part_number: Option<String>,
     pub location: Located,
-    /// Where its go-to lands ([`half_goto`]) and that symbol's page.
+    /// Where its go-to lands ([`half_goto`]) and that symbol's page; `None` for a half not drawn.
     pub goto: Option<(RepresentationId, PageId)>,
 }
 
@@ -945,15 +947,29 @@ pub(crate) fn default_description(doc: &Document, family: ConnectorFamily, side:
 
 /// One row per drawn half of connector `c`: its half tag, own fields or the
 /// registry's description, and its location. Empty for a connector with nothing drawn.
-pub fn half_rows(doc: &Document, c: DeviceId, _cache: &mut BoxCache) -> Vec<HalfRow> {
+pub fn half_rows(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Vec<HalfRow> {
+    let mut rows = bom_halves(doc, c, cache);
+    rows.retain(|h| h.goto.is_some());
+    rows
+}
+
+/// The halves of connector `c` the BOM reads: each half drawn, and each with a manufacturer or a part number whether or
+/// not it is on a page. Those drawn come first: a part line that names no half goes with the first.
+pub fn bom_halves(doc: &Document, c: DeviceId, _cache: &mut BoxCache) -> Vec<HalfRow> {
     if !connector_of(doc, c).is_some_and(|x| x.mating) {
         return Vec::new();
     }
     let d = drawn(doc, c);
+    let halves = [Side::Socket, Side::Plug].map(|side| (side, half_goto(doc, c, side)));
     let mut out = Vec::new();
-    for side in [Side::Socket, Side::Plug] {
-        let Some(main) = half_goto(doc, c, side) else { continue };
-        let description = half_prop(doc, c, side, "description").or_else(|| {
+    for (side, main) in halves {
+        let (maker, part_number) = (half_prop(doc, c, side, "maker"), half_prop(doc, c, side, "part_number"));
+        if main.is_none() && maker.is_none() && part_number.is_none() {
+            continue;
+        }
+        let own = half_prop(doc, c, side, "description");
+        let described = own.is_some();
+        let description = own.or_else(|| {
             let v = default_description(doc, half_family(doc, c, side), side, half_size(doc, c, side, &d));
             (!v.is_empty()).then_some(v)
         });
@@ -963,12 +979,14 @@ pub fn half_rows(doc: &Document, c: DeviceId, _cache: &mut BoxCache) -> Vec<Half
             side,
             tag: half_tag(doc, c, side),
             description,
-            maker: half_prop(doc, c, side, "maker"),
-            part_number: half_prop(doc, c, side, "part_number"),
+            described,
+            maker,
+            part_number,
             location,
-            goto: doc.representations().get(&main).map(|r| (main, r.page)),
+            goto: main.and_then(|rid| doc.representations().get(&rid).map(|r| (rid, r.page))),
         });
     }
+    out.sort_by_key(|h| h.goto.is_none());
     out
 }
 

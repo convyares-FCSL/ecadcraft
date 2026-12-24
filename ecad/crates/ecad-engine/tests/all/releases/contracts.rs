@@ -154,7 +154,8 @@ fn prerelease_groups_the_check_and_records_nothing() {
     assert!(group("errors").is_null());
     assert_eq!(v["writes"][0]["file"], "D-1001 Rev B.pdf");
     assert!(v["writes"].as_array().unwrap().iter().any(|w| w["file"] == "D-1001 Rev B checks.csv"));
-    assert_eq!(v["not_included"][0], json!({"slot": "terminal-block-plan", "why": ecad_electrical::releases::release::NO_STRIPS}));
+    let left_out = json!({"slot": "terminal-block-plan", "why": ecad_electrical::releases::release::NO_STRIPS});
+    assert!(v["not_included"].as_array().unwrap().contains(&left_out), "{v}");
     assert_eq!(v["folder"], json!(folder(&f, "B").to_string_lossy()));
     assert_eq!(v["exists"], false);
     // Each refusal is said up front: never saved, a needed field empty, read-only.
@@ -254,8 +255,8 @@ fn release_issues_saves_and_writes_a_stamped_folder() {
     assert_eq!(m["issued"]["point"], head);
     assert_eq!(m["checks"]["accepted_errors"], false);
     assert!(m["written"].as_str().unwrap().ends_with('Z'));
-    // No strips: no terminal plan; no PLC cards: no I/O list and no PLC racks.
-    assert_eq!(m["not_included"].as_array().unwrap().len(), 3, "no strips, no PLC cards");
+    // No strips: no terminal plan; only cable cores: no wire types; no PLC cards: no I/O list and no PLC nodes.
+    assert_eq!(m["not_included"].as_array().unwrap().len(), 4, "no strips, no loose wire, no PLC cards: {m}");
     for file in m["files"].as_array().unwrap() {
         let bytes = std::fs::read(out.join(file["name"].as_str().unwrap())).unwrap();
         assert_eq!(file["sha256"], release::sha256_hex(&bytes), "{file}");
@@ -648,11 +649,9 @@ fn a_release_writes_the_terminal_block_plan_and_cable_schedule() {
     // The spare core is a spare by tick.
     not_used(&mut f.h, f.c1, &["GNYE"]);
     let pre = f.h.run("prerelease", json!({})).unwrap();
-    // Only the PLC lists are left out (no PLC cards): the I/O list and the PLC racks.
-    assert!(
-        pre.get("not_included").is_none_or(|n| n.as_array().is_some_and(|a| a.iter().all(|x| x["slot"] == "io-list" || x["slot"] == "plc-racks"))),
-        "{pre}"
-    );
+    // Left out: the PLC lists (no PLC cards) and the wire types (every wire is a cable's core).
+    let left_out: Vec<&str> = pre["not_included"].as_array().unwrap().iter().map(|x| x["slot"].as_str().unwrap()).collect();
+    assert_eq!(left_out, ["wire-types", "plc-racks", "io-list"], "{pre}");
     let v = f.h.run("release", json!({})).unwrap();
     let out = folder(&f, "B");
     assert!(v["message"].as_str().unwrap().contains("5 lists"), "{v}");

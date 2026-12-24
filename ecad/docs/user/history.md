@@ -58,7 +58,8 @@ Select a change or a checkpoint. Its details show what it is, on which branch, w
 - **Branch from here…** starts a branch at that point (below).
 - **Restore…** makes the project on the branch shown as it was at that point. The question says how
   many objects change and on which pages, and that nothing is deleted from the history: it is one
-  new step, and Undo takes it back.
+  new step, and Undo takes it back. The row `Project created` is before the first page, so neither a Restore nor
+  a branch goes there: for the project as created, select its first change, `New project` (`restore {"seq":1}`).
 
 Typed: `history {}` (more rows: `history {"limit":400}`), `steps {"limit":10}`,
 `pointinfo {"checkpoint":"Before change"}`, `showpoint {"checkpoint":"Before change"}`, `closepoint {}`,

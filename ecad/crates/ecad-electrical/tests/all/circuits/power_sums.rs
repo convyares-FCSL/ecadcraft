@@ -44,7 +44,7 @@ fn nets(ns: &[u64]) -> BTreeSet<NetKey> {
 }
 
 fn tree(sources: Vec<(u128, SourceType, Walk)>) -> LoadTree {
-    LoadTree { sources: sources.into_iter().map(|(d, ty, w)| (key(d), (ty, w))).collect(), unfed: BTreeMap::new() }
+    LoadTree { sources: sources.into_iter().map(|(d, ty, w)| (key(d), (ty, w))).collect(), ..LoadTree::default() }
 }
 
 #[test]
@@ -112,6 +112,26 @@ fn a_branchs_draw_is_its_loads_and_a_branch_with_no_data_is_no_data() {
 }
 
 #[test]
+fn a_load_of_two_breakers_counts_once_in_the_supply_above_both() {
+    // -G01 (1) feeds the MCBs 2 and 3, side by side to a 2 A load (10); 3 feeds a 1 A load (11) too.
+    let mcb = Device::default();
+    let d = doc(vec![(1, psu(Some(10.0))), (2, mcb.clone()), (3, mcb), (10, load(2.0, None)), (11, load(1.0, None))]);
+    let top = Walk {
+        nets: nets(&[1]),
+        branches: BTreeSet::from([key(2), key(3)]),
+        branch_nets: BTreeMap::from([(key(2), nets(&[1])), (key(3), nets(&[1]))]),
+        ..Walk::default()
+    };
+    let w2 = Walk { nets: nets(&[2]), loads: BTreeMap::from([(DeviceId(10), nets(&[2]))]), ..Walk::default() };
+    let w3 = Walk { nets: nets(&[2]), loads: BTreeMap::from([(DeviceId(10), nets(&[2])), (DeviceId(11), nets(&[2]))]), ..Walk::default() };
+    let t = tree(vec![(1, SourceType::PowerSupply, top), (2, SourceType::Mcb, w2), (3, SourceType::Mcb, w3)]);
+    let b = budget::budget(&d, &t, Options::default(), &|_| None);
+    let runs = |k: u128| b.sources[&key(k)].running;
+    assert_eq!((runs(1), runs(2), runs(3)), (3.0, 2.0, 3.0));
+    assert_eq!(NetLoads::of(&d, &t).net(NetKey(1)), Some(3.0));
+}
+
+#[test]
 fn a_capacity_of_0_with_a_load_is_over() {
     let d = doc(vec![(1, psu(Some(0.0))), (10, load(1.0, None))]);
     let w = Walk { nets: nets(&[1]), loads: BTreeMap::from([(DeviceId(10), nets(&[1]))]), ..Walk::default() };
@@ -137,6 +157,7 @@ fn a_loop_of_branches_is_a_row_and_leaves_the_same_draw_out_every_time() {
     let b = budget::budget(&d, &t, Options::default(), &|_| None);
     assert_eq!(b.loops, BTreeSet::from([(key(2), key(1))]), "-G02's draw on -G01 is the one left out");
     assert_eq!(budget::budget(&d, &t, Options::default(), &|_| None), b, "the same every time");
+    assert!(b.sources.values().all(|s| s.partial), "each runs at least what is given");
     let rows = power_checks::checks_with(&d, &t);
     assert_eq!(rows.iter().filter(|c| c.kind == Kind::PowerLoop).count(), 1, "{rows:?}");
 }

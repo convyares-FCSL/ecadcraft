@@ -719,6 +719,14 @@ pub fn cable_title(doc: &Document, cable: CableId) -> String {
     }
 }
 
+/// The colour of core `core`, the `i`th of cable `k`: its own, else the one its label or its cable type says.
+pub(crate) fn colour_of_core(doc: &Document, k: CableId, i: usize, core: &ecad_model::Core) -> Option<String> {
+    match &core.colours {
+        Some(c) => Some(c.to_string()),
+        None => crate::cables::words::core_colour(core.label_str().unwrap_or_default(), i, &crate::styles::cable::core_colours(doc, k)),
+    }
+}
+
 /// The text a core of a cable drawn as text reads along it: the cable's tag as drawn, the core's mark (its colour and
 /// label run together when both are known and differ, `BN1`; else whichever is known) and its size, joined by ` / `
 /// (`-W01 / BN1 / 1.5`), a missing part left out with its slash. `None` when `w` is no core of `k`.
@@ -728,11 +736,7 @@ pub fn core_line(doc: &Document, k: CableId, w: ecad_model::WireId) -> Option<St
     let mut parts: Vec<String> = Vec::new();
     parts.extend(cab.tag_shown());
     let label = core.label_str().unwrap_or_default().trim().to_string();
-    let colour = match &core.colours {
-        Some(c) => Some(c.to_string()),
-        None => crate::cables::words::core_colour(&label, i, &crate::styles::cable::core_colours(doc, k)),
-    };
-    let mark = match colour {
+    let mark = match colour_of_core(doc, k, i, core) {
         Some(c) if !label.is_empty() && !label.eq_ignore_ascii_case(&c) => format!("{c}{label}"),
         Some(c) => c,
         None => label,

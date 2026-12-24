@@ -164,8 +164,9 @@ fn the_reports_list_and_previews_leave_no_english_message_untranslated() {
         h.state_mut().reports_view();
         h.run_steps(4);
         let mut seen = Vec::new();
-        for tab in [Tab::Bom, Tab::TerminalBlocks, Tab::Cables, Tab::Wires] {
-            h.state_mut().dialogs.reports.as_mut().unwrap().tab = tab;
+        for (tab, by_type) in [(Tab::Bom, false), (Tab::TerminalBlocks, false), (Tab::Cables, false), (Tab::Wires, false), (Tab::Wires, true)] {
+            let reports = h.state_mut().dialogs.reports.as_mut().unwrap();
+            (reports.tab, reports.by_type) = (tab, by_type);
             h.run_steps(4);
             let table = h.state().dialogs.reports.as_ref().unwrap().table().clone();
             assert!(!table.rows.is_empty(), "{tab:?} has rows on the demo");

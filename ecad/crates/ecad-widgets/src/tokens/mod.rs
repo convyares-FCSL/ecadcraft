@@ -6,6 +6,7 @@
 //! token tables with these constants, so the doc and the code cannot drift.
 //!
 //! - [`shell`]: the Slate Dark shell colours, with the contrast of every stated text pair.
+//! - [`hue`]: the colours a person can give a kind of thing.
 //! - [`ui_type`]: the UI type ramp (px).
 //! - [`space`], [`size`], [`radius`], [`mod@line`], [`wheel`], [`shadow`]: geometry.
 //! - [`icon`]: the names of the shell's icons (painted by `ecad-widgets`).
@@ -16,6 +17,7 @@
 //! widgets).
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+pub mod hue;
 pub(crate) mod icon;
 pub mod line;
 pub mod radius;

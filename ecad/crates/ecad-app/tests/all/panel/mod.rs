@@ -3,6 +3,7 @@
 //! Devices panel groups of what is still to place, the right panel's sections, a drawing from 3D by clicks, the Layout
 //! card on Panels ▸ 3D, and a placed footprint clicked, selected and moved on the demo project.
 
+mod clear_texts_on_the_demo;
 mod devices;
 mod first_location;
 mod footprint_select;

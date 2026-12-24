@@ -66,7 +66,7 @@ fn with_writes_off_location_writes_are_refused_and_reports_read() {
         r.refused("execute", json!({"command": cmd, "params": params}));
     }
     assert_eq!(r.log(), before);
-    for cmd in ["bom", "wirelist", "cablelist", "printbook"] {
+    for cmd in ["bom", "wirelist", "wiretypes", "cablelist", "printbook"] {
         r.exec(cmd, json!({}));
     }
     assert_eq!(r.log(), before);
@@ -77,6 +77,7 @@ fn describe_command_shows_the_report_commands() {
     crate::common::assert_described(&[
         "bom",
         "wirelist",
+        "wiretypes",
         "cablelist",
         "partline",
         "bomitem",
@@ -93,7 +94,7 @@ fn the_report_commands_replies_read_as_their_types() {
     use crate::common::as_reply;
     use ecad_electrical::reports::commands::bom::{ArticleReply, BomitemReply, PartlineReply};
     use ecad_electrical::reports::commands::boxes::BoxReply;
-    use ecad_electrical::reports::commands::lists::{BomEntry, BomRowIds, CableRowIds, ReportReply, WireRowIds};
+    use ecad_electrical::reports::commands::lists::{BomEntry, BomRowIds, CableRowIds, ReportReply, WireRowIds, WireTypeRowIds};
     use ecad_engine::reports::commands::{PrintbookReply, ReportsReply, Window};
 
     let mut c = writer(WRITER_SEED + 1);
@@ -121,6 +122,8 @@ fn the_report_commands_replies_read_as_their_types() {
     let _: ReportReply<BomRowIds> = as_reply(c.exec("bom", json!({"group": "part", "columns": ["article"], "limit": 1})));
     let wires: ReportReply<WireRowIds> = as_reply(c.exec("wirelist", json!({})));
     assert!(matches!(&wires, ReportReply::Page { rows, .. } if rows.len() == 1), "{wires:?}");
+    let types: ReportReply<WireTypeRowIds> = as_reply(c.exec("wiretypes", json!({})));
+    assert!(matches!(&types, ReportReply::Page { rows, .. } if rows.len() == 1 && rows[0].ids.wire_ids.len() == 1), "{types:?}");
     let _: ReportReply<CableRowIds> = as_reply(c.exec("cablelist", json!({})));
 
     // A box: the proposal per aspect and its conflicts.

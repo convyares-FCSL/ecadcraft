@@ -36,13 +36,13 @@ change-over, 3- and 4-pole power contacts), a main isolator (switch-disconnector
 3-pole), motor circuit breakers and overload relays, RCBOs and RCDs, fuses, a fuse terminal and fuse
 banks, power supplies, push buttons and switches (proximity, float, roller, interlock), lamps,
 motors, a transformer, solenoid valves, a thermocouple and a heater, SSRs, terminal blocks,
-connector halves (plain, D-sub, M12) and RJ45 and USB bulkheads, PLC card bodies and channels, and
+connector halves (plain, D-sub, M12) and RJ45 and USB bulkheads, PLC slot bodies and channels, and
 the continuation arrow. The **Built-in** filter shows how many there are.
 
 Symbols are drawn at the size they print on A3, matched to printed reference schematics. A contact, coil, lamp or
 push button is 10 mm from connection point to connection point, with poles 5 mm apart. A breaker (MCB, motor
 circuit breaker) is 15 mm, an RCBO or RCD 20 mm, a motor Ø 12 mm and a terminal Ø 2 mm. Every connection point
-sits on the 5 mm grid. PLC cards and channels and connectors keep their 20 mm and 5 mm pitches.
+sits on the 5 mm grid. PLC slots and channels and connectors keep their 20 mm and 5 mm pitches.
 
 Each symbol brings its own tag prefix (a coil `K`, a fuse bank `F`). Change one in **Settings ▸
 Tags and numbering** or with `tagsettings` ([Devices](devices.md#tag-settings)).
@@ -103,7 +103,8 @@ symbol** on its device wheel: saving keeps the device, its connection points and
 ## Edit a symbol
 
 Right-click a placed copy ▸ **Edit symbol** (the device wheel's top-left slot), or **Edit symbol**
-in the Library. Editing a built-in makes a project copy that remembers its source.
+in the Library. Editing a built-in makes a project copy that remembers its source, and what it is: a CPU redrawn is
+still a CPU, so placing it makes a [node](plc.md#nodes-and-slots). A symbol drawn on an empty sheet is a general device.
 
 Saving an edit of a symbol with placed copies opens **Before saving** under the canvas: one row per
 placed copy, by page and then by tag, and what changes there. A copy where the change would lose a connection (a wired point

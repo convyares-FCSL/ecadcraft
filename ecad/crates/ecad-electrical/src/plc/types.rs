@@ -185,10 +185,10 @@ pub fn shape_new_card(ops: &mut [ecad_model::Op], c: ecad_model::DeviceId, new: 
         ecad_model::Op::CreateDevice { id, device } if *id == c => Some(device),
         _ => None,
     });
-    let Some(device) = made else { return Err(CmdError::refused("`channels` and `signal` go with a new card.")) };
+    let Some(device) = made else { return Err(CmdError::refused("`channels` and `signal` go with a new slot.")) };
     let t = CardType::of_type(&device.device_type).filter(|t| t.has_channels());
     let (Some(t), DeviceType::PlcModule(m)) = (t, &mut device.device_type) else {
-        return Err(CmdError::refused("`channels` and `signal` go with a PLC card that has channels."));
+        return Err(CmdError::refused("`channels` and `signal` go with a PLC slot that has channels."));
     };
     if let Some(s) = new.signal {
         let listed: Vec<Signal> =
@@ -196,15 +196,15 @@ pub fn shape_new_card(ops: &mut [ecad_model::Op], c: ecad_model::DeviceId, new: 
         let own = m.function.groups().first().map(|g| g.signal);
         if Some(s) != own && !listed.contains(&s) {
             let words: Vec<&str> = own.into_iter().chain(listed).map(|s| s.word()).collect();
-            return Err(CmdError::refused(format!("A {} card's channels carry {}; `{}` is not one.", t.code(), words.join(" or "), s.word())));
+            return Err(CmdError::refused(format!("A {} slot's channels carry {}; `{}` is not one.", t.code(), words.join(" or "), s.word())));
         }
     }
     if let Some(n) = new.channels
         && !(1..=max).contains(&n)
     {
-        return Err(CmdError::refused(format!("A card has 1–{max} channels, not {n}.")));
+        return Err(CmdError::refused(format!("A slot has 1–{max} channels, not {n}.")));
     }
-    let [g] = m.function.groups_mut().try_into().map_err(|_| CmdError::refused("That card has several channel groups; set them in Properties."))?;
+    let [g] = m.function.groups_mut().try_into().map_err(|_| CmdError::refused("That slot has several channel groups; set them in Properties."))?;
     if let Some(s) = new.signal {
         g.signal = s;
     }

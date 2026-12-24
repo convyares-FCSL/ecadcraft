@@ -338,6 +338,20 @@ impl Project {
         self.apply_tx(pg, "merge", label, ops, false, Some(kind))
     }
 
+    /// What extends a transaction on the project as it is: the wire numbers of the nets it touched, and the titles of strip
+    /// pages whose strip has a new tag; with `numbering` only (a Restore and a merge record exactly the state they bring back).
+    pub(super) fn extending(&self, numbering: bool) -> impl Fn(&ecad_model::Document, &[Op]) -> Vec<Op> + use<> {
+        let titled = ecad_electrical::terminal_strips::pages::titled_by_strip(self.ledger.document());
+        move |d: &ecad_model::Document, o: &[Op]| {
+            if !numbering {
+                return Vec::new();
+            }
+            let mut more = ecad_model::connectivity::wiring::assign(d, o);
+            more.extend(ecad_electrical::terminal_strips::pages::titles_followed(d, &titled));
+            more
+        }
+    }
+
     /// What committing `ops` as command `command`'s edit (labelled `label`) would record, without
     /// recording it: the same refusals in the same words, the same ops added (the commit's own
     /// passes and the numbering pass), and `read` on the document as it would then be, given every
@@ -353,7 +367,8 @@ impl Project {
         &mut self, pg: &Pages<'_>, label: &str, ops: Vec<Op>, read: impl FnOnce(&ecad_model::Document, &[Op]) -> R,
     ) -> Result<(Vec<Op>, R), CmdError> {
         let ops = self.prepared(pg, ops)?;
-        self.ledger.trial(label, &ops, passes(true), read).map_err(|e| CmdError::refused(e.to_string()))
+        let last = self.extending(true);
+        self.ledger.trial(label, &ops, passes(&last), read).map_err(|e| CmdError::refused(e.to_string()))
     }
 
     /// The ops a transaction starts from, checked: refused while a command is running or when they
@@ -398,7 +413,8 @@ impl Project {
             crate::fault_panic();
         }
         // The passes extend the same transaction.
-        let passes = passes(numbering);
+        let last = self.extending(numbering);
+        let passes = passes(&last);
         let pending = self.derived.begin(self.ledger.document(), &ops);
         let numbers = ecad_electrical::wires::kept_number::NumbersBefore::of(self.ledger.document(), &ops);
         let renewed = self.ledger.nets_renewed();
@@ -413,11 +429,11 @@ impl Project {
             })
             .map_err(ProjectError::refused)?;
         self.events.record(EventKind::Accepted, Some(command), self.ledger.head(), None, label);
-        let changes = self.finish_derived(pending);
-        // A merge found the kept nets wrong: what the views keep by net is built again.
-        if self.ledger.nets_renewed() != renewed {
-            self.derived.rebuild(self.ledger.document());
+        // A Restore, as a merge does itself.
+        if writes_a_difference(label) && kind.is_none() {
+            self.ledger.renew_nets(label);
         }
+        let changes = self.finish_derived(pending, renewed);
         self.apply_changes(pg, command, changes, Path::Command);
         if let Some(kept) = numbers.kept(self.ledger.document()) {
             pg.echo(kept.message);
@@ -438,10 +454,16 @@ impl Project {
         }
     }
 
-    /// The After phase and the views' updates on the transaction just committed.
-    pub(super) fn finish_derived(&mut self, pending: ecad_electrical::views::Pending) -> Changes {
+    /// The After phase and the views' updates on the transaction just committed. `renewed` is
+    /// [`Ledger::nets_renewed`] before it: when the kept nets were found wrong, what the views keep by net is built
+    /// again.
+    pub(super) fn finish_derived(&mut self, pending: ecad_electrical::views::Pending, renewed: u32) -> Changes {
         let ops = self.ledger.log().last().map(|t| t.ops.as_slice()).unwrap_or_default();
-        self.derived.finish(self.ledger.document(), ops, pending)
+        let changes = self.derived.finish(self.ledger.document(), ops, pending);
+        if self.ledger.nets_renewed() != renewed {
+            self.derived.rebuild(self.ledger.document());
+        }
+        changes
     }
 
     /// What follows every commit, on all three paths: the change log entry, the
@@ -528,11 +550,15 @@ fn fidelity_mismatches(committed: &Drawing, projected: &Drawing, amended: &BTree
     out
 }
 
-/// The passes that extend a transaction: each strip's list of items follows its drawing, and the nets it touched get
-/// their wire numbers, when `numbering` (a Restore and a merge bring the numbers they had).
-pub(super) fn passes(numbering: bool) -> ecad_model::Passes<'static> {
-    ecad_model::Passes {
-        first: Some(&ecad_electrical::terminal_strips::items::follow),
-        last: if numbering { Some(&ecad_model::connectivity::wiring::assign) } else { None },
-    }
+/// The passes that extend a transaction: each strip's list of items follows its drawing first, and `last`
+/// ([`Project::extending`]) once the edit's own rules have run.
+pub(super) fn passes(last: ecad_model::Pass<'_>) -> ecad_model::Passes<'_> {
+    ecad_model::Passes { first: Some(&ecad_electrical::terminal_strips::items::follow), last: Some(last) }
+}
+
+/// Whether the step labelled `label` writes the difference of two states (a merge, an update from a branch, a Restore),
+/// or undoes or redoes one (they carry its label): its ops come in no order a person's edit has, so the nets are compared
+/// with a fresh build after it.
+pub(super) fn writes_a_difference(label: &str) -> bool {
+    label.starts_with(crate::history::points::RESTORE_LABEL) || crate::history::merging::merge_label(label)
 }

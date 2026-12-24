@@ -143,7 +143,13 @@ fn channels_used_reserved_and_spare_are_one_count_on_screen_page_and_csv() {
     same_everywhere(&mut h, n, di, [2, 2, 4]);
 
     // The part has fewer channels than were drawn: a count is of the channels there are.
-    run(&mut h, "setprop", json!({"device": di.hex(), "key": "plc.channels", "value": "1"})).unwrap();
+    let before = doc(&mut h).devices()[&di].clone();
+    let mut after = before.clone();
+    let ecad_model::DeviceType::PlcModule(m) = &mut after.device_type else { panic!("a slot") };
+    m.function.groups_mut()[0].count = 1;
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    p.apply_ops(&mut t.cad.session, "a smaller part", vec![ecad_model::Op::ModifyDevice { id: di, before, after }]).unwrap();
     h.run_steps(4);
     same_everywhere(&mut h, n, di, [1, 0, 0]);
 }
@@ -188,4 +194,45 @@ fn same_everywhere(h: &mut H, n: DeviceId, c: DeviceId, [used, reserved, spare]:
     let page = printed(h, "iolist");
     assert!(page.iter().any(|x| x.contains(&t) && x.ends_with(&words)), "the I/O list's heading: {page:?}");
     pick(h, n);
+}
+
+/// On the printed node, each slot's tag is under its slot, as it is on the module in the panel.
+#[test]
+fn the_printed_node_has_each_slots_tag_under_it() {
+    use ecad_canvas::doc::EntityKind;
+    let deltas: Deltas = std::sync::Arc::default();
+    let (_tmp, mut h) = demo(deltas.clone());
+    let n = node(&mut h, "plccpu", 8);
+    let slots = [slot(&mut h, &n, "plcdi", 16), slot(&mut h, &n, "plcdq", 16), slot(&mut h, &n, "plcai", 4)];
+    printed(&mut h, "plcrack");
+    if let Ok(st) = h.state_mut().cad.session.state_mut() {
+        let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(122.0, 255.0), height: 75.0, twist: 0.0 });
+    }
+    h.run_steps(4);
+    take(&h, &deltas, "printed-node.png");
+    let tags: Vec<String> = [n].into_iter().chain(slots).map(|c| tag(&mut h, c)).collect();
+    let d = h.state().cad.session.doc().unwrap();
+    let texts: Vec<(String, f64, f64)> = d
+        .model
+        .iter()
+        .filter_map(|e| if let EntityKind::Text(t) = &e.kind { Some((t.value.clone(), t.insert.x, t.insert.y)) } else { None })
+        .collect();
+    // Every closed outline: left, right, bottom, top.
+    let boxes: Vec<[f64; 4]> = d
+        .model
+        .iter()
+        .filter_map(
+            |e| if let EntityKind::LwPolyline(p) = &e.kind { Some(p.vertices.iter().map(|v| (v.p.x, v.p.y)).collect::<Vec<_>>()) } else { None },
+        )
+        .map(|v| v.iter().fold([f64::MAX, f64::MIN, f64::MAX, f64::MIN], |b, (x, y)| [b[0].min(*x), b[1].max(*x), b[2].min(*y), b[3].max(*y)]))
+        .collect();
+    let within = |b: &[f64; 4], x: f64, y: f64| b[0] < x && x < b[1] && b[2] < y && y < b[3];
+    for (tag, head) in tags.iter().zip(["Head", "Slot 1", "Slot 2", "Slot 3"]) {
+        let at = |w: &str| texts.iter().find(|(t, ..)| t == w).map(|(_, x, y)| (*x, *y)).unwrap_or_else(|| panic!("{w} in {texts:?}"));
+        let ((hx, hy), (tx, ty)) = (at(head), at(tag));
+        // The smallest outline round `Slot 1`: the sheet's frame is round them all.
+        let size = |b: &[f64; 4]| (b[1] - b[0]) * (b[3] - b[2]);
+        let own = boxes.iter().filter(|b| within(b, hx, hy)).min_by(|a, b| size(a).total_cmp(&size(b))).unwrap();
+        assert!(own[0] < tx && tx < own[1] && ty < own[2], "{tag} is under {head}: {ty} and {own:?}");
+    }
 }

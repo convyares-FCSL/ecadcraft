@@ -107,6 +107,23 @@ fn each_location_buys_its_own_pieces_and_by_part_all_are_cut_together() {
     assert_eq!(bought(&bom(&mut h, Group::Part), "RAIL-35"), [("3.5 m".to_string(), None)]);
 }
 
+/// One part typed in upper and in lower case is one part: the metres add up, and its cuts come from the same pieces.
+#[test]
+fn a_consumable_typed_in_two_cases_is_one_row_and_is_cut_together() {
+    let mut h = H::new(0x38_08);
+    let all = rails(&mut h, "+CP1", &[700.0, 500.0, 600.0]);
+    h.run("rail", json!({"item": all[1], "maker": "GENERIC", "part_number": "rail-35"})).unwrap();
+    for (length, qty) in [(Value::Null, "1.8 m"), (json!(2), "1 \u{d7} 2 m")] {
+        stock(&mut h, &all, length);
+        for group in [Group::Location, Group::Part] {
+            let rows = bom(&mut h, group);
+            let same = |r: &&BomRow| r.part_number.as_deref().is_some_and(|p| p.eq_ignore_ascii_case("RAIL-35"));
+            let of: Vec<_> = rows.iter().filter(same).map(|r| (r.qty_text(), r.consumable, r.part_number.as_deref())).collect();
+            assert_eq!(of, [(qty.to_string(), true, Some("RAIL-35"))], "{group:?}");
+        }
+    }
+}
+
 #[test]
 fn a_saw_cut_typed_can_take_a_piece_more() {
     let mut h = H::new(0x38_02);
@@ -163,6 +180,20 @@ fn consumables_are_what_a_run_is_and_what_is_ticked_after_the_devices() {
     assert!(!is(&mut h, "RAIL-35"));
     h.run("rail", json!({"item": all[0], "consumable": null})).unwrap();
     assert!(is(&mut h, "RAIL-35"));
+}
+
+/// A main part among the Consumables with no part number is a row of its own there, and its device's lines are listed
+/// once: under their own tag with the devices.
+#[test]
+fn the_lines_of_a_consumable_main_part_are_listed_once() {
+    let mut h = H::new(0x38_06);
+    let k = contactor(&mut h, 100.0, "+CP1");
+    h.run("partset", json!({"device": k, "made_by": {"company": "Generic", "part_number": null}, "consumable": true})).unwrap();
+    h.run("partline", json!({"device": k, "add": {"part_number": "AUX-1", "maker": "Generic"}})).unwrap();
+    h.run("setdefault", json!({"key": "bom.lines", "value": "nested"})).unwrap();
+    bom(&mut h, Group::Location);
+    let rows = h.cfg(|p| p.reports().bom(Group::Location));
+    assert_eq!(bought(&rows, "AUX-1"), [("1".to_string(), None)], "{rows:?}");
 }
 
 #[test]

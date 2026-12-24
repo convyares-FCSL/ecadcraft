@@ -375,12 +375,19 @@ fn refuse_problems(c: &Content, rules: &Rules<'_>) -> Result<(), CmdError> {
     }
 }
 
-/// The definition of version `seq` of `lineage` with `content`, its origin and content hash set.
+/// The definition of version `seq` of `lineage` with `content`, its origin and content hash set. A drawing says nothing of
+/// what a device of the symbol is, so content that declares no type takes `declared`, that of the symbol it is a version or
+/// a copy of: a CPU drawn again is still a CPU.
 ///
 /// # Errors
 /// Its content hash could not be computed (not for checked content).
-pub(crate) fn version_definition(c: &Content, lineage: DefinitionId, seq: u64, derived_from: Option<Origin>) -> Result<Definition, CmdError> {
+pub(crate) fn version_definition(
+    c: &Content, lineage: DefinitionId, seq: u64, derived_from: Option<Origin>, declared: &ecad_model::DeviceType,
+) -> Result<Definition, CmdError> {
     let mut d = c.definition()?;
+    if d.device_type.is_general() {
+        d.device_type = declared.clone();
+    }
     if seq == 1 && d.defaults.family.is_none() {
         // A copy of a built-in takes its starter's type when it is made.
         d.defaults.family = derived_from.as_ref().and_then(crate::symbols::project::starter_of_origin).map(|s| s.family);
@@ -724,18 +731,19 @@ pub struct SymbolPlan {
 /// The first rule the content breaks, or a `from` that names no definition.
 pub(crate) fn plan_new(doc: &Document, ids: &mut IdAllocator, content: &Content, from: Option<DefinitionId>) -> Result<SymbolPlan, CmdError> {
     refuse_problems(content, &Rules { doc, lineage: None, grid: true })?;
-    let derived_from = match from {
-        None => None,
+    let (derived_from, declared) = match from {
+        None => (None, ecad_model::DeviceType::General),
         Some(f) => match doc.definitions().get(&f) {
-            Some(d) => d.origin.clone().filter(|o| o.library != PROJECT_SYMBOLS),
+            Some(d) => (d.origin.clone().filter(|o| o.library != PROJECT_SYMBOLS), d.device_type.clone()),
             None => {
                 let s = symbols::catalogue::STARTERS.iter().find(|s| s.id == f).ok_or(CmdError::refused("No such definition to copy from."))?;
-                s.definition()?.origin.clone()
+                let d = s.definition()?;
+                (d.origin.clone(), d.device_type.clone())
             }
         },
     };
     let (id, lineage): (DefinitionId, DefinitionId) = (ids.fresh(), ids.fresh());
-    let def = version_definition(content, lineage, 1, derived_from)?;
+    let def = version_definition(content, lineage, 1, derived_from, &declared)?;
     Ok(SymbolPlan { ops: vec![Op::EmbedDefinition { id, definition: def }], label: format!("New symbol {}", content.name), id, updated: 0, left: 0 })
 }
 
@@ -744,6 +752,8 @@ struct Edit {
     lineage: DefinitionId,
     seq: u64,
     derived_from: Option<Origin>,
+    /// What a device of the symbol is.
+    device_type: ecad_model::DeviceType,
     /// The definitions whose copies are rows: every version of the lineage, or the built-in.
     defs: Vec<DefinitionId>,
     builtin: bool,
@@ -755,13 +765,34 @@ fn edit_of(doc: &Document, ids: &mut IdAllocator, edited: DefinitionId, new_line
         Some(v) if !new_lineage => {
             let newest = symbols::project::newest(doc, v.lineage).ok_or(CmdError::NotFound(Noun::Symbol))?;
             let defs = symbols::project::versions_of(doc, v.lineage).iter().map(|x| x.id).collect();
-            Ok(Edit { lineage: v.lineage, seq: newest.seq.saturating_add(1), derived_from: newest.def.derived_from.clone(), defs, builtin: false })
+            Ok(Edit {
+                lineage: v.lineage,
+                seq: newest.seq.saturating_add(1),
+                derived_from: newest.def.derived_from.clone(),
+                device_type: newest.def.device_type.clone(),
+                defs,
+                builtin: false,
+            })
         }
-        Some(v) => Ok(Edit { lineage: ids.fresh(), seq: 1, derived_from: v.def.derived_from.clone(), defs: Vec::new(), builtin: false }),
+        Some(v) => Ok(Edit {
+            lineage: ids.fresh(),
+            seq: 1,
+            derived_from: v.def.derived_from.clone(),
+            device_type: v.def.device_type.clone(),
+            defs: Vec::new(),
+            builtin: false,
+        }),
         None => {
             // A built-in (or any other library's) symbol: a project copy that remembers its source.
             let lineage = ids.fresh();
-            Ok(Edit { lineage, seq: 1, derived_from: d.origin.clone(), defs: if new_lineage { Vec::new() } else { vec![edited] }, builtin: true })
+            Ok(Edit {
+                lineage,
+                seq: 1,
+                derived_from: d.origin.clone(),
+                device_type: d.device_type.clone(),
+                defs: if new_lineage { Vec::new() } else { vec![edited] },
+                builtin: true,
+            })
         }
     }
 }
@@ -788,7 +819,7 @@ pub(crate) struct Impact {
 pub(crate) fn plan_impact(doc: &Document, ids: &IdAllocator, edited: DefinitionId, content: &Content, builtins: bool) -> Result<Impact, CmdError> {
     let mut ids = ids.clone();
     let e = edit_of(doc, &mut ids, edited, false)?;
-    let new = version_definition(content, e.lineage, e.seq, e.derived_from.clone())?;
+    let new = version_definition(content, e.lineage, e.seq, e.derived_from.clone(), &e.device_type)?;
     let rows: Vec<Row> = impact(doc, &e.defs, &new).into_iter().filter(|r| !r.builtin || builtins || e.builtin).collect();
     let problems = problems(content, &Rules { doc, lineage: (!e.builtin).then_some(e.lineage), grid: true });
     Ok(Impact { version: e.seq, builtin: e.builtin, rows, problems })
@@ -860,7 +891,7 @@ pub(crate) fn plan_edit(
     let new_lineage = update == Update::New;
     let e = edit_of(doc, ids, edited, new_lineage)?;
     refuse_problems(content, &Rules { doc, lineage: (!new_lineage && !e.builtin).then_some(e.lineage), grid: true })?;
-    let def = version_definition(content, e.lineage, e.seq, e.derived_from.clone())?;
+    let def = version_definition(content, e.lineage, e.seq, e.derived_from.clone(), &e.device_type)?;
     if !e.builtin
         && !new_lineage
         && let Some(n) = symbols::project::newest(doc, e.lineage)
@@ -1073,7 +1104,7 @@ pub fn plan_make(
     }
     refuse_problems(&content, &Rules { doc, lineage: None, grid: true })?;
     let (id, lineage): (DefinitionId, DefinitionId) = (ids.fresh(), ids.fresh());
-    let def = version_definition(&content, lineage, 1, None)?;
+    let def = version_definition(&content, lineage, 1, None, &ecad_model::DeviceType::General)?;
     let mut ops = vec![Op::EmbedDefinition { id, definition: def.clone() }];
     let mut placed = None;
     if at.replace {
@@ -1152,7 +1183,7 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
     content.device_type = comp.device_type.clone();
     refuse_problems(&content, &Rules { doc, lineage: None, grid: false })?;
     let (id, lineage, item, new_rep): (DefinitionId, DefinitionId, ItemId, RepresentationId) = (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
-    let def = version_definition(&content, lineage, 1, None)?;
+    let def = version_definition(&content, lineage, 1, None, &ecad_model::DeviceType::General)?;
     let style = rep.items.first().and_then(|i| doc.items().get(i)).map_or(fallback, |i| i.style.clone());
     let part = def.part_role;
     let mut ops = vec![Op::EmbedDefinition { id, definition: def }, Op::UnlinkRepresentation { id: rid, rep: rep.clone() }];

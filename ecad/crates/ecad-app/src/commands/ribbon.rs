@@ -260,6 +260,8 @@ pub enum CalcRun {
 pub enum PlcRun {
     /// Place a CPU or a bus coupler: a new node.
     AddNode,
+    /// The picked node's address style and first bytes, in Properties.
+    Addresses,
     /// Add a slot in the node's first free place, from the catalogue.
     AddSlot,
     /// Draw the picked slot on a page of its own, and go to the page it is drawn on.
@@ -269,7 +271,7 @@ pub enum PlcRun {
     ImportIo,
     /// Write the tag table for the PLC project.
     ExportTags,
-    /// Make tags for the picked slot's channels.
+    /// Make PLC variables for the picked slot's channels.
     MakeTags,
 }
 
@@ -380,7 +382,7 @@ const SCHEMATIC: &[Group] = &[
         &[
             b("Device", Icon::Pin, Some("tool.device"), Run::Group(ToolGroup::Device)),
             b("Terminal", Icon::TerminalBlockPin, Some("tool.terminal"), Run::Group(ToolGroup::TerminalBlock)),
-            b("PLC card", Icon::Plc, None, Run::Group(ToolGroup::Plc)),
+            b("PLC slot", Icon::Plc, None, Run::Group(ToolGroup::Plc)),
             b("Connector", Icon::Connector, None, Run::Action("place.connector")),
         ],
         &[ToolGroup::Device, ToolGroup::TerminalBlock, ToolGroup::Plc],
@@ -729,7 +731,7 @@ const TERMINALS: &[Group] = &[
 
 /// Why comparing with the PLC project is greyed.
 pub const WHY_PLC_SYNC: &str = "Nothing is kept of the PLC project yet, so there is nothing to compare with.";
-/// Why a node's addresses and a channel's not used are greyed.
+/// Why a channel's not used is greyed.
 const WHY_PLC_SOON: &str = "This comes with the next PLC step of this release.";
 
 /// Devices ▸ Parts list: put it in the book, then the tables' own.
@@ -840,7 +842,15 @@ const HEAT: &[Group] = &[
 
 /// PLC: the node, its slots, their channels, the PLC project's tags, then the tables' own.
 const PLC: &[Group] = &[
-    g("Node", 6, &[b("Add node", Icon::Plus, None, Run::Shell(ShellRun::Plc(PlcRun::AddNode))), off("Addresses", Icon::Number, WHY_PLC_SOON)], &[]),
+    g(
+        "Node",
+        6,
+        &[
+            b("Add node", Icon::Plus, None, Run::Shell(ShellRun::Plc(PlcRun::AddNode))),
+            b("Addresses", Icon::Number, None, Run::Shell(ShellRun::Plc(PlcRun::Addresses))),
+        ],
+        &[],
+    ),
     g(
         "Slots",
         5,
@@ -854,7 +864,7 @@ const PLC: &[Group] = &[
     g(
         "Channels",
         4,
-        &[off("Not used", Icon::Delete, WHY_PLC_SOON), b("Make tags", Icon::Number, None, Run::Shell(ShellRun::Plc(PlcRun::MakeTags)))],
+        &[off("Not used", Icon::Delete, WHY_PLC_SOON), b("Make PLC variables", Icon::Number, None, Run::Shell(ShellRun::Plc(PlcRun::MakeTags)))],
         &[],
     ),
     g(
@@ -862,7 +872,7 @@ const PLC: &[Group] = &[
         3,
         &[
             b("Import I/O list", Icon::Folder, None, Run::Shell(ShellRun::Plc(PlcRun::ImportIo))),
-            b("Export tags", Icon::Share, None, Run::Shell(ShellRun::Plc(PlcRun::ExportTags))),
+            b("Export PLC variables", Icon::Share, None, Run::Shell(ShellRun::Plc(PlcRun::ExportTags))),
             off("Compare", Icon::History, WHY_PLC_SYNC),
         ],
         &[],

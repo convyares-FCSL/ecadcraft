@@ -17,7 +17,7 @@ greyed: not built yet. The table's head has the filter and the counts.
   kind (line, return or earth) and, where a potential has more than one supply, the device that feeds
   it.
 - **A device's power values**, part of its datasheet values: dissipation (W), supply current (A, for
-  a device that draws from a supply and has no current in its rating: a PLC module, a general device; a
+  a device that draws from a supply and has no current in its rating: a PLC slot, a general device; a
   breaker's, fuse's or power supply's current is its rating's Rated, Output or Input current),
   peak current (A), peak limit (A, a power supply's
   boost), derating (from a temperature, % per kelvin), a fan's airflow (m³/h) or a
@@ -39,16 +39,16 @@ greyed: not built yet. The table's head has the filter and the counts.
   inside limit (°C), its heat transfer (an entry of your heat-transfer table, or W/K for the whole
   enclosure) and, when heated, its minimum ambient and minimum inside temperature.
 
-A PLC card's heat loss is its dissipation, like every other device's.
+A PLC slot's heat loss is its dissipation, like every other device's.
 
 ## Current
 
 Each **source** (a fuse, MCB, RCBO or motor circuit breaker, each output of a fuse bank, a fuse position of a
-terminal strip, a power supply, a transformer, a PLC station's backplane) is traced from the drawing to what it feeds:
+terminal strip, a power supply, a transformer, a PLC node's backplane) is traced from the drawing to what it feeds:
 
 - From its outputs, through terminal blocks, connector pins, contacts, solid-state relay outputs, RCDs, overload
   relays and switches worked by hand (a main isolator), to every **load** it
-  reaches (a load, motor, indicator, sensor, coil, PLC station, or any device with a supply current
+  reaches (a load, motor, indicator, sensor, coil, PLC node, or any device with a supply current
   typed). A source it reaches on its supply side (an MCB feeding a power supply) is a **branch**: its
   own loads are under it, and its input current is a load of the source above.
 - A fuse terminal is a source by itself, not its whole strip: the other fuse, disconnect and feed-through terminals of
@@ -60,6 +60,8 @@ terminal strip, a power supply, a transformer, a PLC station's backplane) is tra
   `pointrole {"device": "-G01", "point": "L1", "role": "supply"}` (`output`, or leave `role` out to clear it). Only a power supply's and a transformer's roles are read; a role on another
   device is kept but changes nothing. A connector pin or a point added later has none. A power supply with no role on
   any of its points feeds nothing until you set them.
+- The poles of a breaker wired in series (2 to 3, 4 to 5) lead on from one to the next. A load past them counts once in
+  the breaker, and in every source above it.
 - Return and earth potentials (`0V`, `N`, `PE`) are never walked.
 - A load reached on more than one net (on `L` and on an `N` that is not a return, or on `L1`–`L3` of a
   three-pole breaker) loads each of them.
@@ -68,7 +70,7 @@ terminal strip, a power supply, a transformer, a PLC station's backplane) is tra
 
 A load's running current is, in order: its typed current; its power over the supply of its potential
 (`2 W` at `24 V DC` is 0.083 A; power factor 1; three-phase loads `P / (√3 × U)`); a coil's control power
-over its voltage; a PLC station's power over its supply; its datasheet supply current. A motor's power
+over its voltage; a PLC node's power over its supply; its datasheet supply current. A motor's power
 is mechanical, so a motor needs its rated current typed. A power supply's input current is scaled by
 how loaded its output is (1.1 A at 31 % load counts 0.34 A); with no input current, its output power over
 its efficiency and the voltage of the net that feeds it. A downstream breaker's draw is what it runs itself
@@ -82,6 +84,9 @@ current in each line, a load between two lines in both. With one pole, or the sa
 peak is the largest of its lines'. Under a power supply or a transformer all of the breaker's loads count together, as
 what those give is not held by line.
 
+**Two fuses or breakers side by side** to one load each count all of it, as either may carry it alone. What feeds both
+counts it once, and so do the wires there.
+
 **Diversity:** a group with a count takes its largest members (`4` of six 0.5 A valves: 2 A); a factor
 multiplies their sum. A group is one group whatever the case it is typed in (`Valves`, `valves`).
 **Peak** is running plus the largest single start (a load's peak current minus its
@@ -92,7 +97,7 @@ The wires and cables on a traced net carry these currents in their ratings when 
 them (see "Current from Power" in `circuits.md`).
 
 **Capacity** is the rated current: a protective device's or fuse position's, a power supply's output
-current, a transformer's power over its secondary voltage, a PLC station's backplane current supplied.
+current, a transformer's power over its secondary voltage, a PLC node's backplane current supplied.
 A source with a datasheet derating gives less above its start temperature, at the inside temperature
 of its location: the location box's typed **panel temperature**, else the enclosure's computed inside
 temperature (see Heat; worked out from the loads before derating), else none (no derating). A source
@@ -106,6 +111,24 @@ power supplies between, are of the loads whose current is known: **Load** and **
 `no load data`. What is over already is still found (`-Q03 runs at least 5 A, the loads whose current is known; it gives
 4 A`). Within the rating, or with no known load at all, the check is not made, and Checks says so in
 one note for the source.
+
+**Sources that feed each other in a loop** leave one draw out, as `power-loop` in Checks says. So each of them, every
+source above and the wires between and above read `at least` too. The wire that brings the draw left
+out has no load given. A lamp's own lead still reads the lamp.
+
+**What is not followed is said.** A source reads `at least` (Check: `no load data`), and so does everything above it, where
+current goes on past it to something that no source counts:
+
+- from a change-over contact's second way out, a breaker fed from its load side, a sensor's output, or a device whose
+  inside ECAD does not know. Checks names the device (`-S92 leads on to loads that no source counts`);
+- into a power supply whose points have no side;
+- round a breaker whose poles feed each other in a ring, or where one is fed by the breaker's other poles and by another
+  source: at which of them it comes in is not known;
+- past the 4,096 nets a trace goes;
+- on a potential that more than one supply gives, to loads or breakers that are joined to it by name only.
+
+With one supply on a potential, what is joined to it by name only counts in that supply, a breaker elsewhere included. By
+which of the supply's own wires it comes is not known, so those read `at least`.
 
 Numbers next to a limit get one more decimal at a time until the two differ: 10.004 A on a 10 A source
 reads `runs 10.004 A; it gives 10 A`, and 80.3 % reads `80.3 %` next to an 80 % warn level.

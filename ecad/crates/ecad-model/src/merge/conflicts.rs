@@ -264,9 +264,9 @@ pub(super) fn merge_device_type(
     let words = |v: &dyn Fn() -> Option<String>| v().unwrap_or_else(|| "(none)".into());
     match (a, t, s) {
         (T::PlcModule(a), T::PlcModule(t), T::PlcModule(s)) => {
-            let rack_name = |r: &Option<DeviceId>| r.map_or_else(|| "no rack".into(), |r| name_of(docs, Obj::Device(r)));
+            let rack_name = |r: &Option<DeviceId>| r.map_or_else(|| "no node".into(), |r| name_of(docs, Obj::Device(r)));
             T::PlcModule(crate::objects::plc::PlcModule {
-                rack: field(ctx, obj, "plc.rack", format!("{what} · rack"), &a.rack, &t.rack, &s.rack, &rack_name),
+                rack: field(ctx, obj, "plc.rack", format!("{what} · node"), &a.rack, &t.rack, &s.rack, &rack_name),
                 slot: field(ctx, obj, "plc.slot", format!("{what} · slot"), &a.slot, &t.slot, &s.slot, &|x| words(&|| x.map(|n| n.to_string()))),
                 function: field(ctx, obj, "plc.function", format!("{what} · function and channels"), &a.function, &t.function, &s.function, &|f| {
                     f.word().replace('_', " ")

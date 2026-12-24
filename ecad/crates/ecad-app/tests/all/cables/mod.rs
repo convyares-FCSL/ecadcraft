@@ -8,6 +8,7 @@ pub(crate) mod manager;
 pub(crate) mod marks;
 pub(crate) mod moved_core;
 pub(crate) mod part_inheritance;
+pub(crate) mod reference_mark_on_the_demo;
 pub(crate) mod screen_tee;
 pub(crate) mod slash;
 pub(crate) mod view;

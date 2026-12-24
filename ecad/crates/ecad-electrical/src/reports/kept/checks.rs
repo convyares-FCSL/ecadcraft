@@ -351,7 +351,7 @@ impl ReportModels {
                 (false, true) => Sentence::new("{tag} line {n} names fuse {names}, which {tag} does not have"),
                 (false, false) => Sentence::new("{tag} line {n} names fuses {names}, which {tag} does not have"),
             }
-            .with("tag", Fill::own(e.tag.clone()))
+            .with("tag", Fill::own(e.device_words()))
             .with("n", *n)
             .with("names", e.missing.join(", "));
             out.push(Check {
@@ -371,8 +371,31 @@ impl ReportModels {
                 page: main.map(|(_, p, _)| p),
                 at: main.and_then(|(_, _, a)| a),
                 object: Object::Device(*c),
-                said: t.said(&e.tag, e.part_number.as_deref().unwrap_or_default()),
+                said: t.said(&e.device_words(), e.part_number.as_deref().unwrap_or_default()),
                 fix: t.kept.is_ok().then_some(Fix::PartTwice(*c, *line, t.sum)),
+            });
+        }
+        for c in &self.whole_and_halves {
+            let Some(whole) = self.entry(Owner::Device(*c), 0) else { continue };
+            let part = |number: &Option<String>, maker: &Option<String>| number.clone().or_else(|| maker.clone());
+            let halves: Vec<String> = self.connectors.get(c).into_iter().flatten().filter_map(|r| part(&r.part_number, &r.maker)).collect();
+            let main = self.devices.get(c).and_then(|d| d.goto);
+            out.push(Check {
+                kind: Kind::ConnectorPartTwice,
+                page: main.map(|(_, p, _)| p),
+                at: main.and_then(|(_, _, a)| a),
+                object: Object::Device(*c),
+                said: Sentence::new("{tag} has a part for the whole connector ({whole}) and for its halves ({halves}): it may be bought twice")
+                    .with("tag", Fill::own(whole.device_words()))
+                    .with(
+                        "whole",
+                        part(&whole.part_number, &whole.maker)
+                            .or_else(|| whole.supplier.clone())
+                            .or_else(|| whole.article_number.clone())
+                            .unwrap_or_default(),
+                    )
+                    .with("halves", halves.join(", ")),
+                fix: None,
             });
         }
         for ((o, line), page) in &self.cut_too_long {
@@ -380,7 +403,7 @@ impl ReportModels {
             let goto = o.device().and_then(|c| self.devices.get(&c)).and_then(|d| d.goto);
             let what = e.description.clone().or_else(|| e.part_number.clone()).unwrap_or_else(|| "?".into());
             // A device's part is named with its tag, anything else with where it goes.
-            let of = if e.is_item() { e.location.clone() } else { Some(e.tag.clone()) };
+            let of = if e.is_item() { e.location.clone() } else { Some(e.device_words()) };
             let said = match of {
                 Some(of) => Sentence::new("{what} on {of}: a cut of {cut} m is longer than its stock length, {stock} m").with("of", Fill::own(of)),
                 None => Sentence::new("{what}: a cut of {cut} m is longer than its stock length, {stock} m"),
@@ -475,7 +498,8 @@ impl ReportModels {
             + self.article_conflicts.len()
             + self.for_missing.len()
             + self.cut_too_long.len()
-            + self.part_twice.len();
+            + self.part_twice.len()
+            + self.whole_and_halves.len();
         (self.strips.check_errors, warnings, info)
     }
 

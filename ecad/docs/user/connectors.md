@@ -54,7 +54,10 @@ Single pins and pin pairs can also be placed from the symbol picker (`socket4`, 
 - The BOM has one row per half, each at its own location, with its own description (`D-sub socket,
   9-way`, `D-sub plug, 9-way`). A connector bought as one part, both halves under one number, takes that part itself
   (**Parts (BOM)** in the inspector, or `partset`): it is one row under the connector's own tag, and its halves then need
-  no part of their own. A half that has one keeps its row, so give the parts one way or the other.
+  no part of their own. A half that has one keeps its row too:
+  everything typed is listed, and Checks says so (**Part on a whole connector and on its halves**), since the connector may
+  then be bought twice. A half that is
+  not drawn is listed once it has a part; without one it is what the connector plugs into, and nobody is asked for it.
 
 Settings ▸ Standards ▸ **Connectors** holds the separator between the tag and the half (`.`), the names
 of the socket and plug halves (`S`, `P`), the description of each family's

@@ -1,5 +1,5 @@
 //! The PLC signal list (no live sync with a PLC tool: export and a one-way import): tags and safe
-//! states, Drives, Make tags, the generic CSV tag table, Import an I/O list, Export tags, the card
+//! states, Drives, Make PLC variables, the generic CSV tag table, Import an I/O list, Export PLC variables, the card
 //! type, the rack page in the book, Checks, and hostile files.
 
 use ecad_electrical::plc::tagtable::{self, Caps, TagFormat};
@@ -121,7 +121,7 @@ fn a_tag_is_one_transaction_and_a_duplicate_is_refused_in_words() {
     h.run("plcchannel", json!({"card": "-A03", "channel": 9, "tag": "Spare_9"})).unwrap();
     assert_eq!(h.head(), head + 1);
     let e = h.run("plcchannel", json!({"card": "-A03", "channel": 10, "tag": "valve_INLET"})).unwrap_err();
-    assert_eq!(e, "Tag \"valve_INLET\" is already -A03 channel 2 (%Q2.2).");
+    assert_eq!(e, "PLC variable \"valve_INLET\" is already -A03 channel 2 (%Q2.2).");
     assert_eq!(h.head(), head + 1, "refused: nothing recorded");
     // The same tag on another PLC's card is fine: none here, so another rack is not needed; the
     // same channel keeping its own tag is not a duplicate.
@@ -189,7 +189,7 @@ fn export_then_import_round_trips_and_counts_untagged() {
     assert_eq!(h.head(), head, "export records nothing");
     assert_eq!(v["rows"], 9);
     assert_eq!(v["left_out"]["no_tag"], 1, "{v}");
-    assert!(v["message"].as_str().unwrap().contains("left out 1 without a tag"), "{v}");
+    assert!(v["message"].as_str().unwrap().contains("left out 1 without a PLC variable"), "{v}");
     let text = v["text"].as_str().unwrap().to_string();
     assert!(text.starts_with("name,address,type,comment,card,channel,safe,drives,page\r\n"), "{text}");
     // Device tags start with `-`, which a spreadsheet reads as a formula: written as text.
@@ -222,7 +222,7 @@ fn import_an_io_list_fills_tags_and_descriptions_one_way() {
     assert_eq!(v["tags"], 2, "Valve_In at %Q2.2 and Spare_Out4 at %Q3.4: {v}");
     assert_eq!(v["no_card"], json!(["%I8.0"]));
     let m = v["message"].as_str().unwrap();
-    assert!(m.starts_with("P56-tags.csv would set: 2 tags and 2 descriptions on -A03"), "{m}");
+    assert!(m.starts_with("P56-tags.csv would set: 2 PLC variables and 2 descriptions on -A03"), "{m}");
 
     let v = import(&mut h, P56_TAGS, json!({})).unwrap();
     assert_eq!(h.head(), head + 1, "one transaction");
@@ -251,7 +251,10 @@ fn an_import_that_would_give_two_channels_one_tag_is_refused_whole() {
     let head = h.head();
     // Two names that differ only in case, at two addresses.
     let e = import(&mut h, "name,address\nPump,%Q3.1\nPUMP,%Q3.2\n", json!({})).unwrap_err();
-    assert!(e.starts_with("The import would give two channels the tag \"PUMP\": -A03 channel 9 (%Q3.1) and -A03 channel 10 (%Q3.2)."), "{e}");
+    assert!(
+        e.starts_with("The import would give two channels the PLC variable \"PUMP\": -A03 channel 9 (%Q3.1) and -A03 channel 10 (%Q3.2)."),
+        "{e}"
+    );
     // A name a channel outside the list already holds.
     let e = import(&mut h, "name,address\nHorn,%Q3.1\n", json!({})).unwrap_err();
     assert!(e.contains("\"Horn\"") && e.contains("-A03 channel 6") && e.ends_with("Nothing was imported."), "{e}");
@@ -330,22 +333,20 @@ fn the_first_rack_adds_no_page_and_says_where_to_add_it() {
 }
 
 #[test]
-fn a_type_with_fewer_channels_than_the_signals_in_use_is_refused_in_words() {
+fn a_channel_count_below_the_channels_in_use_is_refused_in_words() {
     let F { mut h, a03 } = p56(5621);
-    let head = h.head();
-    // -A03 (DQ, 16 channels) has 9 signals (channels 0–8); an AO card has 4 channels.
-    let e = h.run("plccardtype", json!({"card": "-A03", "type": "AO"})).unwrap_err();
-    assert_eq!(e, "-A03 has 9 signals; an AO card has 4 channels. Move or remove 5 signals first.");
-    assert_eq!(h.head(), head, "refused: nothing recorded");
-    let ty = h.cfg(|p| ecad_electrical::plc::card_type_of(p.ledger.document(), a03));
-    assert_eq!(ty, Some(ecad_electrical::plc::rack::CardType::Dq));
-    let e = h.run("plccardtype", json!({"card": "-A03", "type": "RTD"})).unwrap_err();
-    assert_eq!(e, "-A03 has 9 signals; an RTD card has 4 channels. Move or remove 5 signals first.");
-    // A described but unwired channel counts as a signal too.
+    let set = |h: &mut H, n: &str| h.run("setprop", json!({"device": a03.hex(), "key": "plc.channels", "value": n}));
+    // A described but unwired channel is kept too.
     h.run("plcchannel", json!({"card": "-A03", "channel": 12, "text": "Spare valve"})).unwrap();
-    let e = h.run("plccardtype", json!({"card": "-A03", "type": "AI"})).unwrap_err();
-    assert_eq!(e, "-A03 has 10 signals; an AI card has 4 channels. Move or remove 6 signals first.");
-    assert_eq!(h.head(), head + 1, "only the description was recorded");
+    let head = h.head();
+    // -A03 (DQ, 16 channels) has channels 0-8 in use.
+    let e = set(&mut h, "8").unwrap_err();
+    assert!(e.contains("from 16 to 8") && e.contains("8 (") && e.contains("12 (description)"), "{e}");
+    let e = set(&mut h, "9").unwrap_err();
+    assert!(e.contains("channel 12 (description)"), "{e}");
+    assert_eq!(h.head(), head, "refused: nothing recorded");
+    set(&mut h, "13").unwrap();
+    assert_eq!(h.cfg(|p| ecad_electrical::plc::rack::channel_count(p.ledger.document(), a03)), 13);
 }
 
 #[test]
@@ -356,7 +357,10 @@ fn a_type_change_keeps_tags_and_descriptions_and_changes_the_signal_type() {
     // DQ to DI: 16 channels each, so every signal fits.
     let v = h.run("plccardtype", json!({"card": "-A03", "type": "DI"})).unwrap();
     assert_eq!(h.head(), head + 1, "{v}");
-    assert_eq!(v["message"], "-A03 is now a DI card. Its channels become digital inputs (they were digital outputs); tags and descriptions stay.");
+    assert_eq!(
+        v["message"],
+        "-A03 is now a DI slot. Its channels become digital inputs (they were digital outputs); PLC variables and descriptions stay. It keeps its 16 channels."
+    );
     let ty = h.cfg(|p| ecad_electrical::plc::card_type_of(p.ledger.document(), a03));
     assert_eq!(ty, Some(ecad_electrical::plc::rack::CardType::Di));
     let p = crate::common::plc_view(&h.doc(), a03);
@@ -378,7 +382,7 @@ fn a_type_change_keeps_tags_and_descriptions_and_changes_the_signal_type() {
     let e = h.run("plccardtype", json!({"card": "-A03", "type": "CPU"})).unwrap_err();
     assert!(e.contains(r#"`type` must be one of "DI", "DQ", "AI", "AO", "RTD", "IOL", "PS", "PM", "CM""#), "{e}");
     let e = h.run("plccardtype", json!({"card": "-A01", "type": "DI"})).unwrap_err();
-    assert!(e.contains("not a card"), "{e}");
+    assert!(e.contains("not one of its slots"), "{e}");
     let v = h.run("plccardtype", json!({"card": "-A03", "type": "dq"})).unwrap();
     assert_eq!(v["changed"], false);
 }
@@ -404,7 +408,7 @@ fn make_tags_fills_empty_tags_from_descriptions_uniquely() {
     let v = h.run("plcmaketags", json!({"card": "-A03"})).unwrap();
     assert_eq!(h.head(), head + 1);
     assert_eq!(v["made"], 3, "{v}");
-    assert_eq!(v["message"], "Made 3 tags on -A03.");
+    assert_eq!(v["message"], "Made 3 PLC variables on -A03.");
     let p = crate::common::plc_view(&h.doc(), a03);
     assert_eq!(p.get("plc.ch.9.tag").map(String::as_str), Some("Inlet_valve_open"));
     assert_eq!(p.get("plc.ch.10.tag").map(String::as_str), Some("_7_segment_display"));
@@ -436,7 +440,7 @@ fn hostile_files_are_refused_skipped_or_counted_never_a_panic() {
         many.push_str(&format!("T{k},%Q{}.{}\n", k / 8, k % 8));
     }
     let e = import(&mut h, &many, json!({})).unwrap_err();
-    assert_eq!(e, "The file has 30000 I/O tags; at most 20000 are read.");
+    assert_eq!(e, "The file has 30000 I/O PLC variables; at most 20000 are read.");
     let long =
         format!("name,address\n{},%Q2.2\nOk,%Q2.9\nOk2,%Q-1.0\nOk3,%Q99999.0\nA,%Q2.3\nA,%Q2.3\nB\u{1},%Q2.4\n\"open,%Q2.5\n", "n".repeat(300));
     let v = import(&mut h, &long, json!({"dry_run": true})).unwrap();

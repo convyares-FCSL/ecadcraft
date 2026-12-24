@@ -237,18 +237,18 @@ pub fn join(doc: &Document, c: DeviceId, s: &Starter, named: Option<u32>, extra:
     let t = cell_type(s).ok_or(CmdError::refused("That symbol is not a PLC channel."))?;
     let ct = match card_type_of(doc, c) {
         Some(ct) => ct,
-        None => return Err(CmdError::refused(format!("{who} is not a PLC card; pick a card, or place the channel on its own for a new card."))),
+        None => return Err(CmdError::refused(format!("{who} is not a PLC slot; pick a slot, or place the channel on its own for a new slot."))),
     };
     if !ct.has_channels() {
-        return Err(CmdError::refused(format!("{who} is a {}; channels go on its cards. Pick a card, or place a card body first.", ct.noun())));
+        return Err(CmdError::refused(format!("{who} is a {}; channels go on its slots. Pick a slot, or add one first.", ct.noun())));
     }
     if ct != t {
-        return Err(CmdError::refused(format!("{who} is a {}; pick a {} channel ({}), or another card.", ct.noun(), ct.code(), cells_words(ct))));
+        return Err(CmdError::refused(format!("{who} is a {}; pick a {} channel ({}), or another slot.", ct.noun(), ct.code(), cells_words(ct))));
     }
     let want = crate::plc::points::card_points(doc, c);
     if roles_of(s) != want {
         let names: Vec<&str> = want.iter().map(|r| r.word()).collect();
-        let cell = crate::plc::points::cell_of_card(doc, c, ct).map_or_else(|| "another card".to_string(), |k| format!("a {k} cell"));
+        let cell = crate::plc::points::cell_of_card(doc, c, ct).map_or_else(|| "another slot".to_string(), |k| format!("a {k} cell"));
         return Err(CmdError::refused(format!("{who}'s channels have the points {}; pick {cell}.", names.join(" "))));
     }
     let n = channel_count(doc, c);
@@ -275,7 +275,7 @@ pub fn join(doc: &Document, c: DeviceId, s: &Starter, named: Option<u32>, extra:
             i
         }
         None => next_free.ok_or_else(|| {
-            CmdError::refused(format!("{who}'s {n} channels are all drawn. Raise its channel count in Properties, or pick another card."))
+            CmdError::refused(format!("{who}'s {n} channels are all drawn. Raise its channel count in Properties, or pick another slot."))
         })?,
     };
     let count = numbered_for(doc, c, Some(index));

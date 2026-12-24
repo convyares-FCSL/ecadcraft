@@ -82,7 +82,9 @@ impl Net {
     fn read(&self) -> Vec<Option<(f64, bool)>> {
         let doc = self.doc();
         let loads = NetLoads::of(&doc, &load_tree::tree(&doc));
-        (0..self.wires.len()).map(|w| loads.wire(&doc, WireId(1 + w as u128))).collect()
+        (0..self.wires.len())
+            .map(|w| loads.wire(&doc, WireId(1 + w as u128)).filter(|l| l.amps > 0.0).map(|l| (l.amps, l.all_of.is_some())))
+            .collect()
     }
 
     /// What each wire carries when the loads are fed by the wires `on` only, a tree: the loads that lose their supply when

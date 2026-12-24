@@ -23,7 +23,7 @@ starts its last-used tool. A greyed item is a tool that does not exist yet; its 
 | Text | T | Text, Note, Revision cloud |
 | Device | – | Symbol, Connector |
 | Terminal | – | Terminal, Terminals across wires, Draw a jumper bar, Renumber…; the Terminal manager at the foot (terminal blocks and strips) |
-| PLC | – | Rack overview, Detail page…, Card…, Channel… |
+| PLC | – | PLC nodes and slots, Detail page…, Slot…, Channel… |
 | Wire | W | Wire, Bridge, Continuation |
 | Cable | C | Cable slash, Continue cable |
 | Location | – | Location box, Function box |
@@ -128,6 +128,9 @@ Keys act on the selection while the pointer is over the page and nothing prompts
 | Ctrl+D | Duplicate |
 | F2 | Edit the selected device's tag: the command line asks for the new tag at once (with no device selected it says so) |
 | Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z) | Undo, redo; also while a tool runs |
+
+A copied device takes the next free tag and has the same parts. Its symbols copied together are one new device; a symbol
+copied by itself is a device of its own.
 
 To move, select the objects and right-click for **Move** (the wheel of several objects), or type
 `move` in the command window and give a base point and a second point. A wire attached to a moved

@@ -224,11 +224,11 @@ pub const STARTERS: &[Starter] = &[
     // ---- PLC card bodies; channels join as `di`/`do`.
     card(K::Plccpu, "PLC CPU", &["plc", "cpu", "controller", "card"], pc(1)),
     card(K::Plcps, "PLC power supply", &["plc", "power", "card"], pc(2)),
-    card(K::Plcdi, "PLC digital input card", &["plc", "di", "input", "card"], pc(3)).quiet_at(Quiet::All),
-    card(K::Plcdq, "PLC digital output card", &["plc", "dq", "do", "output", "card"], pc(4)).quiet_at(Quiet::All),
-    card(K::Plcai, "PLC analogue input card", &["plc", "ai", "analogue", "card"], pc(5)).quiet_at(Quiet::All),
-    card(K::Plcao, "PLC analogue output card", &["plc", "ao", "analogue", "card"], pc(6)).quiet_at(Quiet::All),
-    card(K::Plcrtd, "PLC RTD card", &["plc", "rtd", "temperature", "card"], pc(7)).quiet_at(Quiet::All),
+    card(K::Plcdi, "PLC digital input slot", &["plc", "di", "input", "card"], pc(3)).quiet_at(Quiet::All),
+    card(K::Plcdq, "PLC digital output slot", &["plc", "dq", "do", "output", "card"], pc(4)).quiet_at(Quiet::All),
+    card(K::Plcai, "PLC analogue input slot", &["plc", "ai", "analogue", "card"], pc(5)).quiet_at(Quiet::All),
+    card(K::Plcao, "PLC analogue output slot", &["plc", "ao", "analogue", "card"], pc(6)).quiet_at(Quiet::All),
+    card(K::Plcrtd, "PLC RTD slot", &["plc", "rtd", "temperature", "card"], pc(7)).quiet_at(Quiet::All),
     card(K::Plciol, "PLC IO-Link master", &["plc", "io-link", "iol", "card"], pc(8)).quiet_at(Quiet::All),
     // ---- Multi-level terminal blocks. Geometry, points and bridges come from
     // `terminal_block_types`; `terminal_block_fuse` shares `fuse_terminal_block`'s drawing.
@@ -265,9 +265,9 @@ pub const STARTERS: &[Starter] = &[
     lvl(K::TerminalBlockFuse, "Fuse terminal (strip position)", &["fuse terminal", "fuse", "terminal"], mt(20)),
     // ---- A head module (a rack of its own), a power module and a
     // communication module, as card bodies.
-    card(K::Plcim, "PLC head module", &["plc", "im", "interface", "head", "remote", "station", "card"], pc(9)),
-    card(K::Plcpm, "PLC power module", &["plc", "pm", "power", "card"], pc(10)),
-    card(K::Plccm, "PLC communication module", &["plc", "cm", "communication", "fieldbus", "card"], pc(11)).quiet_at(Quiet::All),
+    card(K::Plcim, "PLC bus coupler", &["plc", "im", "interface", "head", "remote", "station", "card"], pc(9)),
+    card(K::Plcpm, "PLC power feed slot", &["plc", "pm", "power", "card"], pc(10)),
+    card(K::Plccm, "PLC communication slot", &["plc", "cm", "communication", "fieldbus", "card"], pc(11)).quiet_at(Quiet::All),
     // ---- One channel cell per card type with channels; cells side
     // by side read as the card. Every point is quiet (a spare channel is normal).
     cell(K::Chdi, "PLC digital input channel", &["plc", "di", "input", "channel"], CT::Di, pc(12)),

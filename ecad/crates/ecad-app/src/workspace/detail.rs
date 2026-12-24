@@ -184,6 +184,8 @@ pub(crate) fn later(label: &'static str, why: &'static str) -> Prop {
 /// A folding section.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct Section {
+    /// A node's address form is drawn in it, after its values.
+    pub(crate) addresses: bool,
     pub(crate) title: &'static str,
     pub(crate) hint: String,
     pub(crate) props: Vec<Prop>,
@@ -212,7 +214,7 @@ pub(crate) struct PartLine {
     pub(crate) n: u8,
     pub(crate) qty: String,
     pub(crate) description: String,
-    /// What the BOM calls it with no description of its own (an enclosure's size).
+    /// The hint where no description is typed: what the BOM calls it (an enclosure's size), or that it is a new part.
     pub(crate) described: String,
     pub(crate) maker: String,
     pub(crate) part_number: String,
@@ -366,6 +368,10 @@ pub struct FieldStore {
     owner: Option<FieldOwner>,
     fields: std::collections::BTreeMap<(u8, &'static str), (String, String)>,
     pub(crate) error: Option<String>,
+    /// The section whose own field was written last: a refusal of it shows there, else in Parts (BOM).
+    wrote: Option<&'static str>,
+    /// The node's addressing as it is being set.
+    pub(crate) addresses: crate::plc::addresses::Form,
     /// The part line picked in Parts (BOM), by its place in the list.
     picked: usize,
     /// The fields the project shows by another name (Settings ▸ Checks).
@@ -556,10 +562,24 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
             let done = r.lost_focus() || (r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
             if done && e.1.trim() != e.0.trim() {
                 out.push(Out::Line(f.on.line(f.key, &e.1)));
+                store.wrote = Some(sec.title);
             }
         }
+        if let Some(e) = store.error.as_ref().filter(|_| store.wrote == Some(sec.title)) {
+            ui.add(egui::Label::new(egui::RichText::new(e).size(ui_type::SMALL.size).color(ecad_widgets::color(s.error))).wrap());
+        }
+        if sec.addresses
+            && let Some(line) = crate::plc::addresses::show(ui, &mut store.addresses, writable)
+        {
+            out.push(Out::Line(line));
+            store.wrote = Some(sec.title);
+        }
         if let Some(parts) = &sec.parts {
-            out.extend(parts_rows(ui, parts, store, writable));
+            let asks = parts_rows(ui, parts, store, writable);
+            if asks.iter().any(|a| matches!(a, Out::Line(_) | Out::Refused(_))) {
+                store.wrote = None;
+            }
+            out.extend(asks);
         }
         if !sec.actions.is_empty() {
             ui.horizontal_wrapped(|ui| {
@@ -794,7 +814,7 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
             ui.add(prim::Button::new(tr!("workspace.detail.add_catalogue")).small().disabled(crate::text::label(CATALOGUE_COMES)));
         });
     }
-    if let Some(e) = &store.error {
+    if let Some(e) = store.error.as_ref().filter(|_| store.wrote.is_none()) {
         ui.add(egui::Label::new(egui::RichText::new(e).size(ui_type::SMALL.size).color(ecad_widgets::color(s.error))).wrap());
     }
     out
@@ -936,7 +956,8 @@ fn part_buttons(ui: &mut egui::Ui, c: DeviceId, lines: &[PartLine], words: (&str
         ui.spacing_mut().item_spacing.x = space::XS;
         if ui.add_enabled(can, prim::Button::new(add).small()).clicked() {
             let line = bom::LineParams {
-                description: Some(Some(ecad_electrical::commands::input::TextOrNumber::Text(tr!("workspace.detail.new_part").to_string()))),
+                // One piece, and nothing typed yet.
+                qty: Some(Some(ecad_electrical::commands::input::TextOrNumber::Number(1.into()))),
                 ..Default::default()
             };
             out.push(run(&bom::PartlineParams { device: Some(c.into()), add: Some(bom::AddParam::One(Box::new(line))), ..Default::default() }));
@@ -1041,6 +1062,11 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
     t.panel.devices.store.item = item.zip(t.project.clone()).and_then(|(i, p)| {
         p.read(&mut t.cad.session, |p, _| p.ledger.document().loose_parts().get(&i).map(|x| (i, PartLine::of_item(x)))).ok().flatten()
     });
+    if let Some(Selected::Node(_)) = key
+        && let Some(node) = t.dialogs.reports.as_ref().and_then(|r| r.io.node())
+    {
+        crate::plc::addresses::begin(t, node);
+    }
     let mut slot_edit = None;
     if let Some(r) = t.dialogs.reports.as_mut() {
         r.io.slot_info = slot_info;
@@ -1271,7 +1297,8 @@ pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::repo
             // What is typed is the line's own quantity; `parts_rows` says the total beside it.
             qty: r.each.clone().unwrap_or_else(|| r.qty.clone()),
             description: own(&r.description),
-            described: String::new(),
+            // The hint where none is typed; never stored, nor on the BOM.
+            described: tr!("workspace.detail.new_part").to_string(),
             maker: own(&r.maker),
             part_number: own(&r.part_number),
             supplier: own(&r.supplier),

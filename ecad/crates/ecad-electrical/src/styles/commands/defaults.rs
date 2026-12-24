@@ -200,7 +200,7 @@ pub fn ops(doc: &Document, entry: &Entry, level: Level, target: Target, value: O
     }
     if level == Level::Object && crate::properties::commands::plc::is_typed_default(entry.key) {
         return Err(CmdError::refused(format!(
-            "{} A PLC rack's or card's own value is its field: setprop {{\"device\": …, \"key\": \"{}\"}}.",
+            "{} A PLC node's or slot's own value is its field: setprop {{\"device\": …, \"key\": \"{}\"}}.",
             level_refused(entry, level),
             entry.key
         )));

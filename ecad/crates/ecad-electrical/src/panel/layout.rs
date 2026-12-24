@@ -15,6 +15,7 @@ use ecad_model::document::sheet::{keep_out, margins_of, sheet_of, unit_scale};
 use ecad_model::objects::panel::{Axis, CableEntry, Crop, Face, FacePt, PanelView, Scale, Size2, ViewFaces};
 use ecad_model::{Document, Enclosure, PageId, PageKind, PanelItemKind, Word};
 
+use crate::panel::geometry::Rect;
 use crate::panel::notes::Side;
 
 /// Paper millimetres between the plate and the door.
@@ -236,6 +237,20 @@ impl FaceLayout {
     /// Face millimetres `mm` in drawing units, at the page's scale.
     pub fn face(&self, mm: f64) -> f64 {
         mm / self.scale.n() * self.unit
+    }
+
+    /// The part of `face` of `enc` the view shows, as a box on the page.
+    pub fn shown_box(&self, enc: &Enclosure, face: Face) -> Option<crate::panel::labels::Box2> {
+        match self.window {
+            Some(w) if w.face != face => None,
+            Some(w) => self.to_page(w.face, w.lo).zip(self.to_page(w.face, w.hi)),
+            None => enc.face(face).and_then(|s| self.box_on_page(face, &Rect { x0: 0.0, y0: 0.0, x1: s.width.0, y1: s.height.0 })),
+        }
+    }
+
+    /// The box on the page that `r` of `face` is drawn as; `None` for a face the page does not show.
+    pub fn box_on_page(&self, face: Face, r: &Rect) -> Option<crate::panel::labels::Box2> {
+        Some((self.to_page(face, FacePt::new(r.x0, r.y0))?, self.to_page(face, FacePt::new(r.x1, r.y1))?))
     }
 
     /// The page position of point `p` on `face`; `None` for a door the enclosure lacks or a face the view does not

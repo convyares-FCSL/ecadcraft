@@ -87,9 +87,7 @@ impl ReportModels {
     /// in positions (a three-level terminal is one part), in catalogue order.
     pub(super) fn strip_bom(&self, s: &crate::terminal_strips::strip_model::StripData, location: Option<String>) -> Vec<BomRow> {
         let mut out = Vec::new();
-        if !s.on_bom {
-            return out;
-        }
+        let tags = if s.tagged { vec![s.tag.clone()] } else { Vec::new() };
         for t in &s.types {
             if !t.on_bom() {
                 continue;
@@ -97,9 +95,10 @@ impl ReportModels {
             out.push(BomRow {
                 location: location.clone(),
                 qty: Qty::count(t.qty()),
-                tags: vec![s.tag.clone()],
+                tags: tags.clone(),
                 devices: vec![s.component],
                 description: Some(t.description.clone()),
+                described: t.described,
                 maker: t.maker.clone(),
                 part_number: t.part_number.clone(),
                 article: t.article_number.clone().map(Agreed::All),
@@ -112,9 +111,10 @@ impl ReportModels {
             out.push(BomRow {
                 location: location.clone(),
                 qty: Qty::count(a.qty),
-                tags: vec![s.tag.clone()],
+                tags: tags.clone(),
                 devices: vec![s.component],
                 description: Some(a.description.clone()),
+                described: a.described,
                 maker: a.maker.clone(),
                 part_number: a.part_number.clone(),
                 article: a.article_number.clone().map(Agreed::All),
@@ -145,7 +145,7 @@ impl ReportModels {
         let article = agreed(&es, |e| e.article_number.as_deref(), FieldId::PartOrderCode.label());
         let supplier = agreed(&es, |e| e.supplier.as_deref(), FieldId::PartSupplier.label());
         let ratings = rating_cells(&es);
-        BomRow {
+        let mut row = BomRow {
             location,
             qty,
             metres: first.metres && stock.is_none(),
@@ -153,8 +153,8 @@ impl ReportModels {
             stock,
             overflow,
             tags,
-            // The part's own words where any entry has them; the devices may each say what they are for.
-            description: es.iter().find(|e| e.described).unwrap_or(first).description.clone(),
+            description: first.description.clone(),
+            described: first.described,
             maker: first.maker.clone(),
             part_number: first.part_number.clone(),
             article,
@@ -165,7 +165,17 @@ impl ReportModels {
             item: es.iter().all(|e| e.is_item()),
             devices,
             ..BomRow::default()
+        };
+        if es.len() > 1 {
+            let words = |e: &&Entry| Words {
+                maker: e.maker.clone(),
+                part_number: e.part_number.clone(),
+                description: e.description.clone(),
+                described: e.described,
+            };
+            row.worded(es.iter().map(words).collect());
         }
+        row
     }
 
     /// What the entries `es` of one part add up to: their quantities, or the pieces of its stock length their cuts take.
@@ -207,6 +217,7 @@ impl ReportModels {
                     tags: if e.per_sub() { e.tags() } else { Vec::new() },
                     devices: vec![c],
                     description: e.description.clone(),
+                    described: e.described,
                     maker: e.maker.clone(),
                     part_number: e.part_number.clone(),
                     article: e.article_number.clone().map(Agreed::All),
@@ -227,22 +238,22 @@ impl ReportModels {
         self.bom_with(group, self.view.nested)
     }
 
-    /// One wire row per distinct (part number, colour,
-    /// cross-section) among wires whose category has a part number; Qty in metres, the wires ×
-    /// the category's allowance rounded up to 0.5 m (an estimate); with no allowance, no Qty.
+    /// One wire row per distinct (part number, manufacturer, colour, cross-section) among wires whose category has a part
+    /// number; Qty in metres, each wire's category's allowance together ([`wire_types::estimate`]); with no allowance, no
+    /// Qty.
     pub fn wire_bom(&self) -> Vec<BomRow> {
-        let mut groups: BTreeMap<(String, String, String), (usize, f64, Option<String>, Option<String>)> = BTreeMap::new();
+        let mut groups: BTreeMap<_, (usize, f64, Option<String>)> = BTreeMap::new();
         for w in self.wires.values() {
             let Some((pn, maker, description, allowance)) = &w.part else { continue };
-            let key = (pn.clone(), w.colour.clone().unwrap_or_default(), w.cross_section.clone().unwrap_or_default());
-            let g = groups.entry(key).or_insert((0, *allowance, maker.clone(), description.clone()));
+            let key = (pn.clone(), maker.clone(), w.colour.clone().unwrap_or_default(), w.cross_section.clone().unwrap_or_default());
+            let g = groups.entry(key).or_insert((0, 0.0, description.clone()));
             g.0 += 1;
+            g.1 += allowance;
         }
         groups
             .into_iter()
-            .map(|((pn, colour, cs), (n, allowance, maker, description))| {
-                let metres = (n as f64 * allowance * 2.0).ceil() / 2.0;
-                let qty = if metres.is_finite() && metres > 0.0 { Qty((metres * 1000.0).round().min(u64::MAX as f64 / 2.0) as u64) } else { Qty(0) };
+            .map(|((pn, maker, colour, cs), (n, metres, description))| {
+                let qty = wire_types::estimate(metres);
                 let what = [
                     Some(description.unwrap_or_else(|| "Wire".into())),
                     (!cs.is_empty()).then_some(cs),
@@ -258,6 +269,8 @@ impl ReportModels {
                     qty,
                     metres: true,
                     description: Some(format!("{what} ({note})")),
+                    described: true,
+                    words: Vec::new(),
                     maker,
                     part_number: Some(pn),
                     item: true,
@@ -339,12 +352,13 @@ impl ReportModels {
                 let first = set.iter().next()?.clone();
                 let loc = lk.location();
                 let mut rows = vec![self.entry_row(set, loc.clone())];
-                // A device row of its own is followed by its lines.
-                if let Some((Owner::Device(c), 0)) = pk.3 {
+                // A device row of its own is followed by its lines; one among the Consumables is not.
+                if let (Some((Owner::Device(c), 0)), false) = (pk.3, lk.consumable) {
                     let halves = self.headed_halves(c);
-                    let under_half =
-                        |r: &BomRow| r.line.and_then(|n| self.entry(Owner::Device(c), n)).is_some_and(|e| halves.contains(&e.tag.as_str()));
-                    rows.extend(self.line_rows(c, &loc).into_iter().filter(|r| !under_half(r)));
+                    // A connector's line whose half is somewhere else is listed there.
+                    let elsewhere = |e: &Entry| halves.contains(&e.tag.as_str()) || e.location != loc;
+                    let not_here = |r: &BomRow| r.line.and_then(|n| self.entry(Owner::Device(c), n)).is_some_and(elsewhere);
+                    rows.extend(self.line_rows(c, &loc).into_iter().filter(|r| !not_here(r)));
                 }
                 Some((lk.clone(), first, rows))
             })
@@ -378,20 +392,22 @@ impl ReportModels {
     }
 
     /// Nested layout: the part lines with no row to follow (their device, or their connector half, buys nothing of its
-    /// own, so it has no row), each tagged with its device's or half's tag and sorted as that row would be.
+    /// own, so it has no row, or the connector's row is at another location), each tagged with its device's or half's
+    /// tag and sorted as that row would be.
     fn unheaded_lines(&self) -> Vec<(LocKey, EntrySort, Vec<BomRow>)> {
         let mut out = Vec::new();
-        // A main part among the Consumables is no row to follow either.
-        let away = self.entries.values().filter(|e| e.consumable && e.line == 0).filter_map(|e| e.owner.device());
-        for c in away.chain(self.no_part.iter().copied()).collect::<BTreeSet<_>>() {
+        // A strip's lines follow its terminals; a main part among the Consumables is no row to follow.
+        let with_lines = self.entries.keys().filter(|(_, n)| *n > 0).filter_map(|(o, _)| o.device());
+        for c in with_lines.filter(|c| !self.strips.strips.contains_key(c)).collect::<BTreeSet<_>>() {
             let o = Owner::Device(c);
             let headed = self.headed_halves(c);
+            let main = self.entry(o, 0).filter(|m| !m.consumable).map(|m| &m.location);
             for (k, e) in self.entries.range((o, 1)..=(o, u8::MAX)) {
-                if headed.contains(&e.tag.as_str()) {
+                if headed.contains(&e.tag.as_str()) || main == Some(&e.location) {
                     continue;
                 }
                 let Some(mut r) = self.line_rows(c, &e.location).into_iter().find(|r| r.line == Some(k.1)) else { continue };
-                r.tags = vec![e.tag.clone()];
+                r.tags = if e.tag.is_empty() { Vec::new() } else { vec![e.tag.clone()] };
                 out.push((e.loc_key(), (false, tag_key(&e.tag), o, k.1), vec![r]));
             }
         }
@@ -426,6 +442,11 @@ impl ReportModels {
             ka.cmp(&kb).then(a.conductor.cmp(&b.conductor))
         });
         v
+    }
+
+    /// The wire rows in no order, for a count (no sort).
+    pub fn wires_unordered(&self) -> impl Iterator<Item = &WireRow> {
+        self.wires.values()
     }
 
     /// The cable rows in no order, for a count (no sort).
@@ -538,7 +559,7 @@ fn agreed<'e>(es: &[&'e Entry], of: impl Fn(&'e Entry) -> Option<&'e str>, label
     let mut groups: Vec<(Option<&str>, Vec<String>)> = Vec::new();
     for e in es {
         let v = of(e);
-        let who = if e.is_item() { e.description.clone().unwrap_or_else(|| "an item".into()) } else { e.tag.clone() };
+        let who = if e.is_item() { e.description.clone().unwrap_or_else(|| "an item".into()) } else { e.device_words() };
         match groups.iter_mut().find(|(x, _)| *x == v) {
             Some((_, w)) => {
                 if !w.contains(&who) {

@@ -123,5 +123,15 @@ impl std::ops::Deref for CurrentShell {
     }
 }
 
+impl crate::tokens::hue::Hue {
+    /// Its value in the theme on screen.
+    pub fn shown(self) -> ecad_model::palette::Color {
+        match theme() {
+            Theme::Dark => self.dark,
+            Theme::Light => self.light,
+        }
+    }
+}
+
 /// The shell's colour set in use (Slate Dark or Light, [`set_theme`]).
 pub const SHELL: CurrentShell = CurrentShell;

@@ -266,7 +266,7 @@ fn the_page_title_pattern_is_bounded() {
 fn the_rack_sheet_draws_a_heading_and_tiles_per_rack() {
     let F { mut h, .. } = fixture(5110);
     let page: PageId = id(&h.run("newpage", json!({"generated": "plcrack"})).unwrap(), "page");
-    assert_eq!(h.doc().pages().get(&page).map(|p| p.title.to_string()).as_deref(), Some("PLC racks"));
+    assert_eq!(h.doc().pages().get(&page).map(|p| p.title.to_string()).as_deref(), Some("PLC nodes"));
     assert_eq!(sheets_of(&mut h, page), 1);
     let t = texts(&mut h, page);
     assert!(t.iter().any(|x| x == "-A01 \u{b7} CPU \u{b7} 32 slots, 3 used"), "{t:?}");
@@ -524,7 +524,7 @@ fn a_large_address_style_raises_plc_text_wide() {
 #[test]
 fn the_release_lists_the_racks_or_says_why_not() {
     let slot = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "plc-racks").expect("a plc-racks slot");
-    assert_eq!((slot.suffix, slot.missing_why), (" PLC racks.csv", "No PLC racks."));
+    assert_eq!((slot.suffix, slot.missing_why), (" PLC nodes.csv", "No PLC nodes."));
     let F { mut h, .. } = fixture(5150);
     let d = h.doc();
     let t = h.cfg(|p| (slot.build)(&d, p.reports())).expect("a table");

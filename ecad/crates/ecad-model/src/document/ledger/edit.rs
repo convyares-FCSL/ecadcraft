@@ -174,8 +174,10 @@ impl Ledger {
         Ok(id)
     }
 
-    /// Compare the kept nets with a fresh build after `what`, and keep the fresh ones when they differ.
-    pub(super) fn renew_nets(&mut self, what: &str) {
+    /// Compare the kept nets with a fresh build after `what`, and keep the fresh ones when they differ
+    /// ([`Ledger::nets_renewed`]). For a step that writes the difference of two states, not one edit: a merge does it
+    /// itself, a Restore's caller and that of an undo or redo of either ask for it.
+    pub fn renew_nets(&mut self, what: &str) {
         if self.doc.renew_nets() {
             self.health.nets_renewed = self.health.nets_renewed.saturating_add(1);
             self.health.diagnostics.push(format!("the kept nets were wrong after {what} (step {}); they were built again", self.head()));

@@ -156,6 +156,9 @@ wire leaves the spine, and a thin tail to each wire end with its core label and 
 - Thick and thin show with lineweights on, which ECAD turns on when it opens or creates a project.
 - A cable of one wire is not offered a fan. A fan cable with only one of its wires on a page is
   drawn traditional there. At a reference end the fan stops at the reference's flag.
+- Where a cable goes on to another page, its **flag** (the arrow box with the page reference) is as wide as the cable's
+  cores on that page, however many there are and whichever way they run. Each core meets the flag, and none runs through its
+  text.
 
 Typed: `cableview {"cable":"<id>"}` switches one cable (`"view":"fan"` or `"traditional"` sets
 it); `cableview {}` lists every cable's view. `cablefan {"cable":"<id>","end":"A","at":[x,y]}`

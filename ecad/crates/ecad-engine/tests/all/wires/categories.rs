@@ -380,6 +380,36 @@ fn bom_wire_rows_and_the_allowance() {
     assert_eq!(s(&zero["qty"]), "", "allowance 0 gives an empty Qty: {zero}");
 }
 
+/// The metres of part `W-1` the BOM lists.
+fn metres(h: &mut H) -> f64 {
+    bom(h).iter().filter(|r| s(&r["part_number"]) == "W-1").filter_map(|r| num(&r["qty"])).sum()
+}
+
+/// Two wire types bought under one part number each add their own allowance.
+#[test]
+fn bom_wire_metres_are_each_types_own() {
+    let mut h = H::new(0x50b_1503);
+    for (id, allowance) in [("dc24", 1), ("dc0", 4)] {
+        let fields = json!({"part_number": "W-1", "allowance": allowance, "colours": "BU", "size": "1"});
+        h.run("setstyle", json!({"catalogue": "wire", "id": id, "fields": fields})).unwrap();
+    }
+    wire_at(&mut h, 20.0, Some("24V"));
+    wire_at(&mut h, 40.0, Some("0V"));
+    assert_eq!(metres(&mut h), 5.0, "1 m of the one and 4 m of the other");
+}
+
+/// A cable's core is bought with its cable: its wire type's part adds no metres for it.
+#[test]
+fn a_cables_core_adds_no_wire_to_the_bom() {
+    let mut h = H::new(0x50b_1504);
+    h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"part_number": "W-1", "allowance": 1}})).unwrap();
+    let a = wire_at(&mut h, 20.0, Some("24V"));
+    wire_at(&mut h, 40.0, Some("24V"));
+    assert_eq!(metres(&mut h), 2.0);
+    h.run("cableadd", json!({"wires": [a.hex()]})).unwrap();
+    assert_eq!(metres(&mut h), 1.0, "one of the two is a core now");
+}
+
 // --------------------------------------------------------- the potentials table
 
 /// `wiresettings` potentials take no colour or cross-section; the read shows none.

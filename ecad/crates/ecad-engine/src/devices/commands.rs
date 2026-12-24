@@ -41,7 +41,7 @@ pub(crate) const TYPED: &[Typed] = &[Typed::of::<Place>(), Typed::of::<Convertco
 
 /// Places a starter symbol (`symbol`, see `symbols`) as a new device or as another symbol of one (`device`; `tag`
 /// names a new device or adds to the device that has it); also a continuation, a terminal level, a
-/// connector half or pin, a PLC channel or card, or a project symbol. Without `symbol`, `device` and `tag`, it
+/// connector half or pin, a PLC channel or slot, or a project symbol. Without `symbol`, `device` and `tag`, it
 /// places `definition`. `function` and `location` say what happens to the proposals.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -63,7 +63,7 @@ pub struct PlaceParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub definition: Option<DefinitionId>,
     /// The device to add the symbol to: its ID or any tag the app prints for it (`-K01`, a sub-part's `-B07 X01`, a
-    /// slot card's `-N01 Slot03`).
+    /// PLC slot's `-N01 Slot03`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<String>,
     /// A new device's tag, or the device that has that tag. A terminal strip is one device: placing a terminal
@@ -93,11 +93,11 @@ pub struct PlaceParams {
     /// A PLC channel: its number (default the next free channel).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel: Option<TextOrNumber>,
-    /// A PLC card: its rack, an id or a tag (null: no rack; absent: the last card's, else the only
+    /// A PLC slot: its node, an id or a tag (null: no node; absent: the last slot's, else the only
     /// one).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub rack: Option<Option<String>>,
-    /// A PLC card: its slot (default the next free one).
+    /// A PLC slot: its number (default the next free one).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slot: Option<TextOrNumber>,
     /// The function proposal: propose (the default), move, keep, or a code.
@@ -110,8 +110,8 @@ pub struct PlaceParams {
     /// device this symbol makes, and a first contact takes its numbers from them. Refused with a device that exists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contacts: Option<String>,
-    /// A new PLC card made by its first channel cell: its channel count, 1–256 (absent: the project's
-    /// `plc.<type>.channels`), so its pins are numbered for that count from the first channel. Refused with a card that
+    /// A new PLC slot made by its first channel cell: its channel count, 1–256 (absent: the project's
+    /// `plc.<type>.channels`), so its pins are numbered for that count from the first channel. Refused with a slot that
     /// exists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channels: Option<u32>,
@@ -241,7 +241,7 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
         return Err(CmdError::refused(CONTACTS_WITH_DEVICE_SYMBOL));
     }
     if params.channels.is_some() && ecad_electrical::plc::channels::cell_type(starter).is_none() {
-        return Err(CmdError::refused("`channels` goes with a new card's first channel cell; plcadd takes it for a card body."));
+        return Err(CmdError::refused("`channels` goes with a new slot's first channel cell; plcadd takes it for a slot."));
     }
     // A continuation is a tagless component of its own.
     if starter.kind == ecad_electrical::symbols::Kind::Tagless {

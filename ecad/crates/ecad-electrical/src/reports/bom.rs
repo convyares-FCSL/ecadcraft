@@ -624,6 +624,18 @@ pub(crate) fn main_consumable(d: &ecad_model::Device) -> bool {
     ticked.unwrap_or(matches!(d.device_type, ecad_model::objects::devices::DeviceType::Busbar(_)))
 }
 
+/// Whether something to buy is typed on device `d`: its own part, a further line or a connector half's part, or it is a
+/// strip, which is its terminals.
+pub(crate) fn holds_parts(d: &ecad_model::Device) -> bool {
+    use ecad_model::objects::devices::DeviceType;
+    let of_its_type = match &d.device_type {
+        DeviceType::TerminalStrip(_) => true,
+        DeviceType::Connector(x) => [false, true].map(|plug| x.half(plug)).iter().any(|h| h.manufacturer.is_some() || h.part_number.is_some()),
+        _ => false,
+    };
+    of_its_type || !d.accessories.is_empty() || d.main.as_deref().is_some_and(ecad_model::objects::parts::PartLine::is_bought)
+}
+
 /// The part set of `c`, line 0 first; empty when `c` has no part lines (the section is then not
 /// shown).
 pub fn part_set(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {

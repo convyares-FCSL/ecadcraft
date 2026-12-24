@@ -176,8 +176,8 @@ impl DeviceGroup {
             DeviceGroup::Indicator => "Indicator",
             DeviceGroup::TerminalStrip => "Terminal strip",
             DeviceGroup::Connector => "Connector",
-            DeviceGroup::PlcRack => "PLC station",
-            DeviceGroup::PlcModule => "PLC module",
+            DeviceGroup::PlcRack => "PLC node",
+            DeviceGroup::PlcModule => "PLC slot",
             DeviceGroup::Busbar => "Busbar",
             DeviceGroup::General => "General",
         }

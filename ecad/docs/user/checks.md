@@ -91,7 +91,7 @@ or `"name": ""` takes the level below's; `"reset": true` removes the level's rul
 company's again. Copying a standard from another project brings its rules.
 
 Every field is counted, by its object: devices, part lines and accessories, items, enclosures, rails and
-trunking runs, wires, cables, pages, terminal strips and their accessories, connectors, PLC cards and
+trunking runs, wires, cables, pages, terminal strips and their accessories, connectors, PLC slots and
 channels, and locations and functions. Some objects are counted in a particular way:
 
 - A **cable type** is counted once if any cable uses it; a type no cable uses buys nothing.
@@ -101,11 +101,11 @@ channels, and locations and functions. Some objects are counted in a particular 
 - A **connector**'s location per half counts when a half has no location of its own and the connector has
   none either.
 - A **PLC channel** counts when it is used or reserved: a spare one has nothing to say. An address the rule gives is
-  not blank; one is when the address style is `none` and none is typed. A **PLC card**'s address counts when it has
-  channels and neither a start of its own nor one from its rack.
+  not blank; one is when the address style is `none` and none is typed. A **PLC slot**'s address counts when it has
+  channels and neither a start of its own nor one from its node.
 
 A device's rating has its own row per device (**Device with no rating**). A page's title, a connector's family
-(plain unless another is chosen), a PLC card's function and a channel's safe state (an output has the project's when it
+(plain unless another is chosen), a PLC slot's PLC type and a channel's safe state (an output has the project's when it
 has none of its own, an input has none) always hold a value, so requiring them lists
 nothing; the screen says so.
 
@@ -151,9 +151,9 @@ What they do not see:
 - A pole bypassed through another device, such as a second contact left closed across it.
 - A supply that goes nowhere at a device none of whose poles is wired through: it looks like a device still being drawn.
 - A supply that goes nowhere when the same line also feeds something else, ends in a free line, an arrow with no partner
-  or a plug with no mate, or comes to a sensor, a PLC card or a general device: the check can't tell what those
+  or a plug with no mate, or comes to a sensor, a PLC slot or a general device: the check can't tell what those
   need, so it stays quiet. A line that also goes on to a breaker is still reported.
-- Terminals not joined that go to a sensor, a PLC card, a breaker or a general device, and terminals with no wire or no
+- Terminals not joined that go to a sensor, a PLC slot, a breaker or a general device, and terminals with no wire or no
   potential.
 
 Terminals not joined can also be a false alarm: a second supply of the same potential that comes in from outside and is
@@ -242,6 +242,7 @@ Two DC supplies of one voltage are an error until both have their supply typed i
 | One part, two Supplier Part Nos | `article-conflict` | Warning | Fix: **Use … for all**. |
 | Part line names a fuse or position the device lacks | `part-for-missing` | Warning | |
 | Same part listed twice on one device | `part-twice` | Warning | One manufacturer and manufacturer part number on two or more lines of a device, its main part included. Two of a part is quantity 2 on one line. Fixes: **Merge, Qty …** (one line with the quantities added up) and **Remove the repeat** (one line with its own quantity). The main part is the line kept when it is one of them, else the first; its blank fields are filled from the others. Lines that give a different supplier, article number, description or pack size offer no fix: the row says what differs. Lines for another fuse, position, connector half or kit are not repeats, nor are lengths. |
+| Part on a whole connector and on its halves | `connector-part-twice` | Warning | A connector has a part of its own and a half of it has one too. The BOM lists them all: a housing beside its inserts is right, a complete connector beside its halves is bought twice. |
 | No part chosen | `no-part` | Note | A device, connector half, enclosure, rail, trunking run or busbar whose part names nothing to buy, or the gland at a cable's end whose gland type has no part: it has no BOM row. A connector with a part of its own needs none on its halves. Fix: **Choose part…** (the device with Parts (BOM) open; an enclosure or run selected on its panel page); **Go to Standards** for a gland. |
 | Cut longer than its stock length | `cut-too-long` | Warning | A rail, trunking run, busbar, part line or item in metres that is longer than the piece it is cut from: it cannot be made in one piece. The BOM buys the pieces that cover it, used for nothing else. |
 
@@ -315,21 +316,21 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 
 | Shown as | Name | Severity |
 | --- | --- | --- |
-| Two cards in one slot | `slot-twice` | Error |
-| Card names a rack that is not in the project | `rack-missing` | Warning |
-| Card in a slot its rack does not have | `slot-range` | Warning |
-| PLC cards in no rack | `unracked` | Note, count |
+| Slot number given twice in one node | `slot-twice` | Error |
+| Slot names a node that is not in the project | `rack-missing` | Warning |
+| Slot number its node does not have | `slot-range` | Warning |
+| PLC slots in no node | `unracked` | Note, count |
 | Channel drawn twice | `channel-twice` | Error |
-| Channel beyond the card's count | `channel-over` | Warning |
-| Channel drawn as another card type | `channel-type` | Warning |
+| Channel beyond the slot's count | `channel-over` | Warning |
+| Channel drawn as another PLC type | `channel-type` | Warning |
 | Address blocks overlap | `address-overlap` | Warning |
 | Address given twice | `address-twice` | Warning |
 | Address block past byte 65535 | `address-overflow` | Warning |
 | Used channels with no address | `no-address` | Note |
-| Wire runs through a PLC card | `wire-through-card` | Warning |
+| Wire runs through a PLC slot | `wire-through-card` | Warning |
 | PLC texts wider than their cells | `plc-text-wide` | Note |
-| PLC tag given twice in one PLC | `plc-tag-twice` | Error |
-| PLC tag an export leaves out | `plc-tag-chars` | Warning |
+| PLC variable given twice in one PLC | `plc-tag-twice` | Error |
+| PLC variable an export leaves out | `plc-tag-chars` | Warning |
 
 ### Connectors
 

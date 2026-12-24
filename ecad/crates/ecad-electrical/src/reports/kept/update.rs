@@ -336,8 +336,8 @@ impl ReportModels {
             None => (String::new(), None),
         };
         // A connector's lines go under a half (`part.<n>.half`, else
-        // its first drawn half), with that half's tag and location.
-        let halves = crate::connectors::half_rows(doc, c, &mut BoxCache::default());
+        // its first half), with that half's tag and location.
+        let halves = crate::connectors::bom_halves(doc, c, &mut BoxCache::default());
         // Sub-items only where `for` can name some or fuses can be uncovered.
         let fuse_terminal_block = crate::terminal_strips::fuse_terminal_block_of(doc, c).is_some();
         let subs = if fuse_terminal_block { bom::Subs::None } else { bom::sub_items(doc, c) };
@@ -352,7 +352,7 @@ impl ReportModels {
             entries.push(Entry {
                 owner: Owner::Device(c),
                 line: l.n,
-                tag: half.map_or_else(|| tag.clone(), |h| h.tag.clone()),
+                tag: half.filter(|_| !tag.is_empty()).map_or_else(|| tag.clone(), |h| h.tag.clone()),
                 spans: Vec::new(),
                 location: half.map_or_else(|| location.clone(), |h| h.location.value.clone()),
                 description: l.description.clone(),
@@ -539,8 +539,10 @@ impl ReportModels {
     pub(super) fn set_device(&mut self, doc: &Document, c: DeviceId, cache: &mut BoxCache) {
         self.remove_device(c);
         self.remove_entries(Owner::Device(c));
-        let Some(comp) = doc.devices().get(&c).filter(|_| locations::is_device(doc, c)) else {
-            if self.no_part.remove(&c) {
+        // One with no tag (a sub-part taken off its device) is there for the parts it holds only.
+        let named = locations::is_device(doc, c);
+        let Some(comp) = doc.devices().get(&c).filter(|d| named || bom::holds_parts(d)) else {
+            if self.no_part.remove(&c) | self.whole_and_halves.remove(&c) {
                 self.checks_changed += 1;
             }
             return;
@@ -559,24 +561,34 @@ impl ReportModels {
             function: locations::resolve_function(doc, c),
             goto,
         };
-        // A connector has one BOM row per drawn half, kept apart; a part of its own (both halves under one number) and
+        // A connector has one BOM row per half, kept apart; a part of its own (both halves under one number) and
         // its part lines, each under its half (`part.<n>.half`), are entries.
         let connector = crate::connectors::connector_of(doc, c).is_some_and(|x| x.mating);
         // A BOM lists what is bought: a half or a main part that names nothing to buy has no row, and the device is a
         // Checks row instead.
         let bought = comp.main.as_deref().is_some_and(ecad_model::objects::parts::PartLine::is_bought);
         let mut unbought = false;
+        let mut twice = false;
         if connector {
             let (rows, none): (Vec<BomRow>, Vec<BomRow>) =
                 connector_rows(doc, c, cache).into_iter().partition(|r| r.maker.is_some() || r.part_number.is_some());
-            // A connector bought as one part buys both halves.
-            unbought = !none.is_empty() && !bought;
+            // A connector bought as one part buys both halves; one with no half drawn and no part anywhere buys nothing.
+            unbought = (!none.is_empty() || rows.is_empty()) && !bought;
+            twice = bought && !rows.is_empty();
             self.set_connector(c, rows);
         }
         let strip = crate::terminal_strips::strip_of(doc, c).is_some();
         if !strip && !connector && !bought {
             unbought = true;
         }
+        // The row names the parts, so it is worked out again with any change to the device.
+        if self.whole_and_halves.remove(&c) | twice {
+            self.checks_changed += 1;
+        }
+        if twice {
+            self.whole_and_halves.insert(c);
+        }
+        let unbought = unbought && named;
         if unbought != self.no_part.contains(&c) {
             if unbought {
                 self.no_part.insert(c);
@@ -701,18 +713,8 @@ impl ReportModels {
                 ecad_model::registry::styles::field_of(doc, &crate::styles::wire::CATALOGUE, id, "allowance", None).map_or(0.0, |r| r.number());
             Some((pn, f("maker"), f("description"), allowance))
         });
-        let cable = doc
-            .cables_of(w)
-            .into_iter()
-            .filter_map(|k| {
-                let cab = doc.cables().get(&k)?;
-                let tag = cab.tag_shown().unwrap_or_else(|| "?".into());
-                let i = cab.cores.iter().position(|m| m.wire() == Some(w))?;
-                let core = cab.cores.get(i).and_then(|m| m.label_str().map(str::to_string)).unwrap_or_else(|| (i + 1).to_string());
-                Some(format!("{tag} core {core}"))
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
+        let cores = crate::reports::cores_of_wire(doc, w);
+        let cable = cores.iter().map(|(_, tag, core)| format!("{tag} core {core}")).collect::<Vec<_>>().join(", ");
         // A wire between two terminals of one strip is a bridge.
         let cable = match crate::terminal_strips::bridge_of(doc, w) {
             Some(strip) if cable.is_empty() => format!("Bridge {}", crate::devices::tags::tag_shown_of(doc, strip).unwrap_or_else(|| "?".into())),
@@ -724,7 +726,7 @@ impl ReportModels {
             Some(b) => format!("Busbar {}", crate::devices::tags::tag_shown_of(doc, b).unwrap_or_else(|| "?".into())),
             None => cable,
         };
-        let part = if busbar.is_some() { None } else { part };
+        let part = part.filter(|_| crate::reports::wire_types::is_cut(doc, w));
         let page = mid.and_then(|(p, a)| cx.place(doc, p, a));
         let potential = pot.and_then(|p| p.name);
         self.by_potential.entry(potential.as_deref().unwrap_or("").trim().to_lowercase()).or_default().insert(w);

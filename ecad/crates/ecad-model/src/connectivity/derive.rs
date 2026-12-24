@@ -519,7 +519,7 @@ fn references_from(doc: &Document, references: Vec<(RepresentationId, &Represent
             if count > MAX_LISTED_PARTNERS {
                 words.push(format!("+{}", count - MAX_LISTED_PARTNERS));
             }
-            words.join(" ")
+            words.join(", ")
         };
     }
     out

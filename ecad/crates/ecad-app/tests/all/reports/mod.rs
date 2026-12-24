@@ -9,3 +9,4 @@ pub(crate) mod pages;
 pub(crate) mod part_lines;
 pub(crate) mod printed;
 pub(crate) mod ui;
+pub(crate) mod wire_lists;
