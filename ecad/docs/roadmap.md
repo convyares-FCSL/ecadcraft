@@ -257,8 +257,11 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-38 | Hover cards, refusals and command answers never show part of an internal id for a wire, line or cable with no number | `wire 999d8e8d…` in the hover card of a device or a cable, and in some refusals | Use |
 | WIR-47 | A cable's voltage and system typed in its Rating section | Typed with the `rating` command only | Use |
 | WIR-49 | The larger size offered for a volt drop stays within what is worked out | A size above 16 mm² can be offered with a figure that leaves the reactance out | Use |
-| WIR-50 | A net on a second way to a load, through other contacts, carries that load's current | Power goes on through a net once, by the first way it finds, so the wires between two contacts in parallel with another have no load, or too low a one, and are not said to be `known loads only` | Use |
-| WIR-51 | A fuse terminal counts a load fed through another fuse or disconnect terminal of its own strip | The walk leaves out every point of the source's own strip, so the first fuse runs 0 A and the second the load's; Power, the wires between and the first fuse's check read low | Use |
+| WIR-52 | Contacts in parallel with a net's own wire carry a share of what that wire carries | A start button and its sealing contact fed from two places of one net are a second path beside the wire between those places. Their leads read the coil only | Use |
+| WIR-53 | A wire between fuses or supplies that feed each other in a loop says that a draw is left out | Checks warns of the loop (`power-loop`), but the wires, and the source above, read without the draw left out and do not say `at least` | Use |
+| WIR-54 | A load fed through two poles of one breaker in series counts in the wire between the poles and in all that feeds the breaker | A DC or single-phase load on a three-pole motor breaker goes out by one pole and back through the next. The wire between the poles and the wire to the breaker read no known load, and the breaker above reads 0 A with nothing to check | Use |
+| WIR-57 | A ring closed through arrows of one name counts as a ring | Lines drawn in a ring are found; one that goes on by an arrow and comes back by another of its name is not, so its wires can read low. A rail with its own name's arrow at both ends is drawn often and is no ring, so the two have to be told apart | Use |
+| WIR-56 | A load fed by two fuses in parallel counts once in what feeds both | The source above adds it for each fuse, so it reads high | Use |
 | WIR-55 | A split-phase cable that feeds loads to the neutral and loads between its two lines has a volt drop, line by line, as a three-phase cable has | No figure: `single- or three-phase not known`; type its voltage and system | Use |
 
 **Checks**
@@ -627,7 +630,6 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | PAN-22 | A busbar on the panel is the same busbar as in the circuit; with PAN-6 | Two objects, each with a part | Review |
 | PAN-23 | Fans and heaters as device types, and the diversity group kept on the device; with PAN-16 | Both are datasheet values | Review |
 | PAN-24 | Trunking type instead of style, and an IP rating and description on an enclosure | "Style" is slotted, closed or tray; neither field exists | Review |
-| PAN-27 | A supply derated by a worked-out inside temperature says when that temperature rests on the known loads only | The temperature reads `at least`, but the capacity derated by it does not say it may be less | Use |
 
 **Checks**
 

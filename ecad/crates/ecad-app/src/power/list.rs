@@ -152,6 +152,17 @@ fn at_least(c: Cell, known_only: bool) -> Cell {
     }
 }
 
+/// What a supply gives when it may be less: `at most 4.8 A`.
+fn at_most(c: Cell, may_be_less: bool) -> Cell {
+    match c {
+        Cell::Number(value, unit) if may_be_less => {
+            let value_text = format!("{} {unit}", ecad_model::geometry::units::number_text(value, ""));
+            Cell::Quantity { value, text: tr!("power.detail.at_most", value = value_text) }
+        }
+        c => c,
+    }
+}
+
 impl TableSource for CurrentSource {
     type Key = usize;
     fn columns(&self) -> &[Column] {
@@ -172,7 +183,7 @@ impl TableSource for CurrentSource {
             },
             TYPE => Cell::read(crate::text::label(&r.r#type)),
             POTENTIAL => Cell::read(r.potential.clone().unwrap_or_else(|| DASH.into())),
-            CAPACITY => amps(r.capacity),
+            CAPACITY => at_most(amps(r.capacity), r.capacity_at_most),
             RUNNING => at_least(amps(Some(r.running)), r.at_least),
             PEAK => at_least(amps(r.peak), r.at_least),
             USED => r.used.map_or(Cell::Empty, |u| Cell::Meter { value: u / 100.0, mark: self.warn }),
