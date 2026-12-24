@@ -304,7 +304,6 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-7 | More PLC types: CPU, coupler, mixed, communication, position, drive, measurement, safety logic, strain gauge, and your own; RTD and thermocouple are signals of an AI slot | Partly | Owner |
 | PLC-9 | A colour for each PLC type, in the PLC settings | Not built | Owner |
 | PLC-11 | A node drawn with your own symbol placed in one step, with its terminals numbered right from the start | Four steps; numbering to check | Use |
-| PLC-12 | Slot tags printed under the slots | Not built | Use |
 | PLC-13 | Network: ports, the cables between them, VLANs and zones, address checks, and a topology page made from them | Greyed | Owner |
 
 **Project and tests**

@@ -128,39 +128,40 @@ fn square(d: &mut Draw, x: f64, y: f64, s: ChannelState) {
     }
 }
 
-/// One tile with its top-left corner at (x, y).
+/// One tile with its top-left corner at (x, y): its outline, and its tag under it.
 fn tile(doc: &Document, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, t: &Tile, x: f64, y: f64) {
     let draw = |k| ecad_drawing_style::text::fonts::text_draw_of(draws, k, unit);
     let room = Some(TILE_W - 3.0);
     let at = |dy: f64| (x + 1.5, y - dy);
+    let foot_y = y - TILE_H + TILE_TAG;
     if t.kind == TileKind::Free {
-        dashed_rect(d, (x, y - TILE_H), (x + TILE_W, y));
+        dashed_rect(d, (x, foot_y), (x + TILE_W, y));
         d.text(at(4.0), draw(TextKind::TableHeader), &t.head, HAlign::Left, Some(LABEL_ACI), room);
         d.text(at(10.0), draw(TextKind::Tag), &t.tag, HAlign::Left, None, room);
         return;
     }
-    d.rect((x, y - TILE_H), (x + TILE_W, y), THIN_WEIGHT, None);
-    // `Slot 2` and the kind words, the tag, the description (else the
+    d.rect((x, foot_y), (x + TILE_W, y), THIN_WEIGHT, None);
+    d.text((x + TILE_W / 2.0, foot_y - TILE_TAG / 2.0), draw(TextKind::Tag), &t.tag, HAlign::Center, None, Some(TILE_W));
+    // `Slot 2` and the kind words, the description (else the
     // type name), the squares, the range, then `9 of 16 used` and the place of the first run.
     let half = Some(TILE_W / 2.0 - 2.0);
     d.text(at(4.0), draw(TextKind::TableHeader), &t.head, HAlign::Left, Some(LABEL_ACI), half);
     d.text((x + TILE_W - 1.5, y - 4.0), draw(TextKind::TableHeader), &t.kind_words, HAlign::Right, Some(LABEL_ACI), half);
-    d.text(at(10.0), draw(TextKind::Tag), &t.tag, HAlign::Left, None, room);
     let title = if t.title.is_empty() { &t.what } else { &t.title };
-    d.text(at(15.5), draw(TextKind::Table), title, HAlign::Left, None, room);
+    d.text(at(10.0), draw(TextKind::Table), title, HAlign::Left, None, room);
     let shown = SQUARES_PER_ROW * SQUARE_ROWS;
     for (k, s) in t.squares.iter().take(shown).enumerate() {
         let (row, col) = (k / SQUARES_PER_ROW, k % SQUARES_PER_ROW);
         let sx = x + 1.5 + col as f64 * (SQUARE + SQUARE_GAP);
-        let sy = y - 18.5 - SQUARE - row as f64 * (SQUARE + SQUARE_GAP);
+        let sy = y - 13.0 - SQUARE - row as f64 * (SQUARE + SQUARE_GAP);
         square(d, sx, sy, s.state);
     }
     if t.squares.len() > shown {
         let more = format!("+{}", t.squares.len() - shown);
-        d.text((x + TILE_W - 1.5, y - 18.5 - SQUARE / 2.0), draw(TextKind::Table), &more, HAlign::Right, None, Some(8.0));
+        d.text((x + TILE_W - 1.5, y - 13.0 - SQUARE / 2.0), draw(TextKind::Table), &more, HAlign::Right, None, Some(8.0));
     }
     let rows = t.squares.len().min(shown).div_ceil(SQUARES_PER_ROW) as f64;
-    let range_at = if t.squares.is_empty() { 20.5 } else { 18.5 + rows * (SQUARE + SQUARE_GAP) + 3.0 };
+    let range_at = if t.squares.is_empty() { 15.0 } else { 13.0 + rows * (SQUARE + SQUARE_GAP) + 3.0 };
     d.text(at(range_at), draw(TextKind::Table), &t.range, HAlign::Left, None, room);
     let foot = match (&t.place, t.kind) {
         (_, TileKind::Card(_)) if !t.drawn => "not drawn".into(),
@@ -170,9 +171,9 @@ fn tile(doc: &Document, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, t: &
     let _ = doc;
     let used = t.used_words();
     if !used.is_empty() {
-        d.text((x + 1.5, y - TILE_H + 3.0), draw(TextKind::Table), &used, HAlign::Left, None, half);
+        d.text((x + 1.5, foot_y + 3.0), draw(TextKind::Table), &used, HAlign::Left, None, half);
     }
-    d.text((x + TILE_W - 1.5, y - TILE_H + 3.0), draw(TextKind::Reference), &foot, HAlign::Right, None, half);
+    d.text((x + TILE_W - 1.5, foot_y + 3.0), draw(TextKind::Reference), &foot, HAlign::Right, None, half);
 }
 
 /// Sheet `i` of the `plcrack` page.

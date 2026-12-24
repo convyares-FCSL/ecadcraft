@@ -211,7 +211,7 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
   slot page, titled `-A03 DQ 16`, with every channel not yet drawn and the slot body. Output slots are
   drawn upside down, points on the bottom edge. A node's page has its CPU or bus coupler, and goes after the last
   page one of its slots is drawn on.
-- **PLC nodes** (generated): per node its tiles in ink and each slot's place or `not drawn`.
+- **PLC nodes** (generated): per node its tiles in ink, each slot's tag under it, and its place or `not drawn`.
 - **I/O list** (generated): one ruled table per slot, laid out for A3, to wire and test from.
   - Over each node's slots: `Node -A01 · Head CPU · Location +CP1 · Network Line 1 · Address 192.168.0.10 ·
     Manufacturer Acme`, said again at the top of each sheet the node goes on to; what is not set is left out.

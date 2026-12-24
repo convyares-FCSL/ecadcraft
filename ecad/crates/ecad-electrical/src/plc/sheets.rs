@@ -156,9 +156,11 @@ pub fn slot_heading(plc: &Plc, card: &CardData) -> String {
 
 // ---------------------------------------------------------------- the rack sheet
 
-/// A tile's box, mm.
+/// The room of a tile, mm: its outline, and its tag under it.
 pub const TILE_W: f64 = 40.0;
 pub const TILE_H: f64 = 46.0;
+/// The room of the tag under a tile's outline, mm.
+pub const TILE_TAG: f64 = 6.0;
 /// Between tiles in a row, and between rows of tiles, mm.
 pub const TILE_GAP: f64 = 2.0;
 pub const TILE_ROW_GAP: f64 = 6.0;
