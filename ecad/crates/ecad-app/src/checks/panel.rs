@@ -399,23 +399,3 @@ impl ChecksPanel {
         out
     }
 }
-
-/// The Checks screen's kind filter: `Show: All kinds ▾`, a menu with a tick box per kind of check.
-pub(crate) fn kinds_menu(ui: &mut egui::Ui, panel: &mut ChecksPanel) {
-    ui.horizontal(|ui| {
-        let label = if panel.hidden.is_empty() { tr!("checks.panel.all_kinds") } else { tr!("checks.panel.some_kinds") };
-        ui.label(egui::RichText::new(tr!("checks.panel.show")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
-        ui.menu_button(egui::RichText::new(format!("{label} \u{25be}")).small(), |ui| {
-            for k in Kind::ALL {
-                let mut on = !panel.hidden.contains(&k);
-                if ui.checkbox(&mut on, crate::checks::kind_words(k)).changed() {
-                    if on {
-                        panel.hidden.remove(&k);
-                    } else {
-                        panel.hidden.insert(k);
-                    }
-                }
-            }
-        });
-    });
-}

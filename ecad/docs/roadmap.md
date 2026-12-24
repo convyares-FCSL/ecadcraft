@@ -456,7 +456,6 @@ The app looks and feels finished to someone who opens it for the first time.
 | UI-14 | Guides with pictures and links between them | Text and search | Design |
 | UI-15 | Every control named for a screen reader, checked by using one | Partly | Review |
 | UI-16 | French and German checked by people who speak them, guides included, with no English left on the screens | Drafts | Owner |
-| UI-21 | Checks shows its **Show** filter once, and its Page column is wide enough for a reference | **Show** stands twice over the table; `11/B2` breaks over two lines | Use |
 
 **Settings**
 
