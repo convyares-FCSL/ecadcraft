@@ -1,0 +1,202 @@
+> line 1000,0 1100,0
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1100,0 b 0,0]
+  last point: 1100,0
+  shapes + [line #688 a 1000,0 b 1100,0]
+> 
+  prompt: null
+  band: []
+  undo + ["Line"]
+> line 1020,-10 1020,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1020,40 b 0,0]
+  last point: 1020,40
+  shapes + [line #689 a 1020,-10 b 1020,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"]
+> line 1040,-10 1040,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1040,40 b 0,0]
+  last point: 1040,40
+  shapes + [line #690 a 1040,-10 b 1040,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"]
+> line 1060,-10 1060,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1060,40 b 0,0]
+  last point: 1060,40
+  shapes + [line #691 a 1060,-10 b 1060,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"]
+> circle 1130,0 20
+  said: Command: CIRCLE
+  last point: 1130,0
+  shapes + [circle #692 center 1130,0 radius 20]
+  undo + ["Circle"]
+> line 1100,5 1160,5
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1160,5 b 0,0]
+  last point: 1160,5
+  shapes + [line #693 a 1100,5 b 1160,5]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"]
+> pline 1000,60 1040,60 a 1060,80 l 1060,120 1000,120 1000,60
+  said: Command: PLINE
+  said: Current line-width is 0.0000
+  prompt: "Specify next point or [Arc/Close/Halfwidth/Length/Undo/Width]:"
+  band: [line #0 a 1000,60 b 0,0]
+  last point: 1000,60
+  shapes + [lwPolyline #694 vertices [{p 1000,60}; {bulge 0.414214 p 1040,60}; {p 1060,80}; {p 1060,120}; {p 1000,120}; {p 1000,60}]]
+> 
+  prompt: null
+  band: []
+  undo + ["Polyline"]
+> di 1000,0 1010,5
+  said: Command: DIST
+  said: Distance = 11.1803,  Angle = 27
+  said: Delta X = 10.0000,  Delta Y = 5.0000
+  last point: 1010,5
+> di 1000,0 m 1010,0
+  said: Command: DIST
+  said: Distance = 10.0000
+  prompt: "Specify next point or [Undo/Total] <Total>:"
+  band: [line #0 a 1000,0 b 1010,0; line #0 a 1010,0 b 0,0]
+  last point: 1010,0
+> 1010,10
+  said: Distance = 20.0000
+  band: [line #0 a 1000,0 b 1010,0; line #0 a 1010,0 b 1010,10; line #0 a 1010,10 b 0,0]
+  last point: 1010,10
+> u
+  band: [line #0 a 1000,0 b 1010,0; line #0 a 1010,0 b 0,0]
+> 1020,0
+  said: Distance = 20.0000
+  band: [line #0 a 1000,0 b 1010,0; line #0 a 1010,0 b 1020,0; line #0 a 1020,0 b 0,0]
+  last point: 1020,0
+> t
+  said: Distance = 20.0000
+  prompt: null
+  band: []
+> line 0,0
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 0,0 b 0,0]
+  last point: 0,0
+> 'di 1,1 4,5
+  said: >>DIST
+  said: Distance = 5.0000,  Angle = 53
+  said: Delta X = 3.0000,  Delta Y = 4.0000
+  said: Resuming LINE command.
+  last point: 4,5
+> 9,9
+  band: [line #0 a 9,9 b 0,0]
+  last point: 9,9
+  shapes + [line #695 a 0,0 b 9,9]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Line"]
+> aa 1000,0 1010,0 1010,10
+  said: Command: AREA
+  prompt: "Specify next point or [Undo/Total] <Total>:"
+  band: [lwPolyline #0 closed true vertices [{p 1000,0}; {p 1010,0}; {p 1010,10}; {p 0,0}]]
+  last point: 1010,10
+> u
+  band: [lwPolyline #0 closed true vertices [{p 1000,0}; {p 1010,0}; {p 0,0}]]
+> 1020,20
+  band: [lwPolyline #0 closed true vertices [{p 1000,0}; {p 1010,0}; {p 1020,20}; {p 0,0}]]
+  last point: 1020,20
+> 
+  said: Area = 100.0000, Perimeter = 60.6450
+  prompt: null
+  band: []
+> aa
+  said: Command: AREA
+  prompt: "Specify first corner point or [Object/Add area/Subtract area] <Object>:"
+> 
+  prompt: "Select objects:"
+> 1130,20
+  said: Area = 1256.6371, Perimeter = 125.6637
+  prompt: null
+> aa a 1000,0 1010,0 1010,10
+  said: Command: AREA
+  prompt: "(ADD mode) Specify next point or [Undo/Total] <Total>:"
+  band: [lwPolyline #0 closed true vertices [{p 1000,0}; {p 1010,0}; {p 1010,10}; {p 0,0}]]
+  last point: 1010,10
+> 
+  said: Area = 50.0000, Perimeter = 34.1421
+  said: Total area = 50.0000
+  prompt: "(ADD mode) Specify first corner point or [Object/Subtract area]:"
+  band: []
+> s o 1130,20
+  said: Area = 1256.6371, Perimeter = 125.6637
+  said: Total area = -1206.6371
+  prompt: "(SUBTRACT mode) Select objects:"
+> 
+  prompt: "(SUBTRACT mode) Specify first corner point or [Object/Add area]:"
+> 1000,0 1001,0
+  prompt: "(SUBTRACT mode) Specify next point or [Undo/Total] <Total>:"
+  band: [lwPolyline #0 closed true vertices [{p 1000,0}; {p 1001,0}; {p 0,0}]]
+  last point: 1001,0
+> 
+  prompt: "(SUBTRACT mode) Specify first corner point or [Object/Add area]:"
+  band: []
+> :run dist {"p1": [1,2], "p2": [4,6]}
+  answer: {angle 53.130102 distance 5 dx 3 dy 4 message "Distance = 5.0000,  Angle = 53\nDelta X = 3.0000,  Delta Y = 4.0000"}
+> :run area {"points": [[0,0],[10,0],[10,5]]}
+  answer: {area 25 message "Area = 25.0000, Perimeter = 26.1803" perimeter 26.18034}
+> :run dist {"p1": [0,0]}
+  answer: {error "invalid parameters for `dist`: `p2` ([x, y]) is required"}
+> line 1500,0 1510,0
+  said: *Invalid selection*
+  prompt: "(SUBTRACT mode) Specify next point or [Undo/Total] <Total>:"
+  band: [lwPolyline #0 closed true vertices [{p 1500,0}; {p 1510,0}; {p 0,0}]]
+  last point: 1510,0
+> 
+  prompt: "(SUBTRACT mode) Specify first corner point or [Object/Add area]:"
+  band: []
+> line 1520,0 1530,0
+  said: *Invalid selection*
+  prompt: "(SUBTRACT mode) Specify next point or [Undo/Total] <Total>:"
+  band: [lwPolyline #0 closed true vertices [{p 1520,0}; {p 1530,0}; {p 0,0}]]
+  last point: 1530,0
+> 
+  prompt: "(SUBTRACT mode) Specify first corner point or [Object/Add area]:"
+  band: []
+> u
+  said: *Invalid selection*
+> u
+  said: *Invalid selection*
+> :run mredo {"count": 2}
+  answer: {message "Nothing to redo" redone []}
+  said: *Cancel*
+  prompt: null
+> u
+  said: Command: U
+  said: Line
+  shapes - [695]
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"]
+  redo + ["Line"]
+> u
+  said: Command: U
+  said: Polyline
+  shapes - [694]
+  undo - ["Polyline"]
+  redo + ["Polyline"]
+> :run mredo {"all": true}
+  answer: {message "Polyline, Line" redone ["Polyline"; "Line"]}
+  shapes + [lwPolyline #694 vertices [{p 1000,60}; {bulge 0.414214 p 1040,60}; {p 1060,80}; {p 1060,120}; {p 1000,120}; {p 1000,60}]; line #695 a 0,0 b 9,9]
+  undo + ["Polyline"]
+  redo - ["Line"; "Polyline"]

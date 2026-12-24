@@ -16,7 +16,7 @@ randomness). It does not know what the bytes mean; that is `ecad-file`.
 - `dev::drive` (the same feature): a folder that behaves as a network drive. It goes and comes back with every handle and lock on it dead, and may not flush folders.
 
 ## Must not depend on
-Core rules: no `cadcraft-*`, no UI crate, nothing above Core. In Core it is the only crate where
+Core rules: no canvas, no UI crate, nothing above Core. In Core it is the only crate where
 `std::fs`, `std::env`, `std::process`, clocks and randomness are allowed. It holds no file format
 and does not decide the order of write steps.
 

@@ -1,6 +1,6 @@
 [package]
 name = "ecad-engine"
-description = "Adapter between the ECAD document and the CADCraft engine (provisional, proposal Part B)"
+description = "The link between a project and its drawing: pages drawn from the model, edits turned into transactions, and the commands"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -31,7 +31,7 @@ thiserror = { workspace = true }
 # The electrical rules, re-exported under their old module names.
 ecad-electrical = { workspace = true }
 ecad-drawing-style = { workspace = true }
-# CADCraft's drawing engine, through the doorway; without its window.
+# The canvas, without its page view.
 ecad-canvas = { workspace = true }
 # Reading and writing DXF, and writing PDF.
 craft-dxf = { workspace = true }
@@ -53,7 +53,7 @@ schemars = { workspace = true }
 [dev-dependencies]
 # Every test run checks invariants in full as well (verify mode).
 ecad-model = { workspace = true, features = ["verify-invariants"] }
-# The tests drive a page in CADCraft's window.
+# The tests drive a page in the page view.
 ecad-canvas = { workspace = true, features = ["view"] }
 # This crate's own tests see `apply_ops` and the test project builder.
 ecad-engine = { path = ".", features = ["test-ops", "test-support"] }

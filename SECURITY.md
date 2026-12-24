@@ -9,9 +9,8 @@ reproduce it. A small sample file helps, as long as it holds nothing private or 
 
 ## What it covers
 
-ECADCraft: the `ecad/` directory and the changes to the CADCraft engine listed in
-[`ecad/UPSTREAM-PATCHES.md`](ecad/UPSTREAM-PATCHES.md). A problem in the CADCraft engine itself is welcome here too; we pass
-it on to the CADCraft project privately once we have confirmed it affects ECADCraft.
+ECADCraft: everything in this repository. A problem in one of the libraries it uses is welcome here too; we pass it on
+privately once we have confirmed it affects ECADCraft.
 
 ECADCraft treats these as untrusted, and a way past them is a vulnerability:
 

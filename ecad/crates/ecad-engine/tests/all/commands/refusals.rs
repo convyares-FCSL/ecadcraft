@@ -72,13 +72,13 @@ fn escape_during_line_records_the_segments_kept() {
     h.s.cancel();
     h.check();
     unchanged(&mut h, &b, "Esc during LINE with no segment");
-    // Esc after two segments: CADCraft keeps them, and they are one transaction.
+    // Esc after two segments: the canvas keeps them, and they are one transaction.
     let head = h.head();
     h.cmdline("line 0,50 10,50 10,60");
     assert!(h.s.running.is_some());
     h.s.cancel();
     h.check();
-    assert_eq!(h.head(), head + 1, "one transaction for the segments CADCraft kept");
+    assert_eq!(h.head(), head + 1, "one transaction for the segments the canvas kept");
     let tx = h.p(|p| p.ledger.log().last().cloned().unwrap());
     assert_eq!(tx.ops.iter().filter(|o| o.name() == "AddItem").count(), 2);
     // The kept segments are saved and reopened as that transaction.

@@ -17,9 +17,9 @@ ecad-engine = { path = "../../crates/ecad-engine" }
 ecad-model = { workspace = true }
 # A folder typed with `~` is expanded as the file crate does.
 ecad-file = { workspace = true }
-# The services CADCraft's drawing view asks of its host, through the doorway.
+# The services the page view asks of its host.
 ecad-canvas = { workspace = true, features = ["view"] }
-# The same eframe build as CADCraft's desktop app (system clipboard included); `persistence`
+# The window, with the system clipboard; `persistence`
 # remembers the window's size and position.
 eframe = { version = "0.37", default-features = false, features = ["clipboard", "default_fonts", "wgpu", "accesskit", "wayland", "x11", "persistence"] }
 # Reads eframe's app.ron to tell whether a window state was saved (`window::saved_window`); the
@@ -36,7 +36,7 @@ serde_json = { workspace = true }
 # The computer's languages, for the Auto interface language.
 sys-locale = "0.3"
 # The system's own Open, Save and folder pickers, shown without blocking the window
-# (MIT OR Apache-2.0; rfd underneath, the version CADCraft's crates already lock).
+# (MIT OR Apache-2.0; rfd underneath).
 craft-ui = { workspace = true }
 craft-window = { workspace = true }
 craft-platform = { workspace = true }

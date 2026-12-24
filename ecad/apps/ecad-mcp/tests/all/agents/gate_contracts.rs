@@ -1,7 +1,7 @@
 //! The agent gate over MCP, seen from outside: the tests drive `ecad-mcp` only through JSON-RPC
 //! lines, in-process or over the built binary's real stdin and stdout, and read the project's
 //! ledger. A call taken back by the transaction cap leaves the project as it was; with writes off
-//! every catalogued command but the read ones is refused, notifications included; raw CADCraft
+//! every catalogued command but the read ones is refused, notifications included; raw canvas
 //! edits on an ECAD page give the same result as the JSON form; a project saved and reopened in a
 //! folder with spaces and non-ASCII letters shows the agent, and its file is untouched with writes
 //! off; hostile lines are refused; the binary handles Windows paths, CRLF and a clean exit.
@@ -372,12 +372,12 @@ fn with_writes_on_render_cannot_write_a_file() {
     assert_eq!(r["content"][0]["type"], json!("image"), "{r}");
 }
 
-// ---------- raw CADCraft edits ----------
+// ---------- raw canvas edits ----------
 
-/// Raw CADCraft edits on an ECAD page through MCP do exactly what the JSON form does for a person:
+/// Raw canvas edits on an ECAD page through MCP do exactly what the JSON form does for a person:
 /// the same transaction or the same refusal.
 #[test]
-fn raw_cadcraft_edits_through_mcp_match_the_json_forms() {
+fn drawing_edits_through_mcp_match_the_json_forms() {
     let mut d = Direct::new();
     let mut c = writer();
     let steps: Vec<(&str, Value)> = vec![

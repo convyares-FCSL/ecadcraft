@@ -196,7 +196,7 @@ pub struct TxCursor {
 #[derive(Debug, Clone, PartialEq)]
 pub struct SelectedObject {
     pub handle: Handle,
-    /// CADCraft's type name for the entity (`Line`, `Insert`, …).
+    /// The canvas's type name for the entity (`Line`, `Insert`, …).
     pub entity: String,
     /// What the handle stands for; `None` for drawing objects that are not ECAD's.
     pub mapped: Option<Mapped>,

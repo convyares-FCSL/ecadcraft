@@ -1,0 +1,124 @@
+> line 1000,0 1010,0 1010,10 1000,10 c
+  said: Command: LINE
+  last point: 1000,10
+  shapes + [line #688 a 1000,0 b 1010,0; line #689 a 1010,0 b 1010,10; line #690 a 1010,10 b 1000,10; line #691 a 1000,10 b 1000,0]
+  undo + ["Line"]
+> -array w 990,-10 1020,20
+  said: Command: ARRAY
+  said: 4 found, 4 total
+  prompt: "Select objects:"
+  selection + [688; 689; 690; 691]
+> 
+  prompt: "Enter the type of array or [Rectangular/Polar] <Rectangular>:"
+  previous + [688; 689; 690; 691]
+> r 2 3 20 30
+  prompt: null
+  selection - [688; 689; 690; 691]
+  shapes + 20 of them, 100 numbers 24959.669471, words 1ABE1D3Bh
+  undo + ["Array"]
+> -array w 990,-10 1015,15
+  said: Command: ARRAY
+  said: 4 found, 4 total
+  prompt: "Select objects:"
+  selection + [688; 689; 690; 691]
+> 
+  prompt: "Enter the type of array or [Rectangular/Polar] <Rectangular>:"
+> r 2 2 1000,0
+  prompt: "Specify opposite corner:"
+  last point: 1000,0
+> 1015,-20
+  prompt: null
+  selection - [688; 689; 690; 691]
+  last point: 1015,-20
+  shapes + [line #712 a 1015,0 b 1025,0; line #713 a 1025,0 b 1025,10; line #714 a 1025,10 b 1015,10; line #715 a 1015,10 b 1015,0; line #716 a 1000,-20 b 1010,-20; line #717 a 1010,-20 b 1010,-10; line #718 a 1010,-10 b 1000,-10; line #719 a 1000,-10 b 1000,-20; line #720 a 1015,-20 b 1025,-20; line #721 a 1025,-20 b 1025,-10; line #722 a 1025,-10 b 1015,-10; line #723 a 1015,-10 b 1015,-20]
+  undo, in another order: ["Line"; "Array"; "Array"]
+> -array w 990,-10 1015,15
+  said: Command: ARRAY
+  said: 6 found, 6 total
+  prompt: "Select objects:"
+  selection + [688; 689; 690; 691; 715; 718]
+> 
+  prompt: "Enter the type of array or [Rectangular/Polar] <Rectangular>:"
+  previous + [715; 718]
+> r 1 1
+  prompt: null
+  selection - [688; 689; 690; 691; 715; 718]
+> -array w 990,-10 1015,15
+  said: Command: ARRAY
+  said: 6 found, 6 total
+  prompt: "Select objects:"
+  selection + [688; 689; 690; 691; 715; 718]
+> 
+  prompt: "Enter the type of array or [Rectangular/Polar] <Rectangular>:"
+> r 1 3 -40
+  prompt: null
+  selection - [688; 689; 690; 691; 715; 718]
+  shapes + [line #724 a 960,0 b 970,0; line #725 a 970,0 b 970,10; line #726 a 970,10 b 960,10; line #727 a 960,10 b 960,0; line #728 a 975,10 b 975,0; line #729 a 970,-10 b 960,-10; line #730 a 920,0 b 930,0; line #731 a 930,0 b 930,10; line #732 a 930,10 b 920,10; line #733 a 920,10 b 920,0; line #734 a 935,10 b 935,0; line #735 a 930,-10 b 920,-10]
+  undo, in another order: ["Line"; "Array"; "Array"; "Array"]
+> -array w 990,-10 1015,15
+  said: Command: ARRAY
+  said: 6 found, 6 total
+  prompt: "Select objects:"
+  selection + [688; 689; 690; 691; 715; 718]
+> 
+  prompt: "Enter the type of array or [Rectangular/Polar] <Rectangular>:"
+> p 900,0 6 270 y
+  prompt: null
+  selection - [688; 689; 690; 691; 715; 718]
+  last point: 900,0
+  shapes + 30 of them, 150 numbers 28110.689226, words F1F11995h
+  undo, in another order: ["Line"; "Array"; "Array"; "Array"; "Array"]
+> -array w 990,-10 1015,15
+  said: Command: ARRAY
+  said: 6 found, 6 total
+  prompt: "Select objects:"
+  selection + [688; 689; 690; 691; 715; 718]
+> 
+  prompt: "Enter the type of array or [Rectangular/Polar] <Polar>:"
+> p b 1000,0 900,0 4 360
+  prompt: "Rotate arrayed objects? [Yes/No] <Yes>:"
+> n
+  prompt: null
+  selection - [688; 689; 690; 691; 715; 718]
+  shapes + 18 of them, 90 numbers 13644.128043, words 216BF929h
+  undo, in another order: ["Line"; "Array"; "Array"; "Array"; "Array"; "Array"]
+> -array 1005,0
+  said: Command: ARRAY
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [691]
+> 
+  prompt: "Enter the type of array or [Rectangular/Polar] <Polar>:"
+  previous - [688; 689; 690; 715; 718]
+> p 900,0 4 -90
+  prompt: "Rotate arrayed objects? [Yes/No] <Yes>:"
+> n
+  prompt: null
+  selection - [691]
+  shapes + [line #784 a 991.60254,-41.339746 b 991.60254,-51.339746; line #785 a 958.660254,-81.60254 b 958.660254,-91.60254; line #786 a 910,-100 b 910,-110]
+  undo, in another order: ["Line"; "Array"; "Array"; "Array"; "Array"; "Array"; "Array"]
+> select l
+  said: Command: SELECT
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [786]
+> 
+  prompt: null
+  previous - [691]
+  previous + [786]
+> :run -array {"rows": 2, "cols": 2, "rowSpacing": 5, "colSpacing": 6}
+  answer: {created 3}
+  shapes + [line #787 a 916,-100 b 916,-110; line #788 a 910,-95 b 910,-105; line #789 a 916,-95 b 916,-105]
+  undo, in another order: ["Line"; "Array"; "Array"; "Array"; "Array"; "Array"; "Array"; "Array"]
+> :run -array {"type": "polar", "center": [0,0], "count": 3}
+  answer: {created 2}
+  shapes + [line #790 a -368.39746,838.083117 b -359.737206,843.083117; line #791 a -541.60254,-738.083117 b -550.262794,-733.083117]
+  undo, in another order: ["Line"; "Array"; "Array"; "Array"; "Array"; "Array"; "Array"; "Array"; "Array"]
+> :run -array {"type": "polar", "center": [0,0], "count": 3, "rotate": false, "angle": 90}
+  answer: {created 2}
+  shapes + [line #792 a 714.177849,572.756493 b 714.177849,562.756493; line #793 a 100,910 b 100,900]
+  undo, in another order: ["Line"; "Array"; "Array"; "Array"; "Array"; "Array"; "Array"; "Array"; "Array"; "Array"]
+> :run -array {"rows": 0}
+  answer: {error "invalid parameters for `array`: `rows` must be a whole number of at least 1"}
+> :run -array {"rows": 100000, "cols": 10}
+  answer: {error "The array would create 1000000 objects; the limit is 100000. Use fewer items or select fewer objects."}

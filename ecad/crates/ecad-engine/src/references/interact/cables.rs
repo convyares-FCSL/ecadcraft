@@ -19,7 +19,7 @@ use crate::cables::interact::view::{NOTHING_THERE, cable_named};
 use crate::pointer::pick::{can_start, in_range, pick, pick_radius, pixel, pt, read, v2};
 use crate::pointer::preview::{line_kind, preview_entity, preview_text, ring_kind};
 use crate::project::{Mapped, Project};
-use crate::properties::forms::{R, Safe, not_a_point, other, paper_guard, safely};
+use crate::properties::forms::{R, Safe, not_a_point, other, safely};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use {ecad_electrical::references::cables::ORPHAN_ACI, ecad_electrical::references::cables::REFERENCE_ACI};
 
@@ -170,7 +170,6 @@ impl Interactive for CableRef {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "cablereference", |s| self.step(s, i))
     }
     /// Step 2: the ring at the cursor and the text the reference will show.
@@ -374,13 +373,12 @@ impl Interactive for Continue {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "cablecontinue", |s| self.step(s, i))
     }
     /// Step 3: the stubs and the slash as they will be drawn.
     fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
         let (Some(k), Some(at)) = (self.cable, self.at) else { return Vec::new() };
-        if !crate::pointer::pick::model_space(s) || !in_range(cursor) {
+        if !in_range(cursor) {
             return Vec::new();
         }
         let Some(plan) = Self::plan(s, k, at, pt(cursor)) else { return vec![line_kind(at, pt(cursor))] };
@@ -414,7 +412,7 @@ impl Interactive for Continue {
                     }
                     None => "->".to_string(),
                 };
-                // Above the cursor, clear of CADCraft's dynamic-input box below and right of it.
+                // Above the cursor, clear of the canvas's dynamic-input box below and right of it.
                 out.push(preview_text(s, Pt::new(cursor.x + 10.0 * px, cursor.y + 28.0 * px), px, words, PREVIEW_ACI));
                 out
             }
@@ -532,7 +530,6 @@ impl Interactive for Goto {
         Prompt::new("Select a cable reference", Accept::POINT)
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "cablegoto", |s| self.step(s, i))
     }
 }

@@ -207,7 +207,7 @@ fn an_unavailable_page_is_a_labelled_read_only_placeholder() {
         .collect();
     assert_eq!(texts, vec![ecad_engine::project::PLACEHOLDER_TEXT.to_string()]);
     assert!(h.s.docs[i1].title.ends_with(ecad_engine::project::UNAVAILABLE_SUFFIX));
-    // Read only: CADCraft edits, ECAD commands and undo are refused; nothing is recorded.
+    // Read only: canvas edits, ECAD commands and undo are refused; nothing is recorded.
     let head = h.head();
     let shown = h.s.docs[i1].doc.clone();
     h.s.active = i1;

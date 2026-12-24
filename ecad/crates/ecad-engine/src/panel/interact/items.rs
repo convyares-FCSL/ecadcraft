@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use super::{PanelPage, face_keyword, mm};
 use crate::pointer::pick::{can_start, pixel, read};
 use crate::pointer::preview::{ATTACHED_ACI, RING_PX, preview_entity, ring_kind};
-use crate::properties::forms::{R, Safe, commit, other, paper_guard, safely};
+use crate::properties::forms::{R, Safe, commit, other, safely};
 
 /// `rail`: the click-based form.
 pub(crate) fn rail(s: &Session) -> R<Box<dyn Interactive>> {
@@ -248,7 +248,6 @@ impl Interactive for RunForm {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, self.name(), |s| self.step(s, i))
     }
     fn preview(&self, _s: &Session, cursor: Vec2) -> Vec<EntityKind> {
@@ -361,7 +360,6 @@ impl Interactive for CutOutForm {
         ])
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "cutout", |s| self.step(s, i))
     }
     fn preview(&self, _s: &Session, cursor: Vec2) -> Vec<EntityKind> {
@@ -474,7 +472,6 @@ impl Interactive for DimensionForm {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "dimension", |s| self.step(s, i))
     }
     fn preview(&self, _s: &Session, cursor: Vec2) -> Vec<EntityKind> {

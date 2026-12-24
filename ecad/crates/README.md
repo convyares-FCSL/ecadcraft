@@ -11,10 +11,10 @@ build.
 | Layer | What it is |
 |---|---|
 | **Core** | What an ECAD project *is* and what it *means*, including how its drawing is defined, with no screen and no drawing engine. |
-| **Canvas** | The one doorway to CADCraft: the approved list of drawing types and functions. |
+| **Canvas** | The drawing canvas: a page's shapes, picking and drawing them, and the page view. Knows nothing about projects. |
 | **Engine** | The link between the project and its drawing: draws pages from the model, turns edits into transactions, runs commands. |
 | **UI kit** | ECAD's widgets and screen look: how a value, button, table or panel looks. Knows nothing about projects. |
-| **App** | The ECAD application: shell, workspaces, panels, dialogs, lists and tabs, on a CADCraft window. |
+| **App** | The ECAD application: shell, workspaces, panels, dialogs, lists and tabs. |
 | **Programs** | Things a person or agent starts: one thin `main` each. |
 | **Dev** | Developer and test tools under `dev/`. Never shipped. |
 
@@ -30,7 +30,7 @@ Programs   ecad-desktop   ecad-mcp                 (may also use each other)
 Engine  ecad-engine      UI kit: ecad-widgets             <- Engine and UI kit are siblings:
    |            |                       |                      neither uses the other
    v            v                       v
-       ecad-canvas                                 (CADCraft, for Engine, App, Programs, Dev)
+       ecad-canvas                                 (for Engine, App, Programs, Dev)
 Core   model -> store -> file -> electrical -> drawing-style
 Dev    ecad-bench, ecad-inspector, xtask   (may use anything; nothing uses them)
 ```
@@ -50,7 +50,7 @@ else of ours.
 | [`ecad-file`](ecad-file/README.md) | Core | The `.ecad` file: records, integrity chain, read, save, recover. |
 | [`ecad-electrical`](ecad-electrical/README.md) | Core | The electrical rules, one folder per feature: devices, wires, cables, terminal strips, checks, reports. |
 | [`ecad-drawing-style`](ecad-drawing-style/README.md) | Core | The look of a page on the model's definitions and the electrical rules. |
-| [`ecad-canvas`](ecad-canvas/README.md) | Canvas | The one doorway to CADCraft: plain re-exports, with the window and page view behind a feature. |
+| [`ecad-canvas`](ecad-canvas/README.md) | Canvas | The drawing canvas: shapes, snaps, text, the drawing commands and undo, with the page view behind a feature. |
 | [`ecad-engine`](ecad-engine/README.md) | Engine | The session: draws pages from the model, interaction, the generic command runner and the session commands, in feature folders. |
 | [`ecad-widgets`](ecad-widgets/README.md) | UI kit | Widgets (controls, primitives, panels, tables, dialogs) and the screen tokens (`tokens`). |
 | [`ecad-app`](ecad-app/README.md) | App | The application: shell, panels, dialogs, lists, the action table. |
@@ -65,7 +65,7 @@ else of ours.
 - **Core has no UI and no drawing**: no `ecad-canvas`, no UI crate, nothing from a layer above it.
 - **OS access only in `ecad-store`**: other Core crates may not use files, environment, processes, network, clocks or randomness.
 - **Layer order**: each crate uses only the layers (and the Core order) above; nothing outside `dev/` uses a Dev crate, and a crate is under `dev/` exactly when it is Dev.
-- **Engine and UI kit stay apart**; only `ecad-canvas` uses a `cadcraft-*` crate, tests included, and the engine and `ecad-mcp` build without its view.
+- **Engine and UI kit stay apart**, and `ecad-canvas` uses no other crate of ours; the engine and `ecad-mcp` build without its view.
 - **`anyhow` only in Programs, `xtask` and `ecad-bench`'s binary**; libraries use their own error type.
 - **No `tokio`** in any ECAD crate.
 - **UI code uses `ecad-widgets` components**: no new raw `egui::TextEdit` or `ComboBox`.

@@ -3,7 +3,7 @@
 //!
 //! They cover: the tools and commands listed; the documented examples give the JSON forms'
 //! transactions with an agent author, and `u` undoes each in one step; writes off refuse every
-//! write; raw CADCraft commands cannot get round ECAD's refusals; save only with `--write`;
+//! write; raw canvas commands cannot get round ECAD's refusals; save only with `--write`;
 //! hostile input; the binary over real stdio (run by CI on Linux and Windows).
 
 use std::io::{BufRead, BufReader, Write};
@@ -270,7 +270,7 @@ fn examples(cable: Option<&str>) -> Vec<(&'static str, Value)> {
         ("wire", json!({"points": [[0, 0], [60, 0]]})),
         ("wire", json!({"points": [[0, 5], [60, 5]]})),
         ("wire", json!({"points": [[0, 10], [60, 10]]})),
-        // A plain CADCraft line on the page goes through ECAD's commit gate like a typed one.
+        // A plain canvas line on the page goes through ECAD's commit gate like a typed one.
         ("line", json!({"points": [[0, 15], [60, 15]]})),
         ("cableslash", json!({"from": [28, -3], "to": [32, 18]})),
         ("cableview", json!({"cable": cable, "view": "fan"})),
@@ -1229,7 +1229,7 @@ fn wiring_through_mcp_records_the_json_forms_transactions_as_the_agent() {
     assert_eq!(r.log(), before);
 }
 
-// ---------- CADCraft's OOPS, TRIM and -ARRAY on ECAD pages ----------
+// ---------- the canvas's OOPS, TRIM and -ARRAY on ECAD pages ----------
 
 /// The handles of the lines and polylines on the active page (the sheet frame's included).
 fn page_handles(c: &mut Client) -> Vec<String> {
@@ -1331,7 +1331,7 @@ fn list_commands_lists_what_the_gate_offers_each_marked() {
     let lines: Vec<Value> = serde_json::from_str(&text(&c.call("list_commands", json!({"filter": "pline"})))).unwrap();
     assert!(lines.iter().all(|e| e["agent"].is_string()) && lines.iter().any(|e| e["id"] == json!("pline")), "{lines:?}");
     // The command catalog resource is the offered list too.
-    let r = c.request("resources/read", json!({"uri": "cadcraft://commands"}));
+    let r = c.request("resources/read", json!({"uri": "ecad://commands"}));
     let catalog: Vec<Value> = serde_json::from_str(r["result"]["contents"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(catalog.len(), listed.len());
 }

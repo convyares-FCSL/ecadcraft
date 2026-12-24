@@ -10,7 +10,7 @@
 //!   representations (one Point item each).
 //! - Sizes are drawing units, laid out from the `CableText` text style's height ([`label_height`],
 //!   the cable look has no text size of its own). Text widths are measured by the `measure` function passed in (per
-//!   unit of height): the engine passes the drafting font CADCraft draws text with.
+//!   unit of height): the engine passes the drafting font the canvas draws text with.
 //! - Hostile values never panic: any value that is not finite makes the fan fall back to the
 //!   traditional drawing on that page, and text is shortened before it is measured.
 //!

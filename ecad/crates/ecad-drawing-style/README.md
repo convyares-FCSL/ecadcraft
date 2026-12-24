@@ -19,7 +19,7 @@ The look of an ECAD page, drawn on the definitions of `ecad-model` and the elect
   set, built from `defaults/text.toml` and `defaults/styles.toml`.
 
 ## Must not depend on
-No `cadcraft-*` crate, no UI toolkit and no UI kit. It holds neither the screen's own appearance
+No canvas, no UI toolkit and no UI kit. It holds neither the screen's own appearance
 (shell colours, spacing, icons), which is `ecad-widgets`' tokens, nor the canvas palette, which is
 `ecad_model::palette`.
 
