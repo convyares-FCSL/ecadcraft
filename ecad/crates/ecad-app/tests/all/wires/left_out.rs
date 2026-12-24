@@ -1,0 +1,104 @@
+//! What feeds something that is not counted never passes as reading all of it, on pages added to the demo
+//! (docs/user/power.md, "Current").
+
+use ecad_model::PageId;
+use serde_json::{Value, json};
+
+use super::known_loads::{of, rated, source};
+use super::rating::H;
+use super::volt_drop::{demo, erase, run};
+use super::ways_to_a_load::{amps, lamp, line, load, page};
+use crate::cables::worst_line::pin;
+use crate::canvas::mouse::Deltas;
+
+/// Source `tag` runs `amps` or more, and is not checked against what it gives.
+fn at_least(h: &mut H, tag: &str, amps: f64) {
+    let q = source(h, tag);
+    assert_eq!((q["running"].as_f64(), q["at_least"].as_bool(), q["check"].as_str()), (Some(amps), Some(true), Some("no load data")), "{q}");
+}
+
+/// The lamp -H93 is fed through a change-over switch's second way out, which is not followed, and -H94 through a breaker
+/// that is fed from its load side.
+#[test]
+fn a_way_that_is_not_followed_is_said() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let (page, out) = page(&mut h);
+    rated(&mut h, "Q92", Some("C13"));
+    let own = lamp(&mut h, page, "H92", [60.0, 150.0], "1");
+    let lead = line(&mut h, &[out, own], None).unwrap();
+    let q = source(&mut h, "-Q92");
+    assert_eq!((q["at_least"].as_bool(), q["check"].as_str()), (Some(false), Some("ok")), "{q}");
+
+    run(&mut h, "place", json!({"symbol": "swco", "at": [110.0, 200.0], "tag": "S92"}));
+    let [common, first, second] = ["11", "12", "14"].map(|l| pin(&mut h, page, "S92", l));
+    let feed = line(&mut h, &[out, [out[0], common[1] + 10.0], [common[0], common[1] + 10.0], common], None).unwrap();
+    assert_eq!(source(&mut h, "-Q92")["at_least"], json!(false), "a way out with nothing on it");
+    let a = lamp(&mut h, page, "H93", [110.0, 150.0], "4");
+    let on = line(&mut h, &[second, a], None).unwrap();
+    at_least(&mut h, "-Q92", 1.0);
+    assert_eq!(of(&mut h, "power-load-missing", "-S92").len(), 1, "the switch is named");
+    assert_eq!((load(&mut h, feed)["amps"].clone(), amps(&mut h, lead)), (Value::Null, 1.0), "its feed is not known; the lamp's lead is");
+    // From the first way out it is followed.
+    erase(&mut h, on);
+    line(&mut h, &[first, [first[0], a[1] + 5.0], [a[0], a[1] + 5.0], a], None);
+    let q = source(&mut h, "-Q92");
+    assert_eq!((q["running"].as_f64(), q["check"].as_str()), (Some(5.0), Some("ok")), "{q}");
+
+    run(&mut h, "place", json!({"symbol": "mcb1", "at": [160.0, 200.0], "tag": "Q94"}));
+    let [top, foot] = ["1", "2"].map(|l| pin(&mut h, page, "Q94", l));
+    let b = lamp(&mut h, page, "H94", [190.0, 150.0], "4");
+    line(&mut h, &[top, [top[0], top[1] + 10.0], [b[0], top[1] + 10.0], b], None);
+    line(&mut h, &[own, [own[0] + 20.0, own[1]], [own[0] + 20.0, foot[1] - 5.0], [foot[0], foot[1] - 5.0], foot], None);
+    at_least(&mut h, "-Q92", 5.0);
+}
+
+/// A power supply whose points have no side is not known to draw from the breaker that feeds it.
+#[test]
+fn a_supply_with_no_side_told_is_not_left_out_unsaid() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let (page, out) = page(&mut h);
+    rated(&mut h, "Q92", Some("C13"));
+    run(&mut h, "place", json!({"symbol": "psu", "at": [110.0, 190.0], "tag": "G92"}));
+    let live = pin(&mut h, page, "G92", "L");
+    line(&mut h, &[out, [out[0], live[1] + 10.0], [live[0], live[1] + 10.0], live], None);
+    for l in ["L", "N", "PE", "+", "-"] {
+        run(&mut h, "pointrole", json!({"device": "-G92", "point": l}));
+    }
+    at_least(&mut h, "-Q92", 0.0);
+}
+
+/// A power supply `tag` with a lamp of 1 A on its +, on the potential P24; the lead to the lamp.
+fn supply(h: &mut H, page: PageId, tag: &str, lamp_tag: &str, x: f64) -> ecad_model::WireId {
+    run(h, "place", json!({"symbol": "psu", "at": [x, 200.0], "tag": tag}));
+    rated(h, tag, Some("230 V AC / 24 V DC, 10 A"));
+    let plus = pin(h, page, tag, "+");
+    let own = lamp(h, page, lamp_tag, [plus[0], 150.0], "1");
+    line(h, &[plus, own], Some("P24")).unwrap()
+}
+
+/// -G93 gives P24, and a breaker elsewhere on P24 feeds a lamp of 4 A.
+#[test]
+fn what_a_potential_feeds_through_a_breaker_elsewhere_counts() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let (page, _) = page(&mut h);
+    let lead = supply(&mut h, page, "G93", "H93", 100.0);
+    assert_eq!((source(&mut h, "-G93")["running"].as_f64(), amps(&mut h, lead)), (Some(1.0), 1.0));
+    run(&mut h, "place", json!({"symbol": "mcb1", "at": [150.0, 200.0], "tag": "Q95"}));
+    rated(&mut h, "Q95", Some("C13"));
+    let [top, foot] = ["1", "2"].map(|l| pin(&mut h, page, "Q95", l));
+    let up = [top[0], top[1] + 15.0];
+    run(&mut h, "place", json!({"symbol": "terminal_block", "at": up}));
+    line(&mut h, &[up, top], Some("P24"));
+    let b = lamp(&mut h, page, "H95", [foot[0], 150.0], "4");
+    // Named P24 past the breaker too, as is often done.
+    line(&mut h, &[foot, b], Some("P24"));
+    let g = source(&mut h, "-G93");
+    assert_eq!((g["running"].as_f64(), g["check"].as_str()), (Some(5.0), Some("ok")), "{g}");
+    let l = load(&mut h, lead);
+    assert_eq!(l["why"].as_str(), Some("known loads only"), "the rest may come by it: {l}");
+
+    // Two supplies on it: which feeds the breaker is not known.
+    supply(&mut h, page, "G94", "H94", 220.0);
+    at_least(&mut h, "-G93", 1.0);
+    at_least(&mut h, "-G94", 1.0);
+}

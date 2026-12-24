@@ -4,7 +4,7 @@
 use ecad_model::{PageId, WireId};
 use serde_json::{Value, json};
 
-use super::known_loads::source;
+use super::known_loads::{of, rated, source};
 use super::rating::H;
 use super::volt_drop::{all_supplies, demo, device, draws, run};
 use crate::cables::worst_line::pin;
@@ -22,19 +22,19 @@ pub(crate) fn line(h: &mut H, points: &[[f64; 2]], potential: Option<&str>) -> O
 }
 
 /// The load of wire `w` as `ratings` answers it.
-fn load(h: &mut H, w: WireId) -> Value {
+pub(crate) fn load(h: &mut H, w: WireId) -> Value {
     run(h, "ratings", json!({"wire": w.hex()}))["ratings"][0]["load"].clone()
 }
 
 /// The current of wire `w`, all of it its own.
-fn amps(h: &mut H, w: WireId) -> f64 {
+pub(crate) fn amps(h: &mut H, w: WireId) -> f64 {
     let l = load(h, w);
     assert_eq!(l["all_of"], Value::Null, "{l}");
     l["amps"].as_f64().unwrap_or_default()
 }
 
 /// A page with the breaker -Q92 on L1; the point it gives out on.
-fn page(h: &mut H) -> (PageId, [f64; 2]) {
+pub(crate) fn page(h: &mut H) -> (PageId, [f64; 2]) {
     all_supplies(h);
     let page: PageId = serde_json::from_value(run(h, "newpage", json!({"title": "Ways"}))["page"].clone()).unwrap();
     run(h, "openpage", json!({"page": page.hex()}));
@@ -47,7 +47,7 @@ fn page(h: &mut H) -> (PageId, [f64; 2]) {
 }
 
 /// A lamp that draws `amps`, to N; its live point.
-fn lamp(h: &mut H, page: PageId, tag: &str, at: [f64; 2], amps: &str) -> [f64; 2] {
+pub(crate) fn lamp(h: &mut H, page: PageId, tag: &str, at: [f64; 2], amps: &str) -> [f64; 2] {
     run(h, "place", json!({"symbol": "lamp", "at": at, "tag": tag}));
     let (x1, x2) = (pin(h, page, tag, "X1"), pin(h, page, tag, "X2"));
     let down = [x2[0], x2[1] - 15.0];
@@ -181,4 +181,122 @@ fn a_lead_off_a_ring_reads_what_is_past_it() {
         assert!(l["amps"].as_f64() == Some(7.5) && l["all_of"].is_string(), "along the ring: {l}");
     }
     assert_eq!((amps(&mut h, lead), amps(&mut h, feed)), (0.5, 7.5), "off the ring");
+}
+
+/// An arrow named `name` at `at`; its point.
+fn arrow(h: &mut H, at: [f64; 2], name: &str) -> [f64; 2] {
+    let before = doc(h);
+    run(h, "place", json!({"symbol": "continuation", "at": at, "name": name}));
+    let d = doc(h);
+    let new = d.connection_points().iter().find(|(t, p)| p.owner.aid().is_some() && !before.connection_points().contains_key(t));
+    let (t, p) = new.unwrap_or_else(|| panic!("the arrow {name}"));
+    let page = d.representations_of(ecad_model::Subject::Aid(p.owner.aid().unwrap())).next().unwrap().1.page;
+    let at = ecad_model::connectivity::derive::connection_point_position(&d, page, *t).unwrap();
+    [at.x, at.y]
+}
+
+/// The feed to -H95 (4 A) goes on to -H96 (2 A). A line that leaves -H95 by an arrow and comes back to -H96 by another of
+/// its name closes a ring, so the wire between the lamps may carry either's share of all.
+#[test]
+fn a_ring_closed_by_two_arrows_of_one_name_is_a_ring() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let (page, out) = page(&mut h);
+    let (a, b) = (lamp(&mut h, page, "H95", [100.0, 200.0], "4"), lamp(&mut h, page, "H96", [160.0, 200.0], "2"));
+    let feed = line(&mut h, &[out, [out[0], a[1]], a], None).unwrap();
+    let between = line(&mut h, &[a, [a[0], a[1] + 10.0], [b[0], b[1] + 10.0], b], None).unwrap();
+    let away = arrow(&mut h, [100.0, 240.0], "ROUND");
+    line(&mut h, &[a, [a[0] - 6.0, a[1] + 14.0], [away[0] - 6.0, away[1]], away], None);
+    assert_eq!((amps(&mut h, feed), amps(&mut h, between)), (6.0, 2.0), "one arrow is no ring");
+    let back = arrow(&mut h, [160.0, 240.0], "ROUND");
+    line(&mut h, &[b, [b[0] - 6.0, b[1] + 14.0], [back[0] - 6.0, back[1]], back], None);
+    let l = load(&mut h, between);
+    assert!(l["amps"].as_f64() == Some(6.0) && l["all_of"].is_string(), "along the ring: {l}");
+    assert_eq!(amps(&mut h, feed), 6.0, "off the ring");
+}
+
+/// A rail with an arrow of its own name at both ends, as it goes on to the next page: the lamps tapped from it are in no
+/// ring, and each lead reads its own.
+#[test]
+fn a_rail_between_two_arrows_of_its_name_is_no_ring() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let (page, out) = page(&mut h);
+    let (from, to) = (arrow(&mut h, [40.0, 215.0], "RAIL"), arrow(&mut h, [200.0, 235.0], "RAIL"));
+    line(&mut h, &[from, [to[0], from[1]], to], None);
+    let lamps = [("H95", 80.0, "4"), ("H96", 120.0, "2"), ("H97", 160.0, "1")].map(|(tag, x, a)| lamp(&mut h, page, tag, [x, 170.0], a));
+    for p in [out].into_iter().chain(lamps) {
+        run(&mut h, "wire", json!({"points": [p, [p[0], from[1]]], "join": true}));
+    }
+    let (d, q) = (doc(&mut h), device(&mut h, "Q92"));
+    let point = d.connection_points_of(q).find(|(_, p)| p.label.as_deref() == Some("2")).unwrap().0;
+    let conn = d.connectivity();
+    let wires = conn.net(conn.net_of(&ecad_model::Node::ConnectionPoint(point)).unwrap()).unwrap().wires.clone();
+    assert_eq!(wires.len(), 3, "a wire for each lamp");
+    let mut from_the_breaker = 0.0;
+    for w in wires {
+        run(&mut h, "rating", json!({"wire": w.hex(), "basis": "manual", "manual": 10}));
+        let own = amps(&mut h, w);
+        if d.wires()[&w].ends.contains(&point) {
+            from_the_breaker += own;
+        }
+    }
+    assert_eq!(from_the_breaker, 7.0, "what leaves the breaker is what the lamps draw");
+}
+
+/// Two breakers -Q94 and -Q95 past -Q92, with room for wires between them: each one's upper and lower point, and what -Q92
+/// gives out on.
+fn two_breakers(h: &mut H) -> (PageId, [f64; 2], [[[f64; 2]; 2]; 2]) {
+    let (page, out) = page(h);
+    let two = [("Q94", 110.0), ("Q95", 150.0)].map(|(tag, x)| {
+        run(h, "place", json!({"symbol": "mcb1", "at": [x, 190.0], "tag": tag}));
+        ["1", "2"].map(|l| pin(h, page, tag, l))
+    });
+    for tag in ["Q92", "Q94", "Q95"] {
+        rated(h, tag, Some("C13"));
+    }
+    (page, out, two)
+}
+
+/// -Q94 feeds -Q95, and that feeds -Q94 back. One draw is left out of the sums, so neither they nor the breaker above, nor
+/// the wires between, pass what they read as all of it.
+#[test]
+fn breakers_that_feed_each_other_read_at_least() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let (page, out, [[in4, out4], [in5, out5]]) = two_breakers(&mut h);
+    let (a, b) = (lamp(&mut h, page, "H93", [110.0, 110.0], "4"), lamp(&mut h, page, "H94", [190.0, 110.0], "1"));
+    let feed = line(&mut h, &[out, [out[0], in4[1] + 20.0], [in4[0], in4[1] + 20.0], in4], None).unwrap();
+    let on = line(&mut h, &[out4, [130.0, out4[1]], [130.0, in5[1]], in5], None).unwrap();
+    let own = [line(&mut h, &[out4, a], None).unwrap(), line(&mut h, &[out5, [b[0], out5[1]], b], None).unwrap()];
+    for (w, want) in [(feed, 5.0), (on, 1.0)] {
+        let l = load(&mut h, w);
+        assert_eq!((l["amps"].as_f64(), l["why"].as_str()), (Some(want), Some("from Power")), "no loop yet: {l}");
+    }
+    let back = line(&mut h, &[out5, [170.0, out5[1]], [170.0, in5[1] + 10.0], [in4[0] + 10.0, in5[1] + 10.0], in4], None).unwrap();
+    assert_eq!(of(&mut h, "power-loop", "-Q94").len(), 1);
+    // One of the two between them brings the draw left out, and that alone has no current given.
+    let why = [feed, on, back].map(|w| load(&mut h, w)["why"].as_str().map(str::to_string));
+    let known = Some("known loads only".to_string());
+    assert!(why[0] == known && why[1..].iter().all(|w| w.is_none() || *w == known), "{why:?}");
+    for tag in ["-Q92", "-Q94", "-Q95"] {
+        let q = source(&mut h, tag);
+        assert_eq!((q["at_least"].as_bool(), q["check"].as_str()), (Some(true), Some("no load data")), "{q}");
+    }
+    assert_eq!(amps(&mut h, own[0]), 4.0, "a lamp's own lead reads the lamp");
+}
+
+/// The lamp -H93 (4 A) is fed by -Q94 and -Q95 side by side. Either may carry it all; the breaker above and its feed carry
+/// it once.
+#[test]
+fn a_load_of_two_breakers_side_by_side_counts_once_above_them() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let (page, out, [[in4, out4], [in5, out5]]) = two_breakers(&mut h);
+    let a = lamp(&mut h, page, "H93", [110.0, 110.0], "4");
+    let feed = line(&mut h, &[out, [out[0], in4[1] + 20.0], [in4[0], in4[1] + 20.0], in4], None).unwrap();
+    let on = line(&mut h, &[in4, [in4[0] + 5.0, in4[1] + 10.0], [in5[0], in4[1] + 10.0], in5], None).unwrap();
+    line(&mut h, &[out4, a], None);
+    line(&mut h, &[out5, [out5[0], a[1] + 10.0], a], None);
+    assert_eq!((amps(&mut h, feed), amps(&mut h, on)), (4.0, 4.0));
+    for tag in ["-Q92", "-Q94", "-Q95"] {
+        let q = source(&mut h, tag);
+        assert_eq!((q["running"].as_f64(), q["check"].as_str()), (Some(4.0), Some("ok")), "{q}");
+    }
 }

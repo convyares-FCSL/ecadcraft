@@ -30,11 +30,26 @@ pub(super) enum Place {
 pub(super) struct Reached<'a> {
     pub(super) loads: BTreeSet<DeviceId>,
     pub(super) branches: BTreeMap<&'a SourceKey, BTreeSet<NetKey>>,
+    /// Some of it is past a net or a device, not at a point its own wires lead to.
+    pub(super) further: bool,
+    /// Something past it is counted by no source.
+    pub(super) left_out: bool,
+    /// Something its source feeds through a potential only may come by it.
+    pub(super) elsewhere: bool,
 }
 
 impl<'a> Reached<'a> {
+    /// All that `walk` reached.
+    pub(super) fn all(walk: &'a Walk) -> Self {
+        let branches = walk.branch_nets.iter().map(|(k, nets)| (k, nets.clone())).collect();
+        Reached { loads: walk.loads.keys().copied().collect(), branches, further: true, left_out: !walk.left_out.is_empty(), elsewhere: false }
+    }
+
     pub(super) fn add(&mut self, other: &Reached<'a>) {
         self.loads.extend(&other.loads);
+        self.further |= other.further;
+        self.left_out |= other.left_out;
+        self.elsewhere |= other.elsewhere;
         for (k, at) in &other.branches {
             self.branches.entry(*k).or_default().extend(at);
         }
@@ -114,6 +129,8 @@ impl<'a> Ways<'a> {
                 own.entry(*n).or_default().source(k, *n);
             }
         }
+        walk.left_out.iter().for_each(|n| own.entry(*n).or_default().left_out = true);
+        walk.elsewhere.iter().for_each(|n| own.entry(*n).or_default().elsewhere = true);
         let mut graph: Graph<Place> = Graph::default();
         for n in &walk.nets {
             graph.place(Place::Net(*n));
@@ -169,6 +186,7 @@ impl<'a> Ways<'a> {
 
     /// Add what leaves by `exit`, on the ways of output `of`, to `to`.
     pub(super) fn add(&self, of: usize, exit: &Exit, to: &mut Reached<'a>) {
+        to.further = true;
         let mut own = |n: &NetKey| {
             if let Some(r) = self.own.get(n) {
                 to.add(r);

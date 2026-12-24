@@ -315,12 +315,16 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-50 W | A net on a second way to a load, through other contacts, carries that load's current | Built | Use |
 | WIR-51 W | A fuse terminal counts a load fed through another fuse or disconnect terminal of its own strip | Built | Use |
 | WIR-52 | Contacts in parallel with a net's own wire carry a share of what that wire carries | A start button and its sealing contact fed from two places of one net are a second path beside the wire between those places. Their leads read the coil only | Use |
-| WIR-53 | A wire between fuses or supplies that feed each other in a loop says that a draw is left out | Checks warns of the loop (`power-loop`), but the wires, and the source above, read without the draw left out and do not say `at least` | Use |
-| WIR-54 | A load fed through two poles of one breaker in series counts in the wire between the poles and in all that feeds the breaker | A DC or single-phase load on a three-pole motor breaker goes out by one pole and back through the next. The wire between the poles and the wire to the breaker read no known load, and the breaker above reads 0 A with nothing to check | Use |
-| WIR-57 | A ring closed through arrows of one name counts as a ring | Lines drawn in a ring are found; one that goes on by an arrow and comes back by another of its name is not, so its wires can read low. A rail with its own name's arrow at both ends is drawn often and is no ring, so the two have to be told apart | Use |
-| WIR-56 | A load fed by two fuses in parallel counts once in what feeds both | The source above adds it for each fuse, so it reads high | Use |
+| WIR-53 W | A wire between fuses or supplies that feed each other in a loop says that a draw is left out | Built | Use |
+| WIR-54 W | A load fed through two poles of one breaker in series counts in the wire between the poles and in all that feeds the breaker | Built | Use |
+| WIR-57 W | A ring closed through arrows of one name counts as a ring | Built | Use |
+| WIR-56 W | A load fed by two fuses in parallel counts once in what feeds both | Built | Use |
 | WIR-55 | A split-phase cable that feeds loads to the neutral and loads between its two lines has a volt drop, line by line, as a three-phase cable has | No figure: `single- or three-phase not known`; type its voltage and system | Use |
+| WIR-58 | A lead to one pole of a breaker reads what that pole feeds, also when another pole of it is fed from the same net | It reads what all the poles fed from that net give, so it can read high | Use |
 | WIR-59 | The flag of a cable that goes on to another page is sized for the text in it, whatever height References are set to | Sized for the Cable text height; a taller reference runs over its edge | Review |
+| WIR-60 | Power names the loads that no source reaches | Nothing says that a load counts nowhere, unless its potential is one no supply gives | Use |
+| WIR-61 | A wire that feeds a fuse with a contact round it reads only what can come through it | What the contact leads back to counts too, so it can read high | Use |
+| WIR-62 | A load past a change-over contact's second way out, a sensor's output or a PLC output counts in what feeds it | The way is not followed: what feeds it says `at least`, and Checks names the device | Use |
 
 **Checks**
 
