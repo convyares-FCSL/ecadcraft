@@ -25,7 +25,7 @@
 //!
 //! This module does not use CADCraft.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::{
     Author, Cable, CableId, Color, ConductorId, ConnectionPoint, ConnectionPointDef, ConnectionPointId, Core, Definition, DefinitionId, Device,
@@ -257,6 +257,10 @@ fn renamed_cable(k: CableId, cable: &Cable, tag: &str) -> Op {
     let mut after = cable.clone();
     after.tag = ecad_model::naming::tag::TagSlot::of_text(Some(&format!("{tag}X")), Default::default());
     Op::ModifyCable { id: k, before: cable.clone(), after }
+}
+
+fn slash(cable: CableId, page: PageId, item: ItemId, cores: BTreeSet<ecad_model::CoreId>) -> Representation {
+    Representation { form: Form::Slash { cores }, ..drawn(Subject::Cable(cable), page, ecad_model::Role::Slash, vec![item]) }
 }
 
 fn drawn(subject: Subject, page: PageId, role: ecad_model::Role, items: Vec<ItemId>) -> Representation {
@@ -507,13 +511,14 @@ pub fn generate(tier: Tier, variant: Variant) -> Result<Generated, String> {
             let cores =
                 members.iter().enumerate().map(|(index, w)| Core::on_wire(*w, ecad_model::CoreLabel::new(&(index + 1).to_string()).ok())).collect();
             let value = Cable { tag: ecad_model::naming::tag::TagSlot::of_text(Some(&tag), Default::default()), cores, ..Cable::default() };
+            let shows = value.cores.iter().map(|c| c.id).collect();
             let rename = renamed_cable(cable, &value, &tag);
             let mut ops = vec![Op::CreateCable { id: cable, cable: value }];
             ops.push(Op::AddItem {
                 id: item,
                 item: Item { page, style: style.clone(), kind: ItemKind::Primitive(Primitive::Line { a: from, b: to }) },
             });
-            ops.push(Op::LinkRepresentation { id: rep, rep: drawn(Subject::Cable(cable), page, ecad_model::Role::Slash, vec![item]) });
+            ops.push(Op::LinkRepresentation { id: rep, rep: slash(cable, page, item, shows) });
             b.step("Cable slash", ops, "Rename", vec![rename])?;
             if c == 0 {
                 first_cable = Some((cable, members, Pt::new(x + PITCH / 4.0, lowest - 6.0)));
@@ -557,7 +562,7 @@ pub fn generate(tier: Tier, variant: Variant) -> Result<Generated, String> {
                     kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(here.x + 13.0, here.y + 3.0), b: Pt::new(here.x + 17.0, here.y - span) }),
                 },
             });
-            ops.push(Op::LinkRepresentation { id: slash_rep, rep: drawn(Subject::Cable(cable), page, ecad_model::Role::Slash, vec![slash_item]) });
+            ops.push(Op::LinkRepresentation { id: slash_rep, rep: slash(cable, page, slash_item, BTreeSet::new()) });
             b.step("Continue cable", ops, "Move", vec![moved(ref_item, ref_point, 5.0)])?;
             continuations.push(Continuation { cable, from: from_page, to: page, references: [rep, ref_rep] });
         }

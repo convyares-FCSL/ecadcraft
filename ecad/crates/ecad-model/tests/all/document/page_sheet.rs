@@ -1,12 +1,12 @@
 //! A page's sheet reads its page type's stored sheet, between
-//! its own sheet and the project's; old files with no type record resolve exactly as before.
+//! its own sheet and the project's; a page with no type record takes the project's.
 //!
 //! The sheet of a page in the model: `ecad_model::document::sheet::sheet_of` reads the
 //! page type's stored `sheet`: the page's own `sheet` → the type's project record → the type's
 //! standard record (each only when it parses and is within limits) → `settings.sheet()` → A3. The
 //! type is the page's `page.type`, else derived from `generated` by the fixed six-word table
 //! (`cover`, `revisions`, `contents` → `front`; every other kind → `report`), else `schematic`.
-//! Old documents (no record) resolve exactly as before. Replay and the inverse of every op give the
+//! Replay and the inverse of every op give the
 //! same sheets.
 
 use ecad_model::document::sheet::{SheetSpec, derived_page_type, page_type_of, sheet_of};

@@ -371,7 +371,7 @@ fn esc_at_every_prompt_drops_only_the_pending_input_and_undo_takes_one_object() 
 fn only_component_drawn(d: &Document) -> DeviceId {
     *d.representations()
         .values()
-        .find_map(|r| match (r.form, r.subject) {
+        .find_map(|r| match (&r.form, r.subject) {
             (ecad_model::Form::Drawn, ecad_model::Subject::Device(c)) => Some(c),
             _ => None,
         })

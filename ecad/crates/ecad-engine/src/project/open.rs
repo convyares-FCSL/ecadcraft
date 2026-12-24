@@ -254,7 +254,7 @@ impl Project {
     ///
     /// # Errors
     /// [`crate::file::ProjectFileError`]: the path is refused, there is no file, it is not a project, it is too
-    /// damaged to show anything, it is of another format version this build cannot read to its head, another
+    /// damaged to show anything, it is of another version, another
     /// session holds it so it cannot be read, or the system refuses access.
     pub fn open_file(s: &mut Session, path: &str, seed: u64) -> Result<(ProjectHandle, String), crate::file::ProjectFileError> {
         Self::open_file_in(s, path, seed, crate::cables::views::Settings::none())

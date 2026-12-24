@@ -1466,7 +1466,7 @@ fn a_project_without_location_data_opens_unchanged() {
         "{checks:?}"
     );
     keep_models(&mut h2);
-    verify(&mut h2, "old project");
+    verify(&mut h2, "no locations");
     assert!(!h2.p(|p| p.unsaved()), "showing the reports writes nothing");
 }
 

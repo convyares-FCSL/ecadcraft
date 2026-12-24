@@ -517,21 +517,24 @@ pub fn cores_shown(doc: &Document, k: CableId) -> Option<(String, Source)> {
     ))
 }
 
+/// The place of a cable's drawing `r` (`2/D1`): its first item's, else its page's number.
+fn place_words(doc: &Document, r: &ecad_model::Representation) -> String {
+    let at = r.items.first().and_then(|i| doc.items().get(i)).and_then(|i| match &i.kind {
+        ItemKind::Primitive(Primitive::Line { a, .. }) => Some(*a),
+        ItemKind::Primitive(Primitive::Point { at }) => Some(*at),
+        ItemKind::Primitive(Primitive::Polyline { vertices, .. }) => vertices.first().copied(),
+        _ => None,
+    });
+    at.and_then(|a| ecad_model::connectivity::wiring::place(doc, r.page, a))
+        .map_or_else(|| crate::references::cables::page_number(doc, r.page), |p| p.text(doc.settings().reference_style()))
+}
+
 /// The pages cable `k` is drawn on, with the place of its slash (`2/D1`), in book order: its
 /// representations' pages, else its members' route pages.
 pub fn drawn_pages(doc: &Document, k: CableId) -> Vec<(PageId, String)> {
-    let style = doc.settings().reference_style();
     let mut out: BTreeMap<PageId, String> = BTreeMap::new();
     for (_, r) in doc.representations_of(Subject::Cable(k)) {
-        let at = r.items.first().and_then(|i| doc.items().get(i)).and_then(|i| match &i.kind {
-            ItemKind::Primitive(Primitive::Line { a, .. }) => Some(*a),
-            ItemKind::Primitive(Primitive::Point { at }) => Some(*at),
-            ItemKind::Primitive(Primitive::Polyline { vertices, .. }) => vertices.first().copied(),
-            _ => None,
-        });
-        let words = at
-            .and_then(|a| ecad_model::connectivity::wiring::place(doc, r.page, a))
-            .map_or_else(|| crate::references::cables::page_number(doc, r.page), |p| p.text(style));
+        let words = place_words(doc, r);
         out.entry(r.page).or_insert(words);
     }
     if out.is_empty()
@@ -546,6 +549,20 @@ pub fn drawn_pages(doc: &Document, k: CableId) -> Vec<(PageId, String)> {
     let mut v: Vec<(PageId, String)> = out.into_iter().collect();
     v.sort_by_key(|(p, _)| doc.page_order().iter().position(|x| x == p).unwrap_or(usize::MAX));
     v
+}
+
+/// Where cable `k` is drawn, in book order: each slash with the cores it shows (`2/D1: 1, 2`), and each page it is on
+/// with none.
+pub fn drawn_at(doc: &Document, k: CableId) -> Vec<(PageId, String)> {
+    let slashes = slash::slashes(doc, k);
+    let mut out = Vec::new();
+    for (page, words) in drawn_pages(doc, k) {
+        let here = slashes.iter().filter(|s| s.page == page);
+        let shown: Vec<_> =
+            here.map(|s| (page, if s.cores.is_empty() { s.at.clone() } else { format!("{}: {}", s.at, s.cores.join(", ")) })).collect();
+        if shown.is_empty() { out.push((page, words)) } else { out.extend(shown) }
+    }
+    out
 }
 
 /// One end of a drawn cable as drawn: the functions and locations (codes) of the devices at that

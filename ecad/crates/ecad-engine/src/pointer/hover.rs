@@ -102,7 +102,7 @@ pub fn hover_lines(p: &Project, uid: u64, h: Handle) -> Option<Vec<HoverLine>> {
                             _ => "View: fan",
                         },
                     };
-                    cable_hover::with_drawings(doc, k, cable_hover::with_view(cable_hover::cable_lines(doc, page, k), shown))
+                    cable_hover::with_drawings(doc, k, cable_hover::with_view(cable_hover::cable_lines(doc, page, k, Some(rid)), shown))
                 }
             },
         },
@@ -113,7 +113,7 @@ pub fn hover_lines(p: &Project, uid: u64, h: Handle) -> Option<Vec<HoverLine>> {
         Mapped::Marker(_, t) => ecad_electrical::devices::hover::connection_point_lines(doc, t),
         Mapped::Fan(k) => {
             let fan = view.map.is_fan(k);
-            let mut lines = cable_hover::with_view(cable_hover::cable_lines(doc, page, k), if fan { "View: fan" } else { "View: traditional" });
+            let mut lines = cable_hover::with_view(cable_hover::cable_lines(doc, page, k, None), if fan { "View: fan" } else { "View: traditional" });
             if fan {
                 let d = ecad_electrical::cables::layout::cable_on_page(
                     doc,

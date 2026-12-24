@@ -300,10 +300,9 @@ impl Reports {
         self.csv = None;
         if self.tab == Tab::Bom {
             let rows = o.bom(self.group);
-            let packs = o.view.setup.packs();
             // Nested lines are of one device each; the order is of the whole row.
             let nested = o.view.nested && self.group == Group::Location;
-            self.orders = rows.iter().map(|r| crate::reports::list::RowOrder::of(r, packs, nested)).collect();
+            self.orders = rows.iter().map(|r| crate::reports::list::RowOrder::of(r, nested)).collect();
             self.items = rows.iter().map(|r| if r.entries.len() == 1 { r.entries.first().and_then(|e| e.0.loose()) } else { None }).collect();
             self.csv = Some(o.bom_table_numbered(doc, self.group, o.view.clone(), true));
         }

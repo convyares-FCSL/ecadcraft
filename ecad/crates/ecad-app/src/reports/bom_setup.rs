@@ -1,7 +1,7 @@
-//! How the BOM is made, asked when it is: what its Order qty proposes, and which cables and wires it lists. The same three
+//! How the BOM is made, asked when it is: which cables and wires it lists. The same two
 //! fields are in the **BOM setup** dialog (Parts list) and in Add to project when the page is a BOM.
 
-use ecad_electrical::defaults::bom::{CablesOnBom, OrderBy, WiresOnBom};
+use ecad_electrical::defaults::bom::{CablesOnBom, WiresOnBom};
 use ecad_electrical::reports::bom::Setup;
 use ecad_electrical::reports::commands::bom::{Bomsetup, BomsetupParams};
 use ecad_model::Word;
@@ -13,7 +13,6 @@ use eframe::egui;
 
 /// The dialog's stable id, and those of its parts (author ids).
 pub const DIALOG: &str = "ecad.bom_setup";
-pub const ORDER: &str = "ecad.bom_setup.order";
 pub const CABLES: &str = "ecad.bom_setup.cables";
 pub const WIRES: &str = "ecad.bom_setup.wires";
 pub const COMPANY: &str = "ecad.bom_setup.company";
@@ -26,7 +25,7 @@ const FIELD_WIDTH: f32 = 240.0;
 /// The command that makes the BOM as `to`, kept in the project or as the company's defaults.
 pub(crate) fn line(to: Setup, company: bool) -> Option<String> {
     let level = company.then_some(ecad_electrical::commands::input::Said(ecad_model::registry::Level::Standard));
-    let p = BomsetupParams { order: Some(Some(to.order)), cables: Some(Some(to.cables)), wires: Some(Some(to.wires)), level };
+    let p = BomsetupParams { cables: Some(Some(to.cables)), wires: Some(Some(to.wires)), level };
     ecad_engine::commands::line::<Bomsetup>(&p).ok()
 }
 
@@ -42,9 +41,8 @@ fn choice<W: Word + Copy + PartialEq + 'static>(ui: &mut egui::Ui, label: &str, 
     });
 }
 
-/// The three choices, each with its words.
+/// The two choices, each with its words.
 pub(crate) fn fields(ui: &mut egui::Ui, s: &mut Setup) {
-    choice::<OrderBy>(ui, tr!("reports.bom_setup.order_qty"), ORDER, &[tr!("reports.bom_setup.each"), tr!("reports.bom_setup.packs")], &mut s.order);
     choice::<CablesOnBom>(
         ui,
         tr!("devices.renumber_dialog.cables"),

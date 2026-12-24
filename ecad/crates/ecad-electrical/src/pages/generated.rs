@@ -613,7 +613,7 @@ fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView
                 C::Supplier => r.supplier.as_ref().map_or("", crate::reports::Agreed::text).to_string(),
                 C::Article => r.article.as_ref().map_or("", crate::reports::Agreed::text).to_string(),
                 C::Qty => qty.clone(),
-                C::Order => r.order_text(o.view.setup.packs()),
+                C::Order => r.order_printed(),
                 C::Unit => unit.clone(),
                 C::Location => r.location.clone().unwrap_or_default(),
                 C::Function => {
@@ -768,7 +768,7 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
                     last = Some(group);
                 }
                 // A part listed under each device has no order of its own there.
-                let order = if o.view.nested { String::new() } else { r.order_text(o.view.setup.packs()) };
+                let order = if o.view.nested { String::new() } else { r.order_printed() };
                 let mut cells = vec![
                     item.to_string(),
                     r.tags.join(", "),

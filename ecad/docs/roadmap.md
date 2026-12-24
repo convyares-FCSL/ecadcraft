@@ -145,10 +145,10 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | FIL-30 | The opt-in picture tests look for the sheet's colours of today | Not built: five of them (cable view, core label, slash, drawing by mouse, cable references) look for the old magenta, cyan and red and fail when pictures are asked for | Found by the saving lane |
 | FIL-12 | A damaged file opens read-only at what is still sound | Partly: it is refused without a crash | Owner |
 | FIL-13 | Room in the records for a part taken from a library, for ladder pages, and for the drawing content of 0.2.11 | Not built | Owner |
-| FIL-14 | Each cable slash remembers which cores it shows | Not built | Design |
+| FIL-14 W | Each cable slash remembers which cores it shows | Built | Design |
 | FIL-15 | A printed language held by the project, apart from the app's language | Not built | Owner |
 | FIL-28 | Images in a project (a logo, now and then a device photo, a nameplate or a switch setting) kept as items of their own in the file, named by a link in the history: each stored once, made smaller when added unless **Keep original** is ticked, read only when its page is shown, listed with size and use, and a **Clean up** for what no page, undo or issue needs; attachments must fit later | The store exists and holds drawings from 3D only; nothing writes an image. With DRW-26 for logos | Owner |
-| FIL-31 | No code kept for old files before 0.5.0: a file of another version is refused with one plain sentence, and the read-only opening of older files, the notes on old formats and the pinned hashes of record versions 2 to 12 go | An older file may open read-only | Owner |
+| FIL-31 W | No code kept for old files before 0.5.0: a file of another version is refused with one plain sentence, and the read-only opening of older files, the notes on old formats and the pinned hashes of record versions 2 to 12 go | Built | Owner |
 
 **Checks**
 
@@ -195,7 +195,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-22 ✓ | Turn or swap a wire connector while placing it | Built | Use |
 | DEV-23 | A tag on a loose BOM item (rail, trunking, cable tray, end brackets) | No field for it | Use |
 | DEV-24 | A part line's kit and what it serves (its `for` list), and a length turned back into pieces, set in the device's panel | Command only | Use |
-| DEV-25 | Qty counts its unit, Pack size says how a part is sold (several sizes, reels too), and the BOM says what to order: each or packs, or an Order qty you type | Partly: built in wave 2, but it mixes packs and singles. To be: whole packs of the one size you pick or the part comes in, worked out again when the count changes | Review |
+| DEV-25 W | Qty counts its unit, Pack size says how a part is sold (several sizes, reels too), and the BOM says what to order: whole packs of the one size you pick or the part comes in, worked out again when the count changes, or an Order qty you type | Built | Review |
 | DEV-26 | Each connector half has a full part: supplier, quantity and pack included | Description, manufacturer and part number only | Review |
 | DEV-27 ✓ | The Devices list has a Rating column and a Current drawn column, and motors, lamps, coils and sensors show their current | Built | Review |
 | DEV-28 | A loose BOM item has one description, and its function can be set | Two descriptions, one ignored; function can be required but not typed | Review |
@@ -637,7 +637,7 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 | SYM-4 | Library files (`.ecadlib`) to open, share and update from, with a notice when a symbol has a newer version | Not built | Owner |
 | SYM-5 | Layered standards: a neutral base, then IEC or US, then a company's own, picked by name in Settings | IEC only | Owner |
 | SYM-6 | Symbols and terminal types come from libraries; the program ships none of its own | In the code | Owner |
-| SYM-7 | Symbols reviewed group by group against real drawings | Not built | Owner |
+| SYM-7 | Symbols built out and reviewed group by group against real drawings, each one's defaults decided then: whether it has polarity and which point is +, pass-through, what a point takes | Not built | Owner |
 | SYM-8 | Symbols in grid units, right in both inch and millimetres, with units and inch sheets to match | Millimetres only | Owner |
 | SYM-9 | US symbols and tag letters | Not built | Owner |
 | SYM-10 | The parts catalogue: choose a part, cables included, and its data fills in | Work-in-progress screen | Owner |

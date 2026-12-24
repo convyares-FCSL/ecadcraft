@@ -1384,7 +1384,7 @@ fn show_hide_text_tool() {
 }
 
 /// `text` with `justify: "MC"` is recorded, draws centred and reopens centred; a text
-/// without a justification stores no alignment fields (old files read and save the same).
+/// without a justification stores no alignment fields.
 #[test]
 fn justified_text_is_recorded_and_reopens_centred() {
     let mut h = H::new(0x7031_1101);

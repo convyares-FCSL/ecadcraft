@@ -260,7 +260,7 @@ fn wiring_settings_without_the_label_rule_read_with_its_defaults() {
 }
 
 /// The golden project (`tests/golden/project.ecad`, written by this build from the fixture) opens to
-/// the same history and document. Pre-v1 there is no compatibility: when the format changes,
+/// the same history and document. When the format changes,
 /// regenerate it with `ECAD_UPDATE_GOLDEN=1` in the same commit.
 #[test]
 fn the_golden_project_opens() {

@@ -676,7 +676,7 @@ fn a_taken_provisional_tag_offers_the_three_ways_and_never_fixes() {
     h.check();
 }
 
-/// Older projects never block: unnumbered nets with the setting off do not stop an issue.
+/// Unnumbered nets with the setting off do not stop an issue.
 #[test]
 fn issue_with_unnumbered_nets_and_the_setting_off_does_not_stop() {
     let mut h = H::new(0x0260_0008);
@@ -751,11 +751,11 @@ fn issue_with_finalise_writes_nothing_when_the_issue_is_refused_and_undoes_in_on
 /// The golden project file (no numbering records) opens with no change, no transaction and nothing
 /// provisional, and the numbering read records nothing.
 #[test]
-fn a_golden_project_from_before_numbering_opens_unchanged() {
+fn a_project_with_no_numbering_opens_unchanged() {
     let dir = std::env::temp_dir().join(format!("ecad-t026-gold-{}", ecad_store::disk::unique()));
     std::fs::create_dir_all(&dir).unwrap();
     let src = concat!(env!("CARGO_MANIFEST_DIR"), "/../ecad-file/tests/golden/project.ecad");
-    let v1 = dir.join("old.ecad");
+    let v1 = dir.join("golden.ecad");
     std::fs::copy(src, &v1).unwrap();
     let path = v1.display().to_string();
     ecad_engine::install();
@@ -764,7 +764,7 @@ fn a_golden_project_from_before_numbering_opens_unchanged() {
     let mut h = H { s, project, trail: Vec::new() };
     let head = h.head();
     let before = h.doc();
-    assert!(!h.p(|p| p.ledger.is_unsaved()), "opening an old file changes nothing");
+    assert!(!h.p(|p| p.ledger.is_unsaved()), "opening changes nothing");
     assert!(provisional_left(&mut h).is_empty());
     assert!(!ecad_model::naming::numbering::provisional_on(&before));
     h.run("numbering", json!({})).unwrap();

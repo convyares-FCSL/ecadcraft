@@ -326,7 +326,7 @@ fn new_symbols_have_the_designed_box_and_labels() {
 }
 
 /// The 21 basic starters keep their content hashes
-/// (a changed hash would make every old project's embedded copy a different symbol).
+/// (a changed hash would make every project's embedded copy a different symbol).
 #[test]
 fn the_basic_starters_keep_their_content_hashes() {
     let want: &[(&str, &str)] = &[

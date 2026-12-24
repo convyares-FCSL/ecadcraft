@@ -11,3 +11,4 @@
 - After a crash, the next open puts your last changes back by itself.
 - **Back to the start of this session** in History undoes a whole session in one step, which Undo takes back.
 - **New project** always makes the project's file; a name that is taken gets a number.
+- A file saved by an older or a newer ECAD in another file version is refused with one sentence that says which. It no longer opens read-only.

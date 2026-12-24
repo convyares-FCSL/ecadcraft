@@ -854,10 +854,9 @@ pub(crate) fn rating_column_label(word: &str) -> &'static str {
     best.unwrap_or("Rating")
 }
 
-/// How the BOM is made, chosen when it is: what its Order qty proposes, and which wires and cables it lists.
+/// How the BOM is made, chosen when it is: which wires and cables it lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Setup {
-    pub order: defaults::bom::OrderBy,
     pub cables: defaults::bom::CablesOnBom,
     pub wires: defaults::bom::WiresOnBom,
 }
@@ -867,15 +866,9 @@ impl Setup {
     pub fn of(doc: &Document) -> Setup {
         let at = Scope::project();
         Setup {
-            order: ecad_model::registry::resolve(doc, &defaults::bom::ORDER, at).choice().unwrap_or_default(),
             cables: ecad_model::registry::resolve(doc, &defaults::bom::CABLES, at).choice().unwrap_or_default(),
             wires: ecad_model::registry::resolve(doc, &defaults::bom::WIRES, at).choice().unwrap_or_default(),
         }
-    }
-
-    /// Whether the Order qty proposes packs.
-    pub fn packs(self) -> bool {
-        self.order == defaults::bom::OrderBy::Packs
     }
 }
 

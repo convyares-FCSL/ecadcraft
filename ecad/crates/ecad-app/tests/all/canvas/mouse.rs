@@ -100,7 +100,7 @@ fn the_quick_start_example_is_built_by_clicks_and_keys() {
     let drawn = d
         .representations()
         .values()
-        .find_map(|r| match (r.form, r.subject) {
+        .find_map(|r| match (&r.form, r.subject) {
             (Form::Drawn, Subject::Device(c)) => Some((c, r)),
             _ => None,
         })

@@ -1,5 +1,6 @@
 {
   "en": {
+    "checks.kind.slash_misses_core": "Cable slash does not meet a core it shows",
     "plc.list.safe_fixed": "{state} (fixed)",
     "plc.words.head": "Head",
     "plc.list.counts": "{used} used, {reserved} reserved, {spare} spare",
@@ -140,6 +141,7 @@
     "inspector.device.from_its_slot": "from its slot"
   },
   "de": {
+    "checks.kind.slash_misses_core": "Kabelstrich trifft eine gezeigte Ader nicht",
     "plc.list.safe_fixed": "{state} (fest)",
     "plc.words.head": "Kopf",
     "plc.list.counts": "{used} belegt, {reserved} reserviert, {spare} frei",
@@ -280,6 +282,7 @@
     "inspector.device.from_its_slot": "vom Steckplatz"
   },
   "fr": {
+    "checks.kind.slash_misses_core": "Le trait de câble ne touche pas un conducteur qu'il montre",
     "plc.list.safe_fixed": "{state} (fixe)",
     "plc.words.head": "Tête",
     "plc.list.counts": "{used} utilisées, {reserved} réservées, {spare} libres",

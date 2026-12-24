@@ -172,7 +172,7 @@ fn the_diff_round_trips_the_standard_and_styles() {
     }
 }
 
-fn run_merge(a: &Document, t: &Document, s: &Document, scope: &Scope, choices: &BTreeMap<String, Choice>) -> Plan {
+pub(crate) fn run_merge(a: &Document, t: &Document, s: &Document, scope: &Scope, choices: &BTreeMap<String, Choice>) -> Plan {
     let high = HighWater::default();
     let inp = Inputs {
         ancestor: a,

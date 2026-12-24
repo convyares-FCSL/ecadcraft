@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use ecad_model::objects::bom::{BomOrder, BomRowId, MAX_ORDER, OrderQty};
+use ecad_model::objects::bom::{BomRowId, MAX_ORDER};
 use ecad_model::objects::loose_part::{ItemUnit, LooseDescription, LoosePart, MAX_DESCRIPTION, Qty};
 use ecad_model::{DeviceId, Document, FunctionId, IdAllocator, LocationId, LoosePartId, ObjectRef, Op};
 use schemars::JsonSchema;
@@ -16,7 +16,7 @@ use crate::commands::input::{Bounded, OrNull, Said, TextOrNumber, Words, nullabl
 use crate::commands::names::DeviceOrHalf;
 use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Cx, Generic, Outcome, Pages};
-use crate::defaults::bom::{CablesOnBom, OrderBy, WiresOnBom};
+use crate::defaults::bom::{CablesOnBom, WiresOnBom};
 use crate::error::CmdError;
 use crate::locations::designations::{Aspect, Pending};
 use crate::reports::BomRow;
@@ -964,14 +964,16 @@ impl Generic for Article {
     }
 }
 
-/// Types the Order qty of one BOM row, or with null clears it, so it is worked out again. It is kept while the design
-/// changes; when the row's Qty is another one, the BOM and Checks say so. One transaction.
+/// Sets the Order qty of one BOM row: a pack size the part comes in, whose packs are counted again when the row's Qty
+/// changes, or an order of your own, which stays (when the Qty is another one, the BOM and Checks say so). Null: the
+/// smallest pack the part comes in again. One transaction.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BomorderParams {
     /// The row, as `bom` gives it in `row`.
     pub row: BomRowId,
-    /// A quantity (`12`, `30 m`), packs (`1 pack of 10 + 3 each`, `2 x 100 m`), or words (`1 x 25 m reel`); null clears it.
+    /// A pack size of the row (`packs of 5`; `packs of 1`: singly), or your own: a quantity (`12`, `30 m`) or words (`1 x 25 m
+    /// reel`). Null clears it.
     #[serde(deserialize_with = "nullable")]
     #[schemars(required, with = "OrNull<TextOrNumber>")]
     pub order: FieldValue,
@@ -1005,37 +1007,35 @@ impl Generic for Bomorder {
 
     fn run(p: BomorderParams, cx: &mut Cx<'_>) -> Result<Outcome<BomorderReply>, CmdError> {
         let models = cx.derived.reports(cx.doc);
-        let packs = models.view.setup.packs();
         let found = models.bom_row(cx.doc, &p.row);
         let before = cx.doc.bom_orders().get(&p.row).cloned();
         let text = p.order.flatten().map(|t| t.text()).filter(|t| !t.trim().is_empty());
         let name = found.as_ref().map_or_else(|| p.row.part.words(), BomRow::name);
         let Some(text) = text else {
-            let message = if before.is_some() { format!("{name}: Order qty cleared.") } else { format!("{name} has no typed Order qty.") };
-            let reply = BomorderReply { changed: before.is_some(), order: found.map(|r| r.order_proposed(packs)), message };
+            let message =
+                if before.is_some() { format!("{name}: Order qty cleared.") } else { format!("{name}: nothing is kept for its Order qty.") };
+            let reply = BomorderReply { changed: before.is_some(), order: found.map(|r| BomRow { order: None, ..r }.order_text()), message };
             let ops = before.map(|b| Op::SetBomOrder { row: Box::new(p.row), before: Some(b), after: None });
             return Ok(echoed(Outcome::edit_if_any("Clear order quantity", ops.into_iter().collect(), reply)));
         };
-        let row = found.ok_or_else(|| CmdError::refused("The BOM has no such row now. Take `row` from the row as `bom` gives it."))?;
-        let order = OrderQty::parse(&text, row.metres)
+        let mut row = found.ok_or_else(|| CmdError::refused("The BOM has no such row now. Take `row` from the row as `bom` gives it."))?;
+        let order = row
+            .order_said(&text)
             .ok_or_else(|| CmdError::refused(format!("The Order qty is more than 0, or one line of at most {MAX_ORDER} characters.")))?;
-        let after = BomOrder { order, typed_for: row.total() };
-        let changed = before.as_ref() != Some(&after);
-        let shown = row.order_words(&after.order);
+        let changed = before.as_ref() != Some(&order);
+        row.order = Some(order.clone());
+        let shown = row.order_text();
         let message = if changed { format!("{name}: Order qty {shown}.") } else { format!("{name}: the Order qty is already {shown}.") };
-        let ops = if changed { vec![Op::SetBomOrder { row: Box::new(p.row), before, after: Some(after) }] } else { Vec::new() };
+        let ops = if changed { vec![Op::SetBomOrder { row: Box::new(p.row), before, after: Some(order) }] } else { Vec::new() };
         Ok(echoed(Outcome::edit_if_any("Order quantity", ops, BomorderReply { changed, order: Some(shown), message })))
     }
 }
 
-/// How the BOM is made: what its Order qty proposes, and which cables and wires it lists. Only what is given changes; null
+/// How the BOM is made: which cables and wires it lists. Only what is given changes; null
 /// takes the company standard's again. One transaction.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BomsetupParams {
-    /// `each`: the Qty; `packs`: the packs that cover it, where a part's pack sizes are known.
-    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub order: Option<Option<OrderBy>>,
     /// The cables listed when neither the cable nor its type says: `premade`, `all` or `none`.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub cables: Option<Option<CablesOnBom>>,
@@ -1052,7 +1052,6 @@ pub struct BomsetupParams {
 pub struct BomsetupReply {
     /// Whether anything changed.
     pub changed: bool,
-    pub order: OrderBy,
     pub cables: CablesOnBom,
     pub wires: WiresOnBom,
 }
@@ -1076,7 +1075,6 @@ impl Generic for Bomsetup {
         let level = p.level.map_or(Level::Project, |l| l.0);
         let word = |w: &str| w.to_string();
         let given = [
-            (&crate::defaults::bom::ORDER, p.order.map(|v| v.map(|v| word(v.word())))),
             (&crate::defaults::bom::CABLES, p.cables.map(|v| v.map(|v| word(v.word())))),
             (&crate::defaults::bom::WIRES, p.wires.map(|v| v.map(|v| word(v.word())))),
         ];
@@ -1092,7 +1090,7 @@ impl Generic for Bomsetup {
         let changed = !out.is_empty();
         Ok(Outcome::edit_then("BOM setup", out, move |doc| {
             let s = Setup::of(doc);
-            BomsetupReply { changed, order: s.order, cables: s.cables, wires: s.wires }
+            BomsetupReply { changed, cables: s.cables, wires: s.wires }
         }))
     }
 }

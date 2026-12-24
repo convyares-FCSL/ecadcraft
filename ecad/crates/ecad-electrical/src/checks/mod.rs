@@ -586,6 +586,8 @@ pub struct Scope {
     cable_references: BTreeSet<CableId>,
     /// Cables to re-check (provisional and shared tags).
     cables: BTreeSet<ecad_model::CableId>,
+    /// Pages with a line changed, their slashes' cables already in `cables`.
+    slash_pages: BTreeSet<PageId>,
     /// The style rows (`crate::styles::checks::touches`).
     pub(crate) styles: bool,
     /// The list's rows (an entry's code changed, added or removed).
@@ -747,6 +749,16 @@ impl Scope {
                 self.routes.insert(*id);
                 // The cables with a core on it: their core rows.
                 self.cables.extend(doc.cables_on_route(*id));
+                // A slash on its page may meet it, or miss it, now.
+                for page in before.iter().chain(after.iter()).map(|r| r.page) {
+                    if self.slash_pages.insert(page) {
+                        let slashes = doc.representations_on(page).filter(|(_, r)| r.form.slash().is_some());
+                        self.cables.extend(slashes.filter_map(|(_, r)| match r.subject {
+                            Subject::Cable(k) => Some(k),
+                            _ => None,
+                        }));
+                    }
+                }
                 for t in before.iter().chain(after.iter()).flat_map(|r| cables::route_points(doc, r)) {
                     self.connection_points.insert(t);
                     node(self, Node::ConnectionPoint(t));
@@ -814,6 +826,11 @@ impl Scope {
             {
                 self.relocate = true;
                 self.devices.extend(doc.devices().iter().filter(|(_, d)| matches!(d.device_type, ecad_model::DeviceType::Motor(_))).map(|(c, _)| *c));
+            }
+            // How cables are drawn: a cable drawn as text has no slash to check.
+            Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.raw == crate::defaults::wires::CABLE_FORM.key => {
+                self.relocate = true;
+                self.cables.extend(doc.cables().keys().copied());
             }
             // Page numbers, folders and the page order change where rows say they are,
             // not what they find: the rows are copied again.

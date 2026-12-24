@@ -9,9 +9,9 @@ static REGISTRY: Registry = Registry::new(&[&ecad_electrical::defaults::data::DA
 fn check(doc: &ecad_model::Document) -> Vec<ecad_model::document::strict::UnknownWord> {
     ecad_electrical::checks::words_check::check(doc, &REGISTRY)
 }
+use ecad_model::Document;
 use ecad_model::document::strict::{UnknownWord, WordPlace};
 use ecad_model::naming::keys;
-use ecad_model::{Device, DeviceId, Document};
 
 fn doc() -> Document {
     Document::default()
@@ -37,22 +37,6 @@ fn an_old_style_cable_holding_its_tag_or_description_in_its_bag_is_named() {
     for key in ["tag", "description"] {
         assert!(keys.contains(&key), "{key} is named: {keys:?}");
     }
-}
-
-#[test]
-fn a_stored_junction_is_an_unknown_kind() {
-    let mut d = doc();
-    let j = DeviceId(4);
-    let mut junction = Device::default();
-    junction.properties.insert("kind".into(), "junction".into());
-    d.edit_parts(|parts| {
-        parts.devices.insert(j, junction);
-    });
-    let found = check(&d);
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert_eq!(found[0].place(), WordPlace::Device(j));
-    let text = found[0].to_string();
-    assert!(text.contains("`junction`") && text.contains("`kind`"), "{text}");
 }
 
 #[test]

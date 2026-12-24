@@ -521,7 +521,7 @@ fn settings_changes_never_renumber_until_renumber_wires() {
 #[test]
 fn renumber_unnumbered_numbers_only_nets_without_a_number() {
     let mut p = P::new();
-    // A conductor created without the pass (an older project).
+    // A conductor created without the pass.
     let (a, b) = (p.point(), p.point());
     let w: WireId = p.ids.fresh();
     let wire = p.bare(a, b);

@@ -7,7 +7,7 @@
 //!   With no folders it is `page_order`. A page whose folder cannot be reached (only
 //!   from a hostile document) comes last, in `page_order` order, so every page has a place.
 //! - A page's **shown number** is its [`crate::Page::number`], else its 1-based
-//!   position in book order (old files AC6).
+//!   position in book order.
 //!
 //! Building a [`Book`] costs one pass over the pages and folders, never over their items.
 
