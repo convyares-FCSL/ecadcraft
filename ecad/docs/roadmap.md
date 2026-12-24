@@ -659,6 +659,12 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 | --- | --- | --- | --- |
 | DRW-28 | Ladder pages, the US style: two rails, numbered rungs, references by line number | Not built | Owner |
 
+**Panel, power and 3D**
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| PAN-32 | In the 3D program, three steps: **Pull** the devices and tags from ECAD into a design that may already hold the panel, again whenever ECAD changes, without moving what is laid out; **Assign** a tag to a 3D component, one of your own or from its library; **Push** the drawing, with which component each tag was given, where it stands, its size and its part, for ECAD's **Update from 3D** (PAN-31) | A first import only, into an empty design, as boxes; no assigning; the drawing written as files | Owner |
+
 ## Release 0.5.0: manufacturer data and the first public release
 
 Real makers' data, and the app given to people we don't know, marked as a preview.
