@@ -182,7 +182,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-18 | Sub-parts follow their device's function as well as its location, and can nest | Partly: location, one level | Use |
 | DEV-19 | A connector's own location, and its plug direction taken from the drawing | To check | Use |
 | DEV-20 | A part's fields have the same names in commands and in the file as on the screen: manufacturer, manufacturer part no, supplier, supplier part no, qty, unit, pack size | `maker`, `article_number`, `order_code` and `pcs` | Use |
-| DEV-21 | Jump from a hand switch's contact block to its lead, and "also drawn on" for a second main symbol | Not built | Use |
 | DEV-23 | A tag on a loose BOM item (rail, trunking, cable tray, end brackets) | No field for it | Use |
 | DEV-24 | A part line's kit and what it serves (its `for` list), and a length turned back into pieces, set in the device's panel | Command only | Use |
 | DEV-25 | Qty counts its unit, Pack size says how a part is sold (reels and lengths too), and the BOM says how many packs to order; with REP-22 | With a pack size, Qty counts packs and nothing says so. Your decision first. | Review |

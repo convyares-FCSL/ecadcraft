@@ -109,6 +109,9 @@ command line says so.
 - A connection point label the device already has is the **same point**, shown again: an earth bar's
   `PE` drawn at three places is one point and one net. A new label adds a point (the sensor's own
   terminals).
+- Hovering any of its main symbols says where the others are (**Also drawn on: 110/B3**). A row of **Where it is
+  drawn** goes to one, and so does `refgoto {"source": "<symbol id>"}` from a main symbol with no contacts (with them,
+  give the `target`).
 - **Make main symbol** (Ctrl+K, or `mainsymbol {"representation": id}`) makes an additional main symbol
   the main one; the main one it had becomes additional.
 - An additional main symbol never removes a drawing: a PLC CPU placed from the PLC list and then drawn

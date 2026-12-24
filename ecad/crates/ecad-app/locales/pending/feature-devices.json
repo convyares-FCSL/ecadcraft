@@ -92,7 +92,11 @@
     "devices.list.no_input_current": "Its input current is not typed, nor all it is worked out from: output voltage, input voltage and efficiency.",
     "devices.list.no_current": "No current or power is typed.",
     "checks.kind.connector_pin_two_wires": "Connector pin drawn on two pages with different wires",
-    "checks.which.pin_is_drawn_on_pages_pages_with_different_wires": "{pin} is drawn on pages {pages} with different wires"
+    "checks.which.pin_is_drawn_on_pages_pages_with_different_wires": "{pin} is drawn on pages {pages} with different wires",
+    "references.drawn.kind_first_block": "{kind}, first block",
+    "properties.first_block": "First block",
+    "properties.go_to_first_block": "Go to first block",
+    "properties.also_drawn_on": "Also drawn on"
   },
   "fr": {
     "devices.list.trip_curve": "courbe {curve}",
@@ -186,7 +190,11 @@
     "devices.list.no_input_current": "Son courant d'entrée n'est pas saisi, ni tout ce qui permet de le calculer : tension de sortie, tension d'entrée et rendement.",
     "devices.list.no_current": "Aucun courant ni aucune puissance n'est saisi.",
     "checks.kind.connector_pin_two_wires": "Broche de connecteur dessinée sur deux pages avec des fils différents",
-    "checks.which.pin_is_drawn_on_pages_pages_with_different_wires": "{pin} est dessinée sur les pages {pages} avec des fils différents"
+    "checks.which.pin_is_drawn_on_pages_pages_with_different_wires": "{pin} est dessinée sur les pages {pages} avec des fils différents",
+    "references.drawn.kind_first_block": "{kind}, premier bloc",
+    "properties.first_block": "Premier bloc",
+    "properties.go_to_first_block": "Aller au premier bloc",
+    "properties.also_drawn_on": "Aussi dessiné en"
   },
   "de": {
     "devices.list.trip_curve": "Kurve {curve}",
@@ -280,6 +288,10 @@
     "devices.list.no_input_current": "Sein Eingangsstrom ist nicht eingegeben, auch nicht alles, woraus er berechnet wird: Ausgangsspannung, Eingangsspannung und Wirkungsgrad.",
     "devices.list.no_current": "Weder Strom noch Leistung ist eingegeben.",
     "checks.kind.connector_pin_two_wires": "Steckverbinder-Pin auf zwei Seiten mit verschiedenen Drähten gezeichnet",
-    "checks.which.pin_is_drawn_on_pages_pages_with_different_wires": "{pin} ist auf den Seiten {pages} mit verschiedenen Drähten gezeichnet"
+    "checks.which.pin_is_drawn_on_pages_pages_with_different_wires": "{pin} ist auf den Seiten {pages} mit verschiedenen Drähten gezeichnet",
+    "references.drawn.kind_first_block": "{kind}, erster Block",
+    "properties.first_block": "Erster Block",
+    "properties.go_to_first_block": "Zum ersten Block",
+    "properties.also_drawn_on": "Auch gezeichnet auf"
   }
 }

@@ -66,7 +66,7 @@ fn select_coil(h: &mut H, tab: RightTab) {
 }
 
 /// Leave only `card` of the selection cards open, so its sections have the column's room.
-fn only(h: &mut H, card: Card) {
+pub(crate) fn only(h: &mut H, card: Card) {
     for c in Card::SELECTION {
         h.state_mut().shell.state.card_open.open[c.index()] = c == card;
     }
