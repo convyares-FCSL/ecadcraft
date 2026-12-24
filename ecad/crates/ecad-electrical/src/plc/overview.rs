@@ -161,14 +161,14 @@ pub(crate) fn squares_of(card: &CardData, checked: &[u32]) -> Vec<Square> {
 }
 
 /// The card's address spans (inputs, outputs) as `I0.0–I1.7`, each `None` when it has none.
-pub fn spans(doc: &Document, plc: &Plc, card: &CardData) -> (Option<String>, Option<String>) {
+pub fn spans(plc: &Plc, card: &CardData) -> (Option<String>, Option<String>) {
     let last = card.channels.saturating_sub(1);
     let span = |output: bool| -> Option<String> {
         if card.channels == 0 {
             return None;
         }
-        let a = plc.automatic(doc, card.id, 0, output)?;
-        let b = plc.automatic(doc, card.id, last, output)?;
+        let a = plc.automatic(card.id, 0, output)?;
+        let b = plc.automatic(card.id, last, output)?;
         Some(if a == b { a } else { format!("{a}\u{2013}{b}") })
     };
     match card.ty {
@@ -180,25 +180,20 @@ pub fn spans(doc: &Document, plc: &Plc, card: &CardData) -> (Option<String>, Opt
 
 /// `I0.0–I1.7` (inputs, then outputs for IO-Link: `IW12–IW18 / QW0–QW6`); `—` when the card has no
 /// automatic addresses.
-pub(crate) fn range_words(doc: &Document, plc: &Plc, card: &CardData) -> String {
-    match spans(doc, plc, card) {
+pub(crate) fn range_words(plc: &Plc, card: &CardData) -> String {
+    match spans(plc, card) {
         (Some(i), Some(o)) => format!("{i} / {o}"),
         (Some(x), None) | (None, Some(x)) => x,
         (None, None) => "\u{2014}".into(),
     }
 }
-/// A card's kind words: `16 inputs, 24 V`, `16 outputs, relay`,
+
+/// The kind words of slot `c`, of type `ty` with `n` channels: `16 inputs, 24 V`, `16 outputs, relay`,
 /// `4 analogue in, 4–20 mA`, `CPU`, `power`, `comms, PROFINET, 2 ports`. The words after the comma
 /// are the module's signal, or a communication module's protocol and ports.
-pub fn kind_words(doc: &Document, card: &CardData) -> String {
-    kind_sentence(doc, card).english()
-}
-
-/// [`kind_words`] as a sentence, shown in the language chosen.
-pub fn kind_sentence(doc: &Document, card: &CardData) -> Sentence {
-    let n = card.channels;
+pub(crate) fn kind_sentence(doc: &Document, c: DeviceId, ty: CardType, n: u32) -> Sentence {
     let count = |one: &'static str, many: &'static str| Sentence::new(if n == 1 { one } else { many }).with("n", n);
-    let base = match card.ty {
+    let base = match ty {
         CardType::Cpu => Sentence::new("CPU"),
         CardType::Im => Sentence::new("head module"),
         CardType::Di => count("{n} input", "{n} inputs"),
@@ -209,22 +204,22 @@ pub fn kind_sentence(doc: &Document, card: &CardData) -> Sentence {
         CardType::Iol => Sentence::new("{n} IO-Link").with("n", n),
         CardType::Ps | CardType::Pm => Sentence::new("power"),
         CardType::Cm => Sentence::new("comms"),
-        CardType::Module => match crate::plc::edit::module_of(doc, card.id) {
+        CardType::Module => match crate::plc::edit::module_of(doc, c) {
             Some(m) => Sentence::new("{function}").with("function", m.function.word().replace('_', " ")),
             None => Sentence::new("module"),
         },
     };
-    let Some(m) = crate::plc::edit::module_of(doc, card.id) else { return base };
-    if let ecad_model::objects::plc::ModuleFunction::Communication(ecad_model::objects::plc::Communication::Link(c)) = &m.function {
-        let with = |t| Sentence::new(t).with("base", base.clone()).with("protocol", c.protocol.label().to_string());
-        return match c.ports.len() {
+    let Some(m) = crate::plc::edit::module_of(doc, c) else { return base };
+    if let ecad_model::objects::plc::ModuleFunction::Communication(ecad_model::objects::plc::Communication::Link(link)) = &m.function {
+        let with = |t| Sentence::new(t).with("base", base.clone()).with("protocol", link.protocol.label().to_string());
+        return match link.ports.len() {
             0 => with("{base}, {protocol}"),
             1 => with("{base}, {protocol}, 1 port"),
             n => with("{base}, {protocol}, {n} ports").with("n", n),
         };
     }
     match m.signal_of(0) {
-        Some(s) if card.ty.has_channels() => Sentence::new("{base}, {signal}").with("base", base).with("signal", s.label().to_string()),
+        Some(s) if ty.has_channels() => Sentence::new("{base}, {signal}").with("base", base).with("signal", s.label().to_string()),
         _ => base,
     }
 }
@@ -246,11 +241,11 @@ pub fn type_name(t: CardType) -> &'static str {
     }
 }
 
-/// The card's own description (not the body's name a placement writes), if any.
-pub fn description(doc: &Document, card: &CardData) -> Option<String> {
-    let builtin = card.ty.body().map(crate::symbols::catalogue::starter).map(|s| s.name);
+/// Node head or slot `c`'s own description (not the name of the body of its type `ty`, which a placement writes), if any.
+pub(crate) fn description(doc: &Document, c: DeviceId, ty: CardType) -> Option<String> {
+    let builtin = ty.body().map(crate::symbols::catalogue::starter).map(|s| s.name);
     doc.devices()
-        .get(&card.id)
+        .get(&c)
         .and_then(|x| x.description.as_ref())
         .map(|v| v.as_str())
         .filter(|v| !v.is_empty() && Some(*v) != builtin)
@@ -258,12 +253,9 @@ pub fn description(doc: &Document, card: &CardData) -> Option<String> {
 }
 
 /// `DQ 16`, or the card's description when it has one.
-pub(crate) fn what_words(doc: &Document, card: &CardData) -> String {
-    // The body's own name, which placing a card writes as its description, is not the user's.
-    let builtin = card.ty.body().map(crate::symbols::catalogue::starter).map(|s| s.name);
-    let desc = doc.devices().get(&card.id).and_then(|x| x.description.as_ref()).map(|v| v.as_str()).filter(|v| !v.is_empty() && Some(*v) != builtin);
-    match desc {
-        Some(d) => d.to_string(),
+pub(crate) fn what_words(card: &CardData) -> String {
+    match &card.description {
+        Some(d) => d.clone(),
         None if card.ty.has_channels() => format!("{} {}", card.ty.code(), card.channels),
         None => card.ty.code().to_string(),
     }
@@ -277,17 +269,17 @@ pub fn card_tile(doc: &Document, plc: &Plc, card: &CardData, head: String) -> Ti
         slot: card.slot.filter(|_| matches!(card.rack, RackRef::Rack(_))),
         head,
         tag: card.tag.clone(),
-        what: what_words(doc, card),
-        range: if card.ty.has_channels() { range_words(doc, plc, card) } else { String::new() },
+        what: what_words(card),
+        range: if card.ty.has_channels() { range_words(plc, card) } else { String::new() },
         squares: if card.ty.has_channels() { squares_of(card, &checked) } else { Vec::new() },
         counts: card.counts(),
         pages: pages_of(doc, card.id),
         checks,
         place: first_place(doc, card.id),
         drawn: if card.ty.has_channels() { card.chans.values().any(|c| !c.cells.is_empty()) } else { !pages_of(doc, card.id).is_empty() },
-        kind_words: kind_words(doc, card),
-        kind_said: kind_sentence(doc, card),
-        title: description(doc, card).unwrap_or_else(|| type_name(card.ty).to_string()),
+        kind_words: card.kind.english(),
+        kind_said: card.kind.clone(),
+        title: card.description.clone().unwrap_or_else(|| type_name(card.ty).to_string()),
     }
 }
 
@@ -377,13 +369,7 @@ pub fn rack_tiles(doc: &Document, plc: &Plc, rack: &RackData) -> Vec<Tile> {
         drawn: true,
         kind_words: if rack.ty == CardType::Cpu { "CPU".into() } else { "head module".into() },
         kind_said: Sentence::new(if rack.ty == CardType::Cpu { "CPU" } else { "head module" }),
-        title: doc
-            .devices()
-            .get(&rack.id)
-            .and_then(|x| x.description.as_ref())
-            .map(|v| v.to_string())
-            .filter(|v| !v.is_empty() && rack.ty.body().map(crate::symbols::catalogue::starter).is_none_or(|s| s.name != v))
-            .unwrap_or_else(|| type_name(rack.ty).to_string()),
+        title: rack.description.clone().unwrap_or_else(|| type_name(rack.ty).to_string()),
     }];
     for (head, slot, card) in layout(plc, rack) {
         match card.and_then(|c| plc.cards.get(&c)) {

@@ -137,8 +137,8 @@ impl<'i> DerivedView<Inputs<'i>> for ReportsView {
             Some(GenKind::Cables | GenKind::CableTypes) => o.last_cables_changed,
             // The fuse list follows the devices, as the BOM does.
             Some(GenKind::Fuses) => o.revision != revision,
-            // The I/O list when a card's rows changed.
-            Some(GenKind::IoList) => !o.plc.rows_changed.is_empty(),
+            // The I/O list when a card's rows changed, or a card went.
+            Some(GenKind::IoList) => !o.plc.last_changed.is_empty() || !o.plc.rows_changed.is_empty(),
             // The rack sheet when a card or rack changed.
             Some(GenKind::PlcRack) => !o.plc.last_changed.is_empty() || !o.plc.rows_changed.is_empty() || places_moved,
             Some(GenKind::Cover | GenKind::Contents | GenKind::Revisions) | None => false,

@@ -414,11 +414,6 @@ fn plain(cols: &[(&'static str, f64)]) -> Vec<Col> {
     cols.iter().map(|(h, w)| Col::new(h, *w)).collect()
 }
 
-/// The I/O list's columns, each with the channel's field it shows.
-fn io_columns() -> Vec<Col> {
-    crate::plc::iolist::PAGE_COLUMNS.iter().map(|(h, w)| Col { heading: h, field: crate::plc::iolist::field_of(h), width: *w }).collect()
-}
-
 /// The revision list: the revisions page's columns ([`crate::releases::revisions::page_columns`]), then Version, across
 /// the A3 area (Version keeps 60 mm).
 fn revision_list(doc: &Document) -> (Vec<(String, f64)>, Vec<TRow>) {
@@ -683,16 +678,7 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
         // Drawn by `terminal_block_rows`.
         GenKind::TerminalBlocks => (plain(&TERMINAL_BLOCK_COLUMNS), Vec::new()),
         // Drawn by `crate::plc::sheets`.
-        GenKind::PlcRack => (Vec::new(), Vec::new()),
-        GenKind::IoList => {
-            let Some(o) = reports else { return (io_columns(), Vec::new()) };
-            let mut rows: Vec<TRow> =
-                crate::plc::iolist::page_lines(doc, &o.plc).into_iter().map(|(heading, cells)| TRow { cells, heading, ..TRow::default() }).collect();
-            if rows.is_empty() {
-                rows.push(row(vec![String::new(), crate::plc::iolist::NO_CARDS.into()]));
-            }
-            (io_columns(), rows)
-        }
+        GenKind::PlcRack | GenKind::IoList => (Vec::new(), Vec::new()),
         GenKind::CableTypes => cable_type_list(doc),
         GenKind::Fuses => {
             let supplier = crate::defaults::bom::lists_supplier(doc);
@@ -753,6 +739,24 @@ fn wrap_words(text: &str, per: usize) -> Vec<String> {
         line.push_str(word);
     }
     out.push(line);
+    out
+}
+
+/// `text` in a column `width` wide as lines that are never cut: broken at its spaces, and a word longer than a line
+/// after its last `_`, `.`, `:`, `/` or `-` that fits, else where the line is full.
+pub(crate) fn whole_lines(text: &str, width: f64) -> Vec<String> {
+    let per = ((width - 2.0) / TABLE_CHAR_MM).floor().max(4.0) as usize;
+    let mut out = Vec::new();
+    for line in wrap_words(text, per) {
+        let mut rest: Vec<char> = line.chars().collect();
+        while rest.len() > per {
+            let at = rest.iter().take(per).rposition(|c| "_.:/-".contains(*c)).filter(|i| *i > 0).map_or(per, |i| i + 1);
+            let tail = rest.split_off(at);
+            out.push(rest.into_iter().collect());
+            rest = tail;
+        }
+        out.push(rest.into_iter().collect());
+    }
     out
 }
 

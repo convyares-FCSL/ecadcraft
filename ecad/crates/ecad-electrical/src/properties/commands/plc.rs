@@ -254,7 +254,13 @@ fn plan_module(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> 
                 module.address.size = n;
             }
         }
-        SAFETY_RATED => module.attributes.safety_rated = yes_no(key, v)?,
+        SAFETY_RATED => {
+            let yes = yes_no(key, v)?;
+            if !yes && crate::plc::signals::safety_of(doc, c) == crate::plc::signals::SafetyRated::Part {
+                return Err(CmdError::refused(format!("{who}'s part is safety-rated: that cannot be taken off the slot.")));
+            }
+            module.attributes.safety_rated = yes;
+        }
         EX_I => module.attributes.intrinsically_safe = yes_no(key, v)?,
         CALIBRATION => module.attributes.calibration_certificate = yes_no(key, v)?,
         k if k == d::CHANNEL_FIRST_KEY => module.first_channel = word(key, v)?,

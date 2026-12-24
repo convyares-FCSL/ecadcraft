@@ -110,12 +110,40 @@ pub fn safe_value(t: Option<CardType>, value: Option<&str>) -> Result<Option<Str
 /// The safe state the part of slot `c` (type `t`) fixes, which nothing typed changes: a safety-rated digital output
 /// switches off. `None`: the part fixes none.
 pub fn safe_fixed(doc: &Document, c: DeviceId, t: CardType) -> Option<&'static str> {
-    (t == CardType::Dq && is_safety(doc, c)).then_some("off")
+    (t == CardType::Dq && safety_of(doc, c).is_rated()).then_some("off")
 }
 
-/// Whether slot `c` is stated to be safety-rated. `false` is "not stated", not "not a safety slot".
-pub fn is_safety(doc: &Document, c: DeviceId) -> bool {
-    crate::plc::edit::module_of(doc, c).is_some_and(|m| m.attributes.safety_rated)
+/// Who states that a slot is safety-rated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SafetyRated {
+    /// Nobody: "not stated", not "not a safety slot".
+    #[default]
+    NotStated,
+    /// The slot, where a person said so.
+    Slot,
+    /// Its part: the library symbol it is made from. It wins, and nothing set on the slot changes it.
+    Part,
+}
+
+impl SafetyRated {
+    /// Whether the slot is safety-rated, whoever says so.
+    pub fn is_rated(self) -> bool {
+        self != SafetyRated::NotStated
+    }
+}
+
+/// Who states that slot `c` is safety-rated.
+pub fn safety_of(doc: &Document, c: DeviceId) -> SafetyRated {
+    let part = doc.devices().get(&c).and_then(|d| d.definition).and_then(|id| doc.definitions().get(&id));
+    if let Some(ecad_model::DeviceType::PlcModule(m)) = part.map(|d| &d.device_type)
+        && m.attributes.safety_rated
+    {
+        return SafetyRated::Part;
+    }
+    match crate::plc::edit::module_of(doc, c) {
+        Some(m) if m.attributes.safety_rated => SafetyRated::Slot,
+        _ => SafetyRated::NotStated,
+    }
 }
 
 /// [`safe_value`] for a channel of slot `c` of type `t`: the value it may take there.

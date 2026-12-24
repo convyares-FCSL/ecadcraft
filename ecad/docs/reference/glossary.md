@@ -198,7 +198,7 @@ The full definitions and their rules are in [PLC](../design/plc.md).
 | **address** | What the PLC program calls the channel: automatic by slot and channel (`I2.3`, `%IX2.3`, `I:3/03`), or typed. |
 | **used**, **reserved**, **spare** | A channel with a wire on any of its terminals; one with no wire but a description or a PLC variable; one with none of them. |
 | **head** | The CPU or bus coupler of a node. Its place is called **Head** and is not one of the slots the node counts. |
-| **I/O list** | One row per channel of every slot: node, slot, channel, address, pins, description, what it is wired to, wire number, place. |
+| **I/O list** | One row per channel of every slot, under its node and slot: address, PLC variable, description, signal, safe state, terminal, what it goes to, page. |
 
 ## Connectors
 

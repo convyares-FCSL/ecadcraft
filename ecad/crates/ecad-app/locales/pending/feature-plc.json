@@ -4,20 +4,29 @@
     "plc.words.head": "Head",
     "plc.list.counts": "{used} used, {reserved} reserved, {spare} spare",
     "plc.words.used": "used",
-    "plc.list.used_of_channels": "{used} of {n} channels used"
+    "plc.list.used_of_channels": "{used} of {n} channels used",
+    "plc.card_editor.safety_rated": "Safety-rated",
+    "plc.card_editor.from_the_part": "from the part",
+    "plc.card_editor.safety_rated_by_the_part": "Safety-rated, from the part"
   },
   "de": {
     "plc.list.safe_fixed": "{state} (fest)",
     "plc.words.head": "Kopf",
     "plc.list.counts": "{used} belegt, {reserved} reserviert, {spare} frei",
     "plc.words.used": "belegt",
-    "plc.list.used_of_channels": "{used} von {n} Kanälen belegt"
+    "plc.list.used_of_channels": "{used} von {n} Kanälen belegt",
+    "plc.card_editor.safety_rated": "Sicherheitsgerichtet",
+    "plc.card_editor.from_the_part": "vom Artikel",
+    "plc.card_editor.safety_rated_by_the_part": "Sicherheitsgerichtet, vom Artikel"
   },
   "fr": {
     "plc.list.safe_fixed": "{state} (fixe)",
     "plc.words.head": "Tête",
     "plc.list.counts": "{used} utilisées, {reserved} réservées, {spare} libres",
     "plc.words.used": "utilisée",
-    "plc.list.used_of_channels": "{used} voies utilisées sur {n}"
+    "plc.list.used_of_channels": "{used} voies utilisées sur {n}",
+    "plc.card_editor.safety_rated": "De sécurité",
+    "plc.card_editor.from_the_part": "de l'article",
+    "plc.card_editor.safety_rated_by_the_part": "De sécurité, de l'article"
   }
 }
