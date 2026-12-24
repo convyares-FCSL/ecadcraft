@@ -249,15 +249,16 @@ impl Entry {
         !matches!(self.owner, Owner::Device(_))
     }
     /// Its grouping key. Drawn runs and enclosures with no part number group by their description
-    /// (`DIN rail TS35 × 7.5`), so their lengths still add up; any other entry with none is alone.
+    /// (`DIN rail TS35 × 7.5`), so their lengths still add up, and so do glands of one maker and size; any other entry
+    /// with none is alone.
     fn part_key(&self) -> PartKey {
         let counts = Counts::of(self.metres, self.pack);
         PartKey::of(&self.maker, &self.part_number, &self.description, counts).unwrap_or_else(|| {
             let own = match self.owner {
-                Owner::Enclosure(_) | Owner::PanelItem(_) => None,
+                Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) => None,
                 Owner::Device(_) | Owner::Loose(_) => Some((self.owner, self.line)),
             };
-            PartKey(String::new(), String::new(), lower(&self.description), own, counts)
+            PartKey(self.maker.clone().unwrap_or_default(), String::new(), lower(&self.description), own, counts)
         })
     }
     fn loc_key(&self) -> LocKey {

@@ -320,6 +320,40 @@ fn painted(h: &H, words: &[&str]) -> Vec<(String, Rect)> {
     out
 }
 
+/// A gland with a part is one row, however many cable ends take it; one without is named with what has no part, once for
+/// each end, as Checks lists it.
+#[test]
+fn glands_are_one_row_per_part_and_those_without_one_are_named_at_the_end() {
+    let (_tmp, mut h, _) = demo("gland-rows");
+    let ends = 2 * doc(&mut h).cables().len();
+    assert!(ends > 0, "the demo has a cable");
+    for (k, _) in doc(&mut h).cables().clone() {
+        run(&mut h, "cableedit", json!({"cable": k.hex(), "set": {"from": {"gland": "M20"}, "to": {"gland": "M20"}}}));
+    }
+    let read = |h: &mut H| {
+        let d = doc(h);
+        let t = h.state_mut();
+        let p = t.project().unwrap().clone();
+        p.configure(&mut t.cad.session, |p| {
+            let o = p.reports();
+            assert_eq!(o.unbought(&d).len(), o.unbought_count(), "the count is what is named");
+            let named = o.unbought(&d).into_iter().filter(|(_, what)| what.contains("gland")).count();
+            let rows: Vec<_> =
+                o.bom(ecad_electrical::reports::Group::Part).into_iter().filter(|r| r.part_number.as_deref() == Some("GW-20")).collect();
+            (named, rows.iter().map(|r| r.qty_text()).collect::<Vec<_>>())
+        })
+        .unwrap()
+    };
+    assert_eq!(read(&mut h), (ends, vec![]));
+    run(&mut h, "setstyle", json!({"catalogue": "gland", "name": "M20", "fields": {"maker": "Gland Works", "part_number": "GW-20"}}));
+    assert_eq!(read(&mut h), (0, vec![ends.to_string()]));
+    // With a maker and no number yet, they still add up.
+    run(&mut h, "setstyle", json!({"catalogue": "gland", "name": "M20", "fields": {"part_number": null}}));
+    let v = run(&mut h, "bom", json!({"group": "part", "limit": 500}));
+    let rows: Vec<&Value> = v["rows"].as_array().unwrap().iter().filter(|r| r["maker"] == "Gland Works").collect();
+    assert_eq!(rows.iter().map(|r| r["qty"].to_string()).collect::<Vec<_>>(), [ends.to_string()]);
+}
+
 /// Under Cables' Detail drawing, -W01's gland sizes and its open ends' words stay apart, however long either is.
 #[test]
 fn a_gland_size_never_touches_the_open_end_beside_it() {
