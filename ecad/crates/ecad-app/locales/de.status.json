@@ -6627,10 +6627,6 @@
     "en": "Accessory ▾",
     "status": "draft"
   },
-  "reports.panel.accessory_params": {
-    "en": "accessory {params}",
-    "status": "draft"
-  },
   "reports.panel.all_cables": {
     "en": "← All cables",
     "status": "draft"

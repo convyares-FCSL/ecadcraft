@@ -1716,7 +1716,6 @@
   "reports.list.wire_number": "Drahtnummer",
   "reports.panel.accessories": "Zubehör",
   "reports.panel.accessory": "Zubehör ▾",
-  "reports.panel.accessory_params": "Zubehör {params}",
   "reports.panel.all_cables": "← Alle Kabel",
   "reports.panel.all_pages": "Alle Seiten",
   "reports.panel.all_pages_sheets_sheets": "Alle Seiten ({sheets} Blätter)",

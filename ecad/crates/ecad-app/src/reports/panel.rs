@@ -382,7 +382,7 @@ impl Reports {
                         if r.changed() {
                             let words: Vec<&str> =
                                 choices.iter().map(|(w, _)| *w).filter(|w| if w == word { on } else { self.view.ratings.contains(w) }).collect();
-                            let v = if words.is_empty() { tr!("properties.none").to_string() } else { words.join(", ") };
+                            let v = if words.is_empty() { "none".to_string() } else { words.join(", ") };
                             *out = project_default("bom.column.rating", &v);
                             ui.close();
                         }
@@ -482,7 +482,7 @@ impl Reports {
                                 let Some(c) = one else { return };
                                 for (label, params) in accessory_menu(c) {
                                     if ui.button(label).clicked() {
-                                        out = Some(Out::Run(tr!("reports.panel.accessory_params", params = params.to_string())));
+                                        out = Some(Out::Run(format!("accessory {params}")));
                                         ui.close();
                                     }
                                 }

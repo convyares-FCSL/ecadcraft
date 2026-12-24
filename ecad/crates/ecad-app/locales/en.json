@@ -1716,7 +1716,6 @@
   "reports.list.wire_number": "Wire number",
   "reports.panel.accessories": "Accessories",
   "reports.panel.accessory": "Accessory ▾",
-  "reports.panel.accessory_params": "accessory {params}",
   "reports.panel.all_cables": "← All cables",
   "reports.panel.all_pages": "All pages",
   "reports.panel.all_pages_sheets_sheets": "All pages ({sheets} sheets)",

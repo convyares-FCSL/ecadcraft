@@ -2079,7 +2079,6 @@
   "a read; the Rating sections show the same results": "commands.actions.a_read_the_rating_sections_show",
   "a read; the drawing's right panel shows it": "commands.actions.a_read_the_drawing_s_right",
   "a-z, 0-9 and _, 1 to 32 characters": "title_blocks.list.a_z_0_9_and_1",
-  "accessory {params}": "reports.panel.accessory_params",
   "after diversity": "power.detail.after_diversity",
   "after {label}, {today}": "history.panel.after_label_today",
   "agent access is off in the ECAD window; the person turns it on in ECAD Dev ▸ Agent access": "agent.agent_access_is_off_in_the",
