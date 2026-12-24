@@ -221,7 +221,9 @@ where the two may be one supply: see [Two potentials joined on a strip](checks.m
 
 Add a generated page from **New page ▾** in the Book (see [Pages](pages.md#generated-pages)):
 
-- **Terminal plan**: the plan as a table, every strip or one.
+- **Terminal plan**: the plan as a table, every strip or one. Each side of the terminal has its own cables: a cable's
+  name is on its first core's line, and a line down the Cable column runs past every core of it that follows. A cable that runs on
+  to a further sheet is named again there (`-W01 (cont.)`).
 - **Terminal strips**: a picture of each strip as wired on the rail. One column per level, clamp 1's
   conductors up to their targets (a line ending in a continuation with no other arrow of its name shows the continuation's own name, `NAME >`; a counterpart's reference wins), clamp 2's down, each with its wire number; the terminal block's own place
   beside its label. PE levels are green and yellow, spare positions dashed, a fuse shows its break mark and

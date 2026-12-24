@@ -363,8 +363,8 @@ pub struct Marks {
     pub terminal_block_box: Option<usize>,
     /// The bridge column and the bridges whose dots this row carries there: each one's lane and group.
     pub bridges: Option<(usize, Vec<(usize, usize)>)>,
-    /// The cable column and whether this row starts or continues a cable's bracket.
-    pub cable: Option<(usize, bool)>,
+    /// Each cable column whose cable has a core on this row, and whether the row starts the cable's bracket or carries it on.
+    pub cables: Vec<(usize, bool)>,
     /// A row of a ruled table (the ruled BOM page): its cells boxed by column rules.
     pub ruled: bool,
     /// The ruled table's header row: the column names, in the header style.
@@ -942,6 +942,24 @@ const TERMINAL_BLOCK_COLUMNS: [(&str, f64); 11] = [
 
 /// The terminal plan's Terminal column.
 const TERMINAL_COLUMN: usize = 4;
+/// The terminal plan's Cable columns: clamp 1's and clamp 2's.
+const CABLE_COLUMNS: [usize; 2] = [1, 7];
+
+/// Names each cable carried onto a further sheet on that sheet's first row, as `-W01 (cont.)`: its name is otherwise only
+/// on its first line, a sheet back.
+fn name_carried_cables(rows: &mut [TRow], sheets: &[(usize, usize, Option<String>)]) {
+    for start in sheets.iter().map(|s| s.0).filter(|s| *s > 0) {
+        let carried: Vec<usize> =
+            rows.get(start).map_or_else(Vec::new, |r| r.marks.cables.iter().filter(|(_, starts)| !starts).map(|(c, _)| *c).collect());
+        for c in carried {
+            let started = |r: &&TRow| r.marks.cables.contains(&(c, true));
+            let name = rows.get(..start).unwrap_or_default().iter().rev().find(started).and_then(|r| r.cells.get(c)).cloned();
+            if let (Some(name), Some(cell)) = (name, rows.get_mut(start).and_then(|r| r.cells.get_mut(c))) {
+                *cell = if name == MISSING { name } else { format!("{name} (cont.)") };
+            }
+        }
+    }
+}
 
 /// The terminal plan's rows of `page`: per strip a heading, then one line per position and
 /// conductor (a second conductor on one side on its own sub-row, labelled `3′`).
@@ -1066,7 +1084,7 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                 let marks = Marks {
                     terminal_block_box: (i == 0).then_some(TERMINAL_COLUMN),
                     bridges: (i == 0 && !dots.is_empty()).then(|| (TERMINAL_COLUMN + 1, dots.clone())),
-                    cable: mark2.map(|st| (7, st)).or(mark1.map(|st| (1, st))),
+                    cables: CABLE_COLUMNS.into_iter().zip([mark1, mark2]).filter_map(|(c, starts)| Some((c, starts?))).collect(),
                     ..Marks::default()
                 };
                 rows.push(TRow { cells, heading: false, marks });
@@ -1099,6 +1117,9 @@ impl Laid {
         // A ruled table carried onto a sheet repeats its header row there: one row fewer per sheet.
         let ruled = usize::from(rows.iter().any(|r| r.marks.ruled));
         let sheets = paginate_with(&heads, kind == GenKind::TerminalBlocks, rows_per_sheet(doc, page).saturating_sub(ruled).max(2));
+        if kind == GenKind::TerminalBlocks {
+            name_carried_cables(&mut rows, &sheets);
+        }
         Laid { cols, rows, sheets }
     }
 }
