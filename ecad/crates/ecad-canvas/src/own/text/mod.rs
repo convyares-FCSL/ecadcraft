@@ -16,6 +16,7 @@ mod line_font;
 mod tests;
 
 pub use craft_font_catalog::SubsetEmbedding;
+pub(super) use fonts::Detail;
 pub use fonts::{Face, Fonts, Glyph, OwnFace, STAND_INS};
 pub use line::{PlacedGlyph, Shaped};
 

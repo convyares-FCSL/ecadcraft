@@ -16,6 +16,8 @@ names stay.
   - `own/doc/`: a page's drawing: nine kinds of shape (line, polyline, arc, circle, text, point, placed block, filled
     shape, wipeout), with layers, line types, text styles, blocks, groups and settings.
   - `own/snap/`: object snaps, ortho, polar and the grid. `own/grips.rs`: what dragging a grip does.
+  - `own/text/`: fonts, how wide a text is, and where each character is drawn.
+  - `own/render/`: the picture of a drawing as lines, filled areas and dots, and the image made from it.
   - `own/compare.rs`: a CADCraft drawing read into ours and what differs, behind the `compare` feature. It goes at the
     switch.
 
@@ -28,6 +30,6 @@ desktop program turn on (and tests). No glob re-exports: each name is listed, an
 `own::doc::EntityKind`.
 
 ## How to test
-`cargo test -p ecad-canvas`: `own`'s own tests, and awkward shapes put through both canvases (`tests/all/shapes.rs`). The
+`cargo test -p ecad-canvas`: `own`'s own tests, and awkward shapes put through both canvases (`tests/all/`). The
 demo's pages go through both in `ecad-app` (`canvas/own_canvas_on_the_demo.rs`). CADCraft's drawing is tested through
 `ecad-engine`, its page view through `ecad-app`.

@@ -11,7 +11,7 @@ use super::doc::{self, EntityKind as Kind, Prim, color};
 use super::geom::{self, Mat3, PolyVertex, Vec2, Vec3};
 use super::grips::{self, GripAction, GripMode};
 use super::snap::{self, Look, SnapCurve, SnapHit, mode};
-use super::text as own_text;
+use super::{render as own_render, text as own_text};
 use crate::doc as old;
 use cadcraft_engine::{geom as old_geom, grips as old_grips, snap as old_snap};
 
@@ -513,6 +513,178 @@ pub fn text_differences(d: &old::Drawing, fonts: &own_text::Fonts, near: f64) ->
         let measured_as_drawn = (flat * fitted.height / t.height * fitted.width_factor / t.width_factor - theirs.width).abs() <= near;
         if t.height > 0.0 && measured_as_drawn && (flat - own_flat).abs() > near {
             differs("measured width", format!("{flat}, ours {own_flat}"));
+        }
+    }
+    out
+}
+
+/// The ways a page is drawn: on the screen near and far, as a small preview, and on paper in colour and in black.
+fn ways(d: &old::Drawing) -> Vec<(&'static str, own_render::Options, cadcraft_engine::render::Options)> {
+    use cadcraft_engine::render as old_render;
+    let all = d.model.iter().filter(|e| d.is_visible(e)).fold(old_geom::Bounds2::EMPTY, |b, e| b.union(&old::entity_bounds(d, e, 0)));
+    let size = Some(all.width().max(all.height())).filter(|s| s.is_finite() && *s > 0.0).unwrap_or(100.0);
+    let near = old_geom::Bounds2::new(all.center() - old_geom::Vec2::new(size, size) * 0.1, all.center() + old_geom::Vec2::new(size, size) * 0.1);
+    let mono = old::plot_style_table(d, "monochrome.ctb").map(Shared::new);
+    let way = |pixel: f64, on_screen, printing, mono: Option<Shared<cadcraft_engine::doc::PlotStyleTable>>, view: Option<old_geom::Bounds2>| {
+        let ours = own_render::Options {
+            tolerance: pixel * 0.5,
+            min_dash: if printing { 0.0 } else { pixel * 2.0 },
+            lineweights: true,
+            transparency: true,
+            on_screen,
+            printing,
+            mono: mono.is_some(),
+            view: view.map(|b| geom::Bounds2::new(v2(b.min), v2(b.max))),
+            ..own_render::Options::default()
+        };
+        let theirs = old_render::Options {
+            tolerance: ours.tolerance,
+            min_dash: ours.min_dash,
+            lineweights: true,
+            transparency: true,
+            on_screen,
+            plot_style_table: mono,
+            view,
+            ..old_render::Options::default()
+        };
+        (ours, theirs)
+    };
+    [
+        ("on the screen", way(size / 1600.0, true, false, None, None)),
+        ("on the screen, near", way(size / 8000.0, true, false, None, Some(near))),
+        ("as a preview", way(size / 200.0, false, false, None, None)),
+        ("on paper", way(0.05, false, true, None, None)),
+        ("on paper in black", way(0.05, false, true, mono, None)),
+    ]
+    .map(|(name, (ours, theirs))| (name, ours, theirs))
+    .into()
+}
+
+fn area(triangles: &[Vec2]) -> f64 {
+    triangles.as_chunks::<3>().0.iter().map(|[a, b, c]| (*b - *a).cross(*c - *a).abs() / 2.0).sum()
+}
+
+/// Where the picture of `d` differs: every mark in order, its colour, thickness and layer, and its points; of a filled area
+/// its box and size, as the two cut it into other triangles. `near` is how far apart two points may be, on the page. On the
+/// screen a filled area may be off by a quarter of a pixel: both draw small letters that much simpler, and which point of a
+/// curve they keep can turn on the last digit.
+pub fn picture_differences(d: &old::Drawing, near: f64) -> Vec<String> {
+    use cadcraft_engine::render as old_render;
+    let (ours, mut out) = drawing(d);
+    for (way, own_options, options) in ways(d) {
+        let theirs = if own_options.printing {
+            old_render::build_plot(d, &old::Space::Model, &options)
+        } else {
+            old_render::build(d, &old::Space::Model, &options)
+        };
+        let own = own_render::build(&ours, &own_options);
+        if (theirs.prims.len(), theirs.truncated, theirs.undashed) != (own.marks.len(), own.truncated, own.undashed) {
+            out.push(format!(
+                "{way}: CADCraft {} marks, {} lines undashed, cut short {}; ours {}, {}, {}",
+                theirs.prims.len(),
+                theirs.undashed,
+                theirs.truncated,
+                own.marks.len(),
+                own.undashed,
+                own.truncated
+            ));
+        }
+        for (i, (a, b)) in theirs.prims.iter().zip(&own.marks).enumerate() {
+            let kind = match a.kind {
+                old_render::Kind::Polyline => Some(own_render::Kind::Polyline),
+                old_render::Kind::Tris => Some(own_render::Kind::Tris),
+                old_render::Kind::Mask => Some(own_render::Kind::Mask),
+                old_render::Kind::Point => Some(own_render::Kind::Point),
+                _ => None,
+            };
+            let old::color::Rgb(r, g, bl) = a.color;
+            let look = (kind, a.handle.0, color::Rgb(r, g, bl), a.aci7, a.lw, a.transparency);
+            let own_look = (Some(b.kind), b.handle.0, b.color, b.aci7, b.lw, b.transparency);
+            let layer = theirs.prim_layers.get(i).copied();
+            if look != own_look || (own_options.printing && layer != b.layer) {
+                out.push(format!("{way}, mark {i}: CADCraft {look:?} on layer {layer:?}, ours {own_look:?} on layer {:?}", b.layer));
+                break;
+            }
+            let (pts, own_pts): (Vec<Vec2>, _) = (theirs.points(a).iter().map(|p| v2(*p)).collect(), own.points(b));
+            let odd = |p: &Vec2| !p.is_finite();
+            let same = if matches!(b.kind, own_render::Kind::Tris | own_render::Kind::Mask) {
+                let (x, y) = (geom::Bounds2::from_points(pts.iter().copied()), geom::Bounds2::from_points(own_pts.iter().copied()));
+                let near = near.max(own_options.min_dash / 8.0);
+                let edge = (x.width() + x.height()).max(near);
+                x.min.dist(y.min) <= near && x.max.dist(y.max) <= near && (area(&pts) - area(own_pts)).abs() <= near * edge * 4.0
+            } else {
+                pts.len() == own_pts.len() && pts.iter().zip(own_pts).all(|(p, q)| p.dist(*q) <= near || (odd(p) && odd(q)))
+            };
+            if !same {
+                let few =
+                    |p: &[Vec2]| (p.len(), area(p), geom::Bounds2::from_points(p.iter().copied()), p.iter().take(3).copied().collect::<Vec<_>>());
+                out.push(format!("{way}, mark {i} {:?} of {:?}: CADCraft {:?}, ours {:?}", b.kind, b.handle, few(&pts), few(own_pts)));
+            }
+        }
+        // What a file that keeps text as text is told: which mark says what. CADCraft names each character of a joined one.
+        let mut said: Vec<(u32, String)> = Vec::new();
+        for t in theirs.texts.iter().filter(|t| t.glyph.gid != 0) {
+            match said.last_mut().filter(|(mark, _)| *mark == t.prim) {
+                Some((_, s)) => s.push(t.glyph.ch),
+                None => said.push((t.prim, t.glyph.ch.to_string())),
+            }
+        }
+        let own_said: Vec<_> = own.texts.iter().filter(|t| !t.glyph.says.is_empty()).map(|t| (t.mark, t.glyph.says.clone())).collect();
+        if said != own_said {
+            let i = said.iter().zip(&own_said).position(|(a, b)| a != b);
+            let at = i.unwrap_or(said.len().min(own_said.len()));
+            out.push(format!("{way}, text {at}: CADCraft {:?}, ours {:?}", said.get(at), own_said.get(at)));
+        }
+    }
+    out
+}
+
+/// Where the images of `d` differ, `side` pixels wide and high: how many pixels by more than `shade` of 255. None may with
+/// every letter drawn in full; with small ones drawn simpler, as the screen has them, up to `most`.
+pub fn image_differences(d: &old::Drawing, side: u32, shade: u8, most: usize) -> Vec<String> {
+    use cadcraft_engine::render as old_render;
+    let (ours, mut out) = drawing(d);
+    let mut whole = old_render::build(d, &old::Space::Model, &old_render::Options::default()).bounds;
+    if whole.is_empty() || !whole.min.is_finite() || !whole.max.is_finite() {
+        whole = old_geom::Bounds2::new(old_geom::Vec2::ZERO, old_geom::Vec2::new(100.0, 100.0));
+    }
+    // All of it, and a tenth of it from the middle.
+    for (zoom, background, simpler) in [(1.0, [33, 40, 48], false), (1.0, [33, 40, 48], true), (10.0, [255, 255, 255], true)] {
+        let theirs_view = old_render::raster::View::fit(&whole, side, side, 0.05);
+        let theirs_view = old_render::raster::View { scale: theirs_view.scale * zoom, ..theirs_view };
+        let view = own_render::raster::View { center: v2(theirs_view.center), scale: theirs_view.scale, width: side, height: side };
+        let options = old_render::Options {
+            tolerance: 0.5 / view.scale,
+            min_dash: if simpler { 2.0 / view.scale } else { 0.0 },
+            lineweights: true,
+            transparency: true,
+            view: Some(theirs_view.world_bounds()),
+            ..old_render::Options::default()
+        };
+        let own_options = own_render::Options {
+            tolerance: options.tolerance,
+            min_dash: options.min_dash,
+            lineweights: true,
+            transparency: true,
+            view: Some(view.world_bounds()),
+            ..own_render::Options::default()
+        };
+        let [r, g, b] = background;
+        let theirs = old_render::raster::RasterOptions { background: old::color::Rgb(r, g, b), px_per_mm: 3.0, ..Default::default() };
+        let own = own_render::raster::RasterOptions { background: color::Rgb(r, g, b), px_per_mm: 3.0, ..Default::default() };
+        let old_image = old_render::raster::render(&old_render::build(d, &old::Space::Model, &options), &theirs_view, &theirs);
+        let own_image = own_render::raster::render(&own_render::build(&ours, &own_options), &view, &own);
+        let (Some(a), Some(b)) = (old_image, own_image) else {
+            out.push(format!("at {zoom} times: one of them has no image"));
+            continue;
+        };
+        let differ = |(p, q): (&[u8; 4], &[u8; 4])| p.iter().zip(q).any(|(x, y)| x.abs_diff(*y) > shade);
+        let pairs = || a.data().as_chunks::<4>().0.iter().zip(b.data().as_chunks::<4>().0);
+        let apart = pairs().filter(|p| differ(*p)).count();
+        if apart > if simpler { most } else { 0 } {
+            let first = pairs().position(differ).unwrap_or_default();
+            let side = side as usize;
+            out.push(format!("at {zoom} times, simpler {simpler}: {apart} pixels differ, the first at {}, {}", first % side, first / side));
         }
     }
     out

@@ -51,6 +51,9 @@ craft-platform = { version = "=0.1.0", git = "https://github.com/storytold/craft
 craft-font-catalog = { version = "=0.1.0", git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
 craft-pdf = { version = "=0.1.0", git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e", default-features = false, features = ["write"] }
 # What `craft-font-catalog` reads fonts, shapes text and orders right-to-left text with, at the versions it uses.
+craft-image-codecs = { version = "=0.1.0", git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
+lyon_tessellation = "1.0.22"
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
 skrifa = { version = "0.47", default-features = false, features = ["std"] }
 harfrust = "0.13"
 unicode-bidi = "0.3.18"

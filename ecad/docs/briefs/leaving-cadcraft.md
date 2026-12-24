@@ -194,7 +194,7 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
 | B2 | **Picking:** a click, a window, a fence. After E: a placed symbol and a text are picked by what is drawn | no |
 | C | **Working:** the session, prompts, typed distances and points, one-step undo, the owner hooks as ordinary parts | no |
 | D | **Commands in use today** (list below) | no |
-| E | **The picture:** text, the display list and the image made from it, for the window, PDF and agents. Next after B1 | no |
+| E | **The picture:** text, the display list and the image made from it, for the window, PDF and agents. **Done** | no |
 | F | **Commands to add,** agreed in section 3 | no; their ribbon buttons come in step 6 |
 | G | **Fill and multi-line text** | yes: the file must hold them first |
 | H | **The translator** (`convert.rs`, `translate/`) and the switch, with the page view of step 5 | yes |
@@ -215,8 +215,8 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
   | --- | --- | --- |
   | A shapes, B1 snaps and grips | Nothing: its geometry is for photos and has no arc, circle or crossing | The CAD shapes, exact to the drawing's units |
   | C session, prompts | Nothing found | Prompts and typed distances are CAD's own |
-  | E text | `craft-font-catalog`, `craft-text` | The line font and placing a text |
-  | E picture | `craft-pdf` writes the PDF already (step 2) | The display list. The image is drawn with `tiny-skia`, as now |
+  | E text | `craft-font-catalog` | The line font and placing a text |
+  | E picture | `craft-image-codecs` writes the PNG; `craft-pdf` writes the PDF already (step 2) | The display list. Areas are filled with `lyon_tessellation` and the image is drawn with `tiny-skia`, as now |
   | Step 5, the page view | To try: `craft-ui-canvas` (pan, zoom, scroll bars, rulers, a tool host) | Tools, snap marks and rubber bands |
 
   Newer craft-libs has two more that may serve piece F's offset: `craft-geom`, rewritten for drawn paths, and
@@ -225,6 +225,10 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
 - **Where our snaps differ from CADCraft's, agreed:** a circle in a symbol placed with a different scale each way is
   followed as short lines, so it has no centre or quadrants (ECAD places every symbol evenly); and a point or a text does
   not use up one of the 200 pieces searched for crossings.
+- **Where our picture differs from CADCraft's, agreed:** a character a font lacks is taken from an everyday font (Segoe UI,
+  Arial) before an East Asian one. A small letter on the screen may keep another point of a curve, less than a quarter
+  of a pixel away; drawn in full, on paper or large, not one pixel of the demo differs. Of the plot styles only black is
+  kept. The agent's `render` offers grey and named ones too: they go at the switch, unless one is wanted.
 - **Two shapes more than the list, in piece A.** ECAD draws them already: the filled four-corner shape (a wire colour on
   the panel's front) and the wipeout (the box behind a wire number).
 - **What our drawing has no place for:** layouts, 3D, splines and ellipses, dimensions, leaders, tables, attributes,

@@ -83,6 +83,16 @@ pub struct Glyph {
     pub advance: f64,
 }
 
+/// How closely a character's outline is followed when it is filled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(in crate::own) enum Detail {
+    Full,
+    /// To within this power of two, in thousandths of the em.
+    Within(i32),
+    /// Only its box: the character is a pixel or two high.
+    Box,
+}
+
 struct FaceParts {
     data: FaceData,
     /// The font's own units to thousandths of the em.
@@ -91,6 +101,7 @@ struct FaceParts {
     descent: Option<f64>,
     chars: Kept<char, Option<u32>>,
     glyphs: Kept<u32, Arc<Glyph>>,
+    filled: Kept<(u32, Detail), Arc<Vec<Vec2>>>,
 }
 
 /// One face of a font. Copies share it, and two are equal when they are the same one.
@@ -122,7 +133,7 @@ impl Face {
         let cap = m.cap_height.and_then(|c| good(f64::from(c))).or_else(measured).unwrap_or(f64::from(m.ascent) * 0.72);
         let cap = (cap * scale).max(1.0);
         let descent = Some(-f64::from(m.descent) * scale / cap).filter(|r| r.is_finite() && *r > 0.0 && *r < 2.0);
-        Some(Face(Arc::new(FaceParts { data, scale, cap, descent, chars: Kept::default(), glyphs: Kept::default() })))
+        Some(Face(Arc::new(FaceParts { data, scale, cap, descent, chars: Kept::default(), glyphs: Kept::default(), filled: Kept::default() })))
     }
 
     /// The whole font file.
@@ -162,6 +173,11 @@ impl Face {
     /// The glyph with this number.
     pub fn glyph(&self, id: u32) -> Arc<Glyph> {
         self.0.glyphs.get(id, |id| Arc::new(self.read(*id)))
+    }
+
+    /// The triangles that fill a glyph, worked out with `fill` the first time.
+    pub(in crate::own) fn filled(&self, id: u32, detail: Detail, fill: impl FnOnce(&Glyph) -> Vec<Vec2>) -> Arc<Vec<Vec2>> {
+        self.0.filled.get((id, detail), |_| Arc::new(fill(&self.glyph(id))))
     }
 
     fn read(&self, id: u32) -> Glyph {

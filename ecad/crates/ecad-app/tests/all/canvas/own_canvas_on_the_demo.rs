@@ -1,6 +1,7 @@
 //! ECAD's own canvas holds every page of the demo exactly as CADCraft's does: nothing on a page is left out, and every
 //! shape has the same pieces, grips and box, before and after a move, a turn, a scale and a mirror;
-//! the grips do the same, the snaps found over the page are the same, and every text is drawn the same. It goes with CADCraft.
+//! the grips do the same, the snaps found over the page are the same, every text is drawn the same, and so are the picture
+//! on the screen and on paper and its image. It goes with CADCraft.
 
 use ecad_canvas::own::{compare, text::Fonts};
 use ecad_engine::pages::preview::preview_drawing;
@@ -20,19 +21,22 @@ fn every_page_of_the_demo_is_the_same_in_both_canvases() {
         })
         .unwrap();
     assert!(Fonts::shared().carry(&compare::carried_faces()), "the sheet font is carried before anything is drawn");
-    let mut kinds = std::collections::BTreeMap::new();
+    let (mut kinds, mut all) = (std::collections::BTreeMap::new(), Vec::new());
     for (i, d) in pages.iter().enumerate() {
         let mut found = compare::differences(d);
         found.extend(compare::grip_differences(d));
         found.extend(compare::snap_differences(d, 40));
         found.extend(compare::text_differences(d, Fonts::shared(), 1e-9));
-        found.truncate(10);
-        assert!(found.is_empty(), "page {}:\n{}", i + 1, found.join("\n"));
+        found.extend(compare::picture_differences(d, 1e-3));
+        found.extend(compare::image_differences(d, 700, 24, 40));
+        found.truncate(5);
+        all.extend(found.into_iter().map(|f| format!("page {}: {f}", i + 1)));
         for e in compare::drawing(d).0.model.iter() {
             *kinds.entry(e.kind.type_name()).or_insert(0) += 1;
         }
     }
     eprintln!("{} pages: {kinds:?}", pages.len());
+    assert!(all.is_empty(), "{}", all.join("\n"));
     // The demo really drew something: its wires, texts and symbols.
     for kind in ["Line", "Text", "Block Reference"] {
         assert!(kinds.contains_key(kind), "no {kind} on any page: {kinds:?}");

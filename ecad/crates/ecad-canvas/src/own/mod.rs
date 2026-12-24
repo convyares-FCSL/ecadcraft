@@ -10,6 +10,7 @@
 //! - [`snap`]: the point a click means near a shape, ortho, polar and the grid.
 //! - [`grips`]: what dragging a shape's grips does.
 //! - [`text`]: fonts, how wide a text is, and where its characters are drawn.
+//! - [`render`]: the picture of a drawing, for the page view, print and images.
 //! - `compare`: a CADCraft drawing read into ours, for the comparison tests (the `compare` feature).
 //!
 //! Excluded: what an ECAD page never holds. Layouts and viewports, 3D, splines and ellipses, dimensions, leaders,
@@ -18,6 +19,7 @@
 pub mod doc;
 pub mod geom;
 pub mod grips;
+pub mod render;
 pub mod snap;
 pub mod text;
 

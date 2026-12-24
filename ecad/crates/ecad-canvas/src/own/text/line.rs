@@ -41,7 +41,8 @@ pub struct PlacedGlyph {
 }
 
 impl PlacedGlyph {
-    fn at(&self, p: Vec2) -> Vec2 {
+    /// Where a point of its [`Glyph`](super::fonts::Glyph) is drawn.
+    pub fn at(&self, p: Vec2) -> Vec2 {
         self.origin + self.x * (p.x / 1000.0) + self.y * (p.y / 1000.0)
     }
 
