@@ -25,12 +25,12 @@ refusal, a cap or a roll-back that behaved differently live would be a second po
 
 - A command runs through the session's own `execute`, never the app's UI path, so commands that exist only
   in the user interface stay unknown to an agent in both modes.
-- An agent runs only what is offered: ECAD's own commands and a short, reviewed list of CADCraft drawing
+- An agent runs only what is offered: ECAD's own commands and a short, reviewed list of the canvas's drawing
   commands, each marked read or write. Everything else is refused. Why: CADCraft adds commands with every
   upstream sync, and a denylist lets a new one that touches files (under a parameter name nobody listed) through
   silently; an allowlist fails closed, and a test fails until each new upstream command is classified.
 - Some commands are never run by an agent, named so even if one were offered by mistake: opening, closing,
-  Save As and other file and session commands, LISP, every command CADCraft classifies as touching files, and
+  Save As and other file and session commands, LISP, every command the canvas marks as touching files, and
   `agentaccess` itself. Parameters that name a file stay refused too, as a second fence. An agent can never turn its own access on, widen it or move the port; the
   refusal says the person sets it in the ECAD window.
 - `save` is allowed with writes on, to the project's own file only. Save As and a never-saved project stay
@@ -54,10 +54,9 @@ project, and a damaged or unknown preference reads as Off. `--control PORT` on t
 turns access on as Read and change for one run and writes nothing. No environment variable turns it on: one
 is too easy to inherit without noticing.
 
-The transport is CADCraft's own control server, used unchanged: loopback only, token-checked, bounded. Its
-requests never reach the drawing app directly. The window answers ECAD's own methods (`ecad.hello`,
-`ecad.execute`, `ecad.tool`, `ecad.bye`), forwards a short list of reads (screenshot, render, inspect) and
-refuses everything else without running it.
+The transport is craft-libs' `craft-control`: loopback only, token-checked, bounded. The window answers ECAD's own
+methods (`ecad.hello`, `ecad.execute`, `ecad.tool`, `ecad.bye`) and a short list of reads (screenshot, render,
+inspect), and refuses everything else without running it.
 
 `ecad-mcp --connect <port>` starts undecided. Each call probes the port: when the window answers, the server
 is **bridged** and stays bridged; when nothing answers, the call runs headless. Headless sticks once it has
@@ -116,7 +115,7 @@ grey (`text_3`) off, blue (`accent_text`) available, green (`ok`) while an agent
 waits, is paused or changes the project, and yellow (`warning`) only for a problem (stopped, a refusal).
 Waiting for the person is not a warning, so it is not yellow. While the agent changes the project the mark
 pulses (only the dot's size moves, so its contrast holds); with the system's reduced motion on it stands
-still. The desktop app reads that setting from the system as CADCraft's does. Clicking the icon opens or
+still. The desktop app reads that setting from the system. Clicking the icon opens or
 closes the Agent panel; there is no popup.
 
 The **Agent panel** is the shell's own right-rail tab (over the right column in Library and Publish). It

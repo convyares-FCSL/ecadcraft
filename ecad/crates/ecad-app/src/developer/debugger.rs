@@ -1,5 +1,5 @@
 //! The developer debugger panel: read-only, opened from the
-//! ECAD Dev tool set (Tool Sets), never shown by default.
+//! ECAD Dev tool set, never shown by default.
 //!
 //! It follows one trail: **selected drawing objects → ECAD IDs → model objects → the transactions
 //! that touched them, with before/after values → the saved record's offset and bytes**, and keeps

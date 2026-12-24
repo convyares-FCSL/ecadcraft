@@ -352,14 +352,14 @@ pub fn defaults_reach<'a>(
     let blank = PartLine::default();
     let differs =
         |own: &PartLine, b: Option<&PartLine>, a: Option<&PartLine>| b != a && own.over(b.unwrap_or(&blank)) != own.over(a.unwrap_or(&blank));
-    let a = &s.accessories;
     let mut used: std::collections::BTreeSet<StripPart> = std::collections::BTreeSet::new();
-    for g in a.start.iter().chain(a.end.iter()).chain(a.after.values().flatten()) {
+    for g in s.items.iter().filter_map(|i| i.as_accessory()).map(|a| a.item) {
         // An end plate is bought as the PE end plate after a PE position: either may be read.
-        used.insert(StripPart::of_gap(*g, false));
-        used.insert(StripPart::of_gap(*g, true));
+        used.insert(StripPart::of_gap(g, false));
+        used.insert(StripPart::of_gap(g, true));
     }
-    if !a.markers.is_empty() {
+    let marked = s.blocks().any(|(_, b)| b.marker);
+    if marked {
         used.insert(StripPart::Marker);
     }
     if !s.jumper_bars.is_empty() {
@@ -372,6 +372,6 @@ pub fn defaults_reach<'a>(
         differs(own.unwrap_or(&blank), before.terminal_part(r), after.terminal_part(r))
     });
     let bar = !s.jumper_bars.is_empty() && s.bar_length.is_none() && before.bar_length != after.bar_length;
-    let card = !a.markers.is_empty() && s.marker_card.is_none() && before.marker_card != after.marker_card;
+    let card = marked && s.marker_card.is_none() && before.marker_card != after.marker_card;
     parts || types || bar || card
 }

@@ -18,7 +18,6 @@
 use crate::canvas::mouse::Deltas;
 use crate::common::{self, Opts};
 use crate::common::{Tmp, click, pointer_to};
-use ecad_app::commands::tools;
 use ecad_app::shell::app::App;
 use ecad_canvas::Input;
 use ecad_canvas::geom::Vec2;
@@ -62,20 +61,8 @@ fn app_click(t: &mut App, x: f64, y: f64) {
 }
 
 #[test]
-fn the_reference_buttons_sit_in_wiring_and_start_their_prompts() {
-    let tab = tools::tab();
-    let wiring = tab.groups.iter().find(|g| g.name == "Wiring").expect("Wiring group");
-    let ids: Vec<&str> = wiring.tools.iter().map(|t| t.id.as_str()).collect();
-    let at = |id: &str| ids.iter().position(|x| *x == id).unwrap_or_else(|| panic!("{id} in {ids:?}"));
-    // Core Label and Cable Join come first, after Cable View.
-    assert_eq!(at("ecad.cablereference"), at("ecad.cablefan") + 1);
-    assert_eq!(at("ecad.cablecontinue"), at("ecad.cablereference") + 1);
-    assert_eq!(at("ecad.cablegoto"), at("ecad.cablecontinue") + 1);
-    assert!(tab.groups.iter().all(|g| g.name != "Pages"), "the Project panel has the page actions");
-
+fn the_reference_tools_start_their_prompts() {
     let mut h = harness_for(new_app());
-    h.get_by_label(tools::TAB).click();
-    h.run_steps(3);
     let firsts = [
         ("Cable Reference", "cablereference", "Select a cable to reference:"),
         // No reference waits for its other end: no default is offered.
@@ -84,7 +71,7 @@ fn the_reference_buttons_sit_in_wiring_and_start_their_prompts() {
     ];
     for (label, id, first) in firsts {
         let before = app_head(h.state_mut());
-        h.get_by_label(label).click();
+        common::press(&mut h, label);
         h.run_steps(3);
         let t = h.state_mut();
         assert_eq!(t.cad.session.running.as_ref().map(|r| r.id.as_str()), Some(id), "{label}");
@@ -141,8 +128,6 @@ fn the_page_menu_renames_in_a_name_box_and_adds_a_page() {
 #[test]
 fn the_click_only_path_continues_a_cable_and_jumps_between_its_ends() {
     let mut h = harness_for(new_app());
-    h.get_by_label(tools::TAB).click();
-    h.run_steps(3);
     let t = h.state_mut();
     t.cad.session.viewport_px = (1280.0, 800.0);
     for y in [0, 5, 10] {
@@ -150,7 +135,7 @@ fn the_click_only_path_continues_a_cable_and_jumps_between_its_ends() {
     }
     assert!(t.submit_command(r#"cableslash {"from":[28,-3],"to":[32,18],"tag":"C1"}"#).is_none());
     let _ = t.cad.session.zoom_extents();
-    h.get_by_label("Cable Reference").click();
+    common::press(&mut h, "Cable Reference");
     h.run_steps(3);
     let t = h.state_mut();
     app_click(t, 30.0, 7.5);
@@ -160,7 +145,7 @@ fn the_click_only_path_continues_a_cable_and_jumps_between_its_ends() {
     assert!(t.cad.session.log.iter().any(|l| l == "Reference for cable -C01 placed on page 1."));
     assert!(t.submit_command(r#"newpage {"title":"Field"}"#).is_none());
     let _ = t.cad.session.zoom_extents();
-    h.get_by_label("Continue Cable").click();
+    common::press(&mut h, "Continue Cable");
     h.run_steps(3);
     let t = h.state_mut();
     assert_eq!(app_prompt(t), "Enter cable to continue or [List] <-C01>:");
@@ -185,7 +170,7 @@ fn the_click_only_path_continues_a_cable_and_jumps_between_its_ends() {
         .unwrap()
         .expect("Field's reference point is drawn");
     t.cad.session.set_selection(vec![point]);
-    h.get_by_label("Go to Reference").click();
+    common::press(&mut h, "Go to Reference");
     h.run_steps(3);
     let t = h.state_mut();
     assert!(t.cad.session.running.is_none(), "{:?}", t.cad.session.log.last());
@@ -225,8 +210,6 @@ fn drawn_ref_texts(t: &mut App) -> (Option<ecad_model::PageId>, Vec<String>) {
 #[test]
 fn undo_typed_on_page_1_brings_page_2_back_after_an_erase_there() {
     let mut h = harness_for(new_app());
-    h.get_by_label(tools::TAB).click();
-    h.run_steps(3);
     let t = h.state_mut();
     t.cad.session.viewport_px = (1280.0, 800.0);
     for y in [0, 5, 10] {
@@ -456,8 +439,7 @@ fn shot(h: &Harness<'static, App>, deltas: &Deltas, path: &std::path::Path) -> O
         }
     }
     let image = egui::ColorImage { size: [w, hgt], pixels, source_size: egui::vec2(w as f32, hgt as f32) };
-    let r = ecad_canvas::view::control::save_screenshot(&image, Some(&path.display().to_string()), 0);
-    assert_eq!(r["ok"], true, "{r}");
+    ecad_canvas::view::control::save_picture(&image, path).unwrap();
     Some(image)
 }
 
@@ -592,12 +574,10 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
         ok(&mut h, line);
     }
     tag_page(&mut h, supply, "K1");
-    h.get_by_label(tools::TAB).click();
-    h.run_steps(3);
     zoom_e(&mut h);
     // Cable Reference: click the slash, then just right of the wire ends.
     let before = head(&mut h);
-    h.get_by_label("Cable Reference").click();
+    common::press(&mut h, "Cable Reference");
     h.run_steps(3);
     assert_eq!(prompt(&h), "Select a cable to reference:");
     let slash = screen(&h, 30.0, 7.5);
@@ -618,7 +598,7 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
     // Zoom so that both the continuation (x 15..40) and K2 (x 100..110) are on screen.
     zoom_e(&mut h);
     let before = head(&mut h);
-    h.get_by_label("Continue Cable").click();
+    common::press(&mut h, "Continue Cable");
     h.run_steps(3);
     assert_eq!(prompt(&h), "Enter cable to continue or [List] <-C01>:");
     h.key_press(Key::Enter);
@@ -669,7 +649,7 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
     // Soft checks, asserted at the end so the screenshots are still written.
     let mut soft: Vec<String> = Vec::new();
     // Go to Reference by label, click Field's reference point: Supply, its point selected.
-    h.get_by_label("Go to Reference").click();
+    common::press(&mut h, "Go to Reference");
     h.run_steps(3);
     assert_eq!(prompt(&h), "Select a cable reference:");
     let p = screen(&h, 20.0, 5.0);
@@ -705,14 +685,14 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
     h.state_mut().cad.session.set_selection(vec![sp]);
     h.run_steps(2);
     let before = head(&mut h);
-    h.get_by_label("Go to Reference").click();
+    common::press(&mut h, "Go to Reference");
     h.run_steps(3);
     assert_eq!(current_page(&mut h), field, "jumped straight to Field: {}", said(&h));
     assert_eq!(head(&mut h), before, "navigation records nothing");
     h.state_mut().cad.session.set_selection(Vec::new());
     h.run_steps(2);
     // Hover on Field's reference point (where the middle stub starts): the reference lens.
-    let fpoint = screen(&h, 20.0, 5.0); // the view was centred on it by the jump;
+    let fpoint = screen(&h, 20.0, 5.0); // The view was centred on it by the jump;
     pointer_to(&mut h, fpoint);
     h.run_steps(6);
     let lines = h.state().hover_lines().map(|l| l.iter().map(|x| x.text.clone()).collect::<Vec<String>>()).unwrap_or_default();

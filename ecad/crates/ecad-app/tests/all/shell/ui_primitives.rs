@@ -1,5 +1,5 @@
 //! The app draws its interface text in ECAD's fonts (IBM Plex Sans; Barlow Semi
-//! Condensed registered for the sheet) over CADCraft's font set, with ECAD's style; and the hidden
+//! Condensed registered for the sheet) over the page view's font set, with ECAD's style; and the hidden
 //! `ui.primitives` page in the Developer section shows every primitive. A screenshot of it is
 //! written to `$ECAD_TESTER_SHOTS` when that names a folder and a wgpu adapter exists (never
 //! committed).
@@ -53,7 +53,7 @@ fn the_app_uses_ecad_fonts_and_shows_the_primitives_page() {
 }
 
 /// The showcase alone, at a size where every state is visible, with the app's fonts (ECAD's
-/// over CADCraft's set for English) and style: a screenshot to compare with the spec's Tokens
+/// over the page view's set for English) and style: a screenshot to compare with the spec's Tokens
 /// board. Written only when `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists.
 #[test]
 fn the_showcase_screenshot_for_the_owner() {
@@ -61,13 +61,13 @@ fn the_showcase_screenshot_for_the_owner() {
     let deltas: Deltas = Arc::default();
     let mut first = true;
     let mut h = egui_kittest::Harness::builder()
-        .with_context_setup(ecad_canvas::view::framework::install_headless)
+        .with_context_setup(ecad_app::shell::runtime::install_headless)
         .with_size(egui::vec2(1100.0, 1500.0))
         .renderer(Collect(deltas.clone()))
         .build_ui_state(
             move |ui, s: &mut ecad_widgets::showcase::Showcase| {
                 if std::mem::take(&mut first) {
-                    ecad_widgets::fonts::install(ui.ctx(), ecad_canvas::view::theme::font_definitions("en"));
+                    ecad_widgets::fonts::install(ui.ctx(), ecad_canvas::view::theme::font_definitions());
                 }
                 ecad_widgets::style::apply(ui.ctx());
                 ecad_widgets::showcase::show(ui, s);
@@ -91,13 +91,13 @@ fn the_component_gallery_shows_every_component_in_both_themes() {
         let deltas: Deltas = Arc::default();
         let mut first = true;
         let mut h = egui_kittest::Harness::builder()
-            .with_context_setup(ecad_canvas::view::framework::install_headless)
+            .with_context_setup(ecad_app::shell::runtime::install_headless)
             .with_size(egui::vec2(1460.0, 1260.0))
             .renderer(Collect(deltas.clone()))
             .build_ui_state(
                 move |ui, s: &mut ecad_widgets::showcase::Showcase| {
                     if std::mem::take(&mut first) {
-                        ecad_widgets::fonts::install(ui.ctx(), ecad_canvas::view::theme::font_definitions("en"));
+                        ecad_widgets::fonts::install(ui.ctx(), ecad_canvas::view::theme::font_definitions());
                     }
                     ecad_widgets::set_theme(theme);
                     ecad_widgets::style::apply(ui.ctx());

@@ -36,7 +36,6 @@ struct F {
 /// one reference end on Supply (an orphan until continued), an issued Rev A, a pending Rev B
 /// (`Terminals added`, drawn `CVA`), and a project file in a folder of its own.
 fn fixture(name: &str) -> F {
-    ecad_engine::export::printbook::install_io();
     let mut h = H::new(0x0270);
     let supply = h.first_page();
     h.run("renamepage", json!({"page": supply.hex(), "title": "Supply"})).unwrap();
@@ -431,7 +430,7 @@ fn an_issued_revision_is_written_again_and_existing_folders_are_kept() {
     assert!(e.contains("exists (6 files the same)"), "{e}");
     assert!(e.contains("Give existing: \"add-missing\", \"replace\""), "{e}");
     assert!(!release::partial_of(&a).exists());
-    // Keep both: `Rev A (2)`, byte-equal (the PDF too: CADCraft's writer embeds no time).
+    // Keep both: `Rev A (2)`, byte-equal (the PDF too: the writer embeds no time).
     let v = f.h.run("release", json!({"rev": "A", "existing": "keep-both"})).unwrap();
     let a2 = f.dir.join("release").join("Rev A (2)");
     assert_eq!(v["folder"], json!(a2.to_string_lossy()));
@@ -741,7 +740,6 @@ fn tmp_json(name: &str) -> PathBuf {
 /// cable C1 with an orphan reference end, drawing number `D-1001`, Rev A issued,
 /// Rev B pending.
 fn project_in(dir: &Path, drawing_number: &str) -> (H, String) {
-    ecad_engine::export::printbook::install_io();
     let mut h = H::new(0x0E27_0001);
     for y in [0.0, 5.0, 10.0] {
         h.run("wire", json!({"points": [[60.0, y], [120.0, y]]})).unwrap();

@@ -343,7 +343,7 @@ pub fn slot_gives(slot: &Slot, doc: &Document) -> bool {
         "terminal-block-plan" => doc.devices().keys().any(|c| crate::terminal_strips::strip_of(doc, *c).is_some()),
         "wire-types" => doc.wires().keys().any(|w| crate::reports::wire_types::is_cut(doc, *w)),
         "cable-schedule" => !doc.cables().is_empty(),
-        "io-list" => doc.devices().keys().any(|c| crate::plc::card_type_of(doc, *c).is_some_and(|t| t.has_channels())),
+        "io-list" => doc.devices().keys().any(|c| crate::plc::rack::has_channels(doc, *c)),
         "plc-racks" => doc.devices().keys().any(|c| crate::plc::card_type_of(doc, *c).is_some()),
         _ => slot.missing_why.is_empty(),
     }

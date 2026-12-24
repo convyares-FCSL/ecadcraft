@@ -1,7 +1,7 @@
 //! Selection and relations ("one device, many places, shown
 //! as one"): selecting a placement of a device marks its other placements on the page (a dashed
 //! outline, [`crate::canvas::markers`]) and lists the rest ([`Related::elsewhere`], which the inspector
-//! shows with a go-to). The selection itself stays CADCraft's; nothing here selects.
+//! shows with a go-to). The selection itself stays the page view's; nothing here selects.
 
 use ecad_canvas::doc::Handle;
 use ecad_engine::Project;

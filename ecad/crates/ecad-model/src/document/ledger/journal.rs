@@ -100,6 +100,41 @@ impl<'a> Journal<'a> {
         self.apply_rest(touched)
     }
 
+    /// The rules every edit's ops `ops` bring with them: applied, and returned.
+    fn edit_rules(&mut self, ops: &[Op], touched: &mut Touched) -> Result<Vec<Op>> {
+        // The wires of every net whose points changed, in the same transaction.
+        let mut wires = crate::connectivity::wire_order::rewrite(self.doc, ops);
+        if !wires.is_empty() {
+            self.extend(wires.clone(), touched)?;
+        }
+        // The cores on the routes changed move with them.
+        let cores = crate::connectivity::wire_order::cores(self.doc, ops);
+        if !cores.is_empty() {
+            self.extend(cores.clone(), touched)?;
+            wires.extend(cores);
+        }
+        self.screens(ops, &mut wires, touched)?;
+        // A deleted device's `protected_by`s are cleared.
+        let unprotected = crate::connectivity::wire_order::unprotect(self.doc, ops);
+        if !unprotected.is_empty() {
+            self.extend(unprotected.clone(), touched)?;
+            wires.extend(unprotected);
+        }
+        // A deleted symbol leaves its device's symbol links.
+        let unlinked = crate::connectivity::wire_order::unlinked_symbols(self.doc, ops);
+        if !unlinked.is_empty() {
+            self.extend(unlinked.clone(), touched)?;
+            wires.extend(unlinked);
+        }
+        // What was ignored about an object goes with the object.
+        let orphaned = crate::objects::checks::orphaned(self.doc);
+        if !orphaned.is_empty() {
+            self.extend(orphaned.clone(), touched)?;
+            wires.extend(orphaned);
+        }
+        Ok(wires)
+    }
+
     /// Run the screens pass ([`crate::connectivity::wire_order::screens`]) until it changes nothing: a cable's screen
     /// that lands on another line runs between the cable's own ends. `ops` are the transaction's and `more` those of the
     /// passes before it, which its own join.
@@ -257,58 +292,68 @@ pub(super) enum Finish {
     Revert,
 }
 
-/// [`apply_tx`] with a numbering pass: after `ops`, `extend` sees the document and
-/// returns more ops for the same transaction, applied before the end state is checked. Then
+/// A pass over a transaction before it is recorded: it sees the document as the ops so far left it, and those ops, and
+/// returns more ops for the same transaction.
+pub type Pass<'a> = &'a dyn Fn(&Document, &[Op]) -> Vec<Op>;
+
+/// The passes a transaction runs besides the model's own.
+#[derive(Clone, Copy, Default)]
+pub struct Passes<'a> {
+    /// Before the rules of every edit (the wire rewrite and the others): what the edit's own ops mean, spelled out (a
+    /// strip's items following its drawing).
+    pub first: Option<Pass<'a>>,
+    /// After them, on the document as it will be (wire numbering).
+    pub last: Option<Pass<'a>>,
+}
+
+impl<'a> Passes<'a> {
+    /// Only `pass`, after the rules of every edit.
+    pub fn last(pass: Pass<'a>) -> Passes<'a> {
+        Passes { first: None, last: Some(pass) }
+    }
+}
+
+/// What a transaction is, for [`apply_tx_extended`]: an edit runs the rules of every edit; the ops of an undo, a redo or
+/// a merge bring what those would add.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Rules {
+    Edit,
+    AsGiven,
+}
+
+/// [`apply_tx`] with passes: after `ops`, `passes` and the `rules` between them each see the document and
+/// return more ops for the same transaction, applied before the end state is checked. Then
 /// `then` reads the document as the transaction leaves it, with those extra ops; with
 /// [`Finish::Revert`] the transaction is reverted afterwards, also when it succeeded. Returns the
 /// extra ops and what `then` read.
 pub(super) fn apply_tx_extended<R>(
-    doc: &mut Document, ops: &[Op], verify: bool, history: Option<Committed<'_>>, health: &mut Health,
-    extend: impl FnOnce(&Document, &[Op]) -> Vec<Op>, then: impl FnOnce(&Document, &[Op]) -> Result<R>, finish: Finish,
+    doc: &mut Document, ops: &[Op], verify: bool, history: Option<Committed<'_>>, health: &mut Health, (rules, passes): (Rules, Passes<'_>),
+    then: impl FnOnce(&Document, &[Op]) -> Result<R>, finish: Finish,
 ) -> Result<(Vec<Op>, R)> {
     let mut journal = Journal::new(doc, ops, history, health);
     let mut touched = Touched::default();
     let mut more = Vec::new();
     let applied = journal.apply_rest(&mut touched).and_then(|()| {
-        // The wires of every net whose points changed, in the same transaction.
-        let mut wires = crate::connectivity::wire_order::rewrite(journal.doc, ops);
-        if !wires.is_empty() {
-            journal.extend(wires.clone(), &mut touched)?;
+        if rules == Rules::AsGiven && passes.first.is_none() && passes.last.is_none() {
+            return Ok(());
         }
-        // The cores on the routes changed move with them.
-        let cores = crate::connectivity::wire_order::cores(journal.doc, ops);
-        if !cores.is_empty() {
-            journal.extend(cores.clone(), &mut touched)?;
-            wires.extend(cores);
+        let mut all = ops.to_vec();
+        if let Some(first) = passes.first {
+            let extra = first(journal.doc, &all);
+            all.extend(extra.iter().cloned());
+            journal.extend(extra, &mut touched)?;
         }
-        journal.screens(ops, &mut wires, &mut touched)?;
-        // A deleted device's `protected_by`s are cleared.
-        let unprotected = crate::connectivity::wire_order::unprotect(journal.doc, ops);
-        if !unprotected.is_empty() {
-            journal.extend(unprotected.clone(), &mut touched)?;
-            wires.extend(unprotected);
+        if rules == Rules::Edit {
+            let ruled = journal.edit_rules(&all, &mut touched)?;
+            all.extend(ruled);
         }
-        // A deleted symbol leaves its device's symbol links.
-        let unlinked = crate::connectivity::wire_order::unlinked_symbols(journal.doc, ops);
-        if !unlinked.is_empty() {
-            journal.extend(unlinked.clone(), &mut touched)?;
-            wires.extend(unlinked);
+        if let Some(last) = passes.last {
+            let extra = last(journal.doc, &all);
+            all.extend(extra.iter().cloned());
+            journal.extend(extra, &mut touched)?;
         }
-        // What was ignored about an object goes with the object.
-        let orphaned = crate::objects::checks::orphaned(journal.doc);
-        if !orphaned.is_empty() {
-            journal.extend(orphaned.clone(), &mut touched)?;
-            wires.extend(orphaned);
-        }
-        let extra = if wires.is_empty() {
-            extend(journal.doc, ops)
-        } else {
-            let all: Vec<Op> = ops.iter().cloned().chain(wires.iter().cloned()).collect();
-            extend(journal.doc, &all)
-        };
-        more = wires;
-        more.extend(extra.iter().cloned());
-        journal.extend(extra, &mut touched)
+        more = all.split_off(ops.len());
+        Ok(())
     });
     let (result, disagreement) = match applied {
         Ok(()) => validate(journal.doc, &touched, verify),

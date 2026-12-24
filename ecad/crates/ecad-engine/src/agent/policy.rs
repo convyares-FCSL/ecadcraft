@@ -2,14 +2,11 @@
 //!
 //! # Semantics
 //! - **Offered** ([`offered`]): ECAD's own commands ([`crate::commands::specs`]) and a short, reviewed
-//!   list of CADCraft drawing commands ([`crate::agent::upstream`]), each marked [`Offered::Read`]
+//!   list of the canvas's drawing commands ([`crate::agent::canvas_commands`]), each marked [`Offered::Read`]
 //!   or [`Offered::Write`]. Every other command is refused in every mode, before it reaches the
 //!   engine.
-//! - **Never** ([`NEVER_COMMANDS`]): the file, document and process commands, named so that they stay
-//!   refused even if one were offered by mistake: opening, creating, closing and saving under
-//!   another name stay with the person who started the server, nothing reads or writes other files,
-//!   and no LISP runs. Every command CADCraft classifies as touching files is here. Saving the
-//!   project is the `save` tool.
+//! - **Never** ([`NEVER_COMMANDS`]): closing and saving the project, and the person's own controls, named so that they stay
+//!   refused even if one were offered by mistake. Saving the project is the `save` tool.
 //! - **Writes off** (no `--write`, or the project opened read-only): only commands that read run
 //!   ([`is_read_command`], and the reading forms of [`reads_only`]); a write is refused before it
 //!   reaches the engine, so the head never moves.
@@ -23,7 +20,7 @@ use std::sync::OnceLock;
 
 use serde_json::Value;
 
-use crate::agent::upstream;
+use crate::agent::canvas_commands;
 
 /// What an offered command does to the project, as `list_commands` marks it (`"agent"`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,7 +43,7 @@ impl Offered {
 }
 
 /// ECAD session commands that change nothing in the project or its files, allowed with writes
-/// off. A generic command says so in its declaration instead, and an offered CADCraft command in
+/// off. A generic command says so in its declaration instead, and an offered canvas command in
 /// its entry ([`is_read_command`]).
 pub(crate) const READ_COMMANDS: &[&str] = &[
     "ecadinspect",
@@ -117,15 +114,15 @@ const READ_WITH_REV: &[&str] = &["release"];
 const READ_WITH_DRY_RUN: &[&str] = &["plcimport"];
 
 /// Whether command `id` only reads, whatever its parameters: a session command in
-/// [`READ_COMMANDS`], a generic command that declares it, or an offered CADCraft command marked so.
+/// [`READ_COMMANDS`], a generic command that declares it, or an offered canvas command marked so.
 pub fn is_read_command(id: &str) -> bool {
-    READ_COMMANDS.contains(&id) || crate::commands::declared_read(id) || upstream::offered(id) == Some(Offered::Read)
+    READ_COMMANDS.contains(&id) || crate::commands::declared_read(id) || canvas_commands::offered(id) == Some(Offered::Read)
 }
 
 /// Every command that only reads, whatever its parameters ([`is_read_command`]).
 pub fn read_commands() -> Vec<&'static str> {
-    let upstream_reads = upstream::UPSTREAM_COMMANDS.iter().filter(|(_, o)| *o == Offered::Read).map(|(c, _)| *c);
-    READ_COMMANDS.iter().copied().chain(crate::commands::declared_reads()).chain(upstream_reads).collect()
+    let canvas_reads = canvas_commands::CANVAS_COMMANDS.iter().filter(|(_, o)| *o == Offered::Read).map(|(c, _)| *c);
+    READ_COMMANDS.iter().copied().chain(crate::commands::declared_reads()).chain(canvas_reads).collect()
 }
 
 /// Whether `id` is one of ECAD's own commands ([`crate::commands::specs`]).
@@ -135,7 +132,7 @@ pub fn is_ecad_command(id: &str) -> bool {
 }
 
 /// What command `id` (its canonical id) does for an agent, or `None` when agents may not run it:
-/// one of [`NEVER_COMMANDS`], or neither ECAD's nor an offered CADCraft command.
+/// one of [`NEVER_COMMANDS`], or neither ECAD's nor an offered canvas command.
 pub fn offered(id: &str) -> Option<Offered> {
     if NEVER_COMMANDS.contains(&id) {
         return None;
@@ -143,7 +140,7 @@ pub fn offered(id: &str) -> Option<Offered> {
     if is_ecad_command(id) {
         return Some(if is_read_command(id) { Offered::Read } else { Offered::Write });
     }
-    upstream::offered(id)
+    canvas_commands::offered(id)
 }
 
 /// Whether `id` with `params` only reads ([`READ_WITHOUT_FIELDS`], [`READ_WITH_PREVIEW`],
@@ -158,84 +155,13 @@ pub fn reads_only(id: &str, params: &Value) -> bool {
             && params.get("existing").and_then(Value::as_str).is_none_or(|e| e.trim() != "replace"))
 }
 
-/// Commands an agent never runs: files, documents, LISP and the process. The project is opened by
-/// the person who starts the server; saving is the `save` tool (only with `--write`). Every command
-/// CADCraft lists as touching files (`file_access::commands::FILES`) or refuses under automation
-/// roots (`REFUSED`) is here; a test checks it after each upstream sync.
+/// Commands an agent never runs. The project is opened by the person who starts the server; saving is the `save` tool (only
+/// with `--write`).
 pub const NEVER_COMMANDS: &[&str] = &[
-    // Opening, creating, closing and saving documents.
-    "open",
-    "new",
+    // Closing and saving the project.
     "close",
-    "closeall",
     "qsave",
     "saveas",
-    "recover",
-    "drawingrecovery",
-    "reinit",
-    // WHOHAS reads the lock files beside other drawings.
-    "whohas",
-    // Other files in or out: import, export, print, publish, compare, data links.
-    "import",
-    "export",
-    "exportpdf",
-    "plot",
-    "plotwindow",
-    "-plot",
-    "publish",
-    "pdfbook",
-    "pdfimport",
-    "preview",
-    "tableexport",
-    "compare",
-    "compareexport",
-    "compareclose",
-    "dataextraction",
-    "datalink",
-    "datalinkupdate",
-    "eattext",
-    "share",
-    "layout",
-    "layout.saveas",
-    "pagesetup",
-    "-pagesetup",
-    "plotstyle",
-    "plottermanager",
-    "-plottermanager",
-    "stylesmanager",
-    // Blocks, references, images and patterns from files.
-    "wblock",
-    "-wblock",
-    "insert",
-    "minsert",
-    "xref",
-    "-xref",
-    "xattach",
-    "attach",
-    "xopen",
-    "refedit",
-    "refclose",
-    "xbind",
-    "image",
-    "imageattach",
-    "blocklibrary",
-    "blocklibraries",
-    "blocklibimport",
-    "hatch",
-    "hatch.patterns",
-    "-hatch",
-    "linetype",
-    "-linetype",
-    // Scripts and LISP: they run anything, outside the commands ECAD records.
-    "script",
-    "lisp",
-    "appload",
-    // Settings of the person or the program; SETVAR also sets the path variables.
-    "options",
-    "aliasedit",
-    "setvar",
-    // AUDIT rewrites the drawing outside ECAD's commands; its log setting writes a file.
-    "audit",
     // An agent never turns its own access on, widens it or moves the port.
     "agentaccess",
     // The person's own controls of the agent session: never an agent's, its read included.
@@ -308,7 +234,7 @@ pub fn never(id: &str) -> String {
     )
 }
 
-/// Said when the command is neither ECAD's nor an offered CADCraft command.
+/// Said when the command is neither ECAD's nor an offered canvas command.
 pub fn not_offered(id: &str) -> String {
     format!(
         "Refused: {} is not available to agents. Agents run ECAD's commands and a short list of drawing commands; \
@@ -446,8 +372,7 @@ mod tests {
             assert!(check(id, &p, true, None).is_ok(), "{id} {p}");
         }
         assert!(check("audit", &none, true, None).is_err());
-        assert_eq!(check("setvar", &json!({"name": "osmode", "value": 1}), true, None), Err(Refusal::Never("setvar".into())));
-        for id in ["lisp", "appload", "blocklibraries", "insert", "hatch"] {
+        for id in ["close", "qsave", "saveas"] {
             assert_eq!(check(id, &none, true, None), Err(Refusal::Never(id.into())), "{id}");
         }
         // Commands nobody offered are refused in every mode, as are names that are no command.

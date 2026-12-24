@@ -1,25 +1,23 @@
-//! Jumper bars: positions of one terminal strip joined electrically by the strip's typed jumper bars
+//! Jumper bars: terminal blocks of one terminal strip joined electrically by the strip's typed jumper bars
 //! ([`crate::objects::devices::TerminalStrip::jumper_bars`]), never a wire.
 //!
 //! # Semantics
-//! - A jumper bar has a number 1…[`MAX_JUMPER_BAR`] (its key in the strip's map) and [`Positions`]: a list of
-//!   [`Item`]s, each one [`End`] or a range of two.
-//! - An **end** names a position by its label (`ConnectionPoint.label`), a level of it (absent: level 1) and a clamp
-//!   of that level (absent: clamp 1). A connection point's level and clamp come from its key ([`level_of_key`]):
-//!   `.n.c` (level n, clamp c); any other key is level 1.
-//! - A range whose two ends have the same position is a **level range** (a cross-level jumper bar, levels `from` to
-//!   `to`); any other range is a **position range**: every label from `from` to `to` in natural order
-//!   ([`natural_key`]), both on one level. `from` is never after `to`; a range is never written for one end. A
-//!   stored range that breaks these is not well formed ([`Positions::problem`]).
-//! - [`crate::connectivity`] joins the connection points of the strip whose labels a jumper bar names (code, not
-//!   format). A label the strip does not have joins nothing; it is never an error here (a Checks row). Two jumper
-//!   bars that name one end (a level and clamp of a position) join through it, whether or not a page draws that end:
-//!   a strip's plan may link a level no page shows. A bar that names a level of a position
-//!   also joins the levels the block bridges to it inside ([`Matcher::matches_inside`]), whether or not a page draws
-//!   the named level.
+//! - A jumper bar has a number 1…[`MAX_JUMPER_BAR`] (its key in the strip's map) and the [`BarEnd`]s it joins: each an
+//!   item of the strip by id, a level of it and a clamp of that level. It joins what it lists and nothing else. A
+//!   connection point's level and clamp come from its key ([`level_of_key`]): `.n.c` (level n, clamp c); any other key is
+//!   level 1.
+//! - [`crate::connectivity`] joins the connection points of the strip on the ends a jumper bar lists: the points whose
+//!   label is the item's (code, not format). An end no point is on joins nothing; it is never an error here (a Checks
+//!   row). Two jumper bars that list one end join through it, whether or not a page draws that end: a strip's plan may
+//!   link a level no page shows. A bar that lists a level of a position also joins the levels the block bridges to it
+//!   inside, whether or not a page draws the listed level.
 //! - **Text.** People write a jumper bar as text (`1-4`, `7, 9, 11`, `1.2-8.2`, `7.1/2`, `1.1-1.3`): an end whose text
 //!   ends in `.` + digits (+ an optional `/` and a clamp) names a level of a position. [`parse`] reads that text into
-//!   [`Positions`] and [`Positions::text`] writes it back; the text is never stored.
+//!   [`Positions`]; [`Positions::of_ends`] works it out from a bar's ends and the order on the rail; the text is never
+//!   stored.
+//! - In [`Positions`] a range whose two ends have the same position is a **level range** (a cross-level jumper bar, levels
+//!   `from` to `to`); any other range is a **position range**: every label from `from` to `to` in natural order
+//!   ([`natural_key`]), both on one level. `from` is never after `to`; a range is never written for one end.
 //!
 //! This module holds no I/O and does not depend on any CADCraft crate.
 
@@ -30,13 +28,15 @@ use serde::{Deserialize, Serialize};
 use crate::Document;
 use crate::error::{ParseError, Parsed};
 use crate::geometry::point::PointKey;
-use crate::naming::id::{ConnectionPointId, DeviceId};
+use crate::naming::id::{ConnectionPointId, DeviceId, StripItemId};
 use crate::objects::devices::{PositionLabel, TerminalStrip};
 
 /// The highest jumper bar number.
 pub const MAX_JUMPER_BAR: u32 = 999;
-/// Most items one jumper bar names.
+/// Most items one jumper bar's text names.
 pub const MAX_ITEMS: usize = 999;
+/// Most ends one jumper bar joins.
+pub const MAX_ENDS: usize = 10_000;
 /// Most characters of one position label.
 pub const MAX_LABEL_CHARS: usize = 16;
 /// Most characters of a jumper bar's text read.
@@ -127,17 +127,13 @@ fn cmp_labels(a: &str, b: &str) -> Ordering {
 /// use ecad_model::connectivity::jumper_bars::End;
 /// let e = End::of("7", 1, 2);
 /// assert_eq!(e.text(), "7.1/2");
-/// assert_eq!(serde_json::to_string(&e).unwrap(), r#"{"position":"7","clamp":2}"#);
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct End {
     pub position: PositionLabel,
     /// The level, 1…99 (absent: level 1).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<u8>,
     /// The clamp of that level, 1…99 (absent: clamp 1).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clamp: Option<u8>,
 }
 
@@ -172,21 +168,10 @@ impl End {
             c => format!("{p}.{}/{c}", self.level()),
         }
     }
-
-    fn problem(&self) -> Option<String> {
-        if self.level.is_some_and(|l| l == 0 || u32::from(l) > MAX_LEVEL) {
-            return Some(format!("position {} names level {}; levels are 1 to {MAX_LEVEL}", self.position, self.level()));
-        }
-        if self.clamp.is_some_and(|c| c == 0 || u32::from(c) > MAX_LEVEL) {
-            return Some(format!("position {} names clamp {}; clamps are 1 to {MAX_LEVEL}", self.position, self.clamp()));
-        }
-        None
-    }
 }
 
-/// One item of a jumper bar.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
+/// One item of a jumper bar's text.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Item {
     One(End),
     /// From `from` to `to`, both included, `from` not after `to`.
@@ -196,20 +181,42 @@ pub enum Item {
     },
 }
 
-/// A jumper bar's items.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(transparent)]
+/// A jumper bar's positions as people write them.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Positions(pub Vec<Item>);
 
-/// A strip's jumper bar: the positions it joins, when it has one of its own its part (each blank field takes the
+/// One end a jumper bar joins: a terminal block of its strip, a level of it and a clamp of that level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BarEnd {
+    /// The terminal block's item on the strip.
+    pub item: StripItemId,
+    /// The level, 1…99 (left out: level 1).
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub level: u8,
+    /// The clamp of that level, 1…99 (left out: clamp 1).
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub clamp: u8,
+}
+
+fn one() -> u8 {
+    1
+}
+
+fn is_one(n: &u8) -> bool {
+    *n == 1
+}
+
+/// A strip's jumper bar: the ends it joins, when it has one of its own its part (each blank field takes the
 /// strip's jumper part's, then the project's: [`crate::objects::parts::PartLine::over`]), and whether it is drawn.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct JumperBar {
-    pub positions: Positions,
+    /// What it joins, each end once.
+    pub ends: Vec<BarEnd>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<crate::objects::parts::PartLine>,
-    /// Whether its pieces are drawn at its terminals. A hidden jumper bar still joins its positions' nets and is still
+    /// Whether its pieces are drawn at its terminals. A hidden jumper bar still joins its ends' nets and is still
     /// bought; only its drawing is left off. Written only when false.
     #[serde(default = "shown_default", skip_serializing_if = "is_shown")]
     pub shown: bool,
@@ -225,14 +232,35 @@ fn is_shown(shown: &bool) -> bool {
 
 impl Default for JumperBar {
     fn default() -> JumperBar {
-        JumperBar::of(Positions::default())
+        JumperBar::of(Vec::new())
     }
 }
 
 impl JumperBar {
-    /// A drawn jumper bar over `positions`, with no part of its own.
-    pub fn of(positions: Positions) -> JumperBar {
-        JumperBar { positions, part: None, shown: true }
+    /// A drawn jumper bar joining `ends`, with no part of its own.
+    pub fn of(ends: Vec<BarEnd>) -> JumperBar {
+        JumperBar { ends, part: None, shown: true }
+    }
+
+    /// Why its ends are not well formed, if they are not: none or more than [`MAX_ENDS`], a level or clamp out of range,
+    /// or one end twice.
+    pub(crate) fn problem(&self) -> Option<String> {
+        if self.ends.is_empty() {
+            return Some("joins nothing".into());
+        }
+        if self.ends.len() > MAX_ENDS {
+            return Some(format!("joins more than {MAX_ENDS} ends"));
+        }
+        let mut seen = std::collections::HashSet::new();
+        self.ends.iter().find_map(|e| {
+            if e.level == 0 || u32::from(e.level) > MAX_LEVEL {
+                return Some(format!("names level {} of {}; levels are 1 to {MAX_LEVEL}", e.level, e.item));
+            }
+            if e.clamp == 0 || u32::from(e.clamp) > MAX_LEVEL {
+                return Some(format!("names clamp {} of {}; clamps are 1 to {MAX_LEVEL}", e.clamp, e.item));
+            }
+            (!seen.insert(*e)).then(|| format!("joins level {}, clamp {} of {} twice", e.level, e.clamp, e.item))
+        })
     }
 }
 
@@ -344,14 +372,6 @@ impl Item {
         }
     }
 
-    /// Its ends, to change in place.
-    pub fn ends_mut(&mut self) -> Vec<&mut End> {
-        match self {
-            Item::One(x) => vec![x],
-            Item::Range { from, to } => vec![from, to],
-        }
-    }
-
     /// As people write it: `1-4`, `7`; a level range names both levels (`3.1-3.3`).
     pub fn text(&self) -> String {
         match self {
@@ -369,9 +389,68 @@ impl Item {
 }
 
 impl Positions {
+    /// `ends` of `strip` as people write them: ends on one level and clamp in rail order, others as listed; ends on
+    /// neighbouring terminal blocks are a run (`1-4`), ends on neighbouring levels of one block a run of levels
+    /// (`1.1-1.3`), which also starts at the last block of a run before it (`1-4, 4.1-4.3`). An end whose item the strip
+    /// does not have is left out.
+    pub fn of_ends(strip: &TerminalStrip, ends: &[BarEnd]) -> Positions {
+        if ends.is_empty() {
+            return Positions::default();
+        }
+        let at: std::collections::HashMap<StripItemId, (usize, &PositionLabel)> =
+            strip.blocks().enumerate().map(|(i, (id, b))| (id, (i, &b.label))).collect();
+        let mut v: Vec<(usize, &PositionLabel, u8, u8)> =
+            ends.iter().filter_map(|e| at.get(&e.item).map(|(i, l)| (*i, *l, e.level, e.clamp))).collect();
+        if v.windows(2).all(|w| matches!(w, [a, b] if (a.2, a.3) == (b.2, b.3))) {
+            v.sort_by_key(|e| e.0);
+        }
+        type At<'a> = (usize, &'a PositionLabel, u8, u8);
+        // How far a run from `i` goes, by whether each end follows the one before it.
+        let run = |i: usize, follows: fn(&At<'_>, &At<'_>) -> bool| {
+            let mut j = i;
+            while let (Some(a), Some(b)) = (v.get(j), v.get(j + 1)) {
+                if !follows(a, b) {
+                    break;
+                }
+                j += 1;
+            }
+            j
+        };
+        let along = |i: usize| run(i, |a, b| b.0 == a.0 + 1 && (a.2, a.3) == (b.2, b.3));
+        let up = |i: usize| run(i, |a, b| b.0 == a.0 && u16::from(b.2) == u16::from(a.2) + 1 && a.3 == 1 && b.3 == 1);
+        let end = |i: usize| {
+            v.get(i).map(|(_, l, level, clamp)| End {
+                position: (*l).clone(),
+                level: (*level != 1).then_some(*level),
+                clamp: (*clamp != 1).then_some(*clamp),
+            })
+        };
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < v.len() {
+            let (a, b) = (along(i), up(i));
+            let last = a.max(b);
+            match (end(i), end(last)) {
+                (Some(from), Some(to)) if last > i => out.push(Item::Range { from, to }),
+                (Some(x), _) => out.push(Item::One(x)),
+                (None, _) => {}
+            }
+            // The levels above a run's last block, unless the next end starts a run of its own.
+            let levels = up(last);
+            i = last + 1;
+            if a > b && levels > last && !(levels == last + 1 && along(levels) > levels) {
+                if let (Some(from), Some(to)) = (end(last), end(levels)) {
+                    out.push(Item::Range { from, to });
+                }
+                i = levels + 1;
+            }
+        }
+        Positions(out)
+    }
+
     /// Whether the jumper bar names the position labelled `l` (on any level).
     pub fn contains(&self, l: &str) -> bool {
-        Matcher::of(self).matches(l)
+        Matcher::of(self).matches_keyed(l, &natural_key(l))
     }
 
     /// As people write it: `1-4, 7, 9, 11`.
@@ -445,33 +524,6 @@ impl Positions {
         }
         out
     }
-
-    /// Why it is not well formed, if it is not: no items or more than [`MAX_ITEMS`], a level or clamp out of range, a
-    /// range written for one end, a range whose `from` is after its `to`, or one joining different levels at
-    /// different positions.
-    pub fn problem(&self) -> Option<String> {
-        if self.0.is_empty() {
-            return Some("names no positions".into());
-        }
-        if self.0.len() > MAX_ITEMS {
-            return Some(format!("names more than {MAX_ITEMS} items"));
-        }
-        for item in &self.0 {
-            if let Some(p) = item.ends().into_iter().find_map(End::problem) {
-                return Some(p);
-            }
-            let Item::Range { from, to } = item else { continue };
-            if from.position != to.position && from.level() != to.level() {
-                return Some(format!("{} joins different levels at different positions", item.text()));
-            }
-            match order_of(from, to) {
-                Ordering::Less => {}
-                Ordering::Equal => return Some(format!("{} is a range of one end", item.text())),
-                Ordering::Greater => return Some(format!("{} runs backwards: write {}-{}", item.text(), to.text(), from.text())),
-            }
-        }
-        None
-    }
 }
 
 /// The positions `labels` (plan order) as canonical text: runs of consecutive positions in
@@ -506,97 +558,100 @@ pub fn canonical(labels: &[&String], order: &[String]) -> String {
     out.join(", ")
 }
 
-/// The jumper bars of the device `d` when it is a terminal strip, by number (none for any other device).
-pub fn of(d: &crate::Device) -> impl Iterator<Item = (u32, &JumperBar)> {
-    let strip: Option<&TerminalStrip> = match &d.device_type {
+/// The device `d`'s strip, when it is a terminal strip.
+fn strip_of(d: &crate::Device) -> Option<&TerminalStrip> {
+    match &d.device_type {
         crate::objects::devices::DeviceType::TerminalStrip(s) => Some(s),
         _ => None,
-    };
-    strip.into_iter().flat_map(|s| s.jumper_bars.iter().map(|(n, j)| (*n, j)))
+    }
 }
 
-/// A jumper bar's positions ready for many lookups: single positions hashed, range ends keyed once
-/// (a lookup costs the jumper bar's ranges, never its whole list).
-pub struct Matcher {
-    /// Single positions: position → (level, point) items.
-    ones: std::collections::HashMap<String, Vec<(u32, Option<u8>)>>,
-    ranges: Vec<(NaturalKey, NaturalKey, u32, Option<u8>)>,
-    /// Cross-level items: position → level ranges.
-    levels: std::collections::HashMap<String, Vec<(u32, u32)>>,
+/// The jumper bars of the device `d` when it is a terminal strip, by number (none for any other device).
+pub fn of(d: &crate::Device) -> impl Iterator<Item = (u32, &JumperBar)> {
+    strip_of(d).into_iter().flat_map(|s| s.jumper_bars.iter().map(|(n, j)| (*n, j)))
+}
+
+/// Positions as typed, ready for many lookups by label: single positions hashed, range ends keyed once (a lookup costs
+/// the ranges, never the whole list).
+struct Matcher {
+    ones: std::collections::HashSet<String>,
+    ranges: Vec<(NaturalKey, NaturalKey)>,
 }
 
 /// A label's natural sort key ([`natural_key`]).
 pub(crate) type NaturalKey = Vec<(u8, u128, String)>;
 
-/// Whether an item's clamp names a terminal's clamp: an item without one names clamp 1.
-fn point_ok(item: Option<u8>, term: u8) -> bool {
-    item.unwrap_or(1) == term
-}
-
 impl Matcher {
-    pub fn of(p: &Positions) -> Matcher {
-        let mut m = Matcher { ones: Default::default(), ranges: Vec::new(), levels: Default::default() };
+    fn of(p: &Positions) -> Matcher {
+        let mut m = Matcher { ones: Default::default(), ranges: Vec::new() };
         for sp in p.spans() {
             match sp {
-                Span::Positions { a, b, level, point } if a == b => m.ones.entry(a).or_default().push((level, point)),
-                Span::Positions { a, b, level, point } => m.ranges.push((natural_key(&a), natural_key(&b), level, point)),
-                Span::Levels { position, lo, hi } => m.levels.entry(position).or_default().push((lo, hi)),
+                Span::Positions { a, b, .. } if a != b => m.ranges.push((natural_key(&a), natural_key(&b))),
+                Span::Positions { a: position, .. } | Span::Levels { position, .. } => {
+                    m.ones.insert(position);
+                }
             }
         }
         m
     }
 
-    /// Whether the jumper bar names the position labelled `l` (on any level).
-    pub fn matches(&self, l: &str) -> bool {
-        if self.ones.contains_key(l) || self.levels.contains_key(l) {
-            return true;
-        }
-        if self.ranges.is_empty() {
-            return false;
-        }
-        self.matches_keyed(l, &natural_key(l))
-    }
-
+    /// Whether they name the position labelled `l` (key `k`), on any level.
     fn matches_keyed(&self, l: &str, k: &NaturalKey) -> bool {
-        self.ones.contains_key(l) || self.levels.contains_key(l) || self.ranges.iter().any(|(a, b, _, _)| a <= k && k <= b)
+        self.ones.contains(l) || self.ranges.iter().any(|(a, b)| a <= k && k <= b)
+    }
+}
+
+/// The ends some jumper bars of one strip join, by position label: each a level and a clamp of it.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct Joins(std::collections::BTreeMap<String, std::collections::BTreeSet<(u8, u8)>>);
+
+impl Joins {
+    /// Whether they join the end at position `l`, level `level`, clamp `clamp`.
+    fn has(&self, l: &str, level: u32, clamp: u8) -> bool {
+        self.0.get(l).is_some_and(|v| u8::try_from(level).is_ok_and(|n| v.contains(&(n, clamp))))
     }
 
-    /// Whether the jumper bar names the connection point at position `l`, level `level`, point `point`.
-    pub fn matches_level(&self, l: &str, level: u32, point: u8) -> bool {
-        if self.ones.get(l).is_some_and(|v| v.iter().any(|(n, p)| *n == level && point_ok(*p, point))) {
+    /// Whether they join connection point `t` (id `id`): it is on one of their ends, or the block joins it inside (a
+    /// bridge of a definition showing it) to a level that is, drawn on a page or not: a level of a placed position is
+    /// part of the block, so a bar ending on one no page draws still reaches the position's net.
+    fn join(&self, doc: &Document, id: ConnectionPointId, t: &crate::ConnectionPoint) -> bool {
+        let Some(l) = t.label.as_deref().filter(|l| self.0.contains_key(*l)) else { return false };
+        if level_of_key(t.key.as_ref()).is_some_and(|(n, c)| self.has(l, n, c)) {
             return true;
         }
-        if self.levels.get(l).is_some_and(|v| v.iter().any(|(lo, hi)| *lo <= level && level <= *hi && point_ok(None, point))) {
-            return true;
-        }
-        if self.ranges.is_empty() {
-            return false;
-        }
-        let k = natural_key(l);
-        self.ranges.iter().any(|(a, b, n, p)| *n == level && point_ok(*p, point) && *a <= k && k <= *b)
-    }
-
-    /// [`Matcher::matches_level`] for a terminal: its label and its key's level.
-    pub(crate) fn matches_connection_point(&self, t: &crate::ConnectionPoint) -> bool {
-        let Some(l) = t.label.as_deref() else { return false };
-        let Some((n, p)) = level_of_key(t.key.as_ref()) else { return false };
-        self.matches_level(l, n, p)
-    }
-
-    /// Whether the jumper bar names another level of terminal `t`'s position that the block joins to `t` inside (a
-    /// bridge of a definition showing `t`), drawn on a page or not: a level of a placed position is part of the
-    /// terminal, so a bar ending on one no page draws still reaches the position's net.
-    pub(crate) fn matches_inside(&self, doc: &Document, id: ConnectionPointId, t: &crate::ConnectionPoint) -> bool {
-        let (Some(l), Some(key)) = (t.label.as_deref(), t.key.as_ref()) else { return false };
-        if key.as_def().is_some() || !self.matches(l) {
-            return false;
-        }
+        let Some(key) = t.key.as_ref().filter(|k| k.as_def().is_none()) else { return false };
         doc.representations_showing(id)
             .filter_map(|(_, r)| doc.rep_definition(r))
             .flat_map(|d| d.bridged_with(key))
             .filter_map(|k| level_of_key(Some(k)))
-            .any(|(n, p)| self.matches_level(l, n, p))
+            .any(|(n, c)| self.has(l, n, c))
     }
+
+    fn add(&mut self, other: &Joins) {
+        for (l, v) in &other.0 {
+            self.0.entry(l.clone()).or_default().extend(v);
+        }
+    }
+
+    fn meets(&self, other: &Joins) -> bool {
+        self.0.iter().any(|(l, v)| other.0.get(l).is_some_and(|w| !v.is_disjoint(w)))
+    }
+}
+
+/// What each jumper bar of device `d` joins, by number.
+fn joins(d: &crate::Device) -> std::collections::BTreeMap<u32, Joins> {
+    let Some(s) = strip_of(d).filter(|s| !s.jumper_bars.is_empty()) else { return Default::default() };
+    let at: std::collections::HashMap<StripItemId, &PositionLabel> = s.blocks().map(|(id, b)| (id, &b.label)).collect();
+    let of_bar = |j: &JumperBar| {
+        let mut out = Joins::default();
+        for e in &j.ends {
+            if let Some(l) = at.get(&e.item) {
+                out.0.entry(l.to_string()).or_default().insert((e.level, e.clamp));
+            }
+        }
+        out
+    };
+    s.jumper_bars.iter().map(|(n, j)| (*n, of_bar(j))).collect()
 }
 
 /// Labels in plan order: natural order ([`natural_key`]), each once. The one ordering of a strip's
@@ -608,115 +663,68 @@ pub fn plan_order(labels: impl IntoIterator<Item = String>) -> Vec<String> {
     v.into_iter().map(|(_, l)| l).collect()
 }
 
-/// The ends a jumper bar's items write: position, level and clamp.
-fn written(p: &Positions) -> Vec<(&str, u32, u8)> {
-    p.0.iter().flat_map(Item::ends).map(|e| (e.position.as_str(), e.level(), e.clamp())).collect()
-}
-
-/// Whether two jumper bars name one end (a level and clamp of a position), drawn on a page or not. Every end two
-/// items share has its position, level and clamp among the ones the two bars write, so those are all tried.
-fn share_an_end(a: (&Positions, &Matcher), b: (&Positions, &Matcher)) -> bool {
-    let w: Vec<(&str, u32, u8)> = written(a.0).into_iter().chain(written(b.0)).collect();
-    w.iter().any(|(p, _, _)| w.iter().any(|(_, l, _)| w.iter().any(|(_, _, c)| a.1.matches_level(p, *l, *c) && b.1.matches_level(p, *l, *c))))
-}
-
-/// Jumper bars of one strip as they join, by index into `bars`: two bars in one terminal level join through it
-/// whether or not a page draws that level (a strip's plan may link levels no page shows), so each group is the bars
-/// joined that way. A bar alone is a group of one.
-fn grouped(bars: &[(&Positions, Matcher)]) -> Vec<Vec<usize>> {
-    let mut group: Vec<usize> = (0..bars.len()).collect();
-    fn root(g: &[usize], mut i: usize) -> usize {
-        while let Some(&p) = g.get(i).filter(|p| **p != i) {
-            i = p;
-        }
-        i
-    }
-    for (i, a) in bars.iter().enumerate() {
-        for (j, b) in bars.iter().enumerate().skip(i + 1) {
-            let (ri, rj) = (root(&group, i), root(&group, j));
-            if ri != rj
-                && share_an_end((a.0, &a.1), (b.0, &b.1))
-                && let Some(x) = group.get_mut(rj)
-            {
-                *x = ri;
+/// Jumper bars of one strip as they join: two bars on one end join through it whether or not a page draws that end (a
+/// strip's plan may link levels no page shows), so each entry is what the bars joined that way join together.
+fn grouped(bars: impl IntoIterator<Item = Joins>) -> Vec<Joins> {
+    let mut out: Vec<Joins> = Vec::new();
+    for mut bar in bars {
+        out.retain(|g| {
+            let meets = g.meets(&bar);
+            if meets {
+                bar.add(g);
             }
-        }
+            !meets
+        });
+        out.push(bar);
     }
-    let mut out: std::collections::BTreeMap<usize, Vec<usize>> = Default::default();
-    for i in 0..bars.len() {
-        out.entry(root(&group, i)).or_default().push(i);
-    }
-    out.into_values().collect()
-}
-
-/// A strip's jumper bars as they join ([`grouped`]): each group as one matcher per bar.
-pub(crate) fn groups(d: &crate::Device) -> Vec<Vec<Matcher>> {
-    let bars: Vec<(&Positions, Matcher)> = of(d).map(|(_, j)| (&j.positions, Matcher::of(&j.positions))).collect();
-    let gs = grouped(&bars);
-    let mut ms: Vec<Option<Matcher>> = bars.into_iter().map(|(_, m)| Some(m)).collect();
-    gs.into_iter().map(|g| g.into_iter().filter_map(|i| ms.get_mut(i).and_then(Option::take)).collect()).collect()
-}
-
-/// Whether a group of jumper bars names the terminal `t` (id `id`): directly, or through another level of its
-/// position that the block joins to `t` inside ([`Matcher::matches_inside`]).
-pub(crate) fn group_names(doc: &Document, g: &[Matcher], id: ConnectionPointId, t: &crate::ConnectionPoint) -> bool {
-    g.iter().any(|m| m.matches_connection_point(t) || m.matches_inside(doc, id, t))
+    out
 }
 
 /// The terminals of strip `c` (its record `d`) that its jumper bars join, one list per group of bars that meet: each
 /// list is one conductor.
 pub fn joined(doc: &Document, c: DeviceId, d: &crate::Device) -> Vec<Vec<ConnectionPointId>> {
-    groups(d).iter().map(|g| doc.connection_points_of(c).filter(|(t, x)| group_names(doc, g, *t, x)).map(|(t, _)| t).collect()).collect()
+    let groups = grouped(joins(d).into_values());
+    groups.iter().map(|g| doc.connection_points_of(c).filter(|(t, x)| g.join(doc, *t, x)).map(|(t, _)| t).collect()).collect()
 }
 
 /// The terminals of `component` joined to `t` by its jumper bars (not `t` itself), level by level, also through a
-/// level no page draws. One pass over the component's terminals per group of jumper bars that names `t`.
+/// level no page draws. One pass over the component's terminals per group of jumper bars that joins `t`.
 pub fn linked(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
     let Some(term) = doc.connection_points.get(&t) else { return Vec::new() };
     let Some(comp) = term.device().and_then(|d| doc.devices.get(&d)) else { return Vec::new() };
+    // Most terminal blocks are on no bar: told without working out what every bar joins.
+    let Some(strip) = strip_of(comp).filter(|s| !s.jumper_bars.is_empty()) else { return Vec::new() };
+    let item = strip.blocks().find(|(_, b)| Some(b.label.as_str()) == term.label.as_deref()).map(|(id, _)| id);
+    if !strip.jumper_bars.values().flat_map(|j| &j.ends).any(|e| Some(e.item) == item) {
+        return Vec::new();
+    }
     let mut out = std::collections::BTreeSet::new();
-    for g in groups(comp) {
-        if !group_names(doc, &g, t, term) {
-            continue;
-        }
-        for (id, x) in doc.connection_points_of(term.owner) {
-            if id != t && group_names(doc, &g, id, x) {
-                out.insert(id);
-            }
-        }
+    for g in grouped(joins(comp).into_values()).iter().filter(|g| g.join(doc, t, term)) {
+        out.extend(doc.connection_points_of(term.owner).filter(|(id, x)| *id != t && g.join(doc, *id, x)).map(|(id, _)| id));
     }
     out.into_iter().collect()
 }
 
-/// The terminals of `component` that jumper bars `bars` name, with those of the bars `component` has on `doc` that
-/// join them ([`grouped`]).
-pub(crate) fn connection_points_named<'a>(
-    doc: &Document, component: DeviceId, bars: impl IntoIterator<Item = &'a JumperBar>,
-) -> Vec<ConnectionPointId> {
-    let given: Vec<&Positions> = bars.into_iter().map(|j| &j.positions).collect();
-    if given.is_empty() {
+/// The terminals of `component` that `bars` join, with those of the bars `component` has on `doc` that meet them.
+pub(crate) fn connection_points_named(doc: &Document, component: DeviceId, bars: Vec<Joins>) -> Vec<ConnectionPointId> {
+    if bars.is_empty() {
         return Vec::new();
     }
-    let has = doc.devices.get(&component).into_iter().flat_map(of).map(|(_, j)| &j.positions);
-    let all: Vec<(&Positions, Matcher)> = given.iter().copied().chain(has).map(|p| (p, Matcher::of(p))).collect();
-    let ms: Vec<&Matcher> =
-        grouped(&all).into_iter().filter(|g| g.iter().any(|i| *i < given.len())).flatten().filter_map(|i| all.get(i).map(|x| &x.1)).collect();
-    doc.connection_points_of(component)
-        .filter(|(id, x)| ms.iter().any(|m| m.matches_connection_point(x) || m.matches_inside(doc, *id, x)))
-        .map(|(id, _)| id)
-        .collect()
+    let has = doc.devices.get(&component).map(joins).unwrap_or_default();
+    let reach: Vec<Joins> = grouped(has.into_values().chain(bars.iter().cloned())).into_iter().filter(|g| bars.iter().any(|b| g.meets(b))).collect();
+    doc.connection_points_of(component).filter(|(id, x)| reach.iter().any(|g| g.join(doc, *id, x))).map(|(id, _)| id).collect()
 }
 
-/// The jumper bars of device `a` whose positions device `b` does not have the same (by number): what a `ModifyDevice`
-/// from `a` to `b` cuts (and, swapped, joins). A part change alone joins and cuts nothing.
-pub(crate) fn changed<'a>(a: &'a crate::Device, b: &crate::Device) -> Vec<&'a JumperBar> {
-    let theirs: std::collections::BTreeMap<u32, &Positions> = of(b).map(|(n, j)| (n, &j.positions)).collect();
-    of(a).filter(|(n, j)| theirs.get(n) != Some(&&j.positions)).map(|(_, j)| j).collect()
+/// What the jumper bars of device `a` join that the bar of that number of device `b` does not join the same: what a
+/// `ModifyDevice` from `a` to `b` cuts (and, swapped, joins). A part change alone joins and cuts nothing.
+pub(crate) fn changed(a: &crate::Device, b: &crate::Device) -> Vec<Joins> {
+    let theirs = joins(b);
+    joins(a).into_iter().filter(|(n, j)| theirs.get(n) != Some(j)).map(|(_, j)| j).collect()
 }
 
-/// Whether a `ModifyDevice` from `a` to `b` joins or cuts by jumper bar: some bar's positions differ.
+/// Whether a `ModifyDevice` from `a` to `b` joins or cuts by jumper bar: some bar joins other ends.
 pub fn positions_differ(a: &crate::Device, b: &crate::Device) -> bool {
-    !changed(a, b).is_empty() || !changed(b, a).is_empty()
+    joins(a) != joins(b)
 }
 
 #[cfg(test)]
@@ -740,15 +748,37 @@ mod tests {
         assert_eq!(parse("3-15").map(|p| p.missing(&order)), Ok(vec!["15".to_string()]));
     }
 
+    /// A strip of blocks 1 to 5, block n's item with id n.
+    fn strip() -> TerminalStrip {
+        use crate::objects::devices::{StripItem, TerminalBlock, TerminalTypeRef};
+        let t = TerminalTypeRef(crate::naming::prefix::SymbolId { library: crate::LibraryId(1), definition: crate::DefinitionId(1) });
+        let items =
+            (1..=5u128).filter_map(|n| Some(StripItem::block(StripItemId(n), TerminalBlock::new(PositionLabel::new(&n.to_string()).ok()?, t))));
+        TerminalStrip { items: items.collect(), ..TerminalStrip::default() }
+    }
+
     #[test]
-    fn a_parsed_jumper_bar_is_well_formed_and_a_backwards_range_is_not() {
-        for t in ["1-4", "7, 9, 11", "1.2-8.2", "1.1-1.3", "7.1/2"] {
-            assert_eq!(parse(t).ok().and_then(|p| p.problem()), None, "{t}");
+    fn a_bars_text_is_worked_out_from_its_ends_and_the_rail() {
+        let end = |item: u128, level: u8, clamp: u8| BarEnd { item: StripItemId(item), level, clamp };
+        for (ends, text) in [
+            (vec![end(3, 1, 1), end(1, 1, 1), end(2, 1, 1), end(5, 1, 1)], "1-3, 5"),
+            (vec![end(1, 2, 1), end(2, 2, 1)], "1.2-2.2"),
+            (vec![end(1, 1, 1), end(1, 2, 1), end(1, 3, 1)], "1.1-1.3"),
+            (vec![end(1, 2, 1), end(1, 5, 1)], "1.2, 1.5"),
+            (vec![end(1, 1, 1), end(2, 1, 1), end(2, 2, 1), end(2, 3, 1)], "1-2, 2.1-2.3"),
+            (vec![end(1, 1, 1), end(2, 1, 1), end(2, 2, 1), end(3, 2, 1)], "1-2, 2.2-3.2"),
+            (vec![end(4, 1, 2), end(9, 1, 1)], "4.1/2"),
+        ] {
+            assert_eq!(Positions::of_ends(&strip(), &ends).text(), text);
         }
-        let back = Positions(vec![Item::Range { from: End::of("4", 1, 1), to: End::of("1", 1, 1) }]);
-        assert!(back.problem().is_some());
-        let mixed = Positions(vec![Item::Range { from: End::of("1", 1, 1), to: End::of("4", 2, 1) }]);
-        assert!(mixed.problem().is_some());
-        assert!(Positions::default().problem().is_some());
+    }
+
+    #[test]
+    fn a_bar_with_no_end_or_one_twice_is_refused() {
+        let end = BarEnd { item: StripItemId(1), level: 1, clamp: 1 };
+        assert_eq!(JumperBar::of(vec![end]).problem(), None);
+        for ends in [vec![], vec![end, end], vec![BarEnd { level: 0, ..end }], vec![BarEnd { clamp: 0, ..end }]] {
+            assert!(JumperBar::of(ends).problem().is_some());
+        }
     }
 }

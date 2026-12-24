@@ -291,9 +291,7 @@ pub fn erase_followups(doc: &Document, erased: &[(RepresentationId, Representati
         } else {
             // A level's own label and a fuse position's rating go with
             // the last terminal of their level or position, never left to come back later.
-            let (key_ops, key_notes) = crate::terminal_strips::terminal_blocks::orphaned_key_ops(doc, c, &drop);
-            ops.extend(key_ops);
-            notes.extend(key_notes);
+            notes.extend(crate::terminal_strips::terminal_blocks::dropped_notes(doc, c, &drop));
             // An erased symbol's own text keys go with it.
             for (rid, _) in &reps {
                 for (key, value) in crate::devices::text_place::symbol_text_keys(&component.properties, *rid) {

@@ -3,10 +3,10 @@
 //! inspector), the workspaces, search, the Commands panel, page stepping, back and forward and fit; and, from the
 //! action table ([`crate::commands::actions`]), delete, edit tag, rotate, mirror, copy, paste, duplicate, undo and
 //! redo. Esc is fixed. Undo and redo are keys only. Ctrl+Tab and Ctrl+Shift+Tab are taken and do nothing:
-//! CADCraft would step its drawings with them, and the page window shows only the page picked.
+//! The page view would step its drawings with them, and the page window shows only the page picked.
 //!
-//! The keys are taken before CADCraft's drawing reads the frame's input, so Ctrl+1 opens no
-//! CADCraft palette and a group letter starts no command. Single letters count only while the
+//! The keys are taken before the page view's drawing reads the frame's input, so Ctrl+1 opens no
+//! other window and a group letter starts no command. Single letters count only while the
 //! pointer is over the main view and no text field has the keyboard (and never while a command
 //! prompts: its keywords are typed letters).
 
@@ -23,17 +23,7 @@ const WORKSPACE_KEYS: [&str; 9] =
 use crate::shell::app::App;
 use crate::shell::{Slots, Workspace};
 
-/// Whether Escape was pressed this frame: egui's key while a widget has the keyboard, otherwise the
-/// window's cancel, which the UI runtime keeps out of egui's input. Leaves it for later readers.
-pub(crate) fn escape_pressed(ctx: &egui::Context) -> bool {
-    ecad_canvas::view::framework::escape_pressed(ctx)
-}
-
-/// Takes Escape, the key and the window's cancel, so CADCraft's command line does not act on it too.
-/// Whether there was one.
-pub(crate) fn take_escape(ctx: &egui::Context) -> bool {
-    ecad_canvas::view::framework::take_escape(ctx)
-}
+pub(crate) use crate::shell::runtime::{escape_pressed, take_escape};
 
 /// The function keys that work everywhere, Home included, taken before the drawing engine sees them
 /// (it has its own use for each): F12 shows Home or goes back to the project, F10 opens or closes
@@ -52,7 +42,7 @@ pub(crate) fn function_keys(t: &mut App, ctx: &egui::Context) {
     if take("help") {
         t.open_help();
     }
-    // A press out of habit is answered; CADCraft's own Save must not see it.
+    // A press out of habit is answered; nothing is written.
     if take("saving") {
         t.say_saving(ctx);
     }
@@ -82,14 +72,14 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     if keymap::take(ctx, "forward") {
         t.go_back(true);
     }
-    // Ctrl+Tab and Ctrl+Shift+Tab step CADCraft's drawings; the page window shows one page and the
+    // Ctrl+Tab and Ctrl+Shift+Tab step the drawings; the page window shows one page and the
     // Project panel picks it, so they do nothing here (a dropped drawing must not take the page's place).
     let take_tab = |m: Modifiers| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(m, Key::Tab)));
     take_tab(Modifiers::CTRL | Modifiers::SHIFT);
     take_tab(Modifiers::CTRL);
     // Undo and redo in every workspace, also while a table has the keys (a Potentials or Cables cell just typed):
     // only a text box keeps Ctrl+Z for its own text.
-    if !t.shell.state.cad_chrome && t.project.is_some() && !text_box_has_keyboard(ctx) && !library_builder_owns(t, ctx, slots) {
+    if t.project.is_some() && !text_box_has_keyboard(ctx) && !library_builder_owns(t, ctx, slots) {
         history_keys(t, ctx);
     }
     // Delete and Duplicate act on the row picked in a list, also while its table has the keys.
@@ -100,7 +90,7 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
         return;
     }
     // The builder's keys (its tools, the draft's undo and redo) while the pointer is
-    // over it, before CADCraft's hidden frame can take Ctrl+Z or Ctrl+Y for the project.
+    // over it, before the page view's hidden frame can take Ctrl+Z or Ctrl+Y for the project.
     if t.shell.state.workspace == Workspace::Library
         && let Some(b) = t.library.builder.as_mut()
         && ctx.pointer_hover_pos().is_some_and(|p| slots.main.contains(p))
@@ -119,20 +109,19 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     let prompting = t.cad.session.prompting();
     // F fits the whole sheet (frame and title block) wherever the pointer is, unless a running prompt takes the letter.
     if draw
-        && !t.shell.state.cad_chrome
         && !(prompting && keymap::first("fit").and_then(|c| c.typed_letter()).is_some_and(|l| prompt_takes(t, l)))
         && let Some(c) = keymap::take_chord(ctx, "fit")
     {
         drop_chord(ctx, c);
         t.fit_sheet();
     }
-    if draw && !t.shell.state.cad_chrome {
+    if draw {
         action_keys(t, ctx, over_main, prompting);
         if !prompting && t.shell.tools.wheel.is_none() {
             crate::shell::ribbon::run_keyed(t, ctx, over_main);
         }
     }
-    if !draw || !over_main || t.shell.state.cad_chrome {
+    if !draw || !over_main {
         return;
     }
     let panel = t.on_panel_page();
@@ -164,7 +153,7 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
             drop_chord(ctx, c);
             t.toggle_selection_cards();
         }
-        // Esc while idle: close the wheel or a flyout, clear the selection (CADCraft's command
+        // Esc while idle: close the wheel or a flyout, clear the selection (the page view's command
         // line hears no idle keys in the shell).
         if escape_pressed(ctx) {
             t.shell.tools.flyout = None;
@@ -196,7 +185,7 @@ fn library_builder_owns(t: &App, ctx: &egui::Context, slots: &Slots) -> bool {
 }
 
 /// Undo and redo (by default Ctrl+Z, and Ctrl+Y or Ctrl+Shift+Z), in every workspace. They work while a tool runs (as
-/// CADCraft's shortcuts did: inside LINE, Ctrl+Z takes back a segment).
+/// a drawing program does: inside LINE, Ctrl+Z takes back a segment).
 fn history_keys(t: &mut App, ctx: &egui::Context) {
     for k in [ActionKey::CtrlZ, ActionKey::CtrlY] {
         if let Some(a) = actions::on_key(k)
@@ -225,7 +214,7 @@ fn action_keys(t: &mut App, ctx: &egui::Context, over_main: bool, prompting: boo
             t.refuse(crate::text::label(a.label), tr!("shell.keys.select_a_device_first_f2_edits").to_string(), None);
             continue;
         }
-        // Backspace deletes too on macOS (as CADCraft's command line did).
+        // Backspace deletes too on macOS.
         let mac_delete =
             k == ActionKey::Delete && ctx.os() == egui::os::OperatingSystem::Mac && wanted && take_exact(ctx, Modifiers::NONE, Key::Backspace);
         let pressed = if wanted { keymap::take_chord(ctx, k.bind_id()) } else { None };
@@ -269,7 +258,7 @@ fn drop_chord(ctx: &egui::Context, c: keymap::Chord) {
 }
 
 /// Drop this frame's typed text `letter` (either case): a shell key that acted on it must not also
-/// type it into CADCraft's command line or the prompt it starts.
+/// type it into the command line or the prompt it starts.
 pub(crate) fn drop_typed(ctx: &egui::Context, letter: char) {
     ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Text(x) if x.eq_ignore_ascii_case(&letter.to_string()))));
 }
@@ -277,7 +266,7 @@ pub(crate) fn drop_typed(ctx: &egui::Context, letter: char) {
 /// Take `k` pressed with exactly modifiers `m` (Ctrl/Cmd, Shift and Alt as given), once.
 ///
 /// egui's `consume_shortcut` matches logically: it ignores an extra Shift, so Ctrl+Z would also
-/// take Ctrl+Shift+Z (redo), Ctrl+C CADCraft's Ctrl+Shift+C (copy with base point) and R a
+/// take Ctrl+Shift+Z (redo), Ctrl+C Ctrl+Shift+C (copy with base point) and R a
 /// Shift+R. This check keeps those chords for what they are.
 pub(crate) fn take_exact(ctx: &egui::Context, m: Modifiers, k: Key) -> bool {
     ctx.input_mut(|i| {

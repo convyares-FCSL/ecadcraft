@@ -13,8 +13,8 @@
 //! - [`by_id`] reads one whose id is built at run time (a table row); the catalog tests check those.
 //! - [`label`] reads English held in a const or a table field (which tests name): its id is found by
 //!   its English in `en.json`, or, where two ids share it, in `rekey-map.json`.
-//! - [`overlay`] gives CADCraft's lookup the same translations by English, so ECAD's words CADCraft
-//!   draws (tool prompts, command labels, the ECAD Tool Sets tab) follow the language too.
+//! - [`overlay`] gives the page view's lookup the same translations by English, so ECAD's words the page view
+//!   draws (tool prompts, command labels) follow the language too.
 //!
 //! A message missing from the language shown falls back to English, and an id missing from English
 //! shows as itself. The language is this thread's, set around every frame ([`scope`]).
@@ -128,7 +128,7 @@ pub fn current() -> &'static str {
     CURRENT.get()
 }
 
-/// Run `draw` with messages, and CADCraft's own lookup, in `language` (`en`, `fr`, `de`).
+/// Run `draw` with messages, and the page view's own lookup, in `language` (`en`, `fr`, `de`).
 pub fn scope<R>(language: &'static str, draw: impl FnOnce() -> R) -> R {
     struct Restore(&'static str);
     impl Drop for Restore {
@@ -220,9 +220,8 @@ pub fn count_label(n: u64, one: &str, other: &str) -> String {
     }
 }
 
-/// ECAD's translation of `english` in `language` for CADCraft's lookup (context `""`, `menu` or
-/// `@plural`, a plural keyed by its English for one and answered `one|other`); `None` leaves the word
-/// to CADCraft's own catalog.
+/// ECAD's translation of `english` in `language` for the page view's lookup (context `""`, `menu` or
+/// `@plural`, a plural keyed by its English for one and answered `one|other`); `None` leaves the word in English.
 pub fn overlay(language: &str, context: &str, english: &str) -> Option<&'static str> {
     if language == "en" {
         return None;
@@ -236,7 +235,7 @@ pub fn overlay(language: &str, context: &str, english: &str) -> Option<&'static 
     }
 }
 
-/// Give CADCraft's lookup ECAD's translations ([`overlay`]), once per process.
+/// Give the page view's lookup ECAD's translations ([`overlay`]), once per process.
 pub fn install() {
     let _ = i18n::set_overlay(overlay);
 }

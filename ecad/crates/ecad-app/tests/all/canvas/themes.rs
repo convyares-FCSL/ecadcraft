@@ -14,11 +14,11 @@ use crate::common::{self, Opts};
 use crate::pages::project_panel::new_app;
 
 fn harness() -> Harness<'static, App> {
-    common::harness(Opts::new().size(1920.0, 1080.0).chrome(false).app(new_app()))
+    common::harness(Opts::new().size(1920.0, 1080.0).app(new_app()))
 }
 
 fn background(h: &Harness<'static, App>) -> Option<eframe::egui::Color32> {
-    h.state().cad.options.model_background
+    h.state().cad.options.background
 }
 
 #[test]
@@ -114,7 +114,7 @@ fn screenshots_of_both_themes_the_parts_list_and_compare() {
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let mut h = Harness::builder()
-        .with_context_setup(ecad_canvas::view::framework::install_headless)
+        .with_context_setup(ecad_app::shell::runtime::install_headless)
         .with_size(vec2(1920.0, 1080.0))
         .renderer(crate::canvas::mouse::Collect(deltas.clone()))
         .build_ui_state(

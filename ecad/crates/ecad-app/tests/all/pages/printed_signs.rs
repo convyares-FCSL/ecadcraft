@@ -58,8 +58,8 @@ fn every_sign_on_the_demos_printed_pages_is_in_its_font() {
             let EntityKind::Text(t) = &e.kind else { continue };
             seen += 1;
             let style = drawing.text_styles.iter().find(|s| s.name.eq_ignore_ascii_case(&t.style)).unwrap_or_else(|| panic!("style {}", t.style));
-            let TextFont::Outline(face) = TextFont::resolve(&style.font) else { panic!("{} is not the sheet font", style.font) };
-            missing.extend(t.value.chars().filter(|c| !face.has_glyph(*c)).map(|c| (c, t.value.clone())));
+            let font = TextFont::resolve(&style.font);
+            missing.extend(t.value.chars().filter(|c| font.has_glyph(*c) != Some(true)).map(|c| (c, t.value.clone())));
         }
         assert!(seen > 100, "the pages have texts");
         assert!(missing.is_empty(), "{language}: {missing:#?}");

@@ -13,7 +13,7 @@ These names hold in code as well as on screen.
 | **terminal block** | `TerminalBlock` | One unit on the DIN rail, in the IEC 60947-7-1 sense. It may have several levels, each with its own connection points. On screen "terminal" may still stand for it where the meaning is clear; in code never. | `-X01:1` |
 | **terminal strip** | `TerminalStrip` | One tagged run of terminal blocks side by side on a rail, with its accessories (end stops, plates, markers, jumper bars). | `-X01` with blocks 1, 2, 3 |
 | **connector** | `Connector` | A plug or socket (or both halves that mate, or a bulkhead). Its pins are connection points. | `-X10` |
-| **jumper bar** | `JumperBar` | A plug-in or screw part that joins terminal blocks of one terminal strip, or levels of one block: a part on the strip, not a wire. ECAD stores it on the strip as positions joined into one net (`1-4`, `7, 9, 11`, `TerminalStrip.jumper_bars`) and draws it as a dashed line through the blocks on every page. A wire between two blocks is a **bridge**; levels the block joins itself are an **internal bridge**. | `-X01` 1-4 |
+| **jumper bar** | `JumperBar` | A plug-in or screw part that joins terminal blocks of one terminal strip, or levels of one block: a part on the strip, not a wire. ECAD stores it on the strip as the ends it joins (`TerminalStrip.jumper_bars`), shows them as text (`1-4`, `7, 9, 11`) and draws it as a dashed line through the blocks on every page. A wire between two blocks is a **bridge**; levels the block joins itself are an **internal bridge**. | `-X01` 1-4 |
 
 **"Terminal" alone is never a code word:** a type, field, module, file or function says `ConnectionPoint`,
 `TerminalBlock` or `TerminalStrip`, whichever it means. **Link** is not the word for a jumper bar, a bridge or an internal bridge.
@@ -163,6 +163,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 
 | Word | Means |
 | --- | --- |
+| **item** | One thing on a strip's rail: a terminal block, an end stop, an end plate, a partition or a strip label. The strip is the ordered list of them (`TerminalStrip.items`). |
 | **accessory** | A part on the rail that is not a terminal block: end stop, end plate, partition plate, marker, strip label, jumper bar. Placed by you; nothing is added by a rule. |
 | **end stop** | The clamp that holds a strip on the rail (an "end clamp"). |
 | **end plate** | The cover on a terminal block's open side. |
@@ -180,7 +181,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **level** | One deck of a position, with its clamps (two connection points; a fuse or disconnect level does not join them). Numbered 1… from the top deck. A level drawn with one clamp is a Checks error. |
 | **terminal block type** | What a position is: feed-through, PE, two-level, two-level bridged, three-level, L/N/PE, sensor, disconnect, fuse. |
 | **level name** | A level's short name in its label: `L`, `N`, `PE`; `S`, `+`, `-`; `1`, `2`, `3`. A default a project or strip can change. |
-| **terminal label** | What the page and the plan show for one level: the position, the separator and the level name (`1.L`), or the level's own label (`TerminalStrip.level_labels`). |
+| **terminal label** | What the page and the plan show for one level: the position, the separator and the level name (`1.L`), or the level's own label (`TerminalBlock.levels`). |
 | **internal bridge** | Levels of one position joined inside the block by its type (a bridged two-level terminal block). |
 | **free level** | A level of a drawn position that no symbol draws yet. |
 

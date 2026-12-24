@@ -1,5 +1,5 @@
 //! The interface languages ECAD offers: a per-computer choice, [`Language`], kept in the shell
-//! state. On-screen text goes through CADCraft's display-time lookup (`ecad_canvas::view::i18n`) in
+//! state. On-screen text goes through the page view's display-time lookup (`ecad_canvas::view::i18n`) in
 //! the language shown; the app draws everything inside that language's scope.
 //!
 //! Only English, French and German are offered, the languages ECAD is translated into.
@@ -79,7 +79,7 @@ impl Language {
         }
     }
 
-    /// CADCraft's preference for a resolved language, so CADCraft's own chrome follows it.
+    /// The page view's preference for a resolved language, so the words it draws follow it.
     pub fn preference(self) -> Preference {
         match self {
             Language::Auto => Preference::Auto,

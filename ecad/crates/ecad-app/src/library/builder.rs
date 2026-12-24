@@ -458,8 +458,8 @@ impl Builder {
 
     /// The builder's keys while the pointer is over it and nothing is typed.
     ///
-    /// Taken by the shell's key pass (`shell::keys`), which runs before CADCraft's hidden frame:
-    /// otherwise CADCraft's own Ctrl+Z and Ctrl+Y would take the keys first.
+    /// Taken by the shell's key pass (`shell::keys`), which runs before the page view's hidden frame:
+    /// otherwise the page view's own Ctrl+Z and Ctrl+Y would take the keys first.
     pub fn keys(&mut self, ctx: &egui::Context) {
         if self.entry.is_some() || self.ask_version.is_some() {
             return;

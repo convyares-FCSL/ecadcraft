@@ -94,7 +94,10 @@ use crate::records;
 ///   `SetCheckSwitch`), the ignored findings (`ignored`, a list of `{check, about, facts, reason}` in `model:project`,
 ///   each part but `check` left out when empty; the op `SetIgnore`) and a revision's `left_out` (`{ignored, off, potentials}`:
 ///   what its release's checks did not say). A connector's `ignored` is gone. A potential's `follows_incoming` and
-///   `checked`, and a single-phase supply's `line_to_line`, each left out while it says nothing.
+///   `checked`, and a single-phase supply's `line_to_line`, each left out while it says nothing. A terminal
+///   strip's `items` (its rail in order, each `{id, kind}` with `terminal_block` or `accessory`), in place of
+///   `accessories`, `fuses`, `numbering_at` and `level_labels`; a jumper bar's `ends` (`{item, level?, clamp?}`), in place
+///   of `positions`.
 pub const SCHEMA_VERSION: u64 = 13;
 
 /// Longest string in a record (1 MiB).

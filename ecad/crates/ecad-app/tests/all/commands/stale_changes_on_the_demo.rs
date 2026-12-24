@@ -46,7 +46,7 @@ fn run(h: &mut H, found: &mut Vec<String>, cmd: &str, p: Value) -> Option<Value>
     h.run_steps(2);
     match r {
         Ok(v) => Some(v),
-        Err(e) if stale(&e) => {
+        Err(e) if stale(&e.to_string()) => {
             found.push(format!("{cmd} {p}: {e}"));
             None
         }

@@ -11,9 +11,11 @@
 use crate::common::place;
 use crate::common::{H, id, pts};
 use ecad_canvas::doc::color::Color;
-use ecad_canvas::doc::{Drawing, EntityKind, EntityStore, Space};
+use ecad_canvas::doc::{Drawing, EntityKind, EntityStore};
 use ecad_canvas::geom::{Bounds2, Mat3, Vec2};
+use ecad_canvas::render;
 use ecad_electrical::reports::kept::ReportModels;
+use ecad_engine::export::pdf;
 use ecad_engine::export::printbook::{self, Sheet};
 use ecad_model::{DeviceId, Document, Op, PageId};
 use serde_json::{Value, json};
@@ -111,11 +113,10 @@ fn window(s: &Sheet) -> Bounds2 {
     Bounds2::new(Vec2::new(s.lo.x, s.lo.y), Vec2::new(s.hi.x, s.hi.y))
 }
 
-/// The plotter's PDF of `sheets` of `d`, content streams uncompressed.
+/// The PDF of `sheets` of `d`, content streams uncompressed.
 fn pdf_plain(d: &Drawing, sheets: &[&Sheet]) -> Vec<u8> {
-    let pages: Vec<Value> =
-        sheets.iter().map(|s| json!({"window": [[s.lo.x, s.lo.y], [s.hi.x, s.hi.y]], "paper": s.paper, "landscape": s.landscape})).collect();
-    ecad_canvas::io::plot(d, &Space::Model, &json!({"layout": "Model", "pages": pages, "margins": [0, 0, 0, 0], "compress": false})).unwrap()
+    let sheets: Vec<Sheet> = sheets.iter().map(|s| (*s).clone()).collect();
+    pdf::write(d, &sheets, pdf::Look { mono: false, lineweights: true, compress: false }).unwrap()
 }
 
 // ------------------------------------------------------------------------------------ page windows and PDF size
@@ -133,7 +134,11 @@ fn a_printed_page_looks_the_same_whatever_its_neighbours_hold() {
     let (a, sa) = scratch(&mut h, &[dense, p, dense]);
     let (b, sb) = scratch(&mut h, &[blank, p, blank]);
     assert_eq!(window(&sa[1]), window(&sb[1]), "same window for P");
-    let png = |d: &Drawing, s: &Sheet| ecad_canvas::io::png_framed(d, &Space::Model, 840, 594, Some(window(s))).unwrap();
+    let png = |d: &Drawing, s: &Sheet| {
+        let list = render::build(d, &render::Options::default());
+        let view = render::raster::View::fit(&window(s), 840, 594, 0.0);
+        render::raster::render(&list, &view, &render::raster::RasterOptions::default()).unwrap().data().to_vec()
+    };
     assert!(png(&a, &sa[1]) == png(&b, &sb[1]), "P between dense pages looks the same as between blank ones");
     let (a, sa) = scratch(&mut h, &[p, dense]);
     let (b, sb) = scratch(&mut h, &[p, blank]);
@@ -145,7 +150,7 @@ fn a_printed_page_looks_the_same_whatever_its_neighbours_hold() {
 /// The PDF page of a light page next to a dense page is about as large as the same page next to a
 /// blank page (content streams uncompressed): it never carries the dense page's geometry, clipped.
 #[test]
-#[ignore = "slow: prints books of dense pages through the PDF plotter (about 7 s in debug)"]
+#[ignore = "slow: prints books of dense pages as PDF (about 7 s in debug)"]
 fn each_pdf_page_holds_only_its_own_content() {
     let _ = AWAIT;
     let mut h = H::new(0x33_01);
@@ -167,7 +172,6 @@ fn each_pdf_page_holds_only_its_own_content() {
 #[test]
 #[ignore = "slow: prints a 10- and a 20-page book (about 4 s in debug)"]
 fn pdf_bytes_grow_linearly_with_sheets() {
-    printbook::install_io();
     let mut h = H::new(0x33_11);
     let dense = dense_page(&mut h, "Dense", 36);
     let (one, s) = scratch(&mut h, &[dense]);
@@ -206,7 +210,6 @@ fn pdf_bytes_grow_linearly_with_sheets() {
 /// have the `?` in ACI 7 and no box; the dialog's `flagged` is unchanged.
 #[test]
 fn a_missing_value_is_boxed_on_screen_and_prints_as_a_black_question_mark() {
-    printbook::install_io();
     let mut h = H::new(0x33_04);
     h.run("projectprops", json!({"location": "+CP1"})).unwrap();
     // A part number and no maker: a missing cell (a coil with no part at all has no BOM row).
@@ -398,7 +401,6 @@ fn sheet_numbers(h: &mut H, page: PageId) -> Vec<String> {
 /// Continuation sheets are numbered in sequence on every place they show.
 #[test]
 fn continuation_sheets_are_numbered_in_sequence() {
-    printbook::install_io();
     let mut h = H::new(0x33_07);
     let (plan, n) = long_plan(&mut h, "400");
     let want: Vec<String> = (0..n).map(|i| (400 + i).to_string()).collect();
@@ -465,7 +467,6 @@ fn continuation_numbers_are_taken_and_a_clash_is_a_warning() {
     let want = format!("{title} (400) runs to {last} and meets page {next} ({theirs}). Renumber pages to make room.");
     assert!(checks.contains(&want), "{want}: {checks}");
     // The book still prints.
-    printbook::install_io();
     assert!(h.run("printbook", json!({})).is_ok());
 }
 
@@ -483,7 +484,6 @@ fn rev_box(h: &mut H, page: PageId) -> Vec<String> {
 /// The pending marker follows the undo stack after the newest issue.
 #[test]
 fn the_pending_marker_follows_the_undo_stack() {
-    printbook::install_io();
     let mut h = H::new(0x33_09);
     let page = h.first_page();
     h.run("projectprops", json!({"rev_scheme": {"stages": [{"kind": "letters"}]}})).unwrap();
@@ -659,24 +659,6 @@ fn renumber_keeps_typed_letters() {
     assert_eq!([tag(&mut h, a), tag(&mut h, b)], ["k05", "k07"]);
     h.run("renumber", json!({"kind": "devices", "start": 1})).unwrap();
     assert_eq!([tag(&mut h, a), tag(&mut h, b)], ["k01", "k02"]);
-}
-
-// ------------------------------------------------------------------------------------ refused entity kinds
-
-/// `table` is refused before anything is written, in clean words; the plural is fixed for every
-/// refused kind.
-#[test]
-fn table_and_hatch_are_refused_in_clean_words() {
-    let mut h = H::new(0x33_13);
-    let e = refused(&mut h, "table", json!({"at": [50, 50], "rows": 2, "cols": 2}));
-    assert_eq!(
-        e,
-        "Tables can't be placed on ECAD pages. Draw one as lines and text with DRAWTABLE, or add a generated page for lists (New Page \u{25b8} Generated)."
-    );
-    let e = refused(&mut h, "hatch", json!({"points": [[0, 40], [10, 40], [10, 50]]}));
-    assert!(e.contains("Hatches can't be placed on ECAD pages yet."), "{e}");
-    assert!(!e.contains("kinds are") && !e.contains("hatchs"), "{e}");
-    h.check();
 }
 
 // ------------------------------------------------------------------------------------ projects without these settings

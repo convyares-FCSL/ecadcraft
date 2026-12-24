@@ -17,6 +17,7 @@
 //!   and a wgpu adapter exists; they are never committed.
 
 use crate::common::{self, Opts, click, pointer_to};
+use ecad_app::shell::app::App;
 use ecad_app::shell::app::HOVER_ID;
 use ecad_canvas::geom::Vec2;
 use ecad_model::{Document, End, Form, Pt, Subject};
@@ -26,7 +27,6 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 use std::sync::{Arc, Mutex};
-use {ecad_app::commands::tools, ecad_app::shell::app::App};
 
 fn harness() -> Harness<'static, App> {
     common::harness(Opts::new())
@@ -36,23 +36,24 @@ fn harness() -> Harness<'static, App> {
 /// terminals, a rotated coil. The view shows -20..130 × -40..50.
 fn component_and_coil(h: &mut Harness<'static, App>) {
     assert!(h.state_mut().submit_command("line 0,0 40,0 40,20 0,20 c").is_none());
-    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [-20, -40], "p2": [130, 50]})).unwrap();
+    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [-100, -110], "p2": [210, 130]})).unwrap();
     h.run_steps(3);
     // Window selection around the rectangle, dragged from top left to bottom right (starting off
     // the sheet's paper edge at x = -10).
     let (a, b) = (screen(h, -15.0, 30.0), screen(h, 50.0, -10.0));
     common::drag(h, a, b);
     assert_eq!(h.state().cad.session.selection().len(), 4, "the four lines are selected");
-    button(h, tools::TAB);
-    button(h, "Convert to Device");
+    common::press(h, "Convert to Device");
     assert_eq!(doc(h).devices().len(), 1);
-    button(h, "Add Connection Point");
+    common::press(h, "Add Connection Point");
     assert_eq!(prompt(h), "Specify point for connection point 1 on a component or [Name]:");
     type_enter(h, "40,10");
     type_enter(h, "0,10");
     type_enter(h, "");
     assert!(h.state().cad.session.running.is_none(), "Enter finished Add Connection Point");
-    button(h, "Place Symbol");
+    common::press(h, "Place Symbol");
+    // The symbol list has the keyboard: Enter takes the first one, the coil.
+    type_enter(h, "");
     type_enter(h, "R");
     assert_eq!(prompt(h), "Specify insertion point (new device -K01, rotation 90) or [Rotate/Mirror/Device/Tag/Contacts]:");
     // The coil follows the cursor before the click.
@@ -69,7 +70,7 @@ fn component_and_coil(h: &mut Harness<'static, App>) {
 fn the_quick_start_example_is_built_by_clicks_and_keys() {
     let mut h = harness();
     component_and_coil(&mut h);
-    button(&mut h, "Wire");
+    common::press(&mut h, "Wire");
     assert_eq!(prompt(&h), "Specify first point of wire or [Potential/Category/Join] <auto>:");
     let first = screen(&h, 40.0, 10.0) + egui::vec2(2.0, -2.0);
     click(&mut h, first);
@@ -137,7 +138,7 @@ fn esc_drops_a_wire_being_drawn_and_u_undoes_the_last_connection_point() {
     let mut h = harness();
     component_and_coil(&mut h);
     let before = (head(&mut h), doc(&mut h));
-    button(&mut h, "Wire");
+    common::press(&mut h, "Wire");
     for (x, y) in [(60.0, 30.0), (80.0, 30.0)] {
         let p = screen(&h, x, y);
         click(&mut h, p);
@@ -147,7 +148,7 @@ fn esc_drops_a_wire_being_drawn_and_u_undoes_the_last_connection_point() {
     assert!(h.state().cad.session.running.is_none());
     assert_eq!((head(&mut h), doc(&mut h)), before, "Esc wrote nothing");
     // One undo takes back the last object only: the coil.
-    type_enter(&mut h, "u");
+    ok(&mut h, "u");
     let d = doc(&mut h);
     assert_eq!(d.devices().len(), 1, "the coil is undone");
     assert_eq!(d.connection_points().len(), 2, "the terminals stay");
@@ -187,10 +188,10 @@ fn hovering_names_the_object_and_its_connections_and_writes_nothing() {
     let lines = h.state().hover_lines().unwrap().to_vec();
     assert!(lines.iter().any(|l| l.starts_with("End B: connection point A1 of ")), "{lines:?}");
     // Empty space: no tooltip.
-    let empty = screen(&h, 60.0, 40.0);
+    let empty = screen(&h, 70.0, 28.0);
     pointer_to(&mut h, empty);
     h.run_steps(2);
-    assert!(h.state().hover_lines().is_none());
+    assert_eq!(h.state().hover_lines().map(<[_]>::to_vec), None);
     assert!(h.query_by_label("Wire (no tag)").is_none());
     assert_eq!(head(&mut h), head0, "hovering writes nothing");
     assert_eq!(h.state().cad.session.selection(), sel0);
@@ -269,7 +270,7 @@ pub(crate) fn ok(h: &mut Harness<'static, App>, line: &str) {
 }
 
 fn view(h: &mut Harness<'static, App>) {
-    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [-20, -40], "p2": [130, 50]})).unwrap();
+    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [-100, -110], "p2": [210, 130]})).unwrap();
     h.run_steps(3);
 }
 
@@ -343,12 +344,11 @@ fn component_by_clicks(h: &mut Harness<'static, App>) {
     let (a, b) = (screen(h, -15.0, 30.0), screen(h, 50.0, -10.0));
     common::drag(h, a, b);
     assert_eq!(h.state().cad.session.selection().len(), 4);
-    button(h, tools::TAB);
-    button(h, "Convert to Device");
+    common::press(h, "Convert to Device");
     assert_eq!(doc(h).devices().len(), 1);
     h.state_mut().cad.session.set_selection(Vec::new());
     h.run_steps(2);
-    button(h, "Add Connection Point");
+    common::press(h, "Add Connection Point");
     for (x, y) in [(40.0, 10.0), (0.0, 10.0)] {
         type_enter(h, "mid");
         // A few pixels off the middle of the edge: the Midpoint override snaps there.
@@ -360,11 +360,13 @@ fn component_by_clicks(h: &mut Harness<'static, App>) {
 }
 
 fn coil_and_wire_by_clicks(h: &mut Harness<'static, App>) {
-    button(h, "Place Symbol");
+    common::press(h, "Place Symbol");
+    // The symbol list has the keyboard: Enter takes the first one, the coil.
+    type_enter(h, "");
     type_enter(h, "R");
     type_enter(h, "100,0");
     type_enter(h, "");
-    button(h, "Wire");
+    common::press(h, "Wire");
     let first = screen(h, 40.0, 10.0) + egui::vec2(3.0, 2.0);
     click(h, first);
     for (x, y) in [(70.0, 10.0), (70.0, 0.0)] {
@@ -455,8 +457,7 @@ fn a_typed_point_near_a_connection_point_does_not_attach_in_the_ui() {
     ok(&mut h, "line 0,0 40,0 40,20 0,20 c");
     view(&mut h);
     ok(&mut h, r#"place {"at":[100,0],"rotation":90}"#);
-    button(&mut h, tools::TAB);
-    button(&mut h, "Wire");
+    common::press(&mut h, "Wire");
     // Pointer on the drawing, away from terminals.
     let rest = screen(&h, 60.0, 30.0);
     pointer_to(&mut h, rest);
@@ -486,8 +487,7 @@ fn ctrl_z_during_wire_removes_the_last_point_and_space_is_enter() {
     view(&mut h);
     ok(&mut h, r#"place {"at":[100,0],"rotation":90}"#);
     let before = (head(&mut h), doc(&mut h));
-    button(&mut h, tools::TAB);
-    button(&mut h, "Wire");
+    common::press(&mut h, "Wire");
     for (x, y) in [(0.0, 40.0), (30.0, 40.0)] {
         let p = screen(&h, x, y);
         click(&mut h, p);
@@ -502,7 +502,7 @@ fn ctrl_z_during_wire_removes_the_last_point_and_space_is_enter() {
     h.key_press(Key::Escape);
     h.run_steps(2);
     // Space as Enter ends Add Connection Point at its point prompt.
-    button(&mut h, "Add Connection Point");
+    common::press(&mut h, "Add Connection Point");
     let started = h.state().cad.session.running.is_some();
     // A space typed at a point prompt (egui sends it as text) is Enter.
     h.event(Event::Text(" ".into()));
@@ -592,8 +592,7 @@ fn hovering_a_connection_point_names_it_and_writes_nothing() {
     pointer_to(&mut h, p);
     h.run_steps(3);
     assert!(h.state().hover_lines().is_some(), "tooltip over the coil");
-    button(&mut h, tools::TAB);
-    button(&mut h, "Wire");
+    common::press(&mut h, "Wire");
     pointer_to(&mut h, p);
     h.run_steps(3);
     assert!(h.state().hover_lines().is_none(), "the tooltip goes while a command runs");
@@ -783,8 +782,7 @@ pub(crate) fn shot<S>(h: &Harness<'static, S>, deltas: &Deltas, path: &std::path
         }
     }
     let image = egui::ColorImage { size: [w, hgt], pixels, source_size: egui::vec2(w as f32, hgt as f32) };
-    let r = ecad_canvas::view::control::save_screenshot(&image, Some(&path.display().to_string()), 0);
-    assert_eq!(r["ok"], true, "{r}");
+    ecad_canvas::view::control::save_picture(&image, path).unwrap();
     Some(image)
 }
 
@@ -814,9 +812,8 @@ fn drawing_by_mouse_screenshots() {
     let (a, b) = (screen(&h, -15.0, 30.0), screen(&h, 50.0, -10.0));
     click(&mut h, a);
     click(&mut h, b);
-    button(&mut h, tools::TAB);
-    button(&mut h, "Convert to Device");
-    button(&mut h, "Add Connection Point");
+    common::press(&mut h, "Convert to Device");
+    common::press(&mut h, "Add Connection Point");
     type_enter(&mut h, "40,10");
     type_enter(&mut h, "0,10");
     type_enter(&mut h, "");
@@ -846,7 +843,7 @@ fn drawing_by_mouse_screenshots() {
         assert!(!painted_near(&img, screen(&h, x, y), 4.0, egui::Color32::from_rgb(255, 0, 0)), "no red at {x},{y}");
     }
     // 2. Wire started at 40,10; the cursor within the aperture of A1.
-    button(&mut h, "Wire");
+    common::press(&mut h, "Wire");
     let s = screen(&h, 40.0, 10.0);
     click(&mut h, s);
     let near = screen(&h, 95.0, 0.0) + egui::vec2(4.0, -3.0);
@@ -858,7 +855,7 @@ fn drawing_by_mouse_screenshots() {
     h.key_press(Key::Escape);
     h.run_steps(2);
     // 3. Place Symbol after one R, cursor at 100,0 before the click.
-    button(&mut h, "Place Symbol");
+    common::press(&mut h, "Place Symbol");
     type_enter(&mut h, "R");
     let at = screen(&h, 100.0, 0.0);
     pointer_to(&mut h, at);
@@ -868,10 +865,9 @@ fn drawing_by_mouse_screenshots() {
     h.run_steps(2);
 }
 
-/// A bare name in the banner's Command field or at CADCraft's command line starts the
-/// interactive form; `name {json}` in the banner runs the JSON form with no prompt.
+/// A bare name in the banner's Command field starts the interactive form; `name {json}` in the banner runs the JSON form with no prompt.
 #[test]
-fn bare_names_start_the_forms_in_both_fields_and_json_lines_do_not_prompt() {
+fn bare_names_start_the_forms_and_json_lines_do_not_prompt() {
     let mut h = harness_with_panels();
     ok(&mut h, "line 0,0 40,0 40,20 0,20 c");
     view(&mut h);
@@ -882,55 +878,11 @@ fn bare_names_start_the_forms_in_both_fields_and_json_lines_do_not_prompt() {
         assert_eq!(h.state().cad.session.running.as_ref().map(|r| r.id.clone()).as_deref(), Some(name), "banner {name}");
         h.key_press(Key::Escape);
         h.run_steps(2);
-        type_enter(&mut h, name);
-        assert_eq!(h.state().cad.session.running.as_ref().map(|r| r.id.clone()).as_deref(), Some(name), "command line {name}");
-        h.key_press(Key::Escape);
-        h.run_steps(2);
     }
     let before = head(&mut h);
     ok(&mut h, r#"wire {"points":[[0,40],[30,40]]}"#);
     assert!(h.state().cad.session.running.is_none());
     assert_eq!(head(&mut h), before + 1);
-}
-
-/// The overlay marks are drawn in model coordinates; in a paper-space layout of an ECAD page they
-/// must not be painted at the model positions over the sheet.
-#[test]
-fn marks_are_not_painted_over_a_paper_space_layout_at_model_positions() {
-    let deltas: Deltas = Arc::default();
-    let mut h = harness_with(Some(deltas.clone()));
-    ok(&mut h, "line 0,0 40,0 40,20 0,20 c");
-    let lines: Vec<String> = h
-        .state()
-        .cad
-        .session
-        .doc()
-        .unwrap()
-        .model
-        .iter()
-        .filter(|e| e.common.layer != ecad_electrical::pages::frames::LAYER)
-        .map(|e| e.handle.hex())
-        .collect();
-    ok(&mut h, &format!("convertcomponent {}", json!({ "handles": lines })));
-    ok(&mut h, r#"place {"at":[100,0],"rotation":90}"#);
-    view(&mut h);
-    let cyan = egui::Color32::from_rgb(0x0a, 0x8f, 0x94);
-    assert!(overlay_shapes(&h).iter().any(|s| s.2 == cyan), "rings in model space");
-    h.get_by_label("Layout1").click();
-    h.run_steps(5);
-    let in_paper = h.state().cad.session.space();
-    if format!("{in_paper:?}").contains("Model") {
-        eprintln!("could not switch to Layout1; skipped");
-        return;
-    }
-    // In paper space the model is seen through a viewport (if any) at another scale: rings painted
-    // at the paper transform of model coordinates would not sit on the terminals.
-    if let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS").map(std::path::PathBuf::from) {
-        let _ = shot(&h, &deltas, &dir.join("008-layout1-marks.png"));
-    }
-    let xf = h.state().cad.canvas.xf.unwrap();
-    let ring_at_model_pos = overlay_shapes(&h).iter().any(|s| s.2 == cyan && (s.0 - xf.to_screen(Vec2::new(95.0, 0.0))).length() < 0.5);
-    assert!(!ring_at_model_pos, "a terminal ring is painted at the model position 95,0 on the paper sheet");
 }
 
 /// A click with `modifiers` held at `at`: press and release in frames of their own, as a hand
@@ -943,7 +895,7 @@ fn click_with(h: &mut Harness<'static, App>, at: Pos2, modifiers: Modifiers) {
     }
 }
 
-/// ECAD's selection rule, whatever CADCraft's own settings: a plain click replaces the selection,
+/// ECAD's selection rule, whatever the page view's own settings: a plain click replaces the selection,
 /// Shift+click adds an object or takes a selected one out; a drag draws a window, which replaces
 /// the selection (Shift+drag adds); a plain click on empty paper clears the selection and never
 /// leaves a window following the pointer.
@@ -957,7 +909,7 @@ fn a_plain_click_replaces_the_selection_and_shift_adds_or_toggles() {
     }
     h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [-20, -20], "p2": [60, 80]})).unwrap();
     h.run_steps(3);
-    // CADCraft's own default (picks add) is overruled.
+    // The page view's own default (picks add) is overruled.
     h.state_mut().cad.session.settings.pickadd = true;
     let sel = |h: &Harness<'static, App>| h.state().cad.session.selection().len();
     // Off the grips (ends and midpoint): Shift+click on a grip makes it hot instead.
@@ -990,7 +942,7 @@ fn a_plain_click_replaces_the_selection_and_shift_adds_or_toggles() {
 #[test]
 fn a_result_line_leaves_after_its_lifetime() {
     use ecad_app::shell::intent::RESULT_SECONDS;
-    let mut h = common::harness(Opts::new().panels().chrome(false));
+    let mut h = common::harness(Opts::new().panels());
     h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [-50, -50], "p2": [50, 50]})).unwrap();
     h.run_steps(2);
     assert!(h.state_mut().submit_command("place").is_none());
@@ -1014,7 +966,7 @@ fn a_result_line_leaves_after_its_lifetime() {
 /// -K02, never still -K01.
 #[test]
 fn a_new_result_of_the_same_command_replaces_the_one_shown() {
-    let mut h = common::harness(Opts::new().panels().chrome(false));
+    let mut h = common::harness(Opts::new().panels());
     h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [-50, -50], "p2": [80, 50]})).unwrap();
     h.run_steps(2);
     assert!(h.state_mut().submit_command("place").is_none());

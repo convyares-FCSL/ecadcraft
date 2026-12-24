@@ -939,7 +939,8 @@ fn draw_item(
         Item::Page(p, k, n) => {
             let r = Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(PAGE_BTN, BTN));
             // The page shown sits at the centre, so no button here is the shown one.
-            let resp = bar::text_button_small(ui, r, &padded(n), &tr!("shell.status_bar.page_n", n = n.to_string()), false);
+            let id = egui::Id::unique(("ecad.well.page", p, k));
+            let resp = bar::text_button_small(ui, r, id, &padded(n), &tr!("shell.status_bar.page_n", n = n.to_string()), false);
             if resp.hovered() {
                 hover_preview(t, ui, r, *p, n);
             }

@@ -12,7 +12,7 @@ fn one_click_on_a_symbol_selects_one_object() {
     let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut h = egui_kittest::Harness::builder()
-        .with_context_setup(ecad_canvas::view::framework::install_headless)
+        .with_context_setup(ecad_app::shell::runtime::install_headless)
         .with_size(egui::vec2(1920.0, 1080.0))
         .with_step_dt(1.0 / 60.0)
         .build_ui_state(
@@ -68,7 +68,7 @@ fn on_k01_contacts(tag: &str) -> (tempfile::TempDir, egui_kittest::Harness<'stat
     let tmp = tempfile::Builder::new().prefix(&format!("ecad-select-demo-{tag}-")).tempdir().unwrap();
     let path = crate::checks::ui::demo_file(tmp.path());
     let mut h = egui_kittest::Harness::builder()
-        .with_context_setup(ecad_canvas::view::framework::install_headless)
+        .with_context_setup(ecad_app::shell::runtime::install_headless)
         .with_size(egui::vec2(1920.0, 1080.0))
         .with_step_dt(1.0 / 60.0)
         .build_ui_state(
@@ -329,7 +329,7 @@ fn a_tag_dragged_by_its_grip_from_its_selected_symbol_reads_where_it_landed() {
     let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut h = egui_kittest::Harness::builder()
-        .with_context_setup(ecad_canvas::view::framework::install_headless)
+        .with_context_setup(ecad_app::shell::runtime::install_headless)
         .with_size(egui::vec2(1920.0, 1080.0))
         .with_step_dt(1.0 / 60.0)
         .build_ui_state(

@@ -160,7 +160,6 @@ fn closing_writes_what_is_left_and_undo_reaches_across_writes_and_openings() {
 fn whatever_needs_the_file_waits_for_the_write_under_way() {
     // Not through `H::run`: a merge or a switch shows another branch, whose steps are counted on their own.
     let act = |k: &mut Kept, cmd: &str, params: Value| k.h.s.execute(cmd, &params).map_err(|e| e.to_string());
-    ecad_engine::export::printbook::install_io();
     for action in ["undo", "branch", "switchbranch", "merge", "restore", "saveas", "version", "issue", "release", "close"] {
         let mut k = Kept::new(&format!("saving-race-{action}"), 203);
         k.h.run("projectprops", json!({"title": "Pump panel", "drawing_number": "D-1"})).unwrap();

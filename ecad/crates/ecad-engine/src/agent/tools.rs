@@ -54,7 +54,7 @@ pub fn instructions(writes: bool, agent: &str, live: bool) -> String {
     };
     let where_ = if live { " ECAD may be headless (no window) or live (the person watches). Call ecad_connection to know which." } else { "" };
     format!(
-        "ECAD electrical design project (headless; CADCraft drawing engine).{where_} Read it with read commands through \
+        "ECAD electrical design project (headless).{where_} Read it with read commands through \
          `execute`: project (pages, folders, counts), devices (with their connection points), nets and net (wires, \
          connection points, numbers, potentials), references, cablelist; ecad_project gives the file facts, \
          ecad_history the transactions and their authors, and render, query_entities and inspect_drawing the active page. \

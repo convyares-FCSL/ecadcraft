@@ -27,9 +27,9 @@ fn picture(h: &H, deltas: &Deltas, name: &str) {
     }
 }
 
-/// The window as a person has it, without the developer's panels.
+/// The window as a person has it.
 fn window(deltas: Option<Deltas>) -> H {
-    common::harness(Opts::new().chrome(false).size(1920.0, 1080.0).deltas(deltas))
+    common::harness(Opts::new().size(1920.0, 1080.0).deltas(deltas))
 }
 
 /// Frames until the state is `want`, as the window draws them.

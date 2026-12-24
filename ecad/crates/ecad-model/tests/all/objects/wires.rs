@@ -495,7 +495,7 @@ fn numbers(l: &Ledger) -> Vec<Option<String>> {
 
 /// One edit as the app commits it: with the numbering pass ([`ecad_model::connectivity::wiring::assign`]).
 fn edit(l: &mut Ledger, label: &str, ops: Vec<Op>) {
-    l.commit_extended(Author::User, label, ops, None, ecad_model::connectivity::wiring::assign).unwrap();
+    l.commit_extended(Author::User, label, ops, None, ecad_model::Passes::last(&ecad_model::connectivity::wiring::assign)).unwrap();
 }
 
 /// `l`'s project settings with `wiring.number_by` set to `by`, as one edit.

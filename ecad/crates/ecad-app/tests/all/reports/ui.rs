@@ -47,7 +47,7 @@ fn view(h: &mut H, x0: f64, y0: f64, x1: f64, y1: f64) {
     let per_px = height / 800.0;
     if let Ok(st) = h.state_mut().cad.session.state_mut() {
         let centre = ecad_canvas::geom::Vec2::new((x0 + x1) / 2.0 - 70.0 * per_px, (y0 + y1) / 2.0);
-        let _ = st.set_view(ecad_canvas::View { center: centre, height, twist: 0.0 });
+        let _ = st.set_view(ecad_canvas::View { center: centre, height });
     }
     h.run_steps(3);
 }
@@ -62,7 +62,6 @@ fn main_symbol(h: &mut H, tag: &str) -> ecad_model::RepresentationId {
 fn the_demo_locations_reports_generated_pages_and_print_book() {
     let tmp = tempfile::Builder::new().prefix("ecad-024-ui-").tempdir().unwrap();
     let dir = tmp.path().to_path_buf();
-    ecad_engine::export::printbook::install_io();
     let path = demo_file(&dir);
     let deltas: Deltas = Arc::default();
     let mut h = harness_with(Some(deltas.clone()));

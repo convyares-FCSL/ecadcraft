@@ -429,7 +429,9 @@ fn rail_cut(runs: usize, wires: usize) -> Result<Vec<f64>, String> {
         ops.push(Op::CreateWire { id: c, wire });
         leaves.push(c);
     }
-    ledger.commit_extended(Author::User, "Rail", ops, None, ecad_model::connectivity::wiring::assign).map_err(|e| e.to_string())?;
+    ledger
+        .commit_extended(Author::User, "Rail", ops, None, ecad_model::Passes::last(&ecad_model::connectivity::wiring::assign))
+        .map_err(|e| e.to_string())?;
     let tol = 1e-6;
     let mut checks = KeptChecks::new(ledger.document(), tol);
     let mut out = Vec::with_capacity(runs);
@@ -439,7 +441,9 @@ fn rail_cut(runs: usize, wires: usize) -> Result<Vec<f64>, String> {
         let ops = vec![Op::DeleteWire { id: victim, wire }];
         let t = Instant::now();
         let scope = checks.before(ledger.document(), &ops);
-        ledger.commit_extended(Author::User, "Delete", ops, None, ecad_model::connectivity::wiring::assign).map_err(|e| e.to_string())?;
+        ledger
+            .commit_extended(Author::User, "Delete", ops, None, ecad_model::Passes::last(&ecad_model::connectivity::wiring::assign))
+            .map_err(|e| e.to_string())?;
         let last = ledger.log().last().map(|t| t.ops.clone()).unwrap_or_default();
         checks.after(ledger.document(), &last, scope);
         out.push(ms(t));
@@ -485,7 +489,9 @@ fn net_edits(path: &Path, copy: &Path, runs: usize) -> Result<(Vec<f64>, Vec<f64
             let ops = crate::generate::added_wire(o.ledger.document(), &mut ids)?;
             let t = Instant::now();
             let scope = checks.before(o.ledger.document(), &ops);
-            o.ledger.commit_extended(Author::User, "Wire", ops, None, ecad_model::connectivity::wiring::assign).map_err(|e| e.to_string())?;
+            o.ledger
+                .commit_extended(Author::User, "Wire", ops, None, ecad_model::Passes::last(&ecad_model::connectivity::wiring::assign))
+                .map_err(|e| e.to_string())?;
             let last = o.ledger.log().last().map(|t| t.ops.clone()).unwrap_or_default();
             checks.after(o.ledger.document(), &last, scope);
             std::hint::black_box(ecad_engine::wires::draw::labels_on_page(o.ledger.document(), page));
@@ -506,7 +512,9 @@ fn net_edits(path: &Path, copy: &Path, runs: usize) -> Result<(Vec<f64>, Vec<f64
             let ops = ecad_electrical::wires::routes::remove_route_ops(doc, route);
             let t = Instant::now();
             let scope = checks.before(o.ledger.document(), &ops);
-            o.ledger.commit_extended(Author::User, "Delete", ops, None, ecad_model::connectivity::wiring::assign).map_err(|e| e.to_string())?;
+            o.ledger
+                .commit_extended(Author::User, "Delete", ops, None, ecad_model::Passes::last(&ecad_model::connectivity::wiring::assign))
+                .map_err(|e| e.to_string())?;
             let last = o.ledger.log().last().map(|t| t.ops.clone()).unwrap_or_default();
             checks.after(o.ledger.document(), &last, scope);
             cut.push(ms(t));

@@ -46,7 +46,7 @@ fn an_unknown_version_kind_row_is_kept() {
         source_head: StepPoint { seq: source_head.0, chain: source_head.1 },
         ancestor: BranchPoint { branch: main.0, seq: fork, chain: proj.chain_of(main, fork).unwrap() },
     };
-    let tx = ml.commit_merge(Author::User, "Merge \"Option B\"", kind, vec![added], None).unwrap();
+    let tx = ml.commit_merge(Author::User, "Merge \"Option B\"", kind, vec![added], None, ecad_model::Passes::default()).unwrap();
     proj.close_on_save(tx, b);
     proj.save(&mut ml).unwrap();
 

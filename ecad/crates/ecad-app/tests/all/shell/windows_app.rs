@@ -359,10 +359,10 @@ fn a_unc_path_saves_and_reopens_when_the_share_is_reachable() {
     assert!(d.0.join("over unc.ecad").is_file());
     t.close_project();
     // After an unconfirmed save, closing asks first (the change is not known to be durable);
-    // the file is already written, so Discard closes without writing again.
+    // the file is already written, so Close without them loses nothing.
     if t.pending_close().is_some() {
         println!("UNC close asked: {:?}", t.pending_close());
-        t.answer(ecad_app::shell::app::Answer::Discard);
+        t.answer(ecad_app::shell::app::Answer::Close);
         t.after_logic();
     }
     t.open_project(&saved_as).unwrap();

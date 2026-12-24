@@ -87,9 +87,9 @@ fn print_and_project_writes_by_the_agent_then_refused_with_writes_off() {
         let other = hex(&c.exec("newpage", json!({"title": "Other"})), "page");
         let m = refused(&mut c, "pageprops", json!({"page": other, "number": "402"}));
         assert_eq!(m, "Number 402 is sheet 3 of page 400 (BOM by location).");
-        // `table` is not offered to agents (a person typing it is refused in its own words).
+        // `table` is no command: ECAD has tables of its own.
         let m = refused(&mut c, "table", json!({"at": [50, 50], "rows": 2, "cols": 2}));
-        assert_eq!(m, ecad_engine::agent::policy::not_offered("table"));
+        assert!(m.contains("TABLE is not a command"), "{m}");
         // The revision scheme is the project's; the agent changes it in one transaction.
         let n = c.log().len();
         let v = c.exec("projectprops", json!({"rev_scheme": {"stages": [{"kind": "letters", "dash_first": true}]}}));

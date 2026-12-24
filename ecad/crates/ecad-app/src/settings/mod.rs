@@ -491,7 +491,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
     });
     t.settings.typing = crate::shell::keys::text_box_has_keyboard(&ctx);
     // Settings' own fields and buttons have read this frame's keys. Take them now, so that the
-    // shell's keys (Del, the tool letters, Ctrl+1–4…) and CADCraft, which run after this, never
+    // shell's keys (Del, the tool letters, Ctrl+1–4…) and the page view, which run after this, never
     // act on the page hidden under Settings.
     ctx.input_mut(|i| {
         i.events

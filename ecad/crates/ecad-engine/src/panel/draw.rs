@@ -312,11 +312,7 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles, kept: Opti
             device_front(doc, &f, &mut pen);
         }
         let tag = ecad_electrical::devices::tags::tag_words(doc, f.device);
-        let under = if size.placeholder {
-            Some(("size?".to_string(), TextKind::PartNumber, Tone::Missing))
-        } else {
-            device.and_then(|d| d.part_number()).map(|p| (p.to_string(), TextKind::PartNumber, Tone::Ink))
-        };
+        let under = size.placeholder.then(|| ("size?".to_string(), TextKind::PartNumber, Tone::Missing));
         let words = Words { of: PanelObject::Footprint(f.rep), face: f.place.face, tag: (tag, TextKind::Tag, tone), under };
         if !words.inside(&r, &mut pen) {
             outside.extend(l.box_on_page(f.place.face, &r).map(|to| (words, to)));
@@ -479,7 +475,8 @@ fn trunking_sizes(
     outside
 }
 
-/// What a page writes for a device, rail or trunking run: its tag, name or size, and a device's second line.
+/// What a page writes for a device, rail or trunking run: its tag, name or size, and `size?` under the tag of a device
+/// that has none.
 struct Words {
     of: PanelObject,
     face: Face,

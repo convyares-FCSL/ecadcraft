@@ -168,9 +168,8 @@ impl App {
         if !placing {
             return;
         }
-        let r = match (self.cad.canvas.snap, self.cad.canvas.cursor) {
-            (Some(hit), _) if over => self.cad.session.input_snapped(hit),
-            (None, Some(p)) if over => self.cad.session.input(Input::Point(p)),
+        let r = match self.cad.canvas.cursor {
+            Some(p) if over => self.cad.session.input(Input::Point(p)),
             _ => {
                 self.cad.session.cancel();
                 Ok(())

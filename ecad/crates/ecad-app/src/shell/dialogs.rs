@@ -135,7 +135,7 @@ impl App {
                     && let Ok(st) = self.cad.session.state_mut()
                 {
                     let height = st.view().height.clamp(GOTO_MIN_HEIGHT, GOTO_MAX_HEIGHT);
-                    let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(at[0], at[1]), height, twist: 0.0 });
+                    let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(at[0], at[1]), height });
                 }
             }
             Some(crate::devices::renumber_dialog::Out::Cancel) => {

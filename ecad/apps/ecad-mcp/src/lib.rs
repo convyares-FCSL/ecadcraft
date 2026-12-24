@@ -1,8 +1,8 @@
 //! ecad-mcp: ECAD over the Model Context Protocol, headless.
 //!
-//! It composes CADCraft's MCP server (`ecad_canvas::mcp`) from ECAD's side, with no upstream change:
-//! one headless CADCraft session with the ECAD commands installed and one ECAD project open, as
-//! the desktop app does. On top of CADCraft's server it adds:
+//! One drawing session without a window, with the ECAD commands installed and one ECAD project open, as the desktop
+//! app has. The protocol is craft-libs' `craft-mcp-server`; the drawing tools (`execute`, `list_commands`,
+//! `inspect_drawing`, `query_entities`, `find_text`, `render`) are [`ecad_engine::agent::drawing`]. On top:
 //!
 //! - **a write gate** ([`policy`](ecad_engine::agent::policy)): read-only unless started with `--write`, and read-only
 //!   whatever the flag when the project opened read-only. Writes reach the project only through
@@ -16,8 +16,8 @@
 //! - **caps**: request size ([`MAX_REQUEST_BYTES`]), batch length ([`MAX_BATCH`]) and
 //!   transactions per call (`MAX_TRANSACTIONS_PER_CALL`).
 //!
-//! CADCraft's `command_line`, `script`, `cancel`, `new_drawing` and `open` tools are not offered:
-//! typed lines could reach file commands and several commands per call.
+//! No tool takes typed command lines or scripts, or opens a file: typed lines could reach file commands and several
+//! commands per call.
 //!
 //! **Bridged mode** ([`bridge`]): with `--connect PORT` one server is headless until
 //! the ECAD window answers on the port, and bridged once one does: every call then goes to the
@@ -38,9 +38,9 @@ use std::cell::RefCell;
 use std::io::{BufRead, Write};
 use std::rc::Rc;
 
+use craft_mcp_server::{Contents, Info, Server, Tools};
 use ecad_canvas::Session;
-use ecad_canvas::mcp::{Backend, Headless, Server};
-use ecad_engine::agent::{CADCRAFT_TOOLS, MAX_BATCH, MAX_REQUEST_BYTES, UNNAMED_AGENT, agent_name, gate, not_offered, tools};
+use ecad_engine::agent::{MAX_BATCH, MAX_REQUEST_BYTES, UNNAMED_AGENT, agent_name, drawing, gate, not_offered, tools};
 use ecad_engine::{Persistence, Project, ProjectHandle};
 use ecad_model::Author;
 use serde_json::{Value, json};
@@ -60,16 +60,16 @@ pub struct Options {
 
 /// Opens the headless session and its project when the first headless call needs it
 /// (`--connect`: a project the window may have open is never locked before then).
-pub type Opener = Box<dyn FnMut() -> Result<(Headless, ProjectHandle), String>>;
+pub type Opener = Box<dyn FnMut() -> Result<(Session, ProjectHandle), String>>;
 
 /// The headless session and its project.
 pub(crate) struct Local {
-    pub(crate) headless: Headless,
+    pub(crate) session: Session,
     pub(crate) project: ProjectHandle,
 }
 
 /// The session, the project, the gate's settings and the bridge, shared by the server and its
-/// backend.
+/// tools.
 pub(crate) struct State {
     local: Option<Local>,
     opener: Option<Opener>,
@@ -94,10 +94,10 @@ impl State {
     fn local(&mut self) -> Result<&mut Local, String> {
         if self.local.is_none() {
             let open = self.opener.as_mut().ok_or(NO_LOCAL)?;
-            let (mut headless, project) = open()?;
+            let (mut session, project) = open()?;
             let name = self.agent.clone();
-            project.configure(&mut headless.session, |p| p.caller.author = Author::Agent(name)).map_err(|e| e.to_string())?;
-            self.local = Some(Local { headless, project });
+            project.configure(&mut session, |p| p.caller.author = Author::Agent(name)).map_err(|e| e.to_string())?;
+            self.local = Some(Local { session, project });
         }
         self.local.as_mut().ok_or_else(|| NO_LOCAL.to_string())
     }
@@ -124,8 +124,7 @@ impl State {
         if !self.link.as_ref().is_some_and(|l| l.mode != bridge::Mode::Headless { stuck: true }) {
             return;
         }
-        let file =
-            self.local.as_mut().is_some_and(|l| l.project.read(&mut l.headless.session, |p, _| p.file_status().path.is_some()).unwrap_or(true));
+        let file = self.local.as_mut().is_some_and(|l| l.project.read(&mut l.session, |p, _| p.file_status().path.is_some()).unwrap_or(true));
         if file {
             self.local = None;
         }
@@ -144,7 +143,7 @@ impl State {
     /// [`UNREADABLE`](ecad_engine::agent::UNREADABLE) when the project cannot be read.
     pub(crate) fn read_only(&mut self) -> Result<Option<String>, String> {
         let l = self.local()?;
-        gate::read_only(&mut l.headless.session, &l.project).map_err(|e| e.to_string())
+        gate::read_only(&mut l.session, &l.project).map_err(|e| e.to_string())
     }
 
     /// Whether writes are on, without probing: the window's answer when bridged, else `--write`
@@ -165,7 +164,7 @@ impl State {
     pub(crate) fn set_agent(&mut self, name: &str) -> Result<(), String> {
         let name = agent_name(name);
         if let Some(l) = self.local.as_mut() {
-            l.project.configure(&mut l.headless.session, |p| p.caller.author = Author::Agent(name.clone())).map_err(|e| e.to_string())?;
+            l.project.configure(&mut l.session, |p| p.caller.author = Author::Agent(name.clone())).map_err(|e| e.to_string())?;
         }
         self.agent = name;
         Ok(())
@@ -177,7 +176,7 @@ impl State {
         let mut used = self.line_transactions;
         let l = self.local()?;
         let mut call = gate::Call { write, refusal: None, line_transactions: &mut used, owned: None };
-        let r = gate::execute(&mut l.headless.session, &l.project, &mut call, p);
+        let r = gate::execute(&mut l.session, &l.project, &mut call, p);
         if used > self.line_transactions {
             self.stick_headless();
         }
@@ -185,23 +184,41 @@ impl State {
         r.map_err(|e| e.to_string())
     }
 
-    /// A control method through the gate, headless or bridged.
+    /// A command (`engine.execute`, through the gate) or a read of the drawing, headless or bridged.
     fn call(&mut self, method: &str, p: Value) -> Result<Value, String> {
         if self.bridged()? {
             let (agent, write, line) = (self.agent.clone(), self.write, self.line);
             let l = self.link.as_mut().ok_or(NO_LOCAL)?;
             return l.call(method, p, &agent, write, line);
         }
-        match method {
-            "engine.execute" | "command" => self.execute_local(&p),
-            "cmdline.input" | "cmdline.script" | "cmdline.key" => Err(not_offered("command_line")),
-            "app.open" => Err(not_offered("open")),
-            "app.save" => Err("use the `save` tool (Save As stays with the person who started the server)".into()),
-            "ui.render" if p.get("path").is_some_and(|v| !v.is_null()) => {
-                Err("Refused: `render` returns the image; agents cannot write files. Nothing was written.".into())
-            }
-            _ => self.local()?.headless.call(method, p),
+        if method == "engine.execute" {
+            return self.execute_local(&p);
         }
+        drawing::read(&mut self.local()?.session, method, &p).map_err(|e| e.to_string())
+    }
+
+    /// A drawing tool ([`drawing::TOOLS`]), headless or bridged. `Err` is a protocol error (its arguments); a failing
+    /// tool is an `isError` result.
+    fn drawing_tool(&mut self, name: &str, args: &Value) -> Result<Value, String> {
+        let a = drawing::arguments(name, args).map_err(|e| e.to_string())?;
+        let command = |command: &str, params: Value| json!({"command": command, "params": params});
+        let r = match name {
+            "execute" => {
+                let params = Some(&a["params"]).filter(|p| !p.is_null()).cloned().unwrap_or_else(|| json!({}));
+                self.call("engine.execute", json!({"command": a["command"], "params": params, "dry_run": a["dry_run"]}))
+            }
+            "query_entities" => self.call("engine.execute", command("entities", a)),
+            "find_text" => self.call("engine.execute", command("texts", a)),
+            "inspect_drawing" => self.call("drawing.inspect", a),
+            "list_commands" => self.call("engine.commands", json!({})).map(|list| {
+                let list = a["filter"].as_str().map_or_else(|| list.clone(), |f| drawing::matching(list.clone(), f));
+                tools::agent_commands(list, a["all"].as_bool().unwrap_or(false))
+            }),
+            "render" if !a["path"].is_null() => Err("Refused: `render` returns the image; agents cannot write files. Nothing was written.".into()),
+            "render" => return Ok(picture(self.call("ui.render", a))),
+            other => return Err(not_offered(other)),
+        };
+        Ok(r.map_or_else(|e| tools::err_text(&e), |v| tools::text(&v)))
     }
 
     /// What `ecad_connection` says.
@@ -235,13 +252,7 @@ impl State {
             if !bridged {
                 return Ok(tools::err_text(tools::NO_WINDOW));
             }
-            return Ok(match self.call("ui.screenshot", json!({})) {
-                Ok(v) => match v.get("pngBase64").and_then(Value::as_str) {
-                    Some(data) => json!({"content": [{"type": "image", "data": data, "mimeType": "image/png"}]}),
-                    None => tools::text(&v),
-                },
-                Err(e) => tools::err_text(&e),
-            });
+            return Ok(picture(self.call("ui.screenshot", json!({}))));
         }
         if bridged {
             let (agent, write, line) = (self.agent.clone(), self.write, self.line);
@@ -258,7 +269,7 @@ impl State {
             Err(e) => return Ok(tools::err_text(&e)),
         };
         let call = gate::Call { write, refusal: None, line_transactions: &mut used, owned: None };
-        let mut host = tools::Host { session: &mut l.headless.session, project: &l.project, call, agent: &agent };
+        let mut host = tools::Host { session: &mut l.session, project: &l.project, call, agent: &agent };
         let r = tools::call(&mut host, name, args);
         if name == "save" && r.as_ref().is_ok_and(|v| v.get("isError").is_none()) {
             self.stick_headless();
@@ -267,40 +278,85 @@ impl State {
     }
 }
 
+/// A picture's reply (`pngBase64`) as a tool result.
+fn picture(r: Result<Value, String>) -> Value {
+    match r {
+        Ok(v) => match v["pngBase64"].as_str() {
+            Some(data) => json!({"content": [{"type": "image", "data": data, "mimeType": "image/png"}]}),
+            None => tools::text(&v),
+        },
+        Err(e) => tools::err_text(&e),
+    }
+}
+
 /// Said when a call arrives while another is still using the session (not expected over stdio).
 const BUSY: &str = "the ECAD session is busy with another call";
 
-/// CADCraft's backend role, served by the shared state through the gate.
-struct Gated(Rc<RefCell<State>>);
+/// The resources: the active page's drawing, and the commands an agent may run.
+const DRAWING_URI: &str = "cadcraft://drawing";
+const COMMANDS_URI: &str = "cadcraft://commands";
 
-impl Backend for Gated {
-    fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
-        self.0.try_borrow_mut().map_err(|_| BUSY.to_string())?.call(method, params)
-    }
-    fn has_ui(&self) -> bool {
-        false
-    }
-    fn describe(&self) -> String {
-        "ECAD project".into()
-    }
-    /// CADCraft's `agent_folders` tool is not offered (`tools/call` refuses it before it gets
-    /// here): an ECAD session sets no agent folders, and the agent gate decides which files a
-    /// command may name.
-    fn agent_folders(&mut self) -> Result<Value, String> {
-        Err(not_offered("agent_folders"))
+/// The server's tools and resources, over the shared state.
+struct Shared(Rc<RefCell<State>>);
+
+impl Shared {
+    /// Run tool `name`. `Err` is a protocol error: an unknown tool, or arguments that do not fit.
+    fn run(&self, name: &str, args: &Value) -> Result<Value, String> {
+        let mut st = self.0.try_borrow_mut().map_err(|_| BUSY.to_string())?;
+        if tools::is_ecad_tool(name) && (name != "screenshot" || st.link.is_some()) {
+            st.tool(name, args)
+        } else if drawing::TOOLS.contains(&name) {
+            st.drawing_tool(name, args)
+        } else {
+            Err(not_offered(name))
+        }
     }
 }
 
-fn response(id: Value, result: Value) -> Value {
-    json!({"jsonrpc": "2.0", "id": id, "result": result})
+impl Tools for Shared {
+    fn instructions(&self) -> String {
+        self.0.try_borrow_mut().map_or_else(
+            |_| BUSY.to_string(),
+            |mut st| {
+                let writes = st.writes();
+                tools::instructions(writes, &st.agent, st.link.is_some())
+            },
+        )
+    }
+    fn list(&mut self) -> Vec<Value> {
+        let Ok(mut st) = self.0.try_borrow_mut() else { return Vec::new() };
+        let writes = st.writes();
+        let mut list = drawing::definitions(writes);
+        list.extend(tools::definitions(writes, st.link.is_some()));
+        list
+    }
+    fn call(&mut self, name: &str, args: &Value) -> Value {
+        self.run(name, args).unwrap_or_else(|e| tools::err_text(&e))
+    }
+    fn resources(&self) -> Vec<Value> {
+        vec![
+            json!({"uri": DRAWING_URI, "name": "Active drawing", "mimeType": "application/json"}),
+            json!({"uri": COMMANDS_URI, "name": "Command catalog", "mimeType": "application/json"}),
+        ]
+    }
+    fn read_resource(&mut self, uri: &str) -> Option<Result<Contents, String>> {
+        let method = match uri {
+            DRAWING_URI => "drawing.inspect",
+            COMMANDS_URI => "engine.commands",
+            _ => return None,
+        };
+        let read = self.0.try_borrow_mut().map_err(|_| BUSY.to_string()).and_then(|mut st| st.call(method, json!({})));
+        Some(read.map(|v| Contents::json(&if uri == COMMANDS_URI { tools::agent_commands(v, false) } else { v })))
+    }
 }
+
 fn error(id: Value, code: i64, message: impl Into<String>) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message.into()}})
 }
 
-/// The ECAD MCP server: CADCraft's server with the ECAD project, gate and tools.
+/// The ECAD MCP server: the ECAD project, gate and tools over MCP.
 pub struct EcadMcp {
-    inner: Server,
+    inner: Server<Shared>,
     state: Rc<RefCell<State>>,
     agent_override: Option<String>,
 }
@@ -308,46 +364,36 @@ pub struct EcadMcp {
 /// Install the ECAD commands, or say why they are missing.
 fn install() -> Result<(), String> {
     ecad_engine::install();
-    // `printbook` plots through CADCraft's PDF plotter.
-    ecad_engine::export::printbook::install_io();
     if ecad_canvas::find_command("wire").is_none() {
         return Err("the ECAD commands could not be installed (the command list was built first)".into());
     }
     Ok(())
 }
 
-/// A headless session with no drawing open and no folder limits: the agent gate decides which
-/// files a command may name.
 /// This user's settings folder, from this process's environment.
 fn user_settings() -> ecad_engine::cables::views::Settings {
     ecad_engine::cables::views::Settings::for_user(|k| std::env::var_os(k))
 }
 
-fn headless() -> Headless {
-    let mut h = Headless::default();
-    h.session = Session::empty();
-    h
-}
-
 /// Open the project file at `path` headless; also what opening found, in words.
-fn open_local(path: &str, write: bool) -> Result<(Headless, ProjectHandle, String), String> {
+fn open_local(path: &str, write: bool) -> Result<(Session, ProjectHandle, String), String> {
     install()?;
     let path = ecad_engine::normalize(path).map_err(|e| e.to_string())?;
-    let mut headless = headless();
+    let mut session = Session::empty();
     // Writes off: the file is opened for reading only, so it is never changed, not even by the
     // database's own bookkeeping (a project file is a redb database).
     let seed = ecad_engine::session_seed();
     let (project, summary) = if write {
-        ProjectHandle::open_file_in(&mut headless.session, &path, seed, user_settings())
+        ProjectHandle::open_file_in(&mut session, &path, seed, user_settings())
     } else {
-        ProjectHandle::open_file_read_only(&mut headless.session, &path, seed, user_settings())
+        ProjectHandle::open_file_read_only(&mut session, &path, seed, user_settings())
     }
     .map_err(|e| e.to_string())?;
-    Ok((headless, project, summary))
+    Ok((session, project, summary))
 }
 
 /// Create the project file at `path` headless (it must not exist yet), saved straight away.
-fn create_local(path: &str) -> Result<(Headless, ProjectHandle), String> {
+fn create_local(path: &str) -> Result<(Session, ProjectHandle), String> {
     install()?;
     let path = ecad_engine::normalize(path).map_err(|e| e.to_string())?;
     if std::path::Path::new(&path).exists() {
@@ -358,21 +404,21 @@ fn create_local(path: &str) -> Result<(Headless, ProjectHandle), String> {
     {
         return Err(format!("the folder {} does not exist; create it first. Nothing was written.", dir.display()));
     }
-    let mut headless = headless();
+    let mut session = Session::empty();
     let name = std::path::Path::new(&path).file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
-    let project = Project::create_with(&mut headless.session, &name, ecad_engine::session_seed(), Persistence::File).map_err(|e| e.to_string())?;
-    project.configure(&mut headless.session, |p| p.display.view_settings = user_settings()).map_err(|e| e.to_string())?;
-    headless.session.execute("saveas", &json!({ "path": path })).map_err(|e| e.to_string())?;
-    Ok((headless, project))
+    let project = Project::create_with(&mut session, &name, ecad_engine::session_seed(), Persistence::File).map_err(|e| e.to_string())?;
+    project.configure(&mut session, |p| p.display.view_settings = user_settings()).map_err(|e| e.to_string())?;
+    session.execute("saveas", &json!({ "path": path })).map_err(|e| e.to_string())?;
+    Ok((session, project))
 }
 
 /// A new project in memory, headless.
-fn memory_local(name: &str, seed: u64) -> Result<(Headless, ProjectHandle), String> {
+fn memory_local(name: &str, seed: u64) -> Result<(Session, ProjectHandle), String> {
     install()?;
-    let mut headless = headless();
-    let project = Project::create_with(&mut headless.session, name, seed, Persistence::File).map_err(|e| e.to_string())?;
-    project.configure(&mut headless.session, |p| p.display.view_settings = user_settings()).map_err(|e| e.to_string())?;
-    Ok((headless, project))
+    let mut session = Session::empty();
+    let project = Project::create_with(&mut session, name, seed, Persistence::File).map_err(|e| e.to_string())?;
+    project.configure(&mut session, |p| p.display.view_settings = user_settings()).map_err(|e| e.to_string())?;
+    Ok((session, project))
 }
 
 /// What opens the headless project for a `--connect` server: `project` (created first with
@@ -401,7 +447,14 @@ impl EcadMcp {
             line: 0,
             link,
         }));
-        let inner = Server::new(Box::new(Gated(Rc::clone(&state))));
+        let live = state.try_borrow().is_ok_and(|s| s.link.is_some());
+        let info = Info {
+            name: "ecad",
+            title: if live { "ECAD" } else { "ECAD (headless)" },
+            version: env!("CARGO_PKG_VERSION"),
+            max_line: MAX_REQUEST_BYTES,
+        };
+        let inner = Server::new(info, Shared(Rc::clone(&state)));
         let mut me = EcadMcp { inner, state, agent_override: opts.agent.clone() };
         // No agent edit is ever recorded as the person's, even before `initialize`.
         let name = opts.agent.unwrap_or_else(|| UNNAMED_AGENT.to_string());
@@ -409,8 +462,8 @@ impl EcadMcp {
         Ok(me)
     }
 
-    fn with(headless: Headless, project: ProjectHandle, opts: Options) -> Result<Self, String> {
-        Self::build(Some(Local { headless, project }), None, None, opts)
+    fn with(session: Session, project: ProjectHandle, opts: Options) -> Result<Self, String> {
+        Self::build(Some(Local { session, project }), None, None, opts)
     }
 
     /// A `--connect` server: headless until an ECAD window answers on `port`, bridged
@@ -431,8 +484,8 @@ impl EcadMcp {
     /// # Errors
     /// The path is refused, or the file cannot be opened.
     pub fn open(path: &str, opts: Options) -> Result<(Self, String), String> {
-        let (headless, project, summary) = open_local(path, opts.write)?;
-        Ok((Self::with(headless, project, opts)?, summary))
+        let (session, project, summary) = open_local(path, opts.write)?;
+        Ok((Self::with(session, project, opts)?, summary))
     }
 
     /// Create a new project and save it as `path` straight away (the person's explicit Save As,
@@ -441,8 +494,8 @@ impl EcadMcp {
     /// # Errors
     /// The path is refused, the file exists, or creating or saving failed.
     pub fn create(path: &str, opts: Options) -> Result<Self, String> {
-        let (headless, project) = create_local(path)?;
-        Self::with(headless, project, opts)
+        let (session, project) = create_local(path)?;
+        Self::with(session, project, opts)
     }
 
     /// A new project in memory, never saved (`save` says it needs a file), with the ID seed given:
@@ -451,8 +504,8 @@ impl EcadMcp {
     /// # Errors
     /// The project could not be created.
     pub fn in_memory(name: &str, seed: u64, opts: Options) -> Result<Self, String> {
-        let (headless, project) = memory_local(name, seed)?;
-        Self::with(headless, project, opts)
+        let (session, project) = memory_local(name, seed)?;
+        Self::with(session, project, opts)
     }
 
     fn state_mut(&mut self) -> Result<std::cell::RefMut<'_, State>, String> {
@@ -467,7 +520,7 @@ impl EcadMcp {
     pub fn with_session<R>(&mut self, f: impl FnOnce(&mut Session, &ProjectHandle) -> R) -> Result<R, String> {
         let mut st = self.state_mut()?;
         let l = st.local()?;
-        Ok(f(&mut l.headless.session, &l.project))
+        Ok(f(&mut l.session, &l.project))
     }
 
     /// Whether writes are on (`--write` and a writable project; bridged: the window's answer).
@@ -489,7 +542,7 @@ impl EcadMcp {
     pub fn bye(&mut self) {
         if let Ok(mut s) = self.state_mut() {
             if let Some(l) = s.local.as_mut()
-                && let Err(e) = l.project.write_rest(&mut l.headless.session)
+                && let Err(e) = l.project.write_rest(&mut l.session)
             {
                 eprintln!("ecad-mcp: {e}. The changes are kept and come back when the project is opened again.");
             }
@@ -578,7 +631,7 @@ impl EcadMcp {
         if let Ok(mut st) = self.state_mut() {
             // What the call changed goes into the file now, on a thread: no later call may ever come.
             if let Some(l) = st.local.as_mut() {
-                l.project.start_write(&mut l.headless.session);
+                l.project.start_write(&mut l.session);
             }
             st.release_unstuck();
         }
@@ -605,123 +658,19 @@ impl EcadMcp {
                 if let Err(e) = named {
                     return Some(error(id, -32603, e));
                 }
-                let mut r = self.inner.handle(msg)?;
-                let writes = self.writes();
-                let agent = self.agent();
-                let live = self.mode().is_some();
-                if let Some(res) = r.get_mut("result").and_then(Value::as_object_mut) {
-                    let title = if live { "ECAD" } else { "ECAD (headless)" };
-                    res.insert("serverInfo".into(), json!({"name": "ecad", "title": title, "version": env!("CARGO_PKG_VERSION")}));
-                    res.insert("instructions".into(), json!(tools::instructions(writes, &agent, live)));
-                }
-                Some(r)
+                self.inner.handle(msg)
             }
-            "tools/list" => Some(response(id, self.tool_list())),
             "tools/call" => {
+                // Answered here, as arguments that do not fit are a protocol error (-32602), not a tool's result.
                 let Some(name) = params.get("name").and_then(Value::as_str) else { return self.inner.handle(msg) };
-                if tools::is_ecad_tool(name) && (name != "screenshot" || self.mode().is_some()) {
-                    let args = params.get("arguments").cloned().unwrap_or(Value::Null);
-                    let r = self.state_mut().and_then(|mut s| s.tool(name, &args));
-                    return Some(match r {
-                        Ok(v) => response(id, v),
-                        Err(m) => error(id, INVALID_PARAMS, m),
-                    });
-                }
-                if name == "list_commands" {
-                    // Only what the gate offers, each marked; `all` lists every command, the refused ones marked.
-                    let all = params.pointer("/arguments/all").and_then(Value::as_bool).unwrap_or(false);
-                    let mut r = self.inner.handle(msg)?;
-                    if let Some(t) = r.pointer_mut("/result/content/0/text") {
-                        agent_command_text(t, all, true);
-                    }
-                    return Some(r);
-                }
-                if name == "execute" && params.pointer("/arguments/dry_run").is_some_and(|v| !v.is_null()) {
-                    // CADCraft's `execute` passes only the command and its parameters on: a dry run
-                    // goes to the gate here, with its `dry_run`.
-                    let a = params.get("arguments").cloned().unwrap_or(Value::Null);
-                    let req = json!({
-                        "command": a.get("command").cloned().unwrap_or(Value::Null),
-                        "params": a.get("params").cloned().unwrap_or_else(|| json!({})),
-                        "dry_run": a.get("dry_run").cloned().unwrap_or(Value::Null),
-                    });
-                    let r = self.state_mut().and_then(|mut s| s.call("engine.execute", req));
-                    return Some(response(id, r.map_or_else(|e| tools::err_text(&e), |v| tools::text(&v))));
-                }
-                if CADCRAFT_TOOLS.contains(&name) {
-                    return self.inner.handle(msg);
-                }
-                Some(error(id, INVALID_PARAMS, not_offered(name)))
-            }
-            "resources/read" if params.get("uri").and_then(Value::as_str) == Some("cadcraft://commands") => {
-                let mut r = self.inner.handle(msg)?;
-                if let Some(t) = r.pointer_mut("/result/contents/0/text") {
-                    agent_command_text(t, false, false);
-                }
-                Some(r)
+                let args = params.get("arguments").cloned().unwrap_or(Value::Null);
+                Some(match self.inner.tools().run(name, &args) {
+                    Ok(v) => craft_mcp_server::response(id, v),
+                    Err(m) => error(id, INVALID_PARAMS, m),
+                })
             }
             _ => self.inner.handle(msg),
         }
-    }
-
-    /// The `tools/list` payload: CADCraft's offered tools (adapted) and the ECAD tools.
-    fn tool_list(&mut self) -> Value {
-        let theirs = self
-            .inner
-            .handle(json!({"jsonrpc": "2.0", "id": 0, "method": "tools/list"}))
-            .and_then(|r| r.pointer("/result/tools").cloned())
-            .and_then(|t| match t {
-                Value::Array(a) => Some(a),
-                _ => None,
-            })
-            .unwrap_or_default();
-        let writes = self.writes();
-        let mut tools: Vec<Value> = theirs
-            .into_iter()
-            .filter(|t| t["name"].as_str().is_some_and(|n| CADCRAFT_TOOLS.contains(&n)))
-            .map(|mut t| {
-                match t["name"].as_str() {
-                    Some("execute") => {
-                        if let Some(o) = t.as_object_mut() {
-                            o.insert("description".into(), json!(tools::execute_description(writes)));
-                        }
-                        if let Some(p) = t.pointer_mut("/inputSchema/properties").and_then(Value::as_object_mut) {
-                            p.insert("dry_run".into(), json!({"type": "boolean"}));
-                        }
-                    }
-                    Some("list_commands") => {
-                        if let Some(o) = t.as_object_mut() {
-                            o.insert("description".into(), json!(tools::LIST_COMMANDS));
-                        }
-                        if let Some(p) = t.pointer_mut("/inputSchema/properties").and_then(Value::as_object_mut) {
-                            p.insert("all".into(), json!({"type": "boolean"}));
-                        }
-                    }
-                    Some("render") => {
-                        if let Some(p) = t.pointer_mut("/inputSchema/properties").and_then(Value::as_object_mut) {
-                            p.remove("path");
-                        }
-                    }
-                    _ => {}
-                }
-                t
-            })
-            .collect();
-        let live = self.mode().is_some();
-        tools.extend(tools::definitions(writes, live));
-        json!({ "tools": tools })
-    }
-}
-
-/// Rewrite the JSON command list in `text` (the engine's `engine.commands`) as an agent sees it
-/// ([`tools::agent_commands`]); `pretty` keeps the tool's pretty-printed text. Text that is not a
-/// command list is left as it is.
-fn agent_command_text(text: &mut Value, all: bool, pretty: bool) {
-    let Some(list) = text.as_str().and_then(|s| serde_json::from_str::<Value>(s).ok()) else { return };
-    let list = tools::agent_commands(list, all);
-    let out = if pretty { serde_json::to_string_pretty(&list) } else { serde_json::to_string(&list) };
-    if let Ok(out) = out {
-        *text = Value::String(out);
     }
 }
 

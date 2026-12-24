@@ -38,7 +38,7 @@ Every word the person reads is a message in ECAD's catalogs, so it can be transl
   name: a screen reader says it.
 - **Widgets:** `ecad-widgets` holds no catalog and does not depend on CADCraft. A widget calls
   `ecad_widgets::i18n::t(ui.ctx(), "Search")` (and `i18n::format` and `i18n::count` with a context), and the
-  translator is held in the egui context: `ecad-app` installs CADCraft's lookup, which reads ECAD's catalogs by
+  translator is held in the egui context: `ecad-app` installs the page view's lookup, which reads ECAD's catalogs by
   English, with `ecad_widgets::i18n::install` when it styles a context. With none installed (widget tests, the
   gallery on its own) the English is shown as written. There is no process-wide translator, so two test
   harnesses never share one.
@@ -111,7 +111,7 @@ smaller (down to `panel::SMALLEST_LABEL`) so it wraps between words, not inside 
 
 The UI kit looks its words up (its own, and a column's title or a band's caption) through the translator the
 app installs, which is ECAD's catalog alone (`text::label`): a word already in the language shown is not taken
-for one of CADCraft's English words, as German "Last" (the load) would be for "Last". A column given `Width::Initial(w)` starts at `w` or at its heading's width (with padding and the sort
+for one of the page view's English words, as German "Last" (the load) would be for "Last". A column given `Width::Initial(w)` starts at `w` or at its heading's width (with padding and the sort
 arrow's room), whichever is wider, so a heading is never cut off in a longer language.
 
 A colour shown as a panel value uses the `Decor` swatch; one in a table uses `Cell::Colour`. Both show a bar

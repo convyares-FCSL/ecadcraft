@@ -76,7 +76,7 @@ impl Fx {
             max_points: 100,
         };
         let plan = plan_wire(doc, &mut self.ids, input).expect("wire");
-        self.ledger.commit_extended(Author::User, "Wire", plan.ops, None, assign).expect("wire");
+        self.ledger.commit_extended(Author::User, "Wire", plan.ops, None, ecad_model::Passes::last(&assign)).expect("wire");
     }
 }
 
@@ -89,7 +89,8 @@ fn a_dry_run_records_nothing_and_the_commit_records_the_same_ops() {
     let before = f.ledger.document().clone();
     let (log, head) = (f.ledger.log().len(), f.ledger.head());
 
-    let (tried, d): (Vec<Op>, Diff) = f.ledger.trial("Connect", &ops, assign, |after, all| diff(&before, after, all)).expect("trial");
+    let (tried, d): (Vec<Op>, Diff) =
+        f.ledger.trial("Connect", &ops, ecad_model::Passes::last(&assign), |after, all| diff(&before, after, all)).expect("trial");
 
     assert_eq!(f.ledger.document(), &before, "a dry run leaves the document as it was");
     assert_eq!((f.ledger.log().len(), f.ledger.head()), (log, head), "and records nothing");
@@ -100,7 +101,7 @@ fn a_dry_run_records_nothing_and_the_commit_records_the_same_ops() {
     assert_eq!(d.nets.joined[0].before.len(), 2, "{d:?}");
     assert_eq!(d.nets.joined[0].after.points.len(), 2, "{d:?}");
 
-    f.ledger.commit_extended(Author::User, "Connect", ops, None, assign).expect("commit");
+    f.ledger.commit_extended(Author::User, "Connect", ops, None, ecad_model::Passes::last(&assign)).expect("commit");
     let recorded = &f.ledger.log().last().expect("recorded").ops;
     assert_eq!(recorded, &tried, "the commit records exactly the ops the dry run showed");
 }

@@ -206,7 +206,6 @@ impl App {
         self.sync_keep_open();
         self.debugger.reset();
         self.seen.events = self.event_count();
-        self.cad.ui.start_tab = false;
         // A project always opens on Draw, never under Home (the Home button shows it).
         self.shell.home.open = false;
         self.shell.home.selected = None;
@@ -220,7 +219,7 @@ impl App {
             self.seen.lwdisplay_set = Some(true);
         }
         // Symbols snap to the 5 mm terminal grid of ECAD pages;
-        // F9 turns it off as in CADCraft.
+        // F9 turns it off.
         self.cad.session.settings.snapmode = true;
     }
 
@@ -296,7 +295,7 @@ impl App {
             return Ok(());
         }
         if let Some(i) = self.cad.session.docs.iter().position(|d| owned(self, d.uid)) {
-            return (self.cad.run("document.switch", json!({ "index": i })).map(|_| ())).map_err(AppError::refused);
+            return (self.cad.run("document.switch", json!({ "index": i })).map(|_| ())).map_err(AppError::from);
         }
         // The page window was closed: show the page again first.
         self.show_page_window().map(|_| ())
@@ -471,7 +470,7 @@ impl App {
         match r {
             Ok(()) => {
                 if let Some(closing) = d.then_close {
-                    // Saved: let CADCraft carry on closing (its Save finds nothing left to write).
+                    // Saved: let the page view carry on closing (its Save finds nothing left to write).
                     self.cad.closing = Some(closing);
                     self.cad.answer_close(Choice::Save);
                     self.after_logic();
@@ -498,10 +497,10 @@ impl App {
         let Some(title) = self.cad.close_prompt().map(str::to_string) else { return };
         // Only a close that would lose work comes here: the file and the journal both cannot be written, or the
         // project is read-only and was changed.
-        // CADCraft switches to the drawing it asks about, so the active document is that one.
+        // The page view switches to the drawing it asks about, so the active document is that one.
         let owned = self.cad.session.state().is_ok_and(|st| self.cad.session.ext.owner_of(st.uid).is_some());
         if !owned {
-            return; // a plain CADCraft drawing keeps CADCraft's own prompt
+            return; // a drawing with no project keeps the page view's own question
         }
         let Some(closing) = self.cad.closing.take() else { return };
         self.files.held = Some(Held { closing, title });
@@ -600,7 +599,7 @@ impl App {
 
     /// The window is closing: what is left goes into the file, and closing the page window closes the project again
     /// (`keep_open` off). When closing would lose work, a project whose page window was closed shows a page first, so
-    /// CADCraft's quit asks about it.
+    /// the page view's quit asks about it.
     pub fn prepare_quit(&mut self) {
         if !self.project_open() {
             return;
@@ -613,8 +612,8 @@ impl App {
         }
     }
 
-    /// Close the app as the window's close button does: [`App::prepare_quit`], then CADCraft's quit (which asks only
-    /// when closing would lose work). Returns whether the close has to wait.
+    /// Close the app as the window's close button does: [`App::prepare_quit`], then the page view's quit (which asks
+    /// only when closing would lose work). Returns whether the close has to wait.
     pub fn request_quit(&mut self) -> bool {
         self.prepare_quit();
         let wait = self.cad.request_quit();

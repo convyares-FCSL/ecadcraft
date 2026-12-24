@@ -4,7 +4,6 @@
 use crate::common;
 
 use common::{H, id, pts};
-use ecad_canvas::doc::Space;
 use ecad_engine::history::event_log::EventKind;
 use ecad_model::{DeviceId, WireId};
 use serde_json::{Value, json};
@@ -37,7 +36,7 @@ fn before(h: &mut H) -> Before {
         doc: p.ledger.document().clone(),
         map: p.pages[&page].map.clone(),
         unsaved: p.ledger.is_unsaved(),
-        model: pg.drawing_of(p, page).unwrap().space(&Space::Model).unwrap().clone(),
+        model: pg.drawing_of(p, page).unwrap().model.clone(),
     })
 }
 
@@ -48,7 +47,7 @@ fn unchanged(h: &mut H, b: &Before, what: &str) {
         assert_eq!(p.ledger.document(), &b.doc, "{what}: document unchanged");
         assert_eq!(p.pages[&page].map, b.map, "{what}: map unchanged");
         assert_eq!(p.ledger.is_unsaved(), b.unsaved, "{what}: unsaved state unchanged");
-        assert!(pg.drawing_of(p, page).unwrap().space(&Space::Model).unwrap() == &b.model, "{what}: drawing restored");
+        assert!(pg.drawing_of(p, page).unwrap().model == b.model, "{what}: drawing restored");
     });
 }
 
@@ -99,8 +98,6 @@ fn replacing_or_unsupported_edits_are_refused() {
     let cases: Vec<(&str, Value)> = vec![
         ("explode", json!({"handles": [sym_handle.hex()]})),
         ("break", json!({"handle": h.route_handle(page, w).hex(), "p1": [60, 10], "p2": [70, 10]})),
-        ("hatch", json!({"points": [[0, 40], [10, 40], [10, 50]]})),
-        ("layer.new", json!({"name": "NEW"})),
     ];
     for (cmd, params) in cases {
         let b = before(&mut h);
@@ -109,7 +106,7 @@ fn replacing_or_unsupported_edits_are_refused() {
         unchanged(&mut h, &b, cmd);
         assert!(r.is_err(), "{cmd} must report the refusal");
     }
-    assert!(h.p(|p| p.events.count(EventKind::Refused)) >= 3);
+    assert!(h.p(|p| p.events.count(EventKind::Refused)) >= 2);
 }
 
 #[test]
@@ -190,42 +187,38 @@ fn drag_preview_shows_following_wire_ends() {
     h.s.cancel();
 }
 
+/// Closing the one page window asks about the project, not the page, and a save that fails keeps it open.
 #[test]
-fn closing_flow_prompts_for_the_project_not_for_page_tabs() {
-    use ecad_canvas::view::closing::Choice;
+fn closing_a_page_window_asks_about_the_project() {
     let (mut h, c1, ..) = fixture();
     h.run("newpage", json!({"title": "2"})).unwrap();
-    let session = std::mem::replace(&mut h.s, ecad_canvas::Session::empty());
-    let mut app = ecad_canvas::view::CadApp::new(session, ecad_canvas::view::Services::default());
     // A project that was never saved has no file name: Save asks for one (Save As).
-    app.session.active = 0;
-    app.run("saveas", json!({"path": "demo.ecad"})).unwrap();
-    app.run("setprop", json!({"device": c1.hex(), "key": "tag", "value": "-K9"})).unwrap();
-    assert_eq!(app.session.docs.len(), 1, "one page window");
-    assert_eq!(app.session.docs[0].path.as_deref(), Some("demo.ecad"), "the page window carries the project path");
+    h.s.active = 0;
+    h.run("saveas", json!({"path": "demo.ecad"})).unwrap();
+    h.run("setprop", json!({"device": c1.hex(), "key": "tag", "value": "-K9"})).unwrap();
+    assert_eq!(h.s.docs.len(), 1, "one page window");
+    assert_eq!(h.s.docs[0].path.as_deref(), Some("demo.ecad"), "the page window carries the project path");
     // The desktop app's `keep_open`: closing the page window asks nothing and the project stays open,
     // unsaved, with no page shown; showing a page opens the window again.
-    h.project.configure(&mut app.session, |p| p.display.keep_open = true).unwrap();
-    app.request_close(Some(0));
-    assert!(app.close_prompt().is_none(), "the page window closes without a prompt");
-    assert!(app.session.docs.is_empty());
-    assert!(h.project.is_attached(&app.session) && app.session.has_unsaved_work());
-    let first = h.project.read(&mut app.session, |p, _| p.ledger.document().page_order()[0]).unwrap();
-    h.project.open_page(&mut app.session, first).unwrap();
-    assert_eq!(app.session.docs.len(), 1);
-    // Without it, closing the page window closes the project: prompt; a failed save keeps it open.
-    h.project.configure(&mut app.session, |p| p.display.keep_open = false).unwrap();
-    app.request_close(Some(0));
-    assert!(app.close_prompt().is_some(), "closing the project prompts");
-    h.project.configure(&mut app.session, |p| p.storage.store.fail_next_write()).unwrap();
-    app.answer_close(Choice::Save);
-    assert_eq!(app.session.docs.len(), 1, "save failed: the project stays open");
-    assert!(app.session.has_unsaved_work());
-    app.request_close(Some(0));
-    app.answer_close(Choice::Save);
-    assert!(app.session.docs.is_empty(), "saved, then closed");
+    h.project.configure(&mut h.s, |p| p.display.keep_open = true).unwrap();
+    assert!(!h.s.close_needs_prompt(0), "the page window closes without a question");
+    h.s.close_drawing(0).unwrap();
+    assert!(h.s.docs.is_empty());
+    assert!(h.project.is_attached(&h.s) && h.s.has_unsaved_work());
+    let first = h.project.read(&mut h.s, |p, _| p.ledger.document().page_order()[0]).unwrap();
+    h.project.open_page(&mut h.s, first).unwrap();
+    assert_eq!(h.s.docs.len(), 1);
+    // Without it, closing the page window closes the project: that is asked first; a failed save keeps it open.
+    h.project.configure(&mut h.s, |p| p.display.keep_open = false).unwrap();
+    assert!(h.s.close_needs_prompt(0), "closing the project is asked about");
+    h.project.configure(&mut h.s, |p| p.storage.store.fail_next_write()).unwrap();
+    assert!(h.s.owner_save(None, false).unwrap().is_err(), "the write failed");
+    assert!(h.s.has_unsaved_work() && h.s.close_needs_prompt(0));
+    h.s.owner_save(None, false).unwrap().unwrap();
     assert!(!h.p(|p| p.ledger.is_unsaved()));
-    assert!(app.session.ext.owners().is_empty());
+    assert!(!h.s.close_needs_prompt(0), "saved: nothing to ask");
+    h.s.close_drawing(0).unwrap();
+    assert!(h.s.docs.is_empty() && h.s.ext.owners().is_empty(), "the project is closed");
 }
 
 #[test]

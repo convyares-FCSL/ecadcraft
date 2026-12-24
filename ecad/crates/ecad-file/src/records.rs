@@ -458,7 +458,7 @@ pub struct Cable {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub length: Option<m::objects::loose_part::Qty>,
     #[serde(default, skip_serializing_if = "m::CableEnds::is_empty")]
-    pub ends: m::CableEnds,
+    pub ends: Box<m::CableEnds>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub designation: Option<m::CableDesignation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

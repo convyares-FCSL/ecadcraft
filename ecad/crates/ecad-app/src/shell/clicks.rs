@@ -1,7 +1,6 @@
-//! ECAD's selection rule on the page, applied after CADCraft has read the frame's clicks:
+//! ECAD's selection rule on the page, applied after the page view has read the frame's clicks:
 //!
-//! - A plain click replaces the selection and Shift+click adds or takes out (CADCraft's PICKADD
-//!   is kept off, whatever CADCraft's own settings say).
+//! - A plain click replaces the selection and Shift+click adds or takes out, whatever the `pickadd` setting says.
 //! - A click inside a symbol's body picks the symbol, not only a click on its lines.
 //! - A click on empty paper clears the selection (Shift+click there keeps it). Only a press and
 //!   drag draws a selection window; a click never leaves one following the pointer.
@@ -9,12 +8,12 @@
 //!   Moving a symbol is the wheel's Move.
 //! - A selected tag or label dragged by its grip moves there (and lands on its symbol's nearest anchor when dropped
 //!   near one); the symbol is selected after it, so its device stays
-//!   in reach. CADCraft itself moves a grip by click and click only.
+//!   in reach. The page view itself moves a grip by click and click only.
 //!
-//! CADCraft opens a window on a press over nothing and closes it on a slow drag's release. Here an
+//! The page view opens a window on a press over nothing and closes it on a slow drag's release. Here an
 //! idle window still open after the button came up is closed where the pointer is when it was
 //! dragged, and otherwise taken back and read as the click above. A window a command asks for
-//! ("Select objects") is CADCraft's own and left as it is.
+//! ("Select objects") is the page view's own and left as it is.
 
 use ecad_canvas::doc::Handle;
 use ecad_canvas::geom::Vec2;
@@ -27,7 +26,7 @@ use crate::shell::app::App;
 const DRAG_POINTS: f32 = 6.0;
 
 impl App {
-    /// Apply ECAD's selection rule to this frame's clicks on the page (after CADCraft's logic).
+    /// Apply ECAD's selection rule to this frame's clicks on the page (after the page view's logic).
     pub(crate) fn ecad_clicks(&mut self, ctx: &egui::Context) {
         self.cad.session.settings.pickadd = false;
         // Shift as the button came up (the release carries the keys held), else as held now.
@@ -77,7 +76,7 @@ impl App {
         }
         let Some((h, i, from)) = self.shell.text_drag.take() else { return };
         let Some(to) = at.filter(|to| to.distance(from) >= DRAG_POINTS) else { return };
-        // A click on the grip CADCraft read as its own (it waits for the second click): that edit gives way.
+        // A click on the grip the page view read as its own (it waits for the second click): that edit gives way.
         if self.cad.session.running.as_ref().is_some_and(|r| r.id == "grip") {
             self.cad.session.cancel();
         }

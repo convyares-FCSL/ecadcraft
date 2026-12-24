@@ -105,7 +105,7 @@ fn a_default_box_reads_as_dash_dot_on_a_short_side() {
         let ents = pg.entities_of(p, page);
         let name = ents.iter().find(|e| e.common.layer == ecad_electrical::locations::LAYER).map(|e| e.common.linetype.clone()).unwrap_or_default();
         let lt = d.linetype(&name).cloned();
-        let period: f64 = lt.map_or(0.0, |l| l.pattern.iter().map(|e| e.length.abs()).sum());
+        let period: f64 = lt.map_or(0.0, |l| l.pattern.iter().map(|e| e.abs()).sum());
         (name, period)
     });
     assert!(period > 0.0, "the box's linetype {name} is loaded and broken");

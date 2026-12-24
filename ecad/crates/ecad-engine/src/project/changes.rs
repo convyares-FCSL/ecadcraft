@@ -340,7 +340,7 @@ impl Project {
 
     /// What extends a transaction on the project as it is: the wire numbers of the nets it touched, and the titles of strip
     /// pages whose strip has a new tag; with `numbering` only (a Restore and a merge record exactly the state they bring back).
-    fn extending(&self, numbering: bool) -> impl FnOnce(&ecad_model::Document, &[Op]) -> Vec<Op> + use<> {
+    pub(super) fn extending(&self, numbering: bool) -> impl Fn(&ecad_model::Document, &[Op]) -> Vec<Op> + use<> {
         let titled = ecad_electrical::terminal_strips::pages::titled_by_strip(self.ledger.document());
         move |d: &ecad_model::Document, o: &[Op]| {
             if !numbering {
@@ -367,8 +367,8 @@ impl Project {
         &mut self, pg: &Pages<'_>, label: &str, ops: Vec<Op>, read: impl FnOnce(&ecad_model::Document, &[Op]) -> R,
     ) -> Result<(Vec<Op>, R), CmdError> {
         let ops = self.prepared(pg, ops)?;
-        let pass = self.extending(true);
-        self.ledger.trial(label, &ops, pass, read).map_err(|e| CmdError::refused(e.to_string()))
+        let last = self.extending(true);
+        self.ledger.trial(label, &ops, passes(&last), read).map_err(|e| CmdError::refused(e.to_string()))
     }
 
     /// The ops a transaction starts from, checked: refused while a command is running or when they
@@ -408,14 +408,15 @@ impl Project {
         if std::mem::take(&mut self.faults.panic_in_command) {
             crate::fault_panic();
         }
-        // The numbering pass and the titles of strip pages extend the same transaction.
-        let pass = self.extending(numbering);
+        // The passes extend the same transaction.
+        let last = self.extending(numbering);
+        let passes = passes(&last);
         let pending = self.derived.begin(self.ledger.document(), &ops);
         let numbers = ecad_electrical::wires::kept_number::NumbersBefore::of(self.ledger.document(), &ops);
         let renewed = self.ledger.nets_renewed();
         let committed = match kind {
-            Some(k) => self.ledger.commit_merge(self.caller.author.clone(), label, k, ops, now_ms()),
-            None => self.ledger.commit_extended(self.caller.author.clone(), label, ops, now_ms(), pass),
+            Some(k) => self.ledger.commit_merge(self.caller.author.clone(), label, k, ops, now_ms(), passes),
+            None => self.ledger.commit_extended(self.caller.author.clone(), label, ops, now_ms(), passes),
         };
         let tx = committed
             .map_err(|e| {
@@ -543,6 +544,12 @@ fn fidelity_mismatches(committed: &Drawing, projected: &Drawing, amended: &BTree
     out.extend(b.keys().filter(|h| !a.contains_key(h) && !amended.contains(h)));
     out.sort();
     out
+}
+
+/// The passes that extend a transaction: each strip's list of items follows its drawing first, and `last`
+/// ([`Project::extending`]) once the edit's own rules have run.
+pub(super) fn passes(last: ecad_model::Pass<'_>) -> ecad_model::Passes<'_> {
+    ecad_model::Passes { first: Some(&ecad_electrical::terminal_strips::items::follow), last: Some(last) }
 }
 
 /// Whether the step labelled `label` writes the difference of two states (a merge, an update from a branch, a Restore),

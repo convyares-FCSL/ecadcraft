@@ -126,7 +126,7 @@ fn scenario_s1_to_s16() {
     let sym_item = h.symbol_item(c2);
     let sym = h.handle_of(p1, sym_item);
     h.run("copyclip", json!({"handles": [sym.hex()]})).unwrap();
-    let base = h.s.clipboard_base;
+    let base = h.s.clipboard.as_ref().unwrap().base;
     let before = h.doc();
     h.run("pasteclip", json!({"at": [base.x, base.y - 60.0]})).unwrap();
     let after = h.doc();

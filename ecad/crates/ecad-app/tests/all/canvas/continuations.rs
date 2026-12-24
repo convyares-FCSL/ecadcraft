@@ -27,7 +27,7 @@ fn view(h: &mut H, x0: f64, y0: f64, x1: f64, y1: f64) {
     let height = (y1 - y0).max((x1 - x0) * hpx / w) * 1.08;
     if let Ok(st) = h.state_mut().cad.session.state_mut() {
         let centre = ecad_canvas::geom::Vec2::new((x0 + x1) / 2.0, (y0 + y1) / 2.0);
-        let _ = st.set_view(ecad_canvas::View { center: centre, height, twist: 0.0 });
+        let _ = st.set_view(ecad_canvas::View { center: centre, height });
     }
     h.run_steps(4);
 }
@@ -42,7 +42,7 @@ fn page_of(v: &Value) -> PageId {
 fn continuation_arrows_draw_their_other_ends_and_captions() {
     let deltas: crate::canvas::mouse::Deltas = Arc::default();
     let mut h = Harness::builder()
-        .with_context_setup(ecad_canvas::view::framework::install_headless)
+        .with_context_setup(ecad_app::shell::runtime::install_headless)
         .with_size(vec2(1920.0, 1080.0))
         .renderer(crate::canvas::mouse::Collect(deltas.clone()))
         .build_ui_state(

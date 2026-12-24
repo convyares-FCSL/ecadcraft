@@ -14,7 +14,7 @@ fn start(path: &str, stored: Option<&str>) -> H {
     let mut t = App::with_file(None, path).unwrap();
     t.hover.delay = 0.0;
     t.shell.load(stored, None);
-    crate::common::harness(crate::common::Opts::new().size(1600.0, 1000.0).chrome(false).app(t))
+    crate::common::harness(crate::common::Opts::new().size(1600.0, 1000.0).app(t))
 }
 
 fn demo_path() -> (tempfile::TempDir, String) {

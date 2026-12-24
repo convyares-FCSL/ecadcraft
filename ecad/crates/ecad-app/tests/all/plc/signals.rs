@@ -24,7 +24,7 @@ const TAGS: &str = include_str!("../../../../../tests/fixtures/plc/P56-tags.csv"
 
 fn harness(deltas: Deltas) -> H {
     let mut h = Harness::builder()
-        .with_context_setup(ecad_canvas::view::framework::install_headless)
+        .with_context_setup(ecad_app::shell::runtime::install_headless)
         .with_size(egui::vec2(1920.0, 1080.0))
         .with_step_dt(1.0 / 60.0)
         .renderer(Collect(deltas))
@@ -143,7 +143,7 @@ fn project_plc_shows_the_rack_the_card_and_its_signal_list() {
             "Address",
             "PLC variable",
             "Description",
-            "PLC type",
+            "Channel type",
             "Signal",
             "Min",
             "Max",

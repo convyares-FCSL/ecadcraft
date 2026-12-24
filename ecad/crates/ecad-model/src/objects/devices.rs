@@ -318,13 +318,8 @@ impl DeviceType {
             DeviceType::Indicator(i) => DeviceType::Indicator(i.unrated()),
             DeviceType::PowerSupply(p) => DeviceType::PowerSupply(p.unrated()),
             DeviceType::Busbar(_) => DeviceType::Busbar(Busbar::default()),
-            // A strip's ratings are its fuse positions'; its jumper bars, accessories, parts and offer stay.
-            DeviceType::TerminalStrip(s) => DeviceType::TerminalStrip(TerminalStrip {
-                fuses: Default::default(),
-                numbering: Default::default(),
-                numbering_at: Default::default(),
-                ..s.clone()
-            }),
+            // A strip's ratings are its fuses'; what is on its rail, its jumper bars, parts and offer stay.
+            DeviceType::TerminalStrip(s) => DeviceType::TerminalStrip(s.unrated()),
             DeviceType::Connector(_) | DeviceType::PlcRack(_) | DeviceType::PlcModule(_) | DeviceType::General => self.clone(),
         }
     }
@@ -494,8 +489,8 @@ pub use indicator::{Indicator, IndicatorColour, SignalType};
 pub use ip_code::IpCode;
 
 pub use terminal_strip::{
-    BAR_LENGTHS, CARD_SIZES, GapItem, LevelLabel, MAX_LEVEL_LABEL, MAX_OFFER, MAX_PLACE_ITEMS, PositionLabel, StripAccessories, StripDefaults,
-    StripPart, TerminalNumbering, TerminalStrip, TerminalTypeRef, TypeCount, TypePart,
+    Accessory, BAR_LENGTHS, BlockFunction, CARD_SIZES, GapItem, LevelLabel, MAX_LEVEL_LABEL, MAX_OFFER, MAX_PLACE_ITEMS, PositionLabel,
+    StripDefaults, StripItem, StripItemKind, StripPart, TerminalBlock, TerminalNumbering, TerminalStrip, TerminalTypeRef, TypeCount, TypePart,
 };
 
 /// A connector: its family, pins and the part of each half.
@@ -640,14 +635,20 @@ static PLC_RACK_FIELDS: &[RatingField] = &[
     rating_field!("power", "Power", Datasheet, crate::geometry::units::Watts, DeviceType::PlcRack(r) => r.power),
 ];
 
-/// A PLC module's rating fields, from its datasheet: it has no rating line.
-static PLC_MODULE_FIELDS: &[RatingField] = &[rating_field!(
-    "backplane_current",
-    "Backplane current",
-    Datasheet,
-    crate::geometry::units::MilliAmps,
-    DeviceType::PlcModule(m) => m.backplane_current
-)];
+/// A PLC module's rating fields, from its datasheet: it has no rating line. One can draw nothing from the backplane.
+static PLC_MODULE_FIELDS: &[RatingField] = &[RatingField {
+    word: "backplane_current",
+    label: "Backplane current",
+    source: FieldSource::Datasheet,
+    ty: fields::FieldType::SmallCurrent,
+    marker: Marker::None,
+    get: |t| if let DeviceType::PlcModule(m) = t { fields::shown(m.backplane_current) } else { None },
+    set: |t, v| {
+        let DeviceType::PlcModule(m) = t else { return Err(fields::FieldError::NotHere) };
+        fields::put_draw(&mut m.backplane_current, v)
+    },
+    reads: |v| fields::put_draw(&mut None, Some(v)).is_ok(),
+}];
 
 static CONNECTOR_FIELDS: &[RatingField] = &[
     rating_field!("current", "Rated current per contact", Datasheet, crate::geometry::units::Amps, DeviceType::Connector(c) => c.rated_current),

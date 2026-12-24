@@ -3,20 +3,20 @@
 Layer: Engine
 
 ## Purpose
-The link between the ECAD project and CADCraft's drawing engine. It draws each page from the model,
-turns CADCraft edits into ECAD transactions, owns undo, redo and save, and runs the ECAD commands.
-It reaches CADCraft through `ecad-canvas`, and it has no UI.
+The link between the ECAD project and the canvas. It draws each page from the model,
+turns edits of the drawing into ECAD transactions, owns undo, redo and save, and runs the ECAD commands.
+It uses `ecad-canvas` without its view, and it has no UI.
 
 ## Contents
 - `project/`, `access.rs`: `Project` owns the document and the open page drawings, with its session state in groups (`project/parts.rs`: storage, display, counts, frame, indexes, defaults, asks, caller); `ProjectHandle` is the only way to reach it from outside, under a lock. `project/journal.rs` writes the recovery journal on its own thread and puts back what one holds on open; `project/autosave.rs` writes the file by itself ([saving](../../docs/design/saving.md)).
-- `translate/`, `history/`, `file.rs`: turning CADCraft commits into transactions, undo and redo, versions, branches and merging, and the `.ecad` file bound to a project.
+- `translate/`, `history/`, `file.rs`: turning drawing commands' changes into transactions, undo and redo, versions, branches and merging, and the `.ecad` file bound to a project.
 - `commands/`, `generic.rs`: the command registry and shared helpers, and the one runner of the generic commands declared in `ecad-electrical`.
 - `pointer/`: what is under the cursor and the running tool's intent, marks drawn over pages, hover text, and what the click-based forms share (picking, capture, previews). Each form is in its feature area's `interact` module; the forms no feature owns (connect, convert, wire, add connection point) are in `properties/forms/`.
-- `convert.rs`: building CADCraft entities from what the rules decide (with each feature area's `draw` module).
+- `convert.rs`: building the canvas's shapes from what the rules decide (with each feature area's `draw` module).
 - Feature areas, each the engine half of the same area in `ecad-electrical` (its session commands, drawing and click forms): `cables/`, `checks.rs`, `connectors/`, `continuations/`, `devices/`, `locations/`, `pages/`, `plc/`, `properties/`, `references/`, `releases/`, `reports/`, `styles/`, `symbols/`, `terminal_strips/`, `title_blocks/`, `wires/`.
 - `agent/`: the write gate and bridge for agents (shared by the window and `ecad-mcp`).
 - `background.rs`, `warm.rs`: work off the UI thread and the kept views' first builds.
-- `export/`: Print Book (PDF).
+- `export/`: Print Book (PDF) and pages as DXF, through `craft-pdf` and `craft-dxf`.
 - `dev/`: the debugger's copies and checks, verify, the snapshot, and `test_support` (`ProjectBuilder`, for tests of this and later crates).
 
 ## Must not depend on

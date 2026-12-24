@@ -90,27 +90,27 @@ pub(crate) fn by_id<'a>(id: &str) -> egui_kittest::kittest::By<'a> {
 /// `block_label.<position>.<level>`, `jumper.bar` and `marker.per_card` (the sizes), `<item>.part_number` (an
 /// accessory's part), `offer`.
 pub(crate) fn strip_text(s: &ecad_model::objects::devices::TerminalStrip, key: &str) -> Option<String> {
-    use ecad_model::naming::words::Word;
-    let gaps = |v: &[ecad_model::objects::devices::GapItem]| (!v.is_empty()).then(|| v.iter().map(|g| g.word()).collect::<Vec<_>>().join(","));
-    let a = &s.accessories;
+    use ecad_electrical::terminal_strips::accessories::Spot;
+    let labels: Vec<String> = s.blocks().map(|(_, b)| b.label.to_string()).collect();
+    let at = |spot: Spot| Some(spot.items(s, &labels).iter().map(|a| a.key()).collect::<Vec<_>>().join(",")).filter(|t| !t.is_empty());
     match key {
-        "acc.start" => return gaps(&a.start),
-        "acc.end" => return gaps(&a.end),
+        "acc.start" => return at(Spot::Start),
+        "acc.end" => return at(Spot::End),
         "jumper.bar" => return s.bar_length.map(|n| n.to_string()),
         "marker.per_card" => return s.marker_card.map(|n| n.to_string()),
         "offer" => return ecad_electrical::terminal_strips::Offer::of_entries(&s.offer).map(|o| o.text()),
         _ => {}
     }
     if let Some(l) = key.strip_prefix("acc.after.") {
-        return a.after.iter().find(|(k, _)| k.as_str() == l).and_then(|(_, v)| gaps(v));
+        return at(Spot::After(l.to_string()));
     }
     if let Some(l) = key.strip_prefix("acc.on.") {
-        return a.markers.iter().any(|k| k.as_str() == l).then(|| "marker".to_string());
+        return at(Spot::On(l.to_string()));
     }
     if let Some(rest) = key.strip_prefix("jumper_bar.") {
         let (n, part) = rest.split_once('.').map_or((rest, false), |(n, f)| (n, f == "part_number"));
         let j = s.jumper_bars.get(&n.parse::<u32>().ok()?)?;
-        return if part { j.part.as_ref().and_then(|p| p.part_number()).map(str::to_string) } else { Some(j.positions.text()) };
+        return if part { j.part.as_ref().and_then(|p| p.part_number()).map(str::to_string) } else { Some(s.positions_of(j).text()) };
     }
     if let Some((p, n)) = key.strip_prefix("block_label.").and_then(|r| r.rsplit_once('.')) {
         return s.level_label(p, n.parse().ok()?).map(|l| l.as_str().to_string());
@@ -120,7 +120,7 @@ pub(crate) fn strip_text(s: &ecad_model::objects::devices::TerminalStrip, key: &
         return s.terminal_part(ecad_electrical::terminal_strips::terminal_blocks::type_ref(t)).and_then(|l| l.part_number()).map(str::to_string);
     }
     if let Some(item) = key.strip_suffix(".part_number") {
-        let p = ecad_model::objects::devices::StripPart::parse(item)?;
+        let p = <ecad_model::objects::devices::StripPart as ecad_model::Word>::parse(item)?;
         return s.parts.get(&p).and_then(|l| l.part_number()).map(str::to_string);
     }
     None

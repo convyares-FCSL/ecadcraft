@@ -1,7 +1,7 @@
-//! The canvas: ECAD's painter layer over the page that CADCraft draws through
-//! its drawing seam. It sets CADCraft's drawing-area preferences from the
-//! tokens (the paper or dark sheet, the selection colour, no ViewCube or grid; a page has no UCS icon), then
-//! paints what CADCraft's marks cannot: the sheet's surround and shadow, the 5 mm dot grid, the
+//! The canvas: ECAD's painter layer over the page, which the page view draws through
+//! its drawing seam. It sets the page view's drawing-area preferences from the
+//! tokens (the paper or dark sheet, the selection colour, no grid), then
+//! paints what the page view's marks cannot: the sheet's surround and shadow, the 5 mm dot grid, the
 //! error and warning markers, the provisional underline, the dashed outlines of a device's other
 //! placements on the page, and the companion leader line. Wire colours are drawing content (they
 //! print in colour mode), so the page's projection draws them for the sheet the project is shown
@@ -132,7 +132,7 @@ pub fn with_state<R>(ctx: &egui::Context, f: impl FnOnce(&mut State) -> R) -> R 
 }
 
 /// Apply the canvas preferences and paint the overlay over the page in `page_rect` (`None`: the
-/// page is not shown). Called once a frame, right after CADCraft's drawing.
+/// page is not shown). Called once a frame, right after the page view's drawing.
 pub fn paint(t: &mut App, ui: &mut egui::Ui, page_rect: Option<Rect>) {
     apply_preferences(t);
     let ctx = ui.ctx().clone();
@@ -166,13 +166,12 @@ pub fn paint(t: &mut App, ui: &mut egui::Ui, page_rect: Option<Rect>) {
     }
 }
 
-/// The sheet's colours, the selection colour, the connection points' rings and CADCraft's view switches, every
-/// frame (cheap assignments). The ViewCube and grid return with the developer switch; a page keeps its UCS icon
-/// off (UCSICON 0 in its drawing).
+/// The sheet's colours, the selection colour and the connection points' rings, every frame (cheap assignments). ECAD
+/// draws the sheet's grid itself, so the canvas's own stays off.
 fn apply_preferences(t: &mut App) {
     let sheet = t.shell.state.sheet;
     let tokens = sheet.tokens();
-    t.cad.options.model_background = Some(ecad_widgets::color(tokens.sheet));
+    t.cad.options.background = Some(ecad_widgets::color(tokens.sheet));
     t.cad.options.selection_color = Some(ecad_widgets::color(tokens.selection));
     // The project is projected in the colours of the sheet it is shown on: tell it, and redraw,
     // on a change. With no page window open there is nothing to redraw; the sheet is kept for the
@@ -194,11 +193,7 @@ fn apply_preferences(t: &mut App) {
     {
         let _ = p.configure(&mut t.cad.session, |p| p.display.show_points = points);
     }
-    let chrome = t.shell.state.cad_chrome;
-    t.cad.ui.show_viewcube = chrome;
-    if !chrome {
-        t.cad.session.settings.gridmode = false;
-    }
+    t.cad.session.settings.gridmode = false;
 }
 
 /// Read the shown page's painted content again when the cache key moved. Whether only the
@@ -278,7 +273,7 @@ fn first_open_zoom(t: &mut App, st: &mut State, rect: Rect) {
     t.fit_sheet_in(rect);
 }
 
-/// Give CADCraft's font table the sheet font (`ecad_engine::install` does it too, and a
+/// Give the page view's font table the sheet font (`ecad_engine::install` does it too, and a
 /// print). Whether it is registered.
 pub fn register_sheet_faces() -> bool {
     ecad_engine::styles::draw::register_sheet_font()
