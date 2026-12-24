@@ -158,7 +158,6 @@ mod kind_tests {
             ("print.contact_table_descriptions", &["shown", "hidden"]),
             (crate::releases::revisions::PENDING_KEY, &["star", "draft", "off"]),
             ("print.colour", &["mono", "colour"]),
-            ("rating.system", &["ac1", "ac3", "dc"]),
             ("terminal_block.plan.style", &["table", "graphic"]),
             ("bom.lines", &["flat", "nested"]),
         ];

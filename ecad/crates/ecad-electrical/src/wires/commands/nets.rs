@@ -461,6 +461,10 @@ pub struct WiresettingsReply {
     /// The prefix of wires of no potential (none: no prefix).
     #[serde(default)]
     pub unclassified_prefix: Option<wiring::NumberPrefix>,
+    /// What feeds the mains potentials; `setdefault` with the key `wiring.incoming_supply` sets it, and the rows that
+    /// follow it change with it.
+    #[serde(default)]
+    pub incoming: crate::wires::incoming::IncomingSetting,
     /// The potentials table.
     pub potentials: Vec<PotentialSetting>,
 }

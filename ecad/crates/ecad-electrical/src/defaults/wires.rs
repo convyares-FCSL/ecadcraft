@@ -213,6 +213,18 @@ pub(crate) fn cable_glands(doc: &ecad_model::Document) -> Vec<Gland> {
     glands(&ecad_model::registry::resolve(doc, &CABLE_GLANDS, ecad_model::registry::Scope::project()).text()).unwrap_or_default()
 }
 
+/// `wiring.incoming_supply`: what feeds the project's mains potentials (`400/230 V 3~ 50 Hz`), or `none`
+/// ([`crate::wires::incoming`]); no built-in choice, as countries differ.
+pub static INCOMING_SUPPLY: Entry = Entry {
+    key: "wiring.incoming_supply",
+    label: "Incoming supply",
+    group: "Wires",
+    kind: Kind::Parsed { max_chars: 64, parse: |s| crate::wires::incoming::read(s).is_ok() },
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
 /// The project only: the numbering pass in `ecad_model` reads these three from the project
 /// ([`ecad_model::connectivity::wiring::Numbering`]), so a standard may not set them.
 const PROJECT: &[Level] = &[Level::Project];
@@ -269,6 +281,7 @@ pub static CABLE_TEXT_LEG_MIN: Entry = Entry {
 /// Every entry of this file, in the order `defaults` lists them.
 pub static ENTRIES: &[&Entry] = &[
     &WIRE_JOIN,
+    &INCOMING_SUPPLY,
     &WIRING_LABEL_RULE,
     &WIRING_LABEL_MIN_LENGTH,
     &WIRING_LABEL_FORM,

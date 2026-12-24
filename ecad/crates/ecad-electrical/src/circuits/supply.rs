@@ -1,4 +1,4 @@
-//! The supply a volt drop uses, by one rule for a wire and a cable: what the potentials it is on give, and on a
+//! The supply a volt drop and the loaded conductors use, by one rule for a wire and a cable: what the potentials it is on give, and on a
 //! three-phase supply that they do not settle, what its loads are connected to. A cable's own `rating.voltage` and
 //! `rating.system`, typed together, win. Never a default.
 //!
@@ -29,7 +29,7 @@ use std::collections::BTreeSet;
 use ecad_model::Word as _;
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind, net_potential};
-use ecad_model::objects::wire::CircuitInputs;
+use ecad_model::objects::wire::{CircuitInputs, SupplySystem};
 use ecad_model::{CableId, ConnectionPointId, Document, NetKey, Node};
 
 use super::circuit::NoDrop;
@@ -70,13 +70,6 @@ pub(crate) struct Cores {
     pub(crate) supply: Option<Supply>,
 }
 
-impl Cores {
-    /// What the cores give for the loaded conductors of a rating table, unless the cable has its own system or voltage.
-    pub(crate) fn given_here(&self, inp: &CircuitInputs) -> Option<&Given> {
-        if inp.system.is_some() || inp.voltage.is_some() { None } else { self.given.as_ref() }
-    }
-}
-
 /// The nets of cable `k`'s cores.
 fn core_nets(doc: &Document, k: CableId) -> Vec<NetKey> {
     let conn = doc.connectivity();
@@ -90,11 +83,6 @@ pub(crate) fn nets_of(doc: &Document, s: RatedSubject) -> Vec<NetKey> {
         RatedSubject::Wire(c) => doc.connectivity().net_of_conductor(c).into_iter().collect(),
         RatedSubject::Cable(k) => core_nets(doc, k),
     }
-}
-
-/// What the potentials of cable `k`'s cores give.
-pub(crate) fn of_cores(doc: &Document, k: CableId) -> Cores {
-    of_nets(doc, core_nets(doc, k))
 }
 
 /// The row of net `n`'s potential in the potentials table; the outer `None`: no potential.
@@ -130,6 +118,24 @@ pub(crate) fn for_drop(
         (None, None) => given(),
         (Some(v), None) => given().ok().filter(|g| (g.0 - v).abs() < 1e-9).ok_or(NoDrop::Phases),
         (None, Some(system)) => given().ok().filter(|g| g.1 == system).ok_or(NoDrop::Voltage),
+    }
+}
+
+/// How many conductors of subject `s` are loaded: by its own system, else by its supply as its volt drop finds it (three
+/// on three-phase, two on single-phase and DC). A return or an earth alone goes by the supply typed on it. Else why it
+/// is not known.
+pub(crate) fn loaded(doc: &Document, s: RatedSubject, inp: &CircuitInputs, cores: &Cores, loads: &NetLoads) -> Result<u8, NoDrop> {
+    if let Some(system) = inp.system {
+        return Ok(system.loaded());
+    }
+    let nets = nets_of(doc, s);
+    match potentials_give(doc, &nets, cores, loads) {
+        Ok((_, system, _)) => Ok(if system == SupplySystem::Ac3.word() { 3 } else { 2 }),
+        Err(NoDrop::Return | NoDrop::Earth) => {
+            let typed = nets.iter().find_map(|n| row_of(doc, *n).flatten()?.supply).ok_or(NoDrop::Supply)?;
+            Ok(if matches!(typed, Supply::Ac3 { .. }) { 3 } else { 2 })
+        }
+        Err(why) => Err(why),
     }
 }
 

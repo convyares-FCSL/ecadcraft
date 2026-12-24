@@ -588,16 +588,11 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
     };
     let method: &'static str =
         if is_cable { inp.method.map(|m| m.word()).unwrap_or_else(|| project_word(doc, &defaults::rating::METHOD)) } else { "B1" };
-    // The loaded conductors: the subject's own system, else its cores' potentials, else the project's.
-    let cores = match s {
-        RatedSubject::Cable(k) => super::supply::of_cores(doc, k),
-        RatedSubject::Wire(_) => Cores::default(),
-    };
-    if !cores.mixed.is_empty() {
+    let cores = super::supply::of_nets(doc, super::supply::nets_of(doc, s));
+    if is_cable && !cores.mixed.is_empty() {
         issues.push(Issue::SupplyMixed(super::supply::mixed_words(&cores.mixed)));
     }
-    let system = inp.system.map(|s| s.word()).or(cores.given_here(&inp).map(|g| g.1)).unwrap_or_else(|| project_word(doc, &defaults::rating::SYSTEM));
-    let loaded: u8 = if system == "ac3" { 3 } else { 2 };
+    let loaded = super::supply::loaded(doc, s, &inp, &cores, &ctx.loads.power.0);
     let grouping_factor = |data: Option<&Dataset>, issues: &mut Vec<Issue>, factors: &mut Vec<Factor>| -> Option<f64> {
         match &bundling {
             Some((ecad_model::objects::wire::Bundling::Factor(f), from)) => {
@@ -696,8 +691,12 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
                         ));
                         None
                     }
-                    (Some(sz), Some(ins)) => match t.data.capacity(method, ins, loaded, sz) {
-                        None => {
+                    (Some(sz), Some(ins)) => match loaded.map(|loaded| (loaded, t.data.capacity(method, ins, loaded, sz))) {
+                        Err(why) => {
+                            issues.push(Issue::LoadedUnknown(why));
+                            None
+                        }
+                        Ok((loaded, None)) => {
                             issues.push(Issue::NoTable(
                                 Sentence::new(
                                     "{who}: Rating table '{table}' has no capacity for {size} mm\u{b2}, {method}, {insulation}, {loaded} loaded",
@@ -710,7 +709,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
                             ));
                             None
                         }
-                        Some(cap) => {
+                        Ok((_, Some(cap))) => {
                             table_value = Some((cap, sz, method));
                             let k_amb = if t.data.has_ambient(ins) {
                                 match t.data.ambient(ins, theta) {
@@ -763,7 +762,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
         && iz < i
         && !issues.iter().any(|x| matches!(x, Issue::TooHot { .. }))
     {
-        let larger = (basis == Basis::Table).then(|| larger_size(ctx, size, method, sh.max, loaded, &factors, i)).flatten();
+        let larger = loaded.ok().filter(|_| basis == Basis::Table).and_then(|n| larger_size(ctx, size, method, sh.max, n, &factors, i));
         issues.push(Issue::Under { larger });
     }
     if let (Some(l), Some(i)) = (load.as_ref(), i_n)
@@ -837,14 +836,6 @@ fn volt_drop_of(
     (load, device): (Option<Load>, Option<&Device>), issues: &mut Vec<Issue>,
 ) -> Result<VoltDrop, Vec<NoDrop>> {
     let power = &ctx.loads.power.0;
-    let of_wire;
-    let cores = match s {
-        RatedSubject::Cable(_) => cores,
-        RatedSubject::Wire(_) => {
-            of_wire = super::supply::of_nets(doc, super::supply::nets_of(doc, s));
-            &of_wire
-        }
-    };
     let supply = super::supply::for_drop(doc, s, inp, cores, power);
     if let Err(why @ (NoDrop::Return | NoDrop::Earth)) = supply {
         return Err(vec![why]);

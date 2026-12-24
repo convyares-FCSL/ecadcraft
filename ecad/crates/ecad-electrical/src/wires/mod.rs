@@ -37,6 +37,7 @@
 
 pub mod commands;
 pub mod hover;
+pub mod incoming;
 pub mod joining;
 pub mod kept_number;
 pub(crate) mod label_grid;

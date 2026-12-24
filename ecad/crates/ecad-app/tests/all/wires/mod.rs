@@ -1,4 +1,5 @@
 pub(crate) mod connector_half;
+pub(crate) mod incoming_supply;
 pub(crate) mod label_form;
 pub(crate) mod on_the_demo;
 pub(crate) mod rating;

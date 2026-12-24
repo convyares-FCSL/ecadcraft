@@ -2,7 +2,7 @@
 //!
 //! # Semantics
 //! - A device is fed by the supply typed on the potentials of the nets its connection points are
-//!   on ([`ecad_model::connectivity::supply`]). Potentials with no supply are left out; when the
+//!   on ([`ecad_model::connectivity::supply`]). Potentials with no supply, and earths, are left out; when the
 //!   supplied ones disagree, the device's supply is not known and nothing is compared.
 //! - A three-phase motor's rated voltage is compared with the supply's line-to-line voltage, a
 //!   single-phase motor's with its line-to-neutral voltage, within the project's tolerance
@@ -21,6 +21,7 @@
 use std::collections::BTreeSet;
 
 use ecad_model::connectivity::supply::Supply;
+use ecad_model::connectivity::wiring::PotentialKind;
 use ecad_model::geometry::units::{Hertz, Volts};
 use ecad_model::objects::devices::{Motor, Phases};
 use ecad_model::{DeviceId, DeviceType, Document};
@@ -60,7 +61,9 @@ pub(crate) fn fed(doc: &Document, c: DeviceId) -> Option<Fed> {
         .collect();
     let mut found: Option<Fed> = None;
     for id in names {
-        let Some(supply) = wiring.by_id(id).and_then(|p| p.supply) else { continue };
+        // The earth is the building's, whatever feeds the device.
+        let row = wiring.by_id(id).filter(|p| p.kind != Some(PotentialKind::Earth));
+        let Some(supply) = row.and_then(|p| p.supply) else { continue };
         match &found {
             None => found = Some(Fed { potential: wiring.potential_name(id), supply }),
             Some(f) if f.supply == supply => {}
