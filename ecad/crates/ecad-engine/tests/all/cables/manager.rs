@@ -871,7 +871,7 @@ fn not_drawn_is_info_and_a_warning_in_the_release_check() {
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(rows[0]["severity"], json!("info"));
     assert!(checks_of(&mut h, "core-open").is_empty(), "a type giving 4G raises no core-open while not drawn");
-    let release = h.cfg(ecad_engine::releases::release::check_rows);
+    let release = h.cfg(ecad_engine::releases::release::check_rows).open;
     let row: Vec<&ecad_electrical::checks::Check> = release.iter().filter(|c| c.kind == ecad_electrical::checks::Kind::CableNotDrawn).collect();
     assert_eq!(row.len(), 1);
     assert_eq!(row[0].severity(), Severity::Info);

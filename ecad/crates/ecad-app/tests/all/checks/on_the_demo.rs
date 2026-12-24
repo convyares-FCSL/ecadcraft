@@ -76,6 +76,15 @@ fn a_spare_core_is_a_warning_and_its_card_ends_with_one_stop() {
     assert!(cards.iter().all(|c| !c.contains("., ") && !c.ends_with("..")), "{cards:?}");
 }
 
+/// The menu that chooses the kinds listed is there once.
+#[test]
+fn the_checks_screen_has_one_show_menu() {
+    let (_tmp, mut h) = demo("one-show");
+    h.state_mut().show_checks();
+    h.run_steps(4);
+    assert_eq!(h.query_all_by_label_contains("All kinds").count(), 1);
+}
+
 /// A line from `at` to a point 7.5 mm away where nothing is, trying each direction in turn (a try whose end lands on
 /// another line, or on a line's free end so that it joins that line, is undone); the new line.
 fn free_line(h: &mut H, at: ecad_model::Pt) -> ecad_model::RouteId {

@@ -16,6 +16,7 @@
 //!
 //! Excludes: the cells' own graphics ([`crate::symbols`]) and texts ([`crate::plc::channel_texts`]).
 
+use crate::checks::Fill;
 use ecad_model::geometry::units::Degrees;
 use std::collections::BTreeMap;
 
@@ -482,8 +483,8 @@ pub(crate) fn through_checks(doc: &Document, c: DeviceId, tag: &str, m: &dyn Loo
                     at: route.first().copied(),
                     object: crate::checks::Object::Wire(w),
                     said: crate::checks::Sentence::new("Wire {wire} runs through {tag} channel {channel} to {other}")
-                        .with("wire", crate::cables::slash::wire_name(doc, w).trim_start_matches("wire ").to_string())
-                        .with("tag", tag.to_string())
+                        .with("wire", Fill::own(crate::cables::slash::wire_name(doc, w).trim_start_matches("wire ").to_string()))
+                        .with("tag", Fill::own(tag.to_string()))
                         .with("channel", i + first)
                         .with("other", other),
                     fix: None,
@@ -523,7 +524,7 @@ pub(crate) fn wide_checks(
                 said: crate::checks::Sentence::new(
                     "{tag}: addresses are wider than the {cell} mm cells at {height} mm (Settings \u{25b8} Standards \u{25b8} Text styles \u{25b8} address)",
                 )
-                .with("tag", tag.to_string())
+                .with("tag", Fill::own(tag.to_string()))
                 .with("cell", crate::checks::Fill::digits((cell_w * 10.0).round() / 10.0, 1))
                 .with("height", crate::checks::Fill::number(addr_h)),
                 fix: None,

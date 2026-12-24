@@ -292,6 +292,12 @@ pub(super) fn apply_tx_extended<R>(
             journal.extend(unlinked.clone(), &mut touched)?;
             wires.extend(unlinked);
         }
+        // What was ignored about an object goes with the object.
+        let orphaned = crate::objects::checks::orphaned(journal.doc);
+        if !orphaned.is_empty() {
+            journal.extend(orphaned.clone(), &mut touched)?;
+            wires.extend(orphaned);
+        }
         let extra = if wires.is_empty() {
             extend(journal.doc, ops)
         } else {

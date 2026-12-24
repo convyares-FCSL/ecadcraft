@@ -28,7 +28,7 @@ use ecad_model::{
 
 use ecad_model::Noun;
 use ecad_model::Word;
-use ecad_model::objects::devices::{Connector, ConnectorCheck, DeviceType, HalfPart};
+use ecad_model::objects::devices::{Connector, DeviceType, HalfPart};
 
 use crate::CmdError;
 use crate::checks::{Check, Fill, Fix, Kind as CheckKind, Object, Sentence};
@@ -61,27 +61,10 @@ pub(crate) const HALF_FIELDS: [&str; 3] = ["description", "maker", "part_number"
 /// Why a half takes no other field of a part.
 pub(crate) const HALF_HAS_NO: &str =
     "a half's part has a description, a manufacturer and a manufacturer part number only. Name the connector to give it the rest.";
-/// The start of a connector's ignored-warning keys (`ignore.connector-family`;
-/// the Checks rows' Ignore button).
-pub(crate) const IGNORE_PREFIX: &str = "ignore.";
 
 /// Connector `c`'s own data (its type's), when it is a connector.
 pub fn connector_of(doc: &Document, c: DeviceId) -> Option<&Connector> {
     doc.devices().get(&c)?.device_type.as_connector()
-}
-
-/// The ignorable Checks row of `kind`, if it is one.
-pub(crate) fn ignorable(kind: CheckKind) -> Option<ConnectorCheck> {
-    match kind {
-        CheckKind::ConnectorFamily => Some(ConnectorCheck::Family),
-        CheckKind::ConnectorSize => Some(ConnectorCheck::Size),
-        _ => None,
-    }
-}
-
-/// Whether connector `c` ignores Checks rows of `kind`.
-pub fn ignores(doc: &Document, c: DeviceId, kind: CheckKind) -> bool {
-    ignorable(kind).is_some_and(|k| connector_of(doc, c).is_some_and(|x| x.ignored.contains(&k)))
 }
 
 /// The keys of the pin starters.
@@ -800,7 +783,7 @@ pub(crate) fn land_pin_in(
 // ---------------------------------------------------------------- properties
 
 /// The value `setprop` stores for a connector's naming default on device `c`, or `None` when `c` is
-/// not a connector or the key is not one (its pins, pin names, halves and ignored rows are fields:
+/// not a connector or the key is not one (its pins, pin names and halves are fields:
 /// [`with_field`]).
 ///
 /// # Errors
@@ -870,18 +853,18 @@ pub(crate) fn typed_names(names: &[String]) -> Result<Vec<ecad_model::objects::d
 }
 
 /// Whether `key` is one of a connector's own fields' `setprop` keys: `pins`, `pin_names`,
-/// `half.<s|p>.<field>`, `ignore.<row>`. (The retired `half.<s|p>.location` is the location
+/// `half.<s|p>.<field>`. (The retired `half.<s|p>.location` is the location
 /// override `location.socket` / `location.plug`: [`crate::locations::commands::locations::aspect_property`].)
 pub(crate) fn is_field_key(key: &str) -> bool {
-    key == PINS_KEY || key == PIN_NAMES_KEY || (key.starts_with(HALF_PREFIX) && !key.ends_with(".location")) || key.starts_with(IGNORE_PREFIX)
+    key == PINS_KEY || key == PIN_NAMES_KEY || (key.starts_with(HALF_PREFIX) && !key.ends_with(".location"))
 }
 
 /// Connector `d` (named `tag` in refusals) with the field `setprop`'s `key` names set to `value`
 /// (`None`, or blank, clears it).
 ///
 /// # Errors
-/// Not a connector; a pin count out of range; a bad pin name list; an unknown side, half field or
-/// row; text a field refuses.
+/// Not a connector; a pin count out of range; a bad pin name list; an unknown side or half
+/// field; text a field refuses.
 pub fn with_field(d: &Device, tag: &str, key: &str, value: Option<&str>) -> Result<Device, CmdError> {
     let mut out = d.clone();
     let DeviceType::Connector(x) = &mut out.device_type else {
@@ -923,21 +906,6 @@ pub fn with_field(d: &Device, tag: &str, key: &str, value: Option<&str>) -> Resu
             _ => {
                 return Err(CmdError::refused(format!("A half's field is one of {}: half.{letter}.description.", HALF_FIELDS.join(", "))));
             }
-        }
-    } else if let Some(row) = key.strip_prefix(IGNORE_PREFIX) {
-        let words = <ConnectorCheck as ecad_model::Word>::WORDS.join(" or ");
-        let k = <ConnectorCheck as ecad_model::Word>::parse(row).ok_or_else(|| {
-            let shown: String = row.chars().take(32).filter(|c| !c.is_control()).collect();
-            CmdError::refused(format!("A connector ignores {words}, not \"{shown}\"."))
-        })?;
-        let on = match value {
-            None => false,
-            Some(v) => ecad_model::naming::words::flag(v).ok_or_else(|| CmdError::refused(format!("`{key}` is yes or no.")))?,
-        };
-        if on {
-            x.ignored.insert(k);
-        } else {
-            x.ignored.remove(&k);
         }
     } else {
         return Err(CmdError::refused(format!("`{key}` is not a connector's field.")));
@@ -1053,8 +1021,8 @@ pub(crate) fn pins_drawn_twice(doc: &Document, c: DeviceId) -> Vec<Check> {
                         at,
                         object: Object::ConnectionPoint(*t),
                         said: Sentence::new("{pin} is drawn on pages {pages} with different wires")
-                            .with("pin", pin.clone())
-                            .with("pages", pages.join(", ")),
+                            .with("pin", Fill::own(pin.clone()))
+                            .with("pages", Fill::own(pages.join(", "))),
                         fix: Some(Fix::ConnectorNextPin(*t)),
                     }
                 }));
@@ -1068,7 +1036,7 @@ pub(crate) fn pins_drawn_twice(doc: &Document, c: DeviceId) -> Vec<Check> {
                     page,
                     at,
                     object: Object::ConnectionPoint(second),
-                    said: Sentence::new("{pin} is drawn twice").with("pin", pin),
+                    said: Sentence::new("{pin} is drawn twice").with("pin", Fill::own(pin)),
                     fix: Some(Fix::ConnectorNextPin(second)),
                 });
             }
@@ -1128,7 +1096,7 @@ pub fn checks(doc: &Document, c: DeviceId) -> Vec<Check> {
     if let (Some((_, _, s)), Some((rp, _, p))) = (half(Side::Socket), half(Side::Plug)) {
         let (fs, fp) = (family_of(s), family_of(p));
         let (page, at) = rep_at(doc, Some(*rp));
-        if fs != fp && !ignores(doc, c, CheckKind::ConnectorFamily) {
+        if fs != fp {
             let family = |f: Option<ConnectorFamily>| f.map_or(Fill::Word("Plain"), |f| Fill::Text(f.name().to_string()));
             out.push(Check {
                 kind: CheckKind::ConnectorFamily,
@@ -1136,17 +1104,16 @@ pub fn checks(doc: &Document, c: DeviceId) -> Vec<Check> {
                 at,
                 object: Object::Device(c),
                 said: Sentence::new("{tag}'s halves differ: {socket_family} {socket}, {plug_family} {plug}")
-                    .with("tag", tag.clone())
+                    .with("tag", Fill::own(tag.clone()))
                     .with("socket_family", family(fs))
                     .with("socket", Fill::Word(Side::Socket.word()))
                     .with("plug_family", family(fp))
                     .with("plug", Fill::Word(Side::Plug.word())),
-                fix: Some(Fix::IgnoreConnector(c, CheckKind::ConnectorFamily)),
+                fix: None,
             });
         }
         if let (Some(ns), Some(np)) = (size_of(s), size_of(p))
             && ns != np
-            && !ignores(doc, c, CheckKind::ConnectorSize)
         {
             out.push(Check {
                 kind: CheckKind::ConnectorSize,
@@ -1154,11 +1121,11 @@ pub fn checks(doc: &Document, c: DeviceId) -> Vec<Check> {
                 at,
                 object: Object::Device(c),
                 said: Sentence::new("{socket} has {ns} pins, {plug} has {np}")
-                    .with("socket", half_tag(doc, c, Side::Socket))
-                    .with("plug", half_tag(doc, c, Side::Plug))
+                    .with("socket", Fill::own(half_tag(doc, c, Side::Socket)))
+                    .with("plug", Fill::own(half_tag(doc, c, Side::Plug)))
                     .with("ns", ns)
                     .with("np", np),
-                fix: Some(Fix::IgnoreConnector(c, CheckKind::ConnectorSize)),
+                fix: None,
             });
         }
     }
@@ -1196,7 +1163,7 @@ pub fn checks(doc: &Document, c: DeviceId) -> Vec<Check> {
                 } else {
                     Sentence::new("{tag}: {n} pins have no mate ({pins})").with("n", n)
                 }
-                .with("tag", tag.clone())
+                .with("tag", Fill::own(tag.clone()))
                 .with("pins", pins),
                 fix: lacking.map(|side| Fix::PlaceMates(c, side)),
             });
@@ -1213,7 +1180,7 @@ pub fn checks(doc: &Document, c: DeviceId) -> Vec<Check> {
                 page,
                 at,
                 object: Object::Device(c),
-                said: Sentence::new("{tag} has pin {v} beyond its {n} pins").with("tag", tag.clone()).with("v", v).with("n", n),
+                said: Sentence::new("{tag} has pin {v} beyond its {n} pins").with("tag", Fill::own(tag.clone())).with("v", v).with("n", n),
                 fix: u32::try_from(v).ok().map(|v| Fix::SetPins(c, v)),
             });
         }

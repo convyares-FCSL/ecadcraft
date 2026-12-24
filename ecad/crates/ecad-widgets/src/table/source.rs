@@ -389,6 +389,12 @@ pub trait TableSource {
         true
     }
 
+    /// The chip whose rows stay out of the list, its other chips' counts and All until it is switched on; then only they
+    /// show (`Ignored`).
+    fn apart(&self) -> Option<usize> {
+        None
+    }
+
     /// How the search text matches row `key`, when the source has its own rule (`k1` finds
     /// `-K01`). `None`: the table's rule, any shown text containing the query.
     fn matches(&self, _key: Self::Key, _query: &str) -> Option<bool> {

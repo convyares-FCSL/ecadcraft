@@ -78,8 +78,8 @@ A connector that belongs to a device (a sensor's own plug) is that device's [sub
 A pin drawn again with the same wire or net is fine and has no row. ECAD never draws a pin a second time itself; two
 branches that each drew it give one when they are merged.
 
-The family and size rows can be ignored per connector (`setprop` key `ignore.connector-family` or
-`ignore.connector-size`).
+A family or size row that is meant (an adapter between them) can be ignored like any other
+([Checks](checks.md#ignoring-a-row)).
 
 ## Command window
 

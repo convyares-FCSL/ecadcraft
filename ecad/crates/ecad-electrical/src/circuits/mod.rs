@@ -185,11 +185,7 @@ impl RatedSubject {
 
     /// Its words in a row: the wire number (or `wire`), the cable tag.
     pub fn words(self, doc: &Document) -> String {
-        match self.fill(doc) {
-            crate::checks::Fill::Text(t) => t,
-            crate::checks::Fill::Word(w) => w.to_string(),
-            _ => String::new(),
-        }
+        self.fill(doc).as_text().unwrap_or_default().to_string()
     }
 
     /// What a screen sentence puts for it: the wire number or cable tag as written, else the word `wire`, which the
@@ -206,8 +202,8 @@ impl RatedSubject {
                     let conn = doc.connectivity();
                     conn.net_of_conductor(c).and_then(|n| conn.net(n)).and_then(|n| ecad_model::connectivity::wiring::net_number(doc, n))
                 })
-                .map_or(Fill::Word("wire"), Fill::Text),
-            RatedSubject::Cable(k) => Fill::Text(crate::cables::cable_title(doc, k)),
+                .map_or(Fill::own(Fill::Word("wire")), Fill::own),
+            RatedSubject::Cable(k) => Fill::own(crate::cables::cable_title(doc, k)),
         }
     }
 }
@@ -305,10 +301,10 @@ pub enum Issue {
     DeviceMissing(String),
     /// No device found (`true`: the trace stopped at its bound).
     NoDevice(bool),
-    TwoDevices(String, String),
+    TwoDevices((DeviceId, String), (DeviceId, String)),
     /// A device whose rating does not read.
     DeviceUnread(DeviceId, String),
-    NamedDevice(String),
+    NamedDevice(DeviceId, String),
     /// A subject with no rated current (counted project-wide; its row is the count's).
     NoData,
     /// The basis is a rating table and none is chosen.
@@ -328,7 +324,7 @@ pub enum Issue {
     /// A cable with no load and no device.
     NoCurrent,
     /// The cores' line potentials are on different supplies: `L1 (400/230 V 3~) and 24V (24 V DC)`.
-    SupplyMixed(String),
+    SupplyMixed(Vec<(String, ecad_model::connectivity::supply::Supply)>),
     /// One line of a three-phase supply with a neutral core, and the supply has no line-to-neutral
     /// voltage typed: `L1 of 400 V 3~`.
     SupplyNoVoltage(String, Option<String>),

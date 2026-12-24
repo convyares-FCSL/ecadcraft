@@ -509,9 +509,8 @@ fn checks_fixes_and_typed_search() {
     h.run("place", json!({"symbol": "m12p5", "device": c.hex(), "at": [50, 150]})).unwrap();
     let rows = ecad_engine::checks::all(&h.doc(), 1e-6);
     let fam = rows.iter().find(|r| r.kind.name() == "connector-family").expect("family row");
-    assert!(matches!(fam.fix, Some(ecad_electrical::checks::Fix::IgnoreConnector(..))));
-    h.run("setprop", json!({"device": c.hex(), "key": "ignore.connector-family", "value": "yes"})).unwrap();
-    assert!(ecad_engine::checks::all(&h.doc(), 1e-6).iter().all(|r| r.kind.name() != "connector-family"));
+    h.run("ignorecheck", json!({"finding": fam.finding()})).unwrap();
+    assert!(ecad_engine::checks::all(&h.doc(), 1e-6).iter().all(|r| r.kind.name() != "connector-family"), "ignored, it leaves the rows");
     let lone = ecad_engine::checks::all(&h.doc(), 1e-6).into_iter().find(|r| r.kind.name() == "connector-lone-pin").expect("lone row");
     assert_eq!(lone.fix, Some(ecad_electrical::checks::Fix::PlaceMates(c, Side::Plug)));
     let d = h.doc();
@@ -520,15 +519,18 @@ fn checks_fixes_and_typed_search() {
     assert_eq!(ecad_electrical::devices::json::devices(&d, Some(&format!("{tag}.P"))), vec![c]);
 }
 
-/// `pin_names` and `ignore.<check kind>` survive saving and opening, and still act after it.
+/// `pin_names` and an ignored row survive saving and opening, and still act after it.
 #[test]
-fn pin_names_and_ignore_keys_round_trip() {
+fn pin_names_and_an_ignored_row_round_trip() {
     let tmp = tempfile::Builder::new().prefix("ecad-044-roundtrip-").tempdir().unwrap();
     let dir = tmp.path().to_path_buf();
     let mut h = H::new(4425);
     let c: DeviceId = id(&row(&mut h, json!({"halves": "socket", "family": "dsub", "pins": 9})), "device");
     h.run("setprop", json!({"device": c.hex(), "key": "pin_names", "value": "A,B,C,D,E,F,G,H,J"})).unwrap();
-    h.run("setprop", json!({"device": c.hex(), "key": "ignore.connector-family", "value": "yes"})).unwrap();
+    h.run("place", json!({"symbol": "m12p5", "device": c.hex(), "at": [50, 150]})).unwrap();
+    let family = |rows: Vec<ecad_electrical::checks::Check>| rows.into_iter().find(|r| r.kind.name() == "connector-family");
+    let row = family(ecad_engine::checks::all(&h.doc(), 1e-6)).expect("family row");
+    h.run("ignorecheck", json!({"finding": row.finding(), "reason": "adapter fitted"})).unwrap();
     let path = dir.join("roundtrip.ecad").display().to_string();
     h.cfg(|p| p.storage.persistence = ecad_engine::Persistence::File);
     h.s.execute("saveas", &json!({"path": path})).unwrap();
@@ -542,9 +544,9 @@ fn pin_names_and_ignore_keys_round_trip() {
     let doc = project.read(&mut s, |p, _| p.ledger.document().clone()).unwrap();
     let after = &doc.devices()[&c];
     assert_eq!(after.device_type, before.device_type);
-    assert_eq!(after.value("ignore.connector-family").as_deref(), Some("yes"));
     assert_eq!(connectors::pin_names(&doc, c), Some(["A", "B", "C", "D", "E", "F", "G", "H", "J"].map(String::from).to_vec()));
-    assert!(connectors::ignores(&doc, c, ecad_electrical::checks::Kind::ConnectorFamily));
+    assert!(family(ecad_engine::checks::all(&doc, 1e-6)).is_none(), "still ignored");
+    assert_eq!(doc.ignored().get(&row.finding()).and_then(|i| i.reason.as_ref()).map(|r| r.to_string()).as_deref(), Some("adapter fitted"));
     drop(project);
 }
 

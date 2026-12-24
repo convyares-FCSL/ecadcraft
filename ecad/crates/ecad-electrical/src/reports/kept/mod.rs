@@ -96,6 +96,10 @@ pub struct ReportModels {
     pub sorts: std::sync::Arc<std::sync::atomic::AtomicU64>,
     /// The location box rows by severity (warnings, info): kept with the rows (the badge).
     box_counts: [usize; 2],
+    /// What the project turned off and ignored: [`ReportModels::checks`] leaves those rows out.
+    choice: crate::checks::choice::Choice,
+    /// The open rows by severity, while anything is off or ignored.
+    open_counts: Option<[usize; 3]>,
     /// Bumped only when the check rows may read differently (the Release dialog).
     pub checks_changed: u64,
     /// Cable Checks rows, kept: `too-many-cores` warnings, `core-twice` warnings, and
@@ -204,6 +208,7 @@ impl ReportModels {
         o.stale_starters = crate::symbols::starter_update::stale(doc).len();
         o.blanks = crate::required_fields::blanks::Blanks::build(doc, &o.devices, o.wires.values().map(wire_blanks));
         o.blanks.set_kept(o.cable_checks[2], &o.strips);
+        o.set_choice(doc, o.checks_changed);
         o
     }
 
@@ -254,6 +259,7 @@ impl ReportModels {
             | Effect::Style { .. }
             | Effect::Standard { .. }
             | Effect::FieldRule { .. }
+            | Effect::CheckChoice
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }
@@ -287,6 +293,7 @@ impl ReportModels {
             | Effect::Style { .. }
             | Effect::Standard { .. }
             | Effect::FieldRule { .. }
+            | Effect::CheckChoice
             | Effect::Project { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }

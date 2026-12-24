@@ -18,14 +18,24 @@
 
 use std::fmt;
 
+use ecad_model::objects::checks::About;
+
 /// The template of a row that only names its subject.
 const SUBJECT: &str = "{subject}";
+/// The fact of a row whose figure is worked out from only the loads whose current is known: known in full, the same
+/// figure is another finding.
+pub(crate) const KNOWN_LOADS_ONLY: &str = "known loads only";
+/// The name of a value no template shows ([`Sentence::also`]).
+const UNSAID: &str = "unsaid";
 
 /// What a placeholder stands for.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Fill {
     /// Text the author wrote or Core derived from names (a tag, a net, a wire, a place): shown as it is.
     Text(String),
+    /// The name or the place of objects (`-K1`, `Rail 2`, `/3.D5`), with their ids where the row's own object is not the
+    /// one named: a finding is known by the ids, never by the name ([`Fill::own`], [`Fill::name`]).
+    Name(Box<Fill>, Vec<About>),
     /// A number with at most `decimals` decimals, trailing zeros dropped.
     Number(f64, u32),
     /// An English word the catalog translates when shown (`open`, `Motor circuit breaker`).
@@ -113,6 +123,41 @@ impl From<Sentence> for Fill {
 }
 
 impl Fill {
+    /// The name of what the row is about, or a place: no part of what makes the finding the same.
+    pub fn own(text: impl Into<Fill>) -> Self {
+        Fill::Name(Box::new(text.into()), Vec::new())
+    }
+
+    /// `text`, naming the object `of`.
+    pub fn name(of: About, text: impl Into<Fill>) -> Self {
+        Fill::Name(Box::new(text.into()), vec![of])
+    }
+
+    /// `text`, naming the objects `of`; with none of them known, the text is what tells the row apart.
+    pub fn names(of: impl IntoIterator<Item = About>, text: impl Into<Fill>) -> Self {
+        let of: Vec<About> = of.into_iter().collect();
+        if of.is_empty() { text.into() } else { Fill::Name(Box::new(text.into()), of) }
+    }
+
+    /// The same objects, shown as `text`.
+    #[must_use]
+    pub fn shown(self, text: impl Into<Fill>) -> Self {
+        match self {
+            Fill::Name(_, of) => Fill::names(of, text),
+            _ => text.into(),
+        }
+    }
+
+    /// The objects it names and the facts it states, added to `about` and `facts`.
+    fn state(&self, about: &mut Vec<About>, facts: &mut Vec<String>) {
+        match self {
+            Fill::Name(_, of) => about.extend(of),
+            Fill::Said(s) => s.state(about, facts),
+            Fill::Saids(ss) => ss.iter().for_each(|s| s.state(about, facts)),
+            Fill::Text(_) | Fill::Number(..) | Fill::Word(_) | Fill::Words(_) => facts.push(self.text(&English)),
+        }
+    }
+
     /// A number shown with up to three decimals.
     pub fn number(v: f64) -> Self {
         Fill::Number(v, 3)
@@ -128,10 +173,21 @@ impl Fill {
         Fill::Number(v, digits)
     }
 
+    /// The text it is, when it is text or a name.
+    pub fn as_text(&self) -> Option<&str> {
+        match self {
+            Fill::Text(t) => Some(t),
+            Fill::Word(w) => Some(w),
+            Fill::Name(f, _) => f.as_text(),
+            _ => None,
+        }
+    }
+
     /// The value as text in `tongue`.
     fn text(&self, tongue: &dyn Tongue) -> String {
         match self {
             Fill::Text(t) => t.clone(),
+            Fill::Name(f, _) => f.text(tongue),
             Fill::Number(v, d) => ecad_model::geometry::units::decimal_text(*v, *d),
             Fill::Word(w) => tongue.word(w),
             Fill::Words(ws) => ws.iter().map(|w| tongue.word(w)).collect::<Vec<_>>().join(", "),
@@ -161,9 +217,22 @@ impl Sentence {
         self
     }
 
-    /// A row that names only its subject (`24V-01`, `-W01 3`, `-M01:PE`).
-    pub fn subject(text: impl Into<String>) -> Self {
-        Sentence::new(SUBJECT).with("subject", Fill::Text(text.into()))
+    /// A row that says only one thing (`24V-01`, `-W01 3`, `-M01:PE`): a fact, or a name given as one
+    /// ([`Fill::own`]).
+    pub fn subject(value: impl Into<Fill>) -> Self {
+        Sentence::new(SUBJECT).with("subject", value)
+    }
+
+    /// Something the words leave out that tells this row from another of its kind on the same object (which end of a
+    /// line), or an id where the words show a name.
+    #[must_use]
+    pub fn also(self, value: impl Into<Fill>) -> Self {
+        self.with(UNSAID, value)
+    }
+
+    /// The objects it names and the facts it states, added to `about` and `facts`.
+    pub fn state(&self, about: &mut Vec<About>, facts: &mut Vec<String>) {
+        self.values.iter().for_each(|(_, v)| v.state(about, facts));
     }
 
     /// No words at all.
@@ -188,7 +257,7 @@ impl Sentence {
 
     /// Whether there are no words.
     pub fn is_empty(&self) -> bool {
-        self.template.is_empty() || (self.is_subject() && matches!(self.values.first(), Some((_, Fill::Text(t))) if t.is_empty()))
+        self.template.is_empty() || (self.is_subject() && self.values.first().is_some_and(|(_, v)| v.as_text() == Some("")))
     }
 
     /// The sentence with `template` (the same sentence in another language: same placeholders), each value filled;

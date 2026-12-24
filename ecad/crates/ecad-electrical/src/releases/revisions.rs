@@ -55,6 +55,8 @@ pub struct Revision {
     pub issued: bool,
     /// The release folder, when it was issued by a release.
     pub released: Option<String>,
+    /// What its release's checks left out: rows ignored, checks off.
+    pub left_out: Option<ecad_model::document::project::ChecksLeftOut>,
 }
 
 impl Revision {
@@ -94,6 +96,7 @@ impl Revision {
                 .collect(),
             issued: r.issued,
             released: r.released.as_ref().map(ToString::to_string),
+            left_out: r.left_out.clone(),
         }
     }
 }
@@ -175,12 +178,13 @@ pub fn modify(before: &Project, after: Project) -> Option<Op> {
 }
 
 /// Set the release folder of row `n` in the last `ModifyProject` of `ops` (the issue's) to
-/// `folder`. Nothing when `ops` hold none.
-pub fn set_released(ops: &mut [Op], n: u32, folder: &str) {
+/// `folder`, and what the release's checks `left_out`. Nothing when `ops` hold none.
+pub fn set_released(ops: &mut [Op], n: u32, folder: &str, left_out: &ecad_model::document::project::ChecksLeftOut) {
     let Some(Op::ModifyProject { after, .. }) = ops.iter_mut().rev().find(|o| matches!(o, Op::ModifyProject { .. })) else { return };
     let i = usize::try_from(n).ok().and_then(|n| n.checked_sub(1));
     if let (Some(row), Ok(t)) = (i.and_then(|i| after.revisions.get_mut(i)), ecad_model::naming::text::Text::new(folder)) {
         row.released = Some(t);
+        row.left_out = (!left_out.is_empty()).then(|| left_out.clone());
     }
 }
 

@@ -1,12 +1,14 @@
 //! Keeping the report models up to date: what an edit's effects change, row by row (the update map in [`super`]).
 
 use super::*;
+use crate::checks::Fill;
 
 impl ReportModels {
     /// Recompute what `n` names on `doc` (the state after), with text measured in `m`.
     pub(crate) fn update(&mut self, doc: &Document, n: Noted, m: &dyn Look) {
         let Noted { rows, late, plc, strips, numbers, placed, positions } = n;
         self.numbers_moved = numbers;
+        let rows_before = self.checks_changed;
         let before = self.generated_sheets(doc);
         self.update_rows(doc, Rows { scope: rows, late, plc, placed, positions }, m);
         // Right after the strips, also when no row was in scope.
@@ -15,6 +17,7 @@ impl ReportModels {
             self.refresh_continuation(doc);
             self.revision += 1;
         }
+        self.set_choice(doc, rows_before);
     }
 
     pub(super) fn update_rows(&mut self, doc: &Document, rows: Rows, m: &dyn Look) {
@@ -470,9 +473,9 @@ impl ReportModels {
                 n.said = match o {
                     Owner::PanelItem(id) => {
                         let run = names.iter().find(|(i, _)| i == id).map_or_else(|| crate::checks::Sentence::new("a busbar"), |(_, n)| n.lower());
-                        crate::checks::Sentence::new("{run} on {code}").with("run", run).with("code", code.clone())
+                        crate::checks::Sentence::new("{run} on {code}").with("run", run).with("code", Fill::own(code.clone()))
                     }
-                    _ => crate::checks::Sentence::new("{code}'s enclosure").with("code", code.clone()),
+                    _ => crate::checks::Sentence::new("{code}'s enclosure").with("code", Fill::own(code.clone())),
                 };
             }
         }

@@ -24,7 +24,7 @@ use ecad_model::objects::styles::StyleLayer;
 use ecad_model::objects::title_block::BlockItem;
 use ecad_model::{Document, ObjectRef, PageId};
 
-use crate::checks::{Check, Fix, Kind, Object, Sentence};
+use crate::checks::{Check, Fill, Fix, Kind, Object, Sentence};
 use crate::pages::frames::FrameInput;
 
 /// Most pages the cut check reads (a guard on a hostile file; the check stays bounded).
@@ -34,7 +34,7 @@ pub const MAX_PAGES: usize = 10_000;
 pub fn touches(effect: &Effect<'_>) -> bool {
     match effect {
         Effect::Style { .. } | Effect::Standard { .. } => true,
-        Effect::FieldRule { .. } => false,
+        Effect::FieldRule { .. } | Effect::CheckChoice => false,
         Effect::Settings { before, after } => before.sheet != after.sheet || before.length_unit != after.length_unit,
         Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard | ObjectRef::Page(_), .. } => true,
         // The info, the revision rows and the lists the block shows.
@@ -114,7 +114,8 @@ fn unknown_rows(doc: &Document, registry: &ecad_model::registry::data::Registry)
                     let said = Sentence::new(
                         "{name}'s title block size is out of bounds (1 to {wide} mm wide, 1 to {high} mm high); its pages keep the built-in's 40 mm strip.",
                     )
-                    .with("name", name.clone())
+                    .with("name", Fill::own(name.clone()))
+                    .also(id.text())
                     .with("wide", ecad_model::objects::title_block::MAX_COORD_MM)
                     .with("high", ecad_model::objects::title_block::MAX_BLOCK_HEIGHT_MM);
                     out.push(Check { kind: Kind::TitleBindingUnknown, page: None, at: None, object: Object::None, said, fix: None });
@@ -131,7 +132,8 @@ fn unknown_rows(doc: &Document, registry: &ecad_model::registry::data::Registry)
                 } else {
                     Sentence::new("{name} has {n} items this build cannot draw.").with("n", n)
                 }
-                .with("name", name.clone());
+                .with("name", Fill::own(name.clone()))
+                .also(id.text());
                 out.push(Check { kind: Kind::TitleBindingUnknown, page: None, at: None, object: Object::None, said, fix: None });
             }
         }
@@ -150,7 +152,7 @@ fn sheet_rows(doc: &Document, registry: &ecad_model::registry::data::Registry) -
         }
         let id = sheet::frame_style(doc, *page);
         let said = Sentence::new("Page {page} is {own}, but its frame {frame} is {framed}; the frame wins.")
-            .with("page", ecad_model::document::book::page_number(doc, *page))
+            .with("page", Fill::own(ecad_model::document::book::page_number(doc, *page)))
             .with("own", crate::title_blocks::sheet_name(&own))
             .with("frame", frame_name(doc, registry, &id))
             .with("framed", crate::title_blocks::sheet_name(&framed));

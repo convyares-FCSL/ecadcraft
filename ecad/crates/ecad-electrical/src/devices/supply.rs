@@ -109,7 +109,7 @@ pub(crate) fn tolerance(doc: &Document) -> f64 {
 /// known.
 pub(crate) fn motor_mismatch(tag: &str, motor: &Motor, fed: &Fed, tolerance: f64) -> Option<Sentence> {
     let from = format!("{} ({})", fed.potential, fed.supply);
-    let said = |s: Sentence| s.with("tag", tag).with("from", from.clone());
+    let said = |s: Sentence| s.with("tag", Fill::own(tag)).with("from", Fill::own(from.clone())).also(fed.supply.to_string());
     match seen(motor.phases, &fed.supply) {
         Err(Unseen::Dc) => return Some(said(Sentence::new("{tag} is on a DC supply, {from}"))),
         Err(Unseen::ThreePhaseOnSingle) => return Some(said(Sentence::new("{tag} is a three-phase motor on a single-phase supply, {from}"))),

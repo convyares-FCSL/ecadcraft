@@ -226,7 +226,7 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
         // Switching one standard for another may change its frame records and
         // its `print.frame.style`.
         Effect::Standard { before, after } => before != after,
-        Effect::FieldRule { .. } => false,
+        Effect::FieldRule { .. } | Effect::CheckChoice => false,
         // An issue (the Rev box and the table), the project's info, the project's
         // default, or a code the block shows renamed
         Effect::Project { before, after } if crate::releases::revisions::issue_changed(before, after) || before.info != after.info => true,

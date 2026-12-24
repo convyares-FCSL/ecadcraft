@@ -476,7 +476,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             return;
         }
         // All first: on while no chip filters, and a click takes every chip off.
-        let all = format!("{} {}", crate::i18n::t(ui.ctx(), "All"), self.view.row_count());
+        let all = format!("{} {}", crate::i18n::t(ui.ctx(), "All"), self.view.plain_count());
         if Chip::new(&all).selected(!self.view.any_chip()).show(ui).response.clicked() {
             for i in 0..src.chips().len() {
                 self.view.set_chip(src, i, false);
@@ -602,7 +602,11 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         }
 
         if self.view.rows().is_empty() {
-            let words = if self.view.row_count() > 0 { crate::i18n::t(ui.ctx(), NO_MATCH) } else { crate::i18n::t(ui.ctx(), self.empty) };
+            let words = if self.view.plain_count() > 0 || self.view.any_chip() {
+                crate::i18n::t(ui.ctx(), NO_MATCH)
+            } else {
+                crate::i18n::t(ui.ctx(), self.empty)
+            };
             let g = cells::fitted(ui, words, ui_type::BODY, color(crate::SHELL.text_2), ui.available_width());
             let (r, resp) = ui.allocate_exact_size(g.size() + vec2(0.0, space::M), Sense::hover());
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, words));

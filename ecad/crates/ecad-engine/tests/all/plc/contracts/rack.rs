@@ -626,7 +626,7 @@ fn slot_range_row_and_both_fixes() {
     assert_eq!(rows.len(), 1, "{rows:?}");
     let t = rows[0].to_string();
     assert!(t.contains("-A04 is in slot 40; -A01 has slots 1\u{2013}32") || t.contains("-A04 is in slot 40"), "{t}");
-    assert!(!t.contains(&p.rack.hex()), "{t}");
+    assert!(!rows[0]["object"].to_string().contains(&p.rack.hex()), "{t}");
     assert_eq!(rows[0]["severity"], "warning");
     rows_have_a_way_out(&mut p.h, "slot-range");
     step(&mut p.h, "setprop", json!({"device": p.rack.hex(), "key": "plc.slots", "value": "40"}));

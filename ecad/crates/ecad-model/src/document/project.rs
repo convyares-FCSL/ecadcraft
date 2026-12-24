@@ -298,10 +298,35 @@ pub struct Revision {
     /// Whether it was issued; the issue is the revision point `Revision` in the document's versions.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub issued: bool,
+    /// What the checks of its release left out: rows ignored, checks off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_out: Option<ChecksLeftOut>,
     /// The release folder, when a release issued it, relative to the project file's
     /// folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub released: Option<Text<MAX_RELEASED>>,
+}
+
+/// What a release's checks did not say, on its record: how many rows were ignored, and which checks were off.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChecksLeftOut {
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub ignored: u32,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub off: std::collections::BTreeSet<crate::objects::checks::CheckKind>,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` passes a reference
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+impl ChecksLeftOut {
+    /// Whether nothing was left out.
+    pub fn is_empty(&self) -> bool {
+        self.ignored == 0 && self.off.is_empty()
+    }
 }
 
 /// Text that is not a date: only `YYYY-MM-DD` is one.

@@ -28,6 +28,7 @@ fn expected(op: &Op) -> EffectKind {
         "SetStyle" => EffectKind::Style,
         "SetStandard" => EffectKind::Standard,
         "SetFieldRule" => EffectKind::FieldRule,
+        "SetCheckSwitch" | "SetIgnore" => EffectKind::CheckChoice,
         "ModifyProject" => EffectKind::Project,
         "AddDeviceLink" | "RemoveDeviceLink" => EffectKind::DeviceLink,
         "CreateEnclosure" | "DeleteEnclosure" | "ModifyEnclosure" => EffectKind::Enclosure,

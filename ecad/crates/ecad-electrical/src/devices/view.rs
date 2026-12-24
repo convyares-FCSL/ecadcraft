@@ -179,6 +179,7 @@ impl<'i> DerivedView<Inputs<'i>> for DevicesFeed {
             | Effect::Style { .. }
             | Effect::Standard { .. }
             | Effect::FieldRule { .. }
+            | Effect::CheckChoice
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }
