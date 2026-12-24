@@ -221,7 +221,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-21 | Each terminal is kept as an item of its strip, in order, with its type, part, fuse, marker and labels; before TER-2, TER-3, TER-5, TER-8 and TER-14 | Five lists keyed by the terminal's label; the strip's main part means feed-through. Your decision first. | Review |
 | TER-22 | The stored and command names say jumper bar and bridge as the screens do: the `jumper` command, the strip part `jumper` and its `jumper.` keys, the check `strip-not-linked`, `stripplan`'s `bridge_group` | The shown words are settled; these names differ from them. A name that is stored waits for the format lane | Review |
 | TER-23 | A strip's parts typed under a heading per item, with supplier, pack and description; terminal type and part number as two columns in the plan | "End stop maker"; two fields only | Review |
-| TER-37 | A table plan of one strip is titled by its strip in the Book and the title block, as the drawn strip's sheets are | Each is titled Terminal plan until renamed, so two read alike | Use |
+| TER-39 | A one-strip page's title follows its strip when the strip's tag changes | `Terminal plan -X01` stays when -X01 becomes -X05, until renamed | Use |
 
 **Wires and cables**
 
