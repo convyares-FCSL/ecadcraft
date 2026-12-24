@@ -8,6 +8,7 @@
 //!   the card device (object level).
 //! - `plc.<type>.channels`: how many channels a new card of that type gets; from then on the count
 //!   is the module's own.
+//! - `plc.<type>.colour`: the colour a slot of that type is marked with on screen, beside its type's word; never printed.
 //! - `plc.address.style`: the project's; a station may store its own.
 //! - `plc.card.caption`: the caption under a card body when the card is in a rack; `{rack}` is the
 //!   rack's tag, `{slot}` the slot number, `{slot:02}` the slot padded to two digits. Nothing else
@@ -117,6 +118,62 @@ channels! {
     CHANNELS_AO = "ao", "AO";
     CHANNELS_RTD = "rtd", "RTD";
     CHANNELS_IOL = "iol", "IO-Link";
+}
+
+ecad_model::word_enum! {
+    /// The colour a PLC type is marked with on screen.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum TypeColour {
+        None,
+        Blue,
+        Green,
+        Teal,
+        Yellow,
+        Orange,
+        Brown,
+        Purple,
+        Grey,
+    }
+}
+
+macro_rules! colours {
+    ($($name:ident = $code:literal, $label:literal;)*) => {
+        $(
+            pub static $name: Entry = Entry {
+                key: concat!("plc.", $code, ".colour"),
+                label: concat!("Colour of ", $label),
+                group: GROUP,
+
+                kind: Kind::Choice(<TypeColour as ecad_model::Word>::WORDS),
+                slot: Slot::new(&crate::defaults::data::DATA),
+                levels: SP,
+                project: ProjectSource::Property,
+            };
+        )*
+
+        /// The colour entry of a PLC type, by its registry code (`di`, `ai`…).
+        pub fn colour_entry(code: &str) -> Option<&'static Entry> {
+            match code {
+                $($code => Some(&$name),)*
+                _ => None,
+            }
+        }
+    };
+}
+
+colours! {
+    COLOUR_CPU = "cpu", "a CPU";
+    COLOUR_IM = "im", "a bus coupler";
+    COLOUR_DI = "di", "a DI slot";
+    COLOUR_DQ = "dq", "a DQ slot";
+    COLOUR_AI = "ai", "an AI slot";
+    COLOUR_AO = "ao", "an AO slot";
+    COLOUR_RTD = "rtd", "an RTD slot";
+    COLOUR_IOL = "iol", "an IO-Link slot";
+    COLOUR_PS = "ps", "a power supply slot";
+    COLOUR_PM = "pm", "a power feed slot";
+    COLOUR_CM = "cm", "a communication slot";
+    COLOUR_MOD = "mod", "a slot of another type";
 }
 
 /// Whether `t` is a caption pattern: text whose only `{…}` parts are `{rack}`, `{slot}` and
@@ -476,6 +533,18 @@ pub static ENTRIES: &[&Entry] = &[
     &PAGE_TITLE,
     &SAFE_DQ,
     &SAFE_AO,
+    &COLOUR_CPU,
+    &COLOUR_IM,
+    &COLOUR_DI,
+    &COLOUR_DQ,
+    &COLOUR_AI,
+    &COLOUR_AO,
+    &COLOUR_RTD,
+    &COLOUR_IOL,
+    &COLOUR_PS,
+    &COLOUR_PM,
+    &COLOUR_CM,
+    &COLOUR_MOD,
 ];
 
 #[cfg(test)]

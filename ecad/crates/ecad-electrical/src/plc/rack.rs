@@ -173,6 +173,13 @@ impl CardType {
         defaults::plc::channels_entry(&self.code().to_ascii_lowercase())
     }
 
+    /// The colour it is marked with on screen, as the project sets it.
+    pub fn colour(self, doc: &ecad_model::Document) -> defaults::plc::TypeColour {
+        defaults::plc::colour_entry(&self.code().to_ascii_lowercase())
+            .and_then(|e| ecad_model::registry::resolve(doc, e, ecad_model::registry::Scope::project()).choice())
+            .unwrap_or(defaults::plc::TypeColour::None)
+    }
+
     /// Its PLC type as a person reads it: its code (`DI`), a bus coupler by its word.
     pub fn shown(self) -> &'static str {
         match self {

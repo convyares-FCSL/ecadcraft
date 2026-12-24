@@ -283,7 +283,7 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | --- | --- | --- | --- |
 | PLC-1 | Several networks on one node, each with its address | One | Owner |
 | PLC-2 | A slot with its own network and address, the devices on that network being nodes | Not built | Owner |
-| PLC-3 | A channel marked not used, with a default text, that quiets its checks | Greyed | Owner |
+| PLC-3 | A channel marked not used, with a default text, that quiets its checks | The tick is greyed: the file has no place for it. It needs a stored `not used` on the channel, so with the format | Owner |
 | PLC-17 | Slots tagged by their node and number (`N01S05`) in a new project; it stays a setting | Partly: a setting, and the default is the slot's own tag | Owner |
 | PLC-18 | The commands' names, their keys and the file say node, slot, `plc_type` and PLC variable as [PLC](design/plc.md) does (not `rack`, `card`, `function` and `tag`); stores, so with the format | Partly: everything a person reads says so; the names and keys do not | Owner |
 | PLC-23 | Each node has one CPU: its own, or the one it names; addresses and PLC variables are checked across all the nodes of a CPU, and tag tables go in and out per CPU | Checks see one node; an import can fill the wrong node's channels | Review |
@@ -298,7 +298,6 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-5 | Scaling on each analogue channel: minimum, maximum and unit | Not built | Owner |
 | PLC-6 | A signal for each channel, by its exact name: 4..20 mA, 0..10 V, Thermocouple K, Pt100, Pt1000 | One for a group of channels | Owner |
 | PLC-7 | More PLC types: CPU, coupler, mixed, communication, position, drive, measurement, safety logic, strain gauge, and your own; RTD and thermocouple are signals of an AI slot | Partly | Owner |
-| PLC-9 | A colour for each PLC type, in the PLC settings | Not built | Owner |
 | PLC-38 | A symbol drawn on an empty sheet can say what it is: a CPU, a coupler or a slot of a PLC type | Only a symbol made with **Edit symbol** on a built-in; any other is a general device | Found by the PLC lane |
 | PLC-13 | Network: ports, the cables between them, VLANs and zones, address checks, and a topology page made from them | Greyed | Owner |
 

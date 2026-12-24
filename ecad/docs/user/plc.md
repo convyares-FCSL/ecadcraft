@@ -146,7 +146,8 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
   **Add a slot** on the free slot (or **Add slot** on the ribbon) asks for its PLC type, `DI` to `CM`, and puts a slot
   of that type there on no page. Until it is drawn its **PLC type** in Properties can change to any other: it keeps its
   channels, or says why it cannot (a power supply has none).
-  A tile shows the slot number, the tag, its description, what it is (`16 outputs, relay`) and one square per
+  A tile has the colour of its PLC type down its left edge, and shows the slot number, the tag, its description, what
+  it is (`16 outputs, relay`) and one square per
   channel, eight a row: filled when used, outlined when spare, tinted when reserved, red when it has a
   check. A slot with more than 16 channels ends in a count of the rest. The mark beside the tag goes to
   the slot's page, or makes its page when it is not drawn yet. **…** ▸ **Two rows** lays a long node out
@@ -288,6 +289,11 @@ newpage {"generated": "iolist"}
 setprop {"device": "<id>", "key": "plc.protocol", "value": "modbus_tcp"}
 setprop {"device": "-A01", "key": "plc.slots", "value": "12"}
 ```
+
+**A colour for each PLC type.** Settings ▸ Content ▸ PLC has **Colour of a DI slot** and one like it for every type:
+`none`, `blue`, `green`, `teal`, `yellow`, `orange`, `brown`, `purple` or `grey` (`setdefault {"key": "plc.di.colour",
+"value": "blue"}`). It marks the slot's tile, the buttons that add a slot, **PLC type** in Properties and the channels
+table, always beside the type's words. It shows on screen only and is never printed.
 
 **A node's or slot's own values.** The project defaults in Settings ▸ Standards ▸ PLC (slots in a node, first
 slot, first input and output byte, first channel, pin layout, bytes per analogue channel or IO-Link port) apply to

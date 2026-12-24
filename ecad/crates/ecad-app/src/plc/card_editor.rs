@@ -54,6 +54,8 @@ pub struct Info {
     pub card: Option<DeviceId>,
     pub tag: String,
     pub ty: Option<CardType>,
+    /// The colour of each PLC type.
+    pub colours: super::colours::Colours,
     pub channels: u32,
     /// It is drawn nowhere yet: its type can be any a slot has.
     pub undrawn: bool,
@@ -165,6 +167,7 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
             card: Some(c),
             tag: card.tag.clone(),
             ty: Some(card.ty),
+            colours: super::colours::Colours::of(doc),
             channels: card.channels,
             undrawn: symbols.is_empty(),
             backplane: crate::plc::list::milliamps(ecad_electrical::plc::edit::module_of(doc, c).and_then(|m| m.backplane_current).map(|a| a.0)),
@@ -356,8 +359,11 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
             let options: Vec<&str> = names.iter().map(String::as_str).collect();
             let mut picked = shown.unwrap_or(0);
             let id = format!("{PANEL}.type");
+            let colour = types.get(picked).and_then(|t| info.colours.hue(*t)).map(|h| (h.shown(), None));
             let r = ui
-                .add_enabled_ui(writable, |ui| Select::new(&mut picked, &options, tr!("checks.which.field_card_function")).author_id(&id).show(ui))
+                .add_enabled_ui(writable, |ui| {
+                    Select::new(&mut picked, &options, tr!("checks.which.field_card_function")).author_id(&id).swatch(colour).show(ui)
+                })
                 .inner;
             if r.changed()
                 && let Some(to) = types.get(picked)
@@ -436,9 +442,7 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
         let mut picked = at;
         let id = format!("{PANEL}.rack");
         let r = ui.add_enabled_ui(writable, |ui| Select::new(&mut picked, &options, tr!("shell.ribbon.node")).author_id(&id).show(ui)).inner;
-        if r.changed()
-            && picked != at
-        {
+        if r.changed() && picked != at {
             let rack = Some(info.racks.get(picked).cloned());
             if let Ok(l) = line::<Plcslot>(&PlcslotParams { card: c.hex(), rack, slot: None, swap: None }) {
                 lines.push(("rack", l));

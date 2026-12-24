@@ -60,3 +60,20 @@ fn the_status_marks_reach_3_to_1_in_both_themes() {
         }
     }
 }
+
+/// A hue marks a slot's tile, a button and a row, so it reaches 3:1, the non-text contrast, on every ground those have,
+/// and no two hues of a theme are one colour.
+#[test]
+fn every_hue_is_seen_on_every_ground_in_both_themes() {
+    use ecad_widgets::tokens::hue;
+    for (theme, s) in [("dark", SLATE), ("light", ecad_widgets::tokens::LIGHT)] {
+        let of = |h: hue::Hue| if theme == "dark" { h.dark } else { h.light };
+        for h in hue::ALL {
+            for (n, g) in [("panel", s.panel), ("raised", s.raised), ("hover", s.hover), ("active", s.active)] {
+                let c = of(h).contrast(g);
+                assert!(c >= 3.0, "{theme}: {} on {n} is {c:.2}:1", h.name);
+            }
+            assert_eq!(hue::ALL.iter().filter(|o| of(**o) == of(h)).count(), 1, "{theme}: {}", h.name);
+        }
+    }
+}

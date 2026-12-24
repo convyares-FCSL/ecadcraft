@@ -5,6 +5,7 @@ pub(crate) mod card_on_wires_on_the_demo;
 pub(crate) mod card_pitch_on_the_demo;
 pub(crate) mod changed_by_command_on_the_demo;
 pub(crate) mod channel_number_on_the_demo;
+pub(crate) mod colours_on_the_demo;
 pub(crate) mod counts_on_the_demo;
 pub(crate) mod from_table;
 pub(crate) mod iolist;
