@@ -36,7 +36,7 @@ Items are numbered by when they were found, not by order. The order is:
 Last sync: CADCraft 0.19.0 (`ecad/UPSTREAM.md`). Upstream `main` is several hundred commits ahead at 0.21.0,
 and about half of the files ECAD patches have changed upstream (heaviest: ui-egui `canvas.rs` and `lib.rs`,
 engine `cmd/file.rs` and `session/interactive.rs`, fonts `mtext.rs`). The sync's own policy draft is
-[upstream-sync-policy.md](../../briefs/upstream-sync-policy.md).
+[upstream-sync-policy.md](../briefs/upstream-sync-policy.md).
 
 1. Fetch upstream by URL (no new remote in the repository config). Pick the target: the latest release tag,
    or `main` if no tag covers it, and say which and why.

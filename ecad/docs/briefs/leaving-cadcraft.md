@@ -1,6 +1,6 @@
 # Leaving CADCraft: one canvas of our own
 
-Status: Approved (owner, 2026-12-23), under way: steps 0 to 3 are in `dev`; steps 4 and 5, the canvas and the switch, are on the branch, and nothing in them waits for 0.2.8
+Status: Approved (owner, 2026-12-23), under way: CADCraft is out of the repository and its results are kept as records; the reorganisation of section 6 is what is left
 Release: the doorway (step 0) in `dev` before 0.2.8; the rest on its own branch beside the 0.2.x releases, merged last, as
 part of 0.3.0 ([roadmap](../roadmap.md))
 
@@ -321,6 +321,10 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
 
 ### Bringing the halves together
 
+Done (2026-12-24): joined in `dev`, compared once more, and CADCraft removed. The canvas's tests compare with
+`ecad-canvas/tests/recorded/`, written in the last run in which both canvases did the same steps. The points below are kept as they were
+agreed; of what was needed from the other half, only the fill's place in the file and its ribbon buttons are open.
+
 Two halves are built side by side: the file, saving, devices, terminals, wires, PLC and BOM in `dev`, and the canvas, the
 translator, the page view and the switch on this branch.
 
@@ -400,7 +404,7 @@ docs/images/         the pictures the README shows
 
 In this order, each step a commit or more of its own:
 
-1. The halves are joined, the comparisons pass, and CADCraft and the stitching are gone.
+1. The halves are joined, the comparisons pass, and CADCraft and the stitching are gone. Done.
 2. The moves, and nothing else, so that a file's history can be followed.
 3. Paths and names: the workspace, the files read from other folders, links in the docs, the guards.
 4. The READMEs and their check; then the root documents, packaging and workflows.

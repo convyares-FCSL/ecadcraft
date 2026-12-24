@@ -36,7 +36,7 @@ Every word the person reads is a message in ECAD's catalogs, so it can be transl
   controls (`TextEntry`, `Select`, `Toggle`, `ValueBox`, `TextArea`), `prim::Segmented::name(n)` for its segments
   (`<n>.<text>`), and `ecad_widgets::prim::author_id(&response, ID)` for anything else. Never put an id in the
   name: a screen reader says it.
-- **Widgets:** `ecad-widgets` holds no catalog and does not depend on CADCraft. A widget calls
+- **Widgets:** `ecad-widgets` holds no catalog. A widget calls
   `ecad_widgets::i18n::t(ui.ctx(), "Search")` (and `i18n::format` and `i18n::count` with a context), and the
   translator is held in the egui context: `ecad-app` installs the page view's lookup, which reads ECAD's catalogs by
   English, with `ecad_widgets::i18n::install` when it styles a context. With none installed (widget tests, the
