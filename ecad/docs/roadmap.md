@@ -269,7 +269,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| CHK-7 | A check for one connector pin drawn on two pages with different wires | Not built | Use |
 | CHK-8 | Every check can be turned off in Settings ▸ Checks, for the company or the project, and every row in Checks has **Ignore**, with a reason if wanted. An ignored row leaves the counters and does not stop a release; it stays listed under **Ignored**, where it can be put back, and it comes back by itself when what it was about changes | The Checks screen can hide a kind from its own list; one row cannot be ignored, and a release has errors accepted all at once. Agreed: the ignored rows and the switches are kept in the file, made with the other file changes | Owner |
 | CHK-9 | The circuit checks reach further: a supply with every pole left open, loads with more than two points, strips that feed only sensors or PLC cards, a dead end on a line that also feeds a load, a pole bypassed through another device, and joined outputs on a supply with more than two | Left out, so an unfinished drawing is not full of warnings | Use |
 | CHK-10 | Checks say Note, not Info, and their words match the settled names | Info, note and old names | Review |
@@ -684,6 +683,7 @@ SolidCraft, through the panel exchange file.
 | FIL-23 | Where do new projects go: Documents, or a local folder that OneDrive does not touch? |
 | UI-17 | Is the Share button still wanted? |
 | FIL-24 | Do project files change from `.ecad` to `.ecadproj`? PTC Creo Schematics uses `.ecad` for wire lists. Libraries stay `.ecadlib` |
+| FIL-27 | Merging two branches that each drew the same connector pin, its mate drawn, works out the nets right | A debug build refuses the merge ("the kept nets differ from a fresh build"); a release build does not check, so its nets may be wrong until the project is opened again | Use |
 | UI-18 | Is the monkey the app's icon and mascot? |
 
 ## Dropped

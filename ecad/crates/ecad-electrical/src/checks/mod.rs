@@ -313,6 +313,8 @@ check_kinds! {
     PlcTextWide = "plc-text-wide", Info, "PLC texts wider than their cells";
     /// A connector pin drawn twice on one half.
     ConnectorPinTwice = "connector-pin-twice", Error, "Connector pin drawn twice on one half";
+    /// One pin of a half on two pages, each with a wire of its own.
+    ConnectorPinTwoWires = "connector-pin-two-wires", Error, "Connector pin drawn on two pages with different wires";
     /// A connector whose whole halves are of two families.
     ConnectorFamily = "connector-family", Warning, "Connector halves of two families";
     /// A connector whose whole halves differ in size.
@@ -690,6 +692,7 @@ impl Check {
             // Joined on a terminal strip: where, and what is joined.
             Kind::JoinsPotentials | Kind::PotentialsToCheck if !self.said.is_subject() => Some(&self.said),
             Kind::ConnectorPinTwice
+            | Kind::ConnectorPinTwoWires
             | Kind::ConnectorFamily
             | Kind::ConnectorSize
             | Kind::ConnectorLonePin

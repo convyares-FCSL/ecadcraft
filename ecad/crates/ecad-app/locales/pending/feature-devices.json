@@ -90,7 +90,9 @@
     "devices.list.no_motor_current": "Its rated current is not typed. A motor's current is not worked out from its power.",
     "devices.list.no_voltage": "Its power is typed, but not the voltage it is on.",
     "devices.list.no_input_current": "Its input current is not typed, nor all it is worked out from: output voltage, input voltage and efficiency.",
-    "devices.list.no_current": "No current or power is typed."
+    "devices.list.no_current": "No current or power is typed.",
+    "checks.kind.connector_pin_two_wires": "Connector pin drawn on two pages with different wires",
+    "checks.which.pin_is_drawn_on_pages_pages_with_different_wires": "{pin} is drawn on pages {pages} with different wires"
   },
   "fr": {
     "devices.list.trip_curve": "courbe {curve}",
@@ -182,7 +184,9 @@
     "devices.list.no_motor_current": "Son courant assigné n'est pas saisi. Le courant d'un moteur n'est pas calculé à partir de sa puissance.",
     "devices.list.no_voltage": "Sa puissance est saisie, mais pas sa tension d'alimentation.",
     "devices.list.no_input_current": "Son courant d'entrée n'est pas saisi, ni tout ce qui permet de le calculer : tension de sortie, tension d'entrée et rendement.",
-    "devices.list.no_current": "Aucun courant ni aucune puissance n'est saisi."
+    "devices.list.no_current": "Aucun courant ni aucune puissance n'est saisi.",
+    "checks.kind.connector_pin_two_wires": "Broche de connecteur dessinée sur deux pages avec des fils différents",
+    "checks.which.pin_is_drawn_on_pages_pages_with_different_wires": "{pin} est dessinée sur les pages {pages} avec des fils différents"
   },
   "de": {
     "devices.list.trip_curve": "Kurve {curve}",
@@ -274,6 +278,8 @@
     "devices.list.no_motor_current": "Sein Bemessungsstrom ist nicht eingegeben. Der Strom eines Motors wird nicht aus seiner Leistung berechnet.",
     "devices.list.no_voltage": "Seine Leistung ist eingegeben, aber nicht die Spannung, an der es liegt.",
     "devices.list.no_input_current": "Sein Eingangsstrom ist nicht eingegeben, auch nicht alles, woraus er berechnet wird: Ausgangsspannung, Eingangsspannung und Wirkungsgrad.",
-    "devices.list.no_current": "Weder Strom noch Leistung ist eingegeben."
+    "devices.list.no_current": "Weder Strom noch Leistung ist eingegeben.",
+    "checks.kind.connector_pin_two_wires": "Steckverbinder-Pin auf zwei Seiten mit verschiedenen Drähten gezeichnet",
+    "checks.which.pin_is_drawn_on_pages_pages_with_different_wires": "{pin} ist auf den Seiten {pages} mit verschiedenen Drähten gezeichnet"
   }
 }
