@@ -62,7 +62,7 @@ before a release. The test layout (one integration test executable per crate, un
 
 ## House rules, in plain words
 
-The full rules are in [`AGENTS.md`](AGENTS.md) (shared by every Craft repository) and [`ecad/CLAUDE.md`](ecad/CLAUDE.md)
+The full rules are in [`AGENTS.md`](AGENTS.md) and [`ecad/CLAUDE.md`](ecad/CLAUDE.md)
 (ECAD's own). They apply to people and AI agents alike. The ones that matter most:
 
 - **Rust only** for anything a user runs. Developer tools under `ecad/dev/` are the one exception.

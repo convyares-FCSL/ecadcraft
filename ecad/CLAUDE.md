@@ -1,7 +1,6 @@
 # ECAD workspace: instructions for agents
 
-This folder holds all ECAD code as a Cargo workspace of its own. CADCraft (the parent directory's
-`crates/`, `apps/`, `xtask/`) is the upstream drawing platform and is used by path dependency.
+This folder holds all ECAD code, as one Cargo workspace.
 
 - **Start here: [`HOW-WE-WORK.md`](HOW-WE-WORK.md)** (beside this file) says how work runs: lanes, builds, tests, pull requests and
   releases. Read it before starting anything. Where the steps here differ, that page wins. The work itself is listed in
@@ -105,12 +104,12 @@ This folder holds all ECAD code as a Cargo workspace of its own. CADCraft (the p
     acceptance tests and the fast tests of the crates the change touched: no slow set, and no
     whole-workspace run, also when shared crates changed. A re-test runs only what failed.
   - **Reviewer:** once per feature, on the PR into `dev`, and on any brief the tester would cover.
-    Reads; runs cargo only for `cargo xtask patches` or to confirm a specific finding.
+    Reads; runs cargo only to confirm a specific finding.
   - **CI:** pull requests into `dev` run the quick check on Linux: fmt, clippy with all targets
     (so every test must still compile), and the fast tests of the crates the pull request changed
     and of every crate that depends on them (`cargo xtask test-changed --base origin/dev
     --with-dependents`; owner, 2026-11-12). The full suite (what `cargo xtask ci` runs, with the
-    slow set, root CADCraft, Linux and Windows) runs on pull requests into `main`, on
+    slow set, on Linux and Windows) runs on pull requests into `main`, on
     pushes to `main` and by hand (`workflow_dispatch`), with the large bench; CI splits it into
     `cargo xtask lint` and sharded cargo-nextest jobs (`.config/nextest.toml`), and Windows leaves
     out the in-memory slow tests named there.
@@ -120,8 +119,7 @@ This folder holds all ECAD code as a Cargo workspace of its own. CADCraft (the p
   The other settings differ by machine. On the PC every cargo command also sets `CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0
   RUSTC_WRAPPER=sccache CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0`: the incremental cache and debug info are
   what filled its disk. On the Thor `~/dev/.cargo/config.toml` holds them, with incremental on and no `sccache`, and a
-  lane starts from a copy of a built folder. Release builds for the owner's hand tests come only from the clean release checkout. The
-  CADCraft root workspace uses its own `target`.
+  lane starts from a copy of a built folder. Release builds for the owner's hand tests come only from the clean release checkout.
   **Cleaning (owner, 2026-11-12):** `cargo xtask clean-builds --root <features folder>` deletes
   `ecad/target` and `target` in every feature folder and in `_tmp`, skipping any folder a cargo or
   rustc is using, removes worktrees whose branch is merged into `origin/dev` (never one with
@@ -146,24 +144,19 @@ export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
 cargo fmt --all -- --check        # before each commit
 cargo xtask test-changed          # before each commit: fast tests of the crates not pushed yet
 cargo clippy --workspace --all-targets --all-features -- -D warnings   # before each push
-cargo xtask patches               # only when files outside ecad/ changed
 ```
 
-  When a change touches files outside `ecad/`, the worker also builds and clippies CADCraft's
-  root workspace (in its own `target`), and the tester runs the affected
-  CADCraft crates' tests.
 - **Layers (`docs/developer/architecture.md`; the table is `dev/xtask/src/layers.rs`).** **Core** (what a project is and
   means), in this order: `ecad-model` (definitions), `ecad-store`, `ecad-file`, `ecad-electrical`
-  (what things mean electrically), `ecad-drawing-style` (how they look). **Canvas** (the one doorway to CADCraft): `ecad-canvas`. **Engine** (the link between project and drawing): `ecad-engine`. **UI kit**: `ecad-widgets`
+  (what things mean electrically), `ecad-drawing-style` (how they look). **Canvas** (the drawing canvas, with no knowledge of projects): `ecad-canvas`. **Engine** (the link between project and drawing): `ecad-engine`. **UI kit**: `ecad-widgets`
   (with its `tokens` module). **App**: `ecad-app`. **Programs** (one `main` each): `ecad-desktop` and
   `ecad-mcp` (headless use goes through `ecad-mcp`). **Dev** (never shipped): `ecad-bench`, `ecad-inspector` and `xtask` under `dev/`.
   A crate uses only layers above it; `cargo xtask layers` enforces the table.
-- Only `ecad-canvas` depends on a `cadcraft-*` crate or names one, tests included. Everything else uses
-  `ecad_canvas::…`, and Core uses neither. A new name goes on its list on purpose, in review. Its window part
+- `ecad-canvas` uses no other crate of ours, and Core does not use it. A new name goes on the list in its `lib.rs` on
+  purpose, in review. Its window part
   (`ecad_canvas::view`) is for `ecad-app` and `ecad-desktop` only.
 - **ECAD is desktop-only (owner ruling, 2026-11-15):** no web or wasm product, so no ECAD crate
-  has to build for wasm and there is no `cargo xtask wasm`. CADCraft's own wasm build is not
-  affected.
+  has to build for wasm and there is no `cargo xtask wasm`.
 - **Derived views scale with what changed (owner decision, 2026-11-08; revised 2026-11-21).** Until
   release, a view, list or index gets an **update map** only where the large-tier bench shows a full
   rebuild is noticeable: over about **5 ms per edit on the large project** (the Devices list at
@@ -180,8 +173,8 @@ cargo xtask patches               # only when files outside ecad/ changed
   **Update maps (owner, 2026-11-21).** Where a view keeps one (rule above), the map says which
   effects change what it shows, what it does for each, and that every other effect does nothing.
   No refresh buttons: views stay live.
-- Changing any file outside `ecad/` is an upstream patch: list it in `UPSTREAM-PATCHES.md` and mark
-  code with `// ECAD-SEAM(owner):`. Keep ECAD semantics out of upstream crates.
+- Before writing or copying anything reusable, look in `craft-libs` first. Its crates are held to one commit; moving it is a
+  change of its own. Code copied from another project keeps its notice, and gets a row in `ATTRIBUTION.md`.
 - Rust only for product code. **Exception (owner decisions, 2026-10-12 and 2026-11-12):** developer
   tools under `ecad/dev/` may be written in HTML, CSS and JavaScript (for example the read-only
   inspector page, `ecad/dev/ecad-inspector/page/index.html`). They ship with no product, run no server by default, never
@@ -205,7 +198,7 @@ cargo xtask patches               # only when files outside ecad/ changed
   missing component is added to `ecad_widgets` and its gallery (`showcase::components`), not drawn in the
   panel.
 - Versions: product version in `ecad/Cargo.toml` (`dev` carries the next release with `-dev`; the last PR before
-  the owner's trial drops the suffix, and the tag follows), release tags `ecad-v…`, CADCraft commit in `UPSTREAM.md`, format
+  the owner's trial drops the suffix, and the tag follows), release tags `ecad-v…`, format
   versions independent of the product version.
 
 ## Where docs go
@@ -237,10 +230,8 @@ it is finished (done, delivered, finished, merged) fails `cargo xtask layers`.
 - ECAD is worked on from two machines, the Windows PC and the Thor (Linux, Arm), each with its own clone. One machine
   works on a branch at a time, and pushes it before the other picks it up. GitHub is the only way code moves between
   them.
-- Claude Code runs from `ecad/` in the machine's main checkout (`ecadcraft`), branch `dev`. The parent
-  CADCraft folder is readable through `.claude/settings.json`. The root `CLAUDE.md` and `AGENTS.md`
-  are upstream CADCraft's: where they conflict with this file (for example "push to `main`"), this
-  file wins for all ECAD work.
+- Claude Code runs from `ecad/` in the machine's main checkout (`ecadcraft`), branch `dev`. The root
+  `AGENTS.md` holds the few rules for every agent and points here.
 - ECAD must build, test and run natively on **Windows and Linux**. Linux is checked by CI (x86-64)
   and on the Thor (Arm), Windows by CI and on the PC. `core.autocrlf` is `false`; files are LF.
 - `private/` holds the owner's local chat history and handover notes. It is git-ignored. Read it for
