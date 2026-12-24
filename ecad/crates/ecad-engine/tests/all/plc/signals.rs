@@ -191,7 +191,7 @@ fn export_then_import_round_trips_and_counts_untagged() {
     assert_eq!(v["left_out"]["no_tag"], 1, "{v}");
     assert!(v["message"].as_str().unwrap().contains("left out 1 without a PLC variable"), "{v}");
     let text = v["text"].as_str().unwrap().to_string();
-    assert!(text.starts_with("name,address,type,comment,card,channel,safe,drives,page\r\n"), "{text}");
+    assert!(text.starts_with("name,address,type,comment,card,channel,safe,drives,page,range,safety\r\n"), "{text}");
     // Device tags start with `-`, which a spreadsheet reads as a formula: written as text.
     assert!(text.contains("Valve_Inlet,%Q2.2,Bool,Inlet valve open,'-A03,2,Off,'-P03:X2,"), "{text}");
     // Importing the project's own export changes nothing.

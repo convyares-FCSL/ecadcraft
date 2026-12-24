@@ -207,15 +207,13 @@ pub(crate) fn plan_card_type(doc: &Document, ids: &mut IdAllocator, card: &str, 
         ops.push(Op::SetDeviceDefinition { id: c, before: Some(d), after: Some(def) });
     }
     // The module's station, slot, attributes, pinned block and its channels' data stay; what they carry follows the
-    // type, and a safe state they cannot hold then goes.
+    // type, and a safe state or a range they cannot hold then goes.
     let mut probe = new_module.clone();
     if !keeps_each {
         for (i, ch) in old.channels() {
             let kind = probe.signal_of(i).map(Signal::kind);
             let mut ch = ecad_model::objects::plc::Channel { signal: None, ..ch.clone() };
-            if ch.safe.as_ref().is_some_and(|s| signals::safe_value(kind, Some(&s.to_string())).is_err()) {
-                ch.safe = None;
-            }
+            signals::drop_what_does_not_fit(&mut ch, kind);
             probe.edit_channel(i, |x| *x = ch);
         }
     }
@@ -228,7 +226,7 @@ pub(crate) fn plan_card_type(doc: &Document, ids: &mut IdAllocator, card: &str, 
 }
 
 /// Refuses slot `c` a count of `n` channels when a channel it would lose is wired, or has a description, a PLC
-/// variable or a typed address.
+/// variable, a typed address or a range.
 ///
 /// # Errors
 /// The channels that would lose something, by their numbers.
@@ -240,8 +238,13 @@ pub(crate) fn keeps_channels(doc: &Document, c: DeviceId, n: u32) -> Result<(), 
         .iter()
         .filter(|(i, _)| (n..had).contains(*i))
         .filter_map(|(i, ch)| {
-            let holds =
-                [(ch.used, "wired"), (ch.text.is_some(), "description"), (ch.tag.is_some(), "PLC variable"), (ch.typed.is_some(), "typed address")];
+            let holds = [
+                (ch.used, "wired"),
+                (ch.text.is_some(), "description"),
+                (ch.tag.is_some(), "PLC variable"),
+                (ch.typed.is_some(), "typed address"),
+                (ch.range.is_some(), "range"),
+            ];
             let holds: Vec<&str> = holds.iter().filter(|(has, _)| *has).map(|(_, w)| *w).collect();
             (!holds.is_empty()).then(|| format!("{} ({})", i.saturating_add(first), holds.join(", ")))
         })
@@ -736,7 +739,8 @@ pub(crate) struct ChannelInput {
     pub channel: Option<u32>,
     /// The 0-based index, standing for `channel` when that is absent.
     pub index: Option<u32>,
-    /// `kind`, `signal`, `text`, `address`, `tag`, `safe` and `not_used` as given, in that order: null (`None`) clears.
+    /// `kind`, `signal`, `range`, `min`, `max`, `unit`, `text`, `address`, `tag`, `safety`, `safe` and `not_used` as given,
+    /// in that order: null (`None`) clears.
     pub values: Vec<(&'static str, Option<String>)>,
     /// `{role: pin}`; `Some(None)`: given as null.
     pub pins: Option<Option<BTreeMap<String, String>>>,
@@ -777,9 +781,20 @@ fn set_values(
         let value = match (given, kind) {
             (None, _) => None,
             // The safe state by what the channel carries.
-            (Some(x), _) if *what == signals::SAFE => signals::safe_value_on(doc, c, kind, Some(x))?,
+            (Some(x), _) if *what == signals::SAFE => signals::safe_value_on(doc, c, &now, i, Some(x))?,
             (Some(x), Some(k)) if *what == signals::SIGNAL => Some(signals::signal_named(k, x)?.text()),
             (Some(x), _) if *what == signals::KIND => Some(signals::kind_code(signals::kind_named(x)?).to_string()),
+            (Some(x), Some(k)) if [signals::RANGE, signals::MIN, signals::MAX, signals::UNIT].contains(what) => {
+                if !k.has_range() {
+                    return Err(signals::no_range(k));
+                }
+                // As it is stored, so that the same said another way (`0 .. 10 BAR`) changes nothing.
+                let range = signals::range_with(now.channel(i).and_then(|ch| ch.range.clone()).unwrap_or_default(), what, Some(x))?;
+                let mut said = now.clone();
+                said.edit_channel(i, |ch| ch.range = Some(range));
+                crate::plc::channels::field_in(&said, i, what)
+            }
+            (Some(x), _) if *what == signals::SAFETY => signals::safety_named(x)?.map(|s| s.word().to_string()),
             (Some(x), _) => ch_value(what, Some(x))?,
         };
         // A tag is unique in its PLC, compared without case.
@@ -812,8 +827,7 @@ fn with_pins_of(doc: &Document, ops: Vec<Op>) -> Result<Vec<Op>, CmdError> {
     Ok(all)
 }
 
-/// `plcchannel {card, channels, kind?, signal?, not_used?, safe?}`: the same values for several channels, by the numbers
-/// shown, together.
+/// `plcchannel {card, channels, …}`: the same values ([`SHARED`]) for several channels, by the numbers shown, together.
 ///
 /// # Errors
 /// No such slot or channel, none given, a value that is one channel's own, or one that does not read for each of them.
@@ -846,10 +860,10 @@ pub(crate) fn plan_several(doc: &Document, card: &str, channels: &[u32], values:
 }
 
 /// The values several channels can take together.
-const SHARED: [&str; 4] = [signals::KIND, signals::SIGNAL, signals::NOT_USED, signals::SAFE];
+const SHARED: [&str; 9] =
+    [signals::KIND, signals::SIGNAL, signals::RANGE, signals::MIN, signals::MAX, signals::UNIT, signals::SAFETY, signals::SAFE, signals::NOT_USED];
 
-/// `plcchannel {card, channel, kind?, signal?, not_used?, text?, address?, tag?, safe?, pins?, move_to?, terminal?}`:
-/// one channel's data. `move_to` (a Checks fix) gives the points of one drawn copy of
+/// `plcchannel {card, channel, …}`: one channel's data. `move_to` (a Checks fix) gives the points of one drawn copy of
 /// the channel (`connection_point`, or the last-drawn copy) the channel numbered `move_to`.
 ///
 /// # Errors

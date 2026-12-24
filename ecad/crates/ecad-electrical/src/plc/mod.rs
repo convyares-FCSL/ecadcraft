@@ -32,7 +32,8 @@ use crate::CmdError;
 use ecad_model::geometry::units::Degrees;
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_model::objects::plc::{Direction, Signal};
+use ecad_model::objects::plc::{ChannelSafety, Direction, Signal};
+use ecad_model::objects::signal_range::SignalRange;
 use ecad_model::{DeviceId, Document, ObjectRef, PageId, Subject};
 
 use crate::checks::{Check, Fix, Kind, Object};
@@ -140,6 +141,10 @@ pub struct ChannelData {
     /// Its PLC tag and its own safe state.
     pub tag: Option<String>,
     pub safe: Option<String>,
+    /// What its value stands for.
+    pub range: Option<SignalRange>,
+    /// Its own safety, when it is not its slot's to say.
+    pub safety: Option<ChannelSafety>,
     /// Stated not to be used: its checks are quiet.
     pub not_used: bool,
 }
@@ -343,6 +348,17 @@ impl CardData {
         let mut kinds = self.signals.iter().flatten().map(Signal::kind);
         let first = kinds.next();
         kinds.any(|k| Some(k) != first)
+    }
+
+    /// Whether channel `i` is a safety channel: its own, else its slot's. `None`: nobody says.
+    pub fn safety_of(&self, i: u32) -> Option<ChannelSafety> {
+        let own = self.chans.get(&i).and_then(|c| c.safety);
+        own.or_else(|| self.safety.is_rated().then_some(ChannelSafety::Safety))
+    }
+
+    /// Whether channel `i`'s range ends at or below where it starts; never of one stated not to be used.
+    pub fn has_reversed_range(&self, i: u32) -> bool {
+        self.chans.get(&i).is_some_and(|c| !c.not_used && c.range.as_ref().is_some_and(SignalRange::is_reversed))
     }
 
     /// Whether channel `i` is stated not to be used.
@@ -636,6 +652,8 @@ pub(crate) fn channel_data(doc: &Document, c: DeviceId) -> BTreeMap<u32, Channel
             ch.tag = x.tag.as_ref().map(ToString::to_string);
             ch.safe = x.safe.as_ref().map(ToString::to_string);
             ch.typed = x.address.as_ref().map(ToString::to_string);
+            ch.range = x.range.clone();
+            ch.safety = x.safety;
             ch.not_used = x.not_used;
         }
     }
@@ -809,6 +827,24 @@ pub(crate) fn channel_rows(
     let auto = address::of_channel(doc, c, i, kept, &mut BTreeMap::new()).0.unwrap_or_default();
     let inherited = typed.is_none();
     rows.push(row(channels::ch_key(i, "address"), "Address", typed.unwrap_or(auto), true, inherited));
+    let module = edit::module_of(doc, c);
+    if let Some(m) = module.filter(|m| m.signal_of(i).is_some_and(|s| s.kind().has_range())) {
+        let range = m.channel(i).and_then(|x| x.range.as_ref()).map(SignalRange::text);
+        rows.push(row(channels::ch_key(i, signals::RANGE), "Range", range.unwrap_or_default(), true, false));
+    }
+    if let Some(m) = module {
+        let safety = m.safety_of(i, signals::safety_of(doc, c) == signals::SafetyRated::Part);
+        let from_slot = own.is_none_or(|x| x.safety.is_none());
+        let words = safety.map(signals::safety_choice).unwrap_or_default();
+        let mut row = row(channels::ch_key(i, signals::SAFETY), "Safety", words.into(), true, from_slot && safety.is_some());
+        row.choices = <ChannelSafety as ecad_model::Word>::ALL
+            .iter()
+            .map(|s| signals::safety_choice(*s))
+            .chain([signals::AS_ITS_SLOT])
+            .map(Into::into)
+            .collect();
+        rows.push(row);
+    }
     for (t, _) in &shown {
         if let (Some((_, role)), Some(term)) = (channels::point_of(doc, *t), doc.connection_points().get(t)) {
             rows.push(row(

@@ -11,6 +11,8 @@
 //!   changed (`crate::plc::Plc::rows_changed`).
 //! - `editable` names the fields the PLC manager (2.8) will edit, and the command that writes each.
 
+use ecad_model::objects::plc::ChannelSafety;
+use ecad_model::objects::signal_range::SignalRange;
 use ecad_model::{DeviceId, Document, PageId, Pt};
 use std::collections::BTreeMap;
 
@@ -23,7 +25,7 @@ pub const NO_CARDS: &str = "No PLC slots with channels.";
 /// Most targets one wire of a channel names, of the terminals it passes through and again of what it reaches.
 pub(crate) const MAX_TARGETS: usize = 8;
 /// The fields of a row the PLC manager edits, with the command that writes each.
-pub(crate) const EDITABLE: [(&str, &str); 8] = [
+pub(crate) const EDITABLE: [(&str, &str); 13] = [
     ("address", "plcchannel"),
     ("pins", "plcchannel"),
     ("text", "plcchannel"),
@@ -31,6 +33,11 @@ pub(crate) const EDITABLE: [(&str, &str); 8] = [
     ("safe", "plcchannel"),
     ("kind", "plcchannel"),
     ("signal", "plcchannel"),
+    ("range", "plcchannel"),
+    ("min", "plcchannel"),
+    ("max", "plcchannel"),
+    ("unit", "plcchannel"),
+    ("safety", "plcchannel"),
     ("not_used", "plcchannel"),
 ];
 
@@ -96,6 +103,8 @@ pub struct Row {
     pub landed: Vec<Landed>,
     /// The signal it carries.
     pub signal: Option<ecad_model::objects::plc::Signal>,
+    /// What its value stands for, where that is said.
+    pub range: Option<SignalRange>,
     /// Its slot has channels of other kinds too, so its own is said with its signal.
     pub mixed: bool,
     /// Stated not to be used.
@@ -109,8 +118,8 @@ pub struct Row {
     pub safe_default: Option<String>,
     /// The safe state the part fixes, which wins over both and is not set.
     pub safe_fixed: Option<&'static str>,
-    /// Its slot is stated to be safety-rated (`false`: not stated).
-    pub safety: bool,
+    /// Whether it is a safety channel, its own or its slot's (`None`: nobody says).
+    pub safety: Option<ChannelSafety>,
     /// The Test column, always `None` for now.
     pub test: crate::plc::signals::TestState,
 }
@@ -130,8 +139,30 @@ pub enum Field {
     Kind,
     /// The signal of its kind ([`crate::plc::signals::signal_named`]).
     Signal,
+    /// What its value stands for: a part of it, or all of it at once (`0..10 bar`).
+    Min,
+    Max,
+    Unit,
+    /// `safety`, `standard`, or `slot` for as its slot is.
+    Safety,
     /// `yes` or `no`.
     NotUsed,
+}
+
+impl crate::plc::commands::channel::PlcchannelParams {
+    /// Take `value`, typed in the part `field` of a range: that part, or the whole range where it writes the ends of one
+    /// (`0..10 bar`).
+    pub fn give_range(&mut self, field: Field, value: &str) {
+        use crate::commands::input::TextOrNumber;
+        let v = value.trim();
+        let given = (!v.is_empty()).then(|| v.to_string());
+        match field {
+            _ if SignalRange::has_ends(v) => self.range = Some(given),
+            Field::Min => self.min = Some(given.map(TextOrNumber::Text)),
+            Field::Max => self.max = Some(given.map(TextOrNumber::Text)),
+            _ => self.unit = Some(given),
+        }
+    }
 }
 
 impl Row {
@@ -165,6 +196,13 @@ impl Row {
             Field::Kind => p.kind = text(v),
             Field::Signal if self.signal.as_ref().is_some_and(|s| s.label() == v || s.text() == v) => return None,
             Field::Signal => p.signal = text(v),
+            Field::Min | Field::Max | Field::Unit => {
+                if self.shown(field) == v {
+                    return None;
+                }
+                p.give_range(field, v);
+            }
+            Field::Safety => p.safety = text(v),
             Field::NotUsed => p.not_used = Some(ecad_model::naming::words::flag(v)?),
             Field::Pins => {
                 let mut pins = BTreeMap::new();
@@ -186,6 +224,25 @@ impl Row {
             }
         }
         crate::commands::request::line::<Plcchannel>(&p).ok()
+    }
+
+    /// Whether its channel can have a range.
+    pub fn has_range(&self) -> bool {
+        self.signal.as_ref().is_some_and(|s| s.kind().has_range())
+    }
+
+    /// The part of its range that `field` shows: [`Field::Min`], [`Field::Max`] or [`Field::Unit`].
+    pub fn shown(&self, field: Field) -> String {
+        let Some(r) = &self.range else { return String::new() };
+        match field {
+            Field::Min => r.min.map(|v| v.to_string()),
+            Field::Max => r.max.map(|v| v.to_string()),
+            Field::Unit => r.unit.as_ref().map(|u| u.label().to_string()),
+            Field::Text | Field::Tag | Field::Safe | Field::Address | Field::Pins | Field::Kind | Field::Signal | Field::Safety | Field::NotUsed => {
+                None
+            }
+        }
+        .unwrap_or_default()
     }
 
     /// The safe state shown: what the part fixes, else the own one, else the default; and whether it is the default.
@@ -328,8 +385,9 @@ pub fn rows_of(doc: &Document, plc: &Plc, card: &CardData) -> Vec<Row> {
             text,
             safe: ch.and_then(|c| c.safe.clone()).filter(|_| safe_default.is_some()),
             safe_default,
-            safe_fixed: kind.and_then(|k| crate::plc::signals::safe_fixed(doc, card.id, k)),
-            safety: card.safety.is_rated(),
+            safe_fixed: kind.and_then(|k| crate::plc::signals::safe_fixed(k, card.safety_of(i))),
+            safety: card.safety_of(i),
+            range: ch.and_then(|c| c.range.clone()),
             signal: signal.cloned(),
             mixed,
             not_used: card.is_not_used(i),
@@ -410,8 +468,11 @@ pub enum IoColumn {
     Variable,
     Description,
     Signal,
+    /// What the value of an analogue channel stands for: `0..10 bar`.
+    Range,
     /// Outputs only.
     SafeState,
+    Safety,
     /// The printed terminals of the channel on its slot.
     Terminal,
     /// The number of the wire on the terminal.
@@ -424,14 +485,16 @@ pub enum IoColumn {
 
 impl IoColumn {
     /// Every column, in the page's order.
-    pub const ALL: [IoColumn; 11] = [
+    pub const ALL: [IoColumn; 13] = [
         IoColumn::Channel,
         IoColumn::Address,
         IoColumn::OutputAddress,
         IoColumn::Variable,
         IoColumn::Description,
         IoColumn::Signal,
+        IoColumn::Range,
         IoColumn::SafeState,
+        IoColumn::Safety,
         IoColumn::Terminal,
         IoColumn::Wire,
         IoColumn::GoesTo,
@@ -447,7 +510,9 @@ impl IoColumn {
             IoColumn::Variable => "PLC variable",
             IoColumn::Description => "Description",
             IoColumn::Signal => "Signal",
+            IoColumn::Range => "Range",
             IoColumn::SafeState => "Safe state",
+            IoColumn::Safety => "Safety",
             IoColumn::Terminal => "Terminal",
             IoColumn::Wire => "Wire",
             IoColumn::GoesTo => "Goes to",
@@ -466,6 +531,8 @@ impl IoColumn {
             IoColumn::Channel
             | IoColumn::OutputAddress
             | IoColumn::Signal
+            | IoColumn::Range
+            | IoColumn::Safety
             | IoColumn::Terminal
             | IoColumn::Wire
             | IoColumn::GoesTo
@@ -478,16 +545,20 @@ impl IoColumn {
         self.field().map_or_else(|| self.heading().to_string(), |f| crate::required_fields::heading(doc, f, self.heading()))
     }
 
-    /// The columns slot `card` prints, each with its width on A3: a slot whose channels have no output address of their
-    /// own leaves that column out, and its descriptions take the width.
+    /// Whether slot `card` prints it: a column no channel of the slot has anything to say in is left out.
+    fn is_said(self, card: &CardData) -> bool {
+        match self {
+            IoColumn::OutputAddress => card.signals.iter().flatten().any(goes_both_ways),
+            IoColumn::Range => card.chans.values().any(|c| c.range.is_some()),
+            IoColumn::Safety => card.safety.is_rated() || card.chans.values().any(|c| c.safety.is_some()),
+            _ => true,
+        }
+    }
+
+    /// The columns slot `card` prints, each with its width on A3. Its descriptions take the width of those left out.
     pub fn of(card: &CardData) -> Vec<(IoColumn, f64)> {
-        let both = has_output_address(card);
-        let spare = if both { 0.0 } else { IoColumn::OutputAddress.width() };
-        IoColumn::ALL
-            .into_iter()
-            .filter(|c| both || *c != IoColumn::OutputAddress)
-            .map(|c| (c, c.width() + if c == IoColumn::Description { spare } else { 0.0 }))
-            .collect()
+        let spare: f64 = IoColumn::ALL.into_iter().filter(|c| !c.is_said(card)).map(IoColumn::width).sum();
+        IoColumn::ALL.into_iter().filter(|c| c.is_said(card)).map(|c| (c, c.width() + if c == IoColumn::Description { spare } else { 0.0 })).collect()
     }
 
     /// Its width on A3, millimetres. A longer text goes on in the lines below ([`printed`]).
@@ -497,9 +568,11 @@ impl IoColumn {
             IoColumn::Address => 24.0,
             IoColumn::OutputAddress => 22.0,
             IoColumn::Variable => 50.0,
-            IoColumn::Description => 88.0,
+            IoColumn::Description => 44.0,
             IoColumn::Signal => 23.0,
+            IoColumn::Range => 26.0,
             IoColumn::SafeState => 24.0,
+            IoColumn::Safety => 18.0,
             IoColumn::Terminal => 36.0,
             IoColumn::Wire => 20.0,
             IoColumn::GoesTo => 66.0,
@@ -520,6 +593,8 @@ impl IoColumn {
                 Some(s) => s.label().to_string(),
                 None => String::new(),
             },
+            IoColumn::Range => r.range.as_ref().map(ToString::to_string).unwrap_or_default(),
+            IoColumn::Safety => r.safety.map(ChannelSafety::label).unwrap_or_default().to_string(),
             IoColumn::SafeState => match (r.safe_fixed, r.safe_shown()) {
                 (Some(s), _) => format!("{} (fixed)", crate::plc::signals::safe_words(s)),
                 (None, Some((s, _))) => crate::plc::signals::safe_words(s),
@@ -553,11 +628,7 @@ impl IoColumn {
     }
 }
 
-/// Whether a channel of `card` has an output address beside its input address.
-fn has_output_address(card: &CardData) -> bool {
-    card.signals.iter().flatten().any(goes_both_ways)
-}
-
+/// Whether a channel carrying `signal` has an output address beside its input address.
 fn goes_both_ways(signal: &ecad_model::objects::plc::Signal) -> bool {
     signal.direction() == ecad_model::objects::plc::Direction::Both
 }

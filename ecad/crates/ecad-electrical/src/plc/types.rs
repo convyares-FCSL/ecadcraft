@@ -275,9 +275,7 @@ impl ChannelsSaid {
         for (i, said) in old.channels() {
             let kind = m.signal_of(i).map(Signal::kind);
             let mut ch = Channel { signal: old.signal_of(i).filter(|s| Some(s.kind()) == kind).cloned(), ..said.clone() };
-            if ch.safe.as_ref().is_some_and(|s| crate::plc::signals::safe_value(kind, Some(&s.to_string())).is_err()) {
-                ch.safe = None;
-            }
+            crate::plc::signals::drop_what_does_not_fit(&mut ch, kind);
             m.edit_channel(i, |x| *x = ch);
         }
         Ok(())

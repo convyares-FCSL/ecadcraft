@@ -323,6 +323,7 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Channel drawn twice | `channel-twice` | Error |
 | Channel beyond the slot's count | `channel-over` | Warning |
 | Channel drawn as another PLC type | `channel-type` | Warning |
+| Channel range with its minimum not below its maximum | `channel-range` | Warning |
 | Address blocks overlap | `address-overlap` | Warning |
 | Address given twice | `address-twice` | Warning |
 | Address block past byte 65535 | `address-overflow` | Warning |

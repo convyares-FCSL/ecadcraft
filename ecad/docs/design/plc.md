@@ -11,7 +11,7 @@ command, check and the file follow them. What the app does not do yet is on the 
 | **Node** | A collection of slots headed by a CPU or a bus coupler; or one device on a fieldbus or Ethernet network, which may have no slots | The project | Tag (`N01`), location, function, its CPU, network connections, slots, accessories |
 | **Slot** | One collection of terminals: what "16x DI" or "2x AI" names | A node | Tag (`N01S05`), number, PLC type, main part, accessories, terminals, channels, network connections, input start and output start |
 | **PLC type** | What a slot is: CPU, coupler, DI, DQ, AI, AO, mixed, IO-Link, communication, supply, safety and so on | A slot | One stated value |
-| **Channel** | One signal, or one IO-Link port | A slot, or a node without slots | Number, direction, signal, description, PLC variable, address, safe state (outputs) |
+| **Channel** | One signal, or one IO-Link port | A slot, or a node without slots | Number, direction, signal, range (values), description, PLC variable, address, safety, safe state (outputs) |
 | **Terminal** | One printed wiring point | A slot, or a node without slots | Its printed text, its role, and its channel or none |
 | **Accessory** | A part bought with a slot (terminals, a front connector, labels) or with a node (end plates, brackets) | A slot or a node | The same part fields as any accessory |
 
@@ -36,7 +36,18 @@ command, check and the file follow them. What the app does not do yet is on the 
 - **A type or a signal the lists do not have** is Custom, with a text.
 - **The signal is on each channel and says exactly what it is.** An analogue channel is `4..20 mA`, `0..10 V`,
   `Thermocouple K`, `Pt100`, `Pt1000` and so on. RTD and thermocouple slots are therefore AI slots, not PLC types.
-- **A safe state the part fixes cannot be changed**, as on a safety output.
+- **A range is what the value stands for**: `0..10 bar` over `4..20 mA`. Its minimum, maximum and unit are one value,
+  each left blank until somebody says it, and the signal stays its own field. An analogue, position or measurement channel
+  can have one, a Pt100 or a thermocouple too.
+- **A maximum or a minimum alone is no fault, and neither is a blank range.** Only a minimum that is not below its maximum is
+  a check, which can be turned off like any other.
+- **Safety on a channel means it is part of a safety function**: the part evaluates or switches it as a safety channel.
+  It starts as its slot's, so every channel of a safety-rated slot is a safety channel. A channel states its own where the
+  part has both kinds: a standard channel of a safety slot, or a safety channel of a standard one. A slot nobody has stated
+  to be safety-rated says nothing about its channels, which is not "no".
+- **Safety says nothing about how well the function is made.** The safety level reached (SIL, PL), which two channels
+  watch one device and which output pulses test an input belong to the safety function, not to one channel, and are not held.
+- **A safe state the part fixes cannot be changed**, as on a safety channel that is a digital output.
 - **The slot number is stored, never worked out** from the order: makers start at 0 or 1, and some number the head and
   some do not.
 - **Terminal texts come from the part.** They are not counted from the channel number: on some parts input 2 is not

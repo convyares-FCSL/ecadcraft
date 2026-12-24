@@ -25,8 +25,8 @@ pub struct PlcchannelParams {
     /// The 0-based channel index (stands for `channel` when that is absent).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub index: Option<TextOrNumber>,
-    /// Several channels, by the numbers shown, in place of `channel`: they take `kind`, `signal`, `not_used` and `safe`
-    /// together.
+    /// Several channels, by the numbers shown, in place of `channel`: they take `kind`, `signal`, `range`,
+    /// `min`, `max`, `unit`, `safety`, `safe` and `not_used` together.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channels: Option<Vec<TextOrNumber>>,
     /// What the channel is: `DI`, `DQ`, `AI`, `AO`, `IOL`, `Position` or `Measurement`; null: what the slot's type says. It
@@ -37,6 +37,23 @@ pub struct PlcchannelParams {
     /// your own; null: as the slot's others.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub signal: Option<Option<String>>,
+    /// What the value of an analogue, position or measurement channel stands for, in one text: `0..10 bar`. The unit is
+    /// one by its symbol (`bar`, `°C` or `degC`, `m³/h` or `m3/h`), or `custom:` and a name of your own. Either can be
+    /// given without the other; null clears it.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub range: Option<Option<String>>,
+    /// The value at the low end of the range alone; null clears it.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub min: Option<Option<TextOrNumber>>,
+    /// The value at its high end alone; null clears it.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub max: Option<Option<TextOrNumber>>,
+    /// The unit of the range alone; null clears it.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub unit: Option<Option<String>>,
+    /// Whether it is a safety channel: `safety` or `standard`; `slot` or null: as its slot is.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub safety: Option<Option<String>>,
     /// Whether it is stated not to be used, which quiets its checks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub not_used: Option<bool>,
@@ -101,9 +118,14 @@ impl Generic for Plcchannel {
         let values: Vec<(&'static str, Option<String>)> = [
             (crate::plc::signals::KIND, p.kind),
             (crate::plc::signals::SIGNAL, p.signal),
+            (crate::plc::signals::RANGE, p.range),
+            (crate::plc::signals::MIN, p.min.map(|v| v.map(|t| t.text()))),
+            (crate::plc::signals::MAX, p.max.map(|v| v.map(|t| t.text()))),
+            (crate::plc::signals::UNIT, p.unit),
             ("text", p.text),
             ("address", p.address),
             (crate::plc::signals::TAG, p.tag),
+            (crate::plc::signals::SAFETY, p.safety),
             (crate::plc::signals::SAFE, p.safe),
             (crate::plc::signals::NOT_USED, p.not_used.map(|x| x.then(|| ecad_model::naming::words::flag_word(x).to_string()))),
         ]

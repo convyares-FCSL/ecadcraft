@@ -23,7 +23,7 @@ fn column(h: &H, title: &str) -> ColumnId {
 }
 
 /// Open the list of column `title` for the picked `channels` of slot `c`.
-fn open_list(h: &mut H, c: DeviceId, channels: &[u32], title: &str) {
+pub(super) fn open_list(h: &mut H, c: DeviceId, channels: &[u32], title: &str) {
     let col = column(h, title);
     let io = &mut h.state_mut().dialogs.reports.as_mut().unwrap().io;
     io.table.selection.set(channels.iter().map(|i| (c, *i)));
@@ -31,12 +31,12 @@ fn open_list(h: &mut H, c: DeviceId, channels: &[u32], title: &str) {
     h.run_steps(6);
 }
 
-fn click(h: &mut H, id: &str) {
+pub(super) fn click(h: &mut H, id: &str) {
     h.get_by_id(id).click();
     h.run_steps(8);
 }
 
-fn column_of(h: &mut H, c: DeviceId, k: &str) -> Vec<String> {
+pub(super) fn column_of(h: &mut H, c: DeviceId, k: &str) -> Vec<String> {
     iolist(h, c).iter().map(|r| r[k].as_str().unwrap_or("").to_string()).collect()
 }
 

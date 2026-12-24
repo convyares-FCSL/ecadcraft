@@ -147,10 +147,11 @@ pub fn at_on(doc: &Document, c: DeviceId, page: PageId) -> Option<ecad_model::Pt
 }
 
 /// Card `card`'s Checks rows, and the channels they name (`ChannelTwice`, `ChannelOver`,
-/// `ClearTyped` carry the channel's index).
+/// `ClearTyped` carry the channel's index), with those whose range is reversed.
 pub fn checks_of(plc: &Plc, card: DeviceId) -> (usize, Vec<u32>) {
     let mut n = 0;
-    let mut chans = Vec::new();
+    let mut chans: Vec<u32> =
+        plc.cards.get(&card).map(|x| x.chans.keys().copied().filter(|i| x.has_reversed_range(*i)).collect()).unwrap_or_default();
     for c in plc.checks_naming(card) {
         n += 1;
         if let Some(Fix::Plc(_, PlcFix::ChannelTwice(i) | PlcFix::ChannelOver(i) | PlcFix::ClearTyped(i))) = &c.fix {

@@ -713,6 +713,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
     use ecad_model::naming::text::Text;
     use ecad_model::objects::devices::*;
     use ecad_model::objects::plc::*;
+    use ecad_model::objects::signal_range::SignalRange;
     let v = |volts: f64, current: Current| Some(RatedVoltage { volts: Volts(volts), current });
     let contacts = || {
         ContactSet::new(vec![
@@ -770,14 +771,18 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 address_style: Some(ecad_model::objects::plc::AddressStyle::Slot),
             }),
         ),
-        // A mixed slot: digital inputs, one of them reading a thermocouple, and an output that is not used.
+        // A mixed slot: digital inputs, one of them reading a thermocouple over its range and stated to be an ordinary channel, and an output that is not used.
         (f.ids.fresh(), {
             let mut m = PlcModule::new(
                 PlcType::Mixed,
                 vec![ChannelGroup::new(Signal::DigitalIn(DigitalSignal::Dc24v), 2), ChannelGroup::new(Signal::DigitalOut(DigitalSignal::Relay), 1)],
             );
             m.backplane_current = Some(MilliAmps(0.0));
-            m.edit_channel(1, |c| c.signal = Some(Signal::AnalogIn(AnalogSignal::ThermocoupleK)));
+            m.edit_channel(1, |c| {
+                c.signal = Some(Signal::AnalogIn(AnalogSignal::ThermocoupleK));
+                c.range = SignalRange::parse("-50..1200 °C").ok();
+                c.safety = Some(ChannelSafety::Standard);
+            });
             m.edit_channel(2, |c| c.not_used = true);
             DeviceType::PlcModule(m)
         }),

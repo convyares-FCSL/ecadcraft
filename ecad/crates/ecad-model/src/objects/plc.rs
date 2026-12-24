@@ -13,6 +13,8 @@
 //!   channel's own data by index. A channel that states a signal of its own carries that one; every
 //!   other carries its group's ([`PlcModule::signal_of`] is the one read). Channels are numbered across
 //!   the groups in order ([`PlcModule::channel`]).
+//! - A channel of a value can state what the value stands for ([`Channel::range`], `0..10 bar`). It is a safety channel
+//!   where its slot is safety-rated, unless it states otherwise ([`PlcModule::safety_of`]).
 //! - Everything is strict on read: an unknown word or field, or invalid text, is a read error.
 //!
 //! This module holds the stored data and the reads every caller shares. Address blocks, the I/O
@@ -27,6 +29,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::DeviceId;
 use crate::geometry::units::{MilliAmps, RatedVoltage, Watts};
 use crate::naming::text::Text;
+use crate::objects::signal_range::SignalRange;
 
 /// The highest slot number.
 pub const MAX_SLOT: u16 = 999;
@@ -621,6 +624,15 @@ impl ChannelKind {
         }
     }
 
+    /// Whether a channel is one value that stands for something in the plant ([`SignalRange`]): not a bit, and not the
+    /// several values of an IO-Link port.
+    pub fn has_range(self) -> bool {
+        match self {
+            ChannelKind::AnalogIn | ChannelKind::AnalogOut | ChannelKind::Position | ChannelKind::Measurement => true,
+            ChannelKind::DigitalIn | ChannelKind::DigitalOut | ChannelKind::IoLink => false,
+        }
+    }
+
     /// Whether a channel is one bit, not a value of some bytes.
     pub fn is_digital(self) -> bool {
         matches!(self, ChannelKind::DigitalIn | ChannelKind::DigitalOut)
@@ -870,6 +882,26 @@ impl Signal {
     }
 }
 
+crate::word_enum! {
+    /// Whether a channel is part of a safety function: wired and programmed as the slot's safety manual says, or an
+    /// ordinary one.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum ChannelSafety {
+        Safety,
+        Standard,
+    }
+}
+
+impl ChannelSafety {
+    /// As it prints on the I/O list.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Safety => "Safety",
+            Self::Standard => "Standard",
+        }
+    }
+}
+
 /// One channel's own data.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -889,6 +921,12 @@ pub struct Channel {
     /// What an output does when the PLC stops.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub safe: Option<SafeState>,
+    /// What its value stands for in the plant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<SignalRange>,
+    /// Whether it is a safety channel, when that is not its slot's to say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub safety: Option<ChannelSafety>,
     /// Stated not to be used: nothing is to be wired to it, and its checks are quiet.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub not_used: bool,
@@ -897,7 +935,7 @@ pub struct Channel {
 impl Channel {
     /// Whether it holds nothing (and so is not listed).
     pub fn is_empty(&self) -> bool {
-        self.signal.is_none() && self.text.is_none() && self.address.is_none() && self.tag.is_none() && self.safe.is_none() && !self.not_used
+        *self == Channel::default()
     }
 }
 
@@ -1114,6 +1152,13 @@ impl PlcModule {
         self.groups.get(g).map(|g| g.signal_of(x))
     }
 
+    /// Whether channel `i` is a safety channel: as it states, else one where the slot is safety-rated (`rated`: its part
+    /// says so). `None`: nobody says.
+    pub fn safety_of(&self, i: u32, rated: bool) -> Option<ChannelSafety> {
+        let own = self.channel(i).and_then(|c| c.safety);
+        own.or_else(|| (rated || self.attributes.safety_rated).then_some(ChannelSafety::Safety))
+    }
+
     /// Channel `i`'s own data, if it has any.
     pub fn channel(&self, i: u32) -> Option<&Channel> {
         let (g, x) = self.locate(i)?;
@@ -1138,7 +1183,10 @@ impl PlcModule {
         let Some(group) = self.groups.get_mut(g) else { return false };
         let ch = group.channels.entry(x).or_default();
         f(ch);
-        // One way to say it: the group's signal is not said again on the channel.
+        // One way to say it: a range of nothing is no range, and the group's signal is not said again on the channel.
+        if ch.range.as_ref().is_some_and(SignalRange::is_empty) {
+            ch.range = None;
+        }
         if ch.signal.as_ref() == Some(&group.signal) {
             ch.signal = None;
         }

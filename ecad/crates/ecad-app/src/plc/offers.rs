@@ -6,9 +6,10 @@
 use ecad_text_macros::tr;
 
 use ecad_electrical::plc::rack::{CardType, OWN_TYPE, SlotType, TypeGroup, drive_name, slot_types};
-use ecad_electrical::plc::signals::kind_code;
+use ecad_electrical::plc::signals::{AS_ITS_SLOT, AS_SLOT, kind_code};
 use ecad_model::Word;
-use ecad_model::objects::plc::{AnalogSensor, CUSTOM_SIGNAL, ChannelKind, PlcType, Signal};
+use ecad_model::objects::plc::{AnalogSensor, CUSTOM_SIGNAL, ChannelKind, ChannelSafety, PlcType, Signal};
+use ecad_model::objects::signal_range::{CUSTOM_UNIT, EngineeringUnit, Quantity, SignalRange};
 use ecad_widgets::pick::{Own, PickItem, PickList, Picked};
 
 use crate::plc::colours::Colours;
@@ -102,6 +103,51 @@ pub(crate) fn signals(kind: ChannelKind) -> PickList {
         })
         .collect();
     PickList { items, own: own().filter(|_| kind != ChannelKind::IoLink), find: tr!("plc.offers.find_a_signal").into() }
+}
+
+/// The units a range can be in.
+pub(crate) fn units() -> PickList {
+    let group = |q: Option<Quantity>| match q {
+        Some(Quantity::Temperature) => tr!("plc.offers.temperature"),
+        Some(Quantity::Pressure) => tr!("plc.offers.pressure"),
+        Some(Quantity::Flow) => tr!("plc.offers.flow"),
+        Some(Quantity::Ratio) => tr!("plc.offers.ratio"),
+        Some(Quantity::Length) => tr!("plc.offers.length"),
+        Some(Quantity::Speed) => tr!("plc.offers.speed"),
+        Some(Quantity::Electrical) => tr!("plc.offers.electrical"),
+        Some(Quantity::Force) => tr!("plc.offers.force"),
+        Some(Quantity::Volume) => tr!("plc.offers.volume"),
+        None => "",
+    };
+    let items = EngineeringUnit::LISTED
+        .iter()
+        .map(|u| PickItem { group: group(u.quantity()).into(), text: u.label().into(), value: u.text(), swatch: None })
+        .collect();
+    PickList { items, own: own(), find: tr!("plc.offers.find_a_unit").into() }
+}
+
+/// A unit of the person's own, or a whole range typed in the unit's list, as a command names it.
+pub(crate) fn own_unit(typed: &str) -> String {
+    match SignalRange::has_ends(typed) {
+        true => typed.to_string(),
+        false => EngineeringUnit::parse(typed).map_or_else(|| format!("{CUSTOM_UNIT} {typed}"), |u| u.text()),
+    }
+}
+
+/// A channel's safety, in the language shown.
+pub(crate) fn safety_words(s: ChannelSafety) -> &'static str {
+    match s {
+        ChannelSafety::Safety => tr!("plc.list.safety"),
+        ChannelSafety::Standard => tr!("plc.list.standard_channel"),
+    }
+}
+
+/// What a channel's safety can be: its own, or its slot's.
+pub(crate) fn safety() -> PickList {
+    let item = |text: &str, value: &str| PickItem { text: text.into(), value: value.into(), ..PickItem::default() };
+    let own = ChannelSafety::ALL.iter().map(|s| item(safety_words(*s), s.word()));
+    let items = own.chain([item(crate::text::label(AS_ITS_SLOT), AS_SLOT)]).collect();
+    PickList { items, own: None, find: tr!("plc.offers.find").into() }
 }
 
 /// A signal of the person's own, as a command names it.

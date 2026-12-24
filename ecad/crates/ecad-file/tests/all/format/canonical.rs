@@ -156,7 +156,7 @@ fn record_and_definition_hashes_are_pinned() {
         // whose label runs up its right edge, a hidden jumper bar, and a twist drawn as a cable mark. A route's wire label places are a list.
         // A panel busbar and a page of a band of two rails. A cable's from_end; a fuse bank output's own designation.
         // An item ticked as a consumable, and a rail as an item in metres with its stock length.
-        ("head", "3c61f7b0fbef5688826988931b7089663d9f8ba7e41344bd0219538d220210b4"),
+        ("head", "d2bcdea7e825fb0c98abb04800785bccba6ca6d8fd76fe5a0f37dc94ec83cdde"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -195,8 +195,8 @@ fn record_and_definition_hashes_are_pinned() {
 // (`ignored`), the `SetCheckSwitch` and `SetIgnore` ops, a revision's `left_out`, and a connector's `ignored` gone. The `gland` style catalogue; a cable end's gland names a gland type or says there is
 // none, with `shield_inside` beside it; a cable type's `armoured`, its `gland` gone. A terminal strip's `items` and a jumper
 // bar's `ends`.
-// A PLC slot's one stated `plc_type`, its groups each with a signal of their own kind, and a channel's `signal` and
-// `not_used`; the fixture has a mixed slot.
+// A PLC slot's one stated `plc_type`, its groups each with a signal of their own kind, and a channel's `signal`,
+// `range`, `safety` and `not_used`; the fixture has a mixed slot.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -250,8 +250,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 13,
-        records: "3c61f7b0fbef5688826988931b7089663d9f8ba7e41344bd0219538d220210b4",
-        snapshot: Some("62f981687bb8b97c8fb9989ef6f2611786bc911e07726c1a23eb2664b6966af2"),
+        records: "d2bcdea7e825fb0c98abb04800785bccba6ca6d8fd76fe5a0f37dc94ec83cdde",
+        snapshot: Some("83dfe1966e150a04a6701bb474c95c04ef910147fee7179346c4549d55749a25"),
     },
 ];
 

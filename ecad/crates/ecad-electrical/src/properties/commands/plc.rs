@@ -11,7 +11,7 @@
 //! | `plc.groups` | module with channels of several kinds | `separate`: its inputs and its outputs are addressed each from their own bit 0; `by_place`: a channel by its place |
 //! | `plc.signal` | module with channels of one kind | the signal of every channel |
 //! | `plc.addr.start`, `plc.addr.size` | module | its pinned block |
-//! | `plc.ch.<i>.text`, `.address`, `.tag`, `.safe`, `.kind`, `.signal`, `.not_used` | module | channel `i`'s own data |
+//! | `plc.ch.<i>.text`, `.address`, `.tag`, `.safe`, `.kind`, `.signal`, `.range`, `.min`, `.max`, `.unit`, `.safety`, `.not_used` | module | channel `i`'s own data |
 //! | `plc.safety_rated`, `plc.ex_i`, `plc.calibration` | module | its attributes (yes/no) |
 //! | `plc.protocol` | station with a coupler, communication module | its protocol |
 //! | `plc.network`, `plc.network.address` | station | its network and address there |
@@ -206,8 +206,8 @@ fn plan_module(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> 
     if let Some((i, what)) = channels::parse_ch_key(key) {
         let checked = match what {
             crate::plc::signals::SAFE => {
-                let kind = edit::module_of(doc, c).and_then(|m| m.signal_of(i)).map(Signal::kind);
-                crate::plc::signals::safe_value_on(doc, c, kind, v)?
+                let m = edit::module_of(doc, c).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
+                crate::plc::signals::safe_value_on(doc, c, m, i, v)?
             }
             _ => channels::ch_value(what, v)?,
         };

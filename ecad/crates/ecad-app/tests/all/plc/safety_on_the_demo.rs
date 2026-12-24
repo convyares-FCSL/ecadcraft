@@ -64,7 +64,7 @@ fn a_safe_state_is_its_word_and_a_safety_rated_slot_says_so_and_keeps_the_parts_
 
     // The safety-rated slot: every channel says it is safety, spare ones too, and no output's safe state is an input.
     for i in 0..4 {
-        assert_eq!(words(&cell(&mut h, safe, i, SAFETY)), "yes", "channel {i}");
+        assert_eq!(words(&cell(&mut h, safe, i, SAFETY)), "Safety", "channel {i}");
         let c = cell(&mut h, safe, i, SAFE);
         assert!(matches!(c, Cell::Read { .. }) && words(&c).starts_with("Off") && words(&c) != "Off", "read, and says it is fixed: {c:?}");
     }
@@ -80,7 +80,7 @@ fn a_safe_state_is_its_word_and_a_safety_rated_slot_says_so_and_keeps_the_parts_
     }
     run(&mut h, "setdefault", json!({"key": "plc.safe.dq", "value": "hold"})).unwrap();
     let rows = iolist(&mut h, safe);
-    assert!(rows.iter().all(|r| r["safe"] == "off" && r["safe_fixed"] == true && r["safety"] == true), "{rows:?}");
+    assert!(rows.iter().all(|r| r["safe"] == "off" && r["safe_fixed"] == true && r["safety"] == "safety"), "{rows:?}");
     assert_eq!(iolist(&mut h, dq)[3]["safe"], "hold", "an ordinary output follows the project");
     // What was typed can still be cleared.
     run(&mut h, "plcchannel", json!({"card": safe.hex(), "channel": 1, "safe": null})).unwrap();
@@ -121,7 +121,8 @@ fn a_slot_is_stated_safety_rated_in_its_properties_and_what_its_part_states_is_t
     for want in ["yes", ""] {
         h.get_by_id(SAFETY_ROW).click();
         h.run_steps(6);
-        assert_eq!(words(&cell(&mut h, own, 0, SAFETY)), want, "ticked, then not");
+        let shown = if want == "yes" { "Safety" } else { "" };
+        assert_eq!(words(&cell(&mut h, own, 0, SAFETY)), shown, "ticked, then not");
         assert_eq!(matches!(cell(&mut h, own, 0, SAFE), Cell::Read { .. }), want == "yes", "its safe state follows");
         if want == "yes" {
             take(&h, &deltas, "safety-row-on.png");
@@ -130,7 +131,7 @@ fn a_slot_is_stated_safety_rated_in_its_properties_and_what_its_part_states_is_t
 
     // The slot itself says nothing: its part does, and that wins over the slot.
     with_a_safety_rated_part(&mut h, part);
-    assert_eq!(words(&cell(&mut h, part, 0, SAFETY)), "yes");
+    assert_eq!(words(&cell(&mut h, part, 0, SAFETY)), "Safety");
     take(&h, &deltas, "safety-row-part.png");
     let row = h.get_by_id(SAFETY_ROW);
     assert!(row.accesskit_node().role() != eframe::egui::accesskit::Role::CheckBox, "read, not set here");
@@ -138,5 +139,5 @@ fn a_slot_is_stated_safety_rated_in_its_properties_and_what_its_part_states_is_t
     assert!(node.label().or(node.value()).is_some_and(|l| l.contains("from the part")), "and says whose it is");
     let e = run(&mut h, "setprop", json!({"device": part.hex(), "key": "plc.safety_rated", "value": "no"})).unwrap_err();
     assert!(e.contains("part"), "{e}");
-    assert!(iolist(&mut h, part).iter().all(|r| r["safety"] == true && r["safe"] == "off"));
+    assert!(iolist(&mut h, part).iter().all(|r| r["safety"] == "safety" && r["safe"] == "off"));
 }
