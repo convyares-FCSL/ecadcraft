@@ -174,7 +174,8 @@ text tool, so the cloud and the note are only in the caption's menu, and the sym
    together. Then the symbol builder, then the title block editor. Their own canvases go.
 6. **The common tools** (sections 2 and 3) on all three, with their ribbon buttons.
 7. **In 0.3.0, once the 0.2.x releases and this branch are both done:** merge, then one reorganisation. The seam and the
-   CADCraft tree go, with its documents, workflows and brand files; `ecad/` moves to the repository root; the fork ends.
+   CADCraft tree go, with its documents, workflows and brand files; `ecad/` moves to the repository root; the fork ends
+   ([the layout](#6-the-repository-afterwards)).
    Copyright notices, `ATTRIBUTION.md` and `NOTICE` stay. Then full testing, then the release.
 
 Since nothing reaches `dev` until the end, steps 2 to 6 each finish with the demo project's outputs and screenshots and a
@@ -349,6 +350,66 @@ translator, the page view and the switch on this branch.
   that both sides don't change the same lines now.
 - `UPSTREAM_COMMIT`, kept with each release and history record, goes with CADCraft or gets another meaning.
 
+## 6. The repository afterwards
+
+Decided (owner, 2026-12-24):
+
+- **A new repository, with ECAD's history.** GitHub shows this one as a fork; the new one is not. This one stays, for
+  reading only, so that what an old commit, issue or pull request says can still be looked up.
+- **The archive comes along,** as `docs/archive/`: it gives the reasons behind what is there.
+- **The layout:**
+
+```text
+README.md            what ECADCraft is, a picture, how to install it, links
+CONTRIBUTING.md      build, test and send a change
+HOW-WE-WORK.md       our own rules; AGENTS.md and CLAUDE.md point here
+SECURITY.md, NOTICE, ATTRIBUTION.md, LICENSE-MIT, LICENSE-APACHE
+Cargo.toml           one workspace, one lock file
+apps/                programs people run: the desktop app, the agent server
+crates/              the library crates, one job each, with the names they have
+plugins/             add-ons for other programs (SolidCraft)
+assets/              fonts, app icons, brand, with each one's licence beside it
+examples/            the demo project
+tests/               test files several crates share
+tools/               for developers, never shipped: xtask, the bench, the inspector (`dev/` until then)
+packaging/           installers for Windows, Linux and macOS
+vendor/              another project's code that we patch, with why and until when (`wgpu-hal`)
+docs/roadmap.md      the one list of open work
+docs/user/           how to use it, also the help in the app
+docs/agents/         commands, the control protocol, MCP
+docs/developer/      architecture, build, testing, guards
+docs/design/         what each thing is, and why
+docs/reference/      the file format, fields, the glossary
+docs/briefs/         work in progress only
+docs/archive/        finished briefs, designs, reviews and plans, as they were written
+docs/images/         the pictures the README shows
+.github/             our own checks, release and templates
+```
+
+- **What goes:** CADCraft's `crates/`, `apps/`, `docs/`, `lint/`, `xtask/` and other folders, `UPSTREAM.md`,
+  `UPSTREAM-PATCHES.md` with the check that reads it, and the `compare` feature. The commit our canvas was taken from is
+  kept in `ATTRIBUTION.md`.
+- **What is written new, not moved:** the README, the contributing guide, the packaging and the workflows at the root, all
+  CADCraft's today.
+- **No `scripts/` folder.** A script is a command of `tools/xtask`, in Rust: the same on Windows and Linux, and tested.
+  Installer scripts stay in `packaging/`.
+- **A README in every folder at the root, every crate and every section of `docs/`,** under the same headings: what it is,
+  what it is not, what is in it, what it may depend on, how to test or change it. A folder inside a crate is described in
+  the crate's README. `cargo xtask layers`, which checks the crates' READMEs, checks all of them: one that is missing, or
+  that names a file that is not there, fails.
+
+In this order, each step a commit or more of its own:
+
+1. The halves are joined, the comparisons pass, and CADCraft and the stitching are gone.
+2. The moves, and nothing else, so that a file's history can be followed.
+3. Paths and names: the workspace, the files read from other folders, links in the docs, the guards.
+4. The READMEs and their check; then the root documents, packaging and workflows.
+5. The new repository, made from ECAD's part of the history. A commit named in the archive may have another number
+   there; the old repository has the one it names.
+6. Every test, a release build and an install on a clean machine. Then the old repository is set to read only.
+
+Making the new repository, and closing the old one to changes, are the owner's to do or to approve at the time.
+
 ## Done when
 
 - `cargo tree` for `ecad-desktop` and `ecad-mcp` shows no `cadcraft-*` crate.
@@ -361,3 +422,4 @@ translator, the page view and the switch on this branch.
 - Opening, drawing and editing the large project is no slower on the bench.
 - Copyright notices, `ATTRIBUTION.md` and `NOTICE` are checked against every copied file.
 - `docs/design/decisions.md` (Upstream CADCraft), `architecture.md` and the layer table describe the new shape.
+- The repository has the layout of section 6, is not a fork, and every README check passes.
