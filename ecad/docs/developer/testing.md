@@ -207,7 +207,21 @@ cargo xtask bench-gate          # after the change
 **When to bench.** While building, bench on the **medium** project. Run the large tier once, at the end, and only
 for the operations the change sets targets for. Print Book and release use the **print** project (25 pages),
 never the 100- or 500-page tiers. A view that keeps an update map needs large-tier evidence that a full rebuild
-costs more than about 5 ms per edit ([`architecture.md`](architecture.md#derived-views)).
+costs more than about 5 ms per edit ([`architecture.md`](architecture.md#derived-views)). The report models keep none:
+an edit does not touch them, and they are built afresh when somebody reads them.
+
+**One command, whole.** The other rows time an edit. The last table times what a command costs whoever gives it: an
+agent's call from the request to the answer, headless and through a window, and the longest frame of the window for a
+person. For a wire drawn by hand it prints the parts: the edit, the kept views, the journal, the page, the rest of its
+own frame, and the frame after it with the checks in it. `ecad-bench --part calls <file>` measures it alone on a project
+written with `ecad-bench --write large lean <file>`.
+
+**Growth, without a clock.** `growth` in `ecad-bench`'s tests runs the same small edits (a wire drawn, moved and undone,
+a device moved, a command refused) on two small generated projects, one four times the other, and counts what each edit
+goes through (`ecad_electrical::views::Work`: the check rows read again, circuits rated, supplies walked, PLC slots read,
+and pages drawn). It fails when an edit goes through more than the project grew, when a refused command goes through
+anything, and when an edit works a report out. It counts what is read again, not every loop inside: a list searched in a
+loop over itself is still for a review to find.
 
 `cargo test -p ecad-bench` runs only the small tests of the generator's shape; `translate_differential`
 (randomised edits on the small project) is in the slow set.
