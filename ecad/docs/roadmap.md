@@ -202,7 +202,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-39 | A sub-part shows its full name (`-B01 X01`) in Draw's Devices panel | "(no tag)" | Use |
 | DEV-40 | A strip's undrawn terminals and a PLC card's undrawn channels are placed from the Devices list, as a contact is | Greyed; from Terminals, or the symbol search | Use |
 | DEV-41 | Main contacts drawn one or two at a time (a two-pole contactor, the fourth pole of a four-pole one) | Greyed in the device's contact list; the Devices list offers an SSR output instead | Use |
-| DEV-42 | While a symbol is placed, the Device panel shows the right function and location: the device's own when it joins one, the page's for a new one; and its header names that device | "none" for both while something is selected, and the header names the selected device | Use |
 | DEV-43 | A part brings its contacts to the device, and the panel says the list is the part's; it stores | Contacts are typed on the device; no part holds any | Use |
 
 **Terminals**

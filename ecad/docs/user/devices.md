@@ -61,6 +61,15 @@ Select a symbol of the device: the Device panel's **Symbols** section lists ever
 
 At the command line: `PLACE`, the device's tag, then the contact's numbers (`21/22`).
 
+### What the Device panel shows while placing
+
+While a symbol is placed, the Device panel is about the device the click makes or adds to, whatever is selected: its tag is
+in the panel's header, and its **Function** and **Location** are the ones it has after the click.
+
+- A device that exists keeps its own. One it has no value of is taken from the page. A sub-part's location is its
+  device's, marked *inherited*.
+- A new device takes the page's, else the project's. With the pointer inside a location box, it takes the box's.
+
 ### Set the contacts while placing
 
 While a relay, a contactor, a switch, a sensor or a breaker is placed, the Device panel shows **Contacts offered**, the
