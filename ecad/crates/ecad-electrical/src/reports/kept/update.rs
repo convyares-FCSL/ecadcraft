@@ -345,6 +345,7 @@ impl ReportModels {
                 spans: Vec::new(),
                 location: half.map_or_else(|| location.clone(), |h| h.location.value.clone()),
                 description: l.description.clone(),
+                described: l.description.is_some(),
                 maker: l.maker.clone(),
                 part_number: l.part_number.clone(),
                 article_number: l.article_number.clone(),
@@ -416,6 +417,7 @@ impl ReportModels {
                 tag: String::new(),
                 spans: Vec::new(),
                 location: location.clone(),
+                described: line.description.is_some(),
                 description: clean(line.description),
                 maker: clean(line.manufacturer),
                 part_number: clean(line.part_number),
@@ -571,6 +573,7 @@ impl ReportModels {
             description: clean(part.description.as_ref().map(|t| t.as_str()))
                 .or_else(|| row.description.clone())
                 .or_else(|| crate::devices::tags::symbol_name(doc, c)),
+            described: part.description.is_some(),
             maker: row.maker.clone(),
             part_number: row.part_number.clone(),
             article_number: row.article_number.clone(),
@@ -833,43 +836,13 @@ impl ReportModels {
 }
 
 impl ReportModels {
-    /// Keep connector `c`'s half rows and their groups. `set_device` has taken
-    /// the old ones out.
+    /// Keep connector `c`'s half rows. `set_device` has taken the old ones out.
     pub(super) fn set_connector(&mut self, c: DeviceId, rows: Vec<BomRow>) {
-        for r in &rows {
-            let (lk, hk) = (loc_key(r.location.as_deref()), half_key(r));
-            let n = self.half_loc.entry((lk.clone(), hk.clone())).or_default();
-            *n += 1;
-            if *n == 1 {
-                *self.half_loc_rows.entry(lk).or_default() += 1;
-            }
-            *self.half_part.entry(hk).or_default() += 1;
-        }
         self.connectors.insert(c, rows);
     }
 
     pub(super) fn remove_connector(&mut self, c: DeviceId) {
-        for r in &self.connectors.remove(&c).unwrap_or_default() {
-            let (lk, hk) = (loc_key(r.location.as_deref()), half_key(r));
-            if let Some(n) = self.half_loc.get_mut(&(lk.clone(), hk.clone())) {
-                *n -= 1;
-                if *n == 0 {
-                    self.half_loc.remove(&(lk.clone(), hk.clone()));
-                    if let Some(m) = self.half_loc_rows.get_mut(&lk) {
-                        *m -= 1;
-                        if *m == 0 {
-                            self.half_loc_rows.remove(&lk);
-                        }
-                    }
-                }
-            }
-            if let Some(n) = self.half_part.get_mut(&hk) {
-                *n -= 1;
-                if *n == 0 {
-                    self.half_part.remove(&hk);
-                }
-            }
-        }
+        self.connectors.remove(&c);
     }
 }
 
@@ -885,6 +858,7 @@ fn panel_entry(
         location,
         // Its part's own words win over the words worked out from its size or profile.
         description: clean(part.description.as_ref().map(|t| t.as_str())).or(Some(description)),
+        described: part.description.is_some(),
         maker: clean(part.maker()),
         part_number: clean(part.part_number()),
         article_number: clean(part.order_code()),

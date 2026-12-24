@@ -410,7 +410,7 @@ What a small team does with a finished drawing.
 | REP-11 | A report for one location, or filtered, and rolled up a level of the location tree | Grouped by location | Owner |
 | REP-12 | Export lists to Excel | CSV only | Design |
 | REP-13 | Labels exported for wires, terminals and devices, for the ferrule and label printer | Not built | Owner |
-| REP-14 | Report pages: sheet marks, a ruled cable list, own headings, groups kept together, one BOM row for one part, devices without a part listed | Partly | Use |
+| REP-14 | Report pages: own headings for a report's columns and groups | Built-in headings only | Use |
 | REP-15 | The contents page and the title block show each page's own revision | Both show the book's newest: no page has a revision of its own. To decide first: typed on the page and stored, or worked out from what changed since each issue | Use |
 | REP-16 | A connector plan report | Not built | Design |
 | REP-17 | An issued folder with DXF, a zip and a transmittal | Not built | Design |

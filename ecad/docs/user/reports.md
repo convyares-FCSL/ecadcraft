@@ -42,13 +42,18 @@ built: a blank shows as `?` on the BOM, so the gap is visible, and whether a par
 **What the BOM lists: what is bought.** A device, connector, connector half, terminal type, strip accessory, enclosure,
 rail, trunking run or busbar is on the BOM once its part names something to buy: a manufacturer, a manufacturer part number, a supplier
 or a supplier part number (words alone name nothing to order). A device, connector half, enclosure, rail, trunking run or
-busbar with no such part has no row; it is a Checks row instead, **No part chosen** (`no-part`, a note), whose
+busbar with no such part has no row to order; the BOM page lists it at its end under **No part chosen**, with its tag and
+what it is, and it is a Checks row, **No part chosen** (`no-part`, a note), whose
 **Choose part…** goes to the device with its Parts (BOM) section open, or to the enclosure or run on its panel page,
 selected. Part lines and items are always listed: they are added on purpose. In **Lines under devices**, a part-less
 device's lines are listed under its tag.
 
+- **One part is one row**, whatever each device that uses it is called, and whether a device, a strip's terminals or
+  accessories, a connector half or an item needs it: the same manufacturer and the same manufacturer part number, letter
+  for letter, in the same unit. By location, that is one row in each location. With no manufacturer, the description must
+  agree too. **Lines under devices** keeps each device's own rows.
 - Devices are listed with their quantity, tags, description, manufacturer and manufacturer part number. The description is the part's
-  own (`partset {"description": "Stack light, 1 segment"}`), which says what is bought; with none, the device's
+  own (`partset {"description": "Stack light, 1 segment"}`), which says what is bought; with none, the first device's
   description, else its symbol's name.
 - A device's main part is set with `partset {"device": "-K01", "made_by": {"company": "Generic", "part_number":
   "CT-9A"}, "bought_from": {"company": "…", "part_number": "…"}}` (only the fields given change; `"remove": true`
@@ -180,6 +185,10 @@ history** (see [pages.md](pages.md)).
   report page in a folder with a start number takes that start. A number that another page's sheet holds is refused.
   When a report grows onto another page's number, Checks warns, naming both pages (`Terminal plan (400) runs to 408
   and meets page 403 (Field wiring)`), with **Renumber pages** as the fix; nothing is renumbered by itself.
+- **Which sheet it is.** Each sheet of a table that runs onto more than one says so above it at the right, `Sheet 2 of 3`.
+- **Groups stay together** on the BOM page: a group (a location, a function, …) that fits on one sheet starts on the next
+  rather than breaking off. One longer than a sheet runs on, its heading repeated as `+CP1 (cont.)`.
+- The cable list is a ruled table, its header row on every sheet.
 - **Each sheet is a page of the Book.** The Book lists every sheet of a report as a page row of its own, by its own
   number and the report's title (`401  Terminal plan`); click one to show it. The report's own row (its first
   sheet) carries its tick and menu for the whole report; each later sheet shows the report's tick. The page bar at the
@@ -251,7 +260,8 @@ list of tags wraps onto more lines in its cell. A sub-part follows its device.
   set without supplier and unit: `tag, description, maker, part_number, article, qty`. The headings are English words
   the translation system takes, and a field renamed in Settings ▸ Checks heads its column by that name (so
   Manufacturer Part No can read Reference).
-- **BOM page grouped by:** `location` (the default), `function`, `type` (the device group) or `none` (one table).
+- **BOM page grouped by:** `location` (the default), `function`, `type` (the device group) or `none` (one table). What has no
+  part follows in a group of its own, whatever the grouping.
 - **BOM page tags:** `each` (every tag) or `runs` (three or more tags of one prefix in a row read `-X01…-X05`).
 
 The BOM table and its CSV keep their own columns, with Supplier beside Supplier Part No ([Suppliers and packs](#suppliers-and-packs)). Typed:
