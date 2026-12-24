@@ -1,14 +1,15 @@
 //! The kept nets equal a fresh build on projects drawn as people draw them: connectors and their mates, sub-parts,
 //! terminals with levels and jumper bars, continuations, routes, and one point drawn on two pages; edited, undone,
-//! redone, refused, and merged from two branches.
+//! redone, restored, refused, and merged from two branches.
 //!
 //! Each step is one transaction, its ops in a random order: a merge writes them in the order of the two states'
 //! difference, never in the order they were drawn. After it the document's kept index and nets are compared with ones
-//! built fresh; the same ops are also applied one at a time to a copy, compared after each.
+//! built fresh; the same ops are also applied one at a time to a copy, compared after each. The fresh build is itself
+//! compared with [`plain_nets`], which reads every pair of points and follows nothing.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_model::connectivity::jumper_bars::{JumperBar, parse};
+use ecad_model::connectivity::jumper_bars::{End, Item as BarItem, JumperBar, parse};
 use ecad_model::merge::apply::plan;
 use ecad_model::merge::state::{Choice, Inputs, Obj, RuleError, Scope};
 use ecad_model::naming::tag::HighWater;
@@ -67,12 +68,146 @@ fn continuation(name: Option<&str>) -> Aid {
     Aid::Continuation { name: name.map(|n| n.parse().unwrap()), caption: None }
 }
 
+/// What a net holds: its points, wires and routes.
+type Members = BTreeSet<(u8, u128)>;
+
+/// The nets of `doc` worked out the slow and plain way from what joins a net (docs/design/nets.md), sharing no code with
+/// the build: each two things joined are put in one group, whichever of them it is read from.
+fn plain_nets(doc: &Document) -> BTreeSet<Members> {
+    let (point, wire, route) = (|t: &ConnectionPointId| (0, t.0), |w: &ecad_model::WireId| (1, w.0), |r: &RouteId| (2, r.0));
+    let bars = doc.devices().iter().filter_map(|(id, d)| match &d.device_type {
+        DeviceType::TerminalStrip(s) => Some(s.jumper_bars.keys().map(|n| (3, (id.0 << 32) | u128::from(*n)))),
+        _ => None,
+    });
+    let things = doc.connection_points().keys().map(point).chain(doc.wires().keys().map(wire)).chain(doc.routes().keys().map(route));
+    let mut nets: Vec<Members> = things.chain(bars.flatten()).map(|x| Members::from([x])).collect();
+    let mut join = |a: (u8, u128), b: (u8, u128)| {
+        let at = |nets: &[Members], x| nets.iter().position(|n| n.contains(&x));
+        // An end on something that is not there (part-way through a step) joins nothing.
+        if let (Some(i), Some(j)) = (at(&nets, a), at(&nets, b))
+            && i != j
+        {
+            let gone = nets.remove(i.max(j));
+            nets[i.min(j)].extend(gone);
+        }
+    };
+    for (id, w) in doc.wires() {
+        w.ends.iter().for_each(|t| join(wire(id), point(t)));
+    }
+    for (id, r) in doc.routes() {
+        for e in &r.ends {
+            match e {
+                RouteEnd::Point(t) => join(route(id), point(t)),
+                RouteEnd::On { route: other, .. } => join(route(id), route(other)),
+                RouteEnd::Free => {}
+            }
+        }
+    }
+    let name = |x: &ConnectionPoint| x.owner.aid().and_then(|a| doc.aids().get(&a)?.continuation_name().map(|n| n.as_str().trim().to_uppercase()));
+    let key = |x: &ConnectionPoint| x.key.as_ref().map(ToString::to_string).unwrap_or_default();
+    // Whether definition `d` joins keys `a` and `b` inside.
+    let inside = |d: DefinitionId, a: &str, b: &str| {
+        let has = |g: &[ecad_model::PointKey], k: &str| g.iter().map(ToString::to_string).any(|x| x == k);
+        a != b && doc.definitions().get(&d).is_some_and(|d| d.bridges.iter().any(|g| has(g, a) && has(g, b)))
+    };
+    // The definitions of the symbols that show point `t`.
+    let shown_by = |t: &ConnectionPointId| -> Vec<DefinitionId> {
+        let items = doc.representations().values().filter(|r| r.connection_points.contains_key(t)).flat_map(|r| &r.items);
+        items
+            .filter_map(|i| match &doc.items().get(i)?.kind {
+                ItemKind::Symbol(s) => Some(s.definition),
+                ItemKind::Primitive(_) => None,
+            })
+            .collect()
+    };
+    for (t, x) in doc.connection_points() {
+        for (u, y) in doc.connection_points().iter().filter(|(u, y)| t < *u && y.owner == x.owner) {
+            let (a, b) = (key(x), key(y));
+            // A level or a side of a position, not a point of the device's own symbol.
+            let (at_a, at_b) = (a.starts_with('.'), b.starts_with('.'));
+            let own = x.device().and_then(|d| doc.devices().get(&d)?.definition);
+            let by_device = own.is_some_and(|d| inside(d, &a, &b)) && !(at_a && at_b);
+            let by = |t: &ConnectionPointId| shown_by(t).into_iter().any(|d| inside(d, &a, &b));
+            if by_device || (x.label == y.label && ((at_a && by(t)) || (at_b && by(u)))) {
+                join(point(t), point(u));
+            }
+        }
+        for (u, y) in doc.connection_points().iter().filter(|(u, _)| t < *u) {
+            if name(x).is_some_and(|n| !n.is_empty() && name(y) == Some(n)) {
+                join(point(t), point(u));
+            }
+        }
+    }
+    for (id, d) in doc.devices() {
+        let DeviceType::TerminalStrip(s) = &d.device_type else { continue };
+        // The ends a jumper bar names: a position, a level of it and a clamp of that level.
+        type Place = (String, u32, u8);
+        let names = |j: &JumperBar, (p, level, clamp): &Place| {
+            let on = |e: &End| e.level() == *level && e.clamp() == *clamp;
+            j.positions.0.iter().any(|i| match i {
+                BarItem::One(e) => e.position.as_str() == p && on(e),
+                BarItem::Range { from, to } if from.position == to.position && from.level() != to.level() => {
+                    from.position.as_str() == p && (from.level()..=to.level()).contains(level) && *clamp == 1
+                }
+                BarItem::Range { from, to } => {
+                    let clamp_of = if from.clamp() == 1 { to.clamp() } else { from.clamp() };
+                    (from.position.as_str()..=to.position.as_str()).contains(&p.as_str()) && from.level() == *level && *clamp == clamp_of
+                }
+            })
+        };
+        let place = |label: &str, key: &str| -> Option<Place> {
+            let mut n = key.strip_prefix('.')?.split('.');
+            Some((label.to_string(), n.next()?.parse().ok()?, n.next().map_or(Some(1), |c| c.parse().ok())?))
+        };
+        // Two bars at one place meet there, whether or not a point is drawn at it.
+        let bars: Vec<((u8, u128), &JumperBar)> = s.jumper_bars.iter().map(|(n, j)| ((3, (id.0 << 32) | u128::from(*n)), j)).collect();
+        let written = bars.iter().flat_map(|(_, j)| j.positions.0.iter().flat_map(BarItem::ends)).map(|e| e.position.to_string());
+        for label in written.chain(["1", "2", "3"].map(String::from)).collect::<BTreeSet<_>>() {
+            for (level, clamp) in (1..=3).flat_map(|l| [(l, 1), (l, 2)]) {
+                let here: Vec<_> = bars.iter().filter(|(_, j)| names(j, &(label.clone(), level, clamp))).collect();
+                here.windows(2).for_each(|w| join(w[0].0, w[1].0));
+            }
+        }
+        for (t, x) in doc.connection_points().iter().filter(|(_, x)| x.device() == Some(*id)) {
+            let (Some(label), k) = (x.label.as_deref(), key(x)) else { continue };
+            // Its own place, and the levels a symbol showing it joins to it inside.
+            let levels = [".1.1", ".1.2", ".2.1", ".3.1"].into_iter().filter(|l| *l == k || shown_by(t).into_iter().any(|d| inside(d, &k, l)));
+            for at in levels.filter_map(|l| place(label, l)) {
+                bars.iter().filter(|(_, j)| names(j, &at)).for_each(|(b, _)| join(point(t), *b));
+            }
+        }
+    }
+    let real = |n: Members| n.into_iter().filter(|(kind, _)| *kind != 3).collect::<Members>();
+    nets.into_iter().map(real).filter(|n| !n.is_empty()).collect()
+}
+
+/// Whether `doc`'s kept index and nets are a fresh build's, and its nets the ones worked out plainly.
+fn right(doc: &Document) -> Result<(), String> {
+    doc.check_index().map_err(|e| e.to_string())?;
+    let kept: BTreeSet<Members> = doc
+        .connectivity()
+        .nets()
+        .map(|(_, n)| {
+            let points = n.connection_points.iter().map(|t| (0, t.0));
+            points.chain(n.wires.iter().map(|w| (1, w.0))).chain(n.routes.iter().map(|r| (2, r.0))).collect::<Members>()
+        })
+        .filter(|n| !n.is_empty())
+        .collect();
+    let plain = plain_nets(doc);
+    if kept == plain {
+        return Ok(());
+    }
+    let extra = |a: &BTreeSet<Members>, b: &BTreeSet<Members>| a.difference(b).cloned().collect::<Vec<_>>();
+    Err(format!("the fresh build is wrong: it has {:x?}, plainly worked out {:x?}", extra(&kept, &plain), extra(&plain, &kept)))
+}
+
 /// What the runs did, so a run that stops reaching something fails.
 #[derive(Default, Debug)]
 struct Tally {
     kept: usize,
     refused: usize,
     undone: usize,
+    restored: usize,
     merged: usize,
     /// Merges that made two nets of main one.
     merged_joining: usize,
@@ -403,7 +538,7 @@ fn one_at_a_time(doc: &Document, ops: &[Op]) -> Result<(), String> {
     let mut d = doc.clone();
     for op in ops {
         let r = op.apply(&mut d);
-        d.check_index().map_err(|e| format!("{} ({}): {e}", op.name(), if r.is_ok() { "applied" } else { "refused" }))?;
+        right(&d).map_err(|e| format!("{} ({}): {e}", op.name(), if r.is_ok() { "applied" } else { "refused" }))?;
     }
     Ok(())
 }
@@ -426,7 +561,7 @@ fn commit(l: &mut Ledger, ops: Vec<Op>, tally: &mut Tally) -> Result<bool, Strin
     let said = names(&ops);
     let named: Vec<&'static str> = ops.iter().map(Op::name).collect();
     let kept = kept(&l.commit(Author::User, "edit", ops), &format!("commit of {said}"))?;
-    l.document().check_index().map_err(|e| format!("commit of {said} (kept: {kept}): {e}"))?;
+    right(l.document()).map_err(|e| format!("commit of {said} (kept: {kept}): {e}"))?;
     if kept {
         tally.kept += 1;
         tally.ops.extend(named);
@@ -441,8 +576,23 @@ fn edits(l: &mut Ledger, g: &mut Drawer, n: usize, tally: &mut Tally) -> Result<
     for _ in 0..n {
         if g.rng.chance(15) && l.undo_label() != Some("start") {
             let r = if g.rng.chance(60) { l.undo(Author::User) } else { l.redo(Author::User) };
-            l.document().check_index().map_err(|e| format!("undo or redo: {e}"))?;
+            right(l.document()).map_err(|e| format!("undo or redo: {e}"))?;
             tally.undone += usize::from(kept(&r, "undo or redo")?);
+            continue;
+        }
+        // A Restore: the difference to an earlier state, in the order it is written.
+        if g.rng.chance(12) {
+            let seq = 1 + g.rng.below(l.head() as usize) as u64;
+            let then = l.state_at(seq).map_err(|e| e.to_string())?;
+            let ops = ecad_model::document::diff::ops_between(l.document(), &then, &|_| true);
+            if commit(l, ops, tally)? {
+                tally.restored += 1;
+                // Wires follow their routes in the same step, so what is restored is compared without them.
+                let drawn = |d: &Document| (d.connection_points().clone(), d.routes().clone(), d.representations().clone(), d.definitions().clone());
+                if drawn(l.document()) != drawn(&then) {
+                    return Err(format!("step {seq} was not restored"));
+                }
+            }
             continue;
         }
         let mut ops = g.edit(l.document());
@@ -503,7 +653,7 @@ fn merge(target: &mut Ledger, source: &Ledger, ancestor: &Document, scope: &Scop
             if target.nets_renewed() > 0 {
                 return Err(format!("merge of {}: {:?}", names(&p.ops), target.diagnostics()));
             }
-            target.document().check_index().map_err(|e| format!("merge of {} (kept: {kept}): {e}", names(&p.ops)))?;
+            right(target.document()).map_err(|e| format!("merge of {} (kept: {kept}): {e}", names(&p.ops)))?;
             tally.merged += usize::from(kept);
             tally.merged_joining += usize::from(joined(&before, target.document()));
             return Ok(());
@@ -588,7 +738,7 @@ fn the_kept_nets_equal_a_fresh_build_through_edits_undo_and_merges() {
     let (t, faults) = runs(1..=40, 8);
     assert!(faults.is_empty(), "{} faults:\n{}", faults.len(), faults.iter().take(10).cloned().collect::<Vec<_>>().join("\n"));
     // The runs reach what they are about.
-    assert!(t.kept > t.refused && t.undone > 20 && t.merged > 30 && t.merged_joining > 5, "{t:?}");
+    assert!(t.kept > t.refused && t.undone > 20 && t.restored > 20 && t.merged > 30 && t.merged_joining > 5, "{t:?}");
     for op in ["EmbedDefinition", "RemoveDefinition", "ModifyRepresentation", "ModifyItem", "ModifyDevice", "SetDeviceDefinition", "ModifyAid"] {
         assert!(t.ops.contains(op), "no kept {op}: {t:?}");
     }
