@@ -6,9 +6,8 @@
 //!   operation and the disk image
 //!   crashed; the file reopens undamaged on a consistent branch, with every acknowledged step and
 //!   at most the step in flight, and verifies.
-//! - **An older build that only knows `main`** saves main (leaving `meta.active` and the branch
-//!   rows alone, and possibly dropping the branch's `cache.latest` entry): this build reopens on
-//!   the branch, both lines are intact, and the file verifies.
+//! - **A save on `main` beside a branch**, opened with `meta.active` absent and put back afterwards, with and without the
+//!   branch's `cache.latest` entry: the project reopens on the branch, both lines are intact, and the file verifies.
 //! - **A second reader** opened before a branch existed shows it afterwards.
 
 use std::collections::BTreeMap;
@@ -257,9 +256,9 @@ fn power_loss_during_branch_actions_reopens_consistently() {
     run_branch_rounds("branch torn write", n, CrashMode::TornLast);
 }
 
-// ------------------------------------------------------------------ an older build saves main
+// ------------------------------------------------------------------ a save on main beside a branch
 
-/// Raw `meta` access, as an older build sees the table.
+/// Raw `meta` access.
 fn meta_get(path: &std::path::Path, name: &str) -> Option<Vec<u8>> {
     let db = redb::Database::open(path).unwrap();
     let r = db.begin_read().unwrap();
@@ -285,9 +284,9 @@ fn meta_put(path: &std::path::Path, name: &str, value: Option<&[u8]>) {
 }
 
 #[test]
-fn a_save_on_main_by_a_build_that_only_knows_main_leaves_the_branch_consistent() {
+fn a_save_on_main_without_meta_active_leaves_the_branch_consistent() {
     for drop_branch_cache in [false, true] {
-        let dir = TempDir::new("oldbuild");
+        let dir = TempDir::new("no-active");
         let mut f = fixture();
         let p = dir.path("p.ecad");
         let store = Store::create(&p).unwrap();
@@ -310,11 +309,10 @@ fn a_save_on_main_by_a_build_that_only_knows_main_leaves_the_branch_consistent()
         let b_doc = bl.document().clone();
         let b_states: Vec<Document> = (0..=bl.head()).map(|s| bl.state_at(s).unwrap()).collect();
         drop(proj);
-        // The older build: it never reads `meta.active` (so it opens main), saves main, and
-        // writes back the cache as it knows it.
+        // With no `meta.active` the project opens on main; main is saved.
         let active = meta_get(&p, "active").expect("switching wrote meta.active");
         meta_put(&p, "active", None);
-        let o = Project::open(Store::open(&p, true).unwrap(), 9, "older build").unwrap();
+        let o = Project::open(Store::open(&p, true).unwrap(), 9, WRITER).unwrap();
         assert_eq!(o.project.branch(), main);
         let (mut old, mut ml) = (o.project, o.ledger);
         for _ in 0..20 {
@@ -330,7 +328,7 @@ fn a_save_on_main_by_a_build_that_only_knows_main_leaves_the_branch_consistent()
             v["latest"].as_object_mut().unwrap().retain(|k, _| *k == main.hex());
             meta_put(&p, "cache", Some(&serde_json::to_vec(&v).unwrap()));
         }
-        // This build: reopens on the branch, both lines intact.
+        // Reopened on the branch, both lines intact.
         let o = Project::open(Store::open(&p, true).unwrap(), 11, WRITER).unwrap();
         assert!(o.report.damage.is_none(), "drop cache {drop_branch_cache}: {:?}", o.report);
         assert_eq!(o.project.branch(), b, "reopens on the last-used branch");
@@ -343,7 +341,7 @@ fn a_save_on_main_by_a_build_that_only_knows_main_leaves_the_branch_consistent()
         assert!(v.ok, "drop cache {drop_branch_cache}: {:#?}", v.lines);
         let mut proj = o.project;
         let (ml2, _) = proj.switch_to(&o.ledger, main, 4).unwrap();
-        assert_eq!(ml2.document(), &main_doc, "the older build's save on main is there");
+        assert_eq!(ml2.document(), &main_doc, "the save on main is there");
         // And the branch still saves on top.
         let (mut bl2, _) = proj.switch_to(&ml2, b, 5).unwrap();
         line(&mut bl2, &mut rng);

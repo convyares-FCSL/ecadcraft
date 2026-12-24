@@ -148,7 +148,7 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | FIL-14 | Each cable slash remembers which cores it shows | Not built | Design |
 | FIL-15 | A printed language held by the project, apart from the app's language | Not built | Owner |
 | FIL-28 | Images in a project (a logo, now and then a device photo, a nameplate or a switch setting) kept as items of their own in the file, named by a link in the history: each stored once, made smaller when added unless **Keep original** is ticked, read only when its page is shown, listed with size and use, and a **Clean up** for what no page, undo or issue needs; attachments must fit later | The store exists and holds drawings from 3D only; nothing writes an image. With DRW-26 for logos | Owner |
-| FIL-31 | No code kept for old files before 0.5.0: a file of another version is refused with one plain sentence, and the read-only opening of older files, the notes on old formats and the pinned hashes of record versions 2 to 12 go | An older file may open read-only | Owner |
+| FIL-31 W | No code kept for old files before 0.5.0: a file of another version is refused with one plain sentence, and the read-only opening of older files, the notes on old formats and the pinned hashes of record versions 2 to 12 go | Built | Owner |
 
 **Checks**
 

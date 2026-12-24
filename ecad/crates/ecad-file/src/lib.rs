@@ -5,7 +5,7 @@
 //!   as the model writes them: a device's type (`DeviceType`, with its ratings), tag (`TagSlot`), location and
 //!   function (`Place`) and user values (`UserValue`), whose words and fields are strict already; a second copy
 //!   of them would only have to be kept in step. Ops are written flat, `{"op": name, "v": n, ...}`; any op
-//!   version but the current one is refused (no upcasts before v1).
+//!   version but the current one is refused.
 //! - **What the schema version pins**: two hashes of the golden fixture (`tests/all/common`), checked by
 //!   `the_schema_version_is_bumped_with_every_format_change`: the head of its transaction records (record
 //!   fields, op names and versions, the canonical form, the chain), and its snapshot (every chunk key and the

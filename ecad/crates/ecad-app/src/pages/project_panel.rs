@@ -1192,7 +1192,7 @@ impl ProjectPanel {
             x = thumb.right() + 8.0;
         }
         let font = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY);
-        // Two pages shown with one number (only from old data): the number in `ecad.orphan`.
+        // Two pages shown with one number: the number in `ecad.orphan`.
         let number_colour = if row.duplicate {
             t.error
         } else if active {

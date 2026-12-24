@@ -312,7 +312,7 @@ fn exported_snapshots_carry_the_persistence_facts() {
     assert_eq!(snap["format"], "ecad-inspect/2");
     let f = &snap["persistence"];
     assert_eq!(f["path"], path);
-    // A version 2 file: its storage facts, not version 1 record positions.
+    // The file's storage facts.
     assert_eq!(f["storage"]["head"], h.head());
     assert_eq!(f["storage"]["snapshot_every"], 2000);
     let historical = h.project.snapshot(&mut h.s, Some(1)).unwrap();

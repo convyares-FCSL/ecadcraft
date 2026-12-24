@@ -44,7 +44,6 @@ pub fn check(doc: &Document, registry: &Registry) -> Vec<UnknownWord> {
     }
     for (id, c) in doc.devices() {
         bag(registry, &c.properties, WordPlace::Device(*id), Level::Object, &mut out);
-        old_kind(&c.properties, WordPlace::Device(*id), &mut out);
     }
     for (id, c) in doc.wires() {
         bag(registry, &c.display, WordPlace::Wire(*id), Level::Object, &mut out);
@@ -82,19 +81,6 @@ fn bag(registry: &Registry, props: &Properties, place: WordPlace, level: Level, 
         if stored_here && entry.parse(value).is_none() {
             out.push(UnknownWord::Value { place, setting: key.clone(), word: value.clone(), allowed: words.to_vec() });
         }
-    }
-}
-
-/// The property a device's kind was kept in before the current model: a device has none now (drawing
-/// aids, loose parts and routes are their own types).
-const OLD_KIND_KEY: &str = "kind";
-
-/// A device's stored `kind`, any word: a junction went with routes (a T is a route
-/// landing on a route), so a file holding one opens read-only (pre-v1, no conversion). The old
-/// device forms of drawing aids and loose parts are read errors in ecad-file.
-fn old_kind(props: &Properties, place: WordPlace, out: &mut Vec<UnknownWord>) {
-    if let Some(kind) = props.get(OLD_KIND_KEY) {
-        out.push(UnknownWord::Value { place, setting: OLD_KIND_KEY.into(), word: kind.clone(), allowed: Vec::new() });
     }
 }
 

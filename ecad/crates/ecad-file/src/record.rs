@@ -14,95 +14,12 @@ use crate::records;
 
 /// Meaning of record contents this build reads and writes, written to the file's `schema_version`
 /// meta. **Every change of the file format bumps it** (a record's fields or meaning, an op, a
-/// canonical form, a model type's shape as a snapshot chunk stores it); a file of another number
-/// opens read-only, named by its version and never as damaged. A test pins this number with two
+/// canonical form, a model type's shape as a snapshot chunk stores it); a file of any other number
+/// is refused ([`crate::OpenError::OtherVersion`]). A test pins this number with two
 /// hashes of the golden fixture, its last transaction and its snapshot's chunks (the crate doc
 /// says what they cover), so a changed format with the old number fails there.
 ///
-/// - 1: the first format.
-/// - 2: typed revisions, point names.
-/// - 3: a strip level's own label is the property `block_label.<p>.<n>` (was `term_label.`).
-/// - 4: device data: a potential's supply, a motor's rated voltage and the new rating fields.
-/// - 5: a version row has no `tag_rule`: a snapshot's `model:meta` tag marks are always counted as this build
-///   counts them. Free text is bounded and strict: a folder, layer, linetype or definition name, a
-///   connection point's label, a potential's name and a transaction's label are trimmed, non-empty
-///   and within their length, with no hidden character; a potential's `prefix` and the
-///   `unclassified_prefix` are left out when empty, and `label_rule` is `net` or `each`.
-///   `tag_prefixes` are `{library, definition, prefix}` rows: a symbol by identity, never by word.
-///   Panel layout: enclosures and panel items (their ops and their `model:enclosure:` and
-///   `model:panel_item:` chunks), the panel layout page kind, the footprint form and role, and a device's
-///   datasheet values. Power: a device's power values in its datasheet, an enclosure's `heat`, the
-///   `heattransfer` style catalogue, the project's diversity groups (`power.groups`), a potential's
-///   `kind` and `fed_by`, and a connection point's `role` with `ModifyConnectionPoint`.
-///   datasheet values. Underlays: their ops and `model:underlay:` chunks, each naming its DXF in `assets`.
-/// - 6: a cable's `cabinet_end` (`a` or `b`, left out when `a`): which end of its core wires is its cabinet end.
-/// - 7: a route's `potential` (left out when none): the potential chosen for a line with a free end; a wire
-///   number's `kind` (`fixed`, `{"auto_from": "24V"}`, left out when automatic from the plain sequence) in place of
-///   its `fixed` flag.
-/// - 8: two protection kinds, `motor_breaker` and `overload` (a current setting range `{low, high}`, a breaking
-///   capacity or a trip class `class10`/`class20`/`class30`, and auxiliary contacts); a terminal's connection point
-///   on one side of its circle, keyed `.edge.n`, `.edge.e`, `.edge.s` or `.edge.w`.
-/// - 9: a cable's `offer` and a cable type's `cores` are typed core offers (counted, grouped or listed),
-///   and a core has its own `size` and `group` (each left out when none); a terminal strip's `numbering`,
-///   `numbering_at` (each left out when the default).
-/// - 10: a device's datasheet `size` has a `depth` only when it is known (a front view gives width and height); the
-///   project's `rev_scheme` is `{stages: [..]}`, each stage `{kind: numbers, prefix?, width, start}` or `{kind: letters,
-///   prefix?, dash_first?, skip}` (default one stage of numbers from 1); a rev is `{stage, n}` and a revision point's
-///   key is `stage:n`.
-/// - 11: a symbol representation's `texts`: its tag's and its connection point labels' places, the labels by point key
-///   (`{"tag": {"place": {"anchor": "n"}}, "labels": {"A1": {"place": {"at": {"x": 1, "y": 2}, "justify": "lt"}}}}`), with
-///   `shown: false` for a hidden one. A terminal level's connection points are its clamps, keyed
-///   `.n.c` (level n, clamp c, both from 1; a built-in level has two); the keys `.n`, `.ni` and `.no` are gone.
-/// - 12: a device's `part_of` (left out when none): `{device, name}`, the device a sub-part belongs to and its name
-///   there; a sub-part has no tag of its own. A wire type's `label_form` (`project`, `above` or `inline`, left out when not
-///   set). A device's and an item's `supplier` (text, left out when none) and an item's `pack` (pieces per pack, 1 to
-///   10000, left out when none; its quantity then counts packs). A representation's role `additional`: the device's
-///   main symbol drawn again (an additional main symbol). A symbol representation's `description` (one line, at most
-///   40 characters, left out when none; only on a device's symbol): what that drawn contact switches. A contact offer's pole kind
-///   `co` (a change-over), with `changeover: [common, nc, no]` labels or a count. A switching device's
-///   `contact_table_descriptions` (`shown` or `hidden`, left out for the project's default). A definition's text slot may
-///   place `contact_label.1` to `.3` or `contact_place` (a contact table row's labels and place). A device type
-///   `busbar` (`{"busbar": {poles?, rated_current?}}`), a wire's `busbar` (the busbar device it is a run of, left out when
-///   none) and the settings' `busbar_prefix` (left out for the built-in `WB`). A terminal strip's typed
-///   data: `jumper_bars`, `accessories`, `parts`, `terminal_parts`, `offer`, `bar_length`, `marker_card` and
-///   `level_labels`; the project settings' `strips` defaults, replacing the free-text strip keys. What a fuse
-///   supplies (`serves`, left out when none): a fuse bank's by output number, a single fuse's or fuse terminal's
-///   beside its `rating` (`{rating, serves}`). A fuse bank's `marks` (by output number, left out when none): each output's own designation (`F01`, at most 16 characters). A part line's and a loose item's `description`: 1 to 255 characters. A polyline item's `bulges` (`{"<vertex>": <bulge>}`, left out while
-///   every segment is straight): its arc segments, as a revision cloud has. A PLC channel point's role (in its key,
-///   `.3.U+`) may be `U+`, `U-` or `Uv` (a voltage input, its return, a sensor supply) or `C`, `RES`, `US` or `M` (an IO-Link
-///   port's communication point, reserved point, supply and ground). A PLC station's `slots`
-///   (1 to 999), `first_slot` (`"0"` or `"1"`) and `start` (`{input?, output?}`, bytes 0 to 65535), and a PLC module's
-///   `first_channel` (`"0"` or `"1"`), `pins` (`role` or `channel`) and `channel_bytes` (1 to 32), each left out when it
-///   follows the project's, replacing the object-level `plc.*` property keys; a PLC module's own `address_style` (as a
-///   station's, left out when it follows its station's). A cable's `type_text` (its type as written,
-///   at most 64 characters) and `type_cores` (the core offer its notation names), replacing `type`. A wire's `length`
-///   (metres, as a cable's). A cable's `form` (`slash` or `text`, left out when it follows the project's): how it is
-///   drawn. A route's `label_at` (a list of millimetres along it from its first point, one per leg whose label was moved, left out for the automatic places): where
-///   its wire labels sit. A cable's `cabinet_end` is renamed `from_end`: the device (an id, left out when none) at the cable's From end; every other core's end is placed by what it lands on, not by its own direction.
-///   A device's `symbol_links` (left out while empty): `[{"symbols": [<representation id>, …]}]`, each a
-///   mechanical link joining 2 to 32 of the device's own symbols, the leading one first; a symbol in two groups, a symbol
-///   of another device or a group of one is a read error.
-///   A representation's `role` may be `cable-mark`: a mark drawn on a cable's cores (a twist, a screen), a symbol
-///   representation of the cable whose definition has no connection points; on anything else, or showing a definition
-///   with connection points, a read error.
-///   A `panel_layout` page's `view` may hold `cable_entry` (`hidden`; left out when shown). A panel item may be a
-///   `busbar` (`{"rail", "from", "to", "part"}`): a bar across the devices on one rail between its two end devices,
-///   its length read from their footprints.
-///   A `panel_layout` page's `view` `crop` may be `{"rails": {"first", "last"}}`: the band of the face holding two
-///   rails (and what lies between), worked out from where they are; one rail named twice is a read error.
-/// - 13: checks switched on or off (`checks`, by check name, on the project's settings and its standard; the op
-///   `SetCheckSwitch`), the ignored findings (`ignored`, a list of `{check, about, facts, reason}` in `model:project`,
-///   each part but `check` left out when empty; the op `SetIgnore`) and a revision's `left_out` (`{ignored, off, potentials}`:
-///   what its release's checks did not say). A connector's `ignored` is gone. A potential's `follows_incoming` and
-///   `checked`, and a single-phase supply's `line_to_line`, each left out while it says nothing. A terminal
-///   strip's `items` (its rail in order, each `{id, kind}` with `terminal_block` or `accessory`), in place of
-///   `accessories`, `fuses`, `numbering_at` and `level_labels`; a jumper bar's `ends` (`{item, level?, clamp?}`), in place
-///   of `positions`. What the BOM buys: a part line's `packs` (the sizes it is sold in, ascending; 1 is sold singly) and
-///   `on_bom` (`listed`, `consumables` or `left_out`), in place of `pack` and `consumable`; a cable's `supplied` (`reel` or
-///   `premade`); and the orders typed (`bom_orders`, a list of `{row, order, typed_for}` in `model:project`; the op
-///   `SetBomOrder`).
-///   A panel layout page's `panel_labels` (`{tag, bom_ref, own}`, left out while a new page's): a look
-///   (`inline`, `leader`, `balloon`) or `null` for each, and `own`, a list of `{of, shows, label}`, each label once.
+/// What the records hold, field by field, is in `docs/reference/file-format.md`.
 pub const SCHEMA_VERSION: u64 = 13;
 
 /// Longest string in a record (1 MiB).
@@ -307,7 +224,7 @@ fn check_content_hash(op: &m::Op) -> Result<(), DecodeError> {
     Ok(())
 }
 
-/// Refuse an op stored in any version but [`records::OP_VERSION`] (pre-v1: no upcasts).
+/// Refuse an op stored in any version but [`records::OP_VERSION`].
 fn check_op_version(name: &str, version: u64) -> Result<(), FileError> {
     if version == records::OP_VERSION { Ok(()) } else { Err(FileError::OpVersion { name: name.to_string(), version }) }
 }

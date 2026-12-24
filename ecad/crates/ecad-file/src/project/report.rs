@@ -1,16 +1,22 @@
 //! What opening and saving report: their errors, a save's result and the damage found.
 
-use super::open::format_note;
 use crate::FileError;
+use crate::record::SCHEMA_VERSION;
 use crate::store::StoreError;
 
-/// Why a version 2 file could not be opened at all.
+/// Why a file could not be opened at all.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum OpenError {
     #[error("{0}")]
     Store(#[from] StoreError),
     #[error("{0}")]
     Unsupported(String),
+    /// The file is of another record version: `file` is its `schema_version`. It is left as it is.
+    #[error(
+        "it was saved by {} ECAD in file version {file}, and this ECAD opens only file version {SCHEMA_VERSION}",
+        if *file < SCHEMA_VERSION { "an older" } else { "a newer" }
+    )]
+    OtherVersion { file: u64 },
     /// The container facts or the branch are unusable.
     #[error("the file is damaged: {0}")]
     Damaged(FileError),
@@ -80,8 +86,6 @@ pub struct Report {
     /// redb repaired the file while opening it (it was not closed cleanly).
     pub repaired: bool,
     pub damage: Option<Damage>,
-    /// The file's `schema_version` (see [`format_note`]).
-    pub schema_version: u64,
 }
 
 impl Report {
@@ -91,25 +95,14 @@ impl Report {
         if self.repaired {
             s.push_str(" The file was not closed cleanly last time and was recovered to its last save.");
         }
-        // Both facts are said: the format note never hides damage. A file of another format gets no Save As advice
-        // once it is damaged too.
-        let note = format_note(self.schema_version);
-        if let Some(n) = &note {
-            s.push_str(&format!(" Opened read-only: {n}; it is kept exactly as it is."));
-            if self.damage.is_none() {
-                s.push_str(" Use Save As to keep a copy.");
-            }
-        }
         if let Some(d) = &self.damage {
             s.push_str(&format!(
-                " {}: {}{}. {} of {} transactions verified",
-                if note.is_some() { "It is also damaged" } else { "Opened read-only" },
+                " Opened read-only: {}{}. {} of {} transactions verified; use Save As to keep them.",
                 d.seq.map_or(String::new(), |q| format!("at transaction {q}, ")),
                 d.detail,
                 self.verified_seq,
                 self.head
             ));
-            s.push_str(if note.is_some() { "." } else { "; use Save As to keep them." });
         }
         s
     }

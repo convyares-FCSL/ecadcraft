@@ -120,8 +120,7 @@ fn hostile_style_records_are_refused_in_words() {
     }
 }
 
-/// Pre-v1 there is no compatibility: a potential row naming `colour` or `cross_section` (an older
-/// build's) is refused by the strict reader.
+/// A potential row naming a field it does not have (`colour`, `cross_section`) is refused by the strict reader.
 #[test]
 fn a_potential_row_with_a_colour_is_refused() {
     use ecad_file::chunks::{ModelMeta, PROJECT_KEY, assemble, build_full};
@@ -146,7 +145,7 @@ fn a_potential_row_with_a_colour_is_refused() {
     assert!(assemble(&set, bodies).is_err(), "an unknown `colour` key is a read error");
 }
 
-/// Pre-v1 there is no compatibility and no id is made from a name on read: a potentials-table row without an `id`
+/// No id is made from a name on read: a potentials-table row without an `id`
 /// is a read error that names the field, never a crash.
 #[test]
 fn a_potential_row_without_an_id_is_refused_naming_the_field() {

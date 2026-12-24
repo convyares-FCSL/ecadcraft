@@ -21,8 +21,8 @@ glossary's ([../reference/glossary.md](../reference/glossary.md)).
 6. **No free text as a raw `String`.** Every text a person types is a validated `Text<N>` (one
    line) or `LongText<N>`: trimmed, 1 to N characters, with no control, hidden or bidi character
    (`ecad-model/src/naming/text.rs`). A file value not already in that form is a read error.
-7. **No compatibility code before v1.** Fixtures and test files are regenerated; there are no
-   shims for older shapes.
+7. **No compatibility code.** A file of another record version is refused. Fixtures and test files are regenerated;
+   there are no shims for other shapes.
 8. **No property bags** except display choices and per-object default values. A key that became a
    struct field is reserved: a bag holding it is a read error (`RESERVED` in
    `ecad-model/src/naming/keys.rs`).

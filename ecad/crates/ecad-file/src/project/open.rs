@@ -30,7 +30,7 @@ pub(crate) fn read_facts_pub(r: &Reader) -> Result<(ProjectId, Cache), OpenError
 /// The project ID of a file, after checking its container facts as opening does.
 ///
 /// # Errors
-/// Not a version 2 project file this build reads, or its facts are damaged.
+/// Not a project file this build reads, or its facts are damaged.
 pub fn project_id(r: &Reader) -> Result<ProjectId, OpenError> {
     read_facts(r).map(|f| f.project)
 }
@@ -53,32 +53,12 @@ struct Facts {
     active_damage: Option<String>,
     /// The `meta` names this build does not read.
     unknown: Vec<ecad_model::document::strict::UnknownWord>,
-    /// The file's `schema_version`; not [`SCHEMA_VERSION`] means it opens read-only
-    /// ([`format_note`]).
-    schema_version: u64,
 }
 
-/// `older format version (file 1, this build 2)` / `newer ...`, when `file` is not the build's
-/// [`SCHEMA_VERSION`]. Such a file is opened read-only when it reads to its head, and refused when it does not:
-/// its records may mean something else here.
-pub(crate) fn format_note(file: u64) -> Option<String> {
-    match file.cmp(&SCHEMA_VERSION) {
-        std::cmp::Ordering::Equal => None,
-        std::cmp::Ordering::Less => Some(format!("older format version (file {file}, this build {SCHEMA_VERSION})")),
-        std::cmp::Ordering::Greater => Some(format!("newer format version (file {file}, this build {SCHEMA_VERSION})")),
-    }
-}
-
-/// The refusal of a file of format version `file` whose records this build cannot read.
-fn unreadable_format(file: u64) -> String {
-    let note = format_note(file).unwrap_or_else(|| format!("format version {file}"));
-    format!("{note}; this build cannot read it")
-}
-
-/// The file's `schema_version`, read with the container facts before anything else of it is decoded, so a file of
-/// another format is said to be one. The whole `meta` table is read first: a damaged page there stops the storage
-/// engine here, as for any file.
-fn schema_version(r: &Reader) -> Result<u64, OpenError> {
+/// Refuse a file that is not a project of this build's container and record versions. Read before anything else of the
+/// file is decoded, so a file of another version is said to be one, never damaged. The whole `meta` table is read
+/// first: a damaged page there stops the storage engine here, as for any file.
+fn check_version(r: &Reader) -> Result<(), OpenError> {
     r.meta_all()?;
     let format = meta_json(r, "format")?;
     if format.as_ref().and_then(Value::as_str) != Some(FORMAT_PROJECT) {
@@ -88,32 +68,18 @@ fn schema_version(r: &Reader) -> Result<u64, OpenError> {
     if cv != Some(CONTAINER_VERSION) {
         return Err(OpenError::Unsupported(format!("container version {cv:?} is not supported (this build reads {CONTAINER_VERSION})")));
     }
-    let sv = meta_json(r, "schema_version")?.and_then(|v| v.as_u64()).unwrap_or(0);
-    if sv == 0 {
-        return Err(OpenError::Unsupported("the file has no schema version".into()));
+    match meta_json(r, "schema_version")?.and_then(|v| v.as_u64()).unwrap_or(0) {
+        SCHEMA_VERSION => Ok(()),
+        0 => Err(OpenError::Unsupported("the file has no schema version".into())),
+        file => Err(OpenError::OtherVersion { file }),
     }
-    Ok(sv)
 }
 
-/// The container facts. A file of another format version whose facts do not read is refused as that format, never
-/// as damaged: damage is only said of a file of this build's format.
+/// The container facts of a file of this build's version.
 fn read_facts(r: &Reader) -> Result<Facts, OpenError> {
-    let sv = schema_version(r)?;
-    read_facts_at(r, sv).map_err(|e| other_format(sv, e))
-}
-
-/// `e`, or for a file of another format version than this build's, the refusal in that format's words.
-fn other_format(sv: u64, e: OpenError) -> OpenError {
-    match (format_note(sv), e) {
-        (Some(_), OpenError::Damaged(_) | OpenError::Unsupported(_)) => OpenError::Unsupported(unreadable_format(sv)),
-        (_, e) => e,
-    }
-}
-
-fn read_facts_at(r: &Reader, sv: u64) -> Result<Facts, OpenError> {
-    // Pre-v1 there is no forward compatibility: a `meta` name this build does not
-    // read is an unknown word, so the project opens read-only and names it. Every name this build
-    // needs is checked below.
+    check_version(r)?;
+    // A `meta` name this build does not read is an unknown word, so the project opens read-only and names it. Every
+    // name this build needs is checked below.
     let unknown = r
         .meta_all()?
         .into_iter()
@@ -142,7 +108,7 @@ fn read_facts_at(r: &Reader, sv: u64) -> Result<Facts, OpenError> {
         },
         Err(e) => (None, Some(format!("`meta.active` does not read ({e})"))),
     };
-    Ok(Facts { project, cache, created_ms, active, active_damage, unknown, schema_version: sv })
+    Ok(Facts { project, cache, created_ms, active, active_damage, unknown })
 }
 
 /// [`main_branch`], for Verify: the check that opening applies.
@@ -300,15 +266,7 @@ pub(super) fn load_branch(
     let missing = keep_assets(store, &mut ledger)?;
     let damage_text = damage.as_ref().map(|d| format!("the file is damaged ({})", d.detail)).or_else(|| missing.clone());
     let damage = damage.or(missing.map(|detail| Damage { seq: None, detail }));
-    let report = Report {
-        head,
-        verified_seq: verified,
-        snapshot_seq: snap_seq,
-        tail: verified - snap_seq,
-        repaired: store.repaired(),
-        damage,
-        schema_version: 0,
-    };
+    let report = Report { head, verified_seq: verified, snapshot_seq: snap_seq, tail: verified - snap_seq, repaired: store.repaired(), damage };
     Ok(Loaded {
         ledger,
         report,
@@ -360,13 +318,11 @@ impl Project {
     /// Open the project in `store` on the branch it was last shown on
     /// (`meta.active`), or `main` when that is absent, unknown or not open. `seed` seeds IDs
     /// allocated after opening. Damage found while loading opens read-only, at the last state that
-    /// verifies, with a report; so does a `meta.active` that does not read (on `main`). A file of another format
-    /// version opens read-only only when it reads to its head.
+    /// verifies, with a report; so does a `meta.active` that does not read (on `main`).
     ///
     /// # Errors
-    /// [`OpenError`] when the container facts or the branch row are unusable, when a damaged page stopped the
-    /// storage engine ([`crate::StoreError::Halted`]), or when a file of another format version does not read to
-    /// its head.
+    /// [`OpenError`] when the file is of another version, when the container facts or the branch row are unusable, or when a
+    /// damaged page stopped the storage engine ([`crate::StoreError::Halted`]).
     pub fn open(store: Store, seed: u64, writer: &str) -> Result<Opened, OpenError> {
         let store = Arc::new(store);
         // A damaged page that stopped the storage engine refuses the file, in the engine's words, whatever
@@ -378,7 +334,7 @@ impl Project {
         let store = store.clone();
         let r = store.reader()?;
         let facts = read_facts(&r)?;
-        let (main, main_rec) = main_branch(&r, facts.project).map_err(|e| other_format(facts.schema_version, e))?;
+        let (main, main_rec) = main_branch(&r, facts.project)?;
         let (branch, rec) = match facts.active.filter(|a| *a != main) {
             Some(a) => match r.branch(a)? {
                 Some(rec) if rec.status == BranchStatus::Open => (a, rec),
@@ -387,25 +343,7 @@ impl Project {
             None => (main, main_rec),
         };
         drop(r);
-        let note = format_note(facts.schema_version);
-        let mut l = match load_branch(&store, facts.project, &facts.cache, branch, &rec, seed) {
-            Ok(l) => l,
-            // A file of another format whose records this build cannot read is refused as another format, never
-            // as damaged: damage is only said of a file of this build's format.
-            Err(_) if note.is_some() => return Err(OpenError::Unsupported(unreadable_format(facts.schema_version))),
-            Err(e) => return Err(e),
-        };
-        l.report.schema_version = facts.schema_version;
-        // A file of another format that this build cannot read to its head is refused: what it shows would be a
-        // part of the project presented as all of it, and a copy of it would keep only that part.
-        if let Some(n) = &note
-            && l.report.verified_seq < l.report.head
-        {
-            return Err(OpenError::Unsupported(format!(
-                "{n}: only {} of its {} transactions could be read by this build. It is kept as it is; open it with a build that reads its format",
-                l.report.verified_seq, l.report.head
-            )));
-        }
+        let mut l = load_branch(&store, facts.project, &facts.cache, branch, &rec, seed)?;
         if let Some(detail) = facts.active_damage
             && l.damage.is_none()
         {
@@ -418,10 +356,7 @@ impl Project {
         let unknown_words = facts.unknown;
         let unknown_read_only = (!unknown_words.is_empty()).then(|| crate::disk::ReadOnly::UnknownWords(unknown_words.clone()).to_string());
         let file_read_only = (!store.writable()).then(|| "it is open in another session".to_string()).or(unknown_read_only);
-        // Another format version is read-only whatever replay found: the version comes first, and
-        // nothing writes to the file, not even a branch switch's `meta.active`.
-        let file_read_only = note.clone().or(file_read_only);
-        let read_only = note.or_else(|| l.damage.clone()).or_else(|| file_read_only.clone());
+        let read_only = l.damage.clone().or_else(|| file_read_only.clone());
         let project = Project {
             store,
             project: facts.project,

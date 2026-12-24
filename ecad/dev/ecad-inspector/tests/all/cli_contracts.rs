@@ -9,7 +9,7 @@ use ecad_model::*;
 fn ecadinspect_refuses_a_file_that_is_not_a_project() {
     let dir = TempDir::new("not-project");
     let src = dir.path("demo.ecad");
-    // A JSON Lines file, as the removed version 1 format was.
+    // A JSON Lines file.
     std::fs::write(&src, br#"{"crc":"00000000","rec":{"type":"header"}}"#).unwrap();
     let e = run(&[src.to_str().unwrap(), "tables"]).unwrap_err();
     assert!(e.contains("not an ECAD project file"), "{e}");
