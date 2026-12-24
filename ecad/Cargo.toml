@@ -1,5 +1,4 @@
-# The ECAD workspace. It is separate from CADCraft's root workspace on purpose: upstream files stay
-# untouched, and CADCraft crates are used by path. See docs/developer/architecture.md.
+# The ECAD workspace. See docs/developer/architecture.md.
 [workspace]
 resolver = "3"
 # `dev/` holds developer and test tools, never shipped: product crates do not
@@ -19,7 +18,7 @@ ecad-store = { path = "crates/ecad-store" }
 ecad-file = { path = "crates/ecad-file" }
 ecad-drawing-style = { path = "crates/ecad-drawing-style" }
 ecad-electrical = { path = "crates/ecad-electrical" }
-# The one doorway to CADCraft.
+# The drawing canvas.
 ecad-canvas = { path = "crates/ecad-canvas" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
@@ -36,8 +35,7 @@ redb = "=4.5.0"
 # change with its own review.
 zstd = "=0.13.4"
 # Per-chunk and per-page work in parallel, and the app's background pool:
-# MIT OR Apache-2.0, the version CADCraft's `cadcraft-render` already links. Results come back in
-# input order; closures return `Result` and never panic.
+# MIT OR Apache-2.0. Results come back in input order; closures return `Result` and never panic.
 rayon = "1.12"
 # DXF files, PDFs, the agents' channel and MCP: the shared Craft libraries. They have no numbered releases, so each is held to one exact
 # commit of their main branch, the same for every crate of theirs here and in [patch.crates-io] below
@@ -82,7 +80,7 @@ todo = "warn"
 too_many_arguments = "allow"
 type_complexity = "allow"
 
-# Dependencies (crates.io and CADCraft's crates by path; not ECAD's own) are optimised: they are
+# Dependencies (not ECAD's own crates) are optimised: they are
 # compiled once and cached, and egui and wgpu stay usable in tests and the app.
 [profile.dev.package."*"]
 opt-level = 2
@@ -96,18 +94,11 @@ opt-level = 0
 # File and line in backtraces, without full debug info (build folders were reaching 30-60 GB).
 debug = "line-tables-only"
 
-# Mirrors CADCraft's root [patch.crates-io] (../Cargo.toml, the commit in UPSTREAM.md): patches apply
-# only at a workspace root, and the CADCraft crates used by path need the same egui and winit forks
-# and the same PDF backends. Re-copy on every upstream sync. `craft-pdf` writes PDF (krilla) and
-# `cadcraft-engine` imports PDF pages (the hayro readers).
+# The shared Craft libraries' and the interface library's own copies, each held to one commit. `craft-pdf` writes PDF
+# through krilla.
 [patch.crates-io]
 krilla = { version = "=0.8.2", git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
-hayro-syntax = { git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
-hayro-jbig2 = { git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
-hayro-interpret = { git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
-hayro-cmap = { git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
-hayro-postscript = { git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
-# wgpu-hal that picks a Metal language version the system compiler accepts, as CADCraft's root does.
+# wgpu-hal that picks a Metal language version the system compiler accepts.
 wgpu-hal = { path = "../vendor/wgpu-hal" }
 # Keep the complete egui family and native event bridge on reviewed fork commits.
 ecolor = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }

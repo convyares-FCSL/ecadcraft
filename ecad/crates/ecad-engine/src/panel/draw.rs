@@ -955,7 +955,7 @@ pub fn entity(draw: &DrawStyles, part: &PanelPart, handle: Handle, sheet: &ecad_
     e
 }
 
-/// The new layer [`LAYER`]: locked, so CADCraft's own edits and grips never touch the computed drawing.
+/// The new layer [`LAYER`]: locked, so the canvas's own edits and grips never touch the computed drawing.
 pub fn layer() -> ecad_canvas::doc::Layer {
     let mut l = ecad_canvas::doc::Layer::new(LAYER);
     l.locked = true;

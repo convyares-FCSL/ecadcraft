@@ -1,5 +1,5 @@
 //! Text styles: the kinds of text ECAD draws, their resolved height,
-//! weight and CADCraft style name, and whether a text is shown.
+//! weight and canvas style name, and whether a text is shown.
 //!
 //! Every value comes from the kind's text style ([`crate::catalogues::text`]): the
 //! registry's `text.<kind>.style` choice says which style, and [`ecad_model::registry::styles::field`] what it
@@ -18,9 +18,9 @@ use ecad_model::registry::{Entry, Scope};
 pub mod commands;
 pub mod fonts;
 
-/// The CADCraft text style of regular ECAD text (the project font, regular).
+/// The canvas text style of regular ECAD text (the project font, regular).
 pub const STYLE_REGULAR: &str = "Standard";
-/// The CADCraft text style of bold ECAD text (the project font, bold).
+/// The canvas text style of bold ECAD text (the project font, bold).
 pub const STYLE_BOLD: &str = "ECAD-BOLD";
 /// The style name a text entity is built with before its kind's style is applied:
 /// every drawn text then takes its kind's style through `DrawApply`; symbol line art, which is
@@ -39,9 +39,9 @@ pub(crate) fn text_colour(value: &str) -> Option<TextColour> {
     ecad_electrical::cables::words::colour_code(t).map(|(first, _)| TextColour::Code(first))
 }
 
-/// The CADCraft text style of a weight.
+/// The canvas text style of a weight.
 pub(crate) trait WeightStyle {
-    /// The CADCraft text style for this weight.
+    /// The canvas text style for this weight.
     fn style_name(self) -> &'static str;
 }
 
@@ -100,7 +100,7 @@ pub fn text_style(doc: &Document, kind: TextKind) -> TextStyle {
 }
 
 /// [`text_style`] at `at`: an object's own `text.<kind>.style`
-/// (S P O) chooses its style. The CADCraft style name and font stay the kind's project style's (an
+/// (S P O) chooses its style. The canvas style name and font stay the kind's project style's (an
 /// object's style changes height, weight and colour).
 pub fn text_style_at(doc: &Document, kind: TextKind, at: Scope) -> TextStyle {
     let id = style_of(doc, kind, at);
@@ -118,7 +118,7 @@ pub fn text_style_at(doc: &Document, kind: TextKind, at: Scope) -> TextStyle {
     TextStyle { height, weight, style_name, colour }
 }
 
-/// The CADCraft text style of an own text style drawn in `family`: `ECAD-FONT-<FAMILY>` and its
+/// The canvas text style of an own text style drawn in `family`: `ECAD-FONT-<FAMILY>` and its
 /// `-BOLD` twin (letters and digits kept, the rest `-`).
 pub fn family_style_name(family: &str, weight: Weight) -> String {
     let w: String = family.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_uppercase() } else { '-' }).take(48).collect();
@@ -139,7 +139,7 @@ pub(crate) fn own_style(doc: &Document, kind: TextKind, at: Scope, props: &ecad_
 }
 
 /// The text style `id` of the `text` catalogue as drawn: its height, weight and
-/// colour, and the CADCraft style naming its font, as [`own_style`] gives an object's own style.
+/// colour, and the canvas style naming its font, as [`own_style`] gives an object's own style.
 /// For a text whose style is chosen by something other than its kind (a location box's label).
 pub fn own_style_of(doc: &Document, id: &StyleRef) -> OwnStyle {
     let f = |k: &str| ecad_model::registry::styles::field_of(doc, &crate::catalogues::text::CATALOGUE, id, k, None);
@@ -183,7 +183,7 @@ pub fn style_of(doc: &Document, kind: TextKind, at: Scope) -> StyleRef {
     ecad_model::registry::styles::chosen(doc, crate::text::style_entry(kind), at)
 }
 
-/// The CADCraft text styles of kinds with a font of their own: `ECAD-TAG`, `ECAD-TAG-BOLD`…, in
+/// The canvas text styles of kinds with a font of their own: `ECAD-TAG`, `ECAD-TAG-BOLD`…, in
 /// the order of [`TextKind::ALL`].
 const KIND_STYLES: [(&str, &str); TextKind::ALL.len()] = [
     ("ECAD-TAG", "ECAD-TAG-BOLD"),
@@ -263,7 +263,7 @@ pub(crate) fn text_shown(doc: &Document, target: TextTarget, kind: TextKind) -> 
 
 // ---------------------------------------------------------------- Fonts
 
-/// The family CADCraft's resolver looks for when the project's family is missing: the built-in of
+/// The family the canvas's resolver looks for when the project's family is missing: the built-in of
 /// `text.font`.
 pub(crate) fn default_family() -> &'static str {
     match d::FONT.builtin() {

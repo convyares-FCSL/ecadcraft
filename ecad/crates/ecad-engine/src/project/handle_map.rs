@@ -1,4 +1,4 @@
-//! ECAD ID ⇄ CADCraft handle for one page (session only).
+//! ECAD ID ⇄ canvas handle for one page (session only).
 
 use crate::project::*;
 
@@ -45,7 +45,7 @@ pub enum Mapped {
     Panel(crate::panel::draw::PanelObject),
 }
 
-/// ECAD ID ⇄ CADCraft handle for one page. Session-only, never saved.
+/// ECAD ID ⇄ canvas handle for one page. Session-only, never saved.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct HandleMap {
     by_handle: HashMap<Handle, Mapped>,

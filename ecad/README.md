@@ -2,8 +2,7 @@
 
 ECAD is an electrical CAD application with a drawing canvas based on CADCraft's. It is **pre-alpha** and
 **desktop-only** (Windows and Linux). The current release is `ecad-v0.2.6` (December 2026); the
-`dev` branch carries the next one, with a `-dev` suffix. All ECAD code lives here, as a Cargo workspace separate
-from CADCraft's (the parent directory), which it uses by path.
+`dev` branch carries the next one, with a `-dev` suffix. All ECAD code lives here, as one Cargo workspace.
 
 What it does today (the plan, release by release, is in [`docs/roadmap.md`](docs/roadmap.md)):
 
@@ -53,6 +52,5 @@ Every doc is listed in [`docs/README.md`](docs/README.md). The main ones:
   [`docs/design/layout.md`](docs/design/layout.md).
 - [`docs/roadmap.md`](docs/roadmap.md): what is planned, and the deferred work.
 - [`docs/archive/`](docs/archive/README.md): the history (briefs, designs, quick starts, reviews), kept as written.
-- [`UPSTREAM.md`](UPSTREAM.md) is the CADCraft commit in use; upstream files change only through the patches in [`UPSTREAM-PATCHES.md`](UPSTREAM-PATCHES.md).
 
 Format versions are independent of the product version.

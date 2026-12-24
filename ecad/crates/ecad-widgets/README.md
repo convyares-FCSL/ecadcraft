@@ -31,7 +31,7 @@ colours, markers, line weights, the sheet font) is `ecad_model::palette`.
 
 ## Must not depend on
 UI kit rule: only `egui`, `egui_extras` and `ecad-model` (for the canvas palette and its `Color`). No
-`cadcraft-*`, no Engine, no other Core crate. Colours, sizes and fonts come from here and never
+canvas, no Engine, no other Core crate. Colours, sizes and fonts come from here and never
 from local values (`cargo xtask layers` checks this, and refuses new raw `egui::TextEdit` or
 `ComboBox`).
 

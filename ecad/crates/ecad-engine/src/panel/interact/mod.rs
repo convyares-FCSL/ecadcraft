@@ -1,4 +1,4 @@
-//! The panel layout's click-based forms, on CADCraft's prompt machine: drawing a rail or a trunking run, a
+//! The panel layout's click-based forms, on the canvas's prompt machine: drawing a rail or a trunking run, a
 //! cut-out and a dimension; placing a device's footprint from the list of what is still to place; moving,
 //! turning, removing and deleting what is on the page. Each commits through its command's JSON form, one
 //! transaction per object; Esc at any step writes nothing.

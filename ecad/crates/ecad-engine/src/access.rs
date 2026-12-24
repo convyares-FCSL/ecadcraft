@@ -1,4 +1,4 @@
-//! The lock boundary between an ECAD project and the CADCraft session.
+//! The lock boundary between an ECAD project and the canvas session.
 //!
 //! # Ownership and re-entry contract
 //! A [`Project`] is the owner of its page documents. The engine locks it (with `try_lock`) while it

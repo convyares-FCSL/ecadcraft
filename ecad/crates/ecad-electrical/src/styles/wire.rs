@@ -573,7 +573,7 @@ pub fn wire_draw(doc: &Document, c: WireId) -> WireDraw {
     WireDraws::new(doc).draw(doc, c)
 }
 
-/// The CADCraft linetype of a `line_type` word.
+/// The canvas linetype of a `line_type` word.
 pub fn linetype(word: &str) -> &'static str {
     match word {
         "dashed" => ecad_model::palette::line::DASHED,

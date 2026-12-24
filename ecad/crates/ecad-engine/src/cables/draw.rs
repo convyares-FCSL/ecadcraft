@@ -1,6 +1,5 @@
 //! The engine half of how a cable looks on a page: text measured with the
-//! drafting font CADCraft draws text with ([`font_width`]), and the canvas: the sheet a project is shown on, coloured routes and painted
-//! marks.
+//! font the canvas draws it with ([`font_width`]), the sheet a project is shown on, coloured routes and painted marks.
 //!
 //! The fan, the marker and the core labels themselves are computed over the document in
 //! [`ecad_electrical::cables::layout`], with [`font_width`] passed in to measure text.
@@ -10,7 +9,7 @@
 use ecad_model::{Document, ItemKind, PageId, Pt, Subject, WireId};
 
 use ecad_electrical::cables::words::{conductor_colour_in, wire_colours};
-/// The width of `text` per unit of text height in the drafting font CADCraft draws text with (0
+/// The width of `text` per unit of text height in the drafting font the canvas draws text with (0
 /// for anything that does not measure): multiply by the height it is drawn at.
 pub fn font_width(text: &str) -> f64 {
     let w = ecad_canvas::fonts::line_width(text, 1.0, 1.0);
@@ -90,7 +89,7 @@ impl crate::commands::input::Command for Canvassheet {
     }
 }
 
-/// A token colour as CADCraft's RGB.
+/// A token colour as the canvas's RGB.
 pub fn rgb(c: ecad_model::palette::Color) -> ecad_canvas::doc::color::Rgb {
     ecad_canvas::doc::color::Rgb(c.r, c.g, c.b)
 }
@@ -101,7 +100,7 @@ pub struct ColouredRoute {
     pub conductor: WireId,
     /// The route representation.
     pub rep: ecad_model::RepresentationId,
-    /// The handle the route is drawn with on the page (to leave a selected wire to CADCraft).
+    /// The handle the route is drawn with on the page (to leave a selected wire to the canvas).
     pub handle: Option<ecad_canvas::doc::Handle>,
     pub points: Vec<Pt>,
     pub colours: ecad_model::palette::wire::WireColors,
@@ -149,7 +148,7 @@ pub fn coloured_routes(
     out
 }
 
-/// A marker ECAD paints over the page in a shape CADCraft's marks lack:
+/// A marker ECAD paints over the page in a shape the canvas's marks lack:
 /// display only, never an entity, so it never reaches a plot.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Painted {

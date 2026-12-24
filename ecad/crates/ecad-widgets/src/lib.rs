@@ -24,7 +24,7 @@
 //!
 //! ECAD UI code takes colours, sizes and fonts from here, never locally (`cargo xtask layers` checks it).
 //!
-//! This crate **excludes** anything about projects, documents or commands, and any `cadcraft-*` dependency: it
+//! This crate **excludes** anything about projects, documents or commands, and the canvas: it
 //! draws widgets from tokens and nothing else.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 

@@ -1,4 +1,4 @@
-//! The ECAD section of CADCraft's Properties palette (moved out of the
+//! The ECAD section of the canvas's Properties palette (moved out of the
 //! engine): the sections and rows shown for picked objects, built as a plain copy the
 //! UI draws, and the command line a row edit writes. Edits go through the
 //! commands' JSON forms (`setprop`, `pageprops`, `projectprops`), never through here.

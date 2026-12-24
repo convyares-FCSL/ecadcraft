@@ -2,7 +2,7 @@
 
 use crate::pointer::pick::{can_start, in_range, pixel, pt, read, v2};
 use crate::pointer::preview::{ATTACHED_ACI, REFUSE_ACI, RING_PX, line_kind, preview_entity, preview_text, ring_kind};
-use crate::properties::forms::{R, Safe, commit, hex_of, not_a_point, other, paper_guard, safely};
+use crate::properties::forms::{R, Safe, commit, hex_of, not_a_point, other, safely};
 use ecad_canvas::doc::{Entity, EntityKind};
 use ecad_canvas::geom::Vec2;
 use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
@@ -234,13 +234,12 @@ impl Interactive for CableSlash {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "cableslash", |s| self.step(s, i))
     }
     /// The rubber band from the first point to the cursor.
-    fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
+    fn preview(&self, _s: &Session, cursor: Vec2) -> Vec<EntityKind> {
         match self.first {
-            Some(a) if crate::pointer::pick::model_space(s) && in_range(cursor) => vec![line_kind(a, pt(cursor))],
+            Some(a) if in_range(cursor) => vec![line_kind(a, pt(cursor))],
             _ => Vec::new(),
         }
     }

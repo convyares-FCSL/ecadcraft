@@ -292,7 +292,7 @@ pub(crate) fn spots_of_project(doc: &Document, a: Aspect) -> Vec<Spot> {
         .collect()
 }
 
-/// A device symbol a CADCraft edit moves, with its contexts before the edit (function, location).
+/// A device symbol a canvas edit moves, with its contexts before the edit (function, location).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Moved {
     pub device: DeviceId,

@@ -9,7 +9,7 @@
 //! - **xref** (cable references) times `ecad_model::connectivity::derive::cable_references` on the
 //!   document the open runs replayed to, as **derive** times the nets; see [`cable_references_ms`].
 //! - **draw edit** runs on another copy, opened once (not timed) in a headless
-//!   CADCraft session with page 1 open, as the desktop app opens it. Each run makes one edit the way a
+//!   canvas session with page 1 open, as the desktop app opens it. Each run makes one edit the way a
 //!   person makes it, through the engine: **move** moves a component that has wires attached
 //!   (MOVE on its symbol; the commit goes through the translation and the movement policy, and
 //!   the page is projected again), alternately down and back up; **move with wires** moves the
@@ -38,24 +38,24 @@ pub const HOLDER: &str = "ecad-bench";
 pub struct Measured {
     pub bytes: u64,
     pub transactions: u64,
-    /// Open the version 2 file to its document (`DiskProject::open`, no CADCraft).
+    /// Open the version 2 file to its document (`DiskProject::open`, no canvas).
     pub open_ms: f64,
     /// Nets on the opened document (`ecad_model::connectivity::derive::nets`).
     pub derive_ms: f64,
     /// Cable references on the opened document (`ecad_model::connectivity::derive::cable_references`).
     pub reference_ms: Option<f64>,
-    /// Open the file in a headless CADCraft session and project page 1 (`ecad-engine`).
+    /// Open the file in a headless canvas session and project page 1 (`ecad-engine`).
     pub first_page_ms: f64,
     /// Commit one add-wire transaction to the loaded project (`Ledger::commit`).
     pub edit_ms: f64,
     /// Write that transaction to the file, durable before it returns (`DiskProject::save`).
     pub save_ms: f64,
-    /// Move a component with wires attached on page 1, in a headless CADCraft session.
+    /// Move a component with wires attached on page 1, in a headless canvas session.
     pub draw_move_ms: f64,
     /// Move that component together with every wire attached to it, as a window selection picks
     /// them: the far ends leave their connection points.
     pub draw_window_ms: f64,
-    /// Draw one wire between two terminals on page 1, in a headless CADCraft session.
+    /// Draw one wire between two terminals on page 1, in a headless canvas session.
     pub draw_wire_ms: f64,
     /// Switch the active page: `openpage` in a headless session
     /// with one page active, until that page is the active page; median over up to
@@ -585,7 +585,7 @@ fn draw_target(project: &ecad_engine::ProjectHandle, s: &mut ecad_canvas::Sessio
 /// Draw-edit timings: move, move with wires, wire.
 type DrawTimes = (Vec<f64>, Vec<f64>, Vec<f64>);
 
-/// Copy `path` to `copy` and open it once in a headless CADCraft session (not timed). Then per
+/// Copy `path` to `copy` and open it once in a headless canvas session (not timed). Then per
 /// run: move a component that has wires attached (timed), then the same component with its wires
 /// (timed), and separately draw one wire between two terminals (timed). Every edit must be
 /// recorded as exactly one transaction.
@@ -645,7 +645,7 @@ fn draw_edits(path: &Path, copy: &Path, runs: usize) -> Result<DrawTimes, String
     result
 }
 
-/// Copy `path` to `copy` and open it once in a headless CADCraft session (not timed). Then per run:
+/// Copy `path` to `copy` and open it once in a headless canvas session (not timed). Then per run:
 /// place a starter coil as a new device (timed), add a NO contact to it (timed) and
 /// rename its tag (timed). Every edit must be recorded as exactly one transaction.
 fn device_edits(path: &Path, copy: &Path, runs: usize) -> Result<DrawTimes, String> {
@@ -1015,7 +1015,7 @@ fn spread(order: &[ecad_model::PageId]) -> Vec<ecad_model::PageId> {
     (0..n).filter_map(|i| rest.get(i * rest.len() / n.max(1)).copied()).collect()
 }
 
-/// Copy `path` to `copy` and open it in a headless CADCraft session with page 1 shown (not timed).
+/// Copy `path` to `copy` and open it in a headless canvas session with page 1 shown (not timed).
 /// Then for each page of [`spread`]: make it the active page with `openpage` (timed as a switch),
 /// draw its preview at 480 x 320 (timed), rename it and rebuild the panel's rows (the rebuild
 /// timed), and switch back to page 1 (timed as a switch). Switches go through the engine and

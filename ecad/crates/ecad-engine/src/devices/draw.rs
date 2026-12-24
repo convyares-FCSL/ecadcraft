@@ -1,5 +1,5 @@
-//! The engine half of [`crate::devices`]: derived texts as CADCraft text entities in the page's
-//! text styles, the rules' text layout measured with CADCraft's fonts, and the tag preview read
+//! The engine half of [`crate::devices`]: derived texts as the canvas text entities in the page's
+//! text styles, the rules' text layout measured with the canvas's fonts, and the tag preview read
 //! from a live [`crate::Project`].
 
 use ecad_canvas::doc::{Common, Entity, EntityKind, HAlign as EHAlign, Handle, Text, VAlign as EVAlign};
@@ -14,20 +14,20 @@ use {
 };
 
 /// [`all_texts_on_page`], reading PLC addresses from the kept model `plc` when there is one;
-/// measured with CADCraft's fonts
+/// measured with the canvas's fonts
 /// ([`ecad_electrical::devices::texts::all_texts_measured`]).
 pub fn all_texts_on_page_with(doc: &Document, page: PageId, plc: Option<&ecad_electrical::plc::kept::Plc>) -> Vec<PageText> {
     ecad_electrical::devices::texts::all_texts_measured(doc, page, plc, &LOOK)
 }
 
-/// Every derived text shown on `page` (what the page draws and prints), measured with CADCraft's
+/// Every derived text shown on `page` (what the page draws and prints), measured with the canvas's
 /// fonts ([`ecad_electrical::devices::texts::texts_on_page_measured`]).
 pub fn texts_on_page(doc: &Document, page: PageId) -> Vec<DerivedText> {
     ecad_electrical::devices::texts::texts_on_page_measured(doc, page, &LOOK)
 }
 
 /// The lens of device `c` hovered through its representation `here`, measured
-/// with CADCraft's fonts ([`ecad_electrical::devices::hover::hover_lines_measured`]).
+/// with the canvas's fonts ([`ecad_electrical::devices::hover::hover_lines_measured`]).
 pub fn hover_lines(doc: &Document, c: DeviceId, here: RepresentationId) -> Vec<ecad_electrical::hover::HoverLine> {
     ecad_electrical::devices::hover::hover_lines_measured(doc, c, here, &LOOK)
 }

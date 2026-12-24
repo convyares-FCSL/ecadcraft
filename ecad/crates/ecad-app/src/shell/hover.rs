@@ -6,15 +6,9 @@ use ecad_engine::pointer::hover::HoverLine;
 use eframe::egui::{self, RichText};
 
 impl App {
-    /// The terminal within the capture aperture (APERTURE pixels) of screen point `at` on the
-    /// drawing area, with its hover description; none while a paper-space layout is shown. Only
-    /// reads.
     /// The cable reference end under the pointer (its point within the pick box, or its text),
-    /// with its hover lines; model space only, as for terminals.
+    /// with its hover lines.
     fn reference_under(&mut self, at: egui::Pos2) -> Option<(ecad_model::RepresentationId, Vec<HoverLine>)> {
-        if self.cad.session.layout_space() != ecad_canvas::doc::Space::Model {
-            return None;
-        }
         let (rect, xf) = (self.cad.canvas.rect?, self.cad.canvas.xf?);
         if !rect.contains(at) {
             return None;
@@ -26,12 +20,9 @@ impl App {
         p.read(&mut self.cad.session, |p, _| ecad_engine::pointer::hover::hover_reference(p, uid, world, radius)).ok().flatten()
     }
 
+    /// The terminal within the capture aperture (APERTURE pixels) of screen point `at` on the drawing area, with its
+    /// hover description. Only reads.
     fn connection_point_under(&mut self, at: egui::Pos2) -> Option<(ecad_model::ConnectionPointId, Vec<HoverLine>)> {
-        // Terminals are at model positions: in a paper-space layout (or one of its viewports) the
-        // canvas shows the sheet, and nothing on it is a terminal.
-        if self.cad.session.layout_space() != ecad_canvas::doc::Space::Model {
-            return None;
-        }
         let (rect, xf) = (self.cad.canvas.rect?, self.cad.canvas.xf?);
         if !rect.contains(at) {
             return None;

@@ -1351,7 +1351,7 @@ fn move_text_tool_and_tag_derived_sentence() {
         f.h.s.input(Input::Cancel).unwrap();
     }
     assert_eq!(row_of(&texts_json(&mut f.h, f.page), f.r1[0], "tag")["moved"], json!(false));
-    // CADCraft's MOVE on the tag entity drags it: dropped away from every anchor, it stays where it was dropped.
+    // The canvas's MOVE on the tag entity drags it: dropped away from every anchor, it stays where it was dropped.
     let tag_handle = f.h.pv(|p, pg| {
         let d = pg.drawing_of(p, f.page).unwrap();
         d.model.iter().find(|e| matches!(&e.kind, EntityKind::Text(t) if t.value == "-K01")).map(|e| e.handle.hex())

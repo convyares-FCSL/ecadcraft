@@ -99,17 +99,15 @@ These rules apply to normal dependencies in `Cargo.toml`:
 | Layer | May use | Must not use |
 | --- | --- | --- |
 | Core | Core crates before it in the order; crates.io crates | any UI toolkit or `ecad-widgets`, Canvas, Engine, App, Programs |
-| Canvas | a UI toolkit only through its `view` feature; the `cadcraft-*` crates only in its comparisons, behind `compare` | every other ECAD crate |
+| Canvas | a UI toolkit only through its `view` feature | every other ECAD crate |
 | Engine | Core; Canvas without its view | any UI toolkit or `ecad-widgets`, App, Programs |
-| UI kit | `egui`, `epaint`, `egui_extras` and `ecad-model` (the canvas palette), nothing else | every other crate, ECAD's or CADCraft's |
+| UI kit | `egui`, `epaint`, `egui_extras` and `ecad-model` (the canvas palette), nothing else | every other ECAD crate |
 | App | Core, Canvas and its view, Engine, UI kit | Programs |
 | Programs | anything in the product, other Programs included | the Canvas's view, except in `ecad-desktop` |
-| Macro | `proc-macro2`, `quote`, `syn`, `serde_json` | every other crate, ECAD's, CADCraft's or crates.io's |
-| Dev | anything but a `cadcraft-*` crate | — |
+| Macro | `proc-macro2`, `quote`, `syn`, `serde_json` | every other crate, ECAD's or crates.io's |
+| Dev | anything | — |
 
-No crate but `ecad-canvas` depends on a `cadcraft-*` crate, not even in its tests, and no program links one.
-
-The UI toolkits the guard knows are `cadcraft-ui-egui`, `craft-ui`, `egui`, `epaint`, `egui_extras`, `eframe`,
+The UI toolkits the guard knows are `craft-ui`, `egui`, `epaint`, `egui_extras`, `eframe`,
 `egui-wgpu`, `wgpu`, `winit`, `rfd` and `ecad-widgets` itself (`UI_CRATES`). Core and Engine use none of them,
 so the document and the engine never draw a screen, and the UI kit stays swappable and tests without wgpu.
 
@@ -129,8 +127,7 @@ More rules, in the same guard:
   depend on a Dev crate only as an optional dependency that its own `dev` feature enables, and `dev` is not on
   by default (`ecad-app` is the one crate allowed to have it on by default, for the desktop app's debugger).
   The details are in [`debugger.md`](debugger.md#the-developer-tool-tree).
-- **Source checks.** No source outside `ecad-canvas`, tests included, names a `cadcraft_` path or builds one of
-  CADCraft's files. The Engine's sources and `ecad-mcp`'s never name the Canvas's view: Cargo alone is not enough, because building the whole workspace turns the view on for every crate.
+- **Source checks.** The Engine's sources and `ecad-mcp`'s never name the Canvas's view: Cargo alone is not enough, because building the whole workspace turns the view on for every crate.
   `ecad-electrical`'s sources name no drawing crate at all.
 - **Core reaches no OS, except `ecad-store`.** Outside their test modules, the other Core crates do not use the
   file system, the environment, processes, the network, the clock or OS randomness (`std::fs`, `std::env`,
@@ -145,8 +142,7 @@ More rules, in the same guard:
 - **Docs and errors.** Every crate has a README with the standard sections; library crates return typed errors.
   These and the other source guards are in [`guards.md`](guards.md).
 
-ECAD is desktop-only: no crate has to build for the web or wasm, and there is no wasm check. CADCraft's own wasm
-build is not affected.
+ECAD is desktop-only: no crate has to build for the web or wasm, and there is no wasm check.
 
 To change a layer rule, change `TABLE` (or the list concerned) in `ecad/dev/xtask/src/layers.rs` and this page
 together. Layers are a recorded decision, so the owner agrees first.
@@ -194,12 +190,8 @@ the drawing commands, the picture and the page view. It holds no electrical rule
   `convert.rs`), turns what a drawing command changed into ECAD ops (`translate/`), runs the commands and owns undo, redo and
   save. It holds no electrical rules: a function that needs nothing the engine has belongs in a Core crate, and a
   guard checks it ([`guards.md`](guards.md#engine-rule-functions)).
-- **CADCraft is compared with, not run.** Its crates lie in the parent directory. Only the comparisons in
-  `ecad-canvas` use them (`own/compare`, the `compare` feature), to show that both canvases draw, pick and edit alike.
-- **CADCraft's crates stay as they are.** Nothing ECAD-specific goes into them. Any file changed outside `ecad/`
-  is an upstream patch: it is listed in `ecad/UPSTREAM-PATCHES.md` and marked in code with
-  `// ECAD-SEAM(owner):`. `cargo xtask patches` fails on a changed file that is not listed. The CADCraft commit
-  ECAD builds on is in `ecad/UPSTREAM.md`, separate from the product version and the file format versions.
+- **Its results are recorded.** What its commands, picking, snaps and text make of a set of drawings is kept in
+  `tests/recorded/`, as it was agreed with CADCraft's own canvas; a test fails when a result changes.
 
 ## The document model
 

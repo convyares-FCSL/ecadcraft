@@ -22,9 +22,9 @@ ecad-electrical = { workspace = true }
 ecad-drawing-style = { workspace = true }
 # The style, fonts and primitives of ECAD's interface.
 ecad-widgets = { path = "../../crates/ecad-widgets" }
-# CADCraft's page view, through the doorway.
+# The canvas and its page view.
 ecad-canvas = { workspace = true, features = ["view"] }
-# The same eframe build as CADCraft's desktop app (system clipboard included); `persistence`
+# The window, with the system clipboard; `persistence`
 # remembers the window's size and position.
 eframe = { version = "0.37", default-features = false, features = ["clipboard", "default_fonts", "wgpu", "accesskit", "wayland", "x11", "persistence"] }
 serde_json = { workspace = true }
@@ -46,14 +46,12 @@ craft-host = { git = "https://github.com/storytold/craft-libs", rev = "8678a1160
 serde_json = { workspace = true }
 
 [dev-dependencies]
-# The demo's pages in both canvases (`own::compare`).
-ecad-canvas = { workspace = true, features = ["compare"] }
 # Every test run checks invariants in full as well (verify mode).
 ecad-model = { workspace = true, features = ["verify-invariants"] }
 # The UI tests apply ops directly with `apply_ops` (test-only feature); the bridge tests make an
 # ECAD command panic (fault injection).
 ecad-engine = { path = "../../crates/ecad-engine", features = ["test-ops", "fault-injection"] }
-# The same version CADCraft's UI tests use, to click the Tool Sets panel headless.
+# Clicks through the window without a screen.
 egui_kittest = "=0.37.0"
 # The print test reads the text a PDF page shows (its streams are deflated).
 flate2 = "1"

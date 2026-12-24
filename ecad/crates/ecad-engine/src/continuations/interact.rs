@@ -10,7 +10,7 @@ use ecad_model::{AidId, Subject};
 
 use crate::pointer::pick::{can_start, in_range, pick, read};
 use crate::project::Mapped;
-use crate::properties::forms::{R, Safe, commit_of, other, paper_guard, safely};
+use crate::properties::forms::{R, Safe, commit_of, other, safely};
 use ecad_electrical::commands::input::{Bounded, OUT_OF_RANGE};
 use ecad_electrical::continuations::commands::{Contcaption, ContcaptionParams};
 
@@ -86,7 +86,6 @@ impl Caption {
     }
 
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         if !self.captioning {
             return match i {
                 Input::Point(p) if !in_range(p) => Err(other(OUT_OF_RANGE)),

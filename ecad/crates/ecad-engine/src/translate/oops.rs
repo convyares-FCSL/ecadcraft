@@ -1,7 +1,6 @@
 //! OOPS on ECAD pages.
 //!
-//! CADCraft 0.17.0 added OOPS: it brings back what the drawing's last ERASE, BLOCK or -WBLOCK
-//! removed, with the objects' old handles and no provenance. On an ECAD page that is safe for plain
+//! OOPS brings back what the drawing's last ERASE removed, with the objects' old handles and no provenance. On an ECAD page that is safe for plain
 //! drawing, which comes back as the same plain items. It is not safe for anything ECAD gave a
 //! meaning: a wire's route or a component's line would come back as a loose line, and a symbol,
 //! tag text or computed part cannot come back as what it was. Those are refused, with a reason

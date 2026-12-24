@@ -10,7 +10,7 @@ use ecad_model::{Document, LengthUnit, ObjectRef, Op, PageId};
 
 use ecad_model::look::{FrameBlock, FrameDraw, FrameText, Look};
 
-/// The reserved layer of the frame (`ecad.frame`), locked so CADCraft's own commands leave it.
+/// The reserved layer of the frame (`ecad.frame`), locked so the canvas's own commands leave it.
 pub const LAYER: &str = "ECAD-FRAME";
 
 /// `ecad.frame`: ACI 7.

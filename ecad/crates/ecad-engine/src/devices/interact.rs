@@ -18,7 +18,7 @@ use crate::plc::interact::CardPlace;
 use crate::pointer::pick::{can_start, in_range, pick, pixel, pt, read};
 use crate::pointer::preview::{CONNECTION_POINT_ACI, CONNECTION_POINT_RING_PX, preview_entity, ring_kind};
 use crate::project::Mapped;
-use crate::properties::forms::{R, Safe, other, paper_guard, safely};
+use crate::properties::forms::{R, Safe, other, safely};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_electrical::devices::commands::place::{PlaceReply, PlacedPoint};
 use ecad_electrical::devices::next_symbol::labels_joining;
@@ -781,12 +781,11 @@ impl Interactive for Place {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "place", |s| self.step(s, i))
     }
     /// The symbol at the cursor, as it would be placed.
     fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
-        if !matches!(self.stage, Stage::Point | Stage::Symbol) || !crate::pointer::pick::model_space(s) || !in_range(cursor) {
+        if !matches!(self.stage, Stage::Point | Stage::Symbol) || !in_range(cursor) {
             return Vec::new();
         }
         let pl = self.shown_placement(s, cursor);
@@ -1045,7 +1044,6 @@ impl Interactive for Props {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "deviceprops", |s| self.step(s, i))
     }
 }
@@ -1089,7 +1087,6 @@ impl Interactive for Delete {
         )
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "devicedelete", |s| {
             let Some(c) = self.device else {
                 return match picked(s, &i) {

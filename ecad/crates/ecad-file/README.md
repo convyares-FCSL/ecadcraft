@@ -16,7 +16,7 @@ writes through `ecad-store`, so it makes no OS calls of its own.
 - `journal`: the recovery journal beside a project file, holding the transactions not saved yet as the records Save writes; its reader checks them against the file (sizes, CRC, hash chain) and keeps the valid prefix.
 
 ## Must not depend on
-Core rules: no `cadcraft-*`, no UI. It uses only `ecad-model` and `ecad-store`, the Core crates
+Core rules: no canvas, no UI. It uses only `ecad-model` and `ecad-store`, the Core crates
 before it. It has no OS access except through `ecad-store`. Left out for now: library files beyond
 their header (stage 3), checkpoints and other codecs.
 

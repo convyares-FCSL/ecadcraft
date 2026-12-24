@@ -28,9 +28,6 @@ with them. [`architecture.md`](architecture.md#the-layers) gives the rules in fu
   the Canvas's view; the Canvas using another ECAD crate, or a UI toolkit outside its `view` feature; the UI kit using anything but `egui`, `epaint`, `egui_extras` and `ecad-model`;
   `ecad-mcp` using the Canvas's view. A dev-dependency is held to the layer order only: no crate depends on a layer
   above it, not even in tests.
-- **CADCraft reached around `ecad-canvas`.** No other crate depends on a `cadcraft-*` crate, names a `cadcraft_` path
-  or builds one of CADCraft's files, tests included. The doorway hands names on one by one, never by a glob, and their
-  number is fixed (`APPROVED_NAMES` in `canvas_guards.rs`): lower it when the list shrinks, raise it only in review.
 - **A library not held to one commit.** Every git dependency in an ECAD `Cargo.toml` comes from a `storytold`
   repository and names its commit in full (`rev`), never a branch or a tag, and all of `craft-libs` is at one commit
   (`pin_guards.rs`).
@@ -204,12 +201,11 @@ stored from then on. Looking a symbol up for a drawing question is not checked.
 
 ## No unsafe code
 
-`unsafe_guards.rs`, over every Rust file the repository tracks, ECAD's and CADCraft's and the plugins'. It fails on
+`unsafe_guards.rs`, over every Rust file the repository tracks, the plugins' included. It fails on
 an allowance of the `unsafe_code` lint, an unsafe attribute, or `unsafe` opening a block, function, impl, trait or
 extern block, outside `//` comments. The one file exempt is `ecad/plugins/solidcraft/plugin/src/bindings.rs`: the
 Component Model glue wit-bindgen generates for the SolidCraft plugin, with no hand-written code, in a crate outside
-ECAD's workspace. Third-party code vendored under a `vendor/` folder (CADCraft's patched `wgpu-hal`, which arrives
-with the upstream sync) is skipped: it is not ours to change. Everything else is checked. ECAD's own workspace forbids `unsafe_code` as well, so the compiler refuses it there first.
+ECAD's workspace. Third-party code vendored under a `vendor/` folder (the patched `wgpu-hal`) is skipped: it is not ours to change. Everything else is checked. ECAD's own workspace forbids `unsafe_code` as well, so the compiler refuses it there first.
 
 ## The typed object model
 
@@ -228,12 +224,6 @@ with the upstream sync) is skipped: it is not ours to change. Everything else is
 - hidden-character checks outside `words.rs`: use `ecad_model::text::Text<N>`.
 
 The word rules are written out in one file, `ecad-model/src/naming/words.rs`.
-
-## Upstream patches
-
-`cargo xtask patches` (in `lint` and `ci`, not part of `layers`). It prevents an unrecorded change to CADCraft:
-every file changed outside `ecad/` since the CADCraft commit in `ecad/UPSTREAM.md` must be listed in
-`ecad/UPSTREAM-PATCHES.md`. Files listed but unchanged are reported, not refused.
 
 ## What the compiler and clippy enforce
 

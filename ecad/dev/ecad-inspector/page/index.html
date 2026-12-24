@@ -134,7 +134,6 @@ function render() {
     <tr><th>Sequence shown</th><td>${esc(s.seq)}</td></tr>
     <tr><th>Head / persisted</th><td>${esc(s.head)} / ${esc(s.persisted)} ${s.unsaved ? '<span class="warn">unsaved</span>' : '<span class="ok">saved</span>'}</td></tr>
     <tr><th>Versions</th><td>product ${esc(s.product_version)}, schema ${esc(s.schema_version)}</td></tr>
-    <tr><th>CADCraft commit</th><td class="mono">${esc(short(s.upstream || ""))}</td></tr>
     </table></div><div>
     <h2>Checks</h2><table>
     <tr><th>Replay equals live</th><td>${ok(checks.replay_equals_live)}</td></tr>

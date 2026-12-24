@@ -982,7 +982,7 @@ pub fn book_order(doc: &Document) -> HashMap<PageId, usize> {
 }
 
 /// Every open row of the project with the report models already kept, in book order, measuring text with `m`
-/// (ecad-engine's `crate::checks::all` and `crate::checks::all_with` pass CADCraft's fonts).
+/// (ecad-engine's `crate::checks::all` and `crate::checks::all_with` pass the canvas's fonts).
 pub fn all_measured(
     doc: &Document, tol: f64, reports: &crate::reports::kept::ReportModels, m: &dyn Look, registry: &ecad_model::registry::data::Registry,
 ) -> Vec<Check> {

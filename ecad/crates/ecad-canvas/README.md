@@ -4,7 +4,7 @@ Layer: Canvas
 
 ## Purpose
 The drawing canvas: a page's shapes, how they are picked and drawn, the commands that change them, and the page view.
-The rest of ECAD reaches it only by the names on this crate's list, and no other ECAD crate names CADCraft.
+The rest of ECAD reaches it only by the names on this crate's list.
 
 ## Contents
 - `lib.rs`: the names the rest of ECAD uses.
@@ -25,8 +25,6 @@ The rest of ECAD reaches it only by the names on this crate's list, and no other
   - `own/session/`: the open drawings, the running command and its prompts, typed distances, points
     and the words that help to give one, undo, and the owner's part.
   - `own/cmd/`: the commands.
-  - `own/compare.rs` and `own/compare/`, and `cadcraft.rs` beside `own/`: CADCraft's canvas and what differs between the two, behind the
-    `compare` feature. They go with CADCraft.
 
 ## Must not depend on
 Canvas rules: no other ECAD crate. A window or UI toolkit only through the `view` feature, which only the app and the
@@ -36,6 +34,12 @@ desktop program turn on (and tests). No glob re-exports: each name is listed.
 `Session`, `doc::Drawing`, `doc::Entity`, `ext::DocumentOwner`, `doc::EntityKind`, `view::CadApp`.
 
 ## How to test
-`cargo test -p ecad-canvas`: the canvas's own tests, and awkward shapes put through both canvases (`tests/all/`). The
-demo's pages go through both in `ecad-app` (`canvas/own_canvas_on_the_demo.rs`). The commands on a project's
-pages are tested in `ecad-engine`, the page view in `ecad-app`.
+`cargo test -p ecad-canvas`: the tests in the sources, and `tests/all/`, which puts awkward shapes, texts and long pieces of
+work through the canvas and holds what it does against `tests/recorded/`. After a change that is meant, write the records
+again with `ECAD_RECORD` set, and read what changed in them like any other change:
+
+```
+ECAD_RECORD=1 cargo test -p ecad-canvas --test all
+```
+
+The commands on a project's pages are tested in `ecad-engine`, the page view in `ecad-app`.

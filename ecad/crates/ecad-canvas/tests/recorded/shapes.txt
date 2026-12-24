@@ -1,0 +1,836 @@
+> the page: Bounds2 { min: Vec2 { x: -1364599746.6608393, y: -1227574269.677755 }, max: Vec2 { x: 1370248725.6507778, y: 1235711838.2568872 } }
+> Line 100
+  box: Bounds2 { min: Vec2 { x: -3.0, y: 2.0 }, max: Vec2 { x: 1.0, y: 10000000.0 } }, on paper Bounds2 { min: Vec2 { x: -3.0, y: 2.0 }, max: Vec2 { x: 1.0, y: 10000000.0 } }
+  pieces: 10 numbers 388.292074, words 02FEA735h
+  moved: 30 numbers 1596.465683, words 0AFE64C2h
+  dragged: 320 numbers 18174.967829, words 0A9666BEh
+> Line 101
+  box: Bounds2 { min: Vec2 { x: 4.0, y: 4.0 }, max: Vec2 { x: 4.0, y: 4.0 } }, on paper Bounds2 { min: Vec2 { x: 4.0, y: 4.0 }, max: Vec2 { x: 4.0, y: 4.0 } }
+  pieces: 10 numbers 104.613464, words 02FEA735h
+  moved: 30 numbers 9.104504, words 0AFE64C2h
+  dragged: 248 numbers 3647.107624, words 43628FBEh
+> Point 102
+  box: Bounds2 { min: Vec2 { x: -2.0, y: 9.0 }, max: Vec2 { x: -2.0, y: 9.0 } }, on paper Bounds2 { min: Vec2 { x: -2.0, y: 9.0 }, max: Vec2 { x: -2.0, y: 9.0 } }
+  pieces: 4 numbers 11.829007, words B0AC7E59h
+  moved: 20 numbers 20.50165, words 1BB93566h
+  dragged: 114 numbers 1141.64298, words EA1B3D66h
+> Circle 103
+  box: Bounds2 { min: Vec2 { x: -1.0, y: -1.0 }, max: Vec2 { x: 7.0, y: 7.0 } }, on paper Bounds2 { min: Vec2 { x: -1.0, y: -1.0 }, max: Vec2 { x: 7.0, y: 7.0 } }
+  pieces: 13 numbers 104.864651, words 99C457A2h
+  moved: 20 numbers 112.347118, words 2AC8CE9Dh
+  dragged: 358 numbers 5604.394309, words 6DA7A594h
+> Circle 104
+  box: Bounds2 { min: Vec2 { x: 3.0, y: 3.0 }, max: Vec2 { x: 3.0, y: 3.0 } }, on paper Bounds2 { min: Vec2 { x: 3.0, y: 3.0 }, max: Vec2 { x: 3.0, y: 3.0 } }
+  pieces: 13 numbers 138.629436, words 99C457A2h
+  moved: 20 numbers -3.511427, words 2AC8CE9Dh
+  dragged: 342 numbers 4397.617483, words 490F4F0Ch
+> 2D Solid 105
+  box: Bounds2 { min: Vec2 { x: 0.0, y: 0.0 }, max: Vec2 { x: 6.0, y: 3.0 } }, on paper Bounds2 { min: Vec2 { x: 0.0, y: 0.0 }, max: Vec2 { x: 6.0, y: 3.0 } }
+  pieces: 16 numbers 140.486715, words 59664EE2h
+  moved: 60 numbers -28.192654, words 0FC1A455h
+  dragged: 361 numbers 5236.265702, words 0446962Ah
+> Wipeout 106
+  box: Bounds2 { min: Vec2 { x: 0.0, y: 0.0 }, max: Vec2 { x: 8.0, y: 6.0 } }, on paper Bounds2 { min: Vec2 { x: 0.0, y: 0.0 }, max: Vec2 { x: 8.0, y: 6.0 } }
+  pieces: 24 numbers 340.613095, words 61E24E40h
+  moved: 40 numbers 4.905026, words 35576EA7h
+  dragged: 329 numbers 5721.229169, words 8ED8F72Ah
+> Wipeout 107
+  box: Bounds2 { min: Vec2 { x: 0.0, y: 0.0 }, max: Vec2 { x: 8.0, y: 6.0 } }, on paper Bounds2 { min: Vec2 { x: 0.0, y: 0.0 }, max: Vec2 { x: 8.0, y: 6.0 } }
+  pieces: 24 numbers 340.613095, words 61E24E40h
+  moved: 50 numbers -21.359949, words 13F0C5E4h
+  dragged: 345 numbers 6232.964682, words 21EF5A2Ah
+> Wipeout 108
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 2 numbers 0, words D9AD6049h
+  moved: 10 numbers -14.409313, words 1D6116A4h
+  dragged: 110 numbers 994.224378, words E2858720h
+> Arc 109
+  box: Bounds2 { min: Vec2 { x: 6.052267294011048, y: -1.0 }, max: Vec2 { x: 9.5, y: 5.311032386059224 } }, on paper Bounds2 { min: Vec2 { x: 6.052267294011048, y: -1.0 }, max: Vec2 { x: 9.5, y: 5.311032386059224 } }
+  pieces: 13 numbers 105.059929, words 3D641A7Ch
+  moved: 30 numbers 337.06938, words A8DDFF2Dh
+  dragged: 409 numbers 7062.108967, words 28447B76h
+> Arc 10A
+  box: Bounds2 { min: Vec2 { x: 7.31502330718445, y: -6.29155244177794 }, max: Vec2 { x: 9.5, y: 2.5956915395315225 } }, on paper Bounds2 { min: Vec2 { x: 7.31502330718445, y: -6.29155244177794 }, max: Vec2 { x: 9.5, y: 2.5956915395315225 } }
+  pieces: 13 numbers 74.114793, words 3D641A7Ch
+  moved: 30 numbers 408.852202, words A8DDFF2Dh
+  dragged: 409 numbers 7339.919824, words 28447B76h
+> Arc 10B
+  box: Bounds2 { min: Vec2 { x: -5.5, y: -8.5 }, max: Vec2 { x: 9.5, y: 6.5 } }, on paper Bounds2 { min: Vec2 { x: -5.5, y: -8.5 }, max: Vec2 { x: 9.5, y: 6.5 } }
+  pieces: 13 numbers 61.668036, words 3D641A7Ch
+  moved: 30 numbers 341.652165, words A8DDFF2Dh
+  dragged: 373 numbers 6381.024698, words 7DE6B1F2h
+> Arc 10C
+  box: Bounds2 { min: Vec2 { x: 5.060615463600435, y: -5.927399490390921 }, max: Vec2 { x: 9.5, y: 5.84708938045721 } }, on paper Bounds2 { min: Vec2 { x: 5.060615463600435, y: -5.927399490390921 }, max: Vec2 { x: 9.5, y: 5.84708938045721 } }
+  pieces: 13 numbers 95.582133, words 3D641A7Ch
+  moved: 30 numbers 407.324139, words A8DDFF2Dh
+  dragged: 409 numbers 6888.073764, words 28447B76h
+> Arc 10D
+  box: Bounds2 { min: Vec2 { x: -5.5, y: -8.5 }, max: Vec2 { x: 9.5, y: 6.5 } }, on paper Bounds2 { min: Vec2 { x: -5.5, y: -8.5 }, max: Vec2 { x: 9.5, y: 6.5 } }
+  pieces: 13 numbers 17.940067, words 3D641A7Ch
+  moved: 30 numbers 329.975281, words A8DDFF2Dh
+  dragged: 397 numbers 6280.710799, words DC3AB938h
+> Polyline 10E
+  box: Bounds2 { min: Vec2 { x: 0.0, y: -0.125 }, max: Vec2 { x: 10.1, y: 8.0 } }, on paper Bounds2 { min: Vec2 { x: 0.0, y: -0.125 }, max: Vec2 { x: 10.1, y: 8.0 } }
+  pieces: 20 numbers 293.825223, words D4332250h
+  moved: 105 numbers 203.515533, words B06D3F52h
+  dragged: 2069 numbers 42665.235487, words BEFC3518h
+> Polyline 10F
+  box: Bounds2 { min: Vec2 { x: -0.6708203932499369, y: -0.75 }, max: Vec2 { x: 10.1, y: 8.45 } }, on paper Bounds2 { min: Vec2 { x: -0.6708203932499369, y: -0.75 }, max: Vec2 { x: 10.1, y: 8.45 } }
+  pieces: 26 numbers 464.637408, words 2CB282A5h
+  moved: 105 numbers 1192.33629, words 28FDD069h
+  dragged: 2383 numbers 66447.480536, words ADB0FB14h
+> Polyline 110
+  box: Bounds2 { min: Vec2 { x: -0.8944271909999159, y: -1.0 }, max: Vec2 { x: 10.8, y: 8.6 } }, on paper Bounds2 { min: Vec2 { x: -0.8944271909999159, y: -1.0 }, max: Vec2 { x: 10.8, y: 8.6 } }
+  pieces: 26 numbers 464.637408, words 2CB282A5h
+  moved: 105 numbers 958.567176, words 28FDD069h
+  dragged: 2383 numbers 61896.736435, words ADB0FB14h
+> Polyline 111
+  box: Bounds2 { min: Vec2 { x: 0.0, y: -0.125 }, max: Vec2 { x: 10.1, y: 8.0 } }, on paper Bounds2 { min: Vec2 { x: 0.0, y: -0.125 }, max: Vec2 { x: 10.1, y: 8.0 } }
+  pieces: 20 numbers 293.825223, words D4332250h
+  moved: 85 numbers 106.479974, words 605FB1C6h
+  dragged: 1745 numbers 39777.431476, words E2952968h
+> Polyline 112
+  box: Bounds2 { min: Vec2 { x: -0.1255125, y: -5.0630125 }, max: Vec2 { x: 10.1, y: 8.0 } }, on paper Bounds2 { min: Vec2 { x: -0.1255125, y: -5.0630125 }, max: Vec2 { x: 10.1, y: 8.0 } }
+  pieces: 27 numbers 482.367147, words D6941BB1h
+  moved: 105 numbers 217.660596, words B06D3F52h
+  dragged: 2509 numbers 57592.764704, words 256975C7h
+> Polyline 113
+  box: Bounds2 { min: Vec2 { x: -11.283458826770305, y: -5.441514192935434 }, max: Vec2 { x: 10.750575, y: 14.42098567415672 } }, on paper Bounds2 { min: Vec2 { x: -11.283458826770305, y: -5.441514192935434 }, max: Vec2 { x: 10.750575, y: 14.42098567415672 } }
+  pieces: 34 numbers 642.664109, words DBFD0FE8h
+  moved: 105 numbers 1206.481353, words 28FDD069h
+  dragged: 2886 numbers 85980.698756, words EDB8335Eh
+> Polyline 114
+  box: Bounds2 { min: Vec2 { x: -11.787720004891861, y: -6.0006 }, max: Vec2 { x: 11.0006, y: 15.120813557507613 } }, on paper Bounds2 { min: Vec2 { x: -11.787720004891861, y: -6.0006 }, max: Vec2 { x: 11.0006, y: 15.120813557507613 } }
+  pieces: 34 numbers 642.664109, words DBFD0FE8h
+  moved: 105 numbers 972.712239, words 28FDD069h
+  dragged: 2886 numbers 80824.813534, words EDB8335Eh
+> Polyline 115
+  box: Bounds2 { min: Vec2 { x: -0.1255125, y: -5.0630125 }, max: Vec2 { x: 10.1, y: 8.0 } }, on paper Bounds2 { min: Vec2 { x: -0.1255125, y: -5.0630125 }, max: Vec2 { x: 10.1, y: 8.0 } }
+  pieces: 27 numbers 482.367147, words D6941BB1h
+  moved: 85 numbers 10.219581, words 605FB1C6h
+  dragged: 2111 numbers 55245.276989, words 0AC24613h
+> Polyline 116
+  box: Bounds2 { min: Vec2 { x: -5.697772545243515, y: -21.273971189674626 }, max: Vec2 { x: 119.59941572188417, y: 104.0867826727301 } }, on paper Bounds2 { min: Vec2 { x: -5.697772545243515, y: -21.273971189674626 }, max: Vec2 { x: 119.59941572188417, y: 104.0867826727301 } }
+  pieces: 27 numbers 734.551677, words FEA0BFB1h
+  moved: 105 numbers 269.303429, words B06D3F52h
+  dragged: 2509 numbers 62457.640833, words 0F77A947h
+> Polyline 117
+  box: Bounds2 { min: Vec2 { x: -6.378710396262136, y: -21.37772029221165 }, max: Vec2 { x: 119.89670225379544, y: 104.5741469338964 } }, on paper Bounds2 { min: Vec2 { x: -6.378710396262136, y: -21.37772029221165 }, max: Vec2 { x: 119.89670225379544, y: 104.5741469338964 } }
+  pieces: 34 numbers 1063.575113, words 242CEAF1h
+  moved: 105 numbers 1258.124187, words 28FDD069h
+  dragged: 2886 numbers 94536.904477, words 6ABFFF1Ah
+> Polyline 118
+  box: Bounds2 { min: Vec2 { x: -6.686338981240097, y: -22.166339508173756 }, max: Vec2 { x: 120.52400820486397, y: 105.04304147714623 } }, on paper Bounds2 { min: Vec2 { x: -6.686338981240097, y: -22.166339508173756 }, max: Vec2 { x: 120.52400820486397, y: 105.04304147714623 } }
+  pieces: 34 numbers 1063.575113, words 242CEAF1h
+  moved: 105 numbers 1024.355073, words 28FDD069h
+  dragged: 2886 numbers 88750.638088, words 6ABFFF1Ah
+> Polyline 119
+  box: Bounds2 { min: Vec2 { x: -5.697772545243515, y: -21.273971189674626 }, max: Vec2 { x: 119.59941572188417, y: 104.0867826727301 } }, on paper Bounds2 { min: Vec2 { x: -5.697772545243515, y: -21.273971189674626 }, max: Vec2 { x: 119.59941572188417, y: 104.0867826727301 } }
+  pieces: 27 numbers 734.551677, words FEA0BFB1h
+  moved: 85 numbers -39.929779, words 605FB1C6h
+  dragged: 2111 numbers 56481.699473, words CB2A0113h
+> Polyline 11A
+  box: Bounds2 { min: Vec2 { x: 0.0, y: -0.125 }, max: Vec2 { x: 10.122466346153844, y: 8.0013125 } }, on paper Bounds2 { min: Vec2 { x: 0.0, y: -0.125 }, max: Vec2 { x: 10.122466346153844, y: 8.0013125 } }
+  pieces: 27 numbers 444.7577, words FEA0BFB1h
+  moved: 95 numbers 337.867193, words C5412774h
+  dragged: 2378 numbers 51792.065867, words C1763358h
+> Polyline 11B
+  box: Bounds2 { min: Vec2 { x: -0.6708203932499369, y: -0.75 }, max: Vec2 { x: 10.122528846153845, y: 8.647528846153847 } }, on paper Bounds2 { min: Vec2 { x: -0.6708203932499369, y: -0.75 }, max: Vec2 { x: 10.122528846153845, y: 8.647528846153847 } }
+  pieces: 33 numbers 661.788461, words B8709774h
+  moved: 95 numbers 1389.853437, words 750EA6BFh
+  dragged: 2670 numbers 77818.257314, words BEB20F05h
+> Polyline 11C
+  box: Bounds2 { min: Vec2 { x: -0.8944271909999159, y: -1.0 }, max: Vec2 { x: 10.97063076923077, y: 8.86293846153846 } }, on paper Bounds2 { min: Vec2 { x: -0.8944271909999159, y: -1.0 }, max: Vec2 { x: 10.97063076923077, y: 8.86293846153846 } }
+  pieces: 33 numbers 661.788461, words B8709774h
+  moved: 95 numbers 1191.624878, words 750EA6BFh
+  dragged: 2670 numbers 72636.591068, words BEB20F05h
+> Polyline 11D
+  box: Bounds2 { min: Vec2 { x: 0.0, y: -0.125 }, max: Vec2 { x: 10.122466346153844, y: 8.0013125 } }, on paper Bounds2 { min: Vec2 { x: 0.0, y: -0.125 }, max: Vec2 { x: 10.122466346153844, y: 8.0013125 } }
+  pieces: 27 numbers 444.7577, words FEA0BFB1h
+  moved: 75 numbers 76.682591, words C229DCDCh
+  dragged: 1980 numbers 49577.909307, words 5B93C060h
+> Polyline 11E
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 0 numbers 0, words 052D24E0h
+  moved: 5 numbers 0, words 714A9421h
+  dragged: 53 numbers 309.205195, words 390C4AAAh
+> Text 11F
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 32.0, y: 7.5 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 32.0, y: 7.5 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 981.05248, words 21A5180Eh
+  dragged: 128 numbers 1792.782902, words E1D99C20h
+> Text 120
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 4.3 }, max: Vec2 { x: 62.96, y: 9.2 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 4.3 }, max: Vec2 { x: 62.96, y: 9.2 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 45 numbers 901.180127, words 5358A5C4h
+  dragged: 124 numbers 1499.174111, words A8FD3DA2h
+> Text 121
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 50 numbers 344.708188, words 64032183h
+  dragged: 126 numbers 1327.12136, words 8A9C7780h
+> Text 122
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 90.001302, words D24D9E43h
+  dragged: 128 numbers 1423.718209, words AA6F1080h
+> Text 123
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 1640.612781, words 9AF4F258h
+  dragged: 128 numbers 1952.158574, words 4D06A4A0h
+> Text 124
+  box: Bounds2 { min: Vec2 { x: 40.0, y: 12.833333333333334 }, max: Vec2 { x: 67.0, y: 15.333333333333334 } }, on paper Bounds2 { min: Vec2 { x: 40.0, y: 12.833333333333334 }, max: Vec2 { x: 67.0, y: 15.333333333333334 } }
+  pieces: 4 numbers 36.637832, words B0AC7E59h
+  moved: 55 numbers 981.05248, words 0BF0F6D0h
+  dragged: 128 numbers 1852.094892, words 0523C2A0h
+> Text 125
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.466666666666667 }, max: Vec2 { x: 62.96, y: 10.366666666666667 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.466666666666667 }, max: Vec2 { x: 62.96, y: 10.366666666666667 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 45 numbers 901.180127, words 5994541Eh
+  dragged: 124 numbers 1499.174111, words A006A896h
+> Text 126
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 15.197122, words B0AC7E59h
+  moved: 50 numbers 344.708188, words D988D005h
+  dragged: 126 numbers 1312.121414, words C09A1BC0h
+> Text 127
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 90.001302, words 8A118DC5h
+  dragged: 128 numbers 1423.718209, words C3B03640h
+> Text 128
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.085466, words B0AC7E59h
+  moved: 55 numbers 1640.612781, words 3BD57D9Ah
+  dragged: 128 numbers 1952.15835, words 558A2E20h
+> Text 129
+  box: Bounds2 { min: Vec2 { x: 40.0, y: 10.75 }, max: Vec2 { x: 67.0, y: 13.25 } }, on paper Bounds2 { min: Vec2 { x: 40.0, y: 10.75 }, max: Vec2 { x: 67.0, y: 13.25 } }
+  pieces: 4 numbers 36.637832, words B0AC7E59h
+  moved: 55 numbers 981.05248, words 63EB66FEh
+  dragged: 128 numbers 1852.094892, words CE09D360h
+> Text 12A
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 2.55 }, max: Vec2 { x: 62.96, y: 7.45 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 2.55 }, max: Vec2 { x: 62.96, y: 7.45 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 45 numbers 901.180127, words 5CA9CA74h
+  dragged: 124 numbers 1499.174111, words 89719142h
+> Text 12B
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 15.197122, words B0AC7E59h
+  moved: 50 numbers 344.708188, words 29C45C33h
+  dragged: 126 numbers 1312.121414, words 82B23680h
+> Text 12C
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 90.001302, words CDFC80F3h
+  dragged: 128 numbers 1423.718209, words B8636380h
+> Text 12D
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.085466, words B0AC7E59h
+  moved: 55 numbers 1640.612781, words 3B8838C8h
+  dragged: 128 numbers 1952.15835, words AE0E4760h
+> Text 12E
+  box: Bounds2 { min: Vec2 { x: 40.0, y: 9.5 }, max: Vec2 { x: 67.0, y: 12.0 } }, on paper Bounds2 { min: Vec2 { x: 40.0, y: 9.5 }, max: Vec2 { x: 67.0, y: 12.0 } }
+  pieces: 4 numbers 36.637832, words B0AC7E59h
+  moved: 55 numbers 981.05248, words 94B97D42h
+  dragged: 128 numbers 1852.094892, words FC41759Eh
+> Text 12F
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 0.7999999999999998 }, max: Vec2 { x: 62.96, y: 5.7 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 0.7999999999999998 }, max: Vec2 { x: 62.96, y: 5.7 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 45 numbers 901.180127, words 7AECE844h
+  dragged: 124 numbers 1499.174111, words 0EA7DFA0h
+> Text 130
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 15.197122, words B0AC7E59h
+  moved: 50 numbers 344.708188, words 8E65E6B1h
+  dragged: 126 numbers 1312.121414, words A971F43Ch
+> Text 131
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 90.001302, words E650E4F1h
+  dragged: 128 numbers 1423.718209, words BB44653Ch
+> Text 132
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.085466, words B0AC7E59h
+  moved: 55 numbers 1640.612781, words 25643040h
+  dragged: 128 numbers 1952.15835, words 60633F5Ah
+> Text 133
+  box: Bounds2 { min: Vec2 { x: 32.70591887078011, y: -0.7106140595769528 }, max: Vec2 { x: 49.39775859123963, y: 23.3598582949066 } }, on paper Bounds2 { min: Vec2 { x: 32.70591887078011, y: -0.7106140595769528 }, max: Vec2 { x: 49.39775859123963, y: 23.3598582949066 } }
+  pieces: 4 numbers 36.637832, words B0AC7E59h
+  moved: 55 numbers 1087.115032, words 8C156DBCh
+  dragged: 128 numbers 1890.217987, words 35972A60h
+> Text 134
+  box: Bounds2 { min: Vec2 { x: -11.246990513424219, y: -21.655098824379028 }, max: Vec2 { x: 24.192138960251857, y: 29.76404075384054 } }, on paper Bounds2 { min: Vec2 { x: -11.246990513424219, y: -21.655098824379028 }, max: Vec2 { x: 24.192138960251857, y: 29.76404075384054 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 45 numbers 987.370359, words 69B8E39Ah
+  dragged: 124 numbers 1533.138323, words FEFE0DCEh
+> Text 135
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 15.197122, words B0AC7E59h
+  moved: 50 numbers 440.834579, words D4389331h
+  dragged: 126 numbers 1348.165067, words 99570FC0h
+> Text 136
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 196.063855, words D25B76F1h
+  dragged: 128 numbers 1461.841303, words 8D6F7B40h
+> Text 137
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.085466, words B0AC7E59h
+  moved: 55 numbers 1746.675333, words 2E429306h
+  dragged: 128 numbers 1990.281445, words DDC1FB60h
+> Text 138
+  box: Bounds2 { min: Vec2 { x: 33.40714469145336, y: -1.1608659811337354 }, max: Vec2 { x: 50.09898441191287, y: 22.90960637334982 } }, on paper Bounds2 { min: Vec2 { x: 33.40714469145336, y: -1.1608659811337354 }, max: Vec2 { x: 50.09898441191287, y: 22.90960637334982 } }
+  pieces: 4 numbers 36.637832, words B0AC7E59h
+  moved: 55 numbers 1087.115032, words 62CDE27Eh
+  dragged: 128 numbers 1890.217987, words 21340360h
+> Text 139
+  box: Bounds2 { min: Vec2 { x: -10.265274364481673, y: -22.285451514558524 }, max: Vec2 { x: 25.173855109194403, y: 29.133688063661044 } }, on paper Bounds2 { min: Vec2 { x: -10.265274364481673, y: -22.285451514558524 }, max: Vec2 { x: 25.173855109194403, y: 29.133688063661044 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 45 numbers 987.370359, words B9BB0FF4h
+  dragged: 124 numbers 1533.138323, words 0D731C42h
+> Text 13A
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 15.197122, words B0AC7E59h
+  moved: 50 numbers 440.834579, words EBCDD7B3h
+  dragged: 126 numbers 1348.165067, words 41AEE680h
+> Text 13B
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 196.063855, words 5197BC73h
+  dragged: 128 numbers 1461.841303, words F278B380h
+> Text 13C
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.085466, words B0AC7E59h
+  moved: 55 numbers 1746.675333, words 9B557448h
+  dragged: 128 numbers 1990.281445, words C5BE9760h
+> Text 13D
+  box: Bounds2 { min: Vec2 { x: 31.654080139770244, y: -0.035236177241777966 }, max: Vec2 { x: 48.345919860229756, y: 24.035236177241778 } }, on paper Bounds2 { min: Vec2 { x: 31.654080139770244, y: -0.035236177241777966 }, max: Vec2 { x: 48.345919860229756, y: 24.035236177241778 } }
+  pieces: 4 numbers 36.637832, words B0AC7E59h
+  moved: 55 numbers 1087.115032, words 0D62862Ch
+  dragged: 128 numbers 1890.217987, words 49E74420h
+> Text 13E
+  box: Bounds2 { min: Vec2 { x: -12.719564736838038, y: -20.709569789109786 }, max: Vec2 { x: 22.719564736838038, y: 30.709569789109786 } }, on paper Bounds2 { min: Vec2 { x: -12.719564736838038, y: -20.709569789109786 }, max: Vec2 { x: 22.719564736838038, y: 30.709569789109786 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 45 numbers 987.370359, words F34623CAh
+  dragged: 124 numbers 1533.138323, words EB983FEEh
+> Text 13F
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 15.197122, words B0AC7E59h
+  moved: 50 numbers 440.834579, words A43A9761h
+  dragged: 126 numbers 1348.165067, words 3C8EB140h
+> Text 140
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 196.063855, words 2061A321h
+  dragged: 128 numbers 1461.841303, words F89630C0h
+> Text 141
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.085466, words B0AC7E59h
+  moved: 55 numbers 1746.675333, words 853922F6h
+  dragged: 128 numbers 1990.281445, words 86F800A0h
+> Text 142
+  box: Bounds2 { min: Vec2 { x: 30.60224140876037, y: 0.6401417050933969 }, max: Vec2 { x: 47.29408112921989, y: 24.710614059576955 } }, on paper Bounds2 { min: Vec2 { x: 30.60224140876037, y: 0.6401417050933969 }, max: Vec2 { x: 47.29408112921989, y: 24.710614059576955 } }
+  pieces: 4 numbers 36.637832, words B0AC7E59h
+  moved: 55 numbers 1087.115032, words 5AD649F4h
+  dragged: 128 numbers 1890.217987, words 4833DF82h
+> Text 143
+  box: Bounds2 { min: Vec2 { x: -14.192138960251857, y: -19.76404075384054 }, max: Vec2 { x: 21.24699051342422, y: 31.655098824379028 } }, on paper Bounds2 { min: Vec2 { x: -14.192138960251857, y: -19.76404075384054 }, max: Vec2 { x: 21.24699051342422, y: 31.655098824379028 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 45 numbers 987.370359, words 7380323Eh
+  dragged: 124 numbers 1533.138323, words F170E0E0h
+> Text 144
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 15.197122, words B0AC7E59h
+  moved: 50 numbers 440.834579, words 6BA9D763h
+  dragged: 126 numbers 1348.165067, words BC8EB020h
+> Text 145
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 196.063855, words C718BEA3h
+  dragged: 128 numbers 1461.841303, words FEC985A0h
+> Text 146
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.085466, words B0AC7E59h
+  moved: 55 numbers 1746.675333, words 7617C1F2h
+  dragged: 128 numbers 1990.281445, words D3ACBBBEh
+> Text 147
+  box: Bounds2 { min: Vec2 { x: 37.726756432935794, y: -13.591397615661261 }, max: Vec2 { x: 51.235964586772845, y: 12.0 } }, on paper Bounds2 { min: Vec2 { x: 37.726756432935794, y: -13.591397615661261 }, max: Vec2 { x: 51.235964586772845, y: 12.0 } }
+  pieces: 4 numbers 36.637832, words B0AC7E59h
+  moved: 55 numbers 1150.091384, words DDB1ACBDh
+  dragged: 128 numbers 1912.518568, words CEAC36D4h
+> Text 148
+  box: Bounds2 { min: Vec2 { x: 1.1809508073321369, y: -49.45069557231451 }, max: Vec2 { x: 29.756378845050353, y: 5.2913027855829995 } }, on paper Bounds2 { min: Vec2 { x: 1.1809508073321369, y: -49.45069557231451 }, max: Vec2 { x: 29.756378845050353, y: 5.2913027855829995 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 45 numbers 1038.544294, words 134536EBh
+  dragged: 124 numbers 1553.006113, words 05033A80h
+> Text 149
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 15.197122, words B0AC7E59h
+  moved: 50 numbers 497.909723, words EC88AE6Ch
+  dragged: 126 numbers 1369.249253, words 8494A2B2h
+> Text 14A
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 259.040207, words 8C80F22Ch
+  dragged: 128 numbers 1484.141884, words B8E97672h
+> Text 14B
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.085466, words B0AC7E59h
+  moved: 55 numbers 1809.651685, words CFFDFBBBh
+  dragged: 128 numbers 2012.582026, words 217884D0h
+> Text 14C
+  box: Bounds2 { min: Vec2 { x: 36.96900857724773, y: -13.938186646117213 }, max: Vec2 { x: 50.47821673108478, y: 11.653210969544048 } }, on paper Bounds2 { min: Vec2 { x: 36.96900857724773, y: -13.938186646117213 }, max: Vec2 { x: 50.47821673108478, y: 11.653210969544048 } }
+  pieces: 4 numbers 36.637832, words B0AC7E59h
+  moved: 55 numbers 1150.091384, words D36200D7h
+  dragged: 128 numbers 1912.518568, words 0565EC08h
+> Text 14D
+  box: Bounds2 { min: Vec2 { x: 0.12010380936884069, y: -49.93620021495284 }, max: Vec2 { x: 28.695531847087057, y: 4.805798142944667 } }, on paper Bounds2 { min: Vec2 { x: 0.12010380936884069, y: -49.93620021495284 }, max: Vec2 { x: 28.695531847087057, y: 4.805798142944667 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 45 numbers 1038.544294, words 564F0B6Dh
+  dragged: 124 numbers 1553.006113, words DF51E0C0h
+> Text 14E
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 15.197122, words B0AC7E59h
+  moved: 50 numbers 497.909723, words B1CEE5C6h
+  dragged: 126 numbers 1369.249253, words E945E126h
+> Text 14F
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 259.040207, words EF7DF686h
+  dragged: 128 numbers 1484.141884, words 9C6BC366h
+> Text 150
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.085466, words B0AC7E59h
+  moved: 55 numbers 1809.651685, words F83D0F55h
+  dragged: 128 numbers 2012.582026, words 4163D504h
+> Text 151
+  box: Bounds2 { min: Vec2 { x: 38.8633782164679, y: -13.071214069977334 }, max: Vec2 { x: 52.372586370304944, y: 12.520183545683928 } }, on paper Bounds2 { min: Vec2 { x: 38.8633782164679, y: -13.071214069977334 }, max: Vec2 { x: 52.372586370304944, y: 12.520183545683928 } }
+  pieces: 4 numbers 36.637832, words B0AC7E59h
+  moved: 55 numbers 1150.091384, words 1981882Dh
+  dragged: 128 numbers 1912.518568, words 8AADCD34h
+> Text 152
+  box: Bounds2 { min: Vec2 { x: 2.7722213042770796, y: -48.72243860835701 }, max: Vec2 { x: 31.347649341995297, y: 6.019559749540499 } }, on paper Bounds2 { min: Vec2 { x: 2.7722213042770796, y: -48.72243860835701 }, max: Vec2 { x: 31.347649341995297, y: 6.019559749540499 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 45 numbers 1038.544294, words 519C5F9Bh
+  dragged: 124 numbers 1553.006113, words 54AFE780h
+> Text 153
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 15.197122, words B0AC7E59h
+  moved: 50 numbers 497.909723, words 7DBC591Ch
+  dragged: 126 numbers 1369.249253, words 9B9CF852h
+> Text 154
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 259.040207, words 494144DCh
+  dragged: 128 numbers 1484.141884, words 6F8A1812h
+> Text 155
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.085466, words B0AC7E59h
+  moved: 55 numbers 1809.651685, words FB5285ABh
+  dragged: 128 numbers 2012.582026, words 2ACEBDB0h
+> Text 156
+  box: Bounds2 { min: Vec2 { x: 40.0, y: -12.551030524293406 }, max: Vec2 { x: 53.50920815383705, y: 13.040367091367855 } }, on paper Bounds2 { min: Vec2 { x: 40.0, y: -12.551030524293406 }, max: Vec2 { x: 53.50920815383705, y: 13.040367091367855 } }
+  pieces: 4 numbers 36.637832, words B0AC7E59h
+  moved: 55 numbers 1150.091384, words D93A6707h
+  dragged: 128 numbers 1912.518568, words 39CF8300h
+> Text 157
+  box: Bounds2 { min: Vec2 { x: 4.363491801222023, y: -47.99418164439951 }, max: Vec2 { x: 32.93891983894024, y: 6.747816713497999 } }, on paper Bounds2 { min: Vec2 { x: 4.363491801222023, y: -47.99418164439951 }, max: Vec2 { x: 32.93891983894024, y: 6.747816713497999 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 45 numbers 1038.544294, words 90ED1B69h
+  dragged: 124 numbers 1553.006113, words E3AF7FACh
+> Text 158
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 15.197122, words B0AC7E59h
+  moved: 50 numbers 497.909723, words 838D09FCh
+  dragged: 126 numbers 1369.249253, words CC7E08E0h
+> Text 159
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 259.040207, words D07B5B3Ch
+  dragged: 128 numbers 1484.141884, words C8A2F4A0h
+> Text 15A
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.085466, words B0AC7E59h
+  moved: 55 numbers 1809.651685, words DCBE42D1h
+  dragged: 128 numbers 2012.582026, words 7BB1E240h
+> Text 15B
+  box: Bounds2 { min: Vec2 { x: -31.41891891891892, y: -2.0 }, max: Vec2 { x: 5.0, y: 12.094594594594595 } }, on paper Bounds2 { min: Vec2 { x: -31.41891891891892, y: -2.0 }, max: Vec2 { x: 5.0, y: 12.094594594594595 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 1195.103015, words 9097EBC6h
+  dragged: 128 numbers 1869.029092, words 09FD39E0h
+> Text 15C
+  box: Bounds2 { min: Vec2 { x: 4.407295966148558, y: -7.337284152871774 }, max: Vec2 { x: 62.47874910860373, y: 5.692994747620312 } }, on paper Bounds2 { min: Vec2 { x: 4.407295966148558, y: -7.337284152871774 }, max: Vec2 { x: 62.47874910860373, y: 5.692994747620312 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 45 numbers 1075.119273, words 88D8139Ch
+  dragged: 124 numbers 1567.102535, words A3B2F312h
+> Text 15D
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 50 numbers 538.703028, words 56BFC97Bh
+  dragged: 126 numbers 1399.208666, words 30555580h
+> Text 15E
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 304.051838, words FC47B23Bh
+  dragged: 128 numbers 1499.964398, words CFD79880h
+> Text 15F
+  box: Bounds2 { min: Vec2 { x: 4.998947368421052, y: 4.999 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 4.998947368421052, y: 4.999 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 1854.663316, words 5BD27290h
+  dragged: 128 numbers 2028.404764, words E63ABCE0h
+> Text 160
+  box: Bounds2 { min: Vec2 { x: -31.891891891891895, y: -0.9329268292682924 }, max: Vec2 { x: 4.786585365853658, y: 14.45945945945946 } }, on paper Bounds2 { min: Vec2 { x: -31.891891891891895, y: -0.9329268292682924 }, max: Vec2 { x: 4.786585365853658, y: 14.45945945945946 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 1195.103015, words 0B63ED04h
+  dragged: 128 numbers 1869.029092, words A41A3160h
+> Text 161
+  box: Bounds2 { min: Vec2 { x: 4.242655956745379, y: -8.492275398905628 }, max: Vec2 { x: 62.31410909920055, y: 4.538003501586459 } }, on paper Bounds2 { min: Vec2 { x: 4.242655956745379, y: -8.492275398905628 }, max: Vec2 { x: 62.31410909920055, y: 4.538003501586459 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 45 numbers 1075.119273, words B499CA42h
+  dragged: 124 numbers 1567.102535, words C689091Eh
+> Text 162
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 50 numbers 538.703028, words 6ADEA279h
+  dragged: 126 numbers 1399.208666, words 1767EEC0h
+> Text 163
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 304.051838, words D1DAEA39h
+  dragged: 128 numbers 1499.964398, words 1E999040h
+> Text 164
+  box: Bounds2 { min: Vec2 { x: 4.99859649122807, y: 4.999 }, max: Vec2 { x: 4.999848484848485, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 4.99859649122807, y: 4.999 }, max: Vec2 { x: 4.999848484848485, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 1854.663316, words C5EAE64Eh
+  dragged: 128 numbers 2028.404764, words F1FC6060h
+> Text 165
+  box: Bounds2 { min: Vec2 { x: -30.70945945945946, y: -5.547297297297298 }, max: Vec2 { x: 5.70945945945946, y: 8.547297297297298 } }, on paper Bounds2 { min: Vec2 { x: -30.70945945945946, y: -5.547297297297298 }, max: Vec2 { x: 5.70945945945946, y: 8.547297297297298 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 1195.103015, words 1BF5C616h
+  dragged: 128 numbers 1869.029092, words B75D4B20h
+> Text 166
+  box: Bounds2 { min: Vec2 { x: 4.654255980253326, y: -5.6047972838209965 }, max: Vec2 { x: 62.725709122708494, y: 7.4254816166710915 } }, on paper Bounds2 { min: Vec2 { x: 4.654255980253326, y: -5.6047972838209965 }, max: Vec2 { x: 62.725709122708494, y: 7.4254816166710915 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 45 numbers 1075.119273, words 06406C2Ch
+  dragged: 124 numbers 1567.102535, words C9E24872h
+> Text 167
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 50 numbers 538.703028, words 3A60DF8Bh
+  dragged: 126 numbers 1399.208666, words 57BA3E80h
+> Text 168
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 304.051838, words 2706204Bh
+  dragged: 128 numbers 1499.964398, words 7FB31D80h
+> Text 169
+  box: Bounds2 { min: Vec2 { x: 4.9994736842105265, y: 4.999 }, max: Vec2 { x: 5.0005263157894735, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 4.9994736842105265, y: 4.999 }, max: Vec2 { x: 5.0005263157894735, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 1854.663316, words 62AB5460h
+  dragged: 128 numbers 2028.404764, words 696281A0h
+> Text 16A
+  box: Bounds2 { min: Vec2 { x: -30.0, y: -9.094594594594595 }, max: Vec2 { x: 6.418918918918919, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: -30.0, y: -9.094594594594595 }, max: Vec2 { x: 6.418918918918919, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 1195.103015, words CD646AA0h
+  dragged: 128 numbers 1869.029092, words 3CA73E9Ah
+> Text 16B
+  box: Bounds2 { min: Vec2 { x: 4.901215994358093, y: -3.872310414770215 }, max: Vec2 { x: 62.97266913681326, y: 9.15796848572187 } }, on paper Bounds2 { min: Vec2 { x: 4.901215994358093, y: -3.872310414770215 }, max: Vec2 { x: 62.97266913681326, y: 9.15796848572187 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 45 numbers 1075.119273, words C447911Ah
+  dragged: 124 numbers 1567.102535, words 282B7E20h
+> Text 16C
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 50 numbers 538.703028, words 503C40CFh
+  dragged: 126 numbers 1399.208666, words 7DB78BF8h
+> Text 16D
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 304.051838, words AF784E0Fh
+  dragged: 128 numbers 1499.964398, words 8802DC78h
+> Text 16E
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 4.999 }, max: Vec2 { x: 5.001052631578948, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 4.999 }, max: Vec2 { x: 5.001052631578948, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 1854.663316, words 998A8A1Eh
+  dragged: 128 numbers 2028.404764, words A5E1E356h
+> Text 16F
+  box: Bounds2 { min: Vec2 { x: 30.22980799920633, y: 0.9661117872634541 }, max: Vec2 { x: 49.77019200079367, y: 23.033888212736546 } }, on paper Bounds2 { min: Vec2 { x: 30.22980799920633, y: 0.9661117872634541 }, max: Vec2 { x: 49.77019200079367, y: 23.033888212736546 } }
+  pieces: 4 numbers 36.637832, words B0AC7E59h
+  moved: 55 numbers 1230.170946, words DC39297Fh
+  dragged: 128 numbers 1940.613977, words 5D7F1158h
+> Text 170
+  box: Bounds2 { min: Vec2 { x: -15.796758246131898, y: -18.533563185139606 }, max: Vec2 { x: 25.796758246131898, y: 28.533563185139606 } }, on paper Bounds2 { min: Vec2 { x: -15.796758246131898, y: -18.533563185139606 }, max: Vec2 { x: 25.796758246131898, y: 28.533563185139606 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 45 numbers 1103.613856, words D30E0535h
+  dragged: 124 numbers 1578.036569, words 6B045F40h
+> Text 171
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 15.197122, words B0AC7E59h
+  moved: 50 numbers 570.484285, words 342C6F2Eh
+  dragged: 126 numbers 1395.812185, words CE685F36h
+> Text 172
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 339.119769, words 33BEE3EEh
+  dragged: 128 numbers 1512.237294, words BBA9BB76h
+> Text 173
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.085466, words B0AC7E59h
+  moved: 55 numbers 1889.731247, words 178D657Dh
+  dragged: 128 numbers 2040.677435, words 7F1805D4h
+> Text 174
+  box: Bounds2 { min: Vec2 { x: 30.22980799920633, y: 0.9661117872634541 }, max: Vec2 { x: 49.77019200079367, y: 23.033888212736546 } }, on paper Bounds2 { min: Vec2 { x: 30.22980799920633, y: 0.9661117872634541 }, max: Vec2 { x: 49.77019200079367, y: 23.033888212736546 } }
+  pieces: 4 numbers 36.637832, words B0AC7E59h
+  moved: 55 numbers 1230.170946, words 804B1165h
+  dragged: 128 numbers 1940.613977, words 3A59B1A4h
+> Text 175
+  box: Bounds2 { min: Vec2 { x: -15.796758246131898, y: -18.533563185139606 }, max: Vec2 { x: 25.796758246131898, y: 28.533563185139606 } }, on paper Bounds2 { min: Vec2 { x: -15.796758246131898, y: -18.533563185139606 }, max: Vec2 { x: 25.796758246131898, y: 28.533563185139606 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 45 numbers 1103.613856, words 9120E3B3h
+  dragged: 124 numbers 1578.036569, words 7A983E80h
+> Text 176
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 15.197122, words B0AC7E59h
+  moved: 50 numbers 570.484285, words E9395254h
+  dragged: 126 numbers 1395.812185, words 2B3794C2h
+> Text 177
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 339.119769, words ABC29A14h
+  dragged: 128 numbers 1512.237294, words E0692282h
+> Text 178
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.085466, words B0AC7E59h
+  moved: 55 numbers 1889.731247, words B784FAE3h
+  dragged: 128 numbers 2040.677435, words 6F6C5820h
+> Text 179
+  box: Bounds2 { min: Vec2 { x: 30.22980799920633, y: 0.9661117872634541 }, max: Vec2 { x: 49.77019200079367, y: 23.033888212736546 } }, on paper Bounds2 { min: Vec2 { x: 30.22980799920633, y: 0.9661117872634541 }, max: Vec2 { x: 49.77019200079367, y: 23.033888212736546 } }
+  pieces: 4 numbers 36.637832, words B0AC7E59h
+  moved: 55 numbers 1230.170946, words 9312474Fh
+  dragged: 128 numbers 1940.613977, words 913AFAF8h
+> Text 17A
+  box: Bounds2 { min: Vec2 { x: -15.796758246131898, y: -18.533563185139606 }, max: Vec2 { x: 25.796758246131898, y: 28.533563185139606 } }, on paper Bounds2 { min: Vec2 { x: -15.796758246131898, y: -18.533563185139606 }, max: Vec2 { x: 25.796758246131898, y: 28.533563185139606 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 45 numbers 1103.613856, words 2DE151C5h
+  dragged: 124 numbers 1578.036569, words F1FE5FC0h
+> Text 17B
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 15.197122, words B0AC7E59h
+  moved: 50 numbers 570.484285, words CEC51C3Eh
+  dragged: 126 numbers 1395.812185, words 7B4AE816h
+> Text 17C
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 339.119769, words 53D128FEh
+  dragged: 128 numbers 1512.237294, words 63178856h
+> Text 17D
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.085466, words B0AC7E59h
+  moved: 55 numbers 1889.731247, words AF5C61CDh
+  dragged: 128 numbers 2040.677435, words 55EBA9F4h
+> Text 17E
+  box: Bounds2 { min: Vec2 { x: 30.22980799920633, y: 0.9661117872634541 }, max: Vec2 { x: 49.77019200079367, y: 23.033888212736546 } }, on paper Bounds2 { min: Vec2 { x: 30.22980799920633, y: 0.9661117872634541 }, max: Vec2 { x: 49.77019200079367, y: 23.033888212736546 } }
+  pieces: 4 numbers 36.637832, words B0AC7E59h
+  moved: 55 numbers 1230.170946, words 878B56B3h
+  dragged: 128 numbers 1940.613977, words A63EF780h
+> Text 17F
+  box: Bounds2 { min: Vec2 { x: -15.796758246131898, y: -18.533563185139606 }, max: Vec2 { x: 25.796758246131898, y: 28.533563185139606 } }, on paper Bounds2 { min: Vec2 { x: -15.796758246131898, y: -18.533563185139606 }, max: Vec2 { x: 25.796758246131898, y: 28.533563185139606 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 45 numbers 1103.613856, words 1CDAEF25h
+  dragged: 124 numbers 1578.036569, words E7728224h
+> Text 180
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 15.197122, words B0AC7E59h
+  moved: 50 numbers 570.484285, words 3106D1A8h
+  dragged: 126 numbers 1395.812185, words 2D328160h
+> Text 181
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 339.119769, words C7F898E8h
+  dragged: 128 numbers 1512.237294, words 9DE34E20h
+> Text 182
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.085466, words B0AC7E59h
+  moved: 55 numbers 1889.731247, words C26DD07Dh
+  dragged: 128 numbers 2040.677435, words 41CA33C0h
+> Text 183
+  box: Bounds2 { min: Vec2 { x: -30.490290337845458, y: -2.0 }, max: Vec2 { x: 5.0, y: 7.4514516892273 } }, on paper Bounds2 { min: Vec2 { x: -30.490290337845458, y: -2.0 }, max: Vec2 { x: 5.0, y: 7.4514516892273 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 1258.908111, words 42971367h
+  dragged: 128 numbers 1891.329673, words C7C89B00h
+> Text 184
+  box: Bounds2 { min: Vec2 { x: -12.112307261712793, y: 4.801436470175742 }, max: Vec2 { x: 9.02748195358518, y: 61.77063213842106 } }, on paper Bounds2 { min: Vec2 { x: -12.112307261712793, y: 4.801436470175742 }, max: Vec2 { x: 9.02748195358518, y: 61.77063213842106 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 45 numbers 1126.964095, words FD61A9C9h
+  dragged: 124 numbers 1586.970325, words F82251ECh
+> Text 185
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 50 numbers 596.527987, words BBE87A9Ch
+  dragged: 126 numbers 1420.292852, words 6E257920h
+> Text 186
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 367.856933, words 6B672BDCh
+  dragged: 128 numbers 1522.264979, words 8AF87CE0h
+> Text 187
+  box: Bounds2 { min: Vec2 { x: 4.0, y: 4.999 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 4.0, y: 4.999 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 1918.468412, words D95CFFB1h
+  dragged: 128 numbers 2050.705345, words CCDFEAC0h
+> Text 188
+  box: Bounds2 { min: Vec2 { x: -30.65372045046061, y: -1.1828494369242328 }, max: Vec2 { x: 4.836569887384846, y: 8.268602252303067 } }, on paper Bounds2 { min: Vec2 { x: -30.65372045046061, y: -1.1828494369242328 }, max: Vec2 { x: 4.836569887384846, y: 8.268602252303067 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 1258.908111, words 803C2F65h
+  dragged: 128 numbers 1891.329673, words C72C6840h
+> Text 189
+  box: Bounds2 { min: Vec2 { x: -10.993562274605797, y: 5.132375686549506 }, max: Vec2 { x: 10.146226940692177, y: 62.10157135479482 } }, on paper Bounds2 { min: Vec2 { x: -10.993562274605797, y: 5.132375686549506 }, max: Vec2 { x: 10.146226940692177, y: 62.10157135479482 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 45 numbers 1126.964095, words 90520C2Fh
+  dragged: 124 numbers 1586.970325, words E477D0B8h
+> Text 18A
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 50 numbers 596.527987, words F04D4E5Ah
+  dragged: 126 numbers 1420.292852, words 4DF30820h
+> Text 18B
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 367.856933, words 87775E9Ah
+  dragged: 128 numbers 1522.264979, words 23270A60h
+> Text 18C
+  box: Bounds2 { min: Vec2 { x: 3.666666666666667, y: 4.999 }, max: Vec2 { x: 4.666666666666667, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 3.666666666666667, y: 4.999 }, max: Vec2 { x: 4.666666666666667, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 1918.468412, words 71174E2Fh
+  dragged: 128 numbers 2050.705345, words 82C2C400h
+> Text 18D
+  box: Bounds2 { min: Vec2 { x: -30.245145168922733, y: -3.2257258446136508 }, max: Vec2 { x: 5.24514516892273, y: 6.22572584461365 } }, on paper Bounds2 { min: Vec2 { x: -30.245145168922733, y: -3.2257258446136508 }, max: Vec2 { x: 5.24514516892273, y: 6.22572584461365 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 1258.908111, words 90C8BA77h
+  dragged: 128 numbers 1891.329673, words 33A45D00h
+> Text 18E
+  box: Bounds2 { min: Vec2 { x: -13.790424742373283, y: 4.3050276456150955 }, max: Vec2 { x: 7.349364472924689, y: 61.27422331386041 } }, on paper Bounds2 { min: Vec2 { x: -13.790424742373283, y: 4.3050276456150955 }, max: Vec2 { x: 7.349364472924689, y: 61.27422331386041 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 45 numbers 1126.964095, words CBD47819h
+  dragged: 124 numbers 1586.970325, words 2D7FD50Ch
+> Text 18F
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 50 numbers 596.527987, words FAC03D6Ch
+  dragged: 126 numbers 1420.292852, words 0B8532E0h
+> Text 190
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 367.856933, words 8070C6ACh
+  dragged: 128 numbers 1522.264979, words 75BB32A0h
+> Text 191
+  box: Bounds2 { min: Vec2 { x: 4.5, y: 4.999 }, max: Vec2 { x: 5.5, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 4.5, y: 4.999 }, max: Vec2 { x: 5.5, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 1918.468412, words 95B9EE41h
+  dragged: 128 numbers 2050.705345, words 910D8040h
+> Text 192
+  box: Bounds2 { min: Vec2 { x: -30.0, y: -4.4514516892273 }, max: Vec2 { x: 5.49029033784546, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: -30.0, y: -4.4514516892273 }, max: Vec2 { x: 5.49029033784546, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 1258.908111, words C772C853h
+  dragged: 128 numbers 1891.329673, words F19D8500h
+> Text 193
+  box: Bounds2 { min: Vec2 { x: -15.468542223033776, y: 3.80861882105445 }, max: Vec2 { x: 5.671246992264197, y: 60.777814489299764 } }, on paper Bounds2 { min: Vec2 { x: -15.468542223033776, y: 3.80861882105445 }, max: Vec2 { x: 5.671246992264197, y: 60.777814489299764 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 45 numbers 1126.964095, words 02966E59h
+  dragged: 124 numbers 1586.970325, words 3723CCC0h
+> Text 194
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 50 numbers 596.527987, words 6A135302h
+  dragged: 126 numbers 1420.292852, words FE7243DEh
+> Text 195
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 5.0 }, max: Vec2 { x: 5.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 367.856933, words 5D6411C2h
+  dragged: 128 numbers 1522.264979, words DAE7051Eh
+> Text 196
+  box: Bounds2 { min: Vec2 { x: 5.0, y: 4.999 }, max: Vec2 { x: 6.0, y: 5.0 } }, on paper Bounds2 { min: Vec2 { x: 5.0, y: 4.999 }, max: Vec2 { x: 6.0, y: 5.0 } }
+  pieces: 4 numbers 25.084633, words B0AC7E59h
+  moved: 55 numbers 1918.468412, words 2A1C8051h
+  dragged: 128 numbers 2050.705345, words F4F5247Ch
+> Block Reference 197
+  box: Bounds2 { min: Vec2 { x: -3.8918918918918948, y: -70.45069557231452 }, max: Vec2 { x: 148.52400820486397, y: 9999979.0 } }, on paper Bounds2 { min: Vec2 { x: -3.8918918918918948, y: -70.93620021495283 }, max: Vec2 { x: 148.52400820486397, y: 9999979.0 } }
+  pieces: 4 numbers -3.752256, words B0AC7E59h
+  moved: 35 numbers -41.103496, words 5BCB108Fh
+  dragged: 120 numbers 1043.183252, words DBBB6200h
+> Block Reference 198
+  box: Bounds2 { min: Vec2 { x: -6442236.880320905, y: -134.9420827994315 }, max: Vec2 { x: 88.4231791469333, y: 7648422.941758908 } }, on paper Bounds2 { min: Vec2 { x: -6442236.880320905, y: -135.31341723224375 }, max: Vec2 { x: 88.73594982495692, y: 7648422.941758908 } }
+  pieces: 4 numbers -3.752256, words B0AC7E59h
+  moved: 35 numbers 56.643378, words 5BCB108Fh
+  dragged: 120 numbers 1011.284711, words DBBB6200h
+> Block Reference 199
+  box: Bounds2 { min: Vec2 { x: -123.27986783859265, y: -19609371.51461008 }, max: Vec2 { x: 22704113.665439826, y: 91.75506016417152 } }, on paper Bounds2 { min: Vec2 { x: -124.38216121368947, y: -19609371.51461008 }, max: Vec2 { x: 22704113.665439826, y: 92.70710120185217 } }
+  pieces: 4 numbers -3.752256, words B0AC7E59h
+  moved: 35 numbers 111.100756, words 5BCB108Fh
+  dragged: 120 numbers 1136.837197, words DBBB6200h
+> Block Reference 19A
+  box: Bounds2 { min: Vec2 { x: 30.0, y: -70.45069557231452 }, max: Vec2 { x: 30.0, y: 9999979.0 } }, on paper Bounds2 { min: Vec2 { x: 30.0, y: -70.93620021495283 }, max: Vec2 { x: 30.0, y: 9999979.0 } }
+  pieces: 4 numbers -3.752256, words B0AC7E59h
+  moved: 35 numbers -34.807796, words 5BCB108Fh
+  dragged: 120 numbers 1014.764217, words DBBB6200h
+> Block Reference 19B
+  box: Bounds2 { min: Vec2 { x: -536344351.25490546, y: -526667461.8703612 }, max: Vec2 { x: 516642525.65756047, y: 526319429.2410148 } }, on paper Bounds2 { min: Vec2 { x: -536344365.1740315, y: -526667476.590649 }, max: Vec2 { x: 516642540.4918814, y: 526319443.2741634 } }
+  pieces: 4 numbers -3.752256, words B0AC7E59h
+  moved: 35 numbers -41.103496, words D35ECFB6h
+  dragged: 120 numbers 1043.183252, words EF848420h
+> Block Reference 19C
+  box: Bounds2 { min: Vec2 { x: -734214244.7611072, y: -735647731.8928757 }, max: Vec2 { x: 749507321.0418627, y: 748073835.6228306 } }, on paper Bounds2 { min: Vec2 { x: -734214265.1474242, y: -735647752.7081047 }, max: Vec2 { x: 749507341.1708672, y: 748073855.322922 } }
+  pieces: 4 numbers -3.752256, words B0AC7E59h
+  moved: 35 numbers 56.643378, words D35ECFB6h
+  dragged: 120 numbers 1011.284711, words EF848420h
+> Block Reference 19D
+  box: Bounds2 { min: Vec2 { x: -1364599708.391608, y: -1227574236.5463953 }, max: Vec2 { x: 1370248689.2407382, y: 1235711804.1244059 } }, on paper Bounds2 { min: Vec2 { x: -1364599746.6608393, y: -1227574269.677755 }, max: Vec2 { x: 1370248725.6507778, y: 1235711838.2568872 } }
+  pieces: 4 numbers -3.752256, words B0AC7E59h
+  moved: 35 numbers 111.100756, words D35ECFB6h
+  dragged: 120 numbers 1136.837197, words EF848420h
+> Block Reference 19E
+  box: Bounds2 { min: Vec2 { x: 30.0, y: -526667461.8703612 }, max: Vec2 { x: 30.0, y: 526319429.2410148 } }, on paper Bounds2 { min: Vec2 { x: 30.0, y: -526667476.590649 }, max: Vec2 { x: 30.0, y: 526319443.2741634 } }
+  pieces: 4 numbers -3.752256, words B0AC7E59h
+  moved: 35 numbers -34.807796, words D35ECFB6h
+  dragged: 120 numbers 1014.764217, words EF848420h
+> Block Reference 19F
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers -3.752256, words B0AC7E59h
+  moved: 35 numbers -41.103496, words CFC9E65Ch
+  dragged: 120 numbers 1043.183252, words 928F1560h
+> Block Reference 1A0
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers -3.752256, words B0AC7E59h
+  moved: 35 numbers 56.643378, words CFC9E65Ch
+  dragged: 120 numbers 1011.284711, words 928F1560h
+> Block Reference 1A1
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers -3.752256, words B0AC7E59h
+  moved: 35 numbers 111.100756, words CFC9E65Ch
+  dragged: 120 numbers 1136.837197, words 928F1560h
+> Block Reference 1A2
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers -3.752256, words B0AC7E59h
+  moved: 35 numbers -34.807796, words CFC9E65Ch
+  dragged: 120 numbers 1014.764217, words 928F1560h
+> Block Reference 1A3
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers -3.752256, words B0AC7E59h
+  moved: 35 numbers -41.103496, words C8767CDFh
+  dragged: 120 numbers 1043.183252, words 10332200h
+> Block Reference 1A4
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers -3.752256, words B0AC7E59h
+  moved: 35 numbers 56.643378, words C8767CDFh
+  dragged: 120 numbers 1011.284711, words 10332200h
+> Block Reference 1A5
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers -3.752256, words B0AC7E59h
+  moved: 35 numbers 111.100756, words C8767CDFh
+  dragged: 120 numbers 1136.837197, words 10332200h
+> Block Reference 1A6
+  box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
+  pieces: 4 numbers -3.752256, words B0AC7E59h
+  moved: 35 numbers -34.807796, words C8767CDFh
+  dragged: 120 numbers 1014.764217, words 10332200h

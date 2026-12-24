@@ -23,7 +23,7 @@
 //! The ops are applied once, in order, without the per-transaction invariant check (generation
 //! is not what is measured); opening the file replays and checks every transaction.
 //!
-//! This module does not use CADCraft.
+//! This module does not use the canvas.
 
 use std::collections::BTreeMap;
 

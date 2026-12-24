@@ -3,32 +3,11 @@
 use crate::ProjectError;
 use crate::project::*;
 
-/// Commands refused on ECAD pages before they start: the
-/// Block Editor and in-place reference editing swap or rewrite the page drawing and its blocks
-/// outside the commit gate, and APPLOAD and LISP evaluate LISP (see [`LISP_REFUSED`]).
-pub const REFUSED_COMMANDS: &[&str] = &["bedit", "bsave", "bsaveas", "bclose", "refedit", "refset", "refclose", "appload", "lisp"];
-
-/// Why LISP is refused on ECAD pages: its built-ins change the drawing outside any command, and a
-/// routine keeps an undo step of its own.
-pub const LISP_REFUSED: &str = "LISP is not available on ECAD pages: it changes the drawing outside the commands ECAD records";
-
-/// The commands that only change which object is drawn over another, by the part of their ID before any `.`.
-const DRAW_ORDER_COMMANDS: &[&str] = &["draworder", "texttofront", "hatchtoback"];
-
-/// Why they are refused: a page draws its objects in an order of its own and stores no other.
-const DRAW_ORDER_REFUSED: &str = "A page keeps no draw order: nothing was moved in front or behind. Move or resize the objects that overlap";
-
 impl DocumentOwner for Project {
     fn refuse_start(&self, _s: &Session, uid: u64, start: Start<'_>) -> Option<String> {
-        self.page_of(uid)?;
+        let page = self.page_of(uid)?;
         match start {
-            Start::Lisp => Some(LISP_REFUSED.into()),
-            Start::Command("appload" | "lisp") => Some(LISP_REFUSED.into()),
-            Start::Command("oops") => self.page_of(uid).and_then(|page| self.oops.refuse_start(uid, page)),
-            Start::Command(id) if id.split('.').next().is_some_and(|c| DRAW_ORDER_COMMANDS.contains(&c)) => Some(DRAW_ORDER_REFUSED.into()),
-            Start::Command(id) if REFUSED_COMMANDS.contains(&id) => {
-                Some(format!("{} is not available on ECAD pages: it edits blocks outside the commands ECAD records", id.to_ascii_uppercase()))
-            }
+            Start::Command("oops") => self.oops.refuse_start(uid, page),
             Start::Command(_) => None,
         }
     }
@@ -232,7 +211,7 @@ impl DocumentOwner for Project {
         if let Some(page) = self.page_of(uid) {
             // The page's view is remembered for when it is shown again.
             if let Some(st) = s.docs.iter().find(|d| d.uid == uid) {
-                self.display.page_views.insert(page, st.views.clone());
+                self.display.page_views.extend(st.shown.map(|v| (page, v)));
             }
             if let Some(v) = self.pages.get_mut(&page) {
                 *v = PageView::default();
@@ -282,13 +261,7 @@ impl DocumentOwner for Project {
     }
 
     /// Connection point rings and wire-end marks over an open page.
-    /// Only while the Model tab is shown: the marks are at model positions, and a paper-space
-    /// layout (also while working in one of its viewports) shows the page at another place and
-    /// scale, or not at all.
-    fn overlay(&self, s: &Session, uid: u64) -> Vec<ecad_canvas::ext::Mark> {
-        if s.layout_space() != ecad_canvas::doc::Space::Model {
-            return Vec::new();
-        }
+    fn overlay(&self, _s: &Session, uid: u64) -> Vec<ecad_canvas::ext::Mark> {
         crate::pointer::marks::overlay_marks(self, uid)
     }
 

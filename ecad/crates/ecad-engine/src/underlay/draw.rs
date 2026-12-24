@@ -125,7 +125,7 @@ pub fn entity(part: &UnderlayPart, handle: Handle, sheet: &ecad_model::palette::
     }
 }
 
-/// The layer [`LAYER`]: locked, so CADCraft's own edits and grips never touch the drawing.
+/// The layer [`LAYER`]: locked, so the canvas's own edits and grips never touch the drawing.
 pub fn layer() -> ecad_canvas::doc::Layer {
     let mut l = ecad_canvas::doc::Layer::new(LAYER);
     l.locked = true;

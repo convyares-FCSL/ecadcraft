@@ -21,7 +21,7 @@
 //!   ends in `.` + digits (+ an optional `/` and a clamp) names a level of a position. [`parse`] reads that text into
 //!   [`Positions`] and [`Positions::text`] writes it back; the text is never stored.
 //!
-//! This module holds no I/O and does not depend on any CADCraft crate.
+//! This module holds no I/O and does not depend on any canvas crate.
 
 use std::cmp::Ordering;
 

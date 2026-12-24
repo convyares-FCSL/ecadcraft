@@ -50,7 +50,7 @@ branch and its own part of the code, so five to ten agents can work at once:
 
 | Lane | Items | Can start |
 | --- | --- | --- |
-| Leaving CADCraft | [its own branch](#in-parallel-leaving-cadcraft) | Once its first step, the doorway, is in `dev`; runs until 0.3.0 |
+| Leaving CADCraft | [its own branch](#in-parallel-leaving-cadcraft) | The reorganisation of the repository is what is left |
 | Files, history and format | `FIL` | After the 0.2.7 tag |
 | Devices, parts and the BOM | `DEV` | After the 0.2.7 tag |
 | Terminals | `TER` | After the 0.2.7 tag |
@@ -555,18 +555,11 @@ The app looks and feels finished to someone who opens it for the first time.
 
 ## In parallel: leaving CADCraft
 
-A long-lived branch of its own, worked on beside every 0.2.x release, that ends ECAD's life as a CADCraft fork
-([brief](briefs/leaving-cadcraft.md)). It works from one fixed point of `dev` until the two halves are brought together, and nothing on it
-holds up a 0.2.x release.
+ECAD's life as a CADCraft fork ends here ([brief](briefs/leaving-cadcraft.md)). ECAD has a canvas crate of its own, based on
+CADCraft's work: the drawing, snaps, grips, selection, the command prompt and the editing commands ECAD uses, and nothing else. DXF,
+PDF and printing are on the shared `craft-libs` crates, and CADCraft's code is out of the repository. What is left:
 
-- **The doorway, in `dev` first:** one small crate becomes the only one that may touch CADCraft, holding an approved list, and a check
-  keeps it so. No change in behaviour.
-- **Outputs:** DXF, PDF and printing move onto the shared `craft-libs` crates.
-- **An ECAD canvas crate** of our own, based on CADCraft's work with our changes: the drawing, snaps, grips, selection, the command
-  prompt and the editing commands ECAD uses, and nothing else. It doesn't wait for a
-  release: it is finished against a fixed `dev`, then the two halves are joined, compared and tested together, CADCraft is
-  removed and the repository is put in order.
-- **A review of CADCraft's commands** for useful ones ECAD has not connected yet.
+- **The repository is put in order,** once: the folders moved, a README in each, then a new repository with ECAD's history.
 - **Attribution and licences** of everything carried over are kept.
 
 ## Release 0.3.0: the app mostly complete
@@ -584,7 +577,7 @@ A real job from the first page to an issued book and a tested panel, with no hal
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| TOOL-3 | ECAD stands on its own: the branch that leaves CADCraft merged, and the repository reorganised once ([brief](briefs/leaving-cadcraft.md)) | Not built | Owner |
+| TOOL-3 | ECAD stands on its own: the branch that leaves CADCraft merged, and the repository reorganised once ([brief](briefs/leaving-cadcraft.md)) | Partly: CADCraft is out, the repository is still to be reorganised | Owner |
 | TOOL-4 | README screenshots retaken, with diagrams | Partly | Owner |
 | TOOL-5 | Typed errors in every crate | To check | Design |
 | TOOL-9 | Small code follow-ups that keep the crates apart ([brief](briefs/code-follow-ups.md)) | Not built | Design |

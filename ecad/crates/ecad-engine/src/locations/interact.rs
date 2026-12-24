@@ -13,7 +13,7 @@ use serde_json::json;
 use crate::convert::kind_for_primitive;
 use crate::pointer::pick::{can_start, in_range, pick_radius, pt, read};
 use crate::pointer::preview::{ATTACHED_ACI, preview_entity};
-use crate::properties::forms::{R, Safe, commit, other, paper_guard, safely};
+use crate::properties::forms::{R, Safe, commit, other, safely};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 
 /// `ecad.check-warning`.
@@ -287,7 +287,6 @@ impl Interactive for LocationBox {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         let command = self.command().0;
         safely(s, command, |s| self.step(s, i))
     }

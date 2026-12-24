@@ -362,5 +362,5 @@ pub fn anchor_point(doc: &Document, enc: &Enclosure, a: &ecad_model::objects::pa
     }
 }
 
-/// The refusal when a CADCraft edit reaches a panel layout page's computed drawing.
+/// The refusal when a canvas edit reaches a panel layout page's computed drawing.
 pub const PANEL_DERIVED: &str = "The panel layout is drawn from its records; use Move, Rotate or Remove on its wheel.";
