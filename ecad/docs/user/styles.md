@@ -181,7 +181,8 @@ A wire type gives a wire its **potential** (the type is that potential's default
 **insulation** (`pvc`, `xlpe`, `epr`, `rubber`, `silicone`, `ptfe`, `lszh`), its drawn line (line
 colour: `wire` for the insulation colour, `ink`, or a colour code; line type `continuous`, `dashed` or `dashdot`, in ECAD's fine patterns that location boxes use too, short enough to read on a short wire; line weight), its
 **label rule** (`project`, `net`, `each`, `none`) and its BOM fields (manufacturer part number, manufacturer,
-description, **allowance** in metres per wire).
+description, **allowance** in metres per wire with no length typed, **pack size** as the reels it is sold in, and **Include in
+BOM**, which wins over the BOM's setup; see [reports.md](reports.md#how-it-is-bought)).
 
 Built-in types:
 

@@ -37,6 +37,10 @@ pub const READ_ONLY: &str = "This project cannot be changed here (a release, or 
 /// project changed (never per frame).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Copy {
+    /// How it is supplied when it says so itself, and how as its cable type says.
+    pub(crate) supplied: (Option<ecad_model::objects::styles::cable::Supplied>, ecad_model::objects::styles::cable::Supplied),
+    /// Whether the BOM lists it, and whether it does with no tick of its own.
+    pub(crate) on_bom: (bool, bool),
     pub cable: Option<CableId>,
     pub tag: String,
     pub drawn: bool,
@@ -129,11 +133,13 @@ pub fn copy(doc: &Document, k: CableId) -> Copy {
         c.values.insert(CableField::Cores, (v, s.hint()));
     }
     // A part field from the cable type is inherited (PartLine::over), as a strip's part from the project's.
-    for f in [CableField::Maker, CableField::PartNumber, CableField::Description] {
+    for f in [CableField::Maker, CableField::PartNumber, CableField::Description, CableField::Pack] {
         if let Some((v, s)) = cables::part_value(doc, k, f) {
             c.values.insert(f, (v, if s == Source::Type { INHERITED } else { s.hint() }));
         }
     }
+    c.supplied = (doc.cables().get(&k).and_then(|x| x.supplied), cables::supplied_by_type(doc, k));
+    c.on_bom = ecad_electrical::reports::supply::cable_on_bom(doc, k);
     if let Some(v) = cables::read(doc, k, CableField::Length) {
         c.values.insert(CableField::Length, (v.trim().trim_end_matches('m').trim().to_string(), ""));
     }

@@ -325,6 +325,7 @@ impl Check {
             | Kind::LooseAndDrawn
             | Kind::ConnectorPartTwice
             | Kind::CutTooLong
+            | Kind::OrderQtyChanged
             | Kind::PowerOver
             | Kind::PowerAboveWarn
             | Kind::PowerPeakOver
@@ -874,7 +875,7 @@ impl Scope {
             // A gland type may be chosen for any cable.
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Gland, .. } => self.cables.extend(doc.cables().keys().copied()),
             // Style records and the standard reach only the style rows (above).
-            Effect::Style { .. } | Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice => {}
+            Effect::Style { .. } | Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => {}
         }
     }
 

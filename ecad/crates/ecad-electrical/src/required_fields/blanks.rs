@@ -80,7 +80,7 @@ fn line(counts: &mut BTreeMap<FieldId, usize>, l: &PartLine, f: [Option<FieldId>
         l.description.is_none(),
         l.quantity.is_none(),
         l.unit.is_none(),
-        l.pack.is_none(),
+        l.packs.is_empty(),
     ];
     for (field, blank) in f.into_iter().zip(blanks) {
         if let Some(field) = field {

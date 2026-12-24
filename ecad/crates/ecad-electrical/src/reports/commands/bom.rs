@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 
+use ecad_model::objects::bom::{BomOrder, BomRowId, MAX_ORDER, OrderQty};
 use ecad_model::objects::loose_part::{ItemUnit, LooseDescription, LoosePart, MAX_DESCRIPTION, Qty};
 use ecad_model::{DeviceId, Document, FunctionId, IdAllocator, LocationId, LoosePartId, ObjectRef, Op};
 use schemars::JsonSchema;
@@ -14,12 +15,16 @@ use serde::{Deserialize, Serialize};
 use crate::commands::input::{Bounded, OrNull, Said, TextOrNumber, Words, nullable};
 use crate::commands::names::DeviceOrHalf;
 use crate::commands::request::{Reply, Request};
-use crate::commands::run::{Cx, Generic, Outcome};
+use crate::commands::run::{Cx, Generic, Outcome, Pages};
+use crate::defaults::bom::{CablesOnBom, OrderBy, WiresOnBom};
 use crate::error::CmdError;
 use crate::locations::designations::{Aspect, Pending};
+use crate::reports::BomRow;
 use crate::reports::bom::*;
 use crate::reports::repeats::Repeats;
+use ecad_model::Word;
 use ecad_model::naming::text::TextError;
+use ecad_model::registry::Level;
 
 // ---------------------------------------------------------------------------------------------
 // partline
@@ -255,7 +260,7 @@ fn sorted(mut fields: LineFields) -> LineFields {
 
 /// The item fields `bomitem` takes, in the order they are checked (unit before qty).
 pub(crate) const ITEM_FIELDS: [&str; 12] =
-    ["description", "unit", "qty", "location", "function", "part_number", "maker", ARTICLE_KEY, "supplier", "pack", "consumable", "stock_length"];
+    ["description", "unit", "qty", "location", "function", "part_number", "maker", ARTICLE_KEY, "supplier", "pack", "on_bom", "stock_length"];
 
 /// The item fields given (`None` clears a field).
 pub(crate) type ItemFields = BTreeMap<&'static str, Option<String>>;
@@ -333,8 +338,8 @@ fn with_fields(doc: &Document, ids: &mut IdAllocator, mut p: LoosePart, fields: 
                     None => None,
                 }
             }
-            "pack" => p.part.pack = t.map(crate::reports::bom::parse_pack).transpose()?,
-            "consumable" => p.part.consumable = t.map(crate::reports::bom::parse_tick).transpose()?,
+            "pack" => p.part.packs = crate::reports::bom::parse_packs(t.unwrap_or_default())?,
+            "on_bom" => p.part.on_bom = t.map(crate::reports::bom::parse_on_bom).transpose()?,
             "stock_length" => p.part.stock_length = t.map(crate::reports::bom::parse_stock_length).transpose()?.map(|l| Qty(l.0)),
             // The part's halves, each on its own (any may be blank).
             _ => {
@@ -361,9 +366,6 @@ fn with_fields(doc: &Document, ids: &mut IdAllocator, mut p: LoosePart, fields: 
     }
     if fields.get("stock_length").is_some_and(Option::is_some) && p.part.stock_length.is_some() && p.unit() == ItemUnit::Pcs {
         return Err(CmdError::refused(crate::reports::bom::STOCK_NEEDS_METRES));
-    }
-    if p.part.pack.is_some() && p.unit() == ItemUnit::Metres {
-        return Err(CmdError::refused("An item counted in metres comes in no pack."));
     }
     Ok(p)
 }
@@ -537,12 +539,12 @@ impl Words for ItemUnit {
     }
 }
 
-/// A tick as given: absent (unchanged), null (cleared: what the thing is says it) or true or false.
-type TickValue = Option<Option<bool>>;
+/// Where the BOM lists a part, as given: absent (unchanged), null (cleared: what the thing is says it), or where.
+type OnBomValue = Option<Option<ecad_model::objects::parts::OnBom>>;
 
-/// `tick` as the field's text (`None`: cleared).
-fn tick_text(tick: TickValue) -> FieldValue {
-    tick.map(|t| t.map(|t| TextOrNumber::Text(ecad_model::naming::words::flag_word(t).to_string())))
+/// `on` as the field's text (`None`: cleared).
+fn on_bom_text(on: OnBomValue) -> FieldValue {
+    on.map(|t| t.map(|t| TextOrNumber::Text(ecad_model::Word::word(t).to_string())))
 }
 
 /// `unit` as the field's text (`None`: cleared).
@@ -576,7 +578,7 @@ pub struct LineParams {
     /// Who it is ordered from.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub supplier: FieldValue,
-    /// Pieces per pack (its quantity then counts packs).
+    /// The sizes it is sold in, `10` or `1, 5, 10`.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub pack: FieldValue,
     /// The article number.
@@ -588,9 +590,9 @@ pub struct LineParams {
     /// Pieces or metres.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub unit: UnitValue,
-    /// Listed with the BOM's Consumables (null: only what is one by itself, a rail, trunking or busbar).
+    /// Where the BOM lists it: `listed` (null), `consumables` or `left_out`.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub consumable: TickValue,
+    pub on_bom: OnBomValue,
     /// The length one piece is sold in, in metres: the BOM then buys whole pieces (unit m only).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub stock_length: FieldValue,
@@ -677,15 +679,15 @@ pub struct ItemParams {
     /// Who it is ordered from.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub supplier: FieldValue,
-    /// Pieces per pack (its quantity then counts packs).
+    /// The sizes it is sold in, `10` or `1, 5, 10`.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub pack: FieldValue,
     /// The article number.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub article_number: FieldValue,
-    /// Listed with the BOM's Consumables.
+    /// Where the BOM lists it: `listed` (null), `consumables` or `left_out`.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub consumable: TickValue,
+    pub on_bom: OnBomValue,
     /// The length one piece is sold in, in metres: the BOM then buys whole pieces (unit m only).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub stock_length: FieldValue,
@@ -729,15 +731,15 @@ pub struct BomitemParams {
     /// A new item: who it is ordered from.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub supplier: FieldValue,
-    /// A new item: pieces per pack.
+    /// A new item: the sizes it is sold in, `10` or `1, 5, 10`.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub pack: FieldValue,
     /// A new item: the article number.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub article_number: FieldValue,
-    /// A new item: listed with the BOM's Consumables.
+    /// A new item: where the BOM lists it, `listed`, `consumables` or `left_out`.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub consumable: TickValue,
+    pub on_bom: OnBomValue,
     /// A new item: the length one piece is sold in, in metres (unit m only).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub stock_length: FieldValue,
@@ -769,7 +771,7 @@ impl LineParams {
             (Field::Pack, self.pack),
             (Field::Qty, self.qty),
             (Field::Unit, unit_text(self.unit)),
-            (Field::Consumable, tick_text(self.consumable)),
+            (Field::OnBom, on_bom_text(self.on_bom)),
             (Field::StockLength, self.stock_length),
             (Field::Kit, self.kit),
             (Field::For, self.r#for),
@@ -791,7 +793,7 @@ impl ItemParams {
             ("article_number", self.article_number),
             ("supplier", self.supplier),
             ("pack", self.pack),
-            ("consumable", tick_text(self.consumable)),
+            ("on_bom", on_bom_text(self.on_bom)),
             ("stock_length", self.stock_length),
         ])
         .into_iter()
@@ -913,7 +915,7 @@ impl Generic for Bomitem {
                     article_number: p.article_number,
                     supplier: p.supplier,
                     pack: p.pack,
-                    consumable: p.consumable,
+                    on_bom: p.on_bom,
                     stock_length: p.stock_length,
                 };
                 ItemChange::Add(fields.fields())
@@ -959,5 +961,138 @@ impl Generic for Article {
         let changed = !plan.ops.is_empty();
         let answer = ArticleReply { changed, parts: plan.parts, message: plan.message };
         Ok(echoed(Outcome::edit_if_any("Set Supplier Part No", plan.ops, answer)))
+    }
+}
+
+/// Types the Order qty of one BOM row, or with null clears it, so it is worked out again. It is kept while the design
+/// changes; when the row's Qty is another one, the BOM and Checks say so. One transaction.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BomorderParams {
+    /// The row, as `bom` gives it in `row`.
+    pub row: BomRowId,
+    /// A quantity (`12`, `30 m`), packs (`1 pack of 10 + 3 each`, `2 x 100 m`), or words (`1 x 25 m reel`); null clears it.
+    #[serde(deserialize_with = "nullable")]
+    #[schemars(required, with = "OrNull<TextOrNumber>")]
+    pub order: FieldValue,
+}
+
+/// What `bomorder` answers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct BomorderReply {
+    /// Whether anything changed.
+    pub changed: bool,
+    /// The Order qty as the row shows it now; absent when the row is not on the BOM.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order: Option<String>,
+    /// What was done, in words.
+    pub message: String,
+}
+
+impl Reply for BomorderReply {}
+
+/// `bomorder`: the Order qty of a BOM row.
+pub enum Bomorder {}
+impl Request for Bomorder {
+    const ID: &'static str = "bomorder";
+    type Params = BomorderParams;
+    type Reply = BomorderReply;
+}
+
+impl Generic for Bomorder {
+    const TITLE: &'static str = "Order Qty";
+    const PAGES: Pages = Pages::Any;
+
+    fn run(p: BomorderParams, cx: &mut Cx<'_>) -> Result<Outcome<BomorderReply>, CmdError> {
+        let models = cx.derived.reports(cx.doc);
+        let packs = models.view.setup.packs();
+        let found = models.bom_row(cx.doc, &p.row);
+        let before = cx.doc.bom_orders().get(&p.row).cloned();
+        let text = p.order.flatten().map(|t| t.text()).filter(|t| !t.trim().is_empty());
+        let name = found.as_ref().map_or_else(|| p.row.part.words(), BomRow::name);
+        let Some(text) = text else {
+            let message = if before.is_some() { format!("{name}: Order qty cleared.") } else { format!("{name} has no typed Order qty.") };
+            let reply = BomorderReply { changed: before.is_some(), order: found.map(|r| r.order_proposed(packs)), message };
+            let ops = before.map(|b| Op::SetBomOrder { row: Box::new(p.row), before: Some(b), after: None });
+            return Ok(echoed(Outcome::edit_if_any("Clear order quantity", ops.into_iter().collect(), reply)));
+        };
+        let row = found.ok_or_else(|| CmdError::refused("The BOM has no such row now. Take `row` from the row as `bom` gives it."))?;
+        let order = OrderQty::parse(&text, row.metres)
+            .ok_or_else(|| CmdError::refused(format!("The Order qty is more than 0, or one line of at most {MAX_ORDER} characters.")))?;
+        let after = BomOrder { order, typed_for: row.total() };
+        let changed = before.as_ref() != Some(&after);
+        let shown = row.order_words(&after.order);
+        let message = if changed { format!("{name}: Order qty {shown}.") } else { format!("{name}: the Order qty is already {shown}.") };
+        let ops = if changed { vec![Op::SetBomOrder { row: Box::new(p.row), before, after: Some(after) }] } else { Vec::new() };
+        Ok(echoed(Outcome::edit_if_any("Order quantity", ops, BomorderReply { changed, order: Some(shown), message })))
+    }
+}
+
+/// How the BOM is made: what its Order qty proposes, and which cables and wires it lists. Only what is given changes; null
+/// takes the company standard's again. One transaction.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BomsetupParams {
+    /// `each`: the Qty; `packs`: the packs that cover it, where a part's pack sizes are known.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub order: Option<Option<OrderBy>>,
+    /// The cables listed when neither the cable nor its type says: `premade`, `all` or `none`.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub cables: Option<Option<CablesOnBom>>,
+    /// Whether wire is listed when its type does not say: `out` or `in`.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub wires: Option<Option<WiresOnBom>>,
+    /// project (default), or standard: the company's defaults, which the project then follows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<Said<Level>>,
+}
+
+/// What `bomsetup` answers: the setup the BOM is made by now.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct BomsetupReply {
+    /// Whether anything changed.
+    pub changed: bool,
+    pub order: OrderBy,
+    pub cables: CablesOnBom,
+    pub wires: WiresOnBom,
+}
+
+impl Reply for BomsetupReply {}
+
+/// `bomsetup`: how the BOM is made.
+pub enum Bomsetup {}
+impl Request for Bomsetup {
+    const ID: &'static str = "bomsetup";
+    type Params = BomsetupParams;
+    type Reply = BomsetupReply;
+}
+
+impl Generic for Bomsetup {
+    const TITLE: &'static str = "BOM Setup";
+    const PAGES: Pages = Pages::Any;
+
+    fn run(p: BomsetupParams, cx: &mut Cx<'_>) -> Result<Outcome<BomsetupReply>, CmdError> {
+        use crate::styles::commands::defaults::{Target, ops};
+        let level = p.level.map_or(Level::Project, |l| l.0);
+        let word = |w: &str| w.to_string();
+        let given = [
+            (&crate::defaults::bom::ORDER, p.order.map(|v| v.map(|v| word(v.word())))),
+            (&crate::defaults::bom::CABLES, p.cables.map(|v| v.map(|v| word(v.word())))),
+            (&crate::defaults::bom::WIRES, p.wires.map(|v| v.map(|v| word(v.word())))),
+        ];
+        let mut out = Vec::new();
+        for (entry, value) in given {
+            let Some(value) = value else { continue };
+            out.extend(ops(cx.doc, entry, level, Target::Project, value)?);
+            // The project's own value would hide the company's.
+            if level == Level::Standard {
+                out.extend(ops(cx.doc, entry, Level::Project, Target::Project, None)?);
+            }
+        }
+        let changed = !out.is_empty();
+        Ok(Outcome::edit_then("BOM setup", out, move |doc| {
+            let s = Setup::of(doc);
+            BomsetupReply { changed, order: s.order, cables: s.cables, wires: s.wires }
+        }))
     }
 }

@@ -37,8 +37,8 @@ pub const STATE: ColumnId = ColumnId(7);
 pub const PARTS: ColumnId = ColumnId(8);
 /// The main part's maker.
 pub const MAKER: ColumnId = ColumnId(9);
-/// Whether the device is left out of the BOM (a virtual item): no data yet.
-pub const EXCLUDE: ColumnId = ColumnId(10);
+/// Whether the BOM lists the device's main part.
+pub const INCLUDE: ColumnId = ColumnId(10);
 
 /// The heat the device gives off at its rated load, the current it draws, and whether it is in its panel.
 pub const LOSS: ColumnId = ColumnId(11);
@@ -97,7 +97,7 @@ pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
         Column::read(PARTS.0, en!("devices.detail.parts"), Width::Initial(56.0)).align(ecad_widgets::table::Align::Right),
         Column::read(RATING.0, en!("devices.rating"), Width::Initial(120.0)).align(ecad_widgets::table::Align::Right),
         Column::read(DRAWN.0, en!("devices.list.current_drawn"), Width::Initial(150.0)).align(ecad_widgets::table::Align::Right),
-        Column::read(EXCLUDE.0, en!("workspace.detail.exclude_from_bom"), Width::Initial(120.0)),
+        Column::read(INCLUDE.0, en!("workspace.detail.include_in_bom"), Width::Initial(120.0)),
         Column::read(LOSS.0, en!("devices.list.loss"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
         Column::read(PANEL.0, en!("wires.rating.panel"), Width::Initial(90.0)).groupable(),
         Column::read(SYMBOL.0, en!("commands.actions.symbol"), Width::Initial(160.0)).groupable(),
@@ -132,6 +132,8 @@ pub struct DeviceRow {
     pub function_entry: Option<(String, String)>,
     /// Its part set's lines (`ecad_electrical::reports::bom::part_set`).
     pub parts: usize,
+    /// Whether the BOM lists its main part.
+    pub on_bom: bool,
     /// Its datasheet's dissipation, watts.
     pub loss: Option<f64>,
     /// The current it draws, as Project ▸ Power has it.
@@ -189,6 +191,7 @@ fn row(doc: &ecad_model::Document, loads: Option<&NetLoads>, e: &DeviceEntry, ca
         location_entry: entry_of(ecad_electrical::locations::resolve(doc, e.id)),
         function_entry: entry_of(ecad_electrical::locations::resolve_function(doc, e.id)),
         parts: if set > 0 { set } else { usize::from(main) },
+        on_bom: doc.devices().get(&e.id).is_none_or(|d| d.main.as_deref().and_then(|m| m.on_bom) != Some(ecad_model::objects::parts::OnBom::LeftOut)),
         loss: doc.devices().get(&e.id).and_then(|d| d.datasheet.power.dissipation).map(|w| w.0),
         drawn: drawn(doc, loads, e.id),
         rated: doc.devices().get(&e.id).map(|d| rated_at(&d.device_type)).unwrap_or_default(),
@@ -334,7 +337,7 @@ impl TableSource for DevicesSource {
             PAGES => Cell::Read { text: e.symbols.iter().map(|s| s.place.as_str()).collect::<Vec<_>>().join(", "), go: true },
             // The main part's maker and order code; a device with no part says so quietly.
             MAKER => Cell::read(prop(2)),
-            EXCLUDE => Cell::Check(false),
+            INCLUDE => Cell::Check(r.on_bom),
             PART => {
                 let part = prop(3);
                 if part.is_empty() { Cell::Badge(crate::text::label(NO_PARTS).into(), Tone::Neutral) } else { Cell::read(part) }

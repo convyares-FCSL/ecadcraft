@@ -90,13 +90,19 @@ pub enum CableField {
     Supplier,
     ArticleNumber,
     Description,
+    /// The sizes it is sold in: metres on a reel, or pieces of a premade cable.
+    Pack,
+    /// How it is supplied: cut from a reel, or premade.
+    Supplied,
+    /// Whether the BOM lists it.
+    OnBom,
     EndLocation(Side),
     EndFunction(Side),
 }
 
 impl CableField {
     /// Every field, in the Details pane's order.
-    pub const ALL: [CableField; 19] = [
+    pub const ALL: [CableField; 22] = [
         CableField::Tag,
         CableField::CableType,
         CableField::Type,
@@ -107,6 +113,9 @@ impl CableField {
         CableField::Supplier,
         CableField::ArticleNumber,
         CableField::Description,
+        CableField::Pack,
+        CableField::Supplied,
+        CableField::OnBom,
         CableField::Length,
         CableField::EndFunction(Side::From),
         CableField::EndLocation(Side::From),
@@ -136,6 +145,9 @@ impl CableField {
             CableField::ArticleNumber => ecad_model::objects::devices::ARTICLE_KEY,
             CableField::PartNumber => "part_number",
             CableField::Description => "description",
+            CableField::Pack => "pack",
+            CableField::Supplied => "supplied",
+            CableField::OnBom => "on_bom",
             CableField::EndLocation(Side::From) => "end.from.location",
             CableField::EndLocation(Side::To) => "end.to.location",
             CableField::EndFunction(Side::From) => "end.from.function",
@@ -162,6 +174,9 @@ impl CableField {
             CableField::ArticleNumber => FieldId::CableOrderCode.label().into(),
             CableField::PartNumber => FieldId::CableNumber.label().into(),
             CableField::Description => "Description".into(),
+            CableField::Pack => FieldId::PartPack.label().into(),
+            CableField::Supplied => "Supplied".into(),
+            CableField::OnBom => ecad_model::objects::parts::INCLUDE.into(),
             CableField::Gland(s) => format!("Gland, {}", s.words()),
             CableField::ShieldInside(s) => format!("Shield connected inside, {}", s.words()),
             CableField::EndLocation(s) => format!("Planned location, {}", s.words()),
@@ -187,6 +202,9 @@ impl CableField {
             CableField::ArticleNumber => named(FieldId::CableOrderCode),
             CableField::PartNumber => named(FieldId::CableNumber),
             CableField::Description => Fill::Word("description"),
+            CableField::Pack => named(FieldId::PartPack),
+            CableField::Supplied => Fill::Word("Supplied"),
+            CableField::OnBom => Sentence::new(ecad_model::objects::parts::INCLUDE).into(),
             CableField::Gland(s) => Sentence::new("gland, {side}").with("side", side(s)).into(),
             CableField::ShieldInside(s) => Sentence::new("shield connected inside, {side}").with("side", side(s)).into(),
             CableField::EndLocation(s) => Sentence::new("planned location, {side}").with("side", side(s)).into(),
@@ -256,6 +274,13 @@ pub fn read(doc: &Document, k: CableId, field: CableField) -> Option<String> {
     if field == CableField::Shield {
         return c.shield.map(|s| ecad_model::naming::words::Word::word(s).to_string());
     }
+    if field == CableField::Supplied {
+        return c.supplied.map(|s| ecad_model::naming::words::Word::word(s).to_string());
+    }
+    if let CableField::Pack | CableField::OnBom = field {
+        let line = c.part.as_deref()?;
+        return bom_text(line, field);
+    }
     if field == CableField::Cores {
         return c.offer.as_ref().map(ToString::to_string);
     }
@@ -276,12 +301,37 @@ pub fn read(doc: &Document, k: CableId, field: CableField) -> Option<String> {
     valid(doc, field, &v).then(|| v.trim().to_string())
 }
 
+/// The pack sizes (`50, 100`) or the BOM tick (`yes`, `no`) of a cable's part line, as text.
+fn bom_text(line: &PartLine, field: CableField) -> Option<String> {
+    use ecad_model::objects::parts::OnBom;
+    match field {
+        CableField::Pack => (!line.packs.is_empty()).then(|| line.packs.to_string()),
+        _ => line.on_bom.map(|b| ecad_model::naming::words::flag_word(b != OnBom::LeftOut).to_string()),
+    }
+}
+
+/// How cable `k` is supplied: its own, else its cable type's, else cut from a reel.
+pub fn supplied(doc: &Document, k: CableId) -> (ecad_model::objects::styles::cable::Supplied, Source) {
+    match doc.cables().get(&k).and_then(|c| c.supplied) {
+        Some(s) => (s, Source::Here),
+        None => (supplied_by_type(doc, k), Source::Type),
+    }
+}
+
+/// How cable `k`'s cable type is supplied, whatever the cable says itself; cut from a reel when that is not said.
+pub fn supplied_by_type(doc: &Document, k: CableId) -> ecad_model::objects::styles::cable::Supplied {
+    use ecad_model::naming::words::Word;
+    let word = type_of(doc, k).and_then(|id| cable::type_text(doc, &id, cable::TYPE_SUPPLIED));
+    word.and_then(|t| Word::parse(&t)).unwrap_or_default()
+}
+
 /// Whether a stored value of `field` is within bounds.
 fn valid(doc: &Document, field: CableField, v: &str) -> bool {
     match field {
         CableField::Length => length_of(v).is_some(),
         // Typed fields: what they hold is a value.
         CableField::Gland(_) | CableField::ShieldInside(_) => true,
+        CableField::Pack | CableField::Supplied | CableField::OnBom => true,
         CableField::Shield => <Shield as ecad_model::naming::words::Word>::parse(v).is_some(),
         CableField::Maker
         | CableField::PartNumber
@@ -363,7 +413,7 @@ pub fn plan_words(doc: &Document, k: CableId, side: Side) -> Option<String> {
 }
 
 /// Cable `k`'s cable type, when it names one that exists.
-fn type_of(doc: &Document, k: CableId) -> Option<StyleRef> {
+pub(crate) fn type_of(doc: &Document, k: CableId) -> Option<StyleRef> {
     cable::of(doc, k)
 }
 
@@ -420,6 +470,8 @@ fn part_field(field: CableField) -> Option<PartField> {
         CableField::Description => PartField::Description,
         CableField::Supplier => PartField::Supplier,
         CableField::ArticleNumber => PartField::OrderCode,
+        CableField::Pack => PartField::Pack,
+        CableField::OnBom => PartField::OnBom,
         _ => return None,
     })
 }
@@ -431,6 +483,10 @@ pub fn part_value(doc: &Document, k: CableId, field: CableField) -> Option<(Stri
         return read(doc, k, field).map(|v| (v, Source::Here));
     };
     let (line, inherited) = part_of(doc, doc.cables().get(&k)?);
+    let from = if inherited.contains(&f) { Source::Type } else { Source::Here };
+    if let PartField::Pack | PartField::OnBom = f {
+        return bom_text(&line, field).map(|v| (v, from));
+    }
     let v = match f {
         PartField::Maker => line.maker(),
         PartField::PartNumber => line.part_number(),
@@ -438,7 +494,7 @@ pub fn part_value(doc: &Document, k: CableId, field: CableField) -> Option<(Stri
         PartField::OrderCode => line.order_code(),
         _ => line.description.as_ref().map(|t| t.as_str()),
     }?;
-    Some((v.to_string(), if inherited.contains(&f) { Source::Type } else { Source::Here }))
+    Some((v.to_string(), from))
 }
 
 /// Cable `k`'s supplier and its number there (Supplier Part No): its own, else its cable type's; empty when unknown.

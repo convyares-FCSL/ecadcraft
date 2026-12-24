@@ -40,10 +40,10 @@ pub fn as_keys(accessories: &[Accessory]) -> Properties {
         put(Field::Supplier, l.supplier().map(str::to_string));
         put(Field::ArticleNumber, l.order_code().map(str::to_string));
         put(Field::Description, l.description.as_ref().map(ToString::to_string));
-        put(Field::Pack, l.pack.map(|p| p.to_string()));
+        put(Field::Pack, (!l.packs.is_empty()).then(|| l.packs.to_string()));
         put(Field::Qty, l.quantity.map(|q| q.to_string()));
         put(Field::Unit, l.unit.map(|u| ecad_model::Word::word(u).to_string()));
-        put(Field::Consumable, l.consumable.map(|t| ecad_model::naming::words::flag_word(t).to_string()));
+        put(Field::OnBom, l.on_bom.map(|t| ecad_model::Word::word(t).to_string()));
         put(Field::StockLength, l.stock_length.map(|q| q.to_string()));
         put(Field::Kit, a.kit.as_ref().map(ToString::to_string));
         // The sub-items in their short form (`1, 5-6`).
@@ -80,8 +80,8 @@ pub(crate) fn from_keys(props: &Properties) -> Result<Vec<Accessory>, CmdError> 
                 } else {
                     ecad_model::objects::loose_part::ItemUnit::Pcs
                 }),
-                pack: l.pack,
-                consumable: l.consumable,
+                packs: l.packs,
+                on_bom: l.on_bom,
                 stock_length: l.stock_length.map(|q| ecad_model::objects::loose_part::Qty(q.0)),
             };
             let applies_to = l

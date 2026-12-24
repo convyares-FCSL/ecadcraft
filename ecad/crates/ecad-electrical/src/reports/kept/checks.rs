@@ -96,6 +96,7 @@ impl ReportModels {
         let mut out: Vec<Check> = self.box_checks.values().flatten().cloned().collect();
         out.extend(self.continuation.iter().cloned());
         out.extend(self.bom_checks());
+        out.extend(self.order_checks.iter().cloned());
         out.extend(self.required_checks());
         out.extend(self.no_length_checks());
         out.extend(self.strip_checks());
@@ -489,6 +490,7 @@ impl ReportModels {
             + self.no_part.len()
             + self.panel_no_part.len()
             + self.gland_no_part.len()
+            + self.order_checks.len()
             + self.no_length_rows();
         // The strips' and cables' rows, kept with them.
         let warnings = self.box_counts[0]

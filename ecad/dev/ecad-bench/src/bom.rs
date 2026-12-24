@@ -103,7 +103,7 @@ pub(crate) fn measure(s: &mut Session, project: &ProjectHandle, devices: &[Devic
             let built = detached.reports();
             [false, true].iter().all(|a| {
                 [false, true].iter().all(|n| {
-                    let v = BomView { article: *a, ratings: Vec::new(), nested: *n };
+                    let v = BomView { article: *a, ratings: Vec::new(), nested: *n, ..BomView::default() };
                     [Group::Location, Group::Part]
                         .iter()
                         .all(|g| kept.bom_table_with(*g, v.clone(), true) == built.bom_table_with(*g, v.clone(), true))

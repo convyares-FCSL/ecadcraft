@@ -80,7 +80,7 @@ headers, so the keys and the cells always line up.
   `cross_section`, `colour`, `potential`, `category`, `cable`, `page`.
 - **`wiretypes`:** ids `wire_ids` (its wires); cells `wire_type`, `description`, `maker`, `part_number`, `size`, `colour`,
   `wires` (a number), `run_length` (text: `12.5 + 3 without length`), `estimate` (metres, as the BOM counts them; empty
-  when the type has no allowance).
+  when no length is typed and the type has no allowance).
 - **`cablelist`:** ids `cable`, `used` and `spare` (counts; `spare` left out when the cable's cores are not
   known), `over`, `from_devices`, `to_devices`; cells `tag`, `type`, `cores` (a number), `from_location`,
   `to_location`, `used_text`, `spare_text`, `from`, `to`, then the optional columns the listed cables have:
@@ -88,5 +88,6 @@ headers, so the keys and the cells always line up.
 - **`bom`:** ids `devices`, `entries` (and `accessory` with `strip`, `kit` in the nested layout); cells
   `location` (grouped by location) or `locations` (grouped by part), `qty` (a number), `unit`, `tags`, `line`
   (nested layout), `description`, `maker`, `part_number`, `article_number` (when shown), then one
-  `rating.<word>` per rating column. `consumable` is `yes` on a row of the Consumables; a row cut from
+  `rating.<word>` per rating column. `order` is the Order qty as it prints, `pack` the sizes it is sold in, and `row`
+  names the row for `bomorder` (left out on a row that cannot take an order). `consumable` is `yes` on a row of the Consumables; a row cut from
   stock counts pieces in `qty`, with `stock_length` (metres) and `cut_lengths`.

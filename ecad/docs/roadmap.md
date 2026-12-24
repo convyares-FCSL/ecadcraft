@@ -172,7 +172,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| DEV-1 | Leave a device, part, accessory or cable out of the BOM | Greyed | Owner |
+| DEV-1 W | Leave a device, part, accessory or cable out of the BOM | Built | Owner |
 | DEV-2 W | A quantity on the main part, set in the Properties panel | Built | Owner |
 | DEV-3 | Choose each part line's type, beyond main and accessory | Greyed | Owner |
 | DEV-4 W | Add accessories and other part lines to a device in its panel | Built | Owner |
@@ -196,7 +196,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-22 W | Turn or swap a wire connector while placing it | Built | Use |
 | DEV-23 | A tag on a loose BOM item (rail, trunking, cable tray, end brackets) | No field for it | Use |
 | DEV-24 | A part line's kit and what it serves (its `for` list), and a length turned back into pieces, set in the device's panel | Command only | Use |
-| DEV-25 | Qty counts its unit, Pack size says how a part is sold (reels and lengths too), and the BOM says how many packs to order; with REP-22 | With a pack size, Qty counts packs and nothing says so. Your decision first. | Review |
+| DEV-25 W | Qty counts its unit, Pack size says how a part is sold (several sizes, reels too), and the BOM says what to order: each or packs, or an Order qty you type | Built | Review |
 | DEV-26 | Each connector half has a full part: supplier, quantity and pack included | Description, manufacturer and part number only | Review |
 | DEV-27 W | The Devices list has a Rating column and a Current drawn column, and motors, lamps, coils and sensors show their current | Built | Review |
 | DEV-28 | A loose BOM item has one description, and its function can be set | Two descriptions, one ignored; function can be required but not typed | Review |
@@ -297,7 +297,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-27 | Renaming a potential leaves its wire labels as they were | Labels gain the new name: `24V-07` becomes `24V-07 24V DC` | Review |
 | WIR-28 | Wire type everywhere, with a full part, and its looks kept apart as a wire style; cable type, rating table, heat transfer and page type kept as types, not styles | "Category" in lists, checks and CSV; looks and data in one style. Your decision first. | Review |
 | WIR-29 | A cable has one type, picked or made from what you type | A type, a text, and a core count read from the text. Your decision first. | Review |
-| WIR-30 | Wires and cables on the BOM in metres, as a group you can turn off, with a cable's order length apart from its run length; replaces WIR-17 | The reports are built: **Wire list** and **Wire types** pages beside **Cable schedule** and **Cable types**. Left: wires with a part number are always on the BOM and cables never, with no choice, and the wire's metres there are the type's allowance, whatever lengths are typed. Your decision first. | Review |
+| WIR-30 W | Wires and cables on the BOM as a group of their own: premade cables, all or none, and wire in metres when you turn it on, by typed length with the allowance for the rest; replaces WIR-17 | Built. An order length apart from the run length is the row's Order qty (DEV-25). | Review |
 | WIR-31 | A cable's supplier and pack typed in the app, and its Designation defined or gone | Command only; no definition. Your decision first. | Review |
 | WIR-32 | Rated voltage, sheath and approval on a cable type, checked against the supply | Not kept | Review |
 | WIR-33 | Rating inputs kept apart for wires and cables, and "protected by" able to name any fused terminal; after TER-21 | One shared set; a position is a number only | Review |
@@ -490,7 +490,7 @@ What a small team does with a finished drawing.
 | REP-16 | A connector plan report | Not built | Design |
 | REP-17 | An issued folder with DXF, a zip and a transmittal | Not built | Design |
 | REP-18 | DXF: symbols exploded on request, tags as attributes, no doubled card edges | Blocks only | Design |
-| REP-22 | More units for a part than each, metre and pack (a set, a roll, a litre), and `each` typed and stored instead of `pcs` | Each, metre and pack | Owner |
+| REP-22 | More units for a part than each and metre (a set, a roll, a litre), and `each` typed and stored instead of `pcs` | Each and metre | Owner |
 | REP-24 W | The wire list and its CSV leave the wire number of a cable core empty while the project numbers no cores | Built | Use |
 | REP-23 W | Manufacturer on the fuse list, function and pack size in the BOM's CSV, plain headings in the release's terminal plan CSV | Built | Review |
 | REP-25 | An item's location and function as fields in Properties, beside its part | Typed as `bomitem` only | Use |
@@ -766,7 +766,7 @@ SolidCraft, through the panel exchange file.
 
 | # | Question |
 | --- | --- |
-| WIR-17 | Does a wire's own part ever go on the BOM? The earlier decision was never |
+| WIR-17 | Decided: a wire's part goes on the BOM when BOM setup lists the wires, or its wire type is ticked **Include in BOM**; out of the box it does not (WIR-30) |
 | FIL-23 | Where do new projects go: Documents, or a local folder that OneDrive does not touch? |
 | UI-17 | Is the Share button still wanted? |
 | FIL-24 | Do project files change from `.ecad` to `.ecadproj`? PTC Creo Schematics uses `.ecad` for wire lists. Libraries stay `.ecadlib` |

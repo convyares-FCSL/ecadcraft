@@ -168,6 +168,10 @@ pub struct TypeCount {
     pub description: String,
     /// Whether `description` is the part's own words, not the strip's or a default.
     pub described: bool,
+    /// The sizes it is sold in.
+    pub packs: ecad_model::objects::bom::PackSizes,
+    /// Where the BOM lists it, when that was chosen.
+    pub on_bom: Option<ecad_model::objects::parts::OnBom>,
 }
 
 impl TypeCount {
@@ -1255,7 +1259,7 @@ fn type_parts(
         }
         e.map_or_else(|| ty.name.to_string(), |e| ecad_model::registry::resolve(doc, e, ecad_model::registry::Scope::project()).text())
     });
-    TypeCount { ty, drawn, spare, part_number, maker, article_number, supplier, description, described }
+    TypeCount { ty, drawn, spare, part_number, maker, article_number, supplier, description, described, packs: line.packs, on_bom: line.on_bom }
 }
 
 impl StripData {

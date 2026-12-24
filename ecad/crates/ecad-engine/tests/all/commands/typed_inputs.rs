@@ -1052,7 +1052,7 @@ fn the_cable_manager_commands_refuse_input_uniformly() {
         (
             "cablenew",
             json!({"colour": 1}),
-            "`colour` is not a parameter of this command; it takes `article_number`, `cable_type`, `cores`, `description`, `from`, `length`, `maker`, `part_number`, `shield`, `supplier`, `tag`, `to`, `type`",
+            "`colour` is not a parameter of this command; it takes `article_number`, `cable_type`, `cores`, `description`, `from`, `length`, `maker`, `on_bom`, `pack`, `part_number`, `shield`, `supplied`, `supplier`, `tag`, `to`, `type`",
         ),
         ("cablenew", json!({"length": true}), "`length` must be text, or null"),
         ("cablenew", json!({"from": "+CAB1"}), "`from` must be an object, or null"),

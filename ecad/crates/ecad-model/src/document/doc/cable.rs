@@ -210,6 +210,9 @@ pub struct Cable {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(skip)]
     pub part: Option<Box<crate::objects::parts::PartLine>>,
+    /// How it is supplied (premade, or cut from a reel); `None` takes its cable type's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supplied: Option<crate::objects::styles::cable::Supplied>,
     /// Its run length in metres: what the cable-type list sums and a volt drop uses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(skip)]

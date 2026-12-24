@@ -292,6 +292,7 @@ impl RackPlaces {
             | Effect::Standard { .. }
             | Effect::FieldRule { .. }
             | Effect::CheckChoice
+            | Effect::BomOrder
             | Effect::Project { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }

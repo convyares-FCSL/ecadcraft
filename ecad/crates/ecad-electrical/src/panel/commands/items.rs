@@ -241,9 +241,9 @@ pub struct RailParams {
     /// Its part in words, as the BOM lists it; with none the BOM says its profile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// Listed with the BOM's Consumables (null: yes, as a rail, trunking or busbar is one).
+    /// Where the BOM lists it: `listed`, `consumables` or `left_out` (null: consumables, as a rail, trunking or busbar is).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub consumable: Option<Option<bool>>,
+    pub on_bom: Option<Option<ecad_model::objects::parts::OnBom>>,
     /// The length one piece is sold in, in metres: the BOM then buys whole pieces (null or empty clears it).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub stock_length: Option<Option<TextOrNumber>>,
@@ -275,7 +275,7 @@ impl Generic for RailCmd {
             supplier: p.supplier.as_deref(),
             article_number: p.article_number.as_deref(),
             description: p.description.as_deref(),
-            consumable: p.consumable,
+            on_bom: p.on_bom,
             stock_length: p.stock_length.as_ref().map(Option::as_ref),
         };
         let part = part(part0, &typed)?;
@@ -350,9 +350,9 @@ pub struct TrunkingParams {
     /// Its part in words, as the BOM lists it; with none the BOM says its size and type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// Listed with the BOM's Consumables (null: yes, as a rail, trunking or busbar is one).
+    /// Where the BOM lists it: `listed`, `consumables` or `left_out` (null: consumables, as a rail, trunking or busbar is).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub consumable: Option<Option<bool>>,
+    pub on_bom: Option<Option<ecad_model::objects::parts::OnBom>>,
     /// The length one piece is sold in, in metres: the BOM then buys whole pieces (null or empty clears it).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub stock_length: Option<Option<TextOrNumber>>,
@@ -397,7 +397,7 @@ impl Generic for TrunkingCmd {
             supplier: p.supplier.as_deref(),
             article_number: p.article_number.as_deref(),
             description: p.description.as_deref(),
-            consumable: p.consumable,
+            on_bom: p.on_bom,
             stock_length: p.stock_length.as_ref().map(Option::as_ref),
         };
         let part = part(part0, &typed)?;
@@ -634,9 +634,9 @@ pub struct PanelbusbarParams {
     /// Its part in words, as the BOM lists it; with none the BOM says `Busbar`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// Listed with the BOM's Consumables (null: yes, as a rail, trunking or busbar is one).
+    /// Where the BOM lists it: `listed`, `consumables` or `left_out` (null: consumables, as a rail, trunking or busbar is).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub consumable: Option<Option<bool>>,
+    pub on_bom: Option<Option<ecad_model::objects::parts::OnBom>>,
     /// The length one piece is sold in, in metres: the BOM then buys whole pieces (null or empty clears it).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub stock_length: Option<Option<TextOrNumber>>,
@@ -689,7 +689,7 @@ impl Generic for PanelbusbarCmd {
             supplier: p.supplier.as_deref(),
             article_number: p.article_number.as_deref(),
             description: p.description.as_deref(),
-            consumable: p.consumable,
+            on_bom: p.on_bom,
             stock_length: p.stock_length.as_ref().map(Option::as_ref),
         };
         let part = part(part0, &typed)?;

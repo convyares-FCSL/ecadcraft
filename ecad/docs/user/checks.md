@@ -185,7 +185,7 @@ drawn straight to the terminals. Give the two supplies different potential names
 | Two-colour wires drawn in one colour (too many dashes on the page) | `dashes-left-out` | Warning | One row per page. |
 | Wire category not found; drawn without one | `category-unknown` | Note | A wire's own wire type names none. |
 | Two wire categories are the default for one potential | `category-potential-twice` | Warning | The first by ID is used. |
-| Wire length not set (set an allowance in Standards) | `wire-allowance` | Note | A wire type with a manufacturer part number has no allowance, so its BOM row has no length. |
+| Wire length not set (set an allowance in Standards) | `wire-allowance` | Note | A wire type the BOM lists has a manufacturer part number and no allowance: its wires with no length typed are not in the BOM's metres. |
 
 #### Two potentials joined on a strip
 
@@ -245,6 +245,7 @@ Two DC supplies of one voltage are an error until both have their supply typed i
 | Part on a whole connector and on its halves | `connector-part-twice` | Warning | A connector has a part of its own and a half of it has one too. The BOM lists them all: a housing beside its inserts is right, a complete connector beside its halves is bought twice. |
 | No part chosen | `no-part` | Note | A device, connector half, enclosure, rail, trunking run or busbar whose part names nothing to buy, or the gland at a cable's end whose gland type has no part: it has no BOM row. A connector with a part of its own needs none on its halves. Fix: **Choose part…** (the device with Parts (BOM) open; an enclosure or run selected on its panel page); **Go to Standards** for a gland. |
 | Cut longer than its stock length | `cut-too-long` | Warning | A rail, trunking run, busbar, part line or item in metres that is longer than the piece it is cut from: it cannot be made in one piece. The BOM buys the pieces that cover it, used for nothing else. |
+| Order qty typed for another Qty | `order-qty-changed` | Note | The BOM row's Qty is not the one its [Order qty](reports.md#how-it-is-bought) was typed for, or the row is gone. Type the order again to keep it, or clear it. |
 
 ### Ratings
 

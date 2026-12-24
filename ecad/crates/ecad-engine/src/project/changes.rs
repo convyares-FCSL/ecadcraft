@@ -368,7 +368,7 @@ impl Project {
     ) -> Result<(Vec<Op>, R), CmdError> {
         let ops = self.prepared(pg, ops)?;
         let last = self.extending(true);
-        self.ledger.trial(label, &ops, passes(&last), read).map_err(|e| CmdError::refused(e.to_string()))
+        self.ledger.trial(label, &ops, ecad_electrical::terminal_strips::items::passes(&last), read).map_err(|e| CmdError::refused(e.to_string()))
     }
 
     /// The ops a transaction starts from, checked: refused while a command is running or when they
@@ -414,7 +414,7 @@ impl Project {
         }
         // The passes extend the same transaction.
         let last = self.extending(numbering);
-        let passes = passes(&last);
+        let passes = ecad_electrical::terminal_strips::items::passes(&last);
         let pending = self.derived.begin(self.ledger.document(), &ops);
         let numbers = ecad_electrical::wires::kept_number::NumbersBefore::of(self.ledger.document(), &ops);
         let renewed = self.ledger.nets_renewed();
@@ -548,12 +548,6 @@ fn fidelity_mismatches(committed: &Drawing, projected: &Drawing, amended: &BTree
     out.extend(b.keys().filter(|h| !a.contains_key(h) && !amended.contains(h)));
     out.sort();
     out
-}
-
-/// The passes that extend a transaction: each strip's list of items follows its drawing first, and `last`
-/// ([`Project::extending`]) once the edit's own rules have run.
-pub(super) fn passes(last: ecad_model::Pass<'_>) -> ecad_model::Passes<'_> {
-    ecad_model::Passes { first: Some(&ecad_electrical::terminal_strips::items::follow), last: Some(last) }
 }
 
 /// Whether the step labelled `label` writes the difference of two states (a merge, an update from a branch, a Restore),

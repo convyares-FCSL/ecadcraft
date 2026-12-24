@@ -13,6 +13,7 @@
 //!
 //! Excluded: dimensions and footprints (a footprint shows its device, a dimension has no section).
 
+use ecad_model::objects::parts::OnBom;
 use ecad_text_macros::tr;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -282,14 +283,10 @@ impl Ed<'_> {
         if let Some(t) = typed {
             out = Some(("stock_length", Value::String(t)));
         }
-        // A run is a consumable until the tick is cleared.
-        let mut on = part.consumable.unwrap_or(true);
-        let r = w::row(ui, tr!("workspace.detail.bom"), |ui| {
-            ui.add_enabled_ui(self.writable, |ui| ecad_widgets::prim::Checkbox::new(&mut on, tr!("workspace.detail.consumable")).show(ui)).inner
-        });
-        ecad_widgets::prim::author_id(&r, &format!("{name}.consumable"));
-        if r.on_hover_text(tr!("workspace.detail.consumable_group")).changed() {
-            out = Some(("consumable", Value::Bool(on)));
+        // A run is a consumable until it is ticked otherwise.
+        let ticks = crate::workspace::detail::Ticks::of(part.on_bom, OnBom::Consumables);
+        if let Some(to) = crate::workspace::detail::bom_row(ui, name, ticks, true, self.writable) {
+            out = Some(("on_bom", to.map_or(Value::Null, |on| json!(ecad_model::Word::word(on)))));
         }
         out
     }

@@ -1,5 +1,6 @@
 //! Finding conflicts: per object and per property, the three-way pick.
 
+use crate::objects::bom::BomOrders;
 use crate::objects::checks::{CheckSwitches, Ignored};
 use std::collections::BTreeSet;
 
@@ -198,6 +199,20 @@ fn merge_switches(ctx: &mut Ctx<'_, '_>, obj: Obj, level: &str, sides: [&CheckSw
 fn merge_ignored([a, t, s]: [&Ignored; 3]) -> Ignored {
     let all: BTreeSet<_> = [a, t, s].iter().flat_map(|x| x.keys()).collect();
     all.into_iter().filter_map(|f| if t.get(f) == a.get(f) { s.get(f) } else { t.get(f) }.map(|i| (f.clone(), i.clone()))).collect()
+}
+
+/// Merge the typed BOM orders (`[ancestor, target, source]`), each row's on its own.
+fn merge_orders(ctx: &mut Ctx<'_, '_>, obj: Obj, sides: [&BomOrders; 3]) -> BomOrders {
+    let mut out = BomOrders::new();
+    for row in sides.iter().flat_map(|x| x.keys()).collect::<BTreeSet<_>>() {
+        let [a, t, s] = sides.map(|x| x.get(row).cloned());
+        // The whole row names the conflict, so an answer finds it again.
+        let id = format!("bom_order.{row:?}");
+        let what = format!("BOM \u{b7} Order qty of {}", row.part.words());
+        let v = field(ctx, obj, &id, what, &a, &t, &s, &|x| opt_text(x, |o| o.order.text(row.part.metres())));
+        out.extend(v.map(|o| (row.clone(), o)));
+    }
+    out
 }
 
 /// Merge an enclosure: its size and parts as one value, its heat conditions field by field.
@@ -577,6 +592,7 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                         format!("{} device links", x.len())
                     });
                 m.ignored = merge_ignored([&a.ignored, &t.ignored, &s.ignored]);
+                m.bom_orders = merge_orders(ctx, obj, [&a.bom_orders, &t.bom_orders, &s.bom_orders]);
                 m.settings = merge_settings(ctx, obj, &a.settings, &t.settings, &s.settings);
                 merge_standard(ctx, m, obj);
             }
