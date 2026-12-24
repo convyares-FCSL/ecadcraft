@@ -162,6 +162,7 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | PAN-1 | The 3D link names a device that was moved, resized or given another part | Partly: tags, additions and removals | Use |
+| FIL-32 | The inspector page (`ecadinspect serve`) reads the file as it is at the end of 0.2.8: the chosen encoding and compression, and every record this release added, in Raw and Readable, with the size of each part before and after compression. Last, after FIL-5 and FIL-6 | It reads what is stored today | Owner |
 
 ## Release 0.2.9: devices, terminals and wires
 
