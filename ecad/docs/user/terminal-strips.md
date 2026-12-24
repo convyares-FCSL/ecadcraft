@@ -194,7 +194,9 @@ To keep a jumper bar but stop drawing it, hide it: **Hide** in the Jumper tool b
 On a multi-level strip a jumper bar joins one level across positions (the `+` levels of a sensor strip,
 for example) or the levels of one position. On a fuse or disconnect level a jumper bar is on clamp 1 unless its
 positions say clamp 2: `1.1/2-4.1/2`, or `1, 2.1/2` for clamp 1 of terminal 1 and clamp 2 of terminal 2. To move a bar
-back from clamp 2, type clamp 1 out: `1.1/1-4.1/1`; positions typed with no clamp keep the clamp the bar is on. The terminal
+back from clamp 2, type clamp 1 out: `1.1/1-4.1/1`; positions typed with no clamp keep the clamp the bar is on.
+Levels are the same: `1.2-3.2` typed over `1-3` moves the bar to level 2, `1.1-3.1` moves it back, and positions typed
+with no level keep the level the bar is on. A bar can't move to a level its terminals lack, and the message says so. The terminal
 plan, the Reports table and the CSV name the clamp on such a terminal (`clamp 2`). The BOM counts jumper bars as bought: jumper bars that meet in a lane on one
 level are one run, and each part's runs are cut from bars of the bar size (10 unless the strip or project says
 otherwise). A run longer than a bar is a row, bought as whole bars of its own (a 24-position row takes 3 bars of
