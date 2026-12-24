@@ -44,12 +44,6 @@ pub fn shown(doc: &Document, field: FieldId) -> (Shown, RuleSource) {
     }
 }
 
-/// Whether `field` is one a person can be asked for: everything but a PLC slot's supply, which no command or panel
-/// sets. The file still reads its word, so a project with a rule for it opens; the rule says nothing.
-pub fn offered(field: FieldId) -> bool {
-    field != FieldId::CardSupply
-}
-
 /// Every field a level renamed, with the name it is shown by.
 pub fn renamed(doc: &Document) -> std::collections::BTreeMap<FieldId, String> {
     FieldId::ALL

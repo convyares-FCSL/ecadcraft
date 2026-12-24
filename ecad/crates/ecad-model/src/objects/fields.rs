@@ -180,7 +180,6 @@ field_ids! {
     CardSlot, Plc, "plc.card_slot", "Card rack and slot", true;
     CardFunction, Plc, "plc.card_function", "Card function", true;
     CardAddress, Plc, "plc.card_address", "Card address", false;
-    CardSupply, Plc, "plc.card_supply", "Card supply", false;
     ChannelText, Plc, "plc.channel_text", "Channel text", true;
     ChannelAddress, Plc, "plc.channel_address", "Channel address", false;
     ChannelTag, Plc, "plc.channel_tag", "PLC tag", false;
