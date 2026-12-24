@@ -191,6 +191,8 @@ pub enum Status {
     /// The panel is as exported, but `devices` of its devices were moved, resized or given another part in 3D.
     Differs {
         devices: usize,
+        /// Every one was only moved.
+        moved_only: bool,
     },
     /// The map names devices the project lacks, with the tags it gives.
     UnknownDevices(Vec<String>),
@@ -238,8 +240,8 @@ impl Status {
             Status::OutOfDate { devices: 0 } => Sentence::new("Out of date: the panel changed"),
             Status::OutOfDate { devices: 1 } => Sentence::new("Out of date: 1 device changed"),
             Status::OutOfDate { devices } => Sentence::new("Out of date: {n} devices changed").with("n", *devices),
-            Status::Differs { devices: 1 } => Sentence::new("1 device changed in 3D"),
-            Status::Differs { devices } => Sentence::new("{n} devices changed in 3D").with("n", *devices),
+            Status::Differs { devices: 1, .. } => Sentence::new("1 device changed in 3D"),
+            Status::Differs { devices, .. } => Sentence::new("{n} devices changed in 3D").with("n", *devices),
             Status::UnknownDevices(t) if t.len() == 1 => Sentence::new("1 device not in the project"),
             Status::UnknownDevices(t) => Sentence::new("{n} devices not in the project").with("n", t.len()),
             Status::LinesOnly => Sentence::new("Lines only"),
@@ -271,6 +273,8 @@ pub struct Change {
     pub device: Option<DeviceId>,
     /// What differs, by tag.
     pub said: Sentence,
+    /// Only where it stands, not what it is: laying a panel out in 3D is the usual way.
+    pub place_only: bool,
 }
 
 /// How many devices `changes` name.
@@ -302,7 +306,7 @@ pub fn status_and_changes(doc: &Document, u: &Underlay, disk: Option<OnDisk>) ->
         return (Status::OutOfDate { devices }, changes);
     }
     if devices > 0 {
-        return (Status::Differs { devices }, changes);
+        return (Status::Differs { devices, moved_only: changes.iter().all(|c| c.place_only) }, changes);
     }
     let unknown = unknown_devices(doc, map);
     if !unknown.is_empty() {
@@ -338,19 +342,21 @@ fn changes_from(doc: &Document, e: EnclosureId, map: &DrawingMap, now: &exchange
         let tag = x.tag.clone().unwrap_or_else(|| "?".to_string());
         if !same_export {
             match map.first_view_of(id).map(|(_, m)| m) {
-                None if x.placement.is_some() => out.push(Change { device: Some(id), said: Sentence::new("{tag}: added").with("tag", tag.clone()) }),
+                None if x.placement.is_some() => {
+                    out.push(Change { device: Some(id), said: Sentence::new("{tag}: added").with("tag", tag.clone()), place_only: false })
+                }
                 None => {}
                 Some(m) => {
                     if let Some(was) = m.tag.as_ref().map(ToString::to_string).filter(|w| *w != tag) {
                         let said = Sentence::new("{tag}: tag (was {was})").with("tag", tag.clone()).with("was", was);
-                        out.push(Change { device: Some(id), said });
+                        out.push(Change { device: Some(id), said, place_only: false });
                     }
                 }
             }
         }
         if let Some(b) = built.get(&id) {
             let said = differences(doc, e, &names, &tag, b, &state_of(x));
-            out.extend(said.into_iter().map(|said| Change { device: Some(id), said }));
+            out.extend(said.into_iter().map(|(said, place_only)| Change { device: Some(id), said, place_only }));
         }
     }
     if same_export {
@@ -360,11 +366,15 @@ fn changes_from(doc: &Document, e: EnclosureId, map: &DrawingMap, now: &exchange
     for d in map.views.iter().flat_map(|v| v.devices.iter()) {
         if !now.devices.iter().any(|x| exchange::device_id(&x.id) == Some(d.id)) && gone.insert(d.id) {
             let tag = d.tag.as_ref().map_or_else(|| "?".to_string(), ToString::to_string);
-            out.push(Change { device: Some(d.id), said: Sentence::new("{tag}: removed").with("tag", tag) });
+            out.push(Change { device: Some(d.id), said: Sentence::new("{tag}: removed").with("tag", tag), place_only: false });
         }
     }
     if out.is_empty() {
-        out.push(Change { device: None, said: Sentence::new("something else changed (rails, trunking, the enclosure or a detail of a device)") });
+        out.push(Change {
+            device: None,
+            said: Sentence::new("something else changed (rails, trunking, the enclosure or a detail of a device)"),
+            place_only: false,
+        });
     }
     out
 }
@@ -399,8 +409,8 @@ fn same_part(a: &MapState, b: &MapState) -> bool {
 }
 
 /// How the device built as `b` differs from ECAD's `now`: its place, its size, its part, each changed in ECAD since
-/// the export, in 3D, or both.
-fn differences(doc: &Document, e: EnclosureId, names: &[(PanelItemId, RunName)], tag: &str, b: &MapBuilt, now: &MapState) -> Vec<Sentence> {
+/// the export, in 3D, or both, and whether it is only its place.
+fn differences(doc: &Document, e: EnclosureId, names: &[(PanelItemId, RunName)], tag: &str, b: &MapBuilt, now: &MapState) -> Vec<(Sentence, bool)> {
     let was = &b.exported;
     let model = b.in_3d.as_ref();
     let mut out = Vec::new();
@@ -411,7 +421,7 @@ fn differences(doc: &Document, e: EnclosureId, names: &[(PanelItemId, RunName)],
             p.rail = crate::panel::pick::rail_under(doc, e, p.face, FacePt::new(p.at[0], p.at[1]));
         }
         for (to, in_3d) in changed(from, now.place.as_ref(), model.as_ref(), same_place) {
-            out.push(moved(names, tag, from, to, in_3d));
+            out.push((moved(names, tag, from, to, in_3d), true));
         }
     }
     if let Some(from) = &was.size {
@@ -419,13 +429,13 @@ fn differences(doc: &Document, e: EnclosureId, names: &[(PanelItemId, RunName)],
             let said = if in_3d { Sentence::new("{tag} was {from}, now {to} in 3D") } else { Sentence::new("{tag} was {from}, now {to}") };
             // The depth is said only when it is what differs.
             let deep = !near(&from[2..], &to[2..]);
-            out.push(said.with("tag", tag).with("from", size_words(from, deep)).with("to", size_words(to, deep)));
+            out.push((said.with("tag", tag).with("from", size_words(from, deep)).with("to", size_words(to, deep)), false));
         }
     }
     for (to, in_3d) in changed(was, Some(now), model, same_part) {
         let said =
             if in_3d { Sentence::new("{tag}: another part in 3D, {from} → {to}") } else { Sentence::new("{tag}: another part, {from} → {to}") };
-        out.push(said.with("tag", tag).with("from", part_words(was, to)).with("to", part_words(to, was)));
+        out.push((said.with("tag", tag).with("from", part_words(was, to)).with("to", part_words(to, was)), false));
     }
     out
 }

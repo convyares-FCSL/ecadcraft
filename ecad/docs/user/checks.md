@@ -399,7 +399,7 @@ missing DXF file is its page's status, not a row ([Panel layout in 3D](panel-3d.
 | Busbar not drawn: a device left its rail | `busbar-off-rail` | Warning | **Delete** |
 | Panel note does not fit its page | `panel-note-not-shown` | Warning | |
 | Loose part also drawn on a panel | `loose-and-drawn` | Note | |
-| Drawing from 3D out of date | `underlay-out-of-date` | Warning | |
+| Drawing from 3D out of date | `underlay-out-of-date` | Warning | The panel changed since the export, or a device has another size or part in 3D. A device only moved in 3D is listed in **Changes**, not here. |
 | Drawing from 3D names a device not in the project | `underlay-unknown-device` | Note | |
 
 ### Power and heat

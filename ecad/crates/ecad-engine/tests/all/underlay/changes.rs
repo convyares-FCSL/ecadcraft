@@ -139,6 +139,14 @@ fn a_device_changed_in_3d_is_named_against_ecads_layout() {
 }
 
 #[test]
+fn a_device_only_moved_in_3d_is_listed_and_raises_no_check() {
+    let mut p = panel();
+    let page = p.drawn(|d| d["placement"]["at"] = json!([100, 300]));
+    assert_eq!(p.says(page), ("differs".into(), vec!["-K01 moved in 3D from rail 1 to rail 2".to_string()]));
+    assert!(row(&mut p.h).is_empty(), "laying out in 3D is the usual way");
+}
+
+#[test]
 fn rounding_in_3d_and_values_the_3d_does_not_give_are_silent() {
     let mut p = panel();
     let page = p.drawn(|d| {
