@@ -880,7 +880,6 @@ impl ReportModels {
                 type_description: part(crate::cables::CableField::Description),
                 buys: crate::reports::supply::CableBuys::of(doc, k),
                 length: cab.length.map(|l| l.to_string()),
-                designation: p("designation"),
                 go,
                 // The chains' heads, then the stored cores with no wire (spare or on a loose line).
                 count: crate::cables::cores::count_cores(

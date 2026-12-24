@@ -259,7 +259,7 @@ pub const TOOLS: &[Tool] = &[
         id: "ecad.setprop",
         group: "Edit",
         label: "Set Property",
-        tooltip: "Set a property such as the tag, or a cable's designation or type (opens the ECAD command field)",
+        tooltip: "Set a property such as the tag, or a cable's type (opens the ECAD command field)",
         kind: Kind::Template,
     },
     Tool {

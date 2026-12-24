@@ -265,7 +265,6 @@ ecad_model::word_enum! {
         FromLocation,
         ToLocation,
         Length,
-        Designation,
     }
 }
 
@@ -288,7 +287,6 @@ impl CableListColumn {
             CableListColumn::FromLocation => "From location",
             CableListColumn::ToLocation => "To location",
             CableListColumn::Length => "Length (m)",
-            CableListColumn::Designation => "Designation",
         }
     }
 
@@ -319,7 +317,6 @@ impl CableListColumn {
             CableListColumn::Spare => Some(14.0),
             CableListColumn::From | CableListColumn::To | CableListColumn::FromLocation | CableListColumn::ToLocation => Some(55.0),
             CableListColumn::Length => Some(18.0),
-            CableListColumn::Designation => Some(35.0),
         }
     }
 

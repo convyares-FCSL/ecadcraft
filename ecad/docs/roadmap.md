@@ -298,7 +298,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-28 | Wire type everywhere, with a full part, and its looks kept apart as a wire style; cable type, rating table, heat transfer and page type kept as types, not styles | "Category" in lists, checks and CSV; looks and data in one style. Your decision first. | Review |
 | WIR-29 | A cable has one type, picked or made from what you type | A type, a text, and a core count read from the text. Your decision first. | Review |
 | WIR-30 W | Wires and cables on the BOM as a group of their own: premade cables, all or none, and wire in metres when you turn it on, by typed length with the allowance for the rest; replaces WIR-17 | Built. An order length apart from the run length is the row's Order qty (DEV-25). | Review |
-| WIR-31 | A cable's supplier and pack typed in the app; its **Designation** field goes, as it is another name for its tag | Command only; the field is there | Owner |
+| WIR-31 W | A cable's supplier and pack typed in the app; its **Designation** field goes, as it is another name for its tag | Built | Owner |
 | WIR-32 | Rated voltage, sheath and approval on a cable type, checked against the supply | Not kept | Review |
 | WIR-33 | Rating inputs kept apart for wires and cables, and "protected by" able to name any fused terminal; after TER-21 | One shared set; a position is a number only | Review |
 | WIR-34 | A merge says when two people changed a wire's length or protection | It shows a conflict without the reason | Review |
@@ -328,7 +328,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-61 | A wire that feeds a fuse with a contact round it reads only what can come through it | What the contact leads back to counts too, so it can read high | Use |
 | WIR-62 | A load past a change-over contact's second way out, a sensor's output or a PLC output counts in what feeds it | The way is not followed: what feeds it says `at least`, and Checks names the device | Use |
 | WIR-63 W | A built-in gland type has a size only (`M20`, `PG16`), as that is the standard; its cable diameters come from the manufacturer's part or are typed, and without them the fit is not checked | Built | Owner |
-| WIR-64 | A **Description** on each potential, in its table (`55-0-55, centre tapped`) | A potential has no text of its own | Owner |
+| WIR-64 W | A **Description** on each potential, in its table (`55-0-55, centre tapped`) | Built | Owner |
 | WIR-65 W | **Custom** on the lists that pick a cable type, a wire type or a gland type: its own values are typed there, and **Save as type** keeps it for the next one; what is left blank gives no result, never a refusal or a warning | Built | Owner |
 
 **Checks**

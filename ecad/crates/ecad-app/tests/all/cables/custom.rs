@@ -32,7 +32,7 @@ fn pick(h: &mut H, id: &str, item: &str) {
     h.run_steps(6);
 }
 
-fn type_in(h: &mut H, id: &str, text: &str) {
+pub(super) fn type_in(h: &mut H, id: &str, text: &str) {
     click(h, id);
     h.get_by_id(id).type_text(text);
     h.run_steps(2);
@@ -41,7 +41,7 @@ fn type_in(h: &mut H, id: &str, text: &str) {
 }
 
 /// The demo at Project ▸ Cables with -W01's details open.
-fn at_w01(h: &mut H) -> CableId {
+pub(super) fn at_w01(h: &mut H) -> CableId {
     let k = doc(h).cables_tagged("-W01")[0];
     h.state_mut().show_project_tab(ListsView::Cables);
     h.run_steps(6);

@@ -143,7 +143,7 @@ pub fn copy(doc: &Document, k: CableId) -> Copy {
         c.values.insert(CableField::Cores, (v, s.hint()));
     }
     // A part field from the cable type is inherited (PartLine::over), as a strip's part from the project's.
-    for f in [CableField::Maker, CableField::PartNumber, CableField::Description, CableField::Pack] {
+    for f in [CableField::Maker, CableField::PartNumber, CableField::Description, CableField::Supplier, CableField::ArticleNumber, CableField::Pack] {
         if let Some((v, s)) = cables::part_value(doc, k, f) {
             c.values.insert(f, (v, if s == Source::Type { INHERITED } else { s.hint() }));
         }

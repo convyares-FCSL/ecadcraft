@@ -137,7 +137,7 @@ Typed: `cablecore {"wire":"<id>","core":"1"}` (`null` or `""` clears);
 ## Traditional and fan view
 
 A cable is shown **traditional** (every wire, and the slash) or as a **fan**: a label box (tag,
-designation, type) on a thick trunk that joins a thick spine at each end, a curved bend where each
+type) on a thick trunk that joins a thick spine at each end, a curved bend where each
 wire leaves the spine, and a thin tail to each wire end with its core label and wire number.
 
 - Switch with the cable wheel's **Cable view**, or Ctrl+K **Cable view** and a click on the cable.
@@ -282,7 +282,8 @@ type's. A type in use cannot be deleted. See [Styles](styles.md).
 A blank **Manufacturer** or **Manufacturer Part No** fills from the type, shown `inherited`. The type's supplier, supplier part
 number and description describe the type's part: a cable with no part number of its own takes them, even
 when the type has no part number either; one with its own part number takes them only when it is the type's. Type another part number and they stay blank until typed on the cable;
-the type's manufacturer still fills. The cable stores only what is typed on it: the
+the type's manufacturer still fills. Its **Supplier**, **Supplier Part No** and **Pack size** are typed in the same place, **Parts (BOM)** in its details on
+Wiring ▸ Cables. The cable stores only what is typed on it: the
 inspector's Readable view shows that record, and clearing a field (`null`) shows the type's again.
 `cablenew` and `cableedit` answer with `inherited`, the fields taken from the type
 (`maker`, `part_number`, `supplier`, `order_code`, `description`).

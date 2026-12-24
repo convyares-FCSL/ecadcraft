@@ -353,6 +353,9 @@ pub struct PotentialRowParam {
     /// source on their own wires. Absent: Power finds the source from the wires.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fed_by: Option<String>,
+    /// What you say of it (`55-0-55, centre tapped`), one line; nothing reads it. Absent: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     /// Refused: colours belong to wire categories now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colour: Option<Value>,
@@ -452,6 +455,9 @@ pub struct PotentialSetting {
     pub kind: Option<wiring::PotentialKind>,
     /// The tag of the device typed as feeding it (none: not typed, or that device is gone).
     pub fed_by: Option<String>,
+    /// What a person says of it (none: nothing typed).
+    #[serde(default)]
+    pub description: Option<wiring::PotentialText>,
 }
 
 /// The project's wire numbering and label settings (the label rule as resolved).
@@ -764,6 +770,7 @@ impl Generic for Wiresettings {
                             checked: r.checked.unwrap_or(true),
                             kind: r.kind,
                             fed_by,
+                            description: r.description.unwrap_or_default(),
                             colours: r.colour.is_some() || r.cross_section.is_some(),
                         })
                     })

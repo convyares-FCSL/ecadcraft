@@ -141,7 +141,7 @@ fn record_and_definition_hashes_are_pinned() {
         // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
         // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a rail's detail page (a view
         // of the plate cropped round it) and a note on a panel item; an additional main symbol with a description; a change-over in a contact offer; a contact table hiding its descriptions; a cable-type and a fuse list
-        // page, what a fuse bank's output and a fuse terminal supply, a revision's checked and approved dates and a cable type's supplier and armour. A gland type with every field. A tag high-water mark, a part location, a cable's designation, gland, end without a gland and shield connected inside, and potentials by id.
+        // page, what a fuse bank's output and a fuse terminal supply, a revision's checked and approved dates and a cable type's supplier and armour. A gland type with every field. A tag high-water mark, a part location, a cable's gland, end without a gland and shield connected inside, and potentials by id.
         // Every part in one shape: a device's main part and accessories, a loose item's, a cable's and a cable type's,
         // an enclosure's and a rail's.
         // A busbar (poles, rated current) with a run linked to it, and a busbar tag prefix.
@@ -156,7 +156,7 @@ fn record_and_definition_hashes_are_pinned() {
         // whose label runs up its right edge, a hidden jumper bar, and a twist drawn as a cable mark. A route's wire label places are a list.
         // A panel busbar and a page of a band of two rails. A cable's from_end; a fuse bank output's own designation.
         // An item ticked as a consumable, and a rail as an item in metres with its stock length.
-        ("head", "7c8a855fb52a57200bf2eedf3acf604f84a3a9a1523e9bfb3d8041b479663ce9"),
+        ("head", "cfd061d3ed94d2ae3f15f7c652368264a1921cffd6a02c1f9984e1b16a655e55"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -184,7 +184,7 @@ fn record_and_definition_hashes_are_pinned() {
 // and `fuses` page kinds, a fuse bank's `serves`, a revision's `checked_date` and `approved_date`, a cable type's
 // `supplier` and `article_number`, a symbol's `description`, an item stored with no `description`, and an enclosure's
 // and a rail's or trunking run's `part` as a part line. Also typed: the project's tag high-water marks (`numbering_high`), a
-// device's `part_locations`, a cable's planned `ends` and `designation`, and potentials by id (a table row's `id`; a
+// device's `part_locations`, a cable's planned `ends`, and potentials by id (a table row's `id`; a
 // wire's, route's and wire type's `potential`); the offer's `co` pole kind, a switching device's
 // `contact_table_descriptions` and the slot texts `contact_label.n` and `contact_place`. A terminal strip's typed data
 // (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level labels) and the project's strip defaults; the
@@ -252,8 +252,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 13,
-        records: "7c8a855fb52a57200bf2eedf3acf604f84a3a9a1523e9bfb3d8041b479663ce9",
-        snapshot: Some("84bd8dfa8ca2a489d6ef8d38744b5142a410adf03aba85bc1bccbf1b2c4638e5"),
+        records: "cfd061d3ed94d2ae3f15f7c652368264a1921cffd6a02c1f9984e1b16a655e55",
+        snapshot: Some("fde88474af5311f4edb80646691fda3d263911bcee32bbf8c85610bbdab25744"),
     },
 ];
 

@@ -601,6 +601,8 @@ pub(crate) struct PotentialRow {
     pub kind: Option<wiring::PotentialKind>,
     /// The device typed as feeding it.
     pub fed_by: Option<ecad_model::DeviceId>,
+    /// What a person says of it; empty: nothing.
+    pub description: String,
     /// A colour or cross-section was given (they belong to wire categories now).
     pub colours: bool,
 }
@@ -690,6 +692,11 @@ pub(crate) fn wire_settings(
                 checked: r.checked,
                 kind: r.kind,
                 fed_by: r.fed_by,
+                description: Some(r.description.trim())
+                    .filter(|d| !d.is_empty())
+                    .map(wiring::PotentialText::new)
+                    .transpose()
+                    .map_err(|e| CmdError::refused(format!("{name}: that description is refused: {e}.")))?,
                 prefix: wiring::valid_value("prefix", Some(r.prefix.trim())).map_err(|e| CmdError::refused(e.to_string()))?,
                 numbered: r.numbered.unwrap_or(true),
                 name,
@@ -843,6 +850,7 @@ pub(crate) fn settings(doc: &Document, registry: &ecad_model::registry::data::Re
                 follows_incoming: p.follows_incoming,
                 checked: p.checked,
                 kind: p.kind,
+                description: p.description.clone(),
                 fed_by: p.fed_by.filter(|d| doc.devices().contains_key(d)).map(|d| crate::devices::tags::tag_words(doc, d)),
             })
             .collect(),

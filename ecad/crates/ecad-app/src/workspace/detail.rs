@@ -219,7 +219,7 @@ pub(crate) struct PartLine {
     pub(crate) described: String,
     pub(crate) maker: String,
     pub(crate) part_number: String,
-    /// Who it is bought from, its code there and the pieces per pack: a device's lines and an enclosure's only.
+    /// Who it is bought from, its code there and the sizes it is sold in.
     pub(crate) supplier: String,
     pub(crate) article_number: String,
     pub(crate) pack: String,
@@ -913,14 +913,14 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
         ("stock_length", &l.stock_length),
     ];
     let rows = values.into_iter().zip(&names).map(|((key, value), name)| (key, name.as_str(), value));
-    // A cable's one line has its maker, part number, description and pack sizes; its command writes the rest.
     let listed = device.is_some() || matches!(parts.owner, PartsOwner::Item(_));
-    let bought = listed || matches!(parts.owner, PartsOwner::Enclosure(..));
+    let bought = listed || matches!(parts.owner, PartsOwner::Enclosure(..) | PartsOwner::Cable(_));
     let shown = |key: &str| {
         !skip.contains(&key)
             && match key {
-                "supplier" | "article_number" | "on_bom" => bought,
-                "pack" => bought || matches!(parts.owner, PartsOwner::Cable(_)),
+                "supplier" | "article_number" | "pack" => bought,
+                // A cable has a tick of its own ([`cable_bom`]).
+                "on_bom" => bought && !matches!(parts.owner, PartsOwner::Cable(_)),
                 "stock_length" => listed,
                 _ => true,
             }
@@ -1096,6 +1096,8 @@ fn cable_part_ask(key: &str, value: &str) -> Option<crate::cables::editor::Ask> 
         "maker" => CableField::Maker,
         "part_number" => CableField::PartNumber,
         "description" => CableField::Description,
+        "supplier" => CableField::Supplier,
+        "article_number" => CableField::ArticleNumber,
         "pack" => CableField::Pack,
         _ => return None,
     };

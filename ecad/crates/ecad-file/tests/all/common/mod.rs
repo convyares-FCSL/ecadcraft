@@ -265,11 +265,10 @@ pub(crate) fn fixture() -> Fixture {
             },
             Op::CreateCable {
                 id: screened,
-                // Its designation and its cabinet end's gland, its shield connected inside, and no gland at the other: typed fields.
+                // Its cabinet end's gland, its shield connected inside, and no gland at the other: typed fields.
                 cable: Cable {
                     cores: vec![drain],
                     shield: Some(ecad_model::objects::styles::cable::Shield::Overall),
-                    designation: ecad_model::CableDesignation::new("Pump feed").ok(),
                     // Its type as written, and the cores its notation names (read once by the command).
                     type_text: ecad_model::document::doc::cable::CableTypeText::new("YSLY-JZ 7G1.5").ok(),
                     type_cores: Some(ecad_model::objects::styles::cable::CoreOffer::Counted {
@@ -1195,6 +1194,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         .push(ecad_model::objects::power::DiversityGroup { name: "Valves".parse().unwrap(), on: ecad_model::objects::power::OnAtOnce::Count(4) });
     if let Some(p) = settings.wiring.potentials.iter_mut().find(|p| p.name.as_str() == "24V") {
         p.fed_by = Some(placed);
+        p.description = ecad_model::connectivity::wiring::PotentialText::new("Valves, after the relay").ok();
     }
     settings.busbar_prefix = ecad_model::naming::prefix::TagPrefix::stored("WS");
     let sized = Device {

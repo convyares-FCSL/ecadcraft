@@ -4,7 +4,7 @@
 //! merges; Open potentials (a Checks fix) goes there, out of Settings.
 
 use crate::common::ById;
-use ecad_app::settings::potentials::{Ask, KIND, MERGE, NAME, NEW_NAME, Potentials, SUPPLY};
+use ecad_app::settings::potentials::{Ask, DESCRIPTION, KIND, MERGE, NAME, NEW_NAME, Potentials, SUPPLY};
 
 /// The ribbon's button.
 const ADD: &str = "Add potential";
@@ -13,7 +13,7 @@ use egui::Key;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use crate::canvas::mouse::{doc, harness_with, head, ok};
+use crate::canvas::mouse::{Deltas, doc, harness_with, head, ok};
 
 /// The table alone, with what it asked for.
 struct Bare {
@@ -80,6 +80,25 @@ fn potentials_are_edited_in_their_table_one_transaction_a_cell() {
     ok(&mut h, line);
     assert_eq!(head(&mut h), before + 1, "one transaction");
     assert!(doc(&mut h).settings().wiring.potential("48V").and_then(|p| p.supply).is_some(), "the supply is stored");
+    // What it is, in the person's own words: stored as typed, shown in its cell, and a blank clears it.
+    let asks = edit(&mut t, k, DESCRIPTION, "55-0-55, centre tapped");
+    let [Ask::Cell(_, DESCRIPTION, line)] = asks.as_slice() else { panic!("{asks:?}") };
+    ok(&mut h, line);
+    let said = |h: &mut _| doc(h).settings().wiring.potential("48V").and_then(|p| p.description.clone()).map(|d| d.to_string());
+    assert_eq!(said(&mut h).as_deref(), Some("55-0-55, centre tapped"));
+    h.state_mut().open_potentials();
+    h.run_steps(6);
+    assert!(h.query_by_label_contains("55-0-55, centre tapped").is_some(), "the table shows it");
+    let mut t = bare(h.state().settings.potentials.source.rows.clone());
+    // Another cell written keeps it; its own, blank, clears it.
+    let asks = edit(&mut t, k, KIND, "line");
+    let [Ask::Cell(_, KIND, line)] = asks.as_slice() else { panic!("{asks:?}") };
+    ok(&mut h, line);
+    assert_eq!(said(&mut h).as_deref(), Some("55-0-55, centre tapped"));
+    let asks = edit(&mut t, k, DESCRIPTION, "");
+    let [Ask::Cell(_, DESCRIPTION, line)] = asks.as_slice() else { panic!("{asks:?}") };
+    ok(&mut h, line);
+    assert_eq!(said(&mut h), None);
     // A kind that is not line, return or earth is refused under the cell; nothing is asked.
     let asks = edit(&mut t, k, KIND, "neutral");
     assert!(asks.is_empty(), "{asks:?}");
@@ -102,7 +121,8 @@ fn potentials_are_edited_in_their_table_one_transaction_a_cell() {
 
 #[test]
 fn potentials_have_their_own_tab_and_open_potentials_shows_it() {
-    let mut h = harness_with(None);
+    let deltas = Deltas::default();
+    let mut h = harness_with(Some(deltas.clone()));
     // Settings has no Potentials page: they are Wiring's.
     h.state_mut().open_settings(ecad_app::settings::Section::PageTypes);
     h.run_steps(4);
@@ -122,6 +142,15 @@ fn potentials_have_their_own_tab_and_open_potentials_shows_it() {
     h.key_press(Key::Enter);
     h.run_steps(6);
     assert!(doc(&mut h).settings().wiring.potential("TRY24").is_some(), "the row is in the project");
+    // For the picture: a transformer's secondary, said in words.
+    let mut rows = h.state().settings.potentials.source.rows.clone();
+    let k = rows.iter().position(|r| r.name.as_str() == "TRY24").unwrap();
+    let mut t = bare(std::mem::take(&mut rows));
+    let asks = edit(&mut t, k, DESCRIPTION, "55-0-55, centre tapped");
+    let [Ask::Cell(_, _, line)] = asks.as_slice() else { panic!("{asks:?}") };
+    ok(&mut h, line);
+    h.run_steps(6);
+    crate::pages::project_panel::take(&h, &deltas, "potentials-description.png");
     let n = h.state().settings.potentials.source.rows.len();
     let rows: Vec<egui::Rect> = h.query_all_by_role(egui::accesskit::Role::Row).map(|r| r.rect()).collect();
     assert_eq!(rows.len(), n, "every potential is a row on screen");
