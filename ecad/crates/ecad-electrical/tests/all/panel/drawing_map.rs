@@ -17,6 +17,12 @@ fn good() -> Value {
               "devices": [ { "id": format!("cmp-{:032x}", 0x51), "tag": "-K01", "outline": [[112, 140], [123, 140], [123, 162], [112, 162]] } ] },
             { "name": "Door", "looks_at": "door", "devices": [] },
             { "name": "Section A-A", "looks_at": "other", "devices": [] }
+        ],
+        "devices": [
+            { "id": format!("cmp-{:032x}", 0x51),
+              "exported": { "placement": { "face": "plate", "at": [62.5, 600], "rail": format!("pni-{:032x}", 0x40) }, "size": [45, 90, 75],
+                            "manufacturer": "ACME", "part_number": null },
+              "in_3d": { "placement": { "face": "door", "at": [102.5, 600] } } }
         ]
     })
 }
@@ -32,6 +38,9 @@ fn a_good_map_reads_and_writes_back_the_same() {
     assert_eq!(map.views.iter().map(|v| v.scale).collect::<Vec<_>>(), [Some(0.2), None, None], "a view without a scale reads as none");
     assert_eq!(map.enclosure, ecad_model::EnclosureId(0x20));
     assert_eq!(map.first_view_of(ecad_model::DeviceId(0x51)).map(|(i, _)| i), Some(0));
+    let (was, now) = (&map.devices[0].exported, map.devices[0].in_3d.as_ref().unwrap());
+    assert_eq!(was.place.as_ref().unwrap().rail, Some(ecad_model::PanelItemId(0x40)));
+    assert!(was.part_number.is_none() && now.size.is_none(), "a null and a missing value are both not known");
     let text = drawing_map::text(&map).unwrap();
     assert_eq!(drawing_map::read(text.as_bytes()).unwrap(), map);
 }
@@ -80,6 +89,18 @@ fn hostile_maps_are_refused_in_words() {
         ("a scale over 1", with(&|v| v["views"][1]["scale"] = json!(5)), "view 2's scale is not a number more than 0 and at most 1"),
         ("a negative scale", with(&|v| v["views"][0]["scale"] = json!(-0.2)), "view 1's scale"),
         ("a string for a scale", with(&|v| v["views"][0]["scale"] = json!("1:5")), "can read"),
+        (
+            "a device twice in devices",
+            with(&|v| {
+                let d = v["devices"][0].clone();
+                v["devices"] = json!([d.clone(), d]);
+            }),
+            "devices name",
+        ),
+        ("devices naming no device id", with(&|v| v["devices"][0]["id"] = json!("dev-1")), "not a device id"),
+        ("a rail that is not an id", with(&|v| v["devices"][0]["exported"]["placement"]["rail"] = json!("rail 1")), "not a rail id"),
+        ("a place off any panel", with(&|v| v["devices"][0]["in_3d"]["placement"]["at"] = json!([1e9, 0])), "a place or size that is not"),
+        ("a size below 0", with(&|v| v["devices"][0]["exported"]["size"] = json!([-1, 90, 75])), "a place or size that is not"),
         ("an outline below 0", with(&|v| v["views"][0]["devices"][0]["outline"][0] = json!([5, -0.5])), "view 1 has a point outside the sheet"),
     ];
     for (what, v, want) in cases {

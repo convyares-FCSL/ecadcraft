@@ -263,7 +263,13 @@ pub fn device_text(d: DeviceId) -> String {
     id_text("cmp", &d.hex())
 }
 
-fn item_text(i: PanelItemId) -> String {
+/// The panel item id a file's `pni-…` names; `None` when it is not one.
+pub fn item_id(text: &str) -> Option<PanelItemId> {
+    text.strip_prefix("pni-").and_then(PanelItemId::parse)
+}
+
+/// Panel item `i`'s id in an exchange file (`pni-…`).
+pub fn item_text(i: PanelItemId) -> String {
     id_text("pni", &i.hex())
 }
 

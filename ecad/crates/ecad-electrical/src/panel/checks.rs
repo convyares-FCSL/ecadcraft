@@ -37,7 +37,7 @@ pub fn code(doc: &Document, enc: &Enclosure) -> String {
     doc.project().location(enc.location).map_or_else(|| enc.location.short(), |l| l.code.to_string())
 }
 
-fn face_word(face: Face) -> Fill {
+pub(crate) fn face_word(face: Face) -> Fill {
     match face {
         Face::Plate => Fill::Word("the plate"),
         Face::Door => Fill::Word("the door"),
@@ -190,20 +190,21 @@ impl CheckSource for UnderlayRows {
     }
 }
 
-/// The rows of the drawings from 3D: out of date, and each device a map names that the project lacks.
+/// The rows of the drawings from 3D: out of date or changed in 3D, and each device a map names that the project lacks.
 fn underlay_rows(doc: &Document, out: &mut Vec<Check>) {
     use crate::panel::underlay::{Status, status, unknown_devices};
     for u in doc.underlays().values() {
         let Some(map) = &u.map else { continue };
         let row = |kind: Kind, said: Sentence| Check { kind, page: Some(u.page), at: None, object: Object::None, said, fix: None };
-        if let s @ (Status::OutOfDate { .. } | Status::EnclosureGone) = status(doc, u, None) {
+        let now = status(doc, u, None);
+        if let Status::OutOfDate { .. } | Status::EnclosureGone | Status::Differs { .. } = now {
             let cp = u.enclosure.and_then(|e| doc.enclosures().get(&e)).map_or_else(String::new, |e| code(doc, e));
-            out.push(row(
-                Kind::UnderlayOutOfDate,
-                Sentence::new("{code}'s drawing from 3D: {status}; export again")
-                    .with("code", Fill::own(cp))
-                    .with("status", s.sentence(map.made_by.as_ref())),
-            ));
+            // Which side is right is the person's to say when it was changed in 3D, so nothing is asked for.
+            let said = match now {
+                Status::Differs { .. } => Sentence::new("{code}'s drawing from 3D: {status}"),
+                _ => Sentence::new("{code}'s drawing from 3D: {status}; export again"),
+            };
+            out.push(row(Kind::UnderlayOutOfDate, said.with("code", Fill::own(cp)).with("status", now.sentence(map.made_by.as_ref()))));
         }
         for (_, tag) in unknown_devices(doc, map) {
             out.push(row(

@@ -49,6 +49,7 @@ fn map(e: EnclosureId, d: DeviceId) -> DrawingMap {
             devices: vec![MapDevice { id: d, tag: Some("-K01".parse().unwrap()), outline: vec![[0.0, 0.0], [10.0, 0.0], [10.0, 20.0], [0.0, 20.0]] }],
             scale: None,
         }],
+        devices: Vec::new(),
     }
 }
 

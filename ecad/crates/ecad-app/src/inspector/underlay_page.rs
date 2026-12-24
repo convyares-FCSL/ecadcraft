@@ -56,7 +56,7 @@ pub struct UnderlayView {
     pub devices: usize,
     /// What its DXF holds that is not drawn, in words.
     pub skipped: String,
-    /// What changed since the map was built, by tag.
+    /// What differs between the 3D and the panel now, by tag.
     pub changes: Vec<String>,
 }
 
@@ -108,7 +108,16 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64) -> Option<UnderlayView>
         Some(Ok(r)) => r.skipped_words(),
         _ => String::new(),
     };
-    Some(UnderlayView { page, at, underlay: u.clone(), status, words, devices, skipped, changes })
+    Some(UnderlayView {
+        page,
+        at,
+        underlay: u.clone(),
+        status,
+        words,
+        devices,
+        skipped,
+        changes: changes.iter().map(|c| crate::text::said(&c.said)).collect(),
+    })
 }
 
 /// The status as the page shows it, in the person's language (the same words as [`Status::words`]); empty when
@@ -128,6 +137,8 @@ fn shown(s: &Status, made_by: Option<String>) -> String {
         Status::OutOfDate { devices: 0 } => tr!("inspector.underlay_page.out_of_date_the_panel_changed").to_string(),
         Status::OutOfDate { devices: 1 } => tr!("inspector.underlay_page.out_of_date_1_device_changed").to_string(),
         Status::OutOfDate { devices } => crate::text::format_id("inspector.underlay_page.out_of_date_n_devices_changed", &n(*devices)),
+        Status::Differs { devices: 1 } => tr!("inspector.underlay_page.n1_device_changed_in_3d").to_string(),
+        Status::Differs { devices } => crate::text::format_id("inspector.underlay_page.n_devices_changed_in_3d", &n(*devices)),
         Status::UnknownDevices(t) if t.len() == 1 => tr!("inspector.underlay_page.n1_device_not_in_the_project").to_string(),
         Status::UnknownDevices(t) => crate::text::format_id("inspector.underlay_page.n_devices_not_in_the_project", &n(t.len())),
         Status::LinesOnly => tr!("inspector.underlay_page.lines_only").to_string(),
@@ -271,7 +282,11 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &UnderlayView, writable: bool, fu
             w::read(ui, tr!("inspector.underlay_page.skipped"), &v.skipped, SKIPPED);
         }
         if !v.changes.is_empty() {
-            w::read(ui, tr!("history.panel.changes"), &v.changes.join("; "), CHANGES);
+            w::read(ui, tr!("history.panel.changes"), &v.changes.len().to_string(), CHANGES);
+            // A line each, wrapped: a sentence with both values does not fit the value column.
+            for c in &v.changes {
+                ui.add(egui::Label::new(w::rich(ui, c, ecad_widgets::tokens::ui_type::SMALL, w::text_2())).wrap());
+            }
         }
     });
     if let Some(r) = &result {

@@ -11,6 +11,7 @@ fn map(devices: Vec<MapDevice>) -> Map {
         sheet_size: [420.0, 297.0],
         drawing_area: None,
         views: vec![MapView { name: "Plate".into(), looks_at: LooksAt::Plate, scale: 0.0002, devices }],
+        devices: Vec::new(),
     }
 }
 
