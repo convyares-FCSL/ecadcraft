@@ -222,6 +222,11 @@ impl Writer {
         &self.path
     }
 
+    /// How long the journal is, as far as its writes were confirmed.
+    pub fn written_bytes(&self) -> u64 {
+        self.bytes
+    }
+
     /// The last transaction written (the base when none).
     pub fn head(&self) -> u64 {
         self.head

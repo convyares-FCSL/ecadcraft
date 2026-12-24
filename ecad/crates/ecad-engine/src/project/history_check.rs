@@ -5,6 +5,7 @@
 //! - It runs on the background pool from the moment the project is open, and holds up neither opening nor drawing.
 //! - A damaged history makes the project read-only, as damage found while opening does, and it is said once at the
 //!   command line. The file is left as it is.
+//! - A write that is due waits for it only so long, then it makes way and starts again later ([`super::autosave`]).
 //! - The answer is about the file as it was opened, so edits made meanwhile do not make it stale. Another branch or
 //!   another file does: the check is stopped.
 
@@ -41,6 +42,13 @@ impl Running {
         self.0.is_some()
     }
 
+    /// Stop it without waiting: a write is due, and waits for the file on a thread of its own.
+    pub(super) fn make_way(&mut self) {
+        if let Some(Job { turn, .. }) = self.0.take() {
+            turn.stop.store(true, Ordering::Relaxed);
+        }
+    }
+
     /// Stop it and wait until it has let go of the file: at most the step it is at.
     pub(super) fn stop(&mut self) {
         if let Some(Job { turn, .. }) = self.0.take() {
@@ -70,11 +78,6 @@ impl Project {
             if stop() { None } else { check.run(&stop) }
         });
         self.storage.history_check.0 = Some(job);
-    }
-
-    /// Whether the history is still being checked.
-    pub(crate) fn checking_history(&self) -> bool {
-        self.storage.history_check.running()
     }
 
     /// Take the check's answer when it is there: a damaged history makes the project read-only.

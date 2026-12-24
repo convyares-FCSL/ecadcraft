@@ -146,12 +146,12 @@ impl From<BindingError> for ProjectFileError {
                     F::Project(O::OtherVersion { .. } | O::Unsupported(_)) => Self::OtherVersion(message),
                     F::Project(O::Damaged(_)) => Self::Damaged(message),
                 },
-                D::TargetLocked { .. } => Self::Locked(message),
+                D::TargetLocked { .. } | D::HeldSince(_) => Self::Locked(message),
                 D::Unconfirmed(_) => Self::Unconfirmed(message),
-                D::Replaced(_) | D::Save(S::ExternalChange(_)) => Self::Replaced(message),
+                D::Replaced(_) | D::ChangedAway(_) | D::Save(S::ExternalChange(_)) => Self::Replaced(message),
                 D::ReadOnly(_) | D::Save(S::ReadOnly(_)) => Self::ReadOnly(message),
                 D::Save(S::Store(s)) => Self::of_store(s, message),
-                D::BeforeReplacement { .. } | D::CannotCheck { .. } | D::Save(S::Encode(_)) => Self::Io(message),
+                D::BeforeReplacement { .. } | D::CannotCheck { .. } | D::LockLost(_) | D::Save(S::Encode(_)) => Self::Io(message),
             },
         }
     }

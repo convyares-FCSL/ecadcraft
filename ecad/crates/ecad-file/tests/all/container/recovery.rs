@@ -467,6 +467,37 @@ fn a_second_opener_mid_save_reads_the_last_commit_read_only() {
     assert_eq!(c.ledger.document(), ledger.document());
 }
 
+/// The drive goes while a save is on its way: the save reached the file and the answer did not come back. The file is
+/// this session's all the same, and nothing is written twice.
+#[test]
+fn a_save_that_reached_the_file_without_an_answer_is_known_as_this_sessions() {
+    use ecad_file::disk::DiskProject;
+    let dir = TempDir::new("no-answer");
+    let p = dir.path("p.ecad");
+    let drive = ecad_store::dev::drive::Drive::at(p.parent().unwrap());
+    let mut f = fixture();
+    let (mut a, _) = DiskProject::create(&p, PROJECT, &mut f.ledger, None, None, "first").unwrap();
+    let mut ledger = f.ledger;
+    let mut rng = Rng::new(43);
+    lines(&mut ledger, &mut rng, 5);
+    drop(a.prepare_save(&mut ledger).unwrap().write().unwrap());
+    drive.go();
+    lines(&mut ledger, &mut rng, 2);
+    assert!(a.save(&mut ledger).is_err());
+    let away = a.again().unwrap().open();
+    assert!(a.back(&mut ledger, away).is_err() && !a.taken(), "still away");
+    drive.back();
+    let back = a.again().unwrap().open();
+    a.back(&mut ledger, back).unwrap();
+    a.save(&mut ledger).unwrap();
+    assert_eq!(ledger.persisted(), ledger.head());
+    drop(a);
+    let o = DiskProject::open(&p, 9, "second").unwrap();
+    assert!(o.report.damage.is_none(), "{:?}", o.report);
+    assert_eq!(o.ledger.head(), ledger.head());
+    assert_eq!(o.ledger.document(), ledger.document());
+}
+
 /// The same, with the first session saving in a loop on another thread while the second opens
 /// again and again: every second open is read-only, undamaged, and at a head the first has
 /// committed, with that head's document.

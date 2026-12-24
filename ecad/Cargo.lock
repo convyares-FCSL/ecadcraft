@@ -2164,6 +2164,7 @@ name = "ecad-store"
 version = "0.2.7"
 dependencies = [
  "chrono",
+ "ecad-store",
  "redb",
  "same-file",
  "tempfile",

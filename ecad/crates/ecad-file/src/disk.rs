@@ -9,16 +9,22 @@
 //! - **Save As** (and the first save) writes a temporary file beside the target (a copy of the
 //!   current file's rows, then the pending transactions), compacts it, renames it over the
 //!   target and flushes the folder; the previous file's lock is released only after that.
+//! - **A drive that went away** ended every handle on it, the lock too, and another session may have taken the file
+//!   since. Every save asks the lock first. After a save that failed the file is opened again ([`DiskAgain`]): the lock
+//!   first, then a new handle, and nothing is written until the file is seen to be as this session left it. If it is
+//!   not, it is never written to again, and Save As keeps the work ([`DiskProject::taken`]).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use ecad_model::{Ledger, ProjectId};
+use ecad_model::{Ledger, ProjectId, Transaction};
 use ecad_store::FileIdentity;
 use ecad_store::disk::{self, LockAttempt, WriterLock};
 
+use super::chain::Hash;
+use super::journal::{self, FileHead, JournalError};
 use super::project::{OpenError, Opened, Prepared, Project, Report, SaveError, Saved, Written};
-use super::schema::DEFAULT_SNAPSHOT_EVERY;
+use super::schema::{BranchId, DEFAULT_SNAPSHOT_EVERY};
 use super::store::{Store, StoreError};
 
 /// Why a project cannot be saved to its own file.
@@ -125,6 +131,12 @@ pub enum DiskError {
     Replaced(String),
     #[error("could not check that {path} is still the file this project opened ({error}); try again")]
     CannotCheck { path: String, error: String },
+    #[error("the connection to {0} was lost, so nothing was written")]
+    LockLost(String),
+    #[error("another session has had {0} open since its drive was away, so nothing is written to it until that session closes it")]
+    HeldSince(String),
+    #[error("{0} was changed by somebody else while its drive was away, so nothing more is written to it: Save As keeps your work as a copy")]
+    ChangedAway(String),
     #[error("this project was opened read-only because {0}; use Save As to save a copy")]
     ReadOnly(String),
     #[error("{0}")]
@@ -166,13 +178,18 @@ pub struct DiskProject {
     path: PathBuf,
     project: Project,
     /// Dropped after `project`, so redb's handle closes before the lock is released.
-    lock: Option<WriterLock>,
+    lock: Option<Arc<WriterLock>>,
     identity: Option<Arc<FileIdentity>>,
     read_only: Option<ReadOnly>,
     history_damaged: bool,
     /// Save As renamed the file into place, but the folder flush failed: nothing it wrote is
     /// acknowledged until a later Save confirms it.
     unconfirmed: bool,
+    /// The head the last save made would give the file. A drive that goes in the middle of it leaves the file with
+    /// that head or the one before, and nobody to say which.
+    sent: Option<(u64, Hash)>,
+    /// The file was changed by somebody else while its drive was away.
+    taken: bool,
 }
 
 /// A save of a file on disk, made and not written yet.
@@ -181,6 +198,7 @@ pub struct DiskSave {
     path: PathBuf,
     identity: Option<Arc<FileIdentity>>,
     unconfirmed: bool,
+    lock: Option<Arc<WriterLock>>,
     store: Arc<Store>,
     /// `None` when there is nothing after the file's head (an unconfirmed Save As is still confirmed).
     rows: Option<Prepared>,
@@ -195,6 +213,8 @@ const _: fn() = || {
     fn send<T: Send>() {}
     send::<DiskSave>();
     send::<DiskWritten>();
+    send::<DiskAgain>();
+    send::<DiskBack>();
 };
 
 impl DiskSave {
@@ -215,8 +235,13 @@ impl DiskSave {
             }
             _ => return Err(DiskError::Replaced(show(&self.path))),
         }
+        // Last, so that as little as can be happens between this and the write. What still slips in between has to
+        // get past the check of the branch head, made in the write transaction itself.
+        if !self.lock.as_ref().is_some_and(|l| l.held()) {
+            return Err(DiskError::LockLost(show(&self.path)));
+        }
         if self.unconfirmed {
-            disk::sync_dir(&disk::parent_dir(&self.path)).map_err(|e| {
+            disk::settle_entry(&self.path).map_err(|e| {
                 DiskError::Unconfirmed(format!("the earlier Save As is still not confirmed durable ({e}); the new changes were not written"))
             })?;
         }
@@ -225,6 +250,103 @@ impl DiskSave {
         // another program may read or copy it.
         self.store.settle();
         Ok(DiskWritten(written))
+    }
+}
+
+/// A project file to be opened again after a write of it failed: its drive may have gone and come back, which ends
+/// every handle on it and hands the lock to whoever asks next. Made where the project is ([`DiskProject::again`]), run
+/// on any thread, and told to [`DiskProject::back`].
+#[derive(Debug)]
+pub struct DiskAgain {
+    path: PathBuf,
+    lock: Option<Arc<WriterLock>>,
+    identity: Option<Arc<FileIdentity>>,
+    store: Arc<Store>,
+    project: ProjectId,
+    branch: BranchId,
+    head: (u64, Hash),
+    sent: Option<(u64, Hash)>,
+    writer: String,
+}
+
+/// A file opened again, under its lock, at a head this session gave it.
+#[derive(Debug)]
+pub struct DiskBack {
+    lock: Arc<WriterLock>,
+    identity: Arc<FileIdentity>,
+    /// The project as the file has it now, unless nothing can have changed.
+    project: Option<Box<Project>>,
+    /// What the journal beside the file holds after the file's head.
+    beside: Vec<Transaction>,
+}
+
+impl DiskAgain {
+    /// Take the lock, unless this session has it still; then open the file again and see that it is the same project
+    /// at a head this session wrote. Nothing is written to it.
+    ///
+    /// # Errors
+    /// [`DiskError::HeldSince`]: another session has the lock. [`DiskError::ChangedAway`]: the file or the journal
+    /// beside it is not as this session left it. Otherwise the file cannot be reached or read yet. A lock taken here is
+    /// let go again.
+    pub fn open(self) -> Result<DiskBack, DiskError> {
+        let cannot = |error: String| DiskError::CannotCheck { path: show(&self.path), error };
+        let changed = || DiskError::ChangedAway(show(&self.path));
+        let there = || match disk::retry_transient(|| FileIdentity::at(&self.path)) {
+            Ok(now) => Ok(Arc::new(now)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(DiskError::Replaced(show(&self.path))),
+            Err(e) => Err(cannot(e.to_string())),
+        };
+        // No lock for a file that is not there.
+        there()?;
+        let kept = self.lock.filter(|l| l.held());
+        let lost = kept.is_none();
+        let lock = match kept {
+            Some(l) => l,
+            None => match WriterLock::try_acquire(&self.path, &holder_record(&self.writer)) {
+                Ok(LockAttempt::Acquired { lock, .. }) => Arc::new(lock),
+                Ok(LockAttempt::HeldByOther { .. }) => return Err(DiskError::HeldSince(show(&self.path))),
+                Err(e) => return Err(cannot(e.to_string())),
+            },
+        };
+        let identity = there()?;
+        // Without a break in the lock the file is the one opened, or it was replaced behind the lock's back. After one
+        // its content decides.
+        if !lost && self.identity.as_ref() != Some(&identity) {
+            return Err(DiskError::Replaced(show(&self.path)));
+        }
+        self.store.renew().map_err(|e| cannot(e.to_string()))?;
+        let r = self.store.reader().map_err(|e| cannot(e.to_string()))?;
+        let unread = |e: OpenError| match e {
+            OpenError::Store(e) => cannot(e.to_string()),
+            _ => changed(),
+        };
+        if super::project::project_id(&r).map_err(unread)? != self.project {
+            return Err(changed());
+        }
+        let row = r.branch(self.branch).map_err(|e| cannot(e.to_string()))?;
+        let Some(head) = row.and_then(|b| Some((b.head.seq, b.head.hash().ok()?))) else { return Err(changed()) };
+        drop(r);
+        if head != self.head && Some(head) != self.sent {
+            return Err(changed());
+        }
+        if !lost && head == self.head {
+            return Ok(DiskBack { lock, identity, project: None, beside: Vec::new() });
+        }
+        let opened = Project::open_shared(&self.store, &self.writer).map_err(unread)?;
+        if opened.report.damage.is_some() || opened.project.branch() != self.branch || opened.project.head() != head {
+            return Err(changed());
+        }
+        let at = FileHead { project: self.project, branch: self.branch.0, seq: head.0, chain: head.1 };
+        let beside = journal::beside(&self.path);
+        let beside = match journal::read(&beside, &at) {
+            Ok(None) => Vec::new(),
+            Ok(Some(found)) if found.cut.is_none() => found.txs,
+            Err(JournalError::Io(e)) => return Err(cannot(e)),
+            // Broken off while it was made: nothing in it, and only this session made one.
+            Err(JournalError::Header) if disk::len(&beside).is_ok_and(|n| n < journal::MAX_HEADER as u64) => Vec::new(),
+            Ok(Some(_)) | Err(_) => return Err(changed()),
+        };
+        Ok(DiskBack { lock, identity, project: Some(Box::new(opened.project)), beside })
     }
 }
 
@@ -301,7 +423,17 @@ impl DiskProject {
         if let Some(r) = &read_only {
             project.set_read_only(r.to_string());
         }
-        let me = Self { path: path.to_path_buf(), project, lock, identity, read_only, history_damaged: false, unconfirmed: false };
+        let me = Self {
+            path: path.to_path_buf(),
+            project,
+            lock: lock.map(Arc::new),
+            identity,
+            read_only,
+            history_damaged: false,
+            unconfirmed: false,
+            sent: None,
+            taken: false,
+        };
         Ok(OpenedDisk { project: me, ledger, report, reclaimed_lock: reclaimed })
     }
 
@@ -334,7 +466,10 @@ impl DiskProject {
                 Some(src) => {
                     let r = src.store().reader().map_err(|e| before("reading the current file", e.to_string()))?;
                     let mut w = store.writer().map_err(|e| before("writing the temporary file", e.to_string()))?;
-                    let rescue = src.read_only().is_some();
+                    // The rows after the head this session knows are damaged, or of somebody who has the file since.
+                    let now = r.branch(src.branch()).map_err(|e| before("reading the current file", e.to_string()))?;
+                    let ours = now.is_some_and(|b| b.head.seq == src.head().0 && b.head.hash().ok() == Some(src.head().1));
+                    let rescue = src.read_only().is_some() || !ours;
                     let cut = rescue.then(|| (src.branch(), src.head().0));
                     w.copy_all(&r, cut).map_err(|e| before("copying the history", e.to_string()))?;
                     if rescue {
@@ -361,7 +496,7 @@ impl DiskProject {
             let _ = disk::remove_file(&temp);
             return Err(e);
         }
-        let synced = disk::sync_dir(&disk::parent_dir(path));
+        let synced = disk::settle_entry(path);
         let store = Store::open(path, true).map_err(|e| DiskError::Unconfirmed(e.to_string()))?;
         let Opened { project: opened, .. } = Project::open(store, 0, writer).map_err(|e| DiskError::Unconfirmed(e.to_string()))?;
         let identity = disk::retry_transient(|| FileIdentity::at(path)).ok().map(Arc::new);
@@ -372,11 +507,13 @@ impl DiskProject {
         let mut me = Self {
             path: path.to_path_buf(),
             project: opened,
-            lock: Some(lock),
+            lock: Some(Arc::new(lock)),
             identity,
             read_only: None,
             history_damaged: false,
             unconfirmed: false,
+            sent: None,
+            taken: false,
         };
         if let Err(e) = synced {
             // Bound to the new file, but nothing is acknowledged: the next Save confirms it.
@@ -416,13 +553,82 @@ impl DiskProject {
         if let Some(r) = &self.read_only {
             return Err(DiskError::ReadOnly(r.to_string()));
         }
+        if self.taken {
+            return Err(DiskError::ChangedAway(show(&self.path)));
+        }
+        let rows = self.project.prepare_save(ledger)?;
+        self.sent = rows.as_ref().map(Prepared::head);
         Ok(DiskSave {
             path: self.path.clone(),
             identity: self.identity.clone(),
             unconfirmed: self.unconfirmed,
+            lock: self.lock.clone(),
             store: self.project.store().clone(),
-            rows: self.project.prepare_save(ledger)?,
+            rows,
         })
+    }
+
+    /// The file, to be opened again after a write of it failed ([`DiskAgain::open`]). `None` when it may not be
+    /// written anyway.
+    pub fn again(&self) -> Option<DiskAgain> {
+        (self.read_only.is_none() && !self.taken).then(|| DiskAgain {
+            path: self.path.clone(),
+            lock: self.lock.clone(),
+            identity: self.identity.clone(),
+            store: self.project.store().clone(),
+            project: self.project.project_id(),
+            branch: self.project.branch(),
+            head: self.project.head(),
+            sent: self.sent,
+            writer: self.project.writer().to_string(),
+        })
+    }
+
+    /// Take the outcome of [`DiskAgain::open`]: go on with the file opened again, or never write to it again when
+    /// somebody else changed it. The journal beside it counts too: one with a change `ledger` does not have is
+    /// somebody else's.
+    ///
+    /// # Errors
+    /// The file cannot be written now, or ([`DiskProject::taken`]) from here on.
+    pub fn back(&mut self, ledger: &mut Ledger, back: Result<DiskBack, DiskError>) -> Result<(), DiskError> {
+        let back = back.and_then(|b| {
+            let ours = b.beside.iter().all(|tx| ledger.transaction(tx.seq) == Some(tx));
+            if ours { Ok(b) } else { Err(DiskError::ChangedAway(show(&self.path))) }
+        });
+        let back = match back {
+            Ok(b) => b,
+            Err(e) => {
+                if matches!(e, DiskError::ChangedAway(_)) {
+                    self.taken = true;
+                    self.project.refuse_writes(e.to_string());
+                }
+                return Err(e);
+            }
+        };
+        self.lock = Some(back.lock);
+        self.identity = Some(back.identity);
+        if let Some(now) = back.project {
+            self.project.follow(*now);
+            ledger.set_history(self.project.history());
+        }
+        Ok(())
+    }
+
+    /// Whether somebody else changed the file while its drive was away: it is not written to any more, and Save As
+    /// keeps the work.
+    pub fn taken(&self) -> bool {
+        self.taken
+    }
+
+    /// Whether Save As can bring the history along: it is sound, and the file can be read and still has it up to where
+    /// this session left it.
+    fn history_to_copy(&self) -> bool {
+        if self.lock.as_ref().is_some_and(|l| !l.held()) {
+            // Its drive was away: the handle is dead, though the file may be there. If not, the read below says so.
+            let _ = self.project.store().renew();
+        }
+        let (seq, chain) = self.project.head();
+        !self.history_damaged && self.project.chain_of(self.project.branch(), seq).is_ok_and(|c| c == chain)
     }
 
     /// The save `written` is in the file: the project follows it and `ledger` is marked persisted up to it.
@@ -443,8 +649,9 @@ impl DiskProject {
 
     /// Save As `path`: copy this file's history and the pending transactions to a new file and
     /// bind to it. Saving as the file already bound is a plain save. A read-only project can be
-    /// saved as another file (how damaged or locked work is rescued). One whose history is damaged is saved without
-    /// it: `ledger` is then replaced by one whose only step makes the project as it is.
+    /// saved as another file (how damaged or locked work is rescued). One whose history cannot be copied
+    /// (it is damaged, or the file's drive is away or somebody else replaced it) is saved without it: `ledger` is then
+    /// replaced by one whose only step makes the project as it is.
     ///
     /// # Errors
     /// As [`DiskProject::create`]; the project then stays bound to its previous file.
@@ -454,8 +661,8 @@ impl DiskProject {
             return Ok(None);
         }
         let id = self.project.project_id();
-        let (next, unconfirmed) = if self.history_damaged {
-            // Copied, the damage would make the new file read-only too: what is shown is kept, as one step.
+        let (next, unconfirmed) = if !self.history_to_copy() {
+            // Copied, damage would make the new file read-only too: what is shown is kept, as one step.
             let mut whole = without_history(ledger)?;
             let made = Self::create(path, id, &mut whole, None, created_ms, writer)?;
             *ledger = whole;
@@ -525,6 +732,11 @@ impl DiskProject {
 
     /// The lock file, while this project holds the lock.
     pub fn lock_file(&self) -> Option<&Path> {
-        self.lock.as_ref().map(WriterLock::path)
+        self.lock.as_ref().map(|l| l.path())
+    }
+
+    /// The writer lock, while this project has one: what writes beside the file asks it first ([`WriterLock::held`]).
+    pub fn lock(&self) -> Option<&Arc<WriterLock>> {
+        self.lock.as_ref()
     }
 }

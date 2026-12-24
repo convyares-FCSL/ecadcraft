@@ -307,6 +307,29 @@ impl Binding {
         self.disk.as_ref().is_some_and(|d| d.history_damaged())
     }
 
+    /// Whether somebody else changed the file while its drive was away ([`crate::disk::DiskProject::taken`]).
+    pub fn taken(&self) -> bool {
+        self.disk.as_ref().is_some_and(|d| d.taken())
+    }
+
+    /// The file, to be opened again after a write of it failed ([`crate::disk::DiskProject::again`]).
+    pub fn again(&self) -> Option<crate::disk::DiskAgain> {
+        self.disk.as_ref()?.again()
+    }
+
+    /// The file was opened again, or could not be ([`crate::disk::DiskProject::back`]).
+    ///
+    /// # Errors
+    /// No file, or it cannot be written now.
+    pub fn back(&mut self, ledger: &mut Ledger, back: Result<crate::disk::DiskBack, crate::disk::DiskError>) -> Result<(), BindingError> {
+        Ok(self.disk.as_mut().ok_or(BindingError::NoFileYet)?.back(ledger, back)?)
+    }
+
+    /// The bound file and its writer lock, for what is written beside it.
+    pub fn lock(&self) -> Option<(&std::path::Path, &std::sync::Arc<ecad_store::WriterLock>)> {
+        self.disk.as_ref().and_then(|d| Some((d.path(), d.lock()?)))
+    }
+
     /// Where the file stands.
     pub fn status(&self) -> FileStatus {
         let Some(d) = &self.disk else { return FileStatus::default() };
@@ -388,12 +411,9 @@ impl Binding {
         self.disk.as_ref().filter(|d| d.read_only().is_none()).map(|d| crate::journal::beside(d.path()))
     }
 
-    /// The recovery journal beside the bound file, when opening may put its work back: the file may be written, or
-    /// only its being write-protected stops that (not damage or another session).
-    pub fn journal_to_read(&self) -> Option<std::path::PathBuf> {
-        let d = self.disk.as_ref()?;
-        let ours = matches!(d.read_only(), None | Some(crate::disk::ReadOnly::NotWritable(_)));
-        ours.then(|| crate::journal::beside(d.path()))
+    /// The recovery journal beside the bound file, whether or not this session may write it.
+    pub fn journal_beside(&self) -> Option<std::path::PathBuf> {
+        self.disk.as_ref().map(|d| crate::journal::beside(d.path()))
     }
 
     /// Whether this session may write the bound file.

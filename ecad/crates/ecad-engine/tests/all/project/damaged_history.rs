@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 
 use crate::common::{H, pts, small_project, tmp_dir};
 use ecad_canvas::Session;
-use ecad_engine::project::autosave::{AT_MOST, IDLE_AFTER, Saving};
+use ecad_engine::background::{At, Jobs};
+use ecad_engine::project::autosave::{AT_MOST, CHECK_AGAIN, CHECK_HOLDS, IDLE_AFTER, Saving};
 use ecad_engine::{Persistence, ProjectHandle};
 use ecad_file::chunks::{ModelMeta, build_full};
 use ecad_file::schema::RowKind;
@@ -144,4 +145,46 @@ fn a_sound_file_is_written_once_its_history_is_checked() {
         h.project.autosave(&mut h.s, now + IDLE_AFTER);
     }
     panic!("not written");
+}
+
+/// Over a slow network the check can take minutes. Work does not stay out of the file that long, and the file is checked
+/// all the same.
+#[test]
+fn a_check_that_takes_long_makes_way_for_a_write_and_starts_again_when_work_stops() {
+    let path = with_snapshot_changed("slow-history", 304, renamed);
+    // The background pool is busy, so the check is under way until this is dropped.
+    let (busy, wait) = std::sync::mpsc::channel::<()>();
+    let wait = std::sync::Arc::new(std::sync::Mutex::new(wait));
+    let mut jobs = Jobs::default();
+    for _ in 0..256 {
+        let wait = wait.clone();
+        jobs.spawn(At { project: ecad_model::ProjectId(0), head: 0 }, move || {
+            let _ = wait.lock().unwrap().recv();
+        });
+    }
+    let (mut h, _) = open(&path);
+    let before = rows(&path);
+    h.run("wire", json!({"points": pts(&[(0.0, 50.0), (30.0, 50.0)])})).unwrap();
+    let now = Instant::now();
+    let due = now + IDLE_AFTER;
+    for at in [now, due, due + CHECK_HOLDS / 2] {
+        h.project.autosave(&mut h.s, at);
+        assert_eq!(h.p(|p| p.saving()), Saving::Writing);
+    }
+    assert!(rows(&path) == before, "it waits for the check at first");
+    let written = due + CHECK_HOLDS;
+    for _ in 0..2000 {
+        h.project.autosave(&mut h.s, written);
+        if h.p(|p| p.saving()) == Saving::Saved {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(h.p(|p| p.saving()), Saving::Saved);
+    drop(busy);
+    checked(&mut h);
+    assert_eq!(why_read_only(&mut h), None, "no check is under way");
+    h.project.autosave(&mut h.s, written + CHECK_AGAIN);
+    checked(&mut h);
+    assert!(why_read_only(&mut h).is_some(), "checked after all");
 }

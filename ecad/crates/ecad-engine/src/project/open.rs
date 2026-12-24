@@ -306,11 +306,7 @@ impl Project {
         // Words in values that stay text: read once on open, never per commit.
         o.binding.refuse_unknown_words(ecad_electrical::checks::words_check::check(ledger.document(), &ecad_drawing_style::REGISTRY));
         // Work the file did not get is put back from the journal before anything is shown.
-        let back = if reading {
-            super::journal::BroughtBack::default()
-        } else {
-            super::journal::bring_back(&o.binding, settings.dir(), &mut ledger, seed.rotate_left(32))
-        };
+        let back = super::journal::bring_back(&o.binding, settings.dir(), &mut ledger, seed.rotate_left(32));
         let default_layer = ledger.document().drawing_layer().ok_or_else(|| E::Other("no layer 0".into()))?;
         let pages: Vec<PageId> = ledger.document().page_order().to_vec();
         // A fresh ID stream for this session, never reissuing the file's IDs.

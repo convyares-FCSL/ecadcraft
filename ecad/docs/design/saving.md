@@ -63,17 +63,59 @@ dialog, and it is said once.
 | The disk is full | tries again; the write that failed left the file as it was |
 | The file is read-only or locked by another program | tries again |
 | The file was moved, deleted or replaced by another | never writes to a file it did not open; Save As makes a new one |
-| The folder is gone, or its drive is | tries again, in case the drive comes back |
+| The folder is gone, or its drive is | tries again, in case the drive comes back ([A network drive](#a-network-drive)) |
 
 - **A second place for the journal.** When the folder of the file cannot be trusted (the file is not there any
   more, or the journal beside it cannot be written), the journal goes to ECAD's settings folder,
   `recovery/<project ID>.journal`. The next open of the project, wherever its file is then, finds it.
 - **Closing while the file cannot be written** keeps the journal and asks nothing: the changes are put back when the
   project is opened again.
-- **ECAD asks before closing only when closing would lose work**: neither the file nor a journal can be written, or
-  the project was opened read-only and changed.
+- **ECAD asks before closing only when closing would lose work**: neither the file nor a journal can be written,
+  the project was opened read-only and changed, or somebody else has the file or changed it while its drive was away
+  (there is a journal, but it does not fit their file).
 - **A journal that does not follow the file** (the file was replaced by an older copy or a copy that went another way) is
   never applied. It is kept beside, with `.refused` added to its name, and the open says so.
+
+- **A project opened read-only** (a second window, an agent with writes off, a damaged or write-protected file) shows
+  the work a journal has and the file does not, and says how many changes that is. It changes no journal.
+
+## A network drive
+
+A network drive differs from a disk in two ways.
+
+**It may not flush a folder.** New and Save As write a file under a temporary name, flush it, rename it and flush the
+folder, so that the name is there after a power cut too. A Windows share cannot do the last step. Where the system
+says so (error 1 or 50), the file is flushed once more under its new name and counts as saved. Any other error
+still means that the save is not confirmed.
+
+**It goes and comes back**, and nothing says so. Every handle on it is then dead for good, and the server has let
+go of the lock, so another session may open the file and write it. So:
+
+1. **Every write asks for the lock first**, also when nothing seemed to happen. The journal beside the file is made,
+   opened again or deleted only under the lock too.
+2. **Each new try opens the file again**: the lock first, then the file on a new handle, then three questions. Is it the
+   same project? Is its head one this session wrote? Does the journal beside it hold only this session's changes?
+   Nothing is written before the answers.
+3. **Yes to all three**: the changes are written, the journal comes back from the settings folder, and the bar says
+   **Saved**.
+4. **Another session has the lock**: nothing is written, the bar says so, and ECAD tries again until that session closes
+   the file.
+5. **Somebody changed the file, or took the journal and went on**: this session never writes to it again. The bar says so
+   in one sentence, the changes stay in the journal in the settings folder, and Save As makes a copy with all of them.
+   ECAD never joins the two by itself.
+
+- **Between the questions and the write** nobody else can come in, because the lock is held. If the drive goes again just
+  then, the handles die with the lock. The branch head is checked once more inside the write transaction.
+- **A save whose answer got lost** when the drive went may be in the file or not. Both heads are known, so
+  either counts as this session's own.
+- **The journals.** The one beside the file stays behind when the drive goes, and a whole one is made in the settings
+  folder. When the file is this session's again, the first is written over or deleted, and then the second goes.
+- **Save As while the drive is away** cannot copy the history, which is in the file. The new file holds the drawing as it is,
+  and ECAD says that the history is not in it. The same goes when the file there is no longer the one this session knew.
+- **After Save As** the journal is beside the new file at once, also when that file is not confirmed yet. The old file's
+  journal is deleted when the new file is confirmed. When it cannot be deleted, ECAD says so.
+
+This is tested with a simulated drive (`ecad_store::dev::drive`).
 
 ## A file that is damaged
 
@@ -91,6 +133,10 @@ before its snapshot), on a busy 14-core computer (load 13 to 18):
 - **The background check holds nothing up.** It runs on the background pool, and work goes on. A write that falls due
   meanwhile waits for the answer, with the changes safe in the journal, so a damaged file is not written to. What needs the
   file at once (closing, Save As, a release, a branch action) does not wait: it is what the person asked for.
+- **A write waits for it 10 s at most.** The large project's check ends within that on a local disk. Over a slow network
+  it can take minutes, and work that stays out of the file that long is a greater risk than one more write to a file that
+  may be damaged already: a write only adds. So the check stops and the write is made. The check starts again, from the
+  beginning, once the file has everything and nothing has been changed for 60 s.
 - **When it finds damage** the project becomes read-only and says so once, in one sentence. Save As keeps the drawing
   in a new, sound file, without the history.
 - **The last row is not for the released app.** Those are worked out by the program from the drawing, and opening builds the
@@ -114,7 +160,7 @@ the bottom bar offers Save As, and the next start brings it back.
 ## How it is built
 
 A write has three parts (`ecad-file`): `prepare_save` reads the project and makes the rows; `DiskSave::write` checks
-that the file is still the one opened, writes the rows, and lets go of the file; `finish_save` marks the changes as
+that the file is still the one opened and its lock still held, writes the rows, and lets go of the file; `finish_save` marks the changes as
 written. The first and last are short and run where the project is changed. The middle one touches nothing of the project,
 so work goes on meanwhile. Only one write is made at a time: anything that needs the file waits for the one under way first.
 The file may be read while it is written: `ecad-store` keeps its handle until no read is open on it. What the steps
