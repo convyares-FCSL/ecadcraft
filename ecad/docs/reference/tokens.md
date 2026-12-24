@@ -287,6 +287,7 @@ Tool icons echo the schematic.
 | `icon.filter` | Filter | A funnel (the ribbon) |
 | `icon.table` | Table | A grid with a header row (the ribbon) |
 | `icon.cube` | 3D | A cube in three faces (the ribbon) |
+| `icon.image` | Image | A framed landscape, two hills under a sun (a picture on a page) |
 
 # Drawing style
 

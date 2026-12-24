@@ -16,7 +16,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("grip", "Grip Edit", |_, _| Err(bad("grip", "click a grip, or use grip.stretch or grip.option"))),
         CommandSpec::new("grip.stretch", "Grip Stretch", run_stretch)
-            .params("{handle?, handles?, index, to} | {grips: [[handle, index], ...], delta, handles?, copy?}"),
+            .params("{handle?, handles?, index, to, free? (an image does not keep its shape)} | {grips: [[handle, index], ...], delta, handles?, copy?, free?}"),
         CommandSpec::new("grip.option", "Grip Option", run_option)
             .params("{handle, index, option: addVertex|removeVertex|toArc|toLine|lengthen|radius, to?, value? (the change in length; the radius)}"),
     ]
@@ -52,7 +52,7 @@ fn run_stretch(s: &mut Session, p: &Value) -> Result<Value> {
         None => point_req(cmd, p, "to")? - from,
     };
     let others = if p.get("handles").is_some() { targets(s, p)? } else { s.selection() };
-    let changed = stretch(s, &hot, &others, by, bool_or(p, "copy", false))?;
+    let changed = stretch(s, &hot, &others, &By { by, free: bool_or(p, "free", false) }, bool_or(p, "copy", false))?;
     if changed.is_empty() {
         return Err(bad(cmd, "nothing would be left of the shape, or it can't be changed"));
     }
@@ -71,9 +71,15 @@ fn run_option(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({ "handle": h.hex() }))
 }
 
+/// How far grips are dragged, and whether a picture may lose its shape.
+pub(super) struct By {
+    pub(super) by: Vec2,
+    pub(super) free: bool,
+}
+
 /// The shapes as they would be with the grips `hot` moved `by`, and with them the grips of `others` on the same points, so
 /// that what is joined stays joined. Shapes on locked layers, and those of which nothing would be left, are not among them.
-pub(super) fn stretched(s: &Session, hot: &[(Handle, usize)], others: &[Handle], by: Vec2) -> Vec<(Handle, EntityKind)> {
+pub(super) fn stretched(s: &Session, hot: &[(Handle, usize)], others: &[Handle], &By { by, free }: &By) -> Vec<(Handle, EntityKind)> {
     let Ok(d) = s.doc() else { return Vec::new() };
     let mut moves: Vec<(Handle, Vec<(usize, Vec2)>)> = Vec::new();
     let mut add = |h: Handle, grip: usize, to: Vec2| match moves.iter_mut().find(|(x, _)| *x == h) {
@@ -95,7 +101,7 @@ pub(super) fn stretched(s: &Session, hot: &[(Handle, usize)], others: &[Handle],
     let moved = |h: Handle, grips: Vec<(usize, Vec2)>| {
         let mut kind = None;
         for (grip, to) in grips {
-            kind = stretch_grip(kind.as_ref().unwrap_or(&d.entity(h)?.kind), grip, to).or(kind);
+            kind = stretch_grip(kind.as_ref().unwrap_or(&d.entity(h)?.kind), grip, to, free).or(kind);
         }
         kind.map(|kind| (h, kind))
     };
@@ -103,7 +109,7 @@ pub(super) fn stretched(s: &Session, hot: &[(Handle, usize)], others: &[Handle],
 }
 
 /// Makes the change of [`stretched`], or copies changed so; the shapes changed or made.
-pub(super) fn stretch(s: &mut Session, hot: &[(Handle, usize)], others: &[Handle], by: Vec2, copy: bool) -> Result<Vec<Handle>> {
+pub(super) fn stretch(s: &mut Session, hot: &[(Handle, usize)], others: &[Handle], by: &By, copy: bool) -> Result<Vec<Handle>> {
     let changes = stretched(s, hot, others, by);
     let d = s.doc_mut()?;
     let mut out = Vec::with_capacity(changes.len());
@@ -135,7 +141,9 @@ impl Session {
         let shapes = hex(&all);
         let point = |p: Vec2| json!([p.x, p.y]);
         let (cmd, params) = match mode {
-            GripMode::Stretch => ("grip.stretch", json!({ "handle": h.hex(), "handles": shapes, "index": grip, "to": point(to) })),
+            GripMode::Stretch => {
+                ("grip.stretch", json!({ "handle": h.hex(), "handles": shapes, "index": grip, "to": point(to), "free": self.shift_down }))
+            }
             GripMode::Move => ("move", json!({ "handles": shapes, "from": point(base), "to": point(to) })),
             GripMode::Rotate => {
                 ("rotate", json!({ "handles": shapes, "base": point(base), "angle": crate::own::session::to_degrees(base.angle_to(to)) }))

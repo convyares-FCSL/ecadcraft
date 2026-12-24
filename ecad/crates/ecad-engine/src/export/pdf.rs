@@ -5,8 +5,10 @@
 //!   what lies on its own sheet.
 //! - Lines are strokes, not pictures. Text is text in its embedded font (it can be selected and searched); a font
 //!   whose licence forbids embedding, or that cannot be embedded, is drawn as outlines.
+//! - An image is in the file once, however many sheets show it: a JPEG as its own bytes, a PNG with what is seen
+//!   through. It keeps its colours in black too, and lies under everything else.
 //! - Each drawing layer is a PDF layer a reader can switch off.
-//! - `mono` prints everything in black.
+//! - `mono` prints everything else in black.
 //!
 //! Excluded: which sheets a book has and how it is split into files ([`super::printbook`]).
 
@@ -14,12 +16,13 @@ use std::collections::{BTreeMap, HashMap};
 
 use craft_pdf::write::backend as kr;
 use craft_pdf::write::{Metadata, WriteError, Writer, guard};
-use ecad_canvas::doc::Drawing;
 use ecad_canvas::doc::color::Rgb;
+use ecad_canvas::doc::{Drawing, Picture};
 use ecad_canvas::fonts::{Face, SubsetEmbedding};
 use ecad_canvas::geom::{Bounds2, Vec2};
 use ecad_canvas::render::{DisplayList, Kind, Options as Draw, PlotText, build};
-use kr::geom::{PathBuilder, Point, Transform};
+use kr::geom::{PathBuilder, Point, Size, Transform};
+use kr::image::Image;
 use kr::optional_content::OcgId;
 use kr::page::PageSettings;
 use kr::paint::{Fill, FillRule, LineCap, LineJoin, Stroke};
@@ -108,7 +111,7 @@ fn file(d: &Drawing, sheets: &[Sheet], look: Look, text: bool) -> Result<Vec<u8>
             ..kr::SerializeSettings::default()
         };
         let mut w = Writer::new(settings, meta);
-        let mut shared = Shared { fonts: Fonts { on: text, by_data: HashMap::new() }, layers: BTreeMap::new() };
+        let mut shared = Shared { fonts: Fonts { on: text, by_data: HashMap::new() }, layers: BTreeMap::new(), images: HashMap::new() };
         // Sheets of one scale and height are drawn from the same marks.
         let mut drawn: Option<(View, DisplayList)> = None;
         for s in sheets {
@@ -185,6 +188,57 @@ struct Shared {
     fonts: Fonts,
     /// The PDF layer of each drawing layer used, by its place in the layer table.
     layers: BTreeMap<u32, OcgId>,
+    /// The images shown, by the hash of their bytes; `None` for one that cannot be read.
+    images: HashMap<[u8; 32], Option<Placeable>>,
+}
+
+/// An image as the file holds it, and which way up its bytes are.
+#[derive(Clone)]
+struct Placeable {
+    image: Image,
+    /// As a camera's data says it: 1 is upright.
+    way_up: u16,
+}
+
+impl Placeable {
+    /// The picture as its own bytes where the writer takes them, else as its pixels.
+    fn of(p: &Picture) -> Option<Placeable> {
+        let bytes = p.source.bytes.as_ref()?;
+        let data = || kr::Data::from(bytes.to_vec());
+        let jpeg = bytes.starts_with(&[0xFF, 0xD8]);
+        let own = match (jpeg, turned_in_data(bytes)) {
+            (true, _) => Image::from_jpeg(data(), true).ok(),
+            (false, false) => Image::from_png(data(), true).ok(),
+            (false, true) => None,
+        };
+        if let Some(image) = own {
+            let way_up = if jpeg { craft_image_codecs::jpeg_probe::strict_exif_orientation(bytes) } else { 1 };
+            return Some(Placeable { image, way_up });
+        }
+        let pixels = ecad_canvas::pictures::read(bytes, u32::MAX)?;
+        let [w, h] = pixels.px;
+        Some(Placeable { image: Image::from_rgba8(pixels.rgba, w, h), way_up: 1 })
+    }
+
+    /// Where the upper left, upper right and lower left corner of the bytes' own rows lie, of a picture's `corners`
+    /// as it is shown (the upper left, then clockwise).
+    fn rows(&self, [tl, tr, br, bl]: [Vec2; 4]) -> [Vec2; 3] {
+        match self.way_up {
+            2 => [tr, tl, br],
+            3 => [br, bl, tr],
+            4 => [bl, br, tl],
+            5 => [tl, bl, tr],
+            6 => [tr, br, tl],
+            7 => [br, tr, bl],
+            8 => [bl, tl, br],
+            _ => [tl, tr, bl],
+        }
+    }
+}
+
+/// Whether a PNG carries camera data, which may say it is turned.
+fn turned_in_data(bytes: &[u8]) -> bool {
+    bytes.windows(4).any(|w| w == b"eXIf")
 }
 
 struct Fonts {
@@ -248,7 +302,8 @@ fn page(w: &mut Writer, d: &Drawing, view: &View, list: &DisplayList, shared: &m
 fn draw(pen: &mut Pen<'_, '_>, view: &View, list: &DisplayList, shared: &mut Shared) -> Result<(), Failure> {
     let texts: HashMap<u32, &PlotText> = list.texts.iter().filter(|t| t.glyph.id != 0).map(|t| (t.mark, t)).collect();
     let sheet = Bounds2::new(Vec2::ZERO, view.paper);
-    for (i, mark) in (0u32..).zip(&list.marks) {
+    let (under, over): (Vec<_>, Vec<_>) = (0u32..).zip(&list.marks).partition(|(_, m)| m.kind == Kind::Picture);
+    for (i, mark) in under.into_iter().chain(over) {
         let pts: Vec<Vec2> = list.points(mark).iter().map(|p| view.at(*p)).collect();
         let width = f64::from(mark.lw) * PT;
         if pts.is_empty()
@@ -261,6 +316,15 @@ fn draw(pen: &mut Pen<'_, '_>, view: &View, list: &DisplayList, shared: &mut Sha
         let ink = Ink { rgb: if mark.kind == Kind::Mask { PAPER } else { mark.display_rgb(PAPER) }, width: width as f32 };
         match mark.kind {
             Kind::Polyline => pen.line(&pts, ink),
+            Kind::Picture => {
+                let Some(p) = list.picture(i as usize) else { continue };
+                let held = shared.images.entry(p.source.key).or_insert_with(|| Placeable::of(p)).clone();
+                match (held, pts.first_chunk::<4>()) {
+                    (Some(image), Some(corners)) => pen.image(&image, *corners),
+                    // It cannot be read: the line round it says that it is there.
+                    _ => pen.line(&pts, ink),
+                }
+            }
             Kind::Point => {
                 let r = width.max(DOT_PT) / 2.0;
                 let Some(c) = pts.first() else { continue };
@@ -359,6 +423,20 @@ impl Pen<'_, '_> {
             self.s.set_fill(Some(fill_of(ink.rgb)));
             self.s.draw_path(&path);
         }
+    }
+
+    /// Draw an image between its corners.
+    fn image(&mut self, p: &Placeable, corners: [Vec2; 4]) {
+        self.flush();
+        let [o, right, down] = p.rows(corners);
+        let (x, y) = (right - o, down - o);
+        let Some(size) = Size::from_wh(1.0, 1.0) else { return };
+        if x.x * y.y - x.y * y.x == 0.0 {
+            return;
+        }
+        self.s.push_transform(&Transform::from_row(x.x as f32, x.y as f32, y.x as f32, y.y as f32, o.x as f32, o.y as f32));
+        self.s.draw_image(p.image.clone(), size);
+        self.s.pop();
     }
 
     /// Write one glyph as text: at size 1, placed by its own axes (one em along each).

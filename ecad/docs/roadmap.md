@@ -143,7 +143,7 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | FIL-12 W | A damaged file opens read-only at what is still sound | Built | Owner |
 | FIL-14 W | Each cable slash remembers which cores it shows | Built | Design |
 | FIL-15 W | A printed language held by the project, apart from the app's language | Built | Owner |
-| FIL-28 W | Images in a project (a logo, now and then a device photo, a nameplate or a switch setting) kept as items of their own in the file, named by a link in the history: each stored once, made smaller when added unless **Keep original** is ticked, read only when its page is shown, listed with size and use, and a **Clean up** for what no page, undo or issue needs; attachments must fit later | Partly: images are kept, made smaller, listed in Library ▸ Images, linked to devices, checked and cleaned up, and an image's place on a page is stored. To do: draw it on the page, in the window, in pictures and in the PDF, and place, move and size it by hand. With DRW-26 for logos | Owner |
+| FIL-28 W | Images in a project (a logo, now and then a device photo, a nameplate or a switch setting) kept as items of their own in the file, named by a link in the history: each stored once, made smaller when added unless **Keep original** is ticked, read only when its page is shown, listed with size and use, and a **Clean up** for what no page, undo or issue needs; attachments must fit later | Built: images are kept, made smaller, listed in Library ▸ Images, checked and cleaned up; placed on a page by hand or by command, moved, sized and turned there, and drawn in the window, in pictures and in the PDF, each held once; a device's own images are in its panel. With DRW-26 for logos | Owner |
 | FIL-31 W | No code kept for old files before 0.5.0: a file of another version is refused with one plain sentence, and the read-only opening of older files, the notes on old formats and the pinned hashes of record versions 2 to 12 go | Built | Owner |
 | FIL-33 | A drawing from 3D is in the file at once, as an added image is, so a crash in the 2 seconds before the write cannot lose it | The recovery journal holds steps, not files: read in the code, not tried | Found by the devices lane |
 
@@ -222,6 +222,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-51 ✓ | An accessory just added has no description until one is typed | Built | Review |
 | DEV-52 | A strip's part uses the Qty and Pack size typed for it, and its jumper bars of one part number from two suppliers show both | Qty and pack are ignored; the first bar's supplier is shown | Review |
 | DEV-60 | The tick **Consumable** on a strip's accessories, an enclosure's part and a gland type's part, as other parts have it | Only a device's part and part lines, items and what is drawn as a run have it | Review |
+| DEV-61 | Paste onto another page than the one copied from: a symbol, a wire, a text or an image | Refused with a sentence; paste works on the same page | Found by the devices lane |
 
 **Terminals**
 

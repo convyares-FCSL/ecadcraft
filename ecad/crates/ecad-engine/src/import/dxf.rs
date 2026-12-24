@@ -346,7 +346,7 @@ impl Walk<'_> {
             }
             EntityKind::Wipeout(_) => self.skip("wipeouts"),
             // Placed by [`Walk::walk`].
-            EntityKind::Insert(_) | EntityKind::Point(_) => self.skip("other shapes"),
+            EntityKind::Insert(_) | EntityKind::Point(_) | EntityKind::Picture(_) => self.skip("other shapes"),
         }
     }
 

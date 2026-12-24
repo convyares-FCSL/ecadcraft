@@ -270,6 +270,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
                 ImagesRun::Add => Command("addimage"),
                 ImagesRun::Replace => Command("replaceimage"),
                 ImagesRun::Remove => Command("removeimage"),
+                ImagesRun::Place => Command("placeimage"),
                 ImagesRun::GoTo => Window(GO_TO),
                 ImagesRun::CleanUp => Command("cleanupimages"),
             },

@@ -175,6 +175,8 @@ fn entities(d: &Drawing, e: &Entity, handle: Option<u64>) -> Vec<m::Entity> {
             let line = |(i, t): (usize, Text)| entity(d, &Entity { kind: EntityKind::Text(t), ..e.clone() }, handle.filter(|_| i == 0));
             t.lines().into_iter().enumerate().map(line).collect()
         }
+        // A DXF names its images' files and does not hold them: the export leaves them out.
+        EntityKind::Picture(_) => Vec::new(),
         _ => vec![entity(d, e, handle)],
     }
 }
@@ -194,6 +196,7 @@ fn entity(d: &Drawing, e: &Entity, handle: Option<u64>) -> m::Entity {
         EntityKind::Point(p) => m::EntityKind::Point { location: point(p.p), angle: degrees(p.angle) },
         EntityKind::Solid(s) => m::EntityKind::Solid { corners: s.corners.map(point) },
         EntityKind::Wipeout(w) => m::EntityKind::Wipeout(mask(w)),
+        EntityKind::Picture(p) => m::EntityKind::Point { location: point(p.center.to3(0.0)), angle: 0.0 },
         EntityKind::LwPolyline(p) => m::EntityKind::LwPolyline(m::LwPolyline {
             vertices: p
                 .vertices

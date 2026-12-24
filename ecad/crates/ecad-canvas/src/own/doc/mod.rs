@@ -17,6 +17,7 @@ mod entity;
 mod fill;
 mod header;
 pub mod library;
+mod picture;
 mod store;
 mod tables;
 
@@ -27,6 +28,7 @@ pub use entity::{
 };
 pub use fill::{DOT, Fill, FillPattern, MIN_SPACING, fill_dots, fill_lines};
 pub use header::{HVal, Header};
+pub use picture::{Picture, Source};
 pub use store::EntityStore;
 pub use tables::{Block, Group, Layer, Linetype, NamedList, NamedMap, TextStyle};
 

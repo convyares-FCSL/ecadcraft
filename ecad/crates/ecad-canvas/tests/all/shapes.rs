@@ -160,7 +160,7 @@ fn drags(kind: &EntityKind) -> String {
         let grip = kind.grips().get(i).copied().unwrap_or_default();
         for by in [Vec2::new(3.0, -1.5), Vec2::ZERO, Vec2::new(f64::NAN, 0.0)] {
             let to = grip + by;
-            out += &format!("{:?}", stretch_grip(kind, i, to));
+            out += &format!("{:?}", stretch_grip(kind, i, to, false));
             for a in grip_actions(kind, i) {
                 for value in [None, Some(1.25), Some(-1e6)] {
                     out += &format!("{a:?} {:?}", grip_action(kind, i, a, Some(to), value));
