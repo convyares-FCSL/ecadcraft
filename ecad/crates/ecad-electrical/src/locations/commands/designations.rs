@@ -548,6 +548,8 @@ pub struct DesignationRow {
     /// How many pages are in it: a page that names it, one that takes it from its enclosure (a layout
     /// page) or from the project default, and one that shows a device that has it. Each page counts once.
     pub pages: usize,
+    /// How many pages are in it or in an entry under it. Each page counts once.
+    pub pages_under: usize,
     /// Whether it is a location with an enclosure.
     pub enclosure: bool,
     /// Whether it is the project default.
@@ -575,6 +577,21 @@ impl DesignationRow {
             true if !self.unused => crate::checks::Sentence::new("what is under it"),
             _ => counts.sentence(),
         }
+    }
+
+    /// What uses `branch`, an entry and everything under it in tree order, as one sentence.
+    pub fn said_of_branch(branch: &[DesignationRow]) -> crate::checks::Sentence {
+        let sum = |of: fn(&DesignationRow) -> usize| branch.iter().map(of).sum();
+        designations::Counts {
+            devices: branch.first().map_or(0, |r| r.under),
+            boxes: sum(|r| r.boxes),
+            pages: branch.first().map_or(0, |r| r.pages_under),
+            overrides: sum(|r| r.overrides),
+            items: sum(|r| r.items),
+            cables: sum(|r| r.cables),
+            project: branch.iter().any(|r| r.default),
+        }
+        .sentence()
     }
 }
 
@@ -631,12 +648,15 @@ pub fn rows(doc: &Document, uses: &Uses, only: Option<Aspect>) -> DesignationsRe
         let tree = Tree::of(doc.project(), a);
         let listed = tree.entries();
         let needed = needed(doc, uses, a, &tree, &listed);
-        // Each device counts at its own entry and at every one above it.
-        let mut under: BTreeMap<u128, usize> = BTreeMap::new();
+        // Each device and page counts at its own entry and at every one above it.
+        let mut under: BTreeMap<u128, (usize, BTreeSet<ecad_model::PageId>)> = BTreeMap::new();
         for e in &listed {
             let n = uses.counts(a, &e.key).devices;
+            let on = pages.get(&e.key);
             for x in tree.above(id_of(e)) {
-                *under.entry(x).or_default() += n;
+                let (devices, all) = under.entry(x).or_default();
+                *devices += n;
+                all.extend(on.into_iter().flatten());
             }
         }
         let entries = listed
@@ -648,7 +668,8 @@ pub fn rows(doc: &Document, uses: &Uses, only: Option<Aspect>) -> DesignationsRe
                 DesignationRow {
                     default: default.as_ref() == Some(&e.key),
                     enclosure: enclosure_of(doc, a, &e.key).is_some(),
-                    under: under.get(&id).copied().unwrap_or_default(),
+                    under: under.get(&id).map_or(0, |u| u.0),
+                    pages_under: under.get(&id).map_or(0, |u| u.1.len()),
                     key: e.key,
                     parent: e.parent,
                     depth: e.depth,

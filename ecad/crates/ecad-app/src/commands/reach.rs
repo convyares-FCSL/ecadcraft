@@ -152,6 +152,7 @@ pub const fn of_app(app: App) -> Reach {
         App::UpdateSymbol => Command("symbolupdate"),
         App::UpdateStarters => Command("starterupdate"),
         App::PlcRacks => Command("plcracks"),
+        App::Structure(r) => of_shell(ShellRun::Structure(r)),
         App::Continuation => Command("place"),
         App::AgentPanel => Window("the person's view of agent sessions; an agent reads its own with agentsession"),
         App::Coming => Window(NOT_BUILT),
@@ -277,9 +278,12 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             PartsRun::Item => Command("bomitem"),
         },
         ShellRun::Structure(r) => match r {
-            StructureRun::AddLocation | StructureRun::AddFunction => Command("designationadd"),
+            StructureRun::AddLocation | StructureRun::AddFunction | StructureRun::AddUnder | StructureRun::AddBeside => Command("designationadd"),
             StructureRun::Remove | StructureRun::RemoveUnused => Command("designationremove"),
             StructureRun::Merge => Command("designationmerge"),
+            StructureRun::MoveUp | StructureRun::MoveUnder | StructureRun::MoveTo => Command("designationmove"),
+            StructureRun::MakeDefault => Command("projectprops"),
+            StructureRun::ShowDevices => Command("devices"),
         },
     }
 }

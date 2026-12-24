@@ -522,8 +522,8 @@ impl TableSource for Kinds {
     }
     fn cell(&self, key: u32, col: ColumnId) -> Cell {
         match (key, col.0) {
-            (1, 0) => Cell::Tree { depth: 0, open: Some(self.open), text: "L1".into() },
-            (2, 0) => Cell::Tree { depth: 1, open: None, text: "L2".into() },
+            (1, 0) => Cell::Tree { depth: 0, open: Some(self.open), text: "L1".into(), set: false },
+            (2, 0) => Cell::Tree { depth: 1, open: None, text: "L2".into(), set: false },
             (k, 1) => Cell::Input(self.kind.get(k as usize - 1).cloned().unwrap_or_default()),
             _ => Cell::Empty,
         }

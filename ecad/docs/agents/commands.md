@@ -72,7 +72,7 @@ with `set` (the devices that took the value) and `conflicts` (each with `device`
 Every parameter that names a location or function takes its key, its full designation (`+SITE+ROOM+CP1`), or one level
 alone while only one entry has it; several are refused, naming each. `designations` lists both trees in tree order, each row
 with `key`, `parent`, `depth`, `code` (its own level), `designation` (the full one), `devices`, `under` (the devices at it and
-below) and `enclosure`; `under` and `search` narrow it. `designationadd` adds the levels that are not there (or under
+below), `pages`, `pages_under` and `enclosure`; `under` and `search` narrow it. `designationadd` adds the levels that are not there (or under
 `parent`), `designationedit` renames an entry's own level, `designationmove` puts it under `parent` (`null`: the top level),
 `designationmerge` answers every pair in `merged`, and `designationremove` takes `children: true` for a whole branch and
 answers what went in `removed`. No device is written by a rename or a move.

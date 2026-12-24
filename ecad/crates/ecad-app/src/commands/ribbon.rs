@@ -175,8 +175,19 @@ pub enum StructureRun {
     Remove,
     /// Remove every entry nothing uses.
     RemoveUnused,
-    /// Merge the picked entry into another, by its code.
+    /// Merge the picked entry into another, picked from the list.
     Merge,
+    /// Type a new entry under the picked one, or beside it.
+    AddUnder,
+    AddBeside,
+    /// Move the picked entry, with everything under it: up a level, under the one above it, or to an entry picked.
+    MoveUp,
+    MoveUnder,
+    MoveTo,
+    /// Make the picked entry the project's own.
+    MakeDefault,
+    /// Devices, searched for the picked entry.
+    ShowDevices,
 }
 
 /// Why the parts list cannot be seen on its sheet from here.
@@ -1040,7 +1051,7 @@ const STRUCTURE: &[Group] = &[
         2,
         &[
             b("Merge into", Icon::Connect, None, Run::Shell(ShellRun::Structure(StructureRun::Merge))),
-            b("Remove", Icon::Delete, None, Run::Shell(ShellRun::Structure(StructureRun::Remove))),
+            b("Remove", Icon::Delete, Some("action.delete"), Run::Shell(ShellRun::Structure(StructureRun::Remove))),
             b("Remove unused", Icon::Delete, None, Run::Shell(ShellRun::Structure(StructureRun::RemoveUnused))),
         ],
         &[],

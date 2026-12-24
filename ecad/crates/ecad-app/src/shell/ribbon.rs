@@ -1014,7 +1014,8 @@ impl App {
 /// can do nothing says why in the bottom bar.
 pub(crate) fn run_row_keys(t: &mut App, ctx: &egui::Context) {
     let groups = ribbon::groups(t.shell.state.workspace, t.shell.state.tab(), t.page_type());
-    for b in groups.iter().flat_map(|g| g.buttons.iter()).filter(|b| matches!(b.run, Run::Shell(ShellRun::Row(_)))) {
+    let on_a_row = |b: &&Button| matches!(b.run, Run::Shell(ShellRun::Row(_) | ShellRun::Structure(_)));
+    for b in groups.iter().flat_map(|g| g.buttons.iter()).filter(on_a_row) {
         if b.key.is_some_and(|id| crate::shell::keymap::take(ctx, id)) {
             match enabled(t, b) {
                 Ok(()) => t.ribbon_run(b.run),
