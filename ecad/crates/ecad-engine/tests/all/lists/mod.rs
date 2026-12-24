@@ -2,4 +2,5 @@
 
 mod devices;
 mod files;
+mod io;
 pub(crate) mod xlsx;

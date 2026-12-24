@@ -1085,6 +1085,8 @@ pub struct Scope {
     all_wires: bool,
     /// Devices whose tag changed: their sub-parts and the cards named by their slot print it.
     retagged: BTreeSet<DeviceId>,
+    /// Devices whose location changed: their sub-parts with none of their own move with them.
+    moved: BTreeSet<DeviceId>,
     /// How sub-parts or slot-named cards print changed: every such row.
     all_named: bool,
     /// A required-field rule or the standard changed: the required-blank rows read the rules again.
@@ -1118,6 +1120,7 @@ impl Scope {
             && !self.orders
             && !self.all_wires
             && self.retagged.is_empty()
+            && self.moved.is_empty()
             && !self.all_named
             && !self.rules
             && !self.lists
@@ -1179,8 +1182,10 @@ impl Scope {
                     self.retagged.insert(*id);
                 }
                 // A sub-part with no location set by hand is where its device is: it moves with it.
-                if before.map(|d| d.location) != after.map(|d| d.location) {
-                    self.devices.extend(doc.sub_parts_of(*id));
+                if let (Some(b), Some(a)) = (before, after)
+                    && b.location != a.location
+                {
+                    self.moved.insert(*id);
                 }
                 // A strip's own level labels name the wire rows ending on its terminals.
                 let labels = |d: &Option<&ecad_model::Device>| {
@@ -1417,15 +1422,17 @@ impl Scope {
             }
         }
         self.wires.extend(mates);
-        // A sub-part or a slot-named card prints its parent's or rack's tag: one pass for all of them.
-        if self.all_named || !self.retagged.is_empty() {
+        // A sub-part or a slot-named card prints its parent's or rack's tag, and a sub-part is where its device is: one
+        // pass for all of them.
+        if self.all_named || !self.retagged.is_empty() || !self.moved.is_empty() {
             for (c, x) in doc.devices() {
                 let parent = match (&x.part_of, &x.device_type) {
                     (Some(p), _) => Some(p.device),
                     (None, ecad_model::DeviceType::PlcModule(m)) => m.rack,
                     _ => None,
                 };
-                if parent.is_some_and(|p| self.all_named || self.retagged.contains(&p)) {
+                let moved = x.part_of.as_ref().is_some_and(|p| self.moved.contains(&p.device));
+                if moved || parent.is_some_and(|p| self.all_named || self.retagged.contains(&p)) {
                     self.devices.insert(*c);
                 }
             }

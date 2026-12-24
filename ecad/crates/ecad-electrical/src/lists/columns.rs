@@ -20,6 +20,8 @@ pub enum ListKind {
     /// One device a row.
     #[default]
     Devices,
+    /// One PLC channel a row, and the device it is for.
+    Io,
 }
 
 /// A field a column of a list can be.
@@ -52,6 +54,24 @@ pub enum ListField {
     RatedVoltage,
     /// Its rated current, in amperes when no unit is given.
     RatedCurrent,
+    /// The PLC node a slot is in, by its tag.
+    Node,
+    /// A slot's number in its node.
+    Slot,
+    /// A slot's PLC type (`DI`), or a node's (`CPU`).
+    PlcType,
+    /// A channel's number, as its slot counts them.
+    Channel,
+    /// A channel's signal (`24 V DC`), or its kind (`DI`).
+    Signal,
+    /// A channel's range, with its unit.
+    Range,
+    /// A channel's address.
+    Address,
+    /// A channel's PLC variable.
+    PlcVariable,
+    /// A channel's safe state.
+    SafeState,
 }
 
 use ListField as F;
@@ -74,10 +94,29 @@ impl ListField {
         F::RatedCurrent,
     ];
 
+    /// The fields of a PLC channel and of the device it is for.
+    const OF_IO: [ListField; 14] = [
+        F::Node,
+        F::Slot,
+        F::PlcType,
+        F::Channel,
+        F::Address,
+        F::PlcVariable,
+        F::Description,
+        F::Signal,
+        F::Range,
+        F::SafeState,
+        F::Tag,
+        F::Symbol,
+        F::Function,
+        F::Location,
+    ];
+
     /// The fields a list of `kind` has, in the order they are offered.
     pub fn of(kind: ListKind) -> &'static [ListField] {
         match kind {
             ListKind::Devices => &ListField::OF_DEVICES,
+            ListKind::Io => &ListField::OF_IO,
         }
     }
 
@@ -97,6 +136,15 @@ impl ListField {
             F::RatedPower => "Rated power",
             F::RatedVoltage => "Rated voltage",
             F::RatedCurrent => "Rated current",
+            F::Node => "Node",
+            F::Slot => "Slot",
+            F::PlcType => "PLC type",
+            F::Channel => "Channel",
+            F::Signal => "Signal",
+            F::Range => "Range",
+            F::Address => "Address",
+            F::PlcVariable => "PLC variable",
+            F::SafeState => "Safe state",
         }
     }
 
@@ -143,6 +191,18 @@ impl ListField {
             (F::Symbol, ListKind::Devices) => {
                 &["symbol", "type", "devicetype", "typeofdevice", "typ", "gerätetyp", "geräteart", "schaltzeichen", "symbole", "typedappareil"]
             }
+            (F::Symbol, ListKind::Io) => &["symbol", "devicetype", "gerätetyp", "schaltzeichen", "symbole"],
+            (F::Node, _) => &["node", "plc", "plcnode", "station", "rack", "cpu", "knoten", "sps", "noeud", "nœud", "automate"],
+            (F::Slot, _) => {
+                &["slot", "slotno", "slotnumber", "module", "moduleno", "card", "cardno", "steckplatz", "baugruppe", "modul", "emplacementmodule"]
+            }
+            (F::PlcType, _) => &["plctype", "type", "iotype", "moduletype", "cardtype", "typ", "eatyp", "baugruppentyp", "typeapi", "typees"],
+            (F::Channel, _) => &["channel", "channelno", "channelnumber", "ch", "point", "kanal", "kanalnummer", "voie", "canal"],
+            (F::Signal, _) => &["signal", "signaltype", "signaltyp", "signalart", "typedesignal"],
+            (F::Range, _) => &["range", "signalrange", "measuringrange", "messbereich", "bereich", "plage", "plagedemesure"],
+            (F::Address, _) => &["address", "ioaddress", "plcaddress", "adresse", "eaadresse", "spsadresse", "adressees"],
+            (F::PlcVariable, _) => &["plcvariable", "variable", "variablename", "plctag", "tagname", "symbolname", "spsvariable", "variableapi"],
+            (F::SafeState, _) => &["safestate", "failsafe", "failstate", "failsafestate", "sichererzustand", "etatsur", "étatsûr"],
             (F::Function, _) => &["function", "funktion", "anlage", "fonction"],
             (F::Location, _) => {
                 &["location", "mountinglocation", "installationlocation", "place", "ort", "einbauort", "standort", "emplacement", "lieu"]

@@ -1,4 +1,4 @@
-//! `importlist`: a device list as devices, in one transaction. Its `dry_run` is the preview: the same plan, not
+//! `importlist`: a device list as devices, or an I/O list as PLC channels, in one transaction. Its `dry_run` is the preview: the same plan, not
 //! written.
 
 use std::collections::BTreeSet;
@@ -11,14 +11,16 @@ use crate::error::CmdError;
 use crate::lists::columns::{Headings, ListColumn, ListField, ListKind, Wanted, match_columns};
 use crate::lists::devices::Devices;
 use crate::lists::file::{self, MAX_BYTES, MAX_ROWS};
+use crate::lists::io::{IoRows, Known};
 
 /// Rows an answer lists when the call does not say.
 const ROWS_SAID: usize = 200;
 
-/// Makes and changes devices from a list a person has as a spreadsheet, one device a row: a `.csv` or `.xlsx` file
-/// (`path`), or CSV text (`text`). Each column is matched to a field by its heading, in English, German or French; `columns`
+/// Makes and changes devices (`kind` `devices`) or PLC channels (`io`) from a list a person has as a spreadsheet, one a
+/// row: a `.csv` or `.xlsx` file (`path`), or CSV text (`text`). Each column is matched to a field by its heading, in English, German or French; `columns`
 /// sets any of them. A tag the project has not is a new device, on no page yet; one it has changes only where the row has a
-/// value. Nothing is deleted. `dry_run` answers the same and writes nothing. One transaction.
+/// value. An I/O row goes to its node, slot and channel, or to the channel with its address; a slot its node has not is added
+/// when the rows give its PLC type, and a node by a row with its tag and the type CPU. Nothing is deleted. `dry_run` answers the same and writes nothing. One transaction.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ImportlistParams {
@@ -101,15 +103,47 @@ pub struct ListRow {
     pub row: u32,
     /// What it does.
     pub state: RowState,
-    /// The device's tag, as ECAD writes it.
+    /// The device's or the node's tag, as ECAD writes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// The PLC channel an I/O row is about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<ListPlace>,
     /// The fields it sets.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub changes: Vec<FieldChange>,
     /// Its cells that did not go in.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub problems: Vec<CellProblem>,
+}
+
+/// Where in the PLC a row is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ListPlace {
+    /// The node's tag.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node: Option<String>,
+    /// The slot's number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot: Option<u32>,
+    /// The channel's number, as its slot counts them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel: Option<u32>,
+}
+
+/// A slot an I/O list adds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct MadeSlot {
+    /// Its tag.
+    pub tag: String,
+    /// Its node's tag.
+    pub node: String,
+    /// Its number in the node.
+    pub slot: u32,
+    /// Its PLC type.
+    pub plc_type: String,
+    /// How many channels it has.
+    pub channels: u32,
 }
 
 /// How many rows do what.
@@ -150,6 +184,9 @@ pub struct ImportlistReply {
     pub counts: ListCounts,
     /// The rows, in order; when there are more than the answer lists, those that are not the same come first.
     pub rows: Vec<ListRow>,
+    /// The slots an I/O list adds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slots: Vec<MadeSlot>,
     /// How many rows it does not list.
     pub more: usize,
     /// What the preview was made of, for `based_on`.
@@ -209,7 +246,8 @@ fn counted(rows: &[ListRow]) -> ListCounts {
 }
 
 /// `motors.csv: 12 new, 3 changed, 1 the same, 2 not read. Not used: F (Weight).`
-fn message(file: &str, n: &ListCounts, at: &Headings, written: bool) -> String {
+fn message(file: &str, r: &ImportlistReply, at: &Headings, written: bool) -> String {
+    let n = &r.counts;
     let mut said = format!("{file}: {} new, {} changed, {} the same", n.new, n.changed, n.same);
     for (count, what) in [(n.unread, "not read"), (n.left_out, "left out"), (n.cells, "cells not read")] {
         if count > 0 {
@@ -217,6 +255,12 @@ fn message(file: &str, n: &ListCounts, at: &Headings, written: bool) -> String {
         }
     }
     said.push('.');
+    if !r.slots.is_empty() {
+        let slots: Vec<String> =
+            r.slots.iter().take(8).map(|s| format!("{} slot {} ({}, {} channels)", s.node, s.slot, s.plc_type, s.channels)).collect();
+        let more = if r.slots.len() > 8 { " and more" } else { "" };
+        said.push_str(&format!(" Slots added: {}{more}.", slots.join(", ")));
+    }
     let unused = at.unused();
     if !unused.is_empty() {
         said.push_str(&format!(" Columns not used: {}.", unused.join(", ")));
@@ -251,7 +295,14 @@ impl Generic for Importlist {
             based_on,
             ..ImportlistReply::default()
         };
-        let needs = at.at(ListField::Tag).is_none().then(|| "No column is the Tag. Say which one is.".to_string());
+        let any = |fields: &[ListField]| fields.iter().any(|f| at.at(*f).is_some());
+        let needs = match kind {
+            ListKind::Devices if !any(&[ListField::Tag]) => Some("No column is the Tag. Say which one is.".to_string()),
+            ListKind::Io if !any(&[ListField::Slot, ListField::Address, ListField::PlcType, ListField::Tag]) => {
+                Some("No column is the Slot, the Address or the Tag. Say which one is.".to_string())
+            }
+            _ => None,
+        };
         if let Some(needs) = needs {
             if !dry {
                 return Err(CmdError::refused(needs));
@@ -262,19 +313,33 @@ impl Generic for Importlist {
         }
         let left_out: BTreeSet<u32> = p.leave_out.unwrap_or_default().into_iter().collect();
         let mut devices = Devices::new(cx.doc, cx.ids);
-        let mut rows: Vec<ListRow> = Vec::with_capacity(sheet.rows.len());
-        for r in sheet.rows.iter().filter(|r| r.number > at.row) {
-            rows.push(if left_out.contains(&r.number) {
-                let name = at.at(ListField::Tag).map(|i| ecad_model::naming::text::clip(r.cell(i), 60)).filter(|n| !n.is_empty());
-                ListRow { row: r.number, state: RowState::LeftOut, name, ..ListRow::default() }
-            } else {
-                devices.row(r, &at, sheet.comma_is_decimal)
-            });
-        }
+        let below: Vec<&file::Row> = sheet.rows.iter().filter(|r| r.number > at.row).collect();
+        let mut rows = match kind {
+            ListKind::Devices => {
+                let name = |r: &file::Row| at.at(ListField::Tag).map(|i| ecad_model::naming::text::clip(r.cell(i), 60)).filter(|n| !n.is_empty());
+                let row = |r: &&file::Row| match left_out.contains(&r.number) {
+                    true => ListRow { row: r.number, state: RowState::LeftOut, name: name(r), ..ListRow::default() },
+                    false => devices.row(r, &at, sheet.comma_is_decimal),
+                };
+                below.iter().map(row).collect()
+            }
+            ListKind::Io => {
+                let known = Known::of(&cx.derived.reports(cx.doc).plc);
+                cx.tag_high.catch_up(cx.ledger);
+                // A preview uses no tag up: the slots it adds have those tags when they are made.
+                let mut high = cx.tag_high.clone();
+                let (rows, slots) = IoRows::new(&mut devices, &mut high, known, &at).rows(&below, &left_out);
+                if !dry {
+                    *cx.tag_high = high;
+                }
+                reply.slots = slots;
+                rows
+            }
+        };
         let ops = devices.ops();
         let written = !dry && !ops.is_empty();
         reply.counts = counted(&rows);
-        reply.message = message(&name, &reply.counts, &at, written);
+        reply.message = message(&name, &reply, &at, written);
         let most = p.most_rows.unwrap_or(ROWS_SAID).min(MAX_ROWS);
         if rows.len() > most {
             rows.sort_by_key(|r| (r.state == RowState::Same, r.row));
@@ -286,6 +351,10 @@ impl Generic for Importlist {
         if dry {
             return Ok(Outcome::answer(reply));
         }
-        Ok(Outcome::edit_if_any("Import list", ops, reply).echo_message())
+        let label = match kind {
+            ListKind::Devices => "Import a list",
+            ListKind::Io => "Import an I/O list",
+        };
+        Ok(Outcome::edit_if_any(label, ops, reply).echo_message())
     }
 }

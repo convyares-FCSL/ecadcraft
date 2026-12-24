@@ -180,7 +180,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-8 ✓ | Place a contact that is not drawn yet from the device's contact list | Built | Design |
 | DEV-7 ✓ | Place a device, or its next symbol, from the Devices list by click or drag | Built | Owner |
 | DEV-9 W | Contact table: used contacts only or all, with change-over contacts listed | Built | Design |
-| DEV-10 | Import a device list or I/O list from CSV or Excel and draw from it | Device list built. Left: the I/O list; tags onto existing PLC channels only | Owner |
+| DEV-10 W | Import a device list or I/O list from CSV or Excel and draw from it | Built | Owner |
 | DEV-11 | Add, duplicate and delete rows from the ribbon in every list, and go to a row's page or its place on the panel | Devices, Terminals, Wires, Cables and Checks have it. Left: PLC ▸ PLC (Duplicate, Delete, On panel; Add node and Add slot are there) and duplicating a whole terminal strip | Design |
 | DEV-12 | Your own fields on a device, shown and typed in its panel | Command only | Design |
 | DEV-13 | Linked devices seen, edited and used | Command only, and nothing reads a link | Design |

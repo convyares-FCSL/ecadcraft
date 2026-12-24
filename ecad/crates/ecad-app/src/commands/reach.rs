@@ -201,7 +201,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         },
         ShellRun::Renumber => Command("renumber"),
         ShellRun::TableExport => Window("copies the shown rows to the clipboard; the list's own command answers them"),
-        ShellRun::ImportList => Command("importlist"),
+        ShellRun::ImportList(_) => Command("importlist"),
         ShellRun::TableAddPage => Command("newpage"),
         ShellRun::TableColumns | ShellRun::TableGroup => Window(VIEW),
         ShellRun::Plc(p) => match p {

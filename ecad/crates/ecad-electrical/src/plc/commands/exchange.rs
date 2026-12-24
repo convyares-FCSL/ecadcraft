@@ -137,7 +137,7 @@ impl Request for Plcimport {
 }
 
 impl Generic for Plcimport {
-    const TITLE: &'static str = "Import an I/O List";
+    const TITLE: &'static str = "Import PLC Variables";
     const PAGES: Pages = Pages::ReadAnywhere;
     const IO: Io = Io { reads: &[("path", FileRead::Bytes(tagtable::MAX_BYTES))], writes: &[] };
 

@@ -1,5 +1,5 @@
 //! A motor list imported on the demo: opened from the Devices list, its columns matched and one set by hand, a row left
-//! out, imported in one step and undone.
+//! out, imported in one step and undone. An I/O list imported from the PLC list, its slot made with it.
 
 use std::sync::Arc;
 
@@ -28,8 +28,8 @@ fn preview(h: &H) -> &ecad_electrical::lists::commands::ImportlistReply {
     h.state().dialogs.import_list.as_ref().unwrap().preview.as_ref().unwrap()
 }
 
-#[test]
-fn a_motor_list_is_previewed_imported_and_undone_from_the_devices_list() {
+/// The demo opened, and the folder it is in.
+fn open() -> (tempfile::TempDir, H, Deltas) {
     let tmp = tempfile::Builder::new().prefix("ecad-import-list-").tempdir().unwrap();
     let path = demo_file(tmp.path());
     let deltas: Deltas = Arc::default();
@@ -38,39 +38,51 @@ fn a_motor_list_is_previewed_imported_and_undone_from_the_devices_list() {
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(4);
+    (tmp, h, deltas)
+}
+
+/// Give the open dialog the file `list` holding `rows`.
+fn choose(h: &mut H, list: &std::path::Path, rows: &str) {
+    std::fs::write(list, rows).unwrap();
+    h.state_mut().dialogs.import_list.as_mut().unwrap().path = list.to_string_lossy().into_owned();
+    h.run_steps(4);
+}
+
+#[test]
+fn a_motor_list_is_previewed_imported_and_undone_from_the_devices_list() {
+    let (tmp, mut h, deltas) = open();
     h.state_mut().show_project_tab(ListsView::Devices);
     h.run_steps(6);
     // A device the demo has, whose description the list changes.
     let had = doc(&mut h).devices().values().find(|d| d.description.is_some()).and_then(|d| d.tag_shown()).unwrap();
     let list = tmp.path().join("motors.csv");
     let rows = format!(
-        "Tag;Description;Location;Type;Rated power (kW);Manufacturer;Remarks\n\
+        "Tag;Duty;Location;Type;Rated power (kW);Manufacturer;Remarks\n\
          M41;Feed pump;+PUMPS;motor3;7,5;Acme;North side\nM42;Return pump;+PUMPS;motor3;5,5;Acme;North side\n\
-         M43;Cooling fan;+ROOF;motor3;0,75;Acme;By the hatch\nM44;Spare;+ROOF;Turbine;;;Not ordered\n\
+         M43;Cooling fan;+ROOF;Turbine;;Acme;By the hatch\nM44;Spare fan;+ROOF;motor3;0,75;Acme;Not ordered\n\
          {had};Changed in the list;;;;;\nM41;Feed pump again;;;;;\n;Agitator;+TANK;;;;No tag yet\n"
     );
-    std::fs::write(&list, rows).unwrap();
     let (before, at) = (doc(&mut h), head(&mut h));
 
     ribbon(&mut h, "Import");
-    h.state_mut().dialogs.import_list.as_mut().unwrap().path = list.to_string_lossy().into_owned();
-    h.run_steps(4);
+    choose(&mut h, &list, &rows);
     let n = preview(&h).counts;
-    assert_eq!((n.new, n.changed, n.unread), (4, 1, 2), "{:?}", preview(&h));
+    assert_eq!((n.new, n.changed, n.unread), (4, 0, 2), "{:?}", preview(&h));
     assert!(h.get_by_id(dialog::DIALOG_ID).accesskit_node().bounding_box().is_some());
-    picture(&h, &deltas, "import-preview.png");
 
-    // Remarks becomes the description by hand; the column that was it is not used any more.
-    h.get_by_id("ecad.importlist.column.G").click();
+    // No field is called Duty: it is set to the description by hand.
+    h.get_by_id("ecad.importlist.column.B").click();
     h.run_steps(4);
     h.query_all_by_label("Description").last().unwrap().click();
     h.run_steps(4);
     assert_eq!(preview(&h).columns.iter().filter(|c| c.field.is_some()).count(), 6);
-    assert!(preview(&h).rows[0].changes.iter().any(|c| c.to == "North side"));
+    assert_eq!(preview(&h).counts.changed, 1);
+    assert!(preview(&h).rows[0].changes.iter().any(|c| c.to == "Feed pump"));
 
     h.get_by_id("ecad.importlist.row.5").click();
     h.run_steps(4);
     assert_eq!(preview(&h).rows[3].state, RowState::LeftOut);
+    picture(&h, &deltas, "import-preview.png");
     assert_eq!(head(&mut h), at, "nothing is made before Import");
 
     h.get_by_id(dialog::IMPORT).click();
@@ -86,5 +98,30 @@ fn a_motor_list_is_previewed_imported_and_undone_from_the_devices_list() {
 
     ok(&mut h, "u");
     h.run_steps(4);
+    assert_eq!(doc(&mut h), before);
+}
+
+#[test]
+fn an_io_list_is_imported_from_the_plc_list_with_the_slot_it_describes() {
+    let (tmp, mut h, deltas) = open();
+    ok(&mut h, r#"plcadd {"plc_type":"CPU"}"#);
+    let node = doc(&mut h).devices().values().find(|d| matches!(d.device_type, ecad_model::DeviceType::PlcRack(_))).and_then(|d| d.tag_shown());
+    h.state_mut().show_project_tab(ListsView::Plc);
+    h.run_steps(6);
+    let (before, at) = (doc(&mut h), head(&mut h));
+    ribbon(&mut h, "Import I/O list");
+    let rows = "Slot;Channel;Type;Address;Tag;Description;PLC variable;Wire colour\n\
+                5;0;DI;;B51;Tank full;Tank_Full;BU\n5;1;DI;;B52;Tank empty;Tank_Empty;BU\n5;2;DI;;;Door shut;Door_Shut;BU\n\
+                5;40;DI;;B53;;;BU\n9;0;;;B54;No type given;;\n;;;%I900.0;B55;Not in this PLC;;\n";
+    choose(&mut h, &tmp.path().join("io.csv"), rows);
+    let p = preview(&h);
+    assert_eq!((p.slots.len(), p.counts.new), (1, 6), "{p:?}");
+    assert_eq!(p.slots[0].node, node.unwrap());
+    picture(&h, &deltas, "import-io.png");
+    h.get_by_id(dialog::IMPORT).click();
+    h.run_steps(8);
+    assert_eq!((h.state().dialogs.import_list.is_none(), head(&mut h)), (true, at + 1));
+    picture(&h, &deltas, "import-io-after.png");
+    ok(&mut h, "u");
     assert_eq!(doc(&mut h), before);
 }

@@ -31,6 +31,8 @@ const EVERY_ROW: usize = usize::MAX;
 const WIDTH: f32 = 1000.0;
 const COLUMNS_H: f32 = 9.0 * size::ROW_TABLE;
 const ROWS_H: f32 = 9.0 * size::ROW_TABLE;
+/// The slots to be added that are named.
+const SLOTS_SAID: usize = 6;
 /// The columns of the two lists.
 const LETTER_W: f32 = 40.0;
 const HEADING_W: f32 = 240.0;
@@ -38,6 +40,7 @@ const FIELD_W: f32 = 220.0;
 const TICK_W: f32 = 72.0;
 const STATE_W: f32 = 96.0;
 const TAG_W: f32 = 130.0;
+const PLACE_W: f32 = 150.0;
 
 /// What the dialog asks of the app.
 #[derive(Debug, Clone, PartialEq)]
@@ -87,6 +90,13 @@ fn state_ink(s: RowState) -> ecad_model::palette::Color {
         RowState::Unread => Tone::Error.text(),
         RowState::Same | RowState::LeftOut => shell.text_3,
     }
+}
+
+/// Where row `r`'s channel is: `-A01 / 2 / 5` for a node, a slot and a channel.
+fn place_words(r: &ListRow) -> String {
+    let Some(p) = &r.place else { return "\u{2013}".into() };
+    let number = |n: Option<u32>| n.map_or_else(|| "\u{2013}".to_string(), |n| n.to_string());
+    format!("{} / {} / {}", p.node.as_deref().unwrap_or("\u{2013}"), number(p.slot), number(p.channel))
 }
 
 /// What row `r` sets, and what of it could not be read.
@@ -174,6 +184,20 @@ impl ImportDialog {
     fn body(&mut self, ui: &mut egui::Ui) -> bool {
         let mut changed = false;
         ui.spacing_mut().item_spacing.y = space::XS;
+        prim::property_row(ui, tr!("lists.import.one_row_is"), |ui| {
+            const KINDS: [ListKind; 2] = [ListKind::Devices, ListKind::Io];
+            let mut k = KINDS.iter().position(|x| *x == self.kind).unwrap_or(0);
+            let words = [tr!("lists.import.a_device"), tr!("lists.import.a_channel")];
+            let r = Segmented::new(&mut k, &words).name("ecad.importlist.kind").show(ui);
+            if r.clicked.is_some()
+                && let Some(kind) = KINDS.get(k).filter(|x| **x != self.kind)
+            {
+                // The same file as the other list: its columns are matched afresh.
+                let sheet = self.sheet.take();
+                *self = ImportDialog { path: self.path.clone(), asked: self.asked.clone(), sheet, ..ImportDialog::new(*kind, self.read_only) };
+                changed = !self.asked.is_empty();
+            }
+        });
         prim::property_row(ui, tr!("developer.debugger.file"), |ui| {
             let r = path_field(ui, &mut self.path, PATH, LIST_FILE, None);
             // A typed path is read once it is whole: when the field is left.
@@ -183,7 +207,11 @@ impl ImportDialog {
             }
         });
         if self.asked.is_empty() {
-            prim::note(ui, tr!("lists.import.hint_devices"), Tone::Neutral);
+            let hint = match self.kind {
+                ListKind::Devices => tr!("lists.import.hint_devices"),
+                ListKind::Io => tr!("lists.import.hint_io"),
+            };
+            prim::note(ui, hint, Tone::Neutral);
         }
         if let Some(e) = &self.error {
             prim::note(ui, e, Tone::Error);
@@ -271,6 +299,16 @@ impl ImportDialog {
         items.extend(SHOWN.iter().zip(counts).map(|(s, n)| format!("{} {n}", state_words(*s))));
         let items: Vec<&str> = items.iter().map(String::as_str).collect();
         Segmented::new(&mut self.shown, &items).name("ecad.importlist.shown").show(ui);
+        if !p.slots.is_empty() {
+            let slots: Vec<String> = p
+                .slots
+                .iter()
+                .take(SLOTS_SAID)
+                .map(|x| tr!("lists.import.slot_added", node = x.node, slot = x.slot.to_string(), plc_type = x.plc_type, n = x.channels.to_string()))
+                .collect();
+            let more = if p.slots.len() > SLOTS_SAID { ", \u{2026}" } else { "" };
+            prim::body(ui, &tr!("lists.import.slots_added", slots = format!("{}{more}", slots.join(", "))), true);
+        }
         let only = self.shown.checked_sub(1).and_then(|i| SHOWN.get(i));
         let rows: Vec<&ListRow> = p.rows.iter().filter(|r| only.is_none_or(|s| r.state == *s)).collect();
         ui.allocate_ui(egui::vec2(ui.available_width(), ROWS_H), |ui| {
@@ -296,6 +334,9 @@ impl ImportDialog {
                         }
                         cell(ui, STATE_W, state_words(r.state), state_ink(r.state));
                         cell(ui, TAG_W, r.name.as_deref().unwrap_or("\u{2013}"), s.text);
+                        if self.kind == ListKind::Io {
+                            cell(ui, PLACE_W, &place_words(r), s.text).on_hover_text(tr!("lists.import.place"));
+                        }
                         let (set, wrong) = row_words(r);
                         let rest = ui.available_width();
                         match (set.is_empty(), wrong.is_empty()) {
@@ -341,8 +382,11 @@ impl crate::shell::app::App {
             Some(Out::Preview(p)) => self.import_preview(p),
             Some(Out::Import(p)) => match self.call::<ecad_electrical::lists::commands::Importlist>(p) {
                 Ok(_) => {
-                    self.dialogs.import_list = None;
-                    self.show_project_tab(crate::shell::ListsView::Devices);
+                    let kind = self.dialogs.import_list.take().map(|d| d.kind).unwrap_or_default();
+                    self.show_project_tab(match kind {
+                        ListKind::Devices => crate::shell::ListsView::Devices,
+                        ListKind::Io => crate::shell::ListsView::Plc,
+                    });
                 }
                 Err(e) => {
                     // The file or the project has moved on: the preview is made again, under the reason.

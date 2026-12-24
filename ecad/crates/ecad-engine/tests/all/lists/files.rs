@@ -89,8 +89,20 @@ fn a_long_list_takes_time_in_step_with_its_length() {
         assert_eq!(r["counts"]["new"], n);
         start.elapsed()
     };
+    let channels = |n: usize| {
+        let rows: String = (0..n).map(|i| format!("A{},{},{},DI,B{i},Signal {i},Var_{i}\n", i / 256 + 1, i / 16 % 16 + 1, i % 16)).collect();
+        let nodes: String = (0..n.div_ceil(256)).map(|i| format!("A{},,,CPU,,,\n", i + 1)).collect();
+        let mut h = H::new(15);
+        let start = std::time::Instant::now();
+        let list = format!("Node,Slot,Channel,PLC type,Tag,Description,PLC variable\n{nodes}{rows}");
+        let r = import(&mut h, &list, json!({"kind": "io"})).unwrap();
+        assert_eq!((r["counts"]["new"].as_u64(), r["counts"]["cells"].as_u64()), (Some((n + n.div_ceil(256)) as u64), Some(0)));
+        start.elapsed()
+    };
     time(100);
-    let (short, long) = (time(1_000), time(5_000));
-    println!("1000 rows {short:?}, 5000 rows {long:?}");
-    assert!(long < short * 12, "five times the rows took {long:?} after {short:?}");
+    for (what, time) in [("devices", &time as &dyn Fn(usize) -> std::time::Duration), ("channels", &channels)] {
+        let (short, long) = (time(1_000), time(5_000));
+        println!("{what}: 1000 rows {short:?}, 5000 rows {long:?}");
+        assert!(long < short * 12, "{what}: five times the rows took {long:?} after {short:?}");
+    }
 }

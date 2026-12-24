@@ -11,3 +11,4 @@ pub mod columns;
 pub mod commands;
 pub(crate) mod devices;
 pub(crate) mod file;
+pub(crate) mod io;

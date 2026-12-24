@@ -301,7 +301,6 @@
     "reports.bom_setup.level_n": "Level {n}",
     "cmd.importlist": "Import a List",
     "shell.title_bar.import_list": "Import a list…",
-    "commands.actions.import_list": "File ▸ Import a list… and Devices ▸ Devices: Import",
     "lists.import.hint_devices": "A .csv or .xlsx with one device a row. Nothing is made until you press Import.",
     "lists.import.columns_n": "Columns: {used} of {n} used",
     "lists.import.column_c": "Field of column {c}",
@@ -313,7 +312,18 @@
     "lists.import.read_only": "This project is read only",
     "fields.rated_power": "Rated power",
     "fields.rated_voltage": "Rated voltage",
-    "fields.rated_current": "Rated current"
+    "fields.rated_current": "Rated current",
+    "commands.actions.import_list": "File ▸ Import a list…, Devices ▸ Devices: Import and Project ▸ PLC ▸ Import I/O list",
+    "commands.actions.plc_import_variables": "Project ▸ PLC ▸ Import PLC variables",
+    "plc.list.import_variables": "Import PLC variables",
+    "cmd.plcimport_variables": "Import PLC Variables",
+    "lists.import.one_row_is": "One row is",
+    "lists.import.a_device": "A device",
+    "lists.import.a_channel": "A PLC channel",
+    "lists.import.hint_io": "A .csv or .xlsx with one PLC channel a row: its slot and channel, or its address. Nothing is made until you press Import.",
+    "lists.import.place": "Node / slot / channel",
+    "lists.import.slots_added": "Slots added: {slots}",
+    "lists.import.slot_added": "{node} / {slot} {plc_type}, {n} channels"
   },
   "de": {
     "settings.defaults.contact_table_rows": "Zeilen im Kontaktspiegel",
@@ -617,7 +627,6 @@
     "reports.bom_setup.level_n": "Ebene {n}",
     "cmd.importlist": "Liste importieren",
     "shell.title_bar.import_list": "Liste importieren…",
-    "commands.actions.import_list": "Datei ▸ Liste importieren… und Geräte ▸ Geräte: Importieren",
     "lists.import.hint_devices": "Eine .csv- oder .xlsx-Datei mit einem Gerät je Zeile. Erst mit Importieren wird etwas angelegt.",
     "lists.import.columns_n": "Spalten: {used} von {n} verwendet",
     "lists.import.column_c": "Feld der Spalte {c}",
@@ -629,7 +638,18 @@
     "lists.import.read_only": "Dieses Projekt ist schreibgeschützt",
     "fields.rated_power": "Bemessungsleistung",
     "fields.rated_voltage": "Bemessungsspannung",
-    "fields.rated_current": "Bemessungsstrom"
+    "fields.rated_current": "Bemessungsstrom",
+    "commands.actions.import_list": "Datei ▸ Liste importieren…, Geräte ▸ Geräte: Importieren und Projekt ▸ SPS ▸ E/A-Liste importieren",
+    "commands.actions.plc_import_variables": "Projekt ▸ SPS ▸ SPS-Variablen importieren",
+    "plc.list.import_variables": "SPS-Variablen importieren",
+    "cmd.plcimport_variables": "SPS-Variablen importieren",
+    "lists.import.one_row_is": "Eine Zeile ist",
+    "lists.import.a_device": "Ein Gerät",
+    "lists.import.a_channel": "Ein SPS-Kanal",
+    "lists.import.hint_io": "Eine .csv- oder .xlsx-Datei mit einem SPS-Kanal je Zeile: Steckplatz und Kanal oder Adresse. Erst mit Importieren wird etwas angelegt.",
+    "lists.import.place": "Knoten / Steckplatz / Kanal",
+    "lists.import.slots_added": "Hinzugefügte Steckplätze: {slots}",
+    "lists.import.slot_added": "{node} / {slot} {plc_type}, {n} Kanäle"
   },
   "fr": {
     "settings.defaults.contact_table_rows": "Lignes du tableau des contacts",
@@ -933,7 +953,6 @@
     "reports.bom_setup.level_n": "Niveau {n}",
     "cmd.importlist": "Importer une liste",
     "shell.title_bar.import_list": "Importer une liste…",
-    "commands.actions.import_list": "Fichier ▸ Importer une liste… et Appareils ▸ Appareils : Importer",
     "lists.import.hint_devices": "Un fichier .csv ou .xlsx avec un appareil par ligne. Rien n’est créé avant Importer.",
     "lists.import.columns_n": "Colonnes : {used} sur {n} utilisées",
     "lists.import.column_c": "Champ de la colonne {c}",
@@ -945,6 +964,17 @@
     "lists.import.read_only": "Ce projet est en lecture seule",
     "fields.rated_power": "Puissance assignée",
     "fields.rated_voltage": "Tension assignée",
-    "fields.rated_current": "Courant assigné"
+    "fields.rated_current": "Courant assigné",
+    "commands.actions.import_list": "Fichier ▸ Importer une liste…, Appareils ▸ Appareils : Importer et Projet ▸ Automate ▸ Importer la liste des E/S",
+    "commands.actions.plc_import_variables": "Projet ▸ Automate ▸ Importer les variables API",
+    "plc.list.import_variables": "Importer les variables API",
+    "cmd.plcimport_variables": "Importer les variables API",
+    "lists.import.one_row_is": "Une ligne est",
+    "lists.import.a_device": "Un appareil",
+    "lists.import.a_channel": "Une voie d’automate",
+    "lists.import.hint_io": "Un fichier .csv ou .xlsx avec une voie d’automate par ligne : son emplacement et sa voie, ou son adresse. Rien n’est créé avant Importer.",
+    "lists.import.place": "Nœud / emplacement / voie",
+    "lists.import.slots_added": "Emplacements ajoutés : {slots}",
+    "lists.import.slot_added": "{node} / {slot} {plc_type}, {n} voies"
   }
 }

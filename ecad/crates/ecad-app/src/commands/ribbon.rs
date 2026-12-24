@@ -8,6 +8,7 @@
 //! lists, so the flyouts' tools stay one click away. Groups fold into their caption button from the
 //! right when the ribbon is too narrow, in the order of their `fold` (lowest first), and nothing is cut.
 
+use ecad_electrical::lists::columns::ListKind;
 use ecad_electrical::panel::commands::{LabelSet, LookOrNone};
 use ecad_model::objects::panel_labels::LabelShows;
 use ecad_widgets::Icon;
@@ -66,7 +67,7 @@ pub enum ShellRun {
     /// The shown table's rows to the clipboard as CSV.
     TableExport,
     /// The Import a list dialog.
-    ImportList,
+    ImportList(ListKind),
     /// Add to project: a generated page of the shown table's kind.
     TableAddPage,
     /// The shown table's column chooser.
@@ -733,11 +734,24 @@ const SHOW: Group = g(
     &[],
 );
 const DATA: Group = g("Data", 2, &[off("Import", Icon::Folder, WHY_IMPORT), b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))], &[]);
+/// An I/O list comes in here as well as going out.
+const IO_DATA: Group = g(
+    "Data",
+    2,
+    &[
+        b("Import I/O list", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Io))),
+        b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport)),
+    ],
+    &[],
+);
 /// A device list comes in here as well as going out.
 const DEVICE_DATA: Group = g(
     "Data",
     2,
-    &[b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList)), b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))],
+    &[
+        b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Devices))),
+        b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport)),
+    ],
     &[],
 );
 /// Why the tables' Import is greyed.
@@ -977,14 +991,14 @@ const PLC: &[Group] = &[
         "PLC project",
         3,
         &[
-            b("Import I/O list", Icon::Folder, None, Run::Shell(ShellRun::Plc(PlcRun::ImportIo))),
+            b("Import PLC variables", Icon::Folder, None, Run::Shell(ShellRun::Plc(PlcRun::ImportIo))),
             b("Export PLC variables", Icon::Share, None, Run::Shell(ShellRun::Plc(PlcRun::ExportTags))),
             off("Compare", Icon::History, WHY_PLC_SYNC),
         ],
         &[],
     ),
     g("Show", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
-    g("Data", 1, &[b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))], &[]),
+    IO_DATA,
     REPORT_GROUP,
     EDITORS,
 ];

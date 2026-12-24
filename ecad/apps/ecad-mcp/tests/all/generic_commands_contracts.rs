@@ -292,6 +292,7 @@ const PLC_AND_STRIPS: &[(&str, Params)] = &[
     ("plccardtype", |_, f| json!({"card": f.card, "type": "DQ"})),
     ("plcchannel", |_, f| json!({"card": f.card, "channel": 1, "text": "Door closed"})),
     ("plcimport", |_, _| json!({"text": PLC_TAGS})),
+    ("importlist", |_, _| json!({"kind": "io", "text": "Slot,Channel,Type,Tag\n7,0,DI,B71\n"})),
     ("plcmaketags", |c, f| {
         c.exec("plcchannel", json!({"card": f.card, "channel": 1, "text": "Door closed"}));
         json!({"card": f.card})

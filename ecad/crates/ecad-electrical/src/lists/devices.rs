@@ -43,7 +43,7 @@ pub(crate) struct Devices<'a> {
 }
 
 /// A full designation's parts: `=F1+CP1-K01` is `=F1`, `+CP1` and `-K01`.
-fn parts(text: &str) -> (Option<&str>, Option<&str>, &str) {
+pub(crate) fn parts(text: &str) -> (Option<&str>, Option<&str>, &str) {
     let t = text.trim();
     let Some((place, _)) = t.rsplit_once('-').filter(|_| t.starts_with(['=', '+'])) else { return (None, None, t) };
     let tag = t.get(place.len()..).unwrap_or_default();
@@ -109,15 +109,58 @@ impl<'a> Devices<'a> {
         Ok(id)
     }
 
+    /// The tag `text` is.
+    fn given(&self, text: &str) -> Result<tag::Given, CmdError> {
+        match tag::enter(text, crate::defaults::print::tag_style(&self.work))? {
+            tag::Entry::Tag(g) => Ok(g),
+            tag::Entry::Next(_) => Err(CmdError::refused("A tag ending in ? names no one device. Give it its number.")),
+        }
+    }
+
+    /// The row device `id` was first met in.
+    pub(crate) fn first_met(&self, id: DeviceId) -> Option<u32> {
+        self.met.get(&id).copied()
+    }
+
+    /// Device `id` is changed by the list, whether or not a row names it.
+    pub(crate) fn touched(&mut self, id: DeviceId) {
+        if let std::collections::btree_map::Entry::Vacant(first) = self.met.entry(id) {
+            first.insert(0);
+            self.order.push(id);
+        }
+    }
+
+    /// A new device of starter `s` with the tag `given`, a slot shaped as `card` says; on no page.
+    pub(crate) fn made(&mut self, given: &tag::Given, s: &'static Starter, card: Option<crate::plc::types::NewCard>) -> Result<DeviceId, CmdError> {
+        let definition = self.starter(s)?;
+        let device_type = crate::devices::placing::declared(&self.work, s);
+        let id: DeviceId = self.ids.fresh();
+        let device = crate::devices::with_given(Device { definition: Some(definition), device_type, ..Device::default() }, given)?;
+        let mut ops = [Op::CreateDevice { id, device }];
+        if let Some(card) = card {
+            crate::plc::types::shape_new_card(&self.work, &mut ops, id, card)?;
+        }
+        ops.iter().try_for_each(|op| self.put(op))?;
+        self.touched(id);
+        Ok(id)
+    }
+
+    /// [`Devices::made`] with the tag `text`, which no other device or cable has.
+    pub(crate) fn made_of(&mut self, text: &str, s: &'static Starter) -> Result<DeviceId, CmdError> {
+        let given = self.given(text)?;
+        let key = given.key();
+        if !self.work.components_with(&key).is_empty() || !self.work.cables_with(&key).is_empty() {
+            return Err(CmdError::refused(format!("{} is something else in this project, not a node.", given.shown())));
+        }
+        self.made(&given.placed(), s, None)
+    }
+
     /// The device tagged `text`: the project's own, or a new one with that tag. Whether it is new.
     ///
     /// # Errors
     /// Text that is no tag, or a tag a cable or several devices have.
     pub(crate) fn tagged(&mut self, text: &str, row: u32) -> Result<(DeviceId, bool), CmdError> {
-        let given = match tag::enter(text, crate::defaults::print::tag_style(&self.work))? {
-            tag::Entry::Tag(g) => g,
-            tag::Entry::Next(_) => return Err(CmdError::refused("A tag ending in ? names no one device. Give it its number.")),
-        };
+        let given = self.given(text)?;
         let key = given.key();
         if let Some(cable) = self.work.cables_with(&key).first() {
             let name = crate::devices::tags::cable_tag_shown_of(&self.work, *cable).unwrap_or_default();
@@ -219,7 +262,10 @@ impl<'a> Devices<'a> {
             Some(PartRefParams { company: set(company), part_number: set(number) })
         };
         let after = match field {
-            F::Tag => return Ok(None),
+            // A channel's fields are set on its slot.
+            F::Tag | F::Node | F::Slot | F::PlcType | F::Channel | F::Signal | F::Range | F::Address | F::PlcVariable | F::SafeState => {
+                return Ok(None);
+            }
             F::Description => crate::properties::commands::devices::with_text(&device, ecad_model::TextField::Description, Some(text)).map(Some)?,
             F::Symbol => self.with_symbol(&device, text)?,
             F::Function | F::Location => {
@@ -274,6 +320,7 @@ impl<'a> Devices<'a> {
         };
         match field {
             F::Tag => d.tag_shown(),
+            F::Node | F::Slot | F::PlcType | F::Channel | F::Signal | F::Range | F::Address | F::PlcVariable | F::SafeState => None,
             F::Description => d.description.as_ref().map(ToString::to_string),
             F::Symbol => d.definition.and_then(|x| self.work.definitions().get(&x)).map(|x| x.name.to_string()),
             F::Function => place(Aspect::Function),

@@ -275,9 +275,10 @@ Manufacturer Part No, Supplier, Supplier Part No, Rating, Rated power, Rated vol
 - **A full designation** in the Tag column, `=F1+CP1-K01`, gives the function and the location too.
 - **A tag twice** counts once: the first row goes in and the later one says which row has it.
 
-A list may have 20,000 rows, 64 columns and 8 MB. An old `.xls` is saved as `.xlsx` first. Typed:
-`importlist {"path": "C:/lists/motors.csv", "dry_run": true}` shows the same preview; an agent gives the list as `text`
-(CSV), never a path. What each row and column becomes is set out in [Importing a device list](../design/lists.md).
+A list may have 20,000 rows, 64 columns and 8 MB. An old `.xls` is saved as `.xlsx` first. Typed: `importlist {"path":
+"C:/lists/motors.csv", "dry_run": true}` shows the same preview; an agent gives the list as `text` (CSV), never a path.
+What each row and column becomes is set out in [Importing a list](../design/lists.md). An I/O list comes in the same way
+([PLC](plc.md#import-an-io-list)).
 
 ## Delete
 
