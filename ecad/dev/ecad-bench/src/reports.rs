@@ -1,6 +1,6 @@
 //! Report timings, through the app's project on a copy of the version 2 file,
 //! with the report models built first (as the Reports window or a BOM page does) and a BOM page
-//! added, so every edit goes through their update map.
+//! added. An edit does not touch them.
 //!
 //! # Semantics
 //! - **reportfirst**: the report models built and each tab's table made, as on the window's first
@@ -16,11 +16,10 @@
 //!   500 devices renamed (one `SetProperty`; its users' pages redrawn or marked stale, their rows
 //!   re-keyed). **mergebench**: an entry used by as many devices merged into another (one
 //!   `SetProperty` per user).
-//! - **bomupd**: a part-number edit with the models kept (Reports and a BOM page open).
+//! - **bomupd**: a part-number edit with the models built.
 //! - **wireupd**: a wire added between two connection points (then undone).
 //!
 //! Print Book is timed on the 25-page project only (`crate::release::measure_print`).
-//! - **work**: the most rows any ordinary edit above recomputed (never the whole project).
 
 use std::path::Path;
 use std::time::Instant;
@@ -50,8 +49,6 @@ pub struct MeasuredReports {
     pub designation_users: usize,
     pub bomupd_ms: f64,
     pub wireupd_ms: f64,
-    /// The most rows an ordinary edit recomputed, and the devices in the project.
-    pub work: usize,
     pub devices: usize,
     /// Symbols inside the box.
     pub inside: usize,
@@ -85,10 +82,6 @@ fn ring(lo: Pt, hi: Pt) -> Vec<[f64; 2]> {
         .collect()
 }
 
-fn work(p: &ProjectHandle, s: &mut Session) -> usize {
-    p.read(s, |p, _| p.kept_reports().map_or(0, |o| o.last_work)).unwrap_or(0)
-}
-
 /// Measure the reports on a copy of `path` (in `scratch`), `runs` times each.
 ///
 /// # Errors
@@ -109,9 +102,8 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             first.push(
                 project
                     .configure(&mut s, |p| {
-                        p.forget_reports();
                         let t = Instant::now();
-                        let o = p.reports();
+                        let o = ecad_electrical::reports::kept::ReportModels::build_with(p.ledger.document(), &*p.derived().look());
                         std::hint::black_box((o.bom_table(ecad_electrical::reports::Group::Location), o.wire_table(), o.cable_table()));
                         ms(t)
                     })
@@ -119,9 +111,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             );
         }
         out.reportfirst_ms = median(&mut first);
-        out.devices = project
-            .read(&mut s, |p, _| p.kept_reports().map_or(0, ecad_electrical::reports::kept::ReportModels::device_count))
-            .map_err(|e| e.to_string())?;
+        out.devices = project.read(&mut s, |p, _| p.reports().device_count()).map_err(|e| e.to_string())?;
         // A BOM page, so its sheets and Total follow the models too.
         let bom_page = run(&mut s, "newpage", json!({"generated": "bom-location"}))?;
         let bom_page: Option<PageId> = bom_page["page"].as_str().and_then(|t| u128::from_str_radix(t, 16).ok()).map(PageId::from);
@@ -137,7 +127,6 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         let mut locset = Vec::new();
         for i in 0..runs {
             locset.push(timed(&mut s, "setprop", json!({"devices": fifty, "key": "location", "value": format!("+B{i}")}))?);
-            out.work = out.work.max(work(&project, &mut s));
         }
         out.locset_ms = median(&mut locset);
         // The page's symbol anchors: the box goes round them.
@@ -179,7 +168,6 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
                 run(&mut s, "move", json!({"handles": [h], "delta": [0, -1]}))?;
                 into.push(ms(t) / 2.0);
             }
-            out.work = out.work.max(work(&project, &mut s));
         }
         out.boxmove_ms = median(&mut boxmove);
         out.plainmove_ms = median(&mut plainmove);
@@ -206,7 +194,6 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
                 let t = Instant::now();
                 run(&mut s, "move", json!({"handles": [h], "delta": [dx, dy]}))?;
                 symin.push(ms(t));
-                out.work = out.work.max(work(&project, &mut s));
                 let h = handle_of(&mut s, item).map_err(|e| e.to_string())?.ok_or("no handle")?;
                 run(&mut s, "move", json!({"handles": [h], "delta": [-dx, -dy]}))?;
             }
@@ -218,7 +205,6 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             projloc.push(timed(&mut s, "projectprops", json!({"location": format!("+P{i}")}))?);
             if let Some(c) = devices.get(100).or(devices.first()) {
                 bomupd.push(timed(&mut s, "setprop", json!({"device": c.hex(), "key": "part_number", "value": format!("PN-{i}")}))?);
-                out.work = out.work.max(work(&project, &mut s));
             }
         }
         out.projloc_ms = median(&mut projloc);
@@ -235,7 +221,6 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
                 "designationedit",
                 json!({"aspect": "location", "code": format!("+R{i}"), "to": format!("+R{}", i + 1)}),
             )?);
-            out.work = out.work.max(work(&project, &mut s));
             run(&mut s, "setlocation", json!({"devices": users, "value": format!("+M{i}")}))?;
             mergebench.push(timed(
                 &mut s,
@@ -251,7 +236,6 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             let t = Instant::now();
             run(&mut s, "wire", json!({"points": [[3000, 3000], [3050, 3000]]}))?;
             wireupd.push(ms(t));
-            out.work = out.work.max(work(&project, &mut s));
             run(&mut s, "undo", json!({}))?;
         }
         out.wireupd_ms = median(&mut wireupd);

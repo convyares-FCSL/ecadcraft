@@ -101,7 +101,7 @@ pub(super) fn placed(h: &mut H, page: PageId) -> Vec<(String, f64)> {
     let d = doc(h);
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
-    p.read(&mut t.cad.session, |p, _| ecad_engine::pages::generated::parts_of(&d, page, p.kept_reports()))
+    p.read(&mut t.cad.session, |p, _| ecad_engine::pages::generated::parts_of(&d, page, Some(p.reports())))
         .unwrap()
         .into_iter()
         .filter_map(|x| match x.kind {
@@ -117,7 +117,7 @@ pub(super) fn csv(h: &mut H) -> Vec<BTreeMap<String, String>> {
     let list = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "io-list").unwrap();
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
-    let table = p.read(&mut t.cad.session, |p, _| (list.build)(&d, p.kept_reports().unwrap())).unwrap().unwrap();
+    let table = p.read(&mut t.cad.session, |p, _| (list.build)(&d, p.reports())).unwrap().unwrap();
     table.rows.iter().map(|r| table.headers.iter().map(|x| (*x).to_string()).zip(r.iter().map(|c| c.text.clone())).collect()).collect()
 }
 
@@ -240,7 +240,7 @@ fn a_change_anywhere_a_channel_reaches_is_on_the_page_at_once_and_its_sheets_sti
         let t = h.state_mut();
         let p = t.project().unwrap().clone();
         p.read(&mut t.cad.session, |p, _| {
-            let kept = p.kept_reports().unwrap();
+            let kept = p.reports();
             let fresh = ecad_electrical::plc::kept::Plc::build_with(&d, &ecad_engine::styles::draw::LOOK);
             let per = ecad_electrical::pages::generated::rows_per_sheet(&d, id);
             (kept.plc.iolist_sheets(per), fresh.iolist_sheets(per))

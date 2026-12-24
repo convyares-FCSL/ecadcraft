@@ -7,28 +7,28 @@
 //!   times on a copy of the project; the times are medians.
 //! - **edit**: the wire and its undo given to the drawing session itself, its page redrawn, before the Checks list or a
 //!   report is built: what the edit costs on its own. A refused command has none.
-//! - **first**: the first command of a headless session, which builds the Checks list and the report models.
+//! - **first**: the first command of a headless session, which starts the Checks list in the background and waits for
+//!   nothing.
 //! - **agent**: from the request line to its answer, headless ([`EcadMcp::handle_line`]).
 //! - **window**: the same line to a server connected to a window (`--connect`) that shows the project, until its answer.
 //! - **frame**: the longest frame that window worked out from the request until [`QUIET`] frames after the answer: how
 //!   long it stood still. **person**: the longest frame of a wire the person drew, the command and the [`QUIET`] frames
-//!   after it. A frame is worked out and cut into triangles; the graphics card is not in it.
-//! - Targets: an agent's call costs its edit and at most [`ADDED_MS`] more, whatever the size of the project (medium and
-//!   large about the same); no frame of the window takes over [`FRAME_MS`].
+//!   after it, and what that wire's time went on ([`Parts`]). A frame is worked out and cut into triangles; the graphics card is not in it.
+//! - What to compare with is an earlier run on the same machine (`--compare`); no frame of the window takes over
+//!   [`FRAME_MS`].
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use ecad_app::shell::app::App;
 use ecad_engine::cables::views::Settings;
+use ecad_engine::project::Spent;
 use ecad_mcp::{EcadMcp, Options};
 use serde_json::{Value, json};
 
 use crate::measure::{median, path_text, remove};
 
-/// The most the request, the reply and the changed check rows may add to an edit, in ms.
-pub const ADDED_MS: f64 = 2.0;
 /// The longest a frame may take, in ms: one frame at 60 a second.
 pub const FRAME_MS: f64 = 16.0;
 /// Frames worked out after an answer, in which the panels take in the change.
@@ -46,6 +46,37 @@ pub struct Call {
     pub frame_ms: f64,
 }
 
+/// What the time of a wire the person drew goes on, in ms: its own frame (the command's four parts, then the window drawn),
+/// and the longest frame after it, in which Checks follows.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Parts {
+    /// The transaction, with the numbering and the nets.
+    pub edit_ms: f64,
+    /// What each kept view noted and updated.
+    pub views_ms: f64,
+    pub journal_ms: f64,
+    pub page_ms: f64,
+    pub window_ms: f64,
+    pub next_ms: f64,
+    /// Checks, rating and power, within the frame after.
+    pub checks_ms: f64,
+}
+
+impl Parts {
+    fn median(all: &[Parts]) -> Parts {
+        let of = |f: fn(&Parts) -> f64| median(&mut all.iter().map(f).collect::<Vec<_>>());
+        Parts {
+            edit_ms: of(|p| p.edit_ms),
+            views_ms: of(|p| p.views_ms),
+            journal_ms: of(|p| p.journal_ms),
+            page_ms: of(|p| p.page_ms),
+            window_ms: of(|p| p.window_ms),
+            next_ms: of(|p| p.next_ms),
+            checks_ms: of(|p| p.checks_ms),
+        }
+    }
+}
+
 /// What [`measure`] measured.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct MeasuredCalls {
@@ -54,6 +85,7 @@ pub struct MeasuredCalls {
     pub undo: Call,
     pub refused: Call,
     pub person_frame_ms: f64,
+    pub person: Parts,
 }
 
 /// The three commands, in the order they are given: the undo takes back the wire.
@@ -155,6 +187,12 @@ impl Window {
         ms(t)
     }
 
+    /// What the project's changes took so far, by part.
+    fn spent(&mut self) -> Result<Spent, String> {
+        let p = self.app.project().ok_or("no project is open")?.clone();
+        p.read(&mut self.app.cad.session, |p, _| p.counts.spent).map_err(|e| e.to_string())
+    }
+
     /// The longest of the next [`QUIET`] frames.
     fn quiet(&mut self) -> f64 {
         (0..QUIET).map(|_| self.frame()).fold(0.0, f64::max)
@@ -166,7 +204,7 @@ fn window(path: &Path, port: u16, scratch: &Path) -> Result<Window, String> {
     ecad_engine::install();
     let mut app = App::new(None).map_err(|e| e.to_string())?;
     // As the program does: the lists are built beside the frames.
-    app.warm.set_inline(false);
+    app.builds_inline = false;
     app.agent.use_settings(Settings::at(scratch.join("settings")));
     app.agent.control_flag(port);
     if app.project_open() {
@@ -179,7 +217,7 @@ fn window(path: &Path, port: u16, scratch: &Path) -> Result<Window, String> {
     let start = Instant::now();
     loop {
         w.frame();
-        if !w.app.panel.checks.building && w.app.warm.running() == 0 {
+        if !w.app.panel.checks.building {
             break;
         }
         if start.elapsed() > PATIENCE {
@@ -212,8 +250,8 @@ fn connected(port: u16) -> (Sender<String>, Receiver<Result<Option<String>, Stri
     (ask, answered)
 }
 
-/// The times on a window: per command the answer's and the longest frame's, then the person's wire.
-fn windowed(path: &Path, runs: usize, scratch: &Path) -> Result<([(f64, f64); 3], f64), String> {
+/// The times on a window: per command the answer's and the longest frame's, then the person's wire and its parts.
+fn windowed(path: &Path, runs: usize, scratch: &Path) -> Result<([(f64, f64); 3], f64, Parts), String> {
     let port = std::net::TcpListener::bind(("127.0.0.1", 0)).and_then(|l| l.local_addr()).map_err(|e| e.to_string())?.port();
     let mut w = window(path, port, scratch)?;
     let (ask, answered) = connected(port);
@@ -243,17 +281,35 @@ fn windowed(path: &Path, runs: usize, scratch: &Path) -> Result<([(f64, f64); 3]
             frame.push(longest);
         }
     }
-    let mut person = Vec::new();
+    let (mut person, mut parts) = (Vec::new(), Vec::new());
     for run in 0..runs.max(1) {
         let [(command, params, _), ..] = commands(runs + run);
-        let mut refused = None;
-        let first = w.frame_with(|app| refused = app.submit_command(&format!("{command} {params}")));
+        let (mut refused, mut command_ms) = (None, 0.0);
+        let before = w.spent()?;
+        let first = w.frame_with(|app| {
+            let t = Instant::now();
+            refused = app.submit_command(&format!("{command} {params}"));
+            command_ms = ms(t);
+        });
         if let Some(why) = refused {
             return Err(format!("the person's {command}: {why}"));
         }
-        person.push(first.max(w.quiet()));
+        let next = w.quiet();
+        let after = w.spent()?;
+        let part = |f: fn(&Spent) -> Duration| (f(&after) - f(&before)).as_secs_f64() * 1000.0;
+        let (views_ms, journal_ms, page_ms) = (part(|s| s.views), part(|s| s.journal), part(|s| s.page));
+        parts.push(Parts {
+            edit_ms: command_ms - views_ms - journal_ms - page_ms,
+            views_ms,
+            journal_ms,
+            page_ms,
+            window_ms: first - command_ms,
+            next_ms: next,
+            checks_ms: part(|s| s.checks),
+        });
+        person.push(first.max(next));
     }
-    Ok((times.map(|(mut window, mut frame)| (median(&mut window), median(&mut frame))), median(&mut person)))
+    Ok((times.map(|(mut window, mut frame)| (median(&mut window), median(&mut frame))), median(&mut person), Parts::median(&parts)))
 }
 
 /// Measure on copies of the project at `path`.
@@ -261,17 +317,19 @@ fn windowed(path: &Path, runs: usize, scratch: &Path) -> Result<([(f64, f64); 3]
 /// # Errors
 /// The copy cannot be opened, or a command did not answer as it should.
 pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredCalls, String> {
-    let copy = scratch.join("calls.ecad");
-    let fresh = || -> Result<(), String> {
-        remove(&copy);
-        std::fs::copy(path, &copy).map(drop).map_err(|e| format!("copying {} to {}: {e}", path.display(), copy.display()))
+    // A file for each: the window would take what the headless session left beside its file for unsaved work.
+    let copy = |name: &str| -> Result<PathBuf, String> {
+        let to = scratch.join(name);
+        remove(&to);
+        std::fs::copy(path, &to).map_err(|e| format!("copying {} to {}: {e}", path.display(), to.display()))?;
+        Ok(to)
     };
-    fresh()?;
-    let headless = headless(&copy, runs);
-    fresh()?;
-    let windowed = windowed(&copy, runs, scratch);
-    remove(&copy);
-    let (Headless { first, edit, agent }, (window, person_frame_ms)) = (headless?, windowed?);
+    let (alone, shown) = (copy("calls-headless.ecad")?, copy("calls-window.ecad")?);
+    let headless = headless(&alone, runs);
+    let windowed = windowed(&shown, runs, scratch);
+    remove(&alone);
+    remove(&shown);
+    let (Headless { first, edit, agent }, (window, person_frame_ms, person)) = (headless?, windowed?);
     let call = |i: usize| Call { edit_ms: edit[i], agent_ms: agent[i], window_ms: window[i].0, frame_ms: window[i].1 };
-    Ok(MeasuredCalls { first_ms: first, wire: call(0), undo: call(1), refused: call(2), person_frame_ms })
+    Ok(MeasuredCalls { first_ms: first, wire: call(0), undo: call(1), refused: call(2), person_frame_ms, person })
 }

@@ -309,7 +309,7 @@ impl crate::shell::app::App {
                     _ => None,
                 };
                 ecad_electrical::pages::commands::sheets::new_page_at(doc, &book, folder, None)
-                    .map(|(f, _, at)| ecad_electrical::pages::commands::sheets::next_number(doc, &book, f, at, p.kept_reports()))
+                    .map(|(f, _, at)| ecad_electrical::pages::commands::sheets::next_number(doc, &book, f, at, p.derived().page_reports(doc)))
                     .unwrap_or_default()
             }),
         };

@@ -16,13 +16,10 @@
 //! - Content lies on the reserved, locked layer [`LAYER`]; it is mapped like the frame, so
 //!   selecting it selects nothing and editing it is refused.
 //!
-//! # Update map
-//! The project keeps the active page's parts with its frame. They are worked out again after an
-//! op of the frame's map ([`crate::pages::frames::touches`]), after any op [`touches`] names for the
-//! active generated page's kind, and when the report models' BOM changes while a BOM page is shown
-//! or the book's sheet count moves (`derived::ReportsView`). A terminal plan or cable schedule
-//! page is redrawn the same way when the strip or cable rows changed while it is shown. Contents reads the book order
-//! (O(pages)) only when it is drawn.
+//! # When it is worked out
+//! An edit never works a generated page out. The one shown catches up in a later frame, and every one is up to date when it
+//! is opened, printed or released; between those moments its sheet count, and so the numbers of the pages after it, stay
+//! as they were last worked out ([`crate::views::Views::last_reports`]).
 
 use crate::checks::{About, Fill, Sentence};
 use crate::language::{Language, Prints, colour as colour_words};
@@ -32,7 +29,7 @@ use std::collections::BTreeSet;
 
 use ecad_model::document::book::{self, Book};
 use ecad_model::document::sheet::unit_scale;
-use ecad_model::{Document, ObjectRef, Op, PageId, Pt};
+use ecad_model::{Document, Op, PageId, Pt};
 
 use crate::locations::designations::Aspect;
 use crate::reports::Group;
@@ -87,11 +84,22 @@ pub fn kind_of(doc: &Document, page: PageId) -> Option<GenKind> {
     doc.pages().get(&page).and_then(|p| p.kind.generated_kind())
 }
 
-/// Whether the project has a page drawn from the report models: a BOM, terminal plan or cable schedule (its sheet
-/// count needs them), or a panel layout page that shows BOM refs.
+/// Whether the project has a page worked out from the report models: a report (its sheet count needs them), or a panel
+/// layout with BOM refs or its cable entries listed.
 pub fn has_bom_page(doc: &Document) -> bool {
-    let shows_refs = |p: &ecad_model::Page| p.kind.enclosure().is_some() && p.panel_labels.shows_bom_refs();
-    doc.pages().values().any(|p| p.kind.generated_kind().is_some_and(GenKind::needs_reports) || shows_refs(p))
+    doc.pages().iter().any(|(id, p)| p.kind.generated_kind().is_some_and(GenKind::needs_reports) || layout_shows_reports(doc, *id, p))
+}
+
+/// Whether what `page` shows is worked out from the report models: a report, the contents (each report's sheets have their
+/// own numbers), or a panel layout with BOM refs or its cable entries listed.
+pub fn shows_reports(doc: &Document, page: PageId) -> bool {
+    doc.pages()
+        .get(&page)
+        .is_some_and(|p| p.kind.generated_kind().is_some_and(|k| k.needs_reports() || k == GenKind::Contents) || layout_shows_reports(doc, page, p))
+}
+
+fn layout_shows_reports(doc: &Document, page: PageId, p: &ecad_model::Page) -> bool {
+    p.kind.enclosure().is_some() && (p.panel_labels.shows_bom_refs() || crate::panel::layout::lists_cables(doc, page))
 }
 
 /// The strip a `connection_points` page shows, if it names one.
@@ -310,55 +318,6 @@ pub(crate) fn continuation_checks(doc: &Document, reports: Option<&ReportModels>
 pub fn book_sheets_of(doc: &Document, reports: Option<&ReportModels>) -> usize {
     let extra: usize = doc.pages().iter().filter(|(_, p)| !p.kind.is_schematic()).map(|(id, _)| sheets_of(doc, *id, reports).saturating_sub(1)).sum();
     doc.page_order().len() + extra
-}
-
-/// Whether `ops` can change what a generated page of `kind` shows: [`touched_by`] on each of
-/// their effects.
-pub fn touches(ops: &[Op], kind: GenKind) -> bool {
-    ecad_model::document::effect::Effects::of(ops).iter().any(|e| touched_by(e, kind))
-}
-
-/// Whether `effect` can change what a generated page of `kind` shows (beyond the frame's own map
-/// and the report models, which the project watches itself). The cover's own map is
-/// `crate::pages::front::touches`, which needs the document; the report kinds follow their
-/// models.
-pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, kind: GenKind) -> bool {
-    use ecad_model::document::effect::Effect;
-    match (kind, effect) {
-        (GenKind::Contents, Effect::Page { before: Some(b), after: Some(a), index_before: None, index_after: None, .. }) => {
-            b.title != a.title || b.number != a.number || b.folder != a.folder
-        }
-        (GenKind::Contents, Effect::Page { .. } | Effect::Folder { .. }) => true,
-        // Each line's Rev and Date: the newest issued revision, printed as the project's date format says.
-        (GenKind::Contents, Effect::Prop { object: ObjectRef::Project, .. }) => true,
-        (GenKind::Contents, Effect::Project { before, after }) => before.revisions != after.revisions,
-        (GenKind::Revisions, Effect::Prop { object: ObjectRef::Project, .. } | Effect::Version { .. }) => true,
-        // The revision rows and the project's info are the project's own data.
-        (GenKind::Revisions, Effect::Project { before, after }) => before.revisions != after.revisions || before.info != after.info,
-        _ => false,
-    }
-}
-
-/// Whether the content of `connection_points` page `page` changed in the last update of `o`
-/// the table style when a strip it shows changed; the graphic style when a strip it
-/// shows was drawn again, or the layout settings changed. Either style redraws when the project's
-/// style changed and the page has no style of its own. O(strips shown).
-pub(crate) fn connection_points_rewritten(doc: &Document, page: PageId, o: &ReportModels) -> bool {
-    let sp = &o.strip_pages;
-    let style = &crate::defaults::strip_pages::STYLE;
-    let own_style = doc.pages().get(&page).and_then(|p| p.display.get(style.key)).is_some_and(|v| style.parse(v).is_some());
-    if sp.style_changed && !own_style {
-        return true;
-    }
-    let (changed, layout) = match crate::terminal_strips::pages::style_of(doc, page) {
-        crate::terminal_strips::pages::Style::Table => (&o.strips.last_changed, false),
-        crate::terminal_strips::pages::Style::Graphic => (&sp.last_changed, sp.layout_changed),
-    };
-    layout
-        || match strip_of(doc, page) {
-            Some(c) => changed.contains(&c),
-            None => !changed.is_empty(),
-        }
 }
 
 /// The refusal of `ops` when they would draw on a generated page, before

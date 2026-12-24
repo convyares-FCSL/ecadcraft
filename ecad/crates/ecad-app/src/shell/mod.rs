@@ -561,6 +561,7 @@ impl App {
             keys::handle(self, ui.ctx(), &slots);
         }
         self.refresh_panel();
+        self.follow_edits(ui.ctx());
         self.sync_props();
         self.track_pages();
         self.track_visit();
@@ -901,7 +902,7 @@ impl App {
             let _ = self.show_page(pg);
             if !next {
                 let last = self.project.clone().and_then(|p| {
-                    p.read(&mut self.cad.session, |p, _| ecad_electrical::pages::generated::sheets_of(p.ledger.document(), pg, p.kept_reports())).ok()
+                    p.read(&mut self.cad.session, |p, _| ecad_electrical::pages::generated::sheets_of(p.ledger.document(), pg, p.last_reports())).ok()
                 });
                 if let Some(n) = last.filter(|n| *n > 1) {
                     self.show_sheet(pg, n - 1);

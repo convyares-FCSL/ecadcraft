@@ -142,7 +142,10 @@ pub(crate) fn partline_targets(
 /// # Errors
 /// [`partline_targets`]'s refusals, a line that does not read, a device with no room or without
 /// that line.
-pub(crate) fn plan_partline(doc: &Document, cs: &[DeviceOrHalf], change: PartlineChange) -> Result<PartlinePlan, CmdError> {
+pub(crate) fn plan_partline(
+    keyed: &crate::reports::accessories::Keyed<'_>, cs: &[DeviceOrHalf], change: PartlineChange,
+) -> Result<PartlinePlan, CmdError> {
+    let doc = keyed.doc;
     let mut ops = Vec::new();
     let mut rows = Vec::new();
     let no_component = || CmdError::NotFound(ecad_model::Noun::Device);
@@ -166,7 +169,7 @@ pub(crate) fn plan_partline(doc: &Document, cs: &[DeviceOrHalf], change: Partlin
             let mut lines_of: BTreeMap<DeviceId, _> = BTreeMap::new();
             for of in cs {
                 let c = &of.device;
-                let props = doc.devices().get(c).map(|x| &x.properties).ok_or_else(no_component)?;
+                let props = keyed.device(*c).map(|x| &x.properties).ok_or_else(no_component)?;
                 let used = lines_of.entry(*c).or_insert_with(|| used_lines(props));
                 let mut ns = Vec::new();
                 for fields in &lines {
@@ -195,7 +198,7 @@ pub(crate) fn plan_partline(doc: &Document, cs: &[DeviceOrHalf], change: Partlin
                             }
                         }
                     }
-                    ops.extend(line_ops(doc, *c, n, &fields)?);
+                    ops.extend(line_ops(keyed, *c, n, &fields)?);
                     ns.push(n);
                 }
                 rows.push((*c, ns));
@@ -216,7 +219,7 @@ pub(crate) fn plan_partline(doc: &Document, cs: &[DeviceOrHalf], change: Partlin
             let n = n.ok_or_else(|| CmdError::input(format!("`line` (1 to {MAX_LINES}) is required with `set` or `remove`, or give `add`")))?;
             let set = set.map(sorted);
             for c in &whole(cs) {
-                let props = doc.devices().get(c).map(|x| &x.properties).ok_or_else(no_component)?;
+                let props = keyed.device(*c).map(|x| &x.properties).ok_or_else(no_component)?;
                 if !used_lines(props).contains(&n) {
                     return Err(CmdError::refused(format!("{} has no part line {n}.", crate::devices::tags::tag_words(doc, *c))));
                 }
@@ -226,7 +229,7 @@ pub(crate) fn plan_partline(doc: &Document, cs: &[DeviceOrHalf], change: Partlin
                         ops.push(Op::SetProperty { object: ObjectRef::Device(*c), key: k.clone(), before: Some(v.clone()), after: None });
                     }
                 } else if let Some(fields) = &set {
-                    ops.extend(line_ops(doc, *c, n, fields)?);
+                    ops.extend(line_ops(keyed, *c, n, fields)?);
                 } else {
                     return Err(CmdError::input("Give `add`, `set` or `remove: true`."));
                 }
@@ -436,11 +439,14 @@ pub(crate) struct ArticlePlan {
 ///
 /// # Errors
 /// No part number, an article number that does not read, no such part, or too many.
-pub(crate) fn plan_article(doc: &Document, part_number: &str, maker: Option<&str>, article_number: Option<&str>) -> Result<ArticlePlan, CmdError> {
+pub(crate) fn plan_article(
+    keyed: &crate::reports::accessories::Keyed<'_>, part_number: &str, maker: Option<&str>, article_number: Option<&str>,
+) -> Result<ArticlePlan, CmdError> {
+    let doc = keyed.doc;
     let pn = Some(part_number.trim()).filter(|t| !t.is_empty()).ok_or(CmdError::input("`part_number` is required"))?;
     let maker = maker.map(str::trim).filter(|m| !m.is_empty());
     let after = plain(ARTICLE_KEY, article_number, MAX_ARTICLE_CHARS)?;
-    let targets = article_targets(doc, pn, maker);
+    let targets = article_targets(keyed, pn, maker);
     if targets.is_empty() {
         return Err(CmdError::refused(format!("No part {pn} in this project.")));
     }
@@ -483,7 +489,7 @@ pub(crate) fn plan_article(doc: &Document, part_number: &str, maker: Option<&str
         // supplier stays as it is, blank or not).
         if let ObjectRef::Device(c) = object
             && key == ARTICLE_KEY
-            && let Some(d) = doc.devices().get(c)
+            && let Some(d) = keyed.device(*c)
         {
             let mut typed = d.clone();
             if let Some(m) = typed.main.as_deref_mut() {
@@ -498,7 +504,7 @@ pub(crate) fn plan_article(doc: &Document, part_number: &str, maker: Option<&str
             continue;
         }
         let before = match object {
-            ObjectRef::Device(c) => doc.devices().get(c).and_then(|x| x.properties.get(key)).cloned(),
+            ObjectRef::Device(c) => keyed.device(*c).and_then(|x| x.properties.get(key)).cloned(),
             _ => doc.display().get(key).cloned(),
         };
         if before != after {
@@ -851,10 +857,10 @@ impl Generic for Partline {
         };
         let doc = cx.doc;
         let cs = partline_targets(doc, p.device, p.devices.map(|c| c.0))?;
-        // The part-line rules read numbered keys: planned on the keyed copy, read back into accessories.
-        let scratch = crate::reports::accessories::keyed(doc, Some(&whole(&cs)));
-        let mut plan = plan_partline(&scratch, &cs, change)?;
-        plan.ops = crate::reports::accessories::fold(doc, &scratch, plan.ops)?;
+        // The part-line rules read numbered keys: planned on the devices written out so, read back into accessories.
+        let keyed = crate::reports::accessories::keyed(doc, Some(&whole(&cs)));
+        let mut plan = plan_partline(&keyed, &cs, change)?;
+        plan.ops = crate::reports::accessories::fold(&keyed, plan.ops)?;
         if plan.ops.is_empty() {
             return Ok(echoed(Outcome::answer(partline_reply(&plan.rows, None))));
         }
@@ -954,10 +960,10 @@ impl Generic for Article {
 
     fn run(p: ArticleParams, cx: &mut Cx<'_>) -> Result<Outcome<ArticleReply>, CmdError> {
         let value = p.article_number.flatten().map(|t| t.text());
-        // The part-line rules read numbered keys: planned on the keyed copy, read back into accessories.
-        let scratch = crate::reports::accessories::keyed(cx.doc, None);
-        let mut plan = plan_article(&scratch, &p.part_number, p.maker.as_deref(), value.as_deref())?;
-        plan.ops = crate::reports::accessories::fold(cx.doc, &scratch, plan.ops)?;
+        // The part-line rules read numbered keys: planned on the devices written out so, read back into accessories.
+        let keyed = crate::reports::accessories::keyed(cx.doc, None);
+        let mut plan = plan_article(&keyed, &p.part_number, p.maker.as_deref(), value.as_deref())?;
+        plan.ops = crate::reports::accessories::fold(&keyed, plan.ops)?;
         let changed = !plan.ops.is_empty();
         let answer = ArticleReply { changed, parts: plan.parts, message: plan.message };
         Ok(echoed(Outcome::edit_if_any("Set Supplier Part No", plan.ops, answer)))

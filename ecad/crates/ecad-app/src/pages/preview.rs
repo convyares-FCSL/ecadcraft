@@ -158,7 +158,7 @@ impl Preview {
             let stale = *p.display.sheet != *shown_on
                 || match since {
                     None => true,
-                    Some(n) => p.changes_since(n).is_none_or(|t| t.contains(&page)),
+                    Some(n) => p.shown_changes_since(n).is_none_or(|t| t.contains(&page)),
                 };
             let drawing = stale.then(|| preview_drawing(p, page));
             Some((count, title, drawing, p.display.sheet))

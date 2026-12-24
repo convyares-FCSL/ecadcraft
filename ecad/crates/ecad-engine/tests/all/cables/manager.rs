@@ -91,7 +91,7 @@ fn cablenew_makes_a_cable_that_is_not_drawn_in_one_transaction() {
     assert_eq!(c.release_severity(), Severity::Warning);
     assert_eq!(ecad_electrical::releases::release::counts(&[c]), (0, 1, 0));
     // The cable's row in the report says not drawn.
-    let drawn = h.p(|p| p.kept_reports().and_then(|o| o.cable_row(k)).map(|r| r.drawn));
+    let drawn = h.p(|p| p.reports().cable_row(k).map(|r| r.drawn));
     assert!(drawn != Some(true));
 }
 
@@ -390,7 +390,7 @@ fn a_cable_not_drawn_survives_join_and_the_report_lists_it() {
     let mut h = H::new(5912);
     let k = new_cable(&mut h, json!({"from": {"location": "+CAB1"}, "to": {"location": "+FIELD", "gland": "M20"}}));
     let doc = h.doc();
-    let row = h.p(|p| p.kept_reports().and_then(|o| o.cable_row(k).cloned()));
+    let row = h.p(|p| p.reports().cable_row(k).cloned());
     if let Some(r) = row {
         assert!(!r.drawn);
         assert_eq!(r.planned[1].as_deref(), Some("+FIELD"));
@@ -1244,49 +1244,37 @@ fn a_refusal_in_the_middle_of_several_fields_writes_none_of_them() {
     assert!(ecad_electrical::locations::designations::code_of(&doc, Aspect::Location, "+NEWPLACE").is_none(), "no stray list entry");
 }
 
-fn scope_words(h: &mut H, before: &Document, ops: &[Op]) -> (String, String) {
+fn scope_words(h: &mut H, before: &Document, ops: &[Op]) -> String {
     let after = h.doc();
-    h.cfg(|p| {
-        let checks_scope = |d: &Document| {
-            let mut s = ecad_electrical::checks::Scope::default();
-            for e in &ecad_model::document::effect::Effects::of(ops) {
-                s.note(d, e);
-            }
-            s
-        };
-        let a = format!("{:?} {:?}", checks_scope(before), checks_scope(&after));
-        let scope = |d: &Document| {
-            let mut s = ecad_electrical::reports::Scope::default();
-            s.collect(d, ops);
-            s
-        };
-        let o = p.kept_reports().map(|_| format!("{:?} {:?}", scope(before), scope(&after))).unwrap_or_default();
-        (a, o)
-    })
+    let scope = |d: &Document| {
+        let mut s = ecad_electrical::checks::Scope::default();
+        for e in &ecad_model::document::effect::Effects::of(ops) {
+            s.note(d, e);
+        }
+        s
+    };
+    format!("{:?} {:?}", scope(before), scope(&after))
 }
 
 #[test]
-fn a_cable_edit_touches_only_that_cables_views() {
+fn a_cable_edit_checks_only_that_cable() {
     let mut h = H::new(59_803);
     // Another cable, drawn, with members, and a device: none of them is in the edit's scope.
     let (a, b, y, x) = two_devices(&mut h, "+CAB1", "+JB1");
     let other: CableId = id(&slash_across(&mut h, (x - 5.0, y), (x + 5.0, y), None).unwrap(), "cable");
     let k = new_cable_json(&mut h, json!({"cores": "4G"}));
     h.cfg(|p| {
-        p.reports();
         p.checks();
     });
     let before = h.doc();
     h.run("cableedit", json!({"cable": k.hex(), "set": {"length": 12, "to": {"gland": "M20"}, "shield": "pairs"}})).unwrap();
     let (_, ops) = last_tx(&mut h);
-    let (c, o) = scope_words(&mut h, &before, &ops);
+    let c = scope_words(&mut h, &before, &ops);
     assert!(c.contains("all: false"), "checks scope: {c}");
     assert!(!c.contains(&format!("{other:?}")), "the other cable is not re-checked: {c}");
     assert!(!c.contains(&format!("{a:?}")) && !c.contains(&format!("{b:?}")), "no device is re-checked: {c}");
     assert!(c.contains("wires: {}") && c.contains("devices: {}"), "an undrawn cable's edit reaches no wire or device: {c}");
     assert!(c.contains(&format!("{k:?}")), "the cable itself is re-checked: {c}");
-    assert!(!o.contains(&format!("{other:?}")), "outputs: the other cable's row is not patched: {o}");
-    assert!(o.contains(&format!("{k:?}")), "outputs: its row is patched: {o}");
     // The kept rows equal a fresh build afterwards.
     let doc = h.doc();
     let (kept, built, row, fresh) = h.cfg(|p| {

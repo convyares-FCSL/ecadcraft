@@ -735,7 +735,8 @@ fn same_as_built(h: &mut H) {
     assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location), "kept BOM differs from a rebuild");
     assert_eq!(kept.bom_table(Group::Part), built.bom_table(Group::Part), "kept BOM by part differs from a rebuild");
     assert_eq!(kept.wire_table(), built.wire_table(), "kept wire list differs from a rebuild");
-    assert!(kept.strips.same_as(&built.strips), "kept strips differ from a rebuild");
+    assert!(kept.strips == built.strips, "kept strips differ from a rebuild");
+    h.checks_as_built("connectors");
 }
 
 fn model_parts(d: &Document) -> impl PartialEq + std::fmt::Debug + '_ {

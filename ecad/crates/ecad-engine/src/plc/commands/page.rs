@@ -81,14 +81,11 @@ impl Command for Plcpage {
     fn run(params: PlcpageParams, s: &mut Session) -> Result<PlcpageReply, CmdError> {
         let after = params.after.map(|t| t.text());
         in_any_page(s, |p, pg| {
-            if ecad_electrical::pages::generated::has_bom_page(p.ledger.document()) {
-                p.reports();
-            }
             let doc = p.ledger.document();
             let pc = rules::page_card(doc, &params.card)?;
             let book = Book::of(doc);
             let before = rules::after_page(doc, &book, pc.card, after.as_deref())?;
-            let outputs = p.kept_reports();
+            let outputs = p.derived().page_reports(doc);
             let position = before.and_then(|b| book.position(b)).map_or(book.order.len() + 1, |x| x + 1);
             let number = ecad_electrical::pages::commands::sheets::default_number(doc, &book, before, position, outputs);
             let title = title(doc, pc.card, pc.ty);

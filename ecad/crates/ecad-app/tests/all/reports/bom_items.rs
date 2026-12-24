@@ -18,7 +18,7 @@ fn laid(h: &mut H) -> (Vec<String>, Vec<TRow>) {
     p.read(&mut t.cad.session, |p, _| {
         let d = p.ledger.document();
         let page = *d.page_order().iter().find(|x| kind_of(d, **x) == Some(ecad_model::GenKind::BomLocation)).unwrap();
-        let l = Laid::of(d, page, ecad_model::GenKind::BomLocation, p.kept_reports());
+        let l = Laid::of(d, page, ecad_model::GenKind::BomLocation, Some(p.reports()));
         (l.cols.iter().map(|(n, _)| n.clone()).collect(), l.rows)
     })
     .unwrap()

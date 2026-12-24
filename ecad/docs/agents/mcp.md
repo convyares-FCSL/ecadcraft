@@ -57,7 +57,9 @@ and their tags first (a terminal strip is one device: every terminal of `-X1` ha
 them, then run `checks` and fix every error and warning. A command that leaves new Checks errors or warnings lists
 them in its reply as `new_checks`, one line each (`Warning: -X1 has one terminal; …`), at most 20. They are worked
 out from the check rows the command changed, so a reply takes no longer on a large project; a new problem is named
-even when another object already has one in the same words.
+even when another object already has one in the same words. A server with `--write` starts the first build of the checks
+when it opens the project; a command answered before that is done does not wait for it and says so in `checks_pending`:
+run `checks` when the work is finished.
 
 A headless server holds the project file's writer lock, so the app opens that file read-only meanwhile. A live
 server opens its headless project only at the first headless call, and closes the file after every request until

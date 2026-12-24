@@ -52,6 +52,21 @@ pub struct Touch {
 }
 
 impl Touch {
+    /// Add what `other`, a later change, reaches.
+    pub fn extend(&mut self, other: Touch) {
+        self.subjects.extend(other.subjects);
+        self.retrace.extend(other.retrace);
+        self.nets.extend(other.nets);
+        self.devices.extend(other.devices);
+        self.styles.extend(other.styles);
+        self.locations.extend(other.locations);
+        self.boxes.extend(other.boxes);
+        self.moved.extend(other.moved);
+        self.pages.extend(other.pages);
+        self.all_results |= other.all_results;
+        self.table |= other.table;
+    }
+
     /// Add what `ops` reach in `doc`: [`Touch::note`] for each of their effects.
     pub fn collect(&mut self, doc: &Document, ops: &[Op]) {
         for effect in &ecad_model::document::effect::Effects::of(ops) {
@@ -559,6 +574,7 @@ impl Kept {
             results.extend(subjects(doc, &ctx));
         }
         let mut changed = BTreeSet::new();
+        let rated = !self.results.is_empty();
         for s in &retrace {
             self.put(doc, &mut ctx, *s, true);
             changed.insert(*s);
@@ -567,7 +583,8 @@ impl Kept {
             self.put(doc, &mut ctx, *s, false);
             changed.insert(*s);
         }
-        if touch.all_results || touch.table {
+        // The project's first rated wire, or its last one gone: the others count as unrated from here on, or no more.
+        if touch.all_results || touch.table || rated == self.results.is_empty() {
             self.unrated_pass(doc, &mut ctx);
         }
         if touch.table || touch.all_results {

@@ -75,7 +75,7 @@ fn listed(h: &mut H, tag: &str) -> std::collections::BTreeMap<String, String> {
     let list = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "plc-racks").unwrap();
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
-    let table = p.read(&mut t.cad.session, |p, _| (list.build)(&d, p.kept_reports().unwrap())).unwrap().unwrap();
+    let table = p.read(&mut t.cad.session, |p, _| (list.build)(&d, p.reports())).unwrap().unwrap();
     let row = table.rows.iter().find(|r| r.iter().any(|c| c.text == tag)).unwrap();
     table.headers.iter().map(|x| (*x).to_string()).zip(row.iter().map(|c| c.text.clone())).collect()
 }

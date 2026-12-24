@@ -89,6 +89,18 @@ impl Project {
         Some(out)
     }
 
+    /// [`Project::changes_since`] for a picture of a page, with the pages drawn from the report models: any change may
+    /// change what these show, and an edit does not work out whether it did.
+    pub fn shown_changes_since(&self, n: u64) -> Option<BTreeSet<PageId>> {
+        let mut out = self.changes_since(n)?;
+        if n < self.counts.change_count {
+            let doc = self.ledger.document();
+            out.extend(doc.pages().keys().filter(|p| ecad_electrical::pages::generated::kind_of(doc, **p).is_some()));
+            out.extend(doc.pages().keys().filter(|p| ecad_electrical::pages::generated::shows_reports(doc, **p)));
+        }
+        Some(out)
+    }
+
     /// What the changes after change `n` could change in the Devices list, together; `None` when
     /// the changes are too old to tell (rebuild the list).
     pub fn device_changes_since(&self, n: u64) -> Option<ecad_electrical::devices::device_list::DeviceTouch> {
@@ -205,8 +217,7 @@ impl Project {
         // Recovery path: fresh handles, so the check is by content against the document.
         let result = match result {
             Ok((d, map)) if recovery || !normal => {
-                // Worked out from scratch, so the check does not trust the kept models.
-                let reports = self.derived.report_models(self.ledger.document());
+                let reports = self.drawn_from();
                 let v = crate::dev::verify::verify_page_pending(
                     self.ledger.document(),
                     page,
@@ -309,8 +320,8 @@ impl Project {
 
     /// After a commit, undo or redo whose touched pages are `pages` (`None`: any page): redraw the
     /// active page only when the change could alter it. The touched set names the page's own objects, its
-    /// references, its numbered wires and
-    /// the generated pages whose content changed ([`ecad_electrical::views::GeneratedView`]); the kept frame
+    /// references and its numbered wires; a page drawn from the report models follows them
+    /// ([`Project::follow_reports`]); the kept frame
     /// (title block, Total, the pending Rev box) has its own update map, `frame_stale`. A frame
     /// kept for another page means the active page's frame is not kept, so it is drawn.
     pub(super) fn redraw_touched(&mut self, pg: &mut Pages<'_>, command: Option<&str>, pages: Option<&BTreeSet<PageId>>) {
@@ -430,7 +441,7 @@ impl Project {
         // The passes extend the same transaction.
         let last = self.extending(numbering);
         let passes = ecad_electrical::commands::run::passes(&last);
-        let pending = self.derived.begin(self.ledger.document(), &ops);
+        let pending = self.note_views(&ops);
         let numbers = ecad_electrical::wires::kept_number::NumbersBefore::of(self.ledger.document(), &ops);
         let renewed = self.ledger.nets_renewed();
         let committed = match kind {
@@ -473,19 +484,31 @@ impl Project {
     /// [`Ledger::nets_renewed`] before it: when the kept nets were found wrong, what the views keep by net is built
     /// again.
     pub(super) fn finish_derived(&mut self, pending: ecad_electrical::views::Pending, renewed: u32) -> Changes {
+        let start = std::time::Instant::now();
         let ops = self.ledger.log().last().map(|t| t.ops.as_slice()).unwrap_or_default();
         let changes = self.derived.finish(self.ledger.document(), ops, pending);
         if self.ledger.nets_renewed() != renewed {
             self.derived.rebuild(self.ledger.document());
         }
+        self.counts.spent.views += start.elapsed();
         changes
+    }
+
+    /// The Before phase: what `ops` reach is noted by the kept views, on the document before them.
+    pub(super) fn note_views(&mut self, ops: &[Op]) -> ecad_electrical::views::Pending {
+        let start = std::time::Instant::now();
+        let pending = self.derived.begin(self.ledger.document(), ops);
+        self.counts.spent.views += start.elapsed();
+        pending
     }
 
     /// What follows every commit, on all three paths: the change log entry, the
     /// redraw the path calls for, and the lines for the command line.
     pub(super) fn apply_changes(&mut self, pg: &mut Pages<'_>, command: &str, changes: Changes, path: Path<'_>) {
         // The transaction goes to the recovery journal's thread (a copy over a channel; written there).
+        let start = std::time::Instant::now();
         self.journal_sync();
+        self.counts.spent.journal += start.elapsed();
         let Changes { mut pages, named, devices, props, list, frame_stale, echo, problems } = changes;
         // Verify mode: a kept view that differed from a fresh build (it was rebuilt).
         let head = self.ledger.head();
@@ -515,6 +538,7 @@ impl Project {
             Path::Command | Path::Interactive { .. } => None,
         };
         self.record_change(pages.clone(), devices, props, list);
+        let start = std::time::Instant::now();
         match (path, front) {
             (Path::Command, _) => self.redraw_touched(pg, Some(command), pages.as_ref()),
             (Path::Interactive { .. }, _) => {}
@@ -530,6 +554,7 @@ impl Project {
             }
             (Path::History { .. }, _) => self.redraw_touched(pg, Some(command), pages.as_ref()),
         }
+        self.counts.spent.page += start.elapsed();
         for line in echo {
             pg.echo(line);
         }

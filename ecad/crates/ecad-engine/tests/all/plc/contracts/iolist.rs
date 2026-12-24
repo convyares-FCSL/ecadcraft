@@ -112,18 +112,10 @@ fn the_release_csv_and_its_missing_reason() {
 }
 
 #[test]
-fn renaming_a_target_patches_only_its_cards_rows() {
+fn renaming_a_target_shows_on_its_cards_rows() {
     let F { mut h, di, lamps } = fixture(4545);
-    h.cfg(|p| {
-        p.reports();
-    });
     h.run("setprop", json!({"device": lamps[0].hex(), "key": "tag", "value": "-P99"})).unwrap();
-    let changed = h.cfg(|p| p.reports().plc.rows_changed.clone());
-    assert_eq!(changed.into_iter().collect::<Vec<_>>(), [di], "only the DI card's rows");
     let r = rows(&mut h, json!({"card": "-A02"}));
     assert!(r[0]["targets"].as_array().unwrap().iter().any(|t| t["device"] == "-P99"), "{}", r[0]);
-    // A commit touching no PLC data leaves the list alone.
-    placed(&mut h, "coil", 400.0, 100.0);
-    assert!(h.cfg(|p| p.reports().plc.rows_changed.is_empty()));
     assert!(prop(&mut h, di, "plc.rack").is_some());
 }

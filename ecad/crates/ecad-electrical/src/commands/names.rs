@@ -14,7 +14,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
-use crate::commands::input::{resolve, schema};
+use crate::commands::input::{kept_schema, resolve};
 use crate::devices::tags::{device_named, device_or_half_named, point_named};
 use crate::error::CmdError;
 
@@ -113,7 +113,7 @@ impl Named {
 /// # Errors
 /// A name that is no device's or connection point's, or more than one's.
 pub fn resolved<P: JsonSchema>(doc: &Document, params: &Value) -> Result<Option<Value>, CmdError> {
-    let root = schema::<P>();
+    let root = kept_schema::<P>();
     let mut out = params.clone();
     Ok(walk(doc, &root, &root, &mut out)?.then_some(out))
 }

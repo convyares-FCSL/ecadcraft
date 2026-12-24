@@ -43,28 +43,23 @@ fn an_unrelated_commit_does_not_redraw_the_active_page() {
     h.check();
 }
 
-/// A shown terminal plan page is named and re-projected when its strip changes, and left alone
-/// by an edit no strip shows.
+/// An edit leaves a shown terminal plan page as it is; whoever looks at it next has it drawn again, once.
 #[test]
-fn a_shown_generated_page_redraws_when_its_content_changes() {
+fn a_shown_generated_page_is_brought_up_to_date_when_it_is_looked_at() {
     let mut h = H::new(0x01_0002);
     for x in [320.0, 330.0] {
         h.run("wire", json!({"points": pts(&[(x, 270.0), (x, 160.0)])})).unwrap();
     }
     let v = h.run("terminalblocks", json!({"from": [310, 200], "to": [340, 200]})).unwrap();
     let strip: DeviceId = id(&v, "strip");
-    let far = place(&mut h, "coil", [100.0, 260.0]);
     let plan: PageId = id(&h.run("newpage", json!({"generated": "terminal_blocks"})).unwrap(), "page");
     h.activate(plan);
 
-    let (n, named) = counted(&mut h, "partset", json!({"device": far.hex(), "made_by": {"company": "Maker", "part_number": "K-99"}}));
-    assert!(!named.expect("pages known").contains(&plan));
-    assert_eq!(n, 0, "an edit no strip shows re-projected the plan page {n} time(s)");
-    h.check();
-
-    let (n, named) = counted(&mut h, "strip", json!({"strip": strip.hex(), "offer": "10"}));
-    let named = named.expect("pages known");
-    assert!(named.contains(&plan), "the plan page is named when its strip changes: {named:?}");
-    assert_eq!(n, 1, "the plan page re-projects once for its strip");
+    let (n, _) = counted(&mut h, "strip", json!({"strip": strip.hex(), "offer": "10"}));
+    assert_eq!(n, 0, "the edit does no report work");
+    let before = h.p(|p| p.counts.projections);
+    h.project.follow_reports(&mut h.s, true);
+    h.project.follow_reports(&mut h.s, true);
+    assert_eq!(h.p(|p| p.counts.projections) - before, 1, "drawn again once");
     h.check();
 }

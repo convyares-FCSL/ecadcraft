@@ -141,19 +141,3 @@ fn the_title_block_row_follows_a_sheet_change() {
     c.exec("projectprops", json!({"sheet": "A2"}));
     assert_eq!(kept(&mut c, over), 1, "project sheet A3 -> A2");
 }
-
-#[test]
-fn continuation_rows_are_kept_and_an_unrelated_edit_leaves_them_alone() {
-    let mut c = writer(WRITER_SEED);
-    c.exec("newpage", json!({"generated": "contents", "number": "C10"}));
-    let builds = |c: &mut Client| c.s.with_session(|s, h| h.configure(s, |p| p.reports().continuation_builds).unwrap()).unwrap();
-    let start = builds(&mut c);
-    // A wire on a drawing page changes no page number or sheet count.
-    let first = c.doc().page_order()[0].hex();
-    c.exec("openpage", json!({"page": first}));
-    c.exec("wire", json!({"points": [[20, 100], [80, 100]]}));
-    assert_eq!(builds(&mut c), start, "an unrelated edit works nothing out");
-    // A new page can move the contents' sheet count: worked out once.
-    c.exec("newpage", json!({}));
-    assert_eq!(builds(&mut c), start + 1);
-}

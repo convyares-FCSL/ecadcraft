@@ -592,20 +592,18 @@ fn with_finalise_the_errors_gate_reads_the_finalised_rows() {
 /// project's title) moves neither `Checks::changed`, the report models' check key nor the
 /// Release dialog's key, so nothing is recounted or rebuilt.
 #[test]
-fn the_badge_counts_are_kept_and_an_unrelated_edit_recounts_nothing() {
+fn the_badge_counts_are_kept_and_an_unrelated_edit_changes_none() {
     let mut f = fixture("badge");
     let counted = |h: &mut H| {
         h.cfg(|p| {
             p.checks();
-            p.reports();
             let tally = |rows: &[ecad_electrical::checks::Check]| {
                 let n = |s| rows.iter().filter(|c| c.severity() == s).count();
                 use ecad_electrical::checks::Severity::*;
                 (n(Error), n(Warning), n(Info))
             };
             let rows: Vec<_> = p.kept_checks().unwrap().rows().cloned().collect();
-            let o = p.kept_reports().unwrap();
-            (p.kept_checks().unwrap().counts(), tally(&rows), o.check_counts(), tally(&o.checks()))
+            (p.kept_checks().unwrap().counts(), tally(&rows))
         })
     };
     let edits = [
@@ -618,16 +616,20 @@ fn the_badge_counts_are_kept_and_an_unrelated_edit_recounts_nothing() {
     ];
     for (cmd, params) in edits {
         f.h.run(cmd, params.clone()).unwrap();
-        let (kept, rows, okept, orows) = counted(&mut f.h);
+        let (kept, rows) = counted(&mut f.h);
         assert_eq!(kept, rows, "{cmd} {params}");
-        assert_eq!(okept, orows, "{cmd} {params}");
     }
     f.h.cmdline("u");
-    let (kept, rows, _, _) = counted(&mut f.h);
+    let (kept, rows) = counted(&mut f.h);
     assert_eq!(kept, rows, "after undo");
     assert!(kept.0 + kept.1 > 0, "something to count: {kept:?}");
     // Unrelated edits: nothing changes in the rows, so nothing is recounted or rebuilt.
-    let key = |h: &mut H| h.p(|p| (p.kept_checks().unwrap().changed, p.kept_reports().unwrap().checks_key(), release::dialog_key(p, false)));
+    let key = |h: &mut H| {
+        h.cfg(|p| {
+            p.checks();
+            (p.kept_checks().unwrap().changed, release::dialog_key(p, false))
+        })
+    };
     let before = key(&mut f.h);
     let page = f.supply;
     f.h.run("renamepage", json!({"page": page.hex(), "title": "Supply renamed"})).unwrap();

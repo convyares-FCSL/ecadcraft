@@ -68,6 +68,17 @@ pub(crate) struct Local {
     pub(crate) project: ProjectHandle,
 }
 
+impl Local {
+    /// With writes on, the Checks list is built beside the first calls, so that a change's reply can name the problems it
+    /// made as soon as the list is there; no call waits for it.
+    fn begin(&mut self, write: bool) -> Result<(), String> {
+        if !write {
+            return Ok(());
+        }
+        self.project.configure(&mut self.session, |p| p.pump_checks()).map(drop).map_err(|e| e.to_string())
+    }
+}
+
 /// The session, the project, the gate's settings and the bridge, shared by the server and its
 /// tools.
 pub(crate) struct State {
@@ -97,7 +108,9 @@ impl State {
             let (mut session, project) = open()?;
             let name = self.agent.clone();
             project.configure(&mut session, |p| p.caller.author = Author::Agent(name)).map_err(|e| e.to_string())?;
-            self.local = Some(Local { session, project });
+            let mut local = Local { session, project };
+            local.begin(self.write)?;
+            self.local = Some(local);
         }
         self.local.as_mut().ok_or_else(|| NO_LOCAL.to_string())
     }
@@ -463,7 +476,9 @@ impl EcadMcp {
     }
 
     fn with(session: Session, project: ProjectHandle, opts: Options) -> Result<Self, String> {
-        Self::build(Some(Local { session, project }), None, None, opts)
+        let mut local = Local { session, project };
+        local.begin(opts.write)?;
+        Self::build(Some(local), None, None, opts)
     }
 
     /// A `--connect` server: headless until an ECAD window answers on `port`, bridged

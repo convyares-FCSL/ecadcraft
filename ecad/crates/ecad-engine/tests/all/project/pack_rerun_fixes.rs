@@ -347,7 +347,7 @@ fn addresses(h: &mut H, page: PageId) -> Vec<String> {
     let d = h.doc();
     h.cfg(|p| {
         let plc = p.reports().plc.clone();
-        ecad_engine::devices::draw::all_texts_on_page_with(&d, page, Some(&plc))
+        ecad_electrical::devices::texts::all_texts_measured(&d, page, Some(&plc), &ecad_engine::styles::draw::LOOK)
             .into_iter()
             .filter(|t| t.text.value.starts_with("IW"))
             .map(|t| t.text.value)

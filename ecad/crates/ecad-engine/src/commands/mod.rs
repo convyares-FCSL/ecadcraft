@@ -386,6 +386,14 @@ pub(crate) fn in_any_page<R>(s: &mut Session, f: impl FnOnce(&mut Project, &mut 
     f(p, &mut Pages(s))
 }
 
+/// Before the drawing of the active page is read: a page drawn from the report models is as the project is now.
+pub(crate) fn follow_reports(s: &mut Session) {
+    let _ = in_any_page(s, |p, pg| {
+        p.follow_reports(pg, true);
+        Ok(())
+    });
+}
+
 /// Put everything the project of the active page has in its file now, and answer once it is there: for whoever hands
 /// the file on (an agent's `save` tool, a test, a bench). Nothing in the window does this; the file is written by itself.
 ///
