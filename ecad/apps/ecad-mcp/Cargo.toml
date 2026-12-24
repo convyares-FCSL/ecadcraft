@@ -1,6 +1,6 @@
 [package]
 name = "ecad-mcp"
-description = "ECAD over MCP: CADCraft's MCP server composed with an ECAD project, headless"
+description = "ECAD over MCP: an ECAD project headless, or the open ECAD window"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -15,8 +15,11 @@ ecad-engine = { path = "../../crates/ecad-engine" }
 ecad-model = { workspace = true }
 # The demo program reads the path it is given as the file crate does.
 ecad-file = { workspace = true }
-# CADCraft's agent server, through the doorway; without its window.
+# The drawing engine's session, through the doorway; without its window.
 ecad-canvas = { workspace = true }
+# The MCP protocol, and the client's end of the channel to an ECAD window.
+craft-mcp-server = { workspace = true }
+craft-control = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]

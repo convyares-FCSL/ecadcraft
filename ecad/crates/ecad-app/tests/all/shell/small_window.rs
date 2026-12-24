@@ -22,7 +22,7 @@ fn window(w: f32, h: f32) -> H {
         });
     };
     let mut h =
-        Harness::builder().with_context_setup(ecad_canvas::view::framework::install_headless).with_size(vec2(w, h)).build_ui_state(app, new_app());
+        Harness::builder().with_context_setup(ecad_app::shell::runtime::install_headless).with_size(vec2(w, h)).build_ui_state(app, new_app());
     h.run_steps(5);
     h
 }

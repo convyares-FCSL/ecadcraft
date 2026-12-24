@@ -31,20 +31,6 @@ These are ours. On upstream merges, conflicts are resolved by keeping ours.
 | `Cargo.toml` | The egui family and winit at the commits `ecad/Cargo.toml` uses, so CADCraft's crates build the same way in both workspaces |
 | `Cargo.lock` | The same commits as `Cargo.toml` |
 
-## Upstream files ECAD compiles unchanged
-
-ECAD builds these upstream files into its own crates by `#[path]`, without changing them. They are
-not patches, so `cargo xtask patches` does not list them, but each upstream sync checks what
-upstream changed in them, as it does for the patched files below.
-
-- `apps/cadcraft/src/control_server.rs`: CADCraft's loopback control server (port, token, request
-  bounds and replies). `ecad-canvas` compiles it as `view::control_server`
-  (`ecad/crates/ecad-canvas/src/view.rs`) and `ecad-app` starts it from the agent bridge when the control
-  channel is turned on. A change to its `start` signature, its request or reply shapes, or its
-  bounds changes ECAD's control channel (`ecad/docs/agents/`).
-- `apps/cadcraft/src/system_animations.rs`: whether the system asks for reduced motion. `ecad-canvas` compiles it as
-  `view::system_animations` and `ecad-desktop` reads it.
-
 ## Code patches to upstream crates: the generic extension interface
 
 Capabilities X1-X7, X8 (Tool Sets tabs supplied by the embedder), X9 (overlay marks drawn by a

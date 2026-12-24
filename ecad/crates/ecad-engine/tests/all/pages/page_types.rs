@@ -607,7 +607,6 @@ fn gen_texts(h: &mut H, page: PageId) -> Vec<String> {
         .filter(|e| e.common.layer == ecad_electrical::pages::generated::LAYER)
         .filter_map(|e| match &e.kind {
             EntityKind::Text(t) => Some(t.value.clone()),
-            EntityKind::MText(t) => Some(t.contents.clone()),
             _ => None,
         })
         .collect()

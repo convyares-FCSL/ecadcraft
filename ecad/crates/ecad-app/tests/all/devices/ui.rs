@@ -7,13 +7,13 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use ecad_app::library::search;
 use ecad_model::{DeviceId, Subject};
 use eframe::egui::{self, Event};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use {ecad_app::commands::tools, ecad_app::library::search};
 
-use crate::canvas::mouse::{Deltas, button, doc, harness_with, ok, prompt, screen, shot, type_enter};
+use crate::canvas::mouse::{Deltas, doc, harness_with, ok, prompt, screen, shot, type_enter};
 use crate::common::pointer_to;
 
 type H = Harness<'static, ecad_app::shell::app::App>;
@@ -70,11 +70,6 @@ fn every_starter_symbol_on_one_page() {
 fn search_place_hover_and_duplicate_by_the_ui() {
     let deltas: Deltas = Arc::default();
     let mut h = harness_with(Some(deltas.clone()));
-    // Check J: the Components group has the new buttons.
-    button(&mut h, tools::TAB);
-    for label in ["Find Symbol", "Place Symbol", "Device Properties", "Delete Device"] {
-        assert!(h.query_by_label(label).is_some(), "{label}");
-    }
     // Page 1: -K01's coil.
     ok(&mut h, r#"place {"symbol":"coil","at":[0,0]}"#);
     let k1 = device(&mut h, "-K01");
@@ -91,7 +86,7 @@ fn search_place_hover_and_duplicate_by_the_ui() {
     save(&h, &deltas, "018-k1-page2.png");
 
     // Find Symbol: the window and its field.
-    button(&mut h, "Find Symbol");
+    crate::common::press(&mut h, "Find Symbol");
     assert!(h.state().search.open);
     h.get_by_label(search::FIELD_LABEL).click();
     h.run_steps(2);
@@ -174,8 +169,7 @@ fn find_symbol_offers_new_device_and_the_devices_to_join_by_click() {
     );
 
     // The window: a row click shows the second step; one click on a choice starts placing.
-    button(&mut h, tools::TAB);
-    button(&mut h, "Find Symbol");
+    crate::common::press(&mut h, "Find Symbol");
     h.state_mut().search.picked = Some(search::Pick::Symbol(ecad_electrical::symbols::StarterKey::No));
     h.run_steps(3);
     let label = c[1].text.clone();
@@ -201,7 +195,7 @@ fn find_symbol_offers_new_device_and_the_devices_to_join_by_click() {
 /// the page.
 #[test]
 fn a_choice_in_find_symbol_closes_it_and_its_click_places_nothing() {
-    let mut h = crate::common::harness(crate::common::Opts::new().panels().chrome(false));
+    let mut h = crate::common::harness(crate::common::Opts::new().panels());
     ok(&mut h, r#"place {"symbol":"coil","at":[0,0]}"#);
     zoom(&mut h);
     let devices = doc(&mut h).devices().len();

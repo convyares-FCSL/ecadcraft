@@ -42,7 +42,6 @@ fn page_down_steps_through_the_demo_reports_sheets() {
 /// over the plan's sheets gives those.
 #[test]
 fn a_sheet_number_prints_that_sheet_of_the_demo_report() {
-    ecad_engine::export::printbook::install_io();
     let (_tmp, mut h, _) = demo("print");
     let (_, sheets) = long_plan(&mut h);
     let print = |h: &mut H, pages: &str| {

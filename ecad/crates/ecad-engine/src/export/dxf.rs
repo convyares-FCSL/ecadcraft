@@ -1,5 +1,4 @@
-//! DXF export: each page in scope as a DXF file, through CADCraft's DXF writer. ECAD writes no
-//! DXF itself.
+//! DXF export: each page in scope as a DXF file, written by [`super::dxf_file`].
 //!
 //! # Semantics
 //! - A page is projected as the Print Book prints it ([`super::printbook::printed_page`]): frame,
@@ -72,14 +71,14 @@ impl DxfVersion {
         [DxfVersion::V2000, DxfVersion::V2004, DxfVersion::V2007, DxfVersion::V2010, DxfVersion::V2013, DxfVersion::V2018];
 
     /// The writer's version.
-    pub fn writer(self) -> ecad_canvas::io::Version {
+    pub fn writer(self) -> craft_dxf::Version {
         match self {
-            DxfVersion::V2000 => ecad_canvas::io::Version::R2000,
-            DxfVersion::V2004 => ecad_canvas::io::Version::R2004,
-            DxfVersion::V2007 => ecad_canvas::io::Version::R2007,
-            DxfVersion::V2010 => ecad_canvas::io::Version::R2010,
-            DxfVersion::V2013 => ecad_canvas::io::Version::R2013,
-            DxfVersion::V2018 => ecad_canvas::io::Version::R2018,
+            DxfVersion::V2000 => craft_dxf::Version::R2000,
+            DxfVersion::V2004 => craft_dxf::Version::R2004,
+            DxfVersion::V2007 => craft_dxf::Version::R2007,
+            DxfVersion::V2010 => craft_dxf::Version::R2010,
+            DxfVersion::V2013 => craft_dxf::Version::R2013,
+            DxfVersion::V2018 => craft_dxf::Version::R2018,
         }
     }
 
@@ -125,7 +124,7 @@ pub struct DxfFile {
 /// Condensed` is `BarlowSemiCondensed-Regular.ttf`, `Barlow Semi Condensed Bold` (the face a machine
 /// with the whole family installed draws bold with) `BarlowSemiCondensed-Bold.ttf`. `None` for
 /// another family.
-fn sheet_font_file(font: &str) -> Option<String> {
+pub(super) fn sheet_font_file(font: &str) -> Option<String> {
     let family = ecad_model::palette::sheet_font::FAMILY;
     let font = font.trim();
     let head = font.get(..family.len()).filter(|h| h.eq_ignore_ascii_case(family))?;
@@ -208,13 +207,6 @@ pub(crate) fn tidy(d: &mut Drawing, doc: &Document, page: PageId, colour: bool) 
             l.color = Color::Index(7);
         }
     }
-    // The sheet font's styles name its font files.
-    for s in &mut d.text_styles {
-        if let Some(file) = sheet_font_file(&s.font) {
-            s.font = file;
-        }
-    }
-    d.portable_fonts = true;
     // Units and the sheet.
     let unit = doc.settings().length_unit;
     let (insunits, measurement) = match unit {
@@ -378,8 +370,7 @@ pub fn export(
         if o.text_weight == crate::styles::draw::TextWeight::Regular {
             crate::styles::draw::plain_text(&mut d, doc);
         }
-        let bytes = ecad_canvas::io::write_with(&d, "page.dxf", &ecad_canvas::io::SaveOptions { version: Some(o.version.writer()), binary: false })
-            .map_err(|e| ProjectError::refused(e.to_string()))?;
+        let bytes = super::dxf_file::write(&d, o.version.writer())?;
         let title = doc.pages().get(page).map(|p| p.title.to_string()).unwrap_or_default();
         let name = file_name(project, &shown, &title);
         let name = format!("{}.dxf", unique_stem(name.trim_end_matches(".dxf"), &mut taken));

@@ -99,7 +99,6 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
     std::fs::copy(path, &copy).map_err(|e| format!("copying {} to {}: {e}", path.display(), copy.display()))?;
     let result = (|| {
         ecad_engine::install();
-        ecad_engine::export::printbook::install_io();
         let mut s = Session::empty();
         let (project, _) = ProjectHandle::open_file_in(&mut s, path_text(&copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())
             .map_err(|e| e.to_string())?;

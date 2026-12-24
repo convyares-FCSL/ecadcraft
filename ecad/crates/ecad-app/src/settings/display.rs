@@ -252,5 +252,5 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         t.auto_collapse_command(&format!("{AUTO_COLLAPSE_COMMAND} {}", if on { "on" } else { "off" }));
     }
     ui.add_space(space::L);
-    card(ui, tr!("commands.tools.developer"), |_| {}, |ui| crate::settings::developer::show(t, ui));
+    card(ui, tr!("commands.tools.developer"), |_| {}, crate::settings::developer::show);
 }

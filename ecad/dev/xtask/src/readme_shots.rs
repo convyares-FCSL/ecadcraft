@@ -146,16 +146,17 @@ impl Channel {
     }
 }
 
-/// Where the window writes the control token for `port`: the per-user local app data folder on Windows, else the
-/// runtime folder or `~/.cache`.
+/// Where the window writes the control token for `port` (`ecad_engine::agent::channel`): ECAD's folder in the
+/// per-user local app data folder on Windows, else in the runtime folder or `~/.cache`.
 fn token_path(port: u16) -> Result<PathBuf, String> {
-    let name = format!("cadcraft-control-{port}.token");
     let dir = if cfg!(windows) {
-        std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+        std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("ECAD"))
     } else {
-        std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
+        let cache = || std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache"));
+        std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).or_else(cache).map(|d| d.join("ecad"))
     };
-    dir.map(|d| d.join(name)).ok_or("no folder for the control token (LOCALAPPDATA, XDG_RUNTIME_DIR or HOME)".into())
+    dir.map(|d| d.join("control").join(format!("{port}.token")))
+        .ok_or("no folder for the control token (LOCALAPPDATA, XDG_RUNTIME_DIR or HOME)".into())
 }
 
 /// The workspace's release binaries folder (`CARGO_TARGET_DIR` when set).

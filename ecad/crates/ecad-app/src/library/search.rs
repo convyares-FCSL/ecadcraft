@@ -2,8 +2,7 @@
 //! name, alias or tag prefix, and devices already in the project by tag. A row starts Place
 //! Symbol with it (a symbol) or adds a symbol to it (a device).
 //!
-//! CADCraft's Tool Sets panel hosts buttons only, so the field lives in a small window of the
-//! app's own, opened from the ECAD tab's Components group (**Find Symbol**); no CADCraft change.
+//! The field lives in a small window of the app's own (**Find Symbol**).
 //! The same search is typed at the `place` prompt.
 //!
 //! It only reads the project, under the handle's short loca.key.and_then(|k| crate::shell::keymap::first_words(k.bind_id())).map(|k| format!(" {k}")).unwrap_or_default(), and only when the query or the

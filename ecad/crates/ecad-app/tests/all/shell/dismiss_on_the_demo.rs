@@ -10,7 +10,6 @@ fn dismiss_ends_the_running_place_tool() {
     let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut h = harness_with(None);
-    h.state_mut().set_cad_chrome(false);
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();

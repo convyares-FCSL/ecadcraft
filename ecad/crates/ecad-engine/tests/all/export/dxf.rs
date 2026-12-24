@@ -63,7 +63,7 @@ fn export(h: &mut H, params: Value) -> (Value, Vec<(String, String, Drawing)>) {
         .map(|f| {
             let bytes = b64(f["data"].as_str().unwrap_or_else(|| panic!("data without a folder: {f}")));
             assert_eq!(bytes.len() as u64, f["bytes"].as_u64().unwrap());
-            let d = ecad_canvas::io::read(&bytes, "x.dxf").unwrap_or_else(|e| panic!("{} reads back: {e}", f["name"]));
+            let d = ecad_engine::import::dxf_file::read(&bytes).unwrap_or_else(|e| panic!("{} reads back: {e}", f["name"]));
             (f["name"].as_str().unwrap().to_string(), String::from_utf8_lossy(&bytes).into_owned(), d)
         })
         .collect();
@@ -225,7 +225,7 @@ fn a_long_generated_page_gives_one_file_per_sheet() {
     let spec = ecad_model::document::sheet::sheet_of(&doc, page);
     for (i, (name, _, d)) in files.iter().enumerate() {
         assert!(name.contains(&format!(" {} ", 400 + i)), "sheet {} has its own number: {name}", i + 1);
-        let e = d.extents(&ecad_canvas::doc::Space::Model);
+        let e = d.extents();
         assert!(e.min.x >= -0.5 && e.max.x <= f64::from(spec.width) + 0.5, "{name} lies on its own sheet: {e:?}");
     }
 }

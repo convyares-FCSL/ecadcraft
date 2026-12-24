@@ -15,7 +15,6 @@ use ecad_text_macros::tr;
 use ecad_widgets::control::InPlace as InPlaceField;
 use std::collections::BTreeSet;
 
-use ecad_canvas::view::icons::{self, Icon};
 use ecad_engine::{PageRow, TreeRow};
 use ecad_model::{FolderId, PageId};
 use eframe::egui::{self, Color32, Key, Modifiers, Rect, RichText, Sense, Stroke, pos2, vec2};
@@ -1212,7 +1211,7 @@ impl ProjectPanel {
         }
         if previewed {
             let r = Rect::from_center_size(pos2(rect.right() - 10.0, y), egui::Vec2::splat(ecad_widgets::tokens::space::L));
-            icons::paint(&p, r, Icon::Preview, true);
+            ecad_widgets::icons::paint(&p, r, ecad_widgets::tokens::Icon::Eye, t.text_dim);
         }
 
         if self.number_edit.as_ref().is_some_and(|r| r.of == row.id) {
@@ -1458,7 +1457,7 @@ impl ProjectPanel {
         }
         if resp.lost_focus() {
             let esc = crate::shell::keys::escape_pressed(ui.ctx());
-            // The key that ended the edit is the field's: CADCraft's command line, laid out after
+            // The key that ended the edit is the field's: the command line, laid out after
             // the panel, must not take it too (Enter there repeats the last command).
             ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
             crate::shell::keys::take_escape(ui.ctx());
@@ -1475,7 +1474,7 @@ impl ProjectPanel {
         }
     }
 
-    /// The keys the armed panel takes before CADCraft's command line sees them.
+    /// The keys the armed panel takes before the command line sees them.
     fn keyboard(&mut self, ui: &mut egui::Ui, writable: bool, out: &mut Vec<Action>) {
         if !self.armed || self.rename.is_some() || self.rows.is_empty() {
             return;
@@ -1521,7 +1520,7 @@ impl ProjectPanel {
         } else if crate::shell::keys::take_escape(ui.ctx()) {
             self.armed = false;
         } else if take(Key::Space, Modifiers::NONE) {
-            // Space also arrives as text, which CADCraft's command line takes as Enter.
+            // Space also arrives as text, which the command line takes as Enter.
             ui.ctx().input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Text(t) if t == " ")));
             if let Some(r) = self.rows.get(cur) {
                 out.push(Action::Preview(r.id));

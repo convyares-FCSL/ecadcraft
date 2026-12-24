@@ -37,7 +37,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 
-use ecad_canvas::doc::{Drawing, Entity, Space};
+use ecad_canvas::doc::{Drawing, Entity};
 use ecad_canvas::ext::OwnerRef;
 use ecad_canvas::{DocState, Session};
 use ecad_model::PageId;
@@ -297,18 +297,14 @@ impl PagesRef<'_> {
     /// [`PagesRef::frame_entities_of`]).
     pub fn entities_of(&self, p: &Project, page: PageId) -> Vec<Arc<Entity>> {
         self.drawing_of(p, page)
-            .and_then(|d| {
-                d.space(&Space::Model).map(|m| m.iter().filter(|e| e.common.layer != ecad_electrical::pages::frames::LAYER).cloned().collect())
-            })
+            .map(|d| d.model.iter().filter(|e| e.common.layer != ecad_electrical::pages::frames::LAYER).cloned().collect())
             .unwrap_or_default()
     }
 
     /// The sheet frame's entities of `page`'s drawing.
     pub fn frame_entities_of(&self, p: &Project, page: PageId) -> Vec<Arc<Entity>> {
         self.drawing_of(p, page)
-            .and_then(|d| {
-                d.space(&Space::Model).map(|m| m.iter().filter(|e| e.common.layer == ecad_electrical::pages::frames::LAYER).cloned().collect())
-            })
+            .map(|d| d.model.iter().filter(|e| e.common.layer == ecad_electrical::pages::frames::LAYER).cloned().collect())
             .unwrap_or_default()
     }
 

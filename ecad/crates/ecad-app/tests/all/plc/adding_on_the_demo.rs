@@ -158,7 +158,6 @@ fn make_its_page_draws_a_node_and_says_where_it_is_when_it_is_drawn() {
         assert!(e.contains("is drawn") && e.contains(&number), "{e}");
         take(&h, &deltas, &format!("node-page-{head}.png"));
         if let Some(dir) = crate::pages::project_panel::shots() {
-            ecad_engine::export::printbook::install_io();
             let path = dir.join(format!("node-{head}.pdf"));
             run(&mut h, "printbook", json!({"scope": {"pages": number}, "path": path.to_string_lossy()})).unwrap();
         }

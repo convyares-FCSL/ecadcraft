@@ -34,13 +34,13 @@ form is picked by the language's plural rule (French uses "one" for 0 and 1, Ger
 - `en!("area.name")` gives a message's English as a string literal, its id checked as `tr!` checks it: for English
   kept as data and translated where it is shown, such as a table's column titles (the table reads them in the
   language shown each time it draws).
-- ECAD's words that CADCraft draws (tool prompts, command labels, the tool sets tab) are looked up by their
-  English through CADCraft's overlay hook (`text::install`), so they follow the language without changing the
+- ECAD's words that the page view draws (tool prompts, command labels) are looked up by their
+  English through the page view's overlay hook (`text::install`), so they follow the language without changing the
   engine.
   A command's label is a message `cmd.<command id>` (a test lists any that are missing); a new command
   adds its label to a pending file.
 
-The language is set around each frame (`text::scope`), for ECAD's text and CADCraft's lookup together.
+The language is set around each frame (`text::scope`), for ECAD's text and the page view's lookup together.
 
 ## Why the macro is a crate of its own
 

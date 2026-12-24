@@ -11,7 +11,7 @@ every crate shares, and how a change reaches the document as a transaction. The 
 These hold for every crate. A change that would bend one goes to the owner first.
 
 - **The ECAD document is the truth.** A project's state is what its transaction history gives when it is
-  applied. CADCraft's drawing is a view of that state, for display and interaction. It is never saved as the
+  applied. The drawing is a view of that state, for display and interaction. It is never saved as the
   project and never holds history.
 - **Identity is stable and independent of names.** Every object has a typed ID that is never reused.
   References use IDs, never tags, labels or layer names, so a rename breaks nothing.
@@ -32,9 +32,8 @@ These hold for every crate. A change that would bend one goes to the owner first
 - **The project is self-contained.** It never needs a library, network or other file to open. A library change
   reaches a project only through an explicit edit.
 - **History is preserved.** Nothing drops a transaction needed to rebuild the current state or a named version.
-- **ECAD code is separate from CADCraft.** The document, its history and the electrical rules have no
-  dependency on CADCraft. Only `ecad-canvas` uses CADCraft's crates, and only `ecad-engine` joins the document to a
-  drawing.
+- **The document knows no drawing.** The document, its history and the electrical rules do not depend on the canvas.
+  Only `ecad-engine` joins the document to a drawing.
 
 ## The layers
 
@@ -46,7 +45,7 @@ guard.
 | Layer | What it is | Crates |
 | --- | --- | --- |
 | **Core** | What a project is and means, with no screen and no drawing engine | `ecad-model`, `ecad-store`, `ecad-file`, `ecad-electrical`, `ecad-drawing-style` |
-| **Canvas** | The one doorway to CADCraft: the approved list of drawing types and functions, with the window and page view behind its `view` feature | `ecad-canvas` |
+| **Canvas** | The drawing: its shapes, text, commands, snaps and pictures, with the page view behind its `view` feature | `ecad-canvas` |
 | **Engine** | The link between the project and its drawing: draws pages from the model, turns edits into transactions, runs commands | `ecad-engine` |
 | **UI kit** | ECAD's widgets and screen tokens; knows nothing about projects | `ecad-widgets` |
 | **App** | The ECAD user interface: shell, panels, lists, editors and UI state | `ecad-app` |
@@ -61,7 +60,7 @@ App         ecad-app
              /      \
 Engine  ecad-engine   UI kit: ecad-widgets          Engine and UI kit are siblings: neither uses the other
              \      /
-        ecad-canvas                                 (CADCraft, for Engine, App, Programs and Dev; uses no ECAD crate)
+        ecad-canvas                                 (for Engine, App, Programs and Dev; uses no ECAD crate)
 Core    model -> store -> file -> electrical -> drawing-style
 Macro   ecad-text-macros                            (used by the crates that call tr!; uses no workspace crate)
         ecad-merge-derive                           (used by ecad-model, whose stored structs derive Merge3)
@@ -100,15 +99,15 @@ These rules apply to normal dependencies in `Cargo.toml`:
 | Layer | May use | Must not use |
 | --- | --- | --- |
 | Core | Core crates before it in the order; crates.io crates | any UI toolkit or `ecad-widgets`, Canvas, Engine, App, Programs |
-| Canvas | the `cadcraft-*` crates; a UI toolkit only through its `view` feature | every other ECAD crate |
-| Engine | Core; Canvas without its view or its agent server | any UI toolkit or `ecad-widgets`, App, Programs |
+| Canvas | a UI toolkit only through its `view` feature; the `cadcraft-*` crates only in its comparisons, behind `compare` | every other ECAD crate |
+| Engine | Core; Canvas without its view | any UI toolkit or `ecad-widgets`, App, Programs |
 | UI kit | `egui`, `epaint`, `egui_extras` and `ecad-model` (the canvas palette), nothing else | every other crate, ECAD's or CADCraft's |
 | App | Core, Canvas and its view, Engine, UI kit | Programs |
 | Programs | anything in the product, other Programs included | the Canvas's view, except in `ecad-desktop` |
 | Macro | `proc-macro2`, `quote`, `syn`, `serde_json` | every other crate, ECAD's, CADCraft's or crates.io's |
 | Dev | anything but a `cadcraft-*` crate | — |
 
-No crate but `ecad-canvas` depends on a `cadcraft-*` crate, not even in its tests.
+No crate but `ecad-canvas` depends on a `cadcraft-*` crate, not even in its tests, and no program links one.
 
 The UI toolkits the guard knows are `cadcraft-ui-egui`, `craft-ui`, `egui`, `epaint`, `egui_extras`, `eframe`,
 `egui-wgpu`, `wgpu`, `winit`, `rfd` and `ecad-widgets` itself (`UI_CRATES`). Core and Engine use none of them,
@@ -131,8 +130,7 @@ More rules, in the same guard:
   by default (`ecad-app` is the one crate allowed to have it on by default, for the desktop app's debugger).
   The details are in [`debugger.md`](debugger.md#the-developer-tool-tree).
 - **Source checks.** No source outside `ecad-canvas`, tests included, names a `cadcraft_` path or builds one of
-  CADCraft's files. The Engine's sources never name the Canvas's view or its agent server, nor `ecad-mcp`'s its view:
-  Cargo alone is not enough, because building the whole workspace turns the view on for every crate.
+  CADCraft's files. The Engine's sources and `ecad-mcp`'s never name the Canvas's view: Cargo alone is not enough, because building the whole workspace turns the view on for every crate.
   `ecad-electrical`'s sources name no drawing crate at all.
 - **Core reaches no OS, except `ecad-store`.** Outside their test modules, the other Core crates do not use the
   file system, the environment, processes, the network, the clock or OS randomness (`std::fs`, `std::env`,
@@ -142,7 +140,7 @@ More rules, in the same guard:
   and switches in. This keeps Core pure data and rules: testable and portable.
 - **Crate rules.** `anyhow` only in Programs, `xtask` and `ecad-bench` (a library returns its own error type, so
   a caller can tell failures apart). `tokio` nowhere, dev-dependencies included: commands run synchronously on
-  the project's lock, and a second runtime beside CADCraft's event loop would split where work happens. `rayon`
+  the project's lock, and a second runtime beside the window's event loop would split where work happens. `rayon`
   only in `ecad-model`, `ecad-file`, `ecad-electrical` and `ecad-engine`, as a plain dependency.
 - **Docs and errors.** Every crate has a README with the standard sections; library crates return typed errors.
   These and the other source guards are in [`guards.md`](guards.md).
@@ -162,7 +160,7 @@ together. Layers are a recorded decision, so the owner agrees first.
 | `ecad-file` | Core | The `.ecad` format: records, canonical JSON, the history chain, snapshots, branches, Verify, Save and Save As |
 | `ecad-electrical` | Core | The electrical rules, one folder per feature, and the generic command declarations |
 | `ecad-drawing-style` | Core | The look of a page: built-in title blocks and frames, text styles, fonts and text widths (`FontLook`), `REGISTRY` |
-| `ecad-canvas` | Canvas | The one doorway to CADCraft: plain re-exports of the drawing types and functions ECAD uses; no ECAD knowledge |
+| `ecad-canvas` | Canvas | The drawing: shapes, text, commands, snaps, pictures and the page view; no ECAD knowledge |
 | `ecad-engine` | Engine | The session over the drawing: drawing, interaction, the generic command runner, session commands, undo, save, export |
 | `ecad-widgets` | UI kit | Generic controls and screen tokens (the `tokens` module); no ECAD knowledge |
 | `ecad-app` | App | Screens, panels, lists, editors and UI state; turns user actions into commands and shows their results |
@@ -184,20 +182,21 @@ Cargo workspace of its own, built on its own (its README), with no ECAD crate as
 only contract with ECAD is the published file formats, and ECAD's CI does not build it. `ecad/plugins/solidcraft/`
 is the SolidCraft plugin, built to [the panel exchange file](../reference/panel-exchange.md).
 
-## The CADCraft boundary
+## The canvas
 
-CADCraft is the upstream drawing platform. It lives in the parent directory and ECAD uses its crates by path.
+`ecad-canvas` is ECAD's drawing canvas, based on CADCraft's work: the shapes of a page, picking, snaps, grips, prompts,
+the drawing commands, the picture and the page view. It holds no electrical rule and no file format.
 
-- **`ecad-canvas` is the one doorway.** It alone depends on `cadcraft-*` crates. It is a list of plain re-exports,
-  name by name, in CADCraft's own module layout: `ecad_canvas::doc::Handle` is `cadcraft_engine::doc::Handle`. The list
-  may shrink. A new name is added on purpose, in review: `cargo xtask layers` counts them (`APPROVED_NAMES`).
-- **The view is a feature.** CADCraft's window, canvas and theme are in `ecad_canvas::view`, behind the `view` feature.
-  Only `ecad-app` and `ecad-desktop` turn it on (and tests), so the engine and `ecad-mcp` build without a window.
+- **It is reached by a list of names.** `lib.rs` hands on what the rest of ECAD may use, name by name, never by a glob.
+- **The view is a feature.** The page view is `ecad_canvas::view`, behind the `view` feature. Only `ecad-app` and
+  `ecad-desktop` turn it on (and tests), so the engine and `ecad-mcp` build without a window.
 - **The engine is the adapter.** It draws each page from the model (each feature's `draw` module and
-  `convert.rs`), turns CADCraft commits into ECAD ops (`translate/`), runs the commands and owns undo, redo and
+  `convert.rs`), turns what a drawing command changed into ECAD ops (`translate/`), runs the commands and owns undo, redo and
   save. It holds no electrical rules: a function that needs nothing the engine has belongs in a Core crate, and a
   guard checks it ([`guards.md`](guards.md#engine-rule-functions)).
-- **Upstream stays clean.** Nothing ECAD-specific goes into CADCraft's crates. Any file changed outside `ecad/`
+- **CADCraft is compared with, not run.** Its crates lie in the parent directory. Only the comparisons in
+  `ecad-canvas` use them (`own/compare`, the `compare` feature), to show that both canvases draw, pick and edit alike.
+- **CADCraft's crates stay as they are.** Nothing ECAD-specific goes into them. Any file changed outside `ecad/`
   is an upstream patch: it is listed in `ecad/UPSTREAM-PATCHES.md` and marked in code with
   `// ECAD-SEAM(owner):`. `cargo xtask patches` fails on a changed file that is not listed. The CADCraft commit
   ECAD builds on is in `ecad/UPSTREAM.md`, separate from the product version and the file format versions.
@@ -210,7 +209,7 @@ CADCraft is the upstream drawing platform. It lives in the parent directory and 
 | --- | --- | --- | --- |
 | **Stored intent** | Electrical meaning and the user's explicit decisions | devices and their connection points, wires and the connection points they land on, cables and their cores, property values, embedded definitions, styles | yes, as transactions |
 | **Drawing content** | What is drawn and where, with or without meaning | primitives, symbol instances and their placement, connection point positions, layers, representations, deliberately placed texts, pages and folders | yes, as transactions |
-| **Derived results** | Worked out from the two above | checks, references, reports, generated pages, the CADCraft drawing of a page and its handle map | no; may be kept as a view |
+| **Derived results** | Worked out from the two above | checks, references, reports, generated pages, the drawing of a page and its handle map | no; may be kept as a view |
 | **Temporary UI state** | This session's view of the work | selection, hover, zoom and pan, the page in front, the running tool, previews, panel layout, the cable view switch | no |
 
 ### Objects
@@ -225,7 +224,7 @@ cables, device links, project settings, styles and the project's standard, and n
   position stored. The **symbol** form is one symbol instance of an embedded definition, with a placement; its
   connection point positions are worked out from the placement.
 - **Placement.** `origin`, `rotation`, `mirror` and a uniform `scale`. Rotation is stored in radians, the same
-  unit as CADCraft's insert, so the round trip through the drawing is exact. People work in degrees: commands
+  unit as the drawing's placed block, so the round trip through the drawing is exact. People work in degrees: commands
   that take an angle convert once, when the edit is made, and the converted value is what the op records, so
   replay never converts again. Displays show degrees.
 - **Wires and nets.** A wire runs between two connection points. Connectivity is stored intent: an end lands on
@@ -259,7 +258,7 @@ description is [`../reference/file-format.md`](../reference/file-format.md). Wha
   Verify checks every snapshot against the replayed history.
 - **Authorship.** Every transaction records its author and, when known, a wall-clock time. The time never
   affects replay.
-- **Not in the file:** derived results as fact, UI state, CADCraft handles, a DXF or DWG copy.
+- **Not in the file:** derived results as fact, UI state, drawing handles, a DXF or DWG copy.
 - **Versions.** There is no compatibility before v1: any format change bumps the file's schema version
   (`ecad_file::SCHEMA_VERSION`), and a file of another version opens read-only with "older format version" (or
   "newer format version"), or is refused when this build cannot read it to its head. An op of any version but the current
@@ -469,7 +468,7 @@ Transaction { id, seq, author, label, kind, time_ms, ops }
   undo history and the derived views, and redraws. Generic commands are declared in `ecad-electrical` and run
   by the engine's one runner; commands that need the session live in the engine. See
   [`commands.md`](commands.md).
-- **Edits in the drawing.** When a person moves or edits drawn objects, CADCraft commits a drawing change and
+- **Edits in the drawing.** When a person moves or edits drawn objects, the canvas commits a drawing change and
   the engine's `translate/` turns it into ECAD ops in one transaction, so wires follow the devices they land on.
 - **Programmatic calls never prompt.** The JSON form always runs with its parameters. Only a menu, tool button
   or bare command name starts a command's click-based form, and that form commits through the JSON form.

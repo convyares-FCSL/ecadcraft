@@ -5,7 +5,7 @@
 #![allow(dead_code)]
 
 use ecad_canvas::Session;
-use ecad_canvas::doc::{EntityKind, Handle, Space};
+use ecad_canvas::doc::{EntityKind, Handle};
 use ecad_engine::{Mapped, PagesRef, Project, ProjectHandle};
 use ecad_model::connectivity::derive::mismatches;
 use ecad_model::{ConnectionPointId, DeviceId, Document, ItemKind, PageId, Pt, WireId};
@@ -321,7 +321,7 @@ fn check_project(p: &Project, pg: &PagesRef<'_>, unsaved_per_doc: &[(u64, bool)]
             assert_eq!(map, view.map, "page {page}: handle map differs from a fresh projection");
             // 3. the map is one-to-one and every mapped handle exists (and every entity is mapped).
             assert!(view.map.is_consistent());
-            let model = st.doc.space(&Space::Model).unwrap();
+            let model = &st.doc.model;
             for h in view.map.handles() {
                 assert!(model.contains(h), "mapped handle {h:?} missing from the drawing");
             }

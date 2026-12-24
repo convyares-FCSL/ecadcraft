@@ -10,19 +10,23 @@
 //!   agent as the author.
 //! - [`tools`]: the ECAD tools (`ecad_project`, `ecad_history`, `ecad_inspect`, `describe_command`, `save`).
 //! - [`bridge`]: the words both ends of the live bridge share.
+//! - [`channel`]: the loopback channel to an ECAD window: its token file and its listening end.
+//! - [`drawing`]: the drawing tools' definitions, and the reads they answer.
 //! - [`access`]: the per-user agent access preference.
 //! - [`session`]: `agentsession`, the person's controls of the agent session the window shows.
 //!
-//! Excluded: the MCP protocol and its server (`ecad-mcp`, over `ecad_canvas::mcp`), the bridge's
-//! transport, launching the window, and anything a host shows.
+//! Excluded: the MCP protocol, its server and the client's end of the channel (`ecad-mcp`), launching the
+//! window, and anything a host shows.
 
 pub mod access;
 pub mod bridge;
+pub(crate) mod canvas_commands;
+pub mod channel;
+pub mod drawing;
 pub mod gate;
 pub mod policy;
 pub mod session;
 pub mod tools;
-pub(crate) mod upstream;
 
 /// Longest request line, in bytes; a longer line is answered with an Invalid Request error and
 /// skipped without being kept in memory.
@@ -37,10 +41,7 @@ pub const MAX_AGENT_NAME: usize = 64;
 /// The author name before (or without) a client name.
 pub const UNNAMED_AGENT: &str = "unnamed MCP client";
 
-/// CADCraft's tools that ECAD's server offers; the others are refused as unknown tools.
-pub const CADCRAFT_TOOLS: &[&str] = &["execute", "list_commands", "inspect_drawing", "query_entities", "find_text", "render"];
-
-/// Said when an agent asks for a CADCraft tool ECAD's server does not offer.
+/// Said when an agent asks for a tool ECAD's server does not offer.
 pub fn not_offered(name: &str) -> String {
     let why = match name {
         "command_line" | "script" | "cancel" => " ECAD changes go through `execute` only (one command with JSON parameters per call).",

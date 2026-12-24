@@ -1,8 +1,7 @@
 //! egui's style from the tokens: visuals, spacing and text styles for **both** egui
 //! themes from the shell in use ([`crate::set_theme`]: Slate Dark or Light), so the shell has the
 //! appearance the person chose whatever the operating system prefers. Run [`apply`] once at start, and again when
-//! the host re-applies its own style (the desktop app does it when CADCraft's theme or language changes, until
-//! the `style` switch keeps CADCraft from touching the style at all).
+//! the theme or language changes.
 
 use egui::{CornerRadius, FontFamily, FontId, Shadow, Stroke, TextStyle, Theme, Visuals, style::WidgetVisuals};
 use {crate::tokens::line, crate::tokens::radius, crate::tokens::shadow, crate::tokens::space, crate::tokens::ui_type};

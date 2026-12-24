@@ -1,6 +1,6 @@
 # ECAD
 
-ECAD is an electrical CAD application built on CADCraft's drawing platform. It is **pre-alpha** and
+ECAD is an electrical CAD application with a drawing canvas based on CADCraft's. It is **pre-alpha** and
 **desktop-only** (Windows and Linux). The current release is `ecad-v0.2.6` (December 2026); the
 `dev` branch carries the next one, with a `-dev` suffix. All ECAD code lives here, as a Cargo workspace separate
 from CADCraft's (the parent directory), which it uses by path.

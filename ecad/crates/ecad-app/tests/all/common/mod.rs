@@ -1,8 +1,8 @@
 //! Helpers shared by this crate's tests: the kittest harness around a [`App`], a
 //! temporary folder, and a pointer click.
 //!
-//! [`harness`] takes [`Opts`]; the defaults are the window most tests used (1920×1200, CADCraft's
-//! developer chrome on, a fresh app with the hover delay off). Tests that need a different shape
+//! [`harness`] takes [`Opts`]; the defaults are the window most tests used (1920×1200,
+//! a fresh app with the hover delay off). Tests that need a different shape
 //! say so in the options instead of copying the builder.
 
 #![allow(dead_code)]
@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 use ecad_app::shell::app::App;
 
-/// What ecad-desktop's services hook does for Save As: CADCraft's file-name request raises the
+/// What ecad-desktop's services hook does for Save As: the page view's file-name request raises the
 /// app's flag, so the app opens its own dialog.
 pub(crate) fn save_as_services(t: &mut App) {
     let requested = t.save_as_flag();
@@ -42,7 +42,6 @@ pub(crate) enum Views {
 /// What [`harness`] builds.
 pub(crate) struct Opts {
     size: egui::Vec2,
-    chrome: bool,
     views: Views,
     deltas: Option<Deltas>,
     app: Option<App>,
@@ -51,17 +50,11 @@ pub(crate) struct Opts {
 
 impl Opts {
     pub(crate) fn new() -> Self {
-        Opts { size: egui::vec2(1920.0, 1200.0), chrome: true, views: Views::Untouched, deltas: None, app: None, panels: false }
+        Opts { size: egui::vec2(1920.0, 1200.0), views: Views::Untouched, deltas: None, app: None, panels: false }
     }
 
     pub(crate) fn size(mut self, w: f32, h: f32) -> Self {
         self.size = egui::vec2(w, h);
-        self
-    }
-
-    /// CADCraft's Tool Sets, layout tabs and command line sit behind the shell's developer switch; on by default.
-    pub(crate) fn chrome(mut self, on: bool) -> Self {
-        self.chrome = on;
         self
     }
 
@@ -94,8 +87,8 @@ impl Opts {
     }
 }
 
-/// A test window's context (`with_context_setup`): CADCraft's runtime, and a context that goes with its harness.
-/// With CADCraft's developer chrome shown, what the runtime keeps in the context's memory holds the context itself,
+/// A test window's context (`with_context_setup`): the interface runtime, and a context that goes with its harness.
+/// What the runtime keeps in the context's memory holds the context itself,
 /// so without this each such test would leave its context, fonts and all, in the test program.
 pub(crate) fn context(ctx: &egui::Context) {
     /// Empties the context's memory when the harness is dropped.
@@ -110,7 +103,7 @@ pub(crate) fn context(ctx: &egui::Context) {
             drop(held);
         }
     }
-    ecad_canvas::view::framework::install_headless(ctx);
+    ecad_app::shell::runtime::install_headless(ctx);
     ctx.add_plugin(Release);
 }
 
@@ -150,14 +143,11 @@ pub(crate) fn harness(opts: Opts) -> Harness<'static, App> {
         },
         t,
     );
-    if opts.chrome {
-        h.state_mut().set_cad_chrome(true);
-    }
     h.run_steps(5);
     h
 }
 
-/// A dropped harness takes its context with it, developer chrome and all: the tests of a run share one program, and
+/// A dropped harness takes its context with it: the tests of a run share one program, and
 /// a context holds the fonts it read.
 #[test]
 fn a_dropped_harness_leaves_no_context_behind() {
@@ -189,6 +179,13 @@ impl Drop for Tmp {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+/// Start the tool labelled `label` ([`ecad_app::commands::tools::TOOLS`]) on the selection.
+pub(crate) fn press(h: &mut Harness<'static, App>, label: &str) {
+    let tool = ecad_app::commands::tools::TOOLS.iter().find(|t| t.label == label).unwrap_or_else(|| panic!("no tool {label}"));
+    let _ = h.state_mut().tool(tool.id);
+    h.run_steps(3);
 }
 
 /// Move the pointer to `at` and let two frames pass.

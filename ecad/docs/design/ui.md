@@ -77,12 +77,9 @@ The layout is pure arithmetic from the window's size and the shell state to a re
   are kept in the app's own storage per user, never in the `.ecad` file: a view is how one person looks at a
   project, not part of it.
 
-ECAD draws the whole window except the drawing area itself. CADCraft draws the canvas (rendering, picking,
-snapping, grips, zoom and pan, a running command's rubber band) into the rectangle ECAD gives it, and keeps its
-own prompts that protect data. This takes one generic upstream seam (the embedded drawing view, with switches
-for CADCraft's chrome, idle typing, canvas menus and style) and a font definitions builder; both are listed in
-`ecad/UPSTREAM-PATCHES.md`. With CADCraft's chrome switched on (the developer switch) its full interface
-appears inside the main view; it is never on by default.
+The app draws the whole window except the drawing area itself. The page view (`ecad_canvas::view`) draws the page
+(rendering, picking, snapping, grips, zoom and pan, a running command's rubber band) into the rectangle the app gives
+it. It has no menus of its own, and letters typed while no command runs start nothing on it.
 
 ## Tools start new things; the wheel acts on existing things
 

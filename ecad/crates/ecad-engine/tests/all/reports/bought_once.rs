@@ -1006,7 +1006,7 @@ impl Hand {
         if self.r.chance(50) {
             self.log.run(h, "erase", json!({"handles": [self.r.one(&handles)]}));
         } else if self.log.run(h, "copyclip", json!({"handles": handles})).is_some() {
-            let base = h.s.clipboard_base;
+            let base = h.s.clipboard.as_ref().unwrap().base;
             let to = self.at();
             let before = h.doc();
             self.log.run(h, "pasteclip", json!({"at": [base.x + 200.0 + to[0], base.y + to[1]]}));
