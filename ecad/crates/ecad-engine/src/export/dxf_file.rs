@@ -19,6 +19,7 @@ use ecad_canvas::doc::{
     Common, Drawing, Entity, EntityKind, EntityStore, Fill, FillPattern, Group, HAlign, HVal, Lineweight, Text, Transparency, VAlign, Wipeout,
 };
 use ecad_canvas::geom::{Bounds2, Vec2, Vec3};
+use ecad_canvas::text::{self, Fonts};
 use ecad_model::geometry::units::{Degrees, Radians};
 
 use crate::ProjectError;
@@ -165,25 +166,25 @@ fn paragraph(t: &Text) -> Option<m::MText> {
 }
 
 /// `e` without its fill as the library writes it; `handle` when something names it.
-fn entities(e: &Entity, handle: Option<u64>) -> Vec<m::Entity> {
+fn entities(d: &Drawing, e: &Entity, handle: Option<u64>) -> Vec<m::Entity> {
     match &e.kind {
         EntityKind::Text(t) if t.value.contains('\n') => {
             if let Some(paragraph) = paragraph(t) {
                 return vec![m::Entity { common: common(&e.common, handle), kind: m::EntityKind::MText(paragraph) }];
             }
-            let line = |(i, t): (usize, Text)| entity(&Entity { kind: EntityKind::Text(t), ..e.clone() }, handle.filter(|_| i == 0));
+            let line = |(i, t): (usize, Text)| entity(d, &Entity { kind: EntityKind::Text(t), ..e.clone() }, handle.filter(|_| i == 0));
             t.lines().into_iter().enumerate().map(line).collect()
         }
-        _ => vec![entity(e, handle)],
+        _ => vec![entity(d, e, handle)],
     }
 }
 
 /// All of `store`, the fills first: they lie under everything.
-fn shapes(store: &EntityStore, handle: &dyn Fn(&Entity) -> Option<u64>) -> Vec<m::Entity> {
-    store.iter().filter_map(|e| fill(e)).chain(store.iter().flat_map(|e| entities(e, handle(e)))).collect()
+fn shapes(d: &Drawing, store: &EntityStore, handle: &dyn Fn(&Entity) -> Option<u64>) -> Vec<m::Entity> {
+    store.iter().filter_map(|e| fill(e)).chain(store.iter().flat_map(|e| entities(d, e, handle(e)))).collect()
 }
 
-fn entity(e: &Entity, handle: Option<u64>) -> m::Entity {
+fn entity(d: &Drawing, e: &Entity, handle: Option<u64>) -> m::Entity {
     let kind = match &e.kind {
         EntityKind::Line(l) => m::EntityKind::Line { start: point(l.a), end: point(l.b) },
         EntityKind::Circle(c) => m::EntityKind::Circle { center: point(c.center), radius: c.radius },
@@ -205,7 +206,8 @@ fn entity(e: &Entity, handle: Option<u64>) -> m::Entity {
             elevation: 0.0,
         }),
         EntityKind::Text(t) => m::EntityKind::Text(m::Text {
-            insert: point(t.insert),
+            // Where its baseline starts, also when it is placed by another point: some programs read only this one.
+            insert: if t.align_pt.is_some() { point(text::place(Fonts::shared(), d, t).start.to3(0.0)) } else { point(t.insert) },
             align: t.align_pt.map(point),
             height: t.height,
             value: t.value.clone(),
@@ -280,7 +282,8 @@ fn text_styles(d: &Drawing) -> Vec<m::TextStyle> {
     let style = |s: &ecad_canvas::doc::TextStyle| m::TextStyle {
         handle: None,
         name: s.name.clone(),
-        font_file: s.font.clone(),
+        // The sheet font's styles name its font files.
+        font_file: super::dxf::sheet_font_file(&s.font).unwrap_or_else(|| s.font.clone()),
         big_font: String::new(),
         typeface: None,
         height: s.height,
@@ -362,10 +365,10 @@ pub(super) fn write(d: &Drawing, version: Version) -> Result<Vec<u8>, ProjectErr
             base: point(b.base),
             description: b.description.clone(),
             // No handle: a block's shapes may repeat the model's, and nothing names them.
-            entities: shapes(&b.entities, &|_| None),
+            entities: shapes(d, &b.entities, &|_| None),
         });
     }
-    let entities = shapes(&d.model, &|e| Some(e.handle.0.saturating_add(HANDLE_OFFSET)));
+    let entities = shapes(d, &d.model, &|e| Some(e.handle.0.saturating_add(HANDLE_OFFSET)));
     let masks = d.model.iter().chain(d.blocks.values().flat_map(|b| b.entities.iter())).filter(|e| matches!(e.kind, EntityKind::Wipeout(_))).count();
     let b = d.extents();
     let extents = if b.is_empty() { [0.0; 4] } else { [b.min.x, b.min.y, b.max.x, b.max.y] };
@@ -528,5 +531,17 @@ mod tests {
         assert_eq!(crate::import::dxf::mtext_lines(&t.contents), ["first {a}", "C:\\second µ"]);
         assert_eq!((one.value.as_str(), two.value.as_str()), ("one", "two"));
         assert!(two.insert[1] < one.insert[1]);
+    }
+
+    #[test]
+    fn a_text_placed_by_its_middle_also_says_where_its_baseline_starts() {
+        let mut d = Drawing::new_metric();
+        let EntityKind::Text(t) = text("K1", 0.0) else { panic!("a text") };
+        let align_pt = Some(t.insert);
+        d.add(Common::default(), EntityKind::Text(Text { align_pt, halign: HAlign::Center, valign: VAlign::Middle, ..t }));
+        let back = read_back(&d);
+        let [m::EntityKind::Text(t)] = back.as_slice() else { panic!("{back:?}") };
+        let by = t.align.unwrap();
+        assert!(t.insert[0] < by[0] && t.insert[1] < by[1], "{:?} {by:?}", t.insert);
     }
 }
