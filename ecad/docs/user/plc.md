@@ -241,7 +241,8 @@ past the **Slot limit** is `Slot number its node does not have`. The slots' back
 **Backplane current**: more than the head supplies is an error, and near it a warning, as for any supply
 ([Power](power.md)). While a slot's current is not known the sum reads `at least 220 mA of 300 mA, the slots whose current
 is known`, and Checks says the node is not checked against its load. Only a slot's backplane current counts: what it draws
-from its field supply is a load of that supply.
+from its field supply is a load of that supply. The backplane is not a second source beside that supply: only a slot
+wired to two supplies is a `Load fed by two sources`.
 
 The head of a node's and a slot's Properties shows what Checks says of it, the worst first.
 

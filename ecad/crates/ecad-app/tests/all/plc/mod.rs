@@ -13,5 +13,6 @@ pub(crate) mod project_symbol_on_card;
 pub(crate) mod safety_on_the_demo;
 pub(crate) mod set_in_properties_on_the_demo;
 pub(crate) mod signals;
+pub(crate) mod supplies_on_the_demo;
 pub(crate) mod visuals;
 pub(crate) mod words;
