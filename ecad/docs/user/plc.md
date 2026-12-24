@@ -14,6 +14,9 @@ Words used here are in the [glossary](../reference/glossary.md). A command's nam
    (`plcim`) makes a remote I/O node of its own, with a coupler head. No page is added by itself:
    while the book has no **PLC nodes** page, the place line says where to add it (**Project ▸ PLC ▸
    Add to project**, see [Pages](pages.md#generated-pages)).
+   To draw a CPU as your part looks, use **Edit symbol** on the built-in one in the Library, label its connection
+   points as the part's terminals are printed (`X1 P1`), and place that symbol: one placement makes the node, with those
+   terminals.
 2. Place a slot's body (search `card`: `plcdi`, `plcdq`, `plcai`, `plcao`, `plcrtd`, `plciol`, `plcps`,
    `plcpm`, `plccm`). ECAD asks **Node** (the node of the last slot placed, else the only node; `None`
    for no node) and **Slot** (the next free one): Enter, Enter takes both. A number already taken is refused

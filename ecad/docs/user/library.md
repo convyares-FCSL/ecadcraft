@@ -103,7 +103,8 @@ symbol** on its device wheel: saving keeps the device, its connection points and
 ## Edit a symbol
 
 Right-click a placed copy ▸ **Edit symbol** (the device wheel's top-left slot), or **Edit symbol**
-in the Library. Editing a built-in makes a project copy that remembers its source.
+in the Library. Editing a built-in makes a project copy that remembers its source, and what it is: a CPU redrawn is
+still a CPU, so placing it makes a [node](plc.md#nodes-and-slots). A symbol drawn on an empty sheet is a general device.
 
 Saving an edit of a symbol with placed copies opens **Before saving** under the canvas: one row per
 placed copy, by page and then by tag, and what changes there. A copy where the change would lose a connection (a wired point

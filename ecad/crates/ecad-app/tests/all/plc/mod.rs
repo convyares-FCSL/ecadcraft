@@ -9,6 +9,7 @@ pub(crate) mod counts_on_the_demo;
 pub(crate) mod from_table;
 pub(crate) mod iolist;
 pub(crate) mod iolist_on_the_demo;
+pub(crate) mod own_symbol_on_the_demo;
 pub(crate) mod project_symbol_on_card;
 pub(crate) mod safety_on_the_demo;
 pub(crate) mod set_in_properties_on_the_demo;
