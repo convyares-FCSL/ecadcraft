@@ -8,6 +8,7 @@
 //!
 //! **Update map.** Nothing of its own: it shows what the tab's view holds this frame.
 
+use ecad_electrical::locations::designations::Aspect;
 use ecad_model::objects::parts::OnBom;
 use ecad_model::{DeviceId, PageId, Pt, RepresentationId};
 use ecad_text_macros::tr;
@@ -188,6 +189,8 @@ pub(crate) struct Section {
     /// A node's address form is drawn in it, after its values.
     pub(crate) addresses: bool,
     pub(crate) title: &'static str,
+    /// It starts folded.
+    pub(crate) folded: bool,
     pub(crate) hint: String,
     pub(crate) props: Vec<Prop>,
     /// Plain lines (a part set's lines, the report's columns).
@@ -367,6 +370,8 @@ pub(crate) enum FieldOn {
     /// Whether the enclosure of the location with this code has a door: `enclosure` with its door `none`,
     /// or the size given here (the enclosure's outer width and height).
     Door(ecad_model::EnclosureId, String, String),
+    /// A location's or function's description, `key` its language: `designationedit`.
+    Description(Aspect, u128),
 }
 
 /// Whose fields the store holds.
@@ -376,6 +381,7 @@ pub(crate) enum FieldOwner {
     Enclosure(ecad_model::EnclosureId),
     Cable(ecad_model::CableId),
     Item(ecad_model::LoosePartId),
+    Designation(Aspect, u128),
 }
 
 impl FieldOn {
@@ -383,6 +389,7 @@ impl FieldOn {
         match self {
             FieldOn::Device(c) => FieldOwner::Device(*c),
             FieldOn::Enclosure(e, _) | FieldOn::PanelPage(e, _) | FieldOn::Door(e, ..) => FieldOwner::Enclosure(*e),
+            FieldOn::Description(a, id) => FieldOwner::Designation(*a, *id),
         }
     }
 
@@ -413,6 +420,10 @@ impl FieldOn {
                 let door = if v == "none" { "none" } else { front.as_str() };
                 format!("enclosure {}", serde_json::json!({"location": location, "door": door}))
             }
+            FieldOn::Description(a, id) => {
+                let text = if v.is_empty() { serde_json::Value::Null } else { serde_json::json!(v) };
+                format!("designationedit {}", serde_json::json!({"aspect": a, "key": format!("{id:032x}"), "language": key, "description": text}))
+            }
         }
     }
 }
@@ -426,6 +437,8 @@ pub(crate) struct FieldEdit {
     pub(crate) key: &'static str,
     pub(crate) value: String,
     pub(crate) choices: &'static [(&'static str, &'static str)],
+    /// What holds while nothing is typed, shown faint.
+    pub(crate) placeholder: String,
 }
 
 /// The texts being typed in Properties' own fields (part lines, a node's network), by line and key, each
@@ -581,8 +594,13 @@ pub(crate) fn prop_row(ui: &mut egui::Ui, p: &Prop) {
 
 /// A section's head: its title and fold mark, its hint at the right. Returns whether it is open.
 pub(crate) fn section_head(ui: &mut egui::Ui, id: egui::Id, title: &str, hint: &str) -> bool {
+    fold_head(ui, id, title, hint, true)
+}
+
+/// [`section_head`] of a section that is `open` until a person folds or unfolds it.
+fn fold_head(ui: &mut egui::Ui, id: egui::Id, title: &str, hint: &str, open: bool) -> bool {
     let open_id = id.with("open");
-    let mut open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(true);
+    let mut open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(open);
     let resp = panel::section_header(ui, open, title, hint);
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, title));
     if resp.clicked() {
@@ -600,7 +618,7 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
     let s = ecad_widgets::SHELL;
     let mut out = Vec::new();
     let id = egui::Id::unique(("ecad.project.detail", sec.title));
-    if section_head(ui, id, sec.title, &sec.hint) {
+    if fold_head(ui, id, sec.title, &sec.hint, !sec.folded) {
         if let Some(rp) = &sec.rating {
             let rp = crate::wires::rating::Panel { writable, ..rp.clone() };
             out.extend(crate::wires::rating::show(ui, &rp).into_iter().map(Out::Rating));
@@ -624,7 +642,7 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
             }
             let e = store.text(f.on.owner(), FIELD_LINE, f.key, &f.value);
             let r = crate::inspector::widgets::row(ui, &f.label, |ui| {
-                ui.add_enabled_ui(writable, |ui| ecad_widgets::control::TextEntry::new(&mut e.1, &f.label).show(ui)).inner
+                ui.add_enabled_ui(writable, |ui| ecad_widgets::control::TextEntry::new(&mut e.1, &f.label).placeholder(&f.placeholder).show(ui)).inner
             });
             let done = r.lost_focus() || (r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
             if done && e.1.trim() != e.0.trim() {

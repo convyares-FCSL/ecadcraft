@@ -71,6 +71,7 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
                 key: "peak_limit",
                 value: b.peak_limit.map(number).unwrap_or_default(),
                 choices: &[],
+                placeholder: String::new(),
             },
             FieldEdit {
                 label: tr!("power.detail.derating").into(),
@@ -78,6 +79,7 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
                 key: "derating",
                 value: v.derating.get(&device).cloned().unwrap_or_default(),
                 choices: &[],
+                placeholder: String::new(),
             },
         ],
         None => Vec::new(),
@@ -208,7 +210,14 @@ pub(crate) fn enclosure(t: &App, c: usize) -> Option<Detail> {
     let faces: Vec<(String, String)> = b.faces.iter().map(|(f, m)| (crate::text::label(f).to_string(), format!("{m:.2} m\u{b2}"))).collect();
     let size = v.size_words(*id);
     let on = FieldOn::Enclosure(*id, row.enclosure.clone());
-    let typed = |label: &'static str, key: &'static str, value: String| FieldEdit { label: label.into(), on: on.clone(), key, value, choices: &[] };
+    let typed = |label: &'static str, key: &'static str, value: String| FieldEdit {
+        label: label.into(),
+        on: on.clone(),
+        key,
+        value,
+        choices: &[],
+        placeholder: String::new(),
+    };
     let card = v.sizes.get(id);
     let enclosure = vec![read(tr!("power.detail.surface"), format!("{:.2} m\u{b2}", row.area))];
     // Typed here and written with the enclosure command: its size, how it stands and its conditions.
@@ -226,7 +235,14 @@ pub(crate) fn enclosure(t: &App, c: usize) -> Option<Detail> {
     };
     let number = |n: f64| ecad_model::geometry::units::number_text(n, "");
     let condition_fields = vec![
-        FieldEdit { label: tr!("power.detail.mounting").into(), on: on.clone(), key: "installation", value: stand.into(), choices: MOUNTINGS },
+        FieldEdit {
+            label: tr!("power.detail.mounting").into(),
+            on: on.clone(),
+            key: "installation",
+            value: stand.into(),
+            choices: MOUNTINGS,
+            placeholder: String::new(),
+        },
         typed(tr!("power.detail.ambient_c"), "ambient", number(row.ambient)),
         typed(tr!("power.detail.inside_limit_c"), "inside_limit", number(row.limit)),
         typed(tr!("power.detail.heat_transfer"), "transfer", v.transfers.get(id).cloned().unwrap_or_default()),

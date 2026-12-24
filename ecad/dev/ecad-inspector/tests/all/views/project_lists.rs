@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use ecad_inspector::source::{FileSource, Source, VerifyState};
-use ecad_model::{Author, DesignationEntry, IdAllocator, ListCode, ListDescription, Location, LocationId, Op, Page, PageId};
+use ecad_model::{Author, DesignationEntry, IdAllocator, Language, ListCode, ListDescription, Location, LocationId, Op, Page, PageId};
 
 use crate::common::*;
 
@@ -15,7 +15,7 @@ fn the_project_s_trees_and_a_moved_location_are_shown_raw_and_readable() {
     let mut ids = IdAllocator::seeded(72);
     let loc: LocationId = ids.fresh();
     let mut entry = Location::new(loc, ListCode::new("+CP1").unwrap());
-    entry.descriptions.push(ListDescription::new("Main panel").unwrap());
+    entry.descriptions.insert(Language::German, ListDescription::new("Hauptschrank").unwrap());
     let room: LocationId = ids.fresh();
     let add = |e: &Location| Op::AddDesignation(DesignationEntry::Location(e.clone()));
     l.commit(Author::User, "list", vec![add(&entry), add(&Location::new(room, ListCode::new("+ROOM").unwrap()))]).unwrap();
@@ -31,7 +31,7 @@ fn the_project_s_trees_and_a_moved_location_are_shown_raw_and_readable() {
 
     // Readable: the CLI log names the op and the entry.
     let log = run(&[path.to_str().unwrap(), "log", "main", "--last", "2"]).unwrap();
-    for want in ["ModifyDesignation", "+CP1", "Main panel", "parent"] {
+    for want in ["ModifyDesignation", "+CP1", "german", "Hauptschrank", "parent"] {
         assert!(log.contains(want), "{want} in the readable log: {log}");
     }
     let f = FileSource::from_path(&path);
@@ -41,7 +41,7 @@ fn the_project_s_trees_and_a_moved_location_are_shown_raw_and_readable() {
     // The model views: the trees and the page's location by its full designation.
     let pr = ask(s, serde_json::json!({"op": "project"}));
     let locations = pr["ok"]["locations"].to_string();
-    assert!(locations.contains("+ROOM+CP1") && locations.contains("Main panel"), "{pr}");
+    assert!(locations.contains("+ROOM+CP1") && locations.contains(r#"{"german":"Hauptschrank"}"#), "{pr}");
     let pages = ask(s, serde_json::json!({"op": "pages"}));
     assert!(pages["ok"].to_string().contains("\"location\":\"+ROOM+CP1\""), "{pages}");
 
@@ -54,6 +54,7 @@ fn the_project_s_trees_and_a_moved_location_are_shown_raw_and_readable() {
         let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
         let decoded = readable["ok"]["decoded"].to_string();
         if decoded.contains("ModifyDesignation") {
+            assert!(decoded.contains("german") && decoded.contains("Hauptschrank"), "its description by language: {decoded}");
             assert!(decoded.contains("parent") && decoded.contains(&room.hex()), "the new parent is readable: {decoded}");
             found = Some(key);
         }

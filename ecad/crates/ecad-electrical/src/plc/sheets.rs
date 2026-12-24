@@ -14,7 +14,7 @@
 
 use ecad_model::{Document, PageId};
 
-use crate::language::Language;
+use crate::language::{Language, Prints};
 use crate::plc::overview::{self, Tile, TileKind};
 use crate::plc::{CardData, iolist, kept::Plc};
 

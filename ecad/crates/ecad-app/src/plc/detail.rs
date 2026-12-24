@@ -61,6 +61,7 @@ pub(crate) fn node(t: &App) -> Option<Detail> {
                             key: "plc.network",
                             value: network,
                             choices: &[],
+                            placeholder: String::new(),
                         },
                         FieldEdit {
                             label: tr!("plc.detail.address").into(),
@@ -68,6 +69,7 @@ pub(crate) fn node(t: &App) -> Option<Detail> {
                             key: "plc.network.address",
                             value: address,
                             choices: &[],
+                            placeholder: String::new(),
                         },
                     ],
                     None => Vec::new(),
@@ -96,6 +98,7 @@ pub(crate) fn node(t: &App) -> Option<Detail> {
                         key,
                         value: value.into(),
                         choices: &[],
+                        placeholder: String::new(),
                     };
                     vec![
                         typed(tr!("plc.detail.slot_limit"), "plc.slots", &io.limits.slots),

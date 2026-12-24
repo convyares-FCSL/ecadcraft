@@ -3,7 +3,7 @@
 //! # Semantics
 //! - The project holds one tree per [`Aspect`] in [`ecad_model::Project`]. Each entry has a stable
 //!   id (allocated when the entry is made and recorded in the op), the entry it sits under, the **code** of its
-//!   own level (`+CP1`, `=F1`), unique under its parent, and optional descriptions. An entry changes through
+//!   own level (`+CP1`, `=F1`), unique under its parent, and at most one description per language. An entry changes through
 //!   `AddDesignation`, `RemoveDesignation` and `ModifyDesignation`.
 //! - Pages, the project and devices store **the id** (`Page.location`/`function`,
 //!   `Project.location`/`function`, `Device.location`/`function` with their `fixed` flags; a
@@ -25,13 +25,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::CmdError;
 use crate::checks::{About, Fill, Sentence};
+use crate::language::{Language, Prints};
 use ecad_model::document::book::{FUNCTION_KEY, LOCATION_KEY, Place};
 use ecad_model::document::effect::Effect;
 use ecad_model::document::project::MAX_LEVELS;
 use ecad_model::objects::loose_part::LoosePart;
 use ecad_model::{
-    Aid, AidId, Cable, DesignationEntry, Device, Document, FunctionId, IdAllocator, Ledger, ListCode, ListDescription, ListEntry, LocationBox,
-    LocationId, LoosePartId, ObjectRef, Op, Page, Project,
+    Aid, AidId, Cable, Descriptions, DesignationEntry, Device, Document, FunctionId, IdAllocator, Ledger, ListCode, ListDescription, ListEntry,
+    LocationBox, LocationId, LoosePartId, ObjectRef, Op, Page, Project,
 };
 
 /// Function (`=`) or location (`+`), the two IEC 81346 aspects a device carries.
@@ -150,8 +151,10 @@ pub struct Entry {
     pub designation: String,
     /// How many levels stand above it.
     pub depth: usize,
-    /// The description shown, if any.
+    /// The description shown: in the drawing language, else the first there is.
     pub description: Option<String>,
+    /// Its descriptions, by the language each was typed in.
+    pub descriptions: Descriptions,
 }
 
 /// Raw id `id` in the form a stored value has.
@@ -165,6 +168,7 @@ struct Level {
     parent: Option<u128>,
     code: String,
     description: Option<String>,
+    descriptions: Descriptions,
 }
 
 /// The tree of one aspect, by raw id: what the readings below ask.
@@ -175,14 +179,15 @@ pub(crate) struct Tree {
 }
 
 impl Tree {
-    /// The tree of aspect `a` in `project`.
-    pub(crate) fn of(project: &Project, a: Aspect) -> Tree {
-        fn level<I>(e: &ListEntry<I>, parent: Option<u128>) -> Level {
-            Level { parent, code: e.code.to_string(), description: e.description().map(ToString::to_string) }
+    /// The tree of aspect `a` in `project`, described as a drawing in `language` shows it.
+    pub(crate) fn of(project: &Project, language: Language, a: Aspect) -> Tree {
+        fn level<I>(e: &ListEntry<I>, language: Language, parent: Option<u128>) -> Level {
+            let description = e.description(language).map(ToString::to_string);
+            Level { parent, code: e.code.to_string(), description, descriptions: e.descriptions.clone() }
         }
         let levels = match a {
-            Aspect::Function => project.functions.iter().map(|e| (e.id.0, level(e, e.parent.map(|p| p.0)))).collect(),
-            Aspect::Location => project.locations.iter().map(|e| (e.id.0, level(e, e.parent.map(|p| p.0)))).collect(),
+            Aspect::Function => project.functions.iter().map(|e| (e.id.0, level(e, language, e.parent.map(|p| p.0)))).collect(),
+            Aspect::Location => project.locations.iter().map(|e| (e.id.0, level(e, language, e.parent.map(|p| p.0)))).collect(),
         };
         Tree { aspect: a, levels }
     }
@@ -278,6 +283,7 @@ impl Tree {
             designation: path.concat(),
             depth: path.len().saturating_sub(1),
             description: l.description.clone(),
+            descriptions: l.descriptions.clone(),
         })
     }
 
@@ -413,7 +419,7 @@ pub(crate) fn changed_entries(doc: &Document, effect: &Effect<'_>, a: Aspect) ->
     let id = e.raw_id();
     let mut out = vec![hex(id)];
     if !before.zip(*after).is_some_and(|(b, x)| b.reads_as(x)) {
-        out.extend(Tree::of(doc.project(), a).under(id).into_iter().filter(|x| *x != id).map(hex));
+        out.extend(Tree::of(doc.project(), Language::of(doc), a).under(id).into_iter().filter(|x| *x != id).map(hex));
     }
     out
 }
@@ -576,24 +582,27 @@ pub(crate) fn stored(project: &Project, a: Aspect, id: u128) -> Option<Designati
 }
 
 /// A new entry of aspect `a` under the entry `parent`.
-pub(crate) fn new_entry(a: Aspect, id: u128, parent: Option<u128>, code: ListCode, description: Option<ListDescription>) -> DesignationEntry {
-    let descriptions: Vec<ListDescription> = description.into_iter().collect();
+pub(crate) fn new_entry(a: Aspect, id: u128, parent: Option<u128>, code: ListCode, descriptions: Descriptions) -> DesignationEntry {
     match a {
         Aspect::Function => DesignationEntry::Function(ListEntry { id: FunctionId(id), parent: parent.map(FunctionId), code, descriptions }),
         Aspect::Location => DesignationEntry::Location(ListEntry { id: LocationId(id), parent: parent.map(LocationId), code, descriptions }),
     }
 }
 
-/// `e`'s descriptions with the one shown set to `text` (`None` clears them all).
-pub(crate) fn described(e: &DesignationEntry, text: Option<ListDescription>) -> Vec<ListDescription> {
-    let Some(text) = text else { return Vec::new() };
-    std::iter::once(text).chain(e.descriptions().iter().skip(1).cloned()).collect()
+/// `e`'s descriptions with the one in `language` set to `text` (`None` takes it out); the others stay.
+pub(crate) fn described(e: &DesignationEntry, language: Language, text: Option<ListDescription>) -> Descriptions {
+    let mut out = e.descriptions().clone();
+    match text {
+        Some(t) => out.insert(language, t),
+        None => out.remove(&language),
+    };
+    out
 }
 
 /// Every entry of aspect `a` in tree order: each parent, then what is under it, siblings in natural order of codes
 /// (`+CP2` before `+CP10`).
 pub fn entries(doc: &Document, a: Aspect) -> Vec<Entry> {
-    Tree::of(doc.project(), a).entries()
+    Tree::of(doc.project(), Language::of(doc), a).entries()
 }
 
 /// The full designation of entry `key` (`+SITE+ROOM+CP1`), or `None` when the project has no such entry.
@@ -657,7 +666,7 @@ pub fn find(doc: &Document, a: Aspect, key_or_code: &str) -> Option<Entry> {
 /// Text that is no designation, or a single level that several entries have.
 pub(crate) fn lookup(doc: &Document, a: Aspect, key_or_code: &str) -> Result<Option<Entry>, CmdError> {
     let t = key_or_code.trim();
-    let tree = Tree::of(doc.project(), a);
+    let tree = Tree::of(doc.project(), Language::of(doc), a);
     if let Some(e) = raw(t).filter(|_| !t.starts_with(a.sign())).and_then(|id| tree.entry(id)) {
         return Ok(Some(e));
     }
@@ -724,14 +733,14 @@ impl Pending {
     /// As [`normalise`], or a single level that several entries have.
     pub fn store(&mut self, doc: &Document, ids: &mut IdAllocator, a: Aspect, text: &str, ops: &mut Vec<Op>) -> Result<String, CmdError> {
         let typed = Typed::read(doc, a, text)?;
-        let tree = Tree::of(self.project(doc), a);
+        let tree = Tree::of(self.project(doc), Language::of(doc), a);
         let (known, missing) = match tree.resolve(&typed) {
             Resolved::Found(id) => return Ok(hex(id)),
             Resolved::Ambiguous(ids) => return Err(ambiguous(&tree, &typed, &ids)),
             Resolved::Partly { known, missing } => (known, missing),
         };
         let made = missing.len();
-        let new = add_levels(ids, a, known, missing, None);
+        let new = add_levels(ids, a, known, missing, Descriptions::new());
         let mut project = self.project(doc).clone();
         for e in &new {
             project.change_entry(None, Some(e), true)?;
@@ -775,16 +784,16 @@ impl Pending {
 }
 
 /// New entries of aspect `a` for `levels`, each under the one before, the first under `parent`; the last has
-/// `description`.
+/// `descriptions`.
 pub(crate) fn add_levels(
-    ids: &mut IdAllocator, a: Aspect, parent: Option<u128>, levels: Vec<ListCode>, description: Option<ListDescription>,
+    ids: &mut IdAllocator, a: Aspect, parent: Option<u128>, levels: Vec<ListCode>, descriptions: Descriptions,
 ) -> Vec<DesignationEntry> {
     let last = levels.len();
-    let (mut at, mut description) = (parent, description);
+    let (mut at, mut descriptions) = (parent, descriptions);
     let mut out = Vec::with_capacity(last);
     for (i, code) in levels.into_iter().enumerate() {
         let id: u128 = ids.fresh();
-        out.push(new_entry(a, id, at, code, if i + 1 == last { description.take() } else { None }));
+        out.push(new_entry(a, id, at, code, if i + 1 == last { std::mem::take(&mut descriptions) } else { Descriptions::new() }));
         at = Some(id);
     }
     out

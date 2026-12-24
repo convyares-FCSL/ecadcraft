@@ -204,13 +204,19 @@ fn a_project_record_is_strict() {
         r#"{"locations":[{"id":"xyz","code":"+CP1"}]}"#.to_string(),
         format!(r#"{{"locations":[{{"id":"{id}","code":"+CP1","tag":"P1"}}]}}"#),
         r#"{"sites":[]}"#.to_string(),
+        // A description is under a language ECAD has, and is never blank.
+        format!(r#"{{"locations":[{{"id":"{id}","code":"+CP1","descriptions":{{"latin":"Machina"}}}}]}}"#),
+        format!(r#"{{"locations":[{{"id":"{id}","code":"+CP1","descriptions":{{"german":" "}}}}]}}"#),
     ];
     for text in &bad {
         assert!(serde_json::from_str::<ecad_model::Project>(text).is_err(), "{text}");
     }
-    let text = format!(r#"{{"locations":[{{"id":"{id}","code":"+CP1","descriptions":["Main","Left"]}}],"location":"{id}"}}"#);
+    let text = format!(
+        r#"{{"locations":[{{"id":"{id}","code":"+CP1","descriptions":{{"english":"Pump frame","german":"Pumpenrahmen"}}}}],"location":"{id}"}}"#
+    );
     let p: ecad_model::Project = serde_json::from_str(&text).unwrap();
-    assert_eq!(p.locations[0].descriptions.len(), 2);
+    assert_eq!(p.locations[0].description(ecad_model::Language::German).unwrap().as_str(), "Pumpenrahmen");
+    assert_eq!(p.locations[0].description(ecad_model::Language::French).unwrap().as_str(), "Pump frame", "none in French: the first there is");
     assert_eq!(serde_json::to_string(&p).unwrap(), text);
 }
 

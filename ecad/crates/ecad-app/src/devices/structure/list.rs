@@ -317,6 +317,7 @@ impl List {
             designation: r.designation.clone(),
             depth: r.depth,
             description: r.description.clone(),
+            descriptions: r.descriptions.iter().filter_map(|(l, d)| Some((*l, d.parse().ok()?))).collect(),
         };
         self.rows.iter().enumerate().filter(|(n, _)| *n < i || *n >= end).map(|(_, r)| entry(r)).collect()
     }

@@ -58,8 +58,8 @@ pub use crate::document::ledger::{Ledger, Pass, Passes};
 pub use crate::document::op::{ObjectRef, Op};
 pub use crate::document::page::{GenKind, PageKind, PageTitle};
 pub use crate::document::project::{
-    CustomField, DesignationEntry, Function, HighMark, InfoField, ListCode, ListDescription, ListEntry, Location, Project, ProjectInfo, RevField,
-    RevValue, Revision,
+    CustomField, Descriptions, DesignationEntry, Function, HighMark, InfoField, Language, ListCode, ListDescription, ListEntry, Location, Project,
+    ProjectInfo, RevField, RevValue, Revision,
 };
 pub use crate::document::rev::{
     LetterSet, PointKind, PointName, Rev, RevError, RevKind, RevPrefix, RevScheme, RevSchemeError, RevStage, StageKindWord, StageWords, VersionName,

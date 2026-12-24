@@ -15,7 +15,7 @@ use ecad_model::{Document, EnclosureId, Form, IdAllocator, Noun, Op, PageId, Pag
 use super::enclosure::{location_of_code, new_enclosure};
 use crate::checks::Sentence;
 use crate::error::CmdError;
-use crate::language::Language;
+use crate::language::{Language, Prints};
 use crate::panel::checks::code;
 use crate::panel::{enclosure_at, page_of};
 

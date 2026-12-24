@@ -783,6 +783,7 @@ pub(crate) fn door_fields(id: EnclosureId, code: &str, typed: &str, door: &str) 
         key: "door",
         value: if has { "door" } else { "none" }.into(),
         choices: DOORS,
+        placeholder: String::new(),
     }];
     if has {
         out.push(FieldEdit {
@@ -791,6 +792,7 @@ pub(crate) fn door_fields(id: EnclosureId, code: &str, typed: &str, door: &str) 
             key: "door",
             value: door.to_string(),
             choices: &[],
+            placeholder: String::new(),
         });
     }
     out
@@ -805,7 +807,14 @@ pub(crate) fn enclosure_detail(
     use ecad_model::Word;
     let card = crate::power::list::CardSize::of(enc);
     let on = FieldOn::Enclosure(id, code.to_string());
-    let typed = |label: &'static str, key: &'static str, value: String| FieldEdit { label: label.into(), on: on.clone(), key, value, choices: &[] };
+    let typed = |label: &'static str, key: &'static str, value: String| FieldEdit {
+        label: label.into(),
+        on: on.clone(),
+        key,
+        value,
+        choices: &[],
+        placeholder: String::new(),
+    };
     let mut sections = vec![Section {
         title: ecad_text_macros::tr!("cables.editor.identity"),
         hint: card.dims.clone(),
@@ -830,6 +839,7 @@ pub(crate) fn enclosure_detail(
                 key: "scale",
                 value: scale.word().to_string(),
                 choices: SCALES,
+                placeholder: String::new(),
             }],
             ..Section::default()
         });

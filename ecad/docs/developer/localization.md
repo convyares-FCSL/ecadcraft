@@ -182,7 +182,7 @@ follow the UI language. A page and a file follow the project's **drawing languag
 
 ## The drawing language
 
-`ecad_electrical::language` holds it. `Language::of(doc)` reads the project's `print.language`, and whoever writes a word
+`ecad_model::Language` is the language and `ecad_electrical::language::Prints` how a project prints in it. `Language::of(doc)` reads the project's `print.language`, and whoever writes a word
 on a page passes it on as a value: there is no language of the thread or the process there, so two open projects print
 each in their own.
 
@@ -191,7 +191,7 @@ each in their own.
 | `lang.say("Qty")` | a word or a heading of ECAD's own |
 | `lang.said(&Sentence::new("{n} packs of {size}")…)` | words with values in them, as a check's sentence |
 | `lang.own(doc, &ENTRY)` | a setting's text: translated only while nobody set it |
-| `lang.described(&descriptions)` | a location's or function's descriptions, one per language: this language's, else the first |
+| `entry.description(lang)` | a location's or function's description: the one in this language, else the first there is |
 | `lang.table(table)` | a report's table on its way to a CSV: its headings and the cells that carry a `Sentence` |
 
 A kept report row holds English beside the `Sentence` it came from, and the page or the file says the sentence; so the rows
