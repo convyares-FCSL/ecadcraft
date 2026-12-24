@@ -38,6 +38,7 @@ tagged on `dev`. To take an item on, ask in Discussions › Proposals first.
 | **0.3.0** | **The app mostly complete** |
 | 0.4.0 | Libraries, parts and standards |
 | 0.5.0 | Manufacturer data, and the first public release |
+| 0.6.0 | Looked into then: ECADCraft on macOS and in a browser |
 | [Deferred](#deferred) | Agreed ideas with no release |
 
 **What decides where an item goes:** would the app feel unfinished at 0.3.0 without it? Then it is in a 0.2.x release. Libraries, parts and
@@ -563,7 +564,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | AGT-1 | An agent works on its own branch, and you review and merge it ([brief](briefs/agent-panel-design.md)) | Greyed; undo is the way back | Design |
-| AGT-2 | An agent gets typed replies, and a refusal as a kind as well as a sentence | Not built | Design |
+| AGT-2 | An agent gets typed replies, and a refusal as a kind as well as a sentence | Partly: a refusal's sentence is in a field of its own (`structuredContent.error`) | Design |
 | AGT-3 W | An agent can recover unsaved work of more than one change | Built: it is put back by itself when the project opens | Use |
 
 ## In parallel: leaving CADCraft
@@ -799,7 +800,7 @@ SolidCraft, through the panel exchange file.
 
 ## Dropped
 
-Decided against, so nobody builds them again: a web version; terminal sides called inside and outside; a "generated on" date in the title
+Decided against, so nobody builds them again: terminal sides called inside and outside; a "generated on" date in the title
 block; automatic wire numbers by default; Git merge drivers for project files; symbols matched to the reference pack's look; opening older
 files before the first public release.
 
