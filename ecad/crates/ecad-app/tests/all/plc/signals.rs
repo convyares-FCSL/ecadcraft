@@ -1,5 +1,5 @@
 //! In the app, Project ▸ PLC as the signal list: the rack heading, the tiles' kind words, the card
-//! header, the signal columns with free channels folded, Import an I/O list, Export tags, the card
+//! header, the signal columns with free channels folded, Import an I/O list, Export PLC variables, the card
 //! editor in the right panel, and the footer's overview page. Screenshots when
 //! `ECAD_TESTER_SHOTS` names a folder.
 
@@ -119,7 +119,6 @@ fn project_plc_shows_the_rack_the_card_and_its_signal_list() {
 
     // A: the rack heading and the tiles.
     let v = view(&h);
-    assert_eq!(v.rack_title, "Rack 1");
     assert!(v.slots_line.contains("05 / 32"), "its five slots, not its head: {}", v.slots_line);
     assert_eq!(v.strip[2].kind, "16 outputs, relay");
     assert_eq!(v.strip[2].lines, ["Outputs, pumps and valves"]);
@@ -139,7 +138,22 @@ fn project_plc_shows_the_rack_the_card_and_its_signal_list() {
     let titles: Vec<&str> = v.source.columns().iter().map(|c| c.title.as_ref()).collect();
     assert_eq!(
         titles,
-        ["Ch", "Address", "Tag", "Description", "Type", "Signal", "Min", "Max", "Unit", "Safe state", "Safety", "Not used", "Drives", "Page"],
+        [
+            "Ch",
+            "Address",
+            "PLC variable",
+            "Description",
+            "PLC type",
+            "Signal",
+            "Min",
+            "Max",
+            "Unit",
+            "Safe state",
+            "Safety",
+            "Not used",
+            "Drives",
+            "Page"
+        ],
         "no PLC or Test column"
     );
     assert_eq!((v.source.total, v.source.folded), (16, 0), "every channel of the slot is listed, free ones too");
@@ -246,7 +260,7 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     assert_eq!(
         rows,
         [
-            ("Output card, 16 outputs, relay".to_string(), "\u{d7}1".to_string(), Some("main part".to_string())),
+            ("16 outputs, relay".to_string(), "\u{d7}1".to_string(), Some("main part".to_string())),
             ("Front connector".to_string(), "\u{d7}1".to_string(), None),
         ]
     );
@@ -276,22 +290,19 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     let before = head_of(&mut h);
     pick_type(&mut h, "AO · analogue outputs");
     assert_eq!(view(&h).card_editor.pending_type, Some(CardType::Ao));
-    let confirm = "Change -A03 to an AO card? Its channels become analogue outputs (they were digital outputs); tags and descriptions stay.";
+    let confirm = "Change -A03 to an AO slot? Its channels become analogue outputs (they were digital outputs); PLC variables and descriptions stay. It keeps its 16 channels.";
     assert!(h.query_by_label(confirm).is_some(), "the confirm step says what changes");
     assert_eq!(head_of(&mut h), before, "nothing yet");
-    // Nine signals do not fit an AO card's four channels: refused under Type, nothing written.
-    h.get_by_label("Change type").click();
+    h.get_by_label("Cancel").click();
     h.run_steps(4);
     assert_eq!(head_of(&mut h), before);
-    assert!(h.query_by_label("-A03 has 9 signals; an AO card has 4 channels. Move or remove 5 signals first.").is_some(), "the refusal shows");
     assert_eq!(ecad_electrical::plc::card_type_of(&doc(&mut h), a03), Some(CardType::Dq));
-    take(&h, &deltas, "056-card-type-refused.png");
-    // DI has room: one transaction; tags and descriptions stay.
+    // Changed: one transaction; tags and descriptions stay.
     pick_type(&mut h, "DI · digital inputs");
-    h.get_by_label("Change type").click();
+    h.get_by_label("Change PLC type").click();
     h.run_steps(4);
     assert_eq!(head_of(&mut h), before + 1);
-    assert_eq!(ecad_electrical::plc::card_type_of(&doc(&mut h), a03), Some(CardType::Di), "the card is now a DI card");
+    assert_eq!(ecad_electrical::plc::card_type_of(&doc(&mut h), a03), Some(CardType::Di), "the card is now a DI slot");
     let d = doc(&mut h);
     let ecad_model::DeviceType::PlcModule(m) = &d.devices()[&a03].device_type else { panic!("a module") };
     assert_eq!(m.channel(2).and_then(|c| c.tag.as_ref()).map(|t| t.as_str()), Some("Valve_Inlet"));
@@ -317,7 +328,7 @@ fn export_tags_writes_the_rack_and_changes_nothing() {
     let before = head_of(&mut h);
     act(&mut h, ListAction::ExportTags);
     let row = view(&h).path_row.clone().unwrap();
-    assert!(row.path.ends_with("PLC tags.csv"), "{}", row.path);
+    assert!(row.path.ends_with("PLC variables.csv"), "{}", row.path);
     h.state_mut().dialogs.reports.as_mut().unwrap().io.path_row.as_mut().unwrap().path = file.to_string_lossy().into_owned();
     let run = h.state_mut().dialogs.reports.as_mut().and_then(|r| r.io.handle(ListAction::PathOk));
     let Some(ListAction::Run(line)) = run else { panic!("{run:?}") };

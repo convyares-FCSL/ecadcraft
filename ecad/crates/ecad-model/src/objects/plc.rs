@@ -158,7 +158,7 @@ impl PlcRack {
         let bad = self.supply.is_some_and(|v| !within(v.volts.0, MAX_SUPPLY_VOLTS))
             || self.backplane_budget.is_some_and(|a| !within(a.0, MAX_BACKPLANE_MILLIAMPS))
             || self.power.is_some_and(|w| !within(w.0, MAX_HEAD_WATTS));
-        bad.then(|| "a datasheet value of a PLC station is out of range".to_string())
+        bad.then(|| "a datasheet value of a PLC node is out of range".to_string())
     }
 }
 
@@ -824,7 +824,7 @@ impl PlcModule {
     pub fn problem(&self) -> Option<String> {
         let within = |x: f64, max: f64| x.is_finite() && x > 0.0 && x <= max;
         let bad = self.backplane_current.is_some_and(|a| !within(a.0, MAX_MODULE_MILLIAMPS));
-        bad.then(|| "a datasheet value of a PLC module is out of range".to_string())
+        bad.then(|| "a datasheet value of a PLC slot is out of range".to_string())
     }
 
     /// How many channels it has, over all its groups.

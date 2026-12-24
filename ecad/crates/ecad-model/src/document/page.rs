@@ -95,7 +95,7 @@ impl GenKind {
             GenKind::BomLocation => "BOM by location",
             GenKind::TerminalBlocks => "Terminal plan",
             GenKind::Cables => "Cable schedule",
-            GenKind::PlcRack => "PLC racks",
+            GenKind::PlcRack => "PLC nodes",
             GenKind::IoList => "I/O list",
             GenKind::CableTypes => "Cable types",
             GenKind::Fuses => "Fuses",

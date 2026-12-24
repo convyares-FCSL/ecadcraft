@@ -54,7 +54,7 @@ zones, and the scale a new panel layout page takes (built-in 1:4; `setstyle {cat
 fields: {scale: "1:5"}}`). A page's own sheet still wins.
 
 A page's type is its own, else its generated kind's (a cover, revision history or contents is a Cover
-sheet page; a BOM, terminal plan, cable schedule, PLC racks or I/O list page is a Report page), else
+sheet page; a BOM, terminal plan, cable schedule, PLC nodes or I/O list page is a Report page), else
 Schematic.
 
 **Project menu ▸ Settings ▸ Page types** lists the types with their sheet, frame, title block,
@@ -110,10 +110,10 @@ sheet differs from its frame's; the frame wins** (with **Clear the page's sheet*
 
 ## Generated pages
 
-ECAD never adds a generated page by itself: placing a rack, a terminal strip or a device adds none.
+ECAD never adds a generated page by itself: placing a PLC node, a terminal strip or a device adds none.
 Add one from **+** (Cover sheet and Report list their kinds), **New page ▾**, or **Add to project** in
 the head of any Project tab (Devices, Terminal strips, PLC, Wires, Cables, Power, Reports). Add to
-project opens on that tab's kind (PLC racks in PLC, the terminal plan in Terminal strips, the cable
+project opens on that tab's kind (PLC nodes in PLC, the terminal plan in Terminal strips, the cable
 schedule in Cables, BOM by location in Devices and Reports, the contents in Wires and Power) and asks:
 
 - **Page**: the kind; any kind can be picked.
@@ -140,7 +140,7 @@ The kinds:
 | Terminal plan, Terminal strips | See [Terminal strips](terminal-strips.md#strip-pages) |
 | Cable schedule | See [Cables](cables.md) and [the cable list form](reports.md#cable-list-form) |
 | Cable types, Fuses | See [Reports](reports.md#cable-types-and-fuses) |
-| PLC racks, I/O list | See [PLC](plc.md#plc-pages-and-lists) |
+| PLC nodes, I/O list | See [PLC](plc.md#plc-pages-and-lists) |
 
 Drawing on a generated page is refused, except on the cover: what you draw there (your own notes, an example built
 from library symbols) is kept with the cover's blocks. A generated page that does not fit on one sheet continues on

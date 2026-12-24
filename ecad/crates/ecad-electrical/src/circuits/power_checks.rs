@@ -25,7 +25,7 @@ use ecad_model::{DeviceId, Document};
 
 use crate::checks::{About, Check, Fill, Fix, KNOWN_LOADS_ONLY, Kind, Object, Sentence};
 use crate::circuits::budget::{Budget, CurrentFrom, Options};
-use crate::circuits::load_tree::{self, LoadTree, SourceKey};
+use crate::circuits::load_tree::{self, LoadTree, SourceKey, SourceType};
 use crate::panel::heat::EnclosureBudget;
 
 /// Whether `effect` may change the Power or Heat rows (the module's update map).
@@ -174,7 +174,15 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
         return;
     }
     let warn = crate::defaults::power::warn_level(doc);
-    let words = |k: &SourceKey| crate::circuits::trace::device_words(doc, k.device, k.output.as_deref());
+    let source_words = |k: &SourceKey| crate::circuits::trace::device_words(doc, k.device, k.output.as_deref());
+    let words = |k: &SourceKey| -> Fill {
+        let tag = source_words(k);
+        match tree.sources.get(k) {
+            // Its head is a load of its own supply as well, so which of the two is said.
+            Some((SourceType::PlcBackplane, _)) => Sentence::new("{node}'s backplane").with("node", tag).into(),
+            _ => tag.into(),
+        }
+    };
     let mut motors = BTreeSet::new();
     let mut no_data = BTreeSet::new();
     for (k, b) in &budget.sources {
@@ -357,7 +365,7 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
     }
     let loads: BTreeSet<DeviceId> = tree.sources.values().flat_map(|(_, w)| w.loads.keys().copied()).collect();
     for d in loads {
-        let mut feeding: Vec<String> = tree.sources_of(d).into_iter().map(&words).collect();
+        let mut feeding: Vec<String> = tree.sources_of(d).into_iter().map(source_words).collect();
         feeding.dedup();
         let sources: Vec<About> = tree.sources_of(d).into_iter().map(|k| About::Device(k.device)).collect();
         if let [first @ .., last] = feeding.as_slice()

@@ -207,7 +207,7 @@ As in [`layout.md`](layout.md), and:
 
 ## 13. Pages, sheets and references
 
-- Generated pages (PLC racks, I/O list, terminal plans, cable schedule, BOM, cover, contents, revision history)
+- Generated pages (PLC nodes, I/O list, terminal plans, cable schedule, BOM, cover, contents, revision history)
   are never added by themselves. The person adds them from the Project tab's **Add to project** or the Book's
   **New page ▾**, choosing the folder (or a new one with its start number) and seeing the number first.
 - A page's number is stored when the page is made; moving a page or putting it in a folder never renumbers it.

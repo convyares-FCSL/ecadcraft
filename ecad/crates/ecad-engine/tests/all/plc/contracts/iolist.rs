@@ -105,7 +105,7 @@ fn the_release_csv_and_its_missing_reason() {
     let mut empty = H::new(4544);
     let d = empty.doc();
     assert!(empty.cfg(|p| (slot.build)(&d, p.reports())).is_none());
-    assert_eq!(slot.missing_why, "No PLC cards with channels.");
+    assert_eq!(slot.missing_why, "No PLC slots with channels.");
 }
 
 #[test]

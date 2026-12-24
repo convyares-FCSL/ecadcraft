@@ -369,7 +369,7 @@ impl Plc {
                 page: card.page,
                 at: None,
                 object: Object::Device(card.id),
-                said: Sentence::new("{card} names a rack that is not in the project").with("card", Fill::own(card.tag.clone())),
+                said: Sentence::new("{card} names a node that is not in the project").with("card", Fill::own(card.tag.clone())),
                 fix: Some(Fix::Plc(card.id, PlcFix::RackMissing)),
             });
         }
@@ -384,7 +384,7 @@ impl Plc {
                     page: card.page,
                     at: None,
                     object: Object::Device(card.id),
-                    said: Sentence::new("{card} is in slot {slot}; {rack} has slots {first}–{last}")
+                    said: Sentence::new("{card} has slot number {slot}; {rack} has slots {first}–{last}")
                         .with("card", Fill::own(card.tag.clone()))
                         .with("slot", s)
                         .with("rack", Fill::name(About::Device(rack.id), rack.tag.clone()))
@@ -397,7 +397,7 @@ impl Plc {
                     page: card.page,
                     at: None,
                     object: Object::Device(card.id),
-                    said: Sentence::new("{card} is in {rack} but in no slot")
+                    said: Sentence::new("{card} is in {rack} but has no slot number")
                         .with("card", Fill::own(card.tag.clone()))
                         .with("rack", Fill::name(About::Device(rack.id), rack.tag.clone())),
                     fix: Some(Fix::Plc(card.id, PlcFix::SlotRange)),
@@ -417,7 +417,7 @@ impl Plc {
                     page: later.page,
                     at: None,
                     object: Object::Device(later.id),
-                    said: Sentence::new("{rack} slot {slot} holds {cards}")
+                    said: Sentence::new("{rack} slot {slot} is given to {cards}")
                         .with("rack", Fill::name(About::Device(rack.id), rack.tag.clone()))
                         .with("slot", s)
                         .with("cards", Fill::names(cards.iter().map(|c| About::Device(c.id)), names.join(", "))),
@@ -547,17 +547,20 @@ impl Plc {
             }
         }
         // An address given twice in this rack (at least one of them typed).
-        let mut seen: BTreeMap<String, Vec<(&CardData, u32, bool)>> = BTreeMap::new();
+        // One address however it is written: `%I2.0` and `I2.0`.
+        let mut seen: BTreeMap<String, (String, Vec<(&CardData, u32, bool)>)> = BTreeMap::new();
         for card in &cards {
             let typed: BTreeSet<u32> = card.chans.iter().filter(|(_, ch)| ch.typed.is_some()).map(|(i, _)| *i).collect();
             for i in 0..card.channels.max(card.chans.keys().next_back().map_or(0, |x| x + 1)) {
                 let (a, t) = self.address_of(card.id, i);
-                if let Some(a) = a {
-                    seen.entry(a).or_default().push((card, i, t || typed.contains(&i)));
+                // An IO-Link port has an output address beside its input one.
+                let second = if card.ty == CardType::Iol { self.automatic(card.id, i, true).map(|a| (a, false)) } else { None };
+                for (a, t) in a.map(|a| (a, t || typed.contains(&i))).into_iter().chain(second) {
+                    seen.entry(addressing::same_address(&a)).or_insert_with(|| (a, Vec::new())).1.push((card, i, t));
                 }
             }
         }
-        for (a, who) in seen {
+        for (a, who) in seen.into_values() {
             if who.len() < 2 || !who.iter().any(|(_, _, t)| *t) {
                 continue;
             }
@@ -588,7 +591,7 @@ impl Plc {
         let mut out: Vec<Check> = self.checks.values().flatten().cloned().collect();
         let n = self.unracked.len();
         if n > 0 {
-            let said = if n == 1 { Sentence::new("1 PLC card is in no rack") } else { Sentence::new("{n} PLC cards are in no rack").with("n", n) };
+            let said = if n == 1 { Sentence::new("1 PLC slot is in no node") } else { Sentence::new("{n} PLC slots are in no node").with("n", n) };
             out.push(Check {
                 kind: Kind::Unracked,
                 page: None,
@@ -657,7 +660,7 @@ impl Plc {
                         page: h.0.page,
                         at: None,
                         object: Object::Device(h.0.id),
-                        said: Sentence::new("{channel}: \"{tag}\" is also the tag of {others}")
+                        said: Sentence::new("{channel}: \"{tag}\" is also the PLC variable of {others}")
                             .with("channel", words(h))
                             .with("tag", tag)
                             .with("others", Fill::Saids(others)),
@@ -684,8 +687,8 @@ impl Plc {
                 }
             }
             PlcFix::RackMissing => vec![
-                (format!("Put {tag} in rack…"), "plcslot", json!({"card": c.hex()})),
-                ("Take out of rack".to_string(), "plcslot", json!({"card": c.hex(), "rack": null})),
+                (format!("Put {tag} in node…"), "plcslot", json!({"card": c.hex()})),
+                ("Take out of node".to_string(), "plcslot", json!({"card": c.hex(), "rack": null})),
             ],
             PlcFix::SlotRange => {
                 let Some(card) = self.cards.get(&c) else { return Vec::new() };
@@ -743,7 +746,7 @@ impl Plc {
             PlcFix::Unracked => self
                 .unracked_by_tag()
                 .into_iter()
-                .map(|c| (format!("Put {} in rack…", self.tag_of(c)), "plcslot", json!({"card": c.hex()})))
+                .map(|c| (format!("Put {} in node…", self.tag_of(c)), "plcslot", json!({"card": c.hex()})))
                 .collect(),
         }
     }

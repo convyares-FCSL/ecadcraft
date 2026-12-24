@@ -12,14 +12,14 @@ use crate::plc::iolist::*;
 use crate::plc::rack::{RackRef, card_named, rack_named};
 use crate::plc::signals::TestState;
 
-/// One row per channel of every PLC card, drawn or not. Read only.
+/// One row per channel of every PLC slot, drawn or not. Read only.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct IolistParams {
-    /// Only the cards of this rack: an ID or a tag.
+    /// Only the slots of this node: an ID or a tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rack: Option<String>,
-    /// Only this card: an ID or a tag.
+    /// Only this slot: an ID or a tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card: Option<String>,
     /// Only rows in this state.
@@ -33,10 +33,10 @@ pub struct IolistParams {
     pub after: Option<u64>,
 }
 
-/// `iolist`'s answer: the cards shown and a page of their rows.
+/// `iolist`'s answer: the slots shown and a page of their rows.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct IolistReply {
-    /// The cards, in rack and slot order.
+    /// The slots, in node and slot order.
     pub cards: Vec<IoCard>,
     /// The rows of this page.
     pub rows: Vec<IoRow>,
@@ -48,17 +48,17 @@ pub struct IolistReply {
 }
 impl Reply for IolistReply {}
 
-/// A card of the I/O list.
+/// A slot of the I/O list.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct IoCard {
-    /// The card.
+    /// The slot.
     pub card: DeviceId,
     /// Its tag.
     pub tag: String,
     /// Its I/O type's code.
     #[serde(rename = "type")]
     pub kind: String,
-    /// Its rack's tag.
+    /// Its node's tag.
     pub rack: Option<String>,
     /// Its slot.
     pub slot: Option<u32>,
@@ -83,15 +83,15 @@ pub struct IoCard {
 /// One channel's row.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct IoRow {
-    /// The card's rack's tag.
+    /// The slot's node's tag.
     pub rack: Option<String>,
-    /// The card's slot.
+    /// The slot's number.
     pub slot: Option<u32>,
-    /// The card.
+    /// The slot.
     pub card: DeviceId,
-    /// The card's tag.
+    /// The slot's tag.
     pub tag: String,
-    /// The card's I/O type's code.
+    /// The slot's I/O type's code.
     #[serde(rename = "type")]
     pub kind: String,
     /// The channel number, as shown.
@@ -118,11 +118,11 @@ pub struct IoRow {
     pub targets: Vec<TargetRow>,
     /// Its wire number.
     pub wire: Option<String>,
-    /// The PLC tag (`tag` is the card's).
+    /// The PLC variable (`tag` is the slot's).
     pub plc_tag: Option<String>,
-    /// The safe state shown (its own, or the card's default).
+    /// The safe state shown (its own, or the slot's default).
     pub safe: Option<String>,
-    /// Whether `safe` is the card's default.
+    /// Whether `safe` is the slot's default.
     pub safe_default: bool,
     /// Whether the slot's part fixes `safe` (a safety-rated digital output): it cannot be set.
     pub safe_fixed: bool,

@@ -389,8 +389,8 @@ impl Blanks {
                 (Object::Connector, false) => Sentence::new("{n} connectors have no {field}"),
                 (Object::Plc, true) if CHANNEL_FIELDS.contains(f) => Sentence::new("1 PLC channel has no {field}"),
                 (Object::Plc, false) if CHANNEL_FIELDS.contains(f) => Sentence::new("{n} PLC channels have no {field}"),
-                (Object::Plc, true) => Sentence::new("1 PLC card has no {field}"),
-                (Object::Plc, false) => Sentence::new("{n} PLC cards have no {field}"),
+                (Object::Plc, true) => Sentence::new("1 PLC slot has no {field}"),
+                (Object::Plc, false) => Sentence::new("{n} PLC slots have no {field}"),
                 (Object::Designation, true) => Sentence::new("1 location or function has no {field}"),
                 (Object::Designation, false) => Sentence::new("{n} locations and functions have no {field}"),
             };

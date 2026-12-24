@@ -19,7 +19,7 @@ use crate::plc::{CardData, ChannelState, channels, kept::Plc};
 use crate::reports::{Cell, Table};
 
 /// Said by the release when the project has no card with channels.
-pub const NO_CARDS: &str = "No PLC cards with channels.";
+pub const NO_CARDS: &str = "No PLC slots with channels.";
 /// Most targets one wire of a channel names, of the terminals it passes through and again of what it reaches.
 pub(crate) const MAX_TARGETS: usize = 8;
 /// The fields of a row the PLC manager edits, with the command that writes each.
@@ -605,7 +605,7 @@ pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
         let counts = card.counts();
         // The node's and the slot's cells, on every row.
         let mut heads: Vec<String> = match node {
-            Some(n) => vec![n.tag.clone(), n.ty.code().to_string(), own(&n.location), own(&n.network), own(&n.address), own(&n.maker)],
+            Some(n) => vec![n.tag.clone(), n.ty.shown().to_string(), own(&n.location), own(&n.network), own(&n.address), own(&n.maker)],
             None => vec![String::new(); 6],
         };
         heads.extend([

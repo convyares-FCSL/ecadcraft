@@ -173,20 +173,38 @@ impl CardType {
         defaults::plc::channels_entry(&self.code().to_ascii_lowercase())
     }
 
-    /// The noun in sentences: `DI card`, `CPU`, `head module`.
+    /// Its PLC type as a person reads it: its code (`DI`), a bus coupler by its word.
+    pub fn shown(self) -> &'static str {
+        match self {
+            CardType::Im => "Coupler",
+            CardType::Cpu
+            | CardType::Di
+            | CardType::Dq
+            | CardType::Ai
+            | CardType::Ao
+            | CardType::Rtd
+            | CardType::Iol
+            | CardType::Ps
+            | CardType::Pm
+            | CardType::Cm
+            | CardType::Module => self.code(),
+        }
+    }
+
+    /// The noun in sentences: `DI slot`, `CPU`, `bus coupler`.
     pub fn noun(self) -> &'static str {
         match self {
             CardType::Cpu => "CPU",
-            CardType::Im => "head module",
-            CardType::Di => "DI card",
-            CardType::Dq => "DQ card",
-            CardType::Ai => "AI card",
-            CardType::Ao => "AO card",
-            CardType::Rtd => "RTD card",
+            CardType::Im => "bus coupler",
+            CardType::Di => "DI slot",
+            CardType::Dq => "DQ slot",
+            CardType::Ai => "AI slot",
+            CardType::Ao => "AO slot",
+            CardType::Rtd => "RTD slot",
             CardType::Iol => "IO-Link master",
             CardType::Ps => "power supply",
-            CardType::Pm => "power module",
-            CardType::Cm => "communication module",
+            CardType::Pm => "power feed slot",
+            CardType::Cm => "communication slot",
             CardType::Module => "module",
         }
     }
@@ -280,7 +298,7 @@ pub fn next_free_slot(doc: &Document, rack: DeviceId, except: Option<DeviceId>) 
 pub(crate) fn type_words(doc: &Document, c: DeviceId) -> String {
     match crate::plc::card_type_of(doc, c) {
         Some(t) if t.has_channels() => format!("{} {}", t.code(), channel_count(doc, c)),
-        Some(t) => t.code().to_string(),
+        Some(t) => t.shown().to_string(),
         None => "?".into(),
     }
 }
@@ -325,7 +343,7 @@ pub(crate) fn release_cards(doc: &Document, rack: DeviceId) -> (Vec<Op>, usize) 
 
 /// `6 cards are now in no rack.`
 pub(crate) fn released_words(n: usize) -> String {
-    if n == 1 { "1 card is now in no rack.".into() } else { format!("{n} cards are now in no rack.") }
+    if n == 1 { "1 slot is now in no node.".into() } else { format!("{n} slots are now in no node.") }
 }
 
 /// A rack named by `t`: a hex ID or a tag.
@@ -335,7 +353,10 @@ pub(crate) fn released_words(n: usize) -> String {
 pub fn rack_named(doc: &Document, t: &str) -> Result<DeviceId, CmdError> {
     let c = crate::devices::tags::device_named(doc, t)?;
     if !edit::station_of(doc, c).is_some() {
-        return Err(CmdError::refused(format!("{} is not a rack; a rack is a CPU or a head module.", crate::devices::tags::tag_words(doc, c))));
+        return Err(CmdError::refused(format!(
+            "{} is not a node: a node is headed by a CPU or a bus coupler.",
+            crate::devices::tags::tag_words(doc, c)
+        )));
     }
     Ok(c)
 }
@@ -343,15 +364,17 @@ pub fn rack_named(doc: &Document, t: &str) -> Result<DeviceId, CmdError> {
 /// A card named by `t`: a hex ID or a tag, of a device that is a card (not a rack).
 ///
 /// # Errors
-/// Nothing of that name, a rack, or a device that is not a PLC card.
+/// Nothing of that name, a rack, or a device that is not a PLC slot.
 pub(crate) fn card_named(doc: &Document, t: &str) -> Result<DeviceId, CmdError> {
     let c = crate::devices::tags::device_named(doc, t)?;
     match crate::plc::card_type_of(doc, c) {
-        Some(t) if t.is_rack() => {
-            Err(CmdError::refused(format!("{} is a {}: it is a rack, not a card in a slot.", crate::devices::tags::tag_words(doc, c), t.noun())))
-        }
+        Some(t) if t.is_rack() => Err(CmdError::refused(format!(
+            "{} is a {}: it heads a node and is not one of its slots.",
+            crate::devices::tags::tag_words(doc, c),
+            t.noun()
+        ))),
         Some(_) => Ok(c),
-        None => Err(CmdError::refused(format!("{} is not a PLC card.", crate::devices::tags::tag_words(doc, c)))),
+        None => Err(CmdError::refused(format!("{} is not a PLC slot.", crate::devices::tags::tag_words(doc, c)))),
     }
 }
 
@@ -365,12 +388,12 @@ pub fn default_rack(doc: &Document, card: Option<DeviceId>) -> Result<DeviceId, 
     }
     let all = racks(doc);
     match all.as_slice() {
-        [] => Err(CmdError::refused("The project has no rack: place a CPU (plccpu) or a head module (plcim) first.")),
+        [] => Err(CmdError::refused("The project has no node: add one, by its CPU or bus coupler, first.")),
         [only] => Ok(*only),
         many => {
             let tags: Vec<String> = many.iter().take(8).map(|c| crate::devices::tags::tag_words(doc, *c)).collect();
             let more = if many.len() > 8 { ", …" } else { "" };
-            Err(CmdError::refused(format!("Name a rack: the project has {} ({}{more}).", many.len(), tags.join(", "))))
+            Err(CmdError::refused(format!("Name a node: the project has {} ({}{more}).", many.len(), tags.join(", "))))
         }
     }
 }
@@ -403,7 +426,7 @@ pub(crate) fn plan_slot(doc: &Document, card: DeviceId, rack: Option<DeviceId>, 
         // `slot` absent is the next free slot; the card's own slot
         // counts as taken, so a card already in the rack moves.
         None => next_free_slot(doc, rack, None).ok_or_else(|| {
-            CmdError::refused(format!("{rack_words}'s {n} slots are all taken. Raise its slot count (plc.slots), or pick another rack."))
+            CmdError::refused(format!("{rack_words}'s {n} slots are all taken. Raise its slot count (plc.slots), or pick another node."))
         })?,
     };
     if !(first..=last).contains(&slot) {
@@ -432,7 +455,7 @@ pub fn place_words(doc: &Document, card: DeviceId) -> String {
     match (rack_ref(doc, card), slot_of(doc, card)) {
         (RackRef::Rack(r), Some(s)) => format!("{} slot {s}", crate::devices::tags::tag_words(doc, r)),
         (RackRef::Rack(r), None) => format!("{} (no slot)", crate::devices::tags::tag_words(doc, r)),
-        _ => "no rack".into(),
+        _ => "no node".into(),
     }
 }
 
@@ -464,7 +487,7 @@ pub fn place_target(
     let slot = match slot {
         None => next_free_slot(doc, rack, None).ok_or_else(|| {
             CmdError::refused(format!(
-                "{}'s {n} slots are all taken. Raise its slot count (plc.slots), or place the card in no rack (rack: null).",
+                "{}'s {n} slots are all taken. Raise its slot count (`plc.slots`), or put the slot in no node (`rack: null`).",
                 crate::devices::tags::tag_words(doc, rack)
             ))
         })?,
@@ -574,18 +597,17 @@ pub(crate) fn signal_words(t: CardType) -> &'static str {
     }
 }
 
-/// What a type change does to the signals, for the confirm step and the echo: `Its channels
-/// become analogue outputs (they were digital outputs); tags and descriptions stay.`
-pub fn change_words(from: CardType, to: CardType) -> String {
-    format!("Its channels become {} (they were {}); tags and descriptions stay.", signal_words(to), signal_words(from))
-}
-
-/// What changing the type of a slot not drawn yet does, for the confirm step and the echo: it keeps its `channels`, or
-/// this says why it cannot.
-pub fn undrawn_change_words(from: CardType, to: CardType, channels: u32) -> String {
+/// What changing a slot's type does, for the confirm step and the echo: it keeps its `channels`, or this says why it
+/// cannot. `Its channels become analogue outputs (they were digital outputs); PLC variables and descriptions stay. It
+/// keeps its 16 channels.`
+pub fn change_words(from: CardType, to: CardType, channels: u32) -> String {
     let n = if channels == 1 { "1 channel".to_string() } else { format!("{channels} channels") };
     match (from.has_channels(), to.has_channels()) {
-        (true, true) => format!("{} It keeps its {n}.", change_words(from, to)),
+        (true, true) => format!(
+            "Its channels become {} (they were {}); PLC variables and descriptions stay. It keeps its {n}.",
+            signal_words(to),
+            signal_words(from)
+        ),
         (true, false) => format!("It cannot keep its {n}: {} has none.", with_article(to)),
         (false, true) => "It takes the project's channel count for its new type.".to_string(),
         (false, false) => "Neither type has channels.".to_string(),

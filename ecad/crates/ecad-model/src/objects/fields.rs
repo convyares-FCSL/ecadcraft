@@ -45,7 +45,7 @@ impl Object {
             Object::CableType => "Cable type",
             Object::Strip => "Terminal strip",
             Object::Connector => "Connector",
-            Object::Plc => "PLC rack, card, channel",
+            Object::Plc => "PLC node, slot, channel",
             Object::Page => "Page",
             Object::Designation => "Location, function",
         }
@@ -177,12 +177,12 @@ field_ids! {
     ConnectorSize, Connector, "connector.size", "Size", false;
     ConnectorLocation, Connector, "connector.half_location", "Location per half", false;
 
-    CardSlot, Plc, "plc.card_slot", "Card rack and slot", true;
-    CardFunction, Plc, "plc.card_function", "Card function", true;
-    CardAddress, Plc, "plc.card_address", "Card address", false;
+    CardSlot, Plc, "plc.card_slot", "Node and slot number", true;
+    CardFunction, Plc, "plc.card_function", "PLC type", true;
+    CardAddress, Plc, "plc.card_address", "Slot address", false;
     ChannelText, Plc, "plc.channel_text", "Channel text", true;
     ChannelAddress, Plc, "plc.channel_address", "Channel address", false;
-    ChannelTag, Plc, "plc.channel_tag", "PLC tag", false;
+    ChannelTag, Plc, "plc.channel_tag", "PLC variable", false;
     ChannelSafeState, Plc, "plc.channel_safe_state", "Safe state", false;
 
     PageTitle, Page, "page.title", "Title", true;

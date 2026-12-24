@@ -184,6 +184,8 @@ pub(crate) fn later(label: &'static str, why: &'static str) -> Prop {
 /// A folding section.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct Section {
+    /// A node's address form is drawn in it, after its values.
+    pub(crate) addresses: bool,
     pub(crate) title: &'static str,
     pub(crate) hint: String,
     pub(crate) props: Vec<Prop>,
@@ -366,6 +368,10 @@ pub struct FieldStore {
     owner: Option<FieldOwner>,
     fields: std::collections::BTreeMap<(u8, &'static str), (String, String)>,
     pub(crate) error: Option<String>,
+    /// The section whose own field was written last: a refusal of it shows there, else in Parts (BOM).
+    wrote: Option<&'static str>,
+    /// The node's addressing as it is being set.
+    pub(crate) addresses: crate::plc::addresses::Form,
     /// The part line picked in Parts (BOM), by its place in the list.
     picked: usize,
     /// The fields the project shows by another name (Settings ▸ Checks).
@@ -556,10 +562,24 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
             let done = r.lost_focus() || (r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
             if done && e.1.trim() != e.0.trim() {
                 out.push(Out::Line(f.on.line(f.key, &e.1)));
+                store.wrote = Some(sec.title);
             }
         }
+        if let Some(e) = store.error.as_ref().filter(|_| store.wrote == Some(sec.title)) {
+            ui.add(egui::Label::new(egui::RichText::new(e).size(ui_type::SMALL.size).color(ecad_widgets::color(s.error))).wrap());
+        }
+        if sec.addresses
+            && let Some(line) = crate::plc::addresses::show(ui, &mut store.addresses, writable)
+        {
+            out.push(Out::Line(line));
+            store.wrote = Some(sec.title);
+        }
         if let Some(parts) = &sec.parts {
-            out.extend(parts_rows(ui, parts, store, writable));
+            let asks = parts_rows(ui, parts, store, writable);
+            if asks.iter().any(|a| matches!(a, Out::Line(_) | Out::Refused(_))) {
+                store.wrote = None;
+            }
+            out.extend(asks);
         }
         if !sec.actions.is_empty() {
             ui.horizontal_wrapped(|ui| {
@@ -794,7 +814,7 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
             ui.add(prim::Button::new(tr!("workspace.detail.add_catalogue")).small().disabled(crate::text::label(CATALOGUE_COMES)));
         });
     }
-    if let Some(e) = &store.error {
+    if let Some(e) = store.error.as_ref().filter(|_| store.wrote.is_none()) {
         ui.add(egui::Label::new(egui::RichText::new(e).size(ui_type::SMALL.size).color(ecad_widgets::color(s.error))).wrap());
     }
     out
@@ -1041,6 +1061,11 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
     t.panel.devices.store.item = item.zip(t.project.clone()).and_then(|(i, p)| {
         p.read(&mut t.cad.session, |p, _| p.ledger.document().loose_parts().get(&i).map(|x| (i, PartLine::of_item(x)))).ok().flatten()
     });
+    if let Some(Selected::Node(_)) = key
+        && let Some(node) = t.dialogs.reports.as_ref().and_then(|r| r.io.node())
+    {
+        crate::plc::addresses::begin(t, node);
+    }
     let mut slot_edit = None;
     if let Some(r) = t.dialogs.reports.as_mut() {
         r.io.slot_info = slot_info;

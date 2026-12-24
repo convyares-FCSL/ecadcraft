@@ -787,6 +787,9 @@ impl App {
                 crate::commands::ribbon::PlcRun::GoPage if self.dialogs.reports.as_ref().is_some_and(|r| r.io.picked().is_some()) => Ok(()),
                 crate::commands::ribbon::PlcRun::GoPage => Err(Greyed::from(tr!("shell.ribbon.pick_a_slot_first").to_string())),
                 _ if !self.writable() => Err(Greyed::from(crate::text::label(actions::READ_ONLY))),
+                crate::commands::ribbon::PlcRun::Addresses if self.dialogs.reports.as_ref().is_none_or(|r| r.io.node().is_none()) => {
+                    Err(Greyed::from(tr!("plc.addresses.pick_a_node_first").to_string()))
+                }
                 crate::commands::ribbon::PlcRun::MakePage if self.dialogs.reports.as_ref().is_none_or(|r| r.io.picked().is_none()) => {
                     Err(Greyed::from(tr!("shell.ribbon.pick_a_slot_first").to_string()))
                 }
@@ -964,6 +967,10 @@ impl App {
                     use crate::workspace::ListAction;
                     let a = match p {
                         PlcRun::AddNode => ListAction::AddRack,
+                        PlcRun::Addresses => {
+                            self.panel.devices.store.addresses.focus = true;
+                            ListAction::NodeAddresses
+                        }
                         PlcRun::MakePage => ListAction::MakePage,
                         PlcRun::AddSlot => ListAction::AddSlot,
                         PlcRun::GoPage => ListAction::GoSlotPage,

@@ -18,11 +18,11 @@ use ecad_electrical::symbols::Starter;
 use ecad_model::{DeviceId, Placement, Pt};
 use std::collections::BTreeSet;
 
-/// Said when a channel beyond the card's count moved the pins the layout gave its other channels.
-const RENUMBERED: &str = " Its other channels' pins were renumbered for the longer card; pins typed by hand stay.";
+/// Said when a channel beyond the slot's count moved the pins the layout gave its other channels.
+const RENUMBERED: &str = " Its other channels' pins were renumbered for the longer slot; pins typed by hand stay.";
 
 /// `place {symbol: <channel symbol>, at, rotation?, mirror?, device?, tag?, channel?}`:
-/// joins card `device` (or the card tagged `tag`, or a new card) as its next free channel or
+/// joins slot `device` (or the slot tagged `tag`, or a new slot) as its next free channel or
 /// the channel numbered `channel`; on a wire its first point lands there. One transaction.
 pub(crate) fn place_channel(
     s: &mut Session, params: &crate::devices::commands::PlaceParams, starter: &'static Starter, at: Pt, degrees: Degrees, mirror: bool,
@@ -47,7 +47,7 @@ pub(crate) fn place_channel(
                 let who = ecad_electrical::devices::tags::tag_words(doc, c);
                 if params.channels.is_some() {
                     return Err(CmdError::refused(format!(
-                        "`channels` sets a new card's count; {who} has its own: change it with setprop channels."
+                        "`channels` sets a new slot's count; {who} has its own: change it with setprop channels."
                     )));
                 }
                 (c, who, false)
@@ -61,7 +61,7 @@ pub(crate) fn place_channel(
         };
         let doc = p.ledger.document();
         let j = if new {
-            // The new card is made in `ops`: its count is the one it is made with.
+            // The new slot is made in `ops`: its count is the one it is made with.
             let n = ecad_electrical::plc::edit::current(doc, &ops, card).and_then(|d| match d.device_type {
                 ecad_model::DeviceType::PlcModule(m) => Some(m.channel_count()),
                 _ => None,
@@ -79,7 +79,7 @@ pub(crate) fn place_channel(
             join(doc, card, starter, named, &BTreeSet::new(), &BTreeSet::new())?
         };
         let mut pl = Placement { origin: at, rotation: Radians::from(degrees), mirror, scale: 1.0 };
-        // A cell placed near the line of its card's cells joins it: [`snap_to_card_line`].
+        // A cell placed near the line of its slot's cells joins it: [`snap_to_card_line`].
         if !new {
             snap_to_card_line(doc, card, page, starter, &mut pl, params.rotation.is_none());
         }
@@ -95,7 +95,7 @@ pub(crate) fn place_channel(
             wire = Some(land.route);
             ops.extend(land.ops);
         }
-        // The place proposes for the card.
+        // The place proposes for the slot.
         let proposed = crate::symbols::draw::plan_place(p, &ops, modes, card, page, pl.origin, None).map_err(CmdError::from)?;
         ops.extend(proposed.ops.iter().cloned());
         p.apply_edit(pg, "place", "Place channel", ops)?;
@@ -138,7 +138,7 @@ pub(crate) fn place_channel(
     Ok(placed)
 }
 
-/// A cell or card body placed near the line of its card's cells on `page` goes onto that line, so the card keeps one
+/// A cell or slot body placed near the line of its slot's cells on `page` goes onto that line, so the slot keeps one
 /// frame; with no rotation given (`turn`) it also takes the rotation of that line's pieces.
 pub(crate) fn snap_to_card_line(
     doc: &ecad_model::Document, card: DeviceId, page: ecad_model::PageId, starter: &Starter, pl: &mut Placement, turn: bool,
@@ -170,10 +170,10 @@ pub(crate) fn snap_to_card_line(
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlcchannelsParams {
-    /// The card: an ID or a tag (absent: a new card).
+    /// The slot: an ID or a tag (absent: a new slot).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card: Option<String>,
-    /// A new card's type (default DI; `DO` reads as DQ).
+    /// A new slot's type (default DI; `DO` reads as DQ).
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none", serialize_with = "io_type_code")]
     pub ty: Option<Said<IoType>>,
     /// The first channel number, as shown.
@@ -194,13 +194,13 @@ pub struct PlcchannelsParams {
     /// With `rest`: the first cell's place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<Point>,
-    /// With `rest`: from one cell's centre to the next, mm (absent: as the card's last two cells on the line, else
+    /// With `rest`: from one cell's centre to the next, mm (absent: as the slot's last two cells on the line, else
     /// the cell's own width).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pitch: Option<f64>,
 }
 
-/// A new card's type written as its code, which reads back as the same type.
+/// A new slot's type written as its code, which reads back as the same type.
 fn io_type_code<S: Serializer>(ty: &Option<Said<IoType>>, s: S) -> Result<S::Ok, S::Error> {
     match ty {
         Some(t) => s.serialize_str(t.0.0.code()),
@@ -208,10 +208,10 @@ fn io_type_code<S: Serializer>(ty: &Option<Said<IoType>>, s: S) -> Result<S::Ok,
     }
 }
 
-/// `plcchannels`' answer: the card and the channels drawn.
+/// `plcchannels`' answer: the slot and the channels drawn.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PlcchannelsReply {
-    /// The card.
+    /// The slot.
     pub card: DeviceId,
     /// Its tag.
     pub tag: String,

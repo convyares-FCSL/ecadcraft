@@ -246,7 +246,7 @@ pub fn type_text(doc: &Document, c: DeviceId) -> String {
     match desc {
         Some(d) => d.to_string(),
         None if ty.has_channels() => format!("{} {}", ty.code(), rack::channel_count(doc, c)),
-        None => ty.code().to_string(),
+        None => ty.shown().to_string(),
     }
 }
 
@@ -386,7 +386,7 @@ fn frame_parts(doc: &Document, run: &Run, m: &dyn Look, out: &mut Vec<Part>) {
 }
 
 /// The refusal of an edit of a frame part alone.
-pub const FRAME_DERIVED: &str = "The card's frame is derived; move the card's cells instead.";
+pub const FRAME_DERIVED: &str = "The slot's frame is derived; move the slot's cells instead.";
 
 /// Whether representation `rid` is a PLC cell or card body (so a derived part mapped to it is a
 /// card frame's: a cell or body has no cross-reference parts of its own).

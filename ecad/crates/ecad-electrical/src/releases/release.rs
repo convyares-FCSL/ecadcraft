@@ -315,7 +315,7 @@ pub const LISTS: [Slot; 7] = [
     Slot { id: "cable-schedule", suffix: " cable schedule.csv", build: cable_schedule, missing_why: NO_CABLES },
     // ` IO list.csv` (a `/` cannot be in a file name).
     // The rack overview, before the I/O list in the book.
-    Slot { id: "plc-racks", suffix: " PLC racks.csv", build: plc_racks, missing_why: crate::plc::sheets::NO_RACKS },
+    Slot { id: "plc-racks", suffix: " PLC nodes.csv", build: plc_racks, missing_why: crate::plc::sheets::NO_RACKS },
     Slot { id: "io-list", suffix: " IO list.csv", build: io_list, missing_why: crate::plc::iolist::NO_CARDS },
 ];
 

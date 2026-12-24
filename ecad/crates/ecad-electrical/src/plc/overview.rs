@@ -195,7 +195,7 @@ pub(crate) fn kind_sentence(doc: &Document, c: DeviceId, ty: CardType, n: u32) -
     let count = |one: &'static str, many: &'static str| Sentence::new(if n == 1 { one } else { many }).with("n", n);
     let base = match ty {
         CardType::Cpu => Sentence::new("CPU"),
-        CardType::Im => Sentence::new("head module"),
+        CardType::Im => Sentence::new("bus coupler"),
         CardType::Di => count("{n} input", "{n} inputs"),
         CardType::Dq => count("{n} output", "{n} outputs"),
         CardType::Ai => Sentence::new("{n} analogue in").with("n", n),
@@ -206,7 +206,7 @@ pub(crate) fn kind_sentence(doc: &Document, c: DeviceId, ty: CardType, n: u32) -
         CardType::Cm => Sentence::new("comms"),
         CardType::Module => match crate::plc::edit::module_of(doc, c) {
             Some(m) => Sentence::new("{function}").with("function", m.function.word().replace('_', " ")),
-            None => Sentence::new("module"),
+            None => Sentence::new("slot"),
         },
     };
     let Some(m) = crate::plc::edit::module_of(doc, c) else { return base };
@@ -228,16 +228,17 @@ pub(crate) fn kind_sentence(doc: &Document, c: DeviceId, ty: CardType, n: u32) -
 pub fn type_name(t: CardType) -> &'static str {
     match t {
         CardType::Cpu => "CPU",
-        CardType::Im => "Head module",
-        CardType::Di => "Input card",
-        CardType::Dq => "Output card",
-        CardType::Ai => "Analogue input card",
-        CardType::Ao => "Analogue output card",
-        CardType::Rtd => "RTD card",
-        CardType::Iol => "IO-Link master",
-        CardType::Ps | CardType::Pm => "Power module",
-        CardType::Cm => "Comms module",
-        CardType::Module => "Module",
+        CardType::Im => "Bus coupler",
+        CardType::Di => "Digital inputs",
+        CardType::Dq => "Digital outputs",
+        CardType::Ai => "Analogue inputs",
+        CardType::Ao => "Analogue outputs",
+        CardType::Rtd => "RTD and thermocouple inputs",
+        CardType::Iol => "IO-Link ports",
+        CardType::Ps => "Power supply",
+        CardType::Pm => "Power feed",
+        CardType::Cm => "Communication",
+        CardType::Module => "Other type",
     }
 }
 
@@ -257,7 +258,7 @@ pub(crate) fn what_words(card: &CardData) -> String {
     match &card.description {
         Some(d) => d.clone(),
         None if card.ty.has_channels() => format!("{} {}", card.ty.code(), card.channels),
-        None => card.ty.code().to_string(),
+        None => card.ty.shown().to_string(),
     }
 }
 
@@ -359,7 +360,7 @@ pub fn rack_tiles(doc: &Document, plc: &Plc, rack: &RackData) -> Vec<Tile> {
         slot: None,
         head: HEAD.into(),
         tag: rack.tag.clone(),
-        what: rack.ty.code().to_string(),
+        what: rack.ty.shown().to_string(),
         range: plc.slot_count(rack).words(),
         squares: Vec::new(),
         counts: ChannelCounts::default(),
@@ -367,8 +368,8 @@ pub fn rack_tiles(doc: &Document, plc: &Plc, rack: &RackData) -> Vec<Tile> {
         checks: plc.checks_naming(rack.id).count(),
         place: first_place(doc, rack.id),
         drawn: !pages_of(doc, rack.id).is_empty(),
-        kind_words: if rack.ty == CardType::Cpu { "CPU".into() } else { "head module".into() },
-        kind_said: Sentence::new(if rack.ty == CardType::Cpu { "CPU" } else { "head module" }),
+        kind_words: if rack.ty == CardType::Cpu { "CPU".into() } else { "bus coupler".into() },
+        kind_said: Sentence::new(if rack.ty == CardType::Cpu { "CPU" } else { "bus coupler" }),
         title: rack.description.clone().unwrap_or_else(|| type_name(rack.ty).to_string()),
     }];
     for (head, slot, card) in layout(plc, rack) {
@@ -382,7 +383,7 @@ pub fn rack_tiles(doc: &Document, plc: &Plc, rack: &RackData) -> Vec<Tile> {
 
 /// The tiles of the cards in no rack (or naming a missing one), by tag.
 pub fn unracked_tiles(doc: &Document, plc: &Plc) -> Vec<Tile> {
-    plc.unracked_by_tag().into_iter().filter_map(|c| plc.cards.get(&c)).take(MAX_TILES).map(|c| card_tile(doc, plc, c, "No rack".into())).collect()
+    plc.unracked_by_tag().into_iter().filter_map(|c| plc.cards.get(&c)).take(MAX_TILES).map(|c| card_tile(doc, plc, c, "No node".into())).collect()
 }
 
 /// One choice of Lists ▸ PLC's rack chips.
@@ -398,7 +399,7 @@ impl Chip {
     pub fn words(&self) -> String {
         match self {
             Chip::Rack(_, w) => w.clone(),
-            Chip::NoRack(n) => format!("No rack {n}"),
+            Chip::NoRack(n) => format!("No node {n}"),
         }
     }
 
@@ -411,9 +412,51 @@ impl Chip {
     }
 }
 
+/// What the slots of a node draw from its backplane and what its head supplies to it, in mA.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Backplane {
+    pub supplied: Option<f64>,
+    /// The sum of the currents known.
+    pub draw: f64,
+    /// How many slots do not say what they draw: the sum is then at least [`Backplane::draw`].
+    pub unknown: usize,
+}
+
+impl Backplane {
+    pub fn of(doc: &Document, plc: &Plc, node: DeviceId) -> Backplane {
+        let mut b = Backplane { supplied: super::edit::station_of(doc, node).and_then(|s| s.backplane_budget).map(|a| a.0), ..Backplane::default() };
+        for c in plc.cards_of(node) {
+            match super::edit::module_of(doc, c.id).and_then(|m| m.backplane_current) {
+                Some(a) => b.draw += a.0,
+                None => b.unknown += 1,
+            }
+        }
+        b
+    }
+
+    /// `at least 220 mA of 300 mA`; nothing when neither side says anything.
+    pub fn said(&self) -> Option<Sentence> {
+        if self.supplied.is_none() && self.draw <= 0.0 {
+            return None;
+        }
+        let ma = |v: f64| ecad_model::geometry::units::number_text(v, "");
+        let said = match (self.supplied, self.unknown > 0) {
+            (Some(_), false) => Sentence::new("{draw} mA of {supplied} mA"),
+            (Some(_), true) => Sentence::new("at least {draw} mA of {supplied} mA"),
+            (None, false) => Sentence::new("{draw} mA; supplied not set"),
+            (None, true) => Sentence::new("at least {draw} mA; supplied not set"),
+        }
+        .with("draw", ma(self.draw));
+        Some(match self.supplied {
+            Some(s) => said.with("supplied", ma(s)),
+            None => said,
+        })
+    }
+}
+
 /// The rack chips: one per rack by tag, then `No rack n` when cards are in no rack.
 pub fn chips(plc: &Plc) -> Vec<Chip> {
-    let mut out: Vec<Chip> = plc.racks_by_tag().into_iter().map(|r| Chip::Rack(r.id, format!("{} {}", r.tag, r.ty.code()))).collect();
+    let mut out: Vec<Chip> = plc.racks_by_tag().into_iter().map(|r| Chip::Rack(r.id, format!("{} {}", r.tag, r.ty.shown()))).collect();
     let n = plc.unracked_by_tag().len();
     if n > 0 {
         out.push(Chip::NoRack(n));
