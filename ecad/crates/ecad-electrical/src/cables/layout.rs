@@ -287,8 +287,10 @@ pub enum Role {
     WireNumber,
     LabelBox,
     BoxText,
-    /// The flag around a reference end's text.
+    /// The flag around a reference end's text, as wide as the cores that go on through it.
     Flag,
+    /// A core carried on from where its line stops to its reference end's flag (traditional view).
+    ToFlag,
     ReferenceText,
     /// A core label just past a slash crossing (traditional view).
     CoreAtSlash,
@@ -401,24 +403,23 @@ struct Marker {
     width: f64,
     orphan: bool,
     side: FlagSide,
+    /// Where the cores it stands for stop.
+    cores: Vec<(CorePosition, Pt)>,
     /// The text height the flag is laid out for ([`label_height`]).
     h: f64,
 }
 
 impl Marker {
+    /// The flag, pointing away from the wires.
     fn shape(&self) -> FlagShape {
-        flag_shape(self.at, self.width, self.side, self.h)
+        let ends: Vec<Pt> = self.cores.iter().map(|(_, e)| *e).collect();
+        flag_shape(self.at, self.width, self.side, self.h).taking(&ends, self.side, self.h)
     }
-    /// The flag rectangle's centre, as `lo + (hi - lo) / 2`, which stays finite for a point near
-    /// ±f64::MAX.
+    /// The centre of the rectangle round its text alone, as `lo + (hi - lo) / 2`, which stays finite for a point near
+    /// ±f64::MAX: which end of the cable it stops goes by where its point was put.
     fn centre(&self) -> Pt {
-        let f = self.shape();
+        let f = flag_shape(self.at, self.width, self.side, self.h);
         add(f.lo, mul(sub(f.hi, f.lo), 0.5))
-    }
-    /// The flag (pointing away from the wires) and its attach point M.
-    fn flag(&self) -> (Vec<Pt>, Pt) {
-        let f = self.shape();
-        (f.outline, f.attach)
     }
 }
 
@@ -437,9 +438,71 @@ fn markers_of(doc: &Document, idx: &PageIndex<'_>, cable: CableId, measure: &dyn
             let text = shorten(&text, 64);
             let h = label_height(doc, look);
             let width = measure(&text) * h;
-            (at.is_finite() && width.is_finite()).then_some(Marker { id: *id, at, text, width, orphan, side, h })
+            let through = cores_through(doc, idx, cable, at);
+            // Away from the way the cores arrive, whatever bends their lines take on the page.
+            let back = through.iter().fold(Pt::new(0.0, 0.0), |a, (_, _, d)| add(a, *d));
+            let side = if back.x.hypot(back.y) > 1e-6 { FlagSide::away(mul(back, -1.0)) } else { side };
+            let cores = through.into_iter().map(|(c, e, _)| (c, e)).collect();
+            (at.is_finite() && width.is_finite()).then_some(Marker { id: *id, at, text, width, orphan, side, cores, h })
         })
         .collect()
+}
+
+/// The cores of `cable` that go on through its reference end at `at`: where each one's line on this page stops, and the
+/// unit direction the line leaves that end in. A core goes on when its line stops there at nothing, at the point that
+/// names the core across the pages, or leaves for another page; one wired on this page between two devices does not.
+fn cores_through(doc: &Document, idx: &PageIndex<'_>, cable: CableId, at: Pt) -> Vec<(CorePosition, Pt, Pt)> {
+    let Some(c) = doc.cables().get(&cable) else { return Vec::new() };
+    let path_on = |r: RouteId| -> Option<Vec<Pt>> {
+        let item = idx.route_reps(r).first()?.items.first()?;
+        match doc.items().get(item).map(|i| &i.kind) {
+            Some(ItemKind::Primitive(p)) => path_of(p),
+            _ => None,
+        }
+    };
+    let mut out: Vec<(CorePosition, Pt, Pt)> = Vec::new();
+    for m in &c.cores {
+        let named = m.through.iter().flat_map(|t| doc.routes_at(*t)).find(|r| !idx.route_reps(*r).is_empty());
+        let Some(id) = named.or_else(|| idx.route_id(m.position)) else { continue };
+        let (Some(route), Some(mut path)) = (doc.routes().get(&id), path_on(id)) else { continue };
+        let is_name = |e: &RouteEnd| e.point().is_some_and(|p| m.through.contains(&p));
+        let mut last = path.len() - 1;
+        let Some((a, b)) = path.first().copied().zip(path.get(last).copied()) else { continue };
+        let which = match (is_name(&route.ends[0]), is_name(&route.ends[1])) {
+            (true, false) => 0,
+            (false, true) => 1,
+            _ => usize::from(a.dist(at) > b.dist(at)),
+        };
+        let goes_on = is_name(&route.ends[which])
+            || route.ends[which] == RouteEnd::Free
+            || m.position.wire().is_some_and(|w| crate::references::cables::route_pages(doc, w).len() > 1);
+        if !goes_on {
+            continue;
+        }
+        if which == 1 {
+            path.reverse();
+        }
+        path.dedup_by(|x, y| x.near(*y, 1e-9));
+        last = path.len();
+        let (Some(e), Some(next)) = (path.first().copied(), path.get(1).copied().filter(|_| last > 1)) else { continue };
+        let d = sub(next, e);
+        let len = d.x.hypot(d.y);
+        if e.is_finite() && len.is_finite() && len > 0.0 {
+            out.push((m.position, e, mul(d, 1.0 / len)));
+        }
+    }
+    out
+}
+
+/// The box each reference end's flag covers on `page`, its point included: what a pick of the marker hits.
+pub fn flag_boxes(
+    doc: &Document, page: PageId, cables: &BTreeSet<CableId>, measure: &dyn Fn(&str) -> f64, look: &dyn ecad_model::look::Look,
+) -> Vec<(RepresentationId, (Pt, Pt))> {
+    if cables.is_empty() {
+        return Vec::new();
+    }
+    let idx = PageIndex::new(doc, page);
+    cables.iter().flat_map(|c| markers_of(doc, &idx, *c, measure, look)).map(|m| (m.id, m.shape().covers())).collect()
 }
 
 /// One fanned end's spine (with a movable join): origin O (the reference
@@ -886,7 +949,7 @@ fn cable_unfiltered(
     }
     // Each marker's flag and attach point: pointing away from the wires that leave its point, the
     // flat side facing them (the same rule on every side).
-    let flags: Vec<(Vec<Pt>, Pt)> = markers.iter().map(Marker::flag).collect();
+    let flags: Vec<FlagShape> = markers.iter().map(Marker::shape).collect();
     let mut out = CableDrawing { markers: ends_of, ..CableDrawing::default() };
     let mut fanned: Option<(Vec<Part>, Vec<ItemId>, [Option<Pt>; 2])> = None;
     if fan {
@@ -939,10 +1002,18 @@ fn cable_unfiltered(
     out.parts.extend(crate::cables::cable_marks::screen_joins(doc, idx, cable, crate::cables::marks::scale(doc)));
     // Stored fan joins are not drawn: the trunk shows where the cable joins.
     out.hidden.extend(idx.cable_reps(cable).iter().filter(|(_, r)| r.role == ecad_model::Role::FanAnchor).flat_map(|(_, r)| r.items.iter().copied()));
-    for (m, (flag, _)) in markers.iter().zip(&flags) {
-        out.parts.push(Part::new(Role::Flag, Shape::Path { points: flag.clone(), closed: true }, Weight::Wire).of_reference(m.id));
-        let mut text = Part::new(Role::ReferenceText, Shape::Text { at: m.shape().text_at, rotation: 0.0, value: m.text.clone() }, Weight::Text)
-            .of_reference(m.id);
+    let fanned = out.is_fan();
+    for (m, flag) in markers.iter().zip(&flags) {
+        // A core whose line stops short of the flag is carried on to it.
+        for (core, end) in m.cores.iter().filter(|_| !fanned) {
+            let to = flag.meets(*end, m.side);
+            if !to.near(*end, tol) {
+                out.parts.push(Part::new(Role::ToFlag, Shape::Path { points: vec![*end, to], closed: false }, Weight::Wire).of_core(*core));
+            }
+        }
+        out.parts.push(Part::new(Role::Flag, Shape::Path { points: flag.outline.clone(), closed: true }, Weight::Wire).of_reference(m.id));
+        let mut text =
+            Part::new(Role::ReferenceText, Shape::Text { at: flag.text_at, rotation: 0.0, value: m.text.clone() }, Weight::Text).of_reference(m.id);
         text.color = m.orphan.then_some(ORPHAN_ACI);
         out.parts.push(text);
     }
@@ -969,9 +1040,9 @@ fn cable_unfiltered(
 #[allow(clippy::too_many_arguments)]
 fn fan_parts(
     doc: &Document, idx: &PageIndex<'_>, cable: CableId, members: &[Member], reference: usize, side_ends: &[Vec<Pt>; 2],
-    stopped: &[Option<usize>; 2], flags: &[(Vec<Pt>, Pt)], tol: f64, measure: &dyn Fn(&str) -> f64, look: &dyn ecad_model::look::Look,
+    stopped: &[Option<usize>; 2], flags: &[FlagShape], tol: f64, measure: &dyn Fn(&str) -> f64, look: &dyn ecad_model::look::Look,
 ) -> Option<(Vec<Part>, Vec<ItemId>, [Option<Pt>; 2])> {
-    let attach = |s: usize| stopped.get(s).copied().flatten().and_then(|i| flags.get(i)).map(|(_, m)| *m);
+    let attach = |s: usize| stopped.get(s).copied().flatten().and_then(|i| flags.get(i)).map(|f| f.attach);
     let m = [attach(0), attach(1)];
     // Each fanned end's frame, then its stored join (if any), then its parts.
     let mut frames: [Option<Frame>; 2] = [None, None];

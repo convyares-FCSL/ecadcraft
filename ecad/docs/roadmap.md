@@ -260,6 +260,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-50 | A net on a second way to a load, through other contacts, carries that load's current | Power goes on through a net once, by the first way it finds, so the wires between two contacts in parallel with another have no load, or too low a one, and are not said to be `known loads only` | Use |
 | WIR-51 | A fuse terminal counts a load fed through another fuse or disconnect terminal of its own strip | The walk leaves out every point of the source's own strip, so the first fuse runs 0 A and the second the load's; Power, the wires between and the first fuse's check read low | Use |
 | WIR-55 | A split-phase cable that feeds loads to the neutral and loads between its two lines has a volt drop, line by line, as a three-phase cable has | No figure: `single- or three-phase not known`; type its voltage and system | Use |
+| WIR-59 | The flag of a cable that goes on to another page is sized for the text in it, whatever height References are set to | Sized for the Cable text height; a taller reference runs over its edge | Review |
 
 **Checks**
 

@@ -215,16 +215,10 @@ pub fn reference_at_measured(doc: &Document, page: PageId, p: Pt, radius: f64, m
         return Some(r);
     }
     let h = crate::cables::words::label_height(doc, m);
-    markers.iter().find(|x| text_box_holds(x, p, radius, h, m)).map(|x| x.reference)
-}
-
-/// Whether `p` lies in a marker's box (the flag) grown by `pad`.
-fn text_box_holds(m: &Marker, p: Pt, pad: f64, h: f64, look: &dyn Look) -> bool {
-    // Draws the marker: its flag around the text, at the reference point, on the side
-    // away from the wires.
-    let w = look.stroke_width(&crate::cables::words::shorten(&m.text, 64), h);
-    let (lo, hi) = crate::cables::words::flag_box(m.at, w, crate::cables::words::FlagSide::away(m.text_dir), h);
-    p.x >= lo.x - pad && p.x <= hi.x + pad && p.y >= lo.y - pad && p.y <= hi.y + pad
+    let cables: BTreeSet<CableId> = markers.iter().map(|x| x.cable).collect();
+    let boxes = crate::cables::layout::flag_boxes(doc, page, &cables, &|t| m.stroke_width(t, h) / h, m);
+    let holds = |(lo, hi): &(Pt, Pt)| p.x >= lo.x - radius && p.x <= hi.x + radius && p.y >= lo.y - radius && p.y <= hi.y + radius;
+    boxes.into_iter().find(|(_, b)| holds(b)).map(|(r, _)| r)
 }
 
 /// The pages (in page order) where `conductor` has a route ([`crate::wires::routes::wire_pages`]).
