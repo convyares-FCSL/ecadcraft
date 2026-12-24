@@ -13,10 +13,10 @@ These names hold in code as well as on screen.
 | **terminal block** | `TerminalBlock` | One unit on the DIN rail, in the IEC 60947-7-1 sense. It may have several levels, each with its own connection points. On screen "terminal" may still stand for it where the meaning is clear; in code never. | `-X01:1` |
 | **terminal strip** | `TerminalStrip` | One tagged run of terminal blocks side by side on a rail, with its accessories (end stops, plates, markers, jumper bars). | `-X01` with blocks 1, 2, 3 |
 | **connector** | `Connector` | A plug or socket (or both halves that mate, or a bulkhead). Its pins are connection points. | `-X10` |
-| **jumper bar** | `JumperBar` | A plug-in or screw bridge joining blocks of one terminal strip: a part on the strip, not a wire. A bridge made of real wire is a **wire**. | `-X01` 1-4 |
+| **jumper bar** | `JumperBar` | A plug-in or screw part that joins terminal blocks of one terminal strip, or levels of one block: a part on the strip, not a wire. ECAD stores it on the strip as positions joined into one net (`1-4`, `7, 9, 11`, `TerminalStrip.jumper_bars`) and draws it as a dashed line through the blocks on every page. A wire between two blocks is a **bridge**; levels the block joins itself are an **internal bridge**. | `-X01` 1-4 |
 
 **"Terminal" alone is never a code word:** a type, field, module, file or function says `ConnectionPoint`,
-`TerminalBlock` or `TerminalStrip`, whichever it means. **Link** is not the word for a jumper bar.
+`TerminalBlock` or `TerminalStrip`, whichever it means. **Link** is not the word for a jumper bar, a bridge or an internal bridge.
 
 **In code and files** the connection point is `ConnectionPoint` / `ConnectionPointId`, its ops
 `AddConnectionPoint` and `RemoveConnectionPoint`, its file chunk `connection_point`, the command
@@ -112,7 +112,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **spare terminal block** | A position the strip offers (**Terminals offered**, `12` or `12+2PE`) that no terminal block symbol draws yet. |
 | **core offer** | The cores a cable has: its **Cores** (`7`, `7G`, `5X`, `BN,BK,GY,BU,GNYE`), else read from its type (`7G1.5` → `7G`: cores 1–6 and green-yellow). |
 | **used / spare / over core** | A core a wire of the cable takes / offered and not taken / a wire beyond the offer. A new wire added to a cable takes the next spare core. |
-| **terminal plan** | Per strip, one row per position (drawn and spare): each clamp's targets, wire numbers, cables and cores, bridges and place. Derived, shown in Reports ▸ Terminals and on a generated **Terminal plan** page. |
+| **terminal plan** | Per strip, one row per position (drawn and spare): each clamp's targets, wire numbers, cables and cores, jumper bars, bridges and place. Derived, shown in Reports ▸ Terminals and on a generated **Terminal plan** page. |
 | **cable schedule** | The cable report completed with Used, Spare and the devices at each end, and per cable its core list. Also a generated **Cable schedule** page. |
 
 ## Panel layout
@@ -168,7 +168,6 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **marker** | The label clipped onto one terminal block, bought as cards of several. |
 | **strip label** | The marker that carries the strip's tag, usually on an end stop. |
 | **gap** | Where a plate or stop sits: start, after a position, or end. |
-| **jumper bar** | A plug-in or screw bridge between terminal blocks of one strip: a part, not a wire. ECAD stores it on the strip as positions joined into one net (`1-4`, `7, 9, 11`, `TerminalStrip.jumper_bars`) and draws it as a dashed line through the blocks on every page. |
 | **bar** | One jumper bar as bought (10-way unless the strip or project says otherwise); a jumper bar needs span ÷ bar size, rounded up. |
 
 ## Multi-level terminal blocks
@@ -199,7 +198,7 @@ The full definitions and their rules are in [PLC](../design/plc.md).
 | **address** | What the PLC program calls the channel: automatic by slot and channel (`I2.3`, `%IX2.3`, `I:3/03`), or typed. |
 | **used**, **reserved**, **spare** | A channel with a wire on any of its terminals; one with no wire but a description or a PLC variable; one with none of them. |
 | **head** | The CPU or bus coupler of a node. Its place is called **Head** and is not one of the slots the node counts. |
-| **I/O list** | One row per channel of every slot: node, slot, channel, address, pins, description, what it is wired to, wire number, place. |
+| **I/O list** | One row per channel of every slot, under its node and slot: address, PLC variable, description, signal, safe state, terminal, what it goes to, page. |
 
 ## Connectors
 

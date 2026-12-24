@@ -121,6 +121,9 @@ pub struct ProjectSettings {
     /// The project's required-field rules and display names, over the standard's; left out of the file while empty.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub fields: crate::objects::fields::FieldRules,
+    /// The checks the project switches on or off, over the standard's; left out of the file while empty.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub checks: crate::objects::checks::CheckSwitches,
 }
 
 crate::word_enum! {

@@ -47,12 +47,13 @@ use ecad_electrical::releases::release::{Existing, Provisional};
 use crate::access::Pages;
 use crate::export::printbook::{self, Options};
 use crate::project::Project;
-use ecad_electrical::checks::Check;
+use ecad_electrical::checks::{Check, Listed};
 use ecad_electrical::releases::revisions;
 use ecad_electrical::reports::kept::ReportModels;
+use ecad_model::document::project::ChecksLeftOut;
 
 use ecad_electrical::releases::release::{
-    DEFAULT_ROWS, Group, LISTS, MAX_ROWS, SAVE_FIRST, checks_table, clean_stem, counts, folder_name, grouped, slot_gives,
+    DEFAULT_ROWS, Group, LISTS, MAX_ROWS, SAVE_FIRST, checks_table, clean_stem, counts, folder_name, grouped, left_out_words, slot_gives,
 };
 use ecad_electrical::releases::release::{errors_refusal, over_budget, stopped};
 
@@ -76,16 +77,29 @@ const MAX_KEEP_BOTH: u32 = 1000;
 
 // ---------------------------------------------------------------- groups
 
-/// The check rows of the state to be issued: the project's kept Checks and the
+/// The check rows of the state to be issued, open and ignored: the project's kept Checks and the
 /// report models' rows, in book order. The pending revision's field writes change no check, so
 /// these are the live project's.
-pub fn check_rows(p: &mut Project) -> Vec<Check> {
+pub fn check_rows(p: &mut Project) -> Listed {
+    let mut listed = kept_rows(p);
+    listed.sort(p.ledger.document());
+    listed
+}
+
+/// [`check_rows`] in no order.
+fn kept_rows(p: &mut Project) -> Listed {
     p.reports();
     p.checks();
-    let doc = p.ledger.document();
-    let mut rows: Vec<Check> = p.kept_checks().map(|c| c.rows().cloned().collect()).unwrap_or_default();
-    rows.extend(p.kept_reports().map(ReportModels::checks).unwrap_or_default());
-    ecad_electrical::checks::sort(doc, rows)
+    let mut out = Listed::default();
+    if let Some(c) = p.kept_checks() {
+        out.open.extend(c.rows().cloned());
+        out.ignored.extend(c.ignored());
+    }
+    if let Some(o) = p.kept_reports() {
+        out.open.extend(o.checks());
+        out.ignored.extend(o.ignored_checks());
+    }
+    out
 }
 
 // ---------------------------------------------------------------- numbering seam
@@ -353,7 +367,7 @@ pub struct Staged {
 pub struct Build<'a> {
     pub doc: &'a Document,
     pub reports: &'a ReportModels,
-    pub rows: &'a [Check],
+    pub rows: &'a Listed,
     pub fan: &'a BTreeSet<ecad_model::CableId>,
     pub tol: f64,
     pub options: Options,
@@ -409,7 +423,7 @@ pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, u
             None => st.not_included.push((slot.id.into(), slot.missing_why.into())),
         }
     }
-    let t = checks_table(b.doc, b.rows, b.accepted);
+    let t = checks_table(b.doc, b.rows, &b.rows.left_out(b.doc).off, b.accepted);
     put(dir, "checks", format!("{base} checks.csv"), ecad_electrical::reports::csv(&t, true).as_bytes(), &mut st.files)?;
     if let Some(w) = st.files.last_mut() {
         w.rows = Some(t.rows.len());
@@ -677,11 +691,11 @@ pub struct Issued {
 }
 
 /// The manifest.
-pub fn manifest(
-    doc: &Document, row: &revisions::Revision, issued: &Issued, b: &Build<'_>, st: &Staged, rows: &[Check], fan_tags: &[String],
-) -> Value {
+pub fn manifest(doc: &Document, row: &revisions::Revision, issued: &Issued, b: &Build<'_>, st: &Staged, rows: &Listed, fan_tags: &[String]) -> Value {
     let prop = |k: &str| ecad_electrical::pages::frames::project_text(doc, k).unwrap_or_default();
-    let (e, w, i) = counts(rows);
+    let (e, w, i) = counts(&rows.open);
+    let left_out = rows.left_out(doc);
+    let off: Vec<&str> = left_out.off.iter().map(|k| k.name()).collect();
     let mut iss = json!({"branch": issued.branch, "transaction": issued.transaction, "point": issued.point});
     if let Some(c) = &issued.chain {
         iss["chain"] = json!(c);
@@ -709,7 +723,7 @@ pub fn manifest(
             "cable_views": views},
         "files": st.files.iter().map(Written::manifest).collect::<Vec<_>>(),
         "not_included": st.not_included.iter().map(|(k, why)| json!({"kind": k, "why": why})).collect::<Vec<_>>(),
-        "checks": {"errors": e, "warnings": w, "info": i, "accepted_errors": b.accepted && e > 0}})
+        "checks": {"errors": e, "warnings": w, "info": i, "accepted_errors": b.accepted && e > 0, "ignored": left_out.ignored, "off": off}})
 }
 
 /// `ECAD <version> (CADCraft <commit>)`, for example `ECAD 0.2.5 (CADCraft e07c3f0)`.
@@ -794,6 +808,8 @@ pub struct View {
     pub errors: usize,
     pub warnings: usize,
     pub info: usize,
+    /// How many rows are ignored, and which checks are off.
+    pub left_out: ChecksLeftOut,
     pub provisional: usize,
     pub folder: Option<PathBuf>,
     /// The folder exists: its manifest read back.
@@ -870,12 +886,10 @@ pub fn prepare(p: &mut Project, rev: Option<&str>, accept: bool, limit: usize) -
             v.folder = row.released.as_deref().and_then(|x| from_recorded(p, x)).or_else(|| default_folder(p, &v.rev));
         }
         None => {
-            p.reports();
-            p.checks();
-            let mut rows: Vec<Check> = p.kept_checks().map(|c| c.rows().cloned().collect()).unwrap_or_default();
-            rows.extend(p.kept_reports().map(ReportModels::checks).unwrap_or_default());
+            let rows = kept_rows(p);
+            v.left_out = rows.left_out(p.ledger.document());
             let order: HashMap<PageId, usize> = p.ledger.document().page_order().iter().enumerate().map(|(i, p)| (*p, i)).collect();
-            pending = Some((rows, order));
+            pending = Some((rows.open, order));
             v.pending = Some(PendingRefusal { before: refusal_before_errors(p), after: numbering_seam::refusal(p, None), errors_refuse: !accept });
             v.warning = nothing_changed(p);
             v.since = unchanged_since(p);
@@ -910,8 +924,9 @@ pub fn prepare(p: &mut Project, rev: Option<&str>, accept: bool, limit: usize) -
     Ok(move || {
         if let Some(then) = then {
             let detached = ecad_electrical::views::Detached::build(inputs, &then);
-            let rows = crate::checks::all_with(&then, tolerance, detached.reports());
-            fill_rows(&rows, limit, &mut v);
+            let rows = detached.listed_checks(&then, tolerance);
+            v.left_out = rows.left_out(&then);
+            fill_rows(&rows.open, limit, &mut v);
             v = v.finish(&then);
         } else if let Some((mut rows, order)) = pending {
             rows.sort_by_key(|c| c.order_key(&order));
@@ -959,6 +974,8 @@ impl View {
             errors: self.errors,
             warnings: self.warnings,
             info: self.info,
+            ignored: self.left_out.ignored,
+            checks_off: self.left_out.off.iter().map(|k| k.name().to_string()).collect(),
             provisional: self.provisional,
             folder: self.folder.as_deref().map(shown),
             exists: self.existing.is_some(),
@@ -1043,8 +1060,9 @@ fn options(doc: &ecad_model::Document, params: &ReleaseParams) -> Options {
 }
 
 /// The words of a finished release.
-fn done_words(rev: &str, folder: &Path, st: &Staged, rows: &[Check]) -> String {
-    let (e, w, _) = counts(rows);
+fn done_words(rev: &str, folder: &Path, st: &Staged, rows: &Listed, doc: &Document) -> String {
+    let (e, w, _) = counts(&rows.open);
+    let left_out = left_out_words(&rows.left_out(doc)).map(|w| format!(" In Checks: {w}.")).unwrap_or_default();
     let sheets = if st.sheets == 1 { "1 sheet".to_string() } else { format!("{} sheets", st.sheets) };
     let lists = if st.lists == 1 { "1 list".to_string() } else { format!("{} lists", st.lists) };
     let errs = match e {
@@ -1053,7 +1071,7 @@ fn done_words(rev: &str, folder: &Path, st: &Staged, rows: &[Check]) -> String {
         n => format!("{n} errors and "),
     };
     let warns = if w == 1 { "1 warning".to_string() } else { format!("{w} warnings") };
-    format!("Rev {rev} released to {}: {sheets}, {lists}, {errs}{warns} listed.", shown(folder))
+    format!("Rev {rev} released to {}: {sheets}, {lists}, {errs}{warns} listed.{left_out}", shown(folder))
 }
 
 /// The folder `release` names (`folder`), else `default`.
@@ -1082,7 +1100,7 @@ pub(crate) fn release_pending(
     let o = options(p.ledger.document(), params);
     let rows = check_rows(p);
     let accepted = params.accept.is_some();
-    if let Some(r) = pending_refusal(p, &rows, accepted, params.provisional) {
+    if let Some(r) = pending_refusal(p, &rows.open, accepted, params.provisional) {
         return Err(ProjectError::refused(r));
     }
     let rev0 = revisions::pending_rev(p.ledger.document());
@@ -1109,21 +1127,20 @@ pub(crate) fn release_pending(
     let rev = plan.rev.clone();
     let target = if rev == rev0 { target } else { folder_param(p, params.folder.as_deref(), default_folder(p, &rev))? };
     let staging = partial_of(&target);
-    revisions::set_released(&mut plan.ops, plan.n, &recorded(p, &target));
-    let all_ops: Vec<Op> = before.iter().chain(plan.ops.iter()).cloned().collect();
-    let issued_doc = p.ledger.preview(&all_ops)?;
+    // The folder and what the checks leave out are recorded with the issue, once both are known.
+    let issued_doc = p.ledger.preview(&before.iter().chain(plan.ops.iter()).cloned().collect::<Vec<Op>>())?;
     // With Finalise, the lists and the check are those of the finalised state (built on this
     // copy, as for a re-release); otherwise the kept ones (the issue changes no list or check).
     let finalised = finalise.as_ref().map(|_| {
         let detached = p.derived().detached(&issued_doc);
-        let r = crate::checks::all_with(&issued_doc, p.tolerance, detached.reports());
+        let r = detached.listed_checks(&issued_doc, p.tolerance);
         (detached, r)
     });
     let rows = finalised.as_ref().map_or(rows, |(_, r)| r.clone());
     // The errors gate on the rows the folder ships: after Finalise, when chosen.
     if finalised.is_some()
         && !accepted
-        && let Some(r) = errors_refusal(&issued_doc, &rows)
+        && let Some(r) = errors_refusal(&issued_doc, &rows.open)
     {
         return Err(ProjectError::refused(r));
     }
@@ -1155,14 +1172,13 @@ pub(crate) fn release_pending(
         }
     };
     let ((st, mut l), stem, o) = staged;
-    // Keep both lands elsewhere: the recorded value names the folder it lands in.
-    if l.folder != target {
-        revisions::set_released(&mut plan.ops, plan.n, &recorded(p, &l.folder));
-    }
+    // The recorded value names the folder it lands in (Keep both lands elsewhere).
+    revisions::set_released(&mut plan.ops, plan.n, &recorded(p, &l.folder), &rows.left_out(&issued_doc));
+    let all_ops: Vec<Op> = before.iter().chain(plan.ops.iter()).cloned().collect();
     // 4. Finalise (when asked) and the issue: ONE transaction, one history entry, one undo. A
     // refused issue writes nothing, so there is nothing to take back.
     let issued =
-        injected(p, Step::Issue).and_then(|()| p.apply_edit(pg, "release", &format!("Issue Rev {rev}"), all_ops.clone()).map_err(ProjectError::from));
+        injected(p, Step::Issue).and_then(|()| p.apply_edit(pg, "release", &format!("Issue Rev {rev}"), all_ops).map_err(ProjectError::from));
     if let Err(e) = issued {
         clear_staging(&staging);
         return Err(e);
@@ -1215,7 +1231,7 @@ pub(crate) fn release_pending(
     if !landed {
         l.folder = staging.clone();
     }
-    let mut message = if landed { done_words(&rev, &l.folder, &st, &rows) } else { format!("Rev {rev} issued.") };
+    let mut message = if landed { done_words(&rev, &l.folder, &st, &rows, &doc) } else { format!("Rev {rev} issued.") };
     if let Some(n) = note {
         message.push_str(&format!(" {n}"));
     }
@@ -1267,7 +1283,7 @@ pub(crate) fn release_issued(
     let (named, seq, then) = crate::history::points::issued_state(p, row.rev_value.ok_or(ProjectError::refused("an issued revision has no rev"))?)?;
     let detached = p.derived().detached(&then);
     let reports = detached.reports();
-    let rows = crate::checks::all_with(&then, p.tolerance, reports);
+    let rows = detached.listed_checks(&then, p.tolerance);
     let staging = partial_of(&target);
     let fan = p.display.views.clone();
     let b =
@@ -1305,7 +1321,7 @@ pub(crate) fn release_issued(
             )));
         }
     };
-    let mut message = format!("{} (written again; nothing recorded).", done_words(&rev, &l.folder, &st, &rows).trim_end_matches('.'));
+    let mut message = format!("{} (written again; nothing recorded).", done_words(&rev, &l.folder, &st, &rows, &then).trim_end_matches('.'));
     if let Some(n) = note {
         message.push_str(&format!(" {n}"));
     }

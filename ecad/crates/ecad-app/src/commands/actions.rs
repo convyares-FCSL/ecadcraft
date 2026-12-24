@@ -891,7 +891,7 @@ pub const ACTIONS: &[Action] = &[
     slot("wireend.disconnect", "disconnect", Params::Id(IdOf::End), "Disconnect", Icon::Disconnect, &[(K::WireEnd, S::TopRight)], write),
     // ---- Terminal.
     slot("terminal_block.label", "terminalblocklabel", Params::App(App::Template), "Edit label", Icon::Edit, &[(K::TerminalBlock, S::Top)], write),
-    slot("terminal_block.jumper", "jumper", Params::StartAt, "Jumper", Icon::Connect, &[(K::TerminalBlock, S::TopRight)], write),
+    slot("terminal_block.jumper", "jumper", Params::StartAt, "Jumper bar", Icon::Connect, &[(K::TerminalBlock, S::TopRight)], write),
     slot("terminal_block.plan", "stripplan", Params::App(App::TerminalStripRow), "Go to strip plan", Icon::GoTo, &[(K::TerminalBlock, S::Right)], ok),
     slot("terminal_block.row", "", Params::App(App::TerminalStripRow), "Show row", Icon::ShowRow, &[(K::TerminalBlock, S::BottomRight)], ok),
     slot("terminal_block.accessory", "accessory", Params::StartAt, "Accessory", Icon::TerminalBlock, &[(K::TerminalBlock, S::BottomLeft)], write),
@@ -1196,6 +1196,9 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("fieldrules", "None yet: a read; commands and agents list the field rules"),
     ("fieldrule", "None yet: commands and agents set a field's rule"),
     ("applyfielddefaults", "None yet: commands and agents take the company's field rules again"),
+    ("checkrules", "a read; Settings \u{25b8} Checks lists the checks"),
+    ("checkrule", "Settings \u{25b8} Checks: a check's switch and Reset"),
+    ("ignorecheck", "the Checks screen: Ignore and Put back on a row, and Ctrl+I"),
     // Project ▸ Power shows the same rows; the Settings potentials table renames.
     ("power", "a read; Project \u{25b8} Power \u{25b8} Current shows the same rows"),
     ("heat", "a read; Project \u{25b8} Power \u{25b8} Heat shows the same cards and rows"),

@@ -335,9 +335,8 @@ pub const RESERVED_PREFIXES: &[(Holder, &str)] = &[
     (Holder::Project, "designation."),
     (Holder::Project, crate::document::project::REVISIONS_KEY),
     (Holder::Project, "folder."),
-    // A connector's halves and ignored rows are fields of its type.
+    // A connector's halves are fields of its type.
     (Holder::Device, "half."),
-    (Holder::Device, "ignore."),
     // A device's user field values are its `user` map.
     (Holder::Device, "user."),
     // A PLC channel's own data (`plc.ch.<i>.<field>`).

@@ -262,8 +262,6 @@ pub struct IoSource {
     pub per_page: usize,
     pub page: usize,
     pub total: usize,
-    /// Each slot's signal by channel index (`4–20 mA`), read with its rows.
-    signals: HashMap<DeviceId, Vec<&'static str>>,
 }
 
 impl Default for IoSource {
@@ -282,7 +280,6 @@ impl Default for IoSource {
             per_page: 0,
             page: 0,
             total: 0,
-            signals: HashMap::new(),
         }
     }
 }
@@ -408,7 +405,7 @@ impl TableSource for IoSource {
             // Its slot's own; blank when nothing says, which is not "no".
             SAFETY if r.safety => Cell::read(tr!("widgets.table.yes")),
             SAFETY => Cell::Empty,
-            SIGNAL => Cell::read(self.signals.get(&key.0).and_then(|v| v.get(key.1 as usize)).copied().unwrap_or_default()),
+            SIGNAL => Cell::read(r.signal.map_or("", |s| s.label())),
             SCALE_MIN | SCALE_MAX | SCALE_UNIT => Cell::read("\u{2014}"),
             CARD => Cell::read(r.card_tag.clone()),
             RACK => Cell::read(r.rack.clone().unwrap_or_default()),
@@ -419,7 +416,7 @@ impl TableSource for IoSource {
             PINS => input(iolist::pins_words(&r.pins)),
             TEXT => input(r.text.clone().unwrap_or_default()),
             STATE => Cell::read(r.state.word()),
-            TARGETS => Cell::read(iolist::targets_words(&r.targets)),
+            TARGETS => Cell::read(iolist::targets_words(r)),
             WIRE => Cell::read(r.wire.clone().unwrap_or_default()),
             PLACE => Cell::Read { text: r.place.clone().unwrap_or_default(), go: r.page.is_some() },
             _ => Cell::Empty,
@@ -462,14 +459,6 @@ fn mark_of(s: Square) -> Mark {
 /// `9 used, 1 reserved, 6 spare`, in the language shown.
 fn counts_words(n: ecad_electrical::plc::ChannelCounts) -> String {
     tr!("plc.list.counts", used = n.used.to_string(), reserved = n.reserved.to_string(), spare = n.spare.to_string())
-}
-
-/// The signal of each channel of slot `c`, by index.
-fn signals_of(doc: &Document, c: DeviceId) -> Vec<&'static str> {
-    match doc.devices().get(&c).map(|d| &d.device_type) {
-        Some(ecad_model::DeviceType::PlcModule(m)) => (0..m.channel_count()).map(|i| m.signal_of(i).map_or("", |s| s.label())).collect(),
-        _ => Vec::new(),
-    }
 }
 
 /// The list action that runs `line`, when it could be written.
@@ -841,7 +830,6 @@ impl IoView {
                 IoSource { writable, names: o.field_names().clone(), per_page: self.source.per_page, page: self.source.page, ..IoSource::default() };
             for card in iolist::cards_in_order(&o.plc) {
                 self.source.set_card(card.id, iolist::rows_of(doc, &o.plc, card));
-                self.source.signals.insert(card.id, signals_of(doc, card.id));
             }
             self.build_strip(doc, o);
             self.source.set_scope(only);
@@ -871,7 +859,6 @@ impl IoView {
         for c in &o.plc.rows_changed {
             let rows = o.plc.cards.get(c).filter(|x| x.ty.has_channels()).map(|card| iolist::rows_of(doc, &o.plc, card)).unwrap_or_default();
             touched.extend(self.source.set_card(*c, rows));
-            self.source.signals.insert(*c, signals_of(doc, *c));
             self.patched += 1;
         }
         // A card gone or no longer listed.

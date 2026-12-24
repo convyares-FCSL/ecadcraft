@@ -315,6 +315,9 @@ fn row(doc: &Document, by: By, strip: DeviceId, points: &[ConnectionPointId], pa
         }
     }
     let short = verdict == Verdict::Short;
+    // What is joined, by id: the terminals and their potentials.
+    let on = points.iter().filter_map(|t| Some((t, parts.potentials.get(*parts.of.get(t)?)?))).filter(|(_, p)| !p.is_empty());
+    let joined: BTreeSet<About> = on.flat_map(|(t, p)| p.iter().map(|p| About::Potential(*p)).chain([About::ConnectionPoint(*t)])).collect();
     let said = match (by, short) {
         (By::Bar, true) => Sentence::new("{strip}: a jumper bar joins {first} to {others}: a short circuit"),
         (By::Bar, false) => Sentence::new("{strip}: a jumper bar joins {first} to {others}: check that it is meant"),
@@ -325,9 +328,9 @@ fn row(doc: &Document, by: By, strip: DeviceId, points: &[ConnectionPointId], pa
     };
     let mut terminals = groups.into_iter().map(|(words, ts)| format!("{} ({words})", ts.join(", ")));
     let said = said
-        .with("strip", crate::devices::tags::tag_words(doc, strip))
-        .with("first", terminals.next()?)
-        .with("others", terminals.collect::<Vec<_>>().join(", "));
+        .with("strip", Fill::own(crate::devices::tags::tag_words(doc, strip)))
+        .with("first", Fill::own(terminals.next()?))
+        .with("others", Fill::names(joined, terminals.collect::<Vec<_>>().join(", ")));
     let (page, at) = connection_point_place(doc, first);
     let kind = if short { Kind::JoinsPotentials } else { Kind::PotentialsToCheck };
     Some(Check { kind, page, at, object: Object::ConnectionPoint(first), said, fix: None })

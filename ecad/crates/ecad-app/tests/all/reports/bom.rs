@@ -134,9 +134,9 @@ fn add_item_takes_its_description_over_the_list_and_the_row_reads_metres() {
     h.run_steps(3);
     assert_eq!(h.state().dialogs.reports.as_ref().unwrap().note.as_deref(), Some(panel::ITEM_NO_PAGE));
     let csv = h.state().dialogs.reports.as_ref().unwrap().shown_table();
-    assert_eq!(&csv.headers[..4], ["Location", "Qty", "Unit", "Tags"]);
-    let row = csv.rows.iter().find(|r| r[4].text == "DIN rail 35x7.5").unwrap();
-    assert_eq!((row[1].text.as_str(), row[2].text.as_str()), ("2", "m"));
+    let at = |name: &str| csv.headers.iter().position(|x| *x == name).unwrap();
+    let row = csv.rows.iter().find(|r| r[at("Description")].text == "DIN rail 35x7.5").unwrap();
+    assert_eq!((row[at("Qty")].text.as_str(), row[at("Unit")].text.as_str()), ("2", "m"));
 }
 
 #[test]

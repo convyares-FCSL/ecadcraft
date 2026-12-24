@@ -504,6 +504,25 @@ pub(crate) fn fixture() -> Fixture {
             ],
         );
     }
+    // A check off in the standard and on in the project, and two rows ignored: one about a device, one a count.
+    {
+        use ecad_model::objects::checks::{About, CheckKind, Finding, Ignore};
+        use ecad_model::objects::fields::RuleLevel;
+        let ignored = |finding: Finding, reason: Option<&str>| Op::SetIgnore {
+            finding,
+            before: None,
+            after: Some(Ignore { reason: reason.map(|r| r.parse().unwrap()) }),
+        };
+        f.commit(
+            "Checks",
+            vec![
+                Op::SetCheckSwitch { at: RuleLevel::Standard, check: CheckKind::OpenEnd, before: None, after: Some(false) },
+                Op::SetCheckSwitch { at: RuleLevel::Project, check: CheckKind::OpenEnd, before: None, after: Some(true) },
+                ignored(Finding::new(CheckKind::LoadShorted, [About::Device(c1)], ["A1".into(), "A2".into()]), Some("As built")),
+                ignored(Finding::new(CheckKind::Unnumbered, [], ["12".into()]), None),
+            ],
+        );
+    }
     // A symbol link: c1 drawn a second time beside its symbol, the two joined, the first leading.
     {
         let doc = f.ledger.document();
@@ -906,7 +925,6 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                     part_number: Some(PartText::new("P-9").unwrap()),
                 },
                 mating: true,
-                ignored: [ConnectorCheck::Size].into_iter().collect(),
                 rated_current: None,
                 rated_voltage: None,
                 ip_rating: None,

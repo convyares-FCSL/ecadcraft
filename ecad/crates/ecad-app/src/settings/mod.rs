@@ -34,6 +34,7 @@ pub mod style_catalogues;
 pub(crate) mod text_styles;
 pub mod topic;
 
+use ecad_model::objects::checks::CheckGroup;
 use ecad_text_macros::tr;
 use ecad_widgets::tokens::{Icon, space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
@@ -615,11 +616,11 @@ fn list_ui(t: &mut App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Se
                 ui.painter().rect_filled(r, 0.0, ecad_widgets::color(s.hover));
             }
             bar::text_at(ui, text_x, r.center().y, sec.label(), ui_type::BODY, ecad_widgets::color(if on { s.text } else { s.text_2 }));
-            // Standards counts its defaults, Page types its types, Checks its required fields.
+            // Standards counts its defaults, Page types its types, Checks the checks that are on.
             let count = match *sec {
                 Section::Standards => Some(ecad_drawing_style::REGISTRY.entries().count()),
                 Section::PageTypes => t.settings.pages.snapshot.as_ref().map(|s| s.rows.len()),
-                Section::Checks => t.settings.checks.snapshot.as_ref().map(|s| s.rows.iter().filter(|r| r.row.required).count()),
+                Section::Checks => t.settings.checks.snapshot.as_ref().map(|s| CheckGroup::ALL.iter().map(|g| s.checks_on(*g).0).sum()),
                 _ => None,
             };
             if let Some(n) = count {

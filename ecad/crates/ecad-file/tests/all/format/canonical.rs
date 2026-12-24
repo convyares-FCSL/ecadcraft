@@ -154,7 +154,7 @@ fn record_and_definition_hashes_are_pinned() {
         // A device's two symbols joined by a symbol link, the first leading. A symbol tag turned a quarter, a location box
         // whose label runs up its right edge, a hidden jumper bar, and a twist drawn as a cable mark. A route's wire label places are a list.
         // A panel busbar and a page of a band of two rails. A cable's from_end; a fuse bank output's own designation.
-        ("head", "8e4a47e86bde1571e7d840cd2c6bba7e98885876b877ab0aa62b9dd4c03bb54e"),
+        ("head", "864c7cffbeae29f7bd4eac768d91534ad5074b56a3c25651d9d0da5fb5cf0ec3"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -189,6 +189,8 @@ fn record_and_definition_hashes_are_pinned() {
 // required-field rules (`fields`) of the standard and of the project's settings, and the `SetFieldRule` op. A symbol's
 // `family` as a typed word (`other` among them). A symbol's `texts.rating` (a fuse terminal's rating place and shown). A cable's `form`. A
 // route's `label_at`. A device's `symbol_links`. A representation role `cable-mark`.
+// Version 13: which checks are on (`checks`) in the project's settings and the standard, the ignored findings of Checks
+// (`ignored`), the `SetCheckSwitch` and `SetIgnore` ops, a revision's `left_out`, and a connector's `ignored` gone.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -239,6 +241,11 @@ const SCHEMA_PINS: &[Pin] = &[
         version: 12,
         records: "8e4a47e86bde1571e7d840cd2c6bba7e98885876b877ab0aa62b9dd4c03bb54e",
         snapshot: Some("aabdebf36d4b35af68311675ddd660a9e4d9497cd1326f0d20aaa045c7d03b38"),
+    },
+    Pin {
+        version: 13,
+        records: "864c7cffbeae29f7bd4eac768d91534ad5074b56a3c25651d9d0da5fb5cf0ec3",
+        snapshot: Some("d62b4e31f713e9cbabbf3d108edaa6df730150f4cfbc92513228e42c5de6c8ce"),
     },
 ];
 

@@ -574,7 +574,7 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
             CableField::Length => Sentence::new("{name}'s length {value} is not a number of metres; it is ignored."),
             _ => Sentence::new("{name}'s {field} {value} is not a value ECAD reads; it is ignored.").with("field", field.phrase()),
         }
-        .with("name", name.clone())
+        .with("name", Fill::own(name.clone()))
         .with("value", format!("\"{v}\""));
         out.push(Check {
             kind: Kind::CableBadValue,
@@ -600,7 +600,7 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
             at: None,
             object: Object::Cable(k),
             said: Sentence::new("{name}'s core {cores} is its drain, but the cable has no screen.")
-                .with("name", name.clone())
+                .with("name", Fill::own(name.clone()))
                 .with("cores", drains.join(", ")),
             fix: Some(Fix::ShowCableField(k, CableField::Shield)),
         });
@@ -614,9 +614,10 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
     let split = || {
         let places: BTreeSet<String> = Side::BOTH.into_iter().flat_map(|side| placed.places(doc, side)).collect();
         Side::BOTH.into_iter().any(|side| placed.places(doc, side).len() > 1).then(|| {
-            Sentence::new("{name}'s cores do not all run between the same two places: {places}.")
-                .with("name", name.clone())
-                .with("places", places.into_iter().collect::<Vec<_>>().join(", "))
+            Sentence::new("{name}'s cores do not all run between the same two places: {places}.").with("name", Fill::own(name.clone())).with(
+                "places",
+                Fill::names(designations::about(doc, Aspect::Location, &places), places.iter().cloned().collect::<Vec<_>>().join(", ")),
+            )
         })
     };
     let kind = Kind::CableEndPlaces;
@@ -626,7 +627,13 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
         out.push(Check { kind, page, at, object: Object::Cable(k), said, fix: None });
     }
     for o in off_plan(doc, k) {
-        let (side, drawn_at) = (o.side, o.drawn.words());
+        let side = o.side;
+        let entries = |fs: &BTreeSet<String>, ls: &BTreeSet<String>| {
+            let mut out = designations::about(doc, Aspect::Function, fs);
+            out.extend(designations::about(doc, Aspect::Location, ls));
+            out
+        };
+        let planned_of = |a| planned(doc, k, side, a).into_iter().collect::<BTreeSet<String>>();
         let plan = plan_words(doc, k, side).unwrap_or_default();
         out.push(Check {
             kind: Kind::CableEndOffPlan,
@@ -634,10 +641,10 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
             at,
             object: Object::Cable(k),
             said: Sentence::new("{name}'s {end} is planned {plan} but drawn at {drawn}.")
-                .with("name", name.clone())
+                .with("name", Fill::own(name.clone()))
                 .with("end", Fill::Word(side.words()))
-                .with("plan", plan)
-                .with("drawn", drawn_at),
+                .with("plan", Fill::names(entries(&planned_of(Aspect::Function), &planned_of(Aspect::Location)), plan))
+                .with("drawn", Fill::names(entries(&o.drawn.functions, &o.drawn.locations), o.drawn.words())),
             fix: Some(Fix::UseDrawing(k, side)),
         });
     }
@@ -655,7 +662,7 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
                         .with("diameter", d.to_string()),
                     None => Sentence::new("{name} has no gland size at the {end}."),
                 }
-                .with("name", name.clone())
+                .with("name", Fill::own(name.clone()))
                 .with("end", Fill::Word(side.words())),
                 fix: Some(Fix::ShowCableField(k, CableField::Gland(side))),
             });

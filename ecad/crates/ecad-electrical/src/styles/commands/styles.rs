@@ -341,7 +341,7 @@ pub(crate) struct StandardPlan {
     pub message: String,
 }
 
-/// The ops removing the standard: its values, its records, its field rules, then its header (so undo restores
+/// The ops removing the standard: its values, its records, its field rules and check switches, then its header (so undo restores
 /// them).
 fn clear_standard(doc: &Document) -> Vec<Op> {
     let Some(s) = &doc.standard() else { return Vec::new() };
@@ -356,6 +356,9 @@ fn clear_standard(doc: &Document) -> Vec<Op> {
     }
     for (f, r) in &s.fields {
         ops.push(Op::SetFieldRule { at: RuleLevel::Standard, field: *f, before: Some(r.clone()), after: None });
+    }
+    for (check, on) in &s.checks {
+        ops.push(Op::SetCheckSwitch { at: RuleLevel::Standard, check: *check, before: Some(*on), after: None });
     }
     ops.push(Op::SetStandard { before: Some(s.header.clone()), after: None });
     ops
@@ -423,6 +426,9 @@ pub(crate) fn plan_standard(
             }
             for (f, r) in &src.fields {
                 ops.push(Op::SetFieldRule { at: RuleLevel::Standard, field: *f, before: None, after: Some(r.clone()) });
+            }
+            for (check, on) in &src.checks {
+                ops.push(Op::SetCheckSwitch { at: RuleLevel::Standard, check: *check, before: None, after: Some(*on) });
             }
             let label = format!("Copy standard {}", src.header.name);
             plan(ops, label, format!("Copied standard {} ({v} values, {n} styles). Your project values stay.", src.header.name))

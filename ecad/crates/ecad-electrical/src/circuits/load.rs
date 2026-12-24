@@ -19,8 +19,8 @@ use std::sync::Arc;
 
 use ecad_model::{DeviceId, Document, NetKey, WireId};
 
-use super::budget::{self, Options};
-use super::load_tree::{self, LoadTree, SourceKey, To};
+use super::budget::{self, CurrentFrom, Drawn, Options};
+use super::load_tree::{self, LoadTree, SourceKey, SourceType, To};
 use super::supply::{self, Given};
 use super::wire_loads::{Directions, Sides};
 use crate::circuits::RatedSubject;
@@ -88,7 +88,7 @@ impl Past {
 }
 
 /// What the load tree says of each net: the running current through it, whether that is all of it, and the supply its
-/// loads are connected to.
+/// loads are connected to; and what each device draws.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct NetLoads {
     past: BTreeMap<NetKey, Past>,
@@ -96,6 +96,8 @@ pub struct NetLoads {
     wires: BTreeMap<NetKey, BTreeMap<WireId, Past>>,
     /// The sources that give a current and feed a load whose own is not known: Power says that of them.
     partial_sources: BTreeSet<SourceKey>,
+    /// What each device that draws a current draws; the larger under two sources.
+    drawn: BTreeMap<DeviceId, (f64, CurrentFrom)>,
 }
 
 /// The supply each load and each power supply's or transformer's input is connected to: what the potentials its sides
@@ -322,6 +324,30 @@ fn add(to: &mut Vec<Option<Given>>, g: Option<Given>) {
     }
 }
 
+/// What each device draws, by the budget `b` of `tree`: under the source that gives it most, or on its own when no source
+/// is known.
+fn drawn_by_each(doc: &Document, tree: &LoadTree, b: &budget::Budget) -> BTreeMap<DeviceId, (f64, CurrentFrom)> {
+    let mut out: BTreeMap<DeviceId, (f64, CurrentFrom)> = BTreeMap::new();
+    for sb in tree.sources.keys().filter_map(|key| b.sources.get(key)) {
+        let supplies = sb.branches.iter().filter(|d| b.sources.get(&d.key).is_some_and(|s| !s.ty.passes_through()));
+        let draws = sb.loads.iter().map(|l| (l.device, l.amps, &l.from)).chain(supplies.map(|d| (d.key.device, d.amps, &d.from)));
+        for (device, amps, from) in draws {
+            let e = out.entry(device).or_insert_with(|| (amps, from.clone()));
+            if amps > e.0 {
+                *e = (amps, from.clone());
+            }
+        }
+    }
+    for c in doc.devices().keys() {
+        if !out.contains_key(c) && budget::draws(doc, *c) {
+            let feeds = b.sources.get(&SourceKey { device: *c, output: None });
+            let feeds = feeds.filter(|s| matches!(s.ty, SourceType::PowerSupply | SourceType::Transformer)).map(|s| s.running);
+            out.insert(*c, budget::running_alone(doc, *c, feeds));
+        }
+    }
+    out
+}
+
 impl NetLoads {
     /// The currents of `tree` on `doc`, diversity applied.
     pub fn of(doc: &Document, tree: &LoadTree) -> NetLoads {
@@ -356,7 +382,8 @@ impl NetLoads {
                 }
             }
         }
-        NetLoads { past, wires, partial_sources }
+        let drawn = drawn_by_each(doc, tree, &b);
+        NetLoads { past, wires, partial_sources, drawn }
     }
 
     /// What wire `w` of net `n` carries, and whether that is all the net does as its own part is not known.
@@ -416,6 +443,17 @@ impl NetLoads {
     pub fn changed(&self, other: &NetLoads) -> Vec<NetKey> {
         let nets: BTreeSet<NetKey> = self.past.keys().chain(other.past.keys()).copied().collect();
         nets.into_iter().filter(|n| self.past.get(n) != other.past.get(n) || self.wires.get(n) != other.wires.get(n)).collect()
+    }
+
+    /// What device `c` draws: its running current as Power has it, or why there is none.
+    pub fn drawn_by(&self, doc: &Document, c: DeviceId) -> Drawn {
+        self.drawn.get(&c).map_or(Drawn::NoLoad, |d| budget::drawn(doc, c, d.clone()))
+    }
+
+    /// The devices whose current `self` and `other` have different.
+    pub fn redrawn(&self, other: &NetLoads) -> BTreeSet<DeviceId> {
+        let all = self.drawn.keys().chain(other.drawn.keys());
+        all.filter(|c| self.drawn.get(c) != other.drawn.get(c)).copied().collect()
     }
 
     /// The load of rated subject `s`: its most loaded net's. It is all of it when every load past it has a known current,

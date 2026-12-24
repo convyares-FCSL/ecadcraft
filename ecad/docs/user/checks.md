@@ -2,8 +2,8 @@
 
 ECAD checks the project as you draw: open ends, wires that only look connected, duplicate numbers
 and tags, missing parts, rating problems and more. Nothing is refused for these: a check is a note
-on the drawing, never a block on your work. Every check is worked out from the project; nothing is
-stored.
+on the drawing, never a block on your work. Every check is worked out from the project. Any check can be
+[turned off](#turning-a-check-off) and any row can be [ignored](#ignoring-a-row).
 
 ## Where to see them
 
@@ -11,7 +11,7 @@ stored.
   `No problems`. Click it to open the Checks screen from anywhere.
 - **The Checks screen** (Release ▸ **Checks**, beside Output and Revisions): every check in the project as a
   table, with what was found, on what, where (a click goes there) and its fix buttons. Group the rows by
-  severity, message, object or page; show only **Errors**, **Warnings** or **Notes** with the chips; filter
+  severity, message, object or page; show only **Errors**, **Warnings** or **Notes** with the chips, or the **Ignored** rows; filter
   by words with the search field; and choose which kinds are listed with **Show** (**All kinds** or **Some
   kinds**).
 - **Properties** shows only the checks about what is selected, each once, at the end of its level: the
@@ -22,12 +22,37 @@ report page of several sheets the right sheet is shown.
 
 The Release dialog shows the same checks grouped for a release; see [releases.md](releases.md).
 
+## Ignoring a row
+
+A row that is meant can be ignored: press **Ignore** at its end, or pick it and press **Ctrl+I**. Type a reason if it is
+worth one, then **Enter** (or **Ignore**); **Esc** leaves the row as it was. The row leaves every counter, Properties and
+the release. It stays listed under the **Ignored** chip with its reason; **Put back** there (or **Ctrl+I**) restores it.
+Undo works on both.
+
+An ignored row comes back by itself when what it was about changes: a third potential on the bar, another wire on the
+point, 340 W where it said 320 W. Renaming a tag, moving a symbol or renumbering a page changes nothing it was about, so
+it stays ignored. If the fault goes and comes back exactly as it was, it is still ignored. Deleting the object
+removes the ignore with it, and Undo brings both back. A count row (`12 nets have no number`) is back when its number
+changes; to be rid of it, turn the check off.
+
+## Turning a check off
+
+Settings ▸ Checks lists every check under **Which checks run**, in the groups below, each with a switch. A check that is
+off makes no row, is in no counter and holds no release. The switch is kept in the project; once the project has a company
+standard, **Change at** chooses whether it changes this project or the standard. **From** says which level decided, and
+**Reset** takes this level's choice away again. The project's choice stands over the standard's.
+
+This is not the **Show** menu of the Checks screen, which only shortens the list you are looking at.
+
+A release says how many rows are ignored and which checks are off, in its dialog, on the revision and in its folder
+([releases.md](releases.md)).
+
 ## Required fields
 
 Any field but an object's identity may be left blank while you work. Whether a complete object needs a
-field is a setting per field: **Required** (Settings ▸ Checks; typed `fieldrule`).
+field is a setting per field: **Required** (Settings ▸ Checks ▸ **Required fields**; typed `fieldrule`).
 
-Settings ▸ Checks lists the object types on the left, each with how many of its fields are required
+**Required fields** lists the object types on the left, each with how many of its fields are required
 (`4/6`), and the chosen type's fields on the right: **Field**, its **Required** switch, **Shown as** (empty:
 the field's own name), **From** (Built-in, Standard or Project: the level the value comes from) and, on a
 field the project changes, **Reset** (the company's value applies again). The chips over the table show
@@ -46,8 +71,8 @@ Each field may also be given the name it is shown by (a company may call Supplie
 "Article No"); the stored field keeps its own. The name is used wherever the field is a heading or a
 label: the Checks rows, the BOM, wire and cable reports and their CSV (the BOM's Description, Qty, Unit, Manufacturer,
 Manufacturer Part No, Supplier and Supplier Part No columns are the part line's fields; the cable report's Cable type, Cores, Manufacturer,
-Length and Shield the cable's; the wire report's Wire number, Cross-section, Colour and Potential the
-wire's, also in the Wires tab), the PLC channel list's Address, Tag, Description and Safe columns (the tab,
+Length and Shield the cable's; the wire report's Wire number, Cross-section, Colour, Potential and Wire
+type the wire's, the first four also in the Wires tab; the BOM's CSV its Pack size and the device's Function), the PLC channel list's Address, Tag, Description and Safe columns (the tab,
 the I/O list page and its CSV), the generated BOM and cable pages, the Devices list and device editor's Description, Manufacturer,
 Manufacturer Part No, Location and Function, the cable editor's Cable type, Cores, Run length, Shield, End location
 and Gland, and a rail's or trunking run's Manufacturer, Manufacturer Part No,
@@ -90,7 +115,7 @@ Many cards carry a fix that does the usual thing in one undoable step, or opens 
 **Join** (wires that look connected), **Number them** (unnumbered nets), **Finalise** (opens
 Finalise numbering), **Use it**, **Set location**, **Set function**, **Show in Settings**, **Go to
 Standards**, **Edit block**, **Clear the page's sheet**, **Offer drawn**, **Renumber strip**,
-**Set cores…**, **Set pins**, **Place mates**, **Ignore**, **Update from library**, **Merge, Qty …**, **Remove the repeat**, and fixes named after their value (such
+**Set cores…**, **Set pins**, **Place mates**, **Update from library**, **Merge, Qty …**, **Remove the repeat**, and fixes named after their value (such
 as **Use A-0110 for all** on a supplier part number conflict).
 
 ## Every check
@@ -109,7 +134,7 @@ right.** What each one does not see is listed under the table.
 | Contact with both sides on one net | `contact-bypassed` | Warning | Both sides of one pole of a contact, breaker, fuse or overload relay are joined, so opening it changes nothing. Poles in series or in parallel are not this. |
 | Supply that goes nowhere | `supply-dead-end` | Warning | A pole has a wire on one side and nothing on the other, while another pole of the same device is wired through, and the line into it comes to no load. The row names the point with no wire. |
 | Supply with its outputs joined | `supply-shorted` | Error | The two outputs of a power supply, battery or transformer (such as + and -) are on one net, whether or not the wires name a potential. Joined on a terminal strip with its potentials named, the bar has the row instead. |
-| Terminals of one potential not linked | `strip-not-linked` | Warning | Two groups of terminals on one strip carry the same potential and no jumper bar or wire joins them; one is fed and nothing feeds the other, which goes to loads. The row names the terminals nothing feeds. An earth is left out, and so are groups with a fuse of their own or with different wire numbers fixed by hand. |
+| Terminals of one potential not joined | `strip-not-linked` | Warning | Two groups of terminals on one strip carry the same potential and no jumper bar or wire joins them; one is fed and nothing feeds the other, which goes to loads. The row names the terminals nothing feeds. An earth is left out, and so are groups with a fuse of their own or with different wire numbers fixed by hand. |
 
 What they do not see:
 
@@ -122,10 +147,10 @@ What they do not see:
 - A supply that goes nowhere when the same line also feeds something else, ends in a free line, an arrow with no partner
   or a plug with no mate, or comes to a sensor, a PLC card or a general device: the check can't tell what those
   need, so it stays quiet. A line that also goes on to a breaker is still reported.
-- Terminals not linked that go to a sensor, a PLC card, a breaker or a general device, and terminals with no wire or no
+- Terminals not joined that go to a sensor, a PLC card, a breaker or a general device, and terminals with no wire or no
   potential.
 
-Terminals not linked can also be a false alarm: a second supply of the same potential that comes in from outside and is
+Terminals not joined can also be a false alarm: a second supply of the same potential that comes in from outside and is
 drawn straight to the terminals. Give the two supplies different potential names.
 
 ### Wires, nets and numbers
@@ -158,7 +183,7 @@ drawn straight to the terminals. Give the two supplies different potential names
 
 #### Two potentials joined on a strip
 
-A jumper bar, a wire bridge or a link between levels that joins two potentials is placed, never refused, and Checks says
+A jumper bar (between terminals or between levels of one) or a wire bridge that joins two potentials is placed, never refused, and Checks says
 so at the place: `-X1: a jumper bar joins 1 (L1) to 3 (L3): a short circuit`. **Go to** shows the terminal. There is one
 row per bar (bars that meet count as one) or per bridge. A terminal type that joins its own levels has its own row too.
 
@@ -304,6 +329,7 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Shown as | Name | Severity |
 | --- | --- | --- |
 | Connector pin drawn twice on one half | `connector-pin-twice` | Error |
+| Connector pin drawn on two pages with different wires | `connector-pin-two-wires` | Error |
 | Connector halves of two families | `connector-family` | Warning |
 | Connector halves of two sizes | `connector-size` | Warning |
 | Connector pins without a mate | `connector-lone-pin` | Note |
@@ -396,8 +422,14 @@ that is not a source (`24V: 1 net reaches no supply; Fed by -P01, which is not a
 ## Typed
 
 `checks {}` returns the rows, 200 at a time (`"limit"` up to 2000; `"after"` with the `next` a
-previous call gave); `checks {"kinds":["open-end","loose-wire"]}` only those kinds. It reads only
+previous call gave); `checks {"kinds":["open-end","loose-wire"]}` only those kinds. Its first page also has
+`ignored` (the ignored rows, each with its reason) and `off` (the checks that are off). It reads only
 and works with an agent's writes off.
+
+Each row has a `finding`. `ignorecheck {"finding": <it>, "reason": "adapter fitted"}` ignores the row, and with
+`"back": true` puts it back. `checkrule {"check": "open-end", "on": "no"}` turns a check off for the project
+(`"yes"` on, `"inherit"` as the level below says; `"level": "standard"` for the company's), and `checkrules {}` lists
+every check with its group, severity, whether it is on and which level said so (`"group": "Cables"` only that group's).
 
 ## Limits
 

@@ -231,7 +231,7 @@ fn content(
                     d.line((cx, y0), (cx, mid));
                 }
             }
-            if let Some((c, starts)) = row.marks.cable {
+            for (c, starts) in row.marks.cables.iter().copied() {
                 let x0 = left_of(c) + 0.5;
                 let top = if starts { mid } else { y };
                 d.line((x0, top), (x0, y - row_mm()));

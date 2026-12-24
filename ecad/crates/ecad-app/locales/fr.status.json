@@ -1559,10 +1559,6 @@
     "en": "Join wires",
     "status": "draft"
   },
-  "commands.actions.jumper": {
-    "en": "Jumper",
-    "status": "draft"
-  },
   "commands.actions.jumper_bar": {
     "en": "jumper bar",
     "status": "draft"
@@ -6629,10 +6625,6 @@
   },
   "reports.panel.accessory": {
     "en": "Accessory ▾",
-    "status": "draft"
-  },
-  "reports.panel.accessory_params": {
-    "en": "accessory {params}",
     "status": "draft"
   },
   "reports.panel.all_cables": {

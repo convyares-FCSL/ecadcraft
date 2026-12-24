@@ -109,10 +109,21 @@ pub fn kind_of(of: TextOf) -> ecad_model::look::TextKind {
 }
 
 /// The texts of one symbol representation at `pl` (also used by the placing preview): its
-/// device's tag and the labels `labels` at their page positions, at `sizes`.
+/// device's tag and the labels `labels` at their page positions, at `sizes`; `width` measures a label.
+///
+/// # Semantics
+/// A label goes along its lead, toward the symbol's middle, to the right of the lead (above it on a turned symbol). A pin
+/// on the edge of a closed body goes the other way, outside. Where the label would cross the symbol's own drawing it takes
+/// the first clear place: along its lead toward the point and past it, then the same on the lead's other side. One with no
+/// clear place stays where it was.
 pub fn texts_for(
-    def: &Definition, pl: &Placement, tag: Option<&str>, labels: &[(TextOf, String, Pt)], sizes: TagSizes,
+    def: &Definition, pl: &Placement, tag: Option<&str>, labels: &[(TextOf, String, Pt)], sizes: TagSizes, width: &dyn Fn(&str) -> f64,
 ) -> Vec<(TextOf, String, Pt, f64, HAlign, VAlign)> {
+    /// How far along its lead from its point a label sits, and how far beside the lead.
+    const ALONG: f64 = 2.5;
+    const BESIDE: f64 = 1.0;
+    /// What a label keeps between itself and a line: about a line's own width on paper.
+    const CLEAR: f64 = 0.25;
     let Some((lo, hi)) = placed_box(def, pl) else { return Vec::new() };
     let centre = Pt::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0);
     let vert = vertical(pl);
@@ -125,25 +136,73 @@ pub fn texts_for(
         };
         out.push((TextOf::Tag, t.to_string(), at, sizes.tag, h, v));
     }
+    let drawn = if labels.is_empty() { Vec::new() } else { drawn_lines(def, pl) };
     for (of, label, at) in labels {
         if !at.is_finite() {
             continue;
         }
-        // Along its lead, toward the symbol's middle; a pin on the edge of a closed body (a box) would put it over the
-        // body's contents, so it goes the other way, outside.
-        let in_body = |p: Pt| inside_body(def, pl, p);
-        let (p, h, v) = if vert {
-            let dy = if at.y > centre.y { -2.5 } else { 2.5 };
-            let p = Pt::new(at.x + 1.0, at.y + dy);
-            let p = if in_body(p) { Pt::new(at.x + 1.0, at.y - dy) } else { p };
-            (p, HAlign::Left, VAlign::Middle)
+        let w = width(label);
+        // The place `along` its lead toward the symbol's middle, right of the lead (above it when it runs across) or on
+        // its other side.
+        let place = |along: f64, other: bool| {
+            if vert {
+                let y = at.y + if at.y > centre.y { -along } else { along };
+                if other {
+                    (Pt::new(at.x - BESIDE, y), HAlign::Right, VAlign::Middle)
+                } else {
+                    (Pt::new(at.x + BESIDE, y), HAlign::Left, VAlign::Middle)
+                }
+            } else {
+                let x = at.x + if at.x > centre.x { -along } else { along };
+                if other {
+                    (Pt::new(x, at.y - BESIDE), HAlign::Center, VAlign::Top)
+                } else {
+                    (Pt::new(x, at.y + BESIDE), HAlign::Center, VAlign::Bottom)
+                }
+            }
+        };
+        let clear = |(p, h, v): (Pt, HAlign, VAlign)| {
+            let (lo, hi) = crate::devices::text_place::text_box(w, sizes.label, p, h, v);
+            let r = (Pt::new(lo.x - CLEAR, lo.y - CLEAR), Pt::new(hi.x + CLEAR, hi.y + CLEAR));
+            !drawn.iter().any(|(a, b)| crate::devices::text_place::runs_through(r, *a, *b))
+        };
+        let inside = place(ALONG, false);
+        let first = if inside_body(def, pl, inside.0) { place(-ALONG, false) } else { inside };
+        let (p, h, v) = if clear(first) {
+            first
         } else {
-            let dx = if at.x > centre.x { -2.5 } else { 2.5 };
-            let p = Pt::new(at.x + dx, at.y + 1.0);
-            let p = if in_body(p) { Pt::new(at.x - dx, at.y + 1.0) } else { p };
-            (p, HAlign::Center, VAlign::Bottom)
+            // Half a millimetre a step, from its usual distance to as far past the point.
+            let steps = || (0..=10).map(|n| ALONG - 0.5 * f64::from(n));
+            let spots = steps().map(|d| place(d, false)).chain(steps().map(|d| place(d, true)));
+            spots.into_iter().find(|s| !inside_body(def, pl, s.0) && clear(*s)).unwrap_or(first)
         };
         out.push((*of, label.clone(), p, sizes.label, h, v));
+    }
+    out
+}
+
+/// The lines a symbol at `pl` draws on the page, a circle or an arc as short ones; its texts and points left out.
+fn drawn_lines(def: &Definition, pl: &Placement) -> Vec<(Pt, Pt)> {
+    use ecad_model::Primitive as P;
+    const CHORDS: u8 = 32;
+    let round = |c: Pt, r: f64, from: f64, sweep: f64| -> Vec<Pt> {
+        (0..=CHORDS)
+            .map(|k| {
+                let (s, co) = (from + sweep * f64::from(k) / f64::from(CHORDS)).sin_cos();
+                Pt::new(c.x + r * co, c.y + r * s)
+            })
+            .collect()
+    };
+    let mut out = Vec::new();
+    for g in &def.graphics {
+        let v = match g {
+            P::Line { a, b } => vec![*a, *b],
+            P::Polyline { vertices, closed, .. } => vertices.iter().chain(vertices.first().filter(|_| *closed)).copied().collect(),
+            P::Circle { center, radius } => round(*center, *radius, 0.0, std::f64::consts::TAU),
+            P::Arc { center, radius, start, end } => round(*center, *radius, *start, (end - start).rem_euclid(std::f64::consts::TAU)),
+            P::Text { .. } | P::Point { .. } => continue,
+        };
+        out.extend(v.iter().zip(v.iter().skip(1)).map(|(a, b)| (pl.apply(*a), pl.apply(*b))));
     }
     out
 }
@@ -328,7 +387,8 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
         let label_style = m.text_style(doc, label_kind);
         let symbol_box = placed_box(def, &pl);
         let point_at: BTreeMap<TextOf, Pt> = labels.iter().map(|(of, _, at)| (*of, *at)).collect();
-        for (of, value, at, height, halign, valign) in texts_for(def, &pl, None, &labels, sizes) {
+        let label_width = |v: &str| m.width(doc, label_kind, ecad_model::look::TextStyle { height: sizes.label, ..label_style }, v);
+        for (of, value, at, height, halign, valign) in texts_for(def, &pl, None, &labels, sizes, &label_width) {
             let (kind, height) = match of {
                 TextOf::ConnectionPoint(_) => (label_kind, label_style.height),
                 _ => (kind_of(of), height),

@@ -4,7 +4,7 @@
 
 use crate::common::{H, id};
 
-use ecad_model::{DeviceId, PageId, Pt, RepresentationId, Subject};
+use ecad_model::{DeviceId, ItemKind, PageId, Pt, RepresentationId, Subject, Word};
 use serde_json::{Value, json};
 
 const SEED: u64 = 0x31_02;
@@ -358,4 +358,78 @@ fn a_dragged_tag_snaps_to_the_nearest_anchor_or_stays_where_dropped() {
     assert!(matches!(h.doc().representations()[&r].texts.tag.and_then(|t| t.place), Some(ecad_model::Place::At { .. })), "a free place");
     assert!((row["at"][1].as_f64().unwrap() - before["at"][1].as_f64().unwrap() - 40.0).abs() < 1e-6, "where it was dropped: {row}");
     h.check();
+}
+
+/// Whether the segment `a`–`b` runs through the inside of box `r`.
+fn runs_through(r: (Pt, Pt), a: Pt, b: Pt) -> bool {
+    let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
+    for (from, step, lo, hi) in [(a.x, b.x - a.x, r.0.x, r.1.x), (a.y, b.y - a.y, r.0.y, r.1.y)] {
+        if step.abs() < 1e-9 {
+            if from <= lo + 1e-6 || from >= hi - 1e-6 {
+                return false;
+            }
+            continue;
+        }
+        let (p, q) = ((lo - from) / step, (hi - from) / step);
+        (t0, t1) = (t0.max(p.min(q)), t1.min(p.max(q)));
+    }
+    t1 - t0 > 1e-6
+}
+
+/// The lines symbol `rep` draws on the page, a circle or an arc as short ones.
+fn drawn_lines(d: &ecad_model::Document, rep: RepresentationId) -> Vec<(Pt, Pt)> {
+    use ecad_model::Primitive;
+    let mut out = Vec::new();
+    for i in &d.representations()[&rep].items {
+        let ItemKind::Symbol(s) = &d.items()[i].kind else { continue };
+        let mut add = |v: Vec<Pt>| out.extend(v.windows(2).map(|w| (s.placement.apply(w[0]), s.placement.apply(w[1]))));
+        for g in &d.definitions()[&s.definition].graphics {
+            match g {
+                Primitive::Line { a, b } => add(vec![*a, *b]),
+                Primitive::Polyline { vertices, closed, .. } => {
+                    add(vertices.iter().chain(vertices.first().filter(|_| *closed)).copied().collect());
+                }
+                Primitive::Circle { center, radius } | Primitive::Arc { center, radius, .. } => {
+                    let at = |k: i32| f64::from(k) * std::f64::consts::TAU / 48.0;
+                    add((0..=48).map(|k| Pt::new(center.x + radius * at(k).cos(), center.y + radius * at(k).sin())).collect());
+                }
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+/// Every built-in symbol, turned and mirrored: no number of its connection points is printed across its own drawing.
+#[test]
+fn no_built_in_symbol_prints_a_points_number_across_its_own_drawing() {
+    use ecad_electrical::symbols::{Kind, catalogue::STARTERS};
+    let (mut across, mut read) = (Vec::new(), 0);
+    // An arrow and a cable mark have no numbers.
+    for s in STARTERS.iter().filter(|s| !matches!(s.kind, Kind::Tagless | Kind::CableMark)) {
+        let mut h = H::new(SEED);
+        let page = h.first_page();
+        for (n, (rotation, mirror)) in [0, 90, 180, 270].into_iter().flat_map(|r| [(r, false), (r, true)]).enumerate() {
+            let symbol = s.key.word();
+            h.run("place", json!({"symbol": symbol, "at": [200.0 * n as f64, 0.0], "rotation": rotation, "mirror": mirror}))
+                .unwrap_or_else(|e| panic!("{symbol}: {e}"));
+        }
+        let d = h.doc();
+        let texts = h.run("pagetexts", json!({"page": page.hex()})).unwrap();
+        for (rep, r) in d.representations_on(page) {
+            let lines = drawn_lines(&d, rep);
+            let ItemKind::Symbol(at) = &d.items()[&r.items[0]].kind else { panic!("{}: no symbol", s.key) };
+            for t in texts["texts"].as_array().unwrap().iter().filter(|t| t["representation"] == rep.hex().as_str()) {
+                if t["kind"] != "point_label" || t["shown"] != true {
+                    continue;
+                }
+                read += 1;
+                if lines.iter().any(|(a, b)| runs_through(bx(t), *a, *b)) {
+                    across.push(format!("{} {:?}: {} {:?}", s.key, at.placement, t["value"], bx(t)));
+                }
+            }
+        }
+    }
+    assert!(read > STARTERS.len(), "only {read} numbers read");
+    assert!(across.is_empty(), "{} across\n{}", across.len(), across.join("\n"));
 }
