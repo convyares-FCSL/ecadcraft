@@ -457,6 +457,7 @@ A panel laid out, checked for power and heat, cut from its drawing, and exchange
 | PAN-8 | Copy or array devices, rails and cut-outs | Not built | Design |
 | PAN-9 | Rails and trunking at an angle, and side walls, roof and gland plates as faces | Not built | Design |
 | PAN-10 | Real device shapes from typed sizes, and pins in their printed order | A box with its tag | Use |
+| PAN-31 | **Update from 3D**, one button in place of Update drawing: it reads the drawing and what changed in 3D, brings the moves across to the panel in ECAD, shows a changed size or part to accept (they change the BOM), asks which side to keep where both changed, does it all in one undo step and then runs the checks. Only when pressed, never by itself | Update drawing reads the picture and lists the changes (PAN-1); nothing is brought across | Owner |
 | PAN-11 | Drawing back from 3D: hover and click a device, go to it from its symbol, tags on or off, dimensions, export again ([brief](briefs/solidcraft-link-design.md)) | Files only | Owner |
 | PAN-12 | A location added from the Panels ribbon, and conflicts shown when a merge puts two panels in one place | Greyed; to check | Use |
 | PAN-13 | Power and heat set in the app: groups, on at once, warn level, enclosure conditions, heaters ([brief](briefs/power-design.md)) | Mostly commands | Owner |
@@ -719,7 +720,7 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| PAN-18 | A live link with SolidCraft: send, open, select in both, positions back ([brief](briefs/solidcraft-link-design.md)) | Files both ways | Design |
+| PAN-18 | A live link with SolidCraft: send, open and select in both; changes cross only when asked (PAN-31), never constantly ([brief](briefs/solidcraft-link-design.md)) | Files both ways | Design |
 | PAN-19 | Wire lengths and routes taken from the panel layout or the 3D model | Not built | Design |
 | PAN-20 | One temperature inside a panel, kept on its enclosure and used by the wire ratings; with PAN-13 | Typed on a location box; the heat result is not used. Your decision first. | Review |
 | PAN-21 | Power words that mean one thing: Capacity, Current drawn, Load (%), Heat loss, Inrush and Boost | Rating, Load, Loss and Peak each have two or more meanings | Review |
