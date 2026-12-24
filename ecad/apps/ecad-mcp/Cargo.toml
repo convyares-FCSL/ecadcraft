@@ -30,7 +30,7 @@ ecad-drawing-style = { workspace = true }
 # The bridge tests run the MCP server against the real window.
 ecad-widgets = { path = "../../crates/ecad-widgets" }
 ecad-app = { path = "../../crates/ecad-app" }
-ecad-store = { workspace = true }
+ecad-store = { workspace = true, features = ["fault-injection"] }
 egui_kittest = "=0.37.0"
 eframe = { version = "0.37", default-features = false, features = ["wgpu"] }
 ecad-canvas = { workspace = true, features = ["view"] }

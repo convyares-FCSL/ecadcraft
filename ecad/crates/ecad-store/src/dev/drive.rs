@@ -2,11 +2,12 @@
 //! reach as if it were on one.
 //!
 //! # Semantics
-//! - While the drive is gone everything under its folder fails with [`GONE`], the error Windows gives for a share.
+//! - While the drive is gone everything under its folder fails with [`GONE`], the error Windows gives for a share; once
+//!   its letter is given up too ([`Drive::unmapped`]) paths on it are not found, and handles still fail with [`GONE`].
 //! - Going ends every handle open on it for good: files, databases and locks stay dead when the drive is back, and
 //!   the server has let go of their locks, so another session can take them.
 //! - A folder flush can be one the drive does not have ([`Drive::has_no_folder_flush`]), and reads can be slow
-//!   ([`Drive::read_takes`]).
+//!   ([`Drive::read_takes`]). Flushes of databases, or of journals, can be made to wait ([`Drive::hold`]).
 //! - Only paths under the folder are touched, so tests beside each other do not meet.
 //!
 //! Excluded: what a server does with writes it had not confirmed (`dev::power` has torn and lost writes).
@@ -35,11 +36,15 @@ struct State {
 #[derive(Debug, Default)]
 struct Inner {
     gone: bool,
+    unmapped: bool,
     /// How often it went: a handle opened before the last time is dead.
     went: u64,
     no_folder_flush: bool,
     folder_flush_fails: bool,
     read_takes: Duration,
+    /// Flushes of these wait.
+    databases_wait: bool,
+    journals_wait: bool,
     locks: Vec<File>,
     databases: Vec<Weak<RwLock<Option<Arc<FileBackend>>>>>,
 }
@@ -55,6 +60,25 @@ fn gone() -> io::Error {
 /// The drive `path` is on, if any.
 fn of(path: &Path) -> Option<Arc<State>> {
     held(&DRIVES).iter().find(|d| path.starts_with(&d.root)).cloned()
+}
+
+/// What a flush is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Flushed {
+    Databases,
+    /// Files that are only appended to.
+    Journals,
+}
+
+/// Wait while flushes of `what` are held on `d`.
+fn wait_while_held(d: &State, what: Flushed) {
+    let waits = || {
+        let i = held(&d.inner);
+        if what == Flushed::Databases { i.databases_wait } else { i.journals_wait }
+    };
+    while waits() {
+        std::thread::sleep(Duration::from_millis(1));
+    }
 }
 
 /// A folder made a network drive until this is dropped.
@@ -85,9 +109,15 @@ impl Drive {
         }
     }
 
+    /// The drive that is gone has no letter any more, until it is back.
+    pub fn unmapped(&self) {
+        held(&self.0.inner).unmapped = true;
+    }
+
     /// The drive is there again; what was open on it stays dead.
     pub fn back(&self) {
-        held(&self.0.inner).gone = false;
+        let mut i = held(&self.0.inner);
+        (i.gone, i.unmapped) = (false, false);
     }
 
     /// Flushing a folder is something this drive cannot do, as over SMB.
@@ -100,6 +130,12 @@ impl Drive {
         held(&self.0.inner).folder_flush_fails = fails;
     }
 
+    /// From here on flushes of `what` wait, as on a busy disk, until they are let go.
+    pub fn hold(&self, what: Flushed, wait: bool) {
+        let mut i = held(&self.0.inner);
+        *(if what == Flushed::Databases { &mut i.databases_wait } else { &mut i.journals_wait }) = wait;
+    }
+
     /// How long each read of a database takes.
     pub fn read_takes(&self, time: Duration) {
         held(&self.0.inner).read_takes = time;
@@ -108,6 +144,8 @@ impl Drive {
 
 impl Drop for Drive {
     fn drop(&mut self) {
+        self.hold(Flushed::Databases, false);
+        self.hold(Flushed::Journals, false);
         held(&DRIVES).retain(|d| !Arc::ptr_eq(d, &self.0));
     }
 }
@@ -120,8 +158,12 @@ pub(crate) fn has(path: &Path) -> bool {
 /// Whether `path` can be reached now.
 pub(crate) fn reach(path: &Path) -> io::Result<()> {
     match of(path) {
-        Some(d) if held(&d.inner).gone => Err(gone()),
-        _ => Ok(()),
+        Some(d) => match *held(&d.inner) {
+            Inner { gone: true, unmapped: true, .. } => Err(io::ErrorKind::NotFound.into()),
+            Inner { gone: true, .. } => Err(gone()),
+            _ => Ok(()),
+        },
+        None => Ok(()),
     }
 }
 
@@ -154,6 +196,13 @@ impl Handle {
         match &self.0 {
             Some((d, went)) if held(&d.inner).went != *went => Err(gone()),
             _ => Ok(()),
+        }
+    }
+
+    /// A journal is about to be flushed through the handle.
+    pub(crate) fn flushes(&self) {
+        if let Some((d, _)) = &self.0 {
+            wait_while_held(d, Flushed::Journals);
         }
     }
 
@@ -212,6 +261,7 @@ impl StorageBackend for Storage {
     }
 
     fn sync_data(&self) -> io::Result<()> {
+        wait_while_held(&self.drive, Flushed::Databases);
         self.file()?.sync_data()
     }
 

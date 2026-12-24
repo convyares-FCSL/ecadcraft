@@ -2117,3 +2117,32 @@ fn an_active_writer_never_loses_the_role() {
     assert_eq!(writer_name(&h).as_deref(), Some("first"));
     a.exec(&mut h, "wire", wire(40.0));
 }
+
+/// An agent's change is answered once it is on the disk, and the window goes on meanwhile.
+#[test]
+fn an_agents_change_is_answered_once_the_journal_has_it_and_no_frame_waits_for_that() {
+    use ecad_store::dev::drive::{Drive, Flushed};
+    let mut live = Live::new("write");
+    let work = live.dir.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    let drive = Drive::at(&work);
+    live.h.state_mut().save_as(&work.join("busy.ecad").to_string_lossy()).unwrap();
+    let mut a = Agent::start(&mut live, "x", true);
+    drive.hold(Flushed::Journals, true);
+    let before = live.wires();
+    let args = json!({"command": "wire", "params": {"points": [[0, 10], [60, 10]]}});
+    a.send_line(&json!({"jsonrpc": "2.0", "id": 77, "method": "tools/call", "params": {"name": "execute", "arguments": args}}).to_string());
+    let start = Instant::now();
+    while live.wires() == before {
+        assert!(start.elapsed() < GUARD, "the call never ran");
+        live.pump();
+    }
+    for _ in 0..50 {
+        live.pump();
+    }
+    assert!(a.from.try_recv().is_err(), "answered before the change is on the disk");
+    drive.hold(Flushed::Journals, false);
+    let r = a.wait(Some(&mut live), GUARD);
+    assert_eq!((r["id"].clone(), r["result"]["isError"].clone()), (json!(77), Value::Null), "{r}");
+    a.close(Some(&mut live));
+}

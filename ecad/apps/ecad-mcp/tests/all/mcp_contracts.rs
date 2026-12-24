@@ -624,7 +624,7 @@ fn an_oversized_or_non_utf8_line_is_answered_and_skipped() {
 
 /// The binary started with `args` after the two automation roots: the project's folder (the settings folder when
 /// no project is given).
-fn spawn(args: &[&str], settings: &TempDir) -> std::process::Child {
+pub(crate) fn spawn(args: &[&str], settings: &TempDir) -> std::process::Child {
     Command::new(env!("CARGO_BIN_EXE_ecad-mcp"))
         .args(roots(args, settings.path()))
         .args(args)

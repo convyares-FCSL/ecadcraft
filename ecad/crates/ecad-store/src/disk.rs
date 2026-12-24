@@ -363,12 +363,14 @@ pub fn write_new_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
 pub struct AppendFile {
     file: File,
     on: fault::Handle,
+    /// A file just made: the folders whose entries are flushed after its first bytes.
+    entries: Vec<PathBuf>,
 }
 
 impl AppendFile {
     /// Create the file at `path`, or empty it if it exists, making its folder first. On Unix the
-    /// new folder entries are flushed too (the file's folder, and its parent when the folder was
-    /// made), so the file is still there after a power cut; NTFS keeps its folders itself.
+    /// first [`AppendFile::append`] flushes the new folder entries too (the file's folder, and its parent when the
+    /// folder was made), so the file is still there after a power cut; NTFS keeps its folders itself.
     ///
     /// # Errors
     /// The folder or the file cannot be created.
@@ -381,17 +383,9 @@ impl AppendFile {
             std::fs::create_dir_all(d)?;
         }
         let file = File::create(path)?;
-        #[cfg(unix)]
-        if let Some(d) = dir {
-            // Best effort: the file itself is flushed with each append.
-            let _ = sync_dir(d);
-            if made && let Some(up) = d.parent().filter(|u| !u.as_os_str().is_empty()) {
-                let _ = sync_dir(up);
-            }
-        }
-        #[cfg(not(unix))]
-        let _ = made;
-        Ok(AppendFile { file, on })
+        let up = dir.filter(|_| made).and_then(Path::parent).filter(|u| !u.as_os_str().is_empty());
+        let entries = if cfg!(unix) { dir.into_iter().chain(up).map(Path::to_path_buf).collect() } else { Vec::new() };
+        Ok(AppendFile { file, on, entries })
     }
 
     /// Open the existing file at `path` to append after its first `keep` bytes; anything after
@@ -406,7 +400,7 @@ impl AppendFile {
         file.set_len(keep)?;
         file.seek(SeekFrom::End(0))?;
         file.sync_data()?;
-        Ok(AppendFile { file, on })
+        Ok(AppendFile { file, on, entries: Vec::new() })
     }
 
     /// Append `bytes` and flush them to disk.
@@ -416,7 +410,13 @@ impl AppendFile {
     pub fn append(&mut self, bytes: &[u8]) -> io::Result<()> {
         self.on.alive()?;
         self.file.write_all(bytes)?;
-        self.file.sync_data()
+        self.on.flushes();
+        self.file.sync_data()?;
+        for dir in std::mem::take(&mut self.entries) {
+            // Best effort: the bytes themselves are flushed.
+            let _ = sync_dir(&dir);
+        }
+        Ok(())
     }
 }
 
@@ -624,7 +624,7 @@ pub fn read_up_to(path: &Path, n: u64) -> io::Result<Vec<u8>> {
 
 /// Whether `path` is a folder (false when nothing is there or it cannot be read).
 pub fn is_folder(path: &Path) -> bool {
-    path.is_dir()
+    fault::reach(path).is_ok() && path.is_dir()
 }
 
 /// Whether the file at `path` can be replaced now: nothing is there, or it can be opened for writing
