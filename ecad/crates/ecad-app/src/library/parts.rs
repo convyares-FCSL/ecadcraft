@@ -85,7 +85,7 @@ fn columns(names: &Names) -> Vec<Column> {
         read(NUMBER, FieldId::PartNumber.label(), Width::Initial(200.0)),
         read(DESCRIPTION, ecad_text_macros::en!("cables.editor.description"), Width::Initial(320.0)),
         read(QTY, ecad_text_macros::en!("reports.headers.used"), Width::Initial(70.0)),
-        read(SIZE, ecad_text_macros::en!("cables.list.size"), Width::Initial(130.0)),
+        read(SIZE, ecad_text_macros::en!("library.parts.device_size"), Width::Initial(130.0)),
         read(USED_BY, ecad_text_macros::en!("settings.style_catalogues.used_by"), Width::Remainder),
     ];
     named_columns(cols, &[(MAKER, FieldId::PartMaker), (NUMBER, FieldId::PartNumber), (DESCRIPTION, FieldId::PartDescription)], names)
@@ -249,7 +249,7 @@ impl App {
             prop_row(ui, &read(field_name(names, FieldId::PartMaker), dash(&p.maker)));
             prop_row(ui, &read(field_name(names, FieldId::PartNumber), p.number.clone()));
             prop_row(ui, &read(ecad_text_macros::tr!("cables.editor.description"), dash(&p.description)));
-            prop_row(ui, &read(ecad_text_macros::tr!("cables.list.size"), dash(&p.size)));
+            prop_row(ui, &read(ecad_text_macros::tr!("library.parts.device_size"), dash(&p.size)));
         }
         ui.add_space(space::S);
         if section_head(ui, egui::Id::unique("library.parts.used"), ecad_text_macros::tr!("library.browser.used_in_this_project"), &p.qty.to_string())

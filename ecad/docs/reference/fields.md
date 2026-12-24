@@ -37,6 +37,7 @@ language has a second word for a part's field.
 | Qty | How many, or what length | Quantity |
 | Unit | What Qty counts: `each`, `m`, `pack of 10` | Style; `pcs` |
 | Pack size | Pieces in one pack | Pack |
+| Size | A conductor's cross-section (a wire's, a core's, a cable type's), as a heading or a field; a sentence may say cross-section | Cross-section |
 | Function | What an object is for, the IEC 81346 `=` aspect; nothing else is a function | |
 | Location | Where it is, the IEC 81346 `+` aspect | |
 | Device type, Cable type, Wire type, PLC type | Always in full; PLC type is what a PLC slot is (`CPU`, `DI`, `AI` …) | Type, on its own; Card type, Slot type, Card function |

@@ -957,7 +957,7 @@ fn free_rows(props: Option<&ecad_model::Properties>, skip: &[&str]) -> Vec<Row> 
     props.into_iter().flatten().filter(|(k, _)| !skip.contains(&k.as_str())).map(|(k, v)| Row::rw(k, k, v.clone())).collect()
 }
 
-/// Rows of the wire section: Wire number, Fixed, Potential, Cross-section, Colour, and the read-only Net block.
+/// Rows of the wire section: Wire number, Fixed, Potential, Size, Colour, and the read-only Net block.
 /// A wire in no net shows its own values, with no Net block.
 fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
     use ecad_model::connectivity::wiring;
@@ -996,7 +996,7 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
     let own_size = wire.and_then(|x| x.size).map(|s| s.to_string());
     let own_colours = wire.and_then(|x| x.colours.as_ref()).map(|c| c.shown(doc.settings().wiring.colour_style()));
     let rows = [
-        (crate::properties::commands::wires::SIZE, "Cross-section", own_size, &cs_default),
+        (crate::properties::commands::wires::SIZE, FieldId::WireSize.label(), own_size, &cs_default),
         (crate::properties::commands::wires::COLOURS, "Colour", own_colours, &colour_default),
     ];
     for (key, label, stored, default) in rows {

@@ -39,7 +39,7 @@ impl WireColumn {
             WireColumn::FromLocation => "From location",
             WireColumn::To => "To",
             WireColumn::ToLocation => "To location",
-            WireColumn::CrossSection => "Cross-section",
+            WireColumn::CrossSection => FieldId::WireSize.label(),
             WireColumn::Colour => "Colour",
             WireColumn::Potential => "Potential",
             WireColumn::Category => FieldId::WireType.label(),

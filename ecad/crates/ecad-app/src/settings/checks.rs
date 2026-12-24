@@ -165,6 +165,8 @@ fn identity(object: Object) -> &'static str {
 fn name_of(r: &Row) -> String {
     match r.field.item() {
         Some(item) => crate::text::item_label(&format!("{item}: {}", r.row.label)),
+        // A connector's own size; "Size" elsewhere is a conductor's.
+        None if r.field == FieldId::ConnectorSize && r.row.label == r.field.label() => tr!("cables.list.size").to_string(),
         None => crate::text::label(&r.row.label).to_string(),
     }
 }

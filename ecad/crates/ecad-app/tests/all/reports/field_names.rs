@@ -138,7 +138,8 @@ fn every_csv_and_printed_list_is_headed_by_shown_names() {
             heads.push((format!("the {form} {} page", kind.title()), Laid::of(&d, page, *kind, Some(&o)).cols.into_iter().map(|(n, _)| n).collect()));
         }
     }
-    let never = ["Maker", "Reference", "Part number", "Article number", "Order code", "Quantity", "Style", "Pack", "Type", "Category"];
+    let never =
+        ["Maker", "Reference", "Part number", "Article number", "Order code", "Quantity", "Style", "Pack", "Type", "Category", "Cross-section"];
     for (list, names) in &heads {
         for n in names {
             let plain = n.starts_with(|c: char| c.is_uppercase()) && !n.contains('_');

@@ -218,7 +218,7 @@ renumbers another net.
   of continuation arrows when that is electrically sensible, and says why not otherwise.
 - **Renumber wires:** the runs above, or the Renumber dialog with **Wires** for a folder, pages or a potential
   ([Devices](devices.md#numbering-and-renumbering)); fixed numbers stay.
-- **Cross-section and colour** are set per wire in the inspector; empty returns to the potential's
+- **Size** (the cross-section, in mm²) and **Colour** are set per wire in the inspector; empty returns to the potential's
   default, shown faint. A colour may also be free text.
 
 Typed: `wirenumber {"number":"24V-04","value":"24V-10"}`, `renumberwires {"scope":"unnumbered"}` (the default),
@@ -303,7 +303,7 @@ nets**.
 
 - **Grouping** (beside the filter): **Potential**, **Page**, **Cable** or **None**. A group's line reads
   `24V · 9` (its name and how many wires); its arrow folds it.
-- **Columns**: Wire number, Potential, From, To, Colour (its bar, then its code), Cross-section (in mm²),
+- **Columns**: Wire number, Potential, From, To, Colour (its bar, then its code), Size (in mm²),
   Category, Rating (what the wire may carry, when it has been rated), Ferrules and Length (not kept yet),
   Page and Status (a tick when fine, else `check`, `provisional` or what its rating found).
 - **Ribbon**: **Columns**; **Export** (the rows shown, as CSV) and **Add to project** (the wire list as a page
