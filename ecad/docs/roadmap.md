@@ -172,7 +172,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | --- | --- | --- | --- |
 | DEV-1 | Leave a device, part, accessory or cable out of the BOM | Greyed | Owner |
 | DEV-3 | Choose each part line's type, beyond main and accessory | Greyed | Owner |
-| DEV-6 | The parts work reviewed end to end, from typing a part to its BOM line | Not built | Owner |
 | DEV-9 | Contact table: used contacts only or all, with change-over contacts listed | Shown, does nothing | Design |
 | DEV-10 | Import a device list or I/O list from CSV or Excel and draw from it | Tags onto existing PLC channels only | Owner |
 | DEV-11 | Add, duplicate and delete rows from the ribbon in every list, and go to a row's page or its place on the panel | Devices, Terminals, Wires, Cables and Checks have it. Left: PLC ▸ PLC (Duplicate, Delete, On panel; Add node and Add slot are there) and duplicating a whole terminal strip | Design |
@@ -201,6 +200,12 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-41 | Main contacts drawn one or two at a time (a two-pole contactor, the fourth pole of a four-pole one) | Greyed, saying why, in the device's contact list and the Devices list. Missing: a power contacts symbol, 1-pole and 2-pole, in the symbol library (it has 3-pole and 4-pole) | Use |
 | DEV-43 | A part brings its contacts to the device, and the panel says the list is the part's; it stores | Contacts are typed on the device; no part holds any | Use |
 | DEV-46 | A motor's current worked out from its power, voltage, power factor and efficiency when all four are typed, in Power and the Devices list alike | A dash: a motor needs its rated current typed | Use |
+| DEV-47 | A part on a connector half that is not drawn, while the other half is, is on the BOM or named in Checks | Neither: only the halves drawn are listed. Your decision first. | Review |
+| DEV-48 | A device with no tag (a sub-part taken off its device) is on the BOM, or named in Checks, until it has one | Neither, even with a part. Your decision first. | Review |
+| DEV-49 | A sub-part drawn where its device is not shows its device's new location at once | Its printed name keeps the old location until the page is drawn again | Review |
+| DEV-50 | Checks names a connector bought as one part whose halves also have parts | Both are listed, so it can be ordered twice | Review |
+| DEV-51 | An accessory just added has no description until one is typed | "New part" is stored, and prints on the BOM | Review |
+| DEV-52 | A strip's part uses the Qty and Pack size typed for it, and its jumper bars of one part number from two suppliers show both | Qty and pack are ignored; the first bar's supplier is shown | Review |
 
 **Terminals**
 
