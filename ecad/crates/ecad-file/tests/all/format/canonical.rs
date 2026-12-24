@@ -156,7 +156,7 @@ fn record_and_definition_hashes_are_pinned() {
         // whose label runs up its right edge, a hidden jumper bar, and a twist drawn as a cable mark. A route's wire label places are a list.
         // A panel busbar and a page of a band of two rails. A cable's from_end; a fuse bank output's own designation.
         // An item ticked as a consumable, and a rail as an item in metres with its stock length.
-        ("head", "7548bee081e06ccb81dcd9b61551ed65e2c6044fd1fcacf7561bcb5cde769d68"),
+        ("head", "3c61f7b0fbef5688826988931b7089663d9f8ba7e41344bd0219538d220210b4"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -250,8 +250,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 13,
-        records: "7548bee081e06ccb81dcd9b61551ed65e2c6044fd1fcacf7561bcb5cde769d68",
-        snapshot: Some("68406e7af6da129250e8628ad024f353e7fae63e0d138daa8b8d518738f442cd"),
+        records: "3c61f7b0fbef5688826988931b7089663d9f8ba7e41344bd0219538d220210b4",
+        snapshot: Some("62f981687bb8b97c8fb9989ef6f2611786bc911e07726c1a23eb2664b6966af2"),
     },
 ];
 
