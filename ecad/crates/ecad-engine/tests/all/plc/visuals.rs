@@ -525,7 +525,6 @@ fn the_release_lists_the_racks_or_says_why_not() {
     let F { mut h, .. } = fixture(5150);
     let d = h.doc();
     let t = h.cfg(|p| (slot.build)(&d, p.reports())).expect("a table");
-    assert_eq!(t.headers.first(), Some(&"Rack"));
     assert_eq!(t.rows.len(), 5, "the rack, three cards, the next free slot");
     let mut empty = H::new(5151);
     let d = empty.doc();

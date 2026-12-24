@@ -271,7 +271,7 @@ impl RackPlaces {
     }
 }
 
-// The release's PLC racks list (in the release like the I/O list): one row per
+/// The release's PLC racks list (in the release like the I/O list): one row per
 /// tile, racks by tag and then the cards in no rack. `None` when the project has no PLC racks or
 /// cards; the release then names [`NO_RACKS`].
 pub(crate) fn rack_csv(doc: &Document, plc: &Plc) -> Option<crate::reports::Table> {
@@ -282,6 +282,13 @@ pub(crate) fn rack_csv(doc: &Document, plc: &Plc) -> Option<crate::reports::Tabl
     let c = |t: String| Cell { text: t, flag: None };
     let mut rows = Vec::new();
     let mut push = |rack: &str, t: &Tile| {
+        // What it is and what it is for, each on its own: a tile shows one or the other.
+        let (ty, description) = match t.kind {
+            TileKind::Rack(r) => plc.racks.get(&r).map(|r| (r.ty, r.description.clone())),
+            TileKind::Card(x) => plc.cards.get(&x).map(|x| (x.ty, x.description.clone())),
+            TileKind::Free => None,
+        }
+        .map_or_else(Default::default, |(ty, d)| (ty.code(), d.unwrap_or_default()));
         rows.push(vec![
             c(rack.to_string()),
             c(match t.kind {
@@ -289,7 +296,8 @@ pub(crate) fn rack_csv(doc: &Document, plc: &Plc) -> Option<crate::reports::Tabl
                 TileKind::Card(_) | TileKind::Free => t.slot.map(|s| s.to_string()).unwrap_or_default(),
             }),
             c(if t.kind == TileKind::Free { String::new() } else { t.tag.clone() }),
-            c(t.what.clone()),
+            c(ty.to_string()),
+            c(description),
             c(t.range.clone()),
             c(t.counts.total().to_string()),
             c(t.counts.used.to_string()),
@@ -308,7 +316,7 @@ pub(crate) fn rack_csv(doc: &Document, plc: &Plc) -> Option<crate::reports::Tabl
     }
     Some(Table {
         names: Vec::new(),
-        headers: vec!["Rack", "Slot", "Tag", "Type", "Addresses", "Channels", "Used", "Reserved", "Spare", "Place"],
+        headers: vec!["Node", "Slot", "Tag", "PLC type", "Description", "Addresses", "Channels", "Used", "Reserved", "Spare", "Place"],
         rows,
     })
 }

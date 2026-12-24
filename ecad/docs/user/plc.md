@@ -199,7 +199,8 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
   (`-A01 slot 2 · -A03 · DQ 16 · <part number> · 9 used, 1 reserved, 6 spare`); a card longer than a
   sheet continues with `(continued)`.
 - A release writes ` IO list.csv` and `PLC racks.csv` beside the other lists, or leaves them out when
-  the project has no PLC cards. See [Releases](releases.md).
+  the project has no PLC cards. `PLC racks.csv` has a row for each node head and slot: **Node**, **Slot**, **Tag**,
+  **PLC type** (`DQ`), **Description** (its own, blank when it has none), its addresses, channel counts and place. See [Releases](releases.md).
 
 ## Datasheet fields
 
