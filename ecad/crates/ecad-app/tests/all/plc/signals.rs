@@ -274,7 +274,7 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     // The type: picking one shows the confirm step, which says what happens to the signals.
     use ecad_electrical::plc::rack::CardType;
     let before = head_of(&mut h);
-    pick_type(&mut h, "AO · Analogue output card");
+    pick_type(&mut h, "AO · analogue outputs");
     assert_eq!(view(&h).card_editor.pending_type, Some(CardType::Ao));
     let confirm = "Change -A03 to an AO card? Its channels become analogue outputs (they were digital outputs); tags and descriptions stay.";
     assert!(h.query_by_label(confirm).is_some(), "the confirm step says what changes");
@@ -287,7 +287,7 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     assert_eq!(ecad_electrical::plc::card_type_of(&doc(&mut h), a03), Some(CardType::Dq));
     take(&h, &deltas, "056-card-type-refused.png");
     // DI has room: one transaction; tags and descriptions stay.
-    pick_type(&mut h, "DI · Input card");
+    pick_type(&mut h, "DI · digital inputs");
     h.get_by_label("Change type").click();
     h.run_steps(4);
     assert_eq!(head_of(&mut h), before + 1);

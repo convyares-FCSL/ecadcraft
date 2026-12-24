@@ -29,6 +29,7 @@ impl ReportModels {
         if self.plc.update_touched(doc, plc, m) {
             self.checks_changed += 1;
             self.revision += 1;
+            self.blanks.set_plc(&self.plc);
         }
         for p in placed {
             if needs_reports(doc, p) {

@@ -97,10 +97,13 @@ channels, and locations and functions. Some objects are counted in a particular 
   of a multi-level position has no label of its own.
 - A **connector**'s location per half counts when a half has no location of its own and the connector has
   none either.
-- A **PLC channel** with no data of its own leaves every channel field blank.
+- A **PLC channel** counts when it is used or reserved: a spare one has nothing to say. An address the rule gives is
+  not blank; one is when the address style is `none` and none is typed. A **PLC card**'s address counts when it has
+  channels and neither a start of its own nor one from its rack.
 
 A device's rating has its own row per device (**Device with no rating**). A page's title, a connector's family
-(plain unless another is chosen) and a PLC card's function always hold a value, so requiring them lists
+(plain unless another is chosen), a PLC card's function and a channel's safe state (an output has the project's when it
+has none of its own, an input has none) always hold a value, so requiring them lists
 nothing; the screen says so.
 
 ## Severities

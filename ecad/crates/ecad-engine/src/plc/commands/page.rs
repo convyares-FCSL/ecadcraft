@@ -1,6 +1,6 @@
 //! `plcpage`: a new schematic page with every channel
 //! of a card not drawn yet as cells in rows, and the card body after the last cell when the body is
-//! drawn nowhere. One transaction.
+//! drawn nowhere; or with a node's head, its CPU or bus coupler. One transaction.
 //!
 //! # Semantics
 //! - The page goes after `after` (a page number as shown), else after the last page on which a card
@@ -35,11 +35,12 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
     vec![CommandSpec::new("plcpage", "Make Card Page", typed::<Plcpage>).noundo()]
 }
 
-/// A new page with every channel of a PLC card not drawn yet, and the card's body. One transaction.
+/// A new page with every channel of a PLC slot not drawn yet and the slot's body, or with a node's CPU or bus coupler.
+/// One transaction.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlcpageParams {
-    /// The card: an ID or a tag.
+    /// The slot or the node: an ID or a tag.
     pub card: String,
     /// The page number the new page goes after (absent: after the rack's last card page).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -55,7 +56,7 @@ pub struct PlcpageReply {
     pub number: String,
     /// Its title.
     pub title: String,
-    /// The card.
+    /// The slot or the node.
     pub card: DeviceId,
     /// Its tag.
     pub tag: String,
@@ -68,7 +69,7 @@ pub struct PlcpageReply {
 }
 impl Reply for PlcpageReply {}
 
-/// `plcpage`: a new page for a card's channels.
+/// `plcpage`: a new page for a slot's channels or a node.
 pub enum Plcpage {}
 impl Request for Plcpage {
     const ID: &'static str = "plcpage";
