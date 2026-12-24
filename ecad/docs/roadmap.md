@@ -224,7 +224,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-22 | Jumper bar, bridge and link each mean one thing in the lists, the printed plan and the CSV | Three words used for each other | Review |
 | TER-23 | A strip's parts typed under a heading per item, with supplier, pack and description; terminal type and part number as two columns in the plan | "End stop maker"; two fields only | Review |
 | TER-29 | A whole multi-level terminal (level All) placed on wires that run down the page is turned with them | Its clamps are left and right, so the wires slant to them | Use |
-| TER-31 | A PE terminal whose number is hidden shows one earth mark | Two of different sizes, one on the other: its symbol's own and the one a level without a number gets | Use |
 | TER-32 | A bridge drawn on a page between two clamp 2 points of fuse or disconnect terminals runs below them | It goes up from the clamp, so its line runs through the fuses and their ratings | Use |
 
 **Wires and cables**
