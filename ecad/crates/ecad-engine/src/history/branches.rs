@@ -153,16 +153,7 @@ pub(crate) fn switch_to(p: &mut Project, pg: &mut Pages<'_>, id: BranchId) -> Re
     let seed = crate::project::session_seed();
     let ledger = p.ledger.clone();
     let v = p.storage.file.project_mut().ok_or_else(|| ProjectFileError::NoFileYet("Branches live in the project file. Save it first.".into()))?;
-    let (mut l, report) = v.switch_to(&ledger, id, seed)?;
-    // A branch started before the project had a page to draw on.
-    let head = l.head();
-    if report.damage.is_none() {
-        l.with_drawing_layer(|| v.point_state(BranchId::main_of(v.project_id().0), 1).ok(), crate::project::now_ms())
-            .map_err(|e| ProjectFileError::Other(e.to_string()))?;
-    }
-    if l.head() != head {
-        pg.echo(crate::project::open::PUT_BACK);
-    }
+    let (l, report) = v.switch_to(&ledger, id, seed)?;
     let high = v.base_tag_high().clone();
     p.adopt_branch(pg, l, high).map_err(|e| ProjectFileError::Other(e.to_string()))?;
     if let Some(d) = report.damage {
