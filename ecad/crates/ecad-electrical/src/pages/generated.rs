@@ -982,7 +982,6 @@ impl CableListLayout {
                 C::FromLocation => location(&r.from_location, &r.planned[0]),
                 C::ToLocation => location(&r.to_location, &r.planned[1]),
                 C::Length => blank(&r.length),
-                C::Designation => blank(&r.designation),
             }
         };
         self.columns.iter().map(|c| cell(*c)).collect()

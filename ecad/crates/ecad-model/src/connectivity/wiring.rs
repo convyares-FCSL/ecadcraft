@@ -139,7 +139,13 @@ pub struct PotentialDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(label = "fed by")]
     pub fed_by: Option<crate::DeviceId>,
+    /// What a person says of it (`55-0-55, centre tapped`): shown in the table, read for nothing else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<PotentialText>,
 }
+
+/// What a person says of a potential, one line.
+pub type PotentialText = crate::naming::text::Text<255>;
 
 crate::word_enum! {
     /// What a potential is in a circuit.
@@ -327,6 +333,7 @@ fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool, kind: Potentia
         checked: true,
         kind: Some(kind),
         fed_by: None,
+        description: None,
     }
 }
 

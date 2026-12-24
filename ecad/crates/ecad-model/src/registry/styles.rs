@@ -244,6 +244,14 @@ pub fn field_of<'a>(doc: &'a Document, cat: &Catalogue, id: &StyleRef, key: &str
     Some(field(doc, cat, id, f, over))
 }
 
+/// The word a **Custom** style is shown by.
+pub const CUSTOM: &str = "Custom";
+
+/// Whether `id` is the values typed for one object ([`ms::RecordKind::Custom`]), on no list.
+pub fn is_custom(doc: &Document, cat: &Catalogue, id: &StyleRef) -> bool {
+    record(doc, StyleLayer::Project, cat.catalogue, id).is_some_and(|r| r.kind == ms::RecordKind::Custom)
+}
+
 /// The style a choice entry resolves to at `at`: its stored ID when it names a style, else the
 /// entry's built-in.
 pub fn chosen(doc: &Document, entry: &Entry, at: Scope) -> StyleRef {
@@ -304,11 +312,14 @@ fn shown_name(n: &str) -> String {
 }
 
 /// The name of style `id` in `cat`: the project record's, the standard's, the built-in's, else its
-/// ID.
+/// ID; [`CUSTOM`] for one object's own values.
 pub fn name(doc: &Document, cat: &Catalogue, id: &StyleRef) -> String {
     let named = |l| record(doc, l, cat.catalogue, id).and_then(|r| r.name.as_ref()).map(|n| n.as_str());
     if let Some(n) = named(StyleLayer::Project).or_else(|| named(StyleLayer::Standard)) {
         return shown_name(n);
+    }
+    if is_custom(doc, cat, id) {
+        return CUSTOM.to_string();
     }
     match cat.builtin(id) {
         Some(b) => b.name.to_string(),
@@ -318,7 +329,7 @@ pub fn name(doc: &Document, cat: &Catalogue, id: &StyleRef) -> String {
 
 /// The styles of `cat`: built-in first (in the catalogue's order), then the standard's own, then
 /// the project's own, each group by name. An own style the standard holds is listed once, as the
-/// standard's, also when the project overrides fields of it.
+/// standard's, also when the project overrides fields of it. One object's own values ([`is_custom`]) are not listed.
 pub fn rows(doc: &Document, cat: &Catalogue) -> Vec<Row> {
     let has = |l, id: &StyleRef| record(doc, l, cat.catalogue, id).is_some();
     let mut out: Vec<Row> = cat
@@ -332,7 +343,7 @@ pub fn rows(doc: &Document, cat: &Catalogue) -> Vec<Row> {
         .collect();
     let own = |l: StyleLayer, layer: Layer, skip: &dyn Fn(&StyleRef) -> bool| -> Vec<Row> {
         let mut v: Vec<Row> = records(doc, l, cat.catalogue)
-            .filter(|(id, _)| cat.builtin(id).is_none() && !skip(id))
+            .filter(|(id, r)| r.kind.is_listed() && cat.builtin(id).is_none() && !skip(id))
             .map(|(id, _)| Row { name: name(doc, cat, id), id: id.clone(), layer, overridden: false })
             .collect();
         v.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then(a.id.cmp(&b.id)));
@@ -375,7 +386,7 @@ pub fn ids(doc: &Document, cat: &Catalogue) -> Vec<StyleRef> {
     out.extend(records(doc, StyleLayer::Standard, cat.catalogue).filter(|(id, _)| cat.builtin(id).is_none()).map(|(id, _)| id.clone()));
     out.extend(
         records(doc, StyleLayer::Project, cat.catalogue)
-            .filter(|(id, _)| cat.builtin(id).is_none() && record(doc, StyleLayer::Standard, cat.catalogue, id).is_none())
+            .filter(|(id, r)| r.kind.is_listed() && cat.builtin(id).is_none() && record(doc, StyleLayer::Standard, cat.catalogue, id).is_none())
             .map(|(id, _)| id.clone()),
     );
     out

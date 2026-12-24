@@ -35,7 +35,15 @@ fn a_gland_type_and_a_cables_ends_are_shown_raw_and_readable() {
         to: EndPlan { gland: EndGland::None, ..EndPlan::default() },
     };
     let cable = Op::CreateCable { id: IdAllocator::seeded(0x91).fresh(), cable: Cable { ends: Box::new(ends), ..Cable::default() } };
-    l.commit(Author::User, "glands", vec![style, cable]).unwrap();
+    // The values typed for one cable: a record that says it is that cable's own.
+    let own = Op::SetStyle {
+        layer: StyleLayer::Project,
+        catalogue: StyleCatalogue::Cable,
+        id: StyleRef::Own(0x92),
+        before: None,
+        after: Some(StyleRecord::custom(StyleBody::empty(StyleCatalogue::Cable))),
+    };
+    l.commit(Author::User, "glands", vec![style, cable, own]).unwrap();
     let path = written(&dir, &l);
 
     let src = FileSource::from_path(&path);
@@ -45,9 +53,15 @@ fn a_gland_type_and_a_cables_ends_are_shown_raw_and_readable() {
     let key = rows["ok"]["rows"].as_array().and_then(|r| r.last()).and_then(|r| r["key"].as_str()).map(str::to_string).expect("the last transaction");
     let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
     let text = readable["ok"]["decoded"].to_string();
-    for want in
-        ["Shield gland", "\"diameter_from\":7.5", "\"diameter_to\":13", "\"for_shielded\":true", "\"shield_inside\":true", "\"gland\":\"none\""]
-    {
+    for want in [
+        "Shield gland",
+        "\"kind\":\"custom\"",
+        "\"diameter_from\":7.5",
+        "\"diameter_to\":13",
+        "\"for_shielded\":true",
+        "\"shield_inside\":true",
+        "\"gland\":\"none\"",
+    ] {
         assert!(text.contains(want), "{want} in the readable record: {text}");
     }
     let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));

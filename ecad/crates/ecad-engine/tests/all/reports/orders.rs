@@ -103,7 +103,7 @@ fn typed_orders_survive_saving_and_a_merge() {
     let (tb, tape) = (row_id(&mut h, Group::Location, "TB-1"), row_id(&mut h, Group::Location, "TAPE-9"));
     raw(&mut h, "branch", json!({"name": "S"})).unwrap();
     raw(&mut h, "bomorder", json!({"row": tb, "order": "1 pack of 10"})).unwrap();
-    raw(&mut h, "switchbranch", json!({"branch": "main", "save": true})).unwrap();
+    raw(&mut h, "switchbranch", json!({"branch": "main"})).unwrap();
     raw(&mut h, "bomorder", json!({"row": tape, "order": "2 rolls"})).unwrap();
     let r = raw(&mut h, "merge", json!({"from": "S"})).unwrap();
     assert_eq!(r["merged"], json!(true), "orders on two rows are no conflict: {r}");
@@ -113,7 +113,7 @@ fn typed_orders_survive_saving_and_a_merge() {
     // Both typed the same row: a person chooses.
     raw(&mut h, "branch", json!({"name": "T"})).unwrap();
     raw(&mut h, "bomorder", json!({"row": tb, "order": "9"})).unwrap();
-    raw(&mut h, "switchbranch", json!({"branch": "main", "save": true})).unwrap();
+    raw(&mut h, "switchbranch", json!({"branch": "main"})).unwrap();
     raw(&mut h, "bomorder", json!({"row": tb, "order": "2 packs of 5"})).unwrap();
     let pv = raw(&mut h, "merge", json!({"from": "T", "preview": true})).unwrap();
     assert_eq!(pv["conflicts"].as_array().map(Vec::len), Some(1), "{pv}");

@@ -138,6 +138,7 @@ nets are numbered, and, when typed:
   **earth** (`PE`). [Power](power.md) walks only line potentials and those with no kind, so a `0V`
   shared by two power supplies never puts one supply's loads under the other. A new project's table
   has `L`, `L1`–`L3` and `24V` as line, `N` and `0V` as return and `PE` as earth.
+- **Description**: what it is, in your own words (`55-0-55, centre tapped`). Nothing reads it.
 - **Fed by**: the device that feeds it, for a potential drawn on several pages without continuation
   arrows to its source and with more than one supply. Empty: Power finds the source from the wires.
 
@@ -165,7 +166,7 @@ unless you clear it, and the table shows which are cleared. A row about two pote
 others joined through it are still reported. Its volt drops are still worked out and shown. A release names the potentials
 left out, beside the checks that are off ([Checks](checks.md)).
 
-**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Prefix, Numbered (a toggle), Voltage, Voltage from (`none`, `Incoming supply` or `Own`), Check (a tick), Kind (picked from `none`, `line`, `return` or
+**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Description, Prefix, Numbered (a toggle), Voltage, Voltage from (`none`, `Incoming supply` or `Own`), Check (a tick), Kind (picked from `none`, `line`, `return` or
 `earth`; none is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each: select
 a cell and type (or Enter, F2 or a double-click first), then Enter. A refusal shows under the cell. Editing a name renames the
 potential (below); a name already in the table asks `24V is a potential already. Merge 24VDC into it?` with
@@ -178,7 +179,7 @@ potentials**, which opens this table.
 Typed: `setdefault {"key":"wiring.incoming_supply","value":"480/277 V 3~ 60 Hz"}` picks the incoming supply (`"none"` for
 not chosen, `"level":"standard"` for the company's). `wiresettings {}` shows it, the usual ones and which rows follow it.
 `wiresettings {"potentials": [...]}` writes the whole table; each row is
-`{"name", "prefix", "numbered"?, "supply"?, "follows_incoming"?, "checked"?, "kind"?, "fed_by"?}` (`fed_by` is a tag such as
+`{"name", "prefix", "numbered"?, "supply"?, "follows_incoming"?, "checked"?, "kind"?, "fed_by"?, "description"?}` (`fed_by` is a tag such as
 `-G01`). `"follows_incoming": true` takes the incoming supply, with `supply` left out; `"checked": false` leaves the
 potential out of the checks.
 A row that wires carry cannot be left out: `L1 is on 38 wires. Rename it into another potential, or

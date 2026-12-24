@@ -649,7 +649,9 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
             .map(|(i, m)| m.label_str().map_or_else(|| (i + 1).to_string(), str::to_string))
             .collect()
     });
-    if !drains.is_empty() && shield(doc, k).is_none_or(|(s, _)| s == Shield::None) {
+    // A cable with values of its own that do not say its shield is not judged on it.
+    let unsaid = || crate::styles::custom::shield_unsaid(doc, k);
+    if !drains.is_empty() && shield(doc, k).is_none_or(|(s, _)| s == Shield::None) && !unsaid() {
         out.push(Check {
             kind: Kind::CableDrainUnshielded,
             page: None,
@@ -712,9 +714,11 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
             fix: Some(Fix::UseDrawing(k, side)),
         });
     }
-    // A drawn end with no gland, where the cable's diameter is known; an end marked as having none is right.
+    // A drawn end with no gland, where the cable's diameter is known and there are glands to choose from; an end marked as having none is right.
     for side in Side::BOTH {
-        if let Some(glands::AtEnd::NotChosen(why @ glands::NotChosen::NoneSuits(..))) = glands::at(doc, k, side) {
+        if let Some(glands::AtEnd::NotChosen(why @ glands::NotChosen::NoneSuits(..))) = glands::at(doc, k, side)
+            && let Some(why) = why.said()
+        {
             out.push(Check {
                 kind: Kind::NoGland,
                 page,
@@ -723,7 +727,7 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
                 said: Sentence::new("{name} has no gland at the {end}: {why}.")
                     .with("name", Fill::own(name.clone()))
                     .with("end", Fill::Word(side.words()))
-                    .with("why", why.said()),
+                    .with("why", why),
                 fix: Some(Fix::ShowCableField(k, CableField::Gland(side))),
             });
         }

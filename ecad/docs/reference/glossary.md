@@ -65,6 +65,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **assign** | Make wires the cores of an existing cable, by slashing them or with **Add to cable**. |
 | **planned end** | Where each end of a cable is meant to be, as a function and location (`=PUMP +CAB1` at the cabinet end), set before it is drawn. |
 | **gland** | The cable gland at an end of a cable. A **gland type** (`GlandType`) is a library entry: its gland size (`M20`), the cable diameters it takes, whether it is for shielded or armoured cable, and its part. An end's gland is **picked** by hand, **chosen by rule**, or there is none (`EndGland`). |
+| **custom type** | The values typed for one cable, one wire or the gland at one cable end, instead of a type from the list: a style record of the kind `custom` (`RecordKind`), on no list. **Save as type** names it and puts it there. |
 | **shield connected inside** | A cable end whose shield is joined to earth inside the enclosure, not in the gland. |
 | **drawing order** | Page in book order, then column, then row of the sheet grid, then top to bottom and left to right inside a cell. Renumber and Finalise number in it. |
 | **fixed** | A tag or wire number chosen by hand that Renumber and Finalise never change (`F`). Typing a tag fixes it. |

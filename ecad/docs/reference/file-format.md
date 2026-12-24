@@ -373,7 +373,8 @@ breaks a rule here is a read error, naming the field.
   `symbol.<library>/<definition>.description` (or `.rating`).
 - A **potential** (a row of `wiring.potentials`) has an `id`, which a wire, a route and a wire type name in their
   `potential`. `prefix` (24 characters) is left out when its numbers have none, as is `unclassified_prefix`. Left out
-  when not typed: `supply`, `kind` (`line`, `return`, `earth`) and `fed_by` (a device ID). `follows_incoming` is `true`
+  when not typed: `supply`, `kind` (`line`, `return`, `earth`), `fed_by` (a device ID) and `description`, what a person
+  says of it (1 to 255 characters on one line). `follows_incoming` is `true`
   when its supply is the project's incoming one, else left out; `checked` is `false` when the checks on supplies and
   joins leave it out, else left out. A single-phase supply (`ac1`) may have `line_to_line`, the voltage between its two
   lines.
@@ -490,8 +491,10 @@ Each field is left out while empty.
 - A cable's `from_end` (left out when none) is the device at its From end; every other core's end is placed by what it
   lands on. `ends` is `{"from"|"to": {"gland", "shield_inside", "location", "function"}}`, each left out while empty: a
   `gland` is `{"type": "<gland type id>"}` for one picked or `"none"`, left out when ECAD chooses it.
-- A cable's `designation` has at most 100 characters. Its `form` (`slash` or `text`, left out when it follows the
+- A cable's `form` (`slash` or `text`, left out when it follows the
   project's) is how it is drawn.
+- A style record has `kind`, `custom` for the values typed for one cable, wire or cable end (left out for a type on the
+  lists): it has no name, is in the project's styles only, and is deleted when nothing uses it.
 - A gland type (the style catalogue `gland`) has `size`, `diameter_from` and `diameter_to` (mm), `for_shielded`,
   `for_armoured` and `part`, each left out when not set. A cable type has `armoured`.
 

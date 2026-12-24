@@ -2404,7 +2404,7 @@
     "status": "draft"
   },
   "commands.tools.set_a_property_such_as_the": {
-    "en": "Set a property such as the tag, or a cable's designation or type (opens the ECAD command field)",
+    "en": "Set a property such as the tag, or a cable's type (opens the ECAD command field)",
     "status": "draft"
   },
   "commands.tools.set_property": {
@@ -6365,10 +6365,6 @@
   },
   "reports.detail.updates": {
     "en": "Updates",
-    "status": "draft"
-  },
-  "reports.headers.designation": {
-    "en": "Designation",
     "status": "draft"
   },
   "reports.headers.from_location": {

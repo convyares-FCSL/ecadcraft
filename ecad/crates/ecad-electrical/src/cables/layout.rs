@@ -5,7 +5,7 @@
 //!
 //! # Semantics
 //! - Everything here is computed from the document every time a page is projected and is never
-//!   stored. It reads the members' `core`, the cable's `tag`, `designation`
+//!   stored. It reads the members' `core`, the cable's `tag`
 //!   and `type`, the conductors' `tag`, the routes, the slashes and the cable's `reference`
 //!   representations (one Point item each).
 //! - Sizes are drawing units, laid out from the `CableText` text style's height ([`label_height`],
@@ -733,7 +733,6 @@ fn label_box(doc: &Document, cable: CableId, trunk: &[Pt], tol: f64, measure: &d
     let cab = doc.cables().get(&cable);
     let get = |k: &str| cab.and_then(|c| c.get(k)).filter(|v| !v.is_empty()).map(|v| shorten(v, MAX_SHOWN_CHARS));
     let mut lines = vec![get("tag").unwrap_or_else(|| "?".to_string())];
-    lines.extend(get("designation"));
     lines.extend(get("type"));
     let h = label_height(doc, look);
     let widths: Vec<f64> = lines.iter().map(|l| measure(l) * h).collect();

@@ -421,6 +421,8 @@ pub struct CableRow {
     pub cable: CableId,
     pub tag: Option<String>,
     pub kind: Option<String>,
+    /// Its type is values typed for it alone (**Custom**): nothing asks for the ones left blank.
+    pub custom: bool,
     pub cores: usize,
     pub from_location: Option<String>,
     pub to_location: Option<String>,
@@ -436,7 +438,6 @@ pub struct CableRow {
     /// How the BOM counts it.
     pub buys: supply::CableBuys,
     pub length: Option<String>,
-    pub designation: Option<String>,
     pub go: Option<(PageId, Pt)>,
     /// How its members meet its core offer.
     pub count: crate::cables::cores::CoreCount,

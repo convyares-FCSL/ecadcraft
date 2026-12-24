@@ -1,9 +1,9 @@
 //! Gland types: the `gland` catalogue.
 //!
 //! A gland type holds what a cable end needs to know of a gland: its size, the outer diameters it takes, whether it is
-//! for a shielded or an armoured cable, and the part it is bought as. The **standard sizes** are built in, with the
-//! diameters every manufacturer compared takes (`defaults/glands.toml`); they have no part. A project or a standard adds
-//! its own, or gives a standard size a part.
+//! for a shielded or an armoured cable, and the part it is bought as. The **standard sizes** are built in, as a size and
+//! nothing else (`defaults/glands.toml`): the diameters are a manufacturer's, so a project or a standard gives a size its
+//! part and diameters, or adds types of its own.
 //!
 //! Which gland type an end has is [`crate::cables::glands`].
 
@@ -58,10 +58,6 @@ const fn standard(id: &'static str, name: &'static str) -> Builtin {
     Builtin { id, name, slot: Slot::new(&crate::defaults::data::DATA) }
 }
 
-/// How many of [`BUILTINS`], from the first, are metric: the sizes ECAD chooses from. The PG sizes after them are the
-/// older thread, picked by hand.
-const METRIC: usize = 8;
-
 /// The standard sizes, metric then PG.
 static BUILTINS: [Builtin; 18] = [
     standard("m12", "M12"),
@@ -104,21 +100,6 @@ pub static CATALOGUE: Catalogue = Catalogue {
     implicit: ecad_model::registry::styles::no_implicit,
     reach: ecad_model::registry::styles::no_reach,
 };
-
-/// Whether ECAD may choose type `id` by itself: a metric standard size, or any type the project or its standard holds a
-/// record of.
-pub(crate) fn may_be_chosen(doc: &Document, id: &StyleRef) -> bool {
-    let metric = |w: &str| BUILTINS.iter().take(METRIC).any(|b| b.id == w);
-    match id {
-        StyleRef::Own(_) => true,
-        StyleRef::Builtin(w) => {
-            metric(w)
-                || [ecad_model::StyleLayer::Project, ecad_model::StyleLayer::Standard]
-                    .into_iter()
-                    .any(|l| ecad_model::registry::styles::record(doc, l, CATALOGUE.catalogue, id).is_some())
-        }
-    }
-}
 
 /// The value field `key` of a gland style record holds.
 fn body<'a>(_: &'a Document, b: &'a StyleBody, key: &str) -> Option<Value<'a>> {

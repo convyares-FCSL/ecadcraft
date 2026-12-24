@@ -315,7 +315,7 @@ pub const RESERVED_ON: &[(Holder, PropKey)] = &[
     // `Cable.description`, as a device's are.
     (Holder::Cable, TAG),
     (Holder::Cable, PropKey(crate::objects::devices::DESCRIPTION_KEY)),
-    // A cable's planned ends and its designation are `Cable.ends` and `Cable.designation`.
+    // A cable's planned ends are `Cable.ends`.
     (Holder::Cable, PropKey("gland.from")),
     (Holder::Cable, PropKey("gland.to")),
     (Holder::Cable, PropKey("end.from.shield_inside")),
@@ -324,7 +324,6 @@ pub const RESERVED_ON: &[(Holder, PropKey)] = &[
     (Holder::Cable, PropKey("end.from.function")),
     (Holder::Cable, PropKey("end.to.location")),
     (Holder::Cable, PropKey("end.to.function")),
-    (Holder::Cable, PropKey(crate::document::doc::cable::DESIGNATION_KEY)),
     // A cable's type as written is `Cable.type_text` (its notation's cores `Cable.type_cores`).
     (Holder::Cable, PropKey(crate::document::doc::cable::TYPE_KEY)),
     // A terminal strip's offer is `TerminalStrip.offer`.

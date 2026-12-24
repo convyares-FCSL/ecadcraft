@@ -1,6 +1,5 @@
-//! Gland types: the `gland` catalogue's typed record. A gland type is a cable gland as it is bought or, for a
-//! standard size, as every manufacturer makes it: its size, the cable diameters it takes, whether it is for a shielded
-//! or an armoured cable, and its part.
+//! Gland types: the `gland` catalogue's typed record. A gland type is a cable gland as it is bought: its size, the cable
+//! diameters it takes, whether it is for a shielded or an armoured cable, and its part. A standard size is its size only.
 //!
 //! What a type means for a cable end (which one is chosen, whether one suits) is `ecad-electrical`'s `cables::glands`.
 

@@ -5,7 +5,7 @@
 //!
 //! Fixture H: two drawn components with connection points at x = 0 and x = 120,
 //! y = 0, 5, 10, 15; four attached wires W1–W4 between them; the slash C1 from (58,-3) to (62,18),
-//! with designation `MOTOR M1` and type `4/C #10`.
+//! with type `4/C #10`.
 //!
 //! Contract tests for the look of a cable and its cores. Reference ends use a
 //! `reference` representation of the cable holding one Point item, built directly here (the
@@ -87,7 +87,6 @@ fn fixture(right: bool) -> Fx {
         wires.push(w);
     }
     let c1: CableId = id(&h.run("cableslash", json!({"from": [58, -3], "to": [62, 18], "tag": "C1"})).unwrap(), "cable");
-    h.run("setprop", json!({"cable": c1.hex(), "key": "designation", "value": "MOTOR M1"})).unwrap();
     h.run("setprop", json!({"cable": c1.hex(), "key": "type", "value": "4/C #10"})).unwrap();
     h.run("zoom", json!({"mode": "window", "p1": [-20, -30], "p2": [140, 50]})).unwrap();
     let wires = [wires[0], wires[1], wires[2], wires[3]];
@@ -468,7 +467,7 @@ fn fan_is_the_worked_example() {
             other => panic!("{other:?}"),
         })
         .collect();
-    assert_eq!(lines, ["-C01", "MOTOR M1", "4/C #10"]);
+    assert_eq!(lines, ["-C01", "4/C #10"]);
     // Labels at the tail start: on the left, `1` right-aligned at x = 19, `W1` further left.
     let text = |role: Role, value: &str| -> Pt {
         fan.parts
@@ -588,7 +587,7 @@ fn switching_stays_presentation_only() {
     assert_eq!(f.h.p(|p| p.unsaved_transactions()), unsaved);
 }
 
-/// Hover names cores, designation, type and reference ends; the debugger trail labels a
+/// Hover names cores, type and reference ends; the debugger trail labels a
 /// member with its core.
 #[test]
 fn hover_and_trail_show_cores() {
@@ -601,7 +600,7 @@ fn hover_and_trail_show_cores() {
     let slash = f.h.doc().representations().values().find(|r| r.subject == Subject::Cable(f.c1)).unwrap().items[0];
     let h_slash = f.h.handle_of(f.page, slash);
     let lines = f.h.p(|p| hover_lines(p, uid, h_slash)).unwrap();
-    for want in ["Designation: MOTOR M1", "Cable type: 4/C #10", "  W3  core 3", "  W1"] {
+    for want in ["Cable type: 4/C #10", "  W3  core 3", "  W1"] {
         assert!(lines.iter().any(|l| l == want), "{want} in {lines:?}");
     }
     // A tail in fan view.
@@ -953,7 +952,6 @@ fn fixture_on(mut h: H, left: bool, right: bool) -> FxCores {
         wires.push(w);
     }
     let c1: CableId = id(&h.run("cableslash", json!({"from": [58, -3], "to": [62, 18], "tag": "C1"})).unwrap(), "cable");
-    h.run("setprop", json!({"cable": c1.hex(), "key": "designation", "value": "MOTOR M1"})).unwrap();
     h.run("setprop", json!({"cable": c1.hex(), "key": "type", "value": "4/C #10"})).unwrap();
     h.run("zoom", json!({"mode": "window", "p1": [-30, -30], "p2": [140, 50]})).unwrap();
     FxCores { h, page, c1, wires }
@@ -1514,7 +1512,7 @@ fn moving_and_extra_references() {
 
 /// Labels stored by another route (bypassing `cablecore`): the longest a core label holds (32
 /// characters; longer labels or control characters do not store), only spaces, empty cable tag and
-/// wire tag, a 1000-character designation. Both views draw them whole, shortened or not at all,
+/// wire tag, a 1000-character type. Both views draw them whole, shortened or not at all,
 /// never panic, and the projection stays consistent.
 #[test]
 fn long_and_empty_labels_draw_safely_in_both_views() {
@@ -1525,10 +1523,9 @@ fn long_and_empty_labels_draw_safely_in_both_views() {
     store_core_raw(&mut f.h, f.c1, 2, Some("   "));
     store_core_raw(&mut f.h, f.c1, 3, Some(""));
     f.h.run("setprop", json!({"cable": f.c1.hex(), "key": "tag", "value": ""})).ok();
-    // The longest designation a cable holds (a longer one is refused).
-    f.h.run("setprop", json!({"cable": f.c1.hex(), "key": "designation", "value": "D".repeat(ecad_model::document::doc::cable::MAX_DESIGNATION)}))
-        .unwrap();
-    assert!(f.h.run("setprop", json!({"cable": f.c1.hex(), "key": "designation", "value": "D".repeat(1000)})).is_err());
+    // The longest type a cable holds (a longer one is refused).
+    f.h.run("setprop", json!({"cable": f.c1.hex(), "key": "type", "value": "D".repeat(ecad_model::document::doc::cable::MAX_TYPE_TEXT)})).unwrap();
+    assert!(f.h.run("setprop", json!({"cable": f.c1.hex(), "key": "type", "value": "D".repeat(1000)})).is_err());
     f.h.run("wirenumber", json!({"wire": f.wires[1].hex(), "value": ""})).ok();
     f.h.run("wirenumber", json!({"wire": f.wires[2].hex(), "value": "T".repeat(24)})).unwrap();
     f.h.check();
@@ -1545,7 +1542,7 @@ fn long_and_empty_labels_draw_safely_in_both_views() {
         assert!(texts.iter().all(|t| !t.chars().any(char::is_control)), "{texts:?}");
         if fan_view {
             assert!(texts.contains(&"T".repeat(24)), "a 24-character wire number shown whole: {texts:?}");
-            assert!(texts.contains(&shown24("D")), "designation shortened to 24: {texts:?}");
+            assert!(texts.contains(&shown24("D")), "type shortened to 24: {texts:?}");
             let d = fan(&mut f.h, f.page, f.c1);
             assert!(all_finite(&d));
             // The tails are long enough for the longest labels on their side.
@@ -1573,7 +1570,7 @@ fn long_and_empty_labels_draw_safely_in_both_views() {
     f.h.check();
 }
 
-/// An empty cable tag shows `?` in the label box; a cable with no designation or type has a
+/// An empty cable tag shows `?` in the label box; a cable with no type has a
 /// one-line box.
 #[test]
 fn unnamed_cable_box_shows_a_question_mark() {

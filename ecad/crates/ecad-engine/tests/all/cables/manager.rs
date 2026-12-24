@@ -491,6 +491,8 @@ fn an_end_no_gland_type_suits_is_noted_once_it_is_drawn() {
     let mut h = H::new(5916);
     let ty = h.run("setstyle", json!({"catalogue": "cable", "new": true, "name": "Synth thick", "fields": {"size": "1.5"}})).unwrap();
     let k = new_cable(&mut h, json!({"cable_type": ty["id"]}));
+    // The glands this project has the diameters of.
+    h.run("setstyle", json!({"catalogue": "gland", "name": "M20", "fields": {"diameter_from": 7, "diameter_to": 13}})).unwrap();
     let diameter = |h: &mut H, d: &str| {
         h.run("setstyle", json!({"catalogue": "cable", "id": ty["id"], "fields": {"outer_diameter": d}})).unwrap();
     };
@@ -1502,6 +1504,9 @@ fn more_wires_than_free_cores_at_the_tool_is_refused_and_writes_nothing() {
 fn a_gland_picked_on_an_end_stays_and_the_other_follows_the_cable_type() {
     let mut h = H::new(59_907);
     let ty = synth_type(&mut h, "Synth Gland", json!({"cores": "3G", "size": "1.5", "outer_diameter": "11"}));
+    for (size, from, to) in [("M16", 5, 10), ("M20", 7, 13)] {
+        h.run("setstyle", json!({"catalogue": "gland", "name": size, "fields": {"diameter_from": from, "diameter_to": to}})).unwrap();
+    }
     let k = new_cable_json(&mut h, json!({"cable_type": ty}));
     let doc = h.doc();
     for s in Side::BOTH {

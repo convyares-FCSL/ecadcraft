@@ -538,12 +538,12 @@ pub(crate) struct Categorised {
     pub message: Option<String>,
 }
 
-/// `category`: the wires' own category `value` (an ID or a name;
+/// `category`: the wires' own category `value` (an ID or a name, or `custom` for values of each wire's own;
 /// `None` clears it).
 ///
 /// # Errors
 /// No such wire; no such category.
-pub(crate) fn category(doc: &Document, wires: Wires, value: Option<&str>) -> Result<Categorised, CmdError> {
+pub(crate) fn category(doc: &Document, ids: &mut ecad_model::IdAllocator, wires: Wires, value: Option<&str>) -> Result<Categorised, CmdError> {
     let conductors: Vec<WireId> = match wires {
         Wires::One(c) => vec![c],
         Wires::Net(c) => {
@@ -552,6 +552,9 @@ pub(crate) fn category(doc: &Document, wires: Wires, value: Option<&str>) -> Res
         }
         Wires::Many(v) => v,
     };
+    if value.is_some_and(crate::styles::custom::is_word) {
+        return custom(doc, ids, &conductors);
+    }
     let id = match value {
         Some(v) => Some(crate::styles::find(doc, &crate::styles::wire::CATALOGUE, v)?),
         None => None,
@@ -562,6 +565,23 @@ pub(crate) fn category(doc: &Document, wires: Wires, value: Option<&str>) -> Res
         None => "Clear category".into(),
     };
     Ok(Categorised { ops, label, wires: conductors.len(), category: id, message })
+}
+
+/// [`category`] with `custom`: each wire that has no values of its own yet gets an empty record for them.
+fn custom(doc: &Document, ids: &mut ecad_model::IdAllocator, wires: &[WireId]) -> Result<Categorised, CmdError> {
+    use crate::styles::custom::{On, make};
+    let mut ops = Vec::new();
+    let mut last = None;
+    for w in wires {
+        let before = doc.wires().get(w).ok_or(CmdError::NotFound(Noun::Wire))?;
+        let id = On::Wire(*w).values(doc).unwrap_or_else(|| {
+            let id = make(ids, ecad_model::objects::styles::StyleBody::Wire(Default::default()), &mut ops);
+            ops.push(Op::ModifyWire { id: *w, before: before.clone(), after: Wire { wire_type: Some(id.clone()), ..before.clone() } });
+            id
+        });
+        last = Some(id);
+    }
+    Ok(Categorised { ops, label: format!("Category {}", ecad_model::registry::styles::CUSTOM), wires: wires.len(), category: last, message: None })
 }
 
 /// One row of the potentials table as given: words not given are empty.
@@ -581,6 +601,8 @@ pub(crate) struct PotentialRow {
     pub kind: Option<wiring::PotentialKind>,
     /// The device typed as feeding it.
     pub fed_by: Option<ecad_model::DeviceId>,
+    /// What a person says of it; empty: nothing.
+    pub description: String,
     /// A colour or cross-section was given (they belong to wire categories now).
     pub colours: bool,
 }
@@ -670,6 +692,11 @@ pub(crate) fn wire_settings(
                 checked: r.checked,
                 kind: r.kind,
                 fed_by: r.fed_by,
+                description: Some(r.description.trim())
+                    .filter(|d| !d.is_empty())
+                    .map(wiring::PotentialText::new)
+                    .transpose()
+                    .map_err(|e| CmdError::refused(format!("{name}: that description is refused: {e}.")))?,
                 prefix: wiring::valid_value("prefix", Some(r.prefix.trim())).map_err(|e| CmdError::refused(e.to_string()))?,
                 numbered: r.numbered.unwrap_or(true),
                 name,
@@ -823,6 +850,7 @@ pub(crate) fn settings(doc: &Document, registry: &ecad_model::registry::data::Re
                 follows_incoming: p.follows_incoming,
                 checked: p.checked,
                 kind: p.kind,
+                description: p.description.clone(),
                 fed_by: p.fed_by.filter(|d| doc.devices().contains_key(d)).map(|d| crate::devices::tags::tag_words(doc, d)),
             })
             .collect(),

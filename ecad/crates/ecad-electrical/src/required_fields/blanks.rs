@@ -226,13 +226,16 @@ impl Blanks {
                         .any(|side| matches!(crate::cables::glands::at(doc, *id, side), Some(crate::cables::glands::AtEnd::NotChosen(_)))),
                 );
             }
-            // Each cable type some cable uses, once.
+            // Each cable type some cable uses, once; values typed for one cable are left blank as the person likes.
             keep(&[Object::CableType], &mut c);
             let used: BTreeSet<&ecad_model::StyleRef> = doc
                 .cables()
                 .values()
                 .filter_map(|k| k.cable_type.as_ref())
-                .filter(|id| ecad_model::registry::styles::exists(doc, &crate::styles::cable::CATALOGUE, id))
+                .filter(|id| {
+                    let cat = &crate::styles::cable::CATALOGUE;
+                    ecad_model::registry::styles::exists(doc, cat, id) && !ecad_model::registry::styles::is_custom(doc, cat, id)
+                })
                 .collect();
             for id in used {
                 let has = |key: &str| crate::styles::cable::type_text(doc, id, key).is_some();

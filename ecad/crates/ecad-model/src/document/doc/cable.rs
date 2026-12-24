@@ -149,8 +149,6 @@ impl Core {
 
 /// The style-choice index key of a cable's cable type ([`Cable::cable_type`]); never a property.
 pub const CABLE_TYPE_KEY: &str = "cable_type";
-/// A cable's designation, its field [`Cable::designation`].
-pub const DESIGNATION_KEY: &str = "designation";
 /// A cable's type as the person wrote it, its field [`Cable::type_text`].
 pub const TYPE_KEY: &str = "type";
 
@@ -222,9 +220,6 @@ pub struct Cable {
     #[serde(default, skip_serializing_if = "CableEnds::is_empty")]
     #[merge(show = cable_ends_shown)]
     pub ends: Box<CableEnds>,
-    /// Its designation, as the cable list shows it (one line).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub designation: Option<CableDesignation>,
     /// Its type as the person wrote it (`YSLY-JZ 7G1.5`), one line: shown on the cable list and beside its slash,
     /// never read for meaning.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -245,8 +240,6 @@ pub struct Cable {
 pub const GLAND_KEY: &str = "gland";
 /// The word an end marked as having no gland is typed and shown by.
 pub const NO_GLAND: &str = "none";
-/// Most characters of a cable's designation.
-pub const MAX_DESIGNATION: usize = 100;
 
 /// The gland at one end of a cable.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -290,8 +283,6 @@ impl EndGland {
     }
 }
 
-/// A cable's designation, one line.
-pub type CableDesignation = crate::naming::text::Text<MAX_DESIGNATION>;
 /// Most characters of a cable's type as written.
 pub const MAX_TYPE_TEXT: usize = 64;
 /// A cable's type as written, one line.
@@ -416,7 +407,6 @@ impl Cable {
             PART_NUMBER_KEY => self.part.as_ref().and_then(|p| p.part_number()),
             SUPPLIER_KEY => self.part.as_ref().and_then(|p| p.supplier()),
             ARTICLE_KEY => self.part.as_ref().and_then(|p| p.order_code()),
-            DESIGNATION_KEY => self.designation.as_ref().map(|d| d.as_str()),
             TYPE_KEY => self.type_text.as_ref().map(|d| d.as_str()),
             // An end's gland, location and function are ids and its shield a tick: [`Cable::value`] gives them as text.
             k if end_key(k).is_some() => None,
@@ -451,9 +441,6 @@ impl Cable {
             }
             crate::objects::devices::DESCRIPTION_KEY => {
                 self.description = trimmed.map(crate::objects::devices::Description::new).transpose()?;
-            }
-            DESIGNATION_KEY => {
-                self.designation = trimmed.map(CableDesignation::new).transpose()?;
             }
             TYPE_KEY => {
                 self.type_text = trimmed.map(CableTypeText::new).transpose()?;
