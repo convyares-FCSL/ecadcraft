@@ -98,8 +98,10 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 
 | Word | Means |
 | --- | --- |
-| **function** | What a device is for (`=F1`, `=PUMPS`), the IEC 81346 `=` aspect. Stored on the device and set by you; a function box or page function proposes it when you place or move a symbol. Each function is an entry in the project's list (Settings ▸ Project info); renaming it there renames it everywhere. |
-| **location** | Where a device physically is (`+CP1`, `+FIELD`), the IEC 81346 `+` aspect. Stored on the device and set by you; a location box or page location proposes it when you place or move a symbol. A part of a device (a connector half, a field device's cabinet-side terminal blocks) may have its own. Each location is an entry in the project's list (Settings ▸ Project info); renaming it there renames it everywhere. |
+| **function** | What a device is for (`=F1`, `=PUMPS`), the IEC 81346 `=` aspect. Stored on the device and set by you; a function box or page function proposes it when you place or move a symbol. Functions are a tree: one can be inside another. Renaming one in Devices ▸ Structure renames it everywhere. |
+| **location** | Where a device physically is (`+CP1`, `+FIELD`), the IEC 81346 `+` aspect. Stored on the device and set by you; a location box or page location proposes it when you place or move a symbol. A part of a device (a connector half, a field device's cabinet-side terminal blocks) may have its own. Locations are a tree: one can be inside another. Renaming one in Devices ▸ Structure renames it everywhere. |
+| **full designation** | A location or function with every level above it, from the top down: `+SITE+ROOM+CP1`, `=PLANT=PUMPS`. What is shown and typed; never stored. |
+| **level** (of a designation) | One location or function of the tree, named by its own code (`+CP1`). At most 8 levels deep. A terminal block's level is another thing (below). |
 | **location box** | A dashed rectangle or closed polyline labelled `+…` (a function box: dash-dot, `=…`) on a page. It proposes its location or function for the symbols placed or moved into it; it never changes a device by itself. Innermost wins. |
 | **report** | A table derived from the project (BOM, wire report, cable report), shown and exported as CSV, never stored. |
 | **Print Book** | One PDF of every page (or a folder, or a page list) in book order, generated pages included. |

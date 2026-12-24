@@ -637,8 +637,8 @@ pub(super) fn revision_clash(ctx: &mut Ctx<'_, '_>, obj: Obj) -> Option<bool> {
     Some(matches!(ctx.ask(c), Some(Choice::Source)))
 }
 
-/// The project's own data: each list merges entry by entry (an entry changed on
-/// both sides differently is a conflict), the defaults field by field, the revision rows whole.
+/// The project's own data: each tree merges entry by entry and field by field (an entry's code, parent or
+/// descriptions changed on both sides differently is a conflict), the defaults field by field, the revision rows whole.
 pub(super) fn merge_project(
     ctx: &mut Ctx<'_, '_>, obj: Obj, a: &crate::Project, t: &crate::Project, s: &crate::Project, clash: Option<bool>,
 ) -> crate::Project {
@@ -681,20 +681,48 @@ pub(super) fn merge_project(
     }
 }
 
-/// One list of the project, merged by entry id: the target's order, then the source's new entries.
+/// One tree of the project, merged by entry id: an entry on all three sides field by field, one that a side added or
+/// took out whole.
 pub(super) fn merge_list<I: Copy + Ord + std::fmt::Display>(
     ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &[crate::ListEntry<I>], t: &[crate::ListEntry<I>], s: &[crate::ListEntry<I>],
 ) -> Vec<crate::ListEntry<I>> {
     let find = |l: &[crate::ListEntry<I>], id: I| l.iter().find(|e| e.id == id).cloned();
-    let mut ids: Vec<I> = t.iter().map(|e| e.id).collect();
-    ids.extend(s.iter().map(|e| e.id).filter(|id| !t.iter().any(|e| e.id == *id)));
-    ids.extend(a.iter().map(|e| e.id).filter(|id| !t.iter().chain(s).any(|e| e.id == *id)));
+    let ids: BTreeSet<I> = a.iter().chain(t).chain(s).map(|e| e.id).collect();
     let mut out = Vec::with_capacity(ids.len());
     for id in ids {
-        let v = field(ctx, obj, &format!("{what}.{id}"), format!("Project · {what} {id}"), &find(a, id), &find(t, id), &find(s, id), &|x| {
-            x.as_ref().map_or_else(|| "(removed)".to_string(), |e| format!("\"{}\"", e.code))
-        });
-        out.extend(v);
+        let (x, y, z) = (find(a, id), find(t, id), find(s, id));
+        let (key, name) =
+            (format!("{what}.{id}"), format!("Project · {what} {}", y.as_ref().or(z.as_ref()).or(x.as_ref()).map_or("", |e| e.code.as_str())));
+        let (Some(x), Some(y), Some(z)) = (&x, &y, &z) else {
+            out.extend(field(ctx, obj, &key, name, &x, &y, &z, &|e| {
+                e.as_ref().map_or_else(|| "(removed)".to_string(), |e| format!("\"{}\"", e.code))
+            }));
+            continue;
+        };
+        // A parent is shown by its full designation on the side that has it.
+        let under = |p: &Option<I>| {
+            p.map_or_else(
+                || "(top level)".to_string(),
+                |p| [t, s, a].into_iter().find_map(|l| crate::document::project::designation(l, p)).unwrap_or_else(|| p.to_string()),
+            )
+        };
+        let code = field(ctx, obj, &format!("{key}.code"), format!("{name} · code"), &x.code, &y.code, &z.code, &|c| format!("\"{c}\""));
+        let parent = field(ctx, obj, &format!("{key}.parent"), format!("{name} · parent"), &x.parent, &y.parent, &z.parent, &under);
+        let said = |d: &Vec<crate::ListDescription>| match d.as_slice() {
+            [] => "(none)".to_string(),
+            d => d.iter().map(|d| format!("\"{d}\"")).collect::<Vec<_>>().join(", "),
+        };
+        let descriptions = field(
+            ctx,
+            obj,
+            &format!("{key}.descriptions"),
+            format!("{name} · descriptions"),
+            &x.descriptions,
+            &y.descriptions,
+            &z.descriptions,
+            &said,
+        );
+        out.push(crate::ListEntry { id, parent, code, descriptions });
     }
     out
 }

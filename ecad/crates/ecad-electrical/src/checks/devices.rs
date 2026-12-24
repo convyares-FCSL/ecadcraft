@@ -280,14 +280,14 @@ pub(super) fn designation_checks(places: &mut Places<'_>, c: DeviceId, out: &mut
     }
 }
 
-/// The rows of the project's list: two entries of one aspect sharing a code.
+/// The rows of the project's trees: two entries of one aspect sharing a full designation.
 pub(crate) fn designation_rows(doc: &Document) -> Vec<Check> {
     use crate::locations::designations::{self as d, Aspect};
     let mut out = Vec::new();
     for a in Aspect::ALL {
         let mut seen: BTreeMap<String, Vec<About>> = BTreeMap::new();
         for e in d::entries(doc, a) {
-            seen.entry(e.code.to_uppercase()).or_default().extend(d::about_key(a, &e.key));
+            seen.entry(e.designation.to_uppercase()).or_default().extend(d::about_key(a, &e.key));
         }
         for (code, same) in seen {
             if same.len() > 1 {

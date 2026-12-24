@@ -149,10 +149,9 @@ have 2 digits`). A tag has no spaces: `-CONVEYOR MOTOR` is refused; put the word
 Any letters are accepted (`-SR01`, `-TB01`): IEC 81346 is the default, never the law. Devices and
 cables share one set of tags, so a device `-W01` and a cable `-W01` clash.
 
-**The tag on the drawing.** By default a symbol's tag carries its function and location where the symbol's box or
-page says otherwise (`=PUMP+CP1-K01`). Settings ▸ Standards ▸ Tags ▸ **Tag on the drawing** `bare` prints the tag
-alone (`-K01`) everywhere; the location and function boxes and the title block show where it is. Typed:
-`setdefault {"key": "tags.designation", "value": "bare"}` (`prefixed` goes back).
+**The tag on the drawing.** A symbol's tag carries its function and location only where the symbol's box or
+page says otherwise (`=PUMP+CP1-K01`). Settings ▸ Tags and numbering has a choice for each: the full designation, its own
+level alone, or none ([How a tag shows it](locations.md#how-a-tag-shows-it)).
 
 **Change a tag** with F2 (the selected device), the device wheel's **Edit tag**, or the Tag field
 in the inspector or in Project ▸ Devices. Every symbol on every page follows; one undo puts it

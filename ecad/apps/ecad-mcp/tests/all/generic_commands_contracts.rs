@@ -316,6 +316,11 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         c.exec("designationadd", json!({"aspect": "location", "code": "+CP2"}));
         json!({"aspect": "location", "from": "+CP1", "into": "+CP2"})
     }),
+    ("designationmove", |c, _| {
+        c.exec("designationadd", json!({"aspect": "location", "code": "+R1"}));
+        c.exec("designationadd", json!({"aspect": "location", "code": "+CP1"}));
+        json!({"aspect": "location", "from": "+CP1", "parent": "+R1"})
+    }),
     ("designationremove", |c, _| {
         c.exec("designationadd", json!({"aspect": "function", "code": "=SPARE"}));
         json!({"aspect": "function", "code": "=SPARE"})

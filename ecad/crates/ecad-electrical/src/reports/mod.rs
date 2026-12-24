@@ -1152,21 +1152,20 @@ impl Scope {
             // An underlay is a drawing, never a BOM item.
             Effect::Underlay { .. } => {}
             Effect::Project { before, after } => {
-                use crate::locations::designations::{Aspect, changed_codes, default_key};
-                if before.locations != after.locations || before.functions != after.functions {
-                    self.lists = true;
-                }
+                use crate::locations::designations::{Aspect, default_key};
                 // An item without its own location shows the project's.
                 if default_key(before, Aspect::Location) != default_key(after, Aspect::Location) {
                     self.project_location = true;
                 }
-                // A rename in the project's list re-keys its users' rows.
-                for a in Aspect::ALL {
-                    for k in changed_codes(before, after, a) {
-                        // The cables planning an end there show its new code.
-                        self.cables.extend(crate::cables::planning(doc, &k));
-                        self.renamed.insert(k);
-                    }
+            }
+            Effect::Designation { .. } => {
+                use crate::locations::designations::{Aspect, changed_entries};
+                self.lists = true;
+                // A rename or a move re-keys the rows of its users, and of those of every entry under it.
+                for k in Aspect::ALL.into_iter().flat_map(|a| changed_entries(doc, effect, a)) {
+                    // The cables planning an end there show its new code.
+                    self.cables.extend(crate::cables::planning(doc, &k));
+                    self.renamed.insert(k);
                 }
             }
             // A standard's value of a registry key reaches the same views.

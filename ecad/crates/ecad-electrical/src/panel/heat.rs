@@ -27,6 +27,7 @@ use ecad_model::objects::power::{Climate, HeatTransfer, SideFit, Stand};
 use ecad_model::{DeviceId, DeviceType, Document, EnclosureId};
 
 use crate::circuits::budget::{self, Budget};
+use crate::locations::designations::{self, Aspect};
 
 /// Watts per kelvin one m³/h of fan airflow removes: air's density (1.2 kg/m³) times its heat capacity
 /// (1005 J/(kg·K)), per hour.
@@ -283,9 +284,10 @@ pub fn budgets_with(doc: &Document, b: &budget::Budget) -> Vec<EnclosureBudget> 
         return Vec::new();
     }
     let mut out: Vec<EnclosureBudget> = super::enclosures(doc).filter_map(|(e, _)| enclosure_budget(doc, e, b)).collect();
+    let locations = designations::entries(doc, Aspect::Location);
     let order = |x: &EnclosureBudget| {
-        let loc = doc.enclosures().get(&x.enclosure).map(|e| e.location);
-        doc.project().locations.iter().position(|l| Some(l.id) == loc).unwrap_or(usize::MAX)
+        let loc = doc.enclosures().get(&x.enclosure).map(|e| e.location.hex());
+        locations.iter().position(|l| Some(&l.key) == loc.as_ref()).unwrap_or(usize::MAX)
     };
     out.sort_by_key(order);
     out

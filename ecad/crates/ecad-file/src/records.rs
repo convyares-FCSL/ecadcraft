@@ -1110,6 +1110,14 @@ pub enum Op {
         before: Option<m::objects::checks::Ignore>,
         after: Option<m::objects::checks::Ignore>,
     },
+    /// A location or function added, taken out, or changed (renamed, described, put under another parent); the
+    /// model's strict records.
+    AddDesignation(m::DesignationEntry),
+    RemoveDesignation(m::DesignationEntry),
+    ModifyDesignation {
+        before: m::DesignationEntry,
+        after: m::DesignationEntry,
+    },
     /// The project's own data, the model's strict record.
     ModifyProject {
         before: m::Project,
@@ -1601,6 +1609,9 @@ impl From<&m::Op> for Op {
             m::Op::SetFieldRule { at, field, before, after } => {
                 Op::SetFieldRule { at: *at, field: *field, before: before.clone(), after: after.clone() }
             }
+            m::Op::AddDesignation(e) => Op::AddDesignation(e.clone()),
+            m::Op::RemoveDesignation(e) => Op::RemoveDesignation(e.clone()),
+            m::Op::ModifyDesignation { before, after } => Op::ModifyDesignation { before: before.clone(), after: after.clone() },
             m::Op::ModifyProject { before, after } => Op::ModifyProject { before: before.clone(), after: after.clone() },
             m::Op::SetCheckSwitch { at, check, before, after } => Op::SetCheckSwitch { at: *at, check: *check, before: *before, after: *after },
             m::Op::SetBomOrder { row, before, after } => Op::SetBomOrder { row: row.clone(), before: before.clone(), after: after.clone() },
@@ -1934,6 +1945,9 @@ impl TryFrom<Op> for m::Op {
             Op::SetStyle { layer: l, catalogue, id, before, after } => m::Op::SetStyle { layer: mlayer(l), catalogue, id, before, after },
             Op::SetStandard { before, after } => m::Op::SetStandard { before, after },
             Op::SetFieldRule { at, field, before, after } => m::Op::SetFieldRule { at, field, before, after },
+            Op::AddDesignation(e) => m::Op::AddDesignation(e),
+            Op::RemoveDesignation(e) => m::Op::RemoveDesignation(e),
+            Op::ModifyDesignation { before, after } => m::Op::ModifyDesignation { before, after },
             Op::ModifyProject { before, after } => m::Op::ModifyProject { before, after },
             Op::SetCheckSwitch { at, check, before, after } => m::Op::SetCheckSwitch { at, check, before, after },
             Op::SetBomOrder { row, before, after } => m::Op::SetBomOrder { row, before, after },

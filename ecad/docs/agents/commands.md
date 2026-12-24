@@ -67,6 +67,16 @@ with `set` (the devices that took the value) and `conflicts` (each with `device`
 `proposed` and `all_symbols`). Commands with several outcomes say which in `how` (`ecaddelete`,
 `userfield`, `renumber` and `finalise`: `preview`, `renumbered` or `unchanged`, …).
 
+## Locations and functions
+
+Every parameter that names a location or function takes its key, its full designation (`+SITE+ROOM+CP1`), or one level
+alone while only one entry has it; several are refused, naming each. `designations` lists both trees in tree order, each row
+with `key`, `parent`, `depth`, `code` (its own level), `designation` (the full one), `devices`, `under` (the devices at it and
+below) and `enclosure`; `under` and `search` narrow it. `designationadd` adds the levels that are not there (or under
+`parent`), `designationedit` renames an entry's own level, `designationmove` puts it under `parent` (`null`: the top level),
+`designationmerge` answers every pair in `merged`, and `designationremove` takes `children: true` for a whole branch and
+answers what went in `removed`. No device is written by a rename or a move.
+
 ## Values for one cable, wire or gland
 
 Where a type is named (`cableedit`'s `cable_type` and `from`/`to` `gland`, `category`'s `value`) the word `custom` gives that

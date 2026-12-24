@@ -164,8 +164,8 @@ pub fn copy(doc: &Document, k: CableId) -> Copy {
     if c.custom.is_some() {
         c.type_index = c.types.len() + 1;
     }
-    c.locations = designations::entries(doc, Aspect::Location).into_iter().map(|e| e.code).collect();
-    c.functions = designations::entries(doc, Aspect::Function).into_iter().map(|e| e.code).collect();
+    c.locations = designations::entries(doc, Aspect::Location).into_iter().map(|e| e.designation).collect();
+    c.functions = designations::entries(doc, Aspect::Function).into_iter().map(|e| e.designation).collect();
     for side in Side::BOTH {
         for (aspect, field) in [(Aspect::Location, CableField::EndLocation(side)), (Aspect::Function, CableField::EndFunction(side))] {
             let list = if aspect == Aspect::Location { &c.locations } else { &c.functions };

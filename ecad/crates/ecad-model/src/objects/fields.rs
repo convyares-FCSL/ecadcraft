@@ -192,7 +192,6 @@ field_ids! {
     PageFunction, Page, "page.function", "Function", false;
 
     DesignationDescription, Designation, "designation.description", "Description", true;
-    DesignationTag, Designation, "designation.tag", "Tag", false;
 }
 
 impl FieldId {

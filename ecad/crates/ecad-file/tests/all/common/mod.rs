@@ -1168,7 +1168,10 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let doc = f.ledger.document();
     let before = doc.project().clone();
     let mut after = before.clone();
-    after.locations.push(Location::new(loc, ListCode::new("+CP1").unwrap()));
+    // The panel is in a room: two levels.
+    let room: LocationId = f.ids.fresh();
+    after.locations.push(Location::new(room, ListCode::new("+ROOM").unwrap()));
+    after.locations.push(Location { parent: Some(room), ..Location::new(loc, ListCode::new("+CP1").unwrap()) });
     // A tag high-water mark, as a renumber writes it.
     after.numbering_high.insert("K".parse().unwrap(), ecad_model::HighMark { mark: 5, was: 3, generation: 1 });
     // A scheme of two stages, with an issued revision in the second: P01 …, then letters with a dash first and
@@ -1284,8 +1287,8 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let at = |kind| PanelItem { enclosure: e, face: Face::Plate, kind, note: None };
     let index = doc.page_order().len();
     let (cable_types, fuses): (PageId, PageId) = (f.ids.fresh(), f.ids.fresh());
-    vec![
-        Op::ModifyProject { before, after },
+    let mut ops = Op::of_project(&before, &after);
+    ops.extend([
         Op::SetProjectSettings { before: settings_before, after: settings.clone() },
         Op::SetProjectSettings { before: settings, after: settings_factor },
         Op::ModifyDevice { id: other, before: other_before, after: other_after },
@@ -1382,7 +1385,8 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                 connection_points: Default::default(),
             },
         },
-    ]
+    ]);
+    ops
 }
 
 /// A part line with only a part number.

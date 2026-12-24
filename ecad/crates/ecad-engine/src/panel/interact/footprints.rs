@@ -205,7 +205,7 @@ impl PlaceForm {
                     let place = self.place_at(doc, &placing, face, at);
                     let elsewhere = ecad_electrical::locations::location_id(doc, placing.device)
                         .filter(|l| *l != home)
-                        .map(|l| doc.project().location(l).map_or_else(|| l.short(), |x| x.code.to_string()));
+                        .map(|l| doc.project().location_designation(l).unwrap_or_else(|| l.short()));
                     Some((placing.device, place, elsewhere))
                 })?;
                 let Some((device, place, elsewhere)) = planned else {
@@ -251,7 +251,7 @@ impl Interactive for PlaceForm {
                 let text = doc_read(&|doc| {
                     let p = self.placing(doc)?;
                     let l = ecad_electrical::locations::location_id(doc, p.device)?;
-                    let code = doc.project().location(l).map_or_else(|| l.short(), |x| x.code.to_string());
+                    let code = doc.project().location_designation(l).unwrap_or_else(|| l.short());
                     Some(format!("Location: {} is {code}. Move it to {}? [Move/Leave] <Leave>", p.tag, self.page.code))
                 });
                 return Prompt::new(text.unwrap_or_else(|| "Move it? [Move/Leave] <Leave>".into()), Accept::TEXT).kw(&["Move", "Leave"]);

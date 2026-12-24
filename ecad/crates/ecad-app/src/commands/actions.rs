@@ -1237,6 +1237,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("designationadd", "Settings ▸ Project info: + Add"),
     ("designationedit", "Settings ▸ Project info: a code or description cell"),
     ("designationmerge", "Settings ▸ Project info: Merge into…"),
+    ("designationmove", "None yet: commands and agents put an entry under another"),
     ("designationremove", "Settings ▸ Project info: Remove"),
     ("setdefault", "Settings ▸ Standards"),
     // The standard header and the style detail on Settings ▸ Standards.

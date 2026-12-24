@@ -62,10 +62,10 @@ fn page_commands_through_mcp_record_modify_page_by_the_agent() {
     }
 }
 
-/// The list commands and a page's or the project's location record `ModifyProject` (and
-/// `ModifyPage`) by the agent, and are refused with writes off.
+/// The commands of the trees record one op of the entry they change, by the agent; a page's or the project's new
+/// location adds its entry beside the `ModifyPage` or `ModifyProject`. Refused with writes off.
 #[test]
-fn list_commands_through_mcp_record_modify_project_by_the_agent() {
+fn tree_commands_through_mcp_record_their_entry_s_op_by_the_agent() {
     let mut c = Client::new(EcadMcp::in_memory("lane072e2", 72, Options { write: true, agent: None }).unwrap());
     let page = page_of(&c.exec("newpage", json!({"title": "Supply"})));
     let agent = Author::Agent(AGENT.into());
@@ -73,20 +73,20 @@ fn list_commands_through_mcp_record_modify_project_by_the_agent() {
     c.exec("designationadd", json!({"aspect": "location", "code": "+CP1", "description": "Main panel"}));
     let last = c.log().last().cloned().unwrap();
     assert_eq!(last.author, agent);
-    assert!(matches!(last.ops.as_slice(), [Op::ModifyProject { .. }]), "{:?}", last.ops);
+    assert!(matches!(last.ops.as_slice(), [Op::AddDesignation(_)]), "{:?}", last.ops);
     let entry = c.doc().project().locations[0].clone();
     assert_eq!(entry.code, "+CP1");
     assert_eq!(entry.description().map(ToString::to_string).as_deref(), Some("Main panel"));
 
     c.exec("designationedit", json!({"aspect": "location", "code": "+CP1", "to": "+CP2"}));
-    assert!(matches!(c.log().last().unwrap().ops.as_slice(), [Op::ModifyProject { .. }]));
+    assert!(matches!(c.log().last().unwrap().ops.as_slice(), [Op::ModifyDesignation { .. }]));
     assert_eq!(c.doc().project().locations[0].code, "+CP2");
 
-    // A page's location: a new code adds its entry (ModifyProject) and the page names it by id.
+    // A page's location: a new code adds its entry and the page names it by id.
     c.exec("pageprops", json!({"page": page.hex(), "location": "+CP7"}));
     let last = c.log().last().cloned().unwrap();
     assert_eq!(last.author, agent);
-    assert!(matches!(last.ops.as_slice(), [Op::ModifyProject { .. }, Op::ModifyPage { .. }]), "{:?}", last.ops);
+    assert!(matches!(last.ops.as_slice(), [Op::AddDesignation(_), Op::ModifyPage { .. }]), "{:?}", last.ops);
     let d = c.doc();
     let cp7 = d.project().locations.iter().find(|e| e.code == "+CP7").map(|e| e.id);
     assert_eq!(d.pages()[&page].location, cp7);
@@ -95,7 +95,7 @@ fn list_commands_through_mcp_record_modify_project_by_the_agent() {
     // The project's own function: a field of the project.
     c.exec("projectprops", json!({"function": "=F1"}));
     let last = c.log().last().cloned().unwrap();
-    assert!(last.ops.iter().all(|o| matches!(o, Op::ModifyProject { .. })), "{:?}", last.ops);
+    assert!(matches!(last.ops.as_slice(), [Op::AddDesignation(_), Op::ModifyProject { .. }]), "{:?}", last.ops);
     let d = c.doc();
     assert_eq!(d.project().function.and_then(|f| d.project().function(f)).map(|e| e.code.to_string()).as_deref(), Some("=F1"));
     assert!(!d.display().contains_key("function"));

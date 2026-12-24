@@ -391,9 +391,17 @@ pub fn not_drawn(doc: &Document) -> Vec<CableId> {
 /// The cables whose planned ends store entry `key` (a rename shows the new code there).
 /// O(cables), on a rename of the project's list only.
 pub fn planning(doc: &Document, key: &str) -> Vec<CableId> {
-    let fields = [Side::From, Side::To].into_iter().flat_map(|s| [CableField::EndLocation(s), CableField::EndFunction(s)]);
-    let fields: Vec<&str> = fields.map(CableField::key).collect();
-    doc.cables().iter().filter(|(_, c)| fields.iter().any(|f| c.value(f).is_some_and(|v| v == key))).map(|(k, _)| *k).collect()
+    doc.cables().iter().filter(|(_, c)| planned_fields().iter().any(|(_, f)| c.value(f).is_some_and(|v| v == key))).map(|(k, _)| *k).collect()
+}
+
+/// The fields that say where a cable is planned to end, each with the aspect it names.
+pub(crate) fn planned_fields() -> [(Aspect, &'static str); 4] {
+    [
+        (Aspect::Location, CableField::EndLocation(Side::From).key()),
+        (Aspect::Function, CableField::EndFunction(Side::From).key()),
+        (Aspect::Location, CableField::EndLocation(Side::To).key()),
+        (Aspect::Function, CableField::EndFunction(Side::To).key()),
+    ]
 }
 
 /// Cable `k`'s planned code of `aspect` at `side` (`+CAB1`), when it names an entry.
