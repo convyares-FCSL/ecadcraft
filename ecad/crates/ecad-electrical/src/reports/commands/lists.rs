@@ -16,31 +16,39 @@ use crate::reports::kept::{BomColumn, BomField, ReportModels, WireColumn};
 use crate::reports::{self, Group, ReportColumn, Row, Table};
 use ecad_model::{CableId, DeviceId, Document, LoosePartId, WireId, Word};
 
-/// `bom`'s `columns` for this call: whether the article column is shown, and the rating columns
-/// (`rating.<word>`) in order (`None`: as the project's report settings say).
+/// The optional columns of a `bom` call.
+#[derive(Default)]
+pub(crate) struct BomColumns {
+    article: bool,
+    part_type: bool,
+    /// The rating columns (`rating.<word>`), in order.
+    ratings: Vec<&'static str>,
+}
+
+/// `bom`'s `columns` for this call (`None`: as the project's report settings say).
 ///
 /// # Errors
 /// A column that is not optional.
-pub(crate) fn bom_columns(columns: Option<&[String]>) -> Result<Option<(bool, Vec<&'static str>)>, CmdError> {
+pub(crate) fn bom_columns(columns: Option<&[String]>) -> Result<Option<BomColumns>, CmdError> {
     let Some(cols) = columns else { return Ok(None) };
-    let mut article = false;
-    let mut ratings: Vec<&'static str> = Vec::new();
+    let mut out = BomColumns::default();
     for c in cols {
         let word = c
             .strip_prefix(ecad_model::objects::devices::RATING_OF_PREFIX)
             .and_then(|w| reports::bom::rating_column_words(w))
             .and_then(|w| w.first().copied());
         match (c.as_str(), word) {
-            ("article", _) => article = true,
-            (_, Some(w)) if !ratings.contains(&w) => ratings.push(w),
+            ("article", _) => out.article = true,
+            ("part_type", _) => out.part_type = true,
+            (_, Some(w)) if !out.ratings.contains(&w) => out.ratings.push(w),
             _ => {
                 return Err(CmdError::refused(
-                    "`columns` lists optional columns: \"article\" and \"rating.<word>\" (a rating field word, each once)",
+                    "`columns` lists optional columns: \"article\", \"part_type\" and \"rating.<word>\" (a rating field word, each once)",
                 ));
             }
         }
     }
-    Ok(Some((article, ratings)))
+    Ok(Some(out))
 }
 
 /// `limit`, `after`, `excel_safe` and `path` of a report command, read.
@@ -290,7 +298,7 @@ pub struct BomParams {
     /// Location (default) or part.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<Group>,
-    /// Optional columns for this call: "article" and `rating.<word>` (a rating field word:
+    /// Optional columns for this call: "article", "part_type" (what each part is on its device) and `rating.<word>` (a rating field word:
     /// "rating.current").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub columns: Option<Vec<String>>,
@@ -333,8 +341,9 @@ impl Generic for Bom {
         let to_file = p.path.is_some();
         let pg = Paging::of(p.limit, p.after, p.excel_safe, p.path);
         let o = cx.derived.reports(cx.doc);
-        let (article, ratings) = columns.unwrap_or_else(|| (o.view.article, o.view.ratings.clone()));
-        let view = reports::BomView { article, ratings, nested: lines.unwrap_or(o.view.nested), setup: o.view.setup };
+        let BomColumns { article, part_type, ratings } =
+            columns.unwrap_or_else(|| BomColumns { article: o.view.article, part_type: o.view.part_type, ratings: o.view.ratings.clone() });
+        let view = reports::BomView { article, part_type, ratings, nested: lines.unwrap_or(o.view.nested), setup: o.view.setup };
         let nested = view.nested && group == Group::Location;
         let columns = BomColumn::columns(group, &view, true);
         let mut t = o.bom_table_numbered(cx.doc, group, view, true);

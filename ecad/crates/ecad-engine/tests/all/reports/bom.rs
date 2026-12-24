@@ -68,7 +68,7 @@ fn same_as_built(h: &mut H) {
     });
     for article in [false, true] {
         for nested in [false, true] {
-            let v = BomView { article, ratings: vec!["current", "power"], nested, setup: kept.view.setup };
+            let v = BomView { article, part_type: article, ratings: vec!["current", "power"], nested, setup: kept.view.setup };
             for g in [Group::Location, Group::Part] {
                 assert_eq!(kept.bom_table_with(g, v.clone(), false), built.bom_table_with(g, v.clone(), false), "{g:?} {v:?}");
                 assert_eq!(kept.bom_table_with(g, v.clone(), true), built.bom_table_with(g, v.clone(), true), "{g:?} {v:?} csv");

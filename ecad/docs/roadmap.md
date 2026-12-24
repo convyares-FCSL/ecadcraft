@@ -170,7 +170,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | --- | --- | --- | --- |
 | DEV-1 W | Leave a device, part, accessory or cable out of the BOM | Built | Owner |
 | DEV-2 ✓ | A quantity on the main part, set in the Properties panel | Built | Owner |
-| DEV-3 | Choose each part line's type, beyond main and accessory | Greyed | Owner |
+| DEV-3 W | Choose each part line's type, beyond main and accessory | Built | Owner |
 | DEV-4 ✓ | Add accessories and other part lines to a device in its panel | Built | Owner |
 | DEV-5 ✓ | Supplier, description and pack typed on enclosures, rails and trunking | Built | Use |
 | DEV-6 ✓ | The parts work reviewed end to end, from typing a part to its BOM line | Built | Owner |
@@ -223,6 +223,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-52 | A strip's part uses the Qty and Pack size typed for it, and its jumper bars of one part number from two suppliers show both | Qty and pack are ignored; the first bar's supplier is shown | Review |
 | DEV-60 | The tick **Consumable** on a strip's accessories, an enclosure's part and a gland type's part, as other parts have it | Only a device's part and part lines, items and what is drawn as a run have it | Review |
 | DEV-61 | Paste onto another page than the one copied from: a symbol, a wire, a text or an image | Refused with a sentence; paste works on the same page | Found by the devices lane |
+| DEV-62 | Make an accessory the main part, and the main part an accessory, in one step | Type both again | Found by the devices lane |
 
 **Terminals**
 

@@ -85,7 +85,7 @@ fn closed_word_sets_are_listed() {
         ("bomitem", r#"unit?: "pcs"|"m"|null"#),
         ("projectprops", r#"proposal?: "propose"|"move"|"keep""#),
         ("setdefault", r#"level?: "standard"|"project"|"page"|"object""#),
-        ("setstyle", r#"catalogue: "cable"|"frame"|"gland"|"heattransfer"|"location"|"page"|"ratingtable"|"text"|"wire""#),
+        ("setstyle", r#"catalogue: "cable"|"frame"|"gland"|"heattransfer"|"location"|"page"|"parttype"|"ratingtable"|"text"|"wire""#),
         ("setstyle", r#"layer?: "project"|"standard""#),
         ("styles", r#"catalogue?: "cable"|"frame""#),
         ("ratingtable", r#"layer?: "project"|"standard""#),
@@ -371,7 +371,11 @@ fn the_output_commands_keep_their_rule_words() {
             r#"`proposal` must be one of "propose", "move", "keep", or null"#,
         ),
         ("bom", json!({"group": "x"}), r#"`group` must be one of "location", "part", or null"#),
-        ("bom", json!({"columns": ["x"]}), "`columns` lists optional columns: \"article\" and \"rating.<word>\" (a rating field word, each once)"),
+        (
+            "bom",
+            json!({"columns": ["x"]}),
+            "`columns` lists optional columns: \"article\", \"part_type\" and \"rating.<word>\" (a rating field word, each once)",
+        ),
         ("printbook", json!({"scope": "some"}), scope),
         ("printbook", json!({"scope": {}}), scope),
         ("printbook", json!({"colour": "pink"}), r#"`colour` must be one of "mono", "colour", or null"#),
@@ -494,7 +498,7 @@ fn the_style_commands_refuse_input_uniformly() {
         (
             "setstyle",
             json!({"id": "tag"}),
-            r#"`catalogue` (one of "cable", "frame", "gland", "heattransfer", "location", "page", "ratingtable", "text", "wire") is required"#,
+            r#"`catalogue` (one of "cable", "frame", "gland", "heattransfer", "location", "page", "parttype", "ratingtable", "text", "wire") is required"#,
         ),
         ("setstyle", json!({"catalogue": "text", "id": "tag", "fields": 1}), "`fields` must be an object, or null"),
         ("setstyle", json!({"catalogue": "text", "id": "tag", "fields": {"height": [3]}}), "`fields` must be an object, or null"),
@@ -506,13 +510,13 @@ fn the_style_commands_refuse_input_uniformly() {
         (
             "deletestyle",
             json!({"id": "x"}),
-            r#"`catalogue` (one of "cable", "frame", "gland", "heattransfer", "location", "page", "ratingtable", "text", "wire") is required"#,
+            r#"`catalogue` (one of "cable", "frame", "gland", "heattransfer", "location", "page", "parttype", "ratingtable", "text", "wire") is required"#,
         ),
         ("promote", json!({"key": 5}), "`key` must be text, or null"),
         (
             "styles",
             json!({"catalogue": 5}),
-            r#"`catalogue` must be one of "cable", "frame", "gland", "heattransfer", "location", "page", "ratingtable", "text", "wire", or null"#,
+            r#"`catalogue` must be one of "cable", "frame", "gland", "heattransfer", "location", "page", "parttype", "ratingtable", "text", "wire", or null"#,
         ),
     ];
     let mut h = H::new(7014);
@@ -1238,7 +1242,7 @@ fn the_bom_commands_keep_their_rule_words() {
         ("partline", json!({"device": k, "add": []}), "`add` names no line"),
         ("partline", json!({"device": k, "add": {"kit": "K"}}), "`kit` is not a part line field. Use part_number,"),
         ("partline", json!({"device": k, "add": {"part_number": " "}}), "A part line needs at least one field: part_number, maker or description."),
-        ("partline", json!({"device": k}), "`line` (1 to 99) is required with `set` or `remove`, or give `add`"),
+        ("partline", json!({"device": k, "set": {"maker": "M"}}), "`line` (1 to 99) is required with `set` or `remove`, or give `add`"),
         ("partline", json!({"device": k, "line": 1}), "-K"),
         ("bomitem", json!({"description": "x", "set": {}}), "`set` is not an item field. Use description,"),
         ("bomitem", json!({"item": k, "delete": true}), "is not an item."),

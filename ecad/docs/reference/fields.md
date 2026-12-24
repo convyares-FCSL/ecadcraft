@@ -52,6 +52,7 @@ language has a second word for a part's field.
 | Function | What an object is for, the IEC 81346 `=` aspect; nothing else is a function | |
 | Location | Where it is, the IEC 81346 `+` aspect | |
 | Custom | The choice, on a list of types, for values typed on that one cable, gland or wire; **Save as type** puts them on the list | Other, Manual, Own |
+| Part type | What a part line is on its device: **Main part**, or what an accessory is ([Part type](#part-type)) | Type, on its own; Accessory type |
 | Device type, Cable type, Gland type, Wire type, PLC type | Always in full; PLC type is what a PLC slot is (`CPU`, `DI`, `AI` …) | Type, on its own; Card type, Slot type, Card function |
 | Node | A collection of PLC slots, or one device on a network ([PLC](../design/plc.md)) | Rack, Station |
 | Slot | One collection of terminals in a node: a "16x DI" | Card, Module |
@@ -86,7 +87,7 @@ name wherever the field appears.
 
 ### Device main part and accessories
 
-One shape for both (an accessory also has a kit, the sub-items it is counted per and a connector half).
+One shape for both (an accessory also has a kit, the sub-items it is counted per, a connector half and a part type).
 
 | Field | Kind | Required |
 | --- | --- | --- |
@@ -102,6 +103,35 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | Consumable | typed (blank: a rail, trunking run and busbar are, anything else is not) | no |
 | Stock length (for a part in metres) | typed | no |
 | Kit, sub-items, half (accessory) | typed | no |
+| Part type (accessory) | typed: a built-in kind, or a name of one's own | no |
+
+#### Part type
+
+A device has one main part; every other line is an accessory. Which line is the main part is where it is stored, so its
+part type reads **Main part** and is no choice. An accessory may say what it is:
+
+| Part type | Word | For example |
+| --- | --- | --- |
+| Contact block | `contact_block` | An auxiliary contact block on a contactor |
+| Suppressor | `suppressor` | A coil's diode, varistor or RC unit |
+| Operator or handle | `operator` | A push button's head, a switch's door handle |
+| Fuse | `fuse` | Fuse inserts |
+| Memory card | `memory_card` | A PLC's card |
+| Plug or connector | `plug` | A mating plug, a crimp contact |
+| Marker or label | `marker` | A tag plate |
+| Cover or barrier | `cover` | A terminal cover, a phase barrier |
+| Mounting | `mounting` | A rail adapter, a bracket |
+| Spare | `spare` | One more of a part, kept on the shelf |
+| Custom | `custom:` and the name | Any name typed; **Save as type** puts it on the project's list of part types |
+
+- Blank shows as **Accessory**. Nothing asks for a part type: no check, no `?`.
+- It is chosen, never worked out from a description.
+- It changes no quantity, neither **Consumable** nor **Include in BOM**, and not what is ordered: one part with two part
+  types is one BOM row, whose cell lists both.
+- The accessory holds the name itself. Renaming or deleting a saved part type changes the list, not the accessories that
+  have it.
+- A terminal strip's end plates, end stops and markers are placed on its rail and have kinds of their own
+  ([Terminal strips](../user/terminal-strips.md#accessories)); on the BOM their part type is Accessory.
 
 ### Device connection point
 
@@ -175,6 +205,12 @@ The BOM row's words come from the size or profile unless the part has its own de
 | Cable diameter from, to (mm) | typed | no |
 | For shielded cable, for armoured cable | typed | no |
 | Part (manufacturer, manufacturer part number, supplier, supplier part number, description) | typed | no; a gland used with no manufacturer part number is listed with the parts that have none |
+
+## Part type
+
+| Field | Kind | Required |
+| --- | --- | --- |
+| Name | identity | identity |
 
 ## Terminal strip and terminal
 

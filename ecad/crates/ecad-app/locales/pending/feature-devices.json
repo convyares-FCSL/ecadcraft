@@ -192,7 +192,20 @@
     "cmd.placeimage": "Place Image",
     "cmd.removeimage": "Remove Image",
     "cmd.renameimage": "Rename Image",
-    "cmd.replaceimage": "Replace Image"
+    "cmd.replaceimage": "Replace Image",
+    "workspace.part_type.contact_block": "Contact block",
+    "workspace.part_type.suppressor": "Suppressor",
+    "workspace.part_type.operator": "Operator or handle",
+    "workspace.part_type.memory_card": "Memory card",
+    "workspace.part_type.plug": "Plug or connector",
+    "workspace.part_type.marker": "Marker or label",
+    "workspace.part_type.cover": "Cover or barrier",
+    "workspace.part_type.main": "Main part",
+    "workspace.part_type.title": "Part type",
+    "workspace.part_type.plural": "Part types",
+    "workspace.part_type.column": "Part type column",
+    "workspace.part_type.none": "No part types in this standard yet.",
+    "workspace.part_type.name": "Name of the type"
   },
   "fr": {
     "inspector.images.x": "Milieu depuis la gauche",
@@ -386,7 +399,20 @@
     "cmd.placeimage": "Placer une image",
     "cmd.removeimage": "Retirer l'image",
     "cmd.renameimage": "Renommer l'image",
-    "cmd.replaceimage": "Remplacer l'image"
+    "cmd.replaceimage": "Remplacer l'image",
+    "workspace.part_type.contact_block": "Bloc de contacts",
+    "workspace.part_type.suppressor": "Antiparasite",
+    "workspace.part_type.operator": "Tête de commande ou poignée",
+    "workspace.part_type.memory_card": "Carte mémoire",
+    "workspace.part_type.plug": "Fiche ou connecteur",
+    "workspace.part_type.marker": "Repère ou étiquette",
+    "workspace.part_type.cover": "Capot ou écran",
+    "workspace.part_type.main": "Pièce principale",
+    "workspace.part_type.title": "Type de pièce",
+    "workspace.part_type.plural": "Types de pièce",
+    "workspace.part_type.column": "Colonne Type de pièce",
+    "workspace.part_type.none": "Pas encore de types de pièce dans ce standard.",
+    "workspace.part_type.name": "Nom du type"
   },
   "de": {
     "inspector.images.x": "Mitte von links",
@@ -580,6 +606,19 @@
     "cmd.placeimage": "Bild platzieren",
     "cmd.removeimage": "Bild entfernen",
     "cmd.renameimage": "Bild umbenennen",
-    "cmd.replaceimage": "Bild ersetzen"
+    "cmd.replaceimage": "Bild ersetzen",
+    "workspace.part_type.contact_block": "Kontaktblock",
+    "workspace.part_type.suppressor": "Entstörglied",
+    "workspace.part_type.operator": "Betätiger oder Griff",
+    "workspace.part_type.memory_card": "Speicherkarte",
+    "workspace.part_type.plug": "Stecker oder Steckverbinder",
+    "workspace.part_type.marker": "Bezeichnungsschild oder Etikett",
+    "workspace.part_type.cover": "Abdeckung oder Trennwand",
+    "workspace.part_type.main": "Hauptteil",
+    "workspace.part_type.title": "Teileart",
+    "workspace.part_type.plural": "Teilearten",
+    "workspace.part_type.column": "Spalte Teileart",
+    "workspace.part_type.none": "Noch keine Teilearten in diesem Standard.",
+    "workspace.part_type.name": "Name der Art"
   }
 }

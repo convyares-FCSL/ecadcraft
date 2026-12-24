@@ -8,6 +8,7 @@ mod every_op;
 mod glands;
 mod image;
 mod panel;
+mod part_types;
 mod plc;
 mod potentials;
 mod power;
