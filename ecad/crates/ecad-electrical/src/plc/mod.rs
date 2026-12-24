@@ -32,6 +32,7 @@ use crate::CmdError;
 use ecad_model::geometry::units::Degrees;
 use std::collections::{BTreeMap, BTreeSet};
 
+use ecad_model::objects::plc::{Direction, Signal};
 use ecad_model::{DeviceId, Document, ObjectRef, PageId, Subject};
 
 use crate::checks::{Check, Fix, Kind, Object};
@@ -127,8 +128,8 @@ const MAX_REACHED: usize = 64;
 pub struct ChannelData {
     /// (role, terminal, pin), roles in cell order; a role twice when the channel is drawn twice.
     pub points: Vec<(ecad_model::ChannelRole, ecad_model::ConnectionPointId, String)>,
-    /// The symbols drawing it: (representation, page, the symbol's card type).
-    pub cells: Vec<(ecad_model::RepresentationId, PageId, Option<CardType>)>,
+    /// The symbols drawing it: (representation, page, how the channel each draws is wired).
+    pub cells: Vec<(ecad_model::RepresentationId, PageId, Option<points::Wiring>)>,
     /// A point is on a net with another connection point.
     pub used: bool,
     /// The connection points its nets hold, the first [`MAX_REACHED`] of each, and how many there are.
@@ -139,6 +140,8 @@ pub struct ChannelData {
     /// Its PLC tag and its own safe state.
     pub tag: Option<String>,
     pub safe: Option<String>,
+    /// Stated not to be used: its checks are quiet.
+    pub not_used: bool,
 }
 
 impl ChannelData {
@@ -270,9 +273,13 @@ pub struct CardData {
     pub id: DeviceId,
     pub tag: String,
     pub ty: CardType,
+    /// Its PLC type as a person reads it ([`rack::type_name_of`]).
+    pub type_name: String,
     pub rack: RackRef,
     pub slot: Option<u32>,
     pub channels: u32,
+    /// Whether it has channels at all, whatever its type ([`rack::has_channels`]).
+    pub has_channels: bool,
     pub page: Option<PageId>,
     pub part_number: Option<String>,
     pub maker: Option<String>,
@@ -286,14 +293,14 @@ pub struct CardData {
     pub description: Option<String>,
     /// What it is: `16 outputs, relay`.
     pub kind: crate::checks::Sentence,
-    /// Each channel's signal, by index.
-    pub signals: Vec<Option<ecad_model::objects::plc::Signal>>,
-    /// How its addresses are written, its own style or its rack's (`None`: in no rack), and the bytes one of its
-    /// analogue channels or IO-Link ports takes.
+    /// Each channel's signal and where it is among the slot's inputs and outputs, by index: those it has, and any drawn or
+    /// described beyond them.
+    pub signals: Vec<Option<Signal>>,
+    pub places: Vec<address::Places>,
+    /// How its addresses are written, its own style or its rack's (`None`: in no rack).
     pub style: Option<address::Style>,
-    pub word: u32,
-    /// The safe state its outputs take when they have none of their own (`None`: inputs).
-    pub safe_default: Option<String>,
+    /// The safe states its outputs take when they have none of their own.
+    pub safe_defaults: signals::SafeDefaults,
 }
 
 impl CardData {
@@ -302,9 +309,31 @@ impl CardData {
         self.chans.get(&i).map_or(ChannelState::Spare, ChannelData::state)
     }
 
-    /// Its channels counted: those it has, not one drawn beyond them. None for a slot whose type has no channels.
+    /// Its type's code, as a call names it; a type without one by its name.
+    pub fn type_code(&self) -> String {
+        if CardType::ALL.contains(&self.ty) { self.ty.code().to_string() } else { self.type_name.clone() }
+    }
+
+    /// What channel `i` carries.
+    pub fn signal(&self, i: u32) -> Option<&Signal> {
+        self.signals.get(usize::try_from(i).ok()?)?.as_ref()
+    }
+
+    /// Whether its channels are of more than one kind, so that a list says each one's.
+    pub fn is_mixed(&self) -> bool {
+        let mut kinds = self.signals.iter().flatten().map(Signal::kind);
+        let first = kinds.next();
+        kinds.any(|k| Some(k) != first)
+    }
+
+    /// Whether channel `i` is stated not to be used.
+    pub fn is_not_used(&self, i: u32) -> bool {
+        self.chans.get(&i).is_some_and(|c| c.not_used)
+    }
+
+    /// Its channels counted: those it has, not one drawn beyond them. None for a slot without channels.
     pub fn counts(&self) -> ChannelCounts {
-        if !self.ty.has_channels() {
+        if !self.has_channels {
             return ChannelCounts::default();
         }
         // Only the stored channels can be other than spare.
@@ -385,9 +414,10 @@ pub(crate) fn pages_modified(
         ecad_model::DeviceType::PlcRack(_) => Some(c),
         _ => None,
     };
-    // A module's own channel data and attributes show on its own pages only.
+    // A module's own channel data and attributes show on its own pages only; what its channels are moves its block.
+    let kinds = |m: &ecad_model::objects::plc::PlcModule| -> Vec<_> { (0..m.channel_count()).map(|i| m.signal_of(i).map(Signal::kind)).collect() };
     let place = |d: &ecad_model::Device| match &d.device_type {
-        ecad_model::DeviceType::PlcModule(m) => Some((m.rack, m.slot, m.address, m.channel_count(), CardType::of_type(&d.device_type))),
+        ecad_model::DeviceType::PlcModule(m) => Some((m.rack, m.slot, m.address, m.channel_bytes, kinds(m))),
         _ => None,
     };
     if place(before).is_some() && place(before) == place(after) {
@@ -518,7 +548,7 @@ pub(crate) fn props_rows(doc: &Document, c: DeviceId, rows: &mut Vec<crate::prop
     };
     rows.push(row(rack::RACK_KEY, "Node", rack_value, false, choices));
     rows.push(row(rack::SLOT_KEY, "Slot", rack::slot_of(doc, c).map(|s| s.to_string()).unwrap_or_default(), false, Vec::new()));
-    if ty.has_channels() {
+    if rack::has_channels(doc, c) {
         rows.push(row(rack::CHANNELS_KEY, "Channels", rack::channel_count(doc, c).to_string(), false, Vec::new()));
     }
 }
@@ -586,6 +616,7 @@ pub(crate) fn channel_data(doc: &Document, c: DeviceId) -> BTreeMap<u32, Channel
             ch.tag = x.tag.as_ref().map(ToString::to_string);
             ch.safe = x.safe.as_ref().map(ToString::to_string);
             ch.typed = x.address.as_ref().map(ToString::to_string);
+            ch.not_used = x.not_used;
         }
     }
     for ch in out.values_mut() {
@@ -595,7 +626,7 @@ pub(crate) fn channel_data(doc: &Document, c: DeviceId) -> BTreeMap<u32, Channel
 }
 
 /// The channel texts of cell `rid` (representation `r` at `pl`) of card `c`: its
-/// channel number, its address and its description (`Spare` for a drawn spare), at the cell's
+/// channel number, its address and its description (`Spare` for a drawn spare, `Not used` for one stated so), at the cell's
 /// anchors. `cache` holds the racks' blocks for one page draw.
 pub(crate) fn channel_texts(
     doc: &Document, c: DeviceId, rid: ecad_model::RepresentationId, r: &ecad_model::Representation, pl: &ecad_model::Placement,
@@ -620,11 +651,11 @@ pub(crate) fn channel_texts(
     let variable = own.and_then(|x| x.tag.as_ref()).map(ToString::to_string);
     let conn = doc.connectivity();
     let used = doc.connection_points_of(c).filter(|(t, _)| channels::point_of(doc, *t).is_some_and(|x| x.0 == i)).any(|(t, _)| is_wired(conn, t));
+    let word = |e| Some(ecad_model::registry::resolve(doc, e, ecad_model::registry::Scope::project()).text());
     let description = match (&text, ChannelState::of(used, text.as_deref().or(variable.as_deref()))) {
         (Some(t), _) => Some(t.clone()),
-        (None, ChannelState::Spare) => {
-            Some(ecad_model::registry::resolve(doc, &crate::defaults::plc::SPARE_TEXT, ecad_model::registry::Scope::project()).text())
-        }
+        (None, _) if own.is_some_and(|x| x.not_used) => word(&crate::defaults::plc::NOT_USED_TEXT),
+        (None, ChannelState::Spare) => word(&crate::defaults::plc::SPARE_TEXT),
         (None, ChannelState::Used | ChannelState::Reserved) => None,
     };
     let rotated =

@@ -146,7 +146,7 @@ fn channels_used_reserved_and_spare_are_one_count_on_screen_page_and_csv() {
     let before = doc(&mut h).devices()[&di].clone();
     let mut after = before.clone();
     let ecad_model::DeviceType::PlcModule(m) = &mut after.device_type else { panic!("a slot") };
-    m.function.groups_mut()[0].count = 1;
+    m.groups[0].count = 1;
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
     p.apply_ops(&mut t.cad.session, "a smaller part", vec![ecad_model::Op::ModifyDevice { id: di, before, after }]).unwrap();
@@ -206,7 +206,7 @@ fn the_printed_node_has_each_slots_tag_under_it() {
     let slots = [slot(&mut h, &n, "plcdi", 16), slot(&mut h, &n, "plcdq", 16), slot(&mut h, &n, "plcai", 4)];
     printed(&mut h, "plcrack");
     if let Ok(st) = h.state_mut().cad.session.state_mut() {
-        let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(122.0, 255.0), height: 75.0, twist: 0.0 });
+        let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(122.0, 255.0), height: 75.0 });
     }
     h.run_steps(4);
     take(&h, &deltas, "printed-node.png");

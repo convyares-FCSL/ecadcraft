@@ -270,30 +270,31 @@ fn strip(doc: &Document, plans: &Strips, c: DeviceId, tag: &str, at: &Option<Str
     }
     let place = |l: &str| positions.iter().position(|p| p.0 == l);
     let pe = |l: Option<&str>| l.and_then(place).is_some_and(|i| positions[i].2);
-    let last = positions.last().map(|p| p.0);
     let mut gaps: BTreeMap<StripPart, usize> = BTreeMap::new();
-    let placed = s.accessories.after.iter().filter(|(l, _)| place(l.as_str()).is_some());
-    let spots = [(None, &s.accessories.start), (last, &s.accessories.end)].into_iter().chain(placed.map(|(l, v)| (Some(l.as_str()), v)));
-    for (after, items) in spots {
-        for item in items {
-            let own = StripPart::of_gap(*item, pe(after));
+    // An accessory stands after the terminal block before it on the rail.
+    let mut after = None;
+    for item in &s.items {
+        if let Some(b) = item.as_block() {
+            after = Some(b.label.as_str());
+        }
+        if let Some(a) = item.as_accessory() {
+            let own = StripPart::of_gap(a.item, pe(after));
             // The PE end plate only where one is chosen by number.
-            let one = if parts::resolved(doc, c, Slot::Part(own)).part_number().is_some() { own } else { StripPart::of_gap(*item, false) };
+            let one = if parts::resolved(doc, c, Slot::Part(own)).part_number().is_some() { own } else { StripPart::of_gap(a.item, false) };
             *gaps.entry(one).or_default() += 1;
         }
     }
     for (p, n) in gaps {
         buy(format!("{p:?}"), parts::resolved(doc, c, Slot::Part(p)), n, n);
     }
-    let marked = s.accessories.markers.iter().filter_map(|l| place(l.as_str())).map(|i| positions[i].1.len()).sum::<usize>();
+    let marked = s.blocks().filter(|(_, b)| b.marker).filter_map(|(_, b)| place(b.label.as_str())).map(|i| positions[i].1.len()).sum::<usize>();
     let card = s.marker_card.or(doc.settings().strips.marker_card).map_or(1, |n| n.max(1) as usize);
     buy("markers".into(), parts::resolved(doc, c, Slot::Part(StripPart::Marker)), marked.div_ceil(card), marked.div_ceil(card));
     // The bars, per part: at least their positions end to end, at most each cut from bars of its own.
     let bar = s.bar_length.or(doc.settings().strips.bar_length).unwrap_or(10) as usize;
-    let order: Vec<String> = positions.iter().map(|p| p.0.to_string()).collect();
     for (n, j) in &s.jumper_bars {
         // Checks names a bar whose terminals are gone.
-        if j.positions.select(&order).is_empty() {
+        if !s.blocks().any(|(i, b)| j.ends.iter().any(|e| e.item == i) && place(b.label.as_str()).is_some()) {
             continue;
         }
         let line = parts::resolved(doc, c, Slot::Jumper(*n));
@@ -1006,7 +1007,7 @@ impl Hand {
         if self.r.chance(50) {
             self.log.run(h, "erase", json!({"handles": [self.r.one(&handles)]}));
         } else if self.log.run(h, "copyclip", json!({"handles": handles})).is_some() {
-            let base = h.s.clipboard_base;
+            let base = h.s.clipboard.as_ref().unwrap().base;
             let to = self.at();
             let before = h.doc();
             self.log.run(h, "pasteclip", json!({"at": [base.x + 200.0 + to[0], base.y + to[1]]}));

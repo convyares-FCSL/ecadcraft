@@ -16,7 +16,7 @@
 //! a row per item with its icon and key cap, the last-used tool lit, a placeholder greyed in
 //! place with its hover saying why, and for some groups a note and a link at the foot (Terminal:
 //! the Terminal manager). A group with a key (V D T C) starts its last-used tool, and pressed
-//! again steps to the next; W always starts Wire. The toggles flip CADCraft's snap, grid and ortho modes; hovering one
+//! again steps to the next; W always starts Wire. The toggles flip the page view's snap, grid and ortho modes; hovering one
 //! opens its popout ([`crate::shell::toggles`]).
 //!
 //! The groups and their items come from the action table
@@ -118,7 +118,7 @@ pub const GROUPS: [Group; 14] = [
 pub const PANELS: [(LeftTab, Icon); 4] =
     [(LeftTab::Pages, Icon::Book), (LeftTab::Devices, Icon::DeviceGrid), (LeftTab::SymbolLibrary, Icon::Place), (LeftTab::History, Icon::History)];
 
-/// The toggles at the foot: label, icon, CADCraft's command.
+/// The toggles at the foot: label, icon, the page view's command.
 pub const TOGGLES: [(&str, Icon, &str); 3] = [("Snap", Icon::Snap, "snap"), ("Grid", Icon::Grid, "grid"), ("Ortho", Icon::Ortho, "ortho")];
 
 /// The width the strip and the inspector's rail need for their labels in the language shown: the

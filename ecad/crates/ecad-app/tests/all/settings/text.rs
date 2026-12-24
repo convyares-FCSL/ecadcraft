@@ -29,7 +29,6 @@ fn the_text_section_writes_one_textstyle_transaction() {
     let deltas: Deltas = Arc::default();
     let mut h = harness_with(Some(deltas.clone()));
     // The shell's own interface (the harness turns the developer switch on).
-    h.state_mut().set_cad_chrome(false);
     h.state_mut().cad.session.viewport_px = (1280.0, 800.0);
     ok(&mut h, r#"place {"symbol":"coil","at":[100,100]}"#);
     crate::pages::project_panel::project_settings(&mut h, ecad_app::settings::Section::TextStyles);

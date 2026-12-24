@@ -2,14 +2,14 @@
 
 use super::*;
 
-use crate::plc::rack::CardType as CT;
+use crate::plc::points::Wiring;
 
 /// A PLC channel cell: `Kind::Channel`, every point quiet.
-pub(super) const fn cell(key: StarterKey, name: &'static str, aliases: &'static [&'static str], t: CT, id: DefinitionId) -> Starter {
-    st(key, name, aliases, Kind::Channel(t), id).of(ecad_model::SymbolFamily::Plc).quiet_at(Quiet::All)
+pub(super) const fn cell(key: StarterKey, name: &'static str, aliases: &'static [&'static str], w: Wiring, id: DefinitionId) -> Starter {
+    st(key, name, aliases, Kind::Channel(w), id).of(ecad_model::SymbolFamily::Plc).quiet_at(Quiet::All)
 }
 
-/// A cell's width and its points (role, x): its card type's data ([`crate::plc::points::cell_shape`]).
+/// A cell's width and its points (role, x): its wiring's data ([`crate::plc::points::cell_shape`]).
 pub(crate) fn cell_shape(key: StarterKey) -> Option<(f64, Vec<(ecad_model::ChannelRole, f64)>)> {
     crate::plc::points::cell_shape(key)
 }

@@ -158,7 +158,7 @@ impl App {
     /// folded while it asks for anything else, nothing when it is not running.
     pub fn picker_shown(&self) -> Shown {
         let placing = self.cad.session.running.as_ref().is_some_and(|r| r.id.eq_ignore_ascii_case("place"));
-        if !placing || !self.shell.state.workspace.shows_page(self.shell.state.tab()) || self.shell.state.cad_chrome {
+        if !placing || !self.shell.state.workspace.shows_page(self.shell.state.tab()) {
             return Shown::Nothing;
         }
         let asks_symbol =
@@ -205,8 +205,7 @@ impl App {
     /// The function and location the device being placed has once the page is clicked where the pointer is.
     pub(crate) fn placing_at(&self) -> Option<[ecad_electrical::locations::Located; 2]> {
         let (_, device) = self.shell.tools.placing.device.as_ref()?;
-        let canvas = &self.cad.canvas;
-        let at = canvas.snap.as_ref().map(|hit| hit.point).or(canvas.cursor).map(|p| ecad_model::Pt::new(p.x, p.y));
+        let at = self.cad.canvas.cursor.map(|p| ecad_model::Pt::new(p.x, p.y));
         Some(device.at.as_ref()?.at(at))
     }
 

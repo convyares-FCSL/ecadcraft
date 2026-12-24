@@ -88,7 +88,7 @@ pub(crate) fn pick(s: &Session, p: Vec2) -> Option<Handle> {
     if !in_range(p) {
         return None;
     }
-    let h = s.pick_object(&s.space(), p, r).ok().flatten()?;
+    let h = s.pick_object(p, r).ok().flatten()?;
     // The sheet frame is not an object to pick. It is drawn behind everything else, so
     // it is only picked where nothing else is.
     let d = s.doc().ok()?;

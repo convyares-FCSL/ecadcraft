@@ -15,7 +15,7 @@ use crate::shell::on_the_demo::H;
 fn wires_and_cables(deltas: &Deltas) -> (tempfile::TempDir, H, Vec<WireId>, CableId) {
     let tmp = tempfile::Builder::new().prefix("ecad-add-to-cable-").tempdir().unwrap();
     let path = crate::checks::ui::demo_file(tmp.path());
-    let mut h = harness(Opts::new().size(1920.0, 1080.0).chrome(false).deltas(Some(deltas.clone())));
+    let mut h = harness(Opts::new().size(1920.0, 1080.0).deltas(Some(deltas.clone())));
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();

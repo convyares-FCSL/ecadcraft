@@ -33,8 +33,10 @@ Moving a slot to another number shifts the automatic addresses of the slots afte
 many change. Deleting a node keeps its slots and takes them out of it in the same step
 (`Deleted -A01; 6 slots are now in no node.`); undo puts both back.
 
-A slot's PLC type is DI, DQ, AI, AO, RTD, IOL (IO-Link), PS, PM or CM. Once drawn it can change among the I/O types
-only (their bodies' points are the same); drawn nowhere yet, to any of them. It keeps its channel count, drawn or not; a
+A slot has one PLC type: DI, DQ, AI, AO, IOL (IO-Link), PS, PM or CM. An RTD or thermocouple slot is an AI slot whose
+channels carry that signal. Once drawn it can change among the I/O types
+only (their bodies' points are the same); drawn nowhere yet, to any of them. The type does not decide what each channel
+is: [each channel says so itself](#a-channels-signal). It keeps its channel count, drawn or not; a
 type without channels is refused while a channel is in use or described. A new slot takes the project's channel count for
 its type (16 for DI and DQ, 4 for the others) when it is placed. **Channels** in its Properties, or
 `setprop {"device": "-A05", "key": "plc.channels", "value": "8"}`, sets the count: fewer is refused, naming the channels,
@@ -43,26 +45,53 @@ when one of those left out is wired or has a description, a PLC variable or a ty
 ## Channel points
 
 A channel's **points** are the terminals one channel has on the hardware, in the order its cell draws them.
-Which points a channel has is **its PLC type's data**, never worked out from the drawing: each PLC type
-lists its channel points, and may list other points for a signal its channels carry (the slot's signal, in
-Properties). A cell draws exactly its slot's points, 10 mm apart, and is 10 mm wide per point (20 mm at
-least). The built-in PLC types:
+Which points a channel has follows from **the signal it carries**, never from the drawing. A cell draws exactly its
+channel's points, 10 mm apart, and is 10 mm wide per point (20 mm at least):
 
-| PLC type | Signal | Points |
-|---|---|---|
-| DI | any | `in` |
-| DQ | any | `out` |
-| AI | any | `U+` `U-` `Uv` `I+` |
-| AO | any | `+` `-` |
-| RTD | RTD | `I+` `S+` `S-` `I-` |
-| RTD | thermocouple | `+` `-` |
-| IOL | IO-Link | `C` `RES` `US` `M` |
+| Channel | Points |
+|---|---|
+| Digital input | `in` |
+| Digital output | `out` |
+| Analogue input, current or voltage | `U+` `U-` `Uv` `I+` |
+| Analogue input, RTD (`Pt100`, `Pt1000`, `Ni100`, `Ni1000`) | `I+` `S+` `S-` `I-` |
+| Analogue input, thermocouple | `+` `-` |
+| Analogue output | `+` `-` |
+| IO-Link port | `C` `RES` `US` `M` |
+
+A position or measurement channel has no cell yet: it is in the lists, and is not drawn.
 
 `U+` is the voltage input, `U-` its return, `Uv` the sensor supply, `I+` the current input; `S+` and `S-`
 sense an RTD that `I+` and `I-` feed; an IO-Link port's `C` is its communication point, `RES` reserved, `US` its
 supply and `M` its ground. A cell lands its first point on a single wire. A point's role is stored with it (its key, `.3.U+`); its pin comes from
-the slot's pin layout, below. Not channel points: the slot body's own supply (`L+`, `M`), the pins' numbers
-and a per-channel choice of signal (the slot's signal decides for all its channels).
+the slot's pin layout, below. Not channel points: the slot body's own supply (`L+`, `M`) and the pins' numbers.
+
+## A channel's signal
+
+Each channel is one kind of channel (DI, DQ, AI, AO, IOL, Position or Measurement) and carries one signal, by its exact
+name. A slot's channels start with their slot's; any one can have its own, so a slot can mix inputs and outputs.
+
+| Kind | Signals |
+|---|---|
+| DI | `24 V`, `48 V`, `120 V AC`, `230 V AC` |
+| DQ | the same, and `relay` |
+| AI | `4..20 mA`, `0..20 mA`, `0..10 V`, `-10..10 V`, `0..5 V`, `Pt100`, `Pt1000`, `Ni100`, `Ni1000`, `Thermocouple B`, `E`, `J`, `K`, `N`, `R`, `S` or `T` |
+| AO | the currents and voltages |
+| IOL | `IO-Link` |
+| Position | `Encoder`, `SSI`, `Counter` |
+| Measurement | `Power`, `Vibration`, `Strain gauge` |
+
+Any other signal is yours to name, after `custom:` (`custom: 0..50 mV`). Type a channel's signal in the **Signal** column
+of the channels table (empty: as the slot's others), or set it by command, its kind too:
+`plcchannel {"card": "-A02", "channel": 6, "kind": "AI", "signal": "Pt100"}`. The signal of every channel of a slot at
+once is `setprop {"device": "-A05", "key": "plc.signal", "value": "0..10 V"}`, where they are all of one kind.
+
+A channel already drawn whose kind changes stays as drawn, and Checks says so. In a slot of several kinds the inputs and
+the outputs are addressed apart, each from its own first byte: the bits first, then the values, one after another.
+
+**Not used.** Tick **Not used** on a channel nothing will be wired to (`plcchannel {"card": "-A02", "channel": 7,
+"not_used": true}`). It then reads `Not used` where a spare one reads `Spare` (Settings ▸ Content ▸ PLC, **Text under a
+channel marked not used**), and none of the checks on a channel is raised for it. It is still counted as used, reserved
+or spare by what is on it.
 
 ## Channels
 
@@ -75,11 +104,12 @@ own share. A slot body is one power cell with `L+` and `M`;
 placed at the end of the cells it closes the box.
 
 - **Channel…** (PLC group in the tool strip) places channels as a fence: a line across wires puts the
-  slot's next channels on them. A cell with N points takes N consecutive wires crossed, one per point, when
+  slot's next channels on them, those wired like the first of them. A cell with N points takes N consecutive wires crossed, one per point, when
   they are 10 mm apart (its point pitch); otherwise each wire gets a cell of its own, landed on its signal
-  point (its first: `C` for IO-Link), or on the point named with `point`. Cells closer together than
+  point (its first: `C` for IO-Link), or on the point named with `point`. A new slot takes the `signal` its
+  channels carry with its `type` (`{"type": "AI", "signal": "Pt100", …}`). Cells closer together than
   a cell is wide (20 mm for DI and DQ, 40 mm for AI and RTD) are refused before anything is written, saying
-  both ways out: the cell's width between wires, or N wires at the pitch per cell. The same tool draws a slot's remaining channels as spares,
+  both ways out: the cell's width between wires, or N wires at the pitch per cell. The same tool draws a slot's remaining channels as spares, each with the cell of its signal,
   continuing the line of its cells on the page, turned as they are, inside the same box, spaced as its last two cells
   are, or at the `pitch` given (`plcchannels {"card": "-A02", "rest": true, "pitch": 50}`; at least a cell's width).
 - Cells are turned 180° (the box above them) where their wires run down, so an output slot's texts stay clear
@@ -90,7 +120,7 @@ placed at the end of the cells it closes the box.
   the project: `showtext {"kind": "channel_number", "show": "no", "device": "<card id>"}`.
 - A slot made by its first cell takes its channel count then:
   `place {"symbol": "chtc", "at": [40, 95], "channels": 8}` numbers channel 0 `1`/`9`. `plcadd` takes `channels` and the
-  `signal` its channels carry: `plcadd {"symbol": "plcrtd", "signal": "thermocouple", "channels": 8}` makes an RTD slot
+  `signal` its channels carry: `plcadd {"plc_type": "AI", "signal": "Thermocouple K", "channels": 8}` makes an AI slot
   drawn with `chtc` cells.
 - A channel point's label is its **pin** (`-A02:4`), numbered for the slot's channel count: role by role (on 8
   thermocouple channels, every `+` is `1`–`8` and every `-` is `9`–`16`), or
@@ -154,11 +184,12 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
   in two rows. The head line says how many slots are used of those the node has beside its
   head: a full node of 32 reads `32 / 32`.
 - **Channels**: every channel of the picked slot, spare ones too. **Address**, **PLC variable**, **Description** and
-  **Safe state** are set here (a safe state is typed as its word); **PLC type** and **Signal** come from the
-  slot; **Drives** shows the end device the channel reaches through terminal blocks and connectors, and
+  **Safe state** are set here (a safe state is typed as its word); **Signal** is
+  typed by its exact name, and **Not used** is ticked: see [A channel's signal](#a-channels-signal); **Channel type** is what
+  the channel is (`DI`), whatever its slot's type; **Drives** shows the end device the channel reaches through terminal blocks and connectors, and
   **Page** goes to where the channel is drawn. Rows that do not fit go on further pages, chosen under the
   table. **Safety** reads `yes` on every channel of a safety-rated slot and is blank where the slot does not say:
-  blank is not "no". **Min**, **Max**, **Unit** and **Not used** are placed but hold nothing yet.
+  blank is not "no". **Min**, **Max** and **Unit** are placed but hold nothing yet.
 
 **Properties** follows the level picked last:
 
@@ -222,7 +253,7 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
   - Over each slot: `Slot 2 · -A03 · DQ 16 · Acme · <manufacturer part no> · 9 used, 1 reserved, 6 spare`. A slot
     longer than a sheet goes on with `(continued)`.
   - Per channel: **Channel**, **Address** (`*` marks a typed one), **Output address** (a channel with both, such as an
-    IO-Link port), **PLC variable**, **Description** (`Spare` for a spare channel), **Signal**, **Safe state**
+    IO-Link port), **PLC variable**, **Description** (`Spare` for a spare channel, `Not used` for one marked so), **Signal** (after its kind in a slot of several, `AI Pt100`), **Safe state**
     (outputs only; `Off (fixed)` where the part fixes it), **Terminal**, **Wire** (the wire number), **Goes to** (each
     device and connection point on the wire, the terminals it passes through included; past eight devices or eight
     terminals on one wire, `and 3 more`) and **Page** (where it is drawn). A channel with several wired terminals has a line for
@@ -233,7 +264,7 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
   no PLC slots. `PLC nodes.csv` has a row for each node head and slot: **Node**, **Slot**, **Tag**, **PLC type**
   (`DQ`), **Description** (its own, blank when it has none), its addresses, channel counts and place. ` IO list.csv`
   has a row for each channel with the page's columns, its node and its slot on every row to filter by, and **State**,
-  **Typed** and **Drawn** after them; a channel with several wires has their numbers in one cell, `12, 14`. See [Releases](releases.md).
+  **Typed**, **Drawn**, **Channel type** and **Not used** after them; a channel with several wires has their numbers in one cell, `12, 14`. See [Releases](releases.md).
 
 ## Datasheet fields
 
@@ -244,7 +275,8 @@ A node's slots are checked against what its head can hold and supply, wherever t
 past the **Slot limit** is `Slot number its node does not have`. The slots' backplane currents are summed under
 **Backplane current**: more than the head supplies is an error, and near it a warning, as for any supply
 ([Power](power.md)). While a slot's current is not known the sum reads `at least 220 mA of 300 mA, the slots whose current
-is known`, and Checks says the node is not checked against its load. Only a slot's backplane current counts: what it draws
+is known`, and Checks says the node is not checked against its load. A slot that draws nothing, such as a power feed, says
+so with `0 mA`. Only a slot's backplane current counts: what it draws
 from its field supply is a load of that supply. The backplane is not a second source beside that supply: only a slot
 wired to two supplies is a `Load fed by two sources`.
 
@@ -259,7 +291,7 @@ certificate.
 
 Slot number given twice in one node · Slot names a node that is not in the project · Slot number its node does
 not have · PLC slots in no node · Channel drawn twice · Channel beyond the slot's count · Channel drawn as
-another PLC type · Address blocks overlap · Address given twice · Address block past byte 65535 · Used
+another kind of channel · Address blocks overlap · Address given twice · Address block past byte 65535 · Used
 channels with no address · Wire runs through a PLC slot · PLC texts wider than their cells · PLC variable
 given twice in one PLC · PLC variable an export leaves out. Most offer a fix (**Move to slot n**, **Raise to
 n channels**, **Clear the typed address**, …).

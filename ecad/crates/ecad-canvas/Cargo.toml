@@ -1,6 +1,6 @@
 [package]
 name = "ecad-canvas"
-description = "The one doorway to CADCraft: the approved list of drawing types and functions the rest of ECAD uses"
+description = "The drawing canvas: a page's shapes, picking and drawing them, the commands that change them, and the page view"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,34 +14,55 @@ workspace = true
 # The window and the page view (`view`). Only the app and the desktop program turn it on, so the
 # engine and the MCP server build without a window.
 view = [
-    "dep:cadcraft-ui-egui",
     "dep:egui",
+    "dep:egui-wgpu",
+    "dep:craft-ui",
+    "dep:craft-host",
+    "dep:craft-theme",
+    "dep:craft-keymap",
+    "dep:craft-automation",
+    "dep:base64",
     "dep:log",
-    "dep:serde",
-    "dep:serde_json",
-    "dep:zbus",
-    "dep:windows",
-    "dep:objc2-app-kit",
+    "dep:web-time",
 ]
+# `own::compare`: a CADCraft drawing read into ours and what differs, for the comparison tests. Goes with CADCraft.
+compare = ["dep:cadcraft-engine"]
 
 [dependencies]
-cadcraft-engine = { path = "../../../crates/engine" }
-cadcraft-io = { path = "../../../crates/io" }
-cadcraft-mcp = { path = "../../../crates/mcp" }
-cadcraft-ui-egui = { path = "../../../crates/ui-egui", optional = true }
-# CADCraft's control server, built here from its own source, names these directly (eframe's versions).
+# CADCraft, only for the comparisons.
+cadcraft-engine = { path = "../../../crates/engine", optional = true }
+# Our own canvas (`own`).
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+craft-atomic = { workspace = true }
+# Fonts: finding, outlines and shaping. skrifa, harfrust and unicode-bidi are the versions it uses, for what its own
+# functions take and give.
+craft-font-catalog = { workspace = true }
+skrifa = { workspace = true }
+harfrust = { workspace = true }
+unicode-bidi = { workspace = true }
+# SHX fonts: their files, and the strokes of their characters.
+craft-shx = { workspace = true }
+# The picture: filled areas as triangles, and images.
+lyon_tessellation = { workspace = true }
+tiny-skia = { workspace = true }
+craft-image-codecs = { workspace = true }
+# The page view: the window's drawing library, the interface library around it, and pictures of the window.
 egui = { version = "0.37", default-features = false, optional = true }
+egui-wgpu = { version = "0.37", default-features = false, optional = true }
+craft-ui = { workspace = true, optional = true }
+craft-host = { workspace = true, optional = true }
+craft-theme = { workspace = true, optional = true }
+craft-keymap = { workspace = true, optional = true }
+craft-automation = { workspace = true, optional = true }
+base64 = { version = "0.23", optional = true }
 log = { version = "0.4", optional = true }
-serde = { workspace = true, optional = true }
-serde_json = { workspace = true, optional = true }
+web-time = { version = "1.1", optional = true }
 
-# Whether the system asks for reduced motion, read by CADCraft's own source (`system_animations.rs`);
-# already in Cargo.lock, the versions CADCraft uses.
-[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
-zbus = { version = "=5.19.0", default-features = false, features = ["async-io", "blocking-api"], optional = true }
-
-[target.'cfg(target_os = "windows")'.dependencies]
-windows = { version = "0.62", features = ["UI_ViewManagement"], optional = true }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace", "NSAccessibility"], optional = true }
+[dev-dependencies]
+tempfile = { workspace = true }
+# A window without a screen.
+craft-window = { workspace = true }
+# Its own tests compare with CADCraft, and draw pages in a window without a screen.
+ecad-canvas = { path = ".", features = ["compare", "view"] }

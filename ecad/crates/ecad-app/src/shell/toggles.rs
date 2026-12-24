@@ -1,6 +1,6 @@
 //! The Snap, Grid, Ortho and Points toggles (the tool strip's foot, View ▸ Display and the bottom bar) and the
 //! popouts of the first three. Hovering a toggle opens its popout beside it; a click on the toggle still flips
-//! the mode. Snap and Ortho run CADCraft's own drafting commands (`snap`, `ortho`, `polar`, `dsettings`), as do
+//! the mode. Snap and Ortho run the page view's own drafting commands (`snap`, `ortho`, `polar`, `dsettings`), as do
 //! the grid's spacing and major lines; the grid itself (shown, dots or lines) and the connection points' rings are
 //! ECAD's view, kept with the shell ([`View`]). An option with no setting behind it is shown greyed in place.
 //!
@@ -41,7 +41,7 @@ pub struct View {
 /// What a toggle or a popout control changes.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Change {
-    /// A CADCraft drafting command and its parameters.
+    /// A drafting command and its parameters.
     Cad(&'static str, Value),
     /// The grid shown or hidden.
     Grid(bool),

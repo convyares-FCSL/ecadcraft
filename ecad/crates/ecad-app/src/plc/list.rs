@@ -64,7 +64,7 @@ pub const TAG: ColumnId = ColumnId(12);
 pub const SAFE: ColumnId = ColumnId(13);
 pub(crate) const DRIVES: ColumnId = ColumnId(14);
 pub const PAGE: ColumnId = ColumnId(15);
-/// The signal the channel carries (`4–20 mA`), read from its slot.
+/// The signal the channel carries, by its exact name (`4..20 mA`): the slot's, or its own typed here.
 pub(crate) const SIGNAL: ColumnId = ColumnId(20);
 /// What the signal means in the plant: the value at its low end, at its high end, and their unit
 /// (`0`, `1000`, `bar`): no data yet.
@@ -73,7 +73,7 @@ pub(crate) const SCALE_MAX: ColumnId = ColumnId(22);
 pub(crate) const SCALE_UNIT: ColumnId = ColumnId(23);
 /// Whether the channel is a safety channel: its slot's own value, blank when not stated.
 pub const SAFETY: ColumnId = ColumnId(19);
-/// Whether the channel is marked not used: no data yet.
+/// Whether the channel is stated not to be used: ticked here.
 pub(crate) const NOT_USED: ColumnId = ColumnId(18);
 
 /// Stable ids (egui ids and author ids).
@@ -223,8 +223,8 @@ pub fn columns(all: bool) -> Vec<Column> {
         Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)),
         Column::set(TAG.0, en!("plc.tag"), Width::Initial(140.0)),
         Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(200.0)),
-        Column::read(TYPE.0, en!("checks.which.field_card_function"), Width::Initial(TYPE_W)),
-        Column::read(SIGNAL.0, en!("plc.detail.signal"), Width::Initial(84.0)),
+        Column::read(TYPE.0, en!("plc.list.channel_type"), Width::Initial(TYPE_W)),
+        Column::set(SIGNAL.0, en!("plc.detail.signal"), Width::Initial(84.0)),
         Column::read(SCALE_MIN.0, en!("plc.list.min"), Width::Initial(56.0)),
         Column::read(SCALE_MAX.0, en!("plc.list.max"), Width::Initial(56.0)),
         Column::read(SCALE_UNIT.0, en!("reports.headers.unit"), Width::Initial(48.0)),
@@ -389,7 +389,9 @@ impl TableSource for IoSource {
             return Cell::Empty;
         }
         match col {
-            TAG if r.tag.is_none() && self.is_free(key) => Cell::read(crate::text::label(FREE)),
+            TAG if r.tag.is_none() && self.is_free(key) => {
+                Cell::read(if r.not_used { tr!("cables.list.not_used") } else { crate::text::label(FREE) })
+            }
             TAG => input(r.tag.clone().unwrap_or_default()),
             // What the part fixes is read, and says so; any other is set here by its word.
             SAFE if r.safe_fixed.is_some() => {
@@ -399,21 +401,26 @@ impl TableSource for IoSource {
                 Some((s, _)) => input(signals::safe_words(s)),
                 None => Cell::read("\u{2014}"),
             },
-            TYPE => match self.colours.of_code(r.ty) {
-                Some(h) => Cell::Colour(vec![h.shown()], r.ty.into()),
-                None => Cell::read(r.ty),
-            },
+            // In a slot's own table, what each channel is; among every slot's, the slot's type.
+            TYPE => {
+                let own = r.signal.as_ref().filter(|_| self.only.is_some()).map(|s| signals::kind_code(s.kind()));
+                let code = own.unwrap_or(&r.ty);
+                match self.colours.of_code(code) {
+                    Some(h) => Cell::Colour(vec![h.shown()], code.into()),
+                    None => Cell::read(code),
+                }
+            }
             DRIVES => {
                 let (d, _) = signals::drives(&r.targets);
                 let go = d.first().is_some_and(|t| t.page.is_some() && t.at.is_some());
                 Cell::Read { text: signals::drives_words(&r.targets), go }
             }
             PAGE => Cell::Read { text: r.place.clone().unwrap_or_else(|| "none".into()), go: r.page.is_some() },
-            NOT_USED => Cell::Check(false),
+            NOT_USED => Cell::Check(r.not_used),
             // Its slot's own; blank when nothing says, which is not "no".
             SAFETY if r.safety => Cell::read(tr!("widgets.table.yes")),
             SAFETY => Cell::Empty,
-            SIGNAL => Cell::read(r.signal.map_or("", |s| s.label())),
+            SIGNAL => input(r.signal.as_ref().map(|s| s.label().to_string()).unwrap_or_default()),
             SCALE_MIN | SCALE_MAX | SCALE_UNIT => Cell::read("\u{2014}"),
             CARD => Cell::read(r.card_tag.clone()),
             RACK => Cell::read(r.rack.clone().unwrap_or_default()),
@@ -447,6 +454,8 @@ pub fn edit_line(r: &Row, col: ColumnId, value: &str) -> Option<String> {
         SAFE => Field::Safe,
         ADDRESS => Field::Address,
         PINS => Field::Pins,
+        SIGNAL => Field::Signal,
+        NOT_USED => Field::NotUsed,
         _ => return None,
     };
     r.edit_line(field, value)
@@ -573,12 +582,20 @@ pub(crate) fn plc_type_words(t: CardType) -> String {
         CardType::Dq => tr!("plc.words.digital_outputs"),
         CardType::Ai => tr!("plc.words.analogue_inputs"),
         CardType::Ao => tr!("plc.words.analogue_outputs"),
-        CardType::Rtd => tr!("plc.words.temperature_inputs"),
+        CardType::Mixed => tr!("plc.words.mixed_channels"),
+        CardType::Position => tr!("plc.words.position_inputs"),
+        CardType::Measurement => tr!("plc.words.measurement_inputs"),
+        CardType::Drive => return tr!("plc.words.drive").into(),
+        CardType::SafetyLogic => return tr!("plc.words.safety_logic").into(),
+        CardType::PotentialDistribution => return tr!("plc.words.potential_distribution").into(),
+        CardType::Fusing => return tr!("plc.words.fusing").into(),
+        CardType::EndCap => return tr!("plc.words.end_cap").into(),
+        CardType::Shield => return tr!("cables.editor.shield").into(),
         CardType::Iol => tr!("plc.words.io_link_ports"),
         CardType::Ps => tr!("checks.word.power_supply"),
         CardType::Pm => tr!("plc.words.power_feed"),
         CardType::Cm => tr!("plc.words.communication"),
-        CardType::Module => tr!("plc.words.other_type"),
+        CardType::Custom => return tr!("plc.words.other_type").into(),
     };
     format!("{} \u{b7} {what}", t.shown())
 }
@@ -972,7 +989,7 @@ impl IoView {
         self.revision = o.plc.updates;
         let mut touched = Vec::new();
         for c in &o.plc.rows_changed {
-            let rows = o.plc.cards.get(c).filter(|x| x.ty.has_channels()).map(|card| iolist::rows_of(doc, &o.plc, card)).unwrap_or_default();
+            let rows = o.plc.cards.get(c).filter(|x| x.has_channels).map(|card| iolist::rows_of(doc, &o.plc, card)).unwrap_or_default();
             touched.extend(self.source.set_card(*c, rows));
             self.patched += 1;
         }
@@ -1709,7 +1726,7 @@ impl IoView {
             self.table.show(ui, &self.source)
         });
         let events = table.inner;
-        // Not used, PLC and Test have no data behind them yet.
+        // Min, Max and Unit have no data behind them yet.
         ecad_widgets::panel::wip_watermark(ui, table.response.rect, tr!("plc.list.wip"), tr!("plc.list.wip_channels"));
         if paged {
             let (per, total) = (self.source.per_page, self.source.total);
@@ -1748,8 +1765,14 @@ impl IoView {
                     }
                 }
                 TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
-                // Not used has nothing behind it yet.
-                TableEvent::Button { .. } => out.push(ListAction::Say(tr!("plc.list.not_used_comes_later").to_string())),
+                TableEvent::Button { key, col: NOT_USED, .. } if self.source.writable => {
+                    let line = self.source.row(key).and_then(|r| edit_line(r, NOT_USED, if r.not_used { "no" } else { "yes" }));
+                    if let Some(line) = line {
+                        self.pending = Some((key, NOT_USED));
+                        out.push(ListAction::Run(line));
+                    }
+                }
+                TableEvent::Button { .. } => {}
                 TableEvent::Selected(_) => self.focus = Focus::Channel,
                 TableEvent::Commit { .. } => {}
             }

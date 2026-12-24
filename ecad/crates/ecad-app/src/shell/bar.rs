@@ -86,9 +86,9 @@ pub(crate) fn text_button(ui: &mut egui::Ui, rect: Rect, text: &str, label: &str
     r
 }
 
-/// A small text button at `rect` (a page in the well): the accent when `on`.
-pub(crate) fn text_button_small(ui: &mut egui::Ui, rect: Rect, text: &str, label: &str, on: bool) -> Response {
-    let r = hit(ui, rect, label, on, true, true);
+/// A small text button at `rect` (a page in the well, which has its own `id`: pages can share a number): the accent when `on`.
+pub(crate) fn text_button_small(ui: &mut egui::Ui, rect: Rect, id: egui::Id, text: &str, label: &str, on: bool) -> Response {
+    let r = hit_with(ui, rect, id, label, on, true, true);
     let c = if on { ink(true, true, true) } else { ecad_widgets::color(ecad_widgets::SHELL.text) };
     ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, text, font(ui, ui_type::BODY_EMPHASIS), c);
     r

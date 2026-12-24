@@ -77,22 +77,12 @@ pub(crate) struct Translation {
 fn table_changes(last: &Drawing, now: &Drawing) -> Vec<&'static str> {
     let mut out = Vec::new();
     let user_groups = |d: &Drawing| d.groups.iter().filter(|g| !g.name.starts_with(ECAD_PREFIX)).cloned().collect::<Vec<_>>();
-    let checks: [(&'static str, bool); 15] = [
+    let checks: [(&'static str, bool); 5] = [
         ("layers", last.layers != now.layers),
         ("linetypes", last.linetypes != now.linetypes),
         ("text styles", last.text_styles != now.text_styles),
-        ("dimension styles", last.dim_styles != now.dim_styles),
-        ("multileader styles", last.mleader_styles != now.mleader_styles),
-        ("table styles", last.table_styles != now.table_styles),
-        ("multiline styles", last.mline_styles != now.mline_styles),
         ("block definitions", last.blocks != now.blocks),
-        ("layouts", last.layouts.iter().map(|l| (&l.name, &l.entities)).ne(now.layouts.iter().map(|l| (&l.name, &l.entities)))),
-        ("named views", last.views != now.views),
-        ("UCSs", last.ucss != now.ucss),
-        ("layer states", last.layer_states != now.layer_states),
         ("groups", user_groups(last) != user_groups(now)),
-        ("constraints", last.constraints != now.constraints),
-        ("plot style tables", last.plot_style_tables != now.plot_style_tables),
     ];
     for (name, changed) in checks {
         if changed {
@@ -569,13 +559,14 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         let doc = cx.ledger.document();
         let Some(d) = doc.devices().get(&c) else { continue };
         let Some(s) = d.device_type.as_strip() else { continue };
+        let was = s;
         let mut s = s.clone();
         for n in ns {
             if let Some(j) = s.jumper_bars.remove(&n) {
                 t.notes.push(format!(
                     "Deleted jumper bar {} {} (Hide, under Jumper bar, keeps a jumper bar and stops drawing it).",
                     ecad_electrical::devices::tags::tag_words(doc, c),
-                    j.positions.text()
+                    was.positions_of(&j).text()
                 ));
             }
         }

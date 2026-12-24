@@ -76,6 +76,13 @@ impl From<ecad_file::binding::PathError> for AppError {
     }
 }
 
+/// What the canvas's session said, in its words.
+impl From<ecad_canvas::EngineError> for AppError {
+    fn from(e: ecad_canvas::EngineError) -> Self {
+        AppError::refused(e.to_string())
+    }
+}
+
 impl From<ecad_model::ModelError> for AppError {
     fn from(e: ecad_model::ModelError) -> Self {
         AppError::Cmd(e.into())

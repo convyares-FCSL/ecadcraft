@@ -18,10 +18,10 @@ fn tile(h: &H, c: DeviceId) -> (Option<Hue>, String) {
     (v.strip[i].hue, v.strip[i].kind.clone())
 }
 
-/// The colours and the word in the PLC type column of slot `c`'s first channel.
+/// The colours and the word in the type column of slot `c`'s first channel.
 fn cell(h: &H, c: DeviceId) -> (Vec<Color>, String) {
     let source = &view(h).source;
-    let column = source.columns().iter().find(|c| c.title == "PLC type").unwrap().id;
+    let column = source.columns().iter().find(|c| c.title == "Channel type").unwrap().id;
     match source.cell((c, 0), column) {
         Cell::Colour(colours, word) => (colours, word),
         Cell::Read { text, .. } => (Vec::new(), text),

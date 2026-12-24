@@ -140,8 +140,8 @@ pub(crate) fn plan_terminal_block_label(doc: &Document, input: Terminalblocklabe
         let ty = who.first().map(|t| tt::type_of_connection_point(doc, *t)).ok_or(CmdError::refused("Nothing to move."))?;
         let mut chooser = tt::Chooser::new(doc, Some(c));
         let to = match m {
-            MoveTo::Next => chooser.choose(doc, Some(c), ty, Some(n), None),
-            MoveTo::New => chooser.choose(doc, Some(c), ty, None, None),
+            MoveTo::Next => chooser.choose(doc, ty, Some(n), None),
+            MoveTo::New => chooser.choose(doc, ty, None, None),
         }?;
         let rel = relabel_ops(doc, &who, &crate::devices::point_label(&to)?);
         // The whole terminal goes: what the strip holds for it goes along. Else it stays with the levels left.
@@ -175,7 +175,8 @@ pub(crate) fn plan_terminal_block_label(doc: &Document, input: Terminalblocklabe
         {
             return Err(CmdError::refused(format!("A level's label is 1 to {} characters, with no control characters.", tt::MAX_LABEL_CHARS)));
         }
-        // A relabel above moved the strip's level labels: the label goes on the strip as those ops leave it.
+        // The label goes on the position's block, which a relabel above takes to its new label; on the strip as those ops
+        // leave it.
         let base = ops
             .iter()
             .rev()
@@ -188,21 +189,13 @@ pub(crate) fn plan_terminal_block_label(doc: &Document, input: Terminalblocklabe
         if let Some(s) = base.device_type.as_strip() {
             let mut s = s.clone();
             let level = u8::try_from(n).map_err(|_| CmdError::refused(format!("{tag}:{p_now} has no level {n}.")))?;
-            let label = ecad_model::objects::devices::PositionLabel::new(&p_now).map_err(|e| CmdError::refused(format!("Position {p_now}: {e}.")))?;
-            match t.as_deref().map(ecad_model::objects::devices::LevelLabel::new).transpose() {
-                Err(e) => return Err(CmdError::refused(format!("A level's label: {e}."))),
-                Ok(Some(v)) => {
-                    s.level_labels.entry(label).or_default().insert(level, v);
-                }
-                Ok(None) => {
-                    if let Some(m) = s.level_labels.get_mut(&label) {
-                        m.remove(&level);
-                        if m.is_empty() {
-                            s.level_labels.remove(&label);
-                        }
-                    }
-                }
-            }
+            let v = t.as_deref().map(ecad_model::objects::devices::LevelLabel::new).transpose();
+            let v = v.map_err(|e| CmdError::refused(format!("A level's label: {e}.")))?;
+            let b = s.block_mut(&pos).ok_or_else(|| CmdError::refused(format!("{tag} has no position {pos}.")))?;
+            match v {
+                Some(v) => b.levels.insert(level, v),
+                None => b.levels.remove(&level),
+            };
             if base.device_type.as_strip() != Some(&s) {
                 let after = ecad_model::Device { device_type: ecad_model::DeviceType::TerminalStrip(s), ..base.clone() };
                 ops.push(Op::ModifyDevice { id: c, before: base, after });
@@ -319,7 +312,7 @@ pub(crate) fn plan_toposition(
     let mut ops = Vec::new();
     let def = crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, starter, &mut ops)?;
     let mut chooser = tt::Chooser::new(doc, Some(strip));
-    let pos = chooser.choose(doc, Some(strip), ty, Some(1), position)?;
+    let pos = chooser.choose(doc, ty, Some(1), position)?;
     let pos_label = crate::devices::point_label(&pos)?;
     let (tin, tout): (ConnectionPointId, ConnectionPointId) = (ids.fresh(), ids.fresh());
     ops.push(Op::AddConnectionPoint {
@@ -412,7 +405,9 @@ pub(crate) fn plan_toposition(
         && let ecad_model::DeviceType::TerminalStrip(s) = &sd.device_type
     {
         let mut s = s.clone();
-        s.fuses.insert(label, f.clone());
+        if let Some(b) = crate::terminal_strips::items::hold(&mut s, strip, &label, ty) {
+            b.function = ecad_model::objects::devices::BlockFunction::Fuse(f.clone());
+        }
         let after = ecad_model::Device { device_type: ecad_model::DeviceType::TerminalStrip(s), ..sd.clone() };
         ops.push(Op::ModifyDevice { id: strip, before: sd.clone(), after });
     } else if comp.rating_shown().is_some() {

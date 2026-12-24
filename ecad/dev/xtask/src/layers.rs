@@ -126,7 +126,7 @@ pub(crate) const DEV_FEATURE_HOOKS: (&[&str], &str) = (
 /// message. That no crate but the Canvas names CADCraft is [`super::canvas_guards`].
 pub(crate) fn forbidden_paths(name: &str, class: Class) -> &'static [&'static str] {
     match class {
-        Class::Engine => &["ecad_canvas::view", "ecad_canvas::mcp"],
+        Class::Engine => &["ecad_canvas::view"],
         Class::Programs if !VIEW_OK.contains(&name) => &["ecad_canvas::view"],
         Class::Core if name == "ecad-electrical" => &["cadcraft_", "ecad_canvas"],
         _ => &[],
@@ -406,7 +406,7 @@ pub(crate) fn path_violations(meta: &Value) -> Result<Vec<String>, String> {
             let rel = f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
             out.extend(forbidden_path_places(name, class, &rel, &text).into_iter().map(|p| match class {
                 Class::Core => format!("{p} (ecad-electrical reads a Document and returns data or ops: no drawing crate)"),
-                _ => format!("{p} (this crate builds without a window and the engine without an agent server)"),
+                _ => format!("{p} (this crate builds without a window)"),
             }));
         }
     }

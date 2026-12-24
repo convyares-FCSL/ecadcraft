@@ -9,7 +9,7 @@ use serde_json::json;
 
 type H = egui_kittest::Harness<'static, ecad_app::shell::app::App>;
 
-/// The bulges of each closed bulged polyline on the shown page, as CADCraft draws it.
+/// The bulges of each closed bulged polyline on the shown page, as the page view draws it.
 fn clouds(h: &H) -> Vec<Vec<f64>> {
     let d = h.state().cad.session.doc().unwrap();
     d.model

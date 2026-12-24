@@ -27,7 +27,6 @@ fn click(h: &mut H, label: &str) {
 
 fn fixture() -> H {
     let mut h = harness_with(None);
-    h.state_mut().set_cad_chrome(false);
     ok(&mut h, r#"place {"symbol":"coil","at":[100,100]}"#);
     h
 }
@@ -143,7 +142,6 @@ fn look_check_screenshots() {
     use std::sync::Arc;
     let deltas: crate::canvas::mouse::Deltas = Arc::default();
     let mut h = harness_with(Some(deltas.clone()));
-    h.state_mut().set_cad_chrome(false);
     ok(&mut h, r#"place {"symbol":"coil","at":[100,100]}"#);
     for (y, pot) in [(150.0, "L1"), (140.0, "N"), (130.0, "PE"), (120.0, "24V"), (110.0, "0V")] {
         landed_wire(&mut h, y, pot);
@@ -184,7 +182,6 @@ fn look_check_screenshots() {
 
     // One page printed mono and in colour.
     if let Some(dir) = &out {
-        ecad_engine::export::printbook::install_io();
         for (word, file) in [("mono", "050-print-mono.pdf"), ("colour", "050-print-colour.pdf")] {
             let path = dir.join(file).to_string_lossy().into_owned();
             let r = h.state_mut().cad.session.execute("printbook", &serde_json::json!({"scope": {"pages": "1"}, "path": path, "colour": word}));
@@ -263,7 +260,6 @@ fn counters(h: &H) -> (u64, u64) {
 
 fn shown_standards() -> H {
     let mut h = harness_with(None);
-    h.state_mut().set_cad_chrome(false);
     ok(&mut h, r#"place {"symbol":"coil","at":[100,100]}"#);
     // A wire runs between two connection points.
     crate::common::points_at(h.state_mut(), &[(0.0, 50.0), (60.0, 50.0)]);

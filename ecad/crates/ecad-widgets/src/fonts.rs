@@ -3,7 +3,7 @@
 //! are always present; nothing is read from disk at run time. Sources, versions and hashes are in
 //! `ecad/assets/fonts/README.md`.
 //!
-//! [`install`] takes the host's font set (CADCraft's `theme::font_definitions(language)`,
+//! [`install`] takes the host's font set (the page view's `theme::font_definitions()`,
 //! with its script fallbacks), puts IBM Plex Sans first in `Proportional`, adds the
 //! families [`UI`] and [`SHEET`] and one family per extra weight, and installs the result
 //! ([`install_with`] through the host's font loader).

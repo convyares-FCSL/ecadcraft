@@ -92,3 +92,9 @@ pub(crate) fn cube(p: &mut Pen) {
     p.poly(&[(2.0, 4.75), (8.0, 7.75), (14.0, 4.75)], false);
     p.line((8.0, 7.75), (8.0, 14.25));
 }
+
+/// Lock: a closed padlock.
+pub(crate) fn lock(p: &mut Pen) {
+    p.rect(3.0, 7.5, 13.0, 14.0);
+    p.arc(8.0, 7.5, 3.25, 180.0, 360.0);
+}

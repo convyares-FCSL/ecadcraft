@@ -5,7 +5,7 @@
 //! follow the sheet's line weights, with a 1 px floor. (Wire colours are ink, drawn by the page's
 //! projection: `ecad_engine::wires::draw::colour_routes`.)
 //!
-//! None of it is an entity: it is painted over CADCraft's drawing and never reaches a plot.
+//! None of it is an entity: it is painted over the page view's drawing and never reaches a plot.
 
 use ecad_canvas::doc::Handle;
 use ecad_canvas::geom::Vec2;

@@ -7,10 +7,10 @@
 //! | Key | On | Field |
 //! | --- | --- | --- |
 //! | `plc.rack`, `plc.slot` | module | its station (a tag or ID) and slot |
-//! | `plc.channels` | module with one channel group | the group's count |
-//! | `plc.signal` | module with one channel group | the group's signal |
+//! | `plc.channels` | module with channels | how many it has |
+//! | `plc.signal` | module with channels of one kind | the signal of every channel |
 //! | `plc.addr.start`, `plc.addr.size` | module | its pinned block |
-//! | `plc.ch.<i>.text`, `.address`, `.tag`, `.safe` | module | channel `i`'s own data |
+//! | `plc.ch.<i>.text`, `.address`, `.tag`, `.safe`, `.kind`, `.signal`, `.not_used` | module | channel `i`'s own data |
 //! | `plc.safety_rated`, `plc.ex_i`, `plc.calibration` | module | its attributes (yes/no) |
 //! | `plc.protocol` | station with a coupler, communication module | its protocol |
 //! | `plc.network`, `plc.network.address` | station | its network and address there |
@@ -178,14 +178,14 @@ fn word<W: Word>(key: &str, v: Option<&str>) -> Result<Option<W>, CmdError> {
     }
 }
 
-/// A module's single channel group, or the refusal for a module with none or several.
-fn single_group<'a>(m: &'a mut PlcModule, who: &str) -> Result<&'a mut ecad_model::objects::plc::ChannelGroup, CmdError> {
-    let mut groups = m.function.groups_mut();
-    match groups.len() {
-        1 => groups.pop().ok_or(CmdError::refused("no channel group")),
-        0 => Err(CmdError::refused(format!("{who} has no channels."))),
-        _ => Err(CmdError::refused(format!("{who} has several channel groups; they cannot be set as one."))),
+/// The kind all of module `m`'s channels are, or the refusal for a module with none or several.
+fn one_kind(m: &PlcModule, who: &str) -> Result<ecad_model::objects::plc::ChannelKind, CmdError> {
+    let mut kinds = m.groups.iter().map(|g| g.signal.kind()).chain((0..m.channel_count()).filter_map(|i| m.signal_of(i)).map(Signal::kind));
+    let first = kinds.next().ok_or_else(|| CmdError::refused(format!("{who} has no channels.")))?;
+    if kinds.any(|k| k != first) {
+        return Err(CmdError::refused(format!("{who}'s channels are of several kinds: set the signal of each.")));
     }
+    Ok(first)
 }
 
 /// The `ModifyDevice` of `setprop` `key` on module `o`.
@@ -199,10 +199,10 @@ fn plan_module(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> 
     let mut ops = Vec::new();
     if let Some((i, what)) = channels::parse_ch_key(key) {
         let checked = match what {
-            crate::plc::signals::SAFE => match crate::plc::card_type_of(doc, c) {
-                Some(t) => crate::plc::signals::safe_value_on(doc, c, t, v)?,
-                None => crate::plc::signals::safe_value(None, v)?,
-            },
+            crate::plc::signals::SAFE => {
+                let kind = edit::module_of(doc, c).and_then(|m| m.signal_of(i)).map(Signal::kind);
+                crate::plc::signals::safe_value_on(doc, c, kind, v)?
+            }
             _ => channels::ch_value(what, v)?,
         };
         channels::set_field(doc, &mut ops, c, i, what, checked.as_deref())?;
@@ -230,11 +230,16 @@ fn plan_module(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> 
         rack::CHANNELS_KEY => {
             let n = v.and_then(rack::parse_channels).ok_or_else(|| CmdError::refused(format!("A slot has 0 to {} channels.", rack::MAX_CHANNELS)))?;
             crate::plc::commands::keeps_channels(doc, c, n)?;
-            single_group(&mut module, &who)?.count = u16::try_from(n).unwrap_or(ecad_model::objects::plc::MAX_CHANNELS);
+            if !module.set_channel_count(u16::try_from(n).unwrap_or(ecad_model::objects::plc::MAX_CHANNELS)) {
+                return Err(CmdError::refused(format!("{who} has no channels.")));
+            }
         }
         SIGNAL => {
-            let s: Signal = word(SIGNAL, v)?.ok_or_else(|| CmdError::refused(format!("{SIGNAL} needs a signal ({}).", Signal::WORDS.join(", "))))?;
-            single_group(&mut module, &who)?.signal = s;
+            let kind = one_kind(&module, &who)?;
+            let s = crate::plc::signals::signal_named(kind, v.unwrap_or_default())?;
+            for g in &mut module.groups {
+                g.set_signal(s.clone());
+            }
         }
         address::START_KEY | address::SIZE_KEY => {
             let max = if key == address::START_KEY { address::MAX_BYTE } else { address::MAX_SIZE };
@@ -264,8 +269,8 @@ fn plan_module(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> 
         k if k == d::CHANNEL_FIRST_KEY => module.first_channel = word(key, v)?,
         k if k == d::PINS_KEY => module.pins = word(key, v)?,
         k if k == d::ANALOG_BYTES_KEY || k == d::IOL_BYTES_KEY => {
-            // One field: the card's type says which its channels are.
-            let iol = crate::plc::card_type_of(doc, c) == Some(crate::plc::rack::CardType::Iol);
+            // One field: its channels say which it is.
+            let iol = one_kind(&module, &who).is_ok_and(|k| k == ecad_model::objects::plc::ChannelKind::IoLink);
             let own = if iol { &d::IOL_BYTES } else { &d::ANALOG_BYTES };
             if k != own.key {
                 let what = if iol { "IO-Link ports" } else { "not IO-Link ports" };
@@ -274,8 +279,8 @@ fn plan_module(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> 
             let max = if iol { u32::from(ecad_model::objects::plc::MAX_CHANNEL_BYTES) } else { 16 };
             module.channel_bytes = count(key, v, 1, max)?.and_then(|n| u8::try_from(n).ok());
         }
-        PROTOCOL => match &mut module.function {
-            ecad_model::objects::plc::ModuleFunction::Communication(ecad_model::objects::plc::Communication::Link(x)) => {
+        PROTOCOL => match &mut module.plc_type {
+            ecad_model::objects::plc::PlcType::Communication(x) => {
                 x.protocol = word::<Protocol>(key, v)?.ok_or_else(|| CmdError::refused(format!("{key} needs a protocol.")))?;
             }
             _ => return Err(CmdError::refused(format!("{who} is not a communication link; only those have a protocol."))),

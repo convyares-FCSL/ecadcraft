@@ -347,8 +347,8 @@ pub(crate) fn block_reply(doc: &Document, id: &StyleRef, spec: &SheetSpec, text:
 }
 
 // ---------------------------------------------------------------------------------------------
-// The commands (generic: ecad_electrical::commands::run). `titleblockimport` reads a DXF with
-// CADCraft's reader and stays the engine's.
+// The commands (generic: ecad_electrical::commands::run). `titleblockimport` reads a DXF
+// and stays the engine's.
 
 /// Every frame with its sheet, items, users and keys. Read only.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]

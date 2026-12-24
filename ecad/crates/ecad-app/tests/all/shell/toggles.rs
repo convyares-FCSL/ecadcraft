@@ -1,5 +1,5 @@
 //! Grid, Snap, Ortho and Points on the demo project: View ▸ Display and the bottom bar's quick toggles turn them on
-//! and off (the grid too, which CADCraft's own grid mode never showed), the Grid popout picks dots or lines, and
+//! and off (the grid too, which the page view's own grid mode never showed), the Grid popout picks dots or lines, and
 //! Points hides the connection points' rings.
 
 use crate::canvas::mouse::harness_with;

@@ -71,7 +71,7 @@ impl Command for Refgoto {
         }
         if let Ok(st) = s.state_mut() {
             let height = st.view().height;
-            let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(jump.at.x, jump.at.y), height, twist: 0.0 });
+            let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(jump.at.x, jump.at.y), height });
         }
         let page = jump.page;
         let item = jump.item;

@@ -1,7 +1,6 @@
 //! Rules of `plc::channels` (moved from its unit tests): a document or text in, a result out.
 
 use ecad_electrical::plc::channels::*;
-use ecad_electrical::plc::rack::CardType;
 use ecad_model::*;
 use std::collections::BTreeSet;
 
@@ -34,33 +33,33 @@ fn pin_layouts() {
     assert_eq!(pins_for(&doc, None, 16, 3, &[ChannelRole::In], &mut used), ["5"]);
 }
 
-/// The built-in card types' channel points read, and each (card type, signal) the data lists has a
-/// cell drawing exactly its points, one point pitch apart.
+/// The points of every way a channel is wired read, and each has a cell drawing exactly its points, one point pitch
+/// apart.
 #[test]
 fn card_points_data_reads() {
     use ecad_electrical::plc::points;
     let data = points::read(points::DATA_TEXT).unwrap_or_else(|e| panic!("plc_cards.toml: {e}"));
     assert_eq!(&data, points::table(), "the table is the data");
-    let mut cells = 0;
-    for (t, signal, want) in data.entries() {
-        let cell = points::cell_for(t, signal).unwrap_or_else(|| panic!("{t:?} {signal:?} has no cell"));
-        assert_eq!(points::cell_of(cell), Some((t, signal)), "{t:?} {signal:?} is drawn by a cell of another signal");
-        let (w, at) = points::cell_shape(cell).unwrap_or_else(|| panic!("{cell} has no shape"));
+    for w in points::Wiring::ALL {
+        let cell = w.cell();
+        assert_eq!(points::cell_of(cell), Some(w), "{w:?} is drawn by a cell of another wiring");
+        let (width, at) = points::cell_shape(cell).unwrap_or_else(|| panic!("{cell} has no shape"));
         let drawn: Vec<ChannelRole> = at.iter().map(|(r, _)| *r).collect();
-        assert_eq!(drawn, want, "{cell} draws its card's points in order");
+        assert_eq!(drawn, data.of(w), "{cell} draws its channel's points in order");
         assert!(at.windows(2).all(|p| (p[1].1 - p[0].1 - points::POINT_PITCH).abs() < 1e-9), "{cell}: one pitch apart");
-        assert!(at.iter().all(|(_, x)| x.abs() < w / 2.0), "{cell}: points inside the cell");
-        cells += 1;
+        assert!(at.iter().all(|(_, x)| x.abs() < width / 2.0), "{cell}: points inside the cell");
     }
-    assert!(cells > CardType::ALL.iter().filter(|t| t.has_channels()).count(), "a signal of its own is listed");
-    // A signal the data does not list takes the card type's own points.
-    assert_eq!(data.of(CardType::Rtd, Some(ecad_model::objects::plc::Signal::Rtd)), data.of(CardType::Rtd, None));
-    assert_ne!(data.of(CardType::Rtd, Some(ecad_model::objects::plc::Signal::Thermocouple)), data.of(CardType::Rtd, None));
+    // Every signal of a channel a cell draws is wired as that kind of channel.
+    for kind in <objects::plc::ChannelKind as Word>::ALL {
+        for s in kind.signals() {
+            assert!(points::Wiring::of(&s).is_none_or(|w| w.kind() == *kind), "{s:?}");
+        }
+    }
     for bad in [
         "[ai]\npoints = [\"U+\", \"U+\"]",
         "[ai]\npoints = [\"V+\"]",
         "[xx]\npoints = [\"in\"]",
-        "[rtd]\npoints = [\"+\"]\n[rtd.signals]\ncold = [\"+\"]",
+        "[rtd]\npoints = [\"+\"]\n[rtd.other]\ncold = [\"+\"]",
         "[ai]\npoints = []",
         "[ai]\nroles = [\"in\"]",
     ] {

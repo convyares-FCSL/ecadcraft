@@ -6,9 +6,9 @@
 
 use std::collections::BTreeSet;
 
-use ecad_model::connectivity::jumper_bars::{self, JumperBar, Positions};
+use ecad_model::connectivity::jumper_bars::{self, Positions};
 use ecad_model::objects::devices::TerminalStrip;
-use ecad_model::{ConnectionPointId, DeviceId, Document, Noun, Op};
+use ecad_model::{ConnectionPointId, DeviceId, Document, IdAllocator, Noun, Op};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -17,6 +17,7 @@ use crate::commands::input::{Bounded, nullable};
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
 use crate::terminal_strips::accessories::{self as acc, Acc, Spot};
+use crate::terminal_strips::items;
 use crate::views::Views;
 
 /// Most places one `accessory` call writes.
@@ -134,9 +135,6 @@ pub(crate) struct AccessoryInput {
     pub add: Option<Option<Words>>,
     /// Remove these items (`Some(None)`: none).
     pub remove: Option<Option<Words>>,
-    /// Places emptied in the same transaction, by label (with `on`, the markers on them; else the gaps after
-    /// them), even when the strip no longer has that position.
-    pub clear: Option<Vec<String>>,
 }
 
 /// A planned `accessory` call.
@@ -155,13 +153,9 @@ pub struct AccessoryPlan {
 ///
 /// # Errors
 /// No such strip or terminal, a place or item that does not read, too many items at a place.
-pub(crate) fn plan_accessory(doc: &Document, input: AccessoryInput) -> Result<AccessoryPlan, CmdError> {
+pub(crate) fn plan_accessory(doc: &Document, ids: &mut IdAllocator, input: AccessoryInput) -> Result<AccessoryPlan, CmdError> {
     let on = input.on;
     let (c, label) = strip_of(doc, input.strip, input.connection_point)?;
-    let clear = input.clear.unwrap_or_default();
-    if clear.len() > MAX_AT {
-        return Err(CmdError::refused(format!("`clear` names at most {MAX_AT} places.")));
-    }
     let at: Vec<String> = match input.at {
         Some(Words::Text(t)) => vec![t.trim().to_string()],
         Some(Words::List(a)) => {
@@ -170,14 +164,13 @@ pub(crate) fn plan_accessory(doc: &Document, input: AccessoryInput) -> Result<Ac
             }
             a.iter().map(|t| t.trim().to_string()).collect()
         }
-        None if !clear.is_empty() => Vec::new(),
         None => vec![label.ok_or(CmdError::input("`at` is required: \"start\", \"end\", a position label or a list of them"))?],
     };
-    if at.is_empty() && clear.is_empty() {
+    if at.is_empty() {
         return Err(CmdError::refused("`at` names no place."));
     }
     let (items, add, remove) = (item_list(input.items.as_ref(), on)?, item_list(input.add.as_ref(), on)?, item_list(input.remove.as_ref(), on)?);
-    if !at.is_empty() && items.is_none() && add.is_none() && remove.is_none() {
+    if items.is_none() && add.is_none() && remove.is_none() {
         return Err(CmdError::input("Give `items` (replace), `add` or `remove`."));
     }
     let order = acc::positions(doc, c);
@@ -203,19 +196,11 @@ pub(crate) fn plan_accessory(doc: &Document, input: AccessoryInput) -> Result<Ac
         }
     }
     let mut strip = strip_data(doc, c);
-    // `clear`: places emptied in the same transaction (the `accessory-orphan` fixes).
-    for l in &clear {
-        acc::check_label(l)?;
-        let spot = if on { Spot::On(l.clone()) } else { Spot::After(l.clone()) };
-        if !spots.contains(&spot) {
-            spot.put(&mut strip, &[])?;
-        }
-    }
     let mut places: Vec<(Spot, Vec<Acc>)> = Vec::new();
     for spot in &spots {
         let mut list = match &items {
             Some(v) => v.clone(),
-            None => spot.items(&strip),
+            None => spot.items(&strip, &order),
         };
         if let Some(a) = &add {
             list.extend(a.iter().copied());
@@ -233,7 +218,7 @@ pub(crate) fn plan_accessory(doc: &Document, input: AccessoryInput) -> Result<Ac
         if list.len() > acc::MAX_ITEMS {
             return Err(CmdError::refused(format!("A place holds at most {} accessories.", acc::MAX_ITEMS)));
         }
-        spot.put(&mut strip, &list)?;
+        spot.put(&mut strip, &order, &list, ids)?;
         places.push((spot.clone(), list));
     }
     let ops: Vec<Op> = strip_op(doc, c, strip).into_iter().collect();
@@ -253,7 +238,6 @@ pub(crate) fn plan_accessory(doc: &Document, input: AccessoryInput) -> Result<Ac
         _ => tag.clone(),
     };
     let what = match (&items, &add, &remove) {
-        _ if spots.is_empty() => "Cleared".to_string(),
         (Some(v), _, _) if v.is_empty() => "Cleared".to_string(),
         (_, Some(v), _) | (Some(v), _, _) if !v.is_empty() => v.iter().map(|a| plural(*a, spots.len())).collect::<Vec<_>>().join(", "),
         (_, _, Some(v)) if !v.is_empty() => format!("Removed {}", v.iter().map(|a| a.words()).collect::<Vec<_>>().join(", ")),
@@ -262,7 +246,6 @@ pub(crate) fn plan_accessory(doc: &Document, input: AccessoryInput) -> Result<Ac
     let message = format!("{what} {where_}.");
     let label = match spots.as_slice() {
         [one] => format!("Accessory {tag} {}", one.words()),
-        [] => format!("Accessories {tag} cleared"),
         many => format!("Accessories {tag} ({} places)", many.len()),
     };
     Ok(AccessoryPlan { strip: c, places, ops, label, message })
@@ -428,13 +411,13 @@ pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPl
         let n = l.n.and_then(|n| u32::try_from(n).ok()).filter(|n| (1..=jumper_bars::MAX_JUMPER_BAR).contains(n));
         let n = n.ok_or(CmdError::input("`jumper_bar.n` must be a whole number from 1 to 999"))?;
         let strip = strip_data(doc, c);
-        let parsed = strip.jumper_bars.get(&n).map(|j| j.positions.clone());
-        let parsed = parsed.ok_or_else(|| CmdError::refused(format!("{} has no jumper bar {n}.", strip_words(doc, c))))?;
+        let bar = strip.jumper_bars.get(&n).ok_or_else(|| CmdError::refused(format!("{} has no jumper bar {n}.", strip_words(doc, c))))?;
+        let parsed = strip.positions_of(bar);
         let cur_text = parsed.text();
         let order = acc::positions(doc, c);
         level = parsed.level().unwrap_or(1);
         point = parsed.point().flatten();
-        let cur = jumper_bar_labels(&parsed, &order);
+        let cur: Vec<String> = strip.blocks().filter(|(id, _)| bar.ends.iter().any(|e| e.item == *id)).map(|(_, b)| b.label.to_string()).collect();
         let tag = strip_words(doc, c);
         if input.delete {
             let mut after = strip.clone();
@@ -632,15 +615,16 @@ pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPl
     let own_part = strip.jumper_bars.get(&n).and_then(|j| j.part.clone());
     // Whether it is drawn: as asked, else as it was (a new jumper bar is drawn).
     let shown = input.shown.unwrap_or_else(|| strip.jumper_bars.get(&n).is_none_or(|j| j.shown));
-    let set = |strip: &mut TerminalStrip, n: u32, p: Positions| {
-        let j = strip.jumper_bars.entry(n).or_insert_with(|| JumperBar::of(Positions::default()));
-        j.positions = p;
+    // The bar's ends set to `p`'s, and how it then reads.
+    let set = |strip: &mut TerminalStrip, n: u32, p: &Positions| {
+        let ends = items::ends_of(strip, c, p);
+        let j = strip.jumper_bars.entry(n).or_default();
+        j.ends = ends;
         j.shown = shown;
+        strip.jumper_bars.get(&n).map(|j| strip.positions_of(j).text()).unwrap_or_default()
     };
-    let text = if let Some(p) = cross.clone() {
-        let t = p.text();
-        set(&mut strip, n, p);
-        Some(t)
+    let text = if let Some(p) = &cross {
+        Some(set(&mut strip, n, p))
     } else if labels.len() < 2 {
         if before_text.is_none() {
             return Err(CmdError::refused("A jumper bar joins at least 2 positions. Pick another terminal, or type positions like 1-4."));
@@ -648,20 +632,18 @@ pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPl
         strip.jumper_bars.remove(&n);
         None
     } else {
-        let t = canonical_of(&labels, &order, level, point);
-        let p = jumper_bars::parse(&t)?;
-        let t = p.text();
-        set(&mut strip, n, p);
-        Some(t)
+        Some(set(&mut strip, n, &jumper_bars::parse(&canonical_of(&labels, &order, level, point))?))
     };
     let mut extra_text = None;
     if let Some((m, rest)) = &extra
         && rest.len() >= 2
     {
         let p = jumper_bars::parse(&canonical_of(rest, &order, level, point))?;
-        let t = p.text();
         // Both halves keep the jumper bar's own part.
-        strip.jumper_bars.insert(*m, JumperBar { positions: p, part: own_part, shown });
+        let t = set(&mut strip, *m, &p);
+        if let Some(j) = strip.jumper_bars.get_mut(m) {
+            j.part = own_part;
+        }
         extra_text = Some((*m, t));
     }
     let ops: Vec<Op> = strip_op(doc, c, strip).into_iter().collect();
@@ -706,9 +688,8 @@ pub enum WordsParam {
     Text(String),
 }
 
-/// Puts accessories on a strip's places (`strip` or a terminal, and `at`): replaces them (`items`), adds or
-/// removes some, or empties places by label (`clear`: the gaps after them, with `on` their markers), even a label
-/// the strip no longer has. All in one transaction.
+/// Puts accessories on a strip's places (`strip` or a terminal, and `at`): replaces them (`items`), or adds or removes
+/// some. All in one transaction.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AccessoryParams {
@@ -734,9 +715,6 @@ pub struct AccessoryParams {
     /// Items to remove.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub remove: Option<Option<WordsParam>>,
-    /// Places emptied in the same transaction, by position label (at most 999).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub clear: Option<Vec<String>>,
 }
 
 /// A place and the accessories on it now.
@@ -889,9 +867,8 @@ impl Generic for Accessory {
             items: words(p.items),
             add: words(p.add),
             remove: words(p.remove),
-            clear: p.clear,
         };
-        let done = plan_accessory(cx.doc, input)?;
+        let done = plan_accessory(cx.doc, cx.ids, input)?;
         let changed = !done.ops.is_empty();
         let places = done.places.iter().map(|(s, items)| Placed { at: s.gap(), on: s.is_on(), items: items.clone() }).collect();
         let answer = AccessoryReply { strip: done.strip, places, changed, message: done.message };
@@ -929,8 +906,9 @@ impl Generic for Jumper {
         };
         let split = done.split;
         let answer = move |doc: &Document, views: &mut Views| {
-            let bar = crate::terminal_strips::strip_of(doc, c).and_then(|s| s.jumper_bars.get(&n));
-            let positions = bar.map(|j| j.positions.text());
+            let strip = crate::terminal_strips::strip_of(doc, c);
+            let bar = strip.and_then(|s| s.jumper_bars.get(&n));
+            let positions = strip.zip(bar).map(|(s, j)| s.positions_of(j).text());
             let shown = bar.is_some_and(|j| j.shown);
             let bars = views.reports(doc).strips.get(c).and_then(|d| d.acc.jumper_bars.iter().find(|l| l.n == n)).map_or(0, |l| l.bars);
             let split = split.map(|(jumper_bar, positions)| SplitOff { jumper_bar, positions });

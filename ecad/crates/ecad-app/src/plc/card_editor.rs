@@ -54,9 +54,12 @@ pub struct Info {
     pub card: Option<DeviceId>,
     pub tag: String,
     pub ty: Option<CardType>,
+    /// What that type is called, one the project named by its name.
+    pub type_name: String,
     /// The colour of each PLC type.
     pub colours: super::colours::Colours,
-    pub channels: u32,
+    /// How many channels it has; `None`: its type has none.
+    pub channels: Option<u32>,
     /// It is drawn nowhere yet: its type can be any a slot has.
     pub undrawn: bool,
     /// What it draws from its node's backplane (`120 mA`); empty when it is not known.
@@ -160,7 +163,7 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
         };
         let used: Vec<u32> = card.chans.iter().filter(|(_, x)| x.state() != ecad_electrical::plc::ChannelState::Spare).map(|(i, _)| *i).collect();
         let drawn = used.iter().filter(|i| card.chans.get(i).is_some_and(|x| !x.cells.is_empty())).count();
-        let start = plc.automatic(c, 0, ecad_electrical::plc::address::shows_output(card.ty)).unwrap_or_default();
+        let start = plc.automatic(c, 0, card.signal(0).is_some_and(ecad_electrical::plc::address::shows_output)).unwrap_or_default();
         let kind = crate::text::said(&card.kind);
         let parts = part_rows(ecad_electrical::reports::bom::part_set(doc, c), own("maker"), own("part_number"), kind.clone());
         Some(Info {
@@ -168,7 +171,8 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
             tag: card.tag.clone(),
             ty: Some(card.ty),
             colours: super::colours::Colours::of(doc),
-            channels: card.channels,
+            type_name: card.type_name.clone(),
+            channels: card.has_channels.then_some(card.channels),
             undrawn: symbols.is_empty(),
             backplane: crate::plc::list::milliamps(ecad_electrical::plc::edit::module_of(doc, c).and_then(|m| m.backplane_current).map(|a| a.0)),
             subtitle: match (&rack, card.slot) {
@@ -331,7 +335,7 @@ pub(crate) fn begin(st: &mut State, info: &Info) {
     if st.card != info.card {
         *st = State { card: info.card, ..State::default() };
     }
-    let channels = info.channels.to_string();
+    let channels = info.channels.map(|n| n.to_string()).unwrap_or_default();
     for (k, v) in [
         ("tag", info.tag.as_str()),
         ("description", info.description.as_str()),
@@ -352,13 +356,16 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
     field(ui, st, lines, c, writable, "tag", tr!("cables.editor.tag"), "-A03", "");
     field(ui, st, lines, c, writable, "description", tr!("cables.editor.description"), tr!("plc.card_editor.what_the_card_is_for"), "");
     // Once drawn, only among the types whose bodies have the same terminals.
-    let types: &[CardType] = if info.undrawn { &SLOT_TYPES } else { &IO_TYPES };
+    let mut types: Vec<CardType> = if info.undrawn { SLOT_TYPES.to_vec() } else { IO_TYPES.to_vec() };
+    // Drawn nowhere, it can change from a type the list does not offer too: its own is then the last.
+    types.extend(info.ty.filter(|t| info.undrawn && !types.contains(t)));
     let at = info.ty.and_then(|ty| types.iter().position(|t| *t == ty));
     let shown = st.pending_type.and_then(|p| types.iter().position(|t| *t == p)).or(at);
     w::row(ui, tr!("checks.which.field_card_function"), |ui| {
         if at.is_some() {
             // Every slot type by its code and name: a list, as there are more than fit a row.
-            let names: Vec<String> = types.iter().map(|t| crate::plc::list::plc_type_words(*t)).collect();
+            let names: Vec<String> =
+                types.iter().map(|t| if *t == CardType::Custom { info.type_name.clone() } else { crate::plc::list::plc_type_words(*t) }).collect();
             let options: Vec<&str> = names.iter().map(String::as_str).collect();
             let mut picked = shown.unwrap_or(0);
             let id = format!("{PANEL}.type");
@@ -375,12 +382,7 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
                 st.error = None;
             }
         } else {
-            let r = read_text(
-                ui,
-                info.ty.map_or("", |t| crate::text::label(overview::type_name(t))),
-                Decor::default(),
-                tr!("checks.which.field_card_function"),
-            );
+            let r = read_text(ui, crate::text::label(&info.type_name), Decor::default(), tr!("checks.which.field_card_function"));
             ecad_widgets::prim::author_id(&r, &format!("{PANEL}.type"));
         }
     });
@@ -410,7 +412,7 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
     if let Some(("type", m)) = st.error.as_ref().map(|(k, m)| (*k, m)) {
         ui.label(w::rich(ui, m, ecad_widgets::tokens::ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error)));
     }
-    if info.ty.is_some_and(CardType::has_channels) {
+    if info.channels.is_some() {
         field(ui, st, lines, c, writable, "channels", tr!("plc.list.channels"), "", "");
     }
     // Safety-rated, ticked here; what the part states is read, and says it is the part's.

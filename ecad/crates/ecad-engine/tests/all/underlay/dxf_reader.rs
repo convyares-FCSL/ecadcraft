@@ -57,6 +57,44 @@ fn deep_and_cyclic_blocks_stop_and_are_counted() {
 }
 
 #[test]
+fn block_names_are_the_same_in_any_case() {
+    let r = read(dxf(&[("Relay", line("0", 1.0))], &insert("0", "RELAY")).as_bytes(), &Caps::UNDERLAY).unwrap();
+    assert_eq!((r.prims.len(), r.skipped), (1, 0), "{:?}", r.skipped_kinds);
+}
+
+/// An object drawn from behind (extrusion 0,0,-1) has its x the other way round: it reads as the same object drawn
+/// flat with the mirrored numbers.
+#[test]
+fn an_object_drawn_from_behind_reads_as_its_mirror_image() {
+    let blocks = [("B", "0\nLINE\n8\n0\n10\n0\n20\n0\n11\n9\n21\n4\n".to_string())];
+    let shapes = |entities: &str| {
+        let r = read(dxf(&blocks, entities).as_bytes(), &Caps::UNDERLAY).unwrap();
+        assert_eq!((r.prims.len(), r.skipped), (1, 0), "{:?}", r.skipped_kinds);
+        // To a millionth: the two ways round differ in the last digits.
+        format!("{:.6?}", r.prims)
+    };
+    let behind = "210\n0\n220\n0\n230\n-1\n";
+    let rows = [
+        ("circle", "0\nCIRCLE\n8\n0\n10\n30\n20\n5\n40\n4\n", "0\nCIRCLE\n8\n0\n10\n-30\n20\n5\n40\n4\n"),
+        ("arc", "0\nARC\n8\n0\n10\n30\n20\n5\n40\n4\n50\n20\n51\n100\n", "0\nARC\n8\n0\n10\n-30\n20\n5\n40\n4\n50\n80\n51\n160\n"),
+        (
+            "polyline with an arc",
+            "0\nLWPOLYLINE\n8\n0\n90\n2\n70\n0\n10\n10\n20\n0\n42\n0.5\n10\n20\n20\n0\n",
+            "0\nLWPOLYLINE\n8\n0\n90\n2\n70\n0\n10\n-10\n20\n0\n42\n-0.5\n10\n-20\n20\n0\n",
+        ),
+        (
+            "text, still readable",
+            "0\nTEXT\n8\n0\n10\n30\n20\n5\n40\n2.5\n1\n-K1\n50\n15\n",
+            "0\nTEXT\n8\n0\n10\n-30\n20\n5\n11\n-30\n21\n5\n72\n2\n40\n2.5\n1\n-K1\n50\n345\n",
+        ),
+        ("block", "0\nINSERT\n8\n0\n2\nB\n10\n30\n20\n5\n50\n10\n", "0\nINSERT\n8\n0\n2\nB\n10\n-30\n20\n5\n41\n-1\n50\n-10\n"),
+    ];
+    for (what, from_behind, flat) in rows {
+        assert_eq!(shapes(&format!("{from_behind}{behind}")), shapes(flat), "{what}");
+    }
+}
+
+#[test]
 fn what_is_not_drawn_is_skipped_and_counted() {
     let ents = [
         "0\nHATCH\n8\nFILL\n10\n0\n20\n0\n30\n0\n2\nSOLID\n70\n1\n71\n0\n91\n0\n75\n0\n76\n1\n98\n0\n".to_string(),

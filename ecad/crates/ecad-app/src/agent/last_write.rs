@@ -4,7 +4,7 @@
 //! the selection colour with its author.
 //!
 //! # Semantics
-//! - Painted over the page with egui from CADCraft's view transform (`canvas.xf`), never as an
+//! - Painted over the page with egui from the page view's transform (`canvas.xf`), never as an
 //!   entity, so it is never plotted or printed (`agent_write` does not print: `ecad-widgets`).
 //! - Shown for the change [`crate::agent::AgentView::outlined`] names: never an undone change, and
 //!   gone when the session ends (until a row of its kept record is selected) or is dismissed, and
@@ -15,7 +15,7 @@
 //!   on that page, by anyone); otherwise a frame only transforms the kept boxes to the screen. An
 //!   idle frame reads nothing from the project ([`reads`] counts the reads).
 //!
-//! Excluded: CADCraft's canvas and ECAD's painter layer, marks (`overlay_marks`), plots.
+//! Excluded: the page view's canvas and ECAD's painter layer, marks (`overlay_marks`), plots.
 
 use ecad_text_macros::tr;
 

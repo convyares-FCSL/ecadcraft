@@ -1,9 +1,9 @@
 # ecad-mcp: ECAD for agents
 
 `ecad-mcp` lets an AI agent such as Claude Code read and change an ECAD project through the Model Context Protocol
-(JSON-RPC on stdin and stdout; logs go to stderr). It runs CADCraft's MCP server with the ECAD commands installed
-and one ECAD project open, and adds a write gate and agent authorship. An agent's edits are the same checked
-transactions a person makes, recorded as the agent's.
+(JSON-RPC on stdin and stdout; logs go to stderr). It has the ECAD commands and one ECAD project open, behind a write
+gate and with agent authorship. An agent's edits are the same checked transactions a person makes, recorded as the
+agent's.
 
 It runs in one of two ways:
 
@@ -35,7 +35,7 @@ ecad-mcp --automation-read-root <dir> --automation-write-root <dir> [--write] [-
 | `--agent <name>` | record the agent's changes under this name instead of the client's own |
 | `--connect <port>` | live: drive the ECAD window listening on `127.0.0.1:<port>` (1024–65535) |
 | `--launch` | with `--connect`: open the ECAD window when nothing answers |
-| `--help`, `--version` | usage; the version and the CADCraft commit |
+| `--help`, `--version` | usage; the version |
 
 Register it with Claude Code, headless on one file:
 
@@ -69,7 +69,7 @@ answering (closed?)…" until it is back.
 | --- | --- | --- |
 | `execute` | with `--write` | runs one ECAD command with JSON parameters, through the gate; with `dry_run: true`, answers what a generic command would record and records nothing (see [Dry runs](#dry-runs)) |
 | `list_commands` | no | the commands the gate offers, with their parameters, each marked `"agent": "read"` or `"write"` and `"dry_run"` (whether `execute` can dry-run it); `filter` narrows it; `all: true` lists every command, the refused ones marked `"agent": "refused"` and `"enabled": false` with the reason (see [commands.md](commands.md)). The `cadcraft://commands` resource is the offered list too |
-| `inspect_drawing`, `query_entities`, `find_text`, `render` | no | CADCraft's drawing reads; `render` returns the image and refuses a `path` |
+| `inspect_drawing`, `query_entities`, `find_text`, `render` | no | reads of the drawing; `render` returns the image and refuses a `path` |
 | `ecad_project` | no | what is not in the project's document, so no command reads it: name, file, why it opened read-only, whether this agent may write, the agent name, head, whether it is unsaved and how many transactions are. What is in the project is read with commands (see [Reading the project](#reading-the-project)) |
 | `ecad_history` | no | the transactions in order: seq, id, label, kind, author (`user` or `agent <name>`), time, op count; paged by `offset` and `limit` (default the last 100) |
 | `ecad_inspect` | no | `ecadinspect`'s read-only JSON snapshot of the project, live or at transaction `seq` |
@@ -78,7 +78,7 @@ answering (closed?)…" until it is back.
 | `ecad_connection` | no | where calls go: `mode` (`headless` or `bridged`), the port, the window's project and whether it lets this agent write, the agent name, the session and whether it is the window's writer |
 | `screenshot` | no | a PNG of the ECAD window; listed by a `--connect` server, answered only when bridged (headless, use `render`) |
 
-CADCraft's `command_line`, `script`, `cancel`, `new_drawing` and `open` are not offered: typed lines could reach
+There is no `command_line`, `script`, `cancel`, `new_drawing` or `open` tool: typed lines could reach
 file commands and several commands per call. Asking for one gives "unknown tool `…`" with the reason.
 
 ## Reading the project
@@ -140,23 +140,22 @@ sensible:
 `ecad_engine::agent::policy` decides what `execute` may run; `ecad_engine::agent::gate` runs it. The same code
 serves headless and live, so the same project state gives the same reply text in both.
 
-- **An allowlist:** an agent runs ECAD's own commands and a short, reviewed list of CADCraft drawing commands
-  (`ecad_engine::agent::upstream`), each marked read or write. Every other command is refused in every mode
-  (`Refused: <COMMAND> is not available to agents. …`). The CADCraft commands offered:
+- **An allowlist:** an agent runs ECAD's own commands and a short, reviewed list of the canvas's drawing commands
+  (`ecad_engine::agent::canvas_commands`), each marked read or write. Every other command is refused in every mode
+  (`Refused: <COMMAND> is not available to agents. …`). The canvas commands offered:
   - read: `entities`, `texts`, `shapes`, `usage`, `loops`, `drawing.inspect`, `getvar`, `document.switch`;
   - write: `line`, `pline`, `circle`, `arc`, `rectang`, `text`, `textedit`, `revcloud`, `move`, `copy`, `rotate`,
-    `mirror`, `scale`, `stretch`, `erase`, `oops`, `explode`, `join`, `trim`, `extend`, `-array`, `u`, `undo`,
+    `mirror`, `scale`, `stretch`, `erase`, `oops`, `explode`, `join`, `trim`, `extend`, `array`, `u`, `undo`,
     `redo`, `mredo`.
-  A test fails when an upstream sync adds a command nobody has classified (offered, never, or not offered).
-- **Never** (`NEVER_COMMANDS`): opening, creating, closing and saving under another name, import, export, plot,
-  publish, scripts, LISP and APPLOAD, AUDIT, SETVAR, external references, inserting blocks, images, hatch patterns
-  and line types from files, block libraries, `agentaccess` (an agent never turns its own access on, widens it
-  or moves the port) and `agentsession` (an agent never pauses, disconnects or undoes a session). Every command CADCraft lists as touching files (`file_access::commands`) is here.
+  A test fails when the canvas gets a command nobody has classified (offered, never, or not offered).
+- **Never** (`NEVER_COMMANDS`): closing, and saving the drawing itself (an agent uses `save`); `agentaccess` (an agent never
+  turns its own access on, widens it or moves the port) and `agentsession` (an agent never pauses, disconnects or undoes a
+  session).
 - **Writes off** (no `--write`, or the project opened read-only): only commands that record nothing run. A
   generic command says so in its declaration (`Access`); ECAD session commands that only read are listed
   (`READ_COMMANDS`: `openpage`, `cablegoto`, `refgoto`, `history`, `branches`, `printbook`, `exportdxf`,
   `prerelease`, `panelexport`, `underlayinfo`, …), and
-  the CADCraft ones are marked read. Some commands only read in one form: `projectprops {}`, `pageprops {page}`,
+  the canvas's are marked read. Some commands only read in one form: `projectprops {}`, `pageprops {page}`,
   `numbering {}`, `textstyle {}`, `merge`/`renumber`/`finalise` with `preview: true`, `release {rev}` for an
   issued revision.
 - **Writes on:** an offered command runs exactly as for a person, and ECAD refuses or records it.

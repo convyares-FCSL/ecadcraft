@@ -49,7 +49,7 @@ reads), the files it reads or writes, and its edit. It is one `Entry` line in th
 `ecad/crates/ecad-engine/src/commands/mod.rs`, and the one generic runner does the rest (read the parameters,
 lock the project, commit the edit as one transaction, answer); the agent gate reads the same declaration. A
 generic command needs no drawing session to work out its ops, so it can be dry-run; a session command cannot. A
-**session command** needs the CADCraft session (pages, the drawing, the views) and lives in its feature area's
+**session command** needs the drawing session (pages, the drawing, the views) and lives in its feature area's
 `commands` module of `ecad-engine`, registering its specs in `commands::specs` and its typed input in
 `typed_commands`. Both kinds reach the command line, scripts, the control channel and MCP the same way, and both
 get their parameters text from their params struct.

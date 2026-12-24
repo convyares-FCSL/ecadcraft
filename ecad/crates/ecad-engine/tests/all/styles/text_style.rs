@@ -1026,7 +1026,6 @@ fn print_has_no_hidden_text() {
     assert_eq!(values.iter().filter(|v| *v == "-K01").count(), 0, "{values:?}");
     assert!(d.model.iter().all(|e| e.common.layer != "ECAD-HIDDEN-TEXT"), "no hidden-text layer in print");
     // The PDF itself builds.
-    ecad_engine::export::printbook::install_io();
     let v = h.run("printbook", json!({})).unwrap();
     assert!(v["files"][0]["data"].as_str().is_some_and(|s| s.starts_with("JVBER")), "{}", v["message"]);
 }

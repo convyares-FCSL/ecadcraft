@@ -108,6 +108,12 @@ pub struct IoRow {
     pub pins: Vec<PinRow>,
     /// Its description.
     pub text: Option<String>,
+    /// What the channel is, in its own right: `DI`, `DQ`, `AI`, `AO`, `IOL`, `Position` or `Measurement`.
+    pub channel_type: Option<String>,
+    /// What it carries, by its exact name (`4..20 mA`).
+    pub signal: Option<String>,
+    /// Whether it is stated not to be used.
+    pub not_used: bool,
     /// Used, reserved or spare.
     pub state: ChannelState,
     /// Whether it is drawn.
@@ -208,7 +214,7 @@ pub fn io_row(r: &Row) -> IoRow {
         slot: r.slot,
         card: r.card,
         tag: r.card_tag.clone(),
-        kind: r.ty.to_string(),
+        kind: r.ty.clone(),
         channel: r.channel,
         index: r.index,
         address: r.address.clone(),
@@ -216,6 +222,9 @@ pub fn io_row(r: &Row) -> IoRow {
         address_typed: r.typed,
         pins: r.pins.iter().map(|(role, pin)| PinRow { role: *role, pin: pin.clone() }).collect(),
         text: r.text.clone(),
+        channel_type: r.signal.as_ref().map(|s| crate::plc::signals::kind_code(s.kind()).to_string()),
+        signal: r.signal.as_ref().map(|s| s.label().to_string()),
+        not_used: r.not_used,
         state: r.state,
         drawn: r.drawn,
         place: r.place.clone(),
@@ -258,7 +267,7 @@ impl Generic for Iolist {
             cards.push(IoCard {
                 card: card.id,
                 tag: card.tag.clone(),
-                kind: card.ty.code().to_string(),
+                kind: card.type_code(),
                 rack: all.first().and_then(|x| x.rack.clone()),
                 slot: card.slot,
                 part_number: card.part_number.clone(),

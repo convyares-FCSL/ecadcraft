@@ -35,7 +35,7 @@ fn v3(p: Pt) -> Vec3 {
 
 /// A circle of `diameter_px` screen pixels around `at`.
 pub(crate) fn ring_kind(at: Pt, diameter_px: f64, px: f64) -> EntityKind {
-    EntityKind::Circle(Circle { center: v3(at), radius: diameter_px * px / 2.0 })
+    EntityKind::Circle(Circle { center: v3(at), radius: diameter_px * px / 2.0, fill: None })
 }
 
 pub(crate) fn line_kind(a: Pt, b: Pt) -> EntityKind {

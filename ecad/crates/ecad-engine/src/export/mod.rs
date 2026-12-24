@@ -1,9 +1,11 @@
-//! Export formats: Print Book (PDF) and DXF, both drawn by CADCraft's writers, and the
+//! Export formats: Print Book (PDF) and DXF, written through the shared Craft libraries, and the
 //! `exportdxf` command. Exported files share one name for the project ([`output_stem`]) and one
 //! default place beside the project file ([`output_folder`]).
 
 pub mod commands;
 pub mod dxf;
+mod dxf_file;
+pub mod pdf;
 pub mod printbook;
 
 use std::path::PathBuf;

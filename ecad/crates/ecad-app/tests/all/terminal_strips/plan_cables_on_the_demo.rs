@@ -37,7 +37,6 @@ fn every_core_has_its_cables_bracket_on_the_side_it_lands() {
     let (_tmp, mut h, _) = demo_page();
     let (_, page) = cabled(&mut h);
     if let Ok(out) = std::env::var("TER35_PDF") {
-        ecad_engine::export::printbook::install_io();
         h.state_mut().cad.run("printbook", json!({"path": out})).unwrap();
     }
     let d = doc(&mut h);

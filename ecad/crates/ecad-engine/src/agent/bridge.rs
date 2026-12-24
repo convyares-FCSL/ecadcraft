@@ -1,9 +1,9 @@
 //! The words both ends of the live bridge share: the client in
 //! `ecad-mcp` and the ECAD window that answers it.
 //!
-//! Excluded: the transport (the client's `Link` in `ecad-mcp`, the window's listener in the desktop app).
+//! Excluded: the transport ([`super::channel`], and the client's `Link` in `ecad-mcp`).
 
-/// The upstream control methods the window answers over the bridge besides `ecad.*`;
+/// The control methods the window answers over the bridge besides `ecad.*`;
 /// everything else is refused there without running.
 pub const ALLOWED_METHODS: &[&str] = &["drawing.inspect", "engine.commands", "ui.render", "ui.screenshot", "ping", "control.methods"];
 

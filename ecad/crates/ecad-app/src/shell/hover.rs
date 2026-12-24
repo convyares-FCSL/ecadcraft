@@ -48,7 +48,7 @@ impl App {
         self.hover.lines.as_deref()
     }
 
-    /// With no command running, the ECAD object CADCraft highlights under the pointer gets a
+    /// With no command running, the ECAD object the page view highlights under the pointer gets a
     /// tooltip after the hover delay ([`App::hover`]): its name or ID and its connections. It goes when the
     /// pointer leaves the object, a button is pressed or a command starts. Only reads.
     pub(crate) fn hover_tooltip(&mut self, ctx: &egui::Context) {

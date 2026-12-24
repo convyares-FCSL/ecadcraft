@@ -18,14 +18,9 @@ fn the_default_folder_is_the_platforms_and_the_words_are_neutral() {
 }
 
 #[test]
-fn the_cad_ui_flag_turns_the_developer_switch_on() {
-    assert!(parse_args(["--cad-ui".into()]).is_ok_and(|i| matches!(i, Invocation::Run { cad_ui: true, .. })));
-}
-
-#[test]
 fn control_flag_parses_and_writes_nothing() {
     let ok = parse_args(["--control", "47823"].map(std::ffi::OsString::from)).unwrap();
-    assert_eq!(ok, Invocation::Run { snapshots: None, project: None, control: Some(47823), cad_ui: false });
+    assert_eq!(ok, Invocation::Run { snapshots: None, project: None, control: Some(47823) });
     for bad in [&["--control"][..], &["--control", "x"][..], &["--control", "70000"][..], &["--control", "80"][..]] {
         assert!(parse_args(bad.iter().map(std::ffi::OsString::from)).is_err(), "{bad:?}");
     }

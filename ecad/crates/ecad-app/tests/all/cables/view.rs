@@ -19,6 +19,7 @@
 
 use crate::canvas::mouse::Deltas;
 use crate::common::{self, Opts, Tmp, click, pointer_to};
+use ecad_app::shell::app::App;
 use ecad_canvas::geom::Vec2;
 use ecad_engine::cables::views::{self};
 use eframe::egui::{self, Key, Pos2};
@@ -27,7 +28,6 @@ use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
-use {ecad_app::commands::tools, ecad_app::shell::app::App};
 
 fn harness() -> Harness<'static, App> {
     common::harness(Opts::new().views_nothing())
@@ -113,9 +113,7 @@ fn the_cable_view_button_switches_a_cable_both_ways() {
     let cable = views_of(&mut h).as_object().unwrap().keys().next().cloned().expect("C1");
     let (before, changes) = (head(&mut h), unsaved(&mut h));
     assert_eq!(fan_lines(&mut h), 1, "traditional: only the slash's tag");
-    h.get_by_label(tools::TAB).click();
-    h.run_steps(3);
-    h.get_by_label("Cable View").click();
+    common::press(&mut h, "Cable View");
     h.run_steps(3);
     assert_eq!(prompt(&h), "Select a cable to switch its view:");
     assert!(h.state().command.text.is_empty(), "the Command field stays empty");
@@ -281,8 +279,7 @@ fn shot(h: &Harness<'static, App>, deltas: &Deltas, path: &std::path::Path) -> O
         }
     }
     let image = egui::ColorImage { size: [w, hgt], pixels, source_size: egui::vec2(w as f32, hgt as f32) };
-    let r = ecad_canvas::view::control::save_screenshot(&image, Some(&path.display().to_string()), 0);
-    assert_eq!(r["ok"], true, "{r}");
+    ecad_canvas::view::control::save_picture(&image, path).unwrap();
     Some(image)
 }
 
@@ -311,20 +308,6 @@ fn drawn_near(img: &egui::ColorImage, at: Pos2, r: i32) -> bool {
 }
 
 /// The entry's id, label, group, tooltip and place.
-#[test]
-fn the_cable_view_entry_is_in_wiring_after_cable_slash() {
-    let tool = tools::TOOLS.iter().find(|t| t.id == "ecad.cableview").expect("ecad.cableview");
-    assert_eq!(tool.label, "Cable View");
-    assert_eq!(tool.group, "Wiring");
-    assert_eq!(tool.tooltip, "Click a cable to switch it between traditional and fan view (changes nothing in the project)");
-    assert!(matches!(tool.kind, tools::Kind::Start("cableview")));
-    let tab = tools::tab();
-    let wiring = tab.groups.iter().find(|g| g.name == "Wiring").expect("Wiring group");
-    let ids: Vec<&str> = wiring.tools.iter().map(|t| t.id.as_str()).collect();
-    let at = |id: &str| ids.iter().position(|x| *x == id).unwrap_or_else(|| panic!("{id} in {ids:?}"));
-    assert_eq!(at("ecad.cableview"), at("ecad.cableslash") + 1, "{ids:?}");
-}
-
 /// By label, both ways, banner unchanged, `u` undoes the slash,
 /// the reference screenshots.
 #[test]
@@ -338,8 +321,6 @@ fn cable_view_by_label_with_screenshots() {
     let before = head(&mut h);
     let status = h.state_mut().status().unwrap();
     // The ECAD tab open, the pointer parked on empty canvas for the screenshots (no hover).
-    h.get_by_label(tools::TAB).click();
-    h.run_steps(3);
     let away = screen(&h, 40.0, 30.0);
     pointer_to(&mut h, away);
     h.run_steps(3);
@@ -348,10 +329,10 @@ fn cable_view_by_label_with_screenshots() {
         shot(&h, &deltas, &dir.join("005-traditional.png"))
     });
     // A running Cable Slash is cancelled by the Cable View click; the Command field is emptied.
-    h.get_by_label("Cable Slash").click();
+    common::press(&mut h, "Cable Slash");
     h.run_steps(3);
     h.state_mut().command.text = "stale text".into();
-    h.get_by_label("Cable View").click();
+    common::press(&mut h, "Cable View");
     h.run_steps(3);
     assert_eq!(prompt(&h), "Select a cable to switch its view:");
     assert!(h.state().command.text.is_empty(), "the Command field is left empty");
@@ -367,7 +348,7 @@ fn cable_view_by_label_with_screenshots() {
     h.run_steps(3);
     let fan_img = out.as_ref().and_then(|dir| shot(&h, &deltas, &dir.join("005-fan.png")));
     // Clicks on things that are not cables.
-    let empty = screen(&h, 30.0, 30.0);
+    let empty = screen(&h, 30.0, 22.0);
     click(&mut h, empty);
     assert!(
         h.state().cad.session.log.last().is_some_and(|l| l.contains("Nothing there. Click a cable slash, a fan or a wire in a cable.")),
@@ -529,8 +510,7 @@ fn the_cable_wheel_and_ctrl_k_switch_a_cable_to_text_and_back() {
     let settings = Tmp::new("wheel-text");
     let deltas: Deltas = Arc::default();
     let mut h = harness_with_views_at(&settings, Some(deltas.clone()));
-    // The ECAD window (the wheel is not offered under the CAD chrome).
-    h.state_mut().set_cad_chrome(false);
+    // The ECAD window.
     h.run_steps(3);
     fixture_zoomed_to_drawing(&mut h);
     let cable = views_of(&mut h).as_object().unwrap().keys().next().cloned().expect("C1");
