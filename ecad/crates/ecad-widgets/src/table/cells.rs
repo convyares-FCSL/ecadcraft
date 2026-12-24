@@ -203,6 +203,17 @@ fn chevron(ui: &mut Ui, rect: Rect, depth: u16, open: Option<bool>, id: egui::Id
     (chevron, clicked)
 }
 
+/// `picture` in the middle of `rect`, whole and in its own shape, on the sheet's paper, so that a see-through one is
+/// seen as it is printed.
+pub fn paint_picture(ui: &Ui, rect: Rect, picture: &crate::table::Picture) {
+    let [w, h] = picture.size.map(|v| v.max(1) as f32);
+    let k = (rect.width() / w).min(rect.height() / h);
+    let at = Rect::from_center_size(rect.center(), vec2(w * k, h * k));
+    let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+    ui.painter().rect_filled(at, 0.0, color(ecad_model::palette::sheet::PAPER.sheet));
+    ui.painter().image(picture.texture, at, whole, Color32::WHITE);
+}
+
 /// What a click in a cell asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hit {
@@ -298,6 +309,7 @@ pub(crate) fn draw_with_id(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, f
         }
         Cell::Lanes(l) => lanes(ui, rect, l),
         Cell::Terminal(t) => terminal(ui, rect, t),
+        Cell::Picture(p) => paint_picture(ui, rect.shrink2(vec2(space::S, space::XXS)), p),
         Cell::Tree { depth, open, text: t, set } => {
             let (mark, clicked) = chevron(ui, rect, *depth, *open, id, focused && !set);
             if *set {

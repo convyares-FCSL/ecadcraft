@@ -157,7 +157,7 @@ impl Workspace {
             Workspace::Wiring => &[Tab::Wires, Tab::Cables, Tab::Potentials, Tab::View],
             Workspace::Calculations => &[Tab::Power, Tab::Heat, Tab::View],
             Workspace::Release => &[Tab::Publish, Tab::Revisions, Tab::Checks, Tab::View],
-            Workspace::Library => &[Tab::Symbols, Tab::Parts, Tab::TitleBlocks, Tab::View],
+            Workspace::Library => &[Tab::Symbols, Tab::Parts, Tab::TitleBlocks, Tab::Images, Tab::View],
         }
     }
 
@@ -209,6 +209,8 @@ pub enum Tab {
     Symbols,
     Parts,
     TitleBlocks,
+    /// Library's pictures kept in the project.
+    Images,
 }
 
 impl Tab {
@@ -240,6 +242,7 @@ impl Tab {
             Tab::Symbols => tr!("library.browser.symbols"),
             Tab::Parts => tr!("devices.detail.parts"),
             Tab::TitleBlocks => tr!("library.browser.title_blocks"),
+            Tab::Images => tr!("library.images.tab"),
         }
     }
 }

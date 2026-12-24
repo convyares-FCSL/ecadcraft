@@ -50,6 +50,11 @@ impl ChecksView {
         self.model.set_cover(doc, m);
     }
 
+    /// Which pictures are lost, as the engine found.
+    pub fn set_lost_images(&mut self, doc: &Document, lost: &std::sync::Arc<crate::checks::images::LostImages>) {
+        self.model.set_lost_images(doc, lost);
+    }
+
     /// The end of the Before phase: the view was kept then.
     pub fn close_before(&self, scope: &mut ChecksScope) {
         scope.begun = true;

@@ -92,6 +92,7 @@ pub(crate) enum Named {
     Device,
     DeviceOrHalf,
     Point,
+    Image,
 }
 
 impl Named {
@@ -101,6 +102,7 @@ impl Named {
             "DeviceId" => Some(Named::Device),
             "DeviceOrHalf" => Some(Named::DeviceOrHalf),
             "ConnectionPointId" => Some(Named::Point),
+            "ImageId" => Some(Named::Image),
             _ => None,
         }
     }
@@ -129,6 +131,7 @@ fn walk(doc: &Document, root: &Value, s: &Value, v: &mut Value) -> Result<bool, 
             Some(Named::Device) => Some(device_named(doc, t)?.hex()),
             Some(Named::DeviceOrHalf) => Some(device_or_half_named(doc, t)?.to_string()),
             Some(Named::Point) => Some(point_named(doc, t)?.hex()),
+            Some(Named::Image) => Some(crate::images::image_named(doc, t)?.hex()),
             None => None,
         };
         if let Some(id) = id {

@@ -55,6 +55,11 @@ impl App {
             self.library_parts_view(ui, main);
             return;
         }
+        // The Images tab: the pictures the project keeps.
+        if self.library.browser.tab == browser::LibraryTab::Images {
+            self.library_images_view(ui, main);
+            return;
+        }
         let key = self.drafts_key();
         let drafts = key.as_deref().map(|k| self.library.drafts.of(k).to_vec()).unwrap_or_default();
         let listing = match self.project.clone().filter(|p| p.is_attached(&self.cad.session)) {
@@ -71,12 +76,13 @@ impl App {
         self.browser_acts(acts);
     }
 
-    /// The ribbon's tab is the Library's: Symbols, Parts or Title blocks (View keeps the last).
+    /// The ribbon's tab is the Library's: Symbols, Parts, Title blocks or Images (View keeps the last).
     pub(crate) fn library_tab_sync(&mut self) {
         use crate::shell::Tab;
         self.library.browser.tab = match self.shell.state.tab() {
             Tab::Symbols => browser::LibraryTab::Symbols,
             Tab::Parts => browser::LibraryTab::Parts,
+            Tab::Images => browser::LibraryTab::Images,
             Tab::TitleBlocks => browser::LibraryTab::TitleBlocks,
             _ => self.library.browser.tab,
         };
@@ -155,6 +161,10 @@ impl App {
         }
         if self.library.builder.is_none() && self.library.browser.tab == browser::LibraryTab::Parts {
             self.library_parts_right(ui);
+            return;
+        }
+        if self.library.builder.is_none() && self.library.browser.tab == browser::LibraryTab::Images {
+            self.library_images_right(ui);
             return;
         }
         if self.library.builder.is_none() {
@@ -313,6 +323,7 @@ impl App {
             LibraryRun::Tool(_) | LibraryRun::Frame => Ok(()),
             LibraryRun::NewBlock | LibraryRun::ImportDxf if !writable => read_only(),
             LibraryRun::NewBlock | LibraryRun::ImportDxf => Ok(()),
+            LibraryRun::Images(r) => self.images_run_enabled(r),
         }
     }
 
@@ -327,7 +338,7 @@ impl App {
             LibraryRun::Frame => ed.frame.is_some(),
             LibraryRun::NewBlock => ed.new_menu,
             LibraryRun::ImportDxf => ed.dxf.as_ref().is_some_and(|a| a.logo_at.is_none()),
-            LibraryRun::Edit | LibraryRun::Place => false,
+            LibraryRun::Edit | LibraryRun::Place | LibraryRun::Images(_) => false,
         }
     }
 
@@ -361,6 +372,7 @@ impl App {
                 };
             }
             LibraryRun::NewBlock => ed.new_menu = !ed.new_menu,
+            LibraryRun::Images(r) => self.images_run(r),
             LibraryRun::ImportDxf => {
                 ed.dxf = match ed.dxf {
                     Some(_) => None,

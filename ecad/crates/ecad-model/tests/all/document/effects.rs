@@ -36,6 +36,8 @@ fn expected(op: &Op) -> EffectKind {
         "CreateEnclosure" | "DeleteEnclosure" | "ModifyEnclosure" => EffectKind::Enclosure,
         "CreatePanelItem" | "DeletePanelItem" | "ModifyPanelItem" => EffectKind::PanelItem,
         "CreateUnderlay" | "DeleteUnderlay" | "ModifyUnderlay" => EffectKind::Underlay,
+        "CreateImage" | "DeleteImage" | "ModifyImage" => EffectKind::Image,
+        "CreatePlacedImage" | "DeletePlacedImage" | "ModifyPlacedImage" => EffectKind::PlacedImage,
         other => panic!("op {other} has no expected effect kind: add it here and to `Effects::of`"),
     }
 }

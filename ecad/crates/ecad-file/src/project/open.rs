@@ -277,12 +277,13 @@ pub(super) fn load_branch(
     })
 }
 
-/// Keep in `ledger` the bytes of every asset its document's underlays and its in-memory transactions name, read
-/// from `store`; in words, the first underlay whose kept DXF the file lacks (`None` when every one is there).
+/// Keep in `ledger` the bytes of every drawing from 3D its document and its in-memory transactions name, read
+/// from `store`; in words, the first underlay whose kept DXF the file lacks (`None` when every one is there). An
+/// image's bytes are not read here: they are when it is shown.
 pub(crate) fn keep_assets(store: &Store, ledger: &mut ecad_model::Ledger) -> Result<Option<String>, OpenError> {
     let doc = ledger.document();
     let mut wanted: std::collections::BTreeSet<ecad_model::objects::underlay::AssetHash> = doc.underlays().values().map(|u| u.dxf).collect();
-    wanted.extend(ledger.log().iter().flat_map(|t| t.ops.iter()).flat_map(ecad_model::Op::assets));
+    wanted.extend(ledger.log().iter().flat_map(|t| t.ops.iter()).filter(|op| op.images().is_empty()).flat_map(ecad_model::Op::assets));
     if wanted.is_empty() {
         return Ok(None);
     }

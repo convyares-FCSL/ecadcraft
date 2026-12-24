@@ -202,6 +202,7 @@ impl Project {
         self.derived.rebuild(self.ledger.document());
         self.indexes.tag_high = ecad_electrical::devices::tags::TagHigh::starting_at(tag_high);
         self.catch_up_tags();
+        self.find_lost_images();
         self.indexes.designation_uses.reset();
         self.conflicts.clear();
         self.display.views.retain(|c| cables.contains(c));

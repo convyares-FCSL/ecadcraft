@@ -1831,6 +1831,7 @@ version = "0.2.7"
 dependencies = [
  "chrono",
  "craft-host",
+ "craft-image-codecs",
  "craft-ui",
  "craft-window",
  "ecad-canvas",
@@ -1957,6 +1958,7 @@ dependencies = [
  "chrono",
  "craft-control",
  "craft-dxf",
+ "craft-image-codecs",
  "craft-pdf",
  "ecad-canvas",
  "ecad-drawing-style",
@@ -1966,6 +1968,7 @@ dependencies = [
  "ecad-model",
  "ecad-store",
  "rayon",
+ "redb",
  "schemars",
  "serde",
  "serde_json",

@@ -36,6 +36,8 @@ ecad-canvas = { workspace = true }
 # Reading and writing DXF, and writing PDF.
 craft-dxf = { workspace = true }
 craft-pdf = { workspace = true }
+# Reading, making smaller and writing the pictures of a project.
+craft-image-codecs = { workspace = true }
 # The loopback channel between an ECAD window and `ecad-mcp`.
 craft-control = { workspace = true }
 # The background pool: checks run off the UI thread, on copies.
@@ -61,3 +63,5 @@ ecad-store = { workspace = true, features = ["fault-injection"] }
 ecad-electrical = { workspace = true, features = ["test-counts"] }
 # Each test that writes files gets a folder of its own (removed when dropped).
 tempfile = { workspace = true }
+# The tests take a kept picture out of a project file, past the program.
+redb = { workspace = true }

@@ -260,6 +260,13 @@ pub(crate) fn potential(v: &Option<crate::naming::id::PotentialId>, docs: &[&Doc
     }
 }
 
+impl Shown for Vec<crate::ImageId> {
+    /// The images' names.
+    fn shown(&self, docs: &[&Document]) -> String {
+        if self.is_empty() { "(none)".into() } else { self.iter().map(|i| name_of(docs, Obj::Image(*i))).collect::<Vec<_>>().join(", ") }
+    }
+}
+
 impl Shown for Vec<crate::objects::symbol_link::SymbolLink> {
     /// A device's symbol links: how many symbols each joins (`2 + 3 symbols`), or `(none)`.
     fn shown(&self, _: &[&Document]) -> String {

@@ -53,3 +53,5 @@ egui_kittest = "=0.37.0"
 flate2 = "1"
 # Each test that writes files gets a folder of its own (removed when dropped).
 tempfile = { workspace = true }
+# The Images list is shown with pictures made in its tests.
+craft-image-codecs = { workspace = true }

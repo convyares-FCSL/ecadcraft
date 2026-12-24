@@ -69,13 +69,14 @@ pub use crate::error::{ModelError, Noun, ParseError, Parsed, Result};
 pub use crate::geometry::geom::{Placement, Pt};
 pub use crate::geometry::point::{ChannelRole, Compass, PointKey};
 pub use crate::naming::id::{
-    AidId, CableId, ConductorId, ConnectionPointId, CoreId, DefinitionId, DeviceId, EnclosureId, FolderId, FunctionId, IdAllocator, ItemId, LayerId,
-    LibraryId, LinkId, LocationId, LoosePartId, NetId, PageId, PanelItemId, PotentialId, ProjectId, RepresentationId, RouteId, StandardId,
-    StripItemId, TxId, UnderlayId, UserFieldId, WireId, hex_id,
+    AidId, CableId, ConductorId, ConnectionPointId, CoreId, DefinitionId, DeviceId, EnclosureId, FolderId, FunctionId, IdAllocator, ImageId, ItemId,
+    LayerId, LibraryId, LinkId, LocationId, LoosePartId, NetId, PageId, PanelItemId, PlacedImageId, PotentialId, ProjectId, RepresentationId,
+    RouteId, StandardId, StripItemId, TxId, UnderlayId, UserFieldId, WireId, hex_id,
 };
 pub use crate::naming::words::{Side, Word};
 pub use crate::objects::aid::{Aid, AidKind, BoxLabel, LocationBox};
 pub use crate::objects::devices::{DeviceGroup, DeviceType, TextField};
+pub use crate::objects::image::{Image, PlacedImage};
 pub use crate::objects::panel::{Datasheet, Enclosure, Face, FacePt, PanelItem, PanelItemKind, PanelPlacement, Scale};
 pub use crate::objects::panel_labels::PanelLabels;
 pub use crate::objects::role::{PartPlace, PartRole, Role};

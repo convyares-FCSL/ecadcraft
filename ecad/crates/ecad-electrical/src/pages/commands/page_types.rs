@@ -186,6 +186,9 @@ pub fn plan_deletepage(
         if let Some((u, under)) = doc.underlay_on(*page) {
             ops.push(Op::DeleteUnderlay { id: u, underlay: Box::new(under.clone()) });
         }
+        for (id, p) in doc.placed_images().iter().filter(|(_, p)| p.page == *page) {
+            ops.push(Op::DeletePlacedImage { id: *id, placed: Box::new(p.clone()) });
+        }
         ops.push(Op::RemovePage { id: *page, page: x.clone(), index: *index });
     }
     words.reverse();

@@ -516,6 +516,18 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                 });
                 set(&mut m.underlays, id, v);
             }
+            Obj::Image(id) => {
+                let v = object(ctx, obj, &what, a.images.get(&id), t.images.get(&id), s.images.get(&id), |ctx, a, t, s| {
+                    field(ctx, obj, "image", format!("{what} · changed on both"), a, t, s, &|x| format!("{x:?}"))
+                });
+                set(&mut m.images, id, v);
+            }
+            Obj::PlacedImage(id) => {
+                let v = object(ctx, obj, &what, a.placed_images.get(&id), t.placed_images.get(&id), s.placed_images.get(&id), |ctx, a, t, s| {
+                    field(ctx, obj, "placed_image", format!("{what} · changed on both"), a, t, s, &|x| format!("{x:?}"))
+                });
+                set(&mut m.placed_images, id, v);
+            }
             Obj::Route(id) => {
                 let v = object(ctx, obj, &what, a.routes.get(&id), t.routes.get(&id), s.routes.get(&id), |ctx, a, t, s| {
                     Merge3::merge3(&mut Fields::new(ctx, obj, &what, ""), a, t, s)

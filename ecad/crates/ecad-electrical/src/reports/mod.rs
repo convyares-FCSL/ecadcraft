@@ -1180,7 +1180,7 @@ impl Scope {
                 self.panel_items.insert(*id);
             }
             // An underlay is a drawing, never a BOM item.
-            Effect::Underlay { .. } => {}
+            Effect::Underlay { .. } | Effect::Image { .. } | Effect::PlacedImage { .. } => {}
             Effect::Project { before, after } => {
                 use crate::locations::designations::{Aspect, default_key};
                 // An item without its own location shows the project's.

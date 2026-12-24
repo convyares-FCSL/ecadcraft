@@ -51,6 +51,8 @@ Measured on the large bench project (134 MB; `ecad-bench --write large churned`,
 - **30 s** keeps the journal short during steady work, and keeps a write well under the 1,000 changes where
   making it would be felt.
 - The journal takes about half a millisecond for a change, so it does not wait to collect them.
+- **An added or replaced image is written at once**, without the wait: the journal holds steps, not pictures, so only the
+  file can bring a picture back after a crash.
 
 ## When the file cannot be written
 

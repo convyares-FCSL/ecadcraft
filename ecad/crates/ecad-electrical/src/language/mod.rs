@@ -204,6 +204,8 @@ pub fn touched(effects: &Effects<'_>) -> bool {
         | Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }
+        | Effect::Image { .. }
+        | Effect::PlacedImage { .. }
         | Effect::DeviceLink { .. }
         | Effect::CheckChoice
         | Effect::BomOrder => false,
