@@ -8,11 +8,12 @@ use ecad_model::{Document, LengthUnit, PageId};
 use ecad_electrical::pages::frames::LABEL_ACI;
 use ecad_electrical::pages::frames::THIN_WEIGHT;
 use ecad_electrical::plc::ChannelState;
+use ecad_electrical::plc::iolist::{self, IoColumn};
+use ecad_electrical::plc::kept::Plc;
 use ecad_electrical::plc::overview::{self, Tile, TileKind};
 use ecad_electrical::plc::sheets::*;
 use {crate::pages::generated::Draw, ecad_electrical::pages::generated::row_mm};
 use {crate::styles::draw::DrawStyles, ecad_model::look::TextKind};
-use {ecad_electrical::plc::iolist, ecad_electrical::plc::kept::Plc};
 
 /// Sheet `i` of the I/O list page.
 pub(crate) fn io_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, a: Area, i: usize) {
@@ -25,49 +26,54 @@ pub(crate) fn io_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mut 
     };
     let sheets = io_pack(plc, ecad_electrical::pages::generated::rows_per_sheet(doc, page));
     let Some(segs) = sheets.get(i) else { return };
-    let spare = ecad_model::registry::resolve(doc, &ecad_electrical::defaults::plc::SPARE_TEXT, ecad_model::registry::Scope::project()).text();
-    let widths: Vec<f64> = IO_COLUMNS.iter().map(|(_, w)| w * a.scale).collect();
-    let total: f64 = widths.iter().sum();
+    let spare = iolist::spare_words(doc);
+    let columns: Vec<(IoColumn, f64)> = IoColumn::ALL.iter().map(|c| (*c, c.width() * a.scale)).collect();
+    let total: f64 = columns.iter().map(|(_, w)| w).sum();
+    let line = row_mm();
     let mut y = a.t;
     for (k, seg) in segs.iter().enumerate() {
         let Some(card) = cards.get(seg.group) else { continue };
         if k > 0 {
-            y -= row_mm();
+            y -= line;
         }
-        let rows = iolist::rows_of(doc, plc, card);
-        let mut words = group_heading(doc, card);
-        if seg.continued {
-            words.push_str(" (continued)");
+        let said = |words: String, again: bool| if again { format!("{words} (continued)") } else { words };
+        if heads_node(&cards, seg.group, k == 0) {
+            // Said again at the top of a sheet its node began before.
+            let again = seg.continued || !heads_node(&cards, seg.group, false);
+            d.text((a.l, y - line / 2.0), heading, &said(node_heading(plc.node_of(card)), again), HAlign::Left, None, Some(a.r - a.l));
+            y -= line;
         }
-        d.text((a.l, y - row_mm() / 2.0), heading, &words, HAlign::Left, None, Some(a.r - a.l));
-        y -= row_mm();
+        d.text((a.l, y - line / 2.0), heading, &said(slot_heading(plc, card), seg.continued), HAlign::Left, None, Some(a.r - a.l));
+        y -= line;
         let top = y;
         let mut x = a.l;
-        for ((name, _), w) in IO_COLUMNS.iter().zip(&widths) {
-            d.text((x + 1.0, y - row_mm() / 2.0), header, name, HAlign::Left, Some(LABEL_ACI), Some(w - 2.0));
+        for (c, w) in &columns {
+            d.text((x + 1.0, y - line / 2.0), header, &c.shown(doc), HAlign::Left, Some(LABEL_ACI), Some(w - 2.0));
             x += w;
         }
-        y -= row_mm();
+        y -= line;
         d.line((a.l, y), (a.l + total, y));
-        for r in rows.get(seg.start..seg.end).unwrap_or_default() {
+        for r in iolist::rows_of(doc, plc, card).get(seg.start..seg.end).unwrap_or_default() {
             let mut x = a.l;
-            for (v, w) in iolist::io_cells(r, &spare).iter().zip(&widths) {
-                d.text((x + 1.0, y - row_mm() / 2.0), cell, v, HAlign::Left, None, Some(w - 2.0));
+            let mut high = 1;
+            for (c, w) in &columns {
+                let lines = c.lines(r, &spare);
+                for (i, v) in (0u32..).zip(&lines) {
+                    d.text((x + 1.0, y - line * (f64::from(i) + 0.5)), cell, v, HAlign::Left, None, Some(w - 2.0));
+                }
+                high = high.max(lines.len());
                 x += w;
             }
-            y -= row_mm();
+            y -= line * high as f64;
             d.line((a.l, y), (a.l + total, y));
         }
         // The box: its top, and every column line from top to bottom.
         d.line((a.l, top), (a.l + total, top));
         let mut x = a.l;
         d.line((x, top), (x, y));
-        for w in &widths {
+        for (_, w) in &columns {
             x += w;
             d.line((x, top), (x, y));
-        }
-        if y < a.b {
-            break;
         }
     }
 }

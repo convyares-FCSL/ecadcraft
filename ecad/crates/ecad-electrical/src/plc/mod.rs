@@ -118,6 +118,9 @@ pub fn copies(doc: &Document, c: DeviceId, i: u32) -> Vec<Vec<ecad_model::Connec
     out
 }
 
+/// The most connection points of one net a channel keeps to tell whether what it goes to changed.
+const MAX_REACHED: usize = 64;
+
 /// One channel of a card in the kept model.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ChannelData {
@@ -127,6 +130,9 @@ pub struct ChannelData {
     pub cells: Vec<(ecad_model::RepresentationId, PageId, Option<CardType>)>,
     /// A point is on a net with another connection point.
     pub used: bool,
+    /// The connection points its nets hold, the first [`MAX_REACHED`] of each, and how many there are.
+    pub reached: Vec<ecad_model::ConnectionPointId>,
+    pub reaches: usize,
     pub text: Option<String>,
     pub typed: Option<String>,
     /// Its PLC tag and its own safe state.
@@ -235,9 +241,14 @@ pub struct RackData {
     pub slots: u32,
     /// The page of its body (go-to).
     pub page: Option<PageId>,
-    /// Its own description, and its part's number.
+    /// Its own description, and its part's number and manufacturer.
     pub description: Option<String>,
     pub part_number: Option<String>,
+    pub maker: Option<String>,
+    /// Where it is, its network and its address there.
+    pub location: Option<String>,
+    pub network: Option<String>,
+    pub address: Option<String>,
 }
 
 impl RackData {
@@ -266,9 +277,6 @@ pub struct CardData {
     pub maker: Option<String>,
     /// Its channels with points, text or a typed address, by index.
     pub chans: BTreeMap<u32, ChannelData>,
-    /// How many I/O rows it lists (`0..channels` and any channel beyond), kept for the
-    /// I/O page's sheet count.
-    pub rows: usize,
     /// Its first channel number (`plc.channel.first`).
     pub first: u32,
     /// Who states it to be safety-rated, if anyone.
@@ -559,6 +567,10 @@ pub(crate) fn channel_data(doc: &Document, c: DeviceId) -> BTreeMap<u32, Channel
         let ch = out.entry(i).or_default();
         ch.points.push((role, t, term.label.as_ref().map(ToString::to_string).unwrap_or_default()));
         ch.used |= is_wired(conn, t);
+        if let Some(net) = conn.net_of_connection_point(t).and_then(|n| conn.net(n)) {
+            ch.reached.extend(net.connection_points.iter().take(MAX_REACHED));
+            ch.reaches = ch.reaches.saturating_add(net.connection_points.len());
+        }
         for (rid, r) in doc.representations_showing(t) {
             if !ch.cells.iter().any(|(x, _, _)| *x == rid) {
                 let ty = crate::devices::tags::rep_starter(doc, r).and_then(channels::cell_type);

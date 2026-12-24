@@ -1,14 +1,16 @@
-//! The PLC sheets of the book: the I/O list as one ruled table per card,
-//! cards packed on sheets, and the rack overview `plcrack` with the tiles of
+//! The PLC sheets of the book: the I/O list as one ruled table per slot under its node's line,
+//! slots packed on sheets, and the rack overview `plcrack` with the tiles of
 //! [`crate::plc::overview`] in ink.
 //!
 //! # Semantics
 //! - [`pack`]: groups follow each other on a sheet with a gap; a group goes to the next sheet only
 //!   when it does not fit in what is left; a group taller than a whole sheet splits, its heading
 //!   repeated with `(continued)`. The sheet count comes from kept counts only (no rows made).
+//! - An I/O row is as many lines high as its longest cell needs ([`iolist::IoColumn::lines`]): nothing is cut. A node's
+//!   line is over its first slot, and again at the top of each sheet it goes on to.
 //! - Drawing the sheets is ecad-engine's (`draw::plc::sheets`).
 //!
-//! Excludes: the CSV (unchanged, [`crate::plc::iolist::csv_table`]); Checks (not printed).
+//! Excludes: the CSV ([`crate::plc::iolist::csv_table`]); Checks (not printed).
 
 use ecad_model::{Document, PageId};
 
@@ -25,10 +27,6 @@ pub struct Area {
     pub scale: f64,
 }
 
-/// The I/O table's columns with their A3 widths: Slot and Card are in the heading.
-pub const IO_COLUMNS: [(&str, f64); 8] =
-    [("Ch", 12.0), ("Address", 26.0), ("Pins", 22.0), ("Description", 100.0), ("State", 18.0), ("Wired to", 80.0), ("Wire", 26.0), ("Place", 30.0)];
-
 /// One group's part on one sheet: rows `start..end` of group `group`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Seg {
@@ -44,30 +42,47 @@ pub struct Seg {
 /// the only one; each sheet holds at least one row.
 pub fn pack(rows: &[usize], head: f64, row: f64, gap: f64, height: f64) -> Vec<Vec<Seg>> {
     let row = if row.is_finite() && row > 0.0 { row } else { 1.0 };
+    let groups: Vec<Vec<f64>> = rows.iter().map(|n| vec![row; *n]).collect();
+    pack_rows(&groups, |_, _| head, gap, height)
+}
+
+/// [`pack`] for groups of rows of their own heights, where the head of group `g` costs `head(g, first on its sheet)`.
+fn pack_rows(groups: &[Vec<f64>], head: impl Fn(usize, bool) -> f64, gap: f64, height: f64) -> Vec<Vec<Seg>> {
     let mut sheets: Vec<Vec<Seg>> = vec![Vec::new()];
     let mut used = 0.0;
     let eps = 1e-9;
-    for (group, &n) in rows.iter().enumerate() {
+    for (group, rows) in groups.iter().enumerate() {
+        let n = rows.len();
         let mut start = 0usize;
         let mut continued = false;
         loop {
+            let left = rows.get(start..).unwrap_or_default();
+            let rest: f64 = left.iter().sum();
             let gap_here = if used > 0.0 { gap } else { 0.0 };
             let room = height - used - gap_here;
-            let whole = head + row * n.saturating_sub(start) as f64;
-            if whole <= room + eps {
+            let head_here = head(group, used <= 0.0);
+            if head_here + rest <= room + eps {
                 if let Some(s) = sheets.last_mut() {
                     s.push(Seg { group, start, end: n, continued });
                 }
-                used += gap_here + whole;
+                used += gap_here + head_here + rest;
                 break;
             }
-            if used > 0.0 && whole <= height + eps {
+            if used > 0.0 && head(group, true) + rest <= height + eps {
                 sheets.push(Vec::new());
                 used = 0.0;
                 continue;
             }
-            let fit = if room > head { ((room - head) / row + eps).floor() as usize } else { 0 };
-            let take = if used > 0.0 { fit } else { fit.max(1) }.min(n.saturating_sub(start));
+            // As many whole rows as fit; a fresh sheet takes one whatever its height.
+            let mut end = head_here;
+            let fit = left
+                .iter()
+                .take_while(|h| {
+                    end += **h;
+                    end <= room + eps
+                })
+                .count();
+            let take = if used > 0.0 { fit } else { fit.max(1) }.min(left.len());
             if take == 0 && used > 0.0 {
                 sheets.push(Vec::new());
                 used = 0.0;
@@ -91,25 +106,55 @@ pub fn pack(rows: &[usize], head: f64, row: f64, gap: f64, height: f64) -> Vec<V
     sheets
 }
 
-/// The I/O list's sheets from the kept row counts, at `per` lines a sheet ([`crate::pages::generated::rows_per_sheet`] of its page).
-pub fn io_pack(plc: &Plc, per: usize) -> Vec<Vec<Seg>> {
-    let rows: Vec<usize> = iolist::cards_in_order(plc).iter().map(|c| c.rows).collect();
-    // A heading line and the header row; one empty row between groups.
-    pack(&rows, 2.0, 1.0, 1.0, per.max(3) as f64)
+/// Whether slot `i` of `cards` (in list order) is headed by its node's line: the first of its node, or `first` on its
+/// sheet, where the node is said again.
+pub fn heads_node(cards: &[&CardData], i: usize, first: bool) -> bool {
+    let node = |i: usize| cards.get(i).map(|c| c.rack);
+    first || i.checked_sub(1).is_none_or(|before| node(before) != node(i))
 }
 
-/// `-A01 slot 2 · -A03 · DQ 16 · <part number> · 9 used, 1 reserved, 6 spare`.
-pub fn group_heading(doc: &Document, card: &CardData) -> String {
-    let caption = match crate::plc::caption(doc, card.id) {
-        Some((c, _)) => c,
-        None => "No rack".into(),
-    };
-    let mut parts = vec![caption, card.tag.clone(), format!("{} {}", card.ty.code(), card.channels)];
-    if let Some(p) = card.part_number.clone().filter(|p| !p.is_empty()) {
-        parts.push(p);
-    }
-    parts.push(card.counts().words());
-    parts.join(" \u{b7} ")
+/// The I/O list's sheets from the kept line counts, at `per` lines a sheet ([`crate::pages::generated::rows_per_sheet`] of its page).
+pub fn io_pack(plc: &Plc, per: usize) -> Vec<Vec<Seg>> {
+    let cards = iolist::cards_in_order(plc);
+    let rows: Vec<Vec<f64>> = cards
+        .iter()
+        .map(|c| plc.lines.get(&c.id).into_iter().flatten().map(|n| f64::from(u32::try_from(*n).unwrap_or(u32::MAX))).collect())
+        .collect();
+    // The node's line, the slot's and the header row; one empty row between slots.
+    let head = |g: usize, first: bool| if heads_node(&cards, g, first) { 3.0 } else { 2.0 };
+    pack_rows(&rows, head, 1.0, per.max(4) as f64)
+}
+
+/// The filled of `parts`, one after another.
+fn joined(parts: impl IntoIterator<Item = Option<String>>) -> String {
+    parts.into_iter().flatten().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" \u{b7} ")
+}
+
+/// `Node -A01 · Head CPU · Location +CP1 · Network Line 1 · Address 192.168.0.10 · Manufacturer Acme`: what is not set is
+/// left out.
+pub fn node_heading(node: Option<&crate::plc::RackData>) -> String {
+    let Some(n) = node else { return "In no node".to_string() };
+    let said = |name: &str, v: &Option<String>| v.as_ref().map(|v| format!("{name} {v}"));
+    joined([
+        Some(format!("Node {}", n.tag)),
+        Some(format!("Head {}", n.ty.code())),
+        said("Location", &n.location),
+        said("Network", &n.network),
+        said("Address", &n.address),
+        said("Manufacturer", &n.maker),
+    ])
+}
+
+/// `Slot 2 · -A03 · DQ 16 · Acme · <part number> · 9 used, 1 reserved, 6 spare`.
+pub fn slot_heading(plc: &Plc, card: &CardData) -> String {
+    joined([
+        plc.node_of(card).map(|_| card.slot.map_or_else(|| "No slot".to_string(), |s| format!("Slot {s}"))),
+        Some(card.tag.clone()),
+        Some(format!("{} {}", card.ty.code(), card.channels)),
+        card.maker.clone(),
+        card.part_number.clone(),
+        Some(card.counts().words()),
+    ])
 }
 
 // ---------------------------------------------------------------- the rack sheet

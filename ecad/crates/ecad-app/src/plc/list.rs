@@ -416,7 +416,7 @@ impl TableSource for IoSource {
             PINS => input(iolist::pins_words(&r.pins)),
             TEXT => input(r.text.clone().unwrap_or_default()),
             STATE => Cell::read(r.state.word()),
-            TARGETS => Cell::read(iolist::targets_words(&r.targets)),
+            TARGETS => Cell::read(iolist::targets_words(r)),
             WIRE => Cell::read(r.wire.clone().unwrap_or_default()),
             PLACE => Cell::Read { text: r.place.clone().unwrap_or_default(), go: r.page.is_some() },
             _ => Cell::Empty,

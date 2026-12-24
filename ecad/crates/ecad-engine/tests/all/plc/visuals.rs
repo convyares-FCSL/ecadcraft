@@ -3,6 +3,7 @@
 
 use ecad_canvas::doc::EntityKind;
 use ecad_electrical::plc::ChannelState;
+use ecad_electrical::plc::iolist::IoColumn;
 use ecad_electrical::plc::overview::{self, TileKind};
 use ecad_electrical::plc::sheets::{self, Seg};
 use ecad_model::{DeviceId, PageId};
@@ -37,7 +38,7 @@ fn fixture(seed: u64) -> F {
 }
 
 /// Every text value drawn on `page`.
-fn texts(h: &mut H, page: PageId) -> Vec<String> {
+pub(crate) fn texts(h: &mut H, page: PageId) -> Vec<String> {
     let d = h.doc();
     h.cfg(|p| {
         p.reports();
@@ -52,7 +53,7 @@ fn texts(h: &mut H, page: PageId) -> Vec<String> {
     })
 }
 
-fn sheets_of(h: &mut H, page: PageId) -> usize {
+pub(crate) fn sheets_of(h: &mut H, page: PageId) -> usize {
     let d = h.doc();
     h.cfg(|p| {
         p.reports();
@@ -87,23 +88,23 @@ fn groups_pack_on_sheets_and_a_long_one_splits_continued() {
 
 #[test]
 fn the_io_sheet_is_a_ruled_table_per_card_with_its_heading_above() {
-    let F { mut h, di, .. } = fixture(5101);
+    let F { mut h, di, dq, .. } = fixture(5101);
+    h.run("setprop", json!({"device": dq.hex(), "key": "plc.channels", "value": "8"})).unwrap();
     h.run("plcchannel", json!({"card": di.hex(), "channel": 3, "address": "I9.9"})).unwrap();
     let page: PageId = id(&h.run("newpage", json!({"generated": "iolist"})).unwrap(), "page");
-    // 16 + 4 + 16 rows, three headings and header rows, two gaps: 44 lines, one sheet.
+    // 16 + 4 + 8 rows, the node's line, three headings and header rows, two gaps: one sheet.
     assert_eq!(sheets_of(&mut h, page), 1);
     let t = texts(&mut h, page);
     let heads: Vec<&String> = t.iter().filter(|x| x.contains(" used, ")).collect();
     assert_eq!(heads.len(), 3, "{heads:?}");
-    assert!(heads[0].starts_with("-A01 slot 1 \u{b7} -A02 \u{b7} DI 16 \u{b7} "), "{heads:?}");
+    assert!(heads[0].starts_with("Slot 1 \u{b7} -A02 \u{b7} DI 16 \u{b7} "), "{heads:?}");
     assert!(heads[0].ends_with("8 used, 0 reserved, 8 spare"), "{heads:?}");
-    // Slot and Card are only in the heading; the header row is the new column set.
-    assert!(!t.iter().any(|x| x == "Slot" || x == "Card"), "{t:?}");
-    for c in ["Ch", "Address", "Pins", "Description", "State", "Wired to", "Wire", "Place"] {
+    for c in IoColumn::ALL {
         // The title block has a Description too.
-        assert!(t.iter().filter(|x| *x == c).count() >= 3, "{c} once per card");
+        assert!(t.iter().filter(|x| *x == c.heading()).count() >= 3, "{c:?} once per slot");
     }
     assert!(t.iter().any(|x| x == "I9.9*"), "typed address marked");
+    h.run("setprop", json!({"device": dq.hex(), "key": "plc.channels", "value": "16"})).unwrap();
     // A 60-channel card splits with `(continued)` on the next sheet; the DQ card follows it there
     // only if it fits (here it takes a third).
     h.run("setprop", json!({"device": di.hex(), "key": "plc.channels", "value": "60"})).unwrap();

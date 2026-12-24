@@ -41,6 +41,8 @@ pub struct Plc {
     /// The cards whose I/O rows the last update may have changed (their own data, a
     /// moved block, a target renamed, a wire renumbered): the I/O page and list patch these only.
     pub rows_changed: BTreeSet<DeviceId>,
+    /// How many lines each I/O row prints on, by card: the I/O page's sheets are counted from these, with no row made.
+    pub(crate) lines: BTreeMap<DeviceId, Vec<usize>>,
     /// How many updates the model has had: a view that missed one rebuilds instead of patching.
     pub updates: u64,
 }
@@ -54,12 +56,20 @@ impl PartialEq for Plc {
             && self.unracked == o.unracked
             && self.blocks == o.blocks
             && self.no_address == o.no_address
+            && self.lines == o.lines
     }
 }
 
 impl Plc {
     /// The whole model, from scratch (open, reload, first show), with text measured in `m`.
     pub fn build_with(doc: &Document, m: &dyn Look) -> Plc {
+        let mut p = Plc::read(doc, m);
+        p.lines = p.cards.values().map(|c| (c.id, iolist::line_counts(doc, &p, c))).collect();
+        p
+    }
+
+    /// The model but for its line counts, from scratch.
+    fn read(doc: &Document, m: &dyn Look) -> Plc {
         let mut p = Plc::default();
         let all: Vec<DeviceId> = doc.tagged().map(|(_, c)| c).collect();
         let mut groups = BTreeSet::new();
@@ -87,7 +97,20 @@ impl Plc {
             let (first, slots) = rack::slot_range(doc, c);
             self.racks.insert(
                 c,
-                RackData { id: c, tag, ty, first, slots, page, description: overview::description(doc, c, ty), part_number: text("part_number") },
+                RackData {
+                    id: c,
+                    tag,
+                    ty,
+                    first,
+                    slots,
+                    page,
+                    description: overview::description(doc, c, ty),
+                    part_number: text("part_number"),
+                    maker: text("maker"),
+                    location: crate::locations::resolve(doc, c).value,
+                    network: edit::station_of(doc, c).and_then(|s| s.network.as_ref()).map(ToString::to_string),
+                    address: edit::station_of(doc, c).and_then(|s| s.address.as_ref()).map(ToString::to_string),
+                },
             );
             return;
         }
@@ -113,10 +136,6 @@ impl Plc {
                 page,
                 part_number: text("part_number"),
                 maker: text("maker"),
-                rows: {
-                    let chans = channel_data(doc, c);
-                    usize::try_from(channels).unwrap_or(0) + chans.keys().filter(|i| **i >= channels).count()
-                },
                 chans: channel_data(doc, c),
                 first: channels::first_number(doc, c),
                 safety: crate::plc::signals::safety_of(doc, c),
@@ -131,6 +150,14 @@ impl Plc {
                 safe_default: crate::plc::signals::safe_default(doc, c, ty),
             },
         );
+    }
+
+    /// The node card `card` is a slot of, when it is in one the project has.
+    pub fn node_of(&self, card: &CardData) -> Option<&RackData> {
+        match card.rack {
+            RackRef::Rack(r) => self.racks.get(&r),
+            RackRef::None | RackRef::Missing(_) => None,
+        }
     }
 
     /// The card representation `r` draws, if it draws one.
@@ -158,6 +185,9 @@ impl Plc {
                     out.extend(doc.representations_on(*id).filter_map(|(_, r)| self.card_of(r)));
                 }
             }
+            // How a place is written, what a field is called and what a spare channel says are in every row.
+            Effect::Settings { .. } | Effect::FieldRule { .. } | Effect::Standard { .. } => out.extend(self.cards.keys()),
+            Effect::Prop { object: ObjectRef::Project, key, .. } if key.raw == crate::defaults::plc::SPARE_TEXT.key => out.extend(self.cards.keys()),
             // A wire's property, or the wire changed in place.
             Effect::Prop { object: ObjectRef::Wire(w), .. } | Effect::Wire { id: w, before: Some(_), after: Some(_) } => {
                 out.extend(iolist::cards_on_nets_of(doc, self, None, Some(*w)));
@@ -196,12 +226,9 @@ impl Plc {
             | Effect::Route { .. }
             | Effect::Cable { .. }
             | Effect::Definition { .. }
-            | Effect::Settings { .. }
             | Effect::Version { .. }
             | Effect::Folder { .. }
             | Effect::Style { .. }
-            | Effect::Standard { .. }
-            | Effect::FieldRule { .. }
             | Effect::Project { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
@@ -233,7 +260,7 @@ impl Plc {
     /// differently from the model before; `t` names the I/O rows the effects reach besides
     /// ([`Plc::note`]). Returns whether anything changed.
     pub(crate) fn update_touched(&mut self, doc: &Document, t: Touch, m: &dyn Look) -> bool {
-        let rebuilt = Plc::build_with(doc, m);
+        let mut rebuilt = Plc::read(doc, m);
         let ids: BTreeSet<DeviceId> =
             self.cards.keys().chain(self.racks.keys()).chain(rebuilt.cards.keys()).chain(rebuilt.racks.keys()).copied().collect();
         let last_changed: BTreeSet<DeviceId> = ids
@@ -249,6 +276,13 @@ impl Plc {
         rows_changed.extend(last_changed.iter().filter(|r| rebuilt.racks.contains_key(r)).flat_map(|r| rebuilt.cards_of(*r)).map(|c| c.id));
         let changed = !last_changed.is_empty() || checks_changed || !rows_changed.is_empty();
         let updates = self.updates + 1;
+        // The rows that read the same print on as many lines.
+        rebuilt.lines = std::mem::take(&mut self.lines);
+        rebuilt.lines.retain(|c, _| rebuilt.cards.contains_key(c));
+        for card in rows_changed.iter().filter_map(|c| rebuilt.cards.get(c)) {
+            let lines = iolist::line_counts(doc, &rebuilt, card);
+            rebuilt.lines.insert(card.id, lines);
+        }
         *self = Plc { last_changed, rows_changed, updates, ..rebuilt };
         changed
     }
@@ -712,10 +746,9 @@ impl Plc {
     }
 
     /// How many sheets the I/O page needs at `per` lines a sheet, from the kept row counts (no rows
-    /// made): the packing, [`sheets::pack`].
+    /// made): the packing, [`sheets::io_pack`].
     pub fn iolist_sheets(&self, per: usize) -> usize {
-        let rows: Vec<usize> = iolist::cards_in_order(self).iter().map(|c| c.rows).collect();
-        sheets::pack(&rows, 2.0, 1.0, 1.0, per.max(3) as f64).len().max(1)
+        sheets::io_pack(self, per).len().max(1)
     }
 
     /// The Checks rows about device `c` (a card or a rack), from its own group and its
