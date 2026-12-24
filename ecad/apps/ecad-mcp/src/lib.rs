@@ -698,13 +698,24 @@ impl EcadMcp {
                 let Some(name) = params.get("name").and_then(Value::as_str) else { return self.inner.handle(msg) };
                 let args = params.get("arguments").cloned().unwrap_or(Value::Null);
                 Some(match self.inner.tools().run(name, &args) {
-                    Ok(v) => craft_mcp_server::response(id, v),
+                    Ok(v) => craft_mcp_server::response(id, with_error_field(v)),
                     Err(m) => error(id, INVALID_PARAMS, m),
                 })
             }
             _ => self.inner.handle(msg),
         }
     }
+}
+
+/// A tool's result, with the sentence of a failed one in `structuredContent.error` as well, so a client reads a field and
+/// need not parse prose. Its `content` stays as it was, and a result that is no failure, or has no text, is left alone.
+fn with_error_field(mut result: Value) -> Value {
+    let failed = result.get("isError").and_then(Value::as_bool) == Some(true);
+    let said = result.pointer("/content/0/text").and_then(Value::as_str).filter(|_| failed).map(str::to_string);
+    if let (Some(said), Some(o)) = (said, result.as_object_mut()) {
+        o.insert("structuredContent".into(), json!({ "error": said }));
+    }
+    result
 }
 
 /// Read one line into `buf` (newline included), keeping at most `max` bytes: a longer line is

@@ -207,6 +207,10 @@ Live, the window adds its own: Read only, paused by the designer, another agent 
 (this session was quiet for a minute while another agent waited to write: read the project again), the designer is
 in the middle of a command (after a 5 s wait), and an agent undoing a step that is not its own.
 
+**In a field too.** A call that fails has `isError: true`, its sentence in `content[0].text`, and the same sentence in
+`structuredContent.error`. Most tools answer JSON in `content[0].text` when they succeed (`render` and `screenshot` answer
+an image), so check `isError` before reading that text as JSON.
+
 ## Every command arrives with its agent access
 
 - Every generic command that may edit has a row in `ecad/apps/ecad-mcp/tests/all/generic_commands_contracts.rs`:
