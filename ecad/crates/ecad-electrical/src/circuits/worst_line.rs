@@ -16,14 +16,15 @@
 //!
 //! It assumes one power factor for every load and no harmonics (third harmonics add up in the neutral).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
+use ecad_model::Document;
 use ecad_model::connectivity::supply::Supply;
-use ecad_model::{Document, NetKey};
 
 use super::circuit::{NoDrop, RestsOn};
 use super::load::{LoadFrom, NetLoads};
 use super::supply;
+use crate::circuits::RatedSubject;
 
 /// Currents this close are the same.
 const SAME: f64 = 1e-9;
@@ -84,20 +85,23 @@ fn neutral(cores: &[Core]) -> f64 {
 }
 
 impl Lines {
-    /// The lines among `nets`, on three-phase supply `on`; none for any other.
-    pub(crate) fn of(doc: &Document, nets: &[NetKey], loads: &NetLoads, on: Supply) -> Option<Lines> {
+    /// The lines of cable or wire `s`, on three-phase supply `on`; none for any other.
+    pub(crate) fn of(doc: &Document, s: RatedSubject, loads: &NetLoads, on: Supply) -> Option<Lines> {
         let Supply::Ac3 { line_to_line, line_to_neutral, .. } = on else { return None };
         let mut across: BTreeMap<[String; 2], f64> = BTreeMap::new();
         let mut cores = Vec::new();
         let mut single_phase = false;
-        for n in nets.iter().copied().collect::<BTreeSet<_>>() {
-            let Some(amps) = loads.net(n) else { continue };
-            single_phase |= loads.supplies(n).iter().flatten().any(|g| g.system == "ac1" && g.between.is_none());
-            for (pair, a) in loads.across(n) {
-                let e = across.entry(pair.clone()).or_default();
-                *e = e.max(*a);
+        for (n, past, _) in loads.through(doc, s) {
+            let amps = past.amps;
+            if amps <= 0.0 {
+                continue;
             }
-            let between: f64 = loads.across(n).map(|(_, a)| a).sum();
+            single_phase |= past.supplies.iter().flatten().any(|g| g.system == "ac1" && g.between.is_none());
+            let between: f64 = past.across.values().sum();
+            for (pair, a) in past.across {
+                let e = across.entry(pair).or_default();
+                *e = e.max(a);
+            }
             cores.push(Core { line: supply::line_of(doc, n), amps, to_neutral: (amps - between).max(0.0) });
         }
         Some(Lines { cores, across, single_phase, line_to_line: line_to_line.0, line_to_neutral: line_to_neutral.map(|v| v.0) })

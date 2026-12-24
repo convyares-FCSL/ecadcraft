@@ -1,4 +1,4 @@
-//! A wire's load from Power: the running current of the loads the load tree reached through its net,
+//! A wire's load from Power: the running current of the loads the load tree reached past it on its net,
 //! with diversity, when no load is typed on it (made-up values; follows "Current from Power" in
 //! `docs/user/circuits.md`). The kept rating results follow a datasheet edit without a re-walk.
 
@@ -47,11 +47,12 @@ fn a_wires_load_comes_from_the_loads_reached_through_its_net() {
     current(&mut h, h1, "2 A");
     current(&mut h, h2, "3 A");
 
-    // Both lamps are reached through the contact: 5 A on the feed and on the wires after it.
-    for c in [feed, out, out2] {
+    // Both lamps are reached through the contact: 2 + 3 = 5 A on the feed and on the wire to -H01. The wire on from there
+    // feeds -H02 only: 3 A.
+    for (c, want) in [(feed, 5.0), (out, 5.0), (out2, 3.0)] {
         let l = load(&mut h, c);
-        assert_eq!(l["from"], json!("power"), "{l}");
-        assert!((amps(&l) - 5.0).abs() < 1e-9, "{l}");
+        assert_eq!((&l["from"], &l["all_of"]), (&json!("power"), &Value::Null), "{l}");
+        assert!((amps(&l) - want).abs() < 1e-9, "{l}");
     }
 
     // A datasheet edit: the kept results follow it (the Checks list keeps them).
