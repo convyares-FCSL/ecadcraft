@@ -217,11 +217,11 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-10 | Choose where a long terminal plan starts a new sheet | Not built | Use |
 | TER-11 | Hide a jumper lane by right-click | Not built | Use |
 | TER-12 | Wires on each side of every level, and a third clamp column | Partly: two clamps a level | Use |
-| TER-13 | A terminal plan printed as a table as well as a drawn strip | Partly: the drawn strip | Owner |
 | TER-14 | The terminal types a project offers, as a list in the project | Not built | Use |
 | TER-21 | Each terminal is kept as an item of its strip, in order, with its type, part, fuse, marker and labels; before TER-2, TER-3, TER-5, TER-8 and TER-14 | Five lists keyed by the terminal's label; the strip's main part means feed-through. Your decision first. | Review |
 | TER-22 | The stored and command names say jumper bar and bridge as the screens do: the `jumper` command, the strip part `jumper` and its `jumper.` keys, the check `strip-not-linked`, the CSV's `bridge_group` | The shown words are settled; these names differ from them. A name that is stored waits for the format lane | Review |
 | TER-23 | A strip's parts typed under a heading per item, with supplier, pack and description; terminal type and part number as two columns in the plan | "End stop maker"; two fields only | Review |
+| TER-37 | A table plan of one strip is titled by its strip in the Book and the title block, as the drawn strip's sheets are | Each is titled Terminal plan until renamed, so two read alike | Use |
 
 **Wires and cables**
 

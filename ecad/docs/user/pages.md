@@ -117,6 +117,7 @@ project opens on that tab's kind (PLC racks in PLC, the terminal plan in Termina
 schedule in Cables, BOM by location in Devices and Reports, the contents in Wires and Power) and asks:
 
 - **Page**: the kind; any kind can be picked.
+- **Strip**, for a terminal plan or terminal strips: all strips, or the one the page shows.
 - **Folder**: no folder, a folder of the Book, or **New folder…** with its name and **Start number**,
   filled in with the next free hundred above every page number in use (`01`, `100`–`155`, `600`, `700`
   offer `800`).

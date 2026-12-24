@@ -218,7 +218,10 @@ where the two may be one supply: see [Two potentials joined on a strip](checks.m
 
 ## Strip pages
 
-Add a generated page from **New page ▾** in the Book (see [Pages](pages.md#generated-pages)):
+Add a generated page from **New page ▾** in the Book, for every strip, or from **Add to project** in Project ▸ Terminal
+strips, whose **Strip** picks every strip or one (see [Pages](pages.md#generated-pages)). A book may hold both kinds, for
+the same strips. Typed: `newpage {"generated": "terminal_blocks", "style": "table", "strip": "<id>"}` (`"style": "graphic"`
+for the drawn strip; no `strip` for all of them).
 
 - **Terminal plan**: the plan as a table, every strip or one. Each side of the terminal has its own cables: a cable's
   name is on its first core's line, and a line down the Cable column runs past every core of it that follows. A cable that runs on
