@@ -5,9 +5,9 @@ use std::collections::HashSet;
 
 use serde_json::{Value, json};
 
-use super::params::{bad, bool_or, hex, point_param, points_param, targets};
-use crate::own::doc::{Drawing, Handle};
-use crate::own::geom::Bounds2;
+use super::params::{bad, bool_or, hex, point_param, points_param, say, targets};
+use crate::own::doc::{Drawing, EntityKind, Handle};
+use crate::own::geom::{Bounds2, Vec2};
 use crate::own::pick;
 use crate::own::session::{Accept, CommandSpec, Input, Interactive, Prompt, Result, Session, Step};
 
@@ -24,6 +24,17 @@ pub(super) fn specs() -> Vec<CommandSpec> {
 /// Whether the shape is on a locked layer.
 pub(super) fn is_locked(d: &Drawing, h: Handle) -> bool {
     d.entity(h).and_then(|e| d.layer(&e.common.layer)).is_some_and(|l| l.locked)
+}
+
+/// The shape a prompt for one finds at `p`.
+pub(super) fn pick_one(s: &Session, p: Vec2) -> Result<Handle> {
+    s.pick_object(p, s.reach())?.ok_or_else(|| say("*Invalid selection*"))
+}
+
+/// The shape `h`, when it can be changed.
+pub(super) fn free(d: &Drawing, h: Handle) -> Result<&EntityKind> {
+    let e = d.entity(h).ok_or_else(|| say("no such object"))?;
+    if is_locked(d, h) { Err(say("The object is on a locked layer.")) } else { Ok(&e.kind) }
 }
 
 /// "Select objects", asked until Enter. Shapes selected before the command started are taken without asking.

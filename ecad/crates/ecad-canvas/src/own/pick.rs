@@ -101,6 +101,11 @@ pub(in crate::own) fn tolerance(area: &Bounds2) -> f64 {
     (area.width() + area.height()).max(1e-9) / 2000.0
 }
 
+/// The same for a selection that must hold a shape whole: closer, so that a curve just outside it is seen to be.
+fn close(area: &Bounds2, crossing: bool) -> f64 {
+    if crossing { tolerance(area) } else { tolerance(area) / 100.0 }
+}
+
 /// Every shape within `aperture` of `p`, topmost first.
 fn hits(d: &Drawing, p: Vec2, aperture: f64) -> impl Iterator<Item = Handle> {
     near(d, Bounds2::new(p, p).expand(aperture))
@@ -129,7 +134,7 @@ pub fn select_window(d: &Drawing, window: Bounds2, crossing: bool) -> Vec<Handle
     let corners = window.corners();
     let sides = || corners.iter().zip(corners.iter().cycle().skip(1)).map(|(a, b)| Line::new(*a, *b));
     let takes = |e: &&Entity| {
-        let drawn = Drawn::of(d, e, tolerance(&window));
+        let drawn = Drawn::of(d, e, close(&window, crossing));
         if !crossing {
             return drawn.all(|p| window.contains(p));
         }
@@ -162,7 +167,7 @@ pub fn select_polygon(d: &Drawing, corners: &[Vec2], crossing: bool) -> Vec<Hand
     let sides: Vec<Line> = corners.iter().zip(corners.iter().cycle().skip(1)).map(|(a, b)| Line::new(*a, *b)).collect();
     let inside = |p: Vec2| point_in_polygon(corners, p);
     let takes = |e: &&Entity| {
-        let drawn = Drawn::of(d, e, tolerance(&area));
+        let drawn = Drawn::of(d, e, close(&area, crossing));
         let crossed = sides.iter().any(|s| drawn.crosses(s));
         if crossing { crossed || drawn.points().any(inside) } else { !crossed && drawn.all(inside) }
     };

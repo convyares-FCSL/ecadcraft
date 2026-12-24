@@ -60,6 +60,12 @@ impl Path {
         best
     }
 
+    /// The point this far along it.
+    pub(super) fn at(&self, length: f64) -> Option<Vec2> {
+        let (before, s) = self.measured().filter(|(_, s)| s.len() > 0.0).take_while(|(before, _)| *before <= length).last()?;
+        Some(s.at(((length - before) / s.len()).clamp(0.0, 1.0)))
+    }
+
     /// How far along it `edges` cross it.
     pub(super) fn crossings(&self, edges: &[Segment]) -> Vec<f64> {
         let on = |(before, s): (f64, &Segment)| {

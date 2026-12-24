@@ -136,7 +136,7 @@ fn inspect(s: &mut Session, p: &Value) -> Result<Value> {
         "dirty": st.is_dirty(),
         "entityCount": d.model.len(),
         "counts": counts,
-        "extents": (!extents.is_empty()).then(|| [[extents.min.x, extents.min.y], [extents.max.x, extents.max.y]]),
+        "extents": (!extents.is_empty()).then_some([[extents.min.x, extents.min.y], [extents.max.x, extents.max.y]]),
         "layers": d.layers.iter().map(layer).collect::<Vec<_>>(),
         "currentLayer": d.header.str("CLAYER", "0"),
         "linetypes": d.linetypes.iter().map(|l| &l.name).collect::<Vec<_>>(),

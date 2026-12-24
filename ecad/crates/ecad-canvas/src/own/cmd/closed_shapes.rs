@@ -217,7 +217,11 @@ fn loops(s: &mut Session, p: &Value) -> Result<Value> {
                 let at = places.fold(Vec2::ZERO, |sum, p| sum + p) / group.len() as f64;
                 let mut members: Vec<usize> = group.iter().map(|(i, _)| *i).collect();
                 members.dedup();
-                members.iter().filter_map(|i| Some(*seen.get_mut(*i)? = true)).for_each(drop);
+                for i in &members {
+                    if let Some(seen) = seen.get_mut(*i) {
+                        *seen = true;
+                    }
+                }
                 junctions.push(json!({ "at": [at.x, at.y], "ends": group.len(), "members": handles(&mut members.into_iter()) }));
             }
             _ => {}

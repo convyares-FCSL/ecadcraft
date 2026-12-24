@@ -12,6 +12,7 @@ use std::sync::Arc as Shared;
 use serde_json::{Value, json};
 
 use super::erase::erase;
+use super::history::take_back;
 use super::params::{bad, hex, point_param, points_param, say, targets};
 use super::path::Path;
 use super::pline::poly;
@@ -298,14 +299,7 @@ impl TrimM {
                     s.set_selection(Vec::new());
                     self.ask = Ask::Erase(Vec::new());
                 }
-                _ => match self.before.pop() {
-                    Some(before) => {
-                        // Settings changed since then stay.
-                        let header = s.doc()?.header.clone();
-                        *s.doc_mut()? = Drawing { header, ..Drawing::clone(&before) };
-                    }
-                    None => s.echo("Nothing to undo."),
-                },
+                _ => take_back(s, &mut self.before)?,
             },
             _ => {}
         }

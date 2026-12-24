@@ -179,7 +179,7 @@ fn polyline(chain: &VecDeque<Link>, source: Option<&LwPolyline>, plain: bool) ->
 }
 
 /// Joins the shapes and gives the one they are now.
-fn join(s: &mut Session, shapes: &[Handle]) -> Result<Handle> {
+pub(super) fn join(s: &mut Session, shapes: &[Handle]) -> Result<Handle> {
     let d = s.doc()?;
     if shapes.iter().any(|h| is_locked(d, *h)) {
         return Err(say("An object is on a locked layer."));

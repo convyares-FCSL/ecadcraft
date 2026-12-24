@@ -1,5 +1,8 @@
 //! The drawing and editing commands, by parameters and by asking, in our canvas and in CADCraft's.
 
+use ecad_canvas::own::session::Session;
+use serde_json::{Value, json};
+
 use crate::session::same;
 
 /// Four lines away from the rest of the page, so small windows pick them alone.
@@ -931,4 +934,384 @@ fn what_an_agent_reads() {
         :read usage {{}} # answer
         :read usage {{\"type\": \"colours\"}} # fails, answer"
     ));
+}
+
+#[test]
+fn round_and_angled_corners() {
+    // Each pair crosses, and is picked where it begins: ours keeps a line's direction, CADCraft turns the others round.
+    same(&format!(
+        ":differs prompt
+        {COMB}
+        line 1200,0 1230,0
+
+        line 1220,-20 1220,20
+
+        line 1300,0 1330,0
+
+        line 1320,-20 1320,20
+
+        line 1400,0 1430,0
+
+        line 1420,-20 1420,20
+
+        line 1500,0 1530,0
+
+        line 1520,-20 1520,20
+
+        line 1600,0 1630,0
+
+        line 1620,-20 1620,20
+
+        line 1700,0 1730,0
+
+        line 1720,-20 1720,20
+
+        arc 1800,0 1810,10 1820,0
+        line 1800,30 1812,-5
+
+        line 1900,0 1910,0
+
+        line 1900,8 1910,8
+
+        f r 5
+        1205,0
+        1220,-15
+        f
+        1305,0
+        1320,-15
+        f t n r 3
+        1405,0
+        1420,-15
+        f t t r 0
+        1505,0
+        1520,-15
+        f r 2
+        1000,115 # band
+        1005,120
+        f
+        1000,90 # band
+        1030,120
+        f
+        1802,24 # band
+        1802,5
+        f
+        1905,0
+        1905,8
+        f r 4 p
+        1030,60
+        f m
+        1405,0
+        1420,-15
+        u
+
+        cha d 2 3
+        1605,0
+        1620,-15
+        cha a 4 30
+        1705,0
+        1720,-15
+        cha p
+        1060,100
+        :run fillet {{\"h1\": \"zz\"}} # fails
+        :run chamfer {{}} # fails
+        u
+        u"
+    ));
+}
+
+#[test]
+fn offset() {
+    same(&format!(
+        ":differs said
+        {COMB}
+        arc 1200,0 1210,10 1200,20
+        pline 1300,0 1320,0 1320,20 1340,20
+
+        o 3
+        1050,0
+        1050,20
+        1150,0
+        1150,40
+        1150,0
+        1130,1
+        1210,10
+        1230,10
+        1030,60
+        1030,50
+        1030,60
+        1030,90
+        1310,0
+        1310,9
+        1310,0
+        1310,-9
+        u
+
+        o t
+        1020,30
+        1012,30
+        e
+        o e y l c 1002,3 1002,7
+        1040,30
+        m
+        1050,30
+        1055,30
+
+
+        o -1
+        abc
+        2
+        1130,20
+        1130,0
+
+
+        o 30
+        1130,20
+        1130,0
+
+        :run offset {{}} # fails"
+    ));
+}
+
+#[test]
+fn breaks() {
+    same(&format!(
+        "{COMB}
+        br 1010,0
+        1015,0
+        br 1090,0
+        f 1080,0
+        1070,0
+        br 1150,0
+        1130,20
+        br 1130,60
+
+        br 1030,60
+        1060,100
+        breakatpoint 1020,30
+        1020,20
+        breakatpoint 1040,30
+        1040,40
+        select 1060,30
+
+        br
+        :esc
+        :run break {{}} # fails
+        u"
+    ));
+}
+
+#[test]
+fn lengthen() {
+    same(&format!(
+        ":differs prompt
+        {COMB}
+        arc c 1200,0 1210,0 1200,10
+        pline 1300,0 1320,0 1320,20
+
+        len
+        1050,0
+        1210,0
+        de 5
+        1010,0
+        1090,0
+        1320,18
+        1301,0
+        u
+
+        len p 50
+        1020,30
+        1208,6
+
+        len t 12
+        1040,30
+        1210,0
+
+        len t a 45
+        1209,1
+
+        len de a 30
+        1040,30
+        1209,1
+
+        len dy
+        1060,30
+        1066,55
+
+        len p -5
+        0
+        :esc
+        :run lengthen {{}} # fails
+        u"
+    ));
+}
+
+#[test]
+fn align_and_polygons() {
+    same(&format!(
+        "{COMB}
+        :run align {{\"handles\": [], \"s1\": [1020,-10], \"d1\": [1300,0]}}
+        select 1020,30
+
+        :run align {{\"s1\": [1020,-10], \"d1\": [1300,0], \"s2\": [1020,40], \"d2\": [1330,30], \"scale\": true}}
+        :run align {{\"s1\": [1300,0], \"d1\": [1300,5], \"s2\": [1330,30], \"d2\": [1300,90]}}
+        :esc
+        al 1040,30
+
+        1040,-10
+        1400,0
+
+        al 1060,30
+
+        1060,-10
+        1500,0
+        
+        pol 6 1600,0 i 10
+        pol 5 1650,0 c 10
+        pol
+
+        1700,0 # prompt
+        i
+        1705,5
+        pol 2
+        1500
+        3 e 1800,0 1810,3
+        :run polygon {{\"center\": [1900,0], \"radius\": 5, \"sides\": 8, \"inscribed\": false, \"angle\": 10}}
+        :run polygon {{\"center\": [1900,0], \"radius\": 5}}
+        :run polygon {{\"sides\": 3, \"edge\": [[1900,0],[1900,0]]}} # fails
+        :run polygon {{\"sides\": 2, \"center\": [0,0], \"radius\": 1}} # fails
+        :run align {{}} # fails"
+    ));
+}
+
+#[test]
+fn divide_and_pedit() {
+    same(&format!(
+        ":differs prompt
+        {COMB}
+        div 1050,0
+        4
+        div 1130,20
+        6
+        div 1030,60
+        1 # said
+        5
+        line 1300,0 1310,0
+
+        line 1310,0 1310,10
+
+        arc c 1310,20 1310,10 1320,20
+        pe 1305,0
+
+        j 1310,5 1313,11
+
+        c # said, undo
+        o
+        u
+        u
+
+        pe 1030,60
+        c
+        o
+
+        pe 1130,20
+        1150,3
+        n
+        :run divide {{}} # fails
+        :run pedit {{}} # fails"
+    ));
+}
+
+#[test]
+fn matching_and_finding() {
+    same(&format!(
+        ":differs prompt
+        :differs said
+        {COMB}
+        ma 1030,60
+        1130,20
+        1040,30
+
+        select 1040,30
+
+        :run selectsimilar {{}} # answer
+        :esc
+        selectsimilar 1130,20
+
+        :esc
+        :run selectsimilar {{}} # fails
+        :run matchprop {{}} # fails
+        :run find {{\"find\": \"a\"}} # answer
+        :run find {{\"find\": \"A\", \"matchCase\": true}} # answer
+        :run find {{\"find\": \"a\", \"wholeWord\": true}} # answer
+        :run find {{\"find\": \"a\", \"replace\": \"xy\"}} # answer
+        :run find {{}} # fails"
+    ));
+}
+
+#[test]
+fn distances_and_areas() {
+    same(&format!(
+        ":differs prompt
+        :differs said
+        :differs band
+        :differs last point
+        {COMB}
+        di 1000,0 1010,5
+        di 1000,0 m 1010,0
+        1010,10
+        u
+        1020,0
+        t
+        line 0,0
+        'di 1,1 4,5
+        9,9
+
+        aa 1000,0 1010,0 1010,10
+        u
+        1020,20
+
+        aa
+
+        1130,20
+        aa a 1000,0 1010,0 1010,10
+
+        s o 1130,20
+
+        1000,0 1001,0
+
+        :read dist {{\"p1\": [1,2], \"p2\": [4,6]}} # answer
+        :read area {{\"points\": [[0,0],[10,0],[10,5]]}}
+        :read dist {{\"p1\": [0,0]}} # fails
+        line 1500,0 1510,0
+
+        line 1520,0 1530,0
+
+        u
+        u
+        :run mredo {{\"count\": 2}} # answer
+        u
+        u
+        :run mredo {{\"all\": true}} # answer"
+    ));
+}
+
+/// CADCraft turns the lines inside out.
+#[test]
+fn a_corner_too_large_for_its_lines_is_refused() {
+    let mut s = Session::empty();
+    s.new_drawing();
+    let mut line = |points: Value| s.execute("line", &json!({ "points": points })).unwrap()["handles"][0].clone();
+    let (h1, h2) = (line(json!([[0, 0], [30, 0]])), line(json!([[30, 0], [30, 40]])));
+    let corner = json!({ "h1": h1, "p1": [5, 0], "h2": h2, "p2": [30, 35] });
+    let with = |more: Value| {
+        let mut all = corner.clone();
+        all.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        all
+    };
+    let before = s.doc().unwrap().model.clone();
+    assert!(s.execute("fillet", &with(json!({ "radius": 500 }))).is_err());
+    assert!(s.execute("chamfer", &with(json!({ "d1": 5, "d2": 1000 }))).is_err());
+    assert!(before.iter().eq(s.doc().unwrap().model.iter()));
+    s.execute("fillet", &with(json!({ "radius": 5 }))).unwrap();
+    assert_eq!(s.doc().unwrap().model.len(), 3);
 }

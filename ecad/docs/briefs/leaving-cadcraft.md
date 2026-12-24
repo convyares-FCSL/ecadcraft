@@ -195,7 +195,7 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
 | C | **Working:** the session, prompts, typed distances and points, one-step undo, the owner hooks as ordinary parts. **Done** | no |
 | D | **Commands in use today** (list below). **Done** | no |
 | E | **The picture:** text, the display list and the image made from it, for the window, PDF and agents. **Done** | no |
-| F | **Commands to add,** agreed in section 3 | no; their ribbon buttons come in step 6 |
+| F | **Commands to add,** agreed in section 3. **Done** | no; their ribbon buttons come in step 6 |
 | G | **Fill and multi-line text** | yes: the file must hold them first |
 | H | **The translator** (`convert.rs`, `translate/`) and the switch, with the page view of step 5 | yes |
 
@@ -219,9 +219,9 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
   | E picture | `craft-image-codecs` writes the PNG; `craft-pdf` writes the PDF already (step 2) | The display list. Areas are filled with `lyon_tessellation` and the image is drawn with `tiny-skia`, as now |
   | Step 5, the page view | To try: `craft-ui-canvas` (pan, zoom, scroll bars, rulers, a tool host) | Tools, snap marks and rubber bands |
 
-  Newer craft-libs has two more that may serve piece F's offset: `craft-geom`, rewritten for drawn paths, and
-  `craft-pathops`. Both work on Bézier curves, and an offset arc must stay an arc, so they are tried before they are
-  used. They need a newer commit, which CADCraft's crates must share while they are here.
+  Piece F's offset, fillet and chamfer are ours: craft-libs has nothing for them at the commit we pin. A newer one has
+  `craft-geom`, rewritten for drawn paths, and `craft-pathops`, but both work on Bézier curves and an offset arc must stay
+  an arc.
 - **Where our snaps differ from CADCraft's, agreed:** a circle in a symbol placed with a different scale each way is
   followed as short lines, so it has no centre or quadrants (ECAD places every symbol evenly); and a point or a text does
   not use up one of the 200 pieces searched for crossings.
@@ -250,6 +250,15 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
     the rest. Typed, it is PAN, where CADCraft's PAN waits for a drag and `-pan` asks.
   - The reads agents use give the same figures, and leave out what a flat page has not: layouts, dimension and leader styles,
     attributes. GETVAR knows the canvas's own settings and what the drawing keeps, not CADCraft's 90 others.
+  - FILLET and CHAMFER leave a line running the way it was drawn, where CADCraft may turn it round. A corner too large for its
+    lines is refused, where CADCraft turns them inside out. Shift for a sharp corner is not there: a radius of 0 makes one.
+  - OFFSET always meets corners sharply. A gap can't be rounded or cut off.
+  - ALIGN takes one or two pairs of points; the third is for 3D.
+  - POLYGON always offers "inscribed" first, and LENGTHEN no last value: CADCraft offers the last one used.
+  - DIVIDE places points, not blocks. PEDIT closes, opens, joins and undoes; it has no curve fitting, widths or editing of one
+    corner. MATCHPROP gives every property when it asks, and the ones named when an agent runs it.
+  - SELECTSIMILAR looks at the kind, layer and block, with no settings. FIND searches texts only.
+  - DIST and AREA say nothing of height, and have no Arc or Length option.
 - **Where our picture differs from CADCraft's, agreed:** a character a font lacks is taken from an everyday font (Segoe UI,
   Arial) before an East Asian one. A small letter on the screen may keep another point of a curve, less than a quarter
   of a pixel away; drawn in full, on paper or large, not one pixel of the demo differs. Of the plot styles only black is

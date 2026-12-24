@@ -2,7 +2,7 @@
 //! symbol are picked by what is drawn. The demo's pages go the same way in `ecad-app`.
 
 use ecad_canvas::own::compare::{drawing, pick_differences};
-use ecad_canvas::own::doc::EntityKind;
+use ecad_canvas::own::doc::{Circle, Common, Drawing, EntityKind};
 use ecad_canvas::own::geom::{Bounds2, Vec2};
 use ecad_canvas::own::pick::{pick, select_window};
 use ecad_canvas::own::text::{Fonts, place};
@@ -13,6 +13,17 @@ fn a_click_a_window_a_fence_and_a_polygon_take_the_same() {
     found.truncate(12);
     assert!(found.is_empty(), "{}", found.join("\n"));
     assert!(taken > tried / 5, "{tried} selections took only {taken} shapes");
+}
+
+#[test]
+fn a_window_does_not_take_a_small_circle_that_reaches_just_outside_it() {
+    let mut d = Drawing::default();
+    let circle = Circle { center: Vec2::new(45.0, 215.0).to3(0.0), radius: 0.33 };
+    let handle = d.add(Common::default(), EntityKind::Circle(circle));
+    let window = |left: f64| Bounds2::new(Vec2::new(left, 210.0), Vec2::new(126.0, 260.0));
+    assert!(select_window(&d, window(44.7), false).is_empty());
+    assert_eq!(select_window(&d, window(44.7), true), [handle]);
+    assert_eq!(select_window(&d, window(44.66), false), [handle]);
 }
 
 #[test]
