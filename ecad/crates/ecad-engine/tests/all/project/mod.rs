@@ -1,4 +1,5 @@
 pub(crate) mod clipboard;
+pub(crate) mod damaged_history;
 pub(crate) mod experiment;
 pub(crate) mod files;
 pub(crate) mod journal;

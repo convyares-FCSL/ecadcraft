@@ -137,7 +137,7 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | FIL-2 | Saving tested on OneDrive and on a network drive, and what works said plainly | Not built | Review |
 | FIL-5 | The encoding and compression measured, then decided ([brief](briefs/eep-0003-binary-encoding.md)) | Not built | Owner |
 | FIL-6 | Snapshots kept apart from the program's own types | Not built | Design |
-| FIL-7 | A loaded project is checked in the released app too | Partly: test builds and repaired files only | Design |
+| FIL-7 W | A loaded project is checked in the released app too: the drawing as it opens, the history just after | Built | Design |
 | FIL-9 | Each field stored as its own change, so two people's edits join cleanly | Not built | Design |
 | FIL-10 | Locations inside locations (site, room, cabinet) and functions as trees, with move, merge and split ([brief](briefs/structure-tree-design.md)) | Not built | Owner |
 | FIL-25 | Locations and functions lose their unused tag and keep a description per language; with FIL-10 | A tag nothing can set, which can be required; only the first description is used. Your decision first. | Review |

@@ -80,6 +80,7 @@ impl Project {
             derived,
             storage: super::parts::Storage {
                 autosave: Default::default(),
+                history_check: Default::default(),
                 store: MemoryStore::default(),
                 file: ecad_file::binding::Binding::default(),
                 open_report: None,
@@ -183,6 +184,7 @@ impl Project {
             derived,
             storage: super::parts::Storage {
                 autosave: Default::default(),
+                history_check: Default::default(),
                 store: MemoryStore { backend, project: Some(Box::new(file)) },
                 file: ecad_file::binding::Binding::default(),
                 open_report: Some(report),
@@ -354,6 +356,7 @@ impl Project {
             derived,
             storage: super::parts::Storage {
                 autosave: Default::default(),
+                history_check: Default::default(),
                 store: MemoryStore::default(),
                 file: o.binding,
                 open_report: Some(o.report),
@@ -419,6 +422,7 @@ impl Project {
             summary.push_str(line);
         }
         p.journal_resume(back);
+        p.start_history_check();
         let head = p.ledger.head();
         let branch = crate::history::current(&p);
         p.storage.started.insert(branch, head);

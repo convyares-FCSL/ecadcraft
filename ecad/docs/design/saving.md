@@ -75,6 +75,27 @@ dialog, and it is said once.
 - **A journal that does not follow the file** (the file was replaced by an older copy or a copy that went another way) is
   never applied. It is kept beside, with `.refused` added to its name, and the open says so.
 
+## A file that is damaged
+
+Every open checks the file, in the released app as in a test build, and a damaged one is opened read-only and left as
+it is. What is checked, and when, follows from what it costs. Measured on the large bench project (135 MB, 170,000 steps
+before its snapshot), on a busy 14-core computer (load 13 to 18):
+
+| Check | When | Cost |
+| --- | --- | ---: |
+| the steps opening reads, and the snapshot's parts, against their hashes | while opening | part of reading them |
+| the drawing against the model's rules | while opening | 0.09 s |
+| the steps before the snapshot, and whether they give the snapshot | in the background, once the project is shown | 9 s |
+| the indexes and nets, tag numbers and undo stacks against fresh ones | only in **Verify** | 0.4 s and more |
+
+- **The background check holds nothing up.** It runs on the background pool, and work goes on. A write that falls due
+  meanwhile waits for the answer, with the changes safe in the journal, so a damaged file is not written to. What needs the
+  file at once (closing, Save As, a release, a branch action) does not wait: it is what the person asked for.
+- **When it finds damage** the project becomes read-only and says so once, in one sentence. Save As keeps the drawing
+  in a new, sound file, without the history.
+- **The last row is not for the released app.** Those are worked out by the program from the drawing, and opening builds the
+  indexes and nets afresh, so a difference would be a fault of the program in a sound file.
+
 ## A new project
 
 New asks for a name and a folder, and the file is made there and then. The folder shown first is the default one,

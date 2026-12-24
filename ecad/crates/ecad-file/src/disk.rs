@@ -26,6 +26,9 @@ use super::store::{Store, StoreError};
 pub enum ReadOnly {
     /// Damage was found on open; the file is preserved as it is (see the open report).
     Damaged,
+    /// The history before the snapshot opened does not read, or does not give the drawing the file holds
+    /// ([`super::project::HistoryCheck`]).
+    HistoryDamaged,
     /// Another session is editing the file (it holds the writer lock).
     Locked {
         /// What that session recorded about itself; always `None` where the system cannot show
@@ -55,6 +58,9 @@ impl std::fmt::Display for ReadOnly {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ReadOnly::Damaged => f.write_str("the file is damaged and is kept exactly as it is"),
+            ReadOnly::HistoryDamaged => {
+                f.write_str("the file is damaged and is kept exactly as it is: its history does not lead to the drawing it holds")
+            }
             ReadOnly::Locked { holder } => {
                 write!(f, "another session is editing it{}; {JUST_ENDED}", holder_text(holder.as_deref()))
             }
@@ -71,6 +77,19 @@ impl std::fmt::Display for ReadOnly {
             }
         }
     }
+}
+
+/// A ledger whose one step makes the project `ledger` holds now: no undo, branches or named versions.
+fn without_history(ledger: &Ledger) -> Result<Ledger, DiskError> {
+    let ops = ecad_model::document::diff::ops_between(&ecad_model::Document::default(), ledger.document(), &|_| true);
+    let mut whole = Ledger::new(disk::now_secs());
+    for hash in ledger.document().underlays().values().map(|u| u.dxf) {
+        if let Some(asset) = ledger.asset(&hash) {
+            whole.keep_asset(hash, asset);
+        }
+    }
+    whole.commit(ecad_model::Author::User, "Rescued from a damaged file", ops).map_err(|e| DiskError::BeforeReplacement { error: e.to_string() })?;
+    Ok(whole)
 }
 
 /// What a writer records in the lock file about itself, stamped with ecad-store's clock.
@@ -150,6 +169,7 @@ pub struct DiskProject {
     lock: Option<WriterLock>,
     identity: Option<Arc<FileIdentity>>,
     read_only: Option<ReadOnly>,
+    history_damaged: bool,
     /// Save As renamed the file into place, but the folder flush failed: nothing it wrote is
     /// acknowledged until a later Save confirms it.
     unconfirmed: bool,
@@ -281,7 +301,7 @@ impl DiskProject {
         if let Some(r) = &read_only {
             project.set_read_only(r.to_string());
         }
-        let me = Self { path: path.to_path_buf(), project, lock, identity, read_only, unconfirmed: false };
+        let me = Self { path: path.to_path_buf(), project, lock, identity, read_only, history_damaged: false, unconfirmed: false };
         Ok(OpenedDisk { project: me, ledger, report, reclaimed_lock: reclaimed })
     }
 
@@ -349,7 +369,15 @@ impl DiskProject {
         if from.is_some() {
             ledger.set_history(opened.history());
         }
-        let mut me = Self { path: path.to_path_buf(), project: opened, lock: Some(lock), identity, read_only: None, unconfirmed: false };
+        let mut me = Self {
+            path: path.to_path_buf(),
+            project: opened,
+            lock: Some(lock),
+            identity,
+            read_only: None,
+            history_damaged: false,
+            unconfirmed: false,
+        };
         if let Err(e) = synced {
             // Bound to the new file, but nothing is acknowledged: the next Save confirms it.
             me.unconfirmed = true;
@@ -415,7 +443,8 @@ impl DiskProject {
 
     /// Save As `path`: copy this file's history and the pending transactions to a new file and
     /// bind to it. Saving as the file already bound is a plain save. A read-only project can be
-    /// saved as another file (how damaged or locked work is rescued).
+    /// saved as another file (how damaged or locked work is rescued). One whose history is damaged is saved without
+    /// it: `ledger` is then replaced by one whose only step makes the project as it is.
     ///
     /// # Errors
     /// As [`DiskProject::create`]; the project then stays bound to its previous file.
@@ -424,7 +453,16 @@ impl DiskProject {
             self.save(ledger)?;
             return Ok(None);
         }
-        let (next, unconfirmed) = Self::create(path, self.project.project_id(), ledger, Some(&self.project), created_ms, writer)?;
+        let id = self.project.project_id();
+        let (next, unconfirmed) = if self.history_damaged {
+            // Copied, the damage would make the new file read-only too: what is shown is kept, as one step.
+            let mut whole = without_history(ledger)?;
+            let made = Self::create(path, id, &mut whole, None, created_ms, writer)?;
+            *ledger = whole;
+            made
+        } else {
+            Self::create(path, id, ledger, Some(&self.project), created_ms, writer)?
+        };
         *self = next;
         Ok(unconfirmed)
     }
@@ -470,6 +508,19 @@ impl DiskProject {
         let r = ReadOnly::UnknownWords(words);
         self.project.set_read_only(r.to_string());
         self.read_only = Some(r);
+    }
+
+    /// The history of the file is damaged ([`super::project::HistoryCheck`]): nothing is written to it from here on, and
+    /// Save As makes a file without that history. A project that is read-only already keeps its reason.
+    pub fn refuse_damaged_history(&mut self) {
+        self.history_damaged = true;
+        let why = self.read_only.get_or_insert(ReadOnly::HistoryDamaged).to_string();
+        self.project.refuse_writes(why);
+    }
+
+    /// Whether the history of the file was found damaged.
+    pub fn history_damaged(&self) -> bool {
+        self.history_damaged
     }
 
     /// The lock file, while this project holds the lock.

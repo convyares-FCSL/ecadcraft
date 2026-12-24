@@ -693,12 +693,21 @@ The redb handle runs in single-writer mode.
 ## Damage and Verify
 
 redb's crash safety does not replace ECAD's checks: every transaction is checked against its chain value on
-replay, every chunk against its hash on load, every head against its log.
+replay, every chunk against its hash on load, every head against its log, and the drawing opened against the model's
+own rules (every reference leads somewhere, every value is within its bounds).
 
-**Damage found while opening** (a failed hash, chain or replay check, a head that is not the last row, a missing
-chunk) opens the project **read-only at the last state that verifies**, with a report; it is not refused. The file
+**Damage found while opening** (a failed hash, chain or replay check, a drawing that breaks the model's rules, a head
+that is not the last row, a missing chunk) opens the project **read-only at the last state that verifies**, with a report; it is not refused. The file
 is kept as it is. **Save As** rescues what verifies: the copy leaves out rows after the verified head and points
 the cache at the snapshot that loaded.
+
+**Damage found beside the open project.** Opening reads the latest snapshot and the rows after it, so the rows before
+it are taken on trust. Once the project is shown they are read in the background (`ecad_file::project::HistoryCheck`):
+each against its chain value, applied from the first, and the objects they give compared with the snapshot's. A
+difference or an unreadable row makes the project read-only, and the file is kept as it is. **Save As** then writes
+what is shown as a file of one step: its history, branches and named versions are left out, because with them the new
+file would be damaged too. Indexes, nets, tag numbers and undo stacks are not compared here: they are worked out by the
+program, so a difference is a fault of the program and not of the file. Only Verify compares them.
 
 **Damage below the records** (a damaged redb page) can make redb panic on an ordinary read; redb does not promise
 to survive damaged input. Every call into redb runs under a guard (`ecad_store::guard`) that catches the panic,

@@ -12,3 +12,4 @@
 - **Back to the start of this session** in History undoes a whole session in one step, which Undo takes back.
 - **New project** always makes the project's file; a name that is taken gets a number.
 - A file saved by an older or a newer ECAD in another file version is refused with one sentence that says which. It no longer opens read-only.
+- **A damaged file is found in every project you open.** ECAD checks the drawing as it opens and the file's history just after, and a damaged project becomes read-only, with the file left as it is.

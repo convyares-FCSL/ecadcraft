@@ -148,6 +148,7 @@ pub(crate) fn switch_to(p: &mut Project, pg: &mut Pages<'_>, id: BranchId) -> Re
     let (l, report) = v.switch_to(&ledger, id, seed)?;
     let high = v.base_tag_high().clone();
     p.adopt_branch(pg, l, high).map_err(|e| ProjectFileError::Other(e.to_string()))?;
+    p.start_history_check();
     if let Some(d) = report.damage {
         pg.echo(format!("This branch is damaged ({}); it is shown read-only.", d.detail));
     }
