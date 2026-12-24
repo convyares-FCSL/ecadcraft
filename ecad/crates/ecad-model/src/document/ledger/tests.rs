@@ -326,3 +326,24 @@ fn verify_mode_can_check_every_nth_commit() {
     assert!(crate::dev::verifying(false), "every commit again");
     assert!(crate::dev::verifying(true), "a ledger in verify mode of its own always checks");
 }
+
+#[test]
+fn nets_found_wrong_are_built_again_and_said() {
+    let mut l = ledger();
+    l.renew_nets("a check of right nets");
+    assert_eq!((l.nets_renewed(), l.diagnostics().len()), (0, 0));
+    // The nets of the same objects with the wire on another point: as many nodes and nets, other members.
+    let mut other = l.document().clone();
+    let wire = other.wires()[&WireId(6)].clone();
+    let moved = Wire::new(NetId(14), ConductorId(15), ConnectionPointId(4), ConnectionPointId(5));
+    Op::DeleteWire { id: WireId(6), wire }.apply(&mut other).unwrap();
+    Op::CreateWire { id: WireId(6), wire: moved }.apply(&mut other).unwrap();
+    for (wrong, times) in [(other.conn, 1), (Default::default(), 2)] {
+        l.doc.conn = wrong;
+        assert!(l.document().check_index().is_err());
+        l.renew_nets("a merge");
+        l.document().check_index().unwrap();
+        assert_eq!(l.nets_renewed(), times);
+    }
+    assert!(l.diagnostics().iter().all(|d| d.contains("after a merge")), "{:?}", l.diagnostics());
+}

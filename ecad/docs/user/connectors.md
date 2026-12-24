@@ -68,15 +68,15 @@ A connector that belongs to a device (a sensor's own plug) is that device's [sub
 
 | Check | Means |
 | --- | --- |
-| Connector pin drawn twice on one half | Two symbols draw the same pin of one half, on one page or with no wire on one of them |
+| Connector pin drawn twice on one half | Two symbols draw the same pin of one half, on one page (whatever its wires) or with no wire on one of them |
 | Connector pin drawn on two pages with different wires | One pin of a half has a wire on each page and they are not the same wire: a row for each drawing, naming the pages, and **Go to** opens that one. **Move to next free** gives that drawing the next free pin |
 | Connector halves of two families | The halves are of different types (D-sub and M12) |
 | Connector halves of two sizes | The halves have different pin counts |
 | Connector pins without a mate | A pin is drawn on one half only |
 | Connector pin beyond its pin count | A pin number is past the connector's pin count |
 
-A pin drawn again with the same wire or net is fine and has no row. ECAD never draws a pin a second time itself; two
-branches that each drew it give one when they are merged.
+A pin drawn again on another page with the same wire or net is fine and has no row. ECAD never draws a pin a second
+time itself; two branches that each drew it give one when they are merged.
 
 A family or size row that is meant (an adapter between them) can be ignored like any other
 ([Checks](checks.md#ignoring-a-row)).

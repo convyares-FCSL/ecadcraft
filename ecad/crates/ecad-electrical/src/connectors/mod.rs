@@ -990,8 +990,8 @@ fn rep_at(doc: &Document, rid: Option<RepresentationId>) -> (Option<PageId>, Opt
 }
 
 /// The rows of connector `c`'s pins drawn more than once on one half. A pin on two pages with different wires has a row
-/// at each drawing, naming the pages. One drawn again with the same wire or net everywhere has none; any other is only
-/// drawn twice (on one page, or with no wire yet).
+/// at each drawing, naming the pages. One drawn on other pages with the same wire or net everywhere has none; any other is
+/// only drawn twice (on one page, whatever its wires, or with no wire yet).
 pub(crate) fn pins_drawn_twice(doc: &Document, c: DeviceId) -> Vec<Check> {
     if !connector_of(doc, c).is_some_and(|x| x.mating) {
         return Vec::new();
@@ -1028,8 +1028,10 @@ pub(crate) fn pins_drawn_twice(doc: &Document, c: DeviceId) -> Vec<Check> {
                 }));
                 continue;
             }
+            // On two pages, one net is one wire drawn on; on one page, the pin is only drawn twice, whatever its wires.
+            let again = ts.iter().enumerate().find(|(i, t)| ts.iter().take(*i).any(|x| page(*x) == page(**t))).map(|(_, t)| *t);
             let same = wired.len() == ts.len() && !wired.iter().any(|a| wired.iter().any(|b| differ(*a, *b)));
-            if let Some(second) = ts.get(1).copied().filter(|_| !same) {
+            if let Some(second) = again.or_else(|| ts.get(1).copied().filter(|_| !same)) {
                 let (page, at, _) = connection_point_at(doc, second);
                 out.push(Check {
                     kind: CheckKind::ConnectorPinTwice,

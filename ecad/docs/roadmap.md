@@ -677,7 +677,6 @@ SolidCraft, through the panel exchange file.
 | FIL-23 | Where do new projects go: Documents, or a local folder that OneDrive does not touch? |
 | UI-17 | Is the Share button still wanted? |
 | FIL-24 | Do project files change from `.ecad` to `.ecadproj`? PTC Creo Schematics uses `.ecad` for wire lists. Libraries stay `.ecadlib` |
-| FIL-27 | Merging two branches that each drew the same connector pin, its mate drawn, works out the nets right | A debug build refuses the merge ("the kept nets differ from a fresh build"); a release build does not check, so its nets may be wrong until the project is opened again | Use |
 | UI-18 | Is the monkey the app's icon and mascot? |
 
 ## Dropped
