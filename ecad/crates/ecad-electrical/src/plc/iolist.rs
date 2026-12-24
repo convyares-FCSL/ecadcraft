@@ -16,6 +16,8 @@ use ecad_model::objects::signal_range::SignalRange;
 use ecad_model::{DeviceId, Document, PageId, Pt};
 use std::collections::BTreeMap;
 
+use crate::checks::{Fill, Sentence};
+use crate::language::Language;
 use crate::plc::rack::RackRef;
 use crate::plc::{CardData, ChannelState, channels, kept::Plc};
 use crate::reports::{Cell, Table};
@@ -299,7 +301,8 @@ pub fn rows_of(doc: &Document, plc: &Plc, card: &CardData) -> Vec<Row> {
     };
     let mut out = Vec::new();
     let mixed = card.is_mixed();
-    let word = |e| ecad_model::registry::resolve(doc, e, ecad_model::registry::Scope::project()).text();
+    let lang = Language::of(doc);
+    let word = |e| lang.own(doc, e);
     let (spare, not_used) = (word(&crate::defaults::plc::SPARE_TEXT), word(&crate::defaults::plc::NOT_USED_TEXT));
     for i in indexes(card) {
         let ch = card.chans.get(&i);
@@ -439,15 +442,15 @@ pub fn wires_words(r: &Row) -> String {
 
 /// `-S03:14, -K01:A1`; past the most a row names, how many more.
 pub fn targets_words(r: &Row) -> String {
-    places_words(&r.targets, r.more)
+    places_words(&r.targets, r.more).english()
 }
 
-fn places_words(targets: &[Target], more: usize) -> String {
-    let mut words: Vec<String> = targets.iter().map(|x| format!("{}:{}", x.device, x.point)).collect();
+fn places_words(targets: &[Target], more: usize) -> Sentence {
+    let mut words: Vec<Sentence> = targets.iter().map(|x| Sentence::subject(format!("{}:{}", x.device, x.point))).collect();
     if more > 0 {
-        words.push(format!("and {more} more"));
+        words.push(Sentence::new("and {n} more").with("n", more));
     }
-    words.join(", ")
+    Sentence::subject(Fill::Saids(words))
 }
 
 /// The address as listed: a typed one marked `*`.
@@ -540,9 +543,11 @@ impl IoColumn {
         }
     }
 
-    /// Its heading as `doc` shows it: the project's own name for the field, else [`IoColumn::heading`].
+    /// Its heading as `doc` shows it: the project's own name for the field, else [`IoColumn::heading`] in the drawing
+    /// language.
     pub fn shown(self, doc: &Document) -> String {
-        self.field().map_or_else(|| self.heading().to_string(), |f| crate::required_fields::heading(doc, f, self.heading()))
+        let named = self.field().and_then(|f| crate::required_fields::name_of(doc, f));
+        named.unwrap_or_else(|| Language::of(doc).say(self.heading()).to_string())
     }
 
     /// Whether slot `card` prints it: a column no channel of the slot has anything to say in is left out.
@@ -580,8 +585,8 @@ impl IoColumn {
         }
     }
 
-    /// What it says of channel `r`.
-    fn value(self, r: &Row) -> String {
+    /// What it says of channel `r`, in `lang`.
+    fn value(self, r: &Row, lang: Language) -> String {
         match self {
             IoColumn::Channel => r.channel.to_string(),
             IoColumn::Address => r.address.clone().unwrap_or_default(),
@@ -589,40 +594,42 @@ impl IoColumn {
             IoColumn::Variable => r.tag.clone().unwrap_or_default(),
             IoColumn::Description => r.text.clone().unwrap_or_default(),
             IoColumn::Signal => match &r.signal {
-                Some(s) if r.mixed => format!("{} {}", crate::plc::signals::kind_code(s.kind()), s.label()),
-                Some(s) => s.label().to_string(),
+                Some(s) if r.mixed => {
+                    format!("{} {}", lang.say(crate::plc::signals::kind_code(s.kind())), crate::plc::signals::signal_words(lang, s))
+                }
+                Some(s) => crate::plc::signals::signal_words(lang, s).to_string(),
                 None => String::new(),
             },
             IoColumn::Range => r.range.as_ref().map(ToString::to_string).unwrap_or_default(),
-            IoColumn::Safety => r.safety.map(ChannelSafety::label).unwrap_or_default().to_string(),
+            IoColumn::Safety => lang.say(r.safety.map(ChannelSafety::label).unwrap_or_default()).to_string(),
             IoColumn::SafeState => match (r.safe_fixed, r.safe_shown()) {
-                (Some(s), _) => format!("{} (fixed)", crate::plc::signals::safe_words(s)),
-                (None, Some((s, _))) => crate::plc::signals::safe_words(s),
+                (Some(s), _) => lang.said(&Sentence::new("{value} (fixed)").with("value", crate::plc::signals::safe_in(lang, s))),
+                (None, Some((s, _))) => crate::plc::signals::safe_in(lang, s),
                 (None, None) => String::new(),
             },
             IoColumn::Terminal => pins_words(&r.pins),
             IoColumn::Wire => wires_words(r),
-            IoColumn::GoesTo => targets_words(r),
+            IoColumn::GoesTo => lang.said(&places_words(&r.targets, r.more)),
             IoColumn::Page => r.place.clone().unwrap_or_default(),
         }
     }
 
     /// Its text for channel `r` as printed: a typed address marked `*`, a channel spare or not used saying so.
-    fn text(self, r: &Row) -> String {
+    fn text(self, r: &Row, lang: Language) -> String {
         match self {
             IoColumn::Address => address_words(r),
             IoColumn::Description if r.text.is_none() => r.filler.clone().unwrap_or_default(),
-            _ => self.value(r),
+            _ => self.value(r, lang),
         }
     }
 
     /// What it says of the terminals `l` of channel `r`, for the columns that are read across from one terminal.
-    fn landed(self, r: &Row, l: &Landed) -> Option<String> {
+    fn landed(self, r: &Row, l: &Landed, lang: Language) -> Option<String> {
         match self {
             IoColumn::Terminal if r.pins.len() > 1 => Some(roles_words(&l.pins)),
             IoColumn::Terminal => Some(pins_words(&l.pins)),
             IoColumn::Wire => Some(l.wire.clone().unwrap_or_default()),
-            IoColumn::GoesTo => Some(places_words(&l.targets, l.more)),
+            IoColumn::GoesTo => Some(lang.said(&places_words(&l.targets, l.more))),
             _ => None,
         }
     }
@@ -633,19 +640,19 @@ fn goes_both_ways(signal: &ecad_model::objects::plc::Signal) -> bool {
     signal.direction() == ecad_model::objects::plc::Direction::Both
 }
 
-/// The printed lines of channel `r`, one list per column of `columns`: nothing is cut, and a terminal, its wire and
+/// The printed lines of channel `r` in `lang`, one list per column of `columns`: nothing is cut, and a terminal, its wire and
 /// where that goes start on the same line. The terminals with no wire follow the wired ones.
-pub fn printed(r: &Row, columns: &[(IoColumn, f64)]) -> Vec<Vec<String>> {
+pub fn printed(r: &Row, columns: &[(IoColumn, f64)], lang: Language) -> Vec<Vec<String>> {
     use crate::pages::generated::{whole_items, whole_lines};
     let bare = Landed { pins: r.pins.iter().filter(|p| !r.landed.iter().any(|l| l.pins.contains(p))).cloned().collect(), ..Landed::default() };
     let landed: Vec<&Landed> = r.landed.iter().chain((!bare.pins.is_empty()).then_some(&bare)).collect();
     let fold = |c: IoColumn, w: f64, text: &str| if c == IoColumn::GoesTo { whole_items(text, w) } else { whole_lines(text, w) };
     let mut out = vec![Vec::new(); columns.len()];
     for l in landed {
-        let cells: Vec<Vec<String>> = columns.iter().map(|(c, w)| c.landed(r, l).map(|t| fold(*c, *w, &t)).unwrap_or_default()).collect();
+        let cells: Vec<Vec<String>> = columns.iter().map(|(c, w)| c.landed(r, l, lang).map(|t| fold(*c, *w, &t)).unwrap_or_default()).collect();
         let high = cells.iter().map(Vec::len).max().unwrap_or(0);
         for ((column, mut lines), (c, _)) in out.iter_mut().zip(cells).zip(columns) {
-            if c.landed(r, l).is_some() {
+            if c.landed(r, l, lang).is_some() {
                 lines.resize(high, String::new());
                 column.extend(lines);
             }
@@ -653,7 +660,7 @@ pub fn printed(r: &Row, columns: &[(IoColumn, f64)]) -> Vec<Vec<String>> {
     }
     for (lines, (c, w)) in out.iter_mut().zip(columns) {
         if lines.is_empty() {
-            *lines = fold(*c, *w, &c.text(r));
+            *lines = fold(*c, *w, &c.text(r, lang));
         }
     }
     out
@@ -670,7 +677,8 @@ pub const LINE_PITCH: f64 = 0.6;
 /// How many lines each of card `card`'s rows prints on.
 pub(crate) fn line_counts(doc: &Document, plc: &Plc, card: &CardData) -> Vec<usize> {
     let columns = IoColumn::of(card);
-    rows_of(doc, plc, card).iter().map(|r| printed(r, &columns).iter().map(Vec::len).max().unwrap_or(1)).collect()
+    let lang = Language::of(doc);
+    rows_of(doc, plc, card).iter().map(|r| printed(r, &columns, lang).iter().map(Vec::len).max().unwrap_or(1)).collect()
 }
 
 /// The release CSV, `None` when no card has channels.
@@ -679,7 +687,7 @@ pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
     if cards.is_empty() {
         return None;
     }
-    let c = |t: String| Cell { text: t, flag: None };
+    let lang = Language::of(doc);
     let mut headers = vec![
         "Node",
         "Head",
@@ -704,14 +712,14 @@ pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
     headers.extend(["State", "Typed", "Drawn", "Channel type", "Marked not used"]);
     names.resize(headers.len(), None);
     let own = |v: &Option<String>| v.clone().unwrap_or_default();
-    let yes = |b: bool| if b { "yes" } else { "no" }.to_string();
+    let yes = |b: bool| lang.say(if b { "yes" } else { "no" }).to_string();
     let mut rows = Vec::new();
     for card in cards {
         let node = plc.node_of(card);
         let counts = card.counts();
         // The node's and the slot's cells, on every row.
         let mut heads: Vec<String> = match node {
-            Some(n) => vec![n.tag.clone(), n.ty.shown().to_string(), own(&n.location), own(&n.network), own(&n.address), own(&n.maker)],
+            Some(n) => vec![n.tag.clone(), lang.say(n.ty.shown()).to_string(), own(&n.location), own(&n.network), own(&n.address), own(&n.maker)],
             None => vec![String::new(); 6],
         };
         heads.extend([
@@ -727,10 +735,10 @@ pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
         ]);
         for r in rows_of(doc, plc, card) {
             let mut cells = heads.clone();
-            cells.extend(IoColumn::ALL.iter().map(|x| x.value(&r)));
+            cells.extend(IoColumn::ALL.iter().map(|x| x.value(&r, lang)));
             let kind = r.signal.as_ref().map(|s| crate::plc::signals::kind_code(s.kind()).to_string()).unwrap_or_default();
-            cells.extend([r.state.word().to_string(), yes(r.typed), yes(r.drawn), kind, yes(r.not_used)]);
-            rows.push(cells.into_iter().map(c).collect());
+            cells.extend([lang.say(r.state.word()).to_string(), yes(r.typed), yes(r.drawn), kind, yes(r.not_used)]);
+            rows.push(cells.into_iter().map(Cell::ok).collect());
         }
     }
     Some(Table { names, headers, rows })

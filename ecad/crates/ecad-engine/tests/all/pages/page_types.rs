@@ -22,6 +22,7 @@ use crate::common::{H, id};
 use crate::styles::contracts::{checks_of, field_text, inject, one_tx, refused, s, save_and_reopen, style_row, styles, undo};
 use ecad_canvas::doc::EntityKind;
 use ecad_electrical::checks::Kind;
+use ecad_electrical::language::Language;
 use ecad_electrical::styles::page as ptype;
 use ecad_model::DeviceId;
 use ecad_model::document::book::{Book, NUMBER_KEY};
@@ -378,21 +379,25 @@ fn the_symbol_legend_shows_symbols_used_and_redraws_only_at_zero() {
     h.run("place", json!({"symbol": "coil", "at": [150, 100]})).unwrap();
     let ops = last(&mut h);
     assert!(!ecad_electrical::pages::front::touches(&h.doc(), &ops), "a second coil leaves the cover");
-    let name = cells.first().map(|c| c.name().to_string()).unwrap_or_default();
+    let name = cells.first().map(|c| c.name(Language::English)).unwrap_or_default();
     assert!(cover_texts(&mut h, cover).contains(&name));
 }
 
 #[test]
 fn wire_colour_lines_merge_equal_categories() {
     let l = ecad_electrical::pages::front::WireLine {
-        names: vec!["L1".into(), "L2".into(), "L3".into()],
+        names: vec![
+            ecad_electrical::checks::Sentence::subject("L1"),
+            ecad_electrical::checks::Sentence::subject("L2"),
+            ecad_electrical::checks::Sentence::subject("L3"),
+        ],
         cross_section: "2.5".into(),
         colour: ecad_model::objects::wire::Colours::parse("BK"),
         label: None,
     };
-    assert_eq!(l.text(), "L1, L2, L3 · 2.5 mm² · black");
+    assert_eq!(l.text(Language::English), "L1, L2, L3 · 2.5 mm² · black");
     let gnye = ecad_model::objects::wire::Colours::parse("GNYE").expect("GNYE");
-    assert_eq!(ecad_electrical::pages::front::colour_words(&gnye), "green / yellow");
+    assert_eq!(ecad_electrical::pages::front::colour_words(Language::English, &gnye), "green / yellow");
 }
 
 /// Several new copies of a definition in one transaction, and a

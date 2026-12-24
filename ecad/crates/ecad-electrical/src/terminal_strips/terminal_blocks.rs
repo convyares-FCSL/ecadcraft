@@ -130,6 +130,12 @@ impl BlockType {
         if self.offer.is_empty() { "feed-through".to_string() } else { self.offer.to_lowercase() }
     }
 
+    /// [`Self::type_word`] as a report's cell.
+    pub(crate) fn type_cell(&self) -> crate::reports::Cell {
+        let words = if self.offer.is_empty() { "feed-through" } else { self.offer };
+        crate::reports::Cell { text: self.type_word(), ..crate::reports::Cell::word(words) }
+    }
+
     /// The starter of level `n` (`terminal_block_lnpe.2`), or of the whole terminal (`None`).
     pub fn starter_key(&self, n: Option<u32>) -> StarterKey {
         n.filter(|_| self.multi()).and_then(|n| self.level_starters.get(usize::try_from(n).ok()?.checked_sub(1)?)).copied().unwrap_or(self.key)

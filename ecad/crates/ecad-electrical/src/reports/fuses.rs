@@ -144,8 +144,8 @@ pub fn rows_with(doc: &Document, tree: Option<&LoadTree>) -> Vec<FuseRow> {
 /// A location code with its entry's description after ` - ` (`+CP1 - Control panel`); the code alone when it has none.
 fn with_description(doc: &Document, code: String) -> String {
     use crate::locations::designations::{Aspect, find};
-    match find(doc, Aspect::Location, &code).and_then(|e| e.description).map(|d| d.trim().to_string()).filter(|d| !d.is_empty()) {
-        Some(d) => format!("{code} - {d}"),
+    match find(doc, Aspect::Location, &code).and_then(|e| crate::language::description(doc, Aspect::Location, &e.key)) {
+        Some(d) => format!("{code} - {}", d.trim()),
         None => code,
     }
 }

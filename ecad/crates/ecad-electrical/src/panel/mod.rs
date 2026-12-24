@@ -46,6 +46,8 @@ use ecad_model::{
     DeviceId, Document, Enclosure, EnclosureId, Form, LocationId, PageId, PageKind, PanelItem, PanelItemId, RepresentationId, Role, Subject,
 };
 
+use crate::checks::{Fill, Sentence};
+use crate::language::Language;
 use crate::panel::geometry::{Rect, footprint_rect, item_rect};
 
 /// A rail profile as people write it: `TS35 × 7.5`.
@@ -57,15 +59,21 @@ pub fn profile_text(p: RailProfile) -> &'static str {
     }
 }
 
+/// `name` with the Item number `inline` of its row on the BOM, when it has one to show there.
+pub fn with_item(lang: Language, name: &str, inline: Option<&str>) -> String {
+    inline.map_or_else(|| name.to_string(), |n| lang.said(&Sentence::new("{name} \u{b7} item {number}").with("name", name).with("number", n)))
+}
+
 /// What a rail, trunking run or busbar is, in words: `DIN rail TS35 × 7.5`, `Trunking 60 × 80 slotted`, `Busbar`;
 /// `None` for cut-outs and dimensions.
-pub fn bom_description(kind: &PanelItemKind) -> Option<String> {
+pub fn bom_description(kind: &PanelItemKind) -> Option<Sentence> {
     match kind {
-        PanelItemKind::Rail { profile, .. } => Some(format!("DIN rail {}", profile_text(*profile))),
+        PanelItemKind::Rail { profile, .. } => Some(Sentence::new("DIN rail {profile}").with("profile", profile_text(*profile))),
         PanelItemKind::Trunking { width, depth, style, .. } => {
-            Some(format!("Trunking {} \u{d7} {} {}", number_text(width.0, ""), number_text(depth.0, ""), style.word()))
+            let size = format!("{} \u{d7} {}", number_text(width.0, ""), number_text(depth.0, ""));
+            Some(Sentence::new("Trunking {size} {style}").with("size", size).with("style", Fill::Word(style.word())))
         }
-        PanelItemKind::Busbar { .. } => Some("Busbar".to_string()),
+        PanelItemKind::Busbar { .. } => Some(Sentence::new("Busbar")),
         PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } => None,
     }
 }
@@ -157,9 +165,10 @@ pub fn busbars(doc: &Document) -> Vec<PanelItemId> {
 }
 
 /// An enclosure in words: `Enclosure 600 × 800 × 250`.
-pub fn enclosure_description(e: &Enclosure) -> String {
+pub fn enclosure_description(e: &Enclosure) -> Sentence {
     let n = |v: ecad_model::geometry::units::Mm| number_text(v.0, "");
-    format!("Enclosure {} \u{d7} {} \u{d7} {}", n(e.size.width), n(e.size.height), n(e.size.depth))
+    let size = format!("{} \u{d7} {} \u{d7} {}", n(e.size.width), n(e.size.height), n(e.size.depth));
+    Sentence::new("Enclosure {size}").with("size", size)
 }
 
 /// Each enclosure, in ID order.

@@ -11,6 +11,8 @@ use ecad_model::{Document, GenKind, PageId, Primitive, Pt};
 
 use crate::convert::kind_for_primitive;
 use crate::pages::frame::{FrameInput, Part};
+use ecad_electrical::checks::Sentence;
+use ecad_electrical::language::Language;
 use ecad_electrical::pages::frames::LABEL_ACI;
 use ecad_electrical::pages::frames::THIN_WEIGHT;
 use ecad_electrical::pages::generated::*;
@@ -133,6 +135,7 @@ fn content(
         }
         return d.out;
     }
+    let lang = Language::of(doc);
     // The table and its sheets are laid out once per page, not once per sheet.
     let Laid { cols, rows, sheets } = laid.get_or_insert_with(|| Laid::of(doc, page, kind, reports));
     let scale = (r - l) / A3_AREA;
@@ -140,7 +143,7 @@ fn content(
     let mut y = t;
     // Which of the page's sheets it is, between the frame and the table.
     if sheets.len() > 1 {
-        let mark = format!("Sheet {} of {}", i + 1, sheets.len());
+        let mark = lang.said(&Sentence::new("Sheet {n} of {all}").with("n", i + 1).with("all", sheets.len()));
         d.text((r, t + 2.5), header, &mark, HAlign::Right, None, Some(r - l));
     }
     // The BOM's Qty column is right aligned, and each location heading is
@@ -173,7 +176,7 @@ fn content(
     let (start, end, prev_heading) = sheets.get(i).cloned().unwrap_or((0, 0, None));
     let page_rows: Vec<&TRow> = rows.get(start..end).unwrap_or_default().iter().collect();
     if let Some(h) = prev_heading {
-        d.text((l + 1.0, y - row_mm() / 2.0), heading, &format!("{h} (cont.)"), HAlign::Left, None, Some(r - l - 2.0));
+        d.text((l + 1.0, y - row_mm() / 2.0), heading, &lang.said(&continued(h)), HAlign::Left, None, Some(r - l - 2.0));
         y -= row_mm();
         if !ruled {
             d.line((l, y), (r, y));

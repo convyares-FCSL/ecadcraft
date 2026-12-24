@@ -369,16 +369,6 @@ pub fn level_of(doc: &Document, a: Aspect, key: &str) -> Option<String> {
     }
 }
 
-/// The description shown of entry `key`, if it has one.
-pub fn description_of(doc: &Document, a: Aspect, key: &str) -> Option<String> {
-    let id = raw(key)?;
-    match a {
-        Aspect::Function => doc.project().function(FunctionId(id))?.description(),
-        Aspect::Location => doc.project().location(LocationId(id))?.description(),
-    }
-    .map(ToString::to_string)
-}
-
 /// The aspect of `e`.
 fn aspect_of(e: &DesignationEntry) -> Aspect {
     match e {

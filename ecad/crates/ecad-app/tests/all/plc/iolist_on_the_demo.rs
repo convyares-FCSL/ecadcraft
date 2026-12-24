@@ -11,7 +11,7 @@ const LONG: &str = "Coolant pump 1 running, from the auxiliary contact of its co
 
 /// Two nodes: a CPU with a wired input slot, a safety-rated output slot, an analogue and an IO-Link slot; and a bus
 /// coupler with one output slot.
-struct Nodes {
+pub(crate) struct Nodes {
     cpu: DeviceId,
     coupler: DeviceId,
     di: DeviceId,
@@ -31,7 +31,7 @@ fn part(h: &mut H, d: DeviceId, maker: &str, number: &str) {
     run(h, "partset", json!({"device": d.hex(), "made_by": {"company": maker, "part_number": number}})).unwrap();
 }
 
-fn nodes(h: &mut H) -> Nodes {
+pub(crate) fn nodes(h: &mut H) -> Nodes {
     let place = doc(h).project().locations[0].code.to_string();
     let cpu = node(h, "plccpu", 8);
     let coupler = node(h, "plcim", 4);

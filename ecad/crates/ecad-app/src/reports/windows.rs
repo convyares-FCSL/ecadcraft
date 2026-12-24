@@ -3,6 +3,7 @@
 use crate::AppError;
 use crate::shell;
 use crate::shell::app::*;
+use ecad_electrical::language::Language;
 use ecad_engine::reports::commands::{Printbook, PrintbookReply};
 use ecad_model::PageId;
 use ecad_text_macros::tr;
@@ -163,10 +164,12 @@ impl App {
     /// Write the Reports tab as shown to `path` as CSV.
     pub fn export_report(&mut self, path: &str) {
         let path = self.report_path(path);
+        let project = self.project.clone();
+        let lang = project.and_then(|p| p.read(&mut self.cad.session, |p, _| Language::of(p.ledger.document())).ok()).unwrap_or_default();
         let Some(r) = &mut self.dialogs.reports else { return };
         let t = r.shown_table();
-        let flagged = t.flagged();
-        let text = ecad_electrical::reports::csv(&t, true);
+        let (rows, flagged) = (t.rows.len(), t.flagged());
+        let text = ecad_electrical::reports::csv(&lang.table(t), true);
         match path.and_then(|path| ecad_engine::export::printbook::write_file(&path, text.as_bytes()).map(|()| path).map_err(AppError::from)) {
             Ok(path) => {
                 let marked = if flagged == 1 {
@@ -176,7 +179,7 @@ impl App {
                 };
                 let m = tr!(
                     "reports.windows.wrote_count_rows_to_path_marked",
-                    count = t.rows.len().to_string(),
+                    count = rows.to_string(),
                     path = path.to_string(),
                     marked = marked.to_string()
                 );

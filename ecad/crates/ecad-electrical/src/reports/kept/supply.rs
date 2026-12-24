@@ -1,8 +1,14 @@
 //! The BOM's Wires and cables: what the wires and the cables of the project buy ([`crate::reports::supply`]).
 
 use super::*;
+use crate::checks::{Fill, Sentence};
 use crate::reports::supply::{Supply, WireMetres};
 use ecad_model::objects::styles::cable::Supplied;
+
+/// A wire's row: what it is, its size and colour, and how its metres are known.
+const WIRE_ROW: &str = "{what}{size}{colour} ({metres})";
+/// A value after the words before it.
+const AFTER: &str = " {value}";
 
 impl ReportModels {
     /// The rows of the Wires and cables, the whole project's: the cables by tag, then the wire.
@@ -24,12 +30,14 @@ impl ReportModels {
         let mut place: BTreeMap<PartKey, usize> = BTreeMap::new();
         for r in self.cables().into_iter().filter(|r| r.buys.listed(setup)) {
             let premade = r.buys.supplied == Supplied::Premade;
+            let said = r.type_description.clone().or_else(|| r.kind.clone()).or_else(|| r.description.clone());
             let one = BomRow {
                 section: Section::WiresAndCables,
                 qty: if premade { Qty::ONE } else { r.buys.length.unwrap_or_default() },
                 metres: !premade,
                 tags: vec![r.tag.clone().unwrap_or_else(|| "?".into())],
-                description: r.type_description.clone().or_else(|| r.kind.clone()).or_else(|| r.description.clone()).or_else(|| Some("Cable".into())),
+                worked: said.is_none().then(|| Sentence::new("Cable")),
+                description: said.or_else(|| Some("Cable".into())),
                 described: r.type_description.is_some(),
                 maker: r.maker.clone(),
                 part_number: r.part_number.clone(),
@@ -53,10 +61,15 @@ impl ReportModels {
         out.into_iter()
             .map(|(mut row, without)| {
                 if without > 0 {
-                    let said = row.description.take().unwrap_or_default();
+                    let said = row.description_words();
                     let all = row.tags.len();
-                    row.description =
-                        Some(if without == all { format!("{said} (no length)") } else { format!("{said} ({without} of {all} without length)") });
+                    let words = if without == all {
+                        Sentence::new("{cable} (no length)").with("cable", said)
+                    } else {
+                        Sentence::new("{cable} ({without} of {all} without length)").with("cable", said).with("without", without).with("all", all)
+                    };
+                    row.description = Some(words.english());
+                    row.worked = Some(words);
                 }
                 row
             })
@@ -81,13 +94,21 @@ impl ReportModels {
             .map(|((pn, maker, colour, size), (metres, description, packs))| {
                 let (colour, size) = (given(colour), given(size));
                 let shown = colour.as_deref().map(|c| ecad_model::connectivity::wiring::colour_text(self.colour_style, c));
-                let what =
-                    [Some(description.unwrap_or_else(|| "Wire".into())), size.clone(), shown].into_iter().flatten().collect::<Vec<_>>().join(" ");
+                let what = description.map_or(Fill::Word("Wire"), Fill::Text);
+                let after = |v: Sentence| Sentence::new(AFTER).with("value", v);
+                let size_said = size.clone().map_or_else(Sentence::none, |s| after(Sentence::subject(s)));
+                let colour_said = shown.map_or_else(Sentence::none, |c| after(crate::language::colour(&c)));
+                let words = Sentence::new(WIRE_ROW)
+                    .with("what", what)
+                    .with("size", size_said)
+                    .with("colour", colour_said)
+                    .with("metres", Fill::Saids(metres.words()));
                 BomRow {
                     section: Section::WiresAndCables,
                     qty: metres.qty(),
                     metres: true,
-                    description: Some(format!("{what} ({})", metres.words())),
+                    description: Some(words.english()),
+                    worked: Some(words),
                     described: true,
                     maker,
                     part_number: Some(pn),

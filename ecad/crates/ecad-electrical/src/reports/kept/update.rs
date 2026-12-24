@@ -1,7 +1,7 @@
 //! Keeping the report models up to date: what an edit's effects change, row by row (the update map in [`super`]).
 
 use super::*;
-use crate::checks::Fill;
+use crate::checks::{Fill, Sentence};
 
 impl ReportModels {
     /// Recompute what `n` names on `doc` (the state after), with text measured in `m`.
@@ -368,6 +368,7 @@ impl ReportModels {
                 spans: Vec::new(),
                 location: half.map_or_else(|| location.clone(), |h| h.location.value.clone()),
                 description: l.description.clone(),
+                worked: None,
                 described: l.description.is_some(),
                 maker: l.maker.clone(),
                 part_number: l.part_number.clone(),
@@ -448,6 +449,7 @@ impl ReportModels {
                 location: location.clone(),
                 described: line.description.is_some(),
                 description: clean(line.description),
+                worked: None,
                 maker: clean(line.manufacturer),
                 part_number: clean(line.part_number),
                 article_number: clean(line.article_number),
@@ -614,17 +616,18 @@ impl ReportModels {
         }
         // A strip has one BOM row per terminal type, from the strip model; its
         // part lines are entries like a device's.
+        // The part's own words; with none, the device's description, else its symbol's name (worked out here,
+        // never stored).
+        let said = comp.main.as_deref().and_then(|p| clean(p.description.as_ref().map(|t| t.as_str()))).or_else(|| row.description.clone());
+        let symbol = if said.is_none() { crate::devices::tags::symbol_words(doc, c) } else { None };
         let main = comp.main.as_deref().filter(|_| !strip && bought).zip(section_of(on)).map(|(part, section)| Entry {
             owner: Owner::Device(c),
             line: 0,
             tag: row.tag.clone(),
             spans: Vec::new(),
             location: row.location.value.clone(),
-            // The part's own words; with none, the device's description, else its symbol's name (worked out here,
-            // never stored).
-            description: clean(part.description.as_ref().map(|t| t.as_str()))
-                .or_else(|| row.description.clone())
-                .or_else(|| crate::devices::tags::symbol_name(doc, c)),
+            description: said.clone().or_else(|| symbol.as_ref().map(Sentence::english)),
+            worked: symbol.clone(),
             described: part.description.is_some(),
             maker: row.maker.clone(),
             part_number: row.part_number.clone(),
@@ -917,11 +920,12 @@ impl ReportModels {
 
 /// The entry of something a panel layout draws, or of a gland; `None` for one left out of the BOM.
 fn panel_entry(
-    owner: Owner, location: Option<String>, description: String, part: &ecad_model::objects::parts::PartLine, qty: Qty, metres: bool,
+    owner: Owner, location: Option<String>, words: Sentence, part: &ecad_model::objects::parts::PartLine, qty: Qty, metres: bool,
 ) -> Option<Entry> {
     // What a layout draws and somebody cuts; an enclosure and a gland are neither.
-    let own = if matches!(owner, Owner::PanelItem(_)) { OnBom::Consumables } else { OnBom::Listed };
-    let section = section_of(part.on_bom.unwrap_or(own))?;
+    let place = if matches!(owner, Owner::PanelItem(_)) { OnBom::Consumables } else { OnBom::Listed };
+    let section = section_of(part.on_bom.unwrap_or(place))?;
+    let own = clean(part.description.as_ref().map(|t| t.as_str()));
     Some(Entry {
         owner,
         line: 0,
@@ -929,7 +933,8 @@ fn panel_entry(
         spans: Vec::new(),
         location,
         // Its part's own words win over the words worked out from its size or profile.
-        description: clean(part.description.as_ref().map(|t| t.as_str())).or(Some(description)),
+        description: own.clone().or_else(|| Some(words.english())),
+        worked: own.is_none().then_some(words),
         described: part.description.is_some(),
         maker: clean(part.maker()),
         part_number: clean(part.part_number()),

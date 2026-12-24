@@ -391,6 +391,9 @@ breaks a rule here is a read error, naming the field.
   joins leave it out, else left out. A single-phase supply (`ac1`) may have `line_to_line`, the voltage between its two
   lines.
 - `label_rule` is `net` or `each`.
+- The language a project's pages and reports print in is the project property `print.language` (`english`, `german` or
+  `french`), or the standard's value of that name; left out, it is English. It is a stored word, English whatever the
+  language is.
 - `power.groups` (left out while empty): the diversity groups, each a name and `on`: a `count` or a `factor` in percent.
 - `strips` (left out while empty): what every terminal strip takes field by field: `parts`, `terminal_parts`,
   `bar_length`, `marker_card`.

@@ -334,7 +334,7 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
     let axis_words = [tr!("commands.actions.horizontal"), tr!("commands.actions.vertical")];
     let axis_index = |a: Axis| usize::from(a == Axis::Vertical);
     let axis_of = |k: usize| if k == 1 { "vertical" } else { "horizontal" };
-    let described = ecad_electrical::panel::bom_description(&i.item.kind).unwrap_or_default();
+    let described = ecad_electrical::panel::bom_description(&i.item.kind).map(|d| crate::text::said(&d)).unwrap_or_default();
     match &i.item.kind {
         PanelItemKind::Rail { from, length, axis, profile, part } => {
             w::section(ui, folded, full, RAIL, &i.name, i.used.as_deref().unwrap_or_default(), false, |ui| {

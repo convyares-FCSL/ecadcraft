@@ -22,6 +22,8 @@ use std::collections::BTreeSet;
 use ecad_model::{DefinitionId, Document, ItemKind, ObjectRef, Op, StyleRef};
 
 use crate::CmdError;
+use crate::checks::Sentence;
+use crate::language::Language;
 use crate::pages::frames::FrameInput;
 use ecad_model::look::TextKind;
 
@@ -228,17 +230,17 @@ impl Block {
     }
 }
 
-/// The colour words of colours `c`: `BK` black, `GN/YE` green / yellow, from
+/// The colour words of colours `c` in `lang`: `BK` black, `GN/YE` green / yellow, from
 /// [`ecad_model::geometry::colour::ConductorColour::forms`].
-pub fn colour_words(c: &ecad_model::objects::wire::Colours) -> String {
-    c.list().iter().map(|x| x.shown(ecad_model::geometry::colour::ColourWords::Name).to_lowercase()).collect::<Vec<_>>().join(" / ")
+pub fn colour_words(lang: Language, c: &ecad_model::objects::wire::Colours) -> String {
+    c.list().iter().map(|x| lang.say(x.shown(ecad_model::geometry::colour::ColourWords::Name)).to_lowercase()).collect::<Vec<_>>().join(" / ")
 }
 
 /// One line of the wire-colour legend: the categories' names, the cross-section and the colour
 /// code (both may be empty).
 #[derive(Debug, Clone, PartialEq)]
 pub struct WireLine {
-    pub names: Vec<String>,
+    pub names: Vec<Sentence>,
     pub cross_section: String,
     pub colour: Option<ecad_model::objects::wire::Colours>,
     /// The person's own words for the line (the table editor), shown instead of the generated.
@@ -252,21 +254,21 @@ impl WireLine {
     }
 
     /// `L1, L2, L3 · 2.5 mm² · black`, or the person's label.
-    pub fn text(&self) -> String {
+    pub fn text(&self, lang: Language) -> String {
         if let Some(l) = &self.label {
             return l.clone();
         }
-        self.generated()
+        self.generated(lang)
     }
 
-    /// The generated words, whatever the label.
-    pub fn generated(&self) -> String {
-        let mut parts = vec![self.names.join(", ")];
+    /// The generated words in `lang`, whatever the label.
+    pub fn generated(&self, lang: Language) -> String {
+        let mut parts = vec![self.names.iter().map(|n| lang.said(n)).collect::<Vec<_>>().join(", ")];
         if !self.cross_section.is_empty() {
             parts.push(format!("{} mm²", self.cross_section));
         }
         if let Some(c) = &self.colour {
-            parts.push(colour_words(c));
+            parts.push(colour_words(lang, c));
         }
         parts.join(" · ")
     }
@@ -284,7 +286,8 @@ pub fn wire_lines(doc: &Document) -> Vec<WireLine> {
 /// order, whether each is shown, its label.
 pub fn wire_rows(doc: &Document) -> Vec<(WireLine, EditedRow)> {
     let lines = generated_wire_lines(doc);
-    let rows = arrange(lines.iter().map(|l| (l.key(), l.generated())).collect(), &overrides(doc, WIRE_ROWS_KEY));
+    let lang = Language::of(doc);
+    let rows = arrange(lines.iter().map(|l| (l.key(), l.generated(lang))).collect(), &overrides(doc, WIRE_ROWS_KEY));
     rows.into_iter()
         .filter_map(|(i, r)| {
             let mut l = lines.get(i)?.clone();
@@ -316,8 +319,8 @@ fn generated_wire_lines(doc: &Document) -> Vec<WireLine> {
         };
         let (colour, cross_section) = (ecad_model::objects::wire::Colours::parse(&f("colours")), f("size"));
         match out.iter_mut().find(|l| l.colour == colour && l.cross_section == cross_section) {
-            Some(l) => l.names.push(row.name),
-            None => out.push(WireLine { names: vec![row.name], cross_section, colour, label: None }),
+            Some(l) => l.names.push(crate::language::wire_type(&row.id, &row.name)),
+            None => out.push(WireLine { names: vec![crate::language::wire_type(&row.id, &row.name)], cross_section, colour, label: None }),
         }
         if out.len() >= MAX_WIRE_LINES {
             break;
@@ -329,17 +332,18 @@ fn generated_wire_lines(doc: &Document) -> Vec<WireLine> {
 /// A cell of the symbol legend: a definition in use, or a drawn mark.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Cell {
-    Symbol(DefinitionId, String),
+    Symbol(DefinitionId, Sentence),
     Cable,
     Continuation,
 }
 
 impl Cell {
-    pub fn name(&self) -> &str {
+    /// Its name; a mark's, and a symbol's in ECAD's own words, in `lang`.
+    pub fn name(&self, lang: Language) -> String {
         match self {
-            Cell::Symbol(_, n) => n,
-            Cell::Cable => "Cable",
-            Cell::Continuation => "Continuation",
+            Cell::Symbol(_, n) => lang.said(n),
+            Cell::Cable => lang.say("Cable").to_string(),
+            Cell::Continuation => lang.say("Continuation").to_string(),
         }
     }
 }
@@ -363,7 +367,8 @@ pub fn legend_cells(doc: &Document) -> Vec<Cell> {
 /// Every generated legend cell with the person's overrides.
 pub fn legend_rows(doc: &Document) -> Vec<(Cell, EditedRow)> {
     let cells = generated_cells(doc);
-    let rows = arrange(cells.iter().map(|c| (c.key(), c.name().to_string())).collect(), &overrides(doc, LEGEND_ROWS_KEY));
+    let lang = Language::of(doc);
+    let rows = arrange(cells.iter().map(|c| (c.key(), c.name(lang))).collect(), &overrides(doc, LEGEND_ROWS_KEY));
     rows.into_iter().filter_map(|(i, r)| Some((cells.get(i)?.clone(), r))).collect()
 }
 
@@ -374,7 +379,11 @@ fn generated_cells(doc: &Document) -> Vec<Cell> {
         .definitions()
         .iter()
         .filter(|(id, _)| !doc.items_using(**id).is_empty())
-        .map(|(id, d)| Cell::Symbol(*id, d.name.chars().take(40).filter(|c| !c.is_control()).collect()))
+        .map(|(id, d)| {
+            let typed = || Sentence::subject(d.name.chars().take(40).filter(|c| !c.is_control()).collect::<String>());
+            let built_in = crate::symbols::catalogue::of_definition(d).filter(|s| s.name == d.name.as_str());
+            Cell::Symbol(*id, built_in.map_or_else(typed, |s| Sentence::new(s.name)))
+        })
         .collect();
     if !doc.cables().is_empty() {
         out.push(Cell::Cable);
@@ -389,13 +398,13 @@ fn generated_cells(doc: &Document) -> Vec<Cell> {
 /// each stored entry key as its code and description (`=F1 Pumps`), `?` for
 /// a key with no entry, naturally sorted, at most 200 of each.
 pub fn structure_codes(doc: &Document) -> (Vec<String>, Vec<String>) {
-    use crate::locations::designations::{Aspect, Uses, code_of, description_of};
+    use crate::locations::designations::{Aspect, Uses, code_of};
     let uses = Uses::of(doc);
     let list = |a: Aspect| {
         let shown: BTreeSet<String> = uses
             .keys(a)
             .take(200)
-            .map(|k| match (code_of(doc, a, k), description_of(doc, a, k).filter(|d| !d.trim().is_empty())) {
+            .map(|k| match (code_of(doc, a, k), crate::language::description(doc, a, k)) {
                 (Some(code), Some(d)) => format!("{code} {d}"),
                 (Some(code), None) => code,
                 (None, _) => "?".to_string(),

@@ -36,7 +36,8 @@ use ecad_model::objects::plc::{ChannelSafety, Direction, Signal};
 use ecad_model::objects::signal_range::SignalRange;
 use ecad_model::{DeviceId, Document, ObjectRef, PageId, Subject};
 
-use crate::checks::{Check, Fix, Kind, Object};
+use crate::checks::{Check, Fix, Kind, Object, Sentence};
+use crate::language::Language;
 use rack::{CardType, RackRef};
 
 /// What a PLC Checks row's buttons do, with [`Fix::Plc`].
@@ -220,9 +221,13 @@ impl ChannelCounts {
     }
 
     /// `9 used, 1 reserved, 6 spare`, and `, 1 not used` when one is.
-    pub fn words(self) -> String {
-        let not_used = if self.not_used > 0 { format!(", {} not used", self.not_used) } else { String::new() };
-        format!("{} used, {} reserved, {} spare{not_used}", self.used, self.reserved, self.spare)
+    pub fn words(self) -> Sentence {
+        let said = if self.not_used > 0 {
+            Sentence::new("{used} used, {reserved} reserved, {spare} spare, {not_used} not used").with("not_used", self.not_used)
+        } else {
+            Sentence::new("{used} used, {reserved} reserved, {spare} spare")
+        };
+        said.with("used", self.used).with("reserved", self.reserved).with("spare", self.spare)
     }
 }
 
@@ -246,8 +251,9 @@ pub struct SlotCount {
 
 impl SlotCount {
     /// `32 slots, 6 used`.
-    pub fn words(self) -> String {
-        format!("{} {}, {} used", self.of, if self.of == 1 { "slot" } else { "slots" }, self.used)
+    pub fn words(self) -> Sentence {
+        let said = if self.of == 1 { Sentence::new("1 slot, {used} used") } else { Sentence::new("{n} slots, {used} used").with("n", self.of) };
+        said.with("used", self.used)
     }
 }
 
@@ -329,8 +335,18 @@ impl CardData {
 
     /// `DI 16`, or what it has where its channels are not all of its type's kind: `4 DI, 2 DQ, 2 AI`.
     pub fn summary(&self) -> String {
+        self.summary_in(Language::English)
+    }
+
+    /// [`CardData::summary`] in `lang`.
+    pub(crate) fn summary_in(&self, lang: Language) -> String {
         let has = usize::try_from(self.channels).unwrap_or(usize::MAX);
-        rack::summary(self.ty, &self.type_name, self.has_channels, self.signals.iter().take(has).flatten())
+        rack::summary(lang, self.ty, self.type_shown(lang), self.has_channels, self.signals.iter().take(has).flatten())
+    }
+
+    /// Its type's name in `lang`; one of a person's own as they typed it.
+    pub(crate) fn type_shown(&self, lang: Language) -> &str {
+        if self.ty == CardType::Custom { &self.type_name } else { lang.say(&self.type_name) }
     }
 
     /// Its type's code, as a call names it; a type without one by its name.
@@ -689,7 +705,7 @@ pub(crate) fn channel_texts(
     let variable = own.and_then(|x| x.tag.as_ref()).map(ToString::to_string);
     let conn = doc.connectivity();
     let used = doc.connection_points_of(c).filter(|(t, _)| channels::point_of(doc, *t).is_some_and(|x| x.0 == i)).any(|(t, _)| is_wired(conn, t));
-    let word = |e| Some(ecad_model::registry::resolve(doc, e, ecad_model::registry::Scope::project()).text());
+    let word = |e| Some(crate::language::Language::of(doc).own(doc, e));
     let description = match (&text, ChannelState::of(used, text.as_deref().or(variable.as_deref()), false)) {
         (Some(t), _) => Some(t.clone()),
         (None, _) if own.is_some_and(|x| x.not_used) => word(&crate::defaults::plc::NOT_USED_TEXT),

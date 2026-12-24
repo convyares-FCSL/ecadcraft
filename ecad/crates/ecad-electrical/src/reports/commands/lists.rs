@@ -11,9 +11,10 @@ use serde::{Deserialize, Serialize};
 use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Access, Cx, Generic, Io, Outcome, Pages};
 use crate::error::CmdError;
+use crate::language::Language;
 use crate::reports::kept::{BomColumn, BomField, ReportModels, WireColumn};
 use crate::reports::{self, Group, ReportColumn, Row, Table};
-use ecad_model::{CableId, DeviceId, LoosePartId, WireId, Word};
+use ecad_model::{CableId, DeviceId, Document, LoosePartId, WireId, Word};
 
 /// `bom`'s `columns` for this call: whether the article column is shown, and the rating columns
 /// (`rating.<word>`) in order (`None`: as the project's report settings say).
@@ -244,23 +245,24 @@ pub enum ReportReply<I> {
 impl<I: Serialize + DeserializeOwned + JsonSchema + 'static> Reply for ReportReply<I> {}
 
 /// A report's result: the page of rows asked for, each cell under its column's key, or with `path` the CSV
-/// written.
+/// written, in the project's drawing language.
 ///
 /// # Errors
 /// `t` is not a table of `columns`, or `ids` not one per row ([`reports::rows`]).
 fn report_result<C: ReportColumn, I: 'static>(
-    t: &Table, columns: &[C], ids: Vec<I>, pg: Paging, what: &str,
+    doc: &Document, t: Table, columns: &[C], ids: Vec<I>, pg: Paging, what: &str,
 ) -> Result<Outcome<ReportReply<I>>, CmdError> {
     let flagged = t.flagged();
     if let Some(path) = pg.path {
-        let text = reports::csv(t, pg.excel_safe);
         let marked = if flagged == 1 { "1 cell marked ?".to_string() } else { format!("{flagged} cells marked ?") };
-        let message = format!("Wrote {} {what} rows to {path} ({marked}).", t.rows.len());
-        let mut out = Outcome::answer(ReportReply::Written { path, rows: t.rows.len(), flagged, message });
+        let rows = t.rows.len();
+        let message = format!("Wrote {rows} {what} rows to {path} ({marked}).");
+        let text = reports::csv(&Language::of(doc).table(t), pg.excel_safe);
+        let mut out = Outcome::answer(ReportReply::Written { path, rows, flagged, message });
         out.writes.push(("path", text.into_bytes()));
         return Ok(out);
     }
-    let all = reports::rows(t, columns, ids)?;
+    let all = reports::rows(&t, columns, ids)?;
     let total = all.len();
     let rows = all.into_iter().skip(pg.after).take(pg.limit).collect();
     let next = (pg.after.saturating_add(pg.limit) < total).then(|| pg.after + pg.limit);
@@ -343,7 +345,7 @@ impl Generic for Bom {
             }
         }
         let ids = bom_ids(o, group, nested);
-        report_result(&t, &columns, ids, pg, "BOM")
+        report_result(cx.doc, t, &columns, ids, pg, "BOM")
     }
 }
 
@@ -383,7 +385,7 @@ impl Generic for Wirelist {
         let pg = Paging::of(p.limit, p.after, p.excel_safe, p.path);
         let o = cx.derived.reports(cx.doc);
         let t = o.wire_table();
-        report_result(&t, WireColumn::ALL, wire_ids(o), pg, "wire")
+        report_result(cx.doc, t, WireColumn::ALL, wire_ids(o), pg, "wire")
     }
 }
 
@@ -432,7 +434,7 @@ impl Generic for Wiretypes {
         let rows = reports::wire_types::rows(cx.doc, o.wires());
         let t = o.wire_type_table(&rows);
         let ids = rows.into_iter().map(|r| WireTypeRowIds { wire_ids: r.wires }).collect();
-        report_result(&t, reports::wire_types::WireTypeColumn::ALL, ids, pg, "wire type")
+        report_result(cx.doc, t, reports::wire_types::WireTypeColumn::ALL, ids, pg, "wire type")
     }
 }
 
@@ -478,6 +480,6 @@ impl Generic for Cablelist {
         let o = cx.derived.reports(cx.doc);
         let t = o.cable_table_with(include);
         let ids = cable_ids(cx.doc, o, include);
-        report_result(&t, &o.cable_columns(include), ids, pg, "cable")
+        report_result(cx.doc, t, &o.cable_columns(include), ids, pg, "cable")
     }
 }

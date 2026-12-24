@@ -44,12 +44,13 @@ fn literal(rest: &str) -> Option<String> {
     None
 }
 
-/// Every `{marker}"literal"` in Core's sources: (the literal, its file). A marker not followed by a literal is a failure:
+/// Every `{marker}"literal"` in Core's sources and those that draw its pages: (the literal, its file). A marker not followed by a literal is a failure:
 /// a template is written where it is used, so a scan finds it.
 fn literals_after(marker: &str) -> Vec<(String, String)> {
-    let core = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ecad-electrical/src");
     let mut files = Vec::new();
-    sources(&core, &mut files);
+    for of in ["../ecad-electrical/src", "../ecad-engine/src"] {
+        sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join(of), &mut files);
+    }
     let mut out = Vec::new();
     for f in files {
         // The type's own file shows how it is used.
@@ -101,12 +102,13 @@ fn every_sentence_template_has_a_message_with_the_same_placeholders_in_french_an
     assert!(problems.is_empty(), "{problems:#?}");
 }
 
-/// Every catalog word a sentence names by a literal is a message in French and German.
+/// Every catalog word a sentence names by a literal, or a page says by one, is a message in French and German.
 #[test]
 fn every_word_a_sentence_names_is_a_message_in_french_and_german() {
     let (fr, de) = (text::messages("fr"), text::messages("de"));
     let mut problems = Vec::new();
-    for (w, file) in literals_after("Fill::Word(") {
+    let words = literals_after("Fill::Word(").into_iter().chain(literals_after(".say("));
+    for (w, file) in words {
         match text::id_of(&w) {
             None => problems.push(format!("{file}: no message with the English {w:?}")),
             Some(id) => {
