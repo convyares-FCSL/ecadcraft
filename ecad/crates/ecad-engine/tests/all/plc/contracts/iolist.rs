@@ -65,8 +65,11 @@ fn one_row_per_channel_of_every_card_with_states_targets_and_wires() {
     assert_eq!(all[9]["text"], "Spare sensor");
     assert_eq!(all[10]["state"], "spare");
     assert_eq!(all[10]["drawn"], false);
-    // Tag and safe are edited too.
-    assert!(r0["editable"].as_array().is_some_and(|e| e.len() == 5));
+    // What a person sets on a channel is edited here.
+    let edited: Vec<&str> = r0["editable"].as_array().unwrap().iter().filter_map(|e| e["field"].as_str()).collect();
+    for field in ["text", "tag", "safe", "signal", "not_used"] {
+        assert!(edited.contains(&field), "{field}: {edited:?}");
+    }
     // Filters.
     assert_eq!(rows(&mut h, json!({"state": "spare", "limit": 2000})).len(), 7 + 4 + 16);
     assert_eq!(rows(&mut h, json!({"card": "-A02", "limit": 2000})).len(), 16);

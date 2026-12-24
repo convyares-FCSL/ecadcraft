@@ -79,7 +79,7 @@ fn nodes(h: &mut H) -> Nodes {
 }
 
 /// The I/O list page, and the book's PDF of it when screenshots are asked for.
-fn page_of(h: &mut H, pdf: &str) -> PageId {
+pub(super) fn page_of(h: &mut H, pdf: &str) -> PageId {
     let page = run(h, "newpage", json!({"generated": "iolist"})).unwrap()["page"].as_str().unwrap().to_string();
     if let Some(dir) = crate::pages::project_panel::shots() {
         let page = PageId::parse(&page).unwrap();
@@ -91,7 +91,7 @@ fn page_of(h: &mut H, pdf: &str) -> PageId {
 }
 
 /// The texts printed on `page`, every sheet of it.
-fn printed(h: &mut H, page: PageId) -> Vec<String> {
+pub(super) fn printed(h: &mut H, page: PageId) -> Vec<String> {
     placed(h, page).into_iter().map(|t| t.0).collect()
 }
 

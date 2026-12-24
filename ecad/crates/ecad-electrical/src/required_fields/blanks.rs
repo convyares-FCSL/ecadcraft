@@ -300,11 +300,11 @@ impl Blanks {
         let mut channels = [0; CHANNEL_FIELDS.len()];
         for card in plc.cards.values() {
             slot += usize::from(card.rack == RackRef::None || card.slot.is_none());
-            if !card.ty.has_channels() {
+            if !card.has_channels {
                 continue;
             }
             start += usize::from(!plc.blocks.contains_key(&card.id));
-            for (i, ch) in card.chans.range(..card.channels).filter(|(_, ch)| ch.state() != ChannelState::Spare) {
+            for (i, ch) in card.chans.range(..card.channels).filter(|(_, ch)| ch.state() != ChannelState::Spare && !ch.not_used) {
                 let blank = [ch.text.is_none(), plc.address_of(card.id, *i).0.is_none(), ch.tag.is_none()];
                 for (n, blank) in channels.iter_mut().zip(blank) {
                     *n += usize::from(blank);

@@ -62,7 +62,7 @@ pub enum Kind {
     TerminalBlock,
     /// A PLC channel of a card of this type: it joins a card as its next free
     /// channel, its points labelled with pins and keyed `.<i>.<role>` ([`crate::plc::channels`]).
-    Channel(crate::plc::rack::CardType),
+    Channel(crate::plc::points::Wiring),
     /// A change-over contact: common, NC and NO, numbered by the next IEC sequence
     /// digit (`11`/`12`/`14`, `21`/`22`/`24`…), see [`changeover_labels`].
     ChangeOver,

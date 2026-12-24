@@ -195,6 +195,8 @@ fn record_and_definition_hashes_are_pinned() {
 // (`ignored`), the `SetCheckSwitch` and `SetIgnore` ops, a revision's `left_out`, and a connector's `ignored` gone. The `gland` style catalogue; a cable end's gland names a gland type or says there is
 // none, with `shield_inside` beside it; a cable type's `armoured`, its `gland` gone. A terminal strip's `items` and a jumper
 // bar's `ends`.
+// A PLC slot's one stated `plc_type`, its groups each with a signal of their own kind, and a channel's `signal` and
+// `not_used`; the fixture has a mixed slot.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },

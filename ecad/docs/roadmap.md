@@ -349,7 +349,7 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | --- | --- | --- | --- |
 | PLC-1 | Several networks on one node, each with its address | One | Owner |
 | PLC-2 | A slot with its own network and address, the devices on that network being nodes | Not built | Owner |
-| PLC-3 | A channel marked not used, with a default text, that quiets its checks | The tick is greyed: the file has no place for it. It needs a stored `not used` on the channel, so with the format | Owner |
+| PLC-3 W | A channel marked not used, with a default text, that quiets its checks | Built | Owner |
 | PLC-17 | Slots tagged by their node and number (`N01S05`) in a new project; it stays a setting | Partly: a setting, and the default is the slot's own tag | Owner |
 | PLC-18 | The commands' names, their keys and the file say node, slot, `plc_type` and PLC variable as [PLC](design/plc.md) does (not `rack`, `card`, `function` and `tag`); stores, so with the format | Partly: everything a person reads says so; the names and keys do not | Owner |
 | PLC-20 ✓ | A slot added by its PLC type, a node by its CPU or coupler; an undrawn slot's type can change and keeps its channel count; Make its page draws a node | Built | Review |
@@ -357,14 +357,14 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-22 ✓ | One rule for slots used and for channels used, reserved and spare, on screen, page and CSV; one name for the head's place | Built | Review |
 | PLC-19 ✓ | Safe state shown as its word (Off, On, Hold), and what the part fixes not changeable; Safety never a false empty tick: blank, or the slot's own value | Built | Review |
 | PLC-23 | Each node has one CPU: its own, or the one it names; addresses and PLC variables are checked across all the nodes of a CPU, and tag tables go in and out per CPU | Checks see one node; an import can fill the wrong node's channels | Review |
-| PLC-24 | A slot has one stated PLC type, and each channel its direction and signal; every list, address and command reads them; before PLC-4 to PLC-7 | A second, smaller type drops the channels of mixed, position, measurement and safety cards | Review |
+| PLC-24 W | A slot has one stated PLC type, and each channel its direction and signal; every list, address and command reads them; before PLC-4 to PLC-7 | Built | Review |
 | PLC-25 | A CPU or coupler is a slot like any other: its own number, and channels of its own | Cards only; the head is always slot 0 | Review |
 | PLC-26 | A slot's terminals, commons and supply groups from its library entry, printed on the slot and in the I/O list, undrawn channels too | Pins counted from the channel number, wrong on some parts (Beckhoff EL1918); no commons | Review |
 | PLC-27 | IO-Link and wide analogue addresses right: separate input and output starts, letter and data type by width, and a tag table that comes back the same | One start for both, so fixing addresses can move outputs; output rows are lost on import | Review |
 | PLC-28 ✓ | Required PLC fields count only real gaps, and fields nothing can set are removed | Built | Review |
 | PLC-29 | A node without slots: a drive, a valve block or a networked IO-Link master, with channels and terminals of its own | A node's channels are on its cards only | Owner |
 | PLC-30 | Accessories on a node (end plates, brackets) as well as on a slot, and a base unit and its module as one slot, all on the BOM | To check | Owner |
-| PLC-35 | A slot that draws nothing from the backplane (a power feed) says 0 mA; today only more than 0 is taken, so its node's sum always reads `at least`; stores, so with the format | Found by the PLC lane | Use |
+| PLC-35 W | A slot that draws nothing from the backplane (a power feed) says 0 mA; today only more than 0 is taken, so its node's sum always reads `at least`; stores, so with the format | Built | Use |
 | PLC-36 ✓ | **None** for a slot's node in Properties works in German and French; the translated word is taken for a node's tag and refused | Built | Use |
 | PLC-37 ✓ | A slot with a supply current of its own, fed by a power supply, is not said to be fed by two sources: its node's backplane is counted as the second | Built | Use |
 | PLC-31 ✓ | A slot's signal changed by a command shows in the PLC workspace at once | Built | Use |
@@ -372,8 +372,8 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-33 ✓ | A slot stated to be safety-rated in its Properties | Built | Use |
 | PLC-4 | Safety on each channel, starting from its slot | On the slot only | Owner |
 | PLC-5 | Scaling on each analogue channel: minimum, maximum and unit | Not built | Owner |
-| PLC-6 | A signal for each channel, by its exact name: 4..20 mA, 0..10 V, Thermocouple K, Pt100, Pt1000 | One for a group of channels | Owner |
-| PLC-7 | More PLC types: CPU, coupler, mixed, communication, position, drive, measurement, safety logic, strain gauge, and your own; RTD and thermocouple are signals of an AI slot | Partly | Owner |
+| PLC-6 | A signal for each channel, by its exact name: 4..20 mA, 0..10 V, Thermocouple K, Pt100, Pt1000 | Partly: each channel has its signal, typed by its exact name or `custom:` and your own; no list to pick from yet | Owner |
+| PLC-7 | More PLC types: CPU, coupler, mixed, communication, position, drive, measurement, safety logic, strain gauge, and your own; RTD and thermocouple are signals of an AI slot | Partly: the file holds every one of them and your own; CPU, coupler, DI, DQ, AI, AO, IO-Link, supply and communication can be picked | Owner |
 | PLC-38 | A symbol drawn on an empty sheet can say what it is: a CPU, a coupler or a slot of a PLC type | Only a symbol made with **Edit symbol** on a built-in; any other is a general device | Found by the PLC lane |
 | PLC-8 ✓ | A node's slot limit and backplane current set, and checked against its slots | Built | Owner |
 | PLC-9 ✓ | A colour for each PLC type, in the PLC settings | Built | Owner |

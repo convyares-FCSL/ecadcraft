@@ -25,6 +25,17 @@ pub struct PlcchannelParams {
     /// The 0-based channel index (stands for `channel` when that is absent).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub index: Option<TextOrNumber>,
+    /// What the channel is: `DI`, `DQ`, `AI`, `AO`, `IOL`, `Position` or `Measurement`; null: as the slot's others. It
+    /// then carries that kind's first signal, unless `signal` says another.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub kind: Option<Option<String>>,
+    /// The signal it carries, of its kind, by its word or its exact name (`pt100`, `4..20 mA`), or `custom:` and a name of
+    /// your own; null: as the slot's others.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub signal: Option<Option<String>>,
+    /// Whether it is stated not to be used, which quiets its checks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_used: Option<bool>,
     /// The channel's description; null clears it.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub text: Option<Option<String>>,
@@ -82,11 +93,18 @@ impl Generic for Plcchannel {
         if channel.is_none() && index.is_none() {
             return Err(CmdError::refused("`channel` (a number as shown) is required"));
         }
-        let values: Vec<(&'static str, Option<String>)> =
-            [("text", p.text), ("address", p.address), (crate::plc::signals::TAG, p.tag), (crate::plc::signals::SAFE, p.safe)]
-                .into_iter()
-                .filter_map(|(what, v)| v.map(|v| (what, v)))
-                .collect();
+        let values: Vec<(&'static str, Option<String>)> = [
+            (crate::plc::signals::KIND, p.kind),
+            (crate::plc::signals::SIGNAL, p.signal),
+            ("text", p.text),
+            ("address", p.address),
+            (crate::plc::signals::TAG, p.tag),
+            (crate::plc::signals::SAFE, p.safe),
+            (crate::plc::signals::NOT_USED, p.not_used.map(|x| x.then(|| ecad_model::naming::words::flag_word(x).to_string()))),
+        ]
+        .into_iter()
+        .filter_map(|(what, v)| v.map(|v| (what, v)))
+        .collect();
         let input = ChannelInput {
             channel,
             index,

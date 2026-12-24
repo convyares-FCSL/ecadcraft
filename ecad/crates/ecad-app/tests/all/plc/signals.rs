@@ -143,7 +143,7 @@ fn project_plc_shows_the_rack_the_card_and_its_signal_list() {
             "Address",
             "PLC variable",
             "Description",
-            "PLC type",
+            "Channel type",
             "Signal",
             "Min",
             "Max",

@@ -147,7 +147,7 @@ pub fn slot_heading(plc: &Plc, card: &CardData) -> String {
     joined([
         plc.node_of(card).map(|_| card.slot.map_or_else(|| "No slot".to_string(), |s| format!("Slot {s}"))),
         Some(card.tag.clone()),
-        Some(format!("{} {}", card.ty.code(), card.channels)),
+        Some(format!("{} {}", card.type_name, card.channels)),
         card.maker.clone(),
         card.part_number.clone(),
         Some(card.counts().words()),
@@ -329,11 +329,11 @@ pub(crate) fn rack_csv(doc: &Document, plc: &Plc) -> Option<crate::reports::Tabl
     let mut push = |rack: &str, t: &Tile| {
         // What it is and what it is for, each on its own: a tile shows one or the other.
         let (ty, description) = match t.kind {
-            TileKind::Rack(r) => plc.racks.get(&r).map(|r| (r.ty, r.description.clone())),
-            TileKind::Card(x) => plc.cards.get(&x).map(|x| (x.ty, x.description.clone())),
+            TileKind::Rack(r) => plc.racks.get(&r).map(|r| (r.ty.shown().to_string(), r.description.clone())),
+            TileKind::Card(x) => plc.cards.get(&x).map(|x| (x.type_name.clone(), x.description.clone())),
             TileKind::Free => None,
         }
-        .map_or_else(Default::default, |(ty, d)| (ty.shown(), d.unwrap_or_default()));
+        .map_or_else(Default::default, |(ty, d)| (ty, d.unwrap_or_default()));
         rows.push(vec![
             c(rack.to_string()),
             c(match t.kind {
@@ -341,7 +341,7 @@ pub(crate) fn rack_csv(doc: &Document, plc: &Plc) -> Option<crate::reports::Tabl
                 TileKind::Card(_) | TileKind::Free => t.slot.map(|s| s.to_string()).unwrap_or_default(),
             }),
             c(if t.kind == TileKind::Free { String::new() } else { t.tag.clone() }),
-            c(ty.to_string()),
+            c(ty),
             c(description),
             c(t.range.clone()),
             c(t.counts.total().to_string()),

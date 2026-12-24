@@ -146,7 +146,7 @@ fn channels_used_reserved_and_spare_are_one_count_on_screen_page_and_csv() {
     let before = doc(&mut h).devices()[&di].clone();
     let mut after = before.clone();
     let ecad_model::DeviceType::PlcModule(m) = &mut after.device_type else { panic!("a slot") };
-    m.function.groups_mut()[0].count = 1;
+    m.groups[0].count = 1;
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
     p.apply_ops(&mut t.cad.session, "a smaller part", vec![ecad_model::Op::ModifyDevice { id: di, before, after }]).unwrap();
