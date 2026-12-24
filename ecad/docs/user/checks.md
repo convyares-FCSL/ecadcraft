@@ -401,6 +401,7 @@ missing DXF file is its page's status, not a row ([Panel layout in 3D](panel-3d.
 | Loose part also drawn on a panel | `loose-and-drawn` | Note | |
 | Drawing from 3D out of date | `underlay-out-of-date` | Warning | The panel changed since the export, or a device has another size or part in 3D. A device only moved in 3D is listed in **Changes**, not here. |
 | Drawing from 3D names a device not in the project | `underlay-unknown-device` | Note | |
+| Picture missing or damaged | `image-lost` | Warning | The file does not hold the picture of an [image](images.md), or holds other bytes. **Replace** in Library ▸ Images gives it its picture again. |
 
 ### Power and heat
 

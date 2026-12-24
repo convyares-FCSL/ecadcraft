@@ -38,6 +38,7 @@ docs below and the brief moves to the archive.
 - [Pages](user/pages.md): page types, folders, numbering, front pages, frames and title blocks.
 - [Devices](user/devices.md): devices, tags, numbering and renumbering.
 - [Library](user/library.md): the built-in symbols, search and the symbol builder.
+- [Images](user/images.md): the pictures a project keeps, and where each is used.
 - [Wires](user/wires.md): wires, nets, wire numbers and joining.
 - [Cables](user/cables.md): cables, cores, the slash, views and the cable manager.
 - [References](user/references.md): device and cable references, continuation arrows.

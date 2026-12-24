@@ -36,6 +36,8 @@ pub enum PickFor {
     SaveAs,
     /// Publish's PDF file (its folder and name fields).
     PdfFile,
+    /// A picture to add to the project, or to put in place of this image.
+    Image(Option<ecad_model::ImageId>),
     /// The [`path_field`] with this id.
     Field(String),
 }
@@ -83,6 +85,7 @@ pub const PROJECTS: &str = "project";
 pub const OUTPUTS: &str = "export";
 pub const DRAWINGS: &str = "drawing";
 pub const TABLES: &str = "table";
+pub const PICTURES: &str = "picture";
 
 /// The paths most fields hold.
 pub const ECAD_FILE: PathSpec = PathSpec::open(PROJECTS, Some(("ECAD", &["ecad"])));
@@ -253,6 +256,9 @@ impl App {
                 let r = PickRequest::save(OUTPUTS).title(tr!("shell.pick.save_the_pdf")).filter("PDF", &["pdf"]).suggested_extension("pdf");
                 named(at.as_deref(), start(at.as_deref().and_then(Path::parent).map(Path::to_path_buf), r))
             }
+            PickFor::Image(_) => {
+                start(None, PickRequest::open(PICTURES).title(tr!("shell.pick.choose_a_picture")).filter("PNG, JPEG", &["png", "jpg", "jpeg"]))
+            }
             // A field's request is made by the field ([`ask_path`]).
             PickFor::Field(_) => return None,
         })
@@ -316,6 +322,7 @@ impl App {
                     d.error = None;
                 }
             }
+            PickFor::Image(replace) => self.image_file(replace, text),
             PickFor::Field(field) => {
                 ctx.data_mut(|d| d.insert_temp(answer_id(&field), text));
             }

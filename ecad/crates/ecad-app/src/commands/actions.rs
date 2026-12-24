@@ -1250,6 +1250,17 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("folderprops", "the Book: a folder row's Start number…"),
     ("renumberpages", "the Book: Renumber pages"),
     ("deletepage", "the Page tab's front page toggles, and the Book's Delete on generated pages"),
+    // Library ▸ Images lists, adds, renames, replaces and removes them.
+    ("images", "a read; Library ▸ Images lists them"),
+    ("addimage", "Library ▸ Images: Add image"),
+    ("renameimage", "Library ▸ Images: the name cell"),
+    ("replaceimage", "Library ▸ Images: Replace"),
+    ("removeimage", "Library ▸ Images: Remove"),
+    ("cleanupimages", "Library ▸ Images: Clean up"),
+    ("placeimage", "None yet: commands and agents place an image on a page; it is not drawn yet"),
+    ("modifyplacedimage", "None yet: commands and agents move, resize and turn a placed image"),
+    ("deleteplacedimage", "None yet: commands and agents take an image off its page"),
+    ("deviceimages", "None yet: commands and agents link images to a device"),
     // Library ▸ Title blocks reads and writes them (the list, the editor's Save, Import DXF).
     ("titleblocks", "a read; Library ▸ Title blocks lists them"),
     ("titleblock", "Library ▸ Title blocks: + Title block and the editor's Save"),

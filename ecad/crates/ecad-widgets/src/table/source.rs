@@ -237,7 +237,17 @@ pub enum Cell {
     /// A terminal of a strip, drawn: its body with its label, a ring each side (green and yellow bars
     /// for PE), the rail above the first and below the last of the strip.
     Terminal(TerminalCell),
+    /// A small picture, whole and in its own shape. It has no text: another column names it.
+    Picture(Picture),
     Empty,
+}
+
+/// What a [`Cell::Picture`] draws.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Picture {
+    pub texture: egui::TextureId,
+    /// Its width and height in pixels.
+    pub size: [usize; 2],
 }
 
 /// What a [`Cell::Terminal`] draws.
@@ -292,7 +302,7 @@ impl Cell {
             Cell::Colour(_, t) => Cow::Borrowed(t),
             Cell::Toggle(on) | Cell::Check(on) => Cow::Borrowed(if *on { &words.yes } else { &words.no }),
             Cell::Terminal(t) => Cow::Borrowed(&t.label),
-            Cell::Swatch(_) | Cell::Buttons(_) | Cell::Empty => Cow::Borrowed(""),
+            Cell::Swatch(_) | Cell::Buttons(_) | Cell::Picture(_) | Cell::Empty => Cow::Borrowed(""),
         }
     }
 
@@ -330,6 +340,7 @@ impl Cell {
             Cell::Meter { value, mark } => (value.to_bits(), mark.to_bits()).hash(&mut h),
             Cell::Buttons(b) => b.hash(&mut h),
             Cell::Toggle(on) | Cell::Check(on) => on.hash(&mut h),
+            Cell::Picture(p) => (p.texture, p.size).hash(&mut h),
             Cell::Terminal(t) => (&t.label, &t.level, t.pe.is_some(), t.first, t.last, t.joins_next, t.faint).hash(&mut h),
             other => other.text(&Words::default()).hash(&mut h),
         }

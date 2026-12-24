@@ -89,7 +89,7 @@ fn goes_words(g: &GoesWith) -> String {
 }
 
 impl App {
-    fn read_doc<R>(&mut self, f: impl FnOnce(&Document) -> R) -> Option<R> {
+    pub(crate) fn read_doc<R>(&mut self, f: impl FnOnce(&Document) -> R) -> Option<R> {
         let p = self.project.clone()?;
         p.read(&mut self.cad.session, |p, _| f(p.ledger.document())).ok()
     }

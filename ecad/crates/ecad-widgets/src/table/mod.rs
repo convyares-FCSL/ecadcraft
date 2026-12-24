@@ -23,10 +23,11 @@ pub mod strip;
 pub(crate) mod tint;
 pub(crate) mod view_model;
 
+pub use cells::paint_picture;
 pub use edit::{CellEdit, Refusal};
 pub use selection::Selection;
 pub use source::{
-    Align, Cell, Changed, Column, ColumnId, ColumnKind, Editor, GroupHead, Lane, LaneCell, MenuItem, TableSource, TerminalCell, Width, Words,
+    Align, Cell, Changed, Column, ColumnId, ColumnKind, Editor, GroupHead, Lane, LaneCell, MenuItem, Picture, TableSource, TerminalCell, Width, Words,
 };
 pub use tint::{TINT_SECONDS, TintMap};
 pub use view_model::{Dir, Row, ViewModel, natural_cmp};
