@@ -87,9 +87,7 @@ impl ReportModels {
     /// in positions (a three-level terminal is one part), in catalogue order.
     pub(super) fn strip_bom(&self, s: &crate::terminal_strips::strip_model::StripData, location: Option<String>) -> Vec<BomRow> {
         let mut out = Vec::new();
-        if !s.on_bom {
-            return out;
-        }
+        let tags = if s.tagged { vec![s.tag.clone()] } else { Vec::new() };
         for t in &s.types {
             if !t.on_bom() {
                 continue;
@@ -97,7 +95,7 @@ impl ReportModels {
             out.push(BomRow {
                 location: location.clone(),
                 qty: Qty::count(t.qty()),
-                tags: vec![s.tag.clone()],
+                tags: tags.clone(),
                 devices: vec![s.component],
                 description: Some(t.description.clone()),
                 described: t.described,
@@ -113,7 +111,7 @@ impl ReportModels {
             out.push(BomRow {
                 location: location.clone(),
                 qty: Qty::count(a.qty),
-                tags: vec![s.tag.clone()],
+                tags: tags.clone(),
                 devices: vec![s.component],
                 description: Some(a.description.clone()),
                 described: a.described,
@@ -398,9 +396,9 @@ impl ReportModels {
     /// tag and sorted as that row would be.
     fn unheaded_lines(&self) -> Vec<(LocKey, EntrySort, Vec<BomRow>)> {
         let mut out = Vec::new();
-        // A main part among the Consumables is no row to follow either.
-        let away = self.entries.values().filter(|e| e.consumable && e.line == 0).filter_map(|e| e.owner.device());
-        for c in away.chain(self.no_part.iter().copied()).chain(self.connectors.keys().copied()).collect::<BTreeSet<_>>() {
+        // A strip's lines follow its terminals; a main part among the Consumables is no row to follow.
+        let with_lines = self.entries.keys().filter(|(_, n)| *n > 0).filter_map(|(o, _)| o.device());
+        for c in with_lines.filter(|c| !self.strips.strips.contains_key(c)).collect::<BTreeSet<_>>() {
             let o = Owner::Device(c);
             let headed = self.headed_halves(c);
             let main = self.entry(o, 0).filter(|m| !m.consumable).map(|m| &m.location);
@@ -409,7 +407,7 @@ impl ReportModels {
                     continue;
                 }
                 let Some(mut r) = self.line_rows(c, &e.location).into_iter().find(|r| r.line == Some(k.1)) else { continue };
-                r.tags = vec![e.tag.clone()];
+                r.tags = if e.tag.is_empty() { Vec::new() } else { vec![e.tag.clone()] };
                 out.push((e.loc_key(), (false, tag_key(&e.tag), o, k.1), vec![r]));
             }
         }
@@ -561,7 +559,7 @@ fn agreed<'e>(es: &[&'e Entry], of: impl Fn(&'e Entry) -> Option<&'e str>, label
     let mut groups: Vec<(Option<&str>, Vec<String>)> = Vec::new();
     for e in es {
         let v = of(e);
-        let who = if e.is_item() { e.description.clone().unwrap_or_else(|| "an item".into()) } else { e.tag.clone() };
+        let who = if e.is_item() { e.description.clone().unwrap_or_else(|| "an item".into()) } else { e.device_words() };
         match groups.iter_mut().find(|(x, _)| *x == v) {
             Some((_, w)) => {
                 if !w.contains(&who) {

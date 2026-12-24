@@ -42,12 +42,13 @@ impl ReportModels {
     /// Who a row's `?` hover names: the first tag, `Line 2 of -K03` for a nested line, or the item.
     pub(super) fn row_who(&self, r: &BomRow) -> String {
         if let (Some(n), Some(c)) = (r.line, r.devices.first()) {
-            let tag = self.devices.get(c).map_or("?", |d| d.tag.as_str());
+            let tag = self.devices.get(c).map_or("?", |d| if d.tag.is_empty() { UNTAGGED } else { d.tag.as_str() });
             return format!("Line {n} of {tag}");
         }
         match r.tags.first() {
             Some(t) => t.clone(),
             None if r.item => format!("The item {}", r.description.as_deref().unwrap_or("")).trim_end().to_string(),
+            None if !r.devices.is_empty() => UNTAGGED.to_string(),
             None => String::new(),
         }
     }

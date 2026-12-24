@@ -376,7 +376,7 @@ impl BomColumn {
             }),
             BomColumn::Field(BomField::Description) => {
                 let description = if csv { r.description_said() } else { r.description_text() };
-                Cell::opt(&description, || format!("{who} has no description."))
+                Cell::ok(description.unwrap_or_default())
             }
             BomColumn::Field(BomField::Maker) => Cell::opt(&r.maker, || format!("{who} has no {}.", FieldId::PartMaker.label())),
             BomColumn::Field(BomField::PartNumber) => Cell::opt(&r.part_number, || format!("{who} has no {}.", FieldId::PartNumber.label())),

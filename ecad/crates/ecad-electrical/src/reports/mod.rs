@@ -170,6 +170,9 @@ impl Owner {
     }
 }
 
+/// What the words about a device with no tag call it, as [`crate::devices::tags::tag_words`] does.
+pub(crate) const UNTAGGED: &str = "(no tag)";
+
 /// The key a BOM row is grouped by: one part is one manufacturer's one part number, in upper or lower case, whatever each
 /// device calls it, and one unit (pieces, metres and packs of each size never add up). With no manufacturer to tell two
 /// parts with one number apart, the description must agree too; an entry with no part number is a group of its own.
@@ -223,7 +226,7 @@ pub struct Entry {
     pub owner: Owner,
     /// 0 for a device's main part or an item, else the part line.
     pub line: u8,
-    /// The device's tag (empty for an item).
+    /// The device's tag (empty for an item, and for a device that has none).
     pub tag: String,
     /// An item's tags: the devices it lies across (a busbar's), in order, or the cable it is on (a gland's); empty for anything else.
     pub spans: Vec<String>,
@@ -303,9 +306,13 @@ impl Entry {
             return self.spans.clone();
         }
         if !self.per_sub() {
-            return vec![self.tag.clone()];
+            return if self.tag.is_empty() { Vec::new() } else { vec![self.tag.clone()] };
         }
-        self.subs.iter().map(|s| format!("{}:{s}", self.tag)).collect()
+        self.subs.iter().map(|s| if self.tag.is_empty() { s.clone() } else { format!("{}:{s}", self.tag) }).collect()
+    }
+    /// The device it is for, in words: its tag, or that it has none.
+    pub(crate) fn device_words(&self) -> String {
+        if self.tag.is_empty() { UNTAGGED.to_string() } else { self.tag.clone() }
     }
 }
 
@@ -474,9 +481,10 @@ impl Agreed {
             return a;
         }
         let head = format!("{label} differs: ");
+        let of = |tags: &[String]| if tags.is_empty() { UNTAGGED.to_string() } else { tags.join(", ") };
         let words = |v: &Option<Agreed>, tags: &[String]| match v {
             Some(Agreed::Differ(w)) => w.trim_start_matches(&head).trim_end_matches('.').to_string(),
-            other => format!("{} ({})", other.as_ref().map_or("none", Agreed::text), tags.join(", ")),
+            other => format!("{} ({})", other.as_ref().map_or("none", Agreed::text), of(tags)),
         };
         Some(Agreed::Differ(format!("{head}{}, {}.", words(&a, a_tags), words(&b, b_tags))))
     }
@@ -669,9 +677,13 @@ impl BomRow {
         self.description.clone().or_else(|| (self.words.len() > 1).then(String::new))
     }
 
-    /// The Description as shown: a nested line indented with `\u{21b3}` and its kit.
+    /// The Description as shown, `None` when none was typed: a nested line indented with `\u{21b3}` and its kit.
     pub fn description_text(&self) -> Option<String> {
-        let d = self.description_said()?;
+        let d = match (self.description_said(), self.line) {
+            (Some(d), _) => d,
+            (None, Some(_)) => String::new(),
+            (None, None) => return None,
+        };
         Some(match (self.line, &self.kit) {
             (Some(_), Some(k)) => format!("  \u{21b3} {d} (kit: {k})"),
             (Some(_), None) => format!("  \u{21b3} {d}"),
@@ -1264,12 +1276,13 @@ fn subs_has(subs: &bom::Subs, s: &str) -> bool {
 /// location.
 fn connector_rows(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Vec<BomRow> {
     let halves = crate::connectors::bom_halves(doc, c, cache);
+    let named = locations::is_device(doc, c);
     halves
         .into_iter()
         .map(|h| BomRow {
             location: h.location.value,
             qty: Qty::ONE,
-            tags: vec![h.tag],
+            tags: if named { vec![h.tag] } else { Vec::new() },
             devices: vec![c],
             description: h.description,
             described: h.described,

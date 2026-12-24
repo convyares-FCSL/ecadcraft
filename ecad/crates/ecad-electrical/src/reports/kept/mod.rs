@@ -50,6 +50,8 @@ pub struct ReportModels {
     for_missing: BTreeSet<(DeviceId, u8)>,
     /// Parts a device lists on more than one line (Checks `part-twice`), under the first of those lines.
     part_twice: BTreeMap<(DeviceId, u8), crate::reports::repeats::Repeat>,
+    /// Connectors with a part for the whole and a part for a half (Checks `connector-part-twice`).
+    whole_and_halves: BTreeSet<DeviceId>,
     /// Devices on the BOM with nothing bought: no main part, or a drawn connector half with none (Checks `no-part`).
     no_part: BTreeSet<DeviceId>,
     /// Enclosures, rails, trunking runs and busbars with nothing bought (Checks `no-part`), with their row's page and words.
@@ -173,11 +175,7 @@ impl ReportModels {
             ..ReportModels::default()
         };
         let mut cache = BoxCache::default();
-        for (_, c) in doc.tagged() {
-            o.set_device(doc, c, &mut cache);
-        }
-        // Sub-parts have no tag of their own.
-        for (c, _) in doc.devices().iter().filter(|(_, d)| d.part_of.is_some()) {
+        for c in doc.devices().keys() {
             o.set_device(doc, *c, &mut cache);
         }
         // Items (loose parts, on no page).

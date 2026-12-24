@@ -1,5 +1,7 @@
 {
   "en": {
+    "checks.kind.connector_part_twice": "Part on a whole connector and on its halves",
+    "checks.which.tag_has_a_part_for_the_whole_connector": "{tag} has a part for the whole connector ({whole}) and for its halves ({halves}): it may be bought twice",
     "workspace.detail.one_piece": "It is one piece.",
     "devices.list.trip_curve": "curve {curve}",
     "devices.list.trip_class": "class {class}",
@@ -99,6 +101,8 @@
     "properties.also_drawn_on": "Also drawn on"
   },
   "fr": {
+    "checks.kind.connector_part_twice": "Article sur un connecteur entier et sur ses moitiés",
+    "checks.which.tag_has_a_part_for_the_whole_connector": "{tag} a un article pour le connecteur entier ({whole}) et pour ses moitiés ({halves}) : il risque d'être acheté deux fois",
     "devices.list.trip_curve": "courbe {curve}",
     "devices.list.trip_class": "classe {class}",
     "checks.which.field_manufacturer": "Fabricant",
@@ -197,6 +201,8 @@
     "properties.also_drawn_on": "Aussi dessiné en"
   },
   "de": {
+    "checks.kind.connector_part_twice": "Teil am ganzen Steckverbinder und an seinen Hälften",
+    "checks.which.tag_has_a_part_for_the_whole_connector": "{tag} hat ein Teil für den ganzen Steckverbinder ({whole}) und für seine Hälften ({halves}): Er wird vielleicht doppelt gekauft",
     "devices.list.trip_curve": "Kurve {curve}",
     "devices.list.trip_class": "Klasse {class}",
     "checks.which.field_manufacturer": "Hersteller",

@@ -604,3 +604,40 @@ fn a_strips_terminals_and_accessories_show_their_supplier_on_the_bom() {
         assert!(row.to_string().contains(shop), "{row}");
     }
 }
+
+/// An accessory just added is one piece of nothing yet: its description is empty in the panel, on the BOM, on its page
+/// and in the CSV until one is typed.
+#[test]
+fn an_accessory_just_added_has_no_description() {
+    use ecad_electrical::pages::generated::{Laid, kind_of};
+    use ecad_electrical::reports::{BomView, Group};
+    let (_tmp, mut h, _) = demo("accessory-blank");
+    let k = k01_in_draw(&mut h);
+    press(&mut h, "+ Accessory");
+    let line = doc(&mut h).devices()[&k].accessories.first().cloned().expect("the new line");
+    assert!(line.line.description.is_none(), "{line:?}");
+    let descriptions = |h: &mut H| -> Vec<String> {
+        run(h, "bom", json!({}));
+        let t = h.state_mut();
+        let p = t.project().unwrap().clone();
+        p.read(&mut t.cad.session, |p, _| {
+            let (d, o) = (p.ledger.document(), p.kept_reports().expect("the reports"));
+            let at = o.bom(Group::Location).iter().position(|r| r.entries == [(ecad_electrical::reports::Owner::Device(k), 1)]).expect("its row");
+            let mut out = Vec::new();
+            for csv in [false, true] {
+                let t = o.bom_table_with(Group::Location, BomView::default(), csv);
+                out.push(t.rows[at][t.headers.iter().position(|x| *x == "Description").unwrap()].text.clone());
+            }
+            let page = *d.page_order().iter().find(|x| kind_of(d, **x) == Some(ecad_model::GenKind::BomLocation)).unwrap();
+            let l = Laid::of(d, page, ecad_model::GenKind::BomLocation, Some(o));
+            let col = l.cols.iter().position(|(n, _)| n == "Description").unwrap();
+            // The page's rows but its headings are the BOM's, in order.
+            out.push(l.rows.iter().filter(|r| !r.heading).nth(at).and_then(|r| r.cells.get(col)).cloned().unwrap_or_default());
+            out
+        })
+        .unwrap()
+    };
+    assert_eq!(descriptions(&mut h), ["", "", ""]);
+    type_into(&mut h, "ecad.inspector.part.1.description", "End cap");
+    assert_eq!(descriptions(&mut h), ["End cap"; 3]);
+}

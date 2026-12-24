@@ -188,8 +188,8 @@ impl TypeCount {
 pub struct StripData {
     pub component: DeviceId,
     pub tag: String,
-    /// Whether it is a device (a tag, or a sub-part): only then is it on the BOM, as any device.
-    pub on_bom: bool,
+    /// Whether it has a tag, its own or as a sub-part; its parts are on the BOM either way.
+    pub tagged: bool,
     pub location: Option<String>,
     pub offer: Option<Offer>,
     /// The `connection_points` text when it could not be read (shown, not used).
@@ -279,10 +279,10 @@ impl StripData {
 
     /// Which of its own fields it leaves blank (the Checks list's `required-blank` counts), in
     /// [`BLANK_FIELDS`] order: its offer; a terminal manufacturer, part number, supplier or order code of any
-    /// type it has (on a strip on the BOM only: another strip buys nothing); a level of a multi-level position
+    /// type it has (on a strip with a tag only); a level of a multi-level position
     /// with no label of its own.
     pub fn blanks(&self) -> [bool; 6] {
-        let part = |f: fn(&TypeCount) -> bool| self.on_bom && self.types.iter().any(f);
+        let part = |f: fn(&TypeCount) -> bool| self.tagged && self.types.iter().any(f);
         [
             self.offer.is_none(),
             part(|t| t.maker.is_none()),
@@ -852,7 +852,7 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
     let mut d = StripData {
         component: c,
         tag: crate::devices::tags::tag_shown_of(doc, c).unwrap_or_else(|| "?".into()),
-        on_bom: crate::locations::is_device(doc, c),
+        tagged: crate::locations::is_device(doc, c),
         location: location.clone(),
         offer: strip.device_type.as_strip().and_then(|s| Offer::of_entries(&s.offer)),
         part_number: clean(strip.part_number()),
@@ -1262,7 +1262,7 @@ impl StripData {
     /// Its kept sheet and BOM row counts, from its rows and accessories.
     fn finish(&mut self) {
         self.lines = plan_lines(self);
-        self.bom_rows = if self.on_bom { self.types.iter().filter(|t| t.on_bom()).count() + self.acc.bom.len() } else { 0 };
+        self.bom_rows = self.types.iter().filter(|t| t.on_bom()).count() + self.acc.bom.len();
     }
 
     /// Recompute its part data per type (a project default changed).

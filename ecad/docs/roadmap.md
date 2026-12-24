@@ -217,11 +217,11 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-44 W | A sub-part on no page is listed under **Not on a page yet**, and placed from there (the copy **Duplicate** makes of a sensor's plug) | Built | Use |
 | DEV-45 W | With PLC cards named by their slot, the Devices lists name a card as the drawing does (`-N01 Slot03`) | Built | Use |
 | DEV-46 | A motor's current worked out from its power, voltage, power factor and efficiency when all four are typed, in Power and the Devices list alike | A dash: a motor needs its rated current typed | Use |
-| DEV-47 | A part on a connector half that is not drawn, while the other half is, is on the BOM or named in Checks | Neither: only the halves drawn are listed. Your decision first. | Review |
-| DEV-48 | A device with no tag (a sub-part taken off its device) is on the BOM, or named in Checks, until it has one | Neither, even with a part. Your decision first. | Review |
+| DEV-47 W | A part on a connector half that is not drawn, while the other half is, is on the BOM | Built | Review |
+| DEV-48 W | The parts of a device with no tag (a sub-part taken off its device) are on the BOM, under no tag | Built | Review |
 | DEV-49 | A sub-part drawn where its device is not shows its device's new location at once | Its printed name keeps the old location until the page is drawn again | Review |
-| DEV-50 | Checks names a connector bought as one part whose halves also have parts | Both are listed, so it can be ordered twice | Review |
-| DEV-51 | An accessory just added has no description until one is typed | "New part" is stored, and prints on the BOM | Review |
+| DEV-50 W | Checks names a connector bought as one part whose halves also have parts; the BOM lists them all | Built | Review |
+| DEV-51 W | An accessory just added has no description until one is typed | Built | Review |
 | DEV-52 | A strip's part uses the Qty and Pack size typed for it, and its jumper bars of one part number from two suppliers show both | Qty and pack are ignored; the first bar's supplier is shown | Review |
 | DEV-60 | The tick **Consumable** on a strip's accessories, an enclosure's part and a gland type's part, as other parts have it | Only a device's part and part lines, items and what is drawn as a run have it | Review |
 

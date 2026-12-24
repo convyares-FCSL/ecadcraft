@@ -270,14 +270,18 @@ fn bom_has_one_row_per_drawn_half() {
     let s = mine.iter().find(|r| r["part_number"] == "SKT-4").expect("socket row");
     assert_eq!(s["location"], "+FIELD");
     assert_eq!(s["description"], "Socket, 4-pin");
-    // An unknown side letter is refused; a lone half gives one row.
+    // An unknown side letter is refused; a lone half gives one row, and its mate one more once it has a part.
     let e = h.run("setprop", json!({"device": c.hex(), "key": "half.x.maker", "value": "ACME"})).unwrap_err();
     assert!(e.contains("has no half \"x\""), "{e}");
     let lone: DeviceId = id(&h.run("place", json!({"symbol": "dsub9p", "at": [200, 50]})).unwrap(), "device");
+    let count = |h: &mut H| {
+        let rows = h.run("bom", json!({"limit": 500})).unwrap()["rows"].as_array().cloned().unwrap();
+        rows.iter().filter(|r| r["devices"].as_array().is_some_and(|a| a.contains(&json!(lone.hex())))).count()
+    };
+    h.run("setprop", json!({"device": lone.hex(), "key": "half.p.part_number", "value": "PN-P"})).unwrap();
+    assert_eq!(count(&mut h), 1);
     bought(&mut h, lone);
-    let rows = h.run("bom", json!({"limit": 500})).unwrap()["rows"].as_array().cloned().unwrap();
-    let n = rows.iter().filter(|r| r["devices"].as_array().is_some_and(|a| a.contains(&json!(lone.hex())))).count();
-    assert_eq!(n, 1);
+    assert_eq!(count(&mut h), 2);
 }
 
 #[test]
@@ -1608,7 +1612,7 @@ fn registry_area_and_description_defaults() {
 // ------------------------------------------------------------------------------- BOM
 
 /// One BOM row per drawn half with that half's description, maker, part and location;
-/// a lone half one row; a bulkhead one row; a part of the connector's own is one row more.
+/// a lone half one row, and its mate one once it has a part; a bulkhead one row; a part of the connector's own is one row more.
 #[test]
 fn bom_one_row_per_drawn_half() {
     let mut c = fixture_c(0x7044_0070);
@@ -1641,12 +1645,15 @@ fn bom_one_row_per_drawn_half() {
             .unwrap(),
     );
     let lt = tag(&c.h.doc(), lone);
-    bought(&mut c.h, lone);
+    step(&mut c.h, "setprop", json!({"device": lone.hex(), "key": "half.p.part_number", "value": "PN-P"}));
     step(&mut c.h, "setlocation", json!({"device": lone.hex(), "value": "+CP1"}));
     assert_eq!(bom_rows(&mut c.h, &format!("{lt}.P")).len(), 1);
     assert!(bom_rows(&mut c.h, &format!("{lt}.S")).is_empty());
     assert_eq!(s(&bom_rows(&mut c.h, &format!("{lt}.P"))[0]["location"]), "+CP1");
     assert_eq!(s(&bom_rows(&mut c.h, &format!("{lt}.P"))[0]["description"]), "D-sub plug, 15-way");
+    // Its mate is on no page: listed all the same once a part is typed for it.
+    bought(&mut c.h, lone);
+    assert_eq!((bom_rows(&mut c.h, &format!("{lt}.P")).len(), bom_rows(&mut c.h, &format!("{lt}.S")).len()), (1, 1));
     // A bulkhead: one row, its own tag.
     let b = conn_of(&c.h.run("connector", json!({"family": "rj45", "at": [250, 100], "page": c.p102.hex()})).unwrap());
     let bt = tag(&c.h.doc(), b);

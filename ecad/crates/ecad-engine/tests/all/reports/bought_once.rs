@@ -62,6 +62,8 @@ struct Count {
     left_out: Vec<(String, Option<Object>)>,
     /// The strips with more terminals of a type than they offer: those take another type's spares.
     over_offer: Vec<String>,
+    /// The connectors with a part of their own beside a part of a half: Checks says they may be bought twice.
+    whole_and_halves: Vec<DeviceId>,
 }
 
 fn low(v: Option<&str>) -> String {
@@ -145,10 +147,17 @@ fn code(doc: &Document, l: &ecad_model::LocationId) -> Option<String> {
 }
 
 fn device(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
-    // A device with no tag (a sub-part taken off its device) is on no BOM, and no check names it: a known gap.
+    // One with no tag (a sub-part taken off its device) buys what is typed on it, under no tag, and is asked for nothing.
+    let (first_need, left_out, over_offer) = (out.needs.len(), out.left_out.len(), out.over_offer.len());
+    parts_of(doc, plans, c, out);
     if !locations::is_device(doc, c) {
-        return;
+        out.needs[first_need..].iter_mut().for_each(|n| n.tag = None);
+        out.left_out.truncate(left_out);
+        out.over_offer.truncate(over_offer);
     }
+}
+
+fn parts_of(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
     let d = &doc.devices()[&c];
     let tag = ecad_electrical::devices::tags::tag_words(doc, c);
     let at = locations::resolve(doc, c).value;
@@ -158,7 +167,6 @@ fn device(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
         DeviceType::TerminalStrip(_) => strip(doc, plans, c, &tag, &at, out),
         DeviceType::Connector(x) if connectors::connector_of(doc, c).is_some_and(|x| x.mating) => {
             let drawn = |s: &Side| connectors::half_goto(doc, c, *s).is_some();
-            let any_drawn = [Side::Socket, Side::Plug].iter().any(drawn);
             let mut bare = false;
             for side in [Side::Socket, Side::Plug] {
                 let half = x.half(side == Side::Plug);
@@ -167,18 +175,20 @@ fn device(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
                     ..PartLine::default()
                 };
                 let tag = connectors::half_tag(doc, c, side);
-                // A connector drawn as one half buys that half: the other is what it plugs into.
-                if any_drawn && !drawn(&side) {
-                    continue;
-                }
+                // Of a connector drawn as one half, the other is what it plugs into: bought only when it has a part.
                 if part.is_bought() {
                     halves.push(side);
                     out.buy(tag.clone(), Some(tag), locations::half_location(doc, c, side).value, &part, 1000);
-                } else if any_drawn {
+                } else if drawn(&side) {
                     halves.push(side);
                     bare = true;
                 }
             }
+            if main.is_some() && (0..2).any(|i| x.half(i == 1).manufacturer.is_some() || x.half(i == 1).part_number.is_some()) {
+                out.whole_and_halves.push(c);
+            }
+            // A line that names no half goes with one that is drawn.
+            halves.sort_by_key(|s| !drawn(s));
             match main {
                 Some(m) => out.buy(tag.clone(), Some(tag.clone()), at.clone(), m, m.count().0),
                 None if bare || halves.is_empty() => out.left_out.push((tag.clone(), Some(Object::Device(c)))),
@@ -484,6 +494,10 @@ fn judge(h: &mut H) -> Result<(), String> {
         if !checks.iter().any(|x| x.kind == Kind::TooManyTerminalBlocks && x.said.english().contains(strip)) {
             return Err(format!("{strip} has more of a type than it offers and no Checks row says so"));
         }
+    }
+    let twice: Vec<Object> = checks.iter().filter(|x| x.kind == Kind::ConnectorPartTwice).map(|x| x.object).collect();
+    if twice.len() != c.whole_and_halves.len() || !c.whole_and_halves.iter().all(|d| twice.contains(&Object::Device(*d))) {
+        return Err(format!("Checks says {twice:?} may be bought twice, wanted {:?}", c.whole_and_halves));
     }
     for (who, object) in &c.left_out {
         let named = match object {
