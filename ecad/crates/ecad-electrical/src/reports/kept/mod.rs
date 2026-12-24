@@ -204,6 +204,7 @@ impl ReportModels {
         o.stale_starters = crate::symbols::starter_update::stale(doc).len();
         o.blanks = crate::required_fields::blanks::Blanks::build(doc, &o.devices, o.wires.values().map(wire_blanks));
         o.blanks.set_kept(o.cable_checks[2], &o.strips);
+        o.blanks.set_plc(&o.plc);
         o
     }
 

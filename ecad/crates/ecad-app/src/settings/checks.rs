@@ -16,6 +16,7 @@ use ecad_electrical::required_fields::blanks::never_blank;
 use ecad_electrical::required_fields::commands::{
     Applyfielddefaults, ApplyfielddefaultsParams, FieldRow, Fieldrule, FieldruleParams, row as field_row,
 };
+use ecad_electrical::required_fields::offered;
 use ecad_model::Word;
 use ecad_model::objects::fields::{FieldId, Object};
 use ecad_text_macros::tr;
@@ -132,6 +133,7 @@ pub fn read(t: &mut App) -> Option<Snapshot> {
         let own = &doc.settings().fields;
         let rows = FieldId::ALL
             .into_iter()
+            .filter(|f| offered(*f))
             .map(|f| Row { field: f, row: field_row(doc, f), project: own.contains_key(&f), never_blank: never_blank(f) })
             .collect();
         Snapshot { head: p.ledger.head(), rows, standard: doc.standard().map(|s| s.header.name.to_string()), project_rules: own.len() }

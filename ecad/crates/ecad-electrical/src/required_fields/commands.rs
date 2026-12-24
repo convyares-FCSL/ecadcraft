@@ -49,6 +49,7 @@ pub fn row(doc: &ecad_model::Document, field: FieldId) -> FieldRow {
 
 fn field_of(word: &str) -> Result<FieldId, CmdError> {
     FieldId::parse(word.trim())
+        .filter(|f| super::offered(*f))
         .ok_or_else(|| CmdError::input(format!("No field \"{}\". `fieldrules` lists them (`part.order_code`, `cable.length` …).", word.trim())))
 }
 
@@ -99,7 +100,8 @@ impl Generic for Fieldrules {
                 CmdError::input(format!("No object type \"{}\" (allowed: {}).", w.trim(), <Object as ecad_model::Word>::WORDS.join(", ")))
             })?),
         };
-        let fields = FieldId::ALL.into_iter().filter(|f| object.is_none_or(|o| f.object() == o)).map(|f| row(cx.doc, f)).collect();
+        let fields =
+            FieldId::ALL.into_iter().filter(|f| super::offered(*f) && object.is_none_or(|o| f.object() == o)).map(|f| row(cx.doc, f)).collect();
         Ok(Outcome::answer(FieldrulesReply { fields }))
     }
 }
