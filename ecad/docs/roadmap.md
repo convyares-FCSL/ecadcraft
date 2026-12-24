@@ -222,7 +222,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-21 | Each terminal is kept as an item of its strip, in order, with its type, part, fuse, marker and labels; before TER-2, TER-3, TER-5, TER-8 and TER-14 | Five lists keyed by the terminal's label; the strip's main part means feed-through. Your decision first. | Review |
 | TER-22 | The stored and command names say jumper bar and bridge as the screens do: the `jumper` command, the strip part `jumper` and its `jumper.` keys, the check `strip-not-linked`, the CSV's `bridge_group` | The shown words are settled; these names differ from them. A name that is stored waits for the format lane | Review |
 | TER-23 | A strip's parts typed under a heading per item, with supplier, pack and description; terminal type and part number as two columns in the plan | "End stop maker"; two fields only | Review |
-| TER-36 | On the printed terminal plan table a cable core with no wire number leaves the number empty, as the graphic plan does | It prints `?`, as if a number were missing | Use |
 
 **Wires and cables**
 
@@ -418,6 +417,7 @@ What a small team does with a finished drawing.
 | REP-18 | DXF: symbols exploded on request, tags as attributes, no doubled card edges | Blocks only | Design |
 | REP-22 | More units for a part than each, metre and pack (a set, a roll, a litre), and `each` typed and stored instead of `pcs` | Each, metre and pack | Owner |
 | REP-23 | Manufacturer on the fuse list, function and pack size in the BOM's CSV, plain headings in the release's terminal plan CSV | Missing; code words as headings | Review |
+| REP-24 | The wire list and its CSV leave the wire number of a cable core empty while the project numbers no cores | They print `?`, as if a number were missing | Use |
 
 **Files, history and format**
 

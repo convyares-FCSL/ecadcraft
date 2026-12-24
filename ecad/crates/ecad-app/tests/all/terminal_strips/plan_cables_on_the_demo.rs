@@ -104,3 +104,36 @@ fn a_cable_carried_onto_a_further_sheet_is_named_there_too() {
         assert_eq!(named, 1, "the cable is named once on each sheet");
     }
 }
+
+/// How many missing marks a page prints.
+fn missing(d: &ecad_model::Document, page: PageId, reports: &ReportModels) -> usize {
+    let parts = ecad_engine::pages::generated::parts_of(d, page, Some(reports));
+    parts.iter().filter(|p| matches!(&p.kind, EntityKind::Text(t) if t.value == "?")).count()
+}
+
+#[test]
+fn a_missing_wire_number_is_marked_only_where_one_is_due() {
+    let (_tmp, mut h, _) = demo_page();
+    h.state_mut().cad.run("setdefault", json!({"key": "wiring.number_auto", "value": "no"})).unwrap();
+    let (s, table) = cabled(&mut h);
+    h.state_mut().cad.run("newpage", json!({"generated": "terminal_blocks", "style": "graphic", "strip": s.hex()})).unwrap();
+    h.run_steps(3);
+    let graphic = *doc(&mut h).page_order().last().unwrap();
+    // Terminals 1 to 4 are on cable cores, 5 on a wire; none has a number yet.
+    let mut marks = Vec::new();
+    for (cores, due) in [("no", 1), ("yes", 5)] {
+        h.state_mut().cad.run("setdefault", json!({"key": "wiring.number_cores", "value": cores})).unwrap();
+        let d = doc(&mut h);
+        let reports = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+        let laid = Laid::of(&d, table, GenKind::TerminalBlocks, Some(&reports));
+        let wires: Vec<[&str; 2]> =
+            laid.rows.iter().filter(|r| r.marks.terminal_block_box.is_some()).map(|r| [r.cells[3].as_str(), r.cells[6].as_str()]).collect();
+        assert_eq!(wires.len(), 5);
+        assert_eq!(wires.iter().filter(|w| **w == ["?", "?"]).count(), due, "cores numbered {cores}: {wires:?}");
+        assert_eq!(wires.iter().filter(|w| **w == ["", ""]).count(), 5 - due, "cores numbered {cores}: {wires:?}");
+        marks.push((missing(&d, table, &reports), missing(&d, graphic, &reports)));
+    }
+    // What else the graphic plan misses (each cable's part number) is marked either way.
+    let more = [marks[1].0 - marks[0].0, marks[1].1 - marks[0].1];
+    assert!(more[0] == more[1] && more[0] > 0, "both plans mark the same numbers: {marks:?}");
+}

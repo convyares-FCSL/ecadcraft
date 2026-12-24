@@ -133,7 +133,13 @@ impl Default for TerminalStripPlanSource {
 }
 
 fn side(cells: &[SideCell], f: fn(&SideCell) -> Option<String>) -> String {
-    cells.iter().map(|c| f(c).unwrap_or_else(|| "?".into())).collect::<Vec<_>>().join(", ")
+    let said: Vec<String> = cells.iter().map(|c| f(c).unwrap_or_else(|| "?".into())).collect();
+    if said.iter().all(String::is_empty) {
+        return String::new();
+    }
+    // Beside others, one with nothing due keeps its place.
+    let dash = |s: String| if s.is_empty() { crate::reports::report::DASH.to_string() } else { s };
+    said.into_iter().map(dash).collect::<Vec<_>>().join(", ")
 }
 
 /// Strip `s`'s plan rows.
@@ -290,7 +296,7 @@ impl TableSource for TerminalStripPlanSource {
         match col {
             STRIP => Cell::read(tag.clone()),
             IN_TARGET => Cell::read(side(row.clamp(1), |c| c.target.clone())),
-            IN_WIRE => Cell::read(side(row.clamp(1), |c| c.wire.clone())),
+            IN_WIRE => Cell::read(side(row.clamp(1), SideCell::number_shown)),
             POSITION if first && drawn => Cell::Input(row.label.clone()),
             POSITION if first => Cell::read(format!("{}{}", row.label, if marker { " \u{25ad}" } else { "" })),
             POSITION => Cell::Empty,
@@ -301,7 +307,7 @@ impl TableSource for TerminalStripPlanSource {
             RATING if row.breaks() && first => Cell::Input(row.rating.clone().unwrap_or_default()),
             RATING => Cell::Empty,
             JUMPER_BARS => Cell::Lanes(lanes.clone()),
-            OUT_WIRE => Cell::read(side(row.clamp(2), |c| c.wire.clone())),
+            OUT_WIRE => Cell::read(side(row.clamp(2), SideCell::number_shown)),
             // A marker on the position, a fuse with its rating.
             ACCESSORY => {
                 let mut v = Vec::new();
