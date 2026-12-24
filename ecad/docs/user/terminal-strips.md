@@ -171,8 +171,8 @@ of one position, directly or through other bars) have the line run between them,
 line. A terminal joined to one drawn elsewhere (another row or page, or past a terminal the bars do not join) shows
 just a stub toward that side: toward the position before or after it, or to the right for another level of its
 position. Nothing is drawn between rows or across the sheet. On a row with a line each position's label sits below
-right of its circle, clear of the line (unless it was placed by hand). Terminals turned with wires that run across the
-page have their line down the page.
+right of its circle, clear of the line (unless it was placed by hand). Terminals on wires that run across the
+page have their line down the page, whole multi-level terminals too, unless two of those stand side by side.
 
 On a fuse or disconnect terminal the line is at the clamp the bar joins, never across the break. A bar from clamp 1 of
 one terminal to clamp 2 of another shows a stub at each.

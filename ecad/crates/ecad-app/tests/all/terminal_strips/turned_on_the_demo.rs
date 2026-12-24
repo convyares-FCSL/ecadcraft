@@ -269,6 +269,48 @@ fn a_whole_multi_level_terminal_on_wires_down_the_page_is_turned_with_them() {
 }
 
 #[test]
+fn a_bar_on_whole_multi_level_terminals_on_wires_across_runs_from_terminal_to_terminal() {
+    for ty in ["x2", "x2B", "x3", "x3B", "LNPE", "SEN", "SEN2"] {
+        let (_tmp, mut h, page) = demo_page();
+        across(&mut h);
+        let s = terminals(&mut h, [X, 210], [X, 130], json!({"type": ty, "level": "All"}));
+        // Two bars, one on the levels the wires are on and one on the next level of the first two terminals.
+        for b in ["1-3", "1.2-2.2"] {
+            h.state_mut().cad.run("jumper", json!({"strip": s.hex(), "positions": b})).unwrap();
+        }
+        h.run_steps(2);
+        let d = doc(&mut h);
+        let bars = ecad_electrical::terminal_strips::jumper_bars::parts_on_page(&d, page);
+        let at = |label: &str, level: u32| -> f64 {
+            let on = |t: &ecad_model::ConnectionPointId| {
+                d.connection_points().get(t).and_then(|p| p.device()) == Some(s) && position_label(&d, *t) == label && level_of(&d, *t).0 == level
+            };
+            ecad_model::connectivity::derive::connection_point_positions(&d, page).into_iter().find(|(t, _, _)| on(t)).unwrap().2.y
+        };
+        let mut lines = Vec::new();
+        for (n, from, to, joined) in
+            [(1, at("1", 1), at("3", 1), vec![at("1", 1), at("2", 1), at("3", 1)]), (2, at("1", 2), at("2", 2), vec![at("1", 2), at("2", 2)])]
+        {
+            let long: Vec<_> = bars.iter().filter(|p| p.n == n && p.dot.is_none() && p.a.x == p.b.x).collect();
+            let [line] = long.as_slice() else { panic!("{ty}: bar {n} is one line down the page: {bars:?}") };
+            assert!(
+                line.a.y.max(line.b.y) >= from - 1e-6 && line.a.y.min(line.b.y) <= to + 1e-6,
+                "{ty}: bar {n} from its first terminal to its last"
+            );
+            let mut dots: Vec<f64> = bars.iter().filter(|p| p.n == n && p.dot.is_some()).map(|p| p.a.y).collect();
+            dots.dedup();
+            assert!(
+                dots.len() == joined.len() && joined.iter().all(|y| dots.iter().any(|d| (d - y).abs() < 1e-6)),
+                "{ty}: bar {n}: {dots:?} {joined:?}"
+            );
+            lines.push(line.a.x);
+        }
+        assert!(lines[0] != lines[1], "{ty}: two lines");
+        straight_and_clear(&mut h, page, s, &ROWS, ty);
+    }
+}
+
+#[test]
 fn the_place_tool_turns_a_whole_multi_level_terminal_with_a_wire_down() {
     let (_tmp, mut h, page) = demo_page();
     wires(&mut h, &[[100, 110, 100, 210]]);
