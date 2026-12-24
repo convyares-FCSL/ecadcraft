@@ -119,6 +119,12 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                     .with("device", d.clone())
                     .with("size", crate::devices::ratings::dataset::fmt_num(sz))
                     .with("then", fmt_percent(p)),
+                    (RestsOn::Load(_), Some((sz, p))) if v.line.is_some() => {
+                        Sentence::new("{who} drops {percent} % at {amps} A in {line}; limit {limit} % ({size} mm\u{b2} would drop {then} %)")
+                            .with("size", crate::devices::ratings::dataset::fmt_num(sz))
+                            .with("then", fmt_percent(p))
+                    }
+                    (RestsOn::Load(_), None) if v.line.is_some() => Sentence::new("{who} drops {percent} % at {amps} A in {line}; limit {limit} %"),
                     (RestsOn::Load(_), Some((sz, p))) => {
                         Sentence::new("{who} drops {percent} % at {amps} A; limit {limit} % ({size} mm\u{b2} would drop {then} %)")
                             .with("size", crate::devices::ratings::dataset::fmt_num(sz))
@@ -130,6 +136,10 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                 .with("percent", fmt_percent(v.percent))
                 .with("amps", crate::devices::ratings::dataset::fmt_num(v.amps))
                 .with("limit", crate::devices::ratings::dataset::fmt_num(v.limit));
+                let said = match &v.line {
+                    Some(l) => said.with("line", l.clone()),
+                    None => said,
+                };
                 row(CheckKind::VoltdropOver, said, show);
             }
             Issue::DeviceMissing(hex) => row(

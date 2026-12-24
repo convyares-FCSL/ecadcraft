@@ -17,6 +17,8 @@
 //!   single-phase at the line-to-neutral voltage; three lines, three-phase at the line-to-line voltage; two lines,
 //!   single-phase at the line-to-line voltage, which two lines of a single-phase supply (split phase) do not have typed.
 //!   Loads that differ, or that do not say, give nothing.
+//! - Three switched lines traced back to three lines of a three-phase supply are three-phase, whatever is on each. What
+//!   each line of such a cable drops is [`super::worst_line`]'s.
 //! - Line potentials on different supplies give nothing and are reported (`rating-supply-mixed`).
 //! - Only a voltage or only a system typed on a cable stands with the other one from its cores when the cores agree
 //!   with what is typed; else the other one is missing.
@@ -55,9 +57,24 @@ impl SupplyFrom {
     }
 }
 
-/// A supply as potentials give it: its voltage as typed (or which one is not typed: none is worked out from another),
-/// its system word, and the potentials' names (`L1–L3`).
-pub(crate) type Given = (Result<f64, NoDrop>, &'static str, String);
+/// A supply as potentials give it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Given {
+    /// Its voltage as typed, or which one is not typed: none is worked out from another.
+    pub(crate) volts: Result<f64, NoDrop>,
+    /// Its system word.
+    pub(crate) system: &'static str,
+    /// The potentials' names (`L1–L3`).
+    pub(crate) names: String,
+    /// The two lines a load is connected between, in the potentials table's order.
+    pub(crate) between: Option<[String; 2]>,
+}
+
+impl Given {
+    fn new(volts: Result<f64, NoDrop>, system: &'static str, names: String) -> Given {
+        Given { volts, system, names, between: None }
+    }
+}
 
 /// What a cable's cores' potentials say about its supply.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -106,7 +123,7 @@ pub(crate) fn for_drop(
     doc: &Document, s: RatedSubject, inp: &CircuitInputs, cores: &Cores, loads: &NetLoads,
 ) -> Result<(f64, &'static str, SupplyFrom), NoDrop> {
     let given = || {
-        let (volts, system, names) = potentials_give(doc, &nets_of(doc, s), cores, loads)?;
+        let Given { volts, system, names, .. } = potentials_give(doc, &nets_of(doc, s), cores, loads)?;
         volts.map(|v| (v, system, SupplyFrom::Potentials(names)))
     };
     let (volts, system) = match s {
@@ -130,7 +147,7 @@ pub(crate) fn loaded(doc: &Document, s: RatedSubject, inp: &CircuitInputs, cores
     }
     let nets = nets_of(doc, s);
     match potentials_give(doc, &nets, cores, loads) {
-        Ok((_, system, _)) => Ok(if system == SupplySystem::Ac3.word() { 3 } else { 2 }),
+        Ok(Given { system, .. }) => Ok(if system == SupplySystem::Ac3.word() { 3 } else { 2 }),
         Err(why @ (NoDrop::Return | NoDrop::Earth)) => {
             let typed = nets.iter().find_map(|n| row_of(doc, *n).flatten()?.supply);
             let incoming = || (why == NoDrop::Earth).then(|| crate::wires::incoming::chosen(doc).0).flatten();
@@ -175,6 +192,11 @@ fn potentials_give(doc: &Document, nets: &[NetKey], cores: &Cores, loads: &NetLo
     {
         return Ok(g.clone());
     }
+    // Three switched lines, traced back to the three they come from, are three-phase whatever is on each.
+    let traced = Lines::of(doc, nets.iter().filter(|n| row_of(doc, **n).is_none()).flat_map(|n| fed_from(doc, *n))).cores();
+    if let Some(g) = traced.given.filter(|g| g.system == SupplySystem::Ac3.word()) {
+        return Ok(g);
+    }
     let mut found: Vec<&Given> = Vec::new();
     for n in lines {
         match loads.supplies(n) {
@@ -183,11 +205,24 @@ fn potentials_give(doc: &Document, nets: &[NetKey], cores: &Cores, loads: &NetLo
         }
     }
     let (first, rest) = found.split_first().ok_or(NoDrop::Phases)?;
-    if rest.iter().any(|g| (g.0, g.1) != (first.0, first.1)) {
+    if rest.iter().any(|g| (g.volts, g.system) != (first.volts, first.system)) {
         return Err(NoDrop::Phases);
     }
-    let names: BTreeSet<&str> = found.iter().map(|g| g.2.as_str()).collect();
-    Ok((first.0, first.1, names.into_iter().collect::<Vec<_>>().join(", ")))
+    let names: BTreeSet<&str> = found.iter().map(|g| g.names.as_str()).collect();
+    Ok(Given::new(first.volts, first.system, names.into_iter().collect::<Vec<_>>().join(", ")))
+}
+
+/// The line net `n` is on, its own or the one it is traced back to; none when it comes from none or from several.
+pub(crate) fn line_of(doc: &Document, n: NetKey) -> Option<String> {
+    match Lines::of(doc, fed_from(doc, n)).lines.as_slice() {
+        [(name, _)] => Some(name.clone()),
+        _ => None,
+    }
+}
+
+/// The one three-phase supply the lines among `nets` are on, their own or the one they are traced back to.
+pub(crate) fn three_phase_of(doc: &Document, nets: &[NetKey]) -> Option<Supply> {
+    Lines::of(doc, nets.iter().flat_map(|n| fed_from(doc, *n))).cores().supply.filter(|s| matches!(s, Supply::Ac3 { .. }))
 }
 
 /// Whether net `n` is on a return potential (`N`, `0V`).
@@ -245,7 +280,7 @@ pub(crate) fn of_load(doc: &Document, nets: impl IntoIterator<Item = NetKey>) ->
                 Supply::Ac1 { .. } => Err(NoDrop::LineVoltage),
                 Supply::Dc { .. } => return None,
             };
-            Some((volts, "ac1", format!("{a}\u{2013}{b}")))
+            Some(Given { between: Some([a.clone(), b.clone()]), ..Given::new(volts, "ac1", format!("{a}\u{2013}{b}")) })
         }
         _ => None,
     })
@@ -294,15 +329,15 @@ impl Lines {
         let words = if lines.len() == 1 { first.clone() } else { format!("{first}\u{2013}{last}") };
         let n = lines.len();
         let given = match *s {
-            Supply::Ac3 { line_to_line, .. } if n >= 3 => Some((Ok(line_to_line.0), "ac3", words)),
+            Supply::Ac3 { line_to_line, .. } if n >= 3 => Some(Given::new(Ok(line_to_line.0), "ac3", words)),
             Supply::Ac3 { line_to_neutral, .. } if n == 1 && *neutral => {
-                Some((line_to_neutral.map(|v| v.0).ok_or(NoDrop::NeutralVoltage), "ac1", words))
+                Some(Given::new(line_to_neutral.map(|v| v.0).ok_or(NoDrop::NeutralVoltage), "ac1", words))
             }
             Supply::Ac3 { .. } => None,
             // Two such lines feed loads to the neutral, or between them (split phase): the loads say which.
-            Supply::Ac1 { line_to_neutral, .. } if n == 1 => Some((Ok(line_to_neutral.0), "ac1", words)),
+            Supply::Ac1 { line_to_neutral, .. } if n == 1 => Some(Given::new(Ok(line_to_neutral.0), "ac1", words)),
             Supply::Ac1 { .. } => None,
-            Supply::Dc { nominal } => Some((Ok(nominal.0), "dc", words)),
+            Supply::Dc { nominal } => Some(Given::new(Ok(nominal.0), "dc", words)),
         };
         Cores { given, mixed: Vec::new(), supply: Some(*s) }
     }

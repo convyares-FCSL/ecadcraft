@@ -509,6 +509,13 @@ pub struct VoltdropRow {
     /// What this current is: `typed`, `from Power`; `known loads only` (other loads' current is not known, so the drop
     /// is at least this); `-Q01 rating` (the load is not known, so a cable's protective device's rating stands for it).
     pub why: String,
+    /// The line it is the drop of, the worst of a cable on three lines whose loads differ: `L2`, or `L1–L2` for a load between
+    /// two.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
+    /// The current counted in that cable's neutral (A).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub neutral: Option<f64>,
     /// The limit (%).
     pub limit: f64,
     /// The supply it is worked out on (`400 V 3~`, `24 V DC`).
@@ -606,6 +613,8 @@ pub(crate) fn rating_row(doc: &Document, r: &circuits::circuit::Rating) -> Ratin
             shown: v.shown(),
             amps: v.amps,
             why: v.rests_on.words(),
+            line: v.line.clone(),
+            neutral: v.neutral,
             limit: v.limit,
             supply: v.supply.clone(),
             supply_from: v.supply_from.words(),

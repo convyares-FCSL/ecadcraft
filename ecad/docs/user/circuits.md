@@ -43,7 +43,7 @@ length typed on a wire is enough for its volt drop.
 
 A wire or cable with no load typed carries the running current of the loads Power traced through its net
 (see "Current" in `power.md`): every load reached on that net or past it (through a contact, a terminal
-block, a connector), with the source's diversity groups applied to just those loads, plus the input
+block, a connector, its own pole of a breaker), with the source's diversity groups applied to just those loads, plus the input
 current of any source fed from there. A net fed by two sources takes the larger. A cable carries its
 most loaded core. The **Load** row shows it as `from Power`; a load you type wins (`typed`). A net whose
 loads give no current (none typed, no power, no supply) has none.
@@ -148,10 +148,29 @@ typed for `L1`, `L2` and `L3`, for example:
 
 | The load is connected to | Worked out as |
 | --- | --- |
-| three lines | three-phase at the line-to-line voltage (400 V) |
+| three lines | three-phase at the line-to-line voltage (400 V); by the worst line when they do not carry the same |
 | a line and the neutral | single-phase at the line-to-neutral voltage (230 V) |
 | two lines (a control transformer on `L1` and `L2`) | single-phase at the line-to-line voltage (400 V) |
 | a single-phase or DC potential | its own voltage |
+
+**A cable on three lines** goes by its worst line, so single-phase loads shared unevenly between the lines never read
+as if they were balanced:
+
+- Each line carries the loads on it: those from it to the neutral, those between it and another line, and the
+  three-phase ones. Past a three-pole breaker each pole carries its own loads only.
+- The neutral carries the vector sum of the three lines' currents, 120° apart: √(a² + b² + c² − ab − bc − ca).
+- The drop of a line is R × L / 1000 × (its current + the neutral's), against the line-to-neutral voltage. With 4, 10
+  and 1 A on `L1`, `L2` and `L3` the neutral carries 7.94 A, and `L2` is the worst: 17.94 A × R × L / 1000 of 230 V.
+- With the same current in every line nothing comes back, and it is the three-phase figure above.
+- Two lines with a load between them drop both their currents, against the line-to-line voltage.
+
+The Rating section names it: **Worst line** `L2`, `10 A, neutral 7.94 A`. A load typed on the cable, or its protective
+device's rating, does not say which line it is in: when single-phase loads are fed it is counted with as much again in
+the neutral, and reads high. `at least` leaves the neutral out, as another load can make its current smaller.
+
+What this assumes: every load has the same power factor, the neutral is of the lines' size and length, and there are no
+harmonics. Adding the neutral's current in full makes an uneven load read a little high. Third harmonics (LED drivers,
+power supplies, drives) add up in the neutral and are not counted, so with many of them the figure can read low.
 
 Three line cores, or one line and a neutral core, say it themselves. For anything else (one line with no neutral core,
 two lines, a switched line) ECAD follows the wiring to the loads, and from each load's other side back through

@@ -237,6 +237,41 @@ pub fn outputs(doc: &Document, key: &SourceKey, ty: SourceType) -> Vec<Connectio
     }
 }
 
+/// The nets source `key` feeds, by its walk `walk`, through the poles that are fed on nets `at`: the other point of each
+/// pole, and the nets it feeds through a potential only, with the pole on that potential, or with every pole when none is.
+/// All the walk started from when its poles cannot be told apart.
+pub(crate) fn poles(doc: &Document, key: &SourceKey, ty: SourceType, walk: &Walk, at: &BTreeSet<NetKey>) -> BTreeSet<NetKey> {
+    let conn = doc.connectivity();
+    let net_of = |t: ConnectionPointId| conn.net_of(&Node::ConnectionPoint(t));
+    let start = || walk.nets.iter().copied().filter(|n| !walk.parent.contains_key(n));
+    let outs: Vec<(String, NetKey)> = outputs(doc, key, ty).into_iter().filter_map(|t| Some((label(doc, t), net_of(t)?))).collect();
+    let all: BTreeSet<NetKey> = outs.iter().map(|(_, n)| *n).collect();
+    if all.len() < 2 {
+        return start().collect();
+    }
+    let mut own = BTreeSet::new();
+    for t in at.iter().filter_map(|n| conn.net(*n)).flat_map(|net| &net.connection_points) {
+        let l = label(doc, *t);
+        if doc.connection_points().get(t).and_then(|x| x.device()) != Some(key.device) || outs.iter().any(|(o, _)| *o == l) {
+            continue;
+        }
+        let Some((_, n)) = pair(&l).and_then(|p| outs.iter().find(|(o, _)| *o == p)) else { return start().collect() };
+        own.insert(*n);
+    }
+    if own.is_empty() {
+        return start().collect();
+    }
+    let name = |n: NetKey| conn.net(n).and_then(|net| wiring::net_potential(doc, net).name);
+    let loose: Vec<NetKey> = start().filter(|n| !all.contains(n)).collect();
+    for n in loose {
+        let on = name(n);
+        if on.is_none() || own.iter().any(|o| name(*o) == on) || !all.iter().any(|o| name(*o) == on) {
+            own.insert(n);
+        }
+    }
+    own
+}
+
 /// Whether device `c` draws current when reached: a load, motor, indicator, sensor, a coil or SSR
 /// input, a PLC station, or any device with a typed supply current.
 pub fn is_load(doc: &Document, c: DeviceId) -> bool {

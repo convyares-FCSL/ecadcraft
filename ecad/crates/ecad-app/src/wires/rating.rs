@@ -269,6 +269,18 @@ fn after(r: &Rating) -> Vec<Row> {
             }
             let tip = x.tip.clone();
             v.push(x);
+            // Of a cable on three lines: the line whose drop it is, and what comes back in its neutral.
+            if vd.line.is_some() || vd.neutral.is_some() {
+                let shown = |a: f64| dataset::amps_text(circuits::circuit::half_up(a, 2));
+                let line = vd.line.clone().unwrap_or_else(|| tr!("wires.rating.any_line").to_string());
+                let note = match vd.neutral {
+                    Some(n) => tr!("wires.rating.line_and_neutral", amps = shown(vd.amps), neutral = shown(n)),
+                    None => shown(vd.amps),
+                };
+                let mut x = row(tr!("wires.rating.worst_line"), line, note);
+                x.tip = tr!("wires.rating.worst_line_how").to_string();
+                v.push(x);
+            }
             // Not the load's own current: said beside the figure.
             let stands = match &vd.rests_on {
                 RestsOn::Load(_) => None,

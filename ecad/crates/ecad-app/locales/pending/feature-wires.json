@@ -88,7 +88,13 @@
     "checks.which.source_runs_at_least_warn": "{source} runs at least {running} A, {percent} % of {rated} A, the loads whose current is known (warn at {warn} %)",
     "checks.which.source_runs_at_least_not_checked": "{source} runs at least {running} A, the loads whose current is known; not checked against the {rated} A it gives",
     "checks.which.source_peaks_at_or_more": "{source} peaks at {peak} A or more, the loads whose current is known; its limit is {limit} A",
-    "checks.which.power_no_known_load": "{source} has no load whose current is known; not checked against the {rated} A it gives"
+    "checks.which.power_no_known_load": "{source} has no load whose current is known; not checked against the {rated} A it gives",
+    "wires.rating.worst_line": "Worst line",
+    "wires.rating.any_line": "not known",
+    "wires.rating.line_and_neutral": "{amps}, neutral {neutral}",
+    "wires.rating.worst_line_how": "The line whose current, with the neutral's added in full, drops the most. One power factor for every load and no harmonics are assumed.",
+    "checks.which.who_drops_in_line_larger": "{who} drops {percent} % at {amps} A in {line}; limit {limit} % ({size} mm² would drop {then} %)",
+    "checks.which.who_drops_in_line": "{who} drops {percent} % at {amps} A in {line}; limit {limit} %"
   },
   "fr": {
     "checks.which.name_core_wire_runs_apart_from_the_cable": "{name} conducteur {core}, {wire}, va de {from} ({from_place}) à {to} ({to_place}) ; les autres conducteurs du câble vont de {a} à {b}. Remettez-le en place, ou effacez-le et redessinez-le pour le retirer du câble.",
@@ -174,7 +180,13 @@
     "checks.which.source_runs_at_least_warn": "{source} débite au moins {running} A, soit {percent} % de {rated} A, les charges au courant connu (alerte à {warn} %)",
     "checks.which.source_runs_at_least_not_checked": "{source} débite au moins {running} A, les charges au courant connu ; non comparé aux {rated} A qu'il fournit",
     "checks.which.source_peaks_at_or_more": "{source} atteint une pointe d'au moins {peak} A, les charges au courant connu ; sa limite est {limit} A",
-    "checks.which.power_no_known_load": "{source} n'a aucune charge au courant connu ; non vérifié par rapport aux {rated} A qu'il fournit"
+    "checks.which.power_no_known_load": "{source} n'a aucune charge au courant connu ; non vérifié par rapport aux {rated} A qu'il fournit",
+    "wires.rating.worst_line": "Ligne la plus défavorable",
+    "wires.rating.any_line": "inconnue",
+    "wires.rating.line_and_neutral": "{amps}, neutre {neutral}",
+    "wires.rating.worst_line_how": "La ligne dont le courant, celui du neutre ajouté en entier, donne la plus forte chute. Un même facteur de puissance pour toutes les charges et aucun harmonique sont supposés.",
+    "checks.which.who_drops_in_line_larger": "{who} chute de {percent} % à {amps} A dans {line} ; limite {limit} % ({size} mm² chuterait de {then} %)",
+    "checks.which.who_drops_in_line": "{who} chute de {percent} % à {amps} A dans {line} ; limite {limit} %"
   },
   "de": {
     "checks.which.name_core_wire_runs_apart_from_the_cable": "{name} Ader {core}, {wire}, verläuft von {from} ({from_place}) nach {to} ({to_place}); die anderen Adern des Kabels verlaufen von {a} nach {b}. Zurücksetzen, oder löschen und neu zeichnen, um sie vom Kabel zu nehmen.",
@@ -260,6 +272,12 @@
     "checks.which.source_runs_at_least_warn": "{source} treibt mindestens {running} A, das sind {percent} % von {rated} A, die Lasten mit bekanntem Strom (Warnung ab {warn} %)",
     "checks.which.source_runs_at_least_not_checked": "{source} treibt mindestens {running} A, die Lasten mit bekanntem Strom; nicht gegen die {rated} A geprüft, die er liefert",
     "checks.which.source_peaks_at_or_more": "{source} erreicht eine Spitze von mindestens {peak} A, die Lasten mit bekanntem Strom; sein Grenzwert ist {limit} A",
-    "checks.which.power_no_known_load": "{source} hat keine Last mit bekanntem Strom; nicht gegen die {rated} A geprüft, die es liefert"
+    "checks.which.power_no_known_load": "{source} hat keine Last mit bekanntem Strom; nicht gegen die {rated} A geprüft, die es liefert",
+    "wires.rating.worst_line": "Ungünstigster Leiter",
+    "wires.rating.any_line": "nicht bekannt",
+    "wires.rating.line_and_neutral": "{amps}, Neutralleiter {neutral}",
+    "wires.rating.worst_line_how": "Der Leiter, dessen Strom mit dem voll addierten Neutralleiterstrom den größten Spannungsfall ergibt. Angenommen sind ein Leistungsfaktor für alle Lasten und keine Oberschwingungen.",
+    "checks.which.who_drops_in_line_larger": "{who} verliert {percent} % bei {amps} A in {line}; Grenze {limit} % ({size} mm² würde {then} % verlieren)",
+    "checks.which.who_drops_in_line": "{who} verliert {percent} % bei {amps} A in {line}; Grenze {limit} %"
   }
 }
