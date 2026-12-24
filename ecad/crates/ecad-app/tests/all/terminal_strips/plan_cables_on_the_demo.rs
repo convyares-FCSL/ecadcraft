@@ -137,3 +137,33 @@ fn a_missing_wire_number_is_marked_only_where_one_is_due() {
     let more = [marks[1].0 - marks[0].0, marks[1].1 - marks[0].1];
     assert!(more[0] == more[1] && more[0] > 0, "both plans mark the same numbers: {marks:?}");
 }
+
+#[test]
+fn the_plans_csv_names_the_cable_and_core_on_each_clamp_and_each_accessorys_part() {
+    let (_tmp, mut h, _) = demo_page();
+    let (s, _) = cabled(&mut h);
+    let mut run = |id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p).unwrap_or_else(|e| panic!("{id}: {e}"));
+    run("accessory", json!({"strip": s.hex(), "at": "end", "items": ["end_stop"]}));
+    run("strippart", json!({"strip": s.hex(), "item": "end_stop", "maker": "Generic", "part_number": "ES-1"}));
+    let d = doc(&mut h);
+    let reports = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let tag = reports.strips.get(s).unwrap().tag.clone();
+    let t = reports.terminal_block_plan_csv();
+    let at = |n: &str| t.headers.iter().position(|x| *x == n).unwrap_or_else(|| panic!("{n}: {:?}", t.headers));
+    let rows: Vec<_> = t.rows.iter().filter(|r| r[0].text == tag).collect();
+    let cables: Vec<[&str; 2]> = rows
+        .iter()
+        .filter(|r| r[at("Row")].text == "terminal")
+        .map(|r| [r[at("Clamp 1 cable")].text.as_str(), r[at("Clamp 2 cable")].text.as_str()])
+        .collect();
+    assert_eq!(cables, [["-W91", "-W92"], ["-W91", "-W92"], ["-W91", "-W93"], ["-W91", "-W93"], ["", ""]]);
+    for r in &rows {
+        for clamp in [1, 2] {
+            let cell = |what: &str| r[at(&format!("Clamp {clamp} {what}"))].text.is_empty();
+            assert_eq!(cell("cable"), cell("core"), "a core is named with its cable: {r:?}");
+        }
+    }
+    let stop = rows.iter().find(|r| r[at("Row")].text == "accessory").expect("the end stop's line");
+    let part = ["Manufacturer", "Manufacturer Part No", "Place"].map(|n| stop[at(n)].text.as_str());
+    assert_eq!(part, ["Generic", "ES-1", ""], "its part under the part's own headings");
+}

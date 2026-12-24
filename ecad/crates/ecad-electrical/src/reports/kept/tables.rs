@@ -195,7 +195,8 @@ impl ReportModels {
     }
 
     /// The terminal plan as the release writes it (the `terminal-block-plan` slot): one line per
-    /// position and conductor of every strip in tag order; an absent value is an empty cell.
+    /// position and conductor of every strip in tag order, each clamp with the cable and core that land on it; an
+    /// absent value is an empty cell.
     pub fn terminal_block_plan_csv(&self) -> Table {
         let style = self.style;
         let mut t = Table {
@@ -208,16 +209,20 @@ impl ReportModels {
                 "Terminal type",
                 "State",
                 "Clamp 1 target",
+                "Clamp 1 cable",
+                "Clamp 1 core",
                 "Clamp 1 wire",
                 "Bridges",
                 "Clamp 2 wire",
-                "Cable",
-                "Core",
+                "Clamp 2 cable",
+                "Clamp 2 core",
                 "Clamp 2 target",
                 "Place",
                 "Row",
                 "Accessory",
                 "Accessory at",
+                FieldId::PartMaker.label(),
+                FieldId::PartNumber.label(),
                 "Marker",
                 "Jumper bars",
             ],
@@ -232,9 +237,12 @@ impl ReportModels {
                         let mut row =
                             vec![Cell::ok(s.tag.clone()), opt(s.location.as_ref()), Cell::ok(s.offer.map(|o| o.text()).unwrap_or_default())];
                         row.extend([Cell::default(), Cell::default(), Cell::ok("accessory")]);
-                        row.extend(std::iter::repeat_n(Cell::default(), 7));
-                        row.push(Cell::ok(s.acc.gap_part(acc, gap_pe(s, gap)).cloned().unwrap_or_else(|| "?".into())));
-                        row.extend([Cell::ok("accessory"), Cell::ok(acc.words()), Cell::ok(gap), Cell::default(), Cell::default()]);
+                        row.extend(std::iter::repeat_n(Cell::default(), 10));
+                        row.extend([Cell::ok("accessory"), Cell::ok(acc.words()), Cell::ok(gap)]);
+                        let pe = gap_pe(s, gap);
+                        row.push(opt(s.acc.gap_maker(acc, pe)));
+                        row.push(Cell::ok(s.acc.gap_part(acc, pe).cloned().unwrap_or_else(|| "?".into())));
+                        row.extend([Cell::default(), Cell::default()]);
                         t.rows.push(row);
                         continue;
                     }
@@ -257,6 +265,9 @@ impl ReportModels {
                 for i in 0..lines {
                     let (c1, c2) = (r.clamp(1).get(i), r.clamp(2).get(i));
                     let label = if i == 0 { r.shown.clone() } else { format!("{}\u{2032}", r.shown) };
+                    let cable = |c: Option<&crate::terminal_strips::strip_model::SideCell>| {
+                        Cell::ok(c.and_then(|c| c.cable.as_ref()).map(|(_, t)| t.clone().unwrap_or_else(|| "?".into())).unwrap_or_default())
+                    };
                     t.rows.push(vec![
                         Cell::ok(s.tag.clone()),
                         opt(s.location.as_ref()),
@@ -265,14 +276,18 @@ impl ReportModels {
                         Cell::ok(r.ty.type_word()),
                         Cell::ok(r.state()),
                         opt(c1.and_then(|c| c.target.as_ref())),
+                        cable(c1),
+                        opt(c1.and_then(|c| c.core.as_ref())),
                         opt(c1.and_then(|c| c.wire.as_ref())),
                         Cell::ok(if i == 0 { bridges.join("; ") } else { String::new() }),
                         opt(c2.and_then(|c| c.wire.as_ref())),
-                        Cell::ok(c2.or(c1).and_then(|c| c.cable.as_ref()).map(|(_, t)| t.clone().unwrap_or_else(|| "?".into())).unwrap_or_default()),
-                        opt(c2.or(c1).and_then(|c| c.core.as_ref())),
+                        cable(c2),
+                        opt(c2.and_then(|c| c.core.as_ref())),
                         opt(c2.and_then(|c| c.target.as_ref())),
                         Cell::ok(if i == 0 { r.place.as_ref().map(|p| p.text(style)).unwrap_or_default() } else { String::new() }),
                         Cell::ok("terminal"),
+                        Cell::default(),
+                        Cell::default(),
                         Cell::default(),
                         Cell::default(),
                         Cell::ok(marker),

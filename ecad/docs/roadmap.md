@@ -222,7 +222,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-22 | The stored and command names say jumper bar and bridge as the screens do: the `jumper` command, the strip part `jumper` and its `jumper.` keys, the check `strip-not-linked`, `stripplan`'s `bridge_group` | The shown words are settled; these names differ from them. A name that is stored waits for the format lane | Review |
 | TER-23 | A strip's parts typed under a heading per item, with supplier, pack and description; terminal type and part number as two columns in the plan | "End stop maker"; two fields only | Review |
 | TER-37 | A table plan of one strip is titled by its strip in the Book and the title block, as the drawn strip's sheets are | Each is titled Terminal plan until renamed, so two read alike | Use |
-| TER-38 | The release's terminal plan CSV has a cable and core for each clamp, and an accessory's part number in a column of its own | Where both clamps have a cable it names clamp 2's only; the part number is under Place | Use |
 
 **Wires and cables**
 
