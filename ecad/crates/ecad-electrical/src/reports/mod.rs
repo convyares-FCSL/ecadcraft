@@ -987,15 +987,19 @@ impl Scope {
         if !self.devices.is_empty() {
             self.panel_items.extend(crate::panel::busbars(doc));
         }
-        // The users of a renamed entry, the one wide case.
+        // The users of a renamed entry, the one wide case: also a sub-part where its device is, and an item where the
+        // project is.
         if !self.renamed.is_empty() {
+            let renamed = |l: ecad_model::LocationId| self.renamed.contains(&l.hex());
             for (c, x) in doc.devices() {
-                if crate::locations::designations::device_keys(x).iter().any(|(_, v)| self.renamed.contains(v)) {
+                if crate::locations::designations::device_keys(x).iter().any(|(_, v)| self.renamed.contains(v))
+                    || x.part_of.is_some() && locations::location_id(doc, *c).is_some_and(renamed)
+                {
                     self.devices.insert(*c);
                 }
             }
             for (id, p) in doc.loose_parts() {
-                if p.location.is_some_and(|l| self.renamed.contains(&l.hex())) {
+                if p.location.or(doc.project().location).is_some_and(renamed) {
                     self.loose.insert(*id);
                 }
             }

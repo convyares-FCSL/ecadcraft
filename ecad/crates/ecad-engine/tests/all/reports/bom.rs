@@ -737,3 +737,22 @@ fn a_connector_not_drawn_yet_is_bought_too() {
     assert_eq!(listed(&mut h, "PLUG-2"), [("1".to_string(), "pcs".to_string())]);
     assert!(checks(&mut h, "no-part").iter().any(|r| r.to_string().contains(&tag)), "a copy with nothing bought is named in Checks");
 }
+
+/// A location's new code is on the BOM at once, also for what is there only because its device or its project is.
+#[test]
+fn a_renamed_location_is_on_every_row_that_is_there() {
+    let mut h = H::new(0xb0_1002);
+    h.run("projectprops", json!({"location": "+CP1"})).unwrap();
+    let k = place(&mut h, json!({"symbol": "coil", "at": [40, 60]}));
+    let sub = place(&mut h, json!({"symbol": "lamp", "at": [80, 60]}));
+    h.run("subpart", json!({"device": sub.hex(), "of": k.hex(), "name": "H1"})).unwrap();
+    h.run("partset", json!({"device": sub.hex(), "made_by": {"company": "Generic", "part_number": "LAMP"}})).unwrap();
+    h.run("bomitem", json!({"part_number": "LABELS", "qty": 2})).unwrap();
+    // The BOM is read, so it is kept from here on.
+    assert_eq!(row(&bom(&mut h, json!({})), "LAMP")["location"], "+CP1");
+    h.run("designationedit", json!({"aspect": "location", "code": "+CP1", "to": "+CP9"})).unwrap();
+    for pn in ["LAMP", "LABELS"] {
+        assert_eq!(row(&bom(&mut h, json!({})), pn)["location"], "+CP9", "{pn}");
+    }
+    same_as_built(&mut h);
+}
