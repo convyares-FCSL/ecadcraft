@@ -1266,7 +1266,10 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     // The panel is in a room: two levels.
     let room: LocationId = f.ids.fresh();
     after.locations.push(Location::new(room, ListCode::new("+ROOM").unwrap()));
-    after.locations.push(Location { parent: Some(room), ..Location::new(loc, ListCode::new("+CP1").unwrap()) });
+    // Described in two languages.
+    let described = [(ecad_model::Language::English, "Pump frame"), (ecad_model::Language::German, "Pumpenrahmen")];
+    let descriptions = described.into_iter().map(|(l, d)| (l, d.parse().unwrap())).collect();
+    after.locations.push(Location { parent: Some(room), descriptions, ..Location::new(loc, ListCode::new("+CP1").unwrap()) });
     // A tag high-water mark, as a renumber writes it.
     after.numbering_high.insert("K".parse().unwrap(), ecad_model::HighMark { mark: 5, was: 3, generation: 1 });
     // A scheme of two stages, with an issued revision in the second: P01 …, then letters with a dash first and

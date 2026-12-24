@@ -6,7 +6,7 @@ use ecad_canvas::doc::HAlign;
 use ecad_model::{Document, LengthUnit, PageId};
 
 use ecad_electrical::checks::Sentence;
-use ecad_electrical::language::Language;
+use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::pages::frames::LABEL_ACI;
 use ecad_electrical::pages::frames::THIN_WEIGHT;
 use ecad_electrical::plc::ChannelState;

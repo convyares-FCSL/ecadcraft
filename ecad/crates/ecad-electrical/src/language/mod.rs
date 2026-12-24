@@ -2,12 +2,14 @@
 //!
 //! # Semantics
 //! - It is the registry entry [`LANGUAGE`] (`print.language`): the project's, else its standard's, else English.
-//! - [`Language::of`] reads it from the project, and whoever writes a word of ECAD's on a page or in a report passes it on
+//! - [`Prints::of`] reads it from the project, and whoever writes a word of ECAD's on a page or in a report passes it on
 //!   as a value. There is no language of the process or the thread here, so two open projects each print in their own.
 //! - ECAD's words are written in English in the code and looked up in the catalogs the app uses ([`catalog`]):
-//!   [`Language::say`] a word or a heading, [`Language::said`] a [`Sentence`] with values in it. What has no translation
+//!   [`Prints::say`] a word or a heading, [`Prints::said`] a [`Sentence`] with values in it. What has no translation
 //!   reads in English.
-//! - Text a person typed is never looked up. A setting's text is ECAD's only while nobody set it ([`Language::own`]).
+//! - A location's or function's description is typed in a language and stays under it: a project prints the one in its own,
+//!   else the first there is ([`ecad_model::ListEntry::description`]).
+//! - Text a person typed is never looked up. A setting's text is ECAD's only while nobody set it ([`Prints::own`]).
 //! - The title ECAD gives a new page is in the drawing language, and follows it while nobody renamed the page
 //!   ([`titled`], [`titles_followed`]).
 //!
@@ -30,17 +32,7 @@ use crate::locations::designations::{Aspect, raw};
 use crate::panel::checks::{RunName, run_names};
 use crate::reports::{Cell, Table};
 
-ecad_model::word_enum! {
-    /// A language ECAD's words are translated to. The order is the order of a location's or function's descriptions
-    /// ([`Language::described`]).
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-    pub enum Language {
-        #[default]
-        English,
-        German,
-        French,
-    }
-}
+pub use ecad_model::Language;
 
 /// The language the project's pages and reports print in.
 pub static LANGUAGE: Entry = Entry {
@@ -54,14 +46,37 @@ pub static LANGUAGE: Entry = Entry {
     project: ProjectSource::Property,
 };
 
-impl Language {
+/// How a project prints in a [`Language`].
+pub trait Prints: Copy {
     /// The language `doc` prints in.
-    pub fn of(doc: &Document) -> Language {
+    fn of(doc: &Document) -> Language;
+
+    /// Its catalog's code.
+    fn code(self) -> &'static str;
+
+    /// A word or heading of ECAD's own, written `english` in the code, in this language.
+    fn say(self, english: &str) -> &str;
+
+    /// `sentence` in this language: its values as they are, its words translated.
+    fn said(self, sentence: &Sentence) -> String;
+
+    /// The text of setting `entry` in `doc`: as a person typed it, or ECAD's own in this language while nobody did.
+    fn own(self, doc: &Document, entry: &Entry) -> String;
+
+    /// The text of `cell` in this language.
+    fn cell(self, cell: &Cell) -> String;
+
+    /// `table` as a file a person opens has it: its headings and ECAD's words in this language, what a person typed as it
+    /// is.
+    fn table(self, table: Table) -> Table;
+}
+
+impl Prints for Language {
+    fn of(doc: &Document) -> Language {
         resolve(doc, &LANGUAGE, Scope::project()).choice().unwrap_or_default()
     }
 
-    /// Its catalog's code.
-    pub fn code(self) -> &'static str {
+    fn code(self) -> &'static str {
         match self {
             Language::English => "en",
             Language::German => "de",
@@ -69,8 +84,7 @@ impl Language {
         }
     }
 
-    /// A word or heading of ECAD's own, written `english` in the code, in this language.
-    pub fn say(self, english: &str) -> &str {
+    fn say(self, english: &str) -> &str {
         if self == Language::English {
             return english;
         }
@@ -80,8 +94,7 @@ impl Language {
         }
     }
 
-    /// `sentence` in this language: its values as they are, its words translated.
-    pub fn said(self, sentence: &Sentence) -> String {
+    fn said(self, sentence: &Sentence) -> String {
         if self == Language::English {
             return sentence.english();
         }
@@ -93,26 +106,15 @@ impl Language {
         sentence.render(template, &self)
     }
 
-    /// The text of setting `entry` in `doc`: as a person typed it, or ECAD's own in this language while nobody did.
-    pub fn own(self, doc: &Document, entry: &Entry) -> String {
+    fn own(self, doc: &Document, entry: &Entry) -> String {
         self.said(&setting(doc, entry, Sentence::new, Sentence::subject))
     }
 
-    /// The description a drawing shows of a location or a function whose descriptions, one per language in the order of
-    /// [`Language`], are `descriptions`: the one in this language, else the first.
-    pub fn described<T>(self, descriptions: &[T]) -> Option<&T> {
-        let at = <Language as ecad_model::Word>::ALL.iter().position(|l| *l == self)?;
-        descriptions.get(at).or_else(|| descriptions.first())
-    }
-
-    /// The text of `cell` in this language.
-    pub(crate) fn cell(self, cell: &Cell) -> String {
+    fn cell(self, cell: &Cell) -> String {
         cell.said.as_ref().filter(|_| self != Language::English).map_or_else(|| cell.text.clone(), |s| self.said(s))
     }
 
-    /// `table` as a file a person opens has it: its headings and ECAD's words in this language, what a person typed as it
-    /// is.
-    pub fn table(self, table: Table) -> Table {
+    fn table(self, table: Table) -> Table {
         let names = (0..table.headers.len())
             .map(|i| Some(if table.named(i) { table.heading(i).to_string() } else { self.say(table.heading(i)).to_string() }))
             .collect();
@@ -122,14 +124,15 @@ impl Language {
     }
 }
 
-/// The description a drawing of `doc` shows of the location or function with key `key` ([`Language::described`]).
+/// The description a drawing of `doc` shows of the location or function with key `key`: the one in its language, else the
+/// first there is.
 pub(crate) fn description(doc: &Document, aspect: Aspect, key: &str) -> Option<String> {
-    let id = raw(key)?;
-    let descriptions = match aspect {
-        Aspect::Function => &doc.project().function(FunctionId(id))?.descriptions,
-        Aspect::Location => &doc.project().location(LocationId(id))?.descriptions,
-    };
-    Language::of(doc).described(descriptions).map(ToString::to_string).filter(|d| !d.trim().is_empty())
+    let (id, language) = (raw(key)?, Language::of(doc));
+    match aspect {
+        Aspect::Function => doc.project().function(FunctionId(id))?.description(language),
+        Aspect::Location => doc.project().location(LocationId(id))?.description(language),
+    }
+    .map(ToString::to_string)
 }
 
 /// The two colours of a wire, by their names.
@@ -171,7 +174,7 @@ impl Tongue for Language {
         self.say(english).to_string()
     }
     fn said(&self, sentence: &Sentence) -> String {
-        Language::said(*self, sentence)
+        Prints::said(*self, sentence)
     }
 }
 

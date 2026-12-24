@@ -76,7 +76,7 @@ fn tree_commands_through_mcp_record_their_entry_s_op_by_the_agent() {
     assert!(matches!(last.ops.as_slice(), [Op::AddDesignation(_)]), "{:?}", last.ops);
     let entry = c.doc().project().locations[0].clone();
     assert_eq!(entry.code, "+CP1");
-    assert_eq!(entry.description().map(ToString::to_string).as_deref(), Some("Main panel"));
+    assert_eq!(entry.description(ecad_model::Language::English).map(ToString::to_string).as_deref(), Some("Main panel"));
 
     c.exec("designationedit", json!({"aspect": "location", "code": "+CP1", "to": "+CP2"}));
     assert!(matches!(c.log().last().unwrap().ops.as_slice(), [Op::ModifyDesignation { .. }]));

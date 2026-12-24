@@ -113,6 +113,36 @@ fn a_merge_takes_what_is_under_both_and_all_that_stores_them() {
     refused(&mut h, "designationmerge", json!({"aspect": L, "from": "+NEW", "into": "+NEW+CP1"}), "inside it");
 }
 
+/// A description is under the language it is typed in, the drawing language when none is named.
+#[test]
+fn a_description_is_kept_under_its_language() {
+    let mut h = H::new(0x4e9_2710);
+    let held = |h: &mut H, code: &str| {
+        let v = h.run("designations", json!({"aspect": L, "under": code})).unwrap();
+        let e = &v["locations"]["entries"][0];
+        (e["description"].clone(), e["descriptions"].clone())
+    };
+    let german = |h: &mut H| h.run("setdefault", json!({"key": "print.language", "level": "project", "value": "german"})).unwrap();
+    h.run("designationadd", json!({"aspect": L, "code": "+CP1", "description": "Pump frame"})).unwrap();
+    h.run("designationadd", json!({"aspect": L, "code": "+CP2", "description": "Ch\u{e2}ssis", "language": "french"})).unwrap();
+    german(&mut h);
+    assert_eq!(held(&mut h, "+CP1"), (json!("Pump frame"), json!({"english": "Pump frame"})), "the first there is, never nothing");
+    h.run("designationedit", json!({"aspect": L, "code": "+CP1", "description": "Pumpenrahmen"})).unwrap();
+    assert_eq!(held(&mut h, "+CP1"), (json!("Pumpenrahmen"), json!({"english": "Pump frame", "german": "Pumpenrahmen"})));
+
+    // A merge fills only the languages the kept entry lacks.
+    h.run("designationedit", json!({"aspect": L, "code": "+CP2", "language": "english", "description": "Frame"})).unwrap();
+    h.run("designationmerge", json!({"aspect": L, "from": "+CP2", "into": "+CP1"})).unwrap();
+    assert_eq!(held(&mut h, "+CP1").1, json!({"english": "Pump frame", "german": "Pumpenrahmen", "french": "Ch\u{e2}ssis"}));
+
+    // Cleared in one language, the others stay.
+    h.run("designationedit", json!({"aspect": L, "code": "+CP1", "description": null})).unwrap();
+    assert_eq!(held(&mut h, "+CP1"), (json!("Pump frame"), json!({"english": "Pump frame", "french": "Ch\u{e2}ssis"})));
+
+    refused(&mut h, "designationedit", json!({"aspect": L, "code": "+CP1", "language": "french"}), "give `description` too");
+    refused(&mut h, "designationedit", json!({"aspect": L, "code": "+CP1", "language": "latin", "description": "x"}), "language");
+}
+
 /// A cable whose end is only planned at a location uses it, and follows a merge.
 #[test]
 fn a_planned_cable_end_uses_its_location() {

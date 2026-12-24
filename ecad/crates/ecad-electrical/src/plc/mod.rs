@@ -37,7 +37,7 @@ use ecad_model::objects::signal_range::SignalRange;
 use ecad_model::{DeviceId, Document, ObjectRef, PageId, Subject};
 
 use crate::checks::{Check, Fix, Kind, Object, Sentence};
-use crate::language::Language;
+use crate::language::{Language, Prints};
 use rack::{CardType, RackRef};
 
 /// What a PLC Checks row's buttons do, with [`Fix::Plc`].

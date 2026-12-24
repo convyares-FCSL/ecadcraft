@@ -69,7 +69,10 @@ top down, `+SITE+ROOM+CP1`. That is what is shown everywhere.
   stays in that cabinet, wherever the cabinet goes.
 - **Merging** `+R1` into `+R2` moves every user, and puts what is under `+R1` under `+R2`. Where both have a `+CP1`,
   those two are merged as well, and so on down; the answer lists every pair. An enclosure goes along with its location;
-  the merge is refused when two locations merged both have one.
+  the merge is refused when two locations merged both have one. The entry kept takes the descriptions in the languages it
+  has none in.
+- **On two branches:** a code that both added is one entry after the merge of the branches
+  ([History](history.md#one-code-on-both-branches)).
 - **Removing** an entry with others under it needs you to say so, and is refused while any of them is used.
 
 All of it is done in Devices ▸ Structure (below), or typed (see [Command window](#command-window)).
@@ -115,6 +118,19 @@ The ribbon acts on the list you last clicked in.
 - Right-click an entry, or press the Menu key, for all that can be done with it: the moves below, **Merge into…**,
   **Make default** (the project's default), **Show devices** (Devices, searched for that entry: the devices that
   have it or one under it) and **Remove**. What cannot be done now is greyed, with why.
+
+### Descriptions in more than one language
+
+A description belongs to the language it is typed in: English, German or French, the languages ECAD can draw in. The
+drawings, the reports, the PDF, the box labels and the lists show the one in the project's
+[drawing language](pages.md#drawing-language), else the first there is in that order, never nothing.
+
+- The **Description** column of a list, and **Description** in **Properties**, are the drawing language's. While it has none,
+  the one shown stands there, faint in Properties; what you type is added beside it, not over it.
+- Once the project has a description in another language than the one it prints in, **Properties** has **Other languages**,
+  folded, with a field for each. A project with one language shows nothing more.
+- Changing the drawing language moves and translates nothing: each description stays under the language it was typed in. One
+  that has the new language is shown in it at once; the others go on showing the text they have until you type one.
 
 ### Move an entry
 
@@ -218,6 +234,7 @@ designations {"aspect": "location", "under": "+SITE", "search": "CP"}
 designationadd {"aspect": "location", "code": "+SITE+ROOM+CP1"}
 designationadd {"aspect": "location", "code": "+CP2", "parent": "+SITE+ROOM"}
 designationedit {"aspect": "location", "code": "+CP1", "to": "+CP10"}
+designationedit {"aspect": "location", "code": "+CP1", "description": "Pumpenrahmen", "language": "german"}
 designationmove {"aspect": "location", "from": "+SITE+ROOM+CP2", "parent": "+HALL"}
 designationmove {"aspect": "location", "from": "+HALL+CP2", "parent": null}
 designationmerge {"aspect": "location", "from": "+R1", "into": "+R2"}

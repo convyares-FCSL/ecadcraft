@@ -18,7 +18,7 @@ use ecad_canvas::doc::color::Color;
 use ecad_canvas::doc::{Common, Entity, EntityKind, HAlign, Handle, Lineweight, Text, VAlign};
 use ecad_canvas::geom::Vec3;
 use ecad_electrical::checks::{Fill, Sentence};
-use ecad_electrical::language::Language;
+use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::panel::geometry::{Rect, item_point, item_rect};
 use ecad_electrical::panel::layout::{FaceLayout, layout};
 use ecad_electrical::panel::notes::NOTE_LINE;

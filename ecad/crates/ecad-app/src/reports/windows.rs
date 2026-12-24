@@ -3,7 +3,7 @@
 use crate::AppError;
 use crate::shell;
 use crate::shell::app::*;
-use ecad_electrical::language::Language;
+use ecad_electrical::language::{Language, Prints};
 use ecad_engine::reports::commands::{Printbook, PrintbookReply};
 use ecad_model::PageId;
 use ecad_text_macros::tr;

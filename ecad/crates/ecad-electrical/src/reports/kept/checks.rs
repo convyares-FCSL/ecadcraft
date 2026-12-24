@@ -3,6 +3,7 @@
 use super::*;
 use crate::checks::choice::{IgnoredRow, tally};
 use crate::checks::{About, Fill, Sentence};
+use crate::language::{Language, Prints};
 use crate::terminal_strips::checks::accessory_checks;
 
 /// A row per box of `page` drawn inside a box whose location is in another branch of the project's locations: neither
@@ -14,7 +15,7 @@ fn other_branch(doc: &Document, page: PageId, boxes: &[locations::LocBox]) -> Ve
     if placed.len() < 2 {
         return Vec::new();
     }
-    let tree = Tree::of(doc.project(), Aspect::Location);
+    let tree = Tree::of(doc.project(), Language::of(doc), Aspect::Location);
     let in_branch = |l: u128| tree.above(l).len() > 1 || tree.children(Some(l)).next().is_some();
     let around = |b: &locations::LocBox| {
         let holds = |o: &locations::LocBox| o.aid != b.aid && o.area > b.area && b.vertices.iter().all(|p| locations::contains(&o.vertices, *p));

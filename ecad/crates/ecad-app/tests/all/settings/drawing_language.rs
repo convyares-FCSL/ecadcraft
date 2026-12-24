@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use ecad_app::text;
 use ecad_canvas::doc::{Drawing, EntityKind};
+use ecad_electrical::language::Prints;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::terminal_strips::accessories::Acc;
 use ecad_engine::HandleMap;
@@ -189,7 +190,7 @@ fn a_reports_csv_is_in_the_drawing_language_and_the_answer_is_not() {
     assert!(csv(&mut h, "wirelist").contains("Drahtnummer"));
 }
 
-/// A location described in more than one language prints the one of the drawing language, else its first.
+/// A location prints its description in the drawing language, else the first there is.
 #[test]
 fn a_location_prints_its_description_in_the_drawing_language() {
     let (_tmp, mut h) = demo(Deltas::default());
@@ -197,10 +198,10 @@ fn a_location_prints_its_description_in_the_drawing_language() {
     run(&mut h, "setlocation", json!({"device": bank, "value": "+FIELD"}));
     run(&mut h, "newpage", json!({"generated": "fuses"}));
     let mut d = doc(&mut h);
-    let says = |language: Option<&str>, d: &mut Document, words: &[&str]| {
+    let says = |language: Option<&str>, d: &mut Document, words: &[(ecad_model::Language, &str)]| {
         d.edit_parts(|parts| {
             let field = parts.project.locations.iter_mut().find(|l| l.code.as_str() == "+FIELD").expect("+FIELD");
-            field.descriptions = words.iter().map(|w| w.parse().unwrap()).collect();
+            field.descriptions = words.iter().map(|(l, w)| (*l, w.parse().unwrap())).collect();
             parts.display.remove("print.language");
             if let Some(l) = language {
                 parts.display.insert("print.language".into(), l.into());
@@ -209,11 +210,13 @@ fn a_location_prints_its_description_in_the_drawing_language() {
         let pages = printed(d);
         ["Pump skid", "Pumpenrahmen"].map(|w| pages.values().flatten().any(|t| t.contains(w)))
     };
-    let both = ["Pump skid", "Pumpenrahmen"];
+    use ecad_model::Language::{English, German};
+    let both = [(English, "Pump skid"), (German, "Pumpenrahmen")];
     assert_eq!(says(None, &mut d, &both), [true, false]);
     assert_eq!(says(Some("german"), &mut d, &both), [false, true]);
     assert_eq!(says(Some("french"), &mut d, &both), [true, false], "none in French: the first");
     assert_eq!(says(Some("german"), &mut d, &both[..1]), [true, false]);
+    assert_eq!(says(None, &mut d, &both[1..]), [false, true], "German alone is shown in an English project");
 }
 
 /// Settings ▸ Sheet and frame lists the languages and sets the project's; a company standard can hold one, which its

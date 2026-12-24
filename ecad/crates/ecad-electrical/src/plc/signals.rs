@@ -24,7 +24,7 @@ use ecad_model::{DeviceId, Document, Op};
 
 use crate::defaults::plc::SafeState;
 use crate::defaults::{self};
-use crate::language::Language;
+use crate::language::{Language, Prints};
 use crate::plc::iolist::Target;
 use crate::plc::rack::{self, RackRef};
 use ecad_model::objects::plc::{Channel, ChannelKind, ChannelSafety, PlcModule, Signal};

@@ -279,8 +279,8 @@ impl Blanks {
         if t.designations {
             keep(&[Object::Designation], &mut c);
             let p = doc.project();
-            let entries = p.locations.iter().map(|e| e.description().is_none());
-            for no_description in entries.chain(p.functions.iter().map(|e| e.description().is_none())) {
+            let entries = p.locations.iter().map(|e| e.descriptions.is_empty());
+            for no_description in entries.chain(p.functions.iter().map(|e| e.descriptions.is_empty())) {
                 add(&mut c, FieldId::DesignationDescription, no_description);
             }
         }
