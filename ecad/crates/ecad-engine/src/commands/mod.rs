@@ -95,6 +95,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<designation::Designationadd>(),
     Entry::of::<designation::Designationedit>(),
     Entry::of::<designation::Designationmerge>(),
+    Entry::of::<designation::Designationmove>(),
     Entry::of::<designation::Designationremove>(),
     Entry::of::<level::Terminalblocklabel>(),
     Entry::of::<level::Toposition>(),

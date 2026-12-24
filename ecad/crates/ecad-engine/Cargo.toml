@@ -57,6 +57,8 @@ ecad-model = { workspace = true, features = ["verify-invariants"] }
 ecad-canvas = { workspace = true, features = ["view"] }
 # This crate's own tests see `apply_ops` and the test project builder.
 ecad-engine = { path = ".", features = ["test-ops", "test-support"] }
+# The tests of saving on a network drive make one go and come back.
+ecad-store = { workspace = true, features = ["fault-injection"] }
 # The update-map tests count how often a page's texts are worked out.
 ecad-electrical = { workspace = true, features = ["test-counts"] }
 # Each test that writes files gets a folder of its own (removed when dropped).

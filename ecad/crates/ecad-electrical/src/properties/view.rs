@@ -210,6 +210,7 @@ fn before(doc: &Document, effect: &Effect<'_>, objects: &mut Option<BTreeSet<Obj
         | Effect::Folder { .. }
         | Effect::Settings { .. }
         // A code renamed in the project's list shows on every object storing it.
+        | Effect::Designation { .. }
         | Effect::Project { .. }
         // An aid has no `ObjectRef`: the panel reads its selection again.
         | Effect::Aid { .. }
@@ -248,6 +249,7 @@ fn extension(doc: &Document, effect: &Effect<'_>, out: &mut BTreeSet<ObjectRef>)
         | Effect::FieldRule { .. }
         | Effect::CheckChoice
         | Effect::BomOrder
+        | Effect::Designation { .. }
         | Effect::Project { .. }
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }

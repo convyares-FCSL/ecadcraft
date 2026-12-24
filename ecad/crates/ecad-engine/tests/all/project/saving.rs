@@ -9,21 +9,22 @@ use crate::common::{H, close_all, pts, small_project, tmp_dir};
 use ecad_canvas::Session;
 use ecad_engine::project::autosave::{AT_MOST, IDLE_AFTER, RETRY_AFTER, Saving};
 use ecad_engine::{Persistence, ProjectHandle};
+use ecad_store::dev::drive::Drive;
 use serde_json::{Value, json};
 
 /// A project with a file, a settings folder of its own and a clock the test moves.
-struct Kept {
-    h: H,
-    dir: PathBuf,
-    path: String,
-    now: Instant,
+pub(super) struct Kept {
+    pub(super) h: H,
+    pub(super) dir: PathBuf,
+    pub(super) path: String,
+    pub(super) now: Instant,
 }
 
 fn settings(dir: &Path) -> ecad_engine::cables::views::Settings {
     ecad_engine::cables::views::Settings::at(dir.join("settings"))
 }
 
-fn open(dir: &Path, path: &str) -> (H, String) {
+pub(super) fn open(dir: &Path, path: &str) -> (H, String) {
     ecad_engine::install();
     let mut s = Session::empty();
     let (project, summary) = ProjectHandle::open_file_in(&mut s, path, 91, settings(dir)).unwrap();
@@ -31,7 +32,7 @@ fn open(dir: &Path, path: &str) -> (H, String) {
 }
 
 impl Kept {
-    fn new(tag: &str, seed: u64) -> Kept {
+    pub(super) fn new(tag: &str, seed: u64) -> Kept {
         let dir = tmp_dir(tag);
         let (mut h, ..) = small_project(seed);
         h.cfg(|p| {
@@ -43,19 +44,19 @@ impl Kept {
         Kept { h, dir, path, now: Instant::now() }
     }
 
-    fn wire(&mut self, i: usize) {
+    pub(super) fn wire(&mut self, i: usize) {
         let y = 50.0 + 5.0 * i as f64;
         self.h.run("wire", json!({"points": pts(&[(0.0, y), (30.0, y)])})).unwrap();
     }
 
     /// The window's frame, `later` after the last one.
-    fn frame(&mut self, later: Duration) -> Option<Duration> {
+    pub(super) fn frame(&mut self, later: Duration) -> Option<Duration> {
         self.now += later;
         self.h.project.autosave(&mut self.h.s, self.now)
     }
 
     /// Frames until nothing waits or a write failed.
-    fn idle(&mut self) -> Saving {
+    pub(super) fn idle(&mut self) -> Saving {
         self.frame(Duration::ZERO);
         self.frame(IDLE_AFTER);
         for _ in 0..2000 {
@@ -69,19 +70,19 @@ impl Kept {
         panic!("the write never ended");
     }
 
-    fn saving(&mut self) -> Saving {
+    pub(super) fn saving(&mut self) -> Saving {
         self.h.p(|p| p.saving())
     }
 
     /// The session ends as a kill leaves it, and the project is opened again from `path`.
-    fn crash_and_open(self, path: &str) -> (H, String) {
+    pub(super) fn crash_and_open(self, path: &str) -> (H, String) {
         let Kept { h, dir, .. } = self;
         drop(h);
         open(&dir, path)
     }
 
     /// What a copy of the file alone, made now, opens as.
-    fn in_the_file(&self) -> ecad_model::Document {
+    pub(super) fn in_the_file(&self) -> ecad_model::Document {
         let copy = self.dir.join("copy.ecad");
         std::fs::copy(&self.path, &copy).unwrap();
         let (mut h, _) = open(&self.dir.join("elsewhere"), &copy.display().to_string());
@@ -89,7 +90,7 @@ impl Kept {
     }
 }
 
-fn beside(path: &str) -> PathBuf {
+pub(super) fn beside(path: &str) -> PathBuf {
     ecad_file::journal::beside(Path::new(path))
 }
 
@@ -250,10 +251,21 @@ const FAULTS: &[Fault] = &[
         },
         None,
     ),
+    // Windows does not let the folder of an open file be renamed: there only the next one is tried.
+    #[cfg(not(windows))]
     (
         "the folder is gone",
         |p| std::fs::rename(p.parent().unwrap(), p.parent().unwrap().with_extension("gone")).unwrap(),
         Some(|p| std::fs::rename(p.parent().unwrap().with_extension("gone"), p.parent().unwrap()).unwrap()),
+    ),
+    (
+        "the folder cannot be reached",
+        |p| {
+            let drive = Drive::at(p.parent().unwrap());
+            drive.go();
+            std::mem::forget(drive);
+        },
+        Some(|p| drop(Drive::at(p.parent().unwrap()))),
     ),
 ];
 

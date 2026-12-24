@@ -472,7 +472,7 @@ fn absorb(into: &mut Planned, x: Planned) {
 
 /// The code of entry `key` of aspect `a`, also when `pending` adds it in this transaction.
 fn code_with(doc: &Document, pending: &Pending, a: Aspect, key: &str) -> String {
-    designations::code_of(doc, a, key).or_else(|| pending.new_codes.iter().rev().find(|(x, _)| *x == a).map(|(_, c)| c.clone())).unwrap_or_default()
+    pending.code_of(doc, a, key).unwrap_or_default()
 }
 
 /// `pageprops`: the ops writing `change` to `page`.

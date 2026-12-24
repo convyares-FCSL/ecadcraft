@@ -14,6 +14,7 @@
 
 use ecad_model::{Document, PageId};
 
+use crate::language::Language;
 use crate::plc::overview::{self, Tile, TileKind};
 use crate::plc::{CardData, iolist, kept::Plc};
 
@@ -129,12 +130,12 @@ fn joined(parts: impl IntoIterator<Item = Option<String>>) -> String {
 
 /// `Node -A01 · Head CPU · Location +CP1 · Network Line 1 · Address 192.168.0.10 · Manufacturer Acme`: what is not set is
 /// left out.
-pub fn node_heading(node: Option<&crate::plc::RackData>) -> String {
-    let Some(n) = node else { return "In no node".to_string() };
-    let said = |name: &str, v: &Option<String>| v.as_ref().map(|v| format!("{name} {v}"));
+pub fn node_heading(lang: Language, node: Option<&crate::plc::RackData>) -> String {
+    let Some(n) = node else { return lang.say("In no node").to_string() };
+    let said = |name: &str, v: &Option<String>| v.as_ref().map(|v| format!("{} {v}", lang.say(name)));
     joined([
-        Some(format!("Node {}", n.tag)),
-        Some(format!("Head {}", n.ty.shown())),
+        Some(format!("{} {}", lang.say("Node"), n.tag)),
+        Some(format!("{} {}", lang.say(overview::HEAD), lang.say(n.ty.shown()))),
         said("Location", &n.location),
         said("Network", &n.network),
         said("Address", &n.address),
@@ -143,14 +144,14 @@ pub fn node_heading(node: Option<&crate::plc::RackData>) -> String {
 }
 
 /// `Slot 2 · -A03 · DQ 16 · Acme · <part number> · 9 used, 1 reserved, 6 spare`.
-pub fn slot_heading(plc: &Plc, card: &CardData) -> String {
+pub fn slot_heading(lang: Language, plc: &Plc, card: &CardData) -> String {
     joined([
-        plc.node_of(card).map(|_| card.slot.map_or_else(|| "No slot".to_string(), |s| format!("Slot {s}"))),
+        plc.node_of(card).map(|_| card.slot.map_or_else(|| lang.say("No slot").to_string(), |s| lang.said(&overview::slot_words(s)))),
         Some(card.tag.clone()),
-        Some(card.summary()),
+        Some(card.summary_in(lang)),
         card.maker.clone(),
         card.part_number.clone(),
-        Some(card.counts().words()),
+        Some(lang.said(&card.counts().words())),
     ])
 }
 
@@ -219,12 +220,12 @@ pub(crate) fn rack_sheets(doc: &Document, page: PageId, plc: &Plc) -> usize {
 }
 
 /// `-A01 · CPU · <part number> · 32 slots, 6 used`.
-pub fn rack_heading(plc: &Plc, rack: &crate::plc::RackData) -> String {
-    let mut parts = vec![rack.tag.clone(), rack.ty.shown().to_string()];
+pub fn rack_heading(lang: Language, plc: &Plc, rack: &crate::plc::RackData) -> String {
+    let mut parts = vec![rack.tag.clone(), lang.say(rack.ty.shown()).to_string()];
     if let Some(p) = &rack.part_number {
         parts.push(p.clone());
     }
-    parts.push(plc.slot_count(rack).words());
+    parts.push(lang.said(&plc.slot_count(rack).words()));
     parts.join(" \u{b7} ")
 }
 
@@ -293,6 +294,7 @@ impl RackPlaces {
             | Effect::FieldRule { .. }
             | Effect::CheckChoice
             | Effect::BomOrder
+            | Effect::Designation { .. }
             | Effect::Project { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
@@ -327,20 +329,21 @@ pub(crate) fn rack_csv(doc: &Document, plc: &Plc) -> Option<crate::reports::Tabl
     if plc.racks.is_empty() && plc.cards.is_empty() {
         return None;
     }
-    let c = |t: String| Cell { text: t, flag: None };
+    let lang = Language::of(doc);
+    let c = |t: String| Cell::ok(t);
     let mut rows = Vec::new();
     let mut push = |rack: &str, t: &Tile| {
         // What it is and what it is for, each on its own: a tile shows one or the other.
         let (ty, description) = match t.kind {
-            TileKind::Rack(r) => plc.racks.get(&r).map(|r| (r.ty.shown().to_string(), r.description.clone())),
-            TileKind::Card(x) => plc.cards.get(&x).map(|x| (x.type_name.clone(), x.description.clone())),
+            TileKind::Rack(r) => plc.racks.get(&r).map(|r| (lang.say(r.ty.shown()).to_string(), r.description.clone())),
+            TileKind::Card(x) => plc.cards.get(&x).map(|x| (x.type_shown(lang).to_string(), x.description.clone())),
             TileKind::Free => None,
         }
         .map_or_else(Default::default, |(ty, d)| (ty, d.unwrap_or_default()));
         rows.push(vec![
             c(rack.to_string()),
             c(match t.kind {
-                TileKind::Rack(_) => t.head.clone(),
+                TileKind::Rack(_) => lang.say(&t.head).to_string(),
                 TileKind::Card(_) | TileKind::Free => t.slot.map(|s| s.to_string()).unwrap_or_default(),
             }),
             c(if t.kind == TileKind::Free { String::new() } else { t.tag.clone() }),

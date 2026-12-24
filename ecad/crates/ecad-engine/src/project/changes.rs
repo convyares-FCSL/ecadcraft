@@ -355,15 +355,18 @@ impl Project {
     }
 
     /// What extends a transaction on the project as it is: the wire numbers of the nets it touched, and the titles of strip
-    /// pages whose strip has a new tag; with `numbering` only (a Restore and a merge record exactly the state they bring back).
+    /// pages whose strip has a new tag, and of the pages ECAD titled when the drawing language is another; with
+    /// `numbering` only (a Restore and a merge record exactly the state they bring back).
     pub(super) fn extending(&self, numbering: bool) -> impl Fn(&ecad_model::Document, &[Op]) -> Vec<Op> + use<> {
         let titled = ecad_electrical::terminal_strips::pages::titled_by_strip(self.ledger.document());
+        let in_language = ecad_electrical::language::titled(self.ledger.document());
         move |d: &ecad_model::Document, o: &[Op]| {
             if !numbering {
                 return Vec::new();
             }
             let mut more = ecad_model::connectivity::wiring::assign(d, o);
             more.extend(ecad_electrical::terminal_strips::pages::titles_followed(d, &titled));
+            more.extend(ecad_electrical::language::titles_followed(d, &in_language));
             more
         }
     }

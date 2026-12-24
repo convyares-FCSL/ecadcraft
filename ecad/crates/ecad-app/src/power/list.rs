@@ -175,11 +175,12 @@ impl TableSource for CurrentSource {
         let Some(l) = self.lines.get(k) else { return Cell::Empty };
         let r = &l.row;
         match col {
-            SOURCE if self.flat || self.above_only => Cell::Tree { depth: 0, open: None, text: r.source.clone() },
+            SOURCE if self.flat || self.above_only => Cell::Tree { depth: 0, open: None, text: r.source.clone(), set: false },
             SOURCE => Cell::Tree {
                 depth: u16::try_from(r.depth).unwrap_or(u16::MAX),
                 open: l.branches.then(|| !self.folded.contains(&l.key)),
                 text: r.source.clone(),
+                set: false,
             },
             TYPE => Cell::read(crate::text::label(&r.r#type)),
             POTENTIAL => Cell::read(r.potential.clone().unwrap_or_else(|| DASH.into())),
@@ -372,7 +373,7 @@ impl CardSize {
                 n: 0,
                 qty: "1".into(),
                 description: own(e.part.description.as_ref().map(|d| d.as_str())),
-                described: ecad_electrical::panel::enclosure_description(e),
+                described: crate::text::said(&ecad_electrical::panel::enclosure_description(e)),
                 maker: own(e.part.maker()),
                 part_number: own(e.part.part_number()),
                 supplier: own(e.part.supplier()),

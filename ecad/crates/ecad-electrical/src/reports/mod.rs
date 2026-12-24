@@ -56,7 +56,7 @@ use ecad_model::objects::loose_part::Pack;
 use ecad_model::objects::parts::OnBom;
 use ecad_model::{CableId, DeviceId, Document, EnclosureId, LoosePartId, ObjectRef, Op, PageId, PanelItemId, Pt, RepresentationId, Subject, WireId};
 
-use crate::checks::{Check, Fix, Kind, Object};
+use crate::checks::{Check, Fix, Kind, Object, Sentence};
 use crate::error::CmdError;
 use crate::locations::{self, BoxCache, Located};
 use crate::reports::bom::Qty;
@@ -248,6 +248,8 @@ pub struct Entry {
     pub spans: Vec<String>,
     pub location: Option<String>,
     pub description: Option<String>,
+    /// The words of `description`, when ECAD worked them out: they print in the drawing language.
+    pub worked: Option<Sentence>,
     /// Whether `description` is the part's own words, not its device's or its symbol's.
     pub described: bool,
     pub maker: Option<String>,
@@ -534,6 +536,8 @@ pub struct BomRow {
     pub devices: Vec<DeviceId>,
     /// Its part's own words, else what every device in it says ([`Words`]); `None` when they say different things.
     pub description: Option<String>,
+    /// The words of `description`, when ECAD worked them out: they print in the drawing language.
+    pub worked: Option<Sentence>,
     /// Whether `description` is the part's own words, not a device's or a default.
     pub described: bool,
     pub maker: Option<String>,
@@ -577,6 +581,7 @@ pub struct Words {
     maker: Option<String>,
     part_number: Option<String>,
     description: Option<String>,
+    worked: Option<Sentence>,
     /// Whether `description` is the part's own words.
     described: bool,
 }
@@ -596,6 +601,8 @@ fn most<'a>(v: impl Iterator<Item = &'a str>) -> Option<String> {
 
 /// The word people read for a quantity counted in pieces.
 pub(crate) const EACH: &str = "each";
+/// A part line under its device.
+const NESTED: &str = "  \u{21b3} {description}";
 
 impl BomRow {
     /// The part it buys ([`PartKey::of`]).
@@ -673,14 +680,14 @@ impl BomRow {
     }
 
     /// The whole packs of `size` that cover its Qty: `3 packs of 5`, `2 \u{d7} 100 m`; its Qty when bought singly.
-    fn in_packs(&self, size: Pack) -> String {
+    fn in_packs(&self, size: Pack) -> Sentence {
         if size == Pack::MIN || self.qty.0 == 0 {
-            return self.qty_text();
+            return Sentence::subject(self.qty_text());
         }
         match (self.qty.0.div_ceil(1000 * u64::from(size.get())), self.metres) {
-            (n, true) => format!("{n} \u{d7} {size} m"),
-            (1, false) => format!("1 pack of {size}"),
-            (n, false) => format!("{n} packs of {size}"),
+            (n, true) => Sentence::subject(format!("{n} \u{d7} {size} m")),
+            (1, false) => Sentence::new("1 pack of {size}").with("size", size.to_string()),
+            (n, false) => Sentence::new("{n} packs of {size}").with("n", n).with("size", size.to_string()),
         }
     }
 
@@ -691,7 +698,7 @@ impl BomRow {
             return Vec::new();
         }
         let words = |size: Pack| {
-            let text = self.in_packs(size);
+            let text = self.in_packs(size).english();
             if size == Pack::MIN && !self.metres && self.stock.is_none() { format!("{text} {EACH}") } else { text }
         };
         self.sizes().into_iter().map(|size| (OrderQty::PacksOf(size), words(size))).collect()
@@ -707,7 +714,7 @@ impl BomRow {
     pub fn order_said(&self, text: &str) -> Option<OrderQty> {
         let bare = |t: &str| t.to_lowercase().replace('x', "\u{d7}").split_whitespace().collect::<String>();
         let t = bare(text);
-        let names = |s: &Pack| t == format!("packsof{s}") || t == format!("packof{s}") || *s != Pack::MIN && t == bare(&self.in_packs(*s));
+        let names = |s: &Pack| t == format!("packsof{s}") || t == format!("packof{s}") || *s != Pack::MIN && t == bare(&self.in_packs(*s).english());
         if let Some(size) = self.sizes().into_iter().find(names) {
             return Some(OrderQty::PacksOf(size));
         }
@@ -727,16 +734,22 @@ impl BomRow {
 
     /// The Order qty: the one typed, else the packs that cover its Qty.
     pub fn order_text(&self) -> String {
-        self.own_order().map_or_else(|| self.in_packs(self.size()), |o| o.amount.text(self.metres))
+        self.ordered().english()
+    }
+
+    fn ordered(&self) -> Sentence {
+        self.own_order().map_or_else(|| self.in_packs(self.size()), |o| Sentence::subject(o.amount.text(self.metres)))
     }
 
     /// The Order qty as it prints: one typed for another Qty says for which.
-    pub fn order_printed(&self) -> String {
-        let text = self.order_text();
+    pub fn order_printed(&self) -> Sentence {
+        let order = self.ordered();
         match self.order_changed().map(|o| o.typed_for) {
-            None => text,
-            Some(None) => format!("{text} (typed with no Qty)"),
-            Some(Some(q)) => format!("{text} (typed for {q}{})", if self.metres { " m" } else { "" }),
+            None => order,
+            Some(None) => Sentence::new("{order} (typed with no Qty)").with("order", order),
+            Some(Some(q)) => {
+                Sentence::new("{order} (typed for {qty})").with("order", order).with("qty", format!("{q}{}", if self.metres { " m" } else { "" }))
+            }
         }
     }
 
@@ -746,7 +759,7 @@ impl BomRow {
             return self.words.clone();
         }
         let (maker, part_number) = (self.maker.clone(), self.part_number.clone());
-        vec![Words { maker, part_number, description: self.description.clone(), described: self.described }]
+        vec![Words { maker, part_number, description: self.description.clone(), worked: self.worked.clone(), described: self.described }]
     }
 
     /// Writes the part as its lines do: the manufacturer and part number as most of them spell it, and the part's own
@@ -761,6 +774,7 @@ impl BomRow {
             let one = said().map(str::to_lowercase).collect::<BTreeSet<_>>().len() == 1;
             one.then(|| most(said())).flatten()
         });
+        self.worked = words.iter().find(|w| w.description == self.description).and_then(|w| w.worked.clone());
         self.words = words;
     }
 
@@ -808,11 +822,12 @@ impl BomRow {
     }
 
     /// What its quantity counts: `m`, a stock length (`length of 2 m`), else `each`, on the page and in the CSV alike.
-    pub fn unit_text(&self) -> String {
-        if let Some(s) = &self.stock {
-            return format!("length of {} m", s.length);
+    pub fn unit_said(&self) -> Sentence {
+        match &self.stock {
+            Some(s) => Sentence::new("length of {length} m").with("length", s.length.to_string()),
+            None if self.metres => Sentence::subject("m"),
+            None => Sentence::new(EACH),
         }
-        if self.metres { "m".into() } else { EACH.into() }
     }
 
     /// The Qty cell as the window and the BOM page show it: `4`, `5.6 m`, `2 × 2 m` (two pieces of 2 m).
@@ -838,18 +853,19 @@ impl BomRow {
         self.description.clone().or_else(|| (self.words.len() > 1).then(String::new))
     }
 
-    /// The Description as shown, `None` when none was typed: a nested line indented with `\u{21b3}` and its kit.
-    pub fn description_text(&self) -> Option<String> {
-        let d = match (self.description_said(), self.line) {
-            (Some(d), _) => d,
-            (None, Some(_)) => String::new(),
-            (None, None) => return None,
-        };
-        Some(match (self.line, &self.kit) {
-            (Some(_), Some(k)) => format!("  \u{21b3} {d} (kit: {k})"),
-            (Some(_), None) => format!("  \u{21b3} {d}"),
+    /// Its description as words: what a person typed as it is, what ECAD worked out to be translated.
+    fn description_words(&self) -> Sentence {
+        self.worked.clone().unwrap_or_else(|| Sentence::subject(self.description_said().unwrap_or_default()))
+    }
+
+    /// The Description as shown: a nested line indented with `\u{21b3}` and its kit.
+    pub fn description_shown(&self) -> Sentence {
+        let d = self.description_words();
+        match (self.line, &self.kit) {
+            (Some(_), Some(k)) => Sentence::new("  \u{21b3} {description} (kit: {kit})").with("description", d).with("kit", k.as_str()),
+            (Some(_), None) => Sentence::new(NESTED).with("description", d),
             _ => d,
-        })
+        }
     }
 }
 
@@ -887,25 +903,39 @@ pub struct Table {
 pub struct Cell {
     pub text: String,
     pub flag: Option<String>,
+    /// The words of `text`, when they are ECAD's own: they print in the drawing language ([`crate::language::Language::table`]).
+    pub said: Option<Sentence>,
 }
 
 impl Cell {
-    fn ok(t: impl Into<String>) -> Cell {
-        Cell { text: t.into(), flag: None }
+    pub(crate) fn ok(t: impl Into<String>) -> Cell {
+        Cell { text: t.into(), flag: None, said: None }
+    }
+    /// `?`, and why.
+    pub(crate) fn unknown(why: String) -> Cell {
+        Cell { text: "?".into(), flag: Some(why), said: None }
+    }
+    /// Words of ECAD's own.
+    pub(crate) fn said(s: Sentence) -> Cell {
+        Cell { text: s.english(), flag: None, said: Some(s) }
+    }
+    /// One word of ECAD's own, or nothing.
+    pub(crate) fn word(english: &'static str) -> Cell {
+        if english.is_empty() { Cell::default() } else { Cell::said(Sentence::new(english)) }
     }
     /// A value the row's entries must agree on: blank when none has one, `?` and flagged when
     /// they differ.
     fn agreed(v: Option<&Agreed>) -> Cell {
         match v {
             Some(Agreed::All(t)) => Cell::ok(t.clone()),
-            Some(Agreed::Differ(why)) => Cell { text: "?".into(), flag: Some(why.clone()) },
+            Some(Agreed::Differ(why)) => Cell { text: "?".into(), flag: Some(why.clone()), said: None },
             None => Cell::ok(String::new()),
         }
     }
     fn opt(v: &Option<String>, why: impl FnOnce() -> String) -> Cell {
         match v {
             Some(t) => Cell::ok(t.clone()),
-            None => Cell { text: "?".into(), flag: Some(why()) },
+            None => Cell { text: "?".into(), flag: Some(why()), said: None },
         }
     }
 }
@@ -1152,21 +1182,20 @@ impl Scope {
             // An underlay is a drawing, never a BOM item.
             Effect::Underlay { .. } | Effect::Image { .. } | Effect::PlacedImage { .. } => {}
             Effect::Project { before, after } => {
-                use crate::locations::designations::{Aspect, changed_codes, default_key};
-                if before.locations != after.locations || before.functions != after.functions {
-                    self.lists = true;
-                }
+                use crate::locations::designations::{Aspect, default_key};
                 // An item without its own location shows the project's.
                 if default_key(before, Aspect::Location) != default_key(after, Aspect::Location) {
                     self.project_location = true;
                 }
-                // A rename in the project's list re-keys its users' rows.
-                for a in Aspect::ALL {
-                    for k in changed_codes(before, after, a) {
-                        // The cables planning an end there show its new code.
-                        self.cables.extend(crate::cables::planning(doc, &k));
-                        self.renamed.insert(k);
-                    }
+            }
+            Effect::Designation { .. } => {
+                use crate::locations::designations::{Aspect, changed_entries};
+                self.lists = true;
+                // A rename or a move re-keys the rows of its users, and of those of every entry under it.
+                for k in Aspect::ALL.into_iter().flat_map(|a| changed_entries(doc, effect, a)) {
+                    // The cables planning an end there show its new code.
+                    self.cables.extend(crate::cables::planning(doc, &k));
+                    self.renamed.insert(k);
                 }
             }
             // A standard's value of a registry key reaches the same views.
@@ -1459,6 +1488,7 @@ fn connector_rows(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Vec<BomR
             tags: if named { vec![h.tag] } else { Vec::new() },
             devices: vec![c],
             description: h.description,
+            worked: h.worked,
             described: h.described,
             maker: h.maker,
             part_number: h.part_number,

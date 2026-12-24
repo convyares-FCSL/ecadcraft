@@ -406,6 +406,7 @@ pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, u
             w.sheets = Some(*sheets);
         }
     }
+    let lang = ecad_electrical::language::Language::of(b.doc);
     for slot in &LISTS {
         if b.chosen.as_ref().is_some_and(|c| !c.contains(slot.id)) {
             st.not_included.push((slot.id.into(), "Not chosen.".into()));
@@ -413,10 +414,11 @@ pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, u
         }
         match (slot.build)(b.doc, b.reports) {
             Some(t) => {
-                put(dir, slot.id, format!("{base}{}", slot.suffix), ecad_electrical::reports::csv(&t, true).as_bytes(), &mut st.files)?;
+                let (rows, flagged) = (t.rows.len(), t.flagged());
+                put(dir, slot.id, format!("{base}{}", slot.suffix), ecad_electrical::reports::csv(&lang.table(t), true).as_bytes(), &mut st.files)?;
                 if let Some(w) = st.files.last_mut() {
-                    w.rows = Some(t.rows.len());
-                    w.flagged = Some(t.flagged());
+                    w.rows = Some(rows);
+                    w.flagged = Some(flagged);
                 }
                 st.lists += 1;
             }
@@ -424,9 +426,10 @@ pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, u
         }
     }
     let t = checks_table(b.doc, b.rows, &b.rows.left_out(b.doc), b.accepted);
-    put(dir, "checks", format!("{base} checks.csv"), ecad_electrical::reports::csv(&t, true).as_bytes(), &mut st.files)?;
+    let rows = t.rows.len();
+    put(dir, "checks", format!("{base} checks.csv"), ecad_electrical::reports::csv(&lang.table(t), true).as_bytes(), &mut st.files)?;
     if let Some(w) = st.files.last_mut() {
-        w.rows = Some(t.rows.len());
+        w.rows = Some(rows);
     }
     Ok(st)
 }

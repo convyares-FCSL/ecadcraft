@@ -147,8 +147,8 @@ dimensions and pages (its overview and detail pages), in one transaction; the de
 besides the layout (text, a line) is refused (`+CP1's panel layout page has drawing on it. Delete that first,
 then the enclosure.`) and writes nothing.
 
-A location with an enclosure is in use: `designationremove` refuses it (`+CP1 has an enclosure. Delete it first …`), **Remove unused** leaves it, and merging it into another location is refused; merge
-the other way.
+A location with an enclosure is in use: `designationremove` refuses it (`+CP1 has an enclosure. Delete it first …`), **Remove unused** leaves it. Merged into another location, it
+takes its enclosure along; the merge is refused when both have one.
 
 ## Draw by clicks
 

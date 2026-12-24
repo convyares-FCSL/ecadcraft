@@ -272,6 +272,8 @@ pub enum IdOf {
 /// What the window itself does for an [`Params::App`] action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum App {
+    /// A command of Devices \u{25b8} Structure on the entry picked there.
+    Structure(crate::commands::ribbon::StructureRun),
     /// Back to selecting: end the running command.
     Select,
     /// Select the object and show the right panel (the inspector).
@@ -1026,6 +1028,22 @@ pub const ACTIONS: &[Action] = &[
         Icon::Devices,
         &["main symbol", "additional main symbol"],
     ),
+    search_only(
+        "structure.moveup",
+        "designationmove",
+        Params::App(App::Structure(crate::commands::ribbon::StructureRun::MoveUp)),
+        "Move up a level",
+        Icon::Move,
+        &["promote", "outdent", "location", "function", "structure"],
+    ),
+    search_only(
+        "structure.moveunder",
+        "designationmove",
+        Params::App(App::Structure(crate::commands::ribbon::StructureRun::MoveUnder)),
+        "Move under the one above",
+        Icon::Move,
+        &["demote", "indent", "location", "function", "structure"],
+    ),
     search_only("wire.busbar", "busbar", Params::App(App::MakeBusbar), "Make busbar", Icon::Connect, &["busbar", "comb busbar", "bar"]),
     search_only("device.deleteany", "ecaddelete", Params::App(App::Template), "Delete electrical object", Icon::Delete, &["remove"]),
     search_only("object.setprop", "setprop", Params::App(App::Template), "Set property", Icon::Properties, &["tag", "description"]),
@@ -1234,10 +1252,10 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("conflicts", "The prompt strip's conflict list: Move and Leave"),
     ("setfunction", "Inspector ▸ Device: Function row"),
     ("designations", "Settings ▸ Project info: Functions and locations"),
-    ("designationadd", "Settings ▸ Project info: + Add"),
-    ("designationedit", "Settings ▸ Project info: a code or description cell"),
-    ("designationmerge", "Settings ▸ Project info: Merge into…"),
-    ("designationremove", "Settings ▸ Project info: Remove"),
+    ("designationadd", "Devices ▸ Structure: Add, and an entry's menu"),
+    ("designationedit", "Devices ▸ Structure: a code or description cell"),
+    ("designationmerge", "Devices ▸ Structure: Merge into"),
+    ("designationremove", "Devices ▸ Structure: Remove"),
     ("setdefault", "Settings ▸ Standards"),
     // The standard header and the style detail on Settings ▸ Standards.
     ("standard", "Settings ▸ Standards: the standard header"),

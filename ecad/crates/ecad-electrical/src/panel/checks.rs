@@ -34,7 +34,7 @@ use ecad_model::document::effect::Effect;
 
 /// The location code of enclosure `enc` (`+CP1`).
 pub fn code(doc: &Document, enc: &Enclosure) -> String {
-    doc.project().location(enc.location).map_or_else(|| enc.location.short(), |l| l.code.to_string())
+    doc.project().location_designation(enc.location).unwrap_or_else(|| enc.location.short())
 }
 
 pub(crate) fn face_word(face: Face) -> Fill {
@@ -137,6 +137,7 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
         | Effect::Device { .. }
         | Effect::Wire { .. }
         | Effect::ConnectionPoint { .. }
+        | Effect::Designation { .. }
         | Effect::Project { .. }
         | Effect::Prop { .. }
         | Effect::Settings { .. }
@@ -442,8 +443,8 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
         }
         if doc.devices().contains_key(&f.device) && crate::locations::location_id(doc, f.device) != Some(enc.location) {
             let other = crate::locations::location_id(doc, f.device)
-                .and_then(|l| doc.project().location(l))
-                .map_or(Fill::own(Fill::Word("no location")), |l| Fill::own(l.code.to_string()));
+                .and_then(|l| doc.project().location_designation(l))
+                .map_or(Fill::own(Fill::Word("no location")), Fill::own);
             row(
                 Kind::FootprintLocation,
                 here,

@@ -255,6 +255,7 @@ impl ReportModels {
             // Added, removed, or both (a move).
             Effect::Page { .. } => true,
             Effect::Prop { object: ObjectRef::Page(_) | ObjectRef::Project | ObjectRef::Standard, key, .. } => key.raw == style,
+            Effect::Designation { .. } => false,
             Effect::Project { before, after } => crate::releases::revisions::issue_changed(before, after),
             Effect::Settings { before, after } => before.sheet != after.sheet,
             Effect::Prop { .. }
@@ -312,6 +313,7 @@ impl ReportModels {
             | Effect::FieldRule { .. }
             | Effect::CheckChoice
             | Effect::BomOrder
+            | Effect::Designation { .. }
             | Effect::Project { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }

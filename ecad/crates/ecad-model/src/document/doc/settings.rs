@@ -201,9 +201,10 @@ impl ProjectSettings {
         self.sheet.filter(|s| s.check().is_ok()).unwrap_or(crate::naming::builtins::builtins().sheet)
     }
 
-    /// The page number step, at least 1: the project's choice, else the built-in.
+    /// The page number step, within its limits: the project's choice, else the built-in.
     pub fn page_number_step(&self) -> u32 {
-        self.page_number_step.unwrap_or_else(|| crate::naming::builtins::builtins().page_number_step).max(1)
+        use crate::naming::builtins::{MAX_PAGE_NUMBER_STEP, builtins};
+        self.page_number_step.unwrap_or_else(|| builtins().page_number_step).clamp(1, MAX_PAGE_NUMBER_STEP)
     }
 
     /// The reference style: the project's choice, else the built-in.

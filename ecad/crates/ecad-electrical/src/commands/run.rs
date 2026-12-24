@@ -350,10 +350,11 @@ pub trait Generic: Request {
     fn run(params: Self::Params, cx: &mut Cx<'_>) -> Result<Outcome<Self::Reply>, CmdError>;
 }
 
-/// What an edit's own ops mean besides: each strip's list of items follows its drawing, and the labels of what left a
+/// What an edit's own ops mean besides: each strip's list of items follows its drawing, the custom types nothing uses go, and the labels of what left a
 /// panel go with it.
 fn follow(doc: &Document, ops: &[Op]) -> Vec<Op> {
     let mut out = crate::terminal_strips::items::follow(doc, ops);
+    out.extend(crate::styles::custom::follow(doc));
     out.extend(crate::panel::commands::labels_follow(doc, ops));
     out
 }

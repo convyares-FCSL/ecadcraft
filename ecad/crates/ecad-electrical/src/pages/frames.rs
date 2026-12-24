@@ -8,6 +8,10 @@ use ecad_model::document::book::Book;
 use ecad_model::document::sheet::SheetSpec;
 use ecad_model::{Document, LengthUnit, ObjectRef, Op, PageId};
 
+use ecad_model::objects::title_block::{Binding, BlockItem, PrintField};
+
+use crate::language::Language;
+use crate::releases::revisions::Column;
 use ecad_model::look::{FrameBlock, FrameDraw, FrameText, Look};
 
 /// The reserved layer of the frame (`ecad.frame`), locked so CADCraft's own commands leave it.
@@ -107,7 +111,9 @@ impl FrameInput {
     pub fn with(doc: &Document, page: PageId, book: &Book, look: &dyn Look, text: FrameText) -> FrameInput {
         let prop = |k: &str| project_text(doc, k).unwrap_or_default();
         let issued = crate::releases::revisions::issued(doc);
-        let rev_columns = crate::releases::revisions::columns(doc);
+        let lang = Language::of(doc);
+        let own_header = |c: Column| Column { header: c.shown(lang).to_string(), ..c };
+        let rev_columns: Vec<Column> = crate::releases::revisions::columns(doc).into_iter().map(own_header).collect();
         let next_page = book.next(page);
         // Checked there, so the frame and the references always use the same sheet:
         // the frame's own sheet first.
@@ -115,7 +121,7 @@ impl FrameInput {
         let draw = look.frame_draw(doc, page);
         // The block may be borrowed from another frame (page, page type, frame).
         let id = ecad_model::document::sheet::title_block_style(doc, page);
-        let block = look.title_block(doc, &id, &sheet, &draw.margins, &text);
+        let block = captioned(look.title_block(doc, &id, &sheet, &draw.margins, &text), lang);
         let (project, newest) = crate::title_blocks::bind::read(doc, &block.layout);
         // The rows the block's tables can show.
         let rows = block
@@ -178,6 +184,21 @@ impl FrameInput {
     }
 }
 
+/// `block` with its captions in `lang`, when it is the built-in one: those of a block a person made are their words.
+fn captioned(mut block: FrameBlock, lang: Language) -> FrameBlock {
+    if !block.builtin || lang == Language::English {
+        return block;
+    }
+    for item in &mut std::sync::Arc::make_mut(&mut block.layout).items {
+        if let BlockItem::Field { label: Some(label), bind, .. } = item {
+            // `Size` over a wire is another word than `Size` of the sheet.
+            let english = if *bind == Binding::Print(PrintField::Sheet) { "Sheet size" } else { label.as_str() };
+            *label = lang.say(english).to_string();
+        }
+    }
+    block
+}
+
 impl FrameInput {
     /// This input with the project's pending flag: the Rev box marked as the
     /// project's `revisions.pending` says.
@@ -230,16 +251,15 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
         // An issue (the Rev box and the table), the project's info, the project's
         // default, or a code the block shows renamed
         Effect::Project { before, after } if crate::releases::revisions::issue_changed(before, after) || before.info != after.info => true,
-        Effect::Project { before, after } => crate::locations::designations::Aspect::ALL.into_iter().any(|a| {
+        Effect::Project { before, after } => crate::locations::designations::Aspect::ALL
+            .into_iter()
+            .any(|a| crate::locations::designations::default_key(before, a) != crate::locations::designations::default_key(after, a)),
+        Effect::Designation { .. } => crate::locations::designations::Aspect::ALL.into_iter().any(|a| {
             let field = match a {
                 crate::locations::designations::Aspect::Function => &shown.function,
                 crate::locations::designations::Aspect::Location => &shown.location,
             };
-            crate::locations::designations::default_key(before, a) != crate::locations::designations::default_key(after, a)
-                || crate::locations::designations::changed_codes(before, after, a).iter().any(|k| {
-                    let old = crate::locations::designations::code_in_project(before, a, k);
-                    old.as_deref().is_some_and(|b| b == field || shown.project.values().any(|v| v == b))
-                })
+            std::iter::once(field).chain(shown.project.values()).any(|v| crate::locations::designations::could_show(effect, a, v))
         }),
         // A project key the block's fields read (its bound key
         // set), and the revision settings; any other key redraws

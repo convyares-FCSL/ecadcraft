@@ -203,6 +203,14 @@ impl Store {
         self.db.settle();
     }
 
+    /// Open the file again on a new handle ([`Database::renew`]).
+    ///
+    /// # Errors
+    /// The file could not be opened, or is still being read.
+    pub fn renew(&self) -> Result<(), StoreError> {
+        Ok(self.db.renew()?)
+    }
+
     /// Engine compaction: returns free pages; drops nothing ECAD stored.
     ///
     /// # Errors

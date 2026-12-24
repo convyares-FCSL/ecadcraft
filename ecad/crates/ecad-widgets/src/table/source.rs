@@ -218,11 +218,13 @@ pub enum Cell {
     /// `open` is `Some` (a click on it reports [`crate::table::TableEvent::Button`] with index 0), then
     /// `text` in bold. Left on the cursor's row folds it and Right unfolds it, reported the same way;
     /// Right on an open row goes to the first row under it, Left on any other row to the row it is under.
-    /// The table keeps no tree: the source leaves out the rows under a folded one.
+    /// The table keeps no tree: the source leaves out the rows under a folded one. With `set`, in a
+    /// [`ColumnKind::Set`] column, the text is drawn as a field and edited in place like [`Cell::Input`].
     Tree {
         depth: u16,
         open: Option<bool>,
         text: String,
+        set: bool,
     },
     /// A share against a limit: a thin bar filled to `value` (1 is full; above 1 it is capped with
     /// an over-end in the error tone), a tick at `mark`, the percent after it. Filled in the accent,
@@ -336,7 +338,7 @@ impl Cell {
                 tone.name().hash(&mut h);
             }
             Cell::Lanes(l) => l.hash(&mut h),
-            Cell::Tree { depth, open, text } => (depth, open, text).hash(&mut h),
+            Cell::Tree { depth, open, text, set } => (depth, open, text, set).hash(&mut h),
             Cell::Meter { value, mark } => (value.to_bits(), mark.to_bits()).hash(&mut h),
             Cell::Buttons(b) => b.hash(&mut h),
             Cell::Toggle(on) | Cell::Check(on) => on.hash(&mut h),
@@ -455,6 +457,21 @@ pub trait TableSource {
     fn row_menu(&self, _key: Self::Key) -> Vec<MenuItem> {
         Vec::new()
     }
+
+    /// What dropping row `key` on row `onto` (`None`: on no row, above or below them) would do. Asked only while a row is
+    /// dragged in a table with [`crate::table::Table::row_drop`].
+    fn drop_onto(&self, _key: Self::Key, _onto: Option<Self::Key>) -> Landing {
+        Landing::Nowhere(String::new())
+    }
+}
+
+/// What dropping a row somewhere does, in words shown at the pointer (empty: nothing to say).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Landing {
+    /// It lands, and this is what that does.
+    There(String),
+    /// It does nothing, and this is why.
+    Nowhere(String),
 }
 
 /// An item of a row's menu: its words, and why it cannot be picked now (`None`: it can).
@@ -462,4 +479,6 @@ pub trait TableSource {
 pub struct MenuItem {
     pub label: String,
     pub greyed: Option<String>,
+    /// The key that does the same on the picked row, as key caps show it.
+    pub key: Option<String>,
 }

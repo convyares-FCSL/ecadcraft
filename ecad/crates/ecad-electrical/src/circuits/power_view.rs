@@ -336,6 +336,7 @@ impl PowerScope {
             | Effect::FieldRule { .. }
             | Effect::CheckChoice
             | Effect::BomOrder
+            | Effect::Designation { .. }
             | Effect::Project { .. }
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }

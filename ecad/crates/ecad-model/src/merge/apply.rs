@@ -227,6 +227,11 @@ pub fn plan(inp: &Inputs<'_>, choices: &BTreeMap<String, Choice>) -> Plan {
                 }
             }
         }
+        // Two entries of one name under one parent, or one whose parent the other side took out.
+        if let Some(p) = m.project.problem() {
+            ctx.problems
+                .push(format!("The merged locations and functions do not fit together: {p}. Choose differently, or change one on its branch first."));
+        }
     }
     let problem = ctx.problems.first().cloned();
     let ignored: Vec<String> = {

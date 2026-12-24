@@ -1,6 +1,7 @@
 //! Tag numbering and the words about a device.
 
 use super::*;
+use crate::checks::Sentence;
 use crate::commands::names::DeviceOrHalf;
 
 /// The highest number each tag prefix has had, from the project's history.
@@ -210,7 +211,13 @@ pub fn description(doc: &Document, c: DeviceId) -> String {
 /// the first symbol it is drawn with: what a device with no description is shown as, worked out when shown and
 /// never stored.
 pub fn symbol_name(doc: &Document, c: DeviceId) -> Option<String> {
-    let named = |d: &Definition| symbols::catalogue::of_definition(d).map_or_else(|| d.name.to_string(), |s| s.name.to_string());
+    symbol_words(doc, c).map(|w| w.english())
+}
+
+/// [`symbol_name`] as words: a built-in symbol's name is ECAD's, any other is as a person typed it.
+pub(crate) fn symbol_words(doc: &Document, c: DeviceId) -> Option<Sentence> {
+    let named =
+        |d: &Definition| symbols::catalogue::of_definition(d).map_or_else(|| Sentence::subject(d.name.to_string()), |s| Sentence::new(s.name));
     let own = doc.devices().get(&c).and_then(|x| x.definition).and_then(|d| doc.definitions().get(&d));
     own.map(named).or_else(|| doc.representations_of(Subject::Device(c)).find_map(|(_, r)| rep_definition(doc, r).map(|(d, _)| named(d))))
 }
@@ -434,14 +441,19 @@ fn tagged(doc: &Document, t: &str) -> Result<Option<DeviceOrHalf>, CmdError> {
 }
 
 /// Whether `place` is what the drawing may print in front of `c`'s tag: its function, the location of the
-/// device or of one of its symbols, or both ([`crate::locations`]).
+/// device or of one of its symbols, or both, each as its full designation or its own level alone
+/// ([`crate::locations::shown_tag`]).
 fn printed_place(doc: &Document, c: DeviceId, place: &str) -> bool {
-    let function = crate::locations::resolve_function(doc, c).value.unwrap_or_default();
-    let mut locations = vec![String::new()];
-    locations.extend(crate::locations::resolve(doc, c).value);
-    locations.extend(doc.representations_of(Subject::Device(c)).filter_map(|(_, r)| crate::locations::rep_location(doc, c, r).value));
+    use crate::locations::designations::{Aspect, code_of, level_of};
+    let written = |a: Aspect, keys: Vec<String>| {
+        let shown = keys.into_iter().flat_map(move |k| [code_of(doc, a, &k), level_of(doc, a, &k)]).flatten();
+        std::iter::once(String::new()).chain(shown).collect::<Vec<_>>()
+    };
+    let functions = written(Aspect::Function, crate::locations::resolve_function(doc, c).key.into_iter().collect());
+    let of_symbols = doc.representations_of(Subject::Device(c)).filter_map(|(_, r)| crate::locations::rep_location(doc, c, r).key);
+    let locations = written(Aspect::Location, crate::locations::resolve(doc, c).key.into_iter().chain(of_symbols).collect());
     let want = place.trim().to_lowercase();
-    locations.iter().any(|l| want == l.to_lowercase() || want == format!("{function}{l}").to_lowercase())
+    functions.iter().any(|f| locations.iter().any(|l| want == format!("{f}{l}").to_lowercase()))
 }
 
 /// A connection point named by `t`: its hex ID, else the name the app prints for it: `-K01:A1`, a terminal's

@@ -74,6 +74,7 @@ impl<'i> DerivedView<Inputs<'i>> for TreeFeed {
             | Effect::Underlay { .. }
             | Effect::Image { .. }
             | Effect::PlacedImage { .. }
+            | Effect::Designation { .. }
             | Effect::Project { .. } => false,
         };
         scope.0 |= touched;

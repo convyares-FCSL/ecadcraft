@@ -165,11 +165,24 @@ pub fn meter(ui: &Ui, rect: Rect, value: f64, mark: f64, bar_h: f32) {
     p.galley(pos2(bar.right() + space::S, rect.center().y - g.size().y / 2.0), g, color(s.text_2));
 }
 
-/// A tree row's cell: indent, a chevron when it folds (`open`), the text in bold. Returns whether
-/// the chevron was clicked.
-fn tree(ui: &mut Ui, rect: Rect, depth: u16, open: Option<bool>, t: &str, id: egui::Id, focused: bool) -> bool {
+/// The least width a tree row's text keeps: deeper levels stop indenting there.
+const TREE_TEXT_MIN: f32 = 72.0;
+
+/// Where a tree row's chevron starts.
+fn tree_left(rect: Rect, depth: u16) -> f32 {
+    let most = rect.right() - TREE_TEXT_MIN - crate::tokens::size::ICON;
+    (rect.left() + space::M + crate::tokens::size::CHEVRON * f32::from(depth)).min(most.max(rect.left()))
+}
+
+/// The part of a tree row's cell its field takes, after the chevron.
+pub(crate) fn tree_field(rect: Rect, depth: u16) -> Rect {
+    rect.with_min_x(tree_left(rect, depth) + crate::tokens::size::ICON)
+}
+
+/// A tree row's indent and, when it folds (`open`), its chevron. Returns where the chevron is, and whether it was clicked.
+fn chevron(ui: &mut Ui, rect: Rect, depth: u16, open: Option<bool>, id: egui::Id, ringed: bool) -> (Rect, bool) {
     let s = crate::SHELL;
-    let left = rect.left() + space::M + crate::tokens::size::CHEVRON * f32::from(depth);
+    let left = tree_left(rect, depth);
     let chevron = Rect::from_min_size(
         pos2(left, rect.center().y - crate::tokens::size::ICON / 2.0),
         vec2(crate::tokens::size::ICON, crate::tokens::size::ICON),
@@ -180,17 +193,14 @@ fn tree(ui: &mut Ui, rect: Rect, depth: u16, open: Option<bool>, t: &str, id: eg
         let name = if open { crate::i18n::t(ui.ctx(), "Fold") } else { crate::i18n::t(ui.ctx(), "Unfold") };
         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
         let icon = if open { crate::tokens::Icon::ChevronDown } else { crate::tokens::Icon::ChevronRight };
-        crate::icons::paint(ui.painter(), chevron, icon, color(if r.hovered() || focused { s.text } else { s.text_3 }));
-        if focused {
+        crate::icons::paint(ui.painter(), chevron, icon, color(if r.hovered() || ringed { s.text } else { s.text_3 }));
+        if ringed {
             let ring = chevron.expand(space::XXS);
             ui.painter().rect_stroke(ring, corner(radius::FIELD), Stroke::new(line::FOCUS_RING_PX, color(s.accent_text)), StrokeKind::Outside);
         }
         clicked = r.clicked();
     }
-    let x = chevron.right() + space::XS;
-    let g = fitted(ui, t, ui_type::BODY_EMPHASIS, color(s.text), (rect.right() - x - space::M).max(0.0));
-    ui.painter().galley(pos2(x, rect.center().y - g.size().y / 2.0), g, color(s.text));
-    clicked
+    (chevron, clicked)
 }
 
 /// `picture` in the middle of `rect`, whole and in its own shape, on the sheet's paper, so that a see-through one is
@@ -300,8 +310,16 @@ pub(crate) fn draw_with_id(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, f
         Cell::Lanes(l) => lanes(ui, rect, l),
         Cell::Terminal(t) => terminal(ui, rect, t),
         Cell::Picture(p) => paint_picture(ui, rect.shrink2(vec2(space::S, space::XXS)), p),
-        Cell::Tree { depth, open, text: t } => {
-            if tree(ui, rect, *depth, *open, t, id, focused) {
+        Cell::Tree { depth, open, text: t, set } => {
+            let (mark, clicked) = chevron(ui, rect, *depth, *open, id, focused && !set);
+            if *set {
+                input_draw(ui, tree_field(rect, *depth), t, Align::Left, focused);
+            } else {
+                let x = mark.right() + space::XS;
+                let g = fitted(ui, t, ui_type::BODY_EMPHASIS, color(s.text), (rect.right() - x - space::M).max(0.0));
+                ui.painter().galley(pos2(x, rect.center().y - g.size().y / 2.0), g, color(s.text));
+            }
+            if clicked {
                 return Some(Hit::Button(0));
             }
         }

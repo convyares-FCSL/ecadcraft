@@ -54,6 +54,7 @@ pub(crate) mod error;
 pub mod fields;
 pub mod hover;
 pub mod images;
+pub mod language;
 pub mod locations;
 pub mod merge;
 pub mod numbering;

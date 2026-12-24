@@ -91,6 +91,10 @@ impl Entry {
             "titleblock.text" => tr!("commands.actions.text"),
             "titleblock.field" => tr!("title_blocks.inspector.field"),
             "titleblock.logo" => tr!("title_blocks.canvas.logo"),
+            "structure.add_under" => tr!("devices.structure.add_under_this"),
+            "structure.add_beside" => tr!("devices.structure.add_beside_this"),
+            "structure.move_up" => tr!("devices.structure.move_up_a_level"),
+            "structure.move_under" => tr!("devices.structure.move_under_the_one_above"),
             _ => "",
         }
         .to_string()
@@ -104,6 +108,7 @@ fn group_title(g: Group) -> &'static str {
         Group::Tools => tr!("settings.shortcuts.group_tools"),
         Group::Edit => tr!("settings.shortcuts.group_edit"),
         Group::TitleBlocks => tr!("settings.shortcuts.group_title_blocks"),
+        Group::Structure => tr!("settings.shortcuts.group_structure"),
     }
 }
 

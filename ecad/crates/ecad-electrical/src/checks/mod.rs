@@ -31,6 +31,7 @@
 //! | representation ops of a cable (reference ends), `CreateCable` / `DeleteCable` / cable ops | that cable's reference ends (orphan) |
 //! | `RemovePage` | the cables with a reference end on it (orphan) |
 //! | `CreateImage` / `ModifyImage` / `DeleteImage` and the ops of a placed image | the rows of lost pictures |
+//! | any op on an object holding stored values, or on what they are read against | its stored values ([`stored`]) |
 //! | pages, layers, versions | nothing (page texts are worked out when shown) |
 //!
 //! This module reads the document; it changes nothing.
@@ -65,6 +66,7 @@ pub(crate) use sentence::KNOWN_LOADS_ONLY;
 pub use sentence::{English, Fill, Sentence, Tongue, placeholders};
 pub mod commands;
 pub(crate) mod places;
+pub mod stored;
 pub(crate) mod view;
 pub mod words_check;
 
@@ -312,6 +314,7 @@ impl Check {
             | Kind::CableDrainUnshielded
             | Kind::StripOnePosition
             | Kind::DefaultsDamaged
+            | Kind::ValueUnread
             | Kind::RailFull
             | Kind::RailOverlap
             | Kind::TrunkingFill
@@ -541,6 +544,8 @@ pub enum Key {
     Underlays,
     /// The images whose picture is lost ([`images`]).
     Images,
+    /// An object's or the project's stored values the program cannot use ([`stored`]).
+    Stored(stored::Holder),
 }
 
 /// An area that keeps whole-project rows under one [`Key`]: it emits them from its
@@ -605,6 +610,8 @@ pub struct Scope {
     pub(crate) power: bool,
     /// The rows of lost pictures ([`images`]).
     pub(crate) images: bool,
+    /// The holders of stored values to check again.
+    stored: stored::Touched,
 }
 
 impl Scope {
@@ -631,6 +638,7 @@ impl Scope {
         self.title_blocks |= crate::title_blocks::checks::touches(effect);
         self.panel |= crate::panel::checks::touches(doc, effect);
         self.power |= crate::circuits::power_checks::touches(doc, effect);
+        stored::note(&mut self.stored, effect);
         // The set of pages with checks off may change (then everything is checked
         // again).
         self.all |= crate::pages::page_types::checks_changed(doc, effect);
@@ -868,16 +876,19 @@ impl Scope {
             Effect::Enclosure { .. } | Effect::PanelItem { .. } | Effect::Underlay { .. } => {}
             // The rows of lost pictures say what the images are called and where they are.
             Effect::Image { .. } | Effect::PlacedImage { .. } => self.images = true,
-            // The project's default context for every device (rare);
-            // the list's codes for the objects storing that entry, and the duplicate rows.
+            // The project's default context for every device (rare).
             Effect::Project { before, after } => {
-                use crate::locations::designations::{Aspect, changed_codes, default_key};
+                use crate::locations::designations::{Aspect, default_key};
+                if Aspect::ALL.into_iter().any(|a| default_key(before, a) != default_key(after, a)) {
+                    self.relocate = true;
+                    self.devices.extend(doc.devices().keys().copied());
+                }
+            }
+            // The objects storing an entry that reads otherwise, and the duplicate rows.
+            Effect::Designation { .. } => {
+                use crate::locations::designations::{Aspect, changed_entries};
                 for a in Aspect::ALL {
-                    if default_key(before, a) != default_key(after, a) {
-                        self.relocate = true;
-                        self.devices.extend(doc.devices().keys().copied());
-                    }
-                    let changed = changed_codes(before, after, a);
+                    let changed = changed_entries(doc, effect, a);
                     if !changed.is_empty() {
                         self.relocate = true;
                         self.designations = true;

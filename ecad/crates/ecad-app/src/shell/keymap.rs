@@ -151,10 +151,17 @@ pub enum Group {
     Tools,
     Edit,
     TitleBlocks,
+    Structure,
 }
 
 impl Group {
-    pub const ALL: [Group; 5] = [Group::Window, Group::Workspaces, Group::Tools, Group::Edit, Group::TitleBlocks];
+    pub const ALL: [Group; 6] = [Group::Window, Group::Workspaces, Group::Tools, Group::Edit, Group::TitleBlocks, Group::Structure];
+
+    /// Whether its keys count only where a person works on one thing (a title block, a list of locations), and come before
+    /// a key that works everywhere there.
+    fn in_one_place(self) -> bool {
+        matches!(self, Group::TitleBlocks | Group::Structure)
+    }
 }
 
 /// One binding: what it does and its default chords.
@@ -239,6 +246,10 @@ pub const TABLE: &[Entry] = &[
     fixed("titleblock.text", Group::TitleBlocks, &["T"]),
     fixed("titleblock.field", Group::TitleBlocks, &["F"]),
     fixed("titleblock.logo", Group::TitleBlocks, &["G"]),
+    fixed("structure.add_under", Group::Structure, &["Insert"]),
+    fixed("structure.add_beside", Group::Structure, &["Alt+Insert"]),
+    fixed("structure.move_up", Group::Structure, &["Alt+Left"]),
+    fixed("structure.move_under", Group::Structure, &["Alt+Right"]),
 ];
 
 /// The entry with `id`.
@@ -273,7 +284,7 @@ impl Keymap {
 
     /// The binding other than `id` that already has `chord`, if any.
     pub fn holder(&self, id: &str, chord: Chord) -> Option<&'static Entry> {
-        TABLE.iter().find(|x| x.id != id && x.group != Group::TitleBlocks && self.chords(x.id).contains(&chord))
+        TABLE.iter().find(|x| x.id != id && !x.group.in_one_place() && self.chords(x.id).contains(&chord))
     }
 
     /// Give `id` these chords (the defaults again when they are the defaults).

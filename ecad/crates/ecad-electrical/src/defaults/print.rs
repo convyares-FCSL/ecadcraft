@@ -5,6 +5,7 @@
 //! `ecad-model`'s numbering and merge read without the registry; these entries name them.
 
 use crate::CmdError;
+use crate::locations::designations::Aspect;
 use ecad_model::registry::data::Slot;
 use ecad_model::registry::{Entry, Kind, Level, ProjectSource};
 
@@ -111,31 +112,48 @@ pub static SUB_SEPARATOR: Entry = Entry {
 };
 
 ecad_model::word_enum! {
-    /// How a symbol's tag prints on the drawing: with the function and location prefixed where the symbol's box or
-    /// page says otherwise (`=PUMP+CP1-K01`), or bare (`-K01`), the boxes and the title block showing where it is.
+    /// How a symbol's tag shows its location or its function where the symbol's box or page says otherwise: the whole
+    /// designation (`+SITE+ROOM+CP1-K01`), the last level alone (`+CP1-K01`), or not at all (`-K01`).
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-    pub enum TagDesignation {
+    pub enum OnTag {
         #[default]
-        Prefixed,
-        Bare,
+        Full,
+        Local,
+        None,
     }
 }
 
-/// How a symbol's tag prints on the drawing ([`TagDesignation`]).
-pub static TAG_DESIGNATION: Entry = Entry {
-    key: "tags.designation",
-    label: "Tag on the drawing",
+/// How a symbol's tag shows its location ([`OnTag`]).
+pub static TAG_LOCATION: Entry = Entry {
+    key: "tags.location",
+    label: "Location on the drawing's tags",
     group: "Tags",
 
-    kind: Kind::Choice(<TagDesignation as ecad_model::Word>::WORDS),
+    kind: Kind::Choice(<OnTag as ecad_model::Word>::WORDS),
     slot: Slot::new(&crate::defaults::data::DATA),
     levels: SP,
     project: ProjectSource::Property,
 };
 
-/// The project's [`TAG_DESIGNATION`].
-pub fn tag_designation(doc: &ecad_model::Document) -> TagDesignation {
-    ecad_model::registry::resolve(doc, &TAG_DESIGNATION, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
+/// How a symbol's tag shows its function ([`OnTag`]).
+pub static TAG_FUNCTION: Entry = Entry {
+    key: "tags.function",
+    label: "Function on the drawing's tags",
+    group: "Tags",
+
+    kind: Kind::Choice(<OnTag as ecad_model::Word>::WORDS),
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// How the tags of `doc` show aspect `a`.
+pub(crate) fn on_tag(doc: &ecad_model::Document, a: Aspect) -> OnTag {
+    let entry = match a {
+        Aspect::Location => &TAG_LOCATION,
+        Aspect::Function => &TAG_FUNCTION,
+    };
+    ecad_model::registry::resolve(doc, entry, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
 }
 
 /// The key of [`SUB_SEPARATOR`].
@@ -341,13 +359,15 @@ pub static ENTRIES: &[&Entry] = &[
     &TAG_DASH,
     &TAG_CASE,
     &SUB_SEPARATOR,
-    &TAG_DESIGNATION,
+    &TAG_LOCATION,
+    &TAG_FUNCTION,
     &REVISION_COLUMNS,
     &REVISION_PAGE_COLUMNS,
     &REVISION_CUSTOM_WIDTH,
     &REVISION_PENDING,
     &REVISION_ORDER,
     &DATE_FORMAT,
+    &crate::language::LANGUAGE,
     &CONTINUATION_NUMBERS,
     &MISSING_MARK,
     &MISSING_BOX_INSET,

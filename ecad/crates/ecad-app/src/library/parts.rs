@@ -143,7 +143,7 @@ impl PartsView {
             add(
                 enc.part.maker().map(ToString::to_string),
                 enc.part.part_number().map(ToString::to_string),
-                Some(ecad_electrical::panel::enclosure_description(enc)),
+                Some(crate::text::said(&ecad_electrical::panel::enclosure_description(enc))),
                 &code,
                 String::new(),
             );

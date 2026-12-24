@@ -112,6 +112,9 @@ impl Scope {
                     | Op::SetProjectSettings { .. }
                     | Op::SetStyle { .. }
                     | Op::SetStandard { .. }
+                    | Op::AddDesignation(_)
+                    | Op::RemoveDesignation(_)
+                    | Op::ModifyDesignation { .. }
                     | Op::ModifyProject { .. }
                     | Op::AddDeviceLink { .. }
                     | Op::RemoveDeviceLink { .. }

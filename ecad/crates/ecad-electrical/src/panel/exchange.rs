@@ -326,7 +326,7 @@ fn exchange_device(doc: &Document, id: DeviceId, d: &Device) -> ExchangeDevice {
 pub fn export(doc: &Document, e: EnclosureId) -> Result<PanelExchange, CmdError> {
     let enc = doc.enclosures().get(&e).ok_or(CmdError::refused("No such enclosure."))?;
     let location = doc.project().locations.iter().find(|l| l.id == enc.location);
-    let code = location.map_or_else(|| "?".to_string(), |l| l.code.as_str().to_string());
+    let code = doc.project().location_designation(enc.location).unwrap_or_else(|| "?".to_string());
     let mut ids: Vec<(DeviceId, Option<String>)> = doc
         .devices()
         .iter()

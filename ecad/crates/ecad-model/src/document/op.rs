@@ -350,8 +350,17 @@ pub enum Op {
         before: Folder,
         after: Folder,
     },
-    /// Change the project's own data: its location and function lists and
-    /// defaults, as one whole value.
+    /// A location or function added to its tree.
+    AddDesignation(crate::document::project::DesignationEntry),
+    /// A location or function taken out of its tree.
+    RemoveDesignation(crate::document::project::DesignationEntry),
+    /// One location or function renamed, described or put under another parent.
+    ModifyDesignation {
+        before: crate::document::project::DesignationEntry,
+        after: crate::document::project::DesignationEntry,
+    },
+    /// Change the project's own data, as one whole value: anything but its locations and functions, which change
+    /// through their own ops.
     ModifyProject {
         before: crate::document::project::Project,
         after: crate::document::project::Project,
@@ -432,6 +441,35 @@ impl Op {
     /// the same.
     pub fn modify_cable(id: CableId, before: &Cable, after: Cable) -> Option<Op> {
         (before != &after).then(|| Op::ModifyCable { id, before: before.clone(), after })
+    }
+
+    /// The ops that make the project's own data `before` into `after`: one for each location and function added,
+    /// taken out or changed, then a `ModifyProject` for the rest.
+    pub fn of_project(before: &crate::Project, after: &crate::Project) -> Vec<Op> {
+        use crate::document::project::{DesignationEntry, ListEntry};
+        fn entries<I: Copy + Ord>(a: &[ListEntry<I>], b: &[ListEntry<I>], of: fn(ListEntry<I>) -> DesignationEntry, out: &mut Vec<Op>) {
+            let find = |l: &[ListEntry<I>], id: I| l.iter().find(|e| e.id == id).cloned();
+            out.extend(a.iter().filter(|e| find(b, e.id).is_none()).map(|e| Op::RemoveDesignation(of(e.clone()))));
+            for e in b {
+                match find(a, e.id) {
+                    None => out.push(Op::AddDesignation(of(e.clone()))),
+                    Some(was) if was != *e => out.push(Op::ModifyDesignation { before: of(was), after: of(e.clone()) }),
+                    Some(_) => {}
+                }
+            }
+        }
+        let mut out = Vec::new();
+        entries(&before.locations, &after.locations, DesignationEntry::Location, &mut out);
+        entries(&before.functions, &after.functions, DesignationEntry::Function, &mut out);
+        // The rest changes between projects that hold the same trees, in the order the ops leave them.
+        let mut trees = after.clone();
+        trees.locations.sort_by_key(|e| e.id);
+        trees.functions.sort_by_key(|e| e.id);
+        let rest = crate::Project { locations: trees.locations.clone(), functions: trees.functions.clone(), ..before.clone() };
+        if rest != trees {
+            out.push(Op::ModifyProject { before: rest, after: trees });
+        }
+        out
     }
 
     /// Edit cable `id` within `ops` (a cable is written whole): `edit` changes the
@@ -532,6 +570,9 @@ impl Op {
             Op::SetCheckSwitch { at, check, before, after } => Op::SetCheckSwitch { at, check, before: after, after: before },
             Op::SetBomOrder { row, before, after } => Op::SetBomOrder { row, before: after, after: before },
             Op::SetIgnore { finding, before, after } => Op::SetIgnore { finding, before: after, after: before },
+            Op::AddDesignation(e) => Op::RemoveDesignation(e),
+            Op::RemoveDesignation(e) => Op::AddDesignation(e),
+            Op::ModifyDesignation { before, after } => Op::ModifyDesignation { before: after, after: before },
             Op::ModifyProject { before, after } => Op::ModifyProject { before: after, after: before },
             Op::AddDeviceLink { id, link } => Op::RemoveDeviceLink { id, link },
             Op::RemoveDeviceLink { id, link } => Op::AddDeviceLink { id, link },
@@ -981,9 +1022,15 @@ impl Op {
                 holds(&doc.device_links, *id, link, "device link", checked)?;
                 doc.device_links.remove(id);
             }
+            Op::AddDesignation(e) => doc.project.change_entry(None, Some(e), checked)?,
+            Op::RemoveDesignation(e) => doc.project.change_entry(Some(e), None, checked)?,
+            Op::ModifyDesignation { before, after } => doc.project.change_entry(Some(before), Some(after), checked)?,
             Op::ModifyProject { before, after } => {
                 if checked && &doc.project != before {
-                    return Err(pre("the project's lists differ from the recorded value".into()));
+                    return Err(pre("the project's own data differ from the recorded value".into()));
+                }
+                if before.locations != after.locations || before.functions != after.functions {
+                    return Err(pre("a location or function changes through its own op".into()));
                 }
                 doc.project = after.clone();
             }
@@ -1218,6 +1265,9 @@ impl Op {
             Op::SetCheckSwitch { .. } => "SetCheckSwitch",
             Op::SetIgnore { .. } => "SetIgnore",
             Op::SetBomOrder { .. } => "SetBomOrder",
+            Op::AddDesignation(_) => "AddDesignation",
+            Op::RemoveDesignation(_) => "RemoveDesignation",
+            Op::ModifyDesignation { .. } => "ModifyDesignation",
             Op::ModifyProject { .. } => "ModifyProject",
             Op::AddDeviceLink { .. } => "AddDeviceLink",
             Op::RemoveDeviceLink { .. } => "RemoveDeviceLink",

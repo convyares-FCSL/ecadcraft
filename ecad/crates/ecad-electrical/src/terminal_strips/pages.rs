@@ -24,6 +24,7 @@ use ecad_model::document::sheet::{MARGIN_MM, SheetSpec};
 use ecad_model::{CableId, DeviceId, Document, ObjectRef, Op, Page, PageId, PageKind, PageTitle};
 
 use crate::defaults::strip_pages as entries;
+use crate::language::Language;
 use crate::reports::kept::ReportModels;
 use crate::terminal_strips::accessories::Acc;
 use crate::terminal_strips::strip_model::{BlockRow, PlanItem, StripData, Strips};
@@ -49,7 +50,7 @@ const OF_STRIP: [(Style, &str); 2] = [(Style::Table, "Terminal plan"), (Style::G
 /// The title a new page of one strip gets: its kind and the strip's tag, so two read apart in the Book.
 pub fn title_of_strip(doc: &Document, strip: DeviceId, style: Style) -> Option<String> {
     let tag = crate::devices::tags::tag_shown_of(doc, strip)?;
-    OF_STRIP.iter().find(|(s, _)| *s == style).map(|(_, words)| format!("{words} {tag}"))
+    OF_STRIP.iter().find(|(s, _)| *s == style).map(|(_, words)| format!("{} {tag}", Language::of(doc).say(words)))
 }
 
 /// A page of one strip whose title is still the one [`title_of_strip`] gives it.
@@ -342,6 +343,7 @@ impl Named {
             | Effect::FieldRule { .. }
             | Effect::CheckChoice
             | Effect::BomOrder
+            | Effect::Designation { .. }
             | Effect::Project { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
@@ -541,9 +543,9 @@ pub fn far_place(doc: &Document, w: ecad_model::WireId, far: DeviceId, cx: &crat
 /// A far device's stored location as printed under a cable's arrow: its code and, when the location has one, its
 /// description (`+JB1 Pump skid`). `None` when it stores none.
 pub fn far_location(doc: &Document, at: &crate::locations::Located) -> Option<String> {
-    use crate::locations::designations::{Aspect, description_of};
+    use crate::locations::designations::Aspect;
     let code = at.value.as_deref().map(str::trim).filter(|c| !c.is_empty())?;
-    let desc = at.key.as_deref().and_then(|k| description_of(doc, Aspect::Location, k));
+    let desc = at.key.as_deref().and_then(|k| crate::language::description(doc, Aspect::Location, k));
     Some(match desc.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
         Some(d) => format!("{code} {d}"),
         None => code.to_string(),

@@ -64,6 +64,7 @@ fn touches_own(effect: &Effect<'_>) -> bool {
         | Effect::Definition { .. }
         | Effect::Version { .. }
         | Effect::Folder { .. }
+        | Effect::Designation { .. }
         | Effect::Project { .. }
         | Effect::LoosePart { .. }
         | Effect::Enclosure { .. }

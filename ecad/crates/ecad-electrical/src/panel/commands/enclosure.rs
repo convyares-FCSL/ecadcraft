@@ -208,14 +208,13 @@ impl Request for EnclosureCmd {
     type Reply = EnclosureReply;
 }
 
-/// The location with `code` (`+CP1`, without case).
+/// The location `code` names: its full designation, or its own code where no other location has it.
 pub fn location_of_code(doc: &Document, code: &str) -> Result<LocationId, CmdError> {
     let code = code.trim();
-    doc.project()
-        .locations
-        .iter()
-        .find(|l| l.code.as_str().eq_ignore_ascii_case(code))
-        .map(|l| l.id)
+    use crate::locations::designations::{Aspect, lookup, raw};
+    lookup(doc, Aspect::Location, code)?
+        .and_then(|e| raw(&e.key))
+        .map(LocationId)
         .ok_or_else(|| CmdError::refused(format!("{code} is not in the project's location list.")))
 }
 
@@ -353,9 +352,10 @@ impl Generic for EnclosureCmd {
             return Ok(Outcome::answer(EnclosureReply { enclosure, changed: false, message: format!("{code}'s enclosure is already so.") }));
         };
         let (label, message) = match &op {
-            Op::CreateEnclosure { enclosure: e, .. } => {
-                (format!("Add enclosure {code}"), format!("Added {code}'s enclosure, {}.", crate::panel::enclosure_description(e).to_lowercase()))
-            }
+            Op::CreateEnclosure { enclosure: e, .. } => (
+                format!("Add enclosure {code}"),
+                format!("Added {code}'s enclosure, {}.", crate::panel::enclosure_description(e).english().to_lowercase()),
+            ),
             _ => (format!("Change enclosure {code}"), format!("Changed {code}'s enclosure.")),
         };
         let mut ops = vec![op];

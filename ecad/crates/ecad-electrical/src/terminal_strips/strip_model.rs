@@ -7,6 +7,7 @@ use ecad_model::connectivity::derive::Place;
 use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, End, PageId, Pt, RepresentationId, WireId};
 
 use super::*;
+use crate::checks::{Fill, Sentence};
 use crate::reports::PageCx;
 use crate::reports::kept::ReportModels;
 
@@ -166,6 +167,8 @@ pub struct TypeCount {
     pub article_number: Option<String>,
     pub supplier: Option<String>,
     pub description: String,
+    /// The words of `description`, when ECAD worked them out: they print in the drawing language.
+    pub worked: Option<Sentence>,
     /// Whether `description` is the part's own words, not the strip's or a default.
     pub described: bool,
     /// The sizes it is sold in.
@@ -246,10 +249,21 @@ impl StripData {
     }
 
     /// `12 positions: 10 drawn, 2 spare`, or `4 drawn` with no offer.
-    pub fn counts_text(&self) -> String {
+    pub fn counts(&self) -> Sentence {
         match self.offer {
-            Some(o) => format!("{} positions: {} drawn, {} spare", o.positions, self.drawn, self.spare),
-            None => format!("{} drawn", self.drawn),
+            Some(o) => Sentence::new("{positions} positions: {drawn} drawn, {spare} spare")
+                .with("positions", o.positions)
+                .with("drawn", self.drawn)
+                .with("spare", self.spare),
+            None => Sentence::new("{n} drawn").with("n", self.drawn),
+        }
+    }
+
+    /// What accessory `acc` in a gap is called in the plan; the strip label with the strip's tag.
+    pub(crate) fn gap_words(&self, acc: crate::terminal_strips::accessories::Acc) -> Sentence {
+        match acc {
+            crate::terminal_strips::accessories::Acc::StripLabel => Sentence::new("strip label {strip}").with("strip", self.tag.as_str()),
+            _ => Sentence::new(acc.words()),
         }
     }
 
@@ -434,12 +448,9 @@ impl StripData {
     /// The jumper bars and bridges cell of a terminal row: `bridge n` per wire bridge (`bridge n clamp 2` where the
     /// terminal breaks the net), then one mark per jumper bar lane: `●` on a terminal it joins, `┆` past one it does not;
     /// then the clamps joined where it breaks the net.
-    pub fn joins_cell(&self, i: usize) -> String {
-        let bridge = |(g, clamps): (usize, Option<String>)| match clamps {
-            Some(c) => format!("bridge {g} clamp {c}"),
-            None => format!("bridge {g}"),
-        };
-        let mut text = self.rows.get(i).into_iter().flat_map(BlockRow::bridge_clamps).map(bridge).collect::<Vec<_>>().join(", ");
+    pub(crate) fn joins_cell(&self, i: usize) -> Sentence {
+        let bridges: Vec<Sentence> = self.rows.get(i).into_iter().flat_map(BlockRow::bridge_clamps).map(bridge).collect();
+        let mut bars = String::new();
         let at = self.jumper_bars_at(i);
         let lanes = at.iter().map(|(l, _)| l.lane + 1).max().unwrap_or(0);
         if lanes > 0 {
@@ -449,16 +460,35 @@ impl StripData {
                     *m = if *on { '\u{25cf}' } else { '\u{2506}' };
                 }
             }
-            if !text.is_empty() {
-                text.push(' ');
+            if !bridges.is_empty() {
+                bars.push(' ');
             }
-            text.extend(marks);
+            bars.extend(marks);
         }
-        if let Some(clamps) = self.bar_clamps(i) {
-            text.push_str(&format!(" clamp {clamps}"));
+        let joins = Sentence::new(JOINS).with("bridges", Fill::Saids(bridges)).with("bars", bars);
+        match self.bar_clamps(i) {
+            Some(clamps) => joins.with("clamps", Sentence::new(AFTER_BARS).with("clamps", on_clamp(clamps))),
+            None => joins.with("clamps", ""),
         }
-        text
     }
+}
+
+/// The bridges of a terminal row, then its jumper bars and the clamps they are on.
+const JOINS: &str = "{bridges}{bars}{clamps}";
+/// The clamps, after the bars' marks.
+const AFTER_BARS: &str = " {clamps}";
+
+/// One bridge of a row by its number: `bridge 2`, or where the terminal breaks the net `bridge 2 clamp 1+2`.
+pub(crate) fn bridge((group, clamps): (usize, Option<String>)) -> Sentence {
+    match clamps {
+        Some(c) => Sentence::new("bridge {n} clamp {clamps}").with("n", group).with("clamps", c),
+        None => Sentence::new("bridge {n}").with("n", group),
+    }
+}
+
+/// Where the terminal breaks the net, the clamps something is on: `clamp 1+2`.
+pub(crate) fn on_clamp(clamps: String) -> Sentence {
+    Sentence::new("clamp {clamps}").with("clamps", clamps)
 }
 
 /// The side of a terminal's break a jumper bar is on: clamp 1's, or that of clamp 2 and any after it.
@@ -1252,14 +1282,28 @@ fn type_parts(
     let described = part_says.is_some();
     let own_description =
         part_says.or_else(|| if ty.key == crate::symbols::StarterKey::TerminalBlock { clean(strip.description.as_ref()) } else { None });
-    let description = own_description.unwrap_or_else(|| {
+    let worked = own_description.is_none().then(|| {
         let e = crate::defaults::terminal_blocks::description_entry(ty.key_word());
         if let Some(e) = e {
             inherits.insert(e.key.to_string());
         }
-        e.map_or_else(|| ty.name.to_string(), |e| ecad_model::registry::resolve(doc, e, ecad_model::registry::Scope::project()).text())
+        e.map_or_else(|| Sentence::new(ty.name), |e| crate::language::setting(doc, e, Sentence::new, Sentence::subject))
     });
-    TypeCount { ty, drawn, spare, part_number, maker, article_number, supplier, description, described, packs: line.packs, on_bom: line.on_bom }
+    let description = own_description.or_else(|| worked.as_ref().map(Sentence::english)).unwrap_or_default();
+    TypeCount {
+        ty,
+        drawn,
+        spare,
+        part_number,
+        maker,
+        article_number,
+        supplier,
+        description,
+        worked,
+        described,
+        packs: line.packs,
+        on_bom: line.on_bom,
+    }
 }
 
 impl StripData {

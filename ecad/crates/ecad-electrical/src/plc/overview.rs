@@ -15,6 +15,7 @@ use ecad_model::objects::plc::{ChannelKind, Signal};
 use ecad_model::{DeviceId, Document, PageId, Subject};
 
 use crate::checks::{Fix, Object, Sentence};
+use crate::language::Language;
 use crate::plc::rack::{CardType, RackRef};
 use crate::plc::{CardData, ChannelCounts, ChannelState, PlcFix, RackData, kept::Plc};
 
@@ -93,10 +94,31 @@ pub struct Tile {
 
 impl Tile {
     /// `9 of 16 used`; empty for a tile with no channels.
-    pub fn used_words(&self) -> String {
+    pub fn used_words(&self) -> Sentence {
         match self.counts.total() {
-            0 => String::new(),
-            n => format!("{} of {n} used", self.counts.used),
+            0 => Sentence::none(),
+            n => Sentence::new("{used} of {n} used").with("used", self.counts.used).with("n", n),
+        }
+    }
+
+    /// The tile as `lang` prints it: ECAD's words translated, a tag and a description as they were typed.
+    pub fn printed(self, plc: &Plc, lang: Language) -> Tile {
+        let described = match self.kind {
+            TileKind::Rack(r) => plc.racks.get(&r).is_some_and(|r| r.description.is_some()),
+            TileKind::Card(c) => plc.cards.get(&c).is_some_and(|c| c.description.is_some() || c.ty == CardType::Custom),
+            TileKind::Free => false,
+        };
+        let range = match self.kind {
+            TileKind::Rack(r) => plc.racks.get(&r).map(|r| lang.said(&plc.slot_count(r).words())),
+            _ => None,
+        };
+        Tile {
+            head: self.slot.map_or_else(|| lang.say(&self.head).to_string(), |s| lang.said(&slot_words(s))),
+            tag: if self.kind == TileKind::Free { lang.say(&self.tag).to_string() } else { self.tag },
+            range: range.unwrap_or(self.range),
+            kind_words: lang.said(&self.kind_said),
+            title: if described { self.title } else { lang.say(&self.title).to_string() },
+            ..self
         }
     }
 }
@@ -329,6 +351,11 @@ pub fn card_tile(doc: &Document, plc: &Plc, card: &CardData, head: String) -> Ti
     }
 }
 
+/// `Slot 2`.
+pub(crate) fn slot_words(slot: u32) -> Sentence {
+    Sentence::new("Slot {slot}").with("slot", slot)
+}
+
 /// A free tile for `slot`.
 fn free_tile(slot: u32) -> Tile {
     Tile {
@@ -410,7 +437,7 @@ pub fn rack_tiles(doc: &Document, plc: &Plc, rack: &RackData) -> Vec<Tile> {
         head: HEAD.into(),
         tag: rack.tag.clone(),
         what: rack.ty.shown().to_string(),
-        range: plc.slot_count(rack).words(),
+        range: plc.slot_count(rack).words().english(),
         squares: Vec::new(),
         counts: ChannelCounts::default(),
         pages: pages_of(doc, rack.id),

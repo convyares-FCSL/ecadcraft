@@ -171,13 +171,13 @@ pub fn part(doc: &Document, id: &StyleRef) -> PartLine {
 }
 
 /// What a gland of type `id` is on the BOM when its part has no description: `Cable gland M20, 9–13 mm`.
-pub(crate) fn bom_words(doc: &Document, id: &StyleRef) -> String {
+pub(crate) fn bom_words(doc: &Document, id: &StyleRef) -> Sentence {
     let t = takes(doc, id);
     let takes = match (t.from, t.to) {
         (Some(a), Some(b)) => format!(", {}–{}", number_text(a, ""), number_text(b, "mm")),
         _ => String::new(),
     };
-    format!("Cable gland {}{takes}", size(doc, id))
+    Sentence::new("Cable gland {size}").with("size", format!("{}{takes}", size(doc, id)))
 }
 
 /// Why the gland picked at `side` of cable `k` does not suit it, one sentence per reason; none for a gland that suits,

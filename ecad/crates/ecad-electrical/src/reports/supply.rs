@@ -16,6 +16,7 @@ use ecad_model::registry::Value;
 
 use super::bom::Setup;
 use super::{Qty, clean};
+use crate::checks::Sentence;
 use crate::defaults::bom::{CablesOnBom, WiresOnBom};
 
 /// What a BOM row of the Wires and cables is of.
@@ -153,13 +154,15 @@ impl WireMetres {
     }
 
     /// `12 wires`, and how many are estimated or have no length.
-    pub fn words(&self) -> String {
-        let mut out = if self.wires == 1 { "1 wire".to_string() } else { format!("{} wires", self.wires) };
+    pub fn words(&self) -> Vec<Sentence> {
+        let mut out = vec![if self.wires == 1 { Sentence::new("1 wire") } else { Sentence::new("{n} wires").with("n", self.wires) }];
         if self.estimated > 0 {
-            out.push_str(&if self.estimated == self.wires { ", estimate".to_string() } else { format!(", {} estimated", self.estimated) });
+            let all = self.estimated == self.wires;
+            out.push(if all { Sentence::new("estimate") } else { Sentence::new("{n} estimated").with("n", self.estimated) });
         }
         if self.unknown > 0 {
-            out.push_str(&if self.unknown == self.wires { ", no length".to_string() } else { format!(", {} without length", self.unknown) });
+            let all = self.unknown == self.wires;
+            out.push(if all { Sentence::new("no length") } else { Sentence::new("{n} without length").with("n", self.unknown) });
         }
         out
     }

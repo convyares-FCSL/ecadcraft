@@ -22,7 +22,7 @@ pub(crate) mod changes;
 use std::sync::Arc;
 
 use ecad_model::document::effect::{Effect, Effects};
-use ecad_model::document::view::{DerivedView, NoteCx, Outcome, Phase};
+use ecad_model::document::view::{DerivedView, NoteCx, Outcome, PageSet, Phase};
 use ecad_model::{Document, Op};
 
 pub use crate::checks::view::{ChecksScope, ChecksView};
@@ -455,6 +455,13 @@ impl Views {
         changes.devices = self.devices.take();
         merge(&mut changes, self.props.update(after, props, &inputs));
         changes.props = self.props.take();
+        // Another drawing language: every word ECAD writes on a page is another.
+        if crate::language::touched(&effects) {
+            self.rebuild(after);
+            changes.pages.union(PageSet::All);
+            changes.frame_stale = true;
+            changes.list = true;
+        }
         if ecad_model::document::ledger::verify_mode() {
             changes.problems.extend(self.verify(after));
         }

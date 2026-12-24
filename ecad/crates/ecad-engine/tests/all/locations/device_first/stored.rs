@@ -631,11 +631,12 @@ fn a_rename_redraws_its_users_pages_and_no_other() {
     });
     assert!(texts.iter().any(|t| t == "+CP10"), "{texts:?}");
     assert!(!texts.iter().any(|t| t == "+CP01"), "{texts:?}");
-    // A description edit is drawn on no ordinary page.
+    // A description is drawn on the label of a box, and on no other ordinary page.
     let n = change_n(h);
     h.run("designationedit", json!({"aspect": "location", "code": "+CP10", "description": "Renamed"})).unwrap();
     let pages = changed_pages(h, n);
-    assert!(pages.iter().all(|p| *p == bom), "a description touches no ordinary page: {pages:?}");
+    assert!(pages.contains(&u.p1), "the box's label says the description: {pages:?}");
+    assert!(pages.iter().all(|p| [bom, u.p1].contains(p)), "no page without a box: {pages:?}");
     h.cmdline("u");
     h.cmdline("u");
     assert!(designations::find(&h.doc(), Aspect::Location, "+CP01").is_some());

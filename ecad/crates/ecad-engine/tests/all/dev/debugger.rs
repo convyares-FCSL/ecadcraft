@@ -911,3 +911,26 @@ fn a_panel_busbar_and_a_hidden_cable_entry_list_read_raw_and_readable() {
     assert_eq!(rec.check, Ok(()));
     assert!(objects::printable(&rec.shown).contains("cable_entry"), "the record holds it");
 }
+
+/// The drawing language: the edit's Readable view names the setting and its word, and the saved record decodes and holds
+/// both (Raw).
+#[test]
+fn the_drawing_language_reads_raw_and_readable() {
+    let d = TempDir::new("language");
+    let (mut h, _c1, _c2, _w) = small_project(51);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("language.ecad")})).unwrap();
+    h.run("setdefault", json!({"key": "print.language", "level": "project", "value": "german"})).unwrap();
+    h.write().unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    let sets = |o: &ecad_model::Op| matches!(o, ecad_model::Op::SetProperty { key, .. } if key == "print.language");
+    let seq = panel.log.iter().rev().find(|t| t.ops.iter().any(sets)).expect("the edit").seq;
+    let v = panel.tx(seq).ops.iter().map(op_view).find(|v| v.name == "SetProperty").unwrap();
+    assert!(v.after.expect("after").to_string().contains("german"));
+    let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+    assert_eq!(rec.check, Ok(()));
+    let shown = objects::printable(&rec.shown);
+    assert!(shown.contains("print.language") && shown.contains("german"), "the record holds it: {shown}");
+}
