@@ -119,7 +119,7 @@ impl Plc {
                 },
                 chans: channel_data(doc, c),
                 first: channels::first_number(doc, c),
-                safety: crate::plc::signals::is_safety(doc, c),
+                safety: crate::plc::signals::safety_of(doc, c),
                 description: overview::description(doc, c, ty),
                 kind: overview::kind_sentence(doc, c, ty, channels),
                 signals: (0..channels).map(|i| module.and_then(|m| m.signal_of(i))).collect(),

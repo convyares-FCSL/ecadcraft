@@ -25,6 +25,7 @@ use ecad_electrical::plc::commands::address::{Plcaddress, PlcaddressParams};
 use ecad_electrical::plc::commands::racks::{Plccardtype, PlccardtypeParams, Plcslot, PlcslotParams};
 use ecad_electrical::plc::overview;
 use ecad_electrical::plc::rack::{CardType, IO_TYPES, IoType, RackRef};
+use ecad_electrical::plc::signals::SafetyRated;
 use ecad_engine::plc::commands::channels::{Plcchannels, PlcchannelsParams};
 use ecad_engine::plc::commands::page::{Plcpage, PlcpageParams};
 use ecad_model::{DeviceId, PageId};
@@ -32,6 +33,7 @@ use eframe::egui;
 use serde_json::json;
 
 use ecad_widgets::control::{Decor, Select, TextEntry, ValueBox, read_text};
+use ecad_widgets::prim::Checkbox;
 
 use crate::inspector::widgets as w;
 use crate::shell::app::App;
@@ -62,6 +64,8 @@ pub struct Info {
     /// The block's first address and whether it is pinned.
     pub start: String,
     pub pinned: bool,
+    /// Who states it to be safety-rated, if anyone.
+    pub safety: SafetyRated,
     /// `IEC`, `byte.bit`, `%`.
     pub rule: String,
     /// The first page: (page, number, title).
@@ -172,6 +176,7 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
             racks: plc.racks_by_tag().iter().map(|r| r.tag.clone()).take(64).collect(),
             slot: card.slot.map(|s| s.to_string()).unwrap_or_default(),
             start,
+            safety: card.safety,
             pinned: plc.blocks.get(&c).is_some_and(|b| b.pinned),
             rule,
             page: page.map(|pg| {
@@ -225,6 +230,7 @@ pub fn field_line(c: DeviceId, key: &str, value: &str) -> Option<String> {
     Some(match key {
         "tag" => format!("setprop {}", json!({"device": c.hex(), "key": "tag", "value": v, "conflict": "swap"})),
         "description" | "function" | "location" | "maker" | "part_number" => setprop(key),
+        "safety" => setprop("plc.safety_rated"),
         "slot" => line::<Plcslot>(&PlcslotParams { card: c.hex(), rack: None, slot: Some(TextOrNumber::Text(v.to_string())), swap: None }).ok()?,
         "start" => {
             let start = Some((!v.is_empty()).then(|| TextOrNumber::Text(v.to_string())));
@@ -367,6 +373,30 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
     if let Some(("type", m)) = st.error.as_ref().map(|(k, m)| (*k, m)) {
         ui.label(w::rich(ui, m, ecad_widgets::tokens::ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error)));
     }
+    // Safety-rated, ticked here; what the part states is read, and says it is the part's.
+    let name = format!("{PANEL}.safety");
+    w::row(ui, tr!("plc.list.safety"), |ui| {
+        let words = tr!("plc.card_editor.safety_rated");
+        if info.safety == SafetyRated::Part {
+            let r = read_text(
+                ui,
+                words,
+                Decor { hint: tr!("plc.card_editor.from_the_part"), ..Decor::default() },
+                tr!("plc.card_editor.safety_rated_by_the_part"),
+            );
+            ecad_widgets::prim::author_id(&r, &name);
+            return;
+        }
+        let mut on = info.safety.is_rated();
+        let r = ui.add_enabled_ui(writable, |ui| Checkbox::new(&mut on, words).show(ui)).inner;
+        ecad_widgets::prim::author_id(&r, &name);
+        if r.changed()
+            && let Some(l) = field_line(c, "safety", if on { "yes" } else { "" })
+        {
+            lines.push(("safety", l));
+        }
+    });
+    error_line(ui, st, "safety");
     w::row(ui, tr!("shell.ribbon.node"), |ui| {
         let options: Vec<&str> = info.racks.iter().map(String::as_str).chain([crate::text::label(NO_RACK)]).collect();
         let current = info.rack.as_deref().unwrap_or(crate::text::label(NO_RACK));

@@ -271,8 +271,8 @@ pub struct CardData {
     pub rows: usize,
     /// Its first channel number (`plc.channel.first`).
     pub first: u32,
-    /// Stated to be safety-rated (`false`: not stated).
-    pub safety: bool,
+    /// Who states it to be safety-rated, if anyone.
+    pub safety: signals::SafetyRated,
     /// Its own description (not the body's name a placement writes).
     pub description: Option<String>,
     /// What it is: `16 outputs, relay`.

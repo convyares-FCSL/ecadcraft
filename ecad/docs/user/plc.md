@@ -146,8 +146,10 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
 - A **node** shows its tag, description, location and function, its **Network** and **Address** (typed
   here), the address rule and what it holds.
 - A **slot** shows the same layout as any device: **Identity** (**Tag**, **Description**, **Type**,
-  **Node**, **Slot**, **Start**, typed as `%Q4.0` or `4`, empty for automatic), **Parts (BOM)** and
-  **Symbol** (how many of its channels are drawn, a go-to, and **Draw the missing channel**).
+  **Safety**, **Node**, **Slot**, **Start**, typed as `%Q4.0` or `4`, empty for automatic), **Parts (BOM)** and
+  **Symbol** (how many of its channels are drawn, a go-to, and **Draw the missing channel**). Tick **Safety-rated**
+  for a safety-rated slot; unticked is "not stated", not "no". When its part (the library symbol it is made from)
+  states it, the row reads **Safety-rated**, `from the part`, and cannot be taken off here.
 - A **channel** has no panel of its own: it is a row of its slot, set in the Channels table, and Properties
   shows the slot.
 
@@ -170,8 +172,8 @@ reserved channels from their descriptions (`Inlet valve open` → `Inlet_valve_o
 
 **Safe state**: a digital output defaults to `Off`, an analogue output to `Hold`; type `On`, `Off` or
 `Hold`, or for an analogue output `Hold`, `Min`, `Max` or a value (`4 mA`). Inputs have none. A safety-rated
-digital output slot (`setprop {"device": "-A05", "key": "plc.safety_rated", "value": "yes"}`) switches off, and nothing
-changes that: its channels read `Off (fixed)`, whatever was typed before or the project's default says, and
+digital output slot (**Safety-rated** in its Properties, or `setprop {"device": "-A05", "key": "plc.safety_rated",
+"value": "yes"}`) switches off, and nothing changes that (Off is the fixed safe state of every one): its channels read `Off (fixed)`, whatever was typed before or the project's default says, and
 another value is refused.
 
 ## Tags in and out

@@ -299,7 +299,6 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-29 | A node without slots: a drive, a valve block or a networked IO-Link master, with channels and terminals of its own | A node's channels are on its cards only | Owner |
 | PLC-30 | Accessories on a node (end plates, brackets) as well as on a slot, and a base unit and its module as one slot, all on the BOM | To check | Owner |
 | PLC-32 | The PLC racks CSV has the PLC type in its Type column, and the description in one of its own | Type holds the description when the slot has one | Review |
-| PLC-33 | A slot stated to be safety-rated in its Properties | By command only (`setprop`, `plc.safety_rated`) | Use |
 | PLC-4 | Safety on each channel, starting from its slot | On the slot only | Owner |
 | PLC-5 | Scaling on each analogue channel: minimum, maximum and unit | Not built | Owner |
 | PLC-6 | A signal for each channel, by its exact name: 4..20 mA, 0..10 V, Thermocouple K, Pt100, Pt1000 | One for a group of channels | Owner |

@@ -262,7 +262,7 @@ pub fn rows_of(doc: &Document, plc: &Plc, card: &CardData) -> Vec<Row> {
             safe: ch.and_then(|c| c.safe.clone()).filter(|_| safe_default.is_some()),
             safe_default: safe_default.clone(),
             safe_fixed,
-            safety: card.safety,
+            safety: card.safety.is_rated(),
             signal: usize::try_from(i).ok().and_then(|i| card.signals.get(i).copied()).flatten(),
             tag,
             test: crate::plc::signals::TestState::None,

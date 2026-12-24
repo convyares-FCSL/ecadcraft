@@ -1,13 +1,15 @@
 //! On the demo project, a node with an ordinary and a safety-rated output slot: the safe state is read as its word, what
-//! the part fixes is not set, and a safety-rated slot never reads as not safety.
+//! the part fixes is not set, a safety-rated slot never reads as not safety, and Properties states it or says it is the part's.
 
-use super::counts_on_the_demo::{H, demo, iolist, node, run, slot, view};
+use super::counts_on_the_demo::{H, demo, iolist, node, pick, run, slot, view};
 use ecad_app::plc::list::{self, SAFE, SAFETY};
-use ecad_model::DeviceId;
+use ecad_model::{DeviceId, Op};
 use ecad_widgets::table::{Cell, ColumnId, TableSource};
+use egui_kittest::kittest::NodeT;
 use serde_json::json;
 
-use crate::canvas::mouse::Deltas;
+use crate::canvas::mouse::{Deltas, doc};
+use crate::common::ById;
 use crate::pages::project_panel::take;
 
 /// Channel `i` of slot `c` in the table, slot `c` being picked.
@@ -82,4 +84,59 @@ fn a_safe_state_is_its_word_and_a_safety_rated_slot_says_so_and_keeps_the_parts_
     assert_eq!(iolist(&mut h, dq)[3]["safe"], "hold", "an ordinary output follows the project");
     // What was typed can still be cleared.
     run(&mut h, "plcchannel", json!({"card": safe.hex(), "channel": 1, "safe": null})).unwrap();
+}
+
+/// The slot's Safety-rated box in Properties (its stable id).
+const SAFETY_ROW: &str = "ecad.plc.card.editor.safety";
+
+/// Slot `c`'s part, made from its own type, stating that it is safety-rated: as a maker's library symbol does.
+fn with_a_safety_rated_part(h: &mut H, c: DeviceId) {
+    let mut type_of = doc(h).devices()[&c].device_type.clone();
+    let ecad_model::DeviceType::PlcModule(m) = &mut type_of else { panic!("a slot") };
+    m.attributes.safety_rated = true;
+    let mut part = ecad_model::Definition::new(ecad_model::DefinitionName::new("Safety output").unwrap());
+    part.device_type = type_of;
+    let id = ecad_model::DefinitionId(0x5AFE);
+    let before = doc(h).devices()[&c].definition;
+    let ops = vec![Op::EmbedDefinition { id, definition: part }, Op::SetDeviceDefinition { id: c, before, after: Some(id) }];
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    p.apply_ops(&mut t.cad.session, "a slot with a safety-rated part", ops).unwrap();
+    h.run_steps(4);
+}
+
+#[test]
+fn a_slot_is_stated_safety_rated_in_its_properties_and_what_its_part_states_is_the_parts() {
+    let deltas: Deltas = std::sync::Arc::default();
+    let (_tmp, mut h) = demo(deltas.clone());
+    let n = node(&mut h, "plccpu", 4);
+    let own = slot(&mut h, &n, "plcdq", 4);
+    let part = slot(&mut h, &n, "plcdq", 4);
+    pick(&mut h, n);
+    // Properties shows the slot last picked.
+    h.state_mut().dialogs.reports.as_mut().unwrap().io.focus = list::Focus::Slot;
+
+    assert_eq!(words(&cell(&mut h, own, 0, SAFETY)), "");
+    take(&h, &deltas, "safety-row-off.png");
+    for want in ["yes", ""] {
+        h.get_by_id(SAFETY_ROW).click();
+        h.run_steps(6);
+        assert_eq!(words(&cell(&mut h, own, 0, SAFETY)), want, "ticked, then not");
+        assert_eq!(matches!(cell(&mut h, own, 0, SAFE), Cell::Read { .. }), want == "yes", "its safe state follows");
+        if want == "yes" {
+            take(&h, &deltas, "safety-row-on.png");
+        }
+    }
+
+    // The slot itself says nothing: its part does, and that wins over the slot.
+    with_a_safety_rated_part(&mut h, part);
+    assert_eq!(words(&cell(&mut h, part, 0, SAFETY)), "yes");
+    take(&h, &deltas, "safety-row-part.png");
+    let row = h.get_by_id(SAFETY_ROW);
+    assert!(row.accesskit_node().role() != eframe::egui::accesskit::Role::CheckBox, "read, not set here");
+    let node = row.accesskit_node();
+    assert!(node.label().or(node.value()).is_some_and(|l| l.contains("from the part")), "and says whose it is");
+    let e = run(&mut h, "setprop", json!({"device": part.hex(), "key": "plc.safety_rated", "value": "no"})).unwrap_err();
+    assert!(e.contains("part"), "{e}");
+    assert!(iolist(&mut h, part).iter().all(|r| r["safety"] == true && r["safe"] == "off"));
 }
