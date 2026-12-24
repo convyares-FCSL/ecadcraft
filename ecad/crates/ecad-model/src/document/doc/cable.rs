@@ -237,12 +237,55 @@ pub struct Cable {
     pub form: Option<CableForm>,
 }
 
-/// Most characters of a cable end's gland (`M20`, `M25 EMC`).
-pub const MAX_GLAND: usize = 40;
+/// The key of the glands picked on a cable's ends in the document's index of style users.
+pub const GLAND_KEY: &str = "gland";
+/// The word an end marked as having no gland is typed and shown by.
+pub const NO_GLAND: &str = "none";
 /// Most characters of a cable's designation.
 pub const MAX_DESIGNATION: usize = 100;
-/// A cable end's gland, one line.
-pub type Gland = crate::naming::text::Text<MAX_GLAND>;
+
+/// The gland at one end of a cable.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EndGland {
+    /// Chosen by rule for the cable, worked out whenever it is read and never stored.
+    #[default]
+    Chosen,
+    /// None is fitted there: the end is a connector's, or goes into trunking.
+    None,
+    /// This gland type, picked by hand: it stays when the cable changes.
+    Type(crate::StyleRef),
+}
+
+impl EndGland {
+    /// Whether it is chosen by rule.
+    pub fn is_chosen(&self) -> bool {
+        *self == EndGland::Chosen
+    }
+
+    /// The gland type picked by hand.
+    pub fn picked(&self) -> Option<&crate::StyleRef> {
+        match self {
+            EndGland::Type(t) => Some(t),
+            EndGland::Chosen | EndGland::None => None,
+        }
+    }
+
+    /// As text: the picked type's ID or [`NO_GLAND`]; `None` when it is chosen by rule.
+    pub fn text(&self) -> Option<String> {
+        match self {
+            EndGland::Chosen => None,
+            EndGland::None => Some(NO_GLAND.to_string()),
+            EndGland::Type(t) => Some(t.text()),
+        }
+    }
+
+    /// What [`EndGland::text`] wrote; `None` for text that is neither.
+    pub fn parse(text: &str) -> Option<EndGland> {
+        if text.trim() == NO_GLAND { Some(EndGland::None) } else { crate::StyleRef::parse(text).map(EndGland::Type) }
+    }
+}
+
 /// A cable's designation, one line.
 pub type CableDesignation = crate::naming::text::Text<MAX_DESIGNATION>;
 /// Most characters of a cable's type as written.
@@ -254,8 +297,11 @@ pub type CableTypeText = crate::naming::text::Text<MAX_TYPE_TEXT>;
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EndPlan {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gland: Option<Gland>,
+    #[serde(default, skip_serializing_if = "EndGland::is_chosen")]
+    pub gland: EndGland,
+    /// The cable's shield is connected inside, past the gland: a gland for a cable without a shield is then right.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shield_inside: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<crate::naming::id::LocationId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -279,6 +325,12 @@ pub struct CableEnds {
 }
 
 impl CableEnds {
+    /// The gland types picked by hand, each once.
+    pub fn picked_glands(&self) -> impl Iterator<Item = &crate::StyleRef> {
+        let (from, to) = (self.from.gland.picked(), self.to.gland.picked());
+        from.into_iter().chain(to.filter(|t| from != Some(*t)))
+    }
+
     pub fn is_empty(&self) -> bool {
         self.from.is_empty() && self.to.is_empty()
     }
@@ -303,7 +355,7 @@ impl CableEnds {
 
 /// A cable's planned ends in words, as a merge shows them.
 fn cable_ends_shown(e: &CableEnds, _: &[&crate::Document]) -> String {
-    let side = |p: &EndPlan| p.gland.as_ref().map_or_else(|| if p.is_empty() { "none".to_string() } else { "set".to_string() }, |g| g.to_string());
+    let side = |p: &EndPlan| p.gland.text().unwrap_or_else(|| if p.is_empty() { "none".to_string() } else { "set".to_string() });
     format!("from {}, to {}", side(&e.from), side(&e.to))
 }
 
@@ -314,7 +366,7 @@ fn end_key(key: &str) -> Option<(&str, &str)> {
     }
     let rest = key.strip_prefix("end.")?;
     let (side, field) = rest.split_once('.')?;
-    matches!(field, "location" | "function").then_some((side, field))
+    matches!(field, "location" | "function" | "shield_inside").then_some((side, field))
 }
 
 impl Cable {
@@ -362,10 +414,7 @@ impl Cable {
             ARTICLE_KEY => self.part.as_ref().and_then(|p| p.order_code()),
             DESIGNATION_KEY => self.designation.as_ref().map(|d| d.as_str()),
             TYPE_KEY => self.type_text.as_ref().map(|d| d.as_str()),
-            k if end_key(k).is_some_and(|(_, f)| f == "gland") => {
-                end_key(k).and_then(|(s, _)| self.ends.end(s)).and_then(|e| e.gland.as_ref()).map(|g| g.as_str())
-            }
-            // A planned end's location or function is an id: [`Cable::value`] gives it as text.
+            // An end's gland, location and function are ids and its shield a tick: [`Cable::value`] gives them as text.
             k if end_key(k).is_some() => None,
             _ => self.properties.get(key).map(String::as_str),
         }
@@ -376,6 +425,8 @@ impl Cable {
         match end_key(key) {
             Some((s, "location")) => self.ends.end(s).and_then(|e| e.location).map(|id| id.hex()),
             Some((s, "function")) => self.ends.end(s).and_then(|e| e.function).map(|id| id.hex()),
+            Some((s, "gland")) => self.ends.end(s).and_then(|e| e.gland.text()),
+            Some((s, "shield_inside")) => self.ends.end(s).filter(|e| e.shield_inside).map(|_| crate::naming::words::flag_word(true).to_string()),
             _ => self.get(key).map(str::to_string),
         }
     }
@@ -406,10 +457,10 @@ impl Cable {
             k if end_key(k).is_some() => {
                 let Some((side, field)) = end_key(k) else { return Ok(()) };
                 let id = |t: &str| u128::from_str_radix(t, 16).ok();
-                let gland = if field == "gland" { trimmed.map(Gland::new).transpose()? } else { None };
                 let Some(e) = self.ends.end_mut(side) else { return Ok(()) };
                 match field {
-                    "gland" => e.gland = gland,
+                    "gland" => e.gland = trimmed.and_then(EndGland::parse).unwrap_or_default(),
+                    "shield_inside" => e.shield_inside = trimmed.and_then(crate::naming::words::flag).unwrap_or(false),
                     "location" => e.location = trimmed.and_then(id).map(crate::naming::id::LocationId),
                     _ => e.function = trimmed.and_then(id).map(crate::naming::id::FunctionId),
                 }

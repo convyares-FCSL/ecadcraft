@@ -21,6 +21,7 @@ pub static FILES: &[(&str, &str)] = &[
     ("strip_pages.toml", include_str!("../../defaults/strip_pages.toml")),
     ("bom.toml", include_str!("../../defaults/bom.toml")),
     ("styles.toml", include_str!("../../defaults/styles.toml")),
+    ("glands.toml", include_str!("../../defaults/glands.toml")),
     ("continuations.toml", include_str!("../../defaults/continuations.toml")),
     ("plc.toml", include_str!("../../defaults/plc.toml")),
     ("pages.toml", include_str!("../../defaults/pages.toml")),

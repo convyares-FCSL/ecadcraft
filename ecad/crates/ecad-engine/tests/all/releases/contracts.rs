@@ -172,21 +172,25 @@ fn a_release_says_how_many_rows_are_ignored_and_which_checks_are_off() {
     let rows = f.h.run("checks", json!({"kinds": ["orphan-reference"]})).unwrap();
     f.h.run("ignorecheck", json!({"finding": rows["checks"][0]["finding"], "reason": "Continues in the next book"})).unwrap();
     f.h.run("checkrule", json!({"check": "loose-wire", "on": "no"})).unwrap();
+    f.h.run("wiresettings", json!({"potentials": [{"name": "L1", "prefix": ""}, {"name": "L2", "prefix": "", "checked": false}]})).unwrap();
     let pre = f.h.run("prerelease", json!({})).unwrap();
     assert_eq!((&pre["ignored"], &pre["checks_off"]), (&json!(1), &json!(["loose-wire"])), "{pre}");
     let v = f.h.run("release", json!({})).unwrap();
     let said = v["message"].as_str().unwrap();
-    assert!(said.contains("1 row ignored") && said.contains("1 check off: Loose wire"), "{said}");
+    assert!(said.contains("1 row ignored") && said.contains("1 check off: Loose wire") && said.contains("1 potential not checked: L2"), "{said}");
     let out = folder(&f, "B");
     let m = manifest(&out);
     assert_eq!((&m["checks"]["ignored"], &m["checks"]["off"]), (&json!(1), &json!(["loose-wire"])));
+    assert_eq!(m["checks"]["potentials_not_checked"], json!(["L2"]));
     let csv = std::fs::read_to_string(out.join("D-1001 Rev B checks.csv")).unwrap();
     let line = |word: &str| csv.lines().find(|l| l.contains(word)).unwrap_or_else(|| panic!("{word}: {csv}")).to_string();
     assert!(line("-C01 /?").contains("Continues in the next book"), "{csv}");
     assert!(line("Loose wire").contains("off"), "{csv}");
+    assert!(line("Potential not checked").contains("L2"), "{csv}");
     let row = f.h.p(|p| ecad_electrical::releases::revisions::issued(p.ledger.document()).into_iter().next().unwrap());
     let left = row.left_out.expect("on the revision");
     assert_eq!((left.ignored, left.off.iter().map(|k| k.name()).collect::<Vec<_>>()), (1, vec!["loose-wire"]));
+    assert_eq!(left.potentials.iter().map(|p| p.as_str()).collect::<Vec<_>>(), ["L2"]);
 }
 
 /// Released beside a folder that is there already, the revision names the folder it was written to.
@@ -657,7 +661,7 @@ fn a_release_writes_the_terminal_block_plan_and_cable_schedule() {
     let mut lines = plan.lines();
     assert_eq!(
         lines.next().unwrap().trim_start_matches('\u{feff}'),
-        "Strip,Location,Offer,Terminal,Terminal type,State,Clamp 1 target,Clamp 1 wire,Bridges,Clamp 2 wire,Cable,Core,Clamp 2 target,Place,Row,Accessory,Accessory at,Marker,Jumper bars"
+        "Strip,Location,Offer,Terminal,Terminal type,State,Clamp 1 target,Clamp 1 cable,Clamp 1 core,Clamp 1 wire,Bridges,Clamp 2 wire,Clamp 2 cable,Clamp 2 core,Clamp 2 target,Place,Row,Accessory,Accessory at,Manufacturer,Manufacturer Part No,Marker,Jumper bars"
     );
     assert_eq!(lines.count(), 3, "{plan}");
     let schedule = read("cable schedule");

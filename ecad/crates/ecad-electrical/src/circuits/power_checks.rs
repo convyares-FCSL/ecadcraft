@@ -375,7 +375,8 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
             ));
         }
     }
-    for (name, nets) in &tree.unfed {
+    let checked = |name: &str| doc.settings().wiring.potential(name).is_none_or(|p| p.checked);
+    for (name, nets) in tree.unfed.iter().filter(|(name, _)| checked(name)) {
         // Fed by a device that is there but feeds nothing: name it rather than ask for one.
         let not_source = doc
             .settings()
@@ -396,13 +397,9 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
         out.push(Check { kind: Kind::PowerPotentialUnfed, page: None, at: None, object: Object::None, said, fix: Some(Fix::OpenPotentials) });
     }
     let fed: BTreeSet<String> = budget.sources.values().flat_map(|b| b.potentials.iter().cloned()).collect();
-    for p in doc
-        .settings()
-        .wiring
-        .potentials
-        .iter()
-        .filter(|p| p.supply.is_none() && !matches!(p.kind, Some(PotentialKind::Return | PotentialKind::Earth)) && fed.contains(p.name.as_str()))
-    {
+    for p in doc.settings().wiring.potentials.iter().filter(|p| {
+        p.checked && p.supply.is_none() && !matches!(p.kind, Some(PotentialKind::Return | PotentialKind::Earth)) && fed.contains(p.name.as_str())
+    }) {
         out.push(Check {
             kind: Kind::PowerNoSupply,
             page: None,
@@ -418,7 +415,7 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
 /// A potential's `fed_by` naming a device that is gone.
 fn potential_rows(doc: &Document, out: &mut Vec<Check>) {
     for p in &doc.settings().wiring.potentials {
-        if p.fed_by.is_some_and(|c| !doc.devices().contains_key(&c)) {
+        if p.checked && p.fed_by.is_some_and(|c| !doc.devices().contains_key(&c)) {
             out.push(Check {
                 kind: Kind::PowerFedByMissing,
                 page: None,

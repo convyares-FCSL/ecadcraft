@@ -660,7 +660,7 @@ fn the_wire_wheels_wire_settings_opens_the_wires_properties() {
     let view = h.state().props.lock().unwrap().view.clone();
     assert_eq!(view.sections.first().map(|s| s.title.as_str()), Some("ECAD · WIRE"), "{:?}", view.sections.first().map(|s| &s.title));
     let labels: Vec<&str> = view.sections[0].rows.iter().map(|r| r.label.as_str()).collect();
-    for want in ["Wire number", "Potential", "Cross-section", "Colour"] {
+    for want in ["Wire number", "Potential", "Size", "Colour"] {
         assert!(labels.contains(&want), "{want} in {labels:?}");
     }
     assert!(h.state().dialogs.project_props.is_none(), "project settings stay closed");

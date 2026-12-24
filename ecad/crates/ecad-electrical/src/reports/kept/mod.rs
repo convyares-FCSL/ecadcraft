@@ -30,6 +30,8 @@ pub struct ReportModels {
     /// them. Devices never are (a device's location is stored).
     from_project: BTreeSet<LoosePartId>,
     from_none: BTreeSet<LoosePartId>,
+    /// The function code of each item that has one.
+    item_functions: BTreeMap<LoosePartId, String>,
     /// The BOM entries (main parts, part lines, items) and the
     /// rows they make, kept by key.
     entries: BTreeMap<(Owner, u8), Entry>,
@@ -52,6 +54,8 @@ pub struct ReportModels {
     no_part: BTreeSet<DeviceId>,
     /// Enclosures, rails, trunking runs and busbars with nothing bought (Checks `no-part`), with their row's page and words.
     panel_no_part: BTreeMap<Owner, PanelNoPart>,
+    /// The cable ends with a gland whose type has no part (Checks `no-part`), with the gland's size.
+    gland_no_part: BTreeMap<(CableId, crate::cables::Side), String>,
     /// Uncovered fuses per device or strip, and lines that are fuse inserts (any `for`, or a line
     /// on a fuse terminal device), per component.
     fuse_gaps: BTreeMap<DeviceId, usize>,
@@ -107,11 +111,6 @@ pub struct ReportModels {
     cable_checks: [usize; 3],
     /// Each connector's BOM rows, one per drawn half.
     connectors: BTreeMap<DeviceId, Vec<BomRow>>,
-    /// The half rows' groups, kept beside `loc_rows` / `by_part`:
-    /// (location, group) and group → how many halves; location → how many groups.
-    half_loc: BTreeMap<(LocKey, HalfKey), usize>,
-    half_part: BTreeMap<HalfKey, usize>,
-    half_loc_rows: BTreeMap<LocKey, usize>,
     /// How many times the half rows were grouped (tests: an unrelated edit groups none).
     pub half_groupings: std::sync::Arc<std::sync::atomic::AtomicU64>,
     /// The `continuation-clash` rows, kept. Worked out again only
@@ -208,6 +207,7 @@ impl ReportModels {
         o.stale_starters = crate::symbols::starter_update::stale(doc).len();
         o.blanks = crate::required_fields::blanks::Blanks::build(doc, &o.devices, o.wires.values().map(wire_blanks));
         o.blanks.set_kept(o.cable_checks[2], &o.strips);
+        o.blanks.set_plc(&o.plc);
         o.set_choice(doc, o.checks_changed);
         o
     }
@@ -309,19 +309,52 @@ impl ReportModels {
         &self.generated
     }
 
-    /// How many BOM rows `group` lists, from kept counts (no rows made).
+    /// How many BOM rows `group` lists, from the kept keys (no entry's row is made).
     pub fn bom_count(&self, group: Group) -> usize {
-        let strips: usize = self.strips.bom_rows.values().sum();
-        // Grouped as `bom` groups them (O(connectors)).
-        let halves = match group {
-            Group::Location => self.half_loc.len(),
-            Group::Part => self.half_part.len(),
-        };
         match group {
-            Group::Location if self.view.nested => self.nested.len() + self.loc_lines.values().sum::<usize>() + strips + halves,
-            Group::Location => self.by_location.len() + strips + halves,
-            Group::Part => self.by_part.len() + strips + halves,
+            Group::Location if self.view.nested => {
+                let halves: BTreeSet<_> = self.half_keys().collect();
+                self.nested.len() + self.loc_lines.values().sum::<usize>() + self.strips.bom_rows.values().sum::<usize>() + halves.len()
+            }
+            Group::Location => self.rows_by_location().values().sum(),
+            Group::Part => {
+                let others: BTreeSet<_> =
+                    self.other_keys().map(|(_, k)| k).filter(|k| !matches!(k, RowKey::Part(k) if self.by_part.contains_key(k))).collect();
+                self.by_part.len() + others.len()
+            }
         }
+    }
+
+    /// The location and key of each connector half's row.
+    fn half_keys(&self) -> impl Iterator<Item = (LocKey, RowKey)> + '_ {
+        let rows = self.connectors.iter().flat_map(|(c, rows)| rows.iter().enumerate().map(move |(i, r)| (*c, i, r)));
+        rows.map(|(c, i, r)| (loc_key(r.location.as_deref()), RowKey::of(r, c, i)))
+    }
+
+    /// The location and key of every row that is no entry's: the strips' and the connector halves'.
+    fn other_keys(&self) -> impl Iterator<Item = (LocKey, RowKey)> + '_ {
+        let strips = self.strips.strips.values().flat_map(|s| {
+            let at = loc_key(s.location.as_deref());
+            self.strip_bom(s, None).into_iter().enumerate().map(move |(i, r)| (at.clone(), RowKey::of(&r, s.component, i)))
+        });
+        strips.chain(self.half_keys())
+    }
+
+    /// How many rows the flat BOM has at each location, wire by the metre apart.
+    pub(super) fn rows_by_location(&self) -> BTreeMap<LocKey, usize> {
+        let mut rows = self.loc_rows.clone();
+        let others: BTreeSet<_> = self.other_keys().collect();
+        for (at, key) in others {
+            let RowKey::Part(k) = key else {
+                *rows.entry(at).or_default() += 1;
+                continue;
+            };
+            let key = (at, k);
+            if !self.by_location.contains_key(&key) {
+                *rows.entry(key.0).or_default() += 1;
+            }
+        }
+        rows
     }
 
     /// How many wire rows.
@@ -374,6 +407,19 @@ impl ReportModels {
 /// not number has no number to miss.
 fn wire_blanks(r: &WireRow) -> [bool; 5] {
     [r.takes_number && r.wire_number.is_none(), r.category.is_none(), r.cross_section.is_none(), r.colour.is_none(), r.potential.is_none()]
+}
+
+/// What makes a BOM row one row: the part it buys, or, with no part number, its strip or connector and place there.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum RowKey {
+    Part(PartKey),
+    Own(DeviceId, usize),
+}
+
+impl RowKey {
+    fn of(r: &BomRow, own: DeviceId, i: usize) -> RowKey {
+        r.part_key().map_or(RowKey::Own(own, i), RowKey::Part)
+    }
 }
 
 /// A panel object with nothing bought: its enclosure, and its Checks row's page (the enclosure's panel page) and

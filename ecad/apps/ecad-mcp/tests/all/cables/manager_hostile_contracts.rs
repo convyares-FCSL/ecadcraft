@@ -108,7 +108,7 @@ fn cable_manager_edits_undone_and_redone_save_reopen_and_replay_the_same() {
     for x in [0, 10, 20] {
         c.exec("wire", json!({"points": [[x, 0], [x, 50]]}));
     }
-    let ty = c.exec("setstyle", json!({"catalogue": "cable", "new": true, "name": "Synth Round", "fields": {"cores": "4G", "size": "1.5", "maker": "Synthmaker", "gland": "M20"}}));
+    let ty = c.exec("setstyle", json!({"catalogue": "cable", "new": true, "name": "Synth Round", "fields": {"cores": "4G", "size": "1.5", "maker": "Synthmaker", "outer_diameter": "11"}}));
     let a = c.exec(
         "cablenew",
         json!({"cable_type": ty["id"], "length": 12, "shield": "overall", "part_number": "SYN-R4",
@@ -147,7 +147,7 @@ fn cable_manager_edits_undone_and_redone_save_reopen_and_replay_the_same() {
     assert!(doc.cables()[&ka].ends.from.location.is_some());
 }
 
-/// The Cable manager over MCP: + Cable, edits (glands from the type, overridden per end) and Remove
+/// The Cable manager over MCP: + Cable, edits (glands chosen by the type's diameter, picked per end) and Remove
 /// are each one agent transaction, undone and redone exactly; a drawn cable's Remove writes
 /// nothing.
 #[test]
@@ -157,7 +157,7 @@ fn cable_manager_actions_are_one_transaction_each_with_exact_undo_and_redo() {
     for x in [0, 10] {
         c.exec("wire", json!({"points": [[x, 0], [x, 50]]}));
     }
-    let ty = c.exec("setstyle", json!({"catalogue": "cable", "new": true, "name": "Synth MCP", "fields": {"cores": "3G", "gland": "M20"}}));
+    let ty = c.exec("setstyle", json!({"catalogue": "cable", "new": true, "name": "Synth MCP", "fields": {"cores": "3G", "outer_diameter": "11"}}));
     let exact = |c: &mut Client, cmd: &str, params: Value, label: &str| -> Value {
         let before = c.doc();
         let n = c.log().len();

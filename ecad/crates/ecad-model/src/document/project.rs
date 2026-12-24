@@ -298,7 +298,7 @@ pub struct Revision {
     /// Whether it was issued; the issue is the revision point `Revision` in the document's versions.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub issued: bool,
-    /// What the checks of its release left out: rows ignored, checks off.
+    /// What the checks of its release left out: rows ignored, checks off, potentials not checked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub left_out: Option<ChecksLeftOut>,
     /// The release folder, when a release issued it, relative to the project file's
@@ -307,7 +307,8 @@ pub struct Revision {
     pub released: Option<Text<MAX_RELEASED>>,
 }
 
-/// What a release's checks did not say, on its record: how many rows were ignored, and which checks were off.
+/// What a release's checks did not say, on its record: how many rows were ignored, which checks were off, and
+/// which potentials were left out of the checks on supplies and joins (by the name each had).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ChecksLeftOut {
@@ -315,6 +316,8 @@ pub struct ChecksLeftOut {
     pub ignored: u32,
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub off: std::collections::BTreeSet<crate::objects::checks::CheckKind>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub potentials: std::collections::BTreeSet<crate::connectivity::wiring::PotentialName>,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` passes a reference
@@ -325,7 +328,7 @@ fn is_zero(n: &u32) -> bool {
 impl ChecksLeftOut {
     /// Whether nothing was left out.
     pub fn is_empty(&self) -> bool {
-        self.ignored == 0 && self.off.is_empty()
+        self.ignored == 0 && self.off.is_empty() && self.potentials.is_empty()
     }
 }
 

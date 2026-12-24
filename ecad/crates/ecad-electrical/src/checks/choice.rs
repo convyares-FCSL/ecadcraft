@@ -1,8 +1,10 @@
-//! What the project chose about its checks: the checks turned off, and the findings a person ignored.
+//! What the project chose about its checks: the checks turned off, the potentials left out, and the findings a person ignored.
 //!
 //! # Semantics
 //! - A check that is off, at the project or the company standard, makes no row at all, an ignored one included.
 //! - A row is ignored while its [`Check::finding`] is one the project ignores (`docs/design/checks.md`).
+//! - A potential can be left out ([`PotentialDef::checked`]): the checks on supplies and joins read it as not named, and
+//!   say nothing of a net that carries it, or of a volt drop of a line of it (`docs/design/checks.md`).
 //! - The kept lists hold every row and give the open ones: turning a check back on, or putting a row back, works
 //!   nothing out again.
 //!
@@ -10,8 +12,9 @@
 
 use std::collections::BTreeSet;
 
-use ecad_model::Document;
+use ecad_model::connectivity::wiring::{PotentialDef, PotentialName};
 use ecad_model::objects::checks::{Ignore, Ignored, check_on};
+use ecad_model::{Document, NetData};
 
 use super::{Check, Kind};
 
@@ -35,6 +38,18 @@ pub struct IgnoredRow {
 pub fn off(doc: &Document) -> BTreeSet<Kind> {
     let (standard, project) = (doc.standard().map(|s| &s.checks), &doc.settings().checks);
     Kind::ALL.iter().copied().filter(|k| !check_on(standard, project, *k).0).collect()
+}
+
+/// The potentials of `doc` left out of the checks on supplies and joins.
+pub fn potentials_left_out(doc: &Document) -> BTreeSet<PotentialName> {
+    doc.settings().wiring.potentials.iter().filter(|p| !p.checked).map(|p| p.name.clone()).collect()
+}
+
+/// Whether net `net` carries a potential that is left out, by its wires or its arrows.
+pub(crate) fn carries_left_out(doc: &Document, net: &NetData) -> bool {
+    let w = &doc.settings().wiring;
+    let out = |p: Option<&PotentialDef>| p.is_some_and(|p| !p.checked);
+    net.potentials.keys().any(|p| out(w.by_id(*p))) || net.names.iter().any(|n| out(w.potential(n)))
 }
 
 impl Choice {

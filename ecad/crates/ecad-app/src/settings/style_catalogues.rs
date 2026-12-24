@@ -15,7 +15,7 @@
 
 use crate::AppError;
 use ecad_text_macros::{en, tr};
-use ecad_widgets::control::{Select, TextEntry};
+use ecad_widgets::control::{Select, TextEntry, Toggle};
 use std::collections::BTreeMap;
 
 use ecad_electrical::commands::input::Said;
@@ -31,6 +31,8 @@ use eframe::egui::{self, RichText};
 
 use crate::settings::standards_list::{source_tone, source_word};
 
+/// How wide a field's name is before it wraps.
+const LABEL_WIDTH: f32 = 150.0;
 /// Entry widths: a field's value, a style's name.
 const FIELD_WIDTH: f32 = 110.0;
 const NAME_WIDTH: f32 = 160.0;
@@ -370,9 +372,8 @@ pub(crate) fn show_detail(
     } else {
         ui.label(RichText::new(tr!("settings.style_catalogues.standard_level_make_a_standard_to")).small().weak());
     }
-    egui::Grid::new(("ecad.standards.style.fields", cat.catalogue)).num_columns(4).spacing([10.0, 4.0]).show(ui, |ui| {
+    egui::Grid::new(("ecad.standards.style.fields", cat.catalogue)).num_columns(3).spacing([10.0, 4.0]).show(ui, |ui| {
         for f in &d.fields {
-            ui.label(RichText::new(f.label).small());
             let chain = tr!(
                 "settings.style_catalogues.built_in_builtin_standard_project",
                 builtin = f.builtin.to_string(),
@@ -380,13 +381,27 @@ pub(crate) fn show_detail(
                     (f.standard.as_ref().map_or(String::new(), |v| tr!("settings.style_catalogues.standard_v", v = v.to_string()))).to_string(),
                 project = (f.project.as_ref().map_or(String::new(), |v| tr!("settings.style_catalogues.project_v", v = v.to_string()))).to_string()
             );
-            ui.label(RichText::new(chain).small().weak());
+            // The levels under the field's name, so its value is always in view.
+            ui.vertical(|ui| {
+                ui.set_max_width(LABEL_WIDTH);
+                ui.add(egui::Label::new(RichText::new(crate::text::label(f.label)).small()).wrap());
+                if f.standard.is_some() || f.project.is_some() {
+                    ui.add(egui::Label::new(RichText::new(chain).small().weak()).wrap());
+                }
+            });
             let name = format!("{DETAIL}.field.{}", f.key);
             let editing = st.field == Some(f.key);
             let mut text = if editing { st.edit.clone() } else { f.current.clone() };
-            let r = ui
-                .add_enabled_ui(writable, |ui| TextEntry::new(&mut text, crate::text::label(f.label)).author_id(&name).width(FIELD_WIDTH).show(ui))
-                .inner;
+            let flag = cat.field(f.key).is_some_and(|x| matches!(x.kind, ecad_model::registry::Kind::Flag));
+            let r = if flag {
+                let mut on = ecad_model::naming::words::flag(&text).unwrap_or(false);
+                let r = Toggle::new(&mut on, crate::text::label(f.label)).author_id(&name).read_only(!writable).show(ui);
+                text = ecad_model::naming::words::flag_word(on).to_string();
+                r
+            } else {
+                ui.add_enabled_ui(writable, |ui| TextEntry::new(&mut text, crate::text::label(f.label)).author_id(&name).width(FIELD_WIDTH).show(ui))
+                    .inner
+            };
             if r.changed() {
                 st.field = Some(f.key);
                 st.edit = text;

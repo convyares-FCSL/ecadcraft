@@ -68,7 +68,7 @@ fn fixture(seed: u64) -> H {
     let ops = vec![
         Op::CreateEnclosure { id: ENC, enclosure },
         Op::CreatePanelItem { id: PanelItemId(0x5e_10), item: rail(500.0, Some("RAIL-35")) },
-        Op::CreatePanelItem { id: PanelItemId(0x5e_11), item: rail(412.5, Some("rail-35")) },
+        Op::CreatePanelItem { id: PanelItemId(0x5e_11), item: rail(412.5, Some("RAIL-35")) },
         Op::CreatePanelItem { id: PanelItemId(0x5e_12), item: trunking(640.0) },
         Op::CreatePanelItem { id: PanelItemId(0x5e_13), item: trunking(100.0) },
         Op::CreatePanelItem { id: PanelItemId(0x5e_14), item: cut },
@@ -102,7 +102,7 @@ fn kinds(h: &mut H, kind: &str) -> Vec<String> {
     rows.into_iter().filter(|r| r["kind"] == kind).map(|r| r.to_string()).collect()
 }
 
-/// The enclosure is one piece by its part; runs of one part add up in metres (case aside); runs with a maker and no
+/// The enclosure is one piece by its part; runs of one part add up in metres; runs with a maker and no
 /// part number add up by what they are; a cut-out is not on the BOM.
 #[test]
 fn drawn_runs_and_the_enclosure_are_bom_rows() {
@@ -133,8 +133,8 @@ fn drawn_runs_and_the_enclosure_are_bom_rows() {
 #[test]
 fn run_edits_follow_on_the_bom_and_undo() {
     let mut h = fixture(0x5e_02);
-    let before = rail(412.5, Some("rail-35"));
-    let after = rail(1000.0, Some("rail-35"));
+    let before = rail(412.5, Some("RAIL-35"));
+    let after = rail(1000.0, Some("RAIL-35"));
     h.project.apply_ops(&mut h.s, "Longer rail", vec![Op::ModifyPanelItem { id: PanelItemId(0x5e_11), before: before.clone(), after }]).unwrap();
     assert_eq!(described(&bom(&mut h, Group::Part), "DIN rail TS35 \u{d7} 7.5")[0].qty_text(), "1.5 m");
     same_as_built(&mut h);

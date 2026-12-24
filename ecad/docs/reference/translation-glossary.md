@@ -57,7 +57,7 @@ their own id.
 | conductor | conducteur | Leiter | the electrical path a wire carries |
 | core (of a cable) | conducteur | Ader | |
 | wire number | numéro de fil | Drahtnummer | |
-| cross-section | section | Querschnitt | |
+| cross-section | section | Querschnitt | the field's English name is Size; a device's or a sheet's size is taille / Größe |
 | net / potential | réseau / potentiel | Netz / Potenzial | |
 | load (electrical) / a load (a consumer) | charge / récepteur | Last / Verbraucher | "last" (the latest) is letzte / zuletzt: German "Last" is always the load |
 | junction | jonction | Verbindungspunkt | |
@@ -65,7 +65,8 @@ their own id.
 | other end | autre extrémité | anderes Ende | not "andere Seite", which reads as a page |
 | caption | légende | Beschriftung | |
 | reference / cross-reference | référence / renvoi | Verweis / Querverweis | |
-| cable / gland | câble / presse-étoupe | Kabel / Kabelverschraubung | |
+| cable / gland | câble / presse-étoupe | Kabel / Kabelverschraubung | gland type: type de presse-étoupe, Verschraubungstyp |
+| shielded / armoured (cable) | blindé / armé | geschirmt / armiert | |
 | spare / used | réserve / utilisé | Reserve / belegt | |
 | fixed (tag, number) | figé | fest | |
 | provisional | provisoire | vorläufig | |

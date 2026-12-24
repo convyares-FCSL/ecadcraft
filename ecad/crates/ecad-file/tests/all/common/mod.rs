@@ -263,7 +263,7 @@ pub(crate) fn fixture() -> Fixture {
             },
             Op::CreateCable {
                 id: screened,
-                // Its designation and its cabinet end's gland: typed fields.
+                // Its designation and its cabinet end's gland, its shield connected inside, and no gland at the other: typed fields.
                 cable: Cable {
                     cores: vec![drain],
                     shield: Some(ecad_model::objects::styles::cable::Shield::Overall),
@@ -276,8 +276,15 @@ pub(crate) fn fixture() -> Fixture {
                         size: ecad_model::objects::wire::WireSize::parse("1.5"),
                     }),
                     ends: ecad_model::CableEnds {
-                        from: ecad_model::document::doc::cable::EndPlan { gland: "M20".parse().ok(), ..Default::default() },
-                        ..Default::default()
+                        from: ecad_model::document::doc::cable::EndPlan {
+                            gland: ecad_model::document::doc::cable::EndGland::Type(ecad_model::objects::styles::StyleRef::Builtin("m20".into())),
+                            shield_inside: true,
+                            ..Default::default()
+                        },
+                        to: ecad_model::document::doc::cable::EndPlan {
+                            gland: ecad_model::document::doc::cable::EndGland::None,
+                            ..Default::default()
+                        },
                     },
                     ..Cable::default()
                 },
@@ -398,7 +405,32 @@ pub(crate) fn fixture() -> Fixture {
                             }),
                             ..Default::default()
                         }),
+                        armoured: Some(true),
                         ..Default::default()
+                    }),
+                )),
+            },
+            // With it, a gland type with every field.
+            Op::SetStyle {
+                layer: ecad_model::objects::styles::StyleLayer::Project,
+                catalogue: ecad_model::objects::styles::StyleCatalogue::Gland,
+                id: ecad_model::objects::styles::StyleRef::Own(0x91a4d),
+                before: None,
+                after: Some(ecad_model::objects::styles::StyleRecord::new(
+                    "Shield gland",
+                    ecad_model::objects::styles::StyleBody::Gland(ecad_model::objects::styles::GlandType {
+                        size: Some("M20".parse().unwrap()),
+                        diameter_from: Some(ecad_model::geometry::units::Mm(7.5)),
+                        diameter_to: Some(ecad_model::geometry::units::Mm(13.0)),
+                        for_shielded: Some(true),
+                        for_armoured: Some(false),
+                        part: Some(ecad_model::objects::parts::PartLine {
+                            made_by: Some(ecad_model::objects::parts::PartRef {
+                                company: Some("Gland Works".parse().unwrap()),
+                                part_number: Some("GW-20".parse().unwrap()),
+                            }),
+                            ..Default::default()
+                        }),
                     }),
                 )),
             },

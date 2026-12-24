@@ -426,8 +426,10 @@ check_kinds! {
     /// A drawn cable whose cores land in more than one place at one end, or one core that runs apart from the others: a
     /// cable has two ends.
     CableEndPlaces = "cable-end-places", Cables, Warning, "Cable cores do not run between the same two places";
-    /// A drawn cable end with no gland size.
-    NoGland = "no-gland", Cables, Info, "Cable end with no gland size";
+    /// A drawn cable end no gland type suits, by the cable's outer diameter, shield and armour.
+    NoGland = "no-gland", Cables, Info, "Cable end no gland type suits";
+    /// A gland picked by hand that does not suit its cable: its diameter, its shield or its armour.
+    GlandUnsuited = "gland-unsuited", Cables, Warning, "Gland that does not suit its cable";
     /// A cable value ECAD does not read (out of bounds); it is ignored.
     CableBadValue = "cable-bad-value", Cables, Warning, "Cable value ECAD does not read";
     /// A cable with a drain core and no screen.

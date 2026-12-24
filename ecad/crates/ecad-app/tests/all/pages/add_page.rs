@@ -151,6 +151,18 @@ fn a_terminal_plan_is_added_as_a_table_and_as_drawn_strips_for_all_or_one() {
         })
         .collect();
     assert_eq!(got, made, "each page as it was asked for");
+    // Each page of one strip is titled by it, in the Book and the title block; no two pages read alike.
+    let titles: Vec<String> = pages.iter().map(|p| d.pages()[p].title.to_string()).collect();
+    for ((title, page), (_, one)) in titles.iter().zip(&pages).zip(&made) {
+        assert_eq!(title.ends_with(" -X02"), *one, "{titles:?}");
+        assert!(h.state().panel.rows().iter().any(|r| r.id == *page && r.title == *title), "the Book lists {title:?}");
+    }
+    assert_eq!(titles.iter().collect::<std::collections::BTreeSet<_>>().len(), titles.len(), "{titles:?}");
+    let printed = ecad_engine::pages::generated::parts_of(&d, pages[1], None);
+    assert!(
+        printed.iter().any(|p| matches!(&p.kind, ecad_canvas::doc::EntityKind::Text(t) if t.value == "Terminal plan -X02")),
+        "the title block of the plan of -X02 names it"
+    );
     // A page of another kind asks for no strip.
     h.state_mut().open_add_page(ListsView::Cables);
     h.run_steps(3);

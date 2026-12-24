@@ -4,12 +4,12 @@
 //! # Semantics
 //! - It is the default `wiring.incoming_supply` ([`INCOMING_SUPPLY`]): the project's own, else its standard's, else none.
 //!   ECAD ships none chosen.
-//! - Whenever an edit changes it, the rows that follow it change in the same transaction ([`follow`]): those that had the
-//!   supply before, and the mains potentials ([`MAINS`]) with no supply. A row with another supply keeps its own. With
-//!   none chosen any more, the rows that followed have none.
+//! - A row follows it when the row says so (`PotentialDef::follows_incoming`), never because the voltages are the same:
+//!   a voltage typed in a row is the row's own.
+//! - Whenever an edit changes it, the rows that follow it change in the same transaction ([`follow`]), and the mains
+//!   potentials ([`MAINS`]) with no supply start following it. A row with a supply of its own keeps it. With none chosen
+//!   any more, the rows that follow it have none, and follow the next one chosen.
 //! - An earth ([`is_earth`]) is at 0 V: it is never given the supply and never follows it. What is typed on it is kept.
-//! - A row follows it when its supply is the same one ([`follows`]); nothing else says so. A row typed the same by hand
-//!   follows it too.
 //!
 //! Excludes: reading the typed text ([`crate::devices::supply::read`]), and what a supply means for a wire
 //! ([`crate::circuits::supply`]).
@@ -17,7 +17,7 @@
 use std::sync::OnceLock;
 
 use ecad_model::connectivity::supply::Supply;
-use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind, PotentialName};
+use ecad_model::connectivity::wiring::{PotentialKind, PotentialName};
 use ecad_model::geometry::units::{Hertz, Volts};
 use ecad_model::registry::{Scope, Source};
 use ecad_model::{Document, Op};
@@ -61,7 +61,7 @@ impl Usual {
         let (line_to_neutral, frequency) = (Volts(self.line_to_neutral), Some(Hertz(self.frequency)));
         match (self.phases, self.line_to_line) {
             (3, Some(v)) => Some(Supply::Ac3 { line_to_line: Volts(v), line_to_neutral: Some(line_to_neutral), frequency }),
-            (1, None) => Some(Supply::Ac1 { line_to_neutral, frequency }),
+            (1, v) => Some(Supply::Ac1 { line_to_neutral, line_to_line: v.map(Volts), frequency }),
             _ => None,
         }
     }
@@ -108,14 +108,27 @@ pub(crate) fn chosen(doc: &Document) -> (Option<Supply>, Source) {
     (read(&r.text()).ok().flatten(), r.from)
 }
 
-/// Whether potential `p` is an earth that carries no load current: every one but the [`PEN`].
-fn is_earth(p: &PotentialDef) -> bool {
-    p.kind == Some(PotentialKind::Earth) && !p.name.as_str().eq_ignore_ascii_case(PEN)
+/// Whether the potential named `name` of `kind` is an earth that carries no load current: every one but the [`PEN`].
+pub fn is_earth(name: &PotentialName, kind: Option<PotentialKind>) -> bool {
+    kind == Some(PotentialKind::Earth) && !name.as_str().eq_ignore_ascii_case(PEN)
 }
 
-/// Whether potential `p` is on the incoming supply `incoming`.
-pub(crate) fn follows(p: &PotentialDef, incoming: Option<Supply>) -> bool {
-    incoming.is_some() && p.supply == incoming && !is_earth(p)
+/// The supply of a row given as following the incoming supply `incoming`, `typed` being the supply given with it.
+///
+/// # Errors
+/// An earth, or a typed supply that is another one, in words.
+pub(crate) fn followed(
+    name: &PotentialName, kind: Option<PotentialKind>, typed: Option<Supply>, incoming: Option<Supply>,
+) -> Result<Option<Supply>, CmdError> {
+    if is_earth(name, kind) {
+        return Err(CmdError::refused(format!("{name} is an earth, at 0 V: it does not follow the incoming supply.")));
+    }
+    if typed.is_some() && typed != incoming {
+        return Err(CmdError::refused(format!(
+            "{name} is given a supply and `follows_incoming`: leave `supply` out to follow the incoming supply, or `follows_incoming` for one of its own."
+        )));
+    }
+    Ok(incoming)
 }
 
 /// Adds to `ops` what the potentials that follow the incoming supply take from it, when `ops` change it.
@@ -135,7 +148,8 @@ pub(crate) fn follow(doc: &Document, ops: &mut Vec<Op>) -> Result<(), CmdError> 
     let mut after = before.clone();
     for p in &mut after.wiring.potentials {
         let mains = MAINS.iter().any(|m| m.eq_ignore_ascii_case(p.name.as_str()));
-        if follows(p, was) || (mains && p.supply.is_none() && !is_earth(p)) {
+        if !is_earth(&p.name, p.kind) && (p.follows_incoming || (mains && p.supply.is_none())) {
+            p.follows_incoming = true;
             p.supply = now;
         }
     }
@@ -165,7 +179,7 @@ pub(crate) fn setting(doc: &Document) -> IncomingSetting {
     IncomingSetting {
         supply,
         from_standard: supply.is_some() && from == Source::Standard,
-        followed_by: rows.filter(|p| follows(p, supply)).map(|p| p.name.clone()).collect(),
+        followed_by: rows.filter(|p| supply.is_some() && p.follows_incoming).map(|p| p.name.clone()).collect(),
         usual: usual().to_vec(),
     }
 }

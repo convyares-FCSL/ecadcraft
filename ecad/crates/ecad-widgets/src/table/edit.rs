@@ -14,13 +14,15 @@ pub struct CellEdit<K> {
     pub text: String,
     /// The value when the edit started (an unchanged Enter commits nothing).
     pub original: String,
+    /// Something was typed, the same as before or not.
+    pub typed: bool,
     /// Focus the editor on the next frame.
     pub(crate) focus: bool,
 }
 
 impl<K> CellEdit<K> {
     pub fn new(key: K, col: ColumnId, value: String) -> Self {
-        Self { key, col, text: value.clone(), original: value, focus: true }
+        Self { key, col, text: value.clone(), original: value, typed: false, focus: true }
     }
 
     /// Whether the typed text differs from the value it started from.

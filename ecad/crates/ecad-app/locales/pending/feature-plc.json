@@ -7,7 +7,20 @@
     "plc.list.used_of_channels": "{used} of {n} channels used",
     "plc.card_editor.safety_rated": "Safety-rated",
     "plc.card_editor.from_the_part": "from the part",
-    "plc.card_editor.safety_rated_by_the_part": "Safety-rated, from the part"
+    "plc.card_editor.safety_rated_by_the_part": "Safety-rated, from the part",
+    "plc.words.bus_coupler": "Bus coupler",
+    "plc.words.digital_inputs": "digital inputs",
+    "plc.words.digital_outputs": "digital outputs",
+    "plc.words.analogue_inputs": "analogue inputs",
+    "plc.words.analogue_outputs": "analogue outputs",
+    "plc.words.temperature_inputs": "RTD and thermocouple inputs",
+    "plc.words.io_link_ports": "IO-Link ports",
+    "plc.words.power_feed": "power feed",
+    "plc.words.communication": "communication",
+    "plc.words.other_type": "other",
+    "plc.list.add_a_slot": "Add a slot",
+    "plc.list.add_slot_n_as": "Add slot {n} as",
+    "plc.list.add_a_node_headed_by": "Add a node headed by"
   },
   "de": {
     "plc.list.safe_fixed": "{state} (fest)",
@@ -17,7 +30,20 @@
     "plc.list.used_of_channels": "{used} von {n} Kanälen belegt",
     "plc.card_editor.safety_rated": "Sicherheitsgerichtet",
     "plc.card_editor.from_the_part": "vom Artikel",
-    "plc.card_editor.safety_rated_by_the_part": "Sicherheitsgerichtet, vom Artikel"
+    "plc.card_editor.safety_rated_by_the_part": "Sicherheitsgerichtet, vom Artikel",
+    "plc.words.bus_coupler": "Buskoppler",
+    "plc.words.digital_inputs": "Digitaleingänge",
+    "plc.words.digital_outputs": "Digitalausgänge",
+    "plc.words.analogue_inputs": "Analogeingänge",
+    "plc.words.analogue_outputs": "Analogausgänge",
+    "plc.words.temperature_inputs": "RTD- und Thermoelementeingänge",
+    "plc.words.io_link_ports": "IO-Link-Ports",
+    "plc.words.power_feed": "Einspeisung",
+    "plc.words.communication": "Kommunikation",
+    "plc.words.other_type": "sonstige",
+    "plc.list.add_a_slot": "Steckplatz hinzufügen",
+    "plc.list.add_slot_n_as": "Steckplatz {n} hinzufügen als",
+    "plc.list.add_a_node_headed_by": "Knoten hinzufügen mit Kopf"
   },
   "fr": {
     "plc.list.safe_fixed": "{state} (fixe)",
@@ -27,6 +53,19 @@
     "plc.list.used_of_channels": "{used} voies utilisées sur {n}",
     "plc.card_editor.safety_rated": "De sécurité",
     "plc.card_editor.from_the_part": "de l'article",
-    "plc.card_editor.safety_rated_by_the_part": "De sécurité, de l'article"
+    "plc.card_editor.safety_rated_by_the_part": "De sécurité, de l'article",
+    "plc.words.bus_coupler": "Coupleur de bus",
+    "plc.words.digital_inputs": "entrées TOR",
+    "plc.words.digital_outputs": "sorties TOR",
+    "plc.words.analogue_inputs": "entrées analogiques",
+    "plc.words.analogue_outputs": "sorties analogiques",
+    "plc.words.temperature_inputs": "entrées RTD et thermocouple",
+    "plc.words.io_link_ports": "ports IO-Link",
+    "plc.words.power_feed": "apport d'alimentation",
+    "plc.words.communication": "communication",
+    "plc.words.other_type": "autre",
+    "plc.list.add_a_slot": "Ajouter un emplacement",
+    "plc.list.add_slot_n_as": "Ajouter l'emplacement {n} comme",
+    "plc.list.add_a_node_headed_by": "Ajouter un nœud avec en tête"
   }
 }

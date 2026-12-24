@@ -426,6 +426,12 @@ impl StripAcc {
         self.parts.get(&acc.part(false))
     }
 
+    /// The manufacturer of a gap row's part ([`StripAcc::gap_part`]), when one is given.
+    pub(crate) fn gap_maker(&self, acc: Acc, pe_before: bool) -> Option<&String> {
+        let pe = acc == Acc::EndPlate && pe_before && self.parts.contains_key(&StripPart::EndPlatePe);
+        self.makers.get(&if pe { StripPart::EndPlatePe } else { acc.part(false) })
+    }
+
     /// How many gap rows the plan shows.
     pub fn gap_rows(&self) -> usize {
         self.start.len() + self.end.len() + self.after.values().map(Vec::len).sum::<usize>()
@@ -554,9 +560,13 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
                 a.makers.insert(g.part(false), m.to_string());
             }
             if g == Acc::EndPlate
-                && let Some(pn) = strip_part(strip, defaults, StripPart::EndPlatePe).part_number()
+                && let line = strip_part(strip, defaults, StripPart::EndPlatePe)
+                && let Some(pn) = line.part_number()
             {
                 a.parts.insert(StripPart::EndPlatePe, pn.to_string());
+                if let Some(m) = line.maker() {
+                    a.makers.insert(StripPart::EndPlatePe, m.to_string());
+                }
             }
         }
     }

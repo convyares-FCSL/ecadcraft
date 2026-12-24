@@ -44,7 +44,10 @@ standard, **Change at** chooses whether it changes this project or the standard.
 
 This is not the **Show** menu of the Checks screen, which only shortens the list you are looking at.
 
-A release says how many rows are ignored and which checks are off, in its dialog, on the revision and in its folder
+To silence one potential and keep the checks on for the rest, clear its **Check** in **Wiring ▸ Potentials**
+([Wires](wires.md), "Leaving a potential out").
+
+A release says how many rows are ignored, which checks are off and which potentials are left out, in its dialog, on the revision and in its folder
 ([releases.md](releases.md)).
 
 ## Required fields
@@ -71,7 +74,7 @@ Each field may also be given the name it is shown by (a company may call Supplie
 "Article No"); the stored field keeps its own. The name is used wherever the field is a heading or a
 label: the Checks rows, the BOM, wire and cable reports and their CSV (the BOM's Description, Qty, Unit, Manufacturer,
 Manufacturer Part No, Supplier and Supplier Part No columns are the part line's fields; the cable report's Cable type, Cores, Manufacturer,
-Length and Shield the cable's; the wire report's Wire number, Cross-section, Colour, Potential and Wire
+Length and Shield the cable's; the wire report's Wire number, Size, Colour, Potential and Wire
 type the wire's, the first four also in the Wires tab; the BOM's CSV its Pack size and the device's Function), the PLC channel list's Address, Tag, Description and Safe columns (the tab,
 the I/O list page and its CSV), the generated BOM and cable pages, the Devices list and device editor's Description, Manufacturer,
 Manufacturer Part No, Location and Function, the cable editor's Cable type, Cores, Run length, Shield, End location
@@ -97,10 +100,13 @@ channels, and locations and functions. Some objects are counted in a particular 
   of a multi-level position has no label of its own.
 - A **connector**'s location per half counts when a half has no location of its own and the connector has
   none either.
-- A **PLC channel** with no data of its own leaves every channel field blank.
+- A **PLC channel** counts when it is used or reserved: a spare one has nothing to say. An address the rule gives is
+  not blank; one is when the address style is `none` and none is typed. A **PLC card**'s address counts when it has
+  channels and neither a start of its own nor one from its rack.
 
 A device's rating has its own row per device (**Device with no rating**). A page's title, a connector's family
-(plain unless another is chosen) and a PLC card's function always hold a value, so requiring them lists
+(plain unless another is chosen), a PLC card's function and a channel's safe state (an output has the project's when it
+has none of its own, an input has none) always hold a value, so requiring them lists
 nothing; the screen says so.
 
 ## Severities
@@ -236,7 +242,7 @@ Two DC supplies of one voltage are an error until both have their supply typed i
 | One part, two Supplier Part Nos | `article-conflict` | Warning | Fix: **Use … for all**. |
 | Part line names a fuse or position the device lacks | `part-for-missing` | Warning | |
 | Same part listed twice on one device | `part-twice` | Warning | One manufacturer and manufacturer part number on two or more lines of a device, its main part included. Two of a part is quantity 2 on one line. Fixes: **Merge, Qty …** (one line with the quantities added up) and **Remove the repeat** (one line with its own quantity). The main part is the line kept when it is one of them, else the first; its blank fields are filled from the others. Lines that give a different supplier, article number, description or pack size offer no fix: the row says what differs. Lines for another fuse, position, connector half or kit are not repeats, nor are lengths. |
-| No part chosen | `no-part` | Note | A device, connector half, enclosure, rail, trunking run or busbar whose part names nothing to buy: it has no BOM row. A connector with a part of its own needs none on its halves. Fix: **Choose part…** (the device with Parts (BOM) open; an enclosure or run selected on its panel page). |
+| No part chosen | `no-part` | Note | A device, connector half, enclosure, rail, trunking run or busbar whose part names nothing to buy, or the gland at a cable's end whose gland type has no part: it has no BOM row. A connector with a part of its own needs none on its halves. Fix: **Choose part…** (the device with Parts (BOM) open; an enclosure or run selected on its panel page); **Go to Standards** for a gland. |
 
 ### Ratings
 
@@ -300,7 +306,8 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Cable with no length (its cable type's used length leaves it out) | `cable-no-length` | Note (one row per cable, while the project requires `cable.length`) |
 | Cable end drawn away from its plan | `cable-end-off-plan` | Warning |
 | Cable cores do not run between the same two places | `cable-end-places` | Warning |
-| Cable end with no gland size | `no-gland` | Note |
+| Cable end no gland type suits | `no-gland` | Note |
+| Gland that does not suit its cable | `gland-unsuited` | Warning |
 | Cable value ECAD does not read | `cable-bad-value` | Warning |
 | Drain core on a cable with no screen | `cable-drain-unshielded` | Warning |
 

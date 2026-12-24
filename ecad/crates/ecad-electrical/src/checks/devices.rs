@@ -108,6 +108,7 @@ pub(crate) fn component_checks_in(places: &mut Places<'_>, c: DeviceId, m: &dyn 
     }
     // A motor's rating against the supply typed on its potentials.
     if let Some(m) = crate::devices::supply::motor_of(doc, c)
+        && !crate::devices::supply::on_left_out(doc, c)
         && let Some(fed) = crate::devices::supply::fed(doc, c)
         && let Some(said) =
             crate::devices::supply::motor_mismatch(&crate::devices::tags::tag_words(doc, c), m, &fed, crate::devices::supply::tolerance(doc))

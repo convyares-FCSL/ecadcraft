@@ -40,7 +40,7 @@ pub struct Copy {
     pub cable: Option<CableId>,
     pub tag: String,
     pub drawn: bool,
-    /// Each text field's value and hint (`set here`, `from type`, `from notation`, `from diameter`, `inherited`).
+    /// Each text field's value and hint (`set here`, `from type`, `from notation`, `inherited`).
     pub values: BTreeMap<CableField, (String, &'static str)>,
     /// The cable types (ID text, name); the Select's first item is `None`.
     pub types: Vec<(String, String)>,
@@ -49,6 +49,10 @@ pub struct Copy {
     pub locations: Vec<String>,
     pub functions: Vec<String>,
     pub plans: BTreeMap<CableField, usize>,
+    /// The gland types (ID text, name); each end's Select has them after *chosen by rule* and *no gland*.
+    pub gland_types: Vec<(String, String)>,
+    /// Each end's gland, cabinet then field.
+    pub glands: [GlandCopy; 2],
     pub shield: usize,
     pub shield_hint: &'static str,
     /// `4 · 3 assigned`.
@@ -63,6 +67,50 @@ pub struct Copy {
     pub runs: String,
     /// The fields the project renamed (Settings ▸ Checks): the rows are labelled by those names.
     pub names: crate::reports::report::Names,
+}
+
+/// The gland at one end as the editor shows it.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct GlandCopy {
+    /// The Select's item: 0 chosen by rule, 1 no gland, then the gland types.
+    pub index: usize,
+    /// Item 0's words: the gland the rule gives (`Chosen by rule: M20`).
+    pub by_rule: String,
+    /// Why the rule gives none.
+    pub why_none: Option<String>,
+    /// Why the gland picked does not suit the cable, as Checks says it.
+    pub unsuited: Vec<String>,
+    pub shield_inside: bool,
+    /// The cable has a shield a gland could connect, so the tick means something.
+    pub shielded: bool,
+}
+
+/// Read the gland at `side` of cable `k`, `types` being the gland types.
+fn gland_copy(doc: &Document, k: CableId, side: Side, types: &[(String, String)]) -> GlandCopy {
+    use ecad_electrical::cables::glands::{self, AtEnd};
+    let at = glands::at(doc, k, side);
+    let by_rule = match &at {
+        Some(AtEnd::Chosen(id)) => tr!("cables.editor.gland_by_rule_g", g = glands::name(doc, id)),
+        _ => tr!("cables.editor.gland_by_rule").to_string(),
+    };
+    let index = match &at {
+        Some(AtEnd::None) => 1,
+        Some(AtEnd::Picked(id)) => types.iter().position(|(t, _)| *t == id.text()).map_or(0, |i| i + 2),
+        _ => 0,
+    };
+    let why_none = match &at {
+        Some(AtEnd::NotChosen(why)) => Some(tr!("cables.editor.no_gland_chosen_why", why = crate::text::said(&why.said()))),
+        _ => None,
+    };
+    let inside = doc.cables().get(&k).is_some_and(|c| side.plan(&c.ends).shield_inside);
+    GlandCopy {
+        index,
+        by_rule,
+        why_none,
+        unsuited: glands::unsuited(doc, k, side).iter().map(crate::text::said).collect(),
+        shield_inside: inside,
+        shielded: glands::overall_shield(doc, k),
+    }
 }
 
 /// The hint on a part field the cable takes from its cable type.
@@ -89,11 +137,9 @@ pub fn copy(doc: &Document, k: CableId) -> Copy {
     if let Some(v) = cables::read(doc, k, CableField::Length) {
         c.values.insert(CableField::Length, (v.trim().trim_end_matches('m').trim().to_string(), ""));
     }
-    for side in Side::BOTH {
-        if let Some((g, s)) = cables::gland(doc, k, side) {
-            c.values.insert(CableField::Gland(side), (g, s.hint()));
-        }
-    }
+    c.gland_types =
+        ecad_model::registry::styles::rows(doc, &ecad_electrical::styles::gland::CATALOGUE).into_iter().map(|r| (r.id.text(), r.name)).collect();
+    c.glands = Side::BOTH.map(|side| gland_copy(doc, k, side, &c.gland_types));
     let catalogue = &ecad_electrical::styles::cable::CATALOGUE;
     c.types = ecad_model::registry::styles::rows(doc, catalogue).into_iter().map(|r| (r.id.text(), r.name)).collect();
     let own_type = ecad_electrical::styles::cable::of(doc, k).map(|id| id.text());
@@ -247,6 +293,54 @@ fn plan(ui: &mut egui::Ui, ed: &Editor, field: CableField, label: &str, name: &s
     }
 }
 
+/// One end's gland: a Select of *chosen by rule*, *no gland* and the gland types, what is wrong with it, and the
+/// **Shield connected inside** tick when the cable has a shield to connect.
+fn gland(ui: &mut egui::Ui, ed: &Editor, side: Side, label: &str, writable: bool, out: &mut Vec<Ask>) {
+    let (name, tick, note) = match side {
+        Side::From => {
+            ("ecad.project.detail.cable.gland.from", "ecad.project.detail.cable.shield_inside.from", "ecad.project.detail.cable.gland.from.note")
+        }
+        Side::To => ("ecad.project.detail.cable.gland.to", "ecad.project.detail.cable.shield_inside.to", "ecad.project.detail.cable.gland.to.note"),
+    };
+    let field = CableField::Gland(side);
+    let Some(g) = ed.copy.glands.get(usize::from(side == Side::To)) else { return };
+    let mut opts: Vec<&str> = vec![&g.by_rule, tr!("cables.editor.no_gland")];
+    opts.extend(ed.copy.gland_types.iter().map(|(_, n)| n.as_str()));
+    let mut at = g.index;
+    control::row(ui, label, |ui| Select::new(&mut at, &opts, label).author_id(name).read_only(!writable).show(ui));
+    if at != g.index {
+        let value = match at {
+            0 => String::new(),
+            1 => ecad_model::document::doc::cable::NO_GLAND.to_string(),
+            i => i.checked_sub(2).and_then(|i| ed.copy.gland_types.get(i)).map(|(id, _)| id.clone()).unwrap_or_default(),
+        };
+        out.push(Ask::edit(field, CablenewParams::one(field, &value)));
+    }
+    // Item 1 is no gland: no shield to join there.
+    if (g.shielded && g.index != 1) || g.shield_inside {
+        let mut on = g.shield_inside;
+        let words = tr!("cables.editor.shield_connected_inside");
+        control::row(ui, "", |ui| {
+            let r = control::switch_row(ui, &mut on, words, writable);
+            ecad_widgets::prim::author_id(&r, tick);
+        });
+        if on != g.shield_inside {
+            let field = CableField::ShieldInside(side);
+            out.push(Ask::edit(field, CablenewParams::one(field, ecad_model::naming::words::flag_word(on))));
+        }
+    }
+    // Whole sentences, wrapped: what to change is at their end.
+    let s = ecad_widgets::SHELL;
+    for (words, ink) in g.why_none.iter().map(|w| (w, s.text_2)).chain(g.unsuited.iter().map(|w| (w, s.warning))) {
+        let text = egui::RichText::new(words).size(ecad_widgets::tokens::ui_type::SMALL.size).color(ecad_widgets::color(ink));
+        let r = ui.add(egui::Label::new(text).wrap());
+        ecad_widgets::prim::author_id(&r, note);
+    }
+    if let Some((_, m)) = ed.error.as_ref().filter(|(f, _)| *f == field || *f == CableField::ShieldInside(side)) {
+        panel::status_pill(ui, Tone::Error, m, m);
+    }
+}
+
 fn nonempty(s: &str) -> String {
     if s.trim().is_empty() || s == "?" { crate::reports::report::DASH.into() } else { s.to_string() }
 }
@@ -362,11 +456,7 @@ pub fn show(
         });
         plan(ui, ed, CableField::EndFunction(side), tr!("cables.editor.function"), f, writable, &mut out);
         plan(ui, ed, CableField::EndLocation(side), &named(FieldId::CableEndLocation, tr!("cables.editor.location")), l, writable, &mut out);
-        let g = match side {
-            Side::From => "ecad.project.detail.cable.gland.from",
-            Side::To => "ecad.project.detail.cable.gland.to",
-        };
-        entry(ui, ed, CableField::Gland(side), &named(FieldId::CableGland, tr!("cables.editor.gland")), g, writable, &mut out);
+        gland(ui, ed, side, &named(FieldId::CableGland, tr!("cables.editor.gland")), writable, &mut out);
     }
     rule(ui);
     // Where it is drawn.

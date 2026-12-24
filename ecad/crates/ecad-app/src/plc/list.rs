@@ -21,18 +21,17 @@
 use ecad_text_macros::{en, tr};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use ecad_electrical::commands::input::TextOrNumber;
+use ecad_electrical::commands::input::{Said, TextOrNumber};
 use ecad_electrical::commands::request::line as command_line;
 use ecad_electrical::plc::commands::exchange::{Plcexport, PlcexportParams, Plcimport, PlcimportParams};
 use ecad_electrical::plc::commands::racks::{Plcadd, PlcaddParams};
 use ecad_electrical::plc::commands::tags::{Plcmaketags, PlcmaketagsParams};
 
-/// The symbols Add node and a free slot make: a CPU first, a bus coupler after, a digital input card.
-const NEW_CPU: &str = "plccpu";
-const NEW_COUPLER: &str = "plcim";
-const NEW_CARD: &str = "plcdi";
+/// The row that asks what to add: the start of its buttons' ids (`ecad.plc.add.DQ`).
+const ADD_ROW: &str = "ecad.plc.add";
 use ecad_electrical::plc::iolist::{self, Row};
 use ecad_electrical::plc::overview::{self, Chip, Square, Tile, TileKind};
+use ecad_electrical::plc::rack::{CardType, HEAD_TYPES, PlcType, SLOT_TYPES};
 use ecad_electrical::plc::signals;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_engine::plc::commands::page::{Plcpage, PlcpageParams};
@@ -417,7 +416,7 @@ impl TableSource for IoSource {
             TEXT => input(r.text.clone().unwrap_or_default()),
             STATE => Cell::read(r.state.word()),
             TARGETS => Cell::read(iolist::targets_words(r)),
-            WIRE => Cell::read(r.wire.clone().unwrap_or_default()),
+            WIRE => Cell::read(iolist::wires_words(r)),
             PLACE => Cell::Read { text: r.place.clone().unwrap_or_default(), go: r.page.is_some() },
             _ => Cell::Empty,
         }
@@ -485,7 +484,7 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document) -> (
     match t.kind {
         TileKind::Free => {
             lines.push(vec![Link {
-                text: tr!("plc.list.add_a_card").into(),
+                text: tr!("plc.list.add_a_slot").into(),
                 tone: Tone::Accent,
                 enabled: writable,
                 tip: off,
@@ -516,7 +515,7 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document) -> (
     // The mark's stable id, its words and what it does.
     let go = match (t.kind, numbers.first()) {
         (TileKind::Free, _) => None,
-        (TileKind::Card(_), _) if !t.drawn => {
+        (TileKind::Card(_) | TileKind::Rack(_), _) if !t.drawn => {
             Some((format!("{name}.makepage"), tr!("plc.card_editor.make_its_page").to_string(), strip::GoKind::Make))
         }
         (_, Some(n)) => Some((format!("{name}.page.{n}"), tr!("plc.list.go_to_page_n", n = n.to_string()), strip::GoKind::GoTo)),
@@ -549,6 +548,32 @@ fn tip_words(doc: &Document, c: DeviceId, t: &Tile, i: usize) -> String {
     tr!("plc.list.tag_channel_first_state", tag = t.tag.to_string(), first = n.saturating_add(first).to_string(), state = state.to_string())
 }
 
+/// What the add row is asked for: a node, by its head, or a slot at this number of the node shown, by its PLC type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Adding {
+    Node,
+    Slot(u32),
+}
+
+/// A PLC type as the add row and a slot's Type offer it: its code and what it is.
+pub(crate) fn plc_type_words(t: CardType) -> String {
+    let what = match t {
+        CardType::Cpu => return tr!("checks.word.cpu").into(),
+        CardType::Im => return tr!("plc.words.bus_coupler").into(),
+        CardType::Di => tr!("plc.words.digital_inputs"),
+        CardType::Dq => tr!("plc.words.digital_outputs"),
+        CardType::Ai => tr!("plc.words.analogue_inputs"),
+        CardType::Ao => tr!("plc.words.analogue_outputs"),
+        CardType::Rtd => tr!("plc.words.temperature_inputs"),
+        CardType::Iol => tr!("plc.words.io_link_ports"),
+        CardType::Ps => tr!("checks.word.power_supply"),
+        CardType::Pm => tr!("plc.words.power_feed"),
+        CardType::Cm => tr!("plc.words.communication"),
+        CardType::Module => tr!("plc.words.other_type"),
+    };
+    format!("{} \u{b7} {what}", t.code())
+}
+
 /// Lists ▸ PLC: the chips, the strip, the source, the table and what it last read.
 #[derive(Debug)]
 pub struct IoView {
@@ -572,7 +597,7 @@ pub struct IoView {
     pub symbols: Vec<Vec<ecad_model::RepresentationId>>,
     links: Vec<Vec<Vec<TileLink>>>,
     /// Each tile's page numbers as last shown.
-    numbers: Vec<Vec<String>>,
+    pub(crate) numbers: Vec<Vec<String>>,
     /// The node's channels counted: `9 used, 1 reserved, 6 spare`.
     pub totals: String,
     /// The selected tile.
@@ -595,6 +620,11 @@ pub struct IoView {
     pub head: Option<CardHead>,
     /// The path row of Import an I/O list or Export tags.
     pub path_row: Option<PathRow>,
+    /// The add row, when it is open: what is being added, and whether its first choice takes the focus next frame.
+    pub adding: Option<Adding>,
+    add_focus: bool,
+    /// Something was added here: it is picked when it is read.
+    added: bool,
     /// An import is running: its refusal shows in the path row; done, the row closes.
     importing: bool,
     /// The folder last used, while the app runs.
@@ -694,6 +724,9 @@ impl Default for IoView {
             rack_title: String::new(),
             head: None,
             path_row: None,
+            adding: None,
+            add_focus: false,
+            added: false,
             importing: false,
             folder: String::new(),
             project_name: String::new(),
@@ -725,11 +758,47 @@ impl IoView {
         self.built = None;
     }
 
-    /// A digital input card in `slot` of the node shown, on no page; its Type is changed in the right panel.
-    fn add_card(&self, slot: u32) -> Option<ListAction> {
-        let rack = self.node()?;
-        let slot = Some(TextOrNumber::Number(slot.into()));
-        run(command_line::<Plcadd>(&PlcaddParams { symbol: NEW_CARD.into(), rack: Some(Some(rack.hex())), slot, channels: None, signal: None }))
+    /// Open the row that asks what `what` is to be, in its panel.
+    fn ask_type(&mut self, what: Adding) {
+        self.adding = Some(what);
+        self.add_focus = true;
+        let panel = match what {
+            Adding::Node => NODE,
+            Adding::Slot(_) => SLOTS,
+        };
+        self.folded[panel] = false;
+        self.folded[TOPOLOGY] = false;
+    }
+
+    /// Add what the open row asks for as a `ty`, on no page: Make its page draws it.
+    fn add(&mut self, ty: CardType) -> Option<ListAction> {
+        let plc_type = Some(Said(PlcType(ty)));
+        let p = match self.adding? {
+            Adding::Node => PlcaddParams { plc_type, ..PlcaddParams::default() },
+            Adding::Slot(slot) => PlcaddParams {
+                plc_type,
+                rack: Some(Some(self.node()?.hex())),
+                slot: Some(TextOrNumber::Number(slot.into())),
+                ..PlcaddParams::default()
+            },
+        };
+        self.adding = None;
+        self.added = true;
+        run(command_line::<Plcadd>(&p))
+    }
+
+    /// The device Make its page and Go to its page act on: what Properties shows, the node or the picked slot.
+    pub(crate) fn picked(&self) -> Option<DeviceId> {
+        let node = || self.node().filter(|_| self.focus == Focus::Node);
+        node().or_else(|| match self.selected_device()?.1 {
+            TileKind::Card(c) | TileKind::Rack(c) => Some(c),
+            TileKind::Free => None,
+        })
+    }
+
+    /// The tile of device `c`.
+    pub(crate) fn tile_of(&self, c: DeviceId) -> Option<usize> {
+        self.tiles.iter().position(|t| matches!(t.kind, TileKind::Card(x) | TileKind::Rack(x) if x == c))
     }
 
     /// The node shown: the picked chip's head device.
@@ -760,10 +829,23 @@ impl IoView {
         let plc = &o.plc;
         let now = overview::chips(plc);
         let keep = self.chips.get(self.chip).cloned();
+        let added = std::mem::take(&mut self.added);
+        let new = now.iter().find(|c| added && !self.chips.iter().any(|b| same_chip(b, c))).cloned();
+        let before: Vec<DeviceId> = self.tiles.iter().filter_map(Tile::card).collect();
         self.chips = now;
-        self.chip = keep.and_then(|k| self.chips.iter().position(|c| same_chip(c, &k))).unwrap_or(0);
-        let card = self.selected_card();
+        if new.is_some() {
+            self.focus = Focus::Node;
+        }
+        self.chip = new.clone().or(keep).and_then(|k| self.chips.iter().position(|c| same_chip(c, &k))).unwrap_or(0);
+        let mut card = self.selected_card();
         let tiles = self.chips.get(self.chip).map(|c| overview::chip_tiles(doc, plc, c)).unwrap_or_default();
+        if added
+            && new.is_none()
+            && let Some(c) = tiles.iter().filter_map(Tile::card).find(|c| !before.contains(c))
+        {
+            card = Some(c);
+            self.focus = Focus::Slot;
+        }
         self.totals = self.chips.get(self.chip).map(|c| counts_words(overview::chip_counts(plc, c))).unwrap_or_default();
         self.numbers = tiles.iter().map(|t| Self::numbers_of(doc, t)).collect();
         let made: Vec<_> = tiles.iter().zip(&self.numbers).map(|(t, n)| strip_tile(t, n, self.source.writable, doc)).collect();
@@ -1102,6 +1184,9 @@ impl IoView {
             }
             return;
         }
+        if refusal.is_some() {
+            self.added = false;
+        }
         if let (Some((k, col)), Some(msg)) = (self.pending.take(), refusal) {
             self.table.refuse(k, col, msg);
         }
@@ -1198,6 +1283,7 @@ impl IoView {
         if !self.panel_head(ui, TOPOLOGY, tr!("plc.list.topology"), "", &n) {
             return;
         }
+        self.add_row(ui, Adding::Node, out);
         if self.net.rows.is_empty() {
             Self::say(ui, tr!("plc.list.add_a_node_to_see_its_slots"), strip::TILE_MIN_HEIGHT);
         }
@@ -1413,6 +1499,40 @@ impl IoView {
         );
     }
 
+    /// The row that asks what to add, while it is open for `what`'s panel: one button per PLC type, or CPU and bus
+    /// coupler for a node. Esc or Cancel closes it.
+    fn add_row(&mut self, ui: &mut eframe::egui::Ui, what: Adding, out: &mut Vec<ListAction>) {
+        use eframe::egui;
+        let (words, types): (String, &[CardType]) = match (self.adding, what) {
+            (Some(Adding::Node), Adding::Node) => (tr!("plc.list.add_a_node_headed_by").into(), &HEAD_TYPES),
+            (Some(Adding::Slot(n)), Adding::Slot(_)) => (tr!("plc.list.add_slot_n_as", n = n.to_string()), &SLOT_TYPES),
+            _ => return,
+        };
+        let s = ecad_widgets::SHELL;
+        let body = ecad_widgets::tokens::ui_type::BODY;
+        ui.add_space(ecad_widgets::tokens::space::S);
+        ui.horizontal_wrapped(|ui| {
+            ui.add_space(GRIP_W);
+            ui.label(egui::RichText::new(words).size(body.size).color(ecad_widgets::color(s.text_2)));
+            for t in types {
+                let r = ecad_widgets::prim::button(ui, &plc_type_words(*t), ecad_widgets::prim::Kind::Secondary);
+                ecad_widgets::prim::author_id(&r, &format!("{ADD_ROW}.{}", t.code()));
+                if std::mem::take(&mut self.add_focus) {
+                    r.request_focus();
+                }
+                if r.clicked() {
+                    out.push(ListAction::AddType(*t));
+                }
+            }
+            if ecad_widgets::prim::button(ui, tr!("agent.undo_session.cancel"), ecad_widgets::prim::Kind::Quiet).clicked()
+                || crate::shell::keys::escape_pressed(ui.ctx())
+            {
+                self.adding = None;
+            }
+        });
+        ui.add_space(ecad_widgets::tokens::space::S);
+    }
+
     /// Node: the nodes to choose from, and one more to add.
     fn node_panel(&mut self, ui: &mut eframe::egui::Ui, out: &mut Vec<ListAction>) {
         if !self.panel_head(ui, NODE, tr!("shell.ribbon.node"), "", "") {
@@ -1425,6 +1545,7 @@ impl IoView {
             Some(strip::PickEvent::Add) => out.push(ListAction::AddRack),
             None => {}
         }
+        self.add_row(ui, Adding::Node, out);
         ui.add_space(ecad_widgets::tokens::space::M);
     }
 
@@ -1443,6 +1564,7 @@ impl IoView {
         }
         let arrows = strip::Arrows { earlier: tr!("plc.list.earlier_slots"), later: tr!("plc.list.later_slots") };
         let shown = strip::show(ui, egui::Id::unique(STRIP), &self.strip, self.selected, if self.two_rows { 2 } else { 1 }, arrows);
+        self.add_row(ui, Adding::Slot(0), out);
         // `Slots 1 to 9 of 64`, when some are out of view.
         if let Some((a, b)) = shown.in_view.filter(|(a, b)| b - a + 1 < self.strip.len()) {
             let words = tr!("plc.list.slots_a_to_b_of_n", a = (a + 1).to_string(), b = (b + 1).to_string(), n = self.strip.len().to_string());
@@ -1455,7 +1577,9 @@ impl IoView {
                 StripEvent::Go(i) => {
                     let Some(t) = self.tiles.get(i) else { continue };
                     match (t.kind, t.pages.first()) {
-                        (TileKind::Card(c), _) if !t.drawn => out.extend(run(command_line::<Plcpage>(&PlcpageParams { card: c.hex(), after: None }))),
+                        (TileKind::Card(c) | TileKind::Rack(c), _) if !t.drawn => {
+                            out.extend(run(command_line::<Plcpage>(&PlcpageParams { card: c.hex(), after: None })))
+                        }
                         (_, Some(p)) => out.push(ListAction::GoToCard(*p, t.card())),
                         (_, None) => {}
                     }
@@ -1630,6 +1754,7 @@ impl IoView {
             }
             ListAction::Chip(i) => {
                 self.choose_chip(i);
+                self.adding = None;
                 self.focus = Focus::Node;
                 None
             }
@@ -1650,23 +1775,28 @@ impl IoView {
                 let c = self.selected_card()?;
                 run(command_line::<Plcmaketags>(&PlcmaketagsParams { card: Some(c.hex()), rack: None }))
             }
-            // A node or a card made here, on no page: Make its page draws it.
+            // A node or a slot is added by what it is, asked for in a row under its panel's tiles.
             ListAction::AddRack => {
-                // The first node is a CPU, every later one a bus coupler (a remote station).
-                let symbol = if self.chips.iter().any(|c| matches!(c, Chip::Rack(..))) { NEW_COUPLER } else { NEW_CPU };
-                run(command_line::<Plcadd>(&PlcaddParams { symbol: symbol.into(), rack: None, slot: None, channels: None, signal: None }))
+                self.ask_type(Adding::Node);
+                None
             }
+            ListAction::AddType(t) => self.add(t),
             ListAction::AddSlot => {
                 let slot = self.tiles.iter().find(|t| t.kind == TileKind::Free).and_then(|t| t.slot)?;
-                self.add_card(slot)
+                self.ask_type(Adding::Slot(slot));
+                None
             }
-            ListAction::PlaceCard(slot) => self.add_card(slot),
+            ListAction::PlaceCard(slot) => {
+                self.ask_type(Adding::Slot(slot));
+                None
+            }
             ListAction::GoSlotPage => {
-                let t = self.selected.and_then(|i| self.tiles.get(i))?;
-                Some(ListAction::GoToCard(*t.pages.first()?, t.card()))
+                let c = self.picked()?;
+                let t = self.tiles.get(self.tile_of(c)?)?;
+                Some(ListAction::GoToCard(*t.pages.first()?, Some(c)))
             }
             ListAction::MakePage => {
-                let c = self.selected_card()?;
+                let c = self.picked()?;
                 run(command_line::<Plcpage>(&PlcpageParams { card: c.hex(), after: None }))
             }
             ListAction::ImportTags => {

@@ -81,7 +81,8 @@ The folder holds:
 - `… BOM.csv`, `… wires.csv`, `… cables.csv`, and, when the project has them, `… terminal plan.csv`,
   `… cable schedule.csv`, `… PLC racks.csv` and `… IO list.csv`. The BOM is in its
   [CSV form](reports.md): a plain `Qty` with `Unit` and `Pack size`, and each part's `Function`. The terminal plan has a line per terminal
-  and conductor and one per accessory (its **Row** says which);
+  and conductor, with the cable and core on each clamp (`Clamp 1 cable`, `Clamp 1 core`, `Clamp 2 cable`, `Clamp 2 core`), and one
+  per accessory, with its `Manufacturer` and `Manufacturer Part No` (its **Row** says which);
 - `… checks.csv`: every row of the check with its severity, group, kind, place and whether it was
   accepted; then the rows ignored, each with its reason, and a line for each check that is off;
 - `release.json`: the revision, its point in the history, the app, and each file's SHA-256.
@@ -99,7 +100,7 @@ The check is the project's Checks, grouped for a release: **Errors**, **Open end
   them as they are.
 - Warnings and notes never stop a release; they are listed in `checks.csv`.
 - A row [ignored](checks.md#ignoring-a-row) or of a check [turned off](checks.md#turning-a-check-off) stops nothing. The
-  dialog says how many rows are ignored and which checks are off; the revision, the manifest and `checks.csv` keep it.
+  dialog says how many rows are ignored, which checks are off and which potentials are left out; the revision, the manifest and `checks.csv` keep it.
 
 What each check means is in [checks.md](checks.md).
 

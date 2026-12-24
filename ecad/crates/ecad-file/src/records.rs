@@ -638,6 +638,10 @@ pub enum Scheme {
     PageColumn,
 }
 
+fn yes() -> bool {
+    true
+}
+
 /// One row of the potentials table.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -651,6 +655,12 @@ pub struct PotentialDef {
     pub numbered: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply: Option<m::connectivity::supply::Supply>,
+    /// The supply is the project's incoming one; left out when it is the row's own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub follows_incoming: bool,
+    /// Whether the checks on supplies and joins count it; left out when they do.
+    #[serde(default = "yes", skip_serializing_if = "Clone::clone")]
+    pub checked: bool,
     /// Left out when not typed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<m::connectivity::wiring::PotentialKind>,
@@ -714,6 +724,8 @@ impl From<&m::connectivity::wiring::WiringSettings> for WiringSettings {
                     prefix: p.prefix.clone(),
                     numbered: p.numbered,
                     supply: p.supply,
+                    follows_incoming: p.follows_incoming,
+                    checked: p.checked,
                     kind: p.kind,
                     fed_by: p.fed_by,
                 })
@@ -773,6 +785,8 @@ impl From<WiringSettings> for m::connectivity::wiring::WiringSettings {
                     prefix: p.prefix,
                     numbered: p.numbered,
                     supply: p.supply,
+                    follows_incoming: p.follows_incoming,
+                    checked: p.checked,
                     kind: p.kind,
                     fed_by: p.fed_by,
                 })

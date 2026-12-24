@@ -24,7 +24,7 @@ use ecad_electrical::commands::request::line;
 use ecad_electrical::plc::commands::address::{Plcaddress, PlcaddressParams};
 use ecad_electrical::plc::commands::racks::{Plccardtype, PlccardtypeParams, Plcslot, PlcslotParams};
 use ecad_electrical::plc::overview;
-use ecad_electrical::plc::rack::{CardType, IO_TYPES, IoType, RackRef};
+use ecad_electrical::plc::rack::{CardType, IO_TYPES, RackRef, SLOT_TYPES, SlotType};
 use ecad_electrical::plc::signals::SafetyRated;
 use ecad_engine::plc::commands::channels::{Plcchannels, PlcchannelsParams};
 use ecad_engine::plc::commands::page::{Plcpage, PlcpageParams};
@@ -53,6 +53,9 @@ pub struct Info {
     pub card: Option<DeviceId>,
     pub tag: String,
     pub ty: Option<CardType>,
+    pub channels: u32,
+    /// It is drawn nowhere yet: its type can be any a slot has.
+    pub undrawn: bool,
     /// `Output card, 16 relay · rack 1, slot 2`.
     pub subtitle: String,
     pub description: String,
@@ -162,6 +165,8 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
             card: Some(c),
             tag: card.tag.clone(),
             ty: Some(card.ty),
+            channels: card.channels,
+            undrawn: symbols.is_empty(),
             subtitle: tr!(
                 "plc.card_editor.ty_name_kind_rack_title_slot",
                 ty_name = ty_name.to_string(),
@@ -325,19 +330,20 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
     let Some(c) = info.card else { return };
     field(ui, st, lines, c, writable, "tag", tr!("cables.editor.tag"), "-A03", "");
     field(ui, st, lines, c, writable, "description", tr!("cables.editor.description"), tr!("plc.card_editor.what_the_card_is_for"), "");
-    let at = info.ty.and_then(|ty| IO_TYPES.iter().position(|t| *t == ty));
-    let shown = st.pending_type.and_then(|p| IO_TYPES.iter().position(|t| *t == p)).or(at);
+    // Once drawn, only among the types whose bodies have the same terminals.
+    let types: &[CardType] = if info.undrawn { &SLOT_TYPES } else { &IO_TYPES };
+    let at = info.ty.and_then(|ty| types.iter().position(|t| *t == ty));
+    let shown = st.pending_type.and_then(|p| types.iter().position(|t| *t == p)).or(at);
     w::row(ui, tr!("cables.editor.type"), |ui| {
         if at.is_some() {
             // Every slot type by its code and name: a list, as there are more than fit a row.
-            let names: Vec<String> =
-                IO_TYPES.iter().map(|t| format!("{} \u{b7} {}", t.code(), crate::text::label(overview::type_name(*t)))).collect();
+            let names: Vec<String> = types.iter().map(|t| crate::plc::list::plc_type_words(*t)).collect();
             let options: Vec<&str> = names.iter().map(String::as_str).collect();
             let mut picked = shown.unwrap_or(0);
             let id = format!("{PANEL}.type");
             let r = ui.add_enabled_ui(writable, |ui| Select::new(&mut picked, &options, tr!("cables.editor.type")).author_id(&id).show(ui)).inner;
             if r.changed()
-                && let Some(to) = IO_TYPES.get(picked)
+                && let Some(to) = types.get(picked)
             {
                 st.pending_type = (Some(*to) != info.ty).then_some(*to);
                 st.error = None;
@@ -353,7 +359,11 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
             "plc.card_editor.change_tag_to_to_to2",
             tag = info.tag.to_string(),
             to = (ecad_electrical::plc::rack::with_article(to)).to_string(),
-            to2 = (ecad_electrical::plc::rack::change_words(from, to)).to_string()
+            to2 = if info.undrawn {
+                ecad_electrical::plc::rack::undrawn_change_words(from, to, info.channels)
+            } else {
+                ecad_electrical::plc::rack::change_words(from, to)
+            }
         );
         ui.add(egui::Label::new(w::rich(ui, words, ecad_widgets::tokens::ui_type::SMALL, w::text_2())).wrap());
         let (yes, no) = ui
@@ -363,7 +373,7 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
                 (yes, w::button(ui, tr!("agent.undo_session.cancel"), false, None).clicked())
             })
             .inner;
-        if yes && let Ok(l) = line::<Plccardtype>(&PlccardtypeParams { card: c.hex(), ty: Said(IoType(to)) }) {
+        if yes && let Ok(l) = line::<Plccardtype>(&PlccardtypeParams { card: c.hex(), ty: Said(SlotType(to)) }) {
             lines.push(("type", l));
         }
         if yes || no {
@@ -445,10 +455,11 @@ pub(crate) fn page_actions(info: &Info) -> Vec<(String, String)> {
             line::<Plcchannels>(&p).ok().map(|l| (words.to_string(), l)).into_iter().collect()
         }
         Some(_) => Vec::new(),
-        None => line::<Plcpage>(&PlcpageParams { card: c.hex(), after: None })
-            .ok()
-            .map(|l| (tr!("plc.card_editor.make_its_page").to_string(), l))
-            .into_iter()
-            .collect(),
+        None => make_page(c).into_iter().collect(),
     }
+}
+
+/// Make its page for slot or node `c`: its label and command line.
+pub(crate) fn make_page(c: DeviceId) -> Option<(String, String)> {
+    line::<Plcpage>(&PlcpageParams { card: c.hex(), after: None }).ok().map(|l| (tr!("plc.card_editor.make_its_page").to_string(), l))
 }

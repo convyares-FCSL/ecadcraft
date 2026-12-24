@@ -33,7 +33,16 @@ hides one.
 - A check that is off makes no row at all, ignored or not. The ignores stay, for when it is on again.
 - The switches are listed from the checks' own table (`CheckKind::ALL`), so a check cannot be added without one.
 
+## Leaving a potential out
+
+- A potential is checked unless its **Check** is cleared. The checks on supplies and joins (short circuits, voltage, volt
+  drop, what feeds it) then read it as a potential nobody named.
+- A row about two potentials needs both to be checked: one left out is enough to silence it. Two that are checked, joined
+  through one that is not, are still a row.
+- A short circuit or dead end at a device has no row when its net carries a potential left out, nor has a motor's voltage
+  there, nor the volt drop of a wire or cable on it. The figure is still worked out and shown.
+
 ## A release
 
 A release counts and lists the rows left, and its record (the revision, the manifest and `checks.csv`) says how many
-rows were ignored and which checks were off, so nobody takes a short list for a clean one.
+rows were ignored, which checks were off and which potentials were left out, so nobody takes a short list for a clean one.

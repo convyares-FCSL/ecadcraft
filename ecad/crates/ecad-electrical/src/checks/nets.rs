@@ -16,7 +16,13 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Chec
     let strips = if net.potentials.len() + net.names.len() > 1 { joined_on_strips(doc, id, net) } else { Joined::default() };
     // The net's own row is then only for wires that name two potentials without the strip.
     let told = !strips.rows.is_empty() || strips.said;
-    let joined = if told { Vec::new() } else { wiring::joined_potentials(doc, net) };
+    let w = &doc.settings().wiring;
+    let mut joined = if told { Vec::new() } else { wiring::joined_potentials(doc, net) };
+    // A potential left out of the checks is read as not named.
+    joined.retain(|n| w.potential(n).is_none_or(|p| p.checked));
+    if joined.len() < 2 {
+        joined.clear();
+    }
     // Returns and earths joined are often meant (two supplies' 0V, an earthed 0V): a note.
     let returns = !joined.is_empty()
         && joined.iter().all(|n| doc.settings().wiring.potential(n).and_then(|p| p.kind).is_some_and(|k| matches!(k, P::Return | P::Earth)));
@@ -65,13 +71,12 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Chec
             });
         }
     }
-    let mixed = if told { strips.apart } else { vec![net.potentials.keys().copied().collect()] };
+    let mixed = if told { strips.apart } else { vec![net.potentials.keys().copied().filter(|p| w.by_id(*p).is_none_or(|p| p.checked)).collect()] };
     for potentials in mixed.into_iter().filter(|p| p.len() > 1 && !returns) {
         // A line joined to a return or an earth, by the kinds given in the table, is a short; any other mix is a note.
         let short = shorts(doc, &potentials);
         let kind = if short { Kind::JoinsPotentials } else { Kind::MixedPotentials };
         let main = wiring::net_potential(doc, net).name;
-        let w = &doc.settings().wiring;
         let odd = net
             .wires
             .iter()

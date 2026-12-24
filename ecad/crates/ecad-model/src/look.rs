@@ -66,7 +66,7 @@ pub enum TextKind {
     TitlePage,
     /// The title block's revision box and pending marker.
     TitleRev,
-    /// Location and strip headings, `(continued)`.
+    /// Location and strip headings, `(cont.)`.
     TableHeading,
     /// Cover lines.
     Cover,

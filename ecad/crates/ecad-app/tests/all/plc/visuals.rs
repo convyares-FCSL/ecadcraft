@@ -187,6 +187,7 @@ fn edit_lines_follow_the_column() {
         at: None,
         targets: Vec::new(),
         wire: None,
+        landed: Vec::new(),
         tag: None,
         safe: None,
         safe_default: None,

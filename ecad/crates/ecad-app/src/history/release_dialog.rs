@@ -416,7 +416,11 @@ fn left_out_note(left: &ecad_model::document::project::ChecksLeftOut) -> Option<
         let names: Vec<String> = left.off.iter().map(|k| crate::checks::kind_words(*k)).collect();
         format!("{} ({})", tr!("history.release_dialog.checks_off", n = left.off.len() as u64), names.join(", "))
     });
-    let said: Vec<String> = ignored.into_iter().chain(off).collect();
+    let potentials = (!left.potentials.is_empty()).then(|| {
+        let names: Vec<&str> = left.potentials.iter().map(|p| p.as_str()).collect();
+        format!("{} ({})", tr!("history.release_dialog.potentials_not_checked", n = names.len() as u64), names.join(", "))
+    });
+    let said: Vec<String> = ignored.into_iter().chain(off).chain(potentials).collect();
     (!said.is_empty()).then(|| tr!("history.release_dialog.not_listed", what = said.join("; ")))
 }
 

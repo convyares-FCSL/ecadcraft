@@ -169,6 +169,8 @@ fn a_potential_fed_by_a_device_that_is_not_a_source_names_it() {
             name: "TEST1".parse().unwrap(),
             prefix: None,
             numbered: true,
+            follows_incoming: false,
+            checked: true,
             supply: None,
             kind: None,
             fed_by: Some(DeviceId(10)),

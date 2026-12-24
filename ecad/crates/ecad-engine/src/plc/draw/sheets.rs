@@ -27,8 +27,6 @@ pub(crate) fn io_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mut 
     let sheets = io_pack(plc, ecad_electrical::pages::generated::rows_per_sheet(doc, page));
     let Some(segs) = sheets.get(i) else { return };
     let spare = iolist::spare_words(doc);
-    let columns: Vec<(IoColumn, f64)> = IoColumn::ALL.iter().map(|c| (*c, c.width() * a.scale)).collect();
-    let total: f64 = columns.iter().map(|(_, w)| w).sum();
     let line = row_mm();
     let mut y = a.t;
     for (k, seg) in segs.iter().enumerate() {
@@ -36,6 +34,9 @@ pub(crate) fn io_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mut 
         if k > 0 {
             y -= line;
         }
+        let own = IoColumn::of(card);
+        let columns: Vec<(IoColumn, f64)> = own.iter().map(|(c, w)| (*c, w * a.scale)).collect();
+        let total: f64 = columns.iter().map(|(_, w)| w).sum();
         let said = |words: String, again: bool| if again { format!("{words} (continued)") } else { words };
         if heads_node(&cards, seg.group, k == 0) {
             // Said again at the top of a sheet its node began before.
@@ -56,15 +57,14 @@ pub(crate) fn io_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mut 
         for r in iolist::rows_of(doc, plc, card).get(seg.start..seg.end).unwrap_or_default() {
             let mut x = a.l;
             let mut high = 1;
-            for (c, w) in &columns {
-                let lines = c.lines(r, &spare);
-                for (i, v) in (0u32..).zip(&lines) {
-                    d.text((x + 1.0, y - line * (f64::from(i) + 0.5)), cell, v, HAlign::Left, None, Some(w - 2.0));
+            for ((_, w), lines) in columns.iter().zip(iolist::printed(r, &own, &spare)) {
+                for (i, v) in (0u32..).zip(&lines).filter(|(_, v)| !v.is_empty()) {
+                    d.text((x + 1.0, y - line * (f64::from(i) * iolist::LINE_PITCH + 0.5)), cell, v, HAlign::Left, None, Some(w - 2.0));
                 }
                 high = high.max(lines.len());
                 x += w;
             }
-            y -= line * high as f64;
+            y -= line * iolist::row_height(high);
             d.line((a.l, y), (a.l + total, y));
         }
         // The box: its top, and every column line from top to bottom.

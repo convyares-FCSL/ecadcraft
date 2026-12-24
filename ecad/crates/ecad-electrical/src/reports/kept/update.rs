@@ -29,6 +29,7 @@ impl ReportModels {
         if self.plc.update_touched(doc, plc, m) {
             self.checks_changed += 1;
             self.revision += 1;
+            self.blanks.set_plc(&self.plc);
         }
         for p in placed {
             if needs_reports(doc, p) {
@@ -227,6 +228,7 @@ impl ReportModels {
         if let Owner::Loose(id) = c {
             self.from_project.remove(&id);
             self.from_none.remove(&id);
+            self.item_functions.remove(&id);
         }
         let keys: Vec<(Owner, u8)> = self.entries.range((c, 0)..=(c, u8::MAX)).map(|(k, _)| *k).collect();
         for k in keys {
@@ -348,6 +350,7 @@ impl ReportModels {
                 spans: Vec::new(),
                 location: half.map_or_else(|| location.clone(), |h| h.location.value.clone()),
                 description: l.description.clone(),
+                described: l.description.is_some(),
                 maker: l.maker.clone(),
                 part_number: l.part_number.clone(),
                 article_number: l.article_number.clone(),
@@ -391,7 +394,7 @@ impl ReportModels {
         }
     }
 
-    /// An item's entry and location (its own, else the project's). An
+    /// An item's entry, function and location (its own, else the project's). An
     /// item is a loose part, read through [`ecad_model::objects::loose_part::Bom`].
     pub(super) fn set_loose(&mut self, doc: &Document, id: LoosePartId) {
         use crate::locations::designations::{Aspect, code_of, default_key};
@@ -412,6 +415,9 @@ impl ReportModels {
                 }
             },
         };
+        if let Some(f) = p.function.and_then(|f| code_of(doc, Aspect::Function, &f.hex())) {
+            self.item_functions.insert(id, f);
+        }
         for line in p.bom_lines() {
             self.add_entry(Entry {
                 owner: Owner::Loose(id),
@@ -419,6 +425,7 @@ impl ReportModels {
                 tag: String::new(),
                 spans: Vec::new(),
                 location: location.clone(),
+                described: line.description.is_some(),
                 description: clean(line.description),
                 maker: clean(line.manufacturer),
                 part_number: clean(line.part_number),
@@ -574,6 +581,7 @@ impl ReportModels {
             description: clean(part.description.as_ref().map(|t| t.as_str()))
                 .or_else(|| row.description.clone())
                 .or_else(|| crate::devices::tags::symbol_name(doc, c)),
+            described: part.description.is_some(),
             maker: row.maker.clone(),
             part_number: row.part_number.clone(),
             article_number: row.article_number.clone(),
@@ -728,6 +736,7 @@ impl ReportModels {
     pub(super) fn set_cable(&mut self, doc: &Document, k: CableId) {
         let before = self.cables.get(&k).cloned();
         self.set_cable_row(doc, k);
+        self.set_glands(doc, k);
         if self.cables.get(&k) != before.as_ref() {
             self.last_cables_changed = true;
             let rows = |r: Option<&CableRow>| -> [usize; 3] {
@@ -744,6 +753,34 @@ impl ReportModels {
             if old != new {
                 self.checks_changed += 1;
             }
+        }
+    }
+
+    /// The glands of cable `k`: one BOM entry per end that has one with a part, tagged with the cable, at the end's
+    /// planned location, else where it is drawn; one without a part is noted for Checks.
+    fn set_glands(&mut self, doc: &Document, k: CableId) {
+        use crate::cables::{Side, glands};
+        use crate::locations::designations::Aspect;
+        for side in Side::BOTH {
+            let owner = Owner::Gland(k, side);
+            self.remove_entries(owner);
+            let id = glands::at(doc, k, side).and_then(|at| at.gland().cloned());
+            let part = id.as_ref().map(|id| glands::part(doc, id));
+            let none = id.as_ref().zip(part.as_ref()).filter(|(_, p)| !p.is_bought()).map(|(id, _)| glands::size(doc, id));
+            let was = match none {
+                Some(size) => self.gland_no_part.insert((k, side), size.clone()).as_ref() != Some(&size),
+                None => self.gland_no_part.remove(&(k, side)).is_some(),
+            };
+            self.checks_changed += u64::from(was);
+            let (Some(id), Some(part), Some(row)) = (id, part.filter(|p| p.is_bought()), self.cables.get(&k)) else { continue };
+            let drawn = match side {
+                Side::From => &row.from_location,
+                Side::To => &row.to_location,
+            };
+            // Its cores land in one place, or it has no location.
+            let location = crate::cables::planned(doc, k, side, Aspect::Location).or_else(|| drawn.clone().filter(|l| !l.contains(", ")));
+            let spans = vec![row.tag.clone().unwrap_or_else(|| "?".into())];
+            self.add_entry(Entry { spans, ..panel_entry(owner, location, glands::bom_words(doc, &id), &part, Qty::ONE, false) });
         }
     }
 
@@ -825,7 +862,7 @@ impl ReportModels {
                 to_devices,
                 drawn: crate::cables::is_drawn(doc, k),
                 planned: crate::cables::Side::BOTH.map(|side| crate::cables::plan_words(doc, k, side)),
-                glands: crate::cables::Side::BOTH.map(|side| crate::cables::gland(doc, k, side).map(|(g, _)| g)),
+                glands: crate::cables::Side::BOTH.map(|side| crate::cables::glands::size_at(doc, k, side)),
                 shield: crate::cables::shield(doc, k)
                     .map(|(w, _)| w)
                     .filter(|w| *w != ecad_model::objects::styles::cable::Shield::None)
@@ -836,47 +873,17 @@ impl ReportModels {
 }
 
 impl ReportModels {
-    /// Keep connector `c`'s half rows and their groups. `set_device` has taken
-    /// the old ones out.
+    /// Keep connector `c`'s half rows. `set_device` has taken the old ones out.
     pub(super) fn set_connector(&mut self, c: DeviceId, rows: Vec<BomRow>) {
-        for r in &rows {
-            let (lk, hk) = (loc_key(r.location.as_deref()), half_key(r));
-            let n = self.half_loc.entry((lk.clone(), hk.clone())).or_default();
-            *n += 1;
-            if *n == 1 {
-                *self.half_loc_rows.entry(lk).or_default() += 1;
-            }
-            *self.half_part.entry(hk).or_default() += 1;
-        }
         self.connectors.insert(c, rows);
     }
 
     pub(super) fn remove_connector(&mut self, c: DeviceId) {
-        for r in &self.connectors.remove(&c).unwrap_or_default() {
-            let (lk, hk) = (loc_key(r.location.as_deref()), half_key(r));
-            if let Some(n) = self.half_loc.get_mut(&(lk.clone(), hk.clone())) {
-                *n -= 1;
-                if *n == 0 {
-                    self.half_loc.remove(&(lk.clone(), hk.clone()));
-                    if let Some(m) = self.half_loc_rows.get_mut(&lk) {
-                        *m -= 1;
-                        if *m == 0 {
-                            self.half_loc_rows.remove(&lk);
-                        }
-                    }
-                }
-            }
-            if let Some(n) = self.half_part.get_mut(&hk) {
-                *n -= 1;
-                if *n == 0 {
-                    self.half_part.remove(&hk);
-                }
-            }
-        }
+        self.connectors.remove(&c);
     }
 }
 
-/// The entry of something a panel layout draws.
+/// The entry of something a panel layout draws, or of a gland.
 fn panel_entry(
     owner: Owner, location: Option<String>, description: String, part: &ecad_model::objects::parts::PartLine, qty: Qty, metres: bool,
 ) -> Entry {
@@ -888,6 +895,7 @@ fn panel_entry(
         location,
         // Its part's own words win over the words worked out from its size or profile.
         description: clean(part.description.as_ref().map(|t| t.as_str())).or(Some(description)),
+        described: part.description.is_some(),
         maker: clean(part.maker()),
         part_number: clean(part.part_number()),
         article_number: clean(part.order_code()),
