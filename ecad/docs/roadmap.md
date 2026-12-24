@@ -158,7 +158,7 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| PAN-1 | The 3D link names a device that was moved, resized or given another part | Partly: tags, additions and removals | Use |
+| PAN-1 W | The 3D link names a device that was moved, resized or given another part | Built | Use |
 
 ## Release 0.2.9: devices, terminals and wires
 

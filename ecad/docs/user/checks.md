@@ -378,7 +378,8 @@ The panel rows are worked out again for every enclosure after each change that c
 estimate: a wire counts for a trunking run when a device at either end is placed within the reach
 (`panel.trunking.reach`, 100 mm) of the run, on the same face. `loose-and-drawn` names an item whose part number
 a drawn rail, trunking run or enclosure also carries, since the BOM then counts both. A drawing from 3D is out of
-date when the panel changed since the 3D program read it (`underlayinfo` lists what, by tag); a changed or
+date when the panel changed since the 3D program read it (`underlayinfo` lists what, by tag), and the same row says when
+devices were moved, resized or given another part in 3D (`+CP1's drawing from 3D: 2 devices changed in 3D`); a changed or
 missing DXF file is its page's status, not a row ([Panel layout in 3D](panel-3d.md)).
 
 | Check | Kind | Severity | Fix |
@@ -398,7 +399,7 @@ missing DXF file is its page's status, not a row ([Panel layout in 3D](panel-3d.
 | Busbar not drawn: a device left its rail | `busbar-off-rail` | Warning | **Delete** |
 | Panel note does not fit its page | `panel-note-not-shown` | Warning | |
 | Loose part also drawn on a panel | `loose-and-drawn` | Note | |
-| Drawing from 3D out of date | `underlay-out-of-date` | Warning | |
+| Drawing from 3D out of date | `underlay-out-of-date` | Warning | The panel changed since the export, or a device has another size or part in 3D. A device only moved in 3D is listed in **Changes**, not here. |
 | Drawing from 3D names a device not in the project | `underlay-unknown-device` | Note | |
 
 ### Power and heat

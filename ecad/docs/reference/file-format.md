@@ -563,7 +563,10 @@ Each field is left out while empty.
   across the devices side by side on one rail between its two end devices. Its length is read from their footprints, never
   stored, and an end device off the rail draws no bar.
 - An **underlay** is a drawing from 3D on a drawn page with its drawing map (each view's `scale`, sheet mm per real mm,
-  left out when the map gives none); its DXF is kept in `assets`.
+  left out when the map gives none); its DXF is kept in `assets`. The map's `devices` (left out when it gives none) are
+  `{"id", "exported", "in_3d"}`: a device as the panel exchange file gave it and as it stands in 3D (`in_3d` left out when
+  it is not there). Each side is `{"place": {"face", "at": [x, y], "rail"}, "size": [width, height, depth],
+  "manufacturer", "part_number"}`, in mm, whatever is not known left out.
 
 ## Canonical JSON
 

@@ -216,6 +216,7 @@ is shown as lines only.
 | `enclosure` | The enclosure's `enc-…` id. |
 | `sheet` | `name`; `size` (width, height); `drawing_area`, optional: the bottom-left and top-right corners of the space inside the border and outside the title block, or the part of it the views take up, which ECAD can crop to; both within the sheet, the first below and left of the second. |
 | `views` | Each with `name`, `looks_at` (`plate`, `door` or `other`), `scale` (optional: the scale the view is drawn at, sheet mm per real mm, so `0.2` is 1:5; more than 0 and at most 1; a 3D program should always give it) and `devices`: `id` (`cmp-…`), `tag` (optional, as it was), `outline` (a closed polygon of 3 to 64 points, each within the sheet). A device may be in several views. |
+| `devices` | Optional: every device of the exchange file the 3D was built from, once each. `id` (`cmp-…`); `exported`, as the exchange file gave it; `in_3d`, as it stands in 3D now, left out when it is no longer there. Each side holds `placement` (`face`, `at`, and `rail` when known), `size` (width, height, depth, before any turn on the face), `manufacturer` and `part_number`; what is not known is left out or `null`. |
 
 Coordinates are sheet millimetres, the DXF's own, from the sheet's bottom-left corner.
 
@@ -225,6 +226,10 @@ program that draws a door view lists it in the map, with its devices, so they ar
 tag text into the DXF (for other viewers) puts it on the DXF layer `ECAD-TAGS`. ECAD leaves that layer out of a
 drawing that has a map, so each tag shows once; a drawing without a map draws it like any other layer.
 
+**What changed.** From `devices` ECAD names each device that was moved, resized or given another part, in ECAD since the
+export (`exported` against the project now) or in 3D (`exported` against `in_3d`). Lengths within 0.5 mm are the same, and
+a value one side lacks is not compared. A map without `devices` names only tags, additions and removals.
+
 **Scale.** A view's `scale` is kept with the map. ECAD shows the drawing's scale on paper, which is the first plate view's
 scale (else the first view's that has one) times the scale it is placed at: a 1:5 view placed 1:1 shows `1:5`,
 placed at 1:1.41 it shows `1:7.07`. Without any view scale, ECAD shows only the placement scale. A scale that is
@@ -232,7 +237,8 @@ not more than 0 and at most 1 is refused, naming the view (`view 2's scale is no
 most 1`).
 
 **Limits.** The file at most 4 MiB; at most 64 views, 10,000 devices in a view and 100,000 in all; texts at most
-256 characters; every number finite and within ±10,000 mm; a device at most once in a view. Anything else is
+256 characters; every number finite and within ±10,000 mm; a device at most once in a view and once in
+`devices`; lengths in `devices` within ±100,000 mm, no size below 0. Anything else is
 refused in words (`The drawing map is not one ECAD can read: view 3 has a point outside the sheet.`). An unknown
 key or another version is refused.
 
@@ -251,6 +257,12 @@ key or another version is refused.
       "devices": [ { "id": "cmp-00000000000000000000000000000051", "tag": "-K01",
                      "outline": [[112, 140], [123, 140], [123, 162], [112, 162]] } ] },
     { "name": "Door", "looks_at": "door", "devices": [] }
+  ],
+  "devices": [
+    { "id": "cmp-00000000000000000000000000000051",
+      "exported": { "placement": { "face": "plate", "at": [62.5, 600], "rail": "pni-00000000000000000000000000000040" },
+                    "size": [45, 90, 75], "manufacturer": "Maker", "part_number": "3RT2016-1BB41" },
+      "in_3d": { "placement": { "face": "plate", "at": [102.5, 600] }, "size": [45, 90, 75], "part_number": "3RT2016-1BB41" } }
   ]
 }
 ```
