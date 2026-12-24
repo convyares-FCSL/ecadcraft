@@ -6,11 +6,11 @@
 
 use std::collections::BTreeMap;
 
+use ecad_canvas::pictures::{self, Pixels};
 use ecad_electrical::checks::images::Lost;
 use ecad_electrical::images::commands::{Removeimage, RemoveimageParams, Renameimage, RenameimageParams};
 use ecad_engine::background::{At, Jobs};
 use ecad_engine::images::commands::{Addimage, AddimageParams, Cleanupimages, CleanupimagesParams, Replaceimage, ReplaceimageParams, size_words};
-use ecad_engine::images::shrink::{Pixels, pixels};
 use ecad_model::objects::image::{AssetHash, ImageMedia};
 use ecad_model::{DeviceId, Document, ImageId, PageId, ProjectId, Pt};
 use ecad_text_macros::tr;
@@ -95,6 +95,15 @@ enum Preview {
     Lost(Lost),
 }
 
+/// An image shown in a panel.
+pub(crate) struct ImagePreview {
+    pub(crate) image: ImageId,
+    pub(crate) name: String,
+    /// `None` while it is read, and when it is lost.
+    pub(crate) picture: Option<Picture>,
+    pub(crate) lost: Option<&'static str>,
+}
+
 /// The rows, and the previews made so far.
 #[derive(Default)]
 pub(crate) struct Images {
@@ -167,7 +176,7 @@ impl Said {
 /// Library ▸ Images' state.
 pub struct ImagesView {
     pub(crate) source: Images,
-    pub(crate) table: Table<ImageId>,
+    pub table: Table<ImageId>,
     stack: Stack,
     /// The project and the change its rows were read at.
     seen: Option<(ProjectId, u64)>,
@@ -267,10 +276,10 @@ impl ImagesView {
 }
 
 /// `picture` in `rect`, whole, its shape kept, on the sheet's colour so that a see-through one is seen as printed.
-fn large_picture(ui: &mut egui::Ui, picture: &Picture, name: &str) {
+pub(crate) fn large_picture(ui: &mut egui::Ui, picture: &Picture, name: &str, most: f32) {
     let w = ui.available_width();
     let [pw, ph] = picture.size.map(|v| v.max(1) as f32);
-    let k = (w / pw).min(LARGE_H / ph).min(1.0);
+    let k = (w / pw).min(most / ph).min(1.0);
     let (rect, resp) = ui.allocate_exact_size(vec2(w, ph * k), egui::Sense::hover());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, name));
     ecad_widgets::table::paint_picture(ui, rect, picture);
@@ -278,7 +287,9 @@ fn large_picture(ui: &mut egui::Ui, picture: &Picture, name: &str) {
 
 impl App {
     /// Read the rows again when the project changed, and get on with the previews.
-    fn images_sync(&mut self, ctx: &egui::Context) {
+    ///
+    /// `wanted`: the pictures to preview; every image's without it.
+    fn images_sync(&mut self, ctx: &egui::Context, wanted: Option<&[AssetHash]>) {
         let Some(p) = self.project.clone().filter(|p| p.is_attached(&self.cad.session)) else {
             self.shell.lib_images.seen = None;
             self.shell.lib_images.source.rows.clear();
@@ -311,29 +322,68 @@ impl App {
             v.source.previews.insert(hash, shown);
         }
         // One picture's bytes a frame, so a long list never holds the window up.
-        let next = v.source.keys.iter().filter_map(|k| v.source.rows.get(k)).map(|r| r.hash).find(|h| !v.source.previews.contains_key(h));
+        let all = || v.source.keys.iter().filter_map(|k| v.source.rows.get(k)).map(|r| r.hash);
+        let next = wanted.map_or_else(|| all().collect::<Vec<_>>(), <[_]>::to_vec).into_iter().find(|h| !v.source.previews.contains_key(h));
         if let Some(hash) = next
             && let Ok(read) = p.picture(&mut self.cad.session, &hash)
         {
             let state = match read {
                 Ok(bytes) => {
-                    v.jobs.spawn(at, move || (hash, pixels(&bytes, LARGE_PX).ok().map(|large| (large.at_most(SMALL_PX), large))));
+                    v.jobs.spawn(at, move || (hash, pictures::read(&bytes, LARGE_PX).map(|large| (large.at_most(SMALL_PX), large))));
                     Preview::Making
                 }
                 Err(lost) => Preview::Lost(lost),
             };
             v.source.previews.insert(hash, state);
         }
-        if !v.is_ready() {
+        let waits = match wanted {
+            Some(w) => w.iter().any(|h| !matches!(v.source.previews.get(h), Some(Preview::Shown { .. } | Preview::Lost(_)))),
+            None => !v.is_ready(),
+        };
+        if waits {
             ctx.request_repaint();
         }
+    }
+
+    /// Image `image` at the pointer on a page: the next click puts it down.
+    pub(crate) fn place_image(&mut self, image: ImageId) {
+        use crate::shell::Workspace;
+        if self.page_type() == crate::commands::ribbon::PageType::Report {
+            self.go_to_a_drawing_page();
+        }
+        self.set_workspace(Workspace::Draw);
+        let started = self.start_command("placeimage");
+        if started.is_ok()
+            && let Err(e) = self.cad.session.input(ecad_canvas::Input::Text(image.hex()))
+        {
+            self.cad.session.cancel();
+            self.cad.session.echo(e.to_string());
+        }
+        self.after_logic();
+    }
+
+    /// Library \u{25b8} Images with `image` picked.
+    pub(crate) fn show_in_library(&mut self, image: ImageId) {
+        self.set_workspace(crate::shell::Workspace::Library);
+        self.shell.state.set_tab(crate::shell::Tab::Images);
+        self.shell.lib_images.table.selection.set([image]);
+        self.open_inspector(crate::shell::RightTab::Device);
+    }
+
+    /// The pictures of images `of`, each with its image, name and, when it is lost, why; read when they are first shown.
+    pub(crate) fn image_previews(&mut self, ctx: &egui::Context, of: &[ImageId]) -> Vec<ImagePreview> {
+        let found = self.read_doc(|d| of.iter().filter_map(|i| d.images().get(i).map(|x| (*i, x.name.to_string(), x.hash))).collect::<Vec<_>>());
+        let found = found.unwrap_or_default();
+        self.images_sync(ctx, Some(&found.iter().map(|(_, _, h)| *h).collect::<Vec<_>>()));
+        let source = &self.shell.lib_images.source;
+        found.into_iter().map(|(image, name, h)| ImagePreview { image, name, picture: source.picture(&h, true), lost: source.lost(&h) }).collect()
     }
 
     /// Library ▸ Images: what is added and how, and the table.
     pub(crate) fn library_images_view(&mut self, ui: &mut egui::Ui, main: Rect) {
         let s = ecad_widgets::SHELL;
         crate::shell::fill(ui, main, s.backdrop);
-        self.images_sync(ui.ctx());
+        self.images_sync(ui.ctx(), None);
         let writable = self.project_open() && self.writable();
         let typed = crate::shell::pick::typed(ui.ctx());
         let mut events = Vec::new();
@@ -456,7 +506,7 @@ impl App {
         match run {
             _ if !self.project_open() => Err(Greyed::from(tr!("shell.ribbon.open_a_project").to_string())),
             ImagesRun::GoTo if picked.is_some_and(|r| r.used.is_empty()) => Err(Greyed::from(tr!("library.images.used_nowhere").to_string())),
-            ImagesRun::GoTo | ImagesRun::Replace | ImagesRun::Remove if picked.is_none() => {
+            ImagesRun::Place | ImagesRun::GoTo | ImagesRun::Replace | ImagesRun::Remove if picked.is_none() => {
                 Err(Greyed::from(tr!("library.images.pick_an_image_first").to_string()))
             }
             ImagesRun::GoTo => Ok(()),
@@ -464,7 +514,7 @@ impl App {
             ImagesRun::Add | ImagesRun::Replace if self.typed_paths() && self.shell.lib_images.path.trim().is_empty() => {
                 Err(Greyed::from(tr!("library.images.type_the_file_first").to_string()))
             }
-            ImagesRun::Add | ImagesRun::Replace | ImagesRun::Remove | ImagesRun::CleanUp => Ok(()),
+            ImagesRun::Add | ImagesRun::Place | ImagesRun::Replace | ImagesRun::Remove | ImagesRun::CleanUp => Ok(()),
         }
     }
 
@@ -480,6 +530,11 @@ impl App {
                     self.image_file(replace, path);
                 } else {
                     self.choose_file(PickFor::Image(replace));
+                }
+            }
+            ImagesRun::Place => {
+                if let Some(r) = picked {
+                    self.place_image(r.id);
                 }
             }
             ImagesRun::GoTo => {
@@ -529,7 +584,7 @@ impl App {
         ui.add_space(space::M);
         let source = &self.shell.lib_images.source;
         if let Some(p) = source.picture(&r.hash, true) {
-            large_picture(ui, &p, &r.name);
+            large_picture(ui, &p, &r.name, LARGE_H);
         } else if let Some(lost) = source.lost(&r.hash) {
             ui.label(egui::RichText::new(lost).color(ecad_widgets::color(s.warning)));
         }

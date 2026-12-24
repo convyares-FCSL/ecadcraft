@@ -88,8 +88,9 @@ with no `fields`, and keeps them as a named type with `save_as`. A value left ou
 `images` lists the pictures a project keeps, each with its pixels and bytes, the pages it is on (`pages`, each with its
 `placed` id) and the devices that link to it. `addimage` and `replaceimage` keep a PNG or JPEG file (`path`) or base64
 `data`, made smaller unless `keep_original` is true; `renameimage` and `removeimage` do what they say. `placeimage`,
-`modifyplacedimage` and `deleteplacedimage` keep an image's place on a page, and their replies say that pages do not draw
-images yet. `deviceimages` sets the images of a device. `cleanupimages` takes the bytes nothing needs out of the file;
+`modifyplacedimage` and `deleteplacedimage` put an image on a page, change it and take it off; a placed image is also moved,
+copied, turned (in quarters), scaled and erased by its handle like any object. It lies under everything else on the page.
+With no parameters `placeimage` asks for a click. A DXF export leaves images out and says on which pages. `deviceimages` sets the images of a device. `cleanupimages` takes the bytes nothing needs out of the file;
 it is not a step and cannot be undone.
 
 ## Report rows

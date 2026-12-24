@@ -55,6 +55,7 @@ pub(crate) fn cable_named(doc: &ecad_model::Document, m: Mapped) -> Result<Cable
         | Mapped::DeviceReference(_)
         | Mapped::JumperBar(..)
         | Mapped::SymbolLink(..)
+        | Mapped::Image(_)
         | Mapped::Panel(_) => Err(NOT_A_CABLE),
     }
 }

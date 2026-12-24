@@ -110,6 +110,7 @@ pub fn shapes(rect: Rect, icon: Icon, ink: Color32) -> Vec<Shape> {
         Icon::Filter => app::filter(&mut pen),
         Icon::Table => app::table(&mut pen),
         Icon::Cube => app::cube(&mut pen),
+        Icon::Image => app::image(&mut pen),
         Icon::Lock => app::lock(&mut pen),
     }
     pen.out

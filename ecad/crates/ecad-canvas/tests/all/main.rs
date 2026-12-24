@@ -3,6 +3,7 @@
 mod commands;
 mod pick;
 mod picture;
+mod placed;
 mod record;
 mod session;
 mod shapes;

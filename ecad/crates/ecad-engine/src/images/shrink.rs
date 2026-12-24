@@ -19,6 +19,7 @@ use craft_image_codecs::{
     ChannelLayout, CodecError, DecodeOptions, EncodeOptions, Format, Image, JpegFormat, Limits, PngCompression, SampleType, decode_as_with, detect,
     encode, exif_orientation, jpeg_worst_case_coefficients, probe_stored_size,
 };
+use ecad_canvas::pictures::{MAX_MEMORY, MAX_PIXELS, MAX_SIDE, Pixels, limits};
 use ecad_electrical::CmdError;
 use ecad_model::objects::image::{Before, ImageMedia};
 
@@ -26,12 +27,6 @@ use ecad_model::objects::image::{Before, ImageMedia};
 pub const LONGEST_SIDE: u32 = 2000;
 /// The largest file read.
 pub const MAX_FILE: usize = 64 * 1024 * 1024;
-/// The most pixels a file may have.
-pub const MAX_PIXELS: u64 = 100_000_000;
-/// The most memory reading a file may take.
-const MAX_MEMORY: u64 = 1 << 30;
-/// The longest side of a file, in pixels.
-const MAX_SIDE: u32 = 60_000;
 /// The quality JPEGs are written at, best first; a lower one only where the better gives more bytes than the file had.
 const QUALITIES: [u8; 4] = [85, 75, 60, 45];
 /// A picture without transparency is a JPEG when that takes less than this share of the PNG's bytes.
@@ -56,25 +51,6 @@ pub struct Ready {
     pub bytes: Vec<u8>,
     /// What the file was, when it is not what is kept.
     pub before: Option<Before>,
-}
-
-/// Rows of 8-bit red, green, blue and alpha.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Pixels {
-    pub px: [u32; 2],
-    pub rgba: Vec<u8>,
-}
-
-impl Pixels {
-    /// These pixels with the longest side at most `longest`.
-    #[must_use]
-    pub fn at_most(&self, longest: u32) -> Pixels {
-        fit(self, longest)
-    }
-}
-
-fn limits() -> Limits {
-    Limits::new(MAX_SIDE, MAX_SIDE, MAX_PIXELS, MAX_MEMORY)
 }
 
 fn unreadable(_: CodecError) -> CmdError {
@@ -152,7 +128,7 @@ fn smaller(image: Image, format: Format, see_through: bool, most: usize) -> Resu
     let full = Pixels { px: [w, h], rgba: image.into_rgba8(&limits()).map_err(unreadable)? };
     let mut longest = LONGEST_SIDE;
     loop {
-        let small = fit(&full, longest);
+        let small = full.at_most(longest);
         let layout = match (gray, see_through) {
             (true, true) => ChannelLayout::GrayA,
             (true, false) => ChannelLayout::Gray,
@@ -193,69 +169,6 @@ fn written(image: &Image, format: Format, see_through: bool, most: usize) -> Res
         Some(png) if jpeg.len() as f64 >= png.len() as f64 * PNG_WORTH => (ImageMedia::Png, png),
         _ => (ImageMedia::Jpeg, jpeg),
     })
-}
-
-/// `bytes`, a kept picture, as pixels upright with its longest side at most `longest`.
-///
-/// # Errors
-/// Past a limit, or damaged.
-pub fn pixels(bytes: &[u8], longest: u32) -> Result<Pixels, CmdError> {
-    let (format, _) = admit(bytes)?;
-    let image = decode_as_with(format, bytes, &DecodeOptions { limits: limits(), keep_orientation: false }).map_err(unreadable)?;
-    let (w, h) = image.dimensions();
-    let full = Pixels { px: [w, h], rgba: image.into_rgba8(&limits()).map_err(unreadable)? };
-    Ok(fit(&full, longest))
-}
-
-/// `p` with its longest side at most `longest`: each new pixel is the average of the ones it covers. Never larger.
-fn fit(p: &Pixels, longest: u32) -> Pixels {
-    let [w, h] = p.px;
-    let side = w.max(h);
-    if side <= longest || side == 0 {
-        return p.clone();
-    }
-    let to = |v: u32| ((f64::from(v) * f64::from(longest) / f64::from(side)).round() as u32).max(1);
-    let (nw, nh) = (to(w), to(h));
-    let columns: Vec<Vec<(usize, f32)>> = (0..nw).map(|x| covered(x, nw, w)).collect();
-    let row_len = w as usize * 4;
-    let mut rgba = Vec::with_capacity(nw as usize * nh as usize * 4);
-    let mut sum = vec![[0.0f32; 4]; nw as usize];
-    for y in 0..nh {
-        sum.fill([0.0; 4]);
-        for (from, share) in covered(y, nh, h) {
-            let Some(row) = p.rgba.get(from * row_len..(from + 1) * row_len) else { continue };
-            let row = row.as_chunks::<4>().0;
-            for (cell, column) in sum.iter_mut().zip(&columns) {
-                for (x, part) in column {
-                    let Some([r, g, b, a]) = row.get(*x) else { continue };
-                    // Colours count by how solid they are, so what is seen through adds none of its own.
-                    let solid = f32::from(*a) * part * share;
-                    cell[0] += f32::from(*r) * solid;
-                    cell[1] += f32::from(*g) * solid;
-                    cell[2] += f32::from(*b) * solid;
-                    cell[3] += solid;
-                }
-            }
-        }
-        for [r, g, b, a] in &sum {
-            let colour = |v: &f32| if *a > 0.0 { (v / a).round() as u8 } else { 0 };
-            rgba.extend([colour(r), colour(g), colour(b), a.round() as u8]);
-        }
-    }
-    Pixels { px: [nw, nh], rgba }
-}
-
-/// The pixels of a side of `from` that pixel `at` of a side of `to` covers, and the share of it each has.
-fn covered(at: u32, to: u32, from: u32) -> Vec<(usize, f32)> {
-    let step = f64::from(from) / f64::from(to);
-    let (start, end) = (f64::from(at) * step, (f64::from(at) + 1.0) * step);
-    let (first, last) = (start.floor() as u32, (end.ceil() as u32).min(from));
-    (first..last)
-        .map(|i| {
-            let part = (f64::from(i) + 1.0).min(end) - f64::from(i).max(start);
-            (i as usize, (part.max(0.0) / step) as f32)
-        })
-        .collect()
 }
 
 /// The file without what its picture does not need, its pixels untouched; `None` when it is not laid out as expected.

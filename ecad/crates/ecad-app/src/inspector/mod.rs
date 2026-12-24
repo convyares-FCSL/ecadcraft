@@ -5,7 +5,7 @@
 //!   ([`page`]), a panel layout page's enclosure and items ([`panel_page`]) or a page drawn from 3D
 //!   ([`underlay_page`]). It folds itself while something is selected, unless pinned.
 //! - **Device** ([`device`]): what is true of every symbol of the selected device and its Row button (its row in
-//!   Project ▸ Devices); a wire, a cable… fills it with that object's fields. It also holds the Agent panel, the
+//!   Project ▸ Devices) and its images; a wire, a cable, an image ([`images`])… fills it with that object's fields. It also holds the Agent panel, the
 //!   Text panel, a table's selected row and the device about to be placed.
 //! - **Symbol** ([`symbol`]): this one drawing: placement, texts with their position box, connections, the
 //!   contact table, line and colour.
@@ -32,6 +32,7 @@ pub(crate) mod check_card;
 pub(crate) mod details;
 pub(crate) mod device;
 pub(crate) mod fields;
+pub mod images;
 pub mod page;
 pub mod panel_page;
 pub(crate) mod placing_view;
@@ -155,6 +156,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     t.sync_placing();
     if let Some(p) = placing_view::of(t) {
         device_summary = p.summary();
+    } else if let Some(i) = images::picked(t) {
+        device_summary = format!("{} {}", tr!("library.images.image"), i.name);
     }
     for card in Card::SELECTION {
         let body = slots.bodies[card.index()];
@@ -173,6 +176,13 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     }
 }
 
+/// A card's fields in `rect`, scrolled when the card is shorter than they are.
+fn in_scroll(ui: &mut egui::Ui, rect: Rect, id: &str, fields: impl FnOnce(&mut egui::Ui)) {
+    crate::shell::in_rect(ui, rect, id, |ui| {
+        egui::ScrollArea::vertical().id_salt("scroll").auto_shrink([false, false]).show(ui, fields);
+    });
+}
+
 /// The Device card's body when it shows something else: the Text panel, the Agent panel, the Library's details or
 /// a table's selected row. Returns whether it drew one.
 fn device_other(t: &mut App, ui: &mut egui::Ui, rect: Rect) -> bool {
@@ -188,9 +198,7 @@ fn device_other(t: &mut App, ui: &mut egui::Ui, rect: Rect) -> bool {
     // The Library's right panel holds a symbol's details.
     if t.shell.state.workspace == crate::shell::Workspace::Library {
         let body = Rect::from_min_max(pos2(rect.left() + space::L, rect.top() + space::S), pos2(rect.right() - space::M, rect.bottom()));
-        crate::shell::in_rect(ui, body, crate::library::details::DETAILS, |ui| {
-            egui::ScrollArea::vertical().id_salt("library.details.scroll").auto_shrink([false, false]).show(ui, |ui| t.library_right(ui));
-        });
+        in_scroll(ui, body, crate::library::details::DETAILS, |ui| t.library_right(ui));
         return true;
     }
     // Project workspace: the selected row with its own head, its properties and its own checks (`lists::detail`).
@@ -201,6 +209,13 @@ fn device_other(t: &mut App, ui: &mut egui::Ui, rect: Rect) -> bool {
     // One cable selected on a page: the same panel as Wiring ▸ Cables shows for it.
     if let Some(row) = t.draw_cable_row() {
         crate::workspace::detail::show_with(t, ui, rect, Some(crate::workspace::detail::Selected::Cable(row)));
+        return true;
+    }
+    // One image picked on a page.
+    if let Some(v) = images::picked(t) {
+        let writable = t.project_open() && t.writable();
+        let body = Rect::from_min_max(pos2(rect.left() + space::L, rect.top()), pos2(rect.right() - space::L, rect.bottom()));
+        in_scroll(ui, body, "ecad.image.card", |ui| images::show(t, ui, &v, writable));
         return true;
     }
     false
@@ -250,6 +265,9 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     let generated = if card == Card::Page && nothing { page::current(t) } else { None };
     t.settings.inspector.panel_labels = if card == Card::Device { crate::panels::labels::view(t) } else { None };
     let panel_view = if card == Card::Page && generated.is_none() && nothing { panel_page::current(t) } else { None };
+    let shown_device = t.settings.inspector.device.as_ref().and_then(|d| d.component).filter(|_| card == Card::Device && placing.is_none() && !slash);
+    let device_images = shown_device.and_then(|d| images::of_device(t, ui.ctx(), d));
+    let mut image_act = None;
     let underlay_view = if card == Card::Page && generated.is_none() && panel_view.is_none() && nothing { underlay_page::current(t) } else { None };
     let props = t.props.clone();
     let Ok(mut sh) = props.lock() else { return };
@@ -314,6 +332,9 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
                         }
                         let mut cx = cx!();
                         device::show(ui, &mut cx, &mut acts);
+                        if let Some(v) = &device_images {
+                            image_act = images::device_section(ui, &mut cx.insp.folded, full, v, writable);
+                        }
                         out = cx.panel_out;
                     }
                     Card::Symbol => {
@@ -344,6 +365,9 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     }
     if let Some(i) = slash_pick {
         t.slash_pick(i);
+    }
+    if let Some(a) = image_act {
+        images::run(t, a);
     }
     if row && let Some(c) = device {
         t.show_device_row(c);
@@ -428,6 +452,9 @@ pub fn shows_word(t: &mut App) -> &'static str {
             crate::shell::ListsView::Devices => tr!("commands.actions.device"),
             _ => tr!("commands.actions.properties"),
         };
+    }
+    if t.shell.state.workspace == crate::shell::Workspace::Library && t.shell.state.tab() == crate::shell::Tab::Images {
+        return tr!("library.images.image");
     }
     if t.settings.inspector.device.is_some() {
         return tr!("commands.actions.device");

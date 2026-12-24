@@ -182,13 +182,15 @@ pub enum Icon {
     Table,
     /// 3D: a cube in three faces (the ribbon).
     Cube,
+    /// Image: a framed landscape (a picture on a page).
+    Image,
     /// Can't be changed: a closed padlock.
     Lock,
 }
 
 impl Icon {
     /// Every icon, in declaration order.
-    pub const ALL: [Icon; 87] = [
+    pub const ALL: [Icon; 88] = [
         Icon::Select,
         Icon::Wire,
         Icon::Place,
@@ -275,6 +277,7 @@ impl Icon {
         Icon::Filter,
         Icon::Table,
         Icon::Cube,
+        Icon::Image,
         Icon::Lock,
     ];
 
@@ -367,6 +370,7 @@ impl Icon {
             Icon::Filter => "Filter",
             Icon::Table => "Table",
             Icon::Cube => "3D",
+            Icon::Image => "Image",
             Icon::Lock => "Locked",
         }
     }
