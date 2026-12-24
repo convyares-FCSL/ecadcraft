@@ -505,12 +505,46 @@ fn issued_cell(r: &crate::releases::revisions::Revision) -> String {
 /// The BOM's last group: what has nothing bought, so nothing to order, named as its Checks row is.
 const NO_PART: &str = "No part chosen";
 
+/// The heading of the BOM's group for what is cut or used up, after everything else that is bought.
+const CONSUMABLES: &str = "Consumables";
+
+/// The heading of a BOM group: `key`, or for the Consumables their name and the location's (`Consumables, +CP1`).
+fn bom_heading(consumable: bool, key: Option<String>) -> String {
+    match (consumable, key) {
+        (true, Some(k)) => format!("{CONSUMABLES}, {k}"),
+        (true, None) => CONSUMABLES.to_string(),
+        (false, k) => k.unwrap_or_else(|| MISSING.into()),
+    }
+}
+
 /// About how many millimetres a character of the report table text takes, for wrapping a long list of tags.
 const TABLE_CHAR_MM: f64 = 1.45;
 
+/// About how many characters a line of a report table column `width` mm wide holds.
+fn chars_in(width: f64) -> usize {
+    ((width - 2.0) / TABLE_CHAR_MM).floor().max(4.0) as usize
+}
+
+/// The BOM list's column widths: tags, description, quantity, manufacturer and part number, with the supplier's part
+/// number beside them (`article`) or not.
+fn list_columns(article: bool) -> [f64; 5] {
+    if article { [60.0, 120.0, 15.0, 60.0, 85.0] } else { [70.0, 140.0, 15.0, 70.0, 95.0] }
+}
+
+/// The lines under a BOM list row's description that say its cuts, none for a part not cut from a stock length.
+pub(crate) fn list_cut_lines(article: bool, r: &crate::reports::BomRow) -> Vec<String> {
+    let [_, description, ..] = list_columns(article);
+    cut_lines(r, description)
+}
+
+/// The cuts of row `r` as lines of a column `width` mm wide.
+fn cut_lines(r: &crate::reports::BomRow, width: f64) -> Vec<String> {
+    r.stock.as_ref().map(|s| wrap_list(&s.cuts_text(), chars_in(width))).unwrap_or_default()
+}
+
 /// The ruled BOM page: per group (`bom.page.group`) its heading, then a ruled table with its own header row; one row
-/// per part with every tag that uses it (`bom.page.tags` may consolidate runs), a long list of tags wrapping onto more
-/// lines in its cell. Its columns are the project's list, in its order (`bom.page.columns`: a drawing pack's Tag,
+/// per part with every tag that uses it (`bom.page.tags` may consolidate runs), a long list of tags, or the cuts of a
+/// part bought by its stock length, wrapping onto more lines in its cell. The Consumables have a heading of their own. Its columns are the project's list, in its order (`bom.page.columns`: a drawing pack's Tag,
 /// Description, Manufacturer, Manufacturer Part No, Supplier, Article number, Qty and Unit built in; Location and
 /// Function can be added).
 fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView) -> (Vec<Col>, Vec<TRow>) {
@@ -527,31 +561,36 @@ fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView
         marks: Marks { ruled: true, header, continues, ..Marks::default() },
     };
     // A group's heading: its code, then ` - ` and its description when the list has one.
-    let heading = |key: &Option<String>| -> String {
-        let Some(k) = key else { return MISSING.to_string() };
+    let heading = |key: &Option<String>| -> Option<String> {
+        let k = key.as_ref()?;
         let described = match pv.group {
             PageGroup::Location => doc.project().locations.iter().find(|l| l.code.as_str() == k).and_then(|l| l.description().map(|d| d.to_string())),
             PageGroup::Function => doc.project().functions.iter().find(|f| f.code.as_str() == k).and_then(|f| f.description().map(|d| d.to_string())),
             PageGroup::None | PageGroup::Type => None,
         };
-        described.map_or_else(|| k.clone(), |d| format!("{k} - {d}"))
+        Some(described.map_or_else(|| k.clone(), |d| format!("{k} - {d}")))
     };
     let q = |v: &Option<String>| v.clone().unwrap_or_else(|| MISSING.into());
     // The tag cell's lines wrap at its width; they go in its column.
     let tag_at = pv.columns.iter().position(|c| *c == C::Tag);
     let tag_width = tag_at.and_then(|i| cols.get(i)).map_or(50.0, |c| c.width);
-    let per_line = ((tag_width - 2.0) / TABLE_CHAR_MM).floor().max(4.0) as usize;
+    let per_line = chars_in(tag_width);
+    let said_at = pv.columns.iter().position(|c| *c == C::Description);
+    let said_width = said_at.and_then(|i| cols.get(i)).map_or(40.0, |c| c.width);
     let mut rows: Vec<TRow> = Vec::new();
-    let mut last: Option<Option<String>> = None;
+    let mut last: Option<(bool, Option<String>)> = None;
     for (key, r) in o.bom_page(doc, pv.group) {
-        if last.as_ref() != Some(&key) {
-            if pv.group != PageGroup::None {
-                rows.push(TRow { cells: vec![heading(&key)], heading: true, ..TRow::default() });
+        let group = (r.consumable, key);
+        if last.as_ref() != Some(&group) {
+            let headed = pv.group != PageGroup::None || r.consumable;
+            if headed {
+                let at = heading(&group.1).or_else(|| (pv.group == PageGroup::Location).then(|| MISSING.to_string()));
+                rows.push(TRow { cells: vec![bom_heading(r.consumable, at)], heading: true, ..TRow::default() });
             }
-            if pv.group != PageGroup::None || last.is_none() {
+            if headed || last.is_none() {
                 rows.push(ruled(names.clone(), true, false));
             }
-            last = Some(key.clone());
+            last = Some(group);
         }
         let tags = crate::reports::bom::tag_runs(&r.tags, pv.tags == PageTags::Runs);
         let lines = if tag_at.is_some() { wrap_list(&tags, per_line) } else { vec![tags] };
@@ -575,16 +614,18 @@ fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView
             }
         };
         let cells: Vec<String> = pv.columns.iter().map(|c| cell(*c)).collect();
-        let more = tag_at.is_some() && lines.len() > 1;
-        rows.push(ruled(cells, false, more));
-        if let Some(t) = tag_at {
-            for (k, line) in lines.iter().enumerate().skip(1) {
-                let mut cells = vec![String::new(); names.len()];
-                if let Some(c) = cells.get_mut(t) {
+        let cuts = cut_lines(&r, said_width);
+        // The lines under the row's own: the rest of its tags, and its cuts under its description.
+        let under = lines.len().saturating_sub(1).max(cuts.len());
+        rows.push(ruled(cells, false, under > 0));
+        for k in 0..under {
+            let mut cells = vec![String::new(); names.len()];
+            for (at, line) in [(tag_at, lines.get(k + 1)), (said_at, cuts.get(k))] {
+                if let (Some(c), Some(line)) = (at.and_then(|i| cells.get_mut(i)), line) {
                     c.clone_from(line);
                 }
-                rows.push(ruled(cells, false, k + 1 < lines.len()));
             }
+            rows.push(ruled(cells, false, k + 1 < under));
         }
     }
     let unbought = o.unbought(doc);
@@ -692,8 +733,7 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
             let article = reports.is_some_and(|o| o.view.article);
             // The tag first, then the description, its quantity (right
             // aligned, [`BOM_QTY_COLUMN`]), manufacturer and part number.
-            let widths = if article { [60.0, 120.0, 15.0, 60.0, 85.0] } else { [70.0, 140.0, 15.0, 70.0, 95.0] };
-            let [tags, description, qty, maker, number] = widths;
+            let [tags, description, qty, maker, number] = list_columns(article);
             let mut cols = vec![
                 Col::new("Tags", tags),
                 Col::of(FieldId::PartDescription, description),
@@ -706,18 +746,21 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
             }
             let Some(o) = reports else { return (cols, Vec::new()) };
             let mut rows = Vec::new();
-            let mut last: Option<Option<String>> = None;
-            let q = |v: &Option<String>| v.clone().unwrap_or_else(|| "?".into());
+            let mut last: Option<(bool, Option<String>)> = None;
+            let q = |v: &Option<String>| v.clone().unwrap_or_else(|| MISSING.into());
             for r in o.bom(Group::Location) {
-                if last.as_ref() != Some(&r.location) {
-                    rows.push(TRow { cells: vec![q(&r.location)], heading: true, ..TRow::default() });
-                    last = Some(r.location.clone());
+                let group = (r.consumable, r.location.clone());
+                if last.as_ref() != Some(&group) {
+                    let at = if r.consumable { Some(q(&r.location)) } else { r.location.clone() };
+                    rows.push(TRow { cells: vec![bom_heading(r.consumable, at)], heading: true, ..TRow::default() });
+                    last = Some(group);
                 }
                 let mut cells = vec![r.tags.join(", "), q(&r.description_text()), r.qty_text(), q(&r.maker), q(&r.part_number)];
                 if article {
                     cells.push(r.article.as_ref().map_or("", crate::reports::Agreed::text).to_string());
                 }
                 rows.push(row(cells));
+                rows.extend(list_cut_lines(article, &r).into_iter().map(|line| row(vec![String::new(), line])));
             }
             let unbought = o.unbought(doc);
             if !unbought.is_empty() {

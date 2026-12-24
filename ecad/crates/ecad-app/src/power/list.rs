@@ -378,6 +378,7 @@ impl CardSize {
                 supplier: own(e.part.supplier()),
                 article_number: own(e.part.order_code()),
                 pack: e.part.pack.map(|p| p.to_string()).unwrap_or_default(),
+                ..crate::workspace::detail::PartLine::default()
             },
             stand: e.heat.as_ref().map(|h| h.installation.stand).unwrap_or_default(),
         }

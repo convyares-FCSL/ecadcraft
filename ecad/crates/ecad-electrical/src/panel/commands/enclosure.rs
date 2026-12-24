@@ -245,6 +245,9 @@ pub(crate) struct PartTyped<'a> {
     pub(crate) supplier: Option<&'a str>,
     pub(crate) article_number: Option<&'a str>,
     pub(crate) description: Option<&'a str>,
+    /// Listed with the Consumables; cleared: what the thing is says it.
+    pub(crate) consumable: Option<Option<bool>>,
+    pub(crate) stock_length: Option<Option<&'a TextOrNumber>>,
 }
 
 /// `part` with the fields `typed` gives written. A half left blank is dropped.
@@ -273,6 +276,14 @@ pub(crate) fn set_part(part: &mut PartLine, typed: &PartTyped<'_>) -> Result<(),
     }
     if let Some(v) = typed.description {
         part.description = part_text(v)?;
+    }
+    if let Some(v) = typed.consumable {
+        part.consumable = v;
+    }
+    if let Some(v) = typed.stock_length {
+        let text = v.map(TextOrNumber::text).filter(|t| !t.trim().is_empty());
+        let length = text.map(|t| crate::reports::bom::parse_stock_length(&t)).transpose()?;
+        part.stock_length = length.map(|l| ecad_model::objects::loose_part::Qty(l.0));
     }
     Ok(())
 }
@@ -308,6 +319,7 @@ pub fn plan_enclosure(doc: &Document, ids: &mut ecad_model::IdAllocator, p: &Enc
         supplier: p.supplier.as_deref(),
         article_number: p.article_number.as_deref(),
         description: p.description.as_deref(),
+        ..PartTyped::default()
     };
     set_part(&mut e.part, &typed)?;
     if let Some(v) = &p.pack {

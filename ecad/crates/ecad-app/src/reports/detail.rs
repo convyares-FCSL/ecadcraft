@@ -7,6 +7,15 @@ use crate::shell::app::App;
 use crate::workspace::detail::*;
 
 pub(crate) fn report(t: &App, k: usize) -> Option<Detail> {
+    // A row that is one loose item shows that item, its part typed there as a device's is.
+    if let Some((id, line)) = &t.panel.devices.store.item {
+        return Some(Detail {
+            title: if line.description.trim().is_empty() { tr!("panels.item").to_string() } else { line.description.clone() },
+            subtitle: tr!("reports.detail.loose_item").into(),
+            sections: vec![parts_section(Parts { owner: PartsOwner::Item(*id), lines: vec![line.clone()] })],
+            ..Detail::default()
+        });
+    }
     let rep = crate::reports::list::REPORTS.get(k)?;
     let r = t.dialogs.reports.as_ref()?;
     // Counted when the copy is taken, not each frame.

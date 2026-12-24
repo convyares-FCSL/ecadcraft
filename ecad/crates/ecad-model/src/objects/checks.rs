@@ -349,6 +349,8 @@ check_kinds! {
     PartForMissing = "part-for-missing", Parts, Warning, "Part line names a fuse or position the device lacks";
     /// A device lists one part on two or more lines that serve the same thing: two of a part is quantity 2 on one line.
     PartTwice = "part-twice", Parts, Warning, "Same part listed twice on one device";
+    /// A length to cut that is longer than the stock length its part is sold in: it cannot be one piece.
+    CutTooLong = "cut-too-long", Parts, Warning, "Cut longer than its stock length";
     /// Something on the BOM with nothing bought: a device with no main part, a drawn connector half with none, or an
     /// enclosure, rail, trunking run or busbar with none. A BOM lists what is bought, so it has no BOM row; this is
     /// where it shows.
