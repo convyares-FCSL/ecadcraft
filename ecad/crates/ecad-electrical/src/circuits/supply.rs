@@ -122,8 +122,8 @@ pub(crate) fn for_drop(
 }
 
 /// How many conductors of subject `s` are loaded: by its own system, else by its supply as its volt drop finds it (three
-/// on three-phase, two on single-phase and DC). A return or an earth alone goes by the supply typed on it. Else why it
-/// is not known.
+/// on three-phase, two on single-phase and DC). A return or an earth alone goes by the supply typed on it, and an earth
+/// with none by the project's incoming supply. Else why it is not known.
 pub(crate) fn loaded(doc: &Document, s: RatedSubject, inp: &CircuitInputs, cores: &Cores, loads: &NetLoads) -> Result<u8, NoDrop> {
     if let Some(system) = inp.system {
         return Ok(system.loaded());
@@ -131,8 +131,10 @@ pub(crate) fn loaded(doc: &Document, s: RatedSubject, inp: &CircuitInputs, cores
     let nets = nets_of(doc, s);
     match potentials_give(doc, &nets, cores, loads) {
         Ok((_, system, _)) => Ok(if system == SupplySystem::Ac3.word() { 3 } else { 2 }),
-        Err(NoDrop::Return | NoDrop::Earth) => {
-            let typed = nets.iter().find_map(|n| row_of(doc, *n).flatten()?.supply).ok_or(NoDrop::Supply)?;
+        Err(why @ (NoDrop::Return | NoDrop::Earth)) => {
+            let typed = nets.iter().find_map(|n| row_of(doc, *n).flatten()?.supply);
+            let incoming = || (why == NoDrop::Earth).then(|| crate::wires::incoming::chosen(doc).0).flatten();
+            let typed = typed.or_else(incoming).ok_or(NoDrop::Supply)?;
             Ok(if matches!(typed, Supply::Ac3 { .. }) { 3 } else { 2 })
         }
         Err(why) => Err(why),

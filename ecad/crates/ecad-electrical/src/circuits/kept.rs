@@ -105,6 +105,8 @@ impl Touch {
                     self.all_results = true;
                     self.table |= key.raw == defaults::rating::TABLE.key;
                 }
+                // An earth alone goes by it.
+                self.all_results |= key.raw == defaults::wires::INCOMING_SUPPLY.key;
             }
             // A page's properties are read by no rating row; a cable is written whole.
             Effect::Prop { object: ObjectRef::Page(_) | ObjectRef::Cable(_), .. } => {}

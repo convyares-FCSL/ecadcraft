@@ -65,8 +65,8 @@ Voltages are not among them: they are the potentials', in **Wiring ▸ Potential
 
 **Loaded conductors** in the rating table are three on a three-phase supply and two on a single-phase or DC one, found
 as for a volt drop ("The supply" below): what the cable's or wire's potentials give, else what its loads are connected
-to. A return or an earth alone goes by the voltage in its own row. A system typed on a cable wins. While it is not
-known there is no value from the table, and Checks says what is missing.
+to. A return or an earth alone goes by the voltage in its own row, and an earth with none by the incoming supply. A
+system typed on a cable wins. While it is not known there is no value from the table, and Checks says what is missing.
 
 Correction factors:
 

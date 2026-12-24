@@ -72,9 +72,10 @@ fn an_incoming_supply_fills_the_mains_and_leaves_a_voltage_of_ones_own() {
     h.get_by_label(EUROPE).click();
     h.run_steps(6);
     assert_eq!(head(&mut h), n + 1, "one step");
-    for p in ["L1", "L2", "L3", "N", "PE"] {
+    for p in ["L1", "L2", "L3", "N"] {
         assert_eq!(row(&mut h, p), on(EUROPE), "{p}");
     }
+    assert_eq!(row(&mut h, "PE"), (None, false), "an earth is at 0 V");
     assert_eq!(row(&mut h, "24V"), (Some("24 V DC".into()), false));
     assert_eq!(row(&mut h, "0V"), (None, false), "the control supply's return is not the mains'");
     run(&mut h, "undo", json!({}));
@@ -103,6 +104,43 @@ fn an_incoming_supply_fills_the_mains_and_leaves_a_voltage_of_ones_own() {
     // None chosen any more: the rows that followed have none again.
     pick(&mut h, "none");
     assert_eq!((row(&mut h, "L1"), row(&mut h, "L2").0), ((None, false), Some("110 V 1~ 50 Hz".into())));
+}
+
+/// An earth is given no voltage; one typed on it by hand is its own and stays, the same as the incoming supply or not. A
+/// PEN is the neutral too, so it has the supply. An earth wire is still looked up in the rating table.
+#[test]
+fn an_earth_has_no_voltage_unless_one_is_typed() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let mut rows = run(&mut h, "wiresettings", json!({}))["potentials"].clone();
+    for r in rows.as_array_mut().unwrap() {
+        let r = r.as_object_mut().unwrap();
+        r.retain(|_, v| !v.is_null());
+        r.entry("prefix").or_insert(json!(""));
+    }
+    rows.as_array_mut().unwrap().push(json!({"name": "PEN", "prefix": "", "kind": "earth"}));
+    run(&mut h, "wiresettings", json!({"potentials": rows}));
+    let t = run(&mut h, "ratingtable", json!({"name": "Loaded", "csv": "capacity,B1,pvc,2,2.5,24\ncapacity,B1,pvc,3,2.5,21\n"}));
+    run(&mut h, "setdefault", json!({"key": "rating.table", "value": t["id"]}));
+    let d = doc(&mut h);
+    let pe = d.wires().keys().copied().find(|w| {
+        let n = d.connectivity().net_of_conductor(*w).and_then(|n| d.connectivity().net(n)).unwrap();
+        d.cables_of(*w).is_empty() && ecad_model::connectivity::wiring::net_potential(&d, n).name.as_deref() == Some("PE")
+    });
+    let pe = pe.expect("the demo has an earth wire");
+    run(&mut h, "rating", json!({"wire": pe.hex(), "basis": "table", "bundling": 1.0}));
+    run(&mut h, "setprop", json!({"wire": pe.hex(), "key": "size", "value": "2.5"}));
+    pick(&mut h, EUROPE);
+    assert_eq!((row(&mut h, "PE"), row(&mut h, "PEN")), ((None, false), on(EUROPE)));
+    let r = run(&mut h, "ratings", json!({"wire": pe.hex()}))["ratings"][0].clone();
+    assert_eq!(r["table_value"]["amps"].as_f64(), Some(21.0), "three loaded on a three-phase supply: {r}");
+    for typed in [EUROPE, "110 V 1~ 50 Hz"] {
+        own(&mut h, "PE", typed);
+        assert_eq!(row(&mut h, "PE"), (Some(typed.into()), false), "typed by hand");
+        for supply in [US, "none", EUROPE] {
+            pick(&mut h, supply);
+            assert_eq!(row(&mut h, "PE"), (Some(typed.into()), false), "{typed} is kept on {supply}");
+        }
+    }
 }
 
 /// The demo on 480/277 V: the motor's wire at 480 V, the power supply's at 277 V.
