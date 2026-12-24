@@ -416,7 +416,6 @@ What a small team does with a finished drawing.
 | REP-17 | An issued folder with DXF, a zip and a transmittal | Not built | Design |
 | REP-18 | DXF: symbols exploded on request, tags as attributes, no doubled card edges | Blocks only | Design |
 | REP-22 | More units for a part than each, metre and pack (a set, a roll, a litre), and `each` typed and stored instead of `pcs` | Each, metre and pack | Owner |
-| REP-24 | The wire list and its CSV leave the wire number of a cable core empty while the project numbers no cores | They print `?`, as if a number were missing | Use |
 | REP-25 | An item's function typed (`bomitem`, Devices ▸ Parts list) and shown in the BOM's Function column | Stored, with no way to give it | Use |
 
 **Files, history and format**

@@ -167,3 +167,26 @@ fn the_plans_csv_names_the_cable_and_core_on_each_clamp_and_each_accessorys_part
     let part = ["Manufacturer", "Manufacturer Part No", "Place"].map(|n| stop[at(n)].text.as_str());
     assert_eq!(part, ["Generic", "ES-1", ""], "its part under the part's own headings");
 }
+
+#[test]
+fn the_wire_list_marks_a_missing_number_only_where_one_is_due() {
+    let (_tmp, mut h, _) = demo_page();
+    h.state_mut().cad.run("setdefault", json!({"key": "wiring.number_auto", "value": "no"})).unwrap();
+    cabled(&mut h);
+    for cores in ["no", "yes"] {
+        h.state_mut().cad.run("setdefault", json!({"key": "wiring.number_cores", "value": cores})).unwrap();
+        let d = doc(&mut h);
+        let reports = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+        let t = reports.wire_table();
+        let number = t.headers.iter().position(|x| *x == "Wire number").unwrap();
+        let mut unnumbered = [0, 0];
+        for (r, cells) in reports.wires().iter().zip(&t.rows).filter(|(r, _)| r.wire_number.is_none() && r.busbar.is_none()) {
+            let core = !r.cable.is_empty();
+            unnumbered[usize::from(core)] += 1;
+            let shown = if core && cores == "no" { "" } else { "?" };
+            assert_eq!(cells[number].text, shown, "cores numbered {cores}: {r:?}");
+            assert_eq!(cells[number].flag.is_some(), shown == "?", "it is counted as a gap only where it is one");
+        }
+        assert!(unnumbered.iter().all(|n| *n > 0), "both a wire and a core have no number: {unnumbered:?}");
+    }
+}

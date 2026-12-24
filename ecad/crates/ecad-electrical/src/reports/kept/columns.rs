@@ -61,6 +61,8 @@ impl WireColumn {
             return Cell::default();
         }
         match self {
+            // A core the project does not number has none to miss.
+            WireColumn::WireNumber if r.wire_number.is_none() && !r.takes_number => Cell::default(),
             WireColumn::WireNumber => Cell::opt(&r.wire_number, || "The wire has no number.".into()),
             WireColumn::From => Cell::opt(&r.from.text(style), || "Loose end.".into()),
             WireColumn::FromLocation => end_loc(&r.from),
