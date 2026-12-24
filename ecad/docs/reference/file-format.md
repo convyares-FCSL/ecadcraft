@@ -53,7 +53,8 @@ tests, never a routine update.
 - **Append-only is enforced by ECAD's API**, not by redb. The only write paths (`ecad_file::store::Writer`)
   are: `append_tx` (a `transactions` row directly after the branch's last one; any other `seq` is refused, with
   checked arithmetic, so nothing follows a row at 2^64 − 1), `put_chunk` and `put_asset` (insert only if absent;
-  a chunk's hash must match its body), `put_branch`, `put_version` and removing a version row, `set_meta` (only
+  a chunk's hash must match its body), `mend_asset` (the right bytes for a hash whose stored bytes are damaged) and
+  removing an asset nothing names (**Clean up**), `put_branch`, `put_version` and removing a version row, `set_meta` (only
   the names below) and `copy_all` (every row into an empty file, for Save As). No code path updates or deletes a
   `transactions` row.
 
@@ -161,7 +162,7 @@ content.
 | --- | --- |
 | `page:<PageId>` | the page, the items on it and the representations on it |
 | `model:project` | page order, settings, named versions, the display values, folders and folder order; the standard, the project's style records, the device links, the ignored findings and the orders typed on the BOM (each left out while empty) |
-| `model:<kind>:<b>` | the objects of one kind whose ID falls in bucket `b`; the kinds are `layer`, `device`, `connection_point`, `wire`, `cable`, `definition`, `aid`, `loose_part`, `enclosure`, `panel_item` and `underlay` |
+| `model:<kind>:<b>` | the objects of one kind whose ID falls in bucket `b`; the kinds are `layer`, `device`, `connection_point`, `wire`, `cable`, `definition`, `aid`, `loose_part`, `enclosure`, `panel_item`, `underlay`, `image` and `placed_image` |
 | `model:meta` | `{"tag_high": {<prefix>: <highest number>}}`: the highest number each tag prefix has had up to the snapshot's point, deleted and undone tags included |
 
 - **Buckets.** A kind with *n* objects has *B* buckets, the smallest power of two with *B* × 1,024 ≥ *n* (at least
@@ -185,11 +186,21 @@ content.
 ### `assets`
 
 Images, PDFs and other binary files, keyed by SHA-256 of their bytes, stored as they are (not recompressed), with
-a media type of at most 255 bytes. They are referenced by hash, never embedded in transactions. An underlay's
-DXF is the one asset stored today (media type `image/vnd.dxf`): its ops name the hash, and a save writes the bytes
-with the transaction that first names them. Open keeps in memory the assets that the document's underlays and the
-loaded transactions name, so a copy made from the open project carries them. A file that lacks an underlay's DXF
-opens read-only, naming the page and the hash. Assets are stored uncompressed, since no other row has a flag for
+a media type of at most 255 bytes. They are referenced by hash, never embedded in transactions. Two kinds are
+stored today: an underlay's DXF (media type `image/vnd.dxf`) and an image's picture (`image/png`, `image/jpeg`). The ops
+name the hash, and a save writes the bytes with the transaction that first names them; bytes the file has already are not
+written again.
+
+- **DXFs.** Open keeps in memory those that the document's underlays and the loaded transactions name, so a copy made from
+  the open project carries them. A file that lacks an underlay's DXF opens read-only, naming the page and the hash.
+- **Pictures.** Open reads none: it looks up only that each image's row is there. A picture is read, and checked against
+  its hash, when it is first shown. One that is missing or damaged is a row in Checks (`image-lost`); the project
+  opens and can be edited, and giving the image its picture again mends the row.
+- **Clean up** (`cleanupimages`) removes the assets whose hash stands in no transaction of any branch, no chunk, no version
+  row and nothing still to be written. Every step stays in the history, so an asset a saved step once named stays too.
+  The room is used again by later writes; Save As makes the file itself smaller.
+
+ Assets are stored uncompressed, since no other row has a flag for
 them; compressing large assets (a DXF of many megabytes) is planned for 0.2.8.
 
 ### Compression
@@ -261,6 +272,7 @@ Each element of `ops` is a flat object:
 | Drawing aids and loose parts | `CreateAid`, `DeleteAid`, `ModifyAid`, `CreateLoosePart`, `DeleteLoosePart`, `ModifyLoosePart` |
 | Panel layout | `CreateEnclosure`, `DeleteEnclosure`, `ModifyEnclosure`, `CreatePanelItem`, `DeletePanelItem`, `ModifyPanelItem` |
 | Underlays | `CreateUnderlay`, `DeleteUnderlay`, `ModifyUnderlay` |
+| Images | `CreateImage`, `DeleteImage`, `ModifyImage`, `CreatePlacedImage`, `DeletePlacedImage`, `ModifyPlacedImage` |
 | Properties | `SetProperty` |
 | Definitions | `EmbedDefinition`, `RemoveDefinition` |
 | Project, styles and standard | `SetProjectSettings`, `ModifyProject`, `SetStyle`, `SetStandard` |
@@ -556,6 +568,13 @@ Each field is left out while empty.
   `{"id", "exported", "in_3d"}`: a device as the panel exchange file gave it and as it stands in 3D (`in_3d` left out when
   it is not there). Each side is `{"place": {"face", "at": [x, y], "rail"}, "size": [width, height, depth],
   "manufacturer", "part_number"}`, in mm, whatever is not known left out.
+- An **image** is `{"name", "hash", "media", "px": [width, height], "bytes", "before"}`: `hash` names its picture in
+  `assets`, `media` is `image/png` or `image/jpeg`, `px` and `bytes` are the kept picture's, and `before`
+  (`{"media", "px", "bytes"}`, left out when the file was kept as it came) is what the file was. Two images of one picture
+  name one asset. A device's `images` (left out while empty) lists the images linked to it, each once, at most 50.
+- A **placed image** is an image on a page: `{"image", "page", "at": [x, y], "size": [width, height], "turn", "layer"}`,
+  in paper mm. `at` is its middle, `size` is before the turn, and `turn` (quarter turns anticlockwise) is left out while
+  upright. Its image, page and layer must exist.
 
 ## Canonical JSON
 
@@ -643,7 +662,7 @@ Open reads only what it needs:
 4. The transactions after the snapshot, each checked against its chain value and replayed with every check.
 
 It never reads other branches (beyond the ancestry it needs), older versions, transactions before the snapshot,
-or assets other than the DXFs of the underlays shown and of the loaded transactions. Older transactions are read on demand: when undo or redo reaches past the snapshot (the tops of both
+or assets other than the DXFs of the underlays shown and of the loaded transactions: no picture is read. Older transactions are read on demand: when undo or redo reaches past the snapshot (the tops of both
 stacks are read at once, so labels never wait), or when an earlier state is asked for (the nearest snapshot, then
 the rows after it). Open time therefore follows the active branch's tail, not the file's size, the number of
 branches or the history's length.

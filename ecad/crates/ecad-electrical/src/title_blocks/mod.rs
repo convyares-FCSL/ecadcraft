@@ -103,6 +103,8 @@ pub(crate) fn frame_reach_of(doc: &Document, effect: &ecad_model::document::effe
         | Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }
+        | Effect::Image { .. }
+        | Effect::PlacedImage { .. }
         | Effect::DeviceLink { .. } => Reach::NotFrame,
     }
 }

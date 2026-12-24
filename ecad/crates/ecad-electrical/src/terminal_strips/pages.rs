@@ -348,6 +348,8 @@ impl Named {
             | Effect::Enclosure { .. }
             | Effect::PanelItem { .. }
             | Effect::Underlay { .. }
+            | Effect::Image { .. }
+            | Effect::PlacedImage { .. }
             | Effect::DeviceLink { .. } => {}
         }
     }

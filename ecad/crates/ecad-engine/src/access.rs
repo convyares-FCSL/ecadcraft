@@ -119,6 +119,16 @@ impl ProjectHandle {
         }
     }
 
+    /// The bytes of a kept picture, read now ([`Project::picture`]); what is wrong with them when they are lost.
+    ///
+    /// # Errors
+    /// [`ProjectError::Busy`] or [`ProjectError::NotAttached`], as for [`ProjectHandle::read`].
+    pub fn picture(
+        &self, s: &mut Session, hash: &ecad_model::objects::image::AssetHash,
+    ) -> Result<Result<Arc<[u8]>, ecad_electrical::checks::images::Lost>, ProjectError> {
+        Ok(self.lock(s)?.picture(hash))
+    }
+
     /// Put everything in the file now, as closing does.
     ///
     /// # Errors

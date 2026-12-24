@@ -185,7 +185,9 @@ impl<'i> DerivedView<Inputs<'i>> for DevicesFeed {
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }
             | Effect::PanelItem { .. }
-            | Effect::Underlay { .. } => {}
+            | Effect::Underlay { .. }
+            | Effect::Image { .. }
+            | Effect::PlacedImage { .. } => {}
             // An entry's code changed: the devices storing it show that code.
             Effect::Project { before, after } => {
                 use crate::locations::designations::{Aspect, changed_codes, device_keys};

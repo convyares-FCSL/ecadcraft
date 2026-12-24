@@ -340,7 +340,9 @@ impl PowerScope {
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }
             | Effect::PanelItem { .. }
-            | Effect::Underlay { .. } => {}
+            | Effect::Underlay { .. }
+            | Effect::Image { .. }
+            | Effect::PlacedImage { .. } => {}
         }
     }
 }

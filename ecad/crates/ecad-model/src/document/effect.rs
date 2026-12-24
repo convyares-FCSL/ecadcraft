@@ -173,6 +173,18 @@ pub enum Effect<'a> {
         before: Option<&'a crate::objects::underlay::Underlay>,
         after: Option<&'a crate::objects::underlay::Underlay>,
     },
+    /// An image kept in the project.
+    Image {
+        id: crate::naming::id::ImageId,
+        before: Option<&'a crate::objects::image::Image>,
+        after: Option<&'a crate::objects::image::Image>,
+    },
+    /// An image placed on a page.
+    PlacedImage {
+        id: crate::naming::id::PlacedImageId,
+        before: Option<&'a crate::objects::image::PlacedImage>,
+        after: Option<&'a crate::objects::image::PlacedImage>,
+    },
     /// A device link made or removed.
     DeviceLink {
         id: crate::naming::id::LinkId,
@@ -212,11 +224,13 @@ pub enum EffectKind {
     Enclosure,
     PanelItem,
     Underlay,
+    Image,
+    PlacedImage,
 }
 
 impl EffectKind {
     /// Every kind, in declaration order.
-    pub const ALL: [EffectKind; 27] = [
+    pub const ALL: [EffectKind; 29] = [
         EffectKind::Page,
         EffectKind::Layer,
         EffectKind::Item,
@@ -241,6 +255,8 @@ impl EffectKind {
         EffectKind::Enclosure,
         EffectKind::PanelItem,
         EffectKind::Underlay,
+        EffectKind::Image,
+        EffectKind::PlacedImage,
         EffectKind::FieldRule,
         EffectKind::CheckChoice,
         EffectKind::BomOrder,
@@ -330,6 +346,8 @@ impl Effect<'_> {
             Effect::Enclosure { .. } => EffectKind::Enclosure,
             Effect::PanelItem { .. } => EffectKind::PanelItem,
             Effect::Underlay { .. } => EffectKind::Underlay,
+            Effect::Image { .. } => EffectKind::Image,
+            Effect::PlacedImage { .. } => EffectKind::PlacedImage,
         }
     }
 }
@@ -501,6 +519,12 @@ fn classify(op: &Op) -> Effect<'_> {
         Op::CreateUnderlay { id, underlay } => Effect::Underlay { id: *id, before: None, after: Some(underlay) },
         Op::DeleteUnderlay { id, underlay } => Effect::Underlay { id: *id, before: Some(underlay), after: None },
         Op::ModifyUnderlay { id, before, after } => Effect::Underlay { id: *id, before: Some(before), after: Some(after) },
+        Op::CreateImage { id, image } => Effect::Image { id: *id, before: None, after: Some(image) },
+        Op::DeleteImage { id, image } => Effect::Image { id: *id, before: Some(image), after: None },
+        Op::ModifyImage { id, before, after } => Effect::Image { id: *id, before: Some(before), after: Some(after) },
+        Op::CreatePlacedImage { id, placed } => Effect::PlacedImage { id: *id, before: None, after: Some(placed) },
+        Op::DeletePlacedImage { id, placed } => Effect::PlacedImage { id: *id, before: Some(placed), after: None },
+        Op::ModifyPlacedImage { id, before, after } => Effect::PlacedImage { id: *id, before: Some(before), after: Some(after) },
     }
 }
 
@@ -539,7 +563,9 @@ fn fold_key(e: &Effect<'_>, remove: bool) -> Option<Open> {
         | Effect::LoosePart { .. }
         | Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
-        | Effect::Underlay { .. } => None,
+        | Effect::Underlay { .. }
+        | Effect::Image { .. }
+        | Effect::PlacedImage { .. } => None,
     }
 }
 

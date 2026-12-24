@@ -118,6 +118,7 @@ pub fn engine_views() -> ecad_electrical::views::Views {
     ecad_electrical::views::Views::new(ecad_electrical::views::EngineInputs {
         look: Arc::new(crate::styles::draw::LOOK),
         registry: &ecad_drawing_style::REGISTRY,
+        lost_images: Arc::default(),
     })
 }
 

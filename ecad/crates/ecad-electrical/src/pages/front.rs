@@ -517,6 +517,8 @@ impl CoverNote {
             | Effect::Enclosure { .. }
             | Effect::PanelItem { .. }
             | Effect::Underlay { .. }
+            | Effect::Image { .. }
+            | Effect::PlacedImage { .. }
             | Effect::DeviceLink { .. } => false,
         };
         self.changed |= changed;
@@ -609,6 +611,8 @@ impl UsesNote {
             | Effect::Enclosure { .. }
             | Effect::PanelItem { .. }
             | Effect::Underlay { .. }
+            | Effect::Image { .. }
+            | Effect::PlacedImage { .. }
             | Effect::DeviceLink { .. } => {}
         }
     }

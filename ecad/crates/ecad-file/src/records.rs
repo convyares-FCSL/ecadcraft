@@ -222,6 +222,9 @@ pub struct Device {
     /// out while it has none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub symbol_links: Vec<m::objects::symbol_link::SymbolLink>,
+    /// Pictures of it kept in the project, in order; left out while it has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<m::ImageId>,
     /// Whether it works one way round only, when a person has said so for this device; left out while it is as its
     /// symbol says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1210,6 +1213,34 @@ pub enum Op {
         before: Box<m::Underlay>,
         after: Box<m::Underlay>,
     },
+    /// An image kept in the project, made, removed or changed: its bytes are named by their hash.
+    CreateImage {
+        id: m::ImageId,
+        image: Box<m::Image>,
+    },
+    DeleteImage {
+        id: m::ImageId,
+        image: Box<m::Image>,
+    },
+    ModifyImage {
+        id: m::ImageId,
+        before: Box<m::Image>,
+        after: Box<m::Image>,
+    },
+    /// An image placed on a page, put there, removed or changed.
+    CreatePlacedImage {
+        id: m::PlacedImageId,
+        placed: Box<m::PlacedImage>,
+    },
+    DeletePlacedImage {
+        id: m::PlacedImageId,
+        placed: Box<m::PlacedImage>,
+    },
+    ModifyPlacedImage {
+        id: m::PlacedImageId,
+        before: Box<m::PlacedImage>,
+        after: Box<m::PlacedImage>,
+    },
 }
 
 /// Where a style record lives.
@@ -1311,6 +1342,7 @@ impl From<&m::Device> for Device {
             function: c.function,
             part_of: c.part_of.clone(),
             symbol_links: c.symbol_links.clone(),
+            images: c.images.clone(),
             has_polarity: c.has_polarity,
             rating_note: c.rating_note.clone(),
             properties: c.properties.clone(),
@@ -1642,6 +1674,12 @@ impl From<&m::Op> for Op {
             m::Op::CreateUnderlay { id, underlay } => Op::CreateUnderlay { id: *id, underlay: underlay.clone() },
             m::Op::DeleteUnderlay { id, underlay } => Op::DeleteUnderlay { id: *id, underlay: underlay.clone() },
             m::Op::ModifyUnderlay { id, before, after } => Op::ModifyUnderlay { id: *id, before: before.clone(), after: after.clone() },
+            m::Op::CreateImage { id, image } => Op::CreateImage { id: *id, image: image.clone() },
+            m::Op::DeleteImage { id, image } => Op::DeleteImage { id: *id, image: image.clone() },
+            m::Op::ModifyImage { id, before, after } => Op::ModifyImage { id: *id, before: before.clone(), after: after.clone() },
+            m::Op::CreatePlacedImage { id, placed } => Op::CreatePlacedImage { id: *id, placed: placed.clone() },
+            m::Op::DeletePlacedImage { id, placed } => Op::DeletePlacedImage { id: *id, placed: placed.clone() },
+            m::Op::ModifyPlacedImage { id, before, after } => Op::ModifyPlacedImage { id: *id, before: before.clone(), after: after.clone() },
         }
     }
 }
@@ -1743,6 +1781,7 @@ impl From<Device> for m::Device {
             function: c.function,
             part_of: c.part_of,
             symbol_links: c.symbol_links,
+            images: c.images,
             has_polarity: c.has_polarity,
             rating_note: c.rating_note,
             properties: c.properties,
@@ -1986,6 +2025,12 @@ impl TryFrom<Op> for m::Op {
             Op::CreateUnderlay { id, underlay } => m::Op::CreateUnderlay { id, underlay },
             Op::DeleteUnderlay { id, underlay } => m::Op::DeleteUnderlay { id, underlay },
             Op::ModifyUnderlay { id, before, after } => m::Op::ModifyUnderlay { id, before, after },
+            Op::CreateImage { id, image } => m::Op::CreateImage { id, image },
+            Op::DeleteImage { id, image } => m::Op::DeleteImage { id, image },
+            Op::ModifyImage { id, before, after } => m::Op::ModifyImage { id, before, after },
+            Op::CreatePlacedImage { id, placed } => m::Op::CreatePlacedImage { id, placed },
+            Op::DeletePlacedImage { id, placed } => m::Op::DeletePlacedImage { id, placed },
+            Op::ModifyPlacedImage { id, before, after } => m::Op::ModifyPlacedImage { id, before, after },
         })
     }
 }

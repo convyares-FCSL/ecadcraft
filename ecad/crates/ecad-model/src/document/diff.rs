@@ -182,6 +182,22 @@ pub fn ops_between_in(from: &Document, to: &Document, keep_project_key: &dyn Fn(
             (None, Some(b)) => adds.push(Op::CreateUnderlay { id, underlay: Box::new(b.clone()) }),
         }
     }
+    for id in ids(&from.images, &to.images, scope.map(|s| &s.images)) {
+        match (from.images.get(&id), to.images.get(&id)) {
+            (Some(a), Some(b)) if a != b => changes.push(Op::ModifyImage { id, before: Box::new(a.clone()), after: Box::new(b.clone()) }),
+            (Some(_), Some(_)) | (None, None) => {}
+            (Some(a), None) => removes.push(Op::DeleteImage { id, image: Box::new(a.clone()) }),
+            (None, Some(b)) => adds.push(Op::CreateImage { id, image: Box::new(b.clone()) }),
+        }
+    }
+    for id in ids(&from.placed_images, &to.placed_images, scope.map(|s| &s.placed_images)) {
+        match (from.placed_images.get(&id), to.placed_images.get(&id)) {
+            (Some(a), Some(b)) if a != b => changes.push(Op::ModifyPlacedImage { id, before: Box::new(a.clone()), after: Box::new(b.clone()) }),
+            (Some(_), Some(_)) | (None, None) => {}
+            (Some(a), None) => removes.push(Op::DeletePlacedImage { id, placed: Box::new(a.clone()) }),
+            (None, Some(b)) => adds.push(Op::CreatePlacedImage { id, placed: Box::new(b.clone()) }),
+        }
+    }
     // Representations change in place.
     for id in ids(&from.representations, &to.representations, scope.map(|s| &s.representations)) {
         match (from.representations.get(&id), to.representations.get(&id)) {
@@ -477,6 +493,8 @@ pub fn objects(ops: &[Op]) -> BTreeMap<(&'static str, u128), usize> {
             Op::CreateEnclosure { id, .. } | Op::DeleteEnclosure { id, .. } | Op::ModifyEnclosure { id, .. } => ("enclosure", id.0),
             Op::CreatePanelItem { id, .. } | Op::DeletePanelItem { id, .. } | Op::ModifyPanelItem { id, .. } => ("panel item", id.0),
             Op::CreateUnderlay { id, .. } | Op::DeleteUnderlay { id, .. } | Op::ModifyUnderlay { id, .. } => ("underlay", id.0),
+            Op::CreateImage { id, .. } | Op::DeleteImage { id, .. } | Op::ModifyImage { id, .. } => ("image", id.0),
+            Op::CreatePlacedImage { id, .. } | Op::DeletePlacedImage { id, .. } | Op::ModifyPlacedImage { id, .. } => ("placed image", id.0),
             Op::CreateCable { id, .. } | Op::DeleteCable { id, .. } | Op::ModifyCable { id, .. } => ("cable", id.0),
             Op::EmbedDefinition { id, .. } | Op::RemoveDefinition { id, .. } => ("definition", id.0),
             Op::AddFolder { id, .. } | Op::RemoveFolder { id, .. } | Op::ModifyFolder { id, .. } => ("folder", id.0),

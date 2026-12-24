@@ -532,6 +532,8 @@ check_kinds! {
     UnderlayOutOfDate = "underlay-out-of-date", Panel, Warning, "Drawing from 3D out of date";
     /// A drawing from 3D whose map names a device the project lacks (one row each).
     UnderlayUnknownDevice = "underlay-unknown-device", Panel, Info, "Drawing from 3D names a device not in the project";
+    /// An image whose picture's bytes are gone from the project file, or damaged.
+    ImageLost = "image-lost", Pages, Warning, "Picture missing or damaged";
 }
 
 impl CheckKind {

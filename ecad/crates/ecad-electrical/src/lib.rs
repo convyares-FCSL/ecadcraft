@@ -16,6 +16,7 @@
 //! - [`error`]: the crate's error type and the refusals said in more than one place.
 //! - [`fields`]: the grammars of text typed into a field, each refusing with a named error (a
 //!   command's JSON parameters are read in [`commands::input`]).
+//! - [`images`]: the images kept in the project, where they are used and placed.
 //! - [`locations`]: device locations and functions, location boxes and designations.
 //! - [`merge`]: what a value typed in a merge conflict is stored as.
 //! - [`numbering`]: renumbering, fixed and provisional tags.
@@ -52,6 +53,7 @@ pub mod devices;
 pub(crate) mod error;
 pub mod fields;
 pub mod hover;
+pub mod images;
 pub mod locations;
 pub mod merge;
 pub mod numbering;

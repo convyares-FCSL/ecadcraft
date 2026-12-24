@@ -56,6 +56,14 @@ fn points(v: &Value) -> Vec<String> {
     v["connection_points"].as_array().unwrap_or_else(|| panic!("no connection points in {v}")).iter().map(|p| s(p, "connection_point")).collect()
 }
 
+/// One white pixel, as a PNG file in base64.
+const DOT: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+/// An image added as an agent does.
+fn image(c: &mut Client) -> Value {
+    c.exec("addimage", json!({"data": DOT, "name": "Dot"}))["image"].clone()
+}
+
 fn fixture() -> (Client, Fx) {
     let mut c = writer(SEED);
     let page = c.doc().page_order()[0].hex();
@@ -349,6 +357,18 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         let b = json!({"face": {"face": "plate", "point": "bottom-right"}});
         json!({"location": "+CP1", "a": a, "b": b, "offset": 15})
     }),
+    ("renameimage", |c, _| json!({"image": image(c), "name": "Works logo"})),
+    ("removeimage", |c, _| json!({"image": image(c)})),
+    ("placeimage", |c, _| json!({"image": image(c), "at": [100, 100], "width": 20})),
+    ("modifyplacedimage", |c, _| {
+        let of = image(c);
+        json!({"placed": c.exec("placeimage", json!({"image": of}))["placed"], "turn": "90"})
+    }),
+    ("deleteplacedimage", |c, _| {
+        let of = image(c);
+        json!({"placed": c.exec("placeimage", json!({"image": of}))["placed"]})
+    }),
+    ("deviceimages", |c, f| json!({"device": f.coil, "images": [image(c)]})),
     ("panelnote", |c, _| {
         enclosure(c);
         let rail = c.exec("rail", json!({"location": "+CP1", "from": [20, 600], "length": 500}));

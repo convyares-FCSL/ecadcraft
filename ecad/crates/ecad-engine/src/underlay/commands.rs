@@ -52,7 +52,7 @@ fn dxf_of(bytes: Vec<u8>) -> Result<Dxf, CmdError> {
 }
 
 /// `path` read from the project's folder when relative.
-pub(super) fn resolve(p: &Project, path: &str) -> PathBuf {
+pub(crate) fn resolve(p: &Project, path: &str) -> PathBuf {
     let given = Path::new(path.trim());
     match p.path.as_deref().map(Path::new).and_then(Path::parent) {
         Some(folder) if given.is_relative() => folder.join(given),

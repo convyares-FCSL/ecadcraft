@@ -44,6 +44,8 @@
 //! | I29 | A footprint depicts a device, lies on a panel layout page, holds no items or connection points and has a valid placement; a device has at most one; its rail is a rail of the page's enclosure on the same face; the footprint role and form go together | representation → device, page, panel item | touched representations; representations of a touched device; representations on every panel layout page when I27 is checked |
 //! | I30 | A device's datasheet values are well formed, and only a terminal strip has a pitch | device | touched devices |
 //! | I31 | An underlay is well formed, lies on an existing drawn page, at most one per page, and its enclosure, when set, exists | underlay → page, enclosure | any underlay, page or enclosure touched (every underlay: few) |
+//! | I32 | An image is well formed; every image a device links to exists, once each | device → image | touched images; touched devices; every device when an image is removed |
+//! | I33 | A placed image is well formed, and its image, page and layer exist | placed image → image, page, layer | any image, placed image, page or layer touched (every placed image: few) |
 //!
 //! Not invariants of the document: properties (other than a page's `folder`), layer names, project
 //! settings. Named versions are
@@ -98,6 +100,12 @@ pub struct Touched {
     pub underlays: BTreeSet<crate::naming::id::UnderlayId>,
     /// An underlay, a page or an enclosure made, removed or changed: I31 is checked for every underlay.
     pub underlay_refs: bool,
+    /// Images made, removed or changed.
+    pub images: BTreeSet<crate::naming::id::ImageId>,
+    /// Placed images made, removed or changed.
+    pub placed_images: BTreeSet<crate::naming::id::PlacedImageId>,
+    /// An image, a placed image, a page or a layer made, removed or changed: I33 is checked for every placed image.
+    pub image_refs: bool,
     /// An enclosure, a panel item, a panel layout page (or a page with panel labels) or a footprint made, removed or changed, or the project's
     /// own data changed: I27 to I29 are checked for every panel record.
     pub panel: bool,
@@ -138,12 +146,14 @@ impl Touched {
                 self.page_order = true;
                 self.pages.insert(*id);
                 self.underlay_refs = true;
+                self.image_refs = true;
                 if [before, after].into_iter().flatten().any(|p| p.kind.enclosure().is_some() || !p.panel_labels.is_default()) {
                     self.panel = true;
                 }
             }
             Effect::Layer { id, .. } => {
                 self.layers.insert(*id);
+                self.image_refs = true;
             }
             Effect::Item { id, .. } => {
                 self.items.insert(*id);
@@ -192,6 +202,14 @@ impl Touched {
             Effect::Underlay { id, .. } => {
                 self.underlays.insert(*id);
                 self.underlay_refs = true;
+            }
+            Effect::Image { id, .. } => {
+                self.images.insert(*id);
+                self.image_refs = true;
+            }
+            Effect::PlacedImage { id, .. } => {
+                self.placed_images.insert(*id);
+                self.image_refs = true;
             }
             Effect::PanelItem { id, .. } => {
                 self.panel_items.insert(*id);
@@ -295,6 +313,7 @@ impl Document {
         }
         self.check_panel()?;
         self.check_underlays()?;
+        self.check_images()?;
         self.check_folder_order()?;
         for id in self.folders.keys() {
             self.check_folder(*id)?;
@@ -396,6 +415,46 @@ impl Document {
                 && !self.enclosures.contains_key(&e)
             {
                 return bad(format!("underlay {id} names a missing enclosure {e}"));
+            }
+        }
+        Ok(())
+    }
+
+    /// I32 and I33: every image and placed image. (A device's links are checked with the device.)
+    fn check_images(&self) -> Result<()> {
+        for (id, i) in &self.images {
+            if let Some(p) = i.problem() {
+                return bad(format!("image {id}: {p}"));
+            }
+        }
+        for (id, p) in &self.placed_images {
+            if let Some(e) = p.problem() {
+                return bad(format!("placed image {id}: {e}"));
+            }
+            if !self.images.contains_key(&p.image) {
+                return bad(format!("placed image {id} names a missing image {}", p.image));
+            }
+            if !self.pages.contains_key(&p.page) {
+                return bad(format!("placed image {id} is on a missing page {}", p.page));
+            }
+            if !self.layers.contains_key(&p.layer) {
+                return bad(format!("placed image {id} is on a missing layer {}", p.layer));
+            }
+        }
+        Ok(())
+    }
+
+    /// I32 for the images device `id` links to.
+    fn check_device_images(&self, id: DeviceId, d: &crate::Device) -> Result<()> {
+        if d.images.len() > crate::objects::image::MAX_DEVICE_IMAGES {
+            return bad(format!("device {id} links to more than {} images", crate::objects::image::MAX_DEVICE_IMAGES));
+        }
+        for (n, i) in d.images.iter().enumerate() {
+            if !self.images.contains_key(i) {
+                return bad(format!("device {id} names a missing image {i}"));
+            }
+            if d.images.iter().take(n).any(|x| x == i) {
+                return bad(format!("device {id} names image {i} twice"));
             }
         }
         Ok(())
@@ -644,6 +703,14 @@ impl Document {
         if touched.underlay_refs {
             self.check_underlays()?;
         }
+        if touched.image_refs {
+            self.check_images()?;
+        }
+        if touched.images.iter().any(|i| !self.images.contains_key(i)) {
+            for (id, d) in &self.devices {
+                self.check_device_images(*id, d)?;
+            }
+        }
 
         if touched.folder_order {
             self.check_folder_order()?;
@@ -778,6 +845,7 @@ impl Document {
             return bad(format!("device {id} holds {k} in its properties; it is a field"));
         }
         self.check_user_values(id, c)?;
+        self.check_device_images(id, c)?;
         // I30.
         if let Some(p) = c.datasheet.problem() {
             return bad(format!("device {id}'s datasheet values: {p}"));

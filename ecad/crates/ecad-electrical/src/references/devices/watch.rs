@@ -141,6 +141,8 @@ impl Scope {
             | Effect::Enclosure { .. }
             | Effect::PanelItem { .. }
             | Effect::Underlay { .. }
+            | Effect::Image { .. }
+            | Effect::PlacedImage { .. }
             | Effect::Project { .. } => {}
         }
         // A frame decides its pages' grids and the free
@@ -192,6 +194,8 @@ impl Scope {
             | Effect::Enclosure { .. }
             | Effect::PanelItem { .. }
             | Effect::Underlay { .. }
+            | Effect::Image { .. }
+            | Effect::PlacedImage { .. }
             | Effect::DeviceLink { .. } => {}
         }
         crate::continuations::names_named_by(doc, effect, &mut self.names);

@@ -10,6 +10,7 @@
 //!   write transaction. Chunks are built incrementally from the last snapshot ([`crate::chunks::Dirty`]).
 //!   Nothing stored is read back to check it; its cost follows what is written.
 
+mod assets;
 mod branches;
 mod lineage;
 mod open;
@@ -29,6 +30,7 @@ use crate::store::Store;
 use ecad_model::naming::tag::HighWater;
 use lineage::StackState;
 
+pub use assets::Freed;
 pub use branches::check_branch_name;
 pub use lineage::{Line, StoreHistory, line_state, lineage};
 pub(crate) use lineage::{Lineage, decode_row};

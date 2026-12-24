@@ -123,6 +123,20 @@ impl Project {
         Some(out)
     }
 
+    /// The images whose bytes the file lacks are now `lost`: the checks say it. No step, and no page changes.
+    pub(crate) fn set_lost_images(&mut self, lost: ecad_electrical::checks::images::LostImages) {
+        self.derived.set_lost_images(self.ledger.document(), lost);
+        self.counts.change_count += 1;
+        let n = self.counts.change_count;
+        self.counts.changes.push_back(Change {
+            n,
+            pages: Some(BTreeSet::new()),
+            devices: Default::default(),
+            props: Some(BTreeSet::new()),
+            tree: false,
+        });
+    }
+
     pub(super) fn record_change(
         &mut self, pages: Option<BTreeSet<PageId>>, devices: ecad_electrical::devices::device_list::DeviceTouch,
         props: Option<BTreeSet<ecad_model::ObjectRef>>, tree: bool,

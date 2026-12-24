@@ -122,6 +122,12 @@ fn index(doc: &Document) -> Vec<Value> {
     for (id, u) in doc.underlays() {
         push("underlay", format!("{:032x}", id.0), id.short(), crate::dev::objects::underlay_label(doc, u));
     }
+    for (id, i) in doc.images() {
+        push("image", format!("{:032x}", id.0), id.short(), crate::dev::objects::image_label(i));
+    }
+    for (id, x) in doc.placed_images() {
+        push("placed_image", format!("{:032x}", id.0), id.short(), crate::dev::objects::placed_image_label(doc, x));
+    }
     for (id, r) in doc.representations() {
         push("representation", format!("{:032x}", id.0), id.short(), format!("{} of {}", r.role, label_of(doc, r.subject)));
     }

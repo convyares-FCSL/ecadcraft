@@ -46,6 +46,8 @@ pub struct Checks {
     traced: BTreeMap<Key, BTreeSet<NetKey>>,
     /// The pages whose type has checks and references off.
     off: BTreeSet<PageId>,
+    /// The pictures that are lost, as the engine last said.
+    lost: std::sync::Arc<super::images::LostImages>,
 }
 
 impl Checks {
@@ -115,6 +117,15 @@ impl Checks {
         self.revision += 1;
     }
 
+    /// Which pictures are lost: their images' rows are worked out again when that changed.
+    pub fn set_lost_images(&mut self, doc: &Document, lost: &std::sync::Arc<super::images::LostImages>) {
+        if self.lost != *lost {
+            self.lost = lost.clone();
+            self.set(Key::Images, super::images::rows(doc, lost));
+            self.revision += 1;
+        }
+    }
+
     /// Set the rows of a subject read by tracing, with the nets it was traced through.
     fn set_traced(&mut self, key: Key, (rows, nets): (Vec<Check>, BTreeSet<NetKey>)) {
         self.set(key, rows);
@@ -127,7 +138,7 @@ impl Checks {
 
     fn set(&mut self, key: Key, mut v: Vec<Check>) {
         // No electrical row on a page with checks and references off.
-        if !self.off.is_empty() && !PROJECT_SOURCES.iter().any(|s| s.key() == key && s.kept_on_pages_off()) {
+        if !self.off.is_empty() && key != Key::Images && !PROJECT_SOURCES.iter().any(|s| s.key() == key && s.kept_on_pages_off()) {
             v.retain(|c| c.page.is_none_or(|p| !self.off.contains(&p)));
         }
         let same = match self.by_key.get(&key) {
@@ -225,8 +236,10 @@ impl Checks {
     ) {
         let kept = rating.kept();
         if scope.all {
+            let lost = std::mem::take(&mut self.lost);
             *self =
                 Checks { revision: self.revision + 1, changed: self.changed + 1, ..Checks::build_with(doc, tol, m, registry, kept, power.tree()) };
+            self.set_lost_images(doc, &lost);
             return;
         }
         self.set_choice(doc);
@@ -382,6 +395,9 @@ impl Checks {
             if s.touched(&scope) {
                 self.set(s.key(), s.checks(doc, registry, m));
             }
+        }
+        if scope.images {
+            self.set(Key::Images, super::images::rows(doc, &self.lost));
         }
         if scope.power {
             self.set(Key::Power, crate::circuits::power_checks::checks_with(doc, power.tree()));
