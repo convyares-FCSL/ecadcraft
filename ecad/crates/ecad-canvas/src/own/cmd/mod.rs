@@ -14,18 +14,24 @@
 //! - `rectangle`: RECTANG. `cloud`: REVCLOUD. `text`: TEXT and TEXTEDIT.
 //! - `arcs`: arcs from what is known of them. `tangent`: circles that touch shapes.
 //! - `erase`: ERASE and OOPS.
-//! - `displace`: MOVE, COPY and STRETCH; `stretch`: what the last does to a shape. `turn`: ROTATE, SCALE and MIRROR. `clipboard`: cut, copy and paste.
+//! - `displace`: MOVE, COPY and STRETCH; `stretch`: what the last does to a shape. `trim`: TRIM and EXTEND; `trim_shape`: what they do to a shape. `path`: a shape as one path.
+//! - `explode`: EXPLODE. `join`: JOIN. `array`: ARRAY.
+//! - `turn`: ROTATE, SCALE and MIRROR. `clipboard`: cut, copy and paste.
 
 mod arc;
 mod arcs;
+mod array;
 mod circle;
 mod clipboard;
 mod cloud;
 mod displace;
 mod erase;
+mod explode;
 mod history;
+mod join;
 mod line;
 mod params;
+mod path;
 mod pline;
 mod pline_options;
 mod rectangle;
@@ -34,6 +40,8 @@ mod stretch;
 mod tangent;
 mod text;
 mod then;
+mod trim;
+mod trim_shape;
 mod turn;
 
 pub use clipboard::Clip;
@@ -46,5 +54,6 @@ use super::session::CommandSpec;
 pub(super) fn specs() -> Vec<CommandSpec> {
     let drawing = [line::specs(), pline::specs(), circle::specs(), arc::specs(), rectangle::specs(), cloud::specs(), text::specs()];
     let editing = [erase::specs(), displace::specs(), turn::specs(), history::specs(), select::specs(), clipboard::specs()];
-    drawing.into_iter().chain(editing).flatten().collect()
+    let shaping = [trim::specs(), explode::specs(), join::specs(), array::specs()];
+    drawing.into_iter().chain(editing).chain(shaping).flatten().collect()
 }

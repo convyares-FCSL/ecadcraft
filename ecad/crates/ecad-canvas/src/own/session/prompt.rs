@@ -205,6 +205,10 @@ pub trait Interactive: Send {
     fn highlight(&self, _s: &Session, _h: Handle, _cursor: Vec2) -> Option<Vec<EntityKind>> {
         None
     }
+    /// The same for every shape the next click would change (TRIM: what a fence takes off). `None`: the click changes one.
+    fn highlight_all(&self, _s: &Session, _cursor: Vec2) -> Option<Vec<(Handle, EntityKind)>> {
+        None
+    }
     /// The text whose new words are asked for: the window can ask for them where it stands.
     fn editing(&self) -> Option<Handle> {
         None

@@ -32,7 +32,7 @@ pub(in crate::own) struct Taken {
 }
 
 /// Erases the shapes that are not on a locked layer, keeps them for OOPS, and gives how many.
-fn erase(s: &mut Session, shapes: &[Handle]) -> Result<usize> {
+pub(super) fn erase(s: &mut Session, shapes: &[Handle]) -> Result<usize> {
     let d = s.doc_mut()?;
     // Every neighbour is looked up before anything goes: neighbours may go together.
     let mut free = Vec::with_capacity(shapes.len());

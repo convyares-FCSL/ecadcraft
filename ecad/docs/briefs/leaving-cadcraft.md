@@ -242,6 +242,10 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
   - RECTANG has no Elevation and Thickness, which a flat page has no place for. A value it can't use is asked for again.
   - REVCLOUD asks for one arc length. CADCraft asks for a longest one too, and does nothing with it.
   - TEXT does not offer Align and Fit, which need two points and are asked for one, nor Style, which does nothing.
+  - TRIM and EXTEND have no Project option, which means something in 3D only.
+  - EXPLODE makes a curve in a block that is scaled unevenly into short lines: our drawing has no ellipses.
+  - ARRAY copies the shapes, as CADCraft's `-array` does. Its array that stays one object is not on the list. One array makes
+    at most 100,000 shapes.
 - **Where our picture differs from CADCraft's, agreed:** a character a font lacks is taken from an everyday font (Segoe UI,
   Arial) before an East Asian one. A small letter on the screen may keep another point of a curve, less than a quarter
   of a pixel away; drawn in full, on paper or large, not one pixel of the demo differs. Of the plot styles only black is

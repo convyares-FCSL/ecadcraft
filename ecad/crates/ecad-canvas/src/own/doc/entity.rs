@@ -197,7 +197,7 @@ pub struct LwPolyline {
 }
 
 impl LwPolyline {
-    fn outline(&self) -> Polyline {
+    pub(in crate::own) fn outline(&self) -> Polyline {
         Polyline { vertices: self.vertices.clone(), closed: self.closed }
     }
 }

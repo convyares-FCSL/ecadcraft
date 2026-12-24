@@ -2,7 +2,7 @@
 //! owner of a drawing, who has the last word on every change.
 
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Once};
 
 use ecad_canvas::doc::{Drawing, EntityKind};
 use ecad_canvas::own::compare::session_differences;
@@ -10,7 +10,7 @@ use ecad_canvas::own::doc as own;
 use ecad_canvas::own::doc::color::Rgb;
 use ecad_canvas::own::geom::{Vec2, Vec3};
 use ecad_canvas::own::session::{
-    CommandSpec, Commit, DocumentOwner, EngineError, Mark, MarkShape, Result, Session, Start, Verdict, find_command, set_extension_commands,
+    CommandSpec, Commit, DocumentOwner, EngineError, Mark, MarkShape, Result, Session, Start, Verdict, set_extension_commands,
 };
 use serde_json::{Value, json};
 
@@ -23,7 +23,14 @@ fn page() -> Drawing {
     d
 }
 
+/// Adds the commands that fail. Every test that opens a session does so first: the list is made once, for all of them.
+fn add_faulty() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| assert!(set_extension_commands(faulty)));
+}
+
 pub(crate) fn same(work: &str) {
+    add_faulty();
     let mut found = session_differences(&page(), work);
     found.truncate(12);
     assert!(found.is_empty(), "{}", found.join("\n"));
@@ -221,6 +228,7 @@ impl DocumentOwner for Owner {
 
 #[test]
 fn the_owner_of_a_drawing_has_the_last_word() {
+    add_faulty();
     let mut s = Session::new();
     let st = s.state().unwrap();
     let (uid, start) = (st.uid, st.doc.clone());
@@ -294,7 +302,7 @@ fn faulty() -> Vec<CommandSpec> {
 
 #[test]
 fn a_command_that_fails_changes_nothing_and_one_inside_another_is_part_of_it() {
-    assert!(set_extension_commands(faulty) || find_command("test.panic").is_some());
+    add_faulty();
     let mut s = Session::new();
     s.cmdline("line 0,0 5,0 5,5 c").unwrap();
     let before = s.state().unwrap().doc.clone();

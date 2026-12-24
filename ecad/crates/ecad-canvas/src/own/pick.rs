@@ -97,7 +97,7 @@ fn near(d: &Drawing, area: Bounds2) -> impl DoubleEndedIterator<Item = &Entity> 
 }
 
 /// How closely curves are followed for a selection of this size.
-fn tolerance(area: &Bounds2) -> f64 {
+pub(in crate::own) fn tolerance(area: &Bounds2) -> f64 {
     (area.width() + area.height()).max(1e-9) / 2000.0
 }
 

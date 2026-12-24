@@ -101,6 +101,8 @@ pub struct Session {
     pub last_factor: f64,
     /// How the last rectangle was drawn; the next starts so.
     pub(in crate::own) rectangles: Rectangles,
+    /// The last ARRAY went round a point; the next is offered so.
+    pub(in crate::own) array_polar: bool,
     /// What was copied last, in any of the drawings.
     pub clipboard: Option<Shared<Clip>>,
     pub shift_down: bool,

@@ -157,6 +157,8 @@ pub fn command_specs() -> &'static [CommandSpec] {
 
 /// The command with this name, in any case.
 pub fn find_command(id: &str) -> Option<&'static CommandSpec> {
+    // A dash asks CAD programs for prompts instead of a window: ours always prompt.
+    let id = id.trim_start_matches('-');
     command_specs().iter().find(|c| c.id.eq_ignore_ascii_case(id))
 }
 

@@ -86,6 +86,15 @@ fn seen_here(s: &Session, since: u64) -> Vec<(&'static str, Value)> {
     out
 }
 
+/// Of two lists, what only one of them has; of anything else, all of it.
+fn only_in(a: &Value, b: &Value) -> Value {
+    let (Value::Array(of), Value::Array(other)) = (a, b) else { return a.clone() };
+    if of.iter().all(|x| other.iter().any(|y| alike(x, y))) {
+        return a.clone();
+    }
+    of.iter().filter(|x| !other.iter().any(|y| alike(x, y))).cloned().collect()
+}
+
 fn answer<E: std::fmt::Display>(r: Result<Value, E>) -> Value {
     r.unwrap_or_else(|e| json!({ "error": e.to_string() }))
 }
@@ -171,7 +180,7 @@ pub fn session_differences(d: &old::Drawing, work: &str) -> Vec<String> {
         let before = out.len();
         for ((what, a), (_, b)) in there.iter().zip(&here) {
             if !alike(a, b) && !meant.split(", ").chain(always.iter().copied()).any(|m| m == *what) {
-                out.push(format!("step {} `{line}`, {what}: CADCraft {a}, ours {b}", i + 1));
+                out.push(format!("step {} `{line}`, {what}: CADCraft {}, ours {}", i + 1, only_in(a, b), only_in(b, a)));
             }
         }
         if out.len() > before && out.iter().skip(before).any(|d| [", prompt:", ", shapes:", ", selection:"].iter().any(|w| d.contains(w))) {

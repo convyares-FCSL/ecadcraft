@@ -650,3 +650,189 @@ fn text_and_its_words() {
         :run textedit {} # fails",
     );
 }
+
+/// A comb: a long line crossed by three, an arc, a circle and a polyline, away from the rest of the page.
+const COMB: &str = "line 1000,0 1100,0
+        
+        line 1020,-10 1020,40
+        
+        line 1040,-10 1040,40
+        
+        line 1060,-10 1060,40
+        
+        circle 1130,0 20
+        line 1100,5 1160,5
+        
+        pline 1000,60 1040,60 a 1060,80 l 1060,120 1000,120 1000,60
+        ";
+
+#[test]
+fn trim() {
+    same(&format!(
+        ":differs said
+        :differs prompt
+        {COMB}
+        tr
+        1030,0
+        1010,0
+        1130,20
+        1020,30
+        1020,-5
+        u
+        1000,20 1100,20
+        1000,300 1001,301
+        c 1030,-20 1070,30
+        f 1000,90 1070,90
+        1150,30
+        1160,40
+        
+        :run trim {{\"fence\": [[1000,10],[1100,10]], \"mode\": \"quick\"}} # fails
+        u
+        tr o s
+        1040,30
+        
+        1030,0
+        1090,0
+        e e
+        1130,-20
+        1155,5
+        r 1040,30
+        
+        f 1000,90 1070,90
+        
+        1090,0
+        
+        tr o q
+        
+        select 1040,30
+        
+        tr 1050,0
+        "
+    ));
+}
+
+#[test]
+fn extend() {
+    same(&format!(
+        ":differs said
+        :differs prompt
+        {COMB}
+        line 1075,-10 1075,-50
+        
+        line 1065,-30 1070,-30
+        
+        arc 1100,-40 1090,-30 1080,-40
+        pline 1010,-60 1012,-50 a 1016,-46
+        
+        ex
+        1070,-30
+        1066,-30
+        1082,-36
+        1016,-46
+        1010,-60
+        1130,20
+        c 1000,-100 1200,-20
+        
+        :run extend {{\"fence\": [[1050,-90],[1090,20]]}}
+        :run extend {{\"fence\": [[1050,-90],[1090,20]], \"edgeMode\": \"extend\"}}
+        :run extend {{}} # fails"
+    ));
+}
+
+#[test]
+fn explode_and_join() {
+    same(&format!(
+        "{COMB}
+        x 1000,90
+        
+        j c 990,50 1065,125
+        
+        x l
+        
+        j 1000,90 1020,60 1055,65
+        
+        line 1000,200 1010,200
+        
+        line 1030,200 1015,200
+        
+        line 1050,230 1030,200
+        
+        j 1005,200 1020,200
+        
+        j 1005,200 1040,215
+        
+        arc c 1100,200 1110,200 1100,210
+        arc c 1100,200 1090,200 1100,190
+        j 1107,207
+        1093,193
+        
+        arc c 1100,200 1100,190 1100,205
+        j 1107,207 1093,193
+        
+        n
+        j
+        1000,0
+        y
+        arc c 1200,200 1210,200 1200,210
+        j l
+        
+        l
+        pline 1300,200 w 2 4 1310,200 w 1 1 1320,210
+        
+        pline 1340,210 w 3 3 1330,220 1320,210
+        
+        line 1300,200 1290,190
+        
+        j 1305,200 1295,195
+        
+        j 1305,200 1335,215
+        
+        j 1000,200
+        
+        x all
+        
+        :run explode {{\"handles\": []}}
+        :run join {{\"handles\": []}} # fails"
+    ));
+}
+
+#[test]
+fn array() {
+    same(&format!(
+        ":differs said
+        :differs prompt
+        :differs undo
+        {LINES}
+        -array w 990,-10 1020,20
+        
+        r 2 3 20 30
+        -array w 990,-10 1015,15
+        
+        r 2 2 1000,0
+        1015,-20
+        -array w 990,-10 1015,15
+        
+        r 1 1
+        -array w 990,-10 1015,15
+        
+        r 1 3 -40
+        -array w 990,-10 1015,15
+        
+        p 900,0 6 270 y
+        -array w 990,-10 1015,15
+        
+        p b 1000,0 900,0 4 360
+        n
+        -array 1005,0
+        
+        p 900,0 4 -90
+        n
+        select l
+        
+        :run -array {{\"rows\": 2, \"cols\": 2, \"rowSpacing\": 5, \"colSpacing\": 6}}
+        :run -array {{\"type\": \"polar\", \"center\": [0,0], \"count\": 3}}
+        :run -array {{\"type\": \"polar\", \"center\": [0,0], \"count\": 3, \"rotate\": false, \"angle\": 90}}
+        :run -array {{\"rows\": 0}} # fails, answer
+        :run -array {{\"rows\": 100000, \"cols\": 10}} # fails, answer"
+    ));
+}

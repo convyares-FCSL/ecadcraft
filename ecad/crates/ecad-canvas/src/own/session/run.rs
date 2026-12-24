@@ -217,6 +217,10 @@ impl Session {
             Input::Deferred(d) if !prompt.deferred => Input::Point(d.at),
             other => other,
         };
+        if prompt.accept == Accept::KEYWORD && matches!(input, Input::Point(_) | Input::Text(_)) {
+            self.echo("Invalid option keyword.");
+            return Ok(());
+        }
         let Some(input) = (if prompt.accept.select { self.selecting(&prompt, input)? } else { Some(input) }) else { return Ok(()) };
         let last = self.select_single && matches!(&input, Input::Pick(picked) if !picked.is_empty());
         self.feed(Some(input))?;
@@ -363,6 +367,14 @@ impl Session {
     /// The text the command asks new words for.
     pub fn editing(&self) -> Option<Handle> {
         self.running.as_ref()?.look(|m| m.editing())?
+    }
+
+    /// The parts of shapes a click at the cursor would change, when it changes more than the one under it.
+    pub fn highlight_all(&self, cursor: Vec2) -> Option<Vec<Entity>> {
+        let parts = self.running.as_ref()?.look(|m| m.highlight_all(self, cursor))??;
+        let d = self.doc().ok()?;
+        let look = |h: Handle| d.entity(h).map_or_else(|| self.current_common(), |e| e.common.clone());
+        Some(parts.into_iter().map(|(handle, kind)| Entity { handle, common: look(handle), kind }).collect())
     }
 
     /// The part of the shape `h` a click at the cursor would change; `None`: all of it.

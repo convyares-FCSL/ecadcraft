@@ -60,7 +60,7 @@ fn text(s: &Session, at: Vec2, value: &str, height: f64, rotation: f64, (halign,
     let style = d.current_text_style();
     let (backwards, upside_down) = d.text_style(&style).map_or((false, false), |t| (t.backwards, t.upside_down));
     let insert = at.to3(0.0);
-    let align_pt = Some(insert).filter(|_| (halign, valign) != LEFT);
+    let align_pt = ((halign, valign) != LEFT).then_some(insert);
     let value = value.into();
     Ok(EntityKind::Text(Text {
         insert,

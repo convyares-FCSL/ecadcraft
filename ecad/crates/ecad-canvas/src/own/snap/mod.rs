@@ -77,7 +77,7 @@ const MAX_SHAPES: usize = 2000;
 /// Most pieces near the cursor that are tried for crossings.
 const MAX_CROSSED: usize = 200;
 /// Most shapes inside placed blocks one look goes through: a damaged file may nest blocks without end.
-const MAX_BLOCK_LEAVES: usize = 20_000;
+pub(in crate::own) const MAX_BLOCK_LEAVES: usize = 20_000;
 /// Most snaps [`osnap_all`] offers.
 const MAX_OFFERED: usize = 256;
 
@@ -382,6 +382,18 @@ impl<'a> Found<'a> {
             points.extend(near.center().map(|c| (mode::CEN, c)));
         }
         self.near.push(near);
+    }
+}
+
+/// Calls `f` with `kind` and the lines and arcs it is drawn by; for a placed block also with each shape in it, where it stands
+/// on the page. `budget` is how many more of those may be gone through.
+pub(in crate::own) fn outlines(d: &Drawing, kind: &EntityKind, budget: &mut usize, f: &mut dyn FnMut(&EntityKind, Vec<Segment>)) {
+    let segments = |near: Vec<Near>| near.iter().flat_map(Near::segments).collect();
+    f(kind, segments(kind.prims().into_iter().filter_map(Near::of).collect()));
+    if let EntityKind::Insert(ins) = kind {
+        block_leaves(d, ins, &Mat3::IDENTITY, 0, budget, &mut |kind, m| {
+            f(kind, segments(kind.prims().into_iter().filter_map(|p| Near::placed(p, m)).collect()));
+        });
     }
 }
 
