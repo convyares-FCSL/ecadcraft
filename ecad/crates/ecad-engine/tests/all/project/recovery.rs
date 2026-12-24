@@ -226,7 +226,7 @@ fn an_unavailable_page_is_a_labelled_read_only_placeholder() {
     assert_eq!(h.head(), head);
     // The project still saves, from the placeholder page too.
     h.s.active = i1;
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     assert!(!h.p(|p| p.ledger.is_unsaved()));
     // Edits on another page work (one page window: switching leaves the placeholder) ...
     h.activate(p2);

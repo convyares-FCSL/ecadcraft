@@ -41,6 +41,9 @@ pub const FROM: ColumnId = ColumnId(11);
 /// Whether the checks on supplies and joins count it.
 pub const CHECK: ColumnId = ColumnId(12);
 
+/// What a person says of it.
+pub const DESCRIPTION: ColumnId = ColumnId(13);
+
 /// What the wire list says of one potential's wires.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct OnIt {
@@ -95,6 +98,10 @@ fn voltage_from(r: &PotentialSetting) -> &'static str {
     }
 }
 
+fn said(r: &PotentialSetting) -> String {
+    r.description.as_ref().map(ToString::to_string).unwrap_or_default()
+}
+
 fn yes_no(yes: bool) -> &'static str {
     if yes { tr!("widgets.table.yes") } else { tr!("widgets.table.no") }
 }
@@ -138,6 +145,7 @@ impl TableSource for PotentialsSource {
                 SUPPLY => r.supply.map(|s| s.to_string()).unwrap_or_default(),
                 KIND => crate::text::label(&kind_word(r.kind)).to_string(),
                 FED_BY => r.fed_by.clone().unwrap_or_default(),
+                DESCRIPTION => said(r),
                 _ => return Cell::Empty,
             };
             return Cell::Read { text, go: false };
@@ -151,6 +159,7 @@ impl TableSource for PotentialsSource {
             SUPPLY => Cell::Input(r.supply.map(|s| s.to_string()).unwrap_or_default()),
             KIND => Cell::Input(kind_word(r.kind)),
             FED_BY => Cell::Input(r.fed_by.clone().unwrap_or_default()),
+            DESCRIPTION => Cell::Input(said(r)),
             _ => Cell::Empty,
         }
     }
@@ -208,15 +217,16 @@ impl Default for Potentials {
 fn columns() -> Vec<Column> {
     vec![
         Column::set(NAME.0, en!("wires.detail.potential"), Width::Initial(110.0)),
+        Column::set(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(190.0)),
         Column::choice(KIND.0, en!("settings.text_styles.kind"), Width::Initial(90.0), KINDS),
-        Column::set(SUPPLY.0, en!("settings.potentials.voltage"), Width::Initial(180.0)).retyped(),
+        Column::set(SUPPLY.0, en!("settings.potentials.voltage"), Width::Initial(160.0)).retyped(),
         Column::choice(FROM.0, en!("settings.potentials.voltage_from"), Width::Initial(130.0), FROMS),
         Column::read(CHECK.0, en!("settings.checks.check"), Width::Initial(70.0)),
-        Column::read(WIRE_TYPE.0, en!("settings.potentials.wire_type"), Width::Initial(130.0)),
+        Column::read(WIRE_TYPE.0, en!("settings.potentials.wire_type"), Width::Initial(110.0)),
         Column::read(COLOUR.0, en!("cables.list.colour"), Width::Initial(100.0)),
-        Column::read(SIZE.0, en!("checks.which.field_size"), Width::Initial(90.0)),
-        Column::read(LINE.0, en!("settings.potentials.line_on_screen"), Width::Initial(120.0)),
-        Column::set(FED_BY.0, en!("settings.potentials.fed_by"), Width::Initial(140.0)),
+        Column::read(SIZE.0, en!("checks.which.field_size"), Width::Initial(70.0)),
+        Column::read(LINE.0, en!("settings.potentials.line_on_screen"), Width::Initial(110.0)),
+        Column::set(FED_BY.0, en!("settings.potentials.fed_by"), Width::Initial(120.0)),
         Column::read(WIRES.0, en!("devices.renumber_dialog.wires"), Width::Initial(70.0)),
         Column::set(PREFIX.0, en!("devices.renumber_dialog.prefix"), Width::Initial(80.0)),
         Column::read(NUMBERED.0, en!("settings.potentials.numbered"), Width::Remainder),
@@ -234,6 +244,7 @@ fn param(r: &PotentialSetting) -> PotentialRowParam {
         checked: (!r.checked).then_some(false),
         kind: r.kind,
         fed_by: r.fed_by.clone(),
+        description: r.description.as_ref().map(ToString::to_string),
         ..PotentialRowParam::default()
     }
 }
@@ -304,6 +315,7 @@ impl Potentials {
                     }
                 }
                 FED_BY => row.fed_by = (!v.is_empty()).then(|| v.to_string()),
+                DESCRIPTION => row.description = (!v.is_empty()).then(|| v.to_string()),
                 _ => {}
             }
             Ok(())
@@ -568,6 +580,7 @@ impl App {
                     hint: tr!("plc.detail.set_in_the_table").into(),
                     props: vec![
                         set(tr!("history.panel.name"), r.name.to_string(), "").bold(),
+                        set(tr!("cables.editor.description"), nonempty(&said(r)), ""),
                         set(tr!("settings.text_styles.kind"), nonempty(&kind_word(r.kind)), "").choice(),
                         set(tr!("settings.potentials.voltage"), nonempty(&voltage), crate::text::label(voltage_from(r))),
                         set(tr!("settings.checks.check"), yes_no(r.checked), ""),

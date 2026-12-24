@@ -234,7 +234,7 @@ fn nothing_from_the_old_panels_is_lost() {
     // The Project panel header: file actions and popouts in the project menu.
     // (Settings is also the title bar's gear: the menu brings one more of it.)
     let publish = ecad_app::shell::Workspace::Release.label();
-    let entries = [title_bar::NEW, title_bar::OPEN, title_bar::SAVE, title_bar::SAVE_AS, title_bar::CLOSE, publish, ecad_app::shell::SETTINGS];
+    let entries = [title_bar::NEW, title_bar::OPEN, title_bar::SAVE_AS, title_bar::CLOSE, publish, ecad_app::shell::SETTINGS];
     let before: Vec<usize> = entries.iter().map(|l| h.query_all_by_label(l).count()).collect();
     click(&mut h, title_bar::FILE_MENU);
     for (label, n) in entries.iter().zip(before) {

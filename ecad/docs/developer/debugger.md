@@ -14,16 +14,16 @@ them, with the values each change replaced (before) and set (after) → whether 
 file, and its stored record.**
 
 - **Heading.** `Snapshot: live at seq N` is the transaction shown. The panel copies the project only when
-  something changes (an edit, a save, the selection) or on **Refresh**, and draws from that copy. It says how far
-  the file is saved and how many transactions are pending (in memory only, lost in a crash). **Stale** means the
+  something changes (an edit, a write of the file, the selection) or on **Refresh**, and draws from that copy. It says how far
+  the file is saved and how many transactions are pending (in memory and the journal, on their way to the file). **Stale** means the
   project was busy: the previous copy stays until the next one succeeds.
 - **Views.** Selection (what you clicked, and its IDs), Model and Definitions (searchable lists), History (every
   transaction, newest first), Persistence (the file, its lock, what opening found), Storage (the file's head, the
-  snapshots, what the last save wrote; table sizes on request), Branches, Diagnostics (pages and runtime events,
+  snapshots, what the last write put in; table sizes on request), Branches, Diagnostics (pages and runtime events,
   never saved) and Checks.
-- **Transaction states.** `[pending]`: only in memory; Save writes it. `[saved]`: durably saved; **Read row**
+- **Transaction states.** `[pending]`: not in the file yet. `[saved]`: durably saved; **Read row**
   reads its stored row and checks that it holds exactly this transaction. `[written, unconfirmed]`: a Save As
-  wrote it but could not confirm it is durable; Save confirms it.
+  wrote it but could not confirm it is durable; the next write confirms it.
 - **History at a transaction** rebuilds the document after transaction *n* from the panel's own copy of the
   history. The live project and the drawing do not change.
 - **Checks run only on request:** **Verify replay** (replaying the history gives the live document), **Verify

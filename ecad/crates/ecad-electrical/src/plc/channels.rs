@@ -614,8 +614,8 @@ pub(crate) fn ch_key(i: u32, what: &str) -> String {
     format!("{CH_PREFIX}{i}.{what}")
 }
 
-/// The index and field of a channel key: `plc.ch.<i>.text`, `.address`, `.tag`, `.safe`, `.signal`, `.kind` or
-/// `.not_used`.
+/// The index and field of a channel key: `plc.ch.<i>.text`, `.address`, `.tag`, `.safe`, `.signal`, `.kind`, `.range`,
+/// `.min`, `.max`, `.unit`, `.safety` or `.not_used`.
 pub fn parse_ch_key(k: &str) -> Option<(u32, &'static str)> {
     let rest = k.strip_prefix(CH_PREFIX)?;
     let (i, what) = rest.split_once('.')?;
@@ -623,8 +623,8 @@ pub fn parse_ch_key(k: &str) -> Option<(u32, &'static str)> {
         return None;
     }
     let i: u32 = i.parse().ok().filter(|n| *n <= MAX_INDEX)?;
-    use crate::plc::signals::{KIND, NOT_USED, SAFE, SIGNAL, TAG};
-    let what = ["text", "address", TAG, SAFE, SIGNAL, KIND, NOT_USED].into_iter().find(|w| *w == what)?;
+    use crate::plc::signals::{KIND, MAX, MIN, NOT_USED, RANGE, SAFE, SAFETY, SIGNAL, TAG, UNIT};
+    let what = ["text", "address", TAG, SAFE, SIGNAL, KIND, RANGE, MIN, MAX, UNIT, SAFETY, NOT_USED].into_iter().find(|w| *w == what)?;
     Some((i, what))
 }
 
@@ -637,7 +637,14 @@ pub(crate) fn ch_value(what: &str, value: Option<&str>) -> Result<Option<String>
         crate::plc::signals::TAG => return crate::plc::signals::tag_value(value),
         crate::plc::signals::SAFE => return crate::plc::signals::safe_value(None, value),
         // Read by the channel they are set on ([`set_field`]).
-        crate::plc::signals::SIGNAL | crate::plc::signals::KIND | crate::plc::signals::NOT_USED => {
+        crate::plc::signals::SIGNAL
+        | crate::plc::signals::KIND
+        | crate::plc::signals::RANGE
+        | crate::plc::signals::MIN
+        | crate::plc::signals::MAX
+        | crate::plc::signals::UNIT
+        | crate::plc::signals::SAFETY
+        | crate::plc::signals::NOT_USED => {
             return Ok(value.map(str::trim).filter(|v| !v.is_empty()).map(str::to_string));
         }
         _ => {}
@@ -670,6 +677,11 @@ pub(crate) fn field_in(m: &ecad_model::objects::plc::PlcModule, i: u32, what: &s
         "address" => ch.address.as_ref().map(ToString::to_string),
         crate::plc::signals::TAG => ch.tag.as_ref().map(ToString::to_string),
         crate::plc::signals::SAFE => ch.safe.as_ref().map(ToString::to_string),
+        crate::plc::signals::RANGE => ch.range.as_ref().map(ecad_model::objects::signal_range::SignalRange::text),
+        crate::plc::signals::MIN => ch.range.as_ref()?.min.map(|v| v.to_string()),
+        crate::plc::signals::MAX => ch.range.as_ref()?.max.map(|v| v.to_string()),
+        crate::plc::signals::UNIT => ch.range.as_ref()?.unit.as_ref().map(ecad_model::objects::signal_range::EngineeringUnit::text),
+        crate::plc::signals::SAFETY => ch.safety.map(|s| s.word().to_string()),
         crate::plc::signals::NOT_USED => ch.not_used.then(|| ecad_model::naming::words::flag_word(true).to_string()),
         _ => None,
     }
@@ -677,7 +689,8 @@ pub(crate) fn field_in(m: &ecad_model::objects::plc::PlcModule, i: u32, what: &s
 
 /// Set field `what` (as [`parse_ch_key`] gives it) of channel `i` of module `c` to `value` (already checked with
 /// [`ch_value`]; `None` clears it), adding the change to `ops`. A new kind starts with that kind's first signal, and a
-/// safe state the channel can no longer hold goes; a cleared signal or kind is the group's again.
+/// safe state or a range the channel can no longer hold goes; a cleared signal is the group's again, a cleared kind the one of the
+/// slot's type. A slot whose addresses do not follow the channel's place keeps its channels in groups of one kind.
 ///
 /// # Errors
 /// `c` is not a module with channels; a value with a hidden character; a signal the channel's kind does not have.
@@ -686,19 +699,15 @@ pub fn set_field(doc: &Document, ops: &mut Vec<Op>, c: DeviceId, i: u32, what: &
     use ecad_model::objects::plc::Signal;
     let refused = |e: ecad_model::naming::text::TextError| CmdError::refused(format!("{e}."));
     // The signal it has as `ops` leave it: a kind and a signal of that kind are set together.
-    let (has, group) = match crate::plc::edit::current(doc, ops, c).map(|d| d.device_type) {
+    let (has, group, by_place) = match crate::plc::edit::current(doc, ops, c).map(|d| d.device_type) {
         Some(ecad_model::DeviceType::PlcModule(m)) => {
-            (m.signal_of(i).cloned(), m.locate(i).and_then(|(g, _)| m.groups.get(g)).map(|g| g.signal.kind()))
+            (m.signal_of(i).cloned(), m.locate(i).and_then(|(g, _)| m.groups.get(g)).map(|g| g.signal.kind()), m.is_by_place())
         }
-        _ => (None, None),
+        _ => (None, None, false),
     };
     let carry = |s: Option<Signal>| -> Box<dyn FnMut(&mut ecad_model::objects::plc::Channel)> {
         Box::new(move |ch| {
-            // A safe state its new kind cannot hold goes.
-            let kind = s.as_ref().map(Signal::kind).or(group);
-            if ch.safe.as_ref().is_some_and(|x| crate::plc::signals::safe_value(kind, Some(&x.to_string())).is_err()) {
-                ch.safe = None;
-            }
+            crate::plc::signals::drop_what_does_not_fit(ch, s.as_ref().map(Signal::kind).or(group));
             ch.signal = s.clone();
         })
     };
@@ -728,11 +737,30 @@ pub fn set_field(doc: &Document, ops: &mut Vec<Op>, c: DeviceId, i: u32, what: &
             carry(value.map(|t| crate::plc::signals::signal_named(kind, t)).transpose()?)
         }
         crate::plc::signals::KIND => {
-            let kind = value.map(crate::plc::signals::kind_named).transpose()?;
+            let kind = match value {
+                Some(t) => Some(crate::plc::signals::kind_named(t)?),
+                None => crate::plc::card_type_of(doc, c).and_then(|t| t.first_signal()).map(|s| s.kind()),
+            };
             match (kind, has) {
                 (Some(k), Some(s)) if s.kind() == k => return Ok(()),
                 (k, _) => carry(k.map(Signal::first_of)),
             }
+        }
+        crate::plc::signals::RANGE | crate::plc::signals::MIN | crate::plc::signals::MAX | crate::plc::signals::UNIT => {
+            if let Some(kind) = has.as_ref().map(Signal::kind).filter(|k| value.is_some() && !k.has_range()) {
+                return Err(crate::plc::signals::no_range(kind));
+            }
+            let (what, value) = (what.to_string(), value.map(str::to_string));
+            let now = crate::plc::edit::current(doc, ops, c).and_then(|d| match d.device_type {
+                ecad_model::DeviceType::PlcModule(m) => m.channel(i).and_then(|ch| ch.range.clone()),
+                _ => None,
+            });
+            let range = crate::plc::signals::range_with(now.unwrap_or_default(), &what, value.as_deref())?;
+            Box::new(move |ch| ch.range = Some(range.clone()))
+        }
+        crate::plc::signals::SAFETY => {
+            let safety = value.map(crate::plc::signals::safety_named).transpose()?.flatten();
+            Box::new(move |ch| ch.safety = safety)
         }
         crate::plc::signals::NOT_USED => {
             let not_used = match value {
@@ -741,10 +769,15 @@ pub fn set_field(doc: &Document, ops: &mut Vec<Op>, c: DeviceId, i: u32, what: &
             };
             Box::new(move |ch| ch.not_used = not_used)
         }
-        _ => return Err(CmdError::input("a channel has text, address, tag, safe, signal, kind and not_used")),
+        _ => return Err(CmdError::input("a channel has text, address, tag, safe, signal, kind, range, min, max, unit, safety and not_used")),
     };
     let mut fits = true;
-    let module = crate::plc::edit::module(doc, ops, c, |m| fits = m.edit_channel(i, &mut *field));
+    let module = crate::plc::edit::module(doc, ops, c, |m| {
+        fits = m.edit_channel(i, &mut *field);
+        if what == crate::plc::signals::KIND && !by_place {
+            m.group_by_kind();
+        }
+    });
     if module && fits { Ok(()) } else { Err(CmdError::refused(format!("{} has no channels.", crate::devices::tags::tag_words(doc, c)))) }
 }
 

@@ -141,7 +141,7 @@ pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), S
             Ok(())
         })
         .map_err(|e| e.to_string())??;
-    run(s, "qsave", json!({}))?;
+    ecad_engine::write_project(s).map_err(|e| e.to_string())?;
     Ok(())
 }
 

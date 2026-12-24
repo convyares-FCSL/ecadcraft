@@ -43,7 +43,7 @@ fn save_close_and_reopen_keep_connectivity_ids_and_history() {
     h.activate(first);
 
     // Save before the project has a file: refused, nothing written.
-    let e = h.run("qsave", Value::Null).unwrap_err();
+    let e = h.write().unwrap_err();
     assert!(e.contains("no file yet"), "{e}");
     assert!(h.p(|p| p.unsaved()));
 
@@ -63,7 +63,7 @@ fn save_close_and_reopen_keep_connectivity_ids_and_history() {
     let handles = h.rep_handles(first, c1);
     h.run("move", json!({"handles": handles, "delta": [0, 5]})).unwrap();
     assert!(h.p(|p| p.unsaved()));
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     assert!(!h.p(|p| p.unsaved()));
     h.check();
     let live = h.doc();
@@ -101,7 +101,7 @@ fn save_close_and_reopen_keep_connectivity_ids_and_history() {
     h2.run("redo", Value::Null).unwrap();
     assert_eq!(h2.doc(), live);
     assert!(h2.p(|p| p.unsaved()), "undo and redo are new transactions to save");
-    h2.run("qsave", Value::Null).unwrap();
+    h2.write().unwrap();
     assert!(!h2.p(|p| p.unsaved()));
 }
 
@@ -120,7 +120,7 @@ fn a_second_session_opens_read_only_and_can_save_a_copy() {
     assert!(h2.p(|p| p.file_status().read_only.is_some()));
     h2.run("newpage", json!({"title": "mine"})).unwrap();
     let before = std::fs::read(&path).unwrap();
-    let e = h2.run("qsave", Value::Null).unwrap_err();
+    let e = h2.write().unwrap_err();
     assert!(e.contains("another session is editing it") && e.contains("Save As"), "{e}");
     assert_eq!(std::fs::read(&path).unwrap(), before, "the other session's file is untouched");
     // Save As to another file keeps the work and the project ID.
@@ -270,7 +270,7 @@ fn accessories_and_links_survive_save_and_reopen() {
     h.run("jumper", json!({"strip": strip, "positions": "1-2"})).unwrap();
     h.run("jumper", json!({"strip": strip, "positions": "3, 5, 7", "skip": true})).unwrap();
     h.run("strippart", json!({"strip": strip, "jumper_bar": 2, "part_number": "JB-BU"})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let (doc, log) = (h.doc(), h.p(|p| p.ledger.full_log().unwrap()));
     let plan = h.run("stripplan", json!({})).unwrap();
     let bom = h.run("bom", json!({})).unwrap();

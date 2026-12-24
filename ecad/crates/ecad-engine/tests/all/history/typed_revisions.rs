@@ -33,7 +33,7 @@ fn a_user_version_b_and_revision_b_both_survive_save_reopen_restore_and_a_branch
     assert_ne!(both[&user_b], both[&rev_b]);
 
     // Save and reopen: both come back, each under its own kind, and the file verifies.
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let reader_rows = |path: &str| {
         let v = ecad_file::Store::open(std::path::Path::new(path), false).unwrap();
         let r = v.reader().unwrap();
@@ -54,15 +54,15 @@ fn a_user_version_b_and_revision_b_both_survive_save_reopen_restore_and_a_branch
     // Restore addressed by the revision reads the rev in the project's scheme.
     h.run("restore", json!({"revision": "B"})).unwrap();
     assert_eq!(points(&mut h), both, "restored to revision B");
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
 
     // A branch merge: work on a branch, merge it back; both points are still main's.
     raw(&mut h, "branch", json!({"name": "X"})).unwrap();
     wire(&mut h, 40.0);
-    raw(&mut h, "switchbranch", json!({"branch": "main", "save": true})).unwrap();
+    raw(&mut h, "switchbranch", json!({"branch": "main"})).unwrap();
     raw(&mut h, "merge", json!({"from": "X"})).unwrap();
     assert_eq!(points(&mut h), both, "merged");
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     assert_eq!(reader_rows(&path), (Some(both[&user_b]), Some(both[&rev_b])), "after the merge");
     verify(&path);
 }
@@ -97,7 +97,7 @@ fn a_rev_outside_the_scheme_is_refused_naming_the_problem_and_the_scheme_is_lock
     assert!(e.contains("not a date") && e.contains("YYYY-MM-DD"), "{e}");
     h.run("revision", json!({"description": "second"})).unwrap();
     h.run("revision", json!({"date": "2026-11-22"})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     verify(&path);
 }
 
@@ -134,7 +134,7 @@ fn a_two_stage_scheme_moves_stage_only_when_an_issue_asks_and_never_goes_back() 
     assert!(e.contains("does not come after Rev A") && e.contains("the next is B"), "{e}");
     let e = h.run("revision", json!({"next_stage": true})).unwrap_err();
     assert!(e.contains("no stage after"), "{e}");
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     verify(&path);
 }
 
@@ -173,6 +173,6 @@ fn a_reissue_names_the_drawing_now_under_the_same_rev_and_undo_puts_back_the_fir
     h.run("undoissue", json!({})).unwrap();
     assert_eq!(points(&mut h)[&rev1], first, "the first issue again");
     assert_eq!(ecad_electrical::releases::revisions::issued(&h.doc())[0].get("date"), "2026-11-01");
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     verify(&path);
 }

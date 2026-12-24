@@ -41,10 +41,6 @@ impl DocumentOwner for Project {
         }
         let head = self.ledger.head();
         let Some(page) = self.page_of(c.uid) else { return Verdict::Accept };
-        if let Some(m) = self.recovery_refusal() {
-            self.restore(pg, c.uid, page);
-            return Verdict::Refuse(m.into());
-        }
         if let Some(clip) = c.clipboard
             && clip.uid == c.uid
         {
@@ -186,6 +182,9 @@ impl DocumentOwner for Project {
         let pg = &mut Pages(s);
         let head = self.ledger.head();
         if self.storage.persistence == Persistence::File {
+            if !save_as && path.is_none_or(|p| p.trim().is_empty()) {
+                return self.say_saving();
+            }
             return self.save_file(pg, path, save_as);
         }
         if self.storage.persistence == Persistence::Unavailable {
@@ -220,14 +219,13 @@ impl DocumentOwner for Project {
     }
 
     fn is_unsaved(&self) -> bool {
-        self.unsaved()
+        self.closing_loses_work()
     }
 
     fn close_needs_prompt(&self, _uid: u64) -> bool {
-        // Closing the page window closes the project, which
-        // prompts when unsaved; with `keep_open` (the desktop app) it only hides the
-        // page and the project stays open, so nothing is lost and nothing is asked.
-        self.unsaved() && self.open_pages() <= 1 && !self.display.keep_open
+        // Closing the page window closes the project, which writes what is left and asks only when that would lose
+        // work; with `keep_open` (the desktop app) it only hides the page and the project stays open.
+        self.closing_loses_work() && self.open_pages() <= 1 && !self.display.keep_open
     }
 
     fn closed(&mut self, s: &mut Session, uid: u64) -> bool {
@@ -244,8 +242,12 @@ impl DocumentOwner for Project {
         }
         let done = self.open_pages() == 0 && !self.display.keep_open;
         if done {
-            // The project is closed: its journal is deleted (it was saved, or the person chose not
-            // to), then its file and writer lock are let go.
+            // What is left goes into the file; what the file does not take stays in the journal for the next open. Then
+            // the file and its writer lock are let go.
+            if let Err(e) = self.write_rest(&mut Pages(s)) {
+                self.journal_flush();
+                s.echo(format!("{e}. The changes are kept and come back when the project is opened again."));
+            }
             self.journal_close();
             self.storage.file.release();
         }
@@ -332,9 +334,6 @@ impl Project {
 
     fn history(&mut self, pg: &mut Pages<'_>, undo: bool) -> ecad_canvas::Result<Option<String>> {
         let command = if undo { "undo" } else { "redo" };
-        if let Some(m) = self.recovery_refusal() {
-            return Err(EngineError::Other(m.into()));
-        }
         // An undo or redo is a write: none while a past state is shown read-only.
         if let Some(m) = self.view_refusal() {
             return Err(EngineError::Other(m));

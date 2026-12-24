@@ -130,9 +130,9 @@ pub fn agent_commands(list: Value, all: bool) -> Value {
 /// The ECAD tool definitions (`live`: a `--connect` server, which also lists `screenshot`).
 pub fn definitions(writes: bool, live: bool) -> Vec<Value> {
     let save = if writes {
-        "Save the project to its .ecad file (QSAVE). Save As, open, new and close stay with the person who started the server."
+        "Answers once the project's .ecad file has every change. Changes go into the file by themselves shortly after each call, so this is only needed before you hand the file to another program. Save As, open, new and close stay with the person who started the server."
     } else {
-        "Save the project to its .ecad file. Refused now: writes are off (start the server with --write)."
+        "Answers once the project's .ecad file has every change. Refused now: writes are off (start the server with --write)."
     };
     let mut v = vec![
         json!({"name": "ecad_project", "description": "The open project's file facts: name, file, why it is read-only, whether this agent may write, the agent name, head and unsaved changes. What is in the project is read with commands through execute: project (pages, folders, counts), devices (with their connection points), nets, references, cablelist.",
@@ -260,7 +260,7 @@ fn describe(id: &str) -> Result<Value, ProjectError> {
 fn save(st: &mut Host<'_>) -> Result<Value, ProjectError> {
     gate::may_write(st.session, st.project, &st.call)?;
     gate::focus_project(st.session)?;
-    st.session.execute("qsave", &json!({})).map_err(|e| ProjectError::refused(e.to_string()))?;
+    crate::write_project(st.session)?;
     st.project.read(st.session, |p, _| {
         json!({
             "saved": true,
@@ -279,7 +279,7 @@ fn save(st: &mut Host<'_>) -> Result<Value, ProjectError> {
 pub struct ProjectSession {
     /// The project's name.
     pub name: String,
-    /// Its file (none: a project in memory that cannot be saved).
+    /// Its file (none: a project in memory, with no file).
     pub path: Option<String>,
     /// Why it opened read-only (none: it did not).
     pub read_only: Option<String>,
@@ -289,9 +289,9 @@ pub struct ProjectSession {
     pub agent: String,
     /// The sequence number of the last transaction (0: none yet).
     pub head: u64,
-    /// Whether it has changes not saved to its file.
+    /// Whether its file does not have every change yet (they are in the recovery journal).
     pub unsaved: bool,
-    /// How many transactions are not saved.
+    /// How many changes the file does not have yet.
     pub unsaved_transactions: u64,
 }
 

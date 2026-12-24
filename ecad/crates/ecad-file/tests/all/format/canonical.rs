@@ -141,7 +141,7 @@ fn record_and_definition_hashes_are_pinned() {
         // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
         // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a rail's detail page (a view
         // of the plate cropped round it) and a note on a panel item; an additional main symbol with a description; a change-over in a contact offer; a contact table hiding its descriptions; a cable-type and a fuse list
-        // page, what a fuse bank's output and a fuse terminal supply, a revision's checked and approved dates and a cable type's supplier and armour. A gland type with every field. A tag high-water mark, a part location, a cable's designation, gland, end without a gland and shield connected inside, and potentials by id.
+        // page, what a fuse bank's output and a fuse terminal supply, a revision's checked and approved dates and a cable type's supplier and armour. A gland type with every field. A tag high-water mark, a part location, a cable's gland, end without a gland and shield connected inside, and potentials by id.
         // Every part in one shape: a device's main part and accessories, a loose item's, a cable's and a cable type's,
         // an enclosure's and a rail's.
         // A busbar (poles, rated current) with a run linked to it, and a busbar tag prefix.
@@ -157,7 +157,7 @@ fn record_and_definition_hashes_are_pinned() {
         // A panel busbar and a page of a band of two rails. A cable's from_end; a fuse bank output's own designation.
         // An item ticked as a consumable, and a rail as an item in metres with its stock length.
         // A panel layout page's labels: both rules, one dragged and one deleted.
-        ("head", "10addd9b6b0ecc668d9f4bf298d29e749af8a8ddf4e7b8afcba2f34a26cc20b0"),
+        ("head", "853909a992a8954bc86bf8c80ed5e39b260f7d871bd0320b7d5e838ee8bb2c0b"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -185,7 +185,7 @@ fn record_and_definition_hashes_are_pinned() {
 // and `fuses` page kinds, a fuse bank's `serves`, a revision's `checked_date` and `approved_date`, a cable type's
 // `supplier` and `article_number`, a symbol's `description`, an item stored with no `description`, and an enclosure's
 // and a rail's or trunking run's `part` as a part line. Also typed: the project's tag high-water marks (`numbering_high`), a
-// device's `part_locations`, a cable's planned `ends` and `designation`, and potentials by id (a table row's `id`; a
+// device's `part_locations`, a cable's planned `ends`, and potentials by id (a table row's `id`; a
 // wire's, route's and wire type's `potential`); the offer's `co` pole kind, a switching device's
 // `contact_table_descriptions` and the slot texts `contact_label.n` and `contact_place`. A terminal strip's typed data
 // (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level labels) and the project's strip defaults; the
@@ -196,11 +196,12 @@ fn record_and_definition_hashes_are_pinned() {
 // (`ignored`), the `SetCheckSwitch` and `SetIgnore` ops, a revision's `left_out`, and a connector's `ignored` gone. The `gland` style catalogue; a cable end's gland names a gland type or says there is
 // none, with `shield_inside` beside it; a cable type's `armoured`, its `gland` gone. A terminal strip's `items` and a jumper
 // bar's `ends`.
-// A PLC slot's one stated `plc_type`, its groups each with a signal of their own kind, and a channel's `signal` and
-// `not_used`; the fixture has a mixed slot.
 // A part line's `packs` and `on_bom`, a cable's `supplied`, and the orders typed on the BOM (`SetBomOrder`).
 // A connection point's and a symbol point's `polarity`.
+// A style record's `kind` (`custom`: one object's own values).
 // A page's `panel_labels`: the fixture's rail detail page has both rules, a dragged label and a deleted one.
+// A PLC slot's one stated `plc_type`, its groups each with a signal of their own kind, and a channel's `signal`,
+// `range`, `safety` and `not_used`; the fixture has a mixed slot.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -254,8 +255,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 13,
-        records: "10addd9b6b0ecc668d9f4bf298d29e749af8a8ddf4e7b8afcba2f34a26cc20b0",
-        snapshot: Some("abf1b582bf1027761424b1fc0af22af8d70294ea20fdeaa43832c8673cb144b1"),
+        records: "853909a992a8954bc86bf8c80ed5e39b260f7d871bd0320b7d5e838ee8bb2c0b",
+        snapshot: Some("59836222938e87513f59a26d2a2f7973fcfa7ee297232756ad41ce8155c75122"),
     },
 ];
 

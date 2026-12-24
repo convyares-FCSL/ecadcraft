@@ -909,7 +909,7 @@ fn save_close_reopen_keeps_cable_members_order_and_slash() {
     h2.run("redo", Value::Null).unwrap();
     assert_eq!(h2.doc(), live);
     // Save again and reopen once more: still equal.
-    h2.run("qsave", Value::Null).unwrap();
+    h2.write().unwrap();
     let live2 = h2.doc();
     close_all(&mut h2.s);
     let mut s = Session::empty();
@@ -1047,7 +1047,7 @@ fn read_only_project_treats_the_slash_like_other_ecad_edits() {
     let w = h2.run("wire", json!({"points": [[0, 40], [60, 40]]})).is_ok();
     let sl = h2.run("cableslash", json!({"from": [28, -3], "to": [32, 18]}));
     assert_eq!(sl.is_ok(), w, "the slash behaves like `wire_crossing` on a read-only project: {sl:?}");
-    assert!(h2.run("qsave", Value::Null).is_err(), "Save refused read-only");
+    assert!(h2.write().is_err(), "Save refused read-only");
     assert_eq!(std::fs::read(&path).unwrap(), file, "the other session's file is untouched");
     // The quick-start limitation: "edits work in memory; use Save As to keep them".
     let k: CableId = id(&sl.unwrap(), "cable");
@@ -1480,7 +1480,7 @@ fn bulk_wires(n: usize) -> (H, Vec<WireId>) {
     // The old session's page is not reprojected after this direct commit, so it is saved without
     // the harness checks and only the reopened project is used.
     h.cfg(|p| p.ledger.commit(Author::User, "bulk wires", ops)).unwrap();
-    h.s.execute("qsave", &Value::Null).unwrap();
+    h.write().unwrap();
     let medium = h.p(|p| p.storage.store.bytes());
     let mut s = Session::empty();
     let project = ProjectHandle::open_from(&mut s, "Big", medium, 5).unwrap();

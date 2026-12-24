@@ -9,6 +9,7 @@
 //! - [`panel`]: a right-hand panel's section headers, value rows, status pill and rules.
 //! - [`table`]: the one table every manager uses: sort, filter, group, multi-select, inline edit, go-to, change
 //!   tint, CSV; virtualised.
+//! - [`pick`]: one value from a long list: searched, in titled groups, ending in one of the person's own.
 //! - [`paging`]: how a list longer than its room is shown (the "Long lists" setting): pages with a page bar, or
 //!   scrolling.
 //! - [`ribbon`]: the ribbon's tool button (icon, label and key cap) and tab.
@@ -37,6 +38,7 @@ pub mod keys;
 pub mod live;
 pub mod paging;
 pub mod panel;
+pub mod pick;
 pub mod popover;
 pub mod prim;
 pub mod ribbon;

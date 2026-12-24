@@ -248,7 +248,7 @@ fn each_catalogue_table_has_its_own_empty_text() {
     let texts: std::collections::BTreeSet<_> = v.cats.iter().map(|(_, tb)| tb.empty).collect();
     assert_eq!(texts.len(), v.cats.len(), "one text per catalogue");
     h.state_mut().close_project();
-    h.state_mut().answer(ecad_app::shell::app::Answer::Discard);
+    h.state_mut().answer(ecad_app::shell::app::Answer::Close);
     h.run_steps(3);
     assert!(!h.state().project_open());
     h.state_mut().open_standards(None);

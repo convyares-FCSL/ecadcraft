@@ -134,8 +134,8 @@ fn a_dragged_label_stays_where_it_was_put() {
     run(&mut h, "panelmove", json!({"device": "-K01", "by": [0, -40]}));
     assert!(stands(&mut h).1 < was.1 - 1.0, "it went down with its device");
     assert_eq!(placed(&mut h), offset);
-    // Saved, closed and opened again.
-    h.state_mut().save().unwrap();
+    // Written, closed and opened again.
+    h.state_mut().write_rest().unwrap();
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();

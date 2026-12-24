@@ -51,6 +51,7 @@ language has a second word for a part's field.
 | Size | A conductor's cross-section (a wire's, a core's, a cable type's), as a heading or a field; a sentence may say cross-section | Cross-section |
 | Function | What an object is for, the IEC 81346 `=` aspect; nothing else is a function | |
 | Location | Where it is, the IEC 81346 `+` aspect | |
+| Custom | The choice, on a list of types, for values typed on that one cable, gland or wire; **Save as type** puts them on the list | Other, Manual, Own |
 | Device type, Cable type, Gland type, Wire type, PLC type | Always in full; PLC type is what a PLC slot is (`CPU`, `DI`, `AI` …) | Type, on its own; Card type, Slot type, Card function |
 | Node | A collection of PLC slots, or one device on a network ([PLC](../design/plc.md)) | Rack, Station |
 | Slot | One collection of terminals in a node: a "16x DI" | Card, Module |

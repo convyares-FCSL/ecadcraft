@@ -30,7 +30,7 @@ fn two_branches_adding_the_same_new_potential_merge_to_one_row() {
     let (mut c, a, b) = project(&dir, "merge.ecad");
     c.exec("branch", json!({"name": "Option P"}));
     c.exec("potential", json!({"line": a.hex(), "value": "48V"}));
-    c.exec("switchbranch", json!({"branch": "main", "save": true}));
+    c.exec("switchbranch", json!({"branch": "main"}));
     c.exec("potential", json!({"line": b.hex(), "value": "48V"}));
     let r = c.exec("merge", json!({"from": "Option P"}));
     assert_eq!(r["merged"], json!(true), "{r}");

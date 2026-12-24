@@ -261,7 +261,7 @@ impl App {
                     self.refresh_panel();
                 }
                 Some(crate::settings::sheets::Out::Close) => self.dialogs.revisions = None,
-                Some(crate::settings::sheets::Out::SwitchToMain) => self.ask_switch("main", "main"),
+                Some(crate::settings::sheets::Out::SwitchToMain) => self.switch_branch("main"),
                 Some(crate::settings::sheets::Out::MergeIntoMain) => {
                     self.dialogs.revisions = None;
                     let shown = self.branch_info().map(|b| b.name).unwrap_or_default();

@@ -450,8 +450,21 @@ impl Plc {
                 .map_or_else(|| crate::references::cables::page_number_words(doc, r.page), |p| p.text(doc.settings().reference_style()))
         };
         let mut highest: Option<u32> = None;
-        for (i, ch) in &card.chans {
-            if ch.points.is_empty() || ch.not_used {
+        for (i, ch) in card.chans.iter().filter(|(_, ch)| !ch.not_used) {
+            if let Some(range) = ch.range.as_ref().filter(|_| card.has_flat_range(*i)) {
+                out.push(Check {
+                    kind: Kind::ChannelRange,
+                    page: ch.cells.first().map(|(_, page, _)| *page).or(card.page),
+                    at: None,
+                    object: Object::Device(card.id),
+                    said: Sentence::new("{card} channel {channel}: the minimum and maximum of {range} are the same")
+                        .with("card", Fill::own(card.tag.clone()))
+                        .with("channel", i + first)
+                        .with("range", range.to_string()),
+                    fix: None,
+                });
+            }
+            if ch.points.is_empty() {
                 continue;
             }
             if ch.cells.len() > 1 {
@@ -843,6 +856,7 @@ impl Plc {
             used: counts.used,
             reserved: counts.reserved,
             spare: counts.spare,
+            not_used: counts.not_used,
             kind_words: card.kind.english(),
             inputs: span(block.and_then(|b| b.input)),
             outputs: span(block.and_then(|b| b.output)),

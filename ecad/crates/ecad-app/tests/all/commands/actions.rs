@@ -147,6 +147,7 @@ const ECAD_COMMANDS: &[&str] = &[
     // Standards and styles.
     "standard",
     "setstyle",
+    "customtype",
     "deletestyle",
     "promote",
     "styles",
@@ -173,9 +174,6 @@ const ECAD_COMMANDS: &[&str] = &[
     "cablenew",
     "cableedit",
     "cableremove",
-    // The Recover unsaved work? dialog.
-    "recoverjournal",
-    "discardjournal",
     // Locations, functions and designations.
     "setlocation",
     "setfunction",

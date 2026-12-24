@@ -54,8 +54,11 @@ pub(crate) fn place_channel(
             }
             None => {
                 let (c, t2) = new_card_ops(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, starter, def, new_tag, &mut ops)?;
-                let shape = ecad_electrical::plc::types::NewCard { channels: params.channels, signal: None };
-                ecad_electrical::plc::types::shape_new_card(&mut ops, c, shape)?;
+                let shape = ecad_electrical::plc::types::NewCard {
+                    channels: params.channels.map(|n| u16::try_from(n).unwrap_or(u16::MAX)).map(ecad_electrical::plc::types::ChannelsSaid::Count),
+                    ..Default::default()
+                };
+                ecad_electrical::plc::types::shape_new_card(doc, &mut ops, c, shape)?;
                 (c, t2, true)
             }
         };

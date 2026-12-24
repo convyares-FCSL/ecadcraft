@@ -133,15 +133,16 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | FIL-26 | On Windows, saving while another program has the file open never waits without end; looked at first | The save test with a second opener froze for an hour on GitHub's Windows machine, once; the save code is 0.2.6's, and the cause is not known | Review |
-| FIL-1 | No Save button: work goes into the file as you draw, with a way back to where the session started | Not built | Owner |
-| FIL-2 | Saving tested on OneDrive and on a network drive before the Save button goes, and what works said plainly | Not built | Review |
+| FIL-1 W | No Save button: work goes into the file as you draw, with a way back to where the session started | Built | Owner |
+| FIL-2 | Saving tested on OneDrive and on a network drive, and what works said plainly | Not built | Review |
 | FIL-5 | The encoding and compression measured, then decided ([brief](briefs/eep-0003-binary-encoding.md)) | Not built | Owner |
 | FIL-6 | Snapshots kept apart from the program's own types | Not built | Design |
 | FIL-7 | A loaded project is checked in the released app too | Partly: test builds and repaired files only | Design |
-| FIL-8 | A project keeps the look it was made with when the built-in defaults change ([brief](briefs/versioned-defaults.md)) | Not built | Owner |
 | FIL-9 | Each field stored as its own change, so two people's edits join cleanly | Not built | Design |
 | FIL-10 | Locations inside locations (site, room, cabinet) and functions as trees, with move, merge and split ([brief](briefs/structure-tree-design.md)) | Not built | Owner |
 | FIL-25 | Locations and functions lose their unused tag and keep a description per language; with FIL-10 | A tag nothing can set, which can be required; only the first description is used. Your decision first. | Review |
+| FIL-29 W | A page can be drawn on straight after a branch is made or shown | Built | Found by the saving lane |
+| FIL-30 | The opt-in picture tests look for the sheet's colours of today | Not built: five of them (cable view, core label, slash, drawing by mouse, cable references) look for the old magenta, cyan and red and fail when pictures are asked for | Found by the saving lane |
 | FIL-12 | A damaged file opens read-only at what is still sound | Partly: it is refused without a crash | Owner |
 | FIL-13 | Room in the records for a part taken from a library, for ladder pages, and for the drawing content of 0.2.11 | Not built | Owner |
 | FIL-14 | Each cable slash remembers which cores it shows | Not built | Design |
@@ -296,7 +297,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-28 | Wire type everywhere, with a full part, and its looks kept apart as a wire style; cable type, rating table, heat transfer and page type kept as types, not styles | "Category" in lists, checks and CSV; looks and data in one style. Your decision first. | Review |
 | WIR-29 | A cable has one type, picked or made from what you type | A type, a text, and a core count read from the text. Your decision first. | Review |
 | WIR-30 W | Wires and cables on the BOM as a group of their own: premade cables, all or none, and wire in metres when you turn it on, by typed length with the allowance for the rest; replaces WIR-17 | Built. An order length apart from the run length is the row's Order qty (DEV-25). | Review |
-| WIR-31 | A cable's supplier and pack typed in the app; its **Designation** field goes, as it is another name for its tag | Command only; the field is there | Owner |
+| WIR-31 W | A cable's supplier and pack typed in the app; its **Designation** field goes, as it is another name for its tag | Built | Owner |
 | WIR-32 | Rated voltage, sheath and approval on a cable type, checked against the supply | Not kept | Review |
 | WIR-33 | Rating inputs kept apart for wires and cables, and "protected by" able to name any fused terminal; after TER-21 | One shared set; a position is a number only | Review |
 | WIR-34 | A merge says when two people changed a wire's length or protection | It shows a conflict without the reason | Review |
@@ -325,9 +326,9 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-60 | Power names the loads that no source reaches | Nothing says that a load counts nowhere, unless its potential is one no supply gives | Use |
 | WIR-61 | A wire that feeds a fuse with a contact round it reads only what can come through it | What the contact leads back to counts too, so it can read high | Use |
 | WIR-62 | A load past a change-over contact's second way out, a sensor's output or a PLC output counts in what feeds it | The way is not followed: what feeds it says `at least`, and Checks names the device | Use |
-| WIR-63 | A built-in gland type has a size only (`M20`, `PG16`), as that is the standard; its cable diameters come from the manufacturer's part or are typed, and without them the fit is not checked | Built-in types carry a range | Owner |
-| WIR-64 | A **Description** on each potential, in its table (`55-0-55, centre tapped`) | A potential has no text of its own | Owner |
-| WIR-65 | **Custom** on the lists that pick a cable type, a wire type or a gland type: its own values are typed there, and **Save as type** keeps it for the next one; what is left blank gives no result, never a refusal or a warning | A type is picked from the list, or made first in Settings | Owner |
+| WIR-63 W | A built-in gland type has a size only (`M20`, `PG16`), as that is the standard; its cable diameters come from the manufacturer's part or are typed, and without them the fit is not checked | Built | Owner |
+| WIR-64 W | A **Description** on each potential, in its table (`55-0-55, centre tapped`) | Built | Owner |
+| WIR-65 W | **Custom** on the lists that pick a cable type, a wire type or a gland type: its own values are typed there, and **Save as type** keeps it for the next one; what is left blank gives no result, never a refusal or a warning | Built | Owner |
 
 **Checks**
 
@@ -371,11 +372,12 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-31 ✓ | A slot's signal changed by a command shows in the PLC workspace at once | Built | Use |
 | PLC-32 ✓ | The PLC racks CSV has the PLC type in its Type column, and the description in one of its own | Built | Review |
 | PLC-33 ✓ | A slot stated to be safety-rated in its Properties | Built | Use |
-| PLC-4 | Safety on each channel, starting from its slot | On the slot only | Owner |
-| PLC-5 | Scaling on each analogue channel: minimum, maximum and unit | Not built | Owner |
-| PLC-6 | A signal for each channel, by its exact name: 4..20 mA, 0..10 V, Thermocouple K, Pt100, Pt1000 | Partly: each channel has its signal, typed by its exact name or `custom:` and your own; no list to pick from yet | Owner |
-| PLC-7 | More PLC types: CPU, coupler, mixed, communication, position, drive, measurement, safety logic, strain gauge, and your own; RTD and thermocouple are signals of an AI slot | Partly: the file holds every one of them and your own; CPU, coupler, DI, DQ, AI, AO, IO-Link, supply and communication can be picked | Owner |
+| PLC-4 W | Safety on each channel, starting from its slot | Built | Owner |
+| PLC-5 W | Scaling on each analogue channel: minimum, maximum and unit | Built | Owner |
+| PLC-6 W | A signal for each channel, by its exact name: 4..20 mA, 0..10 V, Thermocouple K, Pt100, Pt1000 | Built | Owner |
+| PLC-7 W | More PLC types: CPU, coupler, mixed, communication, position, drive, measurement, safety logic, strain gauge, and your own; RTD and thermocouple are signals of an AI slot | Built | Owner |
 | PLC-38 | A symbol drawn on an empty sheet can say what it is: a CPU, a coupler or a slot of a PLC type | Only a symbol made with **Edit symbol** on a built-in; any other is a general device | Found by the PLC lane |
+| PLC-39 | The button of each PLC check says what it does, and a PLC variable given twice or with characters a PLC does not take goes to its cell | Every one but a node's reads **Move to free slot**; on a PLC variable it does nothing | Found by the PLC lane |
 | PLC-8 ✓ | A node's slot limit and backplane current set, and checked against its slots | Built | Owner |
 | PLC-9 ✓ | A colour for each PLC type, in the PLC settings | Built | Owner |
 | PLC-10 ✓ | Addresses given to a whole node in one go, and the slot's address style in its panel | Built | Design |
@@ -554,7 +556,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | --- | --- | --- | --- |
 | AGT-1 | An agent works on its own branch, and you review and merge it ([brief](briefs/agent-panel-design.md)) | Greyed; undo is the way back | Design |
 | AGT-2 | An agent gets typed replies, and a refusal as a kind as well as a sentence | Not built | Design |
-| AGT-3 | An agent can recover unsaved work of more than one change | Not built | Use |
+| AGT-3 W | An agent can recover unsaved work of more than one change | Built: it is put back by itself when the project opens | Use |
 
 ## In parallel: leaving CADCraft
 
@@ -689,6 +691,7 @@ Real makers' data, and the app given to people we don't know, marked as a previe
 | FIL-20 | DWG import and export, decided before the first public release | Greyed | Owner |
 | FIL-3 | An older file is called older, never damaged | Partly: right when the format number differs | Use |
 | FIL-4 | Migration, with a kept set of sample files from each released version ([brief](briefs/release-0.2.8.md)) | Not built | Owner |
+| FIL-8 | A project keeps the look it was made with when the built-in defaults change ([brief](briefs/versioned-defaults.md)) | Not built | Owner |
 | FIL-11 | What happens to words in a file that only a newer app knows, decided ([brief](briefs/forward-compatibility.md)) | Not built | Design |
 
 ## Deferred

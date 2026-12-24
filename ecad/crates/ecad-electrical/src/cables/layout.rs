@@ -5,7 +5,7 @@
 //!
 //! # Semantics
 //! - Everything here is computed from the document every time a page is projected and is never
-//!   stored. It reads the members' `core`, the cable's `tag`, `designation`
+//!   stored. It reads the members' `core`, the cable's `tag`
 //!   and `type`, the conductors' `tag`, the routes, the slashes and the cable's `reference`
 //!   representations (one Point item each).
 //! - Sizes are drawing units, laid out from the `CableText` text style's height ([`label_height`],
@@ -733,7 +733,6 @@ fn label_box(doc: &Document, cable: CableId, trunk: &[Pt], tol: f64, measure: &d
     let cab = doc.cables().get(&cable);
     let get = |k: &str| cab.and_then(|c| c.get(k)).filter(|v| !v.is_empty()).map(|v| shorten(v, MAX_SHOWN_CHARS));
     let mut lines = vec![get("tag").unwrap_or_else(|| "?".to_string())];
-    lines.extend(get("designation"));
     lines.extend(get("type"));
     let h = label_height(doc, look);
     let widths: Vec<f64> = lines.iter().map(|l| measure(l) * h).collect();
@@ -1194,6 +1193,24 @@ pub fn fan_ends(
             sp.map(|spine| FanEnd { end: if side == 0 { MarkerEnd::A } else { MarkerEnd::B }, spine, anchor: anchors.get(side).copied().flatten() })
         })
         .collect()
+}
+
+/// Each cable's drawing on `page` as the page shows it ([`cables_on_page`]), and the items it is drawn instead of. A cable
+/// drawn as text has no fan and no slash, with the slash's own texts and marks: its cores read their core lines instead
+/// (`wires::labels`).
+pub fn cables_drawn(
+    doc: &Document, page: PageId, fan: &BTreeSet<CableId>, tol: f64, measure: &dyn Fn(&str) -> f64, look: &dyn ecad_model::look::Look,
+) -> (BTreeMap<CableId, CableDrawing>, BTreeSet<ItemId>) {
+    let as_text: BTreeSet<CableId> =
+        doc.cables().keys().copied().filter(|k| crate::defaults::wires::cable_form(doc, *k) == ecad_model::CableForm::Text).collect();
+    let fan: BTreeSet<CableId> = fan.difference(&as_text).copied().collect();
+    let mut drawn = cables_on_page(doc, page, &fan, tol, measure, look);
+    for (_, d) in drawn.iter_mut().filter(|(k, _)| as_text.contains(k)) {
+        d.parts.retain(|part| !matches!(part.role, Role::CoreAtSlash | Role::TagAtSlash | Role::Shield | Role::Drain));
+    }
+    let mut hidden: BTreeSet<ItemId> = drawn.values().flat_map(|d| d.hidden.iter().copied()).collect();
+    hidden.extend(as_text.iter().flat_map(|k| crate::cables::slash::slashes_of(doc, page, *k)).map(|(i, _, _)| i));
+    (drawn, hidden)
 }
 
 /// Every cable's computed drawing on `page` (cables in `fan` drawn as fans where they can be),

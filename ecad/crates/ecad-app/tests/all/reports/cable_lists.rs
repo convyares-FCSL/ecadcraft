@@ -118,7 +118,9 @@ fn spare_is_the_cores_not_used_and_blank_when_the_count_is_unknown() {
 #[test]
 fn a_long_description_wraps_in_its_column_instead_of_being_cut() {
     let (_tmp, mut h, _) = demo("cable-list-wrap");
-    // As long as a description may be (64 characters), wider than the column.
+    // As long as a description may be (64 characters), wider than the column beside a supplier's two.
+    let columns = "tag, type, description, maker, part_number, supplier, article, cores, used, spare, from, to, length";
+    run(&mut h, "setdefault", json!({"key": "bom.cables.columns", "value": columns}));
     let long = "Mains power cable, 3 cores with earth, 1.5 mm², 450/750 V, grey";
     run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"description": long}}));
     let cables = page(&mut h, GenKind::Cables, "cables");

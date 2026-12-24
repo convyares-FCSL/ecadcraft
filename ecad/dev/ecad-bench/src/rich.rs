@@ -117,7 +117,7 @@ fn enrich(g: &Generated, path: &std::path::Path) -> Result<ecad_model::Ledger, C
     run(&mut s, "newpage", json!({"type": "front", "generated": "cover"}))?;
     ratings(&project, &mut s, &pages)?;
     run(&mut s, "openpage", json!({"page": page1.hex()}))?;
-    run(&mut s, "qsave", json!({}))?;
+    ecad_engine::write_project(&mut s).map_err(|e| CorpusError::Project(e.to_string()))?;
     project.read(&mut s, |p, _| p.ledger.clone()).map_err(|e| CorpusError::Project(e.to_string()))
 }
 

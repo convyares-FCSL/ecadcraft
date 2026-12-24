@@ -770,8 +770,8 @@ impl ReportModels {
             let rows = |r: Option<&CableRow>| -> [usize; 3] {
                 r.map_or([0, 0, 0], |r| {
                     let known = r.count.offer.is_some();
-                    // A cable not drawn has no core-count row.
-                    [usize::from(known && !r.count.over.is_empty()), r.count.twice.len(), usize::from(!known && r.drawn)]
+                    // A cable not drawn has no core-count row, nor one whose type is its own values.
+                    [usize::from(known && !r.count.over.is_empty()), r.count.twice.len(), usize::from(!known && r.drawn && !r.custom)]
                 })
             };
             let (old, new) = (rows(before.as_ref()), rows(self.cables.get(&k)));
@@ -794,7 +794,9 @@ impl ReportModels {
             self.remove_entries(owner);
             let id = glands::at(doc, k, side).and_then(|at| at.gland().cloned());
             let part = id.as_ref().map(|id| glands::part(doc, id));
-            let none = id.as_ref().zip(part.as_ref()).filter(|(_, p)| !p.is_bought()).map(|(id, _)| glands::size(doc, id));
+            // Values typed for this one gland (Custom) are left blank as the person likes.
+            let custom = |id: &ecad_model::StyleRef| ecad_model::registry::styles::is_custom(doc, &crate::styles::gland::CATALOGUE, id);
+            let none = id.as_ref().zip(part.as_ref()).filter(|(id, p)| !p.is_bought() && !custom(id)).map(|(id, _)| glands::size(doc, id));
             let was = match none {
                 Some(size) => self.gland_no_part.insert((k, side), size.clone()).as_ref() != Some(&size),
                 None => self.gland_no_part.remove(&(k, side)).is_some(),
@@ -867,6 +869,7 @@ impl ReportModels {
                 kind: crate::styles::cable::of(doc, k)
                     .map(|id| ecad_model::registry::styles::name(doc, &crate::styles::cable::CATALOGUE, &id))
                     .or_else(|| p("type")),
+                custom: crate::styles::custom::On::Cable(k).values(doc).is_some(),
                 cores: heads.len(),
                 from_location: from,
                 to_location: to,
@@ -877,7 +880,6 @@ impl ReportModels {
                 type_description: part(crate::cables::CableField::Description),
                 buys: crate::reports::supply::CableBuys::of(doc, k),
                 length: cab.length.map(|l| l.to_string()),
-                designation: p("designation"),
                 go,
                 // The chains' heads, then the stored cores with no wire (spare or on a loose line).
                 count: crate::cables::cores::count_cores(

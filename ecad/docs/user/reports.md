@@ -370,8 +370,8 @@ the others leave; each word once.
   (**Manufacturer**), `part_number` (**Manufacturer Part No**), `supplier`, `article` (**Supplier Part No**), `cores`,
   `used`, `spare`, `from` and `to` (each end as its location and the devices there), `from_location` and
   `to_location` (**From location**, **To location**: the location's code, then ` - ` and its description when the
-  location list has one, `+CP1 - Control panel`), `length` (**Length (m)**) and `designation`. Built in: `tag, type,
-  description, maker, part_number, cores, used, spare, from, to, length, designation`. A drawing pack's set:
+  location list has one, `+CP1 - Control panel`), and `length` (**Length (m)**). Built in: `tag, type,
+  description, maker, part_number, cores, used, spare, from, to, length`. A drawing pack's set:
   `setdefault {"key": "bom.cables.columns", "value": "tag, description, from_location, to_location, maker,
   part_number, length"}`.
 - **Cable type list columns** (`bom.cable_types.columns`): `type` (**Cable type**), `description`, `maker`,

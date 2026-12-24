@@ -1,0 +1,160 @@
+//! "The save state" and "When the file cannot be written" in `docs/user/saving.md`, in the window on the demo project:
+//! work goes into the file while frames are drawn, the bottom bar shows how it is kept, Ctrl+S says it and writes
+//! nothing, and a file that cannot be written opens no dialog. Pictures are written when `ECAD_TESTER_SHOTS` names a
+//! folder and a wgpu adapter exists; they are never committed.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use ecad_app::shell::app::{App, DialogKind};
+use ecad_app::shell::status_bar::{SAVE_STATE, SaveState};
+use eframe::egui::{Key, Modifiers};
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use serde_json::json;
+
+use crate::canvas::mouse::{Deltas, doc, shot};
+use crate::common::{self, Opts};
+
+type H = Harness<'static, App>;
+
+fn picture(h: &H, deltas: &Deltas, name: &str) {
+    if let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS").map(PathBuf::from)
+        && shot(h, deltas, &dir.join(name)).is_none()
+    {
+        eprintln!("no wgpu adapter: {name} skipped");
+    }
+}
+
+/// The window as a person has it.
+fn window(deltas: Option<Deltas>) -> H {
+    common::harness(Opts::new().size(1920.0, 1080.0).deltas(deltas))
+}
+
+/// Frames until the state is `want`, as the window draws them.
+fn frames_until(h: &mut H, want: fn(&SaveState) -> bool) -> SaveState {
+    let start = Instant::now();
+    loop {
+        h.run_steps(1);
+        let state = h.state_mut().save_state();
+        if want(&state) || start.elapsed() > Duration::from_secs(60) {
+            return state;
+        }
+        std::thread::sleep(Duration::from_millis(15));
+    }
+}
+
+fn wire(h: &mut H, y: f64) {
+    h.state_mut().cad.run("wire", json!({"points": [[0, y], [30, y]], "join": false})).unwrap();
+    h.run_steps(2);
+}
+
+/// Whether the bottom bar says `text`.
+fn says(h: &H, text: &str) -> bool {
+    h.query_all_by_label(text).count() > 0
+}
+
+fn ctrl_s(h: &mut H) {
+    h.key_press_modifiers(Modifiers::COMMAND, Key::S);
+    h.run_steps(3);
+}
+
+#[test]
+fn the_bar_shows_how_the_work_is_kept_and_ctrl_s_says_it() {
+    let tmp = tempfile::Builder::new().prefix("ecad-saving-ui-").tempdir().unwrap();
+    let path = crate::checks::ui::demo_file(tmp.path());
+    let deltas: Deltas = Arc::default();
+    let mut h = window(Some(deltas.clone()));
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(3);
+    assert!(h.query_all_by_label("Undo (Ctrl+Z)").count() > 0 && h.query_all_by_label("Save (Ctrl+S)").count() == 0, "no Save button");
+
+    let made = Instant::now();
+    wire(&mut h, 200.0);
+    assert_eq!(h.state_mut().save_state(), SaveState::Saving);
+    picture(&h, &deltas, "saving-writing.png");
+    // Ctrl+S writes nothing and does not hurry the file.
+    let before = std::fs::read(&path).unwrap();
+    ctrl_s(&mut h);
+    assert!(says(&h, "All changes are saved."));
+    // On a computer so slow that the write was due meanwhile, this says nothing.
+    if made.elapsed() < ecad_engine::project::autosave::IDLE_AFTER {
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+    assert_eq!(frames_until(&mut h, |s| *s == SaveState::Saved), SaveState::Saved, "written by itself");
+    assert_ne!(std::fs::read(&path).unwrap(), before);
+    picture(&h, &deltas, "saving-saved.png");
+
+    // The file is moved away: work goes on, no dialog, and the bar says it.
+    let away = Path::new(&path).with_extension("moved");
+    std::fs::rename(&path, &away).unwrap();
+    wire(&mut h, 210.0);
+    let state = frames_until(&mut h, |s| matches!(s, SaveState::NotWritten(_)));
+    assert!(matches!(state, SaveState::NotWritten(_)), "{state:?}");
+    assert!(h.state().notice().is_none() && h.state().dialog().is_none(), "nothing to answer");
+    ctrl_s(&mut h);
+    let said = state.sentence();
+    assert!(says(&h, &said));
+    picture(&h, &deltas, "saving-cannot-write.png");
+    // The state offers the way on.
+    let pill = format!("{SAVE_STATE}: {}", state.shown());
+    h.get_by_label(&pill).click();
+    h.run_steps(3);
+    assert!(matches!(h.state().dialog(), Some((DialogKind::SaveAs, ..))));
+    h.state_mut().cancel_dialog();
+    // Put back, it is written again by itself.
+    std::fs::rename(&away, &path).unwrap();
+    assert_eq!(frames_until(&mut h, |s| *s == SaveState::Saved), SaveState::Saved);
+}
+
+/// A new project has its file from the start; a name that is taken gets a number, and no file is replaced.
+#[test]
+fn a_new_project_gets_a_file_and_never_replaces_one() {
+    let tmp = tempfile::Builder::new().prefix("ecad-saving-new-").tempdir().unwrap();
+    let taken = tmp.path().join("Panel.ecad");
+    std::fs::write(&taken, b"mine").unwrap();
+    let mut h = window(None);
+    h.state_mut().ask_new_project();
+    let d = h.state_mut().shell.home.new.as_mut().unwrap();
+    d.name = "Panel".into();
+    d.folder = tmp.path().display().to_string();
+    h.state_mut().create_new_project();
+    h.run_steps(3);
+    let t = h.state_mut();
+    assert!(t.notice().is_none(), "{:?}", t.notice());
+    let file = t.status().unwrap().file.path.unwrap();
+    assert_eq!(Path::new(&file).file_name().unwrap(), "Panel 2.ecad");
+    assert_eq!(std::fs::read(&taken).unwrap(), b"mine");
+    t.close_project();
+    assert!(!t.project_open());
+}
+
+/// History ▸ Back to the start of this session: one step that undo takes back.
+#[test]
+fn history_takes_the_project_back_to_where_the_session_started() {
+    let tmp = tempfile::Builder::new().prefix("ecad-saving-start-").tempdir().unwrap();
+    let path = crate::checks::ui::demo_file(tmp.path());
+    let deltas: Deltas = Arc::default();
+    let mut h = window(Some(deltas.clone()));
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(3);
+    let start = doc(&mut h);
+    crate::pages::project_panel::click(&mut h, ecad_app::history::panel::HISTORY_TAB);
+    const BACK: &str = "Back to the start of this session";
+    assert!(h.query_by_label(BACK).is_none(), "nothing has changed yet");
+    wire(&mut h, 200.0);
+    wire(&mut h, 210.0);
+    let live = doc(&mut h);
+    picture(&h, &deltas, "saving-history.png");
+    crate::pages::project_panel::click(&mut h, BACK);
+    crate::pages::project_panel::click(&mut h, "ecad.restore.ok");
+    let back = doc(&mut h);
+    assert_eq!((back.routes(), back.wires()), (start.routes(), start.wires()));
+    h.state_mut().submit_command("u");
+    assert_eq!(doc(&mut h), live);
+}

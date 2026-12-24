@@ -261,7 +261,7 @@ fn merge_choice_one_makes_two_devices_one_in_the_merge_transaction() {
     c.ok("save", json!({}));
     c.exec("branch", json!({"name": "Option E"}));
     let branch_k = coil(&mut c, [100.0, 100.0], Some("-K05"));
-    c.exec("switchbranch", json!({"branch": "main", "save": true}));
+    c.exec("switchbranch", json!({"branch": "main"}));
     let main_k = c.exec("place", json!({"symbol": "no", "at": [200, 100], "tag": "-K05"}))["device"].as_str().unwrap().to_string();
     let pv = c.exec("merge", json!({"from": "Option E", "preview": true}));
     let k = pv["conflicts"].as_array().unwrap().iter().find(|k| k["kind"] == json!("tag")).cloned().unwrap_or_else(|| panic!("{pv}"));

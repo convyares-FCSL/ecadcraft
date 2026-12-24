@@ -1,6 +1,7 @@
 //! Saving: the pending transactions, their merges, snapshots and stacks, in one write transaction.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use ecad_model::{Document, History, Ledger, ModelError, Op, PointName, Rev, Transaction, TxId, TxKind};
 use serde_json::json;
@@ -9,32 +10,92 @@ use super::lineage::{StackState, encode_tx, line_high, lineage};
 use super::report::{BranchError, SaveError, Saved};
 use super::{MergeFollow, MergeIndex, Project, Snap};
 use crate::FileError;
+use crate::batch::Row;
 use crate::chain::Hash;
 use crate::chunks::{self, Dirty, ModelMeta};
 use crate::schema::{
     BranchId, BranchRecord, BranchStatus, Cache, MergeRow, Merged, Point, Release, RowKind, STACK_CAP, SnapshotRef, VersionRecord, auto_name,
 };
-use crate::store::Reader;
+use crate::store::{Reader, Store};
 use ecad_model::naming::tag::HighWater;
 
-/// Write the assets `txs` name that the file does not hold yet, from the bytes the ledger kept this session or
-/// its history's store; the bytes written.
+/// The assets `txs` name that `has` does not hold yet, from the bytes the ledger kept this session or its
+/// history's store.
 ///
 /// # Errors
 /// An asset neither kept nor stored ([`FileError::MissingAsset`]); the engine failed.
-pub(crate) fn write_assets(w: &mut crate::store::Writer, ledger: &Ledger, txs: &[Transaction]) -> Result<u64, SaveError> {
-    let mut written = 0;
+pub(crate) fn asset_rows(
+    has: impl Fn(&Hash) -> Result<bool, crate::store::StoreError>, ledger: &Ledger, txs: &[Transaction],
+) -> Result<Vec<Row>, SaveError> {
+    let mut rows = Vec::new();
+    let mut named = BTreeSet::new();
     for hash in txs.iter().flat_map(|t| t.ops.iter()).flat_map(Op::assets) {
-        if w.has_asset(&hash.0)? {
+        if !named.insert(hash.0) || has(&hash.0)? {
             continue;
         }
         let a = ledger.asset(&hash).ok_or_else(|| SaveError::Encode(FileError::MissingAsset(hash.hex())))?;
-        if w.put_asset(&a.media, &a.bytes)? != hash.0 {
-            return Err(SaveError::Encode(FileError::MissingAsset(hash.hex())));
-        }
-        written += a.bytes.len() as u64;
+        rows.push(Row::Asset { hash: hash.0, asset: a });
     }
-    Ok(written)
+    Ok(rows)
+}
+
+/// A save made and not written yet ([`Project::prepare_save`]). It holds no part of the project or its ledger, so
+/// it is written on any thread ([`Prepared::write`]) while both go on changing.
+#[derive(Debug)]
+pub struct Prepared {
+    store: Arc<Store>,
+    branch: BranchId,
+    /// The branch head the rows follow.
+    after: (u64, Hash),
+    rows: Vec<Row>,
+    saved: Saved,
+    next: Next,
+}
+
+/// What the project knows of its file once the save is in it.
+#[derive(Debug)]
+struct Next {
+    rec: BranchRecord,
+    head: (u64, Hash),
+    snap: Snap,
+    cache: Cache,
+    txs: Vec<TxId>,
+    reopened: BTreeMap<u64, BranchId>,
+}
+
+/// A save that is in the file, to be told to the project ([`Project::finish_save`]).
+#[derive(Debug)]
+pub struct Written {
+    saved: Saved,
+    next: Next,
+}
+
+// A save is written on a thread of its own.
+const _: fn() = || {
+    fn send<T: Send>() {}
+    send::<Prepared>();
+    send::<Written>();
+};
+
+impl Prepared {
+    /// Write the save in one write transaction, durable when this returns.
+    ///
+    /// # Errors
+    /// [`SaveError`]; the file is then as it was.
+    pub fn write(self) -> Result<Written, SaveError> {
+        let Prepared { store, branch, after: (head, chain), rows, mut saved, next } = self;
+        let mut w = store.writer()?;
+        // Another writer cannot exist (locks); check anyway, inside this write transaction: one
+        // row read.
+        match w.branch(branch)? {
+            Some(b) if b.head.seq == head && b.head.hash().ok() == Some(chain) => {}
+            Some(b) => return Err(SaveError::ExternalChange(format!("the branch head is now {}", b.head.seq))),
+            None => return Err(SaveError::ExternalChange("the branch is gone".into())),
+        }
+        crate::batch::put_all(rows, &mut w, &mut saved)?;
+        w.commit()?;
+        Ok(Written { saved, next })
+    }
 }
 
 impl Project {
@@ -45,41 +106,49 @@ impl Project {
     /// # Errors
     /// [`SaveError`]; the file and the ledger are then unchanged.
     pub fn save(&mut self, ledger: &mut Ledger) -> Result<Saved, SaveError> {
+        match self.prepare_save(ledger)? {
+            Some(p) => self.finish_save(ledger, p.write()?),
+            None => {
+                let head = self.head.0;
+                if ledger.persisted() != head {
+                    ledger.mark_persisted(head).map_err(|e| SaveError::Encode(e.into()))?;
+                }
+                Ok(Saved { first_seq: head.saturating_add(1), last_seq: head, ..Saved::default() })
+            }
+        }
+    }
+
+    /// Make the save of the transactions after the file's head without writing anything: `None` when there are
+    /// none. Until [`Project::finish_save`] is told that it was written, no other save or branch action may be
+    /// made: this one's rows follow the file as it is now.
+    ///
+    /// # Errors
+    /// The file is read-only or could not be read, or a transaction does not encode.
+    pub fn prepare_save(&mut self, ledger: &mut Ledger) -> Result<Option<Prepared>, SaveError> {
         if let Some(r) = &self.read_only {
             return Err(SaveError::ReadOnly(r.clone()));
         }
         let (head, mut prev) = self.head;
         if ledger.head() == head {
-            if ledger.persisted() != head {
-                ledger.mark_persisted(head).map_err(|e| SaveError::Encode(e.into()))?;
-            }
-            return Ok(Saved { first_seq: head.saturating_add(1), last_seq: head, ..Saved::default() });
+            return Ok(None);
         }
         if ledger.base() > head || ledger.head() < head {
             return Err(SaveError::Encode(FileError::NotContinuing { base: ledger.base(), head: ledger.head(), file: head }));
         }
         let start = usize::try_from(head - ledger.base()).map_err(|e| SaveError::Encode(e.into()))?;
         let pending: Vec<Transaction> = ledger.log().get(start..).unwrap_or_default().to_vec();
-        let mut w = self.store.writer()?;
-        // Another writer cannot exist (locks); check anyway, inside this write transaction: one
-        // row read.
-        {
-            match w.branch(self.branch)? {
-                Some(b) if b.head.seq == head && b.head.hash().ok() == Some(prev) => {}
-                Some(b) => return Err(SaveError::ExternalChange(format!("the branch head is now {}", b.head.seq))),
-                None => return Err(SaveError::ExternalChange("the branch is gone".into())),
-            }
-        }
+        let r = self.store.reader()?;
         let mut saved = Saved { first_seq: head.saturating_add(1), last_seq: ledger.head(), ..Saved::default() };
         let mut chains: BTreeMap<u64, Hash> = BTreeMap::new();
         chains.insert(head, prev);
+        let mut rows = Vec::with_capacity(pending.len() + 2);
         for tx in &pending {
-            let (bytes, hash) = encode_tx(tx, &prev).map_err(SaveError::Encode)?;
-            saved.bytes += w.append_tx(self.branch, tx.seq, &hash, &bytes)?;
-            chains.insert(tx.seq, hash);
-            prev = hash;
+            let (record, chain) = encode_tx(tx, &prev).map_err(SaveError::Encode)?;
+            rows.push(Row::Tx { branch: self.branch, seq: tx.seq, chain, record });
+            chains.insert(tx.seq, chain);
+            prev = chain;
         }
-        saved.bytes += write_assets(&mut w, ledger, &pending)?;
+        rows.extend(asset_rows(|h| r.has_asset(h), ledger, &pending)?);
         // Versions named or unnamed by these transactions, in order; then an automatic snapshot.
         let mut snap = self.snap.clone();
         let mut cache = self.cache.clone();
@@ -93,95 +162,92 @@ impl Project {
                             PointName::Version(_) => None,
                         };
                         let chain = self.chain_at(*at, &chains)?;
-                        self.write_snapshot(&mut w, ledger, &mut snap, &mut cache, *at, chain, kind, &key, release, &mut saved)?;
+                        self.snapshot_rows(&mut rows, ledger, &mut snap, &mut cache, *at, chain, kind, &key, release, &mut saved)?;
                         if let Some(d) = description {
-                            w.describe_version(self.branch, kind, &key, d)?;
+                            rows.push(Row::Describe { branch: self.branch, kind, name: key, text: d.to_string() });
                         }
                     }
                     Op::UnnameVersion { name, .. } => {
-                        w.remove_version(self.branch, RowKind::of(name), &name.key())?;
+                        rows.push(Row::RemoveVersion { branch: self.branch, kind: RowKind::of(name), name: name.key() });
                     }
                     _ => {}
                 }
             }
         }
         // The merge index and the sources' statuses follow merges, their undos and redos.
-        let follow = self.follow_merges(ledger, &pending, Some(&w))?;
+        let follow = self.follow_merges(ledger, &pending)?;
         for (seq, row) in &follow.rows {
-            match row {
-                Some(row) => w.put_version(self.branch, &merge_record(*seq, self.chain_at(*seq, &chains)?, row))?,
-                None => w.remove_version(self.branch, RowKind::Merge, &auto_name(*seq))?,
-            }
+            rows.push(match row {
+                Some(row) => Row::Version { branch: self.branch, record: Box::new(merge_record(*seq, self.chain_at(*seq, &chains)?, row)) },
+                None => Row::RemoveVersion { branch: self.branch, kind: RowKind::Merge, name: auto_name(*seq) },
+            });
         }
-        for (source, merged) in &follow.status {
-            // The release line (or any branch without a parent) is never closed by a merge.
-            if let Some(mut b) = w.branch(*source)?.filter(|b| !b.release_line && b.parent.is_some()) {
-                match merged {
-                    Some(seq) if b.status == BranchStatus::Open => {
-                        b.status = BranchStatus::Merged;
-                        b.merged = Some(Merged { into: self.branch.hex(), seq: *seq });
-                    }
-                    None if b.status == BranchStatus::Merged => {
-                        b.status = BranchStatus::Open;
-                        b.merged = None;
-                    }
-                    _ => continue,
-                }
-                w.put_branch(*source, &b)?;
-            }
-        }
+        let sources = self.followed_sources(&r, &follow)?;
+        rows.extend(sources.into_iter().map(|(branch, b)| Row::Branch { branch, record: Box::new(b) }));
         let end = ledger.head();
         // A branch's first save writes its first snapshot: until then it opens from its
         // parent's state at the fork, which costs more than an open.
         if end.saturating_sub(snap.seq) >= cache.every || (snap.set.is_none() && end > snap.seq) {
-            let chain = prev;
-            self.write_snapshot(&mut w, ledger, &mut snap, &mut cache, end, chain, RowKind::Auto, &auto_name(end), None, &mut saved)?;
+            self.snapshot_rows(&mut rows, ledger, &mut snap, &mut cache, end, prev, RowKind::Auto, &auto_name(end), None, &mut saved)?;
         }
         // The row as stored now (a rename or archive may have changed it since it was read), with
         // the new head.
-        let mut rec = w.branch(self.branch)?.unwrap_or_else(|| self.rec.clone());
+        let mut rec = r.branch(self.branch)?.unwrap_or_else(|| self.rec.clone());
         rec.head = Point::new(end, &prev);
-        w.put_branch(self.branch, &rec)?;
+        rows.push(Row::Branch { branch: self.branch, record: Box::new(rec.clone()) });
         if !self.wrote_writer {
-            w.set_meta("writer", &json!(self.writer))?;
+            rows.push(Row::Meta { name: "writer", value: json!(self.writer) });
         }
         if cache != self.cache {
-            w.set_meta("cache", &serde_json::to_value(&cache).map_err(|e| SaveError::Encode(FileError::json(&e)))?)?;
+            rows.push(Row::Meta { name: "cache", value: serde_json::to_value(&cache).map_err(|e| SaveError::Encode(FileError::json(&e)))? });
         }
-        w.commit()?;
-        self.rec = rec;
-        self.head = (end, prev);
-        self.snap = snap;
-        self.snap_ref = cache.latest.get(&self.branch.hex()).cloned();
-        self.cache = cache;
-        ledger.mark_persisted(end).map_err(|e| SaveError::Encode(e.into()))?;
-        for tx in &pending {
-            self.closing.remove(&tx.id);
+        Ok(Some(Prepared {
+            store: self.store.clone(),
+            branch: self.branch,
+            after: self.head,
+            rows,
+            saved,
+            next: Next { rec, head: (end, prev), snap, cache, txs: pending.iter().map(|t| t.id).collect(), reopened: follow.reopened },
+        }))
+    }
+
+    /// The save `written` is in the file: the project follows it, and `ledger` is marked persisted up to it (it
+    /// may have gone further since).
+    ///
+    /// # Errors
+    /// The ledger is behind the save (it is another ledger).
+    pub fn finish_save(&mut self, ledger: &mut Ledger, written: Written) -> Result<Saved, SaveError> {
+        let Written { saved, next } = written;
+        self.rec = next.rec;
+        self.head = next.head;
+        self.snap = next.snap;
+        self.snap_ref = next.cache.latest.get(&self.branch.hex()).cloned();
+        self.cache = next.cache;
+        for tx in &next.txs {
+            self.closing.remove(tx);
         }
-        for (u, source) in follow.reopened {
+        for (u, source) in next.reopened {
             self.reopened.insert((self.branch, u), source);
         }
         self.last_save = Some(saved.clone());
         self.wrote_writer = true;
+        ledger.mark_persisted(self.head.0).map_err(|e| SaveError::Encode(e.into()))?;
         Ok(saved)
     }
 
     /// Follow merges, their undos and redos over `steps` (the branch shown's steps after the
     /// file's head): which merge index rows to write or remove, and which sources to close or
     /// reopen. Only the steps' kinds are read, plus the undo and redo stacks when the branch has
-    /// merges at all (in the file, or in `steps`) and a step is an undo or redo. `w`: read the
-    /// stored rows inside Save's write transaction.
-    fn follow_merges(&self, ledger: &Ledger, steps: &[Transaction], w: Option<&crate::store::Writer>) -> Result<MergeFollow, SaveError> {
+    /// merges at all (in the file, or in `steps`) and a step is an undo or redo.
+    fn follow_merges(&self, ledger: &Ledger, steps: &[Transaction]) -> Result<MergeFollow, SaveError> {
         let mut out = MergeFollow::default();
         let any_merge = steps.iter().any(|t| matches!(t.kind, TxKind::Merge { .. }));
         let any_step = steps.iter().any(|t| matches!(t.kind, TxKind::Undo { .. } | TxKind::Redo { .. }));
         if !any_merge && !any_step {
             return Ok(out);
         }
-        let rows = match w {
-            Some(w) => w.versions(self.branch, RowKind::Merge)?,
-            None => self.store.reader()?.versions(self.branch, RowKind::Merge)?,
-        };
+        let r = self.store.reader()?;
+        let rows = r.versions(self.branch, RowKind::Merge)?;
         let mut live: BTreeMap<u64, MergeRow> = rows.into_iter().filter_map(|v| v.merge.map(|m| (v.point.seq, m))).collect();
         let reopened_before: BTreeMap<u64, BranchId> =
             self.reopened.iter().filter(|((b, _), _)| *b == self.branch).map(|((_, u), s)| (*u, *s)).collect();
@@ -196,10 +262,7 @@ impl Project {
         let mut closed: BTreeMap<u64, BranchId> = BTreeMap::new();
         for (x, row) in &live {
             let Some(source) = row.source_id() else { continue };
-            let rec = match w {
-                Some(w) => w.branch(source)?,
-                None => self.store.reader()?.branch(source)?,
-            };
+            let rec = r.branch(source)?;
             if rec.is_some_and(|b| b.status == BranchStatus::Merged && b.merged.as_ref().is_some_and(|m| m.into == self.branch.hex() && m.seq == *x))
             {
                 closed.insert(*x, source);
@@ -290,6 +353,65 @@ impl Project {
         None
     }
 
+    /// The source branches as `follow` leaves them: closed by a merge into the branch shown, or open again by its
+    /// undo.
+    fn followed_sources(&self, r: &crate::store::Reader, follow: &MergeFollow) -> Result<BTreeMap<BranchId, BranchRecord>, crate::StoreError> {
+        let mut sources: BTreeMap<BranchId, BranchRecord> = BTreeMap::new();
+        for (source, merged) in &follow.status {
+            let stored = match sources.get(source) {
+                Some(b) => Some(b.clone()),
+                None => r.branch(*source)?,
+            };
+            // The release line (or any branch without a parent) is never closed by a merge.
+            if let Some(mut b) = stored.filter(|b| !b.release_line && b.parent.is_some()) {
+                match merged {
+                    Some(seq) if b.status == BranchStatus::Open => {
+                        b.status = BranchStatus::Merged;
+                        b.merged = Some(Merged { into: self.branch.hex(), seq: *seq });
+                    }
+                    None if b.status == BranchStatus::Merged => {
+                        b.status = BranchStatus::Open;
+                        b.merged = None;
+                    }
+                    _ => continue,
+                }
+                sources.insert(*source, b);
+            }
+        }
+        Ok(sources)
+    }
+
+    /// The steps of `ledger` after the file's head.
+    fn after_file<'a>(&self, ledger: &'a Ledger) -> &'a [Transaction] {
+        if ledger.head() <= self.head.0 || ledger.base() > self.head.0 {
+            return &[];
+        }
+        let start = usize::try_from(self.head.0 - ledger.base()).unwrap_or(usize::MAX);
+        ledger.log().get(start..).unwrap_or_default()
+    }
+
+    /// Every branch as [`Project::branches`] gives it, with what the steps the file does not have yet change: a
+    /// branch closed by a merge, or open again by its undo.
+    ///
+    /// # Errors
+    /// The file could not be read.
+    pub fn branches_now(&self, ledger: &Ledger) -> Result<Vec<(BranchId, BranchRecord)>, FileError> {
+        let mut all = self.branches()?;
+        let steps = self.after_file(ledger);
+        if !steps.is_empty() {
+            let follow = self.follow_merges(ledger, steps).map_err(|e| FileError::Save(Box::new(e)))?;
+            if !follow.status.is_empty() {
+                let mut now = self.followed_sources(&self.store.reader()?, &follow)?;
+                for (id, b) in &mut all {
+                    if let Some(new) = now.remove(id) {
+                        *b = new;
+                    }
+                }
+            }
+        }
+        Ok(all)
+    }
+
     /// The live merges into the branch shown (the merge index), its unsaved steps
     /// included, oldest first.
     ///
@@ -298,10 +420,9 @@ impl Project {
     pub fn merge_index(&self, ledger: &Ledger) -> Result<Vec<MergeIndex>, FileError> {
         let mut rows: BTreeMap<u64, MergeRow> =
             self.store.reader()?.versions(self.branch, RowKind::Merge)?.into_iter().filter_map(|v| v.merge.map(|m| (v.point.seq, m))).collect();
-        if ledger.head() > self.head.0 && ledger.base() <= self.head.0 {
-            let start = usize::try_from(self.head.0 - ledger.base()).unwrap_or(usize::MAX);
-            let pending: Vec<Transaction> = ledger.log().get(start..).unwrap_or_default().to_vec();
-            let follow = self.follow_merges(ledger, &pending, None).map_err(|e| FileError::Save(Box::new(e)))?;
+        let pending = self.after_file(ledger);
+        if !pending.is_empty() {
+            let follow = self.follow_merges(ledger, pending).map_err(|e| FileError::Save(Box::new(e)))?;
             for (seq, row) in follow.rows {
                 match row {
                     Some(r) => rows.insert(seq, r),
@@ -381,12 +502,12 @@ impl Project {
         r.tx(self.branch, seq)?.map(|(_, c, _)| c).ok_or(SaveError::Encode(FileError::TxNotStored(seq)))
     }
 
-    /// Build and write the snapshot at `at` (a point at or before the ledger's head), relative to
+    /// The rows of the snapshot at `at` (a point at or before the ledger's head), relative to
     /// `snap` when the transactions between them are in memory.
     #[allow(clippy::too_many_arguments)]
-    fn write_snapshot(
-        &mut self, w: &mut crate::store::Writer, ledger: &mut Ledger, snap: &mut Snap, cache: &mut Cache, at: u64, chain: Hash, kind: RowKind,
-        name: &str, release: Option<Release>, saved: &mut Saved,
+    fn snapshot_rows(
+        &mut self, rows: &mut Vec<Row>, ledger: &mut Ledger, snap: &mut Snap, cache: &mut Cache, at: u64, chain: Hash, kind: RowKind, name: &str,
+        release: Option<Release>, saved: &mut Saved,
     ) -> Result<(), SaveError> {
         let enc = SaveError::Encode;
         let base = ledger.base();
@@ -413,15 +534,11 @@ impl Project {
         }
         .map_err(enc)?;
         let (set, new) = built;
-        for p in &new {
-            let n = w.put_chunk(&p.hash, &p.body)?;
-            saved.bytes += n;
-            saved.chunks_written += usize::from(n > 0);
-        }
+        rows.extend(new.into_iter().map(|p| Row::Chunk { hash: p.hash, body: p.body }));
         let (undo, redo, undo_hidden, redo_hidden) = self.stacks_at(ledger, at)?.record();
-        w.put_version(
-            self.branch,
-            &VersionRecord {
+        rows.push(Row::Version {
+            branch: self.branch,
+            record: Box::new(VersionRecord {
                 kind,
                 name: name.to_string(),
                 point: Point::new(at, &chain),
@@ -434,8 +551,8 @@ impl Project {
                 stack_cap: STACK_CAP,
                 description: None,
                 merge: None,
-            },
-        )?;
+            }),
+        });
         saved.snapshots += 1;
         // The latest snapshot (the one opening uses) only moves forward.
         let latest = cache.latest.get(&self.branch.hex()).map_or(0, |s| s.seq);

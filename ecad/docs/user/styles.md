@@ -201,6 +201,12 @@ colour and size override its type's; with none of its own it shows the type's, n
 Choosing a type on a net with no potential also sets the type's potential; a net with another
 potential keeps it.
 
+**Custom**, at the end of the **Wire category** list (Draw ▸ **Device**, with a wire selected), is for a wire on no list: its size, colours,
+insulation, part and ratings are typed under it, for that wire alone. What is left blank gives no result where it would be
+used, and no check asks for it. **Save as type** keeps the values as a wire type for the next wire. Typed:
+`category {"wire":"<id>","value":"custom"}`, `customtype {"wire":"<id>","fields":{"size":"2.5","colours":"BU"}}`,
+`customtype {"wire":"<id>","save_as":"Control 2.5"}`.
+
 The Wire tool asks `[Potential/Category/Join]`; **Category** chooses the type for new wires for
 that run of the tool.
 

@@ -67,6 +67,12 @@ with `set` (the devices that took the value) and `conflicts` (each with `device`
 `proposed` and `all_symbols`). Commands with several outcomes say which in `how` (`ecaddelete`,
 `userfield`, `renumber` and `finalise`: `preview`, `renumbered` or `unchanged`, …).
 
+## Values for one cable, wire or gland
+
+Where a type is named (`cableedit`'s `cable_type` and `from`/`to` `gland`, `category`'s `value`) the word `custom` gives that
+one object values of its own. `customtype` types them (`fields`, by the keys `styles` lists for the catalogue), answers them
+with no `fields`, and keeps them as a named type with `save_as`. A value left out gives no result and no check.
+
 ## Report rows
 
 `bom`, `wirelist`, `wiretypes` and `cablelist` answer a page of rows (`rows`, `total`, `flagged`, and `next` while more
@@ -84,7 +90,7 @@ headers, so the keys and the cells always line up.
 - **`cablelist`:** ids `cable`, `used` and `spare` (counts; `spare` left out when the cable's cores are not
   known), `over`, `from_devices`, `to_devices`; cells `tag`, `type`, `cores` (a number), `from_location`,
   `to_location`, `used_text`, `spare_text`, `from`, `to`, then the optional columns the listed cables have:
-  `maker`, `length`, `designation`, `glands` (each end's gland size, picked or chosen), `shield`, `planned_from`, `planned_to`, `drawn`.
+  `maker`, `length`, `glands` (each end's gland size, picked or chosen), `shield`, `planned_from`, `planned_to`, `drawn`.
 - **`bom`:** ids `devices`, `entries` (and `accessory` with `strip`, `kit` in the nested layout); cells
   `location` (grouped by location) or `locations` (grouped by part), `qty` (a number), `unit`, `tags`, `line`
   (nested layout), `description`, `maker`, `part_number`, `article_number` (when shown), then one

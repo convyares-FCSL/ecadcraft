@@ -468,8 +468,6 @@ pub struct Cable {
     #[serde(default, skip_serializing_if = "m::CableEnds::is_empty")]
     pub ends: Box<m::CableEnds>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub designation: Option<m::CableDesignation>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub type_text: Option<m::document::doc::cable::CableTypeText>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub type_cores: Option<m::objects::styles::cable::CoreOffer>,
@@ -678,6 +676,9 @@ pub struct PotentialDef {
     /// Left out when not typed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fed_by: Option<DeviceId>,
+    /// Left out when not typed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<m::connectivity::wiring::PotentialText>,
 }
 
 /// Wiring settings. `colour_style` is left out at its default; the label height, rule
@@ -739,6 +740,7 @@ impl From<&m::connectivity::wiring::WiringSettings> for WiringSettings {
                     checked: p.checked,
                     kind: p.kind,
                     fed_by: p.fed_by,
+                    description: p.description.clone(),
                 })
                 .collect(),
             colour_style: w.colour_style,
@@ -800,6 +802,7 @@ impl From<WiringSettings> for m::connectivity::wiring::WiringSettings {
                     checked: p.checked,
                     kind: p.kind,
                     fed_by: p.fed_by,
+                    description: p.description,
                 })
                 .collect(),
             colour_style: w.colour_style,
@@ -1438,7 +1441,6 @@ impl From<&m::Cable> for Cable {
             part: c.part.clone(),
             length: c.length,
             ends: c.ends.clone(),
-            designation: c.designation.clone(),
             type_text: c.type_text.clone(),
             type_cores: c.type_cores.clone(),
             form: c.form,
@@ -1834,7 +1836,6 @@ impl From<Cable> for m::Cable {
             part: c.part,
             length: c.length,
             ends: c.ends,
-            designation: c.designation,
             type_text: c.type_text,
             type_cores: c.type_cores,
             form: c.form,

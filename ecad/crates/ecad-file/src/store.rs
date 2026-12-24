@@ -15,7 +15,7 @@
 use std::ops::RangeInclusive;
 
 use ecad_store::Halt;
-use ecad_store::db::{Database, DbError};
+use ecad_store::db::{Database, DbError, View};
 use redb::{ReadTransaction, ReadableTable, ReadableTableMetadata, StorageBackend, TableDefinition, TableHandle, WriteTransaction};
 
 use super::pack;
@@ -234,7 +234,7 @@ pub struct TableStat {
 /// makes redb panic returns [`StoreError::Halted`] and halts the database.
 pub struct Reader {
     /// `None` only while it is dropped.
-    txn: Option<ReadTransaction>,
+    txn: Option<View>,
     halt: Halt,
 }
 

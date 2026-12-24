@@ -189,7 +189,8 @@ fn describe(root: &Value, s: &Value) -> ((String, String), bool) {
         }
     }
     let pair = |n: &str, p: &str| (n.to_string(), p.to_string());
-    let k = if let Some(words) = s["enum"].as_array() {
+    // The words of a set that also takes a name of the person's own are its examples ([`Words::OPEN`]).
+    let k = if let Some(words) = s["enum"].as_array().or_else(|| s["examples"].as_array()) {
         let words: Vec<String> = words.iter().filter(|w| !w.is_null()).map(Value::to_string).collect();
         (format!("one of {}", words.join(", ")), format!("one of {}", words.join(", ")))
     } else if let Some(named) = Named::of(s) {
@@ -290,7 +291,11 @@ fn shape(root: &Value, s: &Value, open: bool) -> String {
         let w: Option<Vec<String>> = alts.iter().filter(|a| !a.is_null()).map(|a| a.get("const").map(Value::to_string)).collect();
         w.filter(|w| !w.is_empty()).map(|w| w.join("|"))
     };
-    if let Some(e) = s["enum"].as_array().and_then(|e| words(&e.iter().map(|w| serde_json::json!({"const": w})).collect::<Vec<_>>())) {
+    if let Some(e) = s["enum"]
+        .as_array()
+        .or_else(|| s["examples"].as_array())
+        .and_then(|e| words(&e.iter().map(|w| serde_json::json!({"const": w})).collect::<Vec<_>>()))
+    {
         return e;
     }
     for key in ["anyOf", "oneOf"] {
@@ -481,6 +486,8 @@ impl TextOrNumber {
 pub trait Words: Sized {
     /// The words the help lists.
     const WORDS: &'static [&'static str];
+    /// Whether it also takes a name of the person's own, so that the words are not the whole of it.
+    const OPEN: bool = false;
 
     /// The value `text` names (surrounding space and case ignored), if any.
     fn read(text: &str) -> Option<Self>;
@@ -514,6 +521,9 @@ impl<T: Words> JsonSchema for Said<T> {
     }
 
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        if T::OPEN {
+            return schemars::json_schema!({"type": "string", "examples": T::WORDS});
+        }
         schemars::json_schema!({"type": "string", "enum": T::WORDS})
     }
 }

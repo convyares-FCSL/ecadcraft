@@ -53,7 +53,7 @@ use ecad_electrical::reports::kept::ReportModels;
 use ecad_model::document::project::ChecksLeftOut;
 
 use ecad_electrical::releases::release::{
-    DEFAULT_ROWS, Group, LISTS, MAX_ROWS, SAVE_FIRST, checks_table, clean_stem, counts, folder_name, grouped, left_out_words, slot_gives,
+    DEFAULT_ROWS, Group, LISTS, MAX_ROWS, NEEDS_FILE, checks_table, clean_stem, counts, folder_name, grouped, left_out_words, slot_gives,
 };
 use ecad_electrical::releases::release::{errors_refusal, over_budget, stopped};
 
@@ -760,7 +760,7 @@ pub(crate) fn pending_refusal(p: &Project, rows: &[Check], accepted: bool, provi
 /// The refusals [`pending_refusal`] tries before the errors: never saved, read-only, the branch.
 fn refusal_before_errors(p: &Project) -> Option<String> {
     if p.path.is_none() {
-        return Some(SAVE_FIRST.into());
+        return Some(NEEDS_FILE.into());
     }
     if let Some(why) = read_only(p) {
         return Some(format!(
@@ -1083,7 +1083,7 @@ fn folder_param(p: &Project, folder: Option<&str>, default: Option<PathBuf>) -> 
             let path = PathBuf::from(f.trim());
             Ok(if path.is_absolute() { path } else { project_dir(p).map_or(path.clone(), |d| d.join(&path)) })
         }
-        _ => default.ok_or(ProjectError::refused(SAVE_FIRST)),
+        _ => default.ok_or(ProjectError::refused(NEEDS_FILE)),
     }
     .and_then(|f| check_target(p, &f).map(|()| f))
 }
@@ -1193,7 +1193,7 @@ pub(crate) fn release_pending(
     // 5. Save.
     let saved = injected(p, Step::Save).and_then(|()| p.save_now(pg));
     if let Err(e) = &saved {
-        problems.push(format!("The project could not be saved: {e}. Save it before closing, or Rev {rev} is not kept."));
+        problems.push(format!("The project's file could not be written: {e}. Rev {rev} is kept in the recovery journal until it can."));
     }
     // 6. Manifest, 7. rename.
     let chain = p

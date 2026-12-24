@@ -289,7 +289,7 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     use ecad_electrical::plc::rack::CardType;
     let before = head_of(&mut h);
     pick_type(&mut h, "AO · analogue outputs");
-    assert_eq!(view(&h).card_editor.pending_type, Some(CardType::Ao));
+    assert_eq!(view(&h).card_editor.pending_type, Some(ecad_model::objects::plc::PlcType::AnalogOut));
     let confirm = "Change -A03 to an AO slot? Its channels become analogue outputs (they were digital outputs); PLC variables and descriptions stay. It keeps its 16 channels.";
     assert!(h.query_by_label(confirm).is_some(), "the confirm step says what changes");
     assert_eq!(head_of(&mut h), before, "nothing yet");

@@ -280,11 +280,10 @@ pub(crate) fn fixture() -> Fixture {
             },
             Op::CreateCable {
                 id: screened,
-                // Its designation and its cabinet end's gland, its shield connected inside, and no gland at the other: typed fields.
+                // Its cabinet end's gland, its shield connected inside, and no gland at the other: typed fields.
                 cable: Cable {
                     cores: vec![drain],
                     shield: Some(ecad_model::objects::styles::cable::Shield::Overall),
-                    designation: ecad_model::CableDesignation::new("Pump feed").ok(),
                     // Its type as written, and the cores its notation names (read once by the command).
                     type_text: ecad_model::document::doc::cable::CableTypeText::new("YSLY-JZ 7G1.5").ok(),
                     type_cores: Some(ecad_model::objects::styles::cable::CoreOffer::Counted {
@@ -467,6 +466,14 @@ pub(crate) fn fixture() -> Fixture {
                         }),
                     }),
                 )),
+            },
+            // Values typed for one object: a record that says it is on no list.
+            Op::SetStyle {
+                layer: ecad_model::objects::styles::StyleLayer::Project,
+                catalogue: ecad_model::objects::styles::StyleCatalogue::Wire,
+                id: ecad_model::objects::styles::StyleRef::Own(0x91a4e),
+                before: None,
+                after: Some(ecad_model::objects::styles::StyleRecord::custom(ecad_model::objects::styles::StyleBody::Wire(Default::default()))),
             },
         ],
     );
@@ -761,6 +768,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
     use ecad_model::naming::text::Text;
     use ecad_model::objects::devices::*;
     use ecad_model::objects::plc::*;
+    use ecad_model::objects::signal_range::SignalRange;
     let v = |volts: f64, current: Current| Some(RatedVoltage { volts: Volts(volts), current });
     let contacts = || {
         ContactSet::new(vec![
@@ -818,14 +826,18 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 address_style: Some(ecad_model::objects::plc::AddressStyle::Slot),
             }),
         ),
-        // A mixed slot: digital inputs, one of them reading a thermocouple, and an output that is not used.
+        // A mixed slot: digital inputs, one of them reading a thermocouple over its range and stated to be an ordinary channel, and an output that is not used.
         (f.ids.fresh(), {
             let mut m = PlcModule::new(
                 PlcType::Mixed,
                 vec![ChannelGroup::new(Signal::DigitalIn(DigitalSignal::Dc24v), 2), ChannelGroup::new(Signal::DigitalOut(DigitalSignal::Relay), 1)],
             );
             m.backplane_current = Some(MilliAmps(0.0));
-            m.edit_channel(1, |c| c.signal = Some(Signal::AnalogIn(AnalogSignal::ThermocoupleK)));
+            m.edit_channel(1, |c| {
+                c.signal = Some(Signal::AnalogIn(AnalogSignal::ThermocoupleK));
+                c.range = SignalRange::parse("-50..1200 °C").ok();
+                c.safety = Some(ChannelSafety::Standard);
+            });
             m.edit_channel(2, |c| c.not_used = true);
             DeviceType::PlcModule(m)
         }),
@@ -1205,6 +1217,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         .push(ecad_model::objects::power::DiversityGroup { name: "Valves".parse().unwrap(), on: ecad_model::objects::power::OnAtOnce::Count(4) });
     if let Some(p) = settings.wiring.potentials.iter_mut().find(|p| p.name.as_str() == "24V") {
         p.fed_by = Some(placed);
+        p.description = ecad_model::connectivity::wiring::PotentialText::new("Valves, after the relay").ok();
     }
     settings.busbar_prefix = ecad_model::naming::prefix::TagPrefix::stored("WS");
     let sized = Device {

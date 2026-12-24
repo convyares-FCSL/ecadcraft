@@ -334,14 +334,14 @@ fn a_level_with_one_clamp_is_a_checks_error() {
     assert!(rows[0]["which"].as_str().is_some_and(|w| w.contains("-X02:9")), "{rows:?}");
 }
 
-/// a change, Ctrl+S, then closing: the close writes nothing (the file's bytes and time are as the save left them).
+/// A change, the file written by itself, then closing: the close writes nothing more (the file's bytes and time are
+/// as they were).
 #[test]
-fn closing_after_a_save_writes_nothing() {
+fn closing_when_the_file_has_everything_writes_nothing() {
     let (_tmp, mut h, path) = demo("s5");
     ok(&mut h, r#"projectprops {"title": "Re-check"}"#);
-    h.key_press_modifiers(egui::Modifiers::COMMAND, Key::S);
+    h.state_mut().write_rest().unwrap();
     h.run_steps(4);
-    assert_eq!(h.state_mut().status().unwrap().unsaved, 0, "saved");
     let stamp = |p: &str| (std::fs::read(p).unwrap(), std::fs::metadata(p).unwrap().modified().unwrap());
     let saved = stamp(&path);
     std::thread::sleep(std::time::Duration::from_millis(1100));
@@ -349,7 +349,7 @@ fn closing_after_a_save_writes_nothing() {
     h.run_steps(4);
     assert!(!h.state().project_open(), "nothing to ask about");
     let after = stamp(&path);
-    assert!(saved.0 == after.0, "the bytes are as the save left them");
+    assert!(saved.0 == after.0, "the bytes are as they were");
     assert_eq!(saved.1, after.1, "and the time");
 }
 
@@ -581,7 +581,7 @@ fn closing_the_demo_goes_back_to_home() {
 fn a_new_project_copies_the_demos_standard() {
     let (_tmp, mut h, path) = demo("standard");
     ok(&mut h, r#"standard {"new": "Panel shop"}"#);
-    h.state_mut().save().unwrap();
+    h.state_mut().write_rest().unwrap();
     h.run_steps(2);
     h.state_mut().ask_new_project();
     if let Some(d) = h.state_mut().shell.home.new.as_mut() {

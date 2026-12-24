@@ -35,6 +35,7 @@ pub(crate) use lineage::{Lineage, decode_row};
 pub use open::project_id;
 pub(crate) use open::{format_note, main_branch_pub, read_facts_pub};
 pub use report::{BranchError, Damage, OpenError, Report, SaveError, Saved};
+pub use save::{Prepared, Written};
 
 /// The in-memory snapshot the next one is built from. `set` is `None` for a branch opened from
 /// its parent's state (it has no snapshot of its own yet): its first snapshot is built whole.

@@ -14,7 +14,7 @@ use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
-fn channel(h: &mut H, c: DeviceId, i: u32, what: Value) -> Result<Value, String> {
+pub(super) fn channel(h: &mut H, c: DeviceId, i: u32, what: Value) -> Result<Value, String> {
     let mut p = json!({"card": c.hex(), "channel": i});
     p.as_object_mut().unwrap().extend(what.as_object().unwrap().clone());
     run(h, "plcchannel", p)
@@ -30,7 +30,7 @@ fn mixed(h: &mut H, node: &DeviceId, n: u32) -> DeviceId {
 }
 
 /// What Checks says of device `c`, by the kinds of its rows.
-fn checks_on(h: &mut H, c: DeviceId) -> Vec<String> {
+pub(super) fn checks_on(h: &mut H, c: DeviceId) -> Vec<String> {
     let v = run(h, "checks", json!({"limit": 2000})).unwrap();
     let rows = v["checks"].as_array().unwrap();
     rows.iter().filter(|r| r["object"]["device"] == c.hex()).map(|r| r["kind"].as_str().unwrap().to_string()).collect()

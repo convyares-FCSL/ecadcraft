@@ -30,6 +30,7 @@ use crate::convert::{ECAD_PREFIX, MARKER_LAYER, block_name, entity_for, kind_for
 use crate::translate;
 use ecad_electrical::reports::kept::ReportModels;
 
+pub mod autosave;
 mod changes;
 mod handle_map;
 pub mod journal;
@@ -304,6 +305,9 @@ pub(crate) fn base_drawing() -> Drawing {
     d
 }
 
+/// What the name of a contact table's group starts with, after [`ECAD_PREFIX`]; the head's representation follows.
+pub(crate) const TABLE_GROUP: &str = "table";
+
 /// The label an unavailable page shows instead of its drawing.
 pub const PLACEHOLDER_TEXT: &str =
     "PAGE UNAVAILABLE: its drawing could not be rebuilt. The project is intact and can be saved. Close this page and reopen it.";
@@ -496,13 +500,8 @@ pub(crate) fn project_page_kept(
         }
         d.blocks.insert(name, Arc::new(b));
     }
-    // A cable drawn as text has no slash (and no fan): its cores read their core lines instead (wires::labels).
-    let text_cables: BTreeSet<CableId> =
-        doc.cables().keys().copied().filter(|k| ecad_electrical::defaults::wires::cable_form(doc, *k) == ecad_model::CableForm::Text).collect();
-    let fan: BTreeSet<CableId> = fan.difference(&text_cables).copied().collect();
-    let fans = crate::cables::views::drawings_on_page(doc, page, &fan, tol);
-    let mut hidden: BTreeSet<ecad_model::ItemId> = fans.values().flat_map(|f| f.hidden.iter().copied()).collect();
-    hidden.extend(text_cables.iter().flat_map(|k| ecad_electrical::cables::slash::slashes_of(doc, page, *k)).map(|(i, _, _)| i));
+    let (fans, hidden) =
+        ecad_electrical::cables::layout::cables_drawn(doc, page, fan, tol, &crate::cables::draw::font_width, &crate::styles::draw::LOOK);
     // A twisted pair's lines, drawn bent across each other (their stored routes stay as they are).
     let bent: BTreeMap<ecad_model::ItemId, &Vec<ecad_model::Pt>> = fans.values().flat_map(|f| f.bent.iter().map(|(i, p)| (*i, p))).collect();
     let mut map = HandleMap::default();
@@ -523,11 +522,7 @@ pub(crate) fn project_page_kept(
         let h = prev.item(id).unwrap_or_else(|| d.new_handle());
         let mut e = entity_for(doc, item, h).ok_or_else(|| format!("item {id} cannot be drawn")).map_err(ProjectError::refused)?;
         if let Some(path) = bent.get(&id) {
-            e.kind = kind_for_primitive(&ecad_model::Primitive::Polyline {
-                vertices: (*path).clone(),
-                closed: false,
-                bulges: ecad_model::Bulges::STRAIGHT,
-            });
+            e.kind = piece_kind((*path).clone());
         }
         ents.push(e);
         map.insert_item(id, h);
@@ -575,11 +570,6 @@ pub(crate) fn project_page_kept(
     for (k, f) in &fans {
         map.quiet.extend(f.quiet.iter().copied());
         for (i, part) in f.parts.iter().enumerate() {
-            use ecad_electrical::cables::layout::Role;
-            // The slash's own texts and marks are not drawn for a cable drawn as text.
-            if text_cables.contains(k) && matches!(part.role, Role::CoreAtSlash | Role::TagAtSlash | Role::Shield | Role::Drain) {
-                continue;
-            }
             // A reference end's text (its live text) is mapped to its
             // reference, so hover, Go to Reference and erasing it act on the reference.
             if part.role == ecad_electrical::cables::layout::Role::ReferenceText
@@ -635,14 +625,12 @@ pub(crate) fn project_page_kept(
         crate::continuations::draw::colour(doc, &part, &mut e, colours);
         ents.push(e);
         map.insert_device_reference(part.rep, part.index, h);
-        if ecad_electrical::references::devices::classify::class_in(doc, part.rep)
-            .is_some_and(|(_, c)| c == ecad_electrical::references::devices::classify::Class::Head)
-        {
+        if ecad_electrical::references::devices::classify::shows_contact_table(doc, part.rep) {
             tables.entry(part.rep).or_default().push(h);
         }
     }
     for (rid, members) in tables.into_iter().filter(|(_, m)| m.len() > 1) {
-        groups.push(Group { name: format!("{ECAD_PREFIX}table{:032x}", rid.0), description: String::new(), selectable: true, members });
+        groups.push(Group { name: format!("{ECAD_PREFIX}{TABLE_GROUP}{:032x}", rid.0), description: String::new(), selectable: true, members });
     }
     // PLC card frames: derived on every draw, never stored; mapped like the device reference parts.
     for part in crate::plc::draw::card::parts_on_page(doc, page) {
@@ -906,15 +894,15 @@ impl Project {
         Some(r)
     }
 
-    /// Whether the project holds design work that is not saved: head versus persisted position,
-    /// or, with no persistence, head versus the position it was created at. A new file
-    /// project that was never edited (only its creation transaction) and never written has
+    /// Whether the project holds changes its file does not have yet: head versus persisted position,
+    /// or, with no persistence, head versus the position it was created at. A new
+    /// project that was never edited (only its creation transaction) and has no file has
     /// nothing to lose; once a file exists, head versus persisted applies strictly.
     pub fn unsaved(&self) -> bool {
         self.unsaved_transactions() > 0
     }
 
-    /// How many transactions the unsaved state covers (0 when nothing is unsaved).
+    /// How many changes the file does not have yet.
     pub fn unsaved_transactions(&self) -> u64 {
         let from = match self.storage.persistence {
             Persistence::TestStore => self.ledger.persisted(),
@@ -1264,6 +1252,6 @@ impl Project {
 }
 
 /// A piece of a broken core line as drawn: an open polyline.
-fn piece_kind(vertices: Vec<ecad_model::Pt>) -> ecad_canvas::doc::EntityKind {
+pub(crate) fn piece_kind(vertices: Vec<ecad_model::Pt>) -> ecad_canvas::doc::EntityKind {
     kind_for_primitive(&ecad_model::Primitive::Polyline { vertices, closed: false, bulges: ecad_model::Bulges::STRAIGHT })
 }
