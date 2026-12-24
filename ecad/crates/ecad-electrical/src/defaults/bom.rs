@@ -48,6 +48,48 @@ pub(crate) static ITEM_UNIT: Entry =
 pub(crate) static SAW_CUT: Entry = entry("bom.saw_cut", "Lost at each saw cut", Kind::Length { min: 0.0, max: 20.0 });
 
 ecad_model::word_enum! {
+    /// What the BOM's Order qty proposes.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum OrderBy {
+        /// Its Qty.
+        #[default]
+        Each,
+        /// Packs, where the part's pack sizes are known.
+        Packs,
+    }
+}
+
+ecad_model::word_enum! {
+    /// Which cables the BOM lists, when neither the cable nor its type says.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum CablesOnBom {
+        #[default]
+        Premade,
+        All,
+        None,
+    }
+}
+
+ecad_model::word_enum! {
+    /// Whether the BOM lists the wire, when its type does not say.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum WiresOnBom {
+        #[default]
+        Out,
+        In,
+    }
+}
+
+/// `bom.order`: what the Order qty proposes.
+pub(crate) static ORDER: Entry = entry("bom.order", "Order qty", Kind::Choice(<OrderBy as ecad_model::Word>::WORDS));
+
+/// `bom.cables`: the cables listed.
+pub(crate) static CABLES: Entry = entry("bom.cables", "Cables on the BOM", Kind::Choice(<CablesOnBom as ecad_model::Word>::WORDS));
+
+/// `bom.wires`: whether the wire is listed.
+pub(crate) static WIRES: Entry = entry("bom.wires", "Wires on the BOM", Kind::Choice(<WiresOnBom as ecad_model::Word>::WORDS));
+
+ecad_model::word_enum! {
     /// How the generated BOM page draws: today's list, or a ruled table per group with the parts' columns.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
     pub enum PageForm {
@@ -107,12 +149,17 @@ ecad_model::word_enum! {
         /// The article number: the order code the part is bought by.
         Article,
         Qty,
-        /// `m`, `each`, `pack of 10`.
+        /// What to buy.
+        Order,
+        /// `m`, `each`.
         Unit,
         Location,
         Function,
     }
 }
+
+/// The heading of what to buy, beside Qty (an English key).
+pub const ORDER_QTY: &str = "Order qty";
 
 impl PageColumn {
     /// Its heading, in English (the key the translation system and a renamed field take it by).
@@ -126,6 +173,7 @@ impl PageColumn {
             PageColumn::Supplier => FieldId::PartSupplier.label(),
             PageColumn::Article => FieldId::PartOrderCode.label(),
             PageColumn::Qty => FieldId::PartQuantity.label(),
+            PageColumn::Order => ORDER_QTY,
             PageColumn::Unit => FieldId::PartUnit.label(),
             PageColumn::Location => "Location",
             PageColumn::Function => "Function",
@@ -157,6 +205,7 @@ impl PageColumn {
             PageColumn::Supplier => Some(30.0),
             PageColumn::Article => Some(35.0),
             PageColumn::Qty => Some(15.0),
+            PageColumn::Order => Some(48.0),
             PageColumn::Unit => Some(20.0),
             PageColumn::Location | PageColumn::Function => Some(22.0),
         }
@@ -178,7 +227,7 @@ pub fn page_columns_words(text: &str) -> Option<Vec<PageColumn>> {
 }
 
 /// `bom.page.columns`: the ruled BOM page's columns, as words in order (`item, tag, description, maker, part_number,
-/// supplier, article, qty, unit` built in; `location` and `function` can be added).
+/// supplier, article, qty, order, unit` built in; `location` and `function` can be added).
 pub(crate) static PAGE_COLUMNS: Entry =
     entry("bom.page.columns", "BOM page columns", Kind::Parsed { max_chars: 200, parse: |s| page_columns_words(s).is_some() });
 
@@ -396,6 +445,9 @@ pub(crate) static ENTRIES: &[&Entry] = &[
     &LINES,
     &ITEM_UNIT,
     &SAW_CUT,
+    &ORDER,
+    &CABLES,
+    &WIRES,
     &PAGE_FORM,
     &PAGE_GROUP,
     &PAGE_TAGS,

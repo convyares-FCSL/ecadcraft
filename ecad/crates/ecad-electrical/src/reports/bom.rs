@@ -3,7 +3,7 @@
 //!
 //! # Semantics
 //! - A **part line** is one more part of a device or strip, stored as the component properties
-//!   `part.<n>.part_number | maker | description | article_number | qty | unit | consumable | stock_length | kit | for`, `<n>`
+//!   `part.<n>.part_number | maker | description | article_number | qty | unit | on_bom | stock_length | kit | for`, `<n>`
 //!   1…99 with no leading zero. A line exists when any of its keys is set. The
 //!   device's own `part_number`, `maker`, `description` and `article_number` are line 0, its main
 //!   part.
@@ -21,7 +21,9 @@ use crate::CmdError;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use ecad_model::objects::bom::PackSizes;
 use ecad_model::objects::loose_part::LoosePart;
+use ecad_model::objects::parts::OnBom;
 use ecad_model::{DeviceId, Document, LoosePartId, ObjectRef, Op, Properties};
 use serde_json::{Value, json};
 
@@ -71,7 +73,7 @@ pub enum Field {
     ArticleNumber,
     /// Who the line is ordered from.
     Supplier,
-    /// Pieces per pack: the line's quantity then counts packs.
+    /// The sizes it is sold in (`1, 5, 10`).
     Pack,
     Qty,
     Unit,
@@ -79,8 +81,8 @@ pub enum Field {
     For,
     /// On a connector, the half the line belongs to (`s` or `p`).
     Half,
-    /// Whether the line is listed with the Consumables (`yes` or `no`).
-    Consumable,
+    /// Where the BOM lists the line (`listed`, `consumables` or `left_out`).
+    OnBom,
     /// The length one piece is sold in, in metres.
     StockLength,
 }
@@ -98,7 +100,7 @@ impl Field {
         Field::Kit,
         Field::For,
         Field::Half,
-        Field::Consumable,
+        Field::OnBom,
         Field::StockLength,
     ];
 
@@ -116,7 +118,7 @@ impl Field {
             Field::Kit => "kit",
             Field::For => "for",
             Field::Half => "half",
-            Field::Consumable => "consumable",
+            Field::OnBom => "on_bom",
             Field::StockLength => "stock_length",
         }
     }
@@ -153,23 +155,29 @@ pub(crate) fn field_words() -> String {
 
 // ---------------------------------------------------------------- quantities
 
-/// A pack size as typed: a whole number of pieces, 1 to [`ecad_model::objects::loose_part::MAX_PACK`].
+/// Pack sizes as typed: `10`, or several with commas between them (`1, 5, 10`), each a whole number of pieces or metres,
+/// 1 to [`ecad_model::objects::loose_part::MAX_PACK`]. Blank: none.
 ///
 /// # Errors
 /// Anything else, in words.
-pub fn parse_pack(text: &str) -> Result<ecad_model::objects::loose_part::Pack, CmdError> {
-    use ecad_model::objects::loose_part::MAX_PACK;
-    ecad_model::naming::words::uint_canonical(text.trim(), MAX_PACK)
-        .and_then(ecad_model::objects::loose_part::Pack::new)
-        .ok_or_else(|| CmdError::refused(format!("A pack is a whole number of pieces, 1 to {MAX_PACK}.")))
+pub fn parse_packs(text: &str) -> Result<PackSizes, CmdError> {
+    PackSizes::parse(text).ok_or_else(|| CmdError::refused(pack_words()))
 }
 
-/// A tick as typed: `yes` or `no` (`on`, `off`, `true`, `false`).
+/// What a pack size may be, in words.
+pub(crate) fn pack_words() -> String {
+    use ecad_model::objects::bom::MAX_PACK_SIZES;
+    use ecad_model::objects::loose_part::MAX_PACK;
+    format!("Pack sizes are whole numbers, 1 to {MAX_PACK}, with commas between them (1, 5, 10), at most {MAX_PACK_SIZES}.")
+}
+
+/// Where the BOM lists a part, as typed: `listed`, `consumables` or `left_out`.
 ///
 /// # Errors
 /// Any other word.
-pub(crate) fn parse_tick(text: &str) -> Result<bool, CmdError> {
-    ecad_model::naming::words::flag(text).ok_or_else(|| CmdError::refused("`consumable` is yes or no."))
+pub(crate) fn parse_on_bom(text: &str) -> Result<OnBom, CmdError> {
+    <OnBom as ecad_model::Word>::parse(text.trim())
+        .ok_or_else(|| CmdError::refused(format!("`on_bom` is {}.", <OnBom as ecad_model::Word>::WORDS.join(", "))))
 }
 
 /// A stock length as typed, in metres: `2`, `2.5`, `2,5` or `2.5 m`.
@@ -482,12 +490,12 @@ pub struct Line {
     pub description: Option<String>,
     pub article_number: Option<String>,
     pub supplier: Option<String>,
-    /// Pieces per pack: `qty` counts packs.
-    pub pack: Option<ecad_model::objects::loose_part::Pack>,
+    /// The sizes it is sold in.
+    pub packs: PackSizes,
     pub qty: Qty,
     pub metres: bool,
-    /// Whether it is listed with the Consumables, when that was chosen.
-    pub consumable: Option<bool>,
+    /// Where the BOM lists it, when that was chosen.
+    pub on_bom: Option<OnBom>,
     /// The length one piece is sold in, in metres.
     pub stock_length: Option<Qty>,
     pub kit: Option<String>,
@@ -527,8 +535,8 @@ pub fn lines(props: &Properties) -> (Vec<Line>, Vec<String>) {
                     Field::Description => line.description = clean(Some(v)),
                     Field::ArticleNumber => line.article_number = clean(Some(v)),
                     Field::Supplier => line.supplier = clean(Some(v)),
-                    Field::Pack => match parse_pack(v) {
-                        Ok(p) => line.pack = Some(p),
+                    Field::Pack => match parse_packs(v) {
+                        Ok(p) => line.packs = p,
                         Err(_) => note(k, &mut bad),
                     },
                     Field::Kit => line.kit = clean(Some(v)),
@@ -538,8 +546,8 @@ pub fn lines(props: &Properties) -> (Vec<Line>, Vec<String>) {
                         "p" | "P" => line.half = Some(crate::symbols::Side::Plug),
                         _ => note(k, &mut bad),
                     },
-                    Field::Consumable => match parse_tick(v) {
-                        Ok(t) => line.consumable = Some(t),
+                    Field::OnBom => match parse_on_bom(v) {
+                        Ok(t) => line.on_bom = Some(t),
                         Err(_) => note(k, &mut bad),
                     },
                     Field::StockLength => match parse_stock_length(v) {
@@ -606,10 +614,12 @@ pub struct PartSetRow {
     pub description: Option<String>,
     pub article_number: Option<String>,
     pub supplier: Option<String>,
-    /// Pieces per pack: `qty` then counts packs.
+    /// The sizes it is sold in, `1, 5, 10`.
     pub pack: Option<String>,
-    /// Whether it is listed with the Consumables: the tick, or what the thing is.
-    pub consumable: bool,
+    /// Where the BOM lists it: as chosen, else as what the thing is.
+    pub on_bom: OnBom,
+    /// Where it is listed with nothing chosen.
+    pub on_bom_unset: OnBom,
     /// The length one piece is sold in, in metres.
     pub stock_length: Option<String>,
     /// Whether it is counted in metres, so may have a stock length.
@@ -618,10 +628,14 @@ pub struct PartSetRow {
     pub note: Option<String>,
 }
 
-/// Whether device `d`'s main part is listed with the Consumables: its tick, else whether it is a busbar.
-pub(crate) fn main_consumable(d: &ecad_model::Device) -> bool {
-    let ticked = d.main.as_deref().and_then(|m| m.consumable);
-    ticked.unwrap_or(matches!(d.device_type, ecad_model::objects::devices::DeviceType::Busbar(_)))
+/// Where the BOM lists device `d`'s main part with nothing chosen: a busbar with the Consumables.
+fn main_unset(d: &ecad_model::Device) -> OnBom {
+    if matches!(d.device_type, ecad_model::objects::devices::DeviceType::Busbar(_)) { OnBom::Consumables } else { OnBom::Listed }
+}
+
+/// Where the BOM lists device `d`'s main part: as chosen, else as what it is.
+pub(crate) fn main_on_bom(d: &ecad_model::Device) -> OnBom {
+    d.main.as_deref().and_then(|m| m.on_bom).unwrap_or_else(|| main_unset(d))
 }
 
 /// Whether something to buy is typed on device `d`: its own part, a further line or a connector half's part, or it is a
@@ -660,8 +674,9 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
         description: clean(comp.description.as_ref()),
         article_number: clean(comp.article_number()),
         supplier: clean(main.and_then(|m| m.supplier())),
-        pack: main.and_then(|m| m.pack).map(|p| p.to_string()),
-        consumable: main_consumable(comp),
+        pack: main.map(|m| &m.packs).filter(|p| !p.is_empty()).map(ToString::to_string),
+        on_bom: main_on_bom(comp),
+        on_bom_unset: main_unset(comp),
         stock_length: main.and_then(|m| m.stock_length).map(|l| l.to_string()),
         metres,
         note: None,
@@ -685,8 +700,9 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
             description: l.description,
             article_number: l.article_number,
             supplier: l.supplier,
-            pack: l.pack.map(|p| p.to_string()),
-            consumable: l.consumable == Some(true),
+            pack: (!l.packs.is_empty()).then(|| l.packs.to_string()),
+            on_bom: l.on_bom.unwrap_or(OnBom::Listed),
+            on_bom_unset: OnBom::Listed,
             stock_length: l.stock_length.map(|l| l.to_string()),
             metres: l.metres,
             note,
@@ -745,12 +761,11 @@ fn field_value(doc: &Document, c: DeviceId, f: Field, value: Option<&str>, metre
         Field::ArticleNumber | Field::Supplier => plain(key, value, MAX_ARTICLE_CHARS),
         Field::Pack => match value.map(str::trim).filter(|v| !v.is_empty()) {
             None => Ok(None),
-            Some(_) if metres => Err(CmdError::refused("A line counted in metres comes in no pack.")),
-            Some(v) => parse_pack(v).map(|p| Some(p.to_string())),
+            Some(v) => parse_packs(v).map(|p| (!p.is_empty()).then(|| p.to_string())),
         },
-        Field::Consumable => match value.map(str::trim).filter(|v| !v.is_empty()) {
+        Field::OnBom => match value.map(str::trim).filter(|v| !v.is_empty()) {
             None => Ok(None),
-            Some(v) => parse_tick(v).map(|t| Some(ecad_model::naming::words::flag_word(t).to_string())),
+            Some(v) => parse_on_bom(v).map(|t| Some(ecad_model::Word::word(t).to_string())),
         },
         Field::StockLength => match value.map(str::trim).filter(|v| !v.is_empty()) {
             None => Ok(None),
@@ -837,6 +852,31 @@ pub(crate) fn rating_column_label(word: &str) -> &'static str {
         }
     }
     best.unwrap_or("Rating")
+}
+
+/// How the BOM is made, chosen when it is: what its Order qty proposes, and which wires and cables it lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Setup {
+    pub order: defaults::bom::OrderBy,
+    pub cables: defaults::bom::CablesOnBom,
+    pub wires: defaults::bom::WiresOnBom,
+}
+
+impl Setup {
+    /// The project's, else its company standard's.
+    pub fn of(doc: &Document) -> Setup {
+        let at = Scope::project();
+        Setup {
+            order: ecad_model::registry::resolve(doc, &defaults::bom::ORDER, at).choice().unwrap_or_default(),
+            cables: ecad_model::registry::resolve(doc, &defaults::bom::CABLES, at).choice().unwrap_or_default(),
+            wires: ecad_model::registry::resolve(doc, &defaults::bom::WIRES, at).choice().unwrap_or_default(),
+        }
+    }
+
+    /// Whether the Order qty proposes packs.
+    pub fn packs(self) -> bool {
+        self.order == defaults::bom::OrderBy::Packs
+    }
 }
 
 /// How the ruled BOM page is set up (`bom.page.*`).

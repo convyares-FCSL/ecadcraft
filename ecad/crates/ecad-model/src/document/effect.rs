@@ -137,6 +137,8 @@ pub enum Effect<'a> {
     },
     /// Which checks are on, or which findings are ignored, changed (`SetCheckSwitch`, `SetIgnore`).
     CheckChoice,
+    /// The Order qty of a BOM row was typed, changed or cleared (`SetBomOrder`).
+    BomOrder,
     /// The project's own data changed (`ModifyProject`).
     Project {
         before: &'a Project,
@@ -202,6 +204,7 @@ pub enum EffectKind {
     Standard,
     FieldRule,
     CheckChoice,
+    BomOrder,
     Project,
     DeviceLink,
     Aid,
@@ -213,7 +216,7 @@ pub enum EffectKind {
 
 impl EffectKind {
     /// Every kind, in declaration order.
-    pub const ALL: [EffectKind; 26] = [
+    pub const ALL: [EffectKind; 27] = [
         EffectKind::Page,
         EffectKind::Layer,
         EffectKind::Item,
@@ -240,6 +243,7 @@ impl EffectKind {
         EffectKind::Underlay,
         EffectKind::FieldRule,
         EffectKind::CheckChoice,
+        EffectKind::BomOrder,
     ];
 
     fn bit(self) -> u32 {
@@ -318,6 +322,7 @@ impl Effect<'_> {
             Effect::Standard { .. } => EffectKind::Standard,
             Effect::FieldRule { .. } => EffectKind::FieldRule,
             Effect::CheckChoice => EffectKind::CheckChoice,
+            Effect::BomOrder => EffectKind::BomOrder,
             Effect::Project { .. } => EffectKind::Project,
             Effect::DeviceLink { .. } => EffectKind::DeviceLink,
             Effect::Aid { .. } => EffectKind::Aid,
@@ -477,6 +482,7 @@ fn classify(op: &Op) -> Effect<'_> {
         Op::SetStandard { before, after } => Effect::Standard { before: before.as_ref(), after: after.as_ref() },
         Op::SetFieldRule { at, field, .. } => Effect::FieldRule { at: *at, field: *field },
         Op::SetCheckSwitch { .. } | Op::SetIgnore { .. } => Effect::CheckChoice,
+        Op::SetBomOrder { .. } => Effect::BomOrder,
         Op::ModifyProject { before, after } => Effect::Project { before, after },
         Op::AddDeviceLink { id, link } => Effect::DeviceLink { id: *id, before: None, after: Some(link) },
         Op::RemoveDeviceLink { id, link } => Effect::DeviceLink { id: *id, before: Some(link), after: None },
@@ -526,6 +532,7 @@ fn fold_key(e: &Effect<'_>, remove: bool) -> Option<Open> {
         | Effect::Standard { .. }
         | Effect::FieldRule { .. }
         | Effect::CheckChoice
+        | Effect::BomOrder
         | Effect::Project { .. }
         | Effect::DeviceLink { .. }
         | Effect::Aid { .. }

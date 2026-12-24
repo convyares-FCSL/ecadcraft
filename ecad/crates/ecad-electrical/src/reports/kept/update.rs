@@ -49,6 +49,9 @@ impl ReportModels {
             self.view = BomView::of(doc);
             self.saw_cut = bom::saw_cut(doc);
         }
+        if scope.orders || scope.lists || !scope.renamed.is_empty() {
+            self.set_orders(doc);
+        }
         for k in &scope.potentials {
             scope.wires.extend(self.by_potential.get(k).into_iter().flatten().copied());
         }
@@ -200,6 +203,7 @@ impl ReportModels {
         }
         self.last_work = work;
         self.revision += 1;
+        self.refresh_order_checks(doc);
     }
 
     /// Verify mode: the kept strips against a rebuild on `doc`; a
@@ -240,7 +244,7 @@ impl ReportModels {
                 count_down(&mut self.loc_rows, &lk);
             }
             remove_from(&mut self.by_part, &pk, &sort);
-            if e.line == 0 || e.consumable {
+            if e.line == 0 || e.consumable() {
                 let nk = (lk.clone(), self.nested_key(&e, &pk));
                 if remove_from(&mut self.nested, &nk, &sort) {
                     count_down(&mut self.loc_nested_rows, &lk);
@@ -281,8 +285,15 @@ impl ReportModels {
     /// The nested layout's row key of main part, item or consumable `e`: a device with part lines is a row of
     /// its own (its lines follow it). The Consumables are one row per part, never under a device.
     pub(super) fn nested_key(&self, e: &Entry, pk: &PartKey) -> PartKey {
-        let has_lines = !e.consumable && self.entries.range((e.owner, 1)..=(e.owner, u8::MAX)).any(|(_, l)| !l.consumable);
+        let has_lines = !e.consumable() && self.entries.range((e.owner, 1)..=(e.owner, u8::MAX)).any(|(_, l)| !l.consumable());
         if has_lines { pk.alone((e.owner, 0)) } else { pk.clone() }
+    }
+
+    /// Put `e` into the rows and counts, when it is one.
+    fn extend_entry(&mut self, e: Option<Entry>) {
+        if let Some(e) = e {
+            self.add_entry(e);
+        }
     }
 
     /// Put entry `e` into the rows and counts.
@@ -294,7 +305,7 @@ impl ReportModels {
         }
         group.insert(sort.clone());
         self.by_part.entry(pk.clone()).or_default().insert(sort.clone());
-        if e.line == 0 || e.consumable {
+        if e.line == 0 || e.consumable() {
             let nk = (lk.clone(), self.nested_key(&e, &pk));
             let group = self.nested.entry(nk).or_default();
             if group.is_empty() {
@@ -345,6 +356,7 @@ impl ReportModels {
         let mut inserts = 0;
         let mut entries = Vec::new();
         for l in &lines {
+            let Some(section) = section_of(l.on_bom.unwrap_or(OnBom::Listed)) else { continue };
             let (have, missing): (Vec<String>, Vec<String>) = l.subs.iter().cloned().partition(|s| subs_has(&subs, s));
             covered.extend(l.subs.iter().map(String::as_str));
             inserts += usize::from(l.for_text.is_some() || fuse_terminal_block);
@@ -361,11 +373,11 @@ impl ReportModels {
                 part_number: l.part_number.clone(),
                 article_number: l.article_number.clone(),
                 supplier: l.supplier.clone(),
-                pack: l.pack,
+                packs: l.packs.clone(),
                 ratings: Vec::new(),
                 qty: l.qty,
                 metres: l.metres,
-                consumable: l.consumable == Some(true),
+                section,
                 stock: l.stock_length.filter(|_| l.metres),
                 kit: l.kit.clone(),
                 subs: have,
@@ -427,6 +439,7 @@ impl ReportModels {
             self.item_functions.insert(id, f);
         }
         for line in p.bom_lines() {
+            let Some(section) = section_of(line.on_bom.unwrap_or(OnBom::Listed)) else { continue };
             self.add_entry(Entry {
                 owner: Owner::Loose(id),
                 line: 0,
@@ -439,11 +452,11 @@ impl ReportModels {
                 part_number: clean(line.part_number),
                 article_number: clean(line.article_number),
                 supplier: clean(line.supplier),
-                pack: line.pack,
+                packs: line.packs,
                 ratings: Vec::new(),
                 qty: Qty(line.qty.0),
                 metres: line.unit == ItemUnit::Metres,
-                consumable: line.consumable == Some(true),
+                section,
                 stock: line.stock_length.filter(|_| line.unit == ItemUnit::Metres).map(|q| Qty(q.0)),
                 kit: None,
                 subs: Vec::new(),
@@ -461,12 +474,12 @@ impl ReportModels {
             return;
         };
         if !e.part.is_bought() {
-            self.set_panel_no_part(doc, Owner::Enclosure(id), Some(id), true);
+            self.set_panel_no_part(doc, Owner::Enclosure(id), Some(id), e.part.on_bom != Some(OnBom::LeftOut));
             return;
         }
         self.set_panel_no_part(doc, Owner::Enclosure(id), Some(id), false);
         let location = code_of(doc, Aspect::Location, &e.location.hex());
-        self.add_entry(panel_entry(Owner::Enclosure(id), location, crate::panel::enclosure_description(e), &e.part, Qty::ONE, false));
+        self.extend_entry(panel_entry(Owner::Enclosure(id), location, crate::panel::enclosure_description(e), &e.part, Qty::ONE, false));
     }
 
     /// Notes whether `owner` (an enclosure or panel item, of enclosure `at`; `None`: gone) has nothing bought. The
@@ -516,7 +529,7 @@ impl ReportModels {
         };
         // Nothing bought: no row, a Checks row instead.
         if !part.is_bought() {
-            self.set_panel_no_part(doc, Owner::PanelItem(id), Some(it.enclosure), true);
+            self.set_panel_no_part(doc, Owner::PanelItem(id), Some(it.enclosure), part.on_bom != Some(OnBom::LeftOut));
             return;
         }
         self.set_panel_no_part(doc, Owner::PanelItem(id), Some(it.enclosure), false);
@@ -530,7 +543,7 @@ impl ReportModels {
             .into_iter()
             .map(|d| crate::devices::tags::tag_shown_of(doc, d).unwrap_or_else(|| "?".into()))
             .collect();
-        self.add_entry(Entry { spans, ..panel_entry(Owner::PanelItem(id), location, description, part, qty, true) });
+        self.extend_entry(panel_entry(Owner::PanelItem(id), location, description, part, qty, true).map(|e| Entry { spans, ..e }));
         if let Some(page) = self.cut_too_long.get_mut(&(Owner::PanelItem(id), 0)) {
             *page = crate::panel::page_of(doc, it.enclosure);
         }
@@ -567,6 +580,7 @@ impl ReportModels {
         // A BOM lists what is bought: a half or a main part that names nothing to buy has no row, and the device is a
         // Checks row instead.
         let bought = comp.main.as_deref().is_some_and(ecad_model::objects::parts::PartLine::is_bought);
+        let on = bom::main_on_bom(comp);
         let mut unbought = false;
         let mut twice = false;
         if connector {
@@ -588,7 +602,8 @@ impl ReportModels {
         if twice {
             self.whole_and_halves.insert(c);
         }
-        let unbought = unbought && named;
+        // One left out buys nothing on purpose.
+        let unbought = unbought && named && on != OnBom::LeftOut;
         if unbought != self.no_part.contains(&c) {
             if unbought {
                 self.no_part.insert(c);
@@ -599,7 +614,7 @@ impl ReportModels {
         }
         // A strip has one BOM row per terminal type, from the strip model; its
         // part lines are entries like a device's.
-        let main = comp.main.as_deref().filter(|_| !strip && bought).map(|part| Entry {
+        let main = comp.main.as_deref().filter(|_| !strip && bought).zip(section_of(on)).map(|(part, section)| Entry {
             owner: Owner::Device(c),
             line: 0,
             tag: row.tag.clone(),
@@ -615,11 +630,11 @@ impl ReportModels {
             part_number: row.part_number.clone(),
             article_number: row.article_number.clone(),
             supplier: clean(comp.supplier()),
-            pack: part.pack,
+            packs: part.packs.clone(),
             ratings: comp.device_type.rating_parts(),
             qty: Qty(part.count().0),
             metres: part.counted_in() == ecad_model::objects::loose_part::ItemUnit::Metres,
-            consumable: bom::main_consumable(comp),
+            section,
             stock: part.stock_length.filter(|_| part.counted_in() == ecad_model::objects::loose_part::ItemUnit::Metres).map(|q| Qty(q.0)),
             kit: None,
             subs: Vec::new(),
@@ -703,16 +718,7 @@ impl ReportModels {
             let n = ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, &id);
             (id, n)
         });
-        let part = draw.category.as_ref().and_then(|id| {
-            let f = |k: &str| {
-                ecad_model::registry::styles::field_of(doc, &crate::styles::wire::CATALOGUE, id, k, None)
-                    .and_then(|r| crate::styles::wire::filled(&r))
-            };
-            let pn = f("part_number")?;
-            let allowance =
-                ecad_model::registry::styles::field_of(doc, &crate::styles::wire::CATALOGUE, id, "allowance", None).map_or(0.0, |r| r.number());
-            Some((pn, f("maker"), f("description"), allowance))
-        });
+        let part = draw.category.as_ref().and_then(|id| crate::reports::supply::WirePart::of(doc, id));
         let cores = crate::reports::cores_of_wire(doc, w);
         let cable = cores.iter().map(|(_, tag, core)| format!("{tag} core {core}")).collect::<Vec<_>>().join(", ");
         // A wire between two terminals of one strip is a bridge.
@@ -746,6 +752,7 @@ impl ReportModels {
                 colour_own,
                 cross_section_own,
                 part,
+                length: cond.length.map(|l| Qty(l.0)),
                 cable,
                 busbar,
                 page,
@@ -801,7 +808,7 @@ impl ReportModels {
             // Its cores land in one place, or it has no location.
             let location = crate::cables::planned(doc, k, side, Aspect::Location).or_else(|| drawn.clone().filter(|l| !l.contains(", ")));
             let spans = vec![row.tag.clone().unwrap_or_else(|| "?".into())];
-            self.add_entry(Entry { spans, ..panel_entry(owner, location, glands::bom_words(doc, &id), &part, Qty::ONE, false) });
+            self.extend_entry(panel_entry(owner, location, glands::bom_words(doc, &id), &part, Qty::ONE, false).map(|e| Entry { spans, ..e }));
         }
     }
 
@@ -867,6 +874,8 @@ impl ReportModels {
                 maker: part(crate::cables::CableField::Maker),
                 description: clean(cab.description()).or_else(|| part(crate::cables::CableField::Description)),
                 part_number: part(crate::cables::CableField::PartNumber),
+                type_description: part(crate::cables::CableField::Description),
+                buys: crate::reports::supply::CableBuys::of(doc, k),
                 length: cab.length.map(|l| l.to_string()),
                 designation: p("designation"),
                 go,
@@ -904,11 +913,14 @@ impl ReportModels {
     }
 }
 
-/// The entry of something a panel layout draws, or of a gland.
+/// The entry of something a panel layout draws, or of a gland; `None` for one left out of the BOM.
 fn panel_entry(
     owner: Owner, location: Option<String>, description: String, part: &ecad_model::objects::parts::PartLine, qty: Qty, metres: bool,
-) -> Entry {
-    Entry {
+) -> Option<Entry> {
+    // What a layout draws and somebody cuts; an enclosure and a gland are neither.
+    let own = if matches!(owner, Owner::PanelItem(_)) { OnBom::Consumables } else { OnBom::Listed };
+    let section = section_of(part.on_bom.unwrap_or(own))?;
+    Some(Entry {
         owner,
         line: 0,
         tag: String::new(),
@@ -921,15 +933,14 @@ fn panel_entry(
         part_number: clean(part.part_number()),
         article_number: clean(part.order_code()),
         supplier: clean(part.supplier()),
-        pack: part.pack,
+        packs: part.packs.clone(),
         ratings: Vec::new(),
         qty,
         metres,
-        // What a layout draws and somebody cuts; an enclosure and a gland are neither.
-        consumable: part.consumable.unwrap_or(matches!(owner, Owner::PanelItem(_))),
+        section,
         stock: part.stock_length.filter(|_| metres).map(|q| Qty(q.0)),
         kit: None,
         subs: Vec::new(),
         missing: Vec::new(),
-    }
+    })
 }

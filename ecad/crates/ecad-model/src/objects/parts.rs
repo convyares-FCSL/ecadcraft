@@ -8,8 +8,8 @@
 //! - A [`PartRef`] is a company's code for an item: the manufacturer and its part number, or a supplier and its
 //!   order code (either may be blank; a user may type `generic`).
 //! - A [`PartLine`] is one thing to buy: who makes it (`made_by`), who it is bought from (`bought_from`), what it
-//!   is in words, how many and in what unit, and the pack size when it is bought in packs (the quantity then
-//!   counts packs).
+//!   is in words, how many and in what unit, and the pack sizes it is sold in ([`crate::objects::bom::PackSizes`]). The
+//!   quantity always counts the unit; what to order in packs is the BOM's.
 //! - A device has a main part (`None`: no part chosen yet, its own slot) and [`Accessory`] lines; an accessory may
 //!   come from another maker. There is no shared manufacturer at device level, and nothing fills a company in
 //!   silently.
@@ -20,16 +20,18 @@
 //!   not the default has one); a part number of its own takes them only when the default has the same one. The defaults are stored apart; nothing copies
 //!   them into the part.
 //! - A part cut from stock or used up in the work (DIN rail, ferrules, cable ties) is a **consumable**, listed in the
-//!   BOM's own group for them. `consumable` is the choice typed on the line; blank, what the thing is says it (a rail, a
-//!   trunking run and a busbar are, anything else is not).
+//!   BOM's own group for them; a part somebody else buys is left out of the BOM. `on_bom` is the choice made on the line
+//!   ([`OnBom`]); blank, what the thing is says it (a rail, a trunking run and a busbar are consumables, a cable is listed
+//!   as its type and the BOM's setup say, anything else is listed).
 //! - `stock_length` is the length one piece is sold in, in metres: a part counted by its length is then bought in whole
 //!   pieces. It means nothing for a part counted in pieces.
 //! - `company` is text; a typed company list may replace it later, in this one place.
 
 use serde::{Deserialize, Serialize};
 
+use crate::objects::bom::PackSizes;
 use crate::objects::devices::PartText;
-use crate::objects::loose_part::{ItemUnit, MAX_PACK, MAX_QTY_MILLI, Pack, Qty};
+use crate::objects::loose_part::{ItemUnit, MAX_QTY_MILLI, Qty};
 
 /// The most characters a part's description has: room for a full catalogue description.
 pub const MAX_PART_DESCRIPTION: usize = 255;
@@ -79,17 +81,32 @@ pub struct PartLine {
     pub quantity: Option<Qty>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit: Option<ItemUnit>,
-    /// Pieces per pack, when it is bought in packs: `quantity` then counts packs.
+    /// The sizes it is sold in, in what `quantity` counts; left out when not known.
+    #[serde(default, skip_serializing_if = "PackSizes::is_empty")]
+    pub packs: PackSizes,
+    /// Where the BOM lists it; blank: what the thing is says it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pack: Option<Pack>,
-    /// Whether the BOM lists it with the Consumables; blank: what the thing is says it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub consumable: Option<bool>,
+    pub on_bom: Option<OnBom>,
     /// The length of one piece as sold, in metres, for a part cut to length.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock_length: Option<Qty>,
 }
 
+crate::word_enum! {
+    /// Where the BOM lists a part, once somebody chose.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum OnBom {
+        /// With the parts.
+        Listed,
+        /// With the Consumables.
+        Consumables,
+        /// Nowhere: somebody else buys it, or it is there already.
+        LeftOut,
+    }
+}
+
+/// What the tick that puts a part on the BOM is called (an English key; docs/reference/fields.md).
+pub const INCLUDE: &str = "Include in BOM";
 /// What the tick that lists a part with the Consumables is called (an English key; docs/reference/fields.md).
 pub const CONSUMABLE: &str = "Consumable";
 /// What the length one piece is sold in is called.
@@ -185,8 +202,8 @@ impl PartLine {
             description: self.description.clone().or_else(|| named.description.clone()),
             quantity: self.quantity.or(default.quantity),
             unit: self.unit.or(default.unit),
-            pack: self.pack.or(default.pack),
-            consumable: self.consumable.or(default.consumable),
+            packs: if self.packs.is_empty() { default.packs.clone() } else { self.packs.clone() },
+            on_bom: self.on_bom.or(default.on_bom),
             stock_length: self.stock_length.or(named.stock_length),
         }
     }
@@ -207,14 +224,14 @@ impl PartLine {
             PartField::Description => self.description.is_some(),
             PartField::Quantity => self.quantity.is_some(),
             PartField::Unit => self.unit.is_some(),
-            PartField::Pack => self.pack.is_some(),
-            PartField::Consumable => self.consumable.is_some(),
+            PartField::Pack => !self.packs.is_empty(),
+            PartField::OnBom => self.on_bom.is_some(),
             PartField::StockLength => self.stock_length.is_some(),
         }
     }
 
-    /// Why it is not well formed, if it is not: a quantity out of range, pieces that are not whole, a pack too large
-    /// or not of pieces. (Blank fields are well formed: Checks judge completeness.)
+    /// Why it is not well formed, if it is not: a quantity out of range, pieces that are not whole, a pack too
+    /// large. (Blank fields are well formed: Checks judge completeness.)
     pub fn problem(&self) -> Option<String> {
         let unit = self.counted_in();
         if let Some(q) = self.quantity {
@@ -228,12 +245,7 @@ impl PartLine {
         if let Some(l) = self.stock_length.filter(|l| l.0 == 0 || l.0 > MAX_QTY_MILLI) {
             return Some(format!("a stock length of {l} m is out of range (more than 0, at most 9999)"));
         }
-        if let Some(p) = self.pack
-            && (p.get() > MAX_PACK || unit != ItemUnit::Pcs)
-        {
-            return Some(format!("a pack of {p} is more than {MAX_PACK} pieces, or not of pieces"));
-        }
-        None
+        self.packs.problem()
     }
 }
 
@@ -249,7 +261,7 @@ crate::word_enum! {
         Quantity,
         Unit,
         Pack,
-        Consumable,
+        OnBom,
         StockLength,
     }
 }

@@ -135,6 +135,7 @@ impl Scope {
             | Effect::Standard { .. }
             | Effect::FieldRule { .. }
             | Effect::CheckChoice
+            | Effect::BomOrder
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }
@@ -184,6 +185,7 @@ impl Scope {
             | Effect::Standard { .. }
             | Effect::FieldRule { .. }
             | Effect::CheckChoice
+            | Effect::BomOrder
             | Effect::Project { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }

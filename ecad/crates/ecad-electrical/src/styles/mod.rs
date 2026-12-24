@@ -18,13 +18,14 @@
 
 use std::collections::BTreeSet;
 
+use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::parts::{PartLine, PartRef};
 use ecad_model::objects::styles::{self as ms, MAX_STYLES_PER_CATALOGUE, StyleBody, StyleCatalogue, StyleLayer, StyleRecord, StyleRef};
 use ecad_model::{Document, ObjectRef, Op, PageId, Subject, Word};
 
-use ecad_model::registry::Scope;
 use ecad_model::registry::data::Registry;
-use ecad_model::registry::styles::{Catalogue, Count, Reach, chosen, exists, name};
+use ecad_model::registry::styles::{Catalogue, Count, Field, Reach, chosen, exists, name};
+use ecad_model::registry::{Kind, Scope};
 
 use crate::CmdError;
 
@@ -231,6 +232,53 @@ pub fn with_fields(
 /// The keys of a style's part ([`PartLine`]), in the words the lists use.
 pub(crate) const PART_KEYS: [&str; 5] = ["maker", "part_number", "supplier", "article_number", "description"];
 
+/// The pack sizes a wire or cable type is sold in, in metres (one of `cable`'s premade cables: in pieces).
+pub(crate) const fn pack_field() -> Field {
+    Field {
+        key: "pack",
+        label: FieldId::PartPack.label(),
+        kind: Kind::Parsed { max_chars: 120, parse: |s| ecad_model::objects::bom::PackSizes::parse(s).is_some() },
+        slot: ecad_model::registry::data::Slot::new(&crate::defaults::data::DATA),
+        over: None,
+    }
+}
+
+/// Whether the BOM lists what is of the type; blank: as the BOM's setup says.
+pub(crate) const fn on_bom_field() -> Field {
+    Field {
+        key: "on_bom",
+        label: ecad_model::objects::parts::INCLUDE,
+        kind: Kind::Flag,
+        slot: ecad_model::registry::data::Slot::new(&crate::defaults::data::DATA),
+        over: None,
+    }
+}
+
+/// The pack sizes `value` lists (blank: none).
+///
+/// # Errors
+/// Anything but whole numbers with commas between them, in words.
+pub(crate) fn packs_of(value: Option<&str>) -> Result<ecad_model::objects::bom::PackSizes, CmdError> {
+    value.map_or_else(|| Ok(Default::default()), crate::reports::bom::parse_packs)
+}
+
+/// The tick `value` says (blank: none).
+///
+/// # Errors
+/// Any word but yes and no.
+pub(crate) fn include_of(value: Option<&str>) -> Result<Option<bool>, CmdError> {
+    let read = |v: &str| {
+        ecad_model::naming::words::flag(v).ok_or_else(|| CmdError::refused(format!("{} is yes or no.", ecad_model::objects::parts::INCLUDE)))
+    };
+    value.map(str::trim).filter(|v| !v.is_empty()).map(read).transpose()
+}
+
+/// [`include_of`]'s tick as where the BOM lists a part.
+pub(crate) fn listed(tick: bool) -> ecad_model::objects::parts::OnBom {
+    use ecad_model::objects::parts::OnBom;
+    if tick { OnBom::Listed } else { OnBom::LeftOut }
+}
+
 /// The text part field `key` of `part` holds.
 pub(crate) fn part_text<'a>(part: &'a PartLine, key: &str) -> Option<&'a str> {
     match key {
@@ -283,6 +331,8 @@ pub(crate) fn part_line(text: impl Fn(&str) -> Option<String>) -> PartLine {
         made_by: side("maker", "part_number"),
         bought_from: side("supplier", "article_number"),
         description: text("description").and_then(|v| v.parse().ok()),
+        packs: text("pack").and_then(|v| ecad_model::objects::bom::PackSizes::parse(&v)).unwrap_or_default(),
+        on_bom: text("on_bom").and_then(|v| ecad_model::naming::words::flag(&v)).map(listed),
         ..PartLine::default()
     }
 }

@@ -51,6 +51,12 @@ pub struct StrippartParams {
     /// What it is, in words.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub description: Option<Option<String>>,
+    /// The sizes it is sold in, `10` or `1, 5, 10` (null: none of its own).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub pack: Option<Option<String>>,
+    /// Where the BOM lists it (null: as its default says, else with the parts).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub on_bom: Option<Option<ecad_model::objects::parts::OnBom>>,
     /// Clear the whole own line before the fields given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clear: Option<bool>,
@@ -68,6 +74,10 @@ pub struct StrippartReply {
     pub supplier: Option<String>,
     pub order_code: Option<String>,
     pub description: Option<String>,
+    /// The sizes it is sold in.
+    pub pack: Option<String>,
+    /// Where the BOM lists it, when that was chosen.
+    pub on_bom: Option<ecad_model::objects::parts::OnBom>,
     /// The fields taken from the default (the project's; a jumper bar's: the strip's jumper part).
     pub inherited: Vec<String>,
     pub changed: bool,
@@ -140,6 +150,12 @@ fn edited(p: &StrippartParams, own: PartLine) -> Result<PartLine, CmdError> {
     line.made_by = (!made.is_blank()).then_some(made);
     line.bought_from = (!bought.is_blank()).then_some(bought);
     line.description = text("description", p.description.clone(), line.description)?;
+    if let Some(v) = &p.pack {
+        line.packs = crate::reports::bom::parse_packs(v.as_deref().unwrap_or_default())?;
+    }
+    if let Some(v) = p.on_bom {
+        line.on_bom = v;
+    }
     Ok(line)
 }
 
@@ -179,6 +195,8 @@ fn reply(doc: &Document, owner: Owner, slot: Slot, changed: bool) -> StrippartRe
         supplier: s(line.supplier()),
         order_code: s(line.order_code()),
         description: line.description.as_ref().map(|d| d.as_str().to_string()),
+        pack: (!line.packs.is_empty()).then(|| line.packs.to_string()),
+        on_bom: line.on_bom,
         inherited,
         changed,
         message,

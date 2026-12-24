@@ -43,6 +43,18 @@ crate::word_enum! {
     }
 }
 
+crate::word_enum! {
+    /// How a cable is supplied, which says how the BOM counts it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+    pub enum Supplied {
+        /// Cut from a reel: bought by the metre.
+        #[default]
+        Reel,
+        /// Bought made up, one piece per cable.
+        Premade,
+    }
+}
+
 /// The most cores a type's explicit colour list names.
 pub const MAX_CORES: usize = 64;
 
@@ -242,6 +254,9 @@ pub struct CableType {
     pub armoured: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outer_diameter: Option<Mm>,
+    /// How it is supplied; blank: cut from a reel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supplied: Option<Supplied>,
 }
 
 impl CableType {
@@ -269,6 +284,9 @@ impl CableType {
         put("description", part.and_then(|p| p.description.as_ref()).map(ToString::to_string));
         put("supplier", part.and_then(|p| p.supplier()).map(str::to_string));
         put("article_number", part.and_then(|p| p.order_code()).map(str::to_string));
+        put("pack", part.filter(|p| !p.packs.is_empty()).map(|p| p.packs.to_string()));
+        put("on_bom", part.and_then(|p| p.on_bom).map(|v| crate::naming::words::flag_word(v != crate::objects::parts::OnBom::LeftOut).to_string()));
+        put("supplied", self.supplied.map(|v| word(&|| crate::naming::words::Word::word(v))));
         put("cores", self.cores.as_ref().map(ToString::to_string));
         put("shield", self.shield.map(|v| word(&|| crate::naming::words::Word::word(v))));
         put("armoured", self.armoured.map(|v| word(&|| crate::naming::words::flag_word(v))));

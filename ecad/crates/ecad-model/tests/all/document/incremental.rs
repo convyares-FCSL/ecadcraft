@@ -457,6 +457,7 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
             after: Some(false),
         },
         Op::SetIgnore { finding: finding(b.comp), before: None, after: Some(ecad_model::objects::checks::Ignore::default()) },
+        Op::SetBomOrder { row: order_row(b.comp), before: None, after: Some(order()) },
         Op::ModifyProject { before: b.project_v.clone(), after: lists(b) },
         Op::AddDeviceLink { id: b.ids.fresh(), link: ecad_model::DeviceLink { kind: ecad_model::LinkKind::AuxiliaryBlock, ..b.link_v } },
         Op::RemoveDeviceLink { id: b.link, link: b.link_v },
@@ -483,6 +484,18 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
         Op::DeleteUnderlay { id: b.underlay, underlay: Box::new(b.underlay_v.clone()) },
         Op::DeletePanelItem { id: b.rail, item: b.rail_v.clone() },
     ]
+}
+
+/// The BOM row of device `c`'s own part, and an order typed on it.
+fn order_row(c: ecad_model::DeviceId) -> Box<ecad_model::objects::bom::BomRowId> {
+    use ecad_model::objects::bom::{BomGroup, BomRowId, RowOwner, RowPart, Section};
+    let part = RowPart::Of { owner: RowOwner::Device(c), description: None };
+    Box::new(BomRowId { section: Section::Parts, group: BomGroup::Project, part })
+}
+
+fn order() -> ecad_model::objects::bom::BomOrder {
+    use ecad_model::objects::bom::{BomOrder, OrderQty, Total};
+    BomOrder { order: OrderQty::parse("2", false).unwrap(), typed_for: Total::new(1000) }
 }
 
 /// A finding about device `d`.
@@ -613,6 +626,7 @@ fn failing(b: &mut Base) -> Vec<Op> {
             after: None,
         },
         Op::SetIgnore { finding: finding(b.comp), before: Some(ecad_model::objects::checks::Ignore::default()), after: None },
+        Op::SetBomOrder { row: order_row(b.comp), before: Some(order()), after: None },
         Op::ModifyProject { before: lists(b), after: ecad_model::Project::default() },
         // The same link again; a link that is not there.
         Op::AddDeviceLink { id: b.ids.fresh(), link: b.link_v },

@@ -5,8 +5,8 @@
 //!   number and how many wires are of it. Wires with no type share the last rows, `(no type)`.
 //! - Only wires to cut count ([`is_cut`]): a cable's core is bought with its cable, a busbar's run with its bar.
 //! - **Run length** sums the lengths typed on its wires and says how many have none (`12.5 + 3 without length`).
-//! - **Estimate** is what the BOM lists for them ([`estimate`]): each wire at its type's allowance, whatever lengths are
-//!   typed; empty when the type has no allowance.
+//! - **Estimate** is what the BOM lists for them ([`super::supply::WireMetres`]): the typed lengths, and the type's
+//!   allowance for each wire with none; empty when neither is known.
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -22,10 +22,10 @@ pub(crate) fn is_cut(doc: &Document, w: WireId) -> bool {
     doc.wires().get(&w).is_some_and(|x| x.busbar.is_none()) && !ecad_model::connectivity::wiring::is_core(doc, w)
 }
 
-/// The metres to buy for wires whose allowances add up to `allowances`: rounded up to 0.5 m, 0 with no allowance.
-pub(crate) fn estimate(allowances: f64) -> Qty {
+/// `metres` rounded up to 0.5 m.
+pub(crate) fn up_to_half(metres: f64) -> Qty {
     // To the millimetre first: a sum a hair over a half metre is not another half.
-    let metres = ((allowances * 1000.0).round() / 500.0).ceil() / 2.0;
+    let metres = ((metres * 1000.0).round() / 500.0).ceil() / 2.0;
     if metres.is_finite() && metres > 0.0 { Qty((metres * 1000.0).round().min(u64::MAX as f64 / 2.0) as u64) } else { Qty(0) }
 }
 
@@ -46,7 +46,7 @@ pub struct WireTypeRow {
     pub length: f64,
     /// How many of its wires have no typed length.
     pub without_length: usize,
-    /// Metres, as the BOM counts them; `None` when its type has no allowance.
+    /// Metres, as the BOM counts them; `None` when no length is typed and its type has no allowance.
     pub estimate: Option<Qty>,
 }
 
@@ -73,7 +73,11 @@ pub fn rows<'a>(doc: &Document, wires: impl IntoIterator<Item = &'a WireRow>) ->
             let text = |k: &str| field(k).and_then(|r| crate::styles::wire::filled(&r)).unwrap_or_default();
             let lengths: Vec<f64> = wires.iter().filter_map(|w| doc.wires().get(w)?.length).map(|q| q.0 as f64 / 1000.0).collect();
             let allowance = field("allowance").map_or(0.0, |r| r.number());
-            let metres = estimate(wires.iter().map(|_| allowance).sum());
+            let mut metres = super::supply::WireMetres::default();
+            for w in &wires {
+                metres.add(doc.wires().get(w).and_then(|w| w.length).map(|q| Qty(q.0)), allowance);
+            }
+            let metres = metres.qty();
             WireTypeRow {
                 wire_type: ty.as_ref().map(|id| ecad_model::registry::styles::name(doc, catalogue, id)),
                 description: text("description"),

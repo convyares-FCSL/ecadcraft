@@ -351,6 +351,8 @@ check_kinds! {
     /// A connector has a part for the whole and parts for its halves: all of them are on the BOM, so it may be bought twice.
     ConnectorPartTwice = "connector-part-twice", Parts, Warning, "Part on a whole connector and on its halves";
     /// A length to cut that is longer than the stock length its part is sold in: it cannot be one piece.
+    /// An Order qty was typed on a BOM row whose Qty is another one now, or that the BOM does not have now.
+    OrderQtyChanged = "order-qty-changed", Parts, Info, "Order qty typed for another Qty";
     CutTooLong = "cut-too-long", Parts, Warning, "Cut longer than its stock length";
     /// Something on the BOM with nothing bought: a device with no main part, a drawn connector half with none, or an
     /// enclosure, rail, trunking run or busbar with none. A BOM lists what is bought, so it has no BOM row; this is

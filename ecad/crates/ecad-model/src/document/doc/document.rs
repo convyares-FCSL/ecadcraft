@@ -59,6 +59,9 @@ pub struct Document {
     /// The ignored findings of Checks.
     #[serde(skip_serializing_if = "BTreeMap::is_empty", with = "crate::objects::checks::as_list")]
     pub(crate) ignored: crate::objects::checks::Ignored,
+    /// The Order qty typed on rows of the BOM.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty", with = "crate::objects::bom::as_list")]
+    pub(crate) bom_orders: crate::objects::bom::BomOrders,
     pub(crate) definitions: BTreeMap<DefinitionId, Definition>,
     pub(crate) settings: ProjectSettings,
     /// Named versions (bookmarks): name → the `seq` it names. History, never pruned.
@@ -119,6 +122,8 @@ pub(super) struct DocumentData {
     device_links: BTreeMap<crate::naming::id::LinkId, crate::objects::user::DeviceLink>,
     #[serde(default, with = "crate::objects::checks::as_list")]
     ignored: crate::objects::checks::Ignored,
+    #[serde(default, with = "crate::objects::bom::as_list")]
+    bom_orders: crate::objects::bom::BomOrders,
     definitions: BTreeMap<DefinitionId, Definition>,
     settings: ProjectSettings,
     #[serde(with = "crate::document::rev::as_points")]
@@ -157,6 +162,7 @@ impl From<DocumentData> for Document {
             underlays,
             device_links,
             ignored,
+            bom_orders,
             definitions,
             settings,
             versions,
@@ -185,6 +191,7 @@ impl From<DocumentData> for Document {
             underlays,
             device_links,
             ignored,
+            bom_orders,
             definitions,
             settings,
             versions,
@@ -223,6 +230,7 @@ impl PartialEq for Document {
             underlays,
             device_links,
             ignored,
+            bom_orders,
             definitions,
             settings,
             versions,
@@ -252,6 +260,7 @@ impl PartialEq for Document {
             && *underlays == other.underlays
             && *device_links == other.device_links
             && *ignored == other.ignored
+            && *bom_orders == other.bom_orders
             && *definitions == other.definitions
             && *settings == other.settings
             && *versions == other.versions
@@ -293,6 +302,8 @@ pub struct DocumentParts {
     pub device_links: BTreeMap<crate::naming::id::LinkId, crate::objects::user::DeviceLink>,
     /// The ignored findings of Checks.
     pub ignored: crate::objects::checks::Ignored,
+    /// The Order qty typed on rows of the BOM.
+    pub bom_orders: crate::objects::bom::BomOrders,
     pub definitions: BTreeMap<DefinitionId, Definition>,
     pub settings: ProjectSettings,
     /// Named versions (bookmarks): name → the `seq` it names. History, never pruned.
@@ -339,6 +350,7 @@ impl Document {
             underlays,
             device_links,
             ignored,
+            bom_orders,
             definitions,
             settings,
             versions,
@@ -367,6 +379,7 @@ impl Document {
             underlays,
             device_links,
             ignored,
+            bom_orders,
             definitions,
             settings,
             versions,
@@ -404,6 +417,7 @@ impl Document {
             underlays,
             device_links,
             ignored,
+            bom_orders,
             definitions,
             settings,
             versions,
@@ -434,6 +448,7 @@ impl Document {
             underlays,
             device_links,
             ignored,
+            bom_orders,
             definitions,
             settings,
             versions,
@@ -556,6 +571,11 @@ impl Document {
     /// The underlay on page `page`, if it has one.
     pub fn underlay_on(&self, page: crate::naming::id::PageId) -> Option<(crate::naming::id::UnderlayId, &crate::objects::underlay::Underlay)> {
         self.underlays.iter().find(|(_, u)| u.page == page).map(|(id, u)| (*id, u))
+    }
+
+    /// The Order qty typed on rows of the BOM.
+    pub fn bom_orders(&self) -> &crate::objects::bom::BomOrders {
+        &self.bom_orders
     }
 
     /// The ignored findings of Checks.

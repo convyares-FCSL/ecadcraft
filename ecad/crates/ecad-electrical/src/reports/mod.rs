@@ -6,8 +6,11 @@
 //!   and per cable, and the BOM groups. It is built whole only on open, reload or first show
 //!   (`kept::ReportModels::build_with`, by `derived::ReportsView`); after that `kept::ReportModels::update`
 //!   recomputes only the rows a transaction's effects could change. Nothing here is stored or recorded.
-//! - Wires never appear on the BOM; cable cores are conductors and appear on the wire report with
-//!   their cable. Cables are not on the BOM. A terminal device counts once.
+//! - Cable cores are conductors and appear on the wire report with their cable. A terminal device counts once.
+//! - **Wires and cables** are a section of the BOM for the whole project, after the parts: whether one is listed is its
+//!   own tick, else its type's, else the BOM's setup (`bom.cables`, `bom.wires`; [`supply`]).
+//! - What a row's Qty is says what the design needs. Its **Order qty** is what to buy: the one typed on the row, else the
+//!   packs proposed ([`packs`]) or the Qty (`bom.order`).
 //! - What a panel layout draws is on the BOM as items: each enclosure by its part (one piece), and
 //!   each rail and trunking run by its part in metres (its cut length; runs of one part add up).
 //! - **Consumables**, what is cut or used up, are a group of their own after everything else that is bought, whichever
@@ -37,6 +40,7 @@
 //! | `CreateEnclosure` / `ModifyEnclosure` / `DeleteEnclosure` | that enclosure's entry and its runs' entries |
 //! | `CreatePanelItem` / `ModifyPanelItem` / `DeletePanelItem` | that run's entry (cut-outs and dimensions have none) |
 //! | `SetProperty(Project, bom.*)` | no row: the tables and page re-read the view (`BomView`); the sheet count switches to the other kept count |
+//! | `SetBomOrder` | no row: the typed orders are copied again, and put on the rows as they are read |
 //! | anything else | nothing |
 //!
 //! This module reads the document; it changes nothing.
@@ -45,7 +49,9 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::document::effect::{Effect, Effects};
+use ecad_model::objects::bom::{BomGroup, BomOrder, BomRowId, PackSizes, RowCounts, RowOwner, RowPart, Section, Total};
 use ecad_model::objects::fields::FieldId;
+use ecad_model::objects::parts::OnBom;
 use ecad_model::{CableId, DeviceId, Document, EnclosureId, LoosePartId, ObjectRef, Op, PageId, PanelItemId, Pt, RepresentationId, Subject, WireId};
 
 use crate::checks::{Check, Fix, Kind, Object};
@@ -60,7 +66,9 @@ pub mod commands;
 pub mod cuts;
 pub mod fuses;
 pub mod kept;
+pub mod packs;
 pub mod repeats;
+pub mod supply;
 pub(crate) mod view;
 pub mod wire_types;
 
@@ -174,17 +182,16 @@ impl Owner {
 pub(crate) const UNTAGGED: &str = "(no tag)";
 
 /// The key a BOM row is grouped by: one part is one manufacturer's one part number, in upper or lower case, whatever each
-/// device calls it, and one unit (pieces, metres and packs of each size never add up). With no manufacturer to tell two
+/// device calls it, and one unit (pieces and metres never add up). With no manufacturer to tell two
 /// parts with one number apart, the description must agree too; an entry with no part number is a group of its own.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct PartKey(String, String, String, Option<(Owner, u8)>, Counts, bool);
+pub(crate) struct PartKey(String, String, String, Option<(Owner, u8)>, Counts, Section);
 
-/// What a quantity counts: pieces, metres, packs of one size, or pieces of one stock length.
+/// What a quantity counts: pieces, metres, or pieces of one stock length.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Counts {
     Pieces,
     Metres,
-    Packs(u32),
     Stock(Qty),
 }
 
@@ -194,24 +201,32 @@ impl PartKey {
         PartKey(self.0.clone(), self.1.clone(), self.2.clone(), Some(own), self.4, self.5)
     }
 
-    /// The key of what `maker` sells as `part_number`, among the Consumables or not; `None` with no part number.
-    fn of(maker: &Option<String>, part_number: &Option<String>, description: &Option<String>, counts: Counts, consumable: bool) -> Option<PartKey> {
+    /// The key of what `maker` sells as `part_number`, in `section`; `None` with no part number.
+    fn of(maker: &Option<String>, part_number: &Option<String>, description: &Option<String>, counts: Counts, section: Section) -> Option<PartKey> {
         let number = part_number.as_deref()?.trim().to_lowercase();
         Some(match maker.as_deref().map(str::trim).filter(|m| !m.is_empty()) {
-            Some(m) => PartKey(m.to_lowercase(), number, String::new(), None, counts, consumable),
-            None => PartKey(String::new(), number, lower(description), None, counts, consumable),
+            Some(m) => PartKey(m.to_lowercase(), number, String::new(), None, counts, section),
+            None => PartKey(String::new(), number, lower(description), None, counts, section),
         })
     }
 }
 
 impl Counts {
-    fn of(metres: bool, pack: Option<ecad_model::objects::loose_part::Pack>, stock: Option<Qty>) -> Counts {
-        match (stock, metres, pack) {
-            (Some(length), ..) => Counts::Stock(length),
-            (None, true, _) => Counts::Metres,
-            (None, false, Some(p)) => Counts::Packs(p.get()),
-            (None, false, None) => Counts::Pieces,
+    fn of(metres: bool, stock: Option<Qty>) -> Counts {
+        match (stock, metres) {
+            (Some(length), _) => Counts::Stock(length),
+            (None, true) => Counts::Metres,
+            (None, false) => Counts::Pieces,
         }
+    }
+}
+
+/// The section of the BOM a part listed so is in; `None` when it is on none.
+fn section_of(on: OnBom) -> Option<Section> {
+    match on {
+        OnBom::Listed => Some(Section::Parts),
+        OnBom::Consumables => Some(Section::Consumables),
+        OnBom::LeftOut => None,
     }
 }
 
@@ -238,15 +253,15 @@ pub struct Entry {
     pub part_number: Option<String>,
     pub article_number: Option<String>,
     pub supplier: Option<String>,
-    /// Pieces per pack: `qty` counts packs.
-    pub pack: Option<ecad_model::objects::loose_part::Pack>,
+    /// The sizes it is sold in.
+    pub packs: PackSizes,
     /// A device's main part: its set rating fields as shown, by field word.
     pub ratings: Vec<(&'static str, String)>,
     /// Per device, or per sub-item when `for` names some.
     pub qty: Qty,
     pub metres: bool,
-    /// Whether it is listed with the Consumables.
-    pub consumable: bool,
+    /// The section of the BOM it is listed in.
+    pub section: Section,
     /// The length one piece is sold in: `qty`, a length, is one cut from it.
     pub stock: Option<Qty>,
     pub kit: Option<String>,
@@ -268,17 +283,17 @@ impl Entry {
     /// (`DIN rail TS35 × 7.5`), so their lengths still add up, and so do glands of one maker and size; any other entry
     /// with none is alone.
     fn part_key(&self) -> PartKey {
-        let counts = Counts::of(self.metres, self.pack, self.stock);
-        PartKey::of(&self.maker, &self.part_number, &self.description, counts, self.consumable).unwrap_or_else(|| {
+        let counts = Counts::of(self.metres, self.stock);
+        PartKey::of(&self.maker, &self.part_number, &self.description, counts, self.section).unwrap_or_else(|| {
             let own = match self.owner {
                 Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) => None,
                 Owner::Device(_) | Owner::Loose(_) => Some((self.owner, self.line)),
             };
-            PartKey(lower(&self.maker), String::new(), lower(&self.description), own, counts, self.consumable)
+            PartKey(lower(&self.maker), String::new(), lower(&self.description), own, counts, self.section)
         })
     }
     fn loc_key(&self) -> LocKey {
-        LocKey { consumable: self.consumable, ..loc_key(self.location.as_deref()) }
+        LocKey { section: self.section, ..loc_key(self.location.as_deref()) }
     }
     /// The cuts it makes from its stock length: one per sub-item named, or one.
     fn cuts(&self) -> impl Iterator<Item = Qty> {
@@ -290,6 +305,10 @@ impl Entry {
         } else {
             (false, tag_key(&self.tag), self.owner, self.line)
         }
+    }
+    /// Whether it is listed with the Consumables.
+    pub fn consumable(&self) -> bool {
+        self.section == Section::Consumables
     }
     /// Whether its `for` names sub-items (its quantity is per sub-item).
     fn per_sub(&self) -> bool {
@@ -316,11 +335,11 @@ impl Entry {
     }
 }
 
-/// A heading of the BOM by location, in order: the locations naturally, no location (`?`) last, then the Consumables'
-/// locations likewise.
+/// A heading of the BOM by location, in order: the locations naturally, no location (`?`) last, then the wires and
+/// cables, then the Consumables' locations likewise.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct LocKey {
-    consumable: bool,
+    section: Section,
     unknown: bool,
     natural: Vec<(String, u64)>,
     text: String,
@@ -335,8 +354,8 @@ impl LocKey {
 
 fn loc_key(v: Option<&str>) -> LocKey {
     match v {
-        Some(t) => LocKey { consumable: false, unknown: false, natural: locations::natural_key(t), text: t.to_string() },
-        None => LocKey { consumable: false, unknown: true, natural: Vec::new(), text: String::new() },
+        Some(t) => LocKey { section: Section::Parts, unknown: false, natural: locations::natural_key(t), text: t.to_string() },
+        None => LocKey { section: Section::Parts, unknown: true, natural: Vec::new(), text: String::new() },
     }
 }
 
@@ -383,9 +402,10 @@ pub struct WireRow {
     pub category: Option<(ecad_model::StyleRef, String)>,
     pub colour_own: bool,
     pub cross_section_own: bool,
-    /// The category's BOM part (part number, maker, description,
-    /// allowance in metres per wire), when the category has a part number; none for a cable's core.
-    pub part: Option<(String, Option<String>, Option<String>, f64)>,
+    /// What its wire type buys, when the type has a part number; none for a cable's core.
+    pub part: Option<supply::WirePart>,
+    /// Its run length as typed.
+    pub length: Option<Qty>,
     pub cable: String,
     /// The busbar it is a run of: no wire number, size, colour or cut length is asked of it.
     pub busbar: Option<DeviceId>,
@@ -411,6 +431,10 @@ pub struct CableRow {
     pub description: Option<String>,
     /// Its part number (the cable's own `part_number`).
     pub part_number: Option<String>,
+    /// Its part line's words, its own or its cable type's.
+    pub type_description: Option<String>,
+    /// How the BOM counts it.
+    pub buys: supply::CableBuys,
     pub length: Option<String>,
     pub designation: Option<String>,
     pub go: Option<(PageId, Pt)>,
@@ -498,8 +522,8 @@ pub struct BomRow {
     /// A count, or metres when `metres`.
     pub qty: Qty,
     pub metres: bool,
-    /// Whether it is listed with the Consumables.
-    pub consumable: bool,
+    /// The section of the BOM it is listed in.
+    pub section: Section,
     /// The part is bought in pieces of one length and cut: `qty` counts the pieces.
     pub stock: Option<cuts::Stock>,
     /// The sum overflowed (never a panic): `qty` is its last good value, flagged.
@@ -519,8 +543,15 @@ pub struct BomRow {
     pub article: Option<Agreed>,
     /// The supplier: the one all its entries share, or which entries differ; `None` when no entry has one.
     pub supplier: Option<Agreed>,
-    /// Pieces per pack, when its entries come in packs (the first entry's).
-    pub pack: Option<ecad_model::objects::loose_part::Pack>,
+    /// Every size its entries say the part is sold in.
+    pub packs: PackSizes,
+    /// A wire's or a cable's row: which.
+    pub supply: Option<supply::Supply>,
+    /// Which row of the BOM it is, for its Order qty; `None` for a line under its device, and for a row with no number
+    /// and nothing said to know it by.
+    pub id: Option<BomRowId>,
+    /// The Order qty typed on it.
+    pub order: Option<BomOrder>,
     /// Per rating field word any of its entries has: the value all of them share, or which differ.
     pub ratings: Vec<(&'static str, Agreed)>,
     /// The entries counted, `(component, line)`; empty for strip terminal and
@@ -565,13 +596,107 @@ pub(crate) const EACH: &str = "each";
 impl BomRow {
     /// The part it buys ([`PartKey::of`]).
     fn part_key(&self) -> Option<PartKey> {
-        let counts = Counts::of(self.metres, self.pack, self.stock.as_ref().map(|s| s.length));
-        PartKey::of(&self.maker, &self.part_number, &self.description, counts, self.consumable)
+        let counts = Counts::of(self.metres, self.stock.as_ref().map(|s| s.length));
+        PartKey::of(&self.maker, &self.part_number, &self.description, counts, self.section)
     }
 
     /// The heading it is listed under by location.
     fn loc_key(&self) -> LocKey {
-        LocKey { consumable: self.consumable, ..loc_key(self.location.as_deref()) }
+        LocKey { section: self.section, ..loc_key(self.location.as_deref()) }
+    }
+
+    /// Whether it is listed with the Consumables.
+    pub fn consumable(&self) -> bool {
+        self.section == Section::Consumables
+    }
+
+    /// Which row of the BOM it is, listed in `group`.
+    fn row_id(&self, group: BomGroup) -> Option<BomRowId> {
+        // A text of a file past the bounds names no row.
+        let text = |v: &Option<String>| v.as_deref().and_then(|t| ecad_model::objects::bom::RowText::new(&t.trim().to_lowercase()).ok());
+        let counts = match (&self.stock, self.metres) {
+            (Some(s), _) => RowCounts::Lengths(ecad_model::objects::loose_part::Qty(s.length.0)),
+            (None, true) => RowCounts::Metres,
+            (None, false) => RowCounts::Pieces,
+        };
+        let maker = text(&self.maker);
+        let part = match (text(&self.part_number), &self.supply) {
+            (Some(part_number), Some(supply::Supply::Wire { size, colour })) => {
+                RowPart::Wire { maker, part_number, size: text(size), colour: text(colour) }
+            }
+            // With no manufacturer the description tells two parts of one number apart.
+            (Some(part_number), _) => {
+                let description = if maker.is_none() { text(&self.description) } else { None };
+                RowPart::Number { maker, part_number, description, counts }
+            }
+            (None, Some(supply::Supply::Cable(k))) => RowPart::Of { owner: RowOwner::Cable(*k), description: None },
+            (None, _) => match self.entries.first() {
+                Some((Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..), _)) => {
+                    RowPart::Drawn { maker, description: text(&self.description)?, counts }
+                }
+                Some((Owner::Loose(i), _)) => RowPart::Of { owner: RowOwner::Item(*i), description: None },
+                Some((Owner::Device(c), 0)) => RowPart::Of { owner: RowOwner::Device(*c), description: None },
+                // One of several lines of its device, terminal types of its strip, or halves of its connector.
+                _ => RowPart::Of { owner: RowOwner::Device(*self.devices.first()?), description: Some(text(&self.description)?) },
+            },
+        };
+        Some(BomRowId { section: self.section, group, part })
+    }
+
+    /// What it is called in a sentence: its part number, else its description.
+    pub fn name(&self) -> String {
+        self.part_number.clone().or_else(|| self.description.clone()).unwrap_or_else(|| "a part with no number".into())
+    }
+
+    /// Its Qty as an order is typed for it.
+    pub fn total(&self) -> Option<Total> {
+        if self.no_qty() { None } else { Total::new(self.qty.0) }
+    }
+
+    /// How much of it to order, in whole pieces or metres.
+    fn need(&self) -> u64 {
+        if self.no_qty() { 0 } else { self.qty.0.div_ceil(1000) }
+    }
+
+    /// The Order qty worked out, as the BOM shows it: in packs where it has any (`packs`), else its Qty.
+    pub fn order_proposed(&self, packs: bool) -> String {
+        let in_packs = packs.then(|| packs::propose(self.need(), &self.packs)).flatten();
+        in_packs.map_or_else(|| self.qty_text(), |o| self.order_words(&ecad_model::objects::bom::OrderQty::Packs(o)))
+    }
+
+    /// `order` as this row writes it: a length bought in pieces counts pieces.
+    pub fn order_words(&self, order: &ecad_model::objects::bom::OrderQty) -> String {
+        order.text(self.metres)
+    }
+
+    /// The orders worth offering for it, as they are typed: in packs, then its Qty.
+    pub fn order_choices(&self) -> Vec<String> {
+        let packs = packs::choices(self.need(), &self.packs).into_iter().map(|o| o.text(self.metres));
+        let mut out: Vec<String> = packs.collect();
+        if let Some(q) = self.total() {
+            out.push(ecad_model::objects::bom::OrderQty::Quantity(q).text(self.metres));
+        }
+        out
+    }
+
+    /// Whether its Qty is not the one its Order qty was typed for.
+    pub fn order_changed(&self) -> bool {
+        self.order.as_ref().is_some_and(|o| o.typed_for != self.total())
+    }
+
+    /// The Order qty cell: the typed one, with the Qty it was typed for when that changed since, else the one worked out.
+    pub fn order_text(&self, packs: bool) -> String {
+        match &self.order {
+            None => self.order_proposed(packs),
+            Some(o) if self.order_changed() => format!("{} ({})", self.order_words(&o.order), self.typed_for_text(o)),
+            Some(o) => self.order_words(&o.order),
+        }
+    }
+
+    /// `typed for 8`, or `typed with no Qty`.
+    fn typed_for_text(&self, o: &BomOrder) -> String {
+        let unit = if self.metres { " m" } else { "" };
+        o.typed_for.map_or_else(|| "typed with no Qty".into(), |q| format!("typed for {q}{unit}"))
     }
 
     /// How its lines write the part.
@@ -635,22 +760,18 @@ impl BomRow {
         }
         self.entries.extend(r.entries);
         self.item &= r.item;
+        self.packs.add(&r.packs);
         if self.accessory != r.accessory {
             self.accessory = None;
         }
     }
 
-    /// What its quantity counts: `m`, a pack (`pack of 10`), a stock length (`length of 2 m`), else `each`, on the page
-    /// and in the CSV alike.
+    /// What its quantity counts: `m`, a stock length (`length of 2 m`), else `each`, on the page and in the CSV alike.
     pub fn unit_text(&self) -> String {
         if let Some(s) = &self.stock {
             return format!("length of {} m", s.length);
         }
-        match (self.metres, self.pack) {
-            (true, _) => "m".into(),
-            (false, Some(p)) => format!("pack of {p}"),
-            (false, None) => EACH.into(),
-        }
+        if self.metres { "m".into() } else { EACH.into() }
     }
 
     /// The Qty cell as the window and the BOM page show it: `4`, `5.6 m`, `2 × 2 m` (two pieces of 2 m).
@@ -666,10 +787,9 @@ impl BomRow {
         }
     }
 
-    /// A wire row whose category has no allowance has no Qty (an
-    /// empty cell, never "0 m"); its note gives the count of wires.
+    /// Wire and cable whose length is not known have no Qty (an empty cell, never "0 m"); the description says so.
     pub fn no_qty(&self) -> bool {
-        self.metres && self.qty.0 == 0 && self.tags.is_empty() && self.devices.is_empty()
+        self.supply.is_some() && self.qty.0 == 0
     }
 
     /// Its description; empty when its devices say different things, `None` when nothing gives it one.
@@ -699,12 +819,14 @@ pub struct BomView {
     /// The rating columns: field words, in order.
     pub ratings: Vec<&'static str>,
     pub nested: bool,
+    /// How it is made: the order, and the cables and wires it lists.
+    pub setup: bom::Setup,
 }
 
 impl BomView {
     /// The project's settings.
     pub fn of(doc: &Document) -> BomView {
-        BomView { article: bom::article_column(doc), ratings: bom::rating_columns(doc), nested: bom::lines_nested(doc) }
+        BomView { article: bom::article_column(doc), ratings: bom::rating_columns(doc), nested: bom::lines_nested(doc), setup: bom::Setup::of(doc) }
     }
 }
 
@@ -836,6 +958,8 @@ pub struct Scope {
     connector_keys: BTreeSet<String>,
     /// A `bom.*` report setting changed (no row work: the view is re-read).
     bom_view: bool,
+    /// An Order qty was typed or cleared (no row work: the typed orders are copied again).
+    orders: bool,
     /// The project's or standard's wire category choice, or a category it resolves
     /// to, changed: every wire row.
     all_wires: bool,
@@ -871,6 +995,7 @@ impl Scope {
             && self.strip_defaults.is_none()
             && self.connector_keys.is_empty()
             && !self.bom_view
+            && !self.orders
             && !self.all_wires
             && self.retagged.is_empty()
             && !self.all_named
@@ -1060,6 +1185,7 @@ impl Scope {
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Gland, .. } => self.cables.extend(doc.cables().keys().copied()),
             // Other style records and the standard header change no report row.
             Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice => self.rules = true,
+            Effect::BomOrder => self.orders = true,
             Effect::Style { .. } => {}
             Effect::ConnectionPoint { id, before, after } => {
                 self.devices.extend(before.iter().chain(after.iter()).filter_map(|t| t.device()));
@@ -1278,12 +1404,16 @@ fn subs_has(subs: &bom::Subs, s: &str) -> bool {
 /// Connector `c`'s BOM rows, one per half it has ([`crate::connectors::bom_halves`]), each at its half's stored
 /// location.
 fn connector_rows(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Vec<BomRow> {
+    // A connector left out is, with both its halves.
+    let on = doc.devices().get(&c).and_then(|d| d.main.as_deref()).and_then(|m| m.on_bom).unwrap_or(OnBom::Listed);
+    let Some(section) = section_of(on) else { return Vec::new() };
     let halves = crate::connectors::bom_halves(doc, c, cache);
     let named = locations::is_device(doc, c);
     halves
         .into_iter()
         .map(|h| BomRow {
             location: h.location.value,
+            section,
             qty: Qty::ONE,
             tags: if named { vec![h.tag] } else { Vec::new() },
             devices: vec![c],

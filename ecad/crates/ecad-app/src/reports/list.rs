@@ -120,9 +120,55 @@ impl ReportsList {
     }
 }
 
-/// The parts list's rows as a table source: the report's own cells, a `?` cell as a warning badge.
+/// A BOM row's Order qty as the parts list shows and types it.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(crate) struct RowOrder {
+    /// The row, when an order can be typed on it.
+    row: Option<ecad_model::objects::bom::BomRowId>,
+    /// The order as it is typed.
+    text: String,
+    /// The Qty the order was typed for, when the row's is another one now.
+    typed_for: Option<String>,
+    /// Whether it was typed, not worked out.
+    typed: bool,
+    /// The orders worth offering.
+    choices: Vec<String>,
+}
+
+impl RowOrder {
+    /// The order of row `r`, worked out in packs when `packs`; none for a line `nested` under its device.
+    pub(crate) fn of(r: &ecad_electrical::reports::BomRow, packs: bool, nested: bool) -> RowOrder {
+        if nested {
+            return RowOrder::default();
+        }
+        let typed_for = r.order.as_ref().filter(|_| r.order_changed());
+        RowOrder {
+            row: r.id.clone(),
+            text: r.order.as_ref().map_or_else(|| r.order_proposed(packs), |o| r.order_words(&o.order)),
+            typed_for: typed_for.map(|o| o.typed_for.map_or_else(|| crate::reports::report::DASH.to_string(), |q| q.to_string())),
+            typed: r.order.is_some(),
+            choices: r.order_choices(),
+        }
+    }
+
+    /// The command that types `text` on it; blank clears it.
+    fn line(&self, text: &str) -> Option<String> {
+        use ecad_electrical::commands::input::TextOrNumber;
+        use ecad_electrical::reports::commands::bom::{Bomorder, BomorderParams};
+        let order = Some((!text.trim().is_empty()).then(|| TextOrNumber::Text(text.trim().to_string())));
+        ecad_engine::commands::line::<Bomorder>(&BomorderParams { row: self.row.clone()?, order }).ok()
+    }
+}
+
+/// The parts list's rows as a table source: the report's own cells, a `?` cell as a warning badge, and the Order qty typed
+/// in place.
 #[derive(Debug, Default)]
 pub struct PartsSource {
+    /// Each row's order, and the columns of the Qty and the Order qty.
+    orders: Vec<RowOrder>,
+    qty_col: Option<usize>,
+    order_col: Option<usize>,
+    writable: bool,
     cols: Vec<Column>,
     rows: Vec<Vec<ecad_electrical::reports::Cell>>,
     keys: Vec<usize>,
@@ -140,12 +186,51 @@ impl TableSource for PartsSource {
         &self.keys
     }
     fn cell(&self, key: usize, col: ColumnId) -> Cell {
+        let at = Some(usize::from(col.0));
+        if let Some(o) = self.orders.get(key) {
+            if at == self.order_col && o.row.is_some() && self.writable {
+                return Cell::Input(o.text.clone());
+            }
+            // The order's own cell is typed in, so the Qty beside it says that it changed.
+            if at == self.qty_col
+                && let (Some(was), Some(now)) = (&o.typed_for, self.rows.get(key).and_then(|r| r.get(usize::from(col.0))))
+            {
+                return Cell::Badge(tr!("reports.list.qty_was", now = now.text.clone(), was = was.clone()), Tone::Warning);
+            }
+        }
         match self.rows.get(key).and_then(|r| r.get(usize::from(col.0))) {
             Some(c) if c.flag.is_some() => Cell::Badge(c.text.clone(), Tone::Warning),
             Some(c) if col.0 == 0 => Cell::Text(c.text.clone()),
             Some(c) => Cell::read(c.text.clone()),
             None => Cell::Empty,
         }
+    }
+    fn tip(&self, key: usize, col: ColumnId) -> Option<String> {
+        let o = self.orders.get(key)?;
+        let at = Some(usize::from(col.0));
+        if at == self.qty_col {
+            return o.typed_for.as_ref().map(|was| tr!("reports.list.order_typed_for", was = was.clone()));
+        }
+        if at != self.order_col {
+            return None;
+        }
+        Some(match (&o.row, o.typed) {
+            (None, _) => tr!("reports.list.order_needs_a_name").to_string(),
+            (_, true) => tr!("reports.list.order_typed").to_string(),
+            (_, false) => tr!("reports.list.order_worked_out").to_string(),
+        })
+    }
+    fn has_row_menu(&self) -> bool {
+        self.writable && self.order_col.is_some()
+    }
+    fn row_menu(&self, key: usize) -> Vec<ecad_widgets::table::MenuItem> {
+        let Some(o) = self.orders.get(key).filter(|o| o.row.is_some()) else { return Vec::new() };
+        let item = |label: String| ecad_widgets::table::MenuItem { label, greyed: None };
+        let mut out: Vec<_> = o.choices.iter().map(|c| item(tr!("reports.list.order_n", order = c.clone()))).collect();
+        if o.typed {
+            out.push(item(tr!("reports.list.order_as_worked_out").to_string()));
+        }
+        out
     }
     fn chips(&self) -> &[&'static str] {
         const CHIPS: &[&str] = &[MARKED];
@@ -162,7 +247,7 @@ pub struct PartsTable {
     pub source: PartsSource,
     pub table: Table<usize>,
     /// The report copy and its grouping the rows were taken at.
-    seen: Option<(u64, bool)>,
+    seen: Option<(u64, bool, bool)>,
     /// The loose item of the row picked: its row moves as it is edited (a tick puts it among the Consumables).
     pub(crate) picked: Option<ecad_model::LoosePartId>,
 }
@@ -197,11 +282,19 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         return;
     }
     // The rows follow the report's copy.
-    let key = (r.copies, r.group == Group::Part);
+    let key = (r.copies, r.group == Group::Part, r.writable);
     if r.list.parts.seen != Some(key) {
         let table = r.table().clone();
-        let widths = [150.0, 70.0, 220.0, 320.0, 150.0, 180.0];
+        let widths = [150.0, 90.0, 190.0, 200.0, 300.0, 150.0, 180.0];
+        let writable = r.writable;
+        let orders = r.orders.clone();
         let p = &mut r.list.parts;
+        let named = |h: &str| table.headers.iter().position(|x| *x == h);
+        p.source.order_col = named(ecad_electrical::defaults::bom::ORDER_QTY);
+        p.source.qty_col = named(ecad_model::objects::fields::FieldId::PartQuantity.label());
+        p.source.orders = orders;
+        p.source.writable = writable;
+        let order_col = p.source.order_col;
         // A column whose field the project renamed is headed by that name (Settings ▸ Checks).
         p.source.cols = table
             .headers
@@ -210,7 +303,7 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
             .map(|(i, h)| {
                 let w = if i + 1 == table.headers.len() { Width::Remainder } else { Width::Initial(widths.get(i).copied().unwrap_or(140.0)) };
                 let title: std::borrow::Cow<'static, str> = if table.named(i) { table.heading(i).to_string().into() } else { (*h).into() };
-                Column::read(i as u16, title, w)
+                if Some(i) == order_col { Column::set(i as u16, title, w) } else { Column::read(i as u16, title, w) }
             })
             .collect();
         p.source.keys = (0..table.rows.len()).collect();
@@ -284,6 +377,8 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
     ui.add_space(space::XS);
     let p = &mut r.list.parts;
     let mut open = None;
+    // An Order qty typed, or picked from the row's menu (its last item clears it).
+    let mut typed: Option<(usize, String)> = None;
     // The table takes the room that is left, as the workspaces' other tables do.
     let room = ui.available_size();
     let events = ui
@@ -296,8 +391,17 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         match e {
             ecad_widgets::table::TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
             ecad_widgets::table::TableEvent::Open(k) => open = Some(k),
+            ecad_widgets::table::TableEvent::Commit { key, value, .. } => typed = Some((key, value)),
             _ => {}
         }
+    }
+    if let Some((k, i)) = p.table.take_menu()
+        && let Some(o) = p.source.orders.get(k)
+    {
+        typed = Some((k, o.choices.get(i).cloned().unwrap_or_default()));
+    }
+    if let Some((k, text)) = &typed {
+        out = p.source.orders.get(*k).and_then(|o| o.line(text)).map(crate::reports::panel::Out::Run);
     }
     p.picked = p.table.selection.cursor().or_else(|| p.table.selection.keys().iter().next().copied()).and_then(|k| r.items.get(k).copied().flatten());
     // A row opened (double-click or Enter): its first device on its page; an item is on no page, which is said.
@@ -314,6 +418,10 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         Some(crate::reports::panel::Out::Run(line)) => {
             let refusal = t.run_line(&line);
             if let Some(r) = t.dialogs.reports.as_mut() {
+                let col = r.list.parts.source.order_col.and_then(|c| u16::try_from(c).ok());
+                if let (Some((k, _)), Some(col), Some(why)) = (typed, col, &refusal) {
+                    r.list.parts.table.refuse(k, ColumnId(col), why.clone());
+                }
                 r.ran(refusal);
             }
         }

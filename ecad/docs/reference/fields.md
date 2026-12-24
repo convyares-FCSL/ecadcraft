@@ -35,8 +35,11 @@ language has a second word for a part's field.
 | Supplier | Who it is bought from | |
 | Supplier Part No | The supplier's number for it | Article number, Order code |
 | Qty | How many, or what length | Quantity |
-| Unit | What Qty counts: `each`, `m`, `pack of 10`, `length of 2 m` | Style; `pcs` |
-| Pack size | Pieces in one pack | Pack |
+| Order qty | What to order for a row's Qty: worked out, or typed (`1 pack of 10`, `1 x 25 m reel`) | Quantity to order |
+| Unit | What Qty counts: `each`, `m`, `length of 2 m` | Style; `pcs` |
+| Pack size | The sizes a part is sold in: `1, 5, 10`, or a reel's metres | Pack |
+| Include in BOM | Whether the BOM lists it | Exclude from BOM |
+| Supplied | Whether a cable is bought premade or cut from a reel | |
 | Consumable | Whether the BOM lists it with what is cut or used up | |
 | Stock length | The length one piece is sold in, for a part cut to length | Bar length |
 | Cut lengths | The lengths to cut from the pieces bought | |
@@ -91,7 +94,8 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | Description | typed (a main part may use the device's) | no (yes for an accessory) |
 | Qty | typed | yes |
 | Unit (pcs, m) | typed | yes |
-| Pack size | typed | no |
+| Pack size (one or several) | typed | no |
+| Include in BOM | typed (blank: it is) | no |
 | Consumable | typed (blank: a rail, trunking run and busbar are, anything else is not) | no |
 | Stock length (for a part in metres) | typed | no |
 | Kit, sub-items, half (accessory) | typed | no |
@@ -102,7 +106,7 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | --- | --- | --- |
 | Item id | identity | identity |
 | Description | typed | yes |
-| Part (as above: manufacturer, manufacturer part number, supplier, supplier part number, quantity, unit, pack, consumable, stock length) | typed | manufacturer, manufacturer part number, quantity, unit: yes |
+| Part (as above: manufacturer, manufacturer part number, supplier, supplier part number, quantity, unit, pack sizes, include in BOM, consumable, stock length) | typed | manufacturer, manufacturer part number, quantity, unit: yes |
 | Location, function | typed | no |
 
 ## Enclosure, rail and trunking run
@@ -110,7 +114,7 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | Field | Kind | Required |
 | --- | --- | --- |
 | Enclosure: its location entry; run: its id | identity | identity |
-| Part (manufacturer, manufacturer part number, supplier, supplier part number, description, pack; a run: consumable, stock length) | typed | no |
+| Part (manufacturer, manufacturer part number, supplier, supplier part number, description, include in BOM; an enclosure: pack sizes; a run: consumable, stock length) | typed | no |
 
 The BOM row's words come from the size or profile unless the part has its own description.
 

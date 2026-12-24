@@ -270,9 +270,12 @@ ecad_model::word_enum! {
         /// The CSV: the functions of the devices the row counts.
         Function,
         Qty,
+        /// What to buy: typed on the row, else worked out.
+        #[strum(serialize = "order")]
+        OrderQty,
         /// `m` or `pcs` (the CSV, where `Qty` is a plain number).
         Unit,
-        /// The CSV: the pieces in one pack.
+        /// The CSV: the sizes the part is sold in.
         #[strum(serialize = "pack")]
         PackSize,
         Tags,
@@ -301,6 +304,7 @@ impl BomField {
             BomField::Locations => "Locations",
             BomField::Function => FieldId::DeviceFunction.label(),
             BomField::Qty => FieldId::PartQuantity.label(),
+            BomField::OrderQty => crate::defaults::bom::ORDER_QTY,
             BomField::Unit => FieldId::PartUnit.label(),
             BomField::PackSize => FieldId::PartPack.label(),
             BomField::Tags => "Tags",
@@ -323,6 +327,7 @@ impl BomField {
             BomField::Location => group == Group::Location,
             BomField::Locations => group == Group::Part,
             BomField::Unit | BomField::PackSize | BomField::Function | BomField::StockLength => csv,
+            BomField::OrderQty => !(view.nested && group == Group::Location),
             BomField::Line => csv && view.nested && group == Group::Location,
             BomField::ArticleNumber | BomField::Supplier => view.article,
             BomField::Qty
@@ -355,7 +360,11 @@ impl BomColumn {
     pub(crate) fn cell(self, m: &ReportModels, r: &BomRow, who: &str, csv: bool) -> Cell {
         match self {
             BomColumn::Field(BomField::Function) => Cell::ok(m.functions_of(r)),
-            BomColumn::Field(BomField::PackSize) => Cell::ok(r.pack.map(|p| p.to_string()).unwrap_or_default()),
+            BomColumn::Field(BomField::PackSize) => Cell::ok(r.packs.to_string()),
+            // The wires and cables are the whole project's: no location is missing.
+            BomColumn::Field(BomField::Location | BomField::Locations) if r.section == ecad_model::objects::bom::Section::WiresAndCables => {
+                Cell::ok(r.location.clone().unwrap_or_default())
+            }
             BomColumn::Field(BomField::Location | BomField::Locations) => Cell::opt(&r.location, || format!("{who} has no location.")),
             BomColumn::Field(BomField::Qty) => {
                 let qty = if r.no_qty() {
@@ -366,6 +375,11 @@ impl BomColumn {
                     r.qty_text()
                 };
                 if r.overflow { Cell { text: qty, flag: Some("The quantity is too large to add up.".into()) } } else { Cell::ok(qty) }
+            }
+            BomColumn::Field(BomField::OrderQty) => {
+                let text = r.order_text(m.view.setup.packs());
+                let changed = r.order_changed().then(|| "The Qty is not the one this Order qty was typed for.".to_string());
+                Cell { text, flag: changed }
             }
             BomColumn::Field(BomField::Unit) => Cell::ok(r.unit_text()),
             BomColumn::Field(BomField::Tags) => Cell::ok(r.tags.join(", ")),
@@ -382,7 +396,7 @@ impl BomColumn {
             BomColumn::Field(BomField::PartNumber) => Cell::opt(&r.part_number, || format!("{who} has no {}.", FieldId::PartNumber.label())),
             BomColumn::Field(BomField::ArticleNumber) => Cell::agreed(r.article.as_ref()),
             BomColumn::Field(BomField::Supplier) => Cell::agreed(r.supplier.as_ref()),
-            BomColumn::Field(BomField::Consumable) => Cell::ok(if r.consumable { "yes" } else { "" }),
+            BomColumn::Field(BomField::Consumable) => Cell::ok(if r.consumable() { "yes" } else { "" }),
             BomColumn::Field(BomField::StockLength) => Cell::ok(r.stock.as_ref().map(|s| s.length.to_string()).unwrap_or_default()),
             BomColumn::Field(BomField::CutLengths) => Cell::ok(r.stock.as_ref().map(cuts::Stock::lengths_text).unwrap_or_default()),
             BomColumn::Rating(w) => Cell::agreed(r.ratings.iter().find(|(x, _)| *x == w).map(|(_, v)| v)),
@@ -420,7 +434,7 @@ impl ReportColumn for BomColumn {
         }
     }
     fn number(self) -> bool {
-        matches!(self, BomColumn::Field(BomField::Qty | BomField::PackSize | BomField::StockLength))
+        matches!(self, BomColumn::Field(BomField::Qty | BomField::StockLength))
     }
 }
 
@@ -437,7 +451,7 @@ mod tests {
     /// key may hide; `flags` is in every row.
     const WIRE_IDS: &[&str] = &["wire", "flags"];
     const CABLE_IDS: &[&str] = &["cable", "used", "spare", "over", "from_devices", "to_devices", "flags"];
-    const BOM_IDS: &[&str] = &["devices", "entries", "accessory", "strip", "kit", "flags"];
+    const BOM_IDS: &[&str] = &["row", "devices", "entries", "accessory", "strip", "kit", "flags"];
 
     /// Every list of columns a report can show: each column has one header and one key, no two alike, and no
     /// key hides a row id.
@@ -458,7 +472,7 @@ mod tests {
         let ratings = vec!["current", "power"];
         for group in [Group::Location, Group::Part] {
             for (article, nested, csv) in [(false, false, false), (true, true, true), (true, false, true), (false, true, false)] {
-                let view = BomView { article, ratings: ratings.clone(), nested };
+                let view = BomView { article, ratings: ratings.clone(), nested, ..BomView::default() };
                 distinct("bom", &BomColumn::columns(group, &view, csv), BOM_IDS);
             }
         }

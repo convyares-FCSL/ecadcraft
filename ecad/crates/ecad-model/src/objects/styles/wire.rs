@@ -218,6 +218,12 @@ pub struct WireType {
     /// Extra length per wire for the cut list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allowance: Option<Metres>,
+    /// The lengths its reels are sold in, in metres.
+    #[serde(default, skip_serializing_if = "crate::objects::bom::PackSizes::is_empty")]
+    pub packs: crate::objects::bom::PackSizes,
+    /// Whether the BOM lists its wires; blank: as the BOM's setup says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_bom: Option<bool>,
     #[serde(default, skip_serializing_if = "ConductorRating::is_empty")]
     pub rating: ConductorRating,
 }
@@ -245,6 +251,8 @@ impl WireType {
         put("maker", self.maker.as_ref().map(ToString::to_string));
         put("description", self.description.as_ref().map(ToString::to_string));
         put("allowance", self.allowance.map(|v| v.0.to_string()));
+        put("pack", (!self.packs.is_empty()).then(|| self.packs.to_string()));
+        put("on_bom", self.on_bom.map(|v| crate::naming::words::flag_word(v).to_string()));
         put("rated_current", r.rated_current.map(|v| v.0.to_string()));
         put("rated_at", r.rated_at.map(|v| v.0.to_string()));
         put("max_temperature", r.max_temperature.map(|v| v.0.to_string()));

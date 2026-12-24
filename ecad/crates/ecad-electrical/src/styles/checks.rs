@@ -33,10 +33,11 @@ pub(crate) fn touches(effect: &Effect<'_>) -> bool {
 fn touches_own(effect: &Effect<'_>) -> bool {
     match effect {
         Effect::Style { .. } | Effect::Standard { .. } => true,
-        Effect::FieldRule { .. } | Effect::CheckChoice => false,
+        Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => false,
         // A potential's name is shown in the category-potential-twice row.
         Effect::Settings { before, after } => before.wiring.potentials != after.wiring.potentials,
-        Effect::Prop { key, .. } => is_choice_key(key.raw),
+        // The BOM's setup says which wire types it buys.
+        Effect::Prop { key, .. } => is_choice_key(key.raw) || key.raw == crate::defaults::bom::WIRES.key,
         // A deleted object takes its choices with it.
         Effect::Device { before: Some(component), after: None, .. } => component.properties.keys().any(|k| is_choice_key(k)),
         Effect::Wire { before: Some(wire), after: None, .. } => wire.wire_type.is_some() || wire.display.keys().any(|k| is_choice_key(k)),
@@ -163,11 +164,12 @@ pub(crate) fn rows(doc: &Document, registry: &Registry) -> Vec<Check> {
             fix: Some(Fix::OpenStandards(ecad_model::StyleCatalogue::Wire)),
         });
     }
-    // A category on the BOM (a part number) with no allowance.
+    // A category on the BOM (a part number, and listed) with no allowance.
+    let setup = crate::reports::bom::Setup::of(doc);
     for row in ecad_model::registry::styles::rows(doc, &crate::styles::wire::CATALOGUE) {
         let f = |k: &str| ecad_model::registry::styles::field_of(doc, &crate::styles::wire::CATALOGUE, &row.id, k, None);
-        let has_part = f("part_number").is_some_and(|r| crate::styles::wire::filled(&r).is_some());
-        if has_part && f("allowance").is_some_and(|r| r.number() <= 0.0) {
+        let listed = crate::reports::supply::WirePart::of(doc, &row.id).is_some_and(|p| p.listed(setup));
+        if listed && f("allowance").is_some_and(|r| r.number() <= 0.0) {
             out.push(Check {
                 kind: Kind::WireAllowance,
                 page: None,
