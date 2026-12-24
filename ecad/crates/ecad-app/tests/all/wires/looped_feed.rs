@@ -95,12 +95,15 @@ fn a_looped_feed_carries_less_from_terminal_to_terminal() {
     }
 
     // A line from the last terminal back to the breaker closes a ring: which way each load is fed is not known, so each
-    // wire of the loop counts all 7 A, and the panel says so.
+    // wire of the loop counts all 7 A, and the panel says so. Each lamp's own wire is no part of the ring.
     let up = t3[1] + 10.0;
     line(&mut h, &[t3, [t3[0], up], [b.out[0] + 10.0, up], [b.out[0] + 10.0, b.out[1]], b.out], None);
     for w in [first, second, last] {
         let (amps, all_of) = load(&mut h, w);
         assert_eq!((amps, all_of.is_some()), (7.0, true), "{w:?}");
+    }
+    for (w, amps) in b.lamps.iter().zip([4.0, 2.0, 1.0]) {
+        assert_eq!(load(&mut h, *w), (amps, None), "a lamp's own wire {w:?}");
     }
     pick(&mut h, last);
     if let Some(out) = crate::pages::project_panel::shots() {
@@ -113,7 +116,8 @@ fn a_looped_feed_carries_less_from_terminal_to_terminal() {
 /// A load's current not known counts for the wires that lead to it, not for those that do not.
 #[test]
 fn a_load_not_known_is_at_least_only_on_the_way_to_it() {
-    let (_tmp, mut h) = demo(Deltas::default());
+    let deltas = Deltas::default();
+    let (_tmp, mut h) = demo(deltas.clone());
     let b = board(&mut h);
     let [t1, t2, t3] = b.terminals;
     let down = [b.out[0], t1[1]];
@@ -125,4 +129,14 @@ fn a_load_not_known_is_at_least_only_on_the_way_to_it() {
     assert_eq!(shown(&mut h, first), json!("at least 5 A"));
     assert_eq!(shown(&mut h, second), json!("at least 1 A"));
     assert_eq!(shown(&mut h, last), json!("1 A"), "all of what is past the last wire is known");
+
+    // Nothing known past the wire of -H92: said in words, never a blank or a 0.
+    h.set_size(eframe::egui::vec2(1920.0, 1400.0));
+    pick(&mut h, b.lamps[1]);
+    if let Some(out) = crate::pages::project_panel::shots() {
+        let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("wir42-none.png"));
+    }
+    for words in ["not known", "no known load"] {
+        assert!(painted(&h, words), "the Load row says {words}");
+    }
 }

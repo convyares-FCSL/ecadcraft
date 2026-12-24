@@ -272,7 +272,7 @@ fn after(r: &Rating) -> Vec<Row> {
             // Of a cable on three lines: the line whose drop it is, and what comes back in its neutral.
             if vd.line.is_some() || vd.neutral.is_some() {
                 let shown = |a: f64| dataset::amps_text(circuits::circuit::half_up(a, 2));
-                let line = vd.line.clone().unwrap_or_else(|| tr!("wires.rating.any_line").to_string());
+                let line = vd.line.clone().unwrap_or_else(|| tr!("wires.rating.not_known").to_string());
                 let note = match vd.neutral {
                     Some(n) => tr!("wires.rating.line_and_neutral", amps = shown(vd.amps), neutral = shown(n)),
                     None => shown(vd.amps),
@@ -324,8 +324,12 @@ fn after(r: &Rating) -> Vec<Row> {
         }
         x.edit = Some("load");
         v.push(x);
-    } else if own {
-        let mut x = row(tr!("wires.rating.load"), "\u{2014}", tr!("wires.rating.no_drop.current"));
+    } else if !matches!(&r.voltdrop, Err(why) if why.contains(&NoDrop::Earth)) {
+        // In words: a dash would read as no current.
+        let back = matches!(&r.voltdrop, Err(why) if why.contains(&NoDrop::Return));
+        let note = if back { tr!("wires.rating.no_drop.return") } else { tr!("wires.rating.no_known_load") };
+        let mut x = row(tr!("wires.rating.load"), tr!("wires.rating.not_known"), note);
+        x.tip = if back { note } else { tr!("wires.rating.load_not_known_how") }.to_string();
         x.edit = Some("load");
         v.push(x);
     }

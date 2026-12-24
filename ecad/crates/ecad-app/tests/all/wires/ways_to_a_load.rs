@@ -158,3 +158,27 @@ fn each_of_two_ways_to_a_load_carries_all_of_it() {
     }
     assert_eq!(source(&mut h, "-Q92")["running"], json!(5.0));
 }
+
+/// A loop from lamp to lamp, -H95 (4 A), -H96 (2 A), -H97 (1 A), drawn back to the first. The lamp -H98 (0.5 A) hangs from
+/// -H96. The wires along the ring count all 7.5 A, as either way round may feed each lamp; the lead to -H98 is no part of it.
+#[test]
+fn a_lead_off_a_ring_reads_what_is_past_it() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let (page, out) = page(&mut h);
+    let on = [("H95", [100.0, 200.0], "4"), ("H96", [140.0, 200.0], "2"), ("H97", [180.0, 200.0], "1"), ("H98", [160.0, 130.0], "0.5")];
+    let [a, b, c, d] = on.map(|(tag, at, amps)| lamp(&mut h, page, tag, at, amps));
+    let over = |p: [f64; 2], up: f64| [p[0], p[1] + up];
+    let feed = line(&mut h, &[out, [out[0], a[1]], a], None).unwrap();
+    let round =
+        [line(&mut h, &[a, over(a, 10.0), over(b, 10.0), b], None).unwrap(), line(&mut h, &[b, over(b, 14.0), over(c, 14.0), c], None).unwrap()];
+    let lead = line(&mut h, &[b, [d[0], b[1]], d], None).unwrap();
+    for (w, want) in [(feed, 7.5), (round[0], 3.5), (round[1], 1.0), (lead, 0.5)] {
+        assert_eq!(amps(&mut h, w), want, "before the ring is closed, {w:?}");
+    }
+    line(&mut h, &[c, over(c, 20.0), over(a, 20.0), a], None);
+    for w in round {
+        let l = load(&mut h, w);
+        assert!(l["amps"].as_f64() == Some(7.5) && l["all_of"].is_string(), "along the ring: {l}");
+    }
+    assert_eq!((amps(&mut h, lead), amps(&mut h, feed)), (0.5, 7.5), "off the ring");
+}

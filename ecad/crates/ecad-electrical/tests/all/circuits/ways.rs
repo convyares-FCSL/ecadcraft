@@ -1,5 +1,5 @@
 //! What each wire carries on random circuits: nets of wires with rings and branches, joined by contacts in parallel and in
-//! series and by the fuse and disconnect terminals of one strip. Held against a slow reference that follows every way to
+//! series and by the fuse and disconnect terminals of one strip; half of them drawn too, with lines that close rings. Held against a slow reference that follows every way to
 //! every load, one wire at a time. No wire ever reads less, and where nothing is unknown it reads just that.
 //!
 //! `ECAD_WAYS_CASES` sets how many circuits, `ECAD_WAYS_SEED` the first.
@@ -15,7 +15,8 @@ use ecad_model::geometry::units::Amps;
 use ecad_model::objects::devices::{Breaker, Load, Operator, Protection, Switching, TerminalStrip};
 use ecad_model::{
     Color, ConductorId, ConnectionPoint, ConnectionPointId, DefinitionId, Device, DeviceId, DeviceType, Document, Form, Item, ItemId, ItemKind,
-    LayerId, NetId, PageId, PartRole, Representation, RepresentationId, Role, Style, Subject, SymbolInstance, Wire, WireId,
+    LayerId, NetId, PageId, PartRole, Pt, Representation, RepresentationId, Role, Route, RouteEnd, RouteId, Style, Subject, SymbolInstance, Wire,
+    WireId,
 };
 
 use super::wire_loads::Rng;
@@ -49,6 +50,16 @@ struct Circuit {
     /// Between two points of two nets.
     crossings: Vec<(Kind, usize, usize)>,
     nets: usize,
+    /// How it is drawn, when it is: a line for each wire, in order, then the lines that make rings no wire shows.
+    lines: Vec<(usize, Goes)>,
+}
+
+/// What a line from a point goes to.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Goes {
+    To(usize),
+    /// Another line, at this part of its length.
+    On(usize, f64),
 }
 
 /// The loads each wire leads to, by the source that feeds it (the fuse last passed, none for the breaker) and by its end
@@ -105,7 +116,87 @@ impl Circuit {
                 wires[i] = (wires[i].1, wires[i].0);
             }
         }
-        Circuit { points, wires, crossings, nets }
+        let mut c = Circuit { points, wires, crossings, nets, lines: Vec::new() };
+        if rng.below(2) == 0 {
+            c.draw(rng);
+        }
+        c
+    }
+
+    fn draw(&mut self, rng: &mut Rng) {
+        self.lines = self.wires.iter().map(|(a, b)| (*a, Goes::To(*b))).collect();
+        let part = |rng: &mut Rng| (1 + rng.below(7)) as f64 / 8.0;
+        for w in 0..self.wires.len() {
+            // Not to the end of the wire, but to another line that goes there.
+            let (a, b) = self.wires[w];
+            let there = |(v, (x, y)): (usize, &(usize, usize))| v < w && (*x == b || *y == b);
+            let on: Vec<usize> = self.wires.iter().enumerate().filter(|x| there(*x)).map(|(v, _)| v).collect();
+            if !on.is_empty() && rng.below(3) == 0 {
+                self.lines[w] = (a, Goes::On(on[rng.below(on.len())], part(rng)));
+            }
+        }
+        for _ in 0..rng.below(3) {
+            let v = rng.below(self.wires.len());
+            let net = self.points[self.wires[v].0].0;
+            let of: Vec<usize> = (0..self.points.len()).filter(|p| self.points[*p].0 == net).collect();
+            let (a, b) = (of[rng.below(of.len())], of[rng.below(of.len())]);
+            if rng.below(2) == 0 {
+                self.lines.push((a, Goes::On(v, part(rng))));
+            } else if a != b {
+                self.lines.push((a, Goes::To(b)));
+            }
+        }
+    }
+
+    /// Where a point is drawn: on a curve, so that no line runs over another's points.
+    fn place(p: usize) -> Pt {
+        Pt { x: 10.0 * p as f64, y: (p * p) as f64 }
+    }
+
+    /// Where line `i` ends.
+    fn end_of(&self, i: usize) -> Pt {
+        match self.lines[i].1 {
+            Goes::To(b) => Self::place(b),
+            Goes::On(v, part) => {
+                let (from, to) = (Self::place(self.lines[v].0), self.end_of(v));
+                Pt { x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part }
+            }
+        }
+    }
+
+    /// The lines cut where another meets them: what each piece runs between, a place on a line by its line and its part.
+    fn pieces(&self) -> Vec<[(usize, u64); 2]> {
+        let place = |to: Goes| match to {
+            Goes::To(p) => (p, 0),
+            Goes::On(v, part) => (1_000 + v, (part * 8.0) as u64),
+        };
+        let mut out = Vec::new();
+        for (i, (a, to)) in self.lines.iter().enumerate() {
+            let mut met: Vec<(usize, u64)> = self.lines.iter().map(|(_, to)| place(*to)).filter(|(v, _)| *v == 1_000 + i).collect();
+            met.sort_unstable();
+            met.dedup();
+            let on: Vec<(usize, u64)> = std::iter::once((*a, 0)).chain(met).chain([place(*to)]).collect();
+            out.extend(on.windows(2).map(|w| [w[0], w[1]]));
+        }
+        out
+    }
+
+    /// How many ways the lines lead from `at` to `to`, through no place twice; 2 for more.
+    fn ways(pieces: &[[(usize, u64); 2]], at: (usize, u64), to: (usize, u64), been: &mut Vec<(usize, u64)>) -> usize {
+        if at == to {
+            return 1;
+        }
+        been.push(at);
+        let mut n = 0;
+        for [a, b] in pieces {
+            for (from, next) in [(a, b), (b, a)] {
+                if *from == at && n < 2 && !been.contains(next) {
+                    n += Self::ways(pieces, *next, to, been);
+                }
+            }
+        }
+        been.pop();
+        n
     }
 
     fn doc(&self) -> Document {
@@ -173,6 +264,16 @@ impl Circuit {
                 };
                 d.representations.insert(RepresentationId(n), r);
             }
+            for (i, (a, to)) in self.lines.iter().enumerate() {
+                let last = self.end_of(i);
+                let end = match to {
+                    Goes::To(b) => RouteEnd::Point(point(*b)),
+                    Goes::On(v, _) => RouteEnd::On { route: RouteId(1 + *v as u128), at: last },
+                };
+                let points = vec![Self::place(*a), last];
+                let route = Route { page, points, ends: [RouteEnd::Point(point(*a)), end], potential: None, label_at: Vec::new() };
+                d.routes.insert(RouteId(1 + i as u128), route);
+            }
             for (w, (a, b)) in self.wires.iter().enumerate() {
                 let (net, w) = (NetId(1 + self.points[*a].0 as u128), 1 + w as u128);
                 d.wires.insert(WireId(w), Wire::new(net, ConductorId(w), point(*a), point(*b)));
@@ -239,12 +340,43 @@ impl Circuit {
         std::iter::once(0).chain(fuses).all(|n| self.unfused(n).into_iter().all(|m| fed.insert(m)))
     }
 
-    /// Whether the two ends of wire `w` are joined by others too.
+    /// Whether wire `w` is the only one of its net.
+    fn alone(&self, w: usize) -> bool {
+        let net = |w: usize| self.points[self.wires[w].0].0;
+        (0..self.wires.len()).all(|v| v == w || net(v) != net(w))
+    }
+
+    /// Whether the lines lead from one end of wire `w` to the other by more ways than one, or the two ends are joined by
+    /// other wires too.
     fn in_a_ring(&self, w: usize) -> bool {
         let (a, b) = self.wires[w];
+        let drawn = !self.lines.is_empty() && Self::ways(&self.pieces(), (a, 0), (b, 0), &mut Vec::new()) > 1;
+        drawn || self.joined_beside(w, &self.wires)
+    }
+
+    /// Whether wire `w` can be in a ring when each line no wire shows is wired too. One that ends on another line can be
+    /// wired to either end of that.
+    fn can_be_in_a_ring(&self, w: usize) -> bool {
+        let mut all = self.wires.clone();
+        for (a, to) in self.lines.iter().skip(self.wires.len()) {
+            let mut to = *to;
+            while let Goes::On(v, _) = to {
+                all.push((*a, self.lines[v].0));
+                to = self.lines[v].1;
+            }
+            if let Goes::To(b) = to {
+                all.push((*a, b));
+            }
+        }
+        self.in_a_ring(w) || self.joined_beside(w, &all)
+    }
+
+    /// Whether `joins` lead from one end of wire `w` to the other without it.
+    fn joined_beside(&self, w: usize, joins: &[(usize, usize)]) -> bool {
+        let (a, b) = self.wires[w];
         let mut on = BTreeSet::from([a]);
-        for _ in 0..self.wires.len() {
-            for (i, (x, y)) in self.wires.iter().enumerate() {
+        for _ in 0..joins.len() {
+            for (i, (x, y)) in joins.iter().enumerate() {
                 if i != w && (on.contains(x) || on.contains(y)) {
                     on.extend([*x, *y]);
                 }
@@ -289,19 +421,20 @@ fn no_wire_reads_less_than_any_way_to_a_load_needs() {
                 count("a wire where two sources meet");
                 continue;
             }
-            let ring = c.in_a_ring(w);
-            assert_eq!(all_of, ring && got > 0.0, "case {case}, wire {w}: only a wire in a ring counts all its net's: {c:#?}");
+            let ring = all_of;
+            assert!(ring || !c.in_a_ring(w) || c.alone(w) || got == 0.0, "case {case}, wire {w}: in a ring, and not said: {c:#?}");
+            assert!(!ring || c.can_be_in_a_ring(w), "case {case}, wire {w}: said to be in a ring, and in none: {c:#?}");
             if ring {
                 let net = c.points[c.wires[w].0].0;
                 let on = c.wires.iter().zip(&leads).filter(|((a, _), _)| c.points[*a].0 == net);
                 let all: BTreeSet<usize> = on.flat_map(|(_, to)| to.values().flatten().copied()).collect();
                 assert!((got - c.sum(&all)).abs() < 1e-9, "case {case}, wire {w}: said to be all of its net's {}, reads {got}: {c:#?}", c.sum(&all));
-                count("a wire in a ring");
+                count(if c.lines.is_empty() { "a wire in a ring" } else { "a wire drawn in a ring" });
             } else {
                 // Which contacts are closed is not known, so each load the wire can lead to counts.
                 let want = c.sum(&to.values().flatten().copied().collect());
                 assert!((got - want).abs() < 1e-9, "case {case}, wire {w}: reads {got}, not {want}: {c:#?}");
-                count("a wire read exactly");
+                count(if c.lines.is_empty() { "a wire read exactly" } else { "a drawn wire read exactly" });
             }
         }
         // The breaker counts each load it feeds once, however many ways lead to it.
@@ -312,7 +445,15 @@ fn no_wire_reads_less_than_any_way_to_a_load_needs() {
             count("a breaker read exactly");
         }
     }
-    for what in ["a wire of fuses in a loop", "a wire where two sources meet", "a wire in a ring", "a wire read exactly", "a breaker read exactly"] {
+    for what in [
+        "a wire of fuses in a loop",
+        "a wire where two sources meet",
+        "a wire in a ring",
+        "a wire drawn in a ring",
+        "a wire read exactly",
+        "a drawn wire read exactly",
+        "a breaker read exactly",
+    ] {
         assert!(seen.get(what).is_some_and(|n| *n > 20), "{what}: {seen:?}");
     }
 }
