@@ -1067,7 +1067,7 @@ impl Scope {
                 }
             }
             for (id, p) in doc.loose_parts() {
-                if p.location.is_some_and(|l| self.renamed.contains(&l.hex())) {
+                if p.location.is_some_and(|l| self.renamed.contains(&l.hex())) || p.function.is_some_and(|f| self.renamed.contains(&f.hex())) {
                     self.loose.insert(*id);
                 }
             }

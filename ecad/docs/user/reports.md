@@ -93,11 +93,11 @@ line 0 is the main part. It is what the two buttons of the Checks row **Same par
 ### Items
 
 Material that belongs to no device (trunking and DIN rail in metres, crimps, cable ties) is an
-**item**: one part, a quantity, a unit (pieces or metres) and a location (its own, else the
-project's). It is on no page. In Devices ▸ Parts list, **Item** opens a line over the list: type what the
+**item**: one part, a quantity, a unit (pieces or metres), a location (its own, else the
+project's) and, when it has one, a function (what it is for). It is on no page. In Devices ▸ Parts list, **Item** opens a line over the list: type what the
 item is and press Enter (or **Add**) to add it, one step (left blank, it is added without a description and Checks
 lists it with the required-blank row for an item's description until one is typed); Esc or **Cancel** closes the line. Its quantity,
-unit and location are set typed (`bomitem {"item":…, "set":{…}}`). A row's right-click **Delete item** removes
+unit, location and function are set typed (`bomitem {"item":…, "set":{"function":"=PUMP"}}`). A row's right-click **Delete item** removes
 it. Clicking an item row says
 `Items are on no page.`
 
@@ -160,7 +160,7 @@ number of wires times the type's allowance, rounded up to 0.5 m, marked "estimat
 **Export CSV…** on a tab writes the rows shown. **Choose…** the file in the system's Save dialog (**Save as**), then **Save**. The
 result says `Wrote n rows to … (m cells marked ?).` The file is UTF-8 with commas; a cell that a
 spreadsheet would read as a formula (a tag such as `-K01`) is written with a leading `'`. The BOM's
-CSV has a `Function` column (the functions of the devices in the row), a `Unit` column after `Qty` (`each`, `m` or
+CSV has a `Function` column (the functions of the devices and items in the row), a `Unit` column after `Qty` (`each`, `m` or
 `pack of 10`), a `Pack size` column (the pieces in one pack; empty when it is not sold in packs), a `Line` column when lines are nested, and
 `Supplier Part No` and rating columns when they are on.
 

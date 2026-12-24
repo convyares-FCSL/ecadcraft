@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use ecad_model::objects::loose_part::{ItemUnit, LooseDescription, LoosePart, MAX_DESCRIPTION, Qty};
-use ecad_model::{DeviceId, Document, IdAllocator, LocationId, LoosePartId, ObjectRef, Op};
+use ecad_model::{DeviceId, Document, FunctionId, IdAllocator, LocationId, LoosePartId, ObjectRef, Op};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -254,7 +254,8 @@ fn sorted(mut fields: LineFields) -> LineFields {
 // bomitem
 
 /// The item fields `bomitem` takes, in the order they are checked (unit before qty).
-pub(crate) const ITEM_FIELDS: [&str; 9] = ["description", "unit", "qty", "location", "part_number", "maker", ARTICLE_KEY, "supplier", "pack"];
+pub(crate) const ITEM_FIELDS: [&str; 10] =
+    ["description", "unit", "qty", "location", "function", "part_number", "maker", ARTICLE_KEY, "supplier", "pack"];
 
 /// The item fields given (`None` clears a field).
 pub(crate) type ItemFields = BTreeMap<&'static str, Option<String>>;
@@ -322,6 +323,16 @@ fn with_fields(doc: &Document, ids: &mut IdAllocator, mut p: LoosePart, fields: 
                     None => None,
                 }
             }
+            // What it is for, an entry of the project's function list.
+            "function" => {
+                p.function = match t {
+                    Some(t) => {
+                        let k = pending.store(doc, ids, Aspect::Function, t, ops)?;
+                        Some(crate::locations::designations::raw(&k).map(FunctionId).ok_or(CmdError::refused("That function is not in the list."))?)
+                    }
+                    None => None,
+                }
+            }
             "pack" => p.part.pack = t.map(crate::reports::bom::parse_pack).transpose()?,
             // The part's halves, each on its own (any may be blank).
             _ => {
@@ -353,7 +364,7 @@ fn with_fields(doc: &Document, ids: &mut IdAllocator, mut p: LoosePart, fields: 
 }
 
 /// `bomitem {description, …}` / `{item, set}` / `{item, delete}`: an item (a loose part, design
-/// added, edited or deleted (one transaction). A typed location adds its entry to the
+/// added, edited or deleted (one transaction). A typed location or function adds its entry to the
 /// project's list.
 ///
 /// # Errors
@@ -635,6 +646,9 @@ pub struct ItemParams {
     /// Where it goes: a location code such as +CP1.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub location: FieldValue,
+    /// What it is for: a function code such as =PUMP.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub function: FieldValue,
     /// The part number.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub part_number: FieldValue,
@@ -652,7 +666,7 @@ pub struct ItemParams {
     pub article_number: FieldValue,
 }
 
-/// Adds a loose bill-of-materials item (`{description, qty?, unit?, location?, part_number?, maker?,
+/// Adds a loose bill-of-materials item (`{description, qty?, unit?, location?, function?, part_number?, maker?,
 /// article_number?}`), edits one (`{item, set}`), or deletes one (`{item, delete: true}`). One transaction.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
@@ -678,6 +692,9 @@ pub struct BomitemParams {
     /// A new item: where it goes, a location code such as +CP1.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub location: FieldValue,
+    /// A new item: what it is for: a function code such as =PUMP.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub function: FieldValue,
     /// A new item: the part number.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub part_number: FieldValue,
@@ -735,6 +752,7 @@ impl ItemParams {
             ("unit", unit_text(self.unit)),
             ("qty", self.qty),
             ("location", self.location),
+            ("function", self.function),
             ("part_number", self.part_number),
             ("maker", self.maker),
             ("article_number", self.article_number),
@@ -854,6 +872,7 @@ impl Generic for Bomitem {
                     unit: p.unit,
                     qty: p.qty,
                     location: p.location,
+                    function: p.function,
                     part_number: p.part_number,
                     maker: p.maker,
                     article_number: p.article_number,

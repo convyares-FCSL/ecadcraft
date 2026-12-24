@@ -224,6 +224,7 @@ impl ReportModels {
         if let Owner::Loose(id) = c {
             self.from_project.remove(&id);
             self.from_none.remove(&id);
+            self.item_functions.remove(&id);
         }
         let keys: Vec<(Owner, u8)> = self.entries.range((c, 0)..=(c, u8::MAX)).map(|(k, _)| *k).collect();
         for k in keys {
@@ -389,7 +390,7 @@ impl ReportModels {
         }
     }
 
-    /// An item's entry and location (its own, else the project's). An
+    /// An item's entry, function and location (its own, else the project's). An
     /// item is a loose part, read through [`ecad_model::objects::loose_part::Bom`].
     pub(super) fn set_loose(&mut self, doc: &Document, id: LoosePartId) {
         use crate::locations::designations::{Aspect, code_of, default_key};
@@ -410,6 +411,9 @@ impl ReportModels {
                 }
             },
         };
+        if let Some(f) = p.function.and_then(|f| code_of(doc, Aspect::Function, &f.hex())) {
+            self.item_functions.insert(id, f);
+        }
         for line in p.bom_lines() {
             self.add_entry(Entry {
                 owner: Owner::Loose(id),

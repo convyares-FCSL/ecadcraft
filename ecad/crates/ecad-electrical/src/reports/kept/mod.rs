@@ -30,6 +30,8 @@ pub struct ReportModels {
     /// them. Devices never are (a device's location is stored).
     from_project: BTreeSet<LoosePartId>,
     from_none: BTreeSet<LoosePartId>,
+    /// The function code of each item that has one.
+    item_functions: BTreeMap<LoosePartId, String>,
     /// The BOM entries (main parts, part lines, items) and the
     /// rows they make, kept by key.
     entries: BTreeMap<(Owner, u8), Entry>,

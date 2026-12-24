@@ -62,6 +62,33 @@ fn one_part_is_one_bom_row_and_two_that_look_alike_are_two() {
 }
 
 #[test]
+fn an_items_function_is_typed_and_shown_with_the_devices() {
+    let (_tmp, mut h, _) = demo("item-function");
+    let item = run(&mut h, "bomitem", json!({"description": "Cable ties", "part_number": "TIE-100", "function": "=PACK"}))["item"].clone();
+    let shown = |h: &mut H| {
+        let d = doc(h);
+        let o = reports(&d);
+        let t = o.bom_table_with(Group::Part, ecad_electrical::reports::BomView::of(&d), true);
+        let at = |n: &str| t.headers.iter().position(|x| *x == n).unwrap();
+        let row = t.rows.iter().find(|r| r[at("Manufacturer Part No")].text == "TIE-100").unwrap();
+        let page = o.bom_page(&d, ecad_electrical::defaults::bom::PageGroup::Function);
+        let group = page.into_iter().find(|(_, r)| r.part_number.as_deref() == Some("TIE-100")).unwrap().0;
+        // The project's own kept models follow each edit as a fresh build does.
+        let t = h.state_mut();
+        let p = t.project().unwrap().clone();
+        let kept = p.configure(&mut t.cad.session, |p| p.reports().bom_page(&d, ecad_electrical::defaults::bom::PageGroup::Function)).unwrap();
+        assert_eq!(kept, o.bom_page(&d, ecad_electrical::defaults::bom::PageGroup::Function));
+        (row[at("Function")].text.clone(), group)
+    };
+    assert_eq!(shown(&mut h), ("=PACK".into(), Some("=PACK".into())));
+    // It is the list's entry, so it follows a rename; and it is cleared like any field.
+    run(&mut h, "designationedit", json!({"aspect": "function", "code": "=PACK", "to": "=PACKING"}));
+    assert_eq!(shown(&mut h), ("=PACKING".into(), Some("=PACKING".into())));
+    run(&mut h, "bomitem", json!({"item": item, "set": {"function": null}}));
+    assert_eq!(shown(&mut h), (String::new(), None));
+}
+
+#[test]
 fn the_bom_page_ends_with_what_has_no_part() {
     let (_tmp, mut h, _) = demo("bom-no-part");
     for form in ["list", "ruled"] {

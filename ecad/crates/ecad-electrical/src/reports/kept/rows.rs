@@ -445,6 +445,7 @@ impl ReportModels {
                     for e in set {
                         let key = match e.2 {
                             Owner::Device(c) => key_of(c),
+                            Owner::Loose(id) if by == PageGroup::Function => self.item_functions.get(&id).cloned(),
                             Owner::Loose(_) | Owner::Enclosure(_) | Owner::PanelItem(_) => None,
                         };
                         parts.entry(key).or_default().insert(e.clone());

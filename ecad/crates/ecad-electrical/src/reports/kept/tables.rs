@@ -21,9 +21,13 @@ impl ReportModels {
             .with_names(&columns, &self.field_names)
     }
 
-    /// The functions of the devices BOM row `r` counts, each once: `=FAN, =PUMP`.
+    /// The functions of the devices and items BOM row `r` counts, each once: `=FAN, =PUMP`.
     pub(super) fn functions_of(&self, r: &BomRow) -> String {
-        let all: BTreeSet<&str> = r.devices.iter().filter_map(|c| self.devices.get(c)?.function.value.as_deref()).collect();
+        let items = r.entries.iter().filter_map(|(owner, _)| match owner {
+            Owner::Loose(id) => self.item_functions.get(id).map(String::as_str),
+            _ => None,
+        });
+        let all: BTreeSet<&str> = r.devices.iter().filter_map(|c| self.devices.get(c)?.function.value.as_deref()).chain(items).collect();
         all.into_iter().collect::<Vec<_>>().join(", ")
     }
 
