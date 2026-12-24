@@ -148,7 +148,7 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | FIL-14 | Each cable slash remembers which cores it shows | Not built | Design |
 | FIL-15 | A printed language held by the project, apart from the app's language | Not built | Owner |
 | FIL-28 | Images in a project (a logo, now and then a device photo, a nameplate or a switch setting) kept as items of their own in the file, named by a link in the history: each stored once, made smaller when added unless **Keep original** is ticked, read only when its page is shown, listed with size and use, and a **Clean up** for what no page, undo or issue needs; attachments must fit later | The store exists and holds drawings from 3D only; nothing writes an image. With DRW-26 for logos | Owner |
-| FIL-31 | No code kept for old files before 0.5.0: a file of another version is refused with one plain sentence, and the read-only opening of older files, the notes on old formats and the pinned hashes of record versions 2 to 12 go | An older file may open read-only | Owner |
+| FIL-31 W | No code kept for old files before 0.5.0: a file of another version is refused with one plain sentence, and the read-only opening of older files, the notes on old formats and the pinned hashes of record versions 2 to 12 go | Built | Owner |
 
 **Checks**
 
@@ -637,7 +637,7 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 | SYM-4 | Library files (`.ecadlib`) to open, share and update from, with a notice when a symbol has a newer version | Not built | Owner |
 | SYM-5 | Layered standards: a neutral base, then IEC or US, then a company's own, picked by name in Settings | IEC only | Owner |
 | SYM-6 | Symbols and terminal types come from libraries; the program ships none of its own | In the code | Owner |
-| SYM-7 | Symbols reviewed group by group against real drawings | Not built | Owner |
+| SYM-7 | Symbols built out and reviewed group by group against real drawings, each one's defaults decided then: whether it has polarity and which point is +, pass-through, what a point takes | Not built | Owner |
 | SYM-8 | Symbols in grid units, right in both inch and millimetres, with units and inch sheets to match | Millimetres only | Owner |
 | SYM-9 | US symbols and tag letters | Not built | Owner |
 | SYM-10 | The parts catalogue: choose a part, cables included, and its data fills in | Work-in-progress screen | Owner |

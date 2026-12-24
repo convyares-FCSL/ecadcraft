@@ -372,7 +372,7 @@ impl Binding {
     }
 
     /// The recovery journal beside the bound file, when opening may put its work back: the file may be written, or
-    /// only its being write-protected stops that (not damage, another format or another session).
+    /// only its being write-protected stops that (not damage or another session).
     pub fn journal_to_read(&self) -> Option<std::path::PathBuf> {
         let d = self.disk.as_ref()?;
         let ours = matches!(d.read_only(), None | Some(crate::disk::ReadOnly::NotWritable(_)));

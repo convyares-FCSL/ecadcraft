@@ -104,8 +104,7 @@ A project opens read-only, with the reason, when:
   reported as another session;
 - the file itself cannot be written (a read-only file, or one you may not change);
 - the file is damaged: it is kept exactly as it is;
-- it is of **another format version** than this build's (older or newer), and this build can read all of it;
-- it holds words this build does not know (for example a kind of object that no longer exists);
+- it holds words this build does not know;
   the message names the word, the setting and where it is.
 
 On a read-only project edits still work in memory. Save asks for another file name, so Save As
@@ -113,23 +112,14 @@ keeps your work in a new file and leaves the original untouched.
 
 A project does not open at all, and the file is kept as it is, when:
 
-- it is of another format version and this build cannot read all of it. When it can read part of the history, the
-  message says how much, for example "older format version (file 4, this build 6): only 4 of its 18 transactions
-  could be read by this build"; when it cannot read the file's records at all, it says "older format version
-  (file 5, this build 6); this build cannot read it", never "damaged". A failed open leaves the file exactly as it
-  was. Open it with a build that reads its format;
+- it was saved by an older or a newer ECAD in another file version: each ECAD opens only files of its own version, and
+  the message says which it is ("it was saved by an older ECAD in file version 12, and this ECAD opens only file
+  version 13"). Open it with the ECAD that saved it
+  ([File format](../reference/file-format.md));
 - the file is damaged below the project's records (for example a lost disk sector), so that it "cannot be read".
   If this happens after a project opened (going back to an earlier state, undo past what was loaded, switching
   branch, Verify), ECAD says so and keeps running with what is on screen, but that file can no longer be read or
   saved: keep a backup copy of your projects.
-
-## Older and newer files
-
-The `.ecad` format is a development format: before version 1.0 ECAD does not convert files from
-other format versions. Such a file opens read-only, or does not open when this build cannot read all of it
-(see above). Locations and functions from projects made
-before they became a project list show `?`; see [Locations](locations.md).
-Details of the format: [File format](../reference/file-format.md).
 
 ## Where to keep projects
 
@@ -213,4 +203,4 @@ cables are shown as fans ([Cables](cables.md#remembered-views)).
 - Files dropped on the window are not opened (the command line says so); open a project from the Project menu.
 - `saveas {"path": …}` in the command window saves only into a folder that already exists; only
   the dialog creates the default folder.
-- No conversion between format versions, and no checkpoints.
+- No conversion between file versions, and no checkpoints.

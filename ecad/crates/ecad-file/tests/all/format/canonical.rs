@@ -98,9 +98,8 @@ fn the_crc_has_its_known_values() {
     assert_eq!(ecad_file::crc32c(b"123456789"), 0xE306_9283);
 }
 
-/// The record format, the canonical form and the chain, pinned. Existing content hashes and chain
-/// values must never change: a changed record needs a schema version and an upcast, not an edit to
-/// these values.
+/// The record format, the canonical form and the chain, pinned. A changed record needs a new schema
+/// version ([`PIN`]) with an edit to these values.
 #[test]
 fn record_and_definition_hashes_are_pinned() {
     use crate::common::*;
@@ -141,7 +140,7 @@ fn record_and_definition_hashes_are_pinned() {
         // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
         // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a rail's detail page (a view
         // of the plate cropped round it) and a note on a panel item; an additional main symbol with a description; a change-over in a contact offer; a contact table hiding its descriptions; a cable-type and a fuse list
-        // page, what a fuse bank's output and a fuse terminal supply, a revision's checked and approved dates and a cable type's supplier and armour. A gland type with every field. A tag high-water mark, a part location, a cable's gland, end without a gland and shield connected inside, and potentials by id.
+        // page, what a fuse bank's output and a fuse terminal supply, a revision's checked and approved dates and a cable type's supplier and armour. A gland type with every field. A tag high-water mark, a part location, a cable's designation, gland, end without a gland and shield connected inside, and potentials by id.
         // Every part in one shape: a device's main part and accessories, a loose item's, a cable's and a cable type's,
         // an enclosure's and a rail's.
         // A busbar (poles, rated current) with a run linked to it, and a busbar tag prefix.
@@ -156,6 +155,7 @@ fn record_and_definition_hashes_are_pinned() {
         // whose label runs up its right edge, a hidden jumper bar, and a twist drawn as a cable mark. A route's wire label places are a list.
         // A panel busbar and a page of a band of two rails. A cable's from_end; a fuse bank output's own designation.
         // An item ticked as a consumable, and a rail as an item in metres with its stock length.
+        // A panel layout page's labels: both rules, one dragged and one deleted.
         ("head", "9cb2ac56f3fcfd60b809ed12e504c2551e9faf983a0fa4b46358e4839d991f30"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
@@ -163,108 +163,24 @@ fn record_and_definition_hashes_are_pinned() {
     }
 }
 
-/// Every format number with what the golden fixture is under it: the head hash of its
-/// transaction records, and the hash of its snapshot (every chunk key with its chunk's hash, the
-/// chunks being serde's form of the model types). **A format change bumps
-/// `ecad_file::SCHEMA_VERSION`** (a record's fields or meaning, an op, the canonical form, or a
-/// model type's shape as a snapshot stores it): one of the two hashes then changes, and this table
-/// gets a new row with the new number. A changed hash under an unchanged number is the forgotten
-/// bump. Versions before 4 pinned the records only.
-// Version 2: typed revision names, and a tag, location and function each with its state in one
-// field. Version 3: the fixture's device types. Version 4: each device type's data, with the
-// fixture holding every switching kind. Version 5: no `tag_rule` in the version row (neither hash
-// covers it) and bounded free text with an empty number prefix left out (which moves both);
-// format changes not yet released (the panel layout, power and underlay records among them) join version 5 and move its hashes.
-// Version 6: a cable's cabinet end. Version 7: the motor circuit breaker and overload relay kinds. Version 8: a
-// terminal's points on the sides of its circle. Version 9: typed core offers. Version 10: a datasheet size's depth
-// and the revision scheme. Version 11: a symbol's text places and terminal clamps.
-// Version 12: a device's sub-part relation (`part_of`), a wire type's label form (`label_form`), a device's and an item's
-// `supplier`, an item's `pack`, a core's `drain` purpose, a panel layout page's `view` (one face, a crop round a rail),
-// a panel item's `note` (a cut-out's note moved there from its kind), the `additional` part role, the `cable-types`
-// and `fuses` page kinds, a fuse bank's `serves`, a revision's `checked_date` and `approved_date`, a cable type's
-// `supplier` and `article_number`, a symbol's `description`, an item stored with no `description`, and an enclosure's
-// and a rail's or trunking run's `part` as a part line. Also typed: the project's tag high-water marks (`numbering_high`), a
-// device's `part_locations`, a cable's planned `ends`, and potentials by id (a table row's `id`; a
-// wire's, route's and wire type's `potential`); the offer's `co` pole kind, a switching device's
-// `contact_table_descriptions` and the slot texts `contact_label.n` and `contact_place`. A terminal strip's typed data
-// (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level labels) and the project's strip defaults; the
-// required-field rules (`fields`) of the standard and of the project's settings, and the `SetFieldRule` op. A symbol's
-// `family` as a typed word (`other` among them). A symbol's `texts.rating` (a fuse terminal's rating place and shown). A cable's `form`. A
-// route's `label_at`. A device's `symbol_links`. A representation role `cable-mark`.
-// Version 13: which checks are on (`checks`) in the project's settings and the standard, the ignored findings of Checks
-// (`ignored`), the `SetCheckSwitch` and `SetIgnore` ops, a revision's `left_out`, and a connector's `ignored` gone. The `gland` style catalogue; a cable end's gland names a gland type or says there is
-// none, with `shield_inside` beside it; a cable type's `armoured`, its `gland` gone. A terminal strip's `items` and a jumper
-// bar's `ends`.
-// A part line's `packs` and `on_bom`, a cable's `supplied`, and the orders kept on the BOM (`SetBomOrder`): a pack size, or one typed.
-// A style record's `kind` (`custom`: one object's own values).
-// A page's `panel_labels`: the fixture's rail detail page has both rules, a dragged label and a deleted one.
-// A PLC slot's one stated `plc_type`, its groups each with a signal of their own kind, and a channel's `signal`,
-// `range`, `safety` and `not_used`; the fixture has a mixed slot.
-const SCHEMA_PINS: &[Pin] = &[
-    Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
-    Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
-    Pin {
-        version: 4,
-        records: "dad7722f651b3f897bb05a0a85089d468ffb85ef0b3c167391fe1be701b09299",
-        snapshot: Some("da9567ebdac3b81ef4b68f2b6a431f8af77cc394936d9d54d6b53879096dec71"),
-    },
-    Pin {
-        version: 5,
-        records: "79d00f0c4375a69b6361a6a6ffdbf2f76295e4d2caa374a6c97d9eef7b7df0ff",
-        snapshot: Some("554ecb87df6c709fc3c0c43290a846af2d5fa9de346893274da1c39cabdf9a8b"),
-    },
-    Pin {
-        version: 6,
-        records: "7ac689b8164fe291451b3fb49c163fd9a1fee7a17087becce70a88771fe07a05",
-        snapshot: Some("e4c34a140f472b37d10c447252c3deecd8a6bea63199cd64035bc422aa8940cb"),
-    },
-    // A route's potential, left out when none: the fixture has none, so only the number moves.
-    Pin {
-        version: 7,
-        records: "7ac689b8164fe291451b3fb49c163fd9a1fee7a17087becce70a88771fe07a05",
-        snapshot: Some("e4c34a140f472b37d10c447252c3deecd8a6bea63199cd64035bc422aa8940cb"),
-    },
-    Pin {
-        version: 8,
-        records: "f293808323a1fa194e62db289547523cdf1dfe55c193f0ec5d07637c180eb6d1",
-        snapshot: Some("b217afec854132c4454006b1e624addc8264fd390710a92d074807fb382849c8"),
-    },
-    // Typed core offers and a core's size and group; a terminal strip's numbering: the
-    // fixture has none, so only the number moves.
-    Pin {
-        version: 9,
-        records: "f293808323a1fa194e62db289547523cdf1dfe55c193f0ec5d07637c180eb6d1",
-        snapshot: Some("b217afec854132c4454006b1e624addc8264fd390710a92d074807fb382849c8"),
-    },
-    Pin {
-        version: 10,
-        records: "96332cff0b18fc4c9d98c6755ae5da70e8d57cd648304de908a492c52d4e2484",
-        snapshot: Some("aba0f552da7d5fe7d1677176a6053fb2297cb1f2c7821826e435a0eb2a59fa41"),
-    },
-    Pin {
-        version: 11,
-        records: "368b96a7127503be83e9225a04e3b0779af9e40d07318b90f6e074045c1a35c2",
-        snapshot: Some("4862dc59025932cd4ce213967124b2054460b59ff00a2c0dadb9ac7add97596a"),
-    },
-    Pin {
-        version: 12,
-        records: "8e4a47e86bde1571e7d840cd2c6bba7e98885876b877ab0aa62b9dd4c03bb54e",
-        snapshot: Some("aabdebf36d4b35af68311675ddd660a9e4d9497cd1326f0d20aaa045c7d03b38"),
-    },
-    Pin {
-        version: 13,
-        records: "9cb2ac56f3fcfd60b809ed12e504c2551e9faf983a0fa4b46358e4839d991f30",
-        snapshot: Some("8f36ada0d71d42647c27eec923847108ce2dd463aa818acd8581293380af7434"),
-    },
-];
+/// What the golden fixture is at [`ecad_file::SCHEMA_VERSION`]: the head hash of its transaction records, and the
+/// hash of its snapshot (every chunk key with its chunk's hash, the chunks being serde's form of the model types).
+/// **A format change bumps `ecad_file::SCHEMA_VERSION`** (a record's fields or meaning, an op, the canonical form, or a
+/// model type's shape as a snapshot stores it): one of the two hashes then changes, and this pin is replaced with the
+/// new number and hashes. A changed hash under an unchanged number is the forgotten bump.
+const PIN: Pin = Pin {
+    version: 13,
+    records: "9cb2ac56f3fcfd60b809ed12e504c2551e9faf983a0fa4b46358e4839d991f30",
+    snapshot: "8f36ada0d71d42647c27eec923847108ce2dd463aa818acd8581293380af7434",
+};
 
-/// One row of [`SCHEMA_PINS`].
+/// See [`PIN`].
 struct Pin {
     version: u64,
     /// The head hash of the fixture's transaction records.
     records: &'static str,
     /// The hash of the fixture's snapshot chunk set.
-    snapshot: Option<&'static str>,
+    snapshot: &'static str,
 }
 
 /// The golden fixture's records head and snapshot hash, as this build writes them.
@@ -290,13 +206,13 @@ fn golden_hashes() -> (String, String) {
 fn the_schema_version_is_bumped_with_every_format_change() {
     let (records, snapshot) = golden_hashes();
     let v = ecad_file::SCHEMA_VERSION;
-    let pin = SCHEMA_PINS.iter().find(|p| p.version == v);
     let ask = format!(
-        "under SCHEMA_VERSION {v}: the file format changed, so bump `ecad_file::SCHEMA_VERSION` (files of the old number then \
-         open read-only as an older format) and add Pin {{ version: {}, records: \"{records}\", snapshot: Some(\"{snapshot}\") }} \
-         to SCHEMA_PINS; if only the number is new, add its row",
+        "under SCHEMA_VERSION {v}: the file format changed, so bump `ecad_file::SCHEMA_VERSION` (files of the old number are \
+         then refused) and make PIN {{ version: {}, records: \"{records}\", snapshot: \"{snapshot}\" }}; if only the number \
+         is new, change it alone",
         v + 1
     );
-    assert_eq!(pin.map(|p| p.records), Some(records.as_str()), "the golden fixture's records head is {records} {ask}");
-    assert_eq!(pin.and_then(|p| p.snapshot), Some(snapshot.as_str()), "the golden fixture's snapshot hash is {snapshot} {ask}");
+    assert_eq!(PIN.version, v, "the pin is for another number {ask}");
+    assert_eq!(PIN.records, records, "the golden fixture's records head is {records} {ask}");
+    assert_eq!(PIN.snapshot, snapshot, "the golden fixture's snapshot hash is {snapshot} {ask}");
 }

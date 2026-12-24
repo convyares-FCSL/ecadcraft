@@ -90,8 +90,6 @@ const HEAD: usize = 4_096;
 
 /// The meta names this build reads, and what it reads (`summary`).
 const CONTAINER_VERSION: u64 = 2;
-/// The format number this reads (raw rows are shown for any other).
-const SCHEMA_VERSION: u64 = ecad_file::SCHEMA_VERSION;
 const CODEC: &str = "json/1";
 
 /// A `.ecad` file, read-only.
@@ -180,13 +178,20 @@ fn classify_meta(store: &Store) -> Option<Problem> {
             format!("Run the `ecadinspect` from the ECAD version that wrote it (writer: `{writer}`)."),
         ));
     }
-    let sv = meta(store, "schema_version").and_then(|v| v.as_u64()).unwrap_or(0);
+    let file = meta(store, "schema_version").and_then(|v| v.as_u64()).unwrap_or(0);
+    if file != ecad_file::SCHEMA_VERSION {
+        return Some(Problem::new(
+            "schema-version",
+            format!("Not opened: {}.", ecad_file::OpenError::OtherVersion { file }),
+            format!("The Tables tab shows its stored rows. Run the `ecadinspect` from the ECAD version that wrote it (writer: `{writer}`)."),
+        ));
+    }
     let codec = meta(store, "codec");
-    if sv != SCHEMA_VERSION || codec.as_ref().and_then(Value::as_str) != Some(CODEC) {
+    if codec.as_ref().and_then(Value::as_str) != Some(CODEC) {
         let c = codec.as_ref().and_then(Value::as_str).unwrap_or("none");
         return Some(Problem::new(
             "schema-version",
-            format!("Written by another ECAD version (schema {sv}, this reads {SCHEMA_VERSION}; codec {c}): rows shown raw, model not opened."),
+            format!("Its rows are in the codec {c}; this inspector reads {CODEC}: rows shown raw, model not opened."),
             format!("Run the `ecadinspect` from the ECAD version that wrote it (writer: `{writer}`)."),
         ));
     }

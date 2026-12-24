@@ -1,7 +1,7 @@
 //! Branches in a version 2 file: a branch forks from a point of
 //! its parent, owns its log, opens from its parent's state at the fork or its own snapshot, and
 //! the project reopens on the branch last shown (`meta.active`). Branch actions write at once;
-//! readers refuse unknown fields in rows (pre-v1, no forward compatibility).
+//! readers refuse unknown fields in rows .
 
 use crate::common::*;
 use crate::container::files::TempDir;
@@ -177,7 +177,7 @@ fn branch_names_and_states_follow_the_rules() {
     assert_eq!(ids.first(), Some(&main), "main is listed first");
 }
 
-/// Pre-v1 there is no forward compatibility in rows: an unknown field in a `branches` or
+/// An unknown field in a `branches` or
 /// `versions` row is refused (the strict reader), and an unknown `meta` name opens the project
 /// read-only and names it (lane `strict_meta`).
 #[test]

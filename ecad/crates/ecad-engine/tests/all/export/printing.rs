@@ -1,6 +1,6 @@
 //! Acceptance checks for printing, from outside. They drive JSON
 //! commands and the public print, frame, generated-page and xref functions. The checks
-//! guard what printing must not change (pixels of a printed page, old projects).
+//! guard what printing must not change (pixels of a printed page).
 //!
 //! Coordinates are paper coordinates on A3 (checked on the build): the title block runs from
 //! y 10 to its top line at y 50, the frame from x 10 to 410 and up to y 280, so the free area of
