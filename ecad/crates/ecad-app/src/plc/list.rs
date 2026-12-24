@@ -726,7 +726,7 @@ pub struct IoView {
     pub limits: Limits,
     /// The selected card's header.
     pub head: Option<CardHead>,
-    /// The path row of Import an I/O list or Export PLC variables.
+    /// The path row of Import or Export PLC variables.
     pub path_row: Option<PathRow>,
     /// The add row, when it is open: what is being added, and whether its first choice takes the focus next frame.
     pub adding: Option<Adding>,
@@ -1691,7 +1691,7 @@ impl IoView {
             Self::say(ui, words, (ui.available_height() - below).max(3.0 * TABLE_ROW_PX));
             return;
         }
-        // The path row of Import an I/O list or Export PLC variables.
+        // The path row of Import or Export PLC variables.
         if let Some(row) = self.path_row.as_mut() {
             let mut close = false;
             ui.horizontal(|ui| {

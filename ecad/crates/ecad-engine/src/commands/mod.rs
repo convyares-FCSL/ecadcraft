@@ -163,6 +163,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::plc::commands::tags::Plcmaketags>(),
     Entry::of::<ecad_electrical::plc::commands::exchange::Plcexport>(),
     Entry::of::<ecad_electrical::plc::commands::exchange::Plcimport>(),
+    Entry::of::<ecad_electrical::lists::commands::Importlist>(),
     Entry::of::<accessory::Accessory>().interactive(crate::terminal_strips::interact::accessories::accessory),
     Entry::of::<accessory::Jumper>().interactive(crate::terminal_strips::interact::accessories::jumper),
     Entry::of::<ecad_electrical::terminal_strips::commands::strip::Strippart>(),

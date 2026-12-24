@@ -162,6 +162,20 @@ pub(crate) fn edit_planned_on(doc: &Document, base: &[Op], ops: &mut Vec<Op>, id
     }
     true
 }
+/// Device `c`, which has no symbol of its own and is on no page, as the device its first symbol makes it: that symbol's
+/// definition and the type it declares. `None` for any other device.
+pub(crate) fn first_symbol(doc: &Document, c: DeviceId, definition: DefinitionId, declared: &DeviceType) -> Option<Op> {
+    let before = doc.devices().get(&c)?;
+    if before.definition.is_some()
+        || before.device_type != DeviceType::General
+        || doc.representations_of(ecad_model::Subject::Device(c)).next().is_some()
+    {
+        return None;
+    }
+    let after = Device { definition: Some(definition), device_type: declared.clone(), ..before.clone() };
+    Some(Op::ModifyDevice { id: c, before: before.clone(), after })
+}
+
 /// After device `c`'s symbol is swapped for `definition` (a `SetDeviceDefinition` already in the
 /// plan), the op giving it the type that symbol declares: `None` while the group
 /// stays, so the data the device has is kept. A device that stops being a terminal strip loses its pitch.

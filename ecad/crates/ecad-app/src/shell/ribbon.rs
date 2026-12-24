@@ -732,6 +732,7 @@ impl App {
         match s {
             ShellRun::Mode(_) | ShellRun::Panel(_) | ShellRun::Properties | ShellRun::Checks | ShellRun::Split => Ok(()),
             ShellRun::Fit | ShellRun::SheetSettings | ShellRun::TitleBlocks | ShellRun::Calculations(_) | ShellRun::TableExport => need(open),
+            ShellRun::ImportList(_) => need(open),
             ShellRun::TableAddPage => need(open && self.shell.lists != crate::shell::ListsView::Checks),
             ShellRun::TableColumns => need(open),
             ShellRun::TableGroup => need(open).and_then(|()| {
@@ -903,6 +904,7 @@ impl App {
                     self.open_renumber_wires(&picked);
                 }
                 ShellRun::TableExport => self.shell.state.table_export = true,
+                ShellRun::ImportList(kind) => self.open_import_list(kind),
                 ShellRun::TableAddPage => self.open_add_page(self.shell.lists),
                 ShellRun::TableColumns => self.open_columns(),
                 ShellRun::TableGroup => {

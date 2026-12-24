@@ -237,8 +237,12 @@ pub fn plan_place(
                 (true, Some(one)) => def.connection_points.iter().map(|td| (td, one)).collect(),
                 _ => def.connection_points.iter().zip(&labels).collect(),
             };
+            let declared = declared(doc, s);
+            let first = crate::devices::first_symbol(doc, c, definition, &declared);
+            let device_type = if first.is_some() { Some(&declared) } else { doc.devices().get(&c).map(|d| &d.device_type) };
             let mut shared = Vec::new();
             let mut cps = BTreeMap::new();
+            ops.extend(first.iter().cloned());
             for (td, label) in pairs {
                 if let Some(tid) = have.get(label.as_str()) {
                     shared.push(label.to_string());
@@ -256,7 +260,7 @@ pub fn plan_place(
                         accepts: td.accepts,
                         polarity: td.polarity,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
-                        role: crate::symbols::seeds_role(doc.devices().get(&c).map(|d| &d.device_type), label),
+                        role: crate::symbols::seeds_role(device_type, label),
                     },
                 });
                 cps.insert(tid, td.at);
@@ -372,6 +376,11 @@ pub fn with_offer(s: &Starter, plan: &mut Placed, text: &str) -> Result<(), CmdE
     Ok(())
 }
 
+/// The type a new device of starter `s` has.
+pub(crate) fn declared(doc: &Document, s: &Starter) -> ecad_model::DeviceType {
+    crate::plc::types::new_type(doc, &s.device_type())
+}
+
 /// A new device of starter `s` (its symbol definition `definition`, embedded) tagged `t`: its ops appended to
 /// `ops`, its ID and its connection points (key, label, ID). With `points` false it gets none: they come with its
 /// first symbol.
@@ -380,7 +389,7 @@ fn new_device_ops(
 ) -> Result<(DeviceId, Vec<(PointKey, String, ConnectionPointId)>), CmdError> {
     let def = s.definition()?;
     let c: DeviceId = ids.fresh();
-    let device_type = crate::plc::types::new_type(doc, &s.device_type());
+    let device_type = declared(doc, s);
     ops.push(Op::CreateDevice {
         id: c,
         device: crate::devices::with_given(Device { definition: Some(definition), device_type: device_type.clone(), ..Device::default() }, t)?,

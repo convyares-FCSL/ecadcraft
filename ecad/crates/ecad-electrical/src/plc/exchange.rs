@@ -1,6 +1,6 @@
 //! Tag tables in and out:
 //! **Export PLC variables** writes a rack's (or every rack's) tagged channels as a tag table;
-//! **Import an I/O list** fills channels' tags and descriptions from one, one way.
+//! **Import PLC variables** fills channels' tags and descriptions from one, one way.
 //!
 //! # Semantics
 //! - Files only: nothing is kept of an imported table, and nothing is compared with a PLC
@@ -11,7 +11,7 @@
 //!   are counted, never placed. Import never adds cards, channels or addresses.
 //! - Tags stay unique per PLC (without case): an import that would give two channels of one PLC
 //!   the same tag is refused whole, in words.
-//! - One import is one transaction, `Import an I/O list`; `dry_run` says what it would do and
+//! - One import is one transaction, `Import PLC variables`; `dry_run` says what it would do and
 //!   writes nothing. Export changes nothing.
 //! - Exported fields that a spreadsheet would run as a formula are written with a leading `'`
 //!   ([`crate::plc::tagtable::neutral`]), which the reader takes off again.
@@ -25,7 +25,7 @@ use crate::plc::tagtable::{self, Caps, Read, TagFormat, TagRow};
 use crate::plc::{CardData, iolist, kept::Plc, signals};
 
 /// The transaction label of an import.
-pub(crate) const IMPORT_LABEL: &str = "Import an I/O list";
+pub(crate) const IMPORT_LABEL: &str = "Import PLC variables";
 /// Longest `name` given with `text`.
 pub(crate) const MAX_NAME: usize = 255;
 

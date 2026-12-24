@@ -36,6 +36,7 @@ pub mod history;
 pub mod inspector;
 pub mod languages;
 pub mod library;
+pub mod lists;
 pub mod pages;
 pub mod panels;
 pub mod plc;

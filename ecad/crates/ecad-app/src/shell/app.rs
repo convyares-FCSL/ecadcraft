@@ -363,6 +363,8 @@ pub struct Dialogs {
     pub add_page: Option<crate::pages::add_page::AddPage>,
     /// The Renumber dialog, also Finalise numbering, when open.
     pub renumber: Option<crate::devices::renumber_dialog::RenumberDialog>,
+    /// The Import a list dialog, when open.
+    pub import_list: Option<crate::lists::import_dialog::ImportDialog>,
     /// The issue line waiting on the provisional question, and its text.
     pub issue_prompt: Option<(String, String)>,
     /// The issue line to run once Finalise numbering is applied (Finalise numbering now).
@@ -520,6 +522,7 @@ impl App {
                 revisions: None,
                 merge: None,
                 renumber: None,
+                import_list: None,
                 add_page: None,
                 issue_prompt: None,
                 issue_after_finalise: None,
@@ -716,6 +719,7 @@ impl App {
         self.report_windows(ui.ctx());
         self.merge_windows(ui.ctx());
         self.renumber_window(ui.ctx());
+        self.import_list_window(ui.ctx());
         self.add_page_window(ui.ctx());
         self.issue_prompt_window(ui.ctx());
         self.preview_window(ui.ctx());

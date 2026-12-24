@@ -1,5 +1,5 @@
 //! The PLC signal list (no live sync with a PLC tool: export and a one-way import): tags and safe
-//! states, Drives, Make PLC variables, the generic CSV tag table, Import an I/O list, Export PLC variables, the card
+//! states, Drives, Make PLC variables, the generic CSV tag table, Import PLC variables, Export PLC variables, the card
 //! type, the rack page in the book, Checks, and hostile files.
 
 use ecad_electrical::plc::tagtable::{self, Caps, TagFormat};
@@ -228,7 +228,7 @@ fn import_an_io_list_fills_tags_and_descriptions_one_way() {
     assert_eq!(h.head(), head + 1, "one transaction");
     assert_eq!(v["written"], true);
     let label = h.p(|p| p.ledger.log().last().map(|t| t.label.clone()));
-    assert_eq!(label.as_deref(), Some("Import an I/O list"));
+    assert_eq!(label.as_deref(), Some("Import PLC variables"));
     let p = crate::common::plc_view(&h.doc(), a03);
     assert_eq!(p.get("plc.ch.2.tag").map(String::as_str), Some("Valve_In"));
     assert_eq!(p.get("plc.ch.2.text").map(String::as_str), Some("Inlet valve"));
