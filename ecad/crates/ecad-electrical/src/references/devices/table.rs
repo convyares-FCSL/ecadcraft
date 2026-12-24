@@ -318,7 +318,7 @@ pub fn contact_text(doc: &Document, places: &mut Places<'_>, dev: &Device, rep: 
         // Beside and below the last connection point, clear of its ring and the wire leaving it.
         (Pt::new(x + 1.5 * k, y - 1.5 * k), HAlign::Left)
     } else {
-        let (lo, hi) = match (r.form, crate::devices::tags::rep_definition(doc, r)) {
+        let (lo, hi) = match (&r.form, crate::devices::tags::rep_definition(doc, r)) {
             (Form::Symbol, Some((def, pl))) => crate::devices::texts::placed_box(def, &pl)?,
             _ => bounds(&pts.iter().map(|(_, p)| *p).collect::<Vec<_>>())?,
         };
@@ -728,7 +728,7 @@ pub(crate) fn connector_parts(doc: &Document, places: &mut Places<'_>, c: Device
             texts.push(format!("+{more}"));
         }
         let value = texts.join(", ");
-        let Some((lo, hi)) = (match (r.form, crate::devices::tags::rep_definition(doc, r)) {
+        let Some((lo, hi)) = (match (&r.form, crate::devices::tags::rep_definition(doc, r)) {
             (Form::Symbol, Some((def, pl))) => crate::devices::texts::placed_box(def, &pl),
             _ => None,
         }) else {

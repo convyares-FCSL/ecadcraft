@@ -2,16 +2,16 @@
 //!
 //! # Semantics
 //! - The BOM itself is worked out, never stored. Its Qty is what the design needs. The **Order qty** of a row is worked
-//!   out too, until somebody types one: that is a [`BomOrder`], kept in `Document.bom_orders` and written by the op
-//!   `SetBomOrder`.
+//!   out too, in whole packs of one size. What a person decides about it is an [`OrderQty`]: the pack size it is ordered
+//!   in, or an order of their own. It is kept in `Document.bom_orders` and written by the op `SetBomOrder`.
 //! - A row is known by a [`BomRowId`]: what it buys ([`RowPart`]), which of the BOM's sections it is in ([`Section`]) and
 //!   which group it is listed under ([`BomGroup`]), by ids where there are any, so a renamed location keeps its rows. A
 //!   quantity typed for one location says nothing about the whole project: with the BOM grouped another way it is not
 //!   shown, and it is there again when the grouping comes back.
-//! - `typed_for` is the row's Qty when the order was typed. When the design needs another Qty later, the order stays and
-//!   the BOM says so.
-//! - [`PackSizes`] is how a part is sold ([`crate::objects::parts::PartLine::packs`]); what to order from them is
-//!   worked out by ecad-electrical's `reports::packs`.
+//! - A size picked is no number: when the Qty changes the packs are counted again. An order typed ([`TypedOrder`]) stays,
+//!   and `typed_for`, the row's Qty when it was typed, lets the BOM say that the design needs another Qty now.
+//! - [`PackSizes`] is how a part is sold ([`crate::objects::parts::PartLine::packs`]); how many packs cover a row is worked
+//!   out by ecad-electrical's `reports`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -62,8 +62,8 @@ impl PackSizes {
     }
 
     /// The sizes, smallest first.
-    pub fn sizes(&self) -> impl DoubleEndedIterator<Item = u32> + '_ {
-        self.0.iter().map(|p| p.get())
+    pub fn sizes(&self) -> impl Iterator<Item = Pack> + '_ {
+        self.0.iter().copied()
     }
 
     /// The sizes of `other` too.
@@ -76,8 +76,13 @@ impl PackSizes {
         if self.0.len() > MAX_PACK_SIZES {
             return Some(format!("more than {MAX_PACK_SIZES} pack sizes"));
         }
-        self.0.iter().find(|p| p.get() > MAX_PACK).map(|p| format!("a pack of {p} is more than {MAX_PACK}"))
+        self.0.iter().find_map(|p| too_large(*p))
     }
+}
+
+/// Why a pack of `size` is not well formed, if it is not.
+fn too_large(size: Pack) -> Option<String> {
+    (size.get() > MAX_PACK).then(|| format!("a pack of {size} is more than {MAX_PACK}"))
 }
 
 impl fmt::Display for PackSizes {
@@ -267,171 +272,118 @@ impl<'de> Deserialize<'de> for Total {
     }
 }
 
-/// So many packs of one size.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Packs {
-    pub count: Pack,
-    pub size: Pack,
-}
-
-/// An order in packs: `1 pack of 5 + 3 each`.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PackOrder {
-    /// Largest size first.
-    pub packs: Vec<Packs>,
-    /// Bought singly beside them.
-    #[serde(default, skip_serializing_if = "none")]
-    pub single: u32,
-}
-
-#[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` passes a reference
-fn none(n: &u32) -> bool {
-    *n == 0
-}
-
-impl PackOrder {
-    /// How much it comes to.
-    pub fn units(&self) -> u64 {
-        self.packs.iter().fold(u64::from(self.single), |n, p| n.saturating_add(u64::from(p.count.get()) * u64::from(p.size.get())))
-    }
-
-    /// `2 packs of 10 + 3 each`, or for a length `2 \u{d7} 100 m + 3 m`.
-    pub fn text(&self, metres: bool) -> String {
-        let pack = |p: &Packs| match (metres, p.count.get()) {
-            (true, n) => format!("{n} \u{d7} {} m", p.size),
-            (false, 1) => format!("1 pack of {}", p.size),
-            (false, n) => format!("{n} packs of {}", p.size),
-        };
-        let single = (self.single > 0).then(|| format!("{} {}", self.single, if metres { "m" } else { "each" }));
-        self.packs.iter().map(pack).chain(single).collect::<Vec<_>>().join(" + ")
-    }
-
-    /// The order `text` says in the words of [`PackOrder::text`], sizes in any order; `None` when it says anything else.
-    fn parse(text: &str, metres: bool) -> Option<PackOrder> {
-        let mut packs: BTreeMap<Pack, u32> = BTreeMap::new();
-        let mut single = 0u32;
-        for part in text.split('+').map(str::trim) {
-            let number = |t: &str| crate::naming::words::uint_canonical(t.trim(), u32::MAX);
-            let pack = if metres {
-                part.split_once(['\u{d7}', 'x']).and_then(|(n, m)| Some((n, m.trim().strip_suffix('m')?)))
-            } else {
-                part.split_once("packs of").or_else(|| part.split_once("pack of"))
-            };
-            match pack {
-                Some((n, size)) => {
-                    let size = number(size).filter(|s| *s <= MAX_PACK).and_then(Pack::new)?;
-                    let of = packs.entry(size).or_default();
-                    *of = of.checked_add(number(n).filter(|n| *n > 0)?)?;
-                }
-                None => single = single.checked_add(number(part.strip_suffix(if metres { "m" } else { "each" })?)?)?,
-            }
-        }
-        let packs: Vec<Packs> = packs.into_iter().rev().filter_map(|(size, n)| Some(Packs { count: Pack::new(n)?, size })).collect();
-        (!packs.is_empty() && packs.len() <= MAX_PACK_SIZES).then_some(PackOrder { packs, single })
-    }
-}
-
-/// How much is ordered, as somebody typed it.
+/// How much a person orders, in their own words.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum OrderQty {
+pub enum OrderAmount {
     /// So many of what the row counts.
     Quantity(Total),
-    /// In packs.
-    Packs(PackOrder),
     /// In words: `1 x 25 m reel`.
-    Text(Text<MAX_ORDER>),
+    Words(Text<MAX_ORDER>),
 }
 
-impl OrderQty {
-    /// An order as typed on a row that counts pieces, or `metres`: a plain quantity (`12`, `30 m`), packs (`1 pack of 10 +
-    /// 3 each`, `2 x 100 m`), else words. `None` when it is blank, too long, or 0.
+impl OrderAmount {
+    /// An amount as typed on a row that counts pieces, or `metres`: a quantity (`12`, `12 each`, `30 m`), else words.
+    /// `None` when it is blank, too long, or 0.
     ///
     /// # Example
     /// ```
-    /// use ecad_model::objects::bom::OrderQty;
-    /// assert!(matches!(OrderQty::parse("12", false), Some(OrderQty::Quantity(_))));
-    /// assert_eq!(OrderQty::parse("3 each + 1 pack of 5", false).unwrap().text(false), "1 pack of 5 + 3 each");
-    /// assert_eq!(OrderQty::parse("2 x 100 m", true).unwrap().text(true), "2 \u{d7} 100 m");
-    /// assert!(matches!(OrderQty::parse("1 x 25 m reel", true), Some(OrderQty::Text(_))));
-    /// assert_eq!(OrderQty::parse(" ", false), None);
+    /// use ecad_model::objects::bom::OrderAmount;
+    /// assert_eq!(OrderAmount::parse("12 each", false), OrderAmount::parse("12", false));
+    /// assert_eq!(OrderAmount::parse("30", true).unwrap().text(true), "30 m");
+    /// assert!(matches!(OrderAmount::parse("1 x 25 m reel", true), Some(OrderAmount::Words(_))));
+    /// assert_eq!((OrderAmount::parse(" ", false), OrderAmount::parse("0", false)), (None, None));
     /// ```
-    pub fn parse(text: &str, metres: bool) -> Option<OrderQty> {
+    pub fn parse(text: &str, metres: bool) -> Option<OrderAmount> {
         let t = text.trim();
         let number = if metres { t.strip_suffix('m').unwrap_or(t) } else { t.strip_suffix("each").unwrap_or(t) }.trim_end();
         // A number that is no quantity (0, `1.2345`) is refused, not kept as words.
         if crate::naming::words::is_digits(&number.replace('.', "")) {
-            return Total::parse(number).map(OrderQty::Quantity);
+            return Total::parse(number).map(OrderAmount::Quantity);
         }
-        if let Some(p) = PackOrder::parse(t, metres) {
-            return Some(OrderQty::Packs(p));
-        }
-        Text::new(t).ok().map(OrderQty::Text)
+        Text::new(t).ok().map(OrderAmount::Words)
     }
 
     /// As the BOM shows it, for a row that counts pieces, or `metres`.
     pub fn text(&self, metres: bool) -> String {
         match self {
-            OrderQty::Quantity(q) if metres => format!("{q} m"),
-            OrderQty::Quantity(q) => q.to_string(),
-            OrderQty::Packs(p) => p.text(metres),
-            OrderQty::Text(t) => t.to_string(),
+            OrderAmount::Quantity(q) if metres => format!("{q} m"),
+            OrderAmount::Quantity(q) => q.to_string(),
+            OrderAmount::Words(t) => t.to_string(),
         }
     }
 }
 
-/// The Order qty typed on a BOM row.
+/// An order a person typed: it stays as typed while the design changes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct BomOrder {
-    pub order: OrderQty,
+pub struct TypedOrder {
+    pub amount: OrderAmount,
     /// The row's Qty when it was typed; `None` when it had none (a length not known).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub typed_for: Option<Total>,
 }
 
-impl BomOrder {
+/// What a person decided about the Order qty of a BOM row.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OrderQty {
+    /// Whole packs of this size, as many as cover the row's Qty; 1: singly.
+    PacksOf(Pack),
+    /// Their own order.
+    Typed(TypedOrder),
+}
+
+impl OrderQty {
+    /// The order typed, when it is one.
+    pub fn typed(&self) -> Option<&TypedOrder> {
+        match self {
+            OrderQty::PacksOf(_) => None,
+            OrderQty::Typed(t) => Some(t),
+        }
+    }
+
+    /// The choice in words, for a row that counts pieces, or `metres`: `packs of 5`, or the order typed.
+    pub fn text(&self, metres: bool) -> String {
+        match self {
+            OrderQty::PacksOf(size) => format!("packs of {size}"),
+            OrderQty::Typed(t) => t.amount.text(metres),
+        }
+    }
+
     /// Why it is not well formed, if it is not.
     pub(crate) fn problem(&self) -> Option<String> {
-        let OrderQty::Packs(p) = &self.order else { return None };
-        if p.packs.is_empty() || p.packs.len() > MAX_PACK_SIZES {
-            return Some(format!("an order in packs names 1 to {MAX_PACK_SIZES} sizes"));
+        match self {
+            OrderQty::PacksOf(size) => too_large(*size),
+            OrderQty::Typed(_) => None,
         }
-        let falling = p.packs.windows(2).all(|w| matches!(w, [a, b] if a.size > b.size));
-        (!falling || p.packs.iter().any(|x| x.size.get() > MAX_PACK)).then(|| "an order's packs are listed largest first, each size once".into())
     }
 }
 
-/// The orders typed on the BOM, by row.
-pub type BomOrders = BTreeMap<BomRowId, BomOrder>;
+/// The orders decided on the BOM, by row.
+pub type BomOrders = BTreeMap<BomRowId, OrderQty>;
 
-/// [`BomOrders`] as a list of `{row, order, typed_for}`.
+/// [`BomOrders`] as a list of `{row, order}`.
 pub mod as_list {
-    use super::{BomOrder, BomOrders, BomRowId, OrderQty, Total};
+    use super::{BomOrders, BomRowId, OrderQty};
     use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 
     #[derive(Serialize)]
     struct RowRef<'a> {
         row: &'a BomRowId,
         order: &'a OrderQty,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        typed_for: Option<Total>,
     }
 
     #[derive(Deserialize)]
     struct Row {
         row: BomRowId,
         order: OrderQty,
-        #[serde(default)]
-        typed_for: Option<Total>,
     }
 
     /// # Errors
     /// The serializer's own.
     pub fn serialize<S: Serializer>(v: &BomOrders, s: S) -> Result<S::Ok, S::Error> {
-        s.collect_seq(v.iter().map(|(row, o)| RowRef { row, order: &o.order, typed_for: o.typed_for }))
+        s.collect_seq(v.iter().map(|(row, order)| RowRef { row, order }))
     }
 
     /// # Errors
@@ -439,11 +391,10 @@ pub mod as_list {
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<BomOrders, D::Error> {
         let mut out = BomOrders::new();
         for r in Vec::<Row>::deserialize(d)? {
-            let order = BomOrder { order: r.order, typed_for: r.typed_for };
-            if let Some(m) = order.problem() {
+            if let Some(m) = r.order.problem() {
                 return Err(D::Error::custom(m));
             }
-            if out.insert(r.row, order).is_some() {
+            if out.insert(r.row, r.order).is_some() {
                 return Err(D::Error::custom("one BOM row has two orders"));
             }
         }

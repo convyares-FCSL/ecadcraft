@@ -318,6 +318,7 @@ fn a_level_with_one_clamp_is_a_checks_error() {
         label: Some("9".parse().unwrap()),
         key: Some(PointKey::parse(".1.1").unwrap()),
         accepts: Default::default(),
+        polarity: None,
         protective_earth: false,
         role: None,
     };

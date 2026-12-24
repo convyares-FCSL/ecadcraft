@@ -35,7 +35,7 @@ language has a second word for a part's field.
 | Supplier | Who it is bought from | |
 | Supplier Part No | The supplier's number for it | Article number, Order code |
 | Qty | How many, or what length | Quantity |
-| Order qty | What to order for a row's Qty: worked out, or typed (`1 pack of 10`, `1 x 25 m reel`) | Quantity to order |
+| Order qty | What to order for a row's Qty: whole packs of one size (`3 packs of 5`, `2 × 100 m`), or an order typed (`14`, `1 x 25 m reel`) | Quantity to order |
 | Unit | What Qty counts: `each`, `m`, `length of 2 m` | Style; `pcs` |
 | Pack size | The sizes a part is sold in: `1, 5, 10`, or a reel's metres | Pack |
 | Include in BOM | Whether the BOM lists it | Exclude from BOM |
@@ -77,6 +77,7 @@ name wherever the field appears.
 | Description | typed (none at placement; lists and the BOM show the symbol's name meanwhile) | yes |
 | Location, function | typed (entries of the project's lists) | yes |
 | Device type and its rating fields (current, voltage, curve …) | typed, per device group | yes (the group's rating) |
+| Has polarity (it works one way round only) | typed (as its symbol unless set) | no |
 | Type text | typed (a strip's type notation reads it) | no |
 | Part of (sub-part's device and name) | typed | no |
 | Datasheet: size, mounting, cut-out, pitch | typed | no (yes for devices in a panel) |
@@ -100,6 +101,14 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | Consumable | typed (blank: a rail, trunking run and busbar are, anything else is not) | no |
 | Stock length (for a part in metres) | typed | no |
 | Kit, sub-items, half (accessory) | typed | no |
+
+### Device connection point
+
+| Field | Kind | Required |
+| --- | --- | --- |
+| Takes (how many wires) | typed (two unless its symbol or the device says otherwise) | no |
+| Polarity (+ or - of a DC device) | read from its symbol (blank: it has none) | no |
+| Side (supply side or output) | typed, a power supply's or transformer's only | no |
 
 ## Loose BOM item
 

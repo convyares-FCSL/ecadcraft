@@ -10,7 +10,7 @@ const fn def_id(n: u128) -> DefinitionId {
 }
 
 /// A catalogue entry of the [`SymbolFamily::Basic`] family with no quiet points; [`Starter::of`],
-/// [`Starter::quiet_at`] and [`Starter::with_poles`] set the rest. A contact draws one pole, normally
+/// [`Starter::quiet_at`], [`Starter::with_poles`] and [`Starter::either_way`] set the rest. A contact draws one pole, normally
 /// open when it makes; a change-over draws one change-over pole.
 pub(super) const fn st(key: StarterKey, name: &'static str, aliases: &'static [&'static str], kind: Kind, id: DefinitionId) -> Starter {
     let poles: &'static [(PoleKind, bool)] = match kind {
@@ -19,7 +19,7 @@ pub(super) const fn st(key: StarterKey, name: &'static str, aliases: &'static [&
         Kind::ChangeOver => &[(PoleKind::Co, false)],
         Kind::TerminalBlock | Kind::Channel(_) | Kind::Fixed { .. } | Kind::Tagless | Kind::ConnectorHalf { .. } | Kind::CableMark => &[],
     };
-    Starter { key, name, aliases, kind, id, family: SymbolFamily::Basic, quiet: Quiet::None, poles }
+    Starter { key, name, aliases, kind, id, family: SymbolFamily::Basic, quiet: Quiet::None, poles, either_way: false }
 }
 
 /// Three normally-open power poles: a contactor's main contacts.
@@ -40,6 +40,10 @@ impl Starter {
 
     pub(super) const fn quiet_at(self, quiet: Quiet) -> Starter {
         Starter { quiet, ..self }
+    }
+
+    pub(super) const fn either_way(self) -> Starter {
+        Starter { either_way: true, ..self }
     }
 }
 
@@ -124,7 +128,7 @@ const fn card(key: StarterKey, name: &'static str, aliases: &'static [&'static s
 /// The catalogue, in table order. A definition ID is never
 /// reused or changed once it has been on `dev`.
 pub const STARTERS: &[Starter] = &[
-    st(K::Coil, "Contactor / relay coil", &["coil", "relay", "contactor"], HEAD, def_id(1)),
+    st(K::Coil, "Contactor / relay coil", &["coil", "relay", "contactor"], HEAD, def_id(1)).either_way(),
     st(K::No, "NO contact", &["make", "normally open", "contact"], Kind::Contact { make: true }, def_id(2)),
     st(K::Nc, "NC contact", &["break", "normally closed", "contact"], Kind::Contact { make: false }, def_id(3)),
     st(K::Power3, "Power contacts, 3-pole", &["main contacts", "contactor"], PART, def_id(4)).with_poles(POWER3),
@@ -135,7 +139,7 @@ pub const STARTERS: &[Starter] = &[
     st(K::Pbno, "Push button, NO", &["push", "button", "start"], Kind::Contact { make: true }, def_id(9)),
     st(K::Pbnc, "Push button, NC", &["push", "button", "stop"], Kind::Contact { make: false }, def_id(10)),
     st(K::Sel, "Selector switch, 2-position", &["selector", "switch"], Kind::Contact { make: true }, def_id(11)),
-    st(K::Lamp, "Indicator lamp", &["lamp", "light", "pilot"], HEAD, def_id(12)),
+    st(K::Lamp, "Indicator lamp", &["lamp", "light", "pilot"], HEAD, def_id(12)).either_way(),
     st(K::Motor3, "Motor, 3-phase", &["motor"], HEAD, def_id(13)),
     st(K::Motor1, "Motor, single-phase", &["motor"], HEAD, def_id(14)),
     st(K::Trafo, "Transformer", &["control transformer"], HEAD, def_id(15)),
@@ -181,8 +185,8 @@ pub const STARTERS: &[Starter] = &[
         .of(SymbolFamily::Sensors),
     st(K::Interlockno, "Interlock switch, NO", &["interlock", "guard", "safety", "sensor"], Kind::Contact { make: true }, sa(7))
         .of(SymbolFamily::Sensors),
-    st(K::Valve, "Solenoid valve", &["valve", "solenoid", "actuator"], HEAD, sa(8)).of(SymbolFamily::Actuators),
-    st(K::Valve2, "Dual solenoid valve", &["valve", "solenoid", "dual", "actuator"], HEAD, sa(9)).of(SymbolFamily::Actuators),
+    st(K::Valve, "Solenoid valve", &["valve", "solenoid", "actuator"], HEAD, sa(8)).of(SymbolFamily::Actuators).either_way(),
+    st(K::Valve2, "Dual solenoid valve", &["valve", "solenoid", "dual", "actuator"], HEAD, sa(9)).of(SymbolFamily::Actuators).either_way(),
     st(K::Tc, "Thermocouple", &["thermocouple", "temperature", "sensor"], HEAD, sa(10)).of(SymbolFamily::Sensors),
     st(K::Heater, "Heater", &["heater", "heating element", "heat"], HEAD, sa(11)).of(SymbolFamily::Actuators),
     // ---- Connector bodies; halves only, mating is M1 1.11.

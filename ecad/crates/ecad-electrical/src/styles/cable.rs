@@ -262,7 +262,7 @@ pub(crate) fn sync_offered_cores(doc: &Document, before: &ecad_model::Cable, aft
         }
         let has = after.cores.iter().any(|m| m.label_str().is_some_and(|x| x.trim().eq_ignore_ascii_case(l)));
         if !has && let Ok(label) = ecad_model::CoreLabel::new(l) {
-            after.cores.push(ecad_model::Core::unplaced(Some(label)));
+            after.add_core(ecad_model::Core::unplaced(Some(label)));
         }
     }
     // Each offered core's group, and the earth core's green-yellow when it has no colours of its own.
@@ -278,15 +278,20 @@ pub(crate) fn sync_offered_cores(doc: &Document, before: &ecad_model::Cable, aft
 
 /// Place a core of `cable` at `position` (a write rule): the first unplaced in-use
 /// core labelled `label` moves there; with none (or no label), a new in-use core labelled `label`
-/// is added at the end.
-pub(crate) fn place_core(cable: &mut ecad_model::Cable, label: Option<ecad_model::CoreLabel>, position: ecad_model::CorePosition) {
+/// is added at the end. The core's id.
+pub(crate) fn place_core(
+    cable: &mut ecad_model::Cable, label: Option<ecad_model::CoreLabel>, position: ecad_model::CorePosition,
+) -> ecad_model::CoreId {
     let free = |m: &ecad_model::Core| m.position == ecad_model::CorePosition::Unplaced && !m.is_spare();
     let at = label
         .as_ref()
         .and_then(|l| cable.cores.iter().position(|m| free(m) && m.label_str().is_some_and(|x| x.trim().eq_ignore_ascii_case(l.as_str().trim()))));
     match at.and_then(|i| cable.cores.get_mut(i)) {
-        Some(m) => m.position = position,
-        None => cable.cores.push(ecad_model::Core { position, ..ecad_model::Core::unplaced(label) }),
+        Some(m) => {
+            m.position = position;
+            m.id
+        }
+        None => cable.add_core(ecad_model::Core::at(position, label)),
     }
 }
 
@@ -410,7 +415,9 @@ pub(crate) fn purpose_ops(doc: &Document, k: CableId, key: &str, value: Option<&
                 m.label.get_or_insert(text);
             }
         }
-        None if tick => after.cores.push(Core { purpose, ..Core::unplaced(Some(text)) }),
+        None if tick => {
+            after.add_core(Core { purpose, ..Core::unplaced(Some(text)) });
+        }
         None => return Ok(Vec::new()),
     }
     Ok(Op::modify_cable(k, cab, after).into_iter().collect())

@@ -329,6 +329,34 @@ fn a_tree_pick_searches_and_picks() {
     assert_eq!(h.state().1.as_deref(), Some("+FIELD"));
 }
 
+/// A list whose field takes a value keeps its items while one is typed, and Enter takes the value though an item holds it.
+#[test]
+fn a_pick_list_that_takes_a_value_never_picks_an_item_for_it() {
+    use ecad_widgets::pick::{Own, PickItem, PickList, PickSelect, Picked};
+    let item = |n: u32| PickItem { text: format!("2 packs of {n}"), value: format!("packs of {n}"), ..PickItem::default() };
+    let list = PickList {
+        items: vec![item(5), item(10)],
+        own: Some(Own { label: "Your own".into(), ask: "Quantity".into() }),
+        find: "Quantity".into(),
+        typed: Some("packs of 10".into()),
+    };
+    let mut h = harness(
+        |ui, s: &mut (PickList, Option<Picked>)| {
+            let picked = PickSelect::new(&s.0, "packs of 10", "2 packs of 10", "Order").show(ui).picked;
+            s.1 = picked.or(s.1.take());
+        },
+        (list, None),
+    );
+    h.get_by_role_and_label(Role::Button, "Order").click();
+    h.run_steps(4);
+    h.get_by_role_and_label(Role::TextInput, "Quantity").type_text("10");
+    h.run_steps(3);
+    assert!(h.query_by_label("2 packs of 5").is_some(), "nothing is narrowed");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    assert_eq!(h.state().1, Some(Picked::Own("10".into())));
+}
+
 /// A pick list narrows as it is typed in, is moved along and picked from by the keys, and ends in one of the person's
 /// own, asked for by name when nothing is typed; Esc picks nothing.
 #[test]
@@ -339,6 +367,7 @@ fn a_pick_list_narrows_and_is_picked_from_by_the_keys() {
         items: vec![item("Current", "4..20 mA"), item("Thermocouples", "Type J"), item("Thermocouples", "Type K")],
         own: Some(Own { label: "Custom".into(), ask: "Its name".into() }),
         find: "Find a signal".into(),
+        typed: None,
     };
     assert_eq!(list.kept("thermo k"), [2], "every word typed, of its text or its group");
     let mut h = harness(

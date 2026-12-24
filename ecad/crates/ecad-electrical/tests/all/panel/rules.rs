@@ -102,6 +102,7 @@ fn wire(doc: &mut Document, w: u128, a: DeviceId, b: DeviceId, size: f64) {
             label: None,
             key: None,
             accepts: Default::default(),
+            polarity: None,
             protective_earth: false,
             role: None,
         };

@@ -68,6 +68,29 @@ crate::word_enum! {
 }
 
 impl ChannelRole {
+    /// The pole of the supply a slot gives at this point (a port's `US` and `M`); `None` for a signal, whose `+` and `-`
+    /// are its own.
+    pub fn polarity(self) -> Option<crate::Polarity> {
+        use ChannelRole as R;
+        match self {
+            R::SensorSupply | R::SupplyPlus | R::PortSupply => Some(crate::Polarity::Plus),
+            R::SupplyMinus | R::Ground => Some(crate::Polarity::Minus),
+            R::In
+            | R::Out
+            | R::Plus
+            | R::Minus
+            | R::VoltagePlus
+            | R::VoltageMinus
+            | R::CurrentPlus
+            | R::SensePlus
+            | R::SenseMinus
+            | R::CurrentMinus
+            | R::Cq
+            | R::Comm
+            | R::Reserved => None,
+        }
+    }
+
     /// The role written exactly (`in`, `C/Q`): unlike [`Word::parse`], case and spaces count.
     pub fn exact(text: &str) -> Option<ChannelRole> {
         ChannelRole::ALL.iter().copied().find(|r| r.word() == text)

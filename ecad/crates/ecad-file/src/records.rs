@@ -8,7 +8,7 @@
 //! IDs use the model's ID types, whose serialised form (32 hex digits) is itself part of this
 //! schema and fixed by the golden-file test.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model as m;
 use ecad_model::{
@@ -222,6 +222,10 @@ pub struct Device {
     /// out while it has none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub symbol_links: Vec<m::objects::symbol_link::SymbolLink>,
+    /// Whether it works one way round only, when a person has said so for this device; left out while it is as its
+    /// symbol says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub has_polarity: Option<bool>,
     /// Text that did not read as the group's typed rating.
     pub rating_note: Option<m::objects::devices::RatingNote>,
     pub properties: BTreeMap<String, String>,
@@ -252,6 +256,9 @@ pub struct ConnectionPoint {
     /// Its side of a device that passes power through (`supply`, `output`); left out when not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<m::PointRole>,
+    /// The + or the − of a DC device (`plus`, `minus`); left out when it has none or it is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub polarity: Option<m::Polarity>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -288,13 +295,17 @@ pub enum RouteEnd {
     Free,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Form {
     Drawn,
     Symbol,
     /// A footprint on a panel layout page: the model's strict placement.
     Footprint(m::PanelPlacement),
+    /// A cable's slash, and the cores it shows.
+    Slash {
+        cores: BTreeSet<m::CoreId>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -354,6 +365,8 @@ pub struct Wire {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Core {
+    /// The core's own id in its cable: what a slash names it by.
+    pub id: m::CoreId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<m::CoreLabel>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -492,6 +505,9 @@ pub struct ConnectionPointDef {
     /// definition without it is written, and hashed, exactly as before.
     #[serde(default, skip_serializing_if = "m::Accepts::is_two")]
     pub accepts: m::Accepts,
+    /// The + or the − of a DC device (`plus`, `minus`); left out when it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub polarity: Option<m::Polarity>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1101,8 +1117,8 @@ pub enum Op {
     /// The Order qty of a BOM row typed, changed or cleared (`null`: worked out); the model's strict records.
     SetBomOrder {
         row: Box<m::objects::bom::BomRowId>,
-        before: Option<m::objects::bom::BomOrder>,
-        after: Option<m::objects::bom::BomOrder>,
+        before: Option<m::objects::bom::OrderQty>,
+        after: Option<m::objects::bom::OrderQty>,
     },
     /// A finding ignored, its reason changed, or put back (`null`: not ignored); the model's strict records.
     SetIgnore {
@@ -1295,6 +1311,7 @@ impl From<&m::Device> for Device {
             function: c.function,
             part_of: c.part_of.clone(),
             symbol_links: c.symbol_links.clone(),
+            has_polarity: c.has_polarity,
             rating_note: c.rating_note.clone(),
             properties: c.properties.clone(),
             definition: c.definition,
@@ -1312,6 +1329,7 @@ impl From<&m::ConnectionPoint> for ConnectionPoint {
             label: t.label.clone(),
             key: t.key.clone(),
             accepts: t.accepts,
+            polarity: t.polarity,
             protective_earth: t.protective_earth,
             role: t.role,
         }
@@ -1329,10 +1347,11 @@ impl From<&m::Representation> for Representation {
                 m::Subject::Aid(c) => Subject::Aid(c),
             },
             page: r.page,
-            form: match r.form {
+            form: match &r.form {
                 m::Form::Drawn => Form::Drawn,
                 m::Form::Symbol => Form::Symbol,
-                m::Form::Footprint(p) => Form::Footprint(p),
+                m::Form::Footprint(p) => Form::Footprint(*p),
+                m::Form::Slash { cores } => Form::Slash { cores: cores.clone() },
             },
             role: r.role,
             items: r.items.clone(),
@@ -1403,6 +1422,7 @@ impl From<Route> for m::Route {
 impl From<&m::Core> for Core {
     fn from(c: &m::Core) -> Self {
         Core {
+            id: c.id,
             label: c.label.clone(),
             colours: c.colours.clone(),
             purpose: c.purpose.into(),
@@ -1448,7 +1468,7 @@ impl From<&m::Definition> for Definition {
             connection_points: d
                 .connection_points
                 .iter()
-                .map(|t| ConnectionPointDef { key: t.key.clone(), label: t.label.clone(), at: pt(t.at), accepts: t.accepts })
+                .map(|t| ConnectionPointDef { key: t.key.clone(), label: t.label.clone(), at: pt(t.at), accepts: t.accepts, polarity: t.polarity })
                 .collect(),
             bridges: d.bridges.clone(),
             texts: d.texts.iter().map(|t| TextSlot { text: t.text.clone(), at: pt(t.at), h: t.h, v: t.v, rotation: t.rotation }).collect(),
@@ -1723,6 +1743,7 @@ impl From<Device> for m::Device {
             function: c.function,
             part_of: c.part_of,
             symbol_links: c.symbol_links,
+            has_polarity: c.has_polarity,
             rating_note: c.rating_note,
             properties: c.properties,
             definition: c.definition,
@@ -1735,7 +1756,15 @@ impl From<Device> for m::Device {
 
 impl From<ConnectionPoint> for m::ConnectionPoint {
     fn from(t: ConnectionPoint) -> Self {
-        m::ConnectionPoint { owner: t.owner, label: t.label, key: t.key, accepts: t.accepts, protective_earth: t.protective_earth, role: t.role }
+        m::ConnectionPoint {
+            owner: t.owner,
+            label: t.label,
+            key: t.key,
+            accepts: t.accepts,
+            polarity: t.polarity,
+            protective_earth: t.protective_earth,
+            role: t.role,
+        }
     }
 }
 
@@ -1754,6 +1783,7 @@ impl From<Representation> for m::Representation {
                 Form::Drawn => m::Form::Drawn,
                 Form::Symbol => m::Form::Symbol,
                 Form::Footprint(p) => m::Form::Footprint(p),
+                Form::Slash { cores } => m::Form::Slash { cores },
             },
             role: r.role,
             items: r.items,
@@ -1790,6 +1820,7 @@ impl From<Wire> for m::Wire {
 impl From<Core> for m::Core {
     fn from(c: Core) -> Self {
         m::Core {
+            id: c.id,
             label: c.label,
             colours: c.colours,
             purpose: c.purpose.into(),
@@ -1835,7 +1866,7 @@ impl From<Definition> for m::Definition {
             connection_points: d
                 .connection_points
                 .into_iter()
-                .map(|t| m::ConnectionPointDef { key: t.key, label: t.label, at: mpt(t.at), accepts: t.accepts })
+                .map(|t| m::ConnectionPointDef { key: t.key, label: t.label, at: mpt(t.at), accepts: t.accepts, polarity: t.polarity })
                 .collect(),
             bridges: d.bridges,
             texts: d.texts.into_iter().map(|t| m::TextSlot { text: t.text, at: mpt(t.at), h: t.h, v: t.v, rotation: t.rotation }).collect(),

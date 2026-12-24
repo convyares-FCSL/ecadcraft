@@ -640,6 +640,8 @@ pub struct Starter {
     /// The contact poles it draws, in order: normally open or closed, and whether a power pole.
     /// A contact's one pole follows from its kind; a pole set declares its own.
     pub poles: &'static [(ecad_model::objects::devices::PoleKind, bool)],
+    /// It works either way round though its points are marked + and - (a plain coil or lamp).
+    pub either_way: bool,
 }
 
 /// Which connection points of a symbol are quiet.
@@ -682,12 +684,14 @@ impl Starter {
         let name = ecad_model::DefinitionName::new(self.name)
             .map_err(|e| CmdError::refused(format!("The symbol {} could not be prepared ({e}).", self.name)))?;
         let (graphics, connection_points) = printed::printed(self);
+        let has_polarity = !self.either_way && connection_points.iter().any(|t| t.polarity.is_some());
         let mut d = Definition {
             bridges,
             graphics,
             connection_points,
             device_type: self.device_type(),
             part_role: self.part_role(),
+            defaults: ecad_model::SymbolDefaults { has_polarity, ..Default::default() },
             ..Definition::new(name)
         };
         let content_hash =

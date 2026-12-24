@@ -18,8 +18,9 @@
 //! | the same | the supplies that go nowhere: at the devices touched, and at those whose last trace visited a net it changed (the nets are kept) |
 //! | the same | the potentials joined on a strip: at that net, and at those whose last trace visited it |
 //! | the same | the terminals not linked: at the strips on the changed nets, and at those whose last trace visited one |
+//! | the same | the device connected the wrong way round: at the devices touched, and at those whose last trace visited a net it changed |
 //! | `AddRoute` / `RemoveRoute` / `ModifyRoute` | that route (open end, loose route, looks connected, drawn away); free route ends near its old and new path; the connection points it lands on before and after |
-//! | `AddConnectionPoint` / `RemoveConnectionPoint` / `ModifyConnectionPoint` (its role) | that point, its device and its net |
+//! | `AddConnectionPoint` / `RemoveConnectionPoint` / `ModifyConnectionPoint` (its role and polarity) | that point, its device and its net |
 //! | `CreateDevice` / `DeleteDevice` / `SetProperty` component | that component (its contact count against its part's `contacts`); its points' nets; continuations with its name (partners) |
 //! | `SetProperty` conductor | that conductor's net, and the nets sharing its old and new number |
 //! | `AddItem` / `ModifyItem` / `RemoveItem` / representation ops of a route | that route |
@@ -57,6 +58,7 @@ mod joined;
 pub mod kept;
 pub(crate) mod miswired;
 pub mod nets;
+mod reversed;
 mod sentence;
 pub(crate) use sentence::KNOWN_LOADS_ONLY;
 pub use sentence::{English, Fill, Sentence, Tongue, placeholders};
@@ -355,6 +357,7 @@ impl Check {
             | Kind::LoadShorted
             | Kind::SupplyDeadEnd
             | Kind::SupplyShorted
+            | Kind::Reversed
             | Kind::StripNotLinked
             | Kind::ContactBypassed
             | Kind::UnderlayUnknownDevice
@@ -506,6 +509,8 @@ pub enum Key {
     Miswired(DeviceId),
     /// A device's poles where a supply goes nowhere ([`miswired`]).
     DeadEnd(DeviceId),
+    /// A DC device connected the wrong way round ([`reversed`]).
+    Reversed(DeviceId),
     /// A strip's terminals of one potential that are not linked ([`miswired`]).
     StripLinks(DeviceId),
     /// A continuation's rows (no partner).
@@ -586,6 +591,8 @@ pub struct Scope {
     cable_references: BTreeSet<CableId>,
     /// Cables to re-check (provisional and shared tags).
     cables: BTreeSet<ecad_model::CableId>,
+    /// Pages with a line changed, their slashes' cables already in `cables`.
+    slash_pages: BTreeSet<PageId>,
     /// The style rows (`crate::styles::checks::touches`).
     pub(crate) styles: bool,
     /// The list's rows (an entry's code changed, added or removed).
@@ -750,6 +757,16 @@ impl Scope {
                 self.routes.insert(*id);
                 // The cables with a core on it: their core rows.
                 self.cables.extend(doc.cables_on_route(*id));
+                // A slash on its page may meet it, or miss it, now.
+                for page in before.iter().chain(after.iter()).map(|r| r.page) {
+                    if self.slash_pages.insert(page) {
+                        let slashes = doc.representations_on(page).filter(|(_, r)| r.form.slash().is_some());
+                        self.cables.extend(slashes.filter_map(|(_, r)| match r.subject {
+                            Subject::Cable(k) => Some(k),
+                            _ => None,
+                        }));
+                    }
+                }
                 for t in before.iter().chain(after.iter()).flat_map(|r| cables::route_points(doc, r)) {
                     self.connection_points.insert(t);
                     node(self, Node::ConnectionPoint(t));
@@ -817,6 +834,11 @@ impl Scope {
             {
                 self.relocate = true;
                 self.devices.extend(doc.devices().iter().filter(|(_, d)| matches!(d.device_type, ecad_model::DeviceType::Motor(_))).map(|(c, _)| *c));
+            }
+            // How cables are drawn: a cable drawn as text has no slash to check.
+            Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.raw == crate::defaults::wires::CABLE_FORM.key => {
+                self.relocate = true;
+                self.cables.extend(doc.cables().keys().copied());
             }
             // Page numbers, folders and the page order change where rows say they are,
             // not what they find: the rows are copied again.

@@ -217,12 +217,12 @@ pub(crate) fn crosses_itself(v: &[Pt]) -> bool {
 /// first connection point, else its first item's first point.
 pub fn anchor(doc: &Document, r: &Representation) -> Option<Pt> {
     let first = r.items.first().and_then(|i| doc.items().get(i));
-    match r.form {
+    match &r.form {
         Form::Symbol => first.and_then(|i| match &i.kind {
             ItemKind::Symbol(s) => Some(s.placement.origin),
             ItemKind::Primitive(_) => None,
         }),
-        Form::Drawn => r.connection_points.values().next().copied().or_else(|| first.and_then(|i| first_point(&i.kind))),
+        Form::Drawn | Form::Slash { .. } => r.connection_points.values().next().copied().or_else(|| first.and_then(|i| first_point(&i.kind))),
         // A footprint's centre is in face millimetres, not on the page: no box holds it.
         Form::Footprint(_) => None,
     }

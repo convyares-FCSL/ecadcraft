@@ -5,8 +5,8 @@ use super::*;
 /// The terminals a representation shows, each with where it sits: in the definition's local frame
 /// for a symbol, on the page for a drawn representation; in definition order for a symbol.
 pub(crate) fn shown_connection_points(doc: &Document, c: DeviceId, r: &Representation) -> Vec<(ConnectionPointId, Pt)> {
-    match r.form {
-        Form::Drawn => r.connection_points.iter().map(|(t, p)| (*t, *p)).collect(),
+    match &r.form {
+        Form::Drawn | Form::Slash { .. } => r.connection_points.iter().map(|(t, p)| (*t, *p)).collect(),
         Form::Symbol => {
             let Some((def, _)) = rep_definition(doc, r) else { return Vec::new() };
             if r.connection_points.is_empty() {
@@ -87,6 +87,7 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
                 label,
                 key: Some(PointKey::Def(name)),
                 accepts: doc.connection_points().get(&old).map(|p| p.accepts).unwrap_or_default(),
+                polarity: doc.connection_points().get(&old).and_then(|p| p.polarity),
                 protective_earth: doc.connection_points().get(&old).is_some_and(|p| p.protective_earth),
                 role: doc.connection_points().get(&old).and_then(|p| p.role),
             },

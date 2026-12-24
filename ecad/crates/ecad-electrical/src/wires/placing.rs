@@ -51,6 +51,7 @@ pub fn plan_tagless(
                 label: None,
                 key: Some(ecad_model::PointKey::def(key)),
                 accepts: Default::default(),
+                polarity: None,
                 protective_earth: false,
                 role: None,
             },

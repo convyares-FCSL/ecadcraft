@@ -1,6 +1,6 @@
-//! What the BOM buys as the person set it up (docs/user/reports.md, "How it is bought"): the Order qty in packs, worked
-//! out per row of the BOM as it is grouped; an Order qty typed, kept while the design changes; and which wires and cables
-//! are listed. The kept report model equals a rebuild after every step.
+//! What the BOM buys as the person set it up (docs/user/reports.md, "How it is bought"): the Order qty in whole packs
+//! of one size, counted per row of the BOM as it is grouped; an order typed, kept while the design changes; and which wires
+//! and cables are listed. The kept report model equals a rebuild after every step.
 
 use super::consumables::bom;
 use crate::common::{H, close_all, id, reopen};
@@ -20,10 +20,9 @@ fn terminals(h: &mut H, location: &str, n: u32) -> String {
 
 /// The rows of part `pn`, as `(location, Qty, Order qty)`; by part, the location is left empty.
 fn rows(h: &mut H, g: Group, pn: &str) -> Vec<(String, String, String)> {
-    let packs = h.cfg(|p| p.reports().view.setup.packs());
     let of = bom(h, g).into_iter().filter(|r| r.part_number.as_deref() == Some(pn));
     let whose = |r: &BomRow| r.location.clone().filter(|_| g == Group::Location).unwrap_or_default();
-    of.map(|r| (whose(&r), r.qty_text(), r.order_text(packs))).collect()
+    of.map(|r| (whose(&r), r.qty_text(), r.order_printed())).collect()
 }
 
 /// The row of part `pn` as a command names it.
@@ -32,7 +31,7 @@ fn row_id(h: &mut H, g: Group, pn: &str) -> Value {
     serde_json::to_value(row.id.expect("a row with a number is known")).unwrap()
 }
 
-fn typed(h: &mut H, row: &Value, order: Value) {
+fn order(h: &mut H, row: &Value, order: Value) {
     h.run("bomorder", json!({"row": row, "order": order})).unwrap();
 }
 
@@ -47,48 +46,113 @@ fn three(a: &str, b: &str, c: &str) -> (String, String, String) {
     (a.into(), b.into(), c.into())
 }
 
+/// Row TB-1's Order qty by location, and the lines its cell offers.
+fn offered(h: &mut H) -> (String, Vec<String>) {
+    let row = bom(h, Group::Location).into_iter().find(|r| r.part_number.as_deref() == Some("TB-1")).expect("the part's row");
+    (row.order_printed(), row.order_choices().into_iter().map(|(_, words)| words).collect())
+}
+
+fn sold_in(h: &mut H, item: &str, pack: Value) {
+    h.run("bomitem", json!({"item": item, "set": {"pack": pack}})).unwrap();
+}
+
 #[test]
-fn packs_are_worked_out_for_each_group_of_the_bom() {
+fn a_row_is_ordered_in_whole_packs_of_the_smallest_size_it_comes_in() {
     let mut h = H::new(0x25_01);
-    terminals(&mut h, "+CP1", 4);
+    let item = terminals(&mut h, "+CP1", 12);
+    let lines = |of: &[&str]| of.iter().map(ToString::to_string).collect::<Vec<_>>();
+    assert_eq!(offered(&mut h), ("12".into(), lines(&["12 each", "3 packs of 5", "2 packs of 10"])), "sold singly: the Qty");
+    sold_in(&mut h, &item, json!("10, 5"));
+    assert_eq!(offered(&mut h), ("3 packs of 5".into(), lines(&["3 packs of 5", "2 packs of 10"])));
+    sold_in(&mut h, &item, json!("100"));
+    assert_eq!(offered(&mut h), ("1 pack of 100".into(), lines(&["1 pack of 100"])));
+    sold_in(&mut h, &item, Value::Null);
+    assert_eq!(offered(&mut h), ("12".into(), lines(&["12 each"])), "no size known");
+    // By location each panel's packs are its own; by part they are counted for both together. Qty is what is needed.
+    sold_in(&mut h, &item, json!("10"));
     terminals(&mut h, "+CP2", 4);
-    assert_eq!(rows(&mut h, Group::Part, "TB-1"), [three("", "8", "8")], "each is what a BOM says until packs are chosen");
-    h.run("bomsetup", json!({"order": "packs"})).unwrap();
-    // Two boxes of 5 for two panels ordered apart; one of 10 for both together. Qty is what the design needs either way.
-    let apart = [three("+CP1", "4", "1 pack of 5"), three("+CP2", "4", "1 pack of 5")];
-    assert_eq!(rows(&mut h, Group::Location, "TB-1"), apart);
+    h.run("bomitem", json!({"item": item, "set": {"qty": 4}})).unwrap();
+    let row = row_id(&mut h, Group::Part, "TB-1");
+    order(&mut h, &row, json!("packs of 10"));
     assert_eq!(rows(&mut h, Group::Part, "TB-1"), [three("", "8", "1 pack of 10")]);
+    assert_eq!(rows(&mut h, Group::Location, "TB-1"), [three("+CP1", "4", "1 pack of 10"), three("+CP2", "4", "4")]);
+}
+
+#[test]
+fn a_length_is_ordered_in_whole_reels() {
+    let mut h = H::new(0x25_08);
+    let part = json!({"description": "Wire", "part_number": "TB-1", "qty": "130.5", "unit": "m", "pack": "25, 100"});
+    let item = h.run("bomitem", part).unwrap()["item"].as_str().unwrap().to_string();
+    assert_eq!(offered(&mut h), ("6 \u{d7} 25 m".into(), vec!["6 \u{d7} 25 m".into(), "2 \u{d7} 100 m".into()]));
+    let row = row_id(&mut h, Group::Location, "TB-1");
+    order(&mut h, &row, json!("2 x 100 m"));
+    h.run("bomitem", json!({"item": item, "set": {"qty": 201}})).unwrap();
+    assert_eq!(offered(&mut h).0, "3 \u{d7} 100 m");
+    order(&mut h, &row, json!("210"));
+    assert_eq!(offered(&mut h).0, "210 m", "a number is the person's own order");
+}
+
+#[test]
+fn a_size_picked_is_counted_again_when_the_qty_changes() {
+    let mut h = H::new(0x25_09);
+    let item = terminals(&mut h, "+CP1", 12);
+    let row = row_id(&mut h, Group::Location, "TB-1");
+    let qty = |h: &mut H, n: u32| h.run("bomitem", json!({"item": item, "set": {"qty": n}})).unwrap();
+    // The size alone, or the line as it is offered.
+    for text in ["packs of 5", "3 packs of 5"] {
+        order(&mut h, &row, json!(text));
+        assert_eq!(offered(&mut h).0, "3 packs of 5", "{text}");
+        qty(&mut h, 21);
+        assert_eq!((offered(&mut h).0.as_str(), changed(&mut h).len()), ("5 packs of 5", 0), "{text}");
+        qty(&mut h, 12);
+        order(&mut h, &row, Value::Null);
+        assert_eq!(offered(&mut h).0, "12", "cleared: the smallest size again");
+    }
+    // A size the part no longer comes in is not ordered; it counts again when the part does.
+    order(&mut h, &row, json!("packs of 5"));
+    sold_in(&mut h, &item, json!("10, 20"));
+    assert_eq!(offered(&mut h).0, "2 packs of 10");
+    sold_in(&mut h, &item, json!("1, 5"));
+    assert_eq!(offered(&mut h).0, "3 packs of 5");
+    // Another number of packs than the Qty takes is the person's own order.
+    order(&mut h, &row, json!("4 packs of 5"));
+    qty(&mut h, 21);
+    assert_eq!((offered(&mut h).0.as_str(), changed(&mut h).len()), ("4 packs of 5 (typed for 12)", 1));
+    // Gone from the BOM, a size picked says nothing.
+    order(&mut h, &row, json!("packs of 5"));
+    h.run("bomitem", json!({"item": item, "delete": true})).unwrap();
+    bom(&mut h, Group::Location);
+    assert!(changed(&mut h).is_empty());
 }
 
 #[test]
 fn an_order_typed_is_kept_when_the_design_changes_and_says_so() {
     let mut h = H::new(0x25_02);
     let item = terminals(&mut h, "+CP1", 8);
-    h.run("bomsetup", json!({"order": "packs"})).unwrap();
     let row = row_id(&mut h, Group::Location, "TB-1");
-    typed(&mut h, &row, json!("1 pack of 5 + 3 each"));
-    assert_eq!(rows(&mut h, Group::Location, "TB-1"), [three("+CP1", "8", "1 pack of 5 + 3 each")]);
+    order(&mut h, &row, json!("14"));
+    assert_eq!(rows(&mut h, Group::Location, "TB-1"), [three("+CP1", "8", "14")]);
     assert!(changed(&mut h).is_empty());
     // Typed for one location, it says nothing about the whole project's row.
-    assert_eq!(rows(&mut h, Group::Part, "TB-1"), [three("", "8", "1 pack of 10")]);
+    assert_eq!(rows(&mut h, Group::Part, "TB-1"), [three("", "8", "8")]);
 
     h.run("bomitem", json!({"item": item, "set": {"qty": 12}})).unwrap();
-    assert_eq!(rows(&mut h, Group::Location, "TB-1"), [three("+CP1", "12", "1 pack of 5 + 3 each (typed for 8)")]);
+    assert_eq!(rows(&mut h, Group::Location, "TB-1"), [three("+CP1", "12", "14 (typed for 8)")]);
     assert_eq!(changed(&mut h).len(), 1);
     h.cmdline("u");
     assert!(changed(&mut h).is_empty(), "undone, the Qty is the one it was typed for");
     h.cmdline("redo");
     // Typed again for the new Qty; then cleared, it is worked out again.
-    typed(&mut h, &row, json!("12"));
+    order(&mut h, &row, json!("14"));
+    assert_eq!(rows(&mut h, Group::Location, "TB-1")[0].2, "14");
+    order(&mut h, &row, Value::Null);
     assert_eq!(rows(&mut h, Group::Location, "TB-1")[0].2, "12");
-    typed(&mut h, &row, Value::Null);
-    assert_eq!(rows(&mut h, Group::Location, "TB-1")[0].2, "1 pack of 10 + 2 each");
     h.cmdline("u");
-    assert_eq!(rows(&mut h, Group::Location, "TB-1")[0].2, "12", "undo of the clearing");
+    assert_eq!(rows(&mut h, Group::Location, "TB-1")[0].2, "14", "undo of the clearing");
 
     // A renamed location keeps its rows; a part gone from the BOM is said, not forgotten in silence.
     h.run("designationedit", json!({"aspect": "location", "code": "+CP1", "to": "+CP7"})).unwrap();
-    assert_eq!(rows(&mut h, Group::Location, "TB-1"), [three("+CP7", "12", "12")]);
+    assert_eq!(rows(&mut h, Group::Location, "TB-1"), [three("+CP7", "12", "14")]);
     h.run("bomitem", json!({"item": item, "delete": true})).unwrap();
     bom(&mut h, Group::Location);
     assert_eq!(changed(&mut h).len(), 1);
@@ -102,7 +166,7 @@ fn typed_orders_survive_saving_and_a_merge() {
     raw(&mut h, "bomitem", json!({"description": "Label tape", "part_number": "TAPE-9", "location": "+CP1"})).unwrap();
     let (tb, tape) = (row_id(&mut h, Group::Location, "TB-1"), row_id(&mut h, Group::Location, "TAPE-9"));
     raw(&mut h, "branch", json!({"name": "S"})).unwrap();
-    raw(&mut h, "bomorder", json!({"row": tb, "order": "1 pack of 10"})).unwrap();
+    raw(&mut h, "bomorder", json!({"row": tb, "order": "packs of 10"})).unwrap();
     raw(&mut h, "switchbranch", json!({"branch": "main"})).unwrap();
     raw(&mut h, "bomorder", json!({"row": tape, "order": "2 rolls"})).unwrap();
     let r = raw(&mut h, "merge", json!({"from": "S"})).unwrap();
@@ -114,7 +178,7 @@ fn typed_orders_survive_saving_and_a_merge() {
     raw(&mut h, "branch", json!({"name": "T"})).unwrap();
     raw(&mut h, "bomorder", json!({"row": tb, "order": "9"})).unwrap();
     raw(&mut h, "switchbranch", json!({"branch": "main"})).unwrap();
-    raw(&mut h, "bomorder", json!({"row": tb, "order": "2 packs of 5"})).unwrap();
+    raw(&mut h, "bomorder", json!({"row": tb, "order": "packs of 5"})).unwrap();
     let pv = raw(&mut h, "merge", json!({"from": "T", "preview": true})).unwrap();
     assert_eq!(pv["conflicts"].as_array().map(Vec::len), Some(1), "{pv}");
     raw(&mut h, "qsave", Value::Null).unwrap();
@@ -216,7 +280,7 @@ fn wire_is_listed_by_its_typed_lengths_and_says_what_is_estimated() {
     }
     assert_eq!(rows(&mut h, Group::Location, "H05-1"), [three("", "", "")]);
     let row = row_id(&mut h, Group::Location, "H05-1");
-    typed(&mut h, &row, json!("1 x 25 m reel"));
+    order(&mut h, &row, json!("1 x 25 m reel"));
     assert_eq!(rows(&mut h, Group::Part, "H05-1")[0].2, "1 x 25 m reel", "wire is the whole project's, however the BOM is grouped");
     // The type's own tick is over the setup, and the setup leaving wire out is no change of the design.
     h.run("bomsetup", json!({"wires": "out"})).unwrap();
@@ -230,13 +294,13 @@ fn wire_is_listed_by_its_typed_lengths_and_says_what_is_estimated() {
 fn the_company_standard_holds_the_setup() {
     let mut h = H::new(0x25_06);
     h.run("standard", json!({"new": "Company"})).unwrap();
-    h.run("bomsetup", json!({"order": "packs", "level": "standard"})).unwrap();
-    let setup = |h: &mut H| h.run("bomsetup", json!({})).unwrap()["order"].clone();
-    assert_eq!(setup(&mut h), "packs");
-    h.run("bomsetup", json!({"order": "each"})).unwrap();
-    assert_eq!(setup(&mut h), "each");
-    h.run("bomsetup", json!({"order": null})).unwrap();
-    assert_eq!(setup(&mut h), "packs", "the company's again");
+    h.run("bomsetup", json!({"cables": "all", "level": "standard"})).unwrap();
+    let setup = |h: &mut H| h.run("bomsetup", json!({})).unwrap()["cables"].clone();
+    assert_eq!(setup(&mut h), "all");
+    h.run("bomsetup", json!({"cables": "none"})).unwrap();
+    assert_eq!(setup(&mut h), "none");
+    h.run("bomsetup", json!({"cables": null})).unwrap();
+    assert_eq!(setup(&mut h), "all", "the company's again");
 }
 
 /// Something left out of the BOM is on no row, and nobody asks for its part.

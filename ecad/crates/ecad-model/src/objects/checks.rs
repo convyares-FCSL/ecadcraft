@@ -208,6 +208,8 @@ check_kinds! {
     StripNotLinked = "strip-not-linked", Faults, Warning, "Terminals of one potential not joined";
     /// A supply's two outputs on one net.
     SupplyShorted = "supply-shorted", Faults, Error, "Supply with its outputs joined";
+    /// A DC device's + on a return, or its - on a line.
+    Reversed = "reversed", Faults, Error, "DC device connected the wrong way round";
     LonelyContinuation = "lonely-continuation", Wires, Info, "Continuation without partner";
     /// An arrow with a wire on its tail and another on its tip (a wire lands on one place of an arrow, never both).
     ArrowLandedTwice = "arrow-landed-twice", Wires, Warning, "Arrow with wires on both its tail and its tip";
@@ -428,6 +430,9 @@ check_kinds! {
     /// A core on a line with one end landed: it moves onto a wire when
     /// the other end lands.
     CoreOneEnd = "core-one-end", Cables, Warning, "Core landed at one end only";
+    /// A slash names a core whose line it does not meet, even drawn on to it: the wire was moved clear of it, or it was
+    /// moved clear of the wire.
+    SlashMissesCore = "slash-misses-core", Cables, Warning, "Cable slash does not meet a core it shows";
     /// A core's stored place is not where the drawing puts it (a file made elsewhere): reading never
     /// works it out, so it is reported.
     CorePlaceStale = "core-place-stale", Cables, Error, "Core's stored place disagrees with the drawing";

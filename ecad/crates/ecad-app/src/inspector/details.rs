@@ -37,6 +37,7 @@ pub struct PointRow {
     /// How many wires it takes.
     pub takes: usize,
     pub role: Option<ecad_model::PointRole>,
+    pub polarity: Option<ecad_model::Polarity>,
 }
 
 /// The selected symbol's placement, read from the drawing.
@@ -165,7 +166,7 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: RepresentationId, kinds: &
             let name = ecad_electrical::devices::merge::label_of(doc, t);
             // A terminal shows one point on several sides.
             if let Some(x) = doc.connection_points().get(&t).filter(|_| !d.points.iter().any(|p| p.name == name)) {
-                d.points.push(PointRow { name, takes: x.accepts.get(), role: x.role });
+                d.points.push(PointRow { name, takes: x.accepts.get(), role: x.role, polarity: x.polarity });
             }
         }
         let Some(net) = net else {

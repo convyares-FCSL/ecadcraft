@@ -1,6 +1,8 @@
 //! One value picked from a list that can be long: a box with a chevron whose list opens under it, with a search
 //! field on top, the items in titled groups, and last a value of the person's own, typed in the same field.
 //!
+//! A list whose field takes a value ([`PickList::typed`]) keeps every item while a value is typed, and Enter takes the value.
+//!
 //! # Keys
 //! The search has the keyboard while the list is open: typing narrows the list, Up and Down move along it, Enter picks,
 //! Esc closes it and changes nothing.
@@ -53,6 +55,9 @@ pub struct PickList {
     pub own: Option<Own>,
     /// What the search says while it is empty (`Find a type`).
     pub find: String,
+    /// The field takes a value rather than a search: typing narrows nothing and Enter takes what is typed as the person's
+    /// own. It holds the value the cell has now, which the item of that value is ticked for.
+    pub typed: Option<String>,
 }
 
 impl PickList {
@@ -110,12 +115,13 @@ pub struct PickSelect<'a> {
     swatch: Option<Color>,
     width: Option<f32>,
     open: bool,
+    query: String,
 }
 
 impl<'a> PickSelect<'a> {
     /// A box over `list` showing `shown`; the item whose value is `current` is ticked. `name` is its accessible name.
     pub fn new(list: &'a PickList, current: &'a str, shown: &'a str, name: &'a str) -> Self {
-        Self { list, current, shown, name, author: None, swatch: None, width: None, open: false }
+        Self { list, current, shown, name, author: None, swatch: None, width: None, open: false, query: String::new() }
     }
     /// Its stable id for tests and the control channel; the search's is it with `.find`, a row's it with its value.
     pub fn author_id(mut self, id: &'a str) -> Self {
@@ -136,6 +142,12 @@ impl<'a> PickSelect<'a> {
         self
     }
 
+    /// What the field holds as [`PickSelect::open`] opens the list: the keys typed that opened it.
+    pub fn query(mut self, query: String) -> Self {
+        self.query = query;
+        self
+    }
+
     pub fn show(self, ui: &mut Ui) -> PickResponse {
         let mut b = ValueBox::new(self.shown, self.name)
             .decor(crate::control::Decor { swatch: self.swatch.map(|c| (c, None)), ..crate::control::Decor::default() })
@@ -150,6 +162,7 @@ impl<'a> PickSelect<'a> {
         let id = egui::Popup::default_response_id(&response);
         if self.open {
             egui::Popup::open_id(ui.ctx(), id);
+            ui.data_mut(|d| d.insert_temp(id, Open { query: self.query.clone(), ..Open::default() }));
         }
         let width = response.rect.width().max(WIDTH);
         let shown = egui::Popup::menu(&response)
@@ -194,17 +207,32 @@ impl<'a> PickSelect<'a> {
         if !st.started {
             st.started = true;
             r.request_focus();
+            // After what opened the list, not where the cursor was when it was last open.
+            let end = egui::text::CCursor::new(st.query.chars().count());
+            let mut text = egui::text_edit::TextEditState::load(ui.ctx(), field).unwrap_or_default();
+            text.cursor.set_char_range(Some(egui::text::CCursorRange::one(end)));
+            text.store(ui.ctx(), field);
         }
         if r.changed() {
             st.at = None;
             st.moved = true;
         }
-        let kept = if st.naming { Vec::new() } else { self.list.kept(&st.query) };
+        let kept = match &self.list.typed {
+            _ if st.naming => Vec::new(),
+            Some(_) => (0..self.list.items.len()).collect(),
+            None => self.list.kept(&st.query),
+        };
         // The rows the keys move along: the items kept, then the person's own value.
         let own = self.list.own.as_ref();
         let count = kept.len() + usize::from(own.is_some());
         let ticked = kept.iter().position(|i| self.list.items.get(*i).is_some_and(|x| x.value == self.current));
-        let start = if st.query.trim().is_empty() { ticked.unwrap_or(0) } else { 0 };
+        let start = if st.query.trim().is_empty() {
+            ticked.unwrap_or(0)
+        } else if self.list.typed.is_some() {
+            kept.len()
+        } else {
+            0
+        };
         let mut at = st.at.unwrap_or(start).min(count.saturating_sub(1));
         if (up || down) && count > 0 {
             at = if down { (at + 1) % count } else { (at + count - 1) % count };

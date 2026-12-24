@@ -317,15 +317,16 @@ computed from the op alone:
   makes two findings the same is in [../design/checks.md](../design/checks.md).
 - A transaction that deletes an object a held finding names removes that finding too, with its own `SetIgnore`.
 
-### Orders typed on the BOM
+### Orders on the BOM
 
-`SetBomOrder` has `row`, and `before` and `after`: `{"order", "typed_for"}` or `null` (no order typed).
+`SetBomOrder` has `row`, and `before` and `after`: an order, or `null` (nobody has picked or typed one).
 
 - A **row** is `{"section", "group", "part"}`: `section` is `parts`, `wires_and_cables` or `consumables`; `group` is
   `"project"`, or `{"location": "<key>"}`, `{"function": "<key>"}` or `{"device_type": "<group>"}` (`null` for none); `part` is what the row is of: a manufacturer part number with
   its manufacturer, its words and what its Qty counts, a wire's number, size and colour, or, with no number, the object that has it.
-- An **order** is `{"packs": {"packs": [{"count", "size"}], "single"}}`, a quantity, or a text of at most 255
-  characters. `typed_for` is the row's Qty when it was typed (left out when it had none).
+- An **order** is `{"packs_of": 5}`, the pack size picked (1 to 10 000; 1 is singly), whose number of packs is never stored; or
+  `{"typed": {"amount", "typed_for"}}`, a person's own: `amount` is `{"quantity": "14"}` or `{"words": "…"}`, at most 60 characters,
+  and `typed_for` the row's Qty when it was typed (left out when it had none).
 
 ## Values
 
@@ -425,7 +426,11 @@ breaks a rule here is a read error, naming the field.
 
 ### Connection points
 
-- `role` is `supply` or `output`, left out when not known. `ModifyConnectionPoint` changes only the role.
+- `role` is `supply` or `output`, left out when not known. `ModifyConnectionPoint` changes only the role and the polarity.
+- `polarity`, also on a symbol definition's connection point, is `plus` or `minus` (left out when it has none): the + or the −
+  of a DC device. A point's is copied from its symbol when it is made and when the symbol is updated. A symbol
+  definition's `defaults` have `has_polarity` (`true` when a device of it works one way round only, else left out), and a
+  device has its own `has_polarity` (`true` or `false`, over its symbol's; left out when it is as its symbol says).
 - A **point key** says which point of its owner it is. A terminal level's points are its clamps: `.n.c` is clamp c of
   level n, both from 1 (a built-in level has two; clamp 1 and clamp 2 of a disconnect or fuse level are not joined). A
   point on one side of a terminal's circle is `.edge.n`, `.edge.e`, `.edge.s` or `.edge.w`. A PLC channel's point is the
@@ -483,7 +488,7 @@ Each field is left out while empty.
 - A wire type's `label_form` is `project`, `above` or `inline`, left out when not set.
 - A **core offer** (a cable's `offer` and `type_cores`, a cable type's `cores`) is `{"counted": {n, earth, size}}` (`earth`
   is `with` or `without`, left out when unsaid; `size` left out when none), `{"grouped": {groups, per_group, size}}` or
-  `{"listed": [labels]}`. A core has its own `size` and its `group` (from 1), each left out when none, and a `purpose`
+  `{"listed": [labels]}`. A core has an `id` of its own in the cable (two cores of one cable with one id is a read error). It has its own `size` and its `group` (from 1), each left out when none, and a `purpose`
   (`in_use`, `spare` or `drain`).
 - A cable's `type_text` (at most 64 characters) is its type as the person wrote it, shown and never read for meaning;
   `type_cores` is the core offer that notation names, written by the command that sets the type, and the last source of
@@ -491,6 +496,8 @@ Each field is left out while empty.
 - A cable's `from_end` (left out when none) is the device at its From end; every other core's end is placed by what it
   lands on. `ends` is `{"from"|"to": {"gland", "shield_inside", "location", "function"}}`, each left out while empty: a
   `gland` is `{"type": "<gland type id>"}` for one picked or `"none"`, left out when ECAD chooses it.
+- A cable slash's representation has the `form` `{"slash": {"cores": ["<core id>"]}}`, the cores it shows; one that is not a
+  core of its cable is a read error.
 - A cable's `form` (`slash` or `text`, left out when it follows the
   project's) is how it is drawn.
 - A style record has `kind`, `custom` for the values typed for one cable, wire or cable end (left out for a type on the

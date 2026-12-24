@@ -873,7 +873,7 @@ impl Document {
             }
             doc05(*item)?;
         }
-        match r.form {
+        match &r.form {
             Form::Symbol => {
                 let instance = match r.items.as_slice() {
                     [only] => match self.items.get(only).map(|i| &i.kind) {
@@ -909,13 +909,17 @@ impl Document {
                     _ => return bad(format!("symbol representation {id} must depict a device, a continuation or a cable mark")),
                 }
             }
-            Form::Drawn => {
+            Form::Drawn | Form::Slash { .. } => {
                 if r.items.iter().filter_map(|i| self.items.get(i)).any(|i| matches!(i.kind, ItemKind::Symbol(_))) {
                     return bad(format!("drawn representation {id} holds a symbol instance"));
                 }
             }
-            Form::Footprint(at) => self.check_footprint(id, r, &at)?,
+            Form::Footprint(at) => self.check_footprint(id, r, at)?,
         }
+        if (r.role == crate::Role::Slash) != r.form.slash().is_some() {
+            return bad(format!("representation {id} is a slash by its role or by its form, not by both"));
+        }
+        self.check_slash(id, r)?;
         // A description says what a drawn device symbol is for (a contact: what it switches).
         if r.description.is_some() && !(r.form == Form::Symbol && matches!(r.subject, Subject::Device(_))) {
             return bad(format!("representation {id} has a description but is not a device's symbol"));
@@ -973,6 +977,16 @@ impl Document {
         Ok(())
     }
 
+    /// A slash shows cores of its own cable.
+    fn check_slash(&self, id: RepresentationId, r: &Representation) -> Result<()> {
+        let Some(cores) = r.form.slash() else { return Ok(()) };
+        let Subject::Cable(k) = r.subject else { return bad(format!("slash {id} is not a cable's")) };
+        match cores.iter().find(|c| self.cables.get(&k).is_none_or(|x| x.core(**c).is_none())) {
+            Some(c) => bad(format!("slash {id} shows core {c}, which its cable does not have")),
+            None => Ok(()),
+        }
+    }
+
     /// I18.
     fn check_cable(&self, id: CableId, c: &Cable) -> Result<()> {
         // A key that became a cable field is never in the cable's bag.
@@ -981,7 +995,14 @@ impl Document {
         }
         let mut seen = BTreeSet::new();
         let mut points = BTreeSet::new();
+        let mut ids = BTreeSet::new();
+        for (rep, r) in self.representations_of(Subject::Cable(id)) {
+            self.check_slash(rep, r)?;
+        }
         for m in &c.cores {
+            if !ids.insert(m.id) {
+                return bad(format!("cable {id} has two cores with the id {}", m.id));
+            }
             // Each named point is one core's, placed by one reference of the cable.
             for t in &m.through {
                 if !points.insert(*t) || self.connection_points.contains_key(t) {

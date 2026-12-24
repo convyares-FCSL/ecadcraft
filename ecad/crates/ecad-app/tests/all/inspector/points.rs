@@ -1,11 +1,12 @@
 //! The Symbol level's Connection points on the demo project (docs/user/wires.md, "How many wires a point takes";
-//! docs/user/power.md): how many wires each point takes, and which side of a power supply it is on, set there.
+//! docs/user/power.md): how many wires each point takes and which side of a power supply it is on, and
+//! whether the device has a polarity, set there.
 
 use ecad_app::inspector;
 use ecad_app::shell::cards::Card;
 use ecad_app::shell::state::RightTab;
 use ecad_model::connectivity::derive::connection_point_positions;
-use ecad_model::{ConnectionPoint, ConnectionPointId, DeviceId, PointRole, Subject};
+use ecad_model::{ConnectionPoint, ConnectionPointId, DeviceId, PointRole, Polarity, Subject};
 use eframe::egui::{Key, Modifiers, vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
@@ -133,6 +134,27 @@ fn a_supplys_point_is_put_on_its_other_side_in_properties() {
     h.run_steps(4);
     assert_eq!(point(&mut h, c, "+").1.role, Some(PointRole::Supply));
     assert_eq!((head(&mut h), shown(&h, &side).as_str()), (before + 1, "Supply side"));
+    assert_eq!(point(&mut h, c, "+").1.polarity, Some(Polarity::Plus), "its polarity stays");
     points_of(&mut h, "-K01", "A1");
     assert!(h.query_by_id(&format!("{POINTS}.A1.wires")).is_some() && h.query_by_id(&format!("{POINTS}.A1.side")).is_none());
+}
+
+/// A device has the polarity its symbol says until a person switches it; the signs beside the points are to read.
+#[test]
+fn has_polarity_is_switched_in_properties() {
+    use eframe::egui::accesskit::Toggled;
+    use inspector::points::{AS_SYMBOL, HAS_POLARITY};
+    let (_tmp, mut h, _) = demo("has-polarity");
+    let on = |h: &H| h.get_by_id(HAS_POLARITY).accesskit_node().toggled() == Some(Toggled::True);
+    points_of(&mut h, "-G01", "+");
+    assert!(on(&h), "a supply works one way round");
+    let c = points_of(&mut h, "-K01", "A1");
+    assert!(!on(&h), "a plain coil works either way");
+    let before = head(&mut h);
+    for (press, own, shows) in [(HAS_POLARITY, Some(true), true), (AS_SYMBOL, None, false)] {
+        h.get_by_id(press).click();
+        h.run_steps(4);
+        assert_eq!((doc(&mut h).devices().get(&c).unwrap().has_polarity, on(&h)), (own, shows));
+    }
+    assert_eq!(head(&mut h), before + 2, "one step each");
 }
