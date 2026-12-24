@@ -391,9 +391,15 @@ pub(crate) fn verify_page_pending(
         }
     }
 
+    // A contact table and a panel label are groups too, drawn from the document: not counted here.
+    let derived = |n: &str| n.strip_prefix(ECAD_PREFIX).is_some_and(|n| n.starts_with("table") || n.starts_with("label"));
     // 5. Groups: each drawn component with several parts is one group of exactly those parts.
-    let groups: HashMap<&str, BTreeSet<Handle>> =
-        drawing.groups.iter().filter(|g| g.name.starts_with(ECAD_PREFIX)).map(|g| (g.name.as_str(), g.members.iter().copied().collect())).collect();
+    let groups: HashMap<&str, BTreeSet<Handle>> = drawing
+        .groups
+        .iter()
+        .filter(|g| g.name.starts_with(ECAD_PREFIX) && !derived(&g.name))
+        .map(|g| (g.name.as_str(), g.members.iter().copied().collect()))
+        .collect();
     let mut wanted_groups = 0;
     for (rid, r) in doc.representations().iter().filter(|(_, r)| r.page == page && r.form == Form::Drawn) {
         let mut members: BTreeSet<Handle> = r.items.iter().filter_map(|i| map.item(*i)).collect();

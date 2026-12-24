@@ -138,6 +138,8 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::panel::commands::PanelRotateCmd>().interactive(crate::panel::interact::panelrotate),
     Entry::of::<ecad_electrical::panel::commands::RemoveFootprintCmd>().interactive(crate::panel::interact::removefootprint),
     Entry::of::<ecad_electrical::panel::commands::CloseUpCmd>(),
+    Entry::of::<ecad_electrical::panel::commands::Panellabel>(),
+    Entry::of::<ecad_electrical::panel::commands::Panelautoplace>(),
     Entry::of::<boxes::Locationbox>().interactive(crate::locations::interact::locationbox),
     Entry::of::<boxes::Functionbox>().interactive(crate::locations::interact::functionbox),
     Entry::of::<lists::Bom>(),

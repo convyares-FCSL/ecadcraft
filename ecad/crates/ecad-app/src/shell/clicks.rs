@@ -64,7 +64,7 @@ impl App {
     }
 
     /// A tag or label dragged by its grip: held when the button goes down on the grip of a selected text on the tags
-    /// layer (no command running), moved to where the button comes up once that is a drag away.
+    /// layer or a panel label (no command running), moved to where the button comes up once that is a drag away.
     fn text_drag(&mut self, ctx: &egui::Context) {
         let (pressed, released, at) = ctx.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_released(), i.pointer.interact_pos()));
         let Some(xf) = self.cad.canvas.xf else { return };
@@ -93,14 +93,15 @@ impl App {
         }
     }
 
-    /// The grip under screen point `at` of a text on the tags layer that is selected, or whose symbol is.
+    /// The grip under screen point `at` of a text on the tags layer or a panel label that is selected, or whose symbol is.
     fn text_grip_at(&mut self, xf: &ecad_canvas::view::canvas::Xf, at: egui::Pos2) -> Option<(Handle, usize)> {
         let selection = self.cad.session.selection();
+        let on = |layer: &str| layer == ecad_electrical::devices::TAG_LAYER || layer == ecad_electrical::panel::LABEL_LAYER;
         let under: Vec<(Handle, usize)> = {
             let d = self.cad.session.doc().ok()?;
             d.model
                 .iter()
-                .filter(|e| matches!(e.kind, ecad_canvas::doc::EntityKind::Text(_)) && e.common.layer == ecad_electrical::devices::TAG_LAYER)
+                .filter(|e| matches!(e.kind, ecad_canvas::doc::EntityKind::Text(_)) && on(&e.common.layer))
                 .filter_map(|e| {
                     let grips = self.cad.session.grips_of(e.handle).ok()?;
                     grips.iter().position(|g| xf.to_screen(*g).distance(at) <= DRAG_POINTS).map(|i| (e.handle, i))

@@ -225,6 +225,8 @@ const ECAD_COMMANDS: &[&str] = &[
     "removefootprint",
     "deleteenclosure",
     "closeup",
+    "panellabel",
+    "panelautoplace",
     // The link to a 3D program.
     "panelexport",
     "underlay",

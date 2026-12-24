@@ -1,4 +1,4 @@
-//! An enclosure, its panel items (one with a note), its panel layout page, a rail's detail page and a page of a band of two rails, a device's datasheet values and its footprint are shown
+//! An enclosure, its panel items (one with a note), its panel layout page, a rail's detail page with labels of its own and a page of a band of two rails, a device's datasheet values and its footprint are shown
 //! in the Readable view of their transactions, the Raw view is the stored bytes, and the snapshot holding them
 //! (their own `model:enclosure:` and `model:panel_item:` chunks) reads back.
 
@@ -10,6 +10,7 @@ use ecad_model::objects::panel::{
     Axis, CutOutShape, Datasheet, Enclosure, Face, FacePt, Mounting, PanelItem, PanelItemKind, PanelPlacement, QuarterTurn, RailProfile, Scale,
     Size2, Size3,
 };
+use ecad_model::objects::panel_labels::{LabelKey, LabelLook, LabelPlace, LabelShows, Labelled, Offset, PanelLabels};
 use ecad_model::{
     Author, Device, DeviceId, EnclosureId, Form, IdAllocator, ListCode, Location, LocationId, Op, Page, PageId, PageKind, PanelItemId,
     Representation, RepresentationId, Role, Subject,
@@ -30,6 +31,9 @@ fn panel_records_are_shown_raw_and_readable() {
     let mut after = before.clone();
     after.locations.push(Location::new(loc, ListCode::new("+CP1").unwrap()));
     let index = l.document().page_order().len();
+    let mut labels = PanelLabels { bom_ref: Some(LabelLook::Balloon), ..PanelLabels::default() };
+    let dragged = LabelPlace::ByHand(Offset { x: Mm(12.0), y: Mm(-8.0) });
+    labels.set(LabelKey { of: Labelled::Footprint(fp), shows: LabelShows::Tag }, Some((LabelLook::Leader, dragged)));
     l.commit(
         Author::User,
         "panel",
@@ -71,6 +75,7 @@ fn panel_records_are_shown_raw_and_readable() {
                             ..Default::default()
                         },
                     },
+                    panel_labels: labels,
                     ..Page::titled("Panel +CP1 rail").unwrap()
                 },
                 index: index + 1,
@@ -170,6 +175,9 @@ fn panel_records_are_shown_raw_and_readable() {
         "\"turn\":\"90\"",
         "\"note\":\"Motor starters\"",
         "\"faces\":\"plate\"",
+        // The page's labels: the rule for each, and the one dragged.
+        "\"bom_ref\":\"balloon\"",
+        "\"by_hand\":{\"x\":12,\"y\":-8}",
         "\"crop\":{\"rail\"",
         &rail.hex(),
         "\"crop\":{\"rails\":{\"first\"",

@@ -21,12 +21,14 @@ use std::sync::Arc;
 use ecad_canvas::doc::{Drawing, Entity, Handle};
 use ecad_canvas::ext::{Provenance, Source};
 use ecad_model::connectivity::derive::{connection_point_position, connection_point_positions};
+use ecad_model::objects::panel_labels::LabelKey;
 use ecad_model::{
     ConnectionPoint, ConnectionPointId, Definition, DefinitionId, Device, DeviceId, Document, End, Form, IdAllocator, Item, ItemId, ItemKind, Ledger,
     Op, PageId, Primitive, Pt, Representation, RepresentationId, Route, RouteEnd, RouteId, Subject,
 };
 
 use crate::convert::{ECAD_PREFIX, MARKER_LAYER, item_from, marker_entity, marker_position};
+use crate::panel::draw::PanelObject;
 use crate::project::{ClipSnapshot, HandleMap, Mapped};
 use {
     ecad_electrical::wires::ON_WIRE, ecad_electrical::wires::label_rule::ShownOnce, ecad_electrical::wires::label_rule::first_near,
@@ -55,6 +57,8 @@ pub(crate) const MOVE_TEXT: &str = "Move text";
 /// The label of a contact table dragged as one object.
 pub(crate) const MOVE_TABLE: &str = "Move contact table";
 /// The History label of a wire label moved along its wire.
+pub(crate) const MOVE_PANEL_LABEL: &str = "Move panel label";
+pub(crate) const DELETE_PANEL_LABEL: &str = "Delete panel label";
 pub(crate) const MOVE_WIRE_LABEL: &str = "Move wire label";
 
 /// The result: ops plus the handles of objects the engine created.
@@ -501,6 +505,9 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     let mut erased_references: Vec<RepresentationId> = Vec::new();
     let mut erased_jumper_bars: BTreeSet<(ecad_model::DeviceId, u32)> = BTreeSet::new();
     let mut erased_links: BTreeSet<(ecad_model::DeviceId, u32)> = BTreeSet::new();
+    // Panel labels deleted, and dragged with what of each moved.
+    let mut erased_labels: BTreeSet<LabelKey> = BTreeSet::new();
+    let mut dragged_labels: BTreeMap<LabelKey, Vec<Handle>> = BTreeMap::new();
     for (h, _) in &removed {
         match cx.map.get(*h) {
             Some(Mapped::Item(id)) => {
@@ -519,6 +526,9 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
             Some(Mapped::Fan(_) | Mapped::Label(_) | Mapped::DeviceReference(_) | Mapped::Tee(_)) if skipped.contains(h) => {}
             Some(Mapped::Label(_)) => return Err(ProjectError::refused(ecad_electrical::wires::LABEL_DERIVED)),
             Some(Mapped::Tee(_)) => return Err(ProjectError::refused(ecad_electrical::wires::TEE_DERIVED)),
+            Some(Mapped::Panel(PanelObject::Label(k))) => {
+                erased_labels.insert(k);
+            }
             Some(Mapped::Panel(_)) => return Err(ProjectError::refused(ecad_electrical::panel::PANEL_DERIVED)),
             Some(m @ Mapped::DeviceReference(_)) => {
                 return Err(ProjectError::refused(crate::references::draw::devices::refusal(cx.ledger.document(), Some(m))));
@@ -624,6 +634,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
             Some(Mapped::Fan(_) | Mapped::Label(_) | Mapped::DeviceReference(_) | Mapped::Tee(_)) if skipped.contains(h) => {}
             Some(Mapped::Label(_)) => return Err(ProjectError::refused(ecad_electrical::wires::LABEL_DERIVED)),
             Some(Mapped::Tee(_)) => return Err(ProjectError::refused(ecad_electrical::wires::TEE_DERIVED)),
+            Some(Mapped::Panel(PanelObject::Label(k))) => dragged_labels.entry(k).or_default().push(*h),
             Some(Mapped::Panel(_)) => return Err(ProjectError::refused(ecad_electrical::panel::PANEL_DERIVED)),
             Some(m @ Mapped::DeviceReference(_)) => {
                 return Err(ProjectError::refused(crate::references::draw::devices::refusal(cx.ledger.document(), Some(m))));
@@ -649,6 +660,30 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
             }
             None => return Err(ProjectError::refused("an object this page does not know about changed")),
         }
+    }
+
+    if !erased_labels.is_empty() || !dragged_labels.is_empty() {
+        let doc = cx.ledger.document();
+        let page = doc.pages().get(&cx.page).ok_or(ProjectError::refused("page missing"))?;
+        let mut labels = page.panel_labels.clone();
+        let of_panel = |h: &Handle| matches!(cx.map.get(*h), Some(Mapped::Panel(_)));
+        let only = added_handles.is_empty() && removed.iter().map(|(h, _)| h).chain(changed.iter().map(|(h, _)| h)).all(of_panel);
+        for (k, moved) in &dragged_labels {
+            let to = moved_text(moved, &before, &after).ok_or(ProjectError::refused(ecad_electrical::panel::PANEL_DERIVED))?;
+            ecad_electrical::panel::commands::drag_label(doc, cx.page, &mut labels, *k, to)
+                .ok_or(ProjectError::refused(ecad_electrical::panel::PANEL_DERIVED))?;
+        }
+        for k in &erased_labels {
+            labels.set(*k, None);
+        }
+        if labels != page.panel_labels {
+            t.ops.push(Op::ModifyPage { id: cx.page, before: page.clone(), after: ecad_model::Page { panel_labels: labels, ..page.clone() } });
+        }
+        if only {
+            t.label = Some(if erased_labels.is_empty() { MOVE_PANEL_LABEL } else { DELETE_PANEL_LABEL });
+        }
+        counts[1] += dragged_labels.len();
+        counts[2] += erased_labels.len();
     }
 
     // Added entities: with provenance (copies, pastes) or new drawing; copies of left-out parts
@@ -721,6 +756,22 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     preview(cx.ledger, &t.ops, |_| ())?;
     t.summary = format!("{} added, {} modified, {} removed, {} components copied", counts[0], counts[1], counts[2], counts[3]);
     Ok(t)
+}
+
+/// Where the middle of a panel label's text was moved to, `moved` being the label's parts that changed; `None` when its text
+/// was not moved or something else of it changed.
+fn moved_text(moved: &[Handle], before: &HashMap<Handle, &Arc<Entity>>, after: &HashMap<Handle, &Arc<Entity>>) -> Option<Pt> {
+    use ecad_canvas::doc::{EntityKind as K, VAlign};
+    moved.iter().find_map(|h| match (&before.get(h)?.kind, &after.get(h)?.kind) {
+        (K::Text(a), K::Text(b)) => {
+            let as_it_was = ecad_canvas::doc::Text { insert: a.insert, align_pt: a.align_pt, ..b.clone() };
+            let at = b.align_pt.unwrap_or(b.insert);
+            // A tag over a second line stands on its point; every other label has its middle there.
+            let up = if b.valign == VAlign::Bottom { b.height * 5.0 / 6.0 } else { 0.0 };
+            (as_it_was == *a && at.x.is_finite() && at.y.is_finite()).then(|| Pt::new(at.x, at.y + up))
+        }
+        _ => None,
+    })
 }
 
 /// The `ModifyRoute` that keeps route points equal to a changed item's vertices, when the item

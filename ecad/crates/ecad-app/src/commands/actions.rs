@@ -1219,6 +1219,8 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("deleteenclosure", "None yet: commands and agents delete an enclosure with its page"),
     ("panelnote", "None yet: commands and agents set a panel item's note; a cut-out's Note field sets a cut-out's"),
     ("panelbusbar", "None yet: commands and agents lay a busbar across devices on a rail"),
+    ("panellabel", "Layout \u{25b8} Tag and BOM ref, and the Device card's Labels on this page"),
+    ("panelautoplace", "Layout \u{25b8} Auto place"),
     ("closeup", "The Checks row's Close up runs it; commands and agents too"),
     ("modifyunderlay", "The drawing's right panel: Drawing from 3D (files, scale, crop)"),
     ("deleteunderlay", "None yet: deleting the page deletes it; commands and agents too"),

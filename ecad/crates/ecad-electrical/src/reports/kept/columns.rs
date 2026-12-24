@@ -263,6 +263,8 @@ ecad_model::word_enum! {
     /// key in the agent's rows.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum BomField {
+        /// The Item number of the row, or rows, that list it on the BOM page ([`ReportModels::bom_table_numbered`]).
+        Item,
         /// By location: the row's location.
         Location,
         /// By part: the locations the part is in, with how many in each.
@@ -300,6 +302,7 @@ impl BomField {
     /// The column's header.
     pub fn header(self) -> &'static str {
         match self {
+            BomField::Item => "Item",
             BomField::Location => "Location",
             BomField::Locations => "Locations",
             BomField::Function => FieldId::DeviceFunction.label(),
@@ -330,7 +333,8 @@ impl BomField {
             BomField::OrderQty => !(view.nested && group == Group::Location),
             BomField::Line => csv && view.nested && group == Group::Location,
             BomField::ArticleNumber | BomField::Supplier => view.article,
-            BomField::Qty
+            BomField::Item
+            | BomField::Qty
             | BomField::Tags
             | BomField::Description
             | BomField::Maker
@@ -359,6 +363,7 @@ impl BomColumn {
     /// The cell of BOM row `r` of `m`; `who` names the row in a `?`'s hover; `csv` the CSV form.
     pub(crate) fn cell(self, m: &ReportModels, r: &BomRow, who: &str, csv: bool) -> Cell {
         match self {
+            BomColumn::Field(BomField::Item) => Cell::ok(super::rows::runs(&r.items)),
             BomColumn::Field(BomField::Function) => Cell::ok(m.functions_of(r)),
             BomColumn::Field(BomField::PackSize) => Cell::ok(r.packs.to_string()),
             // The wires and cables are the whole project's: no location is missing.

@@ -9,6 +9,7 @@ use ecad_canvas::doc::{EntityKind, HAlign, VAlign};
 use ecad_electrical::panel::{footprint_area, footprints};
 use ecad_engine::panel::draw::{PanelObject, PanelPart};
 use ecad_model::objects::panel::{FacePt, PanelItemKind};
+use ecad_model::objects::panel_labels::{LabelKey, LabelShows, Labelled};
 use ecad_model::{Document, PageId, PageKind};
 use serde_json::{Value, json};
 
@@ -115,7 +116,8 @@ fn check(d: &Document, page: PageId, what: &str) -> (usize, usize) {
         };
         // Its tag, whole and at its own size, in it or outside every device with a leader to its edge.
         let tag = ecad_electrical::devices::tags::tag_words(d, f.device);
-        let own = PanelObject::Footprint(f.rep);
+        let own = PanelObject::Label(LabelKey { of: Labelled::Footprint(f.rep), shows: LabelShows::Tag });
+        let of_it = |of: PanelObject| of.footprint() == Some(f.rep);
         let (_, _, a, b) = boxes.iter().find(|t| t.0 == own && t.1 == tag).unwrap_or_else(|| panic!("{what}: {tag} is written whole"));
         assert!(
             parts.iter().filter(|p| p.of == own).all(|p| !matches!(&p.kind, EntityKind::Text(t) if t.width_factor != 1.0)),
@@ -127,16 +129,37 @@ fn check(d: &Document, page: PageId, what: &str) -> (usize, usize) {
         let leader = lines.iter().any(|(p, s)| p.of == own && edge(s.1) && !edge(s.0));
         assert!(inside || (leader && !over((*a, *b), foot)), "{what}: {tag} is in its device, or beside it with a leader");
         for (of, text, a, b) in &boxes {
-            assert!(*of == own || !over((*a, *b), foot), "{what}: {text} stands on {tag}");
+            assert!(of_it(*of) || !over((*a, *b), foot), "{what}: {text} stands on {tag}");
         }
         for (p, s) in &lines {
-            if matches!(p.of, PanelObject::Footprint(rep) if rep != f.rep) {
+            if p.of.footprint().is_some() && !of_it(p.of) {
                 assert!(!enters(*s, |q| q, foot.0, foot.1), "{what}: a leader runs through {tag}");
             }
             let PanelObject::Item(i) = p.of else { continue };
             if matches!(d.panel_items()[&i].kind, PanelItemKind::Rail { .. } | PanelItemKind::Trunking { .. }) {
                 assert!(!enters(*s, |q| q, (lo.x, lo.y), (hi.x, hi.y)), "{what}: {i:?} is seen through a device");
             }
+        }
+    }
+    // Balloons stand apart, and clear of every device and every other text.
+    let rings: Vec<(&PanelPart, P, f64)> = parts
+        .iter()
+        .filter_map(|p| match (&p.of, &p.kind) {
+            (PanelObject::Label(_), EntityKind::Circle(c)) => Some((p, (c.center.x, c.center.y), c.radius)),
+            _ => None,
+        })
+        .collect();
+    for (i, (p, c, r)) in rings.iter().enumerate() {
+        for (q, d, s) in &rings[i + 1..] {
+            assert!((c.0 - d.0).hypot(c.1 - d.1) > r + s, "{what}: the balloons of {:?} and {:?} overlap", p.of, q.of);
+        }
+        let round = ((c.0 - r, c.1 - r), (c.0 + r, c.1 + r));
+        for (of, text, a, b) in &boxes {
+            assert!(*of == p.of || !over((*a, *b), round), "{what}: the balloon of {:?} covers {text}", p.of);
+        }
+        for f in footprints(d, *enclosure) {
+            let at = l.box_on_page(f.place.face, &footprint_area(d, &f));
+            assert!(at.is_none_or(|(a, b)| !over(((a.x, a.y), (b.x, b.y)), round)), "{what}: the balloon of {:?} stands on a device", p.of);
         }
     }
     (texts, upright)
@@ -192,5 +215,12 @@ fn no_line_of_a_panel_layout_runs_through_a_text_or_a_device() {
         let page = PageId::parse(page.as_str().unwrap()).unwrap();
         let (texts, upright) = check(&doc(&mut h), page, &what);
         assert!(texts >= 8 && upright >= 1, "{what}: {texts} texts, {upright} upright");
+        // With a BOM ref beside every tag, whatever each looks like.
+        run(&mut h, "panelautoplace", json!({"page": page, "labels": "both"}));
+        for look in ["balloon", "leader", "inline"] {
+            run(&mut h, "panellabel", json!({"page": page, "shows": "bom-ref", "look": look}));
+            let (more, _) = check(&doc(&mut h), page, &format!("{what}, BOM refs {look}"));
+            assert!(more >= texts + count as usize, "{what}: every device has its BOM ref: {more} after {texts}");
+        }
     }
 }

@@ -98,7 +98,7 @@ pub struct Touched {
     pub underlays: BTreeSet<crate::naming::id::UnderlayId>,
     /// An underlay, a page or an enclosure made, removed or changed: I31 is checked for every underlay.
     pub underlay_refs: bool,
-    /// An enclosure, a panel item, a panel layout page or a footprint made, removed or changed, or the project's
+    /// An enclosure, a panel item, a panel layout page (or a page with panel labels) or a footprint made, removed or changed, or the project's
     /// own data changed: I27 to I29 are checked for every panel record.
     pub panel: bool,
     pub definitions: BTreeSet<DefinitionId>,
@@ -138,7 +138,7 @@ impl Touched {
                 self.page_order = true;
                 self.pages.insert(*id);
                 self.underlay_refs = true;
-                if [before, after].into_iter().flatten().any(|p| p.kind.enclosure().is_some()) {
+                if [before, after].into_iter().flatten().any(|p| p.kind.enclosure().is_some() || !p.panel_labels.is_default()) {
                     self.panel = true;
                 }
             }
@@ -344,7 +344,15 @@ impl Document {
         }
         let mut shown = BTreeSet::new();
         for (id, p) in &self.pages {
-            let Some(e) = p.kind.enclosure() else { continue };
+            let Some(e) = p.kind.enclosure() else {
+                if !p.panel_labels.is_default() {
+                    return bad(format!("page {id} has panel labels and is not a panel layout page"));
+                }
+                continue;
+            };
+            if let Some(why) = p.panel_labels.problem() {
+                return bad(format!("panel layout page {id}: {why}"));
+            }
             if !self.enclosures.contains_key(&e) {
                 return bad(format!("panel layout page {id} shows a missing enclosure {e}"));
             }

@@ -132,6 +132,17 @@ impl Fixture {
     }
 }
 
+/// Labels of a panel layout page: both rules, one label dragged and one deleted.
+fn labels(rail: PanelItemId) -> ecad_model::PanelLabels {
+    use ecad_model::objects::panel_labels::*;
+    let mut l = PanelLabels { tag: Some(LabelLook::Leader), bom_ref: Some(LabelLook::Balloon), ..PanelLabels::default() };
+    let bom_ref = |of| LabelKey { of, shows: LabelShows::BomRef };
+    let place = LabelPlace::ByHand(Offset { x: ecad_model::geometry::units::Mm(12.5), y: ecad_model::geometry::units::Mm(-20.0) });
+    l.set(bom_ref(Labelled::Item(rail)), Some((LabelLook::Balloon, place)));
+    l.set(bom_ref(Labelled::Enclosure), None);
+    l
+}
+
 pub(crate) fn fixture() -> Fixture {
     let mut ids = IdAllocator::seeded(SEED ^ 0xA11C);
     let (page, layer, d1, d2): (PageId, LayerId, DefinitionId, DefinitionId) = (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
@@ -1309,6 +1320,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                     scale: Scale::S2,
                     view: PanelView { faces: ViewFaces::Plate, crop: Crop::Rail(rail), cable_entry: ecad_model::objects::panel::CableEntry::Hidden },
                 },
+                panel_labels: labels(rail),
                 ..Page::titled("Panel +CP1 rail").unwrap()
             },
             index: index + 1,
