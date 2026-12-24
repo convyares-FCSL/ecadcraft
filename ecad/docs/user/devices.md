@@ -56,7 +56,9 @@ Select a symbol of the device: the Device panel's **Symbols** section lists ever
   Enter, then type the point. The contact you pick is the one drawn, with its own numbers: 21/22 stays 21/22, whatever is
   still free before it.
 - A click on a contact that is drawn goes to its symbol.
-- Main contacts are drawn three or four together, so picking one places its whole symbol.
+- Main contacts are drawn three or four together, so picking one places its whole symbol. With one or two left (a two-pole
+  contactor, or the fourth pole beside a 3-pole symbol) they cannot be placed yet: the symbol library has no 1-pole or
+  2-pole power contacts.
 - A greyed row cannot be placed; rest the pointer on it to read why.
 
 At the command line: `PLACE`, the device's tag, then the contact's numbers (`21/22`).
