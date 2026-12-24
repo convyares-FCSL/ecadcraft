@@ -629,6 +629,7 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | PAN-23 | Fans and heaters as device types, and the diversity group kept on the device; with PAN-16 | Both are datasheet values | Review |
 | PAN-24 | Trunking type instead of style, and an IP rating and description on an enclosure | "Style" is slotted, closed or tray; neither field exists | Review |
 | PAN-27 | A supply derated by a worked-out inside temperature says when that temperature rests on the known loads only | The temperature reads `at least`, but the capacity derated by it does not say it may be less | Use |
+| PAN-30 | Balloons on a panel layout, placed by themselves: a number on each device that matches its row in a parts table on the same page | Tags only | Owner |
 
 **Checks**
 
