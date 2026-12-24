@@ -188,14 +188,18 @@ have an `X01`.
 - **Delete** its device and its sub-parts go with it, in one undo step: `Deleted -B07 with its sub-parts -B07 X01`.
 - Commands take a sub-part by its printed name (`"device": "-B07 X01"`) or its ID ([Tags](#tags)).
 - In the BOM, in Draw's **Devices** panel and in **Devices ▸ Devices** a sub-part follows its device, under its full name;
-  either list finds it by that name. The table's Tag cell is read, not typed.
+  either list finds it by that name. The table's Tag cell is read, not typed. One on no page yet, such as the plug
+  **Duplicate** copies with a sensor, waits under **Not on a page yet** and is
+  [placed from there](#place-a-device-from-the-devices-list).
 - **Where it is**: a sub-part is where its device is. A plug drawn on a panel page, or inside a location box,
   still lists its device's location in reports, cable lists and the tag it prints; Properties shows that location
   faint, marked *inherited*. A location typed on the sub-part itself (in Properties or with `setlocation`) wins.
 
 Settings ▸ Standards ▸ Tags ▸ **Separator between a device and its sub-part** (`tags.sub.separator`): `space`
 (the default, `-B07 X01`) or 1 to 3 marks that are not letters, digits, dots, colons or commas (`/` gives
-`-B07/X01`). A PLC card can be named by its rack and slot the same way ([PLC](plc.md#racks-and-cards)).
+`-B07/X01`). A PLC card can be named by its rack and slot the same way ([PLC](plc.md#racks-and-cards)): both
+Devices lists then show it by that name, after its node, and find it by that name or its own tag. Its Tag cell is then
+read; its own tag is typed in the device's panel.
 
 A terminal level (`-X01:1.L`) and a connector half (`-X10.S`) already print with their device: they are not
 sub-parts.
@@ -219,13 +223,19 @@ counted by the Checks row **No part chosen**.
   **Type**, and **Not on a page yet** first. A click goes to the device's first symbol, or places a device that has none
   ([Place a device from the Devices list](#place-a-device-from-the-devices-list)).
 - **Devices ▸ Devices**: one row per device with Tag, Description, Function, Location, Manufacturer, Manufacturer Part
-  number, Parts, Current, Loss (its heat at rated load), Panel (Placed, To place, or a dash
-  when its location has no enclosure), Symbol, On page ("not yet" for a device on no page) and To draw (what **Place** draws next). Current is what
-  the device draws; for a breaker, a fuse or an overload relay it is the rated current or setting range with its
-  curve or class (`curve B, 16 A`), and the filter finds it (`16 A`). The chips
+  number, Parts, Rating, Current drawn, Loss (its heat at rated load), Panel (Placed, To place, or a dash
+  when its location has no enclosure), Symbol, On page ("not yet" for a device on no page) and To draw (what **Place** draws next). The chips
   over the table each say how many rows they hold: **All**, **Provisional**, **Not on a page yet**, **No
   part**, **Not in panel**. **Group** in the ribbon groups by the next groupable column in turn. Many
   devices can be edited at once ([Workspace](workspace.md#the-project-workspace)).
+- **Rating** in that table is what the device is rated or set at: a breaker's or fuse's rated current and an overload
+  relay's setting range, with the curve or class (`curve B, 16 A`), a contactor's AC-3 current, a power supply's output
+  current, a transformer's power. The filter finds it (`16 A`).
+- **Current drawn** is what a motor, lamp, coil, sensor, PLC slot or power supply takes, the same figure
+  as in [Power](power.md#current). One that is typed is shown as it is; one worked out from a power says so
+  (`0.125 A worked out`), and its tooltip says from what. One that is not known is a dash, and its tooltip says why: a
+  motor needs its rated current typed, and a lamp or coil with only a power needs the voltage of the potential it is
+  on. No voltage is assumed. A breaker or a terminal strip draws nothing of its own: a dash with no tooltip.
 - The ribbon's **Add**, **Place**, **Duplicate**, **Delete**, **Its page** and **On panel** act on the row picked
   ([Workspace](workspace.md#the-project-workspace)). **Duplicate** copies the device's description, parts, ratings,
   location, function and [sub-parts](#sub-parts), not its symbols, wires or links. A terminal strip, a busbar, PLC

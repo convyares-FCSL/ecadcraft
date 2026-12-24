@@ -187,7 +187,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-24 | A part line's kit and what it serves (its `for` list), and a length turned back into pieces, set in the device's panel | Command only | Use |
 | DEV-25 | Qty counts its unit, Pack size says how a part is sold (reels and lengths too), and the BOM says how many packs to order; with REP-22 | With a pack size, Qty counts packs and nothing says so. Your decision first. | Review |
 | DEV-26 | Each connector half has a full part: supplier, quantity and pack included | Description, manufacturer and part number only | Review |
-| DEV-27 | The Devices list has a Rating column and a Current drawn column, and motors, lamps, coils and sensors show their current | One Current column with two meanings; a motor shows a dash | Review |
 | DEV-28 | A loose BOM item has one description, and its function can be set | Two descriptions, one ignored; function can be required but not typed | Review |
 | DEV-29 | Sensors for pressure, flow, level, light and gas, with 4-20 mA, 0-10 V, RTD, IO-Link and safety outputs and a measuring range | Proximity, float, limit, interlock and temperature only | Review |
 | DEV-30 | Every stored device and cable value is a typed field, and Type text is renamed or gone; before FIL-9 | Some values are kept as free text keys | Review |
@@ -202,8 +201,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-40 | A strip's undrawn terminals and a PLC card's undrawn channels are placed from the Devices list, as a contact is | Greyed; from Terminals, or the symbol search | Use |
 | DEV-41 | Main contacts drawn one or two at a time (a two-pole contactor, the fourth pole of a four-pole one) | Greyed, saying why, in the device's contact list and the Devices list. Missing: a power contacts symbol, 1-pole and 2-pole, in the symbol library (it has 3-pole and 4-pole) | Use |
 | DEV-43 | A part brings its contacts to the device, and the panel says the list is the part's; it stores | Contacts are typed on the device; no part holds any | Use |
-| DEV-44 | A sub-part on no page is listed under **Not on a page yet**, and placed from there (the copy **Duplicate** makes of a sensor's plug) | In no Devices list until it is drawn; `devices` lists it | Use |
-| DEV-45 | With PLC cards named by their slot, the Devices lists name a card as the drawing does (`-N01 Slot03`) | Its own tag | Use |
+| DEV-46 | A motor's current worked out from its power, voltage, power factor and efficiency when all four are typed, in Power and the Devices list alike | A dash: a motor needs its rated current typed | Use |
 
 **Terminals**
 

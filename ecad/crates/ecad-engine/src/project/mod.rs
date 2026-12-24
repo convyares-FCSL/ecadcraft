@@ -1150,6 +1150,11 @@ impl Project {
         f(doc, self.derived.power(doc))
     }
 
+    /// The current each net carries and each device draws, if the load tree is kept (it is built with the Checks list).
+    pub fn kept_loads(&self) -> Option<&std::sync::Arc<ecad_electrical::circuits::load::NetLoads>> {
+        self.derived.kept_power().map(|v| v.loads())
+    }
+
     /// The Checks list, if shown once.
     pub fn kept_checks(&self) -> Option<&ecad_electrical::checks::kept::Checks> {
         self.derived.kept_checks()

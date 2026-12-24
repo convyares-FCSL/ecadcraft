@@ -24,7 +24,7 @@
 
 use ecad_model::Device;
 use ecad_model::objects::devices::reading::{Reading, read, read_fuse};
-use ecad_model::objects::devices::{DeviceType, FieldSource, Protection, ProtectionKind, RatingNote};
+use ecad_model::objects::devices::{DeviceType, FieldSource, PowerSupply, Protection, ProtectionKind, RatingNote};
 
 use crate::error::CmdError;
 
@@ -191,10 +191,10 @@ pub fn line(doc: &ecad_model::Document, d: &Device) -> Option<String> {
     d.device_type.rating_line(&words)
 }
 
-/// The fields of [`rated_at`]: a protective device's current or setting range, and its curve or class.
+/// The fields of [`rated_at`] on a protective device: its current or setting range, and its curve or class.
 const RATED_AT: &[&str] = &["curve", "current", "current_range", "trip_class", "class"];
 
-/// One rated current for a list: the parts of the rating line that say it (each field's word and its text, `curve B`
+/// One rating for a list: the parts of the rating line that say it (each field's word and its text, `curve B`
 /// then `16 A`, or `2.5–4 A` then `class 10`), and the current it sorts by, in amperes (a range's top).
 #[derive(Debug, Clone, PartialEq)]
 pub struct RatedAt {
@@ -202,15 +202,38 @@ pub struct RatedAt {
     pub amps: Option<f64>,
 }
 
-/// What a protective device is rated at: one [`RatedAt`], or for a fuse bank one for each different fuse rating.
-/// Empty for any other device, and when neither a current nor a curve or class is set.
+/// What a protective device, a switching device or a supply is rated or set at: one [`RatedAt`], or for a fuse bank one
+/// for each different fuse rating. A contactor says its AC-3 current, else its thermal one; a power supply its output
+/// current, else its power; a transformer its power, and sorts by its output current. Empty for any other device, and
+/// when none of these is set.
 pub fn rated_at(t: &DeviceType) -> Vec<RatedAt> {
-    let DeviceType::Protection(p) = t else { return Vec::new() };
-    let Protection::FuseBank(bank) = p else {
+    let one = |words: &[&str], amps: Option<f64>| {
         let mut parts = t.rating_parts();
-        parts.retain(|(word, _)| RATED_AT.contains(word));
-        let rated = RatedAt { parts, amps: p.rated_current(None).map(|a| a.0) };
-        return Some(rated).filter(|r| !r.parts.is_empty()).into_iter().collect();
+        parts.retain(|(word, _)| words.contains(word));
+        Some(RatedAt { parts, amps }).filter(|r| !r.parts.is_empty()).into_iter().collect::<Vec<_>>()
+    };
+    let bank = match t {
+        DeviceType::Protection(Protection::FuseBank(bank)) => bank,
+        DeviceType::Protection(p) => return one(RATED_AT, p.rated_current(None).map(|a| a.0)),
+        DeviceType::Switching(s) => {
+            let word = if s.ac3_current.is_some() { "ac3_current" } else { "thermal_current" };
+            return one(&[word], s.ac3_current.or(s.thermal_current).map(|a| a.0));
+        }
+        DeviceType::PowerSupply(PowerSupply::Psu(p)) => {
+            let word = if p.output_current.is_some() { "current" } else { "power" };
+            return one(&[word], p.output_current.map(|a| a.0));
+        }
+        DeviceType::PowerSupply(PowerSupply::Transformer(x)) => return one(&["apparent_power"], crate::circuits::budget::transformer_output(x)),
+        DeviceType::Sensor(_)
+        | DeviceType::Motor(_)
+        | DeviceType::Load(_)
+        | DeviceType::Indicator(_)
+        | DeviceType::Busbar(_)
+        | DeviceType::TerminalStrip(_)
+        | DeviceType::Connector(_)
+        | DeviceType::PlcRack(_)
+        | DeviceType::PlcModule(_)
+        | DeviceType::General => return Vec::new(),
     };
     let mut out: Vec<RatedAt> = Vec::new();
     for rating in bank.outputs.values() {

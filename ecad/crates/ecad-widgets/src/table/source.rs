@@ -363,6 +363,11 @@ pub trait TableSource {
     /// Row `key`'s cell in column `col` ([`Cell::Empty`] for a key or column it does not know).
     fn cell(&self, key: Self::Key, col: ColumnId) -> Cell;
 
+    /// What resting the pointer on a cell says, when its text does not say it all (why a value is a dash).
+    fn tip(&self, _key: Self::Key, _col: ColumnId) -> Option<String> {
+        None
+    }
+
     /// What group `group`'s row says (its title, words and summary); `None`: its value and count.
     fn group_head(&self, _group: &str) -> Option<GroupHead> {
         None
