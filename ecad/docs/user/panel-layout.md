@@ -2,7 +2,8 @@
 
 A **panel layout** shows what is inside an enclosure: its mounting plate and its door, side by side and to
 scale, with the DIN rails, trunking, cut-outs and dimensions drawn on them and each device's footprint
-where it sits. One enclosure belongs to one location (`+CP1`).
+where it sits. One enclosure belongs to one location (`+CP1`), and holds the devices of that location and of the
+[locations under it](locations.md#levels) (`+CP1+DOOR`), down to one with an enclosure of its own.
 
 Words used here are in the [glossary](../reference/glossary.md).
 
@@ -183,7 +184,7 @@ On another page the forms refuse to start: `Panel items go on a panel layout pag
   the end of the rail by 12 mm.`); it is still placed. The form goes on with the next device still to place,
   in tag order, until `All devices of +CP1 are on the panel.` (A location with no devices yet says so and how
   to give it some: its devices' Location row, or a location box round their symbols.) **Rotate** turns it 90°, **Next** skips to the
-  next device, **Tag** places a device by its tag. A device at another location asks
+  next device, **Tag** places a device by its tag. A device of another enclosure, or at a location in none, asks
   `Location: -K01 is +CP2. Move it to +CP1? [Move/Leave] <Leave>`; Leave keeps its location.
 - **Move:** pick a footprint, run or cut-out, a base point and a second point; over the other face it moves
   there. A rail carries its devices.
@@ -237,17 +238,17 @@ with the door taken away, `face: "door"` is refused (`+CP1 has no door.`).
 
 ## Place devices
 
-On a panel layout page the **Devices** panel starts with **Not in panel yet**: the devices of the page's
-location with no footprint that do not mount elsewhere, in tag order. **No location** follows, with the devices
+On a panel layout page the **Devices** panel starts with **Not in panel yet**: the enclosure's devices
+with no footprint that do not mount elsewhere, in tag order. **No location** follows, with the devices
 whose location is unset. Each row shows the tag, the description and the size (`45 × 90`), or `size?` in the
 warning colour when the device has none. Click a row to start placing that device; placed, it leaves the group.
 
 - `placefootprint {"device":"-K01","at":[100,610]}` places a device's footprint by its centre, on the page of
-  its location's enclosure (or `page`); `face`, `turn` (`0`, `90`, `180`, `270`) and `rail` are optional. A
+  the enclosure it is in (or `page`); `face`, `turn` (`0`, `90`, `180`, `270`) and `rail` are optional. A
   device that mounts on a rail goes on the rail under its centre, centred on the rail's line. A device already
   on the panel, or mounted `elsewhere`, is refused.
 - Placing (or moving) a device proposes the enclosure's location: an unset location is set in the same
-  transaction (`Placed -K01 on +CP1 plate; -K01 is now in +CP1.`); another location is left and listed
+  transaction (`Placed -K01 on +CP1 plate; -K01 is now in +CP1.`); a location under the enclosure's stays, unasked; another is left and listed
   (`location: "move"` sets it, `"keep"` proposes nothing, a code sets that code).
 - `panelmove {"device":"-K01","by":[10,0]}` or `{"item":"<id>","by":[0,-100]}` moves a footprint or an item;
   `face` moves it to the other face too. Only `panelmove` changes an item's face: `rail {"item":…,"face":…}`

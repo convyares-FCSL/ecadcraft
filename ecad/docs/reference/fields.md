@@ -81,6 +81,7 @@ name wherever the field appears.
 | Type text | typed (a strip's type notation reads it) | no |
 | Part of (sub-part's device and name) | typed | no |
 | Datasheet: size, mounting, cut-out, pitch | typed | no (yes for devices in a panel) |
+| Images | typed (links to the project's images) | no |
 | User fields | user | no |
 
 ### Device main part and accessories
@@ -216,6 +217,15 @@ What each one is: [PLC](../design/plc.md).
 | Title | typed | yes |
 | Folder, kind, page type, sheet, title block | typed | no |
 | Location, function | typed | no |
+
+## Image
+
+| Field | Kind | Required |
+| --- | --- | --- |
+| Name | typed | identity |
+| Picture: kind (PNG or JPEG), pixels, size in the file | typed (read from the picture) | identity |
+| Original: kind, pixels, size | typed (when it was made smaller) | no |
+| On a page: page, position, width, height, turn, layer | typed | yes |
 
 ## Location and function
 

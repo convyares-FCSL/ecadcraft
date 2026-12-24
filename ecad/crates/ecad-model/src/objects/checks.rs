@@ -234,8 +234,6 @@ check_kinds! {
     TiedFunctions = "symbol-tied-functions", Devices, Error, "Symbol tied to multiple functions";
     /// A stored function or location names no entry of the project's list.
     DesignationMissing = "designation-missing", Devices, Warning, "Function or location no longer in the list";
-    /// Two entries of one aspect share a code (only a branch merge makes them).
-    DesignationDuplicate = "designation-duplicate", Devices, Warning, "Two entries share a code";
     /// A device with two heads (only a merge makes them).
     TwoHeads = "two-heads", Devices, Warning, "A device with two heads";
     /// A device drawn with additional main symbols and no main symbol (its main symbol was deleted).
@@ -246,6 +244,8 @@ check_kinds! {
     BoxCrosses = "box-crosses", Devices, Warning, "Location box outline crosses itself";
     /// Two location boxes overlap without nesting.
     BoxesOverlap = "boxes-overlap", Devices, Info, "Location boxes overlap without nesting";
+    /// A location box inside a box of another branch of the project's locations.
+    BoxOtherBranch = "box-other-branch", Devices, Info, "Location box inside a box of another branch";
     /// Required fields left blank: one count row per field the project requires (Settings ▸ Checks).
     RequiredBlank = "required-blank", Parts, Info, "Required fields left blank", count;
     /// A device with more contacts of a kind drawn than its part offers.
@@ -535,6 +535,8 @@ check_kinds! {
     UnderlayOutOfDate = "underlay-out-of-date", Panel, Warning, "Drawing from 3D out of date";
     /// A drawing from 3D whose map names a device the project lacks (one row each).
     UnderlayUnknownDevice = "underlay-unknown-device", Panel, Info, "Drawing from 3D names a device not in the project";
+    /// An image whose picture's bytes are gone from the project file, or damaged.
+    ImageLost = "image-lost", Pages, Warning, "Picture missing or damaged";
 }
 
 impl CheckKind {

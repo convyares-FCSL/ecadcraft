@@ -295,6 +295,8 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
         | Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }
+        | Effect::Image { .. }
+        | Effect::PlacedImage { .. }
         | Effect::Definition { .. } => false,
     }
 }

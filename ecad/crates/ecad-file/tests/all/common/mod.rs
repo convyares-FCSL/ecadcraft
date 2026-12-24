@@ -338,6 +338,8 @@ pub(crate) fn fixture() -> Fixture {
     f.commit("Panel layout", ops);
     let ops = underlay(&mut f);
     f.commit("Underlay", ops);
+    let ops = images(&mut f);
+    f.commit("Images", ops);
     // A terminal's point on one side of its circle.
     let edge: ConnectionPointId = f.ids.fresh();
     f.commit(
@@ -1193,6 +1195,44 @@ fn underlay(f: &mut Fixture) -> Vec<Op> {
             crop: true,
         }),
     }]
+}
+
+/// What stands for a picture's bytes: the file layer reads none.
+pub(crate) const PICTURE: &[u8] = b"not a picture, only its bytes";
+
+/// An image on the first page and on a device, and one kept as its file was that nothing uses: every field written out.
+fn images(f: &mut Fixture) -> Vec<Op> {
+    use ecad_model::objects::image::{AssetHash, Before, ImageMedia};
+    let hash = AssetHash(ecad_file::schema::asset_hash(PICTURE));
+    f.ledger.keep_asset(hash, ecad_model::objects::underlay::Asset { media: "image/jpeg".into(), bytes: PICTURE.into() });
+    let photo = ecad_model::Image {
+        name: "Nameplate".parse().unwrap(),
+        hash,
+        media: ImageMedia::Jpeg,
+        px: [2000, 1500],
+        bytes: PICTURE.len() as u64,
+        before: Some(Before { media: ImageMedia::Png, px: [4000, 3000], bytes: 9_000_000 }),
+    };
+    let same = ecad_model::Image { name: "Nameplate 2".parse().unwrap(), before: None, ..photo.clone() };
+    let id: ecad_model::ImageId = f.ids.fresh();
+    let doc = f.ledger.document();
+    let layer = *doc.layers().keys().next().expect("a layer");
+    let (device, before) = doc.devices().iter().next().map(|(k, d)| (*k, d.clone())).expect("a device");
+    let after = ecad_model::Device { images: vec![id], ..before.clone() };
+    let placed = ecad_model::PlacedImage {
+        image: id,
+        page: f.page,
+        at: ecad_model::Pt::new(100.0, 60.0),
+        size: [40.0, 30.0],
+        turn: ecad_model::objects::panel::QuarterTurn::R90,
+        layer,
+    };
+    vec![
+        Op::CreateImage { id, image: Box::new(photo) },
+        Op::CreateImage { id: f.ids.fresh(), image: Box::new(same) },
+        Op::CreatePlacedImage { id: f.ids.fresh(), placed: Box::new(placed) },
+        Op::ModifyDevice { id: device, before, after },
+    ]
 }
 
 /// An enclosure at a location entry with its panel layout page, one panel item of each kind, a datasheet on the

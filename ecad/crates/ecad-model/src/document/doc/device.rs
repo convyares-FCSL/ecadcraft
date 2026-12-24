@@ -64,6 +64,9 @@ pub struct Device {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(show = has_polarity_shown)]
     pub has_polarity: Option<bool>,
+    /// Pictures of it kept in the project (a photo, a nameplate), in order; left out while it has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<crate::naming::id::ImageId>,
     /// Its rating note: text that did not read as its group's typed rating.
     #[merge(skip)]
     pub rating_note: Option<crate::objects::devices::RatingNote>,

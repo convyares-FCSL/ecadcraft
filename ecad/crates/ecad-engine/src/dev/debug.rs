@@ -70,6 +70,10 @@ pub enum ObjectId {
     PanelItem(ecad_model::PanelItemId),
     /// An underlay.
     Underlay(ecad_model::UnderlayId),
+    /// An image the project keeps.
+    Image(ecad_model::ImageId),
+    /// An image on a page.
+    PlacedImage(ecad_model::PlacedImageId),
     Definition(DefinitionId),
     /// The project settings (one per project).
     Settings,
@@ -93,6 +97,8 @@ impl ObjectId {
             ObjectId::Enclosure(_) => "enclosure",
             ObjectId::PanelItem(_) => "panel item",
             ObjectId::Underlay(_) => "underlay",
+            ObjectId::Image(_) => "image",
+            ObjectId::PlacedImage(_) => "placed image",
             ObjectId::Definition(_) => "definition",
             ObjectId::Settings => "settings",
         }
@@ -115,6 +121,8 @@ impl ObjectId {
             ObjectId::Enclosure(i) => i.short(),
             ObjectId::PanelItem(i) => i.short(),
             ObjectId::Underlay(i) => i.short(),
+            ObjectId::Image(i) => i.short(),
+            ObjectId::PlacedImage(i) => i.short(),
             ObjectId::Definition(i) => i.short(),
             ObjectId::Settings => "settings".into(),
         }
@@ -137,6 +145,8 @@ impl ObjectId {
             ObjectId::Enclosure(i) => i.hex(),
             ObjectId::PanelItem(i) => i.hex(),
             ObjectId::Underlay(i) => i.hex(),
+            ObjectId::Image(i) => i.hex(),
+            ObjectId::PlacedImage(i) => i.hex(),
             ObjectId::Definition(i) => i.hex(),
             ObjectId::Settings => String::new(),
         }

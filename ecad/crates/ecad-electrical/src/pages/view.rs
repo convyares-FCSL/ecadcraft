@@ -228,6 +228,9 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
         }
         // An underlay is drawn on its own page.
         Effect::Underlay { before, after, .. } => extend(out, before.iter().chain(after.iter()).map(|u| u.page)),
+        // Its copies on pages, wherever its picture changed.
+        Effect::Image { id, .. } => extend(out, doc.placed_images().values().filter(|p| p.image == *id).map(|p| p.page)),
+        Effect::PlacedImage { before, after, .. } => extend(out, before.iter().chain(after.iter()).map(|p| p.page)),
         Effect::Device { id, before: None, after: Some(_) } if !doc.devices().contains_key(id) => {}
         Effect::Wire { id, before: None, after: Some(_) } if !doc.wires().contains_key(id) => {}
         Effect::Wire { before: Some(w), after: None, .. } => extend(out, points_pages(doc, &w.ends)),
@@ -376,7 +379,9 @@ fn extension(doc: &Document, effect: &Effect<'_>, out: &mut PageSet) {
         | Effect::LoosePart { .. }
         | Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
-        | Effect::Underlay { .. } => {}
+        | Effect::Underlay { .. }
+        | Effect::Image { .. }
+        | Effect::PlacedImage { .. } => {}
     }
 }
 

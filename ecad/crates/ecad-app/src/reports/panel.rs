@@ -186,6 +186,8 @@ pub struct Reports {
     /// The **BOM setup** dialog, when open, and whether the project has a company standard.
     pub setup: Option<crate::reports::bom_setup::BomSetup>,
     has_standard: bool,
+    /// The levels of the project's locations, for that dialog.
+    places: Vec<String>,
     /// Each BOM row's Order qty.
     pub(crate) orders: Vec<crate::reports::list::RowOrder>,
     pub items: Vec<Option<ecad_model::LoosePartId>>,
@@ -293,6 +295,7 @@ impl Reports {
         }
         self.gos.clear();
         self.view = o.view.clone();
+        self.places = crate::reports::bom_setup::location_levels(doc);
         self.names.clone_from(o.field_names());
         self.ratings_in_use = o.ratings_in_use();
         self.items.clear();
@@ -441,7 +444,12 @@ impl Reports {
             let setup = ui.add(Button::new(tr!("reports.bom_setup.open")).small());
             prim::author_id(&setup, SETUP);
             if setup.clicked() {
-                self.setup = Some(crate::reports::bom_setup::BomSetup { setup: self.view.setup, company: false, has_standard: self.has_standard });
+                self.setup = Some(crate::reports::bom_setup::BomSetup {
+                    setup: self.view.setup,
+                    places: self.places.clone(),
+                    company: false,
+                    has_standard: self.has_standard,
+                });
             }
             // In the workspace's own table the ribbon adds an item.
             if item {

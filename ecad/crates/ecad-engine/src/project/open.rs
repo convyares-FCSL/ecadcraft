@@ -137,6 +137,7 @@ impl Project {
         p.me = Arc::downgrade(&project);
         // Read the history once, so tag numbering never reads the log during a prompt.
         p.catch_up_tags();
+        p.find_lost_images();
         p.pages = pages.iter().map(|p| (*p, PageView::default())).collect();
         if let Some(first) = pages.first() {
             p.open_page(&mut Pages(s), *first)?;
@@ -241,6 +242,7 @@ impl Project {
         p.me = Arc::downgrade(&project);
         // Read the history once, so tag numbering never reads the log during a prompt.
         p.catch_up_tags();
+        p.find_lost_images();
         if let Some(first) = pages.first() {
             p.open_page(&mut Pages(s), *first)?;
         }
@@ -422,6 +424,7 @@ impl Project {
         p.me = Arc::downgrade(&project);
         // Read the history once, so tag numbering never reads the log during a prompt.
         p.catch_up_tags();
+        p.find_lost_images();
         p.display.views = views;
         p.display.view_settings = settings;
         let mut summary = summary;

@@ -86,6 +86,8 @@ pub(super) fn note(touched: &mut Touched, effect: &Effect<'_>) {
         | Effect::Aid { .. }
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }
+        | Effect::Image { .. }
+        | Effect::PlacedImage { .. }
         | Effect::DeviceLink { .. } => return,
     };
     touched.holders.insert(holder);

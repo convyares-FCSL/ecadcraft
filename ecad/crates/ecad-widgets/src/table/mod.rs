@@ -24,10 +24,12 @@ pub mod strip;
 pub(crate) mod tint;
 pub(crate) mod view_model;
 
+pub use cells::paint_picture;
 pub use edit::{CellEdit, Refusal};
 pub use selection::Selection;
 pub use source::{
-    Align, Cell, Changed, Column, ColumnId, ColumnKind, Editor, GroupHead, Landing, Lane, LaneCell, MenuItem, TableSource, TerminalCell, Width, Words,
+    Align, Cell, Changed, Column, ColumnId, ColumnKind, Editor, GroupHead, Landing, Lane, LaneCell, MenuItem, Picture, TableSource, TerminalCell,
+    Width, Words,
 };
 pub use tint::{TINT_SECONDS, TintMap};
 pub use view_model::{Dir, Row, ViewModel, natural_cmp};
@@ -988,7 +990,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 drawn += 1;
                 let Some(r) = rows.get(row.index()) else { return };
                 match r {
-                    Row::Group { label, count, open } => {
+                    Row::Group { label, count, open, depth } => {
                         let name = if label.is_empty() { "(none)" } else { label.as_str() };
                         // A source that says more about its group gives a title, words and a summary.
                         let head = src.group_head(label);
@@ -1011,7 +1013,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                 let x0 = *start.get_or_insert(rect.left());
                                 let full = Rect::from_min_size(pos2(x0, rect.top()), vec2(total, rect.height()));
                                 let icon = Rect::from_center_size(
-                                    pos2(full.left() + space::M + size::ICON / 2.0, rect.center().y),
+                                    pos2(full.left() + space::M + size::ICON / 2.0 + *depth as f32 * space::L, rect.center().y),
                                     vec2(size::ICON, size::ICON),
                                 );
                                 if i == 0 {

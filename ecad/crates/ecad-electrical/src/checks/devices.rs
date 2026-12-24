@@ -1,20 +1,6 @@
-//! The device checks: a device's tag and parts, the designations list.
+//! The device checks: a device's tag, parts, function and location.
 
 use super::*;
-/// The project's list of functions and locations ([`designation_rows`]).
-pub(crate) struct DesignationRows;
-
-impl CheckSource for DesignationRows {
-    fn key(&self) -> Key {
-        Key::Designations
-    }
-    fn touched(&self, scope: &Scope) -> bool {
-        scope.designations
-    }
-    fn checks(&self, doc: &Document, _registry: &ecad_model::registry::data::Registry, _look: &dyn ecad_model::look::Look) -> Vec<Check> {
-        designation_rows(doc)
-    }
-}
 
 /// The checks of component `c`, reading the book and grids through `places`, shared across a Checks
 /// pass so the book is built at most once.
@@ -278,31 +264,4 @@ pub(super) fn designation_checks(places: &mut Places<'_>, c: DeviceId, out: &mut
             fix: Some(Fix::MainSymbol(*first)),
         });
     }
-}
-
-/// The rows of the project's trees: two entries of one aspect sharing a full designation.
-pub(crate) fn designation_rows(doc: &Document) -> Vec<Check> {
-    use crate::locations::designations::{self as d, Aspect};
-    let mut out = Vec::new();
-    for a in Aspect::ALL {
-        let mut seen: BTreeMap<String, Vec<About>> = BTreeMap::new();
-        for e in d::entries(doc, a) {
-            seen.entry(e.designation.to_uppercase()).or_default().extend(d::about_key(a, &e.key));
-        }
-        for (code, same) in seen {
-            if same.len() > 1 {
-                out.push(Check {
-                    kind: Kind::DesignationDuplicate,
-                    page: None,
-                    at: None,
-                    object: Object::None,
-                    said: Sentence::new("Two {aspects} are called {code}")
-                        .with("aspects", Fill::Word(a.plural()))
-                        .with("code", Fill::names(same, code)),
-                    fix: Some(Fix::ShowDesignations),
-                });
-            }
-        }
-    }
-    out
 }

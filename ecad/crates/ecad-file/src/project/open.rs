@@ -412,11 +412,12 @@ impl Start<'_> {
 }
 
 /// Keep in `ledger` the bytes of every asset its document's underlays and its in-memory transactions name, read
-/// through `r`: the underlays whose kept DXF the file lacks, by page number (none when every one is there).
+/// through `r`: the underlays whose kept DXF the file lacks, by page number (none when every one is there). An
+/// image's bytes are not read here: they are when it is shown.
 fn keep_assets(r: &Reader, ledger: &mut ecad_model::Ledger) -> Result<Vec<(String, ecad_model::objects::underlay::AssetHash)>, OpenError> {
     let doc = ledger.document();
     let mut wanted: std::collections::BTreeSet<ecad_model::objects::underlay::AssetHash> = doc.underlays().values().map(|u| u.dxf).collect();
-    wanted.extend(ledger.log().iter().flat_map(|t| t.ops.iter()).flat_map(ecad_model::Op::assets));
+    wanted.extend(ledger.log().iter().flat_map(|t| t.ops.iter()).filter(|op| op.images().is_empty()).flat_map(ecad_model::Op::assets));
     if wanted.is_empty() {
         return Ok(Vec::new());
     }

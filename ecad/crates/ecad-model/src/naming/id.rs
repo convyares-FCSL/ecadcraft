@@ -137,6 +137,10 @@ typed_id!(/// An item on a terminal strip's rail: a terminal block or an accesso
     StripItemId, "sti");
 typed_id!(/// An underlay: a drawing from another program on a page.
     UnderlayId, "ulay");
+typed_id!(/// An image kept in the project.
+    ImageId, "img");
+typed_id!(/// An image placed on a page.
+    PlacedImageId, "pimg");
 typed_id!(/// A net, stored on each of its wires: given when the net first appears and kept through
     /// edits.
     NetId, "net");

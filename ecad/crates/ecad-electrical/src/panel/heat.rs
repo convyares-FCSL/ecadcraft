@@ -7,7 +7,7 @@
 //! - **UA** (W/K): the typed W/K, else the chosen heat-transfer entry's W/m²K × `A`; none without either.
 //! - A **fan** removes `1.2 kg/m³ × 1005 J/(kg·K) × airflow / 3600` W/K (about 0.335 W/K per m³/h):
 //!   constants of air near 20 °C, not a standard's values. `G = UA + Σ fans`.
-//! - **Heat in** `P` is the sum over every device whose location is the enclosure's, placed or not. A
+//! - **Heat in** `P` is the sum over every device in the enclosure ([`super::devices_of`]), placed or not. A
 //!   device's heat is its datasheet dissipation scaled by how loaded it is: **linear** for power
 //!   supplies and transformers (`loss × load`), **square** for protective devices, switching devices and
 //!   terminal strips (`loss × load²`), **fixed** for every other device. The load is a source's running
@@ -243,7 +243,8 @@ pub fn enclosure_budget(doc: &Document, e: EnclosureId, b: &Budget) -> Option<En
         has_heat_data: enc.heat.is_some(),
         heater_need: heat.heater.map(|h| (h.min_ambient.0, h.min_inside.0)),
     };
-    for (c, d) in doc.devices().iter().filter(|(c, _)| crate::locations::location_id(doc, **c) == Some(enc.location)) {
+    let devices = super::devices_of(doc, e);
+    for (c, d) in devices.iter().filter_map(|c| Some((c, doc.devices().get(c)?))) {
         match d.datasheet.power.usable().climate {
             Some(Climate::Fan { airflow }) => out.fans.push((*c, airflow, airflow * FAN_W_PER_K_PER_M3H)),
             Some(Climate::Heater { power }) => out.heaters.push((*c, power.0)),

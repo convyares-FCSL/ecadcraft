@@ -159,6 +159,7 @@ fn one_damaged_place_costs_no_more_than_it_must() {
     assert!(older > 0 && newest.point.seq < head, "two snapshots and steps after them");
     let chunk = ecad_file::chain::parse_hex(newest.chunks.iter().find(|(k, _)| k.starts_with("page:")).unwrap().1).unwrap();
     let tx = |seq: u64| row(&bytes, |t, k| t == "transactions" && k == ecad_file::schema::tx_key(main, seq));
+    let drawing = truth.document().underlays().values().next().unwrap().dxf;
     let judged = |what: &str, row: Vec<u8>, how: How| {
         let name = format!("{what}-{how:?}").to_lowercase();
         judge(&dir, &name, &damage(&bytes, &row, how), &truth).unwrap_or_else(|| panic!("{name}: refused"))
@@ -181,7 +182,7 @@ fn one_damaged_place_costs_no_more_than_it_must() {
         let o = judged("branch", row(&bytes, |t, k| t == "branches" && k == main.0), how);
         assert_eq!(o.verified_seq, head, "{o:?}");
         // An underlay's kept drawing: everything else is there, and it is named.
-        let o = judged("asset", row(&bytes, |t, _| t == "assets"), how);
+        let o = judged("asset", row(&bytes, |t, k| t == "assets" && k == drawing.0), how);
         assert_eq!(o.verified_seq, head, "{o:?}");
         assert_eq!(o.lost_underlays, ["1"], "{o:?}");
     }

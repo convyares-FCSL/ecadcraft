@@ -346,6 +346,34 @@ fn ambiguous(tree: &Tree, typed: &Typed, ids: &[u128]) -> CmdError {
     CmdError::refused(format!("{} is at {} and {last}. Type the full designation.", typed.text(), at.join(", ")))
 }
 
+/// The full designations down to each level of `text` (`+SITE`, `+SITE+ROOM`, `+SITE+ROOM+CP1`): itself last. A text that
+/// is no designation is one level.
+///
+/// # Example
+/// ```
+/// use ecad_electrical::locations::designations::levels;
+/// assert_eq!(levels("+SITE+ROOM"), ["+SITE", "+SITE+ROOM"]);
+/// assert_eq!(levels("No location"), ["No location"]);
+/// ```
+pub fn levels(text: &str) -> Vec<&str> {
+    let Some(sign) = text.chars().next().filter(|c| Aspect::ALL.iter().any(|a| a.sign() == *c)) else { return vec![text] };
+    let ends = text.char_indices().skip(1).filter(|(_, c)| *c == sign).map(|(at, _)| at).chain(Some(text.len()));
+    ends.filter_map(|end| text.get(..end)).collect()
+}
+
+/// What orders the designations of a tree as the tree does: each entry, then what is under it, siblings in natural order.
+pub fn tree_key(text: &str) -> Vec<Vec<(String, u64)>> {
+    let mut from = 0;
+    levels(text)
+        .into_iter()
+        .map(|l| {
+            let own = l.get(from..).unwrap_or_default();
+            from = l.len();
+            crate::locations::natural_key(own)
+        })
+        .collect()
+}
+
 /// The raw id a stored key names, if it is a key.
 pub(crate) fn raw(key: &str) -> Option<u128> {
     ecad_model::hex_id(key)
@@ -571,6 +599,29 @@ pub fn entries(doc: &Document, a: Aspect) -> Vec<Entry> {
 /// The full designation of entry `key` (`+SITE+ROOM+CP1`), or `None` when the project has no such entry.
 pub fn code_of(doc: &Document, a: Aspect, key: &str) -> Option<String> {
     code_in(doc.project(), a, key)
+}
+
+/// The entries from the top of the tree down to entry `key`, each with its key and full designation; empty when the
+/// project has no such entry.
+pub fn path_of(doc: &Document, a: Aspect, key: &str) -> Vec<(String, String)> {
+    let mut path = Vec::new();
+    let mut at = Some(key.to_string());
+    while let Some(k) = at.filter(|_| path.len() < MAX_LEVELS) {
+        let Some(code) = code_of(doc, a, &k) else { break };
+        at = parent_of(doc, a, &k);
+        path.push((k, code));
+    }
+    path.reverse();
+    path
+}
+
+/// The key of the entry that entry `key` sits under.
+fn parent_of(doc: &Document, a: Aspect, key: &str) -> Option<String> {
+    let id = raw(key)?;
+    match a {
+        Aspect::Function => doc.project().function(FunctionId(id))?.parent.map(|p| p.hex()),
+        Aspect::Location => doc.project().location(LocationId(id))?.parent.map(|p| p.hex()),
+    }
 }
 
 /// The entries `codes` (full designations) of aspect `a` as what a finding is about: known by id, so a changed code

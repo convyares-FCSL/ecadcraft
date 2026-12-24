@@ -338,13 +338,13 @@ impl Entry {
     }
 }
 
-/// A heading of the BOM by location, in order: the locations naturally, no location (`?`) last, then the wires and
+/// A heading of the BOM by location, in order: the locations in tree order, no location (`?`) last, then the wires and
 /// cables, then the Consumables' locations likewise.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct LocKey {
     section: Section,
     unknown: bool,
-    natural: Vec<(String, u64)>,
+    natural: Vec<Vec<(String, u64)>>,
     text: String,
 }
 
@@ -357,9 +357,14 @@ impl LocKey {
 
 fn loc_key(v: Option<&str>) -> LocKey {
     match v {
-        Some(t) => LocKey { section: Section::Parts, unknown: false, natural: locations::natural_key(t), text: t.to_string() },
+        Some(t) => LocKey { section: Section::Parts, unknown: false, natural: locations::designations::tree_key(t), text: t.to_string() },
         None => LocKey { section: Section::Parts, unknown: true, natural: Vec::new(), text: String::new() },
     }
+}
+
+/// What orders wires by their number and cables by their tag: naturally, those with none last.
+fn name_key(v: Option<&str>) -> (bool, Vec<(String, u64)>, &str) {
+    (v.is_none(), v.map(locations::natural_key).unwrap_or_default(), v.unwrap_or_default())
 }
 
 /// One end of a wire as the report shows it.
@@ -1180,7 +1185,7 @@ impl Scope {
                 self.panel_items.insert(*id);
             }
             // An underlay is a drawing, never a BOM item.
-            Effect::Underlay { .. } => {}
+            Effect::Underlay { .. } | Effect::Image { .. } | Effect::PlacedImage { .. } => {}
             Effect::Project { before, after } => {
                 use crate::locations::designations::{Aspect, default_key};
                 // An item without its own location shows the project's.
@@ -1191,6 +1196,8 @@ impl Scope {
             Effect::Designation { .. } => {
                 use crate::locations::designations::{Aspect, changed_entries};
                 self.lists = true;
+                // The boxes' rows read the branches of the locations.
+                self.pages.extend(box_pages(doc));
                 // A rename or a move re-keys the rows of its users, and of those of every entry under it.
                 for k in Aspect::ALL.into_iter().flat_map(|a| changed_entries(doc, effect, a)) {
                     // The cables planning an end there show its new code.
@@ -1539,7 +1546,7 @@ fn one_row_per_part<K: Ord + Clone>(pieces: impl IntoIterator<Item = Piece<K>>) 
 
 /// The nested layout's half rows: one per location and part, its tags and connectors side by side (each half's part
 /// lines follow it).
-fn group_halves<'a>(rows: impl Iterator<Item = &'a BomRow>) -> Vec<BomRow> {
+fn group_halves(rows: impl Iterator<Item = BomRow>) -> Vec<BomRow> {
     let mut groups: BTreeMap<(LocKey, Option<PartKey>, usize), BomRow> = BTreeMap::new();
     for (i, r) in rows.enumerate() {
         let part = r.part_key();
@@ -1560,6 +1567,12 @@ fn group_halves<'a>(rows: impl Iterator<Item = &'a BomRow>) -> Vec<BomRow> {
         e.devices.extend(r.devices.iter().copied());
     }
     groups.into_values().collect()
+}
+
+/// The pages with a location box.
+fn box_pages(doc: &Document) -> BTreeSet<PageId> {
+    let boxes = doc.aids().iter().filter(|(_, a)| a.as_box().is_some());
+    boxes.flat_map(|(id, _)| doc.representations_of(Subject::Aid(*id)).map(|(_, r)| r.page)).collect()
 }
 
 /// The cables wire `w` is a core of, each with its tag and the core.
