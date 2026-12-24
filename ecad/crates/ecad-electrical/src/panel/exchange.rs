@@ -1,9 +1,9 @@
 //! The panel exchange file (`ecad.panel-exchange`, version 1): one enclosure written for a 3D program, with
-//! its faces, rails, trunking and cut-outs and every device of its location, by stable id.
+//! its faces, rails, trunking and cut-outs and every device in it, by stable id.
 //!
 //! # Semantics
-//! - [`export`] reads the document and records nothing. The devices are those whose location is the
-//!   enclosure's and whose mounting is not `elsewhere`, in natural tag order, untagged devices last by id.
+//! - [`export`] reads the document and records nothing. The devices are the enclosure's
+//!   ([`crate::panel::devices_of`]) whose mounting is not `elsewhere`, in natural tag order, untagged devices last by id.
 //!   A device with no footprint has `placement: null`; one with no datasheet size has `size: null`.
 //! - Ids are written with their prefix and all 32 hex digits (`cmp-…`, `enc-…`, `pni-…`); they are what a
 //!   drawing map names back, while tags are for people and may change.
@@ -27,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::error::CmdError;
+use crate::locations::designations::Aspect;
 
 /// The `format` word of a panel exchange file.
 pub const FORMAT: &str = "ecad.panel-exchange";
@@ -161,7 +162,7 @@ pub struct ExchangePlacement {
     pub rail: Option<String>,
 }
 
-/// One device of the enclosure's location.
+/// One device in the enclosure.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ExchangeDevice {
@@ -325,13 +326,11 @@ fn exchange_device(doc: &Document, id: DeviceId, d: &Device) -> ExchangeDevice {
 /// No such enclosure; more than [`MAX_DEVICES`] devices or [`MAX_RUNS`] runs or cut-outs (no partial file).
 pub fn export(doc: &Document, e: EnclosureId) -> Result<PanelExchange, CmdError> {
     let enc = doc.enclosures().get(&e).ok_or(CmdError::refused("No such enclosure."))?;
-    let location = doc.project().locations.iter().find(|l| l.id == enc.location);
     let code = doc.project().location_designation(enc.location).unwrap_or_else(|| "?".to_string());
-    let mut ids: Vec<(DeviceId, Option<String>)> = doc
-        .devices()
-        .iter()
-        .filter(|(id, d)| crate::locations::location_id(doc, **id) == Some(enc.location) && d.datasheet.mounting != Some(Mounting::Elsewhere))
-        .map(|(id, _)| (*id, crate::devices::tags::tag_shown_of(doc, *id)))
+    let mut ids: Vec<(DeviceId, Option<String>)> = crate::panel::devices_of(doc, e)
+        .into_iter()
+        .filter(|id| doc.devices().get(id).is_some_and(|d| d.datasheet.mounting != Some(Mounting::Elsewhere)))
+        .map(|id| (id, crate::devices::tags::tag_shown_of(doc, id)))
         .collect();
     if ids.len() > MAX_DEVICES {
         return Err(CmdError::refused(format!("{code} has {} devices; a panel exchange file holds at most {MAX_DEVICES}.", ids.len())));
@@ -384,7 +383,7 @@ pub fn export(doc: &Document, e: EnclosureId) -> Result<PanelExchange, CmdError>
         enclosure: ExchangeEnclosure {
             id: id_text("enc", &e.hex()),
             location: code,
-            description: location.and_then(|l| l.description()).map(|d| d.as_str().to_string()),
+            description: crate::language::description(doc, Aspect::Location, &enc.location.hex()),
             size: [enc.size.width.0, enc.size.height.0, enc.size.depth.0],
             plate: [enc.plate.width.0, enc.plate.height.0],
             door: enc.door.map(|d| [d.width.0, d.height.0]),
