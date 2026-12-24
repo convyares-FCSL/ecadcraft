@@ -784,12 +784,13 @@ impl App {
             ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportDxf) => need(open).and_then(|()| self.publish_can_export(true)),
             ShellRun::Plc(p) => need(open).and_then(|()| match p {
                 crate::commands::ribbon::PlcRun::ExportTags => Ok(()),
-                crate::commands::ribbon::PlcRun::GoPage if self.dialogs.reports.as_ref().is_some_and(|r| r.io.selected_card().is_some()) => Ok(()),
+                crate::commands::ribbon::PlcRun::GoPage if self.dialogs.reports.as_ref().is_some_and(|r| r.io.picked().is_some()) => Ok(()),
                 crate::commands::ribbon::PlcRun::GoPage => Err(Greyed::from(tr!("shell.ribbon.pick_a_slot_first").to_string())),
                 _ if !self.writable() => Err(Greyed::from(crate::text::label(actions::READ_ONLY))),
-                crate::commands::ribbon::PlcRun::MakePage | crate::commands::ribbon::PlcRun::MakeTags
-                    if self.dialogs.reports.as_ref().is_none_or(|r| r.io.selected_card().is_none()) =>
-                {
+                crate::commands::ribbon::PlcRun::MakePage if self.dialogs.reports.as_ref().is_none_or(|r| r.io.picked().is_none()) => {
+                    Err(Greyed::from(tr!("shell.ribbon.pick_a_slot_first").to_string()))
+                }
+                crate::commands::ribbon::PlcRun::MakeTags if self.dialogs.reports.as_ref().is_none_or(|r| r.io.selected_card().is_none()) => {
                     Err(Greyed::from(tr!("shell.ribbon.pick_a_slot_first").to_string()))
                 }
                 _ => Ok(()),

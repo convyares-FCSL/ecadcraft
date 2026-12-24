@@ -96,14 +96,18 @@ impl Generic for Plcslot {
     }
 }
 
-/// Adds a PLC node (a CPU or a bus coupler) or a card on no page: it is listed under "Not on a page yet", and
-/// Make its page draws it. A card goes in `rack`'s `slot`; absent, the next free slot of the rack of the last card
+/// Adds a PLC node, by its CPU or bus coupler, or a slot, by its PLC type, on no page: it is listed under "Not on a page
+/// yet", and Make its page (`plcpage`) draws it. Give `plc_type` or `symbol`. A slot goes in `rack`'s `slot`; absent, the next free slot of the rack of the last card
 /// placed, else of the only rack; `rack: null` puts it in no rack. One transaction.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlcaddParams {
-    /// The PLC symbol it is made from: a CPU, a bus coupler or a card (see `symbols`).
-    pub symbol: String,
+    /// What it is: `CPU` or `IM` (a bus coupler) adds a node, any other a slot of that type.
+    #[serde(default, skip_serializing_if = "Option::is_none", serialize_with = "plc_type_code")]
+    pub plc_type: Option<Said<PlcType>>,
+    /// The PLC symbol it is made from instead: a CPU, a bus coupler or a card (see `symbols`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbol: Option<String>,
     /// A card's rack: an ID or a tag; null for no rack. Not for a node.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub rack: Option<Option<String>>,
@@ -117,6 +121,14 @@ pub struct PlcaddParams {
     /// `chtc` cells). Not for a node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signal: Option<String>,
+}
+
+/// A PLC type written as its code, which reads back as the same type.
+fn plc_type_code<S: Serializer>(ty: &Option<Said<PlcType>>, s: S) -> Result<S::Ok, S::Error> {
+    match ty {
+        Some(t) => s.serialize_str(t.0.0.code()),
+        None => s.serialize_none(),
+    }
 }
 
 /// `plcadd`'s answer.
@@ -147,9 +159,20 @@ impl Generic for Plcadd {
     const TITLE: &'static str = "Add PLC Node or Card";
 
     fn run(p: PlcaddParams, cx: &mut Cx<'_>) -> Result<Outcome<PlcaddReply>, CmdError> {
-        let starter = crate::devices::json::starter(&p.symbol)?;
-        let ty = CardType::of_symbol(starter)
-            .ok_or_else(|| CmdError::refused(format!("{} is not a PLC symbol: give a CPU, a bus coupler or a card (see `symbols`).", p.symbol)))?;
+        let (starter, ty) = match (&p.plc_type, &p.symbol) {
+            (Some(t), None) => {
+                let ty = t.0.0;
+                (ty.body().map(crate::symbols::catalogue::starter).ok_or(CmdError::refused("No symbol for that type."))?, ty)
+            }
+            (None, Some(symbol)) => {
+                let starter = crate::devices::json::starter(symbol)?;
+                let ty = CardType::of_symbol(starter).ok_or_else(|| {
+                    CmdError::refused(format!("{symbol} is not a PLC symbol: give a CPU, a bus coupler or a card (see `symbols`)."))
+                })?;
+                (starter, ty)
+            }
+            _ => return Err(CmdError::input("say what to add with `plc_type` (such as \"CPU\" or \"DQ\") or with `symbol`, one of them")),
+        };
         if ty.is_rack() && (p.rack.is_some() || p.slot.is_some() || p.channels.is_some() || p.signal.is_some()) {
             return Err(CmdError::input("a node goes in no rack and has no channels: leave out `rack`, `slot`, `channels` and `signal`"));
         }
@@ -311,20 +334,21 @@ impl Generic for Plcracks {
     }
 }
 
-/// Changes what an I/O card is (and so its body symbol), in one transaction. Refused when a signal (a channel in
-/// use, named or drawn) sits at or past the new type's channel count.
+/// Changes a slot's PLC type (and so its body symbol), in one transaction. Once drawn, only among the I/O types; not
+/// drawn yet, to any slot type, and it keeps its channel count where the new type has channels. Refused when a signal
+/// (a channel in use, named or drawn) sits at or past the new type's channel count.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlccardtypeParams {
     /// The card: an ID or a tag.
     pub card: String,
     /// The new type (`DO` reads as DQ).
-    #[serde(rename = "type", serialize_with = "io_type_code")]
-    pub ty: Said<IoType>,
+    #[serde(rename = "type", serialize_with = "slot_type_code")]
+    pub ty: Said<SlotType>,
 }
 
 /// A type written as its code, which reads back as the same type.
-fn io_type_code<S: Serializer>(ty: &Said<IoType>, s: S) -> Result<S::Ok, S::Error> {
+fn slot_type_code<S: Serializer>(ty: &Said<SlotType>, s: S) -> Result<S::Ok, S::Error> {
     s.serialize_str(ty.0.0.code())
 }
 

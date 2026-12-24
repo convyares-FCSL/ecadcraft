@@ -57,16 +57,18 @@ pub enum ListAction {
     GoToCard(ecad_model::PageId, Option<ecad_model::DeviceId>),
     /// The Checks screen, filtered to this device.
     ChecksOf(ecad_model::DeviceId),
-    /// Place Symbol for a card body, for this free slot.
+    /// Ask what to add in this free slot.
     PlaceCard(u32),
-    /// Add a rack, Import an I/O
+    /// Add the node or slot asked for as this PLC type.
+    AddType(ecad_electrical::plc::rack::CardType),
+    /// Ask what heads a new node, Import an I/O
     /// list, Export tags, the path row's OK, and unfold the free channels.
     AddRack,
     ImportTags,
-    /// Make tags for the picked slot's channels, and the page of a slot not drawn yet.
+    /// Make tags for the picked slot's channels, and the page of a slot or node not drawn yet.
     MakeTags,
     MakePage,
-    /// Add a slot in the node's first free place, and go to the picked slot's page.
+    /// Ask what to add in the node's first free place, and go to the picked slot's or node's page.
     AddSlot,
     GoSlotPage,
     ExportTags,

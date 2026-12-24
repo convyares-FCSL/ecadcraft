@@ -30,8 +30,9 @@ Moving a card to another slot shifts the automatic addresses of the cards after 
 many change. Deleting a rack keeps its cards and takes them out of it in the same step
 (`Deleted -A01; 6 cards are now in no rack.`); undo puts both back.
 
-A card's type is DI, DQ, AI, AO, RTD, IOL (IO-Link), PS, PM or CM. It can change among the I/O types
-only (their bodies' points are the same). A new card takes the project's channel count for its type
+A card's type is DI, DQ, AI, AO, RTD, IOL (IO-Link), PS, PM or CM. Once drawn it can change among the I/O types
+only (their bodies' points are the same); drawn nowhere yet, to any of them. A type with too few channels for the
+channels in use or described is refused. A new card takes the project's channel count for its type
 (16 for DI and DQ, 4 for the others) when it is placed.
 
 ## Channel points
@@ -123,11 +124,12 @@ node down to its channels. Each panel has a grip at its head's left (drag it up 
 panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arrangement is remembered.
 
 - **Node**: one small tile per node (its tag, what its head is, where it is and its network address),
-  then **Add a node**, which adds a CPU (the first node) or a bus coupler (each one after) on no page:
-  it is listed under **Not on a page yet** until **Make its page** draws it. Pick a node to see its slots. An arrow at each end pages along when there are many.
+  then **Add a node**, which asks what heads it: **CPU** or **Bus coupler**. It is added on no page and listed under
+  **Not on a page yet** until **Make its page** draws it. Pick a node to see its slots. An arrow at each end pages along when there are many.
 - **Slots**: one card per slot of the picked node, the head first (its place is called **Head**) and the next free slot last.
-  **Add a card** on the free slot (or **Add slot** on the ribbon) puts a digital input card there on no page;
-  change its **Type** in Properties.
+  **Add a slot** on the free slot (or **Add slot** on the ribbon) asks for its PLC type, `DI` to `CM`, and puts a slot
+  of that type there on no page. Until it is drawn its **Type** in Properties can change to any other: it keeps its
+  channels, or says why it cannot (a power supply has none).
   A card shows the slot, the tag, its description, what it is (`16 outputs, relay`) and one square per
   channel, eight a row: filled when used, outlined when spare, tinted when reserved, red when it has a
   check. A slot with more than 16 channels ends in a count of the rest. The mark beside the tag goes to
@@ -153,8 +155,8 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
 - A **channel** has no panel of its own: it is a row of its slot, set in the Channels table, and Properties
   shows the slot.
 
-The ribbon's **PLC** tab has **Add node**; **Add slot**, **Make its page** and **Go to its page** for the
-picked slot; **Make tags**; **Import I/O list** and **Export tags**; **Columns**, **Export** and **Add to
+The ribbon's **PLC** tab has **Add node**; **Add slot**; **Make its page** and **Go to its page** for the
+picked slot, or for the node when the node was picked last; **Make tags**; **Import I/O list** and **Export tags**; **Columns**, **Export** and **Add to
 project**.
 
 The **Network** tab draws the nodes by the network each is on, over a table of them (node, type,
@@ -193,7 +195,8 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
 
 - **Make its page** (on a tile, or **Detail page…** in the PLC group): a new page after the rack's last
   card page, titled `-A03 DQ 16`, with every channel not yet drawn and the card body. Output cards are
-  drawn upside down, points on the bottom edge.
+  drawn upside down, points on the bottom edge. A node's page has its CPU or bus coupler, and goes after the last
+  page one of its slots is drawn on.
 - **PLC racks** (generated): per rack its tiles in ink and each card's place or `not drawn`.
 - **I/O list** (generated): one ruled table per slot, laid out for A3, to wire and test from.
   - Over each node's slots: `Node -A01 · Head CPU · Location +CP1 · Network Line 1 · Address 192.168.0.10 ·
@@ -234,6 +237,8 @@ n channels**, **Clear the typed address**, …).
 ## Command window
 
 ```
+plcadd {"plc_type": "CPU"}
+plcadd {"plc_type": "DQ", "rack": "-A01", "slot": 2, "channels": 8}
 plcslot {"card": "<id>", "rack": "-A01", "slot": 5}
 plcracks {}
 plcchannels {"card": "-A02", "from": [x0, y], "to": [x1, y]}
@@ -247,6 +252,7 @@ plcmaketags {"card": "<id>"}
 plcexport {"rack": "-A01", "path": "C:/tmp/tags.csv"}
 plcimport {"path": "C:/tmp/tags.csv", "dry_run": true}
 plcpage {"card": "<id>"}
+plcpage {"card": "-A01"}
 iolist {"state": "spare"}
 newpage {"generated": "iolist"}
 setprop {"device": "<id>", "key": "plc.protocol", "value": "modbus_tcp"}

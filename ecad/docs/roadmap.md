@@ -288,7 +288,6 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-3 | A channel marked not used, with a default text, that quiets its checks | Greyed | Owner |
 | PLC-17 | Slots tagged by their node and number (`N01S05`) in a new project; it stays a setting | Partly: a setting, and the default is the card's own tag | Owner |
 | PLC-18 | The words of [PLC](design/plc.md) everywhere, the commands and the file included: node and slot (not rack, station, card or module), PLC type (`function` becomes `plc_type`) and PLC variable; function means the `=` aspect only | Partly: PLC type and PLC variable, shown names only | Owner |
-| PLC-20 | A slot added by its PLC type, a node by its CPU or coupler; an undrawn slot's type can change and keeps its channel count; Make its page draws a node | A new card is always a digital input that cannot change until drawn; Make its page refuses a node | Review |
 | PLC-23 | Each node has one CPU: its own, or the one it names; addresses and PLC variables are checked across all the nodes of a CPU, and tag tables go in and out per CPU | Checks see one node; an import can fill the wrong node's channels | Review |
 | PLC-24 | A slot has one stated PLC type, and each channel its direction and signal; every list, address and command reads them; before PLC-4 to PLC-7 | A second, smaller type drops the channels of mixed, position, measurement and safety cards | Review |
 | PLC-25 | A CPU or coupler is a slot like any other: its own number, and channels of its own | Cards only; the head is always slot 0 | Review |
@@ -307,6 +306,7 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-11 | A node drawn with your own symbol placed in one step, with its terminals numbered right from the start | Four steps; numbering to check | Use |
 | PLC-12 | Slot tags printed under the slots | Not built | Use |
 | PLC-13 | Network: ports, the cables between them, VLANs and zones, address checks, and a topology page made from them | Greyed | Owner |
+| PLC-34 | A slot's channel count set in its Properties: today it is set when the slot is added by command, or by `setprop` on `plc.channels` | To check | Owner |
 
 **Project and tests**
 

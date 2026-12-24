@@ -33,7 +33,7 @@ use crate::plc::channels::{
     Join, MAX_FENCE, MAX_INDEX, MAX_PIN, ch_value, channels_words, first_number, land_cell, landings, new_card_ops, numbered_for, pins_for,
     plan_cell, point_of, points, renumber, role_at, role_named, roles_of, spacing_refusal,
 };
-use crate::plc::rack::{self, CardType, IO_TYPES, MAX_CHANNELS, RackRef, card_named, channel_count, rack_named, with_article};
+use crate::plc::rack::{self, CardType, IO_TYPES, MAX_CHANNELS, RackRef, SLOT_TYPES, card_named, channel_count, rack_named, with_article};
 use crate::plc::signals;
 
 // ---------------------------------------------------------------- slots and card types
@@ -93,23 +93,41 @@ pub(crate) struct CardTypePlan {
 /// the new one's; safe states the new type cannot hold are cleared. Channel cells already drawn keep
 /// their own symbols (a `channel-type` Check says so).
 ///
+/// A slot drawn nowhere yet changes to any of [`SLOT_TYPES`] and keeps its channel count where the new type has
+/// channels; nothing of it is on a page to follow.
+///
 /// # Errors
-/// No such card, not an I/O card, no card body drawn, or a signal (a channel in use, named or
+/// No such card, not an I/O card (once drawn), no card body drawn, or a signal (a channel in use, named or
 /// drawn) at or past the new type's channel count.
 pub(crate) fn plan_card_type(doc: &Document, ids: &mut IdAllocator, card: &str, to: CardType) -> Result<CardTypePlan, CmdError> {
     let c = card_named(doc, card)?;
     let who = crate::devices::tags::tag_words(doc, c);
     let from = card_type_of(doc, c).ok_or_else(|| CmdError::refused(format!("{who} is not a PLC card.")))?;
-    if !IO_TYPES.contains(&from) {
+    let undrawn = doc.representations_of(Subject::Device(c)).next().is_none();
+    if !IO_TYPES.contains(&from) && !(undrawn && SLOT_TYPES.contains(&from)) {
         return Err(CmdError::refused(format!("{who} is a {}; only an I/O card's type can be changed.", from.noun())));
     }
     if from == to {
         return Ok(CardTypePlan { card: c, ops: Vec::new(), message: format!("{who} is {} already.", with_article(to)) });
     }
+    if !undrawn && !IO_TYPES.contains(&to) {
+        return Err(CmdError::refused(format!(
+            "{who} is drawn, and {} has other terminals. Delete its symbols first, or change it to an I/O type.",
+            with_article(to)
+        )));
+    }
     // No signal may be left on a channel the new type does not have:
     // a channel in use, named or drawn at or past the new count refuses it.
     // The new type's function, with the project's channel count for it.
-    let new_type = crate::plc::types::new_type(doc, &crate::plc::types::of_card(to));
+    let mut new_type = crate::plc::types::new_type(doc, &crate::plc::types::of_card(to));
+    let count = channel_count(doc, c);
+    if let ecad_model::DeviceType::PlcModule(m) = &mut new_type
+        && undrawn
+        && from.has_channels()
+        && let [g] = m.function.groups_mut().as_mut_slice()
+    {
+        g.count = u16::try_from(count).unwrap_or(ecad_model::objects::plc::MAX_CHANNELS);
+    }
     let ecad_model::DeviceType::PlcModule(new_module) = &new_type else { return Err(CmdError::refused("That type is not a module.")) };
     let room = new_module.channel_count();
     let chans = crate::plc::channel_data(doc, c);
@@ -155,13 +173,22 @@ pub(crate) fn plan_card_type(doc: &Document, ids: &mut IdAllocator, card: &str, 
             bodies += 1;
         }
     }
-    if bodies == 0 {
+    let comp = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
+    if undrawn && let Some(d) = comp.definition {
+        let own = doc.definitions().get(&d).and_then(crate::symbols::catalogue::of_definition).and_then(CardType::of_symbol);
+        if own != Some(from) {
+            return Err(CmdError::refused(format!(
+                "{who} is made from its own library symbol, which says what it is. Add a slot of the type you need."
+            )));
+        }
+        old_defs.insert(d);
+    }
+    if bodies == 0 && !undrawn {
         return Err(CmdError::refused(format!(
             "{who} has no card body drawn; its type comes from its channel symbols. Place a {} body for it.",
             to.noun()
         )));
     }
-    let comp = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
     if let Some(d) = comp.definition.filter(|d| old_defs.contains(d)) {
         ops.push(Op::SetDeviceDefinition { id: c, before: Some(d), after: Some(def) });
     }
@@ -180,7 +207,8 @@ pub(crate) fn plan_card_type(doc: &Document, ids: &mut IdAllocator, card: &str, 
         function = probe.function;
     }
     crate::plc::edit::module(doc, &mut ops, c, |m| m.function = function);
-    let message = format!("{who} is now {}. {}", with_article(to), rack::change_words(from, to));
+    let words = if undrawn { rack::undrawn_change_words(from, to, count) } else { rack::change_words(from, to) };
+    let message = format!("{who} is now {}. {words}", with_article(to));
     Ok(CardTypePlan { card: c, ops, message })
 }
 
@@ -738,7 +766,7 @@ fn body_drawn(doc: &Document, c: DeviceId) -> bool {
         .any(|(_, r)| crate::devices::tags::rep_starter(doc, r).is_some_and(|s| CardType::of_symbol(s).is_some()))
 }
 
-/// What a card's page shows.
+/// What a slot's or a node's page shows.
 #[derive(Debug, Clone)]
 pub struct PageCard {
     pub card: DeviceId,
@@ -753,17 +781,14 @@ pub struct PageCard {
     pub body: bool,
 }
 
-/// The card `card` names and what its page will show.
+/// The slot or node `card` names and what its page will show: a node's page shows its head, the CPU or bus coupler.
 ///
 /// # Errors
-/// No such card, a rack, or a card already drawn whole.
+/// No such slot or node, or one already drawn whole.
 pub fn page_card(doc: &Document, card: &str) -> Result<PageCard, CmdError> {
-    let card = card_named(doc, card)?;
-    let ty = card_type_of(doc, card).ok_or(CmdError::refused("Not a PLC card."))?;
+    let card = crate::devices::tags::device_named(doc, card)?;
     let tag = crate::devices::tags::tag_words(doc, card);
-    if ty.is_rack() {
-        return Err(CmdError::refused(format!("{tag} is a rack; Make its page is for a card.")));
-    }
+    let ty = card_type_of(doc, card).ok_or_else(|| CmdError::refused(format!("{tag} is not a PLC node or slot.")))?;
     let n = if ty.has_channels() { rack::channel_count(doc, card) } else { 0 };
     let pts = points(doc, card);
     let missing: Vec<u32> = (0..n).filter(|i| !pts.contains_key(i)).collect();
@@ -781,7 +806,8 @@ pub fn page_card(doc: &Document, card: &str) -> Result<PageCard, CmdError> {
 }
 
 /// The page a card's new page goes after: `after` (a page number as shown), else the last page on
-/// which a card of the same rack (or the rack) is drawn, else the last schematic page.
+/// which a card of the same rack (or the rack) is drawn, else the last schematic page. A node's goes after the last page
+/// one of its slots is drawn on.
 ///
 /// # Errors
 /// An `after` that names no page.
@@ -795,7 +821,11 @@ pub fn after_page(doc: &Document, book: &Book, card: DeviceId, after: Option<&st
     }
     // The last page on which a card of the same rack (or the rack) is drawn.
     let mut mates: Vec<DeviceId> = Vec::new();
-    if let RackRef::Rack(r) = rack::rack_ref(doc, card) {
+    let node = match rack::rack_ref(doc, card) {
+        RackRef::Rack(r) => Some(r),
+        RackRef::None | RackRef::Missing(_) => crate::plc::edit::station_of(doc, card).map(|_| card),
+    };
+    if let Some(r) = node {
         mates.push(r);
         mates.extend(rack::cards_naming(doc, r).into_iter().map(|(c, _)| c));
     }

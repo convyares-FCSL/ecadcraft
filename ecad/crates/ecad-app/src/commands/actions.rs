@@ -1308,7 +1308,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("plccardtype", "Project ▸ PLC ▸ the card's Type in the right panel"),
     ("stripnew", "Terminals ▸ Strips: the ribbon's New strip"),
     ("stripposition", "Terminals ▸ Strips: the ribbon's Insert, Delete, Move up and Move down"),
-    ("plcadd", "Project ▸ PLC ▸ Add node, Add slot and a free slot's Add a card"),
+    ("plcadd", "Project ▸ PLC ▸ Add node, Add slot and a free slot's Add a slot"),
     ("partline", "Parts in Draw's Device card, and Project ▸ Devices' right panel"),
     ("bomitem", "Lists ▸ Reports ▸ BOM ▸ + Item"),
     ("article", "the command line and Checks' Use … for all until 2.3's catalogue"),

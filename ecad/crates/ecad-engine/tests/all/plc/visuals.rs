@@ -234,7 +234,7 @@ fn make_its_page_refuses_in_words() {
     let F { mut h, cpu, ai, .. } = fixture(5108);
     let head = h.head();
     for (params, want) in [
-        (json!({"card": cpu.hex()}), "is a rack"),
+        (json!({"card": cpu.hex()}), "is drawn"),
         (json!({"card": ai.hex(), "after": "999999999999"}), "No page 999999999999."),
         (json!({"card": ai.hex(), "after": "x".repeat(10_000)}), "`after` is a page number"),
         (json!({"card": ai.hex(), "after": [1]}), "`after` must be text"),
