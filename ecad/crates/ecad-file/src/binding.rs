@@ -310,6 +310,24 @@ impl Binding {
         d.save(ledger).map(|_| ()).map_err(BindingError::Disk)
     }
 
+    /// Make a save of the bound file, to be written on any thread and then told to [`Binding::finish_save`]; see
+    /// [`crate::disk::DiskProject::prepare_save`].
+    ///
+    /// # Errors
+    /// No file yet, or the save could not be made.
+    pub fn prepare_save(&mut self, ledger: &mut Ledger) -> Result<crate::disk::DiskSave, BindingError> {
+        Ok(self.disk.as_mut().ok_or(BindingError::NoFileYet)?.prepare_save(ledger)?)
+    }
+
+    /// The save `written` is in the file.
+    ///
+    /// # Errors
+    /// No file, or `ledger` is not the one it was made from.
+    pub fn finish_save(&mut self, ledger: &mut Ledger, written: crate::disk::DiskWritten) -> Result<(), BindingError> {
+        self.disk.as_mut().ok_or(BindingError::NoFileYet)?.finish_save(ledger, written)?;
+        Ok(())
+    }
+
     /// Save As `path` (already normalised), keeping `project`'s ID; binds to it on success.
     ///
     /// # Errors

@@ -478,7 +478,8 @@ impl Project {
             chains.push(hash);
             prev = hash;
         }
-        saved.bytes += super::save::write_assets(&mut w, ledger, ledger.log())?;
+        let assets = super::save::asset_rows(|_| Ok(false), ledger, ledger.log())?;
+        crate::batch::put_all(assets, &mut w, &mut saved)?;
         // Version snapshots, then the head: one forward pass over the log.
         let doc_end = ledger.document();
         let mut points: Vec<(u64, RowKind, String)> = Vec::new();

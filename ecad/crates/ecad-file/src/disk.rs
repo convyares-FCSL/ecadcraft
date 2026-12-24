@@ -11,12 +11,13 @@
 //!   target and flushes the folder; the previous file's lock is released only after that.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use ecad_model::{Ledger, ProjectId};
 use ecad_store::FileIdentity;
 use ecad_store::disk::{self, LockAttempt, WriterLock};
 
-use super::project::{OpenError, Opened, Project, Report, SaveError, Saved};
+use super::project::{OpenError, Opened, Prepared, Project, Report, SaveError, Saved, Written};
 use super::schema::DEFAULT_SNAPSHOT_EVERY;
 use super::store::{Store, StoreError};
 
@@ -156,11 +157,64 @@ pub struct DiskProject {
     project: Project,
     /// Dropped after `project`, so redb's handle closes before the lock is released.
     lock: Option<WriterLock>,
-    identity: Option<FileIdentity>,
+    identity: Option<Arc<FileIdentity>>,
     read_only: Option<ReadOnly>,
     /// Save As renamed the file into place, but the folder flush failed: nothing it wrote is
     /// acknowledged until a later Save confirms it.
     unconfirmed: bool,
+}
+
+/// A save of a file on disk, made and not written yet.
+#[derive(Debug)]
+pub struct DiskSave {
+    path: PathBuf,
+    identity: Option<Arc<FileIdentity>>,
+    unconfirmed: bool,
+    store: Arc<Store>,
+    /// `None` when there is nothing after the file's head (an unconfirmed Save As is still confirmed).
+    rows: Option<Prepared>,
+}
+
+/// A save that is in the file, to be told to the project ([`DiskProject::finish_save`]).
+#[derive(Debug)]
+pub struct DiskWritten(Option<Written>);
+
+// A save is written on a thread of its own.
+const _: fn() = || {
+    fn send<T: Send>() {}
+    send::<DiskSave>();
+    send::<DiskWritten>();
+};
+
+impl DiskSave {
+    /// Whether it holds anything to write.
+    pub fn is_empty(&self) -> bool {
+        self.rows.is_none() && !self.unconfirmed
+    }
+
+    /// Check that the file at the path is still the one opened, then write the save, durable when this returns.
+    ///
+    /// # Errors
+    /// [`DiskError`]; the file is then as it was.
+    pub fn write(self) -> Result<DiskWritten, DiskError> {
+        match (&self.identity, disk::retry_transient(|| FileIdentity::at(&self.path))) {
+            (Some(ours), Ok(now)) if **ours == now => {}
+            (_, Err(e)) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Err(DiskError::CannotCheck { path: show(&self.path), error: e.to_string() });
+            }
+            _ => return Err(DiskError::Replaced(show(&self.path))),
+        }
+        if self.unconfirmed {
+            disk::sync_dir(&disk::parent_dir(&self.path)).map_err(|e| {
+                DiskError::Unconfirmed(format!("the earlier Save As is still not confirmed durable ({e}); the new changes were not written"))
+            })?;
+        }
+        let written = self.rows.map(Prepared::write).transpose()?;
+        // The save is whole: the file goes back to a read handle, so closing it later writes nothing new, and
+        // another program may read or copy it.
+        self.store.settle();
+        Ok(DiskWritten(written))
+    }
 }
 
 fn holder_text(holder: Option<&str>) -> String {
@@ -219,7 +273,7 @@ impl DiskProject {
             Err(e) => return Err(open_err(e.into())),
         };
         let identity = match disk::retry_transient(|| FileIdentity::at(path)) {
-            Ok(id) => Some(id),
+            Ok(id) => Some(Arc::new(id)),
             Err(e) => {
                 read_only =
                     read_only.or(Some(ReadOnly::NotWritable(format!("its identity could not be read ({e}), so a replacement could not be noticed"))));
@@ -302,7 +356,7 @@ impl DiskProject {
         let synced = disk::sync_dir(&disk::parent_dir(path));
         let store = Store::open(path, true).map_err(|e| DiskError::Unconfirmed(e.to_string()))?;
         let Opened { project: opened, .. } = Project::open(store, 0, writer).map_err(|e| DiskError::Unconfirmed(e.to_string()))?;
-        let identity = disk::retry_transient(|| FileIdentity::at(path)).ok();
+        let identity = disk::retry_transient(|| FileIdentity::at(path)).ok().map(Arc::new);
         // The history before the ledger's base is now read from the new file.
         if from.is_some() {
             ledger.set_history(opened.history());
@@ -332,30 +386,43 @@ impl DiskProject {
     /// # Errors
     /// [`DiskError`]; the in-memory project is unchanged and still unsaved.
     pub fn save(&mut self, ledger: &mut Ledger) -> Result<Saved, DiskError> {
+        let written = self.prepare_save(ledger)?.write()?;
+        self.finish_save(ledger, written)
+    }
+
+    /// Make the save of the transactions after the file's head, to be written on any thread
+    /// ([`DiskSave::write`]) and then told to [`DiskProject::finish_save`]. Nothing is written here, and nothing
+    /// else may write to the project until then ([`Project::prepare_save`]).
+    ///
+    /// # Errors
+    /// The project is read-only, its file could not be read, or a transaction does not encode.
+    pub fn prepare_save(&mut self, ledger: &mut Ledger) -> Result<DiskSave, DiskError> {
         if let Some(r) = &self.read_only {
             return Err(DiskError::ReadOnly(r.to_string()));
         }
-        match (&self.identity, disk::retry_transient(|| FileIdentity::at(&self.path))) {
-            (Some(ours), Ok(now)) if *ours == now => {}
-            (_, Err(e)) if e.kind() != std::io::ErrorKind::NotFound => {
-                return Err(DiskError::CannotCheck { path: show(&self.path), error: e.to_string() });
-            }
-            _ => return Err(DiskError::Replaced(show(&self.path))),
+        Ok(DiskSave {
+            path: self.path.clone(),
+            identity: self.identity.clone(),
+            unconfirmed: self.unconfirmed,
+            store: self.project.store().clone(),
+            rows: self.project.prepare_save(ledger)?,
+        })
+    }
+
+    /// The save `written` is in the file: the project follows it and `ledger` is marked persisted up to it.
+    ///
+    /// # Errors
+    /// `ledger` is not the ledger the save was made from.
+    pub fn finish_save(&mut self, ledger: &mut Ledger, written: DiskWritten) -> Result<Saved, DiskError> {
+        self.unconfirmed = false;
+        if let Some(w) = written.0 {
+            return Ok(self.project.finish_save(ledger, w)?);
         }
-        if self.unconfirmed {
-            disk::sync_dir(&disk::parent_dir(&self.path)).map_err(|e| {
-                DiskError::Unconfirmed(format!("the earlier Save As is still not confirmed durable ({e}); the new changes were not written"))
-            })?;
-            self.unconfirmed = false;
-            let head = self.project.head().0;
-            if head > ledger.persisted() {
-                ledger.mark_persisted(head).map_err(|e| DiskError::Unconfirmed(e.to_string()))?;
-            }
+        let head = self.project.head().0;
+        if head != ledger.persisted() {
+            ledger.mark_persisted(head).map_err(|e| DiskError::Unconfirmed(e.to_string()))?;
         }
-        let saved = self.project.save(ledger)?;
-        // The save is whole: the file goes back to a read handle, so closing it later writes nothing new.
-        self.project.store().settle();
-        Ok(saved)
+        Ok(Saved { first_seq: head.saturating_add(1), last_seq: head, ..Saved::default() })
     }
 
     /// Save As `path`: copy this file's history and the pending transactions to a new file and
