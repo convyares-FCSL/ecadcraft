@@ -197,7 +197,9 @@ have an `X01`.
 
 Settings ▸ Standards ▸ Tags ▸ **Separator between a device and its sub-part** (`tags.sub.separator`): `space`
 (the default, `-B07 X01`) or 1 to 3 marks that are not letters, digits, dots, colons or commas (`/` gives
-`-B07/X01`). A PLC card can be named by its rack and slot the same way ([PLC](plc.md#racks-and-cards)).
+`-B07/X01`). A PLC card can be named by its rack and slot the same way ([PLC](plc.md#racks-and-cards)): both
+Devices lists then show it by that name, after its node, and find it by that name or its own tag. Its Tag cell is then
+read; its own tag is typed in the device's panel.
 
 A terminal level (`-X01:1.L`) and a connector half (`-X10.S`) already print with their device: they are not
 sub-parts.
