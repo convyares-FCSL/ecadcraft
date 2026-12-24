@@ -413,11 +413,11 @@ impl Project {
             })
             .map_err(ProjectError::refused)?;
         self.events.record(EventKind::Accepted, Some(command), self.ledger.head(), None, label);
-        let changes = self.finish_derived(pending);
-        // A merge found the kept nets wrong: what the views keep by net is built again.
-        if self.ledger.nets_renewed() != renewed {
-            self.derived.rebuild(self.ledger.document());
+        // A Restore, as a merge does itself.
+        if writes_a_difference(label) && kind.is_none() {
+            self.ledger.renew_nets(label);
         }
+        let changes = self.finish_derived(pending, renewed);
         self.apply_changes(pg, command, changes, Path::Command);
         if let Some(kept) = numbers.kept(self.ledger.document()) {
             pg.echo(kept.message);
@@ -438,10 +438,16 @@ impl Project {
         }
     }
 
-    /// The After phase and the views' updates on the transaction just committed.
-    pub(super) fn finish_derived(&mut self, pending: ecad_electrical::views::Pending) -> Changes {
+    /// The After phase and the views' updates on the transaction just committed. `renewed` is
+    /// [`Ledger::nets_renewed`] before it: when the kept nets were found wrong, what the views keep by net is built
+    /// again.
+    pub(super) fn finish_derived(&mut self, pending: ecad_electrical::views::Pending, renewed: u32) -> Changes {
         let ops = self.ledger.log().last().map(|t| t.ops.as_slice()).unwrap_or_default();
-        self.derived.finish(self.ledger.document(), ops, pending)
+        let changes = self.derived.finish(self.ledger.document(), ops, pending);
+        if self.ledger.nets_renewed() != renewed {
+            self.derived.rebuild(self.ledger.document());
+        }
+        changes
     }
 
     /// What follows every commit, on all three paths: the change log entry, the
@@ -526,6 +532,13 @@ fn fidelity_mismatches(committed: &Drawing, projected: &Drawing, amended: &BTree
     out.extend(b.keys().filter(|h| !a.contains_key(h) && !amended.contains(h)));
     out.sort();
     out
+}
+
+/// Whether the step labelled `label` writes the difference of two states (a merge, an update from a branch, a Restore),
+/// or undoes or redoes one (they carry its label): its ops come in no order a person's edit has, so the nets are compared
+/// with a fresh build after it.
+pub(super) fn writes_a_difference(label: &str) -> bool {
+    label.starts_with(crate::history::points::RESTORE_LABEL) || crate::history::merging::merge_label(label)
 }
 
 /// The numbering pass that extends a transaction: the wire numbers of the nets it touched, when

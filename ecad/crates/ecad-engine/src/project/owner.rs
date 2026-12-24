@@ -160,7 +160,7 @@ impl DocumentOwner for Project {
         // A reference end on another page may be drawn from this page's objects. Only
         // the active page is drawn; the change log says which other pages changed,
         // for a preview of one of them.
-        let changes = self.finish_derived(pending);
+        let changes = self.finish_derived(pending, self.ledger.nets_renewed());
         self.apply_changes(pg, c.command, changes, Path::Interactive { page, notes: &t.notes });
         if let Some(kept) = numbers.kept(self.ledger.document()) {
             pg.echo(kept.message);
@@ -373,6 +373,7 @@ impl Project {
         }
         self.asks.merge_undo_question = None;
         let pending = self.derived.begin(self.ledger.document(), &ops);
+        let renewed = self.ledger.nets_renewed();
         let r =
             if undo { self.ledger.undo_at(self.caller.author.clone(), now_ms()) } else { self.ledger.redo_at(self.caller.author.clone(), now_ms()) };
         match r {
@@ -380,7 +381,10 @@ impl Project {
                 let label = self.ledger.log().last().map(|t| t.label.to_string()).unwrap_or_default();
                 let kind = if undo { EventKind::Undo } else { EventKind::Redo };
                 self.events.record(kind, Some(command), self.ledger.head(), None, label.clone());
-                let changes = self.finish_derived(pending);
+                if super::changes::writes_a_difference(&label) {
+                    self.ledger.renew_nets(&label);
+                }
+                let changes = self.finish_derived(pending, renewed);
                 self.apply_changes(pg, command, changes, Path::History { order_before: &order_before });
                 Ok(Some(label))
             }

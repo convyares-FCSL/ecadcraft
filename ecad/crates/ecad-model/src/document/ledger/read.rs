@@ -34,14 +34,14 @@ impl Ledger {
         &self.assets
     }
 
-    /// Rollback failures since this ledger was built, and nets found wrong after a merge or on opening: one line
+    /// Rollback failures since this ledger was built, and nets found wrong ([`Ledger::renew_nets`]): one line
     /// each, naming the op or step and how the document was repaired. Always empty unless there is a bug; the
     /// debugger or a store may report it.
     pub fn diagnostics(&self) -> &[String] {
         &self.health.diagnostics
     }
 
-    /// How often the kept nets were found wrong and built again. When a merge raises it, every
+    /// How often the kept nets were found wrong and built again. When a step raises it, every
     /// [`crate::NetKey`] is new: what is kept by net is built again too.
     pub fn nets_renewed(&self) -> u32 {
         self.health.nets_renewed
