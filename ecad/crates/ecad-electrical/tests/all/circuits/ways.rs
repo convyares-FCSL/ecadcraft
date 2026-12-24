@@ -241,11 +241,11 @@ impl Circuit {
         if arrows != Arrows::Apart {
             one.extend(out.iter().flatten().filter_map(|p| Some((*p, name(*p)?))));
         }
-        while arrows == Arrows::WithTheirRails {
+        loop {
             // What lines alone join to an arrow.
             let more = out.iter().flat_map(|[a, b]| [(a, b), (b, a)]);
             let more: Vec<_> = more.filter(|(a, b)| b.0 >= first && !one.contains_key(b) && one.contains_key(a)).map(|(a, b)| (*b, one[a])).collect();
-            if more.is_empty() {
+            if arrows != Arrows::WithTheirRails || more.is_empty() {
                 break;
             }
             one.extend(more);
@@ -488,6 +488,12 @@ impl Circuit {
         })
     }
 
+    /// Whether contacts lead from what a fuse feeds back to what feeds it.
+    fn a_fuse_is_bridged(&self) -> bool {
+        let fuses = self.crossings.iter().enumerate().filter(|(_, (k, ..))| *k == Kind::Fuse);
+        fuses.into_iter().any(|(i, (_, a, _))| self.fed_by(Source::Fuse(i)).contains(&self.points[*a].0))
+    }
+
     /// The nets each source feeds.
     fn feeds(&self) -> Vec<BTreeSet<usize>> {
         let fuses = (0..self.crossings.len()).filter(|i| self.crossings[*i].0 == Kind::Fuse).map(Source::Fuse);
@@ -596,6 +602,11 @@ fn no_wire_reads_less_than_any_way_to_a_load_needs() {
             let fed = |n: &usize| feeds.iter().filter(|on| on.contains(n)).count();
             if feeds.iter().filter(|on| on.contains(&net)).flatten().any(|n| fed(n) > 1) {
                 count("a wire where two sources meet");
+                continue;
+            }
+            // Past a fuse with a contact round it, what comes back to the net that feeds it counts too: high, never low.
+            if c.a_fuse_is_bridged() {
+                count("a wire beside a bridged fuse");
                 continue;
             }
             // Nothing past a net is nothing past its wires.
