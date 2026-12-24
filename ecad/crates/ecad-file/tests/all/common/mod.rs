@@ -403,10 +403,14 @@ pub(crate) fn fixture() -> Fixture {
     f.commit(
         "Supplier",
         vec![
-            // A main part made by one company and bought from another.
+            // A main part made by one company and bought from another, and an accessory of each form of part type.
             Op::CreateDevice {
                 id: supplied,
                 device: Device {
+                    accessories: vec![
+                        typed_part("AB-1", ecad_model::objects::parts::PartType::ContactBlock),
+                        typed_part("BR-1", ecad_model::objects::parts::PartType::named("Brake").unwrap()),
+                    ],
                     main: Some(Box::new(ecad_model::objects::parts::PartLine {
                         bought_from: Some(ecad_model::objects::parts::PartRef {
                             company: Some("Example Supplies".parse().unwrap()),
@@ -492,6 +496,17 @@ pub(crate) fn fixture() -> Fixture {
                             ..Default::default()
                         }),
                     }),
+                )),
+            },
+            // A part type on the list: its name alone.
+            Op::SetStyle {
+                layer: ecad_model::objects::styles::StyleLayer::Project,
+                catalogue: ecad_model::objects::styles::StyleCatalogue::PartType,
+                id: ecad_model::objects::styles::StyleRef::Own(0x9a47),
+                before: None,
+                after: Some(ecad_model::objects::styles::StyleRecord::new(
+                    "Brake",
+                    ecad_model::objects::styles::StyleBody::empty(ecad_model::objects::styles::StyleCatalogue::PartType),
                 )),
             },
             // Values typed for one object: a record that says it is on no list.
@@ -1488,6 +1503,11 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         },
     ]);
     ops
+}
+
+/// An accessory of part number `n`, which is a `part_type`.
+fn typed_part(n: &str, part_type: ecad_model::objects::parts::PartType) -> ecad_model::objects::parts::Accessory {
+    ecad_model::objects::parts::Accessory { part_type: Some(part_type), ..ecad_model::objects::parts::Accessory::of(strip_part(n)) }
 }
 
 /// A part line with only a part number.

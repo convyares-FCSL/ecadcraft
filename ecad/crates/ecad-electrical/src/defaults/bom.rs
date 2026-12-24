@@ -31,6 +31,10 @@ const fn entry(key: &'static str, label: &'static str, kind: Kind) -> Entry {
 /// off until the user adds it.
 pub(crate) static COLUMN_ARTICLE: Entry = entry("bom.column.article", "Supplier Part No column", Kind::Flag);
 
+/// `bom.column.part_type`: the Part type column of the BOM window, the BOM page as a list and the CSV: off until the
+/// user adds it (the ruled page has its own list, `bom.page.columns`).
+pub(crate) static COLUMN_PART_TYPE: Entry = entry("bom.column.part_type", "Part type column", Kind::Flag);
+
 /// `bom.column.rating`: the rating columns of the BOM window, BOM page and CSV, as rating field
 /// words separated by commas (`current, power`), or `none` (built in).
 pub(crate) static COLUMN_RATING: Entry =
@@ -168,6 +172,8 @@ ecad_model::word_enum! {
         Tag,
         /// The part's own words.
         Description,
+        /// What the part is on its device: its main part, or what an accessory is.
+        PartType,
         /// Its manufacturer.
         Maker,
         /// The manufacturer's part number.
@@ -196,6 +202,7 @@ impl PageColumn {
             PageColumn::Item => "Item",
             PageColumn::Tag => "Tag",
             PageColumn::Description => "Description",
+            PageColumn::PartType => ecad_model::objects::parts::PART_TYPE,
             PageColumn::Maker => FieldId::PartMaker.label(),
             PageColumn::PartNumber => FieldId::PartNumber.label(),
             PageColumn::Supplier => FieldId::PartSupplier.label(),
@@ -228,6 +235,7 @@ impl PageColumn {
             PageColumn::Item => Some(12.0),
             PageColumn::Tag => Some(50.0),
             PageColumn::Description => None,
+            PageColumn::PartType => Some(35.0),
             PageColumn::Maker => Some(35.0),
             PageColumn::PartNumber => Some(45.0),
             PageColumn::Supplier => Some(30.0),
@@ -255,7 +263,7 @@ pub fn page_columns_words(text: &str) -> Option<Vec<PageColumn>> {
 }
 
 /// `bom.page.columns`: the ruled BOM page's columns, as words in order (`item, tag, description, maker, part_number,
-/// supplier, article, qty, order, unit` built in; `location` and `function` can be added).
+/// supplier, article, qty, order, unit` built in; `part_type`, `location` and `function` can be added).
 pub(crate) static PAGE_COLUMNS: Entry =
     entry("bom.page.columns", "BOM page columns", Kind::Parsed { max_chars: 200, parse: |s| page_columns_words(s).is_some() });
 
@@ -466,6 +474,7 @@ pub fn cable_type_columns(doc: &ecad_model::Document) -> Vec<CableTypeColumn> {
 /// The BOM entries, in Standards order.
 pub(crate) static ENTRIES: &[&Entry] = &[
     &COLUMN_ARTICLE,
+    &COLUMN_PART_TYPE,
     &COLUMN_RATING,
     &LINES,
     &ITEM_UNIT,

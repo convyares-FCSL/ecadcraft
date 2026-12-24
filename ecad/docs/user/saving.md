@@ -7,6 +7,7 @@ save, also when you close. This guide says how your work is kept and how to get 
 
 - Every change is kept on the disk at once, in a **recovery journal** beside the file. If ECAD or the computer
   stops, the next open puts it back ([Recovery](recovery.md)).
+- No command waits for the file. Only closing, Save As, a release, a branch, and adding a picture or a drawing from 3D do.
 - The changes go into the `.ecad` file about **2 seconds after your last change**, and at least every
   **30 seconds** while you keep working. Copy the file a moment after you stop and the copy has everything.
 - Closing the project or the window writes what is left first.
@@ -34,6 +35,8 @@ or the drive is back, the bar says **Saved** again. Click **Not in the file yet*
 
 - **You moved, renamed, deleted or replaced the file while it was open.** ECAD never writes to a file it did not
   open. Put it back, or use **Save As…**.
+- **The folder cannot be reached**: its drive is away, or the folder was moved or deleted. The bar says so within a few seconds,
+  and ECAD keeps trying.
 - **A network drive went away and is back.** ECAD opens the file again by itself and writes your changes. If somebody else
   has opened the file meanwhile, it waits until they close it. If they changed it, the bar says that the file **was changed
   by somebody else while its drive was away**: ECAD does not write to it any more, and **Save As…** keeps your work as a

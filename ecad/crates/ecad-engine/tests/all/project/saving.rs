@@ -24,7 +24,7 @@ fn settings(dir: &Path) -> ecad_engine::cables::views::Settings {
     ecad_engine::cables::views::Settings::at(dir.join("settings"))
 }
 
-pub(super) fn open(dir: &Path, path: &str) -> (H, String) {
+pub(crate) fn open(dir: &Path, path: &str) -> (H, String) {
     ecad_engine::install();
     let mut s = Session::empty();
     let (project, summary) = ProjectHandle::open_file_in(&mut s, path, 91, settings(dir)).unwrap();
@@ -55,19 +55,11 @@ impl Kept {
         self.h.project.autosave(&mut self.h.s, self.now)
     }
 
-    /// Frames until nothing waits or a write failed.
+    /// Frames until nothing waits, or a write failed and nothing more is under way.
     pub(super) fn idle(&mut self) -> Saving {
         self.frame(Duration::ZERO);
         self.frame(IDLE_AFTER);
-        for _ in 0..2000 {
-            let saving = self.saving();
-            if saving != Saving::Writing {
-                return saving;
-            }
-            std::thread::sleep(Duration::from_millis(5));
-            self.frame(Duration::ZERO);
-        }
-        panic!("the write never ended");
+        write_ended(&mut self.h, self.now)
     }
 
     pub(super) fn saving(&mut self) -> Saving {
@@ -87,6 +79,24 @@ impl Kept {
         std::fs::copy(&self.path, &copy).unwrap();
         let (mut h, _) = open(&self.dir.join("elsewhere"), &copy.display().to_string());
         h.doc()
+    }
+}
+
+/// Longest that a write is waited for: a flush alone can take over ten seconds on a busy disk.
+pub(super) const WRITE_ENDS: Duration = Duration::from_secs(300);
+
+/// Frames at `now` until no write, and no opening of the file again, is under way; how the work is kept then.
+pub(super) fn write_ended(h: &mut H, now: Instant) -> Saving {
+    let start = Instant::now();
+    loop {
+        let next = h.project.autosave(&mut h.s, now);
+        let saving = h.p(|p| p.saving());
+        // Called again soon means a job is under way.
+        if saving != Saving::Writing && next.is_none_or(|t| t >= Duration::from_secs(1)) {
+            return saving;
+        }
+        assert!(start.elapsed() < WRITE_ENDS, "the write never ended: {saving:?}");
+        std::thread::sleep(Duration::from_millis(5));
     }
 }
 
@@ -121,11 +131,9 @@ fn the_file_has_everything_shortly_after_work_stops_and_during_long_work() {
     }
     k.h.cfg(|p| p.journal_flush());
     k.wire(i);
-    for _ in 0..2000 {
+    let start = Instant::now();
+    while k.h.p(|p| p.ledger.persisted()) == before && start.elapsed() < WRITE_ENDS {
         k.frame(Duration::ZERO);
-        if k.h.p(|p| p.ledger.persisted()) > before {
-            break;
-        }
         std::thread::sleep(Duration::from_millis(5));
     }
     assert!(k.h.p(|p| p.ledger.persisted()) > before, "written while work went on");
@@ -334,14 +342,7 @@ fn a_file_put_back_is_written_again() {
     assert!(matches!(k.idle(), Saving::NotWritten(_)));
     std::fs::rename(aside(&path), &path).unwrap();
     k.frame(RETRY_AFTER);
-    for _ in 0..2000 {
-        if k.saving() == Saving::Saved {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-        k.frame(Duration::ZERO);
-    }
-    assert_eq!(k.saving(), Saving::Saved);
+    assert_eq!(write_ended(&mut k.h, k.now), Saving::Saved);
     assert_eq!(k.in_the_file(), k.h.doc());
 }
 
@@ -473,4 +474,20 @@ fn a_killed_process_loses_no_change_the_journal_had() {
         h.check();
         std::fs::write(dir.join("acks"), format!("{last}\n")).unwrap();
     }
+}
+
+/// A crash between making the journal and its first bytes leaves an empty one.
+#[test]
+fn an_empty_journal_is_nothing_to_speak_of() {
+    let k = Kept::new("saving-empty", 211);
+    let (dir, path) = (k.dir.clone(), k.path.clone());
+    drop(k);
+    let (mut h, before) = open(&dir, &path);
+    close_all(&mut h.s);
+    drop(h);
+    std::fs::write(beside(&path), "").unwrap();
+    let (mut h, summary) = open(&dir, &path);
+    assert_eq!(summary, before);
+    close_all(&mut h.s);
+    assert!(!beside(&path).exists());
 }

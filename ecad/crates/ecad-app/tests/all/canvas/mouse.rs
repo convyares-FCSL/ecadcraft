@@ -647,8 +647,8 @@ fn glyphs_keep_their_token_sizes_at_every_zoom() {
     ok(&mut h, r#"place {"at":[100,0],"rotation":90}"#);
     ok(&mut h, r#"wire {"points":[[95,0],[95,-20]]}"#);
     // The token colours and sizes (paper sheet).
-    let cyan = egui::Color32::from_rgb(0x0a, 0x8f, 0x94);
-    let green = egui::Color32::from_rgb(0x17, 0xa0, 0x5b);
+    let cyan = common::sheet_colour(&mut h, ecad_model::palette::Meaning::ConnectionPoint);
+    let green = common::sheet_colour(&mut h, ecad_model::palette::Meaning::WireEndAttached);
     for (what, zoom) in [
         ("extents", json!({"mode": "extents"})),
         ("x0.01", json!({"mode": "scale", "factor": 0.01})),
@@ -805,14 +805,15 @@ fn painted_near(img: &egui::ColorImage, at: Pos2, r: f32, want: egui::Color32) -
 fn drawing_by_mouse_screenshots() {
     let out = std::env::var_os("ECAD_TESTER_SHOTS").map(std::path::PathBuf::from);
     let deltas: Deltas = Arc::default();
-    let mut h = harness_with(Some(deltas.clone()));
+    // The cards closed: open, they cover the coil.
+    let mut h = common::harness(Opts::new().deltas(Some(deltas.clone())));
     // Check E's drawing (terminals typed, as in E), then `zoom e`.
     ok(&mut h, "line 0,0 40,0 40,20 0,20 c");
     view(&mut h);
     let (a, b) = (screen(&h, -15.0, 30.0), screen(&h, 50.0, -10.0));
-    click(&mut h, a);
-    click(&mut h, b);
+    common::drag(&mut h, a, b);
     common::press(&mut h, "Convert to Device");
+    assert_eq!(doc(&mut h).devices().len(), 1, "the rectangle is a device");
     common::press(&mut h, "Add Connection Point");
     type_enter(&mut h, "40,10");
     type_enter(&mut h, "0,10");
@@ -831,10 +832,10 @@ fn drawing_by_mouse_screenshots() {
         return;
     };
     // Rings at the four terminals, green dots at the attached ends, neutral squares on the loose wire.
-    let cyan = egui::Color32::from_rgb(0, 255, 255);
-    let green = egui::Color32::from_rgb(0, 255, 0);
+    let cyan = common::sheet_colour(&mut h, ecad_model::palette::Meaning::ConnectionPoint);
+    let green = common::sheet_colour(&mut h, ecad_model::palette::Meaning::WireEndAttached);
     for (x, y) in [(40.0, 10.0), (0.0, 10.0), (95.0, 0.0), (105.0, 0.0)] {
-        assert!(painted_near(&img, screen(&h, x, y), 5.0, cyan), "ring at {x},{y}");
+        assert!(common::colour_near(&img, screen(&h, x, y), 5, cyan), "ring at {x},{y}");
     }
     for (x, y) in [(40.0, 10.0), (95.0, 0.0)] {
         assert!(painted_near(&img, screen(&h, x, y), 2.0, green), "dot at {x},{y}");
@@ -851,7 +852,8 @@ fn drawing_by_mouse_screenshots() {
     h.run_steps(3);
     let img = shot(&h, &deltas, &dir.join("008-wire-snap.png")).unwrap();
     let ring = screen(&h, 95.0, 0.0) + egui::vec2(8.0, 0.0);
-    assert!(painted_near(&img, ring, 2.0, green), "attach ring around A1");
+    let will_attach = egui::Color32::from_rgb(0, 255, 0);
+    assert!(painted_near(&img, ring, 2.0, will_attach), "attach ring around A1");
     h.key_press(Key::Escape);
     h.run_steps(2);
     // 3. Place Symbol after one R, cursor at 100,0 before the click.

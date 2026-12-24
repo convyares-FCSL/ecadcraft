@@ -25,6 +25,9 @@
 //!   as its type and the BOM's setup say, anything else is listed).
 //! - `stock_length` is the length one piece is sold in, in metres: a part counted by its length is then bought in whole
 //!   pieces. It means nothing for a part counted in pieces.
+//! - An accessory may say what it is ([`PartType`]): a built-in kind, or a name somebody typed. It is told apart from
+//!   the main part by where it is stored, never by its type, and the type changes no quantity, tick or purchase.
+//!   Blank shows as **Accessory** and nothing asks for it.
 //! - `company` is text; a typed company list may replace it later, in this one place.
 
 use serde::{Deserialize, Serialize};
@@ -290,6 +293,104 @@ crate::word_enum! {
     }
 }
 
+/// The name typed for a part type of one's own.
+pub type PartTypeName = crate::objects::styles::StyleName;
+
+/// What an accessory is on its device: a built-in kind, or a named one of one's own.
+///
+/// Its text form, for a command: a built-in word (`contact_block`) or `custom:` and the name.
+///
+/// # Example
+/// ```
+/// use ecad_model::objects::parts::PartType;
+/// let brake = PartType::named("Brake").unwrap();
+/// assert_eq!(brake.to_string(), "custom:Brake");
+/// assert_eq!(serde_json::to_string(&brake).unwrap(), r#"{"custom":"Brake"}"#);
+/// assert_eq!(serde_json::to_string(&PartType::Fuse).unwrap(), r#""fuse""#);
+/// // A built-in's own name is that built-in, so one kind has one type.
+/// assert_eq!(PartType::named("memory card").unwrap(), PartType::MemoryCard);
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PartType {
+    ContactBlock,
+    Suppressor,
+    Operator,
+    Fuse,
+    MemoryCard,
+    Plug,
+    Marker,
+    Cover,
+    Mounting,
+    Spare,
+    /// One of the project's own, by the name typed for it.
+    Custom(PartTypeName),
+}
+
+/// What the type of a part line is called (an English key; docs/reference/fields.md).
+pub const PART_TYPE: &str = "Part type";
+/// What a device's main part shows as its type: it follows from where the part is stored.
+pub const MAIN_PART: &str = "Main part";
+/// What an accessory with no type chosen shows.
+pub const ACCESSORY: &str = "Accessory";
+
+impl PartType {
+    /// Before the name of a type of one's own, in its text form.
+    const CUSTOM: &str = "custom:";
+    /// The built-in kinds, in the order a list shows them, each with its word and its name (an English key).
+    pub const BUILT_IN: [(PartType, &'static str, &'static str); 10] = [
+        (PartType::ContactBlock, "contact_block", "Contact block"),
+        (PartType::Suppressor, "suppressor", "Suppressor"),
+        (PartType::Operator, "operator", "Operator or handle"),
+        (PartType::Fuse, "fuse", "Fuse"),
+        (PartType::MemoryCard, "memory_card", "Memory card"),
+        (PartType::Plug, "plug", "Plug or connector"),
+        (PartType::Marker, "marker", "Marker or label"),
+        (PartType::Cover, "cover", "Cover or barrier"),
+        (PartType::Mounting, "mounting", "Mounting"),
+        (PartType::Spare, "spare", "Spare"),
+    ];
+
+    /// The type a person calls `name`: a built-in by its word or name, in any case, else one of their own.
+    ///
+    /// # Errors
+    /// `name` is empty, too long, or not one line of text.
+    pub fn named(name: &str) -> Result<PartType, crate::naming::text::TextError> {
+        let name = name.trim();
+        PartType::built_in(name).map_or_else(|| PartTypeName::new(name).map(PartType::Custom), Ok)
+    }
+
+    /// The built-in kind `text` is the word or the name of, in any case.
+    pub fn built_in(text: &str) -> Option<PartType> {
+        let t = text.trim();
+        let hit = PartType::BUILT_IN.into_iter().find(|(_, word, name)| t.eq_ignore_ascii_case(word) || t.eq_ignore_ascii_case(name));
+        hit.map(|(kind, ..)| kind)
+    }
+
+    /// The type of text form `text`; `None` for a word that names no built-in.
+    pub fn parse(text: &str) -> Option<PartType> {
+        let t = text.trim();
+        match t.get(..Self::CUSTOM.len()).filter(|p| p.eq_ignore_ascii_case(Self::CUSTOM)) {
+            Some(p) => PartType::named(t.get(p.len()..)?).ok(),
+            None => PartType::built_in(t),
+        }
+    }
+
+    /// A built-in kind's name (an English key); `None` for one of one's own.
+    pub fn label(&self) -> Option<&'static str> {
+        PartType::BUILT_IN.iter().find(|(kind, ..)| kind == self).map(|(.., name)| *name)
+    }
+}
+
+impl std::fmt::Display for PartType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PartType::Custom(name) => write!(f, "{}{name}", Self::CUSTOM),
+            built_in => f.write_str(PartType::BUILT_IN.iter().find(|(kind, ..)| kind == built_in).map_or("", |(_, word, _)| word)),
+        }
+    }
+}
+
 /// A device's accessory: an aux contact, a handle, a suppressor, a brake, end plates on a strip.
 ///
 /// # Semantics
@@ -300,6 +401,9 @@ crate::word_enum! {
 #[serde(deny_unknown_fields)]
 pub struct Accessory {
     pub line: PartLine,
+    /// What it is; blank: an accessory, nothing more said.
+    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+    pub part_type: Option<PartType>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kit: Option<KitName>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -309,9 +413,9 @@ pub struct Accessory {
 }
 
 impl Accessory {
-    /// `line`, with no kit, sub-items or half.
+    /// `line`, with no type, kit, sub-items or half.
     pub fn of(line: PartLine) -> Accessory {
-        Accessory { line, kit: None, applies_to: Vec::new(), half: None }
+        Accessory { line, part_type: None, kit: None, applies_to: Vec::new(), half: None }
     }
 }
 

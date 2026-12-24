@@ -37,6 +37,21 @@ fn lines(f: &mut Fixture, n: usize) {
     }
 }
 
+/// The bytes of a picture of the size a photo has: they have pages of their own, as the fixture's few bytes have not.
+fn photo_bytes() -> Vec<u8> {
+    (0..60_000u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8).collect()
+}
+
+fn photo(f: &mut Fixture) {
+    let bytes = photo_bytes();
+    let hash = ecad_model::objects::image::AssetHash(ecad_file::schema::asset_hash(&bytes));
+    let image =
+        Image { name: "Photo".parse().unwrap(), hash, bytes: bytes.len() as u64, ..f.ledger.document().images().values().next().unwrap().clone() };
+    f.ledger.keep_asset(hash, ecad_model::objects::underlay::Asset { media: "image/jpeg".into(), bytes: bytes.into() });
+    let id = f.ids.fresh();
+    f.commit("Add image", vec![Op::CreateImage { id, image: Box::new(image) }]);
+}
+
 /// The sound file, and the project it holds with its whole history in memory: saved in slices, so it has several
 /// automatic snapshots, a named version and steps after the last snapshot.
 fn sound(dir: &TempDir) -> (Vec<u8>, Ledger) {
@@ -51,6 +66,7 @@ fn sound(dir: &TempDir) -> (Vec<u8>, Ledger) {
         }
         project.save(&mut f.ledger).unwrap();
     }
+    photo(&mut f);
     lines(&mut f, 12);
     project.save(&mut f.ledger).unwrap();
     drop(project);
@@ -160,6 +176,7 @@ fn one_damaged_place_costs_no_more_than_it_must() {
     let chunk = ecad_file::chain::parse_hex(newest.chunks.iter().find(|(k, _)| k.starts_with("page:")).unwrap().1).unwrap();
     let tx = |seq: u64| row(&bytes, |t, k| t == "transactions" && k == ecad_file::schema::tx_key(main, seq));
     let drawing = truth.document().underlays().values().next().unwrap().dxf;
+    let picture = ecad_file::schema::asset_hash(&photo_bytes());
     let judged = |what: &str, row: Vec<u8>, how: How| {
         let name = format!("{what}-{how:?}").to_lowercase();
         judge(&dir, &name, &damage(&bytes, &row, how), &truth).unwrap_or_else(|| panic!("{name}: refused"))
@@ -185,6 +202,14 @@ fn one_damaged_place_costs_no_more_than_it_must() {
         let o = judged("asset", row(&bytes, |t, k| t == "assets" && k == drawing.0), how);
         assert_eq!(o.verified_seq, head, "{o:?}");
         assert_eq!(o.lost_underlays, ["1"], "{o:?}");
+        // A picture's bytes: they are read when it is shown, so nothing here is lost and the file stays writable. Library ▸
+        // Images and Checks name it (`ecad-engine`, `images::commands`).
+        let whole = row(&bytes, |t, k| t == "assets" && k == picture);
+        for (what, part) in [("image", &whole[..]), ("image-inside", &whole[2 * PAGE..])] {
+            let o = judged(what, part.to_vec(), how);
+            assert_eq!(o.verified_seq, head, "{o:?}");
+            assert!(o.damage.is_none() && o.lost_underlays.is_empty(), "{what} {how:?}: {o:?}");
+        }
     }
     // A named version that lost a part has it made again from its steps, so Save As keeps the version.
     let versions = r.versions(main, RowKind::VERSION).unwrap();

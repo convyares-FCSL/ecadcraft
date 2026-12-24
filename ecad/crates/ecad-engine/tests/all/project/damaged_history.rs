@@ -5,6 +5,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use super::saving::write_ended;
 use crate::common::{H, pts, small_project, tmp_dir};
 use ecad_canvas::Session;
 use ecad_engine::background::{At, Jobs};
@@ -163,14 +164,7 @@ fn a_sound_file_is_written_once_its_history_is_checked() {
     let now = Instant::now();
     h.project.autosave(&mut h.s, now);
     h.project.autosave(&mut h.s, now + IDLE_AFTER);
-    for _ in 0..2000 {
-        if h.p(|p| p.saving()) == Saving::Saved {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-        h.project.autosave(&mut h.s, now + IDLE_AFTER);
-    }
-    panic!("not written");
+    assert_eq!(write_ended(&mut h, now + IDLE_AFTER), Saving::Saved);
 }
 
 /// Over a slow network the check can take minutes. Work does not stay out of the file that long, and the file is checked
@@ -199,14 +193,8 @@ fn a_check_that_takes_long_makes_way_for_a_write_and_starts_again_when_work_stop
     }
     assert!(rows(&path) == before, "it waits for the check at first");
     let written = due + CHECK_HOLDS;
-    for _ in 0..2000 {
-        h.project.autosave(&mut h.s, written);
-        if h.p(|p| p.saving()) == Saving::Saved {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    assert_eq!(h.p(|p| p.saving()), Saving::Saved);
+    h.project.autosave(&mut h.s, written);
+    assert_eq!(write_ended(&mut h, written), Saving::Saved);
     drop(busy);
     checked(&mut h);
     assert_eq!(why_read_only(&mut h), None, "no check is under way");

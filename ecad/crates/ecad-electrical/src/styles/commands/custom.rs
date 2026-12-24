@@ -1,12 +1,14 @@
-//! `customtype`: the values typed for one cable, wire or gland (**Custom**), and **Save as type**.
+//! `customtype`: the values typed for one cable, wire or gland (**Custom**), and **Save as type**, for them and for the
+//! part type of an accessory.
 
 use std::collections::BTreeMap;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use ecad_model::objects::parts::PartType;
 use ecad_model::objects::styles::{RecordKind, StyleBody, StyleRecord, is_name};
-use ecad_model::{Document, Op, StyleLayer, StyleRef, WireId};
+use ecad_model::{DeviceId, Document, Op, StyleLayer, StyleRef, WireId};
 
 use crate::cables::commands::cables::{CableInput, cable_named, edit_ops};
 use crate::cables::{CableField, Side};
@@ -18,12 +20,13 @@ use crate::styles::custom::{self, On};
 use crate::styles::{self, cable};
 
 /// The refusal of a type named by the word that picks **Custom**.
-pub(crate) const RESERVED: &str = "Custom is the choice for values typed on one cable, wire or gland; choose another name.";
+pub(crate) const RESERVED: &str = "Custom is the choice for values typed on one cable, wire, gland or accessory; choose another name.";
 
 /// The own values of one cable, one wire, or the gland at one end of a cable (**Custom** on their lists), instead of a
 /// type from the list. Name one of `wire`, `cable`, or `cable` with `end`. It becomes Custom when it is not yet, with
 /// nothing filled in. What is blank gives no result where it would be used; no check asks for it. `save_as` keeps the
-/// values as a named type on the list, which it then uses.
+/// values as a named type on the list, which it then uses. With `device` and `line`, `save_as` keeps the part type of that
+/// accessory instead: a type is its name alone.
 #[derive(Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CustomtypeParams {
@@ -36,6 +39,12 @@ pub struct CustomtypeParams {
     /// The wire.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wire: Option<WireId>,
+    /// With `line` and `save_as`: the device whose accessory it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<DeviceId>,
+    /// With `device`: the accessory's line number (from 1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<u8>,
     /// The values to set, by the keys `styles` lists for a cable type, wire type or gland type; null clears one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fields: Option<BTreeMap<String, Option<FieldParam>>>,
@@ -194,14 +203,68 @@ fn named(doc: &Document, p: &CustomtypeParams) -> Result<On, CmdError> {
         (Some(c), Some(end), None) => Ok(On::Gland(cable_named(doc, c)?, end.into())),
         (None, None, Some(w)) if doc.wires().contains_key(&w) => Ok(On::Wire(w)),
         (None, None, Some(_)) => Err(CmdError::NotFound(ecad_model::Noun::Wire)),
-        _ => Err(CmdError::input("Give one of `wire`, `cable`, or `cable` with `end`.")),
+        _ => Err(CmdError::input("Give one of `wire`, `cable`, `cable` with `end`, or `device` with `line`.")),
     }
+}
+
+/// Refuses `name` for a new type of `cat`: not a name, the word for Custom, or one already on the list.
+fn free_name(doc: &Document, cat: &ecad_model::registry::styles::Catalogue, name: &str) -> Result<(), CmdError> {
+    if !is_name(name) {
+        return Err(CmdError::refused(super::styles::STYLE_NEEDS_NAME));
+    }
+    if custom::is_word(name) {
+        return Err(CmdError::refused(RESERVED));
+    }
+    if !ecad_model::registry::styles::called(doc, cat, name).is_empty() {
+        return Err(CmdError::refused(format!("A {} is already called {name:?}; choose another name.", cat.one.to_lowercase())));
+    }
+    Ok(())
+}
+
+/// **Save as type** on accessory `line` of device `c`: `name` goes on the list of part types, and is that line's.
+fn save_part_type(cx: &mut Cx<'_>, c: DeviceId, line: Option<u8>, name: Option<&str>) -> Result<Outcome<CustomtypeReply>, CmdError> {
+    let cat = &styles::parttype::CATALOGUE;
+    let name = name.map(str::trim).ok_or_else(|| CmdError::input("Give `save_as`: the name of the part type."))?;
+    let before = cx.doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?.clone();
+    let mut after = before.clone();
+    let accessory = line.and_then(|n| usize::from(n).checked_sub(1)).and_then(|i| after.accessories.get_mut(i));
+    let accessory = accessory.ok_or_else(|| CmdError::input("Give `line`: the number of one of the device's accessories, from 1."))?;
+    free_name(cx.doc, cat, name)?;
+    let PartType::Custom(own) = PartType::named(name).map_err(|e| CmdError::refused(format!("The name: {e}.")))? else {
+        return Err(CmdError::refused(format!("{name} is a part type already; pick it from the list.")));
+    };
+    let id = StyleRef::Own(cx.ids.fresh::<u128>());
+    let record = StyleRecord::new(name, StyleBody::empty(cat.catalogue));
+    styles::check_record(cx.doc, cat, &id, StyleLayer::Project, &record)?;
+    let mut ops = vec![Op::SetStyle { layer: StyleLayer::Project, catalogue: cat.catalogue, id: id.clone(), before: None, after: Some(record) }];
+    accessory.part_type = Some(PartType::Custom(own));
+    if after != before {
+        ops.push(Op::ModifyDevice { id: c, before, after });
+    }
+    Ok(Outcome::edit_then(format!("New part type {name}"), ops, move |doc: &Document| reply(doc, cat, &id, true)))
+}
+
+/// The answer naming type `id` of `cat` as it is in `doc`.
+fn reply(doc: &Document, cat: &'static ecad_model::registry::styles::Catalogue, id: &StyleRef, changed: bool) -> CustomtypeReply {
+    let row = ecad_model::registry::styles::row(doc, cat, id).unwrap_or(ecad_model::registry::styles::Row {
+        name: id.text(),
+        id: id.clone(),
+        layer: ecad_model::registry::styles::Layer::Project,
+        overridden: false,
+    });
+    CustomtypeReply { changed, values: style_row(doc, cat, &row, false) }
 }
 
 impl Generic for Customtype {
     const TITLE: &'static str = "Custom Type";
 
     fn run(p: CustomtypeParams, cx: &mut Cx<'_>) -> Result<Outcome<CustomtypeReply>, CmdError> {
+        if let Some(c) = p.device {
+            if p.cable.is_some() || p.wire.is_some() || p.end.is_some() || p.fields.is_some() {
+                return Err(CmdError::input("Give `device`, `line` and `save_as` alone."));
+            }
+            return save_part_type(cx, c, p.line, p.save_as.as_deref());
+        }
         cx.tag_high.catch_up(cx.ledger);
         let on = named(cx.doc, &p)?;
         let cat = on.catalogue();
@@ -236,15 +299,7 @@ impl Generic for Customtype {
         }
         let mut label = format!("Custom {}", cat.one.to_lowercase());
         if let Some(name) = p.save_as.as_deref().map(str::trim) {
-            if !is_name(name) {
-                return Err(CmdError::refused(super::styles::STYLE_NEEDS_NAME));
-            }
-            if custom::is_word(name) {
-                return Err(CmdError::refused(RESERVED));
-            }
-            if !ecad_model::registry::styles::called(cx.doc, cat, name).is_empty() {
-                return Err(CmdError::refused(format!("A {} is already called {name:?}; choose another name.", cat.one.to_lowercase())));
-            }
+            free_name(cx.doc, cat, name)?;
             // What the object says itself becomes the type's, and the object then takes it from there.
             let after = styles::with_fields(cat, Some(&record(&steps.doc)), Some(name), &own_values(&steps.doc, on))?;
             steps.write(on, &id, StyleRecord { kind: RecordKind::Listed, ..after })?;
@@ -259,15 +314,7 @@ impl Generic for Customtype {
             label = format!("New {} {name}", cat.one.to_lowercase());
         }
         let changed = !steps.ops.is_empty();
-        let done = move |doc: &Document| {
-            let row = ecad_model::registry::styles::row(doc, cat, &id).unwrap_or(ecad_model::registry::styles::Row {
-                name: id.text(),
-                id: id.clone(),
-                layer: ecad_model::registry::styles::Layer::Project,
-                overridden: false,
-            });
-            CustomtypeReply { changed, values: style_row(doc, cat, &row, false) }
-        };
+        let done = move |doc: &Document| reply(doc, cat, &id, changed);
         if !changed {
             return Ok(Outcome::answer(done(cx.doc)));
         }

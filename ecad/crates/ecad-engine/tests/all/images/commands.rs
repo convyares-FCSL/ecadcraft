@@ -310,6 +310,44 @@ pub(super) fn break_asset(path: &str, hash: &AssetHash, damaged: bool) {
     w.commit().unwrap();
 }
 
+/// A page of the file that holds only part of a picture is damaged: the project opens and takes changes, and the same
+/// picture put back mends it.
+#[test]
+fn a_damaged_page_inside_a_picture_stops_nobody_working() {
+    const PAGE: usize = 4096;
+    let d = TempDir::new("image-pages");
+    let (mut h, path) = saved(&d, 5012);
+    let picture = photo_jpeg(1600, 900);
+    let image: ImageId = id(&add(&mut h, &d, "Photo.jpg", &picture), "image");
+    let hash = hash_of(&mut h, image);
+    let kept = shown_bytes(&mut h, &hash).unwrap();
+    close(h);
+    let mut file = std::fs::read(&path).unwrap();
+    let inside = &kept[2 * PAGE..2 * PAGE + 64];
+    let hits: Vec<usize> = (0..file.len() - 64).filter(|at| file[*at..].starts_with(inside)).collect();
+    assert!(!hits.is_empty());
+    for at in hits {
+        file[at / PAGE * PAGE..][..PAGE].fill(0);
+    }
+    std::fs::write(&path, &file).unwrap();
+
+    let mut h = reopen(&path, 12);
+    assert!(h.p(|p| p.file_status().read_only.is_none()));
+    assert!(shown_bytes(&mut h, &hash).is_err());
+    assert_eq!(image_checks(&mut h).len(), 1);
+    h.run("wire", json!({"points": [[200, 10], [260, 10]]})).unwrap();
+    h.write().unwrap();
+    let again = d.path("again.jpg");
+    std::fs::write(&again, &picture).unwrap();
+    h.run("replaceimage", json!({"image": "Photo", "path": again})).unwrap();
+    assert_eq!(image_checks(&mut h), Vec::<String>::new());
+    close(h);
+    let mut h = reopen(&path, 13);
+    assert!(shown_bytes(&mut h, &hash).is_ok());
+    close(h);
+    verify(&path);
+}
+
 /// One branch removes the image that the other places: the merge ends whole, and undo takes it back.
 #[test]
 fn a_merge_of_a_removed_image_and_one_placed_meanwhile_leaves_nothing_hanging() {

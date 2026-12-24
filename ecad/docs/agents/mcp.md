@@ -55,7 +55,9 @@ The same can go in a project's `.mcp.json`:
 **What the agent is told.** The server's instructions (sent on `initialize`) give a workflow: plan the devices
 and their tags first (a terminal strip is one device: every terminal of `-X1` has the tag `-X1`), place and wire
 them, then run `checks` and fix every error and warning. A command that leaves new Checks errors or warnings lists
-them in its reply as `new_checks`, one line each (`Warning: -X1 has one terminal; …`), at most 20.
+them in its reply as `new_checks`, one line each (`Warning: -X1 has one terminal; …`), at most 20. They are worked
+out from the check rows the command changed, so a reply takes no longer on a large project; a new problem is named
+even when another object already has one in the same words.
 
 A headless server holds the project file's writer lock, so the app opens that file read-only meanwhile. A live
 server opens its headless project only at the first headless call, and closes the file after every request until
@@ -74,7 +76,7 @@ answering (closed?)…" until it is back.
 | `ecad_history` | no | the transactions in order: seq, id, label, kind, author (`user` or `agent <name>`), time, op count; paged by `offset` and `limit` (default the last 100) |
 | `ecad_inspect` | no | `ecadinspect`'s read-only JSON snapshot of the project, live or at transaction `seq` |
 | `describe_command` | no | one offered command (`id`): its parameters text (`help`), the JSON Schema of its parameters (`params`) and of its reply (`reply`), `agent` (`read` or `write`) and `dry_run` |
-| `save` | with `--write` | answers once the project's file has every change; a `path` is refused. Changes go into the file by themselves after each call and when the input ends, so it is needed only before the file is handed to another program |
+| `save` | with `--write` | answers once the project's file has every change; a `path` is refused. Each change is on the disk, in the recovery journal, before its call is answered, and goes into the file by itself shortly after, so it is needed only before the file is handed to another program |
 | `ecad_connection` | no | where calls go: `mode` (`headless` or `bridged`), the port, the window's project and whether it lets this agent write, the agent name, the session and whether it is the window's writer |
 | `screenshot` | no | a PNG of the ECAD window; listed by a `--connect` server, answered only when bridged (headless, use `render`) |
 

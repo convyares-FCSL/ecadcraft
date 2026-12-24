@@ -45,7 +45,8 @@ Leave them where they are while ECAD runs. A `.refused` file can be deleted at a
 ## Agents
 
 An agent's work is put back the same way, however many changes there were, with the agent as their author. The open
-message says how many.
+message says how many. An agent is told that a change is done only once it is in the journal, on the disk; if it can be
+written nowhere, the answer says so.
 
 ## Limitations
 

@@ -26,8 +26,8 @@ pub fn connection_point_positions(doc: &Document, page: PageId) -> Vec<(Connecti
 }
 
 /// Where `connection_point` is shown on `page`: the first entry for it in [`connection_point_positions`], found
-/// through its component's representations only, so the cost does not grow with the page or
-/// the project.
+/// through its component's representations on that page only, so the cost does not grow with the
+/// project.
 ///
 /// # Semantics
 /// The same answer as `connection_point_positions(doc, page)`'s first entry for `connection_point` on any valid
@@ -39,9 +39,7 @@ pub fn connection_point_position(doc: &Document, page: PageId, connection_point:
         Some(t) => t.owner.subject(),
         None => Subject::Cable(doc.cable_point(connection_point)?.0),
     };
-    doc.representations_of(subject)
-        .filter(|(_, r)| r.page == page)
-        .find_map(|(_, r)| shown_by(doc, r).into_iter().find(|(t, _)| *t == connection_point).map(|(_, p)| p))
+    doc.representations_of_on(subject, page).find_map(|(_, r)| shown_by(doc, r).into_iter().find(|(t, _)| *t == connection_point).map(|(_, p)| p))
 }
 
 /// The terminals a component representation shows, with their positions, in the order

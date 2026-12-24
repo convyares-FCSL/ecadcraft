@@ -37,6 +37,8 @@ pub mod launch;
 use std::cell::RefCell;
 use std::io::{BufRead, Write};
 use std::rc::Rc;
+use std::sync::mpsc::{RecvTimeoutError, sync_channel};
+use std::time::{Duration, Instant};
 
 use craft_mcp_server::{Contents, Info, Server, Tools};
 use ecad_canvas::Session;
@@ -555,19 +557,37 @@ impl EcadMcp {
     /// Serve newline-delimited JSON-RPC until `input` closes, then write what the project's file lacks and say
     /// `ecad.bye` when bridged. A
     /// line longer than [`MAX_REQUEST_BYTES`] is answered with an Invalid Request error and
-    /// skipped.
+    /// skipped. `input` is read on a thread of its own, so that the project's file is written between requests too.
     ///
     /// # Errors
     /// Reading `input` or writing `output` failed.
-    pub fn serve(&mut self, mut input: impl BufRead, mut output: impl Write) -> std::io::Result<()> {
-        let mut line = Vec::new();
-        loop {
-            line.clear();
-            let (read, over) = read_line_capped(&mut input, &mut line, MAX_REQUEST_BYTES)?;
-            if read == 0 {
-                self.bye();
-                return Ok(());
+    pub fn serve(&mut self, mut input: impl BufRead + Send + 'static, mut output: impl Write) -> std::io::Result<()> {
+        // One line read ahead at most.
+        let (tx, lines) = sync_channel(0);
+        std::thread::Builder::new().name("ecad-mcp-input".into()).spawn(move || {
+            loop {
+                let mut line = Vec::new();
+                let read = read_line_capped(&mut input, &mut line, MAX_REQUEST_BYTES).map(|(read, over)| (read > 0).then_some((line, over)));
+                let more = matches!(read, Ok(Some(_)));
+                if tx.send(read).is_err() || !more {
+                    return;
+                }
             }
+        })?;
+        loop {
+            let next = match self.write_when_due() {
+                None => lines.recv().map_err(|_| RecvTimeoutError::Disconnected),
+                Some(again) => lines.recv_timeout(again),
+            };
+            let (line, over) = match next {
+                Err(RecvTimeoutError::Timeout) => continue,
+                Ok(Ok(Some(line))) => line,
+                Ok(Err(e)) => return Err(e),
+                Ok(Ok(None)) | Err(RecvTimeoutError::Disconnected) => {
+                    self.bye();
+                    return Ok(());
+                }
+            };
             let reply = if over {
                 Some(error(Value::Null, INVALID_REQUEST, format!("request too large (over {MAX_REQUEST_BYTES} bytes)")).to_string())
             } else {
@@ -602,7 +622,7 @@ impl EcadMcp {
             return Some(error(Value::Null, INVALID_REQUEST, format!("request too large (over {MAX_REQUEST_BYTES} bytes)")).to_string());
         }
         self.new_line();
-        let reply = match serde_json::from_str::<Value>(line) {
+        let mut reply = match serde_json::from_str::<Value>(line) {
             Ok(Value::Array(batch)) if batch.is_empty() => Some(error(Value::Null, INVALID_REQUEST, "empty batch")),
             Ok(Value::Array(batch)) if batch.len() > MAX_BATCH => {
                 Some(error(Value::Null, INVALID_REQUEST, format!("batch too long (at most {MAX_BATCH} messages)")))
@@ -614,27 +634,40 @@ impl EcadMcp {
             Ok(msg) => self.handle_one(msg),
             Err(e) => Some(error(Value::Null, PARSE_ERROR, format!("parse error: {e}"))),
         };
-        self.end_line();
+        self.end_line(reply.as_mut());
         reply.map(|r| r.to_string())
     }
 
     /// Answer one JSON-RPC message, as one call (its own request line).
     pub fn handle(&mut self, msg: Value) -> Option<Value> {
         self.new_line();
-        let r = self.handle_one(msg);
-        self.end_line();
+        let mut r = self.handle_one(msg);
+        self.end_line(r.as_mut());
         r
     }
 
-    /// A request line was answered.
-    fn end_line(&mut self) {
+    /// A request line is about to be answered: what it changed is on the disk first, and `reply` says so when it cannot be.
+    fn end_line(&mut self, reply: Option<&mut Value>) {
         if let Ok(mut st) = self.state_mut() {
-            // What the call changed goes into the file now, on a thread: no later call may ever come.
-            if let Some(l) = st.local.as_mut() {
-                l.project.start_write(&mut l.session);
+            if let Some(l) = st.local.as_mut()
+                && let Err(e) = l.project.keep_changes(&mut l.session)
+                && let Some(reply) = reply
+            {
+                match reply {
+                    Value::Array(batch) => batch.iter_mut().for_each(|r| tools::say_not_kept(r, &e.to_string())),
+                    r => tools::say_not_kept(r, &e.to_string()),
+                }
             }
             st.release_unstuck();
         }
+        self.write_when_due();
+    }
+
+    /// Write the headless project's file when it is due, as the window does each frame. Returns when to look again.
+    fn write_when_due(&mut self) -> Option<Duration> {
+        let mut st = self.state_mut().ok()?;
+        let l = st.local.as_mut()?;
+        l.project.autosave(&mut l.session, Instant::now())
     }
 
     /// Answer one message of the request line being answered.

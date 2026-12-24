@@ -826,6 +826,8 @@ struct Built {
     parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
     main_qty: Option<String>,
     lines: (Option<ecad_model::DeviceId>, Vec<ecad_electrical::reports::bom::PartSetRow>),
+    /// The project's own part types, for a line's list.
+    part_types: Vec<String>,
     /// The fields the project shows by another name.
     names: crate::reports::report::Names,
     update: Option<SymbolUpdate>,
@@ -1016,6 +1018,7 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
         parts,
         main_qty,
         lines,
+        part_types: ecad_electrical::styles::parttype::names(doc),
         names: ecad_electrical::required_fields::renamed(doc),
         update,
         device,
@@ -1077,7 +1080,7 @@ fn sync(t: &mut App) {
             let b = rows.unwrap_or_default();
             (i.rows, i.deps, i.placements, i.connector, i.parts, i.symbol_update) = (b.rows, b.deps, b.placements, b.connector, b.parts, b.update);
             (i.texts, i.main_qty, i.part_store.part_lines) = (b.texts, b.main_qty, b.lines);
-            i.part_store.names = b.names;
+            (i.part_store.names, i.part_store.part_types.own) = (b.names, b.part_types);
             (i.device, i.page_words) = (b.device, words.or(b.page_words));
             i.connector_edits.clear();
             i.rebuilds += 1;

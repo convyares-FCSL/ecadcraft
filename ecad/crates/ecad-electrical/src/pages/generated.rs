@@ -558,7 +558,7 @@ fn cut_lines(r: &crate::reports::BomRow, width: f64) -> Vec<String> {
 /// The ruled BOM page: per group (`bom.page.group`) its heading, then a ruled table with its own header row; one row
 /// per part with every tag that uses it (`bom.page.tags` may consolidate runs), a long list of tags, or the cuts of a
 /// part bought by its stock length, wrapping onto more lines in its cell. The Consumables have a heading of their own. Its columns are the project's list, in its order (`bom.page.columns`: Item, the row's number, then a drawing pack's Tag,
-/// Description, Manufacturer, Manufacturer Part No, Supplier, Article number, Qty, Order qty and Unit built in; Location and
+/// Description, Manufacturer, Manufacturer Part No, Supplier, Article number, Qty, Order qty and Unit built in; Part type, Location and
 /// Function can be added).
 fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView) -> (Vec<Col>, Vec<TRow>) {
     use crate::defaults::bom::{PageColumn as C, PageGroup, PageTags};
@@ -614,6 +614,7 @@ fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView
                 C::Item => item.to_string(),
                 C::Tag => lines.first().cloned().unwrap_or_default(),
                 C::Description => lang.said(&r.description_shown()),
+                C::PartType => lang.said(&r.part_type_said()),
                 C::Maker => q(&r.maker),
                 C::PartNumber => q(&r.part_number),
                 C::Supplier => r.supplier.as_ref().map_or("", crate::reports::Agreed::text).to_string(),

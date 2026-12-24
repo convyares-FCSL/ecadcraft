@@ -3,14 +3,17 @@
 //! `docs/design/saving.md`.
 //!
 //! # Semantics
-//! - **One write at a time.** [`Project::autosave`] is called often (each frame, or after each agent call). When a
-//!   write is due it is made here and handed to a thread; a later call takes the outcome. Whatever else needs the
-//!   file first waits for the write under way ([`Project::settle_write`]).
+//! - **One write at a time.** [`Project::autosave`] is called often (each frame; without a window, after each request
+//!   and when it asked to be). When a write is due it is made here and handed to a thread; a later call takes the
+//!   outcome. What is changed meanwhile goes in the next. Only what must have the file (a close, Save As, a release, a
+//!   branch, the bytes of a picture or a drawing from 3D) waits for the write under way ([`Project::settle_write`]).
 //! - **The thread never touches the project**: it holds only the rows and the store.
 //! - **A file being checked is not written to.** While its history is checked beside the project
 //!   ([`super::history_check`]) a write that falls due waits for the answer, at most [`CHECK_HOLDS`]; the journal has the
 //!   changes. Then the check is stopped, and starts again once the file has everything and nothing was changed for
 //!   [`CHECK_AGAIN`]. What must be in the file at once (a close, Save As, a release, a branch) does not wait.
+//! - **A fault is said soon.** When the journal beside the file cannot be written the file is tried at once, however
+//!   lately something was changed and whatever is being checked: its drive may be away.
 //! - **Nothing is given up.** A write that fails leaves the changes in the journal and is tried again after
 //!   [`RETRY_AFTER`]. Before that the file is opened again, its lock first ([`ecad_file::disk::DiskAgain`]): a network
 //!   drive that went and came back ended every handle, and somebody else may have the file. One that somebody else
@@ -19,6 +22,7 @@
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use ecad_file::SaveError;
 use ecad_file::binding::BindingError;
 use ecad_file::disk::{DiskAgain, DiskBack, DiskError, DiskSave, DiskWritten};
 
@@ -69,6 +73,8 @@ pub(crate) struct Autosave {
     held: Option<Instant>,
     /// The check made way for a write and is to start again.
     check_again: bool,
+    /// The next write is due now ([`Autosave::write_at_once`]).
+    at_once: bool,
     job: Option<Job>,
     trouble: Option<Trouble>,
 }
@@ -106,7 +112,7 @@ impl Standing {
     pub(super) fn of(e: &BindingError) -> Self {
         match e {
             BindingError::Disk(DiskError::HeldSince(_) | DiskError::ChangedAway(_)) => Self::Theirs,
-            BindingError::Disk(DiskError::Replaced(_) | DiskError::CannotCheck { .. } | DiskError::LockLost(_)) => Self::Away,
+            BindingError::Disk(DiskError::Replaced(_) | DiskError::Away(_) | DiskError::CannotCheck { .. } | DiskError::LockLost(_)) => Self::Away,
             _ => Self::There,
         }
     }
@@ -122,6 +128,16 @@ struct Trouble {
 }
 
 impl Autosave {
+    /// The next write waits for no pause in the work and no check.
+    pub(super) fn write_at_once(&mut self) {
+        self.at_once = true;
+    }
+
+    /// Whether the last write of the file failed.
+    pub(super) fn failed(&self) -> bool {
+        self.trouble.is_some()
+    }
+
     /// The check that made way was of another file.
     pub(super) fn forget_check(&mut self) {
         self.check_again = false;
@@ -193,6 +209,7 @@ impl Project {
         let first = *a.first.get_or_insert(now);
         let due = match &a.trouble {
             Some(t) => t.retry,
+            None if a.at_once => now,
             None => (a.changed.unwrap_or(now) + IDLE_AFTER).min(first + AT_MOST),
         };
         if now < due {
@@ -210,7 +227,7 @@ impl Project {
     fn past_check(&mut self, now: Instant) -> bool {
         let a = &mut self.storage.autosave;
         if self.storage.history_check.running() {
-            if now < *a.held.get_or_insert(now) + CHECK_HOLDS {
+            if !a.at_once && now < *a.held.get_or_insert(now) + CHECK_HOLDS {
                 return false;
             }
             a.check_again = true;
@@ -218,18 +235,6 @@ impl Project {
         }
         a.held = None;
         true
-    }
-
-    /// Start writing what the file does not have, as after each call of an agent, which nothing may come after: it waits
-    /// for nothing but the check of the file's history.
-    pub(crate) fn write_after_call(&mut self, pg: &mut Pages<'_>, now: Instant) {
-        self.settle_write(pg);
-        self.take_history_check(pg);
-        if self.waits_for_file() && self.past_check(now) {
-            self.start_write(pg, now);
-        }
-        self.journal_tend();
-        self.say_journal_left(pg);
     }
 
     /// Open the file again after a write that failed, on a thread of its own.
@@ -247,11 +252,19 @@ impl Project {
         if self.storage.autosave.job.is_some() || !self.writes_itself() || !self.waits_for_file() {
             return;
         }
+        self.storage.autosave.at_once = false;
         if self.storage.autosave.trouble.as_ref().is_some_and(|t| !t.opened) {
             return self.start_again(pg, now);
         }
         let save = match self.storage.file.prepare_save(&mut self.ledger) {
             Ok(s) => s,
+            Err(BindingError::Disk(DiskError::Save(SaveError::Store(_)))) if self.storage.autosave.trouble.is_none() => {
+                // The file does not read: its handle may be dead. Opening it again tells why, and whether it can be written.
+                let why = DiskError::LockLost(self.path.clone().unwrap_or_default()).to_string();
+                self.storage.autosave.trouble = Some(Trouble { why, standing: Standing::Away, retry: now, opened: false });
+                self.journal_away();
+                return self.start_again(pg, now);
+            }
             Err(e) => return self.write_failed(pg, &e.to_string(), Standing::of(&e), now),
         };
         // What is made from here on waits its own time.
@@ -380,6 +393,12 @@ impl Project {
             self.save_to_file(pg, None, false).map_err(|e| ProjectError::refused(e.to_string()))?;
         }
         Ok(())
+    }
+
+    /// Write the step just made and the bytes it brought (a picture, a drawing from 3D) now: the journal holds steps and no
+    /// bytes. A write that fails is said and tried again as any other.
+    pub(crate) fn write_bytes_now(&mut self, pg: &mut Pages<'_>) {
+        let _ = self.write_rest(pg);
     }
 
     /// Whether closing now would lose work: changes that neither the file nor a journal can take.
