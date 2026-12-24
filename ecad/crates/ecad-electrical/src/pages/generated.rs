@@ -598,7 +598,7 @@ fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView
         let cell = |c: C| -> String {
             match c {
                 C::Tag => lines.first().cloned().unwrap_or_default(),
-                C::Description => q(&r.description_text()),
+                C::Description => r.description_text().unwrap_or_default(),
                 C::Maker => q(&r.maker),
                 C::PartNumber => q(&r.part_number),
                 C::Supplier => r.supplier.as_ref().map_or("", crate::reports::Agreed::text).to_string(),
@@ -755,7 +755,7 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
                     rows.push(TRow { cells: vec![bom_heading(r.consumable, at)], heading: true, ..TRow::default() });
                     last = Some(group);
                 }
-                let mut cells = vec![r.tags.join(", "), q(&r.description_text()), r.qty_text(), q(&r.maker), q(&r.part_number)];
+                let mut cells = vec![r.tags.join(", "), r.description_text().unwrap_or_default(), r.qty_text(), q(&r.maker), q(&r.part_number)];
                 if article {
                     cells.push(r.article.as_ref().map_or("", crate::reports::Agreed::text).to_string());
                 }

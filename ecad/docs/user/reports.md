@@ -36,7 +36,7 @@ same gaps (for example **No part chosen**); see [checks.md](checks.md).
 Every part has one shape: who makes it (manufacturer and manufacturer part number), who it is bought from (supplier
 and supplier part number), what it is, how many, in what unit, and the pack size. A device has a main part and
 accessories; a loose item, a cable and a cable type each have one. Any field may be blank while the design is being
-built: a blank shows as `?` on the BOM, so the gap is visible, and whether a part is complete is a Check (see
+built: a blank shows as `?` on the BOM, so the gap is visible (a Description nobody typed is an empty cell), and whether a part is complete is a Check (see
 [Fields](../reference/fields.md)).
 
 **What the BOM lists: what is bought.** A device, connector, connector half, terminal type, strip accessory, enclosure,

@@ -616,9 +616,13 @@ impl BomRow {
         self.metres && self.qty.0 == 0 && self.tags.is_empty() && self.devices.is_empty()
     }
 
-    /// The Description as shown: a nested line indented with `\u{21b3}` and its kit.
+    /// The Description as shown, `None` when none was typed: a nested line indented with `\u{21b3}` and its kit.
     pub fn description_text(&self) -> Option<String> {
-        let d = self.description.clone()?;
+        let d = match (&self.description, self.line) {
+            (Some(d), _) => d.clone(),
+            (None, Some(_)) => String::new(),
+            (None, None) => return None,
+        };
         Some(match (self.line, &self.kit) {
             (Some(_), Some(k)) => format!("  \u{21b3} {d} (kit: {k})"),
             (Some(_), None) => format!("  \u{21b3} {d}"),
