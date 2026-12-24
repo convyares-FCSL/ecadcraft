@@ -284,6 +284,19 @@ fn a_table_shown_before_a_language_change_follows_it() {
     assert_ne!(german, english, "some heading is translated");
 }
 
+/// A conductor's size is headed by the word for a cross-section; a device's or a sheet's by the word for how big it is.
+#[test]
+fn a_conductors_size_and_a_devices_size_are_two_words_in_french_and_german() {
+    use ecad_app::text;
+    let wire = ecad_electrical::reports::kept::WireColumn::CrossSection.header();
+    for (language, section) in [("fr", "Section"), ("de", "Querschnitt")] {
+        text::scope(language, || {
+            assert_eq!(text::label(wire), section);
+            assert_ne!(text::by_id("cables.list.size"), section);
+        });
+    }
+}
+
 /// Every accessible name and painted text on screen.
 pub(crate) fn all_words(h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>) -> std::collections::BTreeSet<String> {
     fn painted(shape: &egui::Shape, out: &mut Vec<String>) {

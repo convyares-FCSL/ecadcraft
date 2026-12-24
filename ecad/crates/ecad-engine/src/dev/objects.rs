@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use ecad_model::objects::checks::About;
 use ecad_model::{ConnectionPointId, Document, ItemId, ItemKind, Op, PageId, RepresentationId, Subject, Transaction};
 use serde_json::{Value, json};
 
@@ -84,6 +85,13 @@ pub fn op_view(op: &Op) -> OpView {
         Op::SetFieldRule { at, field, before, after } => {
             (val(&json!({"at": at, "field": field, "rule": before})), val(&json!({"at": at, "field": field, "rule": after})))
         }
+        Op::SetCheckSwitch { at, check, before, after } => {
+            (val(&json!({"at": at, "check": check, "on": before})), val(&json!({"at": at, "check": check, "on": after})))
+        }
+        Op::SetIgnore { finding, before, after } => (
+            before.as_ref().and_then(|i| val(&json!({"finding": finding, "ignored": i}))),
+            after.as_ref().and_then(|i| val(&json!({"finding": finding, "ignored": i}))),
+        ),
         Op::ModifyProject { before, after } => (val(before), val(after)),
         Op::AddDeviceLink { link, .. } => (None, val(link)),
         Op::RemoveDeviceLink { link, .. } => (val(link), None),
@@ -207,16 +215,42 @@ pub(crate) fn op_targets(op: &Op) -> Vec<ObjectId> {
             out.push(ObjectId::Device(link.a));
             out.push(ObjectId::Device(link.b));
         }
+        // An ignored finding shows in the history of what it is about.
+        Op::SetIgnore { finding, .. } => {
+            out.push(ObjectId::Settings);
+            out.extend(finding.about.iter().filter_map(|a| about_object(*a)));
+        }
         Op::NameVersion { .. } | Op::UnnameVersion { .. } => {}
         // Folders are not among the debugger's objects yet.
         Op::AddFolder { .. } | Op::RemoveFolder { .. } | Op::ModifyFolder { .. } => {}
         // The standard and style records are project-wide, like the settings.
-        Op::SetStyle { .. } | Op::SetStandard { .. } | Op::SetFieldRule { .. } => out.push(ObjectId::Settings),
+        Op::SetStyle { .. } | Op::SetStandard { .. } | Op::SetFieldRule { .. } | Op::SetCheckSwitch { .. } => out.push(ObjectId::Settings),
     }
     let mut seen = BTreeSet::new();
     out.retain(|i| seen.insert(*i));
     out
 }
+
+/// The debugger's object of what a finding is about (folders, potentials, locations and functions have none).
+fn about_object(a: About) -> Option<ObjectId> {
+    match a {
+        About::Wire(x) => Some(ObjectId::Wire(x)),
+        About::Route(x) => Some(ObjectId::Route(x)),
+        About::ConnectionPoint(x) => Some(ObjectId::ConnectionPoint(x)),
+        About::Device(x) => Some(ObjectId::Device(x)),
+        About::Aid(x) => Some(ObjectId::Aid(x)),
+        About::Symbol(x) => Some(ObjectId::Representation(x)),
+        About::Cable(x) => Some(ObjectId::Cable(x)),
+        About::Enclosure(x) => Some(ObjectId::Enclosure(x)),
+        About::PanelItem(x) => Some(ObjectId::PanelItem(x)),
+        About::Page(x) => Some(ObjectId::Page(x)),
+        About::Folder(_) | About::Potential(_) | About::Location(_) | About::Function(_) => None,
+    }
+}
+
+/// The ignored findings, as the project's settings show them.
+#[derive(serde::Serialize)]
+struct IgnoredView<'a>(#[serde(with = "ecad_model::objects::checks::as_list")] &'a ecad_model::objects::checks::Ignored);
 
 /// The object a cable member stands on: its wire, or its loose line while it has no wire.
 fn member_object(m: &ecad_model::Core) -> Option<ObjectId> {
@@ -324,11 +358,18 @@ pub fn object_json(doc: &Document, id: ObjectId) -> Option<Value> {
         ObjectId::PanelItem(i) => doc.panel_items().get(&i).and_then(val),
         ObjectId::Underlay(i) => doc.underlays().get(&i).and_then(val),
         ObjectId::Definition(i) => doc.definitions().get(&i).and_then(val),
-        // The project's settings, and its standard's field rules (the company's) when it has a standard.
+        // The project's settings, its standard's field rules and check switches (the company's) when it has a standard,
+        // and the ignored findings when there are any.
         ObjectId::Settings => {
             let mut v = val(&doc.settings())?;
             if let (Some(s), Some(o)) = (doc.standard(), v.as_object_mut()) {
                 o.insert("standard_fields".into(), val(&s.fields)?);
+                if !s.checks.is_empty() {
+                    o.insert("standard_checks".into(), val(&s.checks)?);
+                }
+            }
+            if let Some(o) = v.as_object_mut().filter(|_| !doc.ignored().is_empty()) {
+                o.insert("ignored_checks".into(), val(&IgnoredView(doc.ignored()))?);
             }
             Some(v)
         }

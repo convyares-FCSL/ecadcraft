@@ -17,8 +17,9 @@
 //!   position changed are added.
 //! - The project settings: `settings` (the symbol search's prefixes and next tags); the sheet,
 //!   the length unit or the reference style also `pages`.
-//! - A device given another tag or location: its sub-parts too, which are named by it and are where it is. Another
-//!   separator between a device and its sub-part: every sub-part.
+//! - A device given another tag or location: its sub-parts and its PLC slots too, which are named by it. Another
+//!   separator between a device and its sub-part, or other words or another choice for the name of a PLC slot: every
+//!   sub-part and slot.
 //! - A location or function renamed, added or removed in the project's lists: the devices storing it.
 //! - Every other effect (wires, ends, cables, members, connection points, layers, plain item adds
 //!   and removes, styles other than frames, the rest of the project's own data, versions) changes nothing.
@@ -33,9 +34,13 @@ use ecad_model::document::effect::{AreaSet, Effect};
 use ecad_model::document::view::{DerivedView, NoteCx, Outcome, Phase, ViewScope};
 use ecad_model::{DeviceId, Document, ObjectRef, PageId, Subject};
 
-use crate::devices::device_list::DeviceTouch;
+use crate::devices::device_list::{DeviceTouch, node_of};
 use crate::title_blocks::{Reach, frame_reach_of};
 use crate::views::Inputs;
+
+/// The project's settings that sub-parts and PLC slots are named with.
+const NAMED_WITH: [&ecad_model::registry::Entry; 3] =
+    [&crate::defaults::print::SUB_SEPARATOR, &crate::defaults::plc::CARD_TAG, &crate::defaults::plc::SLOT_NAME];
 
 /// The Devices feed.
 #[derive(Debug, Default)]
@@ -56,15 +61,15 @@ pub(crate) struct DevicesScope {
     pub touch: DeviceTouch,
     /// The book positions before the ops, kept when an effect may move pages.
     pub book_before: Option<BTreeMap<PageId, usize>>,
-    /// The devices given another tag or location: their sub-parts are named by it and are there.
+    /// The devices given another tag or location: their sub-parts and PLC slots are named by it.
     pub parents: BTreeSet<DeviceId>,
-    /// The separator every sub-part's name is printed with changed.
-    pub all_sub_parts: bool,
+    /// What every sub-part's or PLC slot's name is printed with changed.
+    pub all_named: bool,
 }
 
 impl ViewScope for DevicesScope {
     fn is_empty(&self) -> bool {
-        self.touch.leaves_search() && self.book_before.is_none() && !self.all_sub_parts
+        self.touch.leaves_search() && self.book_before.is_none() && !self.all_named
     }
 
     fn is_all(&self) -> bool {
@@ -119,8 +124,8 @@ impl<'i> DerivedView<Inputs<'i>> for DevicesFeed {
                 }
             }
             Effect::DeviceDefinition { id, .. } => subject(&Subject::Device(*id)),
-            Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.raw == crate::defaults::print::SUB_SEPARATOR.key => {
-                scope.all_sub_parts = true;
+            Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if NAMED_WITH.iter().any(|e| key.raw == e.key) => {
+                scope.all_named = true;
             }
             Effect::Prop { object: ObjectRef::Device(c), .. } => subject(&Subject::Device(*c)),
             Effect::Rep { before, after, .. } => {
@@ -174,6 +179,7 @@ impl<'i> DerivedView<Inputs<'i>> for DevicesFeed {
             | Effect::Style { .. }
             | Effect::Standard { .. }
             | Effect::FieldRule { .. }
+            | Effect::CheckChoice
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }
@@ -198,7 +204,7 @@ impl<'i> DerivedView<Inputs<'i>> for DevicesFeed {
     }
 
     fn update(&mut self, doc: &Document, scope: DevicesScope, _cx: &Inputs<'i>) -> Outcome {
-        let DevicesScope { mut touch, book_before, parents, all_sub_parts } = scope;
+        let DevicesScope { mut touch, book_before, parents, all_named } = scope;
         // Pages whose book position changed: only their symbols' places and order may differ; a
         // rename in place or an append moves none.
         if let Some(before) = book_before {
@@ -209,8 +215,9 @@ impl<'i> DerivedView<Inputs<'i>> for DevicesFeed {
                 }
             }
         }
-        if all_sub_parts || !parents.is_empty() {
-            let of = |d: &ecad_model::Device| d.part_of.as_ref().is_some_and(|p| all_sub_parts || parents.contains(&p.device));
+        if all_named || !parents.is_empty() {
+            let names = |d: &ecad_model::Device| d.part_of.as_ref().map(|p| p.device).or_else(|| node_of(d));
+            let of = |d: &ecad_model::Device| names(d).is_some_and(|p| all_named || parents.contains(&p));
             touch.devices.extend(doc.devices().iter().filter(|(_, d)| of(d)).map(|(c, _)| *c));
         }
         self.touch = touch;

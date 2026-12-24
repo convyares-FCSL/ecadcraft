@@ -105,7 +105,8 @@ pub(crate) fn rows(
         out.push(DrawnRow { pins: first, what, at: place_of(places, r), rep: Some(id), this: id == rep, place: None });
     }
     let offer = ecad_electrical::references::devices::parse::offer_of(doc, c);
-    if dev.head.is_some() || offer.is_some() {
+    // A switch worked by hand has no coil: its contact blocks are the device, the first in book order leading.
+    if dev.head.is_some() || offer.is_some() || dev.lead.is_some() {
         let mut undrawn = undrawn(doc, c, rep).into_iter();
         for row in ecad_electrical::references::devices::table::rows(places, dev, offer.as_ref().map(|(_, o)| o.as_slice()))
             .into_iter()
@@ -122,6 +123,8 @@ pub(crate) fn rows(
                     (tr!("references.drawn.kind_beyond_the_part", kind = kind.to_string()), row.place.clone())
                 }
             };
+            let leads = dev.children.len() > 1 && row.rep.is_some() && row.rep == dev.lead;
+            let what = if leads { tr!("references.drawn.kind_first_block", kind = what) } else { what };
             // The undrawn contacts come in the table's order.
             let next = if row.rep.is_none() { undrawn.next() } else { None };
             out.push(DrawnRow { pins: pins(&row.labels), what, at: place, rep: row.rep, this: row.rep == Some(rep), place: next });

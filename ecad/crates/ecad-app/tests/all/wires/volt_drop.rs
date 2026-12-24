@@ -244,3 +244,34 @@ fn the_rating_section_takes_the_length_and_shows_the_figure() {
     assert!(h.query_by_label_contains("Supply: 24 V DC from 24V").is_some(), "the supply it rests on");
     assert!(h.query_by_label_contains("Volt drop: 2.0 %").is_some(), "the figure");
 }
+
+/// A potential left out of the checks: its wires' volt drops are still shown, and Checks says nothing of them.
+#[test]
+fn a_potential_left_out_has_its_figures_and_no_volt_drop_row() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    all_supplies(&mut h);
+    let motor = wire(&mut h, "Q11:2", "K01:1");
+    let control = wire(&mut h, "Q03:2", "S01:11");
+    for w in [motor, control] {
+        length(&mut h, w, Some("500"));
+        run(&mut h, "rating", json!({"wire": w.hex(), "load": "10"}));
+    }
+    let both = rows(&mut h, "voltdrop-over");
+    assert_eq!(both.len(), 2, "{both:?}");
+    let mut table = run(&mut h, "wiresettings", json!({}))["potentials"].clone();
+    for r in table.as_array_mut().unwrap() {
+        let r = r.as_object_mut().unwrap();
+        r.retain(|_, v| !v.is_null());
+        r.entry("prefix").or_insert(json!(""));
+        if r["name"] == "24V" {
+            r.insert("checked".into(), json!(false));
+        }
+    }
+    run(&mut h, "wiresettings", json!({"potentials": table}));
+    let left = rows(&mut h, "voltdrop-over");
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert!(both.contains(&left[0]), "{left:?}");
+    assert!(drop_of(&mut h, control).is_ok(), "the figure is still shown");
+    length(&mut h, control, None);
+    assert!(!wires_missing(&mut h).iter().any(|r| r.contains("no length")), "nor is what is missing for it");
+}

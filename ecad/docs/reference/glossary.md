@@ -13,10 +13,10 @@ These names hold in code as well as on screen.
 | **terminal block** | `TerminalBlock` | One unit on the DIN rail, in the IEC 60947-7-1 sense. It may have several levels, each with its own connection points. On screen "terminal" may still stand for it where the meaning is clear; in code never. | `-X01:1` |
 | **terminal strip** | `TerminalStrip` | One tagged run of terminal blocks side by side on a rail, with its accessories (end stops, plates, markers, jumper bars). | `-X01` with blocks 1, 2, 3 |
 | **connector** | `Connector` | A plug or socket (or both halves that mate, or a bulkhead). Its pins are connection points. | `-X10` |
-| **jumper bar** | `JumperBar` | A plug-in or screw bridge joining blocks of one terminal strip: a part on the strip, not a wire. A bridge made of real wire is a **wire**. | `-X01` 1-4 |
+| **jumper bar** | `JumperBar` | A plug-in or screw part that joins terminal blocks of one terminal strip, or levels of one block: a part on the strip, not a wire. ECAD stores it on the strip as positions joined into one net (`1-4`, `7, 9, 11`, `TerminalStrip.jumper_bars`) and draws it as a dashed line through the blocks on every page. A wire between two blocks is a **bridge**; levels the block joins itself are an **internal bridge**. | `-X01` 1-4 |
 
 **"Terminal" alone is never a code word:** a type, field, module, file or function says `ConnectionPoint`,
-`TerminalBlock` or `TerminalStrip`, whichever it means. **Link** is not the word for a jumper bar.
+`TerminalBlock` or `TerminalStrip`, whichever it means. **Link** is not the word for a jumper bar, a bridge or an internal bridge.
 
 **In code and files** the connection point is `ConnectionPoint` / `ConnectionPointId`, its ops
 `AddConnectionPoint` and `RemoveConnectionPoint`, its file chunk `connection_point`, the command
@@ -64,7 +64,8 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **not drawn** | A cable built in Project ▸ Cables that has no wires and no slash yet. It is shown as `not drawn`, never as an error. |
 | **assign** | Make wires the cores of an existing cable, by slashing them or with **Add to cable**. |
 | **planned end** | Where each end of a cable is meant to be, as a function and location (`=PUMP +CAB1` at the cabinet end), set before it is drawn. |
-| **gland** | The cable gland at each end of a cable, by its thread size (`M20`). |
+| **gland** | The cable gland at an end of a cable. A **gland type** (`GlandType`) is a library entry: its gland size (`M20`), the cable diameters it takes, whether it is for shielded or armoured cable, and its part. An end's gland is **picked** by hand, **chosen by rule**, or there is none (`EndGland`). |
+| **shield connected inside** | A cable end whose shield is joined to earth inside the enclosure, not in the gland. |
 | **drawing order** | Page in book order, then column, then row of the sheet grid, then top to bottom and left to right inside a cell. Renumber and Finalise number in it. |
 | **fixed** | A tag or wire number chosen by hand that Renumber and Finalise never change (`F`). Typing a tag fixes it. |
 | **provisional tag** | A placeholder tag (`-K?3`, `-W?1`, wire `24V-?`) that **Finalise numbering** replaces. Not issued. |
@@ -111,7 +112,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **spare terminal block** | A position the strip offers (**Terminals offered**, `12` or `12+2PE`) that no terminal block symbol draws yet. |
 | **core offer** | The cores a cable has: its **Cores** (`7`, `7G`, `5X`, `BN,BK,GY,BU,GNYE`), else read from its type (`7G1.5` → `7G`: cores 1–6 and green-yellow). |
 | **used / spare / over core** | A core a wire of the cable takes / offered and not taken / a wire beyond the offer. A new wire added to a cable takes the next spare core. |
-| **terminal plan** | Per strip, one row per position (drawn and spare): each clamp's targets, wire numbers, cables and cores, bridges and place. Derived, shown in Reports ▸ Terminals and on a generated **Terminal plan** page. |
+| **terminal plan** | Per strip, one row per position (drawn and spare): each clamp's targets, wire numbers, cables and cores, jumper bars, bridges and place. Derived, shown in Reports ▸ Terminals and on a generated **Terminal plan** page. |
 | **cable schedule** | The cable report completed with Used, Spare and the devices at each end, and per cable its core list. Also a generated **Cable schedule** page. |
 
 ## Panel layout
@@ -167,7 +168,6 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **marker** | The label clipped onto one terminal block, bought as cards of several. |
 | **strip label** | The marker that carries the strip's tag, usually on an end stop. |
 | **gap** | Where a plate or stop sits: start, after a position, or end. |
-| **jumper bar** | A plug-in or screw bridge between terminal blocks of one strip: a part, not a wire. ECAD stores it on the strip as positions joined into one net (`1-4`, `7, 9, 11`, `TerminalStrip.jumper_bars`) and draws it as a dashed line through the blocks on every page. |
 | **bar** | One jumper bar as bought (10-way unless the strip or project says otherwise); a jumper bar needs span ÷ bar size, rounded up. |
 
 ## Multi-level terminal blocks

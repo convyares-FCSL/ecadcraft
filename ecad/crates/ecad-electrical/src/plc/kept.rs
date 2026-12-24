@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::checks::{Fill, Sentence};
+use crate::checks::{About, Fill, Sentence};
 use ecad_model::document::effect::{Effect, Effects};
 use ecad_model::{DeviceId, Document, ObjectRef};
 use serde_json::{Value, json};
@@ -229,6 +229,7 @@ impl Plc {
             | Effect::Version { .. }
             | Effect::Folder { .. }
             | Effect::Style { .. }
+            | Effect::CheckChoice
             | Effect::Project { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
@@ -368,7 +369,7 @@ impl Plc {
                 page: card.page,
                 at: None,
                 object: Object::Device(card.id),
-                said: Sentence::new("{card} names a node that is not in the project").with("card", card.tag.clone()),
+                said: Sentence::new("{card} names a node that is not in the project").with("card", Fill::own(card.tag.clone())),
                 fix: Some(Fix::Plc(card.id, PlcFix::RackMissing)),
             });
         }
@@ -384,9 +385,9 @@ impl Plc {
                     at: None,
                     object: Object::Device(card.id),
                     said: Sentence::new("{card} has slot number {slot}; {rack} has slots {first}–{last}")
-                        .with("card", card.tag.clone())
+                        .with("card", Fill::own(card.tag.clone()))
                         .with("slot", s)
-                        .with("rack", rack.tag.clone())
+                        .with("rack", Fill::name(About::Device(rack.id), rack.tag.clone()))
                         .with("first", rack.first)
                         .with("last", last),
                     fix: Some(Fix::Plc(card.id, PlcFix::SlotRange)),
@@ -396,7 +397,9 @@ impl Plc {
                     page: card.page,
                     at: None,
                     object: Object::Device(card.id),
-                    said: Sentence::new("{card} is in {rack} but has no slot number").with("card", card.tag.clone()).with("rack", rack.tag.clone()),
+                    said: Sentence::new("{card} is in {rack} but has no slot number")
+                        .with("card", Fill::own(card.tag.clone()))
+                        .with("rack", Fill::name(About::Device(rack.id), rack.tag.clone())),
                     fix: Some(Fix::Plc(card.id, PlcFix::SlotRange)),
                 }),
             }
@@ -415,9 +418,9 @@ impl Plc {
                     at: None,
                     object: Object::Device(later.id),
                     said: Sentence::new("{rack} slot {slot} is given to {cards}")
-                        .with("rack", rack.tag.clone())
+                        .with("rack", Fill::name(About::Device(rack.id), rack.tag.clone()))
                         .with("slot", s)
-                        .with("cards", names.join(", ")),
+                        .with("cards", Fill::names(cards.iter().map(|c| About::Device(c.id)), names.join(", "))),
                     fix: Some(Fix::Plc(later.id, PlcFix::NextFreeSlot)),
                 });
             }
@@ -450,9 +453,9 @@ impl Plc {
                     at: None,
                     object: Object::Device(card.id),
                     said: Sentence::new("{card} channel {channel} is drawn twice ({places})")
-                        .with("card", card.tag.clone())
+                        .with("card", Fill::own(card.tag.clone()))
                         .with("channel", i + first)
-                        .with("places", places.join(", ")),
+                        .with("places", Fill::names(ch.cells.iter().map(|(r, _, _)| About::Symbol(*r)), places.join(", "))),
                     fix: Some(Fix::Plc(card.id, PlcFix::ChannelTwice(*i))),
                 });
             }
@@ -469,7 +472,7 @@ impl Plc {
                         at: None,
                         object: Object::Device(card.id),
                         said: Sentence::new("{card} is a {noun}; channel {channel} is drawn as {drawn}")
-                            .with("card", card.tag.clone())
+                            .with("card", Fill::own(card.tag.clone()))
                             .with("noun", Fill::Word(card.ty.noun()))
                             .with("channel", i + first)
                             .with("drawn", t.code()),
@@ -485,7 +488,7 @@ impl Plc {
                 at: None,
                 object: Object::Device(card.id),
                 said: Sentence::new("{card} has channel {channel} drawn; it has {n} channels")
-                    .with("card", card.tag.clone())
+                    .with("card", Fill::own(card.tag.clone()))
                     .with("channel", h + first)
                     .with("n", card.channels),
                 fix: Some(Fix::Plc(card.id, PlcFix::ChannelOver(h))),
@@ -505,7 +508,9 @@ impl Plc {
                     page: card.page,
                     at: None,
                     object: Object::Device(card.id),
-                    said: Sentence::new("{card}'s block passes byte {byte}").with("card", card.tag.clone()).with("byte", address::MAX_BYTE),
+                    said: Sentence::new("{card}'s block passes byte {byte}")
+                        .with("card", Fill::own(card.tag.clone()))
+                        .with("byte", address::MAX_BYTE),
                     fix: Some(Fix::Plc(card.id, PlcFix::Unpin)),
                 });
             }
@@ -530,12 +535,12 @@ impl Plc {
                         at: None,
                         object: Object::Device(later.id),
                         said: Sentence::new("{later} {dir} {block} overlap {earlier} {dir} {earlier_block} ({rack})")
-                            .with("later", later.tag.clone())
+                            .with("later", Fill::own(later.tag.clone()))
                             .with("dir", dir)
                             .with("block", address::block_words(style, output, (*s, *n)))
-                            .with("earlier", e.tag.clone())
+                            .with("earlier", Fill::name(About::Device(e.id), e.tag.clone()))
                             .with("earlier_block", address::block_words(style, output, *span))
-                            .with("rack", rack.tag.clone()),
+                            .with("rack", Fill::name(About::Device(rack.id), rack.tag.clone())),
                         fix: Some(Fix::Plc(later.id, PlcFix::Overlap(free))),
                     });
                 }
@@ -564,7 +569,7 @@ impl Plc {
                 .take(4)
                 .map(|(c, i, t)| {
                     if *t { Sentence::new("{card} channel {channel} (typed)") } else { Sentence::new("{card} channel {channel}") }
-                        .with("card", c.tag.clone())
+                        .with("card", Fill::name(About::Device(c.id), c.tag.clone()))
                         .with("channel", i + channels::first_number(doc, c.id))
                 })
                 .collect();
@@ -634,7 +639,7 @@ impl Plc {
                         page: card.page,
                         at: None,
                         object: Object::Device(card.id),
-                        said: Sentence::new("{card} channel {channel}").with("card", card.tag.clone()).with("channel", i + card.first),
+                        said: Sentence::new("{card} channel {channel}").with("card", Fill::own(card.tag.clone())).with("channel", i + card.first),
                         fix: Some(Fix::Plc(card.id, PlcFix::Rename(*i))),
                     });
                 }
@@ -642,8 +647,11 @@ impl Plc {
         }
         for tags in by_plc.values() {
             for holders in tags.values().filter(|h| h.len() > 1) {
-                let words =
-                    |(c, i): &(&CardData, u32)| Sentence::new("{card} channel {channel}").with("card", c.tag.clone()).with("channel", i + c.first);
+                let words = |(c, i): &(&CardData, u32)| {
+                    Sentence::new("{card} channel {channel}")
+                        .with("card", Fill::name(About::Device(c.id), c.tag.clone()))
+                        .with("channel", i + c.first)
+                };
                 for (k, h) in holders.iter().enumerate() {
                     let others: Vec<Sentence> = holders.iter().enumerate().filter(|(j, _)| *j != k).take(3).map(|(_, o)| words(o)).collect();
                     let tag = h.0.chans.get(&h.1).and_then(|x| x.tag.clone()).unwrap_or_default();

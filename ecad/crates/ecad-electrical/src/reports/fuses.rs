@@ -44,6 +44,8 @@ pub struct FuseRow {
     pub kind: String,
     /// Its rating, as typed (`4 A, T, 5x20`).
     pub rating: String,
+    /// Who makes it, and their number for it.
+    pub maker: String,
     pub part_number: String,
     /// Who it is ordered from, and its number there (the article number).
     pub supplier: String,
@@ -72,6 +74,7 @@ pub fn rows_with(doc: &Document, tree: Option<&LoadTree>) -> Vec<FuseRow> {
     for (tag, c) in fuses {
         let Some(d) = doc.devices().get(&c) else { continue };
         let part_number = d.get("part_number").unwrap_or_default().to_string();
+        let maker = d.get("maker").unwrap_or_default().to_string();
         let kind =
             d.main.as_ref().and_then(|m| m.description.as_ref()).map_or_else(|| crate::devices::tags::description(doc, c), ToString::to_string);
         let supplier = d.supplier().unwrap_or_default().to_string();
@@ -104,6 +107,7 @@ pub fn rows_with(doc: &Document, tree: Option<&LoadTree>) -> Vec<FuseRow> {
                         supplies,
                         kind: said(insert.and_then(|l| l.description.as_ref())),
                         rating,
+                        maker: said(insert.and_then(|l| l.maker.as_ref())),
                         part_number: said(insert.and_then(|l| l.part_number.as_ref())),
                         supplier: said(insert.and_then(|l| l.supplier.as_ref())),
                         supplier_part: said(insert.and_then(|l| l.article_number.as_ref())),
@@ -124,6 +128,7 @@ pub fn rows_with(doc: &Document, tree: Option<&LoadTree>) -> Vec<FuseRow> {
                     supplies,
                     kind,
                     rating: f.rating.to_string(),
+                    maker,
                     part_number,
                     supplier,
                     supplier_part,

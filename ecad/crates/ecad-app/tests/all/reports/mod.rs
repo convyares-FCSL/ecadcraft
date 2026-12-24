@@ -6,4 +6,5 @@ pub(crate) mod field_names;
 pub(crate) mod lists;
 pub(crate) mod pages;
 pub(crate) mod part_lines;
+pub(crate) mod printed;
 pub(crate) mod ui;

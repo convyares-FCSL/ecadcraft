@@ -315,6 +315,9 @@ struct ProjectChunkRef<'a> {
     /// Left out while empty.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     device_links: &'a BTreeMap<ecad_model::LinkId, ecad_model::DeviceLink>,
+    /// Left out while empty.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty", with = "ecad_model::objects::checks::as_list")]
+    ignored: &'a ecad_model::objects::checks::Ignored,
     folders: &'a BTreeMap<FolderId, Folder>,
     folder_order: &'a [FolderId],
     /// Left out while empty.
@@ -336,6 +339,8 @@ struct ProjectChunk {
     project: Project,
     #[serde(default)]
     device_links: BTreeMap<ecad_model::LinkId, ecad_model::DeviceLink>,
+    #[serde(default, with = "ecad_model::objects::checks::as_list")]
+    ignored: ecad_model::objects::checks::Ignored,
     folders: BTreeMap<FolderId, Folder>,
     folder_order: Vec<FolderId>,
     #[serde(default)]
@@ -438,6 +443,7 @@ fn project_chunk(doc: &Document) -> Result<NewChunk, FileError> {
         display: doc.display(),
         project: doc.project(),
         device_links: doc.device_links(),
+        ignored: doc.ignored(),
         folders: doc.folders(),
         folder_order: doc.folder_order(),
         standard: doc.standard(),
@@ -653,6 +659,7 @@ fn merge_parsed(parsed: Vec<Result<Parsed, FileError>>) -> Result<(Document, Opt
                 doc.display = p.display;
                 doc.project = p.project;
                 doc.device_links = p.device_links;
+                doc.ignored = p.ignored;
                 doc.folders = p.folders;
                 doc.folder_order = p.folder_order;
                 doc.standard = p.standard;

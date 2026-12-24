@@ -213,46 +213,47 @@ fn name_of_connection_point(doc: &Document, t: ConnectionPointId) -> Option<Stri
     continuation_key(doc.aids.get(&a)?)
 }
 
-/// The terminals bridged to `t` inside its device.
+/// The terminals bridged to `t` inside its device, whichever of the two the bridge is read from.
 ///
-/// For a level terminal (key `.n`) the groups are those of the definitions of
-/// the symbols that show it, and only terminals of the same component with the **same label**
-/// (one position) are joined; any other connection point keeps the plain rule (the component's own
-/// definition, the whole device).
-///
-/// A connector pin (key `.s` or `.p`) uses the same rule: its half's definition
-/// bridges `.s` with `.p`, so pin `n` of the socket half joins pin `n` of the plug half, and only
-/// that.
+/// - Points of the component's own definition are joined as that definition bridges them, over the
+///   whole device.
+/// - A level terminal (key `.n`) or a connector pin (key `.s` or `.p`) is joined to points of the
+///   same component with the **same label** (one position) by the definitions of the symbols that
+///   show either of them: a connector half's definition bridges `.s` with `.p`, so pin `n` of the
+///   socket half joins pin `n` of the plug half, and only that. One of the two may be on no page,
+///   or shown by a symbol that bridges nothing.
 pub fn bridged(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
     let Some(term) = doc.connection_points.get(&t) else { return Vec::new() };
     let Some(key) = term.key.as_ref() else { return Vec::new() };
-    if key.as_def().is_none() {
-        let mut keys: BTreeSet<&PointKey> = BTreeSet::new();
-        for (_, r) in doc.representations_showing(t) {
-            if let Some(def) = doc.rep_definition(r) {
-                keys.extend(def.bridged_with(key));
-            }
+    let own = key.as_def().is_some();
+    let mut out: BTreeSet<ConnectionPointId> = BTreeSet::new();
+    // By the component's own definition: at least one of the two is a point of it.
+    let def = term.device().and_then(|d| doc.devices.get(&d)).and_then(|c| c.definition).and_then(|d| doc.definitions.get(&d));
+    let keys: BTreeSet<&PointKey> = def.into_iter().flat_map(|d| d.bridged_with(key)).filter(|k| own || k.as_def().is_some()).collect();
+    if !keys.is_empty() {
+        out.extend(doc.connection_points_of(term.owner).filter(|(_, x)| x.key.as_ref().is_some_and(|k| keys.contains(k))).map(|(id, _)| id));
+    }
+    // By the symbols showing `t`.
+    let keys = if own { BTreeSet::new() } else { shown_bridges(doc, t, key) };
+    if keys.iter().any(|k| k.as_def().is_some()) {
+        let there = |x: &crate::ConnectionPoint| x.label == term.label && x.key.as_ref().is_some_and(|k| keys.contains(k));
+        out.extend(doc.connection_points_of(term.owner).filter(|(_, x)| there(x)).map(|(id, _)| id));
+    }
+    // By those, or by the symbols showing the other.
+    for x in crate::document::index::referrers(&doc.index.position_points, &(term.owner, term.label.clone())) {
+        if let Some(k) = doc.connection_points.get(&x).and_then(|p| p.key.as_ref())
+            && (keys.contains(k) || shown_bridges(doc, x, k).contains(key))
+        {
+            out.insert(x);
         }
-        if keys.is_empty() {
-            return Vec::new();
-        }
-        return doc
-            .connection_points_of(term.owner)
-            .filter(|(id, x)| *id != t && x.label == term.label && x.key.as_ref().is_some_and(|k| keys.contains(k)))
-            .map(|(id, _)| id)
-            .collect();
     }
-    let Some(def) = term.device().and_then(|d| doc.devices.get(&d)).and_then(|c| c.definition).and_then(|d| doc.definitions.get(&d)) else {
-        return Vec::new();
-    };
-    if def.bridges.is_empty() {
-        return Vec::new();
-    }
-    let keys: BTreeSet<&PointKey> = def.bridged_with(key).collect();
-    if keys.is_empty() {
-        return Vec::new();
-    }
-    doc.connection_points_of(term.owner).filter(|(id, x)| *id != t && x.key.as_ref().is_some_and(|k| keys.contains(k))).map(|(id, _)| id).collect()
+    out.remove(&t);
+    out.into_iter().collect()
+}
+
+/// The keys the symbols showing point `t` (key `key`) bridge to it.
+fn shown_bridges<'a>(doc: &'a Document, t: ConnectionPointId, key: &'a PointKey) -> BTreeSet<&'a PointKey> {
+    doc.representations_showing(t).filter_map(|(_, r)| doc.rep_definition(r)).flat_map(|d| d.bridged_with(key)).collect()
 }
 
 /// About how many edges `node` has, read from the indexes without listing them.
@@ -591,21 +592,58 @@ impl Connectivity {
         }
     }
 
-    /// The level connection points a symbol representation shows when its definition has bridges: the nodes
-    /// whose bridge edges depend on it.
-    ///
-    /// When the definition cannot be read (the symbol's item was removed
-    /// earlier in the transaction, before its representation is unlinked), every `.`-key point
-    /// counts: a wider cut is only extra search, a missed one leaves mated pins joined.
-    pub(crate) fn bridged_shown(doc: &Document, r: &crate::Representation) -> Vec<ConnectionPointId> {
-        if doc.rep_definition(r).is_some_and(|d| d.bridges.is_empty()) {
+    /// The level and side points symbol representation `r` joins to others inside the device: the ones it shows, when
+    /// its definition (as `doc` has it) has bridges.
+    fn bridged_shown(doc: &Document, r: &crate::Representation) -> Vec<ConnectionPointId> {
+        if doc.rep_definition(r).is_none_or(|d| d.bridges.is_empty()) {
             return Vec::new();
         }
-        r.connection_points
-            .keys()
-            .filter(|t| doc.connection_points.get(t).and_then(|x| x.key.as_ref()).is_some_and(|k| k.as_def().is_none()))
-            .copied()
-            .collect()
+        let of_level = |t: &ConnectionPointId| doc.connection_points.get(t).and_then(|x| x.key.as_ref()).is_some_and(|k| k.as_def().is_none());
+        r.connection_points.keys().filter(|t| of_level(t)).copied().collect()
+    }
+
+    /// The points whose joins inside a device `op` may change, as `doc` has them: asked on the document before the op
+    /// (what it may cut) and on the one after (what it may join). A join inside a device is read from the device's
+    /// record, the symbols showing the point, their items and the items' definitions, so every op on one of those is
+    /// here, whatever order a transaction takes them in.
+    fn inside_points(doc: &Document, op: &Op) -> BTreeSet<ConnectionPointId> {
+        let mut out = BTreeSet::new();
+        let shown = |out: &mut BTreeSet<_>, r: &crate::Representation| out.extend(Self::bridged_shown(doc, r));
+        let of_device = |out: &mut BTreeSet<_>, d: crate::naming::id::DeviceId| out.extend(doc.connection_points_of(d).map(|(t, _)| t));
+        // Moved or relabelled, a symbol joins what it joined.
+        let definition = |i: &crate::Item| match &i.kind {
+            crate::ItemKind::Symbol(s) => Some(s.definition),
+            crate::ItemKind::Primitive(_) => None,
+        };
+        match op {
+            Op::ModifyRepresentation { before, after, .. }
+                if before.items == after.items && before.connection_points.keys().eq(after.connection_points.keys()) => {}
+            Op::ModifyItem { before, after, .. } if definition(before) == definition(after) => {}
+            Op::CreateDevice { id, .. } | Op::DeleteDevice { id, .. } | Op::SetDeviceDefinition { id, .. } => of_device(&mut out, *id),
+            Op::ModifyDevice { id, before, after } if before.definition != after.definition => of_device(&mut out, *id),
+            Op::LinkRepresentation { id, .. } | Op::ModifyRepresentation { id, .. } | Op::UnlinkRepresentation { id, .. } => {
+                if let Some(r) = doc.representations.get(id) {
+                    shown(&mut out, r);
+                }
+            }
+            Op::AddItem { id, .. } | Op::ModifyItem { id, .. } | Op::RemoveItem { id, .. } => {
+                for r in crate::document::index::referrers(&doc.index.item_reps, id).filter_map(|r| doc.representations.get(&r)) {
+                    shown(&mut out, r);
+                }
+            }
+            Op::EmbedDefinition { id, definition } | Op::RemoveDefinition { id, definition } if !definition.bridges.is_empty() => {
+                for d in doc.components_using(*id) {
+                    of_device(&mut out, d);
+                }
+                for item in crate::document::index::referrers(&doc.index.definition_items, id) {
+                    for r in crate::document::index::referrers(&doc.index.item_reps, &item).filter_map(|r| doc.representations.get(&r)) {
+                        shown(&mut out, r);
+                    }
+                }
+            }
+            _ => {}
+        }
+        out
     }
 
     /// The terminals of `component` (present ones).
@@ -625,12 +663,15 @@ impl Connectivity {
     /// | `CreateAid` / `DeleteAid` of a continuation | its name group added / its points cut from it |
     /// | `ModifyAid` changing a continuation's name key | cut from the old name group, joined to the new |
     /// | `SetProperty` conductor `wire_number`, `wire_number_fixed`, `potential` | the net's counts and the number index |
-    /// | `EmbedDefinition` / `RemoveDefinition` with bridges | its components' bridged terminals joined / cut |
-    /// | `SetDeviceDefinition` | its terminals cut, then joined under the new definition |
+    /// | `EmbedDefinition` / `RemoveDefinition` with bridges | the terminals of the components using it, and the level terminals its placed symbols show, joined / cut |
+    /// | `CreateDevice` / `DeleteDevice`, `SetDeviceDefinition`, `ModifyDevice` changing the definition | its terminals cut, then joined under the new definition |
     /// | `ModifyDevice` of a strip whose jumper bars changed | the terminals of each old jumper bar cut, of each new one joined |
-    /// | `LinkRepresentation` / `UnlinkRepresentation` / `ModifyItem` / `AddItem` / `RemoveItem` of a symbol whose definition has bridges | the level terminals it shows, and their position mates, joined / cut |
+    /// | `LinkRepresentation` / `ModifyRepresentation` / `UnlinkRepresentation`, `AddItem` / `ModifyItem` / `RemoveItem` of a symbol whose definition has bridges | the level terminals it shows cut as it was, joined as it is |
     /// | every other op | nothing |
     pub(crate) fn before_op(&mut self, doc: &Document, op: &Op) {
+        for t in Self::inside_points(doc, op) {
+            self.cut_around(doc, &Node::ConnectionPoint(t));
+        }
         match op {
             Op::DeleteWire { id, .. } => {
                 let wire = doc.wires.get(id).cloned();
@@ -644,12 +685,6 @@ impl Connectivity {
                 self.cut(&node);
                 for m in neighbors(doc, &node) {
                     self.cut(&m);
-                }
-            }
-            // Another definition may bridge other points.
-            Op::DeleteDevice { id, .. } | Op::SetDeviceDefinition { id, .. } => {
-                for t in Self::connection_points_of(doc, *id) {
-                    self.cut_around(doc, &t);
                 }
             }
             Op::DeleteAid { id, .. } => {
@@ -667,30 +702,6 @@ impl Connectivity {
                     let con = Contribution::of(c);
                     self.contribute(net, &con, false);
                     self.count_seq(&con, false);
-                }
-            }
-            Op::RemoveDefinition { id, definition } if !definition.bridges.is_empty() => {
-                for comp in doc.components_using(*id) {
-                    for t in Self::connection_points_of(doc, comp) {
-                        self.cut_around(doc, &t);
-                    }
-                }
-            }
-            // A bridged level symbol going (or changing) cuts its position's levels apart.
-            Op::UnlinkRepresentation { id, .. } => {
-                if let Some(r) = doc.representations.get(id) {
-                    for t in Self::bridged_shown(doc, r) {
-                        self.cut_around(doc, &Node::ConnectionPoint(t));
-                    }
-                }
-            }
-            // Removing a bridged symbol's item cuts too (its definition is
-            // still readable here; the unlink that follows may not see it).
-            Op::ModifyItem { id, .. } | Op::RemoveItem { id, .. } => {
-                if let Some((_, r)) = doc.representation_of_item(*id) {
-                    for t in Self::bridged_shown(doc, r) {
-                        self.cut_around(doc, &Node::ConnectionPoint(t));
-                    }
                 }
             }
             // The terminals a link joined are on the sides of a cut.
@@ -716,26 +727,19 @@ impl Connectivity {
 
     /// After `op` was applied to `doc`: what it joined. See [`Connectivity::before_op`].
     pub(crate) fn after_op(&mut self, doc: &Document, op: &Op) {
+        for t in Self::inside_points(doc, op) {
+            self.ensure(doc, Node::ConnectionPoint(t));
+        }
         match op {
             Op::CreateWire { id, .. } => self.ensure(doc, Node::Wire(*id)),
             Op::AddConnectionPoint { id, .. } => self.ensure(doc, Node::ConnectionPoint(*id)),
             Op::AddRoute { id, .. } | Op::ModifyRoute { id, .. } => self.ensure(doc, Node::Route(*id)),
-            Op::CreateDevice { id, .. } => {
-                for t in Self::connection_points_of(doc, *id) {
-                    self.ensure(doc, t);
-                }
-            }
             Op::CreateAid { id, aid } | Op::DeleteAid { id, aid } => {
                 self.name_groups(doc, continuation_key(aid));
                 if matches!(op, Op::CreateAid { .. }) {
                     for t in Self::connection_points_of(doc, *id) {
                         self.ensure(doc, t);
                     }
-                }
-            }
-            Op::SetDeviceDefinition { id, .. } => {
-                for t in Self::connection_points_of(doc, *id) {
-                    self.ensure(doc, t);
                 }
             }
             Op::ModifyAid { id, before, after } if continuation_key(before) != continuation_key(after) => {
@@ -753,31 +757,10 @@ impl Connectivity {
                     self.count_seq(&con, true);
                 }
             }
-            Op::EmbedDefinition { id, definition } if !definition.bridges.is_empty() => {
-                for comp in doc.components_using(*id) {
-                    for t in Self::connection_points_of(doc, comp) {
-                        self.ensure(doc, t);
-                    }
-                }
-            }
             Op::ModifyDevice { id, before, after } => {
                 let made = crate::connectivity::jumper_bars::changed(after, before);
                 for t in crate::connectivity::jumper_bars::connection_points_named(doc, *id, made) {
                     self.ensure(doc, Node::ConnectionPoint(t));
-                }
-            }
-            // A bridged level symbol joins its position's levels.
-            Op::LinkRepresentation { rep, .. } => {
-                for t in Self::bridged_shown(doc, rep) {
-                    self.ensure(doc, Node::ConnectionPoint(t));
-                }
-            }
-            // An item added after its representation was linked joins too.
-            Op::ModifyItem { id, .. } | Op::AddItem { id, .. } => {
-                if let Some((_, r)) = doc.representation_of_item(*id) {
-                    for t in Self::bridged_shown(doc, r) {
-                        self.ensure(doc, Node::ConnectionPoint(t));
-                    }
                 }
             }
             _ => {}
@@ -982,6 +965,7 @@ impl Connectivity {
         match op {
             Op::DeleteWire { id, .. } => self.ensure(doc, Node::Wire(*id)),
             Op::RemoveConnectionPoint { id, .. } => self.ensure(doc, Node::ConnectionPoint(*id)),
+            Op::RemoveRoute { id, .. } => self.ensure(doc, Node::Route(*id)),
             _ => self.after_op(doc, op),
         }
     }
@@ -1047,6 +1031,29 @@ impl Connectivity {
         let mut out: Vec<_> = self.nets.values().map(NetData::members).collect();
         out.sort();
         out
+    }
+
+    /// Whether this holds what `other` (a fresh build) does: [`Connectivity::differs_from`] without the words, in one
+    /// walk that pairs the nets off, for every merge and opening.
+    pub(crate) fn agrees_with(&self, other: &Connectivity) -> bool {
+        if !self.suspect.is_empty() || self.node_net.len() != other.node_net.len() || self.nets.len() != other.nets.len() {
+            return false;
+        }
+        // As many nets on both sides and each of ours in one of theirs: the pairs are one to one.
+        let mut pairs: HashMap<NetKey, NetKey> = HashMap::with_capacity(self.nets.len());
+        for (node, ours) in &self.node_net {
+            let Some(theirs) = other.node_net.get(node) else { return false };
+            if pairs.insert(*ours, *theirs).is_some_and(|t| t != *theirs) {
+                return false;
+            }
+        }
+        let same_nets = pairs.iter().all(|(a, b)| matches!((self.nets.get(a), other.nets.get(b)), (Some(x), Some(y)) if x == y));
+        let same_numbers =
+            self.by_number.len() == other.by_number.len()
+                && self.by_number.iter().zip(&other.by_number).all(|((k, a), (l, b))| {
+                    k == l && a.len() == b.len() && a.iter().all(|(net, n)| pairs.get(net).is_some_and(|t| b.get(t) == Some(n)))
+                });
+        pairs.len() == self.nets.len() && same_nets && same_numbers && self.seqs == other.seqs
     }
 
     /// Where this differs from `other` (a fresh build), in words; `None` when the nets, their

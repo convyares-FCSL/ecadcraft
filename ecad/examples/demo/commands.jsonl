@@ -154,9 +154,9 @@
 
 // The project's cable types (Settings ▸ Standards ▸ Cable types): three common ones; -W01 is the 4G1.5 one, so its
 // cores, size and colours come from its type.
-{"command":"setstyle","params":{"catalogue":"cable","new":true,"name":"H07RN-F 3G1.5","fields":{"size":"1.5","core_colours":"BN,BU,GNYE","gland":"M20"}}}
-{"command":"setstyle","params":{"catalogue":"cable","new":true,"name":"H07RN-F 4G1.5","fields":{"size":"1.5","core_colours":"BN,BK,GY,GNYE","gland":"M20"}}}
-{"command":"setstyle","params":{"catalogue":"cable","new":true,"name":"H07RN-F 5G2.5","fields":{"size":"2.5","core_colours":"BN,BK,GY,BU,GNYE","gland":"M25"}}}
+{"command":"setstyle","params":{"catalogue":"cable","new":true,"name":"H07RN-F 3G1.5","fields":{"size":"1.5","core_colours":"BN,BU,GNYE","outer_diameter":"10.5"}}}
+{"command":"setstyle","params":{"catalogue":"cable","new":true,"name":"H07RN-F 4G1.5","fields":{"size":"1.5","core_colours":"BN,BK,GY,GNYE","outer_diameter":"11.5"}}}
+{"command":"setstyle","params":{"catalogue":"cable","new":true,"name":"H07RN-F 5G2.5","fields":{"size":"2.5","core_colours":"BN,BK,GY,BU,GNYE","outer_diameter":"15"}}}
 {"command":"cableedit","params":{"cable":"$w1.cable","set":{"cable_type":"H07RN-F 4G1.5"}}}
 
 // ---------------------------------------------------------------- page 5: Panel layout of +CP1

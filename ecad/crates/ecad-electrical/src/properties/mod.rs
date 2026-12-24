@@ -313,14 +313,15 @@ pub fn box_section(
     }
     rows.push(box_temperature_row(doc, values));
     let computed = values.and_then(|x| x.location).and_then(|l| computed_inside(doc, l, tree));
-    if let Some(t) = computed {
+    if let Some((t, at_least)) = computed {
+        let t = crate::devices::ratings::dataset::fmt_num(round1(t));
         rows.push(Row::ro(
             COMPUTED_INSIDE_KEY,
             "Computed inside (\u{b0}C)",
-            format!("{} from Heat", crate::devices::ratings::dataset::fmt_num(round1(t))),
+            if at_least { format!("at least {t} from Heat") } else { format!("{t} from Heat") },
         ));
     }
-    let note = computed.and_then(|t| hotter_note(doc, values, t));
+    let note = computed.and_then(|(t, _)| hotter_note(doc, values, t));
     rows.push(box_style_row(doc, registry, b));
     let location = shape.as_ref().map_or(location, |s| crate::locations::label_of(s).0);
     if let Some(s) = &shape {
@@ -347,8 +348,9 @@ fn round1(t: f64) -> f64 {
 }
 
 /// The computed inside temperature of the enclosure at location `l` (Heat, worked out from the loads
-/// before derating), if it has one. `tree` is the kept load tree, if there is one.
-fn computed_inside(doc: &Document, l: ecad_model::LocationId, tree: Option<&crate::circuits::load_tree::LoadTree>) -> Option<f64> {
+/// before derating), if it has one, and whether it is at least that: a load's current is not known.
+/// `tree` is the kept load tree, if there is one.
+fn computed_inside(doc: &Document, l: ecad_model::LocationId, tree: Option<&crate::circuits::load_tree::LoadTree>) -> Option<(f64, bool)> {
     let e = doc.enclosures().iter().find(|(_, e)| e.location == l).map(|(id, _)| *id)?;
     let budgets = match tree {
         Some(t) => {
@@ -357,7 +359,8 @@ fn computed_inside(doc: &Document, l: ecad_model::LocationId, tree: Option<&crat
         }
         None => crate::panel::heat::budgets(doc),
     };
-    budgets.into_iter().find(|x| x.enclosure == e)?.inside()
+    let b = budgets.into_iter().find(|x| x.enclosure == e)?;
+    Some((b.inside()?, b.at_least()))
 }
 
 /// Whether location box `b` shows a computed inside temperature: its location has an enclosure.
@@ -787,6 +790,13 @@ fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model:
                 buttons.push(Button::RefGoto { source: sym, target: Some(t), label: format!("Go to {}", r.label_pair()) });
             }
         }
+    } else if let Some(lead) = dev.lead.filter(|_| dev.children.contains(&sym)) {
+        // A switch worked by hand: its first block, where the others go.
+        if lead != sym {
+            let value = devices::read::also_places(doc, &[lead]).join(", ");
+            rows.push(Row { place: DevicePlace::Shown, ..Row::ro("firstblock", "First block", value) });
+            buttons.push(Button::RefGoto { source: sym, target: Some(lead), label: "Go to first block".into() });
+        }
     } else if dev.children.contains(&sym) {
         let value = match dev.head.and_then(|h| doc.representations().get(&h)) {
             Some(h) => places.text(h.page, devices::classify::anchor(doc, h)),
@@ -795,6 +805,17 @@ fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model:
         rows.push(Row { place: DevicePlace::Shown, ..Row::ro("coil", "Coil", value) });
         if dev.head.is_some() {
             buttons.push(Button::RefGoto { source: sym, target: None, label: "Go to coil".into() });
+        }
+    }
+    // The device's other main symbols.
+    if !dev.children.contains(&sym) {
+        let also = devices::read::also_drawn(doc, c, sym);
+        let at = devices::read::also_places(doc, &also);
+        if !at.is_empty() {
+            rows.push(Row { place: DevicePlace::Shown, ..Row::ro("alsodrawn", "Also drawn on", at.join(", ")) });
+        }
+        for (t, place) in also.into_iter().zip(at) {
+            buttons.push(Button::RefGoto { source: sym, target: Some(t), label: format!("Go to {place}") });
         }
     }
 }
@@ -957,7 +978,7 @@ fn free_rows(props: Option<&ecad_model::Properties>, skip: &[&str]) -> Vec<Row> 
     props.into_iter().flatten().filter(|(k, _)| !skip.contains(&k.as_str())).map(|(k, v)| Row::rw(k, k, v.clone())).collect()
 }
 
-/// Rows of the wire section: Wire number, Fixed, Potential, Cross-section, Colour, and the read-only Net block.
+/// Rows of the wire section: Wire number, Fixed, Potential, Size, Colour, and the read-only Net block.
 /// A wire in no net shows its own values, with no Net block.
 fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
     use ecad_model::connectivity::wiring;
@@ -996,7 +1017,7 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
     let own_size = wire.and_then(|x| x.size).map(|s| s.to_string());
     let own_colours = wire.and_then(|x| x.colours.as_ref()).map(|c| c.shown(doc.settings().wiring.colour_style()));
     let rows = [
-        (crate::properties::commands::wires::SIZE, "Cross-section", own_size, &cs_default),
+        (crate::properties::commands::wires::SIZE, FieldId::WireSize.label(), own_size, &cs_default),
         (crate::properties::commands::wires::COLOURS, "Colour", own_colours, &colour_default),
     ];
     for (key, label, stored, default) in rows {

@@ -1,5 +1,5 @@
 //! Project ▸ Terminals' strip list: one row per terminal strip (its tag, description, where it is, its
-//! part, how many positions, levels, links and accessories it has). Selecting a strip shows its
+//! part, how many positions, levels, jumper bars and accessories it has). Selecting a strip shows its
 //! terminals in the plan under it and the strip itself in Properties, where it is edited as a device.
 //!
 //! **Update map.** Rebuilt from the kept report models' strips when their revision or the model build
@@ -19,7 +19,7 @@ pub const LOCATION: ColumnId = ColumnId(2);
 pub const FUNCTION: ColumnId = ColumnId(3);
 pub const POSITIONS: ColumnId = ColumnId(4);
 pub const LEVELS: ColumnId = ColumnId(5);
-pub const LINKS: ColumnId = ColumnId(6);
+pub const JUMPER_BARS: ColumnId = ColumnId(6);
 pub const ACCESSORIES: ColumnId = ColumnId(7);
 pub const SPARE: ColumnId = ColumnId(8);
 /// Its terminal plan page (a go-to).
@@ -36,7 +36,7 @@ pub fn columns() -> Vec<Column> {
         Column::read(FUNCTION.0, en!("cables.editor.function"), Width::Initial(110.0)).groupable(),
         Column::read(POSITIONS.0, en!("properties.positions"), Width::Initial(90.0)).align(Align::Right),
         Column::read(LEVELS.0, en!("terminal_strips.strips.levels"), Width::Initial(70.0)).align(Align::Right),
-        Column::read(LINKS.0, en!("terminal_strips.strips.links"), Width::Initial(70.0)).align(Align::Right),
+        Column::read(JUMPER_BARS.0, en!("terminal_strips.strips.jumper_bars"), Width::Initial(90.0)).align(Align::Right),
         Column::read(ACCESSORIES.0, en!("reports.panel.accessories"), Width::Initial(110.0)).align(Align::Right),
         Column::read(SPARE.0, en!("reports.headers.spare"), Width::Initial(90.0)).align(Align::Right),
         Column::read(PLAN.0, en!("terminal_strips.strips.plan_page"), Width::Initial(110.0)),
@@ -55,7 +55,7 @@ struct StripRow {
     plan: Option<(String, ecad_model::PageId)>,
     positions: usize,
     levels: u32,
-    links: usize,
+    jumper_bars: usize,
     accessories: usize,
     spare: usize,
 }
@@ -72,7 +72,7 @@ impl StripRow {
             plan: plan_page(doc, s.component).map(|pg| (book.number(doc, pg), pg)),
             positions: s.rows.iter().map(|r| r.label.as_str()).collect::<BTreeSet<_>>().len(),
             levels: s.rows.iter().map(|r| r.level).max().unwrap_or(1),
-            links: a.jumper_bars.len(),
+            jumper_bars: a.jumper_bars.len(),
             accessories,
             spare: s.spare + s.spare_pe,
         }
@@ -112,7 +112,7 @@ impl TableSource for StripsSource {
             PLAN => r.plan.as_ref().map_or(Cell::Empty, |(n, _)| Cell::go(n.clone())),
             POSITIONS => Cell::Number(r.positions as f64, ""),
             LEVELS => Cell::Number(f64::from(r.levels), ""),
-            LINKS => Cell::Number(r.links as f64, ""),
+            JUMPER_BARS => Cell::Number(r.jumper_bars as f64, ""),
             ACCESSORIES => Cell::Number(r.accessories as f64, ""),
             SPARE => Cell::Number(r.spare as f64, ""),
             _ => Cell::Empty,
@@ -218,7 +218,7 @@ pub(crate) fn detail(t: &crate::shell::app::App, c: DeviceId) -> Option<crate::w
             props: vec![
                 read(tr!("properties.positions"), r.positions.to_string()),
                 read(tr!("terminal_strips.strips.levels"), r.levels.to_string()),
-                read(tr!("terminal_strips.strips.links"), r.links.to_string()),
+                read(tr!("terminal_strips.strips.jumper_bars"), r.jumper_bars.to_string()),
                 read(tr!("reports.panel.accessories"), r.accessories.to_string()),
                 read(tr!("reports.headers.spare"), r.spare.to_string()),
             ],

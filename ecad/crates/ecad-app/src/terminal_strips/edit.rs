@@ -80,9 +80,9 @@ impl crate::shell::app::App {
         let common: Vec<u32> = bars.iter().copied().filter(|n| picked.iter().all(|r| on(r, *n))).collect();
         let size = |n: u32| self.dialogs.reports.iter().flat_map(|r| r.connection_points.source.strip_rows(strip)).filter(|(_, r)| on(r, n)).count();
         match common.as_slice() {
-            [] => Err(tr!("terminal_strips.edit.no_link_here")),
+            [] => Err(tr!("terminal_strips.edit.no_jumper_bar_here")),
             [one] => Ok(*one),
-            many => many.iter().copied().find(|n| size(*n) == picked.len()).ok_or(tr!("terminal_strips.edit.several_links_here")),
+            many => many.iter().copied().find(|n| size(*n) == picked.len()).ok_or(tr!("terminal_strips.edit.several_jumper_bars_here")),
         }
     }
 
@@ -99,9 +99,9 @@ impl crate::shell::app::App {
             (TerminalsRun::New, _) | (TerminalsRun::Renumber | TerminalsRun::Insert, Some(_)) => Ok(()),
             (_, None) => no(tr!("terminal_strips.edit.no_strip_yet")),
             (TerminalsRun::Accessory, Some(_)) => Ok(()),
-            (TerminalsRun::Link, Some((strip, _))) if self.picked_blocks(strip).len() < 2 => no(tr!("terminal_strips.edit.pick_two_to_link")),
-            (TerminalsRun::Link, Some(_)) => Ok(()),
-            (TerminalsRun::Unlink, Some((strip, _))) => self.picked_bar(strip).map(|_| ()).or_else(no),
+            (TerminalsRun::JumperBar, Some((strip, _))) if self.picked_blocks(strip).len() < 2 => no(tr!("terminal_strips.edit.pick_two_to_join")),
+            (TerminalsRun::JumperBar, Some(_)) => Ok(()),
+            (TerminalsRun::RemoveJumperBar, Some((strip, _))) => self.picked_bar(strip).map(|_| ()).or_else(no),
             (TerminalsRun::MoveUp | TerminalsRun::MoveDown, Some((_, Some((_, Picked::Position(_)))))) => Ok(()),
             (TerminalsRun::MoveUp | TerminalsRun::MoveDown, Some(_)) => no(tr!("terminal_strips.edit.pick_a_terminal_first")),
         }
@@ -129,14 +129,14 @@ impl crate::shell::app::App {
                 self.ribbon.accessories = true;
                 return;
             }
-            TerminalsRun::Link => {
+            TerminalsRun::JumperBar => {
                 let positions = Some(WordsParam::Text(self.picked_positions(strip)));
-                return self.link_edited(picked.map(|(k, _)| k), JumperParams { strip: Some(strip), positions, ..JumperParams::default() });
+                return self.jumper_bar_edited(picked.map(|(k, _)| k), JumperParams { strip: Some(strip), positions, ..JumperParams::default() });
             }
-            TerminalsRun::Unlink => {
+            TerminalsRun::RemoveJumperBar => {
                 let Ok(n) = self.picked_bar(strip) else { return };
                 let jumper_bar = Some(JumperBarParam { strip: Some(strip), n: Some(u64::from(n)) });
-                return self.link_edited(picked.map(|(k, _)| k), JumperParams { jumper_bar, delete: Some(true), ..JumperParams::default() });
+                return self.jumper_bar_edited(picked.map(|(k, _)| k), JumperParams { jumper_bar, delete: Some(true), ..JumperParams::default() });
             }
         };
         self.edit_position(strip, picked, edit);
@@ -189,7 +189,7 @@ impl crate::shell::app::App {
     }
 
     /// Run `jumper`; a refusal shows at the row picked.
-    fn link_edited(&mut self, row: Option<BlockKey>, params: JumperParams) {
+    fn jumper_bar_edited(&mut self, row: Option<BlockKey>, params: JumperParams) {
         let done = self.call::<Jumper>(params);
         self.position_edited(row, done.err().map(|e| e.to_string()));
     }

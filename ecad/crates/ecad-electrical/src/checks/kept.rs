@@ -7,13 +7,14 @@
 use super::cables::{cable_checks_in, reference_checks};
 use super::devices::component_checks_in;
 use super::grid::{Cell, Grid};
-use super::miswired::{dead_ends, device_shorts, on_twice, strip_links, strips_on};
+use super::miswired::{connectors_on, dead_ends, device_shorts, on_twice, strip_links, strips_on};
 use super::nets::{aid_checks, conductor_checks, connection_point_checks, net_checks, page_checks, route_checks};
 use std::collections::BTreeSet;
 
 use ecad_model::naming::numbering::Places;
 use ecad_model::{Document, NetKey, PageId};
 
+use crate::checks::choice::{Choice, IgnoredRow, tally};
 use crate::checks::*;
 use crate::circuits::kept::Kept;
 use crate::circuits::load_tree::LoadTree;
@@ -35,6 +36,8 @@ pub struct Checks {
     /// Rows by severity (errors, warnings, info), kept by [`Checks::set`] (the badge reads
     /// them; nothing recounts the rows).
     counts: [usize; 3],
+    /// What the project turned off and ignored: [`Checks::rows`] and the counts leave those rows out.
+    choice: Choice,
     /// Bumped only when some row actually changed (an update that re-checked subjects and found
     /// the same rows leaves it), for views that show the rows themselves (the Release dialog).
     pub changed: u64,
@@ -50,7 +53,7 @@ impl Checks {
     pub fn build_with(
         doc: &Document, tol: f64, m: &dyn Look, registry: &ecad_model::registry::data::Registry, rating: &Kept, power: &LoadTree,
     ) -> Self {
-        let mut ch = Checks { off: ecad_model::document::sheet::checks_off_pages(doc), ..Checks::default() };
+        let mut ch = Checks { off: ecad_model::document::sheet::checks_off_pages(doc), choice: Choice::of(doc), ..Checks::default() };
         for r in doc.routes().keys() {
             ch.grid.insert(doc, *r);
         }
@@ -132,21 +135,24 @@ impl Checks {
         if same {
             return;
         }
-        for c in &v {
-            if let Some(n) = self.counts.get_mut(c.severity() as usize) {
-                *n += 1;
-            }
-        }
+        let add = tally(v.iter().filter(|c| self.choice.is_open(c)));
         let old = if v.is_empty() { self.by_key.remove(&key) } else { self.by_key.insert(key, v) };
-        for c in old.iter().flatten() {
-            if let Some(n) = self.counts.get_mut(c.severity() as usize) {
-                *n = n.saturating_sub(1);
-            }
+        let gone = tally(old.iter().flatten().filter(|c| self.choice.is_open(c)));
+        for ((n, add), gone) in self.counts.iter_mut().zip(add).zip(gone) {
+            *n = (*n + add).saturating_sub(gone);
         }
         self.changed += 1;
     }
 
-    /// Rows by severity: (errors, warnings, info). O(1): kept by every change.
+    /// Take the project's choice again: what is off or ignored may differ. The rows stay as they are.
+    fn set_choice(&mut self, doc: &Document) {
+        let Some(choice) = self.choice.changed(doc) else { return };
+        self.choice = choice;
+        self.counts = tally(self.rows());
+        self.changed += 1;
+    }
+
+    /// The open rows by severity: (errors, warnings, info). O(1): kept by every change.
     pub fn counts(&self) -> (usize, usize, usize) {
         (self.counts[0], self.counts[1], self.counts[2])
     }
@@ -181,18 +187,23 @@ impl Checks {
         self.set(Key::Project, row.into_iter().collect());
     }
 
-    /// Every row, in no particular order.
+    /// Every open row, in no particular order: none of a check that is off, none that is ignored.
     pub fn rows(&self) -> impl Iterator<Item = &Check> {
-        self.by_key.values().flatten()
+        self.by_key.values().flatten().filter(|c| self.choice.is_open(c))
     }
 
-    /// How many rows.
+    /// The ignored rows, with their reasons.
+    pub fn ignored(&self) -> impl Iterator<Item = IgnoredRow> {
+        self.by_key.values().flatten().filter_map(|c| self.choice.as_ignored(c))
+    }
+
+    /// How many open rows.
     pub fn len(&self) -> usize {
-        self.by_key.values().map(Vec::len).sum()
+        self.counts.iter().sum()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.by_key.is_empty()
+        self.len() == 0
     }
 
     /// The rows sorted in book order.
@@ -216,6 +227,7 @@ impl Checks {
                 Checks { revision: self.revision + 1, changed: self.changed + 1, ..Checks::build_with(doc, tol, m, registry, kept, power.tree()) };
             return;
         }
+        self.set_choice(doc);
         // Geometry first: the grid must hold the new routes before any route is re-checked.
         let mut routes = scope.routes.clone();
         for r in &scope.routes {
@@ -298,9 +310,11 @@ impl Checks {
                 }
             }
         }
-        // Wiring across a device follows its points' nets: a device with two points on a net checked again, one
-        // touched itself, and one that had a row (the wire that made it may be gone).
+        // Wiring across a device follows its points' nets: a device with two points on a net checked again, a connector
+        // with one, a device touched itself or at a point, and one that had a row (the wire that made it may be gone).
         let mut miswired: BTreeSet<DeviceId> = scope.devices.clone();
+        miswired.extend(scope.connection_points.iter().filter_map(|t| doc.connection_points().get(t)?.device()));
+        miswired.extend(nets.iter().filter_map(|id| conn.net(*id)).flat_map(|n| connectors_on(doc, n)));
         miswired.extend(nets.iter().filter_map(|id| conn.net(*id)).flat_map(|n| on_twice(doc, n)));
         miswired.extend(self.by_key.keys().filter_map(|k| if let Key::Miswired(c) = k { Some(*c) } else { None }));
         for c in &miswired {

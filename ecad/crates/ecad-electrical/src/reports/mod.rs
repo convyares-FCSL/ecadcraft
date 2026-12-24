@@ -141,6 +141,8 @@ pub enum Owner {
     Enclosure(EnclosureId),
     /// A drawn rail or trunking run, by its part, its cut length in metres.
     PanelItem(PanelItemId),
+    /// The gland at one end of a cable, by its gland type's part, one piece.
+    Gland(CableId, crate::cables::Side),
 }
 
 impl Owner {
@@ -148,7 +150,7 @@ impl Owner {
     pub fn device(self) -> Option<DeviceId> {
         match self {
             Owner::Device(c) => Some(c),
-            Owner::Loose(_) | Owner::Enclosure(_) | Owner::PanelItem(_) => None,
+            Owner::Loose(_) | Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) => None,
         }
     }
 
@@ -156,14 +158,14 @@ impl Owner {
     pub fn loose(self) -> Option<LoosePartId> {
         match self {
             Owner::Loose(l) => Some(l),
-            Owner::Device(_) | Owner::Enclosure(_) | Owner::PanelItem(_) => None,
+            Owner::Device(_) | Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) => None,
         }
     }
 }
 
-/// The key an entry is grouped by on the BOM (part): maker, part number, description, compared
-/// case-insensitively, and the unit (pieces, metres and packs of each size never add up); an entry with no
-/// part number is a group of its own.
+/// The key a BOM row is grouped by: one part is one manufacturer's one part number, whatever each device calls it, and one
+/// unit (pieces, metres and packs of each size never add up). With no manufacturer to tell two parts with one number
+/// apart, the description must agree too; an entry with no part number is a group of its own.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct PartKey(String, String, String, Option<(Owner, u8)>, Counts);
 
@@ -180,6 +182,29 @@ impl PartKey {
     fn alone(&self, own: (Owner, u8)) -> PartKey {
         PartKey(self.0.clone(), self.1.clone(), self.2.clone(), Some(own), self.4)
     }
+
+    /// The key of what `maker` sells as `part_number`; `None` with no part number.
+    fn of(maker: &Option<String>, part_number: &Option<String>, description: &Option<String>, counts: Counts) -> Option<PartKey> {
+        let number = part_number.as_deref()?.trim().to_string();
+        Some(match maker.as_deref().map(str::trim).filter(|m| !m.is_empty()) {
+            Some(m) => PartKey(m.to_string(), number, String::new(), None, counts),
+            None => PartKey(String::new(), number, lower(description), None, counts),
+        })
+    }
+}
+
+impl Counts {
+    fn of(metres: bool, pack: Option<ecad_model::objects::loose_part::Pack>) -> Counts {
+        match (metres, pack) {
+            (true, _) => Counts::Metres,
+            (false, Some(p)) => Counts::Packs(p.get()),
+            (false, None) => Counts::Pieces,
+        }
+    }
+}
+
+fn lower(v: &Option<String>) -> String {
+    v.as_deref().unwrap_or("").to_lowercase()
 }
 
 /// One BOM entry, a line of a part set or an item.
@@ -191,10 +216,12 @@ pub struct Entry {
     pub line: u8,
     /// The device's tag (empty for an item).
     pub tag: String,
-    /// An item's tags: the devices it lies across (a busbar's), in order; empty for anything else.
+    /// An item's tags: the devices it lies across (a busbar's), in order, or the cable it is on (a gland's); empty for anything else.
     pub spans: Vec<String>,
     pub location: Option<String>,
     pub description: Option<String>,
+    /// Whether `description` is the part's own words, not its device's or its symbol's.
+    pub described: bool,
     pub maker: Option<String>,
     pub part_number: Option<String>,
     pub article_number: Option<String>,
@@ -222,27 +249,24 @@ impl Entry {
         !matches!(self.owner, Owner::Device(_))
     }
     /// Its grouping key. Drawn runs and enclosures with no part number group by their description
-    /// (`DIN rail TS35 × 7.5`), so their lengths still add up; any other entry with none is alone.
+    /// (`DIN rail TS35 × 7.5`), so their lengths still add up, and so do glands of one maker and size; any other entry
+    /// with none is alone.
     fn part_key(&self) -> PartKey {
-        let low = |v: &Option<String>| v.as_deref().unwrap_or("").to_lowercase();
-        let counts = match (self.metres, self.pack) {
-            (true, _) => Counts::Metres,
-            (false, Some(p)) => Counts::Packs(p.get()),
-            (false, None) => Counts::Pieces,
-        };
-        match (&self.part_number, self.owner) {
-            (Some(_), _) => PartKey(low(&self.maker), low(&self.part_number), low(&self.description), None, counts),
-            (None, Owner::Enclosure(_) | Owner::PanelItem(_)) => PartKey(String::new(), String::new(), low(&self.description), None, counts),
-            (None, _) => PartKey(String::new(), String::new(), low(&self.description), Some((self.owner, self.line)), counts),
-        }
+        let counts = Counts::of(self.metres, self.pack);
+        PartKey::of(&self.maker, &self.part_number, &self.description, counts).unwrap_or_else(|| {
+            let own = match self.owner {
+                Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) => None,
+                Owner::Device(_) | Owner::Loose(_) => Some((self.owner, self.line)),
+            };
+            PartKey(self.maker.clone().unwrap_or_default(), String::new(), lower(&self.description), own, counts)
+        })
     }
     fn loc_key(&self) -> LocKey {
         loc_key(self.location.as_deref())
     }
     fn sort(&self) -> EntrySort {
         if self.is_item() {
-            let low = |v: &Option<String>| v.as_deref().unwrap_or("").to_lowercase();
-            (true, (low(&self.description), 0, low(&self.part_number)), self.owner, self.line)
+            (true, (lower(&self.description), 0, lower(&self.part_number)), self.owner, self.line)
         } else {
             (false, tag_key(&self.tag), self.owner, self.line)
         }
@@ -372,7 +396,7 @@ pub struct CableRow {
     pub drawn: bool,
     /// Each end's planned function and location as shown (`=PUMP +CAB1`), from, to.
     pub planned: [Option<String>; 2],
-    /// Each end's gland, its own, its cable type's or the one chosen for its diameter, from, to.
+    /// Each end's gland size, picked or chosen by the rule, from, to.
     pub glands: [Option<String>; 2],
     /// Its shield word, its own or its cable type's (`none` shown as absent).
     pub shield: Option<String>,
@@ -412,6 +436,19 @@ impl Agreed {
             Agreed::All(v) => v,
             Agreed::Differ(_) => "?",
         }
+    }
+
+    /// The value two rows of one part share, `a` of the devices `a_tags` and `b` of `b_tags`, or which have which.
+    fn both(a: Option<Agreed>, a_tags: &[String], b: Option<Agreed>, b_tags: &[String], label: &str) -> Option<Agreed> {
+        if a == b && !matches!(a, Some(Agreed::Differ(_))) {
+            return a;
+        }
+        let head = format!("{label} differs: ");
+        let words = |v: &Option<Agreed>, tags: &[String]| match v {
+            Some(Agreed::Differ(w)) => w.trim_start_matches(&head).trim_end_matches('.').to_string(),
+            other => format!("{} ({})", other.as_ref().map_or("none", Agreed::text), tags.join(", ")),
+        };
+        Some(Agreed::Differ(format!("{head}{}, {}.", words(&a, a_tags), words(&b, b_tags))))
     }
 }
 
@@ -456,6 +493,44 @@ pub struct BomRow {
 pub(crate) const EACH: &str = "each";
 
 impl BomRow {
+    /// The part it buys ([`PartKey::of`]).
+    fn part_key(&self) -> Option<PartKey> {
+        PartKey::of(&self.maker, &self.part_number, &self.description, Counts::of(self.metres, self.pack))
+    }
+
+    /// Takes in `r`, a row that buys the same part: the quantities add up, and a value the two do not share is `?`.
+    fn take_in(&mut self, r: BomRow) {
+        match self.qty.checked_add(r.qty) {
+            Some(q) => self.qty = q,
+            None => self.overflow = true,
+        }
+        self.overflow |= r.overflow;
+        self.article = Agreed::both(self.article.take(), &self.tags, r.article, &r.tags, FieldId::PartOrderCode.label());
+        self.supplier = Agreed::both(self.supplier.take(), &self.tags, r.supplier, &r.tags, FieldId::PartSupplier.label());
+        let words: BTreeSet<&'static str> = self.ratings.iter().chain(&r.ratings).map(|(w, _)| *w).collect();
+        let of = |v: &[(&'static str, Agreed)], w: &str| v.iter().find(|(x, _)| *x == w).map(|(_, a)| a.clone());
+        self.ratings = words
+            .into_iter()
+            .filter_map(|w| {
+                let label = bom::rating_column_label(w);
+                Some((w, Agreed::both(of(&self.ratings, w), &self.tags, of(&r.ratings, w), &r.tags, label)?))
+            })
+            .collect();
+        self.tags.extend(r.tags);
+        self.tags.sort_by(|a, b| locations::natural_key(a).cmp(&locations::natural_key(b)).then(a.cmp(b)));
+        self.tags.dedup();
+        for c in r.devices {
+            if !self.devices.contains(&c) {
+                self.devices.push(c);
+            }
+        }
+        self.entries.extend(r.entries);
+        self.item &= r.item;
+        if self.accessory != r.accessory {
+            self.accessory = None;
+        }
+    }
+
     /// What its quantity counts: `m`, a pack (`pack of 10`), else `each`, on the page and in the CSV alike.
     pub fn unit_text(&self) -> String {
         match (self.metres, self.pack) {
@@ -810,10 +885,6 @@ impl Scope {
                 if key == ecad_model::connectivity::wiring::WIRE_CATEGORY || key == ecad_model::connectivity::wiring::NUMBER_CORES_KEY {
                     self.all_wires = true;
                 }
-                // The project's glands reach every cable's row.
-                if key == crate::defaults::wires::CABLE_GLANDS.key {
-                    self.cables.extend(doc.cables().keys().copied());
-                }
                 // The registry's `terminal_block.*` defaults reach strips the same way.
                 if area == ecad_model::naming::keys::Area::TerminalBlock {
                     self.strip_keys.insert(key.to_string());
@@ -854,12 +925,14 @@ impl Scope {
                     self.all_wires = true;
                 }
             }
-            // A cable type's cores, shield and gland reach its users' rows.
+            // A cable type's cores, shield, armour and diameter reach its users' rows.
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Cable, id, .. } => {
                 self.cables.extend(crate::styles::cable::users(doc, id));
             }
+            // A gland type may be chosen for any cable.
+            Effect::Style { catalogue: ecad_model::StyleCatalogue::Gland, .. } => self.cables.extend(doc.cables().keys().copied()),
             // Other style records and the standard header change no report row.
-            Effect::Standard { .. } | Effect::FieldRule { .. } => self.rules = true,
+            Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice => self.rules = true,
             Effect::Style { .. } => {}
             Effect::ConnectionPoint { id, before, after } => {
                 self.devices.extend(before.iter().chain(after.iter()).filter_map(|t| t.device()));
@@ -995,7 +1068,7 @@ impl Scope {
                 }
             }
             for (id, p) in doc.loose_parts() {
-                if p.location.is_some_and(|l| self.renamed.contains(&l.hex())) {
+                if p.location.is_some_and(|l| self.renamed.contains(&l.hex())) || p.function.is_some_and(|f| self.renamed.contains(&f.hex())) {
                     self.loose.insert(*id);
                 }
             }
@@ -1070,17 +1143,6 @@ fn subs_has(subs: &bom::Subs, s: &str) -> bool {
     }
 }
 
-/// Whether `page` exists and is drawn from the report models.
-/// A half row's group (as for devices): maker, part number, description, compared
-/// without case; a half with no part number is a group of its own (its connector and tag).
-type HalfKey = (String, String, String, Option<(DeviceId, String)>);
-
-fn half_key(r: &BomRow) -> HalfKey {
-    let low = |v: &Option<String>| v.as_deref().unwrap_or("").to_lowercase();
-    let own = if r.part_number.is_some() { None } else { r.devices.first().copied().zip(r.tags.first().cloned()) };
-    (low(&r.maker), low(&r.part_number), low(&r.description), own)
-}
-
 /// Connector `c`'s BOM rows, one per drawn half, each at its half's stored
 /// location.
 fn connector_rows(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Vec<BomRow> {
@@ -1100,34 +1162,67 @@ fn connector_rows(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Vec<BomR
         .collect()
 }
 
-/// Half rows grouped as device rows are: by location and part, or by part with
-/// their locations counted; a half with no part number is a row of its own.
-fn group_halves<'a>(rows: impl Iterator<Item = &'a BomRow>, group: Group) -> Vec<BomRow> {
-    let low = |v: &Option<String>| v.as_deref().unwrap_or("").to_lowercase();
-    type Key = (String, String, String, String, usize);
-    let mut groups: BTreeMap<Key, (BomRow, BTreeMap<LocKey, usize>)> = BTreeMap::new();
-    for (i, r) in rows.enumerate() {
-        let loc = if group == Group::Location { r.location.clone().unwrap_or_default() } else { String::new() };
-        let own = if r.part_number.is_some() { 0 } else { i + 1 };
-        let key = (loc, low(&r.maker), low(&r.part_number), low(&r.description), own);
-        let e = groups.entry(key).or_insert_with(|| (BomRow { qty: Qty(0), tags: Vec::new(), devices: Vec::new(), ..r.clone() }, BTreeMap::new()));
-        e.0.qty = Qty(e.0.qty.0.saturating_add(Qty::ONE.0));
-        e.0.tags.extend(r.tags.iter().cloned());
-        e.0.devices.extend(r.devices.iter().copied());
-        *e.1.entry(loc_key(r.location.as_deref())).or_default() += 1;
-    }
-    groups
-        .into_values()
-        .map(|(mut r, locs)| {
-            if group == Group::Part {
-                let words: Vec<String> = locs.iter().map(|(k, n)| format!("{} \u{d7}{n}", if k.0 { "?".to_string() } else { k.2.clone() })).collect();
-                r.location = Some(words.join(", "));
-            }
-            r
-        })
-        .collect()
+/// A BOM row still to be put with the others that buy its part: the group it is listed in (a location, a function, …)
+/// and, where one row serves several locations, how many of its entries each has.
+struct Piece<K> {
+    group: K,
+    at: BTreeMap<LocKey, usize>,
+    row: BomRow,
 }
 
+impl<K> Piece<K> {
+    /// The row with its locations and their counts as its location: `+CP1 ×2, +FIELD ×1`.
+    fn with_locations(self) -> BomRow {
+        let words: Vec<String> = self.at.iter().map(|(k, n)| format!("{} \u{d7}{n}", if k.0 { "?" } else { k.2.as_str() })).collect();
+        BomRow { location: Some(words.join(", ")), ..self.row }
+    }
+}
+
+/// One row per part in each group, whatever it is bought for (devices, a strip's terminals and accessories, connector
+/// halves, items), each where its first piece stood. A row with no part number stays its own.
+fn one_row_per_part<K: Ord + Clone>(pieces: impl IntoIterator<Item = Piece<K>>) -> Vec<Piece<K>> {
+    let mut out: Vec<Piece<K>> = Vec::new();
+    let mut place: BTreeMap<(K, PartKey), usize> = BTreeMap::new();
+    for p in pieces {
+        let Some(key) = p.row.part_key() else {
+            out.push(p);
+            continue;
+        };
+        let at = *place.entry((p.group.clone(), key)).or_insert(out.len());
+        match out.get_mut(at) {
+            Some(first) => {
+                first.row.take_in(p.row);
+                for (k, n) in p.at {
+                    *first.at.entry(k).or_default() += n;
+                }
+            }
+            None => out.push(p),
+        }
+    }
+    out
+}
+
+/// The nested layout's half rows: one per location and part, its tags and connectors side by side (each half's part
+/// lines follow it).
+fn group_halves<'a>(rows: impl Iterator<Item = &'a BomRow>) -> Vec<BomRow> {
+    let mut groups: BTreeMap<(LocKey, Option<PartKey>, usize), BomRow> = BTreeMap::new();
+    for (i, r) in rows.enumerate() {
+        let part = r.part_key();
+        let own = if part.is_some() { 0 } else { i + 1 };
+        let e = groups.entry((loc_key(r.location.as_deref()), part, own)).or_insert_with(|| BomRow {
+            qty: Qty(0),
+            tags: Vec::new(),
+            devices: Vec::new(),
+            ..r.clone()
+        });
+        e.qty = Qty(e.qty.0.saturating_add(Qty::ONE.0));
+        e.tags.extend(r.tags.iter().cloned());
+        e.devices.extend(r.devices.iter().copied());
+    }
+    groups.into_values().collect()
+}
+
+/// Whether `page` exists and is drawn from the report models.
 fn needs_reports(doc: &Document, page: PageId) -> bool {
     doc.page_order().contains(&page) && crate::pages::generated::kind_of(doc, page).is_some_and(ecad_model::GenKind::needs_reports)
 }
@@ -1292,13 +1387,6 @@ pub fn accessory_fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, 
         Fix::ConnectorNextPin(t) => vec![("Move to next free".to_string(), "pinlabel", json!({"connection_point": t.hex(), "to": "next"}))],
         Fix::SetPins(c, n) => {
             vec![(format!("Set pins to {n}"), "setprop", json!({"device": c.hex(), "key": crate::connectors::PINS_KEY, "value": n.to_string()}))]
-        }
-        Fix::IgnoreConnector(c, k) => {
-            vec![(
-                "Ignore".to_string(),
-                "setprop",
-                json!({"device": c.hex(), "key": format!("{}{}", crate::connectors::IGNORE_PREFIX, k.name()), "value": "yes"}),
-            )]
         }
         _ => Vec::new(),
     }

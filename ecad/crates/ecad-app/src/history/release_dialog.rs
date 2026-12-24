@@ -263,6 +263,11 @@ impl ReleaseDialog {
             }
             ui.add_space(space::S);
             prim::caption(ui, tr!("history.release_dialog.check_caption"));
+            if let Some(said) = left_out_note(&v.left_out) {
+                let r = ui.add(egui::Label::new(RichText::new(&said).small()).wrap());
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
+                prim::author_id(&r, LEFT_OUT);
+            }
             if v.groups.is_empty() {
                 prim::note(ui, crate::text::label(NOTHING_OPEN), Tone::Ok);
             }
@@ -398,6 +403,25 @@ impl ReleaseDialog {
         }
         out
     }
+}
+
+/// The line that says what the check leaves out.
+pub(crate) const LEFT_OUT: &str = "ecad.release.left_out";
+
+/// What the check leaves out by choice: `Not listed: 3 rows ignored; 2 checks off (Open end, Fill)`. The release's
+/// record keeps it.
+fn left_out_note(left: &ecad_model::document::project::ChecksLeftOut) -> Option<String> {
+    let ignored = (left.ignored > 0).then(|| tr!("history.release_dialog.rows_ignored", n = u64::from(left.ignored)));
+    let off = (!left.off.is_empty()).then(|| {
+        let names: Vec<String> = left.off.iter().map(|k| crate::checks::kind_words(*k)).collect();
+        format!("{} ({})", tr!("history.release_dialog.checks_off", n = left.off.len() as u64), names.join(", "))
+    });
+    let potentials = (!left.potentials.is_empty()).then(|| {
+        let names: Vec<&str> = left.potentials.iter().map(|p| p.as_str()).collect();
+        format!("{} ({})", tr!("history.release_dialog.potentials_not_checked", n = names.len() as u64), names.join(", "))
+    });
+    let said: Vec<String> = ignored.into_iter().chain(off).chain(potentials).collect();
+    (!said.is_empty()).then(|| tr!("history.release_dialog.not_listed", what = said.join("; ")))
 }
 
 /// The height of the check's rows.

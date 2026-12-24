@@ -15,7 +15,7 @@
 //!   not say what feeds the loads. The loads past them do ([`super::load::NetLoads::supplies`]), by what each side of a
 //!   load reaches, traced back to a named potential ([`of_load`]): a line and the neutral, wherever the neutral runs,
 //!   single-phase at the line-to-neutral voltage; three lines, three-phase at the line-to-line voltage; two lines,
-//!   single-phase at the line-to-line voltage, which two lines of a single-phase supply (split phase) do not have typed.
+//!   single-phase at the line-to-line voltage, that of a single-phase supply (split phase) too, when it is typed.
 //!   Loads that differ, or that do not say, give nothing.
 //! - Three switched lines traced back to three lines of a three-phase supply are three-phase, whatever is on each. What
 //!   each line of such a cable drops is [`super::worst_line`]'s.
@@ -32,7 +32,7 @@ use ecad_model::Word as _;
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind, net_potential};
 use ecad_model::objects::wire::{CircuitInputs, SupplySystem};
-use ecad_model::{CableId, ConnectionPointId, Document, NetKey, Node};
+use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, NetKey, Node};
 
 use super::circuit::NoDrop;
 use super::load::NetLoads;
@@ -187,7 +187,10 @@ fn potentials_give(doc: &Document, nets: &[NetKey], cores: &Cores, loads: &NetLo
     }
     // One line of a single-phase supply with no neutral core may still feed a load between two such lines.
     let lone = matches!(cores.supply, Some(Supply::Ac1 { .. })) && !nets.iter().any(|n| is_return(doc, *n));
+    // On split phase it says nothing by itself: the load may be at either voltage.
+    let split = matches!(cores.supply, Some(Supply::Ac1 { line_to_line: Some(_), .. }));
     if let Some(g) = &cores.given
+        && !(lone && split)
         && !(lone && lines.iter().all(|n| !loads.supplies(*n).is_empty()))
     {
         return Ok(g.clone());
@@ -261,7 +264,7 @@ fn fed_from(doc: &Document, n: NetKey) -> Vec<NetKey> {
 }
 
 /// What a load connected to `nets`, one for each of its sides, is supplied with: [`of_nets`] of where they come from,
-/// and between two lines of a three-phase supply, single-phase at its line-to-line voltage. None when it cannot be told.
+/// and between two lines of one supply, single-phase at its line-to-line voltage. None when it cannot be told.
 pub(crate) fn of_load(doc: &Document, nets: impl IntoIterator<Item = NetKey>) -> Option<Given> {
     let mut from: BTreeSet<NetKey> = BTreeSet::new();
     let mut lost = false;
@@ -276,14 +279,35 @@ pub(crate) fn of_load(doc: &Document, nets: impl IntoIterator<Item = NetKey>) ->
         [(a, supply), (b, other)] if !lost && !on.neutral && supply == other => {
             let volts = match supply {
                 Supply::Ac3 { line_to_line, .. } => Ok(line_to_line.0),
-                // Two lines of a split-phase supply: the voltage between them is not typed.
-                Supply::Ac1 { .. } => Err(NoDrop::LineVoltage),
+                Supply::Ac1 { line_to_line, .. } => line_to_line.map(|v| v.0).ok_or(NoDrop::LineVoltage),
                 Supply::Dc { .. } => return None,
             };
             Some(Given { between: Some([a.clone(), b.clone()]), ..Given::new(volts, "ac1", format!("{a}\u{2013}{b}")) })
         }
         _ => None,
     })
+}
+
+/// The voltage between the two lines device `c` is connected to, or that it is not typed; none for a device that is not
+/// connected to two lines and nothing else.
+pub(crate) fn between_lines(doc: &Document, c: DeviceId) -> Option<Result<f64, NoDrop>> {
+    let conn = doc.connectivity();
+    let on = |t: ConnectionPointId| conn.net_of(&Node::ConnectionPoint(t));
+    let mut nets: BTreeSet<NetKey> = crate::checks::miswired::sides_of_load(doc, c).into_iter().filter_map(on).collect();
+    if nets.is_empty() {
+        let own = doc.connection_points_of(c).filter(|(_, p)| p.role != Some(ecad_model::PointRole::Output) && !p.protective_earth);
+        nets = own.filter_map(|(t, _)| on(t)).collect();
+    }
+    of_load(doc, nets).filter(|g| g.between.is_some()).map(|g| g.volts)
+}
+
+/// Whether the volt drop of subject `s` is checked: no line it is on, or is traced back to, is left out of the checks.
+pub(crate) fn is_checked(doc: &Document, s: RatedSubject) -> bool {
+    doc.settings().wiring.potentials.iter().all(|p| p.checked)
+        || !nets_of(doc, s)
+            .into_iter()
+            .flat_map(|n| fed_from(doc, n))
+            .any(|n| is_line(doc, n) && row_of(doc, n).flatten().is_some_and(|p| !p.checked))
 }
 
 /// The line potentials with a supply typed among some nets, in the table's order, and whether a return is among them.

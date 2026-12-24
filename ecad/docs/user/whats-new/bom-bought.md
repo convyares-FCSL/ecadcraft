@@ -7,5 +7,5 @@
   rather than the device's function text.
 - The ruled BOM page's columns and their order are a project setting, **BOM page columns** (`bom.page.columns`), and
   the supplier part number column is headed **Supplier Part No**.
-- A strip's jumper bars are counted as the bars bought: links that meet are one run, and runs are cut from whole bars
-  (two 10-way bars, not one per link).
+- A strip's jumper bars are counted as the bars bought: bars that meet are one run, and runs are cut from whole bars
+  (two 10-way bars, not one per jumper bar).

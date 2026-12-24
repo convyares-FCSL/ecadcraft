@@ -90,6 +90,13 @@ pub enum BomEntry {
         /// The enclosure.
         enclosure: ecad_model::EnclosureId,
     },
+    /// The gland at one end of a cable.
+    Gland {
+        /// The cable.
+        cable: CableId,
+        /// Its end: `from` (the cabinet end) or `to` (the field end).
+        end: String,
+    },
     /// A drawn rail or trunking run, in metres of its cut length.
     Run {
         /// The rail or trunking run.
@@ -105,7 +112,7 @@ pub struct BomRowIds {
     /// An accessory row: the accessory it counts (`end_stop`, `jumper`…).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accessory: Option<String>,
-    /// An accessory row: its strip.
+    /// An accessory row: its strip, when the row is one strip's (else `devices`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub strip: Option<DeviceId>,
     /// What it counts.
@@ -120,9 +127,10 @@ pub(crate) fn bom_ids(o: &ReportModels, group: Group, nested: bool) -> Vec<BomRo
     o.bom_with(group, nested)
         .iter()
         .map(|r| {
-            // An accessory row names its item and its strip.
-            let (accessory, strip) = match (r.accessory, r.devices.first()) {
-                (Some(a), Some(c)) => (Some(a.to_string()), Some(*c)),
+            // An accessory row names its item, and its strip when it is one strip's.
+            let (accessory, strip) = match (r.accessory, r.devices.as_slice()) {
+                (Some(a), [c]) => (Some(a.to_string()), Some(*c)),
+                (Some(a), _) => (Some(a.to_string()), None),
                 _ => (None, None),
             };
             let entries = r
@@ -136,6 +144,7 @@ pub(crate) fn bom_ids(o: &ReportModels, group: Group, nested: bool) -> Vec<BomRo
                         reports::Owner::Loose(item) => BomEntry::Item { item, sub },
                         reports::Owner::Enclosure(enclosure) => BomEntry::Enclosure { enclosure },
                         reports::Owner::PanelItem(panel_item) => BomEntry::Run { panel_item },
+                        reports::Owner::Gland(cable, side) => BomEntry::Gland { cable, end: side.word().to_string() },
                     }
                 })
                 .collect();

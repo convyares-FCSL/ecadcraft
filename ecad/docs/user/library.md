@@ -106,7 +106,7 @@ Right-click a placed copy ▸ **Edit symbol** (the device wheel's top-left slot)
 in the Library. Editing a built-in makes a project copy that remembers its source.
 
 Saving an edit of a symbol with placed copies opens **Before saving** under the canvas: one row per
-placed copy and what changes there. A copy where the change would lose a connection (a wired point
+placed copy, by page and then by tag, and what changes there. A copy where the change would lose a connection (a wired point
 removed) is a **clash**: its row is red, names the wire, and is unticked. Choose which copies to
 update and **Save**: the new version and the updates are one undo step.
 

@@ -78,3 +78,52 @@ fn read_only_disables_every_checks_control() {
     }
     assert!(crate::common::get_by_key(&h, checks::APPLY).accesskit_node().is_disabled());
 }
+
+/// Every check there is has its switch under one of the groups, whatever is added to the list of checks.
+#[test]
+fn every_check_has_a_switch() {
+    use ecad_model::objects::checks::{CheckGroup, CheckKind};
+    let mut h = build(new_app(), None);
+    // Tall, so no group's list is scrolled.
+    h.set_size(eframe::egui::vec2(1920.0, 2400.0));
+    h.state_mut().open_settings(Section::Checks);
+    let mut missing: std::collections::BTreeSet<CheckKind> = CheckKind::ALL.iter().copied().collect();
+    for g in CheckGroup::ALL {
+        h.state_mut().settings.checks.picked = checks::Picked::Checks(g);
+        h.run_steps(3);
+        missing.retain(|k| h.query_by_id(&format!("ecad.settings.checks.on.{}", k.name())).is_none());
+    }
+    assert!(missing.is_empty(), "{missing:?}");
+}
+
+/// A switch changes the level chosen, the project standing over its standard, and Reset takes the level's choice away.
+#[test]
+fn a_switch_changes_the_project_or_its_standard() {
+    use ecad_model::objects::checks::{CheckKind, CheckSwitches};
+    let mut h = build(new_app(), None);
+    h.set_size(eframe::egui::vec2(1920.0, 1080.0));
+    ok(&mut h, r#"standard {"new": "Works standard"}"#);
+    h.state_mut().open_settings(Section::Checks);
+    h.run_steps(4);
+    let k = CheckKind::LoadShorted;
+    let (switch, reset) = (format!("ecad.settings.checks.on.{}", k.name()), format!("ecad.settings.checks.on.reset.{}", k.name()));
+    let at = |h: &mut H| {
+        let d = doc(h);
+        (d.standard().unwrap().checks.clone(), d.settings().checks.clone())
+    };
+    let only = |on: bool| CheckSwitches::from([(k, on)]);
+    let before = head(&mut h);
+    h.state_mut().settings.checks.at_standard = true;
+    h.run_steps(2);
+    click(&mut h, &switch);
+    assert_eq!(at(&mut h), (only(false), CheckSwitches::new()));
+    assert_eq!(head(&mut h), before + 1, "one transaction");
+    h.state_mut().settings.checks.at_standard = false;
+    h.run_steps(2);
+    click(&mut h, &switch);
+    assert_eq!(at(&mut h), (only(false), only(true)), "on here, over the standard's off");
+    click(&mut h, &reset);
+    assert_eq!(at(&mut h), (only(false), CheckSwitches::new()));
+    ok(&mut h, "u");
+    assert_eq!(at(&mut h), (only(false), only(true)));
+}

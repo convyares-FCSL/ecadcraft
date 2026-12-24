@@ -262,7 +262,7 @@ fn address_overlap_and_unpin() {
     let rows = checks_of(&mut p.h, "address-overlap");
     assert!(!rows.is_empty());
     assert!(rows.iter().any(|r| r.to_string().contains("-A05 inputs") && r.to_string().contains("overlap -A03 inputs")), "{rows:?}");
-    assert!(rows.iter().all(|r| !r.to_string().contains(&p.rack.hex())), "{rows:?}");
+    assert!(rows.iter().all(|r| !r["object"].to_string().contains(&p.rack.hex())), "{rows:?}");
     rows_have_a_way_out(&mut p.h, "address-overlap");
     step(&mut p.h, "plcaddress", json!({"card": c["-A05"].hex(), "start": null}));
     assert!(checks_of(&mut p.h, "address-overlap").is_empty());

@@ -15,9 +15,10 @@
 
 use std::collections::BTreeMap;
 
+use ecad_model::document::project::ChecksLeftOut;
 use ecad_model::{Document, Op, Transaction};
 
-use crate::checks::{Check, Severity};
+use crate::checks::{Check, Listed, Severity};
 use crate::reports::{Cell, Table};
 
 ecad_model::word_enum! {
@@ -156,23 +157,53 @@ pub fn folder_name(rev: &str) -> String {
     format!("Rev {rev}")
 }
 
-/// `checks.csv`: `Severity, Group, Kind, Where, What, Accepted`.
-pub fn checks_table(doc: &Document, rows: &[Check], accepted: bool) -> Table {
+/// What a release's checks did not say, in words: `3 rows ignored; 2 checks off: Unnumbered wires, Open end;
+/// 1 potential not checked: L2`. `None` when
+/// they said everything.
+pub fn left_out_words(left: &ChecksLeftOut) -> Option<String> {
+    let ignored = match left.ignored {
+        0 => None,
+        1 => Some("1 row ignored".to_string()),
+        n => Some(format!("{n} rows ignored")),
+    };
+    let names: Vec<&str> = left.off.iter().map(|k| k.words()).collect();
+    let off = match names.as_slice() {
+        [] => None,
+        [one] => Some(format!("1 check off: {one}")),
+        many => Some(format!("{} checks off: {}", many.len(), many.join(", "))),
+    };
+    let names: Vec<&str> = left.potentials.iter().map(|p| p.as_str()).collect();
+    let potentials = match names.as_slice() {
+        [] => None,
+        [one] => Some(format!("1 potential not checked: {one}")),
+        many => Some(format!("{} potentials not checked: {}", many.len(), many.join(", "))),
+    };
+    let said: Vec<String> = ignored.into_iter().chain(off).chain(potentials).collect();
+    (!said.is_empty()).then(|| said.join("; "))
+}
+
+/// `checks.csv`: `Severity, Group, Kind, Where, What, Accepted, Ignored, Reason`: the open rows by group, then the ignored
+/// ones, then a line for each check that is off and each potential left out.
+pub fn checks_table(doc: &Document, listed: &Listed, left: &ChecksLeftOut, accepted: bool) -> Table {
     let cell = |t: &str| Cell { text: t.to_string(), flag: None };
-    let mut out: Vec<(Group, Vec<Cell>)> = rows
-        .iter()
-        .map(|c| {
-            let g = group_of(c);
-            let acc = if accepted && c.severity() == Severity::Error { "yes" } else { "" };
-            (g, vec![cell(c.severity().name()), cell(g.words()), cell(c.kind.words()), cell(&c.locator(doc)), cell(&c.which()), cell(acc)])
-        })
-        .collect();
+    let line = |c: &Check, acc: &str, ignored: &str, reason: &str| {
+        let g = group_of(c);
+        let cells = [c.severity().name(), g.words(), c.kind.words(), &c.locator(doc), &c.which(), acc, ignored, reason].map(cell).to_vec();
+        (g, cells)
+    };
+    let mut out: Vec<(Group, Vec<Cell>)> =
+        listed.open.iter().map(|c| line(c, if accepted && c.severity() == Severity::Error { "yes" } else { "" }, "", "")).collect();
     out.sort_by_key(|(g, _)| *g);
-    Table {
-        names: Vec::new(),
-        headers: vec!["Severity", "Group", "Kind", "Where", "What", "Accepted"],
-        rows: out.into_iter().map(|(_, r)| r).collect(),
-    }
+    let mut ignored: Vec<_> = listed.ignored.iter().map(|r| line(&r.check, "", "yes", r.reason.as_deref().unwrap_or_default())).collect();
+    ignored.sort_by_key(|(g, _)| *g);
+    out.extend(ignored);
+    let mut rows: Vec<Vec<Cell>> = out.into_iter().map(|(_, r)| r).collect();
+    rows.extend(left.off.iter().map(|k| [k.severity().name(), "", k.words(), "", "This check is off", "", "", ""].map(cell).to_vec()));
+    rows.extend(left.potentials.iter().map(|p| {
+        let what = format!("{p} is left out of the checks on supplies and joins");
+        ["", "", "Potential not checked", "", what.as_str(), "", "", ""].map(cell).to_vec()
+    }));
+    Table { names: Vec::new(), headers: vec!["Severity", "Group", "Kind", "Where", "What", "Accepted", "Ignored", "Reason"], rows }
 }
 
 /// The refusal for errors in `rows` without `accept: "errors"`, placed in `doc`.
@@ -258,7 +289,7 @@ pub struct Slot {
 }
 
 fn bom(_: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
-    Some(o.bom_table(crate::reports::Group::Location))
+    Some(o.bom_table_with(crate::reports::Group::Location, o.view.clone(), true))
 }
 fn wires(_: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
     Some(o.wire_table())

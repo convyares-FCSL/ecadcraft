@@ -13,11 +13,22 @@ impl ReportModels {
     }
 
     /// The BOM as a table in `view`, its columns [`BomColumn::columns`]. `csv`: `Qty` a plain number and a
-    /// `Unit` column, a `Line` column in the nested layout; otherwise `Qty` reads `5.6 m`.
+    /// `Unit`, a `Pack size` and a `Function` column, a `Line` column in the nested layout; otherwise `Qty` reads `5.6 m`.
     pub fn bom_table_with(&self, group: Group, view: BomView, csv: bool) -> Table {
         let nested = view.nested && group == Group::Location;
         let columns = BomColumn::columns(group, &view, csv);
-        Table::of_columns(&columns, self.bom_with(group, nested), |c, r| c.cell(r, &self.row_who(r), csv)).with_names(&columns, &self.field_names)
+        Table::of_columns(&columns, self.bom_with(group, nested), |c, r| c.cell(self, r, &self.row_who(r), csv))
+            .with_names(&columns, &self.field_names)
+    }
+
+    /// The functions of the devices and items BOM row `r` counts, each once: `=FAN, =PUMP`.
+    pub(super) fn functions_of(&self, r: &BomRow) -> String {
+        let items = r.entries.iter().filter_map(|(owner, _)| match owner {
+            Owner::Loose(id) => self.item_functions.get(id).map(String::as_str),
+            _ => None,
+        });
+        let all: BTreeSet<&str> = r.devices.iter().filter_map(|c| self.devices.get(c)?.function.value.as_deref()).chain(items).collect();
+        all.into_iter().collect::<Vec<_>>().join(", ")
     }
 
     /// Who a row's `?` hover names: the first tag, `Line 2 of -K03` for a nested line, or the item.
@@ -97,7 +108,7 @@ impl ReportModels {
                 "Clamp 1 core",
                 "Clamp 1 wire",
                 "Terminal",
-                "Bridge",
+                "Jumper bars, bridges",
                 "Clamp 2 wire",
                 "Clamp 2 cable",
                 "Clamp 2 core",
@@ -141,7 +152,7 @@ impl ReportModels {
                     let mut row = vec![Cell::ok(s.tag.clone()), Cell::ok(r.state())];
                     row.extend(std::iter::repeat_n(Cell::default(), 3));
                     row.push(Cell::ok(if pe_mark { format!("{} PE{marker}", r.shown) } else { format!("{}{marker}", r.shown) }));
-                    row.push(Cell::ok(s.bridge_cell(ri)));
+                    row.push(Cell::ok(s.joins_cell(ri)));
                     row.extend(std::iter::repeat_n(Cell::default(), 5));
                     t.rows.push(row);
                     go.push(None);
@@ -171,10 +182,10 @@ impl ReportModels {
                         side(c1, |c| c.target.clone(), "A loose far end."),
                         cable(c1),
                         core(c1),
-                        side(c1, |c| c.wire.clone(), "The wire has no number."),
+                        side(c1, crate::terminal_strips::strip_model::SideCell::number_shown, "The wire has no number."),
                         Cell::ok(if pe_mark { format!("{label} PE") } else { label }),
-                        Cell::ok(if i == 0 { s.bridge_cell(ri) } else { String::new() }),
-                        side(c2, |c| c.wire.clone(), "The wire has no number."),
+                        Cell::ok(if i == 0 { s.joins_cell(ri) } else { String::new() }),
+                        side(c2, crate::terminal_strips::strip_model::SideCell::number_shown, "The wire has no number."),
                         cable(c2),
                         core(c2),
                         side(c2, |c| c.target.clone(), "A loose far end."),
@@ -188,32 +199,36 @@ impl ReportModels {
     }
 
     /// The terminal plan as the release writes it (the `terminal-block-plan` slot): one line per
-    /// position and conductor of every strip in tag order, columns named by `stripplan`'s keys;
-    /// an absent value is an empty cell.
+    /// position and conductor of every strip in tag order, each clamp with the cable and core that land on it; an
+    /// absent value is an empty cell.
     pub fn terminal_block_plan_csv(&self) -> Table {
         let style = self.style;
         let mut t = Table {
             names: Vec::new(),
             headers: vec![
-                "tag",
-                "location",
-                "offered",
-                "label",
-                "type",
-                "state",
-                "clamp1_target",
-                "clamp1_wire",
-                "bridge_group",
-                "clamp2_wire",
-                "cable",
-                "core",
-                "clamp2_target",
-                "place",
-                "kind",
-                "accessory",
-                "gap",
-                "marker",
-                "jumper_bars",
+                "Strip",
+                FieldId::DeviceLocation.label(),
+                FieldId::StripOffer.label(),
+                "Terminal",
+                "Terminal type",
+                "State",
+                "Clamp 1 target",
+                "Clamp 1 cable",
+                "Clamp 1 core",
+                "Clamp 1 wire",
+                "Bridges",
+                "Clamp 2 wire",
+                "Clamp 2 cable",
+                "Clamp 2 core",
+                "Clamp 2 target",
+                "Place",
+                "Row",
+                "Accessory",
+                "Accessory at",
+                FieldId::PartMaker.label(),
+                FieldId::PartNumber.label(),
+                "Marker",
+                "Jumper bars",
             ],
             rows: Vec::new(),
         };
@@ -226,9 +241,12 @@ impl ReportModels {
                         let mut row =
                             vec![Cell::ok(s.tag.clone()), opt(s.location.as_ref()), Cell::ok(s.offer.map(|o| o.text()).unwrap_or_default())];
                         row.extend([Cell::default(), Cell::default(), Cell::ok("accessory")]);
-                        row.extend(std::iter::repeat_n(Cell::default(), 7));
-                        row.push(Cell::ok(s.acc.gap_part(acc, gap_pe(s, gap)).cloned().unwrap_or_else(|| "?".into())));
-                        row.extend([Cell::ok("accessory"), Cell::ok(acc.key()), Cell::ok(gap), Cell::default(), Cell::default()]);
+                        row.extend(std::iter::repeat_n(Cell::default(), 10));
+                        row.extend([Cell::ok("accessory"), Cell::ok(acc.words()), Cell::ok(gap)]);
+                        let pe = gap_pe(s, gap);
+                        row.push(opt(s.acc.gap_maker(acc, pe)));
+                        row.push(Cell::ok(s.acc.gap_part(acc, pe).cloned().unwrap_or_else(|| "?".into())));
+                        row.extend([Cell::default(), Cell::default()]);
                         t.rows.push(row);
                         continue;
                     }
@@ -251,6 +269,9 @@ impl ReportModels {
                 for i in 0..lines {
                     let (c1, c2) = (r.clamp(1).get(i), r.clamp(2).get(i));
                     let label = if i == 0 { r.shown.clone() } else { format!("{}\u{2032}", r.shown) };
+                    let cable = |c: Option<&crate::terminal_strips::strip_model::SideCell>| {
+                        Cell::ok(c.and_then(|c| c.cable.as_ref()).map(|(_, t)| t.clone().unwrap_or_else(|| "?".into())).unwrap_or_default())
+                    };
                     t.rows.push(vec![
                         Cell::ok(s.tag.clone()),
                         opt(s.location.as_ref()),
@@ -259,14 +280,18 @@ impl ReportModels {
                         Cell::ok(r.ty.type_word()),
                         Cell::ok(r.state()),
                         opt(c1.and_then(|c| c.target.as_ref())),
+                        cable(c1),
+                        opt(c1.and_then(|c| c.core.as_ref())),
                         opt(c1.and_then(|c| c.wire.as_ref())),
                         Cell::ok(if i == 0 { bridges.join("; ") } else { String::new() }),
                         opt(c2.and_then(|c| c.wire.as_ref())),
-                        Cell::ok(c2.or(c1).and_then(|c| c.cable.as_ref()).map(|(_, t)| t.clone().unwrap_or_else(|| "?".into())).unwrap_or_default()),
-                        opt(c2.or(c1).and_then(|c| c.core.as_ref())),
+                        cable(c2),
+                        opt(c2.and_then(|c| c.core.as_ref())),
                         opt(c2.and_then(|c| c.target.as_ref())),
                         Cell::ok(if i == 0 { r.place.as_ref().map(|p| p.text(style)).unwrap_or_default() } else { String::new() }),
-                        Cell::ok("terminal_block"),
+                        Cell::ok("terminal"),
+                        Cell::default(),
+                        Cell::default(),
                         Cell::default(),
                         Cell::default(),
                         Cell::ok(marker),
@@ -279,10 +304,23 @@ impl ReportModels {
     }
 
     /// The cable schedule as the release writes it (the `cable-schedule` slot): every cable in
-    /// tag order with its cores (`cablecores`' keys: `label`, `state`, `wire`, `from`, `to`), an
+    /// tag order with its cores, an
     /// over core after the offered ones; an absent value is an empty cell.
     pub fn cable_schedule_csv(&self) -> Table {
-        let mut t = Table { names: Vec::new(), headers: vec!["cable", "type", "offer", "label", "state", "wire", "from", "to"], rows: Vec::new() };
+        let mut t = Table {
+            names: Vec::new(),
+            headers: vec![
+                "Cable",
+                FieldId::CableType.label(),
+                FieldId::TypeCores.label(),
+                "Core",
+                "State",
+                FieldId::WireNumber.label(),
+                "From",
+                "To",
+            ],
+            rows: Vec::new(),
+        };
         for r in self.cables() {
             let head = [
                 Cell::ok(r.tag.clone().unwrap_or_default()),

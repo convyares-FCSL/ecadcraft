@@ -37,7 +37,7 @@ pub(crate) fn accessory_checks(s: &crate::terminal_strips::strip_model::StripDat
             } else {
                 Sentence::new("{strip}: {accessories} after {label}, but {strip} has no position {label}")
             }
-            .with("strip", s.tag.clone())
+            .with("strip", Fill::own(s.tag.clone()))
             .with("accessories", Fill::Words(words))
             .with("label", label),
             fix: Some(Fix::AccessoryOrphan(s.component, u16::try_from(i).unwrap_or(u16::MAX))),
@@ -55,7 +55,7 @@ pub(crate) fn accessory_checks(s: &crate::terminal_strips::strip_model::StripDat
                 at: go.map(|(_, a)| a),
                 object: obj(first),
                 said: Sentence::new("{strip}: jumper bar {bar} crosses the partition after {at}")
-                    .with("strip", s.tag.clone())
+                    .with("strip", Fill::own(s.tag.clone()))
                     .with("bar", l.text.clone())
                     .with("at", at.clone()),
                 fix: Some(Fix::JumperBarAcrossPartition(s.component, n, u16::try_from(i).unwrap_or(u16::MAX))),
@@ -68,7 +68,7 @@ pub(crate) fn accessory_checks(s: &crate::terminal_strips::strip_model::StripDat
                 at: go.map(|(_, a)| a),
                 object: obj(first),
                 said: Sentence::new("{strip}: jumper bar {bar} names {names}, which {strip} does not have")
-                    .with("strip", s.tag.clone())
+                    .with("strip", Fill::own(s.tag.clone()))
                     .with("bar", l.text.clone())
                     .with("names", l.missing.join(", ")),
                 fix: Some(Fix::JumperBarOrphan(s.component, n)),

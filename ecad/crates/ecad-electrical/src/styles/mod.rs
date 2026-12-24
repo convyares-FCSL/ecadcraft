@@ -1,4 +1,4 @@
-//! The rules' style catalogues (wire, page, cable, rating table, heat transfer) and what spans every catalogue,
+//! The rules' style catalogues (wire, page, cable, gland, rating table, heat transfer) and what spans every catalogue,
 //! the look's text, location and frame catalogues too (`ecad_drawing_style::catalogues`): finding
 //! a style by name, who uses a style, the pages a style change touches, and the checks a written
 //! record passes. A catalogue's mechanism (fields, built-ins, how a field resolves) is
@@ -18,6 +18,7 @@
 
 use std::collections::BTreeSet;
 
+use ecad_model::objects::parts::{PartLine, PartRef};
 use ecad_model::objects::styles::{self as ms, MAX_STYLES_PER_CATALOGUE, StyleBody, StyleCatalogue, StyleLayer, StyleRecord, StyleRef};
 use ecad_model::{Document, ObjectRef, Op, PageId, Subject, Word};
 
@@ -30,6 +31,7 @@ use crate::CmdError;
 pub mod cable;
 pub(crate) mod checks;
 pub mod commands;
+pub mod gland;
 pub mod heattransfer;
 pub mod page;
 pub mod ratingtable;
@@ -41,6 +43,7 @@ pub static CATALOGUES: &[&Catalogue] = &[
     &wire::CATALOGUE,
     &page::CATALOGUE,
     &cable::CATALOGUE,
+    &gland::CATALOGUE,
     &ratingtable::CATALOGUE,
     &heattransfer::CATALOGUE,
 ];
@@ -83,6 +86,15 @@ pub fn users(doc: &Document, cat: &Catalogue, id: &StyleRef) -> Count {
     if cat.catalogue == StyleCatalogue::Cable {
         c.explicit = doc.style_users(cable::CABLE_TYPE, &value).count();
     }
+    // So is a gland picked on a cable's end.
+    if cat.catalogue == StyleCatalogue::Gland {
+        c.explicit = doc.style_users(gland::PICKED, &value).count();
+        let chosen = |k: &ecad_model::CableId| {
+            let at = |side| matches!(crate::cables::glands::at(doc, *k, side), Some(crate::cables::glands::AtEnd::Chosen(g)) if g == *id);
+            crate::cables::Side::BOTH.into_iter().any(at)
+        };
+        c.implicit = doc.cables().keys().filter(|k| chosen(k)).count();
+    }
     for entry in (cat.choices)() {
         c.explicit += doc.style_users(entry.key, &value).count();
         c.implicit += (cat.implicit)(doc, entry, id);
@@ -108,6 +120,9 @@ pub fn explicit_users(doc: &Document, cat: &Catalogue, id: &StyleRef) -> Vec<(&'
     // A cable's type is its field (cables have no registry level).
     if cat.catalogue == StyleCatalogue::Cable {
         out.extend(doc.style_users(cable::CABLE_TYPE, &value).map(|o| (cable::CABLE_TYPE, o)));
+    }
+    if cat.catalogue == StyleCatalogue::Gland {
+        out.extend(doc.style_users(gland::PICKED, &value).map(|o| (gland::PICKED, o)));
     }
     for entry in (cat.choices)() {
         out.extend(doc.style_users(entry.key, &value).map(|o| (entry.key, o)));
@@ -172,6 +187,15 @@ pub fn check_record(doc: &Document, cat: &Catalogue, id: &StyleRef, layer: Style
     if let Some(why) = crate::circuits::check_style(cat.catalogue, r) {
         return Err(CmdError::refused(why));
     }
+    // A gland type's diameters, each as set here or as inherited.
+    if let StyleBody::Gland(g) = &r.body {
+        let mm = |own: Option<ecad_model::geometry::units::Mm>, key| {
+            own.map(|v| v.0).or_else(|| gland::text(doc, id, key).and_then(|t| cable::outer_diameter(&t)))
+        };
+        if let Some(why) = gland::wrong_range(mm(g.diameter_from, gland::DIAMETER_FROM), mm(g.diameter_to, gland::DIAMETER_TO)) {
+            return Err(CmdError::refused(why));
+        }
+    }
     // One category per potential.
     if let Some(pid) = r.body.wire().and_then(|w| w.potential)
         && let Some(other) = wire::WireDraws::new(doc).for_potential(pid).filter(|o| *o != id)
@@ -202,6 +226,65 @@ pub fn with_fields(
         (cat.set)(&mut r.body, k, v.as_deref()).map_err(|e| CmdError::refused(e.0))?;
     }
     Ok(r)
+}
+
+/// The keys of a style's part ([`PartLine`]), in the words the lists use.
+pub(crate) const PART_KEYS: [&str; 5] = ["maker", "part_number", "supplier", "article_number", "description"];
+
+/// The text part field `key` of `part` holds.
+pub(crate) fn part_text<'a>(part: &'a PartLine, key: &str) -> Option<&'a str> {
+    match key {
+        "maker" => part.maker(),
+        "part_number" => part.part_number(),
+        "supplier" => part.supplier(),
+        "article_number" => part.order_code(),
+        "description" => part.description.as_ref().map(|v| v.as_str()),
+        _ => None,
+    }
+}
+
+/// Set part field `key` of `part` (blank or `None` clears it); a part with nothing left is `None`. Any field may be
+/// blank: completeness is a Check.
+///
+/// # Errors
+/// Text the field does not take, in words.
+pub(crate) fn set_part_text(part: &mut Option<PartLine>, key: &str, value: Option<&str>) -> Result<(), CmdError> {
+    fn text_of<const N: usize>(key: &str, v: Option<&str>) -> Result<Option<ecad_model::naming::text::Text<N>>, CmdError> {
+        v.map(ecad_model::naming::text::Text::new).transpose().map_err(|e| CmdError::refused(format!("{key}: {e}")))
+    }
+    let v = value.map(str::trim).filter(|v| !v.is_empty());
+    let mut line = part.take().unwrap_or_default();
+    let blank = || PartRef { company: None, part_number: None };
+    match key {
+        "description" => line.description = text_of(key, v)?,
+        "maker" | "part_number" => {
+            let mut r = line.made_by.take().unwrap_or_else(blank);
+            *(if key == "maker" { &mut r.company } else { &mut r.part_number }) = text_of(key, v)?;
+            line.made_by = (!r.is_blank()).then_some(r);
+        }
+        _ => {
+            let mut r = line.bought_from.take().unwrap_or_else(blank);
+            *(if key == "supplier" { &mut r.company } else { &mut r.part_number }) = text_of(key, v)?;
+            line.bought_from = (!r.is_blank()).then_some(r);
+        }
+    }
+    *part = (!line.is_blank()).then_some(line);
+    Ok(())
+}
+
+/// A style's part, each field as `text` gives it for its key.
+pub(crate) fn part_line(text: impl Fn(&str) -> Option<String>) -> PartLine {
+    let part = |key: &str| text(key).and_then(|v| v.parse().ok());
+    let side = |company: &str, number: &str| {
+        let r = PartRef { company: part(company), part_number: part(number) };
+        (!r.is_blank()).then_some(r)
+    };
+    PartLine {
+        made_by: side("maker", "part_number"),
+        bought_from: side("supplier", "article_number"),
+        description: text("description").and_then(|v| v.parse().ok()),
+        ..PartLine::default()
+    }
 }
 
 /// A record body that is not of the catalogue whose `set` was given it, in words.

@@ -12,6 +12,8 @@
 //!     contactor of its own (a reversing starter's motor side). Those are **to check**.
 //!   - A potential with no kind and no supply, with any other: to check.
 //!   - Returns with each other or with an earth: said by the net's own note, not here.
+//! - A potential left out of the checks is read as not named: what joins it to another has no row, and what joins two
+//!   others through it still has.
 //! - A bar straight across a pole of a device is that device's row ([`super::miswired`]), not one here.
 
 use ecad_model::connectivity::supply::Supply;
@@ -84,12 +86,12 @@ impl Parts {
                 }
                 for (id, _) in doc.ends_at(t) {
                     if let Some(wire) = doc.wires().get(&id).filter(|_| bridge_of(doc, id).is_none()) {
-                        named.extend(wire.potential.filter(|p| w.by_id(*p).is_some()));
+                        named.extend(wire.potential.filter(|p| w.by_id(*p).is_some_and(|p| p.checked)));
                         next.extend(wire.ends);
                     }
                 }
                 if let Some(key) = doc.connection_points().get(&t).and_then(|x| x.owner.aid()).and_then(|a| crate::continuations::name_of(doc, a)) {
-                    named.extend(w.potential(&key).map(|p| p.id));
+                    named.extend(w.potential(&key).filter(|p| p.checked).map(|p| p.id));
                     next.extend(doc.continuations_named(&key).into_iter().flat_map(|a| doc.connection_points_of(a).map(|(t, _)| t)));
                 }
                 next.extend(connectivity::bridged(doc, t).into_iter().filter(|x| !other_level(doc, t, *x)));
@@ -315,6 +317,9 @@ fn row(doc: &Document, by: By, strip: DeviceId, points: &[ConnectionPointId], pa
         }
     }
     let short = verdict == Verdict::Short;
+    // What is joined, by id: the terminals and their potentials.
+    let on = points.iter().filter_map(|t| Some((t, parts.potentials.get(*parts.of.get(t)?)?))).filter(|(_, p)| !p.is_empty());
+    let joined: BTreeSet<About> = on.flat_map(|(t, p)| p.iter().map(|p| About::Potential(*p)).chain([About::ConnectionPoint(*t)])).collect();
     let said = match (by, short) {
         (By::Bar, true) => Sentence::new("{strip}: a jumper bar joins {first} to {others}: a short circuit"),
         (By::Bar, false) => Sentence::new("{strip}: a jumper bar joins {first} to {others}: check that it is meant"),
@@ -325,9 +330,9 @@ fn row(doc: &Document, by: By, strip: DeviceId, points: &[ConnectionPointId], pa
     };
     let mut terminals = groups.into_iter().map(|(words, ts)| format!("{} ({words})", ts.join(", ")));
     let said = said
-        .with("strip", crate::devices::tags::tag_words(doc, strip))
-        .with("first", terminals.next()?)
-        .with("others", terminals.collect::<Vec<_>>().join(", "));
+        .with("strip", Fill::own(crate::devices::tags::tag_words(doc, strip)))
+        .with("first", Fill::own(terminals.next()?))
+        .with("others", Fill::names(joined, terminals.collect::<Vec<_>>().join(", ")));
     let (page, at) = connection_point_place(doc, first);
     let kind = if short { Kind::JoinsPotentials } else { Kind::PotentialsToCheck };
     Some(Check { kind, page, at, object: Object::ConnectionPoint(first), said, fix: None })

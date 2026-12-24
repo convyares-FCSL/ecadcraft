@@ -242,7 +242,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             TerminalsRun::New => Command("stripnew"),
             TerminalsRun::Renumber => Command("renumber"),
             TerminalsRun::Insert | TerminalsRun::MoveUp | TerminalsRun::MoveDown => Command("stripposition"),
-            TerminalsRun::Link | TerminalsRun::Unlink => Command("jumper"),
+            TerminalsRun::JumperBar | TerminalsRun::RemoveJumperBar => Command("jumper"),
             TerminalsRun::Accessory => Command("accessory"),
         },
         ShellRun::Potential(_) => Command("wiresettings"),

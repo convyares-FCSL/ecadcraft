@@ -53,7 +53,7 @@ fn field_of(word: &str) -> Result<FieldId, CmdError> {
         .ok_or_else(|| CmdError::input(format!("No field \"{}\". `fieldrules` lists them (`part.order_code`, `cable.length` …).", word.trim())))
 }
 
-fn level_of(word: Option<&str>) -> Result<RuleLevel, CmdError> {
+pub(crate) fn level_of(word: Option<&str>) -> Result<RuleLevel, CmdError> {
     match word.map(|w| w.trim().to_ascii_lowercase()).as_deref() {
         None | Some("project") => Ok(RuleLevel::Project),
         Some("standard") => Ok(RuleLevel::Standard),

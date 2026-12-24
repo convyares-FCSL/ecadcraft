@@ -17,11 +17,13 @@ pub(super) enum Level {
     Exactly(Check),
 }
 
-/// What went wrong with rollbacks. Empty in any correct build.
+/// What went wrong with rollbacks and kept nets. Empty in any correct build.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Health {
-    /// One line per rollback that could not revert an op.
+    /// One line per rollback that could not revert an op, and per time the kept nets were wrong.
     pub(super) diagnostics: Vec<String>,
+    /// How often the kept nets were found wrong and built again ([`Ledger::nets_renewed`]).
+    pub(super) nets_renewed: u32,
     /// A failed rollback could not be repaired by replaying the log, so the document may be
     /// corrupt: the ledger refuses further changes.
     pub(super) broken: bool,
@@ -291,6 +293,12 @@ pub(super) fn apply_tx_extended<R>(
         if !unlinked.is_empty() {
             journal.extend(unlinked.clone(), &mut touched)?;
             wires.extend(unlinked);
+        }
+        // What was ignored about an object goes with the object.
+        let orphaned = crate::objects::checks::orphaned(journal.doc);
+        if !orphaned.is_empty() {
+            journal.extend(orphaned.clone(), &mut touched)?;
+            wires.extend(orphaned);
         }
         let extra = if wires.is_empty() {
             extend(journal.doc, ops)

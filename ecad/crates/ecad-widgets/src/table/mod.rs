@@ -437,6 +437,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             && let Some(e) = self.edit.as_mut()
         {
             e.text = typed;
+            e.typed = true;
             return;
         }
         if tab {
@@ -476,7 +477,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             return;
         }
         // All first: on while no chip filters, and a click takes every chip off.
-        let all = format!("{} {}", crate::i18n::t(ui.ctx(), "All"), self.view.row_count());
+        let all = format!("{} {}", crate::i18n::t(ui.ctx(), "All"), self.view.plain_count());
         if Chip::new(&all).selected(!self.view.any_chip()).show(ui).response.clicked() {
             for i in 0..src.chips().len() {
                 self.view.set_chip(src, i, false);
@@ -602,7 +603,11 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         }
 
         if self.view.rows().is_empty() {
-            let words = if self.view.row_count() > 0 { crate::i18n::t(ui.ctx(), NO_MATCH) } else { crate::i18n::t(ui.ctx(), self.empty) };
+            let words = if self.view.plain_count() > 0 || self.view.any_chip() {
+                crate::i18n::t(ui.ctx(), NO_MATCH)
+            } else {
+                crate::i18n::t(ui.ctx(), self.empty)
+            };
             let g = cells::fitted(ui, words, ui_type::BODY, color(crate::SHELL.text_2), ui.available_width());
             let (r, resp) = ui.allocate_exact_size(g.size() + vec2(0.0, space::M), Sense::hover());
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, words));
@@ -925,6 +930,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                             let resp = Field::new(&mut e.text, FieldKind::Text, &label)
                                                 .width(rect.width() - 2.0 * space::XXS)
                                                 .show(&mut child);
+                                            e.typed |= resp.changed();
                                             if std::mem::take(&mut e.focus) {
                                                 resp.request_focus();
                                             } else if resp.lost_focus() || !resp.has_focus() && !resp.gained_focus() {
@@ -959,6 +965,10 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                             });
                         }
                         if let Some(resp) = row_resp {
+                            let over = resp.hover_pos().and_then(|p| col_rects.iter().find(|(_, r)| r.x_range().contains(p.x)));
+                            if let Some(tip) = over.and_then(|(c, _)| src.tip(k, *c)) {
+                                resp.clone().on_hover_text_at_pointer(tip);
+                            }
                             let col =
                                 resp.interact_pointer_pos().and_then(|p| col_rects.iter().find(|(_, r)| r.x_range().contains(p.x)).map(|(c, _)| *c));
                             if resp.drag_started_by(egui::PointerButton::Primary) {
@@ -1034,7 +1044,8 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         if let Some((commit, tab, keep)) = edit_end
             && let Some(e) = self.edit.take()
         {
-            if commit && e.changed() {
+            let retyped = || e.typed && src.columns().iter().any(|c| c.id == e.col && c.retyped);
+            if commit && (e.changed() || retyped()) {
                 out.push(TableEvent::Commit { key: e.key, col: e.col, value: e.text.trim().to_string() });
             }
             if tab && let Some((nk, nc)) = self.next_set_cell(src, e.key, e.col) {

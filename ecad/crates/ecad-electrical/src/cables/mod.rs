@@ -8,6 +8,7 @@ pub mod cable_marks;
 pub mod commands;
 pub mod cores;
 pub mod ends;
+pub mod glands;
 pub mod hover;
 pub mod layout;
 pub mod marks;
@@ -23,8 +24,7 @@ use crate::cables::slash::MAX_CABLE_MEMBERS;
 use crate::checks::{Check, Fill, Fix, Kind, Object, Sentence};
 use crate::locations::designations::{self, Aspect};
 use crate::styles::cable;
-use ecad_model::objects::devices::PartText;
-use ecad_model::objects::parts::{PartField, PartLine, PartRef};
+use ecad_model::objects::parts::{PartField, PartLine};
 
 /// The pages a cable core is drawn on: its wire's pages, or its line's page while it has no wire.
 pub(crate) fn member_pages(doc: &Document, m: &ecad_model::Core) -> BTreeSet<PageId> {
@@ -63,6 +63,16 @@ impl Side {
     }
 }
 
+impl Side {
+    /// What this end of a cable is planned to be.
+    pub fn plan(self, ends: &ecad_model::CableEnds) -> &ecad_model::document::doc::cable::EndPlan {
+        match self {
+            Side::From => &ends.from,
+            Side::To => &ends.to,
+        }
+    }
+}
+
 /// A cable field the manager edits; [`CableField::key`] is its stored property (its input word for
 /// the typed fields: the cable type and the shield).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -73,6 +83,7 @@ pub enum CableField {
     Cores,
     Length,
     Gland(Side),
+    ShieldInside(Side),
     Shield,
     Maker,
     PartNumber,
@@ -85,7 +96,7 @@ pub enum CableField {
 
 impl CableField {
     /// Every field, in the Details pane's order.
-    pub const ALL: [CableField; 17] = [
+    pub const ALL: [CableField; 19] = [
         CableField::Tag,
         CableField::CableType,
         CableField::Type,
@@ -100,9 +111,11 @@ impl CableField {
         CableField::EndFunction(Side::From),
         CableField::EndLocation(Side::From),
         CableField::Gland(Side::From),
+        CableField::ShieldInside(Side::From),
         CableField::EndFunction(Side::To),
         CableField::EndLocation(Side::To),
         CableField::Gland(Side::To),
+        CableField::ShieldInside(Side::To),
     ];
 
     /// The stored property key.
@@ -115,6 +128,8 @@ impl CableField {
             CableField::Length => "length",
             CableField::Gland(Side::From) => "gland.from",
             CableField::Gland(Side::To) => "gland.to",
+            CableField::ShieldInside(Side::From) => "end.from.shield_inside",
+            CableField::ShieldInside(Side::To) => "end.to.shield_inside",
             CableField::Shield => "shield",
             CableField::Maker => "maker",
             CableField::Supplier => "supplier",
@@ -148,6 +163,7 @@ impl CableField {
             CableField::PartNumber => FieldId::CableNumber.label().into(),
             CableField::Description => "Description".into(),
             CableField::Gland(s) => format!("Gland, {}", s.words()),
+            CableField::ShieldInside(s) => format!("Shield connected inside, {}", s.words()),
             CableField::EndLocation(s) => format!("Planned location, {}", s.words()),
             CableField::EndFunction(s) => format!("Planned function, {}", s.words()),
         }
@@ -172,6 +188,7 @@ impl CableField {
             CableField::PartNumber => named(FieldId::CableNumber),
             CableField::Description => Fill::Word("description"),
             CableField::Gland(s) => Sentence::new("gland, {side}").with("side", side(s)).into(),
+            CableField::ShieldInside(s) => Sentence::new("shield connected inside, {side}").with("side", side(s)).into(),
             CableField::EndLocation(s) => Sentence::new("planned location, {side}").with("side", side(s)).into(),
             CableField::EndFunction(s) => Sentence::new("planned function, {side}").with("side", side(s)).into(),
         }
@@ -181,13 +198,13 @@ impl CableField {
 use ecad_model::objects::styles::cable::Shield;
 
 /// Where a shown value comes from: the hint `set here`, `from type`,
-/// `from notation`, `from diameter`.
+/// `from notation`, `chosen by rule`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
     Here,
     Type,
     Notation,
-    Diameter,
+    Rule,
 }
 
 impl Source {
@@ -196,7 +213,7 @@ impl Source {
             Source::Here => "set here",
             Source::Type => "from type",
             Source::Notation => "from notation",
-            Source::Diameter => "from diameter",
+            Source::Rule => "chosen by rule",
         }
     }
 }
@@ -242,6 +259,9 @@ pub fn read(doc: &Document, k: CableId, field: CableField) -> Option<String> {
     if field == CableField::Cores {
         return c.offer.as_ref().map(ToString::to_string);
     }
+    if let CableField::Gland(_) | CableField::ShieldInside(_) = field {
+        return c.value(field.key());
+    }
     if field == CableField::CableType {
         return c
             .cable_type
@@ -260,7 +280,8 @@ pub fn read(doc: &Document, k: CableId, field: CableField) -> Option<String> {
 fn valid(doc: &Document, field: CableField, v: &str) -> bool {
     match field {
         CableField::Length => length_of(v).is_some(),
-        CableField::Gland(_) => cable::is_gland(v),
+        // Typed fields: what they hold is a value.
+        CableField::Gland(_) | CableField::ShieldInside(_) => true,
         CableField::Shield => <Shield as ecad_model::naming::words::Word>::parse(v).is_some(),
         CableField::Maker
         | CableField::PartNumber
@@ -283,8 +304,6 @@ pub(crate) fn bad_values(doc: &Document, k: CableId) -> Vec<(CableField, String)
     let Some(c) = doc.cables().get(&k) else { return Vec::new() };
     let checked = [
         CableField::Length,
-        CableField::Gland(Side::From),
-        CableField::Gland(Side::To),
         CableField::Maker,
         CableField::PartNumber,
         CableField::Supplier,
@@ -348,20 +367,13 @@ fn type_of(doc: &Document, k: CableId) -> Option<StyleRef> {
     cable::of(doc, k)
 }
 
-/// A text value of cable `k`: its own, else its cable type's field `type_key`.
-fn own_or_type(doc: &Document, k: CableId, field: CableField, type_key: &str) -> Option<(String, Source)> {
-    if let Some(v) = read(doc, k, field) {
-        return Some((v, Source::Here));
-    }
-    let id = type_of(doc, k)?;
-    cable::type_text(doc, &id, type_key).map(|v| (v, Source::Type))
-}
-
-/// Cable `k`'s gland at `side`: its own, else its cable type's, else the one chosen for its diameter.
+/// Cable `k`'s gland at `side` by name, and whether it was picked there or chosen by the rule ([`glands`]).
 pub fn gland(doc: &Document, k: CableId, side: Side) -> Option<(String, Source)> {
-    own_or_type(doc, k, CableField::Gland(side), cable::TYPE_GLAND)
-        .filter(|(g, _)| cable::is_gland(g))
-        .or_else(|| gland_for(doc, outer_diameter(doc, k)?).map(|g| (g, Source::Diameter)))
+    match glands::at(doc, k, side)? {
+        glands::AtEnd::Picked(id) => Some((glands::name(doc, &id), Source::Here)),
+        glands::AtEnd::Chosen(id) => Some((glands::name(doc, &id), Source::Rule)),
+        glands::AtEnd::None | glands::AtEnd::NotChosen(_) => None,
+    }
 }
 
 /// Cable `k`'s outer diameter in millimetres, from its cable type.
@@ -369,12 +381,10 @@ fn outer_diameter(doc: &Document, k: CableId) -> Option<f64> {
     cable::type_text(doc, &type_of(doc, k)?, cable::TYPE_OUTER_DIAMETER).and_then(|d| cable::outer_diameter(&d))
 }
 
-/// The smallest of the project's glands ([`crate::defaults::wires::CABLE_GLANDS`]) that takes a cable `diameter`
-/// millimetres thick.
-fn gland_for(doc: &Document, diameter: f64) -> Option<String> {
-    let glands = crate::defaults::wires::cable_glands(doc);
-    let fits = glands.into_iter().filter(|g| (g.from..=g.to).contains(&diameter));
-    fits.min_by(|a, b| a.to.total_cmp(&b.to)).map(|g| g.size)
+/// Whether cable `k` is armoured, from its cable type.
+fn armoured(doc: &Document, k: CableId) -> bool {
+    let flag = |id| cable::type_text(doc, &id, cable::TYPE_ARMOURED).and_then(|t| ecad_model::naming::words::flag(&t));
+    type_of(doc, k).and_then(flag).unwrap_or(false)
 }
 
 /// Cable `k`'s shield: its own field, else its cable type's.
@@ -388,17 +398,7 @@ pub fn shield(doc: &Document, k: CableId) -> Option<(Shield, Source)> {
 
 /// Cable type `id`'s part, each field as the type gives it (its record, else the standard's or the built-in's).
 pub fn type_part(doc: &Document, id: &StyleRef) -> PartLine {
-    let text = |key: &str| cable::type_text(doc, id, key).and_then(|v| v.parse::<PartText>().ok());
-    let side = |company: &str, number: &str| {
-        let r = PartRef { company: text(company), part_number: text(number) };
-        (!r.is_blank()).then_some(r)
-    };
-    PartLine {
-        made_by: side("maker", "part_number"),
-        bought_from: side("supplier", "article_number"),
-        description: cable::type_text(doc, id, "description").and_then(|v| v.parse().ok()),
-        ..PartLine::default()
-    }
+    crate::styles::part_line(|key| cable::type_text(doc, id, key))
 }
 
 /// Cable `cab`'s part as shown, over its cable type's ([`PartLine::over`]), and the fields that came from the
@@ -561,7 +561,7 @@ pub fn off_plan(doc: &Document, k: CableId) -> Vec<OffPlan> {
     out
 }
 
-/// The value rows of cable `k`: `cable-bad-value` and `cable-drain-unshielded` always; `cable-end-off-plan` and
+/// The value rows of cable `k`: `cable-bad-value`, `cable-drain-unshielded` and `gland-unsuited` always; `cable-end-off-plan` and
 /// `no-gland` once drawn.
 pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check> {
     let mut out = Vec::new();
@@ -574,7 +574,7 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
             CableField::Length => Sentence::new("{name}'s length {value} is not a number of metres; it is ignored."),
             _ => Sentence::new("{name}'s {field} {value} is not a value ECAD reads; it is ignored.").with("field", field.phrase()),
         }
-        .with("name", name.clone())
+        .with("name", Fill::own(name.clone()))
         .with("value", format!("\"{v}\""));
         out.push(Check {
             kind: Kind::CableBadValue,
@@ -600,23 +600,32 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
             at: None,
             object: Object::Cable(k),
             said: Sentence::new("{name}'s core {cores} is its drain, but the cable has no screen.")
-                .with("name", name.clone())
+                .with("name", Fill::own(name.clone()))
                 .with("cores", drains.join(", ")),
             fix: Some(Fix::ShowCableField(k, CableField::Shield)),
         });
     }
+    let anchor = ecad_model::naming::numbering::rep_anchor(doc, Subject::Cable(k));
+    let (page, at) = anchor.map_or((None, None), |(p, a)| (Some(p), Some(a)));
+    // A gland picked by hand that does not suit the cable as it is now: glands are ordered from the list, so a cable not
+    // drawn yet has its rows too.
+    for side in Side::BOTH {
+        for said in glands::unsuited(doc, k, side) {
+            let fix = Some(Fix::ShowCableField(k, CableField::Gland(side)));
+            out.push(Check { kind: Kind::GlandUnsuited, page, at, object: Object::Cable(k), said, fix });
+        }
+    }
     if !drawn {
         return out;
     }
-    let anchor = ecad_model::naming::numbering::rep_anchor(doc, Subject::Cable(k));
-    let (page, at) = anchor.map_or((None, None), |(p, a)| (Some(p), Some(a)));
     let placed = ends(doc, k);
     let split = || {
         let places: BTreeSet<String> = Side::BOTH.into_iter().flat_map(|side| placed.places(doc, side)).collect();
         Side::BOTH.into_iter().any(|side| placed.places(doc, side).len() > 1).then(|| {
-            Sentence::new("{name}'s cores do not all run between the same two places: {places}.")
-                .with("name", name.clone())
-                .with("places", places.into_iter().collect::<Vec<_>>().join(", "))
+            Sentence::new("{name}'s cores do not all run between the same two places: {places}.").with("name", Fill::own(name.clone())).with(
+                "places",
+                Fill::names(designations::about(doc, Aspect::Location, &places), places.iter().cloned().collect::<Vec<_>>().join(", ")),
+            )
         })
     };
     let kind = Kind::CableEndPlaces;
@@ -626,7 +635,13 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
         out.push(Check { kind, page, at, object: Object::Cable(k), said, fix: None });
     }
     for o in off_plan(doc, k) {
-        let (side, drawn_at) = (o.side, o.drawn.words());
+        let side = o.side;
+        let entries = |fs: &BTreeSet<String>, ls: &BTreeSet<String>| {
+            let mut out = designations::about(doc, Aspect::Function, fs);
+            out.extend(designations::about(doc, Aspect::Location, ls));
+            out
+        };
+        let planned_of = |a| planned(doc, k, side, a).into_iter().collect::<BTreeSet<String>>();
         let plan = plan_words(doc, k, side).unwrap_or_default();
         out.push(Check {
             kind: Kind::CableEndOffPlan,
@@ -634,29 +649,25 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
             at,
             object: Object::Cable(k),
             said: Sentence::new("{name}'s {end} is planned {plan} but drawn at {drawn}.")
-                .with("name", name.clone())
+                .with("name", Fill::own(name.clone()))
                 .with("end", Fill::Word(side.words()))
-                .with("plan", plan)
-                .with("drawn", drawn_at),
+                .with("plan", Fill::names(entries(&planned_of(Aspect::Function), &planned_of(Aspect::Location)), plan))
+                .with("drawn", Fill::names(entries(&o.drawn.functions, &o.drawn.locations), o.drawn.words())),
             fix: Some(Fix::UseDrawing(k, side)),
         });
     }
-    // A drawn end with no gland size, typed or chosen; none of the project's glands taking the cable says so.
-    let no_fit = outer_diameter(doc, k).filter(|_| !crate::defaults::wires::cable_glands(doc).is_empty());
+    // A drawn end with no gland, where the cable's diameter is known; an end marked as having none is right.
     for side in Side::BOTH {
-        if gland(doc, k, side).is_none() {
+        if let Some(glands::AtEnd::NotChosen(why @ glands::NotChosen::NoneSuits(..))) = glands::at(doc, k, side) {
             out.push(Check {
                 kind: Kind::NoGland,
                 page,
                 at,
                 object: Object::Cable(k),
-                said: match no_fit {
-                    Some(d) => Sentence::new("{name} has no gland size at the {end}: no gland in the project's list takes {diameter} mm.")
-                        .with("diameter", d.to_string()),
-                    None => Sentence::new("{name} has no gland size at the {end}."),
-                }
-                .with("name", name.clone())
-                .with("end", Fill::Word(side.words())),
+                said: Sentence::new("{name} has no gland at the {end}: {why}.")
+                    .with("name", Fill::own(name.clone()))
+                    .with("end", Fill::Word(side.words()))
+                    .with("why", why.said()),
                 fix: Some(Fix::ShowCableField(k, CableField::Gland(side))),
             });
         }

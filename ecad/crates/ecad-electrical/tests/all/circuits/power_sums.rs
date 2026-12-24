@@ -8,12 +8,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_electrical::checks::Kind;
 use ecad_electrical::circuits::budget::{self, CurrentFrom, Options};
 use ecad_electrical::circuits::load::NetLoads;
-use ecad_electrical::circuits::load_tree::{LoadTree, SourceKey, SourceType, Walk};
+use ecad_electrical::circuits::load_tree::{LoadTree, SourceKey, SourceType, To, Walk};
 use ecad_electrical::circuits::{power_checks, power_command};
 use ecad_model::geometry::units::Amps;
 use ecad_model::objects::devices::{Load, PowerSupply, Psu};
 use ecad_model::objects::power::{DiversityGroup, OnAtOnce};
-use ecad_model::{Device, DeviceId, DeviceType, Document, NetKey};
+use ecad_model::{ConnectionPointId, Device, DeviceId, DeviceType, Document, NetKey};
 
 fn load(amps: f64, group: Option<&str>) -> Device {
     let mut d = Device { device_type: DeviceType::Load(Load { rated_current: Some(Amps(amps)), ..Load::default() }), ..Device::default() };
@@ -52,10 +52,12 @@ fn a_load_reached_on_two_nets_loads_both_and_a_shared_net_once() {
     // -G01 (1) feeds a 2 A load (10) on its nets 1 and 2 (L and N, no kinds set), and a 3 A load
     // (11) on nets 3 and 4, both crossed from net 5.
     let d = doc(vec![(1, psu(Some(10.0))), (10, load(2.0, None)), (11, load(3.0, None))]);
+    let to = |t: u128, net: u64, x: u128| (ConnectionPointId(t), To::Net(NetKey(net), ConnectionPointId(x)));
     let w = Walk {
         nets: nets(&[1, 2, 3, 4, 5]),
         loads: BTreeMap::from([(DeviceId(10), nets(&[1, 2])), (DeviceId(11), nets(&[3, 4]))]),
         parent: BTreeMap::from([(NetKey(3), NetKey(5)), (NetKey(4), NetKey(5))]),
+        at: BTreeMap::from([(NetKey(5), vec![to(51, 3, 30), to(52, 4, 40)]), (NetKey(3), vec![to(30, 5, 51)]), (NetKey(4), vec![to(40, 5, 52)])]),
         ..Walk::default()
     };
     let t = tree(vec![(1, SourceType::PowerSupply, w)]);
@@ -167,6 +169,8 @@ fn a_potential_fed_by_a_device_that_is_not_a_source_names_it() {
             name: "TEST1".parse().unwrap(),
             prefix: None,
             numbered: true,
+            follows_incoming: false,
+            checked: true,
             supply: None,
             kind: None,
             fed_by: Some(DeviceId(10)),

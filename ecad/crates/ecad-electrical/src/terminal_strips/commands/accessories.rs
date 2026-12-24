@@ -310,21 +310,38 @@ fn names_level(doc: &Document, c: DeviceId, text: &str) -> bool {
     named.split([',', '-']).any(|end| matches!(jumper_bars::split_level(end.trim()), Ok((_, Some(_)))))
 }
 
-/// That jumper bar `bar` of strip `c` can move to `level` at the positions `typed`: two of them have it. A position the
-/// strip does not draw may be of any type.
+/// That the levels `typed` names are there on strip `c`: two of its positions have the level of a bar on one level, and
+/// each item of a bar on several names a level that is there. A position the strip does not draw may be of any type.
+/// `what` begins the reason (`Jumper bar -X01 1-3 can't move to`).
 ///
 /// # Errors
-/// Fewer than two have it, in words.
-fn has_level(doc: &Document, c: DeviceId, tag: &str, bar: &str, typed: &Positions, level: u32) -> Result<(), CmdError> {
+/// A level that is not there, in words.
+fn has_levels(doc: &Document, c: DeviceId, what: &str, typed: &Positions) -> Result<(), CmdError> {
     let drawn = crate::terminal_strips::terminal_blocks::positions(doc, c);
-    let labels = jumper_bar_labels(typed, &acc::positions(doc, c));
-    let lacks = |l: &&String| drawn.iter().any(|p| p.label == **l && p.ty.count() < level);
-    let without: Vec<&str> = labels.iter().filter(lacks).map(String::as_str).collect();
-    if without.is_empty() || labels.len() >= without.len() + 2 {
-        return Ok(());
+    let order = acc::positions(doc, c);
+    let without = |labels: &[String], level: u32| -> Vec<String> {
+        labels.iter().filter(|l| drawn.iter().any(|p| p.label == **l && p.ty.count() < level)).cloned().collect()
+    };
+    let refused = |without: &[String], level: u32| {
+        let words = if let [one] = without { format!("position {one} has") } else { format!("positions {} have", without.join(", ")) };
+        Err(CmdError::refused(format!("{what} level {level}: {words} no level {level}.")))
+    };
+    if let Some(level) = typed.level() {
+        let labels = jumper_bar_labels(typed, &order);
+        let lacks = without(&labels, level);
+        return if lacks.is_empty() || labels.len() >= lacks.len() + 2 { Ok(()) } else { refused(&lacks, level) };
     }
-    let words = if let [one] = without.as_slice() { format!("position {one} has") } else { format!("positions {} have", without.join(", ")) };
-    Err(CmdError::refused(format!("Jumper bar {tag} {bar} can't move to level {level}: {words} no level {level}.")))
+    for item in &typed.0 {
+        let (labels, level) = match item.span() {
+            jumper_bars::Span::Levels { position, hi, .. } => (vec![position], hi),
+            jumper_bars::Span::Positions { level, .. } => (jumper_bar_labels(&Positions(vec![item.clone()]), &order), level),
+        };
+        let lacks = without(&labels, level);
+        if !lacks.is_empty() && lacks.len() == labels.len() {
+            return refused(&lacks, level);
+        }
+    }
+    Ok(())
 }
 
 /// The next free jumper bar number on a strip.
@@ -455,10 +472,9 @@ pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPl
         // A level typed is the level it moves to: level 1 too, which the text read leaves out; no level typed keeps it.
         if let Some(typed) = &typed
             && input.positions.as_deref().is_some_and(|v| names_level(doc, c, v))
-            && let Some(to) = typed.level()
         {
-            has_level(doc, c, &tag, &cur_text, typed, to)?;
-            level = to;
+            has_levels(doc, c, &format!("Jumper bar {tag} {cur_text} can't move to"), typed)?;
+            level = typed.level().unwrap_or(level);
         }
         for v in [&input.add, &input.remove].into_iter().flatten() {
             if let Some(other) = stored(doc, c, v)?.level().filter(|l| *l != level && !mixed(&parsed) && names_level(doc, c, v)) {
@@ -589,6 +605,7 @@ pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPl
             // Typed positions keep their level and point (`1.3-4.3`); a typed
             // cross-level jumper bar, or one whose items are on different levels or clamps, is kept as written.
             let typed = stored(doc, c, v)?;
+            has_levels(doc, c, &format!("Jumper bar {} {} can't be on", strip_words(doc, c), typed.text()), &typed)?;
             if picks.is_empty() {
                 if mixed(&typed) {
                     cross = Some(typed.clone());
@@ -883,7 +900,7 @@ impl Generic for Accessory {
 }
 
 impl Generic for Jumper {
-    const TITLE: &'static str = "Jumper";
+    const TITLE: &'static str = "Jumper bar";
 
     fn run(p: JumperParams, cx: &mut Cx<'_>) -> Result<Outcome<JumperReply>, CmdError> {
         let text = |w: Option<WordsParam>| w.map(|w| w.words().text());

@@ -30,7 +30,9 @@ Only stored references join; geometry is never consulted after the drawing step.
 1. a route end that lands on a connection point;
 2. a route that lands on another route (a T): the route is part of the net;
 3. **continuations with the same name**, on any page (names are trimmed and compared without case);
-4. a symbol's **bridges**: connection points joined inside the device by its definition;
+4. a symbol's **bridges**: connection points joined inside the device by its definition. Levels of a terminal and
+   a connector pin with its mate are joined by position, whichever of the two the bridging symbol shows, in every
+   drawing of the point;
 5. **jumper bars** on a terminal strip, which join the positions (and levels) they name.
 
 Nothing else joins:
@@ -83,9 +85,15 @@ Nets are kept up to date with every op, never rebuilt per edit:
   The parts that fell off become new nets. A cut costs about twice the smaller part when the net splits, and
   the net's size when it does not; never the project.
 - Every op that does not touch connectivity changes nothing.
+- What joins inside a device is read from its record, its symbols, their items and their definitions. An op on any of
+  those cuts the points concerned as they were and joins them as they are, so the order of a step's ops never
+  matters: a merge writes a symbol's definition after the symbol, a person's edit before it.
 
-A full build happens only on open, reload and branch switch. A test compares the kept nets with a fresh build
-after each step of a long random sequence.
+A full build happens on open, reload, branch switch and merge. After a merge, and after the steps since the last
+snapshot are read back on opening, the kept nets are compared with a full build, which replaces them if they
+differ, so no missed update leaves a wrong net there. It adds about a quarter to the merge step on the large
+project. An undo or redo of a merge, and a look at an older version, keep to the updates per op. Tests compare the
+kept nets with a full build after each step of random edits, undos, refusals and merges.
 
 ## Wire numbers
 

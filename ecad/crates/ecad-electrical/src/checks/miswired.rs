@@ -20,6 +20,7 @@
 //! - **A supply's outputs joined**: a power supply, battery or transformer with outputs of two names (`+` and `-`), on one
 //!   net. One with outputs of more names is not judged: some may be meant to be joined.
 //! - A load or a supply on a net where a terminal strip joins a line to a return has no row of its own: the bar's says it.
+//! - A net that carries a potential left out of the checks has none of these rows.
 //! - Two points the symbol itself bridges are one point of the device, never a fault.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -129,6 +130,11 @@ fn joined_outputs(doc: &Document, c: DeviceId) -> Option<(ConnectionPointId, Con
     a.iter().flat_map(|a| b.iter().map(move |b| (*a, *b))).find(|(a, b)| joined(doc, c, *a, *b))
 }
 
+/// Whether point `t`'s net carries a potential left out of the checks.
+fn left_out(doc: &Document, t: ConnectionPointId) -> bool {
+    net_of(doc, t).is_some_and(|(_, net)| choice::carries_left_out(doc, net))
+}
+
 /// Whether point `t`'s net is a line and a return joined on a terminal strip: that row says it ([`super::joined`]), and
 /// what else is on the net only follows from it.
 fn shorted_on_a_strip(doc: &Document, t: ConnectionPointId) -> bool {
@@ -136,14 +142,14 @@ fn shorted_on_a_strip(doc: &Document, t: ConnectionPointId) -> bool {
 }
 
 /// The rows of device `c`: a load with two of its points on one net, a pole with both sides on one net, a supply's outputs
-/// joined.
+/// joined, a connector's pin drawn more than once.
 pub(super) fn device_shorts(doc: &Document, c: DeviceId) -> Vec<Check> {
-    let mut out = Vec::new();
-    if let Some((a, b)) = joined_outputs(doc, c).filter(|(a, _)| !shorted_on_a_strip(doc, *a)) {
+    let mut out = crate::connectors::pins_drawn_twice(doc, c);
+    if let Some((a, b)) = joined_outputs(doc, c).filter(|(a, _)| !left_out(doc, *a) && !shorted_on_a_strip(doc, *a)) {
         let said = Sentence::new("{tag}: its outputs {a} and {b} are joined")
-            .with("tag", crate::devices::tags::tag_words(doc, c))
-            .with("a", label(doc, a).to_string())
-            .with("b", label(doc, b).to_string());
+            .with("tag", Fill::own(crate::devices::tags::tag_words(doc, c)))
+            .with("a", Fill::own(label(doc, a).to_string()))
+            .with("b", Fill::name(About::ConnectionPoint(b), label(doc, b).to_string()));
         let (page, at) = connection_point_place(doc, a);
         out.push(Check { kind: Kind::SupplyShorted, page, at, object: Object::ConnectionPoint(a), said, fix: None });
     }
@@ -160,27 +166,36 @@ pub(super) fn device_shorts(doc: &Document, c: DeviceId) -> Vec<Check> {
     let motor = crate::devices::supply::motor_of(doc, c).is_some();
     if points.len() == 2 || (motor && points.len() == 3) {
         for (i, a) in points.iter().enumerate() {
-            for b in points.iter().skip(i + 1).filter(|b| joined(doc, c, *a, **b) && !shorted_on_a_strip(doc, *a)) {
+            for b in points.iter().skip(i + 1).filter(|b| joined(doc, c, *a, **b) && !left_out(doc, *a) && !shorted_on_a_strip(doc, *a)) {
                 let s = if motor {
                     Sentence::new("{tag}: {a} and {b} are on one net")
                 } else {
                     Sentence::new("{tag}: {a} and {b} are on one net, so it can never work")
                 };
-                let said = s.with("tag", tag()).with("a", label(doc, *a).to_string()).with("b", label(doc, *b).to_string());
+                let said = s
+                    .with("tag", Fill::own(tag()))
+                    .with("a", Fill::own(label(doc, *a).to_string()))
+                    .with("b", Fill::name(About::ConnectionPoint(*b), label(doc, *b).to_string()));
                 out.push(row(Kind::LoadShorted, *a, said));
             }
         }
     }
     for p in &poles {
-        for b in p.others.iter().filter(|b| joined(doc, c, p.a, **b)) {
+        for b in p.others.iter().filter(|b| joined(doc, c, p.a, **b) && !left_out(doc, p.a)) {
             let said = Sentence::new("{tag}:{a}-{b} is bypassed: both sides are on one net")
-                .with("tag", tag())
-                .with("a", label(doc, p.a).to_string())
-                .with("b", label(doc, *b).to_string());
+                .with("tag", Fill::own(tag()))
+                .with("a", Fill::own(label(doc, p.a).to_string()))
+                .with("b", Fill::name(About::ConnectionPoint(*b), label(doc, *b).to_string()));
             out.push(row(Kind::ContactBypassed, p.a, said));
         }
     }
     out
+}
+
+/// The connectors with a point on net `net`: a pin of theirs drawn twice is judged by its wires.
+pub(super) fn connectors_on(doc: &Document, net: &NetData) -> BTreeSet<DeviceId> {
+    let device = |t| doc.connection_points().get(t)?.device();
+    net.connection_points.iter().filter_map(device).filter(|c| crate::connectors::connector_of(doc, *c).is_some_and(|x| x.mating)).collect()
 }
 
 /// The devices with two or more points on net `net`: the ones it could short.
@@ -286,7 +301,7 @@ pub(super) fn dead_ends(doc: &Document, c: DeviceId) -> (Vec<Check>, BTreeSet<Ne
     let mut out = Vec::new();
     let mut nets = BTreeSet::new();
     for (near, far) in &half_wired(doc, c) {
-        let Some((id, net)) = net_of(doc, *near) else { continue };
+        let Some((id, net)) = net_of(doc, *near).filter(|(_, net)| !choice::carries_left_out(doc, net)) else { continue };
         let r = reach(doc, id);
         nets.extend(r.nets.iter().copied());
         if r.load || r.unknown || r.free_end || !(r.fed || matches!(potential(doc, net).1, Some(PotentialKind::Line | PotentialKind::Return))) {
@@ -298,7 +313,9 @@ pub(super) fn dead_ends(doc: &Document, c: DeviceId) -> (Vec<Check>, BTreeSet<Ne
         } else {
             Sentence::new("The line into {point} stops there: {far} have no wire")
         };
-        let said = said.with("point", name(near)).with("far", far.iter().map(name).collect::<Vec<_>>().join(", "));
+        let said = said
+            .with("point", Fill::own(name(near)))
+            .with("far", Fill::names(far.iter().map(|t| About::ConnectionPoint(*t)), far.iter().map(name).collect::<Vec<_>>().join(", ")));
         let (page, at) = connection_point_place(doc, *near);
         out.push(Check { kind: Kind::SupplyDeadEnd, page, at, object: Object::ConnectionPoint(*near), said, fix: None });
     }
@@ -347,6 +364,7 @@ pub(super) fn strip_links(doc: &Document, c: DeviceId) -> (Vec<Check>, BTreeSet<
         if net.potentials.len() < 2
             && let (Some(name), kind) = potential(doc, net)
             && kind != Some(PotentialKind::Earth)
+            && !choice::carries_left_out(doc, net)
         {
             by_potential.entry(name).or_default().push(*id);
         }
@@ -392,13 +410,16 @@ fn unlinked(doc: &Document, c: DeviceId, potential: &str, g: &Group) -> Option<C
     points.dedup_by(|a, b| a.0 == b.0);
     let first = points.first()?.1;
     let said = if points.len() == 1 {
-        Sentence::new("{strip}: {terminals} ({potential}) is not linked to the strip's other {potential} terminals; nothing feeds it")
+        Sentence::new("{strip}: {terminals} ({potential}) is not joined to the strip's other {potential} terminals; nothing feeds it")
     } else {
-        Sentence::new("{strip}: {terminals} ({potential}) are not linked to the strip's other {potential} terminals; nothing feeds them")
+        Sentence::new("{strip}: {terminals} ({potential}) are not joined to the strip's other {potential} terminals; nothing feeds them")
     };
+    let ids: Vec<About> = points.iter().map(|p| About::ConnectionPoint(p.1)).collect();
     let names: Vec<String> = points.into_iter().map(|p| p.0).collect();
-    let said =
-        said.with("strip", crate::devices::tags::tag_words(doc, c)).with("terminals", names.join(", ")).with("potential", potential.to_string());
+    let said = said
+        .with("strip", Fill::own(crate::devices::tags::tag_words(doc, c)))
+        .with("terminals", Fill::names(ids, names.join(", ")))
+        .with("potential", potential.to_string());
     let (page, at) = connection_point_place(doc, first);
     Some(Check { kind: Kind::StripNotLinked, page, at, object: Object::ConnectionPoint(first), said, fix: None })
 }

@@ -810,10 +810,16 @@ impl Interactive for Place {
             let at: Vec<(TextOf, String, ecad_model::Pt)> =
                 def.connection_points.iter().zip(labels).map(|(t, l)| (TextOf::Tag, l, pl.apply(t.at))).collect();
             // The project's sizes, as the page will draw them.
-            let Ok(sizes) = read(s, |p, _| Ok(ecad_electrical::devices::texts::TagSizes::of(p.ledger.document(), &crate::styles::draw::LOOK))) else {
+            let Ok(texts) = read(s, |p, _| {
+                use ecad_model::look::{Look as _, TextKind};
+                let (doc, look) = (p.ledger.document(), &crate::styles::draw::LOOK);
+                let width = |v: &str| look.text_width(doc, TextKind::PointLabel, v);
+                let sizes = ecad_electrical::devices::texts::TagSizes::of(doc, look);
+                Ok(ecad_electrical::devices::texts::texts_for(def, &pl, Some(&tag), &at, sizes, &width))
+            }) else {
                 return out;
             };
-            for (_, value, p, h, ha, va) in ecad_electrical::devices::texts::texts_for(def, &pl, Some(&tag), &at, sizes) {
+            for (_, value, p, h, ha, va) in texts {
                 let (ha, va) = (crate::convert::engine_halign(ha), crate::convert::engine_valign(va));
                 let e = crate::devices::draw::text_entity_with(&value, p, h, ha, va, ecad_canvas::doc::Handle(0), "0");
                 out.push(preview_entity(s, e.kind, CONNECTION_POINT_ACI));

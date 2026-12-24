@@ -83,7 +83,7 @@ fn a_bridge_through_a_feed_through_terminal_is_one_line_to_the_clamps_of_the_fus
 fn the_plan_the_report_and_the_csv_name_the_clamp_a_bridge_is_on() {
     let (_tmp, mut h, s) = strip("bridge-words", &["", "FUSE", "FUSE", "FUSE"], &[]);
     bridge(&mut h, s, &[[(1, 1), (2, 1)], [(2, 2), (3, 2)]]);
-    for (what, cells) in lists(&mut h, s, "bridge_group") {
+    for (what, cells) in lists(&mut h, s, "Bridges") {
         assert_eq!(clamps_said(&cells), [(false, false), (true, true), (false, true), (false, false)], "{what}: {cells:?}");
     }
     let plan = h.state_mut().cad.run("stripplan", json!({"strip": s.hex()})).unwrap();

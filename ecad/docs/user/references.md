@@ -78,6 +78,9 @@ offers them as one power pole, `L/T P`: the output then takes points `L` and `T`
   device. Its first block in book order **leads**, and each block on another page prints the lead's place under it
   (`12/B2` under the 13/14 block of an emergency stop drawn on page 14, its first block on page 12). Blocks on the
   lead's own page print nothing: they are drawn beside it. The lead has no table.
+  To go from a block to the lead, select the block and click the **first block** row of **Where it is drawn** (Device
+  card), or choose **Go to target** on the printed place's wheel; `refgoto {"source": "<block id>"}` does the same, from the
+  lead's own page too. Hovering a block gives its first block's place.
 - Hovering a contact adds the coil's place to the hover text; hovering a head adds its contacts.
 
 ### What a table is drawn with

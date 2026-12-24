@@ -135,7 +135,7 @@ fn a_graphic_page_draws_the_strip_as_wired() {
     let mut g = fixture(0x46_01);
     let page = strip_page(&mut g);
     let doc = g.h.doc();
-    assert_eq!(doc.pages()[&page].title, ecad_electrical::terminal_strips::pages::TITLE);
+    assert_eq!(doc.pages()[&page].title, "Terminal strip -X01", "a page of one strip is titled by it");
     assert_eq!(ecad_electrical::terminal_strips::pages::style_of(&doc, page), ecad_electrical::terminal_strips::pages::Style::Graphic);
     let p = parts(&mut g.h, page);
     let o = reports(&mut g.h);

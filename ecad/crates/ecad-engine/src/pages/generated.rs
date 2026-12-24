@@ -138,6 +138,11 @@ fn content(
     let scale = (r - l) / A3_AREA;
     let widths: Vec<f64> = cols.iter().map(|(_, w)| w * scale).collect();
     let mut y = t;
+    // Which of the page's sheets it is, between the frame and the table.
+    if sheets.len() > 1 {
+        let mark = format!("Sheet {} of {}", i + 1, sheets.len());
+        d.text((r, t + 2.5), header, &mark, HAlign::Right, None, Some(r - l));
+    }
     // The BOM's Qty column is right aligned, and each location heading is
     // ruled off with the frame's weight.
     let bom = kind == GenKind::BomLocation;
@@ -162,11 +167,11 @@ fn content(
         d.line((l, y), (r, y));
     }
     // The sheets as the sheet count makes them; a sheet starting inside a location block repeats it
-    // as `(continued)`, which takes one of its rows.
+    // as `(cont.)`, which takes one of its rows.
     let (start, end, prev_heading) = sheets.get(i).cloned().unwrap_or((0, 0, None));
     let page_rows: Vec<&TRow> = rows.get(start..end).unwrap_or_default().iter().collect();
     if let Some(h) = prev_heading {
-        d.text((l + 1.0, y - row_mm() / 2.0), heading, &format!("{h} (continued)"), HAlign::Left, None, Some(r - l - 2.0));
+        d.text((l + 1.0, y - row_mm() / 2.0), heading, &format!("{h} (cont.)"), HAlign::Left, None, Some(r - l - 2.0));
         y -= row_mm();
         if !ruled {
             d.line((l, y), (r, y));
@@ -231,7 +236,7 @@ fn content(
                     d.line((cx, y0), (cx, mid));
                 }
             }
-            if let Some((c, starts)) = row.marks.cable {
+            for (c, starts) in row.marks.cables.iter().copied() {
                 let x0 = left_of(c) + 0.5;
                 let top = if starts { mid } else { y };
                 d.line((x0, top), (x0, y - row_mm()));

@@ -56,7 +56,7 @@ fn the_cable_manager_commands_are_agent_transactions_and_refused_with_writes_off
         assert!(
             matches!(ops.as_slice(), [Op::ModifyCable { before, after, .. }]
                 if before.from_end.is_none() && after.from_end.is_none()
-                    && after.get("gland.from") == Some("M20") && after.ends.to.gland.is_none()),
+                    && after.value("gland.from").as_deref() == Some("m20") && after.ends.to.gland.is_chosen()),
             "{ops:?}"
         );
         one_by_agent(&mut c, "cableedit", json!({"cable": k, "swap_ends": true}), "Edit cable");
