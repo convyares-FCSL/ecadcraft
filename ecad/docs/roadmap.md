@@ -305,7 +305,6 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-11 | A node drawn with your own symbol placed in one step, with its terminals numbered right from the start | Four steps; numbering to check | Use |
 | PLC-12 | Slot tags printed under the slots | Not built | Use |
 | PLC-13 | Network: ports, the cables between them, VLANs and zones, address checks, and a topology page made from them | Greyed | Owner |
-| PLC-34 | A slot's channel count set in its Properties: today it is set when the slot is added by command, or by `setprop` on `plc.channels` | To check | Owner |
 
 **Project and tests**
 

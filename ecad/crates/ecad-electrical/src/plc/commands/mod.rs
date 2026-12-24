@@ -93,8 +93,8 @@ pub(crate) struct CardTypePlan {
 /// the new one's; safe states the new type cannot hold are cleared. Channel cells already drawn keep
 /// their own symbols (a `channel-type` Check says so).
 ///
-/// A slot drawn nowhere yet changes to any of [`SLOT_TYPES`] and keeps its channel count where the new type has
-/// channels; nothing of it is on a page to follow.
+/// A slot keeps its channel count where the new type has channels. One drawn nowhere yet changes to any of
+/// [`SLOT_TYPES`]; nothing of it is on a page to follow.
 ///
 /// # Errors
 /// No such card, not an I/O card (once drawn), no card body drawn, or a signal (a channel in use, named or
@@ -122,7 +122,6 @@ pub(crate) fn plan_card_type(doc: &Document, ids: &mut IdAllocator, card: &str, 
     let mut new_type = crate::plc::types::new_type(doc, &crate::plc::types::of_card(to));
     let count = channel_count(doc, c);
     if let ecad_model::DeviceType::PlcModule(m) = &mut new_type
-        && undrawn
         && from.has_channels()
         && let [g] = m.function.groups_mut().as_mut_slice()
     {
@@ -207,9 +206,42 @@ pub(crate) fn plan_card_type(doc: &Document, ids: &mut IdAllocator, card: &str, 
         function = probe.function;
     }
     crate::plc::edit::module(doc, &mut ops, c, |m| m.function = function);
-    let words = if undrawn { rack::undrawn_change_words(from, to, count) } else { rack::change_words(from, to) };
-    let message = format!("{who} is now {}. {words}", with_article(to));
+    let message = format!("{who} is now {}. {}", with_article(to), rack::change_words(from, to, count));
     Ok(CardTypePlan { card: c, ops, message })
+}
+
+/// Refuses slot `c` a count of `n` channels when a channel it would lose is wired, or has a description, a PLC
+/// variable or a typed address.
+///
+/// # Errors
+/// The channels that would lose something, by their numbers.
+pub(crate) fn keeps_channels(doc: &Document, c: DeviceId, n: u32) -> Result<(), CmdError> {
+    const SAID: usize = 6;
+    let had = channel_count(doc, c);
+    let first = first_number(doc, c);
+    let lost: Vec<String> = crate::plc::channel_data(doc, c)
+        .iter()
+        .filter(|(i, _)| (n..had).contains(*i))
+        .filter_map(|(i, ch)| {
+            let holds =
+                [(ch.used, "wired"), (ch.text.is_some(), "description"), (ch.tag.is_some(), "PLC variable"), (ch.typed.is_some(), "typed address")];
+            let holds: Vec<&str> = holds.iter().filter(|(has, _)| *has).map(|(_, w)| *w).collect();
+            (!holds.is_empty()).then(|| format!("{} ({})", i.saturating_add(first), holds.join(", ")))
+        })
+        .collect();
+    if lost.is_empty() {
+        return Ok(());
+    }
+    let one = lost.len() == 1;
+    let more = lost.len().saturating_sub(SAID);
+    let list = lost.iter().take(SAID).cloned().collect::<Vec<_>>().join(", ");
+    Err(CmdError::refused(format!(
+        "{} cannot go from {had} to {n} channels: {} {list}{} would be lost. Move or clear {} first.",
+        crate::devices::tags::tag_words(doc, c),
+        if one { "channel" } else { "channels" },
+        if more > 0 { format!(" and {more} more") } else { String::new() },
+        if one { "it" } else { "them" },
+    )))
 }
 
 // ---------------------------------------------------------------- tags

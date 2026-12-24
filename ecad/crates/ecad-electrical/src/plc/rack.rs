@@ -574,18 +574,17 @@ pub(crate) fn signal_words(t: CardType) -> &'static str {
     }
 }
 
-/// What a type change does to the signals, for the confirm step and the echo: `Its channels
-/// become analogue outputs (they were digital outputs); tags and descriptions stay.`
-pub fn change_words(from: CardType, to: CardType) -> String {
-    format!("Its channels become {} (they were {}); tags and descriptions stay.", signal_words(to), signal_words(from))
-}
-
-/// What changing the type of a slot not drawn yet does, for the confirm step and the echo: it keeps its `channels`, or
-/// this says why it cannot.
-pub fn undrawn_change_words(from: CardType, to: CardType, channels: u32) -> String {
+/// What changing a slot's type does, for the confirm step and the echo: it keeps its `channels`, or this says why it
+/// cannot. `Its channels become analogue outputs (they were digital outputs); PLC variables and descriptions stay. It
+/// keeps its 16 channels.`
+pub fn change_words(from: CardType, to: CardType, channels: u32) -> String {
     let n = if channels == 1 { "1 channel".to_string() } else { format!("{channels} channels") };
     match (from.has_channels(), to.has_channels()) {
-        (true, true) => format!("{} It keeps its {n}.", change_words(from, to)),
+        (true, true) => format!(
+            "Its channels become {} (they were {}); PLC variables and descriptions stay. It keeps its {n}.",
+            signal_words(to),
+            signal_words(from)
+        ),
         (true, false) => format!("It cannot keep its {n}: {} has none.", with_article(to)),
         (false, true) => "It takes the project's channel count for its new type.".to_string(),
         (false, false) => "Neither type has channels.".to_string(),

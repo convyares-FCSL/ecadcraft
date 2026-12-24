@@ -143,7 +143,13 @@ fn channels_used_reserved_and_spare_are_one_count_on_screen_page_and_csv() {
     same_everywhere(&mut h, n, di, [2, 2, 4]);
 
     // The part has fewer channels than were drawn: a count is of the channels there are.
-    run(&mut h, "setprop", json!({"device": di.hex(), "key": "plc.channels", "value": "1"})).unwrap();
+    let before = doc(&mut h).devices()[&di].clone();
+    let mut after = before.clone();
+    let ecad_model::DeviceType::PlcModule(m) = &mut after.device_type else { panic!("a slot") };
+    m.function.groups_mut()[0].count = 1;
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    p.apply_ops(&mut t.cad.session, "a smaller part", vec![ecad_model::Op::ModifyDevice { id: di, before, after }]).unwrap();
     h.run_steps(4);
     same_everywhere(&mut h, n, di, [1, 0, 0]);
 }

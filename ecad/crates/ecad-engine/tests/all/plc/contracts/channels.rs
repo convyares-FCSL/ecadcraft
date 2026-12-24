@@ -318,7 +318,8 @@ fn channel_and_address_rows_have_working_fixes() {
     let P { mut h, di, ai, .. } = fixture(4528);
     fence(&mut h, di);
     // channel-over: 8 drawn on a card of 4.
-    h.run("setprop", json!({"device": di.hex(), "key": "plc.channels", "value": "4"})).unwrap();
+    raw_setprop(&mut h, di, "plc.channels", Some("4"));
+    let mut h = crate::plc::contracts::reload(h, "smaller part", 0x4529);
     let rows = checks_of(&mut h, "channel-over");
     assert_eq!(rows[0]["which"], "-A02 has channel 7 drawn; it has 4 channels");
     run_fix(&mut h, Fix::Plc(di, PlcFix::ChannelOver(7)), 0);
@@ -767,7 +768,8 @@ fn channel_over_and_raise() {
     let (mut p, c) = with_cards(0x7045_7e201);
     let a03 = c["-A03"];
     fence_inputs(&mut p, a03);
-    p.h.run("setprop", json!({"device": a03.hex(), "key": "plc.channels", "value": "6"})).unwrap();
+    raw_setprop(&mut p.h, a03, "plc.channels", Some("6"));
+    p.h = crate::plc::contracts::reload(p.h, "smaller part", 0x7045_7e2f1);
     let rows = checks_of(&mut p.h, "channel-over");
     assert!(!rows.is_empty(), "drawing beyond the count is a row, never silent");
     assert!(rows.iter().any(|r| r.to_string().contains("-A03 has channel 7 drawn; it has 6 channels")), "{rows:?}");

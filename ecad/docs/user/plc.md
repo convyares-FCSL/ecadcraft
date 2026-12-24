@@ -31,9 +31,11 @@ many change. Deleting a rack keeps its cards and takes them out of it in the sam
 (`Deleted -A01; 6 cards are now in no rack.`); undo puts both back.
 
 A card's type is DI, DQ, AI, AO, RTD, IOL (IO-Link), PS, PM or CM. Once drawn it can change among the I/O types
-only (their bodies' points are the same); drawn nowhere yet, to any of them. A type with too few channels for the
-channels in use or described is refused. A new card takes the project's channel count for its type
-(16 for DI and DQ, 4 for the others) when it is placed.
+only (their bodies' points are the same); drawn nowhere yet, to any of them. It keeps its channel count, drawn or not; a
+type without channels is refused while a channel is in use or described. A new card takes the project's channel count for
+its type (16 for DI and DQ, 4 for the others) when it is placed. **Channels** in its Properties, or
+`setprop {"device": "-A05", "key": "plc.channels", "value": "8"}`, sets the count: fewer is refused, naming the channels,
+when one of those left out is wired or has a description, a PLC variable or a typed address.
 
 ## Channel points
 
@@ -147,7 +149,7 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
 
 - A **node** shows its tag, description, location and function, its **Network** and **Address** (typed
   here), the address rule and what it holds.
-- A **slot** shows the same layout as any device: **Identity** (**Tag**, **Description**, **Type**, **Safety**,
+- A **slot** shows the same layout as any device: **Identity** (**Tag**, **Description**, **Type**, **Channels**, **Safety**,
   **Node**, **Slot**, **Start**, typed as `%Q4.0` or `4`, empty for automatic), **Parts (BOM)** and **Symbol** (how
   many of its channels are drawn, a go-to, and **Draw the missing channel**). Tick **Safety-rated** for a safety-rated
   slot; unticked is "not stated", not "no". When its part (the library symbol it is made from) states it, the row

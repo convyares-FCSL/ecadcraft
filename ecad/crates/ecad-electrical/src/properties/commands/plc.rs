@@ -228,10 +228,8 @@ fn plan_module(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> 
             };
         }
         rack::CHANNELS_KEY => {
-            let n = match v {
-                None => 0,
-                Some(t) => rack::parse_channels(t).ok_or_else(|| CmdError::refused(format!("A card has 0 to {} channels.", rack::MAX_CHANNELS)))?,
-            };
+            let n = v.and_then(rack::parse_channels).ok_or_else(|| CmdError::refused(format!("A slot has 0 to {} channels.", rack::MAX_CHANNELS)))?;
+            crate::plc::commands::keeps_channels(doc, c, n)?;
             single_group(&mut module, &who)?.count = u16::try_from(n).unwrap_or(ecad_model::objects::plc::MAX_CHANNELS);
         }
         SIGNAL => {

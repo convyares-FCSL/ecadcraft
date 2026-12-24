@@ -276,17 +276,14 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     let before = head_of(&mut h);
     pick_type(&mut h, "AO · analogue outputs");
     assert_eq!(view(&h).card_editor.pending_type, Some(CardType::Ao));
-    let confirm = "Change -A03 to an AO card? Its channels become analogue outputs (they were digital outputs); tags and descriptions stay.";
+    let confirm = "Change -A03 to an AO card? Its channels become analogue outputs (they were digital outputs); PLC variables and descriptions stay. It keeps its 16 channels.";
     assert!(h.query_by_label(confirm).is_some(), "the confirm step says what changes");
     assert_eq!(head_of(&mut h), before, "nothing yet");
-    // Nine signals do not fit an AO card's four channels: refused under Type, nothing written.
-    h.get_by_label("Change type").click();
+    h.get_by_label("Cancel").click();
     h.run_steps(4);
     assert_eq!(head_of(&mut h), before);
-    assert!(h.query_by_label("-A03 has 9 signals; an AO card has 4 channels. Move or remove 5 signals first.").is_some(), "the refusal shows");
     assert_eq!(ecad_electrical::plc::card_type_of(&doc(&mut h), a03), Some(CardType::Dq));
-    take(&h, &deltas, "056-card-type-refused.png");
-    // DI has room: one transaction; tags and descriptions stay.
+    // Changed: one transaction; tags and descriptions stay.
     pick_type(&mut h, "DI · digital inputs");
     h.get_by_label("Change type").click();
     h.run_steps(4);

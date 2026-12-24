@@ -235,6 +235,7 @@ pub fn field_line(c: DeviceId, key: &str, value: &str) -> Option<String> {
     Some(match key {
         "tag" => format!("setprop {}", json!({"device": c.hex(), "key": "tag", "value": v, "conflict": "swap"})),
         "description" | "function" | "location" | "maker" | "part_number" => setprop(key),
+        "channels" => setprop("plc.channels"),
         "safety" => setprop("plc.safety_rated"),
         "slot" => line::<Plcslot>(&PlcslotParams { card: c.hex(), rack: None, slot: Some(TextOrNumber::Text(v.to_string())), swap: None }).ok()?,
         "start" => {
@@ -316,9 +317,14 @@ pub(crate) fn begin(st: &mut State, info: &Info) {
     if st.card != info.card {
         *st = State { card: info.card, ..State::default() };
     }
-    for (k, v) in
-        [("tag", info.tag.as_str()), ("description", info.description.as_str()), ("slot", info.slot.as_str()), ("start", info.start.as_str())]
-    {
+    let channels = info.channels.to_string();
+    for (k, v) in [
+        ("tag", info.tag.as_str()),
+        ("description", info.description.as_str()),
+        ("channels", channels.as_str()),
+        ("slot", info.slot.as_str()),
+        ("start", info.start.as_str()),
+    ] {
         st.sync(k, v);
     }
 }
@@ -359,11 +365,7 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
             "plc.card_editor.change_tag_to_to_to2",
             tag = info.tag.to_string(),
             to = (ecad_electrical::plc::rack::with_article(to)).to_string(),
-            to2 = if info.undrawn {
-                ecad_electrical::plc::rack::undrawn_change_words(from, to, info.channels)
-            } else {
-                ecad_electrical::plc::rack::change_words(from, to)
-            }
+            to2 = ecad_electrical::plc::rack::change_words(from, to, info.channels)
         );
         ui.add(egui::Label::new(w::rich(ui, words, ecad_widgets::tokens::ui_type::SMALL, w::text_2())).wrap());
         let (yes, no) = ui
@@ -382,6 +384,9 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
     }
     if let Some(("type", m)) = st.error.as_ref().map(|(k, m)| (*k, m)) {
         ui.label(w::rich(ui, m, ecad_widgets::tokens::ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error)));
+    }
+    if info.ty.is_some_and(CardType::has_channels) {
+        field(ui, st, lines, c, writable, "channels", tr!("plc.list.channels"), "", "");
     }
     // Safety-rated, ticked here; what the part states is read, and says it is the part's.
     let name = format!("{PANEL}.safety");

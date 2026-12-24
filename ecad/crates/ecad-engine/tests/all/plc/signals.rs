@@ -330,22 +330,20 @@ fn the_first_rack_adds_no_page_and_says_where_to_add_it() {
 }
 
 #[test]
-fn a_type_with_fewer_channels_than_the_signals_in_use_is_refused_in_words() {
+fn a_channel_count_below_the_channels_in_use_is_refused_in_words() {
     let F { mut h, a03 } = p56(5621);
-    let head = h.head();
-    // -A03 (DQ, 16 channels) has 9 signals (channels 0–8); an AO card has 4 channels.
-    let e = h.run("plccardtype", json!({"card": "-A03", "type": "AO"})).unwrap_err();
-    assert_eq!(e, "-A03 has 9 signals; an AO card has 4 channels. Move or remove 5 signals first.");
-    assert_eq!(h.head(), head, "refused: nothing recorded");
-    let ty = h.cfg(|p| ecad_electrical::plc::card_type_of(p.ledger.document(), a03));
-    assert_eq!(ty, Some(ecad_electrical::plc::rack::CardType::Dq));
-    let e = h.run("plccardtype", json!({"card": "-A03", "type": "RTD"})).unwrap_err();
-    assert_eq!(e, "-A03 has 9 signals; an RTD card has 4 channels. Move or remove 5 signals first.");
-    // A described but unwired channel counts as a signal too.
+    let set = |h: &mut H, n: &str| h.run("setprop", json!({"device": a03.hex(), "key": "plc.channels", "value": n}));
+    // A described but unwired channel is kept too.
     h.run("plcchannel", json!({"card": "-A03", "channel": 12, "text": "Spare valve"})).unwrap();
-    let e = h.run("plccardtype", json!({"card": "-A03", "type": "AI"})).unwrap_err();
-    assert_eq!(e, "-A03 has 10 signals; an AI card has 4 channels. Move or remove 6 signals first.");
-    assert_eq!(h.head(), head + 1, "only the description was recorded");
+    let head = h.head();
+    // -A03 (DQ, 16 channels) has channels 0-8 in use.
+    let e = set(&mut h, "8").unwrap_err();
+    assert!(e.contains("from 16 to 8") && e.contains("8 (") && e.contains("12 (description)"), "{e}");
+    let e = set(&mut h, "9").unwrap_err();
+    assert!(e.contains("channel 12 (description)"), "{e}");
+    assert_eq!(h.head(), head, "refused: nothing recorded");
+    set(&mut h, "13").unwrap();
+    assert_eq!(h.cfg(|p| ecad_electrical::plc::rack::channel_count(p.ledger.document(), a03)), 13);
 }
 
 #[test]
@@ -356,7 +354,10 @@ fn a_type_change_keeps_tags_and_descriptions_and_changes_the_signal_type() {
     // DQ to DI: 16 channels each, so every signal fits.
     let v = h.run("plccardtype", json!({"card": "-A03", "type": "DI"})).unwrap();
     assert_eq!(h.head(), head + 1, "{v}");
-    assert_eq!(v["message"], "-A03 is now a DI card. Its channels become digital inputs (they were digital outputs); tags and descriptions stay.");
+    assert_eq!(
+        v["message"],
+        "-A03 is now a DI card. Its channels become digital inputs (they were digital outputs); PLC variables and descriptions stay. It keeps its 16 channels."
+    );
     let ty = h.cfg(|p| ecad_electrical::plc::card_type_of(p.ledger.document(), a03));
     assert_eq!(ty, Some(ecad_electrical::plc::rack::CardType::Di));
     let p = crate::common::plc_view(&h.doc(), a03);
