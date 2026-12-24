@@ -91,6 +91,7 @@ impl ReportModels {
                 tags: vec![s.tag.clone()],
                 devices: vec![s.component],
                 description: Some(t.description.clone()),
+                described: t.described,
                 maker: t.maker.clone(),
                 part_number: t.part_number.clone(),
                 article: t.article_number.clone().map(Agreed::All),
@@ -106,6 +107,7 @@ impl ReportModels {
                 tags: vec![s.tag.clone()],
                 devices: vec![s.component],
                 description: Some(a.description.clone()),
+                described: a.described,
                 maker: a.maker.clone(),
                 part_number: a.part_number.clone(),
                 article: a.article_number.clone().map(Agreed::All),
@@ -142,14 +144,14 @@ impl ReportModels {
         let article = agreed(&es, |e| e.article_number.as_deref(), FieldId::PartOrderCode.label());
         let supplier = agreed(&es, |e| e.supplier.as_deref(), FieldId::PartSupplier.label());
         let ratings = rating_cells(&es);
-        BomRow {
+        let mut row = BomRow {
             location,
             qty,
             metres: first.metres,
             overflow,
             tags,
-            // The part's own words where any entry has them; the devices may each say what they are for.
-            description: es.iter().find(|e| e.described).unwrap_or(first).description.clone(),
+            description: first.description.clone(),
+            described: first.described,
             maker: first.maker.clone(),
             part_number: first.part_number.clone(),
             article,
@@ -160,7 +162,17 @@ impl ReportModels {
             item: es.iter().all(|e| e.is_item()),
             devices,
             ..BomRow::default()
+        };
+        if es.len() > 1 {
+            let words = |e: &&Entry| Words {
+                maker: e.maker.clone(),
+                part_number: e.part_number.clone(),
+                description: e.description.clone(),
+                described: e.described,
+            };
+            row.worded(es.iter().map(words).collect());
         }
+        row
     }
 
     /// Nested layout: the rows of `c`'s part lines, unmerged, in line order.
@@ -184,6 +196,7 @@ impl ReportModels {
                     tags: if e.per_sub() { e.tags() } else { Vec::new() },
                     devices: vec![c],
                     description: e.description.clone(),
+                    described: e.described,
                     maker: e.maker.clone(),
                     part_number: e.part_number.clone(),
                     article: e.article_number.clone().map(Agreed::All),
@@ -238,6 +251,8 @@ impl ReportModels {
                     tags: Vec::new(),
                     devices: Vec::new(),
                     description: Some(format!("{what} ({note})")),
+                    described: true,
+                    words: Vec::new(),
                     maker,
                     part_number: Some(pn),
                     article: None,

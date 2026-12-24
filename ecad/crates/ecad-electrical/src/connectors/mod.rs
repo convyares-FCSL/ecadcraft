@@ -921,6 +921,8 @@ pub struct HalfRow {
     pub side: Side,
     pub tag: String,
     pub description: Option<String>,
+    /// Whether `description` is the half's own words, not a default.
+    pub described: bool,
     pub maker: Option<String>,
     pub part_number: Option<String>,
     pub location: Located,
@@ -953,7 +955,9 @@ pub fn half_rows(doc: &Document, c: DeviceId, _cache: &mut BoxCache) -> Vec<Half
     let mut out = Vec::new();
     for side in [Side::Socket, Side::Plug] {
         let Some(main) = half_goto(doc, c, side) else { continue };
-        let description = half_prop(doc, c, side, "description").or_else(|| {
+        let own = half_prop(doc, c, side, "description");
+        let described = own.is_some();
+        let description = own.or_else(|| {
             let v = default_description(doc, half_family(doc, c, side), side, half_size(doc, c, side, &d));
             (!v.is_empty()).then_some(v)
         });
@@ -963,6 +967,7 @@ pub fn half_rows(doc: &Document, c: DeviceId, _cache: &mut BoxCache) -> Vec<Half
             side,
             tag: half_tag(doc, c, side),
             description,
+            described,
             maker: half_prop(doc, c, side, "maker"),
             part_number: half_prop(doc, c, side, "part_number"),
             location,

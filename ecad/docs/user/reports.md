@@ -49,12 +49,12 @@ selected. Part lines and items are always listed: they are added on purpose. In 
 device's lines are listed under its tag.
 
 - **One part is one row**, whatever each device that uses it is called, and whether a device, a strip's terminals or
-  accessories, a connector half or an item needs it: the same manufacturer and the same manufacturer part number, letter
-  for letter, in the same unit. By location, that is one row in each location. With no manufacturer, the description must
-  agree too. **Lines under devices** keeps each device's own rows.
+  accessories, a connector half or an item needs it: the same manufacturer and the same manufacturer part number, in
+  upper or lower case, in the same unit. The row prints the spelling most of its lines have. By location, that is one row
+  in each location. With no manufacturer, the description must agree too. **Lines under devices** keeps each device's own rows.
 - Devices are listed with their quantity, tags, description, manufacturer and manufacturer part number. The description is the part's
-  own (`partset {"description": "Stack light, 1 segment"}`), which says what is bought; with none, the first device's
-  description, else its symbol's name.
+  own (`partset {"description": "Stack light, 1 segment"}`), which says what is bought. With none, it is
+  the devices' description (else their symbol's name) when they all say the same, and empty when they do not.
 - A device's main part is set with `partset {"device": "-K01", "made_by": {"company": "Generic", "part_number":
   "CT-9A"}, "bought_from": {"company": "…", "part_number": "…"}}` (only the fields given change; `"remove": true`
   clears the part), or one field at a time: `setprop {"device": "-K01", "key": "maker", "value": "Generic"}` (also
