@@ -81,7 +81,9 @@ Hovering a terminal block shows its label, its type and level, and what each cla
   keeping its wires and rating. Also by search (Ctrl+K, **Make strip position**) or `toposition`.
 - A bridge made of real wire is drawn with **Bridge** in the **Wire** group: a wire between two terminal
   blocks of one strip. On a fuse or disconnect terminal it is on the clamp its wire lands on: the strip page draws it
-  there, and the terminal plan, the Reports table and the CSV name the clamp (`bridge clamp 2`).
+  there, and the terminal plan, the Reports table and the CSV name the clamp (`bridge clamp 2`). On the schematic it
+  leaves each clamp away from the fuse: above for clamp 1 and below for clamp 2 on wires down the page, left and right on
+  wires across it. From clamp 1 of one to clamp 2 of the next it steps across between the two.
 
 ## The strip in the inspector
 
