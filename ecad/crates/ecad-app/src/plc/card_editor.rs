@@ -1,12 +1,11 @@
 //! Project ▸ PLC ▸ a card selected: the right panel is the card's editor.
-//! Identity (type, ID, description, rack and
-//! slot, function and location as codes), Addresses (start, rule), Detailed page, and Parts with its
+//! Identity (type, ID, description, node and
+//! slot, function and location as codes, start and address style), Detailed page, and Parts with its
 //! accessories.
 //!
 //! Built only from the `ecad_widgets` components: Type is a
 //! `Segmented`, Rack a `Select`, ID, Description, Slot, Function, Location, Start, Maker and Part
-//! number are `TextEntry`s, and values read from the drawing (a type it can't change, the address
-//! rule) are plain `read_text`. No colour or size of its own.
+//! number are `TextEntry`s, and values read from the drawing (a type it can't change) are plain `read_text`. No colour or size of its own.
 //!
 //! Every edit is one command, as typed at the command line: `plccardtype`, `setprop` (`tag`,
 //! `description`, `function`, `location`, `maker`, `part_number`), `plcslot`, `plcaddress`,
@@ -21,6 +20,7 @@ use std::collections::BTreeMap;
 
 use ecad_electrical::commands::input::{Said, TextOrNumber};
 use ecad_electrical::commands::request::line;
+use ecad_electrical::plc::address::Style;
 use ecad_electrical::plc::commands::address::{Plcaddress, PlcaddressParams};
 use ecad_electrical::plc::commands::racks::{Plccardtype, PlccardtypeParams, Plcslot, PlcslotParams};
 use ecad_electrical::plc::overview;
@@ -36,6 +36,7 @@ use ecad_widgets::control::{Decor, Select, TextEntry, ValueBox, read_text};
 use ecad_widgets::prim::Checkbox;
 
 use crate::inspector::widgets as w;
+use crate::plc::addresses;
 use crate::shell::app::App;
 
 /// The stable id (author id) its fields' ids start with (`ecad.plc.card.editor.tag`).
@@ -71,8 +72,11 @@ pub struct Info {
     pub pinned: bool,
     /// Who states it to be safety-rated, if anyone.
     pub safety: SafetyRated,
-    /// `IEC`, `byte.bit`, `%`.
-    pub rule: String,
+    /// The address styles it can have, its node's first, and which it has; none when it is in no node.
+    pub styles: Vec<String>,
+    pub style: usize,
+    /// What the style picked would change.
+    pub style_change: Option<Result<ecad_electrical::plc::addressing::Change, ecad_electrical::CmdError>>,
     /// The first page: (page, number, title).
     pub page: Option<(PageId, String, String)>,
     /// The channels drawn of those used or reserved, and how many those are.
@@ -91,6 +95,8 @@ pub struct State {
     error: Option<(&'static str, String)>,
     /// A type picked and waiting for **Change type** (the confirm step says what changes).
     pub pending_type: Option<CardType>,
+    /// A style picked and waiting for **Change addresses**, by its place in the choices.
+    pub pending_style: Option<usize>,
     /// The value-with-hint field opened for typing (function or location), and whether its entry
     /// takes the focus on the next frame.
     editing: Option<&'static str>,
@@ -115,6 +121,7 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
     let r = t.dialogs.reports.as_ref()?;
     let tile = r.io.tiles.get(i)?;
     let c = tile.card()?;
+    let pending_style = r.io.card_editor.pending_style;
     let p = t.project()?.clone();
     p.read(&mut t.cad.session, |p, _| {
         let doc = p.ledger.document();
@@ -141,19 +148,13 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
         };
         let function = aspect(ecad_electrical::locations::designations::Aspect::Function, ecad_electrical::locations::resolve_function(doc, c));
         let location = aspect(ecad_electrical::locations::designations::Aspect::Location, ecad_electrical::locations::resolve(doc, c));
-        let (rack, rule) = match card.rack {
+        let own_style = ecad_electrical::plc::edit::module_of(doc, c).and_then(|m| m.address_style).map(Style::of_stored);
+        let (rack, styles) = match card.rack {
             RackRef::Rack(r) => (
                 plc.racks.get(&r).map(|x| x.tag.clone()),
-                match ecad_electrical::plc::address::Style::of_card(doc, r, c) {
-                    ecad_electrical::plc::address::Style::Iec => "IEC",
-                    ecad_electrical::plc::address::Style::Percent => "%",
-                    ecad_electrical::plc::address::Style::ByteBit => "byte.bit",
-                    ecad_electrical::plc::address::Style::Slot => "slot",
-                    ecad_electrical::plc::address::Style::None => "none",
-                }
-                .to_string(),
+                addresses::choices(tr!("plc.addresses.as_its_node", example = addresses::example(Style::of(doc, r)))),
             ),
-            _ => (None, String::new()),
+            _ => (None, Vec::new()),
         };
         let used: Vec<u32> = card.chans.iter().filter(|(_, x)| x.state() != ecad_electrical::plc::ChannelState::Spare).map(|(i, _)| *i).collect();
         let drawn = used.iter().filter(|i| card.chans.get(i).is_some_and(|x| !x.cells.is_empty())).count();
@@ -185,7 +186,11 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
             start,
             safety: card.safety,
             pinned: plc.blocks.get(&c).is_some_and(|b| b.pinned),
-            rule,
+            style_change: pending_style
+                .filter(|_| !styles.is_empty())
+                .map(|i| ecad_electrical::plc::commands::address::preview(doc, &style_params(c, i))),
+            styles,
+            style: addresses::place_of(own_style),
             page: page.map(|pg| {
                 (pg, ecad_electrical::references::cables::page_number(doc, pg), doc.pages().get(&pg).map(|x| x.title.to_string()).unwrap_or_default())
             }),
@@ -452,7 +457,45 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
         "",
         crate::text::label(if info.pinned { "pinned" } else { "automatic" }),
     );
+    address_style(ui, info, st, writable, lines, c);
     field(ui, st, lines, c, writable, "backplane", tr!("plc.detail.backplane_current"), "", "");
+}
+
+/// Slot `c`'s own address style at place `i` of its choices, as the command takes it.
+fn style_params(c: DeviceId, i: usize) -> PlcaddressParams {
+    PlcaddressParams { card: Some(c.hex()), style: Some(addresses::style_at(i)), ..PlcaddressParams::default() }
+}
+
+/// The slot's own address style, over its node's: picked here, and made once what it changes is accepted.
+fn address_style(ui: &mut egui::Ui, info: &Info, st: &mut State, writable: bool, lines: &mut Vec<(&'static str, String)>, c: DeviceId) {
+    if info.styles.is_empty() {
+        return;
+    }
+    let label = tr!("plc.addresses.address_style");
+    let options: Vec<&str> = info.styles.iter().map(String::as_str).collect();
+    let mut picked = st.pending_style.unwrap_or(info.style);
+    let id = format!("{PANEL}.style");
+    let r = w::row(ui, label, |ui| ui.add_enabled_ui(writable, |ui| Select::new(&mut picked, &options, label).author_id(&id).show(ui)).inner);
+    if r.changed() {
+        st.pending_style = (picked != info.style).then_some(picked);
+        st.error = None;
+        // What it changes is read from the project before the next frame.
+        ui.ctx().request_repaint();
+    } else if let (Some(i), Some(change)) = (st.pending_style, &info.style_change) {
+        match change {
+            Ok(change) => addresses::show_change(ui, change),
+            Err(why) => {
+                ui.label(w::rich(ui, why.to_string(), ecad_widgets::tokens::ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error)));
+            }
+        }
+        if let Some(yes) = addresses::confirm(ui, writable && change.is_ok()) {
+            if yes && let Ok(l) = line::<Plcaddress>(&style_params(c, i)) {
+                lines.push(("style", l));
+            }
+            st.pending_style = None;
+        }
+    }
+    error_line(ui, st, "style");
 }
 
 /// What running `key`'s command said: a refusal shows under its field.

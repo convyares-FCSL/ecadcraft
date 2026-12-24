@@ -1776,6 +1776,10 @@ impl IoView {
                 self.ask_type(Adding::Node);
                 None
             }
+            ListAction::NodeAddresses => {
+                self.focus = Focus::Node;
+                None
+            }
             ListAction::AddType(t) => self.add(t),
             ListAction::AddSlot => {
                 let slot = self.tiles.iter().find(|t| t.kind == TileKind::Free).and_then(|t| t.slot)?;

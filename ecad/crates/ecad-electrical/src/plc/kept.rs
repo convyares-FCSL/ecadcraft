@@ -542,17 +542,20 @@ impl Plc {
             }
         }
         // An address given twice in this rack (at least one of them typed).
-        let mut seen: BTreeMap<String, Vec<(&CardData, u32, bool)>> = BTreeMap::new();
+        // One address however it is written: `%I2.0` and `I2.0`.
+        let mut seen: BTreeMap<String, (String, Vec<(&CardData, u32, bool)>)> = BTreeMap::new();
         for card in &cards {
             let typed: BTreeSet<u32> = card.chans.iter().filter(|(_, ch)| ch.typed.is_some()).map(|(i, _)| *i).collect();
             for i in 0..card.channels.max(card.chans.keys().next_back().map_or(0, |x| x + 1)) {
                 let (a, t) = self.address_of(card.id, i);
-                if let Some(a) = a {
-                    seen.entry(a).or_default().push((card, i, t || typed.contains(&i)));
+                // An IO-Link port has an output address beside its input one.
+                let second = if card.ty == CardType::Iol { self.automatic(card.id, i, true).map(|a| (a, false)) } else { None };
+                for (a, t) in a.map(|a| (a, t || typed.contains(&i))).into_iter().chain(second) {
+                    seen.entry(addressing::same_address(&a)).or_insert_with(|| (a, Vec::new())).1.push((card, i, t));
                 }
             }
         }
-        for (a, who) in seen {
+        for (a, who) in seen.into_values() {
             if who.len() < 2 || !who.iter().any(|(_, _, t)| *t) {
                 continue;
             }

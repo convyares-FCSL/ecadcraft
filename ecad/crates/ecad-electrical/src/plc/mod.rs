@@ -12,6 +12,7 @@
 //! Excludes: the PLC manager and the rack overview, any PLC-vendor knowledge.
 
 pub mod address;
+pub mod addressing;
 pub mod channels;
 pub mod commands;
 pub mod draw;

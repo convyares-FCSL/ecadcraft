@@ -47,6 +47,11 @@ impl Style {
         if let Some(s) = crate::plc::edit::station_of(doc, r).and_then(|x| x.address_style) {
             return Style::of_stored(s);
         }
+        Style::of_project(doc)
+    }
+
+    /// The project's style, for the nodes that set none.
+    pub fn of_project(doc: &Document) -> Style {
         match ecad_model::registry::resolve(doc, &defaults::plc::ADDRESS_STYLE, Scope::project()).word() {
             "iec" => Style::Iec,
             "percent" => Style::Percent,
@@ -65,7 +70,7 @@ impl Style {
     }
 
     /// The style a station stores.
-    pub(crate) fn of_stored(s: ecad_model::objects::plc::AddressStyle) -> Style {
+    pub fn of_stored(s: ecad_model::objects::plc::AddressStyle) -> Style {
         use ecad_model::objects::plc::AddressStyle as A;
         match s {
             A::ByteBit => Style::ByteBit,

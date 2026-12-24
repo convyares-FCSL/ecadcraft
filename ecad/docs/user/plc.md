@@ -115,6 +115,17 @@ Addresses are automatic by slot and channel, per node, in the project's **Addres
 A slot can have its own style over its node's, so one slot prints its addresses where the rest show none:
 `plcaddress {"card": "-A05", "style": "slot"}` (`null` follows the node's again).
 
+A slot's style is also in its Properties, **Address style** (its node's first, then each style by an address it writes).
+
+A whole node is addressed in one go in its Properties, under **Addresses** (the ribbon's **Addresses** goes there):
+**Address style**, **First input byte** and **First output byte**; the project's apply where the node sets none. What would change is
+listed before it does, slot by slot (`-A02: I2.0 – I2.7 → I6.0 – I6.7`); **Change addresses** makes it, in one step, and
+**Cancel** leaves everything as it is. An address typed by hand stays, and the list says how many do; tick **Replace
+them too** to have them follow like the rest. A slot with a typed **Start** stays where it is. An address that two channels of the node would share is named in the list, and
+is a row in Checks (**Address given twice**) for as long as they do. `%I2.0` and `I2.0` are the same address.
+`plcaddress` does the same: `dry_run` says what would change (`slots`, `typed`, `twice`) and writes nothing, and
+`clear_typed` takes the typed addresses off too.
+
 A typed address wins and shows `*` in lists. Fixing a whole node's addresses keeps them where they are
 when slots move. The first input and output byte, bytes per analogue channel and per IO-Link port are
 project defaults (Settings ▸ Standards ▸ **PLC**).
@@ -148,17 +159,17 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
 **Properties** follows the level picked last:
 
 - A **node** shows its tag, description, location and function, its **Network** and **Address** (typed
-  here), the address rule and what it holds. **Slot limit** and **Backplane current supplied** (mA) are typed here too,
+  here), its [addresses](#addresses) and what it holds. **Slot limit** and **Backplane current supplied** (mA) are typed here too,
   from the head's datasheet: see [Datasheet fields](#datasheet-fields).
 - A **slot** shows the same layout as any device: **Identity** (**Tag**, **Description**, **PLC type**, **Channels**, **Safety**,
-  **Node**, **Slot**, **Start**, typed as `%Q4.0` or `4`, empty for automatic, and **Backplane current**), **Parts (BOM)** and **Symbol** (how
+  **Node**, **Slot**, **Start**, typed as `%Q4.0` or `4`, empty for automatic, **Address style** and **Backplane current**), **Parts (BOM)** and **Symbol** (how
   many of its channels are drawn, a go-to, and **Draw the missing channel**). Tick **Safety-rated** for a safety-rated
   slot; unticked is "not stated", not "no". When its part (the library symbol it is made from) states it, the row
   reads **Safety-rated**, `from the part`, and cannot be taken off here.
 - A **channel** has no panel of its own: it is a row of its slot, set in the Channels table, and Properties
   shows the slot.
 
-The ribbon's **PLC** tab has **Add node**; **Add slot**; **Make its page** and **Go to its page** for the
+The ribbon's **PLC** tab has **Add node** and **Addresses** (of the picked node); **Add slot**; **Make its page** and **Go to its page** for the
 picked slot, or for the node when the node was picked last; **Make PLC variables**; **Import I/O list** and **Export PLC variables**; **Columns**, **Export** and **Add to
 project**.
 
@@ -260,6 +271,7 @@ plcchannels {"card": "-A02", "rest": true, "pitch": 50}
 plcchannel {"card": "-A02", "channel": 3, "text": "Pump 1 run", "tag": "Pump_1_run", "safe": "off"}
 plcaddress {"rack": "-A01", "style": "iec"}
 plcaddress {"rack": "-A01", "fix": true}
+plcaddress {"rack": "-A01", "input_start": 4, "dry_run": true}
 plcaddress {"card": "-A05", "style": "slot"}
 plccardtype {"card": "<id>", "type": "dq"}
 plcmaketags {"card": "<id>"}
@@ -283,7 +295,7 @@ keys (`plc.slots`, `plc.slot.first`, `plc.address.start.input`, `plc.address.sta
 node's starts too (`input_start`, `output_start`). They are typed values of the node or slot, so
 `setdefault` at object level refuses them and names `setprop`.
 
-`plcracks`, `iolist`, `plcexport` and `plcimport` with `dry_run` only read. `plcimport` also takes
+`plcracks`, `iolist`, `plcexport`, and `plcaddress` and `plcimport` with `dry_run`, only read. `plcimport` also takes
 `text` instead of `path` and `what` (`both`, `tags` or `descriptions`).
 
 What each answers is its reply in `describe_command`. In `plcracks`, each entry of a node's `cards` says

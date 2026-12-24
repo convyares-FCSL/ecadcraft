@@ -79,6 +79,7 @@ pub(crate) fn node(t: &App) -> Option<Detail> {
             Section {
                 title: tr!("plc.card_editor.addresses"),
                 props: vec![read(tr!("plc.card_editor.rule"), tr!("plc.card_editor.follow_slot_order"))],
+                addresses: io.node().is_some(),
                 ..Section::default()
             },
             Section {

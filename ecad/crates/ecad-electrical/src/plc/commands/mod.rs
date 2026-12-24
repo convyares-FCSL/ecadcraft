@@ -280,6 +280,8 @@ pub(crate) struct AddressInput {
     pub size: Option<Option<String>>,
     pub fix: bool,
     pub clear: bool,
+    /// Clear the addresses typed by hand too.
+    pub clear_typed: bool,
 }
 
 /// What `plcaddress` changes.
@@ -289,9 +291,25 @@ pub(crate) struct AddressPlan {
     pub who: String,
     /// The node whose slots' addresses may move.
     pub rack: Option<DeviceId>,
+    /// The slot, when it is one slot's.
+    pub card: Option<DeviceId>,
     /// What `fix` or `clear` did, in words (empty without them).
     pub tail: String,
     pub ops: Vec<Op>,
+}
+
+/// Take every address typed by hand off slot `c`'s channels, so that they follow the automatic ones.
+fn clear_typed(doc: &Document, ops: &mut Vec<Op>, c: DeviceId) {
+    let typed: Vec<u32> = crate::plc::edit::module_of(doc, c)
+        .map(|m| m.channels().into_iter().filter(|(_, ch)| ch.address.is_some()).map(|(i, _)| i).collect())
+        .unwrap_or_default();
+    if !typed.is_empty() {
+        crate::plc::edit::module(doc, ops, c, |m| {
+            for i in typed {
+                m.edit_channel(i, |ch| ch.address = None);
+            }
+        });
+    }
 }
 
 /// `plcaddress {rack | card, …}`: a node's address style and starts (and
@@ -335,6 +353,11 @@ pub(crate) fn plan_address(doc: &Document, input: &AddressInput) -> Result<Addre
                 }
             }
         }
+        if input.clear_typed {
+            for (c, _) in rack::cards_naming(doc, r) {
+                clear_typed(doc, &mut ops, c);
+            }
+        }
         let tail = if input.fix {
             format!("{pinned_n} slot{} pinned at their current addresses", if pinned_n == 1 { "" } else { "s" })
         } else if input.clear {
@@ -342,7 +365,7 @@ pub(crate) fn plan_address(doc: &Document, input: &AddressInput) -> Result<Addre
         } else {
             String::new()
         };
-        return Ok(AddressPlan { who: crate::devices::tags::tag_words(doc, r), rack: Some(r), tail, ops });
+        return Ok(AddressPlan { who: crate::devices::tags::tag_words(doc, r), rack: Some(r), card: None, tail, ops });
     }
     let c = card_named(doc, input.card.as_deref().ok_or(CmdError::input("`card` (a slot's ID or tag) is required"))?)?;
     if let Some(v) = input.style {
@@ -367,11 +390,14 @@ pub(crate) fn plan_address(doc: &Document, input: &AddressInput) -> Result<Addre
         };
         crate::plc::edit::module(doc, &mut ops, c, |m| if key == "start" { m.address.start = n } else { m.address.size = n });
     }
+    if input.clear_typed {
+        clear_typed(doc, &mut ops, c);
+    }
     let r = match rack::rack_ref(doc, c) {
         RackRef::Rack(r) => Some(r),
         _ => None,
     };
-    Ok(AddressPlan { who: crate::devices::tags::tag_words(doc, c), rack: r, tail: String::new(), ops })
+    Ok(AddressPlan { who: crate::devices::tags::tag_words(doc, c), rack: r, card: Some(c), tail: String::new(), ops })
 }
 
 // ---------------------------------------------------------------- channels

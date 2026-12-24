@@ -260,6 +260,8 @@ pub enum CalcRun {
 pub enum PlcRun {
     /// Place a CPU or a bus coupler: a new node.
     AddNode,
+    /// The picked node's address style and first bytes, in Properties.
+    Addresses,
     /// Add a slot in the node's first free place, from the catalogue.
     AddSlot,
     /// Draw the picked slot on a page of its own, and go to the page it is drawn on.
@@ -729,7 +731,7 @@ const TERMINALS: &[Group] = &[
 
 /// Why comparing with the PLC project is greyed.
 pub const WHY_PLC_SYNC: &str = "Nothing is kept of the PLC project yet, so there is nothing to compare with.";
-/// Why a node's addresses and a channel's not used are greyed.
+/// Why a channel's not used is greyed.
 const WHY_PLC_SOON: &str = "This comes with the next PLC step of this release.";
 
 /// Devices ▸ Parts list: put it in the book, then the tables' own.
@@ -840,7 +842,15 @@ const HEAT: &[Group] = &[
 
 /// PLC: the node, its slots, their channels, the PLC project's tags, then the tables' own.
 const PLC: &[Group] = &[
-    g("Node", 6, &[b("Add node", Icon::Plus, None, Run::Shell(ShellRun::Plc(PlcRun::AddNode))), off("Addresses", Icon::Number, WHY_PLC_SOON)], &[]),
+    g(
+        "Node",
+        6,
+        &[
+            b("Add node", Icon::Plus, None, Run::Shell(ShellRun::Plc(PlcRun::AddNode))),
+            b("Addresses", Icon::Number, None, Run::Shell(ShellRun::Plc(PlcRun::Addresses))),
+        ],
+        &[],
+    ),
     g(
         "Slots",
         5,

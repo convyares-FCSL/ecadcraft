@@ -14,7 +14,7 @@ use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
 /// Type `text` over what field `id` of Properties holds, and press Enter.
-fn type_over(h: &mut H, id: &str, text: &str) {
+pub(crate) fn type_over(h: &mut H, id: &str, text: &str) {
     h.get_by_id(id).focus();
     h.run_steps(1);
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
@@ -26,7 +26,7 @@ fn type_over(h: &mut H, id: &str, text: &str) {
 }
 
 /// Slot `c` of node `n` in Properties.
-fn show_slot(h: &mut H, n: DeviceId, c: DeviceId) {
+pub(crate) fn show_slot(h: &mut H, n: DeviceId, c: DeviceId) {
     pick(h, n);
     let io = &mut h.state_mut().dialogs.reports.as_mut().unwrap().io;
     let at = io.tiles.iter().position(|t| t.card() == Some(c)).unwrap();
@@ -36,7 +36,7 @@ fn show_slot(h: &mut H, n: DeviceId, c: DeviceId) {
 }
 
 /// Whether a text on screen holds `words`.
-fn reads(h: &H, words: &str) -> bool {
+pub(crate) fn reads(h: &H, words: &str) -> bool {
     h.query_all_by(|n| n.label().is_some_and(|l| l.contains(words)) || n.value().is_some_and(|l| l.contains(words))).next().is_some()
 }
 

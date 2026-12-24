@@ -68,6 +68,8 @@ pub enum ListAction {
     /// Make PLC variables for the picked slot's channels, and the page of a slot or node not drawn yet.
     MakeTags,
     MakePage,
+    /// Show the picked node in Properties, at its addresses.
+    NodeAddresses,
     /// Ask what to add in the node's first free place, and go to the picked slot's or node's page.
     AddSlot,
     GoSlotPage,
