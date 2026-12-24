@@ -136,6 +136,59 @@ fn a_folder_flush_really_runs() {
 }
 
 #[test]
+fn only_a_folder_that_cannot_be_flushed_counts_as_flushed_with_its_file() {
+    use std::io::{Error, ErrorKind};
+    // Windows' answers over a share: ERROR_INVALID_FUNCTION and ERROR_NOT_SUPPORTED. Others are failures.
+    for (code, unsupported) in [(1, true), (50, true), (5, false), (59, false), (112, false)] {
+        assert_eq!(disk::folder_flush_unsupported(&Error::from_raw_os_error(code), true), unsupported, "os error {code}");
+    }
+    assert!(!disk::folder_flush_unsupported(&Error::from_raw_os_error(1), false), "another system's error 1 is something else");
+    assert!(disk::folder_flush_unsupported(&ErrorKind::Unsupported.into(), false));
+
+    let d = TempDir::new("settle");
+    let drive = ecad_store::dev::drive::Drive::at(&d.0);
+    let p = d.path("p.ecad");
+    std::fs::write(&p, b"new").unwrap();
+    drive.has_no_folder_flush();
+    disk::settle_entry(&p).unwrap();
+    assert!(disk::settle_entry(&d.path("missing")).is_err(), "the file itself is still flushed");
+    drive.go();
+    assert!(disk::settle_entry(&p).is_err());
+}
+
+#[test]
+fn a_lock_lost_with_its_drive_is_noticed_and_the_next_holders_is_left_alone() {
+    let d = TempDir::new("lost-lock");
+    let p = d.path("p.ecad");
+    let drive = ecad_store::dev::drive::Drive::at(&d.0);
+    let (first, _) = acquired(&p, "first");
+    assert!(first.held());
+    drive.go();
+    assert!(!first.held());
+    assert!(WriterLock::try_acquire(&p, "second").is_err(), "nothing can be reached");
+    drive.back();
+    assert!(!first.held(), "it stays lost");
+    let (second, _) = acquired(&p, "second");
+    drop(first);
+    assert!(second.held() && disk::lock_path(&p).exists());
+    assert!(matches!(WriterLock::try_acquire(&p, "third").unwrap(), LockAttempt::HeldByOther { .. }));
+}
+
+#[test]
+fn a_lock_file_deleted_and_made_again_by_another_session_is_not_this_ones() {
+    let d = TempDir::new("other-lock");
+    let p = d.path("p.ecad");
+    let (first, _) = acquired(&p, "first");
+    if std::fs::remove_file(disk::lock_path(&p)).is_err() || disk::lock_path(&p).exists() {
+        return; // Windows keeps a file that is open.
+    }
+    let (second, _) = acquired(&p, "second");
+    assert!(!first.held());
+    drop(first);
+    assert!(second.held());
+}
+
+#[test]
 fn transient_failures_are_retried_on_windows_only_and_a_bounded_number_of_times() {
     for (code, transient) in [(32, true), (33, true), (5, true), (2, false)] {
         let mut tries = 0;

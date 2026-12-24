@@ -127,8 +127,12 @@ A project does not open at all, and the file is kept as it is, when:
 
 Keep projects in a local folder: `C:\dev\ecad-projects` (NTFS) on Windows, your Linux home folder
 on Linux and under WSL. Other places are unverified, and file locking and the save guarantees are
-not known to hold there: FAT and exFAT drives (USB sticks), network shares, ReFS (including Dev
+not known to hold there: FAT and exFAT drives (USB sticks), ReFS (including Dev
 Drives), OneDrive folders, Windows drives under `/mnt` in WSL, and macOS.
+
+A **network drive** (a Windows share) can be used, but is not proved yet with two computers on a real server: keep a copy
+elsewhere. What ECAD does when the drive goes away and comes back is in [Saving](saving.md), "When the file cannot be
+written".
 
 ## Project info and project settings
 

@@ -327,6 +327,11 @@ impl Project {
         Self::open_store(&store, seed, writer).map_err(|e| store.halted().map_or(e, OpenError::Store))
     }
 
+    /// [`Project::open`] over a store other readers hold too: the same file, opened again.
+    pub(crate) fn open_shared(store: &Arc<Store>, writer: &str) -> Result<Opened, OpenError> {
+        Self::open_store(store, 0, writer)
+    }
+
     fn open_store(store: &Arc<Store>, seed: u64, writer: &str) -> Result<Opened, OpenError> {
         let store = store.clone();
         let r = store.reader()?;

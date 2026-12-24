@@ -10,7 +10,8 @@ rust-version.workspace = true
 workspace = true
 
 [features]
-# The power-loss simulator (`power`): only tests and dev tools enable it; the product never ships it.
+# The simulators of power loss (`power`) and of a network drive (`drive`): only tests and dev tools enable it; the
+# product never ships it.
 fault-injection = []
 
 [dependencies]
@@ -27,3 +28,5 @@ same-file = "1.0.6"
 [dev-dependencies]
 # Each test that writes files gets a folder of its own (removed when dropped).
 tempfile = { workspace = true }
+# The tests of a lock on a network drive that goes and comes back.
+ecad-store = { path = ".", features = ["fault-injection"] }

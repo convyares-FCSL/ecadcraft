@@ -210,6 +210,19 @@ impl Project {
         self.read_only.get_or_insert(why);
     }
 
+    /// Go on as `now`, the same file opened again: what this session knows beyond the file (the merges that close
+    /// their source when saved, the sources an undo opened again) stays.
+    pub(crate) fn follow(&mut self, now: Project) {
+        let was = std::mem::replace(self, now);
+        self.closing = was.closing;
+        self.reopened = was.reopened;
+    }
+
+    /// The name written as the file's writer.
+    pub(crate) fn writer(&self) -> &str {
+        &self.writer
+    }
+
     /// When the file was created (informational).
     pub fn created_ms(&self) -> Option<u64> {
         self.created_ms

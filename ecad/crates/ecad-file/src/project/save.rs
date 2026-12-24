@@ -78,6 +78,11 @@ const _: fn() = || {
 };
 
 impl Prepared {
+    /// The branch head the file has once this is written.
+    pub(crate) fn head(&self) -> (u64, Hash) {
+        self.next.head
+    }
+
     /// Write the save in one write transaction, durable when this returns.
     ///
     /// # Errors

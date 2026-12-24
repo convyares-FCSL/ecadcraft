@@ -246,9 +246,12 @@ impl DocumentOwner for Project {
             // the file and its writer lock are let go.
             if let Err(e) = self.write_rest(&mut Pages(s)) {
                 self.journal_flush();
-                s.echo(format!("{e}. The changes are kept and come back when the project is opened again."));
+                // A journal that could not be written beside the file goes to the settings folder now or not at all.
+                self.journal_tend();
+                s.echo(self.left_with(&e));
             }
             self.journal_close();
+            self.say_journal_left(&mut Pages(s));
             self.storage.file.release();
         }
         done
