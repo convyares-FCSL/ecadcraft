@@ -6,19 +6,29 @@ pub(super) fn net_words(doc: &Document, net: &NetData) -> String {
     wiring::net_number(doc, net).unwrap_or_else(|| wires::words::net_points(doc, net).first().cloned().unwrap_or_default())
 }
 
+/// The first of `pages` in book order. The project's pages are gone through only when there are several to choose from:
+/// this is asked for every wire and connection point.
+fn first_page(doc: &Document, pages: impl Iterator<Item = PageId>) -> Option<PageId> {
+    let pages: BTreeSet<PageId> = pages.collect();
+    if pages.len() < 2 {
+        return pages.first().copied();
+    }
+    doc.page_order().iter().find(|p| pages.contains(p)).copied()
+}
+
 /// Where a conductor is: the first page in book order of the routes drawing it
 /// ([`wires::routes::routes_of_wire`]) and the midpoint of that route's longest segment, or where a given
 /// end is drawn.
 pub(crate) fn conductor_place(doc: &Document, c: WireId, end: Option<End>) -> (Option<PageId>, Option<Pt>) {
-    let order: HashMap<PageId, usize> = doc.page_order().iter().enumerate().map(|(i, p)| (*p, i)).collect();
-    let pos = |p: &PageId| order.get(p).copied().unwrap_or(usize::MAX);
     if let (Some(e), Some(w)) = (end, doc.wires().get(&c)) {
-        return wires::routes::drawn_ends_at(doc, w.end(e)).into_iter().min_by_key(|(p, _)| pos(p)).map_or((None, None), |(p, a)| (Some(p), Some(a)));
+        let ends = wires::routes::drawn_ends_at(doc, w.end(e));
+        let page = first_page(doc, ends.iter().map(|(p, _)| *p));
+        return ends.into_iter().find(|(p, _)| Some(*p) == page).map_or((None, None), |(p, a)| (Some(p), Some(a)));
     }
     let routes: Vec<RouteId> = wires::routes::routes_of_wire(doc, c);
-    let Some(r) = routes.iter().filter_map(|r| doc.routes().get(r)).min_by_key(|r| pos(&r.page)) else {
-        return (None, None);
-    };
+    let drawn = || routes.iter().filter_map(|r| doc.routes().get(r));
+    let page = first_page(doc, drawn().map(|r| r.page));
+    let Some(r) = drawn().find(|r| Some(r.page) == page) else { return (None, None) };
     (Some(r.page), wires::labels::longest_segment(&r.points).map(|(a, b)| Pt::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)))
 }
 
@@ -43,13 +53,14 @@ pub(super) fn route_sentence(doc: &Document, r: RouteId) -> Sentence {
 pub(crate) fn connection_point_place(doc: &Document, t: ConnectionPointId) -> (Option<PageId>, Option<Pt>) {
     // A device's point or a drawing aid's (a continuation's).
     let Some(owner) = doc.connection_points().get(&t).map(|x| x.owner.subject()) else { return (None, None) };
-    for page in doc.page_order() {
-        let shown = doc.representations_of(owner).any(|(_, r)| r.page == *page);
-        if shown && let Some(at) = ecad_model::connectivity::derive::connection_point_position(doc, *page, t) {
-            return (Some(*page), Some(at));
+    let mut shown: BTreeMap<PageId, Pt> = BTreeMap::new();
+    for page in doc.representations_of(owner).map(|(_, r)| r.page).collect::<BTreeSet<_>>() {
+        if let Some(at) = ecad_model::connectivity::derive::connection_point_position(doc, page, t) {
+            shown.insert(page, at);
         }
     }
-    (None, None)
+    let page = first_page(doc, shown.keys().copied());
+    (page, page.and_then(|p| shown.get(&p)).copied())
 }
 
 /// A conductor's sentence: its cable and core, or its net's number.

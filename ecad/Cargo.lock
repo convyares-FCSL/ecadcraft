@@ -1962,13 +1962,16 @@ dependencies = [
 name = "ecad-bench"
 version = "0.2.7"
 dependencies = [
+ "ecad-app",
  "ecad-canvas",
  "ecad-drawing-style",
  "ecad-electrical",
  "ecad-engine",
  "ecad-file",
+ "ecad-mcp",
  "ecad-model",
  "ecad-store",
+ "egui",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",

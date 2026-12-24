@@ -17,6 +17,7 @@
 //! [`Fill::Word`], so it is translated).
 
 use std::fmt;
+use std::sync::Arc;
 
 use ecad_model::objects::checks::About;
 
@@ -198,22 +199,31 @@ impl Fill {
 }
 
 /// A sentence: English template and its values.
-#[derive(Debug, Clone, PartialEq)]
+///
+/// Its values are shared by its copies: the Checks screen copies every row of the project after an edit and compares it
+/// with its last copy, and a row no edit touched costs neither its words nor a look at them.
+#[derive(Debug, Clone)]
 pub struct Sentence {
     template: &'static str,
-    values: Vec<(&'static str, Fill)>,
+    values: Arc<Vec<(&'static str, Fill)>>,
+}
+
+impl PartialEq for Sentence {
+    fn eq(&self, other: &Self) -> bool {
+        self.template == other.template && (Arc::ptr_eq(&self.values, &other.values) || self.values == other.values)
+    }
 }
 
 impl Sentence {
     /// A sentence of `template` (English, with `{name}` placeholders); add each value with [`Sentence::with`].
     pub fn new(template: &'static str) -> Self {
-        Sentence { template, values: Vec::new() }
+        Sentence { template, values: Arc::default() }
     }
 
     /// Placeholder `name` stands for `value`.
     #[must_use]
     pub fn with(mut self, name: &'static str, value: impl Into<Fill>) -> Self {
-        self.values.push((name, value.into()));
+        Arc::make_mut(&mut self.values).push((name, value.into()));
         self
     }
 

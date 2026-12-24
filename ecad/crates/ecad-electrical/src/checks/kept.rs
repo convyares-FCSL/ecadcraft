@@ -46,6 +46,27 @@ pub struct Checks {
     traced: BTreeMap<Key, BTreeSet<NetKey>>,
     /// The pages whose type has checks and references off.
     off: BTreeSet<PageId>,
+    /// What changed since [`Checks::mark`], while the list is marked.
+    marked: Option<Marked>,
+}
+
+/// What a marked list held before each change since, so what a command did to the rows is known without going through
+/// the rows it did not touch.
+#[derive(Debug, Clone, Default)]
+pub struct Marked {
+    /// Every subject whose rows changed, with the rows it had.
+    rows: BTreeMap<Key, Vec<Check>>,
+    /// The project's choice, when it changed: a row of any subject may have opened or closed.
+    choice: Option<Choice>,
+    /// The list was built again: a subject not in `rows` had none.
+    rebuilt: bool,
+}
+
+/// The open rows of the subjects a command changed: as they were, and as they are.
+#[derive(Debug, Clone, Default)]
+pub struct Moved {
+    pub before: Vec<Check>,
+    pub now: Vec<Check>,
 }
 
 impl Checks {
@@ -112,6 +133,47 @@ impl Checks {
         ch
     }
 
+    /// Note every row that changes from now on, until [`Checks::moved`].
+    pub fn mark(&mut self) {
+        self.marked = Some(Marked::default());
+    }
+
+    /// The open rows of the subjects changed since [`Checks::mark`]; the list is no longer marked. A change to the
+    /// project's choice, or a list built again, touches every subject.
+    pub fn moved(&mut self) -> Moved {
+        let Some(Marked { rows, choice, rebuilt }) = self.marked.take() else { return Moved::default() };
+        let whole = rebuilt || choice.is_some();
+        let was = choice.as_ref().unwrap_or(&self.choice);
+        // Built again, the list says nothing of what a subject not noted had: it had none.
+        let kept = self.by_key.iter().filter(|(k, _)| whole && !rebuilt && !rows.contains_key(k)).map(|(_, v)| v);
+        let before = rows.values().chain(kept).flatten().filter(|c| was.is_open(c)).cloned().collect();
+        let now = if whole {
+            self.rows().cloned().collect()
+        } else {
+            rows.keys().filter_map(|k| self.by_key.get(k)).flatten().filter(|c| self.choice.is_open(c)).cloned().collect()
+        };
+        Moved { before, now }
+    }
+
+    /// The mark, for the list that takes this one's place.
+    pub(crate) fn take_mark(&mut self) -> Option<Marked> {
+        let mut m = self.marked.take()?;
+        for (k, v) in std::mem::take(&mut self.by_key) {
+            // A list built again since the mark: what it held was not there then.
+            if !m.rebuilt {
+                m.rows.entry(k).or_insert(v);
+            }
+        }
+        m.choice.get_or_insert_with(|| self.choice.clone());
+        m.rebuilt = true;
+        Some(m)
+    }
+
+    /// Carry on the mark of the list this one takes the place of.
+    pub(crate) fn set_mark(&mut self, marked: Marked) {
+        self.marked = Some(marked);
+    }
+
     /// Work out the cover's rows again (after a change the cover's map names).
     pub fn set_cover(&mut self, doc: &Document, m: &dyn Look) {
         self.set(Key::Cover, crate::pages::front::check_rows(doc, m));
@@ -144,6 +206,9 @@ impl Checks {
         let add = tally(v.iter().filter(|c| self.choice.is_open(c)));
         let old = if v.is_empty() { self.by_key.remove(&key) } else { self.by_key.insert(key, v) };
         let gone = tally(old.iter().flatten().filter(|c| self.choice.is_open(c)));
+        if let Some(m) = self.marked.as_mut().filter(|m| !m.rebuilt) {
+            m.rows.entry(key).or_insert(old.unwrap_or_default());
+        }
         for ((n, add), gone) in self.counts.iter_mut().zip(add).zip(gone) {
             *n = (*n + add).saturating_sub(gone);
         }
@@ -153,7 +218,10 @@ impl Checks {
     /// Take the project's choice again: what is off or ignored may differ. The rows stay as they are.
     fn set_choice(&mut self, doc: &Document) {
         let Some(choice) = self.choice.changed(doc) else { return };
-        self.choice = choice;
+        let was = std::mem::replace(&mut self.choice, choice);
+        if let Some(m) = &mut self.marked {
+            m.choice.get_or_insert(was);
+        }
         self.counts = tally(self.rows());
         self.changed += 1;
     }
@@ -229,8 +297,13 @@ impl Checks {
     ) {
         let kept = rating.kept();
         if scope.all {
-            *self =
-                Checks { revision: self.revision + 1, changed: self.changed + 1, ..Checks::build_with(doc, tol, m, registry, kept, power.tree()) };
+            let marked = self.take_mark();
+            *self = Checks {
+                revision: self.revision + 1,
+                changed: self.changed + 1,
+                marked,
+                ..Checks::build_with(doc, tol, m, registry, kept, power.tree())
+            };
             return;
         }
         self.set_choice(doc);

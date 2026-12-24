@@ -153,9 +153,9 @@ to docs or doc comments lands, and at the end gate, where it must report no warn
 ## The load benchmark
 
 `cargo xtask bench` builds synthetic projects, writes them as `.ecad` files and times opening, the first page,
-an edit, saving, drawing edits, page switching, list rebuilds and more per area. It is a release build, run on
-demand: never part of `cargo xtask ci`, `cargo test --workspace` or the pull-request checks. The large tier runs
-at the QA gate.
+an edit, saving, drawing edits, page switching, list rebuilds, a command as an agent and the window wait for it, and
+more per area. It is a release build, run on demand: never part of `cargo xtask ci`, `cargo test --workspace` or the
+pull-request checks. The large tier runs at the QA gate.
 
 ```sh
 cargo xtask bench                         # small, medium and the print project

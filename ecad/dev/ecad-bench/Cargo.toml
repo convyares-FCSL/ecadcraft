@@ -20,6 +20,10 @@ ecad-file = { workspace = true }
 # The first-page timing only: open a project in a headless CADCraft session and project page 1.
 ecad-engine = { path = "../../crates/ecad-engine" }
 ecad-canvas = { workspace = true }
+# One command as an agent and a person give it: through the MCP server and in the window.
+ecad-mcp = { path = "../../apps/ecad-mcp" }
+ecad-app = { path = "../../crates/ecad-app" }
+egui = { version = "0.37", default-features = false }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 # The Zstandard comparison (zstd levels).

@@ -178,6 +178,10 @@ pub struct Views {
     rating: Lazy<RatingView>,
     power: Lazy<PowerView>,
     checks: Lazy<ChecksView>,
+    /// The mark of a Checks list forgotten while it was marked, for the one built next.
+    checks_mark: Option<crate::checks::kept::Marked>,
+    /// The report models' check rows as they were at [`Views::mark_checks`], and what they depended on then.
+    reports_mark: Option<(u64, u64, Vec<crate::checks::Check>)>,
     // Stage 4: feeds for the change log.
     tree: TreeFeed,
     devices: DevicesFeed,
@@ -202,6 +206,8 @@ impl Views {
             rating: Lazy::default(),
             power: Lazy::default(),
             checks: Lazy::default(),
+            checks_mark: None,
+            reports_mark: None,
             tree: TreeFeed,
             devices: DevicesFeed::default(),
             props: PropsFeed::default(),
@@ -312,7 +318,40 @@ impl Views {
         let (look, registry) = (&*self.inputs.look, self.inputs.registry);
         let power = self.power.get_or_build(|| PowerView::build(doc));
         let rating = self.rating.get_or_build(|| RatingView::build(doc, power));
-        self.checks.get_or_build(|| ChecksView::build(doc, tol, look, registry, rating.kept(), power.tree())).model()
+        let view = self.checks.get_or_build(|| ChecksView::build(doc, tol, look, registry, rating.kept(), power.tree()));
+        if let Some(mark) = self.checks_mark.take() {
+            view.model_mut().set_mark(mark);
+        }
+        view.model()
+    }
+
+    /// Mark the check rows as they are on `doc`: [`Views::moved_checks`] tells what changed after it. Builds the Checks
+    /// list and the report models when they are not kept yet.
+    pub fn mark_checks(&mut self, doc: &Document, tol: f64) {
+        self.checks_mark = None;
+        self.checks(doc, tol);
+        if let Some(view) = self.checks.get_mut() {
+            view.model_mut().mark();
+        }
+        let reports = self.reports(doc);
+        let mark = (reports.build_id, reports.checks_key(), reports.checks());
+        self.reports_mark = Some(mark);
+    }
+
+    /// The open check rows, before and now, of what changed since [`Views::mark_checks`]. The rows nothing touched are
+    /// not gone through, so it costs what the change did, whatever the size of the project; the report models work their
+    /// few rows out together, so all of theirs are given when any of them changed.
+    pub fn moved_checks(&mut self, doc: &Document, tol: f64) -> crate::checks::kept::Moved {
+        self.checks(doc, tol);
+        let mut moved = self.checks.get_mut().map(|v| v.model_mut().moved()).unwrap_or_default();
+        if let Some((build, key, before)) = self.reports_mark.take() {
+            let reports = self.reports(doc);
+            if (reports.build_id, reports.checks_key()) != (build, key) {
+                moved.before.extend(before);
+                moved.now.extend(reports.checks());
+            }
+        }
+        moved
     }
 
     /// The load tree, built on its first show and kept after that (Project ▸ Power reads it).
@@ -478,6 +517,9 @@ impl Views {
         self.reports.reset();
         self.rating.reset();
         self.power.reset();
+        if let Some(mark) = self.checks.get_mut().and_then(|v| v.model_mut().take_mark()) {
+            self.checks_mark = Some(mark);
+        }
         self.checks.reset();
         self.frame.forget();
         self.generated.forget();

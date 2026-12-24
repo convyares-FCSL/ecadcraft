@@ -1139,6 +1139,18 @@ impl Project {
         self.derived.checks(self.ledger.document(), self.tolerance)
     }
 
+    /// Mark the check rows as they are now, building the Checks list and the report models when they are not kept yet.
+    pub(crate) fn mark_checks(&mut self) {
+        self.derived.mark_checks(self.ledger.document(), self.tolerance);
+    }
+
+    /// The open check rows, before and now, of what changed since [`Project::mark_checks`].
+    pub(crate) fn moved_checks(&mut self) -> ecad_electrical::checks::kept::Moved {
+        let moved = self.derived.moved_checks(self.ledger.document(), self.tolerance);
+        self.counts.checks_compared = moved.before.len() + moved.now.len();
+        moved
+    }
+
     /// The wire and cable rating results, built on their first show and kept after that by the
     /// views' pipeline (`ecad_electrical::views::RatingView`).
     pub fn rating(&mut self) -> &ecad_electrical::circuits::kept::Kept {

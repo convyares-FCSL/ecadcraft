@@ -725,6 +725,15 @@ impl Document {
         referrers(&self.index.subject_reps, &subject).filter_map(|id| self.representations.get(&id).map(|r| (id, r)))
     }
 
+    /// Representations of `subject` on `page`, in ID order. It goes through the shorter of the two lists: a terminal
+    /// strip can be drawn on every page of the project.
+    pub fn representations_of_on(&self, subject: Subject, page: PageId) -> impl Iterator<Item = (RepresentationId, &Representation)> {
+        let (of, on) = (self.index.subject_reps.get(&subject), self.index.page_reps.get(&page));
+        let (short, long) = if of.map_or(0, |m| m.len()) <= on.map_or(0, |m| m.len()) { (of, on) } else { (on, of) };
+        let both = short.into_iter().flat_map(|m| m.keys()).filter(move |id| long.is_some_and(|m| m.contains_key(id)));
+        both.filter_map(|id| self.representations.get(id).map(|r| (*id, r)))
+    }
+
     /// Representations on `page`, in ID order (through the page index, without going through the
     /// whole document).
     pub fn representations_on(&self, page: PageId) -> impl Iterator<Item = (RepresentationId, &Representation)> {

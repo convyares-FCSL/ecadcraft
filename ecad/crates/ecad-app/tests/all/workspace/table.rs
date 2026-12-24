@@ -162,6 +162,8 @@ fn checks_table_shows_the_checks_rows() {
     assert_eq!(c.table.view.builds, builds, "patched, not rebuilt");
     assert!(matches!(c.last_change, Some(Changed::Keys(_))), "{:?}", c.last_change);
     assert_eq!(c.table.view.visible_keys().len(), c.rows().len());
+    // The rows the edit left alone are known again by comparing them, not by writing each one out.
+    assert!(c.source.identified > 0 && c.source.identified < c.rows().len(), "{} of {}", c.source.identified, c.rows().len());
     take(&h, &deltas, "039-checks.png");
 }
 

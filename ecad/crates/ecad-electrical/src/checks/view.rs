@@ -45,6 +45,11 @@ impl ChecksView {
         &self.model
     }
 
+    /// The kept list, to mark it or read what moved since ([`Checks::mark`]).
+    pub fn model_mut(&mut self) -> &mut Checks {
+        &mut self.model
+    }
+
     /// The cover's rows again: the cover changed, or a cover page came or went.
     pub fn set_cover(&mut self, doc: &Document, m: &dyn Look) {
         self.model.set_cover(doc, m);
