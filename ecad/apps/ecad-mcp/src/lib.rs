@@ -544,7 +544,7 @@ impl EcadMcp {
             if let Some(l) = s.local.as_mut()
                 && let Err(e) = l.project.write_rest(&mut l.session)
             {
-                eprintln!("ecad-mcp: {e}. The changes are kept and come back when the project is opened again.");
+                eprintln!("ecad-mcp: {}", l.project.left_with(&mut l.session, &e));
             }
             if let Some(l) = s.link.as_mut() {
                 l.bye();

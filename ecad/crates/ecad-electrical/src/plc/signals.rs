@@ -24,6 +24,7 @@ use ecad_model::{DeviceId, Document, Op};
 
 use crate::defaults::plc::SafeState;
 use crate::defaults::{self};
+use crate::language::Language;
 use crate::plc::iolist::Target;
 use crate::plc::rack::{self, RackRef};
 use ecad_model::objects::plc::{Channel, ChannelKind, ChannelSafety, PlcModule, Signal};
@@ -189,7 +190,17 @@ pub fn kind_counts<'a>(signals: impl IntoIterator<Item = &'a Signal>) -> Vec<(Ch
 
 /// [`kind_counts`] in words: `4 DI, 2 DQ, 2 AI`.
 pub fn counts_words(counts: &[(ChannelKind, u32)]) -> String {
-    counts.iter().map(|(k, n)| format!("{n} {}", kind_code(*k))).collect::<Vec<_>>().join(", ")
+    counts_in(Language::English, counts)
+}
+
+/// [`counts_words`] in `lang`.
+pub(crate) fn counts_in(lang: Language, counts: &[(ChannelKind, u32)]) -> String {
+    counts.iter().map(|(k, n)| format!("{n} {}", lang.say(kind_code(*k)))).collect::<Vec<_>>().join(", ")
+}
+
+/// The signal's name in `lang`; one of a person's own as they typed it.
+pub(crate) fn signal_words(lang: Language, s: &Signal) -> &str {
+    if s.text().starts_with(ecad_model::objects::plc::CUSTOM_SIGNAL) { s.label() } else { lang.say(s.label()) }
 }
 
 /// What a channel of `kind` is, in a list: `Digital input`.
@@ -373,6 +384,12 @@ pub fn safe_words(v: &str) -> String {
         "max" => "Max".into(),
         other => other.to_string(),
     }
+}
+
+/// [`safe_words`] in `lang`: a value of a person's own as they typed it.
+pub(crate) fn safe_in(lang: Language, v: &str) -> String {
+    let words = safe_words(v);
+    if words == v { words } else { lang.say(&words).to_string() }
 }
 
 /// The PLC a card belongs to: its rack, or `None` for the cards in no rack (one PLC together).

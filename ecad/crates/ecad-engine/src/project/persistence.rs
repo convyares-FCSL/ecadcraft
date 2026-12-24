@@ -2,6 +2,7 @@
 
 use crate::ProjectError;
 use crate::file::ProjectFileError;
+use crate::project::autosave::Standing;
 use crate::project::*;
 
 /// Injected failures for tests (never set in normal use).
@@ -108,6 +109,9 @@ impl MemoryStore {
 pub const SAVE_UNAVAILABLE: &str = "Saving is not available in the ECAD desktop app: project persistence is not implemented. \
 Nothing was written and the project is still unsaved. Closing it discards the design.";
 
+/// What Save As says when the new file has no history: the old one is damaged, cannot be read, or is somebody else's.
+const WITHOUT_HISTORY: &str = "The new file holds the drawing as it is now, without its earlier history, which could not be copied.";
+
 /// What a paste needs of the page objects were put on the clipboard from, taken then: that page's objects
 /// ([`crate::translate::ClipPage`]), the page, and how its drawing's entities map to them.
 #[derive(Debug, Clone)]
@@ -151,7 +155,8 @@ impl Project {
     /// As [`Project::save_to_file`], with the project's name: "`<name>` was not saved: …".
     pub(crate) fn save_pending(&mut self, pg: &mut Pages<'_>) -> Result<(), ProjectFileError> {
         self.settle_write(pg);
-        if !self.unsaved() {
+        // A branch action writes to the file itself, so the lock is asked for even with nothing to save.
+        if !self.unsaved() && self.storage.file.lock().is_none_or(|(_, l)| l.held()) {
             return Ok(());
         }
         self.save_to_file(pg, None, false).map(|_| ()).map_err(|e| e.not_saved(&self.name))
@@ -301,10 +306,18 @@ impl Project {
         let head = self.ledger.head();
         let what = if save_as { "saveas" } else { "write" };
         let target = path.filter(|p| !p.trim().is_empty());
+        let last = |p: &Self| p.ledger.log().last().map(|t| t.id);
+        let was = last(self);
+        let mut standing = Standing::There;
         let r: Result<(Option<String>, Option<String>), ProjectFileError> = match target {
             None if save_as => Err(ecad_file::binding::PathError::Empty.into()),
-            None => self.storage.file.save(&mut self.ledger).map(|()| (None, None)).map_err(ProjectFileError::from),
+            None => self.save_own_file().map(|()| (None, None)).map_err(|e| {
+                standing = Standing::of(&e);
+                e.into()
+            }),
             Some(p) => crate::file::normalize(p).map_err(ProjectFileError::from).and_then(|p| {
+                self.storage.history_check.stop();
+                self.storage.autosave.forget_check();
                 let w = self.storage.file.save_as(&p, self.id, &mut self.ledger, &writer(), now_ms())?;
                 Ok((
                     Some(p),
@@ -320,9 +333,21 @@ impl Project {
                 if let Some(p) = &new_path {
                     self.bind(pg, p);
                 }
+                if was != last(self) {
+                    // The new file's history is one step: undo and every view start from it.
+                    pg.echo(WITHOUT_HISTORY.to_string());
+                    self.adopt_branch(pg, self.ledger.clone(), Default::default()).map_err(|e| ProjectFileError::Other(e.to_string()))?;
+                }
+                if new_path.is_some() {
+                    self.journal_follows_file(pg);
+                }
                 match unconfirmed {
                     None => Ok(()),
-                    Some(m) => Err(ProjectFileError::Unconfirmed(m)),
+                    Some(m) => {
+                        // The next write confirms it; until then it is not in the file for certain.
+                        self.write_failed(pg, &m, Standing::There, std::time::Instant::now());
+                        Err(ProjectFileError::Unconfirmed(m))
+                    }
                 }
             }
             Err(e) => Err(e),
@@ -334,8 +359,7 @@ impl Project {
                 Ok(json!({"saved": true, "persisted": self.ledger.persisted(), "path": shown}))
             }
             Err(e) if target.is_none() && self.storage.file.writable() => {
-                let away = matches!(e, ProjectFileError::Replaced(_));
-                self.write_failed(pg, &e.to_string(), away, std::time::Instant::now());
+                self.write_failed(pg, &e.to_string(), standing, std::time::Instant::now());
                 Err(e)
             }
             Err(e) => {

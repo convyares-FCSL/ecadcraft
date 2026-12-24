@@ -366,7 +366,7 @@ fn glands_are_one_row_per_part_and_those_without_one_are_named_at_the_end() {
         p.configure(&mut t.cad.session, |p| {
             let o = p.reports();
             assert_eq!(o.unbought(&d).len(), o.unbought_count(), "the count is what is named");
-            let named = o.unbought(&d).into_iter().filter(|(_, what)| what.contains("gland")).count();
+            let named = o.unbought(&d).into_iter().filter(|(_, what)| what.english().contains("gland")).count();
             let rows: Vec<_> =
                 o.bom(ecad_electrical::reports::Group::Part).into_iter().filter(|r| r.part_number.as_deref() == Some("GW-20")).collect();
             (named, rows.iter().map(|r| r.qty_text()).collect::<Vec<_>>())

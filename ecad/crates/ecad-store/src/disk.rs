@@ -4,10 +4,11 @@
 //!
 //! Guarantees are those of the operating system and file system: they are relied on, and tested,
 //! on a Linux file system (ext4, including the Linux home directory under WSL) and on NTFS under
-//! native Windows. Other file systems are not verified: FAT and exFAT drives, network shares
-//! (SMB), ReFS (including Windows 11 Dev Drives, where a 64-bit file index is not guaranteed
-//! unique, so file identity is unverified there), and Windows drives mounted under WSL
-//! (`/mnt/c`).
+//! native Windows. A network drive can go and come back, which ends every handle and lock on it for good
+//! ([`WriterLock::held`]), and may not flush folders ([`settle_entry`]); both are tested with a simulated one
+//! (`dev::drive`). Other file systems are not verified: FAT and exFAT drives, ReFS (including Windows 11
+//! Dev Drives, where a 64-bit file index is not guaranteed unique, so file identity is unverified there),
+//! and Windows drives mounted under WSL (`/mnt/c`).
 //!
 //! Where Windows differs:
 //! - A file's identity is its volume serial number and file index (Unix: device and inode).
@@ -22,6 +23,8 @@
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+
+use crate::dev::fault;
 
 /// Which file a path or handle refers to, to notice a file replaced behind the writer's back:
 /// device and inode on Unix, volume serial number and file index on Windows (through
@@ -40,6 +43,7 @@ impl FileIdentity {
     /// # Errors
     /// Nothing is at `path`, or it cannot be opened to read its identity.
     pub fn at(path: &Path) -> io::Result<Self> {
+        fault::reach(path)?;
         #[cfg(windows)]
         {
             // Open for attributes only: a handle with read access to a file just written makes
@@ -113,10 +117,13 @@ pub const HOLDER_SHOWN: bool = cfg!(not(windows));
 ///   is gone; it notices, and tries again on the new file. So two writers never hold locks on
 ///   different files.
 /// - A lock is per open file: a second attempt in the same process is refused too.
+/// - A network drive that goes takes the lock with it, and nothing says so: whoever writes under the lock asks
+///   [`WriterLock::held`] first.
 #[derive(Debug)]
 pub struct WriterLock {
     file: File,
     path: PathBuf,
+    on: fault::Handle,
 }
 
 impl WriterLock {
@@ -127,6 +134,8 @@ impl WriterLock {
     /// The lock file cannot be created, opened or written.
     pub fn try_acquire(project: &Path, holder: &str) -> io::Result<LockAttempt> {
         let path = lock_path(project);
+        fault::reach(&path)?;
+        let on = fault::Handle::on(&path);
         let mut tries = 1;
         let mut file = loop {
             // Windows refuses to open a file whose deletion is pending (a release in progress):
@@ -161,7 +170,16 @@ impl WriterLock {
         file.seek(SeekFrom::Start(0))?;
         file.write_all(holder.as_bytes())?;
         file.sync_data()?;
-        Ok(LockAttempt::Acquired { lock: WriterLock { file, path }, leftover })
+        on.locks(&file);
+        Ok(LockAttempt::Acquired { lock: WriterLock { file, path, on }, leftover })
+    }
+
+    /// Whether this session still holds the lock. The connection to a network drive can end and come back with
+    /// nobody told: the handle is then dead for good, the server has let the lock go, and another session may have
+    /// it. Asked of the file system each time (the handle is flushed and compared with the file at the path), so not
+    /// for a thread that must not wait.
+    pub fn held(&self) -> bool {
+        self.on.alive().is_ok() && self.file.sync_data().is_ok() && still_at(&self.file, &self.path)
     }
 
     /// The lock file's path.
@@ -183,9 +201,14 @@ impl Drop for WriterLock {
         // (Windows deletes it when the handle closes), then the lock goes with the handle. A
         // writer that opened the old file meanwhile notices it is gone (`still_at`). Errors here
         // only mean a later opener finds the file, empty or reported as left over; they are
-        // harmless.
+        // harmless. A lock file that is not this one any more is another session's, and stays.
+        if self.on.alive().is_err() {
+            return;
+        }
         let _ = self.file.set_len(0);
-        let _ = remove_file(&self.path);
+        if still_at(&self.file, &self.path) {
+            let _ = remove_file(&self.path);
+        }
         let _ = self.file.unlock();
     }
 }
@@ -209,6 +232,7 @@ pub fn unique() -> String {
 /// # Errors
 /// The rename failed; `to` is unchanged.
 pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
+    fault::reach(to)?;
     retry_transient(|| std::fs::rename(from, to))
 }
 
@@ -218,6 +242,7 @@ pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
 /// # Errors
 /// The file could not be removed (`NotFound` if nothing is there).
 pub fn remove_file(path: &Path) -> io::Result<()> {
+    fault::reach(path)?;
     retry_transient(|| std::fs::remove_file(path))
 }
 
@@ -263,6 +288,7 @@ pub fn is_transient(e: &io::Error) -> bool {
 /// # Errors
 /// The folder could not be opened or flushed, or flushing a folder is not available.
 pub fn sync_dir(dir: &Path) -> io::Result<()> {
+    fault::folder_flush(dir)?;
     #[cfg(unix)]
     {
         File::open(dir)?.sync_all()
@@ -284,6 +310,28 @@ pub fn sync_dir(dir: &Path) -> io::Result<()> {
 /// The failure [`sync_dir`] gives where flushing a folder is not available.
 pub fn folder_flush_unavailable() -> io::Error {
     io::Error::new(io::ErrorKind::Unsupported, "flushing a folder is not available on this system")
+}
+
+/// Make a file just renamed into place at `path` durable under its name: the file, whose content was flushed before
+/// the rename, and its folder's entry for it. A file system that cannot flush a folder at all (a network share) keeps
+/// its folders itself: there the file, flushed once more under its new name, is all that can be asked for.
+///
+/// # Errors
+/// The file or the folder could not be flushed, for any reason but that folders cannot be.
+pub fn settle_entry(path: &Path) -> io::Result<()> {
+    match sync_dir(&parent_dir(path)) {
+        Err(e) if folder_flush_unsupported(&e, cfg!(windows)) => {
+            fault::reach(path)?;
+            OpenOptions::new().read(true).write(true).open(path)?.sync_all()
+        }
+        r => r,
+    }
+}
+
+/// Whether `e` says that a folder cannot be flushed here at all, rather than that flushing it failed. `windows`: the
+/// error is one of Windows', whose shares answer ERROR_INVALID_FUNCTION or ERROR_NOT_SUPPORTED.
+pub fn folder_flush_unsupported(e: &io::Error, windows: bool) -> bool {
+    e.kind() == io::ErrorKind::Unsupported || (windows && matches!(e.raw_os_error(), Some(1 | 50)))
 }
 
 /// The folder holding `path` (`.` for a bare file name).
@@ -314,6 +362,7 @@ pub fn write_new_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
 #[derive(Debug)]
 pub struct AppendFile {
     file: File,
+    on: fault::Handle,
 }
 
 impl AppendFile {
@@ -324,6 +373,8 @@ impl AppendFile {
     /// # Errors
     /// The folder or the file cannot be created.
     pub fn create(path: &Path) -> io::Result<Self> {
+        fault::reach(path)?;
+        let on = fault::Handle::on(path);
         let dir = path.parent().filter(|d| !d.as_os_str().is_empty());
         let made = dir.is_some_and(|d| !d.is_dir());
         if let Some(d) = dir {
@@ -340,7 +391,7 @@ impl AppendFile {
         }
         #[cfg(not(unix))]
         let _ = made;
-        Ok(AppendFile { file })
+        Ok(AppendFile { file, on })
     }
 
     /// Open the existing file at `path` to append after its first `keep` bytes; anything after
@@ -349,11 +400,13 @@ impl AppendFile {
     /// # Errors
     /// The file cannot be opened, cut or flushed.
     pub fn resume(path: &Path, keep: u64) -> io::Result<Self> {
+        fault::reach(path)?;
+        let on = fault::Handle::on(path);
         let mut file = OpenOptions::new().write(true).open(path)?;
         file.set_len(keep)?;
         file.seek(SeekFrom::End(0))?;
         file.sync_data()?;
-        Ok(AppendFile { file })
+        Ok(AppendFile { file, on })
     }
 
     /// Append `bytes` and flush them to disk.
@@ -361,6 +414,7 @@ impl AppendFile {
     /// # Errors
     /// Writing or flushing failed; how much of `bytes` reached the file is then unknown.
     pub fn append(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.on.alive()?;
         self.file.write_all(bytes)?;
         self.file.sync_data()
     }
@@ -371,6 +425,7 @@ impl AppendFile {
 /// # Errors
 /// The file does not exist or cannot be opened.
 pub(crate) fn open_read_only(path: &Path) -> io::Result<File> {
+    fault::reach(path)?;
     OpenOptions::new().read(true).open(path)
 }
 
@@ -380,6 +435,7 @@ pub(crate) fn open_read_only(path: &Path) -> io::Result<File> {
 /// # Errors
 /// The file exists or cannot be created.
 pub(crate) fn create_new(path: &Path) -> io::Result<File> {
+    fault::reach(path)?;
     OpenOptions::new().read(true).write(true).create_new(true).open(path)
 }
 
@@ -461,7 +517,7 @@ pub fn exists(path: &Path) -> bool {
 
 /// Whether `path` is a file (not a folder, and not missing).
 pub fn is_file(path: &Path) -> bool {
-    path.is_file()
+    fault::reach(path).is_ok() && path.is_file()
 }
 
 /// The whole file at `path`, however large. Use [`read_all`] where the file may be hostile.
@@ -560,6 +616,7 @@ pub fn read_all(path: &Path, cap: u64) -> io::Result<Vec<u8>> {
 /// # Errors
 /// The file cannot be opened or read.
 pub fn read_up_to(path: &Path, n: u64) -> io::Result<Vec<u8>> {
+    fault::reach(path)?;
     let mut bytes = Vec::new();
     File::open(path)?.take(n).read_to_end(&mut bytes)?;
     Ok(bytes)
@@ -620,5 +677,6 @@ pub fn remove_dir_if_empty(dir: &Path) {
 /// # Errors
 /// Its metadata cannot be read.
 pub fn len(path: &Path) -> io::Result<u64> {
+    fault::reach(path)?;
     Ok(std::fs::metadata(path)?.len())
 }

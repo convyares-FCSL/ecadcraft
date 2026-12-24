@@ -14,8 +14,12 @@ use super::{Change, MemoryStore, Persistence};
 pub struct Storage {
     /// The writes that put the work in the file by themselves. First, so that it is dropped before the file's lock.
     pub(super) autosave: super::autosave::Autosave,
+    /// The check of the file's history beside the open project; before the file for the same reason.
+    pub(super) history_check: super::history_check::Running,
     /// The test-only project file in memory (`Persistence::TestStore`).
     pub store: MemoryStore,
+    /// The recovery journal's writer thread. Before the file: it writes what it was sent while the file's lock is held.
+    pub(super) journal: super::journal::Link,
     /// The project's file on disk (`Persistence::File`).
     pub file: ecad_file::binding::Binding,
     /// What opening reported, when the project was opened from a file on disk or from the test
@@ -28,8 +32,6 @@ pub struct Storage {
     pub(super) baseline: u64,
     /// Points `DocState::saved` away from the drawing while the project is unsaved.
     pub(super) unsaved_marker: Arc<Drawing>,
-    /// The recovery journal's writer thread.
-    pub(super) journal: super::journal::Link,
     /// Whether opening found nothing to tell a person beyond changes put back from the journal.
     pub open_plain: bool,
     /// The step each branch was at when this session first showed it.

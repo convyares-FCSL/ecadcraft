@@ -86,6 +86,9 @@ Tests check every shipped file, so a tested build always loads its built-ins. A 
 fails to load takes its kind's safe value and the Checks list shows `defaults-damaged`. The errors
 carry the file and the byte span, ready for a report that underlines the place.
 
+A value of the project, a page or an object that its entry does not accept is a row of the Checks list, `value-unread`
+([checks.md](checks.md)); the level below is used.
+
 ## Drawn text reads its style
 
 Every text that drawing or layout code puts on a page takes its height, weight, font and colour

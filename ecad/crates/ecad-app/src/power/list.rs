@@ -373,7 +373,7 @@ impl CardSize {
                 n: 0,
                 qty: "1".into(),
                 description: own(e.part.description.as_ref().map(|d| d.as_str())),
-                described: ecad_electrical::panel::enclosure_description(e),
+                described: crate::text::said(&ecad_electrical::panel::enclosure_description(e)),
                 maker: own(e.part.maker()),
                 part_number: own(e.part.part_number()),
                 supplier: own(e.part.supplier()),

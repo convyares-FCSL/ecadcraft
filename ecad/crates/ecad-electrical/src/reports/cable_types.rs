@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 use ecad_model::{CableId, Document, StyleRef};
 
 use crate::cables::CableField;
+use crate::checks::Sentence;
 
 /// One row of the cable-type list.
 #[derive(Debug, Clone, PartialEq)]
@@ -36,18 +37,18 @@ pub struct CableTypeRow {
 impl CableTypeRow {
     /// The Used length cell: the sum in metres (`12.5`), then `+ 2 without length` when cables have none; only
     /// `2 without length` when none has one.
-    pub fn used_length_text(&self) -> String {
+    pub fn used_length(&self) -> Sentence {
         length_text(self.length, self.cables, self.without_length)
     }
 }
 
 /// The metres `length` of `all` cables or wires, `without` of which have no length: `12.5`, `90 + 2 without length`, or
 /// `2 without length` when none has one.
-pub(crate) fn length_text(length: f64, all: usize, without: usize) -> String {
+pub(crate) fn length_text(length: f64, all: usize, without: usize) -> Sentence {
     match (without, all.saturating_sub(without)) {
-        (0, _) => crate::cables::marks::metres(length),
-        (n, 0) => format!("{n} without length"),
-        (n, _) => format!("{} + {n} without length", crate::cables::marks::metres(length)),
+        (0, _) => Sentence::subject(crate::cables::marks::metres(length)),
+        (n, 0) => Sentence::new("{n} without length").with("n", n),
+        (n, _) => Sentence::new("{metres} + {n} without length").with("metres", crate::cables::marks::metres(length)).with("n", n),
     }
 }
 

@@ -52,6 +52,7 @@ pub mod devices;
 pub(crate) mod error;
 pub mod fields;
 pub mod hover;
+pub mod language;
 pub mod locations;
 pub mod merge;
 pub mod numbering;

@@ -169,12 +169,9 @@ pub(super) fn load_branch(
         match r.version(branch, s.kind, &s.name)? {
             Some(v) if v.point.seq == s.seq => match load_snapshot(&r, &v) {
                 Ok((doc, meta)) => {
-                    // Every invariant of the snapshot is checked in debug builds and after a
-                    // crash repair (about 38 ms on the large project, so not on every normal
-                    // release open). Its chunks were checked against their hashes in any case,
-                    // and Verify checks everything on request.
-                    let checked = if cfg!(debug_assertions) || store.repaired() { doc.check() } else { Ok(()) };
-                    match checked {
+                    // Every invariant, at every open: tens of milliseconds on the large project. Whether the
+                    // history gives this snapshot is asked beside the open project (`HistoryCheck`).
+                    match doc.check() {
                         Ok(()) => {
                             loaded = Some((v, doc, meta));
                             snap_ref = Some(s.clone());
@@ -328,6 +325,11 @@ impl Project {
         // A damaged page that stopped the storage engine refuses the file, in the engine's words, whatever
         // check was reading when it happened: nothing more can be read to open it at an earlier state.
         Self::open_store(&store, seed, writer).map_err(|e| store.halted().map_or(e, OpenError::Store))
+    }
+
+    /// [`Project::open`] over a store other readers hold too: the same file, opened again.
+    pub(crate) fn open_shared(store: &Arc<Store>, writer: &str) -> Result<Opened, OpenError> {
+        Self::open_store(store, 0, writer)
     }
 
     fn open_store(store: &Arc<Store>, seed: u64, writer: &str) -> Result<Opened, OpenError> {

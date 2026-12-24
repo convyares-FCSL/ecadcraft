@@ -5,6 +5,8 @@
 use ecad_canvas::doc::HAlign;
 use ecad_model::{Document, LengthUnit, PageId};
 
+use ecad_electrical::checks::Sentence;
+use ecad_electrical::language::Language;
 use ecad_electrical::pages::frames::LABEL_ACI;
 use ecad_electrical::pages::frames::THIN_WEIGHT;
 use ecad_electrical::plc::ChannelState;
@@ -15,13 +17,19 @@ use ecad_electrical::plc::sheets::*;
 use {crate::pages::generated::Draw, ecad_electrical::pages::generated::row_mm};
 use {crate::styles::draw::DrawStyles, ecad_model::look::TextKind};
 
+/// A heading said again on the sheet its rows go on to.
+fn carried_on(what: String) -> Sentence {
+    Sentence::new("{what} (continued)").with("what", what)
+}
+
 /// Sheet `i` of the I/O list page.
 pub(crate) fn io_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, a: Area, i: usize) {
     let draw = |k| ecad_drawing_style::text::fonts::text_draw_of(draws, k, unit);
+    let lang = Language::of(doc);
     let (heading, header, cell) = (draw(TextKind::TableHeading), draw(TextKind::TableHeader), draw(TextKind::Table));
     let cards = plc.map(iolist::cards_in_order).unwrap_or_default();
     let Some(plc) = plc.filter(|_| !cards.is_empty()) else {
-        d.text((a.l + 1.0, a.t - row_mm() / 2.0), cell, iolist::NO_CARDS, HAlign::Left, None, Some(a.r - a.l - 2.0));
+        d.text((a.l + 1.0, a.t - row_mm() / 2.0), cell, lang.say(iolist::NO_CARDS), HAlign::Left, None, Some(a.r - a.l - 2.0));
         return;
     };
     let sheets = io_pack(plc, ecad_electrical::pages::generated::rows_per_sheet(doc, page));
@@ -36,14 +44,14 @@ pub(crate) fn io_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mut 
         let own = IoColumn::of(card);
         let columns: Vec<(IoColumn, f64)> = own.iter().map(|(c, w)| (*c, w * a.scale)).collect();
         let total: f64 = columns.iter().map(|(_, w)| w).sum();
-        let said = |words: String, again: bool| if again { format!("{words} (continued)") } else { words };
+        let said = |words: String, again: bool| if again { lang.said(&carried_on(words)) } else { words };
         if heads_node(&cards, seg.group, k == 0) {
             // Said again at the top of a sheet its node began before.
             let again = seg.continued || !heads_node(&cards, seg.group, false);
-            d.text((a.l, y - line / 2.0), heading, &said(node_heading(plc.node_of(card)), again), HAlign::Left, None, Some(a.r - a.l));
+            d.text((a.l, y - line / 2.0), heading, &said(node_heading(lang, plc.node_of(card)), again), HAlign::Left, None, Some(a.r - a.l));
             y -= line;
         }
-        d.text((a.l, y - line / 2.0), heading, &said(slot_heading(plc, card), seg.continued), HAlign::Left, None, Some(a.r - a.l));
+        d.text((a.l, y - line / 2.0), heading, &said(slot_heading(lang, plc, card), seg.continued), HAlign::Left, None, Some(a.r - a.l));
         y -= line;
         let top = y;
         let mut x = a.l;
@@ -56,7 +64,7 @@ pub(crate) fn io_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mut 
         for r in iolist::rows_of(doc, plc, card).get(seg.start..seg.end).unwrap_or_default() {
             let mut x = a.l;
             let mut high = 1;
-            for ((_, w), lines) in columns.iter().zip(iolist::printed(r, &own)) {
+            for ((_, w), lines) in columns.iter().zip(iolist::printed(r, &own, lang)) {
                 for (i, v) in (0u32..).zip(&lines).filter(|(_, v)| !v.is_empty()) {
                     d.text((x + 1.0, y - line * (f64::from(i) * iolist::LINE_PITCH + 0.5)), cell, v, HAlign::Left, None, Some(w - 2.0));
                 }
@@ -133,7 +141,7 @@ fn square(d: &mut Draw, x: f64, y: f64, s: ChannelState) {
 }
 
 /// One tile with its top-left corner at (x, y): its outline, and its tag under it.
-fn tile(doc: &Document, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, t: &Tile, x: f64, y: f64) {
+fn tile(doc: &Document, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, t: &Tile, (x, y): (f64, f64)) {
     let draw = |k| ecad_drawing_style::text::fonts::text_draw_of(draws, k, unit);
     let room = Some(TILE_W - 3.0);
     let at = |dy: f64| (x + 1.5, y - dy);
@@ -168,12 +176,11 @@ fn tile(doc: &Document, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, t: &
     let range_at = if t.squares.is_empty() { 15.0 } else { 13.0 + rows * (SQUARE + SQUARE_GAP) + 3.0 };
     d.text(at(range_at), draw(TextKind::Table), &t.range, HAlign::Left, None, room);
     let foot = match (&t.place, t.kind) {
-        (_, TileKind::Card(_)) if !t.drawn => "not drawn".into(),
+        (_, TileKind::Card(_)) if !t.drawn => Language::of(doc).say("not drawn").into(),
         (Some(p), _) => format!("\u{2192}{p}"),
         (None, _) => String::new(),
     };
-    let _ = doc;
-    let used = t.used_words();
+    let used = Language::of(doc).said(&t.used_words());
     if !used.is_empty() {
         d.text((x + 1.5, foot_y + 3.0), draw(TextKind::Table), &used, HAlign::Left, None, half);
     }
@@ -183,8 +190,9 @@ fn tile(doc: &Document, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, t: &
 /// Sheet `i` of the `plcrack` page.
 pub(crate) fn rack_sheet(doc: &Document, plc: Option<&Plc>, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, a: Area, i: usize) {
     let draw = |k| ecad_drawing_style::text::fonts::text_draw_of(draws, k, unit);
+    let lang = Language::of(doc);
     let Some(plc) = plc.filter(|p| !p.racks.is_empty() || !p.cards.is_empty()) else {
-        d.text((a.l + 1.0, a.t - row_mm() / 2.0), draw(TextKind::Table), NO_RACKS, HAlign::Left, None, Some(a.r - a.l - 2.0));
+        d.text((a.l + 1.0, a.t - row_mm() / 2.0), draw(TextKind::Table), lang.say(NO_RACKS), HAlign::Left, None, Some(a.r - a.l - 2.0));
         return;
     };
     let (groups, sheets, per) = rack_pack(plc, a.r - a.l, a.t - a.b);
@@ -196,15 +204,15 @@ pub(crate) fn rack_sheet(doc: &Document, plc: Option<&Plc>, d: &mut Draw, draws:
             y -= TILE_ROW_GAP;
         }
         let (words, tiles) = match rack.and_then(|r| plc.racks.get(&r)) {
-            Some(r) => (rack_heading(plc, r), overview::rack_tiles(doc, plc, r)),
-            None => ("No node".to_string(), overview::unracked_tiles(doc, plc)),
+            Some(r) => (rack_heading(lang, plc, r), overview::rack_tiles(doc, plc, r)),
+            None => (lang.say("No node").to_string(), overview::unracked_tiles(doc, plc)),
         };
-        let words = if seg.continued { format!("{words} (continued)") } else { words };
+        let words = if seg.continued { lang.said(&carried_on(words)) } else { words };
         d.text((a.l, y - RACK_HEAD / 2.0), draw(TextKind::TableHeading), &words, HAlign::Left, None, Some(a.r - a.l));
         y -= RACK_HEAD;
         for row in seg.start..seg.end {
             for (c, t) in tiles.iter().skip(row * per).take(per).enumerate() {
-                tile(doc, d, draws, unit, t, a.l + c as f64 * (TILE_W + TILE_GAP), y);
+                tile(doc, d, draws, unit, &t.clone().printed(plc, lang), (a.l + c as f64 * (TILE_W + TILE_GAP), y));
             }
             y -= TILE_H + TILE_ROW_GAP;
         }

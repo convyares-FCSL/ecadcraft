@@ -155,7 +155,22 @@ fn builder(flag: &Arc<AtomicBool>) -> Builder {
 /// to a `FileBackend`), on a file this crate opened.
 fn open_read_only(b: &Builder, path: &std::path::Path) -> Result<ReadOnlyDatabase, redb::DatabaseError> {
     let file = crate::disk::open_read_only(path)?;
+    let file = match crate::dev::fault::storage(path, file)? {
+        Ok(on_a_drive) => return b.open_read_only_with_backend(on_a_drive),
+        Err(file) => file,
+    };
     b.open_read_only_with_backend(redb::backends::FileBackend::new(file)?)
+}
+
+/// redb's open for writing of the file at `path`, which must exist.
+fn open_writable(b: &Builder, path: &std::path::Path) -> Result<redb::Database, redb::DatabaseError> {
+    if crate::dev::fault::has(path)
+        && crate::disk::len(path)? > 0
+        && let Ok(on_a_drive) = crate::dev::fault::storage(path, std::fs::OpenOptions::new().read(true).write(true).open(path)?)?
+    {
+        return b.create_with_backend(on_a_drive);
+    }
+    b.open(path)
 }
 
 /// An open redb database.
@@ -227,6 +242,22 @@ impl Database {
         *g = self.halt.run(|| open_read_only(&builder(&Arc::new(AtomicBool::new(false))), path).ok().map(Db::ReadOnly)).ok().flatten();
     }
 
+    /// Open the file again on a new handle, in place of one that may be dead (its network drive went and came back):
+    /// for reading, as [`Database::open`] does, or at once for writing when the file needs redb's repair.
+    ///
+    /// # Errors
+    /// The file could not be opened or is still being read. A later call, or the next use, tries again.
+    pub fn renew(&self) -> Result<(), DbError> {
+        let Some(mut g) = self.unread()? else { return Err(DbError::Engine("the file is still being read".into())) };
+        self.halt.drop_guarded(g.take());
+        let read = |path: &std::path::PathBuf| open_read_only(&builder(&Arc::new(AtomicBool::new(false))), path).ok().map(Db::ReadOnly);
+        *g = Some(self.halt.run(|| match self.lazy.as_ref().and_then(read) {
+            Some(db) => Ok(db),
+            None => (self.reopen)(),
+        })??);
+        Ok(())
+    }
+
     /// A file opened for writing but held for reading: the first write opens it for writing ([`Database::writable`]
     /// says true already). redb writes its header whenever it opens a file for writing, so a file only read is never
     /// touched.
@@ -245,7 +276,7 @@ impl Database {
         }
         // The read handle goes first: redb lets one handle in this process have the file.
         self.halt.drop_guarded(g.take());
-        let opened = self.halt.run(|| builder(&Arc::new(AtomicBool::new(false))).open(path).map_err(open_err))?;
+        let opened = self.halt.run(|| open_writable(&builder(&Arc::new(AtomicBool::new(false))), path).map_err(open_err))?;
         match opened {
             Ok(db) => {
                 *g = Some(Db::Writable(db));
@@ -295,7 +326,11 @@ impl Database {
         let path = path.to_path_buf();
         Box::new(move || {
             let b = builder(&Arc::new(AtomicBool::new(false)));
-            Ok(if writable { Db::Writable(b.open(&path).map_err(open_err)?) } else { Db::ReadOnly(open_read_only(&b, &path).map_err(open_err)?) })
+            Ok(if writable {
+                Db::Writable(open_writable(&b, &path).map_err(open_err)?)
+            } else {
+                Db::ReadOnly(open_read_only(&b, &path).map_err(open_err)?)
+            })
         })
     }
 
@@ -320,7 +355,7 @@ impl Database {
         let db = halt.run(|| {
             let b = builder(&flag);
             Ok::<Db, DbError>(if writable {
-                Db::Writable(b.open(path).map_err(open_err)?)
+                Db::Writable(open_writable(&b, path).map_err(open_err)?)
             } else {
                 Db::ReadOnly(open_read_only(&b, path).map_err(open_err)?)
             })

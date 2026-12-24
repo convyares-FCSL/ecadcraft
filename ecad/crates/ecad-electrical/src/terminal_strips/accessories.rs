@@ -23,6 +23,7 @@ use ecad_model::objects::parts::{PartField, PartLine};
 use ecad_model::{DeviceId, Document, IdAllocator, Op};
 
 use crate::CmdError;
+use crate::checks::Sentence;
 use crate::terminal_strips::items;
 use crate::terminal_strips::strip_model::BlockRow;
 use crate::terminal_strips::terminal_blocks as tt;
@@ -69,6 +70,25 @@ impl Acc {
             Acc::StripLabel => "strip label",
             Acc::Marker => "marker",
         }
+    }
+
+    /// `n` of them: `1 end stop`, `2 end stops`.
+    fn counted(self, n: usize) -> Sentence {
+        let many = match self {
+            Acc::EndStop => "{n} end stops",
+            Acc::EndPlate => "{n} end plates",
+            Acc::Partition => "{n} partitions",
+            Acc::StripLabel => "{n} strip labels",
+            Acc::Marker => "{n} markers",
+        };
+        let one = match self {
+            Acc::EndStop => "1 end stop",
+            Acc::EndPlate => "1 end plate",
+            Acc::Partition => "1 partition",
+            Acc::StripLabel => "1 strip label",
+            Acc::Marker => "1 marker",
+        };
+        if n == 1 { Sentence::new(one) } else { Sentence::new(many).with("n", n) }
     }
 
     /// The BOM description when none is given.
@@ -374,12 +394,17 @@ impl JumperBarInfo {
     }
 }
 
+/// The jumper bars of a strip, and the bars bought for them.
+const JUMPER_BARS: &str = "{links} ({bars})";
+
 /// One accessory BOM row of a strip.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AccBom {
     /// `end_stop`, `end_plate`, `partition`, `strip_label`, `marker`, `jumper`.
     pub accessory: &'static str,
     pub description: String,
+    /// The words of `description`, when ECAD worked them out: they print in the drawing language.
+    pub worked: Option<Sentence>,
     /// Whether `description` is the part's own words, not a default.
     pub described: bool,
     pub part_number: Option<String>,
@@ -464,20 +489,22 @@ impl StripAcc {
     }
 
     /// `2 end stops, 1 end plate, 1 partition, 12 markers, 2 jumper bars (3 bars)`; empty with nothing.
-    pub fn summary(&self) -> String {
+    pub fn summary(&self) -> Vec<Sentence> {
         let mut parts = Vec::new();
         for a in Acc::ALL {
             let n = self.count(a);
             if n > 0 {
-                parts.push(format!("{n} {}{}", a.words(), if n == 1 { "" } else { "s" }));
+                parts.push(a.counted(n));
             }
         }
         if !self.jumper_bars.is_empty() {
             let n = self.jumper_bars.len();
             let b = self.bars();
-            parts.push(format!("{n} jumper bar{} ({b} bar{})", if n == 1 { "" } else { "s" }, if b == 1 { "" } else { "s" }));
+            let links = if n == 1 { Sentence::new("1 jumper bar") } else { Sentence::new("{n} jumper bars").with("n", n) };
+            let bars = if b == 1 { Sentence::new("1 bar") } else { Sentence::new("{n} bars").with("n", b) };
+            parts.push(Sentence::new(JUMPER_BARS).with("links", links).with("bars", bars));
         }
-        parts.join(", ")
+        parts
     }
 }
 
@@ -716,7 +743,7 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
     count_plates(&a.end, rows.last().is_some_and(|r| r.pe));
     let mut bom: Vec<AccBom> = Vec::new();
     let mut no_part = 0usize;
-    let push = |bom: &mut Vec<AccBom>, no_part: &mut usize, accessory: &'static str, qty: usize, part: Part, words: &str| {
+    let push = |bom: &mut Vec<AccBom>, no_part: &mut usize, accessory: &'static str, qty: usize, part: Part, words: Sentence| {
         if qty == 0 {
             return;
         }
@@ -730,7 +757,8 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
         bom.push(AccBom {
             accessory,
             described: part.description.is_some(),
-            description: part.description.unwrap_or_else(|| words.to_string()),
+            worked: part.description.is_none().then(|| words.clone()),
+            description: part.description.unwrap_or_else(|| words.english()),
             part_number: part.number,
             maker: part.maker,
             article_number: part.order_code,
@@ -749,13 +777,13 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
             let (plain, pe) = (plates.first().copied().unwrap_or(0), plates.get(1).copied().unwrap_or(0));
             let pe_part = part(StripPart::EndPlatePe);
             let (plain, pe) = if pe_part.number.is_some() { (plain, pe) } else { (plain + pe, 0) };
-            push(&mut bom, &mut no_part, "end_plate", plain, part(StripPart::EndPlate), "End plate");
-            push(&mut bom, &mut no_part, "end_plate", pe, pe_part, "End plate (PE)");
+            push(&mut bom, &mut no_part, "end_plate", plain, part(StripPart::EndPlate), Sentence::new("End plate"));
+            push(&mut bom, &mut no_part, "end_plate", pe, pe_part, Sentence::new("End plate (PE)"));
             continue;
         }
         let n = a.count(acc);
         if n > 0 {
-            push(&mut bom, &mut no_part, acc.key(), n, part(acc.part(false)), acc.description());
+            push(&mut bom, &mut no_part, acc.key(), n, part(acc.part(false)), Sentence::new(acc.description()));
         }
     }
     // One marker per level of a marked position.
@@ -765,10 +793,10 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
         match marker_card_of(strip, defaults) {
             _ if !is_bought(&p) => no_part += markers,
             Some(per) if per > 0 => {
-                let words = format!("Marker card \u{d7}{per}");
-                push(&mut bom, &mut no_part, "marker", markers.div_ceil(per), p, &words);
+                let words = Sentence::new("Marker card \u{d7}{per}").with("per", per);
+                push(&mut bom, &mut no_part, "marker", markers.div_ceil(per), p, words);
             }
-            _ => push(&mut bom, &mut no_part, "marker", markers, p, "Marker"),
+            _ => push(&mut bom, &mut no_part, "marker", markers, p, Sentence::new("Marker")),
         }
     }
     // Jumper bars, bought as whole bars per part: links that meet on one level are one run, cut from bars
@@ -823,10 +851,12 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
         if !bought {
             continue;
         }
+        let words = Sentence::new("Jumper bar \u{d7}{positions}").with("positions", a.bar);
         jumpers.push(AccBom {
             accessory: "jumper",
             described: part.description.is_some(),
-            description: part.description.unwrap_or_else(|| format!("Jumper bar \u{d7}{}", a.bar)),
+            worked: part.description.is_none().then(|| words.clone()),
+            description: part.description.unwrap_or_else(|| words.english()),
             part_number: part.number,
             maker: part.maker,
             article_number: part.order_code,

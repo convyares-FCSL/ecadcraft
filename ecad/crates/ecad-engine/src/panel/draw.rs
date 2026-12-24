@@ -17,9 +17,12 @@
 use ecad_canvas::doc::color::Color;
 use ecad_canvas::doc::{Common, Entity, EntityKind, HAlign, Handle, Lineweight, Text, VAlign};
 use ecad_canvas::geom::Vec3;
+use ecad_electrical::checks::{Fill, Sentence};
+use ecad_electrical::language::Language;
 use ecad_electrical::panel::geometry::{Rect, item_point, item_rect};
 use ecad_electrical::panel::layout::{FaceLayout, layout};
 use ecad_electrical::panel::notes::NOTE_LINE;
+use ecad_electrical::panel::with_item;
 use ecad_electrical::panel::{anchor_point, footprint_area, footprint_size, footprints};
 use ecad_model::geometry::units::number_text;
 use ecad_model::look::TextKind;
@@ -271,7 +274,7 @@ impl Pen<'_> {
 
     /// A busbar over its devices ([`ecad_electrical::panel::BusbarSpan::drawn`]), holding `BUSBAR` (with its BOM ref when that is `inline`) over
     /// `CUT TO LENGTH`.
-    fn busbar(&mut self, span: &ecad_electrical::panel::BusbarSpan, inline: Option<&str>) {
+    fn busbar(&mut self, lang: Language, span: &ecad_electrical::panel::BusbarSpan, inline: Option<&str>) {
         let th = self.text_height(TextKind::Description);
         let bar = span.drawn(th);
         let (rotation, along) = match span.axis {
@@ -279,7 +282,7 @@ impl Pen<'_> {
             Axis::Vertical => (UPWARDS, bar.height()),
         };
         self.rect(&bar, FOOTPRINT_WEIGHT, CONTINUOUS, Tone::Ink);
-        let first = with_item(BUSBAR_WORD, inline);
+        let first = with_item(lang, lang.say(BUSBAR_WORD), inline);
         // The two lines either side of the box's middle, across the bar.
         let c = bar.centre();
         let off = 0.7 * th;
@@ -289,13 +292,8 @@ impl Pen<'_> {
         };
         let room = Some(along * 0.95);
         self.text(a, &first, TextKind::Description, HAlign::Center, VAlign::Middle, rotation, Tone::Ink, room);
-        self.text(b, CUT_TO_LENGTH, TextKind::Description, HAlign::Center, VAlign::Middle, rotation, Tone::Ink, room);
+        self.text(b, lang.say(CUT_TO_LENGTH), TextKind::Description, HAlign::Center, VAlign::Middle, rotation, Tone::Ink, room);
     }
-}
-
-/// `name` with the Item number `inline` of its row on the BOM, when it has one to show there.
-fn with_item(name: &str, inline: Option<&str>) -> String {
-    inline.map_or_else(|| name.to_string(), |n| format!("{name} \u{b7} item {n}"))
 }
 
 /// What a busbar's box says.
@@ -313,7 +311,8 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles, kept: Opti
     let refs = BomRefs::of(doc, shown, kept);
     // A cropped view draws its face's outline only (cut to the window), no overall dimensions or caption.
     let on_caption = refs.inline(Labelled::Enclosure, Owner::Enclosure(enclosure));
-    faces(enclosure, enc, &l, draw, &mut out, l.window.is_none().then_some(on_caption.as_deref()));
+    let lang = Language::of(doc);
+    faces(lang, enclosure, enc, &l, draw, &mut out, l.window.is_none().then_some(on_caption.as_deref()));
     let drafted = ecad_electrical::panel::notes::drafted_texts(doc, page);
     for (id, it) in doc.panel_items().iter().filter(|(_, it)| it.enclosure == enclosure) {
         let mut pen = Pen { l: &l, draw, face: it.face, of: PanelObject::Item(*id), out: &mut out };
@@ -354,7 +353,7 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles, kept: Opti
             let Some((look, place)) = shown.shown(key) else { continue };
             let (text, under) = match shows {
                 LabelShows::Tag => {
-                    let under = size.placeholder.then(|| ("size?".to_string(), TextKind::PartNumber, Tone::Missing));
+                    let under = size.placeholder.then(|| (lang.say("size?").to_string(), TextKind::PartNumber, Tone::Missing));
                     ((ecad_electrical::devices::tags::tag_words(doc, f.device), TextKind::Tag, tone), under)
                 }
                 // Kept off the BOM on purpose: nothing is missing, so there is nothing to say.
@@ -423,10 +422,10 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles, kept: Opti
     {
         let mut pen = Pen { l: &l, draw, face: Face::Plate, of: PanelObject::Face(enclosure, Face::Plate), out: &mut out };
         let p = ecad_electrical::defaults::panel::placeholder(doc);
-        let words = format!(
-            "Dashed, size?: no size yet, drawn {} \u{d7} {}. Give the device its size to draw it to scale.",
-            number_text(p.width.0, ""),
-            number_text(p.height.0, "")
+        let words = lang.said(
+            &Sentence::new("Dashed, size?: no size yet, drawn {width} \u{d7} {height}. Give the device its size to draw it to scale.")
+                .with("width", number_text(p.width.0, ""))
+                .with("height", number_text(p.height.0, "")),
         );
         let below = pen.on_face(CAPTION_OFFSET) + 1.6 * pen.text_height(TextKind::Description);
         pen.text(FacePt::new(plate.width.0 / 2.0, -below), &words, TextKind::Description, HAlign::Center, VAlign::Top, 0.0, Tone::Missing, None);
@@ -443,16 +442,17 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles, kept: Opti
         let rail = match doc.pages().get(&page).map(|p| p.kind) {
             Some(PageKind::PanelLayout { view, .. }) => match view.crop {
                 ecad_model::objects::panel::Crop::Rail(r) => {
-                    ecad_electrical::panel::checks::run_numbers(doc, enclosure).into_iter().find(|(x, _)| *x == r).map(|(_, n)| n)
+                    ecad_electrical::panel::checks::run_names(doc, enclosure).into_iter().find(|(x, _)| *x == r).map(|(_, n)| n.sentence())
                 }
                 _ => None,
             },
             _ => None,
         };
         let caption = match rail {
-            Some(n) => format!("{face}, {n} (detail)"),
-            None => format!("{face} (detail)"),
+            Some(n) => Sentence::new("{face}, {rail} (detail)").with("face", Fill::Word(face)).with("rail", n),
+            None => Sentence::new("{face} (detail)").with("face", Fill::Word(face)),
         };
+        let caption = lang.said(&caption);
         let at = Pt::new((lo.x + hi.x) / 2.0, lo.y - l.paper(CAPTION_OFFSET));
         page_text(&mut out, draw, PanelObject::Face(enclosure, w.face), at, &caption, TextKind::Description, HAlign::Center, VAlign::Top);
     }
@@ -479,7 +479,7 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles, kept: Opti
 
 /// Each face's outline and, on a view that is not cropped (`whole`), its overall dimensions and its caption, the first
 /// one with the enclosure's BOM ref when that is inline.
-fn faces(e: EnclosureId, enc: &Enclosure, l: &FaceLayout, draw: &DrawStyles, out: &mut Vec<PanelPart>, whole: Option<Option<&str>>) {
+fn faces(lang: Language, e: EnclosureId, enc: &Enclosure, l: &FaceLayout, draw: &DrawStyles, out: &mut Vec<PanelPart>, whole: Option<Option<&str>>) {
     let mut inline = whole.flatten();
     for face in [Face::Plate, Face::Door] {
         let Some(s) = enc.face(face) else { continue };
@@ -497,10 +497,11 @@ fn faces(e: EnclosureId, enc: &Enclosure, l: &FaceLayout, draw: &DrawStyles, out
             Face::Door => pen.dimension(FacePt::new(w, 0.0), FacePt::new(w, h), Axis::Vertical, off, Tone::Ink2),
         }
         let caption = match face {
-            Face::Plate => format!("Mounting plate {} \u{d7} {}", number_text(w, ""), number_text(h, "")),
-            Face::Door => format!("Door (outside) {} \u{d7} {}", number_text(w, ""), number_text(h, "")),
+            Face::Plate => Sentence::new("Mounting plate {width} \u{d7} {height}"),
+            Face::Door => Sentence::new("Door (outside) {width} \u{d7} {height}"),
         };
-        let caption = with_item(&caption, if l.view.faces.shows(face) { inline.take() } else { None });
+        let caption = lang.said(&caption.with("width", number_text(w, "")).with("height", number_text(h, "")));
+        let caption = with_item(lang, &caption, if l.view.faces.shows(face) { inline.take() } else { None });
         let at = FacePt::new(w / 2.0, -pen.on_face(CAPTION_OFFSET));
         pen.text(at, &caption, TextKind::Description, HAlign::Center, VAlign::Top, 0.0, Tone::Ink, None);
     }
@@ -562,7 +563,7 @@ fn trunking_sizes(
         };
         let Some(to) = l.box_on_page(it.face, &span).filter(|_| span.x0 < span.x1 && span.y0 < span.y1) else { continue };
         let size = format!("{}\u{d7}{}", number_text(width.0, ""), number_text(depth.0, ""));
-        let size = with_item(&size, refs.inline(Labelled::Item(*id), Owner::PanelItem(*id)).as_deref());
+        let size = with_item(Language::of(doc), &size, refs.inline(Labelled::Item(*id), Owner::PanelItem(*id)).as_deref());
         let mut pen = Pen { l, draw, face: it.face, of: PanelObject::Item(*id), out };
         let long = pen.wide(&size, TextKind::Description) / l.face(1.0);
         if let Some(at) = size_label_at(&span, *axis, long, &taken, &pen) {
@@ -841,7 +842,7 @@ fn item(doc: &Document, enc: &Enclosure, it: &ecad_model::PanelItem, inline: Opt
         }
         PanelItemKind::Busbar { .. } => {
             if let Some(span) = ecad_electrical::panel::busbar_span(doc, it) {
-                pen.busbar(&span, inline);
+                pen.busbar(Language::of(doc), &span, inline);
             }
         }
     }
@@ -946,7 +947,8 @@ fn rail_names(
 ) -> Vec<(Words, Box2)> {
     let mut outside = Vec::new();
     let book = ecad_model::document::book::Book::of(doc);
-    for (id, name) in ecad_electrical::panel::checks::run_numbers(doc, e) {
+    let lang = Language::of(doc);
+    for (id, name) in ecad_electrical::panel::checks::run_names(doc, e) {
         let Some(it) = doc.panel_items().get(&id).filter(|it| it.is_rail()) else { continue };
         let Some(r) = item_rect(&it.kind) else { continue };
         let Some((lo, hi)) = l.box_on_page(it.face, &r) else { continue };
@@ -960,9 +962,9 @@ fn rail_names(
         if !shown {
             continue;
         }
-        let name = with_item(&name, refs.inline(Labelled::Item(id), Owner::PanelItem(id)).as_deref());
+        let name = with_item(lang, &lang.said(&name.sentence()), refs.inline(Labelled::Item(id), Owner::PanelItem(id)).as_deref());
         let words = match ecad_electrical::panel::detail_page_of(doc, id).filter(|_| l.window.is_none()) {
-            Some(p) => format!("{name} \u{b7} detail: page {}", book.number(doc, p)),
+            Some(p) => lang.said(&Sentence::new("{name} \u{b7} detail: page {page}").with("name", name).with("page", book.number(doc, p))),
             None => name,
         };
         let named = |at: Pt, h: HAlign, v: VAlign| {
@@ -1036,6 +1038,7 @@ fn cable_entry(
     }
     let code = ecad_electrical::panel::checks::code(doc, enc);
     let Some(reports) = kept else { return };
+    let lang = Language::of(doc);
     let rows: Vec<String> = reports
         .cables()
         .into_iter()
@@ -1053,7 +1056,10 @@ fn cable_entry(
             };
             let gland = ecad_electrical::cables::glands::size_at(doc, r.cable, side);
             let words: Vec<String> =
-                [r.tag.clone(), r.kind.clone(), gland, far.filter(|f| *f != code).map(|f| format!("to {f}"))].into_iter().flatten().collect();
+                [r.tag.clone(), r.kind.clone(), gland, far.filter(|f| *f != code).map(|f| lang.said(&Sentence::new("to {far}").with("far", f)))]
+                    .into_iter()
+                    .flatten()
+                    .collect();
             Some(words.join("  "))
         })
         .collect();
@@ -1076,9 +1082,13 @@ fn cable_entry(
         .page_order()
         .iter()
         .find(|p| doc.pages().get(p).is_some_and(|pg| pg.kind.generated_kind() == Some(ecad_model::GenKind::Cables)))
-        .map(|p| format!(": Cable schedule, page {}", ecad_model::document::book::page_number(doc, *p)))
-        .unwrap_or_default();
-    let more = |n: usize| format!("and {n} more{schedule}");
+        .map(|p| ecad_model::document::book::page_number(doc, *p));
+    let more = |n: usize| {
+        lang.said(&match &schedule {
+            Some(page) => Sentence::new("and {n} more: Cable schedule, page {page}").with("n", n).with("page", page.as_str()),
+            None => Sentence::new("and {n} more").with("n", n),
+        })
+    };
     // Every column as wide as the widest row, or the last line when it is wider.
     let widest = rows
         .iter()
@@ -1100,7 +1110,7 @@ fn cable_entry(
     let mut column_right = right;
     for (c, column) in shown.chunks(per).enumerate() {
         if c == 0 {
-            page_text(out, draw, of, Pt::new(right, top + line), "Cable entry", TextKind::Description, HAlign::Right, VAlign::Bottom);
+            page_text(out, draw, of, Pt::new(right, top + line), lang.say("Cable entry"), TextKind::Description, HAlign::Right, VAlign::Bottom);
         }
         for (i, row) in column.iter().enumerate() {
             page_text(out, draw, of, Pt::new(column_right, top - line * i as f64), row, TextKind::Description, HAlign::Right, VAlign::Top);

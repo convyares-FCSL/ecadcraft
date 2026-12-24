@@ -922,6 +922,8 @@ pub struct HalfRow {
     pub side: Side,
     pub tag: String,
     pub description: Option<String>,
+    /// The words of `description`, when ECAD worked them out: they print in the drawing language.
+    pub worked: Option<Sentence>,
     /// Whether `description` is the half's own words, not a default.
     pub described: bool,
     pub maker: Option<String>,
@@ -936,14 +938,14 @@ pub(crate) fn half_size(doc: &Document, c: DeviceId, side: Side, d: &Drawn) -> u
     whole_halves(doc, c).into_iter().find(|(_, s, _)| *s == side).and_then(|(_, _, s)| size_of(s)).unwrap_or_else(|| pin_count(doc, c, d))
 }
 
-/// The BOM description a half gets from the registry (`D-sub socket, 9-way`).
-pub(crate) fn default_description(doc: &Document, family: ConnectorFamily, side: Side, n: usize) -> String {
+/// The BOM description a half gets from the registry (`D-sub socket, 9-way`): ECAD's words while no level sets it.
+pub(crate) fn default_description(doc: &Document, family: ConnectorFamily, side: Side, n: usize) -> Sentence {
     let fam = match family {
         ConnectorFamily::Dsub | ConnectorFamily::M12 => family,
         _ => ConnectorFamily::Plain,
     };
-    let Some(e) = crate::defaults::connectors::description_entry(fam.word(), side.word()) else { return String::new() };
-    ecad_model::registry::resolve(doc, e, Scope::project()).text().replace("{n}", &n.to_string())
+    let Some(e) = crate::defaults::connectors::description_entry(fam.word(), side.word()) else { return Sentence::none() };
+    crate::language::setting(doc, e, |t| Sentence::new(t).with("n", n), |t| Sentence::subject(t.replace("{n}", &n.to_string())))
 }
 
 /// One row per drawn half of connector `c`: its half tag, own fields or the
@@ -970,16 +972,16 @@ pub fn bom_halves(doc: &Document, c: DeviceId, _cache: &mut BoxCache) -> Vec<Hal
         }
         let own = half_prop(doc, c, side, "description");
         let described = own.is_some();
-        let description = own.or_else(|| {
-            let v = default_description(doc, half_family(doc, c, side), side, half_size(doc, c, side, &d));
-            (!v.is_empty()).then_some(v)
-        });
+        let worked = (!described).then(|| default_description(doc, half_family(doc, c, side), side, half_size(doc, c, side, &d)));
+        let worked = worked.filter(|w| !w.is_empty());
+        let description = own.or_else(|| worked.as_ref().map(Sentence::english));
         // The half's override, else the connector's stored location.
         let location = crate::locations::half_location(doc, c, side);
         out.push(HalfRow {
             side,
             tag: half_tag(doc, c, side),
             description,
+            worked,
             described,
             maker,
             part_number,

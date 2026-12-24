@@ -24,7 +24,10 @@ named). It gets a file in the default projects folder, `Untitled.ecad` or the ne
   applied. It is kept with `.refused` added to its name, and the open message says why.
 - **A journal that cannot be read right now** (another program has it open) is left where it is and read the next
   time you open the project. The open message says so.
-- **Opened read-only**, a project shows what its journal holds and leaves the journal as it is.
+- **Opened read-only**, a project shows what its journal holds too, and the message says how many changes are **not in the
+  file yet**. The journal is left as it is. This goes for a second window, and for an agent that may not write. The journal
+  in the settings folder is found only on the computer that made it.
+- **After Save As** the changes you make are in the new file's journal, never in the old one's.
 
 ## The files
 
@@ -32,7 +35,7 @@ named). It gets a file in the default projects folder, `Untitled.ecad` or the ne
 | --- | --- |
 | `<name>.ecad.journal` | Changes on their way into the file; gone when the file has them |
 | `<name>.ecad.journal.refused` | A journal, or a part of one, that could not be used, kept for inspection |
-| `recovery/<project ID>.journal` in the settings folder | The same for a project with no file yet, or whose folder cannot be written |
+| `recovery/<project ID>.journal` in the settings folder | The same for a project with no file yet, or whose folder cannot be written or whose drive is away |
 
 Leave them where they are while ECAD runs. A `.refused` file can be deleted at any time.
 

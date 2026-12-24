@@ -96,6 +96,9 @@ impl Checks {
         for page in doc.pages().keys() {
             ch.set(Key::Page(*page), page_checks(doc, *page));
         }
+        for h in stored::holders(doc) {
+            ch.set(Key::Stored(h), stored::rows(&mut places, h, registry));
+        }
         for s in PROJECT_SOURCES {
             ch.set(s.key(), s.checks(doc, registry, m));
         }
@@ -127,7 +130,8 @@ impl Checks {
 
     fn set(&mut self, key: Key, mut v: Vec<Check>) {
         // No electrical row on a page with checks and references off.
-        if !self.off.is_empty() && !PROJECT_SOURCES.iter().any(|s| s.key() == key && s.kept_on_pages_off()) {
+        let about_records = matches!(key, Key::Stored(_)) || PROJECT_SOURCES.iter().any(|s| s.key() == key && s.kept_on_pages_off());
+        if !self.off.is_empty() && !about_records {
             v.retain(|c| c.page.is_none_or(|p| !self.off.contains(&p)));
         }
         let same = match self.by_key.get(&key) {
@@ -369,6 +373,15 @@ impl Checks {
         for page in pages {
             let rows = if doc.pages().contains_key(&page) { page_checks(doc, page) } else { Vec::new() };
             self.set(Key::Page(page), rows);
+        }
+        // The stored values the ops reached; a row says what is used instead, which any level may have changed.
+        let mut stored = std::mem::take(&mut scope.stored.holders);
+        stored.extend(self.by_key.keys().filter_map(|k| if let Key::Stored(h) = k { Some(*h) } else { None }));
+        if scope.stored.all {
+            stored.extend(stored::holders(doc));
+        }
+        for h in stored {
+            self.set(Key::Stored(h), stored::rows(&mut places, h, registry));
         }
         // The rated subjects the ops reached, and the count rows.
         if !kept.last.is_empty() || rating.reached() {

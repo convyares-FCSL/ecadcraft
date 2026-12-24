@@ -153,7 +153,7 @@ fn tiles_of_a_rack_slots_squares_and_totals() {
     assert_eq!(tiles[4].head, "Slot 4");
     assert_eq!(tiles[4].element(), "free.4");
     assert!(!tiles[1].pages.is_empty(), "drawn");
-    assert_eq!((totals.words().as_str(), totals.total()), ("8 used, 1 reserved, 27 spare", 36));
+    assert_eq!((totals.words().english().as_str(), totals.total()), ("8 used, 1 reserved, 27 spare", 36));
     assert_eq!(chips.len(), 1);
     assert_eq!(chips[0].words(), "-A01 CPU");
 }

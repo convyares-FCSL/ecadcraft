@@ -1,6 +1,7 @@
 //! The BOM, wire and cable rows the models hold, read by group and by device.
 
 use super::*;
+use crate::checks::{Fill, Sentence};
 use ecad_model::objects::fields::FieldId;
 
 impl ReportModels {
@@ -48,25 +49,26 @@ impl ReportModels {
 
     /// What has nothing bought, so has no BOM row, as its tag and what it is: the devices by tag, then the enclosures and
     /// runs of the panel layouts, then the glands by their cable's tag. The same objects as the Checks rows **No part chosen**.
-    pub fn unbought(&self, doc: &Document) -> Vec<(String, String)> {
-        let mut devices: Vec<(String, String)> = self
+    pub fn unbought(&self, doc: &Document) -> Vec<(String, Sentence)> {
+        let mut devices: Vec<(String, Sentence)> = self
             .no_part
             .iter()
             .map(|c| {
                 let d = self.devices.get(c);
-                let what = d.and_then(|d| d.description.clone()).or_else(|| crate::devices::tags::symbol_name(doc, *c));
-                (d.map_or_else(|| "?".to_string(), |d| d.tag.clone()), what.unwrap_or_default())
+                let own = d.and_then(|d| d.description.clone()).map(Sentence::subject);
+                let what = own.or_else(|| crate::devices::tags::symbol_words(doc, *c));
+                (d.map_or_else(|| "?".to_string(), |d| d.tag.clone()), what.unwrap_or_else(Sentence::none))
             })
             .collect();
         devices.sort_by_cached_key(|(tag, _)| tag_key(tag));
-        let mut panel: Vec<(String, String)> = self.panel_no_part.values().map(|n| (String::new(), n.said.to_string())).collect();
-        panel.sort_by_cached_key(|(_, what)| locations::natural_key(what));
-        let mut glands: Vec<(String, String)> = self
+        let mut panel: Vec<(String, Sentence)> = self.panel_no_part.values().map(|n| (String::new(), n.said.clone())).collect();
+        panel.sort_by_cached_key(|(_, what)| locations::natural_key(&what.english()));
+        let mut glands: Vec<(String, Sentence)> = self
             .gland_no_part
             .iter()
             .map(|((k, side), size)| {
                 let tag = self.cables.get(k).and_then(|r| r.tag.clone()).unwrap_or_else(|| "?".into());
-                (tag, format!("Cable gland {size}, {}", side.words()))
+                (tag, Sentence::new("Cable gland {size}, {side}").with("size", size.as_str()).with("side", Fill::Word(side.words())))
             })
             .collect();
         glands.sort_by_cached_key(|(tag, _)| tag_key(tag));
@@ -98,6 +100,7 @@ impl ReportModels {
                 tags: tags.clone(),
                 devices: vec![s.component],
                 description: Some(t.description.clone()),
+                worked: t.worked.clone(),
                 described: t.described,
                 maker: t.maker.clone(),
                 part_number: t.part_number.clone(),
@@ -117,6 +120,7 @@ impl ReportModels {
                 tags: tags.clone(),
                 devices: vec![s.component],
                 description: Some(a.description.clone()),
+                worked: a.worked.clone(),
                 described: a.described,
                 maker: a.maker.clone(),
                 part_number: a.part_number.clone(),
@@ -157,6 +161,7 @@ impl ReportModels {
             overflow,
             tags,
             description: first.description.clone(),
+            worked: first.worked.clone(),
             described: first.described,
             maker: first.maker.clone(),
             part_number: first.part_number.clone(),
@@ -177,6 +182,7 @@ impl ReportModels {
                 maker: e.maker.clone(),
                 part_number: e.part_number.clone(),
                 description: e.description.clone(),
+                worked: e.worked.clone(),
                 described: e.described,
             };
             row.worded(es.iter().map(words).collect());
@@ -223,6 +229,7 @@ impl ReportModels {
                     tags: if e.per_sub() { e.tags() } else { Vec::new() },
                     devices: vec![c],
                     description: e.description.clone(),
+                    worked: e.worked.clone(),
                     described: e.described,
                     maker: e.maker.clone(),
                     part_number: e.part_number.clone(),
