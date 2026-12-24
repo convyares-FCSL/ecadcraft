@@ -56,6 +56,9 @@ pub struct PointParam {
     /// How many wires it takes, 1 to 64 (default two).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wires: Option<u64>,
+    /// Whether it is the + or the - of a DC device: `plus` or `minus`; left out, it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub polarity: Option<ecad_model::Polarity>,
 }
 
 /// A slot's horizontal alignment.
@@ -129,6 +132,7 @@ impl ContentFields {
             label: p.label,
             at: p.at.map(|a| a.0),
             wires: p.wires,
+            polarity: p.polarity,
         });
         let slots = self.slots.map(|b| b.0).unwrap_or_default().into_iter().map(|s| SlotInput {
             text: s.text,
@@ -177,7 +181,7 @@ pub struct NewParams {
     /// Where its device texts go.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slots: Option<Slots>,
-    /// Its defaults: prefix, description, rating, join (device or part), aliases, family.
+    /// Its defaults: prefix, description, rating, join (device or part), aliases, family, has_polarity (yes or no).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub defaults: Option<BTreeMap<String, String>>,
     /// Groups of point keys bridged inside the device.

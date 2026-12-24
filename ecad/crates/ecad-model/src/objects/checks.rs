@@ -208,6 +208,8 @@ check_kinds! {
     StripNotLinked = "strip-not-linked", Faults, Warning, "Terminals of one potential not joined";
     /// A supply's two outputs on one net.
     SupplyShorted = "supply-shorted", Faults, Error, "Supply with its outputs joined";
+    /// A DC device's + on a return, or its - on a line.
+    Reversed = "reversed", Faults, Error, "DC device connected the wrong way round";
     LonelyContinuation = "lonely-continuation", Wires, Info, "Continuation without partner";
     /// An arrow with a wire on its tail and another on its tip (a wire lands on one place of an arrow, never both).
     ArrowLandedTwice = "arrow-landed-twice", Wires, Warning, "Arrow with wires on both its tail and its tip";

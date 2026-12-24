@@ -49,12 +49,14 @@ pub(crate) fn coil(graphics_scale: f64) -> Definition {
                 label: Some("A1".parse().unwrap()),
                 at: Pt::new(0.0, 10.0),
                 accepts: Default::default(),
+                polarity: None,
             },
             ConnectionPointDef {
                 key: "A2".parse().unwrap(),
                 label: Some("A2".parse().unwrap()),
                 at: Pt::new(0.0, -10.0),
                 accepts: Default::default(),
+                polarity: None,
             },
         ],
         ..Definition::new("d".parse().unwrap())
@@ -87,6 +89,7 @@ impl Fixture {
                     label: Some("A1".parse().unwrap()),
                     key: Some("A1".parse().unwrap()),
                     accepts: Default::default(),
+                    polarity: None,
                     protective_earth: false,
                     role: None,
                 },
@@ -98,6 +101,7 @@ impl Fixture {
                     label: Some("A2".parse().unwrap()),
                     key: Some("A2".parse().unwrap()),
                     accepts: Default::default(),
+                    polarity: None,
                     protective_earth: false,
                     role: None,
                 },
@@ -345,6 +349,7 @@ pub(crate) fn fixture() -> Fixture {
                 label: Some("1".parse().unwrap()),
                 key: Some(ecad_model::PointKey::Edge(ecad_model::Compass::N)),
                 accepts: Default::default(),
+                polarity: None,
                 protective_earth: false,
                 role: None,
             },
@@ -572,6 +577,7 @@ pub(crate) fn fixture() -> Fixture {
                 label: Some((n + 1).to_string().parse().unwrap()),
                 key: Some(ecad_model::PointKey::Channel { index: 0, role }),
                 accepts: Default::default(),
+                polarity: None,
                 protective_earth: false,
                 role: None,
             },
@@ -649,7 +655,11 @@ pub(crate) fn fixture() -> Fixture {
         let before = doc.devices()[&c1].clone();
         let (second, item_id): (RepresentationId, ItemId) = (f.ids.fresh(), f.ids.fresh());
         let rep = Representation { items: vec![item_id], texts: Default::default(), description: None, ..r };
-        let after = Device { symbol_links: vec![ecad_model::objects::symbol_link::SymbolLink { symbols: vec![lead, second] }], ..before.clone() };
+        let after = Device {
+            symbol_links: vec![ecad_model::objects::symbol_link::SymbolLink { symbols: vec![lead, second] }],
+            has_polarity: Some(true),
+            ..before.clone()
+        };
         f.commit(
             "Symbol link",
             vec![Op::AddItem { id: item_id, item }, Op::LinkRepresentation { id: second, rep }, Op::ModifyDevice { id: c1, before, after }],
@@ -706,6 +716,7 @@ pub(crate) fn fixture() -> Fixture {
                     label: Some((4 * n + 1).to_string().parse().unwrap()),
                     key: Some(ecad_model::PointKey::Channel { index: 0, role }),
                     accepts: Default::default(),
+                    polarity: None,
                     protective_earth: false,
                     role: None,
                 },
@@ -1218,14 +1229,14 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let placed = doc.devices().keys().copied().find(|d| *d != f.c1 && *d != f.c2).expect("a device of each type");
     let device = doc.devices()[&placed].clone();
     // A diversity group and the 24V potential fed by that device: every power field of the project.
-    // One of its points marked as an output: a connection point's role and the op that sets it.
+    // One of its points marked as an output: a connection point's role and polarity and the op that sets them.
     let (role_point, point_before) = doc
         .connection_points()
         .iter()
         .find(|(_, x)| x.device().is_some_and(|d| d != f.c1 && d != f.c2))
         .map(|(t, x)| (*t, x.clone()))
         .expect("a device's point");
-    let point_after = ConnectionPoint { role: Some(PointRole::Output), ..point_before.clone() };
+    let point_after = ConnectionPoint { role: Some(PointRole::Output), polarity: Some(Polarity::Plus), ..point_before.clone() };
     let settings_before = doc.settings().clone();
     let mut settings = settings_before.clone();
     settings

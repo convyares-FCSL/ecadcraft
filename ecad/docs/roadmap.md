@@ -155,7 +155,7 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | CHK-2 | A stored value the app cannot read is shown as a check, not quietly replaced | Partly: ratings, cables and power | Design |
-| CHK-6 | + and − recorded on connection points, so a reversed supply is caught | Not built | Owner |
+| CHK-6 W | + and − recorded on connection points, so a reversed supply is caught | Built | Owner |
 
 **Panel, power and 3D**
 
@@ -738,6 +738,8 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | CHK-4 | Three-phase balance, and the current in the neutral or 0 V conductor | Treated as one phase | Design |
 | CHK-5 | Loads worked out from the devices, electronic protection channels, PoE and IO-Link counted as supplies, and a guided rating prompt | Not built | Design |
 | CHK-13 | Checks names each net whose wires were saved with two numbers, so a wire already printed with the other one is found | The net shows one of them and nothing says so | Use |
+| CHK-14 | The supply a load gets is traced back through a fuse bank's way to the bank's own feed, and through a fuse terminal to its own other side | It goes on by contact pairs: from way 2 to way 1, from terminal 2 to terminal 1 | Review |
+| CHK-15 | A potential can be a negative line (-24V), so a supply that gives one is not reported as reversed | Reported; ignore the row, or switch **Has polarity** off on the supply | Review |
 
 **Wires and cables**
 

@@ -34,6 +34,7 @@ pub const PREFIX: &str = "library.details.prefix";
 pub const DESCRIPTION: &str = "library.details.description";
 pub const RATING: &str = "library.details.rating";
 pub const JOIN: &str = "library.details.join";
+pub const HAS_POLARITY: &str = "library.details.has_polarity";
 pub const SOURCE: &str = "library.details.source";
 pub const BANNER: &str = "library.details.banner";
 pub const SAVE: &str = "library.details.save";
@@ -201,6 +202,9 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
     if b.draft.shape.points.is_empty() {
         ui.label(RichText::new(tr!("library.details.none_yet_connection_point_c_adds")).small().color(c32(s.text_3)));
     }
+    let r = ecad_widgets::control::switch_row(ui, &mut b.draft.has_polarity, tr!("inspector.points.has_polarity"), true)
+        .on_hover_text(tr!("library.details.works_one_way_round"));
+    ecad_widgets::prim::author_id(&r, HAS_POLARITY);
     let mut delete = None;
     for i in 0..b.draft.shape.points.len() {
         let Some(p) = b.draft.shape.points.get(i).cloned() else { continue };
@@ -227,6 +231,10 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
                 .inner;
             if let Some(typed) = typed {
                 b.refusal = b.draft.set_wires(i, &typed).err().map(|e| e.to_string());
+            }
+            let polarity_id = format!("library.details.points.polarity.{}", p.key);
+            if let Some(polarity) = crate::inspector::points::polarity_list(ui, (&p.key.to_string(), &polarity_id), p.polarity, !fixed) {
+                b.draft.set_polarity(i, polarity);
             }
             ui.label(RichText::new(format!("{}, {}", draft::fmt_mm(p.at.x), draft::fmt_mm(p.at.y))).small().color(c32(s.text_3)));
             if !fixed

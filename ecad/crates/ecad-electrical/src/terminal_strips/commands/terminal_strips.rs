@@ -206,6 +206,7 @@ pub fn level_symbol(
                 label: Some(crate::devices::point_label(position)?),
                 key: Some(td.key.clone()),
                 accepts: td.accepts,
+                polarity: td.polarity,
                 protective_earth: crate::symbols::seeds_pe(d, &td.key),
                 role: None,
             },

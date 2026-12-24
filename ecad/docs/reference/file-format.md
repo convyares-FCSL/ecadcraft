@@ -426,7 +426,11 @@ breaks a rule here is a read error, naming the field.
 
 ### Connection points
 
-- `role` is `supply` or `output`, left out when not known. `ModifyConnectionPoint` changes only the role.
+- `role` is `supply` or `output`, left out when not known. `ModifyConnectionPoint` changes only the role and the polarity.
+- `polarity`, also on a symbol definition's connection point, is `plus` or `minus` (left out when it has none): the + or the −
+  of a DC device. A point's is copied from its symbol when it is made and when the symbol is updated. A symbol
+  definition's `defaults` have `has_polarity` (`true` when a device of it works one way round only, else left out), and a
+  device has its own `has_polarity` (`true` or `false`, over its symbol's; left out when it is as its symbol says).
 - A **point key** says which point of its owner it is. A terminal level's points are its clamps: `.n.c` is clamp c of
   level n, both from 1 (a built-in level has two; clamp 1 and clamp 2 of a disconnect or fuse level are not joined). A
   point on one side of a terminal's circle is `.edge.n`, `.edge.e`, `.edge.s` or `.edge.w`. A PLC channel's point is the

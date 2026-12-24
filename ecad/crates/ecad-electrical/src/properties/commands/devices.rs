@@ -21,6 +21,11 @@ pub(crate) static RULES: &[PropRule] = &[
         build: Build::Record(crate::terminal_strips::numbering::value),
     },
     PropRule {
+        what: "polarity",
+        claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && k == crate::devices::polarity::HAS_POLARITY_KEY,
+        build: Build::Record(crate::devices::polarity::value),
+    },
+    PropRule {
         what: "user fields",
         claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && k.starts_with(crate::devices::commands::device_links::USER_PREFIX),
         build: Build::Record(crate::devices::commands::device_links::user_value),

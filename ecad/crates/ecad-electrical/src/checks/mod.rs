@@ -18,8 +18,9 @@
 //! | the same | the supplies that go nowhere: at the devices touched, and at those whose last trace visited a net it changed (the nets are kept) |
 //! | the same | the potentials joined on a strip: at that net, and at those whose last trace visited it |
 //! | the same | the terminals not linked: at the strips on the changed nets, and at those whose last trace visited one |
+//! | the same | the device connected the wrong way round: at the devices touched, and at those whose last trace visited a net it changed |
 //! | `AddRoute` / `RemoveRoute` / `ModifyRoute` | that route (open end, loose route, looks connected, drawn away); free route ends near its old and new path; the connection points it lands on before and after |
-//! | `AddConnectionPoint` / `RemoveConnectionPoint` / `ModifyConnectionPoint` (its role) | that point, its device and its net |
+//! | `AddConnectionPoint` / `RemoveConnectionPoint` / `ModifyConnectionPoint` (its role and polarity) | that point, its device and its net |
 //! | `CreateDevice` / `DeleteDevice` / `SetProperty` component | that component (its contact count against its part's `contacts`); its points' nets; continuations with its name (partners) |
 //! | `SetProperty` conductor | that conductor's net, and the nets sharing its old and new number |
 //! | `AddItem` / `ModifyItem` / `RemoveItem` / representation ops of a route | that route |
@@ -56,6 +57,7 @@ mod joined;
 pub mod kept;
 pub(crate) mod miswired;
 pub mod nets;
+mod reversed;
 mod sentence;
 pub(crate) use sentence::KNOWN_LOADS_ONLY;
 pub use sentence::{English, Fill, Sentence, Tongue, placeholders};
@@ -352,6 +354,7 @@ impl Check {
             | Kind::LoadShorted
             | Kind::SupplyDeadEnd
             | Kind::SupplyShorted
+            | Kind::Reversed
             | Kind::StripNotLinked
             | Kind::ContactBypassed
             | Kind::UnderlayUnknownDevice
@@ -503,6 +506,8 @@ pub enum Key {
     Miswired(DeviceId),
     /// A device's poles where a supply goes nowhere ([`miswired`]).
     DeadEnd(DeviceId),
+    /// A DC device connected the wrong way round ([`reversed`]).
+    Reversed(DeviceId),
     /// A strip's terminals of one potential that are not linked ([`miswired`]).
     StripLinks(DeviceId),
     /// A continuation's rows (no partner).

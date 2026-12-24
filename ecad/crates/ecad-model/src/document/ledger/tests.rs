@@ -34,6 +34,7 @@ fn ledger() -> Ledger {
                     label: None,
                     key: None,
                     accepts: Default::default(),
+                    polarity: None,
                     protective_earth: false,
                     role: None,
                 },
@@ -45,6 +46,7 @@ fn ledger() -> Ledger {
                     label: None,
                     key: None,
                     accepts: Default::default(),
+                    polarity: None,
                     protective_earth: false,
                     role: None,
                 },
@@ -56,6 +58,7 @@ fn ledger() -> Ledger {
                     label: None,
                     key: None,
                     accepts: Default::default(),
+                    polarity: None,
                     protective_earth: false,
                     role: None,
                 },
@@ -166,6 +169,7 @@ fn a_failed_revert_on_a_damaged_file_opens_at_the_last_good_transaction() {
                 label: None,
                 key: None,
                 accepts: Default::default(),
+                polarity: None,
                 protective_earth: false,
                 role: None,
             },
@@ -293,7 +297,15 @@ fn with_applied_runs_the_full_check_in_verify_mode() {
     let mut l = ledger();
     l.doc.connection_points.insert(
         ConnectionPointId(50),
-        ConnectionPoint { owner: DeviceId(3).into(), label: None, key: None, accepts: Default::default(), protective_earth: false, role: None },
+        ConnectionPoint {
+            owner: DeviceId(3).into(),
+            label: None,
+            key: None,
+            accepts: Default::default(),
+            polarity: None,
+            protective_earth: false,
+            role: None,
+        },
     );
     let doc = json(l.document());
     let r = catch_unwind(AssertUnwindSafe(|| l.with_applied(&three_ops(), |_| ())));

@@ -81,7 +81,13 @@ fn every_op_ledger() -> Ledger {
     let def_v = Definition {
         name: "K".parse().unwrap(),
         graphics: vec![Primitive::Circle { center: Pt::new(0.0, 0.0), radius: 2.0 }],
-        connection_points: vec![ConnectionPointDef { key: "1".parse().unwrap(), label: None, at: Pt::new(0.0, 2.0), accepts: Default::default() }],
+        connection_points: vec![ConnectionPointDef {
+            key: "1".parse().unwrap(),
+            label: None,
+            at: Pt::new(0.0, 2.0),
+            accepts: Default::default(),
+            polarity: None,
+        }],
         ..Definition::new("d".parse().unwrap())
     };
     let comp: ecad_model::DeviceId = ids.fresh();
@@ -93,6 +99,7 @@ fn every_op_ledger() -> Ledger {
         label: Some("1".parse().unwrap()),
         key: Some("1".parse().unwrap()),
         accepts: Default::default(),
+        polarity: None,
         protective_earth: false,
         role: None,
     };
@@ -104,6 +111,7 @@ fn every_op_ledger() -> Ledger {
         label: Some(label.parse().unwrap()),
         key: None,
         accepts: Default::default(),
+        polarity: None,
         protective_earth: false,
         role: None,
     };
@@ -302,6 +310,7 @@ EOF
                 label: None,
                 key: None,
                 accepts: Default::default(),
+                polarity: None,
                 protective_earth: false,
                 role: None,
             },

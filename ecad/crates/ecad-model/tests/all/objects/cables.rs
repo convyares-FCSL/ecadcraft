@@ -26,6 +26,7 @@ fn cable_on_a_wire() -> (Ledger, CableId, WireId, WireId) {
                 label: None,
                 key: None,
                 accepts: Default::default(),
+                polarity: None,
                 protective_earth: false,
                 role: None,
             },

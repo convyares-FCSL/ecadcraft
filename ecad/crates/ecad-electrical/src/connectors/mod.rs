@@ -637,6 +637,7 @@ pub fn symbol_ops(
                 label: Some(crate::devices::point_label(name)?),
                 key: Some(key),
                 accepts: td.accepts,
+                polarity: td.polarity,
                 protective_earth: false,
                 role: None,
             },

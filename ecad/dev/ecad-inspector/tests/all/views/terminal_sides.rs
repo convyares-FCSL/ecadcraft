@@ -19,6 +19,7 @@ fn a_terminal_side_point_is_shown_raw_and_readable() {
         label: Some("1".parse().unwrap()),
         key: Some(PointKey::Edge(side)),
         accepts: Default::default(),
+        polarity: None,
         protective_earth: false,
         role: None,
     };
@@ -56,6 +57,7 @@ fn a_clamp_point_is_shown_raw_and_readable() {
         label: Some("1".parse().unwrap()),
         key: Some(PointKey::parse(".1.2").unwrap()),
         accepts: Default::default(),
+        polarity: None,
         protective_earth: false,
         role: None,
     };
