@@ -264,6 +264,10 @@ impl Index {
         if let Some(k) = c.tag_key() {
             bump(&mut self.tags, k, id, delta);
         }
+        // The listed part types of its accessories are used by it.
+        for t in c.accessories.iter().filter_map(crate::objects::parts::Accessory::listed_type) {
+            bump(&mut self.style_users, (t.text(), crate::objects::parts::PART_TYPE_KEY.to_string()), ObjectRef::Device(id), delta);
+        }
         self.style_choices(ObjectRef::Device(id), &c.properties, delta);
     }
 

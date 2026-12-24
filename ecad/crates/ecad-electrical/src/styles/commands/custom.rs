@@ -237,6 +237,7 @@ fn save_part_type(cx: &mut Cx<'_>, c: DeviceId, line: Option<u8>, name: Option<&
     let record = StyleRecord::new(name, StyleBody::empty(cat.catalogue));
     styles::check_record(cx.doc, cat, &id, StyleLayer::Project, &record)?;
     let mut ops = vec![Op::SetStyle { layer: StyleLayer::Project, catalogue: cat.catalogue, id: id.clone(), before: None, after: Some(record) }];
+    // The name goes on the list, and every accessory called so is then of that type (`styles::parttype::follow`).
     accessory.part_type = Some(PartType::Custom(own));
     if after != before {
         ops.push(Op::ModifyDevice { id: c, before, after });

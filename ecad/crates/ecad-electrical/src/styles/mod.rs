@@ -19,6 +19,7 @@
 use std::collections::BTreeSet;
 
 use ecad_model::objects::fields::FieldId;
+use ecad_model::objects::parts::PART_TYPE_KEY;
 use ecad_model::objects::parts::{PartLine, PartRef};
 use ecad_model::objects::styles::{self as ms, MAX_STYLES_PER_CATALOGUE, StyleBody, StyleCatalogue, StyleLayer, StyleRecord, StyleRef};
 use ecad_model::{Document, ObjectRef, Op, PageId, Subject, Word};
@@ -99,11 +100,9 @@ pub fn users(doc: &Document, cat: &Catalogue, id: &StyleRef) -> Count {
         };
         c.implicit = doc.cables().keys().filter(|k| chosen(k)).count();
     }
-    // An accessory holds its part type by name.
+    // And an accessory's listed part type.
     if cat.catalogue == StyleCatalogue::PartType {
-        let name = name(doc, cat, id);
-        let types = doc.devices().values().flat_map(|d| &d.accessories).filter_map(|a| a.part_type.as_ref());
-        c.explicit = types.filter(|t| matches!(t, ecad_model::objects::parts::PartType::Custom(n) if n.as_str().eq_ignore_ascii_case(&name))).count();
+        c.explicit = doc.style_users(PART_TYPE_KEY, &value).count();
     }
     for entry in (cat.choices)() {
         c.explicit += doc.style_users(entry.key, &value).count();
@@ -133,6 +132,9 @@ pub fn explicit_users(doc: &Document, cat: &Catalogue, id: &StyleRef) -> Vec<(&'
     }
     if cat.catalogue == StyleCatalogue::Gland {
         out.extend(doc.style_users(gland::PICKED, &value).map(|o| (gland::PICKED, o)));
+    }
+    if cat.catalogue == StyleCatalogue::PartType {
+        out.extend(doc.style_users(PART_TYPE_KEY, &value).map(|o| (PART_TYPE_KEY, o)));
     }
     for entry in (cat.choices)() {
         out.extend(doc.style_users(entry.key, &value).map(|o| (entry.key, o)));

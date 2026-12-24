@@ -1304,6 +1304,11 @@ impl Scope {
             }
             // A gland type may be chosen for any cable.
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Gland, .. } => self.cables.extend(doc.cables().keys().copied()),
+            // A part type's name is on the rows of the devices with an accessory of it.
+            Effect::Style { catalogue: ecad_model::StyleCatalogue::PartType, id, .. } => {
+                let users = crate::styles::explicit_users(doc, &crate::styles::parttype::CATALOGUE, id);
+                self.devices.extend(users.into_iter().filter_map(|(_, o)| if let ObjectRef::Device(d) = o { Some(d) } else { None }));
+            }
             // Other style records and the standard header change no report row.
             Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice => self.rules = true,
             Effect::BomOrder => self.orders = true,

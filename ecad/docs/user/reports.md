@@ -161,7 +161,7 @@ line; `2.5 m` counts metres, and a bare number keeps the unit), and the total th
 two differ (`1 each, 3 in all`).
 **Part type** says what an accessory is: Contact block, Suppressor, Operator or handle, Fuse, Memory card, Plug or connector, Marker
 or label, Cover or barrier, Mounting, Spare, or **Custom** with a name you type. **Save as type** under that name puts it on
-the list for the next one (Settings ▸ Standards ▸ **Part types** lists yours). Left alone it reads **Accessory**, and nothing asks for
+the list for the next one (Settings ▸ Standards ▸ **Part types** lists yours: rename one there and every accessory that has it follows; delete one and they keep the name). Left alone it reads **Accessory**, and nothing asks for
 it. The main part reads **Main part**. A part type changes no quantity, no tick and nothing that is bought. **Columns ▸ Part type** shows it on the BOM, where the
 filter box and the sort work on it as on any column; a part that is a contact block here and a spare there is still one row, and lists both.
 
