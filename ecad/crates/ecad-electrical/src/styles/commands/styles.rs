@@ -109,6 +109,11 @@ pub(crate) fn field_rule(f: &ecad_model::registry::styles::Field) -> String {
             let r = ecad_model::objects::styles::heat::COEFFICIENTS;
             format!("{} is W/m²K from {} to {}", f.key, r.start(), r.end())
         }
+        Kind::Parsed { .. }
+            if f.key == styles::cable::TYPE_OUTER_DIAMETER || f.key == styles::gland::DIAMETER_FROM || f.key == styles::gland::DIAMETER_TO =>
+        {
+            format!("{} is 1 to 200 mm", f.key)
+        }
         Kind::Text { max_chars } | Kind::Parsed { max_chars, .. } => format!("{} is 1 to {max_chars} characters", f.key),
         Kind::Style(c) => format!("{} is a style of the {} catalogue (its ID or name)", f.key, c.catalogue),
     }
@@ -236,6 +241,20 @@ pub(crate) fn rewrite_users(doc: &Document, cat: &Catalogue, id: &StyleRef, to: 
                 let mut after = before.clone();
                 after.cable_type = Some(to.clone());
                 styles::cable::sync_offered_cores(doc, before, &mut after);
+                out.extend(Op::modify_cable(k, before, after));
+            }
+            return;
+        }
+        // A gland picked on a cable's ends is their field.
+        if let ObjectRef::Cable(k) = o
+            && key == styles::gland::PICKED
+        {
+            use ecad_model::document::doc::cable::EndGland;
+            if let Some(before) = doc.cables().get(&k) {
+                let mut after = before.clone();
+                for e in [&mut after.ends.from, &mut after.ends.to].into_iter().filter(|e| e.gland.picked() == Some(id)) {
+                    e.gland = EndGland::Type(to.clone());
+                }
                 out.extend(Op::modify_cable(k, before, after));
             }
             return;
@@ -949,10 +968,11 @@ pub struct PromoteParams {
     pub name: Option<String>,
 }
 
-/// A style field's value as typed: text or a number.
+/// A style field's value as typed: text, a number, or a tick.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum FieldParam {
+    Flag(bool),
     Text(String),
     Number(Number),
 }
@@ -971,6 +991,7 @@ impl FieldParam {
 pub fn field_inputs(fields: Option<BTreeMap<String, Option<FieldParam>>>) -> Vec<(String, FieldInput)> {
     let input = |v: Option<FieldParam>| match v {
         None => FieldInput::Clear,
+        Some(FieldParam::Flag(on)) => FieldInput::Value(ecad_model::naming::words::flag_word(on).to_string()),
         Some(FieldParam::Text(t)) => FieldInput::Value(t),
         Some(FieldParam::Number(n)) => FieldInput::Value(n.to_string()),
     };

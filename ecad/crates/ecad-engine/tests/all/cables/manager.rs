@@ -131,7 +131,7 @@ fn cableedit_sets_fields_in_one_transaction_and_refuses_bad_values() {
         (json!({"cores": "4Q1.5"}), "Cores:"),
         // A name no style can take (too long); a new name makes the type.
         (json!({"cable_type": "H".repeat(300)}), "No cable type"),
-        (json!({"from": {"gland": "M20 and a very long text"}}), "at most 16"),
+        (json!({"from": {"gland": "M20 and a very long text"}}), "No gland type"),
         (json!({"colour": 1}), "`set.colour` is not a field of `set`"),
     ] {
         let e = h.run("cableedit", json!({"cable": k.hex(), "set": set})).unwrap_err();
@@ -484,30 +484,32 @@ fn the_picker_lists_cables_not_drawn_first_then_drawn_ones_slashed_here_too() {
     }
 }
 
-/// Glands default from the cable type at both ends and are overridden per end; a drawn end with
-/// none raises `no-gland` (Info); a cable not drawn raises none.
+/// A drawn cable's ends take a gland by its cable type's diameter; one no gland type takes raises `no-gland` (Info); a
+/// cable with no diameter, one not drawn and an end marked as having no gland raise none.
 #[test]
-fn glands_default_from_the_cable_type_and_a_drawn_end_without_one_is_noted() {
+fn an_end_no_gland_type_suits_is_noted_once_it_is_drawn() {
     let mut h = H::new(5916);
-    let k = new_cable(&mut h, json!({}));
-    assert!(checks_of(&mut h, "no-gland").is_empty(), "not drawn: no gland rows");
+    let ty = h.run("setstyle", json!({"catalogue": "cable", "new": true, "name": "Synth thick", "fields": {"size": "1.5"}})).unwrap();
+    let k = new_cable(&mut h, json!({"cable_type": ty["id"]}));
+    let diameter = |h: &mut H, d: &str| {
+        h.run("setstyle", json!({"catalogue": "cable", "id": ty["id"], "fields": {"outer_diameter": d}})).unwrap();
+    };
     wires(&mut h, 2);
+    diameter(&mut h, "150");
+    assert!(checks_of(&mut h, "no-gland").is_empty(), "not drawn: no gland rows");
     slash(&mut h, Some(k)).unwrap();
     let rows = checks_of(&mut h, "no-gland");
     assert_eq!(rows.len(), 2, "{rows:?}");
-    assert_eq!(rows[0]["severity"], json!("info"));
-    assert!(rows.iter().any(|r| r["text"].as_str().unwrap_or_default().contains("no gland size at the field end")), "{rows:?}");
-    let ty =
-        h.run("setstyle", json!({"catalogue": "cable", "new": true, "name": "Synth glanded", "fields": {"gland": "M20", "size": "1.5"}})).unwrap();
-    h.run("cableedit", json!({"cable": k.hex(), "set": {"cable_type": ty["id"], "to": {"gland": "M25"}}})).unwrap();
-    let doc = h.doc();
-    assert_eq!(cables::gland(&doc, k, Side::From), Some(("M20".to_string(), cables::Source::Type)));
-    assert_eq!(cables::gland(&doc, k, Side::To), Some(("M25".to_string(), cables::Source::Here)));
+    assert!(rows.iter().all(|r| r["severity"] == json!("info") && r["text"].as_str().unwrap().contains("150 mm")), "{rows:?}");
+    // One end goes into a connector.
+    h.run("cableedit", json!({"cable": k.hex(), "set": {"to": {"gland": "none"}}})).unwrap();
+    assert_eq!(checks_of(&mut h, "no-gland").len(), 1);
+    // The cable type's diameter reaches its cables (update map).
+    diameter(&mut h, "11");
     assert!(checks_of(&mut h, "no-gland").is_empty());
-    // A cable type's gland changed reaches its users (update map).
-    h.run("cableedit", json!({"cable": k.hex(), "set": {"to": {"gland": null}}})).unwrap();
-    h.run("setstyle", json!({"catalogue": "cable", "id": ty["id"], "fields": {"gland": null}})).unwrap();
-    assert_eq!(checks_of(&mut h, "no-gland").len(), 2);
+    let doc = h.doc();
+    assert_eq!(cables::gland(&doc, k, Side::From), Some(("M20".to_string(), cables::Source::Rule)));
+    assert_eq!(cables::gland(&doc, k, Side::To), None);
 }
 
 // ---------------------------------------------------------------- helpers
@@ -986,7 +988,7 @@ fn hostile_new() -> Vec<(Value, &'static str)> {
         (json!({"cable_type": "H".repeat(300)}), "No cable type"),
         (json!({"cable_type": big.clone()}), "No cable type"),
         (json!({"cable_type": "#00000000000000000000000000000000"}), ""),
-        (json!({"from": {"gland": big.clone()}}), "at most 16"),
+        (json!({"from": {"gland": big.clone()}}), "No gland type"),
         (json!({"from": {"gland": "M\u{0000}20"}}), ""),
         (json!({"to": {"location": big.clone()}}), ""),
         (json!({"to": {"function": "\u{202e}=PUMP"}}), ""),
@@ -1497,90 +1499,43 @@ fn more_wires_than_free_cores_at_the_tool_is_refused_and_writes_nothing() {
 // ---------------------------------------------------------------- glands
 
 #[test]
-fn glands_default_from_the_cable_type_and_are_overridden_per_end() {
+fn a_gland_picked_on_an_end_stays_and_the_other_follows_the_cable_type() {
     let mut h = H::new(59_907);
-    let ty = synth_type(&mut h, "Synth Gland", json!({"cores": "3G", "size": "1.5", "gland": "M20"}));
+    let ty = synth_type(&mut h, "Synth Gland", json!({"cores": "3G", "size": "1.5", "outer_diameter": "11"}));
     let k = new_cable_json(&mut h, json!({"cable_type": ty}));
     let doc = h.doc();
     for s in Side::BOTH {
-        assert_eq!(cables::gland(&doc, k, s), Some(("M20".into(), Source::Type)), "{s:?}");
+        assert_eq!(cables::gland(&doc, k, s), Some(("M20".into(), Source::Rule)), "{s:?}");
     }
     h.run("cableedit", json!({"cable": k.hex(), "set": {"to": {"gland": "M25"}}})).unwrap();
     let (label, ops) = last_tx(&mut h);
     assert_eq!(label, "Edit cable");
-    assert_eq!(ops.len(), 1, "one SetProperty: {ops:?}");
-    let doc = h.doc();
-    assert_eq!(cables::gland(&doc, k, Side::From), Some(("M20".into(), Source::Type)));
-    assert_eq!(cables::gland(&doc, k, Side::To), Some(("M25".into(), Source::Here)));
-    let row = h.cfg(|p| p.reports().cable_row(k).map(|r| r.glands.clone()));
-    assert_eq!(row, Some([Some("M20".to_string()), Some("M25".to_string())]));
-    // The type's gland changes: the from end follows, the overridden end does not.
-    h.run("setstyle", json!({"catalogue": "cable", "id": ty, "fields": {"gland": "M16"}})).unwrap();
-    let doc = h.doc();
-    assert_eq!(cables::gland(&doc, k, Side::From).map(|g| g.0).as_deref(), Some("M16"));
-    assert_eq!(cables::gland(&doc, k, Side::To).map(|g| g.0).as_deref(), Some("M25"));
-    let row = h.cfg(|p| p.reports().cable_row(k).map(|r| r.glands.clone()));
-    assert_eq!(row, Some([Some("M16".to_string()), Some("M25".to_string())]), "the list row follows the type");
-    // null clears the override: back to the type's.
+    assert_eq!(ops.len(), 1, "one op: {ops:?}");
+    let row = |h: &mut H| h.cfg(|p| p.reports().cable_row(k).map(|r| r.glands.clone())).unwrap();
+    assert_eq!(cables::gland(&h.doc(), k, Side::To), Some(("M25".into(), Source::Here)));
+    assert_eq!(row(&mut h), [Some("M20".to_string()), Some("M25".to_string())]);
+    h.run("setstyle", json!({"catalogue": "cable", "id": ty, "fields": {"outer_diameter": "8"}})).unwrap();
+    assert_eq!(row(&mut h), [Some("M16".to_string()), Some("M25".to_string())], "the list row follows the type");
+    // null has it chosen again.
     h.run("cableedit", json!({"cable": k.hex(), "set": {"to": {"gland": null}}})).unwrap();
-    assert_eq!(cables::gland(&h.doc(), k, Side::To), Some(("M16".into(), Source::Type)));
+    assert_eq!(cables::gland(&h.doc(), k, Side::To), Some(("M16".into(), Source::Rule)));
 }
 
 #[test]
-fn gland_input_is_bounded_on_the_cable_and_on_the_cable_type() {
+fn a_gland_on_a_cable_is_a_gland_type_and_hostile_text_is_refused_in_bounds() {
     let mut h = H::new(59_908);
     let k = new_cable_json(&mut h, json!({}));
     let big = "x".repeat(100_000);
-    for g in [
-        json!("M20 and seventeen"),
-        json!(big.clone()),
-        json!("M\u{202e}20"),
-        json!("M\u{200b}20"),
-        json!("M\u{0007}20"),
-        json!([20]),
-        json!({"m": 20}),
-    ] {
+    for g in [json!("M21"), json!(big), json!("M\u{202e}20"), json!("M\u{200b}20"), json!("M\u{0007}20"), json!([20]), json!({"m": 20})] {
         let e = refused(&mut h, "cableedit", json!({"cable": k.hex(), "set": {"from": {"gland": g.clone()}}}));
         bounded(&e, &format!("gland {:.40}", g.to_string()));
+        let e = refused(
+            &mut h,
+            "setstyle",
+            json!({"catalogue": "gland", "new": true, "name": "Synth", "fields": {"size": g.clone(), "diameter_to": g.clone()}}),
+        );
+        bounded(&e, &format!("gland type {:.40}", g.to_string()));
     }
-    // Exactly 16 characters is a gland.
-    h.run("cableedit", json!({"cable": k.hex(), "set": {"from": {"gland": "M20x1.5 nickel A"}}})).unwrap();
-    // The cable type's gland field: the same bounds.
-    let ty = synth_type(&mut h, "Synth Bound", json!({"cores": "3G"}));
-    let mut problems = Vec::new();
-    for g in ["M20 and seventeen".to_string(), big.clone(), "M\u{202e}20".to_string(), "M\u{200b}20".to_string()] {
-        let head = h.head();
-        match h.run("setstyle", json!({"catalogue": "cable", "id": ty, "fields": {"gland": g.clone()}})) {
-            Ok(_) => {
-                let k2 = new_cable_json(&mut h, json!({"cable_type": ty}));
-                let shown = cables::gland(&h.doc(), k2, Side::From);
-                if shown.is_some() {
-                    problems.push(format!("type gland {:?} accepted and shown: {shown:?}", g.chars().take(30).collect::<String>()));
-                }
-                h.run("u", json!({})).unwrap();
-                h.run("u", json!({})).unwrap();
-            }
-            Err(e) => {
-                assert_eq!(h.head(), head);
-                problems.extend(unbounded(&e, "type gland"));
-            }
-        }
-    }
-    assert!(problems.is_empty(), "{problems:#?}");
-}
-
-#[test]
-fn no_gland_is_info_for_a_drawn_cable_only() {
-    let mut h = H::new(59_909);
-    let k = new_cable_json(&mut h, json!({"cores": "3G"}));
-    assert!(checks_of(&mut h, "no-gland").is_empty(), "not drawn: no gland row");
-    wires(&mut h, 2);
-    slash_across(&mut h, (-5.0, 25.0), (15.0, 25.0), Some(k)).unwrap();
-    let rows = checks_of(&mut h, "no-gland");
-    assert_eq!(rows.len(), 2, "one per end: {rows:?}");
-    assert!(rows.iter().all(|r| r["severity"] == json!("info")), "{rows:?}");
-    h.run("cableedit", json!({"cable": k.hex(), "set": {"from": {"gland": "M20"}, "to": {"gland": "M20"}}})).unwrap();
-    assert!(checks_of(&mut h, "no-gland").is_empty());
 }
 
 // ---------------------------------------------------------------- which end is which

@@ -736,6 +736,7 @@ impl ReportModels {
     pub(super) fn set_cable(&mut self, doc: &Document, k: CableId) {
         let before = self.cables.get(&k).cloned();
         self.set_cable_row(doc, k);
+        self.set_glands(doc, k);
         if self.cables.get(&k) != before.as_ref() {
             self.last_cables_changed = true;
             let rows = |r: Option<&CableRow>| -> [usize; 3] {
@@ -752,6 +753,34 @@ impl ReportModels {
             if old != new {
                 self.checks_changed += 1;
             }
+        }
+    }
+
+    /// The glands of cable `k`: one BOM entry per end that has one with a part, tagged with the cable, at the end's
+    /// planned location, else where it is drawn; one without a part is noted for Checks.
+    fn set_glands(&mut self, doc: &Document, k: CableId) {
+        use crate::cables::{Side, glands};
+        use crate::locations::designations::Aspect;
+        for side in Side::BOTH {
+            let owner = Owner::Gland(k, side);
+            self.remove_entries(owner);
+            let id = glands::at(doc, k, side).and_then(|at| at.gland().cloned());
+            let part = id.as_ref().map(|id| glands::part(doc, id));
+            let none = id.as_ref().zip(part.as_ref()).filter(|(_, p)| !p.is_bought()).map(|(id, _)| glands::size(doc, id));
+            let was = match none {
+                Some(size) => self.gland_no_part.insert((k, side), size.clone()).as_ref() != Some(&size),
+                None => self.gland_no_part.remove(&(k, side)).is_some(),
+            };
+            self.checks_changed += u64::from(was);
+            let (Some(id), Some(part), Some(row)) = (id, part.filter(|p| p.is_bought()), self.cables.get(&k)) else { continue };
+            let drawn = match side {
+                Side::From => &row.from_location,
+                Side::To => &row.to_location,
+            };
+            // Its cores land in one place, or it has no location.
+            let location = crate::cables::planned(doc, k, side, Aspect::Location).or_else(|| drawn.clone().filter(|l| !l.contains(", ")));
+            let spans = vec![row.tag.clone().unwrap_or_else(|| "?".into())];
+            self.add_entry(Entry { spans, ..panel_entry(owner, location, glands::bom_words(doc, &id), &part, Qty::ONE, false) });
         }
     }
 
@@ -833,7 +862,7 @@ impl ReportModels {
                 to_devices,
                 drawn: crate::cables::is_drawn(doc, k),
                 planned: crate::cables::Side::BOTH.map(|side| crate::cables::plan_words(doc, k, side)),
-                glands: crate::cables::Side::BOTH.map(|side| crate::cables::gland(doc, k, side).map(|(g, _)| g)),
+                glands: crate::cables::Side::BOTH.map(|side| crate::cables::glands::size_at(doc, k, side)),
                 shield: crate::cables::shield(doc, k)
                     .map(|(w, _)| w)
                     .filter(|w| *w != ecad_model::objects::styles::cable::Shield::None)
@@ -854,7 +883,7 @@ impl ReportModels {
     }
 }
 
-/// The entry of something a panel layout draws.
+/// The entry of something a panel layout draws, or of a gland.
 fn panel_entry(
     owner: Owner, location: Option<String>, description: String, part: &ecad_model::objects::parts::PartLine, qty: Qty, metres: bool,
 ) -> Entry {

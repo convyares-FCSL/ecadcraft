@@ -72,12 +72,15 @@ fn touches_own(effect: &Effect<'_>) -> bool {
     }
 }
 
-/// The catalogue a choice key names a style of, for the keys this check covers: a cable's type,
+/// The catalogue a choice key names a style of, for the keys this check covers: a cable's type and glands,
 /// and the text, location and frame choices (the wire style's `wire.category` has its own check,
 /// a page's type its own rows).
 fn catalogue_of(registry: &Registry, key: &str) -> Option<&'static Catalogue> {
     if key == crate::styles::cable::CABLE_TYPE {
         return Some(&crate::styles::cable::CATALOGUE);
+    }
+    if key == crate::styles::gland::PICKED {
+        return Some(&crate::styles::gland::CATALOGUE);
     }
     match registry.find(key)?.kind {
         ecad_model::registry::Kind::Style(c)

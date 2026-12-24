@@ -85,7 +85,7 @@ fn closed_word_sets_are_listed() {
         ("bomitem", r#"unit?: "pcs"|"m"|null"#),
         ("projectprops", r#"proposal?: "propose"|"move"|"keep""#),
         ("setdefault", r#"level?: "standard"|"project"|"page"|"object""#),
-        ("setstyle", r#"catalogue: "cable"|"frame"|"heattransfer"|"location"|"page"|"ratingtable"|"text"|"wire""#),
+        ("setstyle", r#"catalogue: "cable"|"frame"|"gland"|"heattransfer"|"location"|"page"|"ratingtable"|"text"|"wire""#),
         ("setstyle", r#"layer?: "project"|"standard""#),
         ("styles", r#"catalogue?: "cable"|"frame""#),
         ("ratingtable", r#"layer?: "project"|"standard""#),
@@ -491,10 +491,10 @@ fn the_style_commands_refuse_input_uniformly() {
         (
             "setstyle",
             json!({"id": "tag"}),
-            r#"`catalogue` (one of "cable", "frame", "heattransfer", "location", "page", "ratingtable", "text", "wire") is required"#,
+            r#"`catalogue` (one of "cable", "frame", "gland", "heattransfer", "location", "page", "ratingtable", "text", "wire") is required"#,
         ),
         ("setstyle", json!({"catalogue": "text", "id": "tag", "fields": 1}), "`fields` must be an object, or null"),
-        ("setstyle", json!({"catalogue": "text", "id": "tag", "fields": {"height": true}}), "`fields` must be an object, or null"),
+        ("setstyle", json!({"catalogue": "text", "id": "tag", "fields": {"height": [3]}}), "`fields` must be an object, or null"),
         (
             "setstyle",
             json!({"catalogue": "text", "id": "tag", "colour": "RD"}),
@@ -503,13 +503,13 @@ fn the_style_commands_refuse_input_uniformly() {
         (
             "deletestyle",
             json!({"id": "x"}),
-            r#"`catalogue` (one of "cable", "frame", "heattransfer", "location", "page", "ratingtable", "text", "wire") is required"#,
+            r#"`catalogue` (one of "cable", "frame", "gland", "heattransfer", "location", "page", "ratingtable", "text", "wire") is required"#,
         ),
         ("promote", json!({"key": 5}), "`key` must be text, or null"),
         (
             "styles",
             json!({"catalogue": 5}),
-            r#"`catalogue` must be one of "cable", "frame", "heattransfer", "location", "page", "ratingtable", "text", "wire", or null"#,
+            r#"`catalogue` must be one of "cable", "frame", "gland", "heattransfer", "location", "page", "ratingtable", "text", "wire", or null"#,
         ),
     ];
     let mut h = H::new(7014);
@@ -1061,7 +1061,7 @@ fn the_cable_manager_commands_refuse_input_uniformly() {
         (
             "cableedit",
             json!({"cable": "-W01", "set": {"from": {"colour": 1}}}),
-            "`set.from.colour` is not a field of `set.from`; it takes `function`, `gland`, `location`",
+            "`set.from.colour` is not a field of `set.from`; it takes `function`, `gland`, `location`, `shield_inside`",
         ),
         ("cableedit", json!({"set": {}}), "`cable` (text) is required"),
         ("cableedit", json!({"cable": "-W01"}), "`set` (object) is required, or `swap_ends`: true to swap the ends only"),

@@ -394,9 +394,25 @@ impl ReportModels {
                 Owner::Enclosure(e) => Object::Enclosure(*e),
                 Owner::PanelItem(i) => Object::PanelItem(*i),
                 Owner::Device(c) => Object::Device(*c),
+                Owner::Gland(k, _) => Object::Cable(*k),
                 Owner::Loose(_) => Object::None,
             };
             out.push(Check { kind: Kind::NoPart, page: n.page, at: None, object, said: n.said.clone(), fix: Some(Fix::ChoosePart(*o)) });
+        }
+        // Glands whose type has no part, likewise: the part is given to the gland type.
+        for ((k, side), gland) in &self.gland_no_part {
+            let go = self.cables.get(k).and_then(|r| r.go);
+            out.push(Check {
+                kind: Kind::NoPart,
+                page: go.map(|(p, _)| p),
+                at: go.map(|(_, a)| a),
+                object: Object::Cable(*k),
+                said: Sentence::new("{name}'s gland {gland}, {end}")
+                    .with("name", Fill::own(self.cables.get(k).and_then(|r| r.tag.clone()).unwrap_or_else(|| "?".into())))
+                    .with("gland", gland.clone())
+                    .with("end", Fill::Word(side.words())),
+                fix: Some(Fix::OpenStandards(ecad_model::StyleCatalogue::Gland)),
+            });
         }
         out
     }
@@ -424,6 +440,7 @@ impl ReportModels {
             + self.blanks.rows().len()
             + self.no_part.len()
             + self.panel_no_part.len()
+            + self.gland_no_part.len()
             + self.no_length_rows();
         // The strips' and cables' rows, kept with them.
         let warnings = self.box_counts[0]

@@ -306,6 +306,7 @@ impl Check {
             | Kind::CableEndOffPlan
             | Kind::CableEndPlaces
             | Kind::NoGland
+            | Kind::GlandUnsuited
             | Kind::CableBadValue
             | Kind::CableDrainUnshielded
             | Kind::StripOnePosition
@@ -809,11 +810,6 @@ impl Scope {
                 self.relocate = true;
                 self.devices.extend(doc.devices().iter().filter(|(_, d)| matches!(d.device_type, ecad_model::DeviceType::Motor(_))).map(|(c, _)| *c));
             }
-            // The project's glands: every cable's chosen gland.
-            Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.raw == crate::defaults::wires::CABLE_GLANDS.key => {
-                self.relocate = true;
-                self.cables.extend(doc.cables().keys().copied());
-            }
             // Page numbers, folders and the page order change where rows say they are,
             // not what they find: the rows are copied again.
             Effect::Page { before: None, .. }
@@ -872,10 +868,12 @@ impl Scope {
                 }
             }
             Effect::Layer { .. } | Effect::Version { .. } => {}
-            // A cable type's cores and gland reach its users' rows.
+            // A cable type's cores, diameter, shield and armour reach its users' rows.
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Cable, id, .. } => {
                 self.cables.extend(crate::styles::cable::users(doc, id));
             }
+            // A gland type may be chosen for any cable.
+            Effect::Style { catalogue: ecad_model::StyleCatalogue::Gland, .. } => self.cables.extend(doc.cables().keys().copied()),
             // Style records and the standard reach only the style rows (above).
             Effect::Style { .. } | Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice => {}
         }

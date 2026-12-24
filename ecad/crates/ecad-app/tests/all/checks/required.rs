@@ -161,7 +161,7 @@ fn every_object_type_counts_its_required_blanks_and_follows_each_edit() {
     let edits = [
         ("plcchannel", json!({"card": card, "channel": 0, "text": "Door closed"}), ["PLC channel", "no Channel text"], -1),
         ("designationedit", json!({"aspect": "location", "code": "+QA9", "description": "Field"}), ["location", "no Description"], -1),
-        ("setstyle", json!({"catalogue": "cable", "name": w01_type, "fields": {"outer_diameter": "9.5"}}), ["cable type", "no Outer diameter"], -1),
+        ("setstyle", json!({"catalogue": "cable", "name": w01_type, "fields": {"outer_diameter": null}}), ["cable type", "no Outer diameter"], 1),
         ("setprop", json!({"device": connector, "key": "pins", "value": ""}), ["connector", "no Size"], 1),
     ];
     for (id, p, words, by) in edits {

@@ -32,13 +32,13 @@ impl ReportModels {
         crate::pages::generated::paginate_with(&heads, crate::pages::generated::Breaks::TOGETHER, per).len()
     }
 
-    /// How many devices and panel objects have nothing bought ([`ReportModels::unbought`]).
+    /// How many devices, panel objects and glands have nothing bought ([`ReportModels::unbought`]).
     pub fn unbought_count(&self) -> usize {
-        self.no_part.len() + self.panel_no_part.len()
+        self.no_part.len() + self.panel_no_part.len() + self.gland_no_part.len()
     }
 
     /// What has nothing bought, so has no BOM row, as its tag and what it is: the devices by tag, then the enclosures and
-    /// runs of the panel layouts. The same objects as the Checks rows **No part chosen**.
+    /// runs of the panel layouts, then the glands by their cable's tag. The same objects as the Checks rows **No part chosen**.
     pub fn unbought(&self, doc: &Document) -> Vec<(String, String)> {
         let mut devices: Vec<(String, String)> = self
             .no_part
@@ -52,7 +52,16 @@ impl ReportModels {
         devices.sort_by_cached_key(|(tag, _)| tag_key(tag));
         let mut panel: Vec<(String, String)> = self.panel_no_part.values().map(|n| (String::new(), n.said.to_string())).collect();
         panel.sort_by_cached_key(|(_, what)| locations::natural_key(what));
-        devices.into_iter().chain(panel).collect()
+        let mut glands: Vec<(String, String)> = self
+            .gland_no_part
+            .iter()
+            .map(|((k, side), size)| {
+                let tag = self.cables.get(k).and_then(|r| r.tag.clone()).unwrap_or_else(|| "?".into());
+                (tag, format!("Cable gland {size}, {}", side.words()))
+            })
+            .collect();
+        glands.sort_by_cached_key(|(tag, _)| tag_key(tag));
+        devices.into_iter().chain(panel).chain(glands).collect()
     }
 
     /// One device's row.
@@ -446,7 +455,7 @@ impl ReportModels {
                         let key = match e.2 {
                             Owner::Device(c) => key_of(c),
                             Owner::Loose(id) if by == PageGroup::Function => self.item_functions.get(&id).cloned(),
-                            Owner::Loose(_) | Owner::Enclosure(_) | Owner::PanelItem(_) => None,
+                            Owner::Loose(_) | Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) => None,
                         };
                         parts.entry(key).or_default().insert(e.clone());
                     }

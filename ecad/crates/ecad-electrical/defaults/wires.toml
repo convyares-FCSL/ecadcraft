@@ -16,6 +16,4 @@
 "wiring.cable_drain_label" = "SLD"
 "wiring.cable_length" = "show"
 "wire.cable_text.leg_min" = 60.0
-# The diameters a gland takes are maker data and are not shipped: "none" until typed in Standards.
-"wiring.cable_glands" = "none"
 "wiring.incoming_supply" = "none"
