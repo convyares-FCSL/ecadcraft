@@ -33,6 +33,12 @@ pub(super) struct Reached<'a> {
 }
 
 impl<'a> Reached<'a> {
+    /// All that `walk` reached.
+    pub(super) fn all(walk: &'a Walk) -> Self {
+        let branches = walk.branch_nets.iter().map(|(k, nets)| (k, nets.clone())).collect();
+        Reached { loads: walk.loads.keys().copied().collect(), branches }
+    }
+
     pub(super) fn add(&mut self, other: &Reached<'a>) {
         self.loads.extend(&other.loads);
         for (k, at) in &other.branches {

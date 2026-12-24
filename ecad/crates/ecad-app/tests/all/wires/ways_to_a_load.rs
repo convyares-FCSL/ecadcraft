@@ -282,3 +282,21 @@ fn breakers_that_feed_each_other_read_at_least() {
     }
     assert_eq!(amps(&mut h, own[0]), 4.0, "a lamp's own lead reads the lamp");
 }
+
+/// The lamp -H93 (4 A) is fed by -Q94 and -Q95 side by side. Either may carry it all; the breaker above and its feed carry
+/// it once.
+#[test]
+fn a_load_of_two_breakers_side_by_side_counts_once_above_them() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let (page, out, [[in4, out4], [in5, out5]]) = two_breakers(&mut h);
+    let a = lamp(&mut h, page, "H93", [110.0, 110.0], "4");
+    let feed = line(&mut h, &[out, [out[0], in4[1] + 20.0], [in4[0], in4[1] + 20.0], in4], None).unwrap();
+    let on = line(&mut h, &[in4, [in4[0] + 5.0, in4[1] + 10.0], [in5[0], in4[1] + 10.0], in5], None).unwrap();
+    line(&mut h, &[out4, a], None);
+    line(&mut h, &[out5, [out5[0], a[1] + 10.0], a], None);
+    assert_eq!((amps(&mut h, feed), amps(&mut h, on)), (4.0, 4.0));
+    for tag in ["-Q92", "-Q94", "-Q95"] {
+        let q = source(&mut h, tag);
+        assert_eq!((q["running"].as_f64(), q["check"].as_str()), (Some(4.0), Some("ok")), "{q}");
+    }
+}

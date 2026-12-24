@@ -18,6 +18,7 @@
 //!   poles that feed it, [`super::load::Flows::most_loaded`]), and peaks as the line with the largest peak. A three-phase
 //!   load counts its current once in each line. Under a power supply or a transformer it counts all its loads together, as
 //!   the capacity of those is not by line.
+//! - A load that two sources feed side by side (two fuses in parallel) counts once in each source above both.
 //! - Sources that feed each other in a loop leave one draw out ([`Budget::loops`]), so each of them, and each source above, runs
 //!   at least what is given.
 //! - **Capacity**: the rated current (a protective device's or fuse position's, a power supply's output
@@ -162,9 +163,6 @@ pub struct SourceBudget {
     pub peak: f64,
     /// The line `running` is of, when another carries less and it can be told.
     pub line: Option<String>,
-    /// All its loads together, whatever line they are on, and their peak: what it counts under a power supply or a
-    /// transformer, whose capacity is not by line.
-    together: (f64, f64),
     pub loads: Vec<LoadCurrent>,
     pub branches: Vec<BranchDraw>,
     pub groups: Vec<GroupUse>,
@@ -576,12 +574,7 @@ fn sum<'a>(
         };
         branches.push(draw);
     }
-    let (mut running, groups) = diversified(doc, loads.iter().map(|l| (l.amps, l.group.as_deref())), opts);
-    let drawn: Vec<(f64, f64)> =
-        branches.iter().map(|d| b.sources.get(&d.key).filter(|s| s.ty.passes_through()).map_or((d.amps, d.peak), |s| s.together)).collect();
-    running += drawn.iter().map(|(amps, _)| amps).sum::<f64>();
-    let steps = loads.iter().map(|l| l.peak - l.amps).chain(drawn.iter().map(|(amps, peak)| peak - amps));
-    let peak = peak(running, steps, opts);
+    let (_, groups) = diversified(doc, loads.iter().map(|l| (l.amps, l.group.as_deref())), opts);
     let rated = rated_of(doc, key, *ty);
     let derate = temp(key.device).and_then(|t| derate_at(doc, key.device, t).map(|f| (f, t)));
     let capacity = rated.map(|r| r * derate.map_or(1.0, |(f, _)| f));
@@ -598,10 +591,9 @@ fn sum<'a>(
             capacity,
             at_most: false,
             peak_limit,
-            running,
-            peak,
+            running: 0.0,
+            peak: 0.0,
             line: None,
-            together: (running, peak),
             loads,
             branches,
             groups,
@@ -610,9 +602,8 @@ fn sum<'a>(
             potentials,
         },
     );
-    // By its lines, from its own loads and the sums under it.
-    if ty.passes_through()
-        && let Some(most) = flows.most_loaded(b, key)
+    // From its own loads and the sums under it: by its lines, or all together.
+    if let Some(most) = if ty.passes_through() { flows.most_loaded(b, key) } else { flows.together(b, key) }
         && let Some(s) = b.sources.get_mut(key)
     {
         (s.running, s.peak, s.line) = (most.running, most.peak, most.line);

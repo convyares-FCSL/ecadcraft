@@ -84,6 +84,9 @@ current in each line, a load between two lines in both. With one pole, or the sa
 peak is the largest of its lines'. Under a power supply or a transformer all of the breaker's loads count together, as
 what those give is not held by line.
 
+**Two fuses or breakers side by side** to one load each count all of it, as either may carry it alone. What feeds both
+counts it once, and so do the wires there.
+
 **Diversity:** a group with a count takes its largest members (`4` of six 0.5 A valves: 2 A); a factor
 multiplies their sum. A group is one group whatever the case it is typed in (`Valves`, `valves`).
 **Peak** is running plus the largest single start (a load's peak current minus its

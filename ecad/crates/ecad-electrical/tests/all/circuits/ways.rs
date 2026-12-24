@@ -544,8 +544,9 @@ fn no_wire_reads_less_than_any_way_to_a_load_needs() {
             assert!(whole, "case {case}, wire {w}: at least, and nothing is left out: {c:#?}");
             assert!(got >= least - 1e-9, "case {case}, wire {w}: reads {got}, but {least} can flow: {c:#?}");
             // A net is one source's own; what is past it may be fed side by side.
+            let net = c.points[c.wires[w].0].0;
             let fed = |n: &usize| feeds.iter().filter(|on| on.contains(n)).count();
-            if (0..c.nets).any(|n| fed(&n) > 1) {
+            if feeds.iter().filter(|on| on.contains(&net)).flatten().any(|n| fed(n) > 1) {
                 count("a wire where two sources meet");
                 continue;
             }
@@ -576,15 +577,15 @@ fn no_wire_reads_less_than_any_way_to_a_load_needs() {
                 });
             }
         }
-        // The breaker counts each load it feeds once, however many ways lead to it.
+        // The breaker counts each load it feeds once, however many ways and fuses lead to it.
         let runs = &b.sources[&SourceKey { device: DeviceId(100), output: None }];
         let all: BTreeSet<usize> = (0..c.points.len()).filter(|t| matches!(c.points[*t].1, Is::Load(a) if a > 0.0)).collect();
         let all = c.sum(&all);
         if b.loops.is_empty() {
-            if (0..c.nets).all(|n| feeds.iter().filter(|on| on.contains(&n)).count() < 2) {
-                assert!((runs.running - all).abs() < 1e-9, "case {case}: the breaker runs {}, not {all}: {c:#?}", runs.running);
-                count("a breaker read exactly");
-            }
+            assert!((runs.running - all).abs() < 1e-9, "case {case}: the breaker runs {}, not {all}: {c:#?}", runs.running);
+            let nets = c.nets;
+            let double = (0..nets).any(|n| feeds.iter().filter(|on| on.contains(&n)).count() > 1);
+            count(if double { "a breaker above two fuses side by side" } else { "a breaker read exactly" });
         } else {
             assert!(
                 runs.partial || runs.running >= all - 1e-9,
@@ -604,6 +605,7 @@ fn no_wire_reads_less_than_any_way_to_a_load_needs() {
         "a wire tapped from a rail read exactly",
         "a wire in a ring by arrows",
         "a breaker read exactly",
+        "a breaker above two fuses side by side",
     ] {
         assert!(seen.get(what).is_some_and(|n| *n > 20), "{what}: {seen:?}");
     }
