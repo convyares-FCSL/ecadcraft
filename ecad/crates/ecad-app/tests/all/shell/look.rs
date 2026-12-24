@@ -163,13 +163,13 @@ fn look_check_history_card() {
     ok(&mut h, r#"branch {"name":"Option B"}"#);
     ok(&mut h, r#"wire {"points":[[0,160],[30,160]]}"#);
     ok(&mut h, r#"wire {"points":[[0,170],[30,170]]}"#);
-    ok(&mut h, r#"switchbranch {"branch":"main","save":true}"#);
+    ok(&mut h, r#"switchbranch {"branch":"main"}"#);
     ok(&mut h, r#"merge {"from":"Option B"}"#);
     ok(&mut h, r#"revision {"description":"Sent for approval","drawn":"CVA"}"#);
     ok(&mut h, "issuerevision {}");
     ok(&mut h, r#"branch {"name":"Option C"}"#);
     ok(&mut h, r#"wire {"points":[[0,180],[30,180]]}"#);
-    ok(&mut h, r#"switchbranch {"branch":"main","save":true}"#);
+    ok(&mut h, r#"switchbranch {"branch":"main"}"#);
     ok(&mut h, r#"wire {"points":[[0,190],[30,190]]}"#);
     h.state_mut().set_left_tab(LeftTab::History);
     h.run_steps(8);

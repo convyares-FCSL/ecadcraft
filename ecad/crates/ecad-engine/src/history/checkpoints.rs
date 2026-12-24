@@ -80,7 +80,7 @@ impl Command for Checkpoint {
             }
             let ops = vec![Op::NameVersion { name: PointName::Version(name.clone()), at: head, description: description.clone() }];
             p.apply_edit(pg, Checkpoint::ID, &format!("Mark checkpoint \"{name}\""), ops)?;
-            let line = format!("Checkpoint \"{name}\" marked. Save to keep it.");
+            let line = format!("Checkpoint \"{name}\" marked.");
             pg.echo(line.clone());
             Ok(CheckpointReply { name: name.to_string(), at: head, transaction: p.ledger.head(), message: line })
         })

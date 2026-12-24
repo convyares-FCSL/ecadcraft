@@ -7,8 +7,8 @@ from CADCraft's (the parent directory), which it uses by path.
 
 What it does today (the plan, release by release, is in [`docs/roadmap.md`](docs/roadmap.md)):
 
-- **Projects as `.ecad` files**, with Open, Save and Save As, a writer lock, recovery from damaged
-  files, an undo history that is saved with the project, and branches of that history.
+- **Projects as `.ecad` files**, which save themselves as you draw, with Open and Save As, a writer lock, recovery from
+  damaged files, an undo history that is saved with the project, and branches of that history.
 - **Devices, wires and cables:** tagged components with several symbols each, wire categories and
   numbers, cables and their cores, connectors with mating halves.
 - **Terminal strips and PLC:** strip pages built from the drawing; PLC nodes, slots, channels and an I/O list.

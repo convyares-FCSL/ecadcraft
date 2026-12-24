@@ -251,7 +251,7 @@ description is [`../reference/file-format.md`](../reference/file-format.md). Wha
 - **Self-contained.** The file holds the whole history and every definition the project uses.
 - **Opening touches the file.** redb marks the database in use when it opens and clears the mark when it
   closes, so the file's modified time changes on open and close with no edit. ECAD leaves that to redb and never
-  reports it as a save: the bottom bar says "Opened hh:mm" until a save.
+  reports it as a save: the bottom bar says "Opened hh:mm" until ECAD writes.
 - **Deterministic replay.** Replay applies the recorded values and IDs. It never snaps, searches, infers a
   connection or allocates an ID.
 - **History is kept.** Nothing rewrites the file to drop transactions needed for the current state or a named
@@ -287,10 +287,9 @@ description is [`../reference/file-format.md`](../reference/file-format.md). Wha
   row, a Restore to the point before it; on a branch, for experiments; or by opening read-only to look.
 - **Save As** writes a copy with the full history.
 
-How the code does it today: the `.ecad` file is written on Save. Until then new transactions are held in memory and
-in the recovery journal beside the file, written in batches off the commit path. A crash loses at most one batch, and
-the next open offers recovery ([`../user/recovery.md`](../user/recovery.md)). Saving without Save is planned for 0.2.8
-([`../roadmap.md`](../roadmap.md)).
+How it is built, with the times and what a crash can lose, is in [`../design/saving.md`](../design/saving.md): the
+journal is `ecad-engine/src/project/journal.rs`, the autosave `project/autosave.rs`, a write of the file
+`ecad-file/src/disk.rs`.
 
 ## Panels
 
@@ -474,15 +473,16 @@ Transaction { id, seq, author, label, kind, time_ms, ops }
 - **Programmatic calls never prompt.** The JSON form always runs with its parameters. Only a menu, tool button
   or bare command name starts a command's click-based form, and that form commits through the JSON form.
 
-### Unsaved state
+### What the file does not have yet
 
 - The project has a **head** (the last applied transaction) and a **saved position** (the last transaction
-  known to be durably in the file). It is unsaved exactly when they differ.
+  known to be durably in the file). The file lacks something exactly when they differ.
 - Every transaction moves the head: geometry, properties, cables, other pages, undo and redo. Undoing back to
-  the saved content still leaves the project unsaved, because the history has grown.
+  the saved content still leaves something to write, because the history has grown.
 - UI state (zoom, selection, panels) never moves the head.
-- The saved position moves only after the file confirms the write. A failed save leaves the transactions
-  pending, reports the error and loses nothing in memory; Save retries them.
+- The saved position moves only after the file confirms the write. A failed write leaves the transactions
+  pending and in the journal, and it is tried again.
+- A page counts as unsaved to CADCraft (its close asks) only when closing would lose work.
 
 ### Derived views
 

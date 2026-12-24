@@ -517,7 +517,7 @@ fn the_pending_marker_follows_the_undo_stack() {
     assert!(has(&mut h, "A*"));
     assert_eq!(h.doc().display().get("revisions.pending").map(String::as_str), Some("star"), "the pending-revision mark");
     // Save and reopen: the same state, computed on open.
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let medium = h.p(|p| p.storage.store.bytes());
     let mut s2 = ecad_canvas::Session::empty();
     let r = ecad_engine::ProjectHandle::open_from(&mut s2, "Demo", medium, 1).unwrap();
@@ -694,7 +694,7 @@ fn a_project_without_revision_settings_shows_the_default_columns() {
     for w in ["Rev", "Date", "Description", "Drawn", "Checked", "Approved", "A", "First issue"] {
         assert!(texts.iter().any(|t| t == w), "{w}: {texts:?}");
     }
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let doc = h.doc();
     let medium = h.p(|p| p.storage.store.bytes());
     let mut s2 = ecad_canvas::Session::empty();

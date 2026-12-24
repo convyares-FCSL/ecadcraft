@@ -64,9 +64,9 @@ fn the_branch_bar_merges_into_main_through_the_dialog_and_undo_asks_first() {
     ok(&mut h, r#"branch {"name":"Option B"}"#);
     ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"description","value":"Branch pump"}}"#, k1.hex()));
     ok(&mut h, r#"wire {"points":[[0,150],[30,150]]}"#);
-    ok(&mut h, r#"switchbranch {"branch":"main","save":true}"#);
+    ok(&mut h, r#"switchbranch {"branch":"main"}"#);
     ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"description","value":"Main pump"}}"#, k1.hex()));
-    ok(&mut h, r#"switchbranch {"branch":"Option B","save":true}"#);
+    ok(&mut h, r#"switchbranch {"branch":"Option B"}"#);
     h.run_steps(3);
     // The branch bar's Merge into main… opens the dialog, which says it switches first.
     click(&mut h, "ecad.project.branch.merge");
@@ -186,23 +186,19 @@ fn quick_start_5j_merge_cancel_merge_and_update_by_clicks() {
     click(&mut h, "ecad.merge.ok");
     assert!(h.state().dialogs.merge.is_none(), "{:?}", h.state().dialogs.merge.as_ref().and_then(|d| d.error.clone()));
     assert_eq!(branch(&mut h), "main");
-    assert!(
-        echoed(&h, "Merged \"Option B\" into main (2 changes). Save to keep it."),
-        "{:?}",
-        h.state().cad.session.log.iter().rev().take(4).collect::<Vec<_>>()
-    );
+    assert!(echoed(&h, "Merged \"Option B\" into main (2 changes)."), "{:?}", h.state().cad.session.log.iter().rev().take(4).collect::<Vec<_>>());
     assert!(echoed(&h, "\"Option B\" was saved; now on main."), "{:?}", h.state().cad.session.log.iter().rev().take(4).collect::<Vec<_>>());
     let g = h.state().panel.history.graph().clone();
     assert!(g.nodes.iter().any(|n| n.kind == NodeKind::Merge && n.label == "Merged \"Option B\""));
-    h.state_mut().save().unwrap();
+    h.state_mut().write_rest().unwrap();
     h.run_steps(2);
     assert_eq!(status(&mut h, "Option B"), "merged");
     // user/history.md "Update a branch from main": Update from main… on a branch after main changed.
     ok(&mut h, r#"branch {"name":"Option D"}"#);
     ok(&mut h, r#"wire {"points":[[0,170],[30,170]]}"#);
-    ok(&mut h, r#"switchbranch {"branch":"main","save":true}"#);
+    ok(&mut h, r#"switchbranch {"branch":"main"}"#);
     setdesc(&mut h, k1, "Main pump");
-    ok(&mut h, r#"switchbranch {"branch":"Option D","save":true}"#);
+    ok(&mut h, r#"switchbranch {"branch":"Option D"}"#);
     h.run_steps(3);
     click(&mut h, "ecad.project.branch.update");
     let d = h.state().dialogs.merge.clone().expect("the update dialog is open");
@@ -224,9 +220,9 @@ fn quick_start_5j_keep_main_for_all_then_merge() {
     let (_tmp, mut h, k1) = opened("allmain");
     ok(&mut h, r#"branch {"name":"Option C"}"#);
     setdesc(&mut h, k1, "Branch pump");
-    ok(&mut h, r#"switchbranch {"branch":"main","save":true}"#);
+    ok(&mut h, r#"switchbranch {"branch":"main"}"#);
     setdesc(&mut h, k1, "Main pump");
-    ok(&mut h, r#"switchbranch {"branch":"Option C","save":true}"#);
+    ok(&mut h, r#"switchbranch {"branch":"Option C"}"#);
     h.run_steps(3);
     click(&mut h, "ecad.project.branch.merge");
     click(&mut h, "ecad.merge.allmain");
@@ -242,7 +238,7 @@ fn quick_start_5j_keep_main_for_all_then_merge() {
         log_len(&mut h),
         h.state().cad.session.log.iter().rev().take(3).collect::<Vec<_>>()
     );
-    h.state_mut().save().unwrap();
+    h.state_mut().write_rest().unwrap();
     h.run_steps(2);
     assert_eq!(status(&mut h, "Option C"), "merged", "Keep main for all with Close branch ticked closes the branch");
 }
@@ -276,7 +272,7 @@ fn now_row_right_click_f2_rename_and_graph_paging() {
     assert!(h.state().dialogs.merge.is_some(), "the menu's Merge into main… opens the dialog");
     click(&mut h, "ecad.merge.cancel");
     // Paging: more than 200 rows on main.
-    ok(&mut h, r#"switchbranch {"branch":"main","save":true}"#);
+    ok(&mut h, r#"switchbranch {"branch":"main"}"#);
     for i in 0..230 {
         let y = 200 + i;
         ok(&mut h, &format!(r#"wire {{"points":[[0,{y}],[10,{y}]]}}"#));
@@ -314,12 +310,12 @@ fn now_row_right_click_f2_rename_and_graph_paging() {
 fn a_versions_details_name_the_devices_it_added() {
     let (_tmp, mut h, _) = opened("names");
     ok(&mut h, r#"checkpoint {"name":"Before"}"#);
-    h.state_mut().save().unwrap();
+    h.state_mut().write_rest().unwrap();
     let placed = run(&mut h, "place", json!({"symbol": "coil", "at": [60, 150]}));
     let c = ecad_model::DeviceId::parse(placed["device"].as_str().unwrap()).unwrap();
     let tag = doc(&mut h).devices().get(&c).and_then(|x| x.tag_shown()).unwrap();
     ok(&mut h, r#"checkpoint {"name":"After"}"#);
-    h.state_mut().save().unwrap();
+    h.state_mut().write_rest().unwrap();
     let info = run(&mut h, "pointinfo", json!({"checkpoint": "After"}));
     eprintln!("pointinfo After: {info}");
     let s = info.to_string();

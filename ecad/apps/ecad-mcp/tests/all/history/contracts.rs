@@ -69,11 +69,9 @@ fn version_restore_and_branches_through_execute_record_the_agents_steps() {
     let created_by =
         c.s.with_session(|s, p| p.read(s, |p, _| p.storage.file.project().unwrap().branch_record().created_by.clone()).unwrap()).unwrap();
     assert_eq!(created_by.as_deref(), Some(AGENT));
-    // An edit on the branch; switching with it unsaved is refused, then saved and switched.
+    // An edit on the branch; switching writes it first.
     c.wire_pp(json!({"points": [[0, 80], [60, 80]]}));
-    let m = c.refused("execute", json!({"command": "switchbranch", "params": {"branch": "main"}}));
-    assert!(m.contains("unsaved") && m.contains("\"save\": true"), "{m}");
-    let sw = c.exec("switchbranch", json!({"branch": "main", "save": true}));
+    let sw = c.exec("switchbranch", json!({"branch": "main"}));
     assert_eq!(sw["switched"], json!(true));
     assert_eq!(conductors(&mut c), 3, "main is as it was");
     // Rename, archive and reopen.
@@ -108,7 +106,7 @@ fn version_restore_and_branches_through_execute_record_the_agents_steps() {
     assert_eq!(s.len(), 2);
     assert!(s[0]["seq"].as_u64() > s[1]["seq"].as_u64());
     // Revisions are issued on main only.
-    c.exec("switchbranch", json!({"branch": "Option C", "save": true}));
+    c.exec("switchbranch", json!({"branch": "Option C"}));
     let m = c.refused("execute", json!({"command": "issuerevision", "params": {"rev": "A", "description": "x", "drawn": "CV"}}));
     assert!(m.contains("issued on main"), "{m}");
 }
@@ -143,7 +141,7 @@ fn archiving_the_branch_shown_whose_parent_is_archived_shows_main() {
     c.exec("branch", json!({"name": "Parent", "switch": true}));
     c.wire_pp(json!({"points": [[0, 20], [60, 20]]}));
     c.exec("branch", json!({"name": "Child", "switch": false}));
-    c.exec("switchbranch", json!({"branch": "Child", "save": true}));
+    c.exec("switchbranch", json!({"branch": "Child"}));
     c.exec("archivebranch", json!({"branch": "Parent"}));
     let r = c.exec("archivebranch", json!({"branch": "Child"}));
     let m = r["message"].as_str().unwrap();

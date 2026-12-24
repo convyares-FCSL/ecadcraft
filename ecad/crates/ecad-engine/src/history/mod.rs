@@ -74,14 +74,14 @@ pub fn current_name(p: &Project) -> String {
     p.storage.file.project().map_or_else(|| "main".to_string(), |v| v.branch_record().name.clone())
 }
 
-/// Every branch row of the file (`main` first); a project without a version 2 file has only
+/// Every branch (`main` first), as the project stands now; a project without a version 2 file has only
 /// `main`, in memory.
 ///
 /// # Errors
 /// The file could not be read.
 pub fn branch_rows(p: &Project) -> Result<Vec<(BranchId, BranchRecord)>, ProjectError> {
     match p.storage.file.project() {
-        Some(v) => v.branches().map_err(ProjectError::from),
+        Some(v) => v.branches_now(&p.ledger).map_err(ProjectError::from),
         None => {
             let head = ecad_file::schema::Point { seq: p.ledger.head(), chain: String::new() };
             Ok(vec![(main_of(p), BranchRecord::main(head))])
@@ -265,13 +265,7 @@ pub fn graph(p: &Project, show: Show) -> Result<Graph, ProjectError> {
         });
         let mut nodes = Vec::new();
         let head_tx = tx_at(p, *id, head);
-        let now_label = if b.status == BranchStatus::Archived {
-            format!("Archived \"{}\"", b.name)
-        } else if is_cur && unsaved > 0 {
-            format!("Now · {} · {unsaved} unsaved", b.name)
-        } else {
-            format!("Now · {}", b.name)
-        };
+        let now_label = if b.status == BranchStatus::Archived { format!("Archived \"{}\"", b.name) } else { format!("Now · {}", b.name) };
         nodes.push(Node {
             branch: *id,
             seq: head,

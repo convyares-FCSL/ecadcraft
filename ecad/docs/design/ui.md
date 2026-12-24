@@ -53,7 +53,7 @@ The layout is pure arithmetic from the window's size and the shell state to a re
 
 | Slot | Size | Holds |
 | --- | --- | --- |
-| Title bar | 34 px | ECAD, Home, File, save, undo, redo, `project › page`, the agent icon, Preferences, Help, Report a bug, the version, the window's buttons |
+| Title bar | 34 px | ECAD, Home, File, undo, redo, `project › page`, the agent icon, Preferences, Help, Report a bug, the version, the window's buttons |
 | Ribbon | 100 px in two rows, 64 px in one row (a window under 1080 px tall, or Preferences ▸ Layout) | The workspace tile (its switcher, Ctrl+1 to Ctrl+9), the tabs with Search commands (Ctrl+K) at the right, the tools in captioned groups; floats over the backdrop |
 | Left cards | one card wide | Browser, Devices, Symbol library and History: one open at a time, at the left, on a page |
 | Canvas | the rest; on a page from the title bar down, under the ribbon | The sheet, fitted with frame and title block clear of the ribbon |

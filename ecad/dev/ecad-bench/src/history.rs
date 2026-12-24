@@ -91,14 +91,14 @@ fn measure_on(copy: &Path, runs: usize) -> Result<MeasuredHistory, String> {
         }
         run(&mut s, "checkpoint", json!({"name": format!("Bench {v}")}))?;
     }
-    run(&mut s, "qsave", json!({}))?;
+    ecad_engine::write_project(&mut s).map_err(|e| e.to_string())?;
     for b in 0..5 {
         run(&mut s, "branch", json!({"name": format!("Bench branch {b}"), "from": {"checkpoint": format!("Bench {}", b * 3)}, "switch": true}))?;
         for _ in 0..10 {
             n += 1;
             toggle(&mut s, n)?;
         }
-        run(&mut s, "switchbranch", json!({"branch": "main", "save": true}))?;
+        run(&mut s, "switchbranch", json!({"branch": "main"}))?;
     }
 
     let mut show = Vec::with_capacity(runs);
@@ -154,14 +154,14 @@ fn measure_on(copy: &Path, runs: usize) -> Result<MeasuredHistory, String> {
         run(&mut s, "closepoint", json!({}))?;
     }
 
-    run(&mut s, "qsave", json!({}))?;
+    ecad_engine::write_project(&mut s).map_err(|e| e.to_string())?;
     let mut switch = Vec::with_capacity(2 * runs);
     for _ in 0..runs {
         let t = Instant::now();
-        run(&mut s, "switchbranch", json!({"branch": "Bench branch 2", "save": true}))?;
+        run(&mut s, "switchbranch", json!({"branch": "Bench branch 2"}))?;
         switch.push(ms(t));
         let t = Instant::now();
-        run(&mut s, "switchbranch", json!({"branch": "main", "save": true}))?;
+        run(&mut s, "switchbranch", json!({"branch": "main"}))?;
         switch.push(ms(t));
     }
 
@@ -185,13 +185,13 @@ fn measure_on(copy: &Path, runs: usize) -> Result<MeasuredHistory, String> {
     if devices.len() < 21 {
         return Err("the bench project has fewer than 21 devices".into());
     }
-    run(&mut s, "qsave", json!({}))?;
+    ecad_engine::write_project(&mut s).map_err(|e| e.to_string())?;
     for i in 0..runs {
         run(&mut s, "branch", json!({"name": format!("Bench merge {i}"), "switch": true}))?;
         for (j, d) in devices.iter().take(20).enumerate() {
             run(&mut s, "setprop", json!({"device": d, "key": "description", "value": format!("Branch {i} device {j}")}))?;
         }
-        run(&mut s, "switchbranch", json!({"branch": "main", "save": true}))?;
+        run(&mut s, "switchbranch", json!({"branch": "main"}))?;
     }
     for k in 0..2_000u64 {
         if k == 1_000 {
@@ -201,7 +201,7 @@ fn measure_on(copy: &Path, runs: usize) -> Result<MeasuredHistory, String> {
             toggle(&mut s, n)?;
         }
     }
-    run(&mut s, "qsave", json!({}))?;
+    ecad_engine::write_project(&mut s).map_err(|e| e.to_string())?;
     let mut prev = Vec::with_capacity(runs);
     let mut merged = Vec::with_capacity(runs);
     let (mut merge_changes, mut merge_conflicts) = (0, 0);

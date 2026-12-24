@@ -95,3 +95,5 @@ A write has three parts (`ecad-file`): `prepare_save` reads the project and make
 that the file is still the one opened, writes the rows, and lets go of the file; `finish_save` marks the changes as
 written. The first and last are short and run where the project is changed. The middle one touches nothing of the project,
 so work goes on meanwhile. Only one write is made at a time: anything that needs the file waits for the one under way first.
+The file may be read while it is written: `ecad-store` keeps its handle until no read is open on it. What the steps
+not yet in the file change in the branches (closed by a merge, open again by its undo) is worked out when they are read.

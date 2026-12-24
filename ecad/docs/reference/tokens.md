@@ -116,7 +116,7 @@ px at 100 % UI scale (`ecad_widgets::tokens::space`, `ecad_widgets::tokens::size
 | `size.row_list` | `28 px` | List row |
 | `size.row_table` | `30 px` | Table row |
 | `size.row_group` | `32 px` | Group row |
-| `size.title_bar` | `34 px` | Title bar: ECAD, Home, File, save, undo, redo, project and page, the buttons at the right |
+| `size.title_bar` | `34 px` | Title bar: ECAD, Home, File, undo, redo, project and page, the buttons at the right |
 | `size.ribbon` | `100 px` | The ribbon in two rows: tabs, tools and the groups' captions |
 | `size.ribbon_one_row` | `64 px` | The ribbon in one row: tabs over tools with their labels beside the icons |
 | `size.ribbon_tabs` | `28 px` | The ribbon's tab row |
@@ -274,7 +274,7 @@ Tool icons echo the schematic.
 | `icon.device_grid` | Devices panel | Three squares and a plus (the Devices panel) |
 | `icon.share` | Share | An arrow rising out of a tray (the top bar) |
 | `icon.home` | Home | A house (the title bar's home page) |
-| `icon.save` | Save | A disk with its label (the title bar) |
+| `icon.save` | Save | A disk with its label |
 | `icon.undo` | Undo | An arrow curving back to the left (the title bar) |
 | `icon.redo` | Redo | An arrow curving on to the right (the title bar) |
 | `icon.gear` | Settings | A gear (the title bar's Preferences) |

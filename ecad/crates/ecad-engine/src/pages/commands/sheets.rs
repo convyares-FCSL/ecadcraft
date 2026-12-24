@@ -238,7 +238,7 @@ impl Command for Issuerevision {
                 let label = format!("Re-issue Rev {rev}");
                 p.apply_edit(pg, Issuerevision::ID, &label, ops)?;
                 let transaction = p.ledger.head();
-                let message = format!("Rev {rev} re-issued (transaction {transaction}). Save to keep it.");
+                let message = format!("Rev {rev} re-issued (transaction {transaction}).");
                 pg.echo(message.clone());
                 Ok(IssuerevisionReply { rev, date, at: head, transaction, message })
             });
@@ -256,8 +256,8 @@ impl Command for Issuerevision {
             p.apply_edit(pg, Issuerevision::ID, &label, all)?;
             let transaction = p.ledger.head();
             let message = match &note {
-                Some(n) => format!("Rev {rev} issued (transaction {transaction}) {n}. Save to keep it."),
-                None => format!("Rev {rev} issued (transaction {transaction}). Save to keep it."),
+                Some(n) => format!("Rev {rev} issued (transaction {transaction}) {n}."),
+                None => format!("Rev {rev} issued (transaction {transaction})."),
             };
             pg.echo(message.clone());
             Ok(IssuerevisionReply { rev, date, at: head, transaction, message })

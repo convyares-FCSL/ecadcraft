@@ -150,7 +150,7 @@ pub(crate) struct Prepared {
 /// target from the source records the source's head (`A1`), a merge into the source from the
 /// target records the target's head (`A2`); the newer of them, else the fork.
 fn ancestor(p: &Project, s: &Sides) -> Result<(BranchId, u64), ProjectError> {
-    let v = p.storage.file.project().ok_or(ProjectError::refused("Branches live in the project file. Save it first."))?;
+    let v = p.storage.file.project().ok_or(ProjectError::refused(crate::history::branches::NEEDS_FILE))?;
     let rows = |b: BranchId| if b == history::current(p) { v.merge_index(&p.ledger) } else { v.merge_rows(b) }.map_err(|e| e.to_string());
     // A1: into the target from the source, at target step m, of source head s1.
     let a1 = rows(s.target).map_err(ProjectError::refused)?.into_iter().filter(|m| m.source == s.source).max_by_key(|m| m.seq);
@@ -686,7 +686,7 @@ impl Command for Merge {
         if params.preview == Some(true) {
             return in_any_page(s, |p, _| {
                 if p.storage.file.project().is_none() {
-                    return Err(CmdError::refused("Branches live in the project file. Save it first."));
+                    return Err(CmdError::refused(crate::history::branches::NEEDS_FILE));
                 }
                 let sides = sides(p, &params.from, params.into.as_deref()).map_err(CmdError::from)?;
                 let choices = parse_choices(&sides, &given)?;
@@ -738,7 +738,7 @@ fn merge(
             line = format!("{said}This branch already has {}'s changes.", sides.source_name);
         } else if close && asked_close == Some(true) {
             let head = p.ledger.head();
-            let v = p.storage.file.project_mut().ok_or(CmdError::refused(NO_FILE))?;
+            let v = p.file_mut(pg).ok_or(CmdError::refused(NO_FILE))?;
             v.mark_merged(sides.source, sides.target, head).map_err(|e| CmdError::refused(e.to_string()))?;
             p.note_branch_change();
             line.push_str(&format!(" Branch \"{}\" closed.", sides.source_name));
@@ -757,7 +757,7 @@ fn merge(
     let changes = plan.changes.len();
     let resolved = plan.conflicts.len();
     let tx = p.apply_merge(pg, &label(&prep), kind, plan.ops.clone()).map_err(CmdError::from)?;
-    if close && let Some(v) = p.storage.file.project_mut() {
+    if close && let Some(v) = p.file_mut(pg) {
         v.close_on_save(tx, sides.source);
     }
     p.merge_cache = None;
@@ -765,10 +765,10 @@ fn merge(
     let resolved_text = if resolved > 0 { format!(", {resolved} conflict{} resolved", if resolved == 1 { "" } else { "s" }) } else { String::new() };
     let ignored = if plan.ignored.is_empty() { String::new() } else { format!(" Ignored: {}.", plan.ignored.join("; ")) };
     let line = if sides.update {
-        format!("{said}Updated \"{}\" from {} ({}). Save to keep it.{ignored}", sides.target_name, sides.source_name, prep_latest_revision(&prep))
+        format!("{said}Updated \"{}\" from {} ({}).{ignored}", sides.target_name, sides.source_name, prep_latest_revision(&prep))
     } else {
         format!(
-            "{said}Merged \"{}\" into {} ({changes} change{}{resolved_text}). Save to keep it.{ignored}",
+            "{said}Merged \"{}\" into {} ({changes} change{}{resolved_text}).{ignored}",
             sides.source_name,
             sides.target_name,
             if changes == 1 { "" } else { "s" }
@@ -885,7 +885,7 @@ fn undo_merge(p: &mut Project, pg: &mut Pages<'_>, _page: ecad_model::PageId) ->
     // Worded for what changed: only a merge that closed its branch
     // reopens it.
     let line = match label.strip_prefix("Merge ").and_then(|r| r.split(" (based on").next()) {
-        Some(name) if reopens => format!("Merge of {name} undone; the branch is open again (saved with the next Save)."),
+        Some(name) if reopens => format!("Merge of {name} undone; the branch is open again."),
         Some(name) => format!("Merge of {name} undone."),
         None => format!("{label} undone."),
     };

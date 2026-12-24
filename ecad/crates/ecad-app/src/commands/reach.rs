@@ -64,7 +64,6 @@ pub const WINDOW_COMMANDS: &[(&str, &str)] = &[
     ("agentsession", "the person starts or ends an agent's session; an agent reads its own with its status"),
     ("dsettings", "the pointer's snap and grid steps, a drafting aid; an agent gives exact points"),
     ("snap", "snaps the pointer, a drafting aid; an agent gives exact points"),
-    ("qsave", "saving the file; an agent saves with the save tool"),
     ("zoom", "the zoom; an agent renders a page with ui.render"),
 ];
 

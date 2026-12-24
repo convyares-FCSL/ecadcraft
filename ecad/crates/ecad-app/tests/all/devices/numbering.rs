@@ -147,7 +147,7 @@ fn the_merge_dialog_offers_make_them_one_device() {
     let (_tmp, mut h, deltas) = open("ecad-026-merge");
     ok(&mut h, r#"branch {"name":"Option E"}"#);
     ok(&mut h, r#"place {"symbol":"no","at":[300,300],"tag":"-K40"}"#);
-    ok(&mut h, r#"switchbranch {"branch":"main","save":true}"#);
+    ok(&mut h, r#"switchbranch {"branch":"main"}"#);
     ok(&mut h, r#"place {"symbol":"coil","at":[300,340],"tag":"-K40"}"#);
     h.run_steps(2);
     h.state_mut().ask_merge(ecad_app::history::merge_dialog::MergeTarget::new("Option E", None));

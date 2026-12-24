@@ -29,9 +29,9 @@ ecad-mcp --automation-read-root <dir> --automation-write-root <dir> [--write] [-
 | --- | --- |
 | `--automation-read-root <dir>` | required: the folder the agent's files may be read from |
 | `--automation-write-root <dir>` | required: the folder the agent's files may be written to. With `--write` or `--create` the project must lie in it; read-only, in either root. The server refuses to start without both roots, or with a project outside them |
-| `<project.ecad>` | the project to open headless; without one, a new project in memory that cannot be saved |
-| `--write` | let the agent change the project through ECAD commands and save it; without it the server is read-only |
-| `--create` | create `<project.ecad>` (it must not exist yet, and its folder must) and save it before serving |
+| `<project.ecad>` | the project to open headless; without one, a new project in memory, with no file |
+| `--write` | let the agent change the project through ECAD commands; without it the server is read-only |
+| `--create` | create `<project.ecad>` (it must not exist yet, and its folder must) before serving |
 | `--agent <name>` | record the agent's changes under this name instead of the client's own |
 | `--connect <port>` | live: drive the ECAD window listening on `127.0.0.1:<port>` (1024–65535) |
 | `--launch` | with `--connect`: open the ECAD window when nothing answers |
@@ -70,11 +70,11 @@ answering (closed?)…" until it is back.
 | `execute` | with `--write` | runs one ECAD command with JSON parameters, through the gate; with `dry_run: true`, answers what a generic command would record and records nothing (see [Dry runs](#dry-runs)) |
 | `list_commands` | no | the commands the gate offers, with their parameters, each marked `"agent": "read"` or `"write"` and `"dry_run"` (whether `execute` can dry-run it); `filter` narrows it; `all: true` lists every command, the refused ones marked `"agent": "refused"` and `"enabled": false` with the reason (see [commands.md](commands.md)). The `cadcraft://commands` resource is the offered list too |
 | `inspect_drawing`, `query_entities`, `find_text`, `render` | no | CADCraft's drawing reads; `render` returns the image and refuses a `path` |
-| `ecad_project` | no | what is not in the project's document, so no command reads it: name, file, why it opened read-only, whether this agent may write, the agent name, head, whether it is unsaved and how many transactions are. What is in the project is read with commands (see [Reading the project](#reading-the-project)) |
+| `ecad_project` | no | what is not in the project's document, so no command reads it: name, file, why it opened read-only, whether this agent may write, the agent name, head, whether the file still lacks changes and how many. What is in the project is read with commands (see [Reading the project](#reading-the-project)) |
 | `ecad_history` | no | the transactions in order: seq, id, label, kind, author (`user` or `agent <name>`), time, op count; paged by `offset` and `limit` (default the last 100) |
 | `ecad_inspect` | no | `ecadinspect`'s read-only JSON snapshot of the project, live or at transaction `seq` |
 | `describe_command` | no | one offered command (`id`): its parameters text (`help`), the JSON Schema of its parameters (`params`) and of its reply (`reply`), `agent` (`read` or `write`) and `dry_run` |
-| `save` | with `--write` | saves the project to its own file; a `path` is refused |
+| `save` | with `--write` | answers once the project's file has every change; a `path` is refused. Changes go into the file by themselves after each call and when the input ends, so it is needed only before the file is handed to another program |
 | `ecad_connection` | no | where calls go: `mode` (`headless` or `bridged`), the port, the window's project and whether it lets this agent write, the agent name, the session and whether it is the window's writer |
 | `screenshot` | no | a PNG of the ECAD window; listed by a `--connect` server, answered only when bridged (headless, use `render`) |
 

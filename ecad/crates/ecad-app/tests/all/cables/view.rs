@@ -517,7 +517,7 @@ fn child_app_reopen() {
     assert_eq!(r["remembered"], true, "{r}");
     let v: Value = serde_json::from_str(&std::fs::read_to_string(settings.join(views::FILE_NAME)).unwrap()).unwrap();
     assert_eq!(v["format"], views::FORMAT);
-    h.state_mut().save().unwrap();
+    h.state_mut().write_rest().unwrap();
 }
 
 /// The cable's wheel: Cable view lists Traditional, Fan and As text, and As text draws the cable as text in one

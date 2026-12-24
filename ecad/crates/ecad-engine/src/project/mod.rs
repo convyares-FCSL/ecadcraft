@@ -30,6 +30,7 @@ use crate::convert::{ECAD_PREFIX, MARKER_LAYER, block_name, entity_for, kind_for
 use crate::translate;
 use ecad_electrical::reports::kept::ReportModels;
 
+pub mod autosave;
 mod changes;
 mod handle_map;
 pub mod journal;
@@ -892,15 +893,15 @@ impl Project {
         Some(r)
     }
 
-    /// Whether the project holds design work that is not saved: head versus persisted position,
-    /// or, with no persistence, head versus the position it was created at. A new file
-    /// project that was never edited (only its creation transaction) and never written has
+    /// Whether the project holds changes its file does not have yet: head versus persisted position,
+    /// or, with no persistence, head versus the position it was created at. A new
+    /// project that was never edited (only its creation transaction) and has no file has
     /// nothing to lose; once a file exists, head versus persisted applies strictly.
     pub fn unsaved(&self) -> bool {
         self.unsaved_transactions() > 0
     }
 
-    /// How many transactions the unsaved state covers (0 when nothing is unsaved).
+    /// How many changes the file does not have yet.
     pub fn unsaved_transactions(&self) -> u64 {
         let from = match self.storage.persistence {
             Persistence::TestStore => self.ledger.persisted(),

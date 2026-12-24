@@ -391,7 +391,7 @@ impl ReleaseDialog {
                     out = Some(Out::Close);
                 }
                 if self.rev.is_none()
-                    && v.refusal.as_deref() == Some(ecad_electrical::releases::release::SAVE_FIRST)
+                    && v.refusal.as_deref() == Some(ecad_electrical::releases::release::NEEDS_FILE)
                     && action(ui, tr!("history.panel.save_as"), Kind::Secondary, "ecad.release.saveas", None).clicked()
                 {
                     out = Some(Out::SaveAs);

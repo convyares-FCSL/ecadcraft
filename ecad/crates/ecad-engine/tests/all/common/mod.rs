@@ -328,10 +328,10 @@ fn check_project(p: &Project, pg: &PagesRef<'_>, unsaved_per_doc: &[(u64, bool)]
             assert_eq!(model.len(), view.map.len(), "page {page}: unmapped entities in the drawing");
             // 4. the engine keeps no undo history for owned pages.
             assert!(st.undo.is_empty(), "engine undo stack is not empty");
-            // 5. unsaved state follows head vs persisted, on every page tab.
+            // 5. a page counts as unsaved only when closing would lose work, the same on every page tab.
             let shown = unsaved_per_doc.iter().find(|(u, _)| *u == uid).map(|(_, x)| *x);
-            assert_eq!(shown, Some(p.ledger.is_unsaved()), "page tab unsaved marker");
-            assert_eq!(st.is_dirty(), p.ledger.is_unsaved(), "the saved pointer is out of step");
+            assert_eq!(shown, Some(p.closing_loses_work()), "page tab unsaved marker");
+            assert_eq!(st.is_dirty(), p.closing_loses_work(), "the saved pointer is out of step");
         }
         // 6. no attached end away from its terminal.
         if !allow_mismatch {
@@ -477,6 +477,13 @@ pub(crate) fn place(h: &mut H, symbol: &str, at: (f64, f64)) -> Value {
 
 impl H {
     /// Close every document of this session ([`close_all`]).
+    /// Put everything in the project's file (or the test store) now.
+    pub(crate) fn write(&mut self) -> Result<(), String> {
+        ecad_engine::write_project(&mut self.s).map_err(|e| e.to_string())?;
+        self.check();
+        Ok(())
+    }
+
     pub(crate) fn close_all(&mut self) {
         close_all(&mut self.s);
     }

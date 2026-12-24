@@ -218,7 +218,7 @@ fn esc_closes_merge_into_main_with_nothing_focused_and_from_a_text_field() {
     let device = doc(&mut h).devices().keys().next().copied().expect("a device in the demo").hex();
     ok(&mut h, r#"branch {"name":"Option B"}"#);
     ok(&mut h, &format!(r#"setprop {{"device":"{device}","key":"description","value":"Branch pump"}}"#));
-    ok(&mut h, r#"switchbranch {"branch":"main","save":true}"#);
+    ok(&mut h, r#"switchbranch {"branch":"main"}"#);
     ok(&mut h, &format!(r#"setprop {{"device":"{device}","key":"description","value":"Main pump"}}"#));
     let open = |h: &mut H| {
         h.state_mut().ask_merge(ecad_app::history::merge_dialog::MergeTarget::new("Option B", None));
@@ -491,11 +491,10 @@ fn sent(h: &H, cmd: &egui::ViewportCommand) -> bool {
     h.output().viewport_output.get(&egui::ViewportId::ROOT).is_some_and(|v| v.commands.contains(cmd))
 }
 
-/// The window's close button with unsaved changes asks Save / Don't Save / Cancel and holds the window; Cancel keeps
-/// the project and its edit; Don't Save closes the project (its lock file and its recovery journal deleted) and
-/// then the window, with no second question.
+/// The window's close button closes at once with a change still on its way to the file: nothing asks, the change is
+/// in the file, and the lock file and the recovery journal are gone.
 #[test]
-fn the_close_button_asks_about_unsaved_work_and_holds_the_window() {
+fn the_close_button_writes_what_is_left_and_asks_nothing() {
     let dir = temp("close-button");
     let mut h = demo(dir.path());
     let file = std::path::PathBuf::from(h.state_mut().status().unwrap().file.path.clone().unwrap());
@@ -504,28 +503,22 @@ fn the_close_button_asks_about_unsaved_work_and_holds_the_window() {
     let journal = ecad_store::disk::sibling(&file, ecad_file::journal::SUFFIX);
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
-    p.configure(&mut t.cad.session, |p| p.journal_flush()).unwrap();
-    assert!(journal.exists(), "the unsaved edit is in the recovery journal");
+    let live = p.configure(&mut t.cad.session, |p| (p.journal_flush(), p.ledger.document().clone()).1).unwrap();
+    assert!(journal.exists(), "the change is in the recovery journal");
     press_close(&mut h);
-    assert!(sent(&h, &egui::ViewportCommand::CancelClose), "the close is held");
-    assert!(h.state().pending_close().is_some(), "the app asks about the unsaved project");
-    h.state_mut().answer(ecad_app::shell::app::Answer::Cancel);
-    h.run_steps(2);
-    assert!(h.state_mut().project_open() && h.state_mut().status().unwrap().unsaved > 0, "cancel keeps the project and its edit");
-    assert!(!sent(&h, &egui::ViewportCommand::Close), "cancel keeps the window");
-    press_close(&mut h);
-    assert!(h.state().pending_close().is_some(), "asked again");
-    h.state_mut().answer(ecad_app::shell::app::Answer::Discard);
-    h.step();
-    assert!(sent(&h, &egui::ViewportCommand::Close), "don't save closes the window");
-    assert!(!h.state_mut().project_open(), "the project is closed");
-    // The window's own close that follows asks nothing more and is not held.
-    press_close(&mut h);
-    assert!(h.state().pending_close().is_none() && !sent(&h, &egui::ViewportCommand::CancelClose), "no second question");
+    assert!(!sent(&h, &egui::ViewportCommand::CancelClose), "nothing holds the window");
+    assert!(h.state().pending_close().is_none(), "nothing asks");
+    // The window goes, and the app with it.
+    h.state_mut().on_exit();
+    drop(h);
     assert!(!ecad_store::disk::lock_path(&file).exists(), "the clean close deletes the lock file");
     assert!(!journal.exists(), "the project's recovery journal is deleted with the close: {}", journal.display());
     let again = ecad_store::disk::WriterLock::try_acquire(&file, "test").unwrap();
     assert!(matches!(again, ecad_store::disk::LockAttempt::Acquired { .. }), "the writer lock is let go");
+    drop(again);
+    let mut t = App::with_file(None, &file.display().to_string()).unwrap();
+    let p = t.project().unwrap().clone();
+    assert_eq!(p.read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap(), live);
 }
 
 /// With nothing unsaved the close button closes at once: nothing asks and nothing holds the window.

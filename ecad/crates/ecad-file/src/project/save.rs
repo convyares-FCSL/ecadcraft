@@ -182,28 +182,7 @@ impl Project {
                 None => Row::RemoveVersion { branch: self.branch, kind: RowKind::Merge, name: auto_name(*seq) },
             });
         }
-        let mut sources: BTreeMap<BranchId, BranchRecord> = BTreeMap::new();
-        for (source, merged) in &follow.status {
-            let stored = match sources.get(source) {
-                Some(b) => Some(b.clone()),
-                None => r.branch(*source)?,
-            };
-            // The release line (or any branch without a parent) is never closed by a merge.
-            if let Some(mut b) = stored.filter(|b| !b.release_line && b.parent.is_some()) {
-                match merged {
-                    Some(seq) if b.status == BranchStatus::Open => {
-                        b.status = BranchStatus::Merged;
-                        b.merged = Some(Merged { into: self.branch.hex(), seq: *seq });
-                    }
-                    None if b.status == BranchStatus::Merged => {
-                        b.status = BranchStatus::Open;
-                        b.merged = None;
-                    }
-                    _ => continue,
-                }
-                sources.insert(*source, b);
-            }
-        }
+        let sources = self.followed_sources(&r, &follow)?;
         rows.extend(sources.into_iter().map(|(branch, b)| Row::Branch { branch, record: Box::new(b) }));
         let end = ledger.head();
         // A branch's first save writes its first snapshot: until then it opens from its
@@ -374,6 +353,65 @@ impl Project {
         None
     }
 
+    /// The source branches as `follow` leaves them: closed by a merge into the branch shown, or open again by its
+    /// undo.
+    fn followed_sources(&self, r: &crate::store::Reader, follow: &MergeFollow) -> Result<BTreeMap<BranchId, BranchRecord>, crate::StoreError> {
+        let mut sources: BTreeMap<BranchId, BranchRecord> = BTreeMap::new();
+        for (source, merged) in &follow.status {
+            let stored = match sources.get(source) {
+                Some(b) => Some(b.clone()),
+                None => r.branch(*source)?,
+            };
+            // The release line (or any branch without a parent) is never closed by a merge.
+            if let Some(mut b) = stored.filter(|b| !b.release_line && b.parent.is_some()) {
+                match merged {
+                    Some(seq) if b.status == BranchStatus::Open => {
+                        b.status = BranchStatus::Merged;
+                        b.merged = Some(Merged { into: self.branch.hex(), seq: *seq });
+                    }
+                    None if b.status == BranchStatus::Merged => {
+                        b.status = BranchStatus::Open;
+                        b.merged = None;
+                    }
+                    _ => continue,
+                }
+                sources.insert(*source, b);
+            }
+        }
+        Ok(sources)
+    }
+
+    /// The steps of `ledger` after the file's head.
+    fn after_file<'a>(&self, ledger: &'a Ledger) -> &'a [Transaction] {
+        if ledger.head() <= self.head.0 || ledger.base() > self.head.0 {
+            return &[];
+        }
+        let start = usize::try_from(self.head.0 - ledger.base()).unwrap_or(usize::MAX);
+        ledger.log().get(start..).unwrap_or_default()
+    }
+
+    /// Every branch as [`Project::branches`] gives it, with what the steps the file does not have yet change: a
+    /// branch closed by a merge, or open again by its undo.
+    ///
+    /// # Errors
+    /// The file could not be read.
+    pub fn branches_now(&self, ledger: &Ledger) -> Result<Vec<(BranchId, BranchRecord)>, FileError> {
+        let mut all = self.branches()?;
+        let steps = self.after_file(ledger);
+        if !steps.is_empty() {
+            let follow = self.follow_merges(ledger, steps).map_err(|e| FileError::Save(Box::new(e)))?;
+            if !follow.status.is_empty() {
+                let mut now = self.followed_sources(&self.store.reader()?, &follow)?;
+                for (id, b) in &mut all {
+                    if let Some(new) = now.remove(id) {
+                        *b = new;
+                    }
+                }
+            }
+        }
+        Ok(all)
+    }
+
     /// The live merges into the branch shown (the merge index), its unsaved steps
     /// included, oldest first.
     ///
@@ -382,10 +420,9 @@ impl Project {
     pub fn merge_index(&self, ledger: &Ledger) -> Result<Vec<MergeIndex>, FileError> {
         let mut rows: BTreeMap<u64, MergeRow> =
             self.store.reader()?.versions(self.branch, RowKind::Merge)?.into_iter().filter_map(|v| v.merge.map(|m| (v.point.seq, m))).collect();
-        if ledger.head() > self.head.0 && ledger.base() <= self.head.0 {
-            let start = usize::try_from(self.head.0 - ledger.base()).unwrap_or(usize::MAX);
-            let pending: Vec<Transaction> = ledger.log().get(start..).unwrap_or_default().to_vec();
-            let follow = self.follow_merges(ledger, &pending).map_err(|e| FileError::Save(Box::new(e)))?;
+        let pending = self.after_file(ledger);
+        if !pending.is_empty() {
+            let follow = self.follow_merges(ledger, pending).map_err(|e| FileError::Save(Box::new(e)))?;
             for (seq, row) in follow.rows {
                 match row {
                     Some(r) => rows.insert(seq, r),

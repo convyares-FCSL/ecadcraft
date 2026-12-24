@@ -79,7 +79,7 @@ fn the_history_tab_makes_a_version_shows_it_and_branches_from_it() {
     click(&mut h, "ecad.newversion.ok");
     assert_eq!(last_label(&mut h), "Mark checkpoint \"Before change\"");
     assert!(h.state().panel.history.dialog.is_none());
-    h.state_mut().save().unwrap();
+    h.state_mut().write_rest().unwrap();
     h.run_steps(3);
     let rows: Vec<String> = h.state().panel.history.graph().nodes.iter().map(|n| n.label.clone()).collect();
     assert!(rows.iter().any(|r| r == "Before change"), "{rows:?}");
@@ -112,7 +112,7 @@ fn the_history_tab_makes_a_version_shows_it_and_branches_from_it() {
     assert!(title.starts_with("demo · Option B"), "{title}");
     save(&h, &deltas, "020-branchbar.png");
 
-    // An edit on the branch; Save and switch back to main: main is unchanged.
+    // An edit on the branch, and back to main: main is unchanged.
     crate::common::points_at(h.state_mut(), &[(0.0, 150.0), (30.0, 150.0)]);
     let wires = doc(&mut h).wires().len();
     ok(&mut h, r#"wire {"points":[[0,150],[30,150]]}"#);
@@ -121,10 +121,9 @@ fn the_history_tab_makes_a_version_shows_it_and_branches_from_it() {
     h.state_mut().open_revisions();
     h.run_steps(2);
     assert_eq!(h.state().dialogs.revisions.as_ref().and_then(|r| r.off_main.clone()).as_deref(), Some("Option B"));
-    // Switch to main from Revisions: the edit is unsaved, so Save and switch asks first.
+    // Switch to main from Revisions: the edit is written first, and nothing is asked.
     click(&mut h, "ecad.revisions.switchmain");
-    assert!(matches!(&h.state().panel.history.dialog, Some(Dialog::Switch { branch, .. }) if branch == "main"));
-    click(&mut h, "ecad.switchbranch.ok");
+    assert!(h.state().panel.history.dialog.is_none());
     assert_eq!(h.state_mut().branch_info().unwrap().name, "main");
     // Revisions, still open, now allows issuing.
     assert_eq!(h.state().dialogs.revisions.as_ref().map(|r| r.off_main.clone()), Some(None));
@@ -143,7 +142,7 @@ fn the_history_tab_makes_a_version_shows_it_and_branches_from_it() {
     ok(&mut h, "u");
     assert_eq!(doc(&mut h).wires().len(), wires + 1);
     // A typed switch refreshes the title, bar and History as a click does.
-    ok(&mut h, r#"switchbranch {"branch":"Option B","save":true}"#);
+    ok(&mut h, r#"switchbranch {"branch":"Option B"}"#);
     h.run_steps(3);
     let info = h.state_mut().branch_info().unwrap();
     assert_eq!(info.name, "Option B");

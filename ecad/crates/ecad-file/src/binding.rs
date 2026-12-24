@@ -371,6 +371,24 @@ impl Binding {
         self.disk.as_ref().filter(|d| d.read_only().is_none()).map(|d| crate::journal::beside(d.path()))
     }
 
+    /// The recovery journal beside the bound file, when opening may put its work back: the file may be written, or
+    /// only its being write-protected stops that (not damage, another format or another session).
+    pub fn journal_to_read(&self) -> Option<std::path::PathBuf> {
+        let d = self.disk.as_ref()?;
+        let ours = matches!(d.read_only(), None | Some(crate::disk::ReadOnly::NotWritable(_)));
+        ours.then(|| crate::journal::beside(d.path()))
+    }
+
+    /// Whether this session may write the bound file.
+    pub fn writable(&self) -> bool {
+        self.disk.as_ref().is_some_and(|d| d.read_only().is_none())
+    }
+
+    /// Whether the last Save As is not confirmed durable yet; the next write confirms it.
+    pub fn unconfirmed(&self) -> bool {
+        self.disk.as_ref().is_some_and(|d| d.unconfirmed())
+    }
+
     /// The bound file's head, as a recovery journal must continue it.
     pub fn journal_head(&self) -> Option<crate::journal::FileHead> {
         self.disk.as_ref().map(|d| {

@@ -1121,10 +1121,6 @@ pub fn saved_summary(snap: &DebugSnapshot) -> String {
         s.push_str(&tr!("developer.debugger.unconfirmed_written_but_not_confirmed", unconfirmed = c.unconfirmed.to_string()));
     }
     s.push_str(&tr!("developer.debugger.pending_pending_in_memory_only", pending = c.pending.to_string()));
-    let pending = c.unconfirmed + c.pending;
-    if pending != snap.unsaved {
-        s.push_str(&tr!("developer.debugger.the_project_panel_counts_unsaved_a", unsaved = snap.unsaved.to_string()));
-    }
     s
 }
 

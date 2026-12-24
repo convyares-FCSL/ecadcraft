@@ -331,12 +331,11 @@ Enter or **Run**.
 8. **A second page.** `newpage {"title":"2"}`, then `wire {"points":[[0,0],[30,0]]}`. Its ends are
    free, so it is a line with no wire yet and no label. Switch to page 1 and back: page 2 still
    holds it.
-9. **Save, close and reopen.** Save as `~/ecad-projects/demo` (on Windows
-   `C:\dev\ecad-projects\demo`), close the project and open the file again. The drawing, the
+9. **Close and reopen.** Close the project and open the file again. The drawing, the
    connections and the undo history are as they were.
 10. **The ID survived.** `setprop {"device":"<the ID you noted>","key":"tag","value":"-K1"}` is
     accepted (an ID that does not exist is refused). `u` undoes it; `u` again steps back into the
-    history from before the save; `redo` brings it forward.
+    history from before the close; `redo` brings it forward.
 
 A device made this way has no tag until you give it one. Its device wheel offers **Make symbol**,
 which turns the drawing into a project symbol you can place again ([Library](library.md)).

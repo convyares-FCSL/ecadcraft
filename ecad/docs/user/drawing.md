@@ -128,6 +128,7 @@ Keys act on the selection while the pointer is over the page and nothing prompts
 | Ctrl+D | Duplicate |
 | F2 | Edit the selected device's tag: the command line asks for the new tag at once (with no device selected it says so) |
 | Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z) | Undo, redo; also while a tool runs |
+| Ctrl+S | Says in the bottom bar how the work is kept; it saves by itself ([Saving](saving.md)) |
 
 A copied device takes the next free tag and has the same parts. Its symbols copied together are one new device; a symbol
 copied by itself is a device of its own.

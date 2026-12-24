@@ -34,7 +34,7 @@ fn merged(tag: &str) -> (Drawn, [ecad_model::PageId; 2]) {
     d.run("branch", json!({"name": "Option"}));
     draw(&mut d, "K91", pages[0]);
     d.run("place", json!({"symbol": "pinp", "device": x.hex(), "pin": "1", "at": [200.0, 200.0]}));
-    d.run("switchbranch", json!({"branch": "main", "save": true}));
+    d.run("switchbranch", json!({"branch": "main"}));
     draw(&mut d, "K92", pages[1]);
     let r = d.run("merge", json!({"from": "Option"}));
     assert_eq!(r["merged"], true, "{r}");
@@ -118,7 +118,7 @@ fn a_pin_twice_on_one_page_is_drawn_twice_whatever_its_wires() {
     };
     d.run("branch", json!({"name": "Option"}));
     draw(&mut d, "K91", 100.0);
-    d.run("switchbranch", json!({"branch": "main", "save": true}));
+    d.run("switchbranch", json!({"branch": "main"}));
     draw(&mut d, "K92", 200.0);
     let r = d.run("merge", json!({"from": "Option"}));
     assert_eq!(r["merged"], true, "{r}");

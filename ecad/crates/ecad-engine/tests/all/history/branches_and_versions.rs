@@ -79,7 +79,7 @@ fn undo_and_redo_are_per_branch_across_save_and_switch() {
     let (mut h, _path) = saved(&d, 2001);
     wire(&mut h, 10.0);
     wire(&mut h, 20.0);
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let main_doc = h.doc();
     let main_before_last = h.p(|p| p.ledger.state_at(p.ledger.head() - 1).unwrap());
     raw(&mut h, "branch", json!({"name": "X"})).unwrap();
@@ -91,7 +91,7 @@ fn undo_and_redo_are_per_branch_across_save_and_switch() {
     assert_eq!(h.head(), head, "nothing of the branch's own to undo");
     wire(&mut h, 30.0);
     let x_doc = h.doc();
-    raw(&mut h, "switchbranch", json!({"branch": "main", "save": true})).unwrap();
+    raw(&mut h, "switchbranch", json!({"branch": "main"})).unwrap();
     assert_eq!(h.doc(), main_doc, "main does not carry X's edit");
     // `u` on main undoes main's own last step, not X's.
     h.run("u", Value::Null).unwrap();
@@ -100,13 +100,13 @@ fn undo_and_redo_are_per_branch_across_save_and_switch() {
     assert_eq!(h.doc(), main_doc);
     // Undo on main, unsaved; Save and switch saves it on main, not on X.
     h.run("u", Value::Null).unwrap();
-    raw(&mut h, "switchbranch", json!({"branch": "X", "save": true})).unwrap();
+    raw(&mut h, "switchbranch", json!({"branch": "X"})).unwrap();
     assert_eq!(h.doc(), x_doc, "X is as it was left");
     h.run("u", Value::Null).unwrap();
     assert_eq!(h.doc(), main_doc, "X's undo takes back X's own step");
     h.run("redo", Value::Null).unwrap();
     assert_eq!(h.doc(), x_doc);
-    raw(&mut h, "switchbranch", json!({"branch": "main", "save": true})).unwrap();
+    raw(&mut h, "switchbranch", json!({"branch": "main"})).unwrap();
     assert_eq!(h.doc(), main_before_last, "main's saved undo stayed on main");
     h.run("redo", Value::Null).unwrap();
     assert_eq!(h.doc(), main_doc, "main's redo top survived the round trip through X");
@@ -119,7 +119,7 @@ fn branch_from_an_old_version_with_unsaved_edits_saves_them_on_main_and_starts_a
     wire(&mut h, 10.0);
     h.run("checkpoint", json!({"name": "V1"})).unwrap();
     let at_v1 = h.doc();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     wire(&mut h, 20.0);
     wire(&mut h, 30.0);
     let main_live = h.doc();
@@ -135,7 +135,7 @@ fn branch_from_an_old_version_with_unsaved_edits_saves_them_on_main_and_starts_a
     raw(&mut h, "switchbranch", json!({"branch": "From V1"})).unwrap();
     wire(&mut h, 40.0);
     let branch_doc = h.doc();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     // Reopen lands on the last-used branch.
     close_all(&mut h.s);
     drop(h);
@@ -146,7 +146,7 @@ fn branch_from_an_old_version_with_unsaved_edits_saves_them_on_main_and_starts_a
     assert_eq!(h2.doc(), branch_doc);
     h2.run("u", Value::Null).unwrap();
     assert_eq!(restorable(&h2.doc()), restorable(&at_v1), "undo after reopen is the branch's own step");
-    raw(&mut h2, "switchbranch", json!({"branch": "main", "save": true})).unwrap();
+    raw(&mut h2, "switchbranch", json!({"branch": "main"})).unwrap();
     assert_eq!(h2.doc(), main_live);
     close_all(&mut h2.s);
     drop(h2);
@@ -154,19 +154,16 @@ fn branch_from_an_old_version_with_unsaved_edits_saves_them_on_main_and_starts_a
 }
 
 #[test]
-fn switching_with_unsaved_edits_and_no_save_is_refused_and_keeps_them() {
+fn switching_or_archiving_the_branch_shown_writes_its_edits_first() {
     let d = TempDir::new("refuse");
     let (mut h, _path) = saved(&d, 2003);
     raw(&mut h, "branch", json!({"name": "B", "switch": false})).unwrap();
     wire(&mut h, 10.0);
     let live = h.doc();
-    let e = raw(&mut h, "switchbranch", json!({"branch": "B"})).unwrap_err();
-    assert!(e.contains("unsaved") && e.contains("\"save\": true"), "{e}");
-    assert_eq!(current(&mut h), "main");
-    assert_eq!(h.doc(), live, "the unsaved edit is still there");
-    assert!(h.p(|p| p.unsaved()));
-    // Archive of the branch shown saves first and goes to its parent.
-    raw(&mut h, "switchbranch", json!({"branch": "B", "save": true})).unwrap();
+    raw(&mut h, "switchbranch", json!({"branch": "B"})).unwrap();
+    assert_eq!(current(&mut h), "B");
+    assert_ne!(h.doc(), live, "the edit stayed on main");
+    // Archive of the branch shown writes it first and goes to its parent.
     wire(&mut h, 50.0);
     let b_doc = h.doc();
     raw(&mut h, "archivebranch", json!({"branch": "B"})).unwrap();
@@ -174,7 +171,7 @@ fn switching_with_unsaved_edits_and_no_save_is_refused_and_keeps_them() {
     assert_eq!(h.doc(), live);
     raw(&mut h, "reopenbranch", json!({"branch": "B"})).unwrap();
     raw(&mut h, "switchbranch", json!({"branch": "B"})).unwrap();
-    assert_eq!(h.doc(), b_doc, "archiving the shown branch saved its edit first");
+    assert_eq!(h.doc(), b_doc, "archiving the branch shown wrote its edit first");
 }
 
 // ------------------------------------------------------------------ second opener
@@ -193,7 +190,7 @@ fn a_second_opener_sees_a_branch_created_after_it_opened_and_writes_nothing() {
     // The writer creates a branch and saves an edit on it.
     raw(&mut h, "branch", json!({"name": "Late"})).unwrap();
     wire(&mut h, 10.0);
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let late_doc = h.doc();
     // The reader lists and shows it.
     let list = h2.run("branches", json!({})).unwrap();
@@ -228,7 +225,7 @@ fn a_read_only_session_with_unsaved_edits_is_not_switched_away_from_them() {
     let mine = h2.doc();
     assert!(h2.p(|p| p.unsaved()));
     let r = raw(&mut h2, "switchbranch", json!({"branch": "B"}));
-    let r2 = if r.is_ok() { None } else { Some(raw(&mut h2, "switchbranch", json!({"branch": "B", "save": true}))) };
+    let r2 = if r.is_ok() { None } else { Some(raw(&mut h2, "switchbranch", json!({"branch": "B"}))) };
     assert!(
         r.is_err() && r2.as_ref().is_some_and(Result::is_err),
         "switched a read-only session with unsaved edits: {r:?} / {r2:?}; work lost: {}",
@@ -268,12 +265,12 @@ fn restore_is_one_undoable_step_that_keeps_versions_and_revision_fields() {
     assert_eq!(h.doc(), live, "undo brings everything back");
     h.run("redo", Value::Null).unwrap();
     assert_eq!(h.doc(), after);
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     // Restore to the project's very first point, then reopen and verify.
     h.run("restore", json!({"seq": 1})).unwrap();
     let first = h.p(|p| p.ledger.state_at(1).unwrap());
     assert_eq!(restorable(&h.doc()), restorable(&first));
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let saved_doc = h.doc();
     close_all(&mut h.s);
     drop(h);
@@ -300,7 +297,7 @@ fn restore_on_a_branch_reaches_its_ancestry_before_the_fork_only() {
     raw(&mut h, "switchbranch", json!({"branch": "main"})).unwrap();
     wire(&mut h, 30.0);
     h.run("checkpoint", json!({"name": "After fork"})).unwrap();
-    raw(&mut h, "switchbranch", json!({"branch": "B", "save": true})).unwrap();
+    raw(&mut h, "switchbranch", json!({"branch": "B"})).unwrap();
     wire(&mut h, 40.0);
     let e = h.run("restore", json!({"checkpoint": "After fork", "branch": "main"})).unwrap_err();
     assert!(e.contains("another branch") || e.contains("branch from here"), "{e}");
@@ -309,7 +306,7 @@ fn restore_on_a_branch_reaches_its_ancestry_before_the_fork_only() {
     assert_eq!(restorable(&h.doc()), restorable(&base), "a point of the parent before the fork restores");
     h.run("u", Value::Null).unwrap();
     assert_eq!(h.doc(), b_live);
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     close_all(&mut h.s);
     drop(h);
     verify(&path);

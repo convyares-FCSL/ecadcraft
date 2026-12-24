@@ -83,7 +83,7 @@ fn escape_during_line_records_the_segments_kept() {
     let tx = h.p(|p| p.ledger.log().last().cloned().unwrap());
     assert_eq!(tx.ops.iter().filter(|o| o.name() == "AddItem").count(), 2);
     // The kept segments are saved and reopened as that transaction.
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let medium = h.p(|p| p.storage.store.bytes());
     let mut s = ecad_canvas::Session::empty();
     let reopened = ecad_engine::ProjectHandle::open_from(&mut s, "Demo", medium, 77).unwrap();
@@ -232,7 +232,7 @@ fn closing_flow_prompts_for_the_project_not_for_page_tabs() {
 fn reopening_with_the_creation_seed_never_reissues_ids() {
     let mut h = H::new(4242);
     h.run("newpage", json!({"title": "2"})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let medium = h.p(|p| p.storage.store.bytes());
     let mut s = ecad_canvas::Session::empty();
     let reopened = ecad_engine::ProjectHandle::open_from(&mut s, "Demo", medium, 4242).unwrap();
@@ -318,10 +318,10 @@ fn malformed_parameters_are_refused_not_coerced() {
 fn a_damaged_file_opens_its_verified_prefix_read_only() {
     let mut h = H::new(4242);
     h.run("newpage", json!({"title": "2"})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     // A transaction after the snapshot the first save wrote, so opening replays its row.
     h.run("newpage", json!({"title": "3"})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let saved = h.p(|p| p.ledger.full_log().unwrap());
     let (mut bytes, id, last) = h.p(|p| (p.storage.store.bytes(), p.id, p.ledger.head()));
     // Damage the last transaction's stored row at rest: one byte of its record.

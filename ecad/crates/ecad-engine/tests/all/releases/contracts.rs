@@ -160,7 +160,7 @@ fn prerelease_groups_the_check_and_records_nothing() {
     assert_eq!(v["exists"], false);
     // Each refusal is said up front: never saved, a needed field empty, read-only.
     f.h.cfg(|p| p.path = None);
-    assert_eq!(f.h.run("prerelease", json!({})).unwrap()["refusal"], ecad_electrical::releases::release::SAVE_FIRST);
+    assert_eq!(f.h.run("prerelease", json!({})).unwrap()["refusal"], ecad_electrical::releases::release::NEEDS_FILE);
     f.h.cfg(|p| p.path = Some("x/demo.ecad".into()));
     f.h.run("revision", json!({"drawn": null})).unwrap();
     assert_eq!(f.h.run("prerelease", json!({})).unwrap()["refusal"], ecad_electrical::releases::revisions::FILL_FIRST);
@@ -364,8 +364,8 @@ fn a_failure_at_each_step_leaves_nothing_half_done() {
                 assert_eq!(f.h.head(), head + 1, "issued");
                 assert_eq!(v["saved"], false);
                 assert_eq!(v["finished"], true, "the folder is still finished");
-                assert!(v["message"].as_str().unwrap().contains("The project could not be saved: "), "{v}");
-                assert!(v["message"].as_str().unwrap().contains("Save it before closing, or Rev B is not kept."), "{v}");
+                assert!(v["message"].as_str().unwrap().contains("The project's file could not be written: "), "{v}");
+                assert!(v["message"].as_str().unwrap().contains("Rev B is kept in the recovery journal until it can."), "{v}");
                 assert!(f.h.p(|p| p.unsaved()));
                 assert!(out.join("release.json").exists());
             }
@@ -909,7 +909,7 @@ fn a_partial_left_by_a_crash_is_cleared_by_the_next_release() {
 
 /// A save failure with a real file: the project file has the read-only attribute. Either the
 /// release is refused up front with nothing recorded, or (as on Windows, where the save still
-/// succeeds) the folder is finished; a failed save keeps the issue and says to save.
+/// succeeds) the folder is finished; a failed write keeps the issue and says so.
 #[test]
 // Clears the attribute this test set on its own temporary file, so the folder can be removed.
 #[allow(clippy::permissions_set_readonly_false)]
@@ -938,7 +938,7 @@ fn a_real_save_failure_keeps_the_issue_and_finishes_the_folder() {
     eprintln!("read-only file: saved {} finished {}: {}", v["saved"], v["finished"], v["message"]);
     assert_eq!(h.head(), head + 1, "{v}");
     if v["saved"] == false {
-        assert!(v["message"].as_str().unwrap().contains("Save it before closing, or Rev B is not kept."), "{v}");
+        assert!(v["message"].as_str().unwrap().contains("Rev B is kept in the recovery journal until it can."), "{v}");
         assert!(h.p(|p| p.unsaved()));
     }
     assert_eq!(v["finished"], true, "{v}");
@@ -1070,7 +1070,7 @@ fn follows_undo_redo_and_survives_save_and_reopen() {
     assert_eq!(h.head(), head);
     h.run("redo", Value::Null).unwrap();
     assert_eq!(released(&mut h).as_deref(), Some("release/Rev B"));
-    h.run("qsave", json!({})).unwrap();
+    h.write().unwrap();
     while !h.s.docs.is_empty() {
         h.s.execute("close", &json!({"index": 0})).unwrap();
     }

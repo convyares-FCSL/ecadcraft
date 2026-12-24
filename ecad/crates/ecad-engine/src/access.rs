@@ -100,6 +100,34 @@ impl ProjectHandle {
         Ok(f(&mut p))
     }
 
+    /// Write the project's file when it is due ([`crate::project::autosave`]): the window calls it each frame.
+    /// Returns when to call again; `None` when nothing waits. A busy project is looked at again shortly.
+    pub fn autosave(&self, s: &mut Session, now: std::time::Instant) -> Option<std::time::Duration> {
+        match self.lock(s) {
+            Ok(mut p) => p.autosave(&mut Pages(s), now),
+            Err(ProjectError::Busy) => Some(std::time::Duration::from_millis(50)),
+            Err(_) => None,
+        }
+    }
+
+    /// Start writing what the file does not have, without waiting for it (after each agent call).
+    pub fn start_write(&self, s: &mut Session) {
+        if let Ok(mut p) = self.lock(s) {
+            let pg = &mut Pages(s);
+            p.settle_write(pg);
+            p.start_write(pg, std::time::Instant::now());
+        }
+    }
+
+    /// Put everything in the file now, as closing does.
+    ///
+    /// # Errors
+    /// [`ProjectError::Busy`] or [`ProjectError::NotAttached`], as for [`ProjectHandle::read`]; or the file could
+    /// not be written (the changes stay in the journal).
+    pub fn write_rest(&self, s: &mut Session) -> Result<(), ProjectError> {
+        self.lock(s)?.write_rest(&mut Pages(s))
+    }
+
     /// Commit `ops` as one transaction labelled `label`, exactly as an ECAD command's JSON form
     /// does (validation, undo, refresh of the open pages). For tests only (the `test-ops` feature):
     /// they commit ops no command makes with it, such as a cable's reference end on a second page

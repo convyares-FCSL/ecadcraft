@@ -64,7 +64,7 @@ fn a_branch_with_a_change_counts_its_steps_ahead() {
     let on_branch = h.state_mut().cad.run("branches", json!({})).unwrap();
     let c = branch(&on_branch, "Option C");
     assert_eq!(c["current"], true, "the new branch is shown: {on_branch}");
-    ok(&mut h, r#"switchbranch {"branch":"main","save":true}"#);
+    ok(&mut h, r#"switchbranch {"branch":"main"}"#);
     ok(&mut h, r#"wire {"points":[[0,190],[30,190]]}"#);
     // A branch numbers its own steps from 1: its head is one, the wire.
     let rows = h.state_mut().cad.run("branches", json!({})).unwrap();

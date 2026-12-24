@@ -487,14 +487,20 @@ impl EcadMcp {
 
     /// Tell the window this server is going (`ecad.bye`, best effort). Called when input closes.
     pub fn bye(&mut self) {
-        if let Ok(mut s) = self.state_mut()
-            && let Some(l) = s.link.as_mut()
-        {
-            l.bye();
+        if let Ok(mut s) = self.state_mut() {
+            if let Some(l) = s.local.as_mut()
+                && let Err(e) = l.project.write_rest(&mut l.headless.session)
+            {
+                eprintln!("ecad-mcp: {e}. The changes are kept and come back when the project is opened again.");
+            }
+            if let Some(l) = s.link.as_mut() {
+                l.bye();
+            }
         }
     }
 
-    /// Serve newline-delimited JSON-RPC until `input` closes, then say `ecad.bye` when bridged. A
+    /// Serve newline-delimited JSON-RPC until `input` closes, then write what the project's file lacks and say
+    /// `ecad.bye` when bridged. A
     /// line longer than [`MAX_REQUEST_BYTES`] is answered with an Invalid Request error and
     /// skipped.
     ///
@@ -570,6 +576,10 @@ impl EcadMcp {
     /// A request line was answered.
     fn end_line(&mut self) {
         if let Ok(mut st) = self.state_mut() {
+            // What the call changed goes into the file now, on a thread: no later call may ever come.
+            if let Some(l) = st.local.as_mut() {
+                l.project.start_write(&mut l.headless.session);
+            }
             st.release_unstuck();
         }
     }

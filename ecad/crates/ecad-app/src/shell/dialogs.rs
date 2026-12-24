@@ -209,10 +209,8 @@ impl App {
     }
 
     pub(crate) fn dialogs(&mut self, ctx: &egui::Context) {
-        if self.dialogs.recovery.is_some() {
-            self.recovery_dialog(ctx);
-        } else if let Some(h) = &self.files.held {
-            self.close_dialog(ctx, h.title.clone(), h.changes);
+        if let Some(h) = &self.files.held {
+            self.close_dialog(ctx, h.title.clone());
         } else if self.files.dialog.is_some() {
             self.file_dialog(ctx);
         } else if self.dialogs.name_box.is_some() {
@@ -230,84 +228,32 @@ impl App {
         }
     }
 
-    fn recovery_dialog(&mut self, ctx: &egui::Context) {
-        let Some(ask) = &self.dialogs.recovery else { return };
-        let (changes, last, cut) = ask.summary();
-        let lead = if ask.untitled() {
-            tr!("shell.dialogs.a_project_that_had_no_file", n = changes as u64)
-        } else {
-            tr!("shell.dialogs.this_project_has_n_unsaved_change", n = changes as u64)
+    /// The question of a close that would lose work: why, and Save As, Cancel or close without the changes.
+    fn close_dialog(&mut self, ctx: &egui::Context, title: String) {
+        let st = self.status();
+        let name = st.as_ref().map_or(title, |s| s.name.clone());
+        let heading = tr!("shell.dialogs.close_name_and_lose_changes", name = name);
+        let why = match st.as_ref().map(|s| (&s.saving, &s.file)) {
+            Some((ecad_engine::Saving::ReadOnly, f)) => {
+                tr!("shell.dialogs.it_is_read_only_why", why = f.read_only.clone().unwrap_or_default())
+            }
+            Some((ecad_engine::Saving::NotWritten(why), _)) => tr!("shell.dialogs.its_file_cannot_be_written_why", why = why.clone()),
+            _ => tr!("shell.dialogs.it_has_no_file").to_string(),
         };
-        let last = last.map(|l| tr!("shell.dialogs.the_last_label", label = l.to_string()));
-        let cut = cut.map(|c| tr!("shell.dialogs.only_the_changes_before_the_damage", cut = c.to_string()));
-        // Recover or Discard answers it: it has no cross that would close nothing.
-        let shown =
-            Dialog::new(egui::Id::unique("ecad_app_recovery"), tr!("shell.dialogs.recover_unsaved_work"), "ecad.recovery").small().required().show(
-                ctx,
-                |ui| {
-                    prim::body(ui, &lead, false);
-                    if let Some(l) = &last {
-                        prim::body(ui, l, true);
-                    }
-                    if let Some(c) = &cut {
-                        prim::note(ui, c, Tone::Warning);
-                    }
-                    prim::body(ui, tr!("shell.dialogs.recover_applies_them_and_leaves_the"), true);
-                },
-                |ui| {
-                    if action(ui, tr!("shell.dialogs.recover"), Kind::Primary, tr!("shell.dialogs.recover"), None).clicked() {
-                        Some(true)
-                    } else {
-                        action(ui, tr!("library.browser.discard"), Kind::Danger, tr!("library.browser.discard"), None).clicked().then_some(false)
-                    }
-                },
-            );
-        // It stays until one is chosen.
-        if let Some(recover) = shown.footer {
-            self.answer_recovery(recover);
-            ctx.request_repaint();
-        }
-    }
-
-    fn close_dialog(&mut self, ctx: &egui::Context, title: String, changes: u64) {
-        let file = self.status().map(|s| s.file).unwrap_or_default();
-        let name = self.status().map_or_else(|| crate::text::label(PROJECT_NAME).to_string(), |s| s.name);
-        let _ = title;
-        let heading = tr!("shell.dialogs.save_changes_to_project_name", name = name.to_string());
-        let snapshots = self.files.snapshots.is_some();
         let shown = Dialog::new(egui::Id::unique("ecad_app_close"), &heading, "ecad.close").small().show(
             ctx,
             |ui| {
-                prim::body(ui, &tr!("shell.dialogs.closing_the_project_it_has_n", n = changes), false);
-                prim::body(
-                    ui,
-                    &match (&file.path, &file.read_only) {
-                        (Some(_), Some(r)) => {
-                            tr!("shell.dialogs.the_project_is_read_only_r", r = r.to_string())
-                        }
-                        (Some(p), None) => tr!("shell.dialogs.save_writes_them_to_p", p = p.to_string()),
-                        (None, _) => tr!("shell.dialogs.the_project_has_no_file_yet").to_string(),
-                    },
-                    true,
-                );
-                prim::note(ui, tr!("shell.dialogs.discard_closes_it_and_loses_the"), Tone::Warning);
-                if snapshots {
-                    prim::body(
-                        ui,
-                        &tr!("shell.dialogs.discard_exports_a_snapshot_first_note", note = crate::text::label(SNAPSHOT_NOTE).to_string()),
-                        true,
-                    );
-                }
+                prim::body(ui, &why, false);
+                prim::note(ui, tr!("shell.dialogs.closing_now_loses_the_changes"), Tone::Warning);
             },
             |ui| {
-                if action(ui, tr!("reports.panel.save"), Kind::Primary, tr!("reports.panel.save"), None).clicked() {
-                    Some(Answer::Save)
-                } else if action(ui, tr!("agent.undo_session.cancel"), Kind::Secondary, tr!("agent.undo_session.cancel"), None).clicked() {
+                let (save, cancel, close) = (tr!("history.panel.save_as"), tr!("agent.undo_session.cancel"), tr!("shell.dialogs.close_without_them"));
+                if action(ui, save, Kind::Primary, save, None).clicked() {
+                    Some(Answer::SaveAs)
+                } else if action(ui, cancel, Kind::Secondary, cancel, None).clicked() {
                     Some(Answer::Cancel)
                 } else {
-                    action(ui, tr!("library.browser.discard"), Kind::Danger, tr!("library.browser.discard"), None)
-                        .clicked()
-                        .then_some(Answer::Discard)
+                    action(ui, close, Kind::Danger, close, None).clicked().then_some(Answer::Close)
                 }
             },
         );

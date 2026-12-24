@@ -109,7 +109,6 @@ pub enum Action {
     /// Header file actions.
     NewProject,
     OpenProject,
-    Save,
     SaveAs,
     CloseProject,
     /// Devices tab: show the first symbol's page and select every one of these symbols on it (a

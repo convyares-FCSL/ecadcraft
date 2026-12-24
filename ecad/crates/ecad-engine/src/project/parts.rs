@@ -12,6 +12,8 @@ use super::{Change, MemoryStore, Persistence};
 
 /// The project's file side: where it is saved and what opening reported.
 pub struct Storage {
+    /// The writes that put the work in the file by themselves. First, so that it is dropped before the file's lock.
+    pub(super) autosave: super::autosave::Autosave,
     /// The test-only project file in memory (`Persistence::TestStore`).
     pub store: MemoryStore,
     /// The project's file on disk (`Persistence::File`).
@@ -21,19 +23,20 @@ pub struct Storage {
     pub open_report: Option<ecad_file::Report>,
     /// How Save behaves; see [`Persistence`].
     pub persistence: Persistence,
-    /// The head right after the project was created or opened: with no persistence, the project
-    /// has unsaved design exactly when the head has moved from here.
+    /// The head right after the project was created, opened or shown on another branch: with no persistence or a
+    /// read-only file, only what came after it is in memory alone.
     pub(super) baseline: u64,
     /// Points `DocState::saved` away from the drawing while the project is unsaved.
     pub(super) unsaved_marker: Arc<Drawing>,
     /// The recovery journal's writer thread.
     pub(super) journal: super::journal::Link,
-    /// Unsaved work found on open, waiting for Recover or Discard.
-    pub(super) recovery: Option<Box<super::journal::Offer>>,
+    /// Whether opening found nothing to tell a person beyond changes put back from the journal.
+    pub open_plain: bool,
+    /// The step each branch was at when this session first showed it.
+    pub(super) started: std::collections::BTreeMap<ecad_file::schema::BranchId, u64>,
 }
 
-/// What this session shows: never in the ledger or the file, never a transaction, never the
-/// unsaved state.
+/// What this session shows: never in the ledger or the file, never a transaction.
 pub struct Display {
     /// Cables shown in fan view; every other cable is traditional.
     pub views: BTreeSet<CableId>,
@@ -65,7 +68,7 @@ pub struct Display {
     pub revision_view: Option<crate::pages::commands::sheets::RevisionView>,
     /// Closing the page window leaves the project open with no active page instead of closing the
     /// project. Off by default (tests, MCP); the desktop app turns it on and off again while it
-    /// closes the project or quits, so unsaved work is always asked about.
+    /// closes the project or quits, so work that closing would lose is always asked about.
     pub keep_open: bool,
 }
 
