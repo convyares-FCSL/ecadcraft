@@ -167,7 +167,7 @@ fn own_bytes_a_channel() {
     let e = p.h.run("setprop", json!({"device": a05, "key": "plc.address.iol.bytes", "value": "4"})).unwrap_err().to_string();
     assert!(e.contains("plc.address.analog.bytes"), "{e}");
     let e = p.h.run("setprop", json!({"device": a05, "key": "plc.slots", "value": "4"})).unwrap_err().to_string();
-    assert!(e.contains("station"), "{e}");
+    assert!(e.contains("PLC node's field"), "{e}");
     let e = p.h.run("setdefault", json!({"key": "plc.address.analog.bytes", "level": "object", "device": a05, "value": 2})).unwrap_err().to_string();
     assert!(e.contains("setprop"), "{e}");
     p.h.check();
@@ -186,7 +186,7 @@ fn live_addresses_fix_and_clear() {
     p.h.run("plcslot", json!({"card": c["-A03"].hex(), "slot": 9})).unwrap();
     let e = echo(&p.h, 3);
     // As built the count leaves out the moved card itself (-A04, -A05, -A06; -A07's outputs stay).
-    assert!(e.contains("addresses of 3 cards change"), "{e}");
+    assert!(e.contains("addresses of 3 slots change"), "{e}");
     let t = all_texts(&mut p);
     has_all(&t, &digital("I", 0..=1), "-A04 now first");
     has_all(&t, &digital("I", 18..=19), "-A03 after -A06 (bytes 2–17)");
@@ -196,7 +196,7 @@ fn live_addresses_fix_and_clear() {
     // Fix: one transaction, a pinned start on each card.
     step(&mut p.h, "plcaddress", json!({"rack": rack, "fix": true}));
     let e = echo(&p.h, 3);
-    assert!(e.contains("cards pinned at their current addresses"), "{e}");
+    assert!(e.contains("slots pinned at their current addresses"), "{e}");
     let d = p.h.doc();
     assert_eq!(doc_prop(&d, c["-A04"], "plc.addr.start").as_deref(), Some("2"));
     assert_eq!(doc_prop(&d, c["-A05"], "plc.addr.start").as_deref(), Some("4"));
@@ -216,8 +216,8 @@ fn pinned_start_on_one_card() {
     let (mut p, c) = all_drawn(0x7045_4e002);
     step(&mut p.h, "plcaddress", json!({"card": c["-A05"].hex(), "start": 20}));
     let e = echo(&p.h, 3);
-    // The echo reads "-A05: addresses of n cards change.".
-    assert!(e.contains("-A05") && e.contains("cards change"), "{e}");
+    // The echo reads "-A05: addresses of n slots change.".
+    assert!(e.contains("-A05") && e.contains("slots change"), "{e}");
     let t = all_texts(&mut p);
     has_all(&t, &words("IW", &[20, 22, 24, 26]), "-A05 at 20");
     has_all(&t, &words("IW", &[28, 30, 32, 34]), "-A06 follows it");

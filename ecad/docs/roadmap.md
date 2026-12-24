@@ -199,11 +199,11 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-36 | Delete or duplicate several picked rows in one undo step | Greyed with "pick one" | Use |
 | DEV-37 | Show plan opens Terminals at its strip the first time too | With Terminals not opened yet, the list shows its first strip | Use |
 | DEV-38 | The BOM has a **Consumables** group for what is cut or used up: DIN rail, trunking, busbar, and any item put there by hand (ferrules, labels, cable ties). A part cut from stock can have a stock length, and the BOM then buys whole pieces with the cut length beside them. Wires and cables stay in the group of WIR-30 | Mixed in with the devices, in metres only: a busbar sold by the piece lists as 0.251 m | Owner |
-| DEV-40 | A strip's undrawn terminals and a PLC card's undrawn channels are placed from the Devices list, as a contact is | Greyed; from Terminals, or the symbol search | Use |
+| DEV-40 | A strip's undrawn terminals and a PLC slot's undrawn channels are placed from the Devices list, as a contact is | Greyed; from Terminals, or the symbol search | Use |
 | DEV-41 | Main contacts drawn one or two at a time (a two-pole contactor, the fourth pole of a four-pole one) | Greyed, saying why, in the device's contact list and the Devices list. Missing: a power contacts symbol, 1-pole and 2-pole, in the symbol library (it has 3-pole and 4-pole) | Use |
 | DEV-43 | A part brings its contacts to the device, and the panel says the list is the part's; it stores | Contacts are typed on the device; no part holds any | Use |
 | DEV-44 | A sub-part on no page is listed under **Not on a page yet**, and placed from there (the copy **Duplicate** makes of a sensor's plug) | In no Devices list until it is drawn; `devices` lists it | Use |
-| DEV-45 | With PLC cards named by their slot, the Devices lists name a card as the drawing does (`-N01 Slot03`) | Its own tag | Use |
+| DEV-45 | With PLC slots tagged by their node and number, the Devices lists name a slot as the drawing does (`-N01 Slot03`) | Its own tag | Use |
 
 **Terminals**
 
@@ -286,8 +286,8 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-1 | Several networks on one node, each with its address | One | Owner |
 | PLC-2 | A slot with its own network and address, the devices on that network being nodes | Not built | Owner |
 | PLC-3 | A channel marked not used, with a default text, that quiets its checks | Greyed | Owner |
-| PLC-17 | Slots tagged by their node and number (`N01S05`) in a new project; it stays a setting | Partly: a setting, and the default is the card's own tag | Owner |
-| PLC-18 | The words of [PLC](design/plc.md) everywhere, the commands and the file included: node and slot (not rack, station, card or module), PLC type (`function` becomes `plc_type`) and PLC variable; function means the `=` aspect only | Partly: PLC type and PLC variable, shown names only | Owner |
+| PLC-17 | Slots tagged by their node and number (`N01S05`) in a new project; it stays a setting | Partly: a setting, and the default is the slot's own tag | Owner |
+| PLC-18 | The commands' names, their keys and the file say node, slot, `plc_type` and PLC variable as [PLC](design/plc.md) does (not `rack`, `card`, `function` and `tag`); stores, so with the format | Partly: everything a person reads says so; the names and keys do not | Owner |
 | PLC-23 | Each node has one CPU: its own, or the one it names; addresses and PLC variables are checked across all the nodes of a CPU, and tag tables go in and out per CPU | Checks see one node; an import can fill the wrong node's channels | Review |
 | PLC-24 | A slot has one stated PLC type, and each channel its direction and signal; every list, address and command reads them; before PLC-4 to PLC-7 | A second, smaller type drops the channels of mixed, position, measurement and safety cards | Review |
 | PLC-25 | A CPU or coupler is a slot like any other: its own number, and channels of its own | Cards only; the head is always slot 0 | Review |

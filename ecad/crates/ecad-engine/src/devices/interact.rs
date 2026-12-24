@@ -564,7 +564,7 @@ impl Place {
                     self.stage = Stage::Device;
                     Ok(Step::Continue)
                 }
-                Input::Keyword(k) if k == "Rack" && self.is_card() => {
+                Input::Keyword(k) if k == "Node" && self.is_card() => {
                     self.stage = Stage::Rack;
                     Ok(Step::Continue)
                 }
@@ -742,7 +742,7 @@ impl Interactive for Place {
                 };
                 let mut keywords = vec!["Rotate", "Mirror", "Device", "Tag"];
                 if self.is_card() {
-                    keywords.push("Rack");
+                    keywords.push("Node");
                 }
                 if self.takes_offer() || self.joined_contacts(s).is_some() {
                     keywords.push(CONTACTS);

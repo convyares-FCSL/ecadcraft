@@ -202,9 +202,9 @@ fn a_wrong_type_is_refused_and_a_compact_di_joins_as_the_next_channel() {
     let P { mut h, di, cpu, .. } = fixture(4523);
     fence(&mut h, di);
     let e = place(&mut h, "chai", 300.0, 300.0, json!({"device": di.hex()})).unwrap_err();
-    assert_eq!(e, "-A02 is a DI card; pick a DI channel (chdi, di), or another card.");
+    assert_eq!(e, "-A02 is a DI slot; pick a DI channel (chdi, di), or another slot.");
     let e = place(&mut h, "chdi", 300.0, 300.0, json!({"device": cpu.hex()})).unwrap_err();
-    assert!(e.starts_with("-A01 is a CPU; channels go on its cards."), "{e}");
+    assert!(e.starts_with("-A01 is a CPU; channels go on its slots."), "{e}");
     let v = place(&mut h, "di", 300.0, 300.0, json!({"device": di.hex()})).unwrap();
     assert_eq!(
         (v["channel"].clone(), v["connection_points"][0]["label"].clone(), v["connection_points"][0]["key"].clone()),
@@ -249,13 +249,13 @@ fn addresses_in_three_styles() {
 fn a_slot_move_shifts_later_cards_until_the_rack_is_fixed() {
     let P { mut h, di, di2, ai, .. } = fixture(4525);
     let v = h.run("plcslot", json!({"card": di.hex(), "slot": 9})).unwrap();
-    assert!(v["message"].as_str().unwrap().contains("(addresses of 3 cards change)"), "{v}");
+    assert!(v["message"].as_str().unwrap().contains("(addresses of 3 slots change)"), "{v}");
     assert_eq!(addr(&mut h, di2, 0).as_deref(), Some("I0.0"));
     assert_eq!(addr(&mut h, ai, 0).as_deref(), Some("IW2"));
     assert_eq!(addr(&mut h, di, 0).as_deref(), Some("I18.0"), "after the IOL inputs");
     h.cmdline("u");
     let v = h.run("plcaddress", json!({"rack": "-A01", "fix": true})).unwrap();
-    assert!(v["message"].as_str().unwrap().contains("5 cards pinned at their current addresses"), "{v}");
+    assert!(v["message"].as_str().unwrap().contains("5 slots pinned at their current addresses"), "{v}");
     assert_eq!(prop(&mut h, ai, "plc.addr.start"), Some("4".into()));
     let v = h.run("plcslot", json!({"card": di.hex(), "slot": 9})).unwrap();
     assert!(!v["message"].as_str().unwrap().contains("addresses of"), "{v}");
@@ -593,10 +593,10 @@ fn refusals_and_compact_di_joins_as_next_channel() {
         &mut p.h,
         "place",
         json!({"symbol": "chai", "at": [100, 100], "device": a03.hex()}),
-        &["-A03 is a DI card; pick a DI channel (chdi, di), or another card."],
+        &["-A03 is a DI slot; pick a DI channel (chdi, di), or another slot."],
     );
-    refused(&mut p.h, "place", json!({"symbol": "chdi", "at": [100, 100], "device": p.rack.hex()}), &["-A01 is a CPU; channels go on its cards."]);
-    refused(&mut p.h, "place", json!({"symbol": "chdi", "at": [100, 100], "device": c["-A02"].hex()}), &["channels go on its cards"]);
+    refused(&mut p.h, "place", json!({"symbol": "chdi", "at": [100, 100], "device": p.rack.hex()}), &["-A01 is a CPU; channels go on its slots."]);
+    refused(&mut p.h, "place", json!({"symbol": "chdi", "at": [100, 100], "device": c["-A02"].hex()}), &["channels go on its slots"]);
     refused(
         &mut p.h,
         "place",
@@ -615,7 +615,7 @@ fn refusals_and_compact_di_joins_as_next_channel() {
         &mut p.h,
         "place",
         json!({"symbol": "di", "at": [160, 100], "device": a03.hex()}),
-        &["-A03's 16 channels are all drawn. Raise its channel count in Properties, or pick another card."],
+        &["-A03's 16 channels are all drawn. Raise its channel count in Properties, or pick another slot."],
     );
     p.h.check();
 }

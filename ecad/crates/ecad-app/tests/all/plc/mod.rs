@@ -13,3 +13,4 @@ pub(crate) mod safety_on_the_demo;
 pub(crate) mod set_in_properties_on_the_demo;
 pub(crate) mod signals;
 pub(crate) mod visuals;
+pub(crate) mod words;

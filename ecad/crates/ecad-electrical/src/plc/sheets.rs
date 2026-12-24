@@ -134,7 +134,7 @@ pub fn node_heading(node: Option<&crate::plc::RackData>) -> String {
     let said = |name: &str, v: &Option<String>| v.as_ref().map(|v| format!("{name} {v}"));
     joined([
         Some(format!("Node {}", n.tag)),
-        Some(format!("Head {}", n.ty.code())),
+        Some(format!("Head {}", n.ty.shown())),
         said("Location", &n.location),
         said("Network", &n.network),
         said("Address", &n.address),
@@ -218,7 +218,7 @@ pub(crate) fn rack_sheets(doc: &Document, page: PageId, plc: &Plc) -> usize {
 
 /// `-A01 · CPU · <part number> · 32 slots, 6 used`.
 pub fn rack_heading(plc: &Plc, rack: &crate::plc::RackData) -> String {
-    let mut parts = vec![rack.tag.clone(), rack.ty.code().to_string()];
+    let mut parts = vec![rack.tag.clone(), rack.ty.shown().to_string()];
     if let Some(p) = &rack.part_number {
         parts.push(p.clone());
     }
@@ -227,10 +227,10 @@ pub fn rack_heading(plc: &Plc, rack: &crate::plc::RackData) -> String {
 }
 
 /// Where the PLC racks page is added from: it is never added by itself.
-pub const ADD_RACKS_PAGE: &str = "Add the PLC racks page from Project \u{25b8} PLC \u{25b8} Add to project.";
+pub const ADD_RACKS_PAGE: &str = "Add the PLC nodes page from Project \u{25b8} PLC \u{25b8} Add to project.";
 
 /// What the `plcrack` page says when the project has no PLC racks or cards.
-pub const NO_RACKS: &str = "No PLC racks.";
+pub const NO_RACKS: &str = "No PLC nodes.";
 
 /// Whether `effects` (just committed; `doc` is after them) move a place the `plcrack` sheet prints:
 /// a PLC card's or rack's symbol moved, or a page holding one renumbered,
@@ -330,7 +330,7 @@ pub(crate) fn rack_csv(doc: &Document, plc: &Plc) -> Option<crate::reports::Tabl
             TileKind::Card(x) => plc.cards.get(&x).map(|x| (x.ty, x.description.clone())),
             TileKind::Free => None,
         }
-        .map_or_else(Default::default, |(ty, d)| (ty.code(), d.unwrap_or_default()));
+        .map_or_else(Default::default, |(ty, d)| (ty.shown(), d.unwrap_or_default()));
         rows.push(vec![
             c(rack.to_string()),
             c(match t.kind {

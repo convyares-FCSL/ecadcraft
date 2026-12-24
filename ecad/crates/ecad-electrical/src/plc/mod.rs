@@ -512,10 +512,10 @@ pub(crate) fn props_rows(doc: &Document, c: DeviceId, rows: &mut Vec<crate::prop
     choices.push("None".into());
     let rack_value = match rack::rack_ref(doc, c) {
         RackRef::Rack(r) => crate::devices::tags::tag_words(doc, r),
-        RackRef::Missing(_) => "(missing rack)".into(),
+        RackRef::Missing(_) => "(missing node)".into(),
         RackRef::None => "None".into(),
     };
-    rows.push(row(rack::RACK_KEY, "Rack", rack_value, false, choices));
+    rows.push(row(rack::RACK_KEY, "Node", rack_value, false, choices));
     rows.push(row(rack::SLOT_KEY, "Slot", rack::slot_of(doc, c).map(|s| s.to_string()).unwrap_or_default(), false, Vec::new()));
     if ty.has_channels() {
         rows.push(row(rack::CHANNELS_KEY, "Channels", rack::channel_count(doc, c).to_string(), false, Vec::new()));

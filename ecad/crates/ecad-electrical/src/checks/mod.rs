@@ -285,19 +285,19 @@ check_kinds! {
     /// A page with more two-colour dashes than it draws (one row per page).
     DashesLeftOut = "dashes-left-out", Warning, "Two-colour wires drawn in one colour (too many dashes on the page)";
     /// Two cards in one slot of a rack.
-    SlotTwice = "slot-twice", Error, "Two cards in one slot";
+    SlotTwice = "slot-twice", Error, "Slot number given twice in one node";
     /// A card naming a rack that is not in the project.
-    RackMissing = "rack-missing", Warning, "Card names a rack that is not in the project";
+    RackMissing = "rack-missing", Warning, "Slot names a node that is not in the project";
     /// A card in a slot its rack does not have (or in a rack but no slot).
-    SlotRange = "slot-range", Warning, "Card in a slot its rack does not have";
+    SlotRange = "slot-range", Warning, "Slot number its node does not have";
     /// PLC cards in no rack (one count row).
-    Unracked = "unracked", Info, "PLC cards in no rack", count;
+    Unracked = "unracked", Info, "PLC slots in no node", count;
     /// One channel drawn twice.
     ChannelTwice = "channel-twice", Error, "Channel drawn twice";
     /// A channel drawn beyond its card's channel count.
-    ChannelOver = "channel-over", Warning, "Channel beyond the card's count";
+    ChannelOver = "channel-over", Warning, "Channel beyond the slot's count";
     /// A channel drawn by a symbol of another card type.
-    ChannelType = "channel-type", Warning, "Channel drawn as another card type";
+    ChannelType = "channel-type", Warning, "Channel drawn as another PLC type";
     /// Two cards' address blocks overlap.
     AddressOverlap = "address-overlap", Warning, "Address blocks overlap";
     /// One address given to two channels (one typed).
@@ -307,7 +307,7 @@ check_kinds! {
     /// Used channels with no address (one count row).
     NoAddress = "no-address", Info, "Used channels with no address";
     /// A wire that runs on through a PLC card to another point.
-    WireThroughCard = "wire-through-card", Warning, "Wire runs through a PLC card";
+    WireThroughCard = "wire-through-card", Warning, "Wire runs through a PLC slot";
     /// A run's texts are wider or deeper than its cells at the
     /// project's text styles (Info; nothing is shrunk).
     PlcTextWide = "plc-text-wide", Info, "PLC texts wider than their cells";
@@ -413,9 +413,9 @@ check_kinds! {
     /// A cable with a drain core and no screen.
     CableDrainUnshielded = "cable-drain-unshielded", Warning, "Drain core on a cable with no screen";
     /// Two channels of one PLC share a tag (without case).
-    PlcTagTwice = "plc-tag-twice", Error, "PLC tag given twice in one PLC";
+    PlcTagTwice = "plc-tag-twice", Error, "PLC variable given twice in one PLC";
     /// A tag an export leaves out (a control character, too long).
-    PlcTagChars = "plc-tag-chars", Warning, "PLC tag an export leaves out";
+    PlcTagChars = "plc-tag-chars", Warning, "PLC variable an export leaves out";
     /// A built-in default failed to load (not reachable in a tested
     /// build); the affected entries use their kind's safe value.
     DefaultsDamaged = "defaults-damaged", Warning, "Built-in defaults damaged: safe values used";

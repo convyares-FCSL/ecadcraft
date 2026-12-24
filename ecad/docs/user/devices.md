@@ -88,7 +88,7 @@ Contacts are typed on the device: choosing a part does not fill them in.
 
 Every symbol of a device is equal: what it is for the device (head, contact, pole, channel, pin)
 comes from the symbol, not from the order it was placed in. A device's **head** is its coil,
-actuator, breaker or PLC card body.
+actuator, breaker or PLC slot body.
 
 - A device has one head. Joining a second head draws it as an **additional main symbol** (below).
 - A contact's reference text points at the head's page, and the contact table is drawn under the
@@ -99,7 +99,7 @@ actuator, breaker or PLC card body.
 ### Additional main symbols
 
 A device can be drawn more than once as a main symbol: a heater with its sensor drawn apart, a PLC CPU
-drawn apart from its rack, an earth bar drawn at several points. Place the second drawing with the
+drawn apart from its node, an earth bar drawn at several points. Place the second drawing with the
 device's tag (typed at the place prompt, or `place {"symbol": …, "tag": "-E01"}`): it becomes an **additional main symbol** of that device, and the
 command line says so.
 
@@ -160,7 +160,7 @@ the reason when the result would have two heads) and **Use -K0n** (the next free
 `"next"`); `setprop` without `conflict` refuses and lists the ways forward.
 
 **Naming a device or a pin in a command.** Every command that takes a device, or a list of devices, takes its ID or
-any tag ECAD prints for it: its own tag (`-K01`), a sub-part's `-B07 X01`, a card named by its slot (`-N01 Slot03`, as
+any tag ECAD prints for it: its own tag (`-K01`), a sub-part's `-B07 X01`, a slot tagged by its number (`-N01 Slot03`, as
 `plcracks` lists it), and any of them with its function and location in front (`=F1+CP1-K01`). A connector half's tag
 (`-X10.P`) names that half where a half has a value of its own (its location, its description, manufacturer and
 manufacturer part number, a part line, the pins you add), and the whole connector everywhere else. A connection point
@@ -195,7 +195,7 @@ have an `X01`.
 
 Settings ▸ Standards ▸ Tags ▸ **Separator between a device and its sub-part** (`tags.sub.separator`): `space`
 (the default, `-B07 X01`) or 1 to 3 marks that are not letters, digits, dots, colons or commas (`/` gives
-`-B07/X01`). A PLC card can be named by its rack and slot the same way ([PLC](plc.md#racks-and-cards)).
+`-B07/X01`). A PLC slot can be tagged by its node and number the same way ([PLC](plc.md#nodes-and-slots)).
 
 A terminal level (`-X01:1.L`) and a connector half (`-X10.S`) already print with their device: they are not
 sub-parts.
@@ -249,7 +249,7 @@ Typed: `devicedelete {"device":"<id>"}` answers what went (`Deleted -K01 with it
 place on the panel; 6 wires now end free.`). `ecadduplicate {"device":"<id>"}` (or `cable`, a tag) makes the copy.
 `ecaddelete` deletes a wire, device or cable (`wire`, `device` or `cable`); its answer
 says in `how` what else happened: `deleted`, `kept_wires` (a cable's wires stay, with how many)
-or `released_cards` (a rack's cards left it, with how many). What each device command takes and
+or `released_cards` (a node's slots left it, with how many). What each device command takes and
 answers is in `describe_command`.
 
 ## Numbering and renumbering
@@ -334,5 +334,5 @@ which turns the drawing into a project symbol you can place again ([Library](lib
   `unlinkdevices`); no panel shows them yet.
 - On a panel layout page, the Devices panel's
   **Not in panel yet** rows place footprints; see [Panel layout](panel-layout.md#place-devices).
-- A strip's undrawn terminals and a PLC card's undrawn channels are not offered by the Devices list.
+- A strip's undrawn terminals and a PLC slot's undrawn channels are not offered by the Devices list.
 - The inspector's **From catalogue** under Parts does nothing yet.

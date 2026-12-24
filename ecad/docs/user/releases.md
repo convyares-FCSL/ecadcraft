@@ -79,7 +79,7 @@ The folder holds:
 
 - `<project> Rev B.pdf`: the whole book, with the title blocks' revision box reading `B`;
 - `… BOM.csv`, `… wires.csv`, `… cables.csv`, and, when the project has them, `… terminal plan.csv`,
-  `… cable schedule.csv`, `… PLC racks.csv` and `… IO list.csv`;
+  `… cable schedule.csv`, `… PLC nodes.csv` and `… IO list.csv`;
 - `… checks.csv`: every row of the check with its severity, group, kind, place and whether it was
   accepted;
 - `release.json`: the revision, its point in the history, the app, and each file's SHA-256.

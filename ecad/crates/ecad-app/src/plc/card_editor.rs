@@ -44,7 +44,7 @@ pub const PANEL: &str = "ecad.plc.card.editor";
 const MAX_SYMBOLS: usize = 256;
 /// The main part's note in Parts.
 pub(crate) const MAIN_PART: &str = "main part";
-/// The Rack choice for a card in no rack.
+/// The Node choice for a slot in no node.
 pub(crate) const NO_RACK: &str = "None";
 
 /// What the editor shows of one card, read from the project.
@@ -56,7 +56,7 @@ pub struct Info {
     pub channels: u32,
     /// It is drawn nowhere yet: its type can be any a slot has.
     pub undrawn: bool,
-    /// `Output card, 16 relay · rack 1, slot 2`.
+    /// `16 outputs, relay · -A01, slot 2`.
     pub subtitle: String,
     pub description: String,
     pub function: (String, &'static str),
@@ -113,7 +113,6 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
     let r = t.dialogs.reports.as_ref()?;
     let tile = r.io.tiles.get(i)?;
     let c = tile.card()?;
-    let rack_title = r.io.rack_title.to_lowercase();
     let p = t.project()?.clone();
     p.read(&mut t.cad.session, |p, _| {
         let doc = p.ledger.document();
@@ -157,23 +156,23 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
         let used: Vec<u32> = card.chans.iter().filter(|(_, x)| x.state() != ecad_electrical::plc::ChannelState::Spare).map(|(i, _)| *i).collect();
         let drawn = used.iter().filter(|i| card.chans.get(i).is_some_and(|x| !x.cells.is_empty())).count();
         let start = plc.automatic(c, 0, ecad_electrical::plc::address::shows_output(card.ty)).unwrap_or_default();
-        let slot_words = card.slot.map(|s| tr!("plc.card_editor.slot_s", s = s.to_string())).unwrap_or_default();
-        let kind = card.kind.english();
-        let ty_name = overview::type_name(card.ty);
-        let parts = part_rows(ecad_electrical::reports::bom::part_set(doc, c), own("maker"), own("part_number"), format!("{ty_name}, {kind}"));
+        let kind = crate::text::said(&card.kind);
+        let parts = part_rows(ecad_electrical::reports::bom::part_set(doc, c), own("maker"), own("part_number"), kind.clone());
         Some(Info {
             card: Some(c),
             tag: card.tag.clone(),
             ty: Some(card.ty),
             channels: card.channels,
             undrawn: symbols.is_empty(),
-            subtitle: tr!(
-                "plc.card_editor.ty_name_kind_rack_title_slot",
-                ty_name = ty_name.to_string(),
-                kind = kind.to_string(),
-                rack_title = rack_title.to_string(),
-                slot_words = slot_words.to_string()
-            ),
+            subtitle: match (&rack, card.slot) {
+                (Some(node), Some(n)) => {
+                    tr!("plc.card_editor.kind_node_and_slot", kind = kind.to_string(), node = node.to_string(), slot = n.to_string())
+                }
+                (node, _) => {
+                    let node = node.clone().unwrap_or_else(|| tr!("plc.list.no_node").to_string());
+                    tr!("plc.card_editor.kind_and_node", kind = kind.to_string(), node = node)
+                }
+            },
             description: card.description.clone().unwrap_or_default(),
             function,
             location,
@@ -340,14 +339,16 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
     let types: &[CardType] = if info.undrawn { &SLOT_TYPES } else { &IO_TYPES };
     let at = info.ty.and_then(|ty| types.iter().position(|t| *t == ty));
     let shown = st.pending_type.and_then(|p| types.iter().position(|t| *t == p)).or(at);
-    w::row(ui, tr!("cables.editor.type"), |ui| {
+    w::row(ui, tr!("checks.which.field_card_function"), |ui| {
         if at.is_some() {
             // Every slot type by its code and name: a list, as there are more than fit a row.
             let names: Vec<String> = types.iter().map(|t| crate::plc::list::plc_type_words(*t)).collect();
             let options: Vec<&str> = names.iter().map(String::as_str).collect();
             let mut picked = shown.unwrap_or(0);
             let id = format!("{PANEL}.type");
-            let r = ui.add_enabled_ui(writable, |ui| Select::new(&mut picked, &options, tr!("cables.editor.type")).author_id(&id).show(ui)).inner;
+            let r = ui
+                .add_enabled_ui(writable, |ui| Select::new(&mut picked, &options, tr!("checks.which.field_card_function")).author_id(&id).show(ui))
+                .inner;
             if r.changed()
                 && let Some(to) = types.get(picked)
             {
@@ -355,7 +356,12 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
                 st.error = None;
             }
         } else {
-            let r = read_text(ui, info.ty.map_or("", |t| crate::text::label(overview::type_name(t))), Decor::default(), tr!("cables.editor.type"));
+            let r = read_text(
+                ui,
+                info.ty.map_or("", |t| crate::text::label(overview::type_name(t))),
+                Decor::default(),
+                tr!("checks.which.field_card_function"),
+            );
             ecad_widgets::prim::author_id(&r, &format!("{PANEL}.type"));
         }
     });

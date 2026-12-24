@@ -185,7 +185,7 @@ impl ToolGroup {
         match self {
             ToolGroup::TerminalBlock => Some("Full strip view, levels and parts"),
             ToolGroup::Location => Some("A box gives everything inside it its location or function. Properties then reads \"from box\"."),
-            ToolGroup::Plc => Some("Racks, cards and their channels"),
+            ToolGroup::Plc => Some("Nodes, slots and their channels"),
             ToolGroup::Select
             | ToolGroup::Draw
             | ToolGroup::Text
@@ -669,8 +669,8 @@ pub const ACTIONS: &[Action] = &[
     // ran them before.
     // The Agent panel, found by Ctrl+K.
     group_app("agent.panel", "", App::AgentPanel, "Agent panel", Icon::Agent, None, &["agent", "ai", "assistant"], ok),
-    group_app("plc.racks", "", App::PlcRacks, "Rack overview", Icon::Plc, Some((ToolGroup::Plc, 0)), &["plc", "rack", "racks"], ok),
-    group_app("plc.page", "plcpage", App::Template, "Detail page…", Icon::NewPage, Some((ToolGroup::Plc, 1)), &["plc", "card page", "detail"], write),
+    group_app("plc.racks", "", App::PlcRacks, "PLC nodes and slots", Icon::Plc, Some((ToolGroup::Plc, 0)), &["plc", "rack", "racks"], ok),
+    group_app("plc.page", "plcpage", App::Template, "Detail page…", Icon::NewPage, Some((ToolGroup::Plc, 1)), &["plc", "slot page", "detail"], write),
     // Place ▸ Connector; Device ▸ Connector.
     tool(
         "place.connector",
@@ -1100,10 +1100,10 @@ pub const ACTIONS: &[Action] = &[
         "plc.slot",
         "plcslot",
         App::Template,
-        "Card…",
+        "Slot…",
         Icon::Devices,
         Some((ToolGroup::Plc, 2)),
-        &["plc", "rack", "card", "card slot", "move card"],
+        &["plc", "rack", "card", "plc slot", "move slot"],
         write,
     ),
     group_app(
@@ -1302,10 +1302,10 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("plcracks", "a read; Lists ▸ PLC draws its tiles"),
     ("iolist", "a read; Lists ▸ PLC shows it"),
     // Project ▸ PLC's card header, Compare and Import tags.
-    ("plcmaketags", "Project ▸ PLC ▸ the card header's … ▸ Make tags"),
-    ("plcexport", "Project ▸ PLC ▸ Export tags"),
+    ("plcmaketags", "Project ▸ PLC ▸ Make PLC variables"),
+    ("plcexport", "Project ▸ PLC ▸ Export PLC variables"),
     ("plcimport", "Project ▸ PLC ▸ Import an I/O list"),
-    ("plccardtype", "Project ▸ PLC ▸ the card's Type in the right panel"),
+    ("plccardtype", "Project ▸ PLC ▸ the slot's PLC type in Properties"),
     ("stripnew", "Terminals ▸ Strips: the ribbon's New strip"),
     ("stripposition", "Terminals ▸ Strips: the ribbon's Insert, Delete, Move up and Move down"),
     ("plcadd", "Project ▸ PLC ▸ Add node, Add slot and a free slot's Add a slot"),

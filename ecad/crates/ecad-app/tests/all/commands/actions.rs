@@ -324,7 +324,7 @@ fn tool_groups_list_tools_window_actions_and_greyed_placeholders() {
             vec!["Text", "Note", "Revision cloud"],
             vec!["Symbol", "Connector"],
             vec!["Terminal", "Terminals across wires", "Draw a jumper bar", "Swap top and bottom", "Reorder the strip…", "Renumber…"],
-            vec!["Rack overview", "Detail page…", "Card…", "Channel…"],
+            vec!["PLC nodes and slots", "Detail page…", "Slot…", "Channel…"],
             vec!["Wire", "Bridge", "Continuation"],
             vec!["Cable slash", "Continue cable"],
             vec!["Location box", "Function box", "Function and location box", "Device or PLC outline"],

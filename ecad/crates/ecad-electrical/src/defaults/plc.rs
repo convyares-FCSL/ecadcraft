@@ -65,7 +65,7 @@ const SP: &[Level] = &[Level::Standard, Level::Project];
 
 pub static SLOTS: Entry = Entry {
     key: SLOTS_KEY,
-    label: "Slots in a rack",
+    label: "Slots in a node",
     group: GROUP,
 
     kind: Kind::Number { min: 1.0, max: 999.0 },
@@ -76,7 +76,7 @@ pub static SLOTS: Entry = Entry {
 
 pub static SLOT_FIRST: Entry = Entry {
     key: SLOT_FIRST_KEY,
-    label: "Number of a rack's first slot",
+    label: "Number of a node's first slot",
     group: GROUP,
 
     kind: Kind::Choice(<FirstNumber as ecad_model::Word>::WORDS),
@@ -90,7 +90,7 @@ macro_rules! channels {
         $(
             pub static $name: Entry = Entry {
                 key: concat!("plc.", $code, ".channels"),
-                label: concat!("Channels of a ", $label, " card"),
+                label: concat!("Channels of a ", $label, " slot"),
                 group: GROUP,
 
                 kind: Kind::Number { min: 0.0, max: 256.0 },
@@ -141,7 +141,7 @@ pub fn caption_ok(t: &str) -> bool {
 
 pub static CAPTION: Entry = Entry {
     key: "plc.card.caption",
-    label: "Card caption",
+    label: "Slot caption",
     group: GROUP,
 
     kind: Kind::Parsed { max_chars: 40, parse: caption_ok },
@@ -152,7 +152,7 @@ pub static CAPTION: Entry = Entry {
 
 pub static CAPTION_SHOW: Entry = Entry {
     key: "plc.text.caption.show",
-    label: "Show the card caption",
+    label: "Show the slot caption",
     group: GROUP,
 
     kind: Kind::Flag,
@@ -172,7 +172,7 @@ ecad_model::word_enum! {
 
 pub static CARD_TAG: Entry = Entry {
     key: "plc.card.tag",
-    label: "A card is named by",
+    label: "A slot is tagged by",
     group: GROUP,
 
     kind: Kind::Choice(<CardTag as ecad_model::Word>::WORDS),
@@ -189,7 +189,7 @@ pub fn slot_name_ok(t: &str) -> bool {
 
 pub static SLOT_NAME: Entry = Entry {
     key: "plc.card.slot_name",
-    label: "Card name in its slot",
+    label: "Slot name in its node",
     group: GROUP,
 
     kind: Kind::Parsed { max_chars: 16, parse: slot_name_ok },
@@ -237,9 +237,9 @@ macro_rules! prefixes {
 }
 
 prefixes! {
-    PLCIM = Plcim "plcim", "PLC head module";
-    PLCPM = Plcpm "plcpm", "PLC power module";
-    PLCCM = Plccm "plccm", "PLC communication module";
+    PLCIM = Plcim "plcim", "PLC bus coupler";
+    PLCPM = Plcpm "plcpm", "PLC power feed slot";
+    PLCCM = Plccm "plccm", "PLC communication slot";
     CHDI = Chdi "chdi", "PLC digital input channel";
     CHDQ = Chdq "chdq", "PLC digital output channel";
     CHAI = Chai "chai", "PLC analogue input channel";
@@ -251,7 +251,7 @@ prefixes! {
 
 pub static CHANNEL_FIRST: Entry = Entry {
     key: CHANNEL_FIRST_KEY,
-    label: "Number of a card's first channel",
+    label: "Number of a slot's first channel",
     group: GROUP,
 
     kind: Kind::Choice(<FirstNumber as ecad_model::Word>::WORDS),
@@ -262,7 +262,7 @@ pub static CHANNEL_FIRST: Entry = Entry {
 
 pub static PINS: Entry = Entry {
     key: PINS_KEY,
-    label: "Pin layout of a card",
+    label: "Pin layout of a slot",
     group: GROUP,
 
     kind: Kind::Choice(<PinLayout as ecad_model::Word>::WORDS),
@@ -284,7 +284,7 @@ pub static ADDRESS_STYLE: Entry = Entry {
 
 pub static START_INPUT: Entry = Entry {
     key: START_INPUT_KEY,
-    label: "First input byte of a rack",
+    label: "First input byte of a node",
     group: GROUP,
 
     kind: Kind::Number { min: 0.0, max: 65535.0 },
@@ -295,7 +295,7 @@ pub static START_INPUT: Entry = Entry {
 
 pub static START_OUTPUT: Entry = Entry {
     key: START_OUTPUT_KEY,
-    label: "First output byte of a rack",
+    label: "First output byte of a node",
     group: GROUP,
 
     kind: Kind::Number { min: 0.0, max: 65535.0 },
@@ -361,7 +361,7 @@ pub static ROTATION: Entry = Entry {
 
 pub static REFERENCE_TABLE: Entry = Entry {
     key: "plc.references.table",
-    label: "Channel table under a card body",
+    label: "Channel table under a slot body",
     group: GROUP,
 
     kind: Kind::Flag,
@@ -393,7 +393,7 @@ pub fn page_title_ok(t: &str) -> bool {
 
 pub static FRAME_SHOW: Entry = Entry {
     key: "plc.frame.show",
-    label: "Draw a frame around a card's cells",
+    label: "Draw a frame around a slot's cells",
     group: GROUP,
 
     kind: Kind::Flag,
@@ -404,7 +404,7 @@ pub static FRAME_SHOW: Entry = Entry {
 
 pub static PAGE_TITLE: Entry = Entry {
     key: "plc.page.title",
-    label: "Title of a card's page (Make its page)",
+    label: "Title of a slot's page (Make its page)",
     group: GROUP,
 
     kind: Kind::Parsed { max_chars: 40, parse: page_title_ok },

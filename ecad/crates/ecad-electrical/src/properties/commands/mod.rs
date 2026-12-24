@@ -122,7 +122,7 @@ pub static PROP_RULES: &[PropRule] = &[
         build: Build::Value(connection_point_default_value),
     },
     PropRule {
-        what: "PLC card",
+        what: "PLC slot",
         claims: |doc, o, k| component(o).is_some_and(|c| crate::plc::setprop_rule(doc, c, k, None).is_some()),
         build: Build::Value(plc_value),
     },

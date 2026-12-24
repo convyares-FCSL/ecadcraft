@@ -20,7 +20,10 @@
     "plc.words.other_type": "other",
     "plc.list.add_a_slot": "Add a slot",
     "plc.list.add_slot_n_as": "Add slot {n} as",
-    "plc.list.add_a_node_headed_by": "Add a node headed by"
+    "plc.list.add_a_node_headed_by": "Add a node headed by",
+    "plc.card_editor.kind_node_and_slot": "{kind} · {node}, slot {slot}",
+    "plc.card_editor.kind_and_node": "{kind} · {node}",
+    "plc.words.coupler": "Coupler"
   },
   "de": {
     "plc.list.safe_fixed": "{state} (fest)",
@@ -43,7 +46,10 @@
     "plc.words.other_type": "sonstige",
     "plc.list.add_a_slot": "Steckplatz hinzufügen",
     "plc.list.add_slot_n_as": "Steckplatz {n} hinzufügen als",
-    "plc.list.add_a_node_headed_by": "Knoten hinzufügen mit Kopf"
+    "plc.list.add_a_node_headed_by": "Knoten hinzufügen mit Kopf",
+    "plc.card_editor.kind_node_and_slot": "{kind} · {node}, Steckplatz {slot}",
+    "plc.card_editor.kind_and_node": "{kind} · {node}",
+    "plc.words.coupler": "Koppler"
   },
   "fr": {
     "plc.list.safe_fixed": "{state} (fixe)",
@@ -66,6 +72,9 @@
     "plc.words.other_type": "autre",
     "plc.list.add_a_slot": "Ajouter un emplacement",
     "plc.list.add_slot_n_as": "Ajouter l'emplacement {n} comme",
-    "plc.list.add_a_node_headed_by": "Ajouter un nœud avec en tête"
+    "plc.list.add_a_node_headed_by": "Ajouter un nœud avec en tête",
+    "plc.card_editor.kind_node_and_slot": "{kind} · {node}, emplacement {slot}",
+    "plc.card_editor.kind_and_node": "{kind} · {node}",
+    "plc.words.coupler": "Coupleur"
   }
 }

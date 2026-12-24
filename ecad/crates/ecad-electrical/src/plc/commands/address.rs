@@ -1,4 +1,4 @@
-//! `plcaddress`: a rack's address style and starts, a card's pinned
+//! `plcaddress`: a node's address style and starts, a slot's pinned
 //! start. The rules are [`crate::plc::address`] and [`super::plan_address`]; the command is
 //! generic ([`crate::commands::run`]), one definition ([`Plcaddress`]).
 
@@ -11,36 +11,36 @@ use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
 use crate::plc::address::*;
 
-/// A PLC rack's addressing (`{rack, style?, input_start?, output_start?, fix?, clear?}`) or one card's (`{card, style?,
+/// A PLC node's addressing (`{rack, style?, input_start?, output_start?, fix?, clear?}`) or one slot's (`{card, style?,
 /// start?, size?}`). One transaction.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlcaddressParams {
-    /// The rack: an ID or a tag.
+    /// The node: an ID or a tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rack: Option<String>,
-    /// The card (without `rack`): an ID or a tag.
+    /// The slot (without `rack`): an ID or a tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card: Option<String>,
-    /// The rack's address style (null: the project's), or with `card` the card's own, over its rack's (null: the rack's).
+    /// The node's address style (null: the project's), or with `card` the slot's own, over its node's (null: the node's).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none", serialize_with = "style_word")]
     pub style: Option<Option<Said<Style>>>,
-    /// The rack's first input byte; null: the default.
+    /// The node's first input byte; null: the default.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub input_start: Option<Option<TextOrNumber>>,
-    /// The rack's first output byte; null: the default.
+    /// The node's first output byte; null: the default.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub output_start: Option<Option<TextOrNumber>>,
-    /// The card's pinned start byte; null unpins it.
+    /// The slot's pinned start byte; null unpins it.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub start: Option<Option<TextOrNumber>>,
-    /// The card's size in bytes; null: by its type.
+    /// The slot's size in bytes; null: by its type.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub size: Option<Option<TextOrNumber>>,
-    /// Pin every card of the rack at its current start.
+    /// Pin every slot of the node at its current start.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fix: Option<bool>,
-    /// Unpin every card of the rack.
+    /// Unpin every slot of the node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clear: Option<bool>,
 }
@@ -58,14 +58,14 @@ fn style_word<S: Serializer>(style: &Option<Option<Said<Style>>>, s: S) -> Resul
 pub struct PlcaddressReply {
     /// Whether anything changed.
     pub changed: bool,
-    /// How many cards' addresses change.
+    /// How many slots' addresses change.
     pub moved: usize,
     /// What to tell the person.
     pub message: String,
 }
 impl Reply for PlcaddressReply {}
 
-/// `plcaddress`: a rack's or a card's addressing.
+/// `plcaddress`: a node's or a slot's addressing.
 pub enum Plcaddress {}
 impl Request for Plcaddress {
     const ID: &'static str = "plcaddress";
@@ -105,7 +105,7 @@ impl Generic for Plcaddress {
             if !tail.is_empty() {
                 parts.push(tail);
             }
-            parts.push(format!("addresses of {moved} card{} change", if moved == 1 { "" } else { "s" }));
+            parts.push(format!("addresses of {moved} slot{} change", if moved == 1 { "" } else { "s" }));
             let message = format!("{who}: {}.", parts.join("; "));
             PlcaddressReply { changed: true, moved, message }
         })

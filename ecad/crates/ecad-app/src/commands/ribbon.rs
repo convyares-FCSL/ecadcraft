@@ -269,7 +269,7 @@ pub enum PlcRun {
     ImportIo,
     /// Write the tag table for the PLC project.
     ExportTags,
-    /// Make tags for the picked slot's channels.
+    /// Make PLC variables for the picked slot's channels.
     MakeTags,
 }
 
@@ -380,7 +380,7 @@ const SCHEMATIC: &[Group] = &[
         &[
             b("Device", Icon::Pin, Some("tool.device"), Run::Group(ToolGroup::Device)),
             b("Terminal", Icon::TerminalBlockPin, Some("tool.terminal"), Run::Group(ToolGroup::TerminalBlock)),
-            b("PLC card", Icon::Plc, None, Run::Group(ToolGroup::Plc)),
+            b("PLC slot", Icon::Plc, None, Run::Group(ToolGroup::Plc)),
             b("Connector", Icon::Connector, None, Run::Action("place.connector")),
         ],
         &[ToolGroup::Device, ToolGroup::TerminalBlock, ToolGroup::Plc],
@@ -854,7 +854,7 @@ const PLC: &[Group] = &[
     g(
         "Channels",
         4,
-        &[off("Not used", Icon::Delete, WHY_PLC_SOON), b("Make tags", Icon::Number, None, Run::Shell(ShellRun::Plc(PlcRun::MakeTags)))],
+        &[off("Not used", Icon::Delete, WHY_PLC_SOON), b("Make PLC variables", Icon::Number, None, Run::Shell(ShellRun::Plc(PlcRun::MakeTags)))],
         &[],
     ),
     g(
@@ -862,7 +862,7 @@ const PLC: &[Group] = &[
         3,
         &[
             b("Import I/O list", Icon::Folder, None, Run::Shell(ShellRun::Plc(PlcRun::ImportIo))),
-            b("Export tags", Icon::Share, None, Run::Shell(ShellRun::Plc(PlcRun::ExportTags))),
+            b("Export PLC variables", Icon::Share, None, Run::Shell(ShellRun::Plc(PlcRun::ExportTags))),
             off("Compare", Icon::History, WHY_PLC_SYNC),
         ],
         &[],

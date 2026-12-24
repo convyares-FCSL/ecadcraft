@@ -1,5 +1,5 @@
 //! The signal list's channel data: a channel's PLC tag and safe state,
-//! what it drives, the Test column's states, and **Make tags**.
+//! what it drives, the Test column's states, and **Make PLC variables**.
 //!
 //! # Semantics
 //! - A channel's **tag** is the card property `plc.ch.<i>.tag`, at most [`MAX_TAG`]
@@ -39,7 +39,7 @@ pub(crate) const MAX_SAFE: usize = 16;
 pub(crate) const DQ_SAFE: &[&str] = <SafeState as ecad_model::Word>::WORDS;
 /// The safe words of an analogue output (besides a value).
 pub(crate) const AO_SAFE: [&str; 3] = ["hold", "min", "max"];
-/// Most channels **Make tags** fills in one call (bounded by the cards' channel counts anyway).
+/// Most channels **Make PLC variables** fills in one call (bounded by the cards' channel counts anyway).
 pub(crate) const MAX_MADE: usize = 20_000;
 
 /// The value check of a tag: trimmed, 1 to [`MAX_TAG`] characters, no control
@@ -50,7 +50,7 @@ pub(crate) const MAX_MADE: usize = 20_000;
 pub(crate) fn tag_value(value: Option<&str>) -> Result<Option<String>, CmdError> {
     let Some(v) = value.map(str::trim).filter(|v| !v.is_empty()) else { return Ok(None) };
     if v.chars().count() > MAX_TAG || v.chars().any(char::is_control) {
-        return Err(CmdError::refused(format!("A PLC tag is 1 to {MAX_TAG} characters, with no control characters.")));
+        return Err(CmdError::refused(format!("A PLC variable is 1 to {MAX_TAG} characters, with no control characters.")));
     }
     Ok(Some(v.to_string()))
 }
@@ -226,7 +226,7 @@ pub(crate) fn duplicate_words(doc: &Document, tag: &str, holder: (DeviceId, u32)
     let (auto, _) = crate::plc::address::of_channel(doc, c, j, None, &mut std::collections::BTreeMap::new());
     let (addr, _) = crate::plc::address::shown(doc, c, j, auto);
     let at = addr.map(|a| format!(" ({a})")).unwrap_or_default();
-    format!("Tag \"{tag}\" is already {}{at}.", crate::plc::channels::channel_words(doc, c, j))
+    format!("PLC variable \"{tag}\" is already {}{at}.", crate::plc::channels::channel_words(doc, c, j))
 }
 
 /// A tag made from a description: spaces and dashes become `_`, other characters
@@ -323,7 +323,7 @@ impl TestState {
     }
 }
 
-/// The ops of **Make tags** on `cards`: every used or reserved channel with no tag gets one from its
+/// The ops of **Make PLC variables** on `cards`: every used or reserved channel with no tag gets one from its
 /// description, unique in its PLC. Returns the ops and how many tags per card.
 pub(crate) fn make_tags_ops(doc: &Document, cards: &[DeviceId]) -> (Vec<Op>, Vec<(DeviceId, usize)>) {
     let mut ops = Vec::new();

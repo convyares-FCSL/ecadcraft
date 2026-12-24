@@ -192,7 +192,7 @@ pub(crate) fn rack_sheet(doc: &Document, plc: Option<&Plc>, d: &mut Draw, draws:
         }
         let (words, tiles) = match rack.and_then(|r| plc.racks.get(&r)) {
             Some(r) => (rack_heading(plc, r), overview::rack_tiles(doc, plc, r)),
-            None => ("No rack".to_string(), overview::unracked_tiles(doc, plc)),
+            None => ("No node".to_string(), overview::unracked_tiles(doc, plc)),
         };
         let words = if seg.continued { format!("{words} (continued)") } else { words };
         d.text((a.l, y - RACK_HEAD / 2.0), draw(TextKind::TableHeading), &words, HAlign::Left, None, Some(a.r - a.l));

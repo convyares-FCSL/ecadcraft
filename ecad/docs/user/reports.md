@@ -14,7 +14,7 @@ Each list lives in the workspace of what it lists, as that workspace's own table
 | Parts list (the BOM) | Devices ▸ Parts list | Devices, part sets | CSV |
 | Terminal plans | Terminals | Terminals, cables | CSV |
 | Cable list | Wiring ▸ Cables | Cables, cores | CSV |
-| PLC rack overview | PLC | PLC cards, channels | CSV |
+| PLC node overview | PLC | PLC slots, channels | CSV |
 | Wire list | Wiring ▸ Wires | Wires | CSV |
 
 **Devices ▸ Parts list** is a table like the others: a filter box, the chips **All** and **Marked ?** with
@@ -166,7 +166,7 @@ the window.
 
 A report can be a page of the book, drawn by ECAD and kept up to date: in the Book panel, **New
 page ▾** lists the page kinds. Report pages are **BOM by location**, **Terminal plan**, **Cable
-schedule**, **Cable types**, **Fuses**, **PLC racks** and **I/O list**; front pages are **Cover**, **Contents** and **Revision
+schedule**, **Cable types**, **Fuses**, **PLC nodes** and **I/O list**; front pages are **Cover**, **Contents** and **Revision
 history** (see [pages.md](pages.md)).
 
 - Nothing can be drawn on a report page: `Page 5 is generated (BOM by location). Draw on another

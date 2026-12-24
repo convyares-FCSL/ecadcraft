@@ -142,7 +142,7 @@ fn every_object_type_counts_its_required_blanks_and_follows_each_edit() {
     let (kept, fresh) = rows(&mut h);
     assert_eq!(kept, fresh);
     // Each type with a blank says so in its own words.
-    for words in ["cable type", "terminal strip", "PLC card", "PLC channel", "location"] {
+    for words in ["cable type", "terminal strip", "PLC slot", "PLC channel", "location"] {
         assert!(kept.iter().any(|w| w.contains(words)), "{words}: {kept:?}");
     }
     // A field that always holds a value lists nothing.
@@ -200,7 +200,7 @@ fn required_plc_fields_list_only_what_is_missing_where_it_is_needed() {
     // a power supply needs no address and the spare channels are missing nothing.
     let now = gaps(&mut h);
     assert_eq!(now.len(), 2, "{now:?}");
-    assert_eq!((count_of(&now, &["Channel text"]), count_of(&now, &["PLC tag"])), (1, 1), "{now:?}");
+    assert_eq!((count_of(&now, &["Channel text"]), count_of(&now, &["PLC variable"])), (1, 1), "{now:?}");
 
     // The node gives no addresses: the two channels in use have none, until one is typed or the rule is back.
     run(&mut h, "plcaddress", json!({"rack": node, "style": "none"}));
@@ -216,5 +216,5 @@ fn required_plc_fields_list_only_what_is_missing_where_it_is_needed() {
     // Taken out of its node it has no place and no start of its own.
     run(&mut h, "plcslot", json!({"card": di, "rack": null}));
     let now = gaps(&mut h);
-    assert_eq!((count_of(&now, &["rack and slot"]), count_of(&now, &["Card address"])), (1, 1), "{now:?}");
+    assert_eq!((count_of(&now, &["Node and slot number"]), count_of(&now, &["Slot address"])), (1, 1), "{now:?}");
 }

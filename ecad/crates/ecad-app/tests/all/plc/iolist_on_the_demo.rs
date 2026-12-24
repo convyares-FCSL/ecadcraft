@@ -144,12 +144,12 @@ fn the_page_and_the_csv_say_what_a_technician_wires_and_tests_from() {
 
     // Each node and each slot is headed by what it is and whose it is.
     line(&page, &[&tags[&n.cpu], "CPU", &place, "Line 1", "192.168.0.10", "Acme"]);
-    line(&page, &[&tags[&n.coupler], "IM", &place, "Line 1", "192.168.0.11", "Acme"]);
+    line(&page, &[&tags[&n.coupler], "Coupler", &place, "Line 1", "192.168.0.11", "Acme"]);
     line(&page, &["Slot 1", &tags[&n.di], "DI", "Acme", "DI8-24", "3 used, 1 reserved, 4 spare"]);
     // The CSV says the same on every row.
     assert!(rows.iter().all(|r| !r["Node"].is_empty() && r["Location"] == place && r["Network"] == "Line 1" && r["Node manufacturer"] == "Acme"));
     let r = row(n.remote, 0);
-    assert_eq!([&r["Node"], &r["Head"], &r["Network address"]], [&tags[&n.coupler], "IM", "192.168.0.11"]);
+    assert_eq!([&r["Node"], &r["Head"], &r["Network address"]], [&tags[&n.coupler], "Coupler", "192.168.0.11"]);
     assert_eq!([&r["Slot"], &r["PLC type"], &r["Manufacturer"], &r["Manufacturer Part No"]], ["1", "DQ", "Acme", "DQ16-R"]);
     assert_eq!([&r["Used"], &r["Reserved"], &r["Spare"]], ["0", "3", "13"]);
 

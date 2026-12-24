@@ -13,7 +13,7 @@
 //! the models (`build_id`), or another rack chip.
 //!
 //! The rack heading line, the tiles' kind words, the
-//! card header with the PLC chip, **Compare**, **Export tags** and **→ Page**, the signal columns
+//! card header with the PLC chip, **Compare**, **Export PLC variables** and **→ Page**, the signal columns
 //! `Ch, Address, Tag, Description, Type, Safe, Drives, Page, PLC, Test`, free channels folded
 //! after the first of a run, and Import tags with its preview. Each row
 //! carries its sync state from the kept index (`Plc::sync`); the same update map patches it.
@@ -189,7 +189,7 @@ pub const FREE: &str = ecad_electrical::plc::iolist::FREE;
 /// The strip's egui id.
 pub const STRIP: &str = "ecad.plc.strip";
 /// The strip's line when the project has no PLC cards.
-pub const NO_CARDS: &str = "No PLC cards yet. Place a card body (Place \u{25b8} search \"card\").";
+pub const NO_CARDS: &str = "No PLC slots yet. Add a node, then its slots.";
 /// The tooltip of a greyed write link.
 pub const WRITES_OFF: &str = "Writes are off.";
 /// The columns (without the PLC column):
@@ -200,9 +200,9 @@ pub fn columns(all: bool) -> Vec<Column> {
     if all {
         return vec![
             Column::read(CARD.0, en!("plc.list.card"), Width::Initial(56.0)).groupable(),
-            Column::read(RACK.0, en!("plc.card_editor.rack"), Width::Initial(56.0)).groupable(),
+            Column::read(RACK.0, en!("shell.ribbon.node"), Width::Initial(56.0)).groupable(),
             Column::read(SLOT.0, en!("plc.slot"), Width::Initial(40.0)),
-            Column::read(TYPE.0, en!("cables.editor.type"), Width::Initial(44.0)).groupable(),
+            Column::read(TYPE.0, en!("checks.which.field_card_function"), Width::Initial(44.0)).groupable(),
             Column::read(CHANNEL.0, en!("plc.list.ch"), Width::Initial(32.0)),
             Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)),
             Column::set(TAG.0, en!("plc.tag"), Width::Initial(140.0)),
@@ -220,7 +220,7 @@ pub fn columns(all: bool) -> Vec<Column> {
         Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)),
         Column::set(TAG.0, en!("plc.tag"), Width::Initial(140.0)),
         Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(200.0)),
-        Column::read(TYPE.0, en!("cables.editor.type"), Width::Initial(44.0)),
+        Column::read(TYPE.0, en!("checks.which.field_card_function"), Width::Initial(44.0)),
         Column::read(SIGNAL.0, en!("plc.detail.signal"), Width::Initial(84.0)),
         Column::read(SCALE_MIN.0, en!("plc.list.min"), Width::Initial(56.0)),
         Column::read(SCALE_MAX.0, en!("plc.list.max"), Width::Initial(56.0)),
@@ -527,7 +527,7 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document) -> (
         title: if free { String::new() } else { t.tag.clone() },
         lines: if free { Vec::new() } else { vec![crate::text::label(&t.title).to_string()] },
         // What it is, unless the line above already says just that (a CPU with no description).
-        kind: if free || t.kind_words == t.title { String::new() } else { crate::text::said(&t.kind_said) },
+        kind: if free || t.kind_words.eq_ignore_ascii_case(&t.title) { String::new() } else { crate::text::said(&t.kind_said) },
         marks: t.squares.iter().map(|s| mark_of(*s)).collect(),
         mark_name: format!("{name}.ch."),
         tips,
@@ -571,7 +571,7 @@ pub(crate) fn plc_type_words(t: CardType) -> String {
         CardType::Cm => tr!("plc.words.communication"),
         CardType::Module => tr!("plc.words.other_type"),
     };
-    format!("{} \u{b7} {what}", t.code())
+    format!("{} \u{b7} {what}", t.shown())
 }
 
 /// Lists ▸ PLC: the chips, the strip, the source, the table and what it last read.
@@ -614,11 +614,9 @@ pub struct IoView {
     /// `Slots 06 / 32 · Power 200 mA / 3 A`: the node's slots used of those it has, and the backplane current
     /// its slots draw of what its head supplies (only when the head's supply is stored).
     pub slots_line: String,
-    /// The rack heading: `Rack 1`.
-    pub rack_title: String,
     /// The selected card's header.
     pub head: Option<CardHead>,
-    /// The path row of Import an I/O list or Export tags.
+    /// The path row of Import an I/O list or Export PLC variables.
     pub path_row: Option<PathRow>,
     /// The add row, when it is open: what is being added, and whether its first choice takes the focus next frame.
     pub adding: Option<Adding>,
@@ -721,7 +719,6 @@ impl Default for IoView {
             pending: None,
             pending_reveal: None,
             slots_line: String::new(),
-            rack_title: String::new(),
             head: None,
             path_row: None,
             adding: None,
@@ -998,7 +995,9 @@ impl IoView {
             .map(|c| {
                 let words = c.words();
                 let (title, kind) = match c {
-                    Chip::Rack(..) => words.split_once(' ').map_or((words.clone(), String::new()), |(a, b)| (a.to_string(), b.to_string())),
+                    Chip::Rack(..) => {
+                        words.split_once(' ').map_or((words.clone(), String::new()), |(a, b)| (a.to_string(), crate::text::label(b).to_string()))
+                    }
                     Chip::NoRack(_) => (tr!("plc.list.no_node").to_string(), String::new()),
                 };
                 // Where it is, what it is for and its address on the network; its channels when none is set.
@@ -1082,14 +1081,6 @@ impl IoView {
                 line
             }
             _ => String::new(),
-        };
-        self.rack_title = match &chip {
-            Some(Chip::Rack(r, _)) => {
-                let n = plc.racks_by_tag().iter().position(|x| x.id == *r).map_or(1, |k| k + 1);
-                tr!("plc.list.rack_n", n = n.to_string())
-            }
-            Some(Chip::NoRack(_)) => tr!("plc.list.no_rack").into(),
-            None => String::new(),
         };
         // The card header.
         self.head = if self.all_cards {
@@ -1631,7 +1622,7 @@ impl IoView {
             Self::say(ui, words, (ui.available_height() - below).max(3.0 * TABLE_ROW_PX));
             return;
         }
-        // The path row of Import an I/O list or Export tags.
+        // The path row of Import an I/O list or Export PLC variables.
         if let Some(row) = self.path_row.as_mut() {
             let mut close = false;
             ui.horizontal(|ui| {
