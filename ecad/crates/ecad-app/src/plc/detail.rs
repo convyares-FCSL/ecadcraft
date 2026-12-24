@@ -3,7 +3,30 @@
 
 use crate::shell::app::App;
 use crate::workspace::detail::*;
+use ecad_electrical::checks::Severity;
 use ecad_text_macros::tr;
+use ecad_widgets::prim::Tone;
+
+/// What Checks says of the node or slot `c`, as its Properties lists it. While Checks is being read it says so:
+/// nothing found yet is not a pass.
+fn checks_on(t: &App, c: ecad_model::DeviceId) -> Vec<(String, Tone)> {
+    if t.panel.checks.building {
+        return vec![(tr!("plc.detail.checks_being_read").to_string(), Tone::Neutral)];
+    }
+    let mut found: Vec<&ecad_electrical::checks::Check> =
+        t.panel.checks.rows().iter().map(|r| &r.check).filter(|k| k.object == ecad_electrical::checks::Object::Device(c)).collect();
+    found.sort_by_key(|k| match k.severity() {
+        Severity::Error => 0,
+        Severity::Warning => 1,
+        Severity::Info => 2,
+    });
+    let tone = |s| match s {
+        Severity::Error => Tone::Error,
+        Severity::Warning => Tone::Warning,
+        Severity::Info => Tone::Neutral,
+    };
+    found.into_iter().map(|k| (crate::checks::line(k), tone(k.severity()))).collect()
+}
 
 /// A node: a group like a terminal strip (its name, description, location and function are edited as the
 /// device it is), then its network and what it holds.
@@ -22,6 +45,7 @@ pub(crate) fn node(t: &App) -> Option<Detail> {
         title: pick.title.clone(),
         subtitle: kind_line(tr!("shell.ribbon.node"), &[&pick.kind, &pick.line]),
         editor: true,
+        checks: io.node().map(|c| checks_on(t, c)).unwrap_or_default(),
         slot: false,
         group: true,
         go: go.map(|g| (page, g)),
@@ -59,7 +83,24 @@ pub(crate) fn node(t: &App) -> Option<Detail> {
             },
             Section {
                 title: tr!("terminal_strips.strips.holds"),
-                props: vec![read(tr!("plc.list.slots"), nonempty(&io.slots_line)), read(tr!("plc.list.channels"), nonempty(&io.totals))],
+                props: vec![
+                    read(tr!("plc.list.slots"), nonempty(&io.slots_line)),
+                    read(tr!("plc.list.channels"), nonempty(&io.totals)),
+                    read(tr!("plc.detail.backplane_current"), nonempty(&io.backplane_line)),
+                ],
+                fields: io.node().map_or_else(Vec::new, |c| {
+                    let typed = |label: &str, key: &'static str, value: &str| FieldEdit {
+                        label: label.into(),
+                        on: FieldOn::Device(c),
+                        key,
+                        value: value.into(),
+                        choices: &[],
+                    };
+                    vec![
+                        typed(tr!("plc.detail.slot_limit"), "plc.slots", &io.limits.slots),
+                        typed(tr!("plc.detail.backplane_supplied"), "rating.backplane_budget", &io.limits.backplane),
+                    ]
+                }),
                 ..Section::default()
             },
             symbol,
@@ -100,6 +141,7 @@ pub(crate) fn slot(t: &App, i: usize) -> Option<Detail> {
         go: (!head_reps.is_empty())
             .then(|| (info.page.as_ref().map_or_else(|| tr!("cables.detail.page").to_string(), |(_, n, _)| n.clone()), Go::Symbols(head_reps))),
         slot: true,
+        checks: checks_on(t, c),
         sections: vec![parts_section(Parts { owner: PartsOwner::Device(c), lines }), symbol],
         ..Detail::default()
     })

@@ -5,8 +5,8 @@
 //!   (a load's, motor's or indicator's rated current, a sensor's no-load current); its power over the
 //!   supply of the potential it was reached on (`I = P / U` for DC and single phase, `P / (√3 × U_LL)`
 //!   for a three-phase load; power factor 1; never a motor's, whose power is mechanical); a coil's or SSR
-//!   input's control power over its voltage; a PLC station's power over its supply; a card's backplane
-//!   current (on a station's backplane); its datasheet supply current; else 0 A, counted as no data.
+//!   input's control power over its voltage; a PLC station's power over its supply; a slot's backplane
+//!   current (on its node's backplane, and nothing else there); its datasheet supply current; else 0 A, counted as no data.
 //! - A **power supply's input**, as a load of the source feeding it: its typed input current scaled by
 //!   how loaded its output is; with none, its output power over its efficiency and input voltage.
 //! - **Diversity**, per group with members directly under a source: a count `k` takes the `k` largest
@@ -256,7 +256,10 @@ pub fn running_of(doc: &Document, c: DeviceId, net: Option<NetKey>) -> (f64, Cur
             let volts = r.supply.map(|v| v.volts.0).or_else(|| supply.as_ref().and_then(volts_of))?;
             (volts > 0.0).then(|| (w.0 / volts, CurrentFrom::Power { watts: w.0, volts }))
         }),
-        DeviceType::PlcModule(m) if net.is_none() => m.backplane_current.map(|ma| (ma.0 / 1000.0, CurrentFrom::Backplane)),
+        // On its node's backplane, only what it draws there counts: its supply current is another supply's.
+        DeviceType::PlcModule(m) if net.is_none() => {
+            return m.backplane_current.map_or((0.0, CurrentFrom::NoData), |ma| (ma.0 / 1000.0, CurrentFrom::Backplane));
+        }
         DeviceType::PlcModule(_)
         | DeviceType::PowerSupply(_)
         | DeviceType::Protection(_)

@@ -412,6 +412,48 @@ impl Chip {
     }
 }
 
+/// What the slots of a node draw from its backplane and what its head supplies to it, in mA.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Backplane {
+    pub supplied: Option<f64>,
+    /// The sum of the currents known.
+    pub draw: f64,
+    /// How many slots do not say what they draw: the sum is then at least [`Backplane::draw`].
+    pub unknown: usize,
+}
+
+impl Backplane {
+    pub fn of(doc: &Document, plc: &Plc, node: DeviceId) -> Backplane {
+        let mut b = Backplane { supplied: super::edit::station_of(doc, node).and_then(|s| s.backplane_budget).map(|a| a.0), ..Backplane::default() };
+        for c in plc.cards_of(node) {
+            match super::edit::module_of(doc, c.id).and_then(|m| m.backplane_current) {
+                Some(a) => b.draw += a.0,
+                None => b.unknown += 1,
+            }
+        }
+        b
+    }
+
+    /// `at least 220 mA of 300 mA`; nothing when neither side says anything.
+    pub fn said(&self) -> Option<Sentence> {
+        if self.supplied.is_none() && self.draw <= 0.0 {
+            return None;
+        }
+        let ma = |v: f64| ecad_model::geometry::units::number_text(v, "");
+        let said = match (self.supplied, self.unknown > 0) {
+            (Some(_), false) => Sentence::new("{draw} mA of {supplied} mA"),
+            (Some(_), true) => Sentence::new("at least {draw} mA of {supplied} mA"),
+            (None, false) => Sentence::new("{draw} mA; supplied not set"),
+            (None, true) => Sentence::new("at least {draw} mA; supplied not set"),
+        }
+        .with("draw", ma(self.draw));
+        Some(match self.supplied {
+            Some(s) => said.with("supplied", ma(s)),
+            None => said,
+        })
+    }
+}
+
 /// The rack chips: one per rack by tag, then `No rack n` when cards are in no rack.
 pub fn chips(plc: &Plc) -> Vec<Chip> {
     let mut out: Vec<Chip> = plc.racks_by_tag().into_iter().map(|r| Chip::Rack(r.id, format!("{} {}", r.tag, r.ty.shown()))).collect();

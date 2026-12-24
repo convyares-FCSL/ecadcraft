@@ -23,7 +23,16 @@
     "plc.list.add_a_node_headed_by": "Add a node headed by",
     "plc.card_editor.kind_node_and_slot": "{kind} · {node}, slot {slot}",
     "plc.card_editor.kind_and_node": "{kind} · {node}",
-    "plc.words.coupler": "Coupler"
+    "plc.words.coupler": "Coupler",
+    "plc.words.backplane_all": "{draw} mA of {supplied} mA",
+    "plc.words.backplane_known": "at least {draw} mA of {supplied} mA",
+    "plc.words.backplane_no_supply": "{draw} mA; supplied not set",
+    "plc.words.backplane_known_no_supply": "at least {draw} mA; supplied not set",
+    "plc.detail.slot_limit": "Slot limit",
+    "plc.detail.backplane_supplied": "Backplane current supplied",
+    "plc.detail.backplane_current": "Backplane current",
+    "plc.detail.checks_being_read": "Checks are being read",
+    "checks.which.node_s_backplane": "{node}'s backplane"
   },
   "de": {
     "plc.list.safe_fixed": "{state} (fest)",
@@ -49,7 +58,16 @@
     "plc.list.add_a_node_headed_by": "Knoten hinzufügen mit Kopf",
     "plc.card_editor.kind_node_and_slot": "{kind} · {node}, Steckplatz {slot}",
     "plc.card_editor.kind_and_node": "{kind} · {node}",
-    "plc.words.coupler": "Koppler"
+    "plc.words.coupler": "Koppler",
+    "plc.words.backplane_all": "{draw} mA von {supplied} mA",
+    "plc.words.backplane_known": "mindestens {draw} mA von {supplied} mA",
+    "plc.words.backplane_no_supply": "{draw} mA; Lieferung nicht angegeben",
+    "plc.words.backplane_known_no_supply": "mindestens {draw} mA; Lieferung nicht angegeben",
+    "plc.detail.slot_limit": "Höchstzahl Steckplätze",
+    "plc.detail.backplane_supplied": "Gelieferter Rückwandstrom",
+    "plc.detail.backplane_current": "Rückwandstrom",
+    "plc.detail.checks_being_read": "Prüfungen werden gelesen",
+    "checks.which.node_s_backplane": "Rückwand von {node}"
   },
   "fr": {
     "plc.list.safe_fixed": "{state} (fixe)",
@@ -75,6 +93,15 @@
     "plc.list.add_a_node_headed_by": "Ajouter un nœud avec en tête",
     "plc.card_editor.kind_node_and_slot": "{kind} · {node}, emplacement {slot}",
     "plc.card_editor.kind_and_node": "{kind} · {node}",
-    "plc.words.coupler": "Coupleur"
+    "plc.words.coupler": "Coupleur",
+    "plc.words.backplane_all": "{draw} mA sur {supplied} mA",
+    "plc.words.backplane_known": "au moins {draw} mA sur {supplied} mA",
+    "plc.words.backplane_no_supply": "{draw} mA ; fourni non indiqué",
+    "plc.words.backplane_known_no_supply": "au moins {draw} mA ; fourni non indiqué",
+    "plc.detail.slot_limit": "Nombre maximal d'emplacements",
+    "plc.detail.backplane_supplied": "Courant fond de panier fourni",
+    "plc.detail.backplane_current": "Courant fond de panier",
+    "plc.detail.checks_being_read": "Contrôles en cours de lecture",
+    "checks.which.node_s_backplane": "fond de panier de {node}"
   }
 }

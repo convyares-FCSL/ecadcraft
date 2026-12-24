@@ -574,6 +574,19 @@ pub(crate) fn plc_type_words(t: CardType) -> String {
     format!("{} \u{b7} {what}", t.shown())
 }
 
+/// What a node can hold and supply, as Properties sets it: its slot limit and its head's backplane current (`2000 mA`,
+/// empty when not set).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Limits {
+    pub slots: String,
+    pub backplane: String,
+}
+
+/// A current in mA with its unit, empty when it is not known.
+pub(crate) fn milliamps(v: Option<f64>) -> String {
+    v.map(|v| format!("{} mA", ecad_model::geometry::units::number_text(v, ""))).unwrap_or_default()
+}
+
 /// Lists ▸ PLC: the chips, the strip, the source, the table and what it last read.
 #[derive(Debug)]
 pub struct IoView {
@@ -614,6 +627,10 @@ pub struct IoView {
     /// `Slots 06 / 32 · Power 200 mA / 3 A`: the node's slots used of those it has, and the backplane current
     /// its slots draw of what its head supplies (only when the head's supply is stored).
     pub slots_line: String,
+    /// What its slots draw from its backplane, of what its head supplies.
+    pub backplane_line: String,
+    /// What the picked node can hold and supply, as Properties sets it.
+    pub limits: Limits,
     /// The selected card's header.
     pub head: Option<CardHead>,
     /// The path row of Import an I/O list or Export PLC variables.
@@ -719,6 +736,8 @@ impl Default for IoView {
             pending: None,
             pending_reveal: None,
             slots_line: String::new(),
+            backplane_line: String::new(),
+            limits: Limits::default(),
             head: None,
             path_row: None,
             adding: None,
@@ -1057,31 +1076,16 @@ impl IoView {
                 (s.network.as_ref().map(ToString::to_string).unwrap_or_default(), s.address.as_ref().map(ToString::to_string).unwrap_or_default())
             })
             .unwrap_or_default();
-        self.slots_line = match &chip {
-            Some(Chip::Rack(r, _)) => {
-                let n = plc.racks.get(r).map(|x| plc.slot_count(x)).unwrap_or_default();
-                let mut line = tr!("plc.list.slots_used_of", used = format!("{:02}", n.used), of = n.of.to_string());
-                if let Some(budget) = ecad_electrical::plc::edit::station_of(doc, *r).and_then(|x| x.backplane_budget) {
-                    let draw: f64 = self
-                        .tiles
-                        .iter()
-                        .filter_map(Tile::card)
-                        .filter_map(|c| match &doc.devices().get(&c)?.device_type {
-                            ecad_model::DeviceType::PlcModule(m) => m.backplane_current.map(|a| a.0),
-                            _ => None,
-                        })
-                        .sum();
-                    line = tr!(
-                        "plc.list.line_power",
-                        line = line.to_string(),
-                        draw = format!("{draw:.0}"),
-                        budget = format!("{:.1}", budget.0 / 1000.0)
-                    );
-                }
-                line
-            }
-            _ => String::new(),
-        };
+        self.slots_line.clear();
+        self.backplane_line.clear();
+        self.limits = Limits::default();
+        if let Some(Chip::Rack(r, _)) = &chip {
+            let n = plc.racks.get(r).map(|x| plc.slot_count(x)).unwrap_or_default();
+            self.slots_line = tr!("plc.list.slots_used_of", used = format!("{:02}", n.used), of = n.of.to_string());
+            let b = overview::Backplane::of(doc, plc, *r);
+            self.backplane_line = b.said().map(|s| crate::text::said(&s)).unwrap_or_default();
+            self.limits = Limits { slots: n.of.to_string(), backplane: milliamps(b.supplied) };
+        }
         // The card header.
         self.head = if self.all_cards {
             Some(CardHead { card: None, rack: None, title: tr!("plc.list.all_cards").into(), page: None })
@@ -1545,7 +1549,8 @@ impl IoView {
         use eframe::egui;
         let s = ecad_widgets::SHELL;
         let small = ecad_widgets::tokens::ui_type::SMALL;
-        let line = self.slots_line.clone();
+        let line =
+            [self.slots_line.as_str(), self.backplane_line.as_str()].into_iter().filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" \u{b7} ");
         if !self.panel_head(ui, SLOTS, tr!("plc.list.slots"), "", &line) {
             return;
         }

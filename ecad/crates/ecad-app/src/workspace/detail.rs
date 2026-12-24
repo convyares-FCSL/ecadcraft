@@ -334,6 +334,8 @@ pub struct FieldStore {
     owner: Option<FieldOwner>,
     fields: std::collections::BTreeMap<(u8, &'static str), (String, String)>,
     pub(crate) error: Option<String>,
+    /// The section whose own field was written last: a refusal of it shows there, else in Parts (BOM).
+    wrote: Option<&'static str>,
     /// The part line picked in Parts (BOM), by its place in the list.
     picked: usize,
     /// The fields the project shows by another name (Settings ▸ Checks).
@@ -522,10 +524,18 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
             let done = r.lost_focus() || (r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
             if done && e.1.trim() != e.0.trim() {
                 out.push(Out::Line(f.on.line(f.key, &e.1)));
+                store.wrote = Some(sec.title);
             }
         }
+        if let Some(e) = store.error.as_ref().filter(|_| store.wrote == Some(sec.title)) {
+            ui.add(egui::Label::new(egui::RichText::new(e).size(ui_type::SMALL.size).color(ecad_widgets::color(s.error))).wrap());
+        }
         if let Some(parts) = &sec.parts {
-            out.extend(parts_rows(ui, parts, store, writable));
+            let asks = parts_rows(ui, parts, store, writable);
+            if asks.iter().any(|a| matches!(a, Out::Line(_) | Out::Refused(_))) {
+                store.wrote = None;
+            }
+            out.extend(asks);
         }
         if !sec.actions.is_empty() {
             ui.horizontal_wrapped(|ui| {
@@ -718,7 +728,7 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
             ui.add(prim::Button::new(tr!("workspace.detail.add_catalogue")).small().disabled(crate::text::label(CATALOGUE_COMES)));
         });
     }
-    if let Some(e) = &store.error {
+    if let Some(e) = store.error.as_ref().filter(|_| store.wrote.is_none()) {
         ui.add(egui::Label::new(egui::RichText::new(e).size(ui_type::SMALL.size).color(ecad_widgets::color(s.error))).wrap());
     }
     out

@@ -148,9 +148,10 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
 **Properties** follows the level picked last:
 
 - A **node** shows its tag, description, location and function, its **Network** and **Address** (typed
-  here), the address rule and what it holds.
+  here), the address rule and what it holds. **Slot limit** and **Backplane current supplied** (mA) are typed here too,
+  from the head's datasheet: see [Datasheet fields](#datasheet-fields).
 - A **slot** shows the same layout as any device: **Identity** (**Tag**, **Description**, **PLC type**, **Channels**, **Safety**,
-  **Node**, **Slot**, **Start**, typed as `%Q4.0` or `4`, empty for automatic), **Parts (BOM)** and **Symbol** (how
+  **Node**, **Slot**, **Start**, typed as `%Q4.0` or `4`, empty for automatic, and **Backplane current**), **Parts (BOM)** and **Symbol** (how
   many of its channels are drawn, a go-to, and **Draw the missing channel**). Tick **Safety-rated** for a safety-rated
   slot; unticked is "not stated", not "no". When its part (the library symbol it is made from) states it, the row
   reads **Safety-rated**, `from the part`, and cannot be taken off here.
@@ -222,7 +223,18 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
 ## Datasheet fields
 
 A node takes **Supply**, **Backplane current supplied** and **Power**; a slot takes **Backplane current**.
-They show in the inspector's Device tab and a BOM rating column; there is no rating line. A slot's heat
+They show in the inspector's Device tab and a BOM rating column; there is no rating line.
+
+A node's slots are checked against what its head can hold and supply, wherever the values are typed. A slot numbered
+past the **Slot limit** is `Slot number its node does not have`. The slots' backplane currents are summed under
+**Backplane current**: more than the head supplies is an error, and near it a warning, as for any supply
+([Power](power.md)). While a slot's current is not known the sum reads `at least 220 mA of 300 mA, the slots whose current
+is known`, and Checks says the node is not checked against its load. Only a slot's backplane current counts: what it draws
+from its field supply is a load of that supply.
+
+The head of a node's and a slot's Properties shows what Checks says of it, the worst first.
+
+A slot's heat
 loss is its **Dissipation** in the device's datasheet values, as for every device (see [Power](power.md)). A node also takes a CPU family, a network and network address (`192.168.0.10`), and a slot a
 signal, a protocol (communication modules) and yes/no attributes: safety-rated, Ex i, calibration
 certificate.
@@ -285,4 +297,4 @@ outside its slots). `plcexport` says where the table went in `to`: `file` (with 
 - A tag table is read up to 16 MB and 20 000 rows; more is refused.
 - The **Test** column and section show no tests yet.
 - The **PLC nodes** page stays when the last node is deleted; it then says `No PLC nodes.`
-- A node's supplied backplane current and its slots' draw are not compared.
+- A backplane current is more than 0 mA, so a slot that draws nothing from the backplane counts as not known.

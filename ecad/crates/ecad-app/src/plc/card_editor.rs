@@ -56,6 +56,8 @@ pub struct Info {
     pub channels: u32,
     /// It is drawn nowhere yet: its type can be any a slot has.
     pub undrawn: bool,
+    /// What it draws from its node's backplane (`120 mA`); empty when it is not known.
+    pub backplane: String,
     /// `16 outputs, relay · -A01, slot 2`.
     pub subtitle: String,
     pub description: String,
@@ -164,6 +166,7 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
             ty: Some(card.ty),
             channels: card.channels,
             undrawn: symbols.is_empty(),
+            backplane: crate::plc::list::milliamps(ecad_electrical::plc::edit::module_of(doc, c).and_then(|m| m.backplane_current).map(|a| a.0)),
             subtitle: match (&rack, card.slot) {
                 (Some(node), Some(n)) => {
                     tr!("plc.card_editor.kind_node_and_slot", kind = kind.to_string(), node = node.to_string(), slot = n.to_string())
@@ -235,6 +238,7 @@ pub fn field_line(c: DeviceId, key: &str, value: &str) -> Option<String> {
         "tag" => format!("setprop {}", json!({"device": c.hex(), "key": "tag", "value": v, "conflict": "swap"})),
         "description" | "function" | "location" | "maker" | "part_number" => setprop(key),
         "channels" => setprop("plc.channels"),
+        "backplane" => setprop("rating.backplane_current"),
         "safety" => setprop("plc.safety_rated"),
         "slot" => line::<Plcslot>(&PlcslotParams { card: c.hex(), rack: None, slot: Some(TextOrNumber::Text(v.to_string())), swap: None }).ok()?,
         "start" => {
@@ -321,6 +325,7 @@ pub(crate) fn begin(st: &mut State, info: &Info) {
         ("tag", info.tag.as_str()),
         ("description", info.description.as_str()),
         ("channels", channels.as_str()),
+        ("backplane", info.backplane.as_str()),
         ("slot", info.slot.as_str()),
         ("start", info.start.as_str()),
     ] {
@@ -447,10 +452,15 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
         "",
         crate::text::label(if info.pinned { "pinned" } else { "automatic" }),
     );
+    field(ui, st, lines, c, writable, "backplane", tr!("plc.detail.backplane_current"), "", "");
 }
 
 /// What running `key`'s command said: a refusal shows under its field.
 pub(crate) fn ran(st: &mut State, key: &'static str, refusal: Option<String>) {
+    if refusal.is_none() {
+        // It reads what is stored again: `90` typed as a current reads `90 mA`.
+        st.fields.remove(key);
+    }
     st.error = refusal.map(|m| (key, m));
 }
 
