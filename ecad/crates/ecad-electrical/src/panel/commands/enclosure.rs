@@ -353,9 +353,10 @@ impl Generic for EnclosureCmd {
             return Ok(Outcome::answer(EnclosureReply { enclosure, changed: false, message: format!("{code}'s enclosure is already so.") }));
         };
         let (label, message) = match &op {
-            Op::CreateEnclosure { enclosure: e, .. } => {
-                (format!("Add enclosure {code}"), format!("Added {code}'s enclosure, {}.", crate::panel::enclosure_description(e).to_lowercase()))
-            }
+            Op::CreateEnclosure { enclosure: e, .. } => (
+                format!("Add enclosure {code}"),
+                format!("Added {code}'s enclosure, {}.", crate::panel::enclosure_description(e).english().to_lowercase()),
+            ),
             _ => (format!("Change enclosure {code}"), format!("Changed {code}'s enclosure.")),
         };
         let mut ops = vec![op];

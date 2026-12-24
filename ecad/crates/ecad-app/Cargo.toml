@@ -41,10 +41,6 @@ craft-ui = { workspace = true }
 craft-window = { workspace = true }
 craft-host = { git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
 
-[build-dependencies]
-# Folds `locales/pending/*.json` into one file the catalogs read.
-serde_json = { workspace = true }
-
 [dev-dependencies]
 # The demo's pages in both canvases (`own::compare`).
 ecad-canvas = { workspace = true, features = ["compare"] }

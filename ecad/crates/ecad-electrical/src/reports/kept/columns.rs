@@ -10,6 +10,7 @@ use ecad_model::Word;
 use ecad_model::objects::fields::FieldId;
 
 use super::ReportModels;
+use crate::checks::Sentence;
 use crate::reports::{BomRow, BomView, CableRow, Cell, EndCell, Group, ReportColumn, WireRow, cuts, ends_text};
 
 ecad_model::word_enum! {
@@ -52,7 +53,7 @@ impl WireColumn {
     pub(crate) fn cell(self, m: &ReportModels, r: &WireRow) -> Cell {
         let style = m.style;
         let end_loc = |e: &EndCell| match (&e.device, &e.location) {
-            (Some(_), None) => Cell { text: "?".into(), flag: Some(format!("{} has no location.", e.text(style).unwrap_or_default())) },
+            (Some(_), None) => Cell::unknown(format!("{} has no location.", e.text(style).unwrap_or_default())),
             (_, Some(l)) => Cell::ok(l.clone()),
             (None, None) => Cell::default(),
         };
@@ -70,11 +71,12 @@ impl WireColumn {
             WireColumn::ToLocation => end_loc(&r.to),
             // The wire's own value or its category's.
             WireColumn::CrossSection => Cell::opt(&r.cross_section, || "No cross-section, and its category gives none.".into()),
-            WireColumn::Colour => Cell::opt(&r.colour.as_deref().map(|c| ecad_model::connectivity::wiring::colour_text(m.colour_style, c)), || {
-                "No colour, and its category gives none.".into()
-            }),
+            WireColumn::Colour => match &r.colour {
+                Some(c) => Cell::said(crate::language::colour(&ecad_model::connectivity::wiring::colour_text(m.colour_style, c))),
+                None => Cell::unknown("No colour, and its category gives none.".into()),
+            },
             WireColumn::Potential => Cell::ok(r.potential.clone().unwrap_or_default()),
-            WireColumn::Category => Cell::ok(r.category.as_ref().map(|c| c.1.clone()).unwrap_or_default()),
+            WireColumn::Category => r.category.as_ref().map(|(id, name)| Cell::said(crate::language::wire_type(id, name))).unwrap_or_default(),
             WireColumn::Cable => Cell::ok(r.cable.clone()),
             WireColumn::Page => Cell::opt(&r.page.as_ref().map(|p| p.text(style)), || "The wire has no route.".into()),
         }
@@ -177,10 +179,12 @@ impl CableColumn {
     pub(crate) fn cell(self, r: &CableRow) -> Cell {
         let loc = |v: &Option<String>| match v {
             Some(l) => Cell::ok(l.clone()),
-            None => Cell { text: "?".into(), flag: Some(r.location_reason.clone().unwrap_or_default()) },
+            None => Cell::unknown(r.location_reason.clone().unwrap_or_default()),
         };
         let dash = |v: &Option<String>| v.clone().unwrap_or_else(|| "\u{2014}".into());
-        let planned = |i: usize| r.planned[i].as_ref().map(|p| format!("{p} (planned)")).unwrap_or_default();
+        let planned = |i: usize| {
+            r.planned[i].as_ref().map(|p| Cell::said(Sentence::new("{location} (planned)").with("location", p.as_str()))).unwrap_or_default()
+        };
         match self {
             CableColumn::Tag => Cell::opt(&r.tag, || "The cable has no tag.".into()),
             CableColumn::Type => Cell::opt(&r.kind, || "The cable has no type.".into()),
@@ -196,9 +200,9 @@ impl CableColumn {
             CableColumn::Length => Cell::ok(r.length.clone().unwrap_or_default()),
             CableColumn::Glands => Cell::ok(format!("{}, {}", dash(&r.glands[0]), dash(&r.glands[1]))),
             CableColumn::Shield => Cell::ok(r.shield.clone().unwrap_or_default()),
-            CableColumn::PlannedFrom => Cell::ok(planned(0)),
-            CableColumn::PlannedTo => Cell::ok(planned(1)),
-            CableColumn::Drawn => Cell::ok(if r.drawn { "yes" } else { "no" }),
+            CableColumn::PlannedFrom => planned(0),
+            CableColumn::PlannedTo => planned(1),
+            CableColumn::Drawn => Cell::word(if r.drawn { "yes" } else { "no" }),
         }
     }
 }
@@ -376,29 +380,25 @@ impl BomColumn {
                 } else {
                     r.qty_text()
                 };
-                if r.overflow { Cell { text: qty, flag: Some("The quantity is too large to add up.".into()) } } else { Cell::ok(qty) }
+                if r.overflow { Cell { flag: Some("The quantity is too large to add up.".into()), ..Cell::ok(qty) } } else { Cell::ok(qty) }
             }
             BomColumn::Field(BomField::OrderQty) => {
-                let text = r.order_printed();
                 let changed = r.order_changed().map(|_| "The Qty is not the one this Order qty was typed for.".to_string());
-                Cell { text, flag: changed }
+                Cell { flag: changed, ..Cell::said(r.order_printed()) }
             }
-            BomColumn::Field(BomField::Unit) => Cell::ok(r.unit_text()),
+            BomColumn::Field(BomField::Unit) => Cell::said(r.unit_said()),
             BomColumn::Field(BomField::Tags) => Cell::ok(r.tags.join(", ")),
             BomColumn::Field(BomField::Line) => Cell::ok(match (r.line, r.item) {
                 (Some(n), _) => n.to_string(),
                 (None, true) => String::new(),
                 (None, false) => "0".into(),
             }),
-            BomColumn::Field(BomField::Description) => {
-                let description = if csv { r.description_said() } else { r.description_text() };
-                Cell::ok(description.unwrap_or_default())
-            }
+            BomColumn::Field(BomField::Description) => Cell::said(if csv { r.description_words() } else { r.description_shown() }),
             BomColumn::Field(BomField::Maker) => Cell::opt(&r.maker, || format!("{who} has no {}.", FieldId::PartMaker.label())),
             BomColumn::Field(BomField::PartNumber) => Cell::opt(&r.part_number, || format!("{who} has no {}.", FieldId::PartNumber.label())),
             BomColumn::Field(BomField::ArticleNumber) => Cell::agreed(r.article.as_ref()),
             BomColumn::Field(BomField::Supplier) => Cell::agreed(r.supplier.as_ref()),
-            BomColumn::Field(BomField::Consumable) => Cell::ok(if r.consumable() { "yes" } else { "" }),
+            BomColumn::Field(BomField::Consumable) => Cell::word(if r.consumable() { "yes" } else { "" }),
             BomColumn::Field(BomField::StockLength) => Cell::ok(r.stock.as_ref().map(|s| s.length.to_string()).unwrap_or_default()),
             BomColumn::Field(BomField::CutLengths) => Cell::ok(r.stock.as_ref().map(cuts::Stock::lengths_text).unwrap_or_default()),
             BomColumn::Rating(w) => Cell::agreed(r.ratings.iter().find(|(x, _)| *x == w).map(|(_, v)| v)),

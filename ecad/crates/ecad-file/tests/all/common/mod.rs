@@ -766,6 +766,9 @@ pub(crate) fn fixture() -> Fixture {
     for (key, value) in [("note", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {
         f.commit("Set property", vec![Op::SetProperty { object: ObjectRef::Device(c1), key: key.into(), before: None, after: Some(value.into()) }]);
     }
+    // The language its pages print in, not the default.
+    let german = Op::SetProperty { object: ObjectRef::Project, key: "print.language".into(), before: None, after: Some("german".into()) };
+    f.commit("Drawing language", vec![german]);
     let at = f.ledger.head();
     f.commit("Name version", vec![Op::NameVersion { name: ecad_model::PointName::version("review-1").unwrap(), at, description: None }]);
     f.time += 1000;

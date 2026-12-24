@@ -403,8 +403,8 @@ another way than the page, a row lists every number its part has there (`7, 19`)
   description, maker, part_number, supplier, article, qty, unit` (**Item**, **Tag**, **Description**, **Manufacturer**, **Manufacturer Part
   No**, **Supplier**, **Supplier Part No**, **Qty**, **Unit**: `m`, `each`, `pack of 10`); `location` and `function`
   can be added. Each word once, and `description` among them (it takes the width the others leave). A drawing pack's
-  set without supplier and unit: `tag, description, maker, part_number, article, qty`. The headings are English words
-  the translation system takes, and a field renamed in Settings ▸ Checks heads its column by that name (so
+  set without supplier and unit: `tag, description, maker, part_number, article, qty`. The headings are ECAD's words in the
+  [drawing language](pages.md#drawing-language), and a field renamed in Settings ▸ Checks heads its column by that name (so
   Manufacturer Part No can read Reference).
 - **BOM page grouped by:** `location` (the default), `function`, `type` (the device group) or `none` (one table). The
   [Consumables](#consumables) follow in a group of their own, then what has no part, whatever the grouping.

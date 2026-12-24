@@ -16,6 +16,7 @@
 use crate::CmdError;
 use std::collections::BTreeSet;
 
+use crate::language::Language;
 use crate::symbols::StarterKey;
 use ecad_model::objects::plc::{ChannelKind, Drive, DriveKind, PlcType as Stated, Signal};
 use ecad_model::{DeviceId, Document, Op};
@@ -387,7 +388,7 @@ pub(crate) fn type_words(doc: &Document, c: DeviceId) -> String {
         Some(t) => {
             let m = edit::module_of(doc, c);
             let signals = m.into_iter().flat_map(|m| (0..m.channel_count()).filter_map(|i| m.signal_of(i)));
-            summary(t, &type_name_of(doc, c, t), has_channels(doc, c), signals)
+            summary(Language::English, t, &type_name_of(doc, c, t), has_channels(doc, c), signals)
         }
         None => "?".into(),
     }
@@ -395,7 +396,7 @@ pub(crate) fn type_words(doc: &Document, c: DeviceId) -> String {
 
 /// What a slot of type `ty`, called `name`, is and has: `DI 16` when all its channels are of its type's kind, else how
 /// many of each kind (`4 DI, 2 DQ, 2 AI`), after its name where that says more than its channels do (`Safety logic, 8 DI`).
-pub(crate) fn summary<'a>(ty: CardType, name: &str, has_channels: bool, signals: impl IntoIterator<Item = &'a Signal>) -> String {
+pub(crate) fn summary<'a>(lang: Language, ty: CardType, name: &str, has_channels: bool, signals: impl IntoIterator<Item = &'a Signal>) -> String {
     let counts = crate::plc::signals::kind_counts(signals);
     let own = ty.first_signal().map(|s| s.kind());
     match counts.as_slice() {
@@ -403,8 +404,8 @@ pub(crate) fn summary<'a>(ty: CardType, name: &str, has_channels: bool, signals:
         [] if own.is_some() => format!("{name} 0"),
         [] => name.to_string(),
         [(kind, n)] if own == Some(*kind) => format!("{name} {n}"),
-        _ if own.is_some() || ty == CardType::Mixed => crate::plc::signals::counts_words(&counts),
-        _ => format!("{name}, {}", crate::plc::signals::counts_words(&counts)),
+        _ if own.is_some() || ty == CardType::Mixed => crate::plc::signals::counts_in(lang, &counts),
+        _ => format!("{name}, {}", crate::plc::signals::counts_in(lang, &counts)),
     }
 }
 

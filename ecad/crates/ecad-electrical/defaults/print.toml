@@ -20,3 +20,4 @@
 "tags.designation" = "prefixed"
 "revisions.page.order" = "newest"
 "print.date_format" = "iso"
+"print.language" = "english"

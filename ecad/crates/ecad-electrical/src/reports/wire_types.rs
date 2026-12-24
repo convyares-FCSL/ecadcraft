@@ -15,6 +15,7 @@ use ecad_model::objects::fields::FieldId;
 use ecad_model::{Document, StyleRef, WireId, Word};
 
 use super::{Cell, Qty, ReportColumn, Table, WireRow};
+use crate::checks::Sentence;
 use crate::locations::natural_key;
 
 /// Whether `w` is a wire to cut from a reel: not a core of a cable, nor a run of a busbar.
@@ -32,8 +33,8 @@ pub(crate) fn up_to_half(metres: f64) -> Qty {
 /// One row of the wire-type list.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WireTypeRow {
-    /// The type's name; `None` for the wires with no type.
-    pub wire_type: Option<String>,
+    /// The type, and its name; `None` for the wires with no type.
+    pub wire_type: Option<(StyleRef, String)>,
     pub description: String,
     pub maker: String,
     pub part_number: String,
@@ -52,7 +53,7 @@ pub struct WireTypeRow {
 
 impl WireTypeRow {
     /// The Run length cell: `12.5`, `12.5 + 3 without length`, `3 without length`.
-    pub fn length_text(&self) -> String {
+    pub fn length_text(&self) -> Sentence {
         super::cable_types::length_text(self.length, self.wires.len(), self.without_length)
     }
 }
@@ -79,7 +80,7 @@ pub fn rows<'a>(doc: &Document, wires: impl IntoIterator<Item = &'a WireRow>) ->
             }
             let metres = metres.qty();
             WireTypeRow {
-                wire_type: ty.as_ref().map(|id| ecad_model::registry::styles::name(doc, catalogue, id)),
+                wire_type: ty.as_ref().map(|id| (id.clone(), ecad_model::registry::styles::name(doc, catalogue, id))),
                 description: text("description"),
                 maker: text("maker"),
                 part_number: text("part_number"),
@@ -92,7 +93,9 @@ pub fn rows<'a>(doc: &Document, wires: impl IntoIterator<Item = &'a WireRow>) ->
             }
         })
         .collect();
-    out.sort_by_cached_key(|r| (r.wire_type.is_none(), r.wire_type.as_deref().map(natural_key), natural_key(&r.size), r.colour.clone()));
+    out.sort_by_cached_key(|r| {
+        (r.wire_type.is_none(), r.wire_type.as_ref().map(|(_, name)| natural_key(name)), natural_key(&r.size), r.colour.clone())
+    });
     out
 }
 
@@ -114,18 +117,21 @@ ecad_model::word_enum! {
 
 impl WireTypeColumn {
     /// Its cell of row `r`.
-    pub(crate) fn text(self, r: &WireTypeRow) -> String {
-        match self {
-            WireTypeColumn::WireType => r.wire_type.clone().unwrap_or_else(|| "(no type)".into()),
+    pub(crate) fn cell(self, r: &WireTypeRow) -> Cell {
+        Cell::ok(match self {
+            WireTypeColumn::WireType => match &r.wire_type {
+                Some((id, name)) => return Cell::said(crate::language::wire_type(id, name)),
+                None => return Cell::word("(no type)"),
+            },
             WireTypeColumn::Description => r.description.clone(),
             WireTypeColumn::Maker => r.maker.clone(),
             WireTypeColumn::PartNumber => r.part_number.clone(),
             WireTypeColumn::Size => r.size.clone(),
-            WireTypeColumn::Colour => r.colour.clone(),
+            WireTypeColumn::Colour => return Cell::said(crate::language::colour(&r.colour)),
             WireTypeColumn::Wires => r.wires.len().to_string(),
-            WireTypeColumn::RunLength => r.length_text(),
+            WireTypeColumn::RunLength => return Cell::said(r.length_text()),
             WireTypeColumn::Estimate => r.estimate.map(|q| q.to_string()).unwrap_or_default(),
-        }
+        })
     }
 
     /// Its width on A3 in millimetres; Description takes what is left.
@@ -182,5 +188,5 @@ impl ReportColumn for WireTypeColumn {
 
 /// `rows` as a table, for the window and the CSV.
 pub(crate) fn table(rows: &[WireTypeRow]) -> Table {
-    Table::of_columns(WireTypeColumn::ALL, rows, |c, r| Cell::ok(c.text(r)))
+    Table::of_columns(WireTypeColumn::ALL, rows, |c, r| c.cell(r))
 }

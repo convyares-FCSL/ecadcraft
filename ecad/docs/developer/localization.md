@@ -50,9 +50,10 @@ That check needs a procedural macro, and a procedural macro must live in a crate
 on no workspace crate and only on `proc-macro2`, `quote`, `syn` and `serde_json`, and only crates that call
 `tr!` depend on it. `cargo xtask layers` checks both.
 
-A procedural macro is not told when a file it read changes. `ecad-app` tracks the catalog itself: `text.rs`
-embeds `en.json` with `include_str!`, and `build.rs` names `locales/` with `rerun-if-changed`, so editing
-`en.json` or a pending file rebuilds `ecad-app` and checks every `tr!` again. The macro crate's doctests show a
+A procedural macro is not told when a file it read changes. `ecad-app` tracks the catalog itself: its
+`build.rs` names `locales/` with `rerun-if-changed`, so editing
+`en.json` or a pending file rebuilds `ecad-app` and checks every `tr!` again. The catalogs themselves are read in
+`ecad-electrical` (`language::catalog`), which prints with them too, so its `build.rs` names `locales/` as well. The macro crate's doctests show a
 good call compiling and a bad id or placeholder failing to compile.
 
 ## Adding or changing a message
@@ -128,8 +129,8 @@ of it is stored in the `.ecad`: it is built when the check is and rendered when 
 The template is also the **catalog key**. `ecad_app::text::said(&sentence)` finds the message with that English
 (`checks.which.*`, or the one message that carries the same text) and fills it from the values, so a translation can
 reorder the placeholders. With no message the sentence reads in English, and a test fails first:
-`settings::sentences` reads every `Sentence::new("…")` and `Fill::Word("…")` literal in `ecad-electrical` and
-requires a message in French and German with the same placeholders. So a feature that adds a check sentence adds
+`settings::sentences` reads every `Sentence::new("…")`, `Fill::Word("…")` and `.say("…")` literal in `ecad-electrical` and
+`ecad-engine` and requires a message in French and German with the same placeholders. So a feature that adds a check sentence adds
 its message, `{locale: {id: text}}` as always, to its pending file (id `checks.which.<what it says>`).
 
 What is still written in English as a value: names Core derives with an English word in them (`Cable C1`, `wire`),
@@ -175,9 +176,33 @@ row by word width, and a form label in Settings wraps. A text field is not count
 the Settings pages still do at a laptop's width in English (the Pages tab's lists, the Project page's numbering rows) is
 on the Later list; German and French must not add to it.
 
-What is written to a file or printed does not depend on the UI language: the CSV of a report and the Print Book PDF are
-Core's English with an English or a German UI (`settings::languages`, which compares what each PDF page draws). The
-screen's headings follow the UI language; a project drawing-language setting is for 0.2.8.
+What is written to a file or printed does not depend on the UI language: the CSV of a report and the Print Book PDF are the
+same with an English or a German UI (`settings::languages`, which compares what each PDF page draws). The screen's headings
+follow the UI language. A page and a file follow the project's **drawing language** (below).
+
+## The drawing language
+
+`ecad_electrical::language` holds it. `Language::of(doc)` reads the project's `print.language`, and whoever writes a word
+on a page passes it on as a value: there is no language of the thread or the process there, so two open projects print
+each in their own.
+
+| Call | For |
+| --- | --- |
+| `lang.say("Qty")` | a word or a heading of ECAD's own |
+| `lang.said(&Sentence::new("{n} packs of {size}")…)` | words with values in them, as a check's sentence |
+| `lang.own(doc, &ENTRY)` | a setting's text: translated only while nobody set it |
+| `lang.described(&descriptions)` | a location's or function's descriptions, one per language: this language's, else the first |
+| `lang.table(table)` | a report's table on its way to a CSV: its headings and the cells that carry a `Sentence` |
+
+A kept report row holds English beside the `Sentence` it came from, and the page or the file says the sentence; so the rows
+an agent reads stay English, and text a person typed, which has no sentence, is never looked up. To print a new word,
+write it through one of these and add its message in German and French.
+
+The words come from the same catalogs as the app's. A message whose id starts with `printed.` is worded for a page, and a
+page takes it before any other message with that English: "Item" over a BOM column is "Pos." there and "Element" in a
+panel. The app shows such a message only where it has none of its own with that English.
+`settings::sentences` requires a message for each literal, and `settings::drawing_language` prints the demo in German and
+lists what is still English.
 
 ## Translations and the review sheet
 

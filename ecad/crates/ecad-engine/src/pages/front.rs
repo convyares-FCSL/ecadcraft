@@ -7,6 +7,8 @@ use ecad_model::{DefinitionId, Document, Primitive, Pt};
 
 use crate::convert::kind_for_primitive;
 use crate::pages::frame::{FrameInput, Part};
+use ecad_electrical::checks::Sentence;
+use ecad_electrical::language::Language;
 use ecad_electrical::pages::frames::LABEL_ACI;
 use ecad_electrical::pages::front::*;
 use ecad_model::look::TextDraw;
@@ -209,11 +211,12 @@ pub(crate) fn cover(doc: &Document, input: &FrameInput, x0: f64) -> (Vec<Part>, 
     let small = sized("front.cover.body");
     let caption = sized("front.cover.column_head");
     let on = |b: Block| b.on(doc);
+    let lang = Language::of(doc);
     let prop = |k: &str| ecad_electrical::pages::frames::project_text(doc, k).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
 
     // Heading and customer line, centred.
     let title_text = prop(ecad_electrical::pages::frames::TITLE).unwrap_or_default();
-    let heading = ecad_model::registry::resolve(doc, &ecad_electrical::defaults::pages::HEADING, ecad_model::registry::Scope::project()).text();
+    let heading = lang.own(doc, &ecad_electrical::defaults::pages::HEADING);
     let heading = heading.trim();
     let heading = if heading.eq_ignore_ascii_case(ecad_electrical::defaults::pages::NO_HEADING) { "" } else { heading };
     let line = match (title_text.is_empty(), heading.is_empty()) {
@@ -237,7 +240,7 @@ pub(crate) fn cover(doc: &Document, input: &FrameInput, x0: f64) -> (Vec<Part>, 
         let mut x = bl;
         if on(Block::Notes) {
             let rect = (x, bottom, x + half, top);
-            let mut yy = title(&mut d, rect, "Notes", heading_draw, s);
+            let mut yy = title(&mut d, rect, lang.say("Notes"), heading_draw, s);
             for (i, n) in notes_list.iter().enumerate() {
                 if yy < bottom + 2.0 * s {
                     break;
@@ -250,28 +253,28 @@ pub(crate) fn cover(doc: &Document, input: &FrameInput, x0: f64) -> (Vec<Part>, 
         }
         if on(Block::WireColours) {
             let rect = (x, bottom, x + half, top);
-            let mut yy = title(&mut d, rect, "Wire colours", heading_draw, s);
+            let mut yy = title(&mut d, rect, lang.say("Wire colours"), heading_draw, s);
             if wires.is_empty() {
-                d.text((x + 4.0 * s, yy), small, "No wires yet.", HAlign::Left, Some(LABEL_ACI), Some(half - 8.0 * s));
+                d.text((x + 4.0 * s, yy), small, lang.say("No wires yet."), HAlign::Left, Some(LABEL_ACI), Some(half - 8.0 * s));
             }
             for w in &wires {
                 if yy < bottom + 2.0 * s {
                     break;
                 }
                 swatch(&mut d, (x + 4.0 * s, yy), 9.0 * s, 3.0 * s, w.colour.as_ref());
-                d.text((x + 17.0 * s, yy), small, &w.text(), HAlign::Left, None, Some(half - 21.0 * s));
+                d.text((x + 17.0 * s, yy), small, &w.text(lang), HAlign::Left, None, Some(half - 21.0 * s));
                 yy -= line_h;
             }
-            outline(&mut d, rect, DERIVED_ACI, "from wire categories", caption);
+            outline(&mut d, rect, DERIVED_ACI, lang.say("from wire categories"), caption);
         }
         y = bottom - gap;
     }
     if on(Block::SymbolLegend) {
         let rect = (bl, y - legend_h, br, y);
         let used = cells.iter().filter(|c| matches!(c, Cell::Symbol(..))).count();
-        let yy = title(&mut d, rect, "Symbol legend", heading_draw, s);
+        let yy = title(&mut d, rect, lang.say("Symbol legend"), heading_draw, s);
         if cells.is_empty() {
-            d.text((bl + 4.0 * s, yy), small, "No symbols yet.", HAlign::Left, Some(LABEL_ACI), Some(br - bl));
+            d.text((bl + 4.0 * s, yy), small, lang.say("No symbols yet."), HAlign::Left, Some(LABEL_ACI), Some(br - bl));
         }
         let col_w = (br - bl - 8.0 * s) / columns as f64;
         for (i, c) in cells.iter().take(take).enumerate() {
@@ -282,16 +285,23 @@ pub(crate) fn cover(doc: &Document, input: &FrameInput, x0: f64) -> (Vec<Part>, 
                 Cell::Symbol(id, _) => symbol(&mut d, doc, *id, cell),
                 m => mark(&mut d, m, cell),
             }
-            let name = legend.get(i).map_or_else(|| c.name().to_string(), |(_, r)| r.label.clone());
+            let name = legend.get(i).map_or_else(|| c.name(lang), |(_, r)| r.label.clone());
             d.text((cx + cw + 4.0 * s, cy), small, &name, HAlign::Left, None, Some(col_w - cw - 6.0 * s));
         }
         if take < cells.len() {
             let i = take;
             let cx = bl + 4.0 * s + col_w * (i % columns) as f64;
             let cy = yy + line_h / 2.0 - row_h * (i / columns) as f64 - row_h / 2.0;
-            d.text((cx, cy), small, &format!("and {} more", cells.len() - take), HAlign::Left, Some(LABEL_ACI), Some(col_w));
+            d.text(
+                (cx, cy),
+                small,
+                &lang.said(&Sentence::new("and {n} more").with("n", cells.len() - take)),
+                HAlign::Left,
+                Some(LABEL_ACI),
+                Some(col_w),
+            );
         }
-        outline(&mut d, rect, DERIVED_ACI, &format!("symbols used in this project · {used}"), caption);
+        outline(&mut d, rect, DERIVED_ACI, &lang.said(&Sentence::new("symbols used in this project · {n}").with("n", used)), caption);
         y -= legend_h + gap;
     }
     if row3 > 0.0 {
@@ -300,7 +310,7 @@ pub(crate) fn cover(doc: &Document, input: &FrameInput, x0: f64) -> (Vec<Part>, 
         let third = (br - bl - gap) / 3.0;
         if on(Block::Revisions) {
             let rect = (bl, bottom, bl + 2.0 * third + gap / 2.0, top);
-            let mut yy = title(&mut d, rect, "Revisions", heading_draw, s);
+            let mut yy = title(&mut d, rect, lang.say("Revisions"), heading_draw, s);
             let (x0, x1) = (rect.0 + 4.0 * s, rect.2 - 4.0 * s);
             // Rev 15, Description 120, By 40, Date 40 on A3, the description taking what is left.
             let fixed = [15.0 * s, 0.0, 40.0 * s, 40.0 * s];
@@ -309,14 +319,14 @@ pub(crate) fn cover(doc: &Document, input: &FrameInput, x0: f64) -> (Vec<Part>, 
             let heads = ["Rev", "Description", "By", "Date"];
             let mut x = x0;
             for (h, w) in heads.iter().zip(widths) {
-                d.text((x + 1.0 * s, yy), caption, h, HAlign::Left, Some(LABEL_ACI), Some(w - 2.0 * s));
+                d.text((x + 1.0 * s, yy), caption, lang.say(h), HAlign::Left, Some(LABEL_ACI), Some(w - 2.0 * s));
                 x += w;
             }
             yy -= 3.0 * s;
             d.line((x0, yy), (x1, yy));
             yy -= line_h / 2.0;
             if revs.is_empty() {
-                d.text((x0 + 1.0 * s, yy), small, "No revisions issued yet.", HAlign::Left, Some(LABEL_ACI), Some(x1 - x0));
+                d.text((x0 + 1.0 * s, yy), small, lang.say("No revisions issued yet."), HAlign::Left, Some(LABEL_ACI), Some(x1 - x0));
             }
             // Oldest first, ending at the newest.
             for rv in revs.iter().rev() {
@@ -329,11 +339,11 @@ pub(crate) fn cover(doc: &Document, input: &FrameInput, x0: f64) -> (Vec<Part>, 
                 d.line((x0, yy - line_h / 2.0), (x1, yy - line_h / 2.0));
                 yy -= line_h;
             }
-            outline(&mut d, rect, DERIVED_ACI, "from History", caption);
+            outline(&mut d, rect, DERIVED_ACI, lang.say("from History"), caption);
         }
         if on(Block::StructureCodes) {
             let rect = (bl + 2.0 * third + gap * 1.5, bottom, br, top);
-            let yy = title(&mut d, rect, "Structure codes", heading_draw, s);
+            let yy = title(&mut d, rect, lang.say("Structure codes"), heading_draw, s);
             let cw = (rect.2 - rect.0 - 8.0 * s) / 2.0;
             for (j, list) in [&codes.0, &codes.1].into_iter().enumerate() {
                 let x = rect.0 + 4.0 * s + cw * j as f64;
@@ -341,7 +351,7 @@ pub(crate) fn cover(doc: &Document, input: &FrameInput, x0: f64) -> (Vec<Part>, 
                     d.text((x, yy - line_h * i as f64), small, c, HAlign::Left, None, Some(cw - 2.0 * s));
                 }
             }
-            outline(&mut d, rect, DERIVED_ACI, "from functions and locations", caption);
+            outline(&mut d, rect, DERIVED_ACI, lang.say("from functions and locations"), caption);
         }
     }
     (d.out, fit)

@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 use ecad_model::document::project::ChecksLeftOut;
 use ecad_model::{Document, Op, Transaction};
 
-use crate::checks::{Check, Listed, Severity};
+use crate::checks::{Check, Listed, Sentence, Severity};
 use crate::reports::{Cell, Table};
 
 ecad_model::word_enum! {
@@ -186,11 +186,12 @@ pub fn left_out_words(left: &ChecksLeftOut) -> Option<String> {
 /// `checks.csv`: `Severity, Group, Kind, Where, What, Accepted, Ignored, Reason`: the open rows by group, then the ignored
 /// ones, then a line for each check that is off and each potential left out.
 pub fn checks_table(doc: &Document, listed: &Listed, left: &ChecksLeftOut, accepted: bool) -> Table {
-    let cell = |t: &str| Cell { text: t.to_string(), flag: None };
-    let line = |c: &Check, acc: &str, ignored: &str, reason: &str| {
+    let word = Cell::word;
+    let line = |c: &Check, acc: &'static str, ignored: &'static str, reason: &str| {
         let g = group_of(c);
-        let cells = [c.severity().name(), g.words(), c.kind.words(), &c.locator(doc), &c.which(), acc, ignored, reason].map(cell).to_vec();
-        (g, cells)
+        let which = Cell::said(c.said.clone());
+        let head = [word(c.severity().name()), word(g.words()), word(c.kind.words()), Cell::ok(c.locator(doc)), which];
+        (g, head.into_iter().chain([word(acc), word(ignored), Cell::ok(reason)]).collect::<Vec<_>>())
     };
     let mut out: Vec<(Group, Vec<Cell>)> =
         listed.open.iter().map(|c| line(c, if accepted && c.severity() == Severity::Error { "yes" } else { "" }, "", "")).collect();
@@ -199,10 +200,12 @@ pub fn checks_table(doc: &Document, listed: &Listed, left: &ChecksLeftOut, accep
     ignored.sort_by_key(|(g, _)| *g);
     out.extend(ignored);
     let mut rows: Vec<Vec<Cell>> = out.into_iter().map(|(_, r)| r).collect();
-    rows.extend(left.off.iter().map(|k| [k.severity().name(), "", k.words(), "", "This check is off", "", "", ""].map(cell).to_vec()));
+    rows.extend(left.off.iter().map(|k| [k.severity().name(), "", k.words(), "", "This check is off", "", "", ""].map(word).to_vec()));
     rows.extend(left.potentials.iter().map(|p| {
-        let what = format!("{p} is left out of the checks on supplies and joins");
-        ["", "", "Potential not checked", "", what.as_str(), "", "", ""].map(cell).to_vec()
+        let what = Sentence::new("{potential} is left out of the checks on supplies and joins").with("potential", p.as_str());
+        let mut row = ["", "", "Potential not checked", "", "", "", "", ""].map(word);
+        row[4] = Cell::said(what);
+        row.to_vec()
     }));
     Table { names: Vec::new(), headers: vec!["Severity", "Group", "Kind", "Where", "What", "Accepted", "Ignored", "Reason"], rows }
 }

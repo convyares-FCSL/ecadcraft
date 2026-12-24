@@ -22,7 +22,7 @@ fn terminals(h: &mut H, location: &str, n: u32) -> String {
 fn rows(h: &mut H, g: Group, pn: &str) -> Vec<(String, String, String)> {
     let of = bom(h, g).into_iter().filter(|r| r.part_number.as_deref() == Some(pn));
     let whose = |r: &BomRow| r.location.clone().filter(|_| g == Group::Location).unwrap_or_default();
-    of.map(|r| (whose(&r), r.qty_text(), r.order_printed())).collect()
+    of.map(|r| (whose(&r), r.qty_text(), r.order_printed().english())).collect()
 }
 
 /// The row of part `pn` as a command names it.
@@ -49,7 +49,7 @@ fn three(a: &str, b: &str, c: &str) -> (String, String, String) {
 /// Row TB-1's Order qty by location, and the lines its cell offers.
 fn offered(h: &mut H) -> (String, Vec<String>) {
     let row = bom(h, Group::Location).into_iter().find(|r| r.part_number.as_deref() == Some("TB-1")).expect("the part's row");
-    (row.order_printed(), row.order_choices().into_iter().map(|(_, words)| words).collect())
+    (row.order_printed().english(), row.order_choices().into_iter().map(|(_, words)| words).collect())
 }
 
 fn sold_in(h: &mut H, item: &str, pack: Value) {

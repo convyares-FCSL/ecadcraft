@@ -185,7 +185,8 @@ the revisions are in **Release ▸ Revisions** and in History.
   is, and where its value comes from, level by level.
 - **Settings ▸ Appearance ▸ Interface language** picks the language of the whole interface: Auto (this
   computer's language when ECAD has it, else English), English, Français or Deutsch. It changes at once, with
-  no restart, and the project is not touched. `ui.language auto|en|fr|de` in the Text panel's Commands tab does
+  no restart, and the project is not touched: what it prints follows its own
+  [drawing language](pages.md#drawing-language). `ui.language auto|en|fr|de` in the Text panel's Commands tab does
   the same. The French and German are first drafts that no one has checked yet; any text without a
   translation shows in English. The Checks list's kinds and counts and the History steps follow the language; a check
   that says a sentence of its own (a connector's halves, a rating's values) and the names a person typed stay as

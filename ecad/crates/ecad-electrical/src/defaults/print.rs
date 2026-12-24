@@ -348,6 +348,7 @@ pub static ENTRIES: &[&Entry] = &[
     &REVISION_PENDING,
     &REVISION_ORDER,
     &DATE_FORMAT,
+    &crate::language::LANGUAGE,
     &CONTINUATION_NUMBERS,
     &MISSING_MARK,
     &MISSING_BOX_INSET,

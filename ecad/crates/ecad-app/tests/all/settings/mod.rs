@@ -1,5 +1,6 @@
 pub(crate) mod catalogs;
 pub(crate) mod checks;
+pub(crate) mod drawing_language;
 pub(crate) mod functions_locations;
 pub(crate) mod languages;
 mod menus_in_every_language;

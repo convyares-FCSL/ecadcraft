@@ -1,6 +1,7 @@
 //! Tag numbering and the words about a device.
 
 use super::*;
+use crate::checks::Sentence;
 use crate::commands::names::DeviceOrHalf;
 
 /// The highest number each tag prefix has had, from the project's history.
@@ -210,7 +211,13 @@ pub fn description(doc: &Document, c: DeviceId) -> String {
 /// the first symbol it is drawn with: what a device with no description is shown as, worked out when shown and
 /// never stored.
 pub fn symbol_name(doc: &Document, c: DeviceId) -> Option<String> {
-    let named = |d: &Definition| symbols::catalogue::of_definition(d).map_or_else(|| d.name.to_string(), |s| s.name.to_string());
+    symbol_words(doc, c).map(|w| w.english())
+}
+
+/// [`symbol_name`] as words: a built-in symbol's name is ECAD's, any other is as a person typed it.
+pub(crate) fn symbol_words(doc: &Document, c: DeviceId) -> Option<Sentence> {
+    let named =
+        |d: &Definition| symbols::catalogue::of_definition(d).map_or_else(|| Sentence::subject(d.name.to_string()), |s| Sentence::new(s.name));
     let own = doc.devices().get(&c).and_then(|x| x.definition).and_then(|d| doc.definitions().get(&d));
     own.map(named).or_else(|| doc.representations_of(Subject::Device(c)).find_map(|(_, r)| rep_definition(doc, r).map(|(d, _)| named(d))))
 }
