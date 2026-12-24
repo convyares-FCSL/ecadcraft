@@ -168,6 +168,10 @@ pub struct BlockPlan {
     /// The bridge group (1, 2… per strip) it is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bridge_group: Option<usize>,
+    /// Every wire bridge it is on, with the clamps its wires land on: a terminal that breaks the circuit may be on one at
+    /// each clamp.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bridges: Vec<BridgePlan>,
     /// Where it is drawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<String>,
@@ -179,6 +183,15 @@ pub struct BlockPlan {
     /// With accessories: the jumper bars that run on this row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jumper_bars: Option<Vec<RowJumperBar>>,
+}
+
+/// A wire bridge a terminal block is on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct BridgePlan {
+    /// Its group (1, 2… per strip).
+    pub group: usize,
+    /// The clamps its wires land on.
+    pub clamps: Vec<u8>,
 }
 
 /// One wire on a clamp of a terminal block.
@@ -309,7 +322,8 @@ pub fn block_plan(r: &BlockRow, style: ecad_model::ReferenceStyle) -> BlockPlan 
         rating: r.rating.clone(),
         internal_bridge: r.internal_bridge,
         clamps: r.clamps.iter().map(|v| v.iter().map(side).collect()).collect(),
-        bridge_group: r.bridge_group,
+        bridge_group: r.bridges.first().map(|b| b.group),
+        bridges: r.bridges.iter().map(|b| BridgePlan { group: b.group, clamps: b.clamps.iter().copied().collect() }).collect(),
         place: r.place.as_ref().map(|p| p.text(style)),
         editable,
         marker: None,

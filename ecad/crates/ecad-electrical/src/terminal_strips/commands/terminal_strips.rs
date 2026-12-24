@@ -621,6 +621,7 @@ pub(crate) const PLAN_FIELDS: &[(FieldGroup, &str, bool, Option<&str>)] = &[
     (FieldGroup::Strip, "internal_bridge", false, None),
     (FieldGroup::Strip, "breaks", false, None),
     (FieldGroup::Strip, "bridge_group", false, None),
+    (FieldGroup::Strip, "bridges", false, None),
     (FieldGroup::Strip, "marker", true, Some("accessory")),
     (FieldGroup::Either, "place", false, None),
     (FieldGroup::Either, "connection_point", false, None),

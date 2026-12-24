@@ -167,9 +167,13 @@ fn plan_rows(s: &StripData, accessories: bool, style: ecad_model::ReferenceStyle
                         *slot = Some(Lane { on: *on, up: l.rows().is_some_and(|r| i > r.0), down: l.rows().is_some_and(|r| i < r.1) });
                     }
                 }
-                // The bridge group; where the terminal breaks the net, the clamp each bar is on.
-                let clamps = s.bar_clamps(i).map(|clamps| tr!("terminal_strips.plan.on_clamp", clamps = clamps));
-                let text = r.bridge_group.map(|g| format!("\u{25cf} {g}")).into_iter().chain(clamps).collect::<Vec<_>>().join(" ");
+                // Where the terminal breaks the net, the clamp each bar is on; then the bridges, each with its clamp there.
+                let on_clamp = |clamps: String| tr!("terminal_strips.plan.on_clamp", clamps = clamps);
+                let bridge = |(g, clamps): (usize, Option<String>)| match clamps {
+                    Some(c) => format!("\u{25cf} {g} {}", on_clamp(c)),
+                    None => format!("\u{25cf} {g}"),
+                };
+                let text = s.bar_clamps(i).map(on_clamp).into_iter().chain(r.bridge_clamps().map(bridge)).collect::<Vec<_>>().join(" ");
                 out.push(PlanRow::Block {
                     tag: s.tag.clone(),
                     bars: at.iter().filter(|(_, on)| *on).map(|(l, _)| l.n).collect(),

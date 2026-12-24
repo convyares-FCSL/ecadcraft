@@ -299,6 +299,11 @@ fn labels_of(text: &str, order: &[String]) -> Result<Vec<String>, CmdError> {
     Ok(jumper_bar_labels(&jumper_bars::parse(text)?, order))
 }
 
+/// Whether a jumper bar's text writes a clamp out (`1.1/1-3.1/1`).
+fn names_clamp(text: &str) -> bool {
+    text.split([',', '-']).any(|end| matches!(jumper_bars::split_level(end.trim()), Ok((_, Some((_, Some(_)))))))
+}
+
 /// The next free jumper bar number on a strip.
 fn next_jumper_bar(strip: &TerminalStrip) -> Option<u32> {
     let high = strip.jumper_bars.keys().copied().filter(|n| *n <= jumper_bars::MAX_JUMPER_BAR).max().unwrap_or(0);
@@ -426,14 +431,18 @@ pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPl
         let typed = input.positions.as_deref().map(|v| stored(doc, c, v)).transpose()?;
         if let Some(t) = typed.clone().filter(mixed) {
             cross = Some(t);
+        } else if let Some(t) = typed.as_ref().filter(|_| mixed(&parsed)) {
+            level = t.level().unwrap_or(1);
         } else if mixed(&parsed) {
             return Err(CmdError::refused(format!(
                 "Jumper bar {tag} {cur_text} joins more than one level or clamp; give all its positions, or delete it and draw it again."
             )));
         }
-        // A clamp typed is the clamp it moves to.
+        // A clamp typed is the clamp it moves to: clamp 1 too, which the text read leaves out; no clamp typed keeps it.
         if let Some(typed) = typed.and_then(|t| t.point().flatten()) {
             point = Some(typed);
+        } else if input.positions.as_deref().is_some_and(names_clamp) {
+            point = None;
         }
         let mut next = cur.clone();
         if let Some(v) = input.positions.as_deref().filter(|_| cross.is_none()) {
