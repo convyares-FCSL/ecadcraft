@@ -69,7 +69,7 @@ pub(crate) fn click(h: &mut H, p: Pos2) {
     press(h, p, false);
 }
 
-fn row(h: &H, tag: &str) -> Pos2 {
+pub(crate) fn row(h: &H, tag: &str) -> Pos2 {
     let is = |n: &egui_kittest::Node<'_>| n.accesskit_node().label().is_some_and(|l| l.starts_with(&format!("Device {tag}: ")));
     let found = h.query_all_by_role(eframe::egui::accesskit::Role::Button).find(is);
     found.unwrap_or_else(|| panic!("{tag}")).rect().center()

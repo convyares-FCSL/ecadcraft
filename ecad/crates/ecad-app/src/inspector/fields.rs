@@ -30,67 +30,8 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
         });
         return;
     }
-    let mut commit: Option<String> = None;
-    let (mut typing, mut typed_here, mut ended) = (None, false, false);
-    w::row(ui, label, |ui| {
-        // Keyed to the object it edits: a field of another object is another field, never this one's typing.
-        let id = ui.make_persistent_id((&name, format!("{target:?}")));
-        let menu = !row.choices.is_empty();
-        // One of a list shows its words in the language shown, and writes the list's own word back.
-        let word = |v: &str| if menu { read_value(row, v) } else { shown_value(v) };
-        let shown = if row.varies || row.inherited { String::new() } else { word(&row.value) };
-        let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| shown.clone());
-        let inherited = read_value(row, &row.value);
-        let placeholder = if row.varies || row.inherited { inherited.as_str() } else { "" };
-        // One of a list as well as typed: the chevron sits inside the box, at its right.
-        let (r, chevron) = if menu {
-            let (r, c) =
-                w::input_choice(ui, &mut buf, (placeholder, hint, label, &name), id.with("entry"), error.is_some(), tr!("inspector.fields.choose"));
-            (r, Some(c))
-        } else {
-            (w::input(ui, &mut buf, (placeholder, hint, label, &name), id.with("entry"), error.is_some()), None)
-        };
-        if r.has_focus() {
-            ui.data_mut(|d| d.insert_temp(id, buf.clone()));
-            // Kept with its object, so a selection that moves away before the field commits still writes it.
-            if let Some(tg) = target {
-                typing = (buf != shown).then(|| (tg.clone(), row.key.clone(), buf.clone()));
-                typed_here = true;
-            }
-        } else {
-            ui.data_mut(|d| d.remove::<String>(id));
-        }
-        if r.lost_focus() {
-            ended = true;
-            // The Esc that ended the edit is the field's: taken, so the command line does not cancel a running tool too.
-            if crate::shell::keys::take_escape(ui.ctx()) {
-                ui.data_mut(|d| d.remove::<String>(id));
-            } else if buf != shown {
-                commit = Some(buf.clone());
-            }
-        }
-        if let Some(c) = chevron {
-            let c = c.on_hover_text(tr!("inspector.fields.choose"));
-            let aspect = ecad_electrical::locations::designations::Aspect::of_property(&row.key);
-            egui::Popup::menu(&c).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| match aspect {
-                // A function or location: the project's tree, searched.
-                Some(a) => {
-                    if let Some(v) = tree_pick(ui, a, &row.choices, &row.choice_notes, &row.value, &name) {
-                        commit = Some(v);
-                        ui.close();
-                    }
-                }
-                None => {
-                    for v in &row.choices {
-                        if ui.button(read_value(row, v)).clicked() {
-                            commit = Some(v.clone());
-                            ui.close();
-                        }
-                    }
-                }
-            });
-        }
-    });
+    let entry = typed(ui, row, label, hint, &name, &format!("{target:?}"), error.is_some());
+    let mut commit = entry.commit;
     // An unset function or location offers the selected symbol's
     // context as **Use +CP1**.
     if let Some((code, from)) = &row.proposal {
@@ -103,9 +44,10 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
             }
         });
     }
-    if typed_here {
-        sh.typing = typing;
-    } else if ended && sh.typing.as_ref().is_some_and(|(t, k, _)| Some(t) == target.as_ref() && *k == row.key) {
+    if entry.focused {
+        // Kept with its object, so a selection that moves away before the field commits still writes it.
+        sh.typing = target.clone().zip(entry.typing).map(|(tg, text)| (tg, row.key.clone(), text));
+    } else if entry.ended && sh.typing.as_ref().is_some_and(|(t, k, _)| Some(t) == target.as_ref() && *k == row.key) {
         sh.typing = None;
     }
     // A choice (and the project's own sheet), shown in the language shown, is written as Core words it.
@@ -115,10 +57,7 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
         sh.edits.push((tg.clone(), row.key.clone(), value));
     }
     if let Some(e) = error {
-        ui.horizontal_wrapped(|ui| {
-            ui.add_space(w::LABEL_W);
-            ui.label(w::rich(ui, e.to_string(), ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error)));
-        });
+        refusal(ui, &e.to_string());
         tag_clash(ui, sh, target, row, &e);
     } else if let Some(n) = sh.notes.get(&row.key) {
         // What an edit that went through did beyond what was typed.
@@ -127,6 +66,87 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
             ui.label(w::rich(ui, n, ui_type::SMALL, w::text_2()));
         });
     }
+}
+
+/// A refusal, in words, under its field.
+pub(crate) fn refusal(ui: &mut egui::Ui, words: &str) {
+    ui.horizontal_wrapped(|ui| {
+        ui.add_space(w::LABEL_W);
+        ui.label(w::rich(ui, words, ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error)));
+    });
+}
+
+/// What a frame of [`typed`] asks for.
+#[derive(Debug, Default)]
+pub(crate) struct Typed {
+    /// The value to write.
+    pub commit: Option<String>,
+    /// The text in the field while it has the keyboard, when it is not the value shown.
+    pub typing: Option<String>,
+    focused: bool,
+    /// The edit ended this frame: Enter, Esc or the keyboard went elsewhere.
+    pub ended: bool,
+}
+
+/// The input of an editable `row`: typed, or picked from its list. `owner` names the object it edits: a field of
+/// another object is another field, never this one's typing.
+pub(crate) fn typed(ui: &mut egui::Ui, row: &Row, label: &str, hint: &str, name: &str, owner: &str, invalid: bool) -> Typed {
+    let mut out = Typed::default();
+    w::row(ui, label, |ui| {
+        let id = ui.make_persistent_id((name, owner));
+        let menu = !row.choices.is_empty();
+        // One of a list shows its words in the language shown, and writes the list's own word back.
+        let word = |v: &str| if menu { read_value(row, v) } else { shown_value(v) };
+        let shown = if row.varies || row.inherited { String::new() } else { word(&row.value) };
+        let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| shown.clone());
+        let inherited = read_value(row, &row.value);
+        let placeholder = if row.varies || row.inherited { inherited.as_str() } else { "" };
+        // One of a list as well as typed: the chevron sits inside the box, at its right.
+        let (r, chevron) = if menu {
+            let (r, c) = w::input_choice(ui, &mut buf, (placeholder, hint, label, name), id.with("entry"), invalid, tr!("inspector.fields.choose"));
+            (r, Some(c))
+        } else {
+            (w::input(ui, &mut buf, (placeholder, hint, label, name), id.with("entry"), invalid), None)
+        };
+        if r.has_focus() {
+            ui.data_mut(|d| d.insert_temp(id, buf.clone()));
+            out.typing = (buf != shown).then(|| buf.clone());
+            out.focused = true;
+        } else {
+            ui.data_mut(|d| d.remove::<String>(id));
+        }
+        if r.lost_focus() {
+            out.ended = true;
+            // The Esc that ended the edit is the field's: taken, so the command line does not cancel a running tool too.
+            if crate::shell::keys::take_escape(ui.ctx()) {
+                ui.data_mut(|d| d.remove::<String>(id));
+            } else if buf != shown {
+                out.commit = Some(buf.clone());
+            }
+        }
+        if let Some(c) = chevron {
+            let c = c.on_hover_text(tr!("inspector.fields.choose"));
+            let aspect = ecad_electrical::locations::designations::Aspect::of_property(&row.key);
+            egui::Popup::menu(&c).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| match aspect {
+                // A function or location: the project's tree, searched.
+                Some(a) => {
+                    if let Some(v) = tree_pick(ui, a, &row.choices, &row.choice_notes, &row.value, name) {
+                        out.commit = Some(v);
+                        ui.close();
+                    }
+                }
+                None => {
+                    for v in &row.choices {
+                        if ui.button(read_value(row, v)).clicked() {
+                            out.commit = Some(v.clone());
+                            ui.close();
+                        }
+                    }
+                }
+            });
+        }
+    });
+    out
 }
 
 /// A value Core words in English, in the language shown: the project's sheet (`Project (A3, 8×6)`) and a value

@@ -31,6 +31,10 @@ pub const NO_SYMBOL: &str = "No symbol";
 /// Said first, before the device's ID and the symbol's key: the tool places that one symbol and ends, as a row of the
 /// Devices list does. Without it Place Symbol goes on with the same symbol.
 pub const ONE_SYMBOL: &str = "One symbol";
+/// The keyword that asks for a new device's contacts.
+pub const CONTACTS: &str = "Contacts";
+/// What the prompt says before the contacts a new device is given (`new device -K02 with contacts 1NO+1NC`).
+pub const WITH_CONTACTS: &str = " with contacts ";
 /// The refusal of a click or Enter while no symbol is offered.
 const CHOOSE_FIRST: &str = "No symbol is chosen. Type its name, or List to see them.";
 
@@ -100,7 +104,7 @@ enum Stage {
     Device,
     /// The tag of the next new device.
     Tag,
-    /// The contacts the next new device offers.
+    /// The contacts the next new device offers, or those of the device it joins.
     Contacts,
     /// The typed tag exists: add the symbol to that device?
     ConfirmJoin(DeviceId, String),
@@ -212,6 +216,26 @@ impl Place {
             && !self.is_card()
             && matches!(sym.kind, Kind::Contact { .. } | Kind::ChangeOver | Kind::Fixed { .. })
             && ecad_electrical::plc::channels::cell_type(sym).is_none()
+            && ecad_electrical::devices::placing::takes_offer(sym)
+    }
+
+    /// The contacts the device the next symbol joins lists; `None` when it joins none, or one of a kind without contacts.
+    fn joined_contacts(&self, s: &Session) -> Option<String> {
+        use ecad_electrical::devices::traits::DeviceKind;
+        let c = self.join?;
+        read(s, |p, _| Ok(p.ledger.document().devices().get(&c).and_then(|d| Some(d.device_type.as_contacts()?.contacts().to_string()))))
+            .ok()
+            .flatten()
+    }
+
+    /// Set the contacts of the device the next symbol joins, as `setprop contacts` does.
+    fn set_joined(&mut self, s: &mut Session, c: DeviceId, text: &str) -> R<Step> {
+        self.go_to_point(s);
+        let value = Some(text.trim().to_string()).filter(|t| !t.is_empty());
+        let key = ecad_electrical::references::devices::parse::CONTACTS_KEY;
+        let params = ecad_electrical::properties::commands::SetpropParams::device(c, key, value);
+        crate::properties::forms::commit_of::<ecad_electrical::properties::commands::Setprop>(s, &params)?;
+        Ok(Step::Continue)
     }
 
     fn is_card(&self) -> bool {
@@ -277,7 +301,12 @@ impl Place {
                         Some(t) => t.clone(),
                         None => p.indexes.tag_high.peek(doc, &ecad_electrical::devices::prefix_for(doc, sym))?,
                     };
-                    Ok((format!("new device {t}"), t, sym.labels()))
+                    // The contacts it is given, and the first contact's numbers from them.
+                    let Some(contacts) = self.contacts.as_deref().filter(|_| self.takes_offer()) else {
+                        return Ok((format!("new device {t}"), t, sym.labels()));
+                    };
+                    let labels = ecad_electrical::devices::placing::first_labels(sym, contacts)?.filter(|l| l.len() == sym.labels().len());
+                    Ok((format!("new device {t}{WITH_CONTACTS}{contacts}"), t, labels.unwrap_or_else(|| sym.labels())))
                 }
             }
         })
@@ -543,7 +572,7 @@ impl Place {
                     self.stage = Stage::Tag;
                     Ok(Step::Continue)
                 }
-                Input::Keyword(k) if k == "Contacts" && self.takes_offer() => {
+                Input::Keyword(k) if k == CONTACTS && (self.takes_offer() || self.joined_contacts(s).is_some()) => {
                     self.stage = Stage::Contacts;
                     Ok(Step::Continue)
                 }
@@ -622,6 +651,16 @@ impl Place {
             },
             Stage::Contacts => match i {
                 Input::Enter => {
+                    self.go_to_point(s);
+                    Ok(Step::Continue)
+                }
+                Input::Text(t) if self.join.is_some() => match self.join {
+                    Some(c) => self.set_joined(s, c, &t),
+                    None => Ok(Step::Continue),
+                },
+                // Emptied: the device lists none.
+                Input::Text(t) if t.trim().is_empty() => {
+                    self.contacts = None;
                     self.go_to_point(s);
                     Ok(Step::Continue)
                 }
@@ -705,8 +744,8 @@ impl Interactive for Place {
                 if self.is_card() {
                     keywords.push("Rack");
                 }
-                if self.takes_offer() {
-                    keywords.push("Contacts");
+                if self.takes_offer() || self.joined_contacts(s).is_some() {
+                    keywords.push(CONTACTS);
                 }
                 prompt(format!("Specify insertion point ({what})"), Accept::POINT, &keywords, None)
             }
@@ -723,6 +762,10 @@ impl Interactive for Place {
             Stage::Tag => {
                 let auto = self.outcome(s).map(|(_, t, _)| t).filter(|_| self.join.is_none());
                 prompt("Enter tag for the new device", Accept::TEXT, &[], auto)
+            }
+            Stage::Contacts if self.join.is_some() => {
+                let own = self.joined_contacts(s).filter(|t| !t.is_empty());
+                prompt("Enter contacts the device offers (3P+1NO, 13/14 NO, 1/2 NC)", Accept::TEXT, &[], own)
             }
             Stage::Contacts => prompt("Enter contacts the new device offers (3P+1NO, 13/14 NO, 1/2 NC)", Accept::TEXT, &[], self.contacts.clone()),
             Stage::ConfirmJoin(c, t) => {

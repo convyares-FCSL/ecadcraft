@@ -61,6 +61,18 @@ Select a symbol of the device: the Device panel's **Symbols** section lists ever
 
 At the command line: `PLACE`, the device's tag, then the contact's numbers (`21/22`).
 
+### Set the contacts while placing
+
+While a relay, a contactor, a switch, a sensor or a breaker is placed, the Device panel shows **Contacts offered**, the
+same field as afterwards. Type what the device has (`3P+1NO+1NC`, or `13/14 NO, 21/22 NC`) before you click the page:
+
+- A new device gets them with its first symbol, in one step, and a first contact takes its numbers from them.
+- A device that exists has them set at once, as its own undo step: they stay if you then press Esc.
+- Enter confirms them and the tool goes on; a click on the page takes them too. Text that does not read is refused under
+  the field.
+
+Contacts are typed on the device: choosing a part does not fill them in.
+
 ## Symbols of one device
 
 Every symbol of a device is equal: what it is for the device (head, contact, pole, channel, pin)

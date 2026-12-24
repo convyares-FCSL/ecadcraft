@@ -415,7 +415,7 @@ fn typed_search_then_device_then_click_records_the_json_join() {
     typed(&mut h, "D");
     assert_eq!(prompt(&h), "Enter device to join or [-K01/New] <-K01>:");
     typed(&mut h, "");
-    assert_eq!(prompt(&h), "Specify insertion point (joins -K01 as 13/14, rotation 0) or [Rotate/Mirror/Device/Tag]:");
+    assert_eq!(prompt(&h), "Specify insertion point (joins -K01 as 13/14, rotation 0) or [Rotate/Mirror/Device/Tag/Contacts]:");
     typed(&mut h, "R");
     typed(&mut h, "100,0");
     typed(&mut h, "");

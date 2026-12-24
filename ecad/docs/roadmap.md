@@ -178,7 +178,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-11 | Add, duplicate and delete rows from the ribbon in every list, and go to a row's page or its place on the panel | Devices, Terminals, Wires, Cables and Checks have it. Left: PLC ▸ PLC (Duplicate, Delete, On panel; Add node and Add slot are there) and duplicating a whole terminal strip | Design |
 | DEV-12 | Your own fields on a device, shown and typed in its panel | Command only | Design |
 | DEV-13 | Linked devices seen, edited and used | Command only, and nothing reads a link | Design |
-| DEV-15 | Set the contacts while placing a device | Afterwards, in the panel | Use |
 | DEV-16 | Merge two connectors that each hold one half | Not built | Owner |
 | DEV-18 | Sub-parts follow their device's function as well as its location, and can nest | Partly: location, one level | Use |
 | DEV-19 | A connector's own location, and its plug direction taken from the drawing | To check | Use |
@@ -203,7 +202,8 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-39 | A sub-part shows its full name (`-B01 X01`) in Draw's Devices panel | "(no tag)" | Use |
 | DEV-40 | A strip's undrawn terminals and a PLC card's undrawn channels are placed from the Devices list, as a contact is | Greyed; from Terminals, or the symbol search | Use |
 | DEV-41 | Main contacts drawn one or two at a time (a two-pole contactor, the fourth pole of a four-pole one) | Greyed in the device's contact list; the Devices list offers an SSR output instead | Use |
-| DEV-42 | While another symbol of a device is placed, the Device panel shows that device's own function and location | "none", or the page's | Use |
+| DEV-42 | While a symbol is placed, the Device panel shows the right function and location: the device's own when it joins one, the page's for a new one; and its header names that device | "none" for both while something is selected, and the header names the selected device | Use |
+| DEV-43 | A part brings its contacts to the device, and the panel says the list is the part's; it stores | Contacts are typed on the device; no part holds any | Use |
 
 **Terminals**
 

@@ -312,6 +312,32 @@ pub fn plan_place(
 /// The refusal of `contacts` given with a symbol joining a device that exists.
 pub const OFFER_NEW_ONLY: &str = "`contacts` goes with a new device. For a device that exists, set its offer with setprop contacts.";
 
+/// Whether a new device made by symbol `s` can be given its contacts: its kind of device has some.
+pub fn takes_offer(s: &Starter) -> bool {
+    use crate::devices::traits::DeviceKind;
+    s.device_type().as_contacts().is_some()
+}
+
+/// The labels symbol `s` takes as the first symbol of a new device that offers the contacts `text`; `None` when the
+/// symbol is no contact, or the offer has none of its kind (it keeps its own).
+///
+/// # Errors
+/// An unreadable offer.
+pub fn first_labels(s: &Starter, text: &str) -> Result<Option<Vec<String>>, CmdError> {
+    use ecad_model::objects::devices::PoleKind;
+    let contact = |kind| vec![(kind, false)];
+    let poles = match s.kind {
+        Kind::Contact { make: true } => contact(PoleKind::No),
+        Kind::Contact { make: false } => contact(PoleKind::Nc),
+        Kind::ChangeOver => contact(PoleKind::Co),
+        // A pole set (an SSR output) takes the points the offer names for its poles.
+        Kind::Fixed { exclusive: false } if !s.poles.is_empty() => s.poles.to_vec(),
+        _ => return Ok(None),
+    };
+    let offered = crate::references::devices::parse::parse_offer(text)?;
+    Ok(crate::references::devices::table::pick_poles(&offered, &poles, |_| false))
+}
+
 /// The contacts a new device offers, given with its first symbol (`place {contacts}`), in `plan`: set on the device
 /// it creates, and a first contact (NO, NC or change-over) takes its numbers from the offer's first auxiliary pole of
 /// its kind (a pole set, such as an SSR output, the points of the offer's poles of its kinds), so the device's first
@@ -320,7 +346,6 @@ pub const OFFER_NEW_ONLY: &str = "`contacts` goes with a new device. For a devic
 /// # Errors
 /// A plan joining a device ([`OFFER_NEW_ONLY`]), an unreadable offer, or a device whose group has no contacts.
 pub fn with_offer(s: &Starter, plan: &mut Placed, text: &str) -> Result<(), CmdError> {
-    use ecad_model::objects::devices::PoleKind;
     if plan.joined {
         return Err(CmdError::refused(OFFER_NEW_ONLY));
     }
@@ -331,20 +356,7 @@ pub fn with_offer(s: &Starter, plan: &mut Placed, text: &str) -> Result<(), CmdE
             *device = crate::references::devices::parse::with_contacts(device, &plan.tag, Some(text))?;
         }
     }
-    let contact = |kind| vec![(kind, false)];
-    let poles = match s.kind {
-        Kind::Contact { make: true } => contact(PoleKind::No),
-        Kind::Contact { make: false } => contact(PoleKind::Nc),
-        Kind::ChangeOver => contact(PoleKind::Co),
-        // A pole set (an SSR output) takes the points the offer names for its poles.
-        Kind::Fixed { exclusive: false } if !s.poles.is_empty() => s.poles.to_vec(),
-        _ => return Ok(()),
-    };
-    let offered = crate::references::devices::parse::poles_offered(&crate::references::devices::parse::parse_set(text)?);
-    let Some(labels) = crate::references::devices::table::pick_poles(&offered, &poles, |_| false).filter(|l| l.len() == plan.connection_points.len())
-    else {
-        return Ok(());
-    };
+    let Some(labels) = first_labels(s, text)?.filter(|l| l.len() == plan.connection_points.len()) else { return Ok(()) };
     for ((_, label, t), new) in plan.connection_points.iter_mut().zip(&labels) {
         let shown = crate::devices::point_label(new)?;
         for op in &mut plan.ops {
