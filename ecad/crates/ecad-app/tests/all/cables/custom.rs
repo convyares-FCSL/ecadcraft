@@ -41,7 +41,7 @@ pub(super) fn type_in(h: &mut H, id: &str, text: &str) {
 }
 
 /// The demo at Project ▸ Cables with -W01's details open.
-pub(super) fn at_w01(h: &mut H) -> CableId {
+pub(crate) fn at_w01(h: &mut H) -> CableId {
     let k = doc(h).cables_tagged("-W01")[0];
     h.state_mut().show_project_tab(ListsView::Cables);
     h.run_steps(6);

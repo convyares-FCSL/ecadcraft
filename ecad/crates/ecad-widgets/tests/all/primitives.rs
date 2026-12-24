@@ -312,8 +312,8 @@ fn a_required_dialog_has_no_cross_and_esc_does_not_close_it() {
 #[test]
 fn a_tree_pick_searches_and_picks() {
     use ecad_widgets::control::{TreeItem, TreePick, kept_rows};
-    let item = |depth: u16, code: &str, note: &str| TreeItem { depth, code: code.into(), note: note.into() };
-    let items = vec![item(0, "+CP1", "Control panel"), item(1, "+CP1.R1", "Rail 1"), item(0, "+FIELD", "Field")];
+    let item = |depth: u16, above: &str, code: &str, note: &str| TreeItem { depth, above: above.into(), code: code.into(), note: note.into() };
+    let items = vec![item(0, "", "+CP1", "Control panel"), item(1, "+CP1", "+R1", "Rail 1"), item(0, "", "+FIELD", "Field")];
     assert_eq!(kept_rows(&items, "rail"), [true, true, false], "a match keeps the row it sits under");
     assert_eq!(kept_rows(&items, ""), [true, true, true]);
     let mut h = harness(

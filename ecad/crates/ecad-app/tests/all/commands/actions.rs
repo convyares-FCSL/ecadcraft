@@ -401,6 +401,17 @@ fn ctrl_k_finds_the_3d_link_by_its_words() {
     }
 }
 
+/// The two moves in a tree of locations are found by the names people know them by.
+#[test]
+fn ctrl_k_finds_the_moves_of_a_location() {
+    for (words, id) in
+        [("promote", "structure.moveup"), ("outdent", "structure.moveup"), ("demote", "structure.moveunder"), ("indent", "structure.moveunder")]
+    {
+        let found: Vec<&str> = actions::search(words, 8).iter().map(|a| a.id).collect();
+        assert!(found.contains(&id), "{words}: {found:?}");
+    }
+}
+
 /// Note is greyed with its reason and offers Text: a page stores no multi-line text.
 #[test]
 fn note_is_greyed_with_its_reason_until_a_page_stores_one() {
