@@ -656,6 +656,8 @@ pub enum InspectorAction {
     Run(&'static str, Result<String, AppError>),
     /// Select every placement of the device.
     Placements(Vec<RepresentationId>),
+    /// Place this contact of the device's list; `dragged` off its row.
+    PlaceContact { contact: crate::references::drawn::PlaceContact, dragged: bool },
     /// Run this command line (a connector row's edit), or say why it could not be written.
     RunLine(Result<String, AppError>),
     /// Run this command line of a part line, or say why what was typed is refused (under the line's fields).
@@ -1344,6 +1346,7 @@ impl App {
                 }
             }
             InspectorAction::Compare(rep) => self.compare_symbol(rep),
+            InspectorAction::PlaceContact { contact: c, dragged } => self.place_contact(c.device, &c.contact, c.symbol, dragged),
             InspectorAction::Placements(reps) => {
                 if let Err(e) = self.goto_symbols(&reps) {
                     self.cad.session.echo(e.to_string());

@@ -29,7 +29,7 @@ Typed, in the command window:
 `place {"symbol":"coil","at":[0,0],"tag":"-K05"}` names the new device, or adds the symbol to the
 device that already has that tag;
 `place {"device":"-K05","at":[40,0]}`, with no symbol, draws what the device has still to draw, and names the choices when
-there are several. `"rotation"` (degrees) and `"mirror"` turn it. The answer says
+there are several; `"pin":"21/22"` beside the device draws that contact of its list. `"rotation"` (degrees) and `"mirror"` turn it. The answer says
 what was placed in `placed` (`symbol`, `continuation`, `level`, `channel`, `half`, `project_symbol`
 or `definition`), with the device, its tag and its connection points.
 
@@ -47,6 +47,19 @@ location as they are. Rest the pointer on the row to read which symbol. It is on
   lists no contacts.
 - In **Devices ▸ Devices**, the **To draw** column says the same, and the ribbon's **Place** places the row picked. With a
   page open beside the table (**Split**), drag the row onto it.
+
+### Place a contact from the device's own list
+
+Select a symbol of the device: the Device panel's **Symbols** section lists every contact its part offers, drawn or not.
+
+- Click a contact marked **not used yet**, then the page, or drag its row onto the page. With the keyboard: Tab to the row,
+  Enter, then type the point. The contact you pick is the one drawn, with its own numbers: 21/22 stays 21/22, whatever is
+  still free before it.
+- A click on a contact that is drawn goes to its symbol.
+- Main contacts are drawn three or four together, so picking one places its whole symbol.
+- A greyed row cannot be placed; rest the pointer on it to read why.
+
+At the command line: `PLACE`, the device's tag, then the contact's numbers (`21/22`).
 
 ## Symbols of one device
 

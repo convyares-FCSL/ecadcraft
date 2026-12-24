@@ -79,6 +79,7 @@ pub(crate) fn place(s: &Session) -> R<Box<dyn Interactive>> {
         rotation: 0,
         mirror: false,
         join: None,
+        contact: None,
         tag: None,
         contacts: None,
         last: None,
@@ -124,6 +125,8 @@ struct Place {
     mirror: bool,
     /// The device the next symbol joins.
     join: Option<DeviceId>,
+    /// The contact picked from a device's list (`21/22`), drawn while the next symbol joins that device.
+    contact: Option<(DeviceId, String)>,
     /// The typed tag of the next new device.
     tag: Option<String>,
     /// The contacts the next new device offers (Contacts), as `setprop contacts` takes them.
@@ -178,6 +181,11 @@ impl Place {
     /// The symbol Enter takes at the symbol prompts.
     fn offer(&self) -> Option<String> {
         self.offered.then(|| self.default.key.to_string())
+    }
+
+    /// The contact the next click draws, picked from the list of the device it joins.
+    fn picked(&self) -> Option<&str> {
+        self.contact.as_ref().filter(|(c, _)| self.join == Some(*c)).map(|(_, pin)| pin.as_str())
     }
 
     /// The definition the next click places: the project symbol's, else the starter's; none while no symbol is
@@ -254,7 +262,10 @@ impl Place {
             let doc = p.ledger.document();
             match self.join {
                 Some(c) => {
-                    let labels = labels_joining(doc, c, sym)?;
+                    let labels = match self.picked() {
+                        Some(pin) => ecad_electrical::devices::next_symbol::contact(doc, c, pin)?.labels,
+                        None => labels_joining(doc, c, sym)?,
+                    };
                     let t = ecad_electrical::devices::tags::tag_words(doc, c);
                     if ecad_electrical::devices::placing::joins_as_additional(doc, c, sym) {
                         return Ok((format!("joins {t} as an additional main symbol"), t, labels));
@@ -357,6 +368,7 @@ impl Place {
             device: self.join.map(|c| c.hex()),
             tag: if self.join.is_none() { self.tag.clone() } else { None },
             contacts: if self.join.is_none() { self.contacts.clone() } else { None },
+            pin: self.picked().map(str::to_string),
             rack,
             slot,
             ..PlaceParams::at(pt(at))
@@ -391,6 +403,7 @@ impl Place {
         // A typed tag and offer name one device; the next click makes a new one with the next number.
         self.tag = None;
         self.contacts = None;
+        self.contact = None;
         self.last = component;
         // The next card goes in the same rack's next free slot (the Rack keyword changes
         // it), so Enter at the insertion point still ends the command.
@@ -454,6 +467,24 @@ impl Place {
                         Ok(Step::Continue)
                     }
                     Input::Text(t) => {
+                        // A contact of the device's list, by its numbers (`21/22`).
+                        if let Some(c) = device
+                            && let Some(pin) =
+                                read(s, |p, _| Ok(ecad_electrical::devices::next_symbol::listed(p.ledger.document(), c, &t))).ok().flatten()
+                        {
+                            let n = read(s, |p, _| {
+                                ecad_electrical::devices::next_symbol::contact(p.ledger.document(), c, &pin).map_err(ProjectError::from)
+                            })
+                            .map_err(other)?;
+                            if let ecad_electrical::devices::next_symbol::What::Starter(key) = n.what {
+                                self.symbol = Some(symbols::catalogue::starter(key));
+                                self.project = None;
+                                self.join = Some(c);
+                                self.contact = Some((c, pin));
+                                self.go_to_point(s);
+                                return Ok(Step::Continue);
+                            }
+                        }
                         self.choose(s, &t)?;
                         if self.symbol.is_some() && matches!(self.stage, Stage::Symbol | Stage::DeviceSymbol(_)) {
                             if let Some(c) = device {

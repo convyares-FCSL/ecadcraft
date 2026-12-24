@@ -78,7 +78,10 @@
     "devices.place.any_symbol": "any symbol",
     "devices.panel.click_one_then_the_page": "Click one, then the page, or drag it there.",
     "devices.list.to_draw": "To draw",
-    "devices.place.its_channels": "Its channels are placed from the PLC list, or with the symbol search."
+    "devices.place.its_channels": "Its channels are placed from the PLC list, or with the symbol search.",
+    "devices.place.few_main": "Main contacts are drawn three or four together, and fewer are left.",
+    "devices.place.no_symbol_draws_it": "No symbol draws this kind of contact.",
+    "devices.place.number_taken": "Another connection point of this device already has the number {n}."
   },
   "fr": {
     "devices.list.trip_curve": "courbe {curve}",
@@ -158,7 +161,10 @@
     "devices.place.any_symbol": "un symbole au choix",
     "devices.panel.click_one_then_the_page": "Cliquez sur l'un, puis sur la page, ou faites-l'y glisser.",
     "devices.list.to_draw": "À dessiner",
-    "devices.place.its_channels": "Ses voies se placent depuis la liste API, ou avec la recherche de symboles."
+    "devices.place.its_channels": "Ses voies se placent depuis la liste API, ou avec la recherche de symboles.",
+    "devices.place.few_main": "Les contacts principaux se dessinent par trois ou quatre, et il en reste moins.",
+    "devices.place.no_symbol_draws_it": "Aucun symbole ne dessine ce type de contact.",
+    "devices.place.number_taken": "Un autre point de connexion de cet appareil porte déjà le numéro {n}."
   },
   "de": {
     "devices.list.trip_curve": "Kurve {curve}",
@@ -238,6 +244,9 @@
     "devices.place.any_symbol": "beliebiges Symbol",
     "devices.panel.click_one_then_the_page": "Eines anklicken, dann die Seite, oder dorthin ziehen.",
     "devices.list.to_draw": "Zu zeichnen",
-    "devices.place.its_channels": "Ihre Kanäle werden aus der SPS-Liste oder mit der Symbolsuche platziert."
+    "devices.place.its_channels": "Ihre Kanäle werden aus der SPS-Liste oder mit der Symbolsuche platziert.",
+    "devices.place.few_main": "Hauptkontakte werden zu dritt oder zu viert gezeichnet, und es sind weniger übrig.",
+    "devices.place.no_symbol_draws_it": "Kein Symbol zeichnet diese Art von Kontakt.",
+    "devices.place.number_taken": "Ein anderer Anschlusspunkt dieses Betriebsmittels hat bereits die Nummer {n}."
   }
 }

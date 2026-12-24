@@ -85,7 +85,9 @@ pub struct PlaceParams {
     /// A terminal level: the strip position it goes at.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position: Option<String>,
-    /// A connector pin: its name (default the next free pin).
+    /// A connector pin: its name (default the next free pin). With a device that lists its contacts, the contact to
+    /// draw, by its numbers (`21/22`): its symbol is chosen for it, and it keeps those numbers. A main contact is drawn
+    /// with the others of its symbol. Refused when it is not listed or is drawn already.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pin: Option<String>,
     /// A PLC channel: its number (default the next free channel).
@@ -192,7 +194,13 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
             let named = rules::project_target(doc, params.device_id(doc)?, params.tag.as_deref())?.0;
             let device =
                 named.ok_or_else(|| CmdError::refused("`symbol` (a starter symbol key, see `symbols`) is required with `device` or `tag`"))?;
-            ecad_electrical::devices::next_symbol::only(doc, device).map(|n| n.key())
+            match params.pin.as_deref() {
+                Some(pin) if ecad_electrical::connectors::connector_of(doc, device).is_none() => {
+                    ecad_electrical::devices::next_symbol::contact(doc, device, pin)
+                }
+                _ => ecad_electrical::devices::next_symbol::only(doc, device),
+            }
+            .map(|n| n.key())
         })?,
     };
     // A continuation arrow: the project's symbol for `continuation`, or the one named (open, filled, or a project symbol made as one).
@@ -264,11 +272,30 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
     let rack = params.rack.clone();
     let slot = params.slot.as_ref().map(TextOrNumber::text);
     let contacts = params.contacts.clone();
+    let pin = params.pin.clone();
     let turn = params.rotation.is_none();
     let placed = in_project(s, |p, pg, page| {
         let doc = p.ledger.document();
         let device = params.device_id(doc)?;
-        let target = rules::device_target(doc, device, tag.as_deref())?;
+        let mut target = rules::device_target(doc, device, tag.as_deref())?;
+        // The contact picked from the device's list, with its own numbers.
+        if let Some(pin) = pin.as_deref() {
+            target = match target {
+                ecad_electrical::devices::placing::Target::Join(c) => {
+                    let n = ecad_electrical::devices::next_symbol::contact(doc, c, pin)?;
+                    if n.key() != starter.key.to_string() {
+                        return Err(CmdError::refused(format!(
+                            "{} contact {pin} is drawn by `{}`, not `{}`: leave `symbol` out.",
+                            ecad_electrical::devices::tags::tag_words(doc, c),
+                            n.key(),
+                            starter.key
+                        )));
+                    }
+                    ecad_electrical::devices::placing::Target::Contact(c, n.labels)
+                }
+                _ => return Err(CmdError::refused("`pin` names a contact of a device that exists: give its `device` too.")),
+            };
+        }
         // A terminal clicked where a strip's terminal already is is refused, as on a wire.
         if starter.kind == ecad_electrical::symbols::Kind::TerminalBlock
             && let Some(x) = ecad_electrical::connectors::strip_connection_point_at(doc, page, at)
@@ -301,6 +328,7 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
                 ecad_electrical::references::devices::table::offer_labels(doc, *c, make, &ecad_electrical::devices::placing::labels_of(doc, *c))
                     .is_some()
             }
+            (ecad_electrical::devices::placing::Target::Contact(..), _) => true,
             _ => false,
         };
         let mut plan =

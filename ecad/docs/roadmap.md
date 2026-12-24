@@ -173,7 +173,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-1 | Leave a device, part, accessory or cable out of the BOM | Greyed | Owner |
 | DEV-3 | Choose each part line's type, beyond main and accessory | Greyed | Owner |
 | DEV-6 | The parts work reviewed end to end, from typing a part to its BOM line | Not built | Owner |
-| DEV-8 | Place a contact that is not drawn yet from the device's contact list | Not built | Design |
 | DEV-9 | Contact table: used contacts only or all, with change-over contacts listed | Shown, does nothing | Design |
 | DEV-10 | Import a device list or I/O list from CSV or Excel and draw from it | Tags onto existing PLC channels only | Owner |
 | DEV-11 | Add, duplicate and delete rows from the ribbon in every list, and go to a row's page or its place on the panel | Devices, Terminals, Wires, Cables and Checks have it. Left: PLC ▸ PLC (Duplicate, Delete, On panel; Add node and Add slot are there) and duplicating a whole terminal strip | Design |
@@ -203,6 +202,8 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-38 | The BOM has a **Consumables** group for what is cut or used up: DIN rail, trunking, busbar, and any item put there by hand (ferrules, labels, cable ties). A part cut from stock can have a stock length, and the BOM then buys whole pieces with the cut length beside them. Wires and cables stay in the group of WIR-30 | Mixed in with the devices, in metres only: a busbar sold by the piece lists as 0.251 m | Owner |
 | DEV-39 | A sub-part shows its full name (`-B01 X01`) in Draw's Devices panel | "(no tag)" | Use |
 | DEV-40 | A strip's undrawn terminals and a PLC card's undrawn channels are placed from the Devices list, as a contact is | Greyed; from Terminals, or the symbol search | Use |
+| DEV-41 | Main contacts drawn one or two at a time (a two-pole contactor, the fourth pole of a four-pole one) | Greyed in the device's contact list; the Devices list offers an SSR output instead | Use |
+| DEV-42 | While another symbol of a device is placed, the Device panel shows that device's own function and location | "none", or the page's | Use |
 
 **Terminals**
 

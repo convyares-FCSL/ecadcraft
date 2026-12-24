@@ -10,7 +10,7 @@ use eframe::egui::{self, Sense, Stroke, pos2, vec2};
 
 use crate::inspector::widgets as w;
 use crate::shell::app::App;
-use crate::shell::placing::{Shown, tag_in};
+use crate::shell::placing::{Shown, labels_in, tag_in};
 
 /// A change line's mark: the tick, its stroke, px, and the column it sits in.
 const TICK: [egui::Vec2; 3] = [egui::vec2(-4.5, 0.0), egui::vec2(-1.5, 3.0), egui::vec2(4.5, -3.5)];
@@ -32,6 +32,8 @@ pub(crate) struct Placing {
     /// The symbol joins an existing device.
     pub joins: bool,
     pub symbol: Option<&'static symbols::Starter>,
+    /// The labels its points get, as the tool says them; empty: the symbol's own.
+    pub labels: Vec<String>,
 }
 
 impl Placing {
@@ -76,7 +78,7 @@ impl Placing {
         } else {
             out.push(("ok", tr!("inspector.placing_view.adds_device_tag_where_you_click", tag = tag.to_string())));
         }
-        let labels = self.symbol.map(|s| s.labels()).unwrap_or_default();
+        let labels = if self.labels.is_empty() { self.symbol.map(|s| s.labels()).unwrap_or_default() } else { self.labels.clone() };
         if !labels.is_empty() {
             let list = match labels.as_slice() {
                 [one] => one.clone(),
@@ -104,7 +106,7 @@ pub(crate) fn of(t: &App) -> Option<Placing> {
     }
     let prompt = t.cad.session.current_prompt().map(|p| p.message.clone()).unwrap_or_default();
     let symbol = t.shell.tools.placing.symbol.map(symbols::catalogue::starter);
-    Some(Placing { tag: tag_in(&prompt), joins: prompt.contains("joins "), symbol })
+    Some(Placing { tag: tag_in(&prompt), joins: prompt.contains("joins "), symbol, labels: labels_in(&prompt) })
 }
 
 /// The body: Identity, Parts and What this click changes.
@@ -240,7 +242,12 @@ mod tests {
 
     #[test]
     fn a_new_coil_says_what_the_click_adds_and_leaves() {
-        let p = Placing { tag: Some("-K02".into()), joins: false, symbol: Some(symbols::catalogue::starter(symbols::StarterKey::Coil)) };
+        let p = Placing {
+            tag: Some("-K02".into()),
+            joins: false,
+            symbol: Some(symbols::catalogue::starter(symbols::StarterKey::Coil)),
+            labels: Vec::new(),
+        };
         let (title, sub) = p.head();
         assert_eq!(title, "-K02");
         assert!(sub.ends_with(NOT_PLACED), "{sub}");
@@ -253,8 +260,11 @@ mod tests {
 
     #[test]
     fn a_symbol_joining_a_device_adds_no_device() {
-        let p = Placing { tag: Some("-K01".into()), joins: true, symbol: Some(symbols::catalogue::starter(symbols::StarterKey::No)) };
+        let prompt = "Specify insertion point (joins -K01 as 43/44, rotation 0)";
+        let symbol = Some(symbols::catalogue::starter(symbols::StarterKey::No));
+        let p = Placing { tag: Some("-K01".into()), joins: true, symbol, labels: labels_in(prompt) };
         let c = p.changes();
+        assert!(c.iter().any(|(_, w)| w.contains("43 and 44")), "its own numbers: {c:?}");
         assert!(c[0].1.contains("to -K01"), "{c:?}");
         assert!(c.iter().all(|(m, _)| *m != "warning"), "{c:?}");
         assert!(p.head().1.contains("joins -K01"));
@@ -263,7 +273,7 @@ mod tests {
     /// A continuation makes no device and takes no tag.
     #[test]
     fn a_tagless_symbol_announces_no_device() {
-        let p = Placing { tag: None, joins: false, symbol: symbols::catalogue::by_key("continuation") };
+        let p = Placing { tag: None, joins: false, symbol: symbols::catalogue::by_key("continuation"), labels: Vec::new() };
         assert!(!p.makes_device());
         let c = p.changes();
         assert!(c.iter().all(|(m, w)| *m != "warning" && !w.contains("device")), "{c:?}");

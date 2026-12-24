@@ -103,6 +103,12 @@ pub(crate) fn tag_in(prompt: &str) -> Option<String> {
     (!tag.is_empty()).then_some(tag)
 }
 
+/// The labels a Place Symbol prompt says the symbol gets when it joins a device ("… (joins -K01 as 13/14, …)").
+pub(crate) fn labels_in(prompt: &str) -> Vec<String> {
+    let said = prompt.split_once("joins ").and_then(|(_, rest)| rest.split_once(" as ")).and_then(|(_, rest)| rest.split_once(", rotation "));
+    said.map(|(l, _)| l.split('/').map(str::to_string).collect()).filter(|v: &Vec<String>| v.iter().all(|l| !l.contains(' '))).unwrap_or_default()
+}
+
 impl App {
     /// What the picker shows: open while Place Symbol asks for a symbol or the person opened it,
     /// folded while it asks for anything else, nothing when it is not running.

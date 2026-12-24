@@ -103,6 +103,9 @@ pub enum Target {
     New(Option<tag::Entry>),
     /// Another symbol of this device.
     Join(DeviceId),
+    /// The symbol of this device that draws a contact picked from its list, with these numbers
+    /// ([`next_symbol::contact`]).
+    Contact(DeviceId, Vec<String>),
 }
 
 /// A planned `place` transaction and what it reports.
@@ -155,6 +158,13 @@ pub fn plan_place(
         },
         other => other,
     };
+    let (target, picked) = match target {
+        Target::Contact(c, labels) if labels.len() == def.connection_points.len() => (Target::Join(c), Some(labels)),
+        Target::Contact(c, labels) => {
+            return Err(CmdError::refused(format!("A {} does not draw {}'s contact {}.", s.name, tag_words(doc, c), labels.join("/"))));
+        }
+        other => (other, None),
+    };
     let (item, representation): (ItemId, RepresentationId) = (ids.fresh(), ids.fresh());
     let instance = Item { page, style, kind: ItemKind::Symbol(SymbolInstance { definition, placement }) };
     let mut connection_points = Vec::new();
@@ -205,11 +215,14 @@ pub fn plan_place(
                 connection_points,
             })
         }
-        Target::Join(c) => {
+        Target::Join(c) | Target::Contact(c, _) => {
             if !doc.devices().contains_key(&c) {
                 return Err(CmdError::NotFound(Noun::Device));
             }
-            let labels = join_labels(doc, c, s, &BTreeSet::new())?;
+            let labels = match picked {
+                Some(labels) => labels,
+                None => join_labels(doc, c, s, &BTreeSet::new())?,
+            };
             let additional = joins_as_additional(doc, c, s);
             // An additional main symbol shows the device's point of a label it has.
             let have: BTreeMap<String, ConnectionPointId> = if additional {

@@ -10,12 +10,12 @@ use eframe::egui::{Event, Modifiers, PointerButton, Pos2};
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 
-fn named(d: &Document, tag: &str) -> DeviceId {
+pub(crate) fn named(d: &Document, tag: &str) -> DeviceId {
     ecad_electrical::devices::tags::device_named(d, tag).unwrap_or_else(|e| panic!("{tag}: {e}"))
 }
 
 /// The drawing symbols of `tag`, by name, with the labels of their points.
-fn drawn(h: &mut H, tag: &str) -> Vec<(String, Vec<String>)> {
+pub(crate) fn drawn(h: &mut H, tag: &str) -> Vec<(String, Vec<String>)> {
     let d = doc(h);
     let mut v: Vec<(String, Vec<String>)> = d
         .representations_of(Subject::Device(named(&d, tag)))
@@ -32,7 +32,7 @@ fn drawn(h: &mut H, tag: &str) -> Vec<(String, Vec<String>)> {
 }
 
 /// The demo on an empty page of its own, with a copy of -K01 (-K02) on no page, and Draw's Devices panel open.
-fn with_a_copy(name: &str) -> (tempfile::TempDir, H) {
+pub(crate) fn with_a_copy(name: &str) -> (tempfile::TempDir, H) {
     let (tmp, mut h, _) = demo(name);
     let k01 = named(&doc(&mut h), "-K01");
     h.state_mut().cad.run("ecadduplicate", json!({"device": k01.hex()})).unwrap();
@@ -40,7 +40,7 @@ fn with_a_copy(name: &str) -> (tempfile::TempDir, H) {
     (tmp, h)
 }
 
-fn empty_page(h: &mut H) {
+pub(crate) fn empty_page(h: &mut H) {
     ok(h, r#"newpage {"title":"Placing"}"#);
     let page = *doc(h).page_order().last().unwrap();
     h.state_mut().show_page(page).unwrap();
@@ -48,22 +48,22 @@ fn empty_page(h: &mut H) {
     h.run_steps(6);
 }
 
-fn contacts(h: &mut H, tag: &str, offer: &str) {
+pub(crate) fn contacts(h: &mut H, tag: &str, offer: &str) {
     h.state_mut().cad.run("setprop", json!({"device": tag, "key": "contacts", "value": offer})).unwrap();
     h.run_steps(4);
 }
 
-fn at(h: &mut H, p: Pos2) {
+pub(crate) fn at(h: &mut H, p: Pos2) {
     h.event(Event::PointerMoved(p));
     h.run_steps(3);
 }
 
-fn press(h: &mut H, p: Pos2, pressed: bool) {
+pub(crate) fn press(h: &mut H, p: Pos2, pressed: bool) {
     h.event(Event::PointerButton { pos: p, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
     h.run_steps(3);
 }
 
-fn click(h: &mut H, p: Pos2) {
+pub(crate) fn click(h: &mut H, p: Pos2) {
     at(h, p);
     press(h, p, true);
     press(h, p, false);
@@ -76,7 +76,7 @@ fn row(h: &H, tag: &str) -> Pos2 {
 }
 
 /// What the tool shows at the cursor: how many drawn pieces, and the prompt that says what the click makes.
-fn preview(h: &H, x: f64, y: f64) -> (usize, String) {
+pub(crate) fn preview(h: &H, x: f64, y: f64) -> (usize, String) {
     let s = &h.state().cad.session;
     let at = cadcraft_engine::geom::Vec2::new(x, y);
     let n = s.running.as_ref().map_or(0, |r| r.machine.preview(s, at).len() + r.machine.preview_objects(s, at).len());
@@ -84,7 +84,7 @@ fn preview(h: &H, x: f64, y: f64) -> (usize, String) {
 }
 
 /// Where the main symbols of `tag` stand.
-fn origins(h: &mut H, tag: &str) -> Vec<(i64, i64)> {
+pub(crate) fn origins(h: &mut H, tag: &str) -> Vec<(i64, i64)> {
     let d = doc(h);
     d.representations_of(Subject::Device(named(&d, tag)))
         .filter_map(|(_, r)| ecad_electrical::devices::device_list::position(&d, r))
