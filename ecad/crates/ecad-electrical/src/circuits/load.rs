@@ -6,8 +6,8 @@
 //!
 //! # Semantics
 //! The current through a net is, for each source whose walk crossed it, the running current of the
-//! loads and branches reached through that net (a load's first net and the nets it was reached
-//! through, up to the source's output), with that source's diversity groups applied to just those
+//! loads and branches past that net: those some way from the source's output leads to through it
+//! ([`super::ways`]), whichever contacts are closed, with that source's diversity groups applied to just those
 //! loads. Of a breaker of several poles, a net carries what is fed through its own poles. A net crossed by walks from two sources takes the larger. A net whose loads give no current
 //! has none.
 //!
@@ -20,9 +20,10 @@ use std::sync::Arc;
 use ecad_model::{DeviceId, Document, NetKey, WireId};
 
 use super::budget::{self, CurrentFrom, Drawn, Options};
-use super::load_tree::{self, LoadTree, SourceKey, SourceType, To};
+use super::load_tree::{self, LoadTree, SourceKey, SourceType};
 use super::supply::{self, Given};
-use super::wire_loads::{Directions, Sides};
+use super::ways::{Reached, Ways};
+use super::wire_loads::{Carried, Directions};
 use crate::circuits::RatedSubject;
 
 /// Where a load came from.
@@ -133,13 +134,6 @@ fn connected(doc: &Document, tree: &LoadTree) -> BTreeMap<DeviceId, Option<Given
         .collect()
 }
 
-/// What one source's walk reached past a net: its loads, and each source under it with the nets it was reached on.
-#[derive(Default)]
-struct Reached<'a> {
-    loads: BTreeSet<DeviceId>,
-    branches: BTreeMap<&'a SourceKey, BTreeSet<NetKey>>,
-}
-
 /// The current in the most loaded line of a source.
 pub(super) struct MostLoaded {
     pub(super) running: f64,
@@ -157,7 +151,8 @@ pub(super) struct Flows<'a> {
     opts: Options,
     /// What each load is connected to; empty when only currents are asked for.
     of: BTreeMap<DeviceId, Option<Given>>,
-    reached: BTreeMap<&'a SourceKey, BTreeMap<NetKey, Reached<'a>>>,
+    /// The ways of each walk read so far, and what is past each of its nets.
+    read: BTreeMap<&'a SourceKey, (Ways<'a>, BTreeMap<NetKey, Reached<'a>>)>,
     /// What each source gives through some of its nets, worked out once.
     known: BTreeMap<(&'a SourceKey, BTreeSet<NetKey>), Past>,
 }
@@ -165,28 +160,18 @@ pub(super) struct Flows<'a> {
 impl<'a> Flows<'a> {
     /// The currents alone, what the loads are connected to left out.
     pub(super) fn new(doc: &'a Document, tree: &'a LoadTree, opts: Options) -> Self {
-        Flows { doc, tree, opts, of: BTreeMap::new(), reached: BTreeMap::new(), known: BTreeMap::new() }
+        Flows { doc, tree, opts, of: BTreeMap::new(), read: BTreeMap::new(), known: BTreeMap::new() }
     }
 
     /// Read source `key`'s walk net by net, once.
-    fn read(&mut self, key: &'a SourceKey) -> &BTreeMap<NetKey, Reached<'a>> {
-        self.reached.entry(key).or_insert_with(|| {
-            let mut per: BTreeMap<NetKey, Reached<'a>> = BTreeMap::new();
-            let Some((_, walk)) = self.tree.sources.get(key) else { return per };
-            for (d, nets) in &walk.loads {
-                for m in nets.iter().flat_map(|n| walk.chain(*n)) {
-                    per.entry(m).or_default().loads.insert(*d);
-                }
-            }
-            for (k, nets) in &walk.branch_nets {
-                for n in nets {
-                    for m in walk.chain(*n) {
-                        per.entry(m).or_default().branches.entry(k).or_default().insert(*n);
-                    }
-                }
-            }
-            per
-        })
+    fn read(&mut self, key: &'a SourceKey) -> Option<&(Ways<'a>, BTreeMap<NetKey, Reached<'a>>)> {
+        if !self.read.contains_key(key) {
+            let (_, walk) = self.tree.sources.get(key)?;
+            let ways = Ways::of(walk);
+            let nets = ways.nets();
+            self.read.insert(key, (ways, nets));
+        }
+        self.read.get(key)
     }
 
     /// The most loaded line of source `key`, which current passes through: each of its poles with the loads fed through
@@ -209,27 +194,22 @@ impl<'a> Flows<'a> {
         if let Some(p) = self.known.get(&(key, nets.clone())) {
             return p.clone();
         }
-        let per = self.read(key);
-        let here = || nets.iter().filter_map(|n| per.get(n));
-        let on: BTreeSet<DeviceId> = here().flat_map(|r| r.loads.iter().copied()).collect();
-        let mut under: BTreeMap<&'a SourceKey, BTreeSet<NetKey>> = BTreeMap::new();
-        for (k, at) in here().flat_map(|r| &r.branches) {
-            under.entry(*k).or_default().extend(at);
+        let mut all = Reached::default();
+        if let Some((_, per)) = self.read(key) {
+            nets.iter().filter_map(|n| per.get(n)).for_each(|r| all.add(r));
         }
-        let out = self.sum(budget, key, &on, under);
+        let out = self.sum(budget, key, &all);
         self.known.insert((key, nets), out.clone());
         out
     }
 
-    /// What source `key` gives to its loads `on` and to the sources `under` it, each reached on some nets.
-    fn sum(
-        &mut self, budget: &budget::Budget, key: &'a SourceKey, on: &BTreeSet<DeviceId>, under: BTreeMap<&'a SourceKey, BTreeSet<NetKey>>,
-    ) -> Past {
+    /// What source `key` gives to the loads and the sources under it of `reached`.
+    fn sum(&mut self, budget: &budget::Budget, key: &'a SourceKey, reached: &Reached<'a>) -> Past {
         let mut out = Past::default();
         let Some(sums) = budget.sources.get(key) else { return out };
         // Both lists are in the order of the walk's own maps.
         let found = |d: &DeviceId| sums.loads.binary_search_by(|l| l.device.cmp(d)).ok().and_then(|i| sums.loads.get(i));
-        let loads: Vec<_> = on.iter().filter_map(found).collect();
+        let loads: Vec<_> = reached.loads.iter().filter_map(found).collect();
         // Each load with the two lines it is between, if it is.
         let mut between: BTreeMap<[String; 2], Vec<(f64, Option<&str>)>> = BTreeMap::new();
         for l in &loads {
@@ -244,18 +224,18 @@ impl<'a> Flows<'a> {
         out.amps = running(&mut loads.iter().map(|l| (l.amps, l.group.as_deref())));
         out.across = between.into_iter().map(|(pair, of)| (pair, running(&mut of.into_iter()))).collect();
         let mut steps: Vec<f64> = loads.iter().map(|l| l.peak - l.amps).collect();
-        for (k, at) in under {
+        for (k, at) in &reached.branches {
             let Some(d) = sums.branches.binary_search_by(|d| d.key.cmp(k)).ok().and_then(|i| sums.branches.get(i)) else { continue };
-            let Some((ty, walk)) = self.tree.sources.get(k) else { continue };
+            let Some((ty, walk)) = self.tree.sources.get(*k) else { continue };
             let p = if ty.passes_through() {
-                self.past(budget, k, load_tree::poles(self.doc, k, *ty, walk, &at))
+                self.past(budget, k, load_tree::poles(self.doc, k, *ty, walk, at))
             } else {
                 let given = self.of.get(&k.device).cloned().flatten();
                 Past {
                     amps: d.amps,
                     peak: d.peak,
                     across: given.as_ref().and_then(|g| g.between.clone()).map(|pair| (pair, d.amps)).into_iter().collect(),
-                    partial: d.from.is_missing() || budget.sources.get(k).is_some_and(|s| s.partial),
+                    partial: d.from.is_missing() || budget.sources.get(*k).is_some_and(|s| s.partial),
                     supplies: vec![given],
                 }
             };
@@ -269,52 +249,10 @@ impl<'a> Flows<'a> {
         out
     }
 
-    /// What each wire of net `n` of source `key`'s walk carries, by the ways out past it.
-    fn by_wire(&mut self, budget: &budget::Budget, key: &'a SourceKey, n: NetKey, sides: Sides<'a>) -> BTreeMap<WireId, Past> {
-        // Wires one after the other often have the same past them.
-        let mut known: BTreeMap<(usize, usize), Past> = BTreeMap::new();
-        let mut out = BTreeMap::new();
-        for (w, past) in sides.past {
-            let part = (past.start, past.end);
-            let p = match known.get(&part) {
-                Some(p) => p.clone(),
-                None => {
-                    let ways = sides.out.get(past).unwrap_or_default();
-                    let all = ways.len() == sides.out.len();
-                    let p = if all { self.past(budget, key, BTreeSet::from([n])) } else { self.by_ways(budget, key, n, ways) };
-                    known.insert(part, p.clone());
-                    p
-                }
-            };
-            out.insert(w, p);
-        }
-        out
-    }
-
-    /// What leaves net `n` of source `key`'s walk by `ways`, some of its ways out.
-    fn by_ways(&mut self, budget: &budget::Budget, key: &'a SourceKey, n: NetKey, ways: &[&'a To]) -> Past {
-        let per = self.read(key);
-        let mut on: BTreeSet<DeviceId> = BTreeSet::new();
-        let mut under: BTreeMap<&'a SourceKey, BTreeSet<NetKey>> = BTreeMap::new();
-        for to in ways {
-            match to {
-                To::Load(d) => {
-                    on.insert(*d);
-                }
-                To::Source(k) => {
-                    under.entry(k).or_default().insert(n);
-                }
-                To::Net(m) => {
-                    let Some(r) = per.get(m) else { continue };
-                    on.extend(&r.loads);
-                    for (k, at) in &r.branches {
-                        under.entry(*k).or_default().extend(at);
-                    }
-                }
-                To::Output | To::Point(_) => {}
-            }
-        }
-        self.sum(budget, key, &on, under)
+    /// What each wire of a net of source `key`'s walk carries.
+    fn by_wire(&mut self, budget: &budget::Budget, key: &'a SourceKey, carried: &Carried<'a>) -> BTreeMap<WireId, Past> {
+        let past: Vec<Past> = carried.reached.iter().map(|r| self.sum(budget, key, r)).collect();
+        carried.wires.iter().filter_map(|(w, i)| Some((*w, past.get(*i)?.clone()))).collect()
     }
 }
 
@@ -360,7 +298,7 @@ impl NetLoads {
         flows.known.clear();
         let mut past: BTreeMap<NetKey, Past> = BTreeMap::new();
         for key in tree.sources.keys() {
-            let nets: Vec<NetKey> = flows.read(key).keys().copied().collect();
+            let nets: Vec<NetKey> = flows.read(key).map(|(_, per)| per.keys().copied().collect()).unwrap_or_default();
             for n in nets {
                 let p = flows.past(&b, key, BTreeSet::from([n]));
                 let p = match past.remove(&n) {
@@ -377,7 +315,8 @@ impl NetLoads {
                 // One wire carries all its net does.
                 let several = doc.connectivity().net(*n).is_some_and(|net| net.wires.len() > 1);
                 if several && past.contains_key(n) && !wires.contains_key(n) {
-                    let by = directions.sides(key, *n).map(|sides| flows.by_wire(&b, key, *n, sides));
+                    let carried = flows.read(key).and_then(|(ways, _)| directions.carried(ways, key, *n));
+                    let by = carried.map(|c| flows.by_wire(&b, key, &c));
                     wires.insert(*n, by.unwrap_or_default());
                 }
             }

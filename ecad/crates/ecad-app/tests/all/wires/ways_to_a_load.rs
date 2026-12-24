@@ -108,3 +108,53 @@ fn a_fuse_terminal_counts_what_is_past_the_other_terminals_of_its_strip() {
     assert_eq!((first["running"].as_f64(), first["check"].as_str()), (Some(5.0), Some("over")), "5 A through its 4 A: {first}");
     assert_eq!((second["running"].as_f64(), second["check"].as_str()), (Some(2.0), Some("ok")), "{second}");
 }
+
+/// A normally open contact at `at`: its upper and its lower point.
+fn contact(h: &mut H, page: PageId, tag: &str, at: [f64; 2]) -> [[f64; 2]; 2] {
+    run(h, "place", json!({"symbol": "no", "at": at, "tag": tag}));
+    let (d, c) = (doc(h), device(h, tag));
+    let mut points: Vec<[f64; 2]> = d
+        .connection_points_of(c)
+        .filter_map(|(t, _)| ecad_model::connectivity::derive::connection_point_position(&d, page, t))
+        .map(|p| [p.x, p.y])
+        .collect();
+    points.sort_by(|a, b| b[1].total_cmp(&a[1]));
+    points.try_into().unwrap_or_else(|p| panic!("two points of {tag}: {p:?}"))
+}
+
+/// The lamp -H94 (4 A) is fed through the contact -K91, or through -K92 and -K93 one after the other, from two terminals of
+/// one feed. The lamp -H93 (1 A) is on the second terminal.
+fn parallel(h: &mut H) -> [(WireId, f64); 8] {
+    let (page, out) = page(h);
+    let (t1, t2) = ([100.0, 210.0], [160.0, 210.0]);
+    for t in [t1, t2] {
+        run(h, "place", json!({"symbol": "terminal_block", "at": t}));
+    }
+    let k91 = contact(h, page, "K91", [100.0, 175.0]);
+    let k92 = contact(h, page, "K92", [160.0, 175.0]);
+    let k93 = contact(h, page, "K93", [160.0, 145.0]);
+    let h94 = lamp(h, page, "H94", [100.0, 100.0], "4");
+    let h93 = lamp(h, page, "H93", [210.0, 100.0], "1");
+    let mut l = |points: &[[f64; 2]]| line(h, points, None).unwrap();
+    [
+        (l(&[out, [out[0], t1[1]], t1]), 5.0),
+        (l(&[t1, t2]), 5.0),
+        (l(&[t1, k91[0]]), 4.0),
+        (l(&[k91[1], h94]), 4.0),
+        (l(&[t2, k92[0]]), 4.0),
+        (l(&[k92[1], k93[0]]), 4.0),
+        (l(&[k93[1], [k93[1][0], h94[1]], h94]), 4.0),
+        (l(&[t2, [h93[0], t2[1]], h93]), 1.0),
+    ]
+}
+
+/// Which way feeds the lamp depends on which contacts are closed, so each of them carries all 4 A. The breaker, and the
+/// feed to both, count the lamp once.
+#[test]
+fn each_of_two_ways_to_a_load_carries_all_of_it() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    for (i, (w, want)) in parallel(&mut h).into_iter().enumerate() {
+        assert_eq!(amps(&mut h, w), want, "wire {i}");
+    }
+    assert_eq!(source(&mut h, "-Q92")["running"], json!(5.0));
+}
