@@ -132,7 +132,7 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| FIL-26 | On Windows, saving while another program has the file open never waits without end; looked at first | The save test with a second opener froze for an hour on GitHub's Windows machine, once; the save code is 0.2.6's, and the cause is not known | Review |
+| FIL-26 W | On Windows, saving while another program has the file open does not freeze, and a project opened while another session saves it is not called damaged | Built. The hour on GitHub was the test waiting for itself. The storage engine's own locks have no time limit: a program halted at the instant it holds one would hold up a save until it ends | Review |
 | FIL-1 W | No Save button: work goes into the file as you draw, with a way back to where the session started | Built | Owner |
 | FIL-2 W | Saving tested on OneDrive and on a network drive, and what works said plainly | Built and tested on the PC, 24 December: a Windows share that goes and comes back, somebody else in the file meanwhile, and an OneDrive folder, nothing lost. Not tried: two computers on a real server, a server that hangs, and whether OneDrive had uploaded the file | Review |
 | FIL-7 W | A loaded project is checked in the released app too: the drawing as it opens, the history just after | Built | Design |
@@ -140,7 +140,7 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | FIL-25 W | Locations and functions lose their unused tag and keep a description per language; with FIL-10 | Built: the tag is gone and the first description is the one shown. Showing the project's language waits for a project language (FIL-15) | Review |
 | FIL-29 W | A page can be drawn on straight after a branch is made or shown | Built | Found by the saving lane |
 | FIL-30 | The opt-in picture tests look for the sheet's colours of today | Not built: five of them (cable view, core label, slash, drawing by mouse, cable references) look for the old magenta, cyan and red and fail when pictures are asked for | Found by the saving lane |
-| FIL-12 | A damaged file opens read-only at what is still sound | Partly: it is refused without a crash | Owner |
+| FIL-12 W | A damaged file opens read-only at what is still sound | Built | Owner |
 | FIL-14 W | Each cable slash remembers which cores it shows | Built | Design |
 | FIL-15 W | A printed language held by the project, apart from the app's language | Built | Owner |
 | FIL-28 W | Images in a project (a logo, now and then a device photo, a nameplate or a switch setting) kept as items of their own in the file, named by a link in the history: each stored once, made smaller when added unless **Keep original** is ticked, read only when its page is shown, listed with size and use, and a **Clean up** for what no page, undo or issue needs; attachments must fit later | Partly: images are kept, made smaller, listed in Library ▸ Images, linked to devices, checked and cleaned up, and an image's place on a page is stored. To do: draw it on the page, in the window, in pictures and in the PDF, and place, move and size it by hand. With DRW-26 for logos | Owner |

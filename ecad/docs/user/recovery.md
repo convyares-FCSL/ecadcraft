@@ -22,6 +22,9 @@ named). It gets a file in the default projects folder, `Untitled.ecad` or the ne
   the message says why, and a copy of the journal is kept with `.refused` added to its name.
 - **A journal that does not fit the file** (another project's, or the file was replaced by an older copy) is never
   applied. It is kept with `.refused` added to its name, and the open message says why.
+- **When the project file itself is damaged**, it opens read-only at the newest state that can be proved
+  ([A damaged file](projects.md#a-damaged-file)). The journal's changes are put on top only when they go on from exactly
+  that state. Otherwise the message says so, and the journal is left as it is.
 - **A journal that cannot be read right now** (another program has it open) is left where it is and read the next
   time you open the project. The open message says so.
 - **Opened read-only**, a project shows what its journal holds too, and the message says how many changes are **not in the

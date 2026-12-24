@@ -256,7 +256,7 @@ impl FileSource {
     }
 
     /// Open the store, classify its meta, run the chain check, open the project on the same store
-    /// (a second handle only when the project does not open, for the raw views), and start
+    /// (a second handle only when the project does not open whole, for the raw views), and start
     /// Verify.
     fn load(&mut self, open: impl Fn() -> Result<Store, ecad_file::StoreError>) {
         let first = match open() {
@@ -276,11 +276,19 @@ impl FileSource {
             return;
         }
         self.chain = Some(verify_chain(&first));
-        let store = match Project::open(first, 0x1A5_EC7, "ecadinspect") {
+        let store = match Project::open_sound(first, &open, 0x1A5_EC7, "ecadinspect") {
             Ok(o) => {
                 let branch = o.project.branch_record().name.clone();
                 self.opened = Ok(Opened { doc: o.ledger.document().clone(), report: o.report, branch });
-                o.project.store().clone()
+                if o.project.salvaged() {
+                    // The raw views and Verify are of the file as it is, not of what was read from it.
+                    match open() {
+                        Ok(s) => Arc::new(s),
+                        Err(_) => return,
+                    }
+                } else {
+                    o.project.store().clone()
+                }
             }
             Err(e) => {
                 self.opened = Err(Problem::new("unavailable", format!("The project did not open: {e}."), OPEN_WAY_OUT));
