@@ -1,6 +1,6 @@
 //! Add Connection Point.
 
-use super::{R, Safe, not_a_point, other, paper_guard, safely};
+use super::{R, Safe, not_a_point, other, safely};
 use crate::ProjectError;
 use crate::pointer::pick::{NO_OUTLINE, can_start, drawn_component, from_cursor, in_range, pick, pixel, pt, read, v2};
 use crate::pointer::preview::{CONNECTION_POINT_ACI, CONNECTION_POINT_RING_PX, preview_entity, ring_kind};
@@ -145,7 +145,6 @@ impl Interactive for AddConnectionPoint {
         Prompt::new(message, Accept::POINT).kw(&["Name"])
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "addconnectionpoint", |s| self.step(s, i))
     }
     /// The connection point ring where a click would put the connection point.

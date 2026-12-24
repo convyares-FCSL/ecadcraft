@@ -1,0 +1,118 @@
+> line 1000,0 1100,0
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1100,0 b 0,0]
+  last point: 1100,0
+  shapes + [line #688 a 1000,0 b 1100,0]
+> 
+  prompt: null
+  band: []
+  undo + ["Line"]
+> line 1020,-10 1020,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1020,40 b 0,0]
+  last point: 1020,40
+  shapes + [line #689 a 1020,-10 b 1020,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"]
+> line 1040,-10 1040,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1040,40 b 0,0]
+  last point: 1040,40
+  shapes + [line #690 a 1040,-10 b 1040,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"]
+> line 1060,-10 1060,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1060,40 b 0,0]
+  last point: 1060,40
+  shapes + [line #691 a 1060,-10 b 1060,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"]
+> circle 1130,0 20
+  said: Command: CIRCLE
+  last point: 1130,0
+  shapes + [circle #692 center 1130,0 radius 20]
+  undo + ["Circle"]
+> line 1100,5 1160,5
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1160,5 b 0,0]
+  last point: 1160,5
+  shapes + [line #693 a 1100,5 b 1160,5]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"]
+> pline 1000,60 1040,60 a 1060,80 l 1060,120 1000,120 1000,60
+  said: Command: PLINE
+  said: Current line-width is 0.0000
+  prompt: "Specify next point or [Arc/Close/Halfwidth/Length/Undo/Width]:"
+  band: [line #0 a 1000,60 b 0,0]
+  last point: 1000,60
+  shapes + [lwPolyline #694 vertices [{p 1000,60}; {bulge 0.414214 p 1040,60}; {p 1060,80}; {p 1060,120}; {p 1000,120}; {p 1000,60}]]
+> 
+  prompt: null
+  band: []
+  undo + ["Polyline"]
+> ma 1030,60
+  said: Command: MATCHPROP
+  prompt: "Select destination object(s):"
+> 1130,20
+> 1040,30
+> 
+  prompt: null
+  undo + ["Match Properties"]
+> select 1040,30
+  said: Command: SELECT
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [690]
+> 
+  prompt: null
+  previous + [690]
+> :run selectsimilar {}
+  answer: {handles ["100"; "11E"; "12A"; "148"; "154"; "172"; "17E"; "1A8"; "1C6"; "1D2"; "1F0"; "1FC"; "21A"; "226"; "244"; "250"; "26E"; "27A"; "298"; "2B0"; "2B1"; "2B2"; "2B3"; "2B5"] message "24 found" selected 24}
+  selection + 23 of them, 23 numbers 1892.68385, words AC3BA274h
+> :esc
+  selection - 24 of them, 24 numbers 2056.143124, words 8BDC5A0Fh
+> selectsimilar 1130,20
+  said: Command: SELECTSIMILAR
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [692]
+> 
+  said: 11 found
+  prompt: null
+  selection + [274; 316; 358; 400; 442; 484; 526; 568; 610; 652]
+  previous - [690]
+  previous + [692]
+> :esc
+  selection - [274; 316; 358; 400; 442; 484; 526; 568; 610; 652; 692]
+> :run selectsimilar {}
+  answer: {error "invalid parameters for `selectsimilar`: select objects to match"}
+> :run matchprop {}
+  answer: {error "invalid parameters for `matchprop`: `source` (object handle) is required"}
+> :run find {"find": "a"}
+  answer: 153 numbers 9966.071188, words E218BFD8h
+  selection + 30 of them, 30 numbers 3100.8344, words 6168A5F1h
+> :run find {"find": "A", "matchCase": true}
+  answer: 153 numbers 9966.071188, words E218BFD8h
+> :run find {"find": "a", "wholeWord": true}
+  answer: {matches [] message "0 match(es) in 0 object(s)"}
+  selection - 30 of them, 30 numbers 3100.8344, words 6168A5F1h
+> :run find {"find": "a", "replace": "xy"}
+  answer: 153 numbers 9966.071188, words C8161B16h
+  shapes + 30 of them, 285 numbers 44122.283994, words 27FAA5B4h
+  undo + ["Find..."]
+> :run find {}
+  answer: {error "invalid parameters for `find`: `find` is required"}

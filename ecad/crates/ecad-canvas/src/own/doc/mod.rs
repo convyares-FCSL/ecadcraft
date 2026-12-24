@@ -40,13 +40,6 @@ pub enum DocError {
     NoEntity(Handle),
 }
 
-/// Where a shape is. A page has one space.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum Space {
-    #[default]
-    Model,
-}
-
 /// One page's drawing.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drawing {

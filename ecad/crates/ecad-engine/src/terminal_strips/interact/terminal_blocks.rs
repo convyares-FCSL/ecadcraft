@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::pointer::pick::{can_start, connection_point_for, in_range, pixel, pt, read, v2};
 use crate::pointer::preview::{ATTACHED_ACI, REFUSE_ACI, RING_PX, line_kind, preview_entity, preview_text, ring_kind};
-use crate::properties::forms::{R, Safe, commit, not_a_point, other, paper_guard, safely};
+use crate::properties::forms::{R, Safe, commit, not_a_point, other, safely};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_electrical::terminal_strips;
 use ecad_electrical::terminal_strips::commands::terminal_strips::MAX_FENCE;
@@ -298,12 +298,11 @@ impl Interactive for PlaceTerminalBlocks {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "terminalblocks", |s| self.step(s, i))
     }
-    fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
+    fn preview(&self, _s: &Session, cursor: Vec2) -> Vec<EntityKind> {
         match self.first {
-            Some(a) if crate::pointer::pick::model_space(s) && in_range(cursor) => vec![line_kind(a, pt(cursor))],
+            Some(a) if in_range(cursor) => vec![line_kind(a, pt(cursor))],
             _ => Vec::new(),
         }
     }
@@ -395,13 +394,12 @@ impl Interactive for DrawBridge {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "bridge", |s| self.step(s, i))
     }
     /// The bridge as it will be drawn, to the terminal under the cursor (else to the cursor).
     fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
         let Some((from, a, _)) = &self.first else { return Vec::new() };
-        if !(crate::pointer::pick::model_space(s) && in_range(cursor)) {
+        if !in_range(cursor) {
             return Vec::new();
         }
         let b = connection_point_for(s, cursor).map_or((None, pt(cursor)), |(t, at, _)| (Some(t), at));

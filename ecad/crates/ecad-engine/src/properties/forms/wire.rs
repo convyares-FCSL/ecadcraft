@@ -1,6 +1,6 @@
 //! Wire.
 
-use super::{R, Safe, commit, hex_of, not_a_point, other, paper_guard, safely};
+use super::{R, Safe, commit, hex_of, not_a_point, other, safely};
 use crate::ProjectError;
 use crate::commands::{MAX_WIRE_POINTS, on_project};
 use crate::pointer::pick::{can_start, capture_at, connection_point_for, in_range, pixel, pt, read, v2};
@@ -396,7 +396,6 @@ impl Interactive for Wire {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "wire", |s| self.step(s, i))
     }
     /// Esc, or another tool starting, with a line begun: it is dropped, and the person is told so.
@@ -411,9 +410,6 @@ impl Interactive for Wire {
     }
     /// The wire so far, and the rubber band to the cursor (or to the connection point it captures), in orthogonal legs.
     fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
-        if !crate::pointer::pick::model_space(s) {
-            return Vec::new();
-        }
         let mut out: Vec<EntityKind> = self.points.windows(2).filter_map(|w| Some(line_kind(*w.first()?, *w.get(1)?))).collect();
         if let Some(last) = self.points.last()
             && in_range(cursor)

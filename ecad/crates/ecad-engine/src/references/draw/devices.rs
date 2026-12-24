@@ -1,5 +1,5 @@
-//! The engine half of [`ecad_electrical::references::devices`]: reference texts aligned as CADCraft aligns text, the
-//! tables laid out with CADCraft's fonts, and the refusal of an edit of a drawn mapping.
+//! The engine half of [`ecad_electrical::references::devices`]: reference texts aligned as the canvas aligns text, the
+//! tables laid out with the canvas's fonts, and the refusal of an edit of a drawn mapping.
 
 use crate::ProjectError;
 use ecad_model::{DeviceId, Document, PageId};
@@ -11,7 +11,7 @@ use {
     ecad_electrical::references::devices::table::Table, ecad_electrical::references::devices::table::VAlign,
 };
 
-/// CADCraft's horizontal alignment of a reference text.
+/// The canvas's horizontal alignment of a reference text.
 pub(crate) fn engine_halign(h: HAlign) -> ecad_canvas::doc::HAlign {
     match h {
         HAlign::Left => ecad_canvas::doc::HAlign::Left,
@@ -20,7 +20,7 @@ pub(crate) fn engine_halign(h: HAlign) -> ecad_canvas::doc::HAlign {
     }
 }
 
-/// CADCraft's vertical alignment of a reference text.
+/// The canvas's vertical alignment of a reference text.
 pub(crate) fn engine_valign(v: VAlign) -> ecad_canvas::doc::VAlign {
     match v {
         VAlign::Baseline => ecad_canvas::doc::VAlign::Baseline,
@@ -30,19 +30,19 @@ pub(crate) fn engine_valign(v: VAlign) -> ecad_canvas::doc::VAlign {
     }
 }
 
-/// The table under device `dev`'s head, laid out with CADCraft's fonts
+/// The table under device `dev`'s head, laid out with the canvas's fonts
 /// ([`ecad_electrical::references::devices::table::table_measured`]).
 pub fn table(doc: &Document, places: &mut Places<'_>, dev: &Device) -> Option<Table> {
     ecad_electrical::references::devices::table::table_measured(doc, places, dev, &LOOK)
 }
 
 /// Every reference part drawn on `page`: the texts under its contacts and the tables under its
-/// heads, laid out with CADCraft's fonts ([`ecad_electrical::references::devices::table::parts_on_page_measured`]).
+/// heads, laid out with the canvas's fonts ([`ecad_electrical::references::devices::table::parts_on_page_measured`]).
 pub fn parts_on_page(doc: &Document, page: PageId) -> Vec<Part> {
     ecad_electrical::references::devices::table::parts_on_page_measured(doc, page, &LOOK)
 }
 
-/// `contacts {device}`'s result, its table laid out with CADCraft's fonts
+/// `contacts {device}`'s result, its table laid out with the canvas's fonts
 /// ([`ecad_electrical::references::devices::read::contacts_measured`]).
 ///
 /// # Errors

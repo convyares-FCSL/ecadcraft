@@ -114,15 +114,6 @@ pub(crate) fn commit_of<C: ecad_electrical::commands::run::Request>(s: &mut Sess
     crate::commands::reply_of::<C>(reply).map_err(|e| other(e.to_string()))
 }
 
-/// Points and picks are refused while a paper-space layout is shown (the user switched layouts
-/// while the form ran): ECAD objects are drawn in the page's model space only.
-pub(crate) fn paper_guard(s: &Session, i: &Input) -> R<()> {
-    if matches!(i, Input::Point(_) | Input::Pick(_)) && !crate::pointer::pick::model_space(s) {
-        return Err(other(crate::pointer::pick::PAPER_SPACE));
-    }
-    Ok(())
-}
-
 /// Text typed at a point prompt that is not a point or keyword.
 pub(crate) fn not_a_point(t: &str) -> EngineError {
     if t.contains(',') || t.contains('<') { other(OUT_OF_RANGE) } else { other("Point or option keyword required.") }

@@ -1,0 +1,183 @@
+> line 1000,0 1100,0
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1100,0 b 0,0]
+  last point: 1100,0
+  shapes + [line #688 a 1000,0 b 1100,0]
+> 
+  prompt: null
+  band: []
+  undo + ["Line"]
+> line 1020,-10 1020,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1020,40 b 0,0]
+  last point: 1020,40
+  shapes + [line #689 a 1020,-10 b 1020,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"]
+> line 1040,-10 1040,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1040,40 b 0,0]
+  last point: 1040,40
+  shapes + [line #690 a 1040,-10 b 1040,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"]
+> line 1060,-10 1060,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1060,40 b 0,0]
+  last point: 1060,40
+  shapes + [line #691 a 1060,-10 b 1060,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"]
+> circle 1130,0 20
+  said: Command: CIRCLE
+  last point: 1130,0
+  shapes + [circle #692 center 1130,0 radius 20]
+  undo + ["Circle"]
+> line 1100,5 1160,5
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1160,5 b 0,0]
+  last point: 1160,5
+  shapes + [line #693 a 1100,5 b 1160,5]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"]
+> pline 1000,60 1040,60 a 1060,80 l 1060,120 1000,120 1000,60
+  said: Command: PLINE
+  said: Current line-width is 0.0000
+  prompt: "Specify next point or [Arc/Close/Halfwidth/Length/Undo/Width]:"
+  band: [line #0 a 1000,60 b 0,0]
+  last point: 1000,60
+  shapes + [lwPolyline #694 vertices [{p 1000,60}; {bulge 0.414214 p 1040,60}; {p 1060,80}; {p 1060,120}; {p 1000,120}; {p 1000,60}]]
+> 
+  prompt: null
+  band: []
+  undo + ["Polyline"]
+> :run align {"handles": [], "s1": [1020,-10], "d1": [1300,0]}
+  answer: {handles []}
+  undo + ["Align"]
+> select 1020,30
+  said: Command: SELECT
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [689]
+> 
+  prompt: null
+  previous + [689]
+> :run align {"s1": [1020,-10], "d1": [1300,0], "s2": [1020,40], "d2": [1330,30], "scale": true}
+  answer: {handles ["2B1"]}
+  shapes + [line #689 a 1300,0 b 1330,30]
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Align"; "Align"]
+> :run align {"s1": [1300,0], "d1": [1300,5], "s2": [1330,30], "d2": [1300,90]}
+  answer: {handles ["2B1"]}
+  shapes + [line #689 a 1300,5 b 1300,47.426407]
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Align"; "Align"; "Align"]
+> :esc
+  selection - [689]
+> al 1040,30
+  said: Command: ALIGN
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [690]
+> 
+  prompt: "Specify first source point:"
+  previous - [689]
+  previous + [690]
+> 1040,-10
+  prompt: "Specify first destination point:"
+  band: [line #0 a 1040,-10 b 0,0]
+  last point: 1040,-10
+> 1400,0
+  prompt: "Specify second source point:"
+  band: []
+  last point: 1400,0
+> 
+  prompt: null
+  selection - [690]
+  shapes + [line #690 a 1400,0 b 1400,50]
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Align"; "Align"; "Align"; "Align"]
+> al 1060,30
+  said: Command: ALIGN
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [691]
+> 
+  prompt: "Specify first source point:"
+  previous - [690]
+  previous + [691]
+> 1060,-10
+  prompt: "Specify first destination point:"
+  band: [line #0 a 1060,-10 b 0,0]
+  last point: 1060,-10
+> 1500,0
+  prompt: "Specify second source point:"
+  band: []
+  last point: 1500,0
+> 
+  prompt: null
+  selection - [691]
+  shapes + [line #691 a 1500,0 b 1500,50]
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Align"; "Align"; "Align"; "Align"; "Align"]
+> pol 6 1600,0 i 10
+  said: Command: POLYGON
+  last point: 1600,0
+  shapes + [lwPolyline #695 closed true vertices [{p 1605,-8.660254}; {p 1610,0}; {p 1605,8.660254}; {p 1595,8.660254}; {p 1590,0}; {p 1595,-8.660254}]]
+  undo + ["Polygon"]
+> pol 5 1650,0 c 10
+  said: Command: POLYGON
+  last point: 1650,0
+  shapes + [lwPolyline #696 closed true vertices [{p 1657.265425,-10}; {p 1661.755705,3.81966}; {p 1650,12.36068}; {p 1638.244295,3.81966}; {p 1642.734575,-10}]]
+  undo, in another order: 14 of them, 0 numbers 0, words DEDC0E28h
+> pol
+  said: Command: POLYGON
+  prompt: "Enter number of sides <5>:"
+> 
+  prompt: "Specify center of polygon or [Edge]:"
+> 1700,0
+  prompt: "Enter an option [Inscribed in circle/Circumscribed about circle] <Inscribed in circle>:"
+  last point: 1700,0
+> i
+  prompt: "Specify radius of circle:"
+  band: [lwPolyline #0 closed true vertices [{p 0,0}; {p 1174.67111,-1616.796078}; {p 3075.32889,-999.234929}; {p 3075.32889,999.234929}; {p 1174.67111,1616.796078}]]
+> 1705,5
+  prompt: null
+  band: []
+  last point: 1705,5
+  shapes + [lwPolyline #697 closed true vertices [{p 1705,5}; {p 1696.789802,6.300368}; {p 1693.015989,-1.106159}; {p 1698.893841,-6.984011}; {p 1706.300368,-3.210198}]]
+  undo, in another order: 15 of them, 0 numbers 0, words F8B0838Dh
+> pol 2
+  said: Command: POLYGON
+  said: Requires an integer between 3 and 1024.
+  prompt: "Enter number of sides <5>:"
+> 1500
+  said: Requires an integer between 3 and 1024.
+> 3 e 1800,0 1810,3
+  prompt: null
+  last point: 1810,3
+  shapes + [lwPolyline #698 closed true vertices [{p 1800,0}; {p 1810,3}; {p 1802.401924,10.160254}]]
+  undo, in another order: 16 of them, 0 numbers 0, words 6C072D08h
+> :run polygon {"center": [1900,0], "radius": 5, "sides": 8, "inscribed": false, "angle": 10}
+  answer: {handle "2BB"}
+  shapes + [lwPolyline #699 closed true vertices [{p 1904.564402,2.907845}; {p 1901.171363,5.283676}; {p 1897.092155,4.564402}; {p 1894.716324,1.171363}; {p 1895.435598,-2.907845}; {p 1898.828637,-5.283676}; {p 1902.907845,-4.564402}; {p 1905.283676,-1.171363}]]
+  undo, in another order: 17 of them, 0 numbers 0, words 9F7758ADh
+> :run polygon {"center": [1900,0], "radius": 5}
+  answer: {handle "2BC"}
+  shapes + [lwPolyline #700 closed true vertices [{p 1903.535534,-3.535534}; {p 1903.535534,3.535534}; {p 1896.464466,3.535534}; {p 1896.464466,-3.535534}]]
+  undo, in another order: 18 of them, 0 numbers 0, words B24DE3E8h
+> :run polygon {"sides": 3, "edge": [[1900,0],[1900,0]]}
+  answer: {error "invalid parameters for `polygon`: edge endpoints must differ"}
+> :run polygon {"sides": 2, "center": [0,0], "radius": 1}
+  answer: {error "invalid parameters for `polygon`: sides must be 3..1024"}
+> :run align {}
+  answer: {error "invalid parameters for `align`: `s1` ([x, y]) is required"}

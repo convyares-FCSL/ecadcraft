@@ -26,7 +26,7 @@ pub(crate) const SNAPSHOT_FORMAT: &str = "ecad-inspect/2";
 pub struct PageInfo {
     pub id: PageId,
     pub title: String,
-    /// Whether a CADCraft document shows this page now.
+    /// Whether a canvas document shows this page now.
     pub open: bool,
     /// Live only: whether that drawing equals a fresh projection of the document.
     pub projection_matches: Option<bool>,
@@ -38,8 +38,6 @@ pub struct PageInfo {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LiveFacts {
     pub pages: Vec<PageInfo>,
-    /// The incorporated CADCraft commit, for correlation.
-    pub upstream: Option<String>,
     /// Where the project's file stands, as the adapter reports it (`ecad-inspect/2`).
     #[serde(default)]
     pub persistence: Option<Value>,
@@ -186,7 +184,6 @@ pub fn snapshot(name: &str, ledger: &Ledger, at: Option<u64>, events: &EventLog,
         "format": SNAPSHOT_FORMAT,
         "product_version": env!("CARGO_PKG_VERSION"),
         "schema_version": ecad_file::SCHEMA_VERSION,
-        "upstream": live.and_then(|l| l.upstream.clone()),
         "persistence": live.and_then(|l| l.persistence.clone()),
         "project": name,
         "label": match at { None => format!("live at seq {seq}"), Some(s) => format!("history at seq {s}") },

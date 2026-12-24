@@ -2,7 +2,7 @@
 //! the check of their arguments, and [`read`], which answers the reads. `ecad-mcp` headless and the ECAD window use
 //! the same [`read`], so both give the same reply.
 //!
-//! The definitions and the render follow CADCraft's MCP server.
+//! The definitions and the render follow CADCraft's MCP server (MIT OR Apache-2.0).
 //!
 //! Excluded: running a command ([`super::gate`]), and the ECAD tools ([`super::tools`]).
 

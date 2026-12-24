@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 use super::{PanelPage, WARNING_ACI, face_keyword, mm};
 use crate::pointer::pick::{can_start, read};
 use crate::pointer::preview::ATTACHED_ACI;
-use crate::properties::forms::{R, Safe, commit, other, paper_guard, safely};
+use crate::properties::forms::{R, Safe, commit, other, safely};
 
 /// Refusal of `placefootprint`'s form on another kind of page.
 pub(crate) const FOOTPRINTS_ON_PANEL: &str = "Panel footprints go on a panel layout page.";
@@ -271,7 +271,6 @@ impl Interactive for PlaceForm {
             .kw(&["Rotate", "Next", "List", "Tag", "Door", "Plate"])
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "placefootprint", |s| self.step(s, i))
     }
     fn preview_objects(&self, s: &Session, cursor: Vec2) -> Vec<Entity> {
@@ -431,7 +430,6 @@ impl Interactive for MoveForm {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "panelmove", |s| self.step(s, i))
     }
     fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
@@ -518,7 +516,6 @@ impl Interactive for PickForm {
         Prompt::new(what, Accept::POINT)
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, self.name(), |s| self.step(s, i))
     }
 }

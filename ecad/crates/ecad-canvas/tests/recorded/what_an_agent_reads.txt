@@ -1,0 +1,177 @@
+> line 1000,0 1100,0
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1100,0 b 0,0]
+  last point: 1100,0
+  shapes + [line #688 a 1000,0 b 1100,0]
+> 
+  prompt: null
+  band: []
+  undo + ["Line"]
+> line 1020,-10 1020,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1020,40 b 0,0]
+  last point: 1020,40
+  shapes + [line #689 a 1020,-10 b 1020,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"]
+> line 1040,-10 1040,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1040,40 b 0,0]
+  last point: 1040,40
+  shapes + [line #690 a 1040,-10 b 1040,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"]
+> line 1060,-10 1060,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1060,40 b 0,0]
+  last point: 1060,40
+  shapes + [line #691 a 1060,-10 b 1060,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"]
+> circle 1130,0 20
+  said: Command: CIRCLE
+  last point: 1130,0
+  shapes + [circle #692 center 1130,0 radius 20]
+  undo + ["Circle"]
+> line 1100,5 1160,5
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1160,5 b 0,0]
+  last point: 1160,5
+  shapes + [line #693 a 1100,5 b 1160,5]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"]
+> pline 1000,60 1040,60 a 1060,80 l 1060,120 1000,120 1000,60
+  said: Command: PLINE
+  said: Current line-width is 0.0000
+  prompt: "Specify next point or [Arc/Close/Halfwidth/Length/Undo/Width]:"
+  band: [line #0 a 1000,60 b 0,0]
+  last point: 1000,60
+  shapes + [lwPolyline #694 vertices [{p 1000,60}; {bulge 0.414214 p 1040,60}; {p 1060,80}; {p 1060,120}; {p 1000,120}; {p 1000,60}]]
+> 
+  prompt: null
+  band: []
+  undo + ["Polyline"]
+> pline 1200,0 1220,0 1200,20 1220,20 c
+  said: Command: PLINE
+  said: Current line-width is 0.0000
+  last point: 1220,20
+  shapes + [lwPolyline #695 closed true vertices [{p 1200,0}; {p 1220,0}; {p 1200,20}; {p 1220,20}]]
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Polyline"]
+> pline 1300,0 1320,0 1320,20 1320,20 1300,0
+  said: Command: PLINE
+  said: Current line-width is 0.0000
+  prompt: "Specify next point or [Arc/Close/Halfwidth/Length/Undo/Width]:"
+  band: [line #0 a 1300,0 b 0,0]
+  last point: 1300,0
+  shapes + [lwPolyline #696 vertices [{p 1300,0}; {p 1320,0}; {p 1320,20}; {p 1320,20}; {p 1300,0}]]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Polyline"; "Polyline"]
+> line 1400,0 1410,0 1410,10
+  said: Command: LINE
+  prompt: "Specify next point or [Close/Undo]:"
+  band: [line #0 a 1410,10 b 0,0]
+  last point: 1410,10
+  shapes + [line #697 a 1400,0 b 1410,0; line #698 a 1410,0 b 1410,10]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Polyline"; "Polyline"; "Line"]
+> arc c 1400,0 1410,0 1400,10
+  said: Command: ARC
+  last point: 1400,10
+  shapes + [arc #699 center 1400,0 end 1.570796 radius 10]
+  undo + ["Arc"]
+> line 1500,0 1510,0
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1510,0 b 0,0]
+  last point: 1510,0
+  shapes + [line #700 a 1500,0 b 1510,0]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Polyline"; "Polyline"; "Line"; "Arc"; "Line"]
+> arc c 1505,0 1510,0 1500,0
+  said: Command: ARC
+  last point: 1500,0
+  shapes + [arc #701 center 1505,0 end 3.141593 radius 5]
+  undo, in another order: 13 of them, 0 numbers 0, words EF90A62Eh
+> arc c 1605,0 1610,0 1600,0
+  said: Command: ARC
+  last point: 1600,0
+  shapes + [arc #702 center 1605,0 end 3.141593 radius 5]
+  undo, in another order: 14 of them, 0 numbers 0, words 2AAC23DFh
+> arc c 1605,0 1600,0 1610,0
+  said: Command: ARC
+  last point: 1610,0
+  shapes + [arc #703 center 1605,0 radius 5 start 3.141593]
+  undo, in another order: 15 of them, 0 numbers 0, words 10CA0D0Eh
+> :run drawing.inspect {}
+  answer: 1762 numbers 343172.466325, words CEE08695h
+> :run drawing.inspect {"entities": false}
+  answer: {blocks ["outer"; "symbol"] counts {2D Solid 30 Arc 34 Block Reference 12 Circle 31 Line 98 Polyline 93 Text 30 Wipeout 90} currentLayer "0" dirty true entityCount 418 extents [[-24.723255; -344.057928]; [1610; 519]] layers [{color "White" linetype "Continuous" name "0" on true}; {color "White" linetype "Continuous" name "Defpoints" on true}; {color "Green" linetype "dash dot" name "power" on true}; {color "White" linetype "Continuous" locked true name "locked" on true}; {color "White" linetype "Continuous" name "off"}; {color "200,30,30" linetype "Continuous" name "not printed" on true}; {color "White" linetype "Continuous" name "nowhere" on true}] linetypes ["ByBlock"; "ByLayer"; "Continuous"; "dashes"; "dash dot"; "dots"; "gap first"; "gaps"; "tiny"] selection [] textStyles ["Standard"; "sans"] title "page" undo ["Arc"; "Arc"; "Arc"; "Line"; "Arc"; "Line"; "Polyline"; "Polyline"; "Polyline"; "Line"; "Circle"; "Line"; "Line"; "Line"; "Line"] view {center [429.858587; 87.471036] height 949.363721}}
+> :run entities {"type": "line", "limit": 5, "offset": 2}
+  answer: {count 98 entities [{color "ByBlock" geometry {a 87,3 b 87,3 type "line"} handle "102" layer "locked" transparency "ByLayer" type "Line"}; {color "ByBlock" geometry {a 588,0 b 625,11 type "line"} handle "10E" layer "locked" transparency 30 type "Line"}; {color "ByBlock" geometry {a 630,0 b 632,0 type "line"} handle "10F" layer "off" transparency 200 type "Line"}; {color "White" geometry {a 675,3 b 675,3 type "line"} handle "110" layer "not printed" transparency 200 type "Line"}; {color "White" geometry {a 336,25 b 373,36 type "line"} handle "11C" layer "not printed" transparency "ByBlock" type "Line"}] offset 2 returned 5}
+> :run entities {"type": "lwpolyline"}
+  answer: 1234 numbers 244137.694028, words 1A041752h
+> :run entities {"layer": "POWER"}
+  answer: 542 numbers 107990.127698, words 3E19BA73h
+> :run entities {"window": [[1000,-20],[1050,50]]}
+  answer: {count 3 entities [{color "ByLayer" geometry {a 1000,0 b 1100,0 type "line"} handle "2B0" layer "0" transparency "ByLayer" type "Line"}; {color "ByLayer" geometry {a 1020,-10 b 1020,40 type "line"} handle "2B1" layer "0" transparency "ByLayer" type "Line"}; {color "ByLayer" geometry {a 1040,-10 b 1040,40 type "line"} handle "2B2" layer "0" transparency "ByLayer" type "Line"}] returned 3}
+> :run entities {"window": [[1000,-20],[1050,50]], "crossing": false}
+  answer: {count 2 entities [{color "ByLayer" geometry {a 1020,-10 b 1020,40 type "line"} handle "2B1" layer "0" transparency "ByLayer" type "Line"}; {color "ByLayer" geometry {a 1040,-10 b 1040,40 type "line"} handle "2B2" layer "0" transparency "ByLayer" type "Line"}] returned 2}
+> :run entities {"window": [1]}
+  answer: {error "invalid parameters for `entities`: `window` must be two corner points [[x0, y0], [x1, y1]]"}
+> :run texts {}
+  answer: 182 numbers 29735.279026, words 483CC51Ch
+> :run texts {"contains": "A"}
+  answer: 182 numbers 29735.279026, words 483CC51Ch
+> :run texts {"limit": -1}
+  answer: {error "invalid parameters for `texts`: `limit` must be a whole number, 0 or more"}
+> :run shapes {}
+  answer: 524 numbers 104434.185731, words DC64404Dh
+> :run shapes {"window": [[1190,-20],[1350,50]]}
+  answer: {count 2 returned 2 shapes [{duplicateVertices [] handle "2B7" layer "0" perimeter 96.568542 selfIntersection [1210; 10] type "Polyline" winding "ccw"}; {area 200 centroid [1313.333333; 6.666667] duplicateVertices [{index 2}] handle "2B8" layer "0" perimeter 68.284271 type "Polyline" winding "ccw"}] skipped {}}
+> :run loops {}
+  answer: 873 numbers 191737.877872, words 9B6433BFh
+> :run loops {"tolerance": 0}
+  answer: {error "invalid parameters for `loops`: `tolerance` must be a positive number"}
+> text 1700,0
+  said: Command: TEXT
+  said: Current text style:  "Standard"  Text height:  2.5000  Justify:  Left
+  prompt: "Specify height <2.5000>:"
+  last point: 1700,0
+> 2.5
+  prompt: "Specify rotation angle of text <0>:"
+> 0
+  prompt: "Enter text:"
+> A
+  shapes + [text #704 halign "left" height 2.5 insert 1700,0 style "Standard" valign "baseline" value "A" widthFactor 1]
+> 
+  prompt: null
+  undo + ["Text"]
+> :run usage {"type": "layers"}
+  answer: {count 7 items [{blockEntities 11 current true entities 79 name "0" type "layer" used true}; {empty true name "Defpoints" type "layer"}; {blockEntities 11 entities 72 name "power" type "layer" used true}; {blockEntities 11 entities 62 name "locked" type "layer" used true}; {blockEntities 11 entities 72 name "off" type "layer" used true}; {blockEntities 11 entities 62 name "not printed" type "layer" used true}; {blockEntities 11 entities 72 name "nowhere" type "layer" used true}] returned 7 summary {blocks {insideBlocksOnly 1 total 2 used 2} layers {empty 1 total 7 used 6} linetypes {empty 2 total 9 used 7} textStyles {total 2 used 2}}}
+> :run usage {"type": "linetypes"}
+  answer: {count 9 items [{empty true name "ByBlock" type "linetype"}; {current true empty true name "ByLayer" type "linetype"}; {blockEntities 7 entities 36 name "Continuous" references 6 type "linetype" used true}; {blockEntities 6 entities 36 name "dashes" type "linetype" used true}; {blockEntities 6 entities 42 name "dash dot" references 1 type "linetype" used true}; {blockEntities 7 entities 36 name "dots" type "linetype" used true}; {blockEntities 7 entities 48 name "gap first" type "linetype" used true}; {blockEntities 6 entities 36 name "gaps" type "linetype" used true}; {blockEntities 7 entities 42 name "tiny" type "linetype" used true}] returned 9 summary {blocks {insideBlocksOnly 1 total 2 used 2} layers {empty 1 total 7 used 6} linetypes {empty 2 total 9 used 7} textStyles {total 2 used 2}}}
+> :run usage {"type": "blocks", "limit": 1, "offset": 1}
+  answer: {count 2 items [{blockEntities 6 insideBlocksOnly true name "symbol" type "block" used true}] offset 1 returned 1 summary {blocks {insideBlocksOnly 1 total 2 used 2} layers {empty 1 total 7 used 6} linetypes {empty 2 total 9 used 7} textStyles {total 2 used 2}}}
+> :run usage {}
+  answer: {count 20 items [{blockEntities 11 current true entities 79 name "0" type "layer" used true}; {empty true name "Defpoints" type "layer"}; {blockEntities 11 entities 72 name "power" type "layer" used true}; {blockEntities 11 entities 62 name "locked" type "layer" used true}; {blockEntities 11 entities 72 name "off" type "layer" used true}; {blockEntities 11 entities 62 name "not printed" type "layer" used true}; {blockEntities 11 entities 72 name "nowhere" type "layer" used true}; {entities 12 name "outer" type "block" used true}; {blockEntities 6 insideBlocksOnly true name "symbol" type "block" used true}; {current true entities 1 name "Standard" type "textStyle" used true}; {blockEntities 4 entities 30 name "sans" type "textStyle" used true}; {empty true name "ByBlock" type "linetype"}; {current true empty true name "ByLayer" type "linetype"}; {blockEntities 7 entities 36 name "Continuous" references 6 type "linetype" used true}; {blockEntities 6 entities 36 name "dashes" type "linetype" used true}; {blockEntities 6 entities 42 name "dash dot" references 1 type "linetype" used true}; {blockEntities 7 entities 36 name "dots" type "linetype" used true}; {blockEntities 7 entities 48 name "gap first" type "linetype" used true}; {blockEntities 6 entities 36 name "gaps" type "linetype" used true}; {blockEntities 7 entities 42 name "tiny" type "linetype" used true}] returned 20 summary {blocks {insideBlocksOnly 1 total 2 used 2} layers {empty 1 total 7 used 6} linetypes {empty 2 total 9 used 7} textStyles {total 2 used 2}}}
+> :run usage {"type": "colours"}
+  answer: {error "invalid parameters for `usage`: `type` must be layers, blocks, textstyles, linetypes or all"}

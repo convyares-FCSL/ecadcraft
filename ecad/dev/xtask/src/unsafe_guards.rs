@@ -1,9 +1,9 @@
 //! No `unsafe` anywhere in the repository's Rust, with one exception: the WebAssembly glue wit-bindgen generates
 //! for the SolidCraft plugin ([`GENERATED_GLUE`]), a crate outside ECAD's workspace. ECAD's workspace forbids
 //! `unsafe_code`, so the compiler already refuses it there; this guard covers every other Rust file the
-//! repository tracks (CADCraft's, the plugins'), and refuses a lint allowance for it as well as the code itself.
-//! Third-party code vendored under a `vendor/` folder (CADCraft's patched `wgpu-hal`, which arrives with the
-//! upstream sync) is not ours to change and is skipped.
+//! repository tracks (the plugins are outside the workspace), and refuses a lint allowance for it as well as the code
+//! itself.
+//! Third-party code vendored under a `vendor/` folder (the patched `wgpu-hal`) is not ours to change and is skipped.
 //!
 //! Textual, like the other guards: every tracked or new `.rs` file (`git ls-files`), outside `//` comments. It looks
 //! for an allowance of the `unsafe_code` lint and for the keyword opening a block, function, impl, trait or extern

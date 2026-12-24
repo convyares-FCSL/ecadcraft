@@ -1,0 +1,135 @@
+> text 1000,0
+  said: Command: TEXT
+  said: Current text style:  "Standard"  Text height:  2.5000  Justify:  Left
+  prompt: "Specify height <2.5000>:"
+  last point: 1000,0
+> 5
+  prompt: "Specify rotation angle of text <0>:"
+> 30
+  prompt: "Enter text:"
+> One line of text
+  shapes + [text #688 halign "left" height 5 insert 1000,0 rotation 0.523599 style "Standard" valign "baseline" value "One line of text" widthFactor 1]
+> and another
+  shapes + [text #689 halign "left" height 5 insert 1004.166667,-7.216878 rotation 0.523599 style "Standard" valign "baseline" value "and another" widthFactor 1]
+> 
+  prompt: null
+  undo + ["Text"]
+> dt 1000,100
+  said: Command: TEXT
+  said: Current text style:  "Standard"  Text height:  5.0000  Justify:  Left
+  prompt: "Specify height <5.0000>:"
+  last point: 1000,100
+> :at 1000,103
+> 1000,103
+  prompt: "Specify rotation angle of text <0>:"
+  last point: 1000,103
+> 1010,110
+  prompt: "Enter text:"
+  last point: 1010,110
+> T
+  shapes + [text #690 halign "left" height 3 insert 1000,100 rotation 0.785398 style "Standard" valign "baseline" value "T" widthFactor 1]
+> 
+  prompt: null
+  undo, in another order: ["Text"; "Text"]
+> text j mc
+  said: Command: TEXT
+  said: Current text style:  "Standard"  Text height:  5.0000  Justify:  Left
+  prompt: "Specify start point of text or [Justify]:"
+> 1000,200
+  prompt: "Specify height <5.0000>:"
+  last point: 1000,200
+> 
+  prompt: "Specify rotation angle of text <0>:"
+> :at 4,4
+> 
+  prompt: "Enter text:"
+> Middle 2
+  shapes + [text #691 alignPt 1000,200 halign "center" height 5 insert 1000,200 style "Standard" valign "middle" value "Middle 2" widthFactor 1]
+> 
+  prompt: null
+  undo, in another order: ["Text"; "Text"; "Text"]
+> text j tr 1000,250 -1
+  said: Command: TEXT
+  said: Current text style:  "Standard"  Text height:  5.0000  Justify:  Left
+  said: Requires a positive height.
+  prompt: "Specify height <5.0000>:"
+  last point: 1000,250
+> 4 0
+  prompt: "Enter text:"
+> Right
+  shapes + [text #692 alignPt 1000,250 halign "right" height 4 insert 1000,250 style "Standard" valign "top" value "Right" widthFactor 1]
+> 
+  prompt: null
+  undo, in another order: ["Text"; "Text"; "Text"; "Text"]
+> ed 1000,3000
+  said: Command: TEXTEDIT
+  said: *Invalid selection*
+  prompt: "Select an annotation object or [Undo/Mode]:"
+  last point: 1000,3000
+> 1001,1
+  prompt: "Enter new text <and another>:"
+  last point: 1001,1
+> New words
+  prompt: "Select an annotation object or [Undo/Mode]:"
+  shapes + [text #689 halign "left" height 5 insert 1004.166667,-7.216878 rotation 0.523599 style "Standard" valign "baseline" value "New words" widthFactor 1]
+> m s
+> 1003,101
+  prompt: "Enter new text <T>:"
+  last point: 1003,101
+> Now this
+  prompt: null
+  shapes + [text #690 halign "left" height 3 insert 1000,100 rotation 0.785398 style "Standard" valign "baseline" value "Now this" widthFactor 1]
+  undo + ["Edit Text..."]
+> ed
+  said: Command: TEXTEDIT
+  prompt: "Select an annotation object or [Undo/Mode]:"
+> 
+  prompt: null
+> ed 1001,1 Again
+  said: Command: TEXTEDIT
+  prompt: "Select an annotation object or [Undo/Mode]:"
+  last point: 1001,1
+  shapes + [text #689 halign "left" height 5 insert 1004.166667,-7.216878 rotation 0.523599 style "Standard" valign "baseline" value "Again" widthFactor 1]
+> u
+  shapes + [text #689 halign "left" height 5 insert 1004.166667,-7.216878 rotation 0.523599 style "Standard" valign "baseline" value "New words" widthFactor 1]
+> u
+  said: Everything has been undone
+> 
+  prompt: null
+  undo, in another order: ["Text"; "Text"; "Text"; "Text"; "Edit Text..."; "Edit Text..."]
+> ed 37,11
+  said: Command: TEXTEDIT
+  said: Select a text.
+  prompt: "Select an annotation object or [Undo/Mode]:"
+  last point: 37,11
+> :esc
+  said: *Cancel*
+  prompt: null
+> :run text {"at": [0,0], "text": "abc"}
+  answer: {handle "2B5"}
+  shapes + [text #693 halign "left" height 4 insert 0,0 style "Standard" valign "baseline" value "abc" widthFactor 1]
+  undo, in another order: ["Text"; "Text"; "Text"; "Text"; "Edit Text..."; "Edit Text..."; "Text"]
+> :run text {"at": [0,0], "text": "abc", "height": 3, "rotation": 90, "justify": "br"}
+  answer: {handle "2B6"}
+  shapes + [text #694 alignPt 0,0 halign "right" height 3 insert 0,0 rotation 1.570796 style "Standard" valign "bottom" value "abc" widthFactor 1]
+  undo, in another order: ["Text"; "Text"; "Text"; "Text"; "Edit Text..."; "Edit Text..."; "Text"; "Text"]
+> :run text {"at": [0,0], "text": "abc", "justify": "zz"}
+  answer: {error "invalid parameters for `text`: unknown justification"}
+> :run text {"at": [0,0]}
+  answer: {error "invalid parameters for `text`: `text` is required"}
+> :run text {"at": [0,0], "text": "abc", "height": 0}
+  answer: {error "invalid parameters for `text`: height must be positive"}
+> select l
+  said: Command: SELECT
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [694]
+> 
+  prompt: null
+  previous + [694]
+> :run textedit {"text": "def"}
+  answer: {handle "2B6"}
+  shapes + [text #694 alignPt 0,0 halign "right" height 3 insert 0,0 rotation 1.570796 style "Standard" valign "bottom" value "def" widthFactor 1]
+  undo, in another order: ["Text"; "Text"; "Text"; "Text"; "Edit Text..."; "Edit Text..."; "Text"; "Text"; "Edit Text..."]
+> :run textedit {}
+  answer: {error "invalid parameters for `textedit`: `text` is required"}

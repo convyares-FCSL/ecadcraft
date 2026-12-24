@@ -1,5 +1,5 @@
 //! The engine side of the Checks list: the from-scratch pass measuring text in
-//! CADCraft's fonts, and the drawn handles a check's go-to selects. The kept
+//! the canvas's fonts, and the drawn handles a check's go-to selects. The kept
 //! list is `ecad_electrical::views::ChecksView`, in the project's views.
 
 use ecad_model::{Document, PageId, Subject};

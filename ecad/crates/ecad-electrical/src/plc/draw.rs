@@ -258,7 +258,7 @@ pub(crate) fn name_band(doc: &Document, lines: &[(String, TextKind)], m: &dyn Lo
 }
 
 /// Every frame part on `page`, its texts measured with `m` (ecad-engine's
-/// `parts_on_page` passes CADCraft's fonts).
+/// `parts_on_page` passes the canvas's fonts).
 pub fn parts_on_page_measured(doc: &Document, page: PageId, m: &dyn Look) -> Vec<Part> {
     let mut out = Vec::new();
     for run in runs_on_page(doc, page) {

@@ -1,4 +1,4 @@
-//! `connectpoints` and the dry run's diff on a document alone, with no engine and no CADCraft: the
+//! `connectpoints` and the dry run's diff on a document alone, with no engine and no canvas: the
 //! wire it plans between two device connection points, the ledger trying that transaction without
 //! recording it, and the refusals in their own words.
 

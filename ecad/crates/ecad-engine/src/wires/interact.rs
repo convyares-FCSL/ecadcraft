@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::pointer::pick::{can_start, in_range, pick_radius, pt, read};
 use crate::pointer::preview::{ATTACHED_ACI, preview_entity};
-use crate::properties::forms::{R, Safe, commit, not_a_point, other, paper_guard, safely};
+use crate::properties::forms::{R, Safe, commit, not_a_point, other, safely};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 
 /// The wire under a click (within the pick radius), and its number.
@@ -84,7 +84,6 @@ impl Interactive for JoinWires {
         Prompt::new("Click where wire ends meet", Accept::POINT)
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "joinwires", |s| self.step(s, i))
     }
     fn preview(&self, _s: &Session, _cursor: Vec2) -> Vec<EntityKind> {
@@ -210,7 +209,6 @@ impl Interactive for WireNumber {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "wirenumber", |s| self.step(s, i))
     }
     fn preview_objects(&self, s: &Session, _cursor: Vec2) -> Vec<Entity> {

@@ -1,4 +1,4 @@
-//! What a picture of ours must do whatever CADCraft's does; the two are compared in this crate's `tests` folder.
+//! What a picture must do; what awkward shapes look like is recorded in this crate's `tests` folder.
 
 use std::sync::Arc as Shared;
 

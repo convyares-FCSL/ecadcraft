@@ -1,4 +1,4 @@
-//! Translating a CADCraft commit into an ECAD transaction.
+//! Translating a canvas commit into an ECAD transaction.
 //!
 //! The owner compares the engine's drawing with the last projection it wrote, classifies every
 //! difference using the handle map and the engine's provenance records, applies the movement
@@ -338,8 +338,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     let mut counts = [0usize; 4]; // added, modified, removed, copied components
     // Whether an object with a meaning (an item of a representation, a terminal marker) was removed.
     let mut linked_removed = false;
-    // Whether such an object was changed in place (BREAK and TRIM keep the handle since CADCraft
-    // 0.18.0).
+    // Whether such an object was changed in place (BREAK and TRIM keep the handle).
     let mut linked_changed = false;
 
     // Removed and changed entities.

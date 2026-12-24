@@ -1,4 +1,4 @@
-//! Small geometry value types owned by the model (no CADCraft types), and geometry
+//! Small geometry value types owned by the model (no canvas types), and geometry
 //! over primitives: the nearest point on one, their extents, and moving or scaling one.
 
 use crate::Primitive;

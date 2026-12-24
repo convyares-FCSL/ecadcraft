@@ -1,10 +1,10 @@
-//! The bounded integration scenarios S1-S16. One project, two pages, real CADCraft commands driven
+//! The bounded integration scenarios S1-S16. One project, two pages, real canvas commands driven
 //! through `Session` as the UI and control channel drive it. The harness checks run after every
 //! step (see `common::H::check`).
 
 use crate::common;
 
-use common::{H, hex, id, pts};
+use common::{H, id, pts};
 use ecad_engine::ProjectHandle;
 use ecad_engine::history::event_log::EventKind;
 use ecad_model::connectivity::derive::nets;
@@ -16,7 +16,7 @@ fn scenario_s1_to_s16() {
     let mut h = H::new(0xEC4D);
     let p1 = h.first_page();
 
-    // Raw geometry with real CADCraft commands.
+    // Raw geometry with real canvas commands.
     h.cmdline("line 0,0 40,0 40,20 0,20 c");
     h.run("text", json!({"at": [2, 22], "text": "K1", "height": 2.5})).unwrap();
     let lines = h.lines_on(p1);
@@ -311,5 +311,4 @@ fn snapshots_are_labelled_and_history_is_separate() {
     assert_eq!(live["checks"]["replay_equals_live"], true);
     assert_eq!(live["pages"][0]["projection_matches"], true);
     assert!(live["events"].as_array().unwrap().iter().any(|e| e["command"] == "line" && e["kind"] == "Accepted"));
-    assert_eq!(hex(&live, "upstream"), ecad_engine::UPSTREAM_COMMIT);
 }

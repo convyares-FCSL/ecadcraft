@@ -15,7 +15,7 @@ randomness). It does not know what the bytes mean; that is `ecad-file`.
 - `dev::power` (feature `fault-injection`, which only tests and dev tools enable): a storage backend that simulates power loss, for the container's crash tests.
 
 ## Must not depend on
-Core rules: no `cadcraft-*`, no UI crate, nothing above Core. In Core it is the only crate where
+Core rules: no canvas, no UI crate, nothing above Core. In Core it is the only crate where
 `std::fs`, `std::env`, `std::process`, clocks and randomness are allowed. It holds no file format
 and does not decide the order of write steps.
 
