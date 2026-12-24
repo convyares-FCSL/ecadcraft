@@ -3,8 +3,8 @@
 # `usual_supplies_data_reads` refuses a misspelt key and a supply that cannot be.
 #
 # Nominal values, as published:
-#   line_to_line     volts between two lines (three-phase)
-#   line_to_neutral  volts between a line and neutral
+#   line_to_line     volts between two lines (three-phase, and single-phase with two lines: split phase)
+#   line_to_neutral  volts between a line and neutral, or the earthed midpoint
 #   phases           3 or 1
 #   frequency        hertz
 #   source           where the values are published
@@ -42,3 +42,31 @@ line_to_neutral = 230
 phases = 1
 frequency = 50
 source = "IEC 60038, Table 1: 230 V, 50 Hz, a line and the neutral of 230/400 V"
+
+[[supply]]
+line_to_line = 240
+line_to_neutral = 120
+phases = 1
+frequency = 60
+source = "IEC 60038, Table 1: 120/240 V, 60 Hz, single-phase three-wire"
+
+[[supply]]
+line_to_line = 200
+line_to_neutral = 100
+phases = 1
+frequency = 50
+source = "IEC 60038, note d to Table 1: 100/200 V, 50 Hz, single-phase three-wire, in use in some countries"
+
+[[supply]]
+line_to_line = 200
+line_to_neutral = 100
+phases = 1
+frequency = 60
+source = "IEC 60038, note d to Table 1: 100/200 V, 60 Hz, single-phase three-wire, in use in some countries"
+
+[[supply]]
+line_to_line = 110
+line_to_neutral = 55
+phases = 1
+frequency = 50
+source = "BS 7671, regulation 411.8.1.2: reduced low voltage, 110 V between lines and 55 V to the earthed midpoint (site supplies)"

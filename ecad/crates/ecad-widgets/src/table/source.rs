@@ -73,12 +73,24 @@ pub struct Column {
     /// Its name in the column chooser when its title alone is not enough (two Cable columns:
     /// `From cable`, `To cable`); empty: its title.
     pub long: &'static str,
+    /// The same value typed again and entered is a commit too: to type it says something the value does not.
+    pub retyped: bool,
 }
 
 impl Column {
     /// A read, sortable, left-aligned column.
     pub fn read(id: u16, title: impl Into<Cow<'static, str>>, width: Width) -> Self {
-        Self { id: ColumnId(id), title: title.into(), width, kind: ColumnKind::Read, align: Align::Left, sortable: true, groupable: false, long: "" }
+        Self {
+            id: ColumnId(id),
+            title: title.into(),
+            width,
+            kind: ColumnKind::Read,
+            align: Align::Left,
+            sortable: true,
+            groupable: false,
+            long: "",
+            retyped: false,
+        }
     }
     /// A set (editable) text column.
     pub fn set(id: u16, title: impl Into<Cow<'static, str>>, width: Width) -> Self {
@@ -95,6 +107,11 @@ impl Column {
     /// Its name in the column chooser (see [`Column::long`]).
     pub fn long(mut self, long: &'static str) -> Self {
         self.long = long;
+        self
+    }
+    /// Commit the same value typed again too (see [`Column::retyped`]).
+    pub fn retyped(mut self) -> Self {
+        self.retyped = true;
         self
     }
     pub fn groupable(mut self) -> Self {

@@ -332,12 +332,19 @@ pub struct PotentialRowParam {
     /// Whether its wires are numbered (default true).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub numbered: Option<bool>,
-    /// What feeds it, as typed (`"400/230 V 3~ 50 Hz"`, `"230 V 1~"`, `"24 V DC"`) or as fields
+    /// What feeds it, as typed (`"400/230 V 3~ 50 Hz"`, `"230 V 1~"`, `"120/240 V 1~ 60 Hz"`, `"24 V DC"`) or as fields
     /// (`{system: "ac3", line_to_line: 400, line_to_neutral?: 230, frequency?: 50}`,
-    /// `{system: "ac1", line_to_neutral: 230, frequency?: 50}`, `{system: "dc", nominal: 24}`).
-    /// Absent: not known.
+    /// `{system: "ac1", line_to_neutral: 120, line_to_line?: 240, frequency?: 60}`, `{system: "dc", nominal: 24}`).
+    /// Absent: not known. It is the potential's own, also when it is the same as the project's incoming supply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply: Option<SupplyInput>,
+    /// true: its supply is the project's incoming one and changes with it; leave `supply` out. An earth other than PEN
+    /// never follows it. Absent: its supply is its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follows_incoming: Option<bool>,
+    /// false: left out of the checks on supplies and joins (short circuits, voltage, volt drop). Absent: checked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checked: Option<bool>,
     /// What it is in a circuit. Absent: not known, and Power walks it like a line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<wiring::PotentialKind>,
@@ -435,6 +442,11 @@ pub struct PotentialSetting {
     pub numbered: bool,
     /// What feeds it (none: not known).
     pub supply: Option<ecad_model::connectivity::supply::Supply>,
+    /// Whether that is the project's incoming supply, and changes with it.
+    #[serde(default)]
+    pub follows_incoming: bool,
+    /// Whether the checks on supplies and joins count it.
+    pub checked: bool,
     /// What it is in a circuit (none: not known).
     pub kind: Option<wiring::PotentialKind>,
     /// The tag of the device typed as feeding it (none: not typed, or that device is gone).
@@ -522,7 +534,8 @@ impl Request for Renumberwires {
 
 // ---------------------------------------------------------------- checks
 
-/// The Checks rows, a page at a time, the rows a person ignored, and the checks that are off. Read only.
+/// The Checks rows, a page at a time, the rows a person ignored, the checks that are off and the potentials left out.
+/// Read only.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct ChecksParams {
@@ -550,6 +563,9 @@ pub struct ChecksReply {
     /// The checks turned off (`checkrules`), so nothing says whether they would find anything.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub off: Vec<String>,
+    /// The potentials left out of the checks on supplies and joins (`wiresettings`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub potentials_not_checked: Vec<String>,
     /// The `after` of the next page (absent: this is the last).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<usize>,
@@ -743,6 +759,8 @@ impl Generic for Wiresettings {
                             prefix: r.prefix,
                             numbered: r.numbered,
                             supply,
+                            follows_incoming: r.follows_incoming.unwrap_or(false),
+                            checked: r.checked.unwrap_or(true),
                             kind: r.kind,
                             fed_by,
                             colours: r.colour.is_some() || r.cross_section.is_some(),
@@ -766,7 +784,7 @@ impl Generic for Wiresettings {
             return Ok(Outcome::answer(rules::settings(cx.doc, cx.registry)));
         }
         let before = cx.doc.settings().clone();
-        let after = rules::wire_settings(&before, &change)?;
+        let after = rules::wire_settings(&before, crate::wires::incoming::chosen(cx.doc).0, &change)?;
         // A row left out: refused while wires carry it; the wire type naming it is cleared with it.
         let (cleared, _) = super::potentials::removed_rows(cx.doc, &after)?;
         let mut ops = if after != before { vec![Op::SetProjectSettings { before, after }] } else { Vec::new() };
@@ -820,8 +838,9 @@ impl Generic for Checks {
         let ignored = all.ignored.into_iter().filter(|r| after == 0 && asked(r.check.kind));
         let ignored = ignored.take(crate::checks::MAX_LIMIT).map(|r| IgnoredCheck { row: r.check.row(cx.doc), reason: r.reason }).collect();
         let off = crate::checks::choice::off(cx.doc).into_iter().filter(|k| asked(*k)).map(|k| k.name().to_string()).collect();
+        let potentials_not_checked = crate::checks::choice::potentials_left_out(cx.doc).iter().map(ToString::to_string).collect();
         let checks = rows.iter().skip(after).take(limit).map(|c| c.row(cx.doc)).collect();
         let next = (rows.len() > after + limit).then_some(after + limit);
-        Ok(Outcome::answer(ChecksReply { checks, total: rows.len(), ignored, off, next }))
+        Ok(Outcome::answer(ChecksReply { checks, total: rows.len(), ignored, off, potentials_not_checked, next }))
     }
 }

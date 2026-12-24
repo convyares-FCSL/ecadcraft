@@ -209,6 +209,18 @@ fn a_lone_line_is_fed_as_its_loads_other_side_says() {
     assert!((percent - 1.1965).abs() < 1e-6, "{percent}");
     assert_eq!(missing(&mut h, trafo), json!(["line_voltage"]));
     assert_eq!(rows(&mut h, "voltdrop-missing"), ["Cables with no volt drop, no voltage between two lines typed: 1"]);
+    // The voltage between the lines typed too: 1.4358 V of 120 V for the coil, of 240 V for the transformer.
+    typed(&mut h, "120/240 V 1~ 60 Hz");
+    let (supply, _, percent) = answer(&mut h, coil);
+    assert_eq!(supply, "120 V 1~");
+    assert!((percent - 1.1965).abs() < 1e-6, "{percent}");
+    let (supply, from, percent) = answer(&mut h, trafo);
+    assert_eq!((supply.as_str(), from.as_str()), ("240 V 1~", "from L1\u{2013}L2"));
+    assert!((percent - 0.598_25).abs() < 1e-6, "{percent}");
+    // It is the voltage typed, whatever its ratio to the other one, and either may be typed first.
+    typed(&mut h, "208/120 V 1~ 60 Hz");
+    assert_eq!((answer(&mut h, coil).0, answer(&mut h, trafo).0), ("120 V 1~".into(), "208 V 1~".into()));
+    typed(&mut h, "120 V 1~ 60 Hz");
     // Typed on the cable: 1.4358 V of 240 V.
     h.run("rating", json!({"cable": trafo.hex(), "voltage": 240, "system": "ac1"})).unwrap();
     let (supply, _, percent) = answer(&mut h, trafo);

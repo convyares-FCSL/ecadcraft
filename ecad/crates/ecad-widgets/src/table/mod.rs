@@ -437,6 +437,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             && let Some(e) = self.edit.as_mut()
         {
             e.text = typed;
+            e.typed = true;
             return;
         }
         if tab {
@@ -929,6 +930,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                             let resp = Field::new(&mut e.text, FieldKind::Text, &label)
                                                 .width(rect.width() - 2.0 * space::XXS)
                                                 .show(&mut child);
+                                            e.typed |= resp.changed();
                                             if std::mem::take(&mut e.focus) {
                                                 resp.request_focus();
                                             } else if resp.lost_focus() || !resp.has_focus() && !resp.gained_focus() {
@@ -1042,7 +1044,8 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         if let Some((commit, tab, keep)) = edit_end
             && let Some(e) = self.edit.take()
         {
-            if commit && e.changed() {
+            let retyped = || e.typed && src.columns().iter().any(|c| c.id == e.col && c.retyped);
+            if commit && (e.changed() || retyped()) {
                 out.push(TableEvent::Commit { key: e.key, col: e.col, value: e.text.trim().to_string() });
             }
             if tab && let Some((nk, nc)) = self.next_set_cell(src, e.key, e.col) {

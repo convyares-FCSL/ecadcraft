@@ -44,7 +44,10 @@ standard, **Change at** chooses whether it changes this project or the standard.
 
 This is not the **Show** menu of the Checks screen, which only shortens the list you are looking at.
 
-A release says how many rows are ignored and which checks are off, in its dialog, on the revision and in its folder
+To silence one potential and keep the checks on for the rest, clear its **Check** in **Wiring ▸ Potentials**
+([Wires](wires.md), "Leaving a potential out").
+
+A release says how many rows are ignored, which checks are off and which potentials are left out, in its dialog, on the revision and in its folder
 ([releases.md](releases.md)).
 
 ## Required fields

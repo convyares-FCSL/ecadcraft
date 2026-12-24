@@ -1002,9 +1002,14 @@ impl Listed {
         self.ignored.sort_by_key(|r| r.check.order_key(&order));
     }
 
-    /// What the open rows do not say of `doc`: how many rows are ignored, and which checks are off.
+    /// What the open rows do not say of `doc`: how many rows are ignored, which checks are off, and which
+    /// potentials are left out.
     pub fn left_out(&self, doc: &Document) -> ChecksLeftOut {
-        ChecksLeftOut { ignored: u32::try_from(self.ignored.len()).unwrap_or(u32::MAX), off: choice::off(doc) }
+        ChecksLeftOut {
+            ignored: u32::try_from(self.ignored.len()).unwrap_or(u32::MAX),
+            off: choice::off(doc),
+            potentials: choice::potentials_left_out(doc),
+        }
     }
 }
 

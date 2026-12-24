@@ -29,7 +29,13 @@
     "history.release_dialog.not_listed": "Left out of this list, and named on the release's record: {what}",
     "cmd.checkrule": "Turn a Check On or Off",
     "cmd.checkrules": "Checks On or Off",
-    "cmd.ignorecheck": "Ignore a Check Row"
+    "cmd.ignorecheck": "Ignore a Check Row",
+    "history.release_dialog.potentials_not_checked": {
+      "one": "{n} potential not checked",
+      "other": "{n} potentials not checked"
+    },
+    "settings.potentials.type_its_voltage": "Type its voltage under Voltage",
+    "checks.which.tag_is_between_two_lines_the_voltage_between_them_is_not": "{tag} is between two lines: the voltage between them is not typed, {from}"
   },
   "fr": {
     "checks.list.ignored": "Ignorés",
@@ -61,7 +67,13 @@
     "history.release_dialog.not_listed": "Hors de cette liste, et cités dans la publication : {what}",
     "cmd.checkrule": "Activer ou désactiver une vérification",
     "cmd.checkrules": "Vérifications actives ou non",
-    "cmd.ignorecheck": "Ignorer une ligne de vérification"
+    "cmd.ignorecheck": "Ignorer une ligne de vérification",
+    "history.release_dialog.potentials_not_checked": {
+      "one": "{n} potentiel non vérifié",
+      "other": "{n} potentiels non vérifiés"
+    },
+    "settings.potentials.type_its_voltage": "Saisissez sa tension sous Tension",
+    "checks.which.tag_is_between_two_lines_the_voltage_between_them_is_not": "{tag} est entre deux phases : la tension entre elles n'est pas saisie, {from}"
   },
   "de": {
     "checks.list.ignored": "Ignoriert",
@@ -93,6 +105,12 @@
     "history.release_dialog.not_listed": "Nicht in dieser Liste, aber in der Freigabe vermerkt: {what}",
     "cmd.checkrule": "Prüfung ein- oder ausschalten",
     "cmd.checkrules": "Prüfungen ein oder aus",
-    "cmd.ignorecheck": "Prüfungszeile ignorieren"
+    "cmd.ignorecheck": "Prüfungszeile ignorieren",
+    "history.release_dialog.potentials_not_checked": {
+      "one": "{n} Potenzial nicht geprüft",
+      "other": "{n} Potenziale nicht geprüft"
+    },
+    "settings.potentials.type_its_voltage": "Geben Sie seine Spannung unter Spannung ein",
+    "checks.which.tag_is_between_two_lines_the_voltage_between_them_is_not": "{tag} liegt zwischen zwei Außenleitern: Die Spannung zwischen ihnen ist nicht eingegeben, {from}"
   }
 }

@@ -3,9 +3,9 @@
 //! # Semantics
 //! - A load's **running current**, the first that gives a number: the current typed on its group
 //!   (a load's, motor's or indicator's rated current, a sensor's no-load current); its power over the
-//!   supply of the potential it was reached on (`I = P / U` for DC and single phase, `P / (√3 × U_LL)`
-//!   for a three-phase load; power factor 1; never a motor's, whose power is mechanical); a coil's or SSR
-//!   input's control power over its voltage; a PLC station's power over its supply; a card's backplane
+//!   supply of the potential it was reached on (`I = P / U` for DC and single phase, `U` the voltage between two
+//!   lines for a load connected to two; `P / (√3 × U_LL)` for a three-phase load; power factor 1; never a motor's,
+//!   whose power is mechanical); a coil's or SSR input's control power over its voltage; a PLC station's power over its supply; a card's backplane
 //!   current (on a station's backplane); its datasheet supply current; else 0 A, counted as no data.
 //! - A **power supply's input**, as a load of the source feeding it: its typed input current scaled by
 //!   how loaded its output is; with none, its output power over its efficiency and input voltage.
@@ -211,9 +211,14 @@ fn supply_on(doc: &Document, n: Option<NetKey>) -> (Option<String>, Option<Suppl
     (name, supply)
 }
 
-/// The voltage a single-phase or DC load sees on `supply`: DC nominal, line to neutral (three-phase
-/// without one: none).
-fn volts_of(supply: &Supply) -> Option<f64> {
+/// The voltage single-phase or DC load `c` sees on `supply`: DC nominal, line to line when it is connected to two lines,
+/// else line to neutral; none when that one is not typed.
+fn volts_of(doc: &Document, c: DeviceId, supply: &Supply) -> Option<f64> {
+    if !matches!(supply, Supply::Dc { .. })
+        && let Some(between) = super::supply::between_lines(doc, c)
+    {
+        return between.ok();
+    }
     match *supply {
         Supply::Dc { nominal } => Some(nominal.0),
         Supply::Ac1 { line_to_neutral, .. } => Some(line_to_neutral.0),
@@ -221,13 +226,11 @@ fn volts_of(supply: &Supply) -> Option<f64> {
     }
 }
 
-/// `I` from `watts` on `supply`; `three` for a three-phase load.
-fn amps_from_power(watts: f64, supply: &Supply, three: bool) -> Option<(f64, f64)> {
+/// `I` of load `c` from `watts` on `supply`; `three` for a three-phase load.
+fn amps_from_power(doc: &Document, c: DeviceId, watts: f64, supply: &Supply, three: bool) -> Option<(f64, f64)> {
     let (volts, k) = match *supply {
-        Supply::Dc { nominal } => (nominal.0, 1.0),
-        Supply::Ac1 { line_to_neutral, .. } => (line_to_neutral.0, 1.0),
         Supply::Ac3 { line_to_line, .. } if three => (line_to_line.0, 3f64.sqrt()),
-        Supply::Ac3 { line_to_neutral, .. } => (line_to_neutral?.0, 1.0),
+        _ => (volts_of(doc, c, supply)?, 1.0),
     };
     (volts > 0.0).then(|| (watts / (k * volts), volts))
 }
@@ -321,7 +324,7 @@ pub fn running_of(doc: &Document, c: DeviceId, net: Option<NetKey>) -> (f64, Cur
     let Some(d) = doc.devices().get(&c) else { return (0.0, CurrentFrom::NoData) };
     let supply = supply_on(doc, net).1;
     let power = |w: f64, three: bool| -> Option<(f64, CurrentFrom)> {
-        let (a, volts) = amps_from_power(w, supply.as_ref()?, three)?;
+        let (a, volts) = amps_from_power(doc, c, w, supply.as_ref()?, three)?;
         Some((a, CurrentFrom::Power { watts: w, volts }))
     };
     let found = match &d.device_type {
@@ -336,13 +339,13 @@ pub fn running_of(doc: &Document, c: DeviceId, net: Option<NetKey>) -> (f64, Cur
         DeviceType::Sensor(s) => s.no_load_current.map(|ma| (ma.0 / 1000.0, CurrentFrom::Typed)),
         DeviceType::Switching(s) => match &s.operator {
             Operator::Coil(k) | Operator::SolidState(k) => k.power.and_then(|w| {
-                let volts = k.voltage.map(|v| v.volts.0).or_else(|| supply.as_ref().and_then(volts_of))?;
+                let volts = k.voltage.map(|v| v.volts.0).or_else(|| supply.as_ref().and_then(|s| volts_of(doc, c, s)))?;
                 (volts > 0.0).then(|| (w.0 / volts, CurrentFrom::Coil { watts: w.0, volts }))
             }),
             Operator::Manual => None,
         },
         DeviceType::PlcRack(r) => r.power.and_then(|w| {
-            let volts = r.supply.map(|v| v.volts.0).or_else(|| supply.as_ref().and_then(volts_of))?;
+            let volts = r.supply.map(|v| v.volts.0).or_else(|| supply.as_ref().and_then(|s| volts_of(doc, c, s)))?;
             (volts > 0.0).then(|| (w.0 / volts, CurrentFrom::Power { watts: w.0, volts }))
         }),
         DeviceType::PlcModule(m) if net.is_none() => m.backplane_current.map(|ma| (ma.0 / 1000.0, CurrentFrom::Backplane)),
@@ -366,7 +369,7 @@ fn supply_input(doc: &Document, c: DeviceId, out: f64, net: Option<NetKey>) -> (
     if let Some(i) = p.input_current {
         return (i.0 * share, CurrentFrom::SupplyInput { share });
     }
-    let input_volts = p.input.map(|v| v.volts.0).or_else(|| supply_on(doc, net).1.as_ref().and_then(volts_of));
+    let input_volts = p.input.map(|v| v.volts.0).or_else(|| supply_on(doc, net).1.as_ref().and_then(|s| volts_of(doc, c, s)));
     match (p.output, p.efficiency, input_volts) {
         (Some(o), Some(e), Some(u)) if e.0 > 0.0 && u > 0.0 => {
             let watts = out * o.volts.0 / (e.0 / 100.0);

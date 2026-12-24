@@ -3,7 +3,9 @@
 //! every other cell by `wiresettings` with the whole table. The ribbon's **Add potential** opens a line for a
 //! new row's name; its **Remove** drops the selected one. A refusal shows under its cell. Kind is picked from
 //! its words. Over the table is the project's incoming supply, picked from the usual ones or typed (`setdefault`): the
-//! rows that follow it change with it, in one undo step, and **Voltage from** says which do. When the project cannot be changed the table is read-only and the ribbon says why.
+//! rows that follow it change with it, in one undo step. **Voltage from** says which do, and is where one is put back to
+//! following; a voltage typed in a row is the row's own. **Check** cleared leaves the potential out of the checks on
+//! supplies and joins. When the project cannot be changed the table is read-only and the ribbon says why.
 //!
 //! **Update map:** none. The copy is `wiresettings {}`'s reply, read again after each commit while the
 //! table is shown.
@@ -12,7 +14,7 @@ use ecad_electrical::commands::input::TextOrNumber;
 use ecad_electrical::styles::commands::defaults::{Setdefault, SetdefaultParams};
 use ecad_electrical::wires::commands::nets::{PotentialRowParam, PotentialSetting, SupplyInput, Wiresettings, WiresettingsParams};
 use ecad_electrical::wires::commands::potentials::{Renamepotential, RenamepotentialParams};
-use ecad_electrical::wires::incoming::IncomingSetting;
+use ecad_electrical::wires::incoming::{IncomingSetting, is_earth};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
 use ecad_widgets::tokens::space;
@@ -36,6 +38,8 @@ pub(crate) const WIRES: ColumnId = ColumnId(9);
 pub(crate) const LINE: ColumnId = ColumnId(10);
 /// Whether its voltage is the incoming supply's or its own.
 pub const FROM: ColumnId = ColumnId(11);
+/// Whether the checks on supplies and joins count it.
+pub const CHECK: ColumnId = ColumnId(12);
 
 /// What the wire list says of one potential's wires.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -72,18 +76,27 @@ pub struct PotentialsSource {
 /// Kind's words, the empty one for none.
 const KINDS: &[&str] = &["", "line", "return", "earth"];
 
+/// Voltage from's words: none, the incoming supply, its own.
+const FROMS: &[&str] = &["", FOLLOWS, OWN];
+const FOLLOWS: &str = en!("settings.potentials.incoming_supply");
+const OWN: &str = en!("settings.potentials.own");
+
 fn kind_word(k: Option<ecad_model::connectivity::wiring::PotentialKind>) -> String {
     use ecad_model::naming::words::Word;
     k.map(|k| k.word().to_string()).unwrap_or_default()
 }
 
-/// Where a row's voltage comes from, in words; nothing for one with none.
-fn voltage_from(r: &PotentialSetting, incoming: &IncomingSetting) -> &'static str {
-    match (incoming.followed_by.contains(&r.name), r.supply) {
-        (_, None) => "",
-        (true, _) => tr!("settings.potentials.incoming_supply"),
-        (false, _) => tr!("settings.potentials.own"),
+/// Where a row's voltage comes from: one of [`FROMS`], none for a row with no voltage that does not follow.
+fn voltage_from(r: &PotentialSetting) -> &'static str {
+    match (r.follows_incoming, r.supply) {
+        (true, _) => FOLLOWS,
+        (false, Some(_)) => OWN,
+        (false, None) => "",
     }
+}
+
+fn yes_no(yes: bool) -> &'static str {
+    if yes { tr!("widgets.table.yes") } else { tr!("widgets.table.no") }
 }
 
 impl TableSource for PotentialsSource {
@@ -110,14 +123,18 @@ impl TableSource for PotentialsSource {
             SIZE => return on.and_then(|o| o.size.trim().parse::<f64>().ok()).map_or_else(dash, |mm2| Cell::Number(mm2, "mm\u{b2}")),
             WIRES => return Cell::Number(on.map_or(0.0, |o| o.wires as f64), ""),
             LINE => return dash(),
-            FROM => return if r.supply.is_some() { Cell::Read { text: voltage_from(r, &self.incoming).into(), go: false } } else { dash() },
+            // An earth is at 0 V: it follows nothing.
+            FROM if r.supply.is_none() && is_earth(&r.name, r.kind) => return dash(),
             _ => {}
         }
         if !self.writable {
             let text = match col {
                 NAME => r.name.to_string(),
                 PREFIX => r.prefix.as_ref().map(ToString::to_string).unwrap_or_default(),
-                NUMBERED => if r.numbered { tr!("widgets.table.yes") } else { tr!("widgets.table.no") }.to_string(),
+                NUMBERED => yes_no(r.numbered).to_string(),
+                CHECK => yes_no(r.checked).to_string(),
+                FROM if voltage_from(r).is_empty() => return dash(),
+                FROM => crate::text::label(voltage_from(r)).to_string(),
                 SUPPLY => r.supply.map(|s| s.to_string()).unwrap_or_default(),
                 KIND => crate::text::label(&kind_word(r.kind)).to_string(),
                 FED_BY => r.fed_by.clone().unwrap_or_default(),
@@ -129,6 +146,8 @@ impl TableSource for PotentialsSource {
             NAME => Cell::Input(r.name.to_string()),
             PREFIX => Cell::Input(r.prefix.as_ref().map(ToString::to_string).unwrap_or_default()),
             NUMBERED => Cell::Toggle(r.numbered),
+            CHECK => Cell::Check(r.checked),
+            FROM => Cell::Input(voltage_from(r).into()),
             SUPPLY => Cell::Input(r.supply.map(|s| s.to_string()).unwrap_or_default()),
             KIND => Cell::Input(kind_word(r.kind)),
             FED_BY => Cell::Input(r.fed_by.clone().unwrap_or_default()),
@@ -190,8 +209,9 @@ fn columns() -> Vec<Column> {
     vec![
         Column::set(NAME.0, en!("wires.detail.potential"), Width::Initial(110.0)),
         Column::choice(KIND.0, en!("settings.text_styles.kind"), Width::Initial(90.0), KINDS),
-        Column::set(SUPPLY.0, en!("settings.potentials.voltage"), Width::Initial(180.0)),
-        Column::read(FROM.0, en!("settings.potentials.voltage_from"), Width::Initial(130.0)),
+        Column::set(SUPPLY.0, en!("settings.potentials.voltage"), Width::Initial(180.0)).retyped(),
+        Column::choice(FROM.0, en!("settings.potentials.voltage_from"), Width::Initial(130.0), FROMS),
+        Column::read(CHECK.0, en!("settings.checks.check"), Width::Initial(70.0)),
         Column::read(WIRE_TYPE.0, en!("settings.potentials.wire_type"), Width::Initial(130.0)),
         Column::read(COLOUR.0, en!("cables.list.colour"), Width::Initial(100.0)),
         Column::read(SIZE.0, en!("cables.list.size"), Width::Initial(90.0)),
@@ -203,13 +223,15 @@ fn columns() -> Vec<Column> {
     ]
 }
 
-/// A row as `wiresettings` takes it.
+/// A row as `wiresettings` takes it: one that follows the incoming supply says so and names no supply.
 fn param(r: &PotentialSetting) -> PotentialRowParam {
     PotentialRowParam {
         name: r.name.to_string(),
         prefix: r.prefix.as_ref().map(ToString::to_string).unwrap_or_default(),
         numbered: Some(r.numbered),
-        supply: r.supply.map(SupplyInput::Fields),
+        supply: r.supply.filter(|_| !r.follows_incoming).map(SupplyInput::Fields),
+        follows_incoming: r.follows_incoming.then_some(true),
+        checked: (!r.checked).then_some(false),
         kind: r.kind,
         fed_by: r.fed_by.clone(),
         ..PotentialRowParam::default()
@@ -249,12 +271,28 @@ impl Potentials {
             match col {
                 PREFIX => row.prefix = v.to_string(),
                 NUMBERED => row.numbered = Some(!r.numbered),
-                SUPPLY => row.supply = (!v.is_empty()).then(|| SupplyInput::Text(v.to_string())),
+                CHECK => row.checked = r.checked.then_some(false),
+                // Typed is its own, the same as the incoming supply or not.
+                SUPPLY => {
+                    row.supply = (!v.is_empty()).then(|| SupplyInput::Text(v.to_string()));
+                    row.follows_incoming = None;
+                }
+                FROM => {
+                    let own = v == OWN;
+                    if own && r.supply.is_none() {
+                        return Err(AppError::refused(tr!("settings.potentials.type_its_voltage")));
+                    }
+                    row.supply = r.supply.filter(|_| own).map(SupplyInput::Fields);
+                    row.follows_incoming = (v == FOLLOWS).then_some(true);
+                }
                 KIND if v.is_empty() => row.kind = None,
                 KIND => {
                     use ecad_model::naming::words::Word;
                     let k = ecad_model::connectivity::wiring::PotentialKind::parse(&v.to_lowercase());
                     row.kind = Some(k.ok_or_else(|| AppError::refused(tr!("settings.potentials.kind_is_line_return_or_earth")))?);
+                    if is_earth(&r.name, row.kind) {
+                        row.follows_incoming = None;
+                    }
                 }
                 FED_BY => row.fed_by = (!v.is_empty()).then(|| v.to_string()),
                 _ => {}
@@ -440,9 +478,9 @@ impl Potentials {
                     }
                     Err(e) => self.table.refuse(key, col, e.to_string()),
                 },
-                TableEvent::Button { key, col: NUMBERED, .. } if writable => {
-                    if let Ok(line) = self.commit(key, NUMBERED, String::new()) {
-                        out.push(Ask::Cell(key, NUMBERED, line));
+                TableEvent::Button { key, col: col @ (NUMBERED | CHECK), .. } if writable => {
+                    if let Ok(line) = self.commit(key, col, String::new()) {
+                        out.push(Ask::Cell(key, col, line));
                     }
                 }
                 _ => {}
@@ -511,7 +549,6 @@ impl App {
         let r = p.source.rows.get(k)?;
         let on = p.source.on_it.get(k).cloned().unwrap_or_default();
         let voltage = r.supply.map(|s| s.to_string()).unwrap_or_default();
-        let yes_no = if r.numbered { tr!("widgets.table.yes") } else { tr!("widgets.table.no") };
         Some(Detail {
             title: r.name.to_string(),
             subtitle: kind_line(tr!("wires.detail.potential"), &[&kind_word(r.kind), &voltage, &tr!("shell.wheel.n_wire", n = on.wires as u64)]),
@@ -523,9 +560,10 @@ impl App {
                     props: vec![
                         set(tr!("history.panel.name"), r.name.to_string(), "").bold(),
                         set(tr!("settings.text_styles.kind"), nonempty(&kind_word(r.kind)), "").choice(),
-                        set(tr!("settings.potentials.voltage"), nonempty(&voltage), voltage_from(r, &p.source.incoming)),
+                        set(tr!("settings.potentials.voltage"), nonempty(&voltage), crate::text::label(voltage_from(r))),
+                        set(tr!("settings.checks.check"), yes_no(r.checked), ""),
                         set(tr!("devices.renumber_dialog.prefix"), nonempty(&r.prefix.as_ref().map(ToString::to_string).unwrap_or_default()), ""),
-                        set(tr!("settings.potentials.numbered"), yes_no, ""),
+                        set(tr!("settings.potentials.numbered"), yes_no(r.numbered), ""),
                     ],
                     ..Section::default()
                 },

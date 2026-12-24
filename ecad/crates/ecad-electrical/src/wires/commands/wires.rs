@@ -565,7 +565,7 @@ pub(crate) fn category(doc: &Document, wires: Wires, value: Option<&str>) -> Res
 }
 
 /// One row of the potentials table as given: words not given are empty.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct PotentialRow {
     pub name: String,
     pub prefix: String,
@@ -573,6 +573,10 @@ pub(crate) struct PotentialRow {
     pub numbered: Option<bool>,
     /// What feeds it; `None`: not known.
     pub supply: Option<ecad_model::connectivity::supply::Supply>,
+    /// Its supply is the project's incoming one.
+    pub follows_incoming: bool,
+    /// Whether the checks on supplies and joins count it.
+    pub checked: bool,
     /// What it is in a circuit; `None`: not known.
     pub kind: Option<wiring::PotentialKind>,
     /// The device typed as feeding it.
@@ -597,11 +601,13 @@ pub(crate) struct WireSettingsChange {
     pub potentials: Option<Vec<PotentialRow>>,
 }
 
-/// `wiresettings`: the project settings with `change` applied, checked.
+/// `wiresettings`: the project settings with `change` applied, checked; `incoming` is the project's incoming supply.
 ///
 /// # Errors
 /// The first value out of range or unknown, in words.
-pub(crate) fn wire_settings(before: &ProjectSettings, change: &WireSettingsChange) -> Result<ProjectSettings, CmdError> {
+pub(crate) fn wire_settings(
+    before: &ProjectSettings, incoming: Option<ecad_model::connectivity::supply::Supply>, change: &WireSettingsChange,
+) -> Result<ProjectSettings, CmdError> {
     let mut after = before.clone();
     let w = &mut after.wiring;
     if let Some(sc) = change.scheme {
@@ -652,13 +658,16 @@ pub(crate) fn wire_settings(before: &ProjectSettings, change: &WireSettingsChang
             if let Some(problem) = r.supply.as_ref().and_then(|s| s.problem()) {
                 return Err(CmdError::refused(format!("{name}: {problem}")));
             }
+            let supply = if r.follows_incoming { wires::incoming::followed(&name, r.kind, r.supply, incoming)? } else { r.supply };
             // A row kept by name keeps its id; a new one takes one made from its name.
             let mut table = w.clone();
             table.potentials.extend(rows.iter().cloned());
             let id = before.wiring.potential(name.as_str()).map_or_else(|| table.new_potential_id(name.as_str()), |p| p.id);
             rows.push(wiring::PotentialDef {
                 id,
-                supply: r.supply,
+                supply,
+                follows_incoming: r.follows_incoming,
+                checked: r.checked,
                 kind: r.kind,
                 fed_by: r.fed_by,
                 prefix: wiring::valid_value("prefix", Some(r.prefix.trim())).map_err(|e| CmdError::refused(e.to_string()))?,
@@ -811,6 +820,8 @@ pub(crate) fn settings(doc: &Document, registry: &ecad_model::registry::data::Re
                 prefix: p.prefix.clone(),
                 numbered: p.numbered,
                 supply: p.supply,
+                follows_incoming: p.follows_incoming,
+                checked: p.checked,
                 kind: p.kind,
                 fed_by: p.fed_by.filter(|d| doc.devices().contains_key(d)).map(|d| crate::devices::tags::tag_words(doc, d)),
             })
