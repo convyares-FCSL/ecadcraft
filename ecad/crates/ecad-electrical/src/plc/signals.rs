@@ -8,7 +8,7 @@
 //! - A channel's **safe state** is `plc.ch.<i>.safe`, for outputs only: a digital output
 //!   `off`, `on` or `hold`; an analogue (or IO-Link) output `hold`, `min`, `max` or a value of at
 //!   most [`MAX_SAFE`] characters. Unset, the registry's `plc.safe.dq` / `plc.safe.ao` at the card's
-//!   level applies ([`safe_default`]).
+//!   level applies ([`safe_default`]). What the part fixes ([`safe_fixed`]) wins over both and is not set.
 //! - **Drives** ([`drives`]) are the channel's targets (the tagged devices on its nets) less
 //!   the pass-through devices: terminals and connector halves. Checked against the code (house rule
 //!   3): a terminal's two sides and a plug's mating halves are one net already, joined by their
@@ -105,6 +105,33 @@ pub fn safe_value(t: Option<CardType>, value: Option<&str>) -> Result<Option<Str
         return Ok(Some(v.to_string()));
     }
     Err(CmdError::refused("A digital output's safe state is Off, On or Hold."))
+}
+
+/// The safe state the part of slot `c` (type `t`) fixes, which nothing typed changes: a safety-rated digital output
+/// switches off. `None`: the part fixes none.
+pub fn safe_fixed(doc: &Document, c: DeviceId, t: CardType) -> Option<&'static str> {
+    (t == CardType::Dq && is_safety(doc, c)).then_some("off")
+}
+
+/// Whether slot `c` is stated to be safety-rated. `false` is "not stated", not "not a safety slot".
+pub fn is_safety(doc: &Document, c: DeviceId) -> bool {
+    crate::plc::edit::module_of(doc, c).is_some_and(|m| m.attributes.safety_rated)
+}
+
+/// [`safe_value`] for a channel of slot `c` of type `t`: the value it may take there.
+///
+/// # Errors
+/// Those of [`safe_value`], and a value other than the one the part fixes. Clearing is always taken.
+pub(crate) fn safe_value_on(doc: &Document, c: DeviceId, t: CardType, value: Option<&str>) -> Result<Option<String>, CmdError> {
+    let v = safe_value(Some(t), value)?;
+    match (safe_fixed(doc, c, t), &v) {
+        (Some(fixed), Some(w)) if w != fixed => Err(CmdError::refused(format!(
+            "{} is safety-rated: the part fixes its outputs' safe state at {}.",
+            crate::devices::tags::tag_words(doc, c),
+            safe_words(fixed)
+        ))),
+        _ => Ok(v),
+    }
 }
 
 /// The safe state channels of card `c` (type `t`) take when they have none: the registry's at the

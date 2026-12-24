@@ -115,6 +115,7 @@ impl Plc {
                 },
                 chans: channel_data(doc, c),
                 first: channels::first_number(doc, c),
+                safety: crate::plc::signals::is_safety(doc, c),
             },
         );
     }

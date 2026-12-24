@@ -1,0 +1,11 @@
+{
+  "en": {
+    "plc.list.safe_fixed": "{state} (fixed)"
+  },
+  "de": {
+    "plc.list.safe_fixed": "{state} (fest)"
+  },
+  "fr": {
+    "plc.list.safe_fixed": "{state} (fixe)"
+  }
+}

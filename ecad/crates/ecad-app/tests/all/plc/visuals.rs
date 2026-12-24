@@ -190,6 +190,8 @@ fn edit_lines_follow_the_column() {
         tag: None,
         safe: None,
         safe_default: None,
+        safe_fixed: None,
+        safety: false,
         test: Default::default(),
     };
     let one = row(vec![(ecad_model::ChannelRole::In, "4".into())]);

@@ -124,6 +124,10 @@ pub struct IoRow {
     pub safe: Option<String>,
     /// Whether `safe` is the card's default.
     pub safe_default: bool,
+    /// Whether the slot's part fixes `safe` (a safety-rated digital output): it cannot be set.
+    pub safe_fixed: bool,
+    /// Whether the slot is stated to be safety-rated (`false`: not stated).
+    pub safety: bool,
     /// What it drives: its targets, leaving out terminals and connector halves it passes through.
     pub drives: Vec<TargetRow>,
     /// Its test result (none: not tested yet).
@@ -220,6 +224,8 @@ pub fn io_row(r: &Row) -> IoRow {
         plc_tag: r.tag.clone(),
         safe: r.safe_shown().map(|(s, _)| s.to_string()),
         safe_default: r.safe_shown().is_some_and(|(_, d)| d),
+        safe_fixed: r.safe_fixed.is_some(),
+        safety: r.safety,
         drives: crate::plc::signals::drives(&r.targets).0.into_iter().map(target).collect(),
         test,
         editable: EDITABLE.iter().map(|(f, c)| EditableField { field: (*f).to_string(), command: (*c).to_string() }).collect(),

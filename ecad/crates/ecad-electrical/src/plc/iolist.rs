@@ -66,6 +66,10 @@ pub struct Row {
     pub tag: Option<String>,
     pub safe: Option<String>,
     pub safe_default: Option<String>,
+    /// The safe state the part fixes, which wins over both and is not set.
+    pub safe_fixed: Option<&'static str>,
+    /// Its slot is stated to be safety-rated (`false`: not stated).
+    pub safety: bool,
     /// The Test column, always `None` for now.
     pub test: crate::plc::signals::TestState,
 }
@@ -133,8 +137,11 @@ impl Row {
         crate::commands::request::line::<Plcchannel>(&p).ok()
     }
 
-    /// The safe state shown: the own one, else the default; and whether it is the default.
+    /// The safe state shown: what the part fixes, else the own one, else the default; and whether it is the default.
     pub fn safe_shown(&self) -> Option<(&str, bool)> {
+        if let Some(s) = self.safe_fixed {
+            return Some((s, false));
+        }
         match (&self.safe, &self.safe_default) {
             (Some(s), _) => Some((s.as_str(), false)),
             (None, Some(d)) => Some((d.as_str(), true)),
@@ -184,6 +191,7 @@ pub fn rows_of(doc: &Document, plc: &Plc, card: &CardData) -> Vec<Row> {
     };
     let mut out = Vec::new();
     let safe_default = crate::plc::signals::safe_default(doc, card.id, card.ty);
+    let safe_fixed = crate::plc::signals::safe_fixed(doc, card.id, card.ty);
     for i in indexes(card) {
         let ch = card.chans.get(&i);
         let (address, typed) = plc.address_of(doc, card.id, i);
@@ -252,6 +260,8 @@ pub fn rows_of(doc: &Document, plc: &Plc, card: &CardData) -> Vec<Row> {
             text,
             safe: ch.and_then(|c| c.safe.clone()).filter(|_| safe_default.is_some()),
             safe_default: safe_default.clone(),
+            safe_fixed,
+            safety: card.safety,
             tag,
             test: crate::plc::signals::TestState::None,
             drawn: ch.is_some_and(|c| !c.points.is_empty()),
@@ -396,7 +406,7 @@ pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
                 c(r.wire.clone().unwrap_or_default()),
                 // The tag and the safe state.
                 c(r.tag.clone().unwrap_or_default()),
-                c(r.safe_shown().map(|(s, _)| s.to_string()).unwrap_or_default()),
+                c(r.safe_shown().map(|(s, _)| crate::plc::signals::safe_words(s)).unwrap_or_default()),
             ]);
         }
     }

@@ -625,7 +625,7 @@ pub(crate) fn plan_channel(doc: &Document, card: &str, input: &ChannelInput) -> 
         let value = match given {
             None => None,
             // The safe state by the card's type.
-            Some(x) if *what == signals::SAFE => signals::safe_value(Some(t), Some(x))?,
+            Some(x) if *what == signals::SAFE => signals::safe_value_on(doc, c, t, Some(x))?,
             Some(x) => ch_value(what, Some(x))?,
         };
         // A tag is unique in its PLC, compared without case.

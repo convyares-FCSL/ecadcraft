@@ -69,8 +69,8 @@ pub(crate) const SIGNAL: ColumnId = ColumnId(20);
 pub(crate) const SCALE_MIN: ColumnId = ColumnId(21);
 pub(crate) const SCALE_MAX: ColumnId = ColumnId(22);
 pub(crate) const SCALE_UNIT: ColumnId = ColumnId(23);
-/// Whether the channel is a safety channel (its slot's default, or its own): no data yet.
-pub(crate) const SAFETY: ColumnId = ColumnId(19);
+/// Whether the channel is a safety channel: its slot's own value, blank when not stated.
+pub const SAFETY: ColumnId = ColumnId(19);
 /// Whether the channel is marked not used: no data yet.
 pub(crate) const NOT_USED: ColumnId = ColumnId(18);
 
@@ -210,7 +210,7 @@ pub fn columns(all: bool) -> Vec<Column> {
             Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(180.0)),
             Column::set(PINS.0, en!("commands.run.pins"), Width::Initial(64.0)),
             Column::read(STATE.0, en!("plc.list.state"), Width::Initial(80.0)).groupable(),
-            Column::set(SAFE.0, en!("plc.detail.safe"), Width::Initial(60.0)),
+            Column::set(SAFE.0, en!("plc.detail.safe"), Width::Initial(84.0)),
             Column::read(TARGETS.0, en!("plc.list.wired_to"), Width::Initial(120.0)),
             Column::read(WIRE.0, en!("cables.list.wire"), Width::Initial(64.0)),
             Column::read(PLACE.0, en!("library.browser.place"), Width::Remainder),
@@ -382,16 +382,16 @@ impl TableSource for IoSource {
         let Some(r) = self.rows.get(&key) else { return Cell::Empty };
         let input = |t: String| if self.writable { Cell::Input(t) } else { Cell::read(t) };
         // A free channel shows what its slot gives it (Ch, Address, Type, Signal), `free` in Tag, an empty
-        // Description (typing it reserves the channel) and its ticks.
-        if self.only.is_some() && self.is_free(key) && !matches!(col, CHANNEL | ADDRESS | TAG | TEXT | TYPE | NOT_USED | SAFETY | SIGNAL) {
+        // Description (typing it reserves the channel), its safe state and its tick.
+        if self.only.is_some() && self.is_free(key) && !matches!(col, CHANNEL | ADDRESS | TAG | TEXT | TYPE | NOT_USED | SAFETY | SIGNAL | SAFE) {
             return Cell::Empty;
         }
         match col {
             TAG if r.tag.is_none() && self.is_free(key) => Cell::read(crate::text::label(FREE)),
             TAG => input(r.tag.clone().unwrap_or_default()),
-            // A safe state of on or off is a tick, on any type of channel. Another (hold, min, a value) keeps its word.
-            SAFE if self.only.is_some() && r.safe_shown().is_some_and(|(s, _)| ecad_model::naming::words::flag(s).is_some()) => {
-                Cell::Check(r.safe_shown().is_some_and(|(s, _)| ecad_model::naming::words::flag(s) == Some(true)))
+            // What the part fixes is read, and says so; any other is set here by its word.
+            SAFE if r.safe_fixed.is_some() => {
+                Cell::read(tr!("plc.list.safe_fixed", state = r.safe_shown().map(|(s, _)| signals::safe_words(s)).unwrap_or_default()))
             }
             SAFE => match r.safe_shown() {
                 Some((s, _)) => input(signals::safe_words(s)),
@@ -404,7 +404,10 @@ impl TableSource for IoSource {
                 Cell::Read { text: signals::drives_words(&r.targets), go }
             }
             PAGE => Cell::Read { text: r.place.clone().unwrap_or_else(|| "none".into()), go: r.page.is_some() },
-            NOT_USED | SAFETY => Cell::Check(false),
+            NOT_USED => Cell::Check(false),
+            // Its slot's own; blank when nothing says, which is not "no".
+            SAFETY if r.safety => Cell::read(tr!("widgets.table.yes")),
+            SAFETY => Cell::Empty,
             SIGNAL => Cell::read(self.signals.get(&key.0).and_then(|v| v.get(key.1 as usize)).copied().unwrap_or_default()),
             SCALE_MIN | SCALE_MAX | SCALE_UNIT => Cell::read("\u{2014}"),
             CARD => Cell::read(r.card_tag.clone()),
@@ -1663,16 +1666,6 @@ impl IoView {
                     }
                 }
                 TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
-                // Safe ticked or cleared.
-                TableEvent::Button { key, col, .. } if col == SAFE => {
-                    let on = self.source.row(key).and_then(|r| r.safe_shown()).is_some_and(|(s, _)| ecad_model::naming::words::flag(s) == Some(true));
-                    if self.source.writable
-                        && let Some(line) = self.source.row(key).and_then(|r| edit_line(r, SAFE, if on { "off" } else { "on" }))
-                    {
-                        self.pending = Some((key, col));
-                        out.push(ListAction::Run(line));
-                    }
-                }
                 // Not used has nothing behind it yet.
                 TableEvent::Button { .. } => out.push(ListAction::Say(tr!("plc.list.not_used_comes_later").to_string())),
                 TableEvent::Selected(_) => self.focus = Focus::Channel,

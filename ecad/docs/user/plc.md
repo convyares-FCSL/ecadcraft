@@ -134,10 +134,11 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
   the slot's page, or makes its page when it is not drawn yet. **…** ▸ **Two rows** lays a long node out
   in two rows. The head line says how many slots are in use of those the node has.
 - **Channels**: every channel of the picked slot, free ones too. **Address**, **Tag**, **Description** and
-  **Safe state** are set here (a safe state of on or off is a tick); **Type** and **Signal** come from the
+  **Safe state** are set here (a safe state is typed as its word); **Type** and **Signal** come from the
   slot; **Drives** shows the end device the channel reaches through terminal blocks and connectors, and
   **Page** goes to where the channel is drawn. Rows that do not fit go on further pages, chosen under the
-  table. **Min**, **Max**, **Unit**, **Safety** and **Not used** are placed but hold nothing yet.
+  table. **Safety** reads `yes` on every channel of a safety-rated slot and is blank where the slot does not say:
+  blank is not "no". **Min**, **Max**, **Unit** and **Not used** are placed but hold nothing yet.
 
 **Properties** follows the level picked last:
 
@@ -166,7 +167,10 @@ reserved channels from their descriptions (`Inlet valve open` → `Inlet_valve_o
 `_2`, `_3`.
 
 **Safe state**: a digital output defaults to `Off`, an analogue output to `Hold`; type `On`, `Off` or
-`Hold`, or for an analogue output `Hold`, `Min`, `Max` or a value (`4 mA`). Inputs have none.
+`Hold`, or for an analogue output `Hold`, `Min`, `Max` or a value (`4 mA`). Inputs have none. A safety-rated
+digital output slot (`setprop {"device": "-A05", "key": "plc.safety_rated", "value": "yes"}`) switches off, and nothing
+changes that: its channels read `Off (fixed)`, whatever was typed before or the project's default says, and
+another value is refused.
 
 ## Tags in and out
 

@@ -206,6 +206,8 @@ pub struct CardData {
     pub rows: usize,
     /// Its first channel number (`plc.channel.first`).
     pub first: u32,
+    /// Stated to be safety-rated (`false`: not stated).
+    pub safety: bool,
 }
 
 /// The group a Checks row belongs to: a rack (its cards' slot rows) or a card (its own rows).
