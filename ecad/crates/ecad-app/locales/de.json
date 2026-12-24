@@ -392,7 +392,6 @@
   "commands.actions.inspector_device_function_row": "Inspektor ▸ Betriebsmittel: Zeile Funktion",
   "commands.actions.inspector_device_location_rows": "Inspektor ▸ Betriebsmittel: Zeilen Einbauort",
   "commands.actions.join_wires": "Drähte verbinden",
-  "commands.actions.jumper": "Brücke",
   "commands.actions.jumper_bar": "Steckbrücke",
   "commands.actions.library_title_blocks_import_dxf_and": "Bibliothek ▸ Schriftfelder: DXF importieren und das Logo-Werkzeug",
   "commands.actions.library_title_blocks_title_block_and": "Bibliothek ▸ Schriftfelder: + Schriftfeld und Speichern im Editor",

@@ -392,7 +392,6 @@
   "commands.actions.inspector_device_function_row": "Inspecteur ▸ Appareil : ligne Fonction",
   "commands.actions.inspector_device_location_rows": "Inspecteur ▸ Appareil : lignes Emplacement",
   "commands.actions.join_wires": "Joindre les fils",
-  "commands.actions.jumper": "Pontage",
   "commands.actions.jumper_bar": "barrette de pontage",
   "commands.actions.library_title_blocks_import_dxf_and": "Bibliothèque ▸ Cartouches : Importer DXF et l'outil Logo",
   "commands.actions.library_title_blocks_title_block_and": "Bibliothèque ▸ Cartouches : + Cartouche et Enregistrer de l'éditeur",

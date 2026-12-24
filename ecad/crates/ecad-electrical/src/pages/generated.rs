@@ -932,7 +932,7 @@ const TERMINAL_BLOCK_COLUMNS: [(&str, f64); 11] = [
     ("Core", 14.0),
     ("Clamp 1 wire", 28.0),
     ("Terminal", 16.0),
-    ("Bridge", 46.0),
+    ("Jumper bars, bridges", 46.0),
     ("Clamp 2 wire", 28.0),
     ("Cable", 20.0),
     ("Core", 14.0),
@@ -1010,7 +1010,7 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                 }
             };
             let marker = if s.acc.markers.contains(&r.label) { " []" } else { "" };
-            let links: String = {
+            let joins: String = {
                 let at = s.jumper_bars_at(ri);
                 let lanes = at.iter().map(|(l, _)| l.lane + 1).max().unwrap_or(0);
                 let mut m = vec![' '; lanes];
@@ -1020,13 +1020,14 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                     }
                 }
                 let m = m.into_iter().collect::<String>().trim_end().to_string();
-                // Where the terminal breaks the net, the clamp each bar and each bridge is on.
+                // Each bridge by its number; where the terminal breaks the net, the clamp each bar and each bridge is on.
                 let bars = s.bar_clamps(ri).map_or(m.clone(), |clamps| format!("{m} clamp {clamps}"));
-                let bridges = r.bridge_clamps().filter_map(|(_, clamps)| clamps).collect::<Vec<_>>().join(", ");
+                let bridge = |(g, clamps): (usize, Option<String>)| clamps.map_or_else(|| format!("bridge {g}"), |c| format!("bridge {g} clamp {c}"));
+                let bridges = r.bridge_clamps().map(bridge).collect::<Vec<_>>().join(", ");
                 match (bars.is_empty(), bridges.is_empty()) {
                     (_, true) => bars,
-                    (true, false) => format!("bridge clamp {bridges}"),
-                    (false, false) => format!("{bars}, bridge clamp {bridges}"),
+                    (true, false) => bridges,
+                    (false, false) => format!("{bars}, {bridges}"),
                 }
             };
             let dots: Vec<(usize, usize)> = bridge_lines.iter().filter(|b| b.points.iter().any(|p| p.0 == ri)).map(|b| (b.lane, b.group)).collect();
@@ -1041,7 +1042,7 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                     *c = if pe_mark { format!("{} PE{marker}", r.shown) } else { format!("{}{marker}", r.shown) };
                 }
                 if let Some(c) = cells.get_mut(TERMINAL_COLUMN + 1) {
-                    *c = links.clone();
+                    *c = joins.clone();
                 }
                 rows.push(TRow { cells, heading: false, marks: Marks { terminal_block_box: Some(TERMINAL_COLUMN), ..Marks::default() } });
                 last_cable = [None, None];
@@ -1074,7 +1075,7 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                     core1,
                     c1.map_or_else(String::new, |c| q(c.wire.as_ref())),
                     label,
-                    if i == 0 { links.clone() } else { String::new() },
+                    if i == 0 { joins.clone() } else { String::new() },
                     c2.map_or_else(String::new, |c| q(c.wire.as_ref())),
                     cable2,
                     core2,

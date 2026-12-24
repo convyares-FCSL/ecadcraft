@@ -97,7 +97,7 @@ impl ReportModels {
                 "Clamp 1 core",
                 "Clamp 1 wire",
                 "Terminal",
-                "Bridge",
+                "Jumper bars, bridges",
                 "Clamp 2 wire",
                 "Clamp 2 cable",
                 "Clamp 2 core",
@@ -141,7 +141,7 @@ impl ReportModels {
                     let mut row = vec![Cell::ok(s.tag.clone()), Cell::ok(r.state())];
                     row.extend(std::iter::repeat_n(Cell::default(), 3));
                     row.push(Cell::ok(if pe_mark { format!("{} PE{marker}", r.shown) } else { format!("{}{marker}", r.shown) }));
-                    row.push(Cell::ok(s.bridge_cell(ri)));
+                    row.push(Cell::ok(s.joins_cell(ri)));
                     row.extend(std::iter::repeat_n(Cell::default(), 5));
                     t.rows.push(row);
                     go.push(None);
@@ -173,7 +173,7 @@ impl ReportModels {
                         core(c1),
                         side(c1, |c| c.wire.clone(), "The wire has no number."),
                         Cell::ok(if pe_mark { format!("{label} PE") } else { label }),
-                        Cell::ok(if i == 0 { s.bridge_cell(ri) } else { String::new() }),
+                        Cell::ok(if i == 0 { s.joins_cell(ri) } else { String::new() }),
                         side(c2, |c| c.wire.clone(), "The wire has no number."),
                         cable(c2),
                         core(c2),

@@ -416,13 +416,13 @@ impl StripData {
         (!each.is_empty()).then(|| each.join(", "))
     }
 
-    /// The Bridge cell of a terminal row: `● n` per wire bridge (`● n clamp 2` where the terminal breaks the net), then one
-    /// mark per jumper bar lane: `●` on a terminal it joins, `┆` past one it does not; then the clamps joined where it breaks
-    /// the net.
-    pub fn bridge_cell(&self, i: usize) -> String {
+    /// The jumper bars and bridges cell of a terminal row: `bridge n` per wire bridge (`bridge n clamp 2` where the
+    /// terminal breaks the net), then one mark per jumper bar lane: `●` on a terminal it joins, `┆` past one it does not;
+    /// then the clamps joined where it breaks the net.
+    pub fn joins_cell(&self, i: usize) -> String {
         let bridge = |(g, clamps): (usize, Option<String>)| match clamps {
-            Some(c) => format!("\u{25cf} {g} clamp {c}"),
-            None => format!("\u{25cf} {g}"),
+            Some(c) => format!("bridge {g} clamp {c}"),
+            None => format!("bridge {g}"),
         };
         let mut text = self.rows.get(i).into_iter().flat_map(BlockRow::bridge_clamps).map(bridge).collect::<Vec<_>>().join(", ");
         let at = self.jumper_bars_at(i);

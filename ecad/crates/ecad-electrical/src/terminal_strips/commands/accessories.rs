@@ -900,7 +900,7 @@ impl Generic for Accessory {
 }
 
 impl Generic for Jumper {
-    const TITLE: &'static str = "Jumper";
+    const TITLE: &'static str = "Jumper bar";
 
     fn run(p: JumperParams, cx: &mut Cx<'_>) -> Result<Outcome<JumperReply>, CmdError> {
         let text = |w: Option<WordsParam>| w.map(|w| w.words().text());

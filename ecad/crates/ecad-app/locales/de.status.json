@@ -1559,10 +1559,6 @@
     "en": "Join wires",
     "status": "draft"
   },
-  "commands.actions.jumper": {
-    "en": "Jumper",
-    "status": "draft"
-  },
   "commands.actions.jumper_bar": {
     "en": "jumper bar",
     "status": "draft"

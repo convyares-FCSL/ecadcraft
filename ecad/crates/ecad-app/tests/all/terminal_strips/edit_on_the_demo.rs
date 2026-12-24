@@ -122,24 +122,24 @@ fn bars(h: &mut H, c: DeviceId) -> Vec<(u32, String)> {
     d.devices()[&c].device_type.as_strip().unwrap().jumper_bars.iter().map(|(n, j)| (*n, j.positions.text())).collect()
 }
 
-/// Link joins exactly the terminals picked, never one between them, and Unlink takes that jumper bar off again; each is
+/// Jumper bar joins exactly the terminals picked, never one between them, and Remove jumper bar takes that jumper bar off again; each is
 /// one transaction, and neither runs without the terminals it needs.
 #[test]
-fn link_joins_the_picked_terminals_and_unlink_takes_the_bar_off() {
+fn jumper_bar_joins_the_picked_terminals_and_remove_takes_it_off() {
     let (_tmp, mut h, strip) = on_a_strip("strip-link");
-    assert!(ribbon_greyed(&h, "Link") && ribbon_greyed(&h, "Unlink"), "nothing is picked yet");
+    assert!(ribbon_greyed(&h, "Jumper bar") && ribbon_greyed(&h, "Remove jumper bar"), "nothing is picked yet");
     pick_labels(&mut h, &["1"]);
-    assert!(ribbon_greyed(&h, "Link"), "one terminal joins nothing");
+    assert!(ribbon_greyed(&h, "Jumper bar"), "one terminal joins nothing");
 
     let before = bars(&mut h, strip);
     pick_labels(&mut h, &["1", "3"]);
     let at = head(&mut h);
-    ribbon(&mut h, "Link");
+    ribbon(&mut h, "Jumper bar");
     assert_eq!(head(&mut h), at + 1, "one transaction");
     let made: Vec<String> = bars(&mut h, strip).into_iter().filter(|b| !before.contains(b)).map(|b| b.1).collect();
     assert_eq!(made, ["1, 3"], "2 was not picked");
 
-    ribbon(&mut h, "Unlink");
+    ribbon(&mut h, "Remove jumper bar");
     assert_eq!(head(&mut h), at + 2, "one transaction");
     assert_eq!(bars(&mut h, strip), before, "only the jumper bar on the terminals picked goes");
 }

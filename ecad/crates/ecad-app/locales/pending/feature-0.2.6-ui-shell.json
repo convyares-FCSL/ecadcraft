@@ -8,14 +8,13 @@
     "shell.workspace.three_d": "3D",
     "shell.workspace.structure": "Structure",
     "shell.workspace.strips": "Strips",
-    "shell.workspace.bridges": "Bridges",
     "shell.workspace.plc_tab": "PLC",
     "shell.workspace.potentials": "Potentials",
     "shell.workspace.heat": "Heat",
     "shell.workspace.draw_purpose": "Schematic, single-line and generated pages",
     "shell.workspace.panels_purpose": "Lay out the enclosure, link to 3D",
     "shell.workspace.devices_purpose": "Every device, its location and function",
-    "shell.workspace.terminals_purpose": "Terminal strips and their bridges",
+    "shell.workspace.terminals_purpose": "Terminal strips and their jumper bars",
     "shell.workspace.plc_purpose": "Cards, channels and addresses",
     "shell.workspace.wiring_purpose": "Wires, cables and potentials",
     "shell.workspace.calculations_purpose": "Power and loads, heat",
@@ -179,23 +178,23 @@
     "devices.detail.pill_parent": "Parent",
     "devices.detail.pill_child": "Child",
     "devices.detail.pill_generic": "Generic",
-    "terminal_strips.plan.link": "Link",
+    "terminal_strips.plan.jumper_bars_bridges": "Jumper bars, bridges",
     "terminal_strips.plan.fuse": "Fuse",
     "terminal_strips.plan.fuse_rating": "Fuse {rating}",
     "terminal_strips.plan.n_position": {
       "one": "{n} position",
       "other": "{n} positions"
     },
-    "terminal_strips.plan.n_link": {
-      "one": "{n} link",
-      "other": "{n} links"
+    "terminal_strips.plan.n_jumper_bar": {
+      "one": "{n} jumper bar",
+      "other": "{n} jumper bars"
     },
     "terminal_strips.plan.n_levels": {
       "one": "{n} level",
       "other": "{n} levels"
     },
     "terminal_strips.strips.levels": "Levels",
-    "terminal_strips.strips.links": "Links",
+    "terminal_strips.strips.jumper_bars": "Jumper bars",
     "terminal_strips.strips.strip_tag": "Strip {tag}",
     "workspace.frame.strips_and_terminals": "Between the strips and their terminals",
     "terminal_strips.strips.plan_page": "Plan page",
@@ -330,7 +329,7 @@
     "shell.home.guide_devices_sub": "Tags, locations, parts and the device list",
     "shell.home.guide_wires": "Wires and cables",
     "shell.home.guide_wires_sub": "Numbers, potentials, cables and their cores",
-    "shell.home.guide_terminals_sub": "Strips, levels, links and the terminal plan",
+    "shell.home.guide_terminals_sub": "Strips, levels, jumper bars and the terminal plan",
     "shell.home.guide_plc": "PLC nodes, slots and channels",
     "shell.home.guide_plc_sub": "Addresses, tags and the I/O list",
     "shell.home.guide_checks_sub": "What ECAD checks and how to fix what it finds",
@@ -426,14 +425,13 @@
     "shell.workspace.three_d": "3D",
     "shell.workspace.structure": "Structure",
     "shell.workspace.strips": "Borniers",
-    "shell.workspace.bridges": "Ponts",
     "shell.workspace.plc_tab": "API",
     "shell.workspace.potentials": "Potentiels",
     "shell.workspace.heat": "Chaleur",
     "shell.workspace.draw_purpose": "Pages de schéma, unifilaires et générées",
     "shell.workspace.panels_purpose": "Implanter l'armoire, lien avec la 3D",
     "shell.workspace.devices_purpose": "Chaque appareil, son emplacement et sa fonction",
-    "shell.workspace.terminals_purpose": "Borniers et leurs ponts",
+    "shell.workspace.terminals_purpose": "Borniers et leurs barrettes de pontage",
     "shell.workspace.plc_purpose": "Cartes, voies et adresses",
     "shell.workspace.wiring_purpose": "Fils, câbles et potentiels",
     "shell.workspace.calculations_purpose": "Puissance et charges, chaleur",
@@ -597,23 +595,23 @@
     "devices.detail.pill_parent": "Parent",
     "devices.detail.pill_child": "Enfant",
     "devices.detail.pill_generic": "Générique",
-    "terminal_strips.plan.link": "Pont",
+    "terminal_strips.plan.jumper_bars_bridges": "Barrettes, ponts",
     "terminal_strips.plan.fuse": "Fusible",
     "terminal_strips.plan.fuse_rating": "Fusible {rating}",
     "terminal_strips.plan.n_position": {
       "one": "{n} position",
       "other": "{n} positions"
     },
-    "terminal_strips.plan.n_link": {
-      "one": "{n} pont",
-      "other": "{n} ponts"
+    "terminal_strips.plan.n_jumper_bar": {
+      "one": "{n} barrette de pontage",
+      "other": "{n} barrettes de pontage"
     },
     "terminal_strips.plan.n_levels": {
       "one": "{n} étage",
       "other": "{n} étages"
     },
     "terminal_strips.strips.levels": "Étages",
-    "terminal_strips.strips.links": "Ponts",
+    "terminal_strips.strips.jumper_bars": "Barrettes de pontage",
     "terminal_strips.strips.strip_tag": "Bornier {tag}",
     "workspace.frame.strips_and_terminals": "Entre les borniers et leurs bornes",
     "terminal_strips.strips.plan_page": "Page du plan",
@@ -747,7 +745,7 @@
     "shell.home.guide_devices_sub": "Repères, emplacements, articles et la liste des appareils",
     "shell.home.guide_wires": "Fils et câbles",
     "shell.home.guide_wires_sub": "Numéros, potentiels, câbles et leurs conducteurs",
-    "shell.home.guide_terminals_sub": "Borniers, étages, ponts et le plan de bornes",
+    "shell.home.guide_terminals_sub": "Borniers, étages, barrettes de pontage et le plan de bornes",
     "shell.home.guide_plc": "Nœuds, emplacements et voies d'automate",
     "shell.home.guide_plc_sub": "Adresses, mnémoniques et la liste d'E/S",
     "shell.home.guide_checks_sub": "Ce qu'ECAD contrôle et comment corriger",
@@ -843,14 +841,13 @@
     "shell.workspace.three_d": "3D",
     "shell.workspace.structure": "Struktur",
     "shell.workspace.strips": "Klemmleisten",
-    "shell.workspace.bridges": "Brücken",
     "shell.workspace.plc_tab": "SPS",
     "shell.workspace.potentials": "Potenziale",
     "shell.workspace.heat": "Wärme",
     "shell.workspace.draw_purpose": "Schaltplan-, Einlinien- und erzeugte Seiten",
     "shell.workspace.panels_purpose": "Schaltschrank aufbauen, Verbindung zu 3D",
     "shell.workspace.devices_purpose": "Jedes Betriebsmittel, Ort und Funktion",
-    "shell.workspace.terminals_purpose": "Klemmleisten und ihre Brücken",
+    "shell.workspace.terminals_purpose": "Klemmleisten und ihre Steckbrücken",
     "shell.workspace.plc_purpose": "Karten, Kanäle und Adressen",
     "shell.workspace.wiring_purpose": "Drähte, Kabel und Potenziale",
     "shell.workspace.calculations_purpose": "Leistung und Lasten, Wärme",
@@ -1014,23 +1011,23 @@
     "devices.detail.pill_parent": "Haupt",
     "devices.detail.pill_child": "Neben",
     "devices.detail.pill_generic": "Allgemein",
-    "terminal_strips.plan.link": "Brücke",
+    "terminal_strips.plan.jumper_bars_bridges": "Steckbrücken, Brücken",
     "terminal_strips.plan.fuse": "Sicherung",
     "terminal_strips.plan.fuse_rating": "Sicherung {rating}",
     "terminal_strips.plan.n_position": {
       "one": "{n} Position",
       "other": "{n} Positionen"
     },
-    "terminal_strips.plan.n_link": {
-      "one": "{n} Brücke",
-      "other": "{n} Brücken"
+    "terminal_strips.plan.n_jumper_bar": {
+      "one": "{n} Steckbrücke",
+      "other": "{n} Steckbrücken"
     },
     "terminal_strips.plan.n_levels": {
       "one": "{n} Etage",
       "other": "{n} Etagen"
     },
     "terminal_strips.strips.levels": "Etagen",
-    "terminal_strips.strips.links": "Brücken",
+    "terminal_strips.strips.jumper_bars": "Steckbrücken",
     "terminal_strips.strips.strip_tag": "Klemmleiste {tag}",
     "workspace.frame.strips_and_terminals": "Zwischen Klemmleisten und ihren Klemmen",
     "terminal_strips.strips.plan_page": "Planseite",
@@ -1164,7 +1161,7 @@
     "shell.home.guide_devices_sub": "Kennzeichen, Orte, Artikel und die Geräteliste",
     "shell.home.guide_wires": "Drähte und Kabel",
     "shell.home.guide_wires_sub": "Nummern, Potentiale, Kabel und ihre Adern",
-    "shell.home.guide_terminals_sub": "Leisten, Etagen, Brücken und der Klemmenplan",
+    "shell.home.guide_terminals_sub": "Leisten, Etagen, Steckbrücken und der Klemmenplan",
     "shell.home.guide_plc": "SPS-Knoten, Steckplätze und Kanäle",
     "shell.home.guide_plc_sub": "Adressen, Variablen und die E/A-Liste",
     "shell.home.guide_checks_sub": "Was ECAD prüft und wie man Funde behebt",

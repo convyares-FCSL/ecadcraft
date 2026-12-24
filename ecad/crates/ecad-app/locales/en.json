@@ -392,7 +392,6 @@
   "commands.actions.inspector_device_function_row": "Inspector ▸ Device: Function row",
   "commands.actions.inspector_device_location_rows": "Inspector ▸ Device: Location rows",
   "commands.actions.join_wires": "Join wires",
-  "commands.actions.jumper": "Jumper",
   "commands.actions.jumper_bar": "jumper bar",
   "commands.actions.library_title_blocks_import_dxf_and": "Library ▸ Title blocks: Import DXF and the Logo tool",
   "commands.actions.library_title_blocks_title_block_and": "Library ▸ Title blocks: + Title block and the editor's Save",

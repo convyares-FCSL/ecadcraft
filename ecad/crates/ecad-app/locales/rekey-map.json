@@ -893,7 +893,6 @@
   "Join": "checks.panel.join",
   "Join Wires": "commands.tools.join_wires",
   "Join wires": "commands.actions.join_wires",
-  "Jumper": "commands.actions.jumper",
   "Jumper bar": "inspector.device.jumper_bar",
   "Junction": "widgets.tokens.icon.junction",
   "Justify (two letters: L, C or R, then T, M or B)": "prompt.styles.interact.justify_two_letters_l_c_or",

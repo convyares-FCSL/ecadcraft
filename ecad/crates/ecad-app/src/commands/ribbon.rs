@@ -221,9 +221,9 @@ pub enum TerminalsRun {
     MoveUp,
     MoveDown,
     /// Join the picked terminals with a jumper bar.
-    Link,
+    JumperBar,
     /// Take off the jumper bar on the picked terminals.
-    Unlink,
+    RemoveJumperBar,
     /// Open the accessory menu for the picked terminal and its strip.
     Accessory,
 }
@@ -715,8 +715,8 @@ const TERMINALS: &[Group] = &[
         "Connect",
         3,
         &[
-            b("Link", Icon::Connect, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Link))),
-            b("Unlink", Icon::Disconnect, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Unlink))),
+            b("Jumper bar", Icon::Connect, None, Run::Shell(ShellRun::Terminals(TerminalsRun::JumperBar))),
+            b("Remove jumper bar", Icon::Disconnect, None, Run::Shell(ShellRun::Terminals(TerminalsRun::RemoveJumperBar))),
             b("Accessory", Icon::Pin, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Accessory))),
         ],
         &[],
