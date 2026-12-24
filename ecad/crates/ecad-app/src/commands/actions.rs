@@ -1340,6 +1340,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     // Project ▸ PLC's card header, Compare and Import tags.
     ("plcmaketags", "Project ▸ PLC ▸ Make PLC variables"),
     ("plcexport", "Project ▸ PLC ▸ Export PLC variables"),
+    ("importlist", "File ▸ Import a list… and Devices ▸ Devices: Import"),
     ("plcimport", "Project ▸ PLC ▸ Import an I/O list"),
     ("plccardtype", "Project ▸ PLC ▸ the slot's PLC type in Properties"),
     ("stripnew", "Terminals ▸ Strips: the ribbon's New strip"),

@@ -134,8 +134,8 @@ sensible:
   ``Refused: `wire` needs the drawing session and cannot be dry-run; generic commands can (describe_command marks
   them `dry_run: true`). Nothing was changed.`` A read command answers its reply with no ops.
 - `dry_run` must be `true` or `false`.
-- Not the same as `plcimport`'s own `dry_run` parameter (`params: {dry_run: true}`), which reads the import
-  file and says what it would set; `execute`'s `dry_run` sits beside `params`.
+- Not the same as the `dry_run` parameter of `plcimport` and `importlist` (`params: {dry_run: true}`), which reads the
+  list and says what it would set; `execute`'s `dry_run` sits beside `params`.
 
 ## The gate
 

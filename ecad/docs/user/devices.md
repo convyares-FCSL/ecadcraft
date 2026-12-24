@@ -249,6 +249,36 @@ counted by the Checks row **No part chosen**.
 - The device wheel's **Go to contacts** goes to its symbol on another page; it is greyed when
   there is none.
 
+## Import a device list
+
+An instrument list or a motor list kept in Excel comes in as devices, before anything is drawn.
+
+1. **File ▸ Import a list…**, or **Import** on the ribbon of **Devices ▸ Devices**. **Choose…** the `.csv` or `.xlsx`; a
+   workbook with several sheets asks which.
+2. **Look at the columns.** Each is matched to a field by its heading, in English, German or French, with its first value
+   beside it. Change any of them; a column that is **Not used** goes nowhere.
+3. **Look at the rows.** Each is **New**, **Changed** (with what it was and what it becomes), **The same** or **Not read**,
+   and why. Untick a row to leave it out.
+4. **Import.** The whole list is one step to undo.
+
+What a list can have: **Tag** (the one column it must have), Description, Location, Function, Symbol, Manufacturer,
+Manufacturer Part No, Supplier, Supplier Part No, Rating, Rated power, Rated voltage and Rated current.
+
+- **A device the project has** is changed only where the row has a value. A blank cell changes nothing, and nothing is
+  deleted because it is not in the list.
+- **A new device is on no page yet.** It is under **Not on a page yet**, and is placed from there
+  ([Place a device from the Devices list](#place-a-device-from-the-devices-list)).
+- **Symbol** (or Type) sets the symbol when it is the exact name or key of one, such as `Motor, 3-phase` or `motor3`.
+  Any other word is said and left: choose the symbol when you place the device. A device that has a symbol keeps it.
+- **Rated power, voltage and current** need the device's symbol, which says what ratings it has. Put the unit in the
+  cell or in the heading, `Rated power (kW)`: a power with no unit is not guessed.
+- **A full designation** in the Tag column, `=F1+CP1-K01`, gives the function and the location too.
+- **A tag twice** counts once: the first row goes in and the later one says which row has it.
+
+A list may have 20,000 rows, 64 columns and 8 MB. An old `.xls` is saved as `.xlsx` first. Typed:
+`importlist {"path": "C:/lists/motors.csv", "dry_run": true}` shows the same preview; an agent gives the list as `text`
+(CSV), never a path. What each row and column becomes is set out in [Importing a device list](../design/lists.md).
+
 ## Delete
 
 - The device wheel's **Delete device** deletes the device with every symbol on every page, in one

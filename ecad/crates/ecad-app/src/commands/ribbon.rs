@@ -65,6 +65,8 @@ pub enum ShellRun {
     Renumber,
     /// The shown table's rows to the clipboard as CSV.
     TableExport,
+    /// The Import a list dialog.
+    ImportList,
     /// Add to project: a generated page of the shown table's kind.
     TableAddPage,
     /// The shown table's column chooser.
@@ -731,6 +733,13 @@ const SHOW: Group = g(
     &[],
 );
 const DATA: Group = g("Data", 2, &[off("Import", Icon::Folder, WHY_IMPORT), b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))], &[]);
+/// A device list comes in here as well as going out.
+const DEVICE_DATA: Group = g(
+    "Data",
+    2,
+    &[b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList)), b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))],
+    &[],
+);
 /// Why the tables' Import is greyed.
 const WHY_IMPORT: &str = "Importing a list comes later.";
 const GO_TO: Group = g(
@@ -744,7 +753,7 @@ const GO_TO: Group = g(
 );
 /// A table as a page of the book: this is its report.
 const REPORT_GROUP: Group = g("Report", 1, &[b("Add to project", Icon::NewPage, None, Run::Shell(ShellRun::TableAddPage))], &[]);
-const TABLE: &[Group] = &[DEVICE_ROWS, SHOW, DATA, REPORT_GROUP, GO_TO, EDITORS];
+const TABLE: &[Group] = &[DEVICE_ROWS, SHOW, DEVICE_DATA, REPORT_GROUP, GO_TO, EDITORS];
 
 /// The groups of `tab` in `workspace`, on a page of `page` type (Draw's first tab).
 pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group] {

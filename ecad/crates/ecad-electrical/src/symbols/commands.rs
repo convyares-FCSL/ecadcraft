@@ -1292,6 +1292,9 @@ pub fn plan_place(
             // device has is that same point, shown again.
             let additional = (def.part_role == ecad_model::PartRole::Head || symbols::project::join_of(def) == Join::Device)
                 && crate::symbols::reps::main_symbol(doc, c).is_some();
+            let first = crate::devices::first_symbol(doc, c, def_id, &def.device_type);
+            let device_type = if first.is_some() { Some(&def.device_type) } else { doc.devices().get(&c).map(|d| &d.device_type) };
+            ops.extend(first.iter().cloned());
             let mut cps = BTreeMap::new();
             let mut shared = Vec::new();
             let mut placed = Vec::new();
@@ -1317,7 +1320,7 @@ pub fn plan_place(
                         accepts: td.accepts,
                         polarity: td.polarity,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
-                        role: crate::symbols::seeds_role(doc.devices().get(&c).map(|d| &d.device_type), &label),
+                        role: crate::symbols::seeds_role(device_type, &label),
                     },
                 });
                 cps.insert(t, td.at);

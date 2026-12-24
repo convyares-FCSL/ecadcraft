@@ -8,7 +8,7 @@ what it is for. Tools and keys are in [Drawing](drawing.md).
 From the left:
 
 - **The ECAD mark**, **Home** (F12: the start page over the project, [Projects](projects.md#home)) and **File**: New
-  project, Open project…, Save As…, Close project; Release, Settings ([Projects](projects.md)). Then **Undo**
+  project, Open project…, Save As…, Close project; Import a list…; Release, Settings ([Projects](projects.md)). Then **Undo**
   and **Redo**, and the project and the page shown (`demo › 2 Motor starter`).
 - **Search commands** (Ctrl+Space, or Ctrl+K), centred: pages, tags, symbols and actions. Enter or a click on an
   action runs it on the selection or starts its tool.

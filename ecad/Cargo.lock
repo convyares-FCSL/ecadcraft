@@ -1943,6 +1943,7 @@ dependencies = [
 name = "ecad-electrical"
 version = "0.2.7"
 dependencies = [
+ "calamine",
  "chrono",
  "ecad-file",
  "ecad-model",

@@ -276,6 +276,7 @@ const DEVICES: &[(&str, Params)] = &[
         c.exec("linksymbols", json!({"symbols": [f.coil_rep, again["representation"]]}));
         json!({"representation": again["representation"]})
     }),
+    ("importlist", |_, _| json!({"text": "Tag,Description\nM71,Feed pump\n"})),
     ("userfield", |_, _| json!({"name": "Row", "kind": "number", "unit": "mm"})),
 ];
 

@@ -18,6 +18,7 @@ mod export;
 mod history;
 mod images;
 mod interact;
+mod lists;
 mod locations;
 mod numbering;
 mod pages;

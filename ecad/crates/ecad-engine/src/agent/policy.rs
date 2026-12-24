@@ -111,7 +111,7 @@ const READ_WITH_PREVIEW: &[&str] = &["merge", "renumber", "finalise"];
 const READ_WITH_REV: &[&str] = &["release"];
 
 /// Commands whose form with `dry_run: true` only reads (what an import would set).
-const READ_WITH_DRY_RUN: &[&str] = &["plcimport"];
+const READ_WITH_DRY_RUN: &[&str] = &["plcimport", "importlist"];
 
 /// Whether command `id` only reads, whatever its parameters: a session command in
 /// [`READ_COMMANDS`], a generic command that declares it, or an offered canvas command marked so.
