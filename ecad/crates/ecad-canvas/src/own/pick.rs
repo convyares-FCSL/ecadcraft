@@ -46,7 +46,7 @@ impl Drawn {
                 for m in &list.marks {
                     let pts = list.points(m);
                     match m.kind {
-                        Kind::Polyline | Kind::Point => out.lines.push(pts.to_vec()),
+                        Kind::Polyline | Kind::Point | Kind::Picture => out.lines.push(pts.to_vec()),
                         Kind::Tris | Kind::Mask => out.areas.extend(pts.as_chunks::<3>().0.iter().map(|t| t.to_vec())),
                     }
                 }

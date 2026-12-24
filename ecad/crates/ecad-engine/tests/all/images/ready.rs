@@ -1,7 +1,8 @@
 //! What is kept of a picture's file: made smaller and upright, without camera data, or the file as it is; and files
 //! that are refused.
 
-use ecad_engine::images::shrink::{Keep, LONGEST_SIDE, Ready, pixels, ready};
+use ecad_canvas::pictures::read;
+use ecad_engine::images::shrink::{Keep, LONGEST_SIDE, Ready, ready};
 use ecad_model::objects::image::ImageMedia;
 
 use super::pictures::*;
@@ -23,7 +24,7 @@ fn a_photo_is_a_smaller_jpeg_and_line_art_and_a_see_through_logo_stay_png() {
         assert_eq!(r.media, media, "{what}");
         assert!(r.bytes.len() <= file.len(), "{what}: {} of {}", r.bytes.len(), file.len());
         assert!(r.px.iter().all(|p| *p <= LONGEST_SIDE), "{what}: {:?}", r.px);
-        let shown = pixels(&r.bytes, LONGEST_SIDE).unwrap();
+        let shown = read(&r.bytes, LONGEST_SIDE).unwrap();
         assert_eq!(shown.px, r.px, "{what}");
         let see_through = shown.rgba.as_chunks::<4>().0.iter().any(|p| p[3] == 0);
         assert_eq!(see_through, what.contains("logo"), "{what}");
@@ -43,7 +44,7 @@ fn a_picture_is_turned_upright_and_loses_its_camera_data() {
     let r = kept(&taken);
     assert_eq!(r.px, [200, 400]);
     assert!(!tells_the_camera(&r.bytes));
-    let shown = pixels(&r.bytes, LONGEST_SIDE).unwrap();
+    let shown = read(&r.bytes, LONGEST_SIDE).unwrap();
     assert_eq!(shown.px, [200, 400], "it is not turned a second time");
     let at = |y: usize| &shown.rgba[(y * 200 + 100) * 4..][..3];
     assert!(at(40)[0] > at(40)[2] && at(360)[2] > at(360)[0], "red at the top, blue below: {:?} {:?}", at(40), at(360));
@@ -52,7 +53,7 @@ fn a_picture_is_turned_upright_and_loses_its_camera_data() {
     let given = photo_jpeg(400, 200);
     let r = kept(&with_camera_data(&given, 1));
     assert!(!tells_the_camera(&r.bytes));
-    assert_eq!(pixels(&r.bytes, 400).unwrap(), pixels(&given, 400).unwrap());
+    assert_eq!(read(&r.bytes, 400).unwrap(), read(&given, 400).unwrap());
     let png = png_with_camera_data(200, 100);
     assert!(tells_the_camera(&png) && !tells_the_camera(&kept(&png).bytes));
 }
@@ -95,7 +96,7 @@ fn damaged_bytes_never_panic() {
             bad[at] ^= 0x5a;
             let _ = ready(&bad, Keep::Smaller);
             let _ = ready(&bad[..at], Keep::Original);
-            let _ = pixels(&bad, 64);
+            let _ = read(&bad, 64);
         }
     }
 }

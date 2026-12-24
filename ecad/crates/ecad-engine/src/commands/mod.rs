@@ -206,7 +206,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<images::Images>(),
     Entry::of::<images::Renameimage>(),
     Entry::of::<images::Removeimage>(),
-    Entry::of::<images::Placeimage>(),
+    Entry::of::<images::Placeimage>().interactive(crate::images::interact::placeimage),
     Entry::of::<images::Modifyplacedimage>(),
     Entry::of::<images::Deleteplacedimage>(),
     Entry::of::<images::Deviceimages>(),

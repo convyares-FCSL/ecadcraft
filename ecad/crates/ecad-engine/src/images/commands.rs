@@ -167,6 +167,8 @@ fn mend(p: &mut Project, pg: &mut Pages<'_>, hash: AssetHash, asset: &Asset) {
         let mut lost = ecad_electrical::checks::images::LostImages::clone(&p.derived.inputs().lost_images);
         lost.remove(&hash);
         p.set_lost_images(lost);
+        // The pages that drew a frame in its place show it again.
+        p.refresh_pages(pg, None);
     }
 }
 
@@ -297,7 +299,7 @@ impl Command for Cleanupimages {
             let freed = file.remove_unused_assets().map_err(|e| CmdError::refused(format!("Nothing was removed: {e}.")))?;
             let message = match (freed.count, freed.left) {
                 (0, 0) => "The project keeps no pictures.".to_string(),
-                (0, _) => "Nothing to remove: a page, a device, undo or History needs every picture.".to_string(),
+                (0, _) => "Nothing was freed: a picture stays in the file while a page, a device, undo or History can still show it.".to_string(),
                 (n, _) => format!("Removed {n} from the file: {} freed. Save As makes the file itself smaller.", size_words(freed.bytes)),
             };
             pg.echo(message.clone());

@@ -740,6 +740,13 @@ pub(crate) fn project_page_kept(
     }
     ents.sort_by_key(|e| e.handle);
     let mut store = EntityStore::new();
+    // The images, first of all: a click finds whatever lies on one before it.
+    for (id, placed) in ecad_electrical::images::on_page(doc, page) {
+        let h = prev.image(id).unwrap_or_else(|| d.new_handle());
+        let e = crate::images::draw::entity(doc, placed, h).ok_or_else(|| ProjectError::refused(format!("image {id} cannot be drawn")))?;
+        store.push(e);
+        map.insert_image(id, h);
+    }
     // The sheet frame and title block: derived, never stored, and drawn first so
     // everything else lies on top of it (picks find the drawing, not the frame).
     // The frame style's line colour, on the frame's own lines (ink otherwise).
@@ -781,6 +788,7 @@ impl Project {
     /// the frame's update map says it may differ, or for another page).
     fn project(&mut self, page: PageId, base: &Drawing, prev: &HandleMap) -> Result<(Drawing, HandleMap), ProjectError> {
         crate::underlay::cache::warm(&self.ledger, page);
+        let _images = self.images_on(page);
         let parts = self.frame_parts(page);
         // A page with PLC channel cells reads its addresses from the
         // kept PLC model, built on its first show.

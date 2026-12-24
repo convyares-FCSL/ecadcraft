@@ -338,7 +338,7 @@ fn tool_groups_list_tools_window_actions_and_greyed_placeholders() {
         names,
         [
             vec!["Select"],
-            vec!["Line", "Polyline", "Rectangle", "Circle", "Arc"],
+            vec!["Line", "Polyline", "Rectangle", "Circle", "Arc", "Image"],
             vec!["Text", "Note", "Revision cloud"],
             vec!["Symbol", "Connector"],
             vec!["Terminal", "Terminals across wires", "Draw a jumper bar", "Swap top and bottom", "Reorder the strip…", "Renumber…"],

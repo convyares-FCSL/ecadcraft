@@ -74,7 +74,7 @@ fn pick(p: &Project, page: PageId, selection: &[Handle]) -> Picked {
                 out.wires.insert(w);
                 continue;
             }
-            None => None,
+            Some(Mapped::Image(_)) | None => None,
         };
         let Some((rid, r)) = rep.and_then(|id| doc.representations().get(&id).map(|r| (id, r))) else {
             out.plain += 1;

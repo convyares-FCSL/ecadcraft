@@ -188,7 +188,7 @@ ecad-engine/src/
                    ecadinspect, deletepage, openrevision, closerevision, undoissue
   title_blocks/    draw (layout, dxf), session command: titleblockimport
   underlay/        drawings from 3D: session command panelexport
-  images/          a picture made ready to keep (shrink), read when shown; session commands: addimage,
+  images/          a picture made ready to keep (shrink), read when shown, draw, interact (click form); session commands: addimage,
                    replaceimage, cleanupimages
   import/          reading files from other programs: DXF (title blocks, logos, drawings from 3D)
   releases/        session commands: prerelease, release (renders through export/)

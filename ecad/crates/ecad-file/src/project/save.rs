@@ -581,8 +581,8 @@ impl Project {
     }
 
     /// After a rescue copy (Save As of a damaged file, rows after the verified head left out):
-    /// set the branch head to the verified one, drop versions after it, and point the cache at
-    /// the snapshot this project opened from (none: the root).
+    /// set the branch head to the verified one, drop versions after it, make whole the snapshots that
+    /// lost a part, and point the cache at the snapshot this project opened from (none: the root).
     ///
     /// # Errors
     /// The engine failed.
@@ -597,6 +597,9 @@ impl Project {
                     w.remove_version(self.branch, kind, &v.name)?;
                 }
             }
+        }
+        if self.salvaged {
+            super::salvage::whole_snapshots(r, w, self.project, (self.branch, seq)).map_err(SaveError::Encode)?;
         }
         let mut cache = self.cache.clone();
         cache.latest.remove(&self.branch.hex());

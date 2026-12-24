@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use super::grip::{MOST, stretch, stretched};
+use super::grip::{self, MOST, stretch, stretched};
 use super::history::take_back;
 use super::params::say;
 use super::select::free;
@@ -127,7 +127,8 @@ impl HotGrips {
             return self.turn(s, m);
         }
         let before = s.state()?.doc.clone();
-        let changed = stretch(s, &self.hot, &self.shapes, to - self.base, self.copy)?;
+        let by = grip::By { by: to - self.base, free: s.shift_down };
+        let changed = stretch(s, &self.hot, &self.shapes, &by, self.copy)?;
         self.done(before, &changed)
     }
 
@@ -229,7 +230,10 @@ impl HotGrips {
         options.extend(self.actions(s).into_iter().map(GripAction::keyword));
         options.push("eXit");
         let grip = self.hot.first().copied().filter(|_| self.mode == GripMode::Stretch);
-        Prompt { grip, ..Prompt::new(format!("{} {what}", self.label()), accept).kw(&options).base(self.base) }
+        // Shift lets a picture's corner go where the cursor is, so it must not turn ortho on.
+        let of_picture = |(h, grip): (Handle, usize)| s.doc().ok()?.entity(h).map(|e| grip > 0 && matches!(e.kind, EntityKind::Picture(_)));
+        let corner = grip.and_then(of_picture).unwrap_or(false);
+        Prompt { grip, corner, ..Prompt::new(format!("{} {what}", self.label()), accept).kw(&options).base(self.base) }
     }
 }
 
@@ -286,7 +290,8 @@ impl Interactive for HotGrips {
             Ask::Base | Ask::Known => return Vec::new(),
             Ask::Action(a) => self.acted(s, a, Some(c), None).map(|(_, kind)| kind).into_iter().collect(),
             Ask::Mode | Ask::New(_) if self.mode == GripMode::Stretch => {
-                stretched(s, &self.hot, &self.shapes, c - self.base).into_iter().take(MOST_SHOWN).map(|(_, kind)| kind).collect()
+                let by = grip::By { by: c - self.base, free: s.shift_down };
+                stretched(s, &self.hot, &self.shapes, &by).into_iter().take(MOST_SHOWN).map(|(_, kind)| kind).collect()
             }
             Ask::Mode | Ask::New(_) => {
                 let (Some(m), Ok(d)) = (self.matrix(c), s.doc()) else { return Vec::new() };

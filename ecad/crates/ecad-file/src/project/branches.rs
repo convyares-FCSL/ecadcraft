@@ -226,11 +226,13 @@ impl Project {
         if ledger.head() != self.head.0 {
             return Err(BranchError::Refused("Save first: the branch shown has unsaved changes.".into()));
         }
-        let rec = self.store.reader()?.branch(branch)?.ok_or_else(|| BranchError::Refused("That branch does not exist.".into()))?;
+        let r = self.store.reader()?;
+        let rec = r.branch(branch)?.ok_or_else(|| BranchError::Refused("That branch does not exist.".into()))?;
         if rec.status != BranchStatus::Open {
             return Err(BranchError::Refused(format!("Branch \"{}\" is not open; reopen it first.", rec.name)));
         }
-        let l = load_branch(&self.store, self.project, &self.cache, branch, &rec, seed).map_err(|e| BranchError::Refused(e.to_string()))?;
+        let l = load_branch(&self.store, &r, self.project, &self.cache, branch, &rec, seed).map_err(|e| BranchError::Refused(e.to_string()))?;
+        drop(r);
         let writable = self.file_read_only.is_none();
         if writable {
             let mut w = self.store.writer()?;

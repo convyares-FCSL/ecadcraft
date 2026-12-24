@@ -213,6 +213,14 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
             }
         }
         Some(Mapped::Panel(_)) => {}
+        // An image has what any drawing has: turn, delete, copy.
+        Some(Mapped::Image(i)) => {
+            if let Some(image) = doc.placed_images().get(&i).and_then(|x| doc.images().get(&x.image)) {
+                t.kind = ObjectKind::Mixed;
+                t.name = format!("image {}", image.name);
+                t.handles = vec![h];
+            }
+        }
         Some(Mapped::RefText(r) | Mapped::DeviceReference(r)) => return reference(doc, map, page, t, r),
         Some(Mapped::Fan(k)) => match map.reference_of(h) {
             Some(r) => return reference(doc, map, page, t, r),

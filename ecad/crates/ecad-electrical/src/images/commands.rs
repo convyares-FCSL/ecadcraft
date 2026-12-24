@@ -12,11 +12,6 @@ use crate::commands::input::Point;
 use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::error::CmdError;
 
-/// Dots per inch an image is placed at when no size is given.
-const PLACED_DPI: f64 = 150.0;
-/// The most of a sheet's width and height an image takes when no size is given.
-const MOST_OF_SHEET: f64 = 0.5;
-
 fn image_of(doc: &Document, id: ImageId) -> Result<&Image, CmdError> {
     doc.images().get(&id).ok_or_else(|| CmdError::refused("That image is not in the project; `images` lists them."))
 }
@@ -259,7 +254,8 @@ impl Generic for Removeimage {
 // placeimage, modifyplacedimage, deleteplacedimage
 
 /// Puts an image on a page. With one of width and height the picture keeps its shape; with neither it is placed at 150
-/// dots per inch, or smaller to take at most half the sheet each way. The page keeps it; pages do not draw images yet.
+/// dots per inch, or smaller to take at most half the sheet each way. It lies under the
+/// lines, symbols and texts of the page.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlaceimageParams {
@@ -295,9 +291,6 @@ pub struct PlacedReply {
     pub message: String,
 }
 impl Reply for PlacedReply {}
-
-/// Said while pages keep their images and do not show them.
-const NOT_DRAWN: &str = "It is kept with the page; pages do not draw images yet.";
 
 /// Width and height from what was given: a side not given follows the picture's shape.
 fn size_of(px: [u32; 2], width: Option<f64>, height: Option<f64>) -> Option<[f64; 2]> {
@@ -342,12 +335,7 @@ impl Generic for Placeimage {
         let sheet = ecad_model::document::sheet::sheet_of(doc, page);
         let (across_sheet, up_sheet) = (f64::from(sheet.width), f64::from(sheet.height));
         let turn = p.turn.unwrap_or_default();
-        let size = size_of(image.px, p.width, p.height).unwrap_or_else(|| {
-            let [w, h] = image.px.map(|v| f64::from(v) * 25.4 / PLACED_DPI);
-            let (across, up) = if turn.is_sideways() { (h, w) } else { (w, h) };
-            let fits = (across_sheet * MOST_OF_SHEET / across).min(up_sheet * MOST_OF_SHEET / up).min(1.0);
-            [w * fits, h * fits]
-        });
+        let size = size_of(image.px, p.width, p.height).unwrap_or_else(|| super::placed_size(doc, page, image, turn));
         let layer = p.layer.as_deref().map_or(Ok(cx.plain.layer), |l| layer_named(doc, l))?;
         let at = p.at.map_or_else(|| Pt::new(across_sheet / 2.0, up_sheet / 2.0), |a| a.0);
         let placed = sound(PlacedImage { image: p.image, page, at, size, turn, layer })?;
@@ -355,7 +343,7 @@ impl Generic for Placeimage {
         let reply = PlacedReply {
             row: placed_row(doc, id, &placed),
             changed: true,
-            message: format!("Placed image {} on page {}. {NOT_DRAWN}", image.name, ecad_model::document::book::page_number(doc, page)),
+            message: format!("Placed image {} on page {}.", image.name, ecad_model::document::book::page_number(doc, page)),
         };
         Ok(Outcome::edit(format!("Place image {}", image.name), vec![Op::CreatePlacedImage { id, placed: Box::new(placed) }], reply).echo_message())
     }
@@ -423,7 +411,7 @@ impl Generic for Modifyplacedimage {
         let reply = PlacedReply {
             row: placed_row(doc, p.placed, &after),
             changed,
-            message: if changed { format!("Changed. {NOT_DRAWN}") } else { "Nothing changed.".into() },
+            message: if changed { "Changed.".to_string() } else { "Nothing changed.".into() },
         };
         let op = Op::ModifyPlacedImage { id: p.placed, before: Box::new(before.clone()), after: Box::new(after) };
         let label = format!("Change image {}", image_of(doc, before.image)?.name);

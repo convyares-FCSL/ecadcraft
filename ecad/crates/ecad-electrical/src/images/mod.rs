@@ -5,9 +5,37 @@
 pub mod commands;
 
 use ecad_model::objects::image::{ImageName, MAX_NAME};
-use ecad_model::{Device, DeviceId, Document, ImageId, Op, PlacedImage, PlacedImageId};
+use ecad_model::objects::panel::QuarterTurn;
+use ecad_model::{Device, DeviceId, Document, Image, ImageId, Op, PageId, PlacedImage, PlacedImageId};
 
 use crate::error::CmdError;
+
+/// Dots per inch an image is placed at when no size is given.
+const PLACED_DPI: f64 = 150.0;
+/// The most of a sheet's width and height an image takes when no size is given.
+const MOST_OF_SHEET: f64 = 0.5;
+
+/// The width and height, in mm before the turn, `image` is placed at on `page` when none is given: 150 dots per inch,
+/// or smaller to take at most half the sheet each way.
+pub fn placed_size(doc: &Document, page: PageId, image: &Image, turn: QuarterTurn) -> [f64; 2] {
+    let sheet = ecad_model::document::sheet::sheet_of(doc, page);
+    let [w, h] = image.px.map(|v| f64::from(v) * 25.4 / PLACED_DPI);
+    let (across, up) = if turn.is_sideways() { (h, w) } else { (w, h) };
+    let fits = (f64::from(sheet.width) * MOST_OF_SHEET / across).min(f64::from(sheet.height) * MOST_OF_SHEET / up).min(1.0);
+    [w * fits, h * fits]
+}
+
+/// The images on `page`, in the order they were placed.
+pub fn on_page(doc: &Document, page: PageId) -> impl Iterator<Item = (PlacedImageId, &PlacedImage)> {
+    doc.placed_images().iter().filter(move |(_, p)| p.page == page).map(|(id, p)| (*id, p))
+}
+
+/// Every image, by its name.
+pub fn by_name(doc: &Document) -> Vec<ImageId> {
+    let mut all: Vec<(String, ImageId)> = doc.images().iter().map(|(id, i)| (i.name.to_lowercase(), *id)).collect();
+    all.sort();
+    all.into_iter().map(|(_, id)| id).collect()
+}
 
 /// Where image `id` is placed, in page order.
 pub fn placed(doc: &Document, id: ImageId) -> Vec<PlacedImageId> {
