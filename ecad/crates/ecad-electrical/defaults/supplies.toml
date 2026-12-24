@@ -1,0 +1,44 @@
+# The usual incoming supplies, offered at the top of Wiring ▸ Potentials. Any other is typed there, and none is chosen
+# until the project or its standard says so. Read as typed data by `src/wires/incoming.rs`; the test
+# `usual_supplies_data_reads` refuses a misspelt key and a supply that cannot be.
+#
+# Nominal values, as published:
+#   line_to_line     volts between two lines (three-phase)
+#   line_to_neutral  volts between a line and neutral
+#   phases           3 or 1
+#   frequency        hertz
+#   source           where the values are published
+
+[[supply]]
+line_to_line = 400
+line_to_neutral = 230
+phases = 3
+frequency = 50
+source = "IEC 60038, Table 1: 230/400 V, 50 Hz"
+
+[[supply]]
+line_to_line = 415
+line_to_neutral = 240
+phases = 3
+frequency = 50
+source = "IEC 60038, note to Table 1: 240/415 V, 50 Hz, the system 230/400 V replaces and still in use"
+
+[[supply]]
+line_to_line = 480
+line_to_neutral = 277
+phases = 3
+frequency = 60
+source = "IEC 60038, Table 1: 277/480 V, 60 Hz"
+
+[[supply]]
+line_to_line = 208
+line_to_neutral = 120
+phases = 3
+frequency = 60
+source = "IEC 60038, Table 1: 120/208 V, 60 Hz"
+
+[[supply]]
+line_to_neutral = 230
+phases = 1
+frequency = 50
+source = "IEC 60038, Table 1: 230 V, 50 Hz, a line and the neutral of 230/400 V"

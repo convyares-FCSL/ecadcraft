@@ -60,10 +60,13 @@ Each subject uses one of three bases (**Basis** in its Rating section):
 
 The project defaults are Settings ▸ Standards ▸ **Defaults ▸ Rating**: **Panel wire basis**, **Field
 cable basis**, **Panel temperature (°C)** (40), **Field ambient (°C)** (30), **Rating table** (none),
-**Bundling**, **Installation method** (E), **Supply voltage when the potentials give none (V)** (400),
-**Supply system when the potentials give none** (ac1, ac3 or dc; it says how many conductors of a cable are loaded in
-the rating table; the volt drop uses neither of the two), **Volt-drop limit (%)** (5) and **Motor
-voltage tolerance (%)** (5).
+**Bundling**, **Installation method** (E), **Volt-drop limit (%)** (5) and **Motor voltage tolerance (%)** (5).
+Voltages are not among them: they are the potentials', in **Wiring ▸ Potentials** ([Wires](wires.md)).
+
+**Loaded conductors** in the rating table are three on a three-phase supply and two on a single-phase or DC one, found
+as for a volt drop ("The supply" below): what the cable's or wire's potentials give, else what its loads are connected
+to. A return or an earth alone goes by the voltage in its own row. A system typed on a cable wins. While it is not
+known there is no value from the table, and Checks says what is missing.
 
 Correction factors:
 
@@ -119,7 +122,7 @@ and the cables for each missing value:
 | no wire size, no core size | give the wire, its type or the cable type a cross-section |
 | no rating table, no resistance in the rating table | choose a table with a resistance for the size |
 | above 16 mm²: not worked out | the reactance counts too above that size |
-| no potential, no supply typed for the potential, no line-to-neutral voltage typed, no voltage between two lines typed | complete the potential in **Wiring ▸ Potentials** |
+| no potential, no supply typed for the potential, no line-to-neutral voltage typed, no voltage between two lines typed | pick the project's **Incoming supply**, or complete the potential, in **Wiring ▸ Potentials** |
 | single- or three-phase not known | the loads past it say it, by what they are connected to (below). Loads of both kinds, or none found, give no figure. For a cable, type its voltage and system |
 | no supply voltage | the cable has a system typed and no voltage: type both |
 | cores on different supplies | split the cable, or type its voltage and system |
@@ -153,7 +156,7 @@ voltage between the two lines has no place in the table, so a load across them h
 `ac1` on its cable. Lines on different supplies give nothing, and Checks notes **Cable cores on different supplies**.
 
 A **voltage** and a **system** typed on a cable (`rating`) win; type both. One alone counts only when the cores'
-potentials agree with it. The project's default supply is not used for a volt drop.
+potentials agree with it.
 
 The Rating section's **Supply** row shows the supply used and where it came from: `set here` or `from L1–L3`.
 
@@ -192,7 +195,7 @@ resistance,5,1.5,10.0
 ## Motors and their supply
 
 A motor's rated voltage and frequency are checked against the supply of the potential on its nets
-(a supply such as `400/230 V 3~ 50 Hz`, set on the potential with `wiresettings`). Checks warns **Rating
+(a supply such as `400/230 V 3~ 50 Hz`, in **Wiring ▸ Potentials**; the earth's row is not read for this). Checks warns **Rating
 differs from its supply** when the voltage is further off than the **Motor voltage tolerance** (5 %: a
 motor is built to run within about ±5 % of its rated voltage), the frequency differs, or the phases do
 not fit. An empty **Rated voltage** on a supplied net offers **Use 400 V**; nothing is filled in until

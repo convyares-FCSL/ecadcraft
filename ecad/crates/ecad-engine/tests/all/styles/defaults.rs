@@ -65,6 +65,8 @@ fn other_value(e: &Entry) -> Option<String> {
                 "1.5=2.9",
                 // A gland and the cable diameters it takes.
                 "M20=7-12",
+                // An incoming supply.
+                "24 V DC",
             ]
             .iter()
             .map(|s| s.to_string())

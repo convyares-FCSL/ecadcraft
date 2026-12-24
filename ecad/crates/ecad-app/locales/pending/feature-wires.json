@@ -67,7 +67,16 @@
     "checks.which.no_volt_drop_no_line_voltage": "Wires with no volt drop, no voltage between two lines typed: {n}",
     "checks.which.cables_no_volt_drop_no_line_voltage": "Cables with no volt drop, no voltage between two lines typed: {n}",
     "wires.rating.worked_out_at": "Worked out at",
-    "wires.rating.only_known_loads": "known loads only"
+    "wires.rating.only_known_loads": "known loads only",
+    "settings.potentials.incoming_supply": "Incoming supply",
+    "settings.potentials.own": "Own",
+    "settings.potentials.voltage_from": "Voltage from",
+    "settings.potentials.not_chosen": "Not chosen",
+    "settings.potentials.from_the_standard": "from the standard",
+    "settings.potentials.usual_supplies": "Usual supplies",
+    "checks.which.loaded_not_known_no_supply": "{who}: how many conductors are loaded is not known, no supply typed for the potential",
+    "checks.which.loaded_not_known_no_potential": "{who}: how many conductors are loaded is not known, no potential",
+    "checks.which.loaded_not_known_phases": "{who}: how many conductors are loaded is not known, single- or three-phase not known"
   },
   "fr": {
     "checks.which.name_core_wire_runs_apart_from_the_cable": "{name} conducteur {core}, {wire}, va de {from} ({from_place}) à {to} ({to_place}) ; les autres conducteurs du câble vont de {a} à {b}. Remettez-le en place, ou effacez-le et redessinez-le pour le retirer du câble.",
@@ -132,7 +141,16 @@
     "checks.which.no_volt_drop_no_line_voltage": "Fils sans chute de tension, pas de tension entre deux phases saisie : {n}",
     "checks.which.cables_no_volt_drop_no_line_voltage": "Câbles sans chute de tension, pas de tension entre deux phases saisie : {n}",
     "wires.rating.worked_out_at": "Calculée à",
-    "wires.rating.only_known_loads": "charges connues seules"
+    "wires.rating.only_known_loads": "charges connues seules",
+    "settings.potentials.incoming_supply": "Alimentation générale",
+    "settings.potentials.own": "Propre",
+    "settings.potentials.voltage_from": "Tension de",
+    "settings.potentials.not_chosen": "Non choisie",
+    "settings.potentials.from_the_standard": "de la norme",
+    "settings.potentials.usual_supplies": "Alimentations usuelles",
+    "checks.which.loaded_not_known_no_supply": "{who} : le nombre de conducteurs chargés n'est pas connu, pas d'alimentation saisie pour le potentiel",
+    "checks.which.loaded_not_known_no_potential": "{who} : le nombre de conducteurs chargés n'est pas connu, pas de potentiel",
+    "checks.which.loaded_not_known_phases": "{who} : le nombre de conducteurs chargés n'est pas connu, mono- ou triphasé non connu"
   },
   "de": {
     "checks.which.name_core_wire_runs_apart_from_the_cable": "{name} Ader {core}, {wire}, verläuft von {from} ({from_place}) nach {to} ({to_place}); die anderen Adern des Kabels verlaufen von {a} nach {b}. Zurücksetzen, oder löschen und neu zeichnen, um sie vom Kabel zu nehmen.",
@@ -197,6 +215,15 @@
     "checks.which.no_volt_drop_no_line_voltage": "Drähte ohne Spannungsfall, keine Spannung zwischen zwei Außenleitern eingegeben: {n}",
     "checks.which.cables_no_volt_drop_no_line_voltage": "Kabel ohne Spannungsfall, keine Spannung zwischen zwei Außenleitern eingegeben: {n}",
     "wires.rating.worked_out_at": "Berechnet bei",
-    "wires.rating.only_known_loads": "nur bekannte Lasten"
+    "wires.rating.only_known_loads": "nur bekannte Lasten",
+    "settings.potentials.incoming_supply": "Einspeisung",
+    "settings.potentials.own": "Eigene",
+    "settings.potentials.voltage_from": "Spannung von",
+    "settings.potentials.not_chosen": "Nicht gewählt",
+    "settings.potentials.from_the_standard": "aus dem Standard",
+    "settings.potentials.usual_supplies": "Übliche Einspeisungen",
+    "checks.which.loaded_not_known_no_supply": "{who}: Anzahl der belasteten Adern nicht bekannt, keine Einspeisung für das Potenzial eingegeben",
+    "checks.which.loaded_not_known_no_potential": "{who}: Anzahl der belasteten Adern nicht bekannt, kein Potenzial",
+    "checks.which.loaded_not_known_phases": "{who}: Anzahl der belasteten Adern nicht bekannt, ein- oder dreiphasig nicht bekannt"
   }
 }

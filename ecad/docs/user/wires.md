@@ -132,7 +132,7 @@ lines carrying different potentials are not joined, as for wires. Select such a 
 The project keeps one table of potentials. Each row has a name, a wire-number prefix, whether its
 nets are numbered, and, when typed:
 
-- **Supply**: what feeds it, as people write it (`400/230 V 3~ 50 Hz`, `230 V 1~`, `24 V DC`). A
+- **Voltage**: the supply that feeds it, as people write it (`400/230 V 3~ 50 Hz`, `230 V 1~`, `24 V DC`). A
   volt drop uses the supply of the potentials of the wire or the cable's cores ([Circuits](circuits.md), "Volt drop").
 - **Kind**: **line** (it carries current out to loads: `L1`, `24V`), **return** (`N`, `0V`) or
   **earth** (`PE`). [Power](power.md) walks only line potentials and those with no kind, so a `0V`
@@ -141,7 +141,20 @@ nets are numbered, and, when typed:
 - **Fed by**: the device that feeds it, for a potential drawn on several pages without continuation
   arrows to its source and with more than one supply. Empty: Power finds the source from the wires.
 
-**Wiring ▸ Potentials** shows the table as **Potentials**: Name, Prefix, Numbered (a toggle), Supply, Kind (picked from `none`, `line`, `return` or
+**Incoming supply**, over the table, is what feeds the project. Pick one of the usual ones (`400/230 V 3~ 50 Hz`,
+`415/240 V 3~ 50 Hz`, `480/277 V 3~ 60 Hz`, `208/120 V 3~ 60 Hz`, `230 V 1~ 50 Hz`) or type another and press Enter. It
+goes to `L`, `L1`–`L3`, `N`, `PE` and `PEN` where they have no voltage, in one undo step, and to every potential that had
+the supply before. **Voltage from** says which follow it (**Incoming supply**) and which have a voltage of their **Own**:
+those keep it when the incoming supply changes. To put a potential on a supply of its own, type it in its row; typed the
+same as the incoming supply, it follows it. **Not chosen**, the start of every project, takes the voltage off the rows
+that followed: no voltage is assumed, and the figures that need one say so.
+
+A company sets its usual supply in its standard ([Styles](styles.md)): **Incoming supply** under **Wires** in Settings ▸
+Standards, at the Standard level. A project that takes that standard has it at once, until it picks its own.
+
+A split-phase supply (120/240 V) has no place in the table yet: type `120 V 1~ 60 Hz` ([Circuits](circuits.md), "Volt drop").
+
+**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Prefix, Numbered (a toggle), Voltage, Kind (picked from `none`, `line`, `return` or
 `earth`; none is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each: select
 a cell and type (or Enter, F2 or a double-click first), then Enter. A refusal shows under the cell. Editing a name renames the
 potential (below); a name already in the table asks `24V is a potential already. Merge 24VDC into it?` with
@@ -151,7 +164,9 @@ project cannot be changed here (a release, or writes off), the table is read onl
 potential and Remove say why. A Checks row about a potential's supply offers **Open
 potentials**, which opens this table.
 
-Typed: `wiresettings {"potentials": [...]}` writes the whole table; each row is
+Typed: `setdefault {"key":"wiring.incoming_supply","value":"480/277 V 3~ 60 Hz"}` picks the incoming supply (`"none"` for
+not chosen, `"level":"standard"` for the company's). `wiresettings {}` shows it, the usual ones and which rows follow it.
+`wiresettings {"potentials": [...]}` writes the whole table; each row is
 `{"name", "prefix", "numbered"?, "supply"?, "kind"?, "fed_by"?}` (`fed_by` is a tag such as `-G01`).
 A row that wires carry cannot be left out: `L1 is on 38 wires. Rename it into another potential, or
 set those wires first.` A wire type naming a row that goes is cleared in the same step.

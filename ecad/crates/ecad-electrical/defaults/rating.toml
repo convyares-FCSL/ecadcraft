@@ -12,8 +12,6 @@
 "rating.table" = "none"
 "rating.bundling" = "none"
 "rating.method" = "E"
-"rating.voltage" = 400.0
-"rating.system" = "ac3"
 "rating.vd_limit" = 5.0
 "rating.supply_tolerance" = 5.0
 "rating.template.power_supply" = "voltages, current, power, apparent_power, frequency, impedance_voltage"

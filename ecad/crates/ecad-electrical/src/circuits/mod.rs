@@ -312,6 +312,8 @@ pub enum Issue {
     NoTableChosen,
     /// The rating table says why it cannot give a value; the sentence starts with `{who}`.
     NoTable(Sentence),
+    /// The rating table has a value for two and for three loaded conductors, and how many are loaded is not known.
+    LoadedUnknown(circuit::NoDrop),
     /// The rating table itself has a bad row, or is too big (its own row in the list).
     TableBad(Sentence),
     /// The rating table has an odd pair (its own row in the list).

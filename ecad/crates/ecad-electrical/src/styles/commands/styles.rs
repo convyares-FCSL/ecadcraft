@@ -1066,9 +1066,11 @@ impl Generic for Standard {
             (None, None, Some(src)) => StandardChange::Copy(src),
             (None, None, None) => StandardChange::Remove(p.replace_with.unwrap_or_default()),
         };
-        let Some(plan) = plan_standard(cx.doc, cx.registry, cx.ids, change)? else {
+        let Some(mut plan) = plan_standard(cx.doc, cx.registry, cx.ids, change)? else {
             return Ok(Outcome::answer(StandardReply::Changed { changed: false, message: None, standard: standard_info(cx.doc) }));
         };
+        // The standard may carry the incoming supply.
+        crate::wires::incoming::follow(cx.doc, &mut plan.ops)?;
         let message = plan.message;
         Ok(Outcome::edit_then(plan.label, plan.ops, move |doc| StandardReply::Changed {
             changed: true,

@@ -1,0 +1,179 @@
+//! The project's incoming supply: what the mains potentials of the potentials table are fed with, picked from the
+//! usual ones (`defaults/supplies.toml`) or typed.
+//!
+//! # Semantics
+//! - It is the default `wiring.incoming_supply` ([`INCOMING_SUPPLY`]): the project's own, else its standard's, else none.
+//!   ECAD ships none chosen.
+//! - Whenever an edit changes it, the rows that follow it change in the same transaction ([`follow`]): those that had the
+//!   supply before, and the mains potentials ([`MAINS`]) with no supply. A row with another supply keeps its own. With
+//!   none chosen any more, the rows that followed have none.
+//! - A row follows it when its supply is the same one ([`follows`]); nothing else says so. A row typed the same by hand
+//!   follows it too.
+//!
+//! Excludes: reading the typed text ([`crate::devices::supply::read`]), and what a supply means for a wire
+//! ([`crate::circuits::supply`]).
+
+use std::sync::OnceLock;
+
+use ecad_model::connectivity::supply::Supply;
+use ecad_model::connectivity::wiring::{PotentialDef, PotentialName};
+use ecad_model::geometry::units::{Hertz, Volts};
+use ecad_model::registry::{Scope, Source};
+use ecad_model::{Document, Op};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::defaults::wires::INCOMING_SUPPLY;
+use crate::error::CmdError;
+
+/// The names the lines, neutral and earth of an incoming supply have (IEC 60445).
+const MAINS: &[&str] = &["L", "L1", "L2", "L3", "N", "PE", "PEN"];
+
+/// The word no incoming supply is stored as.
+pub const NONE: &str = "none";
+
+const DATA: &str = include_str!("../../defaults/supplies.toml");
+
+/// One supply of the data (see the file's own description).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Usual {
+    line_to_line: Option<f64>,
+    line_to_neutral: f64,
+    phases: u8,
+    frequency: f64,
+    source: String,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct File {
+    supply: Vec<Usual>,
+}
+
+impl Usual {
+    /// The supply it describes; none for phases and voltages that do not go together.
+    fn supply(&self) -> Option<Supply> {
+        let (line_to_neutral, frequency) = (Volts(self.line_to_neutral), Some(Hertz(self.frequency)));
+        match (self.phases, self.line_to_line) {
+            (3, Some(v)) => Some(Supply::Ac3 { line_to_line: Volts(v), line_to_neutral: Some(line_to_neutral), frequency }),
+            (1, None) => Some(Supply::Ac1 { line_to_neutral, frequency }),
+            _ => None,
+        }
+    }
+}
+
+/// A usual supply, as it is offered.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct UsualSupply {
+    /// As `setdefault` takes it: `400/230 V 3~ 50 Hz`.
+    pub supply: String,
+    /// Where its values are published.
+    pub source: String,
+}
+
+/// The usual supplies, in the file's order.
+fn usual() -> &'static [UsualSupply] {
+    static READ: OnceLock<Vec<UsualSupply>> = OnceLock::new();
+    // A damaged built-in file offers none; `usual_supplies_data_reads` keeps it from shipping.
+    READ.get_or_init(|| {
+        let file = toml::from_str::<File>(DATA).unwrap_or_default();
+        file.supply.iter().filter_map(|u| Some(UsualSupply { supply: u.supply()?.to_string(), source: u.source.clone() })).collect()
+    })
+}
+
+/// A typed incoming supply: `none` is no supply.
+///
+/// # Errors
+/// What is missing or does not read, in words.
+pub(crate) fn read(text: &str) -> Result<Option<Supply>, CmdError> {
+    if text.trim().eq_ignore_ascii_case(NONE) { Ok(None) } else { crate::devices::supply::read(text).map(Some) }
+}
+
+/// The text a typed incoming supply is stored as.
+///
+/// # Errors
+/// As [`read`].
+pub(crate) fn stored(text: &str) -> Result<String, CmdError> {
+    Ok(read(text)?.map_or_else(|| NONE.to_string(), |s| s.to_string()))
+}
+
+/// The project's incoming supply, and the level that says so.
+pub(crate) fn chosen(doc: &Document) -> (Option<Supply>, Source) {
+    let r = ecad_model::registry::resolve(doc, &INCOMING_SUPPLY, Scope::project());
+    (read(&r.text()).ok().flatten(), r.from)
+}
+
+/// Whether potential `p` is on the incoming supply `incoming`.
+pub(crate) fn follows(p: &PotentialDef, incoming: Option<Supply>) -> bool {
+    incoming.is_some() && p.supply == incoming
+}
+
+/// Adds to `ops` what the potentials that follow the incoming supply take from it, when `ops` change it.
+///
+/// # Errors
+/// An op of `ops` that does not apply to `doc`.
+pub(crate) fn follow(doc: &Document, ops: &mut Vec<Op>) -> Result<(), CmdError> {
+    let mut then = doc.clone();
+    for op in ops.iter() {
+        op.apply(&mut then)?;
+    }
+    let (was, now) = (chosen(doc).0, chosen(&then).0);
+    if was == now {
+        return Ok(());
+    }
+    let before = then.settings().clone();
+    let mut after = before.clone();
+    for p in &mut after.wiring.potentials {
+        let mains = MAINS.iter().any(|m| m.eq_ignore_ascii_case(p.name.as_str()));
+        if follows(p, was) || (mains && p.supply.is_none()) {
+            p.supply = now;
+        }
+    }
+    if after != before {
+        ops.push(Op::SetProjectSettings { before, after });
+    }
+    Ok(())
+}
+
+/// The incoming supply as `wiresettings` shows it.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+pub struct IncomingSetting {
+    /// The supply (none: not chosen).
+    pub supply: Option<Supply>,
+    /// Whether it is the standard's rather than the project's own.
+    pub from_standard: bool,
+    /// The potentials that follow it, in the table's order; any other with a supply has its own.
+    pub followed_by: Vec<PotentialName>,
+    /// The usual ones to pick from; any other can be typed.
+    pub usual: Vec<UsualSupply>,
+}
+
+/// The project's incoming supply as `wiresettings` shows it.
+pub(crate) fn setting(doc: &Document) -> IncomingSetting {
+    let (supply, from) = chosen(doc);
+    let rows = doc.settings().wiring.potentials.iter();
+    IncomingSetting {
+        supply,
+        from_standard: supply.is_some() && from == Source::Standard,
+        followed_by: rows.filter(|p| follows(p, supply)).map(|p| p.name.clone()).collect(),
+        usual: usual().to_vec(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn usual_supplies_data_reads() {
+        let file: File = toml::from_str(DATA).unwrap();
+        assert!(!file.supply.is_empty());
+        for u in &file.supply {
+            let s = u.supply().unwrap_or_else(|| panic!("{u:?}: its phases and voltages do not go together"));
+            assert_eq!(s.problem(), None, "{s}");
+            assert_eq!(read(&s.to_string()).ok().flatten(), Some(s), "{s} reads back");
+            assert!(!u.source.trim().is_empty(), "{s} names its source");
+        }
+    }
+}

@@ -167,6 +167,18 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                 let fix = if r.basis == Basis::Table && has_datasheet(doc, s) { Some(Fix::SetBasis(s, Basis::Datasheet)) } else { None };
                 row(CheckKind::RatingNoTable, said.clone().with("who", who.clone()), fix);
             }
+            Issue::LoadedUnknown(why) => {
+                use super::circuit::NoDrop;
+                let (said, fix) = match why {
+                    NoDrop::Supply => (
+                        Sentence::new("{who}: how many conductors are loaded is not known, no supply typed for the potential"),
+                        Some(Fix::OpenPotentials),
+                    ),
+                    NoDrop::Potential => (Sentence::new("{who}: how many conductors are loaded is not known, no potential"), show),
+                    _ => (Sentence::new("{who}: how many conductors are loaded is not known, single- or three-phase not known"), show),
+                };
+                row(CheckKind::RatingNoTable, said.with("who", who.clone()), fix);
+            }
             Issue::SupplyMixed(what) => row(
                 CheckKind::RatingSupplyMixed,
                 Sentence::new("{who}'s cores carry {what}").with("who", who.clone()).with("what", what.clone()),

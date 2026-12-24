@@ -815,6 +815,7 @@ pub(crate) fn settings(doc: &Document, registry: &ecad_model::registry::data::Re
                 fed_by: p.fed_by.filter(|d| doc.devices().contains_key(d)).map(|d| crate::devices::tags::tag_words(doc, d)),
             })
             .collect(),
+        incoming: wires::incoming::setting(doc),
     }
 }
 

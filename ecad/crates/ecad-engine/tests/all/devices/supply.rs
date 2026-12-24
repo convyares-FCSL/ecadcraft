@@ -71,6 +71,22 @@ fn a_motor_is_offered_its_supply_voltage_and_never_given_it() {
     assert!(e.contains("Rated voltage takes a voltage"), "{e}");
 }
 
+/// The earth is shared by every supply: a motor on a supply of its own, earthed on the incoming supply's `PE`, is
+/// still offered its own supply's voltage.
+#[test]
+fn a_motors_earth_does_not_hide_its_supply() {
+    let (mut h, m, _, _) = fixture();
+    h.run("setdefault", json!({"key": "wiring.incoming_supply", "value": "480/277 V 3~ 60 Hz"})).unwrap();
+    let doc = h.doc();
+    let points = ecad_model::connectivity::derive::connection_point_positions(&doc, doc.page_order()[0]);
+    let mut mine = points.into_iter().filter(|(t, _, _)| doc.connection_points().get(t).and_then(|x| x.device()) == Some(m));
+    let at = mine.nth(1).unwrap().2;
+    let earth: ecad_model::WireId = id(&h.wire_pp(&[(at.x, at.y), (at.x, at.y + 30.0)]).unwrap(), "wire");
+    h.run("potential", json!({"wire": earth.hex(), "value": "PE"})).unwrap();
+    assert!(h.doc().settings().wiring.potential("PE").unwrap().supply.is_some(), "the earth has the incoming supply");
+    assert_eq!(voltage_row(&mut h, m).1.map(|o| o.0).as_deref(), Some("400 V"));
+}
+
 /// A rated voltage that differs from the line-to-line voltage is a Checks row; the rating read
 /// from typed text and the frequency are compared too, and the row goes when they agree.
 #[test]

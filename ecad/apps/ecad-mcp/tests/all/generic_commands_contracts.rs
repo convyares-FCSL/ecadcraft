@@ -184,6 +184,7 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
 
 /// Devices, their parts and symbols, and numbering.
 const DEVICES: &[(&str, Params)] = &[
+    ("ecadduplicate", |_, f| json!({"device": f.coil})),
     ("article", |c, f| {
         c.exec("partline", json!({"device": f.coil, "add": {"part_number": "AB-1NO"}}));
         json!({"part_number": "AB-1NO", "article_number": "A-0110"})

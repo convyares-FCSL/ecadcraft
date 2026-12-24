@@ -8,18 +8,6 @@ use ecad_model::registry::{Entry, Kind, Level, ProjectSource};
 
 use ecad_model::objects::devices::DeviceGroup;
 
-ecad_model::word_enum! {
-    /// The supply system a rating is checked for.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum SupplySystem {
-        #[strum(serialize = "ac1")]
-        Ac1,
-        #[strum(serialize = "ac3")]
-        Ac3,
-        Dc,
-    }
-}
-
 const GROUP: &str = "Rating";
 const SP: &[Level] = &[Level::Standard, Level::Project];
 
@@ -43,10 +31,6 @@ pub(crate) static TABLE: Entry = entry("rating.table", "Rating table", Kind::Sty
 /// Not set: × 1.00 is used, with a warning.
 pub(crate) static BUNDLING: Entry = entry("rating.bundling", "Bundling", Kind::Parsed { max_chars: 32, parse: bundling_or_none });
 pub(crate) static METHOD: Entry = entry("rating.method", "Installation method", Kind::Choice(&crate::devices::ratings::dataset::METHODS));
-pub(crate) static VOLTAGE: Entry =
-    entry("rating.voltage", "Supply voltage when the potentials give none (V)", Kind::Number { min: 1.0, max: 1000.0 });
-pub(crate) static SYSTEM: Entry =
-    entry("rating.system", "Supply system when the potentials give none", Kind::Choice(<SupplySystem as ecad_model::Word>::WORDS));
 pub(crate) static VD_LIMIT: Entry = entry("rating.vd_limit", "Volt-drop limit (%)", Kind::Number { min: 0.5, max: 20.0 });
 /// How far a motor's rated voltage may be from its supply's before Checks flags it.
 pub(crate) static SUPPLY_TOLERANCE: Entry = entry("rating.supply_tolerance", "Motor voltage tolerance (%)", Kind::Number { min: 0.0, max: 50.0 });
@@ -106,4 +90,4 @@ pub(crate) fn template_entry(group: DeviceGroup) -> Option<&'static Entry> {
 
 /// Every entry of this file, in the order Standards ▸ Defaults lists them.
 pub(crate) static ENTRIES: &[&Entry] =
-    &[&WIRE_BASIS, &CABLE_BASIS, &PANEL_TEMPERATURE, &AMBIENT, &TABLE, &BUNDLING, &METHOD, &VOLTAGE, &SYSTEM, &VD_LIMIT, &SUPPLY_TOLERANCE];
+    &[&WIRE_BASIS, &CABLE_BASIS, &PANEL_TEMPERATURE, &AMBIENT, &TABLE, &BUNDLING, &METHOD, &VD_LIMIT, &SUPPLY_TOLERANCE];
