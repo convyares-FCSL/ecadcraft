@@ -559,6 +559,15 @@ impl ChannelGroup {
         self.channels.get(&x).and_then(|c| c.signal.as_ref()).unwrap_or(&self.signal)
     }
 
+    /// Add a channel that carries `signal`, with the data of its own `said`.
+    fn take(&mut self, said: Option<&Channel>, signal: &Signal) {
+        let own = Channel { signal: (*signal != self.signal).then(|| signal.clone()), ..said.cloned().unwrap_or_default() };
+        if !own.is_empty() {
+            self.channels.insert(self.count, own);
+        }
+        self.count = self.count.saturating_add(1);
+    }
+
     /// Give every one of its channels `signal`, those with one of their own too.
     pub fn set_signal(&mut self, signal: Signal) {
         self.signal = signal;
@@ -1053,6 +1062,50 @@ impl PlcModule {
             first = end;
         }
         None
+    }
+
+    /// Whether its channels are each set as an input or an output, so that an address follows the channel's place:
+    /// a group then holds channels of more than one kind. Otherwise every group is of one kind.
+    pub fn is_by_place(&self) -> bool {
+        self.groups.iter().any(|g| (0..g.count).any(|x| g.signal_of(x).kind() != g.signal.kind()))
+    }
+
+    /// Put channels of one kind that follow each other in a group of their own.
+    pub fn group_by_kind(&mut self) {
+        let mut groups: Vec<ChannelGroup> = Vec::new();
+        for old in &self.groups {
+            for x in 0..old.count {
+                let signal = old.signal_of(x);
+                if groups.last().is_none_or(|g| g.signal.kind() != signal.kind()) {
+                    let of_group = if old.signal.kind() == signal.kind() { &old.signal } else { signal };
+                    groups.push(ChannelGroup::new(of_group.clone(), 0));
+                }
+                let Some(g) = groups.last_mut() else { continue };
+                g.take(old.channels.get(&x), signal);
+            }
+        }
+        self.regroup(groups);
+    }
+
+    /// Put every channel in one group, so that its address follows its place.
+    pub fn group_by_place(&mut self) {
+        let Some(first) = self.groups.first() else { return };
+        let mut one = ChannelGroup::new(first.signal.clone(), 0);
+        for old in &self.groups {
+            for x in 0..old.count {
+                one.take(old.channels.get(&x), old.signal_of(x));
+            }
+        }
+        self.regroup(vec![one]);
+    }
+
+    /// Take `groups` for its own, of as many channels; what is said of a channel past the last stays with it.
+    fn regroup(&mut self, mut groups: Vec<ChannelGroup>) {
+        let (Some(old), Some(new)) = (self.groups.last(), groups.last_mut()) else { return };
+        for (x, c) in old.channels.range(old.count..) {
+            new.channels.insert(x.saturating_sub(old.count).saturating_add(new.count), c.clone());
+        }
+        self.groups = groups;
     }
 
     /// The signal of channel `i`: its own, else its group's.

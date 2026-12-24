@@ -31,7 +31,9 @@ command, check and the file follow them. What the app does not do yet is on the 
 - **A slot is normally one part and one type.** Where a maker sells it in pieces, such as a base unit and the module
   that plugs into it, it is still one slot with one tag, and every piece is on the BOM.
 - **An empty slot** is a slot with no PLC type.
-- **Direction is on each channel**, so a mixed slot is an ordinary slot.
+- **Direction is on each channel**, so a mixed slot is an ordinary slot. It is said by what it has, `4 DI, 2 DQ, 2 AI`,
+  wherever a slot of one kind is said by its type and count, `DI 8`.
+- **A type or a signal the lists do not have** is Custom, with a text.
 - **The signal is on each channel and says exactly what it is.** An analogue channel is `4..20 mA`, `0..10 V`,
   `Thermocouple K`, `Pt100`, `Pt1000` and so on. RTD and thermocouple slots are therefore AI slots, not PLC types.
 - **A safe state the part fixes cannot be changed**, as on a safety output.
@@ -50,10 +52,39 @@ One rule for each count, on screen, on the page, in the CSV and in what a comman
   node reads 32 / 32. Two slots in one place count once, and one outside the node's range is not counted; each has its
   check.
 - **A channel is used** when a wire joins any of its terminals to something else; **reserved** when none does but it has
-  a description or a PLC variable; **spare** otherwise. A check on a channel does not change which it is.
-- **Only the channels the slot has are counted**, so used, reserved and spare always add up to them. One drawn beyond
+  a description or a PLC variable; **not used** when it has neither and is marked not used; **spare** otherwise. A channel
+  marked not used that has a wire or a name on it stays used or reserved. A check on a channel does not change which it is.
+- **Not used is said only where there is one**: `0 used, 4 reserved, 3 spare, 1 not used`. It is not spare, so nobody
+  counts on it for a later signal.
+- **Only the channels the slot has are counted**, so used, reserved, spare and not used always add up to them. One drawn beyond
   the slot's channels has its check.
 - **The head's place is called Head**, on screen, on the page and in the CSV. It has no slot number.
+
+## Addresses a slot proposes
+
+Every address can be typed; this is what is proposed before one is.
+
+- **Inputs and outputs have a start each**, and each kind of digital channel counts from bit 0 of its own. A slot with
+  four inputs and four outputs proposes `I0.0` to `I0.3` and `Q0.0` to `Q0.3`.
+- **A slot whose channels are each set as an input or an output** goes by the channel's place: channel 4 is bit 4,
+  `I0.4` or `Q0.4`, whichever it is set as. Changing one channel then moves no other.
+- **The slot's channel groups tell the two apart.** Groups of one kind each are the first; one group holding channels of
+  several kinds is the second. A slot starts as the first; the second is picked in its Properties.
+- **Values come after the bits of their direction**, in the order of the channels, and a value of two bytes or more
+  starts on an even byte. A slot with such values starts on an even byte too, unless its start is typed.
+
+The reasons, from the makers' public documents:
+
+| What | Where it is said |
+| --- | --- |
+| Inputs and outputs of one module each count from bit 0, with a start address each | Siemens, S7-1500 digital module DI 16x24VDC / DQ 16x24VDC manual (6ES7523-1BL00-0AA0), address space |
+| A channel usable as input or output keeps its number in both | Beckhoff, EP2338 product page: eight channels, each an input or an output without configuration |
+| Inputs and outputs each numbered from 0 within their module | Schneider Electric, Modicon M221 programming guide: `%Iy.z`, `%Qy.z` |
+| Separate input and output address areas on a combined module | Phoenix Contact, AXL F DI8/1 DO8/1 product page: one byte of each |
+
+Not confirmed in a maker's manual: that a word must start on an even byte. It is the usual advice, because `IW1` shares a
+byte with `IW0` and with `IW2`, but an odd start is accepted. Also not confirmed: what each maker's own software proposes
+after a slot of an odd number of bytes.
 
 ## The words
 

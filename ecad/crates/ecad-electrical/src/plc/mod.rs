@@ -151,9 +151,9 @@ impl ChannelData {
         self.text.as_deref().or(self.tag.as_deref())
     }
 
-    /// Used, reserved or spare: the one rule every count and list reads.
+    /// Used, reserved, spare or not used: the one rule every count and list reads.
     pub fn state(&self) -> ChannelState {
-        ChannelState::of(self.used, self.mark())
+        ChannelState::of(self.used, self.mark(), self.not_used)
     }
 }
 
@@ -167,45 +167,57 @@ pub enum ChannelState {
     Reserved,
     /// Neither.
     Spare,
+    /// Neither, and stated not to be used.
+    #[serde(rename = "not_used")]
+    NotUsed,
 }
 
 impl ChannelState {
-    /// The state of a channel `used` or not, named by `text`.
-    pub(crate) fn of(used: bool, text: Option<&str>) -> ChannelState {
+    /// The state of a channel `used` or not, named by `text`, stated `not_used` or not.
+    pub(crate) fn of(used: bool, text: Option<&str>, not_used: bool) -> ChannelState {
         match (used, text.is_some_and(|t| !t.is_empty())) {
             (true, _) => ChannelState::Used,
             (false, true) => ChannelState::Reserved,
+            (false, false) if not_used => ChannelState::NotUsed,
             (false, false) => ChannelState::Spare,
         }
     }
 
-    /// Its word: `used`, `reserved` or `spare`.
+    /// Whether nothing is wired to it or said of it: a spare channel, or one not used.
+    pub fn is_free(self) -> bool {
+        matches!(self, ChannelState::Spare | ChannelState::NotUsed)
+    }
+
+    /// Its word: `used`, `reserved`, `spare` or `not used`.
     pub fn word(self) -> &'static str {
         match self {
             ChannelState::Used => "used",
             ChannelState::Reserved => "reserved",
             ChannelState::Spare => "spare",
+            ChannelState::NotUsed => "not used",
         }
     }
 }
 
-/// How many channels are used, reserved and spare, of those there are.
+/// How many channels are used, reserved, spare and not used, of those there are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ChannelCounts {
     pub used: u32,
     pub reserved: u32,
     pub spare: u32,
+    pub not_used: u32,
 }
 
 impl ChannelCounts {
     /// Every channel counted.
     pub fn total(self) -> u32 {
-        self.used.saturating_add(self.reserved).saturating_add(self.spare)
+        self.used.saturating_add(self.reserved).saturating_add(self.spare).saturating_add(self.not_used)
     }
 
-    /// `9 used, 1 reserved, 6 spare`.
+    /// `9 used, 1 reserved, 6 spare`, and `, 1 not used` when one is.
     pub fn words(self) -> String {
-        format!("{} used, {} reserved, {} spare", self.used, self.reserved, self.spare)
+        let not_used = if self.not_used > 0 { format!(", {} not used", self.not_used) } else { String::new() };
+        format!("{} used, {} reserved, {} spare{not_used}", self.used, self.reserved, self.spare)
     }
 }
 
@@ -215,6 +227,7 @@ impl std::iter::Sum for ChannelCounts {
             used: a.used.saturating_add(b.used),
             reserved: a.reserved.saturating_add(b.reserved),
             spare: a.spare.saturating_add(b.spare),
+            not_used: a.not_used.saturating_add(b.not_used),
         })
     }
 }
@@ -304,9 +317,15 @@ pub struct CardData {
 }
 
 impl CardData {
-    /// Used, reserved or spare: channel `i`.
+    /// Used, reserved, spare or not used: channel `i`.
     pub fn state(&self, i: u32) -> ChannelState {
         self.chans.get(&i).map_or(ChannelState::Spare, ChannelData::state)
+    }
+
+    /// `DI 16`, or what it has where its channels are not all of its type's kind: `4 DI, 2 DQ, 2 AI`.
+    pub fn summary(&self) -> String {
+        let has = usize::try_from(self.channels).unwrap_or(usize::MAX);
+        rack::summary(self.ty, &self.type_name, self.has_channels, self.signals.iter().take(has).flatten())
     }
 
     /// Its type's code, as a call names it; a type without one by its name.
@@ -338,8 +357,9 @@ impl CardData {
         }
         // Only the stored channels can be other than spare.
         let n = |s: ChannelState| u32::try_from(self.chans.range(..self.channels).filter(|(_, ch)| ch.state() == s).count()).unwrap_or(u32::MAX);
-        let (used, reserved) = (n(ChannelState::Used), n(ChannelState::Reserved));
-        ChannelCounts { used, reserved, spare: self.channels.saturating_sub(used).saturating_sub(reserved) }
+        let (used, reserved, not_used) = (n(ChannelState::Used), n(ChannelState::Reserved), n(ChannelState::NotUsed));
+        let spare = self.channels.saturating_sub(used).saturating_sub(reserved).saturating_sub(not_used);
+        ChannelCounts { used, reserved, spare, not_used }
     }
 }
 
@@ -652,10 +672,10 @@ pub(crate) fn channel_texts(
     let conn = doc.connectivity();
     let used = doc.connection_points_of(c).filter(|(t, _)| channels::point_of(doc, *t).is_some_and(|x| x.0 == i)).any(|(t, _)| is_wired(conn, t));
     let word = |e| Some(ecad_model::registry::resolve(doc, e, ecad_model::registry::Scope::project()).text());
-    let description = match (&text, ChannelState::of(used, text.as_deref().or(variable.as_deref()))) {
+    let description = match (&text, ChannelState::of(used, text.as_deref().or(variable.as_deref()), false)) {
         (Some(t), _) => Some(t.clone()),
         (None, _) if own.is_some_and(|x| x.not_used) => word(&crate::defaults::plc::NOT_USED_TEXT),
-        (None, ChannelState::Spare) => word(&crate::defaults::plc::SPARE_TEXT),
+        (None, ChannelState::Spare | ChannelState::NotUsed) => word(&crate::defaults::plc::SPARE_TEXT),
         (None, ChannelState::Used | ChannelState::Reserved) => None,
     };
     let rotated =

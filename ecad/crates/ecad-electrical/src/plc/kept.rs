@@ -842,6 +842,7 @@ impl Plc {
             used: counts.used,
             reserved: counts.reserved,
             spare: counts.spare,
+            not_used: counts.not_used,
             kind_words: card.kind.english(),
             inputs: span(block.and_then(|b| b.input)),
             outputs: span(block.and_then(|b| b.output)),

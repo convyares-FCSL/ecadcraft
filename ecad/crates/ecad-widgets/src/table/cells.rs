@@ -41,12 +41,19 @@ pub fn text(ui: &Ui, rect: Rect, t: &str, ink: Color32, align: Align) {
 /// an editor, so a table of thousands of rows registers no text editors).
 pub fn input_draw(ui: &Ui, rect: Rect, t: &str, align: Align, focused: bool) {
     let s = crate::SHELL;
-    let frame = rect.shrink2(vec2(space::XS, space::XXS));
-    let stroke = if focused { Stroke::new(line::FOCUS_RING_PX, color(s.accent_text)) } else { Stroke::new(line::HAIRLINE_PX, color(s.line)) };
-    ui.painter().rect(frame, corner(radius::FIELD), color(s.raised), stroke, StrokeKind::Inside);
+    let frame = input_frame(ui, rect, focused);
     let g = fitted(ui, t, ui_type::BODY, color(s.text), frame.width() - 2.0 * space::M);
     let at = place(frame.shrink2(vec2(space::XS, 0.0)), g.size(), align);
     ui.painter().galley(at, g, color(s.text));
+}
+
+/// The box that says a cell can be set, ringed when `focused`; where it is.
+pub(crate) fn input_frame(ui: &Ui, rect: Rect, focused: bool) -> Rect {
+    let s = crate::SHELL;
+    let frame = rect.shrink2(vec2(space::XS, space::XXS));
+    let stroke = if focused { Stroke::new(line::FOCUS_RING_PX, color(s.accent_text)) } else { Stroke::new(line::HAIRLINE_PX, color(s.line)) };
+    ui.painter().rect(frame, corner(radius::FIELD), color(s.raised), stroke, StrokeKind::Inside);
+    frame
 }
 
 /// A terminal's body width and its ring's radius, px.

@@ -74,6 +74,8 @@ pub struct IoCard {
     pub reserved: u32,
     /// Channels spare.
     pub spare: u32,
+    /// Channels marked not used, with nothing wired to them or said of them.
+    pub not_used: u32,
     /// Its input bytes, first and last.
     pub inputs: Option<[u32; 2]>,
     /// Its output bytes, first and last.
@@ -114,7 +116,7 @@ pub struct IoRow {
     pub signal: Option<String>,
     /// Whether it is stated not to be used.
     pub not_used: bool,
-    /// Used, reserved or spare.
+    /// Used, reserved, spare or not used.
     pub state: ChannelState,
     /// Whether it is drawn.
     pub drawn: bool,
@@ -261,7 +263,7 @@ impl Generic for Iolist {
                 continue;
             }
             let all = rows_of(doc, plc, card);
-            let crate::plc::ChannelCounts { used, reserved, spare } = card.counts();
+            let crate::plc::ChannelCounts { used, reserved, spare, not_used } = card.counts();
             let b = plc.blocks.get(&card.id);
             let span = |x: Option<(u32, u32)>| x.map(|(s, n)| [s, s.saturating_add(n).saturating_sub(1)]);
             cards.push(IoCard {
@@ -276,6 +278,7 @@ impl Generic for Iolist {
                 used,
                 reserved,
                 spare,
+                not_used,
                 inputs: span(b.and_then(|b| b.input)),
                 outputs: span(b.and_then(|b| b.output)),
             });

@@ -85,6 +85,36 @@ pub fn kind_code(kind: ChannelKind) -> &'static str {
     }
 }
 
+/// `4 DI, 2 DQ, 2 AI`: how many channels of each kind carry `signals`, the kinds in the order they come.
+pub fn kind_counts<'a>(signals: impl IntoIterator<Item = &'a Signal>) -> Vec<(ChannelKind, u32)> {
+    let mut counts: Vec<(ChannelKind, u32)> = Vec::new();
+    for kind in signals.into_iter().map(Signal::kind) {
+        match counts.iter_mut().find(|(k, _)| *k == kind) {
+            Some((_, n)) => *n = n.saturating_add(1),
+            None => counts.push((kind, 1)),
+        }
+    }
+    counts
+}
+
+/// [`kind_counts`] in words: `4 DI, 2 DQ, 2 AI`.
+pub fn counts_words(counts: &[(ChannelKind, u32)]) -> String {
+    counts.iter().map(|(k, n)| format!("{n} {}", kind_code(*k))).collect::<Vec<_>>().join(", ")
+}
+
+/// What a channel of `kind` is, in a list: `Digital input`.
+pub fn kind_name(kind: ChannelKind) -> &'static str {
+    match kind {
+        ChannelKind::DigitalIn => "Digital input",
+        ChannelKind::DigitalOut => "Digital output",
+        ChannelKind::AnalogIn => "Analogue input",
+        ChannelKind::AnalogOut => "Analogue output",
+        ChannelKind::IoLink => "IO-Link port",
+        ChannelKind::Position => "Position",
+        ChannelKind::Measurement => "Measurement",
+    }
+}
+
 /// `a digital input`.
 pub fn kind_noun(kind: ChannelKind) -> &'static str {
     match kind {
@@ -398,7 +428,7 @@ pub(crate) fn make_tags_ops(doc: &Document, cards: &[DeviceId]) -> (Vec<Op>, Vec
             if made >= MAX_MADE {
                 break;
             }
-            if ch.not_used || ch.tag.is_some() || ch.state() == crate::plc::ChannelState::Spare {
+            if ch.not_used || ch.tag.is_some() || ch.state().is_free() {
                 continue;
             }
             let Some(base) = ch.text.as_deref().and_then(make_tag) else { continue };

@@ -188,7 +188,7 @@ pub(crate) fn range_words(plc: &Plc, card: &CardData) -> String {
 }
 
 /// The kind words of slot `c`, of type `ty`: `16 inputs, 24 V`, `16 outputs, relay`, `4 analogue in, 4..20 mA`,
-/// `8 inputs, 8 outputs`, `CPU`, `power`, `comms, PROFINET, 2 ports`. A slot with channels says how many of each kind, and
+/// `4 DI, 2 DQ, 2 AI`, `CPU`, `power`, `comms, PROFINET, 2 ports`. A slot with channels says how many of each kind, and
 /// their signal when they all carry one; a type of its own is said before them.
 pub(crate) fn kind_sentence(doc: &Document, c: DeviceId, ty: CardType) -> Sentence {
     let base = match ty {
@@ -216,24 +216,22 @@ pub(crate) fn kind_sentence(doc: &Document, c: DeviceId, ty: CardType) -> Senten
             n => with("{base}, {protocol}, {n} ports").with("n", n),
         };
     }
-    let mut counts: Vec<(ChannelKind, u32)> = Vec::new();
-    let mut carried: Vec<&Signal> = Vec::new();
-    for s in (0..m.channel_count()).filter_map(|i| m.signal_of(i)) {
-        match counts.iter_mut().find(|(k, _)| *k == s.kind()) {
-            Some((_, n)) => *n += 1,
-            None => counts.push((s.kind(), 1)),
-        }
-        if !carried.contains(&s) {
-            carried.push(s);
-        }
-    }
+    let signals = || (0..m.channel_count()).filter_map(|i| m.signal_of(i));
+    let mut counts = crate::plc::signals::kind_counts(signals());
+    let carried: std::collections::BTreeSet<&Signal> = signals().collect();
     if counts.is_empty() {
         counts.extend(ty.first_signal().map(|s| (s.kind(), 0)));
     }
     let mut parts: Vec<Sentence> = base.into_iter().collect();
-    parts.extend(counts.into_iter().map(|(k, n)| channels_sentence(k, n)));
+    if counts.len() > 1 {
+        // Several kinds by their codes: in words they are longer than a tile.
+        parts.push(Sentence::new("{subject}").with("subject", crate::plc::signals::counts_words(&counts)));
+    } else {
+        parts.extend(counts.into_iter().map(|(k, n)| channels_sentence(k, n)));
+    }
     // An IO-Link port says so by its kind already.
-    if let [only] = carried.as_slice()
+    if carried.len() == 1
+        && let Some(only) = carried.first()
         && only.kind() != ChannelKind::IoLink
     {
         parts.push(Sentence::new("{subject}").with("subject", only.label().to_string()));
@@ -298,8 +296,7 @@ pub(crate) fn description(doc: &Document, c: DeviceId) -> Option<String> {
 pub(crate) fn what_words(card: &CardData) -> String {
     match &card.description {
         Some(d) => d.clone(),
-        None if card.has_channels => format!("{} {}", card.type_name, card.channels),
-        None => card.type_name.clone(),
+        None => card.summary(),
     }
 }
 
@@ -325,6 +322,8 @@ pub fn card_tile(doc: &Document, plc: &Plc, card: &CardData, head: String) -> Ti
         kind_said: card.kind.clone(),
         title: card.description.clone().unwrap_or_else(|| match card.ty {
             CardType::Custom => card.type_name.clone(),
+            // A slot stated to be of one kind that has others too is not named for that one.
+            ty if ty.first_signal().is_some() && card.is_mixed() => type_name(CardType::Mixed).to_string(),
             ty => type_name(ty).to_string(),
         }),
     }

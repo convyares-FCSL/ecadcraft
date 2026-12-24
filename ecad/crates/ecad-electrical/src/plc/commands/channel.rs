@@ -7,12 +7,12 @@ use ecad_model::{ConnectionPointId, DeviceId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{ChannelInput, channel_number, plan_channel};
+use super::{ChannelInput, channel_number, plan_channel, plan_several};
 use crate::commands::input::{TextOrNumber, nullable};
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
 
-/// Sets one PLC channel's data in one transaction. `move_to` gives the points of one drawn copy of the channel
+/// Sets one PLC channel's data, or what several (`channels`) are and carry, in one transaction. `move_to` gives the points of one drawn copy of the channel
 /// (`connection_point`, or the last-drawn copy) the channel with that number.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -25,7 +25,11 @@ pub struct PlcchannelParams {
     /// The 0-based channel index (stands for `channel` when that is absent).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub index: Option<TextOrNumber>,
-    /// What the channel is: `DI`, `DQ`, `AI`, `AO`, `IOL`, `Position` or `Measurement`; null: as the slot's others. It
+    /// Several channels, by the numbers shown, in place of `channel`: they take `kind`, `signal`, `not_used` and `safe`
+    /// together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels: Option<Vec<TextOrNumber>>,
+    /// What the channel is: `DI`, `DQ`, `AI`, `AO`, `IOL`, `Position` or `Measurement`; null: what the slot's type says. It
     /// then carries that kind's first signal, unless `signal` says another.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub kind: Option<Option<String>>,
@@ -64,7 +68,7 @@ pub struct PlcchannelParams {
 pub struct PlcchannelReply {
     /// The slot.
     pub card: DeviceId,
-    /// The channel number, as shown.
+    /// The channel number, as shown (of several, the first given).
     pub channel: u32,
     /// Whether anything changed.
     pub changed: bool,
@@ -90,7 +94,8 @@ impl Generic for Plcchannel {
         let channel = number(p.channel)?;
         // `index` (0-based, Properties ▸ Channel's pin rows) stands for `channel` when that is absent.
         let index = number(p.index)?;
-        if channel.is_none() && index.is_none() {
+        let several = p.channels.map(|v| v.iter().map(|t| channel_number(&t.text())).collect::<Result<Vec<u32>, _>>()).transpose()?;
+        if channel.is_none() && index.is_none() && several.is_none() {
             return Err(CmdError::refused("`channel` (a number as shown) is required"));
         }
         let values: Vec<(&'static str, Option<String>)> = [
@@ -105,6 +110,20 @@ impl Generic for Plcchannel {
         .into_iter()
         .filter_map(|(what, v)| v.map(|v| (what, v)))
         .collect();
+        if let Some(several) = several {
+            if channel.is_some() || index.is_some() || p.pins.is_some() || p.move_to.is_some() || p.connection_point.is_some() {
+                return Err(CmdError::input(
+                    "`channels` takes no `channel`, `index`, `pins`, `move_to` or `connection_point`: those are one channel's",
+                ));
+            }
+            let plan = plan_several(cx.doc, &p.card, &several, &values)?;
+            let (card, channel) = (plan.card, plan.shown);
+            if plan.ops.is_empty() {
+                return Ok(Outcome::answer(PlcchannelReply { card, channel, changed: false, message: None }).echo_message());
+            }
+            let message = Some(format!("{}: {}.", plan.who, plan.said.join(", ")));
+            return Ok(Outcome::edit("Channel data", plan.ops, PlcchannelReply { card, channel, changed: true, message }).echo_message());
+        }
         let input = ChannelInput {
             channel,
             index,

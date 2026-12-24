@@ -5,7 +5,7 @@
 //! - Per rack, cards in slot order; one input and one output byte counter, starting at the rack's
 //!   `plc.address.start.input` / `.output`. Each card takes a block (a card's
 //!   `plc.addr.size` overrides its size); its block starts at its pinned `plc.addr.start` when set,
-//!   else at the counter, and the counter then moves to the end of that block if that is further.
+//!   else at the counter (the next even byte for a slot with values of two bytes or more), and the counter then moves to the end of that block if that is further.
 //! - Formats by the rack's `plc.address.style`: `byte.bit`, `iec`, `slot`, `none`.
 //! - A typed `plc.ch.<i>.address` wins everywhere.
 //! - Checked arithmetic: a block passing byte 65 535 has no address (`address-overflow`), never a
@@ -161,14 +161,14 @@ pub enum Place {
 /// One channel's place among its slot's inputs and among its outputs, `None` in the direction it does not go.
 pub type Places = (Option<Place>, Option<Place>);
 
-/// The bytes one direction of a channel group takes: its bits, then the channels that are values.
+/// Where the channels of one group are in their slot's block of one direction.
 #[derive(Debug, Clone, Copy, Default)]
 struct Area {
-    start: u32,
-    bits: u32,
-    /// From one value to the next.
+    /// The bit of its first channel.
+    bit: u32,
+    /// The byte of its first value, and from one value to the next.
+    value: u32,
     stride: u32,
-    end: u32,
 }
 
 /// Whether a channel of `signal` is among the slot's outputs, or its inputs.
@@ -186,14 +186,29 @@ fn value_at(g: &ChannelGroup, x: u16, output: bool) -> u32 {
     u32::try_from(values.count()).unwrap_or(u32::MAX)
 }
 
-/// The areas of module `m`'s channel groups that go `output` or not, one after another in the order of its channels.
-/// A group's channel keeps its number in the area, so a channel turned round leaves the others' addresses alone; the
-/// few values in a group of bits follow one another instead ([`value_at`]).
-fn areas(m: &PlcModule, bytes: ChannelBytes, output: bool) -> Vec<Area> {
-    let mut start = 0u32;
-    m.groups
-        .iter()
-        .map(|g| {
+/// `at`, or the next even byte: where a value of two bytes or more (`wide`) starts.
+fn even(at: u32, wide: bool) -> u32 {
+    if wide { at.saturating_add(at % 2) } else { at }
+}
+
+/// One direction of a slot: the area of each of its channel groups, and what they take together.
+#[derive(Debug, Clone, Default)]
+struct Side {
+    areas: Vec<Area>,
+    size: u32,
+    /// It holds a value of two bytes or more, which starts on an even byte.
+    wide: bool,
+}
+
+impl Side {
+    /// The channels of module `m` that go `output` or not. Its bits come first, group after group, each from the bit
+    /// after the last: a group of outputs has no input bits, so inputs and outputs each start at bit 0. A channel keeps
+    /// its number in its group, so in a group of several kinds the bit follows its place. The values
+    /// come after the bits, in the order of the channels.
+    fn of(m: &PlcModule, bytes: ChannelBytes, output: bool) -> Side {
+        let mut bits = 0u32;
+        let mut areas = Vec::with_capacity(m.groups.len());
+        for g in &m.groups {
             let n = u32::from(g.count);
             let mut signals: Vec<&Signal> = g.channels.iter().filter(|(x, _)| **x < g.count).filter_map(|(_, c)| c.signal.as_ref()).collect();
             // The group's own signal, unless every channel of it says another.
@@ -201,14 +216,20 @@ fn areas(m: &PlcModule, bytes: ChannelBytes, output: bool) -> Vec<Area> {
                 signals.push(&g.signal);
             }
             signals.retain(|s| goes(s, output));
-            let bits = if signals.iter().any(|s| s.kind().is_digital()) { n.div_ceil(8) } else { 0 };
             let stride = signals.iter().filter(|s| !s.kind().is_digital()).map(|s| bytes.for_kind(s.kind())).max().unwrap_or(0);
-            let end = start.saturating_add(bits).saturating_add(stride.saturating_mul(value_at(g, g.count, output)));
-            let a = Area { start, bits, stride, end };
-            start = end;
-            a
-        })
-        .collect()
+            areas.push(Area { bit: bits, value: 0, stride });
+            if signals.iter().any(|s| s.kind().is_digital()) {
+                bits = bits.saturating_add(n);
+            }
+        }
+        let wide = areas.iter().any(|a| a.stride >= 2);
+        let mut end = even(bits.div_ceil(8), wide);
+        for (a, g) in areas.iter_mut().zip(&m.groups) {
+            a.value = end;
+            end = end.saturating_add(a.stride.saturating_mul(value_at(g, g.count, output)));
+        }
+        Side { areas, size: end, wide }
+    }
 }
 
 /// Where a module's channels are in its blocks, worked out once for all of them.
@@ -216,27 +237,27 @@ fn areas(m: &PlcModule, bytes: ChannelBytes, output: bool) -> Vec<Area> {
 pub struct Layout<'a> {
     module: &'a PlcModule,
     bytes: ChannelBytes,
-    input: Vec<Area>,
-    output: Vec<Area>,
+    input: Side,
+    output: Side,
 }
 
 impl<'a> Layout<'a> {
     pub fn new(module: &'a PlcModule, bytes: ChannelBytes) -> Layout<'a> {
-        Layout { module, bytes, input: areas(module, bytes, false), output: areas(module, bytes, true) }
+        Layout { module, bytes, input: Side::of(module, bytes, false), output: Side::of(module, bytes, true) }
     }
 
     /// Where channel `i` is among the module's inputs and outputs.
     pub fn places(&self, i: u32) -> Places {
         let (Some((g, x)), Some(signal)) = (self.module.locate(i), self.module.signal_of(i)) else { return (None, None) };
         let kind = signal.kind();
-        let at = |areas: &[Area], output: bool| {
-            let a = areas.get(g).copied()?;
+        let at = |side: &Side, output: bool| {
+            let a = side.areas.get(g).copied()?;
             Some(if kind.is_digital() {
-                Place::Bit(a.start.saturating_mul(8).saturating_add(u32::from(x)))
+                Place::Bit(a.bit.saturating_add(u32::from(x)))
             } else {
                 let size = self.bytes.for_kind(kind);
                 let before = self.module.groups.get(g).map_or(0, |g| value_at(g, x, output));
-                Place::Bytes { at: a.start.saturating_add(a.bits).saturating_add(a.stride.max(size).saturating_mul(before)), size }
+                Place::Bytes { at: a.value.saturating_add(a.stride.max(size).saturating_mul(before)), size }
             })
         };
         let d = signal.direction();
@@ -244,16 +265,15 @@ impl<'a> Layout<'a> {
     }
 }
 
-/// Card `c`'s (input, output) block size in bytes.
-pub fn sizes(doc: &Document, c: DeviceId) -> (u32, u32) {
-    let Some(m) = crate::plc::edit::module_of(doc, c) else { return (0, 0) };
+/// Card `c`'s (input, output) block size in bytes, and whether each holds a value of two bytes or more.
+fn sizes(doc: &Document, c: DeviceId) -> [(u32, bool); 2] {
+    let Some(m) = crate::plc::edit::module_of(doc, c) else { return Default::default() };
     let own = m.address.size.filter(|s| (1..=MAX_SIZE).contains(s));
     let bytes = ChannelBytes::of(doc, c);
-    let size = |output: bool| match areas(m, bytes, output).last().map_or(0, |a| a.end) {
-        0 => 0,
-        n => own.unwrap_or(n),
-    };
-    (size(false), size(true))
+    [false, true].map(|output| {
+        let side = Side::of(m, bytes, output);
+        (if side.size == 0 { 0 } else { own.unwrap_or(side.size) }, side.wide)
+    })
 }
 
 /// A card's address block.
@@ -283,14 +303,14 @@ pub fn blocks(doc: &Document, r: DeviceId, members: &[Member]) -> BTreeMap<Devic
     let (mut cin, mut cout) = (start(own.input, &defaults::plc::START_INPUT), start(own.output, &defaults::plc::START_OUTPUT));
     let mut out = BTreeMap::new();
     for (c, _) in members {
-        let (si, so) = sizes(doc, *c);
+        let [(si, wi), (so, wo)] = sizes(doc, *c);
         let pin = pinned(doc, *c);
         let mut b = Block { pinned: pin.is_some(), ..Block::default() };
-        for (size, counter, slot) in [(si, &mut cin, &mut b.input), (so, &mut cout, &mut b.output)] {
+        for (size, wide, counter, slot) in [(si, wi, &mut cin, &mut b.input), (so, wo, &mut cout, &mut b.output)] {
             if size == 0 {
                 continue;
             }
-            let s = pin.unwrap_or(*counter);
+            let s = pin.unwrap_or(even(*counter, wide));
             match s.checked_add(size).filter(|end| *end <= MAX_BYTE.saturating_add(1)) {
                 Some(end) => {
                     *slot = Some((s, size));

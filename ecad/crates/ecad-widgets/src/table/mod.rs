@@ -76,6 +76,24 @@ fn choice_editor<K>(
     (enter || esc || tab).then_some((!esc, tab, true))
 }
 
+/// The editor of an [`Editor::Pick`] cell: its list opens with the edit; a pick commits, closing it does not.
+fn pick_editor<S: TableSource>(ui: &mut Ui, e: &mut CellEdit<S::Key>, src: &S, label: &str, width: f32) -> Option<(bool, bool, bool)> {
+    let list = src.picks(e.key, e.col);
+    let current = list.items.iter().find(|i| i.value == e.text || i.text == e.text).map_or(e.text.as_str(), |i| i.value.as_str());
+    let opened = std::mem::take(&mut e.focus);
+    let shown = crate::pick::PickSelect::new(&list, current, &e.text, label).width(width).open(opened).show(ui);
+    match shown.picked {
+        Some(p) => {
+            e.text = match p {
+                crate::pick::Picked::Item(v) => v,
+                crate::pick::Picked::Own(v) => src.own_value(e.col, &v),
+            };
+            Some((true, false, true))
+        }
+        None => (!shown.open).then_some((false, false, true)),
+    }
+}
+
 /// What an empty table says unless its owner gives its own words.
 const NOTHING: &str = "Nothing to list.";
 /// What a table says when it has rows and the filter hides them all.
@@ -323,7 +341,14 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             self.announce = Some(why);
             return false;
         }
+        let picks = src.columns().iter().any(|c| c.id == col && c.kind == ColumnKind::Set(Editor::Pick));
         match src.cell(key, col) {
+            Cell::Colour(_, v) if picks => {
+                self.edit = Some(CellEdit::new(key, col, v));
+                self.refusal = None;
+                self.cursor_col = Some(col);
+                true
+            }
             Cell::Terminal(t) if set && t.editable => {
                 self.edit = Some(CellEdit::new(key, col, t.label));
                 self.refusal = None;
@@ -354,7 +379,11 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 if n == start && pos <= after {
                     continue;
                 }
-                if matches!(src.cell(*k, c.id), Cell::Input(_)) || matches!(src.cell(*k, c.id), Cell::Terminal(t) if t.editable) {
+                let picks = c.kind == ColumnKind::Set(Editor::Pick);
+                if matches!(src.cell(*k, c.id), Cell::Colour(..) if picks)
+                    || matches!(src.cell(*k, c.id), Cell::Input(_))
+                    || matches!(src.cell(*k, c.id), Cell::Terminal(t) if t.editable)
+                {
                     return Some((*k, c.id));
                 }
             }
@@ -926,6 +955,8 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                         );
                                         if let ColumnKind::Set(Editor::Choice(words)) = c.kind {
                                             edit_end = choice_editor(&mut child, e, words, &label, rect.width() - 2.0 * space::XXS, self.id);
+                                        } else if let ColumnKind::Set(Editor::Pick) = c.kind {
+                                            edit_end = pick_editor(&mut child, e, src, &label, rect.width() - 2.0 * space::XXS);
                                         } else {
                                             let resp = Field::new(&mut e.text, FieldKind::Text, &label)
                                                 .width(rect.width() - 2.0 * space::XXS)
@@ -953,6 +984,9 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                     }
                                     let at_cursor = focused && selected && self.selection.cursor() == Some(k) && self.cursor_col == Some(c.id);
                                     let id = self.id.with(("cell", k, c.id));
+                                    if c.kind == ColumnKind::Set(Editor::Pick) && matches!(cell, Cell::Colour(..)) {
+                                        cells::input_frame(ui, rect, at_cursor);
+                                    }
                                     match cells::draw_with_id(ui, rect, &cell, c.align, at_cursor, id) {
                                         Some(cells::Hit::Go) => goto = Some((k, c.id)),
                                         Some(cells::Hit::Button(index)) => button = Some((k, c.id, index)),
@@ -1073,7 +1107,16 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 }
             } else {
                 let shown = self.view.visible_keys();
-                if m.shift {
+                // A list opened on one of several rows picked is for all of them: they stay picked.
+                let picks = |c: ColumnId| src.columns().iter().any(|x| x.id == c && x.kind == ColumnKind::Set(Editor::Pick));
+                let several = self.selection.contains(k) && self.selection.in_order(&shown).len() > 1;
+                if several
+                    && !m.shift
+                    && !m.command
+                    && let Some(c) = col.filter(|c| picks(*c))
+                {
+                    self.start_edit(src, k, c);
+                } else if m.shift {
                     self.selection.extend_to(k, &shown);
                 } else if m.command {
                     self.selection.toggle(k);

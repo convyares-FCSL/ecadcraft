@@ -7,7 +7,8 @@
 //! | Key | On | Field |
 //! | --- | --- | --- |
 //! | `plc.rack`, `plc.slot` | module | its station (a tag or ID) and slot |
-//! | `plc.channels` | module with channels | how many it has |
+//! | `plc.channels` | module | how many channels it has (`16`), or how many of each kind (`4 DI, 2 DQ`) |
+//! | `plc.groups` | module with channels of several kinds | `separate`: its inputs and its outputs are addressed each from their own bit 0; `by_place`: a channel by its place |
 //! | `plc.signal` | module with channels of one kind | the signal of every channel |
 //! | `plc.addr.start`, `plc.addr.size` | module | its pinned block |
 //! | `plc.ch.<i>.text`, `.address`, `.tag`, `.safe`, `.kind`, `.signal`, `.not_used` | module | channel `i`'s own data |
@@ -30,6 +31,10 @@ use crate::properties::commands::{Build, PropRule};
 
 /// The `setprop` key of a module's signal.
 pub(crate) const SIGNAL: &str = "plc.signal";
+/// The `setprop` key of how a module's channels are grouped, and its words.
+pub(crate) const GROUPS: &str = "plc.groups";
+pub(crate) const SEPARATE: &str = "separate";
+pub(crate) const BY_PLACE: &str = "by_place";
 /// The `setprop` key of a module's safety rating.
 pub(crate) const SAFETY_RATED: &str = "plc.safety_rated";
 /// The `setprop` key of a module being intrinsically safe (Ex i).
@@ -50,11 +55,12 @@ pub(crate) const ADDRESS_STYLE: &str = "plc.address.style";
 use crate::defaults::plc as d;
 
 /// The PLC module keys `setprop` sets here (besides the channel keys).
-const MODULE_KEYS: [&str; 13] = [
+const MODULE_KEYS: [&str; 14] = [
     rack::RACK_KEY,
     rack::SLOT_KEY,
     rack::CHANNELS_KEY,
     SIGNAL,
+    GROUPS,
     address::START_KEY,
     address::SIZE_KEY,
     SAFETY_RATED,
@@ -228,10 +234,21 @@ fn plan_module(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> 
             };
         }
         rack::CHANNELS_KEY => {
-            let n = v.and_then(rack::parse_channels).ok_or_else(|| CmdError::refused(format!("A slot has 0 to {} channels.", rack::MAX_CHANNELS)))?;
-            crate::plc::commands::keeps_channels(doc, c, n)?;
-            if !module.set_channel_count(u16::try_from(n).unwrap_or(ecad_model::objects::plc::MAX_CHANNELS)) {
+            let said = crate::plc::types::ChannelsSaid::read(v.unwrap_or_default())?;
+            crate::plc::commands::keeps_channels(doc, c, said.count())?;
+            if module.groups.is_empty() && !crate::plc::card_type_of(doc, c).is_some_and(rack::CardType::keeps_channels) {
                 return Err(CmdError::refused(format!("{who} has no channels.")));
+            }
+            said.give(&mut module, &who)?;
+        }
+        GROUPS => {
+            if crate::plc::signals::kind_counts((0..module.channel_count()).filter_map(|i| module.signal_of(i))).len() < 2 {
+                return Err(CmdError::refused(format!("{who}'s channels are not of several kinds: their addresses follow one another.")));
+            }
+            match v {
+                None | Some(SEPARATE) => module.group_by_kind(),
+                Some(BY_PLACE) => module.group_by_place(),
+                Some(t) => return Err(CmdError::refused(format!("{t} is not a value of {key} ({SEPARATE}, {BY_PLACE})."))),
             }
         }
         SIGNAL => {

@@ -124,6 +124,11 @@ fn square(d: &mut Draw, x: f64, y: f64, s: ChannelState) {
             d.line((x, y + SQUARE), (x + SQUARE, y));
         }
         ChannelState::Spare => {}
+        // Struck out: nothing is to be wired there.
+        ChannelState::NotUsed => {
+            d.line((x, y), (x + SQUARE, y + SQUARE));
+            d.line((x, y + SQUARE), (x + SQUARE, y));
+        }
     }
 }
 

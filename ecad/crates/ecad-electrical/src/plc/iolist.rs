@@ -202,7 +202,7 @@ impl Row {
 
     /// A spare channel.
     pub fn is_free(&self) -> bool {
-        self.state == ChannelState::Spare
+        self.state.is_free()
     }
 }
 
@@ -333,7 +333,7 @@ pub fn rows_of(doc: &Document, plc: &Plc, card: &CardData) -> Vec<Row> {
             signal: signal.cloned(),
             mixed,
             not_used: card.is_not_used(i),
-            filler: if card.is_not_used(i) { Some(not_used.clone()) } else { (card.state(i) == ChannelState::Spare).then(|| spare.clone()) },
+            filler: if card.is_not_used(i) { Some(not_used.clone()) } else { (card.state(i).is_free()).then(|| spare.clone()) },
             tag,
             test: crate::plc::signals::TestState::None,
             drawn: ch.is_some_and(|c| !c.points.is_empty()),
@@ -624,12 +624,13 @@ pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
         "Used",
         "Reserved",
         "Spare",
+        "Not used",
     ];
     let mut names: Vec<Option<String>> = vec![None; headers.len()];
     headers.extend(IoColumn::ALL.iter().map(|x| x.heading()));
     names.extend(IoColumn::ALL.iter().map(|x| x.field().and_then(|f| crate::required_fields::name_of(doc, f))));
     // What a spreadsheet filters by, which the page says with a mark or not at all.
-    headers.extend(["State", "Typed", "Drawn", "Channel type", "Not used"]);
+    headers.extend(["State", "Typed", "Drawn", "Channel type", "Marked not used"]);
     names.resize(headers.len(), None);
     let own = |v: &Option<String>| v.clone().unwrap_or_default();
     let yes = |b: bool| if b { "yes" } else { "no" }.to_string();
@@ -651,6 +652,7 @@ pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
             counts.used.to_string(),
             counts.reserved.to_string(),
             counts.spare.to_string(),
+            counts.not_used.to_string(),
         ]);
         for r in rows_of(doc, plc, card) {
             let mut cells = heads.clone();
