@@ -781,3 +781,23 @@ fn a_nested_line_of_a_half_elsewhere_is_listed_where_the_half_is() {
         });
     }
 }
+
+/// A strip's parts are bought by the same rule as every other part: a manufacturer, manufacturer part number, supplier
+/// or supplier part number each names something to buy.
+#[test]
+fn a_strip_part_known_only_by_its_supplier_or_its_maker_is_listed() {
+    let F { mut h, x05, .. } = fixture(0xb0_1004);
+    h.run("accessory", json!({"strip": x05.hex(), "at": "start", "items": ["end_stop"]})).unwrap();
+    h.run("accessory", json!({"strip": x05.hex(), "at": ["1", "2", "3"], "items": ["marker"], "on": true})).unwrap();
+    h.run("jumper", json!({"strip": x05.hex(), "positions": "2-3"})).unwrap();
+    for (item, part) in
+        [("end_stop", json!({"supplier": "Stop shop"})), ("marker", json!({"maker": "Marker maker"})), ("jumper", json!({"supplier": "Jumper shop"}))]
+    {
+        let mut p = json!({"strip": x05.hex(), "item": item});
+        p.as_object_mut().unwrap().extend(part.as_object().unwrap().clone());
+        h.run("strippart", p).unwrap();
+    }
+    let rows = h.cfg(|p| p.reports().bom_with(Group::Location, false));
+    let qty = |accessory: &str| rows.iter().filter(|r| r.accessory == Some(accessory)).map(|r| r.qty.to_string()).collect::<Vec<_>>();
+    assert_eq!((qty("end_stop"), qty("marker"), qty("jumper")), (vec!["1".into()], vec!["3".into()], vec!["1".into()]), "{rows:#?}");
+}

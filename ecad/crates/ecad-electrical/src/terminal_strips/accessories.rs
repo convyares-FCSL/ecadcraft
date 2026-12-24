@@ -507,6 +507,12 @@ fn shown_part(l: &PartLine) -> Part {
     )
 }
 
+/// Whether an accessory's part names something to buy: a part number, manufacturer, supplier or order code, as for every
+/// other part ([`PartLine::is_bought`]).
+fn is_bought((part_number, maker, _, order_code, supplier): &Part) -> bool {
+    [part_number, maker, order_code, supplier].into_iter().any(Option::is_some)
+}
+
 /// A strip's accessories on `doc`, from its typed data and its plan rows (label order).
 pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]) -> StripAcc {
     let defaults = &doc.settings().strips;
@@ -687,7 +693,7 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
             *no_part += qty;
         }
         // A BOM lists what is bought: an accessory whose part names nothing to buy has no row.
-        if part.0.is_none() && part.1.is_none() && part.3.is_none() {
+        if !is_bought(&part) {
             return;
         }
         bom.push(AccBom {
@@ -722,21 +728,20 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
     let markers: usize = a.markers.iter().map(|l| levels_at.get(l.as_str()).map_or(1, BTreeSet::len)).sum();
     if markers > 0 {
         let p = part(StripPart::Marker);
-        match p.0 {
-            None => no_part += markers,
-            Some(_) => match marker_card_of(strip, defaults) {
-                Some(per) if per > 0 => {
-                    let words = format!("Marker card \u{d7}{per}");
-                    push(&mut bom, &mut no_part, "marker", markers.div_ceil(per), p, &words);
-                }
-                _ => push(&mut bom, &mut no_part, "marker", markers, p, "Marker"),
-            },
+        match marker_card_of(strip, defaults) {
+            _ if !is_bought(&p) => no_part += markers,
+            Some(per) if per > 0 => {
+                let words = format!("Marker card \u{d7}{per}");
+                push(&mut bom, &mut no_part, "marker", markers.div_ceil(per), p, &words);
+            }
+            _ => push(&mut bom, &mut no_part, "marker", markers, p, "Marker"),
         }
     }
     // Jumper bars, bought as whole bars per part: links that meet on one level are one run, cut from bars
     // of `a.bar` positions: a run longer than a bar is a row, bought whole; shorter runs and cross-level jumper bars
     // (a piece one position long) are cut from the rows' offcuts, then from new bars ([`bars_for`]).
-    type PartKey = (Option<String>, Option<String>);
+    // Bars with no part number are one part only where they are bought at one place under one code.
+    type PartKey = (Option<String>, Option<String>, Option<(Option<String>, Option<String>)>);
     let mut runs: BTreeMap<(PartKey, Option<u32>, usize), Vec<(usize, usize)>> = BTreeMap::new();
     let mut pieces: BTreeMap<PartKey, usize> = BTreeMap::new();
     let mut shown: BTreeMap<PartKey, Part> = BTreeMap::new();
@@ -745,7 +750,7 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
             continue;
         }
         let p = shown_part(&l.part);
-        let key = (p.0.clone(), p.1.clone());
+        let key = (p.0.clone(), p.1.clone(), p.0.is_none().then(|| (p.3.clone(), p.4.clone())));
         shown.entry(key.clone()).or_insert(p);
         if l.cross.is_some() {
             *pieces.entry(key).or_default() += l.bars;
@@ -771,16 +776,18 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
     }
     let mut jumpers: Vec<AccBom> = Vec::new();
     a.bar_count = 0;
-    for (key, (pn, mk, ds, ar, shop)) in shown {
+    for (key, part) in shown {
         let qty = bars_for(spans.get(&key).map_or(&[][..], Vec::as_slice), a.bar);
         if qty == 0 {
             continue;
         }
         a.bar_count += qty;
+        let bought = is_bought(&part);
+        let (pn, mk, ds, ar, shop) = part;
         if pn.is_none() {
             no_part += qty;
         }
-        if pn.is_none() && mk.is_none() && ar.is_none() {
+        if !bought {
             continue;
         }
         jumpers.push(AccBom {
