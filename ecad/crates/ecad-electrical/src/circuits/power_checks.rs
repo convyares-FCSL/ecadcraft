@@ -49,6 +49,7 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
         | Effect::Standard { .. }
         | Effect::FieldRule { .. }
         | Effect::CheckChoice
+        | Effect::BomOrder
         | Effect::Style { .. }
         | Effect::Project { .. }
         | Effect::Enclosure { .. } => true,

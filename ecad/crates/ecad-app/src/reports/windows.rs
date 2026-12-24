@@ -141,8 +141,23 @@ impl App {
             Some(crate::reports::panel::Out::Goto(tab, i) | crate::reports::panel::Out::Select(tab, i)) => self.goto_report_row(tab, i),
             None => {}
         }
+        self.bom_setup_window(ctx);
         self.print_window(ctx);
         self.release_window(ctx);
+    }
+
+    /// The BOM setup dialog, and what its buttons do.
+    fn bom_setup_window(&mut self, ctx: &egui::Context) {
+        let out = self.dialogs.reports.as_mut().and_then(|r| r.setup.as_mut()).and_then(|d| d.show(ctx));
+        let refusal = match out {
+            None => return,
+            Some(crate::reports::bom_setup::Out::Cancel) => None,
+            Some(crate::reports::bom_setup::Out::Run(line)) => self.run_line(&line),
+        };
+        if let Some(r) = self.dialogs.reports.as_mut() {
+            r.setup = None;
+            r.note = refusal;
+        }
     }
 
     /// Write the Reports tab as shown to `path` as CSV.

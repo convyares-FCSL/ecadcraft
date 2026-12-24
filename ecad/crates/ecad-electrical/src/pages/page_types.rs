@@ -307,6 +307,7 @@ pub(crate) fn checks_changed(doc: &Document, effect: &ecad_model::document::effe
         | Effect::Standard { .. }
         | Effect::FieldRule { .. }
         | Effect::CheckChoice
+        | Effect::BomOrder
         | Effect::Project { .. }
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }
@@ -343,6 +344,7 @@ pub(crate) fn touches_checks(effect: &ecad_model::document::effect::Effect<'_>) 
         | Effect::Standard { .. }
         | Effect::FieldRule { .. }
         | Effect::CheckChoice
+        | Effect::BomOrder
         | Effect::Project { .. }
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }

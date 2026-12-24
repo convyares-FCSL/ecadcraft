@@ -68,7 +68,7 @@ fn same_as_built(h: &mut H) {
     });
     for article in [false, true] {
         for nested in [false, true] {
-            let v = BomView { article, ratings: vec!["current", "power"], nested };
+            let v = BomView { article, ratings: vec!["current", "power"], nested, setup: kept.view.setup };
             for g in [Group::Location, Group::Part] {
                 assert_eq!(kept.bom_table_with(g, v.clone(), false), built.bom_table_with(g, v.clone(), false), "{g:?} {v:?}");
                 assert_eq!(kept.bom_table_with(g, v.clone(), true), built.bom_table_with(g, v.clone(), true), "{g:?} {v:?} csv");
@@ -124,9 +124,9 @@ fn items_add_up_in_metres_and_undo() {
     assert!(r["entries"][0]["item"].is_string(), "an item is named by its loose part's id: {r}");
     // The window shows metres in Qty; items after the tagged rows of their location.
     let t = f.h.cfg(|p| p.reports().bom_table(Group::Location));
-    let last = t.rows.iter().position(|c| c[5].text == "TR-5075").unwrap();
+    let last = t.rows.iter().position(|c| c[6].text == "TR-5075").unwrap();
     assert_eq!(t.rows[last][1].text, "5.6 m");
-    assert!(t.rows.iter().position(|c| c[2].text.contains("-K03")).unwrap() < last);
+    assert!(t.rows.iter().position(|c| c[3].text.contains("-K03")).unwrap() < last);
     same_as_built(&mut f.h);
     f.h.cmdline("u");
     let rows = bom(&mut f.h, json!({}));
@@ -380,7 +380,7 @@ fn article_numbers_column_command_and_conflict() {
     assert_eq!(r["article_number"], Value::Null, "flagged cells read null: {r}");
     assert!(r["flags"].as_array().unwrap().contains(&json!("article_number")));
     let t = f.h.cfg(|p| p.reports().bom_table(Group::Location));
-    let cell = t.rows.iter().find(|c| c[5].text == "AB-1NO").unwrap()[7].clone();
+    let cell = t.rows.iter().find(|c| c[6].text == "AB-1NO").unwrap()[8].clone();
     assert_eq!(cell.text, "?", "a value only when all agree");
     assert_eq!(cell.flag.as_deref(), Some("Supplier Part No differs: A-0110 (-K03, -K04, -K06), A-0111 (-K05)."));
     let c = checks(&mut f.h, "article-conflict");
@@ -412,7 +412,7 @@ fn article_numbers_column_command_and_conflict() {
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(
         text.starts_with(
-            "\u{feff}Item,Location,Function,Qty,Unit,Pack size,Tags,Description,Manufacturer,Manufacturer Part No,Supplier,Supplier Part No,Consumable,Stock length,Cut lengths\r\n"
+            "\u{feff}Item,Location,Function,Qty,Order qty,Unit,Pack size,Tags,Description,Manufacturer,Manufacturer Part No,Supplier,Supplier Part No,Consumable,Stock length,Cut lengths\r\n"
         ),
         "{text}"
     );
@@ -421,7 +421,7 @@ fn article_numbers_column_command_and_conflict() {
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(
         text.starts_with(
-            "\u{feff}Item,Location,Function,Qty,Unit,Pack size,Tags,Description,Manufacturer,Manufacturer Part No,Consumable,Stock length,Cut lengths\r\n"
+            "\u{feff}Item,Location,Function,Qty,Order qty,Unit,Pack size,Tags,Description,Manufacturer,Manufacturer Part No,Consumable,Stock length,Cut lengths\r\n"
         ),
         "{text}"
     );
@@ -698,7 +698,9 @@ fn rating_columns_follow_the_article_column() {
     assert_eq!((row(&rows, "M-7K5")["rating.current"].clone(), row(&rows, "M-7K5")["rating.power"].clone()), (json!("15.2 A"), Value::Null));
     assert_eq!(h.head(), head, "a call's columns write nothing");
     // A device without the value disagrees too; the flag names who has which.
-    let t = h.cfg(|p| p.reports().bom_table_with(Group::Location, BomView { article: false, ratings: vec!["power"], nested: false }, false));
+    let t = h.cfg(|p| {
+        p.reports().bom_table_with(Group::Location, BomView { article: false, ratings: vec!["power"], nested: false, ..BomView::default() }, false)
+    });
     let cell = t.rows.iter().find(|c| c.iter().any(|x| x.text == "M-7K5")).and_then(|c| c.last()).unwrap().clone();
     assert_eq!((cell.text.as_str(), cell.flag.as_deref()), ("?", Some("Rated power differs: 7.5 kW (-M01), none (-M02).")));
     // Two values: flagged.

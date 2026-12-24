@@ -129,7 +129,7 @@ impl Touch {
                     }
                 }
             }
-            Effect::FieldRule { .. } | Effect::CheckChoice => {}
+            Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => {}
             Effect::Standard { .. } => {
                 self.all_results = true;
                 self.table = true;

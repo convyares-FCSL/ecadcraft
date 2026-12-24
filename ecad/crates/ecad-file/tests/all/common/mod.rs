@@ -269,6 +269,8 @@ pub(crate) fn fixture() -> Fixture {
                     from_end: Some(f.c1),
                     // Drawn as text: a typed field.
                     form: Some(ecad_model::CableForm::Text),
+                    // Bought ready made, in place of what its type says.
+                    supplied: Some(ecad_model::objects::styles::cable::Supplied::Premade),
                     ..Cable::default()
                 },
             },
@@ -357,8 +359,8 @@ pub(crate) fn fixture() -> Fixture {
         ecad_model::objects::loose_part::Qty(2000),
     );
     packed.part.bought_from = Some(ecad_model::objects::parts::PartRef { company: Some("Example Supplies".parse().unwrap()), part_number: None });
-    packed.part.pack = ecad_model::objects::loose_part::Pack::new(100);
-    packed.part.consumable = Some(true);
+    packed.part.packs = ecad_model::objects::bom::PackSizes::parse("1, 100").unwrap();
+    packed.part.on_bom = Some(ecad_model::objects::parts::OnBom::Consumables);
     // A rail cut from pieces of 2 m.
     let cut: ecad_model::LoosePartId = f.ids.fresh();
     let mut rail = ecad_model::objects::loose_part::LoosePart::new(
@@ -396,6 +398,9 @@ pub(crate) fn fixture() -> Fixture {
         "Inline labels",
         ecad_model::objects::styles::StyleBody::Wire(ecad_model::objects::styles::wire::WireType {
             label_form: Some(ecad_model::objects::styles::wire::RouteLabelForm::Inline),
+            // On the BOM, and sold in reels.
+            packs: ecad_model::objects::bom::PackSizes::parse("25, 100").unwrap(),
+            on_bom: Some(true),
             ..Default::default()
         }),
     );
@@ -424,9 +429,12 @@ pub(crate) fn fixture() -> Fixture {
                                 company: Some("Cable Shop".parse().unwrap()),
                                 part_number: Some("CS-1".parse().unwrap()),
                             }),
+                            // Not on the BOM: the installer brings it.
+                            on_bom: Some(ecad_model::objects::parts::OnBom::LeftOut),
                             ..Default::default()
                         }),
                         armoured: Some(true),
+                        supplied: Some(ecad_model::objects::styles::cable::Supplied::Reel),
                         ..Default::default()
                     }),
                 )),
@@ -574,6 +582,28 @@ pub(crate) fn fixture() -> Fixture {
                 Op::SetCheckSwitch { at: RuleLevel::Project, check: CheckKind::OpenEnd, before: None, after: Some(true) },
                 ignored(Finding::new(CheckKind::LoadShorted, [About::Device(c1)], ["A1".into(), "A2".into()]), Some("As built")),
                 ignored(Finding::new(CheckKind::Unnumbered, [], ["12".into()]), None),
+            ],
+        );
+    }
+    // Orders typed on the BOM: in packs at a location, a quantity for the whole project, and one in words.
+    {
+        use ecad_model::objects::bom::{BomGroup, BomOrder, BomRowId, OrderQty, RowCounts, RowOwner, RowPart, Section, Total};
+        let at = f.ledger.document().project().locations.first().map(|l| l.id);
+        let number =
+            |pn: &str, counts| RowPart::Number { maker: Some("acme".parse().unwrap()), part_number: pn.parse().unwrap(), description: None, counts };
+        let typed = |section, group, part, order: &str, metres, typed_for| Op::SetBomOrder {
+            row: Box::new(BomRowId { section, group, part }),
+            before: None,
+            after: Some(BomOrder { order: OrderQty::parse(order, metres).unwrap(), typed_for }),
+        };
+        let wire = RowPart::Wire { maker: None, part_number: "w-1".parse().unwrap(), size: Some("1.5".parse().unwrap()), colour: None };
+        let own = RowPart::Of { owner: RowOwner::Device(c1), description: None };
+        f.commit(
+            "BOM orders",
+            vec![
+                typed(Section::Parts, BomGroup::Location(at), number("tb-1", RowCounts::Pieces), "1 pack of 5 + 3 each", false, Total::new(8000)),
+                typed(Section::Parts, BomGroup::Project, own, "2", false, Total::new(1000)),
+                typed(Section::WiresAndCables, BomGroup::Project, wire, "1 x 25 m reel", true, None),
             ],
         );
     }

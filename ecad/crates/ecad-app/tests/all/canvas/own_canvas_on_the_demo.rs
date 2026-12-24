@@ -33,7 +33,7 @@ fn every_page_of_the_demo_is_the_same_in_both_canvases() {
         found.extend(picked);
         found.extend(compare::text_differences(d, Fonts::shared(), 1e-9));
         found.extend(compare::picture_differences(d, 1e-3));
-        found.extend(compare::image_differences(d, 700, 24, 40));
+        found.extend(compare::image_differences(d, 700, 24, 1));
         found.truncate(5);
         all.extend(found.into_iter().map(|f| format!("page {}: {f}", i + 1)));
         for e in compare::drawing(d).0.model.iter() {

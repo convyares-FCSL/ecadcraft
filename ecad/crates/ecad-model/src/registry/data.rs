@@ -484,7 +484,7 @@ enum Fault {
 }
 
 /// A TOML value as a value of `kind`. `empty` allows `""` for a text kind (a style field with no
-/// text, such as a wire category's maker).
+/// text, such as a wire category's maker) and for a yes/no nobody has answered.
 fn convert<'a>(kind: Kind, v: &'a DeValue<'_>, empty: bool) -> Result<Value<'a>, Fault> {
     match kind {
         Kind::Length { min, max } | Kind::Number { min, max } => {
@@ -507,7 +507,7 @@ fn convert<'a>(kind: Kind, v: &'a DeValue<'_>, empty: bool) -> Result<Value<'a>,
                 }));
             };
             let s: &'a str = s.as_ref();
-            if empty && s.is_empty() && matches!(kind, Kind::Text { .. } | Kind::Parsed { .. } | Kind::Choice(_)) {
+            if empty && s.is_empty() && matches!(kind, Kind::Text { .. } | Kind::Parsed { .. } | Kind::Choice(_) | Kind::Flag) {
                 return Ok(Value::Text(""));
             }
             // A built-in is written exactly; a stored project value is trimmed, a data value is not.

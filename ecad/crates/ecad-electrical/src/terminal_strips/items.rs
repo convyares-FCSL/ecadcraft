@@ -328,6 +328,12 @@ fn before(ops: &[Op], c: DeviceId) -> Option<&TerminalStrip> {
     })?
 }
 
+/// The passes that extend a transaction: each strip's list of items follows its drawing first ([`follow`]), and `last` once
+/// the edit's own rules have run.
+pub fn passes(last: ecad_model::Pass<'_>) -> ecad_model::Passes<'_> {
+    ecad_model::Passes { first: Some(&follow), last: Some(last) }
+}
+
 /// The ops that bring the strips `ops` changed back in step with their drawing, on the document after `ops`: the first
 /// pass of every edit and every merge ([`ecad_model::Passes`]).
 pub fn follow(doc: &Document, ops: &[Op]) -> Vec<Op> {

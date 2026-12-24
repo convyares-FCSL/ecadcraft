@@ -18,7 +18,7 @@ Each list lives in the workspace of what it lists, as that workspace's own table
 | Wire list, wire types | Wiring ▸ Wires | Wires | CSV |
 
 **Devices ▸ Parts list** is a table like the others: a filter box, the chips **All** and **Marked ?** with
-their counts, and **Columns** (the Supplier Part No, rating columns, part lines under their device). **Columns ▸ Rating** offers
+their counts, **BOM setup…** ([How it is bought](#how-it-is-bought)), and **Columns** (the Supplier Part No, rating columns, part lines under their device). **Columns ▸ Rating** offers
 the rating fields some device has a value for; another shows there once a device has one (set it in the
 device's Properties, under Rating). The
 ribbon has **Item** (an item on no page), **By part** (group by part and not by location), **Export**
@@ -61,7 +61,7 @@ Enclosures, rails and trunking with no manufacturer part number yet add up by ma
 - A device's main part is set with `partset {"device": "-K01", "made_by": {"company": "Generic", "part_number":
   "CT-9A"}, "bought_from": {"company": "…", "part_number": "…"}}` (only the fields given change; `"remove": true`
   clears the part), or one field at a time: `setprop {"device": "-K01", "key": "maker", "value": "Generic"}` (also
-  `part_number`, `supplier`, `article_number`). `"quantity": "2"`, `"unit": "m"` and `"pack": 10` say how many of it
+  `part_number`, `supplier`, `article_number`). `"quantity": "2"` and `"unit": "m"` say how many of it
   the device takes, as on a part line; with none given, one. The quantity is also the **Qty** field under Parts in the
   device's panel, in Draw and in Project ▸ Devices (`2`, or `2.5 m` for a length). A device has one main part, so a second `partset` edits the same
   line; its answer counts the device's accessories and names `partline`, which adds another line
@@ -75,11 +75,66 @@ Enclosures, rails and trunking with no manufacturer part number yet add up by ma
   they differ (another value, or none), the cell shows `?` and its flag says which devices have
   which value.
 
+### How it is bought
+
+The device list says what the design needs: 8 terminals. The BOM also says how to buy them. **Qty** is the first and is
+always worked out; **Order qty**, beside it, is the second.
+
+**BOM setup…** over the Parts list asks three things, and so does **Add to project** when the page is a BOM:
+
+| Choice | Offers | Built in |
+| --- | --- | --- |
+| **Order qty** | **Each** (`8`) or **Packs, where sizes are known** (`1 pack of 10`) | Each |
+| **Cables** | **Premade only**, **All** or **None** | Premade only |
+| **Wires** | **Left out** or **Listed, in metres** | Left out |
+
+They are kept in the project. With **Keep as the company's defaults** ticked they go to the company standard, and every project on
+that standard starts from them. They are also in Settings ▸ Standards ▸ BOM (`bom.order`, `bom.cables`, `bom.wires`).
+
+**Pack sizes.** A part can be sold in several sizes: type them in **Pack size** as a list, `1, 5, 10`. `1` says that it
+is sold singly too. For a part in metres a size is a reel's length, `25, 100`. A part line, an item, an enclosure, a cable, and a
+wire or cable type each have the field. Two of one part are one row whatever sizes each of them names: the row knows them all.
+
+**What ECAD proposes.** With **Packs** chosen, a row whose pack sizes are known gets whole packs as far as they go, in as few
+packs as possible, then the rest:
+
+- singly, when the part is sold singly and the rest is less than half the smallest pack: 12 of `1, 5, 10` is `1 pack of 10 + 2 each`;
+- else in the packs that leave the fewest over: 8 of `1, 5, 10` is `1 pack of 10`.
+
+It is worked out for each row of the BOM as it is grouped. By location, two panels with 4 terminals each are two orders of `1 pack
+of 5`, so each panel's box can be put together on its own; by part, they are one order of `1 pack of 10`. A row with no pack size keeps
+its Qty. A part cut from [stock lengths](#parts-cut-from-stock) is ordered in those.
+
+**Typing another.** Click the **Order qty** cell and type: a number, packs (`1 pack of 5 + 3 each`), or any words (`1 x 25 m
+reel`), even where the Qty is not known. A right-click on the row offers the other orders worth making, and **Order as worked out**
+clears yours. It takes one step and Undo takes it back.
+
+- What you typed stays when the design changes. When the row's Qty is no longer the one you typed it for, the Parts list
+  shows both in the Qty cell (`12 (was 8)`), the printed page and the CSV say `(typed for 8)` after the order, and Checks lists
+  **Order qty typed for another Qty** (`order-qty-changed`, a note). Type the order again to say that it is still right.
+- It belongs to the row as the BOM is grouped: an order typed by location shows by location, and comes back when you
+  group that way again. By part has its own.
+- A row with neither a manufacturer part number nor a description cannot take one: nothing says which row it is.
+
+**On the BOM or not.** Under Parts (BOM) in Properties, one row, **BOM**, has the tick **Include in BOM**. Clear it on a device, a
+part line, an item, an enclosure, a run or a cable, and it is not listed, and Checks does not ask for its part. A wire type and a
+cable type have **Include in BOM** too. For a cable: its own tick wins over its type's, and its type's wins over BOM setup. A wire
+follows its type, then BOM setup.
+
+Typed: `bomsetup {"order":"packs","cables":"all","wires":"in"}` (with `"level":"standard"` for the company's defaults; `null` clears
+one), `bomorder {"row":…,"order":"1 pack of 5 + 3 each"}` (`row` as `bom` answers it; `null` clears it), and `on_bom` on
+`partset`, `partline`, `bomitem`, `enclosure` and `rail` (`"listed"`, `"consumables"` or `"left_out"`).
+
+**What is stored.** A part holds its pack sizes and where it is listed; the project holds the three choices, over the
+standard's; and a typed order is kept with the row it is on (the section, the group and the part) and the Qty it was typed for.
+A row is known by its part and location, not by its place in the list, so nothing moves when rows are added. No proposal is
+stored.
+
 ### Part lines
 
 A device or terminal strip can carry more parts than its own: an auxiliary contact block, a
 memory card, fuse inserts. Each is an **accessory** (a part line) with a manufacturer part number, manufacturer, description, supplier,
-supplier part number, pack, quantity, unit, stock length, the tick **Consumable**, kit and, for a fuse bank or a strip, `for` (the fuses or positions it
+supplier part number, pack sizes, quantity, unit, stock length, the ticks **Include in BOM** and **Consumable**, kit and, for a fuse bank or a strip, `for` (the fuses or positions it
 serves, such as `1-2`: its quantity is per fuse). An accessory may come from another manufacturer than the device's main
 part. Line `n` is the device's `n`th accessory: removing one closes the gap. They are added, edited and removed in both of the device's panels: Draw's
 Device card (**+ Accessory** under Parts; a click on a line's card shows its fields) and Project ▸ Devices' right panel
@@ -100,8 +155,8 @@ Material that belongs to no device (trunking and DIN rail in metres, crimps, cab
 project's) and, when it has one, a function (what it is for). It is on no page. In Devices ▸ Parts list, **Item** opens a line over the list: type what the
 item is and press Enter (or **Add**) to add it, one step (left blank, it is added without a description and Checks
 lists it with the required-blank row for an item's description until one is typed); Esc or **Cancel** closes the line. A row
-that is one item shows that item in Properties: its part, with Qty (`3 m` counts metres), Pack size, Stock length and the tick
-**Consumable**. Its location and function are set typed (`bomitem {"item":…, "set":{"function":"=PUMP"}}`). A row's right-click **Delete item** removes
+that is one item shows that item in Properties: its part, with Qty (`3 m` counts metres), Pack size, Stock length and the ticks
+**Include in BOM** and **Consumable**. Its location and function are set typed (`bomitem {"item":…, "set":{"function":"=PUMP"}}`). A row's right-click **Delete item** removes
 it. Clicking an item row says
 `Items are on no page.`
 
@@ -116,7 +171,7 @@ one piece), and each rail or trunking run by its part in metres of its cut lengt
 `Trunking 60 × 80 slotted`); a busbar is in metres of the devices it spans, tagged with them and named by its
 part's description (see [panel-layout.md](panel-layout.md)). Their part is a part line like an item's: manufacturer and manufacturer part number,
 supplier and supplier part number, each cleared on its own. Supplier,
-Supplier Part No and Description are fields beside Manufacturer Part No in the right panel, and an enclosure has a pack too.
+Supplier Part No and Description are fields beside Manufacturer Part No in the right panel, and an enclosure has pack sizes too.
 Runs of one part add up, to the millimetre; runs with no manufacturer part number (a supplier or supplier part number only) add up
 by what they are. Cut-outs and dimensions are not on the BOM. Keep items for what is not drawn: an item
 with the part number of a drawn run or enclosure is counted twice, and Checks lists it as
@@ -136,9 +191,9 @@ stand together (`Consumables, +CP1` on the page).
 - On screen a **Consumable** column shows as soon as a row has one, and a **Cut lengths** column as soon as a part is cut from stock. The CSV always has both (`yes` or empty), so a buyer can
   filter on it.
 
-Typed: `partline {"device":"<id>","line":1,"set":{"consumable":true}}`, `partset {"device":"-WB1","consumable":true}`,
-`bomitem {"description":"Ferrules","consumable":true}`, `rail {"item":"<id>","consumable":false}`; `null` goes back to what the
-thing is. A strip's accessories, an enclosure and a gland have no tick.
+Typed: `partline {"device":"<id>","line":1,"set":{"on_bom":"consumables"}}`, `partset {"device":"-WB1","on_bom":"consumables"}`,
+`bomitem {"description":"Ferrules","on_bom":"consumables"}`, `rail {"item":"<id>","on_bom":"listed"}`; `null` goes back to what the
+thing is. A gland has no tick.
 
 ### Parts cut from stock
 
@@ -172,24 +227,32 @@ A supplier part number can be set on a device, a part line or an item.
 at once. Terminal strip parts (terminal types, accessories, jumper bars) take supplier part numbers the
 same way, read from the level their part number comes from.
 
-### Suppliers and packs
+### Suppliers
 
-A device, a part line, an item, an enclosure, a rail or a trunking run can name its **supplier** (who it is ordered from) and its supplier part number, and a part line, an item or an enclosure can come in **packs**: `pack` is the pieces per pack, and its
-quantity then counts packs (`2`, `pack of 10`). A pack is whole pieces, 1 to 10000, and never of metres. Single
-pieces, and packs of each size, are rows of their own on the BOM. A strip's terminals and accessories show their supplier too. With
+A device, a part line, an item, an enclosure, a rail or a trunking run can name its **supplier** (who it is ordered from) and its supplier part number.
+A strip's terminals and accessories show their supplier too. With
 **Supplier Part No** among the BOM's columns, a **Supplier** column shows beside it (and in the CSV); the CSV's Unit
-reads `each`, `m` or `pack of 10`. On a device and its part lines, all three are fields under Parts in both of the
+reads `each`, `m` or `length of 2 m`. On a device and its part lines, all three are fields under Parts in both of the
 device's panels.
 
 Typed: `setprop {"device":"<id>","key":"supplier","value":"Example Supplies"}`,
-`partline {"device":"<id>","add":{"part_number":"MS-10","qty":2,"supplier":"Example Supplies","pack":10}}`,
+`partline {"device":"<id>","add":{"part_number":"MS-10","qty":2,"supplier":"Example Supplies","pack":"1, 10"}}`,
 `bomitem {"description":"Cable ties","qty":2,"supplier":"Example Supplies","pack":100}`.
 
-### Wire by the metre
+### Wires and cables on the BOM
 
-A wire type with a part number adds one BOM row in metres per part number, manufacturer, colour and size: each
-wire's allowance from its type, added up and rounded up to 0.5 m, marked "estimate". A cable's core adds none: it is
-bought with its cable. See [styles.md](styles.md) and [Wire list and wire types](#wire-list-and-wire-types).
+What [BOM setup](#how-it-is-bought) and the ticks list is a group of its own, **Wires and cables**, after the parts. It is the
+whole project's, however the BOM is grouped.
+
+- **Wire** is one row in metres per part number, manufacturer, colour and size, for each wire type with a part number. A wire with a
+  length typed counts that length; one with none counts its type's **allowance**. The row says how many: `12 wires, 3
+  estimated`. With an estimate in it the Qty is rounded up to 0.5 m; without one it is the typed lengths as they are. A wire with neither is
+  said (`2 without length`), and when no length is known at all the Qty is empty: an Order qty can still be typed there. A
+  cable's core adds none: it is bought with its cable.
+- **Cables** of one part are one row with their tags. **Supplied**, on the cable or its type, says how: **Premade** is counted in
+  pieces, **From a reel** (what a cable is until somebody says) in metres of the typed lengths. The row says how many have none.
+
+See [styles.md](styles.md) and [Wire list and wire types](#wire-list-and-wire-types).
 
 ## Wires and cables
 
@@ -207,8 +270,8 @@ bought with its cable. See [styles.md](styles.md) and [Wire list and wire types]
 **Export CSV…** on a tab writes the rows shown. **Choose…** the file in the system's Save dialog (**Save as**), then **Save**. The
 result says `Wrote n rows to … (m cells marked ?).` The file is UTF-8 with commas; a cell that a
 spreadsheet would read as a formula (a tag such as `-K01`) is written with a leading `'`. The BOM's
-CSV has a `Function` column (the functions of the devices and items in the row), a `Unit` column after `Qty` (`each`, `m` or
-`pack of 10`), a `Pack size` column (the pieces in one pack; empty when it is not sold in packs), `Consumable`, `Stock length` and `Cut lengths` columns ([Consumables](#consumables)), a `Line` column when lines are nested, and
+CSV has a `Function` column (the functions of the devices and items in the row), an `Order qty` column after `Qty`, a `Unit` column (`each`, `m` or
+`length of 2 m`), a `Pack size` column (the sizes it is sold in; empty when none is known), `Consumable`, `Stock length` and `Cut lengths` columns ([Consumables](#consumables)), a `Line` column when lines are nested, and
 `Supplier Part No` and rating columns when they are on.
 
 **Copy as CSV** in the head of each Project workspace tab copies the rows shown to the clipboard.
@@ -291,8 +354,8 @@ its cable and core when it is a core.
 type, size and colour, with its description, manufacturer, manufacturer part number, how many wires, and two lengths.
 
 - **Run length (m)** sums the lengths typed on its wires and says how many have none (`12.5 + 3 without length`).
-- **Estimate (m)** is what the BOM lists: each wire at the type's **allowance**, rounded up to 0.5 m. It does not use the typed
-  lengths. It is empty when the type has no allowance. The BOM rounds once for each part, size and colour, so where two types are the
+- **Estimate (m)** is what the BOM counts: the typed lengths, and the type's **allowance** for each wire with none, rounded up to
+  0.5 m when an allowance is in it. It is empty when neither is known. The BOM rounds once for each part, size and colour, so where two types are the
   same part it can be up to 0.5 m less than their rows together; and it lists only types with a part number.
 - A cable's cores are not loose wire: they are counted on **Cable types**, with their cable. Wires with no type are the last rows,
   `(no type)`.

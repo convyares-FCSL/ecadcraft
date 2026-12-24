@@ -93,6 +93,9 @@ fn a_page_shows_tags_or_bom_refs_and_a_new_device_is_labelled_too() {
     assert!(said(&doc(&mut h), page, again).is_some());
     let h01 = key(&doc(&mut h), "-H01", LabelShows::BomRef);
     assert_eq!(said(&doc(&mut h), page, h01).unwrap().0, "?");
+    // One taken off the BOM on purpose misses nothing.
+    run(&mut h, "partset", json!({"device": "-H01", "on_bom": "left_out"}));
+    assert_eq!(said(&doc(&mut h), page, h01), None);
 
     // A wrong word is refused with the words there are.
     let e = h.state_mut().cad.run("panellabel", json!({"page": page, "shows": "bom-ref", "look": "bubble"})).unwrap_err().to_string();

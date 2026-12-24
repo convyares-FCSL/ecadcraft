@@ -55,7 +55,6 @@ pub(crate) enum Differ {
     Supplier(Vec<String>),
     OrderCode(Vec<String>),
     Description(Vec<String>),
-    Pack(Vec<String>),
 }
 
 impl Differ {
@@ -65,7 +64,6 @@ impl Differ {
             Differ::Supplier(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different suppliers ({values})"), v),
             Differ::OrderCode(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different supplier part numbers ({values})"), v),
             Differ::Description(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different descriptions ({values})"), v),
-            Differ::Pack(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different pack sizes ({values})"), v),
         };
         s.with("tag", Fill::own(tag.to_string())).with("pn", pn.to_string()).with("n", n).with("values", values.join(", "))
     }
@@ -89,11 +87,6 @@ fn together(lines: &[&PartLine]) -> Result<PartLine, Differ> {
     agreed(lines.iter().map(|l| l.supplier())).map_err(Differ::Supplier)?;
     agreed(lines.iter().map(|l| l.order_code())).map_err(Differ::OrderCode)?;
     agreed(lines.iter().map(|l| l.description.as_ref().map(|t| t.as_str()))).map_err(Differ::Description)?;
-    // A line with no pack counts pieces, so its quantity does not add to one that counts packs.
-    let packs: BTreeSet<u32> = lines.iter().map(|l| l.pack.map_or(1, std::num::NonZeroU32::get)).collect();
-    if packs.len() > 1 {
-        return Err(Differ::Pack(packs.iter().map(u32::to_string).collect()));
-    }
     let mut kept = lines.first().map(|l| (*l).clone()).unwrap_or_default();
     let mut bought = kept.bought_from.take().unwrap_or(PartRef { company: None, part_number: None });
     for l in lines {
@@ -101,7 +94,8 @@ fn together(lines: &[&PartLine]) -> Result<PartLine, Differ> {
         bought.company = bought.company.or_else(|| other.and_then(|r| r.company.clone()));
         bought.part_number = bought.part_number.or_else(|| other.and_then(|r| r.part_number.clone()));
         kept.description = kept.description.or_else(|| l.description.clone());
-        kept.consumable = kept.consumable.or(l.consumable);
+        kept.on_bom = kept.on_bom.or(l.on_bom);
+        kept.packs.add(&l.packs);
     }
     kept.bought_from = (!bought.is_blank()).then_some(bought);
     Ok(kept)

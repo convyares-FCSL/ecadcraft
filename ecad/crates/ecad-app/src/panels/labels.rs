@@ -29,6 +29,8 @@ pub struct LabelsView {
     bom_ref: Shown,
     /// Its BOM ref, when it has a row on the BOM.
     number: Option<String>,
+    /// Its part was taken off the BOM: it has no number, and none is missing.
+    left_out: bool,
 }
 
 /// What is picked on the panel layout page shown that has labels.
@@ -85,7 +87,14 @@ pub(crate) fn view(t: &mut App) -> Option<LabelsView> {
         };
         let label = |shows| shown.panel_labels.shown(LabelKey { of, shows });
         let number = refs.get(&Owner::Device(device)).cloned();
-        Some(LabelsView { page, device, tag: label(LabelShows::Tag), bom_ref: label(LabelShows::BomRef), number })
+        Some(LabelsView {
+            page,
+            device,
+            tag: label(LabelShows::Tag),
+            bom_ref: label(LabelShows::BomRef),
+            number,
+            left_out: ecad_electrical::reports::left_out(doc, Owner::Device(device)),
+        })
     })
     .ok()
     .flatten()
@@ -140,14 +149,15 @@ pub(crate) fn rows(ui: &mut egui::Ui, v: &LabelsView, writable: bool) -> Option<
             }
         }
     }
-    w::read(ui, tr!("panels.labels.item"), v.number.as_deref().unwrap_or(tr!("checks.kind.no_part")), "ecad.panel.labels.item");
+    let none = if v.left_out { tr!("reports.bom_setup.wires_out") } else { tr!("checks.kind.no_part") };
+    w::read(ui, tr!("panels.labels.item"), v.number.as_deref().unwrap_or(none), "ecad.panel.labels.item");
     out
 }
 
 /// The section's one-line summary: `Tag inline · BOM ref 7`.
 pub(crate) fn summary(v: &LabelsView) -> String {
     let tag = v.tag.map(|(l, _)| format!("{} {}", tr!("cables.editor.tag"), word(Some(l).into()).to_lowercase()));
-    let number = v.bom_ref.map(|_| format!("{} {}", tr!("panels.labels.bom_ref"), v.number.as_deref().unwrap_or("?")));
+    let number = v.bom_ref.filter(|_| !v.left_out).map(|_| format!("{} {}", tr!("panels.labels.bom_ref"), v.number.as_deref().unwrap_or("?")));
     tag.into_iter().chain(number).collect::<Vec<_>>().join(" \u{b7} ")
 }
 

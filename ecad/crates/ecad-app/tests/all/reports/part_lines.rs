@@ -50,12 +50,12 @@ fn a_main_part_counts_its_own_quantity_on_the_bom() {
     assert_eq!(bought(&mut h, "CT-9Q")[0].1, "2");
     run(&mut h, "partline", json!({"device": k.hex(), "add": {"part_number": "AB-1NO"}}));
     assert_eq!(ecad_electrical::reports::bom::part_set(&doc(&mut h), k)[0].qty, "2", "the panel's main line says the same");
-    // A pack and a length, as on any other line.
+    // Pack sizes and a length, as on any other line; the Qty stays what is needed.
     set(&mut h, json!({"pack": 10}));
     let row = |h: &mut H| {
         run(h, "bom", json!({"limit": 500}))["rows"].as_array().unwrap().iter().find(|r| r["part_number"] == "CT-9Q").unwrap().to_string()
     };
-    assert!(row(&mut h).contains("pack of 10"), "{}", row(&mut h));
+    assert!(row(&mut h).contains("\"pack\":\"10\"") && row(&mut h).contains("\"qty\":2"), "{}", row(&mut h));
     set(&mut h, json!({"pack": null, "unit": "m", "quantity": "1.5"}));
     assert!(bought(&mut h, "CT-9Q")[0].1.starts_with("1.5"), "{}", row(&mut h));
 }
@@ -259,9 +259,9 @@ fn repeats_that_disagree_offer_no_button_and_say_what_differs() {
     assert!(rows[0].0.contains("Shop A") && rows[0].0.contains("Shop B"), "{}", rows[0].0);
     let e = h.state_mut().cad.run("partline", json!({"device": k.hex(), "line": 0, "repeats": "merge"})).unwrap_err().to_string();
     assert!(e.contains("Shop A") && e.contains("Shop B"), "{e}");
-    // A pack of ten and a single are not two of one thing.
+    // How it is sold is no difference: two of one thing, whatever pack sizes are known.
     run(&mut h, "partline", json!({"device": k.hex(), "line": 1, "set": {"supplier": "shop a", "pack": 10}}));
-    assert!(twice(&mut h, "-K01")[0].1.is_empty());
+    assert_eq!(twice(&mut h, "-K01")[0].1.len(), 2);
     // Too many for one line: only the merge goes.
     run(&mut h, "partline", json!({"device": k.hex(), "line": 1, "set": {"pack": null, "qty": 9999}}));
     assert_eq!(twice(&mut h, "-K01")[0].1.len(), 1);
@@ -389,7 +389,7 @@ fn supplier_article_number_and_pack_are_typed_on_a_line_in_both_panels() {
     h.run_steps(4);
     let bought_from = |h: &mut H, pn: &str, supplier: &str, article: &str, pack: &str| {
         let row = bom_row(h, pn).to_string();
-        for v in [supplier, article, &format!("pack of {pack}")] {
+        for v in [supplier, article, &format!("\"pack\":\"{pack}\"")] {
             assert!(row.contains(v), "{v} in {row}");
         }
     };
@@ -431,7 +431,7 @@ fn supplier_article_number_and_pack_are_typed_on_a_line_in_both_panels() {
     // Emptied, each is cleared.
     fill(&mut h, "ecad.project.detail.part.1", "", "", "");
     let line = doc(&mut h).devices()[&k].accessories[0].line.clone();
-    assert_eq!((line.supplier(), line.order_code(), line.pack), (None, None, None));
+    assert_eq!((line.supplier(), line.order_code(), line.packs.is_empty()), (None, None, true));
 }
 
 /// A line counted in metres shows `2.5 m`, and takes the same form typed back.
@@ -517,19 +517,19 @@ fn an_enclosures_supplier_description_and_pack_reach_the_bom() {
     let row = bom_row(&mut h, "ES-9");
     let words = row.to_string();
     assert_eq!(row["description"], "Steel box, grey");
-    assert!(["Shop A", "1001", "pack of 10"].iter().all(|v| words.contains(v)), "{words}");
+    assert!(["Shop A", "1001", "\"pack\":\"10\""].iter().all(|v| words.contains(v)), "{words}");
     type_into(&mut h, &enclosure_field("pack"), "ten");
     assert!(h.state().panel.devices.store.refusal().is_some_and(|e| e.contains("whole number")));
-    assert!(bom_row(&mut h, "ES-9").to_string().contains("pack of 10"), "nothing written");
+    assert!(bom_row(&mut h, "ES-9").to_string().contains("\"pack\":\"10\""), "nothing written");
     for (key, _) in typed {
         type_into(&mut h, &enclosure_field(key), "");
     }
     let row = bom_row(&mut h, "ES-9");
     let words = row.to_string();
     assert_eq!(row["description"], own, "its size again");
-    assert!(!["Shop A", "1001", "pack of"].iter().any(|v| words.contains(v)), "{words}");
+    assert!(!["Shop A", "1001", "\"pack\":\"10\""].iter().any(|v| words.contains(v)), "{words}");
     let part = doc(&mut h).enclosures()[&id].part.clone();
-    assert_eq!((part.supplier(), part.order_code(), &part.description, part.pack), (None, None, &None, None));
+    assert_eq!((part.supplier(), part.order_code(), &part.description, part.packs.is_empty()), (None, None, &None, true));
 }
 
 /// A rail's and a trunking run's supplier and description are typed beside their part number, reach the BOM row, which
@@ -560,31 +560,22 @@ fn a_rails_and_a_trunking_runs_supplier_and_description_reach_the_bom() {
     }
 }
 
-/// A pack of ten on one device and a single piece on another are two rows: added together they would order twenty for
-/// eleven. The same pack on both is one row.
+/// Pack sizes known on one device and not on another are one row still: how a part is sold is no difference between two of
+/// it. Its Qty is what is needed, and the row knows every size.
 #[test]
-fn packs_and_single_pieces_of_one_part_are_never_added_together() {
+fn pack_sizes_known_on_one_line_are_the_rows() {
     let (_tmp, mut h, _) = demo("part-packs");
-    let part = json!({"part_number": "MS-10", "maker": "Generic", "description": "Marker"});
-    let add = |h: &mut H, tag: &str, more: Value| {
-        let d = doc(h).components_tagged(tag)[0];
-        let mut p = part.clone();
-        p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-        run(h, "partline", json!({"device": d.hex(), "add": p}));
+    let mut add = |tag: &str, pack: Value| {
+        let d = doc(&mut h).components_tagged(tag)[0];
+        run(&mut h, "partline", json!({"device": d.hex(), "add": {"part_number": "MS-10", "maker": "Generic", "pack": pack}}));
     };
-    add(&mut h, "-K01", json!({"pack": 10}));
-    add(&mut h, "-Q01", json!({}));
-    let rows = |h: &mut H| {
-        let bom = run(h, "bom", json!({"limit": 500, "group": "part"}));
-        let of = bom["rows"].as_array().unwrap().iter().filter(|r| r["part_number"] == "MS-10");
-        of.map(Value::to_string).collect::<Vec<_>>()
-    };
-    let two = rows(&mut h);
-    assert_eq!(two.len(), 2, "{two:?}");
-    assert_eq!(two.iter().filter(|r| r.contains("pack of 10")).count(), 1, "{two:?}");
-    assert!(two.iter().all(|r| r.contains("\"qty\":1")), "{two:?}");
-    add(&mut h, "-Q11", json!({"pack": 10}));
-    assert_eq!(rows(&mut h).len(), 2, "a second pack joins the first");
+    add("-K01", json!("10"));
+    add("-Q01", Value::Null);
+    add("-Q11", json!("1, 5"));
+    let bom = run(&mut h, "bom", json!({"limit": 500, "group": "part"}));
+    let rows: Vec<&Value> = bom["rows"].as_array().unwrap().iter().filter(|r| r["part_number"] == "MS-10").collect();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!((&rows[0]["qty"], &rows[0]["pack"]), (&json!(3), &json!("1, 5, 10")));
 }
 
 /// A strip's terminals and accessories are bought from the supplier typed for them, as any part is: its number on the

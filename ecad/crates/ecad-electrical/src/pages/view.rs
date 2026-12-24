@@ -311,7 +311,7 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
                 None => *out = PageSet::All,
             }
         }
-        Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice => {}
+        Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => {}
         Effect::Page { .. }
         | Effect::Layer { .. }
         | Effect::Device { .. }
@@ -356,6 +356,7 @@ fn extension(doc: &Document, effect: &Effect<'_>, out: &mut PageSet) {
         | Effect::Standard { .. }
         | Effect::FieldRule { .. }
         | Effect::CheckChoice
+        | Effect::BomOrder
         | Effect::Project { .. }
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }

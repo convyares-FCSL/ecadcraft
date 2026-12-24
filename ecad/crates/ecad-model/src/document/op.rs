@@ -360,6 +360,12 @@ pub enum Op {
         before: Option<bool>,
         after: Option<bool>,
     },
+    /// Type the Order qty of a BOM row, change it, or clear it (`None`: worked out). (Boxed: it keeps every op small.)
+    SetBomOrder {
+        row: Box<crate::objects::bom::BomRowId>,
+        before: Option<crate::objects::bom::BomOrder>,
+        after: Option<crate::objects::bom::BomOrder>,
+    },
     /// Ignore a finding, change its reason, or put it back (`None`: not ignored).
     SetIgnore {
         finding: crate::objects::checks::Finding,
@@ -490,6 +496,7 @@ impl Op {
             Op::SetStandard { before, after } => Op::SetStandard { before: after, after: before },
             Op::SetFieldRule { at, field, before, after } => Op::SetFieldRule { at, field, before: after, after: before },
             Op::SetCheckSwitch { at, check, before, after } => Op::SetCheckSwitch { at, check, before: after, after: before },
+            Op::SetBomOrder { row, before, after } => Op::SetBomOrder { row, before: after, after: before },
             Op::SetIgnore { finding, before, after } => Op::SetIgnore { finding, before: after, after: before },
             Op::ModifyProject { before, after } => Op::ModifyProject { before: after, after: before },
             Op::AddDeviceLink { id, link } => Op::RemoveDeviceLink { id, link },
@@ -1028,6 +1035,18 @@ impl Op {
                     None => switches.remove(check),
                 };
             }
+            Op::SetBomOrder { row, before, after } => {
+                if checked && doc.bom_orders.get(row) != before.as_ref() {
+                    return Err(pre("the Order qty of a BOM row differs from the recorded value".into()));
+                }
+                if let Some(m) = after.as_ref().and_then(crate::objects::bom::BomOrder::problem) {
+                    return Err(pre(m));
+                }
+                match after {
+                    Some(o) => doc.bom_orders.insert((**row).clone(), o.clone()),
+                    None => doc.bom_orders.remove(row),
+                };
+            }
             Op::SetIgnore { finding, before, after } => {
                 if checked && doc.ignored.get(finding) != before.as_ref() {
                     return Err(pre(format!("whether a finding of {} is ignored differs from the recorded value", finding.check.name())));
@@ -1110,6 +1129,7 @@ impl Op {
             Op::SetFieldRule { .. } => "SetFieldRule",
             Op::SetCheckSwitch { .. } => "SetCheckSwitch",
             Op::SetIgnore { .. } => "SetIgnore",
+            Op::SetBomOrder { .. } => "SetBomOrder",
             Op::ModifyProject { .. } => "ModifyProject",
             Op::AddDeviceLink { .. } => "AddDeviceLink",
             Op::RemoveDeviceLink { .. } => "RemoveDeviceLink",

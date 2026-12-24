@@ -239,6 +239,7 @@ impl Plc {
             | Effect::Folder { .. }
             | Effect::Style { .. }
             | Effect::CheckChoice
+            | Effect::BomOrder
             | Effect::Project { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }

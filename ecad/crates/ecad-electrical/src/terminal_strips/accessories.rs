@@ -387,6 +387,10 @@ pub struct AccBom {
     pub article_number: Option<String>,
     pub supplier: Option<String>,
     pub qty: usize,
+    /// The sizes it is sold in.
+    pub packs: ecad_model::objects::bom::PackSizes,
+    /// Where the BOM lists it, when that was chosen.
+    pub on_bom: Option<ecad_model::objects::parts::OnBom>,
 }
 
 /// A strip's accessories and jumper bars.
@@ -502,24 +506,34 @@ pub fn marker_card_of(strip: &TerminalStrip, defaults: &StripDefaults) -> Option
     strip.marker_card.or(defaults.marker_card).and_then(|n| usize::try_from(n).ok())
 }
 
-/// One accessory part as shown: part number, maker, description, article number.
-/// Part number, maker, description, order code, supplier.
-type Part = (Option<String>, Option<String>, Option<String>, Option<String>, Option<String>);
+/// One accessory part as shown.
+#[derive(Debug, Clone)]
+struct Part {
+    number: Option<String>,
+    maker: Option<String>,
+    description: Option<String>,
+    order_code: Option<String>,
+    supplier: Option<String>,
+    packs: ecad_model::objects::bom::PackSizes,
+    on_bom: Option<ecad_model::objects::parts::OnBom>,
+}
 
 fn shown_part(l: &PartLine) -> Part {
-    (
-        l.part_number().map(str::to_string),
-        l.maker().map(str::to_string),
-        l.description.as_ref().map(|d| d.as_str().to_string()),
-        l.order_code().map(str::to_string),
-        l.supplier().map(str::to_string),
-    )
+    Part {
+        number: l.part_number().map(str::to_string),
+        maker: l.maker().map(str::to_string),
+        description: l.description.as_ref().map(|d| d.as_str().to_string()),
+        order_code: l.order_code().map(str::to_string),
+        supplier: l.supplier().map(str::to_string),
+        packs: l.packs.clone(),
+        on_bom: l.on_bom,
+    }
 }
 
 /// Whether an accessory's part names something to buy: a part number, manufacturer, supplier or order code, as for every
 /// other part ([`PartLine::is_bought`]).
-fn is_bought((part_number, maker, _, order_code, supplier): &Part) -> bool {
-    [part_number, maker, order_code, supplier].into_iter().any(Option::is_some)
+fn is_bought(p: &Part) -> bool {
+    [&p.number, &p.maker, &p.order_code, &p.supplier].into_iter().any(Option::is_some)
 }
 
 /// A strip's accessories on `doc`, from its typed data and its plan rows (label order).
@@ -706,7 +720,7 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
         if qty == 0 {
             return;
         }
-        if part.0.is_none() {
+        if part.number.is_none() {
             *no_part += qty;
         }
         // A BOM lists what is bought: an accessory whose part names nothing to buy has no row.
@@ -715,13 +729,15 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
         }
         bom.push(AccBom {
             accessory,
-            described: part.2.is_some(),
-            description: part.2.unwrap_or_else(|| words.to_string()),
-            part_number: part.0,
-            maker: part.1,
-            article_number: part.3,
-            supplier: part.4,
+            described: part.description.is_some(),
+            description: part.description.unwrap_or_else(|| words.to_string()),
+            part_number: part.number,
+            maker: part.maker,
+            article_number: part.order_code,
+            supplier: part.supplier,
             qty,
+            packs: part.packs,
+            on_bom: part.on_bom,
         });
     };
     let part = |p: StripPart| shown_part(&strip_part(strip, defaults, p));
@@ -732,7 +748,7 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
             }
             let (plain, pe) = (plates.first().copied().unwrap_or(0), plates.get(1).copied().unwrap_or(0));
             let pe_part = part(StripPart::EndPlatePe);
-            let (plain, pe) = if pe_part.0.is_some() { (plain, pe) } else { (plain + pe, 0) };
+            let (plain, pe) = if pe_part.number.is_some() { (plain, pe) } else { (plain + pe, 0) };
             push(&mut bom, &mut no_part, "end_plate", plain, part(StripPart::EndPlate), "End plate");
             push(&mut bom, &mut no_part, "end_plate", pe, pe_part, "End plate (PE)");
             continue;
@@ -768,7 +784,7 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
             continue;
         }
         let p = shown_part(&l.part);
-        let key = (p.0.clone(), p.1.clone(), p.0.is_none().then(|| (p.3.clone(), p.4.clone())));
+        let key = (p.number.clone(), p.maker.clone(), p.number.is_none().then(|| (p.order_code.clone(), p.supplier.clone())));
         shown.entry(key.clone()).or_insert(p);
         if l.cross.is_some() {
             *pieces.entry(key).or_default() += l.bars;
@@ -801,8 +817,7 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
         }
         a.bar_count += qty;
         let bought = is_bought(&part);
-        let (pn, mk, ds, ar, shop) = part;
-        if pn.is_none() {
+        if part.number.is_none() {
             no_part += qty;
         }
         if !bought {
@@ -810,13 +825,15 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
         }
         jumpers.push(AccBom {
             accessory: "jumper",
-            described: ds.is_some(),
-            description: ds.unwrap_or_else(|| format!("Jumper bar \u{d7}{}", a.bar)),
-            part_number: pn,
-            maker: mk,
-            article_number: ar,
-            supplier: shop,
+            described: part.description.is_some(),
+            description: part.description.unwrap_or_else(|| format!("Jumper bar \u{d7}{}", a.bar)),
+            part_number: part.number,
+            maker: part.maker,
+            article_number: part.order_code,
+            supplier: part.supplier,
             qty,
+            packs: part.packs,
+            on_bom: part.on_bom,
         });
     }
     bom.extend(jumpers);

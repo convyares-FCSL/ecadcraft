@@ -107,6 +107,9 @@ pub enum BomEntry {
 /// The ids of a `bom` row: its devices, an accessory's item and strip, and what the row counts.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct BomRowIds {
+    /// Which row it is, for `bomorder`; absent for a line nested under its device, and for a part nothing is said of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub row: Option<ecad_model::objects::bom::BomRowId>,
     /// The devices it lists.
     pub devices: Vec<DeviceId>,
     /// An accessory row: the accessory it counts (`end_stop`, `jumper`…).
@@ -148,7 +151,7 @@ pub(crate) fn bom_ids(o: &ReportModels, group: Group, nested: bool) -> Vec<BomRo
                     }
                 })
                 .collect();
-            BomRowIds { devices: r.devices.clone(), accessory, strip, entries, kit: if nested { r.kit.clone() } else { None } }
+            BomRowIds { row: r.id.clone(), devices: r.devices.clone(), accessory, strip, entries, kit: if nested { r.kit.clone() } else { None } }
         })
         .collect()
 }
@@ -326,7 +329,7 @@ impl Generic for Bom {
         let pg = Paging::of(p.limit, p.after, p.excel_safe, p.path);
         let o = cx.derived.reports(cx.doc);
         let (article, ratings) = columns.unwrap_or_else(|| (o.view.article, o.view.ratings.clone()));
-        let view = reports::BomView { article, ratings, nested: lines.unwrap_or(o.view.nested) };
+        let view = reports::BomView { article, ratings, nested: lines.unwrap_or(o.view.nested), setup: o.view.setup };
         let nested = view.nested && group == Group::Location;
         let columns = BomColumn::columns(group, &view, true);
         let mut t = o.bom_table_numbered(cx.doc, group, view, true);

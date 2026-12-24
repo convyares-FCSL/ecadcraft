@@ -190,6 +190,13 @@ const DEVICES: &[(&str, Params)] = &[
         json!({"part_number": "AB-1NO", "article_number": "A-0110"})
     }),
     ("bomitem", |_, _| json!({"description": "DIN rail 35x7.5", "qty": "1.5", "unit": "m"})),
+    ("bomorder", |c, _| {
+        c.exec("bomitem", json!({"description": "Cable ties", "part_number": "TIE-100"}));
+        let rows = c.exec("bom", json!({}))["rows"].as_array().unwrap().clone();
+        let ties = rows.iter().find(|r| r["part_number"] == "TIE-100").unwrap();
+        json!({"row": ties["row"], "order": "1 bag"})
+    }),
+    ("bomsetup", |_, _| json!({"order": "packs"})),
     ("devicedelete", |_, f| json!({"device": f.contact})),
     ("drawtable", |_, _| json!({"at": [20, 250], "columns": [30, 40], "rows": [8], "cells": [["A", "B"]]})),
     ("ecaddelete", |_, f| json!({"device": f.contact})),

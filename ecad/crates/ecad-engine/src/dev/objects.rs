@@ -88,6 +88,9 @@ pub fn op_view(op: &Op) -> OpView {
         Op::SetCheckSwitch { at, check, before, after } => {
             (val(&json!({"at": at, "check": check, "on": before})), val(&json!({"at": at, "check": check, "on": after})))
         }
+        Op::SetBomOrder { row, before, after } => {
+            (before.as_ref().and_then(|o| val(&json!({"row": row, "order": o}))), after.as_ref().and_then(|o| val(&json!({"row": row, "order": o}))))
+        }
         Op::SetIgnore { finding, before, after } => (
             before.as_ref().and_then(|i| val(&json!({"finding": finding, "ignored": i}))),
             after.as_ref().and_then(|i| val(&json!({"finding": finding, "ignored": i}))),
@@ -215,6 +218,20 @@ pub(crate) fn op_targets(op: &Op) -> Vec<ObjectId> {
             out.push(ObjectId::Device(link.a));
             out.push(ObjectId::Device(link.b));
         }
+        // A typed order shows in the history of the thing its row is of, when it names one.
+        Op::SetBomOrder { row, .. } => {
+            use ecad_model::objects::bom::{RowOwner, RowPart};
+            out.push(ObjectId::Settings);
+            if let RowPart::Of { owner, .. } = &row.part {
+                match owner {
+                    RowOwner::Device(x) => out.push(ObjectId::Device(*x)),
+                    RowOwner::Item(x) => out.push(ObjectId::LoosePart(*x)),
+                    RowOwner::Enclosure(x) => out.push(ObjectId::Enclosure(*x)),
+                    RowOwner::PanelItem(x) => out.push(ObjectId::PanelItem(*x)),
+                    RowOwner::Cable(x) => out.push(ObjectId::Cable(*x)),
+                }
+            }
+        }
         // An ignored finding shows in the history of what it is about.
         Op::SetIgnore { finding, .. } => {
             out.push(ObjectId::Settings);
@@ -247,6 +264,10 @@ fn about_object(a: About) -> Option<ObjectId> {
         About::Folder(_) | About::Potential(_) | About::Location(_) | About::Function(_) => None,
     }
 }
+
+/// The typed BOM orders, as the project's settings show them.
+#[derive(serde::Serialize)]
+struct OrdersView<'a>(#[serde(with = "ecad_model::objects::bom::as_list")] &'a ecad_model::objects::bom::BomOrders);
 
 /// The ignored findings, as the project's settings show them.
 #[derive(serde::Serialize)]
@@ -358,7 +379,7 @@ pub fn object_json(doc: &Document, id: ObjectId) -> Option<Value> {
         ObjectId::Underlay(i) => doc.underlays().get(&i).and_then(val),
         ObjectId::Definition(i) => doc.definitions().get(&i).and_then(val),
         // The project's settings, its standard's field rules and check switches (the company's) when it has a standard,
-        // and the ignored findings when there are any.
+        // the ignored findings and the typed BOM orders when there are any.
         ObjectId::Settings => {
             let mut v = val(&doc.settings())?;
             if let (Some(s), Some(o)) = (doc.standard(), v.as_object_mut()) {
@@ -366,6 +387,9 @@ pub fn object_json(doc: &Document, id: ObjectId) -> Option<Value> {
                 if !s.checks.is_empty() {
                     o.insert("standard_checks".into(), val(&s.checks)?);
                 }
+            }
+            if let Some(o) = v.as_object_mut().filter(|_| !doc.bom_orders().is_empty()) {
+                o.insert("bom_orders".into(), val(&OrdersView(doc.bom_orders()))?);
             }
             if let Some(o) = v.as_object_mut().filter(|_| !doc.ignored().is_empty()) {
                 o.insert("ignored_checks".into(), val(&IgnoredView(doc.ignored()))?);

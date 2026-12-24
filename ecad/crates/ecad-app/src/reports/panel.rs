@@ -183,6 +183,11 @@ pub struct Reports {
     /// The fields the project shows by another name (Settings ▸ Checks).
     pub(crate) names: crate::reports::report::Names,
     pub writable: bool,
+    /// The **BOM setup** dialog, when open, and whether the project has a company standard.
+    pub setup: Option<crate::reports::bom_setup::BomSetup>,
+    has_standard: bool,
+    /// Each BOM row's Order qty.
+    pub(crate) orders: Vec<crate::reports::list::RowOrder>,
     pub items: Vec<Option<ecad_model::LoosePartId>>,
     csv: Option<Table>,
     /// The rating fields some device in the BOM has a value for, with their headers: what Columns ▸ Rating offers.
@@ -196,6 +201,7 @@ pub const COLUMN_NESTED: &str = "ecad.reports.columns.nested";
 /// The Columns menu's Rating submenu; each of its checkboxes is `ecad.reports.columns.rating.<word>`.
 pub const COLUMN_RATING: &str = "ecad.reports.columns.rating";
 pub const ADD_ITEM: &str = "ecad.reports.additem";
+pub const SETUP: &str = "ecad.reports.setup";
 /// The status words for an item row (it is on no page).
 pub const ITEM_NO_PAGE: &str = "Items are on no page.";
 
@@ -247,6 +253,7 @@ impl Reports {
                 self.strip_list.sync(serial, p.ledger.document(), o);
             }
         }
+        self.has_standard = p.ledger.document().standard().is_some();
         p.reports();
         let doc = p.ledger.document();
         let Some(o) = p.kept_reports() else { return };
@@ -289,10 +296,15 @@ impl Reports {
         self.names.clone_from(o.field_names());
         self.ratings_in_use = o.ratings_in_use();
         self.items.clear();
+        self.orders.clear();
         self.csv = None;
         if self.tab == Tab::Bom {
-            self.items =
-                o.bom(self.group).iter().map(|r| if r.entries.len() == 1 { r.entries.first().and_then(|e| e.0.loose()) } else { None }).collect();
+            let rows = o.bom(self.group);
+            let packs = o.view.setup.packs();
+            // Nested lines are of one device each; the order is of the whole row.
+            let nested = o.view.nested && self.group == Group::Location;
+            self.orders = rows.iter().map(|r| crate::reports::list::RowOrder::of(r, packs, nested)).collect();
+            self.items = rows.iter().map(|r| if r.entries.len() == 1 { r.entries.first().and_then(|e| e.0.loose()) } else { None }).collect();
             self.csv = Some(o.bom_table_numbered(doc, self.group, o.view.clone(), true));
         }
         self.table = match (self.tab, self.cores_of) {
@@ -427,6 +439,11 @@ impl Reports {
                 }
             });
             prim::author_id(&columns.response, COLUMNS);
+            let setup = ui.add(Button::new(tr!("reports.bom_setup.open")).small());
+            prim::author_id(&setup, SETUP);
+            if setup.clicked() {
+                self.setup = Some(crate::reports::bom_setup::BomSetup { setup: self.view.setup, company: false, has_standard: self.has_standard });
+            }
             // In the workspace's own table the ribbon adds an item.
             if item {
                 let add = ui.add(Button::new(tr!("reports.panel.item")).small());
@@ -746,8 +763,8 @@ impl Reports {
         let total = ui.available_width().max(200.0);
         let weights: Vec<f32> = match self.tab {
             Tab::Bom => {
-                let mut v = vec![1.2, 0.6, 2.0, 2.5, 1.2, 1.6];
-                v.extend(std::iter::repeat_n(1.2, self.table.headers.len().saturating_sub(6)));
+                let mut v = vec![1.2, 0.6, 1.4, 2.0, 2.5, 1.2, 1.6];
+                v.extend(std::iter::repeat_n(1.2, self.table.headers.len().saturating_sub(7)));
                 v
             }
             Tab::Wires if self.by_type => vec![1.6, 1.6, 1.2, 1.4, 0.6, 0.8, 0.6, 1.6, 0.9],

@@ -32,7 +32,7 @@ impl ReportModels {
         columns.retain(|c| numbered || *c != BomColumn::Field(BomField::Item));
         if !csv {
             columns.retain(|c| match c {
-                BomColumn::Field(BomField::Consumable) => rows.iter().any(|r| r.consumable),
+                BomColumn::Field(BomField::Consumable) => rows.iter().any(BomRow::consumable),
                 BomColumn::Field(BomField::CutLengths) => rows.iter().any(|r| r.stock.is_some()),
                 _ => true,
             });

@@ -357,6 +357,8 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles, kept: Opti
                     let under = size.placeholder.then(|| ("size?".to_string(), TextKind::PartNumber, Tone::Missing));
                     ((ecad_electrical::devices::tags::tag_words(doc, f.device), TextKind::Tag, tone), under)
                 }
+                // Kept off the BOM on purpose: nothing is missing, so there is nothing to say.
+                LabelShows::BomRef if ecad_electrical::reports::left_out(doc, Owner::Device(f.device)) => continue,
                 LabelShows::BomRef => (refs.text(Owner::Device(f.device)), None),
             };
             let of = PanelObject::Label(key);
@@ -391,7 +393,8 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles, kept: Opti
         let Some((look, place)) = shown.shown(key) else { continue };
         // A busbar on no row says `?`, as a device does; a rail, trunking run or enclosure is only then unlabelled.
         let busbar = matches!(of, Labelled::Item(i) if doc.panel_items().get(&i).is_some_and(|it| matches!(it.kind, PanelItemKind::Busbar { .. })));
-        if !busbar && !refs.refs.contains_key(&owner) {
+        let missing = busbar && !ecad_electrical::reports::left_out(doc, owner);
+        if !missing && !refs.refs.contains_key(&owner) {
             continue;
         }
         let Some(to) = labelled_box(doc, page, of) else { continue };

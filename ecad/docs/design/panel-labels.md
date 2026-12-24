@@ -66,7 +66,8 @@ Balloon leaves it where it was dragged.
   `bom.page.group`); the BOM table and its CSV show it too. Adding the page changes no number.
 - It names the device's main part. Accessories have rows of their own and are not on the label.
 - A device or busbar with no part has no row: its label is `?`, in the colour of missing data, as `size?` is. A rail, a
-  trunking run or an enclosure with no part has no BOM ref.
+  trunking run or an enclosure with no part has no BOM ref. Nor has anything taken off the BOM on purpose (**Include in BOM**):
+  its number is not missing.
 - A terminal strip is labelled as one device. Its BOM ref lists its terminals' rows: `7`, `7, 9`, `7–10`; the balloon widens.
 
 ## Undo

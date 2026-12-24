@@ -443,6 +443,9 @@ pub struct Cable {
     pub offer: Option<m::objects::styles::cable::CoreOffer>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable_type: Option<m::StyleRef>,
+    /// Bought ready made or cut from a reel; left out when its type says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supplied: Option<m::objects::styles::cable::Supplied>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shield: Option<m::objects::styles::cable::Shield>,
     #[serde(default, skip_serializing_if = "m::objects::wire::CircuitInputs::is_empty")]
@@ -1094,6 +1097,12 @@ pub enum Op {
         before: Option<bool>,
         after: Option<bool>,
     },
+    /// The Order qty of a BOM row typed, changed or cleared (`null`: worked out); the model's strict records.
+    SetBomOrder {
+        row: Box<m::objects::bom::BomRowId>,
+        before: Option<m::objects::bom::BomOrder>,
+        after: Option<m::objects::bom::BomOrder>,
+    },
     /// A finding ignored, its reason changed, or put back (`null`: not ignored); the model's strict records.
     SetIgnore {
         finding: m::objects::checks::Finding,
@@ -1413,6 +1422,7 @@ impl From<&m::Cable> for Cable {
             cores: c.cores.iter().map(Into::into).collect(),
             offer: c.offer.clone(),
             cable_type: c.cable_type.clone(),
+            supplied: c.supplied,
             shield: c.shield,
             rating: c.rating,
             load: c.load,
@@ -1593,6 +1603,7 @@ impl From<&m::Op> for Op {
             }
             m::Op::ModifyProject { before, after } => Op::ModifyProject { before: before.clone(), after: after.clone() },
             m::Op::SetCheckSwitch { at, check, before, after } => Op::SetCheckSwitch { at: *at, check: *check, before: *before, after: *after },
+            m::Op::SetBomOrder { row, before, after } => Op::SetBomOrder { row: row.clone(), before: before.clone(), after: after.clone() },
             m::Op::SetIgnore { finding, before, after } => Op::SetIgnore { finding: finding.clone(), before: before.clone(), after: after.clone() },
             m::Op::AddDeviceLink { id, link } => Op::AddDeviceLink { id: *id, link: *link },
             m::Op::RemoveDeviceLink { id, link } => Op::RemoveDeviceLink { id: *id, link: *link },
@@ -1799,6 +1810,7 @@ impl From<Cable> for m::Cable {
             cores: c.cores.into_iter().map(Into::into).collect(),
             offer: c.offer,
             cable_type: c.cable_type,
+            supplied: c.supplied,
             shield: c.shield,
             rating: c.rating,
             load: c.load,
@@ -1925,6 +1937,7 @@ impl TryFrom<Op> for m::Op {
             Op::SetFieldRule { at, field, before, after } => m::Op::SetFieldRule { at, field, before, after },
             Op::ModifyProject { before, after } => m::Op::ModifyProject { before, after },
             Op::SetCheckSwitch { at, check, before, after } => m::Op::SetCheckSwitch { at, check, before, after },
+            Op::SetBomOrder { row, before, after } => m::Op::SetBomOrder { row, before, after },
             Op::SetIgnore { finding, before, after } => m::Op::SetIgnore { finding, before, after },
             Op::AddDeviceLink { id, link } => m::Op::AddDeviceLink { id, link },
             Op::RemoveDeviceLink { id, link } => m::Op::RemoveDeviceLink { id, link },

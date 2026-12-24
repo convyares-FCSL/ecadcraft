@@ -1,6 +1,6 @@
 //! `partset`: a device's main part, in the one part shape ([`ecad_model::objects::parts::PartLine`]): who makes it
 //! (manufacturer and manufacturer part number), who it is bought from (supplier and order code), what it is in
-//! words, how many and in what unit, and the pack size. Every field may be blank: whether a part is complete is a
+//! words, how many and in what unit, and the pack sizes. Every field may be blank: whether a part is complete is a
 //! Check (the project's Required fields), never a refusal.
 //!
 //! Every way of setting a main part (the inspector, an agent, a script) runs these rules: `setprop` on one field
@@ -93,12 +93,12 @@ pub struct PartsetParams {
     /// pcs (default) or m.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
-    /// Pieces per pack, when bought in packs (null clears it).
+    /// The sizes it is sold in, `10` or `1, 5, 10` (null clears them).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub pack: Option<Option<u32>>,
-    /// Listed with the BOM's Consumables (null: only what is one by itself, a busbar).
+    pub pack: Option<Option<TextOrNumber>>,
+    /// Where the BOM lists it: `listed`, `consumables` or `left_out` (null: with the parts; a busbar with the Consumables).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub consumable: Option<Option<bool>>,
+    pub on_bom: Option<Option<ecad_model::objects::parts::OnBom>>,
     /// The length one piece is sold in, in metres: the BOM then buys whole pieces (unit m only; null clears it).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub stock_length: Option<Option<TextOrNumber>>,
@@ -176,11 +176,11 @@ pub fn planned_main(doc: &Document, c: DeviceId, p: &PartsetParams) -> Result<Op
     if let Some(q) = &p.quantity {
         line.quantity = Some(Qty::parse(q.trim()).ok_or_else(|| CmdError::refused("`quantity` is a number more than 0, at most 9999."))?);
     }
-    if let Some(k) = p.pack {
-        line.pack = k.map(|n| std::num::NonZeroU32::new(n).ok_or_else(|| CmdError::refused("A pack holds at least 1 piece."))).transpose()?;
+    if let Some(k) = &p.pack {
+        line.packs = crate::reports::bom::parse_packs(&k.as_ref().map(TextOrNumber::text).unwrap_or_default())?;
     }
-    if let Some(t) = p.consumable {
-        line.consumable = t;
+    if let Some(t) = p.on_bom {
+        line.on_bom = t;
     }
     if let Some(l) = &p.stock_length {
         let text = l.as_ref().map(TextOrNumber::text).filter(|t| !t.trim().is_empty());
@@ -199,7 +199,7 @@ pub fn planned_main(doc: &Document, c: DeviceId, p: &PartsetParams) -> Result<Op
 fn half_part(doc: &Document, c: DeviceId, side: crate::symbols::Side, p: &PartsetParams) -> Result<Outcome<PartsetReply>, CmdError> {
     use ecad_model::objects::devices::{MAKER_KEY, PART_NUMBER_KEY};
     let tag = crate::connectors::half_tag(doc, c, side);
-    if p.bought_from.is_some() || p.quantity.is_some() || p.unit.is_some() || p.pack.is_some() || p.consumable.is_some() || p.stock_length.is_some() {
+    if p.bought_from.is_some() || p.quantity.is_some() || p.unit.is_some() || p.pack.is_some() || p.on_bom.is_some() || p.stock_length.is_some() {
         return Err(CmdError::refused(format!("{tag}: {}", crate::connectors::HALF_HAS_NO)));
     }
     let before = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;

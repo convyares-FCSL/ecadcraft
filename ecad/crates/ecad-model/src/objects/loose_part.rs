@@ -100,6 +100,20 @@ impl Default for Qty {
     }
 }
 
+impl schemars::JsonSchema for Qty {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Qty".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({"type": "string", "pattern": "^[0-9]+(\\.[0-9]{1,3})?$"})
+    }
+}
+
 impl fmt::Display for Qty {
     /// `4`, `5.6`, `0.75`: at most three decimals, trailing zeros trimmed.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -131,7 +145,7 @@ impl<'de> Deserialize<'de> for Qty {
     }
 }
 
-/// Pieces per pack, 1 to [`MAX_PACK`]: an item bought in packs counts packs.
+/// The size of a pack, 1 to [`MAX_PACK`].
 pub type Pack = std::num::NonZeroU32;
 
 /// Most pieces in a pack.
@@ -206,14 +220,14 @@ pub struct BomLine {
     pub article_number: Option<String>,
     /// Who it is ordered from.
     pub supplier: Option<String>,
-    /// Pieces per pack, when `qty` counts packs.
-    pub pack: Option<Pack>,
+    /// The sizes it is sold in.
+    pub packs: crate::objects::bom::PackSizes,
     /// How many, in `unit`.
     pub qty: Qty,
     /// What `qty` counts.
     pub unit: ItemUnit,
-    /// Whether it is listed with the Consumables, when that was chosen.
-    pub consumable: Option<bool>,
+    /// Where the BOM lists it, when that was chosen.
+    pub on_bom: Option<crate::objects::parts::OnBom>,
     /// The length one piece is sold in, in metres.
     pub stock_length: Option<Qty>,
 }
@@ -251,10 +265,10 @@ impl Bom for LoosePart {
             manufacturer: own(self.part.maker()),
             article_number: own(self.part.order_code()),
             supplier: own(self.part.supplier()),
-            pack: self.part.pack,
+            packs: self.part.packs.clone(),
             qty: self.qty(),
             unit: self.unit(),
-            consumable: self.part.consumable,
+            on_bom: self.part.on_bom,
             stock_length: self.part.stock_length,
         }]
     }
@@ -272,10 +286,10 @@ impl Bom for Device {
             manufacturer: own(self.manufacturer()),
             article_number: own(self.article_number()),
             supplier: own(self.supplier()),
-            pack: m.and_then(|m| m.pack),
+            packs: m.map(|m| m.packs.clone()).unwrap_or_default(),
             qty: m.map_or(Qty::ONE, |m| m.count()),
             unit: m.map_or(ItemUnit::Pcs, |m| m.counted_in()),
-            consumable: m.and_then(|m| m.consumable),
+            on_bom: m.and_then(|m| m.on_bom),
             stock_length: m.and_then(|m| m.stock_length),
         }]
     }

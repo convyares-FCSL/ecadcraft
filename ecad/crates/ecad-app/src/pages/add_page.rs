@@ -12,6 +12,7 @@
 //! Update map: none. The folders, the numbers and the suggested start are read when the dialog
 //! opens and when the kind or the place changes; commits while it is open do not reach it.
 
+use ecad_electrical::reports::bom::Setup;
 use ecad_model::{DeviceId, FolderId, GenKind};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry};
@@ -82,6 +83,8 @@ pub struct Book {
     pub next_start: String,
     /// The terminal strips, by tag.
     pub strips: Vec<(DeviceId, String)>,
+    /// How the project's BOM is made.
+    pub bom: Setup,
 }
 
 /// The dialog's state.
@@ -89,6 +92,8 @@ pub struct Book {
 pub struct AddPage {
     pub offer: usize,
     pub book: Book,
+    /// How the BOM is made, when the page is one.
+    pub bom: Setup,
     /// The strip a terminal plan or terminal strips page shows: 0 every strip; 1..=n: that one of the Book's.
     pub strip: usize,
     /// 0: no folder; 1..=n: the folders; n + 1: a new folder.
@@ -120,6 +125,7 @@ impl AddPage {
         let folder_start = book.next_start.clone();
         AddPage {
             offer,
+            bom: book.bom,
             book,
             strip: 0,
             place: 0,
@@ -204,6 +210,9 @@ impl AddPage {
                 Select::new(&mut self.strip, &strips, tr!("terminal_strips.detail.strip")).author_id(STRIP).width(FIELD_WIDTH).show(ui);
             });
         }
+        if self.chosen().kind == GenKind::BomLocation {
+            crate::reports::bom_setup::fields(ui, &mut self.bom);
+        }
         let mut places: Vec<String> = vec![tr!("pages.add_page.no_folder").to_string()];
         places.extend(self.book.folders.iter().map(|(_, p)| p.clone()));
         places.push(tr!("pages.add_page.new_folder").to_string());
@@ -274,6 +283,7 @@ impl crate::shell::app::App {
                 folders: ecad_electrical::pages::page_types::folder_paths(doc),
                 next_start: ecad_electrical::pages::page_types::next_start(doc),
                 strips: strips_of(doc),
+                bom: Setup::of(doc),
             }
         });
         let Ok(book) = book else { return };
@@ -332,6 +342,13 @@ impl crate::shell::app::App {
     fn add_page_run(&mut self) -> Result<String, crate::AppError> {
         let Some(d) = self.dialogs.add_page.clone() else { return Ok(String::new()) };
         let offer = d.chosen();
+        // How the BOM is made is the project's: its own step, before the page.
+        if offer.kind == GenKind::BomLocation
+            && d.bom != d.book.bom
+            && let Some(why) = crate::reports::bom_setup::line(d.bom, false).and_then(|line| self.run_line(&line))
+        {
+            return Err(crate::AppError::from(ecad_electrical::CmdError::refused(why)));
+        }
         let mut v = serde_json::json!({"generated": ecad_model::Word::word(offer.kind)});
         if offer.graphic {
             v["style"] = serde_json::json!(ecad_electrical::defaults::strip_pages::GRAPHIC);
