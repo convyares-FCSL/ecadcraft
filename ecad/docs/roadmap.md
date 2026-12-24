@@ -671,6 +671,7 @@ Real makers' data, and the app given to people we don't know, marked as a previe
 | TOOL-7 | An installer built on GitHub and tried on a PC with no developer tools, with nothing of the builder's machine in it, the Microsoft runtime it needs included, every licence listed, and signed if a free signing scheme accepts it | A release build command | Review |
 | TOOL-8 | A one-page website (who it is for, what it does not do, how it differs from other free tools, how AI is used and checked), three short videos (a first circuit, a cable and a strip, issuing the PDF), and three outside people who draw a page first | Not built | Review |
 | TOOL-10 | The same real page drawn here and in another free electrical CAD, timed and compared for clarity | Not built | Review |
+| TOOL-14 | A Restore or a merge is known in the history by a kind of its own, not by the words of its label | Told apart by the label (`writes_a_difference`) | Design |
 
 **Files, history and format**
 
@@ -710,7 +711,7 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | PAN-23 | Fans and heaters as device types, and the diversity group kept on the device; with PAN-16 | Both are datasheet values | Review |
 | PAN-24 | Trunking type instead of style, and an IP rating and description on an enclosure | "Style" is slotted, closed or tray; neither field exists | Review |
 | PAN-27 W | A supply derated by a worked-out inside temperature says when that temperature rests on the known loads only | Built | Use |
-| PAN-30 | Balloons on a panel layout, placed by themselves: a number on each device that matches its row in a parts table on the same page | Tags only | Owner |
+| PAN-30 | Labels on a panel layout from the ribbon: **Tag**, **BOM ref** (the number of the device's row on the BOM, which gets an **Item** column) and **Auto place** for all devices; each inline, with a leader or in a balloon, dragged by hand and then left where it is. No part number on the panel page. Stores where a label was put | Tags only, placed by themselves, with the part number under them where it fits | Owner |
 | PAN-25 W | Power counts a breaker's loads by its poles: the most loaded line against its rating | Built | Use |
 | PAN-26 W | Heat says when it rests on the known loads only | Built | Use |
 
@@ -721,6 +722,7 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | CHK-3 | Fault protection: earth loop, short circuit, trip curves and selectivity | Not built | Design |
 | CHK-4 | Three-phase balance, and the current in the neutral or 0 V conductor | Treated as one phase | Design |
 | CHK-5 | Loads worked out from the devices, electronic protection channels, PoE and IO-Link counted as supplies, and a guided rating prompt | Not built | Design |
+| CHK-13 | Checks names each net whose wires were saved with two numbers, so a wire already printed with the other one is found | The net shows one of them and nothing says so | Use |
 
 **Wires and cables**
 
