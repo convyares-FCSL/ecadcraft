@@ -23,7 +23,7 @@ use ecad_model::{DefinitionId, Document, ItemKind, ObjectRef, Op, StyleRef};
 
 use crate::CmdError;
 use crate::checks::Sentence;
-use crate::language::Language;
+use crate::language::{Language, Prints};
 use crate::pages::frames::FrameInput;
 use ecad_model::look::TextKind;
 

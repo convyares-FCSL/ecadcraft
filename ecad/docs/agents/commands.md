@@ -75,7 +75,9 @@ with `key`, `parent`, `depth`, `code` (its own level), `designation` (the full o
 below), `pages`, `pages_under` and `enclosure`; `under` and `search` narrow it. `designationadd` adds the levels that are not there (or under
 `parent`), `designationedit` renames an entry's own level, `designationmove` puts it under `parent` (`null`: the top level),
 `designationmerge` answers every pair in `merged`, and `designationremove` takes `children: true` for a whole branch and
-answers what went in `removed`. No device is written by a rename or a move.
+answers what went in `removed`. `designationadd` and `designationedit` take the `language` their `description` is in
+(`english`, `german`, `french`; default: the drawing language, `print.language`); `null` clears that one alone. A row's
+`description` is the one the drawing shows, its `descriptions` all of them by language. No device is written by a rename or a move.
 
 ## Values for one cable, wire or gland
 

@@ -13,6 +13,9 @@ deriving, the first page and saving one change. It is a developer tool and is ne
   (`--per-edit <file|new> 100,200,400`), what every generic command copies to put back on a refusal
   (`--refusal <file>`), and `wire` on a page of free wires 0.01 mm apart against one 5 mm apart (`--stacked`). Run them on a project written with `--write <tier> lean <file>`, in release
   (`cargo run --release -p ecad-bench -- …`), verify off unless `ECAD_VERIFY_INVARIANTS=1`.
+- `calls`: a wire, an undo and a refused command as whoever gives them waits for them: from an agent's request line to
+  its answer, beside what the edit costs on its own, without a window and through one, with the longest frame that window worked out meanwhile and just after.
+  A row of the table, or alone on a written project: `--part calls <file>`.
 - `measure`, `report`: the timings, the printed table and the JSON written under `ecad/target/bench/`.
 - `src/main.rs`: the command that `cargo xtask bench` runs.
 

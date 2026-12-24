@@ -42,6 +42,7 @@ use serde_json::{Map, Value, json};
 use crate::releases::commands::{
     CheckGroup, ExistingFolder, LeftOut, PrereleaseParams, PrereleaseReply, ReleaseParams, ReleaseReply, RevState, SlotFile, WrittenFile,
 };
+use ecad_electrical::language::Prints;
 use ecad_electrical::releases::release::{Existing, Provisional};
 
 use crate::access::Pages;
@@ -950,10 +951,11 @@ impl View {
             return self;
         }
         self.unfinished = false;
-        self.check_rows = self.groups.iter().map(|(_, _, rows)| rows.iter().map(|(c, _)| c.row(doc)).collect()).collect();
+        let mut places = ecad_model::naming::numbering::Places::new(doc);
+        self.check_rows = self.groups.iter().map(|(_, _, rows)| rows.iter().map(|(c, _)| c.row(&mut places)).collect()).collect();
         for (_, _, rows) in &mut self.groups {
             for (c, place) in rows {
-                *place = c.locator(doc);
+                *place = c.locator(&mut places);
             }
         }
         if let Some(r) = self.pending.take() {

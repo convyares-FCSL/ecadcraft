@@ -21,7 +21,7 @@ use ecad_model::{CableId, DeviceId, Document, PageId, Primitive, Pt, WireId};
 
 use crate::convert::kind_for_primitive;
 use crate::pages::frame::{FrameInput, Part};
-use ecad_electrical::language::Language;
+use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::pages::frames::THIN_WEIGHT;
 use ecad_electrical::pages::generated::{LAYER, MISSING, continued};
 use ecad_electrical::reports::kept::ReportModels;

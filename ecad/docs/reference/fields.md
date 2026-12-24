@@ -268,5 +268,4 @@ What each one is: [PLC](../design/plc.md).
 | Field | Kind | Required |
 | --- | --- | --- |
 | Code | typed (identity) | identity |
-| Tag | typed | no |
-| Descriptions (one per language) | typed | yes |
+| Description (one per language ECAD draws in) | typed | yes, in one language |

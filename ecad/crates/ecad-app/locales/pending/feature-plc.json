@@ -1,5 +1,6 @@
 {
   "en": {
+    "devices.structure.other_languages": "Other languages",
     "checks.kind.slash_misses_core": "Cable slash does not meet a core it shows",
     "plc.list.safe_fixed": "{state} (fixed)",
     "plc.words.head": "Head",
@@ -298,6 +299,7 @@
     "reports.bom_setup.level_n": "Level {n}"
   },
   "de": {
+    "devices.structure.other_languages": "Weitere Sprachen",
     "checks.kind.slash_misses_core": "Kabelstrich trifft eine gezeigte Ader nicht",
     "plc.list.safe_fixed": "{state} (fest)",
     "plc.words.head": "Kopf",
@@ -596,6 +598,7 @@
     "reports.bom_setup.level_n": "Ebene {n}"
   },
   "fr": {
+    "devices.structure.other_languages": "Autres langues",
     "checks.kind.slash_misses_core": "Le trait de câble ne touche pas un conducteur qu'il montre",
     "plc.list.safe_fixed": "{state} (fixe)",
     "plc.words.head": "Tête",

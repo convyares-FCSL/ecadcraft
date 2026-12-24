@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::{DesignationEntry, Document, IdAllocator, ListDescription, LocationId, ObjectRef, Op, Project};
 
+use crate::language::{Language, Prints};
 use crate::locations::designations::{self, Aspect, Entry, Tree, Typed, Uses};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -42,6 +43,14 @@ fn description_value(doc: &Document, t: Option<&str>) -> Result<Option<ListDescr
     crate::devices::json::property_value(doc, "description", t)?.map(|d| designations::list_description(&d)).transpose()
 }
 
+/// Refuse a language with no description to go with it.
+fn language_of_a_description(language: Option<Language>, described: bool) -> Result<(), CmdError> {
+    match language {
+        Some(_) if !described => Err(CmdError::input("`language` says which language `description` is in: give `description` too")),
+        _ => Ok(()),
+    }
+}
+
 /// The raw id of entry `e`.
 fn id_of(e: &Entry) -> u128 {
     designations::raw(&e.key).unwrap_or_default()
@@ -50,17 +59,18 @@ fn id_of(e: &Entry) -> u128 {
 /// The ops of one change of a tree, and the project as they leave it.
 struct Draft {
     a: Aspect,
+    language: Language,
     project: Project,
     ops: Vec<Op>,
 }
 
 impl Draft {
     fn new(doc: &Document, a: Aspect) -> Draft {
-        Draft { a, project: doc.project().clone(), ops: Vec::new() }
+        Draft { a, language: Language::of(doc), project: doc.project().clone(), ops: Vec::new() }
     }
 
     fn tree(&self) -> Tree {
-        Tree::of(&self.project, self.a)
+        Tree::of(&self.project, self.language, self.a)
     }
 
     fn add(&mut self, e: DesignationEntry) -> Result<(), CmdError> {
@@ -89,7 +99,7 @@ impl Draft {
 
     /// Put entry `id` under `parent`.
     fn put_under(&mut self, id: u128, parent: Option<u128>) -> Result<(), CmdError> {
-        self.modify(id, |e| e.with(parent, e.code().clone(), e.descriptions().to_vec()))
+        self.modify(id, |e| e.with(parent, e.code().clone(), e.descriptions().clone()))
     }
 
     /// The ops, once the tree they leave holds.
@@ -131,12 +141,12 @@ impl ListPlan {
 }
 
 /// `designationadd`: a new entry at designation `typed`, under `parent` when it is given, with an optional
-/// description; the levels above it that are not there are added too.
+/// description in `language` (else the drawing language); the levels above it that are not there are added too.
 ///
 /// # Errors
 /// A designation that does not read or is there already, no such parent, or a description that does not read.
 pub(crate) fn plan_add(
-    doc: &Document, ids: &mut IdAllocator, a: Aspect, typed: &str, parent: Option<&str>, description: Option<&str>,
+    doc: &Document, ids: &mut IdAllocator, a: Aspect, typed: &str, parent: Option<&str>, description: Option<&str>, language: Option<Language>,
 ) -> Result<ListPlan, CmdError> {
     let typed = Typed::read(doc, a, typed)?;
     let parent = parent.map(|p| named(doc, a, Some(p), "parent")).transpose()?;
@@ -146,7 +156,8 @@ pub(crate) fn plan_add(
     if missing.is_empty() {
         return Err(CmdError::refused(format!("{} is already in the list.", known.map(|id| tree.designation(id)).unwrap_or_default())));
     }
-    let new = designations::add_levels(ids, a, known, missing.to_vec(), description_value(doc, description)?);
+    let descriptions = description_value(doc, description)?.map(|d| (language.unwrap_or(draft.language), d)).into_iter().collect();
+    let new = designations::add_levels(ids, a, known, missing.to_vec(), descriptions);
     let id = new.last().map(DesignationEntry::raw_id).unwrap_or_default();
     for e in new {
         draft.add(e)?;
@@ -167,6 +178,8 @@ pub(crate) struct EditInput {
     pub new_code: Option<String>,
     /// The new description: `Some(None)` clears it.
     pub description: Option<Option<String>>,
+    /// The language of `description` (else the drawing language).
+    pub language: Option<Language>,
 }
 
 /// `designationedit`: rename an entry's own level (one op: everything storing its key, or that of an entry under it,
@@ -205,8 +218,9 @@ pub(crate) fn plan_edit(doc: &Document, a: Aspect, edit: EditInput) -> Result<Li
         Some(d) => Some(description_value(doc, d.as_deref())?),
         None => None,
     };
+    let language = edit.language.unwrap_or(draft.language);
     draft.modify(id, |x| {
-        let descriptions = description.map_or_else(|| x.descriptions().to_vec(), |d| designations::described(x, d));
+        let descriptions = description.map_or_else(|| x.descriptions().clone(), |d| designations::described(x, language, d));
         x.with(x.raw_parent(), code, descriptions)
     })?;
     ListPlan::of(draft, id, |now| {
@@ -288,7 +302,7 @@ pub fn plan_merge(doc: &Document, uses: &Uses, a: Aspect, from: &str, into: &str
     if from.key == into.key {
         return Err(CmdError::refused(format!("{} and {} are the same entry.", from.designation, into.designation)));
     }
-    let tree = Tree::of(doc.project(), a);
+    let tree = Tree::of(doc.project(), Language::of(doc), a);
     if tree.is_under(id_of(&into), id_of(&from)) {
         return Err(CmdError::refused(format!("{} cannot be merged into {}, which is inside it.", from.designation, into.designation)));
     }
@@ -338,11 +352,12 @@ pub fn plan_merge(doc: &Document, uses: &Uses, a: Aspect, from: &str, into: &str
         draft.put_under(child, Some(t))?;
     }
     for (f, t) in pairs.iter().rev() {
-        // The kept entry takes the description when it has none.
+        // The kept entry takes the description in each language it has none in.
         if let Some(gone) = designations::stored(doc.project(), a, *f) {
             draft.modify(*t, |x| {
-                let descriptions = if x.descriptions().is_empty() { gone.descriptions() } else { x.descriptions() };
-                x.with(x.raw_parent(), x.code().clone(), descriptions.to_vec())
+                let mut descriptions = gone.descriptions().clone();
+                descriptions.extend(x.descriptions().clone());
+                x.with(x.raw_parent(), x.code().clone(), descriptions)
             })?;
         }
         draft.remove(*f)?;
@@ -491,7 +506,9 @@ pub fn rows_changed_since(ledger: &ecad_model::Ledger, seen: usize) -> bool {
         return true;
     }
     log.get(seen..).unwrap_or_default().iter().flat_map(|tx| tx.ops.iter()).any(|op| match op {
-        Op::SetProperty { key, .. } => Aspect::of_property(key).is_some(),
+        Op::SetProperty { key, .. } => Aspect::of_property(key).is_some() || key == crate::language::LANGUAGE.key,
+        // It may hold another drawing language, which says which description is shown.
+        Op::SetStandard { .. } => true,
         Op::ModifyDevice { before, after, .. } => before.location != after.location || before.function != after.function,
         Op::CreateDevice { .. } | Op::DeleteDevice { .. } | Op::AddPage { .. } | Op::RemovePage { .. } | Op::ModifyProject { .. } => true,
         Op::AddDesignation(_) | Op::RemoveDesignation(_) | Op::ModifyDesignation { .. } => true,
@@ -529,8 +546,11 @@ pub struct DesignationRow {
     pub code: String,
     /// Its full designation, as everything shows it: "+SITE+ROOM+CP1".
     pub designation: String,
-    /// What it is.
+    /// What it is, as the drawing shows it: in the drawing language, else the first there is.
     pub description: Option<String>,
+    /// What it is, by the language each was typed in.
+    #[serde(default)]
+    pub descriptions: BTreeMap<Language, String>,
     /// How many devices have it.
     pub devices: usize,
     /// How many devices have it or an entry under it.
@@ -645,7 +665,7 @@ pub fn rows(doc: &Document, uses: &Uses, only: Option<Aspect>) -> DesignationsRe
                 pages.entry(k).or_default().extend(on);
             }
         }
-        let tree = Tree::of(doc.project(), a);
+        let tree = Tree::of(doc.project(), Language::of(doc), a);
         let listed = tree.entries();
         let needed = needed(doc, uses, a, &tree, &listed);
         // Each device and page counts at its own entry and at every one above it.
@@ -676,6 +696,7 @@ pub fn rows(doc: &Document, uses: &Uses, only: Option<Aspect>) -> DesignationsRe
                     code: e.code,
                     designation: e.designation,
                     description: e.description,
+                    descriptions: e.descriptions.into_iter().map(|(l, d)| (l, d.to_string())).collect(),
                     devices: c.devices,
                     overrides: c.overrides,
                     boxes: c.boxes,
@@ -741,7 +762,7 @@ impl Generic for Designations {
         let search = p.search.map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty());
         for (a, list) in [(Aspect::Function, &mut reply.functions), (Aspect::Location, &mut reply.locations)] {
             let Some(list) = list else { continue };
-            let tree = Tree::of(doc.project(), a);
+            let tree = Tree::of(doc.project(), Language::of(doc), a);
             let id = |r: &DesignationRow| designations::raw(&r.key).unwrap_or_default();
             if let Some(top) = &top {
                 list.entries.retain(|r| tree.is_under(id(r), id_of(top)));
@@ -787,6 +808,9 @@ pub struct AddParams {
     /// What it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// The language `description` is in (default: the drawing language).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<Language>,
 }
 
 /// `designationadd`.
@@ -800,8 +824,12 @@ impl Request for Designationadd {
 impl Generic for Designationadd {
     const TITLE: &'static str = "Add Function or Location";
 
+    fn check(p: &AddParams, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
+        language_of_a_description(p.language, p.description.is_some())
+    }
+
     fn run(p: AddParams, cx: &mut Cx<'_>) -> Result<Outcome<DesignationChanged>, CmdError> {
-        Ok(plan_add(cx.doc, cx.ids, p.aspect, &p.code, p.parent.as_deref(), p.description.as_deref())?.outcome())
+        Ok(plan_add(cx.doc, cx.ids, p.aspect, &p.code, p.parent.as_deref(), p.description.as_deref(), p.language)?.outcome())
     }
 }
 
@@ -864,9 +892,12 @@ pub struct EditParams {
     /// The old name of `to`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub new_code: Option<String>,
-    /// The description, or null to clear it.
+    /// The description in `language`, or null to clear it; those in other languages stay.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub description: Option<Option<String>>,
+    /// The language `description` is in (default: the drawing language).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<Language>,
 }
 
 /// `designationedit`.
@@ -880,8 +911,12 @@ impl Request for Designationedit {
 impl Generic for Designationedit {
     const TITLE: &'static str = "Rename Function or Location";
 
+    fn check(p: &EditParams, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
+        language_of_a_description(p.language, p.description.is_some())
+    }
+
     fn run(p: EditParams, cx: &mut Cx<'_>) -> Result<Outcome<DesignationChanged>, CmdError> {
-        let edit = EditInput { key: p.key, code: p.code, to: p.to, new_code: p.new_code, description: p.description };
+        let edit = EditInput { key: p.key, code: p.code, to: p.to, new_code: p.new_code, description: p.description, language: p.language };
         Ok(plan_edit(cx.doc, p.aspect, edit)?.outcome())
     }
 }

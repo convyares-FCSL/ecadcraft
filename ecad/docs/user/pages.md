@@ -177,7 +177,8 @@ language the app is shown in: work in English and give a German customer German 
 - What a person typed stays as typed: a device's description, a potential's name, a frame or a heading of your own.
 - A page ECAD named (**BOM by location**, **Panel layout +CP1**) takes its name in the language, and follows it until you
   rename the page.
-- A location or function with a description for each language shows the one in the drawing language, else its first.
+- A location or function shows its description in the drawing language, else the first there is
+  ([Descriptions in more than one language](locations.md#descriptions-in-more-than-one-language)).
 - PLC types (`DI`, `DQ`), colour codes, file names and what a command answers stay English. A word with no translation
   prints in English.
 

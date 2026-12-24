@@ -1,6 +1,7 @@
 //! Devices ▸ Structure: the project's locations (`+CP1`) and functions (`=PUMP`), each list a panel on the backdrop, side
 //! by side. An entry shows its own code, and stands under the entry it is in; an entry with others under it folds. A code
 //! and a description are typed in their cells: a code changes that level only, a path makes its levels.
+//! The description is the one in the language the project prints in; Properties has those in its other languages too.
 //!
 //! # Changing the tree
 //! A right-click on an entry, or the Menu key, offers what can be done with it: add under or beside it, move it up a level,
@@ -18,12 +19,14 @@ mod list;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::locations::commands::designations::{
     AddParams, DesignationRow, Designationadd, Designationedit, Designationmerge, Designationmove, Designationremove, DesignationsReply, EditParams,
     MergeParams, MoveParams, RemoveParams,
 };
 use ecad_electrical::locations::designations::{Aspect, Entry};
 use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams};
+use ecad_model::Word;
 use ecad_text_macros::{en, tr};
 use ecad_widgets::prim::{Button, Kind};
 use ecad_widgets::table::{Changed, Table, TableEvent};
@@ -81,6 +84,8 @@ pub struct StructureView {
     /// The rows, the change count and whether the project could be changed, as last taken.
     rows: Arc<DesignationsReply>,
     seen: Option<(u64, bool)>,
+    /// The language the project prints in.
+    language: Language,
 }
 
 fn at(a: Aspect) -> usize {
@@ -117,6 +122,7 @@ impl Default for StructureView {
             follow: None,
             rows: Arc::default(),
             seen: None,
+            language: Language::default(),
         }
     }
 }
@@ -225,7 +231,7 @@ impl StructureView {
 }
 
 fn edit(a: Aspect, key: &str) -> EditParams {
-    EditParams { aspect: a, key: Some(key.to_string()), code: None, to: None, new_code: None, description: None }
+    EditParams { aspect: a, key: Some(key.to_string()), code: None, to: None, new_code: None, description: None, language: None }
 }
 
 impl App {
@@ -390,6 +396,9 @@ impl App {
         if !moved && Arc::ptr_eq(&v.rows, &rows) && v.follow.is_none() {
             return;
         }
+        if moved {
+            self.shell.structure.language = p.read(&mut self.cad.session, |p, _| Language::of(p.ledger.document())).unwrap_or_default();
+        }
         let housing = moved.then(|| {
             let numbers: HashMap<ecad_model::PageId, &str> = self.panel.rows().iter().map(|r| (r.id, r.number.as_str())).collect();
             p.read(&mut self.cad.session, |p, _| housing(p.ledger.document(), &numbers)).unwrap_or_default()
@@ -434,9 +443,18 @@ impl App {
 
     /// The picked entry, as Properties shows it: a grouping, its Identity and what has it.
     pub(crate) fn structure_detail(&self) -> Option<crate::workspace::detail::Detail> {
-        use crate::workspace::detail::{Detail, Go, Section, kind_line, read, set};
+        use crate::workspace::detail::{Detail, FieldEdit, FieldOn, Go, Section, kind_line, read, set};
         let v = &self.shell.structure;
         let (a, r) = v.picked()?;
+        let on = FieldOn::Description(a, v.picked_id()?);
+        let described = |l: Language, label: &str, placeholder: &str| FieldEdit {
+            label: label.to_string(),
+            on: on.clone(),
+            key: l.word(),
+            value: r.descriptions.get(&l).cloned().unwrap_or_default(),
+            choices: &[],
+            placeholder: placeholder.to_string(),
+        };
         let kind = match a {
             Aspect::Location => tr!("cables.editor.location"),
             Aspect::Function => tr!("cables.editor.function"),
@@ -444,13 +462,22 @@ impl App {
         let devices = format!("{} {}", r.devices, tr!("devices.structure.devices"));
         let mut sections = vec![Section {
             title: tr!("cables.editor.identity"),
-            hint: tr!("plc.detail.set_in_the_table").into(),
-            props: vec![
-                set(en!("settings.designations.code"), r.code.clone(), "").bold(),
-                set(en!("cables.editor.description"), r.description.clone().unwrap_or_else(|| DASH.into()), ""),
-            ],
+            props: vec![set(en!("settings.designations.code"), r.code.clone(), tr!("plc.detail.set_in_the_table")).bold()],
+            fields: vec![described(v.language, tr!("cables.editor.description"), r.description.as_deref().unwrap_or_default())],
             ..Section::default()
         }];
+        // Once the project has a description in another language than the one it prints in.
+        if ASPECTS.iter().any(|a| v.entries(*a).iter().any(|r| r.descriptions.keys().any(|l| *l != v.language))) {
+            let others = || Language::ALL.iter().copied().filter(|l| *l != v.language);
+            let name = |l: Language| crate::languages::Language::of_drawing(l).name();
+            sections.push(Section {
+                title: tr!("devices.structure.other_languages"),
+                folded: true,
+                hint: others().filter(|l| r.descriptions.contains_key(l)).map(name).collect::<Vec<_>>().join(", "),
+                fields: others().map(|l| described(l, name(l), "")).collect(),
+                ..Section::default()
+            });
+        }
         let housing = v.picked_id().filter(|_| a == Aspect::Location).and_then(|id| v.lists[0].housing.get(&id));
         if a == Aspect::Location {
             sections.push(Section {
@@ -656,7 +683,10 @@ fn asked(ui: &mut egui::Ui, v: &mut StructureView, a: Aspect, todo: &mut Vec<Tod
                 if r.lost_focus() {
                     let typed = code.trim().to_string();
                     let entered = ui.input(|i| i.key_pressed(egui::Key::Enter)) && !typed.is_empty();
-                    over = Some(entered.then(|| Change::Add(AddParams { aspect: a, code: typed, parent: under.and_then(key), description: None })));
+                    over =
+                        Some(entered.then(|| {
+                            Change::Add(AddParams { aspect: a, code: typed, parent: under.and_then(key), description: None, language: None })
+                        }));
                 }
             }
             Asking::MoveTo { entry, opening } => {

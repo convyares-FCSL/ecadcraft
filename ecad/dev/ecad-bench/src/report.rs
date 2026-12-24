@@ -33,6 +33,8 @@ pub struct Row {
     pub wires: Option<crate::wires_nets::MeasuredWires>,
     /// PLC racks and cards on that file.
     pub plc: Option<crate::plc::MeasuredPlc>,
+    /// One command as an agent and a person give it, on that file.
+    pub calls: Option<crate::calls::MeasuredCalls>,
 }
 
 /// Which project a row measured: the SHA-256 of its file's bytes before anything opened it, and its size.
@@ -457,6 +459,27 @@ PLC on {} {} ({} racks, {} cards): plcbuild {:.2} ms (target < 30), slotmove {:.
             r.tier, r.variant, o.rows, o.prerelease_ms, o.prereleaseui_ms, o.orphanupd_ms, o.orphanwork_ms, o.prerelrev_ms, o.prerelrevui_ms
         ));
     }
+    for r in rows {
+        let Some(c) = &r.calls else { continue };
+        out.push_str(&format!(
+            "\nOne command on {} {} (target: at most {} ms added to the edit, no frame over {} ms):\n",
+            r.tier,
+            r.variant,
+            crate::calls::ADDED_MS,
+            crate::calls::FRAME_MS
+        ));
+        for (name, m) in [("wire", c.wire), ("undo", c.undo), ("refused", c.refused)] {
+            out.push_str(&format!(
+                "  {name:<8} edit {:>6.1} ms, agent {:>8.1} ms ({:.1} added), through the window {:>8.1} ms, longest frame {:>8.1} ms\n",
+                m.edit_ms,
+                m.agent_ms,
+                m.added_ms(),
+                m.window_ms,
+                m.frame_ms
+            ));
+        }
+        out.push_str(&format!("  the first of a session {:.1} ms; a wire the person draws: longest frame {:.1} ms\n", c.first_ms, c.person_frame_ms));
+    }
     if let Some(p) = print {
         out.push_str(&format!(
             "\nPrint and release on the {}-page project: print {:.2} s ({} sheets, {} KB), release {:.2} s ({} sheets, {} files; \
@@ -684,6 +707,11 @@ pub fn json(rows: &[Row], runs: usize, commit: &str, when: &str, print: Option<&
                     "plcframe_ms": t.plcframe_ms, "plcframeupd_ms": t.plcframeupd_ms, "plcstrip_ms": t.plcstrip_ms, "plcrack_ms": t.plcrack_ms,
                     "plcimport_ms": t.plcimport_ms,
                     "plcexport_ms": t.plcexport_ms, "drives_ms": t.drives_ms})
+            });
+            row["calls"] = r.calls.as_ref().map_or(Value::Null, |c| {
+                let call = |m: crate::calls::Call| json!({"edit_ms": m.edit_ms, "added_ms": m.added_ms(), "agent_ms": m.agent_ms, "window_ms": m.window_ms, "frame_ms": m.frame_ms});
+                json!({"first_ms": c.first_ms, "wire": call(c.wire), "undo": call(c.undo), "refused": call(c.refused),
+                    "person_frame_ms": c.person_frame_ms})
             });
             // The BOM columns, set apart for the macro's recursion limit.
             row["bom"] = r.reports.as_ref().map_or(Value::Null, |o| {

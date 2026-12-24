@@ -49,7 +49,7 @@ use ecad_model::{
 };
 
 use crate::checks::{Fill, Sentence};
-use crate::language::Language;
+use crate::language::{Language, Prints};
 use crate::panel::geometry::{Rect, footprint_rect, item_rect};
 
 /// A rail profile as people write it: `TS35 × 7.5`.

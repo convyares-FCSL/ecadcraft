@@ -376,11 +376,12 @@ impl Check {
 
     /// Where the row is, as references name a place (`3-D-5`, or `/3.D` in that style); the page
     /// number alone when it has no point; empty when it has no page.
-    pub fn locator(&self, doc: &Document) -> String {
-        let Some(page) = self.page else { return String::new() };
-        match self.at.and_then(|a| ecad_model::connectivity::wiring::place(doc, page, a)) {
-            Some(p) => p.text(doc.settings().reference_style()),
-            None => ecad_model::document::book::page_number(doc, page),
+    /// `places` is shared by every row of a list, so the book is read once for them all.
+    pub fn locator(&self, places: &mut Places<'_>) -> String {
+        match (self.page, self.at) {
+            (None, _) => String::new(),
+            (Some(page), Some(at)) => places.text(page, at),
+            (Some(page), None) => places.page_number(page),
         }
     }
 
@@ -391,8 +392,8 @@ impl Check {
         (self.severity(), page, y, x, self.kind, self.object)
     }
 
-    /// The row as `checks` answers it.
-    pub fn row(&self, doc: &Document) -> CheckRow {
+    /// The row as `checks` answers it; `places` as for [`Check::locator`].
+    pub fn row(&self, places: &mut Places<'_>) -> CheckRow {
         let object = match self.object {
             Object::Wire(c) => Some(RowObject::Wire(c)),
             Object::Route(r) => Some(RowObject::Route(r)),
@@ -405,18 +406,18 @@ impl Check {
             Object::PanelItem(i) => Some(RowObject::PanelItem(i)),
             Object::None => None,
         };
-        let place = self.page.zip(self.at).and_then(|(p, a)| ecad_model::connectivity::wiring::place(doc, p, a));
+        let place = self.page.zip(self.at).and_then(|(p, a)| places.place(p, a));
         CheckRow {
             kind: self.kind.name().to_string(),
             severity: self.severity().name().to_string(),
-            page: self.page.map(|p| ecad_model::document::book::page_number(doc, p)),
+            page: self.page.map(|p| places.page_number(p)),
             column: place.as_ref().map(|p| p.column_label.clone()),
             row: place.as_ref().map(|p| p.row_label.clone()),
             at: self.at.map(Point),
             object,
             text: self.what(),
             which: self.which(),
-            place: self.locator(doc),
+            place: self.locator(places),
             finding: self.finding(),
             fix: match self.fix {
                 Some(Fix::Page(f)) => {
@@ -429,8 +430,8 @@ impl Check {
     }
 
     /// [`Check::row`] as JSON, for the release check's report.
-    pub fn to_json(&self, doc: &Document) -> Value {
-        serde_json::to_value(self.row(doc)).unwrap_or(Value::Null)
+    pub fn to_json(&self, places: &mut Places<'_>) -> Value {
+        serde_json::to_value(self.row(places)).unwrap_or(Value::Null)
     }
 }
 
@@ -1006,7 +1007,7 @@ impl Scope {
 /// `rows` in book order.
 pub fn sort(doc: &Document, mut rows: Vec<Check>) -> Vec<Check> {
     let order = book_order(doc);
-    rows.sort_by_key(|c| c.order_key(&order));
+    rows.sort_by_cached_key(|c| c.order_key(&order));
     rows
 }
 

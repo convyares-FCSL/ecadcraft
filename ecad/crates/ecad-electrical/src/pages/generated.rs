@@ -25,7 +25,7 @@
 //! (O(pages)) only when it is drawn.
 
 use crate::checks::{About, Fill, Sentence};
-use crate::language::{Language, colour as colour_words};
+use crate::language::{Language, Prints, colour as colour_words};
 use ecad_model::objects::bom::Section;
 use ecad_model::objects::fields::FieldId;
 use std::collections::BTreeSet;

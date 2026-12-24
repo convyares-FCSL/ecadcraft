@@ -655,7 +655,7 @@ pub(super) fn revision_clash(ctx: &mut Ctx<'_, '_>, obj: Obj) -> Option<bool> {
 }
 
 /// The project's own data: each tree merges entry by entry and field by field (an entry's code, parent or
-/// descriptions changed on both sides differently is a conflict), the defaults field by field, the revision rows whole.
+/// description in one language changed on both sides differently is a conflict), the defaults field by field, the revision rows whole.
 pub(super) fn merge_project(
     ctx: &mut Ctx<'_, '_>, obj: Obj, a: &crate::Project, t: &crate::Project, s: &crate::Project, clash: Option<bool>,
 ) -> crate::Project {
@@ -710,6 +710,13 @@ pub(super) fn merge_list<I: Copy + Ord + std::fmt::Display>(
         let (x, y, z) = (find(a, id), find(t, id), find(s, id));
         let (key, name) =
             (format!("{what}.{id}"), format!("Project · {what} {}", y.as_ref().or(z.as_ref()).or(x.as_ref()).map_or("", |e| e.code.as_str())));
+        // Added on both sides ([`super::one_place`]): the same place, described on each.
+        let x = x.or_else(|| {
+            y.clone()
+                .zip(z.as_ref())
+                .filter(|(y, z)| y.code == z.code && y.parent == z.parent)
+                .map(|(y, _)| crate::ListEntry { descriptions: crate::Descriptions::new(), ..y })
+        });
         let (Some(x), Some(y), Some(z)) = (&x, &y, &z) else {
             out.extend(field(ctx, obj, &key, name, &x, &y, &z, &|e| {
                 e.as_ref().map_or_else(|| "(removed)".to_string(), |e| format!("\"{}\"", e.code))
@@ -725,22 +732,18 @@ pub(super) fn merge_list<I: Copy + Ord + std::fmt::Display>(
         };
         let code = field(ctx, obj, &format!("{key}.code"), format!("{name} · code"), &x.code, &y.code, &z.code, &|c| format!("\"{c}\""));
         let parent = field(ctx, obj, &format!("{key}.parent"), format!("{name} · parent"), &x.parent, &y.parent, &z.parent, &under);
-        let said = |d: &Vec<crate::ListDescription>| match d.as_slice() {
-            [] => "(none)".to_string(),
-            d => d.iter().map(|d| format!("\"{d}\"")).collect::<Vec<_>>().join(", "),
-        };
-        let descriptions = field(
-            ctx,
-            obj,
-            &format!("{key}.descriptions"),
-            format!("{name} · descriptions"),
-            &x.descriptions,
-            &y.descriptions,
-            &z.descriptions,
-            &said,
-        );
+        // Each language on its own: two branches that describe it in two languages keep both.
+        let mut descriptions = crate::Descriptions::new();
+        for l in <crate::Language as crate::Word>::ALL {
+            let word = crate::Word::word(*l);
+            let of = |e: &crate::ListEntry<I>| e.descriptions.get(l).cloned();
+            let what = format!("{name} \u{b7} description ({word})");
+            let v = field(ctx, obj, &format!("{key}.descriptions.{word}"), what, &of(x), &of(y), &of(z), &|d| shown_value(d.as_ref()));
+            descriptions.extend(v.map(|d| (*l, d)));
+        }
         out.push(crate::ListEntry { id, parent, code, descriptions });
     }
+    super::one_place::ask_whose_code(ctx, obj, what, [a, t, s], &mut out);
     out
 }
 

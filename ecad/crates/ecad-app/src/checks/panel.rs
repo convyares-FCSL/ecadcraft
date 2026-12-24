@@ -156,7 +156,8 @@ fn run_ignore(r: &Row, reason: Option<String>, back: bool) -> Option<Action> {
 /// The tab's state.
 #[derive(Debug)]
 pub struct ChecksPanel {
-    rows: Vec<Row>,
+    /// How many of the source's rows are open: they come first, the ignored ones after them.
+    open: usize,
     /// (project serial, list revision, filter, the language shown) the copy was taken at: the table keeps each row's
     /// words, so a new language copies it again.
     seen: Option<(u64, u64, BTreeSet<Kind>, &'static str)>,
@@ -190,7 +191,7 @@ impl Default for ChecksPanel {
         let mut table = ecad_widgets::table::Table::new("ecad.checks", tr!("cables.list.checks"));
         table.empty = crate::text::label(NO_PROBLEMS);
         Self {
-            rows: Vec::new(),
+            open: 0,
             seen: None,
             hidden: BTreeSet::new(),
             selected: None,
@@ -211,7 +212,7 @@ impl Default for ChecksPanel {
 impl ChecksPanel {
     /// The open rows shown now.
     pub fn rows(&self) -> &[Row] {
-        &self.rows
+        self.source.rows().get(..self.open).unwrap_or_default()
     }
 
     /// Errors and warnings among the rows shown (the shell's Checks pill).
@@ -221,10 +222,10 @@ impl ChecksPanel {
 
     /// The title of the tab: `Checks (5)`.
     pub fn title(&self) -> String {
-        if self.rows.is_empty() {
+        if self.open == 0 {
             crate::text::label(CHECKS_TAB).to_string()
         } else {
-            tr!("checks.panel.tab_count", tab = crate::text::label(CHECKS_TAB).to_string(), count = self.rows.len().to_string())
+            tr!("checks.panel.tab_count", tab = crate::text::label(CHECKS_TAB).to_string(), count = self.open.to_string())
         }
     }
 
@@ -252,29 +253,30 @@ impl ChecksPanel {
         let Some(list) = p.kept_checks() else { return };
         let mut all: Vec<Check> = list.rows().cloned().collect();
         all.extend(p.kept_reports().map(|o| o.checks()).unwrap_or_default());
-        let row = |check: Check, ignored: Option<String>| Row { locator: check.locator(doc), check, ignored };
-        let rows: Vec<Row> =
+        let mut places = ecad_model::naming::numbering::Places::new(doc);
+        let mut row = |check: Check, ignored: Option<String>| Row { locator: check.locator(&mut places), check, ignored };
+        let mut rows: Vec<Row> =
             ecad_electrical::checks::sort(doc, all).into_iter().filter(|c| !hidden.contains(&c.kind)).map(|c| row(c, None)).collect();
         // The ignored rows go to the table alone: no counter or card reads them.
         let mut ignored: Vec<_> = list.ignored().collect();
         ignored.extend(p.kept_reports().map(|o| o.ignored_checks()).unwrap_or_default());
         let order = ecad_electrical::checks::book_order(doc);
-        ignored.sort_by_key(|r| r.check.order_key(&order));
-        let mut listed = rows.clone();
-        listed.extend(ignored.into_iter().filter(|r| !hidden.contains(&r.check.kind)).map(|r| row(r.check, Some(r.reason.unwrap_or_default()))));
+        ignored.sort_by_cached_key(|r| r.check.order_key(&order));
         self.counts = (
             rows.iter().filter(|r| r.check.severity() == Severity::Error).count(),
             rows.iter().filter(|r| r.check.severity() == Severity::Warning).count(),
         );
+        let open = rows.len();
+        rows.extend(ignored.into_iter().filter(|r| !hidden.contains(&r.check.kind)).map(|r| row(r.check, Some(r.reason.unwrap_or_default()))));
         // The update map: a new project or Show filter rebuilds; otherwise only the rows that
         // appeared or went are patched.
         let same_view = self.seen.as_ref().is_some_and(|(s, _, h, l)| *s == serial && *h == hidden && *l == language);
-        let changed = self.source.set(&listed);
+        let changed = self.source.set(rows);
         let changed = if same_view { changed } else { ecad_widgets::table::Changed::All };
         self.table.update(&self.source, changed.clone());
         self.last_change = Some(changed);
-        self.rows = rows;
-        if self.selected.is_some_and(|i| i >= self.rows.len()) {
+        self.open = open;
+        if self.selected.is_some_and(|i| i >= open) {
             self.selected = None;
         }
         self.seen = Some((serial, revision, hidden, language));
@@ -407,7 +409,7 @@ impl ChecksPanel {
     /// Show row `key` on its page, and mark it picked.
     fn goto(&mut self, key: crate::checks::list::CheckKey) -> Option<Action> {
         let r = self.source.row(key)?;
-        self.selected = self.rows.iter().position(|x| x == r);
+        self.selected = self.source.place(key).filter(|i| *i < self.open);
         Some(Action::GotoCheck(Box::new(r.check.clone())))
     }
 

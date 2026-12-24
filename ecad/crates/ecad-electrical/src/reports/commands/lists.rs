@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Access, Cx, Generic, Io, Outcome, Pages};
 use crate::error::CmdError;
-use crate::language::Language;
+use crate::language::{Language, Prints};
 use crate::reports::kept::{BomColumn, BomField, ReportModels, WireColumn};
 use crate::reports::{self, Group, ReportColumn, Row, Table};
 use ecad_model::{CableId, DeviceId, Document, LoosePartId, WireId, Word};

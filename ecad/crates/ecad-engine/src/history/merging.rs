@@ -574,6 +574,11 @@ pub(crate) fn preview(prep: &Prepared, plan: &Plan) -> MergePreview {
         ),
         (None, true) => "The Checks tab lists what the merge leaves to check.".to_string(),
     };
+    let after = if plan.joined.is_empty() || plan.problem.is_some() || !plan.unanswered.is_empty() {
+        after
+    } else {
+        format!("{} is on both branches: the merge makes one of the two. {after}", plan.joined.join(", "))
+    };
     MergePreview {
         from: s.source_name.clone(),
         into: s.target_name.clone(),

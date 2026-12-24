@@ -15,7 +15,7 @@ use ecad_model::objects::plc::{ChannelKind, Signal};
 use ecad_model::{DeviceId, Document, PageId, Subject};
 
 use crate::checks::{Fix, Object, Sentence};
-use crate::language::Language;
+use crate::language::{Language, Prints};
 use crate::plc::rack::{CardType, RackRef};
 use crate::plc::{CardData, ChannelCounts, ChannelState, PlcFix, RackData, kept::Plc};
 

@@ -269,6 +269,9 @@ pub struct Plan {
     pub ignored: Vec<String>,
     /// Why Make them one is not offered, per tag conflict ID.
     pub unavailable: BTreeMap<String, String>,
+    /// The locations and functions of one code on both sides that the merge makes one entry, by their full
+    /// designations; what is under one named here is not named again.
+    pub joined: Vec<String>,
     /// Provisional tags of the source given the next provisional number.
     pub provisional_renumbered: usize,
 }
