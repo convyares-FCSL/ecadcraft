@@ -1,5 +1,6 @@
 //! This feature's commands.
 
+pub mod custom;
 pub mod defaults;
 pub mod styles;
 pub mod text;

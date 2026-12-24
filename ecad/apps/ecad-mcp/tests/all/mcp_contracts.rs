@@ -443,6 +443,26 @@ fn a_project_opened_read_only_refuses_writes_even_with_the_write_flag() {
     assert_eq!(second.ok("ecad_project", json!({}))["writes"], json!(false));
 }
 
+#[test]
+fn a_file_of_another_version_is_refused_in_words_and_left_as_it_was() {
+    let dir = TempDir::new("other-version");
+    let path = dir.file("newer.ecad");
+    drop(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+    let newer = ecad_file::SCHEMA_VERSION + 1;
+    {
+        let store = ecad_file::Store::open(std::path::Path::new(&path), true).unwrap();
+        let mut w = store.writer().unwrap();
+        w.set_meta("schema_version", &json!(newer)).unwrap();
+        w.commit().unwrap();
+    }
+    let bytes = std::fs::read(&path).unwrap();
+    for write in [true, false] {
+        let e = EcadMcp::open(&path, Options { write, agent: None }).err().expect("refused");
+        assert!(e.contains(&format!("a newer ECAD in file version {newer}")), "{e}");
+    }
+    assert!(std::fs::read(&path).unwrap() == bytes, "the file is kept as it was");
+}
+
 // ---------- the canvas's own commands ----------
 
 #[test]

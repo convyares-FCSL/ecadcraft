@@ -26,12 +26,12 @@ pub const SIX: [&str; 6] = ["rev", "date", "description", "drawn", "checked", "a
 /// The dates of the checker's and the approver's signature, `YYYY-MM-DD` like `date`. A project's column list names
 /// them (`checked_date:Validation date`); they are no custom fields.
 pub const ROLE_DATES: [&str; 2] = ["checked_date", "approved_date"];
-/// The old key prefix of revision properties (reserved on the project).
+/// The key prefix of revision properties (reserved on the project).
 pub const PREFIX: &str = ecad_model::document::project::REVISIONS_KEY;
 /// The field set by issuing.
 pub(crate) const ISSUED: &str = "issued";
 /// The field set by issuing through a release: the release folder, relative to
-/// the project file's folder (absolute on another drive). Unknown to older builds, which skip it.
+/// the project file's folder (absolute on another drive).
 pub const RELEASED: &str = "released";
 /// Most revisions a project may hold (a bound on hostile files).
 pub const MAX_REVISIONS: usize = ecad_model::document::project::MAX_REVISIONS;

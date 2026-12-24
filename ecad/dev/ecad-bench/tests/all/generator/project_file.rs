@@ -73,7 +73,7 @@ fn writing_over_a_stale_file_regenerates_it() {
     let tmp = dir("stale");
     let d = tmp.path();
     let path = d.join("tiny-lean.ecad");
-    // Something else from an older build at the bench's file name.
+    // Something else at the bench's file name.
     let g = generate(TINY, Variant::Lean).unwrap();
     std::fs::write(&path, b"{\"stale\": true}\n").unwrap();
     ecad_bench::container::write(&g, &path).unwrap();

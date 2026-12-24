@@ -545,6 +545,9 @@ pub(crate) fn plan_style(doc: &Document, ids: &mut IdAllocator, cat: &Catalogue,
     let (fields, row) = potential_ids(doc, cat, fields(doc, cat, edit.fields)?)?;
     if edit.new {
         let name = name.filter(|n| is_name(n)).ok_or(CmdError::refused(STYLE_NEEDS_NAME))?;
+        if styles::custom::offered(cat) && styles::custom::is_word(&name) {
+            return Err(CmdError::refused(super::custom::RESERVED));
+        }
         if !ecad_model::registry::styles::called(doc, cat, &name).is_empty() {
             return Err(CmdError::refused(format!("A {} is already called {name:?}; choose another name.", cat.one.to_lowercase())));
         }
@@ -580,6 +583,9 @@ pub(crate) fn plan_style(doc: &Document, ids: &mut IdAllocator, cat: &Catalogue,
     if let Some(n) = rename {
         if !is_name(n) {
             return Err(CmdError::refused(STYLE_NEEDS_NAME));
+        }
+        if styles::custom::offered(cat) && styles::custom::is_word(n) {
+            return Err(CmdError::refused(super::custom::RESERVED));
         }
         if id.is_builtin() {
             return Err(CmdError::refused("A built-in style keeps its name; make a new style from it (`new`, `copy_of`) instead."));
@@ -734,6 +740,9 @@ pub(crate) fn plan_promote_style(doc: &Document, cat: &Catalogue, id: &StyleRef)
         return Err(CmdError::refused(
             "A built-in style is in every standard; set its fields at standard level instead (setstyle … layer: \"standard\").",
         ));
+    }
+    if ecad_model::registry::styles::is_custom(doc, cat, id) {
+        return Err(CmdError::refused("These are one object's own values; save them as a type first (`customtype` with `save_as`)."));
     }
     if ecad_model::registry::styles::record(doc, StyleLayer::Standard, cat.catalogue, id).is_some() {
         return Err(CmdError::refused(format!("{} is already in the standard.", ecad_model::registry::styles::name(doc, cat, id))));

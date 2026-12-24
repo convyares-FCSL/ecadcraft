@@ -81,15 +81,15 @@ impl ReportModels {
         wire_types::table(rows).with_names(wire_types::WireTypeColumn::ALL, &self.field_names)
     }
 
-    /// The cable report as a table; `Manufacturer`, `Length` and `Designation` follow when any cable
+    /// The cable report as a table; `Manufacturer` and `Length` follow when any cable
     /// has them. Cables not drawn are listed; see
     /// [`ReportModels::cable_table_with`].
     pub fn cable_table(&self) -> Table {
         self.cable_table_with(true)
     }
 
-    /// The columns of the cable report, in order: the nine every report has, then `Manufacturer`, `Length` and
-    /// `Designation` when any listed cable has them, then `Glands`, `Shield`, `Planned from` and `Planned to`
+    /// The columns of the cable report, in order: the nine every report has, then `Manufacturer` and `Length`
+    /// when any listed cable has them, then `Glands`, `Shield`, `Planned from` and `Planned to`
     /// when any has them, and `Drawn` when one is not drawn.
     pub fn cable_columns(&self, include_not_drawn: bool) -> Vec<CableColumn> {
         let rows = self.cables_listed(include_not_drawn);

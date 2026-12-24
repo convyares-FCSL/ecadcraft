@@ -201,7 +201,7 @@ fn merge_ignored([a, t, s]: [&Ignored; 3]) -> Ignored {
     all.into_iter().filter_map(|f| if t.get(f) == a.get(f) { s.get(f) } else { t.get(f) }.map(|i| (f.clone(), i.clone()))).collect()
 }
 
-/// Merge the typed BOM orders (`[ancestor, target, source]`), each row's on its own.
+/// Merge the BOM orders (`[ancestor, target, source]`), each row's on its own.
 fn merge_orders(ctx: &mut Ctx<'_, '_>, obj: Obj, sides: [&BomOrders; 3]) -> BomOrders {
     let mut out = BomOrders::new();
     for row in sides.iter().flat_map(|x| x.keys()).collect::<BTreeSet<_>>() {
@@ -209,7 +209,7 @@ fn merge_orders(ctx: &mut Ctx<'_, '_>, obj: Obj, sides: [&BomOrders; 3]) -> BomO
         // The whole row names the conflict, so an answer finds it again.
         let id = format!("bom_order.{row:?}");
         let what = format!("BOM \u{b7} Order qty of {}", row.part.words());
-        let v = field(ctx, obj, &id, what, &a, &t, &s, &|x| opt_text(x, |o| o.order.text(row.part.metres())));
+        let v = field(ctx, obj, &id, what, &a, &t, &s, &|x| opt_text(x, |o| o.text(row.part.metres())));
         out.extend(v.map(|o| (row.clone(), o)));
     }
     out
@@ -783,6 +783,7 @@ pub(crate) fn style_words(catalogue: crate::objects::styles::StyleCatalogue, id:
     };
     match record.and_then(|r| r.name.as_ref()).map(|n| n.as_str()) {
         Some(n) => format!("{kind} \"{n}\""),
+        None if record.is_some_and(|r| !r.kind.is_listed()) => format!("{kind} {}", crate::registry::styles::CUSTOM),
         None => format!("{kind} {id}"),
     }
 }

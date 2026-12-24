@@ -471,8 +471,6 @@ pub struct Cable {
     #[serde(default, skip_serializing_if = "m::CableEnds::is_empty")]
     pub ends: Box<m::CableEnds>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub designation: Option<m::CableDesignation>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub type_text: Option<m::document::doc::cable::CableTypeText>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub type_cores: Option<m::objects::styles::cable::CoreOffer>,
@@ -566,8 +564,7 @@ pub enum LengthUnit {
 }
 
 /// Project settings. `tag_padding` and `tag_prefixes` are
-/// left out while they hold their defaults, so a project that never changes them is written
-/// exactly as before; a file that sets them is refused by older builds.
+/// left out while they hold their defaults.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectSettings {
@@ -585,8 +582,7 @@ pub struct ProjectSettings {
     /// The busbar tag prefix, written only when the project chose one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub busbar_prefix: Option<m::naming::prefix::TagPrefix>,
-    /// Wire numbering and potential defaults: left out at its default, so a
-    /// project that never changes them is written exactly as before.
+    /// Wire numbering and potential defaults: left out at its default.
     #[serde(default, skip_serializing_if = "is_default_wiring")]
     pub wiring: WiringSettings,
     /// Written only when the project chose a sheet.
@@ -678,6 +674,9 @@ pub struct PotentialDef {
     /// Left out when not typed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fed_by: Option<DeviceId>,
+    /// Left out when not typed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<m::connectivity::wiring::PotentialText>,
 }
 
 /// Wiring settings. `colour_style` is left out at its default; the label height, rule
@@ -739,6 +738,7 @@ impl From<&m::connectivity::wiring::WiringSettings> for WiringSettings {
                     checked: p.checked,
                     kind: p.kind,
                     fed_by: p.fed_by,
+                    description: p.description.clone(),
                 })
                 .collect(),
             colour_style: w.colour_style,
@@ -800,6 +800,7 @@ impl From<WiringSettings> for m::connectivity::wiring::WiringSettings {
                     checked: p.checked,
                     kind: p.kind,
                     fed_by: p.fed_by,
+                    description: p.description,
                 })
                 .collect(),
             colour_style: w.colour_style,
@@ -850,7 +851,7 @@ pub enum TxKind {
     Undo(TxId),
     Redo(TxId),
     /// A merge: `{"merge": {"source": hex, "source_head": {seq, chain},
-    /// "ancestor": {branch, seq, chain}}}`. An older reader refuses the unknown kind.
+    /// "ancestor": {branch, seq, chain}}}`.
     Merge(MergeKind),
 }
 
@@ -1106,8 +1107,8 @@ pub enum Op {
     /// The Order qty of a BOM row typed, changed or cleared (`null`: worked out); the model's strict records.
     SetBomOrder {
         row: Box<m::objects::bom::BomRowId>,
-        before: Option<m::objects::bom::BomOrder>,
-        after: Option<m::objects::bom::BomOrder>,
+        before: Option<m::objects::bom::OrderQty>,
+        after: Option<m::objects::bom::OrderQty>,
     },
     /// A finding ignored, its reason changed, or put back (`null`: not ignored); the model's strict records.
     SetIgnore {
@@ -1439,7 +1440,6 @@ impl From<&m::Cable> for Cable {
             part: c.part.clone(),
             length: c.length,
             ends: c.ends.clone(),
-            designation: c.designation.clone(),
             type_text: c.type_text.clone(),
             type_cores: c.type_cores.clone(),
             form: c.form,
@@ -1829,7 +1829,6 @@ impl From<Cable> for m::Cable {
             part: c.part,
             length: c.length,
             ends: c.ends,
-            designation: c.designation,
             type_text: c.type_text,
             type_cores: c.type_cores,
             form: c.form,

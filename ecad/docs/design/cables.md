@@ -104,7 +104,7 @@ only turns its shapes into entities. The reasons behind its shape:
   straight tail per core, entered through a quarter bend capped at half the core pitch, so close
   cores never overlap.
 - **A label box on the trunk** shows the tag (or `?` for an unnamed cable, so it shows on a plot),
-  then the designation and the type when present.
+  then the type when present.
 - **Labels at the tail start.** In fan view each tail shows its core label and then its wire number,
   separated by a gap, reading left to right or bottom to top. In traditional view the core label sits
   just past the slash crossing, along the wire.

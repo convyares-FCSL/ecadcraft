@@ -1,4 +1,4 @@
-//! What a potential follows, whether it is left out of the checks and a split-phase supply are shown by name in the
+//! What a potential follows, its description, whether it is left out of the checks and a split-phase supply are shown by name in the
 //! Readable view of the transaction that sets them, with what a release's record says was left out; the Raw view is the
 //! stored bytes.
 
@@ -21,6 +21,7 @@ fn a_potentials_choices_and_what_a_release_left_out_are_shown_raw_and_readable()
     let split = Supply::Ac1 { line_to_neutral: Volts(120.0), line_to_line: Some(Volts(240.0)), frequency: Some(Hertz(60.0)) };
     let p = after.wiring.potentials.first_mut().unwrap();
     (p.supply, p.follows_incoming, p.checked) = (Some(split), true, false);
+    p.description = ecad_model::connectivity::wiring::PotentialText::new("55-0-55, centre tapped").ok();
     let info = l.document().project().clone();
     let mut released = info.clone();
     let left = ChecksLeftOut { potentials: [p.name.clone()].into_iter().collect(), ..ChecksLeftOut::default() };
@@ -38,7 +39,14 @@ fn a_potentials_choices_and_what_a_release_left_out_are_shown_raw_and_readable()
     let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
     let text = readable["ok"]["decoded"].to_string();
     let not_checked = format!("\"potentials\":[\"{name}\"]");
-    for want in ["\"checked\":false", "\"follows_incoming\":true", "\"line_to_line\":240", "\"line_to_neutral\":120", not_checked.as_str()] {
+    for want in [
+        "\"checked\":false",
+        "\"follows_incoming\":true",
+        "\"line_to_line\":240",
+        "\"line_to_neutral\":120",
+        not_checked.as_str(),
+        "\"description\":\"55-0-55, centre tapped\"",
+    ] {
         assert!(text.contains(want), "{want} in the readable record: {text}");
     }
     let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));

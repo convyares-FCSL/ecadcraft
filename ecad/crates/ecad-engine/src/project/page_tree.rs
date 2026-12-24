@@ -26,7 +26,7 @@ pub struct PageRow {
     /// Its folder depth (0 at the top level) and folder.
     pub depth: usize,
     pub folder: Option<ecad_model::FolderId>,
-    /// Another page is shown with the same number (only from old data).
+    /// Another page is shown with the same number.
     pub duplicate: bool,
 }
 

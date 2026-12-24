@@ -1529,22 +1529,22 @@ fn hostile_values_are_refused_by_the_command_and_ignored_from_a_file() {
     }
 }
 
-// ---------------------------------------------------------------- old files
+// ---------------------------------------------------------------- no rating data
 
 /// The golden project (written with no rating data) opens with no new transaction, no rating rows, no
 /// rated subjects, `rating.table` none, and saves back to a file that reopens equal.
 #[test]
-fn an_old_file_opens_unchanged_with_no_rating_rows() {
+fn a_project_with_no_rating_data_opens_unchanged_with_no_rating_rows() {
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ecad-file/tests/golden/project.ecad");
     let dir = std::env::temp_dir().join(format!("t057 alt ä {}", ecad_store::disk::unique()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("old project.ecad");
+    let path = dir.join("golden project.ecad");
     std::fs::copy(&src, &path).unwrap();
     let before = std::fs::read(&path).unwrap();
     let mut h = reopen(&path.display().to_string(), 5727);
     let head = h.head();
     let doc = h.doc();
-    assert_eq!(all_rating_rows(&mut h), 0, "no rating rows in an old file");
+    assert_eq!(all_rating_rows(&mut h), 0, "no rating rows");
     let v = h.run("ratings", json!({})).unwrap();
     assert_eq!(v["total"], 0, "{v}");
     let d = h.run("defaults", json!({})).unwrap().to_string();

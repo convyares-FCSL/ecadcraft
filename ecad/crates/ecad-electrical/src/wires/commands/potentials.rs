@@ -319,6 +319,7 @@ pub(crate) fn potential_ref(doc: &Document, name: &str) -> Result<(PotentialId, 
         checked: true,
         kind: None,
         fed_by: None,
+        description: None,
     });
     Ok((id, Some(Op::SetProjectSettings { before: settings.clone(), after })))
 }

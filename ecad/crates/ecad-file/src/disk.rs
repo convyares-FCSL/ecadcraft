@@ -24,12 +24,8 @@ use super::store::{Store, StoreError};
 /// Why a project cannot be saved to its own file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReadOnly {
-    /// Damage was found on open at the build's own format version; the file is preserved as it
-    /// is (see the open report).
+    /// Damage was found on open; the file is preserved as it is (see the open report).
     Damaged,
-    /// The file is of another format version: `file` is its `schema_version`, `build` this
-    /// build's. Read-only whatever replay found; not damage.
-    OtherFormat { file: u64, build: u64 },
     /// Another session is editing the file (it holds the writer lock).
     Locked {
         /// What that session recorded about itself; always `None` where the system cannot show
@@ -59,10 +55,6 @@ impl std::fmt::Display for ReadOnly {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ReadOnly::Damaged => f.write_str("the file is damaged and is kept exactly as it is"),
-            ReadOnly::OtherFormat { file, .. } => {
-                f.write_str(&crate::project::format_note(*file).unwrap_or_else(|| "another format version".to_string()))?;
-                f.write_str(", and is kept exactly as it is")
-            }
             ReadOnly::Locked { holder } => {
                 write!(f, "another session is editing it{}; {JUST_ENDED}", holder_text(holder.as_deref()))
             }
@@ -121,7 +113,7 @@ pub enum DiskError {
 }
 
 /// Why a file on disk could not be opened at all: the variants are the person's choices (find the file, ask
-/// for access, use another build, give up on a damaged file).
+/// for access, use the ECAD that saved it, give up on a damaged file).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum OpenFailure {
     /// There is no file at the path.
@@ -130,8 +122,7 @@ pub enum OpenFailure {
     /// The container did not open: access refused, held by another process, or damaged.
     #[error("{0}")]
     Store(#[from] StoreError),
-    /// The container opened but the project in it did not: damaged, or another format version this build
-    /// cannot read to its head.
+    /// The container opened but the project in it did not: damaged, or of another version.
     #[error("{0}")]
     Project(#[from] OpenError),
 }
@@ -140,7 +131,7 @@ fn show(p: &Path) -> String {
     p.display().to_string()
 }
 
-/// A version 2 project opened from disk.
+/// A project opened from disk.
 #[derive(Debug)]
 pub struct OpenedDisk {
     pub project: DiskProject,
@@ -150,7 +141,7 @@ pub struct OpenedDisk {
     pub reclaimed_lock: Option<String>,
 }
 
-/// A version 2 project file on disk, with its writer lock.
+/// A project file on disk, with its writer lock.
 #[derive(Debug)]
 pub struct DiskProject {
     path: PathBuf,
@@ -226,7 +217,7 @@ fn holder_text(holder: Option<&str>) -> String {
 }
 
 impl DiskProject {
-    /// Open the version 2 project file at `path`. `seed` seeds IDs allocated after opening.
+    /// Open the project file at `path`. `seed` seeds IDs allocated after opening.
     ///
     /// # Errors
     /// [`DiskError::Open`] with its [`OpenFailure`]: no file, a container that does not open, or a project
@@ -260,7 +251,7 @@ impl DiskProject {
         let store = match Store::open(path, lock.is_some()) {
             Ok(s) => s,
             Err(StoreError::Busy) if lock.is_some() => {
-                // redb's lock is held by a process without ours (an older build, or a tool).
+                // redb's lock is held by a program that does not take ours (a tool).
                 lock = None;
                 read_only = Some(ReadOnly::Locked { holder: None });
                 Store::open(path, false).map_err(|e| open_err(e.into()))?
@@ -281,10 +272,7 @@ impl DiskProject {
             }
         };
         let Opened { mut project, ledger, report, unknown_words } = Project::open(store, seed, writer).map_err(|e| open_err(e.into()))?;
-        // The version first: an older or newer file is never "damaged", and never writable.
-        if report.schema_version != crate::SCHEMA_VERSION {
-            read_only = read_only.or(Some(ReadOnly::OtherFormat { file: report.schema_version, build: crate::SCHEMA_VERSION }));
-        } else if report.damage.is_some() {
+        if report.damage.is_some() {
             read_only = read_only.or(Some(ReadOnly::Damaged));
         }
         if !unknown_words.is_empty() {

@@ -493,9 +493,9 @@ fn order_row(c: ecad_model::DeviceId) -> Box<ecad_model::objects::bom::BomRowId>
     Box::new(BomRowId { section: Section::Parts, group: BomGroup::Project, part })
 }
 
-fn order() -> ecad_model::objects::bom::BomOrder {
-    use ecad_model::objects::bom::{BomOrder, OrderQty, Total};
-    BomOrder { order: OrderQty::parse("2", false).unwrap(), typed_for: Total::new(1000) }
+fn order() -> ecad_model::objects::bom::OrderQty {
+    use ecad_model::objects::bom::{OrderAmount, OrderQty, Total, TypedOrder};
+    OrderQty::Typed(TypedOrder { amount: OrderAmount::parse("2", false).unwrap(), typed_for: Total::new(1000) })
 }
 
 /// A finding about device `d`.

@@ -1,18 +1,38 @@
-//! What a person does about buying, on the demo: chooses how the BOM is made in **BOM setup**, types an Order qty on a row
-//! of the Parts list, and takes something off the BOM with its tick **Include in BOM** (docs/user/reports.md, "How it is
+//! What a person does about buying, on the demo: chooses how the BOM is made in **BOM setup**, picks or types an Order qty on a
+//! row of the Parts list, and takes something off the BOM with its tick **Include in BOM** (docs/user/reports.md, "How it is
 //! bought").
 
 use ecad_app::reports::bom_setup as setup;
 use ecad_app::shell::ListsView;
-use ecad_electrical::defaults::bom::OrderBy;
+use ecad_electrical::defaults::bom::CablesOnBom;
 use ecad_electrical::reports::bom::Setup;
 use ecad_widgets::table::{Cell, ColumnId, TableSource as _};
 use eframe::egui::Key;
 use serde_json::{Value, json};
 
+use crate::canvas::mouse::{Deltas, shot};
 use crate::common::{get_by_key, has_key};
 use crate::pages::project_panel::{doc, head};
 use crate::shell::on_the_demo::{H, demo};
+
+/// The demo in a window whose frames can be drawn as pictures.
+fn demo_drawn(deltas: &Deltas) -> (tempfile::TempDir, H) {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = crate::checks::ui::demo_file(tmp.path());
+    let mut h = crate::common::harness(crate::common::Opts::new().size(1920.0, 1080.0).deltas(Some(deltas.clone())));
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(4);
+    (tmp, h)
+}
+
+/// The frame as `name` in the folder `ECAD_TESTER_SHOTS` names, if it is set.
+fn picture(h: &H, deltas: &Deltas, name: &str) {
+    if let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS") {
+        shot(h, deltas, &std::path::Path::new(&dir).join(name));
+    }
+}
 
 fn run(h: &mut H, id: &str, params: Value) -> Value {
     let r = h.state_mut().cad.run(id, params).unwrap_or_else(|e| panic!("{id}: {e}"));
@@ -46,45 +66,98 @@ fn cell(h: &H, pn: &str, name: &str) -> Cell {
     h.state().dialogs.reports.as_ref().unwrap().list.parts.source.cell(k, c)
 }
 
-fn type_order(h: &mut H, pn: &str, text: &str) {
+/// Opens the list of `pn`'s Order qty, typing `text` on the cell when there is any.
+fn open_order(h: &mut H, pn: &str, text: &str) {
     let (k, c) = at(h, pn, "Order qty");
     let p = &mut h.state_mut().dialogs.reports.as_mut().unwrap().list.parts;
-    assert!(p.table.start_edit(&p.source, k, c), "an order is typed on its row");
-    p.table.edit.as_mut().unwrap().text = text.into();
-    h.run_steps(2);
+    p.table.selection.set([k]);
+    p.table.cursor_col = Some(c);
+    let id = p.table.id();
+    h.ctx.memory_mut(|m| m.request_focus(id));
+    h.run_steps(3);
+    if text.is_empty() {
+        h.key_press(Key::Enter);
+    }
+    for t in text.chars() {
+        h.event(eframe::egui::Event::Text(t.to_string()));
+        h.run_steps(3);
+    }
+    h.run_steps(6);
+}
+
+fn pick_order(h: &mut H, pn: &str, value: &str) {
+    open_order(h, pn, "");
+    click(h, &format!("Edit Order qty.{value}"));
+}
+
+fn type_order(h: &mut H, pn: &str, text: &str) {
+    open_order(h, pn, text);
     h.key_press(Key::Enter);
     h.run_steps(8);
 }
 
+fn order_of(h: &H, pn: &str) -> String {
+    match cell(h, pn, "Order qty") {
+        Cell::Input(t) => t,
+        c => panic!("{c:?}"),
+    }
+}
+
 #[test]
-fn the_bom_is_set_up_in_its_dialog_and_an_order_is_typed_on_its_row() {
-    let (_tmp, mut h, _) = demo("bom-orders");
-    let item = run(&mut h, "bomitem", json!({"description": "Terminal marker", "part_number": "TM-8", "qty": 8, "pack": "1, 5, 10"}))["item"].clone();
+fn a_pack_size_is_picked_on_the_row_and_an_order_typed_there_is_kept() {
+    let deltas = Deltas::default();
+    let (_tmp, mut h) = demo_drawn(&deltas);
+    let item =
+        run(&mut h, "bomitem", json!({"description": "Terminal marker", "part_number": "TM-8", "qty": 12, "pack": "1, 5, 10"}))["item"].clone();
+    let qty = |h: &mut H, n: u32| {
+        run(h, "bomitem", json!({"item": item, "set": {"qty": n}}));
+        h.run_steps(8);
+    };
     h.state_mut().show_project_tab(ListsView::Reports);
     h.run_steps(8);
-    assert_eq!(cell(&h, "TM-8", "Order qty"), Cell::Input("8".into()));
+    assert_eq!(order_of(&h, "TM-8"), "12", "sold singly");
 
+    open_order(&mut h, "TM-8", "");
+    picture(&h, &deltas, "packs-list.png");
+    h.key_press(Key::Escape);
+    h.run_steps(4);
+    pick_order(&mut h, "TM-8", "packs of 5");
+    assert_eq!(order_of(&h, "TM-8"), "3 packs of 5");
+    picture(&h, &deltas, "packs-before.png");
+    // The design needs more: the packs are counted again, and nothing is marked.
+    qty(&mut h, 21);
+    assert_eq!(order_of(&h, "TM-8"), "5 packs of 5");
+    assert_eq!(cell(&h, "TM-8", "Qty"), Cell::read("21"));
+    picture(&h, &deltas, "packs-after.png");
+
+    // A number typed is the person's own, also when a pack has that size; the Qty beside it says when it changed.
+    type_order(&mut h, "TM-8", "10");
+    assert_eq!(order_of(&h, "TM-8"), "10");
+    qty(&mut h, 8);
+    assert_eq!(order_of(&h, "TM-8"), "10");
+    assert!(matches!(cell(&h, "TM-8", "Qty"), Cell::Badge(t, _) if t == "8 (was 21)"), "{:?}", cell(&h, "TM-8", "Qty"));
+    // The same typed again says that it is still right.
+    type_order(&mut h, "TM-8", "10");
+    assert_eq!(cell(&h, "TM-8", "Qty"), Cell::read("8"));
+    type_order(&mut h, "TM-8", "packs of 5");
+    assert_eq!(order_of(&h, "TM-8"), "2 packs of 5");
+    pick_order(&mut h, "TM-8", "");
+    assert_eq!(order_of(&h, "TM-8"), "8", "as worked out");
+}
+
+#[test]
+fn the_bom_is_set_up_in_its_dialog() {
+    let (_tmp, mut h, _) = demo("bom-setup");
+    h.state_mut().show_project_tab(ListsView::Reports);
+    h.run_steps(8);
     let before = head(&mut h);
     click(&mut h, ecad_app::reports::panel::SETUP);
-    choose(&mut h, setup::ORDER, "Packs, where sizes are known");
+    choose(&mut h, setup::CABLES, "All");
     assert_eq!(head(&mut h), before, "nothing is written until it is used");
     click(&mut h, setup::OK);
     assert!(!has_key(&h, setup::OK), "the dialog closes");
     assert_eq!(head(&mut h), before + 1, "one transaction");
-    assert_eq!(Setup::of(&doc(&mut h)).order, OrderBy::Packs);
-    h.run_steps(8);
-    assert_eq!(cell(&h, "TM-8", "Order qty"), Cell::Input("1 pack of 10".into()));
-
-    type_order(&mut h, "TM-8", "1 pack of 5 + 3 each");
-    assert_eq!(cell(&h, "TM-8", "Order qty"), Cell::Input("1 pack of 5 + 3 each".into()));
-    // The design needs more: the order stays, and the Qty beside it says that it changed.
-    run(&mut h, "bomitem", json!({"item": item, "set": {"qty": 12}}));
-    h.run_steps(8);
-    assert_eq!(cell(&h, "TM-8", "Order qty"), Cell::Input("1 pack of 5 + 3 each".into()));
-    assert!(matches!(cell(&h, "TM-8", "Qty"), Cell::Badge(t, _) if t.contains("12") && t.contains('8')), "{:?}", cell(&h, "TM-8", "Qty"));
-    // Emptied, it is worked out again.
-    type_order(&mut h, "TM-8", "");
-    assert_eq!(cell(&h, "TM-8", "Order qty"), Cell::Input("1 pack of 10 + 2 each".into()));
+    assert_eq!(Setup::of(&doc(&mut h)).cables, CablesOnBom::All);
 }
 
 /// Properties has one BOM row for a cable, a device's part and an item: **Include in BOM**.

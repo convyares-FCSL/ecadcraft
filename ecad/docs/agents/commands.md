@@ -67,6 +67,12 @@ with `set` (the devices that took the value) and `conflicts` (each with `device`
 `proposed` and `all_symbols`). Commands with several outcomes say which in `how` (`ecaddelete`,
 `userfield`, `renumber` and `finalise`: `preview`, `renumbered` or `unchanged`, …).
 
+## Values for one cable, wire or gland
+
+Where a type is named (`cableedit`'s `cable_type` and `from`/`to` `gland`, `category`'s `value`) the word `custom` gives that
+one object values of its own. `customtype` types them (`fields`, by the keys `styles` lists for the catalogue), answers them
+with no `fields`, and keeps them as a named type with `save_as`. A value left out gives no result and no check.
+
 ## Report rows
 
 `bom`, `wirelist`, `wiretypes` and `cablelist` answer a page of rows (`rows`, `total`, `flagged`, and `next` while more
@@ -85,10 +91,11 @@ headers, so the keys and the cells always line up.
   known), `over`, `from_devices`, `to_devices`, `slashes` (each slash in book order: `representation`, `page`, `at`
   such as `2/D1`, and `cores`, the cores it shows); cells `tag`, `type`, `cores` (a number), `from_location`,
   `to_location`, `used_text`, `spare_text`, `from`, `to`, then the optional columns the listed cables have:
-  `maker`, `length`, `designation`, `glands` (each end's gland size, picked or chosen), `shield`, `planned_from`, `planned_to`, `drawn`.
+  `maker`, `length`, `glands` (each end's gland size, picked or chosen), `shield`, `planned_from`, `planned_to`, `drawn`.
 - **`bom`:** ids `devices`, `entries` (and `accessory` with `strip`, `kit` in the nested layout); cells
   `location` (grouped by location) or `locations` (grouped by part), `qty` (a number), `unit`, `tags`, `line`
   (nested layout), `description`, `maker`, `part_number`, `article_number` (when shown), then one
   `rating.<word>` per rating column. `order` is the Order qty as it prints, `pack` the sizes it is sold in, and `row`
-  names the row for `bomorder` (left out on a row that cannot take an order). `consumable` is `yes` on a row of the Consumables; a row cut from
+  names the row for `bomorder` (left out on a row that cannot take an order), whose `order` is a pack size (`packs of 5`) or an order of
+  your own (`14`). `consumable` is `yes` on a row of the Consumables; a row cut from
   stock counts pieces in `qty`, with `stock_length` (metres) and `cut_lengths`.

@@ -235,9 +235,7 @@ fn fixture(h: &mut Harness<'static, App>, right: bool) -> (String, Vec<String>) 
     }
     let r = h.state_mut().cad.run("cableslash", json!({"from": [58, -3], "to": [62, 18], "tag": "C1"})).unwrap();
     let cable = r["cable"].as_str().unwrap().to_string();
-    for (k, v) in [("designation", "MOTOR M1"), ("type", "4/C #10")] {
-        h.state_mut().cad.run("setprop", json!({"cable": cable, "key": k, "value": v})).unwrap();
-    }
+    h.state_mut().cad.run("setprop", json!({"cable": cable, "key": "type", "value": "4/C #10"})).unwrap();
     assert!(h.state_mut().zoom_to_drawing(), "zoom to the drawing");
     h.state_mut().cad.session.set_selection(Vec::new());
     h.run_steps(3);

@@ -19,6 +19,23 @@ fn words(r: &Value) -> Vec<&str> {
     r["inherited"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default()
 }
 
+/// Who a cable is bought from, its number there and its pack sizes are typed in its panel (Wiring ▸ Cables), like the
+/// rest of its part.
+#[test]
+fn a_cables_supplier_and_pack_are_typed_in_its_panel() {
+    let (_tmp, mut h, _) = demo("cable-supplier-typed");
+    let k = super::custom::at_w01(&mut h);
+    for (key, text) in [("supplier", "Cable Shop"), ("article_number", "CS-4G15"), ("pack", "50, 100")] {
+        super::custom::type_in(&mut h, &format!("ecad.project.detail.part.0.{key}"), text);
+    }
+    let d = doc(&mut h);
+    assert_eq!(cables::supplier_of(&d, k), ("Cable Shop".into(), "CS-4G15".into()));
+    let copy = ecad_app::cables::editor::copy(&d, k);
+    assert_eq!(copy.values.get(&CableField::Pack).map(|v| v.0.as_str()), Some("50, 100"));
+    // The panel shows what is stored.
+    assert_eq!(copy.values.get(&CableField::Supplier).map(|v| v.0.as_str()), Some("Cable Shop"));
+}
+
 #[test]
 fn a_cable_inherits_its_type_s_part_field_by_field() {
     let (_tmp, mut h, _) = demo("cable-part-inherits");

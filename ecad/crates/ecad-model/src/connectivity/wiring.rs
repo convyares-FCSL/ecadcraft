@@ -139,7 +139,13 @@ pub struct PotentialDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(label = "fed by")]
     pub fed_by: Option<crate::DeviceId>,
+    /// What a person says of it (`55-0-55, centre tapped`): shown in the table, read for nothing else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<PotentialText>,
 }
+
+/// What a person says of a potential, one line.
+pub type PotentialText = crate::naming::text::Text<255>;
 
 crate::word_enum! {
     /// What a potential is in a circuit.
@@ -327,6 +333,7 @@ fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool, kind: Potentia
         checked: true,
         kind: Some(kind),
         fed_by: None,
+        description: None,
     }
 }
 
@@ -1109,7 +1116,7 @@ pub(crate) fn unnumbered(doc: &Document, c: WireId) -> bool {
     doc.wires.get(&c).is_some_and(|x| x.number.is_none())
 }
 
-/// How many nets with conductors carry no number at all (projects saved before numbering existed).
+/// How many nets with conductors carry no number at all.
 pub fn unnumbered_nets(doc: &Document) -> usize {
     doc.connectivity().nets().filter(|(_, n)| !n.wires.is_empty() && n.numbers.is_empty() && !units(doc, n).is_empty()).count()
 }

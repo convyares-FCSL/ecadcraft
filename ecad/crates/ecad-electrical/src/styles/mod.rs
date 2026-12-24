@@ -32,6 +32,7 @@ use crate::CmdError;
 pub mod cable;
 pub(crate) mod checks;
 pub mod commands;
+pub mod custom;
 pub mod gland;
 pub mod heattransfer;
 pub mod page;
@@ -222,6 +223,8 @@ pub fn with_fields(
     let mut r = before.cloned().unwrap_or_else(|| StyleRecord::empty(cat.catalogue));
     if let Some(n) = name {
         r.name = Some(ms::StyleName::new(n).map_err(|e| CmdError::refused(format!("A style's name: {e}.")))?);
+        // A name puts one object's own values on the list.
+        r.kind = ms::RecordKind::Listed;
     }
     for (k, v) in fields {
         (cat.set)(&mut r.body, k, v.as_deref()).map_err(|e| CmdError::refused(e.0))?;

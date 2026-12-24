@@ -77,42 +77,43 @@ Enclosures, rails and trunking with no manufacturer part number yet add up by ma
 
 ### How it is bought
 
-The device list says what the design needs: 8 terminals. The BOM also says how to buy them. **Qty** is the first and is
-always worked out; **Order qty**, beside it, is the second.
+The device list says what the design needs: 12 terminals. The BOM also says how to buy them. **Qty** is the first and is
+always counted; **Order qty**, beside it, is the second: `3 packs of 5`.
 
-**BOM setup…** over the Parts list asks three things, and so does **Add to project** when the page is a BOM:
+**BOM setup…** over the Parts list asks two things, and so does **Add to project** when the page is a BOM:
 
 | Choice | Offers | Built in |
 | --- | --- | --- |
-| **Order qty** | **Each** (`8`) or **Packs, where sizes are known** (`1 pack of 10`) | Each |
 | **Cables** | **Premade only**, **All** or **None** | Premade only |
 | **Wires** | **Left out** or **Listed, in metres** | Left out |
 
 They are kept in the project. With **Keep as the company's defaults** ticked they go to the company standard, and every project on
-that standard starts from them. They are also in Settings ▸ Standards ▸ BOM (`bom.order`, `bom.cables`, `bom.wires`).
+that standard starts from them. They are also in Settings ▸ Standards ▸ BOM (`bom.cables`, `bom.wires`).
 
 **Pack sizes.** A part can be sold in several sizes: type them in **Pack size** as a list, `1, 5, 10`. `1` says that it
 is sold singly too. For a part in metres a size is a reel's length, `25, 100`. A part line, an item, an enclosure, a cable, and a
 wire or cable type each have the field. Two of one part are one row whatever sizes each of them names: the row knows them all.
 
-**What ECAD proposes.** With **Packs** chosen, a row whose pack sizes are known gets whole packs as far as they go, in as few
-packs as possible, then the rest:
+**What ECAD orders.** A row is ordered in one pack size, in whole packs, enough for its Qty: 12 in packs of 5 is `3 packs of 5`, and
+130.5 m in reels of 100 m is `2 × 100 m`. Until you pick a size it is the smallest the part comes in, so a part that is sold singly
+is ordered as its Qty, and so is one with no pack size known. A part cut from [stock lengths](#parts-cut-from-stock) is ordered
+in those.
 
-- singly, when the part is sold singly and the rest is less than half the smallest pack: 12 of `1, 5, 10` is `1 pack of 10 + 2 each`;
-- else in the packs that leave the fewest over: 8 of `1, 5, 10` is `1 pack of 10`.
+It is worked out for each row of the BOM as it is grouped. By location, two panels with 4 terminals each, sold in fives, are two
+orders of `1 pack of 5`, so each panel's box can be put together on its own; by part, they are one order of `2 packs of 5`.
 
-It is worked out for each row of the BOM as it is grouped. By location, two panels with 4 terminals each are two orders of `1 pack
-of 5`, so each panel's box can be put together on its own; by part, they are one order of `1 pack of 10`. A row with no pack size keeps
-its Qty. A part cut from [stock lengths](#parts-cut-from-stock) is ordered in those.
+**Picking a size.** Double-click the **Order qty** cell, or press Enter on it. Its list has a line for each size the part comes in: `12
+each`, `3 packs of 5`, `2 packs of 10`. Pick one, and the row is ordered in that size from then on: when the design needs 21,
+it says `5 packs of 5`. While the part no longer comes in that size, the row is ordered in the smallest again.
 
-**Typing another.** Click the **Order qty** cell and type: a number, packs (`1 pack of 5 + 3 each`), or any words (`1 x 25 m
-reel`), even where the Qty is not known. A right-click on the row offers the other orders worth making, and **Order as worked out**
-clears yours. It takes one step and Undo takes it back.
+**Typing your own.** Type in the cell instead: a number (`14`) or any words (`1 x 25 m reel`), even where the Qty is not known. It is
+your own order, whatever packs there are. (`packs of 5` typed picks that size, when the part comes in it.) **Order as worked out**, in
+the list once you have, takes back what you picked or typed. Each takes one step and Undo takes it back.
 
 - What you typed stays when the design changes. When the row's Qty is no longer the one you typed it for, the Parts list
-  shows both in the Qty cell (`12 (was 8)`), the printed page and the CSV say `(typed for 8)` after the order, and Checks lists
+  shows both in the Qty cell (`14 (was 8)`), the printed page and the CSV say `(typed for 8)` after the order, and Checks lists
   **Order qty typed for another Qty** (`order-qty-changed`, a note). Type the order again to say that it is still right.
-- It belongs to the row as the BOM is grouped: an order typed by location shows by location, and comes back when you
+- It belongs to the row as the BOM is grouped: an order picked or typed by location shows by location, and comes back when you
   group that way again. By part has its own.
 - A row with neither a manufacturer part number nor a description cannot take one: nothing says which row it is.
 
@@ -121,14 +122,16 @@ part line, an item, an enclosure, a run or a cable, and it is not listed, and Ch
 cable type have **Include in BOM** too. For a cable: its own tick wins over its type's, and its type's wins over BOM setup. A wire
 follows its type, then BOM setup.
 
-Typed: `bomsetup {"order":"packs","cables":"all","wires":"in"}` (with `"level":"standard"` for the company's defaults; `null` clears
-one), `bomorder {"row":…,"order":"1 pack of 5 + 3 each"}` (`row` as `bom` answers it; `null` clears it), and `on_bom` on
+Typed: `bomsetup {"cables":"all","wires":"in"}` (with `"level":"standard"` for the company's defaults; `null` clears
+one), `bomorder {"row":…,"order":"packs of 5"}` (`row` as `bom` answers it; `packs of 1` is singly, `14` or `1 x 25 m reel` an
+order of your own, `null` as worked out), and `on_bom` on
 `partset`, `partline`, `bomitem`, `enclosure` and `rail` (`"listed"`, `"consumables"` or `"left_out"`).
 
-**What is stored.** A part holds its pack sizes and where it is listed; the project holds the three choices, over the
-standard's; and a typed order is kept with the row it is on (the section, the group and the part) and the Qty it was typed for.
-A row is known by its part and location, not by its place in the list, so nothing moves when rows are added. No proposal is
-stored.
+**What is stored.** A part holds its pack sizes and where it is listed; the project holds the two choices, over the
+standard's. A row's Order qty keeps the pack size picked, or the order typed and the Qty it was typed for, with the row it is on
+(the section, the group and the part).
+A row is known by its part and location, not by its place in the list, so nothing moves when rows are added. How many
+packs that makes is never stored.
 
 ### Part lines
 
@@ -370,8 +373,8 @@ the others leave; each word once.
   (**Manufacturer**), `part_number` (**Manufacturer Part No**), `supplier`, `article` (**Supplier Part No**), `cores`,
   `used`, `spare`, `from` and `to` (each end as its location and the devices there), `from_location` and
   `to_location` (**From location**, **To location**: the location's code, then ` - ` and its description when the
-  location list has one, `+CP1 - Control panel`), `length` (**Length (m)**) and `designation`. Built in: `tag, type,
-  description, maker, part_number, cores, used, spare, from, to, length, designation`. A drawing pack's set:
+  location list has one, `+CP1 - Control panel`), and `length` (**Length (m)**). Built in: `tag, type,
+  description, maker, part_number, cores, used, spare, from, to, length`. A drawing pack's set:
   `setdefault {"key": "bom.cables.columns", "value": "tag, description, from_location, to_location, maker,
   part_number, length"}`.
 - **Cable type list columns** (`bom.cable_types.columns`): `type` (**Cable type**), `description`, `maker`,

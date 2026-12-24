@@ -17,6 +17,7 @@
 
 pub mod agent;
 pub mod checks;
+pub mod custom_type;
 pub mod designations;
 pub(crate) mod developer;
 pub(crate) mod display;

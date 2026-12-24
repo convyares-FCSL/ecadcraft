@@ -196,7 +196,7 @@ const DEVICES: &[(&str, Params)] = &[
         let ties = rows.iter().find(|r| r["part_number"] == "TIE-100").unwrap();
         json!({"row": ties["row"], "order": "1 bag"})
     }),
-    ("bomsetup", |_, _| json!({"order": "packs"})),
+    ("bomsetup", |_, _| json!({"cables": "all"})),
     ("devicedelete", |_, f| json!({"device": f.contact})),
     ("drawtable", |_, _| json!({"at": [20, 250], "columns": [30, 40], "rows": [8], "cells": [["A", "B"]]})),
     ("ecaddelete", |_, f| json!({"device": f.contact})),

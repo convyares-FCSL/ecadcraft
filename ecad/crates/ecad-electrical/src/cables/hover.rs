@@ -7,7 +7,7 @@ use ecad_model::{CableId, Document, PageId, RepresentationId, Subject, WireId};
 use crate::hover::HoverLine;
 use crate::references::cables as refs;
 
-/// A cable: its tag, ID, designation, type and reference ends on `page`, and its members in
+/// A cable: its tag, ID, type and reference ends on `page`, and its members in
 /// stored order with their cores. Over one `slash` of it, only the cores that slash shows.
 pub fn cable_lines(doc: &Document, page: PageId, k: CableId, slash: Option<RepresentationId>) -> Vec<HoverLine> {
     let cable = doc.cables().get(&k);
@@ -15,10 +15,8 @@ pub fn cable_lines(doc: &Document, page: PageId, k: CableId, slash: Option<Repre
         HoverLine::from(format!("Cable {}", cable.and_then(|x| x.tag_shown()).unwrap_or_else(|| "(no tag)".into()))),
         HoverLine::quiet(format!("id {}", k.hex())),
     ];
-    for (key, label) in [("designation", "Designation"), ("type", ecad_model::objects::fields::FieldId::CableType.label())] {
-        if let Some(v) = cable.and_then(|x| x.get(key)) {
-            lines.push(format!("{label}: {}", super::words::shorten(v, 64)).into());
-        }
+    if let Some(v) = cable.and_then(|x| x.type_text.as_ref()) {
+        lines.push(format!("{}: {}", ecad_model::objects::fields::FieldId::CableType.label(), super::words::shorten(v.as_str(), 64)).into());
     }
     let references: Vec<String> = doc
         .representations()

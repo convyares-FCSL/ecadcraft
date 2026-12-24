@@ -120,7 +120,6 @@ ecad_model::word_enum! {
         To,
         Maker,
         Length,
-        Designation,
         Glands,
         Shield,
         PlannedFrom,
@@ -144,7 +143,6 @@ impl CableColumn {
             CableColumn::To => "To",
             CableColumn::Maker => FieldId::CableMaker.label(),
             CableColumn::Length => "Length",
-            CableColumn::Designation => "Designation",
             CableColumn::Glands => "Glands",
             CableColumn::Shield => "Shield",
             CableColumn::PlannedFrom => "Planned from",
@@ -168,7 +166,6 @@ impl CableColumn {
             | CableColumn::To => true,
             CableColumn::Maker => rows.iter().any(|r| r.maker.is_some()),
             CableColumn::Length => rows.iter().any(|r| r.length.is_some()),
-            CableColumn::Designation => rows.iter().any(|r| r.designation.is_some()),
             CableColumn::Glands => rows.iter().any(|r| r.glands.iter().any(Option::is_some)),
             CableColumn::Shield => rows.iter().any(|r| r.shield.is_some()),
             CableColumn::PlannedFrom | CableColumn::PlannedTo => rows.iter().any(|r| r.planned.iter().any(Option::is_some)),
@@ -191,12 +188,12 @@ impl CableColumn {
             CableColumn::FromLocation => loc(&r.from_location),
             CableColumn::ToLocation => loc(&r.to_location),
             CableColumn::Used => Cell::ok(r.count.used().to_string()),
+            CableColumn::Spare if r.custom => Cell::ok(r.count.spare_text().unwrap_or_default()),
             CableColumn::Spare => Cell::opt(&r.count.spare_text(), || "Set the cable's cores or type (7G1.5) to count spares.".into()),
             CableColumn::From => Cell::ok(ends_text(&r.from_location, &r.from_devices)),
             CableColumn::To => Cell::ok(ends_text(&r.to_location, &r.to_devices)),
             CableColumn::Maker => Cell::ok(r.maker.clone().unwrap_or_default()),
             CableColumn::Length => Cell::ok(r.length.clone().unwrap_or_default()),
-            CableColumn::Designation => Cell::ok(r.designation.clone().unwrap_or_default()),
             CableColumn::Glands => Cell::ok(format!("{}, {}", dash(&r.glands[0]), dash(&r.glands[1]))),
             CableColumn::Shield => Cell::ok(r.shield.clone().unwrap_or_default()),
             CableColumn::PlannedFrom => Cell::ok(planned(0)),
@@ -382,8 +379,8 @@ impl BomColumn {
                 if r.overflow { Cell { text: qty, flag: Some("The quantity is too large to add up.".into()) } } else { Cell::ok(qty) }
             }
             BomColumn::Field(BomField::OrderQty) => {
-                let text = r.order_text(m.view.setup.packs());
-                let changed = r.order_changed().then(|| "The Qty is not the one this Order qty was typed for.".to_string());
+                let text = r.order_printed();
+                let changed = r.order_changed().map(|_| "The Qty is not the one this Order qty was typed for.".to_string());
                 Cell { text, flag: changed }
             }
             BomColumn::Field(BomField::Unit) => Cell::ok(r.unit_text()),

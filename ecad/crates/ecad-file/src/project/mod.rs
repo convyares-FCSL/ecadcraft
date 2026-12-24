@@ -1,4 +1,4 @@
-//! A project in a version 2 file: opening from the latest snapshot and its tail, and saving.
+//! A project in its file: opening from the latest snapshot and its tail, and saving.
 //!
 //! - **Open** reads `meta`, the branch row and its head transaction, the latest snapshot's chunks
 //!   (the whole active snapshot) and the transactions after it, each checked against its chain value and
@@ -33,7 +33,7 @@ pub use branches::check_branch_name;
 pub use lineage::{Line, StoreHistory, line_state, lineage};
 pub(crate) use lineage::{Lineage, decode_row};
 pub use open::project_id;
-pub(crate) use open::{format_note, main_branch_pub, read_facts_pub};
+pub(crate) use open::{main_branch_pub, read_facts_pub};
 pub use report::{BranchError, Damage, OpenError, Report, SaveError, Saved};
 pub use save::{Prepared, Written};
 
@@ -45,7 +45,7 @@ struct Snap {
     set: Option<ChunkSet>,
 }
 
-/// A project bound to a version 2 database.
+/// A project bound to its database.
 #[derive(Debug)]
 pub struct Project {
     store: Arc<Store>,
@@ -119,7 +119,7 @@ struct MergeFollow {
     reopened: BTreeMap<u64, BranchId>,
 }
 
-/// A project opened from a version 2 database.
+/// A project opened from its database.
 #[derive(Debug)]
 pub struct Opened {
     pub project: Project,
@@ -127,7 +127,7 @@ pub struct Opened {
     pub report: Report,
     /// Words this build does not read in the file's container facts: each `meta` name not in
     /// [`META_NAMES`](crate::schema::META_NAMES). When there are any the project opens read-only
-    /// (pre-v1 strict reading) and the file is kept as it is.
+    /// and the file is kept as it is.
     pub unknown_words: Vec<ecad_model::document::strict::UnknownWord>,
 }
 

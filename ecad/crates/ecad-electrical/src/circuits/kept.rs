@@ -397,6 +397,7 @@ impl Kept {
                 && !self.results.is_empty()
                 && is_panel_wire(doc, c)
                 && doc.wires().contains_key(&c)
+                && crate::styles::custom::On::Wire(c).values(doc).is_none()
             {
                 let f = found.unwrap_or_else(|| {
                     self.retraced += 1;

@@ -218,7 +218,30 @@ pub struct StyleRecord {
     /// Its name: an own style's label; none for an override of a built-in style.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<StyleName>,
+    /// Whose it is; left out of the file for a type on the lists.
+    #[serde(default, skip_serializing_if = "RecordKind::is_listed")]
+    pub kind: RecordKind,
     pub body: StyleBody,
+}
+
+crate::word_enum! {
+    /// Whose a style record is.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum RecordKind {
+        /// A style on its catalogue's list, for any object to use.
+        #[default]
+        Listed,
+        /// The values typed for the one cable, wire or cable end that uses it (**Custom**): it has no name, is on no
+        /// list and goes when its user does.
+        Custom,
+    }
+}
+
+impl RecordKind {
+    /// Whether it is on its catalogue's list.
+    pub fn is_listed(&self) -> bool {
+        *self == RecordKind::Listed
+    }
 }
 
 /// A style or standard name: 1–64 characters, one line, no hidden character.
@@ -227,12 +250,17 @@ pub type StyleName = crate::naming::text::Text<MAX_NAME_CHARS>;
 impl StyleRecord {
     /// A record with `name` (none when empty or not a valid name) and `body`.
     pub fn new(name: impl AsRef<str>, body: StyleBody) -> StyleRecord {
-        StyleRecord { name: StyleName::new(name.as_ref()).ok(), body }
+        StyleRecord { name: StyleName::new(name.as_ref()).ok(), kind: RecordKind::Listed, body }
     }
 
     /// An unnamed record of `catalogue` that sets nothing.
     pub fn empty(catalogue: StyleCatalogue) -> StyleRecord {
-        StyleRecord { name: None, body: StyleBody::empty(catalogue) }
+        StyleRecord { name: None, kind: RecordKind::Listed, body: StyleBody::empty(catalogue) }
+    }
+
+    /// A **Custom** record holding `body`.
+    pub fn custom(body: StyleBody) -> StyleRecord {
+        StyleRecord { name: None, kind: RecordKind::Custom, body }
     }
 
     /// Its name's text, empty when it has none.

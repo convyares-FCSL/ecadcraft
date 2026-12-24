@@ -101,10 +101,6 @@ fn a_supplier_and_a_pack_reach_the_page_and_the_table() {
     assert_eq!(row.cells.get(col("Supplier")).map(String::as_str), Some("Example Supplies"));
     assert_eq!(row.cells.get(col("Unit")).map(String::as_str), Some("each"));
     assert_eq!(row.cells.get(col("Qty")).map(String::as_str), Some("2"), "what is needed, whatever it is sold in");
-    assert_eq!(row.cells.get(col("Order qty")).map(String::as_str), Some("2"), "Each: the Qty");
-    run(&mut h, "bomsetup", json!({"order": "packs"}));
-    let (_, rows) = laid(&mut h);
-    let row = rows.iter().find(|r| r.cells.get(col("Manufacturer Part No")).is_some_and(|p| p == "MS-10")).expect("the line's row");
     assert_eq!(row.cells.get(col("Order qty")).map(String::as_str), Some("1 pack of 10"));
     // The BOM table and CSV show the supplier beside the article number.
     run(&mut h, "setdefault", json!({"key": "bom.column.article", "value": "yes"}));

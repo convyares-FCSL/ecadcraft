@@ -11,7 +11,7 @@
 //! - A page's type ([`type_of`]) is its own `page.type` when that names a type that exists, else
 //!   from its generated kind, else `schematic`. `ecad_model::document::sheet` holds the
 //!   rule, so the sheet the model resolves and the type shown here always agree.
-//! - Every built-in takes the project's sheet and frame, so an old project looks the same; only
+//! - Every built-in takes the project's sheet and frame; only
 //!   the front and report types (and Panel layout) draw no zones.
 //! - A malformed field value reads as absent and falls through; Checks reports it.
 //!
@@ -123,7 +123,7 @@ fn body<'a>(_: &'a ecad_model::Document, b: &'a ecad_model::objects::styles::Sty
     }
 }
 
-/// The built-in Cover sheet type (ID `front`, kept: old files store it).
+/// The built-in Cover sheet type (ID `front`).
 pub(crate) const FRONT: &str = "front";
 /// The built-in Schematic type, a page's type when nothing else says.
 pub const SCHEMATIC: &str = "schematic";

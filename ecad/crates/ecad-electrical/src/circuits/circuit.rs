@@ -266,6 +266,8 @@ pub struct Rating {
     pub voltdrop: Result<VoltDrop, Vec<NoDrop>>,
     /// Whether Checks speaks of its volt drop: not when a line it is on is left out of the checks.
     pub drop_checked: bool,
+    /// Its type is values typed for it alone (**Custom**): Checks says nothing of the ones left blank.
+    pub custom: bool,
     /// The cross-section used.
     pub size: Option<f64>,
     /// A wire's ends' locations as entry keys (the `at` index); the first is the one whose
@@ -304,7 +306,8 @@ impl Rating {
             NoDrop::Resistance | NoDrop::Reactance => !has(|i| matches!(i, Issue::NoResistance(_))),
             NoDrop::NeutralVoltage => !has(|i| matches!(i, Issue::SupplyNoVoltage(..))),
             NoDrop::Mixed => !has(|i| matches!(i, Issue::SupplyMixed(_))),
-            NoDrop::Length | NoDrop::Size | NoDrop::Potential | NoDrop::Supply | NoDrop::LineVoltage | NoDrop::Phases | NoDrop::Voltage => true,
+            NoDrop::Size => !self.custom,
+            NoDrop::Length | NoDrop::Potential | NoDrop::Supply | NoDrop::LineVoltage | NoDrop::Phases | NoDrop::Voltage => true,
         })
     }
 
@@ -504,8 +507,16 @@ fn wire_has_rating(doc: &Document, ctx: &Context, c: WireId) -> bool {
 /// Whether cable `k` is a rated subject.
 pub(crate) fn cable_is_rated(doc: &Document, ctx: &Context, k: CableId) -> bool {
     let Some(x) = doc.cables().get(&k) else { return false };
-    if !x.rating.is_empty() || x.load.is_some() || x.protected_by().is_some() || cable::of(doc, k).is_some() {
+    if !x.rating.is_empty() || x.load.is_some() || x.protected_by().is_some() {
         return true;
+    }
+    let cat = &crate::styles::cable::CATALOGUE;
+    if let Some(id) = cable::of(doc, k) {
+        // Values of its own rate it once there is something to rate by.
+        return !ecad_model::registry::styles::is_custom(doc, cat, &id)
+            || sheet(doc, cat, Some(&id)).rated.is_some()
+            || cable::type_text(doc, &id, "size").is_some()
+            || x.notation_size().is_some();
     }
     ctx.table.is_some() && x.notation_size().is_some()
 }
@@ -578,6 +589,12 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
     if assumed {
         issues.push(Issue::Assumed);
     }
+    let custom = match s {
+        RatedSubject::Wire(w) => crate::styles::custom::On::Wire(w),
+        RatedSubject::Cable(k) => crate::styles::custom::On::Cable(k),
+    }
+    .values(doc)
+    .is_some();
     // Device and In.
     let device = device_of(doc, s, found, &mut issues);
     let i_n = device.as_ref().and_then(|d| d.amps);
@@ -713,6 +730,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
             Some(t) => {
                 table_used = Some((t.name.clone(), t.source.clone()));
                 match (size, Insulation::of_max(sh.max)) {
+                    (None, _) if custom => None,
                     (None, _) => {
                         issues.push(Issue::NoTable(
                             Sentence::new("{who}: Rating table '{table}': no size to look up").with("table", t.name.to_string()),
@@ -792,6 +810,9 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
         },
     };
     let iz = iz.filter(|x| x.is_finite());
+    if custom && basis != Basis::Manual {
+        issues.retain(|i| !matches!(i, Issue::NoData));
+    }
     // The overload checks, on unrounded values.
     if let (Some(iz), Some(i)) = (iz, i_n)
         && iz < i
@@ -839,6 +860,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
         metres: circuit.and_then(|c| c.length()),
         voltdrop,
         drop_checked,
+        custom,
         size,
         locations,
         issues,
