@@ -48,18 +48,6 @@ pub(crate) static ITEM_UNIT: Entry =
 pub(crate) static SAW_CUT: Entry = entry("bom.saw_cut", "Lost at each saw cut", Kind::Length { min: 0.0, max: 20.0 });
 
 ecad_model::word_enum! {
-    /// What the BOM's Order qty proposes.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-    pub enum OrderBy {
-        /// Its Qty.
-        #[default]
-        Each,
-        /// Packs, where the part's pack sizes are known.
-        Packs,
-    }
-}
-
-ecad_model::word_enum! {
     /// Which cables the BOM lists, when neither the cable nor its type says.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
     pub enum CablesOnBom {
@@ -79,9 +67,6 @@ ecad_model::word_enum! {
         In,
     }
 }
-
-/// `bom.order`: what the Order qty proposes.
-pub(crate) static ORDER: Entry = entry("bom.order", "Order qty", Kind::Choice(<OrderBy as ecad_model::Word>::WORDS));
 
 /// `bom.cables`: the cables listed.
 pub(crate) static CABLES: Entry = entry("bom.cables", "Cables on the BOM", Kind::Choice(<CablesOnBom as ecad_model::Word>::WORDS));
@@ -442,7 +427,6 @@ pub(crate) static ENTRIES: &[&Entry] = &[
     &LINES,
     &ITEM_UNIT,
     &SAW_CUT,
-    &ORDER,
     &CABLES,
     &WIRES,
     &PAGE_FORM,
