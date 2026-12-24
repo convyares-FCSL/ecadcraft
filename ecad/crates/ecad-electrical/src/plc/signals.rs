@@ -311,7 +311,7 @@ pub(crate) fn make_tags_ops(doc: &Document, cards: &[DeviceId]) -> (Vec<Op>, Vec
             if made >= MAX_MADE {
                 break;
             }
-            if ch.tag.is_some() || !(ch.used || ch.text.is_some()) {
+            if ch.tag.is_some() || ch.state() == crate::plc::ChannelState::Spare {
                 continue;
             }
             let Some(base) = ch.text.as_deref().and_then(make_tag) else { continue };

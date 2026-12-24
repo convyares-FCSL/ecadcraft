@@ -113,7 +113,7 @@ pub(crate) fn plan_card_type(doc: &Document, ids: &mut IdAllocator, card: &str, 
     let ecad_model::DeviceType::PlcModule(new_module) = &new_type else { return Err(CmdError::refused("That type is not a module.")) };
     let room = new_module.channel_count();
     let chans = crate::plc::channel_data(doc, c);
-    let in_use = |ch: &crate::plc::ChannelData| ch.used || ch.mark().is_some() || !ch.points.is_empty();
+    let in_use = |ch: &crate::plc::ChannelData| ch.state() != crate::plc::ChannelState::Spare || !ch.points.is_empty();
     let signals_n = chans.values().filter(|ch| in_use(ch)).count();
     let outside = chans.iter().filter(|(i, ch)| **i >= room && in_use(ch)).count();
     if outside > 0 {

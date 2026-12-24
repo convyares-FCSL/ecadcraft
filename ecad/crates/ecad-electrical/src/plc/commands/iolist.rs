@@ -69,11 +69,11 @@ pub struct IoCard {
     /// How many channels it has.
     pub channels: u32,
     /// Channels used.
-    pub used: usize,
+    pub used: u32,
     /// Channels reserved.
-    pub reserved: usize,
+    pub reserved: u32,
     /// Channels spare.
-    pub spare: usize,
+    pub spare: u32,
     /// Its input bytes, first and last.
     pub inputs: Option<[u32; 2]>,
     /// Its output bytes, first and last.
@@ -252,7 +252,7 @@ impl Generic for Iolist {
                 continue;
             }
             let all = rows_of(doc, plc, card);
-            let (used, reserved, spare) = summary(&all);
+            let crate::plc::ChannelCounts { used, reserved, spare } = card.counts();
             let b = plc.blocks.get(&card.id);
             let span = |x: Option<(u32, u32)>| x.map(|(s, n)| [s, s.saturating_add(n).saturating_sub(1)]);
             cards.push(IoCard {

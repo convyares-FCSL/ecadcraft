@@ -253,8 +253,7 @@ impl Reports {
         if self.counted != Some((serial, o.build_id ^ o.revision, self.group)) {
             self.counts = [o.bom_count(self.group), o.wire_count(), o.cable_count(), o.strips.len()];
             let connection_points = o.strips.sorted().iter().map(|s| s.rows.len()).sum();
-            let cards: Vec<_> = o.plc.cards.values().collect();
-            let channels = usize::try_from(ecad_electrical::plc::overview::totals(&cards).0).unwrap_or(usize::MAX);
+            let channels = o.plc.cards.values().map(|c| c.counts().total() as usize).sum();
             self.tab_counts = [connection_points, channels, o.wire_count(), o.cable_count()];
             self.counted = Some((serial, o.build_id ^ o.revision, self.group));
         }

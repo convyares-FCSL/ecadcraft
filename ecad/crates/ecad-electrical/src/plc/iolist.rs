@@ -74,8 +74,8 @@ pub struct Row {
     pub test: crate::plc::signals::TestState,
 }
 
-/// The placeholder a free channel's tag cell shows; it is not a tag.
-pub const FREE: &str = "free";
+/// The placeholder a spare channel's tag cell shows; it is not a tag.
+pub const FREE: &str = "spare";
 
 /// The cells of an I/O row a person edits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,9 +149,9 @@ impl Row {
         }
     }
 
-    /// A channel nobody uses or named: no tag, no description, not wired.
+    /// A spare channel.
     pub fn is_free(&self) -> bool {
-        self.state == ChannelState::Spare && self.tag.is_none()
+        self.state == ChannelState::Spare
     }
 }
 
@@ -241,7 +241,6 @@ pub fn rows_of(doc: &Document, plc: &Plc, card: &CardData) -> Vec<Row> {
         }
         targets.sort_by(|a, b| (a.device.as_str(), a.point.as_str()).cmp(&(b.device.as_str(), b.point.as_str())));
         targets.dedup();
-        let used = ch.is_some_and(|c| c.used);
         let text = ch.and_then(|c| c.text.clone());
         let tag = ch.and_then(|c| c.tag.clone());
         out.push(Row {
@@ -256,7 +255,7 @@ pub fn rows_of(doc: &Document, plc: &Plc, card: &CardData) -> Vec<Row> {
             address_out,
             typed,
             pins,
-            state: ChannelState::of(used, text.as_deref().or(tag.as_deref())),
+            state: card.state(i),
             text,
             safe: ch.and_then(|c| c.safe.clone()).filter(|_| safe_default.is_some()),
             safe_default: safe_default.clone(),
@@ -298,21 +297,14 @@ pub fn address_words(r: &Row) -> String {
     }
 }
 
-/// `16 channels: 9 used, 1 reserved, 6 spare`.
-pub fn summary(rows: &[Row]) -> (usize, usize, usize) {
-    let n = |s: ChannelState| rows.iter().filter(|r| r.state == s).count();
-    (n(ChannelState::Used), n(ChannelState::Reserved), n(ChannelState::Spare))
-}
-
 /// A card's heading line on the page.
-pub fn heading(card: &CardData, rows: &[Row], plc: &Plc) -> String {
-    let (u, r, s) = summary(rows);
+pub fn heading(card: &CardData, plc: &Plc) -> String {
     let place = match card.rack {
         RackRef::Rack(x) => format!("{} slot {}", plc.racks.get(&x).map_or("?", |r| r.tag.as_str()), card.slot.map_or("?".into(), |s| s.to_string())),
         _ => "no rack".into(),
     };
     let part = card.part_number.clone().unwrap_or_default();
-    format!("{place}  {}  {} {}  {part}  {u} used, {r} reserved, {s} spare", card.tag, card.ty.code(), card.channels)
+    format!("{place}  {}  {} {}  {part}  {}", card.tag, card.ty.code(), card.channels, card.counts().words())
 }
 
 /// The page's lines: per card a heading, then its rows (`Slot | Card | Ch | Address | Tag |
@@ -322,7 +314,7 @@ pub fn page_lines(doc: &Document, plc: &Plc) -> Vec<(bool, Vec<String>)> {
     let mut out = Vec::new();
     for card in cards_in_order(plc) {
         let rows = rows_of(doc, plc, card);
-        out.push((true, vec![heading(card, &rows, plc)]));
+        out.push((true, vec![heading(card, plc)]));
         for r in &rows {
             let desc = match (&r.text, r.state) {
                 (Some(t), _) => t.clone(),
