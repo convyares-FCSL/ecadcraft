@@ -1,4 +1,4 @@
-//! Shared harness for the integration experiment: a CADCraft session with one ECAD project, and
+//! Shared harness for the integration experiment: a canvas session with one ECAD project, and
 //! the harness checks (replay equals the live document, the drawing equals the projection) run after
 //! every step.
 
@@ -25,8 +25,11 @@ pub(crate) fn applied(doc: &Document, ops: &[ecad_model::Op]) -> Document {
 /// touch through the views' pipeline.
 pub(crate) fn devices_touched(before: &Document, after: &Document, ops: &[ecad_model::Op]) -> ecad_electrical::devices::device_list::DeviceTouch {
     let metrics = std::sync::Arc::new(ecad_drawing_style::text::fonts::FontLook(ecad_model::look::FixedWidth));
-    let mut views =
-        ecad_electrical::views::Views::new(ecad_electrical::views::EngineInputs { look: metrics, registry: &ecad_drawing_style::REGISTRY });
+    let mut views = ecad_electrical::views::Views::new(ecad_electrical::views::EngineInputs {
+        lost_images: std::sync::Arc::default(),
+        look: metrics,
+        registry: &ecad_drawing_style::REGISTRY,
+    });
     let pending = views.begin(before, ops);
     views.finish(after, ops, pending).devices
 }
@@ -51,8 +54,11 @@ pub(crate) fn props_touched(
     before: &Document, after: &Document, before_ops: &[ecad_model::Op], tx_ops: &[ecad_model::Op],
 ) -> Option<std::collections::BTreeSet<ecad_model::ObjectRef>> {
     let metrics = std::sync::Arc::new(ecad_drawing_style::text::fonts::FontLook(ecad_model::look::FixedWidth));
-    let mut views =
-        ecad_electrical::views::Views::new(ecad_electrical::views::EngineInputs { look: metrics, registry: &ecad_drawing_style::REGISTRY });
+    let mut views = ecad_electrical::views::Views::new(ecad_electrical::views::EngineInputs {
+        lost_images: std::sync::Arc::default(),
+        look: metrics,
+        registry: &ecad_drawing_style::REGISTRY,
+    });
     let pending = views.begin(before, before_ops);
     views.finish(after, tx_ops, pending).props
 }

@@ -1,6 +1,6 @@
 //! Convert to Device.
 
-use super::{R, Safe, other, paper_guard, safely};
+use super::{R, Safe, other, safely};
 use crate::commands::MAX_HANDLES;
 use crate::pointer::pick::can_start;
 use ecad_canvas::doc::color::{Color as CColor, Rgb};
@@ -125,7 +125,6 @@ impl Interactive for Convert {
         Prompt::new(if self.removing { "Remove objects" } else { "Select objects to convert to a component" }, Accept::SELECT)
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "convertcomponent", |s| self.step(s, i))
     }
     /// The objects picked so far, highlighted (the selection itself is left alone, so Esc

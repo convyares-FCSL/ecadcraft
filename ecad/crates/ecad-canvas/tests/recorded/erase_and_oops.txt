@@ -1,0 +1,88 @@
+> line 1000,0 1010,0 1010,10 1000,10 c
+  said: Command: LINE
+  last point: 1000,10
+  shapes + [line #688 a 1000,0 b 1010,0; line #689 a 1010,0 b 1010,10; line #690 a 1010,10 b 1000,10; line #691 a 1000,10 b 1000,0]
+  undo + ["Line"]
+> erase w 999,-1 1011,5
+  said: Command: ERASE
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [688]
+> 
+  prompt: null
+  selection - [688]
+  shapes - [688]
+  undo + ["Erase"]
+  previous + [688]
+> :esc
+> erase w 990,-10 1020,20
+  said: Command: ERASE
+  said: 3 found, 3 total
+  prompt: "Select objects:"
+  selection + [689; 690; 691]
+> 
+  prompt: null
+  selection - [689; 690; 691]
+  shapes - [689; 690; 691]
+  undo, in another order: ["Line"; "Erase"; "Erase"]
+  previous - [688]
+  previous + [689; 690; 691]
+> oops
+  said: Command: OOPS
+  shapes + [line #689 a 1010,0 b 1010,10; line #690 a 1010,10 b 1000,10; line #691 a 1000,10 b 1000,0]
+  undo + ["Oops"]
+> oops
+  said: Command: OOPS
+> e all
+  said: Command: ERASE
+  said: 313 found, 313 total
+  prompt: "Select objects:"
+  selection + 313 of them, 313 numbers 89403.368353, words C411814Ah
+> 
+  prompt: null
+  selection - 313 of them, 313 numbers 89403.368353, words C411814Ah
+  shapes - 256 of them, 256 numbers 70882.907871, words 5705C787h
+  undo, in another order: ["Line"; "Erase"; "Erase"; "Oops"; "Erase"]
+  previous + 310 of them, 310 numbers 88971.848277, words 5066F279h
+> oops
+  said: Command: OOPS
+  shapes + 256 of them, 2442 numbers 488506.742687, words A4500258h
+  undo, in another order: ["Line"; "Erase"; "Erase"; "Oops"; "Erase"; "Oops"]
+> u
+  said: Command: U
+  said: Oops
+  shapes - 256 of them, 256 numbers 70882.907871, words 5705C787h
+  undo, in another order: ["Line"; "Erase"; "Erase"; "Oops"; "Erase"]
+  redo + ["Oops"]
+> u
+  said: Command: U
+  said: Erase
+  shapes + 256 of them, 2442 numbers 488506.742687, words A4500258h
+  undo, in another order: ["Line"; "Erase"; "Erase"; "Oops"]
+  redo + ["Erase"]
+> :run erase {"handles": []}
+  answer: {}
+  undo, in another order: ["Line"; "Erase"; "Erase"; "Oops"; "Erase"]
+  redo - ["Oops"; "Erase"]
+> select l
+  said: Command: SELECT
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [691]
+> 
+  prompt: null
+  previous - 312 of them, 312 numbers 89252.957876, words 04775C6Fh
+> delete
+  said: Command: ERASE
+  selection - [691]
+  shapes - [691]
+  undo, in another order: ["Line"; "Erase"; "Erase"; "Oops"; "Erase"; "Erase"]
+> oops
+  said: Command: OOPS
+  shapes + [line #691 a 1000,10 b 1000,0]
+  undo, in another order: ["Line"; "Erase"; "Erase"; "Oops"; "Erase"; "Erase"; "Oops"]
+> erase
+  said: Command: ERASE
+  prompt: "Select objects:"
+> 
+  prompt: null

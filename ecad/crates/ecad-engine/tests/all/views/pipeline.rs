@@ -96,6 +96,7 @@ fn the_tree_feed_follows_its_update_map() {
     let doc = Document::default();
     for (what, ops, want) in cases {
         let mut views = Views::new(EngineInputs {
+            lost_images: std::sync::Arc::default(),
             look: std::sync::Arc::new(ecad_drawing_style::text::fonts::FontLook(ecad_model::look::FixedWidth)),
             registry: &ecad_drawing_style::REGISTRY,
         });
@@ -301,8 +302,11 @@ fn the_connectors_view_follows_the_document() {
     h.cmdline("redo");
     let log = h.p(|p| p.ledger.log().to_vec());
     let metrics = std::sync::Arc::new(ecad_drawing_style::text::fonts::FontLook(ecad_model::look::FixedWidth));
-    let mut views =
-        ecad_electrical::views::Views::new(ecad_electrical::views::EngineInputs { look: metrics, registry: &ecad_drawing_style::REGISTRY });
+    let mut views = ecad_electrical::views::Views::new(ecad_electrical::views::EngineInputs {
+        lost_images: std::sync::Arc::default(),
+        look: metrics,
+        registry: &ecad_drawing_style::REGISTRY,
+    });
     let mut doc = Document::default();
     views.rebuild(&doc);
     // The view on its own, for its pages: the pipeline's `Changes.pages` holds every view's.
@@ -432,7 +436,8 @@ fn the_frame_view_follows_its_update_map() {
     let metrics = std::sync::Arc::new(ecad_drawing_style::text::fonts::FontLook(ecad_model::look::FixedWidth));
     for (what, ops, want) in cases {
         let after = crate::common::applied(&doc, &ops);
-        let mut views = Views::new(EngineInputs { look: metrics.clone(), registry: &ecad_drawing_style::REGISTRY });
+        let mut views =
+            Views::new(EngineInputs { lost_images: std::sync::Arc::default(), look: metrics.clone(), registry: &ecad_drawing_style::REGISTRY });
         let pending = views.begin(&doc, &ops);
         assert!(!views.finish(&after, &ops, pending).frame_stale, "{what}: no frame shown");
         views.frame_mut().show(first, input.clone());
@@ -455,6 +460,7 @@ fn frame_stale_after(doc: &Document, page: PageId, ops: &[Op]) -> bool {
         ecad_drawing_style::text::fonts::FontLook(metrics).frame_text(doc),
     );
     let mut views = Views::new(EngineInputs {
+        lost_images: std::sync::Arc::default(),
         look: std::sync::Arc::new(ecad_drawing_style::text::fonts::FontLook(metrics)),
         registry: &ecad_drawing_style::REGISTRY,
     });
@@ -532,6 +538,7 @@ fn a_dropped_pending_leaves_the_frame_alone() {
         ecad_drawing_style::text::fonts::FontLook(metrics).frame_text(&doc),
     );
     let mut views = Views::new(EngineInputs {
+        lost_images: std::sync::Arc::default(),
         look: std::sync::Arc::new(ecad_drawing_style::text::fonts::FontLook(metrics)),
         registry: &ecad_drawing_style::REGISTRY,
     });

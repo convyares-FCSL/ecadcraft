@@ -197,6 +197,7 @@ fn describe(root: &Value, s: &Value) -> ((String, String), bool) {
         match named {
             Named::Device | Named::DeviceOrHalf => pair("tag or hex id", "a tag or a hex id"),
             Named::Point => pair("pin name or hex id", "a pin name (-K01:A1) or a hex id"),
+            Named::Image => pair("image name or hex id", "an image's name or a hex id"),
         }
     } else if s["format"] == "hex-id" {
         pair("hex id", "a hex id")

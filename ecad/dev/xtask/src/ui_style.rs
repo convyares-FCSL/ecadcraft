@@ -4,7 +4,7 @@
 use super::*;
 
 /// Styling written in place, which ECAD UI code may no longer use: colours, sizes and fonts come from the tokens of `ecad-widgets`.
-/// `Tokens::get` reads CADCraft's theme colours directly; the `from_rgba` entries cover every RGBA
+/// `Tokens::get` reads the canvas's theme colours directly; the `from_rgba` entries cover every RGBA
 /// colour constructor (`Color32::from_rgba_unmultiplied`, `Rgba::from_rgba_premultiplied`, …), not an
 /// image's pixels. A plain ban: no file may style locally.
 pub(crate) const LOCAL_STYLE: &[&str] = &[

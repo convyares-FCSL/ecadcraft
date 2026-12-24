@@ -1,7 +1,7 @@
-//! The ECAD project as a CADCraft document owner.
+//! The ECAD project as a canvas document owner.
 //!
 //! [`Project`] holds the authoritative [`Ledger`] and one view per page. A page that is open in the
-//! engine is a CADCraft document whose drawing is a projection of the ECAD document; the
+//! engine is a canvas document whose drawing is a projection of the ECAD document; the
 //! [`HandleMap`] relates its handles to ECAD IDs and lives only in the session.
 
 use crate::ProjectError;
@@ -33,6 +33,7 @@ use ecad_electrical::reports::kept::ReportModels;
 pub mod autosave;
 mod changes;
 mod handle_map;
+mod history_check;
 pub mod journal;
 mod open;
 pub use open::Opening;
@@ -44,13 +45,12 @@ mod persistence;
 pub use changes::Change;
 use changes::Path;
 pub use handle_map::{HandleMap, Mapped};
-pub use owner::{LISP_REFUSED, REFUSED_COMMANDS};
 pub use page_tree::{PageRow, PageView, TreeRow, tree_rows};
 pub(crate) use persistence::ClipSnapshot;
 pub use persistence::{Faults, MemoryStore};
 pub use persistence::{Persistence, SAVE_UNAVAILABLE};
 
-/// An ECAD project attached to a CADCraft session.
+/// An ECAD project attached to a canvas session.
 pub struct Project {
     pub name: String,
     /// The project's file path once it has one; every page document carries it, so the engine's
@@ -73,7 +73,7 @@ pub struct Project {
     /// placement, move or box proposed, waiting for Move or Leave (Leave by default; any other
     /// edit leaves them).
     pub conflicts: Vec<ecad_electrical::symbols::proposals::Conflict>,
-    /// The refusal of the last ECAD command, as its type. A command's error crosses CADCraft's
+    /// The refusal of the last ECAD command, as its type. A command's error crosses the canvas's
     /// session as text (`EngineError`), so the typed refusal travels beside it here, for
     /// [`crate::commands::take_refusal`] to read back. Every ECAD command clears it when it starts
     /// ([`crate::commands::clear_refusal`]), so it only ever holds the refusal of the command that
@@ -118,6 +118,7 @@ pub fn engine_views() -> ecad_electrical::views::Views {
     ecad_electrical::views::Views::new(ecad_electrical::views::EngineInputs {
         look: Arc::new(crate::styles::draw::LOOK),
         registry: &ecad_drawing_style::REGISTRY,
+        lost_images: Arc::default(),
     })
 }
 
@@ -130,7 +131,7 @@ fn first_page() -> Result<Page, ecad_model::naming::text::TextError> {
 
 /// What this program records about itself in a file header and a writer lock.
 pub fn writer() -> String {
-    format!("ecad {} (cadcraft {})", env!("CARGO_PKG_VERSION"), crate::UPSTREAM_COMMIT.get(..7).unwrap_or_default())
+    format!("ecad {}", env!("CARGO_PKG_VERSION"))
 }
 
 /// A project's name from its file path: the file name without `.ecad`.
@@ -1011,19 +1012,16 @@ impl Project {
         let uid = match window {
             Some((old, uid)) => {
                 let Some(st) = pg.doc_mut(uid) else { return Err(ProjectError::refused("no document")) };
-                let left = std::mem::take(&mut st.views);
+                let left = st.shown.take();
                 st.doc = Arc::new(d);
                 st.title = title.clone();
                 st.selection.clear();
                 st.previous_selection.clear();
-                st.space = ecad_canvas::doc::Space::Model;
-                st.mspace = None;
                 st.view_history.clear();
                 st.undo.clear();
                 st.redo.clear();
-                st.block_edit = None;
                 st.revision += 1;
-                self.display.page_views.insert(old, left);
+                self.display.page_views.extend(left.map(|v| (old, v)));
                 // What OOPS kept belongs to the page drawn there before.
                 self.oops.stale_doc(uid);
                 if let Some(v) = self.pages.get_mut(&old) {
@@ -1037,12 +1035,12 @@ impl Project {
                 pg.open(d, &title, self.path.clone(), owner).ok_or(ProjectError::refused("no document"))?
             }
         };
-        let remembered = self.display.page_views.get(&page).cloned();
+        let remembered = self.display.page_views.get(&page).copied();
         let has_view = remembered.is_some();
         let last = match pg.doc_mut(uid) {
             Some(st) => {
-                if let Some(views) = remembered {
-                    st.views = views;
+                if remembered.is_some() {
+                    st.shown = remembered;
                 }
                 Some(st.doc.clone())
             }
@@ -1212,7 +1210,7 @@ impl Project {
                 }
             })
             .collect();
-        LiveFacts { pages, upstream: Some(crate::UPSTREAM_COMMIT.into()), persistence: Some(self.file_facts().to_json()) }
+        LiveFacts { pages, persistence: Some(self.file_facts().to_json()) }
     }
 
     /// A JSON snapshot (live when `at` is `None`).

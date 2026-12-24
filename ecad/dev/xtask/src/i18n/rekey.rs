@@ -9,7 +9,7 @@
 //!   (a const, a table field) becomes `crate::text::label(…)` (`format_label`, `count_label`), which finds
 //!   the id by the English.
 //! - English the app, the UI kit and the engine keep as data (consts, `const fn` bodies, `label: "…"`
-//!   fields, the UI kit's own lookups, tool prompts) gets an id in `en.json`, so `label` and CADCraft's
+//!   fields, the UI kit's own lookups, tool prompts) gets an id in `en.json`, so `label` and the canvas's
 //!   overlay find it; that code is not changed.
 //!
 //! Ids are the source file's area (`cables/editor.rs` → `cables.editor`; the UI kit under `widgets.`, tool

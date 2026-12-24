@@ -81,6 +81,16 @@ const ECAD_COMMANDS: &[&str] = &[
     "exportdxf",
     "reports",
     "locationbox",
+    "images",
+    "addimage",
+    "cleanupimages",
+    "deleteplacedimage",
+    "deviceimages",
+    "modifyplacedimage",
+    "placeimage",
+    "removeimage",
+    "renameimage",
+    "replaceimage",
     "mainsymbol",
     "busbar",
     "terminalblocks",
@@ -398,6 +408,17 @@ fn ctrl_k_finds_the_3d_link_by_its_words() {
     for (words, command) in [("export 3d", "panelexport"), ("place drawing from 3d", "underlay"), ("reload drawing", "reloadunderlay")] {
         let found: Vec<&str> = actions::search(words, 8).iter().map(|a| a.command).collect();
         assert!(found.contains(&command), "{words}: {found:?}");
+    }
+}
+
+/// The two moves in a tree of locations are found by the names people know them by.
+#[test]
+fn ctrl_k_finds_the_moves_of_a_location() {
+    for (words, id) in
+        [("promote", "structure.moveup"), ("outdent", "structure.moveup"), ("demote", "structure.moveunder"), ("indent", "structure.moveunder")]
+    {
+        let found: Vec<&str> = actions::search(words, 8).iter().map(|a| a.id).collect();
+        assert!(found.contains(&id), "{words}: {found:?}");
     }
 }
 

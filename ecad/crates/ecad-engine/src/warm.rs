@@ -89,7 +89,7 @@ impl Warm {
                 }
                 Ok(Built::Checks(e, v)) => {
                     let (rating, power, checks) = *v;
-                    p.derived.install_checks(e, rating, power, checks);
+                    p.derived.install_checks(p.ledger.document(), e, rating, power, checks);
                 }
                 Err(_) => {}
             }

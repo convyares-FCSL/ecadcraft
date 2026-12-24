@@ -46,6 +46,8 @@ pub struct Checks {
     traced: BTreeMap<Key, BTreeSet<NetKey>>,
     /// The pages whose type has checks and references off.
     off: BTreeSet<PageId>,
+    /// The pictures that are lost, as the engine last said.
+    lost: std::sync::Arc<super::images::LostImages>,
 }
 
 impl Checks {
@@ -96,6 +98,9 @@ impl Checks {
         for page in doc.pages().keys() {
             ch.set(Key::Page(*page), page_checks(doc, *page));
         }
+        for h in stored::holders(doc) {
+            ch.set(Key::Stored(h), stored::rows(&mut places, h, registry));
+        }
         for s in PROJECT_SOURCES {
             ch.set(s.key(), s.checks(doc, registry, m));
         }
@@ -115,6 +120,15 @@ impl Checks {
         self.revision += 1;
     }
 
+    /// Which pictures are lost: their images' rows are worked out again when that changed.
+    pub fn set_lost_images(&mut self, doc: &Document, lost: &std::sync::Arc<super::images::LostImages>) {
+        if self.lost != *lost {
+            self.lost = lost.clone();
+            self.set(Key::Images, super::images::rows(doc, lost));
+            self.revision += 1;
+        }
+    }
+
     /// Set the rows of a subject read by tracing, with the nets it was traced through.
     fn set_traced(&mut self, key: Key, (rows, nets): (Vec<Check>, BTreeSet<NetKey>)) {
         self.set(key, rows);
@@ -127,7 +141,8 @@ impl Checks {
 
     fn set(&mut self, key: Key, mut v: Vec<Check>) {
         // No electrical row on a page with checks and references off.
-        if !self.off.is_empty() && !PROJECT_SOURCES.iter().any(|s| s.key() == key && s.kept_on_pages_off()) {
+        let about_records = matches!(key, Key::Images | Key::Stored(_)) || PROJECT_SOURCES.iter().any(|s| s.key() == key && s.kept_on_pages_off());
+        if !self.off.is_empty() && !about_records {
             v.retain(|c| c.page.is_none_or(|p| !self.off.contains(&p)));
         }
         let same = match self.by_key.get(&key) {
@@ -225,8 +240,10 @@ impl Checks {
     ) {
         let kept = rating.kept();
         if scope.all {
+            let lost = std::mem::take(&mut self.lost);
             *self =
                 Checks { revision: self.revision + 1, changed: self.changed + 1, ..Checks::build_with(doc, tol, m, registry, kept, power.tree()) };
+            self.set_lost_images(doc, &lost);
             return;
         }
         self.set_choice(doc);
@@ -370,6 +387,15 @@ impl Checks {
             let rows = if doc.pages().contains_key(&page) { page_checks(doc, page) } else { Vec::new() };
             self.set(Key::Page(page), rows);
         }
+        // The stored values the ops reached; a row says what is used instead, which any level may have changed.
+        let mut stored = std::mem::take(&mut scope.stored.holders);
+        stored.extend(self.by_key.keys().filter_map(|k| if let Key::Stored(h) = k { Some(*h) } else { None }));
+        if scope.stored.all {
+            stored.extend(stored::holders(doc));
+        }
+        for h in stored {
+            self.set(Key::Stored(h), stored::rows(&mut places, h, registry));
+        }
         // The rated subjects the ops reached, and the count rows.
         if !kept.last.is_empty() || rating.reached() {
             for s in &kept.last {
@@ -382,6 +408,9 @@ impl Checks {
             if s.touched(&scope) {
                 self.set(s.key(), s.checks(doc, registry, m));
             }
+        }
+        if scope.images {
+            self.set(Key::Images, super::images::rows(doc, &self.lost));
         }
         if scope.power {
             self.set(Key::Power, crate::circuits::power_checks::checks_with(doc, power.tree()));

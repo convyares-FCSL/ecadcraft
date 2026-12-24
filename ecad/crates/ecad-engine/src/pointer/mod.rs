@@ -2,7 +2,7 @@
 //! click-based forms of the commands share.
 //!
 //! # Semantics
-//! - Each click-based form is CADCraft's prompt machine (`Interactive`) on the command's
+//! - Each click-based form is the canvas's prompt machine (`Interactive`) on the command's
 //!   `CommandSpec`, in its feature's `interact` module. It only collects and resolves values;
 //!   every commit runs the command's **JSON form** through `Session::execute` with those values,
 //!   so it records exactly the transaction the JSON form records (one per placed object). The

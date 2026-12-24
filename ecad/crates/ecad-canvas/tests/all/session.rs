@@ -1,20 +1,18 @@
-//! The same work in our session and in CADCraft's: what is asked, said, drawn, selected and undone after every step. And the
-//! owner of a drawing, who has the last word on every change.
+//! Work in the session: what is asked, said, drawn, selected and undone after every step. And the owner of a drawing, who
+//! has the last word on every change.
 
 use std::any::Any;
 use std::sync::{Arc, Mutex, Once};
 
-use ecad_canvas::cadcraft::doc::{Drawing, EntityKind};
-use ecad_canvas::own::compare::session_differences;
-use ecad_canvas::own::doc as own;
-use ecad_canvas::own::doc::color::Rgb;
-use ecad_canvas::own::geom::{Vec2, Vec3};
-use ecad_canvas::own::session::{
+use ecad_canvas::doc::color::Rgb;
+use ecad_canvas::doc::{self as own, Drawing, EntityKind};
+use ecad_canvas::geom::{Vec2, Vec3};
+use ecad_canvas::session::{
     CommandSpec, Commit, DocumentOwner, EngineError, Mark, MarkShape, Result, Session, Start, Verdict, set_extension_commands,
 };
 use serde_json::{Value, json};
 
-/// The page of awkward shapes, without polylines of one corner: those draw nothing, and only CADCraft's window takes them.
+/// The page of awkward shapes, without polylines of one corner: those draw nothing.
 fn page() -> Drawing {
     let mut d = crate::picture::page();
     let dots = d.model.iter().filter(|e| matches!(&e.kind, EntityKind::LwPolyline(p) if p.vertices.len() < 2));
@@ -24,21 +22,19 @@ fn page() -> Drawing {
 }
 
 /// Adds the commands that fail. Every test that opens a session does so first: the list is made once, for all of them.
-fn add_faulty() {
+pub(crate) fn add_faulty() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| assert!(set_extension_commands(faulty)));
 }
 
-pub(crate) fn same(work: &str) {
-    add_faulty();
-    let mut found = session_differences(&page(), work);
-    found.truncate(12);
-    assert!(found.is_empty(), "{}", found.join("\n"));
+pub(crate) fn same(name: &str, work: &str) {
+    same_on(name, &page(), work);
 }
 
 #[test]
 fn lines_by_typing_and_by_clicking() {
     same(
+        "lines_by_typing_and_by_clicking",
         "line
         1,1
         :at 9,4
@@ -82,6 +78,7 @@ fn lines_by_typing_and_by_clicking() {
 #[test]
 fn selecting_by_clicks_and_words() {
     same(
+        "selecting_by_clicks_and_words",
         ":click 37,11
         :click 500,500
         :click -10,-10
@@ -322,7 +319,8 @@ fn a_command_that_fails_changes_nothing_and_one_inside_another_is_part_of_it() {
 
 /// Lines, an arc and a circle with room between them, to line up with.
 fn apart() -> Drawing {
-    let mut s = ecad_canvas::cadcraft::Session::empty();
+    add_faulty();
+    let mut s = Session::empty();
     s.open_drawing(Drawing::new_metric(), "page", None);
     for (id, params) in [
         ("line", json!({ "points": [[0, 0], [40, 0]] })),
@@ -336,16 +334,16 @@ fn apart() -> Drawing {
     s.doc().unwrap().clone()
 }
 
-fn same_on(d: &Drawing, work: &str) {
+/// Does `work` on `d` and holds what it does against its record.
+fn same_on(name: &str, d: &Drawing, work: &str) {
     add_faulty();
-    let mut found = session_differences(d, work);
-    found.truncate(8);
-    assert!(found.is_empty(), "{}", found.join("\n"));
+    crate::record::work(name, d, work);
 }
 
 #[test]
 fn points_rested_on_send_paths_to_line_up_with() {
     same_on(
+        "points_rested_on_send_paths_to_line_up_with",
         &apart(),
         "line
         :over 40,0
@@ -405,6 +403,7 @@ fn points_rested_on_send_paths_to_line_up_with() {
 #[test]
 fn parallel_and_apparent_snaps_follow_what_was_rested_on() {
     same_on(
+        "parallel_and_apparent_snaps_follow_what_was_rested_on",
         &apart(),
         "line
         0,30
@@ -433,6 +432,7 @@ fn parallel_and_apparent_snaps_follow_what_was_rested_on() {
 #[test]
 fn words_help_to_give_a_point() {
     same_on(
+        "words_help_to_give_a_point",
         &apart(),
         "line
         from

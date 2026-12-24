@@ -30,7 +30,7 @@ use super::geom::{Bounds2, Vec2};
 use line::{Set, set_line};
 
 /// The name of the built-in drafting font.
-pub const BUILTIN_FONT: &str = "CADCraft Stroke";
+pub const BUILTIN_FONT: &str = "ECAD Stroke";
 
 /// How wide `text` is in `font` (`None`: the built-in one) at `height`.
 /// Of several lines, the widest counts.

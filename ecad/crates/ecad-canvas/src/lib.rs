@@ -9,8 +9,6 @@
 //! Excluded: what an electrical shape means, and project files.
 
 pub mod atomic_write;
-#[cfg(feature = "compare")]
-pub mod cadcraft;
 pub mod file_access;
 pub mod fonts;
 pub mod own;

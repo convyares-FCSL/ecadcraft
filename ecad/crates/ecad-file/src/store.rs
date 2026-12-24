@@ -5,7 +5,7 @@
 //! The only write paths are those of [`Writer`]: append a `transactions` row directly after a
 //! branch's last one, insert a chunk or asset that is not stored yet, and put or remove
 //! `branches`, `versions` and `meta` rows (only the names `meta` allows). No code path updates or
-//! deletes a `transactions` row. Every write of one save happens in one redb write transaction
+//! deletes a `transactions` row. An asset no row names may be removed ([`crate::project::Project::remove_unused_assets`]). Every write of one save happens in one redb write transaction
 //! with quick-repair on, committed durably before [`Writer::commit`] returns.
 //!
 //! Every read and write runs under the database's halt flag ([`ecad_store::Halt`]): a damaged page that makes
@@ -201,6 +201,14 @@ impl Store {
     /// ([`Database::settle`]).
     pub fn settle(&self) {
         self.db.settle();
+    }
+
+    /// Open the file again on a new handle ([`Database::renew`]).
+    ///
+    /// # Errors
+    /// The file could not be opened, or is still being read.
+    pub fn renew(&self) -> Result<(), StoreError> {
+        Ok(self.db.renew()?)
     }
 
     /// Engine compaction: returns free pages; drops nothing ECAD stored.
@@ -702,7 +710,7 @@ impl Writer {
         })
     }
 
-    /// Insert an asset unless it is stored (assets are stored as they are). Returns its hash.
+    /// Insert an asset unless it is stored as it is (a damaged copy is written over). Returns its hash.
     ///
     /// # Errors
     /// A media type over 255 bytes; the engine failed.
@@ -711,11 +719,23 @@ impl Writer {
         guard(&halt, || {
             let hash = asset_hash(bytes);
             let mut t = live(&self.txn)?.open_table(ASSETS).map_err(engine)?;
-            if t.get(hash).map_err(engine)?.is_none() {
-                let value = asset_value(media, bytes).map_err(|e| StoreError::Refused(e.to_string()))?;
+            let value = asset_value(media, bytes).map_err(|e| StoreError::Refused(e.to_string()))?;
+            if t.get(hash).map_err(engine)?.is_none_or(|v| v.value() != value) {
                 t.insert(hash, value.as_slice()).map_err(engine)?;
             }
             Ok(hash)
+        })
+    }
+
+    /// Remove the asset `hash`. Only [`crate::project::Project::remove_unused_assets`] does, for one nothing names.
+    ///
+    /// # Errors
+    /// The engine failed.
+    pub(crate) fn remove_asset(&mut self, hash: &Hash) -> Result<(), StoreError> {
+        let halt = self.halt.clone();
+        guard(&halt, || {
+            live(&self.txn)?.open_table(ASSETS).map_err(engine)?.remove(*hash).map_err(engine)?;
+            Ok(())
         })
     }
 

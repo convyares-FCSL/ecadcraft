@@ -853,84 +853,245 @@ pub fn announced(text: &str, d: &Decor<'_>) -> String {
     with_unit(text, d.unit)
 }
 
-/// One row of a [`TreePick`]: how deep it sits (0 at the top), its code and its description.
-#[derive(Clone, Debug, Default, PartialEq)]
+/// One row of a [`TreePick`]: how deep it sits (0 at the top), what stands above it (`+SITE+ROOM`), its own code (`+CP1`)
+/// and its description.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TreeItem {
     pub depth: u16,
+    pub above: String,
     pub code: String,
     pub note: String,
 }
 
-/// A tree of codes to pick from, drawn inside a drop-down: a search field on top, then the rows,
-/// indented by depth, each code with its description in grey and the current one ticked. The
-/// search keeps the rows whose code or description holds it, and the rows they sit under. The
-/// search text stays while the drop-down is open.
+impl TreeItem {
+    /// What it reads as in full, and is picked as.
+    pub fn full(&self) -> String {
+        format!("{}{}", self.above, self.code)
+    }
+
+    /// Whether its full code or its description holds `query` (in lower case).
+    fn holds(&self, query: &str) -> bool {
+        self.full().to_lowercase().contains(query) || self.note.to_lowercase().contains(query)
+    }
+}
+
+/// The most of a tree's list seen at once, and the narrowest and widest it is drawn.
+const TREE_HEIGHT: f32 = 340.0;
+const TREE_WIDTH: std::ops::RangeInclusive<f32> = 260.0..=520.0;
+
+/// A tree of codes to pick from, drawn inside a drop-down: a search field on top, then the rows, indented by depth, each
+/// code after what stands above it, with its description in grey and the current one ticked, so a row reads on its own. The
+/// search keeps the rows whose full code or description holds it, and the rows they sit under.
+///
+/// # Keys
+/// The search has the keyboard: typing narrows the rows, Up and Down move along them and Enter picks.
 #[derive(Debug)]
 pub struct TreePick<'a> {
     items: &'a [TreeItem],
     current: &'a str,
     name: &'a str,
     placeholder: &'a str,
+    none: Option<&'a str>,
+    add: Option<(char, &'a str)>,
+}
+
+/// The list's own state while it is open.
+#[derive(Clone, Debug, Default)]
+struct TreeOpen {
+    query: String,
+    /// The row the keys are on, among those shown, once they moved.
+    at: Option<usize>,
+    /// The pass it was last drawn in: a gap is a list opened again.
+    seen: u64,
+}
+
+/// A row of the list as shown.
+#[derive(Clone, Copy, Debug)]
+enum TreeRow {
+    None,
+    Item(usize),
+    Add,
 }
 
 impl<'a> TreePick<'a> {
-    /// The tree `items` in order (each row after the one it sits under), `current` ticked.
+    /// The tree `items` in order (each row after the one it sits under), `current` (a full code) ticked.
     pub fn new(items: &'a [TreeItem], current: &'a str, name: &'a str) -> Self {
-        Self { items, current, name, placeholder: "" }
+        Self { items, current, name, placeholder: "", none: None, add: None }
     }
     pub fn placeholder(mut self, placeholder: &'a str) -> Self {
         self.placeholder = placeholder;
         self
     }
-    /// Draw it; the code picked this frame, if any.
-    pub fn show(self, ui: &mut Ui) -> Option<String> {
-        let id = ui.make_persistent_id((self.name, "tree_pick"));
-        let mut query: String = ui.data_mut(|d| d.get_temp(id)).unwrap_or_default();
-        // Named by its words (`Find a location`); its stable id is the list's with `.find`.
-        let r =
-            crate::prim::Field::new(&mut query, crate::prim::FieldKind::Search, self.placeholder).placeholder(self.placeholder).width(220.0).show(ui);
-        author_id(&r, &format!("{}.find", self.name));
-        if !r.has_focus() && query.is_empty() && ui.data_mut(|d| d.get_temp::<bool>(id.with("opened")).is_none()) {
-            r.request_focus();
-            ui.data_mut(|d| d.insert_temp(id.with("opened"), true));
-        }
-        ui.data_mut(|d| d.insert_temp(id, query.clone()));
-        let kept = kept_rows(self.items, &query);
-        let mut picked = None;
-        let s = crate::SHELL;
-        for (item, keep) in self.items.iter().zip(kept) {
+    /// A first row, `words`, that picks nothing (an empty code).
+    pub fn none(mut self, words: Option<&'a str>) -> Self {
+        self.none = words;
+        self
+    }
+    /// A code typed whole (it starts with `sign`) that no row has is offered last, after `words`, and picked as typed.
+    pub fn add(mut self, sign: char, words: &'a str) -> Self {
+        self.add = Some((sign, words));
+        self
+    }
+
+    /// The rows shown for `query`, and the one the keys start on: the first the search found, else the current one.
+    fn rows(&self, query: &str) -> (Vec<TreeRow>, usize) {
+        let q = query.trim().to_lowercase();
+        let mut rows: Vec<TreeRow> = self.none.filter(|_| q.is_empty()).map(|_| TreeRow::None).into_iter().collect();
+        let mut start = None;
+        for (i, (item, keep)) in self.items.iter().zip(kept_rows(self.items, query)).enumerate() {
             if !keep {
                 continue;
             }
-            ui.horizontal(|ui| {
-                ui.add_space(f32::from(item.depth) * space::L);
-                let on = item.code == self.current;
-                if ui.selectable_label(on, RichText::new(&item.code).font(fonts::font(ui.ctx(), ui_type::BODY))).clicked() {
-                    picked = Some(item.code.clone());
-                }
-                if !item.note.is_empty() {
-                    ui.label(RichText::new(&item.note).font(fonts::font(ui.ctx(), ui_type::SMALL)).color(color(s.text_3)));
-                }
-            });
+            let here = if q.is_empty() { !self.current.is_empty() && item.full() == self.current } else { item.holds(&q) };
+            if here && start.is_none() {
+                start = Some(rows.len());
+            }
+            rows.push(TreeRow::Item(i));
         }
-        if picked.is_some() {
-            ui.data_mut(|d| {
-                d.remove::<String>(id);
-                d.remove::<bool>(id.with("opened"));
-            });
+        let whole = |sign: char| q.starts_with(sign) && q.len() > 1 && !q.ends_with(sign);
+        if self.add.is_some_and(|(sign, _)| whole(sign)) && !self.items.iter().any(|i| i.code.to_lowercase() == q || i.full().to_lowercase() == q) {
+            start = start.or(Some(rows.len()));
+            rows.push(TreeRow::Add);
         }
-        picked
+        (rows, start.unwrap_or(0))
+    }
+
+    /// What a row says in full: its accessible name.
+    fn words(&self, row: TreeRow, query: &str) -> String {
+        match row {
+            TreeRow::None => self.none.unwrap_or_default().to_string(),
+            TreeRow::Item(i) => self.items.get(i).map(TreeItem::full).unwrap_or_default(),
+            TreeRow::Add => format!("{} {}", self.add.map_or("", |(_, w)| w), query.trim()),
+        }
+    }
+
+    /// The list's width: its longest row's.
+    fn width(&self, ui: &Ui) -> f32 {
+        let chars = |i: &&TreeItem| usize::from(i.depth) * 2 + i.above.chars().count() + i.code.chars().count() + i.note.chars().count();
+        let longest = self.items.iter().max_by_key(chars).map_or(0.0, |i| {
+            let g = ui.painter().layout_no_wrap(format!("{}  {}", i.full(), i.note), fonts::font(ui.ctx(), ui_type::BODY), color(crate::SHELL.text));
+            g.size().x + f32::from(i.depth) * space::L + 4.0 * space::XL
+        });
+        longest.clamp(*TREE_WIDTH.start(), *TREE_WIDTH.end())
+    }
+
+    /// Draw it; the full code picked this frame, if any.
+    pub fn show(self, ui: &mut Ui) -> Option<String> {
+        let id = ui.make_persistent_id((self.name, "tree_pick"));
+        let pass = ui.ctx().cumulative_pass_nr();
+        let kept: Option<TreeOpen> = ui.data(|d| d.get_temp(id)).filter(|o: &TreeOpen| o.seen + 1 >= pass);
+        let opened = kept.is_none();
+        let mut st = kept.unwrap_or_default();
+        st.seen = pass;
+        let width = self.width(ui);
+        ui.set_width(width);
+        let (up, down, enter) = ui.input_mut(|i| {
+            (
+                i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
+                i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
+                i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
+            )
+        });
+        // Named by its words (`Find a location`); its stable id is the list's with `.find`.
+        let r = crate::prim::Field::new(&mut st.query, crate::prim::FieldKind::Search, self.placeholder)
+            .placeholder(self.placeholder)
+            .width(width)
+            .show(ui);
+        author_id(&r, &format!("{}.find", self.name));
+        if opened {
+            r.request_focus();
+        }
+        if r.changed() {
+            st.at = None;
+        }
+        let (rows, start) = self.rows(&st.query);
+        let mut at = st.at.unwrap_or(start).min(rows.len().saturating_sub(1));
+        if (up || down) && !rows.is_empty() {
+            at = if down { (at + 1) % rows.len() } else { (at + rows.len() - 1) % rows.len() };
+            st.at = Some(at);
+        }
+        let mut chosen = if enter { rows.get(at).copied() } else { None };
+        ui.add_space(space::XS);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let row_h = size::CONTROL_SMALL + space::XS;
+        let mut area = egui::ScrollArea::vertical().id_salt(id.with("rows")).max_height(TREE_HEIGHT);
+        if opened || up || down || r.changed() {
+            area = area.vertical_scroll_offset((at as f32 * row_h - TREE_HEIGHT / 2.0).max(0.0));
+        }
+        area.show_rows(ui, row_h, rows.len(), |ui, shown| {
+            for n in shown {
+                let Some(row) = rows.get(n).copied() else { continue };
+                if self.row(ui, row, &st.query, row_h, n == at) {
+                    chosen = Some(row);
+                }
+            }
+        });
+        ui.data_mut(|d| match chosen {
+            Some(_) => d.remove::<TreeOpen>(id),
+            None => {
+                d.insert_temp(id, st.clone());
+            }
+        });
+        chosen.map(|row| match row {
+            TreeRow::None => String::new(),
+            TreeRow::Item(i) => self.items.get(i).map(TreeItem::full).unwrap_or_default(),
+            TreeRow::Add => st.query.trim().to_string(),
+        })
+    }
+
+    /// One row: what stands above in grey, its code, its description, and a tick on the current one. Whether it was clicked.
+    fn row(&self, ui: &mut Ui, row: TreeRow, query: &str, h: f32, at: bool) -> bool {
+        let s = crate::SHELL;
+        let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::click());
+        let words = self.words(row, query);
+        let item = if let TreeRow::Item(i) = row { self.items.get(i) } else { None };
+        let ticked = match row {
+            TreeRow::None => self.current.is_empty(),
+            TreeRow::Item(_) => words == self.current,
+            TreeRow::Add => false,
+        };
+        accessible(&r, || WidgetInfo::selected(egui::accesskit::Role::ListBoxOption, true, ticked, &words), None);
+        let p = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+        if at {
+            p.rect_filled(rect, corner(radius::FIELD), color(s.accent_soft));
+        } else if r.hovered() {
+            p.rect_filled(rect, corner(radius::FIELD), color(s.hover));
+        }
+        let end = rect.right() - space::XL;
+        let mut x = rect.left() + space::S + item.map_or(0.0, |i| f32::from(i.depth) * space::L);
+        let mut part = |text: &str, style, ink| {
+            let g = crate::table::cells::fitted(ui, text, style, color(ink), (end - x).max(0.0));
+            let w = g.size().x;
+            p.galley(pos2(x, rect.center().y - g.size().y / 2.0), g, color(ink));
+            x += w;
+        };
+        match item {
+            Some(i) => {
+                part(&i.above, ui_type::BODY, s.text_2);
+                part(&i.code, ui_type::BODY_EMPHASIS, s.text);
+                part("   ", ui_type::SMALL, s.text_2);
+                part(&i.note, ui_type::SMALL, s.text_2);
+            }
+            None => part(&words, ui_type::BODY, s.text),
+        }
+        if ticked {
+            let c = pos2(rect.right() - space::M, rect.center().y);
+            let ink = Stroke::new(line::FOCUS_RING_PX, color(s.accent_text));
+            p.line_segment([pos2(c.x - 4.0, c.y), pos2(c.x - 1.0, c.y + 3.0)], ink);
+            p.line_segment([pos2(c.x - 1.0, c.y + 3.0), pos2(c.x + 4.0, c.y - 4.0)], ink);
+        }
+        r.clicked()
     }
 }
 
-/// Which rows a search keeps: those whose code or description holds `query` (any case), and every
+/// Which rows a search keeps: those whose full code or description holds `query` (any case), and every
 /// row above one of them in the tree.
 pub fn kept_rows(items: &[TreeItem], query: &str) -> Vec<bool> {
     let q = query.trim().to_lowercase();
     if q.is_empty() {
         return vec![true; items.len()];
     }
-    let mut kept: Vec<bool> = items.iter().map(|i| i.code.to_lowercase().contains(&q) || i.note.to_lowercase().contains(&q)).collect();
+    let mut kept: Vec<bool> = items.iter().map(|i| i.holds(&q)).collect();
     for at in (0..items.len()).rev() {
         if !kept[at] {
             continue;

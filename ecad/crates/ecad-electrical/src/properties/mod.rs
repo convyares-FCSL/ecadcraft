@@ -1,4 +1,4 @@
-//! The ECAD section of CADCraft's Properties palette (moved out of the
+//! The ECAD section of the canvas's Properties palette (moved out of the
 //! engine): the sections and rows shown for picked objects, built as a plain copy the
 //! UI draws, and the command line a row edit writes. Edits go through the
 //! commands' JSON forms (`setprop`, `pageprops`, `projectprops`), never through here.
@@ -140,8 +140,8 @@ pub struct Row {
     pub varies: bool,
     /// Suggestions (a combo): Status, Sheet; a function's or location's codes from the list.
     pub choices: Vec<String>,
-    /// Beside each choice, in its order: a function's or location's description (empty: none).
-    pub choice_notes: Vec<String>,
+    /// A function's or location's entries, in tree order: what `choices` are the full designations of.
+    pub entries: Vec<crate::locations::designations::Entry>,
     /// An unset function or location's proposal from the selected
     /// symbol's context: the code, and where it comes from (`From the box on 105`). Shown as a
     /// **Use +CP1** link that sets it.
@@ -205,7 +205,7 @@ impl Row {
             inherited: false,
             varies: false,
             choices: Vec::new(),
-            choice_notes: Vec::new(),
+            entries: Vec::new(),
             proposal: None,
             tag_state: None,
             kind: RowKind::Value,
@@ -260,7 +260,7 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
                 r
             }
         };
-        (r.choices, r.choice_notes) = codes(doc, key);
+        (r.choices, r.entries) = codes(doc, key);
         rows.push(r);
     }
     let mut sheet = Row::rw(
@@ -285,11 +285,11 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
     }
 }
 
-/// The codes of `key`'s aspect in the project's list, offered as completions, and their descriptions.
-fn codes(doc: &Document, key: &str) -> (Vec<String>, Vec<String>) {
-    crate::locations::designations::Aspect::of_property(key)
-        .map(|a| crate::locations::designations::entries(doc, a).into_iter().map(|e| (e.designation, e.description.unwrap_or_default())).unzip())
-        .unwrap_or_default()
+/// The full designations of `key`'s aspect in the project's list, offered as completions, and their entries.
+fn codes(doc: &Document, key: &str) -> (Vec<String>, Vec<crate::locations::designations::Entry>) {
+    let entries = crate::locations::designations::Aspect::of_property(key).map(|a| crate::locations::designations::entries(doc, a));
+    let entries = entries.unwrap_or_default();
+    (entries.iter().map(|e| e.designation.clone()).collect(), entries)
 }
 
 /// A location box: Function and Location (editable, either may
@@ -308,7 +308,7 @@ pub fn box_section(
     let mut rows = Vec::new();
     for (key, label, a) in [(FUNCTION_KEY, "Function", Aspect::Function), (LOCATION_KEY, "Location", Aspect::Location)] {
         let mut r = Row::rw(key, label, shown(a));
-        (r.choices, r.choice_notes) = codes(doc, key);
+        (r.choices, r.entries) = codes(doc, key);
         rows.push(r);
     }
     rows.push(box_temperature_row(doc, values));
@@ -560,7 +560,7 @@ pub fn device_section(
         // An unset function or location is `?`, with the selected
         // symbol's context offered as **Use +CP1**. Only a sub-part's location is inherited (above).
         if let Some(a) = crate::locations::designations::Aspect::of_property(key) {
-            (r.choices, r.choice_notes) = codes(doc, key);
+            (r.choices, r.entries) = codes(doc, key);
             if !varies && r.value.is_empty() {
                 r.proposal = proposal(doc, a, symbol);
             }
@@ -719,7 +719,7 @@ fn override_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
             Some(id) => Row::rw(key, label, crate::locations::designations::display(doc, key, &id.hex())),
             None => Row { inherited: true, ..Row::rw(key, label, format!("{device} (device)")) },
         };
-        (r.choices, r.choice_notes) = codes(doc, LOCATION_KEY);
+        (r.choices, r.entries) = codes(doc, LOCATION_KEY);
         r.place = DevicePlace::Identity;
         rows.push(r);
     };

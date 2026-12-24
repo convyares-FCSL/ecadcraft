@@ -563,7 +563,8 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
             // A tick in a table (a channel's Not used).
             crate::table::Cell::Check(false),
             crate::table::Cell::Check(true),
-            crate::table::Cell::Tree { depth: 1, open: Some(true), text: "-G01".into() },
+            crate::table::Cell::Tree { depth: 1, open: Some(true), text: "-G01".into(), set: false },
+            crate::table::Cell::Tree { depth: 1, open: Some(false), text: "+CP1".into(), set: true },
             crate::table::Cell::Meter { value: 0.31, mark: 0.8 },
             crate::table::Cell::Meter { value: 0.86, mark: 0.8 },
             crate::table::Cell::Meter { value: 1.06, mark: 0.8 },
@@ -765,11 +766,16 @@ fn round_two(ui: &mut Ui, state: &mut Showcase) {
         .show(ui, rect);
     });
     line(ui, crate::i18n::t(ui.ctx(), "Tree pick"), &mut |ui| {
-        let item = |depth: u16, code: &str, note: &str| crate::control::TreeItem { depth, code: code.into(), note: note.into() };
+        let item = |depth: u16, above: &str, code: &str, note: &str| crate::control::TreeItem {
+            depth,
+            above: above.into(),
+            code: code.into(),
+            note: note.into(),
+        };
         let items = [
-            item(0, "+CP1", crate::i18n::t(ui.ctx(), "Control panel")),
-            item(1, "+CP1.R1", crate::i18n::t(ui.ctx(), "Rail 1")),
-            item(0, "+FIELD", crate::i18n::t(ui.ctx(), "Field")),
+            item(0, "", "+CP1", crate::i18n::t(ui.ctx(), "Control panel")),
+            item(1, "+CP1", "+R1", crate::i18n::t(ui.ctx(), "Rail 1")),
+            item(0, "", "+FIELD", crate::i18n::t(ui.ctx(), "Field")),
         ];
         ui.vertical(|ui| {
             crate::control::TreePick::new(&items, "+CP1", crate::i18n::t(ui.ctx(), "Tree pick"))

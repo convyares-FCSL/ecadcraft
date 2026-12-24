@@ -31,7 +31,7 @@ pub fn layer() -> ecad_canvas::doc::Layer {
 }
 
 /// Take the sheet frame's entities out of the active document's selection
-/// (selecting the frame is refused; CADCraft selects objects on locked layers). Returns `true`
+/// (selecting the frame is refused; the canvas selects objects on locked layers). Returns `true`
 /// when the selection held nothing else, so the caller can say why it is empty. Cheap: reads the
 /// selection only.
 pub fn drop_from_selection(s: &mut ecad_canvas::Session) -> bool {

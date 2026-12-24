@@ -1,5 +1,5 @@
 //! Input under the page view's UI runtime, driven by real key and pointer events through `App::ui` with the runtime
-//! installed headless: what an upstream sync could break in how keys reach ECAD.
+//! installed headless: what an update of the interface library could break in how keys reach ECAD.
 //!
 //! - Esc closes ECAD's dialogs (the name box, Renumber, Merge into main…) with nothing focused and from a text
 //!   field. The wheel's own case is `shell::wheel::esc_with_nothing_focused_…`.

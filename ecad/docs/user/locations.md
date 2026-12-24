@@ -11,7 +11,8 @@ Words used here are in the [glossary](../reference/glossary.md).
 
 Select a device. In the inspector's Device tab, type in **Location** (`+CP1`) or **Function** (`=F1`).
 A new code is added to the project's list in the same step (`New location +CP1 added to the project's
-list.`); one undo removes both. The chevron at the box's right opens the project's list: type in its search to narrow it, and click a code to set it. The same list is on a page's and a box's Location and Function. A device with none shows `?`. When the selected symbol sits inside a box,
+list.`); one undo removes both. The chevron at the box's right opens the project's list (see
+[Pick from the list](#pick-from-the-list)). A device with none shows `?`. When the selected symbol sits inside a box,
 or on a page with a location, the empty row offers **Use +CP1**.
 
 Parts of a device may have their own location:
@@ -21,6 +22,18 @@ Parts of a device may have their own location:
 - a device with terminal symbols that are not a strip: **Terminals in**.
 
 An unset part shows the device's value faint, `+CP1 (device)`.
+
+## Pick from the list
+
+The same list opens wherever a location or function is picked: on a device, a page, a box, a connector's half and a
+cable's end, and for **Move to…** and **Merge into…** in Devices ▸ Structure.
+
+- The entries stand as in the tree, indented, each with the levels above it in grey: `+EAST+CP1` and `+WEST+CP1` are told
+  apart at a glance.
+- Type any part of any level, or of a description, to narrow it (`cp1`). An entry found stays with those it is in.
+- Up and Down move along the list, Enter picks and Esc closes it. A click picks too.
+- Where a value may be typed, a designation that is not in the list yet is offered as **Add**, and adds the levels that
+  are missing.
 
 ## How a tag shows it
 
@@ -59,7 +72,7 @@ top down, `+SITE+ROOM+CP1`. That is what is shown everywhere.
   the merge is refused when two locations merged both have one.
 - **Removing** an entry with others under it needs you to say so, and is refused while any of them is used.
 
-Moving an entry, and removing one with what is under it, are typed for now (see [Command window](#command-window)).
+All of it is done in Devices ▸ Structure (below), or typed (see [Command window](#command-window)).
 
 ### A location holds what is under it
 
@@ -77,30 +90,59 @@ Moving an entry, and removing one with what is under it, are typed for now (see 
 ## The project's list
 
 **Devices ▸ Structure** shows the two trees side by side, **Locations** and **Functions**, each entry followed by
-those under it: its full designation, description, how many devices have it, how many pages are in it, and what uses it; a location also
-shows its enclosure and its layout page. A page is counted in the entry it names, else in the one it takes:
+those under it: its code, description, how many devices have it, how many pages are in it, and what uses it. Hover a code
+for its full designation. Once a location has an enclosure its size is shown too; click it to go to its layout page. A page is counted in the entry it names, else in the one it takes:
 a panel layout page its enclosure's location, any other page the project's default; a page that shows a device with the
 entry is counted in it too (once). `Default` marks the project's default, which is set in Settings ▸ Project info.
 The ribbon acts on the list you last clicked in.
 
-- **Location** and **Function** (ribbon ▸ Add) open a line over that list: type the code and press Enter.
-- Click a code and type a new one (`+CP1` → `+CP10`; the levels above it may be typed too, unchanged): every tag, box
-  label and BOM row follows at once.
-  A description is typed the same way.
-- **Merge into** opens a line to type the code of the entry to merge the picked one into (it moves every
-  user, then removes the entry).
+- **Location** and **Function** (ribbon ▸ Add) open a line over that list: type the code, or a whole path, and press Enter.
+- Click a code and type a new one (`+CP1` → `+CP10`): that level changes, and every tag, box label and BOM row follows at
+  once. A description is typed the same way.
+- An entry with others under it has an arrow: click it to **fold** them away. A folded entry counts what is under it
+  apart: `2 + 12` is two at the entry itself and twelve under it. Without a fold, every count is of the entry itself.
+- **Merge into** opens the list to pick the entry the picked one goes into (every user moves, then the entry is removed).
 - What uses an entry is counted beside it: devices, boxes, pages, planned cable ends and items of the BOM (parts bought with
   no device).
-- **Remove** removes the picked entry, only when nothing uses it; **Remove unused** removes every entry
-  of that list nothing uses, in one step. An entry above one in use stays.
+- **Remove** removes the picked entry, only when nothing uses it. With others under it, it asks once over the list, saying
+  how many go; while any of them is used it is greyed, with what uses them. **Remove unused** removes every entry of that
+  list nothing uses, in one step. An entry above one in use stays.
 - A location with an enclosure (see [Panel layout](panel-layout.md)) is in use: it is not removed.
 - **Properties** shows the picked entry: its code and description, a location's enclosure, and the devices
   that have it.
-- Each list has its own search (**Find a location**, **Find a function**): it keeps the entries whose code or
-  description holds what you type.
-- Right-click an entry for **Make default** (the project's default), **Merge into…**, **Show devices** (Devices,
-  searched for that entry: the devices that have it or one under it) and
-  **Remove** (greyed, with why, while it is used).
+- Each list has its own search (**Find a location**, **Find a function**): it keeps the entries whose designation or
+  description holds what you type, with those they are in, folded away or not.
+- Right-click an entry, or press the Menu key, for all that can be done with it: the moves below, **Merge into…**,
+  **Make default** (the project's default), **Show devices** (Devices, searched for that entry: the devices that
+  have it or one under it) and **Remove**. What cannot be done now is greyed, with why.
+
+### Move an entry
+
+A move takes everything under the entry along and is one undo step. Entries of one level always stand in the order of
+their codes (`+CP2` before `+CP10`), so a move says what an entry is under, never its place in a row.
+
+- **Drag** a row onto another to put it under that one, or onto the column titles for the top level. The pointer says
+  where it will go, or why it cannot; Esc lets go of it.
+- **Move up a level** and **Move under +ROOM** (the entry just above it) are in the row's menu, and on Alt+Left and
+  Alt+Right.
+- **Move to…** in the row's menu opens the list to pick where it goes, **Top level** first.
+
+Where the new place already has that code, the move is refused: merge the two instead.
+
+### Keys
+
+They work on the picked entry while its list has the keyboard (click a row, or Tab to the list).
+
+| Key | Does |
+| --- | --- |
+| ↑, ↓ | The entry above or below |
+| ←, → | Fold or unfold; then to the entry it is in, or the first under it |
+| Insert | Add an entry under it |
+| Alt+Insert | Add an entry beside it |
+| Alt+Left, Alt+Right | Move it up a level, or under the one above it (elsewhere these go back and forward) |
+| F2, Enter | Type its code or description |
+| Del | Remove it |
+| Menu, Shift+F10 | Its menu: arrows and Enter pick from it |
 
 ## Location boxes and function boxes
 
@@ -152,7 +194,7 @@ only devices that took it from a proposal are offered the new one.
 | Location used by none of its symbols | `-K01 is +CP2, but none of its symbols is in +CP2`; offers **Use it** when they share one. A footprint on +CP2's panel layout page is in +CP2 |
 | Function used by none of its symbols | The same for a function |
 | Symbol tied to multiple locations (or functions) | Error: one symbol sits where two values apply |
-| Function or location no longer in the list | A device names an entry the list no longer has |
+| Function or location no longer in the list | A device, a box, a page, a cable's end, an enclosure, a loose part or the project names an entry the list no longer has |
 | Devices without a location / without a function | Counts |
 | Location box outline crosses itself | The outline is not a simple shape |
 | Location boxes overlap without nesting | Two boxes overlap partly |

@@ -1,0 +1,127 @@
+> :click 37,11
+  selection + [256]
+> :click 500,500
+  selection + [668]
+> :click -10,-10
+  window: -10,-10
+> :shift 37,11
+  selection - [256]
+  window: null
+> :click 60,60
+  selection + [297]
+> :click 10,10
+  window: 10,10
+> :esc
+  selection - [668; 297]
+  window: null
+> selectall
+  said: Command: SELECTALL
+  selection + 253 of them, 253 numbers 69666.811099, words A8A7EA76h
+> :esc
+  selection - 253 of them, 253 numbers 69666.811099, words A8A7EA76h
+> select
+  said: Command: SELECT
+  prompt: "Select objects:"
+> all
+  said: 310 found, 310 total
+  selection + 310 of them, 310 numbers 88971.848277, words 5066F279h
+> r
+  prompt: "Remove objects:"
+> l
+  said: 1 found, 309 total
+  selection - [687]
+> u
+  said: 310 total
+  selection + [687]
+> u
+  said: 0 total
+  selection - 310 of them, 310 numbers 88971.848277, words 5066F279h
+> u
+  said: Nothing to undo.
+  said: 0 total
+> a
+  prompt: "Select objects:"
+> w
+  prompt: "Specify first corner:"
+> 0,0
+  prompt: "Specify opposite corner:"
+> 60,60
+  said: 3 found, 3 total
+  prompt: "Select objects:"
+  selection + [256; 257; 296]
+> c 60,60 0,0
+  said: 4 found, 4 total
+  selection + [297]
+> f 0,0 100,30 50,200
+  prompt: "Specify next fence point or [Undo]:"
+> 
+  said: 5 found, 8 total
+  prompt: "Select objects:"
+  selection + [298; 318; 417; 681]
+> wp 0,0 100,0 u 100,0 100,100 0,100
+  prompt: "Specify endpoint of line or [Undo]:"
+> 
+  said: 5 found, 11 total
+  prompt: "Select objects:"
+  selection + [258; 316; 317]
+> cp 0,0 100,0 100,100
+  prompt: "Specify endpoint of line or [Undo]:"
+> 
+  said: 7 found, 11 total
+  prompt: "Select objects:"
+> box 60,60 0,0
+  said: 4 found, 11 total
+> g nothing
+  said: No group named "nothing".
+> g
+  prompt: "Enter group name:"
+> :esc
+  said: *Cancel*
+  prompt: null
+> select si
+  said: Command: SELECT
+  prompt: "Select objects:"
+> all
+  said: 310 found, 310 total
+  prompt: null
+  selection + 299 of them, 299 numbers 88296.416288, words 890A9B10h
+  previous + 310 of them, 310 numbers 88971.848277, words 5066F279h
+> select
+  said: Command: SELECT
+  prompt: "Select objects:"
+> p
+  said: 310 found, 310 total
+> nonsense
+  said: *Invalid selection*
+> :click 1000,1000
+  window: 1000,1000
+> :click 0,0
+  said: 284 found, 310 total
+  window: null
+> 
+  prompt: null
+> :run select {"window": [[0,0],[80,80]]}
+  answer: {handles ["100"; "101"; "128"; "129"] selected 4}
+  selection - 306 of them, 306 numbers 88660.609217, words 0E5A5D8Dh
+> :run select {"at": [37,11], "add": true}
+  answer: {handles ["100"; "101"; "128"; "129"] selected 4}
+> :run select {"fence": [[0,0],[80,80]]}
+  answer: {handles ["100"; "129"] selected 2}
+  selection - [257; 296]
+> :run select {"handle": "zz"}
+  answer: {error "`handle`: \"zz\" is not an object handle (a hex string such as \"1A2\")"}
+> :run select {}
+  answer: {handles ["100"; "129"] selected 2}
+> :run select {"clear": true}
+  answer: {}
+  selection - [256; 297]
+> :run undo
+  answer: {message "Everything has been undone" undone []}
+> :run redo
+  answer: {message "Nothing to redo" redone []}
+> :drag 5,5
+  answer: true
+  window: 5,5
+> :click 90,90
+  selection + [297; 316; 317]
+  window: null

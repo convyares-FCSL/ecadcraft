@@ -1,0 +1,153 @@
+> line 1000,0 1010,0 1010,10 1000,10 c
+  said: Command: LINE
+  last point: 1000,10
+  shapes + [line #688 a 1000,0 b 1010,0; line #689 a 1010,0 b 1010,10; line #690 a 1010,10 b 1000,10; line #691 a 1000,10 b 1000,0]
+  undo + ["Line"]
+> zoom w -20,-20 220,120
+  said: Command: ZOOM
+  last point: 220,120
+  view - [429.858587,87.471036; 949.363721; 0]
+  view + [100,50; 160; 1]
+> z e
+  said: Command: ZOOM
+  view - [100,50; 160; 1]
+  view + [492.638373,87.471036; 906.210824; 2]
+> z 0,0
+  said: Command: ZOOM
+  prompt: "Specify opposite corner:"
+  band: [lwPolyline #0 closed true vertices [{p 0,0}; {p 0,0}; {p 0,0}; {p 0,0}]]
+  last point: 0,0
+> :at 30,50
+  band: [lwPolyline #0 closed true vertices [{p 0,0}; {p 30,0}; {p 30,50}; {p 0,50}]]
+> 50,40
+  prompt: null
+  band: []
+  last point: 50,40
+  view - [492.638373,87.471036; 906.210824; 2]
+  view + [25,20; 40; 3]
+> z 2x
+  said: Command: ZOOM
+  view - [40; 3]
+  view + [20; 4]
+> z s .5x
+  said: Command: ZOOM
+  view - [20; 4]
+  view + [40; 5]
+> z c 10,10
+  said: Command: ZOOM
+  prompt: "Enter magnification or height <40.0000>:"
+  last point: 10,10
+> 
+  prompt: null
+  view - [25,20; 5]
+  view + [10,10; 6]
+> z c 20,10
+  said: Command: ZOOM
+  prompt: "Enter magnification or height <40.0000>:"
+  last point: 20,10
+> 3x
+  prompt: null
+  view - [10,10; 40; 6]
+  view + [20,10; 13.333333; 7]
+> z c 20,10
+  said: Command: ZOOM
+  prompt: "Enter magnification or height <13.3333>:"
+> 80
+  prompt: null
+  view - [13.333333; 7]
+  view + [80; 8]
+> z p
+  said: Command: ZOOM
+  view - [80; 8]
+  view + [13.333333; 7]
+> z p
+  said: Command: ZOOM
+  view - [20,10; 13.333333; 7]
+  view + [10,10; 40; 6]
+> line 0,0
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 0,0 b 30,50]
+  last point: 0,0
+> 'z w 0,0 9,9
+  said: >>ZOOM
+  said: Resuming LINE command.
+  last point: 9,9
+  view - [10,10; 40; 6]
+  view + [4.5,4.5; 9; 7]
+> '-pan 1,1 4,5
+  said: >>PAN
+  said: Resuming LINE command.
+  last point: 4,5
+  view - [4.5,4.5; 7]
+  view + [1.5,0.5; 8]
+> 5,5
+  band: [line #0 a 5,5 b 30,50]
+  last point: 5,5
+  shapes + [line #692 a 0,0 b 5,5]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"]
+> -pan 3,4
+  said: Command: PAN
+  prompt: "Specify second point:"
+  last point: 3,4
+> 
+  prompt: null
+  view - [1.5,0.5; 8]
+  view + [-1.5,-3.5; 9]
+> :run zoom {"mode": "in"}
+  view - [9; 9]
+  view + [4.5; 10]
+> :run zoom {"mode": "out"}
+  view - [4.5; 10]
+  view + [9; 11]
+> :run zoom {"mode": "window", "p1": [0,0], "p2": [5,90]}
+  view - [-1.5,-3.5; 9; 11]
+  view + [2.5,45; 90; 12]
+> :run zoom {"mode": "window", "p1": [0,0]}
+  answer: {error "invalid parameters for `zoom`: `p2` ([x, y]) is required"}
+> :run zoom {"mode": "scale", "factor": 0}
+  answer: {error "invalid parameters for `zoom`: `factor` must be more than 0"}
+> :run pan {"center": [5,6]}
+  view - [2.5,45; 12]
+  view + [5,6; 13]
+> :run pan {"delta": [5,6]}
+  view - [5,6; 13]
+  view + [0,0; 14]
+> select 1005,0
+  said: Command: SELECT
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [688]
+> z o
+  said: *Invalid selection*
+  said: *Invalid selection*
+> ortho
+  said: *Invalid selection*
+> grid
+  said: *Invalid selection*
+> snap
+  said: *Invalid selection*
+> polar
+  said: *Invalid selection*
+> :run snap {"on": true}
+  answer: {message "<Snap on>" on true}
+> :run dsettings {"snapunit": [2,3], "gridunit": [0,5], "polarang": 45, "gridmajor": 4}
+  answer: {aperture 10 dynprompt true gridmajor 4 gridmode true gridunit 0,5 gripobjlimit 100 osmode 4133 otrack true pickadd true pickbox 3 pickdrag true pickgroups true polarang 0.785398 polarmode true snapmode true snapunit 2,3 transparencyDisplay true}
+  undo + ["Drafting Settings..."]
+> :run getvar {"name": "snapunit"}
+  answer: {name "SNAPUNIT" value [2; 3]}
+> :run getvar {"name": "polarang"}
+  answer: {name "POLARANG" value 45}
+> :run getvar {"name": "orthomode"}
+  answer: {name "ORTHOMODE"}
+> :run getvar {"name": "clayer"}
+  answer: {name "CLAYER" value "0"}
+> :run getvar {"name": "viewctr"}
+  answer: {name "VIEWCTR" value [0; 0; 0]}
+> :run getvar {"name": "extmax"}
+  answer: {name "EXTMAX" value [1010; 519; 0]}
+> :run getvar {"name": "nothing"}
+  answer: {error "invalid parameters for `getvar`: unknown variable `nothing`"}

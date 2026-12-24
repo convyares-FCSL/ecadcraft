@@ -9,8 +9,8 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
-# UiKit (ecad xtask layers): egui and ecad-model only; no `cadcraft-*` crate
-# and no other ECAD crate, so the widgets stay swappable and test without wgpu.
+# UiKit (ecad xtask layers): egui and ecad-model only, no other
+# ECAD crate, so the widgets stay swappable and test without wgpu.
 # `egui_extras` draws the table's virtualised rows. ecad-model's canvas palette gives the
 # sheet font and the sheet colours the gallery shows.
 [dependencies]

@@ -16,7 +16,7 @@ docs below and the brief moves to the archive.
 
 - Releases: [0.2.5 features](briefs/release-0.2.5.md),
   [0.2.6 UI improvement](briefs/release-0.2.6.md), [0.2.8 the format release](briefs/release-0.2.8.md).
-- Briefs and drafts: paged reports (with its design), [upstream sync policy](briefs/upstream-sync-policy.md),
+- Briefs and drafts: paged reports (with its design),
   [compact binary encoding](briefs/eep-0003-binary-encoding.md),
   [versioned built-in defaults](briefs/versioned-defaults.md),
   [forward compatibility of stored words](briefs/forward-compatibility.md),
@@ -38,6 +38,7 @@ docs below and the brief moves to the archive.
 - [Pages](user/pages.md): page types, folders, numbering, front pages, frames and title blocks.
 - [Devices](user/devices.md): devices, tags, numbering and renumbering.
 - [Library](user/library.md): the built-in symbols, search and the symbol builder.
+- [Images](user/images.md): the pictures a project keeps, and where each is used.
 - [Wires](user/wires.md): wires, nets, wire numbers and joining.
 - [Cables](user/cables.md): cables, cores, the slash, views and the cable manager.
 - [References](user/references.md): device and cable references, continuation arrows.

@@ -297,6 +297,12 @@ pub fn plan(inp: &Inputs<'_>, choices: &BTreeMap<String, Choice>) -> Plan {
                 Obj::Underlay(i) => {
                     scope.underlays.insert(i);
                 }
+                Obj::Image(i) => {
+                    scope.images.insert(i);
+                }
+                Obj::PlacedImage(i) => {
+                    scope.placed_images.insert(i);
+                }
                 Obj::Project => {}
             }
         }

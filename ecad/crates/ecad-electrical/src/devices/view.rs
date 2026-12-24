@@ -185,7 +185,9 @@ impl<'i> DerivedView<Inputs<'i>> for DevicesFeed {
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }
             | Effect::PanelItem { .. }
-            | Effect::Underlay { .. } => {}
+            | Effect::Underlay { .. }
+            | Effect::Image { .. }
+            | Effect::PlacedImage { .. } => {}
             Effect::Project { .. } => {}
             // An entry reads otherwise: the devices storing it, or one under it, show that.
             Effect::Designation { .. } => {

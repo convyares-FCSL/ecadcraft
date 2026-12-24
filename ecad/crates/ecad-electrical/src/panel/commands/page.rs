@@ -258,6 +258,9 @@ pub fn plan_delete_enclosure(doc: &Document, location: &str, active: PageId) -> 
         }
         // Last first, so each index is the page's place when its op runs.
         for (index, p) in order.iter().enumerate().rev().filter(|(_, p)| pages.contains(p)) {
+            for (id, x) in doc.placed_images().iter().filter(|(_, x)| x.page == *p) {
+                ops.push(Op::DeletePlacedImage { id: *id, placed: Box::new(x.clone()) });
+            }
             if let Some(x) = doc.pages().get(p) {
                 ops.push(Op::RemovePage { id: *p, page: x.clone(), index });
             }

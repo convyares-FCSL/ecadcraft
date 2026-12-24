@@ -156,6 +156,8 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
         | Effect::Version { .. }
         | Effect::Folder { .. }
         | Effect::Aid { .. }
+        | Effect::Image { .. }
+        | Effect::PlacedImage { .. }
         | Effect::DeviceLink { .. } => false,
     }
 }

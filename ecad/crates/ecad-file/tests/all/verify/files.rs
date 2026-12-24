@@ -29,12 +29,12 @@ fn line_op(ids: &mut IdAllocator, page: PageId, layer: LayerId, x: f64) -> Op {
 /// The note property set once on main, at transaction [`Fixture2::note_at`].
 const NOTE: &str = "verify.note";
 
-struct Fixture2 {
-    path: std::path::PathBuf,
-    main: BranchId,
-    branch: BranchId,
+pub(super) struct Fixture2 {
+    pub(super) path: std::path::PathBuf,
+    pub(super) main: BranchId,
+    pub(super) branch: BranchId,
     /// Main's transaction that sets [`NOTE`].
-    note_at: u64,
+    pub(super) note_at: u64,
     page: PageId,
     _dir: TempDir,
 }
@@ -42,7 +42,7 @@ struct Fixture2 {
 /// Main with lines, undo and redo, a named version, the project property [`NOTE`] set once, and
 /// automatic snapshots every [`EVERY`] transactions; a branch forked from main with edits of its
 /// own and a snapshot.
-fn build(name: &str) -> Fixture2 {
+pub(super) fn build(name: &str) -> Fixture2 {
     let dir = TempDir::new(name);
     let mut f = fixture();
     let path = dir.path("p.ecad");
@@ -85,7 +85,7 @@ fn build(name: &str) -> Fixture2 {
     Fixture2 { path, main, branch, note_at, page: f.page, _dir: dir }
 }
 
-fn store(p: &Path) -> Store {
+pub(super) fn store(p: &Path) -> Store {
     Store::open(p, false).unwrap()
 }
 
@@ -223,7 +223,7 @@ fn branch_rec(p: &Path, b: BranchId) -> schema::BranchRecord {
 /// recomputed chain, then the head and every version and merge row's chain value at or after
 /// `from` recomputed, so the chain checks pass. Branches forked from `branch` at or after `from`
 /// get the new fork chain value and are re-chained from their new seed in turn.
-fn rewrite(p: &Path, branch: BranchId, from: u64, txs: &[Transaction]) {
+pub(super) fn rewrite(p: &Path, branch: BranchId, from: u64, txs: &[Transaction]) {
     // The children's logs, read while the file still opens.
     let children: Vec<(BranchId, u64, Vec<Transaction>)> = store(p)
         .reader()
@@ -295,7 +295,7 @@ fn rewrite_rows(
 }
 
 /// `branch`'s whole log, decoded.
-fn log_of(p: &Path, branch: BranchId) -> Vec<Transaction> {
+pub(super) fn log_of(p: &Path, branch: BranchId) -> Vec<Transaction> {
     let o = Project::open(store(p), 1, WRITER).unwrap();
     let last = o.project.store().reader().unwrap().last_seq(branch).unwrap().unwrap();
     o.project.tx_display(branch, 1, last).unwrap()
@@ -324,7 +324,7 @@ struct Case {
     chain: bool,
 }
 
-fn flip_row_byte(f: &Fixture2) {
+pub(super) fn flip_row_byte(f: &Fixture2) {
     write(&f.path, |w| {
         let mut t = w.open_table(schema::TRANSACTIONS).unwrap();
         let k = schema::tx_key(f.main, 5);

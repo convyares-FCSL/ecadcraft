@@ -5,7 +5,7 @@ use crate::cables::views::View;
 use crate::commands::MAX_HANDLES;
 use crate::pointer::pick::{can_start, in_range, pick, read};
 use crate::project::Mapped;
-use crate::properties::forms::{R, Safe, commit, not_a_point, other, paper_guard, safely};
+use crate::properties::forms::{R, Safe, commit, not_a_point, other, safely};
 use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_electrical::cables::slash;
 use ecad_electrical::commands::input::OUT_OF_RANGE;
@@ -176,7 +176,6 @@ impl Interactive for CableView {
         Prompt::new("Select a cable to switch its view", Accept::POINT)
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "cableview", |s| self.step(s, i))
     }
 }

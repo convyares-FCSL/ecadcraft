@@ -30,6 +30,8 @@
 //! | `SetProjectSettings` changing anything else (label looks, tags, sheet, reference style) | nothing (sheet and reference style: rows are copied again) |
 //! | representation ops of a cable (reference ends), `CreateCable` / `DeleteCable` / cable ops | that cable's reference ends (orphan) |
 //! | `RemovePage` | the cables with a reference end on it (orphan) |
+//! | `CreateImage` / `ModifyImage` / `DeleteImage` and the ops of a placed image | the rows of lost pictures |
+//! | any op on an object holding stored values, or on what they are read against | its stored values ([`stored`]) |
 //! | pages, layers, versions | nothing (page texts are worked out when shown) |
 //!
 //! This module reads the document; it changes nothing.
@@ -53,6 +55,7 @@ pub mod cables;
 pub mod choice;
 pub(crate) mod devices;
 mod grid;
+pub mod images;
 mod joined;
 pub mod kept;
 pub(crate) mod miswired;
@@ -63,6 +66,7 @@ pub(crate) use sentence::KNOWN_LOADS_ONLY;
 pub use sentence::{English, Fill, Sentence, Tongue, placeholders};
 pub mod commands;
 pub(crate) mod places;
+pub mod stored;
 pub(crate) mod view;
 pub mod words_check;
 
@@ -310,6 +314,7 @@ impl Check {
             | Kind::CableDrainUnshielded
             | Kind::StripOnePosition
             | Kind::DefaultsDamaged
+            | Kind::ValueUnread
             | Kind::RailFull
             | Kind::RailOverlap
             | Kind::TrunkingFill
@@ -358,6 +363,7 @@ impl Check {
             | Kind::StripNotLinked
             | Kind::ContactBypassed
             | Kind::UnderlayUnknownDevice
+            | Kind::ImageLost
                 if !self.said.is_empty() =>
             {
                 Some(&self.said)
@@ -534,6 +540,10 @@ pub enum Key {
     Power,
     /// The drawings from 3D's rows (out of date, unknown devices).
     Underlays,
+    /// The images whose picture is lost ([`images`]).
+    Images,
+    /// An object's or the project's stored values the program cannot use ([`stored`]).
+    Stored(stored::Holder),
 }
 
 /// An area that keeps whole-project rows under one [`Key`]: it emits them from its
@@ -593,6 +603,10 @@ pub struct Scope {
     pub(crate) panel: bool,
     /// The Power and Heat rows (`crate::circuits::power_checks::touches`).
     pub(crate) power: bool,
+    /// The rows of lost pictures ([`images`]).
+    pub(crate) images: bool,
+    /// The holders of stored values to check again.
+    stored: stored::Touched,
 }
 
 impl Scope {
@@ -619,6 +633,7 @@ impl Scope {
         self.title_blocks |= crate::title_blocks::checks::touches(effect);
         self.panel |= crate::panel::checks::touches(doc, effect);
         self.power |= crate::circuits::power_checks::touches(doc, effect);
+        stored::note(&mut self.stored, effect);
         // The set of pages with checks off may change (then everything is checked
         // again).
         self.all |= crate::pages::page_types::checks_changed(doc, effect);
@@ -854,6 +869,8 @@ impl Scope {
             Effect::LoosePart { .. } => {}
             // The panel rows are their own source (`panel` above).
             Effect::Enclosure { .. } | Effect::PanelItem { .. } | Effect::Underlay { .. } => {}
+            // The rows of lost pictures say what the images are called and where they are.
+            Effect::Image { .. } | Effect::PlacedImage { .. } => self.images = true,
             // The project's default context for every device (rare).
             Effect::Project { before, after } => {
                 use crate::locations::designations::{Aspect, default_key};
@@ -999,11 +1016,11 @@ pub fn book_order(doc: &Document) -> HashMap<PageId, usize> {
 }
 
 /// Every open row of the project with the report models already kept, in book order, measuring text with `m`
-/// (ecad-engine's `crate::checks::all` and `crate::checks::all_with` pass CADCraft's fonts).
+/// (ecad-engine's `crate::checks::all` and `crate::checks::all_with` pass the canvas's fonts).
 pub fn all_measured(
     doc: &Document, tol: f64, reports: &crate::reports::kept::ReportModels, m: &dyn Look, registry: &ecad_model::registry::data::Registry,
 ) -> Vec<Check> {
-    listed(doc, tol, reports, m, registry).open
+    listed(doc, tol, reports, m, registry, &images::LostImages::new()).open
 }
 
 /// The rows of a document: the open ones and the ignored ones, each in book order.
@@ -1032,13 +1049,15 @@ impl Listed {
     }
 }
 
-/// As [`all_measured`], with the ignored rows.
+/// As [`all_measured`], with the rows of the pictures in `lost` and the ignored rows.
 pub fn listed(
     doc: &Document, tol: f64, reports: &crate::reports::kept::ReportModels, m: &dyn Look, registry: &ecad_model::registry::data::Registry,
+    lost: &images::LostImages,
 ) -> Listed {
     let rating = crate::circuits::kept::Kept::build(doc);
     let tree = crate::circuits::load_tree::tree(doc);
-    let kept = kept::Checks::build_with(doc, tol, m, registry, &rating, &tree);
+    let mut kept = kept::Checks::build_with(doc, tol, m, registry, &rating, &tree);
+    kept.set_lost_images(doc, &std::sync::Arc::new(lost.clone()));
     let mut out = Listed { open: kept.rows().cloned().collect(), ignored: kept.ignored().collect() };
     out.open.extend(reports.checks());
     out.ignored.extend(reports.ignored_checks());

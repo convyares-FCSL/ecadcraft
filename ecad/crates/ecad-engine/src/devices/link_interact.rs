@@ -9,7 +9,7 @@ use ecad_model::{RepresentationId, Subject};
 use crate::ProjectError;
 use crate::pointer::pick::{can_start, pick, read};
 use crate::project::Mapped;
-use crate::properties::forms::{R, Safe, other, paper_guard, safely};
+use crate::properties::forms::{R, Safe, other, safely};
 
 const NOTHING_THERE: &str = "Nothing there. Click a symbol of a device.";
 const NOT_A_SYMBOL: &str = "That is not a device's symbol.";
@@ -54,7 +54,6 @@ impl Interactive for Link {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "linksymbols", |s| {
             let h = match &i {
                 Input::Point(p) => pick(s, *p),

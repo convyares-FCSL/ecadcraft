@@ -1,6 +1,6 @@
 [package]
 name = "ecad-engine"
-description = "Adapter between the ECAD document and the CADCraft engine (provisional, proposal Part B)"
+description = "The link between a project and its drawing: pages drawn from the model, edits turned into transactions, and the commands"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -31,11 +31,13 @@ thiserror = { workspace = true }
 # The electrical rules, re-exported under their old module names.
 ecad-electrical = { workspace = true }
 ecad-drawing-style = { workspace = true }
-# CADCraft's drawing engine, through the doorway; without its window.
+# The canvas, without its page view.
 ecad-canvas = { workspace = true }
 # Reading and writing DXF, and writing PDF.
 craft-dxf = { workspace = true }
 craft-pdf = { workspace = true }
+# Reading, making smaller and writing the pictures of a project.
+craft-image-codecs = { workspace = true }
 # The loopback channel between an ECAD window and `ecad-mcp`.
 craft-control = { workspace = true }
 # The background pool: checks run off the UI thread, on copies.
@@ -51,11 +53,15 @@ schemars = { workspace = true }
 [dev-dependencies]
 # Every test run checks invariants in full as well (verify mode).
 ecad-model = { workspace = true, features = ["verify-invariants"] }
-# The tests drive a page in CADCraft's window.
+# The tests drive a page in the page view.
 ecad-canvas = { workspace = true, features = ["view"] }
 # This crate's own tests see `apply_ops` and the test project builder.
 ecad-engine = { path = ".", features = ["test-ops", "test-support"] }
+# The tests of saving on a network drive make one go and come back.
+ecad-store = { workspace = true, features = ["fault-injection"] }
 # The update-map tests count how often a page's texts are worked out.
 ecad-electrical = { workspace = true, features = ["test-counts"] }
 # Each test that writes files gets a folder of its own (removed when dropped).
 tempfile = { workspace = true }
+# The tests take a kept picture out of a project file, past the program.
+redb = { workspace = true }

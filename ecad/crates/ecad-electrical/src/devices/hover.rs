@@ -24,7 +24,7 @@ pub(crate) const MAX_ALSO: usize = 4;
 
 /// The lens of device `c` hovered through its representation `here`.
 ///
-/// `m` measures the page's texts (the C wrapper `hover_lines` passes CADCraft's fonts).
+/// `m` measures the page's texts (the C wrapper `hover_lines` passes the canvas's fonts).
 pub fn hover_lines_measured(doc: &Document, c: DeviceId, here: RepresentationId, m: &dyn Look) -> Vec<HoverLine> {
     let device = doc.devices().get(&c).cloned().unwrap_or_default();
     let get = |k: &str| device.value(k).unwrap_or_else(|| "?".into());

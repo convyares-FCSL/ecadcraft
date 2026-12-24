@@ -4,7 +4,7 @@ Layer: Dev
 
 ## Purpose
 The workspace's own commands, run as `cargo xtask <command>`: the layer and README checks, the
-patch guard, the full CI run, the benchmark and the scoped test run. It is a developer tool and is
+source guards, the full CI run, the benchmark and the scoped test run. It is a developer tool and is
 never shipped.
 
 ## Contents
@@ -15,8 +15,7 @@ never shipped.
   the `src/*_guards.rs` modules (typed model, views, engine rules, starters, no `unsafe` in the repository but the
   SolidCraft plugin's generated glue, no history in the comments of
   `src/` or `defaults/*.toml`).
-- `patches`: files changed outside `ecad/` must be listed in `UPSTREAM-PATCHES.md`.
-- `lint`, `ci`: fmt, clippy, tests (slow set included), layers, patches (the QA gate's run).
+- `lint`, `ci`: fmt, clippy, tests (slow set included), layers (the QA gate's run).
 - `doc`: the API docs, private items included, with every rustdoc warning an error (not in `lint` or `ci`).
 - `test-changed`: fast tests of the crates not pushed yet (`--with-dependents` adds their dependents).
 - `bench`, `demo`: the load benchmark and the demo session.

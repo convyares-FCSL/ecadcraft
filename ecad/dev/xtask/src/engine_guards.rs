@@ -1,6 +1,6 @@
-//! ecad-engine is only the adapter to CADCraft, so domain rules do not creep
+//! ecad-engine is only the adapter to the canvas, so domain rules do not creep
 //! back into it. This guard counts the engine's **rule functions**: functions whose inputs are all
-//! Core or standard types (no `Session`, no `Project`, no CADCraft type, no type the engine crate
+//! Core or standard types (no `Session`, no `Project`, no canvas type, no type the engine crate
 //! defines, no `self`), at least one of them a type a Core crate declares (the document, an id, a
 //! point: a domain input, so helpers over only numbers, text and paths are not counted), and that
 //! return something (a decision, a plan, words, JSON), again not an engine type. Such a function needs nothing the engine has, so it belongs in a Core crate
@@ -8,7 +8,7 @@
 //!
 //! No file has one, apart from the areas on [`EXEMPT`], which keep theirs by design and say why
 //! (a folder or a file, no count). Functions on [`ADAPTERS`] (thin wrappers over a font,
-//! the clock, a file write or a CADCraft reader, which the textual test cannot see) are not counted.
+//! the clock, a file write or a canvas reader, which the textual test cannot see) are not counted.
 //!
 //! Textual, like the other guards: over `crates/ecad-engine/src/`, outside `//` comments and
 //! outside a file's trailing `#[cfg(test)]` module. A type counts as Core when a Core crate
@@ -80,23 +80,23 @@ const EXEMPT: &[(&str, &str)] = &[
 /// stays true.
 #[rustfmt::skip]
 const ADAPTERS: &[(&str, &str, &str)] = &[
-    ("crates/ecad-engine/src/styles/draw.rs", "text_width", "measures text with CADCraft's fonts (EngineMetrics)"),
-    ("crates/ecad-engine/src/references/draw/devices.rs", "table", "lays the contact table out with CADCraft's fonts (EngineMetrics)"),
+    ("crates/ecad-engine/src/styles/draw.rs", "text_width", "measures text with the canvas's fonts (EngineMetrics)"),
+    ("crates/ecad-engine/src/references/draw/devices.rs", "table", "lays the contact table out with the canvas's fonts (EngineMetrics)"),
     ("crates/ecad-engine/src/history/mod.rs", "group_span", "reads the local time zone"),
     ("crates/ecad-engine/src/project/mod.rs", "views_for", "builds the engine's own views"),
     ("crates/ecad-engine/src/title_blocks/dxf.rs", "block", "reads the DXF"),
     ("crates/ecad-engine/src/translate/mod.rs", "preview", "applies ops to the live ledger and rolls them back"),
-    ("crates/ecad-engine/src/convert.rs", "block_name", "names the CADCraft block a definition projects to"),
-    ("crates/ecad-engine/src/cables/views.rs", "drawings_on_page", "lays cables out with CADCraft's fonts (font_width, LOOK)"),
-    ("crates/ecad-engine/src/devices/draw.rs", "texts_on_page", "measures derived texts with CADCraft's fonts (LOOK)"),
-    ("crates/ecad-engine/src/devices/draw.rs", "hover_lines", "measures a device's lens with CADCraft's fonts (LOOK)"),
-    ("crates/ecad-engine/src/devices/draw.rs", "all_texts_on_page", "measures derived texts with CADCraft's fonts (LOOK)"),
-    ("crates/ecad-engine/src/references/draw/cables.rs", "reference_at", "measures reference flags with CADCraft's fonts (LOOK)"),
-    ("crates/ecad-engine/src/references/draw/devices.rs", "contacts", "measures the contact table with CADCraft's fonts (LOOK)"),
-    ("crates/ecad-engine/src/references/interact/cables.rs", "check_continue", "plans a reference end with CADCraft's fonts (LOOK)"),
-    ("crates/ecad-engine/src/wires/draw.rs", "labels_on_page_with", "measures wire labels with CADCraft's fonts (LOOK)"),
-    ("crates/ecad-engine/src/wires/draw.rs", "labels_on_page", "measures wire labels with CADCraft's fonts (LOOK)"),
-    ("crates/ecad-engine/src/wires/draw.rs", "quiet_ends_of", "reads reference markers and cable layouts with CADCraft's fonts (LOOK)"),
+    ("crates/ecad-engine/src/convert.rs", "block_name", "names the canvas block a definition projects to"),
+    ("crates/ecad-engine/src/cables/views.rs", "drawings_on_page", "lays cables out with the canvas's fonts (font_width, LOOK)"),
+    ("crates/ecad-engine/src/devices/draw.rs", "texts_on_page", "measures derived texts with the canvas's fonts (LOOK)"),
+    ("crates/ecad-engine/src/devices/draw.rs", "hover_lines", "measures a device's lens with the canvas's fonts (LOOK)"),
+    ("crates/ecad-engine/src/devices/draw.rs", "all_texts_on_page", "measures derived texts with the canvas's fonts (LOOK)"),
+    ("crates/ecad-engine/src/references/draw/cables.rs", "reference_at", "measures reference flags with the canvas's fonts (LOOK)"),
+    ("crates/ecad-engine/src/references/draw/devices.rs", "contacts", "measures the contact table with the canvas's fonts (LOOK)"),
+    ("crates/ecad-engine/src/references/interact/cables.rs", "check_continue", "plans a reference end with the canvas's fonts (LOOK)"),
+    ("crates/ecad-engine/src/wires/draw.rs", "labels_on_page_with", "measures wire labels with the canvas's fonts (LOOK)"),
+    ("crates/ecad-engine/src/wires/draw.rs", "labels_on_page", "measures wire labels with the canvas's fonts (LOOK)"),
+    ("crates/ecad-engine/src/wires/draw.rs", "quiet_ends_of", "reads reference markers and cable layouts with the canvas's fonts (LOOK)"),
 ];
 
 /// The parameters of a list, split at its top-level commas.
@@ -120,7 +120,7 @@ fn split_top(list: &str) -> Vec<&str> {
 }
 
 /// The type names in `ty`: its identifiers that start with a capital letter, plus `ecad_canvas` when
-/// it names a CADCraft path.
+/// it names a canvas path.
 fn type_names(ty: &str) -> Vec<String> {
     let mut out = Vec::new();
     if ty.contains("ecad_canvas") {
@@ -153,7 +153,7 @@ impl Names {
     }
 
     /// Whether every name in `ty` is Core (or standard), for a file that also imports `local`
-    /// from CADCraft.
+    /// from the canvas.
     fn is_core(&self, ty: &str, local: &BTreeSet<String>) -> bool {
         type_names(ty).iter().all(|n| {
             let generic = n.len() == 1;

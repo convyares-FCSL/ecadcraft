@@ -3,15 +3,13 @@
 How to set up a machine, where builds go, the build profiles, and the notes for Windows, Linux and WSL. Running
 and trying the app as a user is in [`../user/quick-start.md`](../user/quick-start.md).
 
-## Two workspaces
+## One workspace
 
-The repository holds two Cargo workspaces. ECAD is its own workspace in `ecad/`; CADCraft, the upstream drawing
-platform, is the root workspace, and ECAD uses its crates by path. Build ECAD from `ecad/`. The ECAD workspace
-copies the root's `[patch.crates-io]` entries (the egui and winit forks, and `krilla`), because patches apply
-only at a workspace root; they are re-copied on every upstream sync.
+ECAD is one Cargo workspace, in `ecad/`; build it from there. Its `Cargo.toml` holds the `[patch.crates-io]` entries (the
+egui and winit forks, `krilla` and the patched `wgpu-hal` in `vendor/`).
 
 ECAD is desktop-only: it builds, tests and runs natively on **Windows and Linux**, and there is no web or wasm
-build. CADCraft's own wasm build is not affected.
+build.
 
 ## What a build needs
 
@@ -28,8 +26,7 @@ On Windows, set `git config core.autocrlf false`: ECAD files are LF.
 ## Where builds go
 
 Each checkout builds into **its own** folder, so builds running at the same time never mix. Leave
-`CARGO_TARGET_DIR` unset: cargo then uses that checkout's own `ecad/target` (git-ignored), and the CADCraft root
-workspace its own `target`. Do not share one target folder between checkouts or worktrees: a shared folder has
+`CARGO_TARGET_DIR` unset: cargo then uses that checkout's own `ecad/target` (git-ignored). Do not share one target folder between checkouts or worktrees: a shared folder has
 mixed a stale `ecad-model` into another worktree's build.
 
 Two people or agents working in the same checkout share its build, so they do not build at the same time.

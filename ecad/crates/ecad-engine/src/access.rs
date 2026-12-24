@@ -1,4 +1,4 @@
-//! The lock boundary between an ECAD project and the CADCraft session.
+//! The lock boundary between an ECAD project and the canvas session.
 //!
 //! # Ownership and re-entry contract
 //! A [`Project`] is the owner of its page documents. The engine locks it (with `try_lock`) while it
@@ -110,13 +110,30 @@ impl ProjectHandle {
         }
     }
 
+    /// Wait until the opened file's history is checked, at most `timeout` (tests; the app never waits).
+    ///
+    /// # Errors
+    /// [`ProjectError::Busy`] or [`ProjectError::NotAttached`], as for [`ProjectHandle::read`].
+    pub fn settle_history_check(&self, s: &mut Session, timeout: std::time::Duration) -> Result<(), ProjectError> {
+        self.lock(s)?.settle_history_check(&mut Pages(s), timeout);
+        Ok(())
+    }
+
     /// Start writing what the file does not have, without waiting for it (after each agent call).
     pub fn start_write(&self, s: &mut Session) {
         if let Ok(mut p) = self.lock(s) {
-            let pg = &mut Pages(s);
-            p.settle_write(pg);
-            p.start_write(pg, std::time::Instant::now());
+            p.write_after_call(&mut Pages(s), std::time::Instant::now());
         }
+    }
+
+    /// The bytes of a kept picture, read now ([`Project::picture`]); what is wrong with them when they are lost.
+    ///
+    /// # Errors
+    /// [`ProjectError::Busy`] or [`ProjectError::NotAttached`], as for [`ProjectHandle::read`].
+    pub fn picture(
+        &self, s: &mut Session, hash: &ecad_model::objects::image::AssetHash,
+    ) -> Result<Result<Arc<[u8]>, ecad_electrical::checks::images::Lost>, ProjectError> {
+        Ok(self.lock(s)?.picture(hash))
     }
 
     /// Put everything in the file now, as closing does.
@@ -126,6 +143,11 @@ impl ProjectHandle {
     /// not be written (the changes stay in the journal).
     pub fn write_rest(&self, s: &mut Session) -> Result<(), ProjectError> {
         self.lock(s)?.write_rest(&mut Pages(s))
+    }
+
+    /// What to say when the project is left though [`ProjectHandle::write_rest`] failed with `e`: where the changes are.
+    pub fn left_with(&self, s: &mut Session, e: &ProjectError) -> String {
+        self.lock(s).map_or_else(|_| e.to_string(), |p| p.left_with(e))
     }
 
     /// Commit `ops` as one transaction labelled `label`, exactly as an ECAD command's JSON form

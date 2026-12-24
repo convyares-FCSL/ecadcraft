@@ -293,8 +293,8 @@ fn picture(r: Result<Value, String>) -> Value {
 const BUSY: &str = "the ECAD session is busy with another call";
 
 /// The resources: the active page's drawing, and the commands an agent may run.
-const DRAWING_URI: &str = "cadcraft://drawing";
-const COMMANDS_URI: &str = "cadcraft://commands";
+const DRAWING_URI: &str = "ecad://drawing";
+const COMMANDS_URI: &str = "ecad://commands";
 
 /// The server's tools and resources, over the shared state.
 struct Shared(Rc<RefCell<State>>);
@@ -544,7 +544,7 @@ impl EcadMcp {
             if let Some(l) = s.local.as_mut()
                 && let Err(e) = l.project.write_rest(&mut l.session)
             {
-                eprintln!("ecad-mcp: {e}. The changes are kept and come back when the project is opened again.");
+                eprintln!("ecad-mcp: {}", l.project.left_with(&mut l.session, &e));
             }
             if let Some(l) = s.link.as_mut() {
                 l.bye();

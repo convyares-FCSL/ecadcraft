@@ -65,6 +65,12 @@ pub fn op_view(op: &Op) -> OpView {
         Op::CreateUnderlay { underlay, .. } => (None, val(underlay)),
         Op::DeleteUnderlay { underlay, .. } => (val(underlay), None),
         Op::ModifyUnderlay { before, after, .. } => (val(before), val(after)),
+        Op::CreateImage { image, .. } => (None, val(image)),
+        Op::DeleteImage { image, .. } => (val(image), None),
+        Op::ModifyImage { before, after, .. } => (val(before), val(after)),
+        Op::CreatePlacedImage { placed, .. } => (None, val(placed)),
+        Op::DeletePlacedImage { placed, .. } => (val(placed), None),
+        Op::ModifyPlacedImage { before, after, .. } => (val(before), val(after)),
         Op::CreateCable { cable, .. } => (None, val(cable)),
         Op::DeleteCable { cable, .. } => (val(cable), None),
         Op::ModifyCable { before, after, .. } => (val(before), val(after)),
@@ -199,6 +205,11 @@ pub(crate) fn op_targets(op: &Op) -> Vec<ObjectId> {
             out.push(ObjectId::Page(underlay.page));
         }
         Op::ModifyUnderlay { id, .. } => out.push(ObjectId::Underlay(*id)),
+        Op::CreateImage { id, .. } | Op::DeleteImage { id, .. } | Op::ModifyImage { id, .. } => out.push(ObjectId::Image(*id)),
+        Op::CreatePlacedImage { id, placed } | Op::DeletePlacedImage { id, placed } => {
+            out.extend([ObjectId::PlacedImage(*id), ObjectId::Image(placed.image), ObjectId::Page(placed.page)]);
+        }
+        Op::ModifyPlacedImage { id, .. } => out.push(ObjectId::PlacedImage(*id)),
         Op::CreateCable { id, cable } | Op::DeleteCable { id, cable } => {
             out.push(ObjectId::Cable(*id));
             out.extend(cable.cores.iter().filter_map(member_object));
@@ -382,6 +393,8 @@ pub fn object_json(doc: &Document, id: ObjectId) -> Option<Value> {
         ObjectId::Enclosure(i) => doc.enclosures().get(&i).and_then(val),
         ObjectId::PanelItem(i) => doc.panel_items().get(&i).and_then(val),
         ObjectId::Underlay(i) => doc.underlays().get(&i).and_then(val),
+        ObjectId::Image(i) => doc.images().get(&i).and_then(val),
+        ObjectId::PlacedImage(i) => doc.placed_images().get(&i).and_then(val),
         ObjectId::Definition(i) => doc.definitions().get(&i).and_then(val),
         // The project's settings, its standard's field rules and check switches (the company's) when it has a standard,
         // the ignored findings and the typed BOM orders when there are any.
@@ -488,6 +501,14 @@ pub fn used_by(doc: &Document, id: ObjectId) -> Vec<ObjectId> {
             .get(&i)
             .map(|u| std::iter::once(ObjectId::Page(u.page)).chain(u.enclosure.map(ObjectId::Enclosure)).collect())
             .unwrap_or_default(),
+        ObjectId::Image(i) => doc
+            .placed_images()
+            .iter()
+            .filter(|(_, x)| x.image == i)
+            .map(|(k, _)| ObjectId::PlacedImage(*k))
+            .chain(doc.devices().iter().filter(|(_, d)| d.images.contains(&i)).map(|(k, _)| ObjectId::Device(*k)))
+            .collect(),
+        ObjectId::PlacedImage(i) => doc.placed_images().get(&i).map(|x| vec![ObjectId::Image(x.image), ObjectId::Page(x.page)]).unwrap_or_default(),
         ObjectId::Layer(_) | ObjectId::Item(_) | ObjectId::LoosePart(_) | ObjectId::Settings => Vec::new(),
     }
 }
@@ -496,6 +517,26 @@ pub fn used_by(doc: &Document, id: ObjectId) -> Vec<ObjectId> {
 pub(crate) fn enclosure_label(doc: &Document, e: &ecad_model::Enclosure) -> String {
     let at = doc.project().location_designation(e.location).unwrap_or_else(|| e.location.short());
     format!("enclosure {at} {} × {} × {}", e.size.width.0, e.size.height.0, e.size.depth.0)
+}
+
+/// An image as the debugger lists it: `image Logo · 800 × 300 pixels · image/png · 21540 bytes · 9f2c11d0…`.
+pub(crate) fn image_label(i: &ecad_model::Image) -> String {
+    let hash = i.hash.hex();
+    format!(
+        "image {} · {} × {} pixels · {} · {} bytes · {}…",
+        i.name,
+        i.px[0],
+        i.px[1],
+        ecad_model::Word::word(i.media),
+        i.bytes,
+        hash.get(..8).unwrap_or_default()
+    )
+}
+
+/// An image on a page as the debugger lists it: `Logo on page 101 · 40 × 15 mm`.
+pub(crate) fn placed_image_label(doc: &Document, x: &ecad_model::PlacedImage) -> String {
+    let name = doc.images().get(&x.image).map_or_else(|| x.image.short(), |i| i.name.to_string());
+    format!("{name} on page {} · {} × {} mm", ecad_model::document::book::page_number(doc, x.page), x.size[0], x.size[1])
 }
 
 /// An underlay as the debugger lists it: `underlay on page 302 · +CP1 · C:/Panels/+CP1.dxf · 1:1.41, cropped · map: 3 views,
@@ -582,6 +623,8 @@ pub fn object_label(doc: &Document, id: ObjectId) -> String {
         ObjectId::Enclosure(i) => doc.enclosures().get(&i).map_or_else(String::new, |e| enclosure_label(doc, e)),
         ObjectId::PanelItem(i) => doc.panel_items().get(&i).map_or_else(String::new, panel_item_label),
         ObjectId::Underlay(i) => doc.underlays().get(&i).map_or_else(String::new, |u| underlay_label(doc, u)),
+        ObjectId::Image(i) => doc.images().get(&i).map_or_else(String::new, image_label),
+        ObjectId::PlacedImage(i) => doc.placed_images().get(&i).map_or_else(String::new, |x| placed_image_label(doc, x)),
         ObjectId::ConnectionPoint(i) => doc.connection_points().get(&i).map_or_else(String::new, |t| {
             let name = t.label.as_ref().map(ToString::to_string).or_else(|| t.key.as_ref().map(ToString::to_string)).unwrap_or_else(|| i.short());
             format!("{}:{name}", subject_label(doc, t.owner.subject()))
@@ -614,6 +657,8 @@ pub fn objects(doc: &Document) -> Vec<ObjectId> {
     out.extend(doc.enclosures().keys().map(|i| ObjectId::Enclosure(*i)));
     out.extend(doc.panel_items().keys().map(|i| ObjectId::PanelItem(*i)));
     out.extend(doc.underlays().keys().map(|i| ObjectId::Underlay(*i)));
+    out.extend(doc.images().keys().map(|i| ObjectId::Image(*i)));
+    out.extend(doc.placed_images().keys().map(|i| ObjectId::PlacedImage(*i)));
     out.extend(doc.representations().keys().map(|i| ObjectId::Representation(*i)));
     out.extend(doc.items().keys().map(|i| ObjectId::Item(*i)));
     out.extend(doc.definitions().keys().map(|i| ObjectId::Definition(*i)));

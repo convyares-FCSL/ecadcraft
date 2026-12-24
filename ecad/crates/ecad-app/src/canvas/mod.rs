@@ -17,7 +17,7 @@
 //!   reads nothing ([`State::reads`] counts the reads). The grid and the sheet surround are worked
 //!   out from the view each frame (no project read). The leader line repaints only while live.
 //! - Nothing is painted when the page is not shown (Lists, Library or Publish hiding it,
-//!   [`crate::shell::Shell::page_rect`] `None`), nor in a paper-space layout.
+//!   [`crate::shell::Shell::page_rect`] `None`).
 //!
 //! Excluded: the inspector's list of related placements (it shows [`related`]'s result), the
 //! agent's last write, proposal ghosts.
@@ -143,9 +143,6 @@ pub fn paint(t: &mut App, ui: &mut egui::Ui, page_rect: Option<Rect>) {
         return;
     }
     let (Some(rect), Some(xf)) = (t.cad.canvas.rect, t.cad.canvas.xf) else { return };
-    if t.cad.session.layout_space() != ecad_canvas::doc::Space::Model {
-        return;
-    }
     let picked = refresh(t, &mut st);
     first_open_zoom(t, &mut st, rect);
     let now = ctx.input(|i| i.time);

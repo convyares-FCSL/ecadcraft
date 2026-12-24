@@ -1,4 +1,4 @@
-//! DXF export from outside: `exportdxf` on small projects, each file read back with CADCraft's
+//! DXF export from outside: `exportdxf` on small projects, each file read back with the canvas's
 //! DXF reader. What a page holds survives the round trip (symbols as named blocks, every printed
 //! text, the units), what only the screen shows does not, and file names are safe.
 

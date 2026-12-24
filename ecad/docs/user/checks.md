@@ -231,7 +231,7 @@ Two DC supplies of one voltage are an error until both have their supply typed i
 | Function used by none of its symbols | `function-unused` | Warning | |
 | Symbol tied to multiple locations | `symbol-tied-locations` | Error | A device whose location was set by hand has a symbol in a location box of another location. |
 | Symbol tied to multiple functions | `symbol-tied-functions` | Error | The same for functions. |
-| Function or location no longer in the list | `designation-missing` | Warning | |
+| Function or location no longer in the list | `designation-missing` | Warning | A device, a box, a page, a cable's end, an enclosure, a loose part or the project names an entry that is gone. |
 | A device with two heads | `two-heads` | Warning | Only a merge makes these. |
 | Additional main symbol without a main symbol | `additional-alone` | Warning | Its main symbol was deleted; fix: **Make main symbol** ([Devices](devices.md#additional-main-symbols)). |
 | Busbar not drawn | `busbar-not-drawn` | Info | A busbar none of whose runs is drawn: it is in the BOM but on no page ([Wires](wires.md#busbars)). |
@@ -370,7 +370,13 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Page sheet differs from its frame's; the frame wins | `frame-sheet-differs` | Warning |
 | Style not found; drawn without it | `style-unknown` | Note |
 | Style records past the limits are ignored | `style-limits` | Note |
+| Stored value ECAD cannot use | `value-unread` | Warning |
 | Built-in defaults damaged: safe values used | `defaults-damaged` | Warning |
+
+`value-unread` names the object, the field and the stored value, and says what is used instead: a separator that is too
+long, a list of revision columns that does not read, a sheet past its limits, or a potential or a busbar that is no longer in the
+project. The app refuses such a value when it is typed, so these come from a merge of branches or from another program. A blank
+field is never a row.
 
 ### Panel layout
 
@@ -401,6 +407,7 @@ missing DXF file is its page's status, not a row ([Panel layout in 3D](panel-3d.
 | Loose part also drawn on a panel | `loose-and-drawn` | Note | |
 | Drawing from 3D out of date | `underlay-out-of-date` | Warning | The panel changed since the export, or a device has another size or part in 3D. A device only moved in 3D is listed in **Changes**, not here. |
 | Drawing from 3D names a device not in the project | `underlay-unknown-device` | Note | |
+| Picture missing or damaged | `image-lost` | Warning | The file does not hold the picture of an [image](images.md), or holds other bytes. **Replace** in Library ▸ Images gives it its picture again. |
 
 ### Power and heat
 

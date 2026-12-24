@@ -20,6 +20,7 @@ before them are here too.
 | --- | --- | --- | --- | --- |
 |  | 2026-10-12 | [ECAD concept spec](briefs/concept-spec.md) | The original product vision, target user, architecture and kickoff prompt | history only |
 |  | 2026-10-12 | [ECAD architecture foundations](briefs/architecture-foundations.md) | The foundations: geometry without meaning, identity independent of names, meaning against drawing, incomplete designs | facts now in [developer/architecture.md](../developer/architecture.md) |
+|  | 2026-10-12 | [Upstream sync policy](briefs/upstream-sync-policy.md) | Path categories and a sync script for CADCraft merges; dropped when ECAD left CADCraft | history only |
 | 000 | 2026-10-31 | [Baseline review and plan](briefs/000-baseline-review.md) | Windows build check and review that produced review-2026-10-31.md and briefs 001-006 | history only |
 | 001 | 2026-10-31 | [Windows CI job](briefs/001-windows-ci.md) | Add a native Windows CI job; Windows gaps shown as ignored tests with reasons | facts now in [developer/testing.md](../developer/testing.md) |
 | 002 | 2026-10-31 | [Windows persistence](briefs/002-windows-persistence.md) | File identity (same-file), durable replace and lock behaviour on Windows | facts now in [developer/architecture.md](../developer/architecture.md) |

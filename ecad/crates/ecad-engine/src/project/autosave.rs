@@ -7,13 +7,20 @@
 //!   write is due it is made here and handed to a thread; a later call takes the outcome. Whatever else needs the
 //!   file first waits for the write under way ([`Project::settle_write`]).
 //! - **The thread never touches the project**: it holds only the rows and the store.
+//! - **A file being checked is not written to.** While its history is checked beside the project
+//!   ([`super::history_check`]) a write that falls due waits for the answer, at most [`CHECK_HOLDS`]; the journal has the
+//!   changes. Then the check is stopped, and starts again once the file has everything and nothing was changed for
+//!   [`CHECK_AGAIN`]. What must be in the file at once (a close, Save As, a release, a branch) does not wait.
 //! - **Nothing is given up.** A write that fails leaves the changes in the journal and is tried again after
-//!   [`RETRY_AFTER`].
+//!   [`RETRY_AFTER`]. Before that the file is opened again, its lock first ([`ecad_file::disk::DiskAgain`]): a network
+//!   drive that went and came back ended every handle, and somebody else may have the file. One that somebody else
+//!   changed is not tried again.
 
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use ecad_file::disk::{DiskError, DiskSave, DiskWritten};
+use ecad_file::binding::BindingError;
+use ecad_file::disk::{DiskAgain, DiskBack, DiskError, DiskSave, DiskWritten};
 
 use crate::ProjectError;
 use crate::project::*;
@@ -24,6 +31,11 @@ pub const IDLE_AFTER: Duration = Duration::from_secs(2);
 pub const AT_MOST: Duration = Duration::from_secs(30);
 /// How long after a write that failed the next one is tried.
 pub const RETRY_AFTER: Duration = Duration::from_secs(5);
+/// The longest a write that is due waits for the check of the file's history. A large project's takes less on a local
+/// disk; over a slow network it can take minutes.
+pub const CHECK_HOLDS: Duration = Duration::from_secs(10);
+/// How long after the last change a check that made way for a write starts again.
+pub const CHECK_AGAIN: Duration = Duration::from_secs(60);
 /// How soon to look again while a write is under way.
 const LOOK_AGAIN: Duration = Duration::from_millis(50);
 
@@ -53,27 +65,82 @@ pub(crate) struct Autosave {
     changed: Option<Instant>,
     /// When the oldest change not in the file was noticed.
     first: Option<Instant>,
-    job: Option<JoinHandle<Result<DiskWritten, DiskError>>>,
+    /// Since when a write that is due waits for the check of the file's history.
+    held: Option<Instant>,
+    /// The check made way for a write and is to start again.
+    check_again: bool,
+    job: Option<Job>,
     trouble: Option<Trouble>,
+}
+
+/// What is under way with the file, on a thread of its own.
+#[derive(Debug)]
+enum Job {
+    Write(JoinHandle<Result<DiskWritten, DiskError>>),
+    /// The file is opened again after a write that failed.
+    Again(JoinHandle<Result<DiskBack, DiskError>>),
+}
+
+impl Job {
+    fn is_finished(&self) -> bool {
+        match self {
+            Job::Write(j) => j.is_finished(),
+            Job::Again(j) => j.is_finished(),
+        }
+    }
+}
+
+/// How the project's file stands after a write that failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Standing {
+    /// Where it was; the journal stays beside it.
+    There,
+    /// Not where it was, or its drive is away: the journal goes to the settings folder.
+    Away,
+    /// Another session has it, or changed it. The journal goes to the settings folder, and may never fit the file
+    /// again, so closing asks.
+    Theirs,
+}
+
+impl Standing {
+    pub(super) fn of(e: &BindingError) -> Self {
+        match e {
+            BindingError::Disk(DiskError::HeldSince(_) | DiskError::ChangedAway(_)) => Self::Theirs,
+            BindingError::Disk(DiskError::Replaced(_) | DiskError::CannotCheck { .. } | DiskError::LockLost(_)) => Self::Away,
+            _ => Self::There,
+        }
+    }
 }
 
 #[derive(Debug)]
 struct Trouble {
     why: String,
+    standing: Standing,
     retry: Instant,
+    /// The file was opened again since, and can be written.
+    opened: bool,
+}
+
+impl Autosave {
+    /// The check that made way was of another file.
+    pub(super) fn forget_check(&mut self) {
+        self.check_again = false;
+    }
 }
 
 impl Drop for Autosave {
     /// The writer lock is let go after this: no write of this session may still be under way then.
     fn drop(&mut self) {
-        if let Some(j) = self.job.take() {
-            let _ = j.join();
+        match self.job.take() {
+            Some(Job::Write(j)) => drop(j.join()),
+            Some(Job::Again(j)) => drop(j.join()),
+            None => {}
         }
     }
 }
 
-/// What the write on its thread came to; a write whose thread ended early failed.
-fn outcome(job: JoinHandle<Result<DiskWritten, DiskError>>) -> Result<DiskWritten, DiskError> {
+/// What a job on its thread came to; one whose thread ended early failed.
+fn outcome<T>(job: JoinHandle<Result<T, DiskError>>) -> Result<T, DiskError> {
     job.join().unwrap_or_else(|_| Err(DiskError::BeforeReplacement { error: "the write ended early".into() }))
 }
 
@@ -81,12 +148,19 @@ impl Project {
     /// Write the file when it is due, and take the outcome of the write under way. Returns when to call again;
     /// `None` when nothing waits.
     pub(crate) fn autosave(&mut self, pg: &mut Pages<'_>, now: Instant) -> Option<Duration> {
+        self.take_history_check(pg);
+        let checking = self.storage.history_check.running().then_some(LOOK_AGAIN);
         if !self.writes_itself() {
-            return None;
+            return checking;
         }
         self.journal_tend();
+        self.say_journal_left(pg);
         if let Some(j) = self.storage.autosave.job.take_if(|j| j.is_finished()) {
-            self.take_write(pg, outcome(j), now);
+            self.take_job(pg, j, now);
+            // Opened again, the file is written at once.
+            if self.storage.autosave.trouble.as_ref().is_some_and(|t| t.opened) {
+                self.start_write(pg, now);
+            }
         }
         let head = self.ledger.head();
         let waits = self.waits_for_file();
@@ -100,6 +174,20 @@ impl Project {
         }
         if !waits {
             a.first = None;
+            a.held = None;
+            if !a.check_again {
+                return checking;
+            }
+            let quiet = a.changed.unwrap_or(now) + CHECK_AGAIN;
+            if now < quiet {
+                return Some(quiet.saturating_duration_since(now));
+            }
+            a.check_again = false;
+            self.start_history_check();
+            return Some(LOOK_AGAIN);
+        }
+        if self.storage.file.taken() {
+            // Somebody else's now: Save As is the way on.
             return None;
         }
         let first = *a.first.get_or_insert(now);
@@ -110,24 +198,67 @@ impl Project {
         if now < due {
             return Some(due.saturating_duration_since(now));
         }
+        if !self.past_check(now) {
+            return checking;
+        }
         self.start_write(pg, now);
         Some(LOOK_AGAIN)
     }
 
-    /// Start writing everything the file does not have, unless a write is under way or there is nothing to write.
+    /// Whether a write that is due need not wait for the check of the file's history: there is none under way, or it had
+    /// its time and makes way.
+    fn past_check(&mut self, now: Instant) -> bool {
+        let a = &mut self.storage.autosave;
+        if self.storage.history_check.running() {
+            if now < *a.held.get_or_insert(now) + CHECK_HOLDS {
+                return false;
+            }
+            a.check_again = true;
+            self.storage.history_check.make_way();
+        }
+        a.held = None;
+        true
+    }
+
+    /// Start writing what the file does not have, as after each call of an agent, which nothing may come after: it waits
+    /// for nothing but the check of the file's history.
+    pub(crate) fn write_after_call(&mut self, pg: &mut Pages<'_>, now: Instant) {
+        self.settle_write(pg);
+        self.take_history_check(pg);
+        if self.waits_for_file() && self.past_check(now) {
+            self.start_write(pg, now);
+        }
+        self.journal_tend();
+        self.say_journal_left(pg);
+    }
+
+    /// Open the file again after a write that failed, on a thread of its own.
+    fn start_again(&mut self, pg: &mut Pages<'_>, now: Instant) {
+        let Some(again) = self.storage.file.again() else { return };
+        match std::thread::Builder::new().name("ecad-save".into()).spawn(move || DiskAgain::open(again)) {
+            Ok(j) => self.storage.autosave.job = Some(Job::Again(j)),
+            Err(e) => self.write_failed(pg, &format!("the write could not be started: {e}"), Standing::There, now),
+        }
+    }
+
+    /// Start writing everything the file does not have, unless a write is under way or there is nothing to write. After
+    /// a write that failed the file is opened again first, and written by the call after that.
     pub(crate) fn start_write(&mut self, pg: &mut Pages<'_>, now: Instant) {
         if self.storage.autosave.job.is_some() || !self.writes_itself() || !self.waits_for_file() {
             return;
         }
+        if self.storage.autosave.trouble.as_ref().is_some_and(|t| !t.opened) {
+            return self.start_again(pg, now);
+        }
         let save = match self.storage.file.prepare_save(&mut self.ledger) {
             Ok(s) => s,
-            Err(e) => return self.write_failed(pg, &e.to_string(), false, now),
+            Err(e) => return self.write_failed(pg, &e.to_string(), Standing::of(&e), now),
         };
         // What is made from here on waits its own time.
         self.storage.autosave.first = None;
         match std::thread::Builder::new().name("ecad-save".into()).spawn(move || DiskSave::write(save)) {
-            Ok(j) => self.storage.autosave.job = Some(j),
-            Err(e) => self.write_failed(pg, &format!("the write could not be started: {e}"), false, now),
+            Ok(j) => self.storage.autosave.job = Some(Job::Write(j)),
+            Err(e) => self.write_failed(pg, &format!("the write could not be started: {e}"), Standing::There, now),
         }
     }
 
@@ -135,18 +266,44 @@ impl Project {
     /// what is in it.
     pub(crate) fn settle_write(&mut self, pg: &mut Pages<'_>) {
         if let Some(j) = self.storage.autosave.job.take() {
-            self.take_write(pg, outcome(j), Instant::now());
+            self.take_job(pg, j, Instant::now());
         }
     }
 
-    fn take_write(&mut self, pg: &mut Pages<'_>, written: Result<DiskWritten, DiskError>, now: Instant) {
-        let done = written
-            .map_err(|e| (e.to_string(), matches!(e, DiskError::Replaced(_) | DiskError::CannotCheck { .. })))
-            .and_then(|w| self.storage.file.finish_save(&mut self.ledger, w).map_err(|e| (e.to_string(), false)));
+    fn take_job(&mut self, pg: &mut Pages<'_>, job: Job, now: Instant) {
+        let (opened, done) = match job {
+            Job::Write(j) => (false, outcome(j).map_err(BindingError::from).and_then(|w| self.storage.file.finish_save(&mut self.ledger, w))),
+            Job::Again(j) => (true, self.file_back(outcome(j))),
+        };
         match done {
+            Ok(()) if opened => {}
             Ok(()) => self.file_written(pg, "autosave"),
-            Err((why, away)) => self.write_failed(pg, &why, away, now),
+            Err(e) => self.write_failed(pg, &e.to_string(), Standing::of(&e), now),
         }
+    }
+
+    /// The file was opened again, or could not be.
+    fn file_back(&mut self, back: Result<DiskBack, DiskError>) -> Result<(), BindingError> {
+        self.storage.file.back(&mut self.ledger, back)?;
+        if let Some(t) = self.storage.autosave.trouble.as_mut() {
+            t.opened = true;
+        }
+        self.journal_relock();
+        Ok(())
+    }
+
+    /// Write the project's own file now, opening it again first when a write of it failed.
+    pub(super) fn save_own_file(&mut self) -> Result<(), BindingError> {
+        if self.storage.autosave.trouble.is_none() {
+            let r = self.storage.file.save(&mut self.ledger);
+            if self.storage.file.again().is_none() || r.is_ok() {
+                return r;
+            }
+        }
+        if let Some(again) = self.storage.file.again() {
+            self.file_back(again.open())?;
+        }
+        self.storage.file.save(&mut self.ledger)
     }
 
     /// The file has everything up to the ledger's persisted step: the journal lets go of it.
@@ -159,12 +316,12 @@ impl Project {
         self.sync_saved(pg);
     }
 
-    /// The file could not be written: the journal keeps the changes (in the settings folder when `away`: the
-    /// file is not where it was), it is said once, and tried again.
-    pub(super) fn write_failed(&mut self, pg: &mut Pages<'_>, why: &str, away: bool, now: Instant) {
+    /// The file could not be written: the journal keeps the changes (in the settings folder when the file does not
+    /// stand where it did), it is said once, and tried again.
+    pub(super) fn write_failed(&mut self, pg: &mut Pages<'_>, why: &str, standing: Standing, now: Instant) {
         let known = self.storage.autosave.trouble.as_ref().is_some_and(|t| t.why == why);
-        self.storage.autosave.trouble = Some(Trouble { why: why.to_string(), retry: now + RETRY_AFTER });
-        if away {
+        self.storage.autosave.trouble = Some(Trouble { why: why.to_string(), standing, retry: now + RETRY_AFTER, opened: false });
+        if standing != Standing::There {
             self.journal_away();
         }
         if !known {
@@ -234,7 +391,20 @@ impl Project {
             // Read-only: what a journal had already is still there; what was changed since is only here.
             return self.ledger.head() > self.storage.baseline;
         }
-        let written = self.writes_itself() && self.storage.autosave.trouble.is_none();
-        self.unsaved() && !written && !self.journal_holds()
+        match &self.storage.autosave.trouble {
+            // The journal has the changes, but the file they follow is somebody else's: the next open cannot use it.
+            Some(t) if t.standing == Standing::Theirs => self.unsaved(),
+            None if self.writes_itself() => false,
+            _ => self.unsaved() && !self.journal_holds(),
+        }
+    }
+
+    /// What to say when the project is left though the file could not be written, because of `e`.
+    pub(crate) fn left_with(&self, e: &ProjectError) -> String {
+        let theirs = self.storage.autosave.trouble.as_ref().is_some_and(|t| t.standing == Standing::Theirs);
+        match self.journal_path().filter(|_| theirs) {
+            Some(p) => format!("{e}. The changes are kept in {}.", p.display()),
+            None => format!("{e}. The changes are kept and come back when the project is opened again."),
+        }
     }
 }

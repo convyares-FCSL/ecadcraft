@@ -2,7 +2,7 @@
 //!
 //! The built-in `box` ("Location box") is a short dash-dot outline at the wire weight
 //! in ink, labelled in the `location` text style. `fill` is a reserved field: it is stored and
-//! listed, and drawn as `none` (CADCraft draws no fill behind other entities on a layer yet; the
+//! listed, and drawn as `none` (the canvas draws no fill behind other entities on a layer yet; the
 //! quick start says so).
 
 use ecad_model::geometry::units::Mm;
@@ -87,7 +87,7 @@ fn body<'a>(doc: &'a ecad_model::Document, b: &'a ecad_model::objects::styles::S
 /// A location box's resolved look.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BoxDraw {
-    /// The CADCraft linetype name.
+    /// The canvas linetype name.
     pub linetype: &'static str,
     /// Hundredths of a millimetre.
     pub lineweight: i16,
@@ -97,7 +97,7 @@ pub struct BoxDraw {
     pub label_style: StyleRef,
 }
 
-/// The CADCraft linetype of a `line_type` word.
+/// The canvas linetype of a `line_type` word.
 pub fn linetype(word: &str) -> &'static str {
     match word {
         "continuous" => "CONTINUOUS",

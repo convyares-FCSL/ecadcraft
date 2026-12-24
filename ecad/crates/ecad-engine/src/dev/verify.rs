@@ -2,7 +2,7 @@
 //!
 //! Two checks guard projections, and they answer different questions:
 //!
-//! - **Normal path (fidelity).** After a CADCraft command commits, the page is reprojected with the
+//! - **Normal path (fidelity).** After a canvas command commits, the page is reprojected with the
 //!   engine's handles kept, and each entity is compared *by handle* with what the engine
 //!   committed (`FidelityMismatch` events). Handles are the identity there.
 //! - **Recovery path (this module).** After a rebuild (fresh handles) or an owner recovery, handle

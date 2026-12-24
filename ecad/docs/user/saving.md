@@ -34,10 +34,16 @@ or the drive is back, the bar says **Saved** again. Click **Not in the file yet*
 
 - **You moved, renamed, deleted or replaced the file while it was open.** ECAD never writes to a file it did not
   open. Put it back, or use **Save As…**.
+- **A network drive went away and is back.** ECAD opens the file again by itself and writes your changes. If somebody else
+  has opened the file meanwhile, it waits until they close it. If they changed it, the bar says that the file **was changed
+  by somebody else while its drive was away**: ECAD does not write to it any more, and **Save As…** keeps your work as a
+  copy. The two are not joined.
+- **You use Save As… while the drive is away.** The new file holds the drawing as it is, without its earlier history, and
+  ECAD says so. The history is still in the old file.
 - **You close while it still cannot be written.** The changes stay in the journal, and are put back when you open the
   project again.
-- ECAD asks before closing only when closing would lose work: the project is read-only and you changed it, or neither the
-  file nor the journal can be written. **Save As…** keeps the changes, **Close without them** drops them, **Cancel**
+- ECAD asks before closing only when closing would lose work: the project is read-only and you changed it, somebody
+  else has the file since its drive was away, or neither the file nor the journal can be written. **Save As…** keeps the changes, **Close without them** drops them, **Cancel**
   goes back.
 
 ## Getting back to an earlier state

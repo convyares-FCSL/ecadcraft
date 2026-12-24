@@ -72,7 +72,7 @@ with `set` (the devices that took the value) and `conflicts` (each with `device`
 Every parameter that names a location or function takes its key, its full designation (`+SITE+ROOM+CP1`), or one level
 alone while only one entry has it; several are refused, naming each. `designations` lists both trees in tree order, each row
 with `key`, `parent`, `depth`, `code` (its own level), `designation` (the full one), `devices`, `under` (the devices at it and
-below) and `enclosure`; `under` and `search` narrow it. `designationadd` adds the levels that are not there (or under
+below), `pages`, `pages_under` and `enclosure`; `under` and `search` narrow it. `designationadd` adds the levels that are not there (or under
 `parent`), `designationedit` renames an entry's own level, `designationmove` puts it under `parent` (`null`: the top level),
 `designationmerge` answers every pair in `merged`, and `designationremove` takes `children: true` for a whole branch and
 answers what went in `removed`. No device is written by a rename or a move.
@@ -82,6 +82,15 @@ answers what went in `removed`. No device is written by a rename or a move.
 Where a type is named (`cableedit`'s `cable_type` and `from`/`to` `gland`, `category`'s `value`) the word `custom` gives that
 one object values of its own. `customtype` types them (`fields`, by the keys `styles` lists for the catalogue), answers them
 with no `fields`, and keeps them as a named type with `save_as`. A value left out gives no result and no check.
+
+## Images
+
+`images` lists the pictures a project keeps, each with its pixels and bytes, the pages it is on (`pages`, each with its
+`placed` id) and the devices that link to it. `addimage` and `replaceimage` keep a PNG or JPEG file (`path`) or base64
+`data`, made smaller unless `keep_original` is true; `renameimage` and `removeimage` do what they say. `placeimage`,
+`modifyplacedimage` and `deleteplacedimage` keep an image's place on a page, and their replies say that pages do not draw
+images yet. `deviceimages` sets the images of a device. `cleanupimages` takes the bytes nothing needs out of the file;
+it is not a step and cannot be undone.
 
 ## Report rows
 

@@ -33,7 +33,7 @@
 
 use crate::commands::actions::{Action, App, Params};
 use crate::commands::ribbon::{
-    CableRun, CalcRun, LibraryRun, PanelsRun, PartsRun, PlcRun, PublishRun, RevisionRun, RowRun, Run, ShellRun, StructureRun, TerminalsRun,
+    CableRun, CalcRun, ImagesRun, LibraryRun, PanelsRun, PartsRun, PlcRun, PublishRun, RevisionRun, RowRun, Run, ShellRun, StructureRun, TerminalsRun,
 };
 use crate::shell::Tab;
 
@@ -152,6 +152,7 @@ pub const fn of_app(app: App) -> Reach {
         App::UpdateSymbol => Command("symbolupdate"),
         App::UpdateStarters => Command("starterupdate"),
         App::PlcRacks => Command("plcracks"),
+        App::Structure(r) => of_shell(ShellRun::Structure(r)),
         App::Continuation => Command("place"),
         App::AgentPanel => Window("the person's view of agent sessions; an agent reads its own with agentsession"),
         App::Coming => Window(NOT_BUILT),
@@ -265,6 +266,13 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             LibraryRun::Tool(_) | LibraryRun::Sample | LibraryRun::Snap | LibraryRun::Frame => Window(EDITOR),
             LibraryRun::NewBlock => Command("titleblock"),
             LibraryRun::ImportDxf => Command("titleblockimport"),
+            LibraryRun::Images(i) => match i {
+                ImagesRun::Add => Command("addimage"),
+                ImagesRun::Replace => Command("replaceimage"),
+                ImagesRun::Remove => Command("removeimage"),
+                ImagesRun::GoTo => Window(GO_TO),
+                ImagesRun::CleanUp => Command("cleanupimages"),
+            },
         },
         ShellRun::Revision(r) => match r {
             RevisionRun::Issue => Command("issuerevision"),
@@ -277,9 +285,12 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             PartsRun::Item => Command("bomitem"),
         },
         ShellRun::Structure(r) => match r {
-            StructureRun::AddLocation | StructureRun::AddFunction => Command("designationadd"),
+            StructureRun::AddLocation | StructureRun::AddFunction | StructureRun::AddUnder | StructureRun::AddBeside => Command("designationadd"),
             StructureRun::Remove | StructureRun::RemoveUnused => Command("designationremove"),
             StructureRun::Merge => Command("designationmerge"),
+            StructureRun::MoveUp | StructureRun::MoveUnder | StructureRun::MoveTo => Command("designationmove"),
+            StructureRun::MakeDefault => Command("projectprops"),
+            StructureRun::ShowDevices => Command("devices"),
         },
     }
 }

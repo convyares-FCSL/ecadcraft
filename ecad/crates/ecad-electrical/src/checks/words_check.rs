@@ -10,7 +10,7 @@
 //!
 //! It reads the whole document, so it runs on open (and on reload) only, never per commit. It
 //! changes nothing and excludes values that are not words: an out-of-range length or a malformed
-//! style ID still reads as absent.
+//! style ID reads as absent, and is a row of the Checks list ([`super::stored`]).
 
 use ecad_model::document::strict::{UnknownWord, WordPlace};
 use ecad_model::{Document, Properties, RepresentationId};
@@ -111,7 +111,7 @@ fn reserved(props: &Properties, place: WordPlace, out: &mut Vec<UnknownWord>) {
 
 /// The registry entry stored under `key` at `level`: the entry itself, or on an object a
 /// symbol's own value of it (`text.<rep>.tag.show`, [`ecad_model::registry::symbol_key`]).
-fn entry_of(registry: &Registry, key: &str, level: Level) -> Option<(&'static Entry, Level)> {
+pub(super) fn entry_of(registry: &Registry, key: &str, level: Level) -> Option<(&'static Entry, Level)> {
     if let Some(e) = registry.find(key) {
         return Some((e, level));
     }

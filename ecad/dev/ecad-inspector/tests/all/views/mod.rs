@@ -6,6 +6,7 @@ mod consumables;
 mod devices;
 mod every_op;
 mod glands;
+mod image;
 mod panel;
 mod plc;
 mod potentials;

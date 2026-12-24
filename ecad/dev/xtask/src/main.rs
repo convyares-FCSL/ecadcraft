@@ -1,9 +1,9 @@
 //! ECAD workspace checks.
 //!
 //! - `layers`: the layer table (Core, Engine, UI kit, App, Programs, Dev): Core
-//!   uses no CADCraft crate and no UI toolkit, and Core crates depend only on Core crates before
-//!   them; only the Engine (`ecad-engine`) uses the drawing engine, and App and Programs reach it
-//!   only through it, in `Cargo.toml` and in their sources.
+//!   uses no canvas and no UI toolkit, and Core crates depend only on Core crates before
+//!   them; the canvas (`ecad-canvas`) uses no other ECAD crate, and its window comes only through its
+//!   `view` feature.
 //!   Developer tools (`ecad/dev/`) are kept apart from product code: no product
 //!   crate depends on one except through its own `dev` feature, dev features are read only in a
 //!   crate's `dev` module, and no product source reads a file under `dev/`. ECAD's interface kit
@@ -14,11 +14,9 @@
 //!   the work is. Every workspace member has a README with the standard sections. Each family of
 //!   rules is a module: [`mod@layers`], [`ui_style`], [`drawn_text`], [`errors`], [`readme`] and the
 //!   `*_guards` modules; this file holds the shared source helpers and the commands.
-//! - `patches`: every file changed outside `ecad/` since the incorporated CADCraft commit
-//!   (`ecad/UPSTREAM.md`) must be listed in `ecad/UPSTREAM-PATCHES.md`.
 //! - `lint`: every check of `ci` except the tests. `doc`: the API docs with every rustdoc warning an error, run by
 //!   hand (before a docs change lands, and at the end gate), not part of `lint` or `ci`.
-//! - `ci`: fmt, clippy `-D warnings`, tests (the slow set included), layers, patches. ECAD is
+//! - `ci`: fmt, clippy `-D warnings`, tests (the slow set included), layers. ECAD is
 //!   desktop-only, so there is no wasm build.
 //! - `bench`: the project load benchmark, release build, run on demand only. It is
 //!   deliberately not part of `ci`; arguments after `bench` are passed to `ecad-bench`.
@@ -50,7 +48,6 @@ use readme_shots::{exe, release_dir};
 use ui_style::*;
 
 mod bench_gate;
-mod canvas_guards;
 mod clean;
 mod drawn_text;
 mod engine_guards;
@@ -201,7 +198,6 @@ fn layers() -> Result<(), String> {
     let mut v = layer_violations(&meta)?;
     v.extend(source_violations(&meta)?);
     v.extend(path_violations(&meta)?);
-    v.extend(canvas_guards::canvas_violations(&meta)?);
     v.extend(pin_guards::violations(&meta)?);
     v.extend(dependency_rule_violations(&meta)?);
     v.extend(os_violations(&meta)?);
@@ -223,45 +219,8 @@ fn layers() -> Result<(), String> {
     }
 }
 
-/// Paths quoted as `path` in the first column of the inventory tables.
-fn inventory(text: &str) -> Vec<String> {
-    text.lines().filter(|l| l.starts_with("| `")).filter_map(|l| l.split('`').nth(1)).map(str::to_string).collect()
-}
-
-fn upstream_commit(text: &str) -> Option<String> {
-    text.lines().find_map(|l| l.strip_prefix("Commit: `").and_then(|r| r.split('`').next()).map(str::to_string))
-}
-
-fn patches() -> Result<(), String> {
-    let root = ecad_root();
-    let repo = root.parent().ok_or("no repository root")?;
-    let upstream = std::fs::read_to_string(root.join("UPSTREAM.md")).map_err(|e| e.to_string())?;
-    let base = upstream_commit(&upstream).ok_or("ecad/UPSTREAM.md has no `Commit:` line")?;
-    let listed = inventory(&std::fs::read_to_string(root.join("UPSTREAM-PATCHES.md")).map_err(|e| e.to_string())?);
-    let out = Command::new("git").args(["diff", "--name-only", &format!("{base}...HEAD")]).current_dir(repo).output().map_err(|e| e.to_string())?;
-    if !out.status.success() {
-        return Err(format!("git diff against {base} failed: {}", String::from_utf8_lossy(&out.stderr)));
-    }
-    let changed: Vec<String> = String::from_utf8_lossy(&out.stdout).lines().map(str::to_string).collect();
-    let unlisted: Vec<&String> = changed.iter().filter(|p| !p.starts_with("ecad/") && !listed.contains(p)).collect();
-    let stale: Vec<&String> = listed.iter().filter(|p| !changed.contains(p)).collect();
-    println!("patches: {} upstream-tree files differ from {base}", changed.iter().filter(|p| !p.starts_with("ecad/")).count());
-    if !stale.is_empty() {
-        println!("patches: listed but unchanged (fine before the patch lands): {stale:?}");
-    }
-    if unlisted.is_empty() {
-        println!("patches: OK");
-        Ok(())
-    } else {
-        Err(format!(
-            "files changed outside ecad/ but not in ecad/UPSTREAM-PATCHES.md:\n  {}",
-            unlisted.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n  ")
-        ))
-    }
-}
-
 /// Every check of [`ci`] except the tests: formatting, clippy with all targets and features and
-/// with the default ones, layers and the patch guard. The QA gate's CI runs this in one job
+/// with the default ones, and layers. The QA gate's CI runs this in one job
 /// and the tests in sharded nextest jobs (`.github/workflows/ci.yml`), so a check added here
 /// reaches CI without a workflow change.
 fn lint() -> Result<(), String> {
@@ -270,8 +229,7 @@ fn lint() -> Result<(), String> {
     run(Command::new(cargo).args(["fmt", "--all", "--check"]).current_dir(&root))?;
     run(Command::new(cargo).args(["clippy", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"]).current_dir(&root))?;
     run(Command::new(cargo).args(["clippy", "--workspace", "--", "-D", "warnings"]).current_dir(&root))?;
-    layers()?;
-    patches()
+    layers()
 }
 
 /// The workspace's API docs with every rustdoc warning an error: private items included, as most
@@ -293,7 +251,7 @@ fn ci() -> Result<(), String> {
     run(Command::new(env!("CARGO")).args(["test", "--workspace", "--all-features", "--", "--include-ignored"]).current_dir(ecad_root()))
 }
 
-const USAGE: &str = "usage: cargo xtask <layers|patches|lint|doc|ci|bench|bench-gate|demo|release|test-changed|clean-builds|i18n>
+const USAGE: &str = "usage: cargo xtask <layers|lint|doc|ci|bench|bench-gate|demo|release|test-changed|clean-builds|i18n>
   i18n report [--lang fr|de] [--all] | export --lang fr|de [--out PATH] [--csv] | import --lang fr|de PATH [--dry-run] | fold-pending [--dry-run] | rekey [--dry-run]
         the interface catalogs: what each lacks (never fails), the review sheet out, the checked
         sheet back in (docs/developer/languages.md)
@@ -304,8 +262,7 @@ const USAGE: &str = "usage: cargo xtask <layers|patches|lint|doc|ci|bench|bench-
         gate; --with-dependents also tests every crate that depends on them (CI runs that on
         pull requests into dev, so workers leave it off); --dry-run only names the crates
   lint
-        every check of ci except the tests: fmt, clippy (all features and default), layers,
-        patches
+        every check of ci except the tests: fmt, clippy (all features and default), layers
   doc
         the API docs (private items included) with every rustdoc warning an error; run by
         hand before a docs change lands and at the end gate, not part of lint
@@ -345,10 +302,8 @@ fn bench(args: &[String]) -> Result<(), String> {
 }
 
 /// Files that change every crate's build: the workspace manifest and lock file, cargo's
-/// configuration and the toolchain file; and at the repository root, the manifest (CADCraft's
-/// crates take their version, lints and dependencies from it), cargo's configuration (merged into
-/// every build below it) and the toolchain file, but not its lock file (the workspace has its
-/// own). `path` is lower case, relative to the repository root; `workspace` is the workspace
+/// configuration and the toolchain file; and at the repository root, cargo's
+/// configuration (merged into every build below it) and the toolchain file. `path` is lower case, relative to the repository root; `workspace` is the workspace
 /// folder the same way, with a trailing `/` (empty at the root).
 fn affects_everything(path: &str, workspace: &str) -> bool {
     let build = |p: &str| matches!(p, "cargo.toml" | "rust-toolchain.toml" | "rust-toolchain") || p.starts_with(".cargo/");
@@ -369,8 +324,8 @@ const READ_BY: &[(&str, &str)] = &[
 ///
 /// A changed file selects the innermost local package whose folder holds it; then, with
 /// `with_dependents`, every workspace member that depends on a selected package, directly or not,
-/// through any kind of dependency (dev included), is selected too. CADCraft's crates used by path are packages in `meta`, so an
-/// upstream change selects the ECAD crates that use it. The files [`affects_everything`] names
+/// through any kind of dependency (dev included), is selected too. A crate outside the workspace used by path is a package in
+/// `meta`, so a change there selects the crates that use it. The files [`affects_everything`] names
 /// (the workspace manifest and lock file, the repository root manifest, cargo configuration and
 /// toolchain files) select every member. Markdown files and files in no package
 /// (docs, tools, CI) select nothing, except the folders [`READ_BY`] names, which select the
@@ -529,7 +484,6 @@ fn main() -> ExitCode {
     let rest = args.get(1..).unwrap_or_default();
     let r = match args.first().map(String::as_str).unwrap_or_default() {
         "layers" => layers(),
-        "patches" => patches(),
         "lint" => lint(),
         "doc" => doc(),
         "ci" => ci(),
@@ -584,19 +538,6 @@ mod tests {
     }
 
     use super::*;
-
-    #[test]
-    fn core_crates_may_not_use_cadcraft() {
-        let meta: Value = serde_json::json!({"packages": [
-            {"name": "ecad-model", "dependencies": [{"name": "cadcraft-geom", "kind": null}]},
-            {"name": "ecad-engine", "dependencies": [{"name": "cadcraft-engine", "kind": null}, {"name": "egui", "kind": null}]},
-            {"name": "ecad-store", "dependencies": [{"name": "cadcraft-engine", "kind": "dev"}]},
-            {"name": "mystery", "dependencies": []}
-        ], "workspace_root": ""});
-        let v = layer_violations(&meta).unwrap();
-        // In the store's tests too: only the Canvas may.
-        assert_eq!(v.len(), 5, "{v:?}");
-    }
 
     /// A product crate may depend on a `dev/` crate only
     /// optionally, through its own `dev` feature, never on by default (except the desktop app); a
@@ -709,14 +650,13 @@ mod tests {
         assert_eq!(layer_violations(&meta).unwrap(), Vec::<String>::new());
         assert_eq!(source_violations(&meta).unwrap(), Vec::<String>::new());
         assert_eq!(path_violations(&meta).unwrap(), Vec::<String>::new());
-        assert_eq!(canvas_guards::canvas_violations(&meta).unwrap(), Vec::<String>::new());
         assert_eq!(dependency_rule_violations(&meta).unwrap(), Vec::<String>::new());
         assert_eq!(os_violations(&meta).unwrap(), Vec::<String>::new());
         assert_eq!(readme_violations(&meta).unwrap(), Vec::<String>::new());
     }
 
-    /// A small graph: `core` ← `mid` ← `app`, `mid` ← `bench` (dev only), `lone`, and an upstream
-    /// crate `up` ← `mid`, with the workspace in `ws/`.
+    /// A small graph: `core` ← `mid` ← `app`, `mid` ← `bench` (dev only), `lone`, and a crate
+    /// outside the workspace, `up` ← `mid`; the workspace is in `ws/`.
     fn graph() -> Value {
         let pkg = |name: &str, dir: &str| serde_json::json!({"id": name, "name": name, "source": null, "manifest_path": format!("C:\\r\\{dir}\\Cargo.toml")});
         let node =
@@ -745,8 +685,7 @@ mod tests {
             (&["crates/up/src/lib.rs"], &["app", "bench", "mid"]),
             (&["ws/Cargo.lock"], &["app", "bench", "core", "lone", "mid"]),
             (&["ws/.cargo/config.toml"], &["app", "bench", "core", "lone", "mid"]),
-            // The repository root: CADCraft's manifest and cargo configuration reach every build; its
-            // lock file does not (the workspace has its own).
+            // The repository root: cargo's configuration reaches every build.
             (&["Cargo.toml"], &["app", "bench", "core", "lone", "mid"]),
             (&[".cargo/config.toml"], &["app", "bench", "core", "lone", "mid"]),
             (&["Cargo.lock"], &[]),
@@ -817,18 +756,11 @@ mod tests {
                 "ecad-store"
             ]
         );
-        assert_eq!(pick("crates/engine/src/lib.rs"), ["ecad-app", "ecad-bench", "ecad-canvas", "ecad-desktop", "ecad-engine", "ecad-mcp"]);
+        assert_eq!(pick("ecad/crates/ecad-canvas/src/lib.rs"), ["ecad-app", "ecad-bench", "ecad-canvas", "ecad-desktop", "ecad-engine", "ecad-mcp"]);
         assert!(pick("ecad/docs/user/quick-start.md").is_empty());
         // The demo's command list is embedded by ecad-mcp.
         assert_eq!(pick("ecad/examples/demo/commands.jsonl"), ["ecad-mcp"]);
         assert_eq!(pick("Cargo.toml").len(), meta["workspace_members"].as_array().map_or(0, Vec::len));
-    }
-
-    #[test]
-    fn inventory_and_commit_are_parsed() {
-        let inv = "| File | Why |\n| --- | --- |\n| `crates/engine/src/lib.rs` | X3 |\n| `README.md` | ours |\n";
-        assert_eq!(inventory(inv), vec!["crates/engine/src/lib.rs", "README.md"]);
-        assert_eq!(upstream_commit("x\nCommit: `00c7613` (0.6.2)\n").as_deref(), Some("00c7613"));
     }
 
     /// #53: a dev-dependency is held to the layer order too: no crate depends on a layer above it, not even in tests.
@@ -849,8 +781,7 @@ mod tests {
     }
 
     /// The UiKit crate may use egui, epaint, egui_extras and
-    /// ecad-model only (dev-dependencies aside); a `cadcraft-*` crate or another ECAD crate is a
-    /// violation.
+    /// ecad-model only (dev-dependencies aside); another ECAD crate is a violation.
     #[test]
     fn the_ui_kit_uses_egui_and_the_tokens_only() {
         let kit = |deps: Value| serde_json::json!({"packages": [{"name": "ecad-widgets", "dependencies": deps}], "workspace_root": ""});
@@ -861,8 +792,6 @@ mod tests {
                 "allowed",
             ),
             (serde_json::json!([{"name": "egui_kittest", "kind": "dev"}]), 0, "a test-only dependency"),
-            (serde_json::json!([{"name": "cadcraft-ui-egui", "kind": null}]), 1, "a CADCraft crate"),
-            (serde_json::json!([{"name": "cadcraft-fonts", "kind": null}]), 1, "a CADCraft crate below the UI"),
             (serde_json::json!([{"name": "ecad-file", "kind": null}]), 1, "another ECAD crate"),
             (serde_json::json!([{"name": "eframe", "kind": null}]), 1, "an app shell"),
         ];
@@ -960,7 +889,7 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
     }
 
     /// `anyhow` only in Programs, xtask and ecad-bench, `tokio` nowhere,
-    /// `rayon` only in model, file, electrical and cadcraft as a plain dependency.
+    /// `rayon` only in model, file, electrical and engine as a plain dependency.
     #[test]
     fn the_dependency_rules() {
         let dep = |name: &str, kind: Value, target: Value| serde_json::json!({"name": name, "kind": kind, "target": target});
@@ -1006,9 +935,8 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
             ("ecad-app", "use ecad_canvas::view::CadApp;", 0),
             ("ecad-desktop", "use ecad_canvas::view::CadApp;", 0),
             ("ecad-electrical", "use ecad_canvas::doc::Entity;", 1),
-            ("ecad-electrical", "use cadcraft_io::dxf;", 1),
             ("ecad-electrical", "let m = ecad_engine_like::x();", 0),
-            ("ecad-electrical", "use ecad_model::Document; // not cadcraft_engine", 0),
+            ("ecad-electrical", "use ecad_model::Document; // not ecad_canvas", 0),
             ("ecad-engine", "use ecad_canvas::doc::Entity;", 0),
             ("ecad-bench", "use ecad_canvas::doc::Entity;", 0),
         ];
@@ -1116,16 +1044,11 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
         }
     }
 
-    /// Only the Canvas depends on CADCraft, in tests too; the app and the programs keep to the layer order.
+    /// Every crate keeps to the layer order, the Canvas under all but Core and the UI kit.
     #[test]
-    fn only_the_canvas_uses_cadcraft() {
+    fn a_crate_uses_only_the_layers_before_its_own() {
         let rows: &[(&str, &str, Value, usize, &str)] = &[
-            ("ecad-mcp", "cadcraft-engine", Value::Null, 1, "a program on the engine"),
-            ("ecad-app", "cadcraft-engine", Value::Null, 1, "the app on the engine"),
-            ("ecad-app", "cadcraft-engine", "dev".into(), 1, "the app's tests on the engine"),
             ("ecad-app", "ecad-canvas", Value::Null, 0, "the app on the Canvas"),
-            ("ecad-canvas", "cadcraft-engine", Value::Null, 0, "the Canvas on the engine"),
-            ("ecad-canvas", "cadcraft-io", Value::Null, 0, "the Canvas on CADCraft's io"),
             ("ecad-canvas", "ecad-model", Value::Null, 1, "the Canvas on Core"),
             ("ecad-canvas", "ecad-engine", Value::Null, 1, "the Canvas on the Engine"),
             ("ecad-model", "ecad-canvas", Value::Null, 1, "Core on the Canvas"),
@@ -1133,23 +1056,14 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
             ("ecad-widgets", "ecad-canvas", Value::Null, 1, "the UI kit on the Canvas"),
             ("ecad-app", "ecad-desktop", Value::Null, 1, "the app on a program"),
             ("ecad-app", "ecad-desktop", "dev".into(), 1, "the app's tests on a program"),
-            ("ecad-app", "cadcraft-ui-egui", Value::Null, 1, "the app on CADCraft's window"),
             ("ecad-desktop", "ecad-app", Value::Null, 0, "a program on the app"),
             ("ecad-mcp", "ecad-desktop", Value::Null, 0, "a program on another program"),
-            ("ecad-mcp", "cadcraft-mcp", Value::Null, 1, "a program on CADCraft's MCP"),
             ("ecad-engine", "ecad-canvas", Value::Null, 0, "the Engine on the Canvas"),
-            ("ecad-engine", "cadcraft-engine", Value::Null, 1, "the Engine on the engine"),
-            ("ecad-engine", "cadcraft-io", Value::Null, 1, "the Engine on CADCraft's io"),
-            ("ecad-engine", "cadcraft-ui-egui", Value::Null, 1, "the Engine on CADCraft's window"),
-            ("ecad-engine", "cadcraft-fonts", Value::Null, 1, "the Engine on another CADCraft crate"),
-            ("ecad-engine", "cadcraft-ui-egui", "dev".into(), 1, "the Engine's tests on CADCraft's window"),
             ("ecad-engine", "ecad-app", Value::Null, 1, "the Engine on the app"),
             ("ecad-engine", "ecad-mcp", Value::Null, 1, "the Engine on a program"),
             ("ecad-electrical", "ecad-engine", Value::Null, 1, "Core on the Engine"),
             ("ecad-model", "ecad-app", Value::Null, 1, "Core on the app"),
             ("ecad-model", "ecad-mcp", Value::Null, 1, "Core on a program"),
-            ("ecad-xtask", "cadcraft-engine", Value::Null, 1, "xtask on the engine"),
-            ("ecad-bench", "cadcraft-engine", Value::Null, 1, "the benchmark on the engine"),
         ];
         for (krate, dep, kind, n, what) in rows {
             let meta = serde_json::json!({"packages": [{"name": krate, "manifest_path": if matches!(*krate, "ecad-xtask" | "ecad-bench") { "/dev/x/Cargo.toml" } else { "" }, "dependencies": [{"name": dep, "kind": kind}]}], "workspace_root": ""});
@@ -1162,8 +1076,8 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
     #[test]
     fn the_window_comes_only_through_the_canvas_view() {
         let on = |krate: &str, kind: Value| serde_json::json!({"name": krate, "dependencies": [{"name": "ecad-canvas", "kind": kind, "features": ["view"]}]});
-        let canvas = |optional: bool, features: Value| serde_json::json!({"name": "ecad-canvas", "dependencies": [{"name": "cadcraft-ui-egui", "kind": null, "optional": optional}], "features": features});
-        let by_view = serde_json::json!({"view": ["dep:cadcraft-ui-egui"]});
+        let canvas = |optional: bool, features: Value| serde_json::json!({"name": "ecad-canvas", "dependencies": [{"name": "egui", "kind": null, "optional": optional}], "features": features});
+        let by_view = serde_json::json!({"view": ["dep:egui"]});
         let rows: Vec<(Value, usize, &str)> = vec![
             (on("ecad-app", Value::Null), 0, "the app"),
             (on("ecad-desktop", Value::Null), 0, "the desktop program"),
@@ -1173,8 +1087,8 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
             (on("ecad-engine", "dev".into()), 0, "the engine's tests"),
             (canvas(true, by_view.clone()), 0, "optional, by view"),
             (canvas(false, by_view), 1, "always there"),
-            (canvas(true, serde_json::json!({"view": ["dep:cadcraft-ui-egui"], "more": ["dep:cadcraft-ui-egui"]})), 1, "by another feature too"),
-            (canvas(true, serde_json::json!({"default": ["view"], "view": ["dep:cadcraft-ui-egui"]})), 1, "on by default"),
+            (canvas(true, serde_json::json!({"view": ["dep:egui"], "more": ["dep:egui"]})), 1, "by another feature too"),
+            (canvas(true, serde_json::json!({"default": ["view"], "view": ["dep:egui"]})), 1, "on by default"),
         ];
         for (package, n, what) in rows {
             let meta = serde_json::json!({"packages": [package], "workspace_root": ""});

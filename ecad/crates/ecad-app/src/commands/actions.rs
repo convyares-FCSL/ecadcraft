@@ -272,6 +272,8 @@ pub enum IdOf {
 /// What the window itself does for an [`Params::App`] action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum App {
+    /// A command of Devices \u{25b8} Structure on the entry picked there.
+    Structure(crate::commands::ribbon::StructureRun),
     /// Back to selecting: end the running command.
     Select,
     /// Select the object and show the right panel (the inspector).
@@ -1026,6 +1028,22 @@ pub const ACTIONS: &[Action] = &[
         Icon::Devices,
         &["main symbol", "additional main symbol"],
     ),
+    search_only(
+        "structure.moveup",
+        "designationmove",
+        Params::App(App::Structure(crate::commands::ribbon::StructureRun::MoveUp)),
+        "Move up a level",
+        Icon::Move,
+        &["promote", "outdent", "location", "function", "structure"],
+    ),
+    search_only(
+        "structure.moveunder",
+        "designationmove",
+        Params::App(App::Structure(crate::commands::ribbon::StructureRun::MoveUnder)),
+        "Move under the one above",
+        Icon::Move,
+        &["demote", "indent", "location", "function", "structure"],
+    ),
     search_only("wire.busbar", "busbar", Params::App(App::MakeBusbar), "Make busbar", Icon::Connect, &["busbar", "comb busbar", "bar"]),
     search_only("device.deleteany", "ecaddelete", Params::App(App::Template), "Delete electrical object", Icon::Delete, &["remove"]),
     search_only("object.setprop", "setprop", Params::App(App::Template), "Set property", Icon::Properties, &["tag", "description"]),
@@ -1234,11 +1252,10 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("conflicts", "The prompt strip's conflict list: Move and Leave"),
     ("setfunction", "Inspector ▸ Device: Function row"),
     ("designations", "Settings ▸ Project info: Functions and locations"),
-    ("designationadd", "Settings ▸ Project info: + Add"),
-    ("designationedit", "Settings ▸ Project info: a code or description cell"),
-    ("designationmerge", "Settings ▸ Project info: Merge into…"),
-    ("designationmove", "None yet: commands and agents put an entry under another"),
-    ("designationremove", "Settings ▸ Project info: Remove"),
+    ("designationadd", "Devices ▸ Structure: Add, and an entry's menu"),
+    ("designationedit", "Devices ▸ Structure: a code or description cell"),
+    ("designationmerge", "Devices ▸ Structure: Merge into"),
+    ("designationremove", "Devices ▸ Structure: Remove"),
     ("setdefault", "Settings ▸ Standards"),
     // The standard header and the style detail on Settings ▸ Standards.
     ("standard", "Settings ▸ Standards: the standard header"),
@@ -1251,6 +1268,17 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("folderprops", "the Book: a folder row's Start number…"),
     ("renumberpages", "the Book: Renumber pages"),
     ("deletepage", "the Page tab's front page toggles, and the Book's Delete on generated pages"),
+    // Library ▸ Images lists, adds, renames, replaces and removes them.
+    ("images", "a read; Library ▸ Images lists them"),
+    ("addimage", "Library ▸ Images: Add image"),
+    ("renameimage", "Library ▸ Images: the name cell"),
+    ("replaceimage", "Library ▸ Images: Replace"),
+    ("removeimage", "Library ▸ Images: Remove"),
+    ("cleanupimages", "Library ▸ Images: Clean up"),
+    ("placeimage", "None yet: commands and agents place an image on a page; it is not drawn yet"),
+    ("modifyplacedimage", "None yet: commands and agents move, resize and turn a placed image"),
+    ("deleteplacedimage", "None yet: commands and agents take an image off its page"),
+    ("deviceimages", "None yet: commands and agents link images to a device"),
     // Library ▸ Title blocks reads and writes them (the list, the editor's Save, Import DXF).
     ("titleblocks", "a read; Library ▸ Title blocks lists them"),
     ("titleblock", "Library ▸ Title blocks: + Title block and the editor's Save"),

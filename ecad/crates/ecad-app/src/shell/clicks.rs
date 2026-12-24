@@ -145,9 +145,6 @@ impl App {
 
     /// The symbol whose drawn box holds `at` on the page shown, the smallest when several do.
     fn symbol_under(&mut self, at: Vec2) -> Option<Handle> {
-        if self.cad.session.layout_space() != ecad_canvas::doc::Space::Model {
-            return None;
-        }
         let st = self.cad.session.state().ok()?;
         let (uid, d) = (st.uid, &st.doc);
         let mut under: Vec<(f64, Handle)> = d

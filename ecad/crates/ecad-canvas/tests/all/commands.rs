@@ -1,6 +1,6 @@
-//! The drawing and editing commands, by parameters and by asking, in our canvas and in CADCraft's.
+//! The drawing and editing commands, by parameters and by asking.
 
-use ecad_canvas::own::session::Session;
+use ecad_canvas::session::Session;
 use serde_json::{Value, json};
 
 use crate::session::same;
@@ -10,8 +10,10 @@ const LINES: &str = "line 1000,0 1010,0 1010,10 1000,10 c";
 
 #[test]
 fn erase_and_oops() {
-    same(&format!(
-        "{LINES}
+    same(
+        "erase_and_oops",
+        &format!(
+            "{LINES}
         erase w 999,-1 1011,5
         
         :esc
@@ -31,13 +33,16 @@ fn erase_and_oops() {
         oops
         erase
         "
-    ));
+        ),
+    );
 }
 
 #[test]
 fn move_and_copy() {
-    same(&format!(
-        "{LINES}
+    same(
+        "move_and_copy",
+        &format!(
+            "{LINES}
         move w 990,-10 1020,20
         
         :at 1003,4
@@ -104,13 +109,16 @@ fn move_and_copy() {
         :run move {{\"from\": [1,1]}} # fails
         :run copy {{\"delta\": [1,1], \"count\": 3}}
         :run copy {{\"delta\": [1,1], \"count\": 0}} # fails"
-    ));
+        ),
+    );
 }
 
 #[test]
 fn rotate_scale_and_mirror() {
-    same(&format!(
-        "{LINES}
+    same(
+        "rotate_scale_and_mirror",
+        &format!(
+            "{LINES}
         rotate w 990,-10 1020,20
         
         1000,0
@@ -202,16 +210,18 @@ fn rotate_scale_and_mirror() {
         :run scale {{\"base\": [0,0], \"factor\": -1}} # fails
         :run mirror {{\"p1\": [0,0], \"p2\": [0,1], \"erase\": true}}
         :run mirror {{\"p1\": [0,0], \"p2\": [0,0]}} # fails"
-    ));
+        ),
+    );
 }
 
 #[test]
 fn stretch() {
-    same(&format!(
-        "{LINES}
+    same(
+        "stretch",
+        &format!(
+            "{LINES}
         pline 1100,0 1120,0 a 1120,20 l 1100,20 c
         circle 1110,40 5
-        :differs last point
         stretch 1015,15 1005,-5
         
         1000,0
@@ -236,9 +246,12 @@ fn stretch() {
         
         s
         "
-    ));
-    same(&format!(
-        "{LINES}
+        ),
+    );
+    same(
+        "stretch-2",
+        &format!(
+            "{LINES}
         :run stretch {{\"window\": [[1005,-5],[1015,15]], \"delta\": [5,1]}}
         :run stretch {{\"polygon\": [[1005,-5],[1050,-5],[1015,15]], \"from\": [0,0], \"to\": [5,1]}}
         :run stretch {{\"fence\": [[1005,-5],[1005,15]], \"delta\": [5,1]}}
@@ -246,13 +259,16 @@ fn stretch() {
         :run stretch {{\"window\": [[-500,-500],[40,40]], \"delta\": [5,1]}}
         :run stretch {{\"window\": [[-500,-500],[500,500]], \"delta\": [5,1]}}
         :run stretch {{\"delta\": [5,1]}} # fails"
-    ));
+        ),
+    );
 }
 
 #[test]
 fn cut_copy_and_paste() {
-    same(&format!(
-        "pasteclip # fails
+    same(
+        "cut_copy_and_paste",
+        &format!(
+            "pasteclip # fails
         copyclip
         :esc
         {LINES}
@@ -283,14 +299,19 @@ fn cut_copy_and_paste() {
         l
         
         pasteclip 0,0"
-    ));
+        ),
+    );
     // The whole page, with its layers, styles and symbols, into an empty one and again into its own.
-    same("selectall\ncopyclip\n:run pasteclip {}\n:new\n:run pasteclip {}\n:run pasteclip {\"at\": [0,0]}\nu\nselectall\ncutclip");
+    same(
+        "cut_copy_and_paste-2",
+        "selectall\ncopyclip\n:run pasteclip {}\n:new\n:run pasteclip {}\n:run pasteclip {\"at\": [0,0]}\nu\nselectall\ncutclip",
+    );
 }
 
 #[test]
 fn polyline() {
     same(
+        "polyline",
         "pline 0,0 10,0
         :at 20,3
         w 1 2
@@ -375,6 +396,7 @@ fn polyline() {
 #[test]
 fn circle() {
     same(
+        "circle",
         "circle 100,100
         :at 103,104
         5
@@ -430,6 +452,7 @@ fn circle() {
 #[test]
 fn arc() {
     same(
+        "arc",
         "arc 0,0
         :at 5,5
         5,5
@@ -496,10 +519,10 @@ fn arc() {
 #[test]
 fn rectangle() {
     same(
+        "rectangle",
         "rec 0,0
         :at 5,4
         10,8
-        :differs prompt
         rec c 1 2 20,0
         :at 30,9
         30,9
@@ -559,9 +582,8 @@ fn rectangle() {
 #[test]
 fn revision_cloud() {
     same(
-        ":differs said
-        :differs undo
-        revcloud 1000,0
+        "revision_cloud",
+        "revcloud 1000,0
         :at 1050,40
         1060,50
         revcloud p 1000,0
@@ -602,10 +624,8 @@ fn revision_cloud() {
 #[test]
 fn text_and_its_words() {
     same(
-        ":differs said
-        :differs prompt
-        :differs undo
-        text 1000,0
+        "text_and_its_words",
+        "text 1000,0
         5
         30
         One line of text
@@ -671,10 +691,10 @@ const COMB: &str = "line 1000,0 1100,0
 
 #[test]
 fn trim() {
-    same(&format!(
-        ":differs said
-        :differs prompt
-        {COMB}
+    same(
+        "trim",
+        &format!(
+            "{COMB}
         tr
         1030,0
         1010,0
@@ -711,15 +731,16 @@ fn trim() {
         
         tr 1050,0
         "
-    ));
+        ),
+    );
 }
 
 #[test]
 fn extend() {
-    same(&format!(
-        ":differs said
-        :differs prompt
-        {COMB}
+    same(
+        "extend",
+        &format!(
+            "{COMB}
         line 1075,-10 1075,-50
         
         line 1065,-30 1070,-30
@@ -739,13 +760,16 @@ fn extend() {
         :run extend {{\"fence\": [[1050,-90],[1090,20]]}}
         :run extend {{\"fence\": [[1050,-90],[1090,20]], \"edgeMode\": \"extend\"}}
         :run extend {{}} # fails"
-    ));
+        ),
+    );
 }
 
 #[test]
 fn explode_and_join() {
-    same(&format!(
-        "{COMB}
+    same(
+        "explode_and_join",
+        &format!(
+            "{COMB}
         x 1000,90
         
         j c 990,50 1065,125
@@ -796,16 +820,16 @@ fn explode_and_join() {
         
         :run explode {{\"handles\": []}}
         :run join {{\"handles\": []}} # fails"
-    ));
+        ),
+    );
 }
 
 #[test]
 fn array() {
-    same(&format!(
-        ":differs said
-        :differs prompt
-        :differs undo
-        {LINES}
+    same(
+        "array",
+        &format!(
+            "{LINES}
         -array w 990,-10 1020,20
         
         r 2 3 20 30
@@ -837,14 +861,16 @@ fn array() {
         :run -array {{\"type\": \"polar\", \"center\": [0,0], \"count\": 3, \"rotate\": false, \"angle\": 90}}
         :run -array {{\"rows\": 0}} # fails, answer
         :run -array {{\"rows\": 100000, \"cols\": 10}} # fails, answer"
-    ));
+        ),
+    );
 }
 
 #[test]
 fn zoom_pan_and_the_drafting_aids() {
-    same(&format!(
-        ":differs said
-        {LINES}
+    same(
+        "zoom_pan_and_the_drafting_aids",
+        &format!(
+            "{LINES}
         zoom w -20,-20 220,120
         z e
         z 0,0
@@ -881,21 +907,24 @@ fn zoom_pan_and_the_drafting_aids() {
         snap
         polar
         :run snap {{\"on\": true}}
-        :read dsettings {{\"snapunit\": [2,3], \"gridunit\": [0,5], \"polarang\": 45, \"gridmajor\": 4}} # answer
-        :read getvar {{\"name\": \"snapunit\"}}
-        :read getvar {{\"name\": \"polarang\"}}
-        :read getvar {{\"name\": \"orthomode\"}}
-        :read getvar {{\"name\": \"clayer\"}}
-        :read getvar {{\"name\": \"viewctr\"}}
-        :read getvar {{\"name\": \"extmax\"}}
-        :read getvar {{\"name\": \"nothing\"}} # fails"
-    ));
+        :run dsettings {{\"snapunit\": [2,3], \"gridunit\": [0,5], \"polarang\": 45, \"gridmajor\": 4}} # answer
+        :run getvar {{\"name\": \"snapunit\"}}
+        :run getvar {{\"name\": \"polarang\"}}
+        :run getvar {{\"name\": \"orthomode\"}}
+        :run getvar {{\"name\": \"clayer\"}}
+        :run getvar {{\"name\": \"viewctr\"}}
+        :run getvar {{\"name\": \"extmax\"}}
+        :run getvar {{\"name\": \"nothing\"}} # fails"
+        ),
+    );
 }
 
 #[test]
 fn what_an_agent_reads() {
-    same(&format!(
-        "{COMB}
+    same(
+        "what_an_agent_reads",
+        &format!(
+            "{COMB}
         pline 1200,0 1220,0 1200,20 1220,20 c
         pline 1300,0 1320,0 1320,20 1320,20 1300,0
         
@@ -907,41 +936,42 @@ fn what_an_agent_reads() {
         arc c 1505,0 1510,0 1500,0
         arc c 1605,0 1610,0 1600,0
         arc c 1605,0 1600,0 1610,0
-        :read drawing.inspect {{}}
-        :read drawing.inspect {{\"entities\": false}}
-        :read entities {{\"type\": \"line\", \"limit\": 5, \"offset\": 2}}
-        :read entities {{\"type\": \"lwpolyline\"}}
-        :read entities {{\"layer\": \"POWER\"}}
-        :read entities {{\"window\": [[1000,-20],[1050,50]]}}
-        :read entities {{\"window\": [[1000,-20],[1050,50]], \"crossing\": false}}
-        :read entities {{\"window\": [1]}} # fails
-        :read texts {{}}
-        :read texts {{\"contains\": \"A\"}}
-        :read texts {{\"limit\": -1}} # fails
-        :read shapes {{}}
-        :read shapes {{\"window\": [[1190,-20],[1350,50]]}}
-        :read loops {{}}
-        :read loops {{\"tolerance\": 0}} # fails
-        :differs undo
+        :run drawing.inspect {{}}
+        :run drawing.inspect {{\"entities\": false}}
+        :run entities {{\"type\": \"line\", \"limit\": 5, \"offset\": 2}}
+        :run entities {{\"type\": \"lwpolyline\"}}
+        :run entities {{\"layer\": \"POWER\"}}
+        :run entities {{\"window\": [[1000,-20],[1050,50]]}}
+        :run entities {{\"window\": [[1000,-20],[1050,50]], \"crossing\": false}}
+        :run entities {{\"window\": [1]}} # fails
+        :run texts {{}}
+        :run texts {{\"contains\": \"A\"}}
+        :run texts {{\"limit\": -1}} # fails
+        :run shapes {{}}
+        :run shapes {{\"window\": [[1190,-20],[1350,50]]}}
+        :run loops {{}}
+        :run loops {{\"tolerance\": 0}} # fails
         text 1700,0 # said
         2.5
         0
         A
         
-        :read usage {{\"type\": \"layers\"}}
-        :read usage {{\"type\": \"linetypes\"}}
-        :read usage {{\"type\": \"blocks\", \"limit\": 1, \"offset\": 1}}
-        :read usage {{}} # answer
-        :read usage {{\"type\": \"colours\"}} # fails, answer"
-    ));
+        :run usage {{\"type\": \"layers\"}}
+        :run usage {{\"type\": \"linetypes\"}}
+        :run usage {{\"type\": \"blocks\", \"limit\": 1, \"offset\": 1}}
+        :run usage {{}} # answer
+        :run usage {{\"type\": \"colours\"}} # fails, answer"
+        ),
+    );
 }
 
 #[test]
 fn round_and_angled_corners() {
-    // Each pair crosses, and is picked where it begins: ours keeps a line's direction, CADCraft turns the others round.
-    same(&format!(
-        ":differs prompt
-        {COMB}
+    // Each pair crosses, and is picked where it begins: a line keeps its direction.
+    same(
+        "round_and_angled_corners",
+        &format!(
+            "{COMB}
         line 1200,0 1230,0
 
         line 1220,-20 1220,20
@@ -1016,14 +1046,16 @@ fn round_and_angled_corners() {
         :run chamfer {{}} # fails
         u
         u"
-    ));
+        ),
+    );
 }
 
 #[test]
 fn offset() {
-    same(&format!(
-        ":differs said
-        {COMB}
+    same(
+        "offset",
+        &format!(
+            "{COMB}
         arc 1200,0 1210,10 1200,20
         pline 1300,0 1320,0 1320,20 1340,20
 
@@ -1069,13 +1101,16 @@ fn offset() {
         1130,0
 
         :run offset {{}} # fails"
-    ));
+        ),
+    );
 }
 
 #[test]
 fn breaks() {
-    same(&format!(
-        "{COMB}
+    same(
+        "breaks",
+        &format!(
+            "{COMB}
         br 1010,0
         1015,0
         br 1090,0
@@ -1097,14 +1132,16 @@ fn breaks() {
         :esc
         :run break {{}} # fails
         u"
-    ));
+        ),
+    );
 }
 
 #[test]
 fn lengthen() {
-    same(&format!(
-        ":differs prompt
-        {COMB}
+    same(
+        "lengthen",
+        &format!(
+            "{COMB}
         arc c 1200,0 1210,0 1200,10
         pline 1300,0 1320,0 1320,20
 
@@ -1142,13 +1179,16 @@ fn lengthen() {
         :esc
         :run lengthen {{}} # fails
         u"
-    ));
+        ),
+    );
 }
 
 #[test]
 fn align_and_polygons() {
-    same(&format!(
-        "{COMB}
+    same(
+        "align_and_polygons",
+        &format!(
+            "{COMB}
         :run align {{\"handles\": [], \"s1\": [1020,-10], \"d1\": [1300,0]}}
         select 1020,30
 
@@ -1180,14 +1220,16 @@ fn align_and_polygons() {
         :run polygon {{\"sides\": 3, \"edge\": [[1900,0],[1900,0]]}} # fails
         :run polygon {{\"sides\": 2, \"center\": [0,0], \"radius\": 1}} # fails
         :run align {{}} # fails"
-    ));
+        ),
+    );
 }
 
 #[test]
 fn divide_and_pedit() {
-    same(&format!(
-        ":differs prompt
-        {COMB}
+    same(
+        "divide_and_pedit",
+        &format!(
+            "{COMB}
         div 1050,0
         4
         div 1130,20
@@ -1218,15 +1260,16 @@ fn divide_and_pedit() {
         n
         :run divide {{}} # fails
         :run pedit {{}} # fails"
-    ));
+        ),
+    );
 }
 
 #[test]
 fn matching_and_finding() {
-    same(&format!(
-        ":differs prompt
-        :differs said
-        {COMB}
+    same(
+        "matching_and_finding",
+        &format!(
+            "{COMB}
         ma 1030,60
         1130,20
         1040,30
@@ -1245,17 +1288,16 @@ fn matching_and_finding() {
         :run find {{\"find\": \"a\", \"wholeWord\": true}} # answer
         :run find {{\"find\": \"a\", \"replace\": \"xy\"}} # answer
         :run find {{}} # fails"
-    ));
+        ),
+    );
 }
 
 #[test]
 fn distances_and_areas() {
-    same(&format!(
-        ":differs prompt
-        :differs said
-        :differs band
-        :differs last point
-        {COMB}
+    same(
+        "distances_and_areas",
+        &format!(
+            "{COMB}
         di 1000,0 1010,5
         di 1000,0 m 1010,0
         1010,10
@@ -1279,9 +1321,9 @@ fn distances_and_areas() {
 
         1000,0 1001,0
 
-        :read dist {{\"p1\": [1,2], \"p2\": [4,6]}} # answer
-        :read area {{\"points\": [[0,0],[10,0],[10,5]]}}
-        :read dist {{\"p1\": [0,0]}} # fails
+        :run dist {{\"p1\": [1,2], \"p2\": [4,6]}} # answer
+        :run area {{\"points\": [[0,0],[10,0],[10,5]]}}
+        :run dist {{\"p1\": [0,0]}} # fails
         line 1500,0 1510,0
 
         line 1520,0 1530,0
@@ -1292,12 +1334,13 @@ fn distances_and_areas() {
         u
         u
         :run mredo {{\"all\": true}} # answer"
-    ));
+        ),
+    );
 }
 
-/// CADCraft turns the lines inside out.
 #[test]
 fn a_corner_too_large_for_its_lines_is_refused() {
+    crate::session::add_faulty();
     let mut s = Session::empty();
     s.new_drawing();
     let mut line = |points: Value| s.execute("line", &json!({ "points": points })).unwrap()["handles"][0].clone();

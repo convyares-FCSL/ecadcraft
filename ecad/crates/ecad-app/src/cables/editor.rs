@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 use ecad_electrical::cables::commands::cables::{Cableedit, CableeditParams, Cablenew, CablenewParams, Cableremove, CableremoveParams};
 use ecad_electrical::cables::{self, CableField, Side, Source};
 use ecad_electrical::commands::input::TextOrNumber;
+use ecad_electrical::locations::designations::{self, Aspect};
 use ecad_electrical::styles::commands::custom::Customtype;
 use ecad_electrical::styles::custom::On;
 use ecad_model::naming::words::Word;
@@ -54,10 +55,10 @@ pub struct Copy {
     pub type_index: usize,
     /// The values typed for this cable alone, when its type is **Custom**.
     pub custom: Option<Values>,
-    /// The project's location and function codes; each planned Select's first item is `—`.
-    pub locations: Vec<String>,
-    pub functions: Vec<String>,
-    pub plans: BTreeMap<CableField, usize>,
+    /// The project's locations and functions in tree order, and the full designation each end is planned at (empty: none).
+    pub locations: Vec<designations::Entry>,
+    pub functions: Vec<designations::Entry>,
+    pub plans: BTreeMap<CableField, String>,
     /// The gland types (ID text, name); each end's Select has them after *chosen by rule* and *no gland*.
     pub gland_types: Vec<(String, String)>,
     /// Each end's gland, cabinet then field.
@@ -134,7 +135,6 @@ pub const INHERITED: &str = "inherited";
 
 /// Read cable `k`'s editor copy.
 pub fn copy(doc: &Document, k: CableId) -> Copy {
-    use ecad_electrical::locations::designations::{self, Aspect};
     let mut c = Copy { cable: Some(k), tag: ecad_electrical::cables::cable_title(doc, k), drawn: cables::is_drawn(doc, k), ..Copy::default() };
     c.values.insert(CableField::Tag, (c.tag.clone(), ""));
     c.names = ecad_electrical::required_fields::renamed(doc);
@@ -166,13 +166,11 @@ pub fn copy(doc: &Document, k: CableId) -> Copy {
     if c.custom.is_some() {
         c.type_index = c.types.len() + 1;
     }
-    c.locations = designations::entries(doc, Aspect::Location).into_iter().map(|e| e.designation).collect();
-    c.functions = designations::entries(doc, Aspect::Function).into_iter().map(|e| e.designation).collect();
+    c.locations = designations::entries(doc, Aspect::Location);
+    c.functions = designations::entries(doc, Aspect::Function);
     for side in Side::BOTH {
         for (aspect, field) in [(Aspect::Location, CableField::EndLocation(side)), (Aspect::Function, CableField::EndFunction(side))] {
-            let list = if aspect == Aspect::Location { &c.locations } else { &c.functions };
-            let at = cables::planned(doc, k, side, aspect).and_then(|code| list.iter().position(|x| *x == code)).map_or(0, |i| i + 1);
-            c.plans.insert(field, at);
+            c.plans.insert(field, cables::planned(doc, k, side, aspect).unwrap_or_default());
         }
     }
     let (sh, src) = cables::shield(doc, k).unwrap_or((Shield::None, Source::Here));
@@ -305,19 +303,27 @@ pub fn entry(ui: &mut egui::Ui, ed: &mut Editor, field: CableField, label: &str,
     }
 }
 
-/// A planned function or location row: a Select over the project's codes, named `label`, its stable id `name`.
+/// A planned function or location row: the project's list, named `label`, its stable id `name`; its first row plans none.
 fn plan(ui: &mut egui::Ui, ed: &Editor, field: CableField, label: &str, name: &str, writable: bool, out: &mut Vec<Ask>) {
-    let list = match field {
-        CableField::EndLocation(_) => &ed.copy.locations,
-        _ => &ed.copy.functions,
+    let (aspect, list) = match field {
+        CableField::EndLocation(_) => (Aspect::Location, &ed.copy.locations),
+        _ => (Aspect::Function, &ed.copy.functions),
     };
-    let mut opts: Vec<&str> = vec![crate::reports::report::DASH];
-    opts.extend(list.iter().map(String::as_str));
-    let mut at = ed.copy.plans.get(&field).copied().unwrap_or(0);
-    let before = at;
-    control::row(ui, label, |ui| Select::new(&mut at, &opts, label).author_id(name).read_only(!writable).show(ui));
-    if at != before {
-        let code = if at == 0 { String::new() } else { opts.get(at).map(|s| (*s).to_string()).unwrap_or_default() };
+    let now = ed.copy.plans.get(&field).map_or("", String::as_str);
+    let shown = if now.is_empty() { crate::reports::report::DASH } else { now };
+    let picked = control::row(ui, label, |ui| {
+        let pick = |ui: &mut egui::Ui| {
+            crate::inspector::fields::tree_select(
+                ui,
+                aspect,
+                list,
+                now,
+                crate::inspector::fields::TreeBox { shown, label, name, none: Some(crate::reports::report::DASH), add: true, open: false },
+            )
+        };
+        ui.add_enabled_ui(writable, pick).inner.value
+    });
+    if let Some(code) = picked.filter(|c| c != now) {
         out.push(Ask::edit(field, CablenewParams::one(field, &code)));
     }
 }

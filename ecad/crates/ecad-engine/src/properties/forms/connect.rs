@@ -1,6 +1,6 @@
 //! Connect and Disconnect.
 
-use super::{R, Safe, commit, end_name, not_a_point, other, paper_guard, safely};
+use super::{R, Safe, commit, end_name, not_a_point, other, safely};
 use crate::ProjectError;
 use crate::pointer::pick::{can_start, capture_at, connection_point_for, in_range, pick, pixel, pt, read, v2};
 use crate::pointer::preview::{ATTACHED_ACI, LOOSE_ACI, RING_PX, capture_preview, line_kind, preview_entity, ring_kind};
@@ -101,15 +101,11 @@ impl Interactive for ConnectForm {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         let name = if self.connect { "connect" } else { "disconnect" };
         safely(s, name, |s| self.step(s, i))
     }
     /// Connect: the rubber band from the chosen end to the cursor or the captured connection point.
     fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
-        if !crate::pointer::pick::model_space(s) {
-            return Vec::new();
-        }
         match self.end {
             Some((_, _, at)) if in_range(cursor) => {
                 vec![line_kind(at, capture_at(s, cursor).map_or(pt(cursor), |c| c.at))]

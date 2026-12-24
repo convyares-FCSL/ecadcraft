@@ -14,27 +14,37 @@ use crate::batch::Row;
 use crate::chain::Hash;
 use crate::chunks::{self, Dirty, ModelMeta};
 use crate::schema::{
-    BranchId, BranchRecord, BranchStatus, Cache, MergeRow, Merged, Point, Release, RowKind, STACK_CAP, SnapshotRef, VersionRecord, auto_name,
+    BranchId, BranchRecord, BranchStatus, Cache, MergeRow, Merged, Point, Release, RowKind, STACK_CAP, SnapshotRef, VersionRecord, asset_hash,
+    auto_name,
 };
 use crate::store::{Reader, Store};
 use ecad_model::naming::tag::HighWater;
 
 /// The assets `txs` name that `has` does not hold yet, from the bytes the ledger kept this session or its
-/// history's store.
+/// history's store. An image whose bytes are lost, here and in the file, is passed over: Checks names it, and the
+/// rest of the project still saves.
 ///
 /// # Errors
-/// An asset neither kept nor stored ([`FileError::MissingAsset`]); the engine failed.
+/// A drawing from 3D neither kept nor stored ([`FileError::MissingAsset`]); the engine failed.
 pub(crate) fn asset_rows(
     has: impl Fn(&Hash) -> Result<bool, crate::store::StoreError>, ledger: &Ledger, txs: &[Transaction],
 ) -> Result<Vec<Row>, SaveError> {
     let mut rows = Vec::new();
     let mut named = BTreeSet::new();
-    for hash in txs.iter().flat_map(|t| t.ops.iter()).flat_map(Op::assets) {
-        if !named.insert(hash.0) || has(&hash.0)? {
-            continue;
+    for op in txs.iter().flat_map(|t| t.ops.iter()) {
+        let images = op.images();
+        for hash in op.assets() {
+            if !named.insert(hash.0) || has(&hash.0)? {
+                continue;
+            }
+            let found = ledger.asset(&hash);
+            if images.contains(&hash) {
+                rows.extend(found.filter(|a| asset_hash(&a.bytes) == hash.0).map(|asset| Row::Asset { hash: hash.0, asset }));
+            } else {
+                let asset = found.ok_or_else(|| SaveError::Encode(FileError::MissingAsset(hash.hex())))?;
+                rows.push(Row::Asset { hash: hash.0, asset });
+            }
         }
-        let a = ledger.asset(&hash).ok_or_else(|| SaveError::Encode(FileError::MissingAsset(hash.hex())))?;
-        rows.push(Row::Asset { hash: hash.0, asset: a });
     }
     Ok(rows)
 }
@@ -78,6 +88,11 @@ const _: fn() = || {
 };
 
 impl Prepared {
+    /// The branch head the file has once this is written.
+    pub(crate) fn head(&self) -> (u64, Hash) {
+        self.next.head
+    }
+
     /// Write the save in one write transaction, durable when this returns.
     ///
     /// # Errors

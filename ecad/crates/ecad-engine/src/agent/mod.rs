@@ -5,7 +5,7 @@
 //!
 //! - [`policy`]: the allowlist of commands an agent may run, which run with writes off or on, and
 //!   the refusals.
-//! - [`upstream`]: the reviewed CADCraft drawing commands offered to agents.
+//! - [`upstream`]: the reviewed canvas drawing commands offered to agents.
 //! - [`gate`]: one `execute` call through the policy, its transaction cap and roll-back, and the
 //!   agent as the author.
 //! - [`tools`]: the ECAD tools (`ecad_project`, `ecad_history`, `ecad_inspect`, `describe_command`, `save`).
